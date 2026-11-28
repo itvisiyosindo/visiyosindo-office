@@ -68,8 +68,8 @@ foreach ($coa_options as $c) {
                     <label class="font-weight-semibold">Mata Uang</label>
                     <select name="currency_code" id="um_curr" class="form-control">
                         <?php foreach ($currencies as $cu): ?>
-                            <option value="<?= htmlspecialchars($cu->kode_uang) ?>" data-kurs="<?= (float) $cu->kurs_default ?>" <?= $cu->kode_uang === 'IDR' ? 'selected' : '' ?>>
-                                <?= htmlspecialchars($cu->kode_uang) ?>
+                            <option value="<?= htmlspecialchars($cu->kode) ?>" data-kurs="<?= (float) $cu->kurs_terakhir ?>" <?= $cu->kode === 'IDR' ? 'selected' : '' ?>>
+                                <?= htmlspecialchars($cu->kode) ?>
                             </option>
                         <?php endforeach; ?>
                     </select>

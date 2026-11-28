@@ -181,11 +181,15 @@ class Dashboard_accounting extends CI_Controller
             'laba_bersih_ytd_idr' => 0.0,
             'metode_hpp'          => 'AVERAGE',
         ];
+        $origDbDebug        = $this->db->db_debug;
+        $this->db->db_debug = false;
         try {
             $this->load->model('Md_acc_reports', 'md_acc_reports');
             $page_data['gl_kpis'] = $this->md_acc_reports->getDashboardFinancialKpis(date('Y'));
         } catch (\Throwable $e) {
             log_message('error', 'Dashboard GL KPI load skipped: ' . $e->getMessage());
+        } finally {
+            $this->db->db_debug = $origDbDebug;
         }
 
         $this->load->view('index', $page_data);

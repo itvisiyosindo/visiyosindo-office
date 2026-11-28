@@ -391,7 +391,7 @@ class Acc_saldo_awal extends CI_Controller
         if ($postGl && $idInv > 0) {
             $coaAr  = $this->acc_engine->getDefaultCoaId('coa_piutang_usaha');
             $coaOff = $this->md_acc_core->getCoaByKode('3-1002');
-            $idOff  = $coaOff ? (int) $coaOff->id : $this->acc_engine->getDefaultCoaId('coa_saldo_awal_penyeimbang');
+            $idOff  = $coaOff ? (int) $coaOff->id : $this->acc_engine->getDefaultCoaId('coa_saldo_awal_ekuitas');
             if (!$coaAr || !$idOff) {
                 $this->db->trans_rollback();
                 return ['ok' => false, 'error' => 'COA Piutang Usaha atau Ekuitas Penyeimbang (3-1002) tidak ditemukan.'];
@@ -487,7 +487,7 @@ class Acc_saldo_awal extends CI_Controller
 
         if ($postGl && $idBill > 0) {
             $coaOff = $this->md_acc_core->getCoaByKode('3-1002');
-            $idOff  = $coaOff ? (int) $coaOff->id : $this->acc_engine->getDefaultCoaId('coa_saldo_awal_penyeimbang');
+            $idOff  = $coaOff ? (int) $coaOff->id : $this->acc_engine->getDefaultCoaId('coa_saldo_awal_ekuitas');
             if (!$coaAp || !$idOff) {
                 $this->db->trans_rollback();
                 return ['ok' => false, 'error' => 'COA Hutang Usaha atau Ekuitas Penyeimbang (3-1002) tidak ditemukan.'];

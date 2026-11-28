@@ -224,8 +224,26 @@ class Md_acc_reports extends CI_Model
        DB QUERIES FOR REPORTS
        ========================================================================= */
 
+    private function _tableExists($tableName)
+    {
+        $q = @$this->db->query("SHOW TABLES LIKE " . $this->db->escape($tableName));
+        return ($q && $q->num_rows() > 0);
+    }
+
+    private function _colExists($tableName, $colName)
+    {
+        if (!$this->_tableExists($tableName)) {
+            return false;
+        }
+        $q = @$this->db->query("SHOW COLUMNS FROM `{$tableName}` LIKE " . $this->db->escape($colName));
+        return ($q && $q->num_rows() > 0);
+    }
+
     private function _queryCoaSums($tglDari = null, $tglSampai = null, $excludeYearEndClosing = false, $idDivisi = 0)
     {
+        if (!$this->_tableExists('acc_coa') || !$this->_tableExists('acc_jurnal_header') || !$this->_tableExists('acc_jurnal_detail')) {
+            return [];
+        }
         $conds = ["jh.status = 'POSTED'"];
         if ($tglDari !== null) {
             $conds[] = "jh.tgl_jurnal >= " . $this->db->escape($tglDari);
@@ -236,7 +254,7 @@ class Md_acc_reports extends CI_Model
         if ($excludeYearEndClosing) {
             $conds[] = "jh.sumber_modul != 'YEAR_END_CLOSING'";
         }
-        if ((int) $idDivisi > 0) {
+        if ((int) $idDivisi > 0 && $this->_colExists('acc_jurnal_detail', 'id_divisi')) {
             $conds[] = "jd.id_divisi = " . (int) $idDivisi;
         }
         $whereStr = implode(' AND ', $conds);
@@ -444,6 +462,16 @@ class Md_acc_reports extends CI_Model
 
     public function getLabaKotorAnalisa($tglDari, $tglSampai, $groupBy = 'PRODUK')
     {
+        $this->load->model('Md_acc_sales', 'md_acc_sales');
+        $this->load->model('Md_acc_inventory', 'md_acc_inventory');
+        if (
+            !$this->_colExists('invoice', 'status_posting')
+            || !$this->_colExists('invoice', 'kurs')
+            || !$this->_colExists('detail_barang_keluar', 'hpp_total_idr')
+            || !$this->_colExists('barang', 'avg_cost_idr')
+        ) {
+            return [];
+        }
         $g = strtoupper(trim((string) $groupBy));
         $sql = "SELECT dbi.id_barang, b.kode_barang, COALESCE(b.nama_barang, 'Produk') AS nama_barang,
                        i.id_customer, COALESCE(c.nama_customer, 'Customer') AS nama_customer,
@@ -501,18 +529,35 @@ class Md_acc_reports extends CI_Model
         $start = sprintf('%04d-01-01', $tahun);
         $end   = sprintf('%04d-12-31', $tahun);
 
+        $this->load->model('Md_acc_sales', 'md_acc_sales');
         $setting = $this->md_acc_core->getPengaturan();
 
-        $kasRow = $this->db->select("COALESCE(SUM(jd.debit_idr - jd.kredit_idr), 0) AS bal", false)
-            ->from('acc_jurnal_detail jd')
-            ->join('acc_jurnal_header jh', 'jh.id = jd.id_jurnal', 'inner')
-            ->join('acc_coa c', 'c.id = jd.id_coa', 'inner')
-            ->where('c.tipe_akun', 'KAS_BANK')->where('jh.status', 'POSTED')
-            ->get()->row();
+        $kasBal = 0.0;
+        if ($this->_tableExists('acc_jurnal_detail') && $this->_tableExists('acc_jurnal_header') && $this->_tableExists('acc_coa')) {
+            $kasRow = $this->db->select("COALESCE(SUM(jd.debit_idr - jd.kredit_idr), 0) AS bal", false)
+                ->from('acc_jurnal_detail jd')
+                ->join('acc_jurnal_header jh', 'jh.id = jd.id_jurnal', 'inner')
+                ->join('acc_coa c', 'c.id = jd.id_coa', 'inner')
+                ->where('c.tipe_akun', 'KAS_BANK')->where('jh.status', 'POSTED')
+                ->get()->row();
+            $kasBal = $kasRow ? round((float) $kasRow->bal, 2) : 0.0;
+        }
 
-        $arRow = $this->db->select("COALESCE(SUM(sisa_piutang_dec * kurs), 0) AS tot, SUM(CASE WHEN tgl_jatuh_tempo < " . $this->db->escape($today) . " THEN 1 ELSE 0 END) AS overdue_cnt", false)
-            ->where('status', 1)->where('status_posting', 'POSTED')->where('sisa_piutang_dec >', 0.01)
-            ->get('invoice')->row();
+        $arTotal   = 0.0;
+        $arOverdue = 0;
+        if (
+            $this->_tableExists('invoice')
+            && $this->_colExists('invoice', 'sisa_piutang_dec')
+            && $this->_colExists('invoice', 'status_posting')
+            && $this->_colExists('invoice', 'kurs')
+            && $this->_colExists('invoice', 'tgl_jatuh_tempo')
+        ) {
+            $arRow = $this->db->select("COALESCE(SUM(sisa_piutang_dec * kurs), 0) AS tot, SUM(CASE WHEN tgl_jatuh_tempo < " . $this->db->escape($today) . " THEN 1 ELSE 0 END) AS overdue_cnt", false)
+                ->where('status', 1)->where('status_posting', 'POSTED')->where('sisa_piutang_dec >', 0.01)
+                ->get('invoice')->row();
+            $arTotal   = $arRow ? round((float) $arRow->tot, 2) : 0.0;
+            $arOverdue = $arRow ? (int) $arRow->overdue_cnt : 0;
+        }
 
         $apTotal = 0.0;
         $qAp = @$this->db->query("SHOW TABLES LIKE 'acc_pembelian'");
@@ -531,9 +576,9 @@ class Md_acc_reports extends CI_Model
         $lr = $this->getLabaRugi($start, $end);
 
         return [
-            'kas_bank_idr'        => $kasRow ? round((float) $kasRow->bal, 2) : 0.0,
-            'piutang_idr'         => $arRow ? round((float) $arRow->tot, 2) : 0.0,
-            'piutang_overdue_cnt' => $arRow ? (int) $arRow->overdue_cnt : 0,
+            'kas_bank_idr'        => $kasBal,
+            'piutang_idr'         => $arTotal,
+            'piutang_overdue_cnt' => $arOverdue,
             'hutang_idr'          => $apTotal,
             'persediaan_idr'      => $invValTotal,
             'pendapatan_ytd_idr'  => $lr['total_pendapatan'],

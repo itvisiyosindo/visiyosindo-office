@@ -127,7 +127,7 @@
                     <label class="acc-form-label">Uang</label>
                     <select name="currency_code" id="arCoCurr" class="form-control form-control-sm">
                         <?php foreach ($currencies as $cu): ?>
-                            <option value="<?= htmlspecialchars($cu->kode_uang) ?>" data-kurs="<?= (float) $cu->kurs_default ?>"><?= htmlspecialchars($cu->kode_uang) ?></option>
+                            <option value="<?= htmlspecialchars($cu->kode) ?>" data-kurs="<?= (float) $cu->kurs_terakhir ?>"><?= htmlspecialchars($cu->kode) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
@@ -196,7 +196,7 @@
                     <label class="acc-form-label">Uang</label>
                     <select name="currency_code" id="apCoCurr" class="form-control form-control-sm">
                         <?php foreach ($currencies as $cu): ?>
-                            <option value="<?= htmlspecialchars($cu->kode_uang) ?>" data-kurs="<?= (float) $cu->kurs_default ?>"><?= htmlspecialchars($cu->kode_uang) ?></option>
+                            <option value="<?= htmlspecialchars($cu->kode) ?>" data-kurs="<?= (float) $cu->kurs_terakhir ?>"><?= htmlspecialchars($cu->kode) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>

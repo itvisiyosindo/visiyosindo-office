@@ -40,7 +40,7 @@ class Acc_aset_penyusutan extends CI_Controller
 
         $allCoa = $this->md_acc_core->getCoaPostingOptions();
         $kasBankCoa = array_values(array_filter($allCoa, function ($c) {
-            return (int) ($c->is_kas_bank ?? 0) === 1 || strpos((string) $c->kode_akun, '1-11') === 0;
+            return strtoupper((string) ($c->tipe_akun ?? '')) === 'KAS_BANK' || strpos((string) $c->kode_akun, '1-11') === 0;
         }));
 
         $page_data['switch']        = 'accounting';

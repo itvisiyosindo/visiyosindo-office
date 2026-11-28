@@ -19,6 +19,7 @@ class Md_acc_tax extends CI_Model
         parent::__construct();
         date_default_timezone_set('Asia/Jakarta');
         $this->load->model('Md_acc_core', 'md_acc_core');
+        $this->load->model('Md_acc_sales', 'md_acc_sales');
         $this->load->library('Coretax_xml_generator', null, 'coretax_xml');
         $this->ensureTables();
     }
@@ -205,6 +206,9 @@ class Md_acc_tax extends CI_Model
 
     public function syncFakturKeluaranFromInvoices($masa, $tahun, $userId = null)
     {
+        if (!$this->_colExistsDirect('invoice', 'status_posting') || !$this->_colExistsDirect('customer', 'npwp_16')) {
+            return ['ok' => true, 'inserted' => 0];
+        }
         $masa  = (int) $masa;
         $tahun = (int) $tahun;
         $now   = date('Y-m-d H:i:s');
@@ -508,8 +512,10 @@ class Md_acc_tax extends CI_Model
         $keluaran = $this->db->where('arah', 'KELUARAN')->where('masa_pajak', $masa)->where('tahun_pajak', $tahun)->get('acc_faktur_pajak')->result_array();
         $masukan  = $this->db->where('arah', 'MASUKAN')->where('masa_pajak', $masa)->where('tahun_pajak', $tahun)->get('acc_faktur_pajak')->result_array();
 
-        $rj = $this->db->select('COALESCE(SUM(dpp_retur_idr), 0) AS dpp, COALESCE(SUM(ppn_retur_idr), 0) AS ppn', false)
-            ->where('status', 'POSTED')->where('MONTH(tgl_retur)', $masa)->where('YEAR(tgl_retur)', $tahun)->get('acc_retur_penjualan')->row();
+        $rj = $this->_tableExistsDirect('acc_retur_penjualan')
+            ? $this->db->select('COALESCE(SUM(dpp_retur_idr), 0) AS dpp, COALESCE(SUM(ppn_retur_idr), 0) AS ppn', false)
+                ->where('status', 'POSTED')->where('MONTH(tgl_retur)', $masa)->where('YEAR(tgl_retur)', $tahun)->get('acc_retur_penjualan')->row()
+            : null;
         $rb = $this->_tableExistsDirect('acc_retur_pembelian')
             ? $this->db->select('COALESCE(SUM(dpp_retur_idr), 0) AS dpp, COALESCE(SUM(ppn_retur_idr), 0) AS ppn', false)
                 ->where('status', 'POSTED')->where('MONTH(tgl_retur)', $masa)->where('YEAR(tgl_retur)', $tahun)->get('acc_retur_pembelian')->row()

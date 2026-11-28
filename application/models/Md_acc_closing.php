@@ -704,7 +704,13 @@ class Md_acc_closing extends CI_Model
         }
 
         // 2. Open Foreign AR (`invoice`)
-        if ($this->_tableExistsDirect('invoice') && $this->_colExistsDirect('invoice', 'currency_code')) {
+        $this->load->model('Md_acc_sales', 'md_acc_sales');
+        if (
+            $this->_tableExistsDirect('invoice')
+            && $this->_colExistsDirect('invoice', 'currency_code')
+            && $this->_colExistsDirect('invoice', 'sisa_piutang_dec')
+            && $this->_colExistsDirect('invoice', 'status_posting')
+        ) {
             $arRows = $this->db->select('currency_code, SUM(sisa_piutang_dec) AS orig, SUM(sisa_piutang_dec * kurs) AS idr', false)
                 ->from('invoice')
                 ->where('status', 1)->where('status_posting', 'POSTED')

@@ -25,6 +25,15 @@ class Md_acc_advance extends CI_Model
         return ($q && $q->num_rows() > 0);
     }
 
+    private function _colExistsDirect($tableName, $colName)
+    {
+        if (!$this->_tableExistsDirect($tableName)) {
+            return false;
+        }
+        $q = @$this->db->query("SHOW COLUMNS FROM `{$tableName}` LIKE " . $this->db->escape($colName));
+        return ($q && $q->num_rows() > 0);
+    }
+
     private function _runDdl($sqlUtf8mb4)
     {
         $ok = @$this->db->query($sqlUtf8mb4);
@@ -206,6 +215,9 @@ class Md_acc_advance extends CI_Model
             return [];
         }
         if ($dp->tipe === 'PENJUALAN') {
+            if (!$this->_colExistsDirect('invoice', 'sisa_piutang_dec') || !$this->_colExistsDirect('invoice', 'status_posting')) {
+                return [];
+            }
             return $this->db->select('id_invoice AS id_dok, no_invoice AS no_dok, tgl_invoice AS tgl_dok, currency_code, kurs, sisa_piutang_dec AS sisa_orig')
                 ->from('invoice')
                 ->where('status', 1)
@@ -215,6 +227,9 @@ class Md_acc_advance extends CI_Model
                 ->where('sisa_piutang_dec >', 0.01)
                 ->order_by('tgl_invoice', 'ASC')
                 ->get()->result();
+        }
+        if (!$this->_tableExistsDirect('acc_pembelian')) {
+            return [];
         }
         return $this->db->select('id AS id_dok, no_bill AS no_dok, tgl_bill AS tgl_dok, currency_code, kurs, sisa_hutang_orig AS sisa_orig')
             ->from('acc_pembelian')
