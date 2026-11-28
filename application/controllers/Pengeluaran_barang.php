@@ -410,6 +410,14 @@ class Pengeluaran_barang extends CI_Controller
             // Auto-sync langsung ke tabel Data Tracking Barang (SJBK)
             $this->md_tracking->syncPengeluaranBarangToTracking($dt['id_pengeluaran_barang']);
 
+            // Non-destructive hook to Inventory Valuation & Kartu Stok (Modul 3)
+            try {
+                $this->load->library('Inventory_valuation', null, 'inv_val');
+                $this->inv_val->syncPengeluaranBarang($dt['id_pengeluaran_barang']);
+            } catch (\Throwable $e) {
+                log_message('error', 'Inventory_valuation syncPengeluaranBarang hook failed: ' . $e->getMessage());
+            }
+
             //add log
             $aksi = 'Tambah Pengeluaran Barang';
             $ket = 'Menambahkan data Pengeluaran Barang - No pengiriman : ' . $data['no_pengiriman'];

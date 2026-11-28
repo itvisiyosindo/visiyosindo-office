@@ -504,6 +504,62 @@
 		</div>
 	</div>
 
+	<!-- 1B. Real-Time GL & ERP Accounting KPIs (Modul 1-7 Integration) -->
+	<?php if (isset($gl_kpis)): ?>
+	<div class="col-12 mb-3">
+		<div class="acc-panel-card mb-0">
+			<div class="acc-panel-header py-2">
+				<h6 class="acc-panel-title" style="font-size:13.5px;">
+					<i class="fas fa-book text-danger"></i> Ringkasan Keuangan Real-Time (Buku Besar ERP &bull; HPP <?= htmlspecialchars($gl_kpis['metode_hpp'] ?? 'AVERAGE') ?>)
+				</h6>
+				<div class="d-flex flex-wrap" style="gap:6px;">
+					<a href="<?= base_url('acc_jurnal') ?>" class="btn btn-xs btn-outline-dark"><i class="fas fa-plus"></i> Jurnal Umum</a>
+					<a href="<?= base_url('acc_penjualan') ?>" class="btn btn-xs btn-outline-primary"><i class="fas fa-file-invoice"></i> Invoice</a>
+					<a href="<?= base_url('acc_pajak_keluaran') ?>" class="btn btn-xs btn-outline-danger"><i class="fas fa-file-code"></i> Coretax XML</a>
+					<a href="<?= base_url('acc_laporan') ?>" class="btn btn-xs btn-danger"><i class="fas fa-balance-scale"></i> Laporan Keuangan</a>
+				</div>
+			</div>
+			<div class="card-body py-2 px-3">
+				<div class="row">
+					<div class="col-xl col-md-4 col-6 py-1 border-right">
+						<a href="<?= base_url('acc_kas_bank') ?>" class="text-decoration-none d-block">
+							<div style="font-size:10.5px;font-weight:700;color:#64748b;text-transform:uppercase;">Saldo Kas &amp; Bank</div>
+							<div style="font-size:15px;font-weight:800;color:#0f766e;">Rp <?= number_format((float) $gl_kpis['kas_bank_idr'], 0, ',', '.') ?></div>
+						</a>
+					</div>
+					<div class="col-xl col-md-4 col-6 py-1 border-right">
+						<a href="<?= base_url('acc_piutang') ?>" class="text-decoration-none d-block">
+							<div style="font-size:10.5px;font-weight:700;color:#64748b;text-transform:uppercase;">Piutang Usaha (AR)</div>
+							<div style="font-size:15px;font-weight:800;color:#1d4ed8;">Rp <?= number_format((float) $gl_kpis['piutang_idr'], 0, ',', '.') ?></div>
+							<?php if (!empty($gl_kpis['piutang_overdue_cnt'])): ?>
+								<small class="text-danger font-weight-bold"><?= (int) $gl_kpis['piutang_overdue_cnt'] ?> jatuh tempo</small>
+							<?php endif; ?>
+						</a>
+					</div>
+					<div class="col-xl col-md-4 col-6 py-1 border-right">
+						<a href="<?= base_url('acc_hutang') ?>" class="text-decoration-none d-block">
+							<div style="font-size:10.5px;font-weight:700;color:#64748b;text-transform:uppercase;">Hutang Usaha (AP)</div>
+							<div style="font-size:15px;font-weight:800;color:#b91c1c;">Rp <?= number_format((float) $gl_kpis['hutang_idr'], 0, ',', '.') ?></div>
+						</a>
+					</div>
+					<div class="col-xl col-md-6 col-6 py-1 border-right">
+						<a href="<?= base_url('acc_persediaan') ?>" class="text-decoration-none d-block">
+							<div style="font-size:10.5px;font-weight:700;color:#64748b;text-transform:uppercase;">Valuasi Persediaan</div>
+							<div style="font-size:15px;font-weight:800;color:#7c2d12;">Rp <?= number_format((float) $gl_kpis['persediaan_idr'], 0, ',', '.') ?></div>
+						</a>
+					</div>
+					<div class="col-xl col-md-6 col-12 py-1">
+						<a href="<?= base_url('acc_laporan') ?>" class="text-decoration-none d-block">
+							<div style="font-size:10.5px;font-weight:700;color:#64748b;text-transform:uppercase;">Laba / (Rugi) Bersih YTD</div>
+							<div style="font-size:15px;font-weight:800;color:<?= ((float) $gl_kpis['laba_bersih_ytd_idr']) >= 0 ? '#15803d' : '#dc2626' ?>;">Rp <?= number_format((float) $gl_kpis['laba_bersih_ytd_idr'], 0, ',', '.') ?></div>
+						</a>
+					</div>
+				</div>
+			</div>
+		</div>
+	</div>
+	<?php endif; ?>
+
 	<!-- 2. Four Key Performance Indicator (KPI) Cards -->
 	<!-- KPI 1: Mitra Pemasok -->
 	<div class="col-xl-3 col-sm-6 mb-3">

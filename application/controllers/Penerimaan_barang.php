@@ -223,6 +223,14 @@ class Penerimaan_barang extends CI_Controller
         if ($this->db->trans_status() === TRUE) {
             $this->db->trans_commit();
 
+            // Non-destructive hook to Inventory Valuation & Kartu Stok (Modul 3)
+            try {
+                $this->load->library('Inventory_valuation', null, 'inv_val');
+                $this->inv_val->syncPenerimaanBarang($dt['id_penerimaan_barang']);
+            } catch (\Throwable $e) {
+                log_message('error', 'Inventory_valuation syncPenerimaanBarang hook failed: ' . $e->getMessage());
+            }
+
             //add log
             $aksi = 'Tambah Penerimaan Barang';
             $ket = 'Menambahkan data Penerimaan Barang - No Terima : ' . $data['no_terima'];

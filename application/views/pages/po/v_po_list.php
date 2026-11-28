@@ -290,21 +290,24 @@
 
 <?php
 // Helper query URL generator
-$cur_bulan = $cur_bulan ?? null;
-$cur_tahun = $cur_tahun ?? null;
-$from_nav  = $from_nav ?? null;
+$cur_bulan      = $cur_bulan ?? null;
+$cur_tahun      = $cur_tahun ?? null;
+$cur_release_wh = $cur_release_wh ?? null;
+$from_nav       = $from_nav ?? null;
 
-$makeUrl = function($newStatus = null, $newProses = null, $newSales = null, $newBulan = null, $newTahun = null) use ($cur_status, $cur_status_proses, $cur_sales, $cur_tgl_awal, $cur_tgl_akhir, $cur_bulan, $cur_tahun, $from_nav) {
+$makeUrl = function($newStatus = null, $newProses = null, $newSales = null, $newBulan = null, $newTahun = null, $newReleaseWh = null) use ($cur_status, $cur_status_proses, $cur_sales, $cur_tgl_awal, $cur_tgl_akhir, $cur_bulan, $cur_tahun, $cur_release_wh, $from_nav) {
     $params = [];
-    $s = ($newStatus !== null) ? $newStatus : $cur_status;
-    $p = ($newProses !== null) ? $newProses : $cur_status_proses;
-    $m = ($newSales !== null) ? $newSales : $cur_sales;
-    $b = ($newBulan !== null) ? $newBulan : $cur_bulan;
-    $y = ($newTahun !== null) ? $newTahun : $cur_tahun;
+    $s  = ($newStatus !== null) ? $newStatus : $cur_status;
+    $p  = ($newProses !== null) ? $newProses : $cur_status_proses;
+    $m  = ($newSales !== null) ? $newSales : $cur_sales;
+    $b  = ($newBulan !== null) ? $newBulan : $cur_bulan;
+    $y  = ($newTahun !== null) ? $newTahun : $cur_tahun;
+    $rw = ($newReleaseWh !== null) ? $newReleaseWh : $cur_release_wh;
     
     if (!empty($from_nav)) $params['from'] = $from_nav;
     if (!empty($s)) $params['status'] = $s;
     if (!empty($p)) $params['status_proses'] = $p;
+    if (!empty($rw)) $params['release_wh'] = $rw;
     if (!empty($m)) $params['sales'] = $m;
     if (!empty($b)) $params['bulan'] = $b;
     if (!empty($y)) $params['tahun'] = $y;
@@ -344,6 +347,21 @@ $makeUrl = function($newStatus = null, $newProses = null, $newSales = null, $new
                 <button type="button" class="close" data-dismiss="alert" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
                 </button>
+            </div>
+        <?php endif; ?>
+
+        <?php if (($stats->total_wh_released ?? 0) > 0): ?>
+            <div class="alert border-0 shadow-sm mb-3 d-flex align-items-center justify-content-between flex-wrap" role="alert" style="border-radius: 10px; background: linear-gradient(135deg, #eef2ff 0%, #f8fafc 100%); border-left: 5px solid #4f46e5 !important; gap: 10px;">
+                <div class="d-flex align-items-center">
+                    <i class="fas fa-paper-plane fa-lg mr-3" style="color: #4f46e5;"></i>
+                    <div>
+                        <strong class="d-block text-dark">Notice Release PO (CRO ➔ Warehouse)</strong>
+                        <span class="small text-dark">Terdapat <b><?= (int)$stats->total_wh_released ?> PO</b> yang sudah di-release oleh CRO ke Warehouse dan siap/menunggu diproses pengiriman oleh gudang.</span>
+                    </div>
+                </div>
+                <a href="<?= $makeUrl(null, null, null, null, null, 'released') ?>" class="btn btn-sm font-weight-bold text-white shadow-sm" style="background: #4f46e5; border-radius: 20px;">
+                    <i class="fas fa-filter mr-1"></i> Lihat PO Released
+                </a>
             </div>
         <?php endif; ?>
 
@@ -468,6 +486,29 @@ $makeUrl = function($newStatus = null, $newProses = null, $newSales = null, $new
                         </a>
                         <a href="<?= $makeUrl(null, 'HOLD / INDENT') ?>" class="filter-pill <?= $cur_status_proses == 'HOLD / INDENT' ? 'active-purple' : '' ?>">
                             <i class="fas fa-pause-circle mr-1"></i> Hold/Indent (<?= $stats->total_hold ?? 0 ?>)
+                        </a>
+                    </div>
+
+                    <!-- Filter Bar Pengiriman (CRO -> Warehouse) -->
+                    <div class="d-flex align-items-center flex-wrap mb-2 pt-2 border-top">
+                        <span class="small font-weight-bold text-muted mr-2" style="min-width: 95px;"><i class="fas fa-shipping-fast mr-1 text-primary"></i> Pengiriman:</span>
+                        <a href="<?= $makeUrl(null, null, null, null, null, '') ?>" class="filter-pill <?= empty($cur_release_wh) ? 'active' : '' ?>">
+                            Semua
+                        </a>
+                        <a href="<?= $makeUrl(null, null, null, null, null, 'belum_release') ?>" class="filter-pill <?= $cur_release_wh == 'belum_release' ? 'active' : '' ?>">
+                            <i class="fas fa-clock mr-1"></i> Belum Release
+                        </a>
+                        <a href="<?= $makeUrl(null, null, null, null, null, 'released') ?>" class="filter-pill <?= $cur_release_wh == 'released' ? 'active-purple' : '' ?>">
+                            <i class="fas fa-paper-plane mr-1"></i> Released ke WH (<?= (int)($stats->total_wh_released ?? 0) ?>)
+                        </a>
+                        <a href="<?= $makeUrl(null, null, null, null, null, 'diproses_gudang') ?>" class="filter-pill <?= $cur_release_wh == 'diproses_gudang' ? 'active-amber' : '' ?>">
+                            <i class="fas fa-box-open mr-1"></i> Diproses Gudang (<?= (int)($stats->total_wh_diproses ?? 0) ?>)
+                        </a>
+                        <a href="<?= $makeUrl(null, null, null, null, null, 'dalam_pengiriman') ?>" class="filter-pill <?= $cur_release_wh == 'dalam_pengiriman' ? 'active' : '' ?>">
+                            <i class="fas fa-truck mr-1"></i> Dalam Pengiriman (<?= (int)($stats->total_wh_kirim ?? 0) ?>)
+                        </a>
+                        <a href="<?= $makeUrl(null, null, null, null, null, 'terkirim') ?>" class="filter-pill <?= $cur_release_wh == 'terkirim' ? 'active-green' : '' ?>">
+                            <i class="fas fa-check-double mr-1"></i> Terkirim (<?= (int)($stats->total_wh_terkirim ?? 0) ?>)
                         </a>
                     </div>
 
@@ -602,8 +643,9 @@ $makeUrl = function($newStatus = null, $newProses = null, $newSales = null, $new
                                 <th width="13%" id="th-marketing"><i class="fas fa-user-tie mr-1 text-primary"></i>Marketing / Pengaju</th>
                                 <th width="8%" class="text-center">Tgl PO</th>
                                 <th width="13%" class="text-right">Nominal PO</th>
-                                <th width="11%" class="text-center">Status Kroscek</th>
-                                <th width="11%" class="text-center">Status Proses</th>
+                                <th width="10%" class="text-center">Status Kroscek</th>
+                                <th width="10%" class="text-center">Status Proses</th>
+                                <th width="11%" class="text-center">Pengiriman (CRO ➔ WH)</th>
                                 <th width="7%" class="text-center">Approval</th>
                                 <th width="5%" class="text-center">Aksi</th>
                             </tr>
@@ -726,6 +768,39 @@ $makeUrl = function($newStatus = null, $newProses = null, $newSales = null, $new
                                         </td>
                                         <td class="text-center">
                                             <?php
+                                                $relSt = !empty($row->release_wh_status) ? $row->release_wh_status : 'belum_release';
+                                                if ($relSt === 'released') {
+                                                    echo '<span class="badge-proses" style="background:#eef2ff;color:#4338ca;border:1px solid #c7d2fe;"><i class="fas fa-paper-plane mr-1"></i>Released ke WH</span>';
+                                                    if (!empty($row->release_wh_date)) {
+                                                        echo '<div class="text-muted mt-1" style="font-size:10px;">' . date('d/m/y H:i', strtotime($row->release_wh_date)) . '</div>';
+                                                    }
+                                                } elseif ($relSt === 'diproses_gudang') {
+                                                    echo '<span class="badge-proses" style="background:#fffbeb;color:#b45309;border:1px solid #fde68a;"><i class="fas fa-box-open mr-1"></i>Diproses Gudang</span>';
+                                                    if (!empty($row->wh_updated_at)) {
+                                                        echo '<div class="text-muted mt-1" style="font-size:10px;">' . date('d/m/y H:i', strtotime($row->wh_updated_at)) . '</div>';
+                                                    }
+                                                } elseif ($relSt === 'dalam_pengiriman') {
+                                                    echo '<span class="badge-proses" style="background:#e0f2fe;color:#0369a1;border:1px solid #bae6fd;"><i class="fas fa-truck mr-1"></i>Dalam Pengiriman</span>';
+                                                    if (!empty($row->wh_ekspedisi) || !empty($row->wh_no_resi)) {
+                                                        $shipSnippet = trim(($row->wh_ekspedisi ?? '') . (!empty($row->wh_no_resi) ? ' · ' . $row->wh_no_resi : ''), ' ·');
+                                                        echo '<div class="text-primary mt-1 font-weight-bold text-truncate" style="font-size:10px;max-width:130px;margin:0 auto;" title="' . htmlspecialchars($shipSnippet) . '">' . htmlspecialchars($shipSnippet) . '</div>';
+                                                    }
+                                                } elseif ($relSt === 'terkirim') {
+                                                    echo '<span class="badge-proses badge-proses-sudah"><i class="fas fa-check-double mr-1"></i>Terkirim</span>';
+                                                    if (!empty($row->wh_penerima_nama) || !empty($row->wh_terkirim_date)) {
+                                                        $rcvSnippet = !empty($row->wh_penerima_nama) ? $row->wh_penerima_nama : date('d/m/y', strtotime($row->wh_terkirim_date));
+                                                        echo '<div class="text-success mt-1 text-truncate" style="font-size:10px;max-width:130px;margin:0 auto;" title="' . htmlspecialchars($rcvSnippet) . '">' . htmlspecialchars($rcvSnippet) . '</div>';
+                                                    }
+                                                } else {
+                                                    echo '<span class="badge-proses badge-proses-belum"><i class="fas fa-clock mr-1"></i>Belum Release</span>';
+                                                    if (!empty($can_cro) && ($row->cro_status ?? '') === 'sesuai' && ($row->status ?? '') !== 'ditolak') {
+                                                        echo '<div class="mt-1"><a href="' . base_url('po_system/detail/' . $id_enc) . '" class="badge badge-primary" style="font-size:9.5px;"><i class="fas fa-paper-plane mr-1"></i>Siap Release</a></div>';
+                                                    }
+                                                }
+                                            ?>
+                                        </td>
+                                        <td class="text-center">
+                                            <?php
                                                 $croSt = $row->cro_status ?? '';
                                                 $accSt = $row->acc_status ?? '';
                                                 $pjkSt = $row->pajak_status ?? '';
@@ -760,7 +835,7 @@ $makeUrl = function($newStatus = null, $newProses = null, $newSales = null, $new
                                 <?php endforeach; ?>
                             <?php else: ?>
                                 <tr>
-                                    <td colspan="10" class="text-center py-5 text-muted">
+                                    <td colspan="11" class="text-center py-5 text-muted">
                                         <div class="py-4">
                                             <i class="fas fa-folder-open fa-3x text-secondary mb-3" style="opacity: 0.4;"></i>
                                             <h5 class="text-muted font-weight-bold">Belum Ada Data PO Masuk</h5>
@@ -906,7 +981,7 @@ $makeUrl = function($newStatus = null, $newProses = null, $newSales = null, $new
                 "order": [[0, "asc"]],
                 "pageLength": 25,
                 "columnDefs": [
-                    { "targets": [0, 8, 9], "orderable": false } // Nonaktifkan sorting pada kolom #, Approval, dan Aksi
+                    { "targets": [0, 9, 10], "orderable": false } // Nonaktifkan sorting pada kolom #, Approval, dan Aksi
                 ]
             });
 

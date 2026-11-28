@@ -1,0 +1,167 @@
+<?php
+defined('BASEPATH') or exit('No direct script access allowed');
+
+/**
+ * Acc_uang_muka
+ * Modul Uang Muka (Down Payment / DP) Penjualan & Pembelian + Alokasi ke Faktur + Selisih Kurs Otomatis.
+ */
+class Acc_uang_muka extends CI_Controller
+{
+    public function __construct()
+    {
+        parent::__construct();
+        date_default_timezone_set('Asia/Jakarta');
+        $this->load->model('Md_acc_core', 'md_acc_core');
+        $this->load->model('Md_acc_advance', 'md_acc_advance');
+        $this->load->model('Md_acc_sales', 'md_acc_sales');
+        $this->load->model('Md_acc_purchase', 'md_acc_purchase');
+        $this->load->library('Accounting_engine', null, 'acc_engine');
+    }
+
+    private function _requirePageAccess()
+    {
+        if (!isAccountingUser() && !isAdmin()) {
+            redirect(base_url('dashboard'));
+        }
+    }
+
+    private function _requireAjaxAccess()
+    {
+        if (!isAccountingUser() && !isAdmin()) {
+            ajaxReturnDie('error', 'Akses ditolak: Hanya tim Accounting atau Administrator.');
+        }
+    }
+
+    public function index()
+    {
+        $this->_requirePageAccess();
+        if (!empty($this->md_acc_advance->lastSchemaError)) {
+            show_error('Gagal inisialisasi tabel Uang Muka: ' . htmlspecialchars($this->md_acc_advance->lastSchemaError, ENT_QUOTES, 'UTF-8'), 500);
+            return;
+        }
+
+        $tipe = strtoupper(trim((string) $this->input->get('tipe', true))) === 'PEMBELIAN' ? 'PEMBELIAN' : 'PENJUALAN';
+        $allCoa = $this->md_acc_core->getCoaPostingOptions();
+        $kasBankCoa = array_values(array_filter($allCoa, function ($c) {
+            return (int) ($c->is_kas_bank ?? 0) === 1 || strpos((string) $c->kode_akun, '1-11') === 0;
+        }));
+
+        $page_data['switch']         = 'accounting';
+        $page_data['page_name']      = 'acc_core/v_uang_muka';
+        $page_data['page_title']     = 'Uang Muka (DP) Penjualan & Pembelian';
+        $page_data['page_desc']      = 'Pencatatan DP Customer & DP Pemasok (IDR/Valas), Alokasi ke Faktur Terbuka & Selisih Kurs Otomatis';
+        $page_data['active_tipe']    = $tipe;
+        $page_data['kas_bank_coas']  = $kasBankCoa ?: $allCoa;
+        $page_data['coa_options']    = $allCoa;
+        $page_data['customers']      = $this->md_acc_sales->getCustomerOptions();
+        $page_data['suppliers']      = $this->md_acc_purchase->getUnifiedSuppliers();
+        $page_data['currencies']     = $this->md_acc_core->getMataUangList();
+        $page_data['default_dari']   = date('Y-01-01');
+        $page_data['default_sampai'] = date('Y-m-d');
+
+        $this->load->view('index', $page_data);
+    }
+
+    public function ajax_list()
+    {
+        $this->_requireAjaxAccess();
+        $tipe = strtoupper(trim((string) $this->input->get_post('tipe', true))) === 'PEMBELIAN' ? 'PEMBELIAN' : 'PENJUALAN';
+        $rows = $this->md_acc_advance->getList($tipe, [
+            'tgl_dari'   => trim((string) $this->input->get_post('tgl_dari', true)),
+            'tgl_sampai' => trim((string) $this->input->get_post('tgl_sampai', true)),
+        ]);
+        ajaxReturnDie('success', 'OK', $rows);
+    }
+
+    public function ajax_detail($id = 0)
+    {
+        $this->_requireAjaxAccess();
+        $row = $this->md_acc_advance->getDetail((int) $id);
+        if (!$row) {
+            ajaxReturnDie('error', 'Data uang muka tidak ditemukan.');
+        }
+        ajaxReturnDie('success', 'OK', $row);
+    }
+
+    public function ajax_open_docs($id = 0)
+    {
+        $this->_requireAjaxAccess();
+        $docs = $this->md_acc_advance->getOpenDocumentsForApply((int) $id);
+        ajaxReturnDie('success', 'OK', $docs);
+    }
+
+    public function ajax_post()
+    {
+        $this->_requireAjaxAccess();
+        $tipe      = strtoupper(trim((string) $this->input->post('tipe', true))) === 'PEMBELIAN' ? 'PEMBELIAN' : 'PENJUALAN';
+        $kontakRaw = trim((string) $this->input->post('kontak_key', true));
+        $sumber    = $tipe === 'PENJUALAN' ? 'CUSTOMER' : 'PEMASOK_UTAMA';
+        $idKontak  = 0;
+        if ($tipe === 'PEMBELIAN' && strpos($kontakRaw, '|') !== false) {
+            list($sumber, $idStr) = explode('|', $kontakRaw, 2);
+            $idKontak = (int) $idStr;
+        } else {
+            $idKontak = (int) $kontakRaw;
+        }
+
+        $res = $this->md_acc_advance->postAdvance([
+            'tipe'             => $tipe,
+            'tgl_transaksi'    => trim((string) $this->input->post('tgl_transaksi', true)),
+            'sumber_kontak'    => $sumber,
+            'id_kontak'        => $idKontak,
+            'nama_kontak'      => trim((string) $this->input->post('nama_kontak', true)),
+            'id_coa_kas_bank'  => (int) $this->input->post('id_coa_kas_bank', true),
+            'id_coa_uang_muka' => (int) $this->input->post('id_coa_uang_muka', true),
+            'currency_code'    => trim((string) $this->input->post('currency_code', true)) ?: 'IDR',
+            'kurs'             => (float) str_replace(',', '', (string) $this->input->post('kurs', true)),
+            'nominal_orig'     => (float) str_replace(',', '', (string) $this->input->post('nominal_orig', true)),
+            'no_referensi'     => trim((string) $this->input->post('no_referensi', true)),
+            'catatan'          => trim((string) $this->input->post('catatan', true)),
+        ], (int) sessPenggunaId(), $this->acc_engine);
+
+        if (!$res['ok']) {
+            ajaxReturnDie('error', $res['error']);
+        }
+        addlog('Posting Uang Muka', $res['no_dokumen'] . ' (' . $res['no_jurnal'] . ')');
+        ajaxReturnDie('success', 'Uang Muka ' . $res['no_dokumen'] . ' berhasil diposting (' . $res['no_jurnal'] . ').', $res);
+    }
+
+    public function ajax_apply()
+    {
+        $this->_requireAjaxAccess();
+        $idDp = (int) $this->input->post('id_uang_muka', true);
+        $idDk = (int) $this->input->post('id_dokumen', true);
+        $nom  = (float) str_replace(',', '', (string) $this->input->post('nominal_pakai_orig', true));
+        $tgl  = trim((string) $this->input->post('tgl_alokasi', true)) ?: date('Y-m-d');
+
+        $res = $this->md_acc_advance->applyAdvanceToDocument($idDp, $idDk, $nom, $tgl, (int) sessPenggunaId(), $this->acc_engine);
+        if (!$res['ok']) {
+            ajaxReturnDie('error', $res['error']);
+        }
+        addlog('Alokasi Uang Muka', "Alokasi DP #{$idDp} -> Dok #{$idDk} (" . $res['no_jurnal'] . ')');
+        ajaxReturnDie('success', 'Uang muka berhasil dialokasikan ke faktur (' . $res['no_jurnal'] . ').', $res);
+    }
+
+    public function ajax_void()
+    {
+        $this->_requireAjaxAccess();
+        $idDp   = (int) $this->input->post('id', true);
+        $reason = trim((string) $this->input->post('reason', true)) ?: 'Dibatalkan oleh user';
+        $res    = $this->md_acc_advance->voidAdvance($idDp, $reason, (int) sessPenggunaId(), $this->acc_engine);
+        if (!$res['ok']) {
+            ajaxReturnDie('error', $res['error']);
+        }
+        addlog('Void Uang Muka', "Void DP #{$idDp}: {$reason}");
+        ajaxReturnDie('success', 'Uang muka berhasil di-VOID beserta jurnal pembaliknya.', true);
+    }
+
+    public function ajax_jurnal($idJurnal = 0)
+    {
+        $this->_requireAjaxAccess();
+        $j = $this->acc_engine->getJournalWithDetails((int) $idJurnal);
+        if (!$j) {
+            ajaxReturnDie('error', 'Rincian jurnal tidak ditemukan.');
+        }
+        ajaxReturnDie('success', 'OK', $j);
+    }
+}

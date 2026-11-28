@@ -1,0 +1,218 @@
+<?php
+defined('BASEPATH') or exit('No direct script access allowed');
+
+/**
+ * Acc_penjualan
+ * Faktur Penjualan (Invoice) terintegrasi penuh dengan tabel `invoice`, `po_masuk`, `pengeluaran_barang`, & GL
+ */
+class Acc_penjualan extends CI_Controller
+{
+    public function __construct()
+    {
+        parent::__construct();
+        date_default_timezone_set('Asia/Jakarta');
+        $this->load->model('Md_acc_core', 'md_acc_core');
+        $this->load->model('Md_acc_inventory', 'md_acc_inventory');
+        $this->load->model('Md_acc_sales', 'md_acc_sales');
+        $this->load->library('Accounting_engine', null, 'acc_engine');
+        $this->load->helper('terbilang');
+    }
+
+    private function _requirePageAccess()
+    {
+        if (!isAccountingUser() && !isAdmin()) {
+            redirect(base_url('dashboard'));
+        }
+    }
+
+    private function _requireAjaxAccess()
+    {
+        if (!isAccountingUser() && !isAdmin()) {
+            ajaxReturnDie('error', 'Akses ditolak: Hanya tim Accounting atau Administrator.');
+        }
+    }
+
+    public function index()
+    {
+        $this->_requirePageAccess();
+        if (!empty($this->md_acc_sales->lastSchemaError)) {
+            show_error('Gagal inisialisasi tabel Penjualan: ' . htmlspecialchars($this->md_acc_sales->lastSchemaError, ENT_QUOTES, 'UTF-8'), 500);
+            return;
+        }
+
+        $page_data['switch']          = 'accounting';
+        $page_data['page_name']       = 'acc_core/v_penjualan';
+        $page_data['page_title']      = 'Faktur Penjualan (Invoice)';
+        $page_data['page_desc']       = 'Sinkron 100% dengan Modul Invoice, PO Masuk & Pengeluaran Barang Office VYM';
+        $page_data['customers']       = $this->md_acc_sales->getCustomerOptions();
+        $page_data['marketing_list']  = $this->md_acc_sales->getMarketingOptions();
+        $page_data['syarat_list']     = $this->md_acc_sales->getSyaratPembayaranOptions();
+        $page_data['pajak_list']      = $this->md_acc_sales->getTarifPajakOptions();
+        $page_data['barang_list']     = $this->md_acc_inventory->getBarangOptions();
+        $page_data['currencies']      = $this->md_acc_core->getMataUangList(true);
+        $page_data['pengaturan']      = $this->md_acc_core->getPengaturan();
+        $page_data['po_list']         = $this->md_acc_sales->getAvailablePoMasuk();
+        $page_data['sj_list']         = $this->md_acc_sales->getAvailablePengeluaran();
+        $page_data['default_dari']    = date('Y-01-01');
+        $page_data['default_sampai']  = date('Y-12-31');
+
+        $this->load->view('index', $page_data);
+    }
+
+    public function ajax_list()
+    {
+        $this->_requireAjaxAccess();
+        $filters = [
+            'tgl_dari'       => $this->input->get_post('tgl_dari', true),
+            'tgl_sampai'     => $this->input->get_post('tgl_sampai', true),
+            'status_posting' => $this->input->get_post('status_posting', true),
+            'status_bayar'   => $this->input->get_post('status_bayar', true),
+            'keyword'        => $this->input->get_post('keyword', true),
+        ];
+        $rows  = $this->md_acc_sales->getInvoiceList($filters);
+        $stats = $this->md_acc_sales->getInvoiceStats($filters);
+        ajaxReturnDie('success', 'OK', ['rows' => $rows, 'stats' => $stats]);
+    }
+
+    public function ajax_get($id = 0)
+    {
+        $this->_requireAjaxAccess();
+        $inv = $this->md_acc_sales->getInvoiceFull((int) $id);
+        if (!$inv) {
+            ajaxReturnDie('error', 'Invoice tidak ditemukan.');
+        }
+        ajaxReturnDie('success', 'OK', $inv);
+    }
+
+    public function ajax_pull_po($idPo = 0)
+    {
+        $this->_requireAjaxAccess();
+        $res = $this->md_acc_sales->getPoMasukDetail((int) $idPo);
+        if (!$res) {
+            ajaxReturnDie('error', 'PO Masuk tidak ditemukan.');
+        }
+        ajaxReturnDie('success', 'OK', $res);
+    }
+
+    public function ajax_pull_sj($idPb = 0)
+    {
+        $this->_requireAjaxAccess();
+        $res = $this->md_acc_sales->getPengeluaranDetail((int) $idPb);
+        if (!$res) {
+            ajaxReturnDie('error', 'Pengeluaran Barang / Surat Jalan tidak ditemukan.');
+        }
+        ajaxReturnDie('success', 'OK', $res);
+    }
+
+    public function ajax_save()
+    {
+        $this->_requireAjaxAccess();
+
+        $postNow = $this->input->post('post_now', true) === '1';
+        $header  = [
+            'id_invoice'            => (int) $this->input->post('id_invoice', true),
+            'id_customer'           => (int) $this->input->post('id_customer', true),
+            'id_marketing'          => (int) $this->input->post('id_marketing', true),
+            'id_syarat_pembayaran'  => (int) $this->input->post('id_syarat_pembayaran', true),
+            'id_tarif_pajak'        => (int) $this->input->post('id_tarif_pajak', true),
+            'id_po_masuk'           => (int) $this->input->post('id_po_masuk', true),
+            'id_pengeluaran_barang' => (int) $this->input->post('id_pengeluaran_barang', true),
+            'no_invoice'            => trim((string) $this->input->post('no_invoice', true)),
+            'tgl_invoice'           => trim((string) $this->input->post('tgl_invoice', true)),
+            'tgl_jatuh_tempo'       => trim((string) $this->input->post('tgl_jatuh_tempo', true)),
+            'no_po'                 => trim((string) $this->input->post('no_po', true)),
+            'currency_code'         => trim((string) $this->input->post('currency_code', true)),
+            'kurs'                  => (float) str_replace(',', '', (string) $this->input->post('kurs', true)),
+            'ongkir'                => (float) str_replace(',', '', (string) $this->input->post('ongkir', true)),
+            'kode_trx_pajak'        => trim((string) $this->input->post('kode_trx_pajak', true)),
+            'catatan'               => trim((string) $this->input->post('catatan', true)),
+        ];
+
+        if ($header['id_customer'] <= 0) {
+            ajaxReturnDie('error', 'Pelanggan (Customer) wajib dipilih.');
+        }
+
+        $bIds  = (array) $this->input->post('line_id_barang');
+        $qtys  = (array) $this->input->post('line_qty');
+        $hargs = (array) $this->input->post('line_harga');
+        $discs = (array) $this->input->post('line_discount');
+        $pbs   = (array) $this->input->post('line_id_pb');
+        $dbks  = (array) $this->input->post('line_id_dbk');
+
+        $items = [];
+        foreach ($bIds as $idx => $bid) {
+            $items[] = [
+                'id_barang'               => (int) $bid,
+                'qty'                     => (float) ($qtys[$idx] ?? 0),
+                'harga'                   => (float) str_replace(',', '', (string) ($hargs[$idx] ?? 0)),
+                'discount'                => (float) str_replace(',', '', (string) ($discs[$idx] ?? 0)),
+                'id_pengeluaran_barang'   => (int) ($pbs[$idx] ?? 0) ?: null,
+                'id_detail_barang_keluar' => (int) ($dbks[$idx] ?? 0) ?: null,
+            ];
+        }
+
+        $res = $this->md_acc_sales->saveInvoice($header, $items, $postNow, (int) sessPenggunaId(), $this->acc_engine);
+        if (!$res['ok']) {
+            ajaxReturnDie('error', $res['error']);
+        }
+
+        addlog($postNow ? 'Posting Invoice' : 'Simpan Draft Invoice', 'Invoice ' . $res['no_invoice']);
+        ajaxReturnDie('success', 'Invoice ' . $res['no_invoice'] . ' berhasil ' . ($postNow ? 'disimpan & diposting ke Buku Besar.' : 'disimpan sebagai DRAFT.'), $res);
+    }
+
+    public function ajax_post($id = 0)
+    {
+        $this->_requireAjaxAccess();
+        $res = $this->md_acc_sales->postExistingInvoice((int) $id, (int) sessPenggunaId(), $this->acc_engine, true);
+        if (!$res['ok']) {
+            ajaxReturnDie('error', $res['error']);
+        }
+        addlog('Posting Invoice', 'Posting invoice #' . $id . ' ke jurnal ' . $res['no_jurnal']);
+        ajaxReturnDie('success', 'Invoice berhasil diposting ke jurnal ' . $res['no_jurnal'] . '.', $res);
+    }
+
+    public function ajax_void($id = 0)
+    {
+        $this->_requireAjaxAccess();
+        $reason = trim((string) $this->input->post('reason', true)) ?: 'Void oleh Accounting';
+        $res    = $this->md_acc_sales->voidInvoice((int) $id, $reason, (int) sessPenggunaId(), $this->acc_engine);
+        if (!$res['ok']) {
+            ajaxReturnDie('error', $res['error']);
+        }
+        addlog('Void Invoice', 'Void invoice ' . $res['no_invoice'] . ' (' . $reason . ')');
+        ajaxReturnDie('success', 'Invoice ' . $res['no_invoice'] . ' berhasil di-VOID beserta jurnal baliknya.', true);
+    }
+
+    public function ajax_update_customer_tax()
+    {
+        $this->_requireAjaxAccess();
+        $idCust = (int) $this->input->post('id_customer', true);
+        if ($idCust <= 0) {
+            ajaxReturnDie('error', 'Customer tidak valid.');
+        }
+        $this->db->where('id_customer', $idCust)->update('customer', [
+            'npwp_16'                => trim((string) $this->input->post('npwp_16', true)) ?: null,
+            'nik'                    => trim((string) $this->input->post('nik', true)) ?: null,
+            'nitku_22'               => trim((string) $this->input->post('nitku_22', true)) ?: null,
+            'kode_trx_pajak_default' => trim((string) $this->input->post('kode_trx_pajak_default', true)) ?: '04',
+            'alamat_pajak'           => trim((string) $this->input->post('alamat_pajak', true)) ?: null,
+            'termin_hari'            => max(0, (int) $this->input->post('termin_hari', true)),
+        ]);
+        ajaxReturnDie('success', 'Data pajak & termin customer diperbarui.', true);
+    }
+
+    public function print_invoice($id = 0)
+    {
+        $this->_requirePageAccess();
+        $inv = $this->md_acc_sales->getInvoiceFull((int) $id);
+        if (!$inv) {
+            show_404();
+            return;
+        }
+        $data['inv']        = $inv;
+        $data['pengaturan'] = $this->md_acc_core->getPengaturan();
+        $data['show_batch'] = $this->input->get('batch', true) === '1';
+        $data['show_ttd']   = $this->input->get('ttd', true) !== '0';
+        $this->load->view('pages/acc_core/v_print_invoice_acc', $data);
+    }
+}

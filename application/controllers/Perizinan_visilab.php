@@ -84,6 +84,9 @@ class Perizinan_visilab extends CI_Controller
             APPPATH . 'views/pages/dokumen/v_regulatory_knowledge.php',
             APPPATH . 'views/includes_aside_dokumen.php',
             APPPATH . 'config/routes.php',
+            APPPATH . 'controllers/Po_system.php',
+            APPPATH . 'models/Md_po_system.php',
+            APPPATH . 'views/pages/po/v_po_list.php',
         ];
         $targetLapView = APPPATH . 'views/pages/laporan/v_lap_detail_rev2.php';
         foreach ($viewFiles as $vf) {

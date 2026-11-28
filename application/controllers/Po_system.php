@@ -192,6 +192,11 @@ class Po_system extends CI_Controller
             $status_proses_filter = null;
         }
 
+        $release_wh_filter = $this->input->get('release_wh');
+        if (!in_array($release_wh_filter, ['belum_release', 'all_released', 'released', 'diproses_gudang', 'dalam_pengiriman', 'terkirim'], true)) {
+            $release_wh_filter = null;
+        }
+
         $sales_filter = $this->input->get('sales') ? intval($this->input->get('sales')) : null;
         $tgl_awal     = $this->input->get('tgl_awal');
         $tgl_akhir    = $this->input->get('tgl_akhir');
@@ -216,10 +221,11 @@ class Po_system extends CI_Controller
             $tahun_filter = null;
         }
 
-        $page_data['po_list']           = $this->md_po_system->getAllPo($status_filter, $status_proses_filter, $sales_filter, $tgl_awal, $tgl_akhir, $bulan_filter, $tahun_filter);
+        $page_data['po_list']           = $this->md_po_system->getAllPo($status_filter, $status_proses_filter, $sales_filter, $tgl_awal, $tgl_akhir, $bulan_filter, $tahun_filter, $release_wh_filter);
         $page_data['stats']             = $this->md_po_system->getStatistik($bulan_filter, $tahun_filter, $sales_filter);
         $page_data['cur_status']        = $status_filter;
         $page_data['cur_status_proses'] = $status_proses_filter;
+        $page_data['cur_release_wh']    = $release_wh_filter;
         $page_data['cur_sales']         = $sales_filter;
         $page_data['cur_tgl_awal']      = $tgl_awal;
         $page_data['cur_tgl_akhir']     = $tgl_akhir;
@@ -233,8 +239,11 @@ class Po_system extends CI_Controller
 
         $user = $this->md_pengguna->getById(sessPenggunaId());
         $my_jabatan = is_array($user) ? $user[0]->jabatan : ($user->jabatan ?? '');
-        $page_data['my_jabatan'] = $my_jabatan;
-        $page_data['can_kroscek'] = (isAdmin() || isCRO() || stripos($my_jabatan, 'CRO') !== false);
+        $myId       = (int)sessPenggunaId();
+        $page_data['my_jabatan']  = $my_jabatan;
+        $page_data['can_kroscek'] = (isAdmin() || isCRO() || in_array($myId, [1, 72, 725, 755, 778], true) || stripos($my_jabatan, 'CRO') !== false);
+        $page_data['can_cro']     = $page_data['can_kroscek'];
+        $page_data['can_gudang']  = ((function_exists('isGudangUser') && isGudangUser()) || (function_exists('isAdminInventory') && isAdminInventory()) || stripos($my_jabatan, 'Gudang') !== false || stripos($my_jabatan, 'Warehouse') !== false || stripos($my_jabatan, 'Logistik') !== false || stripos($my_jabatan, 'PJT') !== false);
 
         $page_data['page_name']  = 'po/v_po_list';
         $page_data['page_title'] = 'Daftar PO Masuk';
@@ -858,13 +867,21 @@ class Po_system extends CI_Controller
 
         // Otorisasi Tahapan Approval
         $myId       = (int)sessPenggunaId();
-        $can_gudang = ((function_exists('isGudangUser') && isGudangUser()) || (function_exists('isAdminInventory') && isAdminInventory()) || stripos($my_jabatan, 'Gudang') !== false || stripos($my_jabatan, 'Warehouse') !== false || stripos($my_jabatan, 'Logistik') !== false);
+        $can_gudang = ((function_exists('isGudangUser') && isGudangUser()) || (function_exists('isAdminInventory') && isAdminInventory()) || stripos($my_jabatan, 'Gudang') !== false || stripos($my_jabatan, 'Warehouse') !== false || stripos($my_jabatan, 'Logistik') !== false || stripos($my_jabatan, 'PJT') !== false);
+        $page_data['can_gudang'] = $can_gudang;
         $page_data['can_cro']   = (isAdmin() || (function_exists('isCRO') && isCRO()) || in_array($myId, [1, 72, 725, 755, 778], true) || stripos($my_jabatan, 'CRO') !== false || stripos($my_jabatan, 'Customer Relationship') !== false || stripos($my_jabatan, 'Customer Care') !== false);
         $page_data['can_acc']   = (isAdmin() || (function_exists('isAccountingUser') && isAccountingUser()) || stripos($my_jabatan, 'Accounting') !== false || stripos($my_jabatan, 'Finance') !== false);
         $page_data['can_pajak'] = (isAdmin() || (function_exists('isAccountingUser') && isAccountingUser()) || stripos($my_jabatan, 'Tax') !== false || stripos($my_jabatan, 'Pajak') !== false);
         $page_data['can_gm']    = (isAdmin() || (function_exists('isEksekutif') && isEksekutif()) || stripos($my_jabatan, 'General Manager') !== false || stripos($my_jabatan, 'Direktur') !== false || stripos($my_jabatan, 'Director') !== false || $my_level == 'Hrd');
         $page_data['can_upload_doc'] = ($page_data['can_cro'] || $page_data['can_acc'] || $page_data['can_pajak'] || $page_data['can_gm'] || $can_gudang);
         $page_data['can_update_inden'] = ($page_data['can_cro'] || $page_data['can_gm'] || $can_gudang || $page_data['can_acc']);
+
+        $isRejected   = ($po->status === 'ditolak' || strtolower(trim((string)($po->gm_status ?? ''))) === 'ditolak');
+        $curRelStatus = !empty($po->release_wh_status) ? $po->release_wh_status : 'belum_release';
+        $isGmApproved = in_array(strtolower(trim((string)($po->gm_status ?? ''))), ['disetujui', 'sesuai'], true);
+        // Opsi A: CRO/Admin dapat me-release PO ke Warehouse segera setelah cro_status === 'sesuai' & tidak ditolak
+        $page_data['can_release_wh']        = ($page_data['can_cro'] && ($po->cro_status ?? '') === 'sesuai' && !$isRejected);
+        $page_data['can_update_pengiriman'] = (($can_gudang || isAdmin() || $page_data['can_cro']) && !$isRejected && ($curRelStatus !== 'belum_release' || $isGmApproved));
         $page_data['count_indent']     = $this->md_po_system->countIndentItems($id_po);
         $page_data['indent_items']     = $this->md_po_system->getIndentItemsByPoId($id_po);
 
@@ -1649,6 +1666,291 @@ class Po_system extends CI_Controller
         ]);
 
         $this->session->set_flashdata('success', 'Berhasil memperbarui ' . count($updated_names) . ' barang inden menjadi READY (Tgl: ' . $tgl_formatted . ')!');
+        redirect('po_system/detail/' . $id_encrypted);
+    }
+
+    /**
+     * Aksi CRO (Opsi A): Release PO ke Warehouse untuk diproses pengirimannya
+     * sekaligus mengirim notice Office & WA ke Warehouse serta Marketing pemilik PO.
+     */
+    public function release_to_warehouse()
+    {
+        $id_encrypted = $this->input->post('id_po');
+        $id_po        = decrypt($id_encrypted);
+        $po           = $this->md_po_system->getPoById($id_po);
+
+        if (!$po) {
+            show_404();
+            return;
+        }
+
+        $user       = $this->md_pengguna->getById(sessPenggunaId());
+        $nama_user  = is_array($user) ? $user[0]->nama : ($user->nama ?? 'CRO');
+        $my_jabatan = is_array($user) ? $user[0]->jabatan : ($user->jabatan ?? '');
+        $myId       = (int)sessPenggunaId();
+        $can_cro    = (isAdmin() || (function_exists('isCRO') && isCRO()) || in_array($myId, [1, 72, 725, 755, 778], true) || stripos($my_jabatan, 'CRO') !== false || stripos($my_jabatan, 'Customer Relationship') !== false || stripos($my_jabatan, 'Customer Care') !== false);
+
+        if (!$can_cro) {
+            $this->session->set_flashdata('error', 'Hanya CRO atau Administrator yang dapat me-release PO ke Warehouse!');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        $isRejected = ($po->status === 'ditolak' || strtolower(trim((string)($po->gm_status ?? ''))) === 'ditolak');
+        if ($isRejected) {
+            $this->session->set_flashdata('error', 'PO yang berstatus DITOLAK tidak dapat di-release ke Warehouse.');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        if (($po->cro_status ?? '') !== 'sesuai') {
+            $this->session->set_flashdata('error', 'PO harus lolos verifikasi CRO (Status: Sesuai) terlebih dahulu sebelum di-release ke Warehouse!');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        $catatan         = trim((string)$this->input->post('release_wh_catatan'));
+        $now             = date('Y-m-d H:i:s');
+        $curStatus       = !empty($po->release_wh_status) ? $po->release_wh_status : 'belum_release';
+        $alreadyReleased = ($curStatus !== 'belum_release');
+
+        $data_update = [
+            'release_wh_catatan' => $catatan !== '' ? $catatan : null,
+            'updated_at'         => $now,
+        ];
+
+        if (!$alreadyReleased) {
+            $data_update['release_wh_status']  = 'released';
+            $data_update['release_wh_user_id'] = $myId;
+            $data_update['release_wh_date']    = $now;
+        } else {
+            // Jangan kemundurkan status pengiriman bila Warehouse sudah memproses lebih lanjut
+            if (empty($po->release_wh_user_id)) {
+                $data_update['release_wh_user_id'] = $myId;
+            }
+            if (empty($po->release_wh_date)) {
+                $data_update['release_wh_date'] = $now;
+            }
+        }
+
+        $this->md_po_system->updatePo($id_po, $data_update);
+
+        $logMsg = $alreadyReleased
+            ? "Pembaruan Notice Release PO ke Warehouse oleh CRO (" . $nama_user . ")"
+            : "Notice Release PO: CRO (" . $nama_user . ") ➔ WAREHOUSE (Siap diproses pengiriman)";
+        if ($catatan !== '') {
+            $logMsg .= " | Catatan CRO: " . $catatan;
+        }
+        $this->md_po_system->addLog($id_po, $po->status, $po->status, $logMsg, $myId, $nama_user);
+
+        // Kirim Notifikasi In-App Office (Lonceng Header) ke Tim Warehouse & Marketing pemilik PO
+        $po_updated = $this->md_po_system->getPoById($id_po);
+        $items      = $this->md_po_system->getItemsByPoId($id_po);
+        $namaCust   = !empty($po_updated->nama_customer) ? $po_updated->nama_customer : ($po_updated->master_nama_customer ?? '-');
+        $noPoLabel  = $po_updated->no_po ?: $po_updated->kode_masuk;
+
+        $whUsers = $this->md_po_system->getWarehouseUsers();
+        $whIds   = [];
+        foreach ($whUsers as $wu) {
+            $whIds[] = (int)$wu->pengguna_id;
+        }
+        if (!empty($whIds)) {
+            $notifWhMsg = "[RELEASE CRO ➔ WH] PO {$noPoLabel} ({$namaCust}) di-release oleh {$nama_user} untuk diproses pengiriman.";
+            $this->md_po_system->sendInAppNotif($whIds, $id_po, $id_encrypted, $notifWhMsg, $myId);
+        }
+
+        $mktIds = array_filter([
+            !empty($po_updated->id_sales) ? (int)$po_updated->id_sales : 0,
+            !empty($po_updated->created_by) ? (int)$po_updated->created_by : 0,
+        ]);
+        if (!empty($mktIds)) {
+            $notifMktMsg = "[INFO PO RELEASED] PO {$noPoLabel} ({$namaCust}) sudah di-release CRO ({$nama_user}) ke Warehouse.";
+            $this->md_po_system->sendInAppNotif($mktIds, $id_po, $id_encrypted, $notifMktMsg, $myId);
+        }
+
+        // Kirim Notifikasi WA ke Grup Gudang, Grup Marketing, dan Personal Marketing pemilik PO
+        waPoReleaseWarehouse([
+            'po'        => $po_updated,
+            'items'     => $items,
+            'action_by' => $nama_user,
+            'catatan'   => $catatan,
+            'is_update' => $alreadyReleased,
+            'link'      => base_url('po_system/detail/' . $id_encrypted),
+        ]);
+
+        $this->session->set_flashdata(
+            'success',
+            $alreadyReleased
+                ? 'Catatan & Notice Release PO ke Warehouse berhasil diperbarui dan dikirim ulang!'
+                : 'Notice Release PO dari CRO ke Warehouse berhasil dikirim! Tim Warehouse & Marketing telah mendapat pemberitahuan.'
+        );
+        redirect('po_system/detail/' . $id_encrypted);
+    }
+
+    /**
+     * Update Progres Pengiriman oleh Warehouse / Gudang (terpantau oleh Team Marketing & CRO)
+     */
+    public function update_pengiriman_warehouse()
+    {
+        $id_encrypted = $this->input->post('id_po');
+        $id_po        = decrypt($id_encrypted);
+        $po           = $this->md_po_system->getPoById($id_po);
+
+        if (!$po) {
+            show_404();
+            return;
+        }
+
+        $user       = $this->md_pengguna->getById(sessPenggunaId());
+        $nama_user  = is_array($user) ? $user[0]->nama : ($user->nama ?? 'Warehouse');
+        $my_jabatan = is_array($user) ? $user[0]->jabatan : ($user->jabatan ?? '');
+        $myId       = (int)sessPenggunaId();
+
+        $can_gudang = ((function_exists('isGudangUser') && isGudangUser()) || (function_exists('isAdminInventory') && isAdminInventory()) || stripos($my_jabatan, 'Gudang') !== false || stripos($my_jabatan, 'Warehouse') !== false || stripos($my_jabatan, 'Logistik') !== false || stripos($my_jabatan, 'PJT') !== false);
+        $can_cro    = (isAdmin() || (function_exists('isCRO') && isCRO()) || in_array($myId, [1, 72, 725, 755, 778], true) || stripos($my_jabatan, 'CRO') !== false || stripos($my_jabatan, 'Customer Relationship') !== false || stripos($my_jabatan, 'Customer Care') !== false);
+
+        if (!$can_gudang && !$can_cro && !isAdmin()) {
+            $this->session->set_flashdata('error', 'Hanya Tim Warehouse/Gudang, CRO, atau Administrator yang dapat memperbarui status pengiriman PO!');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        $isRejected   = ($po->status === 'ditolak' || strtolower(trim((string)($po->gm_status ?? ''))) === 'ditolak');
+        $curRelStatus = !empty($po->release_wh_status) ? $po->release_wh_status : 'belum_release';
+        $isGmApproved = in_array(strtolower(trim((string)($po->gm_status ?? ''))), ['disetujui', 'sesuai'], true);
+
+        if ($isRejected) {
+            $this->session->set_flashdata('error', 'PO yang berstatus DITOLAK tidak dapat diproses pengirimannya.');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        if ($curRelStatus === 'belum_release' && !$isGmApproved) {
+            $this->session->set_flashdata('error', 'PO belum di-release oleh CRO ke Warehouse.');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        $newStatus = trim((string)$this->input->post('release_wh_status'));
+        $validStatuses = ['released', 'diproses_gudang', 'dalam_pengiriman', 'terkirim'];
+        if (!in_array($newStatus, $validStatuses, true)) {
+            $this->session->set_flashdata('error', 'Status pengiriman tidak valid.');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        $now             = date('Y-m-d H:i:s');
+        $whEkspedisi     = trim((string)$this->input->post('wh_ekspedisi'));
+        $whNoResi        = trim((string)$this->input->post('wh_no_resi'));
+        $whKirimRaw      = trim((string)$this->input->post('wh_kirim_date'));
+        $whPenerima      = trim((string)$this->input->post('wh_penerima_nama'));
+        $whTerkirimRaw   = trim((string)$this->input->post('wh_terkirim_date'));
+        $whCatatan       = trim((string)$this->input->post('wh_catatan'));
+
+        $normalizeDt = function ($raw) {
+            $raw = trim((string)$raw);
+            if ($raw === '') {
+                return null;
+            }
+            $ts = strtotime(str_replace('T', ' ', $raw));
+            return $ts !== false ? date('Y-m-d H:i:s', $ts) : null;
+        };
+
+        $whKirimDate    = $normalizeDt($whKirimRaw);
+        $whTerkirimDate = $normalizeDt($whTerkirimRaw);
+
+        $data_update = [
+            'release_wh_status' => $newStatus,
+            'wh_ekspedisi'      => $whEkspedisi !== '' ? $whEkspedisi : null,
+            'wh_no_resi'        => $whNoResi !== '' ? $whNoResi : null,
+            'wh_penerima_nama'  => $whPenerima !== '' ? $whPenerima : null,
+            'wh_catatan'        => $whCatatan !== '' ? $whCatatan : null,
+            'wh_updated_by'     => $myId,
+            'wh_updated_at'     => $now,
+            'updated_at'        => $now,
+        ];
+
+        if (empty($po->release_wh_date)) {
+            $data_update['release_wh_date']    = $now;
+            $data_update['release_wh_user_id'] = !empty($po->cro_user_id) ? (int)$po->cro_user_id : $myId;
+        }
+
+        if (in_array($newStatus, ['diproses_gudang', 'dalam_pengiriman', 'terkirim'], true)) {
+            if (empty($po->wh_proses_date)) {
+                $data_update['wh_proses_date']    = $now;
+                $data_update['wh_proses_user_id'] = $myId;
+            }
+        }
+
+        if ($whKirimDate !== null) {
+            $data_update['wh_kirim_date'] = $whKirimDate;
+        } elseif (in_array($newStatus, ['dalam_pengiriman', 'terkirim'], true) && empty($po->wh_kirim_date)) {
+            $data_update['wh_kirim_date'] = $now;
+        }
+
+        if ($whTerkirimDate !== null) {
+            $data_update['wh_terkirim_date'] = $whTerkirimDate;
+        } elseif ($newStatus === 'terkirim' && empty($po->wh_terkirim_date)) {
+            $data_update['wh_terkirim_date'] = $now;
+        }
+
+        $docUpdated = false;
+        if ($this->input->post('include_doc_links') === '1') {
+            $data_update['doc_gudang_sj']           = trim((string)$this->input->post('doc_gudang_sj'));
+            $data_update['doc_gudang_resi']         = trim((string)$this->input->post('doc_gudang_resi'));
+            $data_update['doc_gudang_packing_list'] = trim((string)$this->input->post('doc_gudang_packing_list'));
+            $data_update['doc_gudang_sstb']         = trim((string)$this->input->post('doc_gudang_sstb'));
+            $data_update['doc_gudang_updated_at']   = $now;
+            $docUpdated = true;
+        }
+
+        $this->md_po_system->updatePo($id_po, $data_update);
+
+        if ($docUpdated) {
+            $this->load->model('md_tracking');
+            $this->md_tracking->syncFromPoMasukGudang($id_po);
+        }
+
+        $statusLabels = [
+            'released'         => 'Released ke Warehouse',
+            'diproses_gudang'  => 'Diproses / Packing Gudang',
+            'dalam_pengiriman' => 'Dalam Pengiriman ke Customer',
+            'terkirim'         => 'Terkirim / Diterima Customer',
+        ];
+        $statusText = $statusLabels[$newStatus] ?? strtoupper($newStatus);
+
+        $logMsg = "Update Progres Pengiriman Warehouse ➔ " . $statusText . " oleh " . $nama_user;
+        if ($whEkspedisi !== '') $logMsg .= " | Ekspedisi: " . $whEkspedisi;
+        if ($whNoResi !== '')    $logMsg .= " | Resi/SJ: " . $whNoResi;
+        if ($whPenerima !== '')  $logMsg .= " | Penerima: " . $whPenerima;
+        if ($whCatatan !== '')   $logMsg .= " | Catatan: " . $whCatatan;
+        $this->md_po_system->addLog($id_po, $po->status, $po->status, $logMsg, $myId, $nama_user);
+
+        // Kirim Notifikasi In-App Office ke Marketing pemilik PO & CRO
+        $po_updated = $this->md_po_system->getPoById($id_po);
+        $namaCust   = !empty($po_updated->nama_customer) ? $po_updated->nama_customer : ($po_updated->master_nama_customer ?? '-');
+        $noPoLabel  = $po_updated->no_po ?: $po_updated->kode_masuk;
+
+        $notifyIds = array_filter([
+            !empty($po_updated->id_sales) ? (int)$po_updated->id_sales : 0,
+            !empty($po_updated->created_by) ? (int)$po_updated->created_by : 0,
+            !empty($po_updated->release_wh_user_id) ? (int)$po_updated->release_wh_user_id : 0,
+            !empty($po_updated->cro_user_id) ? (int)$po_updated->cro_user_id : 0,
+        ]);
+        if (!empty($notifyIds)) {
+            $notifMsg = "[PENGIRIMAN PO] {$noPoLabel} ({$namaCust}): {$statusText}" . ($whNoResi !== '' ? " (Resi: {$whNoResi})" : '') . ".";
+            $this->md_po_system->sendInAppNotif($notifyIds, $id_po, $id_encrypted, $notifMsg, $myId);
+        }
+
+        // Kirim Notifikasi WA ke Grup Marketing, Grup Gudang, dan Personal Sales/Marketing
+        waPoShippingProgress([
+            'po'                => $po_updated,
+            'release_wh_status' => $newStatus,
+            'action_by'         => $nama_user,
+            'link'              => base_url('po_system/detail/' . $id_encrypted),
+        ]);
+
+        $this->session->set_flashdata('success', 'Progres pengiriman PO berhasil diperbarui menjadi: ' . $statusText . '!');
         redirect('po_system/detail/' . $id_encrypted);
     }
 

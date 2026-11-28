@@ -147,6 +147,80 @@
         border-bottom: 1px solid #f1f5f9;
         font-size: 0.88rem;
     }
+
+    /* Notice Release CRO -> Warehouse & Tracking Pengiriman */
+    .po-wh-notice-banner {
+        border-radius: 12px;
+        padding: 14px 18px;
+        border: 1.5px solid #c7d2fe;
+        background: linear-gradient(135deg, #eef2ff 0%, #f8fafc 100%);
+        margin-bottom: 18px;
+    }
+    .po-wh-notice-banner.is-terkirim {
+        border-color: #86efac;
+        background: linear-gradient(135deg, #f0fdf4 0%, #ffffff 100%);
+    }
+    .po-wh-notice-banner.is-kirim {
+        border-color: #7dd3fc;
+        background: linear-gradient(135deg, #f0f9ff 0%, #ffffff 100%);
+    }
+    .po-wh-notice-banner.is-diproses {
+        border-color: #fde68a;
+        background: linear-gradient(135deg, #fffbeb 0%, #ffffff 100%);
+    }
+    .po-wh-notice-banner.is-belum {
+        border-color: #cbd5e1;
+        background: linear-gradient(135deg, #f8fafc 0%, #ffffff 100%);
+    }
+    .po-wh-stepper {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-bottom: 18px;
+    }
+    .po-wh-step {
+        flex: 1 1 200px;
+        border: 1.5px solid #e2e8f0;
+        border-radius: 11px;
+        padding: 12px 14px;
+        background: #f8fafc;
+        position: relative;
+        transition: all 0.2s ease;
+    }
+    .po-wh-step.is-done {
+        border-color: #86efac;
+        background: #f0fdf4;
+    }
+    .po-wh-step.is-current {
+        border-color: #3b82f6;
+        background: #eff6ff;
+        box-shadow: 0 4px 12px rgba(37, 99, 235, 0.12);
+    }
+    .po-wh-step-icon {
+        width: 30px;
+        height: 30px;
+        border-radius: 50%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 13px;
+        font-weight: 700;
+        flex-shrink: 0;
+        background: #cbd5e1;
+        color: #ffffff;
+    }
+    .po-wh-step.is-done .po-wh-step-icon {
+        background: #16a34a;
+    }
+    .po-wh-step.is-current .po-wh-step-icon {
+        background: #2563eb;
+    }
+    .po-wh-info-grid {
+        background: #f8fafc;
+        border: 1px solid #e2e8f0;
+        border-radius: 10px;
+        padding: 14px 16px;
+    }
 </style>
 
 <div class="row">
@@ -881,6 +955,243 @@
                     </div>
 
                 </div>
+            </div>
+        </div>
+
+        <!-- CARD 3B: NOTICE RELEASE PO (CRO -> WAREHOUSE) & PROGRES PENGIRIMAN CUSTOMER -->
+        <?php
+            $relStatus    = !empty($po->release_wh_status) ? $po->release_wh_status : 'belum_release';
+            $isRejectedPo = ($po->status === 'ditolak' || strtolower(trim((string)($po->gm_status ?? ''))) === 'ditolak');
+            $isGmAccPo    = in_array(strtolower(trim((string)($po->gm_status ?? ''))), ['disetujui', 'sesuai'], true);
+            $relIdxMap    = [
+                'belum_release'    => 0,
+                'released'         => 1,
+                'diproses_gudang'  => 2,
+                'dalam_pengiriman' => 3,
+                'terkirim'         => 4,
+            ];
+            $curStepIdx   = $relIdxMap[$relStatus] ?? 0;
+
+            $relBannerCls = 'is-belum';
+            $relBadgeBg   = '#64748b';
+            $relTitle     = 'Belum Di-Release ke Warehouse';
+            $relIcon      = 'fas fa-hourglass-start';
+
+            if ($relStatus === 'released') {
+                $relBannerCls = '';
+                $relBadgeBg   = '#4f46e5';
+                $relTitle     = 'NOTICE RELEASE: CRO ➔ WAREHOUSE (Menunggu Diproses Gudang)';
+                $relIcon      = 'fas fa-paper-plane';
+            } elseif ($relStatus === 'diproses_gudang') {
+                $relBannerCls = 'is-diproses';
+                $relBadgeBg   = '#d97706';
+                $relTitle     = 'SEDANG DIPROSES / PACKING OLEH WAREHOUSE';
+                $relIcon      = 'fas fa-box-open';
+            } elseif ($relStatus === 'dalam_pengiriman') {
+                $relBannerCls = 'is-kirim';
+                $relBadgeBg   = '#0284c7';
+                $relTitle     = 'DALAM PENGIRIMAN KE CUSTOMER';
+                $relIcon      = 'fas fa-truck';
+            } elseif ($relStatus === 'terkirim') {
+                $relBannerCls = 'is-terkirim';
+                $relBadgeBg   = '#16a34a';
+                $relTitle     = 'TERKIRIM / SUDAH DITERIMA CUSTOMER';
+                $relIcon      = 'fas fa-check-double';
+            }
+
+            $toDtLocal = function ($dtVal) {
+                $dtVal = trim((string)$dtVal);
+                if ($dtVal === '' || $dtVal === '0000-00-00 00:00:00') {
+                    return '';
+                }
+                $ts = strtotime($dtVal);
+                return $ts !== false ? date('Y-m-d\TH:i', $ts) : '';
+            };
+        ?>
+        <div class="card-modern">
+            <div class="card-header-modern flex-wrap" style="gap: 10px;">
+                <h6><i class="fas fa-shipping-fast"></i> 3B. Notice Release PO (CRO ➔ Warehouse) &amp; Progres Pengiriman Customer</h6>
+                <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+                    <?php if (!empty($can_release_wh)): ?>
+                        <button type="button" class="btn btn-sm font-weight-bold text-white shadow-sm" style="background: #4f46e5; border-radius: 8px;" data-toggle="modal" data-target="#modalReleaseWarehouse">
+                            <i class="fas fa-paper-plane mr-1"></i> <?= $curStepIdx === 0 ? 'Release PO ke Warehouse' : 'Edit Notice Release CRO' ?>
+                        </button>
+                    <?php endif; ?>
+                    <?php if (!empty($can_update_pengiriman)): ?>
+                        <button type="button" class="btn btn-sm btn-primary font-weight-bold shadow-sm" style="border-radius: 8px;" data-toggle="modal" data-target="#modalUpdatePengiriman">
+                            <i class="fas fa-truck-loading mr-1"></i> Update Progres Pengiriman
+                        </button>
+                    <?php endif; ?>
+                </div>
+            </div>
+            <div class="card-body p-4">
+
+                <!-- NOTICE BANNER -->
+                <div class="po-wh-notice-banner <?= $relBannerCls ?>">
+                    <div class="d-flex justify-content-between align-items-start flex-wrap" style="gap: 10px;">
+                        <div>
+                            <div class="d-flex align-items-center flex-wrap mb-1" style="gap: 8px;">
+                                <span class="badge text-white px-3 py-1" style="background: <?= $relBadgeBg ?>; border-radius: 20px; font-size: 0.78rem;">
+                                    <i class="<?= $relIcon ?> mr-1"></i> <?= htmlspecialchars($relTitle) ?>
+                                </span>
+                                <?php if ($curStepIdx > 0 && !$isGmAccPo): ?>
+                                    <span class="badge badge-warning text-dark px-2 py-1" style="font-size: 0.74rem;">
+                                        <i class="fas fa-bolt mr-1"></i> Early Release (Approval ACC/Pajak/GM berjalan paralel)
+                                    </span>
+                                <?php endif; ?>
+                            </div>
+
+                            <?php if ($curStepIdx === 0): ?>
+                                <?php if ($isRejectedPo): ?>
+                                    <div class="small text-danger mt-1">
+                                        PO ini berstatus <b>DITOLAK</b>, sehingga tidak dapat di-release ke Warehouse.
+                                    </div>
+                                <?php elseif (($po->cro_status ?? '') !== 'sesuai'): ?>
+                                    <div class="small text-muted mt-1">
+                                        PO menunggu hasil <b>Kroscek CRO (Sesuai)</b> sebelum dapat di-release dari CRO ke Warehouse.
+                                    </div>
+                                <?php else: ?>
+                                    <div class="small text-dark mt-1">
+                                        PO telah lolos <b>Kroscek CRO</b>. <?= !empty($can_release_wh) ? 'Silakan klik tombol <b>Release PO ke Warehouse</b> di kanan atas untuk mengirim notice ke Tim Warehouse &amp; info ke Team Marketing.' : 'Menunggu CRO melakukan Release PO ke Warehouse.' ?>
+                                    </div>
+                                <?php endif; ?>
+                            <?php else: ?>
+                                <div class="small text-dark mt-1">
+                                    Di-release oleh <b><?= htmlspecialchars($po->nama_release_wh ?: ($po->nama_kroscek ?: 'CRO')) ?></b>
+                                    <?php if (!empty($po->release_wh_date)): ?>
+                                        pada <b><?= date('d M Y, H:i', strtotime($po->release_wh_date)) ?> WIB</b>
+                                    <?php endif; ?>
+                                </div>
+                                <?php if (!empty($po->release_wh_catatan)): ?>
+                                    <div class="mt-2 p-2 rounded bg-white border small text-dark">
+                                        <i class="fas fa-bullhorn text-primary mr-1"></i> <b>Catatan Release CRO:</b> <?= nl2br(htmlspecialchars($po->release_wh_catatan)) ?>
+                                    </div>
+                                <?php endif; ?>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4-STEP SHIPPING PROGRESS STEPPER (UNTUK WAREHOUSE, CRO, & TEAM MARKETING) -->
+                <?php
+                    $shippingMilestones = [
+                        1 => [
+                            'title' => '1. Released ke Warehouse',
+                            'icon'  => 'fas fa-paper-plane',
+                            'time'  => !empty($po->release_wh_date) ? date('d/m/y H:i', strtotime($po->release_wh_date)) : '-',
+                            'info'  => !empty($po->nama_release_wh) ? 'Oleh: ' . $po->nama_release_wh : 'Menunggu release CRO',
+                        ],
+                        2 => [
+                            'title' => '2. Diproses / Packing Gudang',
+                            'icon'  => 'fas fa-box-open',
+                            'time'  => !empty($po->wh_proses_date) ? date('d/m/y H:i', strtotime($po->wh_proses_date)) : '-',
+                            'info'  => !empty($po->nama_wh_proses) ? 'PIC: ' . $po->nama_wh_proses : 'Persiapan barang & packing',
+                        ],
+                        3 => [
+                            'title' => '3. Dalam Pengiriman',
+                            'icon'  => 'fas fa-truck',
+                            'time'  => !empty($po->wh_kirim_date) ? date('d/m/y H:i', strtotime($po->wh_kirim_date)) : '-',
+                            'info'  => !empty($po->wh_ekspedisi)
+                                ? $po->wh_ekspedisi . (!empty($po->wh_no_resi) ? ' (' . $po->wh_no_resi . ')' : '')
+                                : (!empty($po->wh_no_resi) ? 'Resi/SJ: ' . $po->wh_no_resi : 'Menunggu pengiriman'),
+                        ],
+                        4 => [
+                            'title' => '4. Diterima Customer',
+                            'icon'  => 'fas fa-check-circle',
+                            'time'  => !empty($po->wh_terkirim_date) ? date('d/m/y H:i', strtotime($po->wh_terkirim_date)) : '-',
+                            'info'  => !empty($po->wh_penerima_nama) ? 'Penerima: ' . $po->wh_penerima_nama : 'Konfirmasi tiba di customer',
+                        ],
+                    ];
+                ?>
+                <div class="po-wh-stepper">
+                    <?php foreach ($shippingMilestones as $stepNo => $ms):
+                        $stepCls = '';
+                        if ($curStepIdx > $stepNo || ($curStepIdx === 4 && $stepNo === 4)) {
+                            $stepCls = 'is-done';
+                        } elseif ($curStepIdx === $stepNo && $curStepIdx > 0) {
+                            $stepCls = 'is-current';
+                        }
+                    ?>
+                        <div class="po-wh-step <?= $stepCls ?>">
+                            <div class="d-flex align-items-start" style="gap: 10px;">
+                                <div class="po-wh-step-icon">
+                                    <?php if ($stepCls === 'is-done'): ?>
+                                        <i class="fas fa-check"></i>
+                                    <?php else: ?>
+                                        <i class="<?= $ms['icon'] ?>"></i>
+                                    <?php endif; ?>
+                                </div>
+                                <div style="min-width: 0; flex: 1;">
+                                    <div class="font-weight-bold text-dark" style="font-size: 0.82rem; line-height: 1.25;">
+                                        <?= htmlspecialchars($ms['title']) ?>
+                                    </div>
+                                    <div class="text-muted mt-1" style="font-size: 0.75rem; word-break: break-word;">
+                                        <?= htmlspecialchars($ms['info']) ?>
+                                    </div>
+                                    <div class="text-muted mt-1" style="font-size: 0.72rem;">
+                                        <i class="far fa-clock mr-1"></i><?= htmlspecialchars($ms['time']) ?>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    <?php endforeach; ?>
+                </div>
+
+                <!-- RINGKASAN DETAIL PENGIRIMAN UNTUK MARKETING & CRO -->
+                <?php if ($curStepIdx > 0 || !empty($po->wh_ekspedisi) || !empty($po->wh_no_resi) || !empty($po->wh_catatan) || !empty($po->doc_gudang_sj)): ?>
+                    <div class="po-wh-info-grid">
+                        <div class="row">
+                            <div class="col-md-3 col-6 mb-2 mb-md-0">
+                                <span class="text-label">Ekspedisi / Kurir</span>
+                                <div class="text-value" style="font-size: 0.85rem;"><?= htmlspecialchars($po->wh_ekspedisi ?: '-') ?></div>
+                            </div>
+                            <div class="col-md-3 col-6 mb-2 mb-md-0">
+                                <span class="text-label">No. Resi / No. SJ</span>
+                                <div class="text-value" style="font-size: 0.85rem;"><?= htmlspecialchars($po->wh_no_resi ?: '-') ?></div>
+                            </div>
+                            <div class="col-md-3 col-6">
+                                <span class="text-label">Tanggal Kirim</span>
+                                <div class="text-value" style="font-size: 0.85rem;"><?= !empty($po->wh_kirim_date) ? date('d M Y, H:i', strtotime($po->wh_kirim_date)) : '-' ?></div>
+                            </div>
+                            <div class="col-md-3 col-6">
+                                <span class="text-label">Diterima Customer</span>
+                                <div class="text-value" style="font-size: 0.85rem;">
+                                    <?= htmlspecialchars($po->wh_penerima_nama ?: '-') ?>
+                                    <?php if (!empty($po->wh_terkirim_date)): ?>
+                                        <div class="small text-muted font-weight-normal"><?= date('d M Y, H:i', strtotime($po->wh_terkirim_date)) ?></div>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                        </div>
+                        <?php if (!empty($po->wh_catatan) || !empty($po->doc_gudang_sj) || !empty($po->doc_gudang_resi) || !empty($po->doc_gudang_sstb)): ?>
+                            <div class="mt-3 pt-2 border-top d-flex justify-content-between align-items-center flex-wrap" style="gap: 8px; font-size: 0.82rem;">
+                                <div>
+                                    <?php if (!empty($po->wh_catatan)): ?>
+                                        <span class="text-dark"><i class="fas fa-comment-alt text-primary mr-1"></i><b>Catatan Gudang:</b> <?= nl2br(htmlspecialchars($po->wh_catatan)) ?></span>
+                                        <?php if (!empty($po->nama_wh_updater)): ?>
+                                            <span class="text-muted ml-1">(<?= htmlspecialchars($po->nama_wh_updater) ?><?= !empty($po->wh_updated_at) ? ', ' . date('d/m/y H:i', strtotime($po->wh_updated_at)) : '' ?>)</span>
+                                        <?php endif; ?>
+                                    <?php endif; ?>
+                                </div>
+                                <div class="d-flex flex-wrap" style="gap: 6px;">
+                                    <?php if (!empty($po->doc_gudang_sj)): ?>
+                                        <a href="<?= htmlspecialchars($po->doc_gudang_sj) ?>" target="_blank" rel="noopener" class="btn btn-xs btn-outline-primary"><i class="fas fa-file-alt mr-1"></i>Surat Jalan</a>
+                                    <?php endif; ?>
+                                    <?php if (!empty($po->doc_gudang_resi)): ?>
+                                        <a href="<?= htmlspecialchars($po->doc_gudang_resi) ?>" target="_blank" rel="noopener" class="btn btn-xs btn-outline-info"><i class="fas fa-receipt mr-1"></i>Link Resi</a>
+                                    <?php endif; ?>
+                                    <?php if (!empty($po->doc_gudang_packing_list)): ?>
+                                        <a href="<?= htmlspecialchars($po->doc_gudang_packing_list) ?>" target="_blank" rel="noopener" class="btn btn-xs btn-outline-secondary"><i class="fas fa-boxes mr-1"></i>Packing List</a>
+                                    <?php endif; ?>
+                                    <?php if (!empty($po->doc_gudang_sstb)): ?>
+                                        <a href="<?= htmlspecialchars($po->doc_gudang_sstb) ?>" target="_blank" rel="noopener" class="btn btn-xs btn-outline-success"><i class="fas fa-file-signature mr-1"></i>SSTB / BAST</a>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                        <?php endif; ?>
+                    </div>
+                <?php endif; ?>
+
             </div>
         </div>
 
@@ -1747,6 +2058,129 @@
     </div>
 </div>
 
+<!-- ==================== MODAL RELEASE PO: CRO -> WAREHOUSE ==================== -->
+<div class="modal fade" id="modalReleaseWarehouse" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content">
+            <form action="<?= base_url('po_system/release_to_warehouse') ?>" method="post">
+                <input type="hidden" name="id_po" value="<?= $id_encrypt ?>">
+                <div class="modal-header text-white" style="background: #4f46e5;">
+                    <h5 class="modal-title font-weight-bold"><i class="fas fa-paper-plane mr-2"></i>Notice Release PO (CRO ➔ Warehouse)</h5>
+                    <button type="button" class="close text-white" data-dismiss="modal">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div class="p-3 rounded bg-light border mb-3 small">
+                        <div><b>No. PO / Kode:</b> <?= htmlspecialchars($po->no_po) ?> (<?= htmlspecialchars($po->kode_masuk) ?>)</div>
+                        <div><b>Customer:</b> <?= htmlspecialchars($po->nama_customer ?: ($po->master_nama_customer ?? '-')) ?></div>
+                        <div><b>Alamat Kirim:</b> <?= htmlspecialchars($po->alamat_pengiriman ?: ($po->alamat_customer ?: '-')) ?></div>
+                        <div><b>PIC Penerima:</b> <?= htmlspecialchars($po->pic_penerima_nama ?: '-') ?><?= !empty($po->pic_penerima_nohp) ? ' (' . htmlspecialchars($po->pic_penerima_nohp) . ')' : '' ?></div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="font-weight-bold">Catatan / Instruksi Pengiriman untuk Warehouse</label>
+                        <textarea name="release_wh_catatan" class="form-control" rows="3" placeholder="Misal: Mohon segera disiapkan & dikirim ke RS tujuan, sertakan dokumen kalibrasi/packing list..."><?= htmlspecialchars($po->release_wh_catatan ?? '') ?></textarea>
+                    </div>
+
+                    <div class="alert alert-info py-2 px-3 small mb-0">
+                        <i class="fas fa-bell mr-1"></i> Setelah disimpan, <b>notice otomatis</b> akan dikirim ke <b>Tim Warehouse</b> dan <b>Marketing pemilik PO</b> melalui Notifikasi Office &amp; WhatsApp.
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn font-weight-bold text-white" style="background: #4f46e5;">
+                        <i class="fas fa-paper-plane mr-1"></i> <?= $curStepIdx === 0 ? 'Release ke Warehouse Sekarang' : 'Simpan & Kirim Ulang Notice' ?>
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== MODAL UPDATE PROGRES PENGIRIMAN WAREHOUSE ==================== -->
+<div class="modal fade" id="modalUpdatePengiriman" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
+        <div class="modal-content">
+            <form action="<?= base_url('po_system/update_pengiriman_warehouse') ?>" method="post">
+                <input type="hidden" name="id_po" value="<?= $id_encrypt ?>">
+                <input type="hidden" name="include_doc_links" value="1">
+                <div class="modal-header bg-primary text-white">
+                    <h5 class="modal-title font-weight-bold"><i class="fas fa-truck-loading mr-2"></i>Update Progres Pengiriman Warehouse</h5>
+                    <button type="button" class="close text-white" data-dismiss="modal">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label class="font-weight-bold">Status Pengiriman Terkini <span class="text-danger">*</span></label>
+                        <select name="release_wh_status" id="wh_status_select" class="form-control font-weight-bold" required>
+                            <option value="released" <?= $relStatus === 'released' ? 'selected' : '' ?>>1. Released ke Warehouse (Diterima Gudang / Antrean)</option>
+                            <option value="diproses_gudang" <?= $relStatus === 'diproses_gudang' ? 'selected' : '' ?>>2. Diproses / Packing Gudang</option>
+                            <option value="dalam_pengiriman" <?= $relStatus === 'dalam_pengiriman' ? 'selected' : '' ?>>3. Dalam Pengiriman ke Customer</option>
+                            <option value="terkirim" <?= $relStatus === 'terkirim' ? 'selected' : '' ?>>4. Terkirim / Sudah Diterima Customer</option>
+                        </select>
+                        <small class="text-muted">Setiap perubahan status akan langsung memberi notifikasi ke Team Marketing &amp; CRO agar tahu posisi order customer.</small>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-4 form-group">
+                            <label class="font-weight-bold">Ekspedisi / Kurir</label>
+                            <input type="text" name="wh_ekspedisi" id="wh_ekspedisi_input" class="form-control" placeholder="Misal: JNE Cargo / Kurir Internal" value="<?= htmlspecialchars($po->wh_ekspedisi ?? '') ?>">
+                        </div>
+                        <div class="col-md-4 form-group">
+                            <label class="font-weight-bold">No. Resi / No. Surat Jalan</label>
+                            <input type="text" name="wh_no_resi" id="wh_no_resi_input" class="form-control" placeholder="Nomor Resi atau No. SJ" value="<?= htmlspecialchars($po->wh_no_resi ?? '') ?>">
+                        </div>
+                        <div class="col-md-4 form-group">
+                            <label class="font-weight-bold">Tanggal &amp; Jam Kirim</label>
+                            <input type="datetime-local" name="wh_kirim_date" class="form-control" value="<?= htmlspecialchars($toDtLocal($po->wh_kirim_date ?? '')) ?>">
+                        </div>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6 form-group">
+                            <label class="font-weight-bold">Nama Penerima di Customer</label>
+                            <input type="text" name="wh_penerima_nama" id="wh_penerima_input" class="form-control" placeholder="Diisi jika sudah diterima customer (misal: Ibu Siti - Logistik RS)" value="<?= htmlspecialchars($po->wh_penerima_nama ?? '') ?>">
+                        </div>
+                        <div class="col-md-6 form-group">
+                            <label class="font-weight-bold">Tanggal &amp; Jam Diterima Customer</label>
+                            <input type="datetime-local" name="wh_terkirim_date" class="form-control" value="<?= htmlspecialchars($toDtLocal($po->wh_terkirim_date ?? '')) ?>">
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="font-weight-bold">Catatan Progres Warehouse</label>
+                        <textarea name="wh_catatan" class="form-control" rows="2" placeholder="Keterangan kondisi barang, estimasi tiba, atau info tambahan untuk Team Marketing..."><?= htmlspecialchars($po->wh_catatan ?? '') ?></textarea>
+                    </div>
+
+                    <div class="p-3 bg-light rounded border">
+                        <div class="small font-weight-bold text-dark mb-2"><i class="fas fa-link mr-1 text-primary"></i> Link Dokumen Gudang (Opsional — Sekaligus Sinkron ke Card 4)</div>
+                        <div class="row">
+                            <div class="col-md-6 form-group mb-2">
+                                <label class="small text-muted mb-1">Link Surat Jalan (SJ)</label>
+                                <input type="url" name="doc_gudang_sj" class="form-control form-control-sm" placeholder="https://drive.google.com/..." value="<?= htmlspecialchars($po->doc_gudang_sj ?? '') ?>">
+                            </div>
+                            <div class="col-md-6 form-group mb-2">
+                                <label class="small text-muted mb-1">Link Bukti Resi</label>
+                                <input type="url" name="doc_gudang_resi" class="form-control form-control-sm" placeholder="https://drive.google.com/..." value="<?= htmlspecialchars($po->doc_gudang_resi ?? '') ?>">
+                            </div>
+                            <div class="col-md-6 form-group mb-0">
+                                <label class="small text-muted mb-1">Link Packing List</label>
+                                <input type="url" name="doc_gudang_packing_list" class="form-control form-control-sm" placeholder="https://drive.google.com/..." value="<?= htmlspecialchars($po->doc_gudang_packing_list ?? '') ?>">
+                            </div>
+                            <div class="col-md-6 form-group mb-0">
+                                <label class="small text-muted mb-1">Link SSTB / BAST</label>
+                                <input type="url" name="doc_gudang_sstb" class="form-control form-control-sm" placeholder="https://drive.google.com/..." value="<?= htmlspecialchars($po->doc_gudang_sstb ?? '') ?>">
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-primary font-weight-bold"><i class="fas fa-paper-plane mr-1"></i> Simpan &amp; Kabari Marketing</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     var selCekStok = document.getElementById('cro_cek_stok');
@@ -1881,5 +2315,22 @@ document.addEventListener('DOMContentLoaded', function() {
             $(this).closest('.faktur-link-row').find('input').val('');
         }
     });
+
+    // Sorot field relevan pada modal Update Progres Pengiriman Warehouse
+    var whStatusSel = document.getElementById('wh_status_select');
+    function syncWhShippingHighlight() {
+        if (!whStatusSel) return;
+        var v = whStatusSel.value;
+        var eksp = document.getElementById('wh_ekspedisi_input');
+        var resi = document.getElementById('wh_no_resi_input');
+        var recv = document.getElementById('wh_penerima_input');
+        if (eksp) eksp.style.borderColor = (v === 'dalam_pengiriman' || v === 'terkirim') ? '#0284c7' : '';
+        if (resi) resi.style.borderColor = (v === 'dalam_pengiriman' || v === 'terkirim') ? '#0284c7' : '';
+        if (recv) recv.style.borderColor = (v === 'terkirim') ? '#16a34a' : '';
+    }
+    if (whStatusSel) {
+        whStatusSel.addEventListener('change', syncWhShippingHighlight);
+        syncWhShippingHighlight();
+    }
 });
 </script>

@@ -1,0 +1,669 @@
+<?php include __DIR__ . '/_acc_header_assets.php'; ?>
+
+<header class="page-header">
+    <h2><i class="fas fa-file-invoice"></i>&nbsp;&nbsp;<?= $page_title ?></h2>
+</header>
+
+<div class="acc-page-wrap">
+    <div class="acc-topbar">
+        <div class="acc-topbar-title-group">
+            <div class="acc-topbar-icon"><i class="fas fa-file-invoice"></i></div>
+            <div>
+                <h3 class="acc-topbar-title">Faktur Penjualan (Invoice) — Sinkron Office VYM</h3>
+                <div class="acc-topbar-sub">Penjualan &raquo; Faktur Penjualan &bull; 1 Database dengan Menu Invoice Inventory, PO Masuk & Pengeluaran Barang</div>
+            </div>
+        </div>
+        <div class="acc-topbar-actions">
+            <a href="<?= base_url('acc_piutang') ?>" class="btn-acc-outline"><i class="fas fa-hand-holding-usd"></i> Penerimaan Piutang (AR)</a>
+            <a href="<?= base_url('invoice') ?>" class="btn-acc-outline" title="Buka Tampilan Invoice Gudang"><i class="fas fa-external-link-alt"></i> Mode Gudang</a>
+            <button type="button" class="btn-acc-primary" id="btnToggleInvMode"><i class="fas fa-plus"></i> Buat Faktur Baru</button>
+        </div>
+    </div>
+
+    <!-- LIST PANEL -->
+    <div id="panelInvList">
+        <div class="acc-kpi-strip">
+            <div class="acc-kpi-mini"><div><div class="acc-kpi-mini-label">Total Faktur</div><div class="acc-kpi-mini-val" id="invKpiCnt">0</div></div><div class="acc-kpi-mini-icon" style="background:#eff6ff;color:#2563eb;"><i class="fas fa-file-invoice"></i></div></div>
+            <div class="acc-kpi-mini"><div><div class="acc-kpi-mini-label">Total Omzet Posted</div><div class="acc-kpi-mini-val" style="font-size:16px;" id="invKpiTot">Rp 0</div></div><div class="acc-kpi-mini-icon" style="background:#ecfdf5;color:#059669;"><i class="fas fa-chart-line"></i></div></div>
+            <div class="acc-kpi-mini"><div><div class="acc-kpi-mini-label">Sudah Terbayar</div><div class="acc-kpi-mini-val text-success" style="font-size:16px;" id="invKpiPaid">Rp 0</div></div><div class="acc-kpi-mini-icon" style="background:#ecfdf5;color:#059669;"><i class="fas fa-check-circle"></i></div></div>
+            <div class="acc-kpi-mini"><div><div class="acc-kpi-mini-label">Sisa Piutang (<span id="invKpiUnpaidCnt">0</span> Inv)</div><div class="acc-kpi-mini-val text-danger" style="font-size:16px;" id="invKpiSisa">Rp 0</div></div><div class="acc-kpi-mini-icon" style="background:#fef2f2;color:#c62828;"><i class="fas fa-clock"></i></div></div>
+        </div>
+
+        <div class="acc-card">
+            <div class="acc-filter-bar">
+                <div style="width:140px;"><input type="date" id="fltInvDari" class="form-control" value="<?= htmlspecialchars($default_dari) ?>"></div>
+                <div style="width:140px;"><input type="date" id="fltInvSampai" class="form-control" value="<?= htmlspecialchars($default_sampai) ?>"></div>
+                <div style="width:140px;">
+                    <select id="fltInvPosting" class="form-control">
+                        <option value="">Semua Posting</option>
+                        <option value="POSTED">POSTED</option>
+                        <option value="DRAFT">DRAFT</option>
+                        <option value="VOID">VOID</option>
+                    </select>
+                </div>
+                <div style="width:140px;">
+                    <select id="fltInvBayar" class="form-control">
+                        <option value="">Semua Bayar</option>
+                        <option value="UNPAID">Belum Lunas</option>
+                        <option value="PARTIAL">Sebagian</option>
+                        <option value="PAID">Lunas</option>
+                    </select>
+                </div>
+                <div style="flex:1 1 200px;"><input type="text" id="fltInvKw" class="form-control" placeholder="Cari No. Invoice, No. PO, Customer..."></div>
+                <button type="button" class="btn-acc-navy" id="btnFilterInv"><i class="fas fa-search"></i> Tampilkan</button>
+            </div>
+            <div class="acc-table-wrap">
+                <table class="acc-table">
+                    <thead>
+                        <tr>
+                            <th>Tanggal</th>
+                            <th>No. Invoice</th>
+                            <th>Customer</th>
+                            <th>No. PO</th>
+                            <th class="text-center">Pajak</th>
+                            <th class="text-right">Grand Total</th>
+                            <th class="text-right">Sisa Piutang</th>
+                            <th class="text-center">Posting</th>
+                            <th class="text-center">Bayar</th>
+                            <th class="text-center" style="width:190px;">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbodyInv">
+                        <tr><td colspan="10" class="text-center py-4 text-muted">Memuat daftar invoice...</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- FORM PANEL (Accurate Online Style) -->
+    <div id="panelInvForm" style="display:none;">
+        <form id="formInv">
+            <input type="hidden" name="id_invoice" id="inv_id" value="0">
+            <input type="hidden" name="id_po_masuk" id="inv_id_po_masuk" value="0">
+            <input type="hidden" name="id_pengeluaran_barang" id="inv_id_pb" value="0">
+            <input type="hidden" name="post_now" id="inv_post_now" value="1">
+
+            <div class="acc-card">
+                <div class="acc-card-header">
+                    <h6 class="acc-card-title" id="invFormTitle"><i class="fas fa-file-invoice text-danger"></i> Faktur Penjualan Baru</h6>
+                    <div class="d-flex flex-wrap gap-2">
+                        <button type="button" class="btn-acc-outline btn-sm" id="btnPullPoModal"><i class="fas fa-file-signature text-primary"></i> Tarik PO Masuk</button>
+                        <button type="button" class="btn-acc-outline btn-sm ml-1" id="btnPullSjModal"><i class="fas fa-truck text-success"></i> Tarik Surat Jalan</button>
+                        <button type="button" class="btn-acc-outline btn-sm ml-1" id="btnSaveInvDraft"><i class="fas fa-save"></i> Simpan Draft</button>
+                        <button type="button" class="btn-acc-primary btn-sm ml-1" id="btnSaveInvPost"><i class="fas fa-check"></i> Simpan & Posting</button>
+                    </div>
+                </div>
+
+                <div class="acc-card-body">
+                    <div class="row">
+                        <div class="col-md-4 mb-2">
+                            <label class="acc-form-label">Pelanggan (Customer) <span class="text-danger">*</span> <a href="javascript:void(0)" id="btnEditCustTax" class="float-right" style="font-size:11px;">[Edit NPWP/Pajak]</a></label>
+                            <select class="form-control" name="id_customer" id="inv_customer" required>
+                                <option value="">-- Pilih Customer --</option>
+                                <?php foreach ($customers as $c): ?>
+                                    <option value="<?= (int) $c->id_customer ?>"
+                                        data-kodepajak="<?= htmlspecialchars($c->kode_trx_pajak_default ?: '04') ?>"
+                                        data-termin="<?= (int) ($c->termin_hari ?: 30) ?>"
+                                        data-npwp="<?= htmlspecialchars($c->npwp_16 ?: '') ?>"
+                                        data-nik="<?= htmlspecialchars($c->nik ?: '') ?>"
+                                        data-nitku="<?= htmlspecialchars($c->nitku_22 ?: '') ?>"
+                                        data-alamatpajak="<?= htmlspecialchars($c->alamat_pajak ?: $c->alamat_customer) ?>">
+                                        <?= htmlspecialchars($c->nama_customer) ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-2 mb-2">
+                            <label class="acc-form-label">Tgl Invoice <span class="text-danger">*</span></label>
+                            <input type="date" class="form-control" name="tgl_invoice" id="inv_tgl" value="<?= date('Y-m-d') ?>" required>
+                        </div>
+                        <div class="col-md-2 mb-2">
+                            <label class="acc-form-label">Jatuh Tempo</label>
+                            <input type="date" class="form-control" name="tgl_jatuh_tempo" id="inv_jth" value="<?= date('Y-m-d', strtotime('+30 days')) ?>">
+                        </div>
+                        <div class="col-md-2 mb-2">
+                            <label class="acc-form-label">No. Invoice</label>
+                            <input type="text" class="form-control" name="no_invoice" id="inv_no" placeholder="(Otomatis)">
+                        </div>
+                        <div class="col-md-2 mb-2">
+                            <label class="acc-form-label">No. PO Customer</label>
+                            <input type="text" class="form-control" name="no_po" id="inv_nopo" placeholder="No. PO">
+                        </div>
+                    </div>
+
+                    <div class="acc-tabs mt-2" id="invFormTabs">
+                        <button type="button" class="acc-tab-btn active" data-tab="ftab-items"><i class="fas fa-list"></i> Rincian Barang</button>
+                        <button type="button" class="acc-tab-btn" data-tab="ftab-info"><i class="fas fa-info-circle"></i> Info Pajak Coretax & Lainnya</button>
+                    </div>
+
+                    <div class="pt-3">
+                        <div class="acc-tab-pane active" id="ftab-items">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <span class="text-muted" style="font-size:12px;">Input rincian item penjualan (otomatis terhubung ke master barang & Gudang Office)</span>
+                                <button type="button" class="btn-acc-outline btn-sm" id="btnAddInvRow"><i class="fas fa-plus"></i> Tambah Barang</button>
+                            </div>
+                            <div class="table-responsive border rounded">
+                                <table class="acc-table">
+                                    <thead>
+                                        <tr>
+                                            <th style="min-width:260px;">Barang</th>
+                                            <th style="width:95px;" class="text-right">Qty</th>
+                                            <th style="width:150px;" class="text-right">Harga Satuan</th>
+                                            <th style="width:130px;" class="text-right">Diskon (Rp)</th>
+                                            <th style="width:155px;" class="text-right">Jumlah Net</th>
+                                            <th style="width:45px;"></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="tbodyInvLines"></tbody>
+                                </table>
+                            </div>
+                        </div>
+
+                        <div class="acc-tab-pane" id="ftab-info">
+                            <div class="row">
+                                <div class="col-md-3 mb-3">
+                                    <label class="acc-form-label">Kode Faktur Pajak Coretax</label>
+                                    <select class="form-control" name="kode_trx_pajak" id="inv_kode_pajak">
+                                        <option value="04">04 - DPP Nilai Lain (11/12 x 12%)</option>
+                                        <option value="01">01 - Penyerahan Umum / Barang Mewah</option>
+                                        <option value="02">02 - Bendaharawan Pemerintah (PPN Dipungut)</option>
+                                        <option value="03">03 - Pemungut Selain Bendaharawan</option>
+                                        <option value="07">07 - PPN Tidak Dipungut (Fasilitas)</option>
+                                        <option value="08">08 - Dibebaskan dari Pengenaan PPN</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-3 mb-3">
+                                    <label class="acc-form-label">Tarif Pajak (Office)</label>
+                                    <select class="form-control" name="id_tarif_pajak" id="inv_tarif_pajak">
+                                        <?php foreach ($pajak_list as $tp): ?>
+                                            <option value="<?= (int) $tp->id_tarif_pajak ?>" data-persen="<?= (float) $tp->persentase ?>"><?= htmlspecialchars($tp->nama_pajak . ' (' . $tp->persentase . '%)') ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                                <div class="col-md-3 mb-3">
+                                    <label class="acc-form-label">Marketing / Salesperson</label>
+                                    <select class="form-control" name="id_marketing" id="inv_marketing">
+                                        <?php foreach ($marketing_list as $mk): ?>
+                                            <option value="<?= (int) $mk->pengguna_id ?>"><?= htmlspecialchars($mk->nama) ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                                <div class="col-md-3 mb-3">
+                                    <label class="acc-form-label">Syarat Pembayaran</label>
+                                    <select class="form-control" name="id_syarat_pembayaran" id="inv_syarat">
+                                        <?php foreach ($syarat_list as $sp): ?>
+                                            <option value="<?= (int) $sp->id_syarat_pembayaran ?>"><?= htmlspecialchars($sp->nama_syarat_pembayaran) ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                                <div class="col-md-2 mb-3">
+                                    <label class="acc-form-label">Mata Uang</label>
+                                    <select class="form-control" name="currency_code" id="inv_curr">
+                                        <?php foreach ($currencies as $cu): ?>
+                                            <option value="<?= htmlspecialchars($cu->kode) ?>" data-kurs="<?= (float) $cu->kurs_terakhir ?>"><?= htmlspecialchars($cu->kode) ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                                <div class="col-md-2 mb-3">
+                                    <label class="acc-form-label">Kurs (IDR)</label>
+                                    <input type="number" step="0.01" class="form-control text-right" name="kurs" id="inv_kurs" value="1">
+                                </div>
+                                <div class="col-md-8 mb-3">
+                                    <label class="acc-form-label">Catatan / Keterangan Invoice</label>
+                                    <input type="text" class="form-control" name="catatan" id="inv_catatan" placeholder="Catatan tambahan faktur...">
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Sticky Summary Box -->
+                    <div class="row mt-3 align-items-end">
+                        <div class="col-md-7">
+                            <div id="invPemungutAlert" class="alert alert-warning py-2" style="display:none; font-size:12.5px;">
+                                <i class="fas fa-landmark mr-1"></i> <strong>Kode Pajak 02/03 (Pemungut / RS Pemerintah):</strong> PPN tetap tercantum di Faktur Pajak, namun <strong>Piutang Tagih</strong> ke customer otomatis sebesar DPP + Ongkir saja (PPN dipungut langsung oleh bendaharawan).
+                            </div>
+                        </div>
+                        <div class="col-md-5">
+                            <div class="p-3 border rounded bg-light" style="font-size:12.5px;">
+                                <div class="d-flex justify-content-between mb-1"><span>Sub Total:</span><strong class="acc-num" id="sumSub">0,00</strong></div>
+                                <div class="d-flex justify-content-between mb-1"><span>Diskon:</span><strong class="acc-num text-danger" id="sumDisc">0,00</strong></div>
+                                <div class="d-flex justify-content-between mb-1"><span>DPP Harga Jual:</span><strong class="acc-num" id="sumDpp">0,00</strong></div>
+                                <div class="d-flex justify-content-between mb-1 text-muted"><span>DPP Nilai Lain (11/12):</span><span class="acc-num" id="sumDppLain">0,00</span></div>
+                                <div class="d-flex justify-content-between mb-1"><span>PPN (<span id="sumPpnLbl">12%</span>):</span><strong class="acc-num" id="sumPpn">0,00</strong></div>
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <span>Ongkos Kirim:</span>
+                                    <input type="number" step="0.01" class="form-control form-control-sm text-right" style="width:140px;" name="ongkir" id="inv_ongkir" value="0">
+                                </div>
+                                <div class="d-flex justify-content-between border-top pt-2" style="font-size:14.5px;">
+                                    <strong>Grand Total:</strong>
+                                    <strong class="acc-num text-danger" id="sumGrand">0,00</strong>
+                                </div>
+                                <div class="d-flex justify-content-between text-primary mt-1" id="rowPiutangTagih" style="display:none !important;">
+                                    <strong>Piutang Ditagihkan:</strong>
+                                    <strong class="acc-num" id="sumPiutangTagih">0,00</strong>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Tarik PO Masuk -->
+<div class="modal fade" id="modalPullPo" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header acc-modal-header"><h5 class="modal-title">Tarik Dari PO Masuk (Office)</h5><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button></div>
+            <div class="modal-body acc-table-wrap">
+                <table class="acc-table">
+                    <thead><tr><th>Tanggal</th><th>No. PO</th><th>Customer</th><th class="text-right">Nominal PO</th><th>Aksi</th></tr></thead>
+                    <tbody>
+                        <?php foreach ($po_list as $po): ?>
+                            <tr>
+                                <td><?= $po->tanggal_po ? date('d/m/Y', strtotime($po->tanggal_po)) : '-' ?></td>
+                                <td class="acc-code"><?= htmlspecialchars($po->no_po) ?></td>
+                                <td><?= htmlspecialchars($po->nama_customer) ?></td>
+                                <td class="acc-num">Rp <?= number_format((float) ($po->nominal_total_akhir ?: $po->nominal_po), 0, ',', '.') ?></td>
+                                <td><button type="button" class="btn btn-sm btn-primary btn-choose-po" data-id="<?= (int) $po->id_po ?>">Pilih</button></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Tarik Surat Jalan -->
+<div class="modal fade" id="modalPullSj" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header acc-modal-header"><h5 class="modal-title">Tarik Dari Pengeluaran Barang / Surat Jalan</h5><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button></div>
+            <div class="modal-body acc-table-wrap">
+                <table class="acc-table">
+                    <thead><tr><th>Tanggal</th><th>No. Pengiriman (SJ)</th><th>No. PO</th><th>Customer</th><th>Gudang</th><th>Aksi</th></tr></thead>
+                    <tbody>
+                        <?php foreach ($sj_list as $sj): ?>
+                            <tr>
+                                <td><?= $sj->tgl_keluar ? date('d/m/Y', strtotime($sj->tgl_keluar)) : '-' ?></td>
+                                <td class="acc-code"><?= htmlspecialchars($sj->no_pengiriman) ?></td>
+                                <td><?= htmlspecialchars($sj->no_po ?: '-') ?></td>
+                                <td><?= htmlspecialchars($sj->nama_customer) ?></td>
+                                <td><?= htmlspecialchars($sj->nama_gudang) ?></td>
+                                <td><button type="button" class="btn btn-sm btn-success btn-choose-sj" data-id="<?= (int) $sj->id_pengeluaran_barang ?>">Pilih</button></td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal Update Data Pajak Customer -->
+<div class="modal fade" id="modalCustTax" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header acc-modal-header"><h5 class="modal-title">Data Pajak Coretax & Termin Customer</h5><button type="button" class="close" data-dismiss="modal"><span>&times;</span></button></div>
+            <form id="formCustTax">
+                <input type="hidden" name="id_customer" id="ct_id">
+                <div class="modal-body">
+                    <div class="form-group"><label class="acc-form-label">NPWP 16 Digit</label><input type="text" class="form-control" name="npwp_16" id="ct_npwp"></div>
+                    <div class="form-group"><label class="acc-form-label">NIK (jika non-NPWP)</label><input type="text" class="form-control" name="nik" id="ct_nik"></div>
+                    <div class="form-group"><label class="acc-form-label">NITKU 22 Digit</label><input type="text" class="form-control" name="nitku_22" id="ct_nitku"></div>
+                    <div class="row">
+                        <div class="col-md-6 form-group"><label class="acc-form-label">Kode Pajak Default</label>
+                            <select class="form-control" name="kode_trx_pajak_default" id="ct_kode">
+                                <option value="04">04 - DPP Nilai Lain</option><option value="01">01 - Umum</option><option value="02">02 - Bendaharawan</option><option value="03">03 - Pemungut Lain</option><option value="07">07 - Tidak Dipungut</option><option value="08">08 - Dibebaskan</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6 form-group"><label class="acc-form-label">Termin (Hari)</label><input type="number" class="form-control" name="termin_hari" id="ct_termin" value="30"></div>
+                    </div>
+                    <div class="form-group mb-0"><label class="acc-form-label">Alamat Faktur Pajak</label><textarea class="form-control" name="alamat_pajak" id="ct_alamat" rows="2"></textarea></div>
+                </div>
+                <div class="modal-footer bg-light"><button type="button" class="btn-acc-outline" data-dismiss="modal">Batal</button><button type="submit" class="btn-acc-primary">Simpan Data Pajak</button></div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    var baseUrl = '<?= base_url() ?>';
+    var tarifPpnPref = <?= (float) ($pengaturan->tarif_ppn ?? 12.0) ?>;
+    var useDppLainPref = <?= (int) ($pengaturan->gunakan_dpp_nilai_lain ?? 1) === 1 ? 'true' : 'false' ?>;
+    var barangList = <?= json_encode(array_map(function($b) {
+        return ['id' => (int) $b->id_barang, 'text' => $b->kode_barang . ' - ' . $b->nama_barang];
+    }, $barang_list)) ?>;
+
+    if ($.fn.select2) {
+        $('#inv_customer').select2({ width: '100%' });
+    }
+
+    function esc(s) {
+        if (s === null || s === undefined) return '';
+        return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+    function fmtNum(v) {
+        return Number(v || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+
+    function buildBarangOpts(selId) {
+        var h = '<option value="">-- Pilih Barang --</option>';
+        barangList.forEach(function(b) {
+            h += '<option value="' + b.id + '" ' + (parseInt(selId || 0, 10) === b.id ? 'selected' : '') + '>' + esc(b.text) + '</option>';
+        });
+        return h;
+    }
+
+    function addInvRow(d) {
+        d = d || {};
+        var tr = $('<tr>' +
+            '<td><select class="form-control form-control-sm inv-brg" name="line_id_barang[]">' + buildBarangOpts(d.id_barang) + '</select>' +
+            '<input type="hidden" name="line_id_pb[]" value="' + (d.id_pb || 0) + '"><input type="hidden" name="line_id_dbk[]" value="' + (d.id_dbk || 0) + '"></td>' +
+            '<td><input type="number" step="1" min="0" class="form-control form-control-sm text-right inv-qty" name="line_qty[]" value="' + (d.qty || 1) + '"></td>' +
+            '<td><input type="number" step="0.01" min="0" class="form-control form-control-sm text-right inv-harga" name="line_harga[]" value="' + (d.harga || 0) + '"></td>' +
+            '<td><input type="number" step="0.01" min="0" class="form-control form-control-sm text-right inv-disc" name="line_discount[]" value="' + (d.discount || 0) + '"></td>' +
+            '<td class="acc-num font-weight-bold inv-line-net">0,00</td>' +
+            '<td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger btn-del-invrow"><i class="fas fa-times"></i></button></td>' +
+            '</tr>');
+        $('#tbodyInvLines').append(tr);
+        if ($.fn.select2) tr.find('.inv-brg').select2({ width: '100%' });
+        recalcInv();
+    }
+
+    function recalcInv() {
+        var sub = 0, disc = 0;
+        $('#tbodyInvLines tr').each(function() {
+            var q = parseFloat($(this).find('.inv-qty').val() || 0);
+            var p = parseFloat($(this).find('.inv-harga').val() || 0);
+            var d = parseFloat($(this).find('.inv-disc').val() || 0);
+            var gross = q * p;
+            var net = Math.max(0, gross - d);
+            sub += gross;
+            disc += d;
+            $(this).find('.inv-line-net').text(fmtNum(net));
+        });
+        var dpp = Math.max(0, sub - disc);
+        var kode = $('#inv_kode_pajak').val() || '04';
+        var optPersen = parseFloat($('#inv_tarif_pajak option:selected').data('persen'));
+        var rate = (optPersen === 0) ? 0 : tarifPpnPref;
+        var ongkir = parseFloat($('#inv_ongkir').val() || 0);
+        var pemungut = (kode === '02' || kode === '03');
+
+        var dppLain = 0, ppn = 0;
+        if (kode === '07' || kode === '08' || rate === 0) {
+            dppLain = 0; ppn = 0;
+        } else if (kode === '04' || (useDppLainPref && pemungut)) {
+            dppLain = Math.round(dpp * (11 / 12) * 100) / 100;
+            ppn = Math.round(dppLain * (rate / 100) * 100) / 100;
+        } else {
+            dppLain = dpp;
+            ppn = Math.round(dpp * (rate / 100) * 100) / 100;
+        }
+        var grand = dpp + ppn + ongkir;
+        var tagih = pemungut ? (dpp + ongkir) : grand;
+
+        $('#sumSub').text(fmtNum(sub));
+        $('#sumDisc').text(fmtNum(disc));
+        $('#sumDpp').text(fmtNum(dpp));
+        $('#sumDppLain').text(fmtNum(dppLain));
+        $('#sumPpnLbl').text(rate + '%');
+        $('#sumPpn').text(fmtNum(ppn));
+        $('#sumGrand').text(fmtNum(grand));
+        if (pemungut) {
+            $('#invPemungutAlert').show();
+            $('#rowPiutangTagih').attr('style', 'display:flex !important;');
+            $('#sumPiutangTagih').text(fmtNum(tagih));
+        } else {
+            $('#invPemungutAlert').hide();
+            $('#rowPiutangTagih').attr('style', 'display:none !important;');
+        }
+    }
+
+    function showForm(inv) {
+        $('#panelInvList').hide();
+        $('#panelInvForm').show();
+        $('#btnToggleInvMode').html('<i class="fas fa-list"></i> Kembali ke Daftar');
+        $('#tbodyInvLines').empty();
+
+        if (inv) {
+            $('#invFormTitle').html('<i class="fas fa-edit text-danger"></i> Edit Draft Invoice: ' + esc(inv.no_invoice));
+            $('#inv_id').val(inv.id_invoice);
+            $('#inv_id_po_masuk').val(inv.id_po_masuk || 0);
+            $('#inv_customer').val(inv.id_customer).trigger('change.select2');
+            $('#inv_tgl').val(inv.tgl_invoice);
+            $('#inv_jth').val(inv.tgl_jatuh_tempo || inv.tgl_invoice);
+            $('#inv_no').val(inv.no_invoice);
+            $('#inv_nopo').val(inv.no_po || '');
+            $('#inv_kode_pajak').val(inv.kode_trx_pajak || '04');
+            $('#inv_tarif_pajak').val(inv.id_tarif_pajak);
+            $('#inv_marketing').val(inv.id_marketing);
+            $('#inv_syarat').val(inv.id_syarat_pembayaran);
+            $('#inv_curr').val(inv.currency_code || 'IDR');
+            $('#inv_kurs').val(inv.kurs || 1);
+            $('#inv_ongkir').val(inv.ongkir_dec || 0);
+            $('#inv_catatan').val(inv.catatan || '');
+            (inv.items || []).forEach(function(it) {
+                addInvRow({ id_barang: it.id_barang, qty: it.qty, harga: it.harga, discount: it.discount, id_pb: it.id_pengeluaran_barang });
+            });
+        } else {
+            $('#invFormTitle').html('<i class="fas fa-plus-circle text-danger"></i> Faktur Penjualan Baru');
+            $('#formInv')[0].reset();
+            $('#inv_id').val('0');
+            $('#inv_id_po_masuk').val('0');
+            $('#inv_id_pb').val('0');
+            $('#inv_tgl').val('<?= date('Y-m-d') ?>');
+            $('#inv_jth').val('<?= date('Y-m-d', strtotime('+30 days')) ?>');
+            $('#inv_customer').val('').trigger('change.select2');
+            addInvRow();
+        }
+        recalcInv();
+    }
+
+    function showList() {
+        $('#panelInvForm').hide();
+        $('#panelInvList').show();
+        $('#btnToggleInvMode').html('<i class="fas fa-plus"></i> Buat Faktur Baru');
+        loadList();
+    }
+
+    function loadList() {
+        $('#tbodyInv').html('<tr><td colspan="10" class="text-center py-4 text-muted">Memuat daftar invoice...</td></tr>');
+        $.getJSON(baseUrl + 'acc_penjualan/ajax_list', {
+            tgl_dari: $('#fltInvDari').val(),
+            tgl_sampai: $('#fltInvSampai').val(),
+            status_posting: $('#fltInvPosting').val(),
+            status_bayar: $('#fltInvBayar').val(),
+            keyword: $('#fltInvKw').val()
+        }, function(res) {
+            if (res.status !== 'success') return;
+            var d = res.data;
+            var st = d.stats || {};
+            $('#invKpiCnt').text(st.total_cnt || 0);
+            $('#invKpiTot').text('Rp ' + fmtNum(st.sum_total || 0));
+            $('#invKpiPaid').text('Rp ' + fmtNum(st.sum_terbayar || 0));
+            $('#invKpiSisa').text('Rp ' + fmtNum(st.sum_sisa || 0));
+            $('#invKpiUnpaidCnt').text(st.unpaid_cnt || 0);
+
+            var rows = d.rows || [];
+            if (!rows.length) {
+                $('#tbodyInv').html('<tr><td colspan="10" class="text-center py-4 text-muted">Tidak ada data invoice.</td></tr>');
+                return;
+            }
+            var html = '';
+            rows.forEach(function(r) {
+                var pBadge = r.status_posting === 'POSTED' ? 'acc-badge-open' : (r.status_posting === 'DRAFT' ? 'acc-badge-closed' : 'acc-badge-locked');
+                var bBadge = r.status_bayar === 'PAID' ? 'acc-badge-open' : (r.status_bayar === 'PARTIAL' ? 'acc-badge-closed' : 'acc-badge-inactive');
+                var tgl = r.tgl_invoice ? r.tgl_invoice.split('-').reverse().join('/') : '-';
+                var btns = '<div class="btn-group btn-group-sm">' +
+                    '<a href="' + baseUrl + 'acc_penjualan/print_invoice/' + r.id_invoice + '" target="_blank" class="btn btn-outline-secondary" title="Cetak PDF"><i class="fas fa-print"></i></a>';
+                if (r.id_jurnal) {
+                    btns += '<a href="' + baseUrl + 'acc_jurnal?view_id=' + r.id_jurnal + '" class="btn btn-outline-info" title="Rincian Jurnal"><i class="fas fa-book"></i></a>';
+                }
+                if (r.status_posting === 'DRAFT') {
+                    btns += '<button type="button" class="btn btn-outline-primary btn-edit-inv" data-id="' + r.id_invoice + '" title="Edit Draft"><i class="fas fa-edit"></i></button>' +
+                        '<button type="button" class="btn btn-outline-success btn-post-inv" data-id="' + r.id_invoice + '" title="Posting ke GL"><i class="fas fa-check"></i></button>';
+                } else if (r.status_posting === 'POSTED') {
+                    btns += '<button type="button" class="btn btn-outline-danger btn-void-inv" data-id="' + r.id_invoice + '" data-no="' + esc(r.no_invoice) + '" title="Void"><i class="fas fa-ban"></i></button>';
+                }
+                btns += '</div>';
+
+                html += '<tr class="' + (r.status_posting === 'VOID' ? 'acc-row-inactive' : '') + '">' +
+                    '<td>' + tgl + '</td>' +
+                    '<td class="acc-code">' + esc(r.no_invoice) + '</td>' +
+                    '<td class="font-weight-semibold">' + esc(r.nama_customer) + '</td>' +
+                    '<td>' + esc(r.no_po || '-') + '</td>' +
+                    '<td class="text-center"><span class="acc-badge acc-badge-system">' + esc(r.kode_trx_pajak || '04') + '</span></td>' +
+                    '<td class="acc-num font-weight-bold">' + esc(r.currency_code || 'IDR') + ' ' + fmtNum(r.eff_grand_total) + '</td>' +
+                    '<td class="acc-num text-danger font-weight-semibold">' + esc(r.currency_code || 'IDR') + ' ' + fmtNum(r.eff_sisa_piutang) + '</td>' +
+                    '<td class="text-center"><span class="acc-badge ' + pBadge + '">' + esc(r.status_posting) + '</span></td>' +
+                    '<td class="text-center"><span class="acc-badge ' + bBadge + '">' + esc(r.status_bayar) + '</span></td>' +
+                    '<td class="text-center">' + btns + '</td>' +
+                    '</tr>';
+            });
+            $('#tbodyInv').html(html);
+        });
+    }
+
+    $('#btnToggleInvMode').on('click', function() {
+        if ($('#panelInvForm').is(':visible')) showList(); else showForm(null);
+    });
+    $('#invFormTabs .acc-tab-btn').on('click', function() {
+        $('#invFormTabs .acc-tab-btn').removeClass('active');
+        $(this).addClass('active');
+        $('.acc-tab-pane').removeClass('active');
+        $('#' + $(this).data('tab')).addClass('active');
+    });
+
+    $('#inv_customer').on('change', function() {
+        var opt = $(this).find('option:selected');
+        if (opt.val()) {
+            $('#inv_kode_pajak').val(opt.data('kodepajak') || '04');
+            var days = parseInt(opt.data('termin') || 30, 10);
+            var tgl = new Date($('#inv_tgl').val() || new Date());
+            tgl.setDate(tgl.getDate() + days);
+            $('#inv_jth').val(tgl.toISOString().slice(0, 10));
+            recalcInv();
+        }
+    });
+
+    $('#btnAddInvRow').on('click', function() { addInvRow(); });
+    $(document).on('input change', '.inv-qty, .inv-harga, .inv-disc, #inv_kode_pajak, #inv_tarif_pajak, #inv_ongkir', recalcInv);
+    $(document).on('click', '.btn-del-invrow', function() {
+        if ($('#tbodyInvLines tr').length <= 1) return;
+        $(this).closest('tr').remove();
+        recalcInv();
+    });
+
+    $('#inv_curr').on('change', function() {
+        var c = $(this).val();
+        if (c === 'IDR') { $('#inv_kurs').val('1'); return; }
+        $.getJSON(baseUrl + 'acc_jurnal/ajax_get_kurs', { currency_code: c, tgl: $('#inv_tgl').val() }, function(res) {
+            if (res.status === 'success') $('#inv_kurs').val(res.data.kurs);
+        });
+    });
+
+    $('#btnSaveInvDraft').on('click', function() { $('#inv_post_now').val('0'); submitInv(); });
+    $('#btnSaveInvPost').on('click', function() { $('#inv_post_now').val('1'); submitInv(); });
+    function submitInv() {
+        $.post(baseUrl + 'acc_penjualan/ajax_save', $('#formInv').serialize(), function(res) {
+            if (res.status === 'success') {
+                Swal.fire('Berhasil', res.msg, 'success');
+                showList();
+            } else {
+                Swal.fire('Gagal', res.msg, 'error');
+            }
+        }, 'json');
+    }
+
+    $('#btnPullPoModal').on('click', function() { $('#modalPullPo').modal('show'); });
+    $('#btnPullSjModal').on('click', function() { $('#modalPullSj').modal('show'); });
+
+    $(document).on('click', '.btn-choose-po', function() {
+        $.getJSON(baseUrl + 'acc_penjualan/ajax_pull_po/' + $(this).data('id'), function(res) {
+            if (res.status !== 'success') return;
+            var d = res.data, po = d.po;
+            $('#modalPullPo').modal('hide');
+            $('#inv_id_po_masuk').val(po.id_po);
+            if (po.id_customer) $('#inv_customer').val(po.id_customer).trigger('change');
+            $('#inv_nopo').val(po.no_po || '');
+            $('#tbodyInvLines').empty();
+            (d.items || []).forEach(function(it) {
+                addInvRow({ id_barang: it.id_barang, qty: it.qty || 1, harga: it.harga_satuan || 0, discount: 0 });
+            });
+            if (!(d.items || []).length) addInvRow();
+        });
+    });
+
+    $(document).on('click', '.btn-choose-sj', function() {
+        $.getJSON(baseUrl + 'acc_penjualan/ajax_pull_sj/' + $(this).data('id'), function(res) {
+            if (res.status !== 'success') return;
+            var d = res.data, pb = d.pb;
+            $('#modalPullSj').modal('hide');
+            $('#inv_id_pb').val(pb.id_pengeluaran_barang);
+            if (pb.id_customer) $('#inv_customer').val(pb.id_customer).trigger('change');
+            $('#inv_nopo').val(pb.no_po || '');
+            $('#tbodyInvLines').empty();
+            (d.items || []).forEach(function(it) {
+                addInvRow({ id_barang: it.id_barang, qty: it.qty || 1, harga: 0, discount: 0, id_pb: pb.id_pengeluaran_barang, id_dbk: it.id_detail_barang_keluar });
+            });
+        });
+    });
+
+    $('#btnEditCustTax').on('click', function() {
+        var opt = $('#inv_customer option:selected');
+        if (!opt.val()) { Swal.fire('Info', 'Pilih customer terlebih dahulu.', 'info'); return; }
+        $('#ct_id').val(opt.val());
+        $('#ct_npwp').val(opt.data('npwp') || '');
+        $('#ct_nik').val(opt.data('nik') || '');
+        $('#ct_nitku').val(opt.data('nitku') || '');
+        $('#ct_kode').val(opt.data('kodepajak') || '04');
+        $('#ct_termin').val(opt.data('termin') || 30);
+        $('#ct_alamat').val(opt.data('alamatpajak') || '');
+        $('#modalCustTax').modal('show');
+    });
+    $('#formCustTax').on('submit', function(e) {
+        e.preventDefault();
+        $.post(baseUrl + 'acc_penjualan/ajax_update_customer_tax', $(this).serialize(), function(res) {
+            if (res.status === 'success') {
+                $('#modalCustTax').modal('hide');
+                $('#inv_kode_pajak').val($('#ct_kode').val());
+                recalcInv();
+                Swal.fire({ icon: 'success', title: 'Disimpan', text: res.msg, timer: 1200, showConfirmButton: false });
+            }
+        }, 'json');
+    });
+
+    $(document).on('click', '.btn-edit-inv', function() {
+        $.getJSON(baseUrl + 'acc_penjualan/ajax_get/' + $(this).data('id'), function(res) {
+            if (res.status === 'success') showForm(res.data);
+        });
+    });
+    $(document).on('click', '.btn-post-inv', function() {
+        var id = $(this).data('id');
+        $.post(baseUrl + 'acc_penjualan/ajax_post/' + id, {}, function(res) {
+            if (res.status === 'success') { Swal.fire('Posted', res.msg, 'success'); loadList(); }
+            else Swal.fire('Gagal', res.msg, 'error');
+        }, 'json');
+    });
+    $(document).on('click', '.btn-void-inv', function() {
+        var id = $(this).data('id'), no = $(this).data('no');
+        Swal.fire({ title: 'Void Invoice ' + no + '?', input: 'text', inputPlaceholder: 'Alasan void', icon: 'warning', showCancelButton: true, confirmButtonColor: '#c62828', confirmButtonText: 'Ya, Void' }).then(function(r) {
+            if (r.isConfirmed || (r.value !== undefined && !r.dismiss)) {
+                $.post(baseUrl + 'acc_penjualan/ajax_void/' + id, { reason: r.value || 'Void invoice' }, function(res) {
+                    if (res.status === 'success') { Swal.fire('Void', res.msg, 'success'); loadList(); }
+                    else Swal.fire('Gagal', res.msg, 'error');
+                }, 'json');
+            }
+        });
+    });
+
+    $('#btnFilterInv').on('click', loadList);
+    $('#fltInvPosting, #fltInvBayar').on('change', loadList);
+    loadList();
+});
+</script>

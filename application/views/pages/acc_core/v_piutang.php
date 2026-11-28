@@ -1,0 +1,259 @@
+<?php include __DIR__ . '/_acc_header_assets.php'; ?>
+
+<header class="page-header">
+    <h2><i class="fas fa-hand-holding-usd"></i>&nbsp;&nbsp;<?= $page_title ?></h2>
+</header>
+
+<div class="acc-page-wrap">
+    <div class="acc-topbar">
+        <div class="acc-topbar-title-group">
+            <div class="acc-topbar-icon"><i class="fas fa-hand-holding-usd"></i></div>
+            <div>
+                <h3 class="acc-topbar-title">Penerimaan Penjualan & Aging Piutang Usaha (AR)</h3>
+                <div class="acc-topbar-sub">Penjualan &raquo; Penerimaan Penjualan &bull; Pelunasan Multi-Invoice, Potong PPh 22/23, Biaya Bank & Selisih Kurs</div>
+            </div>
+        </div>
+        <div class="acc-topbar-actions">
+            <a href="<?= base_url('acc_penjualan') ?>" class="btn-acc-outline"><i class="fas fa-file-invoice"></i> Faktur Penjualan</a>
+            <a href="<?= base_url('acc_piutang/export_aging_excel') ?>" id="btnExportAging" class="btn-acc-success"><i class="fas fa-file-excel"></i> Export Aging Excel</a>
+        </div>
+    </div>
+
+    <div class="acc-card">
+        <div class="acc-tabs" id="arTabs">
+            <button type="button" class="acc-tab-btn active" data-tab="tab-ar-list"><i class="fas fa-list"></i> Daftar Penerimaan</button>
+            <button type="button" class="acc-tab-btn" data-tab="tab-ar-form"><i class="fas fa-plus-circle"></i> Terima Pembayaran Baru</button>
+            <button type="button" class="acc-tab-btn" data-tab="tab-ar-aging"><i class="fas fa-hourglass-half"></i> Aging Piutang</button>
+        </div>
+
+        <div class="acc-card-body">
+            <!-- TAB 1: DAFTAR PENERIMAAN -->
+            <div class="acc-tab-pane active" id="tab-ar-list">
+                <div class="acc-filter-bar px-0 pt-0 border-0 mb-2">
+                    <div style="width:140px;"><input type="date" id="fltArDari" class="form-control" value="<?= htmlspecialchars($default_dari) ?>"></div>
+                    <div style="width:140px;"><input type="date" id="fltArSampai" class="form-control" value="<?= htmlspecialchars($default_sampai) ?>"></div>
+                    <div style="width:130px;">
+                        <select id="fltArStatus" class="form-control"><option value="">Semua</option><option value="POSTED">POSTED</option><option value="VOID">VOID</option></select>
+                    </div>
+                    <button type="button" class="btn-acc-navy" id="btnFilterAr"><i class="fas fa-search"></i> Tampilkan</button>
+                </div>
+                <div class="acc-table-wrap border rounded">
+                    <table class="acc-table">
+                        <thead>
+                            <tr><th>Tanggal</th><th>No. Bukti</th><th>Customer</th><th>Masuk Ke Rekening</th><th class="text-right">Diterima (IDR)</th><th class="text-right">Potongan PPh</th><th>Jurnal</th><th class="text-center">Status</th><th class="text-center">Aksi</th></tr>
+                        </thead>
+                        <tbody id="tbodyArList"><tr><td colspan="9" class="text-center py-4 text-muted">Memuat...</td></tr></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- TAB 2: FORM TERIMA PEMBAYARAN -->
+            <div class="acc-tab-pane" id="tab-ar-form">
+                <form id="formArPay">
+                    <div class="row">
+                        <div class="col-md-4 mb-3">
+                            <label class="acc-form-label">Pelanggan (Customer) <span class="text-danger">*</span></label>
+                            <select class="form-control" name="id_customer" id="ar_customer" required>
+                                <option value="">-- Pilih Customer --</option>
+                                <?php foreach ($customers as $c): ?>
+                                    <option value="<?= (int) $c->id_customer ?>"><?= htmlspecialchars($c->nama_customer) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <label class="acc-form-label">Setor Ke Kas / Bank <span class="text-danger">*</span></label>
+                            <select class="form-control" name="id_coa_kas_bank" required>
+                                <?php foreach ($kas_bank_coas as $kb): ?>
+                                    <option value="<?= (int) $kb->id ?>"><?= htmlspecialchars($kb->kode_akun . ' - ' . $kb->nama_akun) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-2 mb-3">
+                            <label class="acc-form-label">Tgl Bayar <span class="text-danger">*</span></label>
+                            <input type="date" class="form-control" name="tgl_pembayaran" id="ar_tgl" value="<?= date('Y-m-d') ?>" required>
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <label class="acc-form-label">Metode & No. Referensi</label>
+                            <div class="input-group">
+                                <select class="form-control" name="metode_bayar" style="max-width:110px;"><option value="TRANSFER">Transfer</option><option value="VA">VA</option><option value="GIRO">Giro</option><option value="TUNAI">Tunai</option></select>
+                                <input type="text" class="form-control" name="no_referensi" placeholder="Ref / Bukti">
+                            </div>
+                        </div>
+                        <div class="col-md-2 mb-3">
+                            <label class="acc-form-label">Mata Uang</label>
+                            <select class="form-control" name="currency_code" id="ar_curr">
+                                <?php foreach ($currencies as $cu): ?><option value="<?= htmlspecialchars($cu->kode) ?>"><?= htmlspecialchars($cu->kode) ?></option><?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-2 mb-3"><label class="acc-form-label">Kurs (IDR)</label><input type="number" step="0.01" class="form-control text-right" name="kurs" id="ar_kurs" value="1"></div>
+                        <div class="col-md-2 mb-3">
+                            <label class="acc-form-label">Potongan PPh</label>
+                            <select class="form-control" name="jenis_pph"><option value="">-- Tanpa PPh --</option><option value="PPH22">PPh 22</option><option value="PPH23">PPh 23</option></select>
+                        </div>
+                        <div class="col-md-2 mb-3"><label class="acc-form-label">Nominal PPh (IDR)</label><input type="number" step="0.01" class="form-control text-right ar-ded" name="total_potongan_pph_idr" id="ar_pph" value="0"></div>
+                        <div class="col-md-2 mb-3"><label class="acc-form-label">Biaya Bank (IDR)</label><input type="number" step="0.01" class="form-control text-right ar-ded" name="biaya_bank_idr" id="ar_bankfee" value="0"></div>
+                        <div class="col-md-2 mb-3"><label class="acc-form-label">Keterangan</label><input type="text" class="form-control" name="keterangan" placeholder="Catatan"></div>
+                    </div>
+
+                    <h6 class="acc-section-title"><i class="fas fa-file-invoice"></i> Pilih Invoice yang Dilunasi</h6>
+                    <div class="table-responsive border rounded mb-3">
+                        <table class="acc-table">
+                            <thead><tr><th>No. Invoice</th><th>Tgl Invoice</th><th>Jatuh Tempo</th><th class="text-right">Tagihan</th><th class="text-right">Sisa Piutang</th><th class="text-right" style="width:185px;">Jumlah Dibayar</th><th class="text-center" style="width:90px;">Lunas</th></tr></thead>
+                            <tbody id="tbodyUnpaidInv"><tr><td colspan="7" class="text-center py-4 text-muted">Pilih customer untuk menampilkan invoice belum lunas.</td></tr></tbody>
+                        </table>
+                    </div>
+
+                    <div class="d-flex justify-content-between align-items-center p-3 bg-light border rounded">
+                        <div style="font-size:13px;">
+                            Total Alokasi Piutang: <strong id="arTotAloc" class="text-primary">0,00</strong> &bull;
+                            Kas/Bank Net Diterima (IDR): <strong id="arNetCash" class="text-success">Rp 0,00</strong>
+                        </div>
+                        <button type="submit" class="btn-acc-primary"><i class="fas fa-check"></i> Simpan & Posting Penerimaan</button>
+                    </div>
+                </form>
+            </div>
+
+            <!-- TAB 3: AGING PIUTANG -->
+            <div class="acc-tab-pane" id="tab-ar-aging">
+                <div class="acc-filter-bar px-0 pt-0 border-0 mb-3">
+                    <div style="width:160px;"><input type="date" id="agAsOf" class="form-control" value="<?= date('Y-m-d') ?>"></div>
+                    <button type="button" class="btn-acc-primary" id="btnLoadAging"><i class="fas fa-sync"></i> Hitung Aging</button>
+                </div>
+                <div class="acc-kpi-strip mb-3">
+                    <div class="acc-kpi-mini"><div><div class="acc-kpi-mini-label">Belum Jatuh Tempo</div><div class="acc-kpi-mini-val text-success" style="font-size:14px;" id="ag0">Rp 0</div></div></div>
+                    <div class="acc-kpi-mini"><div><div class="acc-kpi-mini-label">1 - 30 Hari</div><div class="acc-kpi-mini-val" style="font-size:14px;" id="ag30">Rp 0</div></div></div>
+                    <div class="acc-kpi-mini"><div><div class="acc-kpi-mini-label">31 - 60 Hari</div><div class="acc-kpi-mini-val text-warning" style="font-size:14px;" id="ag60">Rp 0</div></div></div>
+                    <div class="acc-kpi-mini"><div><div class="acc-kpi-mini-label">&gt; 60 Hari</div><div class="acc-kpi-mini-val text-danger" style="font-size:14px;" id="ag90">Rp 0</div></div></div>
+                    <div class="acc-kpi-mini"><div><div class="acc-kpi-mini-label">Total Piutang</div><div class="acc-kpi-mini-val" style="font-size:15px;" id="agTot">Rp 0</div></div></div>
+                </div>
+                <div class="acc-table-wrap border rounded">
+                    <table class="acc-table">
+                        <thead><tr><th>Customer</th><th>No. Invoice</th><th>Tgl Invoice</th><th>Jatuh Tempo</th><th class="text-center">Umur Lewat</th><th class="text-right">Sisa Piutang (IDR)</th><th class="text-center">Kategori</th></tr></thead>
+                        <tbody id="tbodyAging"><tr><td colspan="7" class="text-center py-4 text-muted">Memuat aging...</td></tr></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    var baseUrl = '<?= base_url() ?>';
+    if ($.fn.select2) $('#ar_customer').select2({ width: '100%' });
+
+    function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+    function fmtNum(v) { return Number(v || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+    function recalcArPay() {
+        var tot = 0;
+        $('.ar-alloc-amt').each(function() { tot += parseFloat($(this).val() || 0); });
+        var kurs = parseFloat($('#ar_kurs').val() || 1) || 1;
+        var pph = parseFloat($('#ar_pph').val() || 0);
+        var fee = parseFloat($('#ar_bankfee').val() || 0);
+        $('#arTotAloc').text(fmtNum(tot));
+        $('#arNetCash').text('Rp ' + fmtNum(Math.max(0, (tot * kurs) - pph - fee)));
+    }
+
+    function loadArList() {
+        $.getJSON(baseUrl + 'acc_piutang/ajax_list', { tgl_dari: $('#fltArDari').val(), tgl_sampai: $('#fltArSampai').val(), status: $('#fltArStatus').val() }, function(res) {
+            if (res.status !== 'success') return;
+            var rows = res.data || [];
+            if (!rows.length) { $('#tbodyArList').html('<tr><td colspan="9" class="text-center py-4 text-muted">Belum ada penerimaan piutang.</td></tr>'); return; }
+            var html = '';
+            rows.forEach(function(r) {
+                var badge = r.status === 'POSTED' ? 'acc-badge-open' : 'acc-badge-locked';
+                var jrn = r.id_jurnal ? '<a href="' + baseUrl + 'acc_jurnal?view_id=' + r.id_jurnal + '" class="acc-code">' + esc(r.no_jurnal || 'Jurnal') + '</a>' : '-';
+                var act = '<a href="' + baseUrl + 'acc_piutang/print_voucher/' + r.id + '" target="_blank" class="btn btn-sm btn-outline-secondary mr-1" title="Cetak Kwitansi A4"><i class="fas fa-print"></i></a>';
+                if (r.status === 'POSTED') act += '<button type="button" class="btn btn-sm btn-outline-danger btn-void-ar" data-id="' + r.id + '" data-no="' + esc(r.no_pembayaran) + '"><i class="fas fa-ban"></i></button>';
+                html += '<tr><td>' + esc(r.tgl_pembayaran.split('-').reverse().join('/')) + '</td><td class="acc-code">' + esc(r.no_pembayaran) + '</td><td>' + esc(r.nama_customer) + '</td><td>' + esc((r.kode_akun || '') + ' ' + (r.nama_kas_bank || '')) + '</td><td class="acc-num font-weight-bold text-success">Rp ' + fmtNum(r.total_diterima_idr) + '</td><td class="acc-num">Rp ' + fmtNum(r.total_potongan_pph_idr) + '</td><td>' + jrn + '</td><td class="text-center"><span class="acc-badge ' + badge + '">' + esc(r.status) + '</span></td><td class="text-center">' + act + '</td></tr>';
+            });
+            $('#tbodyArList').html(html);
+        });
+    }
+
+    function loadAging() {
+        var asOf = $('#agAsOf').val();
+        $('#btnExportAging').attr('href', baseUrl + 'acc_piutang/export_aging_excel?as_of=' + encodeURIComponent(asOf));
+        $.getJSON(baseUrl + 'acc_piutang/ajax_aging', { as_of: asOf }, function(res) {
+            if (res.status !== 'success') return;
+            var s = res.data.summary;
+            $('#ag0').text('Rp ' + fmtNum(s.not_due));
+            $('#ag30').text('Rp ' + fmtNum(s.d1_30));
+            $('#ag60').text('Rp ' + fmtNum(s.d31_60));
+            $('#ag90').text('Rp ' + fmtNum((s.d61_90 || 0) + (s.d90_plus || 0)));
+            $('#agTot').text('Rp ' + fmtNum(s.total));
+            var rows = res.data.rows || [];
+            if (!rows.length) { $('#tbodyAging').html('<tr><td colspan="7" class="text-center py-4 text-muted">Tidak ada piutang beredar per tanggal ini.</td></tr>'); return; }
+            var html = '';
+            rows.forEach(function(r) {
+                html += '<tr><td class="font-weight-semibold">' + esc(r.nama_customer) + '</td><td class="acc-code">' + esc(r.no_invoice) + '</td><td>' + esc(r.tgl_invoice) + '</td><td>' + esc(r.tgl_jatuh_tempo || '-') + '</td><td class="text-center">' + (r.overdue_days > 0 ? '<span class="text-danger font-weight-bold">' + r.overdue_days + ' hr</span>' : 'Belum JT') + '</td><td class="acc-num font-weight-bold">Rp ' + fmtNum(r.sisa_idr) + '</td><td class="text-center"><span class="acc-badge acc-badge-system">' + esc(r.bucket) + '</span></td></tr>';
+            });
+            $('#tbodyAging').html(html);
+        });
+    }
+
+    $('#arTabs .acc-tab-btn').on('click', function() {
+        var t = $(this).data('tab');
+        $('#arTabs .acc-tab-btn').removeClass('active'); $(this).addClass('active');
+        $('.acc-tab-pane').removeClass('active'); $('#' + t).addClass('active');
+        if (t === 'tab-ar-list') loadArList();
+        else if (t === 'tab-ar-aging') loadAging();
+    });
+
+    $('#ar_customer').on('change', function() {
+        var cid = $(this).val();
+        if (!cid) { $('#tbodyUnpaidInv').html('<tr><td colspan="7" class="text-center py-4 text-muted">Pilih customer.</td></tr>'); return; }
+        $.getJSON(baseUrl + 'acc_piutang/ajax_unpaid_invoices/' + cid, function(res) {
+            var rows = res.data || [];
+            if (!rows.length) { $('#tbodyUnpaidInv').html('<tr><td colspan="7" class="text-center py-4 text-muted">Customer ini tidak memiliki invoice belum lunas (Posted).</td></tr>'); return; }
+            var html = '';
+            rows.forEach(function(r) {
+                html += '<tr><td class="acc-code">' + esc(r.no_invoice) + '<input type="hidden" name="alloc_id_invoice[]" value="' + r.id_invoice + '"></td><td>' + esc(r.tgl_invoice) + '</td><td>' + esc(r.tgl_jatuh_tempo || '-') + '</td><td class="acc-num">' + esc(r.currency_code) + ' ' + fmtNum(r.piutang_tagih_dec) + '</td><td class="acc-num font-weight-bold text-danger">' + esc(r.currency_code) + ' ' + fmtNum(r.sisa_piutang_dec) + '</td><td><input type="number" step="0.01" min="0" max="' + r.sisa_piutang_dec + '" class="form-control form-control-sm text-right ar-alloc-amt" name="alloc_jumlah_bayar[]" value="0"></td><td class="text-center"><button type="button" class="btn btn-sm btn-outline-success btn-fill-full" data-sisa="' + r.sisa_piutang_dec + '">Full</button></td></tr>';
+            });
+            $('#tbodyUnpaidInv').html(html);
+            recalcArPay();
+        });
+    });
+
+    $(document).on('click', '.btn-fill-full', function() {
+        $(this).closest('tr').find('.ar-alloc-amt').val($(this).data('sisa'));
+        recalcArPay();
+    });
+    $(document).on('input', '.ar-alloc-amt, .ar-ded, #ar_kurs', recalcArPay);
+    $('#ar_curr').on('change', function() {
+        var c = $(this).val();
+        if (c === 'IDR') { $('#ar_kurs').val('1'); recalcArPay(); return; }
+        $.getJSON(baseUrl + 'acc_jurnal/ajax_get_kurs', { currency_code: c, tgl: $('#ar_tgl').val() }, function(res) {
+            if (res.status === 'success') { $('#ar_kurs').val(res.data.kurs); recalcArPay(); }
+        });
+    });
+
+    $('#formArPay').on('submit', function(e) {
+        e.preventDefault();
+        $.post(baseUrl + 'acc_piutang/ajax_save', $(this).serialize(), function(res) {
+            if (res.status === 'success') {
+                Swal.fire('Berhasil', res.msg, 'success');
+                $('#formArPay')[0].reset();
+                $('#arTabs .acc-tab-btn[data-tab="tab-ar-list"]').click();
+            } else Swal.fire('Gagal', res.msg, 'error');
+        }, 'json');
+    });
+
+    $(document).on('click', '.btn-void-ar', function() {
+        var id = $(this).data('id'), no = $(this).data('no');
+        Swal.fire({ title: 'Void ' + no + '?', input: 'text', icon: 'warning', showCancelButton: true, confirmButtonColor: '#c62828', confirmButtonText: 'Ya, Void' }).then(function(r) {
+            if (r.isConfirmed || (r.value !== undefined && !r.dismiss)) {
+                $.post(baseUrl + 'acc_piutang/ajax_void/' + id, { reason: r.value || 'Void AR' }, function(res) {
+                    if (res.status === 'success') { Swal.fire('Void', res.msg, 'success'); loadArList(); }
+                    else Swal.fire('Gagal', res.msg, 'error');
+                }, 'json');
+            }
+        });
+    });
+
+    $('#btnFilterAr').on('click', loadArList);
+    $('#btnLoadAging').on('click', loadAging);
+    loadArList();
+});
+</script>

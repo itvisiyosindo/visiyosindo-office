@@ -18,7 +18,19 @@ class Md_po_system extends CI_Model
         if ($checked) {
             return;
         }
+        if (!isset($this->db)) {
+            return;
+        }
+        if (empty($this->db->conn_id)) {
+            $this->db->initialize();
+        }
+        if (empty($this->db->conn_id)) {
+            return;
+        }
         $checked = true;
+
+        $origDebug = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
 
         if ($this->db->table_exists('po_masuk')) {
             $colPay = $this->db->query("SHOW COLUMNS FROM `po_masuk` LIKE 'sistem_pembayaran'")->row();
@@ -52,15 +64,53 @@ class Md_po_system extends CI_Model
             if (!$this->db->field_exists('id_deal_afiliasi', 'po_masuk')) {
                 @$this->db->query("ALTER TABLE `po_masuk` ADD COLUMN `id_deal_afiliasi` INT NULL DEFAULT NULL");
             }
+
+            // Kolom Release CRO -> Warehouse & Tracking Pengiriman Customer
+            $releaseCols = [
+                'release_wh_status'  => "VARCHAR(30) NOT NULL DEFAULT 'belum_release'",
+                'release_wh_user_id' => "INT(11) NULL",
+                'release_wh_date'    => "DATETIME NULL",
+                'release_wh_catatan' => "TEXT NULL",
+                'wh_proses_user_id'  => "INT(11) NULL",
+                'wh_proses_date'     => "DATETIME NULL",
+                'wh_kirim_date'      => "DATETIME NULL",
+                'wh_ekspedisi'       => "VARCHAR(150) NULL",
+                'wh_no_resi'         => "VARCHAR(120) NULL",
+                'wh_terkirim_date'   => "DATETIME NULL",
+                'wh_penerima_nama'   => "VARCHAR(150) NULL",
+                'wh_catatan'         => "TEXT NULL",
+                'wh_updated_by'      => "INT(11) NULL",
+                'wh_updated_at'      => "DATETIME NULL",
+            ];
+            foreach ($releaseCols as $colName => $colDef) {
+                $chk = @$this->db->query("SHOW COLUMNS FROM `po_masuk` LIKE " . $this->db->escape($colName));
+                if (!$chk || $chk->num_rows() === 0) {
+                    @$this->db->query("ALTER TABLE `po_masuk` ADD COLUMN `{$colName}` {$colDef}");
+                }
+            }
         }
+
+        $this->db->db_debug = $origDebug;
+    }
+
+    public function hasReleaseWhColumns()
+    {
+        static $hasCols = null;
+        if ($hasCols !== null) {
+            return $hasCols;
+        }
+        $chk = @$this->db->query("SHOW COLUMNS FROM `po_masuk` LIKE 'release_wh_status'");
+        $hasCols = ($chk && $chk->num_rows() > 0);
+        return $hasCols;
     }
 
     /**
-     * Ambil semua PO masuk dengan filter status, status proses, sales/marketing, dan tanggal
+     * Ambil semua PO masuk dengan filter status, status proses, sales/marketing, tanggal, dan status release/pengiriman warehouse
      */
-    public function getAllPo($filter_status = null, $filter_status_proses = null, $filter_sales = null, $tgl_awal = null, $tgl_akhir = null, $bulan = null, $tahun = null)
+    public function getAllPo($filter_status = null, $filter_status_proses = null, $filter_sales = null, $tgl_awal = null, $tgl_akhir = null, $bulan = null, $tahun = null, $filter_release_wh = null)
     {
         $hasAfiliasiMember = $this->db->table_exists('va_member') && $this->db->field_exists('id_member_afiliasi', 'po_masuk');
+        $hasReleaseWh      = $this->hasReleaseWhColumns();
         $select = '
             p.*,
             c.nama_customer as master_nama_customer,
@@ -76,6 +126,11 @@ class Md_po_system extends CI_Model
             pjk.nama as nama_pajak,
             gm.nama as nama_gm,
             (SELECT COUNT(*) FROM po_masuk_item WHERE id_po = p.id_po) as total_item';
+        if ($hasReleaseWh) {
+            $select .= ',
+            rel_u.nama as nama_release_wh,
+            wh_u.nama as nama_wh_updater';
+        }
         if ($hasAfiliasiMember) {
             $select .= ',
             va.nama_member as nama_afiliator,
@@ -91,6 +146,10 @@ class Md_po_system extends CI_Model
         $this->db->join('pengguna acc', 'p.acc_user_id = acc.pengguna_id', 'left');
         $this->db->join('pengguna pjk', 'p.pajak_user_id = pjk.pengguna_id', 'left');
         $this->db->join('pengguna gm', 'p.gm_user_id = gm.pengguna_id', 'left');
+        if ($hasReleaseWh) {
+            $this->db->join('pengguna rel_u', 'p.release_wh_user_id = rel_u.pengguna_id', 'left');
+            $this->db->join('pengguna wh_u', 'p.wh_updated_by = wh_u.pengguna_id', 'left');
+        }
         if ($hasAfiliasiMember) {
             $this->db->join('va_member va', 'p.id_member_afiliasi = va.id_member', 'left');
         }
@@ -102,6 +161,20 @@ class Md_po_system extends CI_Model
 
         if (!empty($filter_status_proses)) {
             $this->db->where('p.status_proses', $filter_status_proses);
+        }
+
+        if ($hasReleaseWh && !empty($filter_release_wh)) {
+            if ($filter_release_wh === 'all_released') {
+                $this->db->where_in('p.release_wh_status', ['released', 'diproses_gudang', 'dalam_pengiriman', 'terkirim']);
+            } elseif ($filter_release_wh === 'belum_release') {
+                $this->db->group_start();
+                $this->db->where('p.release_wh_status', 'belum_release');
+                $this->db->or_where('p.release_wh_status IS NULL', null, false);
+                $this->db->or_where('p.release_wh_status', '');
+                $this->db->group_end();
+            } else {
+                $this->db->where('p.release_wh_status', $filter_release_wh);
+            }
         }
 
         if (!empty($filter_sales)) {
@@ -135,6 +208,7 @@ class Md_po_system extends CI_Model
     {
         $hasAfiliasiMember = $this->db->table_exists('va_member') && $this->db->field_exists('id_member_afiliasi', 'po_masuk');
         $hasAfiliasiDeal   = $this->db->table_exists('va_member_deal') && $this->db->field_exists('id_deal_afiliasi', 'po_masuk');
+        $hasReleaseWh      = $this->hasReleaseWhColumns();
 
         $select = '
             p.*,
@@ -154,6 +228,13 @@ class Md_po_system extends CI_Model
             pjk.jabatan as jabatan_pajak,
             gm.nama as nama_gm,
             gm.jabatan as jabatan_gm';
+        if ($hasReleaseWh) {
+            $select .= ',
+            rel_u.nama as nama_release_wh,
+            rel_u.jabatan as jabatan_release_wh,
+            wh_p.nama as nama_wh_proses,
+            wh_u.nama as nama_wh_updater';
+        }
         if ($hasAfiliasiMember) {
             $select .= ',
             va.nama_member as nama_afiliator,
@@ -178,6 +259,11 @@ class Md_po_system extends CI_Model
         $this->db->join('pengguna acc', 'p.acc_user_id = acc.pengguna_id', 'left');
         $this->db->join('pengguna pjk', 'p.pajak_user_id = pjk.pengguna_id', 'left');
         $this->db->join('pengguna gm', 'p.gm_user_id = gm.pengguna_id', 'left');
+        if ($hasReleaseWh) {
+            $this->db->join('pengguna rel_u', 'p.release_wh_user_id = rel_u.pengguna_id', 'left');
+            $this->db->join('pengguna wh_p', 'p.wh_proses_user_id = wh_p.pengguna_id', 'left');
+            $this->db->join('pengguna wh_u', 'p.wh_updated_by = wh_u.pengguna_id', 'left');
+        }
         if ($hasAfiliasiMember) {
             $this->db->join('va_member va', 'p.id_member_afiliasi = va.id_member', 'left');
         }
@@ -298,6 +384,19 @@ class Md_po_system extends CI_Model
      */
     public function getStatistik($bulan = null, $tahun = null, $sales = null)
     {
+        $hasReleaseWh = $this->hasReleaseWhColumns();
+        $whSelect = $hasReleaseWh ? ",
+            SUM(CASE WHEN release_wh_status = 'released' THEN 1 ELSE 0 END) as total_wh_released,
+            SUM(CASE WHEN release_wh_status = 'diproses_gudang' THEN 1 ELSE 0 END) as total_wh_diproses,
+            SUM(CASE WHEN release_wh_status = 'dalam_pengiriman' THEN 1 ELSE 0 END) as total_wh_kirim,
+            SUM(CASE WHEN release_wh_status = 'terkirim' THEN 1 ELSE 0 END) as total_wh_terkirim,
+            SUM(CASE WHEN release_wh_status IN ('released','diproses_gudang','dalam_pengiriman','terkirim') THEN 1 ELSE 0 END) as total_wh_all_released" : ",
+            0 as total_wh_released,
+            0 as total_wh_diproses,
+            0 as total_wh_kirim,
+            0 as total_wh_terkirim,
+            0 as total_wh_all_released";
+
         $this->db->select("
             COUNT(*) as total,
             SUM(CASE WHEN status = 'menunggu_kroscek' THEN 1 ELSE 0 END) as total_menunggu,
@@ -307,8 +406,7 @@ class Md_po_system extends CI_Model
             SUM(CASE WHEN status_proses = 'BELUM DI PROSES' THEN 1 ELSE 0 END) as total_belum,
             SUM(CASE WHEN status_proses = 'PROSES SEBAGIAN' THEN 1 ELSE 0 END) as total_sebagian,
             SUM(CASE WHEN status_proses = 'SUDAH DI PROSES' THEN 1 ELSE 0 END) as total_sudah,
-            SUM(CASE WHEN status_proses = 'HOLD / INDENT' THEN 1 ELSE 0 END) as total_hold
-        ", false);
+            SUM(CASE WHEN status_proses = 'HOLD / INDENT' THEN 1 ELSE 0 END) as total_hold" . $whSelect, false);
         $this->db->from('po_masuk');
         $this->db->where('deleted', 0);
         if (!empty($bulan)) {
@@ -324,6 +422,83 @@ class Md_po_system extends CI_Model
             $this->db->group_end();
         }
         return $this->db->get()->row();
+    }
+
+    /**
+     * Ambil daftar pengguna aktif tim Warehouse / Gudang / Logistik untuk notifikasi in-app Office
+     */
+    public function getWarehouseUsers()
+    {
+        return $this->db->select('pengguna_id, nama, jabatan, no_hp, email')
+            ->from('pengguna')
+            ->where('is_active', 1)
+            ->group_start()
+                ->like('jabatan', 'warehouse', 'both')
+                ->or_like('jabatan', 'gudang', 'both')
+                ->or_like('jabatan', 'logistik', 'both')
+                ->or_like('jabatan', 'pjt', 'both')
+            ->group_end()
+            ->get()
+            ->result();
+    }
+
+    /**
+     * Kirim notifikasi in-app (lonceng header Office) via tabel notifikasipengguna
+     */
+    public function sendInAppNotif($targetUserIds, $id_po, $id_encrypted, $keterangan, $senderId = null)
+    {
+        if (empty($targetUserIds) || !$this->db->table_exists('notifikasipengguna')) {
+            return 0;
+        }
+        if (!function_exists('encryptvym')) {
+            $this->load->helper('encrypt_helper');
+        }
+        $senderId = $senderId ? (int)$senderId : (int)sessPenggunaId();
+        $ids = [];
+        foreach ((array)$targetUserIds as $uid) {
+            $uid = (int)$uid;
+            if ($uid > 0 && $uid !== $senderId) {
+                $ids[$uid] = $uid;
+            }
+        }
+        if (empty($ids)) {
+            return 0;
+        }
+
+        $origDebug = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+
+        $users = $this->db->select('pengguna_id, no_hp, email')
+            ->from('pengguna')
+            ->where_in('pengguna_id', array_values($ids))
+            ->get()
+            ->result();
+
+        $linkEnc = function_exists('encryptvym')
+            ? encryptvym('po_system/detail/' . $id_encrypted)
+            : ('po_system/detail/' . $id_encrypted);
+
+        $sent = 0;
+        foreach ($users as $u) {
+            $row = [
+                'jenis'           => 3,
+                'idsurat'         => (int)$id_po,
+                'idpenggunaakses' => $senderId ?: 1,
+                'id_pengguna'     => (int)$u->pengguna_id,
+                'keterangan'      => mb_strimwidth((string)$keterangan, 0, 250, '...'),
+                'link'            => $linkEnc,
+                'status'          => 0,
+                'nohp'            => (string)($u->no_hp ?? ''),
+                'email'           => (string)($u->email ?? ''),
+                'data_created'    => date('Y-m-d H:i:s'),
+            ];
+            if (@$this->db->insert('notifikasipengguna', $row)) {
+                $sent++;
+            }
+        }
+
+        $this->db->db_debug = $origDebug;
+        return $sent;
     }
 
     /**

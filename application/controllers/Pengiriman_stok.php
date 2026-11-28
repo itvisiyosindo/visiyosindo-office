@@ -308,6 +308,14 @@ class Pengiriman_stok extends CI_Controller
             // Auto-sync langsung ke tabel Data Tracking Barang (TTB)
             $this->md_tracking->syncPengirimanStokToTracking($dta['id_pengiriman_stok']);
 
+            // Auto-sync mutasi nilai persediaan antar gudang (Modul 8)
+            try {
+                $this->load->library('Inventory_valuation', null, 'inv_val');
+                $this->inv_val->syncPengirimanStok($dta['id_pengiriman_stok']);
+            } catch (\Throwable $e) {
+                log_message('error', 'Inventory valuation syncPengirimanStok warning: ' . $e->getMessage());
+            }
+
             //add log
             $gudang_asal = $this->md_gudang->getById($data['id_gudang_asal']);
             $gudang_tujuan = $this->md_gudang->getById($data['id_gudang_tujuan']);

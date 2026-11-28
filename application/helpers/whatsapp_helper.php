@@ -3535,6 +3535,199 @@ function waPoProgressGroup($data)
 }
 
 /**
+ * Notifikasi WhatsApp saat CRO me-release PO ke Warehouse (Notice CRO -> Warehouse & Info ke Marketing)
+ */
+function waPoReleaseWarehouse($data)
+{
+	if (!ENABLE_WA_PO_NOTIF) {
+		return false;
+	}
+
+	$marketingGroup = defined('WA_GROUP_MARKETING') ? WA_GROUP_MARKETING : (getenv('WA_GROUP_MARKETING') ?: (isset($_ENV['WA_GROUP_MARKETING']) ? $_ENV['WA_GROUP_MARKETING'] : '6281261457547-1569293240@g.us'));
+	$teknisiGroup   = defined('WA_GROUP_TEKNISI') ? WA_GROUP_TEKNISI : (getenv('WA_GROUP_TEKNISI') ?: (isset($_ENV['WA_GROUP_TEKNISI']) ? $_ENV['WA_GROUP_TEKNISI'] : '6281261457547-1578895457@g.us'));
+	$gudangGroup    = defined('WA_GROUP_GUDANG') ? WA_GROUP_GUDANG : '6281261457547-1572316215@g.us';
+
+	$po        = $data['po'] ?? null;
+	$items     = $data['items'] ?? [];
+	$action_by = $data['action_by'] ?? 'CRO';
+	$catatan   = trim((string)($data['catatan'] ?? ($po->release_wh_catatan ?? '')));
+	$is_update = !empty($data['is_update']);
+	$link      = !empty($data['link']) ? $data['link'] : 'https://office.visiyosindo.id/po_system';
+
+	$no_po         = !empty($po->no_po) ? $po->no_po : '-';
+	$kode_masuk    = !empty($po->kode_masuk) ? $po->kode_masuk : '-';
+	$nama_customer = !empty($po->nama_customer) ? $po->nama_customer : (!empty($po->master_nama_customer) ? $po->master_nama_customer : '-');
+	$alamat_kirim  = !empty($po->alamat_pengiriman) ? $po->alamat_pengiriman : (!empty($po->alamat_customer) ? $po->alamat_customer : '-');
+	$pic_penerima  = trim((string)($po->pic_penerima_nama ?? ''));
+	$pic_nohp      = trim((string)($po->pic_penerima_nohp ?? ''));
+	$nama_sales    = !empty($po->nama_sales) ? $po->nama_sales : (!empty($po->nama_pembuat) ? $po->nama_pembuat : '-');
+	$is_gm_acc     = in_array(strtolower(trim((string)($po->gm_status ?? ''))), ['disetujui', 'sesuai'], true);
+
+	$itemLines = [];
+	if (!empty($items) && is_array($items)) {
+		foreach ($items as $idx => $it) {
+			$nm  = $it->nama_barang ?? '-';
+			$qty = isset($it->qty) ? (float)$it->qty . ' ' . ($it->satuan ?? 'Unit') : '';
+			$st  = (($it->status_item ?? 'ready') === 'indent') ? ' [INDENT]' : ' [READY]';
+			$itemLines[] = ($idx + 1) . '. ' . $nm . ' (' . $qty . ')' . $st;
+		}
+	}
+
+	$header = $is_update
+		? "*📢 UPDATE NOTICE RELEASE PO (CRO ➔ WAREHOUSE)*"
+		: "*🚀 NOTICE RELEASE PO: CRO ➔ WAREHOUSE*";
+
+	$earlyInfo = !$is_gm_acc
+		? "⚡ *Keterangan*: Early Release oleh CRO (verifikasi lanjutan ACC/Pajak/GM tetap berjalan paralel)\n"
+		: "✅ *Keterangan*: Approval PO lengkap & resmi di-release CRO ke Warehouse\n";
+
+	$pesan = $header . "\n\n" .
+		"PO Customer berikut telah di-*RELEASE* oleh *CRO (" . $action_by . ")* ke *WAREHOUSE* untuk diproses pengirimannya:\n\n" .
+		"📌 *Kode Masuk*: " . $kode_masuk . "\n" .
+		"📄 *No. PO*: " . $no_po . "\n" .
+		"🏢 *Customer*: " . $nama_customer . "\n" .
+		"👤 *Marketing / Sales*: " . $nama_sales . "\n" .
+		"📍 *Alamat Kirim*: " . $alamat_kirim . "\n" .
+		($pic_penerima !== '' ? "📞 *PIC Penerima*: " . $pic_penerima . ($pic_nohp !== '' ? " (" . $pic_nohp . ")" : "") . "\n" : "") .
+		$earlyInfo .
+		($catatan !== '' ? "📝 *Catatan CRO*: \"" . $catatan . "\"\n" : "") .
+		(!empty($itemLines) ? "\n📦 *Rincian Barang (" . count($itemLines) . " Item):*\n" . implode("\n", $itemLines) . "\n" : "") .
+		"\n👉 *Mohon Tim Warehouse* segera menerima & memperbarui progres pengiriman (Packing ➔ Dikirim ➔ Diterima Customer) melalui link Office berikut agar *Team Marketing* dapat memantau secara langsung:\n" .
+		"🔗 " . $link . "\n\n" .
+		"_Sistem Office PT Visi Yosindo Medikal_";
+
+	$is_after_sales = isPoAfterSales($data, $po);
+	$baseGroup      = $is_after_sales ? $teknisiGroup : $marketingGroup;
+	$targets        = array_values(array_unique([$gudangGroup, $baseGroup]));
+
+	$res = false;
+	foreach ($targets as $tg) {
+		$res = sendWaGroup([
+			'penerima' => $tg,
+			'pesan'    => $pesan
+		]);
+	}
+
+	// Kirim juga WA personal ke Sales / Marketing pemilik PO agar langsung tahu PO sudah di-release ke Warehouse
+	$salesId = !empty($po->id_sales) ? $po->id_sales : (!empty($po->created_by) ? $po->created_by : null);
+	if (!empty($salesId)) {
+		$uSales = _getPenggunaContactById($salesId);
+		if ($uSales && !empty($uSales['phone'])) {
+			$pesanSales = "*🚀 INFO PO CUSTOMER ANDA — RELEASED KE WAREHOUSE*\n\n" .
+				"Halo *" . ($uSales['nama'] ?? $nama_sales) . "*,\n" .
+				"Order customer Anda telah di-*RELEASE oleh CRO (" . $action_by . ")* ke *Warehouse* untuk diproses pengiriman:\n\n" .
+				"📌 *Kode Masuk*: " . $kode_masuk . "\n" .
+				"📄 *No. PO*: " . $no_po . "\n" .
+				"🏢 *Customer*: " . $nama_customer . "\n" .
+				($catatan !== '' ? "📝 *Catatan CRO*: \"" . $catatan . "\"\n" : "") .
+				"\nPantau progres pengiriman secara real-time di Sistem Office:\n" .
+				"🔗 " . $link . "\n\n" .
+				"_Sistem Office PT Visi Yosindo Medikal_";
+
+			sendWa([
+				'penerima'     => $uSales['phone'],
+				'pesan'        => $pesanSales,
+				'idPenerima'   => $uSales['id'] ?? null,
+				'namaPenerima' => $uSales['nama'] ?? $nama_sales
+			]);
+		}
+	}
+
+	return $res;
+}
+
+/**
+ * Notifikasi WhatsApp saat Warehouse mengupdate progres pengiriman PO (dipantau Team Marketing & CRO)
+ */
+function waPoShippingProgress($data)
+{
+	if (!ENABLE_WA_PO_NOTIF) {
+		return false;
+	}
+
+	$marketingGroup = defined('WA_GROUP_MARKETING') ? WA_GROUP_MARKETING : (getenv('WA_GROUP_MARKETING') ?: (isset($_ENV['WA_GROUP_MARKETING']) ? $_ENV['WA_GROUP_MARKETING'] : '6281261457547-1569293240@g.us'));
+	$teknisiGroup   = defined('WA_GROUP_TEKNISI') ? WA_GROUP_TEKNISI : (getenv('WA_GROUP_TEKNISI') ?: (isset($_ENV['WA_GROUP_TEKNISI']) ? $_ENV['WA_GROUP_TEKNISI'] : '6281261457547-1578895457@g.us'));
+	$gudangGroup    = defined('WA_GROUP_GUDANG') ? WA_GROUP_GUDANG : '6281261457547-1572316215@g.us';
+
+	$po        = $data['po'] ?? null;
+	$status    = strtolower(trim((string)($data['release_wh_status'] ?? ($po->release_wh_status ?? ''))));
+	$action_by = $data['action_by'] ?? 'Tim Warehouse';
+	$link      = !empty($data['link']) ? $data['link'] : 'https://office.visiyosindo.id/po_system';
+
+	$no_po         = !empty($po->no_po) ? $po->no_po : '-';
+	$kode_masuk    = !empty($po->kode_masuk) ? $po->kode_masuk : '-';
+	$nama_customer = !empty($po->nama_customer) ? $po->nama_customer : (!empty($po->master_nama_customer) ? $po->master_nama_customer : '-');
+	$nama_sales    = !empty($po->nama_sales) ? $po->nama_sales : (!empty($po->nama_pembuat) ? $po->nama_pembuat : '-');
+
+	$statusMeta = [
+		'released'         => ['emoji' => '📤', 'label' => 'RELEASED KE WAREHOUSE (Menunggu Diproses Gudang)'],
+		'diproses_gudang'  => ['emoji' => '📦', 'label' => 'DIPROSES / PACKING GUDANG'],
+		'dalam_pengiriman' => ['emoji' => '🚚', 'label' => 'DALAM PENGIRIMAN KE CUSTOMER'],
+		'terkirim'         => ['emoji' => '✅', 'label' => 'TERKIRIM / DITERIMA CUSTOMER'],
+	];
+	$meta = $statusMeta[$status] ?? ['emoji' => '📋', 'label' => strtoupper($status)];
+
+	$detailLines = [];
+	if (!empty($po->wh_ekspedisi)) {
+		$detailLines[] = "🚛 *Ekspedisi / Kurir*: " . $po->wh_ekspedisi;
+	}
+	if (!empty($po->wh_no_resi)) {
+		$detailLines[] = "🔖 *No. Resi / SJ*: " . $po->wh_no_resi;
+	}
+	if (!empty($po->wh_kirim_date)) {
+		$detailLines[] = "📅 *Tgl Kirim*: " . date('d/m/Y H:i', strtotime($po->wh_kirim_date));
+	}
+	if (!empty($po->wh_penerima_nama)) {
+		$detailLines[] = "🙋 *Diterima Oleh*: " . $po->wh_penerima_nama;
+	}
+	if (!empty($po->wh_terkirim_date)) {
+		$detailLines[] = "🗓️ *Tgl Diterima*: " . date('d/m/Y H:i', strtotime($po->wh_terkirim_date));
+	}
+	if (!empty($po->wh_catatan)) {
+		$detailLines[] = "📝 *Catatan Warehouse*: \"" . trim($po->wh_catatan) . "\"";
+	}
+
+	$pesan = "*" . $meta['emoji'] . " UPDATE PROGRES PENGIRIMAN PO CUSTOMER*\n\n" .
+		"Status pengiriman PO berikut telah diperbarui oleh *" . $action_by . "*:\n\n" .
+		"📌 *Kode Masuk*: " . $kode_masuk . "\n" .
+		"📄 *No. PO*: " . $no_po . "\n" .
+		"🏢 *Customer*: " . $nama_customer . "\n" .
+		"👤 *Marketing / Sales*: " . $nama_sales . "\n" .
+		"📊 *Status Pengiriman*: *" . $meta['label'] . "*\n" .
+		(!empty($detailLines) ? "\n" . implode("\n", $detailLines) . "\n" : "") .
+		"\n🔗 Pantau detail & bukti pengiriman di Sistem Office:\n" . $link . "\n\n" .
+		"_Sistem Office PT Visi Yosindo Medikal_";
+
+	$is_after_sales = isPoAfterSales($data, $po);
+	$baseGroup      = $is_after_sales ? $teknisiGroup : $marketingGroup;
+	$targets        = array_values(array_unique([$baseGroup, $gudangGroup]));
+
+	$res = false;
+	foreach ($targets as $tg) {
+		$res = sendWaGroup([
+			'penerima' => $tg,
+			'pesan'    => $pesan
+		]);
+	}
+
+	// Kirim WA personal langsung ke Sales / Marketing pemilik PO agar langsung tahu posisi barang customer-nya
+	$salesId = !empty($po->id_sales) ? $po->id_sales : (!empty($po->created_by) ? $po->created_by : null);
+	if (!empty($salesId)) {
+		$uSales = _getPenggunaContactById($salesId);
+		if ($uSales && !empty($uSales['phone'])) {
+			sendWa([
+				'penerima'     => $uSales['phone'],
+				'pesan'        => $pesan,
+				'idPenerima'   => $uSales['id'] ?? null,
+				'namaPenerima' => $uSales['nama'] ?? $nama_sales
+			]);
+		}
+	}
+
+	return $res;
+}
+
+/**
  * Kirim notifikasi WhatsApp personal langsung ke PIC yang bertugas melakukan TTD / Approval PO
  * Alur bergiliran:
  * 1. Baru diajukan / Revisi selesai -> CRO

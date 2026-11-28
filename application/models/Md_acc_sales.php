@@ -1,0 +1,1525 @@
+<?php
+defined('BASEPATH') or exit('No direct script access allowed');
+
+/**
+ * Md_acc_sales
+ * Single-Source-of-Truth Sales, AR Payments, Sales Returns & Customer Tax Synchronization
+ * Operates directly on existing `invoice`, `detail_barang_invoice`, `customer`,
+ * `po_masuk`, and `pengeluaran_barang` tables + new `acc_pembayaran_piutang*` & `acc_retur_penjualan*`.
+ */
+class Md_acc_sales extends CI_Model
+{
+    protected static $tablesChecked = false;
+    public $lastSchemaError = '';
+
+    public function __construct()
+    {
+        parent::__construct();
+        date_default_timezone_set('Asia/Jakarta');
+        $this->load->model('Md_acc_core', 'md_acc_core');
+        $this->load->model('Md_acc_inventory', 'md_acc_inventory');
+        $this->ensureTables();
+    }
+
+    private function _tableExistsDirect($tableName)
+    {
+        $q = @$this->db->query("SHOW TABLES LIKE " . $this->db->escape($tableName));
+        return ($q && $q->num_rows() > 0);
+    }
+
+    private function _colExistsDirect($tableName, $colName)
+    {
+        $q = @$this->db->query("SHOW COLUMNS FROM `{$tableName}` LIKE " . $this->db->escape($colName));
+        return ($q && $q->num_rows() > 0);
+    }
+
+    private function _runDdl($sqlUtf8mb4)
+    {
+        $ok = @$this->db->query($sqlUtf8mb4);
+        if ($ok) {
+            return true;
+        }
+        $sqlUtf8 = str_replace(
+            ['DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci', 'DEFAULT CHARSET=utf8mb4'],
+            'DEFAULT CHARSET=utf8',
+            $sqlUtf8mb4
+        );
+        $ok2 = @$this->db->query($sqlUtf8);
+        if ($ok2) {
+            return true;
+        }
+        $err = $this->db->error();
+        $this->lastSchemaError = isset($err['message']) ? ($err['code'] . ': ' . $err['message']) : 'Unknown DDL error';
+        log_message('error', 'Md_acc_sales DDL failed: ' . $this->lastSchemaError);
+        return false;
+    }
+
+    private function _addColumnsIfMissing($tableName, array $columnsDef)
+    {
+        if (!$this->_tableExistsDirect($tableName)) {
+            return;
+        }
+        foreach ($columnsDef as $col => $def) {
+            if (!$this->_colExistsDirect($tableName, $col)) {
+                @$this->db->query("ALTER TABLE `{$tableName}` ADD COLUMN `{$col}` {$def}");
+            }
+        }
+    }
+
+    public function ensureTables()
+    {
+        if (self::$tablesChecked) {
+            return true;
+        }
+        $db = $this->db;
+        if (!$db) {
+            return false;
+        }
+        if (empty($db->conn_id)) {
+            $db->initialize();
+        }
+        if (empty($db->conn_id)) {
+            return false;
+        }
+
+        $origDebug    = $db->db_debug;
+        $db->db_debug = false;
+
+        // 1. Non-destructive column upgrades on `invoice`
+        $this->_addColumnsIfMissing('invoice', [
+            'id_po_masuk'           => "INT(11) NULL DEFAULT NULL",
+            'tgl_jatuh_tempo'       => "DATE NULL DEFAULT NULL",
+            'currency_code'         => "VARCHAR(10) NOT NULL DEFAULT 'IDR'",
+            'kurs'                  => "DECIMAL(18,6) NOT NULL DEFAULT 1.000000",
+            'subtotal_dec'          => "DECIMAL(18,2) NOT NULL DEFAULT 0.00",
+            'diskon_dec'            => "DECIMAL(18,2) NOT NULL DEFAULT 0.00",
+            'dpp_dec'               => "DECIMAL(18,2) NOT NULL DEFAULT 0.00",
+            'dpp_nilai_lain_dec'    => "DECIMAL(18,2) NOT NULL DEFAULT 0.00",
+            'ppn_dec'               => "DECIMAL(18,2) NOT NULL DEFAULT 0.00",
+            'ongkir_dec'            => "DECIMAL(18,2) NOT NULL DEFAULT 0.00",
+            'grand_total_dec'       => "DECIMAL(18,2) NOT NULL DEFAULT 0.00",
+            'piutang_tagih_dec'     => "DECIMAL(18,2) NOT NULL DEFAULT 0.00",
+            'total_terbayar_dec'    => "DECIMAL(18,2) NOT NULL DEFAULT 0.00",
+            'total_retur_dec'       => "DECIMAL(18,2) NOT NULL DEFAULT 0.00",
+            'sisa_piutang_dec'      => "DECIMAL(18,2) NOT NULL DEFAULT 0.00",
+            'kode_trx_pajak'        => "VARCHAR(5) NOT NULL DEFAULT '04'",
+            'ppn_dipungut_pemungut' => "TINYINT(1) NOT NULL DEFAULT 0",
+            'status_posting'        => "ENUM('DRAFT','POSTED','VOID') NOT NULL DEFAULT 'DRAFT'",
+            'status_bayar'          => "ENUM('UNPAID','PARTIAL','PAID') NOT NULL DEFAULT 'UNPAID'",
+            'id_jurnal'             => "INT(11) UNSIGNED NULL DEFAULT NULL",
+            'id_jurnal_hpp'         => "INT(11) UNSIGNED NULL DEFAULT NULL",
+            'id_faktur_pajak'       => "INT(11) UNSIGNED NULL DEFAULT NULL",
+            'catatan'               => "TEXT NULL",
+            'posted_by'             => "INT(11) NULL DEFAULT NULL",
+            'posted_at'             => "DATETIME NULL DEFAULT NULL",
+            'void_by'               => "INT(11) NULL DEFAULT NULL",
+            'void_at'               => "DATETIME NULL DEFAULT NULL",
+            'void_reason'           => "VARCHAR(255) NULL DEFAULT NULL",
+        ]);
+
+        // 2. Non-destructive column upgrades on `customer`
+        $this->_addColumnsIfMissing('customer', [
+            'npwp_16'                => "VARCHAR(30) NULL DEFAULT NULL",
+            'nik'                    => "VARCHAR(30) NULL DEFAULT NULL",
+            'nitku_22'               => "VARCHAR(35) NULL DEFAULT NULL",
+            'jenis_id_pajak'         => "VARCHAR(15) NOT NULL DEFAULT 'TIN'",
+            'status_pkp'             => "TINYINT(1) NOT NULL DEFAULT 1",
+            'kode_trx_pajak_default' => "VARCHAR(5) NOT NULL DEFAULT '04'",
+            'alamat_pajak'           => "TEXT NULL",
+            'email_pajak'            => "VARCHAR(120) NULL DEFAULT NULL",
+            'limit_kredit'           => "DECIMAL(18,2) NOT NULL DEFAULT 0.00",
+            'termin_hari'            => "INT(11) NOT NULL DEFAULT 30",
+        ]);
+
+        // 3. acc_pembayaran_piutang
+        if (!$this->_tableExistsDirect('acc_pembayaran_piutang')) {
+            $this->_runDdl("CREATE TABLE IF NOT EXISTS `acc_pembayaran_piutang` (
+                `id` INT(11) UNSIGNED NOT NULL AUTO_INCREMENT,
+                `no_pembayaran` VARCHAR(60) NOT NULL,
+                `tgl_pembayaran` DATE NOT NULL,
+                `id_customer` INT(11) NOT NULL,
+                `id_coa_kas_bank` INT(11) UNSIGNED NOT NULL,
+                `metode_bayar` VARCHAR(30) NOT NULL DEFAULT 'TRANSFER',
+                `no_referensi` VARCHAR(100) NULL DEFAULT NULL,
+                `currency_code` VARCHAR(10) NOT NULL DEFAULT 'IDR',
+                `kurs` DECIMAL(18,6) NOT NULL DEFAULT 1.000000,
+                `total_diterima_orig` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `total_diterima_idr` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `total_potongan_pph_idr` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `jenis_pph` VARCHAR(15) NULL DEFAULT NULL,
+                `biaya_bank_idr` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `selisih_kurs_idr` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `total_alokasi_piutang_idr` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `keterangan` TEXT NULL,
+                `status` ENUM('POSTED','VOID') NOT NULL DEFAULT 'POSTED',
+                `id_jurnal` INT(11) UNSIGNED NULL DEFAULT NULL,
+                `created_by` INT(11) NULL DEFAULT NULL,
+                `void_by` INT(11) NULL DEFAULT NULL,
+                `void_at` DATETIME NULL DEFAULT NULL,
+                `void_reason` VARCHAR(255) NULL DEFAULT NULL,
+                `created_at` DATETIME NULL DEFAULT NULL,
+                `updated_at` DATETIME NULL DEFAULT NULL,
+                PRIMARY KEY (`id`),
+                UNIQUE KEY `uniq_acc_ar_no` (`no_pembayaran`),
+                KEY `idx_acc_ar_cust` (`id_customer`, `tgl_pembayaran`, `status`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;");
+        }
+
+        // 4. acc_pembayaran_piutang_detail
+        if (!$this->_tableExistsDirect('acc_pembayaran_piutang_detail')) {
+            $this->_runDdl("CREATE TABLE IF NOT EXISTS `acc_pembayaran_piutang_detail` (
+                `id` INT(11) UNSIGNED NOT NULL AUTO_INCREMENT,
+                `id_pembayaran` INT(11) UNSIGNED NOT NULL,
+                `id_invoice` INT(11) NOT NULL,
+                `jumlah_bayar_orig` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `jumlah_bayar_idr` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `kurs_invoice` DECIMAL(18,6) NOT NULL DEFAULT 1.000000,
+                `kurs_bayar` DECIMAL(18,6) NOT NULL DEFAULT 1.000000,
+                `selisih_kurs_idr` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                PRIMARY KEY (`id`),
+                KEY `idx_acc_ard_pay` (`id_pembayaran`),
+                KEY `idx_acc_ard_inv` (`id_invoice`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;");
+        }
+
+        // 5. acc_retur_penjualan
+        if (!$this->_tableExistsDirect('acc_retur_penjualan')) {
+            $this->_runDdl("CREATE TABLE IF NOT EXISTS `acc_retur_penjualan` (
+                `id` INT(11) UNSIGNED NOT NULL AUTO_INCREMENT,
+                `no_retur` VARCHAR(60) NOT NULL,
+                `tgl_retur` DATE NOT NULL,
+                `id_invoice` INT(11) NOT NULL,
+                `id_customer` INT(11) NOT NULL,
+                `id_gudang` INT(11) NOT NULL,
+                `alasan` TEXT NULL,
+                `dpp_retur_idr` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `ppn_retur_idr` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `total_retur_idr` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `total_hpp_retur_idr` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `status` ENUM('POSTED','VOID') NOT NULL DEFAULT 'POSTED',
+                `id_jurnal` INT(11) UNSIGNED NULL DEFAULT NULL,
+                `created_by` INT(11) NULL DEFAULT NULL,
+                `void_by` INT(11) NULL DEFAULT NULL,
+                `void_at` DATETIME NULL DEFAULT NULL,
+                `void_reason` VARCHAR(255) NULL DEFAULT NULL,
+                `created_at` DATETIME NULL DEFAULT NULL,
+                `updated_at` DATETIME NULL DEFAULT NULL,
+                PRIMARY KEY (`id`),
+                UNIQUE KEY `uniq_acc_rj_no` (`no_retur`),
+                KEY `idx_acc_rj_inv` (`id_invoice`, `status`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;");
+        }
+
+        // 6. acc_retur_penjualan_detail
+        if (!$this->_tableExistsDirect('acc_retur_penjualan_detail')) {
+            $this->_runDdl("CREATE TABLE IF NOT EXISTS `acc_retur_penjualan_detail` (
+                `id` INT(11) UNSIGNED NOT NULL AUTO_INCREMENT,
+                `id_retur` INT(11) UNSIGNED NOT NULL,
+                `id_barang` INT(11) NOT NULL,
+                `qty` DECIMAL(18,4) NOT NULL DEFAULT 0.0000,
+                `harga_satuan_idr` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `subtotal_idr` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `hpp_unit_idr` DECIMAL(18,4) NOT NULL DEFAULT 0.0000,
+                `hpp_total_idr` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                PRIMARY KEY (`id`),
+                KEY `idx_acc_rjd_hdr` (`id_retur`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;");
+        }
+
+        $db->db_debug        = $origDebug;
+        self::$tablesChecked = true;
+        return true;
+    }
+
+    /* =========================================================================
+       PURE TAX & FX HELPERS (UNIT-TESTABLE)
+       ========================================================================= */
+
+    public static function parseNominal($val)
+    {
+        if (is_numeric($val)) {
+            return round((float) $val, 2);
+        }
+        $clean = trim(str_replace(['Rp', 'IDR', ' '], '', (string) $val));
+        if ($clean === '') {
+            return 0.0;
+        }
+        // Indonesian formatting: 1.500.000 or 1.500.000,50
+        if (strpos($clean, ',') !== false && strpos($clean, '.') !== false) {
+            $clean = str_replace('.', '', $clean);
+            $clean = str_replace(',', '.', $clean);
+        } elseif (strpos($clean, '.') !== false && substr_count($clean, '.') > 1) {
+            $clean = str_replace('.', '', $clean);
+        } elseif (strpos($clean, '.') !== false && strlen(substr($clean, strrpos($clean, '.') + 1)) === 3) {
+            $clean = str_replace('.', '', $clean);
+        } elseif (strpos($clean, ',') !== false) {
+            $clean = str_replace(',', '.', $clean);
+        }
+        return round((float) $clean, 2);
+    }
+
+    public static function calculateInvoiceTax(
+        $subtotal,
+        $diskon,
+        $ongkir,
+        $kodeTrxPajak = '04',
+        $tarifPpn = 12.0,
+        $gunakanDppNilaiLain = true,
+        $pembilang = 11,
+        $penyebut = 12
+    ) {
+        $sub    = round(max(0.0, (float) $subtotal), 2);
+        $disc   = round(max(0.0, (float) $diskon), 2);
+        $ong    = round(max(0.0, (float) $ongkir), 2);
+        $dpp    = round(max(0.0, $sub - $disc), 2);
+        $kode   = str_pad(trim((string) $kodeTrxPajak), 2, '0', STR_PAD_LEFT);
+        $rate   = max(0.0, (float) $tarifPpn);
+        $pemungut = in_array($kode, ['02', '03'], true) ? 1 : 0;
+
+        if (in_array($kode, ['07', '08'], true) || $rate == 0.0) {
+            $dppLain    = 0.0;
+            $ppn        = 0.0;
+            $grandTotal = round($dpp + $ong, 2);
+            $piutang    = $grandTotal;
+        } elseif ($kode === '04' || ($gunakanDppNilaiLain && $pemungut === 1)) {
+            $ratio      = ($penyebut > 0) ? ((float) $pembilang / (float) $penyebut) : (11.0 / 12.0);
+            $dppLain    = round($dpp * $ratio, 2);
+            $ppn        = round($dppLain * ($rate / 100.0), 2);
+            $grandTotal = round($dpp + $ppn + $ong, 2);
+            $piutang    = $pemungut ? round($dpp + $ong, 2) : $grandTotal;
+        } else {
+            $dppLain    = $dpp;
+            $ppn        = round($dpp * ($rate / 100.0), 2);
+            $grandTotal = round($dpp + $ppn + $ong, 2);
+            $piutang    = $pemungut ? round($dpp + $ong, 2) : $grandTotal;
+        }
+
+        return [
+            'subtotal'              => $sub,
+            'diskon'                => $disc,
+            'dpp'                   => $dpp,
+            'dpp_nilai_lain'        => $dppLain,
+            'ppn'                   => $ppn,
+            'ongkir'                => $ong,
+            'grand_total'           => $grandTotal,
+            'piutang_tagih'         => $piutang,
+            'ppn_dipungut_pemungut' => $pemungut,
+            'kode_trx_pajak'        => $kode,
+        ];
+    }
+
+    public static function calculateFxSettlementDiff($amountOrig, $kursInvoice, $kursBayar)
+    {
+        return round((float) $amountOrig * ((float) $kursBayar - (float) $kursInvoice), 2);
+    }
+
+    /* =========================================================================
+       SYNC LEGACY OFFICE INVOICE
+       ========================================================================= */
+
+    public function syncLegacyInvoiceToAccounting($idInvoice)
+    {
+        $inv = $this->db->where('id_invoice', (int) $idInvoice)->get('invoice')->row();
+        if (!$inv || (float) $inv->grand_total_dec > 0) {
+            return;
+        }
+        $sub   = self::parseNominal($inv->sub_total);
+        $tot   = self::parseNominal($inv->total);
+        $ong   = self::parseNominal($inv->ongkir);
+        $grand = self::parseNominal($inv->total_keseluruhan);
+        if ($grand <= 0) {
+            $grand = round($tot + $ong, 2);
+        }
+        $ppn = max(0.0, round($grand - $sub - $ong, 2));
+
+        $cust   = $this->db->where('id_customer', (int) $inv->id_customer)->get('customer')->row();
+        $termin = $cust && !empty($cust->termin_hari) ? (int) $cust->termin_hari : 30;
+        $tglInv = !empty($inv->tgl_invoice) && $inv->tgl_invoice !== '0000-00-00' ? $inv->tgl_invoice : date('Y-m-d');
+        $jth    = date('Y-m-d', strtotime($tglInv . ' +' . $termin . ' days'));
+
+        $this->db->where('id_invoice', (int) $idInvoice)->update('invoice', [
+            'tgl_jatuh_tempo'   => $jth,
+            'subtotal_dec'      => $sub > 0 ? $sub : $grand,
+            'dpp_dec'           => $sub > 0 ? $sub : $grand,
+            'dpp_nilai_lain_dec'=> $sub > 0 ? round($sub * (11 / 12), 2) : 0,
+            'ppn_dec'           => $ppn,
+            'ongkir_dec'        => $ong,
+            'grand_total_dec'   => $grand,
+            'piutang_tagih_dec' => $grand,
+            'sisa_piutang_dec'  => $grand,
+            'kode_trx_pajak'    => $cust && !empty($cust->kode_trx_pajak_default) ? $cust->kode_trx_pajak_default : '04',
+        ]);
+    }
+
+    /* =========================================================================
+       DROPDOWNS & PULL SOURCES (CUSTOMER, PO MASUK, SURAT JALAN)
+       ========================================================================= */
+
+    public function getCustomerOptions()
+    {
+        return $this->db->select('id_customer, nama_customer, alamat_customer, contact, npwp_16, nik, nitku_22, kode_trx_pajak_default, termin_hari')
+            ->from('customer')
+            ->where('status', 1)
+            ->order_by('nama_customer', 'ASC')
+            ->get()
+            ->result();
+    }
+
+    public function getMarketingOptions()
+    {
+        return $this->db->select('pengguna_id, nama')
+            ->from('pengguna')
+            ->where('status', 1)
+            ->order_by('nama', 'ASC')
+            ->get()
+            ->result();
+    }
+
+    public function getSyaratPembayaranOptions()
+    {
+        return $this->db->where('status', 1)->order_by('id_syarat_pembayaran', 'ASC')->get('syarat_pembayaran')->result();
+    }
+
+    public function getTarifPajakOptions()
+    {
+        return $this->db->where('status', 1)->order_by('id_tarif_pajak', 'ASC')->get('tarif_pajak')->result();
+    }
+
+    public function getAvailablePoMasuk($idCustomer = 0)
+    {
+        if (!$this->_tableExistsDirect('po_masuk')) {
+            return [];
+        }
+        $this->db->select('p.id_po, p.no_po, p.tanggal_po, p.id_customer, COALESCE(NULLIF(p.nama_customer, ""), c.nama_customer) AS nama_customer, p.nominal_total_akhir, p.nominal_po, p.status')
+            ->from('po_masuk p')
+            ->join('customer c', 'c.id_customer = p.id_customer', 'left')
+            ->where('p.deleted', 0)
+            ->where('p.status !=', 'ditolak');
+        if ((int) $idCustomer > 0) {
+            $this->db->where('p.id_customer', (int) $idCustomer);
+        }
+        return $this->db->order_by('p.id_po', 'DESC')->limit(60)->get()->result();
+    }
+
+    public function getPoMasukDetail($idPo)
+    {
+        $po = $this->db->where('id_po', (int) $idPo)->get('po_masuk')->row();
+        if (!$po) {
+            return null;
+        }
+        $items = $this->db->select('pi.*, b.kode_barang, b.nama_barang AS master_nama_barang, sb.nama_satuan')
+            ->from('po_masuk_item pi')
+            ->join('barang b', 'b.id_barang = pi.id_barang', 'left')
+            ->join('satuan_barang sb', 'sb.id_satuan = b.id_satuan_barang', 'left')
+            ->where('pi.id_po', (int) $idPo)
+            ->get()
+            ->result();
+        return ['po' => $po, 'items' => $items];
+    }
+
+    public function getAvailablePengeluaran($idCustomer = 0)
+    {
+        $this->db->select('pb.id_pengeluaran_barang, pb.no_pengiriman, pb.tgl_keluar, pb.no_po, pb.id_customer, c.nama_customer, g.nama_gudang')
+            ->from('pengeluaran_barang pb')
+            ->join('customer c', 'c.id_customer = pb.id_customer', 'left')
+            ->join('gudang g', 'g.id_gudang = pb.id_gudang', 'left')
+            ->where('pb.status', 1)
+            ->where('pb.id_invoice IS NULL', null, false)
+            ->where('pb.from_invoice IS NULL', null, false);
+        if ((int) $idCustomer > 0) {
+            $this->db->where('pb.id_customer', (int) $idCustomer);
+        }
+        return $this->db->order_by('pb.id_pengeluaran_barang', 'DESC')->limit(60)->get()->result();
+    }
+
+    public function getPengeluaranDetail($idPb)
+    {
+        $pb = $this->db->where('id_pengeluaran_barang', (int) $idPb)->get('pengeluaran_barang')->row();
+        if (!$pb) {
+            return null;
+        }
+        $items = $this->db->select('dbk.*, b.kode_barang, b.nama_barang, sb.nama_satuan')
+            ->from('detail_barang_keluar dbk')
+            ->join('barang b', 'b.id_barang = dbk.id_barang', 'left')
+            ->join('satuan_barang sb', 'sb.id_satuan = b.id_satuan_barang', 'left')
+            ->where('dbk.id_pengeluaran_barang', (int) $idPb)
+            ->where('dbk.status', 1)
+            ->get()
+            ->result();
+        return ['pb' => $pb, 'items' => $items];
+    }
+
+    /* =========================================================================
+       FAKTUR PENJUALAN (INVOICE)
+       ========================================================================= */
+
+    public function getInvoiceList($filters = [])
+    {
+        $this->db->select("
+            i.id_invoice, i.no_invoice, i.tgl_invoice, i.tgl_jatuh_tempo, i.no_po,
+            i.id_customer, c.nama_customer, p.nama AS nama_marketing,
+            i.currency_code, i.kurs, i.kode_trx_pajak, i.ppn_dipungut_pemungut,
+            i.status_posting, i.status_bayar, i.status_barang_keluar,
+            i.from_pengeluaran_barang, i.id_jurnal, jh.no_jurnal,
+            CASE WHEN i.grand_total_dec > 0 THEN i.grand_total_dec
+                 ELSE COALESCE(NULLIF(CAST(REPLACE(REPLACE(i.total_keseluruhan, '.', ''), ',', '') AS DECIMAL(18,2)), 0), 0)
+            END AS eff_grand_total,
+            CASE WHEN i.grand_total_dec > 0 THEN i.piutang_tagih_dec
+                 ELSE COALESCE(NULLIF(CAST(REPLACE(REPLACE(i.total_keseluruhan, '.', ''), ',', '') AS DECIMAL(18,2)), 0), 0)
+            END AS eff_piutang_tagih,
+            i.total_terbayar_dec,
+            i.total_retur_dec,
+            CASE WHEN i.grand_total_dec > 0 THEN i.sisa_piutang_dec
+                 ELSE COALESCE(NULLIF(CAST(REPLACE(REPLACE(i.total_keseluruhan, '.', ''), ',', '') AS DECIMAL(18,2)), 0), 0)
+            END AS eff_sisa_piutang
+        ", false)
+            ->from('invoice i')
+            ->join('customer c', 'c.id_customer = i.id_customer', 'left')
+            ->join('pengguna p', 'p.pengguna_id = i.id_marketing', 'left')
+            ->join('acc_jurnal_header jh', 'jh.id = i.id_jurnal', 'left')
+            ->where('i.status', 1);
+
+        if (!empty($filters['tgl_dari'])) {
+            $this->db->where('i.tgl_invoice >=', $filters['tgl_dari']);
+        }
+        if (!empty($filters['tgl_sampai'])) {
+            $this->db->where('i.tgl_invoice <=', $filters['tgl_sampai']);
+        }
+        if (!empty($filters['status_posting'])) {
+            $this->db->where('i.status_posting', strtoupper($filters['status_posting']));
+        }
+        if (!empty($filters['status_bayar'])) {
+            $this->db->where('i.status_bayar', strtoupper($filters['status_bayar']));
+        }
+        if (!empty($filters['keyword'])) {
+            $kw = trim($filters['keyword']);
+            $this->db->group_start()
+                ->like('i.no_invoice', $kw)
+                ->or_like('i.no_po', $kw)
+                ->or_like('c.nama_customer', $kw)
+                ->group_end();
+        }
+
+        return $this->db->order_by('i.tgl_invoice', 'DESC')->order_by('i.id_invoice', 'DESC')->limit(250)->get()->result();
+    }
+
+    public function getInvoiceStats($filters = [])
+    {
+        $rows = $this->getInvoiceList($filters);
+        $st = [
+            'total_cnt'     => count($rows),
+            'posted_cnt'    => 0,
+            'unpaid_cnt'    => 0,
+            'sum_total'     => 0.0,
+            'sum_sisa'      => 0.0,
+            'sum_terbayar'  => 0.0,
+        ];
+        foreach ($rows as $r) {
+            if ($r->status_posting === 'POSTED') {
+                $st['posted_cnt']++;
+                $st['sum_total']    = round($st['sum_total'] + ((float) $r->eff_grand_total * (float) ($r->kurs ?: 1)), 2);
+                $st['sum_sisa']     = round($st['sum_sisa'] + ((float) $r->eff_sisa_piutang * (float) ($r->kurs ?: 1)), 2);
+                $st['sum_terbayar'] = round($st['sum_terbayar'] + ((float) $r->total_terbayar_dec * (float) ($r->kurs ?: 1)), 2);
+                if ((float) $r->eff_sisa_piutang > 0.01) {
+                    $st['unpaid_cnt']++;
+                }
+            }
+        }
+        return $st;
+    }
+
+    public function getInvoiceFull($idInvoice)
+    {
+        $inv = $this->db->select('i.*, c.nama_customer, c.alamat_customer, c.contact, c.npwp_16, c.nik, c.nitku_22, c.kode_trx_pajak_default, c.alamat_pajak, sp.nama_syarat_pembayaran, tp.nama_pajak, tp.persentase, p.nama AS nama_marketing, jh.no_jurnal, jhp.no_jurnal AS no_jurnal_hpp')
+            ->from('invoice i')
+            ->join('customer c', 'c.id_customer = i.id_customer', 'left')
+            ->join('syarat_pembayaran sp', 'sp.id_syarat_pembayaran = i.id_syarat_pembayaran', 'left')
+            ->join('tarif_pajak tp', 'tp.id_tarif_pajak = i.id_tarif_pajak', 'left')
+            ->join('pengguna p', 'p.pengguna_id = i.id_marketing', 'left')
+            ->join('acc_jurnal_header jh', 'jh.id = i.id_jurnal', 'left')
+            ->join('acc_jurnal_header jhp', 'jhp.id = i.id_jurnal_hpp', 'left')
+            ->where('i.id_invoice', (int) $idInvoice)
+            ->get()
+            ->row();
+        if (!$inv) {
+            return null;
+        }
+        if ((float) $inv->grand_total_dec <= 0) {
+            $this->syncLegacyInvoiceToAccounting((int) $idInvoice);
+            return $this->getInvoiceFull($idInvoice);
+        }
+
+        $inv->items = $this->db->select('dbi.*, b.kode_barang, b.nama_barang, sb.nama_satuan')
+            ->from('detail_barang_invoice dbi')
+            ->join('barang b', 'b.id_barang = dbi.id_barang', 'left')
+            ->join('satuan_barang sb', 'sb.id_satuan = b.id_satuan_barang', 'left')
+            ->where('dbi.id_invoice', (int) $idInvoice)
+            ->where('dbi.status', 1)
+            ->get()
+            ->result();
+
+        $inv->virtual_accounts = $this->db->select('va.*, bk.nama_bank')
+            ->from('virtual_account va')
+            ->join('bank bk', 'bk.id_bank = va.id_bank', 'left')
+            ->where('va.status', 1)
+            ->where('va.id_customer', (int) $inv->id_customer)
+            ->get()
+            ->result();
+
+        // Batch info from linked pengeluaran_barang if available
+        $inv->batches = $this->db->select('dbk.id_barang, dbk.no_batch, dbk.exp_date, dbk.qty, dbk.hpp_unit_idr, dbk.hpp_total_idr, pb.no_pengiriman')
+            ->from('detail_barang_keluar dbk')
+            ->join('pengeluaran_barang pb', 'pb.id_pengeluaran_barang = dbk.id_pengeluaran_barang')
+            ->where('dbk.status', 1)
+            ->group_start()
+                ->where('pb.id_invoice', (int) $idInvoice)
+                ->or_where('pb.from_invoice', (int) $idInvoice)
+            ->group_end()
+            ->get()
+            ->result();
+
+        return $inv;
+    }
+
+    public function saveInvoice(array $h, array $items, $postNow, $userId, $accEngine)
+    {
+        $idInvoice = (int) ($h['id_invoice'] ?? 0);
+        if ($idInvoice > 0) {
+            $old = $this->db->where('id_invoice', $idInvoice)->get('invoice')->row();
+            if (!$old) {
+                return ['ok' => false, 'error' => 'Invoice tidak ditemukan.'];
+            }
+            if ($old->status_posting === 'POSTED') {
+                return ['ok' => false, 'error' => 'Invoice sudah berstatus POSTED dan terkunci. Gunakan Void atau Retur Penjualan.'];
+            }
+        }
+
+        if (empty($items)) {
+            return ['ok' => false, 'error' => 'Minimal 1 baris barang invoice wajib diisi.'];
+        }
+
+        $tglInv = !empty($h['tgl_invoice']) ? date('Y-m-d', strtotime($h['tgl_invoice'])) : date('Y-m-d');
+        $tglJth = !empty($h['tgl_jatuh_tempo']) ? date('Y-m-d', strtotime($h['tgl_jatuh_tempo'])) : date('Y-m-d', strtotime($tglInv . ' +30 days'));
+        $curr   = strtoupper(trim((string) ($h['currency_code'] ?? 'IDR'))) ?: 'IDR';
+        $kurs   = ($curr === 'IDR') ? 1.0 : (float) ($h['kurs'] ?? $accEngine->getKurs($curr, $tglInv));
+        if ($kurs <= 0) {
+            $kurs = 1.0;
+        }
+
+        $setting  = $accEngine->getSetting();
+        $tarifPpn = $setting ? (float) $setting->tarif_ppn : 12.0;
+        $useLain  = $setting ? ((int) $setting->gunakan_dpp_nilai_lain === 1) : true;
+        $pemb     = $setting ? (int) $setting->pembilang_dpp_nilai_lain : 11;
+        $peny     = $setting ? (int) $setting->penyebut_dpp_nilai_lain : 12;
+
+        // If tariff pajak selected has 0%, treat tax rate 0
+        if (!empty($h['id_tarif_pajak'])) {
+            $tp = $this->db->where('id_tarif_pajak', (int) $h['id_tarif_pajak'])->get('tarif_pajak')->row();
+            if ($tp && (float) $tp->persentase == 0.0) {
+                $tarifPpn = 0.0;
+            }
+        }
+
+        $subtotal = 0.0;
+        $diskon   = 0.0;
+        $cleanItems = [];
+        foreach ($items as $it) {
+            $idBarang = (int) ($it['id_barang'] ?? 0);
+            $qty      = round(max(0, (float) ($it['qty'] ?? 0)), 4);
+            $harga    = round(max(0, (float) ($it['harga'] ?? 0)), 2);
+            $discLine = round(max(0, (float) ($it['discount'] ?? 0)), 2);
+            if ($idBarang <= 0 || $qty <= 0) {
+                continue;
+            }
+            $gross    = round($qty * $harga, 2);
+            $netLine  = round(max(0.0, $gross - $discLine), 2);
+            $subtotal = round($subtotal + $gross, 2);
+            $diskon   = round($diskon + $discLine, 2);
+            $cleanItems[] = [
+                'id_barang'             => $idBarang,
+                'qty'                   => $qty,
+                'harga'                 => $harga,
+                'discount'              => $discLine,
+                'harga_total'           => $netLine,
+                'id_pengeluaran_barang' => !empty($it['id_pengeluaran_barang']) ? (int) $it['id_pengeluaran_barang'] : null,
+                'id_detail_barang_keluar'=> !empty($it['id_detail_barang_keluar']) ? (int) $it['id_detail_barang_keluar'] : null,
+            ];
+        }
+
+        if (empty($cleanItems)) {
+            return ['ok' => false, 'error' => 'Tidak ada baris barang valid (Qty > 0).'];
+        }
+
+        $taxCalc = self::calculateInvoiceTax(
+            $subtotal,
+            $diskon,
+            (float) ($h['ongkir'] ?? 0),
+            $h['kode_trx_pajak'] ?? '04',
+            $tarifPpn,
+            $useLain,
+            $pemb,
+            $peny
+        );
+
+        $this->db->trans_begin();
+
+        $noInv = trim((string) ($h['no_invoice'] ?? ''));
+        if ($noInv === '') {
+            $prefix = ($setting && !empty($setting->prefix_invoice)) ? $setting->prefix_invoice : 'INV/VYM';
+            $noInv  = $accEngine->generateNoDokumen('INVOICE', $prefix, $tglInv);
+        } else {
+            $dup = $this->db->where('no_invoice', $noInv)->where('status', 1)->get('invoice')->row();
+            if ($dup && (int) $dup->id_invoice !== $idInvoice) {
+                $this->db->trans_rollback();
+                return ['ok' => false, 'error' => 'No. Invoice "' . $noInv . '" sudah terdaftar.'];
+            }
+        }
+
+        $fromPb     = !empty($h['id_pengeluaran_barang']) ? 1 : 0;
+        $invPayload = [
+            'id_customer'           => (int) $h['id_customer'],
+            'id_marketing'          => (int) ($h['id_marketing'] ?: $userId),
+            'id_syarat_pembayaran'  => (int) ($h['id_syarat_pembayaran'] ?: 1),
+            'id_tarif_pajak'        => (int) ($h['id_tarif_pajak'] ?: 1),
+            'id_po_masuk'           => !empty($h['id_po_masuk']) ? (int) $h['id_po_masuk'] : null,
+            'no_invoice'            => $noInv,
+            'tgl_invoice'           => $tglInv,
+            'tgl_jatuh_tempo'       => $tglJth,
+            'no_po'                 => $h['no_po'] ?? '',
+            'currency_code'         => $curr,
+            'kurs'                  => $kurs,
+            // Legacy string columns kept synchronized for legacy reports & Dashboard_accounting
+            'sub_total'             => (string) round($taxCalc['dpp'], 0),
+            'total'                 => (string) round($taxCalc['dpp'] + $taxCalc['ppn'], 0),
+            'ongkir'                => (string) round($taxCalc['ongkir'], 0),
+            'total_keseluruhan'     => (string) round($taxCalc['grand_total'], 0),
+            // Exact DECIMAL columns
+            'subtotal_dec'          => $taxCalc['subtotal'],
+            'diskon_dec'            => $taxCalc['diskon'],
+            'dpp_dec'               => $taxCalc['dpp'],
+            'dpp_nilai_lain_dec'    => $taxCalc['dpp_nilai_lain'],
+            'ppn_dec'               => $taxCalc['ppn'],
+            'ongkir_dec'            => $taxCalc['ongkir'],
+            'grand_total_dec'       => $taxCalc['grand_total'],
+            'piutang_tagih_dec'     => $taxCalc['piutang_tagih'],
+            'sisa_piutang_dec'      => $taxCalc['piutang_tagih'],
+            'kode_trx_pajak'        => $taxCalc['kode_trx_pajak'],
+            'ppn_dipungut_pemungut' => $taxCalc['ppn_dipungut_pemungut'],
+            'from_pengeluaran_barang' => $fromPb,
+            'status_barang_keluar'  => $fromPb ? 'sudah_keluar' : 'belum_keluar',
+            'status_posting'        => 'DRAFT',
+            'status_bayar'          => 'UNPAID',
+            'catatan'               => $h['catatan'] ?? null,
+            'status'                => 1,
+        ];
+
+        if ($idInvoice > 0) {
+            $this->db->where('id_invoice', $idInvoice)->update('invoice', $invPayload);
+            $this->db->where('id_invoice', $idInvoice)->delete('detail_barang_invoice');
+        } else {
+            $this->db->insert('invoice', $invPayload);
+            $idInvoice = (int) $this->db->insert_id();
+        }
+
+        foreach ($cleanItems as $ci) {
+            $this->db->insert('detail_barang_invoice', [
+                'id_invoice'            => $idInvoice,
+                'id_barang'             => $ci['id_barang'],
+                'qty'                   => $ci['qty'],
+                'current_qty'           => $fromPb ? 0 : $ci['qty'],
+                'harga'                 => (string) round($ci['harga'], 0),
+                'discount'              => (string) round($ci['discount'], 0),
+                'harga_total'           => (string) round($ci['harga_total'], 0),
+                'id_pengeluaran_barang' => $ci['id_pengeluaran_barang'],
+                'status'                => 1,
+            ]);
+            $idDbi = (int) $this->db->insert_id();
+            if (!empty($ci['id_detail_barang_keluar'])) {
+                $this->db->where('id_detail_barang_keluar', $ci['id_detail_barang_keluar'])->update('detail_barang_keluar', [
+                    'id_detail_barang_invoice' => $idDbi,
+                ]);
+            }
+        }
+
+        if (!empty($h['id_pengeluaran_barang'])) {
+            $this->db->where('id_pengeluaran_barang', (int) $h['id_pengeluaran_barang'])->update('pengeluaran_barang', [
+                'id_invoice' => $idInvoice,
+            ]);
+        }
+
+        if ($postNow) {
+            $postRes = $this->postExistingInvoice($idInvoice, $userId, $accEngine, false);
+            if (!$postRes['ok']) {
+                $this->db->trans_rollback();
+                return $postRes;
+            }
+        }
+
+        if ($this->db->trans_status() === false) {
+            $this->db->trans_rollback();
+            return ['ok' => false, 'error' => 'Gagal menyimpan invoice ke database.'];
+        }
+        $this->db->trans_commit();
+
+        return ['ok' => true, 'id_invoice' => $idInvoice, 'no_invoice' => $noInv];
+    }
+
+    public function postExistingInvoice($idInvoice, $userId, $accEngine, $useTx = true)
+    {
+        $inv = $this->getInvoiceFull($idInvoice);
+        if (!$inv) {
+            return ['ok' => false, 'error' => 'Invoice tidak ditemukan.'];
+        }
+        if ($inv->status_posting === 'POSTED') {
+            return ['ok' => false, 'error' => 'Invoice sudah berstatus POSTED.'];
+        }
+        if ($inv->status_posting === 'VOID') {
+            return ['ok' => false, 'error' => 'Invoice berstatus VOID tidak bisa diposting ulang.'];
+        }
+
+        $tglInv      = !empty($inv->tgl_invoice) && $inv->tgl_invoice !== '0000-00-00' ? $inv->tgl_invoice : date('Y-m-d');
+        $periodCheck = $accEngine->assertPeriodOpen($tglInv);
+        if (!$periodCheck['ok']) {
+            return $periodCheck;
+        }
+
+        $kurs     = (float) ($inv->kurs ?: 1.0);
+        $curr     = strtoupper($inv->currency_code ?: 'IDR');
+        $piutang  = round((float) $inv->piutang_tagih_dec * $kurs, 2);
+        $subtotal = round((float) $inv->subtotal_dec * $kurs, 2);
+        $diskon   = round((float) $inv->diskon_dec * $kurs, 2);
+        $ongkir   = round((float) $inv->ongkir_dec * $kurs, 2);
+        $ppn      = ((int) $inv->ppn_dipungut_pemungut === 1) ? 0.0 : round((float) $inv->ppn_dec * $kurs, 2);
+
+        $coaAr    = $accEngine->getDefaultCoaId('coa_piutang_usaha');
+        $coaSales = $accEngine->getDefaultCoaId('coa_penjualan');
+        $coaDisc  = $accEngine->getDefaultCoaId('coa_diskon_penjualan');
+        $coaOngk  = $accEngine->getDefaultCoaId('coa_pendapatan_ongkir');
+        $coaPpn   = $accEngine->getDefaultCoaId('coa_ppn_keluaran');
+
+        if (!$coaAr || !$coaSales) {
+            return ['ok' => false, 'error' => 'Akun default Piutang Usaha / Penjualan belum diatur di Preferensi Perusahaan.'];
+        }
+
+        $lines = [];
+        if ($piutang > 0) {
+            $lines[] = [
+                'id_coa'        => $coaAr,
+                'debit_idr'     => $piutang,
+                'kredit_idr'    => 0,
+                'currency_code' => $curr,
+                'kurs'          => $kurs,
+                'debit_orig'    => (float) $inv->piutang_tagih_dec,
+                'kredit_orig'   => 0,
+                'tipe_kontak'   => 'CUSTOMER',
+                'id_kontak'     => (int) $inv->id_customer,
+                'keterangan'    => 'Piutang ' . $inv->no_invoice . ' (' . $inv->nama_customer . ')',
+            ];
+        }
+        if ($diskon > 0 && $coaDisc) {
+            $lines[] = ['id_coa' => $coaDisc, 'debit_idr' => $diskon, 'kredit_idr' => 0, 'keterangan' => 'Diskon ' . $inv->no_invoice];
+        } else {
+            // If no discount account, net penjualan directly
+            $subtotal = round($subtotal - $diskon, 2);
+        }
+        if ($subtotal > 0) {
+            $lines[] = ['id_coa' => $coaSales, 'debit_idr' => 0, 'kredit_idr' => $subtotal, 'keterangan' => 'Penjualan ' . $inv->no_invoice];
+        }
+        if ($ongkir > 0 && $coaOngk) {
+            $lines[] = ['id_coa' => $coaOngk, 'debit_idr' => 0, 'kredit_idr' => $ongkir, 'keterangan' => 'Ongkir ' . $inv->no_invoice];
+        }
+        if ($ppn > 0 && $coaPpn) {
+            $lines[] = ['id_coa' => $coaPpn, 'debit_idr' => 0, 'kredit_idr' => $ppn, 'keterangan' => 'PPN Keluaran ' . $inv->no_invoice];
+        }
+
+        if ($useTx) {
+            $this->db->trans_begin();
+        }
+
+        $jRes = $accEngine->postJournal([
+            'tgl_jurnal'    => $tglInv,
+            'sumber_modul'  => 'INVOICE',
+            'sumber_id'     => (int) $inv->id_invoice,
+            'sumber_no'     => $inv->no_invoice,
+            'deskripsi'     => 'Faktur Penjualan ' . $inv->no_invoice . ' - ' . $inv->nama_customer,
+            'currency_code' => $curr,
+            'kurs'          => $kurs,
+            'is_auto'       => 1,
+            'created_by'    => $userId,
+        ], $lines, false);
+
+        if (!$jRes['ok']) {
+            if ($useTx) {
+                $this->db->trans_rollback();
+            }
+            return $jRes;
+        }
+
+        // Reclassify HPP from Barang Terkirim (1-1409) to HPP (5-1001) if linked Surat Jalan already recorded HPP
+        $idJurnalHpp = null;
+        $totalHpp    = 0.0;
+        foreach ($inv->batches as $b) {
+            $totalHpp = round($totalHpp + (float) $b->hpp_total_idr, 2);
+        }
+        if ($totalHpp > 0) {
+            $coaHpp = $accEngine->getDefaultCoaId('coa_hpp');
+            $coaBtb = $accEngine->getDefaultCoaId('coa_barang_terkirim');
+            if ($coaHpp && $coaBtb) {
+                $jhRes = $accEngine->postJournal([
+                    'tgl_jurnal'   => $tglInv,
+                    'sumber_modul' => 'INVOICE_HPP',
+                    'sumber_id'    => (int) $inv->id_invoice,
+                    'sumber_no'    => $inv->no_invoice,
+                    'deskripsi'    => 'Pengakuan HPP Penjualan ' . $inv->no_invoice,
+                    'is_auto'      => 1,
+                    'created_by'   => $userId,
+                ], [
+                    ['id_coa' => $coaHpp, 'debit_idr' => $totalHpp, 'kredit_idr' => 0, 'keterangan' => 'HPP ' . $inv->no_invoice],
+                    ['id_coa' => $coaBtb, 'debit_idr' => 0, 'kredit_idr' => $totalHpp, 'keterangan' => 'Reklas Barang Terkirim ' . $inv->no_invoice],
+                ], false);
+                if ($jhRes['ok']) {
+                    $idJurnalHpp = (int) $jhRes['id_jurnal'];
+                }
+            }
+        }
+
+        $this->db->where('id_invoice', (int) $inv->id_invoice)->update('invoice', [
+            'status_posting' => 'POSTED',
+            'id_jurnal'      => (int) $jRes['id_jurnal'],
+            'id_jurnal_hpp'  => $idJurnalHpp,
+            'posted_by'      => $userId,
+            'posted_at'      => date('Y-m-d H:i:s'),
+        ]);
+
+        if ($useTx) {
+            if ($this->db->trans_status() === false) {
+                $this->db->trans_rollback();
+                return ['ok' => false, 'error' => 'Gagal memposting invoice.'];
+            }
+            $this->db->trans_commit();
+        }
+
+        return ['ok' => true, 'id_jurnal' => (int) $jRes['id_jurnal'], 'no_jurnal' => $jRes['no_jurnal']];
+    }
+
+    public function voidInvoice($idInvoice, $reason, $userId, $accEngine)
+    {
+        $inv = $this->db->where('id_invoice', (int) $idInvoice)->get('invoice')->row();
+        if (!$inv) {
+            return ['ok' => false, 'error' => 'Invoice tidak ditemukan.'];
+        }
+        if ($inv->status_posting === 'VOID') {
+            return ['ok' => false, 'error' => 'Invoice sudah berstatus VOID.'];
+        }
+        if ((float) $inv->total_terbayar_dec > 0 || (float) $inv->total_retur_dec > 0) {
+            return ['ok' => false, 'error' => 'Invoice sudah memiliki pembayaran atau retur aktif. Void pembayaran/retur terlebih dahulu.'];
+        }
+
+        $this->db->trans_begin();
+        if (!empty($inv->id_jurnal)) {
+            $v1 = $accEngine->voidJournal((int) $inv->id_jurnal, $reason, $inv->tgl_invoice, false);
+            if (!$v1['ok']) {
+                $this->db->trans_rollback();
+                return $v1;
+            }
+        }
+        if (!empty($inv->id_jurnal_hpp)) {
+            $v2 = $accEngine->voidJournal((int) $inv->id_jurnal_hpp, $reason, $inv->tgl_invoice, false);
+            if (!$v2['ok']) {
+                $this->db->trans_rollback();
+                return $v2;
+            }
+        }
+
+        $this->db->where('id_invoice', (int) $idInvoice)->update('invoice', [
+            'status_posting'   => 'VOID',
+            'sisa_piutang_dec' => 0,
+            'void_by'          => $userId,
+            'void_at'          => date('Y-m-d H:i:s'),
+            'void_reason'      => $reason,
+        ]);
+
+        if ($this->db->trans_status() === false) {
+            $this->db->trans_rollback();
+            return ['ok' => false, 'error' => 'Gagal membatalkan invoice.'];
+        }
+        $this->db->trans_commit();
+        return ['ok' => true, 'no_invoice' => $inv->no_invoice];
+    }
+
+    /* =========================================================================
+       PIUTANG USAHA (AR PAYMENTS & AGING)
+       ========================================================================= */
+
+    public function getUnpaidInvoicesByCustomer($idCustomer)
+    {
+        return $this->db->select('id_invoice, no_invoice, tgl_invoice, tgl_jatuh_tempo, no_po, currency_code, kurs, piutang_tagih_dec, total_terbayar_dec, total_retur_dec, sisa_piutang_dec')
+            ->from('invoice')
+            ->where('status', 1)
+            ->where('status_posting', 'POSTED')
+            ->where('id_customer', (int) $idCustomer)
+            ->where('sisa_piutang_dec >', 0.01)
+            ->order_by('tgl_invoice', 'ASC')
+            ->get()
+            ->result();
+    }
+
+    public function getArPaymentList($filters = [])
+    {
+        $this->db->select('p.*, c.nama_customer, coa.kode_akun, coa.nama_akun AS nama_kas_bank, jh.no_jurnal')
+            ->from('acc_pembayaran_piutang p')
+            ->join('customer c', 'c.id_customer = p.id_customer', 'left')
+            ->join('acc_coa coa', 'coa.id = p.id_coa_kas_bank', 'left')
+            ->join('acc_jurnal_header jh', 'jh.id = p.id_jurnal', 'left');
+        if (!empty($filters['tgl_dari'])) {
+            $this->db->where('p.tgl_pembayaran >=', $filters['tgl_dari']);
+        }
+        if (!empty($filters['tgl_sampai'])) {
+            $this->db->where('p.tgl_pembayaran <=', $filters['tgl_sampai']);
+        }
+        if (!empty($filters['status'])) {
+            $this->db->where('p.status', strtoupper($filters['status']));
+        }
+        return $this->db->order_by('p.tgl_pembayaran', 'DESC')->order_by('p.id', 'DESC')->limit(200)->get()->result();
+    }
+
+    public function getArPaymentById($id)
+    {
+        $hdr = $this->db->select('p.*, c.nama_customer, coa.kode_akun, coa.nama_akun AS nama_kas_bank, jh.no_jurnal')
+            ->from('acc_pembayaran_piutang p')
+            ->join('customer c', 'c.id_customer = p.id_customer', 'left')
+            ->join('acc_coa coa', 'coa.id = p.id_coa_kas_bank', 'left')
+            ->join('acc_jurnal_header jh', 'jh.id = p.id_jurnal', 'left')
+            ->where('p.id', (int) $id)
+            ->get()
+            ->row();
+        if (!$hdr) {
+            return null;
+        }
+        $hdr->details = $this->db->select('d.*, i.no_invoice, i.tgl_invoice')
+            ->from('acc_pembayaran_piutang_detail d')
+            ->join('invoice i', 'i.id_invoice = d.id_invoice', 'left')
+            ->where('d.id_pembayaran', (int) $id)
+            ->get()
+            ->result();
+        return $hdr;
+    }
+
+    public function postArPayment(array $h, array $allocations, $userId, $accEngine)
+    {
+        $tgl       = !empty($h['tgl_pembayaran']) ? date('Y-m-d', strtotime($h['tgl_pembayaran'])) : date('Y-m-d');
+        $idCust    = (int) ($h['id_customer'] ?? 0);
+        $idCoaBank = (int) ($h['id_coa_kas_bank'] ?? 0);
+        $curr      = strtoupper(trim((string) ($h['currency_code'] ?? 'IDR'))) ?: 'IDR';
+        $kurs      = ($curr === 'IDR') ? 1.0 : (float) ($h['kurs'] ?? $accEngine->getKurs($curr, $tgl));
+        $pphIdr    = round(max(0, (float) ($h['total_potongan_pph_idr'] ?? 0)), 2);
+        $jenisPph  = strtoupper(trim((string) ($h['jenis_pph'] ?? '')));
+        $biayaBank = round(max(0, (float) ($h['biaya_bank_idr'] ?? 0)), 2);
+
+        if ($idCust <= 0 || $idCoaBank <= 0 || empty($allocations)) {
+            return ['ok' => false, 'error' => 'Customer, Rekening Kas/Bank, dan minimal 1 alokasi invoice wajib diisi.'];
+        }
+        $periodCheck = $accEngine->assertPeriodOpen($tgl);
+        if (!$periodCheck['ok']) {
+            return $periodCheck;
+        }
+
+        $this->db->trans_begin();
+
+        $totAlokasiOrig = 0.0;
+        $totArCreditIdr = 0.0;
+        $totFxDiff      = 0.0;
+        $detailInserts  = [];
+
+        foreach ($allocations as $al) {
+            $idInv = (int) ($al['id_invoice'] ?? 0);
+            $amt   = round(max(0, (float) ($al['jumlah_bayar'] ?? 0)), 2);
+            if ($idInv <= 0 || $amt <= 0) {
+                continue;
+            }
+            $inv = $this->db->where('id_invoice', $idInv)->get('invoice')->row();
+            if (!$inv || $inv->status_posting !== 'POSTED') {
+                $this->db->trans_rollback();
+                return ['ok' => false, 'error' => 'Invoice #' . $idInv . ' tidak valid atau belum diposting.'];
+            }
+            if ($amt > ((float) $inv->sisa_piutang_dec + 0.01)) {
+                $this->db->trans_rollback();
+                return ['ok' => false, 'error' => 'Jumlah bayar untuk ' . $inv->no_invoice . ' melebihi sisa piutang.'];
+            }
+
+            $kursInv = (float) ($inv->kurs ?: 1.0);
+            $arIdr   = round($amt * $kursInv, 2);
+            $fxDiff  = self::calculateFxSettlementDiff($amt, $kursInv, $kurs);
+
+            $totAlokasiOrig = round($totAlokasiOrig + $amt, 2);
+            $totArCreditIdr = round($totArCreditIdr + $arIdr, 2);
+            $totFxDiff      = round($totFxDiff + $fxDiff, 2);
+
+            $newTerbayar = round((float) $inv->total_terbayar_dec + $amt, 2);
+            $newSisa     = round(max(0.0, (float) $inv->piutang_tagih_dec - $newTerbayar - (float) $inv->total_retur_dec), 2);
+            $newStatus   = $newSisa <= 0.01 ? 'PAID' : 'PARTIAL';
+
+            $this->db->where('id_invoice', $idInv)->update('invoice', [
+                'total_terbayar_dec' => $newTerbayar,
+                'sisa_piutang_dec'   => $newSisa,
+                'status_bayar'       => $newStatus,
+            ]);
+
+            $detailInserts[] = [
+                'id_invoice'        => $idInv,
+                'jumlah_bayar_orig' => $amt,
+                'jumlah_bayar_idr'  => round($amt * $kurs, 2),
+                'kurs_invoice'      => $kursInv,
+                'kurs_bayar'        => $kurs,
+                'selisih_kurs_idr'  => $fxDiff,
+            ];
+        }
+
+        if (empty($detailInserts)) {
+            $this->db->trans_rollback();
+            return ['ok' => false, 'error' => 'Isi minimal 1 nominal pembayaran invoice > 0.'];
+        }
+
+        $totSettleIdr  = round($totAlokasiOrig * $kurs, 2);
+        $netCashIdr    = round($totSettleIdr - $pphIdr - $biayaBank, 2);
+        if ($netCashIdr < 0) {
+            $this->db->trans_rollback();
+            return ['ok' => false, 'error' => 'Potongan PPh + Biaya Bank melebihi total pembayaran.'];
+        }
+        $netCashOrig = round($netCashIdr / $kurs, 2);
+
+        $setting = $accEngine->getSetting();
+        $prefix  = ($setting && !empty($setting->prefix_kas_masuk)) ? $setting->prefix_kas_masuk : 'KM';
+        $noPay   = $accEngine->generateNoDokumen('AR_PAYMENT', $prefix, $tgl);
+        $now     = date('Y-m-d H:i:s');
+
+        $this->db->insert('acc_pembayaran_piutang', [
+            'no_pembayaran'             => $noPay,
+            'tgl_pembayaran'            => $tgl,
+            'id_customer'               => $idCust,
+            'id_coa_kas_bank'           => $idCoaBank,
+            'metode_bayar'              => $h['metode_bayar'] ?? 'TRANSFER',
+            'no_referensi'              => $h['no_referensi'] ?? null,
+            'currency_code'             => $curr,
+            'kurs'                      => $kurs,
+            'total_diterima_orig'       => $netCashOrig,
+            'total_diterima_idr'        => $netCashIdr,
+            'total_potongan_pph_idr'    => $pphIdr,
+            'jenis_pph'                 => $jenisPph ?: null,
+            'biaya_bank_idr'            => $biayaBank,
+            'selisih_kurs_idr'          => $totFxDiff,
+            'total_alokasi_piutang_idr' => $totArCreditIdr,
+            'keterangan'                => $h['keterangan'] ?? null,
+            'status'                    => 'POSTED',
+            'created_by'                => $userId,
+            'created_at'                => $now,
+            'updated_at'                => $now,
+        ]);
+        $idPay = (int) $this->db->insert_id();
+
+        foreach ($detailInserts as &$di) {
+            $di['id_pembayaran'] = $idPay;
+        }
+        $this->db->insert_batch('acc_pembayaran_piutang_detail', $detailInserts);
+
+        // Journal Lines
+        $coaAr       = $accEngine->getDefaultCoaId('coa_piutang_usaha');
+        $coaPph      = ($jenisPph === 'PPH22') ? $accEngine->getDefaultCoaId('coa_um_pph22') : $accEngine->getDefaultCoaId('coa_um_pph23');
+        $coaBankFee  = $accEngine->getDefaultCoaId('coa_biaya_bank');
+        $coaLabaKurs = $accEngine->getDefaultCoaId('coa_laba_kurs_real');
+        $coaRugiKurs = $accEngine->getDefaultCoaId('coa_rugi_kurs_real');
+
+        $jLines = [];
+        if ($netCashIdr > 0) {
+            $jLines[] = ['id_coa' => $idCoaBank, 'debit_idr' => $netCashIdr, 'kredit_idr' => 0, 'currency_code' => $curr, 'kurs' => $kurs, 'debit_orig' => $netCashOrig, 'keterangan' => 'Penerimaan ' . $noPay];
+        }
+        if ($pphIdr > 0 && $coaPph) {
+            $jLines[] = ['id_coa' => $coaPph, 'debit_idr' => $pphIdr, 'kredit_idr' => 0, 'keterangan' => 'Potongan ' . ($jenisPph ?: 'PPh') . ' ' . $noPay];
+        }
+        if ($biayaBank > 0 && $coaBankFee) {
+            $jLines[] = ['id_coa' => $coaBankFee, 'debit_idr' => $biayaBank, 'kredit_idr' => 0, 'keterangan' => 'Biaya Bank ' . $noPay];
+        }
+        if ($totFxDiff < -0.009 && $coaRugiKurs) {
+            $jLines[] = ['id_coa' => $coaRugiKurs, 'debit_idr' => abs($totFxDiff), 'kredit_idr' => 0, 'keterangan' => 'Rugi Selisih Kurs ' . $noPay];
+        }
+        $jLines[] = ['id_coa' => $coaAr, 'debit_idr' => 0, 'kredit_idr' => $totArCreditIdr, 'tipe_kontak' => 'CUSTOMER', 'id_kontak' => $idCust, 'keterangan' => 'Pelunasan Piutang ' . $noPay];
+        if ($totFxDiff > 0.009 && $coaLabaKurs) {
+            $jLines[] = ['id_coa' => $coaLabaKurs, 'debit_idr' => 0, 'kredit_idr' => $totFxDiff, 'keterangan' => 'Laba Selisih Kurs ' . $noPay];
+        }
+
+        $jRes = $accEngine->postJournal([
+            'tgl_jurnal'    => $tgl,
+            'sumber_modul'  => 'AR_PAYMENT',
+            'sumber_id'     => $idPay,
+            'sumber_no'     => $noPay,
+            'deskripsi'     => 'Penerimaan Penjualan ' . $noPay,
+            'currency_code' => $curr,
+            'kurs'          => $kurs,
+            'is_auto'       => 1,
+            'created_by'    => $userId,
+        ], $jLines, false);
+
+        if (!$jRes['ok']) {
+            $this->db->trans_rollback();
+            return $jRes;
+        }
+
+        $this->db->where('id', $idPay)->update('acc_pembayaran_piutang', ['id_jurnal' => (int) $jRes['id_jurnal']]);
+
+        if ($this->db->trans_status() === false) {
+            $this->db->trans_rollback();
+            return ['ok' => false, 'error' => 'Gagal menyimpan penerimaan piutang.'];
+        }
+        $this->db->trans_commit();
+        return ['ok' => true, 'id' => $idPay, 'no_pembayaran' => $noPay, 'id_jurnal' => (int) $jRes['id_jurnal']];
+    }
+
+    public function voidArPayment($idPay, $reason, $userId, $accEngine)
+    {
+        $pay = $this->getArPaymentById($idPay);
+        if (!$pay) {
+            return ['ok' => false, 'error' => 'Pembayaran tidak ditemukan.'];
+        }
+        if ($pay->status === 'VOID') {
+            return ['ok' => false, 'error' => 'Pembayaran sudah berstatus VOID.'];
+        }
+
+        $this->db->trans_begin();
+        if (!empty($pay->id_jurnal)) {
+            $vRes = $accEngine->voidJournal((int) $pay->id_jurnal, $reason, $pay->tgl_pembayaran, false);
+            if (!$vRes['ok']) {
+                $this->db->trans_rollback();
+                return $vRes;
+            }
+        }
+
+        foreach ($pay->details as $d) {
+            $inv = $this->db->where('id_invoice', (int) $d->id_invoice)->get('invoice')->row();
+            if ($inv) {
+                $newTerbayar = round(max(0.0, (float) $inv->total_terbayar_dec - (float) $d->jumlah_bayar_orig), 2);
+                $newSisa     = round(max(0.0, (float) $inv->piutang_tagih_dec - $newTerbayar - (float) $inv->total_retur_dec), 2);
+                $newStatus   = $newTerbayar <= 0.01 ? 'UNPAID' : ($newSisa <= 0.01 ? 'PAID' : 'PARTIAL');
+                $this->db->where('id_invoice', (int) $inv->id_invoice)->update('invoice', [
+                    'total_terbayar_dec' => $newTerbayar,
+                    'sisa_piutang_dec'   => $newSisa,
+                    'status_bayar'       => $newStatus,
+                ]);
+            }
+        }
+
+        $this->db->where('id', (int) $pay->id)->update('acc_pembayaran_piutang', [
+            'status'      => 'VOID',
+            'void_by'     => $userId,
+            'void_at'     => date('Y-m-d H:i:s'),
+            'void_reason' => $reason,
+            'updated_at'  => date('Y-m-d H:i:s'),
+        ]);
+
+        if ($this->db->trans_status() === false) {
+            $this->db->trans_rollback();
+            return ['ok' => false, 'error' => 'Gagal membatalkan penerimaan piutang.'];
+        }
+        $this->db->trans_commit();
+        return ['ok' => true, 'no_pembayaran' => $pay->no_pembayaran];
+    }
+
+    public function getArAging($asOfDate, $idCustomer = 0)
+    {
+        $this->db->select('i.id_invoice, i.no_invoice, i.tgl_invoice, i.tgl_jatuh_tempo, i.id_customer, c.nama_customer, i.currency_code, i.kurs, i.piutang_tagih_dec, i.total_terbayar_dec, i.sisa_piutang_dec')
+            ->from('invoice i')
+            ->join('customer c', 'c.id_customer = i.id_customer', 'left')
+            ->where('i.status', 1)
+            ->where('i.status_posting', 'POSTED')
+            ->where('i.sisa_piutang_dec >', 0.01)
+            ->where('i.tgl_invoice <=', $asOfDate);
+        if ((int) $idCustomer > 0) {
+            $this->db->where('i.id_customer', (int) $idCustomer);
+        }
+        $rows = $this->db->order_by('c.nama_customer', 'ASC')->order_by('i.tgl_jatuh_tempo', 'ASC')->get()->result();
+
+        $asTs    = strtotime($asOfDate);
+        $summary = ['not_due' => 0.0, 'd1_30' => 0.0, 'd31_60' => 0.0, 'd61_90' => 0.0, 'd90_plus' => 0.0, 'total' => 0.0];
+
+        foreach ($rows as $r) {
+            $dueStr = !empty($r->tgl_jatuh_tempo) ? $r->tgl_jatuh_tempo : $r->tgl_invoice;
+            $days   = (int) floor(($asTs - strtotime($dueStr)) / 86400);
+            $sisa   = round((float) $r->sisa_piutang_dec * (float) ($r->kurs ?: 1), 2);
+            $r->overdue_days = $days;
+            $r->sisa_idr     = $sisa;
+            $r->bucket       = 'not_due';
+
+            if ($days <= 0) {
+                $r->bucket = 'not_due';
+                $summary['not_due'] = round($summary['not_due'] + $sisa, 2);
+            } elseif ($days <= 30) {
+                $r->bucket = 'd1_30';
+                $summary['d1_30'] = round($summary['d1_30'] + $sisa, 2);
+            } elseif ($days <= 60) {
+                $r->bucket = 'd31_60';
+                $summary['d31_60'] = round($summary['d31_60'] + $sisa, 2);
+            } elseif ($days <= 90) {
+                $r->bucket = 'd61_90';
+                $summary['d61_90'] = round($summary['d61_90'] + $sisa, 2);
+            } else {
+                $r->bucket = 'd90_plus';
+                $summary['d90_plus'] = round($summary['d90_plus'] + $sisa, 2);
+            }
+            $summary['total'] = round($summary['total'] + $sisa, 2);
+        }
+
+        return ['as_of' => $asOfDate, 'rows' => $rows, 'summary' => $summary];
+    }
+
+    /* =========================================================================
+       RETUR PENJUALAN (CREDIT NOTE)
+       ========================================================================= */
+
+    public function getSalesReturnList($filters = [])
+    {
+        $this->db->select('r.*, i.no_invoice, c.nama_customer, g.nama_gudang, jh.no_jurnal')
+            ->from('acc_retur_penjualan r')
+            ->join('invoice i', 'i.id_invoice = r.id_invoice', 'left')
+            ->join('customer c', 'c.id_customer = r.id_customer', 'left')
+            ->join('gudang g', 'g.id_gudang = r.id_gudang', 'left')
+            ->join('acc_jurnal_header jh', 'jh.id = r.id_jurnal', 'left');
+        if (!empty($filters['tgl_dari'])) {
+            $this->db->where('r.tgl_retur >=', $filters['tgl_dari']);
+        }
+        if (!empty($filters['tgl_sampai'])) {
+            $this->db->where('r.tgl_retur <=', $filters['tgl_sampai']);
+        }
+        return $this->db->order_by('r.tgl_retur', 'DESC')->order_by('r.id', 'DESC')->limit(200)->get()->result();
+    }
+
+    public function getSalesReturnById($id)
+    {
+        $hdr = $this->db->select('r.*, i.no_invoice, c.nama_customer, g.nama_gudang, jh.no_jurnal')
+            ->from('acc_retur_penjualan r')
+            ->join('invoice i', 'i.id_invoice = r.id_invoice', 'left')
+            ->join('customer c', 'c.id_customer = r.id_customer', 'left')
+            ->join('gudang g', 'g.id_gudang = r.id_gudang', 'left')
+            ->join('acc_jurnal_header jh', 'jh.id = r.id_jurnal', 'left')
+            ->where('r.id', (int) $id)
+            ->get()
+            ->row();
+        if (!$hdr) {
+            return null;
+        }
+        $hdr->lines = $this->db->select('d.*, b.kode_barang, b.nama_barang')
+            ->from('acc_retur_penjualan_detail d')
+            ->join('barang b', 'b.id_barang = d.id_barang', 'left')
+            ->where('d.id_retur', (int) $id)
+            ->get()
+            ->result();
+        return $hdr;
+    }
+
+    public function postSalesReturn(array $h, array $items, $userId, $accEngine, $invVal)
+    {
+        $idInv    = (int) ($h['id_invoice'] ?? 0);
+        $idGudang = (int) ($h['id_gudang'] ?? 0);
+        $tgl      = !empty($h['tgl_retur']) ? date('Y-m-d', strtotime($h['tgl_retur'])) : date('Y-m-d');
+        $inv      = $this->getInvoiceFull($idInv);
+
+        if (!$inv || $inv->status_posting !== 'POSTED') {
+            return ['ok' => false, 'error' => 'Pilih Invoice yang sudah berstatus POSTED.'];
+        }
+        if ($idGudang <= 0) {
+            return ['ok' => false, 'error' => 'Pilih gudang penerima barang retur.'];
+        }
+        $periodCheck = $accEngine->assertPeriodOpen($tgl);
+        if (!$periodCheck['ok']) {
+            return $periodCheck;
+        }
+
+        $dppRetur = 0.0;
+        $clean    = [];
+        foreach ($items as $it) {
+            $idBarang = (int) ($it['id_barang'] ?? 0);
+            $qty      = round(max(0, (float) ($it['qty'] ?? 0)), 4);
+            $harga    = round(max(0, (float) ($it['harga_satuan'] ?? 0)), 2);
+            if ($idBarang <= 0 || $qty <= 0) {
+                continue;
+            }
+            $sub      = round($qty * $harga, 2);
+            $dppRetur = round($dppRetur + $sub, 2);
+            $clean[]  = ['id_barang' => $idBarang, 'qty' => $qty, 'harga_satuan' => $harga, 'subtotal' => $sub];
+        }
+        if (empty($clean)) {
+            return ['ok' => false, 'error' => 'Minimal 1 barang retur dengan Qty > 0.'];
+        }
+
+        $setting  = $accEngine->getSetting();
+        $tarifPpn = $setting ? (float) $setting->tarif_ppn : 12.0;
+        $taxCalc  = self::calculateInvoiceTax($dppRetur, 0, 0, $inv->kode_trx_pajak, $tarifPpn, (int) ($setting->gunakan_dpp_nilai_lain ?? 1) === 1);
+        $ppnRetur = $inv->ppn_dipungut_pemungut ? 0.0 : $taxCalc['ppn'];
+        $totRetur = round($dppRetur + $ppnRetur, 2);
+
+        if ($totRetur > ((float) $inv->sisa_piutang_dec + 0.01)) {
+            return ['ok' => false, 'error' => 'Total retur melebihi sisa piutang invoice (Rp ' . number_format($inv->sisa_piutang_dec, 0, ',', '.') . ').'];
+        }
+
+        $this->db->trans_begin();
+
+        $prefix  = ($setting && !empty($setting->prefix_retur_jual)) ? $setting->prefix_retur_jual : 'RJ';
+        $noRetur = $accEngine->generateNoDokumen('RETUR_JUAL', $prefix, $tgl);
+        $now     = date('Y-m-d H:i:s');
+
+        $this->db->insert('acc_retur_penjualan', [
+            'no_retur'        => $noRetur,
+            'tgl_retur'       => $tgl,
+            'id_invoice'      => $idInv,
+            'id_customer'     => (int) $inv->id_customer,
+            'id_gudang'       => $idGudang,
+            'alasan'          => $h['alasan'] ?? null,
+            'dpp_retur_idr'   => $dppRetur,
+            'ppn_retur_idr'   => $ppnRetur,
+            'total_retur_idr' => $totRetur,
+            'status'          => 'POSTED',
+            'created_by'      => $userId,
+            'created_at'      => $now,
+            'updated_at'      => $now,
+        ]);
+        $idRetur = (int) $this->db->insert_id();
+
+        $totHppRetur = 0.0;
+        $jLines      = [];
+        $coaRetur    = $accEngine->getDefaultCoaId('coa_retur_penjualan') ?: $accEngine->getDefaultCoaId('coa_penjualan');
+        $coaPpn      = $accEngine->getDefaultCoaId('coa_ppn_keluaran');
+        $coaAr       = $accEngine->getDefaultCoaId('coa_piutang_usaha');
+        $coaHpp      = $accEngine->getDefaultCoaId('coa_hpp');
+
+        foreach ($clean as $cl) {
+            $brg     = $this->db->select('avg_cost_idr, harga_beli_terakhir')->where('id_barang', $cl['id_barang'])->get('barang')->row();
+            $hppUnit = $brg ? (float) ($brg->avg_cost_idr > 0 ? $brg->avg_cost_idr : $brg->harga_beli_terakhir) : 0.0;
+            $hppTot  = round($cl['qty'] * $hppUnit, 2);
+            $totHppRetur = round($totHppRetur + $hppTot, 2);
+
+            $invVal->recordStockIn([
+                'tgl_transaksi' => $tgl,
+                'id_barang'     => $cl['id_barang'],
+                'id_gudang'     => $idGudang,
+                'jenis_mutasi'  => 'RETUR_IN',
+                'sumber_modul'  => 'RETUR_PENJUALAN',
+                'sumber_id'     => $idRetur,
+                'sumber_no'     => $noRetur,
+                'unit_cost_idr' => $hppUnit,
+                'qty'           => $cl['qty'],
+                'keterangan'    => 'Retur Penjualan ' . $noRetur . ' (' . $inv->no_invoice . ')',
+                'created_by'    => $userId,
+            ], false);
+
+            $this->db->insert('acc_retur_penjualan_detail', [
+                'id_retur'         => $idRetur,
+                'id_barang'        => $cl['id_barang'],
+                'qty'              => $cl['qty'],
+                'harga_satuan_idr' => $cl['harga_satuan'],
+                'subtotal_idr'     => $cl['subtotal'],
+                'hpp_unit_idr'     => $hppUnit,
+                'hpp_total_idr'    => $hppTot,
+            ]);
+
+            if ($hppTot > 0 && $coaHpp) {
+                $coaInv = $invVal->getItemInventoryCoaId($cl['id_barang']);
+                $jLines[] = ['id_coa' => $coaInv, 'debit_idr' => $hppTot, 'kredit_idr' => 0, 'id_gudang' => $idGudang, 'keterangan' => 'Stok Retur ' . $noRetur];
+                $jLines[] = ['id_coa' => $coaHpp, 'debit_idr' => 0, 'kredit_idr' => $hppTot, 'keterangan' => 'Pembalikan HPP ' . $noRetur];
+            }
+        }
+
+        $jLines[] = ['id_coa' => $coaRetur, 'debit_idr' => $dppRetur, 'kredit_idr' => 0, 'keterangan' => 'Retur Penjualan ' . $noRetur];
+        if ($ppnRetur > 0 && $coaPpn) {
+            $jLines[] = ['id_coa' => $coaPpn, 'debit_idr' => $ppnRetur, 'kredit_idr' => 0, 'keterangan' => 'Nota Retur PPN ' . $noRetur];
+        }
+        $jLines[] = ['id_coa' => $coaAr, 'debit_idr' => 0, 'kredit_idr' => $totRetur, 'tipe_kontak' => 'CUSTOMER', 'id_kontak' => (int) $inv->id_customer, 'keterangan' => 'Pengurang Piutang ' . $inv->no_invoice];
+
+        $jRes = $accEngine->postJournal([
+            'tgl_jurnal'   => $tgl,
+            'sumber_modul' => 'RETUR_PENJUALAN',
+            'sumber_id'    => $idRetur,
+            'sumber_no'    => $noRetur,
+            'deskripsi'    => 'Retur Penjualan ' . $noRetur . ' atas ' . $inv->no_invoice,
+            'is_auto'      => 1,
+            'created_by'   => $userId,
+        ], $jLines, false);
+
+        if (!$jRes['ok']) {
+            $this->db->trans_rollback();
+            return $jRes;
+        }
+
+        $newReturTot = round((float) $inv->total_retur_dec + $totRetur, 2);
+        $newSisa     = round(max(0.0, (float) $inv->piutang_tagih_dec - (float) $inv->total_terbayar_dec - $newReturTot), 2);
+        $newStatus   = $newSisa <= 0.01 ? 'PAID' : (((float) $inv->total_terbayar_dec > 0 || $newReturTot > 0) ? 'PARTIAL' : 'UNPAID');
+
+        $this->db->where('id_invoice', $idInv)->update('invoice', [
+            'total_retur_dec'  => $newReturTot,
+            'sisa_piutang_dec' => $newSisa,
+            'status_bayar'     => $newStatus,
+        ]);
+
+        $this->db->where('id', $idRetur)->update('acc_retur_penjualan', [
+            'total_hpp_retur_idr' => $totHppRetur,
+            'id_jurnal'           => (int) $jRes['id_jurnal'],
+        ]);
+
+        if ($this->db->trans_status() === false) {
+            $this->db->trans_rollback();
+            return ['ok' => false, 'error' => 'Gagal menyimpan retur penjualan.'];
+        }
+        $this->db->trans_commit();
+        return ['ok' => true, 'id' => $idRetur, 'no_retur' => $noRetur];
+    }
+
+    public function voidSalesReturn($idRetur, $reason, $userId, $accEngine, $invVal)
+    {
+        $ret = $this->getSalesReturnById($idRetur);
+        if (!$ret || $ret->status === 'VOID') {
+            return ['ok' => false, 'error' => 'Retur tidak ditemukan atau sudah VOID.'];
+        }
+        $this->db->trans_begin();
+        if (!empty($ret->id_jurnal)) {
+            $vRes = $accEngine->voidJournal((int) $ret->id_jurnal, $reason, $ret->tgl_retur, false);
+            if (!$vRes['ok']) {
+                $this->db->trans_rollback();
+                return $vRes;
+            }
+        }
+        foreach ($ret->lines as $l) {
+            $invVal->recordStockOut([
+                'tgl_transaksi' => $ret->tgl_retur,
+                'id_barang'     => (int) $l->id_barang,
+                'id_gudang'     => (int) $ret->id_gudang,
+                'jenis_mutasi'  => 'OUT',
+                'sumber_modul'  => 'VOID_RETUR_JUAL',
+                'sumber_id'     => (int) $ret->id,
+                'sumber_no'     => $ret->no_retur,
+                'qty'           => (float) $l->qty,
+                'keterangan'    => 'Void Retur ' . $ret->no_retur,
+            ], false);
+        }
+        $inv = $this->db->where('id_invoice', (int) $ret->id_invoice)->get('invoice')->row();
+        if ($inv) {
+            $newReturTot = round(max(0.0, (float) $inv->total_retur_dec - (float) $ret->total_retur_idr), 2);
+            $newSisa     = round(max(0.0, (float) $inv->piutang_tagih_dec - (float) $inv->total_terbayar_dec - $newReturTot), 2);
+            $newStatus   = ((float) $inv->total_terbayar_dec <= 0.01 && $newReturTot <= 0.01) ? 'UNPAID' : ($newSisa <= 0.01 ? 'PAID' : 'PARTIAL');
+            $this->db->where('id_invoice', (int) $inv->id_invoice)->update('invoice', [
+                'total_retur_dec'  => $newReturTot,
+                'sisa_piutang_dec' => $newSisa,
+                'status_bayar'     => $newStatus,
+            ]);
+        }
+        $this->db->where('id', (int) $ret->id)->update('acc_retur_penjualan', [
+            'status'      => 'VOID',
+            'void_by'     => $userId,
+            'void_at'     => date('Y-m-d H:i:s'),
+            'void_reason' => $reason,
+            'updated_at'  => date('Y-m-d H:i:s'),
+        ]);
+        if ($this->db->trans_status() === false) {
+            $this->db->trans_rollback();
+            return ['ok' => false, 'error' => 'Gagal membatalkan retur penjualan.'];
+        }
+        $this->db->trans_commit();
+        return ['ok' => true, 'no_retur' => $ret->no_retur];
+    }
+}

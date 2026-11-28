@@ -170,6 +170,24 @@ class Dashboard_accounting extends CI_Controller
             'SK & Ketentuan'       => (int)$page_data['total_sk_ketentuan']
         ];
 
+        // 10. REAL-TIME GL & ERP FINANCIAL KPIs (Modul 7 Integration)
+        $page_data['gl_kpis'] = [
+            'kas_bank_idr'        => 0.0,
+            'piutang_idr'         => 0.0,
+            'piutang_overdue_cnt' => 0,
+            'hutang_idr'          => 0.0,
+            'persediaan_idr'      => 0.0,
+            'pendapatan_ytd_idr'  => 0.0,
+            'laba_bersih_ytd_idr' => 0.0,
+            'metode_hpp'          => 'AVERAGE',
+        ];
+        try {
+            $this->load->model('Md_acc_reports', 'md_acc_reports');
+            $page_data['gl_kpis'] = $this->md_acc_reports->getDashboardFinancialKpis(date('Y'));
+        } catch (\Throwable $e) {
+            log_message('error', 'Dashboard GL KPI load skipped: ' . $e->getMessage());
+        }
+
         $this->load->view('index', $page_data);
     }
 

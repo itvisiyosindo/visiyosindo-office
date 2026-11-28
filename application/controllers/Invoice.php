@@ -368,6 +368,14 @@ class Invoice extends CI_Controller
         if ($this->db->trans_status() === TRUE) {
             $this->db->trans_commit();
 
+            // Non-destructive sync to Accounting & AR decimal columns (Modul 4)
+            try {
+                $this->load->model('Md_acc_sales', 'md_acc_sales');
+                $this->md_acc_sales->syncLegacyInvoiceToAccounting($dt['id_invoice']);
+            } catch (\Throwable $e) {
+                log_message('error', 'Md_acc_sales syncLegacyInvoiceToAccounting failed: ' . $e->getMessage());
+            }
+
             //add log
             $aksi = 'Tambah Data Invoice';
             $ket = 'Menambahkan data Invoice - No Invoice : ' . $data['no_invoice'];
@@ -472,6 +480,10 @@ class Invoice extends CI_Controller
         }
         //update data pengeluaran barang
         $id_invoice = decrypt($this->input->post('id_invoice'));
+        $chkPosted  = $this->db->select('status_posting')->where('id_invoice', (int) $id_invoice)->get('invoice')->row();
+        if ($chkPosted && isset($chkPosted->status_posting) && $chkPosted->status_posting === 'POSTED') {
+            ajaxReturnDie('error', 'Invoice sudah diposting ke Accounting. Edit dikunci agar pembukuan tetap sinkron (gunakan Void/Retur di menu Accounting & Tax).');
+        }
         $data['tgl_invoice'] = date('Y-m-d', strtotime($this->input->post('tgl_invoice')));
         $data['no_invoice'] = $this->input->post('no_invoice');
         $data['id_ekspedisi'] = decrypt($this->input->post('id_ekspedisi'));
@@ -629,6 +641,9 @@ class Invoice extends CI_Controller
             //delete invoice sekaligus detail barang di dalamnya
             $id_invoice = decrypt($param);
             $invoice = $this->md_invoice->getById($id_invoice);
+            if (!empty($invoice) && isset($invoice[0]->status_posting) && $invoice[0]->status_posting === 'POSTED') {
+                ajaxReturnDie('error', 'Invoice sudah diposting ke Accounting dan tidak bisa dihapus. Gunakan fitur Void di menu Accounting & Tax.');
+            }
 
             $this->db->trans_begin();
 
