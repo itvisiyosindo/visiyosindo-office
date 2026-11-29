@@ -218,6 +218,9 @@ class Audit extends CI_Controller
         // Hak akses untuk menandatangani sebagai Head Divisi
         $can_sign_head = (isAdmin() || isEksekutif() || isKepalaDivisi() || in_array((int)$user_id, $allowed_head_ids));
 
+        $no_surat_audit = $this->generateNoSuratAudit($selectedPegawai, $pegawaiList, $year);
+
+        $page_data['no_surat_audit']        = $no_surat_audit;
         $page_data['switch']                = 'kepegawaian';
         $page_data['page_name']             = 'audit/v_audit_kinerja';
         $page_data['page_title']            = 'Audit Kinerja Karyawan';
@@ -476,7 +479,8 @@ class Audit extends CI_Controller
         // Header Dokumen
         $sheetTitle = !empty($selectedPegawai) ? ('AUDIT KINERJA - ' . strtoupper($selectedPegawai['nama'])) : 'AUDIT KINERJA KARYAWAN - PT VISI YOSINDO MEDIKAL';
         $sheet->setCellValue('A1', $sheetTitle);
-        $subTitle = 'Tahun Periode: ' . $year . (!empty($selectedPegawai) ? (' | Posisi: ' . $selectedPegawai['posisi'] . ' (' . $selectedPegawai['divisi'] . ')') : '') . ' | Tanggal Unduh: ' . date('d/m/Y H:i:s');
+        $no_surat_audit = $this->generateNoSuratAudit($selectedPegawai, !empty($pegawaiList) ? $pegawaiList : [], $year);
+        $subTitle = 'Tahun Periode: ' . $year . (!empty($selectedPegawai) ? (' | Posisi: ' . $selectedPegawai['posisi'] . ' (' . $selectedPegawai['divisi'] . ')') : '') . ' | No. Surat: ' . $no_surat_audit . ' | Tanggal Unduh: ' . date('d/m/Y H:i:s');
         $sheet->setCellValue('A2', $subTitle);
         $sheet->mergeCells('A1:J1');
         $sheet->mergeCells('A2:J2');
@@ -783,5 +787,69 @@ class Audit extends CI_Controller
         } else {
             echo json_encode(['status' => 'error', 'message' => 'Gagal membatalkan persetujuan.']);
         }
+    }
+
+    /**
+     * Generate Nomor Surat Lembar Hasil Audit (LHA) Unik & Standar ISO per Karyawan
+     */
+    private function generateNoSuratAudit($selectedPegawai, $pegawaiList = [], $year = 2026)
+    {
+        if (empty($selectedPegawai)) {
+            return "FM-VYM-AUD-01";
+        }
+
+        // 1. Tentukan nomor urut unik berdasarkan posisi karyawan di daftar audit
+        $seq_num = 1;
+        if (!empty($pegawaiList)) {
+            foreach ($pegawaiList as $idx => $peg) {
+                if ($peg['pengguna_id'] === $selectedPegawai['pengguna_id']) {
+                    $seq_num = $idx + 1;
+                    break;
+                }
+            }
+        } else if (!empty($selectedPegawai['pengguna_id'])) {
+            $seq_num = (int)$selectedPegawai['pengguna_id'];
+        }
+        $no_urut_str = sprintf('%03d', $seq_num);
+
+        // 2. Kode Perusahaan (VYM vs SGM)
+        $is_sgm_entity = (
+            strcasecmp($selectedPegawai['divisi'] ?? '', 'SGM') === 0 || 
+            in_array((int)$selectedPegawai['pengguna_id'], [743, 68]) ||
+            stripos($selectedPegawai['jabatan'] ?? '', 'SGM') !== false ||
+            stripos($selectedPegawai['jabatan'] ?? '', 'Gajah Mada') !== false
+        );
+        $entity_code = $is_sgm_entity ? 'SGM' : 'VYM';
+
+        // 3. Kode Divisi Standar Dokumen ISO
+        $div_raw = strtolower(trim($selectedPegawai['divisi'] ?? ''));
+        $div_code = 'GEN';
+        if (strpos($div_raw, 'hr') !== false || strpos($div_raw, 'ga') !== false) {
+            $div_code = 'HRGA';
+        } else if (strpos($div_raw, 'akunting') !== false || strpos($div_raw, 'accounting') !== false || strpos($div_raw, 'tax') !== false || strpos($div_raw, 'finance') !== false) {
+            $div_code = 'AFT';
+        } else if (strpos($div_raw, 'teknisi') !== false) {
+            $div_code = 'TEK';
+        } else if (strpos($div_raw, 'visilab') !== false) {
+            $div_code = 'VISI';
+        } else if (strpos($div_raw, 'warehouse') !== false || strpos($div_raw, 'gudang') !== false) {
+            $div_code = 'WHS';
+        } else if (strpos($div_raw, 'support') !== false) {
+            $div_code = 'SUP';
+        } else if (strpos($div_raw, 'marketing') !== false) {
+            $div_code = 'MKT';
+        } else if (strpos($div_raw, 'sgm') !== false) {
+            $div_code = 'SGM';
+        }
+
+        // 4. Bulan Romawi
+        $romawi = [1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV', 5 => 'V', 6 => 'VI', 7 => 'VII', 8 => 'VIII', 9 => 'IX', 10 => 'X', 11 => 'XI', 12 => 'XII'];
+        $current_month = (int)date('n');
+        $bulan_romawi = isset($romawi[$current_month]) ? $romawi[$current_month] : 'XI';
+
+        if ($is_sgm_entity && $div_code === 'SGM') {
+            return "{$no_urut_str}/LHA-{$entity_code}/{$bulan_romawi}/{$year}";
+        }
+        return "{$no_urut_str}/LHA-{$entity_code}/{$div_code}/{$bulan_romawi}/{$year}";
     }
 }

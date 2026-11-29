@@ -1,4 +1,4 @@
-﻿<header class="page-header">
+<header class="page-header">
 	<h2><i class="fas fa-users-cog text-primary"></i>&nbsp;<?= $page_title ?></h2>
 	<div class="right-wrapper text-left">
 		<ol class="breadcrumbs">
@@ -801,7 +801,8 @@
 					</td>
 					<td style="width: 25%; border: 1px solid #000; vertical-align: middle; padding: 4px 8px; font-size: 7pt;">
 						<table style="width: 100%; border-collapse: collapse; font-size: 7pt;">
-							<tr><td style="padding: 1px; width: 45%;">No. Dokumen</td><td style="padding: 1px;">: <strong>FM-VYM-AUD-01</strong></td></tr>
+							<tr><td style="padding: 1px; width: 42%;">No. Surat LHA</td><td style="padding: 1px;">: <strong><?= htmlspecialchars($no_surat_audit ?? 'FM-VYM-AUD-01') ?></strong></td></tr>
+							<tr><td style="padding: 1px;">No. Formulir ISO</td><td style="padding: 1px;">: FM-VYM-AUD-01</td></tr>
 							<tr><td style="padding: 1px;">Revisi</td><td style="padding: 1px;">: 00</td></tr>
 							<tr><td style="padding: 1px;">Tgl. Efektif</td><td style="padding: 1px;">: 01/01/<?= $selected_year ?></td></tr>
 							<tr><td style="padding: 1px;">Tgl. Cetak</td><td style="padding: 1px;">: <?= date('d/m/Y H:i') ?> WIB</td></tr>
@@ -822,7 +823,7 @@
 					<td style="background: #f8fafc; font-weight: bold; border: 1px solid #000; padding: 2px 6px;">Posisi / Jabatan</td>
 					<td style="border: 1px solid #000; padding: 2px 6px;">: <?= !empty($selected_pegawai) ? htmlspecialchars($selected_pegawai['posisi']) : htmlspecialchars($selected_pos) ?></td>
 					<td style="background: #f8fafc; font-weight: bold; border: 1px solid #000; padding: 2px 6px;">Lead Auditor</td>
-					<td style="border: 1px solid #000; padding: 2px 6px;">: <strong>Novemby Ardiansyah Putra Lingga</strong></td>
+					<td style="border: 1px solid #000; padding: 2px 6px;">: <strong><?= htmlspecialchars($lead_auditor_name ?? 'Novemby Ardiansyah Putra Lingga') ?></strong></td>
 				</tr>
 				<tr>
 					<td style="background: #f8fafc; font-weight: bold; border: 1px solid #000; padding: 2px 6px;">Lingkup Audit</td>
@@ -885,7 +886,7 @@
 						Data Audit Kinerja <?= !empty($selected_pegawai) ? htmlspecialchars($selected_pegawai['nama']) : 'Karyawan' ?> (Tahun <?= $selected_year ?>)
 					</h5>
 					<?php if (!empty($selected_pegawai)): ?>
-						<span class="small text-muted"><i class="fas fa-briefcase"></i> Posisi: <strong><?= htmlspecialchars($selected_pegawai['posisi']) ?></strong> | Divisi: <strong><?= htmlspecialchars($selected_pegawai['divisi']) ?></strong></span>
+						<span class="small text-muted"><i class="fas fa-briefcase"></i> Posisi: <strong><?= htmlspecialchars($selected_pegawai['posisi']) ?></strong> | Divisi: <strong><?= htmlspecialchars($selected_pegawai['divisi']) ?></strong> | No. Surat: <span class="badge badge-info px-2 py-1 font-weight-bold" style="font-size: 8pt;"><?= htmlspecialchars($no_surat_audit ?? '') ?></span></span>
 					<?php endif; ?>
 				</div>
 				<div class="d-flex align-items-center" style="gap: 8px;">
@@ -1153,7 +1154,7 @@
 					</tbody>
 				</table>
 				<div style="display: flex; justify-content: space-between; font-size: 6.5pt; color: #666; margin-top: 3px; padding: 0 2px;">
-					<span><em>Dokumen ini merupakan rekaman mutu resmi Audit Internal PT Visi Yosindo Medikal dan bersifat Rahasia.</em></span>
+					<span><em>Lembar Hasil Audit (LHA) No. <?= htmlspecialchars($no_surat_audit ?? 'FM-VYM-AUD-01') ?> — Dokumen ini merupakan rekaman mutu resmi Audit Internal PT Visi Yosindo Medikal dan bersifat Rahasia.</em></span>
 					<span><em>Formulir FM-VYM-AUD-01 — Sistem Informasi Office (office.visiyosindo.id)</em></span>
 				</div>
 			</div>
