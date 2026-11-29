@@ -162,6 +162,26 @@ class Audit extends CI_Controller
         // Hak akses untuk menandatangani sebagai Head Divisi
         $can_sign_head = (isAdmin() || isEksekutif() || isKepalaDivisi() || in_array((string)$user_id, ['1', '744', '29', '69', '58', '771', '107', '75', '33']));
 
+        // Daftar kandidat pejabat penandatangan untuk dropdown di modal TTD Head
+        $kandidat_pimpinan = [];
+        $allowed_head_ids  = [1, 29, 33, 54, 58, 69, 75, 107, 744, 771];
+        $orig_debug = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+        $q_pimpinan = $this->db
+            ->select('pengguna_id, nama, jabatan')
+            ->where_in('pengguna_id', $allowed_head_ids)
+            ->where('status', 1)
+            ->where('is_active', 1)
+            ->order_by('nama', 'ASC')
+            ->get('pengguna');
+        $this->db->db_debug = $orig_debug;
+        if ($q_pimpinan && $q_pimpinan->num_rows() > 0) {
+            foreach ($q_pimpinan->result_array() as $p) {
+                $p['has_ttd'] = file_exists(FCPATH . 'uploads/file_karyawan/ttd/ttd_' . $p['pengguna_id'] . '.png');
+                $kandidat_pimpinan[] = $p;
+            }
+        }
+
         $page_data['switch']                = 'kepegawaian';
         $page_data['page_name']             = 'audit/v_audit_kinerja';
         $page_data['page_title']            = 'Audit Kinerja Karyawan';
@@ -198,6 +218,8 @@ class Audit extends CI_Controller
         $page_data['has_head_ttd']          = $has_head_ttd;
         $page_data['head_date']             = $head_date;
         $page_data['can_sign_head']         = $can_sign_head;
+        $page_data['kandidat_pimpinan']     = $kandidat_pimpinan;
+        $page_data['allowed_head_ids']      = $allowed_head_ids;
 
         $this->load->view('index', $page_data);
     }
@@ -626,22 +648,36 @@ class Audit extends CI_Controller
             return;
         }
 
-        $year = (int)($this->input->post('year') ?: 2026);
+        $year       = (int)($this->input->post('year') ?: 2026);
         $pegawai_id = (int)$this->input->post('pegawai_id');
-        $catatan = $this->input->post('catatan_head', TRUE);
+        $catatan    = $this->input->post('catatan_head', TRUE);
+
+        // Pejabat yang dipilih oleh pengguna dari dropdown
+        $selected_head_id   = (int)$this->input->post('selected_head_id');
+        $selected_head_name = $this->input->post('selected_head_name', TRUE);
 
         if (empty($pegawai_id) || empty($year)) {
             echo json_encode(['status' => 'error', 'message' => 'Parameter pegawai atau tahun tidak valid.']);
             return;
         }
 
+        // Validasi: selected_head_id harus dalam whitelist yang diizinkan
+        $allowed_head_ids = [1, 29, 33, 54, 58, 69, 75, 107, 744, 771];
+        if ($selected_head_id > 0 && !in_array($selected_head_id, $allowed_head_ids)) {
+            echo json_encode(['status' => 'error', 'message' => 'Pejabat penandatangan yang dipilih tidak valid atau tidak memiliki hak tanda tangan.']);
+            return;
+        }
+
+        // Gunakan selected_head_id/name jika dipilih, fallback ke akun yang sedang login
+        $final_head_id   = $selected_head_id > 0 ? $selected_head_id : (int)$user_id;
+        $final_head_name = !empty(trim($selected_head_name)) ? trim($selected_head_name) : sessNama();
+
         $now = date('Y-m-d H:i:s');
-        $head_name = sessNama();
 
         $ok = $this->md_audit_system->saveAuditKinerjaApproval($year, $pegawai_id, [
             'status_head'    => 'Disetujui',
-            'head_user_id'   => $user_id,
-            'head_user_name' => $head_name,
+            'head_user_id'   => $final_head_id,
+            'head_user_name' => $final_head_name,
             'head_signed_at' => $now,
             'head_catatan'   => $catatan
         ]);
@@ -650,10 +686,10 @@ class Audit extends CI_Controller
             echo json_encode([
                 'status'         => 'success',
                 'message'        => 'Lembar audit berhasil ditandatangani dan disetujui secara digital.',
-                'head_user_name' => $head_name,
-                'head_user_id'   => $user_id,
+                'head_user_name' => $final_head_name,
+                'head_user_id'   => $final_head_id,
                 'head_signed_at' => date('d / m / Y', strtotime($now)),
-                'ttd_url'        => base_url('uploads/file_karyawan/ttd/ttd_' . $user_id . '.png')
+                'ttd_url'        => base_url('uploads/file_karyawan/ttd/ttd_' . $final_head_id . '.png')
             ]);
         } else {
             echo json_encode(['status' => 'error', 'message' => 'Gagal menyimpan tanda tangan digital Head Divisi.']);
