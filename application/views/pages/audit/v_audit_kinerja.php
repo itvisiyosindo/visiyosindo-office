@@ -830,6 +830,33 @@
 						<textarea name="implementasi" id="kinerjaInputImplementasi" class="form-control" rows="4" placeholder="Uraian realisasi nyata pelaksanaan jobdesk..."></textarea>
 					</div>
 
+					<!-- Respons / Bukti Validasi dari Auditee (jika ada temuan) -->
+					<div id="cardValidasiAuditee" class="card p-3 mb-3 border bg-white" style="display: none; border-left: 4px solid #8b5cf6 !important;">
+						<div class="d-flex justify-content-between align-items-center mb-1">
+							<label class="font-weight-bold text-dark mb-0">
+								<i class="fas fa-shield-alt mr-1" style="color: #8b5cf6;"></i> Tindak Lanjut / Bukti Validasi Auditee
+							</label>
+							<span id="badgeStatusValidasi" class="badge badge-info px-2 py-1">Menunggu Verifikasi</span>
+						</div>
+						<div class="small text-muted mb-2" id="textSubmittedAt"></div>
+						<div class="mb-2" id="boxLinkValidasi">
+							<a href="#" id="linkValidasiAuditee" target="_blank" class="btn btn-xs btn-primary font-weight-bold">
+								<i class="fas fa-external-link-alt mr-1"></i> Buka Link Bukti dari Auditee
+							</a>
+						</div>
+						<div class="small bg-light p-2 rounded border mb-2" id="textCatatanAuditee" style="display: none;">
+							<strong>Keterangan Auditee:</strong> <span id="contentCatatanAuditee"></span>
+						</div>
+						<div class="d-flex align-items-center mt-2" style="gap: 8px;">
+							<button type="button" class="btn btn-xs btn-success font-weight-bold" onclick="acceptValidasiAuditee();">
+								<i class="fas fa-check-circle mr-1"></i> Terima Validasi (Ubah ke Sesuai)
+							</button>
+							<button type="button" class="btn btn-xs btn-outline-danger font-weight-bold" onclick="rejectValidasiAuditee();">
+								<i class="fas fa-times-circle mr-1"></i> Tolak Validasi (Minta Revisi)
+							</button>
+						</div>
+					</div>
+
 					<!-- Form Verifikasi Auditor -->
 					<div class="card p-3 border bg-white" style="border-left: 4px solid #f59e0b !important;">
 						<h6 class="font-weight-bold text-warning mb-2" style="color: #b45309 !important;">
@@ -921,7 +948,94 @@
 			syncInfo.textContent = '';
 		}
 
+		// Ambil data validasi dari auditee (jika pernah submit temuan)
+		const cardVal = document.getElementById('cardValidasiAuditee');
+		if (cardVal) {
+			cardVal.style.display = 'none';
+			fetch('<?= base_url('audit/get_validasi_item') ?>?item_id=' + encodeURIComponent(row.id) + '&year=' + encodeURIComponent(row.year || '<?= $selected_year ?>'))
+				.then(r => r.json())
+				.then(res => {
+					if (res && res.success && res.validasi) {
+						const v = res.validasi;
+						cardVal.style.display = 'block';
+						document.getElementById('badgeStatusValidasi').textContent = v.status_validasi || 'Menunggu Verifikasi';
+						document.getElementById('textSubmittedAt').textContent = v.submitted_at ? ('Dikirim pada: ' + v.submitted_at) : '';
+
+						const linkEl = document.getElementById('linkValidasiAuditee');
+						if (v.link_validasi) {
+							linkEl.href = v.link_validasi;
+							document.getElementById('boxLinkValidasi').style.display = 'block';
+						} else {
+							document.getElementById('boxLinkValidasi').style.display = 'none';
+						}
+
+						const catBox = document.getElementById('textCatatanAuditee');
+						if (v.catatan_auditee) {
+							catBox.style.display = 'block';
+							document.getElementById('contentCatatanAuditee').textContent = v.catatan_auditee;
+						} else {
+							catBox.style.display = 'none';
+						}
+					}
+				})
+				.catch(() => {});
+		}
+
 		$('#modalAuditKinerja').modal('show');
+	}
+
+	function acceptValidasiAuditee() {
+		document.getElementById('kinerjaSelectStatus').value = 'Terverifikasi / Sesuai';
+		const catatan = document.getElementById('kinerjaInputCatatan');
+		if (catatan && !catatan.value.includes('[Validasi auditee diterima]')) {
+			catatan.value = (catatan.value ? catatan.value + '\n' : '') + '[Validasi auditee diterima]';
+		}
+
+		const fd = new FormData();
+		fd.append('item_id', document.getElementById('kinerjaItemId').value);
+		fd.append('year', document.getElementById('kinerjaYear').value);
+		fd.append('status_reverifikasi', 'Diterima Auditor');
+		fd.append('catatan_reverifikasi', 'Bukti validasi auditee telah diverifikasi dan diterima.');
+		fetch('<?= base_url('audit/save_reverifikasi') ?>', { method: 'POST', body: fd });
+
+		if (typeof Swal !== 'undefined') {
+			Swal.fire({
+				icon: 'success',
+				title: 'Status Diubah ke Terverifikasi',
+				text: 'Status hasil audit telah diubah ke "Terverifikasi / Sesuai". Klik "Simpan Audit & Dokumen" untuk menyimpan final.',
+				timer: 2500,
+				showConfirmButton: false
+			});
+		} else {
+			alert('Status hasil audit telah diubah ke Terverifikasi / Sesuai. Silakan klik Simpan Audit & Dokumen.');
+		}
+	}
+
+	function rejectValidasiAuditee() {
+		document.getElementById('kinerjaSelectStatus').value = 'Temuan / Tidak Sesuai';
+		const catatan = document.getElementById('kinerjaInputCatatan');
+		if (catatan && !catatan.value.includes('[Perlu revisi bukti validasi]')) {
+			catatan.value = (catatan.value ? catatan.value + '\n' : '') + '[Perlu revisi bukti validasi]';
+		}
+
+		const fd = new FormData();
+		fd.append('item_id', document.getElementById('kinerjaItemId').value);
+		fd.append('year', document.getElementById('kinerjaYear').value);
+		fd.append('status_reverifikasi', 'Ditolak Auditor');
+		fd.append('catatan_reverifikasi', 'Bukti validasi ditolak / masih belum memenuhi kriteria.');
+		fetch('<?= base_url('audit/save_reverifikasi') ?>', { method: 'POST', body: fd });
+
+		if (typeof Swal !== 'undefined') {
+			Swal.fire({
+				icon: 'warning',
+				title: 'Validasi Ditolak',
+				text: 'Status validasi ditolak. Masukkan catatan temuan dan klik Simpan Audit & Dokumen.',
+				timer: 2500,
+				showConfirmButton: false
+			});
+		} else {
+			alert('Validasi auditee ditolak. Silakan tambahkan catatan dan klik Simpan Audit & Dokumen.');
+		}
 	}
 
 	function fetchSyncForKinerjaModal() {

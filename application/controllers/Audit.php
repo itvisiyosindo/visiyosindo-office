@@ -432,4 +432,107 @@ class Audit extends CI_Controller
         $writer->save('php://output');
         exit;
     }
+
+    // ============================================================
+    // VALIDASI TEMUAN — Halaman untuk auditee merespons temuan
+    // ============================================================
+
+    /**
+     * Halaman validasi temuan untuk auditee.
+     * Semua karyawan bisa akses — hanya melihat temuan milik diri sendiri.
+     */
+    public function validasi_temuan()
+    {
+        $user_id = sessPenggunaId();
+        if (!$user_id) { redirect(base_url('login')); return; }
+
+        $year = (int)($this->input->get('tahun') ?: date('Y'));
+
+        $result = $this->md_audit_system->getTemuanForAuditee($user_id, $year);
+
+        $page_data = [
+            'page_title'   => 'Validasi Temuan Audit Kinerja',
+            'page_name'    => 'audit/v_validasi_temuan',
+            'current_year' => $year,
+            'pegawai'      => $result['pegawai'],
+            'items'        => $result['data'],
+            'total'        => $result['total'],
+        ];
+
+        $this->load->view('includes_head', $page_data);
+        $this->load->view('includes_aside_kepegawaian', $page_data);
+        $this->load->view('pages/audit/v_validasi_temuan', $page_data);
+        $this->load->view('includes_foot');
+    }
+
+    /**
+     * AJAX: Auditee submit link validasi untuk satu item temuan.
+     */
+    public function save_validasi_auditee()
+    {
+        header('Content-Type: application/json');
+        $user_id = sessPenggunaId();
+        if (!$user_id) { echo json_encode(['success' => false, 'message' => 'Tidak terautentikasi.']); return; }
+
+        $item_id  = $this->input->post('item_id');
+        $year     = (int)$this->input->post('year');
+        $payload  = [
+            'link_validasi'   => $this->input->post('link_validasi'),
+            'catatan_auditee' => $this->input->post('catatan_auditee'),
+        ];
+
+        if (empty($item_id) || !$year) {
+            echo json_encode(['success' => false, 'message' => 'Data tidak lengkap.']); return;
+        }
+
+        $result = $this->md_audit_system->saveValidasiAuditee($user_id, $item_id, $year, $payload);
+        echo json_encode($result);
+    }
+
+    /**
+     * AJAX: Auditor re-verifikasi (terima / tolak) validasi auditee.
+     * Hanya auditor yang boleh akses.
+     */
+    public function save_reverifikasi()
+    {
+        header('Content-Type: application/json');
+        $user_id = (string)sessPenggunaId();
+        $isAllowed = (isAdmin() || isHrd() || isEksekutif() || isKepalaDivisi() || in_array($user_id, ['1','744','29','69','58','33','23','54','107']));
+        if (!$isAllowed) { echo json_encode(['success' => false, 'message' => 'Akses ditolak.']); return; }
+
+        $item_id  = $this->input->post('item_id');
+        $year     = (int)$this->input->post('year');
+        $payload  = [
+            'status_reverifikasi'  => $this->input->post('status_reverifikasi'),
+            'catatan_reverifikasi' => $this->input->post('catatan_reverifikasi'),
+        ];
+
+        if (empty($item_id) || !$year) {
+            echo json_encode(['success' => false, 'message' => 'Data tidak lengkap.']); return;
+        }
+
+        // Ambil nama auditor
+        $auditor_name = '';
+        $qu = @$this->db->select('nama')->where('pengguna_id', $user_id)->get('pengguna');
+        if ($qu && $qu->num_rows() > 0) $auditor_name = $qu->row()->nama;
+
+        $result = $this->md_audit_system->saveReverifikasiAuditor($item_id, $year, $user_id, $auditor_name, $payload);
+        echo json_encode($result);
+    }
+
+    /**
+     * AJAX: Auditor ambil data validasi auditee untuk satu item (ditampilkan di modal audit kinerja).
+     */
+    public function get_validasi_item()
+    {
+        header('Content-Type: application/json');
+        $user_id = (string)sessPenggunaId();
+        $isAllowed = (isAdmin() || isHrd() || isEksekutif() || isKepalaDivisi() || in_array($user_id, ['1','744','29','69','58','33','23','54','107']));
+        if (!$isAllowed) { echo json_encode(['success' => false]); return; }
+
+        $item_id = $this->input->get('item_id');
+        $year    = (int)$this->input->get('year');
+        $data    = $this->md_audit_system->getValidasiByItemId($item_id, $year);
+        echo json_encode(['success' => true, 'validasi' => $data]);
+    }
 }
