@@ -1202,6 +1202,7 @@
 						<div class="font-weight-bold text-dark mt-1" id="kinerjaTextJobdesk">
 							Jobdesk text...
 						</div>
+						<div class="small text-muted mt-1 font-italic font-weight-normal" id="kinerjaTextDetailProyek"></div>
 					</div>
 
 					<!-- Sasaran Mutu & Target (Referensi Auditor) -->
@@ -1438,11 +1439,23 @@
 		document.getElementById('kinerjaBadgeDivisi').textContent = row.divisi;
 		document.getElementById('kinerjaTextPosisi').textContent = row.posisi;
 		document.getElementById('kinerjaTextJobdesk').textContent = row.jobdesk;
+		const elDetail = document.getElementById('kinerjaTextDetailProyek');
+		if (elDetail) {
+			elDetail.textContent = row.detail_proyek ? ('Proyek: ' + row.detail_proyek) : '';
+		}
 
 		// Sasaran Mutu referensi auditor
 		document.getElementById('kinerjaTextSasaranMutu').textContent = row.sasaran_mutu || '-';
 		document.getElementById('kinerjaTextIndikator').textContent = row.indikator_keberhasilan || '-';
-		document.getElementById('kinerjaTextTarget').textContent = row.metode_pengukuran ? ('Target: ' + row.metode_pengukuran) : '-';
+		
+		let targetText = '-';
+		if (row.metode_pengukuran) {
+			targetText = 'Target: ' + row.metode_pengukuran;
+			if (row.keterangan) targetText += ' (' + row.keterangan + ')';
+		} else if (row.keterangan) {
+			targetText = 'Target: ' + row.keterangan;
+		}
+		document.getElementById('kinerjaTextTarget').textContent = targetText;
 
 		document.getElementById('kinerjaInputLink').value = row.link_dokumen || '';
 		document.getElementById('kinerjaInputImplementasi').value = row.implementasi || '';

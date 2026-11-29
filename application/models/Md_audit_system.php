@@ -1047,11 +1047,16 @@ class Md_audit_system extends CI_Model
             $orig = $this->db->db_debug;
             $this->db->db_debug = FALSE;
 
-            // Bersihkan record di database yang sasaran_mutu-nya kosong agar tidak menimpa data master template
+            // Bersihkan record di database yang sasaran_mutu-nya kosong ATAU record lama GA yang berisi teks laporan mingguan agar tidak menimpa data master template
             @$this->db->where('year', $year)
                 ->group_start()
                     ->where('sasaran_mutu', '')
                     ->or_where('sasaran_mutu IS NULL', null, false)
+                    ->or_group_start()
+                        ->where('item_id >=', 'SM_HRGA_17')
+                        ->where('item_id <=', 'SM_HRGA_33')
+                        ->where("implementasi LIKE '%[Realisasi Laporan Mingguan%'", null, false)
+                    ->group_end()
                 ->group_end()
                 ->delete('sasaran_mutu_records');
 
@@ -1097,18 +1102,47 @@ class Md_audit_system extends CI_Model
         $userId = sessPenggunaId();
         $userName = sessNama();
 
+        // Ambil data dasar dari master template agar field tidak kosong
+        $master = $this->getMasterTemplate($year);
+        $baseItem = [];
+        foreach ($master as $m) {
+            if ($m['id'] === $itemId) {
+                $baseItem = $m;
+                break;
+            }
+        }
+
+        // Ambil data existing dari database jika ada
+        $existing = null;
+        if ($this->hasTable('sasaran_mutu_records')) {
+            $orig = $this->db->db_debug;
+            $this->db->db_debug = FALSE;
+            $existing = @$this->db->get_where('sasaran_mutu_records', ['year' => $year, 'item_id' => $itemId])->row_array();
+            $this->db->db_debug = $orig;
+        }
+
+        $getField = function($key) use ($payload, $existing, $baseItem) {
+            if (isset($payload[$key]) && trim((string)$payload[$key]) !== '') {
+                return $payload[$key];
+            }
+            if (!empty($existing[$key])) {
+                return $existing[$key];
+            }
+            return isset($baseItem[$key]) ? $baseItem[$key] : '';
+        };
+
         $record = [
             'year'                   => $year,
             'item_id'                => $itemId,
-            'divisi'                 => isset($payload['divisi']) ? $payload['divisi'] : '',
-            'posisi'                 => isset($payload['posisi']) ? $payload['posisi'] : '',
-            'jobdesk'                => isset($payload['jobdesk']) ? $payload['jobdesk'] : '',
-            'detail_proyek'          => isset($payload['detail_proyek']) ? $payload['detail_proyek'] : '',
-            'implementasi'           => isset($payload['implementasi']) ? $payload['implementasi'] : '',
-            'sasaran_mutu'           => isset($payload['sasaran_mutu']) ? $payload['sasaran_mutu'] : '',
-            'metode_pengukuran'      => isset($payload['metode_pengukuran']) ? $payload['metode_pengukuran'] : '',
-            'indikator_keberhasilan' => isset($payload['indikator_keberhasilan']) ? $payload['indikator_keberhasilan'] : '',
-            'keterangan'             => isset($payload['keterangan']) ? $payload['keterangan'] : '',
+            'divisi'                 => $getField('divisi'),
+            'posisi'                 => $getField('posisi'),
+            'jobdesk'                => $getField('jobdesk'),
+            'detail_proyek'          => $getField('detail_proyek'),
+            'implementasi'           => $getField('implementasi'),
+            'sasaran_mutu'           => $getField('sasaran_mutu'),
+            'metode_pengukuran'      => $getField('metode_pengukuran'),
+            'indikator_keberhasilan' => $getField('indikator_keberhasilan'),
+            'keterangan'             => $getField('keterangan'),
             'updated_by'             => $userId,
             'updated_by_name'        => $userName,
             'updated_at'             => $now
