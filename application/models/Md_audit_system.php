@@ -2997,9 +2997,28 @@ class Md_audit_system extends CI_Model
 
         $targetUser = null;
 
-        // 1. Jika ada userPenggunaId, cari id_divisi user tersebut
+        // 0. Prioritas Utama: Cari atasan langsung dari kolom id_atasan karyawan di tabel pengguna
         if (!empty($userPenggunaId)) {
-            $userRow = @$this->db->select('id_divisi, jabatan')->where('pengguna_id', (int)$userPenggunaId)->get('pengguna')->row();
+            $userRow = @$this->db->select('id_atasan, id_divisi, jabatan')
+                ->where('pengguna_id', (int)$userPenggunaId)
+                ->get('pengguna')->row();
+            if ($userRow && !empty($userRow->id_atasan) && (int)$userRow->id_atasan > 0) {
+                $atasan = @$this->db->select('pengguna_id, nama, jabatan')
+                    ->where('pengguna_id', (int)$userRow->id_atasan)
+                    ->where('status', 1)
+                    ->where('is_active', 1)
+                    ->get('pengguna')->row();
+                if ($atasan) {
+                    $targetUser = $atasan;
+                }
+            }
+        }
+
+        // 1. Jika belum ketemu, cari pengguna di divisi yang sama dengan hirarki = 2 (Kepala Divisi)
+        if (!$targetUser && !empty($userPenggunaId)) {
+            if (empty($userRow)) {
+                $userRow = @$this->db->select('id_divisi, jabatan')->where('pengguna_id', (int)$userPenggunaId)->get('pengguna')->row();
+            }
             if ($userRow && !empty($userRow->id_divisi)) {
                 // Cari pengguna di divisi yang sama dengan hirarki = 2 (Kepala Divisi)
                 $head = @$this->db->select('pengguna_id, nama, jabatan')

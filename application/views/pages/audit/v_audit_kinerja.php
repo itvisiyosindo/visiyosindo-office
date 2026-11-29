@@ -843,16 +843,16 @@
 					</div>
 					<div>
 						<div class="font-weight-bold <?= $is_head_signed ? 'text-success' : 'text-dark' ?>" id="titleHeadApprovalStatus" style="font-size: 13px;">
-							<?= $is_head_signed ? 'Lembar Audit Kinerja Telah Disetujui Head Divisi' : 'Persetujuan & Tanda Tangan Head Divisi' ?>
+							<?= $is_head_signed ? 'Lembar Audit Kinerja Telah Disetujui Atasan / Head Divisi' : 'Persetujuan & Tanda Tangan Atasan / Head Divisi' ?>
 						</div>
 						<div class="small text-muted" id="textHeadApprovalDesc">
 							<?php if ($is_head_signed): ?>
-								Ditandatangani secara digital oleh <strong class="text-dark"><?= htmlspecialchars($head_name) ?></strong> pada <span class="text-dark"><?= $head_date ?></span>
+								Ditandatangani secara digital oleh <strong class="text-dark"><?= htmlspecialchars($head_name) ?></strong> (<?= htmlspecialchars($head_jabatan) ?>) pada <span class="text-dark"><?= $head_date ?></span>
 								<?php if (!empty($approval_head['head_catatan'])): ?>
 									&bull; <em>Catatan: <?= htmlspecialchars($approval_head['head_catatan']) ?></em>
 								<?php endif; ?>
 							<?php else: ?>
-								Status: <span class="badge badge-warning px-2 py-1">Menunggu Persetujuan Head</span> &bull; Kepala Divisi terkait: <strong><?= htmlspecialchars($head_name !== '( ..................................................... )' ? $head_name : $head_jabatan) ?></strong>
+								Status: <span class="badge badge-warning px-2 py-1">Menunggu Persetujuan Atasan</span> &bull; Atasan Langsung terkait: <strong><?= htmlspecialchars($head_name !== '( ..................................................... )' ? $head_name . ' (' . $head_jabatan . ')' : $head_jabatan) ?></strong>
 							<?php endif; ?>
 						</div>
 					</div>
@@ -1040,7 +1040,7 @@
 						<tr style="background: #f1f5f9;">
 							<th style="width: 33.33%; border: 1px solid #000; padding: 4px; font-weight: bold;">Yang Diaudit (Auditee)</th>
 							<th style="width: 33.33%; border: 1px solid #000; padding: 4px; font-weight: bold;">Lead Auditor Internal</th>
-							<th style="width: 33.33%; border: 1px solid #000; padding: 4px; font-weight: bold;">Disetujui / Mengetahui (Head Divisi)</th>
+							<th style="width: 33.33%; border: 1px solid #000; padding: 4px; font-weight: bold;">Disetujui / Mengetahui (Atasan / Head Divisi)</th>
 						</tr>
 					</thead>
 					<tbody>
@@ -1085,25 +1085,19 @@
 								<div style="font-size: 6.5pt; color: #555; margin-top: 2px;">Tgl: <?= date('d / m / Y') ?></div>
 							</td>
 
-							<!-- 3. Head Divisi -->
+							<!-- 3. Head Divisi / Atasan Langsung -->
 							<td style="height: 72px; border: 1px solid #000; vertical-align: bottom; padding: 4px 6px;">
 								<div style="font-size: 6.5pt; color: #555; margin-bottom: 2px;">Tanda Tangan &amp; Cap:</div>
 								<div class="ttd-box-container" style="min-height: 44px; display: flex; align-items: center; justify-content: center;">
-									<?php if ($is_head_signed && !empty($head_ttd)): ?>
+									<?php if (!empty($head_ttd) && $has_head_ttd): ?>
 										<img src="<?= base_url($head_ttd) ?>" 
 											 class="ttd-stamp-img" 
 											 id="imgTtdHead" 
-											 alt="TTD Head Divisi" 
+											 alt="TTD Atasan / Head Divisi" 
 											 style="max-height: 44px; max-width: 110px; object-fit: contain; margin: 0 auto; display: block;" 
 											 onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='block';">
 										<div class="ttd-manual-blank" id="blankTtdHead" style="height: 40px; display: none;"></div>
 									<?php else: ?>
-										<img src="<?= !empty($head_ttd) ? base_url($head_ttd) : '' ?>" 
-											 class="ttd-stamp-img" 
-											 id="imgTtdHead" 
-											 alt="TTD Head Divisi" 
-											 style="max-height: 44px; max-width: 110px; object-fit: contain; margin: 0 auto; display: none;" 
-											 onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='block';">
 										<div class="ttd-manual-blank" id="blankTtdHead" style="height: 40px; display: block;"></div>
 									<?php endif; ?>
 								</div>
@@ -1794,12 +1788,21 @@
 		}
 	}
 
+	const defaultHeadSignerId = '<?= !empty($default_head_id) ? $default_head_id : '' ?>';
+
 	function openModalSignHead() {
-		// Reset dropdown & preview setiap kali modal dibuka
+		// Set otomatis ke atasan langsung karyawan jika ada di dropdown
 		const sel = document.getElementById('selectHeadSigner');
-		if (sel) sel.value = '';
-		const preview = document.getElementById('previewSignerBox');
-		if (preview) preview.style.display = 'none';
+		if (sel) {
+			if (defaultHeadSignerId && sel.querySelector('option[value="' + defaultHeadSignerId + '"]')) {
+				sel.value = defaultHeadSignerId;
+				onHeadSignerChange(defaultHeadSignerId);
+			} else {
+				sel.value = '';
+				const preview = document.getElementById('previewSignerBox');
+				if (preview) preview.style.display = 'none';
+			}
+		}
 		$('#modalSignHead').modal('show');
 	}
 
@@ -1905,6 +1908,10 @@
 
 				const nameHead = document.getElementById('textTtdHeadName');
 				if (nameHead) nameHead.textContent = res.head_user_name;
+				if (res.head_user_jabatan) {
+					const jabHead = document.getElementById('textTtdHeadJabatan');
+					if (jabHead) jabHead.textContent = res.head_user_jabatan;
+				}
 				const dateHead = document.getElementById('textTtdHeadDate');
 				if (dateHead) dateHead.textContent = 'Tgl: ' + res.head_signed_at;
 
