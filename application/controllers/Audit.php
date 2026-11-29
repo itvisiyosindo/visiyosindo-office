@@ -616,8 +616,13 @@ class Audit extends CI_Controller
         $item_id  = $this->input->post('item_id');
         $year     = (int)$this->input->post('year');
         $payload  = [
-            'link_validasi'   => $this->input->post('link_validasi'),
-            'catatan_auditee' => $this->input->post('catatan_auditee'),
+            'link_validasi'        => $this->input->post('link_validasi'),
+            'catatan_auditee'      => $this->input->post('catatan_auditee'),
+            'akar_masalah'         => $this->input->post('akar_masalah'),
+            'tindakan_koreksi'     => $this->input->post('tindakan_koreksi'),
+            'tindakan_preventif'   => $this->input->post('tindakan_preventif'),
+            'target_selesai'       => $this->input->post('target_selesai'),
+            'pic_penanggung_jawab' => $this->input->post('pic_penanggung_jawab'),
         ];
 
         if (empty($item_id) || !$year) {
