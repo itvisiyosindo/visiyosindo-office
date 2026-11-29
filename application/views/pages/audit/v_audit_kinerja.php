@@ -694,12 +694,17 @@
 		<div class="print-header">
 			<table style="width: 100%; border: 1.5px solid #000; border-collapse: collapse; margin-bottom: 6px;">
 				<tr>
-					<td style="width: 25%; border: 1px solid #000; text-align: center; vertical-align: middle; padding: 6px 10px;">
-						<div style="font-weight: 900; font-size: 11pt; letter-spacing: 0.5px; color: #002b49;">PT VISI YOSINDO MEDIKAL</div>
-						<div style="font-size: 6.5pt; color: #333; margin-top: 1px;">Medical Equipment &amp; Laboratory Supplier</div>
-						<div style="font-size: 6pt; color: #666;">Jl. Teuku Umar No. 123, Padang - Sumatera Barat</div>
+					<td style="width: 28%; border: 1px solid #000; text-align: left; vertical-align: middle; padding: 4px 8px;">
+						<div style="display: flex; align-items: center; justify-content: center; gap: 8px;">
+							<img src="<?= base_url('assets/img/logo_vym.png') ?>" alt="Logo VYM" style="height: 46px; width: 46px; object-fit: contain; flex-shrink: 0;">
+							<div>
+								<div style="font-weight: 900; font-size: 9.5pt; letter-spacing: 0.2px; color: #002b49; line-height: 1.15;">PT VISI YOSINDO MEDIKAL</div>
+								<div style="font-size: 6.5pt; color: #333; margin-top: 2px; font-weight: 600;">Medical &amp; Laboratory Supplier</div>
+								<div style="font-size: 5.5pt; color: #666;">Distributor Resmi Alat Kesehatan</div>
+							</div>
+						</div>
 					</td>
-					<td style="width: 50%; border: 1px solid #000; text-align: center; vertical-align: middle; padding: 6px 10px;">
+					<td style="width: 47%; border: 1px solid #000; text-align: center; vertical-align: middle; padding: 6px 10px;">
 						<div style="font-weight: 800; font-size: 10.5pt; text-transform: uppercase; letter-spacing: 0.5px;">LEMBAR KERJA AUDIT KINERJA INTERNAL</div>
 						<div style="font-size: 8.5pt; font-weight: bold; margin-top: 2px;">PERIODE AUDIT TAHUN <?= $selected_year ?></div>
 						<div style="font-size: 7pt; color: #555; margin-top: 2px;">Sistem Manajemen Mutu &amp; Pengendalian Kinerja Karyawan</div>
@@ -741,8 +746,9 @@
 		<div class="card border-0 shadow-sm" style="border-radius: 10px;">
 			<div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
 				<div>
-					<h5 class="mb-0 font-weight-bold text-dark">
-						<i class="fas fa-clipboard-check text-primary mr-1"></i> Data Audit Kinerja <?= !empty($selected_pegawai) ? htmlspecialchars($selected_pegawai['nama']) : 'Karyawan' ?> (Tahun <?= $selected_year ?>)
+					<h5 class="mb-0 font-weight-bold text-dark d-flex align-items-center">
+						<img src="<?= base_url('assets/img/logo_vym.png') ?>" alt="Logo" style="height: 22px; width: auto; margin-right: 8px;" class="d-none d-sm-inline">
+						Data Audit Kinerja <?= !empty($selected_pegawai) ? htmlspecialchars($selected_pegawai['nama']) : 'Karyawan' ?> (Tahun <?= $selected_year ?>)
 					</h5>
 					<?php if (!empty($selected_pegawai)): ?>
 						<span class="small text-muted"><i class="fas fa-briefcase"></i> Posisi: <strong><?= htmlspecialchars($selected_pegawai['posisi']) ?></strong> | Divisi: <strong><?= htmlspecialchars($selected_pegawai['divisi']) ?></strong></span>
