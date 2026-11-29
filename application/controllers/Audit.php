@@ -102,6 +102,66 @@ class Audit extends CI_Controller
             $this->db->db_debug = $orig_db_debug;
         }
 
+        // --- Data Tanda Tangan Digital (TTD Tempel) 3 Pihak ---
+        // 1. Yang Diaudit (Auditee)
+        $auditee_ttd = null;
+        $has_auditee_ttd = false;
+        if (!empty($selectedPegawai)) {
+            $auditee_ttd = 'uploads/file_karyawan/ttd/ttd_' . $selectedPegawai['pengguna_id'] . '.png';
+            $has_auditee_ttd = file_exists(FCPATH . $auditee_ttd);
+        }
+
+        // 2. Lead Auditor Internal (Novemby Ardiansyah Putra Lingga - ID 58/771/current)
+        $lead_auditor_name = 'Novemby Ardiansyah Putra Lingga';
+        $lead_auditor_pos  = 'Lead Auditor & General Affair';
+        $auditor_ttd = null;
+        $has_auditor_ttd = false;
+        $auditor_candidates = array_unique([58, 771, (int)$user_id]);
+        foreach ($auditor_candidates as $aid) {
+            $check_path = 'uploads/file_karyawan/ttd/ttd_' . $aid . '.png';
+            if (file_exists(FCPATH . $check_path)) {
+                $auditor_ttd = $check_path;
+                $has_auditor_ttd = true;
+                break;
+            }
+        }
+        if (!$auditor_ttd) {
+            // Default path untuk live server
+            $auditor_ttd = 'uploads/file_karyawan/ttd/ttd_58.png';
+            $has_auditor_ttd = file_exists(FCPATH . $auditor_ttd);
+        }
+
+        // 3. Disetujui / Mengetahui (Head Divisi)
+        $head_info = null;
+        $approval_head = null;
+        $is_head_signed = false;
+        $head_ttd = null;
+        $has_head_ttd = false;
+        $head_name = '( ..................................................... )';
+        $head_jabatan = 'Kepala Divisi ' . ($selectedPegawai['divisi'] ?? ($divisi !== 'all' ? $divisi : ''));
+        $head_date = date('d / m / Y');
+
+        if (!empty($selectedPegawai)) {
+            $head_info = $this->md_audit_system->getHeadDivisiInfo($selectedPegawai['divisi'], $selectedPegawai['pengguna_id']);
+            $approval_head = $this->md_audit_system->getAuditKinerjaApproval($year, $selectedPegawai['pengguna_id']);
+
+            if ($approval_head && $approval_head['status_head'] === 'Disetujui') {
+                $is_head_signed = true;
+                $head_name = $approval_head['head_user_name'];
+                $head_date = !empty($approval_head['head_signed_at']) ? date('d / m / Y', strtotime($approval_head['head_signed_at'])) : date('d / m / Y');
+                $head_ttd = 'uploads/file_karyawan/ttd/ttd_' . $approval_head['head_user_id'] . '.png';
+                $has_head_ttd = file_exists(FCPATH . $head_ttd);
+            } else if (!empty($head_info['nama'])) {
+                $head_name = $head_info['nama'];
+                $head_jabatan = $head_info['jabatan'];
+                $head_ttd = $head_info['ttd_file'];
+                $has_head_ttd = $head_info['has_ttd'];
+            }
+        }
+
+        // Hak akses untuk menandatangani sebagai Head Divisi
+        $can_sign_head = (isAdmin() || isEksekutif() || isKepalaDivisi() || in_array((string)$user_id, ['1', '744', '29', '69', '58', '771', '107', '75', '33']));
+
         $page_data['switch']                = 'kepegawaian';
         $page_data['page_name']             = 'audit/v_audit_kinerja';
         $page_data['page_title']            = 'Audit Kinerja Karyawan';
@@ -121,6 +181,23 @@ class Audit extends CI_Controller
         $page_data['current_user_name']     = sessNama();
         $page_data['current_user_id']       = sessPenggunaId();
         $page_data['user_jabatan']          = $user_jabatan;
+
+        // Data TTD Tempel Digital
+        $page_data['auditee_ttd']           = $auditee_ttd;
+        $page_data['has_auditee_ttd']       = $has_auditee_ttd;
+        $page_data['lead_auditor_name']     = $lead_auditor_name;
+        $page_data['lead_auditor_pos']      = $lead_auditor_pos;
+        $page_data['auditor_ttd']           = $auditor_ttd;
+        $page_data['has_auditor_ttd']       = $has_auditor_ttd;
+        $page_data['head_info']             = $head_info;
+        $page_data['approval_head']         = $approval_head;
+        $page_data['is_head_signed']        = $is_head_signed;
+        $page_data['head_name']             = $head_name;
+        $page_data['head_jabatan']          = $head_jabatan;
+        $page_data['head_ttd']              = $head_ttd;
+        $page_data['has_head_ttd']          = $has_head_ttd;
+        $page_data['head_date']             = $head_date;
+        $page_data['can_sign_head']         = $can_sign_head;
 
         $this->load->view('index', $page_data);
     }
@@ -532,5 +609,85 @@ class Audit extends CI_Controller
         $year    = (int)$this->input->get('year');
         $data    = $this->md_audit_system->getValidasiByItemId($item_id, $year);
         echo json_encode(['success' => true, 'validasi' => $data]);
+    }
+
+    /**
+     * AJAX: Simpan Persetujuan / TTD Digital Head Divisi pada Lembar Audit Kinerja Karyawan
+     */
+    public function save_approval_head()
+    {
+        header('Content-Type: application/json');
+        grantAccessFor('all');
+
+        $user_id = (string)sessPenggunaId();
+        $isAllowed = (isAdmin() || isEksekutif() || isKepalaDivisi() || in_array($user_id, ['1','744','29','69','58','771','107','75','33']));
+        if (!$isAllowed) {
+            echo json_encode(['status' => 'error', 'message' => 'Anda tidak memiliki hak akses untuk menandatangani lembar audit ini.']);
+            return;
+        }
+
+        $year = (int)($this->input->post('year') ?: 2026);
+        $pegawai_id = (int)$this->input->post('pegawai_id');
+        $catatan = $this->input->post('catatan_head', TRUE);
+
+        if (empty($pegawai_id) || empty($year)) {
+            echo json_encode(['status' => 'error', 'message' => 'Parameter pegawai atau tahun tidak valid.']);
+            return;
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $head_name = sessNama();
+
+        $ok = $this->md_audit_system->saveAuditKinerjaApproval($year, $pegawai_id, [
+            'status_head'    => 'Disetujui',
+            'head_user_id'   => $user_id,
+            'head_user_name' => $head_name,
+            'head_signed_at' => $now,
+            'head_catatan'   => $catatan
+        ]);
+
+        if ($ok) {
+            echo json_encode([
+                'status'         => 'success',
+                'message'        => 'Lembar audit berhasil ditandatangani dan disetujui secara digital.',
+                'head_user_name' => $head_name,
+                'head_user_id'   => $user_id,
+                'head_signed_at' => date('d / m / Y', strtotime($now)),
+                'ttd_url'        => base_url('uploads/file_karyawan/ttd/ttd_' . $user_id . '.png')
+            ]);
+        } else {
+            echo json_encode(['status' => 'error', 'message' => 'Gagal menyimpan tanda tangan digital Head Divisi.']);
+        }
+    }
+
+    /**
+     * AJAX: Batalkan Persetujuan / TTD Digital Head Divisi
+     */
+    public function batal_approval_head()
+    {
+        header('Content-Type: application/json');
+        grantAccessFor('all');
+
+        $user_id = (string)sessPenggunaId();
+        $isAllowed = (isAdmin() || isEksekutif() || isKepalaDivisi() || in_array($user_id, ['1','744','29','69','58','771','107','75','33']));
+        if (!$isAllowed) {
+            echo json_encode(['status' => 'error', 'message' => 'Anda tidak memiliki hak akses untuk membatalkan persetujuan ini.']);
+            return;
+        }
+
+        $year = (int)($this->input->post('year') ?: 2026);
+        $pegawai_id = (int)$this->input->post('pegawai_id');
+
+        if (empty($pegawai_id) || empty($year)) {
+            echo json_encode(['status' => 'error', 'message' => 'Parameter tidak valid.']);
+            return;
+        }
+
+        $ok = $this->md_audit_system->deleteAuditKinerjaApproval($year, $pegawai_id);
+        if ($ok) {
+            echo json_encode(['status' => 'success', 'message' => 'Persetujuan TTD Head Divisi berhasil dibatalkan.']);
+        } else {
+            echo json_encode(['status' => 'error', 'message' => 'Gagal membatalkan persetujuan.']);
+        }
     }
 }

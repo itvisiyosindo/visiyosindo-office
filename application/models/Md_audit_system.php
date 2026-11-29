@@ -72,7 +72,7 @@ class Md_audit_system extends CI_Model
         self::$tablesInitialized = true;
 
         // Jika tabel sudah ada di DB, tidak perlu jalankan CREATE TABLE lagi (menghemat metadata locks)
-        if ($this->hasTable('sasaran_mutu_records') && $this->hasTable('audit_kinerja_records') && $this->hasTable('audit_keuangan_records')) {
+        if ($this->hasTable('sasaran_mutu_records') && $this->hasTable('audit_kinerja_records') && $this->hasTable('audit_keuangan_records') && $this->hasTable('audit_kinerja_approval')) {
             $this->ensureAuditKeuanganColumns();
             return;
         }
@@ -131,6 +131,22 @@ class Md_audit_system extends CI_Model
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8;");
         } else {
             $this->ensureAuditKeuanganColumns();
+        }
+
+        if (!$this->hasTable('audit_kinerja_approval')) {
+            @$this->db->query("CREATE TABLE IF NOT EXISTS audit_kinerja_approval (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                year INT NOT NULL,
+                pengguna_id INT NOT NULL,
+                status_head VARCHAR(30) DEFAULT 'Menunggu TTD',
+                head_user_id INT,
+                head_user_name VARCHAR(150),
+                head_signed_at DATETIME,
+                head_catatan TEXT,
+                created_at DATETIME,
+                updated_at DATETIME,
+                UNIQUE KEY uq_year_user (year, pengguna_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8;");
         }
 
         $this->db->db_debug = $orig;
@@ -2879,5 +2895,171 @@ class Md_audit_system extends CI_Model
         $this->db->db_debug = $orig;
         if ($q && $q->num_rows() > 0) return $q->row_array();
         return null;
+    }
+
+    /**
+     * Ambil data approval / TTD Head Divisi lembar audit kinerja per karyawan per tahun
+     */
+    public function getAuditKinerjaApproval($year, $penggunaId)
+    {
+        if (!$this->hasTable('audit_kinerja_approval') || empty($penggunaId)) {
+            return null;
+        }
+
+        $orig = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+        $q = @$this->db->get_where('audit_kinerja_approval', [
+            'year'        => (int)$year,
+            'pengguna_id' => (int)$penggunaId
+        ]);
+        $this->db->db_debug = $orig;
+
+        if ($q && $q->num_rows() > 0) {
+            return $q->row_array();
+        }
+        return null;
+    }
+
+    /**
+     * Simpan persetujuan / TTD digital Head Divisi untuk lembar audit kinerja karyawan
+     */
+    public function saveAuditKinerjaApproval($year, $penggunaId, $data = [])
+    {
+        if (!$this->hasTable('audit_kinerja_approval')) {
+            $this->initTables();
+        }
+
+        $orig = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+
+        $now = date('Y-m-d H:i:s');
+        $exist = @$this->db->get_where('audit_kinerja_approval', [
+            'year'        => (int)$year,
+            'pengguna_id' => (int)$penggunaId
+        ])->row();
+
+        $record = [
+            'year'           => (int)$year,
+            'pengguna_id'    => (int)$penggunaId,
+            'status_head'    => isset($data['status_head']) ? $data['status_head'] : 'Disetujui',
+            'head_user_id'   => isset($data['head_user_id']) ? (int)$data['head_user_id'] : (int)sessPenggunaId(),
+            'head_user_name' => isset($data['head_user_name']) ? $data['head_user_name'] : sessNama(),
+            'head_signed_at' => isset($data['head_signed_at']) ? $data['head_signed_at'] : $now,
+            'head_catatan'   => isset($data['head_catatan']) ? $data['head_catatan'] : '',
+            'updated_at'     => $now
+        ];
+
+        if ($exist) {
+            $ok = @$this->db->where('id', $exist->id)->update('audit_kinerja_approval', $record);
+        } else {
+            $record['created_at'] = $now;
+            $ok = @$this->db->insert('audit_kinerja_approval', $record);
+        }
+
+        $this->db->db_debug = $orig;
+        return $ok ? true : false;
+    }
+
+    /**
+     * Batalkan persetujuan / TTD Head Divisi
+     */
+    public function deleteAuditKinerjaApproval($year, $penggunaId)
+    {
+        if (!$this->hasTable('audit_kinerja_approval')) {
+            return true;
+        }
+        $orig = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+        $ok = @$this->db->where('year', (int)$year)->where('pengguna_id', (int)$penggunaId)->delete('audit_kinerja_approval');
+        $this->db->db_debug = $orig;
+        return $ok ? true : false;
+    }
+
+    /**
+     * Cari informasi kandidat Head Divisi untuk divisi atau karyawan tertentu
+     */
+    public function getHeadDivisiInfo($divisiName, $userPenggunaId = null)
+    {
+        $info = [
+            'pengguna_id' => null,
+            'nama'        => '',
+            'jabatan'     => 'Kepala Divisi ' . $divisiName,
+            'ttd_file'    => null,
+            'has_ttd'     => false,
+        ];
+
+        if (!$this->db->conn_id) {
+            return $info;
+        }
+
+        $orig = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+
+        $targetUser = null;
+
+        // 1. Jika ada userPenggunaId, cari id_divisi user tersebut
+        if (!empty($userPenggunaId)) {
+            $userRow = @$this->db->select('id_divisi, jabatan')->where('pengguna_id', (int)$userPenggunaId)->get('pengguna')->row();
+            if ($userRow && !empty($userRow->id_divisi)) {
+                // Cari pengguna di divisi yang sama dengan hirarki = 2 (Kepala Divisi)
+                $head = @$this->db->select('pengguna_id, nama, jabatan')
+                    ->where('id_divisi', $userRow->id_divisi)
+                    ->where('hirarki', '2')
+                    ->where('status', 1)
+                    ->where('is_active', 1)
+                    ->order_by('pengguna_id', 'ASC')
+                    ->get('pengguna')->row();
+                if ($head) {
+                    $targetUser = $head;
+                }
+            }
+        }
+
+        // 2. Jika belum ketemu, cari berdasarkan nama divisi di tabel divisi
+        if (!$targetUser && !empty($divisiName)) {
+            $divRow = @$this->db->like('nama', $divisiName)->get('divisi')->row();
+            if ($divRow) {
+                $head = @$this->db->select('pengguna_id, nama, jabatan')
+                    ->where('id_divisi', $divRow->id_divisi)
+                    ->where('hirarki', '2')
+                    ->where('status', 1)
+                    ->where('is_active', 1)
+                    ->order_by('pengguna_id', 'ASC')
+                    ->get('pengguna')->row();
+                if ($head) {
+                    $targetUser = $head;
+                }
+            }
+        }
+
+        // 3. Jika belum ketemu, cari pengguna dengan kata kunci 'Head of' atau 'Kepala' sesuai divisi
+        if (!$targetUser && !empty($divisiName)) {
+            $head = @$this->db->select('pengguna_id, nama, jabatan')
+                ->group_start()
+                    ->like('jabatan', 'Head of ' . $divisiName)
+                    ->or_like('jabatan', 'Head ' . $divisiName)
+                    ->or_like('jabatan', 'Kepala Divisi ' . $divisiName)
+                    ->or_like('jabatan', 'Manager ' . $divisiName)
+                ->group_end()
+                ->where('status', 1)
+                ->where('is_active', 1)
+                ->order_by('pengguna_id', 'ASC')
+                ->get('pengguna')->row();
+            if ($head) {
+                $targetUser = $head;
+            }
+        }
+
+        if ($targetUser) {
+            $info['pengguna_id'] = $targetUser->pengguna_id;
+            $info['nama']        = $targetUser->nama;
+            $info['jabatan']     = !empty($targetUser->jabatan) ? $targetUser->jabatan : ('Kepala Divisi ' . $divisiName);
+            $ttdFile = 'uploads/file_karyawan/ttd/ttd_' . $targetUser->pengguna_id . '.png';
+            $info['ttd_file']    = $ttdFile;
+            $info['has_ttd']     = file_exists(FCPATH . $ttdFile);
+        }
+
+        $this->db->db_debug = $orig;
+        return $info;
     }
 }

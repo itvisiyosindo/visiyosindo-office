@@ -217,9 +217,40 @@
 			margin-top: 8px !important;
 			page-break-inside: avoid !important;
 		}
+		/* TTD Tempel Digital saat cetak */
+		.ttd-stamp-img {
+			display: block !important;
+			max-height: 44px !important;
+			max-width: 110px !important;
+			object-fit: contain !important;
+			margin: 0 auto !important;
+			-webkit-print-color-adjust: exact !important;
+			print-color-adjust: exact !important;
+		}
+		body.hide-ttd-digital .ttd-stamp-img {
+			display: none !important;
+		}
+		body.hide-ttd-digital .ttd-manual-blank {
+			display: block !important;
+			height: 42px !important;
+		}
 	}
 	/* Sembunyikan elemen khusus cetak saat tampil web */
 	.print-header, .print-footer, .print-doc-text { display: none; }
+	.ttd-stamp-img {
+		max-height: 46px;
+		max-width: 120px;
+		object-fit: contain;
+		margin: 0 auto;
+		display: block;
+	}
+	body.hide-ttd-digital .ttd-stamp-img {
+		display: none !important;
+	}
+	body.hide-ttd-digital .ttd-manual-blank {
+		display: block !important;
+		height: 42px !important;
+	}
 	.col-checklist-audit {
 		text-align: center;
 		vertical-align: middle !important;
@@ -802,6 +833,44 @@
 			</table>
 		</div>
 
+		<?php if (!empty($selected_pegawai)): ?>
+		<!-- Banner Status Persetujuan & TTD Head Divisi -->
+		<div class="card mb-3 no-print" id="cardApprovalHeadStatus" style="border-radius: 10px; border: 1px <?= $is_head_signed ? 'solid #86efac; background: #f0fdf4;' : 'dashed #cbd5e1; background: #f8fafc;' ?>;">
+			<div class="card-body py-2 px-3 d-flex align-items-center justify-content-between flex-wrap" style="gap: 10px;">
+				<div class="d-flex align-items-center">
+					<div class="mr-3 <?= $is_head_signed ? 'text-success' : 'text-warning' ?>" id="iconHeadApprovalStatus">
+						<i class="fas <?= $is_head_signed ? 'fa-check-circle fa-2x' : 'fa-file-signature fa-2x' ?>"></i>
+					</div>
+					<div>
+						<div class="font-weight-bold <?= $is_head_signed ? 'text-success' : 'text-dark' ?>" id="titleHeadApprovalStatus" style="font-size: 13px;">
+							<?= $is_head_signed ? 'Lembar Audit Kinerja Telah Disetujui Head Divisi' : 'Persetujuan & Tanda Tangan Head Divisi' ?>
+						</div>
+						<div class="small text-muted" id="textHeadApprovalDesc">
+							<?php if ($is_head_signed): ?>
+								Ditandatangani secara digital oleh <strong class="text-dark"><?= htmlspecialchars($head_name) ?></strong> pada <span class="text-dark"><?= $head_date ?></span>
+								<?php if (!empty($approval_head['head_catatan'])): ?>
+									&bull; <em>Catatan: <?= htmlspecialchars($approval_head['head_catatan']) ?></em>
+								<?php endif; ?>
+							<?php else: ?>
+								Status: <span class="badge badge-warning px-2 py-1">Menunggu Persetujuan Head</span> &bull; Kepala Divisi terkait: <strong><?= htmlspecialchars($head_name !== '( ..................................................... )' ? $head_name : $head_jabatan) ?></strong>
+							<?php endif; ?>
+						</div>
+					</div>
+				</div>
+				<div>
+					<?php if ($can_sign_head): ?>
+						<button type="button" class="btn btn-sm btn-primary font-weight-bold shadow-sm" id="btnOpenSignHead" onclick="openModalSignHead()" style="<?= $is_head_signed ? 'display: none;' : '' ?>">
+							<i class="fas fa-signature mr-1"></i> Tanda Tangani Hasil Audit (Head Divisi)
+						</button>
+						<button type="button" class="btn btn-xs btn-outline-danger" id="btnBatalSignHead" onclick="batalSignHead(<?= $selected_pegawai['pengguna_id'] ?>)" style="<?= $is_head_signed ? '' : 'display: none;' ?>">
+							<i class="fas fa-undo mr-1"></i> Batalkan TTD Head
+						</button>
+					<?php endif; ?>
+				</div>
+			</div>
+		</div>
+		<?php endif; ?>
+
 		<div class="card border-0 shadow-sm" style="border-radius: 10px;">
 			<div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
 				<div>
@@ -814,6 +883,12 @@
 					<?php endif; ?>
 				</div>
 				<div class="d-flex align-items-center" style="gap: 8px;">
+					<div class="custom-control custom-switch d-inline-block mr-1 no-print" style="vertical-align: middle;">
+						<input type="checkbox" class="custom-control-input" id="toggleTtdDigital" checked onchange="toggleDigitalSignature(this.checked)">
+						<label class="custom-control-label small font-weight-bold text-dark cursor-pointer" for="toggleTtdDigital" title="Centang untuk menyematkan tanda tangan digital otomatis pada lembar hasil audit, atau uncheck jika ingin mencetak lembar kosong untuk tanda tangan basah">
+							<i class="fas fa-signature text-primary mr-1"></i> TTD Digital Tempel
+						</label>
+					</div>
 					<a href="<?= base_url('audit/export_excel?tahun=' . $selected_year . '&divisi=' . urlencode($selected_div) . '&posisi=' . urlencode($selected_pos) . (!empty($selected_pegawai_id) ? '&pegawai_id=' . urlencode($selected_pegawai_id) : '')) ?>" class="btn btn-sm btn-success font-weight-bold shadow-sm">
 						<i class="fas fa-file-excel mr-1"></i> Unduh Excel (.xlsx)
 					</a>
@@ -970,29 +1045,75 @@
 					</thead>
 					<tbody>
 						<tr>
-							<td style="height: 65px; border: 1px solid #000; vertical-align: bottom; padding: 4px 6px;">
-								<div style="font-size: 6.5pt; color: #777; margin-bottom: 2px;">Tanda Tangan:</div>
+							<!-- 1. Auditee -->
+							<td style="height: 72px; border: 1px solid #000; vertical-align: bottom; padding: 4px 6px;">
+								<div style="font-size: 6.5pt; color: #555; margin-bottom: 2px;">Tanda Tangan:</div>
+								<div class="ttd-box-container" style="min-height: 44px; display: flex; align-items: center; justify-content: center;">
+									<?php if (!empty($selected_pegawai)): ?>
+										<img src="<?= base_url('uploads/file_karyawan/ttd/ttd_' . $selected_pegawai['pengguna_id'] . '.png') ?>" 
+											 class="ttd-stamp-img" 
+											 alt="TTD Auditee" 
+											 style="max-height: 44px; max-width: 110px; object-fit: contain; margin: 0 auto; display: block;" 
+											 onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='block';">
+										<div class="ttd-manual-blank" style="height: 40px; display: none;"></div>
+									<?php else: ?>
+										<div class="ttd-manual-blank" style="height: 40px; display: block;"></div>
+									<?php endif; ?>
+								</div>
 								<div style="font-weight: bold; text-decoration: underline; font-size: 8pt;">
 									<?= !empty($selected_pegawai) ? htmlspecialchars($selected_pegawai['nama']) : '( ..................................................... )' ?>
 								</div>
 								<div style="font-size: 7pt; color: #333; margin-top: 1px;">
 									<?= !empty($selected_pegawai) ? htmlspecialchars($selected_pegawai['posisi']) : 'Karyawan / Auditee' ?>
 								</div>
-								<div style="font-size: 6.5pt; color: #555; margin-top: 2px;">Tgl: _____ / _____ / 2026</div>
+								<div style="font-size: 6.5pt; color: #555; margin-top: 2px;">Tgl: <?= date('d / m / Y') ?></div>
 							</td>
-							<td style="height: 65px; border: 1px solid #000; vertical-align: bottom; padding: 4px 6px;">
-								<div style="font-size: 6.5pt; color: #777; margin-bottom: 2px;">Tanda Tangan:</div>
-								<div style="font-weight: bold; text-decoration: underline; font-size: 8pt;">Novemby Ardiansyah Putra Lingga</div>
-								<div style="font-size: 7pt; color: #333; margin-top: 1px;">Lead Auditor &amp; General Affair</div>
-								<div style="font-size: 6.5pt; color: #555; margin-top: 2px;">Tgl: _____ / _____ / 2026</div>
-							</td>
-							<td style="height: 65px; border: 1px solid #000; vertical-align: bottom; padding: 4px 6px;">
-								<div style="font-size: 6.5pt; color: #777; margin-bottom: 2px;">Tanda Tangan &amp; Cap:</div>
-								<div style="font-weight: bold; text-decoration: underline; font-size: 8pt;">( ..................................................... )</div>
-								<div style="font-size: 7pt; color: #333; margin-top: 1px;">
-									Kepala Divisi <?= htmlspecialchars(!empty($selected_pegawai) ? $selected_pegawai['divisi'] : ($selected_div !== 'all' ? $selected_div : '')) ?>
+
+							<!-- 2. Lead Auditor -->
+							<td style="height: 72px; border: 1px solid #000; vertical-align: bottom; padding: 4px 6px;">
+								<div style="font-size: 6.5pt; color: #555; margin-bottom: 2px;">Tanda Tangan:</div>
+								<div class="ttd-box-container" style="min-height: 44px; display: flex; align-items: center; justify-content: center;">
+									<img src="<?= base_url($auditor_ttd) ?>" 
+										 class="ttd-stamp-img" 
+										 alt="TTD Lead Auditor" 
+										 style="max-height: 44px; max-width: 110px; object-fit: contain; margin: 0 auto; display: block;" 
+										 onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='block';">
+									<div class="ttd-manual-blank" style="height: 40px; display: none;"></div>
 								</div>
-								<div style="font-size: 6.5pt; color: #555; margin-top: 2px;">Tgl: _____ / _____ / 2026</div>
+								<div style="font-weight: bold; text-decoration: underline; font-size: 8pt;"><?= htmlspecialchars($lead_auditor_name) ?></div>
+								<div style="font-size: 7pt; color: #333; margin-top: 1px;"><?= htmlspecialchars($lead_auditor_pos) ?></div>
+								<div style="font-size: 6.5pt; color: #555; margin-top: 2px;">Tgl: <?= date('d / m / Y') ?></div>
+							</td>
+
+							<!-- 3. Head Divisi -->
+							<td style="height: 72px; border: 1px solid #000; vertical-align: bottom; padding: 4px 6px;">
+								<div style="font-size: 6.5pt; color: #555; margin-bottom: 2px;">Tanda Tangan &amp; Cap:</div>
+								<div class="ttd-box-container" style="min-height: 44px; display: flex; align-items: center; justify-content: center;">
+									<?php if ($is_head_signed && !empty($head_ttd)): ?>
+										<img src="<?= base_url($head_ttd) ?>" 
+											 class="ttd-stamp-img" 
+											 id="imgTtdHead" 
+											 alt="TTD Head Divisi" 
+											 style="max-height: 44px; max-width: 110px; object-fit: contain; margin: 0 auto; display: block;" 
+											 onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='block';">
+										<div class="ttd-manual-blank" id="blankTtdHead" style="height: 40px; display: none;"></div>
+									<?php else: ?>
+										<img src="<?= !empty($head_ttd) ? base_url($head_ttd) : '' ?>" 
+											 class="ttd-stamp-img" 
+											 id="imgTtdHead" 
+											 alt="TTD Head Divisi" 
+											 style="max-height: 44px; max-width: 110px; object-fit: contain; margin: 0 auto; display: none;" 
+											 onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='block';">
+										<div class="ttd-manual-blank" id="blankTtdHead" style="height: 40px; display: block;"></div>
+									<?php endif; ?>
+								</div>
+								<div style="font-weight: bold; text-decoration: underline; font-size: 8pt;" id="textTtdHeadName">
+									<?= htmlspecialchars($head_name) ?>
+								</div>
+								<div style="font-size: 7pt; color: #333; margin-top: 1px;" id="textTtdHeadJabatan">
+									<?= htmlspecialchars($head_jabatan) ?>
+								</div>
+								<div style="font-size: 6.5pt; color: #555; margin-top: 2px;" id="textTtdHeadDate">Tgl: <?= $head_date ?></div>
 							</td>
 						</tr>
 					</tbody>
@@ -1126,6 +1247,89 @@
 					</button>
 					<button type="submit" id="btnSubmitKinerja" class="btn btn-primary btn-sm font-weight-bold px-4">
 						<i class="fas fa-save mr-1"></i> Simpan Audit & Dokumen
+					</button>
+				</div>
+			</form>
+		</div>
+	</div>
+</div>
+
+<!-- Modal Persetujuan & TTD Digital Head Divisi -->
+<div class="modal fade" id="modalSignHead" tabindex="-1" role="dialog" aria-labelledby="modalSignHeadLabel" aria-hidden="true">
+	<div class="modal-dialog" role="document">
+		<div class="modal-content" style="border-radius: 12px; overflow: hidden;">
+			<div class="modal-header bg-primary text-white">
+				<h5 class="modal-title font-weight-bold" id="modalSignHeadLabel">
+					<i class="fas fa-signature mr-2"></i> Tanda Tangan &amp; Persetujuan Head Divisi
+				</h5>
+				<button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<form id="formSignHead" onsubmit="submitSignHead(event)">
+				<div class="modal-body bg-light">
+					<input type="hidden" name="pegawai_id" id="signHeadPegawaiId" value="<?= !empty($selected_pegawai) ? htmlspecialchars($selected_pegawai['pengguna_id']) : '' ?>">
+					<input type="hidden" name="year" id="signHeadYear" value="<?= $selected_year ?>">
+
+					<div class="card p-3 mb-3 border bg-white shadow-sm">
+						<div class="small text-muted text-uppercase font-weight-bold mb-2">Informasi Lembar Audit Karyawan</div>
+						<table class="table table-sm table-borderless mb-0" style="font-size: 12px;">
+							<tr>
+								<td style="width: 130px;" class="font-weight-bold text-secondary">Karyawan (Auditee)</td>
+								<td class="font-weight-bold text-dark">: <?= !empty($selected_pegawai) ? htmlspecialchars($selected_pegawai['nama']) : '-' ?></td>
+							</tr>
+							<tr>
+								<td class="font-weight-bold text-secondary">Posisi / Divisi</td>
+								<td>: <?= !empty($selected_pegawai) ? htmlspecialchars($selected_pegawai['posisi']) . ' (' . htmlspecialchars($selected_pegawai['divisi']) . ')' : '-' ?></td>
+							</tr>
+							<tr>
+								<td class="font-weight-bold text-secondary">Tahun Evaluasi</td>
+								<td>: <?= $selected_year ?></td>
+							</tr>
+							<tr>
+								<td class="font-weight-bold text-secondary">Lead Auditor</td>
+								<td>: <?= htmlspecialchars($lead_auditor_name) ?></td>
+							</tr>
+						</table>
+					</div>
+
+					<!-- Preview TTD Digital Pengguna yang Sedang Login -->
+					<div class="card p-3 mb-3 border bg-white shadow-sm text-center">
+						<label class="font-weight-bold text-dark mb-1 d-block">
+							<i class="fas fa-stamp text-primary mr-1"></i> Preview Tanda Tangan Digital Anda
+						</label>
+						<p class="small text-muted mb-2">
+							Tanda tangan digital Anda akan otomatis disematkan pada lembar hasil audit resmi karyawan ini.
+						</p>
+						<div class="p-2 border rounded bg-light d-flex align-items-center justify-content-center" style="min-height: 70px;">
+							<img src="<?= base_url('uploads/file_karyawan/ttd/ttd_' . sessPenggunaId() . '.png') ?>" 
+								 alt="TTD Head" 
+								 style="max-height: 60px; max-width: 160px; object-fit: contain;"
+								 onerror="this.style.display='none'; document.getElementById('noTtdWarning').style.display='block';">
+							<div id="noTtdWarning" class="text-danger small font-weight-bold" style="display: none;">
+								<i class="fas fa-exclamation-circle mr-1"></i> File TTD digital akun Anda belum terupload di sistem. TTD manual garis bawah akan tetap tercetak.
+							</div>
+						</div>
+						<div class="font-weight-bold text-dark mt-2" style="font-size: 13px;">
+							<?= htmlspecialchars(sessNama()) ?>
+						</div>
+						<div class="small text-muted">
+							<?= !empty($user_jabatan) ? htmlspecialchars($user_jabatan) : 'Kepala Divisi / Manajemen' ?>
+						</div>
+					</div>
+
+					<div class="form-group mb-0">
+						<label class="font-weight-bold small text-dark">Catatan / Arahan Head Divisi (Opsional):</label>
+						<textarea name="catatan_head" id="inputCatatanHead" class="form-control" rows="2" placeholder="Catatan evaluasi, saran perbaikan, atau instruksi tindak lanjut..."></textarea>
+					</div>
+				</div>
+
+				<div class="modal-footer bg-white border-top">
+					<button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">
+						<i class="fas fa-times mr-1"></i> Batal
+					</button>
+					<button type="submit" id="btnSubmitSignHead" class="btn btn-primary btn-sm font-weight-bold px-3">
+						<i class="fas fa-check-circle mr-1"></i> Setujui &amp; Tanda Tangani Digital
 					</button>
 				</div>
 			</form>
@@ -1565,5 +1769,129 @@
 			.replace(/>/g, "&gt;")
 			.replace(/"/g, "&quot;")
 			.replace(/'/g, "&#039;");
+	}
+
+	function toggleDigitalSignature(enable) {
+		if (enable) {
+			document.body.classList.remove('hide-ttd-digital');
+		} else {
+			document.body.classList.add('hide-ttd-digital');
+		}
+	}
+
+	function openModalSignHead() {
+		$('#modalSignHead').modal('show');
+	}
+
+	function submitSignHead(e) {
+		e.preventDefault();
+		const btn = document.getElementById('btnSubmitSignHead');
+		const origText = btn.innerHTML;
+		btn.disabled = true;
+		btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Menyimpan TTD...';
+
+		const form = document.getElementById('formSignHead');
+		const fd = new FormData(form);
+
+		fetch('<?= base_url('audit/save_approval_head') ?>', {
+			method: 'POST',
+			body: fd
+		})
+		.then(res => res.json())
+		.then(res => {
+			btn.disabled = false;
+			btn.innerHTML = origText;
+
+			if (res.status === 'success') {
+				$('#modalSignHead').modal('hide');
+
+				// Update banner status
+				const cardStatus = document.getElementById('cardApprovalHeadStatus');
+				if (cardStatus) {
+					cardStatus.style.border = '1px solid #86efac';
+					cardStatus.style.background = '#f0fdf4';
+				}
+				const iconStatus = document.getElementById('iconHeadApprovalStatus');
+				if (iconStatus) {
+					iconStatus.className = 'mr-3 text-success';
+					iconStatus.innerHTML = '<i class="fas fa-check-circle fa-2x"></i>';
+				}
+				const titleStatus = document.getElementById('titleHeadApprovalStatus');
+				if (titleStatus) {
+					titleStatus.className = 'font-weight-bold text-success';
+					titleStatus.textContent = 'Lembar Audit Kinerja Telah Disetujui Head Divisi';
+				}
+				const descStatus = document.getElementById('textHeadApprovalDesc');
+				if (descStatus) {
+					descStatus.innerHTML = 'Ditandatangani secara digital oleh <strong class="text-dark">' + escapeHtml(res.head_user_name) + '</strong> pada <span class="text-dark">' + res.head_signed_at + '</span>';
+				}
+
+				const btnOpen = document.getElementById('btnOpenSignHead');
+				if (btnOpen) btnOpen.style.display = 'none';
+				const btnBatal = document.getElementById('btnBatalSignHead');
+				if (btnBatal) btnBatal.style.display = 'inline-block';
+
+				// Update signature area at print-footer
+				const imgHead = document.getElementById('imgTtdHead');
+				if (imgHead) {
+					imgHead.src = res.ttd_url;
+					imgHead.style.display = 'block';
+				}
+				const blankHead = document.getElementById('blankTtdHead');
+				if (blankHead) blankHead.style.display = 'none';
+
+				const nameHead = document.getElementById('textTtdHeadName');
+				if (nameHead) nameHead.textContent = res.head_user_name;
+				const dateHead = document.getElementById('textTtdHeadDate');
+				if (dateHead) dateHead.textContent = 'Tgl: ' + res.head_signed_at;
+
+				if (typeof Swal !== 'undefined') {
+					Swal.fire({
+						icon: 'success',
+						title: 'Tanda Tangan Berhasil Disematkan',
+						text: res.message,
+						timer: 2000,
+						showConfirmButton: false
+					});
+				} else {
+					alert(res.message);
+				}
+			} else {
+				if (typeof Swal !== 'undefined') {
+					Swal.fire({ icon: 'error', title: 'Gagal', text: res.message || 'Terjadi kesalahan sistem.' });
+				} else {
+					alert(res.message || 'Terjadi kesalahan');
+				}
+			}
+		})
+		.catch(err => {
+			btn.disabled = false;
+			btn.innerHTML = origText;
+			alert('Terjadi kesalahan jaringan.');
+		});
+	}
+
+	function batalSignHead(pegawaiId) {
+		if (!confirm('Apakah Anda yakin ingin membatalkan tanda tangan / persetujuan Head Divisi untuk karyawan ini?')) {
+			return;
+		}
+
+		const fd = new FormData();
+		fd.append('pegawai_id', pegawaiId);
+		fd.append('year', '<?= $selected_year ?>');
+
+		fetch('<?= base_url('audit/batal_approval_head') ?>', {
+			method: 'POST',
+			body: fd
+		})
+		.then(res => res.json())
+		.then(res => {
+			if (res.status === 'success') {
+				window.location.reload();
+			} else {
+				alert(res.message || 'Gagal membatalkan');
+			}
+		})
+		.catch(() => alert('Terjadi kesalahan jaringan'));
 	}
 </script>
