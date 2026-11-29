@@ -761,6 +761,9 @@
 						<a href="<?= base_url('audit/export_excel?tahun=' . $selected_year . '&divisi=' . urlencode($selected_div) . '&posisi=' . urlencode($selected_pos) . '&status=' . urlencode($selected_status ?? 'all') . (!empty($selected_pegawai_id) ? '&pegawai_id=' . urlencode($selected_pegawai_id) : '')) ?>" class="btn btn-sm btn-outline-success font-weight-bold" title="Unduh data audit kinerja dalam format Excel resmi">
 							<i class="fas fa-file-excel mr-1"></i> Export ke Excel (.xlsx)
 						</a>
+						<a href="<?= base_url('audit/capa?tahun=' . $selected_year) ?>" class="btn btn-sm btn-outline-danger">
+							<i class="fas fa-file-contract mr-1"></i> Lembar CAPA & NCR
+						</a>
 						<a href="<?= base_url('sasaran_mutu?tahun=' . $selected_year) ?>" class="btn btn-sm btn-outline-warning">
 							<i class="fas fa-bullseye mr-1"></i> Buka Sasaran Mutu
 						</a>

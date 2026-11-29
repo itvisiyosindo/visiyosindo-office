@@ -389,6 +389,12 @@
 									<span>Validasi Temuan</span>
 								</a>
 							</li>
+							<li class="<?= in_array($page_name, ['audit/v_capa_list', 'v_capa_list']) ? 'nav-active' : '' ?>">
+								<a class="nav-link" href="<?= base_url('audit/capa') ?>">
+									<i class="fas fa-file-contract text-danger mr-1" aria-hidden="true"></i>
+									<span>Lembar CAPA & NCR</span>
+								</a>
+							</li>
 						</ul>
 					</li>
 					<?php endif; ?>
@@ -399,6 +405,12 @@
 						<a class="nav-link" href="<?= base_url('audit/validasi_temuan') ?>">
 							<i class="fas fa-shield-alt text-warning" aria-hidden="true"></i>
 							<span>Validasi Temuan Audit</span>
+						</a>
+					</li>
+					<li class="<?= in_array($page_name, ['audit/v_capa_list', 'v_capa_list']) ? 'nav-active' : '' ?>">
+						<a class="nav-link" href="<?= base_url('audit/capa') ?>">
+							<i class="fas fa-file-contract text-danger" aria-hidden="true"></i>
+							<span>Lembar CAPA Saya</span>
 						</a>
 					</li>
 					<?php endif; ?>

@@ -72,7 +72,7 @@ class Md_audit_system extends CI_Model
         self::$tablesInitialized = true;
 
         // Jika tabel sudah ada di DB, tidak perlu jalankan CREATE TABLE lagi (menghemat metadata locks)
-        if ($this->hasTable('sasaran_mutu_records') && $this->hasTable('audit_kinerja_records') && $this->hasTable('audit_keuangan_records') && $this->hasTable('audit_kinerja_approval')) {
+        if ($this->hasTable('sasaran_mutu_records') && $this->hasTable('audit_kinerja_records') && $this->hasTable('audit_keuangan_records') && $this->hasTable('audit_kinerja_approval') && $this->hasTable('audit_temuan_validasi')) {
             $this->ensureAuditKeuanganColumns();
             return;
         }
@@ -155,6 +155,71 @@ class Md_audit_system extends CI_Model
     /**
      * Memastikan kolom jenis_surat & id_surat tersedia di tabel audit_keuangan_records
      */
+    /**
+     * Memastikan kolom-kolom standar CAPA ISO 9001:2015 tersedia pada tabel audit_temuan_validasi
+     */
+    public function ensureAuditCapaColumns()
+    {
+        if (!$this->hasTable("audit_temuan_validasi")) {
+            $this->db->query("CREATE TABLE IF NOT EXISTS audit_temuan_validasi (
+                id INT AUTO_INCREMENT PRIMARY KEY,
+                year INT NOT NULL,
+                item_id VARCHAR(100) NOT NULL,
+                nomor_capa VARCHAR(100) NULL,
+                pengguna_id INT NOT NULL,
+                link_validasi TEXT NULL,
+                catatan_auditee TEXT NULL,
+                status_validasi VARCHAR(50) DEFAULT 'Belum Direspons',
+                kategori_temuan VARCHAR(50) DEFAULT 'Minor NCR',
+                standar_klausul VARCHAR(150) NULL,
+                due_date DATE NULL,
+                akar_masalah TEXT NULL,
+                tindakan_koreksi TEXT NULL,
+                tindakan_preventif TEXT NULL,
+                target_selesai DATE NULL,
+                pic_penanggung_jawab VARCHAR(150) NULL,
+                submitted_at DATETIME NULL,
+                reverified_by INT NULL,
+                reverified_by_name VARCHAR(150) NULL,
+                reverified_at DATETIME NULL,
+                tanggal_verifikasi DATETIME NULL,
+                catatan_reverifikasi TEXT NULL,
+                status_capa VARCHAR(50) DEFAULT 'OPEN',
+                catatan_penutupan TEXT NULL,
+                created_at DATETIME NULL,
+                updated_at DATETIME NULL,
+                KEY idx_user_year (pengguna_id, year),
+                KEY idx_item (item_id)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8;");
+            return;
+        }
+
+        $fields = @$this->db->list_fields("audit_temuan_validasi");
+        if (is_array($fields)) {
+            $needed = [
+                "nomor_capa"           => "VARCHAR(100) NULL AFTER item_id",
+                "kategori_temuan"      => "VARCHAR(50) DEFAULT 'Minor NCR' AFTER status_validasi",
+                "standar_klausul"      => "VARCHAR(150) NULL AFTER kategori_temuan",
+                "due_date"             => "DATE NULL AFTER standar_klausul",
+                "akar_masalah"         => "TEXT NULL AFTER due_date",
+                "tindakan_koreksi"     => "TEXT NULL AFTER akar_masalah",
+                "tindakan_preventif"   => "TEXT NULL AFTER tindakan_koreksi",
+                "target_selesai"       => "DATE NULL AFTER tindakan_preventif",
+                "pic_penanggung_jawab" => "VARCHAR(150) NULL AFTER target_selesai",
+                "tanggal_verifikasi"   => "DATETIME NULL AFTER reverified_at",
+                "status_capa"          => "VARCHAR(50) DEFAULT 'OPEN' AFTER catatan_reverifikasi",
+                "catatan_penutupan"    => "TEXT NULL AFTER status_capa",
+                "created_at"           => "DATETIME NULL AFTER catatan_penutupan",
+                "updated_at"           => "DATETIME NULL AFTER created_at",
+            ];
+            foreach ($needed as $col => $sqlCol) {
+                if (!in_array($col, $fields)) {
+                    @$this->db->query("ALTER TABLE audit_temuan_validasi ADD COLUMN {$col} {$sqlCol}");
+                }
+            }
+        }
+    }
+
     private function ensureAuditKeuanganColumns()
     {
         if ($this->hasTable('audit_keuangan_records')) {
@@ -2822,6 +2887,18 @@ class Md_audit_system extends CI_Model
             $item['reverified_by_name']   = isset($v['reverified_by_name'])  ? $v['reverified_by_name']  : '';
             $item['reverified_at']        = isset($v['reverified_at'])       ? $v['reverified_at']       : '';
             $item['catatan_reverifikasi'] = isset($v['catatan_reverifikasi'])? $v['catatan_reverifikasi']: '';
+            // Data CAPA ISO 9001:2015
+            $item['nomor_capa']           = isset($v['nomor_capa'])           ? $v['nomor_capa']           : '';
+            $item['kategori_temuan']      = isset($v['kategori_temuan'])      ? $v['kategori_temuan']      : 'Minor NCR';
+            $item['standar_klausul']      = isset($v['standar_klausul'])      ? $v['standar_klausul']      : 'ISO 9001:2015';
+            $item['due_date']             = isset($v['due_date'])             ? $v['due_date']             : '';
+            $item['akar_masalah']         = isset($v['akar_masalah'])         ? $v['akar_masalah']         : '';
+            $item['tindakan_koreksi']     = isset($v['tindakan_koreksi'])     ? $v['tindakan_koreksi']     : '';
+            $item['tindakan_preventif']   = isset($v['tindakan_preventif'])   ? $v['tindakan_preventif']   : '';
+            $item['target_selesai']       = isset($v['target_selesai'])       ? $v['target_selesai']       : '';
+            $item['pic_penanggung_jawab'] = isset($v['pic_penanggung_jawab']) ? $v['pic_penanggung_jawab'] : (!empty($pegawai['nama']) ? $pegawai['nama'] : '');
+            $item['status_capa']          = isset($v['status_capa'])          ? $v['status_capa']          : 'OPEN';
+            $item['catatan_penutupan']    = isset($v['catatan_penutupan'])    ? $v['catatan_penutupan']    : '';
             $result[] = $item;
         }
 
