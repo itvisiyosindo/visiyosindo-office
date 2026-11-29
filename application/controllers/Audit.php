@@ -151,6 +151,12 @@ class Audit extends CI_Controller
                 $head_date = !empty($approval_head['head_signed_at']) ? date('d / m / Y', strtotime($approval_head['head_signed_at'])) : date('d / m / Y');
                 $head_ttd = 'uploads/file_karyawan/ttd/ttd_' . $approval_head['head_user_id'] . '.png';
                 $has_head_ttd = file_exists(FCPATH . $head_ttd);
+                if (!empty($approval_head['head_user_id'])) {
+                    $headRow = @$this->db->select('jabatan')->where('pengguna_id', (int)$approval_head['head_user_id'])->get('pengguna')->row();
+                    if ($headRow && !empty($headRow->jabatan)) {
+                        $head_jabatan = $headRow->jabatan;
+                    }
+                }
             } else if (!empty($head_info['nama'])) {
                 $head_name = $head_info['nama'];
                 $head_jabatan = $head_info['jabatan'];
@@ -159,14 +165,19 @@ class Audit extends CI_Controller
             }
         }
 
-        // Hak akses untuk menandatangani sebagai Head Divisi
-        $can_sign_head = (isAdmin() || isEksekutif() || isKepalaDivisi() || in_array((string)$user_id, ['1', '744', '29', '69', '58', '771', '107', '75', '33']));
-
-        // Daftar kandidat pejabat penandatangan untuk dropdown di modal TTD Head
+        // Daftar kandidat pejabat penandatangan untuk dropdown di modal TTD Head (dinamis dari DB)
         $kandidat_pimpinan = [];
-        $allowed_head_ids  = [1, 29, 33, 54, 58, 69, 75, 107, 744, 771];
+        $base_pimpinan_ids = [1, 23, 29, 33, 54, 55, 56, 58, 69, 75, 77, 94, 105, 106, 107, 743, 744, 747, 755, 769, 771];
         $orig_debug = $this->db->db_debug;
         $this->db->db_debug = FALSE;
+        $q_atasan_ids = $this->db->distinct()->select('id_atasan')->where('id_atasan >', 0)->get('pengguna');
+        if ($q_atasan_ids && $q_atasan_ids->num_rows() > 0) {
+            foreach ($q_atasan_ids->result_array() as $qa) {
+                if (!empty($qa['id_atasan'])) $base_pimpinan_ids[] = (int)$qa['id_atasan'];
+            }
+        }
+        $allowed_head_ids = array_values(array_unique($base_pimpinan_ids));
+
         $q_pimpinan = $this->db
             ->select('pengguna_id, nama, jabatan')
             ->where_in('pengguna_id', $allowed_head_ids)
@@ -181,6 +192,9 @@ class Audit extends CI_Controller
                 $kandidat_pimpinan[] = $p;
             }
         }
+
+        // Hak akses untuk menandatangani sebagai Head Divisi
+        $can_sign_head = (isAdmin() || isEksekutif() || isKepalaDivisi() || in_array((int)$user_id, $allowed_head_ids));
 
         $page_data['switch']                = 'kepegawaian';
         $page_data['page_name']             = 'audit/v_audit_kinerja';
@@ -220,6 +234,7 @@ class Audit extends CI_Controller
         $page_data['can_sign_head']         = $can_sign_head;
         $page_data['kandidat_pimpinan']     = $kandidat_pimpinan;
         $page_data['allowed_head_ids']      = $allowed_head_ids;
+        $page_data['default_head_id']       = !empty($head_info['pengguna_id']) ? $head_info['pengguna_id'] : '';
 
         $this->load->view('index', $page_data);
     }
@@ -641,8 +656,20 @@ class Audit extends CI_Controller
         header('Content-Type: application/json');
         grantAccessFor('all');
 
+        $base_pimpinan_ids = [1, 23, 29, 33, 54, 55, 56, 58, 69, 75, 77, 94, 105, 106, 107, 743, 744, 747, 755, 769, 771];
+        $orig_debug = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+        $q_atasan_ids = $this->db->distinct()->select('id_atasan')->where('id_atasan >', 0)->get('pengguna');
+        if ($q_atasan_ids && $q_atasan_ids->num_rows() > 0) {
+            foreach ($q_atasan_ids->result_array() as $qa) {
+                if (!empty($qa['id_atasan'])) $base_pimpinan_ids[] = (int)$qa['id_atasan'];
+            }
+        }
+        $allowed_head_ids = array_values(array_unique($base_pimpinan_ids));
+        $this->db->db_debug = $orig_debug;
+
         $user_id = (string)sessPenggunaId();
-        $isAllowed = (isAdmin() || isEksekutif() || isKepalaDivisi() || in_array($user_id, ['1','744','29','69','58','771','107','75','33']));
+        $isAllowed = (isAdmin() || isEksekutif() || isKepalaDivisi() || in_array((int)$user_id, $allowed_head_ids));
         if (!$isAllowed) {
             echo json_encode(['status' => 'error', 'message' => 'Anda tidak memiliki hak akses untuk menandatangani lembar audit ini.']);
             return;
@@ -662,7 +689,6 @@ class Audit extends CI_Controller
         }
 
         // Validasi: selected_head_id harus dalam whitelist yang diizinkan
-        $allowed_head_ids = [1, 29, 33, 54, 58, 69, 75, 107, 744, 771];
         if ($selected_head_id > 0 && !in_array($selected_head_id, $allowed_head_ids)) {
             echo json_encode(['status' => 'error', 'message' => 'Pejabat penandatangan yang dipilih tidak valid atau tidak memiliki hak tanda tangan.']);
             return;
@@ -671,6 +697,13 @@ class Audit extends CI_Controller
         // Gunakan selected_head_id/name jika dipilih, fallback ke akun yang sedang login
         $final_head_id   = $selected_head_id > 0 ? $selected_head_id : (int)$user_id;
         $final_head_name = !empty(trim($selected_head_name)) ? trim($selected_head_name) : sessNama();
+
+        // Cari jabatan pejabat yang menandatangani
+        $final_head_jabatan = 'Atasan / Head Divisi';
+        $headUserRow = @$this->db->select('jabatan')->where('pengguna_id', $final_head_id)->get('pengguna')->row();
+        if ($headUserRow && !empty($headUserRow->jabatan)) {
+            $final_head_jabatan = $headUserRow->jabatan;
+        }
 
         $now = date('Y-m-d H:i:s');
 
@@ -684,12 +717,13 @@ class Audit extends CI_Controller
 
         if ($ok) {
             echo json_encode([
-                'status'         => 'success',
-                'message'        => 'Lembar audit berhasil ditandatangani dan disetujui secara digital.',
-                'head_user_name' => $final_head_name,
-                'head_user_id'   => $final_head_id,
-                'head_signed_at' => date('d / m / Y', strtotime($now)),
-                'ttd_url'        => base_url('uploads/file_karyawan/ttd/ttd_' . $final_head_id . '.png')
+                'status'            => 'success',
+                'message'           => 'Lembar audit berhasil ditandatangani dan disetujui secara digital.',
+                'head_user_name'    => $final_head_name,
+                'head_user_id'      => $final_head_id,
+                'head_user_jabatan' => $final_head_jabatan,
+                'head_signed_at'    => date('d / m / Y', strtotime($now)),
+                'ttd_url'           => base_url('uploads/file_karyawan/ttd/ttd_' . $final_head_id . '.png')
             ]);
         } else {
             echo json_encode(['status' => 'error', 'message' => 'Gagal menyimpan tanda tangan digital Head Divisi.']);
@@ -705,7 +739,8 @@ class Audit extends CI_Controller
         grantAccessFor('all');
 
         $user_id = (string)sessPenggunaId();
-        $isAllowed = (isAdmin() || isEksekutif() || isKepalaDivisi() || in_array($user_id, ['1','744','29','69','58','771','107','75','33']));
+        $base_pimpinan_ids = [1, 23, 29, 33, 54, 55, 56, 58, 69, 75, 77, 94, 105, 106, 107, 743, 744, 747, 755, 769, 771];
+        $isAllowed = (isAdmin() || isEksekutif() || isKepalaDivisi() || in_array((int)$user_id, $base_pimpinan_ids));
         if (!$isAllowed) {
             echo json_encode(['status' => 'error', 'message' => 'Anda tidak memiliki hak akses untuk membatalkan persetujuan ini.']);
             return;
