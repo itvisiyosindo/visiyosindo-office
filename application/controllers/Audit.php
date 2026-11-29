@@ -27,7 +27,7 @@ class Audit extends CI_Controller
         grantAccessFor('all');
 
         $user_id = (string)sessPenggunaId();
-        $isAllowed = (isAdmin() || isHrd() || isEksekutif() || isKepalaDivisi() || in_array($user_id, ['1', '744', '29', '69', '58', '33', '23', '54', '107']));
+        $isAllowed = (isAdmin() || isHrd() || isEksekutif() || isKepalaDivisi() || in_array($user_id, ['1', '106', '743', '744', '29', '69', '58', '33', '23', '54', '107']));
         if (!$isAllowed) {
             $this->session->set_flashdata('error', 'Halaman Audit Kinerja hanya dapat diakses oleh Atasan, HRD, dan Auditor.');
             redirect(base_url('sasaran_mutu'));
@@ -165,12 +165,12 @@ class Audit extends CI_Controller
             }
         }
 
-        // Cek jika Karyawan yang diaudit adalah Novemby sendiri (Auditor silang ISO 9001: Dian Melati Amelia)
+        // Cek jika Karyawan yang diaudit adalah Novemby sendiri (Auditor silang ISO 9001: Dirangga Madali)
         $is_auditee_novem = (!empty($selectedPegawai) && in_array((int)$selectedPegawai['pengguna_id'], [58, 771]));
         if ($is_auditee_novem) {
-            $lead_auditor_name = 'Dian Melati Amelia';
-            $lead_auditor_pos  = 'Auditor Silang GA & HR Legal';
-            $auditor_ttd       = 'uploads/file_karyawan/ttd/ttd_744.png';
+            $lead_auditor_name = 'Dirangga Madali';
+            $lead_auditor_pos  = 'Auditor Silang General Affair (Head of Accounting & Tax)';
+            $auditor_ttd       = 'uploads/file_karyawan/ttd/ttd_106.png';
             $has_auditor_ttd   = file_exists(FCPATH . $auditor_ttd);
         }
 
@@ -271,7 +271,7 @@ class Audit extends CI_Controller
         grantAccessFor('all');
 
         $user_id = (string)sessPenggunaId();
-        $isAllowed = (isAdmin() || isHrd() || isEksekutif() || isKepalaDivisi() || isAccountingUser() || in_array($user_id, ['1', '744', '29', '69', '58', '33', '23', '54', '107']));
+        $isAllowed = (isAdmin() || isHrd() || isEksekutif() || isKepalaDivisi() || isAccountingUser() || in_array($user_id, ['1', '106', '743', '744', '29', '69', '58', '33', '23', '54', '107']));
         if (!$isAllowed) {
             $this->session->set_flashdata('error', 'Halaman Audit Keuangan hanya dapat diakses oleh Manajemen, Keuangan, dan Auditor.');
             redirect(base_url('dashboard'));
@@ -371,7 +371,7 @@ class Audit extends CI_Controller
         grantAccessFor('all');
 
         $user_id = (string)sessPenggunaId();
-        $isAllowed = (isAdmin() || isHrd() || isEksekutif() || isKepalaDivisi() || in_array($user_id, ['1', '744', '29', '69', '58', '33', '23', '54', '107']));
+        $isAllowed = (isAdmin() || isHrd() || isEksekutif() || isKepalaDivisi() || in_array($user_id, ['1', '106', '743', '744', '29', '69', '58', '33', '23', '54', '107']));
         if (!$isAllowed) {
             echo json_encode(['status' => 'error', 'message' => 'Anda tidak memiliki hak akses untuk melakukan sinkronisasi massal audit.']);
             return;
@@ -439,7 +439,7 @@ class Audit extends CI_Controller
         grantAccessFor('all');
 
         $user_id = (string)sessPenggunaId();
-        $isAllowed = (isAdmin() || isHrd() || isEksekutif() || isKepalaDivisi() || in_array($user_id, ['1', '744', '29', '69', '58', '33', '23', '54', '107']));
+        $isAllowed = (isAdmin() || isHrd() || isEksekutif() || isKepalaDivisi() || in_array($user_id, ['1', '106', '743', '744', '29', '69', '58', '33', '23', '54', '107']));
         if (!$isAllowed) {
             $this->session->set_flashdata('error', 'Anda tidak memiliki hak akses untuk mengunduh rekap audit kinerja.');
             redirect(base_url('sasaran_mutu'));
@@ -632,7 +632,7 @@ class Audit extends CI_Controller
     {
         header('Content-Type: application/json');
         $user_id = (string)sessPenggunaId();
-        $isAllowed = (isAdmin() || isHrd() || isEksekutif() || isKepalaDivisi() || in_array($user_id, ['1','744','29','69','58','33','23','54','107']));
+        $isAllowed = (isAdmin() || isHrd() || isEksekutif() || isKepalaDivisi() || in_array($user_id, ['1','106','743','744','29','69','58','33','23','54','107']));
         if (!$isAllowed) { echo json_encode(['success' => false, 'message' => 'Akses ditolak.']); return; }
 
         $item_id  = $this->input->post('item_id');
@@ -662,7 +662,7 @@ class Audit extends CI_Controller
     {
         header('Content-Type: application/json');
         $user_id = (string)sessPenggunaId();
-        $isAllowed = (isAdmin() || isHrd() || isEksekutif() || isKepalaDivisi() || in_array($user_id, ['1','744','29','69','58','33','23','54','107']));
+        $isAllowed = (isAdmin() || isHrd() || isEksekutif() || isKepalaDivisi() || in_array($user_id, ['1','106','743','744','29','69','58','33','23','54','107']));
         if (!$isAllowed) { echo json_encode(['success' => false]); return; }
 
         $item_id = $this->input->get('item_id');
