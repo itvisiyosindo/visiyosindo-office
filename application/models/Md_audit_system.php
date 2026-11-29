@@ -2969,61 +2969,74 @@ class Md_audit_system extends CI_Model
     public function saveReverifikasiAuditor($itemId, $year, $auditedBy, $auditedByName, $payload)
     {
         if (!$this->hasTable('audit_temuan_validasi')) {
-            return ['success' => false, 'message' => 'Tabel validasi belum tersedia.'];
+            $this->ensureAuditCapaColumns();
         }
 
         $statusRev    = isset($payload['status_reverifikasi']) ? $payload['status_reverifikasi'] : 'Ditolak Auditor';
         $catatanRev   = isset($payload['catatan_reverifikasi']) ? trim($payload['catatan_reverifikasi']) : '';
+        $statusCapa   = ($statusRev === 'Diterima Auditor') ? 'CLOSED' : 'OPEN';
+        $now          = date('Y-m-d H:i:s');
 
         $orig = $this->db->db_debug;
         $this->db->db_debug = FALSE;
 
         // Update tabel validasi
-        @$this->db->where('item_id', $itemId)->where('year', (int)$year)
-            ->update('audit_temuan_validasi', [
-                'status_validasi'      => $statusRev,
-                'reverified_by'        => (int)$auditedBy,
-                'reverified_by_name'   => $auditedByName,
-                'reverified_at'        => date('Y-m-d H:i:s'),
-                'catatan_reverifikasi' => $catatanRev,
-            ]);
+        $updateData = [
+            'status_validasi'      => $statusRev,
+            'reverified_by'        => (int)$auditedBy,
+            'reverified_by_name'   => $auditedByName,
+            'reverified_at'        => $now,
+            'tanggal_verifikasi'   => $now,
+            'catatan_reverifikasi' => $catatanRev,
+            'status_capa'          => $statusCapa,
+            'catatan_penutupan'    => $catatanRev,
+            'updated_at'           => $now,
+        ];
 
-        // Jika diterima → update status_audit di audit_kinerja_records
-        if ($statusRev === 'Diterima Auditor') {
-            if ($this->hasTable('audit_kinerja_records')) {
-                $exists = @$this->db->get_where('audit_kinerja_records', ['item_id' => $itemId, 'year' => (int)$year]);
-                if ($exists && $exists->num_rows() > 0) {
-                    @$this->db->where('item_id', $itemId)->where('year', (int)$year)
-                        ->update('audit_kinerja_records', [
-                            'status_audit'     => 'Terverifikasi / Sesuai',
-                            'catatan_audit'    => ($catatanRev ? $catatanRev . ' [Validasi auditee diterima]' : '[Validasi auditee diterima]'),
-                            'audited_by'       => (int)$auditedBy,
-                            'audited_by_name'  => $auditedByName,
-                            'updated_at'       => date('Y-m-d H:i:s'),
-                        ]);
-                } else {
-                    @$this->db->insert('audit_kinerja_records', [
-                        'year'            => (int)$year,
-                        'item_id'         => $itemId,
-                        'status_audit'    => 'Terverifikasi / Sesuai',
-                        'catatan_audit'   => $catatanRev ? $catatanRev . ' [Validasi auditee diterima]' : '[Validasi auditee diterima]',
-                        'audited_by'      => (int)$auditedBy,
-                        'audited_by_name' => $auditedByName,
-                        'updated_at'      => date('Y-m-d H:i:s'),
+        if (!empty($payload['nomor_capa'])) {
+            $updateData['nomor_capa'] = trim($payload['nomor_capa']);
+        }
+        if (!empty($payload['kategori_temuan'])) {
+            $updateData['kategori_temuan'] = trim($payload['kategori_temuan']);
+        }
+        if (!empty($payload['standar_klausul'])) {
+            $updateData['standar_klausul'] = trim($payload['standar_klausul']);
+        }
+        if (!empty($payload['due_date'])) {
+            $updateData['due_date'] = trim($payload['due_date']);
+        }
+
+        @$this->db->where('item_id', $itemId)->where('year', (int)$year)->update('audit_temuan_validasi', $updateData);
+
+        // Update status_audit di audit_kinerja_records
+        if ($this->hasTable('audit_kinerja_records')) {
+            $newStatusKinerja = ($statusRev === 'Diterima Auditor') ? 'Terverifikasi / Sesuai' : 'Temuan / Tidak Sesuai';
+            $exists = @$this->db->get_where('audit_kinerja_records', ['item_id' => $itemId, 'year' => (int)$year]);
+            if ($exists && $exists->num_rows() > 0) {
+                @$this->db->where('item_id', $itemId)->where('year', (int)$year)
+                    ->update('audit_kinerja_records', [
+                        'status_audit'     => $newStatusKinerja,
+                        'catatan_audit'    => ($statusRev === 'Diterima Auditor') ? ($catatanRev ? $catatanRev . ' [CAPA Diverifikasi: Selesai / CLOSED]' : '[CAPA Diverifikasi: Selesai / CLOSED]') : ($catatanRev ? $catatanRev . ' [Perlu revisi bukti validasi]' : '[Perlu revisi bukti validasi]'),
+                        'audited_by'       => (int)$auditedBy,
+                        'audited_by_name'  => $auditedByName,
+                        'updated_at'       => $now,
                     ]);
-                }
-                // Reset cache
-                if (isset(self::$kinerjaCache[(int)$year])) unset(self::$kinerjaCache[(int)$year]);
+            } else {
+                @$this->db->insert('audit_kinerja_records', [
+                    'year'            => (int)$year,
+                    'item_id'         => $itemId,
+                    'status_audit'    => $newStatusKinerja,
+                    'catatan_audit'   => ($statusRev === 'Diterima Auditor') ? ($catatanRev ? $catatanRev . ' [CAPA Diverifikasi: Selesai / CLOSED]' : '[CAPA Diverifikasi: Selesai / CLOSED]') : ($catatanRev ? $catatanRev . ' [Perlu revisi bukti validasi]' : '[Perlu revisi bukti validasi]'),
+                    'audited_by'      => (int)$auditedBy,
+                    'audited_by_name' => $auditedByName,
+                    'updated_at'      => $now,
+                ]);
             }
         }
 
         $this->db->db_debug = $orig;
-        return ['success' => true, 'message' => 'Re-verifikasi berhasil disimpan.'];
+        return ['success' => true, 'message' => ($statusRev === 'Diterima Auditor') ? 'Temuan berhasil diverifikasi dan Lembar CAPA dinyatakan CLOSED (Selesai).' : 'Status validasi ditolak. CAPA berstatus OPEN (Perlu Revisi).' ];
     }
-
-    /**
-     * Ambil semua data validasi auditee untuk ditampilkan di modal auditor.
-     */
     public function getValidasiByItemId($itemId, $year)
     {
         if (!$this->hasTable('audit_temuan_validasi')) return null;
