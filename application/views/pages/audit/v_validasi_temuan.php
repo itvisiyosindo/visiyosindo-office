@@ -135,18 +135,45 @@
 									<?= ($statusValidasi === 'Ditolak Auditor') ? 'Revisi & Kirim Ulang Validasi' : 'Input Validasi / Bukti Perbaikan' ?>
 								</div>
 								<form onsubmit="submitValidasi(event, '<?= htmlspecialchars($row['id']) ?>', <?= $current_year ?>)">
+									<div class="card p-3 mb-3 border bg-light">
+										<div class="small font-weight-bold text-danger text-uppercase mb-2">
+											<i class="fas fa-file-contract mr-1"></i> Rencana CAPA ISO 9001:2015 (Korektif & Preventif)
+										</div>
+										<div class="form-group mb-2">
+											<label class="small font-weight-bold text-dark">Analisis Akar Masalah (Root Cause / 5-Why)</label>
+											<textarea class="form-control form-control-sm" id="akar_masalah_<?= $i ?>" rows="2"
+												placeholder="Mengapa ketidaksesuaian ini bisa terjadi? (Contoh: Belum ada SOP tertulis / File belum diunggah karena...)"><?= htmlspecialchars($row['akar_masalah'] ?? '') ?></textarea>
+										</div>
+										<div class="form-group mb-2">
+											<label class="small font-weight-bold text-dark">Tindakan Perbaikan Langsung (Koreksi) <span class="text-danger">*</span></label>
+											<textarea class="form-control form-control-sm" id="tindakan_koreksi_<?= $i ?>" rows="2"
+												placeholder="Langkah nyata yang dilakukan sekarang untuk memperbaiki temuan..."><?= htmlspecialchars($row['tindakan_koreksi'] ?: $row['catatan_auditee']) ?></textarea>
+										</div>
+										<div class="form-group mb-2">
+											<label class="small font-weight-bold text-dark">Tindakan Pencegahan (Preventive Action)</label>
+											<textarea class="form-control form-control-sm" id="tindakan_preventif_<?= $i ?>" rows="2"
+												placeholder="Langkah sistemik agar kesalahan serupa tidak berulang di kemudian hari..."><?= htmlspecialchars($row['tindakan_preventif'] ?? '') ?></textarea>
+										</div>
+										<div class="row">
+											<div class="col-md-6 form-group mb-1">
+												<label class="small font-weight-bold text-dark">Target Selesai Perbaikan</label>
+												<input type="date" class="form-control form-control-sm" id="target_selesai_<?= $i ?>" value="<?= htmlspecialchars($row['target_selesai'] ?? '') ?>">
+											</div>
+											<div class="col-md-6 form-group mb-1">
+												<label class="small font-weight-bold text-dark">PIC Penanggung Jawab</label>
+												<input type="text" class="form-control form-control-sm" id="pic_penanggung_jawab_<?= $i ?>" value="<?= htmlspecialchars($row['pic_penanggung_jawab'] ?: ($pegawai['nama'] ?? '')) ?>">
+											</div>
+										</div>
+									</div>
+
 									<div class="form-group mb-2">
-										<label class="small font-weight-bold text-dark">Link Dokumen Bukti <span class="text-danger">*</span></label>
+										<label class="small font-weight-bold text-dark">Link Dokumen Bukti Perbaikan <span class="text-danger">*</span></label>
 										<input type="url" class="form-control form-control-sm" id="link_validasi_<?= $i ?>"
 											placeholder="https://drive.google.com/..."
 											value="<?= htmlspecialchars($row['link_validasi']) ?>" required>
-										<small class="text-muted">Google Drive, Google Docs, SharePoint, atau link file bukti lainnya.</small>
+										<small class="text-muted">Google Drive, Google Docs, SharePoint, atau link bukti hasil perbaikan.</small>
 									</div>
-									<div class="form-group mb-2">
-										<label class="small font-weight-bold text-dark">Keterangan / Penjelasan</label>
-										<textarea class="form-control form-control-sm" id="catatan_auditee_<?= $i ?>" rows="3"
-											placeholder="Jelaskan langkah perbaikan atau isi dokumen yang dilampirkan..."><?= htmlspecialchars($row['catatan_auditee']) ?></textarea>
-									</div>
+									<input type="hidden" id="catatan_auditee_<?= $i ?>" value="<?= htmlspecialchars($row['catatan_auditee']) ?>">
 									<input type="hidden" id="item_idx_<?= $i ?>" value="<?= $i ?>">
 									<button type="submit" class="btn btn-warning btn-sm font-weight-bold px-4" id="btn-submit-<?= $i ?>">
 										<i class="fas fa-paper-plane mr-1"></i>
@@ -163,9 +190,14 @@
 								<div class="font-weight-bold text-success">Validasi Diterima!</div>
 								<div class="small text-muted mt-1">Temuan ini telah diverifikasi dan diterima oleh auditor.</div>
 								<?php if (!empty($row['link_validasi'])): ?>
-								<a href="<?= htmlspecialchars($row['link_validasi']) ?>" target="_blank" class="btn btn-sm btn-outline-success mt-2">
-									<i class="fas fa-external-link-alt mr-1"></i> Lihat Dokumen
-								</a>
+								<div class="d-flex gap-2 mt-2">
+									<a href="<?= htmlspecialchars($row['link_validasi']) ?>" target="_blank" class="btn btn-sm btn-outline-success">
+										<i class="fas fa-external-link-alt mr-1"></i> Lihat Dokumen
+									</a>
+									<a href="<?= base_url('audit/cetak_capa/' . $row['id'] . '?tahun=' . $current_year) ?>" target="_blank" class="btn btn-sm btn-outline-danger">
+										<i class="fas fa-print mr-1"></i> Cetak Lembar CAPA
+									</a>
+								</div>
 								<?php endif; ?>
 							</div>
 							<?php endif; ?>
@@ -195,11 +227,22 @@ function submitValidasi(e, itemId, year) {
 	btn.disabled = true;
 	btn.innerHTML = '<i class="fas fa-spinner fa-spin mr-1"></i> Mengirim...';
 
+	const elAkar = document.getElementById('akar_masalah_' + idx);
+	const elKoreksi = document.getElementById('tindakan_koreksi_' + idx);
+	const elPreventif = document.getElementById('tindakan_preventif_' + idx);
+	const elTarget = document.getElementById('target_selesai_' + idx);
+	const elPic = document.getElementById('pic_penanggung_jawab_' + idx);
+
 	const fd = new FormData();
 	fd.append('item_id', itemId);
 	fd.append('year', year);
 	fd.append('link_validasi', linkEl.value.trim());
-	fd.append('catatan_auditee', catatanEl ? catatanEl.value.trim() : '');
+	fd.append('catatan_auditee', elKoreksi ? elKoreksi.value.trim() : (catatanEl ? catatanEl.value.trim() : ''));
+	fd.append('akar_masalah', elAkar ? elAkar.value.trim() : '');
+	fd.append('tindakan_koreksi', elKoreksi ? elKoreksi.value.trim() : '');
+	fd.append('tindakan_preventif', elPreventif ? elPreventif.value.trim() : '');
+	fd.append('target_selesai', elTarget ? elTarget.value : '');
+	fd.append('pic_penanggung_jawab', elPic ? elPic.value.trim() : '');
 
 	fetch(VALIDASI_SAVE_URL, { method: 'POST', body: fd })
 		.then(r => r.json())

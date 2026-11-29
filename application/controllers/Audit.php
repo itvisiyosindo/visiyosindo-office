@@ -678,6 +678,125 @@ class Audit extends CI_Controller
     /**
      * AJAX: Simpan Persetujuan / TTD Digital Head Divisi pada Lembar Audit Kinerja Karyawan
      */
+    /**
+     * Halaman Utama Rekap & Monitoring CAPA (Corrective Action & Preventive Action) ISO 9001:2015
+     */
+    public function capa()
+    {
+        grantAccessFor('all');
+        $user_id = (string)sessPenggunaId();
+        if (!$user_id) { redirect(base_url('login')); return; }
+
+        $year = (int)($this->input->get('tahun') ?: 2026);
+        $status_filter = $this->input->get('status') ?: 'all';
+        $search = $this->input->get('q') ?: null;
+
+        $is_auditor_or_head = (isAdmin() || isHrd() || isEksekutif() || isKepalaDivisi() || in_array($user_id, ['1', '106', '743', '744', '29', '69', '58', '33', '23', '54', '107']));
+
+        $capa_list = $this->md_audit_system->getAllCapaList($year, $status_filter, $search);
+
+        // Jika bukan auditor/manajemen, hanya tampilkan CAPA milik dirinya sendiri
+        if (!$is_auditor_or_head) {
+            $capa_list = array_values(array_filter($capa_list, function($c) use ($user_id) {
+                return (int)$c['pengguna_id'] === (int)$user_id;
+            }));
+        }
+
+        $page_data = [
+            'switch'             => 'kepegawaian',
+            'page_title'         => 'Lembar CAPA & NCR (ISO 9001:2015)',
+            'page_name'          => 'audit/v_capa_list',
+            'current_year'       => $year,
+            'selected_status'    => $status_filter,
+            'search_query'       => $search,
+            'capa_list'          => $capa_list,
+            'is_auditor_or_head' => $is_auditor_or_head,
+            'total_items'        => count($capa_list),
+            'open_count'         => count(array_filter($capa_list, function($x){ return $x['status_capa'] === 'OPEN' || empty($x['status_capa']); })),
+            'closed_count'       => count(array_filter($capa_list, function($x){ return $x['status_capa'] === 'CLOSED'; })),
+        ];
+
+        $this->load->view('index', $page_data);
+    }
+
+    /**
+     * Tampilan Cetak Lembar CAPA Resmi ISO 9001:2015 (A4 Standar Dokumen Mutu)
+     */
+    public function cetak_capa($id = null)
+    {
+        $user_id = sessPenggunaId();
+        if (!$user_id) { redirect(base_url('login')); return; }
+
+        if (empty($id)) {
+            show_404();
+            return;
+        }
+
+        $year = (int)($this->input->get('tahun') ?: 2026);
+        $capa = $this->md_audit_system->getCapaDetail($id, $year);
+
+        if (!$capa) {
+            show_error('Data Lembar CAPA tidak ditemukan.', 404);
+            return;
+        }
+
+        // Cek TTD Digital
+        $auditee_ttd = 'uploads/file_karyawan/ttd/ttd_' . $capa['pengguna_id'] . '.png';
+        $has_auditee_ttd = file_exists(FCPATH . $auditee_ttd);
+
+        $auditor_id = !empty($capa['reverified_by']) ? $capa['reverified_by'] : 58;
+        $auditor_ttd = 'uploads/file_karyawan/ttd/ttd_' . $auditor_id . '.png';
+        $has_auditor_ttd = file_exists(FCPATH . $auditor_ttd);
+
+        // General Manager / Pimpinan TTD
+        $gm_ttd = 'uploads/file_karyawan/ttd/ttd_1.png'; // Default Direktur / Pimpinan ID 1
+        $has_gm_ttd = file_exists(FCPATH . $gm_ttd);
+
+        $data = [
+            'capa'            => $capa,
+            'year'            => $year,
+            'auditee_ttd'     => $auditee_ttd,
+            'has_auditee_ttd' => $has_auditee_ttd,
+            'auditor_ttd'     => $auditor_ttd,
+            'has_auditor_ttd' => $has_auditor_ttd,
+            'gm_ttd'          => $gm_ttd,
+            'has_gm_ttd'      => $has_gm_ttd,
+        ];
+
+        $this->load->view('pages/audit/v_print_capa', $data);
+    }
+
+    /**
+     * AJAX: Simpan Update Lembar CAPA Lengkap oleh Auditor
+     */
+    public function save_capa_item()
+    {
+        header('Content-Type: application/json');
+        $user_id = (string)sessPenggunaId();
+        $isAllowed = (isAdmin() || isHrd() || isEksekutif() || isKepalaDivisi() || in_array($user_id, ['1', '106', '743', '744', '29', '69', '58', '33', '23', '54', '107']));
+        if (!$isAllowed) { echo json_encode(['success' => false, 'message' => 'Akses ditolak.']); return; }
+
+        $item_id  = $this->input->post('item_id');
+        $year     = (int)$this->input->post('year');
+
+        if (empty($item_id) || !$year) {
+            echo json_encode(['success' => false, 'message' => 'Parameter tidak lengkap.']); return;
+        }
+
+        $auditor_name = sessNama();
+        $payload = [
+            'nomor_capa'           => $this->input->post('nomor_capa'),
+            'kategori_temuan'      => $this->input->post('kategori_temuan'),
+            'standar_klausul'      => $this->input->post('standar_klausul'),
+            'due_date'             => $this->input->post('due_date'),
+            'status_reverifikasi'  => $this->input->post('status_reverifikasi'),
+            'catatan_reverifikasi' => $this->input->post('catatan_reverifikasi'),
+        ];
+
+        $result = $this->md_audit_system->saveReverifikasiAuditor($item_id, $year, $user_id, $auditor_name, $payload);
+        echo json_encode($result);
+    }
+
     public function save_approval_head()
     {
         header('Content-Type: application/json');
