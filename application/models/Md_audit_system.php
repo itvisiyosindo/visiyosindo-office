@@ -305,7 +305,7 @@ class Md_audit_system extends CI_Model
      * Deteksi dan cocokkan nama posisi karyawan dengan daftar master posisi Sasaran Mutu
      * Menghindari false match (seperti Direktur lain malah mencocokkan Director of Corporate Planning)
      */
-    public function resolveUserPosition($userJabatan, $userDivisi = null)
+    public function resolveUserPosition($userJabatan, $userDivisi = null, $penggunaId = null)
     {
         if (empty($userJabatan) && empty($userDivisi)) return null;
 
@@ -1416,7 +1416,7 @@ class Md_audit_system extends CI_Model
             }
             $this->db->db_debug = $orig_debug;
         }
-        $resolvedPos = $this->resolveUserPosition($jabatan, $divisi);
+        $resolvedPos = $this->resolveUserPosition($jabatan, $divisi, (int)$row['pengguna_id']);
 
         $smData = $this->getSasaranMutuData($year);
         $syncedCount = 0;
@@ -1480,7 +1480,7 @@ class Md_audit_system extends CI_Model
         $query = @$this->db->select('pg.pengguna_id, pg.nama, pg.jabatan, pg.email, d.nama as nama_divisi')
             ->from('pengguna pg')
             ->join('divisi d', 'd.id_divisi = pg.id_divisi', 'left')
-            ->where("pg.pengguna_id NOT IN (1, 727, 714, 84, 109, 110, 79, 54, 72, 81, 70, 58, 69, 57, 74, 56, 83, 55, 107, 86, 77, 743)", NULL, FALSE)
+            ->where("pg.pengguna_id NOT IN (1, 727, 714, 84, 109, 110, 79, 54, 72, 81, 70, 58, 69, 57, 74, 56, 83, 55, 107, 86, 77)", NULL, FALSE)
             ->where('pg.status', 1)
             ->where('pg.is_active', 1)
             ->order_by('pg.nama', 'ASC')
@@ -1492,7 +1492,7 @@ class Md_audit_system extends CI_Model
             foreach ($query->result_array() as $row) {
                 $jabatan = trim((string)$row['jabatan']);
                 $divisi  = trim((string)$row['nama_divisi']);
-                $resolvedPos = $this->resolveUserPosition($jabatan, $divisi);
+                $resolvedPos = $this->resolveUserPosition($jabatan, $divisi, (int)$row['pengguna_id']);
                 $resolvedDiv = $this->resolveUserDivision($jabatan, $divisi, $resolvedPos);
                 $finalPos    = $resolvedPos ?: $jabatan;
 
@@ -2739,7 +2739,7 @@ class Md_audit_system extends CI_Model
         });
 
         // Filter berdasarkan posisi auditee
-        $isAuditorUser = (isAdmin() || isHrd() || isEksekutif() || in_array((string)$pengguna_id, ['1', '744', '29', '69', '58', '33', '23', '54', '107']));
+        $isAuditorUser = (isAdmin() || isHrd() || isEksekutif() || in_array((string)$pengguna_id, ['1', '106', '743', '744', '29', '69', '58', '33', '23', '54', '107']));
         if (!empty($resolvedPos)) {
             $matchedByPos = array_filter($filtered, function($item) use ($resolvedPos) {
                 return strcasecmp(trim($item['posisi']), trim($resolvedPos)) === 0;
