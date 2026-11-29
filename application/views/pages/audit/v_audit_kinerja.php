@@ -943,6 +943,9 @@
 										</td>
 										<td class="font-weight-600 text-dark">
 											<?= htmlspecialchars($row['jobdesk']) ?>
+											<?php if (!empty($row['detail_proyek'])): ?>
+												<div class="small text-muted mt-1 font-weight-normal font-italic"><i class="fas fa-project-diagram mr-1 text-secondary"></i><?= htmlspecialchars($row['detail_proyek']) ?></div>
+											<?php endif; ?>
 										</td>
 										<td class="small" style="background-color: #f0fdf4;">
 											<?php if (!empty($row['sasaran_mutu'])): ?>
@@ -955,7 +958,17 @@
 											<?php endif; ?>
 										</td>
 										<td class="small" style="background-color: #f0fdf4;">
-											<?= !empty($row['metode_pengukuran']) ? '<span class="font-weight-bold text-dark">' . htmlspecialchars($row['metode_pengukuran']) . '</span>' : '<span class="text-muted">-</span>' ?>
+											<?php if (!empty($row['metode_pengukuran'])): ?>
+												<div class="font-weight-bold text-dark"><?= htmlspecialchars($row['metode_pengukuran']) ?></div>
+											<?php endif; ?>
+											<?php if (!empty($row['keterangan'])): ?>
+												<div class="<?= !empty($row['metode_pengukuran']) ? 'badge badge-info mt-1 font-weight-bold' : 'font-weight-bold text-dark' ?>">
+													<?= htmlspecialchars($row['keterangan']) ?>
+												</div>
+											<?php endif; ?>
+											<?php if (empty($row['metode_pengukuran']) && empty($row['keterangan'])): ?>
+												<span class="text-muted">-</span>
+											<?php endif; ?>
 										</td>
 										<td class="multiline-text" id="imp-kinerja-<?= htmlspecialchars($row['id']) ?>">
 											<?php if (!empty($row['implementasi'])): ?>

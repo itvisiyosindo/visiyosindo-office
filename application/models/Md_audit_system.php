@@ -906,17 +906,17 @@ class Md_audit_system extends CI_Model
                 ];
             }
 
-            // Timpa dengan data yang sudah diisi langsung oleh karyawan/head di sistem Office
+            // Timpa dengan data yang sudah diisi langsung oleh karyawan/head di sistem Office (hanya jika data override tidak kosong)
             if (isset($overrides[$itemId])) {
                 $ov = $overrides[$itemId];
-                if (isset($ov['detail_proyek']) && $ov['detail_proyek'] !== '') $row['detail_proyek'] = $ov['detail_proyek'];
-                if (isset($ov['implementasi'])) $row['implementasi'] = $ov['implementasi'];
-                if (isset($ov['sasaran_mutu'])) $row['sasaran_mutu'] = $ov['sasaran_mutu'];
-                if (isset($ov['metode_pengukuran'])) $row['metode_pengukuran'] = $ov['metode_pengukuran'];
-                if (isset($ov['indikator_keberhasilan'])) $row['indikator_keberhasilan'] = $ov['indikator_keberhasilan'];
-                if (isset($ov['keterangan'])) $row['keterangan'] = $ov['keterangan'];
-                if (isset($ov['updated_by_name'])) $row['updated_by_name'] = $ov['updated_by_name'];
-                if (isset($ov['updated_at'])) $row['updated_at'] = $ov['updated_at'];
+                if (isset($ov['detail_proyek']) && trim((string)$ov['detail_proyek']) !== '') $row['detail_proyek'] = $ov['detail_proyek'];
+                if (isset($ov['implementasi']) && trim((string)$ov['implementasi']) !== '') $row['implementasi'] = $ov['implementasi'];
+                if (isset($ov['sasaran_mutu']) && trim((string)$ov['sasaran_mutu']) !== '') $row['sasaran_mutu'] = $ov['sasaran_mutu'];
+                if (isset($ov['metode_pengukuran']) && trim((string)$ov['metode_pengukuran']) !== '') $row['metode_pengukuran'] = $ov['metode_pengukuran'];
+                if (isset($ov['indikator_keberhasilan']) && trim((string)$ov['indikator_keberhasilan']) !== '') $row['indikator_keberhasilan'] = $ov['indikator_keberhasilan'];
+                if (isset($ov['keterangan']) && trim((string)$ov['keterangan']) !== '') $row['keterangan'] = $ov['keterangan'];
+                if (isset($ov['updated_by_name']) && trim((string)$ov['updated_by_name']) !== '') $row['updated_by_name'] = $ov['updated_by_name'];
+                if (isset($ov['updated_at']) && trim((string)$ov['updated_at']) !== '') $row['updated_at'] = $ov['updated_at'];
             }
 
             // Sinkronisasi link dokumen dari Audit Kinerja jika ada
@@ -1046,10 +1046,21 @@ class Md_audit_system extends CI_Model
         if ($this->hasTable('sasaran_mutu_records')) {
             $orig = $this->db->db_debug;
             $this->db->db_debug = FALSE;
+
+            // Bersihkan record di database yang sasaran_mutu-nya kosong agar tidak menimpa data master template
+            @$this->db->where('year', $year)
+                ->group_start()
+                    ->where('sasaran_mutu', '')
+                    ->or_where('sasaran_mutu IS NULL', null, false)
+                ->group_end()
+                ->delete('sasaran_mutu_records');
+
             $q = @$this->db->get_where('sasaran_mutu_records', ['year' => $year]);
             if ($q && $q->num_rows() > 0) {
                 foreach ($q->result_array() as $r) {
-                    $overrides[$r['item_id']] = $r;
+                    if (!empty(trim((string)$r['sasaran_mutu']))) {
+                        $overrides[$r['item_id']] = $r;
+                    }
                 }
             }
             $this->db->db_debug = $orig;
@@ -1617,6 +1628,7 @@ class Md_audit_system extends CI_Model
                 'sasaran_mutu'           => $item['sasaran_mutu'],
                 'metode_pengukuran'      => isset($item['metode_pengukuran']) ? $item['metode_pengukuran'] : '',
                 'indikator_keberhasilan' => isset($item['indikator_keberhasilan']) ? $item['indikator_keberhasilan'] : '',
+                'keterangan'             => isset($item['keterangan']) ? $item['keterangan'] : '',
                 'link_dokumen'           => $linkDokumen,
                 'status_audit'           => $statusAudit,
                 'catatan_audit'          => $catatanAudit,
