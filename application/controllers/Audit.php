@@ -165,6 +165,28 @@ class Audit extends CI_Controller
             }
         }
 
+        // Cek jika Karyawan yang diaudit adalah Novemby sendiri (Auditor silang ISO 9001: Dian Melati Amelia)
+        $is_auditee_novem = (!empty($selectedPegawai) && in_array((int)$selectedPegawai['pengguna_id'], [58, 771]));
+        if ($is_auditee_novem) {
+            $lead_auditor_name = 'Dian Melati Amelia';
+            $lead_auditor_pos  = 'Auditor Silang GA & HR Legal';
+            $auditor_ttd       = 'uploads/file_karyawan/ttd/ttd_744.png';
+            $has_auditor_ttd   = file_exists(FCPATH . $auditor_ttd);
+        }
+
+        // Cek apakah Auditor dan Atasan adalah orang yang sama (misal Novemby mengaudit staf GA)
+        // Jika sama, kolom TTD auditor dan atasan digabung menjadi 1 kolom terpadu (total 2 kolom)
+        $is_same_auditor_and_head = false;
+        if (!$is_auditee_novem && !empty($selectedPegawai)) {
+            $target_head_id = !empty($head_info['pengguna_id']) ? (int)$head_info['pengguna_id'] : 0;
+            if ($approval_head && !empty($approval_head['head_user_id'])) {
+                $target_head_id = (int)$approval_head['head_user_id'];
+            }
+            if (in_array($target_head_id, [58, 771]) || (!empty($head_name) && stripos($head_name, 'Novemby') !== false)) {
+                $is_same_auditor_and_head = true;
+            }
+        }
+
         // Daftar kandidat pejabat penandatangan untuk dropdown di modal TTD Head (dinamis dari DB)
         $kandidat_pimpinan = [];
         $base_pimpinan_ids = [1, 23, 29, 33, 54, 55, 56, 58, 69, 75, 77, 94, 105, 106, 107, 743, 744, 747, 755, 769, 771];
@@ -235,6 +257,7 @@ class Audit extends CI_Controller
         $page_data['kandidat_pimpinan']     = $kandidat_pimpinan;
         $page_data['allowed_head_ids']      = $allowed_head_ids;
         $page_data['default_head_id']       = !empty($head_info['pengguna_id']) ? $head_info['pengguna_id'] : '';
+        $page_data['is_same_auditor_and_head'] = $is_same_auditor_and_head;
 
         $this->load->view('index', $page_data);
     }

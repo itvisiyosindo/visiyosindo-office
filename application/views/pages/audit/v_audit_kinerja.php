@@ -835,18 +835,24 @@
 
 		<?php if (!empty($selected_pegawai)): ?>
 		<!-- Banner Status Persetujuan & TTD Head Divisi -->
-		<div class="card mb-3 no-print" id="cardApprovalHeadStatus" style="border-radius: 10px; border: 1px <?= $is_head_signed ? 'solid #86efac; background: #f0fdf4;' : 'dashed #cbd5e1; background: #f8fafc;' ?>;">
+		<div class="card mb-3 no-print" id="cardApprovalHeadStatus" style="border-radius: 10px; border: 1px <?= ($is_head_signed || $is_same_auditor_and_head) ? 'solid #86efac; background: #f0fdf4;' : 'dashed #cbd5e1; background: #f8fafc;' ?>;">
 			<div class="card-body py-2 px-3 d-flex align-items-center justify-content-between flex-wrap" style="gap: 10px;">
 				<div class="d-flex align-items-center">
-					<div class="mr-3 <?= $is_head_signed ? 'text-success' : 'text-warning' ?>" id="iconHeadApprovalStatus">
-						<i class="fas <?= $is_head_signed ? 'fa-check-circle fa-2x' : 'fa-file-signature fa-2x' ?>"></i>
+					<div class="mr-3 <?= ($is_head_signed || $is_same_auditor_and_head) ? 'text-success' : 'text-warning' ?>" id="iconHeadApprovalStatus">
+						<i class="fas <?= ($is_head_signed || $is_same_auditor_and_head) ? 'fa-check-circle fa-2x' : 'fa-file-signature fa-2x' ?>"></i>
 					</div>
 					<div>
-						<div class="font-weight-bold <?= $is_head_signed ? 'text-success' : 'text-dark' ?>" id="titleHeadApprovalStatus" style="font-size: 13px;">
-							<?= $is_head_signed ? 'Lembar Audit Kinerja Telah Disetujui Atasan / Head Divisi' : 'Persetujuan & Tanda Tangan Atasan / Head Divisi' ?>
+						<div class="font-weight-bold <?= ($is_head_signed || $is_same_auditor_and_head) ? 'text-success' : 'text-dark' ?>" id="titleHeadApprovalStatus" style="font-size: 13px;">
+							<?php if ($is_same_auditor_and_head): ?>
+								Tanda Tangan Terpadu: Lead Auditor Internal &amp; Atasan Langsung (General Affair)
+							<?php else: ?>
+								<?= $is_head_signed ? 'Lembar Audit Kinerja Telah Disetujui Atasan / Head Divisi' : 'Persetujuan & Tanda Tangan Atasan / Head Divisi' ?>
+							<?php endif; ?>
 						</div>
 						<div class="small text-muted" id="textHeadApprovalDesc">
-							<?php if ($is_head_signed): ?>
+							<?php if ($is_same_auditor_and_head): ?>
+								Kolom tanda tangan otomatis disatukan: <strong><?= htmlspecialchars($lead_auditor_name) ?></strong> bertindak sekaligus sebagai Lead Auditor Internal dan Atasan Langsung (General Affair).
+							<?php elseif ($is_head_signed): ?>
 								Ditandatangani secara digital oleh <strong class="text-dark"><?= htmlspecialchars($head_name) ?></strong> (<?= htmlspecialchars($head_jabatan) ?>) pada <span class="text-dark"><?= $head_date ?></span>
 								<?php if (!empty($approval_head['head_catatan'])): ?>
 									&bull; <em>Catatan: <?= htmlspecialchars($approval_head['head_catatan']) ?></em>
@@ -859,8 +865,8 @@
 				</div>
 				<div>
 					<?php if ($can_sign_head): ?>
-						<button type="button" class="btn btn-sm btn-primary font-weight-bold shadow-sm" id="btnOpenSignHead" onclick="openModalSignHead()" style="<?= $is_head_signed ? 'display: none;' : '' ?>">
-							<i class="fas fa-signature mr-1"></i> Tanda Tangani Hasil Audit (Head Divisi)
+						<button type="button" class="btn btn-sm btn-primary font-weight-bold shadow-sm" id="btnOpenSignHead" onclick="openModalSignHead()" style="<?= ($is_head_signed && !$is_same_auditor_and_head) ? 'display: none;' : '' ?>">
+							<i class="fas fa-signature mr-1"></i> <?= $is_same_auditor_and_head ? 'Catatan / Approval Tambahan' : 'Tanda Tangani Hasil Audit (Head Divisi)' ?>
 						</button>
 						<button type="button" class="btn btn-xs btn-outline-danger" id="btnBatalSignHead" onclick="batalSignHead(<?= $selected_pegawai['pengguna_id'] ?>)" style="<?= $is_head_signed ? '' : 'display: none;' ?>">
 							<i class="fas fa-undo mr-1"></i> Batalkan TTD Head
@@ -1033,20 +1039,27 @@
 					</table>
 				</div>
 			</div>
-			<!-- Print Footer Resmi Standar ISO (Tanda Tangan 3 Pihak) -->
+			<!-- Print Footer Resmi Standar ISO -->
 			<div class="print-footer">
 				<table style="width: 100%; border: 1.5px solid #000; border-collapse: collapse; text-align: center; font-size: 7.5pt;">
 					<thead>
+						<?php if (!empty($is_same_auditor_and_head)): ?>
+						<tr style="background: #f1f5f9;">
+							<th style="width: 50%; border: 1px solid #000; padding: 4px; font-weight: bold;">Yang Diaudit (Auditee)</th>
+							<th style="width: 50%; border: 1px solid #000; padding: 4px; font-weight: bold;">Lead Auditor Internal &amp; Atasan Langsung (General Affair)</th>
+						</tr>
+						<?php else: ?>
 						<tr style="background: #f1f5f9;">
 							<th style="width: 33.33%; border: 1px solid #000; padding: 4px; font-weight: bold;">Yang Diaudit (Auditee)</th>
 							<th style="width: 33.33%; border: 1px solid #000; padding: 4px; font-weight: bold;">Lead Auditor Internal</th>
 							<th style="width: 33.33%; border: 1px solid #000; padding: 4px; font-weight: bold;">Disetujui / Mengetahui (Atasan / Head Divisi)</th>
 						</tr>
+						<?php endif; ?>
 					</thead>
 					<tbody>
 						<tr>
 							<!-- 1. Auditee -->
-							<td style="height: 72px; border: 1px solid #000; vertical-align: bottom; padding: 4px 6px;">
+							<td style="height: 72px; width: <?= !empty($is_same_auditor_and_head) ? '50%' : '33.33%' ?>; border: 1px solid #000; vertical-align: bottom; padding: 4px 6px;">
 								<div style="font-size: 6.5pt; color: #555; margin-bottom: 2px;">Tanda Tangan:</div>
 								<div class="ttd-box-container" style="min-height: 44px; display: flex; align-items: center; justify-content: center;">
 									<?php if (!empty($selected_pegawai)): ?>
@@ -1069,8 +1082,34 @@
 								<div style="font-size: 6.5pt; color: #555; margin-top: 2px;">Tgl: <?= date('d / m / Y') ?></div>
 							</td>
 
+							<?php if (!empty($is_same_auditor_and_head)): ?>
+							<!-- 2. Terpadu: Lead Auditor Internal & Atasan Langsung (General Affair) -->
+							<td style="height: 72px; width: 50%; border: 1px solid #000; vertical-align: bottom; padding: 4px 6px;">
+								<div style="font-size: 6.5pt; color: #555; margin-bottom: 2px;">Tanda Tangan &amp; Cap:</div>
+								<div class="ttd-box-container" style="min-height: 44px; display: flex; align-items: center; justify-content: center;">
+									<?php if (!empty($auditor_ttd) && $has_auditor_ttd): ?>
+										<img src="<?= base_url($auditor_ttd) ?>" 
+											 class="ttd-stamp-img" 
+											 id="imgTtdHead" 
+											 alt="TTD Lead Auditor & Head" 
+											 style="max-height: 44px; max-width: 110px; object-fit: contain; margin: 0 auto; display: block;" 
+											 onerror="this.style.display='none'; if(this.nextElementSibling) this.nextElementSibling.style.display='block';">
+										<div class="ttd-manual-blank" id="blankTtdHead" style="height: 40px; display: none;"></div>
+									<?php else: ?>
+										<div class="ttd-manual-blank" id="blankTtdHead" style="height: 40px; display: block;"></div>
+									<?php endif; ?>
+								</div>
+								<div style="font-weight: bold; text-decoration: underline; font-size: 8pt;" id="textTtdHeadName">
+									<?= htmlspecialchars($lead_auditor_name) ?>
+								</div>
+								<div style="font-size: 7pt; color: #333; margin-top: 1px;" id="textTtdHeadJabatan">
+									Lead Auditor Internal &amp; General Affair
+								</div>
+								<div style="font-size: 6.5pt; color: #555; margin-top: 2px;" id="textTtdHeadDate">Tgl: <?= $head_date ?></div>
+							</td>
+							<?php else: ?>
 							<!-- 2. Lead Auditor -->
-							<td style="height: 72px; border: 1px solid #000; vertical-align: bottom; padding: 4px 6px;">
+							<td style="height: 72px; width: 33.33%; border: 1px solid #000; vertical-align: bottom; padding: 4px 6px;">
 								<div style="font-size: 6.5pt; color: #555; margin-bottom: 2px;">Tanda Tangan:</div>
 								<div class="ttd-box-container" style="min-height: 44px; display: flex; align-items: center; justify-content: center;">
 									<img src="<?= base_url($auditor_ttd) ?>" 
@@ -1086,7 +1125,7 @@
 							</td>
 
 							<!-- 3. Head Divisi / Atasan Langsung -->
-							<td style="height: 72px; border: 1px solid #000; vertical-align: bottom; padding: 4px 6px;">
+							<td style="height: 72px; width: 33.33%; border: 1px solid #000; vertical-align: bottom; padding: 4px 6px;">
 								<div style="font-size: 6.5pt; color: #555; margin-bottom: 2px;">Tanda Tangan &amp; Cap:</div>
 								<div class="ttd-box-container" style="min-height: 44px; display: flex; align-items: center; justify-content: center;">
 									<?php if (!empty($head_ttd) && $has_head_ttd): ?>
@@ -1109,6 +1148,7 @@
 								</div>
 								<div style="font-size: 6.5pt; color: #555; margin-top: 2px;" id="textTtdHeadDate">Tgl: <?= $head_date ?></div>
 							</td>
+							<?php endif; ?>
 						</tr>
 					</tbody>
 				</table>
