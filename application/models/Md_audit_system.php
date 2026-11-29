@@ -2916,37 +2916,50 @@ class Md_audit_system extends CI_Model
     public function saveValidasiAuditee($pengguna_id, $itemId, $year, $payload)
     {
         if (!$this->hasTable('audit_temuan_validasi')) {
-            return ['success' => false, 'message' => 'Tabel validasi belum tersedia.'];
+            $this->ensureAuditCapaColumns();
         }
 
+        $now = date('Y-m-d H:i:s');
         $data = [
-            'pengguna_id'    => (int)$pengguna_id,
-            'item_id'        => $itemId,
-            'year'           => (int)$year,
-            'link_validasi'  => isset($payload['link_validasi'])  ? trim($payload['link_validasi'])  : '',
-            'catatan_auditee'=> isset($payload['catatan_auditee'])? trim($payload['catatan_auditee']): '',
-            'status_validasi'=> 'Menunggu Verifikasi',
-            'submitted_at'   => date('Y-m-d H:i:s'),
+            'pengguna_id'          => (int)$pengguna_id,
+            'item_id'              => $itemId,
+            'year'                 => (int)$year,
+            'link_validasi'        => isset($payload['link_validasi'])        ? trim($payload['link_validasi'])        : '',
+            'catatan_auditee'      => isset($payload['catatan_auditee'])      ? trim($payload['catatan_auditee'])      : '',
+            'akar_masalah'         => isset($payload['akar_masalah'])         ? trim($payload['akar_masalah'])         : '',
+            'tindakan_koreksi'     => isset($payload['tindakan_koreksi'])     ? trim($payload['tindakan_koreksi'])     : '',
+            'tindakan_preventif'   => isset($payload['tindakan_preventif'])   ? trim($payload['tindakan_preventif'])   : '',
+            'target_selesai'       => !empty($payload['target_selesai'])       ? $payload['target_selesai']             : null,
+            'pic_penanggung_jawab' => isset($payload['pic_penanggung_jawab']) ? trim($payload['pic_penanggung_jawab']) : '',
+            'status_validasi'      => 'Menunggu Verifikasi',
+            'status_capa'          => 'OPEN',
+            'submitted_at'         => $now,
+            'updated_at'           => $now,
         ];
 
         $orig = $this->db->db_debug;
         $this->db->db_debug = FALSE;
 
-        // Upsert
+        // Upsert: cek berdasarkan item_id & year (dan jika pengguna_id beda, update pengguna_id)
         $existing = @$this->db->get_where('audit_temuan_validasi', [
-            'item_id'     => $itemId,
-            'year'        => (int)$year,
-            'pengguna_id' => (int)$pengguna_id,
+            'item_id' => $itemId,
+            'year'    => (int)$year,
         ]);
 
         if ($existing && $existing->num_rows() > 0) {
-            @$this->db->where('item_id', $itemId)->where('year', (int)$year)->where('pengguna_id', (int)$pengguna_id)->update('audit_temuan_validasi', $data);
+            @$this->db->where('item_id', $itemId)->where('year', (int)$year)->update('audit_temuan_validasi', $data);
         } else {
+            $data['created_at'] = $now;
             @$this->db->insert('audit_temuan_validasi', $data);
+            $newId = $this->db->insert_id();
+            if ($newId) {
+                $divCode = 'VYM';
+                @$this->db->where('id', $newId)->update('audit_temuan_validasi', ['nomor_capa' => sprintf('CAPA/%s/%d/%03d', $divCode, $year, $newId)]);
+            }
         }
 
         $this->db->db_debug = $orig;
-        return ['success' => true, 'message' => 'Validasi berhasil disimpan.'];
+        return ['success' => true, 'message' => 'Rencana CAPA & Bukti Validasi berhasil disimpan. Auditor akan memverifikasi perbaikan Anda.'];
     }
 
     /**
