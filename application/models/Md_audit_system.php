@@ -3210,8 +3210,145 @@ class Md_audit_system extends CI_Model
     /**
      * Ambil data lengkap seluruh CAPA (NCR & Tindakan Perbaikan) untuk daftar rekap auditor & manajemen
      */
+
+    /**
+     * Otomatis sinkronisasikan seluruh temuan audit kinerja ke dalam tabel audit_temuan_validasi / lembar CAPA.
+     * Jika ada item dengan status 'Temuan / Tidak Sesuai' atau 'Perlu Bukti Tambahan',
+     * maka otomatis di-generate record CAPA dengan nomor resmi ISO 9001:2015 dan diasosiasikan ke karyawan terkait.
+     */
+    public function syncAllAuditFindingsToCapa($year = 2026)
+    {
+        $this->ensureAuditCapaColumns();
+
+        $allKinerja = $this->getAuditKinerjaData($year);
+        if (empty($allKinerja['data'])) {
+            return 0;
+        }
+
+        // Ambil data karyawan aktif untuk matching posisi
+        $orig = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+
+        $users = [];
+        $qUsers = @$this->db->select('pengguna_id, nama, jabatan, id_divisi')
+            ->where('status', 1)
+            ->where('is_active', 1)
+            ->get('pengguna');
+        if ($qUsers && $qUsers->num_rows() > 0) {
+            $users = $qUsers->result_array();
+        }
+
+        $norm = function($s) {
+            return strtolower(preg_replace('/[^a-zA-Z0-9]/', '', (string)$s));
+        };
+
+        $findUserForPosisi = function($posisi, $divisi) use ($users, $norm) {
+            $normPos = $norm($posisi);
+            if (empty($normPos)) return null;
+
+            // 1. Exact match atau contains
+            foreach ($users as $u) {
+                $normJab = $norm($u['jabatan']);
+                if ($normJab === $normPos) {
+                    return $u;
+                }
+            }
+
+            // 2. Partial match
+            foreach ($users as $u) {
+                $normJab = $norm($u['jabatan']);
+                if (strpos($normJab, $normPos) !== false || strpos($normPos, $normJab) !== false) {
+                    return $u;
+                }
+            }
+
+            // 3. Khusus GA (Novemby)
+            if (strpos($normPos, 'generala') !== false || strpos($normPos, 'ga') !== false) {
+                foreach ($users as $u) {
+                    if ((int)$u['pengguna_id'] === 771 || (int)$u['pengguna_id'] === 58) {
+                        return $u;
+                    }
+                }
+            }
+
+            return null;
+        };
+
+        // Ambil record yang sudah ada di audit_temuan_validasi
+        $existingMap = [];
+        $qExist = @$this->db->get_where('audit_temuan_validasi', ['year' => (int)$year]);
+        if ($qExist && $qExist->num_rows() > 0) {
+            foreach ($qExist->result_array() as $row) {
+                $existingMap[$row['item_id']] = $row;
+            }
+        }
+
+        $syncedCount = 0;
+        $now = date('Y-m-d H:i:s');
+
+        foreach ($allKinerja['data'] as $item) {
+            $status = $item['status_audit'] ?? '';
+            if ($status !== 'Temuan / Tidak Sesuai' && $status !== 'Perlu Bukti Tambahan') {
+                continue;
+            }
+
+            $itemId = $item['id'];
+            $posisi = $item['posisi'] ?? '';
+            $divisi = $item['divisi'] ?? 'VYM';
+            $catatan = $item['catatan_audit'] ?? '';
+
+            // Cari user PIC
+            $userPic = $findUserForPosisi($posisi, $divisi);
+            $penggunaId = $userPic ? (int)$userPic['pengguna_id'] : 58;
+
+            $divCode = strtoupper(substr(preg_replace('/[^a-zA-Z]/', '', $divisi), 0, 4));
+            if (empty($divCode)) $divCode = 'VYM';
+
+            if (!isset($existingMap[$itemId])) {
+                // Insert baru record CAPA
+                $insertData = [
+                    'year'                 => (int)$year,
+                    'item_id'              => $itemId,
+                    'pengguna_id'          => $penggunaId,
+                    'link_validasi'        => '',
+                    'catatan_auditee'      => '',
+                    'status_validasi'      => 'Belum Direspons',
+                    'kategori_temuan'      => ($status === 'Temuan / Tidak Sesuai') ? 'Minor NCR' : 'OFI',
+                    'standar_klausul'      => 'ISO 9001:2015 Klausul 10.2',
+                    'due_date'             => date('Y-m-d', strtotime('+14 days')),
+                    'akar_masalah'         => '',
+                    'tindakan_koreksi'     => '',
+                    'tindakan_preventif'   => '',
+                    'target_selesai'       => date('Y-m-d', strtotime('+14 days')),
+                    'pic_penanggung_jawab' => $userPic ? $userPic['nama'] : 'PIC Terkait',
+                    'status_capa'          => 'OPEN',
+                    'created_at'           => $now,
+                    'updated_at'           => $now
+                ];
+                @$this->db->insert('audit_temuan_validasi', $insertData);
+                $newId = $this->db->insert_id();
+                if ($newId) {
+                    $noCapa = sprintf('CAPA/%s/%d/%03d', $divCode, $year, $newId);
+                    @$this->db->where('id', $newId)->update('audit_temuan_validasi', ['nomor_capa' => $noCapa]);
+                }
+                $syncedCount++;
+            } else {
+                // Update nomor_capa jika masih kosong
+                $exist = $existingMap[$itemId];
+                if (empty($exist['nomor_capa'])) {
+                    $noCapa = sprintf('CAPA/%s/%d/%03d', $divCode, $year, $exist['id']);
+                    @$this->db->where('id', $exist['id'])->update('audit_temuan_validasi', ['nomor_capa' => $noCapa]);
+                }
+            }
+        }
+
+        $this->db->db_debug = $orig;
+        return $syncedCount;
+    }
+
     public function getAllCapaList($year = 2026, $filterStatus = 'all', $search = null)
     {
+        $this->syncAllAuditFindingsToCapa($year);
         $allKinerja = $this->getAuditKinerjaData($year);
         $kinerjaMap = [];
         if (!empty($allKinerja['data'])) {
