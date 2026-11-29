@@ -451,6 +451,7 @@ class Audit extends CI_Controller
         $result = $this->md_audit_system->getTemuanForAuditee($user_id, $year);
 
         $page_data = [
+            'switch'       => 'kepegawaian',
             'page_title'   => 'Validasi Temuan Audit Kinerja',
             'page_name'    => 'audit/v_validasi_temuan',
             'current_year' => $year,
@@ -459,10 +460,7 @@ class Audit extends CI_Controller
             'total'        => $result['total'],
         ];
 
-        $this->load->view('includes_head', $page_data);
-        $this->load->view('includes_aside_kepegawaian', $page_data);
-        $this->load->view('pages/audit/v_validasi_temuan', $page_data);
-        $this->load->view('includes_foot');
+        $this->load->view('index', $page_data);
     }
 
     /**
