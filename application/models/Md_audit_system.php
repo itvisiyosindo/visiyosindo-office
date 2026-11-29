@@ -1597,6 +1597,8 @@ class Md_audit_system extends CI_Model
                 'detail_proyek'          => $item['detail_proyek'],
                 'implementasi'           => $item['implementasi'],
                 'sasaran_mutu'           => $item['sasaran_mutu'],
+                'metode_pengukuran'      => isset($item['metode_pengukuran']) ? $item['metode_pengukuran'] : '',
+                'indikator_keberhasilan' => isset($item['indikator_keberhasilan']) ? $item['indikator_keberhasilan'] : '',
                 'link_dokumen'           => $linkDokumen,
                 'status_audit'           => $statusAudit,
                 'catatan_audit'          => $catatanAudit,
