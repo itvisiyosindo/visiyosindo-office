@@ -225,8 +225,18 @@ class Md_audit_system extends CI_Model
 
         $normUser = $norm($userJabatan);
         $normDiv  = $norm($userDivisi);
+        // 0. Prioritas Utama: Jika resolvedPos ada di tree Sasaran Mutu, langsung gunakan divisi resminya
+        // Ini memastikan posisi seperti Digital Marketing & Content Creator otomatis masuk ke divisi 'Support' sesuai master template
+        if (!empty($resolvedPos)) {
+            $tree = $this->getDivisiAndPositions();
+            foreach ($tree as $dName => $posArr) {
+                if (in_array($resolvedPos, $posArr)) {
+                    return $dName;
+                }
+            }
+        }
 
-        // 1. Prioritas Utama: Posisi keamanan & kebersihan mutlak General Affair
+        // 1. Posisi keamanan & kebersihan mutlak General Affair (jika tidak ada di master posisi)
         if (preg_match('/\b(security|satpam|keamanan|office boy|ob|cleaning service|driver|supir|kebersihan)\b/', $normUser)) {
             return 'General Affair';
         }
@@ -239,19 +249,9 @@ class Md_audit_system extends CI_Model
             return 'Support';
         }
 
-        // 3. Marketing & Kreatif
-        if (preg_match('/\b(digital marketing|content creator|videografer|videographer|desain|grafis|animator|sales|marketing|medrep|representative)\b/', $normUser)) {
+        // 3. Marketing & Kreatif (fallback jika belum ada posisi spesifik)
+        if (preg_match('/\b(sales|marketing|medrep|representative)\b/', $normUser)) {
             return 'Marketing';
-        }
-
-        // 4. Jika resolvedPos ada di tree Sasaran Mutu, cari divisi resminya
-        if (!empty($resolvedPos)) {
-            $tree = $this->getDivisiAndPositions();
-            foreach ($tree as $dName => $posArr) {
-                if (in_array($resolvedPos, $posArr)) {
-                    return $dName;
-                }
-            }
         }
 
         // 5. Pemetaan berbasis kata kunci jabatan lainnya
@@ -844,14 +844,16 @@ class Md_audit_system extends CI_Model
             $itemDiv = $item['divisi'];
             $itemPos = $item['posisi'];
 
-            // Filter divisi jika diset
-            if ($divisi && $divisi !== 'all' && strcasecmp($itemDiv, $divisi) !== 0 && strcasecmp($item['divisi_key'], $divisi) !== 0) {
-                continue;
-            }
-
             // Filter posisi jika diset
             if ($posisi && $posisi !== 'all' && strcasecmp($itemPos, $posisi) !== 0) {
                 continue;
+            }
+
+            // Filter divisi jika diset (jangan gugurkan jika posisi spesifik karyawan sudah cocok dengan item)
+            if ($divisi && $divisi !== 'all' && strcasecmp($itemDiv, $divisi) !== 0 && strcasecmp($item['divisi_key'], $divisi) !== 0) {
+                if (empty($posisi) || $posisi === 'all' || strcasecmp($itemPos, $posisi) !== 0) {
+                    continue;
+                }
             }
 
             // Hitung korelasi Task yang cocok via index O(1) (instant tanpa delay)
