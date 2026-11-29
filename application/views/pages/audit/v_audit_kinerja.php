@@ -25,6 +25,90 @@
 		border: 1px solid #e2e8f0 !important;
 		line-height: 1.5;
 	}
+
+	/* ===== PRINT STYLES ===== */
+	@media print {
+		/* Sembunyikan elemen yang tidak perlu */
+		.page-sidebar,
+		.page-header,
+		.navbar,
+		nav,
+		.btn,
+		.filter-card,
+		.employee-select-card,
+		.card-header .d-flex,
+		.modal,
+		#modalAuditKinerja,
+		.stat-card-audit,
+		[class*="col-md"]:has(.btn),
+		.no-print {
+			display: none !important;
+		}
+		/* Tampilkan penuh */
+		body, .page-content, .container-fluid {
+			margin: 0 !important;
+			padding: 0 !important;
+			width: 100% !important;
+		}
+		.card {
+			border: none !important;
+			box-shadow: none !important;
+		}
+		.card-header {
+			padding: 8px 0 4px 0 !important;
+			border-bottom: 2px solid #000 !important;
+			background: white !important;
+		}
+		.table-responsive {
+			max-height: none !important;
+			overflow: visible !important;
+		}
+		/* Header cetak */
+		.print-header {
+			display: block !important;
+			text-align: center;
+			margin-bottom: 12px;
+		}
+		/* Tabel */
+		.table-audit {
+			font-size: 10px !important;
+			width: 100% !important;
+		}
+		.table-audit th {
+			background-color: #1e293b !important;
+			-webkit-print-color-adjust: exact;
+			print-color-adjust: exact;
+			color: #fff !important;
+			font-size: 10px !important;
+		}
+		.table-audit td {
+			font-size: 9px !important;
+			padding: 4px 5px !important;
+		}
+		/* Kolom Aksi disembunyikan saat cetak */
+		.col-aksi-print {
+			display: none !important;
+		}
+		/* Kolom tanda tangan auditee tampil saat cetak */
+		.col-ttd-auditee {
+			display: table-cell !important;
+			width: 100px;
+			text-align: center;
+		}
+		/* Footer cetak */
+		.print-footer {
+			display: block !important;
+			margin-top: 20px;
+			font-size: 10px;
+		}
+		@page {
+			size: A3 landscape;
+			margin: 10mm;
+		}
+	}
+	/* Sembunyikan elemen khusus cetak saat tampil web */
+	.print-header, .print-footer { display: none; }
+	.col-ttd-auditee { display: none; }
 	.table-audit tr:hover {
 		background-color: #f8fafc;
 	}
@@ -518,6 +602,21 @@
 
 		<!-- Table Card (Tampil jika sudah ada pegawai atau filter yang dipilih) -->
 		<?php if ($has_employee_selected): ?>
+		<!-- Print Header (hanya tampil saat cetak) -->
+		<div class="print-header">
+			<h5 style="margin:0;font-weight:bold;">PT VISI YOSINDO MEDIKAL</h5>
+			<div style="font-size:11px;">LEMBAR KERJA AUDIT KINERJA INTERNAL TAHUN <?= $selected_year ?></div>
+			<?php if (!empty($selected_pegawai)): ?>
+			<div style="font-size:11px;margin-top:4px;">
+				Auditee: <strong><?= htmlspecialchars($selected_pegawai['nama']) ?></strong> &nbsp;|&nbsp;
+				Posisi: <strong><?= htmlspecialchars($selected_pegawai['posisi']) ?></strong> &nbsp;|&nbsp;
+				Divisi: <strong><?= htmlspecialchars($selected_pegawai['divisi']) ?></strong>
+			</div>
+			<?php endif; ?>
+			<div style="font-size:10px;color:#555;margin-top:2px;">Dicetak pada: <?= date('d/m/Y H:i') ?> WIB</div>
+			<hr style="border-top:2px solid #000;margin:6px 0;">
+		</div>
+
 		<div class="card border-0 shadow-sm" style="border-radius: 10px;">
 			<div class="card-header bg-white border-bottom py-3 d-flex justify-content-between align-items-center">
 				<div>
@@ -554,7 +653,8 @@
 								<th style="width: 190px;">Link Bukti Dokumen Sampling</th>
 								<th style="width: 130px;">Status Temuan</th>
 								<th style="width: 160px;">Catatan Auditor</th>
-								<th style="width: 80px;">Aksi</th>
+								<th style="width: 80px;" class="col-aksi-print">Aksi</th>
+								<th class="col-ttd-auditee" style="width: 100px; background-color: #fff3cd; color: #000;">Tanda Tangan<br>Auditee</th>
 							</tr>
 						</thead>
 						<tbody>
@@ -634,16 +734,32 @@
 										<td class="small text-secondary" id="cell-catatan-<?= htmlspecialchars($row['id']) ?>">
 											<?= !empty($row['catatan_audit']) ? htmlspecialchars($row['catatan_audit']) : '<span class="text-muted">-</span>' ?>
 										</td>
-										<td class="text-center">
+										<td class="text-center col-aksi-print">
 											<button type="button" class="btn btn-xs btn-outline-primary" title="Input Dokumen / Verifikasi Audit" onclick='openModalKinerja(<?= json_encode($row) ?>)'>
 												<i class="fas fa-clipboard-check"></i> Audit
 											</button>
+										</td>
+										<td class="col-ttd-auditee" style="height: 70px; border: 1px solid #aaa !important; vertical-align: bottom; padding: 2px 4px !important; text-align: center;">
+											<div style="border-top: 1px solid #666; margin-top: 55px; font-size: 8px;">Tanda Tangan Auditee</div>
 										</td>
 									</tr>
 								<?php endforeach; ?>
 							<?php endif; ?>
 						</tbody>
 					</table>
+				</div>
+			</div>
+			<!-- Print Footer -->
+			<div class="print-footer" style="border-top: 2px solid #000; padding-top: 10px;">
+				<div style="display: flex; justify-content: space-between;">
+					<div style="width: 45%; text-align: center;">
+						<div style="border-top: 1px solid #000; margin-top: 50px; font-size: 10px;">Lead Auditor / Auditor Internal</div>
+						<div style="font-weight:bold; font-size:10px;">Novemby Ardiansyah Putra Lingga</div>
+					</div>
+					<div style="width: 45%; text-align: center;">
+						<div style="border-top: 1px solid #000; margin-top: 50px; font-size: 10px;">Mengetahui / Menyetujui</div>
+						<div style="font-weight:bold; font-size:10px;">Kepala Divisi / Atasan Auditee</div>
+					</div>
 				</div>
 			</div>
 		</div>
