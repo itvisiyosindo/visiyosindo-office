@@ -162,25 +162,49 @@
 		.col-aksi-print {
 			display: none !important;
 		}
-		/* Kolom Paraf Auditee tampil saat cetak */
-		.col-ttd-auditee {
+		/* Kolom Verifikasi / Checklist Selesai tampil saat cetak */
+		.col-checklist-audit {
 			display: table-cell !important;
-			width: 55px !important;
+			width: 65px !important;
 			text-align: center !important;
 			vertical-align: middle !important;
 		}
-		.paraf-box {
-			height: 26px;
-			border: 1px dashed #777;
-			margin: 2px auto;
-			width: 42px;
-			display: flex;
-			align-items: flex-end;
+		.checklist-box {
+			display: inline-flex;
+			align-items: center;
 			justify-content: center;
+			gap: 3px;
+			padding: 2px 5px;
+			border-radius: 4px;
+			font-size: 6.5pt;
+			font-weight: 800;
+			white-space: nowrap;
 		}
-		.paraf-box span {
-			font-size: 6pt;
-			color: #999;
+		.checklist-box.selesai {
+			border: 1.5px solid #16a34a !important;
+			color: #166534 !important;
+			background-color: #f0fdf4 !important;
+			-webkit-print-color-adjust: exact;
+			print-color-adjust: exact;
+		}
+		.checklist-box.temuan {
+			border: 1.5px solid #dc2626 !important;
+			color: #991b1b !important;
+			background-color: #fef2f2 !important;
+			-webkit-print-color-adjust: exact;
+			print-color-adjust: exact;
+		}
+		.checklist-box.pending {
+			border: 1.5px solid #d97706 !important;
+			color: #92400e !important;
+			background-color: #fffbeb !important;
+			-webkit-print-color-adjust: exact;
+			print-color-adjust: exact;
+		}
+		.checklist-box.belum {
+			border: 1px solid #94a3b8 !important;
+			color: #64748b !important;
+			background-color: #f8fafc !important;
 		}
 
 		/* Header & Footer cetak tampil */
@@ -196,7 +220,42 @@
 	}
 	/* Sembunyikan elemen khusus cetak saat tampil web */
 	.print-header, .print-footer, .print-doc-text { display: none; }
-	.col-ttd-auditee { display: none; }
+	.col-checklist-audit {
+		text-align: center;
+		vertical-align: middle !important;
+		width: 85px;
+	}
+	.checklist-box {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		gap: 4px;
+		padding: 3px 8px;
+		border-radius: 4px;
+		font-size: 10px;
+		font-weight: 700;
+		white-space: nowrap;
+	}
+	.checklist-box.selesai {
+		border: 1px solid #16a34a;
+		color: #166534;
+		background-color: #f0fdf4;
+	}
+	.checklist-box.temuan {
+		border: 1px solid #dc2626;
+		color: #991b1b;
+		background-color: #fef2f2;
+	}
+	.checklist-box.pending {
+		border: 1px solid #d97706;
+		color: #92400e;
+		background-color: #fffbeb;
+	}
+	.checklist-box.belum {
+		border: 1px solid #cbd5e1;
+		color: #64748b;
+		background-color: #f8fafc;
+	}
 	.table-audit tr:hover {
 		background-color: #f8fafc;
 	}
@@ -781,7 +840,7 @@
 								<th style="width: 110px;">Status Temuan</th>
 								<th style="width: 140px;">Catatan Auditor</th>
 								<th style="width: 70px;" class="col-aksi-print">Aksi</th>
-								<th class="col-ttd-auditee" style="width: 55px; background-color: #f1f5f9; color: #000;">Paraf<br>Auditee</th>
+								<th class="col-checklist-audit" style="width: 80px; background-color: #f1f5f9; color: #000;">Verifikasi<br>Checklist</th>
 							</tr>
 						</thead>
 						<tbody>
@@ -873,8 +932,24 @@
 												<i class="fas fa-clipboard-check"></i> Audit
 											</button>
 										</td>
-										<td class="col-ttd-auditee">
-											<div class="paraf-box"><span>Paraf</span></div>
+										<td class="col-checklist-audit" id="cell-check-<?= htmlspecialchars($row['id']) ?>">
+											<?php if ($row['status_audit'] === 'Terverifikasi / Sesuai'): ?>
+												<div class="checklist-box selesai" title="Audit Selesai & Sesuai">
+													<i class="fas fa-check-circle mr-1"></i> SELESAI
+												</div>
+											<?php elseif ($row['status_audit'] === 'Temuan / Tidak Sesuai'): ?>
+												<div class="checklist-box temuan" title="Ada Temuan / Tidak Sesuai">
+													<i class="fas fa-times-circle mr-1"></i> TEMUAN
+												</div>
+											<?php elseif ($row['status_audit'] === 'Perlu Bukti Tambahan'): ?>
+												<div class="checklist-box pending" title="Perlu Bukti Tambahan">
+													<i class="fas fa-exclamation-circle mr-1"></i> PENDING
+												</div>
+											<?php else: ?>
+												<div class="checklist-box belum" title="Belum Diaudit">
+													<i class="far fa-circle mr-1"></i> BELUM
+												</div>
+											<?php endif; ?>
 										</td>
 									</tr>
 								<?php endforeach; ?>
@@ -890,26 +965,34 @@
 						<tr style="background: #f1f5f9;">
 							<th style="width: 33.33%; border: 1px solid #000; padding: 4px; font-weight: bold;">Yang Diaudit (Auditee)</th>
 							<th style="width: 33.33%; border: 1px solid #000; padding: 4px; font-weight: bold;">Lead Auditor Internal</th>
-							<th style="width: 33.33%; border: 1px solid #000; padding: 4px; font-weight: bold;">Mengetahui (Atasan / Direksi)</th>
+							<th style="width: 33.33%; border: 1px solid #000; padding: 4px; font-weight: bold;">Disetujui / Mengetahui (Head Divisi)</th>
 						</tr>
 					</thead>
 					<tbody>
 						<tr>
-							<td style="height: 60px; border: 1px solid #000; vertical-align: bottom; padding: 4px 6px;">
+							<td style="height: 65px; border: 1px solid #000; vertical-align: bottom; padding: 4px 6px;">
+								<div style="font-size: 6.5pt; color: #777; margin-bottom: 2px;">Tanda Tangan:</div>
 								<div style="font-weight: bold; text-decoration: underline; font-size: 8pt;">
 									<?= !empty($selected_pegawai) ? htmlspecialchars($selected_pegawai['nama']) : '( ..................................................... )' ?>
 								</div>
 								<div style="font-size: 7pt; color: #333; margin-top: 1px;">
 									<?= !empty($selected_pegawai) ? htmlspecialchars($selected_pegawai['posisi']) : 'Karyawan / Auditee' ?>
 								</div>
+								<div style="font-size: 6.5pt; color: #555; margin-top: 2px;">Tgl: _____ / _____ / 2026</div>
 							</td>
-							<td style="height: 60px; border: 1px solid #000; vertical-align: bottom; padding: 4px 6px;">
+							<td style="height: 65px; border: 1px solid #000; vertical-align: bottom; padding: 4px 6px;">
+								<div style="font-size: 6.5pt; color: #777; margin-bottom: 2px;">Tanda Tangan:</div>
 								<div style="font-weight: bold; text-decoration: underline; font-size: 8pt;">Novemby Ardiansyah Putra Lingga</div>
 								<div style="font-size: 7pt; color: #333; margin-top: 1px;">Lead Auditor &amp; General Affair</div>
+								<div style="font-size: 6.5pt; color: #555; margin-top: 2px;">Tgl: _____ / _____ / 2026</div>
 							</td>
-							<td style="height: 60px; border: 1px solid #000; vertical-align: bottom; padding: 4px 6px;">
+							<td style="height: 65px; border: 1px solid #000; vertical-align: bottom; padding: 4px 6px;">
+								<div style="font-size: 6.5pt; color: #777; margin-bottom: 2px;">Tanda Tangan &amp; Cap:</div>
 								<div style="font-weight: bold; text-decoration: underline; font-size: 8pt;">( ..................................................... )</div>
-								<div style="font-size: 7pt; color: #333; margin-top: 1px;">Kepala Divisi / Manajemen Mutu</div>
+								<div style="font-size: 7pt; color: #333; margin-top: 1px;">
+									Kepala Divisi <?= htmlspecialchars(!empty($selected_pegawai) ? $selected_pegawai['divisi'] : ($selected_div !== 'all' ? $selected_div : '')) ?>
+								</div>
+								<div style="font-size: 6.5pt; color: #555; margin-top: 2px;">Tgl: _____ / _____ / 2026</div>
 							</td>
 						</tr>
 					</tbody>
@@ -1362,6 +1445,20 @@
 					else if (statusVal === 'Temuan / Tidak Sesuai') sClass = 'badge-danger';
 
 					statusCell.innerHTML = `<span class="badge ${sClass} px-2 py-1 font-weight-bold" style="font-size: 11px;">${escapeHtml(statusVal)}</span>`;
+				}
+
+				// Update Checklist DOM
+				const checkCell = document.getElementById('cell-check-' + itemId);
+				if (checkCell) {
+					if (statusVal === 'Terverifikasi / Sesuai') {
+						checkCell.innerHTML = '<div class="checklist-box selesai" title="Audit Selesai & Sesuai"><i class="fas fa-check-circle mr-1"></i> SELESAI</div>';
+					} else if (statusVal === 'Temuan / Tidak Sesuai') {
+						checkCell.innerHTML = '<div class="checklist-box temuan" title="Ada Temuan / Tidak Sesuai"><i class="fas fa-times-circle mr-1"></i> TEMUAN</div>';
+					} else if (statusVal === 'Perlu Bukti Tambahan') {
+						checkCell.innerHTML = '<div class="checklist-box pending" title="Perlu Bukti Tambahan"><i class="fas fa-exclamation-circle mr-1"></i> PENDING</div>';
+					} else {
+						checkCell.innerHTML = '<div class="checklist-box belum" title="Belum Diaudit"><i class="far fa-circle mr-1"></i> BELUM</div>';
+					}
 				}
 
 				// Update Catatan DOM
