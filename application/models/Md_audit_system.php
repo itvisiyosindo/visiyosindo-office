@@ -2675,4 +2675,209 @@ class Md_audit_system extends CI_Model
             'breakdown'          => $breakdown
         ];
     }
+
+    // ================================================================
+    // VALIDASI TEMUAN AUDITEE
+    // ================================================================
+
+    /**
+     * Ambil semua temuan yang perlu divalidasi oleh seorang auditee.
+     * Hanya mengembalikan item dengan status_audit:
+     *   - Temuan / Tidak Sesuai
+     *   - Perlu Bukti Tambahan
+     * yang cocok dengan posisi/divisi karyawan bersangkutan.
+     *
+     * @param int    $pengguna_id  ID karyawan (auditee)
+     * @param int    $year         Tahun audit
+     * @return array
+     */
+    public function getTemuanForAuditee($pengguna_id, $year = 2026)
+    {
+        // Ambil semua data audit kinerja
+        $allData = $this->getAuditKinerjaData($year);
+        $items   = $allData['data'];
+
+        // Ambil jabatan & divisi karyawan untuk mencocokkan posisi
+        $pegawai = null;
+        $resolvedPos = null;
+        $orig = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+        $q = @$this->db->select('pg.pengguna_id, pg.nama, pg.jabatan, d.nama as nama_divisi')
+            ->from('pengguna pg')
+            ->join('divisi d', 'd.id_divisi = pg.id_divisi', 'left')
+            ->where('pg.pengguna_id', $pengguna_id)
+            ->get();
+        $this->db->db_debug = $orig;
+        if ($q && $q->num_rows() > 0) {
+            $pegawai = $q->row_array();
+            $resolvedPos = $this->resolveUserPosition($pegawai['jabatan'], $pegawai['nama_divisi']);
+            if (!$resolvedPos) {
+                $resolvedPos = $pegawai['jabatan'];
+            }
+        }
+
+        // Filter: hanya status Temuan/Perlu Bukti
+        $statusTemuan = ['Temuan / Tidak Sesuai', 'Perlu Bukti Tambahan'];
+        $filtered = array_filter($items, function($item) use ($statusTemuan) {
+            return in_array($item['status_audit'], $statusTemuan);
+        });
+
+        // Filter berdasarkan posisi auditee
+        $isAuditorUser = (isAdmin() || isHrd() || isEksekutif() || in_array((string)$pengguna_id, ['1', '744', '29', '69', '58', '33', '23', '54', '107']));
+        if (!empty($resolvedPos)) {
+            $matchedByPos = array_filter($filtered, function($item) use ($resolvedPos) {
+                return strcasecmp(trim($item['posisi']), trim($resolvedPos)) === 0;
+            });
+            // Jika ada item yang cocok dengan posisinya, atau jika bukan auditor (karyawan biasa wajib melihat miliknya)
+            if (!empty($matchedByPos) || !$isAuditorUser) {
+                $filtered = $matchedByPos;
+            }
+        }
+
+        // Ambil data validasi yang sudah disubmit auditee
+        $validasiMap = [];
+        if ($this->hasTable('audit_temuan_validasi')) {
+            $this->db->db_debug = FALSE;
+            $q2 = @$this->db->get_where('audit_temuan_validasi', ['pengguna_id' => $pengguna_id, 'year' => $year]);
+            $this->db->db_debug = $orig;
+            if ($q2 && $q2->num_rows() > 0) {
+                foreach ($q2->result_array() as $v) {
+                    $validasiMap[$v['item_id']] = $v;
+                }
+            }
+        }
+
+        // Gabungkan data validasi ke masing-masing item
+        $result = [];
+        foreach ($filtered as $item) {
+            $v = isset($validasiMap[$item['id']]) ? $validasiMap[$item['id']] : [];
+            $item['link_validasi']        = isset($v['link_validasi'])       ? $v['link_validasi']       : '';
+            $item['catatan_auditee']      = isset($v['catatan_auditee'])     ? $v['catatan_auditee']     : '';
+            $item['status_validasi']      = isset($v['status_validasi'])     ? $v['status_validasi']     : 'Belum Direspons';
+            $item['submitted_at']         = isset($v['submitted_at'])        ? $v['submitted_at']        : '';
+            $item['reverified_by_name']   = isset($v['reverified_by_name'])  ? $v['reverified_by_name']  : '';
+            $item['reverified_at']        = isset($v['reverified_at'])       ? $v['reverified_at']       : '';
+            $item['catatan_reverifikasi'] = isset($v['catatan_reverifikasi'])? $v['catatan_reverifikasi']: '';
+            $result[] = $item;
+        }
+
+        return [
+            'pegawai' => $pegawai,
+            'year'    => $year,
+            'total'   => count($result),
+            'data'    => array_values($result),
+        ];
+    }
+
+    /**
+     * Simpan respons validasi dari auditee.
+     */
+    public function saveValidasiAuditee($pengguna_id, $itemId, $year, $payload)
+    {
+        if (!$this->hasTable('audit_temuan_validasi')) {
+            return ['success' => false, 'message' => 'Tabel validasi belum tersedia.'];
+        }
+
+        $data = [
+            'pengguna_id'    => (int)$pengguna_id,
+            'item_id'        => $itemId,
+            'year'           => (int)$year,
+            'link_validasi'  => isset($payload['link_validasi'])  ? trim($payload['link_validasi'])  : '',
+            'catatan_auditee'=> isset($payload['catatan_auditee'])? trim($payload['catatan_auditee']): '',
+            'status_validasi'=> 'Menunggu Verifikasi',
+            'submitted_at'   => date('Y-m-d H:i:s'),
+        ];
+
+        $orig = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+
+        // Upsert
+        $existing = @$this->db->get_where('audit_temuan_validasi', [
+            'item_id'     => $itemId,
+            'year'        => (int)$year,
+            'pengguna_id' => (int)$pengguna_id,
+        ]);
+
+        if ($existing && $existing->num_rows() > 0) {
+            @$this->db->where('item_id', $itemId)->where('year', (int)$year)->where('pengguna_id', (int)$pengguna_id)->update('audit_temuan_validasi', $data);
+        } else {
+            @$this->db->insert('audit_temuan_validasi', $data);
+        }
+
+        $this->db->db_debug = $orig;
+        return ['success' => true, 'message' => 'Validasi berhasil disimpan.'];
+    }
+
+    /**
+     * Re-verifikasi oleh auditor: terima atau tolak validasi auditee.
+     * Jika diterima, status_audit di audit_kinerja_records diupdate ke "Terverifikasi / Sesuai".
+     */
+    public function saveReverifikasiAuditor($itemId, $year, $auditedBy, $auditedByName, $payload)
+    {
+        if (!$this->hasTable('audit_temuan_validasi')) {
+            return ['success' => false, 'message' => 'Tabel validasi belum tersedia.'];
+        }
+
+        $statusRev    = isset($payload['status_reverifikasi']) ? $payload['status_reverifikasi'] : 'Ditolak Auditor';
+        $catatanRev   = isset($payload['catatan_reverifikasi']) ? trim($payload['catatan_reverifikasi']) : '';
+
+        $orig = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+
+        // Update tabel validasi
+        @$this->db->where('item_id', $itemId)->where('year', (int)$year)
+            ->update('audit_temuan_validasi', [
+                'status_validasi'      => $statusRev,
+                'reverified_by'        => (int)$auditedBy,
+                'reverified_by_name'   => $auditedByName,
+                'reverified_at'        => date('Y-m-d H:i:s'),
+                'catatan_reverifikasi' => $catatanRev,
+            ]);
+
+        // Jika diterima → update status_audit di audit_kinerja_records
+        if ($statusRev === 'Diterima Auditor') {
+            if ($this->hasTable('audit_kinerja_records')) {
+                $exists = @$this->db->get_where('audit_kinerja_records', ['item_id' => $itemId, 'year' => (int)$year]);
+                if ($exists && $exists->num_rows() > 0) {
+                    @$this->db->where('item_id', $itemId)->where('year', (int)$year)
+                        ->update('audit_kinerja_records', [
+                            'status_audit'     => 'Terverifikasi / Sesuai',
+                            'catatan_audit'    => ($catatanRev ? $catatanRev . ' [Validasi auditee diterima]' : '[Validasi auditee diterima]'),
+                            'audited_by'       => (int)$auditedBy,
+                            'audited_by_name'  => $auditedByName,
+                            'updated_at'       => date('Y-m-d H:i:s'),
+                        ]);
+                } else {
+                    @$this->db->insert('audit_kinerja_records', [
+                        'year'            => (int)$year,
+                        'item_id'         => $itemId,
+                        'status_audit'    => 'Terverifikasi / Sesuai',
+                        'catatan_audit'   => $catatanRev ? $catatanRev . ' [Validasi auditee diterima]' : '[Validasi auditee diterima]',
+                        'audited_by'      => (int)$auditedBy,
+                        'audited_by_name' => $auditedByName,
+                        'updated_at'      => date('Y-m-d H:i:s'),
+                    ]);
+                }
+                // Reset cache
+                if (isset(self::$kinerjaCache[(int)$year])) unset(self::$kinerjaCache[(int)$year]);
+            }
+        }
+
+        $this->db->db_debug = $orig;
+        return ['success' => true, 'message' => 'Re-verifikasi berhasil disimpan.'];
+    }
+
+    /**
+     * Ambil semua data validasi auditee untuk ditampilkan di modal auditor.
+     */
+    public function getValidasiByItemId($itemId, $year)
+    {
+        if (!$this->hasTable('audit_temuan_validasi')) return null;
+        $orig = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+        $q = @$this->db->get_where('audit_temuan_validasi', ['item_id' => $itemId, 'year' => (int)$year]);
+        $this->db->db_debug = $orig;
+        if ($q && $q->num_rows() > 0) return $q->row_array();
+        return null;
+    }
 }

@@ -357,7 +357,7 @@
 					$is_auditor_or_head = (isAdmin() || isHrd() || isEksekutif() || isKepalaDivisi() || in_array((string)sessPenggunaId(), ['1', '744', '29', '69', '58', '33', '23', '54', '107']));
 					if ($is_auditor_or_head):
 					?>
-					<li class="nav-parent <?= in_array($page_name, ['audit/v_audit_kinerja', 'audit/v_audit_keuangan', 'v_audit_kinerja', 'v_audit_keuangan']) ? 'nav-active nav-expanded' : ''; ?>">
+					<li class="nav-parent <?= in_array($page_name, ['audit/v_audit_kinerja', 'audit/v_audit_keuangan', 'v_audit_kinerja', 'v_audit_keuangan', 'audit/v_validasi_temuan']) ? 'nav-active nav-expanded' : ''; ?>">
 						<a class="nav-link" href="#">
 							<i class="fas fa-clipboard-check text-primary" aria-hidden="true"></i>
 							<span>Audit</span>
@@ -375,7 +375,23 @@
 									<span>Audit Keuangan</span>
 								</a>
 							</li>
+							<li class="<?= in_array($page_name, ['audit/v_validasi_temuan', 'v_validasi_temuan']) ? 'nav-active' : '' ?>">
+								<a class="nav-link" href="<?= base_url('audit/validasi_temuan') ?>">
+									<i class="fas fa-shield-alt text-warning mr-1" aria-hidden="true"></i>
+									<span>Validasi Temuan</span>
+								</a>
+							</li>
 						</ul>
+					</li>
+					<?php endif; ?>
+
+					<!-- Menu Validasi Temuan Audit (Untuk Seluruh Karyawan / Auditee) -->
+					<?php if (!$is_auditor_or_head): ?>
+					<li class="<?= in_array($page_name, ['audit/v_validasi_temuan', 'v_validasi_temuan']) ? 'nav-active' : '' ?>">
+						<a class="nav-link" href="<?= base_url('audit/validasi_temuan') ?>">
+							<i class="fas fa-shield-alt text-warning" aria-hidden="true"></i>
+							<span>Validasi Temuan Audit</span>
+						</a>
 					</li>
 					<?php endif; ?>
 
