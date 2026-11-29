@@ -3206,4 +3206,122 @@ class Md_audit_system extends CI_Model
         $this->db->db_debug = $orig;
         return $info;
     }
+
+    /**
+     * Ambil data lengkap seluruh CAPA (NCR & Tindakan Perbaikan) untuk daftar rekap auditor & manajemen
+     */
+    public function getAllCapaList($year = 2026, $filterStatus = 'all', $search = null)
+    {
+        $allKinerja = $this->getAuditKinerjaData($year);
+        $kinerjaMap = [];
+        if (!empty($allKinerja['data'])) {
+            foreach ($allKinerja['data'] as $item) {
+                $kinerjaMap[$item['id']] = $item;
+            }
+        }
+
+        $orig = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+
+        $this->db->select('v.*, p.nama as nama_karyawan, p.jabatan as jabatan_karyawan, d.nama as nama_divisi')
+            ->from('audit_temuan_validasi v')
+            ->join('pengguna p', 'p.pengguna_id = v.pengguna_id', 'left')
+            ->join('divisi d', 'd.id_divisi = p.id_divisi', 'left')
+            ->where('v.year', (int)$year);
+
+        if ($filterStatus && $filterStatus !== 'all') {
+            $this->db->where('v.status_capa', $filterStatus);
+        }
+
+        $this->db->order_by('v.id', 'DESC');
+        $q = @$this->db->get();
+        $this->db->db_debug = $orig;
+
+        $list = [];
+        if ($q && $q->num_rows() > 0) {
+            foreach ($q->result_array() as $row) {
+                $itemId = $row['item_id'];
+                $itemInfo = isset($kinerjaMap[$itemId]) ? $kinerjaMap[$itemId] : [];
+                $row['jobdesk']                = isset($itemInfo['jobdesk']) ? $itemInfo['jobdesk'] : '-';
+                $row['detail_proyek']          = isset($itemInfo['detail_proyek']) ? $itemInfo['detail_proyek'] : '';
+                $row['sasaran_mutu']           = isset($itemInfo['sasaran_mutu']) ? $itemInfo['sasaran_mutu'] : '-';
+                $row['indikator_keberhasilan'] = isset($itemInfo['indikator_keberhasilan']) ? $itemInfo['indikator_keberhasilan'] : '-';
+                $row['catatan_audit']          = isset($itemInfo['catatan_audit']) ? $itemInfo['catatan_audit'] : '-';
+                $row['audited_by_name']        = isset($itemInfo['audited_by_name']) ? $itemInfo['audited_by_name'] : '-';
+                $row['status_audit']           = isset($itemInfo['status_audit']) ? $itemInfo['status_audit'] : 'Temuan / Tidak Sesuai';
+                
+                // Format nomor CAPA jika belum terisi
+                if (empty($row['nomor_capa'])) {
+                    $row['nomor_capa'] = sprintf('CAPA/%s/%d/%03d', !empty($row['nama_divisi']) ? strtoupper(substr($row['nama_divisi'], 0, 4)) : 'VYM', $year, $row['id']);
+                }
+
+                if (!empty($search)) {
+                    $searchLower = strtolower($search);
+                    $match = (
+                        strpos(strtolower($row['nama_karyawan'] ?? ''), $searchLower) !== false ||
+                        strpos(strtolower($row['nomor_capa'] ?? ''), $searchLower) !== false ||
+                        strpos(strtolower($row['jobdesk'] ?? ''), $searchLower) !== false ||
+                        strpos(strtolower($row['akar_masalah'] ?? ''), $searchLower) !== false
+                    );
+                    if (!$match) continue;
+                }
+                $list[] = $row;
+            }
+        }
+
+        return $list;
+    }
+
+    /**
+     * Ambil 1 data lengkap lembar CAPA untuk tampilan Cetak PDF / Form ISO 9001:2015
+     */
+    public function getCapaDetail($idOrItemId, $year = 2026)
+    {
+        $orig = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+
+        $this->db->select('v.*, p.nama as nama_karyawan, p.jabatan as jabatan_karyawan, p.id_divisi, d.nama as nama_divisi')
+            ->from('audit_temuan_validasi v')
+            ->join('pengguna p', 'p.pengguna_id = v.pengguna_id', 'left')
+            ->join('divisi d', 'd.id_divisi = p.id_divisi', 'left')
+            ->where('v.year', (int)$year);
+
+        if (is_numeric($idOrItemId)) {
+            $this->db->where('v.id', (int)$idOrItemId);
+        } else {
+            $this->db->where('v.item_id', $idOrItemId);
+        }
+
+        $row = @$this->db->get()->row_array();
+        $this->db->db_debug = $orig;
+
+        if (!$row) return null;
+
+        // Ambil info item dari sasaran mutu / master
+        $allKinerja = $this->getAuditKinerjaData($year);
+        $itemInfo = [];
+        if (!empty($allKinerja['data'])) {
+            foreach ($allKinerja['data'] as $item) {
+                if ($item['id'] === $row['item_id']) {
+                    $itemInfo = $item;
+                    break;
+                }
+            }
+        }
+
+        $row['jobdesk']                = isset($itemInfo['jobdesk']) ? $itemInfo['jobdesk'] : '-';
+        $row['detail_proyek']          = isset($itemInfo['detail_proyek']) ? $itemInfo['detail_proyek'] : '';
+        $row['sasaran_mutu']           = isset($itemInfo['sasaran_mutu']) ? $itemInfo['sasaran_mutu'] : '-';
+        $row['indikator_keberhasilan'] = isset($itemInfo['indikator_keberhasilan']) ? $itemInfo['indikator_keberhasilan'] : '-';
+        $row['keterangan']             = isset($itemInfo['keterangan']) ? $itemInfo['keterangan'] : '-';
+        $row['catatan_audit']          = isset($itemInfo['catatan_audit']) ? $itemInfo['catatan_audit'] : '-';
+        $row['audited_by_name']        = isset($itemInfo['audited_by_name']) ? $itemInfo['audited_by_name'] : 'Novemby Ardiansyah Putra Lingga';
+        $row['status_audit']           = isset($itemInfo['status_audit']) ? $itemInfo['status_audit'] : 'Temuan / Tidak Sesuai';
+
+        if (empty($row['nomor_capa'])) {
+            $row['nomor_capa'] = sprintf('CAPA/%s/%d/%03d', !empty($row['nama_divisi']) ? strtoupper(substr($row['nama_divisi'], 0, 4)) : 'VYM', $year, $row['id']);
+        }
+
+        return $row;
+    }
 }
