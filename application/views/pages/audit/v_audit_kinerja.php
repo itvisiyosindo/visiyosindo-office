@@ -1293,30 +1293,45 @@
 						</table>
 					</div>
 
-					<!-- Preview TTD Digital Pengguna yang Sedang Login -->
-					<div class="card p-3 mb-3 border bg-white shadow-sm text-center">
-						<label class="font-weight-bold text-dark mb-1 d-block">
-							<i class="fas fa-stamp text-primary mr-1"></i> Preview Tanda Tangan Digital Anda
-						</label>
-						<p class="small text-muted mb-2">
-							Tanda tangan digital Anda akan otomatis disematkan pada lembar hasil audit resmi karyawan ini.
-						</p>
-						<div class="p-2 border rounded bg-light d-flex align-items-center justify-content-center" style="min-height: 70px;">
-							<img src="<?= base_url('uploads/file_karyawan/ttd/ttd_' . sessPenggunaId() . '.png') ?>" 
-								 alt="TTD Head" 
-								 style="max-height: 60px; max-width: 160px; object-fit: contain;"
-								 onerror="this.style.display='none'; document.getElementById('noTtdWarning').style.display='block';">
-							<div id="noTtdWarning" class="text-danger small font-weight-bold" style="display: none;">
-								<i class="fas fa-exclamation-circle mr-1"></i> File TTD digital akun Anda belum terupload di sistem. TTD manual garis bawah akan tetap tercetak.
-							</div>
-						</div>
-						<div class="font-weight-bold text-dark mt-2" style="font-size: 13px;">
-							<?= htmlspecialchars(sessNama()) ?>
-						</div>
-						<div class="small text-muted">
-							<?= !empty($user_jabatan) ? htmlspecialchars($user_jabatan) : 'Kepala Divisi / Manajemen' ?>
+				<!-- Dropdown Pilih Pejabat / Pimpinan Penandatangan -->
+				<div class="form-group mb-3">
+					<label class="font-weight-bold text-dark">
+						<i class="fas fa-user-tie text-primary mr-1"></i> Pilih Pejabat / Pimpinan Penandatangan:
+					</label>
+					<select name="selected_head_id" id="selectHeadSigner" class="form-control font-weight-bold"
+					        onchange="onHeadSignerChange(this.value)" required>
+						<option value="">-- Pilih Nama Pejabat / Pimpinan --</option>
+						<?php foreach ($kandidat_pimpinan as $kp): ?>
+						<option value="<?= $kp['pengguna_id'] ?>"
+						        data-nama="<?= htmlspecialchars($kp['nama']) ?>"
+						        data-jabatan="<?= htmlspecialchars($kp['jabatan']) ?>"
+						        data-has-ttd="<?= $kp['has_ttd'] ? '1' : '0' ?>"
+						        data-ttd-url="<?= $kp['has_ttd'] ? base_url('uploads/file_karyawan/ttd/ttd_' . $kp['pengguna_id'] . '.png') : '' ?>">
+							<?= htmlspecialchars($kp['nama']) ?> — <?= htmlspecialchars($kp['jabatan']) ?>
+							<?= !$kp['has_ttd'] ? ' (⚠ Belum ada TTD digital)' : '' ?>
+						</option>
+						<?php endforeach; ?>
+					</select>
+					<input type="hidden" name="selected_head_name" id="hiddenHeadSignerName" value="">
+					<small class="text-muted">Pilih pejabat yang akan menandatangani lembar audit ini sebagai persetujuan Head / Pimpinan.</small>
+				</div>
+				<!-- Preview TTD Pejabat yang Dipilih -->
+				<div id="previewSignerBox" class="card p-3 mb-3 border bg-white shadow-sm text-center" style="display: none;">
+					<label class="font-weight-bold small text-dark mb-1 d-block">
+						<i class="fas fa-stamp text-success mr-1"></i> Preview Tanda Tangan Digital Pejabat yang Dipilih:
+					</label>
+					<div class="p-2 border rounded bg-light d-flex align-items-center justify-content-center" style="min-height: 70px;">
+						<img id="imgPreviewSigner" src="" alt="TTD"
+						     style="max-height: 60px; max-width: 160px; object-fit: contain;"
+						     onerror="this.style.display='none'; document.getElementById('warningNoTtdSigner').style.display='flex';">
+						<div id="warningNoTtdSigner" class="text-warning small font-weight-bold align-items-center" style="display: none;">
+							<i class="fas fa-exclamation-triangle mr-1"></i>
+							TTD digital pejabat ini belum ada di sistem. Kolom TTD akan tampil kosong bergaris pada lembar cetak.
 						</div>
 					</div>
+					<div id="textPreviewSignerName" class="font-weight-bold text-dark mt-2" style="font-size: 13px;"></div>
+					<div id="textPreviewSignerJabatan" class="small text-muted"></div>
+				</div>
 
 					<div class="form-group mb-0">
 						<label class="font-weight-bold small text-dark">Catatan / Arahan Head Divisi (Opsional):</label>
@@ -1780,11 +1795,59 @@
 	}
 
 	function openModalSignHead() {
+		// Reset dropdown & preview setiap kali modal dibuka
+		const sel = document.getElementById('selectHeadSigner');
+		if (sel) sel.value = '';
+		const preview = document.getElementById('previewSignerBox');
+		if (preview) preview.style.display = 'none';
 		$('#modalSignHead').modal('show');
+	}
+
+	function onHeadSignerChange(val) {
+		const sel   = document.getElementById('selectHeadSigner');
+		const opt   = sel.options[sel.selectedIndex];
+		const nama    = opt ? (opt.getAttribute('data-nama') || '') : '';
+		const jabatan = opt ? (opt.getAttribute('data-jabatan') || '') : '';
+		const hasTtd  = opt ? opt.getAttribute('data-has-ttd') === '1' : false;
+		const ttdUrl  = opt ? (opt.getAttribute('data-ttd-url') || '') : '';
+
+		document.getElementById('hiddenHeadSignerName').value = nama;
+
+		const previewBox = document.getElementById('previewSignerBox');
+		if (!val) {
+			previewBox.style.display = 'none';
+			return;
+		}
+		previewBox.style.display = 'block';
+
+		const imgEl  = document.getElementById('imgPreviewSigner');
+		const warnEl = document.getElementById('warningNoTtdSigner');
+		const nameEl = document.getElementById('textPreviewSignerName');
+		const jabEl  = document.getElementById('textPreviewSignerJabatan');
+
+		if (hasTtd) {
+			imgEl.src          = ttdUrl;
+			imgEl.style.display = 'block';
+			warnEl.style.display = 'none';
+		} else {
+			imgEl.src           = '';
+			imgEl.style.display = 'none';
+			warnEl.style.display = 'flex';
+		}
+		if (nameEl) nameEl.textContent = nama;
+		if (jabEl)  jabEl.textContent  = jabatan;
 	}
 
 	function submitSignHead(e) {
 		e.preventDefault();
+
+		// Validasi: harus memilih pejabat penandatangan dari dropdown
+		const selectedHeadId = document.getElementById('selectHeadSigner').value;
+		if (!selectedHeadId) {
+			alert('⚠ Silakan pilih nama pejabat / pimpinan yang akan menandatangani terlebih dahulu.');
+			return;
+		}
+
 		const btn = document.getElementById('btnSubmitSignHead');
 		const origText = btn.innerHTML;
 		btn.disabled = true;
