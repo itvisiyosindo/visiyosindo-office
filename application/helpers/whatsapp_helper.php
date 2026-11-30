@@ -1015,6 +1015,8 @@ function waSuratOpen($data)
 
 	$dataWa['devId']	= hostWa('2');
 	$dataWa['penerima']	= $data['noPenerima'];
+	if (!empty($data['idPenerima'])) $dataWa['idPenerima'] = (int)$data['idPenerima'];
+	$dataWa['inbox_link'] = $linkUrl;
 	$dataWa['pesan']	=   '*Notifikasi Pengajuan ' . $data['namaSurat'] . '*' .
 		'%0A%0ADear ' . $data['namaPenerima'] .
 		',%0A%0A' . $data['namaPengaju'] . ' mengajukan ' . $data['namaSurat'] .
@@ -1034,6 +1036,8 @@ function waSuratOpenLink($data)
 
 	$dataWa['devId']	= hostWa('2');
 	$dataWa['penerima']	= $data['noPenerima'];
+	if (!empty($data['idPenerima'])) $dataWa['idPenerima'] = (int)$data['idPenerima'];
+	$dataWa['inbox_link'] = $linkUrl;
 	$dataWa['pesan']	=   '*Notifikasi Pengajuan ' . $data['namaSurat'] . '*' .
 		'%0A%0ADear ' . $data['namaPenerima'] .
 		',%0A%0A' . $data['namaPengaju'] . ' mengajukan ' . $data['namaSurat'] .
@@ -1928,6 +1932,8 @@ function waSuratAprovOnProg($data)
 
 	$dataWa['devId']	= hostWa('2');
 	$dataWa['penerima']	= $data['noPenerima'];
+	if (!empty($data['idPenerima'])) $dataWa['idPenerima'] = (int)$data['idPenerima'];
+	$dataWa['inbox_link'] = $linkUrl;
 	$dataWa['pesan']	=   '*Notifikasi Pengajuan ' . $data['namaSurat'] . '*' .
 		'%0A%0ADear ' . $data['namaPenerima'] .
 		',%0A%0A' . $data['namaPengaju'] . ' mengajukan ' . $data['namaSurat'] .
@@ -1957,6 +1963,8 @@ function waSuratAprovOnProgDir($data)
 
 	$dataWa['devId']	= hostWa('2');
 	$dataWa['penerima']	= $data['noPenerima'];
+	if (!empty($data['idPenerima'])) $dataWa['idPenerima'] = (int)$data['idPenerima'];
+	$dataWa['inbox_link'] = $linkUrl;
 	$dataWa['pesan']	=   '*Notifikasi Pengajuan ' . $data['namaSurat'] . '*' .
 		'%0A%0ADear ' . $data['namaPenerima'] .
 		',%0A%0A' . $data['namaPengaju'] . ' mengajukan ' . $data['namaSurat'] .
@@ -1977,7 +1985,19 @@ function waSuratAprovOnProgDir($data)
 
 function waSuratAprovAll($data)
 {
-	// Dinonaktifkan untuk menghemat kuota chat jika di-ACC semua
+	// WA dinonaktifkan untuk menghemat kuota chat, namun tetap kirim notifikasi Inbox Office (gratis)
+	if (function_exists('mirrorWaToOfficeInbox')) {
+		$linkUrl = function_exists('getSuratDetailUrl') ? getSuratDetailUrl($data) : 'dashboard';
+		$namaSurat = !empty($data['namaSurat']) ? $data['namaSurat'] : 'Surat';
+		$kode = !empty($data['kodeSurat']) ? $data['kodeSurat'] : '';
+		mirrorWaToOfficeInbox([
+			'idPenerima'  => !empty($data['idPenerima']) ? (int)$data['idPenerima'] : 0,
+			'penerima'    => !empty($data['noPenerima']) ? $data['noPenerima'] : '',
+			'inbox_link'  => $linkUrl,
+			'inbox_title' => 'Persetujuan Selesai: ' . $namaSurat . ($kode ? ' (' . $kode . ')' : '') . ' telah disetujui seluruhnya',
+			'pesan'       => 'Dear ' . urldecode((string)($data['namaPengaju'] ?? '')) . ', ' . $namaSurat . ' ' . $kode . ' telah disetujui.'
+		]);
+	}
 	return TRUE;
 }
 
@@ -1994,6 +2014,8 @@ function waSuratAprovGABA($data)
 
 	$dataWa['devId']	= hostWa('2');
 	$dataWa['penerima']	= $data['noPenerima'];
+	if (!empty($data['idPenerima'])) $dataWa['idPenerima'] = (int)$data['idPenerima'];
+	$dataWa['inbox_link'] = $linkUrl;
 	$dataWa['pesan']	=   '*Notifikasi Persetujuan ' . $data['namaSurat'] . '*' .
 		'%0A%0ADear ' . $data['namaPengaju'] .
 		',%0A%0A' . $data['namaSurat'] . ' yang anda ajukan:' .
@@ -2023,6 +2045,8 @@ function waSijkEngineer($data)
 
 	$dataWa['devId']	= hostWa('2');
 	$dataWa['penerima']	= $data['noPenerima'];
+	if (!empty($data['idPenerima'])) $dataWa['idPenerima'] = (int)$data['idPenerima'];
+	$dataWa['inbox_link'] = $linkUrl;
 	$dataWa['pesan']	=   '*Notifikasi Persetujuan ' . $data['namaSurat'] . '*' .
 		'%0A%0ADear ' . $data['namaPenerima'] .
 		',%0A%0A' . $data['namaSurat'] . ' yang diajukan oleh: ' . $data['namaPengaju'] .
@@ -2052,6 +2076,8 @@ function waIzinCutiEngineer($data)
 
 	$dataWa['devId']	= hostWa('2');
 	$dataWa['penerima']	= $data['noPenerima'];
+	if (!empty($data['idPenerima'])) $dataWa['idPenerima'] = (int)$data['idPenerima'];
+	$dataWa['inbox_link'] = $linkUrl;
 	$dataWa['pesan']	=   '*Notifikasi Persetujuan ' . $data['namaSurat'] . '*' .
 		'%0A%0ADear ' . $data['namaPenerima'] .
 		',%0A%0A' . $data['namaSurat'] . ' yang diajukan oleh: ' . $data['namaPengaju'] .
@@ -2160,6 +2186,8 @@ function waSuratReject($data)
 
 	$dataWa['devId']	= hostWa('2');
 	$dataWa['penerima']	= $data['noPenerima'];
+	if (!empty($data['idPenerima'])) $dataWa['idPenerima'] = (int)$data['idPenerima'];
+	$dataWa['inbox_link'] = $linkUrl;
 	$dataWa['pesan']	=   '*Notifikasi Penolakan ' . $data['namaSurat'] . '*' .
 		'%0A%0ADear ' . $data['namaPengaju'] .
 		',%0A%0A' . $data['namaSurat'] . ' yang anda ajukan:' .
@@ -4015,8 +4043,167 @@ function _getPenggunaContactsByRole($role, $defaultUserId = null)
 /**
  * Fungsi Utama Kirim WA (Fonnte API -> Convia API -> Automatic Fallback ke Whacenter)
  */
+/**
+ * Cerminkan notifikasi WA personal ke Inbox Office (notifikasipengguna) agar popup kanan bawah
+ * muncul untuk semua modul (BA, Izin, Cuti, Tiket, Visilab, dll.) meski WA terblokir sesi 24 jam.
+ */
+if (!function_exists('mirrorWaToOfficeInbox')) {
+	function mirrorWaToOfficeInbox($dataSend)
+	{
+		if (!is_array($dataSend) || !function_exists('get_instance')) {
+			return false;
+		}
+		if (!empty($dataSend['_from_queue_worker']) || !empty($dataSend['skip_inbox']) || !empty($dataSend['raw_chat'])) {
+			return false;
+		}
+
+		$rawTarget = trim((string)($dataSend['penerima'] ?? ''));
+		$isGroup = (
+			!empty($dataSend['is_group']) ||
+			!empty($dataSend['group']) ||
+			strpos($rawTarget, '@g.us') !== false ||
+			in_array(urldecode($rawTarget), [
+				'MARKETING PT. VYM',
+				'TEKNISI MEDIKAL PT. VYM',
+				'Gudang PT. VYM',
+				'Notifikasi tes',
+				'Visilab',
+				'VISILAB'
+			], true)
+		);
+		if ($isGroup) {
+			return false;
+		}
+
+		$pesanRaw = (string)($dataSend['pesan'] ?? '');
+		$pesanDecoded = urldecode($pesanRaw);
+		$inboxTitle = trim((string)($dataSend['inbox_title'] ?? ''));
+		if ($pesanDecoded === '' && $inboxTitle === '') {
+			return false;
+		}
+
+		try {
+			$ci = &get_instance();
+			if (!isset($ci->db) || !$ci->db->table_exists('notifikasipengguna')) {
+				return false;
+			}
+			if (!isset($ci->md_notifikasi)) {
+				$ci->load->model('md_notifikasi');
+			}
+
+			$recipientId = !empty($dataSend['idPenerima']) ? (int)$dataSend['idPenerima'] : 0;
+			if ($recipientId <= 0 && !empty($dataSend['idPenerima1']) && is_numeric($dataSend['idPenerima1'])) {
+				$recipientId = (int)$dataSend['idPenerima1'];
+			}
+
+			// Fallback lookup pengguna aktif berdasarkan nomor HP jika caller tidak mengirim idPenerima
+			if ($recipientId <= 0 && $rawTarget !== '') {
+				$digits = preg_replace('/[^0-9]/', '', $rawTarget);
+				if (strlen($digits) >= 8) {
+					$variants = [$digits];
+					if (substr($digits, 0, 2) === '62') {
+						$variants[] = '0' . substr($digits, 2);
+					} elseif (substr($digits, 0, 1) === '0') {
+						$variants[] = '62' . substr($digits, 1);
+					}
+					$variants = array_values(array_unique($variants));
+
+					$cands = $ci->db->select('pengguna_id, nama, jabatan, username')
+						->from('pengguna')
+						->where('status', 1)
+						->where_in("REPLACE(REPLACE(REPLACE(REPLACE(TRIM(no_hp),'-',''),' ',''),'+',''),'.','')", $variants)
+						->get()
+						->result();
+
+					if (count($cands) === 1) {
+						$recipientId = (int)$cands[0]->pengguna_id;
+					} elseif (count($cands) > 1) {
+						// Pilih akun paling cocok bila 1 nomor dipakai beberapa akun (mis. Novem 771 vs GA 58)
+						$bestId = 0;
+						$bestScore = -1;
+						foreach ($cands as $c) {
+							$score = 0;
+							$nama = trim((string)$c->nama);
+							$hasUser = trim((string)$c->username) !== '';
+							if ($hasUser) $score += 10;
+							if ($nama !== '' && stripos($pesanDecoded, $nama) !== false) {
+								$score += 100 + strlen($nama);
+							} else {
+								$parts = preg_split('/\s+/', $nama);
+								if (!empty($parts[0]) && strlen($parts[0]) >= 4 && stripos($pesanDecoded, $parts[0]) !== false) {
+									$score += 50 + strlen($parts[0]);
+								}
+							}
+							if ($score > $bestScore) {
+								$bestScore = $score;
+								$bestId = (int)$c->pengguna_id;
+							}
+						}
+						$recipientId = $bestId;
+					}
+				}
+			}
+
+			if ($recipientId <= 0) {
+				return false;
+			}
+
+			// Hormati aturan nonaktif notif tiketing untuk Ricky Arindi (ID 14)
+			if ($recipientId === 14 && (stripos($pesanDecoded, 'Notifikasi Job Ticketing') !== false || stripos($pesanDecoded, 'detail tiket') !== false)) {
+				return false;
+			}
+
+			// Ekstrak link detail Office
+			$link = trim((string)($dataSend['inbox_link'] ?? ''));
+			if ($link === '' && preg_match('#https?://(?:office\.visiyosindo\.id|localhost(?::\d+)?|127\.0\.0\.1(?::\d+)?)/[^\s<>\'"\)]+#i', $pesanDecoded, $lm)) {
+				$link = rtrim($lm[0], '.,;:)');
+			}
+			if ($link === '') {
+				$link = 'dashboard';
+			}
+
+			// Buat ringkasan bersih untuk Inbox Office
+			$summary = $inboxTitle;
+			if ($summary === '') {
+				$clean = preg_replace('#https?://\S+#i', '', $pesanDecoded);
+				$clean = str_replace(['*', '_', "\r"], ['', '', ''], $clean);
+				$lines = preg_split('/\n+/', $clean);
+				$kept = [];
+				foreach ($lines as $ln) {
+					$ln = trim(preg_replace('/[^\x20-\x7E\xA0-\xFF]/u', '', $ln));
+					$ln = trim(preg_replace('/\s+/', ' ', $ln));
+					if ($ln === '') continue;
+					// Hapus salam pembuka "Halo <nama>!" tanpa membuang isi kalimat setelahnya
+					$ln = preg_replace('/^Halo\s+[^!,.]{1,80}[!,.]\s*/i', '', $ln);
+					$ln = trim($ln);
+					if ($ln === '') continue;
+					if (preg_match('/^(Dear|Yth\.?)\b/i', $ln)) continue;
+					if (preg_match('/^(Yuk bantu|Kamu bisa cek|Segera periksa|Segera hubungi|Detail Log|Semangat beraktivitas|Terima Kasih|Sistem Office PT Visi Yosindo Medikal)/i', $ln)) continue;
+					$ln = preg_replace('/\s*\(Kode:\s*-\)\s*/i', ' ', $ln);
+					$ln = preg_replace('/\s+nih\.?$/i', '', $ln);
+					$kept[] = trim($ln);
+				}
+				$summary = trim(implode(' | ', array_slice($kept, 0, 3)));
+			}
+
+			if ($summary === '') {
+				return false;
+			}
+
+			$senderId = function_exists('sessPenggunaId') ? (int)sessPenggunaId() : 0;
+			return $ci->md_notifikasi->pushInboxNotif($recipientId, $summary, $link, $senderId > 0 ? $senderId : 1, 0, 0);
+		} catch (\Throwable $e) {
+			log_message('debug', 'mirrorWaToOfficeInbox error: ' . $e->getMessage());
+			return false;
+		}
+	}
+}
+
 function sendWa($dataSend)
 {
+	// Cerminkan notifikasi personal ke Inbox Office sebelum rewrite nomor & batas sesi WA 24 jam
+	mirrorWaToOfficeInbox($dataSend);
+
 	// 0. Alihkan seluruh notifikasi untuk Mulya / Mulia / Staff Accounting ke nomor: 62895629410710 (+62 895-6294-10710)
 	// Untuk karyawan lainnya, notifikasi selalu dikirim ke nomor HP pribadi mereka
 	if (!empty($dataSend['penerima'])) {
@@ -4925,6 +5112,8 @@ if (!function_exists('waPengajuanBaru')) {
 	{
 		$kodeSurat = !empty($data['kodeSurat']) ? $data['kodeSurat'] : (!empty($data['kode']) ? $data['kode'] : '-');
 		$dataWa['penerima']      = $data['noPenerima'];
+		if (!empty($data['idPenerima'])) $dataWa['idPenerima'] = (int)$data['idPenerima'];
+		if (!empty($data['linkDetail'])) $dataWa['inbox_link'] = $data['linkDetail'];
 		$dataWa['template_name'] = 'notifikasi_pengajuan';
 		$dataWa['language']      = 'id';
 		$dataWa['parameters']    = [
@@ -4948,7 +5137,18 @@ if (!function_exists('waPengajuanBaru')) {
 if (!function_exists('waPengajuanApproved')) {
 	function waPengajuanApproved($data)
 	{
-		// Dinonaktifkan untuk menghemat kuota chat jika di-ACC semua
+		// WA dinonaktifkan untuk menghemat kuota chat, tetap kirim ke Inbox Office (gratis)
+		if (function_exists('mirrorWaToOfficeInbox')) {
+			$kodeSurat = !empty($data['kodeSurat']) ? $data['kodeSurat'] : (!empty($data['kode']) ? $data['kode'] : '');
+			$jenis = !empty($data['jenisPengajuan']) ? $data['jenisPengajuan'] : 'Pengajuan';
+			mirrorWaToOfficeInbox([
+				'idPenerima'  => !empty($data['idPenerima']) ? (int)$data['idPenerima'] : 0,
+				'penerima'    => !empty($data['noPenerima']) ? $data['noPenerima'] : '',
+				'inbox_link'  => !empty($data['linkDetail']) ? $data['linkDetail'] : 'dashboard',
+				'inbox_title' => 'Pengajuan ' . $jenis . ($kodeSurat ? ' (' . $kodeSurat . ')' : '') . ' telah DISETUJUI',
+				'pesan'       => 'Dear ' . (string)($data['namaPemohon'] ?? '') . ', ' . $jenis . ' ' . $kodeSurat . ' telah disetujui.'
+			]);
+		}
 		return TRUE;
 	}
 }
@@ -4958,6 +5158,8 @@ if (!function_exists('waPengajuanRejected')) {
 	{
 		$kodeSurat = !empty($data['kodeSurat']) ? $data['kodeSurat'] : (!empty($data['kode']) ? $data['kode'] : '-');
 		$dataWa['penerima']      = $data['noPenerima'];
+		if (!empty($data['idPenerima'])) $dataWa['idPenerima'] = (int)$data['idPenerima'];
+		if (!empty($data['linkDetail'])) $dataWa['inbox_link'] = $data['linkDetail'];
 		$dataWa['template_name'] = 'notifikasi_hasil_approval_v1';
 		$dataWa['language']      = 'id';
 		$dataWa['parameters']    = [
@@ -5022,6 +5224,8 @@ if (!function_exists('waCutiPengajuan')) {
 	{
 		// $data: noPenerima, namaApprover, namaPengaju, kodeSurat, tglMulai, tglAkhir, totalHari, alasan, linkApproval
 		$dataWa['penerima']      = $data['noPenerima'];
+		if (!empty($data['idPenerima'])) $dataWa['idPenerima'] = (int)$data['idPenerima'];
+		if (!empty($data['linkApproval'])) $dataWa['inbox_link'] = $data['linkApproval'];
 		$dataWa['template_name'] = 'notifikasi_pengajuan';
 		$dataWa['language']      = 'id';
 		$dataWa['parameters']    = [
@@ -5082,6 +5286,8 @@ if (!function_exists('waIzinJamKerjaPengajuan')) {
 	{
 		// $data: noPenerima, namaApprover, namaPengaju, kodeSurat, tglIzin, jamMulai, jamSelesai, keperluan, linkApproval
 		$dataWa['penerima']      = $data['noPenerima'];
+		if (!empty($data['idPenerima'])) $dataWa['idPenerima'] = (int)$data['idPenerima'];
+		if (!empty($data['linkApproval'])) $dataWa['inbox_link'] = $data['linkApproval'];
 		$dataWa['template_name'] = 'notifikasi_pengajuan';
 		$dataWa['language']      = 'id';
 		$dataWa['parameters']    = [
@@ -5140,6 +5346,8 @@ if (!function_exists('waIzinMeninggalkanPengajuan')) {
 	{
 		// $data: noPenerima, namaApprover, namaPengaju, kodeSurat, tglMulai, tglAkhir, totalHari, alasan, linkApproval
 		$dataWa['penerima']      = $data['noPenerima'];
+		if (!empty($data['idPenerima'])) $dataWa['idPenerima'] = (int)$data['idPenerima'];
+		if (!empty($data['linkApproval'])) $dataWa['inbox_link'] = $data['linkApproval'];
 		$dataWa['template_name'] = 'notifikasi_pengajuan';
 		$dataWa['language']      = 'id';
 		$dataWa['parameters']    = [

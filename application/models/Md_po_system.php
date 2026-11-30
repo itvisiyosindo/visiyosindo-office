@@ -512,39 +512,12 @@ class Md_po_system extends CI_Model
             return 0;
         }
 
-        $origDebug = $this->db->db_debug;
-        $this->db->db_debug = FALSE;
-
-        $users = $this->db->select('pengguna_id, no_hp, email')
-            ->from('pengguna')
-            ->where_in('pengguna_id', array_values($ids))
-            ->get()
-            ->result();
-
-        $linkEnc = function_exists('encryptvym')
-            ? encryptvym('po_system/detail/' . $id_encrypted)
-            : ('po_system/detail/' . $id_encrypted);
-
         $sent = 0;
-        foreach ($users as $u) {
-            $row = [
-                'jenis'           => 3,
-                'idsurat'         => (int)$id_po,
-                'idpenggunaakses' => $senderId ?: 1,
-                'id_pengguna'     => (int)$u->pengguna_id,
-                'keterangan'      => mb_strimwidth((string)$keterangan, 0, 250, '...'),
-                'link'            => $linkEnc,
-                'status'          => 0,
-                'nohp'            => (string)($u->no_hp ?? ''),
-                'email'           => (string)($u->email ?? ''),
-                'data_created'    => date('Y-m-d H:i:s'),
-            ];
-            if (@$this->db->insert('notifikasipengguna', $row)) {
+        foreach ($ids as $uid) {
+            if ($this->md_notifikasi->pushInboxNotif($uid, (string)$keterangan, 'po_system/detail/' . $id_encrypted, $senderId ?: 1, (int)$id_po, 3)) {
                 $sent++;
             }
         }
-
-        $this->db->db_debug = $origDebug;
         return $sent;
     }
 
