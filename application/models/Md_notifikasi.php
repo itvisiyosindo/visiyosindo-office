@@ -38,6 +38,31 @@ class Md_notifikasi extends CI_Model {
         $this->db->join('pengguna d','d.pengguna_id=notifikasipengguna.idpenggunaakses');
         $this->db->join('pengguna k','k.pengguna_id=notifikasipengguna.id_pengguna');
         return $this->db->get()->result();
+    }
+
+    function markPenggunaNotifRead($notifId, $penggunaId, $isSuperAdmin = false) {
+        $notifId = (int)$notifId;
+        $penggunaId = (int)$penggunaId;
+        if ($notifId <= 0 || $penggunaId <= 0) {
+            return false;
+        }
+        $this->db->where('id', $notifId);
+        if (!$isSuperAdmin) {
+            $this->db->where('id_pengguna', $penggunaId);
+        }
+        return $this->db->update('notifikasipengguna', ['status' => 1]);
+    }
+
+    function markAllPenggunaNotifRead($penggunaId, $isSuperAdmin = false) {
+        $penggunaId = (int)$penggunaId;
+        if ($penggunaId <= 0) {
+            return false;
+        }
+        $this->db->where('status', 0);
+        if (!$isSuperAdmin) {
+            $this->db->where('id_pengguna', $penggunaId);
+        }
+        return $this->db->update('notifikasipengguna', ['status' => 1]);
     }   
     
 

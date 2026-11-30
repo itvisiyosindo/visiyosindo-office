@@ -18,6 +18,100 @@ class Notifikasi extends CI_Controller {
         $id = decryptvym($this->input->get('id'));
          redirect($id);
     }
+
+    /**
+     * Endpoint polling ringan (JSON) untuk live inbox & popup toast kanan bawah layar
+     */
+    public function poll_masuk()
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        $uid = (int)sessPenggunaId();
+        // Lepas lock session PHP lebih awal agar polling tidak memblokir request halaman lain
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            @session_write_close();
+        }
+
+        if ($uid <= 0) {
+            echo json_encode(['ok' => false, 'total' => 0, 'items' => []]);
+            return;
+        }
+
+        $isSuperAdmin = ($uid === 1);
+        $total = $isSuperAdmin
+            ? (int)$this->md_notifikasi->countMasukAdmin()
+            : (int)$this->md_notifikasi->countMasuk($uid);
+        $rows = $isSuperAdmin
+            ? $this->md_notifikasi->notifikasimasukadmin()
+            : $this->md_notifikasi->notifikasimasuk($uid);
+
+        $items = [];
+        foreach (array_slice((array)$rows, 0, 25) as $r) {
+            $rawLink = !empty($r->link) ? (string)decryptvym($r->link) : '';
+            if ($rawLink === '') {
+                $url = base_url('dashboard');
+            } elseif (preg_match('#^https?://#i', $rawLink)) {
+                $url = $rawLink;
+            } else {
+                $url = base_url(ltrim($rawLink, '/'));
+            }
+            $ts = !empty($r->data_created) ? strtotime($r->data_created) : false;
+            $items[] = [
+                'id'           => (int)$r->id,
+                'dari'         => (string)($r->dari ?? 'Sistem Office'),
+                'kepada'       => (string)($r->kepada ?? ''),
+                'keterangan'   => (string)($r->keterangan ?? ''),
+                'url'          => $url,
+                'data_created' => (string)($r->data_created ?? ''),
+                'time_short'   => $ts ? date('H:i', $ts) : ''
+            ];
+        }
+
+        echo json_encode([
+            'ok'             => true,
+            'uid'            => $uid,
+            'is_super_admin' => $isSuperAdmin,
+            'total'          => $total,
+            'items'          => $items
+        ], JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * Tandai 1 notifikasi inbox sebagai sudah dibaca (status = 1)
+     */
+    public function mark_read($id = null)
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        $uid = (int)sessPenggunaId();
+        $notifId = (int)($id ?: $this->input->post('id'));
+        if ($uid <= 0 || $notifId <= 0) {
+            echo json_encode(['ok' => false]);
+            return;
+        }
+        $ok = (bool)$this->md_notifikasi->markPenggunaNotifRead($notifId, $uid, ($uid === 1));
+        echo json_encode(['ok' => $ok, 'id' => $notifId]);
+    }
+
+    /**
+     * Tandai semua notifikasi inbox sebagai sudah dibaca (dipanggil oleh tombol "Baca Semua")
+     */
+    public function update($mode = 'all')
+    {
+        $uid = (int)sessPenggunaId();
+        if ($uid > 0 && $mode === 'all') {
+            $this->md_notifikasi->markAllPenggunaNotifRead($uid, ($uid === 1));
+        }
+        if ($this->input->is_ajax_request()) {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['ok' => true]);
+            return;
+        }
+        $base = base_url();
+        $ref = isset($_SERVER['HTTP_REFERER']) ? (string)$_SERVER['HTTP_REFERER'] : '';
+        if ($ref === '' || strpos($ref, $base) !== 0) {
+            $ref = base_url('dashboard');
+        }
+        redirect($ref);
+    }
     
     function load(){
         $totalnotif = totalnotifikasimasuk();
