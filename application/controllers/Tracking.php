@@ -3265,6 +3265,76 @@ class Tracking extends CI_Controller
         ajaxReturnDie('success', 'Informasi utama Tracking Import berhasil diperbarui!', TRUE);
     }
 
+    public function batal_import()
+    {
+        grantAccessFor('all');
+
+        $id_import_enc = $this->input->post('id_import', TRUE);
+        $id_import     = decrypt($id_import_enc);
+        $row           = $this->md_tracking->getTrackingImportById($id_import);
+        if (!$row) {
+            ajaxReturnDie('error', 'Data Tracking Import tidak ditemukan!', FALSE);
+            return;
+        }
+
+        $action       = strtolower(trim((string)$this->input->post('action', TRUE)));
+        $alasan_batal = trim((string)$this->input->post('alasan_batal', TRUE));
+        $now          = date('Y-m-d H:i:s');
+        $uid          = sessPenggunaId();
+
+        if ($action === 'aktifkan') {
+            $this->db->where('id_import', $id_import)->update('tracking_import', [
+                'is_batal'     => 0,
+                'alasan_batal' => null,
+                'batal_at'     => null,
+                'batal_by'     => null,
+                'updated_at'   => $now
+            ]);
+
+            $this->db->insert('tracking_import_log', [
+                'id_import'       => (int)$id_import,
+                'stage'           => (int)($row->current_stage ?: 1),
+                'stage_label'     => 'Status PO Diaktifkan Kembali',
+                'waktu_milestone' => $now,
+                'catatan'         => '[AKTIFKAN KEMBALI] Status PO Batal dibatalkan, Tracking Import kembali aktif.',
+                'bukti_link'      => null,
+                'id_pengguna'     => $uid,
+                'created_at'      => $now
+            ]);
+
+            addlog('Tracking Import', 'Mengaktifkan kembali Tracking Import ' . $row->kode_import);
+            ajaxReturnDie('success', 'Status PO Batal berhasil dibatalkan. Tracking Import ' . $row->kode_import . ' kembali aktif!', TRUE);
+            return;
+        }
+
+        if ($alasan_batal === '') {
+            ajaxReturnDie('error', 'Keterangan / alasan PO Batal wajib diisi!', FALSE);
+            return;
+        }
+
+        $this->db->where('id_import', $id_import)->update('tracking_import', [
+            'is_batal'     => 1,
+            'alasan_batal' => $alasan_batal,
+            'batal_at'     => $now,
+            'batal_by'     => $uid,
+            'updated_at'   => $now
+        ]);
+
+        $this->db->insert('tracking_import_log', [
+            'id_import'       => (int)$id_import,
+            'stage'           => (int)($row->current_stage ?: 1),
+            'stage_label'     => 'PO Batal',
+            'waktu_milestone' => $now,
+            'catatan'         => '[PO BATAL] ' . $alasan_batal,
+            'bukti_link'      => null,
+            'id_pengguna'     => $uid,
+            'created_at'      => $now
+        ]);
+
+        addlog('Tracking Import', 'Menandai PO Batal pada Tracking Import ' . $row->kode_import . ' (' . $alasan_batal . ')');
+        ajaxReturnDie('success', 'Tracking Import ' . $row->kode_import . ' berhasil ditandai sebagai PO BATAL!', TRUE);
+    }
+
     public function delete_import($param1 = null)
     {
         grantAccessFor('all');
@@ -3325,13 +3395,14 @@ class Tracking extends CI_Controller
             'AA' => '13. Invoice Forwarder',
             'AB' => '14. Bayar Inv. Forwarder',
             'AC' => 'Lead Time ke Warehouse',
-            'AD' => 'Total Lead Time (1->14)'
+            'AD' => 'Total Lead Time (1->14)',
+            'AE' => 'Keterangan / Status Batal'
         ];
 
         foreach ($headers as $col => $text) {
             $sheet->setCellValue($col . '1', $text);
         }
-        $sheet->getStyle('A1:AD1')->getFont()->setBold(true);
+        $sheet->getStyle('A1:AE1')->getFont()->setBold(true);
 
         $stageCols = [
             1 => 'O', 2 => 'P', 3 => 'Q', 4 => 'R', 5 => 'S', 6 => 'T', 7 => 'U',
@@ -3343,8 +3414,14 @@ class Tracking extends CI_Controller
         foreach ($rows as $item) {
             $sMap = $stepsGrouped[(int)$item->id_import] ?? [];
             $m = $this->md_tracking->resolveImportMetrics($item, $sMap);
-            $activeLabel = $m['is_all_done'] ? 'Selesai (14/14)' : ($stage_defs[$m['active_stage']]['label'] ?? '-');
+            $isBatal = !empty($item->is_batal);
+            $activeLabel = $isBatal
+                ? 'PO BATAL'
+                : ($m['is_all_done'] ? 'Selesai (14/14)' : ($stage_defs[$m['active_stage']]['label'] ?? '-'));
             $lartasLabel = ($item->ada_lartas === 'ada') ? 'Ada Lartas' : (($item->ada_lartas === 'tidak') ? 'Tidak Ada' : 'Belum Dicek');
+            $ketExcel = $isBatal
+                ? ('PO BATAL: ' . ($item->alasan_batal ?: '-') . (!empty($item->batal_at) ? ' (' . date('d/m/Y H:i', strtotime($item->batal_at)) . ')' : ''))
+                : ($item->keterangan ?: '-');
 
             $sheet->setCellValue('A' . $r, $no++);
             $sheet->setCellValue('B' . $r, $item->kode_import);
@@ -3376,6 +3453,7 @@ class Tracking extends CI_Controller
 
             $sheet->setCellValue('AC' . $r, $m['dur_to_warehouse']['valid'] ? $m['dur_to_warehouse']['text'] : '-');
             $sheet->setCellValue('AD' . $r, $m['dur_end_to_end']['valid'] ? $m['dur_end_to_end']['text'] : '-');
+            $sheet->setCellValue('AE' . $r, $ketExcel);
             $r++;
         }
 

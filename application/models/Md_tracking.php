@@ -106,7 +106,11 @@ class Md_tracking extends CI_Model
                 'keterangan_lartas'         => "TEXT NULL DEFAULT NULL AFTER `ada_lartas`",
                 'id_approval_forwarder'     => "INT(11) NULL DEFAULT NULL AFTER `id_forwarder`",
                 'tgl_siap_jemput'           => "DATE NULL DEFAULT NULL AFTER `tgl_estimasi_sampai_gudang`",
-                'tgl_jatuh_tempo_forwarder' => "DATE NULL DEFAULT NULL AFTER `tgl_siap_jemput`"
+                'tgl_jatuh_tempo_forwarder' => "DATE NULL DEFAULT NULL AFTER `tgl_siap_jemput`",
+                'is_batal'                  => "TINYINT(1) NOT NULL DEFAULT 0 AFTER `current_stage`",
+                'alasan_batal'              => "TEXT NULL DEFAULT NULL AFTER `is_batal`",
+                'batal_at'                  => "DATETIME NULL DEFAULT NULL AFTER `alasan_batal`",
+                'batal_by'                  => "INT(11) NULL DEFAULT NULL AFTER `batal_at`"
             ];
             foreach ($newImportCols as $col => $def) {
                 if (!$this->db->field_exists($col, 'tracking_import')) {
@@ -2285,8 +2289,11 @@ class Md_tracking extends CI_Model
                     }
                 }
             } else {
-                // Pastikan row lama juga memiliki step Tahap 1, 5, dan 12 jika cocok
+                // Pastikan row lama juga memiliki step Tahap 1, 5, dan 12 jika cocok (lewati jika sudah PO Batal)
                 $ex = $byPoId[(int)$po->id_po];
+                if (!empty($ex->is_batal)) {
+                    continue;
+                }
                 $this->ensureImportStepRow($ex->id_import, 1, [
                     'status'       => 'selesai',
                     'docs'         => ['doc_po_supplier' => $poOfficeUrl],
@@ -2609,9 +2616,10 @@ class Md_tracking extends CI_Model
     {
         $this->syncAutomaticImportFromExistingData();
 
-        $this->db->select('ti.*, u.nama as nama_pembuat');
+        $this->db->select('ti.*, u.nama as nama_pembuat, ub.nama as nama_pembatal');
         $this->db->from('tracking_import ti');
         $this->db->join('pengguna u', 'ti.created_by = u.pengguna_id', 'left');
+        $this->db->join('pengguna ub', 'ti.batal_by = ub.pengguna_id', 'left');
         $this->db->where('ti.stat', 1);
 
         if (!empty($filter_gudang)) {
@@ -2622,10 +2630,18 @@ class Md_tracking extends CI_Model
         $rows = $this->db->get()->result();
 
         if (!empty($filter_phase) && !empty($rows)) {
+            if ($filter_phase === 'batal') {
+                return array_values(array_filter($rows, function ($r) {
+                    return !empty($r->is_batal);
+                }));
+            }
             $ids = array_map(function ($r) { return (int)$r->id_import; }, $rows);
             $stepsGrouped = $this->getAllImportStepsGrouped($ids);
             $filtered = [];
             foreach ($rows as $r) {
+                if (!empty($r->is_batal)) {
+                    continue;
+                }
                 $m = $this->resolveImportMetrics($r, $stepsGrouped[(int)$r->id_import] ?? []);
                 if ((string)$m['active_phase'] === (string)$filter_phase) {
                     $filtered[] = $r;
@@ -2639,9 +2655,10 @@ class Md_tracking extends CI_Model
 
     public function getTrackingImportById($id_import)
     {
-        $this->db->select('ti.*, u.nama as nama_pembuat');
+        $this->db->select('ti.*, u.nama as nama_pembuat, ub.nama as nama_pembatal');
         $this->db->from('tracking_import ti');
         $this->db->join('pengguna u', 'ti.created_by = u.pengguna_id', 'left');
+        $this->db->join('pengguna ub', 'ti.batal_by = ub.pengguna_id', 'left');
         $this->db->where('ti.id_import', $id_import);
         $this->db->where('ti.stat', 1);
         return $this->db->get()->row();

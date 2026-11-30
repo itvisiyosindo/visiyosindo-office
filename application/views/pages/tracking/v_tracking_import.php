@@ -2,8 +2,13 @@
 $total_import = count($import_list);
 $phase_counts = [1 => 0, 2 => 0, 3 => 0, 4 => 0, 5 => 0];
 $cnt_selesai  = 0;
+$cnt_batal    = 0;
 
 foreach ($import_list as $r) {
+    if (!empty($r->is_batal)) {
+        $cnt_batal++;
+        continue;
+    }
     $m = $metrics_map[$r->id_import];
     if ($m['is_all_done']) {
         $cnt_selesai++;
@@ -141,6 +146,11 @@ foreach ($import_list as $r) {
                         <?= $gName ?>
                     </a>
                 <?php endforeach; ?>
+                <?php if ($cnt_batal > 0 || $filter_phase === 'batal'): ?>
+                    <a href="<?= base_url('tracking/tracking_import?phase=batal' . (!empty($filter_gudang) ? '&gudang=' . urlencode($filter_gudang) : '')) ?>" class="import-filter-pill <?= $filter_phase === 'batal' ? 'active' : '' ?>" style="<?= $filter_phase === 'batal' ? 'background:#dc2626;border-color:#dc2626;color:#fff;' : 'border-color:#fca5a5;color:#b91c1c;background:#fef2f2;' ?>">
+                        <i class="fas fa-ban mr-1"></i> PO Batal (<?= $cnt_batal ?>)
+                    </a>
+                <?php endif; ?>
             </div>
         </div>
     </header>
@@ -163,9 +173,10 @@ foreach ($import_list as $r) {
                         <th>Daftar Unit / Barang</th>
                         <th>HS Code & Lartas</th>
                         <th>Dokumen Shipping & Pajak</th>
-                        <th width="205">Progress 14 Tahap</th>
+                        <th width="200">Progress 14 Tahap</th>
                         <th>Gudang & Jatuh Tempo Forwarder</th>
-                        <th width="82" class="text-center">Aksi</th>
+                        <th width="190">Keterangan</th>
+                        <th width="115" class="text-center">Aksi</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -175,8 +186,9 @@ foreach ($import_list as $r) {
                         $activeStage = $m['active_stage'];
                         $stageInfo = $stage_defs[$activeStage] ?? $stage_defs[1];
                         $phaseInfo = $phase_defs[$m['active_phase']] ?? $phase_defs[1];
+                        $isBatal   = !empty($row->is_batal);
                     ?>
-                        <tr>
+                        <tr <?= $isBatal ? 'style="background:#fef2f2;"' : '' ?>>
                             <td class="text-center"><?= $no++ ?></td>
                             <td>
                                 <a href="<?= base_url('tracking/detail_import/' . $id_enc) ?>" class="font-weight-bold text-primary">
@@ -224,7 +236,11 @@ foreach ($import_list as $r) {
                                 </div>
                             </td>
                             <td>
-                                <?php if ($m['is_all_done']): ?>
+                                <?php if ($isBatal): ?>
+                                    <span class="badge badge-danger p-1" style="font-size:0.75rem;">
+                                        <i class="fas fa-ban mr-1"></i> PO BATAL
+                                    </span>
+                                <?php elseif ($m['is_all_done']): ?>
                                     <span class="badge badge-success p-1" style="font-size:0.75rem;">
                                         <i class="fas fa-check-double mr-1"></i> Selesai Lengkap (14/14)
                                     </span>
@@ -266,11 +282,40 @@ foreach ($import_list as $r) {
                                     </span>
                                 </div>
                             </td>
+                            <td>
+                                <div style="max-width:200px; white-space:normal; line-height:1.35; font-size:0.79rem;">
+                                    <?php if ($isBatal): ?>
+                                        <span class="badge badge-danger mb-1"><i class="fas fa-ban mr-1"></i>PO BATAL</span>
+                                        <div class="text-danger font-weight-bold"><?= nl2br(htmlspecialchars($row->alasan_batal ?: '-')) ?></div>
+                                        <?php if (!empty($row->batal_at) || !empty($row->nama_pembatal)): ?>
+                                            <small class="text-muted d-block mt-1">
+                                                <?= !empty($row->batal_at) ? date('d/m/Y H:i', strtotime($row->batal_at)) : '' ?>
+                                                <?= !empty($row->nama_pembatal) ? (' • ' . htmlspecialchars($row->nama_pembatal)) : '' ?>
+                                            </small>
+                                        <?php endif; ?>
+                                    <?php else: ?>
+                                        <?= !empty($row->keterangan) ? nl2br(htmlspecialchars($row->keterangan)) : '<span class="text-muted">-</span>' ?>
+                                    <?php endif; ?>
+                                </div>
+                            </td>
                             <td class="text-center">
                                 <div class="btn-group">
                                     <a href="<?= base_url('tracking/detail_import/' . $id_enc) ?>" class="btn btn-primary btn-sm" title="Buka Checklist 14 Tahap">
                                         <i class="fas fa-folder-open"></i>
                                     </a>
+                                    <?php if ($isBatal): ?>
+                                        <button type="button" class="btn btn-success btn-sm btn-aktifkan-import" data-id="<?= $id_enc ?>" data-kode="<?= htmlspecialchars($row->kode_import) ?>" title="Aktifkan Kembali (Batalkan PO Batal)">
+                                            <i class="fas fa-undo"></i>
+                                        </button>
+                                    <?php else: ?>
+                                        <button type="button" class="btn btn-warning btn-sm text-dark btn-batal-import"
+                                            data-id="<?= $id_enc ?>"
+                                            data-kode="<?= htmlspecialchars($row->kode_import) ?>"
+                                            data-nopo="<?= htmlspecialchars($row->no_po_manufacture) ?>"
+                                            title="Tandai PO Batal">
+                                            <i class="fas fa-ban"></i>
+                                        </button>
+                                    <?php endif; ?>
                                     <button type="button" class="btn btn-danger btn-sm btn-delete-import" data-id="<?= $id_enc ?>" data-kode="<?= htmlspecialchars($row->kode_import) ?>" title="Hapus">
                                         <i class="fas fa-trash"></i>
                                     </button>
@@ -405,6 +450,42 @@ foreach ($import_list as $r) {
                     <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
                     <button type="submit" class="btn btn-primary font-weight-bold">
                         <i class="fas fa-save mr-1"></i> Simpan Tracking Import
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL PO BATAL -->
+<div class="modal fade" id="modalBatalImport" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content">
+            <form id="formBatalImport" action="<?= base_url('tracking/batal_import') ?>" method="post">
+                <input type="hidden" name="id_import" id="batal_id_import" value="">
+                <input type="hidden" name="action" value="batal">
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title font-weight-bold">
+                        <i class="fas fa-ban mr-1"></i> Tandai PO Batal
+                    </h5>
+                    <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+                        <span aria-hidden="true">&times;</span>
+                    </button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-warning py-2 px-3 small mb-3">
+                        <i class="fas fa-info-circle mr-1"></i>
+                        Tracking Import <strong id="batal_kode_label">-</strong> (PO: <strong id="batal_nopo_label">-</strong>) akan ditandai sebagai <b>PO BATAL</b>. Data tidak dihapus dan keterangannya akan tampil di kolom Keterangan.
+                    </div>
+                    <div class="form-group mb-0">
+                        <label class="font-weight-bold">Keterangan / Alasan PO Batal <span class="text-danger">*</span></label>
+                        <textarea name="alasan_batal" id="batal_alasan_input" class="form-control" rows="3" placeholder="Contoh: PO dibatalkan karena diganti PO baru / supplier tidak tersedia / spesifikasi berubah..." required></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Tutup</button>
+                    <button type="submit" class="btn btn-danger btn-sm font-weight-bold">
+                        <i class="fas fa-ban mr-1"></i> Simpan PO Batal
                     </button>
                 </div>
             </form>
@@ -550,6 +631,74 @@ foreach ($import_list as $r) {
                 error: function() {
                     alert('Terjadi kesalahan server.');
                     btn.prop('disabled', false).html('<i class="fas fa-save mr-1"></i> Simpan Tracking Import');
+                }
+            });
+        });
+
+        // Buka Modal PO Batal
+        $(document).on('click', '.btn-batal-import', function() {
+            $('#batal_id_import').val($(this).data('id'));
+            $('#batal_kode_label').text($(this).data('kode') || '-');
+            $('#batal_nopo_label').text($(this).data('nopo') || '-');
+            $('#batal_alasan_input').val('');
+            $('#modalBatalImport').modal('show');
+        });
+
+        // Submit PO Batal via AJAX
+        $('#formBatalImport').on('submit', function(e) {
+            e.preventDefault();
+            var form = $(this);
+            var alasan = $.trim($('#batal_alasan_input').val());
+            if (!alasan) {
+                alert('Keterangan / alasan PO Batal wajib diisi!');
+                return;
+            }
+            var btn = form.find('button[type="submit"]');
+            var origHtml = btn.html();
+            btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin mr-1"></i> Menyimpan...');
+
+            $.ajax({
+                url: form.attr('action'),
+                type: 'POST',
+                data: form.serialize(),
+                dataType: 'json',
+                success: function(res) {
+                    if (res.status === 'success') {
+                        alert(res.msg || 'PO berhasil ditandai sebagai PO BATAL.');
+                        window.location.reload();
+                    } else {
+                        alert(res.msg || 'Gagal menandai PO Batal.');
+                        btn.prop('disabled', false).html(origHtml);
+                    }
+                },
+                error: function() {
+                    alert('Terjadi kesalahan server.');
+                    btn.prop('disabled', false).html(origHtml);
+                }
+            });
+        });
+
+        // Aktifkan Kembali PO yang sebelumnya PO Batal
+        $(document).on('click', '.btn-aktifkan-import', function() {
+            var idEnc = $(this).data('id');
+            var kode  = $(this).data('kode');
+            if (!confirm('Batalkan status PO Batal dan aktifkan kembali Tracking Import ' + kode + '?')) return;
+
+            $.ajax({
+                url: '<?= base_url('tracking/batal_import') ?>',
+                type: 'POST',
+                data: { id_import: idEnc, action: 'aktifkan' },
+                dataType: 'json',
+                success: function(res) {
+                    if (res.status === 'success') {
+                        alert(res.msg || 'Tracking Import diaktifkan kembali.');
+                        window.location.reload();
+                    } else {
+                        alert(res.msg || 'Gagal mengaktifkan kembali.');
+                    }
+                },
+                error: function() {
+                    alert('Terjadi kesalahan server.');
                 }
             });
         });
