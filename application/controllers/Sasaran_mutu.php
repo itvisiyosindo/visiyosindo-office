@@ -47,7 +47,7 @@ class Sasaran_mutu extends CI_Controller
         }
 
         // Cocokkan nama jabatan user dengan master posisi sasaran mutu
-        $matchedPosition = $this->md_audit_system->resolveUserPosition($user_jabatan, $user_divisi);
+        $matchedPosition = $this->md_audit_system->resolveUserPosition($user_jabatan, $user_divisi, (int)$user_id, $year);
         $isManagementOrHrd = (isAdmin() || isHrd() || isEksekutif() || isKepalaDivisi() || in_array($user_id, ['1', '744', '29', '69', '58', '33', '23', '54', '107']));
 
         // AUTO-FILTER: Tampilkan langsung sesuai punya mereka masing-masing jika tidak ada query eksplisit di URL
@@ -64,7 +64,7 @@ class Sasaran_mutu extends CI_Controller
         }
 
         $smData = $this->md_audit_system->getSasaranMutuData($year, $divisi, $posisi, $search);
-        $divTree = $this->md_audit_system->getDivisiAndPositions();
+        $divTree = $this->md_audit_system->getDivisiAndPositions($year);
 
         $page_data['switch']            = 'kepegawaian';
         $page_data['page_name']         = 'sasaran_mutu/v_sasaran_mutu';
@@ -170,7 +170,7 @@ class Sasaran_mutu extends CI_Controller
             return;
         }
 
-        $master = $this->md_audit_system->getMasterTemplate();
+        $master = $this->md_audit_system->getMasterTemplate($year);
         $targetItem = null;
         foreach ($master as $m) {
             if ($m['id'] === $itemId) {
@@ -404,13 +404,12 @@ class Sasaran_mutu extends CI_Controller
                 return;
             }
 
-            try {
-                $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($_FILES['file_excel']['tmp_name']);
-                $sheetData = $spreadsheet->getActiveSheet()->toArray();
-            } catch (\Throwable $e) {
-                echo json_encode(['status' => 'error', 'message' => 'Gagal membaca file Excel: ' . $e->getMessage()]);
+            $res = $this->md_audit_system->parseSpreadsheetFile($_FILES['file_excel']['tmp_name'], $_FILES['file_excel']['name']);
+            if ($res['status'] !== 'success') {
+                echo json_encode($res);
                 return;
             }
+            $sheetData = $res['data'];
         }
 
         if (empty($sheetData)) {

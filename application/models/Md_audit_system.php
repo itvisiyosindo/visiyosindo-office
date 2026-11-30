@@ -370,11 +370,11 @@ class Md_audit_system extends CI_Model
      * Deteksi dan cocokkan nama posisi karyawan dengan daftar master posisi Sasaran Mutu
      * Menghindari false match (seperti Direktur lain malah mencocokkan Director of Corporate Planning)
      */
-    public function resolveUserPosition($userJabatan, $userDivisi = null, $penggunaId = null)
+    public function resolveUserPosition($userJabatan, $userDivisi = null, $penggunaId = null, $year = 2026)
     {
         if (empty($userJabatan) && empty($userDivisi)) return null;
 
-        $master = $this->getMasterTemplate();
+        $master = $this->getMasterTemplate($year);
         $positions = [];
         foreach ($master as $m) {
             if (!empty($m['posisi']) && !in_array($m['posisi'], $positions)) {
@@ -515,6 +515,11 @@ class Md_audit_system extends CI_Model
             return 'Sales Manager';
         }
         if (preg_match('/\b(regulatory|import|ekspor|impor|izin edar)\b/', $combined)) {
+            foreach ($positions as $p) {
+                if (stripos($p, 'regulatory') !== false) {
+                    return $p;
+                }
+            }
             return 'Regulatory';
         }
         if (preg_match('/\b(product specialist|aplikasi|specialist product|aplicant|applicant)\b/', $combined)) {
@@ -615,25 +620,132 @@ class Md_audit_system extends CI_Model
         return true;
     }
 
+    private function colLettersToIndex($letters)
+    {
+        $letters = strtoupper($letters);
+        $idx = 0;
+        for ($i = 0, $len = strlen($letters); $i < $len; $i++) {
+            $idx = $idx * 26 + (ord($letters[$i]) - 64);
+        }
+        return $idx - 1;
+    }
+
+    /**
+     * Baca seluruh sheet visible dari file Excel (.xlsx/.xls/.csv) beserta merged cells vertikal & hyperlinks
+     */
+    public function parseSpreadsheetFile($filePath, $originalName = '')
+    {
+        try {
+            $ext = strtolower(pathinfo((string)$originalName, PATHINFO_EXTENSION));
+            if ($ext === 'csv') {
+                $reader = new \PhpOffice\PhpSpreadsheet\Reader\Csv();
+                $spreadsheet = $reader->load($filePath);
+            } else {
+                $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($filePath);
+            }
+
+            $sheets = [];
+            foreach ($spreadsheet->getAllSheets() as $sheet) {
+                if (method_exists($sheet, 'getSheetState') && $sheet->getSheetState() !== 'visible') {
+                    continue;
+                }
+
+                $highestRow = (int)$sheet->getHighestDataRow();
+                $highestCol = (string)$sheet->getHighestDataColumn();
+                if ($highestRow < 1 || $highestCol === '') {
+                    continue;
+                }
+
+                $range = 'A1:' . $highestCol . $highestRow;
+                try {
+                    $rows = $sheet->rangeToArray($range, null, true, true, false);
+                } catch (\Throwable $calcErr) {
+                    // Fallback jika ada rumus Google Sheets yang gagal dievaluasi PhpSpreadsheet
+                    $rows = $sheet->rangeToArray($range, null, false, true, false);
+                }
+
+                $hyperlinks = [];
+                if (method_exists($sheet, 'getHyperlinkCollection')) {
+                    foreach ($sheet->getHyperlinkCollection() as $coord => $hl) {
+                        $hlUrl = trim((string)$hl->getUrl());
+                        if (!preg_match('/^https?:\/\//i', $hlUrl)) {
+                            continue;
+                        }
+                        if (preg_match('/^([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?$/i', $coord, $hm)) {
+                            $c1 = $this->colLettersToIndex($hm[1]);
+                            $r1 = (int)$hm[2] - 1;
+                            $c2 = isset($hm[3]) && $hm[3] !== '' ? $this->colLettersToIndex($hm[3]) : $c1;
+                            $r2 = isset($hm[4]) && $hm[4] !== '' ? (int)$hm[4] - 1 : $r1;
+                            for ($r = $r1; $r <= $r2; $r++) {
+                                for ($c = $c1; $c <= $c2; $c++) {
+                                    $hyperlinks[$r][$c] = $hlUrl;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Propagasi nilai & hyperlink pada vertical merge agar baris di bawahnya tidak kosong
+                if (method_exists($sheet, 'getMergeCells')) {
+                    $rowLimit = count($rows) - 1;
+                    foreach ($sheet->getMergeCells() as $mergeRange) {
+                        if (preg_match('/^([A-Z]+)(\d+):([A-Z]+)(\d+)$/i', $mergeRange, $mm)) {
+                            $c1 = $this->colLettersToIndex($mm[1]);
+                            $r1 = (int)$mm[2] - 1;
+                            $c2 = $this->colLettersToIndex($mm[3]);
+                            $r2 = (int)$mm[4] - 1;
+                            if ($c1 === $c2 && $r2 > $r1 && isset($rows[$r1])) {
+                                $topVal  = isset($rows[$r1][$c1]) ? $rows[$r1][$c1] : null;
+                                $topLink = isset($hyperlinks[$r1][$c1]) ? $hyperlinks[$r1][$c1] : null;
+                                $endRow  = min($r2, $rowLimit);
+                                for ($r = $r1 + 1; $r <= $endRow; $r++) {
+                                    $curVal = isset($rows[$r][$c1]) ? trim((string)$rows[$r][$c1]) : '';
+                                    if ($curVal === '' && $topVal !== null && trim((string)$topVal) !== '') {
+                                        $rows[$r][$c1] = $topVal;
+                                    }
+                                    if (empty($hyperlinks[$r][$c1]) && !empty($topLink)) {
+                                        $hyperlinks[$r][$c1] = $topLink;
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                $sheets[] = [
+                    'title'      => trim((string)$sheet->getTitle()),
+                    'rows'       => $rows,
+                    'hyperlinks' => $hyperlinks
+                ];
+            }
+
+            if (empty($sheets)) {
+                return ['status' => 'error', 'message' => 'Tidak ditemukan sheet berisi data pada file spreadsheet'];
+            }
+
+            return ['status' => 'success', 'data' => $sheets];
+        } catch (\Throwable $e) {
+            return ['status' => 'error', 'message' => 'Gagal membaca format spreadsheet: ' . $e->getMessage()];
+        }
+    }
+
     /**
      * Unduh dan parse spreadsheet dari URL (Mendukung link Google Spreadsheet & direct Excel URL)
      */
     public function downloadAndParseSpreadsheetUrl($url)
     {
         $url = trim($url);
-        if (empty($url)) {
-            return ['status' => 'error', 'message' => 'URL spreadsheet tidak boleh kosong'];
+        if (empty($url) || !preg_match('/^https?:\/\//i', $url)) {
+            return ['status' => 'error', 'message' => 'URL spreadsheet harus menggunakan format http:// atau https://'];
         }
 
-        // 1. Deteksi Google Spreadsheet
+        // 1. Deteksi Google Spreadsheet — export seluruh workbook tanpa gid agar semua sheet/divisi terbaca
+        $isGoogleSheet = false;
         if (strpos($url, 'docs.google.com/spreadsheets') !== false) {
             if (preg_match('/\/d\/([a-zA-Z0-9-_]+)/', $url, $m)) {
                 $sheetId = $m[1];
-                $gid = null;
-                if (preg_match('/[#&?]gid=([0-9]+)/', $url, $gm)) {
-                    $gid = $gm[1];
-                }
-                $exportUrl = "https://docs.google.com/spreadsheets/d/{$sheetId}/export?format=xlsx" . ($gid ? "&gid={$gid}" : "");
+                $exportUrl = "https://docs.google.com/spreadsheets/d/{$sheetId}/export?format=xlsx";
+                $isGoogleSheet = true;
             } else {
                 return ['status' => 'error', 'message' => 'Format link Google Spreadsheet tidak dikenali'];
             }
@@ -659,13 +771,15 @@ class Md_audit_system extends CI_Model
             curl_setopt($ch, CURLOPT_URL, $exportUrl);
             curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
             curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true);
+            curl_setopt($ch, CURLOPT_MAXREDIRS, 10);
+            curl_setopt($ch, CURLOPT_USERAGENT, 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36');
             curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
             curl_setopt($ch, CURLOPT_TIMEOUT, 30);
             $fileContent = curl_exec($ch);
             curl_close($ch);
         }
 
-        if (empty($fileContent)) {
+        if (empty($fileContent) || preg_match('/^\s*<(!doctype\s+html|html)\b/i', substr((string)$fileContent, 0, 512))) {
             @unlink($tempFile);
             return [
                 'status' => 'error',
@@ -675,171 +789,255 @@ class Md_audit_system extends CI_Model
 
         file_put_contents($tempFile, $fileContent);
 
-        try {
-            $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($tempFile);
-            $sheetData = $spreadsheet->getActiveSheet()->toArray();
-            @unlink($tempFile);
-            return ['status' => 'success', 'data' => $sheetData];
-        } catch (\Throwable $e) {
-            @unlink($tempFile);
-            return ['status' => 'error', 'message' => 'Gagal membaca format spreadsheet: ' . $e->getMessage()];
-        }
+        $origName = $isGoogleSheet ? 'google_sheet.xlsx' : (string)parse_url($exportUrl, PHP_URL_PATH);
+        $res = $this->parseSpreadsheetFile($tempFile, $origName);
+        @unlink($tempFile);
+        return $res;
     }
 
     /**
-     * Parsing dan impor data spreadsheet ke dalam Master Sasaran Mutu
+     * Parsing dan impor data spreadsheet (single atau multi-sheet) ke dalam Master Sasaran Mutu
      */
     public function importSasaranMutuFromSpreadsheet($year, $sheetData)
     {
+        $year = (int)$year;
         if (empty($sheetData) || !is_array($sheetData)) {
             return ['status' => 'error', 'message' => 'Data spreadsheet kosong atau tidak dapat dibaca'];
         }
 
-        $headerRowIdx = -1;
-        $colMap = [];
+        // Normalisasi: dukung format multi-sheet [['title', 'rows', 'hyperlinks'], ...] maupun array 2D lama
+        if (isset($sheetData[0]) && is_array($sheetData[0]) && array_key_exists('rows', $sheetData[0])) {
+            $sheets = $sheetData;
+        } else {
+            $sheets = [['title' => '', 'rows' => $sheetData, 'hyperlinks' => []]];
+        }
 
         $keywords = [
-            'divisi'                 => ['divisi', 'dept', 'departemen', 'bagian'],
+            'divisi'                 => ['divisi', 'departemen', 'dept', 'bagian'],
             'posisi'                 => ['posisi', 'jabatan', 'role'],
-            'jobdesk'                => ['jobdesk', 'job desc', 'uraian tugas', 'tugas', 'tanggung jawab'],
-            'detail_proyek'          => ['detail proyek', 'list detail', 'rincian proyek', 'proyek'],
-            'implementasi'           => ['implementasi', 'realisasi', 'catatan pekerjaan'],
-            'sasaran_mutu'           => ['sasaran mutu', 'sasaran', 'target mutu', 'target'],
-            'metode_pengukuran'      => ['metode pengukuran', 'pengukuran', 'cara ukur'],
-            'indikator_keberhasilan' => ['indikator keberhasilan', 'indikator', 'kpi', 'tolok ukur'],
+            'jobdesk'                => ['jobdesk', 'job desc', 'job description', 'uraian tugas', 'tanggung jawab', 'tugas'],
+            'detail_proyek'          => ['list detail proyek', 'detail proyek', 'list detail', 'rincian proyek', 'proyek'],
+            'implementasi'           => ['implementasi nyata', 'implementasi', 'realisasi', 'catatan pekerjaan'],
+            'sasaran_mutu'           => ['sasaran mutu', 'target mutu', 'sasaran', 'target'],
+            'metode_pengukuran'      => ['metode pengukuran', 'cara ukur', 'pengukuran'],
+            'indikator_keberhasilan' => ['indikator keberhasilan', 'tolok ukur', 'indikator', 'kpi'],
             'keterangan'             => ['keterangan', 'waktu pelaksanaan', 'periode', 'catatan'],
-            'link_dokumen'           => ['link dokumen', 'link drive', 'bukti pekerjaan', 'link bukti', 'url']
+            'link_dokumen'           => ['link dokumen', 'bukti dokumen', 'bukti pekerjaan', 'link drive', 'link bukti', 'url']
         ];
 
-        for ($r = 0; $r < min(15, count($sheetData)); $r++) {
-            $row = $sheetData[$r];
-            $tempMap = [];
+        $items = [];
+        $divSeq = [];
+        $importedDivisions = [];
+        $isMultiSheet = (count($sheets) > 1);
 
-            foreach ($row as $colIdx => $val) {
-                $cellVal = strtolower(trim((string)$val));
-                if (empty($cellVal)) continue;
+        foreach ($sheets as $sheetObj) {
+            $sheetTitle = isset($sheetObj['title']) ? trim((string)$sheetObj['title']) : '';
+            $rows       = isset($sheetObj['rows']) && is_array($sheetObj['rows']) ? $sheetObj['rows'] : [];
+            $sheetLinks = isset($sheetObj['hyperlinks']) && is_array($sheetObj['hyperlinks']) ? $sheetObj['hyperlinks'] : [];
+            if (empty($rows)) {
+                continue;
+            }
 
-                foreach ($keywords as $field => $kwList) {
-                    if (isset($tempMap[$field])) continue;
-                    foreach ($kwList as $kw) {
-                        if (strpos($cellVal, $kw) !== false) {
-                            $tempMap[$field] = $colIdx;
-                            break;
+            $headerRowIdx = -1;
+            $colMap = [];
+
+            for ($r = 0; $r < min(15, count($rows)); $r++) {
+                $row = $rows[$r];
+                if (!is_array($row)) continue;
+                $tempMap = [];
+
+                foreach ($row as $colIdx => $val) {
+                    $cellVal = preg_replace('/\s+/', ' ', strtolower(trim((string)$val)));
+                    if ($cellVal === '') continue;
+
+                    if (preg_match('/^no\.?$/', $cellVal)) {
+                        if (!isset($tempMap['no'])) {
+                            $tempMap['no'] = $colIdx;
                         }
+                        continue;
+                    }
+
+                    // Pilih 1 field terbaik per kolom berdasarkan keyword terpanjang agar "Sasaran Mutu (Divisi)" tidak salah dianggap kolom Divisi
+                    $bestField = null;
+                    $bestLen = 0;
+                    foreach ($keywords as $field => $kwList) {
+                        if (isset($tempMap[$field])) continue;
+                        foreach ($kwList as $kw) {
+                            if (strpos($cellVal, $kw) !== false && strlen($kw) > $bestLen) {
+                                $bestField = $field;
+                                $bestLen = strlen($kw);
+                            }
+                        }
+                    }
+                    if ($bestField !== null) {
+                        $tempMap[$bestField] = $colIdx;
+                    }
+                }
+
+                if (isset($tempMap['jobdesk']) || (isset($tempMap['posisi']) && isset($tempMap['sasaran_mutu']))) {
+                    $headerRowIdx = $r;
+                    $colMap = $tempMap;
+                    break;
+                }
+            }
+
+            if ($headerRowIdx === -1) {
+                if ($isMultiSheet) {
+                    continue;
+                }
+                $headerRowIdx = 0;
+                $colMap = [
+                    'no'                     => 0,
+                    'divisi'                 => 1,
+                    'posisi'                 => 2,
+                    'jobdesk'                => 3,
+                    'detail_proyek'          => 4,
+                    'implementasi'           => 5,
+                    'sasaran_mutu'           => 6,
+                    'metode_pengukuran'      => 7,
+                    'indikator_keberhasilan' => 8,
+                    'keterangan'             => 9,
+                    'link_dokumen'           => 10
+                ];
+            }
+
+            // Jika file tidak punya kolom Divisi eksplisit, gunakan nama tab sheet (atau judul baris 1 untuk single-sheet generik)
+            $isGenericTitle = ($sheetTitle === '' || preg_match('/^(sheet|worksheet)\s*\d*$/i', $sheetTitle));
+            $curDivisi = $isGenericTitle ? 'UMUM' : $sheetTitle;
+            if ($isGenericTitle && !isset($colMap['divisi']) && $headerRowIdx > 0 && isset($rows[0]) && is_array($rows[0])) {
+                foreach ($rows[0] as $tVal) {
+                    $tStr = preg_replace('/\s+/', ' ', trim((string)$tVal));
+                    if ($tStr !== '' && strlen($tStr) <= 60) {
+                        $curDivisi = $tStr;
+                        break;
                     }
                 }
             }
 
-            if (isset($tempMap['jobdesk']) || (isset($tempMap['posisi']) && isset($tempMap['sasaran_mutu']))) {
-                $headerRowIdx = $r;
-                $colMap = $tempMap;
-                break;
+            $curPosisi = 'General';
+            $curNo = '';
+
+            for ($i = $headerRowIdx + 1; $i < count($rows); $i++) {
+                $row = $rows[$i];
+                if (!is_array($row)) continue;
+
+                $jobdesk = isset($colMap['jobdesk'], $row[$colMap['jobdesk']]) ? trim((string)$row[$colMap['jobdesk']]) : '';
+                if ($jobdesk === '') {
+                    continue;
+                }
+
+                $posVal = isset($colMap['posisi'], $row[$colMap['posisi']])
+                    ? preg_replace('/\s+/', ' ', trim((string)$row[$colMap['posisi']]))
+                    : '';
+
+                // Lewati baris header yang berulang di tengah sheet (antar posisi)
+                $jobLower = strtolower($jobdesk);
+                $posLower = strtolower($posVal);
+                if (in_array($jobLower, ['jobdesk', 'job desc', 'job description', 'uraian tugas']) || in_array($posLower, ['posisi', 'jabatan'])) {
+                    continue;
+                }
+
+                $divVal = isset($colMap['divisi'], $row[$colMap['divisi']])
+                    ? preg_replace('/\s+/', ' ', trim((string)$row[$colMap['divisi']]))
+                    : '';
+
+                if ($divVal !== '') {
+                    $curDivisi = $divVal;
+                }
+                if ($posVal !== '') {
+                    $curPosisi = $posVal;
+                }
+
+                $noVal = isset($colMap['no'], $row[$colMap['no']]) ? trim((string)$row[$colMap['no']]) : '';
+                if ($noVal !== '') {
+                    if (is_numeric($noVal) && (float)$noVal == (int)$noVal) {
+                        $noVal = (string)(int)$noVal;
+                    }
+                    $curNo = $noVal;
+                }
+
+                $divKey = trim(preg_replace('/[^a-zA-Z0-9]+/', '_', $curDivisi), '_');
+                if ($divKey === '') $divKey = 'GEN';
+                if (!isset($divSeq[$divKey])) {
+                    $divSeq[$divKey] = 1;
+                }
+                $seqInDiv = $divSeq[$divKey]++;
+                $itemId = "SM_{$divKey}_{$seqInDiv}";
+
+                $detailProyek = isset($colMap['detail_proyek'], $row[$colMap['detail_proyek']]) ? trim((string)$row[$colMap['detail_proyek']]) : '';
+                $implementasi = isset($colMap['implementasi'], $row[$colMap['implementasi']]) ? trim((string)$row[$colMap['implementasi']]) : '';
+                $sasaranMutu  = isset($colMap['sasaran_mutu'], $row[$colMap['sasaran_mutu']]) ? trim((string)$row[$colMap['sasaran_mutu']]) : '';
+                $metode       = isset($colMap['metode_pengukuran'], $row[$colMap['metode_pengukuran']]) ? trim((string)$row[$colMap['metode_pengukuran']]) : '';
+                $indikator    = isset($colMap['indikator_keberhasilan'], $row[$colMap['indikator_keberhasilan']]) ? trim((string)$row[$colMap['indikator_keberhasilan']]) : '';
+                $keterangan   = isset($colMap['keterangan'], $row[$colMap['keterangan']]) ? trim((string)$row[$colMap['keterangan']]) : '';
+                $linkDokumen  = isset($colMap['link_dokumen'], $row[$colMap['link_dokumen']]) ? trim((string)$row[$colMap['link_dokumen']]) : '';
+
+                // Ambil link bukti dari hyperlink cell Excel (kolom link_dokumen / keterangan / implementasi) atau URL dalam teks keterangan
+                if ($linkDokumen === '' || !preg_match('/^https?:\/\//i', $linkDokumen)) {
+                    foreach (['link_dokumen', 'keterangan', 'implementasi', 'detail_proyek'] as $hlField) {
+                        if (isset($colMap[$hlField], $sheetLinks[$i][$colMap[$hlField]]) && !empty($sheetLinks[$i][$colMap[$hlField]])) {
+                            $linkDokumen = $sheetLinks[$i][$colMap[$hlField]];
+                            break;
+                        }
+                    }
+                }
+                if ($linkDokumen === '' && $keterangan !== '' && preg_match('/https?:\/\/[^\s\)\],;]+/i', $keterangan, $um)) {
+                    $linkDokumen = rtrim($um[0], '.');
+                }
+
+                $importedDivisions[$curDivisi] = true;
+
+                $items[] = [
+                    'id'                     => $itemId,
+                    'divisi'                 => $curDivisi,
+                    'divisi_key'             => $divKey,
+                    'posisi'                 => $curPosisi,
+                    'no'                     => $curNo !== '' ? $curNo : (string)$seqInDiv,
+                    'jobdesk'                => $jobdesk,
+                    'detail_proyek'          => $detailProyek,
+                    'implementasi'           => $implementasi,
+                    'sasaran_mutu'           => $sasaranMutu,
+                    'metode_pengukuran'      => $metode,
+                    'indikator_keberhasilan' => $indikator,
+                    'keterangan'             => $keterangan,
+                    'link_dokumen'           => $linkDokumen
+                ];
             }
-        }
-
-        if ($headerRowIdx === -1) {
-            $headerRowIdx = 0;
-            $colMap = [
-                'no'                     => 0,
-                'divisi'                 => 1,
-                'posisi'                 => 2,
-                'jobdesk'                => 3,
-                'detail_proyek'          => 4,
-                'implementasi'           => 5,
-                'sasaran_mutu'           => 6,
-                'metode_pengukuran'      => 7,
-                'indikator_keberhasilan' => 8,
-                'keterangan'             => 9,
-                'link_dokumen'           => 10
-            ];
-        }
-
-        $items = [];
-        $curDivisi = 'UMUM';
-        $curPosisi = 'General';
-        $seq = 1;
-
-        for ($i = $headerRowIdx + 1; $i < count($sheetData); $i++) {
-            $row = $sheetData[$i];
-            
-            $jobdesk = isset($colMap['jobdesk']) && isset($row[$colMap['jobdesk']]) ? trim((string)$row[$colMap['jobdesk']]) : '';
-            if (empty($jobdesk)) {
-                continue;
-            }
-
-            if (strtolower($jobdesk) === 'jobdesk' || strtolower($jobdesk) === 'job description') {
-                continue;
-            }
-
-            $divVal = isset($colMap['divisi']) && isset($row[$colMap['divisi']]) ? trim((string)$row[$colMap['divisi']]) : '';
-            $posVal = isset($colMap['posisi']) && isset($row[$colMap['posisi']]) ? trim((string)$row[$colMap['posisi']]) : '';
-
-            if (!empty($divVal)) {
-                $curDivisi = $divVal;
-            }
-            if (!empty($posVal)) {
-                $curPosisi = $posVal;
-            }
-
-            $divKey = preg_replace('/[^a-zA-Z0-9]/', '', strtoupper($curDivisi));
-            if (empty($divKey)) $divKey = 'GEN';
-
-            $itemId = "SM_{$divKey}_{$seq}";
-
-            $detailProyek = isset($colMap['detail_proyek']) && isset($row[$colMap['detail_proyek']]) ? trim((string)$row[$colMap['detail_proyek']]) : '';
-            $implementasi = isset($colMap['implementasi']) && isset($row[$colMap['implementasi']]) ? trim((string)$row[$colMap['implementasi']]) : '';
-            $sasaranMutu  = isset($colMap['sasaran_mutu']) && isset($row[$colMap['sasaran_mutu']]) ? trim((string)$row[$colMap['sasaran_mutu']]) : '';
-            $metode       = isset($colMap['metode_pengukuran']) && isset($row[$colMap['metode_pengukuran']]) ? trim((string)$row[$colMap['metode_pengukuran']]) : '';
-            $indikator    = isset($colMap['indikator_keberhasilan']) && isset($row[$colMap['indikator_keberhasilan']]) ? trim((string)$row[$colMap['indikator_keberhasilan']]) : '';
-            $keterangan   = isset($colMap['keterangan']) && isset($row[$colMap['keterangan']]) ? trim((string)$row[$colMap['keterangan']]) : '';
-            $linkDokumen  = isset($colMap['link_dokumen']) && isset($row[$colMap['link_dokumen']]) ? trim((string)$row[$colMap['link_dokumen']]) : '';
-
-            $items[] = [
-                'id'                     => $itemId,
-                'divisi'                 => $curDivisi,
-                'divisi_key'             => $divKey,
-                'posisi'                 => $curPosisi,
-                'no'                     => $seq,
-                'jobdesk'                => $jobdesk,
-                'detail_proyek'          => $detailProyek,
-                'implementasi'           => $implementasi,
-                'sasaran_mutu'           => $sasaranMutu,
-                'metode_pengukuran'      => $metode,
-                'indikator_keberhasilan' => $indikator,
-                'keterangan'             => $keterangan,
-                'link_dokumen'           => $linkDokumen
-            ];
-            $seq++;
         }
 
         if (empty($items)) {
             return ['status' => 'error', 'message' => 'Tidak ditemukan baris data jobdesk yang valid dari file spreadsheet'];
         }
 
+        $jsonPayload = json_encode($items, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
         $yearFile = APPPATH . "data/sasaran_mutu_master_{$year}.json";
-        @file_put_contents($yearFile, json_encode($items, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+        if (@file_put_contents($yearFile, $jsonPayload) === false) {
+            return ['status' => 'error', 'message' => 'Gagal menyimpan file master sasaran mutu ke server (periksa izin tulis folder application/data)'];
+        }
 
-        if ($year == 2026) {
-            @file_put_contents($this->masterFilePath, json_encode($items, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
+        if ($year == 2026 && $yearFile !== $this->masterFilePath) {
+            @file_put_contents($this->masterFilePath, $jsonPayload);
         }
 
         self::$masterCache = [];
         self::$overridesCache = [];
         self::$kinerjaCache = [];
 
+        $divNames = array_keys($importedDivisions);
         return [
-            'status'  => 'success',
-            'count'   => count($items),
-            'message' => 'Berhasil membaca dan mengimpor ' . count($items) . ' baris sasaran mutu ke tahun ' . $year . '!'
+            'status'    => 'success',
+            'count'     => count($items),
+            'divisions' => $divNames,
+            'message'   => 'Berhasil membaca dan mengimpor ' . count($items) . ' baris sasaran mutu dari ' . count($divNames) . ' divisi (' . implode(', ', $divNames) . ') ke tahun ' . $year . '!'
         ];
     }
 
     /**
      * Ambil list divisi dan posisinya
      */
-    public function getDivisiAndPositions()
+    public function getDivisiAndPositions($year = 2026)
     {
-        $master = $this->getMasterTemplate();
+        $master = $this->getMasterTemplate($year);
         $tree = [];
         foreach ($master as $row) {
             $div = $row['divisi'];
@@ -869,7 +1067,8 @@ class Md_audit_system extends CI_Model
         $year = (int)$year;
         if ($year < 2020) $year = 2026;
 
-        $master = $this->getMasterTemplate();
+        $master = $this->getMasterTemplate($year);
+        $hasYearMaster = ($year === 2026) || file_exists(APPPATH . "data/sasaran_mutu_master_{$year}.json");
         $overrides = $this->loadSasaranMutuOverrides($year);
         $kinerjaRecords = $this->loadAuditKinerjaRecords($year);
 
@@ -925,8 +1124,8 @@ class Md_audit_system extends CI_Model
             $taskCount = isset($tasksBySmId[$itemId]) ? $tasksBySmId[$itemId] : 0;
             $lapCount = 0;
 
-            // Tentukan nilai dasar berdasarkan tahun
-            if ($year === 2026) {
+            // Tentukan nilai dasar berdasarkan tahun (tampilkan penuh untuk 2026 atau tahun yang memiliki file master hasil import Excel)
+            if ($hasYearMaster) {
                 $row = [
                     'id'                     => $itemId,
                     'year'                   => $year,
@@ -941,7 +1140,7 @@ class Md_audit_system extends CI_Model
                     'metode_pengukuran'      => $item['metode_pengukuran'],
                     'indikator_keberhasilan' => $item['indikator_keberhasilan'],
                     'keterangan'             => $item['keterangan'],
-                    'link_dokumen'           => '',
+                    'link_dokumen'           => isset($item['link_dokumen']) ? $item['link_dokumen'] : '',
                     'laporan_count'          => $lapCount,
                     'task_count'             => $taskCount,
                     'has_sync_data'          => ($lapCount > 0 || $taskCount > 0),
@@ -1295,7 +1494,7 @@ class Md_audit_system extends CI_Model
 
         // Ambil item master/override jika teks belum diberikan
         if (empty($jobdeskText) || empty($posisi)) {
-            $master = $this->getMasterTemplate();
+            $master = $this->getMasterTemplate($year);
             foreach ($master as $m) {
                 if ($m['id'] === $itemId) {
                     $jobdeskText = $m['jobdesk'];
@@ -1576,7 +1775,7 @@ class Md_audit_system extends CI_Model
         $this->db->db_debug = FALSE;
 
         // Ambil mapping item sasaran mutu per posisi
-        $master = $this->getMasterTemplate();
+        $master = $this->getMasterTemplate($year);
         $posItems = [];
         foreach ($master as $m) {
             $p = $m['posisi'] ?? '';
@@ -1599,12 +1798,12 @@ class Md_audit_system extends CI_Model
             ->get();
 
         if ($query && $query->num_rows() > 0) {
-            $tree = $this->getDivisiAndPositions();
+            $tree = $this->getDivisiAndPositions($year);
 
             foreach ($query->result_array() as $row) {
                 $jabatan = trim((string)$row['jabatan']);
                 $divisi  = trim((string)$row['nama_divisi']);
-                $resolvedPos = $this->resolveUserPosition($jabatan, $divisi, (int)$row['pengguna_id']);
+                $resolvedPos = $this->resolveUserPosition($jabatan, $divisi, (int)$row['pengguna_id'], $year);
                 $resolvedDiv = $this->resolveUserDivision($jabatan, $divisi, $resolvedPos);
                 $finalPos    = $resolvedPos ?: $jabatan;
 
@@ -1693,7 +1892,7 @@ class Md_audit_system extends CI_Model
             $itemId = $item['id'];
             $auditInfo = isset($auditRecords[$itemId]) ? $auditRecords[$itemId] : [];
 
-            $linkDokumen = isset($auditInfo['link_dokumen']) ? $auditInfo['link_dokumen'] : (isset($item['link_dokumen']) ? $item['link_dokumen'] : '');
+            $linkDokumen = !empty($auditInfo['link_dokumen']) ? $auditInfo['link_dokumen'] : (isset($item['link_dokumen']) ? $item['link_dokumen'] : '');
             $statusAudit = isset($auditInfo['status_audit']) && !empty($auditInfo['status_audit']) ? $auditInfo['status_audit'] : 'Belum Diaudit';
             $catatanAudit = isset($auditInfo['catatan_audit']) ? $auditInfo['catatan_audit'] : '';
             $auditedByName = isset($auditInfo['audited_by_name']) ? $auditInfo['audited_by_name'] : '';

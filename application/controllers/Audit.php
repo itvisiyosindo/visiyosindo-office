@@ -47,7 +47,7 @@ class Audit extends CI_Controller
             $year = (int)$year;
         }
 
-        $divTree        = $this->md_audit_system->getDivisiAndPositions();
+        $divTree        = $this->md_audit_system->getDivisiAndPositions($year);
         $pegawaiList    = $this->md_audit_system->getAuditKinerjaPegawaiList($year);
         $selectedPegawai = null;
 

@@ -546,7 +546,7 @@
 										</td>
 										<td class="text-center" id="keterangan-<?= htmlspecialchars($row['id']) ?>">
 											<?php if (!empty($row['keterangan'])): ?>
-												<span class="badge badge-success px-2 py-1 font-weight-bold" style="font-size: 11px;">
+												<span class="badge badge-success px-2 py-1 font-weight-bold" style="font-size: 11px; white-space: pre-line; text-align: left; word-break: break-word;">
 													<?= htmlspecialchars($row['keterangan']) ?>
 												</span>
 											<?php else: ?>
