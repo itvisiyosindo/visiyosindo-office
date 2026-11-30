@@ -2150,7 +2150,7 @@
                     </div>
 
                     <div class="alert alert-info py-2 px-3 small mb-0">
-                        <i class="fas fa-bell mr-1"></i> Setelah disimpan, <b>notice otomatis</b> akan dikirim ke <b>Tim Warehouse</b> dan <b>Marketing pemilik PO</b> melalui Notifikasi Office &amp; WhatsApp.
+                        <i class="fas fa-bell mr-1"></i> Setelah disimpan, <b>notice otomatis</b> akan dikirim ke <b>Tim Warehouse</b> dan <b>Marketing pemilik PO</b> melalui Notifikasi Office (lonceng header).
                     </div>
                 </div>
                 <div class="modal-footer">
