@@ -82,6 +82,15 @@ class Md_po_system extends CI_Model
                 'wh_catatan'         => "TEXT NULL",
                 'wh_updated_by'      => "INT(11) NULL",
                 'wh_updated_at'      => "DATETIME NULL",
+                // Kolom Pause/Resume Timer CRO (Hold Pending Dokumen), Bukti Bayar CRO (Cash/DP), & Flag Produk Visilab
+                'cro_timer_elapsed_sec'   => "INT(11) NOT NULL DEFAULT 0",
+                'cro_timer_started_at'    => "DATETIME NULL",
+                'cro_timer_paused_at'     => "DATETIME NULL",
+                'doc_cro_bukti_bayar'     => "TEXT NULL",
+                'cro_bukti_bayar_date'    => "DATETIME NULL",
+                'cro_bukti_bayar_user_id' => "INT(11) NULL",
+                'cro_bukti_bayar_catatan' => "TEXT NULL",
+                'is_visilab'              => "TINYINT(1) NOT NULL DEFAULT 0",
             ];
             foreach ($releaseCols as $colName => $colDef) {
                 $chk = @$this->db->query("SHOW COLUMNS FROM `po_masuk` LIKE " . $this->db->escape($colName));
@@ -111,6 +120,72 @@ class Md_po_system extends CI_Model
         $chk = @$this->db->query("SHOW COLUMNS FROM `po_masuk` LIKE 'release_wh_status'");
         $hasCols = ($chk && $chk->num_rows() > 0);
         return $hasCols;
+    }
+
+    public function hasWorkflowEnhancementColumns()
+    {
+        static $hasEnh = null;
+        if ($hasEnh !== null) {
+            return $hasEnh;
+        }
+        $chk = @$this->db->query("SHOW COLUMNS FROM `po_masuk` LIKE 'doc_cro_bukti_bayar'");
+        $hasEnh = ($chk && $chk->num_rows() > 0);
+        return $hasEnh;
+    }
+
+    /**
+     * Apakah PO menggunakan sistem pembayaran DP / Cash yang mewajibkan bukti pembayaran sebelum diproses penuh
+     */
+    public static function isRequiresPaymentBeforeProcess($po)
+    {
+        if (!$po) {
+            return false;
+        }
+        $pay = strtolower(trim((string)($po->sistem_pembayaran ?? '')));
+        if ($pay === '' || $pay === 'cod' || $pay === 'tempo') {
+            return false;
+        }
+        if ($pay === 'cash' || $pay === 'cicilan' || $pay === 'dp' || strpos($pay, 'cash') !== false || strpos($pay, 'dp') !== false) {
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Apakah PO saat ini sedang menunggu CRO menginput Bukti Pembayaran (pasca-ACC GM untuk DP / Cash)
+     */
+    public static function isWaitingPayment($po)
+    {
+        if (!$po) {
+            return false;
+        }
+        $gmAcc = in_array(strtolower(trim((string)($po->gm_status ?? ''))), ['disetujui', 'sesuai'], true);
+        $sp    = strtoupper(trim((string)($po->status_proses ?? '')));
+        return ($gmAcc && $sp === 'MENUNGGU PEMBAYARAN' && empty($po->doc_cro_bukti_bayar));
+    }
+
+    /**
+     * Hitung total durasi kerja (jam) aktif timer CRO dengan dukungan pause saat HOLD PENDING dan resume saat dokumen dilengkapi
+     */
+    public static function getCroActiveWaitHours($po, $nowDt = null)
+    {
+        if (!$po) {
+            return 0.0;
+        }
+        $elapsedSec = max(0, (int)($po->cro_timer_elapsed_sec ?? 0));
+        $isPaused   = (($po->cro_status ?? '') === 'hold_pending' || !empty($po->cro_timer_paused_at));
+        if ($isPaused) {
+            return round($elapsedSec / 3600, 2);
+        }
+
+        $segStart = !empty($po->cro_timer_started_at) ? $po->cro_timer_started_at : ($po->created_at ?? ($po->tanggal_po ?? null));
+        $segEnd   = $nowDt;
+        if (in_array(strtolower((string)($po->cro_status ?? '')), ['sesuai', 'ditolak'], true) && !empty($po->cro_date)) {
+            $segEnd = $po->cro_date;
+        }
+
+        $segHours = function_exists('getApprovalWaitWorkingHours') ? (float)getApprovalWaitWorkingHours($segStart, $segEnd) : 0.0;
+        return round(($elapsedSec / 3600) + $segHours, 2);
     }
 
     /**
@@ -218,6 +293,7 @@ class Md_po_system extends CI_Model
         $hasAfiliasiMember = $this->db->table_exists('va_member') && $this->db->field_exists('id_member_afiliasi', 'po_masuk');
         $hasAfiliasiDeal   = $this->db->table_exists('va_member_deal') && $this->db->field_exists('id_deal_afiliasi', 'po_masuk');
         $hasReleaseWh      = $this->hasReleaseWhColumns();
+        $hasEnhCols        = $this->hasWorkflowEnhancementColumns();
 
         $select = '
             p.*,
@@ -243,6 +319,10 @@ class Md_po_system extends CI_Model
             rel_u.jabatan as jabatan_release_wh,
             wh_p.nama as nama_wh_proses,
             wh_u.nama as nama_wh_updater';
+        }
+        if ($hasEnhCols) {
+            $select .= ',
+            bb_u.nama as nama_bukti_bayar';
         }
         if ($hasAfiliasiMember) {
             $select .= ',
@@ -272,6 +352,9 @@ class Md_po_system extends CI_Model
             $this->db->join('pengguna rel_u', 'p.release_wh_user_id = rel_u.pengguna_id', 'left');
             $this->db->join('pengguna wh_p', 'p.wh_proses_user_id = wh_p.pengguna_id', 'left');
             $this->db->join('pengguna wh_u', 'p.wh_updated_by = wh_u.pengguna_id', 'left');
+        }
+        if ($hasEnhCols) {
+            $this->db->join('pengguna bb_u', 'p.cro_bukti_bayar_user_id = bb_u.pengguna_id', 'left');
         }
         if ($hasAfiliasiMember) {
             $this->db->join('va_member va', 'p.id_member_afiliasi = va.id_member', 'left');
@@ -453,7 +536,9 @@ class Md_po_system extends CI_Model
             SUM(CASE WHEN status_proses = 'BELUM DI PROSES' THEN 1 ELSE 0 END) as total_belum,
             SUM(CASE WHEN status_proses = 'PROSES SEBAGIAN' THEN 1 ELSE 0 END) as total_sebagian,
             SUM(CASE WHEN status_proses = 'SUDAH DI PROSES' THEN 1 ELSE 0 END) as total_sudah,
-            SUM(CASE WHEN status_proses = 'HOLD / INDENT' THEN 1 ELSE 0 END) as total_hold" . $whSelect, false);
+            SUM(CASE WHEN status_proses = 'HOLD / INDENT' THEN 1 ELSE 0 END) as total_hold,
+            SUM(CASE WHEN status_proses = 'HOLD PENDING' THEN 1 ELSE 0 END) as total_hold_pending,
+            SUM(CASE WHEN status_proses = 'MENUNGGU PEMBAYARAN' THEN 1 ELSE 0 END) as total_menunggu_bayar" . $whSelect, false);
         $this->db->from('po_masuk');
         $this->db->where('deleted', 0);
         if (!empty($bulan)) {

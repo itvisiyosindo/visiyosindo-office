@@ -1370,7 +1370,32 @@ if (!function_exists('renderApprovalTimelineBar')) {
 			$refStart = !empty($st['prev_timestamp']) ? $st['prev_timestamp'] : $lastCompletedTime;
 			$st['ref_start'] = $refStart;
 
-			if (in_array($st['status'], ['approved', 'rejected', 'revisi'], true) && !empty($st['timestamp'])) {
+			if (isset($st['override_seconds']) && $st['override_seconds'] !== null) {
+				$ovSec = max(0, (int)$st['override_seconds']);
+				$ovStart = date('Y-m-d H:i:s', time() - $ovSec);
+				$dur = formatApprovalDurationInfo($ovStart, date('Y-m-d H:i:s'), false);
+				$st['dur_info'] = $dur;
+				if (in_array($st['status'], ['approved', 'rejected', 'revisi'], true) && !empty($st['timestamp'])) {
+					if ($dur['valid'] && $dur['seconds'] >= $maxSeconds) {
+						$maxSeconds   = $dur['seconds'];
+						$slowestStage = [
+							'label'    => $st['label'],
+							'approver' => $st['approver'] ?? '',
+							'text'     => $dur['text'],
+							'tier'     => $dur['tier']
+						];
+					}
+					$lastCompletedTime = $st['timestamp'];
+				} elseif ($st['status'] === 'pending' && !$activeWaitingStage) {
+					$activeWaitingStage = [
+						'label'    => $st['label'],
+						'approver' => $st['approver'] ?? '',
+						'text'     => $dur['text']
+					];
+				}
+			} elseif ($st['status'] === 'paused') {
+				$st['dur_info'] = formatApprovalDurationInfo(null, null, false);
+			} elseif (in_array($st['status'], ['approved', 'rejected', 'revisi'], true) && !empty($st['timestamp'])) {
 				$dur = formatApprovalDurationInfo($refStart, $st['timestamp'], false);
 				$st['dur_info'] = $dur;
 				if ($dur['valid'] && $dur['seconds'] >= $maxSeconds) {
@@ -1462,6 +1487,9 @@ if (!function_exists('renderApprovalTimelineBar')) {
 			} elseif ($stCode === 'revisi') {
 				$cardCls = 'st-rejected';
 				$badgeHtml = '<span class="badge badge-warning text-dark" style="font-size:10px;"><i class="fas fa-undo"></i> Revisi</span>';
+			} elseif ($stCode === 'paused') {
+				$cardCls = 'st-pending';
+				$badgeHtml = '<span class="badge badge-info text-white" style="font-size:10px;"><i class="fas fa-pause-circle"></i> Hold Pending</span>';
 			} elseif ($stCode === 'pending') {
 				$cardCls = 'st-pending';
 				$badgeHtml = '<span class="badge badge-warning text-dark" style="font-size:10px;"><i class="fas fa-hourglass-half"></i> Menunggu TTD</span>';
@@ -1477,7 +1505,14 @@ if (!function_exists('renderApprovalTimelineBar')) {
 			$html .= '<div class="att-step-role">' . htmlspecialchars($st['role'] ?? 'Pejabat Penyetuju') . '</div>';
 
 			$dur = $st['dur_info'];
-			if (!empty($st['timestamp']) && strpos((string)$st['timestamp'], '0000-00-00') === false) {
+			if ($stCode === 'paused') {
+				$pauseLabel = !empty($st['paused_at']) ? date('d/m/Y H:i', strtotime($st['paused_at'])) . ' WIB' : '-';
+				$html .= '<div class="att-time-row"><i class="fas fa-pause-circle text-info"></i> <span>Dijeda sejak <strong>' . $pauseLabel . '</strong></span></div>';
+				$elapsedTxt = !empty($dur['valid']) ? htmlspecialchars($dur['text']) : '0 Menit';
+				$html .= '<div class="att-dur-badge" style="background:#e0f2fe; color:#0369a1; border:1px solid #7dd3fc;">'
+					. '<i class="fas fa-pause"></i> Timer Dijeda (Terpakai: ' . $elapsedTxt . ')'
+					. '</div>';
+			} elseif (!empty($st['timestamp']) && strpos((string)$st['timestamp'], '0000-00-00') === false) {
 				$fmtTime = date('d/m/Y H:i', strtotime($st['timestamp'])) . ' WIB';
 				$html .= '<div class="att-time-row"><i class="far fa-calendar-check text-success"></i> <strong>' . $fmtTime . '</strong></div>';
 				if (!empty($dur['valid'])) {

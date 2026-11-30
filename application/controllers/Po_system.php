@@ -641,7 +641,25 @@ class Po_system extends CI_Controller
         $user = $this->md_pengguna->getById(sessPenggunaId());
         $nama_pembuat = is_array($user) ? $user[0]->nama : ($user->nama ?? 'Marketing');
 
+        // Deteksi apakah PO produk/layanan Visilab (checkbox eksplisit atau kata kunci item/keterangan)
+        $is_visilab = $this->input->post('is_visilab') ? 1 : 0;
+        if (!$is_visilab) {
+            $visilabPattern = '/\b(visilab|kalibrasi|ukes|uji\s*kesesuaian|upar|uji\s*paparan|tld|dosimetri|paparan\s*radiasi|kalibrator|film\s*badge)\b/i';
+            if (preg_match($visilabPattern, $keterangan . ' ' . $no_po . ' ' . $nama_customer)) {
+                $is_visilab = 1;
+            } else {
+                foreach ($items_data as $itChk) {
+                    if (preg_match($visilabPattern, ($itChk['nama_barang'] ?? '') . ' ' . ($itChk['tipe_barang'] ?? ''))) {
+                        $is_visilab = 1;
+                        break;
+                    }
+                }
+            }
+        }
+        $nowDt = date('Y-m-d H:i:s');
+
         if ($po_existing) {
+            $was_hold_pending = (($po_existing->cro_status ?? '') === 'hold_pending' || !empty($po_existing->cro_timer_paused_at) || strtoupper(trim((string)($po_existing->status_proses ?? ''))) === 'HOLD PENDING');
             $data_update = [
                 'no_po'                    => $no_po,
                 'tanggal_po'               => $tanggal_po,
@@ -680,7 +698,8 @@ class Po_system extends CI_Controller
                 'id_sales'                 => !empty($id_sales) ? $id_sales : $po_existing->id_sales,
                 'nama_sales'               => !empty($nama_sales) ? $nama_sales : $po_existing->nama_sales,
                 'keterangan'               => $keterangan,
-                'updated_at'               => date('Y-m-d H:i:s')
+                'is_visilab'               => $is_visilab,
+                'updated_at'               => $nowDt
             ];
 
             // Setiap kali PO diedit/direvisi, wajib approval ulang dari awal (CRO -> ACC -> Pajak -> GM)
@@ -695,6 +714,14 @@ class Po_system extends CI_Controller
             $data_update['pajak_date']    = null;
             $data_update['gm_status']     = null;
             $data_update['gm_date']       = null;
+
+            // Jika sebelumnya HOLD PENDING (dokumen belum lengkap), jalankan kembali timer CRO dari akumulasi sebelumnya
+            if ($was_hold_pending) {
+                $data_update['cro_timer_started_at'] = $nowDt;
+                $data_update['cro_timer_paused_at']  = null;
+            } elseif (empty($po_existing->cro_timer_started_at)) {
+                $data_update['cro_timer_started_at'] = $po_existing->created_at ?: $nowDt;
+            }
 
             $afSync = $this->_syncPoToAfiliasi(
                 (int)$po_existing->id_po,
@@ -722,26 +749,36 @@ class Po_system extends CI_Controller
                 $this->md_po_system->insertItems($items_data);
             }
 
+            $prevElapsedH = round(((int)($po_existing->cro_timer_elapsed_sec ?? 0)) / 3600, 2);
+            $logEditMsg = $was_hold_pending
+                ? 'Dokumen PO dilengkapi oleh ' . $nama_pembuat . ' — Status kembali menunggu kroscek CRO & Timer CRO berjalan kembali (akumulasi sebelumnya: ' . $prevElapsedH . ' jam kerja)'
+                : 'Data PO diedit/direvisi oleh ' . $nama_pembuat . ' (Approval di-reset untuk verifikasi ulang mulai dari tahap CRO)';
+
             $this->md_po_system->addLog(
                 $po_existing->id_po,
                 $po_existing->status,
                 $status_baru,
-                'Data PO diedit/direvisi oleh ' . $nama_pembuat . ' (Approval di-reset untuk verifikasi ulang mulai dari tahap CRO)',
+                $logEditMsg,
                 sessPenggunaId(),
                 $nama_pembuat
             );
 
-            // Kirim notifikasi WA pengajuan ulang revisi PO
+            // Kirim notifikasi WA pengajuan ulang / kelengkapan dokumen PO
             $po_revised = $this->md_po_system->getPoById($po_existing->id_po);
             waPoProgressGroup([
                 'po'            => $po_revised,
-                'stage'         => 'baru',
+                'stage'         => $was_hold_pending ? 'dokumen_lengkap' : 'baru',
                 'action_by'     => $nama_pembuat,
-                'action_status' => 'baru',
+                'action_status' => $was_hold_pending ? 'dokumen_lengkap' : 'baru',
                 'link'          => base_url('po_system/detail/' . $id_po_edit_enc)
             ]);
 
-            $this->session->set_flashdata('success', 'Perubahan Data PO No. ' . $no_po . ' berhasil disimpan dan diajukan ulang untuk approval mulai dari tahap CRO!');
+            $this->session->set_flashdata(
+                'success',
+                $was_hold_pending
+                    ? 'Dokumen PO No. ' . $no_po . ' telah dilengkapi! Timer CRO berjalan kembali dan PO siap dikroscek CRO.'
+                    : 'Perubahan Data PO No. ' . $no_po . ' berhasil disimpan dan diajukan ulang untuk approval mulai dari tahap CRO!'
+            );
             redirect('po_system/detail/' . $id_po_edit_enc);
             return;
         }
@@ -787,13 +824,17 @@ class Po_system extends CI_Controller
             'id_sales'                 => !empty($id_sales) ? $id_sales : sessPenggunaId(),
             'nama_sales'               => !empty($nama_sales) ? $nama_sales : $nama_pembuat,
             'keterangan'               => $keterangan,
+            'is_visilab'               => $is_visilab,
+            'cro_timer_elapsed_sec'    => 0,
+            'cro_timer_started_at'     => $nowDt,
+            'cro_timer_paused_at'      => null,
             'id_member_afiliasi'       => null,
             'persen_komisi_afiliasi'   => 2.00,
             'id_deal_afiliasi'         => null,
             'status'                   => 'menunggu_kroscek',
             'status_proses'            => 'BELUM DI PROSES',
             'created_by'               => sessPenggunaId(),
-            'created_at'               => date('Y-m-d H:i:s')
+            'created_at'               => $nowDt
         ];
 
         $id_po = $this->md_po_system->insertPo($data_insert);
@@ -879,9 +920,16 @@ class Po_system extends CI_Controller
         $isRejected   = ($po->status === 'ditolak' || strtolower(trim((string)($po->gm_status ?? ''))) === 'ditolak');
         $curRelStatus = !empty($po->release_wh_status) ? $po->release_wh_status : 'belum_release';
         $isGmApproved = in_array(strtolower(trim((string)($po->gm_status ?? ''))), ['disetujui', 'sesuai'], true);
-        // Opsi A: CRO/Admin dapat me-release PO ke Warehouse segera setelah cro_status === 'sesuai' & tidak ditolak
-        $page_data['can_release_wh']        = ($page_data['can_cro'] && ($po->cro_status ?? '') === 'sesuai' && !$isRejected);
-        $page_data['can_update_pengiriman'] = (($can_gudang || isAdmin() || $page_data['can_cro']) && !$isRejected && ($curRelStatus !== 'belum_release' || $isGmApproved));
+        $isWaitingPay = Md_po_system::isWaitingPayment($po);
+
+        $page_data['is_waiting_payment']    = $isWaitingPay;
+        $page_data['requires_payment']      = Md_po_system::isRequiresPaymentBeforeProcess($po);
+        $page_data['cro_active_wait_hours'] = Md_po_system::getCroActiveWaitHours($po);
+        $page_data['is_cro_paused']         = (($po->cro_status ?? '') === 'hold_pending' || !empty($po->cro_timer_paused_at));
+
+        // Opsi A: CRO/Admin dapat me-release PO ke Warehouse setelah cro_status === 'sesuai', tidak ditolak, & tidak sedang menunggu pembayaran Cash/DP
+        $page_data['can_release_wh']        = ($page_data['can_cro'] && ($po->cro_status ?? '') === 'sesuai' && !$isRejected && !$isWaitingPay);
+        $page_data['can_update_pengiriman'] = (($can_gudang || isAdmin() || $page_data['can_cro']) && !$isRejected && !$isWaitingPay && ($curRelStatus !== 'belum_release' || $isGmApproved));
         $page_data['count_indent']     = $this->md_po_system->countIndentItems($id_po);
         $page_data['indent_items']     = $this->md_po_system->getIndentItemsByPoId($id_po);
 
@@ -936,26 +984,58 @@ class Po_system extends CI_Controller
         $cro_alasan_terlambat = trim($this->input->post('cro_alasan_terlambat') ?? '');
 
         // Validasi Keterlambatan Approval (>2 Jam Kerja)
-        // Waktu tunggu revisi pihak pengaju/marketing dikecualikan dari penilaian keterlambatan verifikator
-        $is_after_revisi = ($po->status === 'revisi' || (!empty($po->cro_status) && $po->cro_status === 'revisi'));
-        $cro_prev_time = $po->created_at ?? $po->tanggal_po;
-        $cro_wait_hours = function_exists('getApprovalWaitWorkingHours') ? getApprovalWaitWorkingHours($cro_prev_time) : 0.0;
+        // Gunakan durasi aktif CRO (pause saat HOLD PENDING tidak dihitung, lanjut kembali saat dokumen dilengkapi)
+        $is_after_revisi = ($po->status === 'revisi' && ($po->cro_status ?? '') === 'revisi');
+        $cro_wait_hours  = Md_po_system::getCroActiveWaitHours($po);
         if (!$is_after_revisi && $cro_wait_hours > 2.0 && empty($cro_alasan_terlambat)) {
             $this->session->set_flashdata('error', 'Waktu respon approval CRO telah melebihi batas 2 jam kerja (' . $cro_wait_hours . ' jam). Anda wajib mengisi alasan keterlambatan!');
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }
 
+        if ($cro_status === 'hold_pending' && empty($cro_catatan)) {
+            $this->session->set_flashdata('error', 'Untuk status HOLD PENDING (Dokumen Belum Lengkap), CRO wajib mengisi Catatan CRO mengenai dokumen apa yang perlu dilengkapi Marketing!');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        $nowDt = date('Y-m-d H:i:s');
         $status_po_baru = $po->status;
         $status_proses_baru = $po->status_proses;
         $ready_count = 0;
         $partial_count = 0;
         $indent_count = 0;
 
-        if ($cro_cek_stok === 'STOK TIDAK READY' || $cro_status === 'hold_indent') {
+        // Hitung pembaruan timer CRO (pause saat hold_pending, finalisasi segmen aktif saat status lain agar tidak double-count)
+        $timer_elapsed_new  = max(0, (int)($po->cro_timer_elapsed_sec ?? 0));
+        $timer_started_new  = !empty($po->cro_timer_started_at) ? $po->cro_timer_started_at : ($po->created_at ?? $nowDt);
+        $timer_paused_new   = $po->cro_timer_paused_at ?? null;
+        $was_already_paused = (($po->cro_status ?? '') === 'hold_pending' || !empty($po->cro_timer_paused_at));
+
+        if ($cro_status !== 'hold_pending') {
+            if (!$was_already_paused && !empty($timer_started_new)) {
+                $segH = function_exists('getApprovalWaitWorkingHours') ? (float)getApprovalWaitWorkingHours($timer_started_new, $nowDt) : 0.0;
+                $timer_elapsed_new += (int)round($segH * 3600);
+            }
+            $timer_started_new = $nowDt;
+            $timer_paused_new  = null;
+        }
+
+        if ($cro_status === 'hold_pending') {
+            $status_po_baru     = 'revisi';
+            $status_proses_baru = 'HOLD PENDING';
+            $cro_cek_data       = 'TIDAK LENGKAP';
+            if (!$was_already_paused) {
+                $segH = function_exists('getApprovalWaitWorkingHours') ? (float)getApprovalWaitWorkingHours($timer_started_new, $nowDt) : 0.0;
+                $timer_elapsed_new += (int)round($segH * 3600);
+            }
+            $timer_started_new = null;
+            $timer_paused_new  = $nowDt;
+        } elseif ($cro_cek_stok === 'STOK TIDAK READY' || $cro_status === 'hold_indent') {
             $status_po_baru = 'revisi';
             $status_proses_baru = 'HOLD / INDENT';
             $cro_status = 'hold_indent';
+            $timer_paused_new = null;
 
             // Seluruh item ditandai inden penuh (qty_ready = 0)
             $this->db->where('id_po', $id_po)->update('po_masuk_item', [
@@ -964,6 +1044,7 @@ class Po_system extends CI_Controller
                 'tanggal_ready' => null
             ]);
         } elseif ($cro_status === 'sesuai') {
+            $timer_paused_new = null;
             if ($cro_cek_stok === 'PROSES SEBAGIAN') {
                 $status_proses_baru = 'PROSES SEBAGIAN';
 
@@ -1036,13 +1117,16 @@ class Po_system extends CI_Controller
             'cro_alasan_terlambat'     => !empty($cro_alasan_terlambat) ? $cro_alasan_terlambat : null,
             'cro_status'               => $cro_status,
             'cro_user_id'              => sessPenggunaId(),
-            'cro_date'                 => date('Y-m-d H:i:s'),
+            'cro_date'                 => $nowDt,
+            'cro_timer_elapsed_sec'    => $timer_elapsed_new,
+            'cro_timer_started_at'     => $timer_started_new,
+            'cro_timer_paused_at'      => $timer_paused_new,
             'status'                   => $status_po_baru,
             'status_proses'            => $status_proses_baru,
-            'updated_at'               => date('Y-m-d H:i:s')
+            'updated_at'               => $nowDt
         ];
 
-        // Jika CRO tidak sesuai (revisi/ditolak/hold_indent), reset status tahapan di bawahnya agar konsisten
+        // Jika CRO tidak sesuai (revisi/ditolak/hold_indent/hold_pending), reset status tahapan di bawahnya agar konsisten
         if ($cro_status !== 'sesuai') {
             $data_update['acc_status']   = null;
             $data_update['acc_date']     = null;
@@ -1054,18 +1138,33 @@ class Po_system extends CI_Controller
 
         $this->md_po_system->updatePo($id_po, $data_update);
 
-        $logMsg = "Approval CRO oleh " . $nama_user . " (" . strtoupper($cro_status) . ") - Stok: " . $cro_cek_stok;
-        if ($cro_cek_stok === 'PROSES SEBAGIAN') {
-            $partsLog = [$ready_count . ' Barang Ready'];
-            if ($partial_count > 0) $partsLog[] = $partial_count . ' Barang Parsial';
-            $partsLog[] = $indent_count . ' Barang Inden';
-            $logMsg .= " (" . implode(', ', $partsLog) . ")";
+        if ($cro_status === 'hold_pending') {
+            $elapsedJam = round($timer_elapsed_new / 3600, 2);
+            $logMsg = "HOLD PENDING oleh CRO (" . $nama_user . ") — Dokumen Marketing belum lengkap (Timer SLA CRO dijeda pada " . $elapsedJam . " jam kerja)";
+            $mktTargets = array_filter([(int)($po->id_sales ?? 0), (int)($po->created_by ?? 0)]);
+            if (!empty($mktTargets)) {
+                $this->md_po_system->sendInAppNotif(
+                    $mktTargets,
+                    $id_po,
+                    $id_encrypted,
+                    "[HOLD PENDING DOKUMEN] PO " . ($po->no_po ?: $po->kode_masuk) . " dijeda oleh CRO (" . $nama_user . "). Mohon lengkapi dokumen: " . $cro_catatan,
+                    $myId
+                );
+            }
+        } else {
+            $logMsg = "Approval CRO oleh " . $nama_user . " (" . strtoupper($cro_status) . ") - Stok: " . $cro_cek_stok;
+            if ($cro_cek_stok === 'PROSES SEBAGIAN') {
+                $partsLog = [$ready_count . ' Barang Ready'];
+                if ($partial_count > 0) $partsLog[] = $partial_count . ' Barang Parsial';
+                $partsLog[] = $indent_count . ' Barang Inden';
+                $logMsg .= " (" . implode(', ', $partsLog) . ")";
+            }
         }
         if (!empty($cro_catatan)) $logMsg .= " | Catatan: " . $cro_catatan;
         if (!empty($cro_alasan_terlambat)) $logMsg .= " | Alasan Terlambat: " . $cro_alasan_terlambat;
         $this->md_po_system->addLog($id_po, $po->status, $status_po_baru, $logMsg, sessPenggunaId(), $nama_user);
 
-        // Notifikasi WA Progres Approval ke Grup Marketing (& Grup Gudang bila ada barang indent)
+        // Notifikasi WA Progres Approval ke Grup Marketing (& Grup Visilab / Gudang bila relevan)
         $po_updated   = $this->md_po_system->getPoById($id_po);
         $indent_items = $this->md_po_system->getIndentItemsByPoId($id_po);
         waPoProgressGroup([
@@ -1073,11 +1172,17 @@ class Po_system extends CI_Controller
             'stage'         => 'cro',
             'action_by'     => $nama_user,
             'action_status' => $cro_status,
+            'cro_catatan'   => $cro_catatan,
             'indent_items'  => $indent_items,
             'link'          => base_url('po_system/detail/' . $id_encrypted)
         ]);
 
-        $this->session->set_flashdata('success', 'Verifikasi tahap CRO berhasil disimpan!');
+        $this->session->set_flashdata(
+            'success',
+            $cro_status === 'hold_pending'
+                ? 'PO berhasil ditandai HOLD PENDING (Dokumen Belum Lengkap). Timer CRO dijeda sampai Marketing melengkapi dokumen!'
+                : 'Verifikasi tahap CRO berhasil disimpan!'
+        );
         redirect('po_system/detail/' . $id_encrypted);
     }
 
@@ -1342,12 +1447,18 @@ class Po_system extends CI_Controller
         }
 
         $sisa_inden = $this->md_po_system->countIndentItems($id_po);
-        $status_proses_baru = ($po->cro_cek_stok === 'PROSES SEBAGIAN' && $sisa_inden > 0) ? 'PROSES SEBAGIAN' : 'SUDAH DI PROSES';
-        $status_po_baru = 'sesuai';
+        $requires_payment_gate = ($gm_status !== 'ditolak' && Md_po_system::isRequiresPaymentBeforeProcess($po) && empty($po->doc_cro_bukti_bayar));
 
         if ($gm_status === 'ditolak') {
-            $status_po_baru = 'ditolak';
+            $status_po_baru     = 'ditolak';
             $status_proses_baru = 'DITOLAK';
+        } elseif ($requires_payment_gate) {
+            // Pembayaran DP / Cash: setelah GM ACC, PO menunggu input Bukti Pembayaran oleh CRO
+            $status_po_baru     = 'sesuai';
+            $status_proses_baru = 'MENUNGGU PEMBAYARAN';
+        } else {
+            $status_po_baru     = 'sesuai';
+            $status_proses_baru = ($po->cro_cek_stok === 'PROSES SEBAGIAN' && $sisa_inden > 0) ? 'PROSES SEBAGIAN' : 'SUDAH DI PROSES';
         }
 
         $data_update = [
@@ -1363,24 +1474,43 @@ class Po_system extends CI_Controller
 
         $this->md_po_system->updatePo($id_po, $data_update);
 
-        $logMsg = "Approval GM oleh " . $nama_user . " (" . strtoupper($gm_status) . ") - Status Proses: " . $status_proses_baru;
+        $logMsg = $requires_payment_gate
+            ? "Approval GM oleh " . $nama_user . " (DISETUJUI) — Pembayaran " . ($po->sistem_pembayaran ?: 'DP/Cash') . ": PO dapat di Proses setelah pembayaran (Menunggu CRO input Bukti Pembayaran)"
+            : "Approval GM oleh " . $nama_user . " (" . strtoupper($gm_status) . ") - Status Proses: " . $status_proses_baru;
         if (!empty($gm_catatan)) $logMsg .= " | Catatan: " . $gm_catatan;
         if (!empty($gm_alasan_terlambat)) $logMsg .= " | Alasan Terlambat: " . $gm_alasan_terlambat;
         $this->md_po_system->addLog($id_po, $po->status, $status_po_baru, $logMsg, sessPenggunaId(), $nama_user);
 
-        // Notifikasi WA Progres Approval ke Grup Marketing & Grup Gudang
+        if ($requires_payment_gate) {
+            $notifIds = array_filter([(int)($po->cro_user_id ?? 0), (int)($po->id_sales ?? 0), (int)($po->created_by ?? 0), 725]);
+            $this->md_po_system->sendInAppNotif(
+                $notifIds,
+                $id_po,
+                $id_encrypted,
+                "[MENUNGGU PEMBAYARAN] PO " . ($po->no_po ?: $po->kode_masuk) . " disetujui GM. PO dapat di Proses setelah pembayaran (CRO harap input Bukti Pembayaran).",
+                sessPenggunaId()
+            );
+        }
+
+        // Notifikasi WA Progres Approval ke Grup Marketing (& Grup Gudang / Visilab sesuai kondisi)
         $po_updated   = $this->md_po_system->getPoById($id_po);
         $indent_items = $this->md_po_system->getIndentItemsByPoId($id_po);
         waPoProgressGroup([
-            'po'            => $po_updated,
-            'stage'         => 'gm',
-            'action_by'     => $nama_user,
-            'action_status' => $gm_status,
-            'indent_items'  => $indent_items,
-            'link'          => base_url('po_system/detail/' . $id_encrypted)
+            'po'              => $po_updated,
+            'stage'           => 'gm',
+            'action_by'       => $nama_user,
+            'action_status'   => $gm_status,
+            'waiting_payment' => $requires_payment_gate,
+            'indent_items'    => $indent_items,
+            'link'            => base_url('po_system/detail/' . $id_encrypted)
         ]);
 
-        $this->session->set_flashdata('success', 'Approval General Manager berhasil disimpan!');
+        $this->session->set_flashdata(
+            'success',
+            $requires_payment_gate
+                ? 'Approval GM berhasil! Karena pembayaran Cash/DP, status menjadi "PO dapat di Proses setelah pembayaran" hingga CRO menginput Bukti Pembayaran.'
+                : 'Approval General Manager berhasil disimpan!'
+        );
         redirect('po_system/detail/' . $id_encrypted);
     }
 
@@ -1576,6 +1706,142 @@ class Po_system extends CI_Controller
     }
 
     /**
+     * Input Bukti Pembayaran DP / Cash oleh CRO
+     * Setelah GM ACC, input bukti pembayaran otomatis mengubah status menjadi "PO dapat di proses seluruhnya"
+     */
+    public function input_bukti_bayar()
+    {
+        $id_encrypted = $this->input->post('id_po');
+        $id_po        = decrypt($id_encrypted);
+        $po           = $this->md_po_system->getPoById($id_po);
+
+        if (!$po) {
+            show_404();
+            return;
+        }
+
+        $user       = $this->md_pengguna->getById(sessPenggunaId());
+        $nama_user  = is_array($user) ? $user[0]->nama : ($user->nama ?? 'CRO');
+        $my_jabatan = is_array($user) ? $user[0]->jabatan : ($user->jabatan ?? '');
+        $myId       = (int)sessPenggunaId();
+        $can_cro    = (isAdmin() || (function_exists('isCRO') && isCRO()) || in_array($myId, [1, 72, 725, 755, 778], true) || stripos($my_jabatan, 'CRO') !== false || stripos($my_jabatan, 'Customer Relationship') !== false || stripos($my_jabatan, 'Customer Care') !== false);
+
+        if (!$can_cro) {
+            $this->session->set_flashdata('error', 'Hanya CRO atau Administrator yang berhak menginput Bukti Pembayaran PO!');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        if ($po->status === 'ditolak' || strtolower(trim((string)($po->gm_status ?? ''))) === 'ditolak') {
+            $this->session->set_flashdata('error', 'PO yang berstatus DITOLAK tidak dapat diinput Bukti Pembayaran.');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        $bukti_url = trim((string)$this->input->post('doc_cro_bukti_bayar'));
+        $catatan   = trim((string)$this->input->post('cro_bukti_bayar_catatan'));
+
+        if (!empty($_FILES['file_bukti_bayar']['name'])) {
+            $upload_dir = FCPATH . 'uploads/po_bukti_bayar/';
+            if (!is_dir($upload_dir)) {
+                @mkdir($upload_dir, 0775, true);
+            }
+            @chmod($upload_dir, 0775);
+
+            $config = [
+                'upload_path'   => $upload_dir,
+                'allowed_types' => 'pdf|jpg|jpeg|png|webp',
+                'max_size'      => 10240,
+                'encrypt_name'  => true,
+            ];
+            $this->load->library('upload', $config);
+            $this->upload->initialize($config);
+            if ($this->upload->do_upload('file_bukti_bayar')) {
+                $upload_data = $this->upload->data();
+                $bukti_url   = base_url('uploads/po_bukti_bayar/' . $upload_data['file_name']);
+            } else {
+                $this->session->set_flashdata('error', 'Upload Bukti Pembayaran Gagal: ' . $this->upload->display_errors('', ''));
+                redirect('po_system/detail/' . $id_encrypted);
+                return;
+            }
+        }
+
+        if ($bukti_url === '') {
+            $this->session->set_flashdata('error', 'Mohon masukkan link Google Drive atau upload file Bukti Pembayaran terlebih dahulu!');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        $nowDt     = date('Y-m-d H:i:s');
+        $is_gm_acc = in_array(strtolower(trim((string)($po->gm_status ?? ''))), ['disetujui', 'sesuai'], true);
+        $sisa_inden = $this->md_po_system->countIndentItems($id_po);
+
+        $data_update = [
+            'doc_cro_bukti_bayar'     => $bukti_url,
+            'cro_bukti_bayar_date'    => $nowDt,
+            'cro_bukti_bayar_user_id' => $myId,
+            'cro_bukti_bayar_catatan' => $catatan !== '' ? $catatan : null,
+            'updated_at'              => $nowDt,
+        ];
+
+        $status_proses_baru = $po->status_proses;
+        if ($is_gm_acc) {
+            $status_proses_baru           = ($po->cro_cek_stok === 'PROSES SEBAGIAN' && $sisa_inden > 0) ? 'PROSES SEBAGIAN' : 'SUDAH DI PROSES';
+            $data_update['status_proses'] = $status_proses_baru;
+        }
+
+        $this->md_po_system->updatePo($id_po, $data_update);
+
+        $logMsg = $is_gm_acc
+            ? "Input Bukti Pembayaran oleh CRO (" . $nama_user . ") — Status PO berubah menjadi: PO dapat di proses seluruhnya (" . $status_proses_baru . ")"
+            : "Input Bukti Pembayaran oleh CRO (" . $nama_user . ")";
+        if ($catatan !== '') {
+            $logMsg .= " | Catatan: " . $catatan;
+        }
+        $this->md_po_system->addLog($id_po, $po->status, $po->status, $logMsg, $myId, $nama_user);
+
+        $po_updated   = $this->md_po_system->getPoById($id_po);
+        $indent_items = $this->md_po_system->getIndentItemsByPoId($id_po);
+        $noPoLabel    = $po_updated->no_po ?: $po_updated->kode_masuk;
+        $namaCust     = !empty($po_updated->nama_customer) ? $po_updated->nama_customer : ($po_updated->master_nama_customer ?? '-');
+
+        // Notifikasi in-app ke Sales/Marketing dan Warehouse
+        $notifIds = array_filter([(int)($po_updated->id_sales ?? 0), (int)($po_updated->created_by ?? 0)]);
+        if ($is_gm_acc) {
+            foreach ($this->md_po_system->getWarehouseUsers() as $wu) {
+                $notifIds[] = (int)$wu->pengguna_id;
+            }
+        }
+        if (!empty($notifIds)) {
+            $notifMsg = $is_gm_acc
+                ? "[BUKTI PEMBAYARAN DITERIMA] PO {$noPoLabel} ({$namaCust}) — PO dapat di proses seluruhnya."
+                : "[BUKTI PEMBAYARAN DIINPUT] CRO ({$nama_user}) menginput bukti pembayaran untuk PO {$noPoLabel} ({$namaCust}).";
+            $this->md_po_system->sendInAppNotif($notifIds, $id_po, $id_encrypted, $notifMsg, $myId);
+        }
+
+        // Notifikasi WA ke grup terkait (& personal Sales)
+        waPoProgressGroup([
+            'po'                  => $po_updated,
+            'stage'               => 'bukti_bayar',
+            'action_by'           => $nama_user,
+            'action_status'       => $is_gm_acc ? 'lunas_dp' : 'bukti_bayar_uploaded',
+            'bukti_bayar_link'    => $bukti_url,
+            'bukti_bayar_catatan' => $catatan,
+            'sisa_inden'          => $sisa_inden,
+            'indent_items'        => $indent_items,
+            'link'                => base_url('po_system/detail/' . $id_encrypted),
+        ]);
+
+        $this->session->set_flashdata(
+            'success',
+            $is_gm_acc
+                ? 'Bukti Pembayaran berhasil disimpan! Status PO sekarang: "PO dapat di proses seluruhnya".'
+                : 'Bukti Pembayaran berhasil disimpan!'
+        );
+        redirect('po_system/detail/' . $id_encrypted);
+    }
+
+    /**
      * Update Status Pemenuhan Barang Inden menjadi Ready (Bertanggal)
      */
     public function update_barang_inden()
@@ -1695,7 +1961,7 @@ class Po_system extends CI_Controller
         // - Jika masih ada sisa qty inden ($sisa_inden > 0) namun PO terlanjur SUDAH DI PROSES (misal penyesuaian manual):
         //   * Kembalikan status_proses menjadi PROSES SEBAGIAN agar status PO akurat.
         if ($sisa_inden === 0) {
-            if (in_array($po->gm_status, ['disetujui', 'sesuai']) || $po->status_proses === 'PROSES SEBAGIAN') {
+            if (!Md_po_system::isWaitingPayment($po) && (in_array($po->gm_status, ['disetujui', 'sesuai']) || $po->status_proses === 'PROSES SEBAGIAN')) {
                 $status_proses_baru = 'SUDAH DI PROSES';
                 $this->md_po_system->updatePo($id_po, [
                     'status_proses' => 'SUDAH DI PROSES',
@@ -1785,6 +2051,12 @@ class Po_system extends CI_Controller
 
         if (($po->cro_status ?? '') !== 'sesuai') {
             $this->session->set_flashdata('error', 'PO harus lolos verifikasi CRO (Status: Sesuai) terlebih dahulu sebelum di-release ke Warehouse!');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        if (Md_po_system::isWaitingPayment($po)) {
+            $this->session->set_flashdata('error', 'PO dengan pembayaran Cash/DP masih menunggu input Bukti Pembayaran oleh CRO sebelum dapat di-release ke Warehouse!');
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }

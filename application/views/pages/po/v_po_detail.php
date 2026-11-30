@@ -252,6 +252,11 @@
                         <div class="d-flex align-items-center flex-wrap mb-2" style="gap: 6px;">
                             <span class="badge badge-primary px-3 py-1 font-weight-bold" style="font-size: 0.82rem; letter-spacing: 0.5px;">KODE: <?= htmlspecialchars($po->kode_masuk ?? '-') ?></span>
                             <span class="badge badge-light border text-muted px-2 py-1" style="font-size: 0.8rem;">Status Kroscek: <b class="text-dark"><?= strtoupper($po->status) ?></b></span>
+                            <?php if (!empty($po->is_visilab)): ?>
+                                <span class="badge text-white px-2 py-1 font-weight-bold" style="background: #7c3aed; font-size: 0.78rem;" title="Notifikasi WA PO ini juga dikirim ke Grup VISILAB">
+                                    <i class="fas fa-flask mr-1"></i> Produk Visilab
+                                </span>
+                            <?php endif; ?>
                         </div>
                         <h3 class="font-weight-bold mb-2 text-dark" style="font-size: 1.45rem;">
                             PO No: <?= htmlspecialchars($po->no_po) ?>
@@ -270,15 +275,27 @@
                             <?php
                                 $sp = $po->status_proses ?? 'BELUM DI PROSES';
                                 $spBadge = 'badge-warning';
+                                $spTextCls = 'text-white';
                                 $spIcon = 'fa-clock';
-                                if ($sp === 'SUDAH DI PROSES') { $spBadge = 'badge-success'; $spIcon = 'fa-check-double'; }
-                                elseif ($sp === 'PROSES SEBAGIAN') { $spBadge = 'badge-info'; $spIcon = 'fa-truck-loading'; }
+                                $spLabel = $sp;
+                                if ($sp === 'MENUNGGU PEMBAYARAN' || !empty($is_waiting_payment)) {
+                                    $spBadge = 'badge-warning'; $spTextCls = 'text-dark'; $spIcon = 'fa-money-bill-wave';
+                                    $spLabel = 'PO dapat di Proses setelah pembayaran';
+                                } elseif ($sp === 'HOLD PENDING' || ($po->cro_status ?? '') === 'hold_pending') {
+                                    $spBadge = 'badge-info'; $spIcon = 'fa-pause-circle';
+                                    $spLabel = 'HOLD PENDING (Timer Dijeda)';
+                                } elseif ($sp === 'SUDAH DI PROSES') {
+                                    $spBadge = 'badge-success'; $spIcon = 'fa-check-double';
+                                    if ($po->gm_status === 'disetujui') {
+                                        $spLabel = !empty($po->doc_cro_bukti_bayar) ? 'PO DAPAT DIPROSES SELURUHNYA' : 'PO BISA DIPROSES';
+                                    }
+                                } elseif ($sp === 'PROSES SEBAGIAN') { $spBadge = 'badge-info'; $spIcon = 'fa-truck-loading'; }
                                 elseif ($sp === 'HOLD / INDENT') { $spBadge = 'badge-danger'; $spIcon = 'fa-pause-circle'; }
                                 elseif ($sp === 'DITOLAK') { $spBadge = 'badge-dark'; $spIcon = 'fa-times-circle'; }
                             ?>
                             <div class="mb-2">
-                                <span class="badge-pill-status badge <?= $spBadge ?> text-white font-weight-bold shadow-sm" style="font-size: 0.95rem; padding: 7px 18px;">
-                                    <i class="fas <?= $spIcon ?> mr-1"></i> <?= htmlspecialchars(($po->gm_status === 'disetujui' && $sp === 'SUDAH DI PROSES') ? 'PO BISA DIPROSES' : $sp) ?>
+                                <span class="badge-pill-status badge <?= $spBadge ?> <?= $spTextCls ?> font-weight-bold shadow-sm" style="font-size: 0.92rem; padding: 7px 16px;">
+                                    <i class="fas <?= $spIcon ?> mr-1"></i> <?= htmlspecialchars($spLabel) ?>
                                 </span>
                             </div>
                             <div class="d-flex align-items-center justify-content-md-end justify-content-start flex-wrap" style="gap: 6px;">
@@ -318,12 +335,28 @@
             $infoStatusTitle = 'MENUNGGU VERIFIKASI / KROSCEK';
             $infoDot = '🔵';
 
-            if ($po->gm_status === 'disetujui' || $sp === 'SUDAH DI PROSES') {
+            if (!empty($is_waiting_payment)) {
+                $infoBg = '#fffbeb';
+                $infoBorder = '#f59e0b';
+                $infoText = '#92400e';
+                $infoBadgeBg = '#d97706';
+                $infoStatusTitle = 'PO DAPAT DI PROSES SETELAH PEMBAYARAN (MENUNGGU BUKTI BAYAR CRO)';
+                $infoDot = '🟡';
+            } elseif ($sp === 'HOLD PENDING' || ($po->cro_status ?? '') === 'hold_pending') {
+                $infoBg = '#ecfeff';
+                $infoBorder = '#06b6d4';
+                $infoText = '#155e75';
+                $infoBadgeBg = '#0891b2';
+                $infoStatusTitle = 'HOLD PENDING — DOKUMEN MARKETING BELUM LENGKAP (TIMER CRO DIJEDA)';
+                $infoDot = '⏸️';
+            } elseif ($po->gm_status === 'disetujui' || $sp === 'SUDAH DI PROSES') {
                 $infoBg = '#f0fdf4';
                 $infoBorder = '#22c55e';
                 $infoText = '#166534';
                 $infoBadgeBg = '#16a34a';
-                $infoStatusTitle = 'PO BISA DIPROSES (SUDAH DI-ACC SEMUA)';
+                $infoStatusTitle = !empty($po->doc_cro_bukti_bayar)
+                    ? 'PO DAPAT DI PROSES SELURUHNYA (BUKTI PEMBAYARAN DITERIMA)'
+                    : 'PO BISA DIPROSES (SUDAH DI-ACC SEMUA)';
                 $infoDot = '🟢';
             } elseif ($sp === 'HOLD / INDENT' || $po->cro_status === 'hold_indent') {
                 $infoBg = '#fff7ed';
@@ -370,6 +403,34 @@
                     </span>
                 <?php endif; ?>
             </div>
+            <?php if (!empty($is_waiting_payment)): ?>
+                <div class="mt-2 pt-2 d-flex flex-wrap justify-content-between align-items-center" style="border-top: 1px dashed <?= $infoBorder ?>; gap: 10px; font-size: 0.86rem;">
+                    <div>
+                        <i class="fas fa-money-check-alt mr-1"></i>
+                        PO dengan sistem pembayaran <b><?= htmlspecialchars($po->sistem_pembayaran ?: 'DP / Cash') ?></b> telah disetujui GM.
+                        Status saat ini: <b>PO dapat di Proses setelah pembayaran</b>. Setelah CRO menginput Bukti Pembayaran, status otomatis berubah menjadi <b>PO dapat di proses seluruhnya</b>.
+                    </div>
+                    <?php if ($can_cro): ?>
+                        <button type="button" class="btn btn-sm btn-warning text-dark font-weight-bold shadow-sm" data-toggle="modal" data-target="#modalBuktiBayar">
+                            <i class="fas fa-receipt mr-1"></i> Input Bukti Pembayaran (CRO)
+                        </button>
+                    <?php endif; ?>
+                </div>
+            <?php elseif ($sp === 'HOLD PENDING' || ($po->cro_status ?? '') === 'hold_pending'): ?>
+                <div class="mt-2 pt-2 d-flex flex-wrap justify-content-between align-items-center" style="border-top: 1px dashed <?= $infoBorder ?>; gap: 10px; font-size: 0.86rem;">
+                    <div>
+                        <i class="fas fa-pause-circle mr-1"></i>
+                        <b>Timer SLA CRO Dijeda</b><?= !empty($po->cro_timer_paused_at) ? (' sejak ' . date('d M Y, H:i', strtotime($po->cro_timer_paused_at)) . ' WIB') : '' ?>
+                        (waktu terpakai: <b><?= number_format((float)($cro_active_wait_hours ?? 0), 2) ?> jam kerja</b>).
+                        Timer akan otomatis berjalan kembali setelah Marketing melengkapi dokumen PO.
+                    </div>
+                    <?php if (!$is_gm_locked): ?>
+                        <a href="<?= base_url('po_system/edit/' . $id_encrypt) ?>" class="btn btn-sm btn-info text-white font-weight-bold shadow-sm">
+                            <i class="fas fa-file-upload mr-1"></i> Lengkapi Dokumen &amp; Lanjutkan ke CRO
+                        </a>
+                    <?php endif; ?>
+                </div>
+            <?php endif; ?>
             <?php if (!empty($activeNotes)): ?>
                 <div class="mt-2 pt-2" style="border-top: 1px dashed <?= $infoBorder ?>; font-size: 0.86rem;">
                     <?php foreach ($activeNotes as $an): ?>
@@ -432,7 +493,9 @@
         <!-- TIMELINE & TRACKING BAR WAKTU APPROVAL PO (SLA MONITOR) -->
         <?php
         if (function_exists('renderApprovalTimelineBar')) {
-            $croSt = ($po->cro_status === 'sesuai') ? 'approved' : (in_array($po->cro_status, ['revisi', 'hold_indent'], true) ? 'revisi' : (($po->cro_status === 'ditolak') ? 'rejected' : 'pending'));
+            $croSt = !empty($is_cro_paused)
+                ? 'paused'
+                : (($po->cro_status === 'sesuai') ? 'approved' : (in_array($po->cro_status, ['revisi', 'hold_indent'], true) ? 'revisi' : (($po->cro_status === 'ditolak') ? 'rejected' : 'pending')));
             $accSt = ($po->acc_status === 'sesuai') ? 'approved' : (($po->acc_status === 'revisi') ? 'revisi' : (($po->acc_status === 'ditolak') ? 'rejected' : (($po->cro_status === 'sesuai') ? 'pending' : 'waiting_prev')));
             $pjkSt = ($po->pajak_status === 'sesuai') ? 'approved' : (($po->pajak_status === 'revisi') ? 'revisi' : (($po->pajak_status === 'ditolak') ? 'rejected' : (($po->acc_status === 'sesuai') ? 'pending' : 'waiting_prev')));
             $gmSt  = ($po->gm_status === 'disetujui') ? 'approved' : (($po->gm_status === 'ditolak') ? 'rejected' : (($po->pajak_status === 'sesuai') ? 'pending' : 'waiting_prev'));
@@ -445,6 +508,8 @@
                     'status'           => $croSt,
                     'timestamp'        => $po->cro_date ?? null,
                     'prev_timestamp'   => $po->created_at ?? $po->tanggal_po,
+                    'paused_at'        => $po->cro_timer_paused_at ?? null,
+                    'override_seconds' => isset($cro_active_wait_hours) ? (int)round(((float)$cro_active_wait_hours) * 3600) : null,
                     'alasan_terlambat' => $po->cro_alasan_terlambat ?? null
                 ],
                 [
@@ -776,6 +841,8 @@
                                 <span class="font-weight-bold text-primary">1. Tahap CRO</span>
                                 <?php if ($po->cro_status === 'sesuai'): ?>
                                     <span class="badge badge-success"><i class="fas fa-check"></i> Sesuai</span>
+                                <?php elseif ($po->cro_status === 'hold_pending'): ?>
+                                    <span class="badge badge-info"><i class="fas fa-pause-circle"></i> Hold Pending</span>
                                 <?php elseif ($po->cro_status === 'hold_indent'): ?>
                                     <span class="badge badge-warning text-dark"><i class="fas fa-pause"></i> Indent</span>
                                 <?php elseif ($po->cro_status === 'revisi'): ?>
@@ -790,6 +857,15 @@
                                 <div><b>Kelengkapan:</b> <?= htmlspecialchars($po->cro_cek_data ?: '-') ?></div>
                                 <div><b>Cek Piutang:</b> <?= htmlspecialchars($po->cro_cek_piutang ?: '-') ?></div>
                                 <div><b>Stok Gudang:</b> <span class="text-primary font-weight-bold"><?= htmlspecialchars($po->cro_cek_stok ?: '-') ?></span></div>
+                                <?php if (!empty($is_cro_paused)): ?>
+                                    <div class="small mt-1 px-2 py-1 rounded" style="background:#ecfeff; border:1px solid #a5f3fc; color:#155e75;">
+                                        <i class="fas fa-pause-circle mr-1"></i><b>Timer Dijeda</b> (Terpakai: <?= number_format((float)($cro_active_wait_hours ?? 0), 2) ?> jam kerja)
+                                    </div>
+                                <?php elseif (!empty($po->cro_timer_elapsed_sec) && (int)$po->cro_timer_elapsed_sec > 0): ?>
+                                    <div class="small mt-1 px-2 py-1 rounded" style="background:#f8fafc; border:1px solid #cbd5e1; color:#334155;">
+                                        <i class="fas fa-stopwatch mr-1"></i><b>Durasi Aktif CRO:</b> <?= number_format((float)($cro_active_wait_hours ?? 0), 2) ?> jam kerja
+                                    </div>
+                                <?php endif; ?>
                                 <?php if (!empty($po->cro_link_pjb)): ?>
                                     <div><a href="<?= htmlspecialchars($po->cro_link_pjb) ?>" target="_blank" class="text-info"><i class="fas fa-link mr-1"></i>Link PJB</a></div>
                                 <?php endif; ?>
@@ -861,6 +937,10 @@
                                 <?php elseif ($po->cro_status === 'sesuai'): ?>
                                     <button type="button" class="btn btn-sm btn-outline-primary btn-block" data-toggle="modal" data-target="#modalAcc">
                                         <i class="fas fa-edit mr-1"></i> Verifikasi ACC
+                                    </button>
+                                <?php elseif ($po->cro_status === 'hold_pending'): ?>
+                                    <button type="button" class="btn btn-sm btn-info btn-block text-white" disabled title="Menunggu Marketing melengkapi dokumen (Status: HOLD PENDING)">
+                                        <i class="fas fa-pause-circle mr-1"></i> Menunggu Dokumen Marketing
                                     </button>
                                 <?php elseif ($po->cro_status === 'hold_indent'): ?>
                                     <button type="button" class="btn btn-sm btn-secondary btn-block text-white" disabled title="Menunggu stok gudang ready (Status: HOLD / INDENT)">
@@ -942,7 +1022,21 @@
                                 <?php endif; ?>
                             </div>
                             <div style="font-size: 0.82rem;" class="mb-3">
-                                <div><b>Persetujuan PO:</b> <?= ($po->gm_status === 'disetujui') ? '<span class="badge badge-success px-2 py-1">🟢 PO BISA DIPROSES</span>' : (($po->gm_status === 'ditolak') ? '<span class="badge badge-danger px-2 py-1">🔴 PO DITOLAK</span>' : '-') ?></div>
+                                <div><b>Persetujuan PO:</b>
+                                    <?php if ($po->gm_status === 'disetujui'): ?>
+                                        <?php if (!empty($is_waiting_payment)): ?>
+                                            <span class="badge badge-warning text-dark px-2 py-1">🟡 PO dapat di Proses setelah pembayaran</span>
+                                        <?php elseif (!empty($po->doc_cro_bukti_bayar)): ?>
+                                            <span class="badge badge-success px-2 py-1">🟢 PO dapat di proses seluruhnya</span>
+                                        <?php else: ?>
+                                            <span class="badge badge-success px-2 py-1">🟢 PO BISA DIPROSES</span>
+                                        <?php endif; ?>
+                                    <?php elseif ($po->gm_status === 'ditolak'): ?>
+                                        <span class="badge badge-danger px-2 py-1">🔴 PO DITOLAK</span>
+                                    <?php else: ?>
+                                        -
+                                    <?php endif; ?>
+                                </div>
                                 <?php if (!empty($po->gm_catatan)): ?>
                                     <div class="text-muted font-italic mt-1">"<?= htmlspecialchars($po->gm_catatan) ?>"</div>
                                 <?php endif; ?>
@@ -1068,6 +1162,17 @@
                                 <?php if ($isRejectedPo): ?>
                                     <div class="small text-danger mt-1">
                                         PO ini berstatus <b>DITOLAK</b>, sehingga tidak dapat di-release ke Warehouse.
+                                    </div>
+                                <?php elseif (!empty($is_waiting_payment)): ?>
+                                    <div class="small mt-1" style="color:#92400e;">
+                                        <i class="fas fa-money-bill-wave mr-1"></i>
+                                        PO pembayaran <b><?= htmlspecialchars($po->sistem_pembayaran ?: 'DP / Cash') ?></b> berstatus <b>PO dapat di Proses setelah pembayaran</b>.
+                                        Release ke Warehouse otomatis terbuka setelah CRO menginput <b>Bukti Pembayaran</b>.
+                                        <?php if ($can_cro): ?>
+                                            <button type="button" class="btn btn-xs btn-warning text-dark font-weight-bold ml-1" data-toggle="modal" data-target="#modalBuktiBayar">
+                                                <i class="fas fa-receipt mr-1"></i> Input Bukti Bayar
+                                            </button>
+                                        <?php endif; ?>
                                     </div>
                                 <?php elseif (($po->cro_status ?? '') !== 'sesuai'): ?>
                                     <div class="small text-muted mt-1">
@@ -1366,26 +1471,57 @@
                         </div>
                     </div>
 
-                    <!-- CRO DIGITAL DELIVERY -->
+                    <!-- CRO DIGITAL DELIVERY & BUKTI PEMBAYARAN -->
                     <div class="col-md-6 col-lg-3 mb-3">
-                        <div class="doc-fulfillment-card <?= (!empty($po->doc_cro_digital_delivery)) ? 'filled' : '' ?>">
+                        <div class="doc-fulfillment-card <?= (!empty($po->doc_cro_digital_delivery) || !empty($po->doc_cro_bukti_bayar)) ? 'filled' : '' ?>">
                             <div class="d-flex justify-content-between align-items-center mb-2">
-                                <span class="font-weight-bold text-dark"><i class="fas fa-laptop-code mr-1 text-primary"></i> CRO Digital</span>
-                                <?php if (!empty($po->doc_cro_digital_delivery)): ?>
+                                <span class="font-weight-bold text-dark"><i class="fas fa-laptop-code mr-1 text-primary"></i> CRO &amp; Pembayaran</span>
+                                <?php if (!empty($po->doc_cro_bukti_bayar)): ?>
+                                    <span class="badge badge-success"><i class="fas fa-check-double"></i> Bayar OK</span>
+                                <?php elseif (!empty($is_waiting_payment)): ?>
+                                    <span class="badge badge-warning text-dark"><i class="fas fa-clock"></i> Tunggu Bayar</span>
+                                <?php elseif (!empty($po->doc_cro_digital_delivery)): ?>
                                     <span class="badge badge-success"><i class="fas fa-check"></i> Terisi</span>
                                 <?php else: ?>
                                     <span class="badge badge-light border">Kosong</span>
                                 <?php endif; ?>
                             </div>
                             <div style="font-size: 0.8rem;" class="mb-3">
+                                <div class="mb-2 pb-2 border-bottom">
+                                    <div><b>Bukti Pembayaran (Cash/DP):</b></div>
+                                    <div class="mt-1">
+                                        <?php if (!empty($po->doc_cro_bukti_bayar)): ?>
+                                            <a href="<?= htmlspecialchars($po->doc_cro_bukti_bayar) ?>" target="_blank" class="btn btn-xs btn-success font-weight-bold">
+                                                <i class="fas fa-receipt mr-1"></i>Lihat Bukti Bayar
+                                            </a>
+                                            <?php if (!empty($po->cro_bukti_bayar_date)): ?>
+                                                <small class="d-block text-muted mt-1">
+                                                    <?= htmlspecialchars($po->nama_bukti_bayar ?? 'CRO') ?> (<?= date('d/m/y H:i', strtotime($po->cro_bukti_bayar_date)) ?>)
+                                                </small>
+                                            <?php endif; ?>
+                                            <?php if (!empty($po->cro_bukti_bayar_catatan)): ?>
+                                                <small class="d-block text-muted font-italic">"<?= htmlspecialchars($po->cro_bukti_bayar_catatan) ?>"</small>
+                                            <?php endif; ?>
+                                        <?php elseif (!empty($requires_payment)): ?>
+                                            <span class="badge badge-warning text-dark">Belum Diinput CRO</span>
+                                        <?php else: ?>
+                                            <span class="text-muted">- (<?= htmlspecialchars($po->sistem_pembayaran ?: 'Non-DP') ?>)</span>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
                                 <div><b>Bukti Pengiriman Digital:</b></div>
                                 <div class="mt-1">
                                     <?= !empty($po->doc_cro_digital_delivery) ? '<a href="'.htmlspecialchars($po->doc_cro_digital_delivery).'" target="_blank" class="btn btn-xs btn-info"><i class="fas fa-link mr-1"></i>Lihat Bukti Kirim</a>' : '<span class="text-muted">-</span>' ?>
                                 </div>
                             </div>
+                            <?php if ($can_cro && !$isRejectedPo): ?>
+                                <button type="button" class="btn btn-xs <?= !empty($is_waiting_payment) ? 'btn-warning text-dark font-weight-bold' : 'btn-outline-success' ?> btn-block mb-1" data-toggle="modal" data-target="#modalBuktiBayar">
+                                    <i class="fas fa-receipt mr-1"></i> <?= !empty($po->doc_cro_bukti_bayar) ? 'Update Bukti Pembayaran' : 'Input Bukti Pembayaran' ?>
+                                </button>
+                            <?php endif; ?>
                             <?php if ($can_upload_doc): ?>
                                 <button type="button" class="btn btn-xs btn-outline-primary btn-block" data-toggle="modal" data-target="#modalDocCro">
-                                    <i class="fas fa-edit mr-1"></i> Update Dokumen CRO
+                                    <i class="fas fa-edit mr-1"></i> Update Dokumen Digital
                                 </button>
                             <?php endif; ?>
                         </div>
@@ -1434,9 +1570,9 @@
                 <div class="modal-body">
                     <div class="form-group">
                         <label class="font-weight-bold">1. Cek Data Marketing</label>
-                        <select name="cro_cek_data" class="form-control" required>
+                        <select name="cro_cek_data" id="cro_cek_data" class="form-control" required>
                             <option value="SUDAH LENGKAP" <?= ($po->cro_cek_data === 'SUDAH LENGKAP') ? 'selected' : '' ?>>SUDAH LENGKAP</option>
-                            <option value="TIDAK LENGKAP" <?= ($po->cro_cek_data === 'TIDAK LENGKAP') ? 'selected' : '' ?>>TIDAK LENGKAP</option>
+                            <option value="TIDAK LENGKAP" <?= ($po->cro_cek_data === 'TIDAK LENGKAP') ? 'selected' : '' ?>>TIDAK LENGKAP (Hold Pending &amp; Jeda Timer CRO)</option>
                         </select>
                     </div>
 
@@ -1534,22 +1670,31 @@
                     </div>
 
                     <div class="form-group">
-                        <label class="font-weight-bold">Catatan CRO</label>
-                        <textarea name="cro_catatan" class="form-control" rows="2" placeholder="Catatan evaluasi CRO..."><?= htmlspecialchars($po->cro_catatan ?? '') ?></textarea>
+                        <label class="font-weight-bold">Catatan CRO <span id="lblCroCatatanReq" class="text-danger" style="display:none;">* (Wajib untuk Hold Pending)</span></label>
+                        <textarea name="cro_catatan" id="cro_catatan" class="form-control" rows="2" placeholder="Catatan evaluasi CRO (sebutkan dokumen yang kurang jika Hold Pending)..."><?= htmlspecialchars($po->cro_catatan ?? '') ?></textarea>
                     </div>
 
                     <?php
-                    $is_cro_after_revisi = ($po->status === 'revisi' || (!empty($po->cro_status) && $po->cro_status === 'revisi'));
-                    $cro_wait_h = function_exists('getApprovalWaitWorkingHours') ? getApprovalWaitWorkingHours($po->created_at ?? $po->tanggal_po) : 0.0;
+                    $is_cro_after_revisi = ($po->status === 'revisi' && ($po->cro_status ?? '') === 'revisi');
+                    $cro_wait_h = isset($cro_active_wait_hours) ? (float)$cro_active_wait_hours : (function_exists('getApprovalWaitWorkingHours') ? getApprovalWaitWorkingHours($po->created_at ?? $po->tanggal_po) : 0.0);
                     $cro_is_late = (!$is_cro_after_revisi && $cro_wait_h > 2.0);
                     ?>
+                    <?php if (!empty($is_cro_paused)): ?>
+                        <div class="alert alert-info py-2 px-3 small font-weight-bold mb-3" style="border-left: 4px solid #0891b2; background: #ecfeff; color: #155e75;">
+                            <i class="fas fa-pause-circle mr-1"></i> <b>TIMER SLA CRO SEDANG DIJEDA (HOLD PENDING):</b> Durasi aktif terpakai sebelum dijeda: <u><?= number_format($cro_wait_h, 2) ?> jam kerja</u>. Timer baru akan lanjut saat Marketing melengkapi dokumen.
+                        </div>
+                    <?php elseif (!empty($po->cro_timer_elapsed_sec) && (int)$po->cro_timer_elapsed_sec > 0): ?>
+                        <div class="alert alert-light border py-2 px-3 small mb-3" style="border-left: 4px solid #2563eb !important; color: #1e3a8a;">
+                            <i class="fas fa-stopwatch mr-1"></i> <b>Timer CRO Dilanjutkan:</b> Akumulasi durasi kerja aktif CRO saat ini <u><?= number_format($cro_wait_h, 2) ?> jam kerja</u> (waktu tunggu Marketing saat Hold Pending tidak dihitung).
+                        </div>
+                    <?php endif; ?>
                     <?php if ($is_cro_after_revisi): ?>
                         <div class="alert alert-info py-2 px-3 small font-weight-bold mb-3" style="border-left: 4px solid #0284c7; background: #f0f9ff; color: #0369a1;">
                             <i class="fas fa-info-circle mr-1"></i> <b>VERIFIKASI TAHAP REVISI:</b> Verifikasi lanjutan setelah data direvisi oleh pihak pengaju/marketing. Peringatan keterlambatan SLA dinonaktifkan karena waktu tunggu berada di pihak pengaju revisi.
                         </div>
                     <?php elseif ($cro_is_late): ?>
                         <div class="alert alert-danger py-2 px-3 small font-weight-bold mb-3" style="border-left: 4px solid #dc2626; background: #fef2f2; color: #991b1b;">
-                            <i class="fas fa-exclamation-triangle mr-1"></i> <b>PERINGATAN SLA APPROVAL (>2 JAM KERJA):</b> Waktu respon approval telah berjalan <u><?= $cro_wait_h ?> jam kerja</u> (maksimal 2 jam). Anda wajib mengisi alasan keterlambatan di bawah ini.
+                            <i class="fas fa-exclamation-triangle mr-1"></i> <b>PERINGATAN SLA APPROVAL (>2 JAM KERJA):</b> Waktu respon approval aktif CRO telah berjalan <u><?= number_format($cro_wait_h, 2) ?> jam kerja</u> (maksimal 2 jam). Anda wajib mengisi alasan keterlambatan di bawah ini.
                         </div>
                         <div class="form-group">
                             <label class="font-weight-bold text-danger">Alasan Keterlambatan Approval (>2 Jam Kerja) <span class="text-danger">*</span></label>
@@ -1562,6 +1707,7 @@
                         <label class="font-weight-bold">Keputusan Approval CRO</label>
                         <select name="cro_status" id="cro_status" class="form-control" required>
                             <option value="sesuai" id="opt_cro_sesuai" <?= (($po->cro_status ?? '') === 'sesuai') ? 'selected' : '' ?>>Disetujui / Sesuai (Lanjut ke Accounting)</option>
+                            <option value="hold_pending" id="opt_cro_hold_pending" <?= (($po->cro_status ?? '') === 'hold_pending') ? 'selected' : '' ?>>HOLD PENDING (Dokumen Marketing Belum Lengkap — Timer Dijeda)</option>
                             <option value="revisi" <?= (($po->cro_status ?? '') === 'revisi') ? 'selected' : '' ?>>Perlu Revisi (Kembalikan ke Marketing)</option>
                             <option value="hold_indent" id="opt_cro_hold" <?= (($po->cro_status ?? '') === 'hold_indent') ? 'selected' : '' ?>>HOLD / INDENT (Stok Belum Tersedia)</option>
                             <option value="ditolak" <?= (($po->cro_status ?? '') === 'ditolak') ? 'selected' : '' ?>>Ditolak</option>
@@ -1575,6 +1721,49 @@
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-dismiss="modal">Tutup</button>
                     <button type="submit" class="btn btn-primary font-weight-bold">Simpan Verifikasi CRO</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== MODAL INPUT BUKTI PEMBAYARAN (CRO) ==================== -->
+<div class="modal fade" id="modalBuktiBayar" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content">
+            <form action="<?= base_url('po_system/input_bukti_bayar') ?>" method="post" enctype="multipart/form-data">
+                <input type="hidden" name="id_po" value="<?= $id_encrypt ?>">
+                <div class="modal-header" style="background: #fffbeb; border-bottom: 1px solid #fde68a;">
+                    <h5 class="modal-title font-weight-bold text-dark">
+                        <i class="fas fa-receipt text-warning mr-2"></i>Input Bukti Pembayaran (CRO)
+                    </h5>
+                    <button type="button" class="close" data-dismiss="modal">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-info py-2 px-3 small mb-3" style="border-left: 4px solid #0284c7;">
+                        <i class="fas fa-info-circle mr-1"></i>
+                        Sistem Pembayaran PO: <b><?= htmlspecialchars($po->sistem_pembayaran ?: 'Cash / DP') ?></b>.<br>
+                        Setelah Bukti Pembayaran disimpan, status PO otomatis berubah menjadi <b>"PO dapat di proses seluruhnya"</b> dan notifikasi WA akan dikirim ke grup terkait.
+                    </div>
+                    <div class="form-group">
+                        <label class="font-weight-bold">Upload File Bukti Pembayaran (PDF / JPG / PNG, maks 10MB)</label>
+                        <input type="file" name="file_bukti_bayar" class="form-control-file border rounded p-2" accept=".pdf,.jpg,.jpeg,.png,.webp">
+                        <small class="text-muted">Pilih file bukti transfer / kwitansi DP/Cash, atau isi tautan Google Drive di bawah.</small>
+                    </div>
+                    <div class="form-group">
+                        <label class="font-weight-bold">Atau Link Google Drive Bukti Pembayaran</label>
+                        <input type="url" name="doc_cro_bukti_bayar" class="form-control" placeholder="https://drive.google.com/..." value="<?= htmlspecialchars($po->doc_cro_bukti_bayar ?? '') ?>">
+                    </div>
+                    <div class="form-group mb-0">
+                        <label class="font-weight-bold">Catatan Pembayaran (Opsional)</label>
+                        <textarea name="cro_bukti_bayar_catatan" class="form-control" rows="2" placeholder="Contoh: DP 50% diterima via BCA tgl... / Pelunasan Cash diterima"><?= htmlspecialchars($po->cro_bukti_bayar_catatan ?? '') ?></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-success font-weight-bold">
+                        <i class="fas fa-check-circle mr-1"></i> Simpan Bukti Pembayaran
+                    </button>
                 </div>
             </form>
         </div>
@@ -2251,8 +2440,11 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    var selCekData = document.getElementById('cro_cek_data');
     var selCekStok = document.getElementById('cro_cek_stok');
     var selStatus  = document.getElementById('cro_status');
+    var inpCatatan = document.getElementById('cro_catatan');
+    var lblCatReq  = document.getElementById('lblCroCatatanReq');
     var optSesuai  = document.getElementById('opt_cro_sesuai');
     var optHold    = document.getElementById('opt_cro_hold');
     var alertBox   = document.getElementById('alertCroStok');
@@ -2261,6 +2453,16 @@ document.addEventListener('DOMContentLoaded', function() {
     var boxPartial = document.getElementById('boxPartialItems');
     var checkAllInden = document.getElementById('checkAllInden');
 
+    function syncCroHoldPendingUI() {
+        var isHoldPending = (selStatus && selStatus.value === 'hold_pending');
+        if (lblCatReq) lblCatReq.style.display = isHoldPending ? 'inline' : 'none';
+        if (inpCatatan) inpCatatan.required = isHoldPending;
+        if (isHoldPending && alertBox && alertText) {
+            alertText.innerHTML = '<strong>HOLD PENDING (Dokumen Belum Lengkap):</strong> Timer SLA CRO akan <u>dijeda</u> dan notifikasi dikirim ke Marketing. Timer otomatis berjalan kembali saat Marketing melengkapi dokumen PO.';
+            alertBox.style.display = 'block';
+        }
+    }
+
     function syncCroStok() {
         if (!selCekStok || !selStatus) return;
 
@@ -2268,6 +2470,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
         if (boxPartial) {
             boxPartial.style.display = (valStok === 'PROSES SEBAGIAN') ? 'block' : 'none';
+        }
+
+        if (selStatus.value === 'hold_pending') {
+            if (optSesuai) optSesuai.disabled = (valStok === 'STOK TIDAK READY');
+            if (optHold) optHold.disabled = (valStok === 'STOK READY WAREHOUSE');
+            syncCroHoldPendingUI();
+            return;
         }
 
         if (valStok === 'STOK TIDAK READY') {
@@ -2302,6 +2511,18 @@ document.addEventListener('DOMContentLoaded', function() {
                 alertBox.style.display = 'block';
             }
         }
+        syncCroHoldPendingUI();
+    }
+
+    if (selCekData) {
+        selCekData.addEventListener('change', function() {
+            if (this.value === 'TIDAK LENGKAP' && selStatus) {
+                selStatus.value = 'hold_pending';
+            } else if (this.value === 'SUDAH LENGKAP' && selStatus && selStatus.value === 'hold_pending') {
+                selStatus.value = (selCekStok && selCekStok.value === 'STOK TIDAK READY') ? 'hold_indent' : 'sesuai';
+            }
+            syncCroStok();
+        });
     }
 
     if (checkAllInden) {
@@ -2323,6 +2544,11 @@ document.addEventListener('DOMContentLoaded', function() {
 
     if (selStatus) {
         selStatus.addEventListener('change', function() {
+            if (this.value === 'hold_pending' && selCekData) {
+                selCekData.value = 'TIDAK LENGKAP';
+                syncCroStok();
+                return;
+            }
             if (selCekStok && selCekStok.value === 'STOK TIDAK READY' && this.value === 'sesuai') {
                 if (typeof Swal !== 'undefined') {
                     Swal.fire({
@@ -2334,13 +2560,27 @@ document.addEventListener('DOMContentLoaded', function() {
                     alert('Stok gudang berstatus STOK TIDAK READY. PO ini tidak dapat disetujui ke tahap Accounting!');
                 }
                 this.value = 'hold_indent';
-                syncCroStok();
             }
+            syncCroStok();
         });
     }
 
     if (formCro) {
         formCro.addEventListener('submit', function(e) {
+            if (selStatus && selStatus.value === 'hold_pending' && inpCatatan && inpCatatan.value.trim() === '') {
+                e.preventDefault();
+                if (typeof Swal !== 'undefined') {
+                    Swal.fire({
+                        icon: 'warning',
+                        title: 'Catatan CRO Wajib Diisi!',
+                        text: 'Untuk HOLD PENDING, tuliskan dokumen apa saja yang perlu dilengkapi Marketing.'
+                    });
+                } else {
+                    alert('Catatan CRO wajib diisi untuk status HOLD PENDING.');
+                }
+                inpCatatan.focus();
+                return false;
+            }
             if (selCekStok && selStatus && selCekStok.value === 'STOK TIDAK READY' && selStatus.value === 'sesuai') {
                 e.preventDefault();
                 if (typeof Swal !== 'undefined') {

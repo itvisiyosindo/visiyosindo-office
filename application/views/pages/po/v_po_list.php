@@ -484,6 +484,12 @@ $makeUrl = function($newStatus = null, $newProses = null, $newSales = null, $new
                         <a href="<?= $makeUrl(null, 'SUDAH DI PROSES') ?>" class="filter-pill <?= $cur_status_proses == 'SUDAH DI PROSES' ? 'active-green' : '' ?>">
                             <i class="fas fa-check-circle mr-1"></i> Sudah Diproses (<?= $stats->total_sudah ?? 0 ?>)
                         </a>
+                        <a href="<?= $makeUrl(null, 'HOLD PENDING') ?>" class="filter-pill <?= $cur_status_proses == 'HOLD PENDING' ? 'active' : '' ?>">
+                            <i class="fas fa-pause mr-1"></i> Hold Pending (<?= $stats->total_hold_pending ?? 0 ?>)
+                        </a>
+                        <a href="<?= $makeUrl(null, 'MENUNGGU PEMBAYARAN') ?>" class="filter-pill <?= $cur_status_proses == 'MENUNGGU PEMBAYARAN' ? 'active-amber' : '' ?>">
+                            <i class="fas fa-money-bill-wave mr-1"></i> Tunggu Bayar (<?= $stats->total_menunggu_bayar ?? 0 ?>)
+                        </a>
                         <a href="<?= $makeUrl(null, 'HOLD / INDENT') ?>" class="filter-pill <?= $cur_status_proses == 'HOLD / INDENT' ? 'active-purple' : '' ?>">
                             <i class="fas fa-pause-circle mr-1"></i> Hold/Indent (<?= $stats->total_hold ?? 0 ?>)
                         </a>
@@ -667,6 +673,11 @@ $makeUrl = function($newStatus = null, $newProses = null, $newSales = null, $new
                                             <?php if (!empty($row->kode_masuk)): ?>
                                                 <div class="small text-muted mt-1"><i class="fas fa-barcode mr-1"></i><?= $row->kode_masuk ?></div>
                                             <?php endif; ?>
+                                            <?php if (!empty($row->is_visilab)): ?>
+                                                <span class="badge text-white mt-1" style="background:#7c3aed; font-size:10px; padding:2px 6px;">
+                                                    <i class="fas fa-flask mr-1"></i>Visilab
+                                                </span>
+                                            <?php endif; ?>
                                         </td>
                                         <td>
                                             <div class="font-weight-bold text-dark"><?= htmlspecialchars($nama_cust) ?></div>
@@ -735,8 +746,13 @@ $makeUrl = function($newStatus = null, $newProses = null, $newSales = null, $new
                                         <td class="text-center">
                                             <?php 
                                                 $sp = $row->status_proses ?? 'BELUM DI PROSES';
-                                                if ($sp == 'SUDAH DI PROSES') {
-                                                    echo '<span class="badge-proses badge-proses-sudah"><i class="fas fa-check-circle mr-1"></i>PO Bisa Diproses</span>';
+                                                if ($sp == 'MENUNGGU PEMBAYARAN') {
+                                                    echo '<span class="badge-proses" style="background:#fffbeb;color:#b45309;border:1px solid #fde68a;" title="PO dapat di Proses setelah pembayaran"><i class="fas fa-money-bill-wave mr-1"></i>Tunggu Bayar</span>';
+                                                } elseif ($sp == 'HOLD PENDING' || ($row->cro_status ?? '') === 'hold_pending') {
+                                                    echo '<span class="badge-proses" style="background:#ecfeff;color:#155e75;border:1px solid #a5f3fc;" title="Dokumen belum lengkap — Timer CRO dijeda"><i class="fas fa-pause-circle mr-1"></i>Hold Pending</span>';
+                                                } elseif ($sp == 'SUDAH DI PROSES') {
+                                                    $labelSudah = !empty($row->doc_cro_bukti_bayar) ? 'PO Diproses Penuh' : 'PO Bisa Diproses';
+                                                    echo '<span class="badge-proses badge-proses-sudah"><i class="fas fa-check-circle mr-1"></i>' . $labelSudah . '</span>';
                                                 } elseif ($sp == 'PROSES SEBAGIAN') {
                                                     echo '<span class="badge-proses badge-proses-sebagian"><i class="fas fa-spinner mr-1"></i>Sebagian</span>';
                                                 } elseif ($sp == 'HOLD / INDENT') {
@@ -751,7 +767,11 @@ $makeUrl = function($newStatus = null, $newProses = null, $newSales = null, $new
                                                 $latestNote = $row->gm_catatan ?: ($row->pajak_catatan ?: ($row->acc_catatan ?: ($row->cro_catatan ?: (!empty($row->keterangan) ? $row->keterangan : ($row->catatan ?? '')))));
                                                 if (!empty($latestNote)):
                                                     $noteBg = '#eff6ff'; $noteColor = '#1e40af'; $noteBorder = '#bfdbfe';
-                                                    if (($row->status_proses ?? '') === 'SUDAH DI PROSES' || ($row->gm_status ?? '') === 'disetujui') {
+                                                    if (($row->status_proses ?? '') === 'MENUNGGU PEMBAYARAN') {
+                                                        $noteBg = '#fffbeb'; $noteColor = '#92400e'; $noteBorder = '#fde68a';
+                                                    } elseif (($row->status_proses ?? '') === 'HOLD PENDING' || ($row->cro_status ?? '') === 'hold_pending') {
+                                                        $noteBg = '#ecfeff'; $noteColor = '#155e75'; $noteBorder = '#a5f3fc';
+                                                    } elseif (($row->status_proses ?? '') === 'SUDAH DI PROSES' || ($row->gm_status ?? '') === 'disetujui') {
                                                         $noteBg = '#f0fdf4'; $noteColor = '#15803d'; $noteBorder = '#bbf7d0';
                                                     } elseif (($row->status_proses ?? '') === 'HOLD / INDENT' || ($row->cro_status ?? '') === 'hold_indent') {
                                                         $noteBg = '#fff7ed'; $noteColor = '#c2410c'; $noteBorder = '#fed7aa';
