@@ -242,7 +242,7 @@ class Surat_part_two extends CI_Controller
         $page_data['page_desc']     = 'Daftar Pengajuan Surat Cuti Tahunan yang Diajukan';
         $this->load->view('index', $page_data);
       }
-    } else if ($param == 'pengajuan' || $param == 'aju') {
+    } else if ($param == 'pengajuan' || $param == 'aju' || $param == 'add') {
       if ($param2 == 'izin_jam_kerja') {
         $page_data['switch']        = $this->id_navbar();
         $page_data['pengguna']      = $this->md_pengguna->getById(sessPenggunaId());
