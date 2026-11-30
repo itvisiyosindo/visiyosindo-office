@@ -66,13 +66,17 @@ class Notifikasi extends CI_Controller {
             ];
         }
 
+        $jsonFlags = JSON_UNESCAPED_UNICODE;
+        if (defined('JSON_INVALID_UTF8_SUBSTITUTE')) {
+            $jsonFlags |= JSON_INVALID_UTF8_SUBSTITUTE;
+        }
         echo json_encode([
             'ok'             => true,
             'uid'            => $uid,
             'is_super_admin' => $isSuperAdmin,
             'total'          => $total,
             'items'          => $items
-        ], JSON_UNESCAPED_UNICODE);
+        ], $jsonFlags);
     }
 
     /**

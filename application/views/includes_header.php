@@ -57,7 +57,37 @@
         <!-- Modern Notification Dropdown -->
         <div id="notifikasibox" class="notif-dropdown-wrapper">
             <?php
-            $totalnotif = totalnotifikasimasuk();
+            $this->load->helper('encrypt_helper');
+            $totalnotif = (int)totalnotifikasimasuk();
+            $initialNotifRows = $totalnotif > 0 ? (array)notifikasimasuk() : [];
+            $initialUid = (int)sessPenggunaId();
+            $initialItemsJs = [];
+            foreach (array_slice($initialNotifRows, 0, 25) as $ir) {
+                $irRawLink = !empty($ir->link) ? (string)decryptvym($ir->link) : '';
+                $irUrl = ($irRawLink === '') ? base_url('dashboard') : (preg_match('#^https?://#i', $irRawLink) ? $irRawLink : base_url(ltrim($irRawLink, '/')));
+                $irTs = !empty($ir->data_created) ? strtotime($ir->data_created) : false;
+                $initialItemsJs[] = [
+                    'id'           => (int)$ir->id,
+                    'dari'         => (string)($ir->dari ?? 'Sistem Office'),
+                    'kepada'       => (string)($ir->kepada ?? ''),
+                    'keterangan'   => (string)($ir->keterangan ?? ''),
+                    'url'          => $irUrl,
+                    'data_created' => (string)($ir->data_created ?? ''),
+                    'time_short'   => $irTs ? date('H:i', $irTs) : ''
+                ];
+            }
+            $initialPayload = [
+                'ok'             => ($initialUid > 0),
+                'uid'            => $initialUid,
+                'is_super_admin' => ($initialUid === 1),
+                'total'          => $totalnotif,
+                'items'          => $initialItemsJs
+            ];
+            $initialJsonFlags = JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE;
+            if (defined('JSON_INVALID_UTF8_SUBSTITUTE')) {
+                $initialJsonFlags |= JSON_INVALID_UTF8_SUBSTITUTE;
+            }
+            $initialPayloadJson = json_encode($initialPayload, $initialJsonFlags) ?: '{"ok":false,"uid":0,"total":0,"items":[]}';
             ?>
             <div class="dropdown dropdown-notif">
                 <a href="#" class="notif-toggle" id="notifDropdown" data-toggle="dropdown" aria-haspopup="true" aria-expanded="false">
@@ -85,8 +115,7 @@
                         <?php if ($totalnotif > 0): ?>
                             <ul class="notif-items-list">
                                 <?php
-                                $this->load->helper('encrypt_helper');
-                                foreach (notifikasimasuk() as $row):
+                                foreach ($initialNotifRows as $row):
                                     $rawRowLink = !empty($row->link) ? (string)decryptvym($row->link) : '';
                                     $rowUrl = ($rawRowLink === '') ? base_url('dashboard') : (preg_match('#^https?://#i', $rawRowLink) ? $rawRowLink : base_url(ltrim($rawRowLink, '/')));
                                 ?>
@@ -147,19 +176,21 @@
 <!-- Bottom-Right Desktop-Style Notification Toast Container -->
 <style>
     #vymToastContainer {
-        position: fixed;
-        right: 20px;
-        bottom: 20px;
-        z-index: 99999;
+        position: fixed !important;
+        right: 20px !important;
+        bottom: 20px !important;
+        z-index: 2147483647 !important;
         width: 355px;
         max-width: calc(100vw - 24px);
-        display: flex;
+        display: flex !important;
         flex-direction: column-reverse;
         gap: 10px;
         pointer-events: none;
     }
     .vym-toast-card {
         pointer-events: auto;
+        display: block !important;
+        visibility: visible !important;
         background: #ffffff;
         border: 1px solid #e2e8f0;
         border-left: 4px solid #2563eb;
@@ -171,13 +202,13 @@
         transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease;
         font-family: 'Plus Jakarta Sans', 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif;
     }
-    .vym-toast-card.show {
-        transform: translateX(0);
-        opacity: 1;
+    .vym-toast-card.vym-show {
+        transform: translateX(0) !important;
+        opacity: 1 !important;
     }
-    .vym-toast-card.hide {
-        transform: translateX(120%);
-        opacity: 0;
+    .vym-toast-card.vym-hide {
+        transform: translateX(120%) !important;
+        opacity: 0 !important;
     }
     .vym-toast-card.accent-release { border-left-color: #4f46e5; }
     .vym-toast-card.accent-shipping { border-left-color: #16a34a; }
@@ -309,7 +340,8 @@
 <div id="vymToastContainer" aria-live="polite" aria-atomic="false"></div>
 
 <script>
-    document.addEventListener('DOMContentLoaded', function() {
+    (function() {
+    function initVymHeaderNotif() {
         startTime();
 
         function startTime() {
@@ -332,19 +364,35 @@
         }
 
         // === LIVE INBOX & POPUP KANAN BAWAH (GAYA NOTIF WA DESKTOP) ===
-        var POLL_URL      = '<?= base_url('notifikasi/poll_masuk') ?>';
-        var MARK_READ_URL = '<?= base_url('notifikasi/mark_read/') ?>';
-        var FAVICON_URL   = '<?= base_url('assets/img/favicon.png') ?>';
+        function safeUrl(u) {
+            if (!u) return '';
+            if (window.location.protocol === 'https:' && /^http:\/\//i.test(u)) {
+                return u.replace(/^http:\/\//i, 'https://');
+            }
+            return u;
+        }
+
+        var POLL_URL      = safeUrl('<?= base_url('notifikasi/poll_masuk') ?>');
+        var MARK_READ_URL = safeUrl('<?= base_url('notifikasi/mark_read/') ?>');
+        var FAVICON_URL   = safeUrl('<?= base_url('assets/img/favicon.png') ?>');
+        var INITIAL_DATA  = <?= $initialPayloadJson ?>;
         var SOUND_KEY     = 'vym_notif_sound_muted';
-        var POLL_MS       = 10000;
+        var POLL_MS       = 6000;
         var TOAST_TTL_MS  = 12000;
 
         var toastBox      = document.getElementById('vymToastContainer');
+        // Pindahkan langsung ke document.body agar tidak terpotong overflow:hidden milik section.body
+        if (toastBox && document.body && toastBox.parentNode !== document.body) {
+            document.body.appendChild(toastBox);
+        }
         var soundBtn      = document.getElementById('vymNotifSoundBtn');
         var desktopBtn    = document.getElementById('vymNotifDesktopBtn');
         var audioCtx      = null;
         var currentUid    = 0;
         var isPolling     = false;
+        var pendingHidden = [];
+        var pendingIsSA   = false;
+        var osNotifSent   = {};
 
         function isSoundMuted() {
             try { return localStorage.getItem(SOUND_KEY) === '1'; } catch (e) { return false; }
@@ -445,7 +493,7 @@
         }
 
         function getShownKey(uid) {
-            return 'vym_notif_shown_' + uid;
+            return 'vym_notif_seen_v2_' + uid;
         }
         function getShownIds(uid) {
             try {
@@ -537,7 +585,7 @@
                 var desc = document.createElement('div');
                 desc.className = 'notif-desc';
                 var a = document.createElement('a');
-                a.href = item.url || '#';
+                a.href = safeUrl(item.url) || '#';
                 a.className = 'notif-text-link';
                 a.setAttribute('data-notif-id', String(item.id));
                 a.textContent = item.keterangan || '';
@@ -658,8 +706,8 @@
 
             function dismiss() {
                 if (timer) clearTimeout(timer);
-                card.classList.remove('show');
-                card.classList.add('hide');
+                card.classList.remove('vym-show');
+                card.classList.add('vym-hide');
                 setTimeout(function() {
                     if (card.parentNode) card.parentNode.removeChild(card);
                 }, 280);
@@ -668,9 +716,8 @@
             function startTimer() {
                 startedAt = Date.now();
                 progBar.style.transition = 'transform ' + remaining + 'ms linear';
-                requestAnimationFrame(function() {
-                    progBar.style.transform = 'scaleX(0)';
-                });
+                void progBar.offsetWidth;
+                progBar.style.transform = 'scaleX(0)';
                 timer = setTimeout(dismiss, remaining);
             }
 
@@ -689,7 +736,8 @@
             function openNotif() {
                 markNotifRead(item.id, true);
                 dismiss();
-                if (item.url) window.location.href = item.url;
+                var targetUrl = safeUrl(item.url);
+                if (targetUrl) window.location.href = targetUrl;
             }
 
             main.addEventListener('click', function(e) {
@@ -715,66 +763,113 @@
                 if (oldest && oldest.parentNode) oldest.parentNode.removeChild(oldest);
             }
 
-            requestAnimationFrame(function() {
-                card.classList.add('show');
-                startTimer();
-            });
-
-            // Native OS Desktop Notification saat tab Office sedang di-minimize / di background
-            if (document.hidden && ('Notification' in window) && Notification.permission === 'granted') {
-                try {
-                    var osNotif = new Notification('Office VYM — ' + (item.dari || 'Notifikasi Baru'), {
-                        body: msgTxt,
-                        icon: FAVICON_URL,
-                        tag: 'vym-notif-' + item.id
-                    });
-                    osNotif.onclick = function() {
-                        window.focus();
-                        openNotif();
-                        osNotif.close();
-                    };
-                } catch (e) {}
-            }
+            // Force reflow sinkron agar animasi slide-in selalu jalan di semua browser
+            void card.offsetWidth;
+            card.classList.add('vym-show');
+            startTimer();
         }
+
+        function fireOsDesktopNotif(item) {
+            if (!('Notification' in window) || Notification.permission !== 'granted') return;
+            if (osNotifSent[item.id]) return;
+            osNotifSent[item.id] = true;
+            try {
+                var osNotif = new Notification('Office VYM — ' + (item.dari || 'Notifikasi Baru'), {
+                    body: item.keterangan || 'Anda memiliki notifikasi baru',
+                    icon: FAVICON_URL,
+                    tag: 'vym-notif-' + item.id
+                });
+                osNotif.onclick = function() {
+                    window.focus();
+                    markNotifRead(item.id, true);
+                    var targetUrl = safeUrl(item.url);
+                    if (targetUrl) window.location.href = targetUrl;
+                    osNotif.close();
+                };
+            } catch (e) {}
+        }
+
+        function presentVisibleToasts(newItems, allItems, isSuperAdmin) {
+            if (!newItems || newItems.length === 0) return;
+            var toDisplay = newItems.slice(0, 3).reverse();
+            playNotifChime();
+            toDisplay.forEach(function(it, idx) {
+                setTimeout(function() {
+                    showDesktopToast(it, isSuperAdmin);
+                }, idx * 200);
+            });
+            var shownIds = getShownIds(currentUid);
+            allItems.forEach(function(it) { shownIds.push(it.id); });
+            saveShownIds(currentUid, shownIds);
+        }
+
+        function handleNotifPayload(res) {
+            if (!res || !res.ok) return;
+            currentUid = res.uid || 0;
+            var items = Array.isArray(res.items) ? res.items : [];
+            renderInboxDropdown(res.total || 0, items);
+
+            if (currentUid <= 0 || items.length === 0) return;
+
+            var shownIds = getShownIds(currentUid);
+            var newItems = items.filter(function(it) {
+                return shownIds.indexOf(it.id) === -1;
+            });
+            if (newItems.length === 0) return;
+
+            // Jangan habiskan timer toast atau tandai "sudah tampil" saat tab sedang di background!
+            if (document.hidden) {
+                pendingHidden = newItems;
+                pendingIsSA = !!res.is_super_admin;
+                newItems.slice(0, 3).forEach(fireOsDesktopNotif);
+                return;
+            }
+
+            pendingHidden = [];
+            presentVisibleToasts(newItems, items, !!res.is_super_admin);
+        }
+
+        function flushPendingOnVisible() {
+            if (document.hidden) return;
+            if (pendingHidden.length > 0 && currentUid > 0) {
+                var toShow = pendingHidden.slice();
+                pendingHidden = [];
+                presentVisibleToasts(toShow, toShow, pendingIsSA);
+            }
+            pollNotifications();
+        }
+        document.addEventListener('visibilitychange', flushPendingOnVisible);
+        window.addEventListener('focus', flushPendingOnVisible);
 
         function pollNotifications() {
             if (isPolling) return;
             isPolling = true;
             fetch(POLL_URL, { credentials: 'same-origin', cache: 'no-store' })
-                .then(function(r) { return r.json(); })
-                .then(function(res) {
-                    if (!res || !res.ok) return;
-                    currentUid = res.uid || 0;
-                    var items = Array.isArray(res.items) ? res.items : [];
-                    renderInboxDropdown(res.total || 0, items);
-
-                    if (currentUid > 0 && items.length > 0) {
-                        var shownIds = getShownIds(currentUid);
-                        var newItems = items.filter(function(it) {
-                            return shownIds.indexOf(it.id) === -1;
-                        });
-
-                        if (newItems.length > 0) {
-                            // Tampilkan maksimal 3 popup terbaru agar rapi & tidak menumpuk
-                            var toDisplay = newItems.slice(0, 3).reverse();
-                            playNotifChime();
-                            toDisplay.forEach(function(it, idx) {
-                                setTimeout(function() {
-                                    showDesktopToast(it, !!res.is_super_admin);
-                                }, idx * 200);
-                            });
-
-                            items.forEach(function(it) { shownIds.push(it.id); });
-                            saveShownIds(currentUid, shownIds);
-                        }
-                    }
+                .then(function(r) {
+                    if (!r.ok) throw new Error('HTTP ' + r.status);
+                    return r.json();
                 })
-                .catch(function() {})
+                .then(function(res) {
+                    handleNotifPayload(res);
+                })
+                .catch(function(err) {
+                    if (window.console && console.warn) console.warn('[VYM Notif Poll]', err);
+                })
                 .finally(function() { isPolling = false; });
         }
 
-        // Cek pertama 1.2 detik setelah halaman siap, lalu polling rutin tiap 10 detik
-        setTimeout(pollNotifications, 1200);
+        // Tampilkan langsung notif belum terbaca dari data server awal (tanpa tunggu fetch pertama)
+        if (INITIAL_DATA && INITIAL_DATA.ok) {
+            setTimeout(function() { handleNotifPayload(INITIAL_DATA); }, 400);
+        }
+        // Polling rutin tiap 6 detik untuk notif masuk live tanpa refresh
         setInterval(pollNotifications, POLL_MS);
-    });
+    }
+
+    if (document.readyState === 'loading') {
+        document.addEventListener('DOMContentLoaded', initVymHeaderNotif);
+    } else {
+        initVymHeaderNotif();
+    }
+    })();
 </script>
