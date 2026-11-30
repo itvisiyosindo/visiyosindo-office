@@ -755,9 +755,11 @@
 								<i class="fas fa-user-check mr-1"></i> Pekerjaan Saya (<?= htmlspecialchars($user_jabatan) ?>)
 							</button>
 						<?php endif; ?>
+						<?php if ($can_edit): ?>
 						<button type="button" class="btn btn-sm btn-success font-weight-bold shadow-sm" id="btnSyncAllActivities" onclick="triggerSyncAllActivities();" title="Otomatis kumpulkan realisasi kerja dari Task Proyek & Laporan Mingguan ke Audit">
 							<i class="fas fa-sync-alt mr-1"></i> Tarik Sinkronisasi Task & Laporan
 						</button>
+						<?php endif; ?>
 						<a href="<?= base_url('audit/export_excel?tahun=' . $selected_year . '&divisi=' . urlencode($selected_div) . '&posisi=' . urlencode($selected_pos) . '&status=' . urlencode($selected_status ?? 'all') . (!empty($selected_pegawai_id) ? '&pegawai_id=' . urlencode($selected_pegawai_id) : '')) ?>" class="btn btn-sm btn-outline-success font-weight-bold" title="Unduh data audit kinerja dalam format Excel resmi">
 							<i class="fas fa-file-excel mr-1"></i> Export ke Excel (.xlsx)
 						</a>
@@ -772,6 +774,11 @@
 						</button>
 					</div>
 					<div class="col-md-4 text-right">
+						<?php if (!$can_edit): ?>
+							<span class="badge badge-warning px-2 py-1 mr-2" style="font-size: 11px;">
+								<i class="fas fa-eye mr-1"></i> Mode Lihat Saja (Read-Only)
+							</span>
+						<?php endif; ?>
 						<span class="small text-muted font-italic">
 							User: <strong><?= htmlspecialchars($current_user_name) ?></strong> (ID: <?= $current_user_id ?>)
 						</span>
@@ -1026,9 +1033,15 @@
 											<?= !empty($row['catatan_audit']) ? htmlspecialchars($row['catatan_audit']) : '<span class="text-muted">-</span>' ?>
 										</td>
 										<td class="text-center col-aksi-print">
+											<?php if ($can_edit): ?>
 											<button type="button" class="btn btn-xs btn-outline-primary" title="Input Dokumen / Verifikasi Audit" onclick='openModalKinerja(<?= json_encode($row) ?>)'>
 												<i class="fas fa-clipboard-check"></i> Audit
 											</button>
+											<?php else: ?>
+											<button type="button" class="btn btn-xs btn-outline-info" title="Lihat Detail Hasil Audit" onclick='openModalKinerja(<?= json_encode($row) ?>)'>
+												<i class="fas fa-eye"></i> Detail
+											</button>
+											<?php endif; ?>
 										</td>
 										<td class="col-checklist-audit" id="cell-check-<?= htmlspecialchars($row['id']) ?>">
 											<?php if ($row['status_audit'] === 'Terverifikasi / Sesuai'): ?>
@@ -1295,11 +1308,13 @@
 
 				<div class="modal-footer bg-white border-top">
 					<button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">
-						<i class="fas fa-times"></i> Batal
+						<i class="fas fa-times"></i> <?= $can_edit ? 'Batal' : 'Tutup' ?>
 					</button>
+					<?php if ($can_edit): ?>
 					<button type="submit" id="btnSubmitKinerja" class="btn btn-primary btn-sm font-weight-bold px-4">
 						<i class="fas fa-save mr-1"></i> Simpan Audit & Dokumen
 					</button>
+					<?php endif; ?>
 				</div>
 			</form>
 		</div>
@@ -1433,6 +1448,8 @@
 			});
 		}
 	}
+
+	const canEditKinerja = <?= $can_edit ? 'true' : 'false' ?>;
 
 	function openModalKinerja(row) {
 		currentKinerjaRow = row;
