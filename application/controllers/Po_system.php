@@ -949,6 +949,7 @@ class Po_system extends CI_Controller
         $status_po_baru = $po->status;
         $status_proses_baru = $po->status_proses;
         $ready_count = 0;
+        $partial_count = 0;
         $indent_count = 0;
 
         if ($cro_cek_stok === 'STOK TIDAK READY' || $cro_status === 'hold_indent') {
@@ -956,41 +957,62 @@ class Po_system extends CI_Controller
             $status_proses_baru = 'HOLD / INDENT';
             $cro_status = 'hold_indent';
 
-            // Seluruh item ditandai inden
+            // Seluruh item ditandai inden penuh (qty_ready = 0)
             $this->db->where('id_po', $id_po)->update('po_masuk_item', [
                 'status_item'   => 'indent',
+                'qty_ready'     => 0,
                 'tanggal_ready' => null
             ]);
         } elseif ($cro_status === 'sesuai') {
             if ($cro_cek_stok === 'PROSES SEBAGIAN') {
                 $status_proses_baru = 'PROSES SEBAGIAN';
 
-                $item_statuses = $this->input->post('item_status');
-                $item_tanggals = $this->input->post('item_tanggal');
-                $item_catatans = $this->input->post('item_catatan');
+                $item_statuses   = $this->input->post('item_status');
+                $item_qty_readys = $this->input->post('item_qty_ready');
+                $item_tanggals   = $this->input->post('item_tanggal');
+                $item_catatans   = $this->input->post('item_catatan');
 
                 if (is_array($item_statuses)) {
                     foreach ($item_statuses as $id_item => $st) {
-                        $st_clean = ($st === 'indent') ? 'indent' : 'ready';
-                        $tgl = !empty($item_tanggals[$id_item]) ? $item_tanggals[$id_item] : ($st_clean === 'ready' ? date('Y-m-d') : null);
-                        $cat = !empty($item_catatans[$id_item]) ? trim($item_catatans[$id_item]) : null;
+                        $id_item_int = intval($id_item);
+                        $itemRow = $this->db->get_where('po_masuk_item', ['id_item' => $id_item_int, 'id_po' => $id_po])->row();
+                        if (!$itemRow) {
+                            continue;
+                        }
+                        $qtyTotal = max(0.0, (float)$itemRow->qty);
+                        if ($st === 'indent') {
+                            $qtyReady = 0.0;
+                            $st_clean = 'indent';
+                        } elseif ($st === 'partial') {
+                            $rawReady = isset($item_qty_readys[$id_item]) ? (float)$item_qty_readys[$id_item] : 0.0;
+                            $qtyReady = max(0.0, min($qtyTotal, $rawReady));
+                            $st_clean = ($qtyReady >= $qtyTotal) ? 'ready' : 'indent';
+                        } else {
+                            $qtyReady = $qtyTotal;
+                            $st_clean = 'ready';
+                        }
 
-                        $this->md_po_system->updateItem(intval($id_item), [
+                        $tgl = !empty($item_tanggals[$id_item]) ? $item_tanggals[$id_item] : ($qtyReady > 0 ? date('Y-m-d') : null);
+                        $cat = isset($item_catatans[$id_item]) && trim((string)$item_catatans[$id_item]) !== '' ? trim((string)$item_catatans[$id_item]) : null;
+
+                        $this->md_po_system->updateItem($id_item_int, [
                             'status_item'   => $st_clean,
+                            'qty_ready'     => $qtyReady,
                             'tanggal_ready' => $tgl,
                             'catatan_item'  => $cat
                         ]);
 
                         if ($st_clean === 'ready') $ready_count++;
+                        elseif ($qtyReady > 0) $partial_count++;
                         else $indent_count++;
                     }
                 }
             } else {
-                // STOK READY WAREHOUSE (Seluruh item siap kirim)
-                $this->db->where('id_po', $id_po)->update('po_masuk_item', [
-                    'status_item'   => 'ready',
-                    'tanggal_ready' => date('Y-m-d')
-                ]);
+                // STOK READY WAREHOUSE (Seluruh item & seluruh qty siap kirim)
+                $this->db->set('status_item', 'ready');
+                $this->db->set('qty_ready', 'qty', FALSE);
+                $this->db->set('tanggal_ready', date('Y-m-d'));
+                $this->db->where('id_po', $id_po)->update('po_masuk_item');
                 $status_proses_baru = 'BELUM DI PROSES';
             }
             // Tetap status sesuai untuk tahap CRO
@@ -1034,7 +1056,10 @@ class Po_system extends CI_Controller
 
         $logMsg = "Approval CRO oleh " . $nama_user . " (" . strtoupper($cro_status) . ") - Stok: " . $cro_cek_stok;
         if ($cro_cek_stok === 'PROSES SEBAGIAN') {
-            $logMsg .= " (" . $ready_count . " Barang Ready, " . $indent_count . " Barang Inden)";
+            $partsLog = [$ready_count . ' Barang Ready'];
+            if ($partial_count > 0) $partsLog[] = $partial_count . ' Barang Parsial';
+            $partsLog[] = $indent_count . ' Barang Inden';
+            $logMsg .= " (" . implode(', ', $partsLog) . ")";
         }
         if (!empty($cro_catatan)) $logMsg .= " | Catatan: " . $cro_catatan;
         if (!empty($cro_alasan_terlambat)) $logMsg .= " | Alasan Terlambat: " . $cro_alasan_terlambat;
@@ -1568,17 +1593,22 @@ class Po_system extends CI_Controller
         $nama_user  = is_array($user) ? $user[0]->nama : ($user->nama ?? 'Staf');
         $my_jabatan = is_array($user) ? $user[0]->jabatan : ($user->jabatan ?? '');
         $my_level   = is_array($user) ? $user[0]->level : ($user->level ?? '');
+        $myId       = (int)sessPenggunaId();
         $can_update = (
             isAdmin() ||
             (function_exists('isCRO') && isCRO()) ||
+            in_array($myId, [1, 72, 725, 755, 778], true) ||
             (function_exists('isAccountingUser') && isAccountingUser()) ||
             (function_exists('isGudangUser') && isGudangUser()) ||
             (function_exists('isAdminInventory') && isAdminInventory()) ||
             (function_exists('isEksekutif') && isEksekutif()) ||
             stripos($my_jabatan, 'CRO') !== false ||
+            stripos($my_jabatan, 'Customer Relationship') !== false ||
+            stripos($my_jabatan, 'Customer Care') !== false ||
             stripos($my_jabatan, 'Gudang') !== false ||
             stripos($my_jabatan, 'Warehouse') !== false ||
             stripos($my_jabatan, 'Logistik') !== false ||
+            stripos($my_jabatan, 'PJT') !== false ||
             stripos($my_jabatan, 'Accounting') !== false ||
             stripos($my_jabatan, 'General Manager') !== false ||
             $my_level == 'Hrd'
@@ -1590,37 +1620,80 @@ class Po_system extends CI_Controller
             return;
         }
 
-        $items_ready   = $this->input->post('items_ready'); // Array of id_item
-        $tanggal_ready = $this->input->post('tanggal_ready') ?: date('Y-m-d');
-        $catatan_inden = trim($this->input->post('catatan_inden'));
+        $items_selected  = $this->input->post('items_ready'); // Array of id_item (kompatibel penuh + parsial)
+        $item_qty_readys = $this->input->post('item_qty_ready');
+        $item_catatans   = $this->input->post('item_catatan');
+        $tanggal_ready   = $this->input->post('tanggal_ready') ?: date('Y-m-d');
+        $catatan_inden   = trim((string)$this->input->post('catatan_inden'));
 
-        if (empty($items_ready) || !is_array($items_ready)) {
-            $this->session->set_flashdata('error', 'Silakan pilih setidaknya satu barang inden yang telah ready/tiba di gudang!');
+        if (empty($items_selected) || !is_array($items_selected)) {
+            $this->session->set_flashdata('error', 'Silakan centang setidaknya satu barang yang ingin diperbarui status / jumlah Ready-nya!');
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }
 
         $updated_names = [];
-        foreach ($items_ready as $id_item) {
+        foreach ($items_selected as $id_item) {
             $id_item = intval($id_item);
             $item = $this->db->get_where('po_masuk_item', ['id_item' => $id_item, 'id_po' => $id_po])->row();
-            if ($item) {
-                $this->md_po_system->updateItem($id_item, [
-                    'status_item'   => 'ready',
-                    'tanggal_ready' => $tanggal_ready,
-                    'catatan_item'  => !empty($catatan_inden) ? $catatan_inden : $item->catatan_item
-                ]);
-                $updated_names[] = $item->nama_barang . ' (' . (float)$item->qty . ' ' . $item->satuan . ')';
+            if (!$item) {
+                continue;
+            }
+
+            $prev = Md_po_system::resolveItemQty($item);
+            $qtyTotal = $prev['qty_total'];
+
+            if (is_array($item_qty_readys) && isset($item_qty_readys[$id_item]) && trim((string)$item_qty_readys[$id_item]) !== '') {
+                $newQtyReady = max(0.0, min($qtyTotal, (float)$item_qty_readys[$id_item]));
+            } else {
+                $newQtyReady = $qtyTotal;
+            }
+
+            $newQtyIndent  = max(0.0, round($qtyTotal - $newQtyReady, 2));
+            $newStatusItem = ($newQtyIndent <= 0.0) ? 'ready' : 'indent';
+
+            $catPerItem = (is_array($item_catatans) && array_key_exists($id_item, $item_catatans))
+                ? trim((string)$item_catatans[$id_item])
+                : null;
+            if ($catPerItem !== null) {
+                $finalCat = ($catPerItem !== '') ? $catPerItem : ($catatan_inden !== '' ? $catatan_inden : null);
+            } else {
+                $finalCat = ($catatan_inden !== '') ? $catatan_inden : $item->catatan_item;
+            }
+
+            $this->md_po_system->updateItem($id_item, [
+                'status_item'   => $newStatusItem,
+                'qty_ready'     => $newQtyReady,
+                'tanggal_ready' => $tanggal_ready,
+                'catatan_item'  => $finalCat
+            ]);
+
+            $satuan = $item->satuan ?: 'Unit';
+            if ($newQtyIndent <= 0.0) {
+                $updated_names[] = $item->nama_barang . ' (Ready ' . (float)$newQtyReady . '/' . (float)$qtyTotal . ' ' . $satuan . ' - Lengkap)';
+            } elseif ($newQtyReady > 0.0) {
+                $updated_names[] = $item->nama_barang . ' (Ready ' . (float)$newQtyReady . '/' . (float)$qtyTotal . ' ' . $satuan . ', Sisa Inden ' . (float)$newQtyIndent . ' ' . $satuan . ')';
+            } else {
+                $updated_names[] = $item->nama_barang . ' (Inden ' . (float)$qtyTotal . ' ' . $satuan . ')';
             }
         }
 
-        // Cek sisa barang inden yang belum ready
+        if (empty($updated_names)) {
+            $this->session->set_flashdata('error', 'Item barang yang dipilih tidak ditemukan pada PO ini.');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        // Cek sisa barang inden (penuh maupun parsial) yang belum ready
         $sisa_inden = $this->md_po_system->countIndentItems($id_po);
         $status_proses_baru = $po->status_proses;
 
-        // Jika semua barang sudah ready:
-        // - Bila GM sudah approve (atau status sebelumnya PROSES SEBAGIAN), otomatis selesaikan menjadi SUDAH DI PROSES.
-        // - Bila sebelumnya tertahan di tahap CRO (HOLD / INDENT) dan belum melewati ACC/Pajak/GM, buka kunci CRO menjadi sesuai agar lanjut ke ACC -> Pajak -> GM.
+        // Sinkronisasi status_proses PO:
+        // - Jika semua barang & qty sudah ready ($sisa_inden === 0):
+        //   * Bila GM sudah approve atau status sebelumnya PROSES SEBAGIAN -> SUDAH DI PROSES.
+        //   * Bila sebelumnya tertahan di HOLD / INDENT -> buka kunci CRO menjadi sesuai -> BELUM DI PROSES.
+        // - Jika masih ada sisa qty inden ($sisa_inden > 0) namun PO terlanjur SUDAH DI PROSES (misal penyesuaian manual):
+        //   * Kembalikan status_proses menjadi PROSES SEBAGIAN agar status PO akurat.
         if ($sisa_inden === 0) {
             if (in_array($po->gm_status, ['disetujui', 'sesuai']) || $po->status_proses === 'PROSES SEBAGIAN') {
                 $status_proses_baru = 'SUDAH DI PROSES';
@@ -1638,15 +1711,22 @@ class Po_system extends CI_Controller
                     'updated_at'    => date('Y-m-d H:i:s')
                 ]);
             }
+        } elseif ($po->status_proses === 'SUDAH DI PROSES') {
+            $status_proses_baru = 'PROSES SEBAGIAN';
+            $this->md_po_system->updatePo($id_po, [
+                'cro_cek_stok'  => 'PROSES SEBAGIAN',
+                'status_proses' => 'PROSES SEBAGIAN',
+                'updated_at'    => date('Y-m-d H:i:s')
+            ]);
         }
 
         $tgl_formatted = date('d/m/Y', strtotime($tanggal_ready));
-        $logMsg = "Update Pemenuhan Barang Inden ➔ READY (Tgl: " . $tgl_formatted . ") oleh " . $nama_user . ". Barang: " . implode(', ', $updated_names);
+        $logMsg = "Update Pemenuhan Barang / Inden (Tgl: " . $tgl_formatted . ") oleh " . $nama_user . ". Barang: " . implode(', ', $updated_names);
         if (!empty($catatan_inden)) $logMsg .= " | Catatan: " . $catatan_inden;
         if ($sisa_inden === 0) {
             $logMsg .= " [SEMUA BARANG SUDAH READY ➔ Status Proses: " . $status_proses_baru . "]";
         } else {
-            $logMsg .= " [Sisa " . $sisa_inden . " barang inden masih menunggu]";
+            $logMsg .= " [Sisa " . $sisa_inden . " item masih memiliki qty inden ➔ Status Proses: " . $status_proses_baru . "]";
         }
 
         $this->md_po_system->addLog($id_po, $po->status, $po->status, $logMsg, sessPenggunaId(), $nama_user);
@@ -1665,7 +1745,7 @@ class Po_system extends CI_Controller
             'link'          => base_url('po_system/detail/' . $id_encrypted)
         ]);
 
-        $this->session->set_flashdata('success', 'Berhasil memperbarui ' . count($updated_names) . ' barang inden menjadi READY (Tgl: ' . $tgl_formatted . ')!');
+        $this->session->set_flashdata('success', 'Berhasil memperbarui status pemenuhan ' . count($updated_names) . ' barang (Tgl: ' . $tgl_formatted . ')!');
         redirect('po_system/detail/' . $id_encrypted);
     }
 

@@ -18,13 +18,14 @@ class Md_po_system extends CI_Model
         if ($checked) {
             return;
         }
-        if (!isset($this->db)) {
+        $db = $this->db;
+        if (empty($db)) {
             return;
         }
-        if (empty($this->db->conn_id)) {
-            $this->db->initialize();
+        if (empty($db->conn_id)) {
+            $db->initialize();
         }
-        if (empty($this->db->conn_id)) {
+        if (empty($db->conn_id)) {
             return;
         }
         $checked = true;
@@ -87,6 +88,14 @@ class Md_po_system extends CI_Model
                 if (!$chk || $chk->num_rows() === 0) {
                     @$this->db->query("ALTER TABLE `po_masuk` ADD COLUMN `{$colName}` {$colDef}");
                 }
+            }
+        }
+
+        // Kolom pemenuhan parsial per item (Qty Ready vs Sisa Inden dalam 1 baris barang)
+        if ($this->db->table_exists('po_masuk_item')) {
+            $chkQtyReady = @$this->db->query("SHOW COLUMNS FROM `po_masuk_item` LIKE 'qty_ready'");
+            if (!$chkQtyReady || $chkQtyReady->num_rows() === 0) {
+                @$this->db->query("ALTER TABLE `po_masuk_item` ADD COLUMN `qty_ready` DECIMAL(12,2) NULL DEFAULT NULL AFTER `status_item`");
             }
         }
 
@@ -329,19 +338,57 @@ class Md_po_system extends CI_Model
     }
 
     /**
-     * Hitung sisa barang inden dalam 1 PO
+     * Hitung rincian qty_total, qty_ready, qty_indent, dan state item PO (backward-compatible untuk data lama qty_ready NULL)
      */
-    public function countIndentItems($id_po)
+    public static function resolveItemQty($it)
     {
-        return $this->db->where('id_po', $id_po)->where('status_item', 'indent')->count_all_results('po_masuk_item');
+        $qtyTotal = max(0.0, (float)($it->qty ?? 0));
+        if (isset($it->qty_ready) && $it->qty_ready !== null && $it->qty_ready !== '') {
+            $qtyReady = max(0.0, min($qtyTotal, (float)$it->qty_ready));
+        } else {
+            $qtyReady = (($it->status_item ?? 'ready') === 'indent') ? 0.0 : $qtyTotal;
+        }
+        $qtyIndent = max(0.0, round($qtyTotal - $qtyReady, 2));
+        if ($qtyIndent <= 0.0) {
+            $state = 'ready';
+        } elseif ($qtyReady > 0.0) {
+            $state = 'partial';
+        } else {
+            $state = 'indent';
+        }
+        return [
+            'qty_total'  => $qtyTotal,
+            'qty_ready'  => $qtyReady,
+            'qty_indent' => $qtyIndent,
+            'state'      => $state,
+        ];
     }
 
     /**
-     * Ambil item yang masih inden dalam 1 PO
+     * Hitung sisa barang inden (penuh maupun parsial) dalam 1 PO
+     */
+    public function countIndentItems($id_po)
+    {
+        return count($this->getIndentItemsByPoId($id_po));
+    }
+
+    /**
+     * Ambil item yang masih memiliki sisa inden (penuh maupun parsial) dalam 1 PO
      */
     public function getIndentItemsByPoId($id_po)
     {
-        return $this->db->get_where('po_masuk_item', ['id_po' => $id_po, 'status_item' => 'indent'])->result();
+        $items = $this->getItemsByPoId($id_po);
+        $indents = [];
+        foreach ($items as $it) {
+            $q = self::resolveItemQty($it);
+            if ($q['qty_indent'] > 0.0) {
+                $it->qty_ready_resolved  = $q['qty_ready'];
+                $it->qty_indent_resolved = $q['qty_indent'];
+                $it->qty_state           = $q['state'];
+                $indents[] = $it;
+            }
+        }
+        return $indents;
     }
 
     /**

@@ -3460,7 +3460,15 @@ function waPoProgressGroup($data)
 		$indentLines = [];
 		foreach ($indent_items as $ii) {
 			$nm = $ii->nama_barang ?? '-';
-			$qt = isset($ii->qty) ? (float)$ii->qty . ' ' . ($ii->satuan ?? 'Unit') : '';
+			$sat = $ii->satuan ?? 'Unit';
+			$qtyTot = isset($ii->qty) ? (float)$ii->qty : 0;
+			$qtyRdy = (isset($ii->qty_ready) && $ii->qty_ready !== null && $ii->qty_ready !== '')
+				? max(0.0, min($qtyTot, (float)$ii->qty_ready))
+				: ((($ii->status_item ?? 'ready') === 'indent') ? 0.0 : $qtyTot);
+			$qtyInd = max(0.0, round($qtyTot - $qtyRdy, 2));
+			$qt = ($qtyRdy > 0 && $qtyInd > 0)
+				? ('Ready ' . $qtyRdy . '/' . $qtyTot . ', Inden ' . $qtyInd . ' ' . $sat)
+				: ($qtyTot . ' ' . $sat);
 			$est = !empty($ii->tanggal_ready) ? ' (Est: ' . date('d/m/Y', strtotime($ii->tanggal_ready)) . ')' : '';
 			$ct  = !empty($ii->catatan_item) ? ' - ' . $ii->catatan_item : '';
 			$indentLines[] = "   • " . $nm . " [" . $qt . "]" . $est . $ct;
@@ -3567,9 +3575,20 @@ function waPoReleaseWarehouse($data)
 	if (!empty($items) && is_array($items)) {
 		foreach ($items as $idx => $it) {
 			$nm  = $it->nama_barang ?? '-';
-			$qty = isset($it->qty) ? (float)$it->qty . ' ' . ($it->satuan ?? 'Unit') : '';
-			$st  = (($it->status_item ?? 'ready') === 'indent') ? ' [INDENT]' : ' [READY]';
-			$itemLines[] = ($idx + 1) . '. ' . $nm . ' (' . $qty . ')' . $st;
+			$sat = $it->satuan ?? 'Unit';
+			$qtyTot = isset($it->qty) ? (float)$it->qty : 0;
+			$qtyRdy = (isset($it->qty_ready) && $it->qty_ready !== null && $it->qty_ready !== '')
+				? max(0.0, min($qtyTot, (float)$it->qty_ready))
+				: ((($it->status_item ?? 'ready') === 'indent') ? 0.0 : $qtyTot);
+			$qtyInd = max(0.0, round($qtyTot - $qtyRdy, 2));
+			if ($qtyInd <= 0) {
+				$st = ' [READY]';
+			} elseif ($qtyRdy > 0) {
+				$st = ' [READY ' . $qtyRdy . '/' . $qtyTot . ' | INDEN ' . $qtyInd . ']';
+			} else {
+				$st = ' [INDENT]';
+			}
+			$itemLines[] = ($idx + 1) . '. ' . $nm . ' (' . $qtyTot . ' ' . $sat . ')' . $st;
 		}
 	}
 

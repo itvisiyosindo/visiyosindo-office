@@ -632,10 +632,19 @@
         <div class="card-modern">
             <div class="card-header-modern d-flex justify-content-between align-items-center">
                 <h6><i class="fas fa-boxes"></i> 2. Rincian Barang / Modalitas (Integrasi Stok Inventory)</h6>
-                <?php if (!empty($count_indent) && $count_indent > 0 && !empty($can_update_inden)): ?>
-                    <button type="button" class="btn btn-sm btn-warning text-dark font-weight-bold shadow-sm" data-toggle="modal" data-target="#modalUpdateBarangInden">
-                        <i class="fas fa-truck-loading mr-1"></i> Update Status Barang Inden (<?= $count_indent ?> Item)
-                    </button>
+                <?php
+                $isPoRejected = ($po->status === 'ditolak' || strtolower(trim((string)($po->gm_status ?? ''))) === 'ditolak');
+                if (!empty($items) && !empty($can_update_inden) && !$isPoRejected):
+                ?>
+                    <?php if (!empty($count_indent) && $count_indent > 0): ?>
+                        <button type="button" class="btn btn-sm btn-warning text-dark font-weight-bold shadow-sm" data-toggle="modal" data-target="#modalUpdateBarangInden">
+                            <i class="fas fa-truck-loading mr-1"></i> Update Status Barang Inden (<?= $count_indent ?> Item)
+                        </button>
+                    <?php else: ?>
+                        <button type="button" class="btn btn-sm btn-outline-primary font-weight-bold" data-toggle="modal" data-target="#modalUpdateBarangInden">
+                            <i class="fas fa-sliders-h mr-1"></i> Update Qty Ready / Inden
+                        </button>
+                    <?php endif; ?>
                 <?php endif; ?>
             </div>
             <div class="card-body p-0">
@@ -678,16 +687,30 @@
                                         <td><?= htmlspecialchars($it->satuan) ?></td>
                                         <td class="text-right font-weight-bold text-primary"><?= $fmtRp($it->total_harga) ?></td>
                                         <td class="text-center">
-                                            <?php if (($it->status_item ?? 'ready') === 'indent'): ?>
+                                            <?php
+                                            $qInfo = Md_po_system::resolveItemQty($it);
+                                            $satItem = htmlspecialchars($it->satuan ?: 'Unit');
+                                            ?>
+                                            <?php if ($qInfo['state'] === 'partial'): ?>
+                                                <span class="badge badge-info px-2 py-1">
+                                                    <i class="fas fa-check-circle mr-1"></i> Ready <?= (float)$qInfo['qty_ready'] ?> / <?= (float)$qInfo['qty_total'] ?> <?= $satItem ?>
+                                                </span>
+                                                <span class="badge badge-warning text-dark px-2 py-1 mt-1 d-inline-block">
+                                                    <i class="fas fa-hourglass-half mr-1"></i> Inden: <?= (float)$qInfo['qty_indent'] ?> <?= $satItem ?>
+                                                </span>
+                                                <?php if (!empty($it->tanggal_ready)): ?>
+                                                    <small class="d-block text-muted mt-1"><i class="fas fa-calendar-alt mr-1"></i> Tgl/Est: <?= date('d/m/Y', strtotime($it->tanggal_ready)) ?></small>
+                                                <?php endif; ?>
+                                            <?php elseif ($qInfo['state'] === 'indent'): ?>
                                                 <span class="badge badge-warning text-dark px-2 py-1">
-                                                    <i class="fas fa-hourglass-half mr-1"></i> Inden / Menunggu
+                                                    <i class="fas fa-hourglass-half mr-1"></i> Inden (0 / <?= (float)$qInfo['qty_total'] ?> <?= $satItem ?>)
                                                 </span>
                                                 <?php if (!empty($it->tanggal_ready)): ?>
                                                     <small class="d-block text-muted mt-1"><i class="fas fa-calendar-alt mr-1"></i> Est: <?= date('d/m/Y', strtotime($it->tanggal_ready)) ?></small>
                                                 <?php endif; ?>
                                             <?php else: ?>
                                                 <span class="badge badge-success px-2 py-1">
-                                                    <i class="fas fa-check-circle mr-1"></i> Ready (Diproses)
+                                                    <i class="fas fa-check-circle mr-1"></i> Ready (<?= (float)$qInfo['qty_ready'] ?> / <?= (float)$qInfo['qty_total'] ?> <?= $satItem ?>)
                                                 </span>
                                                 <?php if (!empty($it->tanggal_ready)): ?>
                                                     <small class="d-block text-muted mt-1"><i class="fas fa-calendar-check mr-1"></i> Tgl: <?= date('d/m/Y', strtotime($it->tanggal_ready)) ?></small>
@@ -1446,28 +1469,38 @@
                             <small class="text-muted">Tentukan barang yang siap dikirim & yang inden</small>
                         </div>
                         <div class="table-responsive">
-                            <table class="table table-sm table-bordered bg-white mb-1" style="font-size: 0.88rem;">
+                            <table class="table table-sm table-bordered bg-white mb-1" style="font-size: 0.85rem;">
                                 <thead class="thead-light">
                                     <tr>
-                                        <th style="width: 35%;">Nama Barang & Qty</th>
-                                        <th style="width: 25%;">Status</th>
-                                        <th style="width: 20%;">Tanggal (Ready / Est)</th>
-                                        <th style="width: 20%;">Catatan</th>
+                                        <th style="width: 30%;">Nama Barang &amp; Qty</th>
+                                        <th style="width: 22%;">Status</th>
+                                        <th style="width: 16%;">Qty Ready</th>
+                                        <th style="width: 16%;">Tgl (Ready / Est)</th>
+                                        <th style="width: 16%;">Catatan</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     <?php if (!empty($items)): ?>
-                                        <?php foreach ($items as $it): ?>
-                                            <tr>
+                                        <?php foreach ($items as $it):
+                                            $qCro = Md_po_system::resolveItemQty($it);
+                                        ?>
+                                            <tr class="cro-partial-row" data-qty-total="<?= (float)$qCro['qty_total'] ?>" data-satuan="<?= htmlspecialchars($it->satuan ?: 'Unit') ?>">
                                                 <td class="align-middle">
                                                     <b><?= htmlspecialchars($it->nama_barang) ?></b><br>
-                                                    <span class="badge badge-light border">Qty: <?= (float)$it->qty ?> <?= htmlspecialchars($it->satuan) ?></span>
+                                                    <span class="badge badge-light border">Total: <?= (float)$qCro['qty_total'] ?> <?= htmlspecialchars($it->satuan ?: 'Unit') ?></span>
                                                 </td>
                                                 <td class="align-middle">
                                                     <select name="item_status[<?= $it->id_item ?>]" class="form-control form-control-sm select-item-status">
-                                                        <option value="ready" <?= (($it->status_item ?? 'ready') === 'ready') ? 'selected' : '' ?>>Ready (Diproses)</option>
-                                                        <option value="indent" <?= (($it->status_item ?? '') === 'indent') ? 'selected' : '' ?>>Inden (Menunggu)</option>
+                                                        <option value="ready" <?= ($qCro['state'] === 'ready') ? 'selected' : '' ?>>Ready Semua</option>
+                                                        <option value="partial" <?= ($qCro['state'] === 'partial') ? 'selected' : '' ?>>Sebagian (Ready + Inden)</option>
+                                                        <option value="indent" <?= ($qCro['state'] === 'indent') ? 'selected' : '' ?>>Inden Semua</option>
                                                     </select>
+                                                </td>
+                                                <td class="align-middle">
+                                                    <input type="number" step="any" min="0" max="<?= (float)$qCro['qty_total'] ?>" name="item_qty_ready[<?= $it->id_item ?>]" class="form-control form-control-sm inp-cro-qty-ready" value="<?= (float)$qCro['qty_ready'] ?>" <?= ($qCro['state'] !== 'partial') ? 'readonly' : '' ?>>
+                                                    <small class="d-block mt-1 cro-qty-sisa text-muted">
+                                                        <?= $qCro['qty_indent'] > 0 ? ('Inden: ' . (float)$qCro['qty_indent']) : 'Ready Penuh' ?>
+                                                    </small>
                                                 </td>
                                                 <td class="align-middle">
                                                     <input type="date" name="item_tanggal[<?= $it->id_item ?>]" class="form-control form-control-sm" value="<?= !empty($it->tanggal_ready) ? $it->tanggal_ready : date('Y-m-d') ?>">
@@ -1479,14 +1512,14 @@
                                         <?php endforeach; ?>
                                     <?php else: ?>
                                         <tr>
-                                            <td colspan="4" class="text-center text-muted">Tidak ada rincian item dalam PO ini.</td>
+                                            <td colspan="5" class="text-center text-muted">Tidak ada rincian item dalam PO ini.</td>
                                         </tr>
                                     <?php endif; ?>
                                 </tbody>
                             </table>
                         </div>
                         <small class="text-muted d-block mt-1">
-                            <i class="fas fa-info-circle mr-1 text-primary"></i> <b>Ready:</b> Barang akan langsung diproses/dikirim terlebih dahulu. <b>Inden:</b> Barang dapat diperbarui statusnya kemudian saat sudah tiba di gudang.
+                            <i class="fas fa-info-circle mr-1 text-primary"></i> <b>Ready Semua:</b> seluruh unit siap kirim. <b>Sebagian:</b> isi jumlah Qty Ready (sisa otomatis jadi Inden yang bisa diupdate kapan saja). <b>Inden Semua:</b> seluruh unit menunggu stok.
                         </small>
                     </div>
 
@@ -1967,65 +2000,100 @@
             <form action="<?= base_url('po_system/update_barang_inden') ?>" method="post" id="formUpdateInden">
                 <input type="hidden" name="id_po" value="<?= $id_encrypt ?>">
                 <div class="modal-header bg-warning">
-                    <h5 class="modal-title font-weight-bold text-dark"><i class="fas fa-boxes mr-2"></i>Update Pemenuhan Status Barang Inden</h5>
+                    <h5 class="modal-title font-weight-bold text-dark"><i class="fas fa-boxes mr-2"></i>Update Pemenuhan Barang (Qty Ready / Inden)</h5>
                     <button type="button" class="close text-dark" data-dismiss="modal">&times;</button>
                 </div>
                 <div class="modal-body">
                     <div class="alert alert-info py-2 px-3 small mb-3">
-                        <i class="fas fa-info-circle mr-1"></i> Centang barang inden yang <b>telah siap/tiba di gudang</b> dan tentukan tanggal siap kirimnya.
+                        <i class="fas fa-info-circle mr-1"></i> Centang barang yang ingin diperbarui, lalu atur <b>Total Qty Ready</b> (misal dari 4 unit: awalnya 2 ready &amp; 2 inden, jika 2 unit inden sudah ready ubah menjadi <b>4</b>, atau jika baru datang sebagian ubah bertahap).
                     </div>
 
                     <div class="form-group mb-3">
-                        <label class="font-weight-bold">Daftar Barang Inden yang Menunggu Pemenuhan:</label>
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="font-weight-bold mb-0">Daftar Barang pada PO ini:</label>
+                            <button type="button" class="btn btn-xs btn-outline-success font-weight-bold py-0 px-2" id="btnReadyAllInden">
+                                <i class="fas fa-check-double mr-1"></i> Tandai Semua Inden Jadi Ready Penuh
+                            </button>
+                        </div>
                         <div class="table-responsive">
-                            <table class="table table-bordered table-sm bg-white mb-0" style="font-size: 0.9rem;">
+                            <table class="table table-bordered table-sm bg-white mb-0" style="font-size: 0.87rem;">
                                 <thead class="thead-light">
                                     <tr>
                                         <th style="width: 5%; text-align: center;">
                                             <input type="checkbox" id="checkAllInden" title="Pilih Semua">
                                         </th>
-                                        <th>Nama Barang</th>
-                                        <th style="width: 15%; text-align: center;">Qty</th>
-                                        <th style="width: 25%;">Est. Tgl Sebelumnya</th>
-                                        <th style="width: 25%;">Catatan</th>
+                                        <th style="width: 28%;">Nama Barang</th>
+                                        <th style="width: 20%; text-align: center;">Status Saat Ini</th>
+                                        <th style="width: 25%;">Total Qty Ready Baru</th>
+                                        <th style="width: 22%;">Catatan Item</th>
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    <?php 
-                                        $hasInden = false;
-                                        if (!empty($items)): 
-                                            foreach ($items as $it): 
-                                                if (($it->status_item ?? '') === 'indent'):
-                                                    $hasInden = true;
+                                    <?php
+                                    if (!empty($items)):
+                                        // Urutkan item yang masih inden/parsial di atas agar langsung terlihat
+                                        $sortedItems = $items;
+                                        usort($sortedItems, function ($a, $b) {
+                                            $qa = Md_po_system::resolveItemQty($a);
+                                            $qb = Md_po_system::resolveItemQty($b);
+                                            return ($qb['qty_indent'] > 0 ? 1 : 0) <=> ($qa['qty_indent'] > 0 ? 1 : 0);
+                                        });
+                                        foreach ($sortedItems as $it):
+                                            $qM = Md_po_system::resolveItemQty($it);
+                                            $isHasIndent = ($qM['qty_indent'] > 0.0);
+                                            $satM = $it->satuan ?: 'Unit';
+                                            // Untuk barang yang masih inden, default isiannya langsung ke qty penuh (siap klik simpan);
+                                            // untuk barang yang sudah ready penuh, default isiannya tetap qty_ready saat ini (bisa diedit manual jika perlu penyesuaian).
+                                            $defaultInputQty = $isHasIndent ? $qM['qty_total'] : $qM['qty_ready'];
                                     ?>
-                                        <tr>
+                                        <tr class="upd-inden-row <?= $isHasIndent ? 'table-warning' : '' ?>"
+                                            data-qty-total="<?= (float)$qM['qty_total'] ?>"
+                                            data-satuan="<?= htmlspecialchars($satM) ?>"
+                                            data-has-indent="<?= $isHasIndent ? '1' : '0' ?>">
                                             <td class="text-center align-middle">
-                                                <input type="checkbox" name="items_ready[]" value="<?= $it->id_item ?>" class="check-inden-item">
+                                                <input type="checkbox" name="items_ready[]" value="<?= $it->id_item ?>" class="check-inden-item" <?= $isHasIndent ? 'checked' : '' ?>>
                                             </td>
                                             <td class="align-middle">
                                                 <span class="font-weight-bold text-dark"><?= htmlspecialchars($it->nama_barang) ?></span>
-                                                <?php if (!empty($it->catatan)): ?>
-                                                    <small class="d-block text-muted"><?= htmlspecialchars($it->catatan) ?></small>
+                                                <div class="small text-muted">Total PO: <b><?= (float)$qM['qty_total'] ?> <?= htmlspecialchars($satM) ?></b></div>
+                                            </td>
+                                            <td class="text-center align-middle">
+                                                <?php if ($qM['state'] === 'partial'): ?>
+                                                    <span class="badge badge-info">Ready <?= (float)$qM['qty_ready'] ?> / <?= (float)$qM['qty_total'] ?></span>
+                                                    <span class="badge badge-warning text-dark d-block mt-1">Inden: <?= (float)$qM['qty_indent'] ?> <?= htmlspecialchars($satM) ?></span>
+                                                <?php elseif ($qM['state'] === 'indent'): ?>
+                                                    <span class="badge badge-warning text-dark">Inden (0 / <?= (float)$qM['qty_total'] ?>)</span>
+                                                <?php else: ?>
+                                                    <span class="badge badge-success">Ready (<?= (float)$qM['qty_ready'] ?> / <?= (float)$qM['qty_total'] ?>)</span>
+                                                <?php endif; ?>
+                                                <?php if (!empty($it->tanggal_ready)): ?>
+                                                    <small class="d-block text-muted mt-1"><?= date('d/m/Y', strtotime($it->tanggal_ready)) ?></small>
                                                 <?php endif; ?>
                                             </td>
-                                            <td class="text-center align-middle font-weight-bold">
-                                                <?= (float)$it->qty ?> <?= htmlspecialchars($it->satuan) ?>
+                                            <td class="align-middle">
+                                                <div class="input-group input-group-sm">
+                                                    <input type="number" step="any" min="0" max="<?= (float)$qM['qty_total'] ?>"
+                                                        name="item_qty_ready[<?= $it->id_item ?>]"
+                                                        class="form-control inp-upd-qty-ready font-weight-bold"
+                                                        value="<?= (float)$defaultInputQty ?>">
+                                                    <div class="input-group-append">
+                                                        <button type="button" class="btn btn-outline-success btn-fill-full-qty" title="Set Ready Penuh (<?= (float)$qM['qty_total'] ?>)">
+                                                            Full
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                                <small class="d-block mt-1 upd-qty-preview"></small>
                                             </td>
-                                            <td class="align-middle text-muted small">
-                                                <?= !empty($it->tanggal_ready) ? date('d/m/Y', strtotime($it->tanggal_ready)) : '-' ?>
-                                            </td>
-                                            <td class="align-middle small">
-                                                <?= htmlspecialchars($it->catatan_item ?: '-') ?>
+                                            <td class="align-middle">
+                                                <input type="text" name="item_catatan[<?= $it->id_item ?>]" class="form-control form-control-sm inp-upd-catatan" placeholder="Catatan item..." value="<?= htmlspecialchars($it->catatan_item ?? '') ?>">
                                             </td>
                                         </tr>
-                                    <?php 
-                                                endif;
-                                            endforeach; 
-                                        endif; 
-                                        if (!$hasInden):
+                                    <?php
+                                        endforeach;
+                                    else:
                                     ?>
                                         <tr>
-                                            <td colspan="5" class="text-center text-muted py-2">Tidak ada barang yang berstatus Inden dalam PO ini.</td>
+                                            <td colspan="5" class="text-center text-muted py-2">Tidak ada rincian barang dalam PO ini.</td>
                                         </tr>
                                     <?php endif; ?>
                                 </tbody>
@@ -2035,23 +2103,23 @@
 
                     <div class="row">
                         <div class="col-md-6 form-group">
-                            <label class="font-weight-bold">Tanggal Pemenuhan / Tiba (Ready) <span class="text-danger">*</span></label>
+                            <label class="font-weight-bold">Tanggal Pemenuhan / Update <span class="text-danger">*</span></label>
                             <input type="date" name="tanggal_ready" class="form-control" value="<?= date('Y-m-d') ?>" required>
-                            <small class="text-muted">Tanggal fisik barang siap diproses/dikirim.</small>
+                            <small class="text-muted">Tanggal fisik barang siap diproses/dikirim atau tanggal penyesuaian.</small>
                         </div>
                         <div class="col-md-6 form-group">
-                            <label class="font-weight-bold">Catatan Pemenuhan</label>
-                            <input type="text" name="catatan_inden" class="form-control" placeholder="Contoh: Barang batch 2 tiba, nomor resi supplier...">
+                            <label class="font-weight-bold">Catatan Pemenuhan Umum (Opsional)</label>
+                            <input type="text" name="catatan_inden" class="form-control" placeholder="Contoh: 2 unit inden sudah tiba &amp; siap kirim...">
                         </div>
                     </div>
 
                     <div class="alert alert-light border small text-muted mb-0">
-                        <i class="fas fa-check-double mr-1 text-success"></i> Jika semua barang inden telah terpenuhi (menjadi Ready), status proses PO akan otomatis bertransisi menjadi <b>SUDAH DI PROSES</b>.
+                        <i class="fas fa-check-double mr-1 text-success"></i> Jika seluruh qty semua barang sudah terpenuhi (Ready Penuh), status proses PO otomatis menjadi <b>SUDAH DI PROSES</b>. Jika masih ada sisa qty inden, status PO tercatat <b>PROSES SEBAGIAN</b>.
                     </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
-                    <button type="submit" class="btn btn-warning text-dark font-weight-bold"><i class="fas fa-save mr-1"></i> Simpan Status Barang Ready</button>
+                    <button type="submit" class="btn btn-warning text-dark font-weight-bold"><i class="fas fa-save mr-1"></i> Simpan Update Pemenuhan Barang</button>
                 </div>
             </form>
         </div>
@@ -2331,6 +2399,132 @@ document.addEventListener('DOMContentLoaded', function() {
     if (whStatusSel) {
         whStatusSel.addEventListener('change', syncWhShippingHighlight);
         syncWhShippingHighlight();
+    }
+
+    // Sinkronisasi Qty Ready vs Inden di Modal Verifikasi CRO (PROSES SEBAGIAN)
+    function refreshCroPartialRow(row) {
+        var qtyTot = parseFloat(row.getAttribute('data-qty-total')) || 0;
+        var sat = row.getAttribute('data-satuan') || 'Unit';
+        var sel = row.querySelector('.select-item-status');
+        var inp = row.querySelector('.inp-cro-qty-ready');
+        var sisaEl = row.querySelector('.cro-qty-sisa');
+        if (!sel || !inp || !sisaEl) return;
+
+        var st = sel.value;
+        if (st === 'ready') {
+            inp.value = qtyTot;
+            inp.readOnly = true;
+            sisaEl.className = 'd-block mt-1 cro-qty-sisa text-success font-weight-bold';
+            sisaEl.textContent = 'Ready Penuh (' + qtyTot + ' ' + sat + ')';
+        } else if (st === 'indent') {
+            inp.value = 0;
+            inp.readOnly = true;
+            sisaEl.className = 'd-block mt-1 cro-qty-sisa text-warning font-weight-bold';
+            sisaEl.textContent = 'Inden Penuh (' + qtyTot + ' ' + sat + ')';
+        } else {
+            inp.readOnly = false;
+            var cur = parseFloat(inp.value);
+            if (isNaN(cur) || cur < 0) cur = 0;
+            if (cur > qtyTot) { cur = qtyTot; inp.value = qtyTot; }
+            var sisa = Math.max(0, Math.round((qtyTot - cur) * 100) / 100);
+            if (sisa <= 0) {
+                sisaEl.className = 'd-block mt-1 cro-qty-sisa text-success font-weight-bold';
+                sisaEl.textContent = 'Ready Penuh';
+            } else {
+                sisaEl.className = 'd-block mt-1 cro-qty-sisa text-info font-weight-bold';
+                sisaEl.textContent = 'Ready ' + cur + ' | Inden ' + sisa + ' ' + sat;
+            }
+        }
+    }
+
+    document.querySelectorAll('.cro-partial-row').forEach(function(row) {
+        refreshCroPartialRow(row);
+        var sel = row.querySelector('.select-item-status');
+        var inp = row.querySelector('.inp-cro-qty-ready');
+        if (sel) {
+            sel.addEventListener('change', function() {
+                if (sel.value === 'partial' && inp) {
+                    var qtyTot = parseFloat(row.getAttribute('data-qty-total')) || 0;
+                    var cur = parseFloat(inp.value);
+                    if (isNaN(cur) || cur <= 0 || cur >= qtyTot) {
+                        inp.value = Math.max(0, Math.floor(qtyTot / 2));
+                    }
+                    inp.readOnly = false;
+                    inp.focus();
+                }
+                refreshCroPartialRow(row);
+            });
+        }
+        if (inp) {
+            inp.addEventListener('input', function() { refreshCroPartialRow(row); });
+        }
+    });
+
+    // Live preview & auto-check pada Modal Update Pemenuhan Barang (Qty Ready / Inden)
+    function refreshUpdIndenRow(row) {
+        var qtyTot = parseFloat(row.getAttribute('data-qty-total')) || 0;
+        var sat = row.getAttribute('data-satuan') || 'Unit';
+        var inp = row.querySelector('.inp-upd-qty-ready');
+        var prev = row.querySelector('.upd-qty-preview');
+        if (!inp || !prev) return;
+        var val = parseFloat(inp.value);
+        if (isNaN(val) || val < 0) val = 0;
+        if (val > qtyTot) { val = qtyTot; inp.value = qtyTot; }
+        var sisa = Math.max(0, Math.round((qtyTot - val) * 100) / 100);
+        if (sisa <= 0) {
+            prev.className = 'd-block mt-1 upd-qty-preview text-success font-weight-bold';
+            prev.textContent = '✓ Ready Penuh (' + val + '/' + qtyTot + ' ' + sat + ')';
+        } else if (val > 0) {
+            prev.className = 'd-block mt-1 upd-qty-preview text-info font-weight-bold';
+            prev.textContent = 'Sebagian: Ready ' + val + ' | Sisa Inden ' + sisa + ' ' + sat;
+        } else {
+            prev.className = 'd-block mt-1 upd-qty-preview text-warning font-weight-bold';
+            prev.textContent = 'Inden Penuh (0/' + qtyTot + ' ' + sat + ')';
+        }
+    }
+
+    document.querySelectorAll('.upd-inden-row').forEach(function(row) {
+        refreshUpdIndenRow(row);
+        var cb = row.querySelector('.check-inden-item');
+        var inp = row.querySelector('.inp-upd-qty-ready');
+        var cat = row.querySelector('.inp-upd-catatan');
+        var btnFull = row.querySelector('.btn-fill-full-qty');
+        var qtyTot = parseFloat(row.getAttribute('data-qty-total')) || 0;
+
+        if (inp) {
+            inp.addEventListener('input', function() {
+                if (cb) cb.checked = true;
+                refreshUpdIndenRow(row);
+            });
+        }
+        if (cat) {
+            cat.addEventListener('input', function() {
+                if (cb) cb.checked = true;
+            });
+        }
+        if (btnFull) {
+            btnFull.addEventListener('click', function() {
+                if (inp) inp.value = qtyTot;
+                if (cb) cb.checked = true;
+                refreshUpdIndenRow(row);
+            });
+        }
+    });
+
+    var btnReadyAll = document.getElementById('btnReadyAllInden');
+    if (btnReadyAll) {
+        btnReadyAll.addEventListener('click', function() {
+            document.querySelectorAll('.upd-inden-row').forEach(function(row) {
+                if (row.getAttribute('data-has-indent') === '1') {
+                    var qtyTot = parseFloat(row.getAttribute('data-qty-total')) || 0;
+                    var inp = row.querySelector('.inp-upd-qty-ready');
+                    var cb = row.querySelector('.check-inden-item');
+                    if (inp) inp.value = qtyTot;
+                    if (cb) cb.checked = true;
+                    refreshUpdIndenRow(row);
+                }
+            });
+        });
     }
 });
 </script>
