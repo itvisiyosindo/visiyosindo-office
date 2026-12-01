@@ -341,7 +341,8 @@ class Surat extends CI_Controller
 			$data['id_kat_surat']       = 4;
 			$data['id_pengguna']      	= sessPenggunaId();
 			$data['alamat']  			= $this->input->post('alamat', TRUE);
-			$data['kota_aju']  			= $this->input->post('kota_aju', TRUE);
+			$kotaAju					= trim((string)$this->input->post('kota_aju', TRUE));
+			$data['kota_aju']  			= $kotaAju !== '' ? $kotaAju : 'Pekanbaru';
 			$data['bank']				= $this->input->post('bank', TRUE);
 			$data['rekening']         	= $this->input->post('rekening', TRUE);
 			$data['ats_nama']			= $this->input->post('ats_nama', TRUE);
@@ -754,7 +755,8 @@ class Surat extends CI_Controller
 			$data['id_kat_surat']       = 7;
 			$data['id_pengguna']      	= sessPenggunaId();
 			$data['alamat']  			= $this->input->post('alamat', TRUE);
-			$data['kota_aju']  			= $this->input->post('kota_aju', TRUE);
+			$kotaAju					= trim((string)$this->input->post('kota_aju', TRUE));
+			$data['kota_aju']  			= $kotaAju !== '' ? $kotaAju : 'Pekanbaru';
 			$data['bank']				= $this->input->post('bank', TRUE);
 			$data['rekening']         	= $this->input->post('rekening', TRUE);
 			$data['ats_nama']			= $this->input->post('ats_nama', TRUE);
