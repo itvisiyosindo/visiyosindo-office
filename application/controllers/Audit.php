@@ -389,6 +389,9 @@ class Audit extends CI_Controller
 
         $syncedCount = 0;
         foreach ($items as $item) {
+            if (!empty($item['is_section_header'])) {
+                continue;
+            }
             $sync = $this->md_audit_system->getSyncDataForItem($year, $item['id'], null, $item['jobdesk'], $item['posisi']);
             if ($sync && ($sync['laporan_count'] > 0 || $sync['task_count'] > 0)) {
                 $payload = [
@@ -526,7 +529,7 @@ class Audit extends CI_Controller
         $rowNum = 5;
         $no = 1;
         foreach ($items as $it) {
-            $sheet->setCellValue('A' . $rowNum, $no++);
+            $sheet->setCellValue('A' . $rowNum, !empty($it['is_section_header']) ? '' : $no++);
             $sheet->setCellValue('B' . $rowNum, $it['divisi']);
             $sheet->setCellValue('C' . $rowNum, $it['posisi']);
             $sheet->setCellValue('D' . $rowNum, $it['jobdesk']);

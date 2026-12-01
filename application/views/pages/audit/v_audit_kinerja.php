@@ -832,7 +832,7 @@
 					<td style="background: #f8fafc; font-weight: bold; border: 1px solid #000; padding: 2px 6px;">Lingkup Audit</td>
 					<td style="border: 1px solid #000; padding: 2px 6px;">: Evaluasi Jobdesk, Sasaran Mutu, &amp; Bukti Sampling Pelaksanaan Kinerja</td>
 					<td style="background: #f8fafc; font-weight: bold; border: 1px solid #000; padding: 2px 6px;">Total Pekerjaan</td>
-					<td style="border: 1px solid #000; padding: 2px 6px;">: <strong><?= count($items) ?> Item Jobdesk</strong></td>
+					<td style="border: 1px solid #000; padding: 2px 6px;">: <strong><?= $summary['total_items'] ?> Item Jobdesk</strong></td>
 				</tr>
 			</table>
 		</div>
@@ -938,6 +938,20 @@
 								</tr>
 							<?php else: ?>
 								<?php $no = 1; foreach ($items as $row): ?>
+									<?php if (!empty($row['is_section_header'])): ?>
+										<tr id="row-kinerja-<?= htmlspecialchars($row['id']) ?>" style="background-color: #f1f5f9;">
+											<td class="text-center text-muted font-weight-bold">—</td>
+											<td>
+												<span class="badge badge-primary px-2 py-1 mb-1 d-inline-block"><?= htmlspecialchars($row['divisi']) ?></span>
+												<div class="font-weight-bold text-dark small"><?= htmlspecialchars($row['posisi']) ?></div>
+											</td>
+											<td colspan="7" class="align-middle">
+												<span class="font-weight-bold text-dark"><?= htmlspecialchars($row['jobdesk']) ?></span>
+											</td>
+											<td class="col-aksi-print"></td>
+											<td></td>
+										</tr>
+									<?php continue; endif; ?>
 									<tr id="row-kinerja-<?= htmlspecialchars($row['id']) ?>">
 										<td class="text-center font-weight-bold text-muted"><?= $no++ ?></td>
 										<td>

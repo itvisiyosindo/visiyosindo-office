@@ -144,7 +144,7 @@
 			<div class="col-md-3 col-sm-6 mb-2">
 				<div class="stat-card-sm" style="border-left: 4px solid #3b82f6;">
 					<div class="text-muted small font-weight-bold text-uppercase">Total Item Jobdesk</div>
-					<div class="h3 font-weight-bold text-primary mb-0 mt-1"><?= count($items) ?></div>
+					<div class="h3 font-weight-bold text-primary mb-0 mt-1"><?= $sm_summary['total_items'] ?></div>
 					<div class="small text-muted mt-1"><i class="fas fa-tasks"></i> 8 Divisi Perusahaan</div>
 				</div>
 			</div>
@@ -443,7 +443,7 @@
 						<?php endif; ?>
 					<?php endif; ?>
 					<span class="badge badge-light border text-muted px-2 py-1 font-weight-normal">
-						Total: <strong><?= count($items) ?></strong> baris
+						Total: <strong><?= $sm_summary['total_items'] ?></strong> item
 					</span>
 				</div>
 			</div>
@@ -497,6 +497,18 @@
 							<?php else: ?>
 								<?php $no = 1; foreach ($items as $row): ?>
 									<?php $isSectionHeader = !empty($row['is_section_header']); ?>
+									<?php if ($isSectionHeader): ?>
+										<tr id="row-<?= htmlspecialchars($row['id']) ?>" style="background-color: #f1f5f9;">
+											<td class="text-center text-muted font-weight-bold">—</td>
+											<td>
+												<span class="badge badge-primary px-2 py-1 mb-1 d-inline-block"><?= htmlspecialchars($row['divisi']) ?></span>
+												<div class="font-weight-bold text-dark small"><?= htmlspecialchars($row['posisi']) ?></div>
+											</td>
+											<td colspan="9" class="align-middle">
+												<span class="font-weight-bold text-dark"><?= htmlspecialchars($row['jobdesk']) ?></span>
+											</td>
+										</tr>
+									<?php continue; endif; ?>
 									<tr id="row-<?= htmlspecialchars($row['id']) ?>">
 										<td class="text-center font-weight-bold text-muted"><?= $no++ ?></td>
 										<td>
@@ -555,29 +567,25 @@
 											<?php endif; ?>
 										</td>
 										<td class="text-center" id="link_dokumen-<?= htmlspecialchars($row['id']) ?>">
-											<?php if (!$isSectionHeader): ?>
-												<?php if (!empty($row['link_dokumen'])): ?>
-													<div class="d-flex align-items-center justify-content-center" style="gap: 4px;">
-														<a href="<?= htmlspecialchars($row['link_dokumen']) ?>" target="_blank" class="btn btn-xs btn-success font-weight-bold shadow-sm" title="Buka Link Google Drive: <?= htmlspecialchars($row['link_dokumen']) ?>">
-															<i class="fab fa-google-drive mr-1"></i> Buka Bukti
-														</a>
-														<button type="button" class="btn btn-xs btn-light border text-muted" onclick='openQuickDriveModal(<?= json_encode($row) ?>)' title="Ubah Link Drive">
-															<i class="fas fa-pen"></i>
-														</button>
-													</div>
-												<?php else: ?>
-													<button type="button" class="btn btn-xs btn-outline-warning font-weight-bold shadow-sm" onclick='openQuickDriveModal(<?= json_encode($row) ?>)' title="Klik untuk melampirkan link Google Drive bukti pekerjaan">
-														<i class="fab fa-google-drive mr-1"></i> + Input Link Drive
+											<?php if (!empty($row['link_dokumen'])): ?>
+												<div class="d-flex align-items-center justify-content-center" style="gap: 4px;">
+													<a href="<?= htmlspecialchars($row['link_dokumen']) ?>" target="_blank" class="btn btn-xs btn-success font-weight-bold shadow-sm" title="Buka Link Google Drive: <?= htmlspecialchars($row['link_dokumen']) ?>">
+														<i class="fab fa-google-drive mr-1"></i> Buka Bukti
+													</a>
+													<button type="button" class="btn btn-xs btn-light border text-muted" onclick='openQuickDriveModal(<?= json_encode($row) ?>)' title="Ubah Link Drive">
+														<i class="fas fa-pen"></i>
 													</button>
-												<?php endif; ?>
+												</div>
+											<?php else: ?>
+												<button type="button" class="btn btn-xs btn-outline-warning font-weight-bold shadow-sm" onclick='openQuickDriveModal(<?= json_encode($row) ?>)' title="Klik untuk melampirkan link Google Drive bukti pekerjaan">
+													<i class="fab fa-google-drive mr-1"></i> + Input Link Drive
+												</button>
 											<?php endif; ?>
 										</td>
 										<td class="text-center">
-											<?php if (!$isSectionHeader): ?>
-												<button type="button" class="btn btn-xs btn-outline-primary" title="Edit / Input Realisasi & Sasaran" onclick='openEditModal(<?= json_encode($row) ?>)'>
-													<i class="fas fa-edit"></i> Edit
-												</button>
-											<?php endif; ?>
+											<button type="button" class="btn btn-xs btn-outline-primary" title="Edit / Input Realisasi & Sasaran" onclick='openEditModal(<?= json_encode($row) ?>)'>
+												<i class="fas fa-edit"></i> Edit
+											</button>
 										</td>
 									</tr>
 								<?php endforeach; ?>

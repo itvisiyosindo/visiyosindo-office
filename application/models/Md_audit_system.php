@@ -1052,6 +1052,16 @@ class Md_audit_system extends CI_Model
         return $tree;
     }
 
+    private function isSasaranMutuEmptyContent($r)
+    {
+        foreach (['detail_proyek', 'implementasi', 'sasaran_mutu', 'metode_pengukuran', 'indikator_keberhasilan', 'keterangan'] as $f) {
+            if (trim((string)(isset($r[$f]) ? $r[$f] : '')) !== '') {
+                return false;
+            }
+        }
+        return true;
+    }
+
     /**
      * Mengambil data Sasaran Mutu per tahun
      * Rule:
@@ -1101,14 +1111,6 @@ class Md_audit_system extends CI_Model
         $totalItems = 0;
         $filledCount = 0;
         $masterIds = [];
-        $hasNoDetailFields = function ($r) {
-            foreach (['detail_proyek', 'implementasi', 'sasaran_mutu', 'metode_pengukuran', 'indikator_keberhasilan', 'keterangan'] as $f) {
-                if (trim((string)(isset($r[$f]) ? $r[$f] : '')) !== '') {
-                    return false;
-                }
-            }
-            return true;
-        };
 
         foreach ($master as $item) {
             $itemId = $item['id'];
@@ -1197,7 +1199,7 @@ class Md_audit_system extends CI_Model
             }
 
             // Judul besar tidak punya isian setelah kolom jobdesk; cek master juga agar item 2027+ tidak salah terdeteksi
-            $row['is_section_header'] = $hasNoDetailFields($item) && $hasNoDetailFields($row);
+            $row['is_section_header'] = $this->isSasaranMutuEmptyContent($item) && $this->isSasaranMutuEmptyContent($row);
 
             // Filter search jika ada
             if ($search) {
@@ -1215,9 +1217,11 @@ class Md_audit_system extends CI_Model
                 }
             }
 
-            $totalItems++;
-            if (!empty($row['keterangan']) || !empty($row['implementasi'])) {
-                $filledCount++;
+            if (!$row['is_section_header']) {
+                $totalItems++;
+                if (!empty($row['keterangan']) || !empty($row['implementasi'])) {
+                    $filledCount++;
+                }
             }
 
             $results[] = $row;
@@ -1279,12 +1283,15 @@ class Md_audit_system extends CI_Model
             }
         }
 
-        // Hitung progres pengisian per divisi untuk monitoring HR
+        // Hitung progres pengisian per divisi untuk monitoring HR (abaikan baris judul besar)
         $divProgress = [];
         foreach ($results as $r) {
             $d = $r['divisi'];
             if (!isset($divProgress[$d])) {
                 $divProgress[$d] = ['total' => 0, 'filled' => 0];
+            }
+            if (!empty($r['is_section_header'])) {
+                continue;
             }
             $divProgress[$d]['total']++;
             if (!empty($r['implementasi']) || !empty($r['keterangan'])) {
@@ -1786,14 +1793,20 @@ class Md_audit_system extends CI_Model
         $orig_debug = $this->db->db_debug;
         $this->db->db_debug = FALSE;
 
-        // Ambil mapping item sasaran mutu per posisi
+        // Ambil mapping item sasaran mutu per posisi (abaikan baris judul besar)
         $master = $this->getMasterTemplate($year);
+        $overrides = $this->loadSasaranMutuOverrides($year);
         $posItems = [];
         foreach ($master as $m) {
             $p = $m['posisi'] ?? '';
-            if ($p) {
-                $posItems[$p][] = $m['id'];
+            if (!$p) {
+                continue;
             }
+            $ov = isset($overrides[$m['id']]) ? $overrides[$m['id']] : [];
+            if ($this->isSasaranMutuEmptyContent($m) && $this->isSasaranMutuEmptyContent($ov)) {
+                continue;
+            }
+            $posItems[$p][] = $m['id'];
         }
 
         // Ambil catatan audit kinerja pada tahun tersebut
@@ -1896,12 +1909,43 @@ class Md_audit_system extends CI_Model
         $auditRecords = $this->loadAuditKinerjaRecords($year);
 
         $list = [];
+        $totalAuditItems = 0;
         $verifiedCount = 0;
         $needEvidenceCount = 0;
         $pendingCount = 0;
 
         foreach ($smData as $item) {
             $itemId = $item['id'];
+            $isSectionHeader = !empty($item['is_section_header']);
+
+            if ($isSectionHeader) {
+                if (!empty($statusAuditFilter) && $statusAuditFilter !== 'all') {
+                    continue;
+                }
+                $list[] = [
+                    'id'                     => $itemId,
+                    'year'                   => $year,
+                    'divisi'                 => $item['divisi'],
+                    'divisi_key'             => $item['divisi_key'],
+                    'posisi'                 => $item['posisi'],
+                    'no'                     => $item['no'],
+                    'jobdesk'                => $item['jobdesk'],
+                    'detail_proyek'          => '',
+                    'implementasi'           => '',
+                    'sasaran_mutu'           => '',
+                    'metode_pengukuran'      => '',
+                    'indikator_keberhasilan' => '',
+                    'keterangan'             => '',
+                    'link_dokumen'           => '',
+                    'status_audit'           => '',
+                    'catatan_audit'          => '',
+                    'audited_by_name'        => '',
+                    'updated_at'             => '',
+                    'is_section_header'      => true
+                ];
+                continue;
+            }
+
             $auditInfo = isset($auditRecords[$itemId]) ? $auditRecords[$itemId] : [];
 
             $linkDokumen = !empty($auditInfo['link_dokumen']) ? $auditInfo['link_dokumen'] : (isset($item['link_dokumen']) ? $item['link_dokumen'] : '');
@@ -1925,6 +1969,7 @@ class Md_audit_system extends CI_Model
                 }
             }
 
+            $totalAuditItems++;
             $list[] = [
                 'id'                     => $itemId,
                 'year'                   => $year,
@@ -1943,13 +1988,14 @@ class Md_audit_system extends CI_Model
                 'status_audit'           => $statusAudit,
                 'catatan_audit'          => $catatanAudit,
                 'audited_by_name'        => $auditedByName,
-                'updated_at'             => $auditUpdatedAt
+                'updated_at'             => $auditUpdatedAt,
+                'is_section_header'      => false
             ];
         }
 
         return [
             'year'                => $year,
-            'total_items'         => count($list),
+            'total_items'         => $totalAuditItems,
             'verified_count'      => $verifiedCount,
             'need_evidence_count' => $needEvidenceCount,
             'pending_count'       => $pendingCount,
