@@ -152,7 +152,7 @@ class Dashboard extends CI_Controller
             $th[] = $row->keterangan;
             $th[] = '<i class="fa fa-clock-o"></i> ' . date('d-M-Y | H:i', strtotime($row->tgl));
             if (sessPenggunaId() == 778) {
-                $th[] = '<button class="btn btn-warning btn-xs btn-log-edit" data-id="' . (int)$row->log_id . '" data-aksi="' . htmlspecialchars($row->jenis_aksi) . '" data-ket="' . htmlspecialchars($row->keterangan) . '"><i class="fa fa-edit"></i></button> <button class="btn btn-danger btn-xs btn-log-del" data-id="' . (int)$row->log_id . '"><i class="fa fa-trash"></i></button>';
+                $th[] = '<button class="btn btn-warning btn-xs btn-log-edit" data-id="' . (int)$row->log_id . '" data-aksi="' . htmlspecialchars($row->jenis_aksi) . '" data-ket="' . htmlspecialchars($row->keterangan) . '" data-tgl="' . htmlspecialchars($row->tgl) . '"><i class="fa fa-edit"></i></button> <button class="btn btn-danger btn-xs btn-log-del" data-id="' . (int)$row->log_id . '"><i class="fa fa-trash"></i></button>';
             }
             $data[] = $th;
         }
@@ -171,9 +171,11 @@ class Dashboard extends CI_Controller
         $data = [
             'jenis_aksi' => trim($this->input->post('jenis_aksi')),
             'keterangan' => trim($this->input->post('keterangan')),
+            'tgl'        => trim($this->input->post('tgl')),
         ];
-        if ($data['jenis_aksi'] === '' || $data['keterangan'] === '') {
-            echo json_encode(['status' => 'error', 'msg' => 'Aksi dan keterangan wajib diisi.']);
+        $d = DateTime::createFromFormat('Y-m-d H:i:s', $data['tgl']);
+        if ($data['jenis_aksi'] === '' || $data['keterangan'] === '' || !$d || $d->format('Y-m-d H:i:s') !== $data['tgl']) {
+            echo json_encode(['status' => 'error', 'msg' => 'Aksi, keterangan, dan tanggal (YYYY-MM-DD HH:MM:SS) wajib valid.']);
             die;
         }
         if ($id) {

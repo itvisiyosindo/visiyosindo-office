@@ -2559,18 +2559,20 @@ $('#btn-show-my-sakit').click(function() {
 		})
 
 		<?php if (sessPenggunaId() == 778) { ?>
-		function saveLog(id, aksi, ket) {
+		function saveLog(id, aksi, ket, tgl) {
 			aksi = prompt('Aksi:', aksi || '');
 			if (aksi === null) return;
 			ket = prompt('Keterangan:', ket || '');
 			if (ket === null) return;
-			$.post('dashboard/log_save', {log_id: id, jenis_aksi: aksi, keterangan: ket}, function(r) {
+			tgl = prompt('Tanggal (YYYY-MM-DD HH:MM:SS):', tgl || '<?= date('Y-m-d H:i:s') ?>');
+			if (tgl === null) return;
+			$.post('dashboard/log_save', {log_id: id, jenis_aksi: aksi, keterangan: ket, tgl: tgl}, function(r) {
 				if (r.status == 'success') table.ajax.reload(null, false); else alert(r.msg);
 			}, 'json');
 		}
 		$('#btn-log-add').click(function() { saveLog(0); });
 		$('#kt_table_1').on('click', '.btn-log-edit', function() {
-			saveLog($(this).data('id'), $(this).data('aksi'), $(this).data('ket'));
+			saveLog($(this).data('id'), $(this).data('aksi'), $(this).data('ket'), $(this).data('tgl'));
 		});
 		$('#kt_table_1').on('click', '.btn-log-del', function() {
 			if (!confirm('Hapus log ini?')) return;
