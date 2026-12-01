@@ -1787,13 +1787,24 @@ class Visilab extends CI_Controller
       addlog($aksi, $ket);
     } else if ($param1 == 'printSuhuByMonth') {
       //$gc							= $this->md_visilab->getBywhereID(['f.id' => $param2]);
+      // shortcut: cari Yuliannisa dari tabel pengguna karena DB produksi tidak bisa diakses dari lokal; ganti ke pengguna_id tetap jika sudah dipastikan
+      $pengetahui_nisa = $this->db->select('pengguna_id, nama, jabatan, jabatan_visilab')
+        ->from('pengguna')
+        ->like('nama', 'Yuliannisa')
+        ->order_by('is_active', 'DESC')
+        ->order_by('status', 'DESC')
+        ->order_by('pengguna_id', 'DESC')
+        ->limit(1)
+        ->get()
+        ->row();
 
       $dt = [
-        'title_pdf'  => 'laporan_suhu',
-        'object'    => $param1,
-        'month'      => $param2,
+        'title_pdf'       => 'laporan_suhu',
+        'object'          => $param1,
+        'month'           => $param2,
         //'data_stok'	=> $this->md_visilab->getBywhereID(['f.id' => $param2]),
-        'detail_suhu'  => $this->md_visilab->getSuhuByMonth(['b.created_at' => $param2])
+        'detail_suhu'     => $this->md_visilab->getSuhuByMonth(['b.created_at' => $param2]),
+        'pengetahui_nisa' => $pengetahui_nisa
       ];
 
       //load mpdf dan membuat page size 
