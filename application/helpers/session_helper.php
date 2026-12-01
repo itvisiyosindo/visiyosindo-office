@@ -35,6 +35,17 @@ function grantAccessFor($list)
 	}
 	if (!$pass) {
 		if (!is_cli()) {
+			if ($CI->input->is_ajax_request()) {
+				$CI->output
+					->set_status_header(401)
+					->set_content_type('application/json', 'utf-8')
+					->set_output(json_encode(array(
+						'status' => 'error',
+						'msg' => 'Sesi login telah habis. Silakan login ulang.'
+					)))
+					->_display();
+				exit;
+			}
 			redirect(base_url());
 		}
 	}
