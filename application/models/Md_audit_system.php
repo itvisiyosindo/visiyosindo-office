@@ -1101,6 +1101,14 @@ class Md_audit_system extends CI_Model
         $totalItems = 0;
         $filledCount = 0;
         $masterIds = [];
+        $hasNoDetailFields = function ($r) {
+            foreach (['detail_proyek', 'implementasi', 'sasaran_mutu', 'metode_pengukuran', 'indikator_keberhasilan', 'keterangan'] as $f) {
+                if (trim((string)(isset($r[$f]) ? $r[$f] : '')) !== '') {
+                    return false;
+                }
+            }
+            return true;
+        };
 
         foreach ($master as $item) {
             $itemId = $item['id'];
@@ -1188,6 +1196,9 @@ class Md_audit_system extends CI_Model
                 $row['link_dokumen'] = $kinerjaRecords[$itemId]['link_dokumen'];
             }
 
+            // Judul besar tidak punya isian setelah kolom jobdesk; cek master juga agar item 2027+ tidak salah terdeteksi
+            $row['is_section_header'] = $hasNoDetailFields($item) && $hasNoDetailFields($row);
+
             // Filter search jika ada
             if ($search) {
                 $sLower = strtolower($search);
@@ -1249,7 +1260,8 @@ class Md_audit_system extends CI_Model
                     'has_sync_data'          => ($lapCount > 0 || $taskCount > 0),
                     'updated_by_name'        => isset($ov['updated_by_name']) ? $ov['updated_by_name'] : '',
                     'updated_at'             => isset($ov['updated_at']) ? $ov['updated_at'] : '',
-                    'is_custom'              => true
+                    'is_custom'              => true,
+                    'is_section_header'      => false
                 ];
 
                 if ($search) {

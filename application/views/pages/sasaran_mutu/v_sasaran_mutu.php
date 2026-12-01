@@ -496,6 +496,7 @@
 								</tr>
 							<?php else: ?>
 								<?php $no = 1; foreach ($items as $row): ?>
+									<?php $isSectionHeader = !empty($row['is_section_header']); ?>
 									<tr id="row-<?= htmlspecialchars($row['id']) ?>">
 										<td class="text-center font-weight-bold text-muted"><?= $no++ ?></td>
 										<td>
@@ -554,25 +555,29 @@
 											<?php endif; ?>
 										</td>
 										<td class="text-center" id="link_dokumen-<?= htmlspecialchars($row['id']) ?>">
-											<?php if (!empty($row['link_dokumen'])): ?>
-												<div class="d-flex align-items-center justify-content-center" style="gap: 4px;">
-													<a href="<?= htmlspecialchars($row['link_dokumen']) ?>" target="_blank" class="btn btn-xs btn-success font-weight-bold shadow-sm" title="Buka Link Google Drive: <?= htmlspecialchars($row['link_dokumen']) ?>">
-														<i class="fab fa-google-drive mr-1"></i> Buka Bukti
-													</a>
-													<button type="button" class="btn btn-xs btn-light border text-muted" onclick='openQuickDriveModal(<?= json_encode($row) ?>)' title="Ubah Link Drive">
-														<i class="fas fa-pen"></i>
+											<?php if (!$isSectionHeader): ?>
+												<?php if (!empty($row['link_dokumen'])): ?>
+													<div class="d-flex align-items-center justify-content-center" style="gap: 4px;">
+														<a href="<?= htmlspecialchars($row['link_dokumen']) ?>" target="_blank" class="btn btn-xs btn-success font-weight-bold shadow-sm" title="Buka Link Google Drive: <?= htmlspecialchars($row['link_dokumen']) ?>">
+															<i class="fab fa-google-drive mr-1"></i> Buka Bukti
+														</a>
+														<button type="button" class="btn btn-xs btn-light border text-muted" onclick='openQuickDriveModal(<?= json_encode($row) ?>)' title="Ubah Link Drive">
+															<i class="fas fa-pen"></i>
+														</button>
+													</div>
+												<?php else: ?>
+													<button type="button" class="btn btn-xs btn-outline-warning font-weight-bold shadow-sm" onclick='openQuickDriveModal(<?= json_encode($row) ?>)' title="Klik untuk melampirkan link Google Drive bukti pekerjaan">
+														<i class="fab fa-google-drive mr-1"></i> + Input Link Drive
 													</button>
-												</div>
-											<?php else: ?>
-												<button type="button" class="btn btn-xs btn-outline-warning font-weight-bold shadow-sm" onclick='openQuickDriveModal(<?= json_encode($row) ?>)' title="Klik untuk melampirkan link Google Drive bukti pekerjaan">
-													<i class="fab fa-google-drive mr-1"></i> + Input Link Drive
-												</button>
+												<?php endif; ?>
 											<?php endif; ?>
 										</td>
 										<td class="text-center">
-											<button type="button" class="btn btn-xs btn-outline-primary" title="Edit / Input Realisasi & Sasaran" onclick='openEditModal(<?= json_encode($row) ?>)'>
-												<i class="fas fa-edit"></i> Edit
-											</button>
+											<?php if (!$isSectionHeader): ?>
+												<button type="button" class="btn btn-xs btn-outline-primary" title="Edit / Input Realisasi & Sasaran" onclick='openEditModal(<?= json_encode($row) ?>)'>
+													<i class="fas fa-edit"></i> Edit
+												</button>
+											<?php endif; ?>
 										</td>
 									</tr>
 								<?php endforeach; ?>
