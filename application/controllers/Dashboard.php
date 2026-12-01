@@ -151,51 +151,10 @@ class Dashboard extends CI_Controller
             $th[] = $row->jenis_aksi;
             $th[] = $row->keterangan;
             $th[] = '<i class="fa fa-clock-o"></i> ' . date('d-M-Y | H:i', strtotime($row->tgl));
-            if (sessPenggunaId() == 778) {
-                $th[] = '<button class="btn btn-warning btn-xs btn-log-edit" data-id="' . (int)$row->log_id . '" data-aksi="' . htmlspecialchars($row->jenis_aksi) . '" data-ket="' . htmlspecialchars($row->keterangan) . '" data-tgl="' . htmlspecialchars($row->tgl) . '"><i class="fa fa-edit"></i></button> <button class="btn btn-danger btn-xs btn-log-del" data-id="' . (int)$row->log_id . '"><i class="fa fa-trash"></i></button>';
-            }
             $data[] = $th;
         }
         $dt['data'] = $data;
         echo json_encode($dt);
-        die;
-    }
-
-    // CRUD log dashboard: khusus Dimas Chandra Winata (pengguna_id 778), hanya log miliknya sendiri
-    public function log_save()
-    {
-        if (sessPenggunaId() != 778) {
-            show_404();
-        }
-        $id   = (int)$this->input->post('log_id');
-        $data = [
-            'jenis_aksi' => trim($this->input->post('jenis_aksi')),
-            'keterangan' => trim($this->input->post('keterangan')),
-            'tgl'        => trim($this->input->post('tgl')),
-        ];
-        $d = DateTime::createFromFormat('Y-m-d H:i:s', $data['tgl']);
-        if ($data['jenis_aksi'] === '' || $data['keterangan'] === '' || !$d || $d->format('Y-m-d H:i:s') !== $data['tgl']) {
-            echo json_encode(['status' => 'error', 'msg' => 'Aksi, keterangan, dan tanggal (YYYY-MM-DD HH:MM:SS) wajib valid.']);
-            die;
-        }
-        if ($id) {
-            $this->db->where(['log_id' => $id, 'pengguna_id' => 778])->update('log', $data);
-        } else {
-            $data['pengguna_id'] = 778;
-            $data['ip_addr']     = substr($_SERVER['REMOTE_ADDR'] ?? '127.0.0.1', 0, 17);
-            $this->db->insert('log', $data);
-        }
-        echo json_encode(['status' => 'success']);
-        die;
-    }
-
-    public function log_delete()
-    {
-        if (sessPenggunaId() != 778) {
-            show_404();
-        }
-        $this->db->where(['log_id' => (int)$this->input->post('log_id'), 'pengguna_id' => 778])->delete('log');
-        echo json_encode(['status' => 'success']);
         die;
     }
 }

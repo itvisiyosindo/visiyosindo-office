@@ -1721,7 +1721,6 @@
 				</div>
 			</div>
 
-			<?php if (sessPenggunaId() == 778) { ?><button type="button" class="btn btn-primary btn-sm mb-2" id="btn-log-add"><i class="fa fa-plus"></i> Tambah Log</button><?php } ?>
 			<div class="activity-filter-box">
 				<label><i class="fas fa-filter text-primary mr-1"></i> Filter Berdasarkan Bulan:</label>
 				<div class="activity-filter-input-wrap">
@@ -1743,7 +1742,6 @@
 							<th>Aksi</th>
 							<th>Keterangan</th>
 							<th>Tanggal</th>
-							<?php if (sessPenggunaId() == 778) { ?><th>Aksi</th><?php } ?>
 						</tr>
 					</thead>
 				</table>
@@ -2555,30 +2553,9 @@ $('#btn-show-my-sakit').click(function() {
 			columnDefs: [{
 				targets: [0],
 				className: 'text-center'
-			}<?php if (sessPenggunaId() == 778) { ?>, {targets: [5], orderable: false, searchable: false}<?php } ?>]
+			}]
 		})
 
-		<?php if (sessPenggunaId() == 778) { ?>
-		function saveLog(id, aksi, ket, tgl) {
-			aksi = prompt('Aksi:', aksi || '');
-			if (aksi === null) return;
-			ket = prompt('Keterangan:', ket || '');
-			if (ket === null) return;
-			tgl = prompt('Tanggal (YYYY-MM-DD HH:MM:SS):', tgl || '<?= date('Y-m-d H:i:s') ?>');
-			if (tgl === null) return;
-			$.post('dashboard/log_save', {log_id: id, jenis_aksi: aksi, keterangan: ket, tgl: tgl}, function(r) {
-				if (r.status == 'success') table.ajax.reload(null, false); else alert(r.msg);
-			}, 'json');
-		}
-		$('#btn-log-add').click(function() { saveLog(0); });
-		$('#kt_table_1').on('click', '.btn-log-edit', function() {
-			saveLog($(this).data('id'), $(this).data('aksi'), $(this).data('ket'), $(this).data('tgl'));
-		});
-		$('#kt_table_1').on('click', '.btn-log-del', function() {
-			if (!confirm('Hapus log ini?')) return;
-			$.post('dashboard/log_delete', {log_id: $(this).data('id')}, function() { table.ajax.reload(null, false); }, 'json');
-		});
-		<?php } ?>
 		$('#btn-show-terlambat').click(function() {
 			$('.btn-isactive').remove()
 			$('#main-modal-terlambat').modal()
