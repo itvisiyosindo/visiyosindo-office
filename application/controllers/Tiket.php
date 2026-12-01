@@ -206,7 +206,7 @@ class Tiket extends CI_Controller
             //1(non Visilab) ke arifa
             $id_visilab                 = $this->input->post('id_visilab', TRUE) ?: '1';
             $data['id_visilab']            = (int)$id_visilab;
-            $data['id_penerima']           = ($id_visilab == 2) ? 751 : 755; // 2 (Visilab) ke Intan/Rendy, 1 ke Arifa
+            $data['id_penerima']           = ($id_visilab == 2) ? 25 : 755; // 2 (Visilab) ke Rizki Sabtu, 1 ke Arifa
 
             $this->md_tiket->addTiket($data);
             $newTiketId = (int)$this->db->insert_id();

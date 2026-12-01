@@ -10,7 +10,7 @@
 <div class="row">
 	<div class="col">
 		<div class="">
-			<?php if (isAdmin() || sessPenggunaId()==737 || sessPenggunaId()==15 || sessPenggunaId()==72 || sessPenggunaId()==754 || sessPenggunaId()==755 || sessPenggunaId()==757 || sessPenggunaId()==751){ ?>
+			<?php if (isAdmin() || sessPenggunaId()==737 || sessPenggunaId()==15 || sessPenggunaId()==72 || sessPenggunaId()==754 || sessPenggunaId()==755 || sessPenggunaId()==757 || sessPenggunaId()==751 || sessPenggunaId()==25){ ?>
 				<a href="javascript:;" id="btn-show-disposTeknisi-form" class="btn btn-sm btn-success">&nbsp;Dispatch</a>
       <?php } ?>
 				<a href="javascript:;" id="btn-show-logTiket-form" class="btn btn-sm btn-success">&nbsp;Update Tiket</a>
