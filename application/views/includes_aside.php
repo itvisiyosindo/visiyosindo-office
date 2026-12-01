@@ -228,11 +228,6 @@
 								<span>Export Database Customer</span>
 							</a>
 						</li>
-						<?php if (isAdmin() || sessPenggunaId() == 778) { ?>
-						<li class="<?= $this->uri->segment(1) == 'log_dimas' ? 'nav-active' : '' ?>">
-							<a class="nav-link" href="<?= base_url('log_dimas') ?>"><i class="fas fa-book"></i><span>Log Kerja Dimas</span></a>
-						</li>
-						<?php } ?>
 						<li class="<?= $page_name == 'log' || $this->uri->segment(1) == 'log' ? 'nav-active' : '' ?>">
 							<a class="nav-link" href="<?= base_url('log') ?>">
 								<i class="fas fa-list-alt " aria-hidden="true"></i>
