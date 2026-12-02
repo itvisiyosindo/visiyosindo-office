@@ -148,6 +148,18 @@
                         		<td>:&nbsp;<?= date('d-m-Y',strtotime($data_upar[0]->jadwal)); ?> &nbsp; Sampai &nbsp; <?= date('d-m-Y',strtotime($data_upar[0]->jadwal_end)); ?></td>
                         		<td></td>
                         	</tr>
+                        	<tr>
+                        		<td width="2%"></td>
+                        		<td>Teknisi</td>
+                        		<td>:&nbsp;<?= !empty($data_upar[0]->teknisi_nama) ? htmlspecialchars($data_upar[0]->teknisi_nama) : '-' ?></td>
+                        		<td></td>
+                        	</tr>
+                        	<tr>
+                        		<td width="2%"></td>
+                        		<td>Penguji</td>
+                        		<td>:&nbsp;<?= !empty($data_upar[0]->penguji_nama) ? htmlspecialchars($data_upar[0]->penguji_nama) : '-' ?></td>
+                        		<td></td>
+                        	</tr>
                             
                         	<tr>
                         		<td colspan="4"><font color="white">i </font></td>

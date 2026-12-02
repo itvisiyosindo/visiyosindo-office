@@ -16,6 +16,7 @@ class Pengujian extends CI_Controller
         $this->load->model('md_pengujian');
 		    $this->load->model('md_pelanggan');
         $this->load->model('md_pengguna');
+        $this->load->model('Md_visilab_personil');
         $this->load->helper('terbilang_helper');
         $this->load->helper('tanggal_helper');
         $this->load->helper('whatsapp_helper');
@@ -35,6 +36,8 @@ class Pengujian extends CI_Controller
           if ($param2 == 'ukes'){
             $page_data['switch']      	= $this->id_navbar();
 		        $page_data['list_cust']     = $this->md_pelanggan->getByWhere(['p.status' => 1]);
+            $page_data['list_teknisi']  = $this->Md_visilab_personil->getActiveByRole('teknisi');
+            $page_data['list_penguji']  = $this->Md_visilab_personil->getActiveByRole('penguji');
             $page_data['page_name']  	= 'pengujian/v_ukes';
             $page_data['page_title']	= 'Uji Kesesuaian';
             $page_data['page_desc']  	= 'Management Data Uji Kesesuaian';
@@ -42,6 +45,8 @@ class Pengujian extends CI_Controller
           }else if ($param2 == 'upar'){
             $page_data['switch']      	= $this->id_navbar();
 		        $page_data['list_cust']     = $this->md_pelanggan->getByWhere(['p.status' => 1]);
+            $page_data['list_teknisi']  = $this->Md_visilab_personil->getActiveByRole('teknisi');
+            $page_data['list_penguji']  = $this->Md_visilab_personil->getActiveByRole('penguji');
 			      $page_data['page_name']     = 'pengujian/v_upar';
             $page_data['page_title']    = 'Uji Paparan';
             $page_data['page_desc']     = 'Management Data Uji Paparan';
@@ -123,6 +128,7 @@ class Pengujian extends CI_Controller
             $data['link_sph']	      = $this->input->post('link_sph', TRUE);
             $data['id_pengujian']   = 1;
             $data['status']        	= 1;
+            $this->appendPetugasPostData($data);
             $this->md_pengujian->add($data);
             
             
@@ -197,6 +203,7 @@ class Pengujian extends CI_Controller
             $data['link_sph']	      = $this->input->post('link_sph', TRUE);
             $data['id_pengujian']   = 2;
             $data['status']        	= 1;
+            $this->appendPetugasPostData($data);
             $this->md_pengujian->add($data);
             
             $ambilDataPelanggan	= $this->md_pelanggan->getById($data['id_pelanggan']);
@@ -287,6 +294,7 @@ class Pengujian extends CI_Controller
             $data['jadwal']         = date_db_format($this->input->post('jadwal', TRUE));
             $data['jadwal_end']     = date_db_format($this->input->post('jadwal_end', TRUE));
             $data['link_sph']	      = $this->input->post('link_sph', TRUE);
+            $this->appendPetugasPostData($data);
             
            
             $this->md_pengujian->update(['id' => $id], $data);
@@ -661,6 +669,24 @@ class Pengujian extends CI_Controller
 
 
 
+    private function appendPetugasPostData(&$data)
+    {
+        if (!$this->md_pengujian->hasPetugasFields()) {
+            return;
+        }
+        $teknisi = $this->input->post('teknisi_id', TRUE);
+        $penguji = $this->input->post('penguji_id', TRUE);
+        $data['teknisi_id'] = $teknisi ? (int) $teknisi : null;
+        $data['penguji_id'] = $penguji ? (int) $penguji : null;
+    }
+
+    private function formatPetugasCell($row)
+    {
+        $teknisi = !empty($row->teknisi_nama) ? htmlspecialchars($row->teknisi_nama) : '-';
+        $penguji = !empty($row->penguji_nama) ? htmlspecialchars($row->penguji_nama) : '-';
+        return '<small><b>Teknisi:</b> ' . $teknisi . '<br><b>Penguji:</b> ' . $penguji . '</small>';
+    }
+
     public function pagination($param = "", $param2 = "")
     {
         grantAccessFor('all');
@@ -704,6 +730,7 @@ class Pengujian extends CI_Controller
               $th[] = $row->nama_alat;
               $th[] = $row->serial_number;
               $th[] = $row->pengaju;
+              $th[] = $this->formatPetugasCell($row);
               $th[] = $stat_surat;
               $th[] = $li_btn;
               $data[] = $th;
@@ -751,6 +778,7 @@ class Pengujian extends CI_Controller
               $th[] = $row->nama_alat;
               $th[] = $row->serial_number;
               $th[] = $row->pengaju;
+              $th[] = $this->formatPetugasCell($row);
               $th[] = $stat_surat;
               $th[] = $li_btn;
               $data[] = $th;

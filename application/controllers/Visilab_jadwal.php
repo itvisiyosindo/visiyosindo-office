@@ -11,6 +11,7 @@ class Visilab_jadwal extends CI_Controller
         parent::__construct();
         date_default_timezone_set('Asia/Jakarta');
         $this->load->model('Md_visilab_jadwal');
+        $this->load->model('Md_visilab_personil');
         $this->load->model('md_pengguna');
         $this->load->model('md_pelanggan');
         $this->load->helper('url');
@@ -23,12 +24,9 @@ class Visilab_jadwal extends CI_Controller
 
         $page_data['switch'] = 'visilab';
 
-        // load teknisi (pengguna with no_pegawai and active)
-        $this->db->select('pengguna_id, nama, no_pegawai');
-        $this->db->where('is_active', 1);
-        $this->db->where('no_pegawai IS NOT NULL');
-        $this->db->order_by('nama', 'ASC');
-        $page_data['teknisi_list'] = $this->db->get('pengguna')->result();
+        // load teknisi & penguji dari master personil (fallback ke pegawai aktif jika belum diset)
+        $page_data['teknisi_list'] = $this->Md_visilab_personil->getActiveByRole('teknisi');
+        $page_data['penguji_list'] = $this->Md_visilab_personil->getActiveByRole('penguji');
 
         // load pelanggan for lokasi selection
         $this->db->select('id_pelanggan, identitas_pelanggan, alamat');
@@ -73,6 +71,8 @@ class Visilab_jadwal extends CI_Controller
                     'jenis_jadwal' => $e->jenis_jadwal,
                     'teknisi_id' => $e->teknisi_id,
                     'teknisi_nama' => isset($e->teknisi_nama) ? $e->teknisi_nama : '',
+                    'penguji_id' => isset($e->penguji_id) ? $e->penguji_id : '',
+                    'penguji_nama' => isset($e->penguji_nama) ? $e->penguji_nama : '',
                     'lokasi_pelanggan_id' => $e->lokasi_pelanggan_id,
                     'lokasi_pelanggan_nama' => isset($e->lokasi_pelanggan_nama) ? $e->lokasi_pelanggan_nama : '',
                     'wilayah' => $wilayah,
@@ -125,6 +125,7 @@ class Visilab_jadwal extends CI_Controller
         $data = [
             'jenis_jadwal' => $this->input->post('jenis_jadwal'),
             'teknisi_id' => $this->input->post('teknisi_id') ?: null,
+            'penguji_id' => $this->input->post('penguji_id') ?: null,
             'lokasi_pelanggan_id' => $this->input->post('lokasi_pelanggan_id') ?: null,
             'wilayah' => $wilayah,
             'provinsi' => $this->input->post('provinsi'),
@@ -202,6 +203,7 @@ class Visilab_jadwal extends CI_Controller
             'No',
             'Jenis Jadwal',
             'Teknisi',
+            'Penguji',
             'Wilayah',
             'Provinsi',
             'Kab/Kota',
@@ -235,21 +237,22 @@ class Visilab_jadwal extends CI_Controller
             $sheet->setCellValue('A' . $line, $no++);
             $sheet->setCellValue('B' . $line, (string) $row->jenis_jadwal);
             $sheet->setCellValue('C' . $line, isset($row->teknisi_nama) ? (string) $row->teknisi_nama : '');
-            $sheet->setCellValue('D' . $line, $wilayah);
-            $sheet->setCellValue('E' . $line, isset($row->provinsi) ? (string) $row->provinsi : '');
-            $sheet->setCellValue('F' . $line, isset($row->kab_kota) ? (string) $row->kab_kota : '');
-            $sheet->setCellValue('G' . $line, isset($row->lokasi_pelanggan_nama) ? (string) $row->lokasi_pelanggan_nama : '');
-            $sheet->setCellValue('H' . $line, $tanggalMulai);
-            $sheet->setCellValue('I' . $line, $tanggalSelesai);
-            $sheet->setCellValue('J' . $line, isset($row->jam) ? (string) $row->jam : '');
-            $sheet->setCellValue('K' . $line, isset($row->status) ? (string) $row->status : '');
-            $sheet->setCellValue('L' . $line, isset($row->pending_reason) ? (string) $row->pending_reason : '');
-            $sheet->setCellValue('M' . $line, isset($row->lokasi_alamat) ? (string) $row->lokasi_alamat : '');
+            $sheet->setCellValue('D' . $line, isset($row->penguji_nama) ? (string) $row->penguji_nama : '');
+            $sheet->setCellValue('E' . $line, $wilayah);
+            $sheet->setCellValue('F' . $line, isset($row->provinsi) ? (string) $row->provinsi : '');
+            $sheet->setCellValue('G' . $line, isset($row->kab_kota) ? (string) $row->kab_kota : '');
+            $sheet->setCellValue('H' . $line, isset($row->lokasi_pelanggan_nama) ? (string) $row->lokasi_pelanggan_nama : '');
+            $sheet->setCellValue('I' . $line, $tanggalMulai);
+            $sheet->setCellValue('J' . $line, $tanggalSelesai);
+            $sheet->setCellValue('K' . $line, isset($row->jam) ? (string) $row->jam : '');
+            $sheet->setCellValue('L' . $line, isset($row->status) ? (string) $row->status : '');
+            $sheet->setCellValue('M' . $line, isset($row->pending_reason) ? (string) $row->pending_reason : '');
+            $sheet->setCellValue('N' . $line, isset($row->lokasi_alamat) ? (string) $row->lokasi_alamat : '');
 
             $line++;
         }
 
-        foreach (range('A', 'M') as $columnID) {
+        foreach (range('A', 'N') as $columnID) {
             $sheet->getColumnDimension($columnID)->setAutoSize(true);
         }
 
