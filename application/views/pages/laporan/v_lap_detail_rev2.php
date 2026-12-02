@@ -574,10 +574,6 @@ if (!function_exists('lap_limit_text')) {
 						}
 
 						var match = isTargetField(nm, selectedMode);
-						// Fallback: Jika mode adm/both dan elemen memiliki class score-input
-						if (!match && (selectedMode === 'adm' || selectedMode === 'both') && inp.classList.contains('score-input')) {
-							match = true;
-						}
 
 						if (match) {
 							inp.value = nilaiFinal;
@@ -596,7 +592,7 @@ if (!function_exists('lap_limit_text')) {
 					if (window.jQuery) {
 						var $ = window.jQuery;
 						$('input.score-input, input[name*="nilaia"], input[name*="nilaib"], input[name*="nilaipa"], input[name*="nilaipb"]').not('#bulk-nilai-adm-input').not('[name*="catatan"]').filter(function() {
-							return isTargetField(this.name, selectedMode) || $(this).hasClass('score-input');
+							return isTargetField(this.name, selectedMode);
 						}).val(nilaiFinal).trigger('input').trigger('change');
 
 						if (typeof window.recalculateAllScoresAdm === 'function') {
@@ -1643,9 +1639,6 @@ if (!function_exists('lap_limit_text')) {
 			var nm = inp.name || '';
 			// Cek apakah target field cocok, atau input bertipe number dengan class score-input jika mode adm/both
 			var match = isTargetField(nm, selectedMode);
-			if (!match && (selectedMode === 'adm' || selectedMode === 'both') && inp.classList.contains('score-input') && nm.indexOf('catatan') === -1) {
-				match = true;
-			}
 			if (match) {
 				inp.value = nilaiFinal;
 				inp.classList.remove('is-invalid');
@@ -1657,7 +1650,7 @@ if (!function_exists('lap_limit_text')) {
 		// 2. Trigger event input dan change pada jQuery dan DOM native
 		if ($) {
 			$('input.score-input, input[name^="nilaia["], input[name^="nilaipa["], input[name^="nilaib["], input[name^="nilaipb["], input[name^="nilaia"], input[name^="nilaib"]').filter(function() {
-				return isTargetField(this.name, selectedMode) || $(this).hasClass('score-input');
+				return isTargetField(this.name, selectedMode);
 			}).trigger('input').trigger('change');
 
 			if (typeof window.recalculateAllScoresAdm === 'function') {
