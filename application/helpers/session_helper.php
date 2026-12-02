@@ -149,6 +149,12 @@ function sessNama()
 	return $CI->session->userdata('nama');
 }
 
+function isYuliannisa()
+{
+	// shortcut: cek berdasarkan nama sesi karena pengguna_id tidak dapat diverifikasi ke DB produksi dari lokal
+	return stripos((string) sessNama(), 'Yuliannisa') !== false;
+}
+
 function sessTelepon()
 {
 	$CI = get_instance();

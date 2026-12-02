@@ -37,7 +37,7 @@
 									sessPenggunaId() == "757" ||
 									sessPenggunaId() == "765" ||
 									sessPenggunaId() == '770'
-								) { ?>
+								 || isYuliannisa()) { ?>
 									<option value="<?= base_url("dashboard_visilab") ?>">Visilab</option>
 								<?php } ?>
 							

@@ -22,7 +22,7 @@
 								<?php if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || isGa() || sessPenggunaId() == '75' || sessPenggunaId() == '755' || sessPenggunaId() == '754' || sessPenggunaId() == '747') { ?>
 									<option value="<?= base_url('dashboard_marketing') ?>">Marketing</option>
 								<?php } ?>
-								<?php if (isAdmin() || isHrd() || isCRO() || isGa() || sessPenggunaId() == '54' || sessPenggunaId() == '84' || sessPenggunaId() == '75' || sessPenggunaId() == '15' || sessPenggunaId() == '736' || sessPenggunaId() == '754' || sessPenggunaId() == '751' || sessPenggunaId() == '25' || sessPenggunaId() == '757' || sessPenggunaId() == '760' || sessPenggunaId() == '770') { ?>
+								<?php if (isAdmin() || isHrd() || isCRO() || isGa() || sessPenggunaId() == '54' || sessPenggunaId() == '84' || sessPenggunaId() == '75' || sessPenggunaId() == '15' || sessPenggunaId() == '736' || sessPenggunaId() == '754' || sessPenggunaId() == '751' || sessPenggunaId() == '25' || sessPenggunaId() == '757' || sessPenggunaId() == '760' || sessPenggunaId() == '770' || isYuliannisa()) { ?>
 									<option value="<?= base_url('dashboard_visilab') ?>">Visilab</option>
 								<?php } ?>
 							
@@ -240,7 +240,7 @@
 						<ul class="nav nav-children">
 							<li class="<?= $page_name == 'task_proyek/v_task_proyek' ? 'nav-active' : '' ?>">
 								<a class="nav-link" href="<?= base_url('task_proyek') ?>">
-									Task & Proyek Kerja <strong>(★5)</strong>
+									Task & Proyek Kerja <strong>(â˜…5)</strong>
 								</a>
 							</li>
 							<?php

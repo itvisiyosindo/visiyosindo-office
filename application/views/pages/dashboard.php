@@ -1576,6 +1576,11 @@
 						<p class="calendar-subtitle">Pantau agenda jadwal Ukes & Upar dari dashboard utama.</p>
 					</div>
 				</div>
+				<?php if (isAdmin() || isYuliannisa() || in_array((string) sessPenggunaId(), ['54', '84', '75', '15', '736', '754', '751', '25', '757', '765', '770'], true)): ?>
+					<a href="<?= base_url('visilab_jadwal') ?>" class="btn btn-sm btn-primary" style="border-radius: 6px; font-weight: 600;">
+						<i class="fas fa-plus mr-1"></i> Tambah Jadwal
+					</a>
+				<?php endif; ?>
 			</div>
 			<div id="dashboard-visilab-calendar"></div>
 		</div>
