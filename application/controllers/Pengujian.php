@@ -131,10 +131,10 @@ class Pengujian extends CI_Controller
 
             //send notif wa 
             $dataWa = [
-                'idPenerima1' 	=> 751,
+                'idPenerima1' 	=> 75,
                 'idPenerima2' 	=> '',
                 'namaSurat' 	=> 'Permintaan Uji Kesesuaian',
-                'penerima' 	    => '_Intan Kurnia_',
+                'penerima' 	    => '_Mega Ratu_',
                 'perihal' 	    => $data['nama_alat'],
                 'kode' 	        => $kodeFpp
             ];
@@ -368,7 +368,7 @@ class Pengujian extends CI_Controller
                             'namaSurat' 	  => $surat,
                             'urlNotif' 	    => $urlNotif,
                             'penerima' 	    => '_Dirangga Madali_',
-                            'ttd_sebelum1' 	=> 'Intan Kurnia',
+                            'ttd_sebelum1' 	=> ($idPengujian == 1) ? '' : 'Intan Kurnia',
                             'ttd_sebelum2' 	=> 'Mega Ratu',
                             'ttd_sebelum3' 	=> ''
                         ];
@@ -407,7 +407,7 @@ class Pengujian extends CI_Controller
                             'namaSurat' 	  => $surat,
                             'urlNotif' 	    => $urlNotif,
                             'penerima' 	    => '_Meilina Safitri_',
-                            'ttd_sebelum1' 	=> 'Intan Kurnia',
+                            'ttd_sebelum1' 	=> ($idPengujian == 1) ? '' : 'Intan Kurnia',
                             'ttd_sebelum2' 	=> 'Mega Ratu',
                             'ttd_sebelum3' 	=> 'Dirangga Madali'
                         ];
@@ -443,7 +443,7 @@ class Pengujian extends CI_Controller
                             'idPenerima2' 	=> '',
                             'namaSurat' 	  => $surat,
                             'penerima' 	    => '',
-                            'ttd_sebelum1' 	=> 'Intan Kurnia',
+                            'ttd_sebelum1' 	=> ($idPengujian == 1) ? '' : 'Intan Kurnia',
                             'ttd_sebelum2' 	=> 'Mega Ratu',
                             'ttd_sebelum3' 	=> 'Dirangga Madali',
                             'ttd_sebelum4' 	=> 'Meilina Safitri'
@@ -461,7 +461,7 @@ class Pengujian extends CI_Controller
                       'idPenerima2' 	=> '',
                       'namaSurat' 	  => $surat,
                       'penerima' 	    => '',
-                            'ttd_sebelum1' 	=> 'Intan Kurnia',
+                            'ttd_sebelum1' 	=> ($idPengujian == 1) ? '' : 'Intan Kurnia',
                             'ttd_sebelum2' 	=> 'Mega Ratu',
                             'ttd_sebelum3' 	=> 'Dirangga Madali',
                             'ttd_sebelum4' 	=> 'Meilina Safitri'
