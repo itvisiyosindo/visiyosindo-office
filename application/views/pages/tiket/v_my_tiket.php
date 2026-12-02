@@ -60,7 +60,8 @@
 							<option value="">- Pilih Kode Tiket -</option>
 							<?php
 							foreach ($list_kode_akhir as $row) {								
-								echo "<option value='".$row->id_tiket."PengHubunG".$row->pelanggan."PengHubunG".$row->kota."PengHubunG".$row->nama_topik."PengHubunG".$row->subject."PengHubunG".$row->deskripsi."'><a class='pelanggan_link'>" . $row->kode_tiket . "</a></option>";
+								$dlAttr = (!empty($row->waktu_selesai) && $row->waktu_selesai !== '0000-00-00') ? htmlspecialchars($row->waktu_selesai, ENT_QUOTES) : '';
+								echo "<option value='".$row->id_tiket."PengHubunG".$row->pelanggan."PengHubunG".$row->kota."PengHubunG".$row->nama_topik."PengHubunG".$row->subject."PengHubunG".$row->deskripsi."' data-deadline='".$dlAttr."'><a class='pelanggan_link'>" . $row->kode_tiket . "</a></option>";
 							}
 							?>
 						</select>
@@ -490,7 +491,12 @@
 				document.getElementById('tampil_subject').innerHTML = tampil_sub;
 				document.getElementById('tampil_deskripsi').innerHTML = tampil_des;
 				document.getElementById('subject').value = tampil_sub;
-				document.getElementById('id_tiket_7').value = idTiket;				
+				document.getElementById('id_tiket_7').value = idTiket;
+				let selOpt = this.options[this.selectedIndex];
+				let ticketDl = selOpt ? (selOpt.getAttribute('data-deadline') || '') : '';
+				let todayYmd = '<?= date('Y-m-d') ?>';
+				let defaultDl = '<?= date('Y-m-d', strtotime('+2 days')) ?>';
+				document.getElementById('dispos_tgl_deadline').value = (ticketDl && ticketDl >= todayYmd) ? ticketDl : defaultDl;				
 			});
 		});
 

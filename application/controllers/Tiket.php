@@ -197,8 +197,22 @@ class Tiket extends CI_Controller
             $data['status_Visit']          = 1;
             $data['status_surat_dinas']    = 0;
             $data['status_pembiayaan']    = 0;
-            $data['waktu_mulai']           = date_db_format($this->input->post('start', TRUE));
-            $data['waktu_selesai']         = date_db_format($this->input->post('end', TRUE));
+            $tgl_deadline_input = trim((string)$this->input->post('tgl_deadline', TRUE));
+            if ($tgl_deadline_input !== '') {
+                if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl_deadline_input) || !strtotime($tgl_deadline_input)) {
+                    ajaxReturnDie('error', 'Format tanggal deadline tidak valid');
+                }
+                if ($tgl_deadline_input < date('Y-m-d')) {
+                    ajaxReturnDie('error', 'Tanggal deadline tidak boleh kurang dari hari ini');
+                }
+            }
+
+            $waktu_mulai_input   = date_db_format($this->input->post('start', TRUE));
+            $waktu_selesai_input = date_db_format($this->input->post('end', TRUE));
+            $data['waktu_mulai']           = $waktu_mulai_input ?: date('Y-m-d');
+            $data['waktu_selesai']         = $tgl_deadline_input !== ''
+                ? $tgl_deadline_input
+                : ($waktu_selesai_input ?: date('Y-m-d', strtotime('+2 days')));
             $data['log_tiket']    = 1;
             $data['perusahaan']   = 0;
 
