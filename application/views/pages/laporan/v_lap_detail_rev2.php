@@ -679,6 +679,22 @@ if (!function_exists('lap_limit_text')) {
                             $rataAll = ($jumlah_nilai_a > 0 || $jumlah_nilai_b > 0) ? (($nilaiRataLapA + $nilaiRataLap) / (($jumlah_nilai_a > 0 && $jumlah_nilai_b > 0) ? 2 : 1)) : 0;
                         ?>
 
+                        <?php
+                        $_renderUmumNilaiB = function($idx, $val) use ($is_bulk_nilai_hrd_allowed) {
+                            $safe = htmlspecialchars($val);
+                            if (!$is_bulk_nilai_hrd_allowed) {
+                                return $safe;
+                            }
+                            return '<input class="form-control form-control-sm text-center font-weight-bold score-input" type="number" min="60" max="100" step="any" name="nilaib' . $idx . '" value="' . $safe . '" style="border-radius: 6px; border-color: #cbd5e1; max-width: 80px; margin: 0 auto; background-color: #ffffff;">';
+                        };
+                        $_renderUmumCatatanB = function($idx, $val) use ($is_bulk_nilai_hrd_allowed) {
+                            $safe = htmlspecialchars($val);
+                            if (!$is_bulk_nilai_hrd_allowed) {
+                                return $safe;
+                            }
+                            return '<input class="form-control form-control-sm" type="text" name="catatanb' . $idx . '" value="' . $safe . '" style="border-radius: 6px; border-color: #cbd5e1; background-color: #ffffff;">';
+                        };
+                        ?>
                         <tbody>
                           <?php 
                             $no = 1;
@@ -828,9 +844,12 @@ if (!function_exists('lap_limit_text')) {
                                         <?php 
                                         if ($show_point_score) { 
                                                 $nilai_b = isset($nilai_point_map[$row->point]) ? $nilai_point_map[$row->point]->nilai_b : '';
+                                                if ($is_bulk_nilai_hrd_allowed) {
                                         ?>
+                                                <input class="form-control form-control-sm text-center font-weight-bold score-input" type="number" min="60" max="100" step="any" name="nilaib[<?= $row->point ?>]" value="<?= htmlspecialchars($nilai_b) ?>" data-point-b="<?= $row->point ?>" style="border-radius: 6px; border-color: #cbd5e1; max-width: 80px; margin: 0 auto; background-color: #ffffff;">
+                                        <?php   } else { ?>
                                                 <span class="font-weight-bold" style="font-size: 13px; color: #1e293b;" data-point-b="<?= $row->point ?>"><?= htmlspecialchars($nilai_b) ?></span>
-                                        <?php 
+                                        <?php   }
                                         } 
                                         ?>
                                     </td>
@@ -936,6 +955,22 @@ if (!function_exists('lap_limit_text')) {
                                 <th style="width: 135px; text-align: center;">Status & Sanksi SP</th>
                             </tr>
                         </thead>
+                        <?php
+                        $_renderUmumNilaiB = function($idx, $val) use ($is_bulk_nilai_hrd_allowed) {
+                            $safe = htmlspecialchars($val);
+                            if (!$is_bulk_nilai_hrd_allowed) {
+                                return $safe;
+                            }
+                            return '<input class="form-control form-control-sm text-center font-weight-bold score-input" type="number" min="60" max="100" step="any" name="nilaib' . $idx . '" value="' . $safe . '" style="border-radius: 6px; border-color: #cbd5e1; max-width: 80px; margin: 0 auto; background-color: #ffffff;">';
+                        };
+                        $_renderUmumCatatanB = function($idx, $val) use ($is_bulk_nilai_hrd_allowed) {
+                            $safe = htmlspecialchars($val);
+                            if (!$is_bulk_nilai_hrd_allowed) {
+                                return $safe;
+                            }
+                            return '<input class="form-control form-control-sm" type="text" name="catatanb' . $idx . '" value="' . $safe . '" style="border-radius: 6px; border-color: #cbd5e1; background-color: #ffffff;">';
+                        };
+                        ?>
                         <tbody>
                             <?php 
                             $no_ps = 1;
@@ -1190,11 +1225,23 @@ if (!function_exists('lap_limit_text')) {
 	                                <td style="text-align:center;">
 	                                    <input class="form-control form-control-sm text-center font-weight-bold score-input" type="number" min="60" max="100" step="any" name="nilaipa[<?= $id ?>]" value="<?= $row->nilai_a ?>" style="border-radius: 6px; border-color: #cbd5e1; max-width: 80px; margin: 0 auto; background-color: #ffffff;">
 	                                </td>
-	                                <td style="text-align:center; font-weight: 700; color: #1e293b;"><?= $row->nilai_b ?></td>
+	                                <td style="text-align:center; font-weight: 700; color: #1e293b;">
+	                                    <?php if ($is_bulk_nilai_hrd_allowed): ?>
+	                                        <input class="form-control form-control-sm text-center font-weight-bold score-input" type="number" min="60" max="100" step="any" name="nilaipb[<?= $id ?>]" value="<?= htmlspecialchars($row->nilai_b) ?>" style="border-radius: 6px; border-color: #cbd5e1; max-width: 80px; margin: 0 auto; background-color: #ffffff;">
+	                                    <?php else: ?>
+	                                        <?= $row->nilai_b ?>
+	                                    <?php endif; ?>
+	                                </td>
 	                                <td>
 	                                    <input class="form-control form-control-sm" type="text" name="catatanpa[<?= $id ?>]" value="<?= htmlspecialchars($row->catatan_a) ?>" style="border-radius: 6px; border-color: #cbd5e1; background-color: #ffffff;">
 	                                </td>
-	                                <td><?= htmlspecialchars($row->catatan_b) ?></td>
+	                                <td>
+	                                    <?php if ($is_bulk_nilai_hrd_allowed): ?>
+	                                        <input class="form-control form-control-sm" type="text" name="catatanpb[<?= $id ?>]" value="<?= htmlspecialchars($row->catatan_b) ?>" style="border-radius: 6px; border-color: #cbd5e1; background-color: #ffffff;">
+	                                    <?php else: ?>
+	                                        <?= htmlspecialchars($row->catatan_b) ?>
+	                                    <?php endif; ?>
+	                                </td>
 	                            </tr>
 	                        <?php endforeach; ?>
 
@@ -1242,6 +1289,22 @@ if (!function_exists('lap_limit_text')) {
                                 <th style="min-width: 160px; text-align: left;">Catatan B</th>
                             </tr>
                         </thead>
+                        <?php
+                        $_renderUmumNilaiB = function($idx, $val) use ($is_bulk_nilai_hrd_allowed) {
+                            $safe = htmlspecialchars($val);
+                            if (!$is_bulk_nilai_hrd_allowed) {
+                                return $safe;
+                            }
+                            return '<input class="form-control form-control-sm text-center font-weight-bold score-input" type="number" min="60" max="100" step="any" name="nilaib' . $idx . '" value="' . $safe . '" style="border-radius: 6px; border-color: #cbd5e1; max-width: 80px; margin: 0 auto; background-color: #ffffff;">';
+                        };
+                        $_renderUmumCatatanB = function($idx, $val) use ($is_bulk_nilai_hrd_allowed) {
+                            $safe = htmlspecialchars($val);
+                            if (!$is_bulk_nilai_hrd_allowed) {
+                                return $safe;
+                            }
+                            return '<input class="form-control form-control-sm" type="text" name="catatanb' . $idx . '" value="' . $safe . '" style="border-radius: 6px; border-color: #cbd5e1; background-color: #ffffff;">';
+                        };
+                        ?>
                         <tbody>
                             <tr>
 								<td style="text-align:center; font-weight: 600; color: #475569;">1</td>
@@ -1253,11 +1316,11 @@ if (!function_exists('lap_limit_text')) {
 								<td style="text-align:center;">
                                     <input class="form-control form-control-sm text-center font-weight-bold score-input" type="number" min="60" max="100" step="any" name="nilaia1" value="<?= htmlspecialchars($penilaian_umum->nilaia1) ?>" style="border-radius: 6px; border-color: #cbd5e1; max-width: 80px; margin: 0 auto; background-color: #ffffff;">
                                 </td>
-								<td style="text-align:center; font-weight: 700; color: #1e293b;"><?= htmlspecialchars($penilaian_umum->nilaib1) ?></td>
+								<td style="text-align:center; font-weight: 700; color: #1e293b;"><?= $_renderUmumNilaiB(1, $penilaian_umum->nilaib1) ?></td>
 								<td>
                                     <input class="form-control form-control-sm" type="text" name="catatana1" value="<?= htmlspecialchars($penilaian_umum->catatana1) ?>" style="border-radius: 6px; border-color: #cbd5e1; background-color: #ffffff;">
                                 </td>
-								<td><?= htmlspecialchars($penilaian_umum->catatanb1) ?></td>
+								<td><?= $_renderUmumCatatanB(1, $penilaian_umum->catatanb1) ?></td>
 							</tr>
 							<tr>
 								<td style="text-align:center; font-weight: 600; color: #475569;">2</td>
@@ -1272,11 +1335,11 @@ if (!function_exists('lap_limit_text')) {
 								<td style="text-align:center;">
                                     <input class="form-control form-control-sm text-center font-weight-bold score-input" type="number" min="60" max="100" step="any" name="nilaia2" value="<?= htmlspecialchars($penilaian_umum->nilaia2) ?>" style="border-radius: 6px; border-color: #cbd5e1; max-width: 80px; margin: 0 auto; background-color: #ffffff;">
                                 </td>
-								<td style="text-align:center; font-weight: 700; color: #1e293b;"><?= htmlspecialchars($penilaian_umum->nilaib2) ?></td>
+								<td style="text-align:center; font-weight: 700; color: #1e293b;"><?= $_renderUmumNilaiB(2, $penilaian_umum->nilaib2) ?></td>
 								<td>
                                     <input class="form-control form-control-sm" type="text" name="catatana2" value="<?= htmlspecialchars($penilaian_umum->catatana2) ?>" style="border-radius: 6px; border-color: #cbd5e1; background-color: #ffffff;">
                                 </td>
-								<td><?= htmlspecialchars($penilaian_umum->catatanb2) ?></td>
+								<td><?= $_renderUmumCatatanB(2, $penilaian_umum->catatanb2) ?></td>
 							</tr>
 							<tr>
 								<td style="text-align:center; font-weight: 600; color: #475569;">3</td>
@@ -1289,11 +1352,11 @@ if (!function_exists('lap_limit_text')) {
 								<td style="text-align:center;">
                                     <input class="form-control form-control-sm text-center font-weight-bold score-input" type="number" min="60" max="100" step="any" name="nilaia3" value="<?= htmlspecialchars($penilaian_umum->nilaia3) ?>" style="border-radius: 6px; border-color: #cbd5e1; max-width: 80px; margin: 0 auto; background-color: #ffffff;">
                                 </td>
-								<td style="text-align:center; font-weight: 700; color: #1e293b;"><?= htmlspecialchars($penilaian_umum->nilaib3) ?></td>
+								<td style="text-align:center; font-weight: 700; color: #1e293b;"><?= $_renderUmumNilaiB(3, $penilaian_umum->nilaib3) ?></td>
 								<td>
                                     <input class="form-control form-control-sm" type="text" name="catatana3" value="<?= htmlspecialchars($penilaian_umum->catatana3) ?>" style="border-radius: 6px; border-color: #cbd5e1; background-color: #ffffff;">
                                 </td>
-								<td><?= htmlspecialchars($penilaian_umum->catatanb3) ?></td>
+								<td><?= $_renderUmumCatatanB(3, $penilaian_umum->catatanb3) ?></td>
 							</tr>
 							<tr>
 								<td style="text-align:center; font-weight: 600; color: #475569;">4</td>
@@ -1308,11 +1371,11 @@ if (!function_exists('lap_limit_text')) {
 								<td style="text-align:center;">
                                     <input class="form-control form-control-sm text-center font-weight-bold score-input" type="number" min="60" max="100" step="any" name="nilaia4" value="<?= htmlspecialchars($penilaian_umum->nilaia4) ?>" style="border-radius: 6px; border-color: #cbd5e1; max-width: 80px; margin: 0 auto; background-color: #ffffff;">
                                 </td>
-								<td style="text-align:center; font-weight: 700; color: #1e293b;"><?= htmlspecialchars($penilaian_umum->nilaib4) ?></td>
+								<td style="text-align:center; font-weight: 700; color: #1e293b;"><?= $_renderUmumNilaiB(4, $penilaian_umum->nilaib4) ?></td>
 								<td>
                                     <input class="form-control form-control-sm" type="text" name="catatana4" value="<?= htmlspecialchars($penilaian_umum->catatana4) ?>" style="border-radius: 6px; border-color: #cbd5e1; background-color: #ffffff;">
                                 </td>
-								<td><?= htmlspecialchars($penilaian_umum->catatanb4) ?></td>
+								<td><?= $_renderUmumCatatanB(4, $penilaian_umum->catatanb4) ?></td>
 							</tr>
 							<tr>
 								<td style="text-align:center; font-weight: 600; color: #475569;">5</td>
@@ -1325,11 +1388,11 @@ if (!function_exists('lap_limit_text')) {
 								<td style="text-align:center;">
                                     <input class="form-control form-control-sm text-center font-weight-bold score-input" type="number" min="60" max="100" step="any" name="nilaia5" value="<?= htmlspecialchars($penilaian_umum->nilaia5) ?>" style="border-radius: 6px; border-color: #cbd5e1; max-width: 80px; margin: 0 auto; background-color: #ffffff;">
                                 </td>
-								<td style="text-align:center; font-weight: 700; color: #1e293b;"><?= htmlspecialchars($penilaian_umum->nilaib5) ?></td>
+								<td style="text-align:center; font-weight: 700; color: #1e293b;"><?= $_renderUmumNilaiB(5, $penilaian_umum->nilaib5) ?></td>
 								<td>
                                     <input class="form-control form-control-sm" type="text" name="catatana5" value="<?= htmlspecialchars($penilaian_umum->catatana5) ?>" style="border-radius: 6px; border-color: #cbd5e1; background-color: #ffffff;">
                                 </td>
-								<td><?= htmlspecialchars($penilaian_umum->catatanb5) ?></td>
+								<td><?= $_renderUmumCatatanB(5, $penilaian_umum->catatanb5) ?></td>
 							</tr>
 							<?php
 								$sum_a = 0; $cnt_a = 0;
@@ -1670,8 +1733,9 @@ if (!function_exists('lap_limit_text')) {
 						if (pt) {
 							var $txtB = $('[data-point-b="' + pt + '"]');
 							var vB = null;
-							if ($txtB.length && $txtB.text().trim() !== '' && !isNaN(parseFloat($txtB.text().trim()))) {
-								vB = parseFloat($txtB.text().trim());
+							var rawB = $txtB.length ? ($txtB.is('input') ? $txtB.val() : $txtB.text()) : '';
+							if (rawB !== undefined && rawB !== null && rawB.toString().trim() !== '' && !isNaN(parseFloat(rawB.toString().trim()))) {
+								vB = parseFloat(rawB.toString().trim());
 							}
 							var $totEl = $('[data-point-total="' + pt + '"]');
 							if ($totEl.length) {
@@ -1687,11 +1751,27 @@ if (!function_exists('lap_limit_text')) {
 							}
 						}
 					});
+					var $lapBInputs = $('input[name^="nilaib["]');
 					var avgLapB = parseFloat('<?= $nilaiRataLap ?>') || 0;
+					if ($lapBInputs.length) {
+						var sumLapB = 0, countLapB = 0;
+						$lapBInputs.each(function() {
+							var raw = $(this).val();
+							if (typeof raw !== 'undefined' && raw !== null && raw.toString().trim() !== '') {
+								var v = parseFloat(raw);
+								if (!isNaN(v) && v >= 60 && v <= 100) {
+									sumLapB += v;
+									countLapB++;
+								}
+							}
+						});
+						avgLapB = (countLapB > 0) ? (sumLapB / countLapB) : 0;
+					}
 					var avgLapA = (countLapA > 0) ? (sumLapA / countLapA) : 0;
 					var avgLapAll = (avgLapA > 0 && avgLapB > 0) ? ((avgLapA + avgLapB) / 2) : (avgLapA > 0 ? avgLapA : avgLapB);
 
 					$('#val-rata-lap-a').text(avgLapA.toFixed(2));
+					$('#val-rata-lap-b').text(avgLapB.toFixed(2));
 					$('#val-rata-lap-all').text(avgLapAll.toFixed(2));
 					$('#card-sum-lap').text(avgLapAll.toFixed(2));
 
@@ -1707,11 +1787,26 @@ if (!function_exists('lap_limit_text')) {
 							}
 						}
 					});
+					var $paBInputs = $('input[name^="nilaipb["]');
 					var avgPaB = parseFloat('<?= isset($nilaiRataB) ? $nilaiRataB : 0 ?>') || 0;
+					if ($paBInputs.length) {
+						var sumPaB = 0;
+						$paBInputs.each(function() {
+							var raw = $(this).val();
+							if (typeof raw !== 'undefined' && raw !== null && raw.toString().trim() !== '') {
+								var v = parseFloat(raw);
+								if (!isNaN(v) && v >= 60 && v <= 100) {
+									sumPaB += v;
+								}
+							}
+						});
+						avgPaB = (totalRowsPa > 0) ? (sumPaB / totalRowsPa) : 0;
+					}
 					var avgPaA = (totalRowsPa > 0) ? (sumPaA / totalRowsPa) : 0;
 					var avgPaTotal = (totalRowsPa > 0) ? ((avgPaA + avgPaB) / 2) : 0;
 
 					$('#val-rata-pa-a').text(avgPaA.toFixed(2));
+					$('#val-rata-pa-b').text(avgPaB.toFixed(2));
 					$('#val-rata-pa-total').text('Total Rata-rata: ' + avgPaTotal.toFixed(2));
 					$('#card-sum-pencapaian').text(avgPaTotal.toFixed(2));
 
@@ -1723,9 +1818,17 @@ if (!function_exists('lap_limit_text')) {
 					}
 					var avgUmumA = sumUmumA / 5;
 					var avgUmumB = parseFloat('<?= isset($nilaiRatab) ? $nilaiRatab : 0 ?>') || 0;
+					if ($('input[name="nilaib1"]').length) {
+						var sumUmumB = 0;
+						for (var j = 1; j <= 5; j++) {
+							sumUmumB += parseFloat($('input[name="nilaib' + j + '"]').val()) || 0;
+						}
+						avgUmumB = sumUmumB / 5;
+					}
 					var avgUmumTotal = (avgUmumA + avgUmumB) / 2;
 
 					$('#val-rata-umum-a').text(avgUmumA.toFixed(2));
+					$('#val-rata-umum-b').text(avgUmumB.toFixed(2));
 					$('#val-rata-umum-total').text('Total Rata-rata: ' + avgUmumTotal.toFixed(2));
 					$('#card-sum-umum').text(avgUmumTotal.toFixed(2));
 
