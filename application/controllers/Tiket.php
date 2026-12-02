@@ -221,6 +221,18 @@ class Tiket extends CI_Controller
 
             $this->md_tiket->addUpdateTiket($data1);
 
+            try {
+                $this->load->model('Md_asset_passport');
+                $this->Md_asset_passport->sync_task_from_tiket(
+                    $newTiketId,
+                    $data['id_penerima'],
+                    [],
+                    sessPenggunaId(),
+                    !empty($data['waktu_selesai']) ? $data['waktu_selesai'] : null
+                );
+            } catch (\Throwable $e) {
+                log_message('error', 'Gagal sync task Tiket::add: ' . $e->getMessage());
+            }
 
             $dataTiket = [
                 'idPenerima' => $data['id_penerima'],
@@ -425,6 +437,7 @@ class Tiket extends CI_Controller
                 $this->load->model('Md_asset_passport');
                 $this->Md_asset_passport->sync_task_status_from_tiket($id_tiket);
             } catch (\Throwable $e) {
+                log_message('error', 'Gagal sync task Tiket::disposTeknisi: ' . $e->getMessage());
             }
             addLog('Memperbaharui Tiket', 'Mengubah status tiket "' . $datalog2[0]->subject . '" menjadi "' . $status_tiket . '"');
             ajaxReturnDie('success', 'Status Tiket Berhasil Diubah', TRUE);
@@ -519,6 +532,7 @@ class Tiket extends CI_Controller
                 $this->load->model('Md_asset_passport');
                 $this->Md_asset_passport->sync_task_status_from_tiket($id_tiket);
             } catch (\Throwable $e) {
+                log_message('error', 'Gagal sync task Tiket::disposTeknisi: ' . $e->getMessage());
             }
 
             addLog('Memperbaharui Tiket', 'Memperbaharui data Tiket ' . $data['subject']);
@@ -687,6 +701,7 @@ class Tiket extends CI_Controller
                 $picSupportArr = is_array($this->input->post('pic_support', TRUE)) ? $this->input->post('pic_support', TRUE) : [];
                 $this->Md_asset_passport->sync_task_from_tiket($id_tiket, $penerima, $picSupportArr, sessPenggunaId(), $tgl_deadline !== '' ? $tgl_deadline : null);
             } catch (\Throwable $e) {
+                log_message('error', 'Gagal sync task Tiket::disposTeknisi: ' . $e->getMessage());
             }
             /** LOG */
             addLog('Menambah Tiket', 'Menambah Tiket ' . $kodeTiket);
@@ -816,6 +831,7 @@ class Tiket extends CI_Controller
                 $this->load->model('Md_asset_passport');
                 $this->Md_asset_passport->sync_task_status_from_tiket($id_tiket);
             } catch (\Throwable $e) {
+                log_message('error', 'Gagal sync task Tiket::disposTeknisi: ' . $e->getMessage());
             }
 
             addLog('Memperbaharui Tiket', 'Mengirim Laporan Akhir untuk Tiket ' . $datalog2[0]->kode_tiket);
