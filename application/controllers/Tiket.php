@@ -572,6 +572,17 @@ class Tiket extends CI_Controller
             $id_tiket    = $this->input->post('id_tiket_7');
             $penerima = $this->input->post('id_penerima', TRUE);
             $subject = $this->input->post('subject');
+            $tgl_deadline = trim((string)$this->input->post('tgl_deadline', TRUE));
+
+            if ($tgl_deadline !== '') {
+                if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl_deadline) || !strtotime($tgl_deadline)) {
+                    ajaxReturnDie('error', 'Format tanggal deadline tidak valid.', FALSE);
+                }
+                if ($tgl_deadline < date('Y-m-d')) {
+                    ajaxReturnDie('error', 'Tanggal deadline tidak boleh kurang dari hari ini.', FALSE);
+                }
+                $up_visit['waktu_selesai'] = $tgl_deadline;
+            }
 
             $up_visit['id_penerima']            = $penerima;
             $this->md_tiket->updateTiket($id_tiket, $up_visit);
@@ -674,7 +685,7 @@ class Tiket extends CI_Controller
             try {
                 $this->load->model('Md_asset_passport');
                 $picSupportArr = is_array($this->input->post('pic_support', TRUE)) ? $this->input->post('pic_support', TRUE) : [];
-                $this->Md_asset_passport->sync_task_from_tiket($id_tiket, $penerima, $picSupportArr, sessPenggunaId());
+                $this->Md_asset_passport->sync_task_from_tiket($id_tiket, $penerima, $picSupportArr, sessPenggunaId(), $tgl_deadline !== '' ? $tgl_deadline : null);
             } catch (\Throwable $e) {
             }
             /** LOG */

@@ -108,6 +108,12 @@
 							?>
 						</select>
 					</div>
+
+					<div class="form-group">
+						<label for="dispos_tgl_deadline" class="form-control-label">Deadline Pengerjaan <span class="text-danger">*</span> :</label>
+						<input type="date" class="form-control" name="tgl_deadline" id="dispos_tgl_deadline" min="<?= date('Y-m-d') ?>" value="<?= date('Y-m-d', strtotime('+2 days')) ?>" required>
+						<small class="text-muted">Otomatis dipakai sebagai deadline Task Teknisi (minimal hari ini).</small>
+					</div>
 					
 				</div>
 			</div>
@@ -407,6 +413,7 @@
 
 		$('#btn-show-disposTeknisi-form').click(function() {
 			$('.form-control').val(null)
+			$('#dispos_tgl_deadline').val('<?= date('Y-m-d', strtotime('+2 days')) ?>')
 			$('.btn-isactive').remove()
 			var object = 'tiket'
 			$('#dispos-modal #disposTeknisi-form').attr('action', 'tiket/update/disposTeknisi')
