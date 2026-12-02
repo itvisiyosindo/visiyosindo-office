@@ -2919,8 +2919,7 @@ $namaBulanList = [
                                 </h4>
                                 <div class="d-flex align-items-center flex-wrap mt-2" style="gap: 6px;">
                                     <span class="tp-lb-chip"><i class="fas fa-sitemap"></i> Bobot Dinamis per Divisi (10 Divisi)</span>
-                                    <span class="tp-lb-chip">Task Proyek</span>
-                                    <span class="tp-lb-chip">Laporan</span>
+                                    <span class="tp-lb-chip">Task &amp; Laporan</span>
                                     <span class="tp-lb-chip">Product Knowledge</span>
                                     <span class="tp-lb-chip">Absensi <small style="opacity:.85;">(Telat -poin)</small></span>
                                     <span class="tp-lb-chip">Evaluasi Smt</span>
@@ -3102,13 +3101,9 @@ $namaBulanList = [
                                         <th class="text-center align-middle" style="min-width: 78px;">Rank</th>
                                         <th class="align-middle" style="min-width: 190px;">Nama Karyawan</th>
                                         <th class="align-middle" style="min-width: 155px;">Jabatan &amp; Divisi</th>
-                                        <th class="text-center align-middle" style="min-width: 115px;">
-                                            <div>Task Proyek</div>
-                                            <small class="badge badge-primary" style="font-size: 9.5px;">Per Divisi</small>
-                                        </th>
-                                        <th class="text-center align-middle" style="min-width: 115px;">
-                                            <div>Laporan</div>
-                                            <small class="badge badge-info" style="font-size: 9.5px;">Per Divisi</small>
+                                        <th class="text-center align-middle" style="min-width: 155px;">
+                                            <div>Task &amp; Laporan</div>
+                                            <small class="badge badge-primary" style="font-size: 9.5px;">Gabungan per Divisi</small>
                                         </th>
                                         <th class="text-center align-middle" style="min-width: 135px;">
                                             <div>Product Knowledge</div>
@@ -3167,12 +3162,11 @@ $namaBulanList = [
                                             <td class="align-middle">
                                                 <?php
                                                     $wDiv = isset($lb->bobot_divisi) && is_array($lb->bobot_divisi) ? $lb->bobot_divisi : [];
-                                                    $wTaskPct = isset($wDiv['task']) ? (int)round($wDiv['task'] * 100) : 0;
-                                                    $wLapPct  = isset($wDiv['lap'])  ? (int)round($wDiv['lap']  * 100) : 0;
-                                                    $wPkPct   = isset($wDiv['pk'])   ? (int)round($wDiv['pk']   * 100) : 0;
-                                                    $wAbsPct  = isset($wDiv['abs'])  ? (int)round($wDiv['abs']  * 100) : 0;
-                                                    $wSpPct   = isset($wDiv['sp'])   ? (int)round($wDiv['sp']   * 100) : 5;
-                                                    $wEvalPct = isset($wDiv['eval']) ? (int)round($wDiv['eval'] * 100) : 0;
+                                                    $wTaskLapPct = isset($wDiv['task_lap']) ? (int)round($wDiv['task_lap'] * 100) : 0;
+                                                    $wPkPct      = isset($wDiv['pk'])       ? (int)round($wDiv['pk']       * 100) : 0;
+                                                    $wAbsPct     = isset($wDiv['abs'])      ? (int)round($wDiv['abs']      * 100) : 0;
+                                                    $wSpPct      = isset($wDiv['sp'])       ? (int)round($wDiv['sp']       * 100) : 5;
+                                                    $wEvalPct    = isset($wDiv['eval'])     ? (int)round($wDiv['eval']     * 100) : 0;
                                                 ?>
                                                 <div class="text-secondary" style="font-size: 12.5px;"><?= htmlspecialchars($lb->jabatan ?: '-') ?></div>
                                                 <span class="badge badge-light border text-primary mt-1" style="font-size: 10px; border-radius: 999px;" title="<?= htmlspecialchars((string)($lb->komposisi ?? '')) ?>">
@@ -3180,31 +3174,30 @@ $namaBulanList = [
                                                 </span>
                                             </td>
                                             <td class="text-center align-middle">
-                                                <?php if (!empty($lb->is_exempt_task)): ?>
+                                                <?php if (!empty($lb->is_exempt_task_lap)): ?>
                                                     <span class="badge badge-light text-danger px-2 py-1" style="border: 1px dashed #fca5a5; background: #fef2f2; font-size: 10.5px; border-radius: 999px;">Tidak Dinilai</span>
-                                                <?php elseif ($lb->skor_task !== null): ?>
-                                                    <div class="font-weight-bold" style="font-size: 14px; color: #1e293b;"><?= number_format($lb->skor_task, 1) ?></div>
-                                                    <div class="tp-lb-bar-track"><div class="tp-lb-bar-fill" style="width:<?= min(100, (float)$lb->skor_task) ?>%; background:#2563eb;"></div></div>
-                                                    <div class="small text-muted" style="font-size: 10px;">
-                                                        <i class="fas fa-star text-warning"></i> <?= number_format($lb->avg_bintang, 2) ?> (<?= $selesai ?>) &bull; <strong><?= $wTaskPct ?>%</strong>
+                                                <?php elseif ($lb->skor_task_lap !== null): ?>
+                                                    <div class="font-weight-bold" style="font-size: 14px; color: #1e293b;"><?= number_format($lb->skor_task_lap, 1) ?></div>
+                                                    <div class="tp-lb-bar-track"><div class="tp-lb-bar-fill" style="width:<?= min(100, (float)$lb->skor_task_lap) ?>%; background:#2563eb;"></div></div>
+                                                    <div class="small text-muted" style="font-size: 9.8px; line-height: 1.3;">
+                                                        <?php if ($lb->skor_task !== null): ?>
+                                                            <i class="fas fa-star text-warning"></i> <?= number_format($lb->skor_task, 1) ?> (<?= $selesai ?>)
+                                                        <?php else: ?>
+                                                            Task: -
+                                                        <?php endif; ?>
+                                                        <?php if (empty($lb->is_exempt_lap)): ?>
+                                                            &bull;
+                                                            <?php if ($lb->skor_lap !== null): ?>
+                                                                Lap: <?= number_format($lb->skor_lap, 1) ?>
+                                                            <?php else: ?>
+                                                                Lap: -
+                                                            <?php endif; ?>
+                                                        <?php endif; ?>
+                                                        &bull; <strong><?= $wTaskLapPct ?>%</strong>
                                                     </div>
                                                 <?php else: ?>
-                                                    <span class="text-muted small">Belum ada task</span>
-                                                    <div class="small text-muted" style="font-size: 9.5px;">Bobot <?= $wTaskPct ?>%</div>
-                                                <?php endif; ?>
-                                            </td>
-                                            <td class="text-center align-middle">
-                                                <?php if (!empty($lb->is_exempt_lap)): ?>
-                                                    <span class="badge badge-light text-danger px-2 py-1" style="border: 1px dashed #fca5a5; background: #fef2f2; font-size: 10.5px; border-radius: 999px;">Tidak Dinilai</span>
-                                                <?php elseif ($lb->skor_lap !== null): ?>
-                                                    <div class="font-weight-bold" style="font-size: 14px; color: #0284c7;"><?= number_format($lb->skor_lap, 1) ?></div>
-                                                    <div class="tp-lb-bar-track"><div class="tp-lb-bar-fill" style="width:<?= min(100, (float)$lb->skor_lap) ?>%; background:#0ea5e9;"></div></div>
-                                                    <div class="small text-muted" style="font-size: 10px;">
-                                                        Poin: <?= number_format($lb->total_poin_laporan, 0) ?> &bull; <strong><?= $wLapPct ?>%</strong>
-                                                    </div>
-                                                <?php else: ?>
-                                                    <span class="text-muted small">Belum dinilai</span>
-                                                    <div class="small text-muted" style="font-size: 9.5px;">Bobot <?= $wLapPct ?>%</div>
+                                                    <span class="text-muted small">Belum ada nilai</span>
+                                                    <div class="small text-muted" style="font-size: 9.5px;">Bobot <?= $wTaskLapPct ?>%</div>
                                                 <?php endif; ?>
                                             </td>
                                             <td class="text-center align-middle">
@@ -4082,8 +4075,7 @@ $namaBulanList = [
                                 <thead class="bg-light text-dark font-weight-bold">
                                     <tr>
                                         <th class="text-left">Divisi</th>
-                                        <th>Task Proyek</th>
-                                        <th>Laporan</th>
+                                        <th>Task &amp; Laporan</th>
                                         <th>Product Knowledge</th>
                                         <th>Absensi</th>
                                         <th>SP</th>
@@ -4094,7 +4086,7 @@ $namaBulanList = [
                                     <?php foreach (($divisionWeightMatrix ?? []) as $dName => $dw): ?>
                                     <tr>
                                         <td class="text-left font-weight-bold"><?= htmlspecialchars($dName) ?></td>
-                                        <?php foreach (['task', 'lap', 'pk', 'abs', 'sp', 'eval'] as $kCol):
+                                        <?php foreach (['task_lap', 'pk', 'abs', 'sp', 'eval'] as $kCol):
                                             $pctVal = isset($dw[$kCol]) ? (int)round($dw[$kCol] * 100) : 0;
                                         ?>
                                             <?php if ($pctVal <= 0): ?>
@@ -4109,7 +4101,7 @@ $namaBulanList = [
                             </table>
                         </div>
                         <div class="small text-muted">
-                            <strong>Catatan:</strong> Sel merah (&mdash;) tidak dinilai pada divisi tersebut. Divisi <strong>Support</strong> mencakup Aplicant, IT, CRO, Digital Marketing (Febi), Content Creator (Aqsa), dan Regulatory.
+                            <strong>Catatan:</strong> Bobot <strong>Task Proyek &amp; Laporan Mingguan</strong> disatukan menjadi 1 pilar (rata-rata keduanya bila keduanya tersedia, atau menggunakan komponen yang ada). Sel merah (&mdash;) tidak dinilai pada divisi tersebut. Divisi <strong>Support</strong> mencakup Aplicant, IT, CRO, Digital Marketing (Febi), Content Creator (Aqsa), dan Regulatory.
                         </div>
                     </div>
                 </div>

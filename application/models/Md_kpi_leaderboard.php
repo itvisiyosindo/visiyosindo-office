@@ -8,21 +8,21 @@ defined('BASEPATH') or exit('No direct script access allowed');
 class Md_kpi_leaderboard extends CI_Model
 {
     /**
-     * Matriks bobot pilar KPI per divisi (total 100% per divisi; 0.00 = tidak dinilai / merah).
+     * Matriks bobot pilar KPI per divisi (Task Proyek & Laporan Mingguan disatukan; total 100% per divisi; 0.00 = tidak dinilai / merah).
      */
     public function getDivisionWeightMatrix()
     {
         return [
-            'Akunting'  => ['task' => 0.20, 'lap' => 0.35, 'pk' => 0.10, 'abs' => 0.10, 'sp' => 0.05, 'eval' => 0.20],
-            'Warehouse' => ['task' => 0.35, 'lap' => 0.15, 'pk' => 0.10, 'abs' => 0.20, 'sp' => 0.05, 'eval' => 0.15],
-            'Visilab'   => ['task' => 0.20, 'lap' => 0.20, 'pk' => 0.15, 'abs' => 0.10, 'sp' => 0.05, 'eval' => 0.30],
-            'Teknisi'   => ['task' => 0.25, 'lap' => 0.10, 'pk' => 0.35, 'abs' => 0.10, 'sp' => 0.05, 'eval' => 0.15],
-            'Support'   => ['task' => 0.20, 'lap' => 0.20, 'pk' => 0.20, 'abs' => 0.10, 'sp' => 0.05, 'eval' => 0.25],
-            'SGM'       => ['task' => 0.25, 'lap' => 0.20, 'pk' => 0.15, 'abs' => 0.10, 'sp' => 0.05, 'eval' => 0.25],
-            'Marketing' => ['task' => 0.25, 'lap' => 0.20, 'pk' => 0.20, 'abs' => 0.10, 'sp' => 0.05, 'eval' => 0.20],
-            'HRGA'      => ['task' => 0.30, 'lap' => 0.25, 'pk' => 0.00, 'abs' => 0.15, 'sp' => 0.05, 'eval' => 0.25],
-            'Helper'    => ['task' => 0.50, 'lap' => 0.00, 'pk' => 0.10, 'abs' => 0.20, 'sp' => 0.05, 'eval' => 0.15],
-            'Security'  => ['task' => 0.00, 'lap' => 0.00, 'pk' => 0.00, 'abs' => 0.50, 'sp' => 0.05, 'eval' => 0.45],
+            'Akunting'  => ['task_lap' => 0.55, 'pk' => 0.10, 'abs' => 0.10, 'sp' => 0.05, 'eval' => 0.20],
+            'Warehouse' => ['task_lap' => 0.50, 'pk' => 0.10, 'abs' => 0.20, 'sp' => 0.05, 'eval' => 0.15],
+            'Visilab'   => ['task_lap' => 0.40, 'pk' => 0.15, 'abs' => 0.10, 'sp' => 0.05, 'eval' => 0.30],
+            'Teknisi'   => ['task_lap' => 0.35, 'pk' => 0.35, 'abs' => 0.10, 'sp' => 0.05, 'eval' => 0.15],
+            'Support'   => ['task_lap' => 0.40, 'pk' => 0.20, 'abs' => 0.10, 'sp' => 0.05, 'eval' => 0.25],
+            'SGM'       => ['task_lap' => 0.45, 'pk' => 0.15, 'abs' => 0.10, 'sp' => 0.05, 'eval' => 0.25],
+            'Marketing' => ['task_lap' => 0.45, 'pk' => 0.20, 'abs' => 0.10, 'sp' => 0.05, 'eval' => 0.20],
+            'HRGA'      => ['task_lap' => 0.55, 'pk' => 0.00, 'abs' => 0.15, 'sp' => 0.05, 'eval' => 0.25],
+            'Helper'    => ['task_lap' => 0.50, 'pk' => 0.10, 'abs' => 0.20, 'sp' => 0.05, 'eval' => 0.15],
+            'Security'  => ['task_lap' => 0.00, 'pk' => 0.00, 'abs' => 0.50, 'sp' => 0.05, 'eval' => 0.45],
         ];
     }
 
@@ -502,25 +502,29 @@ class Md_kpi_leaderboard extends CI_Model
         // 1. MODUL PO MASUK (po_masuk) - Tahap CRO, ACC, Pajak, GM
         // ---------------------------------------------------------
         if ($this->db->table_exists('po_masuk')) {
+            $hasVisFlowCol = $this->db->field_exists('is_proses_visilab', 'po_masuk');
+            $visColSql     = $hasVisFlowCol ? ', is_proses_visilab' : ', 0 AS is_proses_visilab';
             $poRows = $this->db->query("
                 SELECT id_po, no_po, nama_customer, created_at, tanggal_po,
                        cro_status, cro_date, cro_user_id,
                        acc_status, acc_date, acc_user_id,
                        pajak_status, pajak_date, pajak_user_id,
                        gm_status, gm_date, gm_user_id,
-                       status, deleted
+                       status, deleted{$visColSql}
                 FROM po_masuk
                 WHERE deleted = 0 
                   AND (created_at >= '{$periodStart} 00:00:00' AND created_at <= '{$periodEnd} 23:59:59')
             ")->result();
 
             // Default user ID untuk tahap approval PO jika kolom user_id belum terisi (data lama)
-            // CRO: Syarifah Annisa (725), ACC: Dirangga (106), Pajak: Azhari (64), GM: Yolanda (33)
+            // CRO: Syarifah Annisa (725), ACC: Dirangga (106), Admin Visilab: 754, Pajak: Azhari (64), GM: Yolanda (33), Manager Visilab: Mega (75)
             $defaultPoApprovers = [
-                'cro'   => 725,
-                'acc'   => 106,
-                'pajak' => 64,
-                'gm'    => 33
+                'cro'           => 725,
+                'acc'           => 106,
+                'admin_visilab' => 754,
+                'pajak'         => 64,
+                'gm'            => 33,
+                'mgr_visilab'   => 75
             ];
 
             // Pre-load log PO untuk mengecualikan masa tunggu revisi pengaju/marketing dari SLA verifikator
@@ -557,9 +561,9 @@ class Md_kpi_leaderboard extends CI_Model
 
                     $match = false;
                     if ($stageKey === 'cro' && (stripos($l->catatan, 'CRO') !== false || stripos($l->catatan, 'hold_indent') !== false)) $match = true;
-                    if ($stageKey === 'acc' && (stripos($l->catatan, 'Accounting') !== false || stripos($l->catatan, 'ACC') !== false)) $match = true;
+                    if ($stageKey === 'acc' && (stripos($l->catatan, 'Accounting') !== false || stripos($l->catatan, 'ACC') !== false || stripos($l->catatan, 'Admin Visilab') !== false)) $match = true;
                     if ($stageKey === 'pajak' && stripos($l->catatan, 'Pajak') !== false) $match = true;
-                    if ($stageKey === 'gm' && (stripos($l->catatan, 'GM') !== false || stripos($l->catatan, 'Penolakan PO oleh GM') !== false)) $match = true;
+                    if ($stageKey === 'gm' && (stripos($l->catatan, 'GM') !== false || stripos($l->catatan, 'Penolakan PO oleh GM') !== false || stripos($l->catatan, 'Manager Visilab') !== false)) $match = true;
 
                     if ($match) {
                         $revisiLog = $l;
@@ -611,21 +615,26 @@ class Md_kpi_leaderboard extends CI_Model
                     $recordPenalty($croUid, 'PO Masuk', $docNo, 'Verifikasi CRO', $wh, 'pending');
                 }
 
-                // --- Tahap 2: Accounting (hanya jika CRO sudah sesuai) ---
+                $isVisFlow = !empty($po->is_proses_visilab);
+
+                // --- Tahap 2: Accounting / Admin Visilab (hanya jika CRO sudah sesuai) ---
                 if ($po->cro_status === 'sesuai' && !empty($po->cro_date)) {
-                    $accUid = !empty($po->acc_user_id) ? (int)$po->acc_user_id : $defaultPoApprovers['acc'];
+                    $accUid = !empty($po->acc_user_id)
+                        ? (int)$po->acc_user_id
+                        : ($isVisFlow ? $defaultPoApprovers['admin_visilab'] : $defaultPoApprovers['acc']);
                     if (isset($accountMergeMap[$accUid])) $accUid = (int)$accountMergeMap[$accUid];
+                    $stage2KpiLabel = $isVisFlow ? 'Verifikasi Admin Visilab' : 'Verifikasi Accounting';
 
                     if (!empty($po->acc_date) && $po->acc_date !== '0000-00-00 00:00:00') {
                         $wh = $calcStageWorkingHours($po->id_po, 'acc', $po->cro_date, $po->acc_date);
-                        $recordPenalty($accUid, 'PO Masuk', $docNo, 'Verifikasi Accounting', $wh, 'approved');
+                        $recordPenalty($accUid, 'PO Masuk', $docNo, $stage2KpiLabel, $wh, 'approved');
                     } elseif ((empty($po->acc_status) || $po->acc_status === 'pending') && $po->status !== 'revisi' && $po->acc_status !== 'revisi') {
                         $wh = $calcStageWorkingHours($po->id_po, 'acc', $po->cro_date, $nowStr);
-                        $recordPenalty($accUid, 'PO Masuk', $docNo, 'Verifikasi Accounting', $wh, 'pending');
+                        $recordPenalty($accUid, 'PO Masuk', $docNo, $stage2KpiLabel, $wh, 'pending');
                     }
                 }
 
-                // --- Tahap 3: Pajak (hanya jika Accounting sudah sesuai) ---
+                // --- Tahap 3: Pajak (hanya jika Accounting / Admin Visilab sudah sesuai) ---
                 if ($po->acc_status === 'sesuai' && !empty($po->acc_date)) {
                     $pjkUid = !empty($po->pajak_user_id) ? (int)$po->pajak_user_id : $defaultPoApprovers['pajak'];
                     if (isset($accountMergeMap[$pjkUid])) $pjkUid = (int)$accountMergeMap[$pjkUid];
@@ -639,17 +648,20 @@ class Md_kpi_leaderboard extends CI_Model
                     }
                 }
 
-                // --- Tahap 4: General Manager (hanya jika Pajak sudah sesuai) ---
+                // --- Tahap 4: General Manager / Manager Visilab Bu Mega (hanya jika Pajak sudah sesuai) ---
                 if ($po->pajak_status === 'sesuai' && !empty($po->pajak_date)) {
-                    $gmUid = !empty($po->gm_user_id) ? (int)$po->gm_user_id : $defaultPoApprovers['gm'];
+                    $gmUid = !empty($po->gm_user_id)
+                        ? (int)$po->gm_user_id
+                        : ($isVisFlow ? $defaultPoApprovers['mgr_visilab'] : $defaultPoApprovers['gm']);
                     if (isset($accountMergeMap[$gmUid])) $gmUid = (int)$accountMergeMap[$gmUid];
+                    $stage4KpiLabel = $isVisFlow ? 'Approval Manager Visilab' : 'Approval GM';
 
                     if (!empty($po->gm_date) && $po->gm_date !== '0000-00-00 00:00:00') {
                         $wh = $calcStageWorkingHours($po->id_po, 'gm', $po->pajak_date, $po->gm_date);
-                        $recordPenalty($gmUid, 'PO Masuk', $docNo, 'Approval GM', $wh, 'approved');
+                        $recordPenalty($gmUid, 'PO Masuk', $docNo, $stage4KpiLabel, $wh, 'approved');
                     } elseif ((empty($po->gm_status) || $po->gm_status === 'pending') && $po->status !== 'revisi' && !in_array($po->gm_status, ['revisi', 'ditolak'], true)) {
                         $wh = $calcStageWorkingHours($po->id_po, 'gm', $po->pajak_date, $nowStr);
-                        $recordPenalty($gmUid, 'PO Masuk', $docNo, 'Approval GM', $wh, 'pending');
+                        $recordPenalty($gmUid, 'PO Masuk', $docNo, $stage4KpiLabel, $wh, 'pending');
                     }
                 }
             }
@@ -1013,18 +1025,21 @@ class Md_kpi_leaderboard extends CI_Model
             $divKey     = $divProfile['divisi'];
             $w          = $divProfile['weights'];
 
-            $useTask      = ($w['task'] > 0);
-            $useLap       = ($w['lap']  > 0);
-            $usePk        = ($w['pk']   > 0);
-            $useAbs       = ($w['abs']  > 0);
-            $useSp        = ($w['sp']   > 0);
-            $useEval      = ($w['eval'] > 0);
-            $isExemptTask = !$useTask;
-            $isExemptLap  = !$useLap;
-            $isExemptPk   = !$usePk;
+            $useTaskLap      = ($w['task_lap'] > 0);
+            $useTask         = $useTaskLap;
+            $useLap          = ($useTaskLap && $divKey !== 'Helper');
+            $usePk           = ($w['pk']   > 0);
+            $useAbs          = ($w['abs']  > 0);
+            $useSp           = ($w['sp']   > 0);
+            $useEval         = ($w['eval'] > 0);
+            $isExemptTaskLap = !$useTaskLap;
+            $isExemptTask    = !$useTask;
+            $isExemptLap     = !$useLap;
+            $isExemptPk      = !$usePk;
 
             $hasTask    = ($useTask && $lb->avg_bintang !== null && (int)$lb->task_selesai > 0);
             $hasLap     = ($useLap && $lb->avg_nilai_laporan !== null);
+            $hasTaskLap = ($useTaskLap && ($hasTask || $hasLap));
             $hasPenc    = ($lb->avg_nilai_pencapaian !== null);
             $hasPk      = ($usePk && $lb->avg_nilai_pk !== null);
 
@@ -1080,27 +1095,37 @@ class Md_kpi_leaderboard extends CI_Model
             $volPenc = min(100.0, ((int)$lb->total_pencapaian / $targetVolPenc) * 100.0);
             $volPk   = min(100.0, ((int)$lb->total_pk / $targetVolPk) * 100.0);
 
-            // Laporan mingguan wajib rutin bagi divisi yang memiliki bobot Laporan (0 jika belum dinilai)
-            $skorLapCalc = $hasLap ? $skorLap : 0.0;
+            // Gabungkan Task Proyek & Laporan Mingguan menjadi 1 pilar berbobot task_lap
+            if ($hasTask && $hasLap) {
+                $skorTaskLap = round(($skorTask + $skorLap) / 2, 1);
+                $volTaskLap  = round(($volTask + $volLap) / 2, 1);
+            } elseif ($hasTask) {
+                $skorTaskLap = $skorTask;
+                $volTaskLap  = round($volTask, 1);
+            } elseif ($hasLap) {
+                $skorTaskLap = $skorLap;
+                $volTaskLap  = round($volLap, 1);
+            } else {
+                $skorTaskLap = null;
+                $volTaskLap  = 0.0;
+            }
+            $skorTaskLapCalc = $hasTaskLap ? $skorTaskLap : 0.0;
 
             $pillarDefs = [];
-            if ($useTask) {
-                $pillarDefs[] = ['active' => $hasTask, 'mutu' => $skorTask,    'prod' => $volTask, 'weight' => $w['task'], 'label' => 'Task', 'routine' => true];
-            }
-            if ($useLap) {
-                $pillarDefs[] = ['active' => true,     'mutu' => $skorLapCalc, 'prod' => $volLap,  'weight' => $w['lap'],  'label' => 'Lap',  'routine' => true, 'is_real_graded' => $hasLap];
+            if ($useTaskLap) {
+                $pillarDefs[] = ['active' => true,     'mutu' => $skorTaskLapCalc, 'prod' => $volTaskLap, 'weight' => $w['task_lap'], 'label' => 'Task&Lap', 'routine' => true, 'is_real_graded' => $hasTaskLap];
             }
             if ($usePk) {
-                $pillarDefs[] = ['active' => $hasPk,   'mutu' => $skorPk,      'prod' => $volPk,   'weight' => $w['pk'],   'label' => 'PK',   'routine' => true];
+                $pillarDefs[] = ['active' => $hasPk,   'mutu' => $skorPk,          'prod' => $volPk,      'weight' => $w['pk'],       'label' => 'PK',       'routine' => true];
             }
             if ($useAbs) {
-                $pillarDefs[] = ['active' => $hasAbs,  'mutu' => $skorAbs,     'prod' => $volAbs,  'weight' => $w['abs'],  'label' => 'Abs',  'routine' => true];
+                $pillarDefs[] = ['active' => $hasAbs,  'mutu' => $skorAbs,         'prod' => $volAbs,     'weight' => $w['abs'],      'label' => 'Abs',      'routine' => true];
             }
             if ($useSp) {
-                $pillarDefs[] = ['active' => true,     'mutu' => $skorSp,      'prod' => null,     'weight' => $w['sp'],   'label' => 'SP',   'routine' => false];
+                $pillarDefs[] = ['active' => true,     'mutu' => $skorSp,          'prod' => null,        'weight' => $w['sp'],       'label' => 'SP',       'routine' => false];
             }
             if ($useEval) {
-                $pillarDefs[] = ['active' => $hasEval, 'mutu' => $skorEval,    'prod' => null,     'weight' => $w['eval'], 'label' => 'Eval', 'routine' => false];
+                $pillarDefs[] = ['active' => $hasEval, 'mutu' => $skorEval,        'prod' => null,        'weight' => $w['eval'],     'label' => 'Eval',     'routine' => false];
             }
 
             $routineTarget  = 0;
@@ -1227,9 +1252,12 @@ class Md_kpi_leaderboard extends CI_Model
 
             $lb->divisi_kpi         = $divKey;
             $lb->bobot_divisi       = $w;
+            $lb->is_exempt_task_lap = $isExemptTaskLap;
             $lb->is_exempt_task     = $isExemptTask;
             $lb->is_exempt_lap      = $isExemptLap;
             $lb->is_exempt_pk       = $isExemptPk;
+            $lb->skor_task_lap      = $skorTaskLap;
+            $lb->vol_task_lap       = $volTaskLap;
             $lb->skor_task          = $skorTask;
             $lb->skor_lap           = $skorLap;
             $lb->skor_penc          = $skorPenc;
@@ -1420,7 +1448,7 @@ class Md_kpi_leaderboard extends CI_Model
         $cacheDir = (defined('APPPATH') && is_dir(APPPATH . 'cache') && is_writable(APPPATH . 'cache'))
             ? rtrim(APPPATH . 'cache', '/\\')
             : rtrim(sys_get_temp_dir(), '/\\');
-        return $cacheDir . DIRECTORY_SEPARATOR . 'kpi_dash_podium_v3_' . (int)$yInt . '_s' . (int)$smtInt . '.json';
+        return $cacheDir . DIRECTORY_SEPARATOR . 'kpi_dash_podium_v4_' . (int)$yInt . '_s' . (int)$smtInt . '.json';
     }
 
     /**
