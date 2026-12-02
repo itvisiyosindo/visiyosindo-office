@@ -852,7 +852,7 @@ class Md_kpi_leaderboard extends CI_Model
      * Hitung metrik Task Proyek Fair KPI v2:
      * - Bobot prioritas: Low 0.75, Medium 1.0, High 1.5, Urgent 2.0
      * - Task mandiri (pemberi = penerima / is_mandiri = 1) wajib diverifikasi/dinilai pihak lain
-     * - Penalti telat berjenjang: 1-2 hr kerja -0.5*, 3-5 hr kerja -1.5*, >5 hr kerja maks *2.0
+     * - Aturan telat selaras evaluateTaskDeadlineAndSp(): telat 1 hr maks ★4, telat >= 2 hr maks ★1 (tanpa potong ganda)
      * - Kredit supervisi delegasi tuntas non-mandiri: +0.4 x bobot prioritas
      * - Task aktif overdue > 5 hari kerja dicatat sebagai overdue_active
      */
@@ -957,15 +957,13 @@ class Md_kpi_leaderboard extends CI_Model
                     $doneSrc  = !empty($t->tgl_submit) ? $t->tgl_submit : $t->tgl_dinilai;
                     $doneDate = !empty($doneSrc) ? date('Y-m-d', strtotime($doneSrc)) : null;
                     if ($doneDate !== null && $doneDate > $t->tgl_deadline) {
-                        $isOntime     = false;
-                        $lateStart    = date('Y-m-d', strtotime($t->tgl_deadline . ' +1 day'));
-                        $lateWorkDays = $this->countEffectiveWorkdays($lateStart, $doneDate, $holidaySet);
-                        if ($lateWorkDays <= 2) {
-                            $effStar = max(1.0, $rawStar - 0.5);
-                        } elseif ($lateWorkDays <= 5) {
-                            $effStar = max(1.0, $rawStar - 1.5);
+                        $isOntime = false;
+                        $diffDays = (int)floor((strtotime($doneDate) - strtotime($t->tgl_deadline)) / 86400);
+                        // Selaras evaluateTaskDeadlineAndSp(): telat 1 hari maks ★4, telat >= 2 hari maks ★1 (tanpa potong ganda)
+                        if ($diffDays === 1) {
+                            $effStar = min($rawStar, 4.0);
                         } else {
-                            $effStar = min(2.0, max(1.0, $rawStar - 2.5));
+                            $effStar = min($rawStar, 1.0);
                         }
                     }
                 }
@@ -1385,13 +1383,22 @@ class Md_kpi_leaderboard extends CI_Model
                 $taskQualStar = 0.0;
             }
             $taskQualPct   = $hasTask ? round(($taskQualStar / 5.0) * 100.0, 1) : 0.0;
-            $taskLoadPct   = $hasTask ? min(100.0, round(($effectiveTaskCr / $targetTaskCr) * 100.0, 1)) : 0.0;
+            // Skala beban murni di dalam persenan pilar Task (0..target => 0..85%, target..2x target => 85..100% jika mutu >= 4.0)
+            if (!$hasTask || $effectiveTaskCr <= 0) {
+                $taskLoadPct = 0.0;
+            } elseif ($effectiveTaskCr <= $targetTaskCr) {
+                $taskLoadPct = round(($effectiveTaskCr / $targetTaskCr) * 85.0, 1);
+            } else {
+                $extraFrac   = min(1.0, ($effectiveTaskCr - $targetTaskCr) / $targetTaskCr);
+                $taskLoadPct = ($taskQualStar >= 4.0) ? round(85.0 + ($extraFrac * 15.0), 1) : 85.0;
+            }
             $overduePenPts = min(15.0, $ts['overdue_active'] * 3.0);
             $skorTask      = $hasTask ? max(0.0, round((0.50 * $taskQualPct) + (0.50 * $taskLoadPct) - $overduePenPts, 1)) : null;
+            // Tidak ada bonus poin mentah di luar persenan divisi agar bobot 100% tidak bocor/overpower
             $extraTasks    = ($hasTask && $taskQualStar >= 4.0 && $effectiveTaskCr > $targetTaskCr)
                 ? round($effectiveTaskCr - $targetTaskCr, 1)
                 : 0.0;
-            $taskBonusPts  = min(3.5, round($extraTasks * 0.4, 1));
+            $taskBonusPts  = 0.0;
 
             // --- 2. PILAR LAPORAN MINGGUAN / TARGET PENJUALAN MARKETING ---
             $lapWeeksDone  = (int)$lb->lap_weeks;
@@ -1906,7 +1913,7 @@ class Md_kpi_leaderboard extends CI_Model
         $cacheDir = (defined('APPPATH') && is_dir(APPPATH . 'cache') && is_writable(APPPATH . 'cache'))
             ? rtrim(APPPATH . 'cache', '/\\')
             : rtrim(sys_get_temp_dir(), '/\\');
-        return $cacheDir . DIRECTORY_SEPARATOR . 'kpi_dash_podium_v9_' . (int)$yInt . '_s' . (int)$smtInt . '.json';
+        return $cacheDir . DIRECTORY_SEPARATOR . 'kpi_dash_podium_v10_' . (int)$yInt . '_s' . (int)$smtInt . '.json';
     }
 
     /**

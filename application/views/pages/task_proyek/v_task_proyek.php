@@ -3050,7 +3050,7 @@ $namaBulanList = [
                                         </div>
                                         <div class="mt-3 pt-2" style="border-top: 1px dashed rgba(148, 163, 184, 0.35);">
                                             <div class="d-flex justify-content-between small text-muted mb-1" style="font-size: 10.5px;">
-                                                <span>Dasar: <strong class="text-dark"><?= number_format((float)($p->skor_formula ?? $p->skor_mutu), 1) ?></strong><?php if (!empty($p->task_bonus_pts) && (float)$p->task_bonus_pts > 0): ?> <span class="text-success font-weight-bold">(+<?= number_format((float)$p->task_bonus_pts, 1) ?>)</span><?php endif; ?></span>
+                                                <span>Dasar: <strong class="text-dark"><?= number_format((float)($p->skor_formula ?? $p->skor_mutu), 1) ?></strong></span>
                                                 <span>Divisi: <strong class="text-primary">#<?= (int)($p->rank_divisi ?? 1) ?> <?= htmlspecialchars((string)($p->divisi_kpi ?? '')) ?></strong></span>
                                             </div>
                                             <div style="height: 6px; border-radius: 999px; background: #e2e8f0; overflow: hidden;">
@@ -4123,7 +4123,7 @@ $namaBulanList = [
                             Setiap pilar dihitung utuh (0–100) mencakup kualitas dan kedisiplinan masing-masing tanpa hitung ganda, lalu dibobot sesuai divisi:
                         </p>
                         <div class="p-3 rounded text-center font-weight-bold" style="background: #f0fdf4; border: 1.5px dashed #22c55e; color: #166534; font-size: 14.5px;">
-                            Skor Akhir = min(Plafon SP, clamp(0–100, Skor Dasar Berbobot + Bonus Beban Task &minus; Penalti SLA))
+                            Skor Akhir = min(Plafon SP, clamp(0–100, Skor Dasar Berbobot 100% &minus; Penalti SLA))
                         </div>
                     </div>
                 </div>
@@ -4179,7 +4179,7 @@ $namaBulanList = [
                         <div class="row" style="row-gap: 10px;">
                             <div class="col-md-6">
                                 <div class="p-2 border rounded bg-light small">
-                                    <strong>&bull; Task Proyek (50% Kualitas + 50% Beban):</strong> Bobot prioritas <em>Low 0.75 / Med 1.0 / High 1.5 / Urgent 2.0</em>. Eksekutor = <strong>1.0&times;</strong>, pemberi delegasi tuntas = <strong>0.4&times;</strong>. Task mandiri wajib ACC/dinilai pihak lain (bukan diri sendiri). Telat berjenjang: 1–2 hr <code>-0.5&#9733;</code>, 3–5 hr <code>-1.5&#9733;</code>, &gt;5 hr maks <code>&#9733;2</code>. Overdue aktif &gt;5 hr: <code>-3</code>/task. Kelebihan beban (mutu &ge;4.0) dapat bonus <strong>+0.4/kredit (maks +3.5)</strong>.
+                                    <strong>&bull; Task Proyek (50% Kualitas + 50% Beban):</strong> Bobot prioritas <em>Low 0.75 / Med 1.0 / High 1.5 / Urgent 2.0</em>. Eksekutor = <strong>1.0&times;</strong>, pemberi delegasi tuntas = <strong>0.4&times;</strong>. Task mandiri wajib ACC/dinilai pihak lain (bukan diri sendiri). Kualitas mengikuti aturan resmi: telat 1 hr maks <code>&#9733;4</code>, telat &ge;2 hr maks <code>&#9733;1</code> (SP 1–3). Overdue aktif &gt;5 hr: <code>-3</code>/task. Skala beban murni di dalam persenan pilar: <strong>1&times; target = 85%</strong>, kelebihan hingga <strong>2&times; target</strong> (mutu &ge;4.0) naik <strong>85% &rarr; 100%</strong> (tanpa bonus mentah di luar 100%).
                                 </div>
                             </div>
                             <div class="col-md-6">
