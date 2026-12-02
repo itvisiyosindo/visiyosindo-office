@@ -20,7 +20,7 @@
 								<option value="<?= base_url('dashboard_kepegawaian') ?>">Kepegawaian</option>
 								<option value="<?= base_url('dashboard_helpdesk') ?>" selected>Helpdesk</option>
 								<option value="<?= base_url('dashboard_inventory') ?>">Inventory</option>
-								<?php if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || isGa() || sessPenggunaId() == '75' || sessPenggunaId() == '755' || sessPenggunaId() == '64' || sessPenggunaId() == '777') { ?>
+								<?php if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || isGa() || sessPenggunaId() == '75' || sessPenggunaId() == '755' || sessPenggunaId() == '754' || sessPenggunaId() == '64' || sessPenggunaId() == '777') { ?>
 									<option value="<?= base_url('dashboard_marketing') ?>">Marketing</option>
 								<?php } ?>
 								<?php if (isAdmin() || isHrd() || isCRO() || isGa() || sessPenggunaId() == '54' || sessPenggunaId() == '84' || sessPenggunaId() == '75' || sessPenggunaId() == '15' || sessPenggunaId() == '736' || sessPenggunaId() == '754' || sessPenggunaId() == '751' || sessPenggunaId() == '25' || sessPenggunaId() == '765' || sessPenggunaId() == '755' || sessPenggunaId() == '770' || sessPenggunaId() == '777') { ?>

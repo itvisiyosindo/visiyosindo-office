@@ -498,11 +498,11 @@ document.addEventListener('DOMContentLoaded', function() {
 							<th> Provinsi </th>
 							<th> Kota </th>
 							<th> Tanggal </th>
-							<?php if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || sessPenggunaId() == 755) { ?>
+							<?php if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || sessPenggunaId() == 755 || sessPenggunaId() == 754) { ?>
 								<th> Ubah Status </th>
 								<th> Modality </th>
 							<?php } ?>
-							<?php if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || sessPenggunaId() == 755) { ?>
+							<?php if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || sessPenggunaId() == 755 || sessPenggunaId() == 754) { ?>
 								<th> Aksi</th>
 							<?php } ?>
 						</tr>

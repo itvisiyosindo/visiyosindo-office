@@ -32,7 +32,7 @@
 			<th> Nama NPWP </th>
 			<th> Keterangan </th>
 			<th> Tanggal </th>
-			<?php  if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || sessPenggunaId() == 755){ ?>
+			<?php  if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || sessPenggunaId() == 755 || sessPenggunaId() == 754){ ?>
 				<th> Modality </th>
 				<th> Aksi </th>
 			<?php } ?>

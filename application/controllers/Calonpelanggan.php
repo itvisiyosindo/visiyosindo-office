@@ -632,7 +632,7 @@ class calonpelanggan extends CI_Controller
                 $th[] = $statuscalon;
             }
             $th[] = $ModalityBtn;
-            if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || $pengguna_id == '755') {
+            if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || $pengguna_id == '755' || $pengguna_id == '754') {
                 $th[] = $li_btn;
             }
             $data[] = $th;

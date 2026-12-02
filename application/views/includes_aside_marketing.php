@@ -19,7 +19,7 @@
 								<option value="<?= base_url('dashboard_kepegawaian') ?>">Kepegawaian</option>
 								<option value="<?= base_url('dashboard_helpdesk') ?>">Helpdesk</option>
 								<option value="<?= base_url('dashboard_inventory') ?>">Inventory</option>
-								<?php if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || isGa() || sessPenggunaId() == '75' || sessPenggunaId() == '755' || sessPenggunaId() == '64') { ?>
+								<?php if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || isGa() || sessPenggunaId() == '75' || sessPenggunaId() == '755' || sessPenggunaId() == '754' || sessPenggunaId() == '64') { ?>
 									<option value="<?= base_url('dashboard_marketing') ?>" selected>Marketing</option>
 								<?php } ?>
 								<?php if (isAdmin() || isHrd() || isCRO() || isGa() || sessPenggunaId() == '54' || sessPenggunaId() == '84' || sessPenggunaId() == '75' || sessPenggunaId() == '15' || sessPenggunaId() == '736' || sessPenggunaId() == '754' || sessPenggunaId() == '751' || sessPenggunaId() == '25' || sessPenggunaId() == '757' || sessPenggunaId() == '770') { ?>
@@ -47,14 +47,14 @@
 						</a>
 					</li>
 
-					<?php if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || isGa() || sessPenggunaId() == '755') { ?>
+					<?php if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || isGa() || sessPenggunaId() == '755' || sessPenggunaId() == '754') { ?>
 						<li class="nav-parent <?= in_array($page_name, ['marketing/v_calonpelanggan', 'marketing/v_pelangganan']) ? 'nav-active nav-expanded' : ''; ?>">
 							<a class="nav-link" href="#">
 								<i class="fas fa-database" aria-hidden="true"></i>
 								<span>Master Data Customer</span>
 							</a>
 							<ul class="nav nav-children">
-								<?php if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || isGa() || sessPenggunaId() == '755') { ?>
+								<?php if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || isGa() || sessPenggunaId() == '755' || sessPenggunaId() == '754') { ?>
 									<li class="<?= $this->uri->segment(1) == 'calonpelanggan'  ? 'nav-active' : '' ?>">
 										<a class="nav-link" href="<?= base_url('calonpelanggan') ?>">
 											Data Calon Pelanggan
@@ -83,7 +83,7 @@
 						</li>
 						<?php } */ ?>
 
-					<?php if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || isGa() || sessPenggunaId() == '755') { ?>
+					<?php if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || isGa() || sessPenggunaId() == '755' || sessPenggunaId() == '754') { ?>
 						<li class="<?= in_array($page_name, ['marketing/v_funnels_beta']) ? 'nav-active' : '' ?>">
 							<a class="nav-link" href="<?= base_url('funnel/show') ?>">
 								<i class="fas fa-filter" aria-hidden="true"></i>
@@ -92,7 +92,7 @@
 						</li>
 					<?php } ?>
 
-					<?php if (isAdmin() || isHrd() || isCRO() || isGa() || isTeamMarketing() || sessPenggunaId() == '755') { ?>
+					<?php if (isAdmin() || isHrd() || isCRO() || isGa() || isTeamMarketing() || sessPenggunaId() == '755' || sessPenggunaId() == '754') { ?>
 						<li class="<?= in_array($page_name, ['marketing/v_pengajuan_fpp', 'marketing/v_aju_fpp', 'marketing/v_detail_fpp']) ? 'nav-active' : '' ?>">
 							<a class="nav-link" href="<?= base_url('fpp/show/permintaan/penawaran') ?>">
 								<i class="fas fa-digital-tachograph" aria-hidden="true"></i>
@@ -101,7 +101,7 @@
 						</li>
 					<?php } ?>
 
-					<?php if (isAdmin() || isHrd() || isCRO() || isGa() || isTeamMarketing() || sessPenggunaId() == '755' || sessPenggunaId() == '64') { ?>
+					<?php if (isAdmin() || isHrd() || isCRO() || isGa() || isTeamMarketing() || sessPenggunaId() == '755' || sessPenggunaId() == '754' || sessPenggunaId() == '64') { ?>
 						<li class="<?= in_array($page_name, ['marketing/v_pengajuan_presentase', 'marketing/v_aju_presentase', 'marketing/v_detail_presentase']) ? 'nav-active' : '' ?>">
 							<a class="nav-link" href="<?= base_url('fpp/show/permintaan/presentase') ?>">
 								<i class="fas fa-digital-tachograph" aria-hidden="true"></i>
@@ -110,7 +110,7 @@
 						</li>
 					<?php } ?>
 
-					<?php if (isAdmin() || isHrd() || isCRO() || isGa() || isTeamMarketing() || sessPenggunaId() == '755') { ?>
+					<?php if (isAdmin() || isHrd() || isCRO() || isGa() || isTeamMarketing() || sessPenggunaId() == '755' || sessPenggunaId() == '754') { ?>
 						<li class="<?= in_array($page_name, ['marketing/v_pengajuan_trouble', 'marketing/v_aju_trouble', 'marketing/v_detail_trouble']) ? 'nav-active' : '' ?>">
 							<a class="nav-link" href="<?= base_url('fpp/show/permintaan/trouble') ?>">
 								<i class="fas fa-digital-tachograph" aria-hidden="true"></i>
@@ -118,7 +118,7 @@
 							</a>
 						</li>
 					<?php } ?>
-					<?php if (isAdmin() || isHrd() || isCRO() || isGa() || isTeamMarketing() || sessPenggunaId() == '755' || sessPenggunaId() == '64') { ?>
+					<?php if (isAdmin() || isHrd() || isCRO() || isGa() || isTeamMarketing() || sessPenggunaId() == '755' || sessPenggunaId() == '754' || sessPenggunaId() == '64') { ?>
 						<!-- Menu Sistem PO (Penerimaan & Kroscek PO) -->
 						<li class="nav-parent <?= ($this->uri->segment(1) == 'po_system') ? 'nav-active nav-expanded' : ''; ?>">
 							<a class="nav-link" href="#">
@@ -159,7 +159,7 @@
 						</li>
 						</li>
 					<?php } ?>
-					<?php if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || sessPenggunaId() == '755') { ?>
+					<?php if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || sessPenggunaId() == '755' || sessPenggunaId() == '754') { ?>
 						<li class="nav-parent <?= in_array($page_name, ['marketing/v_target_list', 'marketing/v_target_dashboard', 'marketing/v_target_bulanan']) ? 'nav-active nav-expanded' : ''; ?>">
 							<a class="nav-link" href="#">
 								<i class="fas fa-bullseye" aria-hidden="true"></i>
