@@ -36,7 +36,7 @@ class Md_visilab_personil extends CI_Model
 
     /**
      * Ambil daftar personil aktif untuk dropdown Teknisi/Penguji.
-     * Fallback ke daftar pegawai aktif jika tabel master belum dibuat atau masih kosong.
+     * Jika tabel master belum dibuat di DB, sementara filter Anggi & Rizki agar tidak tampil seluruh karyawan.
      */
     public function getActiveByRole($role = null)
     {
@@ -52,15 +52,15 @@ class Md_visilab_personil extends CI_Model
                 $this->db->where('vp.is_penguji', 1);
             }
             $this->db->order_by('p.nama', 'ASC');
-            $rows = $this->db->get()->result();
-            if (!empty($rows)) {
-                return $rows;
-            }
+            return $this->db->get()->result();
         }
 
         $this->db->select('pengguna_id, nama, no_pegawai');
         $this->db->where('is_active', 1);
-        $this->db->where('no_pegawai IS NOT NULL', null, false);
+        $this->db->group_start()
+            ->like('nama', 'Anggi')
+            ->or_like('nama', 'Rizki')
+            ->group_end();
         $this->db->order_by('nama', 'ASC');
         return $this->db->get('pengguna')->result();
     }
