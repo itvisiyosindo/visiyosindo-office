@@ -4083,7 +4083,7 @@ $namaBulanList = [
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    <?php foreach (($divisionWeightMatrix ?? []) as $dName => $dw): ?>
+                                    <?php foreach (($divisionWeightMatrix ?? []) as $dName => $dw): if ($dName === 'Security') continue; ?>
                                     <tr>
                                         <td class="text-left font-weight-bold"><?= htmlspecialchars($dName) ?></td>
                                         <?php foreach (['task_lap', 'pk', 'abs', 'sp', 'eval'] as $kCol):

@@ -1023,6 +1023,10 @@ class Md_kpi_leaderboard extends CI_Model
             $uid        = (int)$lb->pengguna_id;
             $divProfile = $this->resolveDivisionProfile($lb->nama_divisi, $lb->nama, $lb->jabatan);
             $divKey     = $divProfile['divisi'];
+            // Kecualikan divisi Security dan Pak Afrianto (ID 37) dari Leaderboard KPI
+            if ($divKey === 'Security' || $uid === 37 || stripos((string)$lb->nama, 'afrianto') !== false) {
+                continue;
+            }
             $w          = $divProfile['weights'];
 
             $useTaskLap      = ($w['task_lap'] > 0);
@@ -1448,7 +1452,7 @@ class Md_kpi_leaderboard extends CI_Model
         $cacheDir = (defined('APPPATH') && is_dir(APPPATH . 'cache') && is_writable(APPPATH . 'cache'))
             ? rtrim(APPPATH . 'cache', '/\\')
             : rtrim(sys_get_temp_dir(), '/\\');
-        return $cacheDir . DIRECTORY_SEPARATOR . 'kpi_dash_podium_v4_' . (int)$yInt . '_s' . (int)$smtInt . '.json';
+        return $cacheDir . DIRECTORY_SEPARATOR . 'kpi_dash_podium_v5_' . (int)$yInt . '_s' . (int)$smtInt . '.json';
     }
 
     /**
