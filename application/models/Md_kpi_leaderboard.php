@@ -449,39 +449,46 @@ class Md_kpi_leaderboard extends CI_Model
      * - Telat >= 2 hari kerja (> 18 jam kerja efektif / > 48 jam) atau dokumen menggantung belum di-approve >= 2 hari kerja: -2.5 poin per insiden.
      * - Maksimal penalti akumulatif per bulan: -10.0 poin.
      */
+    /**
+     * Hitung penalti keterlambatan SLA approval dokumen (PO Masuk, SPH Penawaran, Purchase Order)
+     * berbasis On-Time Rate (% dokumen tepat waktu terhadap total dokumen yang ditangani):
+     * - >= 95% tepat waktu: 0 poin
+     * - 90% s/d 94.9%: -2.0 poin
+     * - 80% s/d 89.9%: -4.0 poin
+     * - 70% s/d 79.9%: -6.0 poin
+     * - < 70%: -8.0 poin
+     */
     public function calculateApprovalSlaPenalties($periodStart, $periodEnd, array $holidaySet, array $accountMergeMap)
     {
         $penalties = [];
         $nowStr = date('Y-m-d H:i:s');
 
-        // Helper untuk mencatat insiden keterlambatan
+        // Helper mencatat setiap dokumen yang melewati tahap verifikasi/TTD (tepat waktu maupun telat)
         $recordPenalty = function ($userId, $docType, $docNo, $stageName, $hours, $statusApproval) use (&$penalties) {
             $uid = (int)$userId;
             if ($uid <= 0) return;
 
-            // Evaluasi durasi keterlambatan berdasarkan jam kerja efektif:
-            // 1 hari kerja efektif = 9 jam kerja.
-            // Toleransi aman <= 9.0 jam (1 hari kerja).
-            // Telat 1 hari: > 9.0 jam s/d 18.0 jam -> -1.0 poin
-            // Telat >= 2 hari: > 18.0 jam -> -2.5 poin
-            if ($hours <= 9.0) {
-                return; // Tepat waktu, 0 penalti
-            }
-
-            $pts = ($hours > 18.0) ? 2.5 : 1.0;
-            $tier = ($hours > 18.0) ? 'late_2d' : 'late_1d';
-
             if (!isset($penalties[$uid])) {
                 $penalties[$uid] = [
-                    'penalty_pts' => 0.0,
+                    'total_docs'    => 0,
+                    'ontime_rate'   => 100.0,
+                    'penalty_pts'   => 0.0,
                     'late_count_1d' => 0,
                     'late_count_2d' => 0,
-                    'total_late' => 0,
-                    'incidents' => []
+                    'total_late'    => 0,
+                    'incidents'     => []
                 ];
             }
+            $penalties[$uid]['total_docs']++;
 
-            $penalties[$uid]['penalty_pts'] = min(10.0, $penalties[$uid]['penalty_pts'] + $pts);
+            // 1 hari kerja efektif = 9.0 jam kerja; telat jika > 9.0 jam
+            if ($hours <= 9.0) {
+                return;
+            }
+
+            $pts  = ($hours > 18.0) ? 2.5 : 1.0;
+            $tier = ($hours > 18.0) ? 'late_2d' : 'late_1d';
+
             if ($tier === 'late_2d') {
                 $penalties[$uid]['late_count_2d']++;
             } else {
@@ -793,7 +800,304 @@ class Md_kpi_leaderboard extends CI_Model
             }
         }
 
+        foreach ($penalties as $uid => &$info) {
+            $tot  = max((int)$info['total_docs'], (int)$info['total_late']);
+            $late = (int)$info['total_late'];
+            $rate = ($tot > 0) ? round((($tot - $late) / $tot) * 100.0, 1) : 100.0;
+            $info['total_docs']  = $tot;
+            $info['ontime_rate'] = $rate;
+            if ($late === 0 || $rate >= 95.0) {
+                $info['penalty_pts'] = 0.0;
+            } elseif ($rate >= 90.0) {
+                $info['penalty_pts'] = 2.0;
+            } elseif ($rate >= 80.0) {
+                $info['penalty_pts'] = 4.0;
+            } elseif ($rate >= 70.0) {
+                $info['penalty_pts'] = 6.0;
+            } else {
+                $info['penalty_pts'] = 8.0;
+            }
+        }
+        unset($info);
+
         return $penalties;
+    }
+
+    /**
+     * Hitung jumlah minggu kerja ISO unik (Senin-Jumat di luar hari libur) pada rentang tanggal.
+     */
+    public function countEffectiveWorkWeeks($startDate, $endDate, array $holidaySet = [])
+    {
+        if (empty($startDate) || empty($endDate) || $startDate > $endDate) {
+            return 0;
+        }
+        $ts    = strtotime($startDate);
+        $endTs = strtotime($endDate);
+        if ($ts === false || $endTs === false || $ts > $endTs) {
+            return 0;
+        }
+        $weeks = [];
+        while ($ts <= $endTs) {
+            $dow = (int)date('N', $ts);
+            $ymd = date('Y-m-d', $ts);
+            if ($dow <= 5 && !isset($holidaySet[$ymd])) {
+                $weeks[date('o-W', $ts)] = true;
+            }
+            $ts += 86400;
+        }
+        return count($weeks);
+    }
+
+    /**
+     * Hitung metrik Task Proyek Fair KPI v2:
+     * - Bobot prioritas: Low 0.75, Medium 1.0, High 1.5, Urgent 2.0
+     * - Task mandiri (pemberi = penerima / is_mandiri = 1) wajib diverifikasi/dinilai pihak lain
+     * - Penalti telat berjenjang: 1-2 hr kerja -0.5*, 3-5 hr kerja -1.5*, >5 hr kerja maks *2.0
+     * - Kredit supervisi delegasi tuntas non-mandiri: +0.4 x bobot prioritas
+     * - Task aktif overdue > 5 hari kerja dicatat sebagai overdue_active
+     */
+    private function _getTaskProyekMetricsMap($semStart, $semEnd, $todayYmd, array $holidaySet, array $accountMergeMap)
+    {
+        $map = [];
+        if (!$this->db->table_exists('task_proyek')) {
+            return $map;
+        }
+
+        $extGraderMap = [];
+        if ($this->db->table_exists('task_proyek_log')) {
+            $lgRows = $this->db->query("
+                SELECT id_task, id_pengguna
+                FROM task_proyek_log
+                WHERE aksi LIKE '%Memberi Penilaian%'
+            ")->result();
+            foreach ($lgRows as $lg) {
+                $gid = (int)$lg->id_pengguna;
+                if (isset($accountMergeMap[$gid])) {
+                    $gid = (int)$accountMergeMap[$gid];
+                }
+                if ($gid > 0) {
+                    $extGraderMap[(int)$lg->id_task][] = $gid;
+                }
+            }
+        }
+
+        $prioWeights = ['low' => 0.75, 'medium' => 1.0, 'high' => 1.5, 'urgent' => 2.0];
+        $emptyStat = function () {
+            return [
+                'total_task'     => 0,
+                'own_done'       => 0,
+                'own_active'     => 0,
+                'own_ontime'     => 0,
+                'own_unverified' => 0,
+                'own_w_sum'      => 0.0,
+                'own_star_w'     => 0.0,
+                'own_credits'    => 0.0,
+                'del_total'      => 0,
+                'del_done'       => 0,
+                'del_w_sum'      => 0.0,
+                'del_star_w'     => 0.0,
+                'del_credits'    => 0.0,
+                'overdue_active' => 0,
+            ];
+        };
+
+        $rows = $this->db->query("
+            SELECT id_task, prioritas, id_pemberi, id_penerima, is_mandiri, acc_hrd_by,
+                   tgl_deadline, tgl_submit, tgl_dinilai, rating_bintang, status_task
+            FROM task_proyek
+            WHERE is_deleted = 0
+              AND created_at >= '{$semStart} 00:00:00'
+              AND created_at <= '{$semEnd} 23:59:59'
+        ")->result();
+
+        foreach ($rows as $t) {
+            $rec = (int)$t->id_penerima;
+            $giv = (int)$t->id_pemberi;
+            $acc = (int)$t->acc_hrd_by;
+            if (isset($accountMergeMap[$rec])) $rec = (int)$accountMergeMap[$rec];
+            if (isset($accountMergeMap[$giv])) $giv = (int)$accountMergeMap[$giv];
+            if ($acc > 0 && isset($accountMergeMap[$acc])) $acc = (int)$accountMergeMap[$acc];
+            if ($rec <= 0) continue;
+
+            if (!isset($map[$rec])) $map[$rec] = $emptyStat();
+            if ($giv > 0 && !isset($map[$giv])) $map[$giv] = $emptyStat();
+
+            $pw     = $prioWeights[strtolower(trim((string)$t->prioritas))] ?? 1.0;
+            $isSelf = ((int)$t->is_mandiri === 1 || $giv === $rec);
+
+            $verified = true;
+            if ($isSelf) {
+                $hasOtherAcc    = ($acc > 0 && $acc !== $rec);
+                $hasOtherGrader = false;
+                if (isset($extGraderMap[(int)$t->id_task])) {
+                    foreach ($extGraderMap[(int)$t->id_task] as $gId) {
+                        if ($gId > 0 && $gId !== $rec) {
+                            $hasOtherGrader = true;
+                            break;
+                        }
+                    }
+                }
+                $verified = ($hasOtherAcc || $hasOtherGrader);
+            }
+
+            $map[$rec]['total_task']++;
+            if (!$isSelf && $giv > 0) {
+                $map[$giv]['del_total']++;
+            }
+
+            if ((int)$t->status_task === 4) {
+                if (!$verified) {
+                    $map[$rec]['own_unverified']++;
+                    continue;
+                }
+                $rawStar = ($t->rating_bintang !== null && (float)$t->rating_bintang > 0) ? (float)$t->rating_bintang : 4.0;
+                $effStar = $rawStar;
+                $isOntime = true;
+                if (!empty($t->tgl_deadline) && $t->tgl_deadline !== '0000-00-00') {
+                    $doneSrc  = !empty($t->tgl_submit) ? $t->tgl_submit : $t->tgl_dinilai;
+                    $doneDate = !empty($doneSrc) ? date('Y-m-d', strtotime($doneSrc)) : null;
+                    if ($doneDate !== null && $doneDate > $t->tgl_deadline) {
+                        $isOntime     = false;
+                        $lateStart    = date('Y-m-d', strtotime($t->tgl_deadline . ' +1 day'));
+                        $lateWorkDays = $this->countEffectiveWorkdays($lateStart, $doneDate, $holidaySet);
+                        if ($lateWorkDays <= 2) {
+                            $effStar = max(1.0, $rawStar - 0.5);
+                        } elseif ($lateWorkDays <= 5) {
+                            $effStar = max(1.0, $rawStar - 1.5);
+                        } else {
+                            $effStar = min(2.0, max(1.0, $rawStar - 2.5));
+                        }
+                    }
+                }
+
+                $map[$rec]['own_done']++;
+                if ($isOntime) $map[$rec]['own_ontime']++;
+                $map[$rec]['own_w_sum']   += $pw;
+                $map[$rec]['own_star_w']  += ($effStar * $pw);
+                $map[$rec]['own_credits'] += $pw;
+
+                if (!$isSelf && $giv > 0) {
+                    $map[$giv]['del_done']++;
+                    $map[$giv]['del_w_sum']   += $pw;
+                    $map[$giv]['del_star_w']  += ($effStar * $pw);
+                    $map[$giv]['del_credits'] += ($pw * 0.4);
+                }
+            } else {
+                $map[$rec]['own_active']++;
+                if ($verified && !empty($t->tgl_deadline) && $t->tgl_deadline !== '0000-00-00' && $todayYmd > $t->tgl_deadline) {
+                    $odStart = date('Y-m-d', strtotime($t->tgl_deadline . ' +1 day'));
+                    $odDays  = $this->countEffectiveWorkdays($odStart, $todayYmd, $holidaySet);
+                    if ($odDays > 5) {
+                        $map[$rec]['overdue_active']++;
+                    }
+                }
+            }
+        }
+
+        return $map;
+    }
+
+    /**
+     * Ambil pencapaian target penjualan divisi Marketing (prorata terhadap bulan/hari berjalan).
+     */
+    private function _getMarketingSalesMap($semStart, $semEnd, $absEnd, $yInt, $smtInt, $bulanInt, array $accountMergeMap)
+    {
+        $map = [];
+        if (!$this->db->table_exists('marketing_target_bulanan') || !$this->db->table_exists('marketing_target_penjualan')) {
+            return $map;
+        }
+
+        $bStart = ($bulanInt !== null) ? (int)$bulanInt : (($smtInt === 1) ? 1 : 7);
+        $bEnd   = ($bulanInt !== null) ? (int)$bulanInt : (($smtInt === 1) ? 6 : 12);
+
+        $endYear  = (int)date('Y', strtotime($absEnd));
+        $endMonth = (int)date('n', strtotime($absEnd));
+        $endDay   = (int)date('j', strtotime($absEnd));
+        $daysInM  = max(1, (int)date('t', strtotime($absEnd)));
+
+        $tRows = $this->db->query("
+            SELECT marketing_id, bulan, target_nominal
+            FROM marketing_target_bulanan
+            WHERE tahun = " . (int)$yInt . "
+              AND bulan BETWEEN {$bStart} AND {$bEnd}
+              AND target_nominal > 0
+        ")->result();
+
+        foreach ($tRows as $tr) {
+            $uid = (int)$tr->marketing_id;
+            if (isset($accountMergeMap[$uid])) $uid = (int)$accountMergeMap[$uid];
+            $b = (int)$tr->bulan;
+            if ($yInt < $endYear || ($yInt === $endYear && $b < $endMonth)) {
+                $frac = 1.0;
+            } elseif ($yInt === $endYear && $b === $endMonth) {
+                $frac = $endDay / $daysInM;
+            } else {
+                $frac = 0.0;
+            }
+            if (!isset($map[$uid])) {
+                $map[$uid] = ['target_full' => 0.0, 'target_pro' => 0.0, 'ach' => 0.0, 'deals' => 0];
+            }
+            $map[$uid]['target_full'] += (float)$tr->target_nominal;
+            $map[$uid]['target_pro']  += ((float)$tr->target_nominal * $frac);
+        }
+
+        $aRows = $this->db->query("
+            SELECT marketing_id, SUM(nilai_achievement) AS ach, COUNT(*) AS deals
+            FROM marketing_target_penjualan
+            WHERE deleted = 0
+              AND is_achieved = 1
+              AND tgl_achievement >= '{$semStart}'
+              AND tgl_achievement <= '{$semEnd}'
+            GROUP BY marketing_id
+        ")->result();
+
+        foreach ($aRows as $ar) {
+            $uid = (int)$ar->marketing_id;
+            if (isset($accountMergeMap[$uid])) $uid = (int)$accountMergeMap[$uid];
+            if (!isset($map[$uid])) {
+                $map[$uid] = ['target_full' => 0.0, 'target_pro' => 0.0, 'ach' => 0.0, 'deals' => 0];
+            }
+            $map[$uid]['ach']   += (float)$ar->ach;
+            $map[$uid]['deals'] += (int)$ar->deals;
+        }
+
+        return $map;
+    }
+
+    /**
+     * Ambil daftar sesi bulanan Product Knowledge yang tersedia di periode dan keikutsertaan tiap karyawan.
+     */
+    private function _getPkSessionMetrics($semStart, $semEnd, array $accountMergeMap)
+    {
+        $sessions = [];
+        $byUser   = [];
+        if (!$this->db->table_exists('product_knowledge')) {
+            return ['sessions' => $sessions, 'by_user' => $byUser];
+        }
+
+        $rows = $this->db->query("
+            SELECT id_pengguna, DATE_FORMAT(bulan, '%Y-%m') AS ym, nilai
+            FROM product_knowledge
+            WHERE nilai IS NOT NULL AND nilai > 0
+              AND bulan >= '{$semStart}' AND bulan <= '{$semEnd}'
+        ")->result();
+
+        $sessSet = [];
+        foreach ($rows as $r) {
+            if (empty($r->ym)) continue;
+            $sessSet[$r->ym] = true;
+            $uid = (int)$r->id_pengguna;
+            if (isset($accountMergeMap[$uid])) $uid = (int)$accountMergeMap[$uid];
+            if (!isset($byUser[$uid])) {
+                $byUser[$uid] = ['months' => [], 'scores' => []];
+            }
+            $byUser[$uid]['months'][$r->ym] = true;
+            $byUser[$uid]['scores'][]       = (float)$r->nilai;
+        }
+        $sessions = array_keys($sessSet);
+        sort($sessions);
+
+        return ['sessions' => $sessions, 'by_user' => $byUser];
     }
 
     /**
@@ -860,34 +1164,40 @@ class Md_kpi_leaderboard extends CI_Model
         $evalExistsInPeriod = !empty($evalScoreMap);
         $spCapMap           = $this->getActiveSpCapMap($semStart, $semEnd, $spRefDate, $accountMergeMap);
         $slaPenaltyMap      = $this->calculateApprovalSlaPenalties($semStart, $semEnd, $holidaySet, $accountMergeMap);
+        $taskMetricsMap     = $this->_getTaskProyekMetricsMap($semStart, $semEnd, $todayYmd, $holidaySet, $accountMergeMap);
+        $mktSalesMap        = $this->_getMarketingSalesMap($semStart, $semEnd, $absEnd, $yInt, $smtInt, $bulanInt, $accountMergeMap);
+        $pkMetrics          = $this->_getPkSessionMetrics($semStart, $semEnd, $accountMergeMap);
+        $pkSessionsList     = $pkMetrics['sessions'];
+        $pkByUserMap        = $pkMetrics['by_user'];
 
-        $caseTsk     = "t.id_penerima";
-        $casePemberi = "t.id_pemberi";
-        $caseNp      = "id_pengguna";
-        $caseLap     = "id_pengaju";
-        $caseAbs     = "a.pengguna_id";
+        $caseNp  = "id_pengguna";
+        $caseLap = "id_pengaju";
+        $caseAbs = "a.pengguna_id";
 
         if (!empty($accountMergeMap)) {
-            $whensTsk     = "";
-            $whensPemberi = "";
-            $whensNp      = "";
-            $whensLap     = "";
-            $whensAbs     = "";
+            $whensNp  = "";
+            $whensLap = "";
+            $whensAbs = "";
             foreach ($accountMergeMap as $dupId => $targetId) {
                 $dupId    = (int)$dupId;
                 $targetId = (int)$targetId;
-                $whensTsk     .= "WHEN t.id_penerima = {$dupId} THEN {$targetId} ";
-                $whensPemberi .= "WHEN t.id_pemberi = {$dupId} THEN {$targetId} ";
-                $whensNp      .= "WHEN id_pengguna = {$dupId} THEN {$targetId} ";
-                $whensLap     .= "WHEN id_pengaju = {$dupId} THEN {$targetId} ";
-                $whensAbs     .= "WHEN a.pengguna_id = {$dupId} THEN {$targetId} ";
+                $whensNp  .= "WHEN id_pengguna = {$dupId} THEN {$targetId} ";
+                $whensLap .= "WHEN id_pengaju = {$dupId} THEN {$targetId} ";
+                $whensAbs .= "WHEN a.pengguna_id = {$dupId} THEN {$targetId} ";
             }
-            $caseTsk     = "(CASE {$whensTsk} ELSE t.id_penerima END)";
-            $casePemberi = "(CASE {$whensPemberi} ELSE t.id_pemberi END)";
-            $caseNp      = "(CASE {$whensNp} ELSE id_pengguna END)";
-            $caseLap     = "(CASE {$whensLap} ELSE id_pengaju END)";
-            $caseAbs     = "(CASE {$whensAbs} ELSE a.pengguna_id END)";
+            $caseNp  = "(CASE {$whensNp} ELSE id_pengguna END)";
+            $caseLap = "(CASE {$whensLap} ELSE id_pengaju END)";
+            $caseAbs = "(CASE {$whensAbs} ELSE a.pengguna_id END)";
         }
+
+        // Akun sistem/jabatan generik & direksi dikecualikan agar tidak mengotori peringkat karyawan
+        $systemExcludedIds = [1, 54, 55, 56, 58, 69, 70, 72, 74, 77, 79, 81, 83, 84, 86, 107, 110, 714];
+        $allExcludedIds    = array_values(array_unique(array_merge(array_map('intval', $duplicateIds), $systemExcludedIds)));
+        $excludeUsersSql   = !empty($allExcludedIds) ? " AND p.pengguna_id NOT IN (" . implode(',', $allExcludedIds) . ")" : "";
+
+        $whereLapWeeks = ($absEnd < $semStart)
+            ? " AND 1 = 0"
+            : " AND tanggal >= '{$semStart}' AND tanggal <= '{$absEnd}'";
 
         $raw_leaderboard = $this->db->query("
             SELECT 
@@ -895,56 +1205,19 @@ class Md_kpi_leaderboard extends CI_Model
                 p.nama,
                 p.jabatan,
                 d.nama AS nama_divisi,
-                COALESCE(tsk.total_task, 0) AS total_task,
-                COALESCE(tsk.task_selesai, 0) AS task_selesai,
-                COALESCE(tsk.task_aktif, 0) AS task_aktif,
-                COALESCE(tsk.task_ontime, 0) AS task_ontime,
-                tsk.avg_bintang,
-                COALESCE(tsk.bintang_5, 0) AS bintang_5,
-                COALESCE(gv.delegasi_total, 0) AS delegasi_total,
-                COALESCE(gv.delegasi_selesai, 0) AS delegasi_selesai,
-                COALESCE(gv.delegasi_selesai_baik, 0) AS delegasi_selesai_baik,
-                gv.avg_bintang_delegasi,
                 COALESCE(np.avg_nilai_point, lap.avg_nilai_lap) AS avg_nilai_laporan,
-                COALESCE(np.total_poin_laporan, lap.total_poin_lap, 0) AS total_poin_laporan,
-                COALESCE(penc.avg_nilai_pencapaian, lap.avg_nilai_lap_penc) AS avg_nilai_pencapaian,
-                COALESCE(penc.total_pencapaian, lap.total_lap_penc, 0) AS total_pencapaian,
-                COALESCE(pk.avg_nilai_pk, NULL) AS avg_nilai_pk,
-                COALESCE(pk.total_pk, 0) AS total_pk,
+                COALESCE(np.total_poin_laporan, 0) AS total_poin_laporan,
+                COALESCE(lap.lap_weeks, 0) AS lap_weeks,
+                COALESCE(lap.total_lap_rows, 0) AS total_lap_rows,
                 COALESCE(abs_data.hari_hadir, 0) AS abs_hari_hadir,
                 COALESCE(abs_data.hari_tepat, 0) AS abs_hari_tepat,
                 COALESCE(abs_data.hari_terlambat, 0) AS abs_hari_terlambat,
                 COALESCE(abs_data.hari_cuti, 0) AS abs_hari_cuti,
-                COALESCE(abs_data.hari_izin_sakit, 0) AS abs_hari_izin_sakit,
+                COALESCE(abs_data.hari_sakit, 0) AS abs_hari_sakit,
+                COALESCE(abs_data.hari_izin, 0) AS abs_hari_izin,
                 COALESCE(abs_data.total_absen_rec, 0) AS abs_total_rec
             FROM pengguna p
             LEFT JOIN divisi d ON d.id_divisi = p.id_divisi
-            LEFT JOIN (
-                SELECT 
-                    {$caseTsk} AS id_penerima,
-                    COUNT(t.id_task) AS total_task,
-                    SUM(CASE WHEN t.status_task = 4 THEN 1 ELSE 0 END) AS task_selesai,
-                    SUM(CASE WHEN t.status_task < 4 THEN 1 ELSE 0 END) AS task_aktif,
-                    SUM(CASE WHEN t.status_task = 4 AND (t.tgl_deadline IS NULL OR DATE(COALESCE(t.tgl_submit, t.tgl_dinilai)) <= t.tgl_deadline) THEN 1 ELSE 0 END) AS task_ontime,
-                    ROUND(AVG(CASE WHEN t.status_task = 4 AND t.rating_bintang IS NOT NULL THEN (CASE WHEN t.tgl_deadline IS NOT NULL AND DATE(COALESCE(t.tgl_submit, t.tgl_dinilai)) > t.tgl_deadline THEN 1 ELSE t.rating_bintang END) ELSE NULL END), 2) AS avg_bintang,
-                    SUM(CASE WHEN t.status_task = 4 AND t.rating_bintang = 5 AND (t.tgl_deadline IS NULL OR DATE(COALESCE(t.tgl_submit, t.tgl_dinilai)) <= t.tgl_deadline) THEN 1 ELSE 0 END) AS bintang_5
-                FROM task_proyek t
-                WHERE t.is_deleted = 0 {$wherePeriodeTask}
-                GROUP BY {$caseTsk}
-            ) tsk ON tsk.id_penerima = p.pengguna_id
-            LEFT JOIN (
-                SELECT 
-                    {$casePemberi} AS id_pemberi,
-                    COUNT(t.id_task) AS delegasi_total,
-                    SUM(CASE WHEN t.status_task = 4 THEN 1 ELSE 0 END) AS delegasi_selesai,
-                    SUM(CASE WHEN t.status_task = 4 AND t.rating_bintang >= 4 AND (t.tgl_deadline IS NULL OR DATE(COALESCE(t.tgl_submit, t.tgl_dinilai)) <= t.tgl_deadline) THEN 1 ELSE 0 END) AS delegasi_selesai_baik,
-                    ROUND(AVG(CASE WHEN t.status_task = 4 AND t.rating_bintang IS NOT NULL THEN (CASE WHEN t.tgl_deadline IS NOT NULL AND DATE(COALESCE(t.tgl_submit, t.tgl_dinilai)) > t.tgl_deadline THEN 1 ELSE t.rating_bintang END) ELSE NULL END), 2) AS avg_bintang_delegasi
-                FROM task_proyek t
-                WHERE t.is_deleted = 0
-                  AND {$casePemberi} != {$caseTsk}
-                  {$wherePeriodeTask}
-                GROUP BY {$casePemberi}
-            ) gv ON gv.id_pemberi = p.pengguna_id
             LEFT JOIN (
                 SELECT 
                     {$caseNp} AS id_pengguna,
@@ -968,7 +1241,8 @@ class Md_kpi_leaderboard extends CI_Model
             LEFT JOIN (
                 SELECT 
                     {$caseLap} AS id_pengaju,
-                    COUNT(*) AS total_poin_lap,
+                    COUNT(*) AS total_lap_rows,
+                    COUNT(DISTINCT YEARWEEK(tanggal, 1)) AS lap_weeks,
                     ROUND(AVG(
                         CASE 
                             WHEN (nilai > 0 AND nilai <= 100) AND (nilai_b > 0 AND nilai_b <= 100) 
@@ -979,99 +1253,46 @@ class Md_kpi_leaderboard extends CI_Model
                             THEN CAST(nilai AS DECIMAL(5,2))
                             ELSE NULL 
                         END
-                    ), 1) AS avg_nilai_lap,
-                    SUM(CASE WHEN (nilai_pencapaian_a > 0 OR nilai_pencapaian_b > 0) THEN 1 ELSE 0 END) AS total_lap_penc,
-                    ROUND(AVG(
-                        CASE
-                            WHEN (nilai_pencapaian_a > 0 OR nilai_pencapaian_b > 0) THEN
-                                CASE
-                                    WHEN (nilai_pencapaian_a > 0 AND nilai_pencapaian_a <= 100) AND (nilai_pencapaian_b > 0 AND nilai_pencapaian_b <= 100)
-                                    THEN (CAST(nilai_pencapaian_a AS DECIMAL(5,2)) + CAST(nilai_pencapaian_b AS DECIMAL(5,2))) / 2
-                                    WHEN (nilai_pencapaian_b > 0 AND nilai_pencapaian_b <= 100)
-                                    THEN CAST(nilai_pencapaian_b AS DECIMAL(5,2))
-                                    WHEN (nilai_pencapaian_a > 0 AND nilai_pencapaian_a <= 100)
-                                    THEN CAST(nilai_pencapaian_a AS DECIMAL(5,2))
-                                    ELSE NULL
-                                END
-                            ELSE NULL
-                        END
-                    ), 1) AS avg_nilai_lap_penc
+                    ), 1) AS avg_nilai_lap
                 FROM laporan
-                WHERE status != 3 {$wherePeriodeLap}
+                WHERE status != 3 {$whereLapWeeks}
                 GROUP BY {$caseLap}
             ) lap ON lap.id_pengaju = p.pengguna_id
             LEFT JOIN (
-                SELECT 
-                    {$caseNp} AS id_pengguna,
-                    COUNT(*) AS total_pencapaian,
-                    ROUND(AVG(
-                        CASE 
-                            WHEN (nilai_a IS NOT NULL AND nilai_a > 0 AND nilai_a <= 100) 
-                                 AND (nilai_b IS NOT NULL AND nilai_b > 0 AND nilai_b <= 100) 
-                            THEN (CAST(nilai_a AS DECIMAL(5,2)) + CAST(nilai_b AS DECIMAL(5,2))) / 2
-                            WHEN (nilai_b IS NOT NULL AND nilai_b > 0 AND nilai_b <= 100) 
-                            THEN CAST(nilai_b AS DECIMAL(5,2))
-                            WHEN (nilai_a IS NOT NULL AND nilai_a > 0 AND nilai_a <= 100) 
-                            THEN CAST(nilai_a AS DECIMAL(5,2))
-                            ELSE NULL 
-                        END
-                    ), 1) AS avg_nilai_pencapaian
-                FROM pencapaian
-                WHERE 1=1 {$wherePeriodeLap}
-                GROUP BY {$caseNp}
-            ) penc ON penc.id_pengguna = p.pengguna_id
-            LEFT JOIN (
-                SELECT 
-                    {$caseNp} AS id_pengguna,
-                    COUNT(*) AS total_pk,
-                    ROUND(AVG(nilai), 1) AS avg_nilai_pk
-                FROM product_knowledge
-                WHERE (nilai IS NOT NULL AND nilai > 0) {$wherePeriodePk}
-                GROUP BY {$caseNp}
-            ) pk ON pk.id_pengguna = p.pengguna_id
-            LEFT JOIN (
                 SELECT
-                    {$caseAbs} AS id_pengguna,
-                    COUNT(DISTINCT CASE
-                        WHEN (a.type_absen = 'masuk' OR LOWER(COALESCE(a.type_absen, '')) = 'cuti' OR LOWER(COALESCE(a.status_absen, '')) = 'cuti')
-                        THEN DATE(a.data_created)
-                    END) AS hari_hadir,
-                    COUNT(DISTINCT CASE
-                        WHEN a.type_absen = 'masuk' AND LOWER(COALESCE(a.status_absen, '')) IN ('tepat_waktu', 'tepat waktu', 'dinas')
-                        THEN DATE(a.data_created)
-                    END) AS hari_tepat,
-                    COUNT(DISTINCT CASE
-                        WHEN a.type_absen = 'masuk' AND LOWER(COALESCE(a.status_absen, '')) = 'terlambat'
-                        THEN DATE(a.data_created)
-                    END) AS hari_terlambat,
-                    COUNT(DISTINCT CASE
-                        WHEN (LOWER(COALESCE(a.type_absen, '')) = 'cuti' OR LOWER(COALESCE(a.status_absen, '')) = 'cuti')
-                        THEN DATE(a.data_created)
-                    END) AS hari_cuti,
-                    COUNT(DISTINCT CASE
-                        WHEN LOWER(COALESCE(a.status_absen, '')) IN ('izin', 'sakit')
-                        THEN DATE(a.data_created)
-                    END) AS hari_izin_sakit,
-                    COUNT(*) AS total_absen_rec
-                FROM absensi a
-                WHERE (COALESCE(a.is_luar_radius, 0) = 0 OR a.acc_ga = 1)
-                  {$wherePeriodeAbs}
-                GROUP BY {$caseAbs}
+                    id_pengguna,
+                    SUM(is_hadir) AS hari_hadir,
+                    SUM(is_tepat) AS hari_tepat,
+                    SUM(is_telat) AS hari_terlambat,
+                    SUM(is_cuti) AS hari_cuti,
+                    SUM(CASE WHEN is_hadir = 0 AND is_sakit = 1 THEN 1 ELSE 0 END) AS hari_sakit,
+                    SUM(CASE WHEN is_hadir = 0 AND is_sakit = 0 AND is_izin = 1 THEN 1 ELSE 0 END) AS hari_izin,
+                    SUM(rec_cnt) AS total_absen_rec
+                FROM (
+                    SELECT
+                        {$caseAbs} AS id_pengguna,
+                        DATE(a.data_created) AS abs_dt,
+                        MAX(CASE WHEN a.type_absen = 'masuk' OR LOWER(COALESCE(a.type_absen, '')) = 'cuti' OR LOWER(COALESCE(a.status_absen, '')) = 'cuti' THEN 1 ELSE 0 END) AS is_hadir,
+                        MAX(CASE WHEN a.type_absen = 'masuk' AND (LOWER(COALESCE(a.status_absen, '')) IN ('tepat_waktu', 'tepat waktu', 'dinas', 'tepat_waktu (dinas)') OR LOWER(COALESCE(a.status_absen, '')) LIKE 'tepat_waktu%') THEN 1 ELSE 0 END) AS is_tepat,
+                        MAX(CASE WHEN a.type_absen = 'masuk' AND LOWER(COALESCE(a.status_absen, '')) = 'terlambat' THEN 1 ELSE 0 END) AS is_telat,
+                        MAX(CASE WHEN LOWER(COALESCE(a.type_absen, '')) = 'cuti' OR LOWER(COALESCE(a.status_absen, '')) = 'cuti' THEN 1 ELSE 0 END) AS is_cuti,
+                        MAX(CASE WHEN LOWER(COALESCE(a.status_absen, '')) = 'sakit' THEN 1 ELSE 0 END) AS is_sakit,
+                        MAX(CASE WHEN LOWER(COALESCE(a.status_absen, '')) = 'izin' THEN 1 ELSE 0 END) AS is_izin,
+                        COUNT(*) AS rec_cnt
+                    FROM absensi a
+                    WHERE (COALESCE(a.is_luar_radius, 0) = 0 OR a.acc_ga = 1)
+                      {$wherePeriodeAbs}
+                    GROUP BY {$caseAbs}, DATE(a.data_created)
+                ) abs_day
+                GROUP BY id_pengguna
             ) abs_data ON abs_data.id_pengguna = p.pengguna_id
-            WHERE p.status = 1 AND p.is_active = 1 {$excludeMergedSql} AND (
-                tsk.total_task > 0 
-                OR COALESCE(gv.delegasi_selesai, 0) > 0
-                OR np.avg_nilai_point IS NOT NULL 
-                OR lap.avg_nilai_lap IS NOT NULL 
-                OR penc.avg_nilai_pencapaian IS NOT NULL
-                OR lap.avg_nilai_lap_penc IS NOT NULL
-                OR pk.avg_nilai_pk IS NOT NULL
-                OR COALESCE(abs_data.total_absen_rec, 0) > 0
-            )
+            WHERE p.status = 1 AND p.is_active = 1 {$excludeUsersSql}
         ")->result();
 
-        $leaderboard = [];
-        $myCombinedKpi = null;
+        // Pass 1: saring peserta aktif & hitung rata-rata Laporan per divisi untuk kalibrasi bias penilai (70% absolut + 30% relatif divisi)
+        $eligibleRows = [];
+        $divLapVals   = [];
+        $allLapVals   = [];
 
         foreach ($raw_leaderboard as $lb) {
             $uid        = (int)$lb->pengguna_id;
@@ -1081,62 +1302,200 @@ class Md_kpi_leaderboard extends CI_Model
             if ($divKey === 'Security' || $uid === 37 || stripos((string)$lb->nama, 'afrianto') !== false) {
                 continue;
             }
+            $hasActivity = (
+                (int)$lb->abs_total_rec > 0
+                || isset($taskMetricsMap[$uid])
+                || $lb->avg_nilai_laporan !== null
+                || (int)$lb->lap_weeks > 0
+                || isset($pkByUserMap[$uid])
+                || isset($mktSalesMap[$uid])
+                || isset($evalScoreMap[$uid])
+            );
+            if (!$hasActivity) {
+                continue;
+            }
+            $lb->_divProfile = $divProfile;
+            $eligibleRows[]  = $lb;
+
+            if ($lb->avg_nilai_laporan !== null && $divKey !== 'Helper') {
+                $val = (float)$lb->avg_nilai_laporan;
+                $divLapVals[$divKey][] = $val;
+                $allLapVals[]          = $val;
+            }
+        }
+
+        $companyAvgLap = !empty($allLapVals) ? round(array_sum($allLapVals) / count($allLapVals), 2) : 85.0;
+        $divAvgLap     = [];
+        foreach ($divLapVals as $dk => $vals) {
+            $divAvgLap[$dk] = (count($vals) >= 2) ? round(array_sum($vals) / count($vals), 2) : $companyAvgLap;
+        }
+
+        // Pass 2: hitung skor Fair KPI v2 (setiap pilar utuh 0-100, dibobot matriks 10 divisi)
+        $leaderboard   = [];
+        $myCombinedKpi = null;
+
+        foreach ($eligibleRows as $lb) {
+            $uid        = (int)$lb->pengguna_id;
+            $divProfile = $lb->_divProfile;
+            $divKey     = $divProfile['divisi'];
             $w          = $divProfile['weights'];
+            unset($lb->_divProfile);
 
             $useTaskLap      = ($w['task_lap'] > 0);
             $useTask         = $useTaskLap;
             $useLap          = ($useTaskLap && $divKey !== 'Helper');
-            $usePk           = ($w['pk']   > 0);
-            $useAbs          = ($w['abs']  > 0);
-            $useSp           = ($w['sp']   > 0);
+            $usePk           = ($w['pk'] > 0 && !empty($pkSessionsList));
+            $useAbs          = ($w['abs'] > 0);
+            $useSp           = ($w['sp'] > 0);
             $useEval         = ($w['eval'] > 0);
             $isExemptTaskLap = !$useTaskLap;
             $isExemptTask    = !$useTask;
             $isExemptLap     = !$useLap;
-            $isExemptPk      = !$usePk;
-
-            $delegasiSelesai = (int)$lb->delegasi_selesai;
-            $delegasiBaik    = (int)$lb->delegasi_selesai_baik;
-            $hasOwnTask      = ($useTask && $lb->avg_bintang !== null && (int)$lb->task_selesai > 0);
-            $hasDelegasiTask = ($useTask && $delegasiSelesai > 0 && $lb->avg_bintang_delegasi !== null);
-            $hasTask         = ($hasOwnTask || $hasDelegasiTask);
-            $hasLap          = ($useLap && $lb->avg_nilai_laporan !== null);
-            $hasTaskLap      = ($useTaskLap && ($hasTask || $hasLap));
-            $hasPenc         = ($lb->avg_nilai_pencapaian !== null);
-            $hasPk           = ($usePk && $lb->avg_nilai_pk !== null);
-
-            // Mutu task tetap memakai nilai eksekusi pribadi bila ada agar pemberi task tidak bisa menaikkan mutu sendiri
-            $skorTask = $hasOwnTask
-                ? round(((float)$lb->avg_bintang / 5) * 100, 1)
-                : ($hasDelegasiTask ? round(((float)$lb->avg_bintang_delegasi / 5) * 100, 1) : null);
-            $skorLap  = $hasLap ? round((float)$lb->avg_nilai_laporan, 1) : null;
-            $skorPenc = $hasPenc ? round((float)$lb->avg_nilai_pencapaian, 1) : null;
-            $skorPk   = $hasPk ? round((float)$lb->avg_nilai_pk, 1) : null;
+            $isExemptPk      = ($w['pk'] <= 0);
 
             $userAbsStart = $absStart;
             if (isset($firstAbsenMap[$uid]) && $firstAbsenMap[$uid] > $userAbsStart && $firstAbsenMap[$uid] <= $absEnd) {
                 $userAbsStart = $firstAbsenMap[$uid];
             }
-            $hariKerjaElapsed = $this->countEffectiveWorkdays($userAbsStart, $absEnd, $holidaySet);
-            $hariKerjaPenalti = max(1, $hariKerjaElapsed);
+            $hariKerjaElapsed   = $this->countEffectiveWorkdays($userAbsStart, $absEnd, $holidaySet);
+            $mingguKerjaElapsed = max(1, $this->countEffectiveWorkWeeks($userAbsStart, $absEnd, $holidaySet));
 
+            // --- 1. PILAR TASK PROYEK (50% Kualitas berbobot prioritas + 50% Beban Kerja - Overdue) ---
+            $ts = isset($taskMetricsMap[$uid]) ? $taskMetricsMap[$uid] : [
+                'total_task' => 0, 'own_done' => 0, 'own_active' => 0, 'own_ontime' => 0, 'own_unverified' => 0,
+                'own_w_sum' => 0.0, 'own_star_w' => 0.0, 'own_credits' => 0.0,
+                'del_total' => 0, 'del_done' => 0, 'del_w_sum' => 0.0, 'del_star_w' => 0.0, 'del_credits' => 0.0,
+                'overdue_active' => 0,
+            ];
+            $baseTargetTask   = $isMonthly ? 1.0 : 6.0;
+            $targetTaskCr     = ($hariKerjaElapsed > 0)
+                ? max(1.0, min($baseTargetTask, (float)round($hariKerjaElapsed / 20)))
+                : $baseTargetTask;
+            $effectiveTaskCr  = round($ts['own_credits'] + $ts['del_credits'], 2);
+            $hasOwnTask       = ($useTask && $ts['own_done'] > 0 && $ts['own_w_sum'] > 0);
+            $hasDelegasiTask  = ($useTask && $ts['del_done'] > 0 && $ts['del_w_sum'] > 0);
+            $hasTask          = ($hasOwnTask || $hasDelegasiTask);
+
+            // Anti konflik kepentingan: bila ada eksekusi pribadi, mutu 100% dari eksekusi pribadi
+            if ($hasOwnTask) {
+                $taskQualStar = $ts['own_star_w'] / $ts['own_w_sum'];
+            } elseif ($hasDelegasiTask) {
+                $taskQualStar = $ts['del_star_w'] / $ts['del_w_sum'];
+            } else {
+                $taskQualStar = 0.0;
+            }
+            $taskQualPct   = $hasTask ? round(($taskQualStar / 5.0) * 100.0, 1) : 0.0;
+            $taskLoadPct   = $hasTask ? min(100.0, round(($effectiveTaskCr / $targetTaskCr) * 100.0, 1)) : 0.0;
+            $overduePenPts = min(15.0, $ts['overdue_active'] * 3.0);
+            $skorTask      = $hasTask ? max(0.0, round((0.50 * $taskQualPct) + (0.50 * $taskLoadPct) - $overduePenPts, 1)) : null;
+            $extraTasks    = ($hasTask && $taskQualStar >= 4.0 && $effectiveTaskCr > $targetTaskCr)
+                ? round($effectiveTaskCr - $targetTaskCr, 1)
+                : 0.0;
+            $taskBonusPts  = min(3.5, round($extraTasks * 0.4, 1));
+
+            // --- 2. PILAR LAPORAN MINGGUAN / TARGET PENJUALAN MARKETING ---
+            $lapWeeksDone  = (int)$lb->lap_weeks;
+            $lapCompliance = min(100.0, round(($lapWeeksDone / $mingguKerjaElapsed) * 100.0, 1));
+            $rawAvgLap     = ($lb->avg_nilai_laporan !== null) ? round((float)$lb->avg_nilai_laporan, 1) : null;
+            $divLapBase    = isset($divAvgLap[$divKey]) ? $divAvgLap[$divKey] : $companyAvgLap;
+            $calAvgLap     = null;
+            if ($rawAvgLap !== null) {
+                $relScore  = max(0.0, min(100.0, $companyAvgLap + ($rawAvgLap - $divLapBase)));
+                $calAvgLap = round((0.70 * $rawAvgLap) + (0.30 * $relScore), 1);
+            }
+
+            $mktInfo      = ($divKey === 'Marketing' && isset($mktSalesMap[$uid])) ? $mktSalesMap[$uid] : null;
+            $hasMktTarget = ($mktInfo !== null && $mktInfo['target_pro'] > 0);
+            $salesPct     = $hasMktTarget ? min(100.0, round(($mktInfo['ach'] / $mktInfo['target_pro']) * 100.0, 1)) : null;
+
+            $lapMode = 'laporan';
+            $hasLap  = false;
+            $skorLap = null;
+            if (!$useLap) {
+                $lapMode = 'exempt';
+            } elseif ($hasMktTarget && $lapWeeksDone === 0 && $rawAvgLap === null) {
+                // Marketing lapangan dengan target penjualan menggantikan Laporan Mingguan
+                $lapMode = 'sales';
+                $skorLap = $salesPct;
+                $hasLap  = true;
+            } else {
+                $lapPure = null;
+                if ($calAvgLap !== null) {
+                    $lapPure = round((0.30 * $lapCompliance) + (0.70 * $calAvgLap), 1);
+                    $hasLap  = true;
+                } elseif ($lapWeeksDone > 0) {
+                    // Karyawan sudah rutin lapor tapi penilai belum sempat menilai -> jangan dihukum 0
+                    $lapMode = 'pending_grade';
+                    $lapPure = min(75.0, $lapCompliance);
+                    $hasLap  = true;
+                }
+                if ($hasMktTarget && $lapPure !== null) {
+                    $lapMode = 'sales_lap';
+                    $skorLap = round((0.70 * $salesPct) + (0.30 * $lapPure), 1);
+                } else {
+                    $skorLap = $lapPure;
+                }
+            }
+
+            // Gabungkan Pilar Task & Laporan (Helper = 100% Task; divisi lain = 50% Task + 50% Laporan/Sales, komponen kosong dihitung 0)
+            $hasTaskLap = ($useTaskLap && ($hasTask || $hasLap));
+            if ($useTaskLap && !$useLap) {
+                $skorTaskLap = $hasTask ? $skorTask : 0.0;
+            } elseif ($useTaskLap) {
+                $skorTaskLap = round((($hasTask ? $skorTask : 0.0) + ($hasLap ? $skorLap : 0.0)) / 2, 1);
+            } else {
+                $skorTaskLap = null;
+            }
+
+            // --- 3. PILAR PRODUCT KNOWLEDGE (30% Partisipasi Prorata + 70% Nilai Rata-rata) ---
+            $pkTakenCnt = 0;
+            $pkEligCnt  = 0;
+            $pkAvgRaw   = null;
+            $pkPartPct  = 0.0;
+            $hasPk      = false;
+            $skorPk     = null;
+            if ($usePk) {
+                $joinDay   = (int)date('j', strtotime($userAbsStart));
+                $startYm   = ($joinDay > 15)
+                    ? date('Y-m', strtotime($userAbsStart . ' +1 month'))
+                    : date('Y-m', strtotime($userAbsStart));
+                $eligList  = array_filter($pkSessionsList, function ($ym) use ($startYm) { return $ym >= $startYm; });
+                $pkEligCnt = count($eligList);
+                if ($pkEligCnt > 0) {
+                    $pkData     = isset($pkByUserMap[$uid]) ? $pkByUserMap[$uid] : ['months' => [], 'scores' => []];
+                    $pkTakenCnt = count($pkData['months']);
+                    $pkPartPct  = min(100.0, round(($pkTakenCnt / $pkEligCnt) * 100.0, 1));
+                    if (!empty($pkData['scores'])) {
+                        $pkAvgRaw = round(array_sum($pkData['scores']) / count($pkData['scores']), 1);
+                        $skorPk   = round((0.30 * $pkPartPct) + (0.70 * $pkAvgRaw), 1);
+                        $hasPk    = true;
+                    } else {
+                        $skorPk   = 0.0;
+                    }
+                }
+            }
+
+            // --- 4. PILAR ABSENSI (60% Kehadiran Efektif + 40% Ketepatan Waktu, tanpa hitung ganda) ---
             $absHadir     = (int)$lb->abs_hari_hadir;
             $absTepat     = (int)$lb->abs_hari_tepat;
             $absTerlambat = (int)$lb->abs_hari_terlambat;
             $absCuti      = (int)$lb->abs_hari_cuti;
-            $absIzinSakit = (int)$lb->abs_hari_izin_sakit;
+            $absSakit     = (int)$lb->abs_hari_sakit;
+            $absIzin      = (int)$lb->abs_hari_izin;
             $absTotalRec  = (int)$lb->abs_total_rec;
 
-            $hasAbs  = ($useAbs && $hariKerjaElapsed > 0 && $absTotalRec > 0);
-            $skorAbs = null;
-            $volAbs  = null;
+            $hasAbs     = ($useAbs && $hariKerjaElapsed > 0 && $absTotalRec > 0);
+            $absCovPct  = 0.0;
+            $absOnTPct  = 0.0;
+            $skorAbs    = null;
             if ($hasAbs) {
-                $coverageAbs = min(100.0, ($absHadir / $hariKerjaElapsed) * 100.0);
-                $latePenalty = ($absTerlambat / $hariKerjaPenalti) * 60.0;
-                $skorAbs     = max(0.0, round($coverageAbs - $latePenalty, 1));
-                $volAbs      = round($coverageAbs, 1);
+                $hadirEfektif = min((float)$hariKerjaElapsed, $absHadir + ($absSakit * 0.75) + ($absIzin * 0.50));
+                $absCovPct    = round(($hadirEfektif / $hariKerjaElapsed) * 100.0, 1);
+                $absOnTPct    = max(0.0, round(100.0 - (($absTerlambat / $hariKerjaElapsed) * 300.0), 1));
+                $skorAbs      = round((0.60 * $absCovPct) + (0.40 * $absOnTPct), 1);
             }
 
+            // --- 5. EVALUASI SEMESTER & SP ---
             $evalInfo  = isset($evalScoreMap[$uid]) ? $evalScoreMap[$uid] : null;
             $hasEval   = ($useEval && $evalInfo !== null && $evalInfo['skor'] !== null);
             $skorEval  = $hasEval ? round((float)$evalInfo['skor'], 1) : null;
@@ -1150,250 +1509,245 @@ class Md_kpi_leaderboard extends CI_Model
             $spKode  = $spInfo ? $spInfo['kode'] : '';
             $spAkhir = $spInfo ? $spInfo['tgl_akhir'] : '';
 
-            // Target volume proporsional terhadap hari kerja efektif berjalan (adil bagi karyawan baru)
-            $baseTargetTask = $isMonthly ? 1 : 6;
-            $baseTargetLap  = $isMonthly ? 20 : 120;
-            $targetVolTask  = ($hariKerjaElapsed > 0)
-                ? max(1, min($baseTargetTask, (int)round($hariKerjaElapsed / 20)))
-                : $baseTargetTask;
-            $targetVolLap   = ($hariKerjaElapsed > 0)
-                ? min($baseTargetLap, max(5, $hariKerjaElapsed))
-                : $baseTargetLap;
-            $targetVolPenc  = $isMonthly ? 2 : 10;
-            $targetVolPk    = 1;
-
-            // Kredit task: 1.0 per task dikerjakan tuntas + 0.5 per task delegasi tuntas (bukan task mandiri)
-            $effectiveTaskVol = round((int)$lb->task_selesai + ($delegasiSelesai * 0.5), 1);
-            $volTask = min(100.0, ($effectiveTaskVol / $targetVolTask) * 100.0);
-            $volLap  = min(100.0, ((int)$lb->total_poin_laporan / $targetVolLap) * 100.0);
-            $volPenc = min(100.0, ((int)$lb->total_pencapaian / $targetVolPenc) * 100.0);
-            $volPk   = min(100.0, ((int)$lb->total_pk / $targetVolPk) * 100.0);
-
-            // Bonus produktivitas proyek ekstra (+0.5 poin per kredit di atas target, maks +5.0; syarat mutu >= 4.0)
-            $ownGoodTasks       = ($hasOwnTask && (float)$lb->avg_bintang >= 4.0) ? (float)(int)$lb->task_selesai : 0.0;
-            $effectiveGoodTasks = $useTask ? round($ownGoodTasks + ($delegasiBaik * 0.5), 1) : 0.0;
-            $extraTasks         = max(0.0, round($effectiveGoodTasks - $targetVolTask, 1));
-            $taskBonusPts       = min(5.0, round($extraTasks * 0.5, 1));
-
-            // Gabungkan Task Proyek & Laporan Mingguan menjadi 1 pilar berbobot task_lap.
-            // Untuk divisi wajib laporan (selain Helper), komponen yang kosong tetap dihitung 0.
-            if ($useTaskLap && !$useLap) {
-                // Helper: hanya Task Proyek (tidak wajib Laporan)
-                $skorTaskLap      = $hasTask ? $skorTask : null;
-                $volTaskLap       = $hasTask ? round($volTask, 1) : 0.0;
-                $isTaskLapGraded  = $hasTask;
-            } elseif ($useTaskLap) {
-                $tMutu = $hasTask ? $skorTask : 0.0;
-                $lMutu = $hasLap  ? $skorLap  : 0.0;
-                $tVol  = $hasTask ? $volTask  : 0.0;
-                $lVol  = $hasLap  ? $volLap   : 0.0;
-                $skorTaskLap     = ($hasTask || $hasLap) ? round(($tMutu + $lMutu) / 2, 1) : null;
-                $volTaskLap      = ($hasTask || $hasLap) ? round(($tVol + $lVol) / 2, 1) : 0.0;
-                $isTaskLapGraded = ($hasTask && $hasLap);
-            } else {
-                $skorTaskLap     = null;
-                $volTaskLap      = 0.0;
-                $isTaskLapGraded = false;
-            }
-            $skorTaskLapCalc = ($skorTaskLap !== null) ? $skorTaskLap : 0.0;
-
+            // --- AGREGASI SKOR DASAR BERBOBOT DIVISI (NORMALISASI PILAR AKTIF = 100%) ---
             $pillarDefs = [];
             if ($useTaskLap) {
-                $pillarDefs[] = ['active' => true,     'mutu' => $skorTaskLapCalc, 'prod' => $volTaskLap, 'weight' => $w['task_lap'], 'label' => 'Task&Lap', 'routine' => true, 'is_real_graded' => $isTaskLapGraded];
+                $pillarDefs[] = ['active' => true,     'score' => (float)$skorTaskLap, 'weight' => $w['task_lap'], 'label' => 'Task&Lap'];
             }
-            if ($usePk) {
-                $pillarDefs[] = ['active' => $hasPk,   'mutu' => $skorPk,          'prod' => $volPk,      'weight' => $w['pk'],       'label' => 'PK',       'routine' => true];
+            if ($usePk && $pkEligCnt > 0) {
+                $pillarDefs[] = ['active' => true,     'score' => (float)$skorPk,      'weight' => $w['pk'],       'label' => 'PK'];
             }
-            if ($useAbs) {
-                $pillarDefs[] = ['active' => $hasAbs,  'mutu' => $skorAbs,         'prod' => $volAbs,     'weight' => $w['abs'],      'label' => 'Abs',      'routine' => true];
+            if ($useAbs && $hasAbs) {
+                $pillarDefs[] = ['active' => true,     'score' => (float)$skorAbs,     'weight' => $w['abs'],      'label' => 'Abs'];
             }
             if ($useSp) {
-                $pillarDefs[] = ['active' => true,     'mutu' => $skorSp,          'prod' => null,        'weight' => $w['sp'],       'label' => 'SP',       'routine' => false];
+                $pillarDefs[] = ['active' => true,     'score' => (float)$skorSp,      'weight' => $w['sp'],       'label' => 'SP'];
             }
-            if ($useEval) {
-                $pillarDefs[] = ['active' => $hasEval, 'mutu' => $skorEval,        'prod' => null,        'weight' => $w['eval'],     'label' => 'Eval',     'routine' => false];
-            }
-
-            $routineTarget  = 0;
-            $activePillars  = [];
-            $mutuWeightSum  = 0.0;
-            $prodWeightSum  = 0.0;
-            $routineActive  = 0;
-
-            foreach ($pillarDefs as $pd) {
-                if (!empty($pd['routine'])) {
-                    $routineTarget++;
-                }
-                if (!$pd['active']) {
-                    continue;
-                }
-                $activePillars[] = $pd;
-                $mutuWeightSum  += $pd['weight'];
-                if ($pd['prod'] !== null) {
-                    $prodWeightSum += $pd['weight'];
-                }
-                if ($pd['routine'] && (!isset($pd['is_real_graded']) || $pd['is_real_graded'])) {
-                    $routineActive++;
-                }
+            if ($useEval && $hasEval) {
+                $pillarDefs[] = ['active' => true,     'score' => (float)$skorEval,    'weight' => $w['eval'],     'label' => 'Eval'];
             }
 
-            // Cegah user tanpa aktivitas pilar wajib apa pun mendapat skor hanya dari SP 0
             $hasAnyWorkData = ($hasTask || $hasLap || $hasPk || $hasAbs || $hasEval);
-
-            if ($hasAnyWorkData && $mutuWeightSum > 0) {
-                $sumMutu = 0.0;
-                $sumProd = 0.0;
-                $parts   = [];
-                foreach ($activePillars as $p) {
-                    $normMutuW = $p['weight'] / $mutuWeightSum;
-                    $sumMutu  += $p['mutu'] * $normMutuW;
-                    if ($p['prod'] !== null && $prodWeightSum > 0) {
-                        $normProdW = $p['weight'] / $prodWeightSum;
-                        $sumProd  += $p['prod'] * $normProdW;
-                    }
-                    $parts[] = round($p['weight'] * 100) . '% ' . $p['label'];
-                }
-                $skorMutu = round($sumMutu, 1);
-                $skorProd = ($prodWeightSum > 0) ? round($sumProd, 1) : $skorMutu;
-
-                $missingRoutine   = $routineTarget - $routineActive;
-                $isAllRoutineDone = ($missingRoutine === 0);
-                $isFullAll        = ($isAllRoutineDone && (!$useEval || $hasEval));
-
-                if ($isFullAll || ($isAllRoutineDone && !$evalExistsInPeriod)) {
-                    $statusNilai      = 'lengkap';
-                    $isEligiblePodium = true;
-                    $completenessTier = 10;
-                    $komposisiSuffix  = ' [' . $divKey . ']';
-                } elseif ($isAllRoutineDone) {
-                    $statusNilai      = 'parsial_no_eval';
-                    $isEligiblePodium = true;
-                    $completenessTier = 9;
-                    $komposisiSuffix  = ' [' . $divKey . ', Non-Eval]';
-                } else {
-                    $statusNilai      = 'parsial_' . $routineActive;
-                    $isEligiblePodium = false;
-                    $completenessTier = max(1, 9 - $missingRoutine);
-                    $komposisiSuffix  = ' [' . $divKey . ', Parsial]';
-                }
-                $komposisi = implode(' + ', $parts) . $komposisiSuffix;
-            } else {
-                $skorMutu         = null;
-                $skorProd         = null;
-                $komposisi        = 'Belum Ada Nilai [' . $divKey . ']';
-                $statusNilai      = 'belum_dinilai';
-                $isEligiblePodium = false;
-                $completenessTier = 0;
+            $weightSum      = 0.0;
+            foreach ($pillarDefs as $pd) {
+                if ($pd['active']) $weightSum += $pd['weight'];
             }
 
-            // Ambil penalti SLA approval TTD dokumen (PO & SPH)
-            $slaInfo         = isset($slaPenaltyMap[$uid]) ? $slaPenaltyMap[$uid] : null;
-            $slaPenaltyPts   = $slaInfo ? (float)$slaInfo['penalty_pts'] : 0.0;
-            $slaLate1d       = $slaInfo ? (int)$slaInfo['late_count_1d'] : 0;
-            $slaLate2d       = $slaInfo ? (int)$slaInfo['late_count_2d'] : 0;
-            $slaTotalLate    = $slaInfo ? (int)$slaInfo['total_late'] : 0;
-            $slaIncidents    = $slaInfo ? $slaInfo['incidents'] : [];
-
-            if ($skorMutu !== null) {
-                $skorAkhirFormula = round(($skorMutu * 0.60) + ($skorProd * 0.40), 1);
-                // Terapkan bonus proyek ekstra (maks +5.0), potongan penalti SLA, lalu batas plafon SP (SP0=100, SP1=80, SP2=60, SP3=40)
-                $skorAkhirRaw     = min(100.0, max(0.0, round($skorAkhirFormula + $taskBonusPts - $slaPenaltyPts, 1)));
-                $skorAkhir        = min($skorAkhirRaw, (float)$spCap);
-                $isCappedSp       = ($skorAkhirRaw > (float)$spCap);
+            if ($hasAnyWorkData && $weightSum > 0) {
+                $baseScore = 0.0;
+                $parts     = [];
+                foreach ($pillarDefs as $pd) {
+                    if (!$pd['active']) continue;
+                    $baseScore += $pd['score'] * ($pd['weight'] / $weightSum);
+                    $parts[]    = round($pd['weight'] * 100) . '% ' . $pd['label'];
+                }
+                $skorFormula = round($baseScore, 1);
+                $statusNilai = ($useEval && $evalExistsInPeriod && !$hasEval) ? 'parsial_no_eval' : 'lengkap';
+                $komposisi   = implode(' + ', $parts) . ' [' . $divKey . ']';
+                $isEligiblePodium = ($spLevel === 0 && $absHadir >= ($isMonthly ? 5 : 10));
             } else {
-                $skorAkhirFormula = null;
-                $skorAkhirRaw     = null;
-                $skorAkhir        = null;
-                $isCappedSp       = false;
+                $skorFormula      = null;
+                $statusNilai      = 'belum_dinilai';
+                $komposisi        = 'Belum Ada Nilai [' . $divKey . ']';
+                $isEligiblePodium = false;
+            }
+
+            // --- PENALTI SLA APPROVAL BERBASIS ON-TIME RATE ---
+            $slaInfo       = isset($slaPenaltyMap[$uid]) ? $slaPenaltyMap[$uid] : null;
+            $slaTotalDocs  = $slaInfo ? (int)$slaInfo['total_docs'] : 0;
+            $slaOntimeRate = $slaInfo ? (float)$slaInfo['ontime_rate'] : 100.0;
+            $slaPenaltyPts = $slaInfo ? (float)$slaInfo['penalty_pts'] : 0.0;
+            $slaLate1d     = $slaInfo ? (int)$slaInfo['late_count_1d'] : 0;
+            $slaLate2d     = $slaInfo ? (int)$slaInfo['late_count_2d'] : 0;
+            $slaTotalLate  = $slaInfo ? (int)$slaInfo['total_late'] : 0;
+            $slaIncidents  = $slaInfo ? $slaInfo['incidents'] : [];
+
+            if ($skorFormula !== null) {
+                $skorAkhirRaw = min(100.0, max(0.0, round($skorFormula + $taskBonusPts - $slaPenaltyPts, 1)));
+                $skorAkhir    = min($skorAkhirRaw, (float)$spCap);
+                $isCappedSp   = ($skorAkhirRaw > (float)$spCap);
+            } else {
+                $skorAkhirRaw = null;
+                $skorAkhir    = null;
+                $isCappedSp   = false;
             }
 
             $ratingAgregat = $skorAkhir !== null ? round(($skorAkhir / 100) * 5, 2) : 0;
 
             if ($skorAkhir === null) {
-                $grade = '-';
-                $gradeLabel = 'Belum Dinilai';
-                $gradeBadge = 'badge-secondary';
-                $gradeColor = '#64748b';
+                $grade = '-'; $gradeLabel = 'Belum Dinilai'; $gradeBadge = 'badge-secondary'; $gradeColor = '#64748b';
             } elseif ($skorAkhir >= 85) {
-                $grade = 'A';
-                $gradeLabel = 'Sangat Baik';
-                $gradeBadge = 'badge-success';
-                $gradeColor = '#16a34a';
+                $grade = 'A'; $gradeLabel = 'Sangat Baik'; $gradeBadge = 'badge-success'; $gradeColor = '#16a34a';
             } elseif ($skorAkhir >= 75) {
-                $grade = 'B';
-                $gradeLabel = 'Baik';
-                $gradeBadge = 'badge-primary';
-                $gradeColor = '#2563eb';
+                $grade = 'B'; $gradeLabel = 'Baik'; $gradeBadge = 'badge-primary'; $gradeColor = '#2563eb';
             } elseif ($skorAkhir >= 65) {
-                $grade = 'C';
-                $gradeLabel = 'Cukup';
-                $gradeBadge = 'badge-warning';
-                $gradeColor = '#d97706';
+                $grade = 'C'; $gradeLabel = 'Cukup'; $gradeBadge = 'badge-warning'; $gradeColor = '#d97706';
             } else {
-                $grade = 'D';
-                $gradeLabel = 'Kurang (PIP)';
-                $gradeBadge = 'badge-danger';
-                $gradeColor = '#dc2626';
+                $grade = 'D'; $gradeLabel = 'Kurang (PIP)'; $gradeBadge = 'badge-danger'; $gradeColor = '#dc2626';
             }
 
-            $lb->divisi_kpi         = $divKey;
-            $lb->bobot_divisi       = $w;
-            $lb->is_exempt_task_lap = $isExemptTaskLap;
-            $lb->is_exempt_task     = $isExemptTask;
-            $lb->is_exempt_lap      = $isExemptLap;
-            $lb->is_exempt_pk       = $isExemptPk;
-            $lb->skor_task_lap      = $skorTaskLap;
-            $lb->vol_task_lap       = $volTaskLap;
-            $lb->target_vol_task       = $targetVolTask;
-            $lb->target_vol_lap        = $targetVolLap;
-            $lb->delegasi_total        = (int)$lb->delegasi_total;
-            $lb->delegasi_selesai      = $delegasiSelesai;
-            $lb->delegasi_selesai_baik = $delegasiBaik;
-            $lb->effective_task_vol    = $effectiveTaskVol;
+            // Kompatibilitas properti untuk seluruh view (Dashboard Podium, Profil Pengguna, Tabel Leaderboard)
+            $lb->total_task            = (int)$ts['total_task'];
+            $lb->task_selesai          = (int)$ts['own_done'];
+            $lb->task_aktif            = (int)$ts['own_active'];
+            $lb->task_ontime           = (int)$ts['own_ontime'];
+            $lb->task_unverified       = (int)$ts['own_unverified'];
+            $lb->task_overdue_active   = (int)$ts['overdue_active'];
+            $lb->avg_bintang           = $hasTask ? round($taskQualStar, 2) : null;
+            $lb->divisi_kpi            = $divKey;
+            $lb->bobot_divisi          = $w;
+            $lb->is_exempt_task_lap    = $isExemptTaskLap;
+            $lb->is_exempt_task        = $isExemptTask;
+            $lb->is_exempt_lap         = $isExemptLap;
+            $lb->is_exempt_pk          = $isExemptPk;
+            $lb->skor_task_lap         = $skorTaskLap;
+            $lb->vol_task_lap          = $taskLoadPct;
+            $lb->target_vol_task       = $targetTaskCr;
+            $lb->target_vol_lap        = $mingguKerjaElapsed;
+            $lb->lap_weeks_done        = $lapWeeksDone;
+            $lb->lap_mode              = $lapMode;
+            $lb->lap_raw_avg           = $rawAvgLap;
+            $lb->lap_cal_avg           = $calAvgLap;
+            $lb->lap_div_avg           = $divLapBase;
+            $lb->lap_company_avg       = $companyAvgLap;
+            $lb->mkt_target_pro        = $hasMktTarget ? round($mktInfo['target_pro'], 0) : 0;
+            $lb->mkt_achievement       = $hasMktTarget ? round($mktInfo['ach'], 0) : 0;
+            $lb->mkt_deals             = $hasMktTarget ? (int)$mktInfo['deals'] : 0;
+            $lb->delegasi_total        = (int)$ts['del_total'];
+            $lb->delegasi_selesai      = (int)$ts['del_done'];
+            $lb->effective_task_vol    = $effectiveTaskCr;
             $lb->extra_tasks           = $extraTasks;
             $lb->task_bonus_pts        = $taskBonusPts;
-            $lb->skor_task          = $skorTask;
-            $lb->skor_lap           = $skorLap;
-            $lb->skor_penc          = $skorPenc;
-            $lb->skor_pk            = $skorPk;
-            $lb->skor_abs           = $skorAbs;
-            $lb->skor_sp            = $skorSp;
-            $lb->abs_hari_hadir     = $absHadir;
-            $lb->abs_hari_tepat     = $absTepat;
-            $lb->abs_hari_terlambat = $absTerlambat;
-            $lb->abs_hari_cuti      = $absCuti;
-            $lb->abs_hari_izin      = $absIzinSakit;
-            $lb->abs_hari_kerja     = $hariKerjaElapsed;
-            $lb->skor_eval          = $skorEval;
-            $lb->eval_label         = $evalLabel;
-            $lb->sp_level           = $spLevel;
-            $lb->sp_cap             = $spCap;
-            $lb->sp_label           = $spLabel;
-            $lb->sp_kode            = $spKode;
-            $lb->sp_akhir           = $spAkhir;
-            $lb->avg_nilai_pk       = ($isExemptPk || $lb->avg_nilai_pk === null) ? null : (float)$lb->avg_nilai_pk;
-            $lb->total_pk           = (int)$lb->total_pk;
-            $lb->skor_mutu          = $skorMutu;
-            $lb->skor_prod          = $skorProd;
-            $lb->total_pencapaian   = (int)$lb->total_pencapaian;
-            $lb->skor_formula       = $skorAkhirFormula;
-            $lb->sla_penalty_pts    = $slaPenaltyPts;
-            $lb->sla_late_1d        = $slaLate1d;
-            $lb->sla_late_2d        = $slaLate2d;
-            $lb->sla_total_late     = $slaTotalLate;
-            $lb->sla_incidents      = $slaIncidents;
-            $lb->skor_akhir_raw     = $skorAkhirRaw;
-            $lb->skor_akhir         = $skorAkhir;
-            $lb->is_capped_sp       = $isCappedSp;
-            $lb->rating_agregat     = $ratingAgregat;
-            $lb->grade              = $grade;
-            $lb->grade_label        = $gradeLabel;
-            $lb->grade_badge        = $gradeBadge;
-            $lb->grade_color        = $gradeColor;
-            $lb->komposisi          = $komposisi;
-            $lb->status_nilai       = $statusNilai;
-            $lb->completeness_tier  = $completenessTier;
-            $lb->is_eligible_podium = $isEligiblePodium;
+            $lb->skor_task             = $skorTask;
+            $lb->skor_lap              = $skorLap;
+            $lb->skor_pk               = $skorPk;
+            $lb->pk_taken_cnt          = $pkTakenCnt;
+            $lb->pk_elig_cnt           = $pkEligCnt;
+            $lb->pk_part_pct           = $pkPartPct;
+            $lb->avg_nilai_pk          = $pkAvgRaw;
+            $lb->total_pk              = $pkTakenCnt;
+            $lb->skor_abs              = $skorAbs;
+            $lb->abs_cov_pct           = $absCovPct;
+            $lb->abs_ontime_pct        = $absOnTPct;
+            $lb->abs_hari_hadir        = $absHadir;
+            $lb->abs_hari_tepat        = $absTepat;
+            $lb->abs_hari_terlambat    = $absTerlambat;
+            $lb->abs_hari_cuti         = $absCuti;
+            $lb->abs_hari_sakit        = $absSakit;
+            $lb->abs_hari_izin         = $absIzin;
+            $lb->abs_hari_kerja        = $hariKerjaElapsed;
+            $lb->skor_sp               = $skorSp;
+            $lb->skor_eval             = $skorEval;
+            $lb->eval_label            = $evalLabel;
+            $lb->sp_level              = $spLevel;
+            $lb->sp_cap                = $spCap;
+            $lb->sp_label              = $spLabel;
+            $lb->sp_kode               = $spKode;
+            $lb->sp_akhir              = $spAkhir;
+            $lb->skor_mutu             = $skorFormula;
+            $lb->skor_prod             = $taskLoadPct;
+            $lb->skor_formula          = $skorFormula;
+            $lb->sla_total_docs        = $slaTotalDocs;
+            $lb->sla_ontime_rate       = $slaOntimeRate;
+            $lb->sla_penalty_pts       = $slaPenaltyPts;
+            $lb->sla_late_1d           = $slaLate1d;
+            $lb->sla_late_2d           = $slaLate2d;
+            $lb->sla_total_late        = $slaTotalLate;
+            $lb->sla_incidents         = $slaIncidents;
+            $lb->skor_akhir_raw        = $skorAkhirRaw;
+            $lb->skor_akhir            = $skorAkhir;
+            $lb->is_capped_sp          = $isCappedSp;
+            $lb->rating_agregat        = $ratingAgregat;
+            $lb->grade                 = $grade;
+            $lb->grade_label           = $gradeLabel;
+            $lb->grade_badge           = $gradeBadge;
+            $lb->grade_color           = $gradeColor;
+            $lb->komposisi             = $komposisi;
+            $lb->status_nilai          = $statusNilai;
+            $lb->completeness_tier     = ($skorAkhir !== null) ? 10 : 0;
+            $lb->is_eligible_podium    = $isEligiblePodium;
+
+            // Rincian transparan untuk modal detail per karyawan
+            $lb->kpi_breakdown = [
+                'nama'             => (string)$lb->nama,
+                'jabatan'          => (string)($lb->jabatan ?: '-'),
+                'divisi'           => $divKey,
+                'weights'          => $w,
+                'skor_akhir'       => $skorAkhir,
+                'skor_akhir_raw'   => $skorAkhirRaw,
+                'skor_formula'     => $skorFormula,
+                'grade'            => $grade,
+                'grade_label'      => $gradeLabel,
+                'task'             => [
+                    'skor'         => $skorTask,
+                    'qual_pct'     => $taskQualPct,
+                    'qual_star'    => round($taskQualStar, 2),
+                    'load_pct'     => $taskLoadPct,
+                    'own_done'     => (int)$ts['own_done'],
+                    'own_credits'  => round($ts['own_credits'], 2),
+                    'del_done'     => (int)$ts['del_done'],
+                    'del_credits'  => round($ts['del_credits'], 2),
+                    'eff_credits'  => $effectiveTaskCr,
+                    'target_cr'    => $targetTaskCr,
+                    'unverified'   => (int)$ts['own_unverified'],
+                    'overdue'      => (int)$ts['overdue_active'],
+                    'overdue_pen'  => $overduePenPts,
+                    'bonus_pts'    => $taskBonusPts,
+                    'extra_cr'     => $extraTasks,
+                ],
+                'laporan'          => [
+                    'mode'         => $lapMode,
+                    'skor'         => $skorLap,
+                    'weeks_done'   => $lapWeeksDone,
+                    'weeks_target' => $mingguKerjaElapsed,
+                    'comp_pct'     => $lapCompliance,
+                    'raw_avg'      => $rawAvgLap,
+                    'cal_avg'      => $calAvgLap,
+                    'div_avg'      => $divLapBase,
+                    'company_avg'  => $companyAvgLap,
+                    'mkt_target'   => $lb->mkt_target_pro,
+                    'mkt_ach'      => $lb->mkt_achievement,
+                    'mkt_deals'    => $lb->mkt_deals,
+                ],
+                'pk'               => [
+                    'exempt'       => $isExemptPk,
+                    'skor'         => $skorPk,
+                    'taken'        => $pkTakenCnt,
+                    'eligible'     => $pkEligCnt,
+                    'part_pct'     => $pkPartPct,
+                    'avg_raw'      => $pkAvgRaw,
+                ],
+                'absensi'          => [
+                    'skor'         => $skorAbs,
+                    'hadir'        => $absHadir,
+                    'sakit'        => $absSakit,
+                    'izin'         => $absIzin,
+                    'cuti'         => $absCuti,
+                    'telat'        => $absTerlambat,
+                    'hari_kerja'   => $hariKerjaElapsed,
+                    'cov_pct'      => $absCovPct,
+                    'ontime_pct'   => $absOnTPct,
+                ],
+                'sla'              => [
+                    'total_docs'   => $slaTotalDocs,
+                    'total_late'   => $slaTotalLate,
+                    'ontime_rate'  => $slaOntimeRate,
+                    'penalty_pts'  => $slaPenaltyPts,
+                    'incidents'    => array_slice($slaIncidents, 0, 15),
+                ],
+                'sp'               => [
+                    'level'        => $spLevel,
+                    'label'        => $spLabel,
+                    'cap'          => $spCap,
+                    'kode'         => $spKode,
+                    'akhir'        => $spAkhir,
+                    'is_capped'    => $isCappedSp,
+                ],
+                'eval'             => [
+                    'skor'         => $skorEval,
+                    'label'        => $evalLabel,
+                ],
+            ];
 
             if (!empty($targetReceiverIds) && in_array($uid, $targetReceiverIds, true)) {
                 $myCombinedKpi = $lb;
@@ -1402,35 +1756,45 @@ class Md_kpi_leaderboard extends CI_Model
             $leaderboard[] = $lb;
         }
 
+        // Urut murni berdasarkan Skor Akhir DESC (tanpa jurang completeness_tier sehingga SP 3 tidak pernah di atas SP 0)
         usort($leaderboard, function ($a, $b) {
             if ($a->skor_akhir === null && $b->skor_akhir === null) return 0;
             if ($a->skor_akhir === null) return 1;
             if ($b->skor_akhir === null) return -1;
 
-            if ((int)$a->completeness_tier !== (int)$b->completeness_tier) {
-                return (int)$b->completeness_tier <=> (int)$a->completeness_tier;
+            if ($a->skor_akhir != $b->skor_akhir) {
+                return ($b->skor_akhir < $a->skor_akhir) ? -1 : 1;
             }
-
-            if ($a->skor_akhir == $b->skor_akhir) {
-                if ($a->skor_prod == $b->skor_prod) {
-                    if ($a->effective_task_vol == $b->effective_task_vol) {
-                        if ($a->total_pencapaian == $b->total_pencapaian) {
-                            if ($a->total_pk == $b->total_pk) {
-                                if ($a->total_poin_laporan == $b->total_poin_laporan) {
-                                    return (int)$b->abs_hari_hadir <=> (int)$a->abs_hari_hadir;
-                                }
-                                return (int)$b->total_poin_laporan <=> (int)$a->total_poin_laporan;
-                            }
-                            return (int)$b->total_pk <=> (int)$a->total_pk;
-                        }
-                        return (int)$b->total_pencapaian <=> (int)$a->total_pencapaian;
-                    }
-                    return ($b->effective_task_vol < $a->effective_task_vol) ? -1 : 1;
-                }
-                return ($b->skor_prod < $a->skor_prod) ? -1 : 1;
+            if ($a->skor_akhir_raw != $b->skor_akhir_raw) {
+                return ($b->skor_akhir_raw < $a->skor_akhir_raw) ? -1 : 1;
             }
-            return ($b->skor_akhir < $a->skor_akhir) ? -1 : 1;
+            if ($a->effective_task_vol != $b->effective_task_vol) {
+                return ($b->effective_task_vol < $a->effective_task_vol) ? -1 : 1;
+            }
+            return ($b->skor_abs <=> $a->skor_abs);
         });
+
+        // Hitung peringkat internal per divisi (#1 Teknisi, #1 Support, dst.) untuk perbandingan apple-to-apple
+        $divCounters = [];
+        $divTotals   = [];
+        foreach ($leaderboard as $item) {
+            if ($item->skor_akhir === null) continue;
+            $dk = (string)$item->divisi_kpi;
+            $divTotals[$dk] = ($divTotals[$dk] ?? 0) + 1;
+        }
+        foreach ($leaderboard as $item) {
+            if ($item->skor_akhir === null) {
+                $item->rank_divisi  = null;
+                $item->total_divisi = 0;
+                continue;
+            }
+            $dk = (string)$item->divisi_kpi;
+            $divCounters[$dk]   = ($divCounters[$dk] ?? 0) + 1;
+            $item->rank_divisi  = $divCounters[$dk];
+            $item->total_divisi = $divTotals[$dk];
+            $item->kpi_breakdown['rank_divisi']  = $item->rank_divisi;
+            $item->kpi_breakdown['total_divisi'] = $item->total_divisi;
+        }
 
         return [
             'leaderboard' => $leaderboard,
@@ -1542,7 +1906,7 @@ class Md_kpi_leaderboard extends CI_Model
         $cacheDir = (defined('APPPATH') && is_dir(APPPATH . 'cache') && is_writable(APPPATH . 'cache'))
             ? rtrim(APPPATH . 'cache', '/\\')
             : rtrim(sys_get_temp_dir(), '/\\');
-        return $cacheDir . DIRECTORY_SEPARATOR . 'kpi_dash_podium_v8_' . (int)$yInt . '_s' . (int)$smtInt . '.json';
+        return $cacheDir . DIRECTORY_SEPARATOR . 'kpi_dash_podium_v9_' . (int)$yInt . '_s' . (int)$smtInt . '.json';
     }
 
     /**
