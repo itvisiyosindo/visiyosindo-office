@@ -1121,35 +1121,54 @@ class Md_kpi_leaderboard extends CI_Model
             $spKode  = $spInfo ? $spInfo['kode'] : '';
             $spAkhir = $spInfo ? $spInfo['tgl_akhir'] : '';
 
-            $targetVolTask = $isMonthly ? 1 : 2;
-            $targetVolLap  = $isMonthly ? 20 : 120;
-            $targetVolPenc = $isMonthly ? 2 : 10;
-            $targetVolPk   = 1;
+            // Target volume proporsional terhadap hari kerja efektif berjalan (adil bagi karyawan baru)
+            $baseTargetTask = $isMonthly ? 1 : 6;
+            $baseTargetLap  = $isMonthly ? 20 : 120;
+            $targetVolTask  = ($hariKerjaElapsed > 0)
+                ? max(1, min($baseTargetTask, (int)round($hariKerjaElapsed / 20)))
+                : $baseTargetTask;
+            $targetVolLap   = ($hariKerjaElapsed > 0)
+                ? min($baseTargetLap, max(5, $hariKerjaElapsed))
+                : $baseTargetLap;
+            $targetVolPenc  = $isMonthly ? 2 : 10;
+            $targetVolPk    = 1;
 
             $volTask = min(100.0, ((int)$lb->task_selesai / $targetVolTask) * 100.0);
             $volLap  = min(100.0, ((int)$lb->total_poin_laporan / $targetVolLap) * 100.0);
             $volPenc = min(100.0, ((int)$lb->total_pencapaian / $targetVolPenc) * 100.0);
             $volPk   = min(100.0, ((int)$lb->total_pk / $targetVolPk) * 100.0);
 
-            // Gabungkan Task Proyek & Laporan Mingguan menjadi 1 pilar berbobot task_lap
-            if ($hasTask && $hasLap) {
-                $skorTaskLap = round(($skorTask + $skorLap) / 2, 1);
-                $volTaskLap  = round(($volTask + $volLap) / 2, 1);
-            } elseif ($hasTask) {
-                $skorTaskLap = $skorTask;
-                $volTaskLap  = round($volTask, 1);
-            } elseif ($hasLap) {
-                $skorTaskLap = $skorLap;
-                $volTaskLap  = round($volLap, 1);
+            // Bonus produktivitas proyek ekstra (+0.5 poin per task di atas target, maks +5.0, syarat mutu bintang >= 4.0)
+            $extraTasks     = ($useTask && $hasTask && (float)$lb->avg_bintang >= 4.0)
+                ? max(0, (int)$lb->task_selesai - $targetVolTask)
+                : 0;
+            $taskBonusPts   = min(5.0, round($extraTasks * 0.5, 1));
+
+            // Gabungkan Task Proyek & Laporan Mingguan menjadi 1 pilar berbobot task_lap.
+            // Untuk divisi wajib laporan (selain Helper), komponen yang kosong tetap dihitung 0.
+            if ($useTaskLap && !$useLap) {
+                // Helper: hanya Task Proyek (tidak wajib Laporan)
+                $skorTaskLap      = $hasTask ? $skorTask : null;
+                $volTaskLap       = $hasTask ? round($volTask, 1) : 0.0;
+                $isTaskLapGraded  = $hasTask;
+            } elseif ($useTaskLap) {
+                $tMutu = $hasTask ? $skorTask : 0.0;
+                $lMutu = $hasLap  ? $skorLap  : 0.0;
+                $tVol  = $hasTask ? $volTask  : 0.0;
+                $lVol  = $hasLap  ? $volLap   : 0.0;
+                $skorTaskLap     = ($hasTask || $hasLap) ? round(($tMutu + $lMutu) / 2, 1) : null;
+                $volTaskLap      = ($hasTask || $hasLap) ? round(($tVol + $lVol) / 2, 1) : 0.0;
+                $isTaskLapGraded = ($hasTask && $hasLap);
             } else {
-                $skorTaskLap = null;
-                $volTaskLap  = 0.0;
+                $skorTaskLap     = null;
+                $volTaskLap      = 0.0;
+                $isTaskLapGraded = false;
             }
-            $skorTaskLapCalc = $hasTaskLap ? $skorTaskLap : 0.0;
+            $skorTaskLapCalc = ($skorTaskLap !== null) ? $skorTaskLap : 0.0;
 
             $pillarDefs = [];
             if ($useTaskLap) {
-                $pillarDefs[] = ['active' => true,     'mutu' => $skorTaskLapCalc, 'prod' => $volTaskLap, 'weight' => $w['task_lap'], 'label' => 'Task&Lap', 'routine' => true, 'is_real_graded' => $hasTaskLap];
+                $pillarDefs[] = ['active' => true,     'mutu' => $skorTaskLapCalc, 'prod' => $volTaskLap, 'weight' => $w['task_lap'], 'label' => 'Task&Lap', 'routine' => true, 'is_real_graded' => $isTaskLapGraded];
             }
             if ($usePk) {
                 $pillarDefs[] = ['active' => $hasPk,   'mutu' => $skorPk,          'prod' => $volPk,      'weight' => $w['pk'],       'label' => 'PK',       'routine' => true];
@@ -1246,8 +1265,8 @@ class Md_kpi_leaderboard extends CI_Model
 
             if ($skorMutu !== null) {
                 $skorAkhirFormula = round(($skorMutu * 0.60) + ($skorProd * 0.40), 1);
-                // Terapkan potongan penalti keterlambatan approval TTD (SLA) lalu batas plafon SP (SP0=100, SP1=80, SP2=60, SP3=40)
-                $skorAkhirRaw     = max(0.0, round($skorAkhirFormula - $slaPenaltyPts, 1));
+                // Terapkan bonus proyek ekstra (maks +5.0), potongan penalti SLA, lalu batas plafon SP (SP0=100, SP1=80, SP2=60, SP3=40)
+                $skorAkhirRaw     = min(100.0, max(0.0, round($skorAkhirFormula + $taskBonusPts - $slaPenaltyPts, 1)));
                 $skorAkhir        = min($skorAkhirRaw, (float)$spCap);
                 $isCappedSp       = ($skorAkhirRaw > (float)$spCap);
             } else {
@@ -1294,6 +1313,10 @@ class Md_kpi_leaderboard extends CI_Model
             $lb->is_exempt_pk       = $isExemptPk;
             $lb->skor_task_lap      = $skorTaskLap;
             $lb->vol_task_lap       = $volTaskLap;
+            $lb->target_vol_task    = $targetVolTask;
+            $lb->target_vol_lap     = $targetVolLap;
+            $lb->extra_tasks        = $extraTasks;
+            $lb->task_bonus_pts     = $taskBonusPts;
             $lb->skor_task          = $skorTask;
             $lb->skor_lap           = $skorLap;
             $lb->skor_penc          = $skorPenc;
@@ -1484,7 +1507,7 @@ class Md_kpi_leaderboard extends CI_Model
         $cacheDir = (defined('APPPATH') && is_dir(APPPATH . 'cache') && is_writable(APPPATH . 'cache'))
             ? rtrim(APPPATH . 'cache', '/\\')
             : rtrim(sys_get_temp_dir(), '/\\');
-        return $cacheDir . DIRECTORY_SEPARATOR . 'kpi_dash_podium_v6_' . (int)$yInt . '_s' . (int)$smtInt . '.json';
+        return $cacheDir . DIRECTORY_SEPARATOR . 'kpi_dash_podium_v7_' . (int)$yInt . '_s' . (int)$smtInt . '.json';
     }
 
     /**

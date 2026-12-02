@@ -3285,6 +3285,13 @@ $namaBulanList = [
                                                             <span class="badge badge-warning text-dark py-0 px-1 mr-1" style="font-size: 9px; font-weight: 600;">Parsial</span>Mutu <?= number_format($lb->skor_mutu, 1) ?> &bull; Vol <?= number_format($lb->skor_prod, 0) ?>%
                                                         </div>
                                                     <?php endif; ?>
+                                                    <?php if (!empty($lb->task_bonus_pts) && (float)$lb->task_bonus_pts > 0): ?>
+                                                        <div class="mt-1">
+                                                            <span class="badge badge-success px-2 py-0" style="font-size: 9.5px; border-radius: 999px; cursor: help;" title="<?= (int)($lb->extra_tasks ?? 0) ?> task tuntas melampaui target (<?= (int)$lb->task_selesai ?>/<?= (int)($lb->target_vol_task ?? 1) ?> task, rating &ge; 4.0)">
+                                                                <i class="fas fa-rocket mr-1"></i>Proyek +<?= number_format((float)$lb->task_bonus_pts, 1) ?>
+                                                            </span>
+                                                        </div>
+                                                    <?php endif; ?>
                                                     <?php if (!empty($lb->sla_penalty_pts) && (float)$lb->sla_penalty_pts > 0): ?>
                                                         <?php
                                                             $slaIncidentLines = [];
@@ -4121,12 +4128,12 @@ $namaBulanList = [
                         <div class="row" style="row-gap: 10px;">
                             <div class="col-md-6">
                                 <div class="p-2 border rounded bg-light small">
-                                    <strong>&bull; Volume Task Proyek:</strong> Target 2 task selesai per semester (1 per bulan). Selesai 1 task = 50%, selesai &ge;2 task = 100%.
+                                    <strong>&bull; Volume Task Proyek (Prorata):</strong> Target 1 task per bulan kerja efektif (maks 6 per semester, otomatis diprorata untuk karyawan baru). Task tuntas melampaui target (rating &ge; 4.0) mendapat <strong>bonus +0.5 poin/task (maks +5.0)</strong>.
                                 </div>
                             </div>
                             <div class="col-md-6">
                                 <div class="p-2 border rounded bg-light small">
-                                    <strong>&bull; Volume Laporan:</strong> Target 120 poin aktivitas laporan per semester (20 poin per bulan). Semakin rajin input laporan, volume mendekati 100%.
+                                    <strong>&bull; Volume Laporan (Prorata):</strong> Target ~1 poin per hari kerja efektif (maks 120 poin/semester atau 20/bulan, otomatis diprorata sesuai tanggal mulai kerja). Laporan kosong dihitung <strong>0</strong> (kecuali Helper).
                                 </div>
                             </div>
                             <div class="col-md-6">
