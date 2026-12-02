@@ -562,10 +562,29 @@ class Md_laporan extends CI_Model
     // }
     
             // Update Laporan Mingguan Rev2 dengan penanganan laporan terpisah / unlinked
+        // Pastikan kolom id_task_beta_log tersedia di tabel laporan (aman & idempoten)
+        public function ensureBetaSyncColumn()
+        {
+            static $checked = false;
+            if ($checked) {
+                return true;
+            }
+            $checked = true;
+            $prevDebug = $this->db->db_debug;
+            $this->db->db_debug = FALSE;
+            $q = @$this->db->query("SHOW COLUMNS FROM `laporan` LIKE 'id_task_beta_log'");
+            if ($q && $q->num_rows() === 0) {
+                @$this->db->query("ALTER TABLE `laporan` ADD COLUMN `id_task_beta_log` INT(11) DEFAULT NULL AFTER `status`, ADD KEY `idx_task_beta_log` (`id_task_beta_log`)");
+            }
+            $this->db->db_debug = $prevDebug;
+            return true;
+        }
+
         // UPDATE PERMANEN: Menampilkan Jobdesk Baru untuk minggu berjalan & Jobdesk Lama untuk histori minggu lalu
         // UPDATE PERMANEN: Menarik Jobdesk Berdasarkan Rentang Tanggal Berlaku (Date Range Versioning)
         function getLaporanMingguanRev2($start_date, $end_date, $id)
     {
+        $this->ensureBetaSyncColumn();
         $this->db->select('
             jd.id, 
             jd.deskripsi, 
@@ -592,6 +611,7 @@ class Md_laporan extends CI_Model
             l.nilai_pencapaian_a,  
             l.nilai_pencapaian_b, 
             l.status, 
+            l.id_task_beta_log,
             l.created_at
         ');
         $this->db->from('jobdesc_detail jd');
@@ -646,6 +666,7 @@ class Md_laporan extends CI_Model
                 l.nilai_pencapaian_a,  
                 l.nilai_pencapaian_b, 
                 l.status, 
+                l.id_task_beta_log,
                 l.created_at
             ');
             $this->db->from('jobdesc_detail jd');
@@ -756,6 +777,70 @@ class Md_laporan extends CI_Model
         if (!empty($rows) && function_exists('evaluateTaskDeadlineAndSp')) {
             foreach ($rows as $r) {
                 evaluateTaskDeadlineAndSp($r, true);
+            }
+        }
+
+        // Mulai Januari (LAPORAN_AUTO_START_DATE): ikut tampilkan Project aktif/selesai dari Penugasan & Rutin (task_beta)
+        $autoStart = defined('LAPORAN_AUTO_START_DATE') ? LAPORAN_AUTO_START_DATE : '2027-01-01';
+        if ($end_date >= $autoStart && $this->db->table_exists('task_beta')) {
+            $this->db->select('
+                t.id_task,
+                t.kode_task,
+                t.judul,
+                t.deskripsi,
+                t.nama_proyek,
+                t.jenis_project AS jenis,
+                t.prioritas,
+                t.id_pemberi,
+                t.id_penerima,
+                t.tgl_mulai,
+                t.tgl_deadline,
+                t.progres,
+                t.status_task,
+                t.catatan_selesai AS catatan_bawahan,
+                t.bukti_selesai,
+                t.tgl_submit,
+                t.rating_pelaksana AS rating_bintang,
+                t.ulasan_atasan,
+                t.tgl_dinilai,
+                t.created_at,
+                t.updated_at,
+                p_beri.nama AS nama_pemberi,
+                p_beri.jabatan AS jabatan_pemberi,
+                p_terima.nama AS nama_penerima,
+                p_terima.jabatan AS jabatan_penerima
+            ');
+            $this->db->from('task_beta t');
+            $this->db->join('pengguna p_beri', 'p_beri.pengguna_id = t.id_pemberi', 'left');
+            $this->db->join('pengguna p_terima', 'p_terima.pengguna_id = t.id_penerima', 'left');
+            $this->db->where('t.is_deleted', 0);
+            $this->db->where('t.kategori_tugas', 'project');
+            $this->db->where('t.status_task !=', 5);
+            $this->db->where('t.id_penerima', $id_pengguna);
+            $this->db->group_start();
+                $this->db->group_start();
+                    $this->db->where('t.status_task <', 4);
+                    $this->db->where("DATE(COALESCE(t.tgl_mulai, t.created_at)) <=", $end_date);
+                $this->db->group_end();
+                $this->db->or_group_start();
+                    $this->db->where('t.status_task', 4);
+                    $this->db->where("DATE(COALESCE(t.tgl_mulai, t.created_at)) <=", $end_date);
+                    $this->db->where("DATE(COALESCE(t.tgl_dinilai, t.tgl_submit, t.updated_at)) >=", $start_date);
+                $this->db->group_end();
+            $this->db->group_end();
+            $this->db->order_by('FIELD(t.status_task, 3, 1, 0, 2, 4)', '', FALSE);
+            $this->db->order_by('COALESCE(t.tgl_dinilai, t.tgl_submit, t.tgl_deadline, t.updated_at) DESC', '', FALSE);
+            $betaRows = $this->db->get()->result();
+            foreach ($betaRows as $br) {
+                if (!empty($br->bukti_selesai) && !preg_match('/^https?:\/\//i', $br->bukti_selesai) && strpos($br->bukti_selesai, 'uploads/') === 0) {
+                    $br->bukti_selesai = base_url($br->bukti_selesai);
+                }
+                $br->sp_level    = 0;
+                $br->is_late     = (!empty($br->tgl_deadline) && (int)$br->status_task < 4 && date('Y-m-d') > $br->tgl_deadline);
+                $br->hari_telat  = $br->is_late ? (int)floor((strtotime(date('Y-m-d')) - strtotime($br->tgl_deadline)) / 86400) : 0;
+                $br->max_bintang = $br->is_late ? 1 : 5;
+                $br->is_revised  = ((int)$br->status_task === 3);
+                $rows[] = $br;
             }
         }
 

@@ -133,7 +133,239 @@ class Task_proyek_beta extends CI_Controller
             }
         }
 
+        // Pastikan tabel laporan punya kolom pelacak id_task_beta_log untuk auto-sync mulai Januari
+        $lapColQ = @$this->db->query("SHOW COLUMNS FROM `laporan` LIKE 'id_task_beta_log'");
+        if ($lapColQ && $lapColQ->num_rows() === 0) {
+            @$this->db->query("ALTER TABLE `laporan` ADD COLUMN `id_task_beta_log` INT(11) DEFAULT NULL AFTER `status`, ADD KEY `idx_task_beta_log` (`id_task_beta_log`)");
+        }
+
         $this->db->db_debug = $prevDebug;
+    }
+
+    /**
+     * Resolve jobdesc_detail.id milik $ownerUserId yang aktif dan bukan header (nilai != 1)
+     * agar baris hasil auto-sync tampil pada Laporan Mingguan Ver. 2.
+     */
+    private function _resolveLaporanJobId($ownerUserId, $smId, $jobLabel, $tglAktivitas)
+    {
+        $ownerUserId = (int)$ownerUserId;
+        if ($ownerUserId <= 0) {
+            return 0;
+        }
+
+        $smId     = trim((string)$smId);
+        $jobLabel = trim((string)$jobLabel);
+
+        // 1. Jika langsung berasal dari JOB_<id_jobdesc_detail>
+        if (preg_match('/^JOB_(\d+)$/', $smId, $m)) {
+            $candId = (int)$m[1];
+            $row = $this->db->select('id, id_jobdesc, point, nilai, idPengguna')
+                ->from('jobdesc_detail')
+                ->where('id', $candId)
+                ->where('status', 1)
+                ->get()
+                ->row();
+            if ($row && (int)$row->idPengguna === $ownerUserId) {
+                if ((int)$row->nilai !== 1) {
+                    return (int)$row->id;
+                }
+                // Jika yang terpilih kebetulan baris judul/header (nilai = 1), ambil anak item pertama di poin yg sama
+                $child = $this->db->select('id')
+                    ->from('jobdesc_detail')
+                    ->where('idPengguna', $ownerUserId)
+                    ->where('status', 1)
+                    ->where('id_jobdesc', $row->id_jobdesc)
+                    ->where('point', $row->point)
+                    ->where('(nilai IS NULL OR nilai != 1)', null, false)
+                    ->order_by('id_urut', 'ASC')
+                    ->order_by('id', 'ASC')
+                    ->limit(1)
+                    ->get()
+                    ->row();
+                if ($child) {
+                    return (int)$child->id;
+                }
+            }
+        }
+
+        // 2. Cocokkan berdasarkan teks deskripsi jobdesc milik karyawan
+        if ($jobLabel !== '') {
+            $exact = $this->db->select('jd.id')
+                ->from('jobdesc_detail jd')
+                ->join('jobdesc j', 'j.id = jd.id_jobdesc', 'left')
+                ->where('jd.idPengguna', $ownerUserId)
+                ->where('jd.status', 1)
+                ->where('(jd.nilai IS NULL OR jd.nilai != 1)', null, false)
+                ->where('LOWER(TRIM(jd.deskripsi))', strtolower($jobLabel))
+                ->order_by("CASE WHEN j.tgl_mulai IS NULL OR (j.tgl_mulai <= " . $this->db->escape($tglAktivitas) . " AND (j.tgl_selesai IS NULL OR j.tgl_selesai >= " . $this->db->escape($tglAktivitas) . ")) THEN 0 ELSE 1 END", 'ASC', false)
+                ->order_by('jd.id', 'DESC')
+                ->limit(1)
+                ->get()
+                ->row();
+            if ($exact) {
+                return (int)$exact->id;
+            }
+
+            $prefix = mb_substr($jobLabel, 0, 60);
+            if ($prefix !== '') {
+                $likeRow = $this->db->select('jd.id')
+                    ->from('jobdesc_detail jd')
+                    ->where('jd.idPengguna', $ownerUserId)
+                    ->where('jd.status', 1)
+                    ->where('(jd.nilai IS NULL OR jd.nilai != 1)', null, false)
+                    ->like('jd.deskripsi', $prefix)
+                    ->order_by('jd.id', 'DESC')
+                    ->limit(1)
+                    ->get()
+                    ->row();
+                if ($likeRow) {
+                    return (int)$likeRow->id;
+                }
+            }
+        }
+
+        // 3. Fallback ke item jobdesc aktif pertama milik karyawan agar aktivitas tidak hilang di Laporan Mingguan
+        $fallback = $this->db->select('jd.id')
+            ->from('jobdesc_detail jd')
+            ->join('jobdesc j', 'j.id = jd.id_jobdesc', 'left')
+            ->where('jd.idPengguna', $ownerUserId)
+            ->where('jd.status', 1)
+            ->where('(jd.nilai IS NULL OR jd.nilai != 1)', null, false)
+            ->order_by("CASE WHEN j.tgl_mulai IS NULL OR (j.tgl_mulai <= " . $this->db->escape($tglAktivitas) . " AND (j.tgl_selesai IS NULL OR j.tgl_selesai >= " . $this->db->escape($tglAktivitas) . ")) THEN 0 ELSE 1 END", 'ASC', false)
+            ->order_by('jd.point', 'ASC')
+            ->order_by('jd.id_urut', 'ASC')
+            ->order_by('jd.id', 'ASC')
+            ->limit(1)
+            ->get()
+            ->row();
+
+        return $fallback ? (int)$fallback->id : 0;
+    }
+
+    /**
+     * Auto-sync log aktivitas Penugasan & Rutin ke tabel `laporan` (Laporan Mingguan Ver. 2).
+     * Aktif untuk tgl_aktivitas >= LAPORAN_AUTO_START_DATE (Januari) agar data audit Desember tidak terganggu.
+     */
+    private function _syncLogToLaporanMingguan($task, $idLog, $tglAktivitas, $tipeLog, $judulUpdate, $catatan, $buktiFile, $buktiLink, $progresSaatItu = null)
+    {
+        $autoStart = defined('LAPORAN_AUTO_START_DATE') ? LAPORAN_AUTO_START_DATE : '2027-01-01';
+        $idLog     = (int)$idLog;
+        if (!$task || $idLog <= 0 || $tglAktivitas < $autoStart) {
+            return ['synced' => 0, 'skipped' => true];
+        }
+
+        $pid        = (int)$task->id_penerima;
+        $gid        = (int)$task->id_pemberi;
+        $isDelegasi = ($gid > 0 && $gid !== $pid);
+
+        $userIds = array_values(array_unique(array_filter([$pid, $gid])));
+        $userNames = [];
+        if (!empty($userIds)) {
+            $uRows = $this->db->select('pengguna_id, nama')->from('pengguna')->where_in('pengguna_id', $userIds)->get()->result();
+            foreach ($uRows as $ur) {
+                $userNames[(int)$ur->pengguna_id] = $ur->nama;
+            }
+        }
+        $namaPenerima = $userNames[$pid] ?? 'Karyawan';
+        $namaPemberi  = $userNames[$gid] ?? 'Atasan';
+
+        $jenisLap = ($task->kategori_tugas === 'rutin') ? 'JOBDESK RUTIN' : 'PROJECT TAMBAHAN';
+        $statusLap = ($task->kategori_tugas === 'rutin' || $tipeLog === 'submit_selesai' || ($progresSaatItu !== null && (int)$progresSaatItu >= 100))
+            ? 'SELESAI'
+            : 'PROSES';
+
+        $judulUpdateClean = trim((string)$judulUpdate);
+        $catatanClean     = trim((string)$catatan);
+        $progressText     = '[' . $task->kode_task . '] ' . $task->judul;
+        if ($judulUpdateClean !== '') {
+            $progressText .= ' — ' . $judulUpdateClean;
+        }
+        if ($catatanClean !== '' && strcasecmp($catatanClean, $judulUpdateClean) !== 0) {
+            $progressText .= "\n" . $catatanClean;
+        }
+
+        // View Laporan Mingguan Ver. 2 menampilkan kolom Hasil Kerja hanya jika SALAH SATU (link atau ket_hasil) terisi
+        $fileUrl  = !empty($buktiFile) ? base_url($buktiFile) : '';
+        $linkUrl  = trim((string)$buktiLink);
+        $extraKet = [];
+        if ($linkUrl !== '') {
+            $lapLink     = $linkUrl;
+            $lapKetHasil = null;
+            if ($fileUrl !== '') {
+                $extraKet[] = 'File: ' . $fileUrl;
+            }
+        } elseif ($fileUrl !== '') {
+            $lapLink     = $fileUrl;
+            $lapKetHasil = null;
+        } else {
+            $lapLink     = null;
+            $lapKetHasil = ($catatanClean !== '' ? $catatanClean : ($judulUpdateClean !== '' ? $judulUpdateClean : $task->judul));
+        }
+
+        $targets = [
+            [
+                'uid'       => $pid,
+                'sm_id'     => $task->id_sasaran_mutu,
+                'job_label' => $task->nama_jobdesk,
+                'pihak'     => $isDelegasi ? ('Dari: ' . $namaPemberi) : 'Mandiri',
+                'ket_tag'   => '[Auto: Penugasan & Rutin ' . $task->kode_task . ']'
+            ]
+        ];
+        if ($isDelegasi) {
+            $jobPemberiLabel = trim((string)$task->nama_jobdesk_pemberi) !== '' ? $task->nama_jobdesk_pemberi : $task->nama_jobdesk;
+            $jobPemberiId    = !empty($task->id_jobdesk_pemberi) ? $task->id_jobdesk_pemberi : $task->id_sasaran_mutu;
+            $targets[] = [
+                'uid'       => $gid,
+                'sm_id'     => $jobPemberiId,
+                'job_label' => $jobPemberiLabel,
+                'pihak'     => 'Delegasi ke: ' . $namaPenerima,
+                'ket_tag'   => '[Auto: Penugasan & Rutin ' . $task->kode_task . ' · Pemberi]'
+            ];
+        }
+
+        $synced = 0;
+        foreach ($targets as $t) {
+            if ($t['uid'] <= 0) {
+                continue;
+            }
+            $idJob = $this->_resolveLaporanJobId($t['uid'], $t['sm_id'], $t['job_label'], $tglAktivitas);
+            $ketFinal = $t['ket_tag'] . (!empty($extraKet) ? ' ' . implode(' | ', $extraKet) : '');
+
+            $payload = [
+                'id_pengaju'       => $t['uid'],
+                'id_job'           => $idJob,
+                'jobdesc'          => trim((string)$t['job_label']) ?: null,
+                'tanggal'          => $tglAktivitas,
+                'jenis'            => $jenisLap,
+                'progress'         => $progressText,
+                'status_pekerjaan' => $statusLap,
+                'link'             => $lapLink,
+                'ket_hasil'        => $lapKetHasil,
+                'pihak'            => $t['pihak'],
+                'keterangan'       => $ketFinal,
+                'pencapaian'       => 1,
+                'status'           => 0,
+                'id_task_beta_log' => $idLog
+            ];
+
+            $existing = $this->db->select('id')
+                ->from('laporan')
+                ->where('id_task_beta_log', $idLog)
+                ->where('id_pengaju', $t['uid'])
+                ->where('status !=', 3)
+                ->limit(1)
+                ->get()
+                ->row();
+
+            if ($existing) {
+                $this->db->where('id', (int)$existing->id)->update('laporan', $payload);
+            } else {
+                $this->db->insert('laporan', $payload);
+            }
+            $synced++;
+        }
+
+        return ['synced' => $synced, 'skipped' => false];
     }
 
     private function _isHrdOrAdmin($myId)
@@ -566,10 +798,17 @@ class Task_proyek_beta extends CI_Controller
             return ($b['skor_preview'] <=> $a['skor_preview']);
         });
 
+        $autoStart = defined('LAPORAN_AUTO_START_DATE') ? LAPORAN_AUTO_START_DATE : '2027-01-01';
+        $isGoLive  = (date('Y-m-d') >= $autoStart);
+
         $page_data['switch']           = 'kepegawaian';
         $page_data['page_name']        = 'task_proyek/v_task_proyek_beta';
-        $page_data['page_title']       = 'Penugasan & Aktivitas Rutin (Beta)';
-        $page_data['page_desc']        = 'Sandbox Uji Coba Rutin vs Project, Export Laporan Mingguan 2 Pihak, Verifikasi HR, & Penilaian Silang';
+        $page_data['page_title']       = $isGoLive ? 'Penugasan & Aktivitas Rutin' : 'Penugasan & Aktivitas Rutin (Beta)';
+        $page_data['page_desc']        = $isGoLive
+            ? 'Update Rutin & Project — Otomatis Masuk ke Laporan Mingguan Ver. 2'
+            : 'Sandbox Uji Coba (Aktivitas mulai 1 Jan 2027 otomatis masuk ke Laporan Mingguan Ver. 2)';
+        $page_data['go_live_date']     = $autoStart;
+        $page_data['is_go_live']       = $isGoLive;
         $page_data['me']               = $me;
         $page_data['myId']             = $myId;
         $page_data['isHrdAdmin']       = $isHrdAdmin;
@@ -654,6 +893,7 @@ class Task_proyek_beta extends CI_Controller
                 FROM jobdesc_detail jd
                 WHERE jd.id_jobdesc IN ({$inIds})
                   AND jd.status = 1
+                  AND (jd.nilai IS NULL OR jd.nilai != 1)
                   AND (jd.tgl_selesai IS NULL OR jd.tgl_selesai = '0000-00-00' OR jd.tgl_selesai = '2099-12-31' OR jd.tgl_selesai >= '{$today}')
                   AND (jd.tgl_mulai IS NULL OR jd.tgl_mulai = '0000-00-00' OR jd.tgl_mulai <= '{$today}')
                   AND jd.deskripsi IS NOT NULL
@@ -669,6 +909,7 @@ class Task_proyek_beta extends CI_Controller
                 LEFT JOIN jobdesc j ON j.id = jd.id_jobdesc
                 WHERE (jd.idPengguna = {$id_pengguna} OR j.id_pengguna = {$id_pengguna})
                   AND jd.status = 1
+                  AND (jd.nilai IS NULL OR jd.nilai != 1)
                   AND (jd.tgl_selesai IS NULL OR jd.tgl_selesai = '0000-00-00' OR jd.tgl_selesai = '2099-12-31' OR jd.tgl_selesai >= '{$today}')
                   AND (jd.tgl_mulai IS NULL OR jd.tgl_mulai = '0000-00-00' OR jd.tgl_mulai <= '{$today}')
                   AND (j.status IS NULL OR j.status = 1)
@@ -692,6 +933,7 @@ class Task_proyek_beta extends CI_Controller
                     FROM jobdesc_detail jd
                     WHERE jd.id_jobdesc = {$latestHeader->id}
                       AND jd.status = 1
+                      AND (jd.nilai IS NULL OR jd.nilai != 1)
                       AND jd.deskripsi IS NOT NULL
                       AND TRIM(jd.deskripsi) != ''
                     ORDER BY jd.point ASC, jd.id_urut ASC, jd.id ASC
@@ -1059,12 +1301,26 @@ class Task_proyek_beta extends CI_Controller
             'bukti_link'       => $bukti_link !== '' ? $bukti_link : null,
             'progres_saat_itu' => null
         ]);
+        $idLog = (int)$this->db->insert_id();
 
         $this->db->where('id_task', $id_task)->update('task_beta', [
             'updated_at' => date('Y-m-d H:i:s')
         ]);
 
-        ajaxReturnDie('success', 'Update aktivitas rutin & bukti berhasil disimpan!', TRUE);
+        $syncRes = $this->_syncLogToLaporanMingguan(
+            $task,
+            $idLog,
+            $tgl_aktivitas,
+            'update_rutin',
+            $judul_update,
+            $catatan !== '' ? $catatan : $judul_update,
+            $uploadRes['path'],
+            $bukti_link !== '' ? $bukti_link : null,
+            null
+        );
+
+        $syncNote = !empty($syncRes['synced']) ? ' & otomatis masuk ke Laporan Mingguan!' : '!';
+        ajaxReturnDie('success', 'Update aktivitas rutin & bukti berhasil disimpan' . $syncNote, TRUE);
     }
 
     /**
@@ -1142,8 +1398,22 @@ class Task_proyek_beta extends CI_Controller
                 'bukti_link'       => $bukti_link !== '' ? $bukti_link : null,
                 'progres_saat_itu' => 100
             ]);
+            $idLog = (int)$this->db->insert_id();
 
-            ajaxReturnDie('success', 'Hasil Project berhasil disubmit dan menunggu review Pemberi Tugas/Atasan.', TRUE);
+            $syncRes = $this->_syncLogToLaporanMingguan(
+                $task,
+                $idLog,
+                $tgl_akt,
+                'submit_selesai',
+                'Submit Selesai (Menunggu Penilaian)',
+                $catatan,
+                $uploadRes['path'],
+                $bukti_link !== '' ? $bukti_link : null,
+                100
+            );
+
+            $syncNote = !empty($syncRes['synced']) ? ' & otomatis masuk ke Laporan Mingguan.' : '.';
+            ajaxReturnDie('success', 'Hasil Project berhasil disubmit dan menunggu review Pemberi Tugas/Atasan' . $syncNote, TRUE);
             return;
         }
 
@@ -1158,19 +1428,36 @@ class Task_proyek_beta extends CI_Controller
             'status_task' => 1
         ]);
 
+        $judulProgres   = 'Update Progres (' . $progres . '%)';
+        $catatanProgres = $catatan !== '' ? $catatan : 'Memperbarui progres pengerjaan menjadi ' . $progres . '%.';
+
         $this->db->insert('task_beta_log', [
             'id_task'          => $id_task,
             'id_pengguna'      => $myId,
             'tipe_log'         => 'update_progres',
             'tgl_aktivitas'    => $tgl_akt,
-            'judul_update'     => 'Update Progres (' . $progres . '%)',
-            'catatan'          => $catatan !== '' ? $catatan : 'Memperbarui progres pengerjaan menjadi ' . $progres . '%.',
+            'judul_update'     => $judulProgres,
+            'catatan'          => $catatanProgres,
             'bukti_file'       => $uploadRes['path'],
             'bukti_link'       => $bukti_link !== '' ? $bukti_link : null,
             'progres_saat_itu' => $progres
         ]);
+        $idLog = (int)$this->db->insert_id();
 
-        ajaxReturnDie('success', 'Progres Project berhasil diperbarui (' . $progres . '%).', TRUE);
+        $syncRes = $this->_syncLogToLaporanMingguan(
+            $task,
+            $idLog,
+            $tgl_akt,
+            'update_progres',
+            $judulProgres,
+            $catatanProgres,
+            $uploadRes['path'],
+            $bukti_link !== '' ? $bukti_link : null,
+            $progres
+        );
+
+        $syncNote = !empty($syncRes['synced']) ? ' & otomatis masuk ke Laporan Mingguan.' : '.';
+        ajaxReturnDie('success', 'Progres Project berhasil diperbarui (' . $progres . '%)' . $syncNote, TRUE);
     }
 
     /**
@@ -1907,6 +2194,17 @@ class Task_proyek_beta extends CI_Controller
         }
 
         $this->db->where('id_task', $id_task)->update('task_beta', ['is_deleted' => 1]);
-        ajaxReturnDie('success', 'Data penugasan Beta berhasil dihapus.', TRUE);
+
+        // Soft-delete baris hasil auto-sync di tabel laporan agar tidak tersisa data yatim
+        $logIds = [];
+        $logRows = $this->db->select('id_log')->from('task_beta_log')->where('id_task', $id_task)->get()->result();
+        foreach ($logRows as $lr) {
+            $logIds[] = (int)$lr->id_log;
+        }
+        if (!empty($logIds)) {
+            $this->db->where_in('id_task_beta_log', $logIds)->update('laporan', ['status' => 3]);
+        }
+
+        ajaxReturnDie('success', 'Data penugasan berhasil dihapus.', TRUE);
     }
 }

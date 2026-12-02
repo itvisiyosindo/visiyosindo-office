@@ -92,3 +92,11 @@ defined('EXIT__AUTO_MAX')      OR define('EXIT__AUTO_MAX', 125); // highest auto
 */
 defined('GA_USER_ID')   OR define('GA_USER_ID', 771);
 defined('GA_USER_NAME') OR define('GA_USER_NAME', 'Novemby Ardiansyah Putra');
+
+/*
+| -------------------------------------------------------------------------
+| Tanggal Go-Live Laporan Mingguan Otomatis dari Penugasan & Rutin
+| Sebelum tanggal ini, Laporan Mingguan tetap manual & Penugasan tetap sandbox.
+| -------------------------------------------------------------------------
+*/
+defined('LAPORAN_AUTO_START_DATE') OR define('LAPORAN_AUTO_START_DATE', '2027-01-01');

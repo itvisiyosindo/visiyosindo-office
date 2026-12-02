@@ -243,10 +243,12 @@
 									Task & Proyek Kerja <strong>(★5)</strong>
 								</a>
 							</li>
-							<?php if (isAdmin() || isHrd() || isEksekutif() || isKepalaDivisi() || isGa() || in_array((string)sessPenggunaId(), ['1', '23', '29', '33', '54', '55', '56', '58', '69', '107', '744', '771'])) { ?>
+							<?php
+							$is_penugasan_live = (date('Y-m-d') >= (defined('LAPORAN_AUTO_START_DATE') ? LAPORAN_AUTO_START_DATE : '2027-01-01'));
+							if ($is_penugasan_live || isAdmin() || isHrd() || isEksekutif() || isKepalaDivisi() || isGa() || in_array((string)sessPenggunaId(), ['1', '23', '29', '33', '54', '55', '56', '58', '69', '107', '744', '771'])) { ?>
 								<li class="<?= $page_name == 'task_proyek/v_task_proyek_beta' ? 'nav-active' : '' ?>">
 									<a class="nav-link" href="<?= base_url('task_proyek_beta') ?>">
-										Penugasan & Rutin <span class="badge badge-info ml-1">Beta</span>
+										Penugasan &amp; Rutin <?php if (!$is_penugasan_live): ?><span class="badge badge-info ml-1">Beta</span><?php endif; ?>
 									</a>
 								</li>
 							<?php } ?>

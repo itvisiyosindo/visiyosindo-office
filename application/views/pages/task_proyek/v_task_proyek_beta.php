@@ -208,18 +208,26 @@
 
 <div class="container-fluid px-0">
 
-    <!-- SANDBOX HERO BANNER -->
+    <!-- HERO BANNER -->
     <div class="beta-hero-banner">
         <div class="d-flex justify-content-between align-items-center flex-wrap" style="gap: 14px;">
             <div>
                 <div class="beta-pill-badge mb-2">
-                    <i class="fas fa-flask"></i> Mode Uji Coba (Beta) — Target Penggunaan Januari
+                    <?php if (!empty($is_go_live)): ?>
+                        <i class="fas fa-sync-alt"></i> Auto-Sync Aktif ke Laporan Mingguan Ver. 2
+                    <?php else: ?>
+                        <i class="fas fa-flask"></i> Mode Uji Coba (Beta) — Auto-Sync Laporan Mingguan Mulai 1 Januari 2027
+                    <?php endif; ?>
                 </div>
                 <h3 class="mb-1 font-weight-bold text-white">
-                    <i class="fas fa-tasks mr-2"></i>Penugasan & Aktivitas Rutin (Beta)
+                    <i class="fas fa-tasks mr-2"></i>Penugasan &amp; Aktivitas Rutin<?= empty($is_go_live) ? ' (Beta)' : '' ?>
                 </h3>
                 <p class="mb-0 text-light" style="opacity: 0.9; font-size: 13px;">
-                    Sandbox terisolasi: tidak mengirim WhatsApp dan <strong>belum disinkronkan</strong> ke Laporan Mingguan maupun Audit Kinerja live agar tidak mengganggu proses audit berjalan.
+                    <?php if (!empty($is_go_live)): ?>
+                        Setiap update aktivitas Rutin &amp; Project di sini <strong>otomatis masuk ke Laporan Mingguan Ver. 2</strong> Anda (dan Pemberi Tugas untuk penugasan delegasi) — karyawan tidak perlu mengisi Laporan Mingguan secara manual.
+                    <?php else: ?>
+                        Aktivitas s/d <strong>31 Desember 2026</strong> tetap di sandbox agar tidak mengganggu audit 2026. Mulai <strong>1 Januari 2027</strong>, setiap update Rutin &amp; Project <strong>otomatis masuk ke Laporan Mingguan Ver. 2</strong> dan pengisian manual Laporan Mingguan ditutup.
+                    <?php endif; ?>
                 </p>
             </div>
             <div class="d-flex flex-wrap" style="gap: 8px;">
@@ -288,7 +296,7 @@
                 </li>
                 <li class="nav-item">
                     <a class="nav-link" id="link-tab-rekap" data-toggle="tab" href="#tab-rekap-beta" role="tab">
-                        <i class="fas fa-layer-group mr-1 text-success"></i> Export Laporan Mingguan (Simulasi)
+                        <i class="fas fa-layer-group mr-1 text-success"></i> Rekap Export Laporan Mingguan<?= empty($is_go_live) ? ' (Simulasi)' : '' ?>
                     </a>
                 </li>
                 <li class="nav-item">
