@@ -106,7 +106,7 @@ class Dashboard extends CI_Controller
         }
 
         // Leaderboard KPI disembunyikan dari karyawan kecuali HR dan Admin
-        $canViewLb = function_exists('canViewLeaderboardKpi') ? canViewLeaderboardKpi() : (isAdmin() || isHrd());
+        $canViewLb = function_exists('canViewLeaderboardKpi') ? canViewLeaderboardKpi() : isAdmin();
         $page_data['can_view_leaderboard_kpi'] = $canViewLb;
         // Hanya baca cache podium jika sudah hangat (<1ms, nol query berat) agar halaman Home langsung terbuka cepat.
         $page_data['lb_dashboard'] = $canViewLb ? $this->md_kpi_leaderboard->getCachedDashboardTopPodiumIfWarm($pengguna_id, 3) : null;
@@ -121,7 +121,7 @@ class Dashboard extends CI_Controller
     {
         grantAccessFor('all');
 
-        $canViewLb = function_exists('canViewLeaderboardKpi') ? canViewLeaderboardKpi() : (isAdmin() || isHrd());
+        $canViewLb = function_exists('canViewLeaderboardKpi') ? canViewLeaderboardKpi() : isAdmin();
         if (!$canViewLb) {
             $this->output
                 ->set_status_header(403)

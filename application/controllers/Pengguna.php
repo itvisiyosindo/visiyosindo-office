@@ -164,7 +164,7 @@ class Pengguna extends CI_Controller
             $page_data['data_pengguna']  = $this->md_pengguna->getByWhere(['p.pengguna_id' => $targetPenggunaId]);
             $page_data['data_salary']    = $this->md_salary->getByWhere(['sl.pengguna_id' => $targetPenggunaId]);
             $this->_ensureKtaColumn();
-            $canViewLb = function_exists('canViewLeaderboardKpi') ? canViewLeaderboardKpi() : (isAdmin() || isHrd());
+            $canViewLb = function_exists('canViewLeaderboardKpi') ? canViewLeaderboardKpi() : isAdmin();
             $page_data['can_view_leaderboard_kpi'] = $canViewLb;
             if ($canViewLb) {
                 $this->load->model('md_kpi_leaderboard');

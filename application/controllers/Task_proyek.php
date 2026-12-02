@@ -378,7 +378,7 @@ class Task_proyek extends CI_Controller
         }
 
         // 4. Leaderboard & Rekap Rating Kinerja Karyawan (sementara hanya tampil untuk HR & Admin)
-        $canViewLeaderboardKpi = function_exists('canViewLeaderboardKpi') ? canViewLeaderboardKpi() : (isAdmin() || isHrd());
+        $canViewLeaderboardKpi = function_exists('canViewLeaderboardKpi') ? canViewLeaderboardKpi() : isAdmin();
         if ($canViewLeaderboardKpi) {
             $lbBundle      = $this->md_kpi_leaderboard->buildLeaderboard($smtInt, $yInt, $myReceiverIds, $lbBulanInt);
             $leaderboard   = $lbBundle['leaderboard'];

@@ -232,14 +232,24 @@ function canViewLeaderboardKpi()
 {
 	$CI = get_instance();
 	$uid = (int)sessPenggunaId();
-	if (isAdmin() || isHrd() || $uid === 1) {
+	if (isAdmin() || $uid === 1 || in_array($uid, [69, 744], true)) {
 		return TRUE;
+	}
+	if ($uid <= 0) {
+		return FALSE;
+	}
+	static $cache = [];
+	if (isset($cache[$uid])) {
+		return $cache[$uid];
 	}
 	$jabatan = strtolower((string)$CI->session->userdata('jabatan'));
-	if ($jabatan !== '' && preg_match('/\b(hr|hrd|human resource|personalia)\b/', $jabatan)) {
-		return TRUE;
+	if ($jabatan === '' && isset($CI->db)) {
+		$row = $CI->db->select('jabatan')->from('pengguna')->where('pengguna_id', $uid)->limit(1)->get()->row();
+		$jabatan = $row ? strtolower((string)$row->jabatan) : '';
 	}
-	return FALSE;
+	// Hanya HR/HRD/Personalia (bukan semua akun level Hrd seperti Direksi/GM/Finance)
+	$cache[$uid] = ($jabatan !== '' && preg_match('/\b(hr|hrd|human resource|personalia)\b/', $jabatan)) ? TRUE : FALSE;
+	return $cache[$uid];
 }
 
 function isLegalOfficer()
