@@ -1130,22 +1130,39 @@ function waKirimDoc($data)
 
 function waAppGroupGudang($data)
 {
+	$clean = function ($val) {
+		return trim(urldecode((string)$val));
+	};
+
+	$csname         = $clean($data['csname'] ?? '-');
+	$nosj           = $clean($data['nosj'] ?? '-');
+	$noPo           = $clean($data['noPo'] ?? '');
+	$namaEkspedisi  = $clean($data['namaEkspedisi'] ?? '');
+	$noResi         = $clean($data['noResi'] ?? '');
+	$linkResi       = $clean($data['linkResi'] ?? '');
+	$gudangAsal     = $clean($data['gudangAsal'] ?? '-');
+	$alamatTujuan   = $clean($data['alamatTujuan'] ?? '-');
+	$statusTracking = $clean($data['statusTracking'] ?? '-');
+	$keTerangan     = $clean($data['keTerangan'] ?? '');
+	if ($keTerangan === '') {
+		$keTerangan = '-';
+	}
 
 	$dataWa['devId']	= hostWa('2');
 	$dataWa['penerima']	= $data['noPenerima'];
 	$dataWa['pesan']	=   '*Notifikasi ' . $data['statusSurat'] . ' ' . $data['namaSurat'] . '*' .
 		'%0A%0ADear ' . $data['namaPenerima'] .
 		',%0A%0A' . $data['namaPengaju'] . ' *' . $data['status'] . '* ' . $data['namaSurat'] .
-		':%0A_Customer Name   : ' . $data['csname'] . '_' .
-		'%0A_Nomor SJ         : ' . $data['nosj'] . '_' .
-		(!empty($data['noPo']) ? ('%0A_Nomor PO         : ' . $data['noPo'] . '_') : '') .
-		(!empty($data['namaEkspedisi']) ? ('%0A_Ekspedisi        : ' . $data['namaEkspedisi'] . '_') : '') .
-		(!empty($data['noResi']) ? ('%0A_Nomor Resi       : ' . $data['noResi'] . '_') : '') .
-		(!empty($data['linkResi']) ? ('%0A_Link Lacak Resi  : ' . $data['linkResi'] . '_') : '') .
-		'%0A_Gudang Asal      : ' . $data['gudangAsal'] . '_' .
-		'%0A_Alamat Tujuan    : ' . $data['alamatTujuan'] . '_' .
-		'%0A_Status           : ' . $data['statusTracking'] . '_' .
-		'%0A_Keterangan       : ' . $data['keTerangan'] . '_' .
+		':%0A_Customer Name   : ' . urlencode($csname !== '' ? $csname : '-') . '_' .
+		'%0A_Nomor SJ         : ' . urlencode($nosj !== '' ? $nosj : '-') . '_' .
+		($noPo !== '' && $noPo !== '-' ? ('%0A_Nomor PO         : ' . urlencode($noPo) . '_') : '') .
+		($namaEkspedisi !== '' && $namaEkspedisi !== '-' ? ('%0A_Ekspedisi        : ' . urlencode($namaEkspedisi) . '_') : '') .
+		($noResi !== '' && $noResi !== '-' ? ('%0A_Nomor Resi       : ' . urlencode($noResi) . '_') : '') .
+		($linkResi !== '' && $linkResi !== '-' ? ('%0A_Link Lacak Resi_  : ' . urlencode($linkResi)) : '') .
+		'%0A_Gudang Asal      : ' . urlencode($gudangAsal !== '' ? $gudangAsal : '-') . '_' .
+		'%0A_Alamat Tujuan    : ' . urlencode($alamatTujuan !== '' ? $alamatTujuan : '-') . '_' .
+		'%0A_Status           : ' . urlencode($statusTracking !== '' ? $statusTracking : '-') . '_' .
+		'%0A_Keterangan       : ' . urlencode($keTerangan) . '_' .
 		'%0A%0ASegera periksa detail  *' . $data['namaSurat'] . '* di ' . $data['url'] . '' . $data['idTracking'] .
 		'%0A%0ATerima Kasih';
 	sendWaGroup($dataWa);
@@ -1154,17 +1171,21 @@ function waAppGroupGudang($data)
 
 function waAppGroupSJ($data)
 {
+	$clean = function ($val) {
+		$v = trim(urldecode((string)$val));
+		return urlencode($v !== '' ? $v : '-');
+	};
 
 	$dataWa['devId']	= hostWa('2');
 	$dataWa['penerima']	= $data['noPenerima'];
 	$dataWa['pesan']	=   '*Notifikasi ' . $data['statusSurat'] . ' ' . $data['namaSurat'] . '*' .
 		'%0A%0ADear ' . $data['namaPenerima'] .
 		',%0A%0A' . $data['namaPengaju'] . ' *' . $data['status'] . '* ' . $data['namaSurat'] .
-		':%0A_Customer : ' . $data['csname'] . '_' .
-		'%0A_Nomor SJ  : ' . $data['nosj'] . '_' .
-		'%0A_Gudang Asal : ' . $data['namaGudang'] . '_' .
-		'%0A_Ekspedisi  : ' . $data['namaEks'] . '_' .
-		'%0A_Barang    : ' . $data['statusTracking'] . '_' .
+		':%0A_Customer : ' . $clean($data['csname'] ?? '-') . '_' .
+		'%0A_Nomor SJ  : ' . $clean($data['nosj'] ?? '-') . '_' .
+		'%0A_Gudang Asal : ' . $clean($data['namaGudang'] ?? '-') . '_' .
+		'%0A_Ekspedisi  : ' . $clean($data['namaEks'] ?? '-') . '_' .
+		'%0A_Barang    : ' . $clean($data['statusTracking'] ?? '-') . '_' .
 		'%0A%0ASegera periksa detail  *' . $data['namaSurat'] . '* di ' . $data['url'] . '' . $data['idTracking'] .
 		'%0A%0ATerima Kasih';
 	sendWaGroup($dataWa);
