@@ -236,8 +236,12 @@ function FileUpload($name_input, $id = null, $id_name = null)
 function getLogTargetUrl($jenis_aksi = '', $keterangan = '', $log_id = null, $pengguna_id = null, $tgl = null)
 {
 	$CI = &get_instance();
-	$aksiUpper = strtoupper(trim($jenis_aksi));
-	$ket = trim($keterangan);
+	$aksiUpper = strtoupper(trim((string)$jenis_aksi));
+	$ket = trim((string)$keterangan);
+
+	if ($aksiUpper === 'LOGIN' || $aksiUpper === 'LOGOUT') {
+		return null;
+	}
 
 	// 1. Stock Opname (SO.xxxx)
 	if (preg_match('/(SO\.\d{4}\.\d{2}\.\d+)/i', $ket, $m)) {
@@ -252,7 +256,7 @@ function getLogTargetUrl($jenis_aksi = '', $keterangan = '', $log_id = null, $pe
 	// 2. Tiket (xxx/TKN/...)
 	if (preg_match('/(\d+\/TKN\/[^\s,"]+)/i', $ket, $m)) {
 		$kodeTiket = $m[1];
-		$row = $CI->db->select('id_tiket')->from('tiket')->where('kode', $kodeTiket)->or_where('kode_tiket', $kodeTiket)->limit(1)->get()->row();
+		$row = $CI->db->select('id_tiket')->from('tiket')->where('kode_tiket', $kodeTiket)->limit(1)->get()->row();
 		if (!empty($row)) {
 			return 'tiket/show/detail_tiket/' . encrypt($row->id_tiket);
 		}
@@ -495,10 +499,13 @@ function getLogTargetUrl($jenis_aksi = '', $keterangan = '', $log_id = null, $pe
 
 		// 7. Look up adjacent log by same user within 5 seconds that might contain document code
 		if (!empty($log_id)) {
+			$logIdInt = (int)$log_id;
 			$adjLog = $CI->db->select('jenis_aksi, keterangan')
 				->from('log')
+				->where('log_id >=', max(1, $logIdInt - 20))
+				->where('log_id <=', $logIdInt + 20)
+				->where('log_id !=', $logIdInt)
 				->where('pengguna_id', $pengguna_id)
-				->where('log_id !=', $log_id)
 				->where('ABS(TIMESTAMPDIFF(SECOND, tgl, "' . $CI->db->escape_str($tgl) . '")) <=', 5)
 				->order_by('log_id', 'DESC')
 				->limit(1)
