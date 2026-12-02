@@ -3181,7 +3181,13 @@ $namaBulanList = [
                                                     <div class="tp-lb-bar-track"><div class="tp-lb-bar-fill" style="width:<?= min(100, (float)$lb->skor_task_lap) ?>%; background:#2563eb;"></div></div>
                                                     <div class="small text-muted" style="font-size: 9.8px; line-height: 1.3;">
                                                         <?php if ($lb->skor_task !== null): ?>
-                                                            <i class="fas fa-star text-warning"></i> <?= number_format($lb->skor_task, 1) ?> (<?= $selesai ?>)
+                                                            <?php
+                                                                $delDone = (int)($lb->delegasi_selesai ?? 0);
+                                                                $taskCountLabel = ($selesai > 0 && $delDone > 0)
+                                                                    ? ($selesai . '+' . $delDone . ' beri')
+                                                                    : ($selesai > 0 ? (string)$selesai : ($delDone . ' beri'));
+                                                            ?>
+                                                            <i class="fas fa-star text-warning"></i> <?= number_format($lb->skor_task, 1) ?> (<?= $taskCountLabel ?>)
                                                         <?php else: ?>
                                                             Task: -
                                                         <?php endif; ?>
@@ -3286,8 +3292,16 @@ $namaBulanList = [
                                                         </div>
                                                     <?php endif; ?>
                                                     <?php if (!empty($lb->task_bonus_pts) && (float)$lb->task_bonus_pts > 0): ?>
+                                                        <?php
+                                                            $delDoneBonus = (int)($lb->delegasi_selesai ?? 0);
+                                                            $effTaskBonus = (float)($lb->effective_task_vol ?? $lb->task_selesai);
+                                                            $bonusTip = number_format((float)($lb->extra_tasks ?? 0), 1) . ' kredit task melampaui target ('
+                                                                . (int)$lb->task_selesai . ' selesai'
+                                                                . ($delDoneBonus > 0 ? (' + ' . $delDoneBonus . ' beri×0.5 = ' . number_format($effTaskBonus, 1)) : '')
+                                                                . '/' . (int)($lb->target_vol_task ?? 1) . ' target, mutu ≥ 4.0)';
+                                                        ?>
                                                         <div class="mt-1">
-                                                            <span class="badge badge-success px-2 py-0" style="font-size: 9.5px; border-radius: 999px; cursor: help;" title="<?= (int)($lb->extra_tasks ?? 0) ?> task tuntas melampaui target (<?= (int)$lb->task_selesai ?>/<?= (int)($lb->target_vol_task ?? 1) ?> task, rating &ge; 4.0)">
+                                                            <span class="badge badge-success px-2 py-0" style="font-size: 9.5px; border-radius: 999px; cursor: help;" title="<?= htmlspecialchars($bonusTip) ?>">
                                                                 <i class="fas fa-rocket mr-1"></i>Proyek +<?= number_format((float)$lb->task_bonus_pts, 1) ?>
                                                             </span>
                                                         </div>
@@ -4128,7 +4142,7 @@ $namaBulanList = [
                         <div class="row" style="row-gap: 10px;">
                             <div class="col-md-6">
                                 <div class="p-2 border rounded bg-light small">
-                                    <strong>&bull; Volume Task Proyek (Prorata):</strong> Target 1 task per bulan kerja efektif (maks 6 per semester, otomatis diprorata untuk karyawan baru). Task tuntas melampaui target (rating &ge; 4.0) mendapat <strong>bonus +0.5 poin/task (maks +5.0)</strong>.
+                                    <strong>&bull; Volume Task Proyek (Prorata):</strong> Target 1 kredit task per bulan kerja efektif (maks 6 per semester, otomatis diprorata untuk karyawan baru). <strong>1 task dikerjakan tuntas = 1.0 kredit</strong>, dan <strong>1 task didelegasikan &amp; tuntas = 0.5 kredit</strong> (tidak termasuk task mandiri/belum selesai). Kelebihan di atas target (mutu &ge; 4.0) mendapat <strong>bonus +0.5 poin/kredit (maks +5.0)</strong>.
                                 </div>
                             </div>
                             <div class="col-md-6">

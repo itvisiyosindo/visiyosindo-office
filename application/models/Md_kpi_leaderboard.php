@@ -861,28 +861,32 @@ class Md_kpi_leaderboard extends CI_Model
         $spCapMap           = $this->getActiveSpCapMap($semStart, $semEnd, $spRefDate, $accountMergeMap);
         $slaPenaltyMap      = $this->calculateApprovalSlaPenalties($semStart, $semEnd, $holidaySet, $accountMergeMap);
 
-        $caseTsk = "t.id_penerima";
-        $caseNp  = "id_pengguna";
-        $caseLap = "id_pengaju";
-        $caseAbs = "a.pengguna_id";
+        $caseTsk     = "t.id_penerima";
+        $casePemberi = "t.id_pemberi";
+        $caseNp      = "id_pengguna";
+        $caseLap     = "id_pengaju";
+        $caseAbs     = "a.pengguna_id";
 
         if (!empty($accountMergeMap)) {
-            $whensTsk = "";
-            $whensNp  = "";
-            $whensLap = "";
-            $whensAbs = "";
+            $whensTsk     = "";
+            $whensPemberi = "";
+            $whensNp      = "";
+            $whensLap     = "";
+            $whensAbs     = "";
             foreach ($accountMergeMap as $dupId => $targetId) {
                 $dupId    = (int)$dupId;
                 $targetId = (int)$targetId;
-                $whensTsk .= "WHEN t.id_penerima = {$dupId} THEN {$targetId} ";
-                $whensNp  .= "WHEN id_pengguna = {$dupId} THEN {$targetId} ";
-                $whensLap .= "WHEN id_pengaju = {$dupId} THEN {$targetId} ";
-                $whensAbs .= "WHEN a.pengguna_id = {$dupId} THEN {$targetId} ";
+                $whensTsk     .= "WHEN t.id_penerima = {$dupId} THEN {$targetId} ";
+                $whensPemberi .= "WHEN t.id_pemberi = {$dupId} THEN {$targetId} ";
+                $whensNp      .= "WHEN id_pengguna = {$dupId} THEN {$targetId} ";
+                $whensLap     .= "WHEN id_pengaju = {$dupId} THEN {$targetId} ";
+                $whensAbs     .= "WHEN a.pengguna_id = {$dupId} THEN {$targetId} ";
             }
-            $caseTsk = "(CASE {$whensTsk} ELSE t.id_penerima END)";
-            $caseNp  = "(CASE {$whensNp} ELSE id_pengguna END)";
-            $caseLap = "(CASE {$whensLap} ELSE id_pengaju END)";
-            $caseAbs = "(CASE {$whensAbs} ELSE a.pengguna_id END)";
+            $caseTsk     = "(CASE {$whensTsk} ELSE t.id_penerima END)";
+            $casePemberi = "(CASE {$whensPemberi} ELSE t.id_pemberi END)";
+            $caseNp      = "(CASE {$whensNp} ELSE id_pengguna END)";
+            $caseLap     = "(CASE {$whensLap} ELSE id_pengaju END)";
+            $caseAbs     = "(CASE {$whensAbs} ELSE a.pengguna_id END)";
         }
 
         $raw_leaderboard = $this->db->query("
@@ -897,6 +901,10 @@ class Md_kpi_leaderboard extends CI_Model
                 COALESCE(tsk.task_ontime, 0) AS task_ontime,
                 tsk.avg_bintang,
                 COALESCE(tsk.bintang_5, 0) AS bintang_5,
+                COALESCE(gv.delegasi_total, 0) AS delegasi_total,
+                COALESCE(gv.delegasi_selesai, 0) AS delegasi_selesai,
+                COALESCE(gv.delegasi_selesai_baik, 0) AS delegasi_selesai_baik,
+                gv.avg_bintang_delegasi,
                 COALESCE(np.avg_nilai_point, lap.avg_nilai_lap) AS avg_nilai_laporan,
                 COALESCE(np.total_poin_laporan, lap.total_poin_lap, 0) AS total_poin_laporan,
                 COALESCE(penc.avg_nilai_pencapaian, lap.avg_nilai_lap_penc) AS avg_nilai_pencapaian,
@@ -924,6 +932,19 @@ class Md_kpi_leaderboard extends CI_Model
                 WHERE t.is_deleted = 0 {$wherePeriodeTask}
                 GROUP BY {$caseTsk}
             ) tsk ON tsk.id_penerima = p.pengguna_id
+            LEFT JOIN (
+                SELECT 
+                    {$casePemberi} AS id_pemberi,
+                    COUNT(t.id_task) AS delegasi_total,
+                    SUM(CASE WHEN t.status_task = 4 THEN 1 ELSE 0 END) AS delegasi_selesai,
+                    SUM(CASE WHEN t.status_task = 4 AND t.rating_bintang >= 4 AND (t.tgl_deadline IS NULL OR DATE(COALESCE(t.tgl_submit, t.tgl_dinilai)) <= t.tgl_deadline) THEN 1 ELSE 0 END) AS delegasi_selesai_baik,
+                    ROUND(AVG(CASE WHEN t.status_task = 4 AND t.rating_bintang IS NOT NULL THEN (CASE WHEN t.tgl_deadline IS NOT NULL AND DATE(COALESCE(t.tgl_submit, t.tgl_dinilai)) > t.tgl_deadline THEN 1 ELSE t.rating_bintang END) ELSE NULL END), 2) AS avg_bintang_delegasi
+                FROM task_proyek t
+                WHERE t.is_deleted = 0
+                  AND {$casePemberi} != {$caseTsk}
+                  {$wherePeriodeTask}
+                GROUP BY {$casePemberi}
+            ) gv ON gv.id_pemberi = p.pengguna_id
             LEFT JOIN (
                 SELECT 
                     {$caseNp} AS id_pengguna,
@@ -1039,6 +1060,7 @@ class Md_kpi_leaderboard extends CI_Model
             ) abs_data ON abs_data.id_pengguna = p.pengguna_id
             WHERE p.status = 1 AND p.is_active = 1 {$excludeMergedSql} AND (
                 tsk.total_task > 0 
+                OR COALESCE(gv.delegasi_selesai, 0) > 0
                 OR np.avg_nilai_point IS NOT NULL 
                 OR lap.avg_nilai_lap IS NOT NULL 
                 OR penc.avg_nilai_pencapaian IS NOT NULL
@@ -1073,13 +1095,20 @@ class Md_kpi_leaderboard extends CI_Model
             $isExemptLap     = !$useLap;
             $isExemptPk      = !$usePk;
 
-            $hasTask    = ($useTask && $lb->avg_bintang !== null && (int)$lb->task_selesai > 0);
-            $hasLap     = ($useLap && $lb->avg_nilai_laporan !== null);
-            $hasTaskLap = ($useTaskLap && ($hasTask || $hasLap));
-            $hasPenc    = ($lb->avg_nilai_pencapaian !== null);
-            $hasPk      = ($usePk && $lb->avg_nilai_pk !== null);
+            $delegasiSelesai = (int)$lb->delegasi_selesai;
+            $delegasiBaik    = (int)$lb->delegasi_selesai_baik;
+            $hasOwnTask      = ($useTask && $lb->avg_bintang !== null && (int)$lb->task_selesai > 0);
+            $hasDelegasiTask = ($useTask && $delegasiSelesai > 0 && $lb->avg_bintang_delegasi !== null);
+            $hasTask         = ($hasOwnTask || $hasDelegasiTask);
+            $hasLap          = ($useLap && $lb->avg_nilai_laporan !== null);
+            $hasTaskLap      = ($useTaskLap && ($hasTask || $hasLap));
+            $hasPenc         = ($lb->avg_nilai_pencapaian !== null);
+            $hasPk           = ($usePk && $lb->avg_nilai_pk !== null);
 
-            $skorTask = $hasTask ? round(((float)$lb->avg_bintang / 5) * 100, 1) : null;
+            // Mutu task tetap memakai nilai eksekusi pribadi bila ada agar pemberi task tidak bisa menaikkan mutu sendiri
+            $skorTask = $hasOwnTask
+                ? round(((float)$lb->avg_bintang / 5) * 100, 1)
+                : ($hasDelegasiTask ? round(((float)$lb->avg_bintang_delegasi / 5) * 100, 1) : null);
             $skorLap  = $hasLap ? round((float)$lb->avg_nilai_laporan, 1) : null;
             $skorPenc = $hasPenc ? round((float)$lb->avg_nilai_pencapaian, 1) : null;
             $skorPk   = $hasPk ? round((float)$lb->avg_nilai_pk, 1) : null;
@@ -1133,16 +1162,18 @@ class Md_kpi_leaderboard extends CI_Model
             $targetVolPenc  = $isMonthly ? 2 : 10;
             $targetVolPk    = 1;
 
-            $volTask = min(100.0, ((int)$lb->task_selesai / $targetVolTask) * 100.0);
+            // Kredit task: 1.0 per task dikerjakan tuntas + 0.5 per task delegasi tuntas (bukan task mandiri)
+            $effectiveTaskVol = round((int)$lb->task_selesai + ($delegasiSelesai * 0.5), 1);
+            $volTask = min(100.0, ($effectiveTaskVol / $targetVolTask) * 100.0);
             $volLap  = min(100.0, ((int)$lb->total_poin_laporan / $targetVolLap) * 100.0);
             $volPenc = min(100.0, ((int)$lb->total_pencapaian / $targetVolPenc) * 100.0);
             $volPk   = min(100.0, ((int)$lb->total_pk / $targetVolPk) * 100.0);
 
-            // Bonus produktivitas proyek ekstra (+0.5 poin per task di atas target, maks +5.0, syarat mutu bintang >= 4.0)
-            $extraTasks     = ($useTask && $hasTask && (float)$lb->avg_bintang >= 4.0)
-                ? max(0, (int)$lb->task_selesai - $targetVolTask)
-                : 0;
-            $taskBonusPts   = min(5.0, round($extraTasks * 0.5, 1));
+            // Bonus produktivitas proyek ekstra (+0.5 poin per kredit di atas target, maks +5.0; syarat mutu >= 4.0)
+            $ownGoodTasks       = ($hasOwnTask && (float)$lb->avg_bintang >= 4.0) ? (float)(int)$lb->task_selesai : 0.0;
+            $effectiveGoodTasks = $useTask ? round($ownGoodTasks + ($delegasiBaik * 0.5), 1) : 0.0;
+            $extraTasks         = max(0.0, round($effectiveGoodTasks - $targetVolTask, 1));
+            $taskBonusPts       = min(5.0, round($extraTasks * 0.5, 1));
 
             // Gabungkan Task Proyek & Laporan Mingguan menjadi 1 pilar berbobot task_lap.
             // Untuk divisi wajib laporan (selain Helper), komponen yang kosong tetap dihitung 0.
@@ -1313,10 +1344,14 @@ class Md_kpi_leaderboard extends CI_Model
             $lb->is_exempt_pk       = $isExemptPk;
             $lb->skor_task_lap      = $skorTaskLap;
             $lb->vol_task_lap       = $volTaskLap;
-            $lb->target_vol_task    = $targetVolTask;
-            $lb->target_vol_lap     = $targetVolLap;
-            $lb->extra_tasks        = $extraTasks;
-            $lb->task_bonus_pts     = $taskBonusPts;
+            $lb->target_vol_task       = $targetVolTask;
+            $lb->target_vol_lap        = $targetVolLap;
+            $lb->delegasi_total        = (int)$lb->delegasi_total;
+            $lb->delegasi_selesai      = $delegasiSelesai;
+            $lb->delegasi_selesai_baik = $delegasiBaik;
+            $lb->effective_task_vol    = $effectiveTaskVol;
+            $lb->extra_tasks           = $extraTasks;
+            $lb->task_bonus_pts        = $taskBonusPts;
             $lb->skor_task          = $skorTask;
             $lb->skor_lap           = $skorLap;
             $lb->skor_penc          = $skorPenc;
@@ -1378,7 +1413,7 @@ class Md_kpi_leaderboard extends CI_Model
 
             if ($a->skor_akhir == $b->skor_akhir) {
                 if ($a->skor_prod == $b->skor_prod) {
-                    if ($a->task_selesai == $b->task_selesai) {
+                    if ($a->effective_task_vol == $b->effective_task_vol) {
                         if ($a->total_pencapaian == $b->total_pencapaian) {
                             if ($a->total_pk == $b->total_pk) {
                                 if ($a->total_poin_laporan == $b->total_poin_laporan) {
@@ -1390,7 +1425,7 @@ class Md_kpi_leaderboard extends CI_Model
                         }
                         return (int)$b->total_pencapaian <=> (int)$a->total_pencapaian;
                     }
-                    return (int)$b->task_selesai <=> (int)$a->task_selesai;
+                    return ($b->effective_task_vol < $a->effective_task_vol) ? -1 : 1;
                 }
                 return ($b->skor_prod < $a->skor_prod) ? -1 : 1;
             }
@@ -1507,7 +1542,7 @@ class Md_kpi_leaderboard extends CI_Model
         $cacheDir = (defined('APPPATH') && is_dir(APPPATH . 'cache') && is_writable(APPPATH . 'cache'))
             ? rtrim(APPPATH . 'cache', '/\\')
             : rtrim(sys_get_temp_dir(), '/\\');
-        return $cacheDir . DIRECTORY_SEPARATOR . 'kpi_dash_podium_v7_' . (int)$yInt . '_s' . (int)$smtInt . '.json';
+        return $cacheDir . DIRECTORY_SEPARATOR . 'kpi_dash_podium_v8_' . (int)$yInt . '_s' . (int)$smtInt . '.json';
     }
 
     /**
