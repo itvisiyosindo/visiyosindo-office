@@ -19,7 +19,7 @@
 								<option value="<?= base_url('dashboard_kepegawaian') ?>">Kepegawaian</option>
 								<option value="<?= base_url('dashboard_helpdesk') ?>">Helpdesk</option>
 								<option value="<?= base_url('dashboard_inventory') ?>">Inventory</option>
-								<?php if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || isGa() || sessPenggunaId() == '75' || sessPenggunaId() == '755') { ?>
+								<?php if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || isGa() || sessPenggunaId() == '75' || sessPenggunaId() == '755' || sessPenggunaId() == '747') { ?>
 									<option value="<?= base_url('dashboard_marketing') ?>" selected>Marketing</option>
 								<?php } ?>
 								<option value="<?= base_url('dashboard_marketing') ?>">Marketing</option>
@@ -34,7 +34,7 @@
 						</span>
 					</li>
 
-					<li class="nav-parent <?= in_array($page_name, ['visilab/v_alat', 'visilab/v_suhu']) ? 'nav-active nav-expanded' : ''; ?>">
+					<li class="nav-parent <?= in_array($page_name, ['visilab/v_alat', 'visilab/v_suhu', 'visilab/v_personil_uji']) ? 'nav-active nav-expanded' : ''; ?>">
 						<a class="nav-link" href="#">
 							<i class="fas fa-database" aria-hidden="true"></i>
 							<span>Master Data</span>
@@ -48,6 +48,11 @@
 							<li class="<?= in_array($page_name, ['visilab/v_suhu']) ? 'nav-active' : '' ?>">
 								<a class="nav-link" href="<?= base_url('visilab/show/list/suhu') ?>">
 									Suhu
+								</a>
+							</li>
+							<li class="<?= in_array($page_name, ['visilab/v_personil_uji']) ? 'nav-active' : '' ?>">
+								<a class="nav-link" href="<?= base_url('visilab_personil') ?>">
+									Teknisi &amp; Penguji
 								</a>
 							</li>
 						</ul>
@@ -113,6 +118,25 @@
 						</a>
 					</li>
 
+
+					<li class="nav-parent <?= ($this->uri->segment(1) == 'po_system') ? 'nav-active nav-expanded' : ''; ?>">
+						<a class="nav-link" href="#">
+							<i class="fas fa-file-signature" aria-hidden="true"></i>
+							<span>PO Dapat Diproses</span>
+						</a>
+						<ul class="nav nav-children">
+							<li class="<?= ($this->uri->segment(1) == 'po_system' && ($cur_jalur ?? '') === 'visilab') ? 'nav-active' : '' ?>">
+								<a class="nav-link" href="<?= base_url('po_system?from=visilab&jalur=visilab') ?>">
+									Daftar PO Visilab
+								</a>
+							</li>
+							<li class="<?= ($this->uri->segment(1) == 'po_system' && empty($cur_jalur)) ? 'nav-active' : '' ?>">
+								<a class="nav-link" href="<?= base_url('po_system?from=visilab') ?>">
+									Semua PO Masuk
+								</a>
+							</li>
+						</ul>
+					</li>
 
 					<li class="<?= in_array($page_name, ['visilab/v_purchase_order', 'visilab/v_detail_po', 'visilab/v_aju_po']) ? 'nav-active' : '' ?>">
 						<a class="nav-link" href="<?= base_url('po_visilab/show/permintaan/purchase_order') ?>">
