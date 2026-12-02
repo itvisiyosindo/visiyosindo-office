@@ -1833,14 +1833,17 @@ $namaBulanList = [
 
     <?php
     $canAssignToAll   = true;
+    $canViewLb        = !empty($canViewLeaderboardKpi);
     $isAdminUser      = (!empty($isHrdAdmin) || !empty($isAdmin) || isAdmin() || (int)$myId === 1);
     $jmlSupervisiSaya = count($list_bawahan);
     $canGiveTask      = true; // Sekarang semua karyawan bisa membuat / mengajukan task
     $penerimaList     = !empty($list_semua_karyawan_all) ? $list_semua_karyawan_all : $list_semua_karyawan;
+    $tabParam           = $this->input->get('tab', TRUE);
+    $openTabLeaderboard = ($canViewLb && $tabParam === 'leaderboard');
 
-    // Hitung posisi kompetitif user di Leaderboard KPI saat ini
+    // Hitung posisi kompetitif user di Leaderboard KPI saat ini (khusus HR & Admin)
     $scoredLb = [];
-    if (!empty($leaderboard)) {
+    if ($canViewLb && !empty($leaderboard)) {
         foreach ($leaderboard as $lbItem) {
             if (isset($lbItem->skor_akhir) && $lbItem->skor_akhir !== null) {
                 $scoredLb[] = $lbItem;
@@ -1946,9 +1949,11 @@ $namaBulanList = [
 
             <!-- Action Buttons -->
             <div class="tp-arena-actions">
+                <?php if ($canViewLb): ?>
                 <button type="button" class="btn btn-sm tp-btn-lb-jump" id="btnJumpLeaderboard">
                     <i class="fas fa-trophy mr-1"></i> Klasemen Leaderboard
                 </button>
+                <?php endif; ?>
                 <button type="button" class="btn btn-sm tp-btn-cta-arena" id="btnOpenModalBuatTask">
                     <i class="fas fa-plus-circle mr-1"></i> + Buat / Ajukan Task Proyek
                 </button>
@@ -1977,12 +1982,14 @@ $namaBulanList = [
                     <option value="2" <?= ((string)($filterSemester ?? '') === '2') ? 'selected' : '' ?>>Semester 2 (Juli – Desember)</option>
                 </select>
 
+                <?php if ($canViewLb): ?>
                 <select name="bulan" id="tpTopFilterBulan" class="form-control form-control-sm" style="min-width: 165px; border-radius: 8px;" title="Filter Leaderboard KPI per Bulan">
                     <option value="">-- Semua Bulan (Leaderboard) --</option>
                     <?php foreach ($namaBulanList as $bNum => $bNama): ?>
                         <option value="<?= $bNum ?>" <?= ((string)($filterBulan ?? '') === (string)$bNum) ? 'selected' : '' ?>>Bulan <?= $bNama ?></option>
                     <?php endforeach; ?>
                 </select>
+                <?php endif; ?>
 
                 <select name="tahun" class="form-control form-control-sm" style="min-width: 90px; border-radius: 8px;">
                     <?php for ($y = date('Y') + 1; $y >= 2024; $y--): ?>
@@ -2166,8 +2173,8 @@ $namaBulanList = [
             <div class="col-6 col-md-3 mb-3">
                 <div class="tp-kpi-card kpi-purple">
                     <div>
-                        <div class="text-muted small font-weight-bold text-uppercase">KPI Gabungan Saya</div>
-                        <?php if (!empty($kpi['my_combined']) && $kpi['my_combined']->skor_akhir !== null): ?>
+                        <div class="text-muted small font-weight-bold text-uppercase"><?= $canViewLb ? 'KPI Gabungan Saya' : 'Rating Task Saya' ?></div>
+                        <?php if ($canViewLb && !empty($kpi['my_combined']) && $kpi['my_combined']->skor_akhir !== null): ?>
                             <div style="font-size: 24px; font-weight: 800; color: <?= $kpi['my_combined']->grade_color ?>;">
                                 <?= number_format($kpi['my_combined']->skor_akhir, 1) ?> <small style="font-size: 13px; color:#64748b;">(Grade <?= $kpi['my_combined']->grade ?>)</small>
                             </div>
@@ -2175,13 +2182,10 @@ $namaBulanList = [
                                 <?= renderStarsHtml($kpi['my_combined']->rating_agregat) ?>
                                 <span class="badge <?= $kpi['my_combined']->grade_badge ?> ml-1"><?= $kpi['my_combined']->grade_label ?></span>
                                 <?php if (!empty($kpi['my_combined']->sp_level)): ?>
-                                    <span class="badge badge-danger ml-1" title="Plafon maks <?= (int)$kpi['my_combined']->sp_cap ?>"><?= htmlspecialchars($kpi['my_combined']->sp_label) ?> (Maks <?= (int)$kpi['my_combined']->sp_cap ?>)</span>
+                                    <span class="badge badge-danger ml-1" title="Skor SP <?= (int)$kpi['my_combined']->skor_sp ?> (bobot 5%)"><?= htmlspecialchars($kpi['my_combined']->sp_label) ?> (<?= (int)$kpi['my_combined']->skor_sp ?>%)</span>
                                 <?php endif; ?>
                             </div>
                             <div class="text-muted" style="font-size: 10.5px;">Bobot: <?= htmlspecialchars($kpi['my_combined']->komposisi) ?></div>
-                            <?php if (!empty($kpi['my_combined']->is_capped_sp)): ?>
-                                <div class="text-danger font-weight-bold" style="font-size: 10.5px;">Hitungan <?= number_format($kpi['my_combined']->skor_akhir_raw, 1) ?> dibatasi plafon <?= htmlspecialchars($kpi['my_combined']->sp_label) ?> (<?= (int)$kpi['my_combined']->sp_cap ?>)</div>
-                            <?php endif; ?>
                         <?php else: ?>
                             <div style="font-size: 24px; font-weight: 800; color: #f59e0b;">
                                 <?= number_format((float)$kpi['my_avg_star'], 2) ?> <small style="font-size: 13px; color:#64748b;">/ 5.0</small>
@@ -2239,8 +2243,8 @@ $namaBulanList = [
             <div class="col-6 col-md-3 mb-3">
                 <div class="tp-kpi-card kpi-purple">
                     <div>
-                        <div class="text-muted small font-weight-bold text-uppercase">KPI Gabungan Saya</div>
-                        <?php if (!empty($kpi['my_combined']) && $kpi['my_combined']->skor_akhir !== null): ?>
+                        <div class="text-muted small font-weight-bold text-uppercase"><?= $canViewLb ? 'KPI Gabungan Saya' : 'Rating Task Saya' ?></div>
+                        <?php if ($canViewLb && !empty($kpi['my_combined']) && $kpi['my_combined']->skor_akhir !== null): ?>
                             <div style="font-size: 24px; font-weight: 800; color: <?= $kpi['my_combined']->grade_color ?>;">
                                 <?= number_format($kpi['my_combined']->skor_akhir, 1) ?> <small style="font-size: 13px; color:#64748b;">(Grade <?= $kpi['my_combined']->grade ?>)</small>
                             </div>
@@ -2248,13 +2252,10 @@ $namaBulanList = [
                                 <?= renderStarsHtml($kpi['my_combined']->rating_agregat) ?>
                                 <span class="badge <?= $kpi['my_combined']->grade_badge ?> ml-1"><?= $kpi['my_combined']->grade_label ?></span>
                                 <?php if (!empty($kpi['my_combined']->sp_level)): ?>
-                                    <span class="badge badge-danger ml-1" title="Plafon maks <?= (int)$kpi['my_combined']->sp_cap ?>"><?= htmlspecialchars($kpi['my_combined']->sp_label) ?> (Maks <?= (int)$kpi['my_combined']->sp_cap ?>)</span>
+                                    <span class="badge badge-danger ml-1" title="Skor SP <?= (int)$kpi['my_combined']->skor_sp ?> (bobot 5%)"><?= htmlspecialchars($kpi['my_combined']->sp_label) ?> (<?= (int)$kpi['my_combined']->skor_sp ?>%)</span>
                                 <?php endif; ?>
                             </div>
                             <div class="text-muted" style="font-size: 10.5px;">Bobot: <?= htmlspecialchars($kpi['my_combined']->komposisi) ?></div>
-                            <?php if (!empty($kpi['my_combined']->is_capped_sp)): ?>
-                                <div class="text-danger font-weight-bold" style="font-size: 10.5px;">Hitungan <?= number_format($kpi['my_combined']->skor_akhir_raw, 1) ?> dibatasi plafon <?= htmlspecialchars($kpi['my_combined']->sp_label) ?> (<?= (int)$kpi['my_combined']->sp_cap ?>)</div>
-                            <?php endif; ?>
                         <?php else: ?>
                             <div style="font-size: 24px; font-weight: 800; color: #f59e0b;">
                                 <?= number_format((float)$kpi['my_avg_star'], 2) ?> <small style="font-size: 13px; color:#64748b;">/ 5.0</small>
@@ -2284,8 +2285,6 @@ $namaBulanList = [
         </header>
         <div class="card-body">
             <?php
-            $tabParam = $this->input->get('tab', TRUE);
-            $openTabLeaderboard = ($tabParam === 'leaderboard');
             $openTabSemua       = !$openTabLeaderboard && ($tabParam === 'semua' || $tabParam === 'monitoring');
             $openTabAtasan      = !$openTabLeaderboard && (($tabParam === 'atasan') || (empty($tugas_saya) && !empty($tugas_atasan) && !$openTabSemua));
             $openTabSaya        = !$openTabLeaderboard && !$openTabAtasan && !$openTabSemua;
@@ -2319,11 +2318,13 @@ $namaBulanList = [
                         <?php endif; ?>
                     </a>
                 </li>
+                <?php if ($canViewLb): ?>
                 <li class="nav-item <?= $openTabLeaderboard ? 'active' : '' ?>">
                     <a class="nav-link <?= $openTabLeaderboard ? 'active' : '' ?>" href="#tab_leaderboard" data-toggle="tab" role="tab">
                         <i class="fas fa-trophy text-warning mr-2"></i> Leaderboard KPI & Evaluasi Karyawan
                     </a>
                 </li>
+                <?php endif; ?>
             </ul>
 
             <div class="tab-content pt-3">
@@ -2852,6 +2853,7 @@ $namaBulanList = [
                 </div>
 
                 <!-- ================= TAB 3: LEADERBOARD KPI & EVALUASI KARYAWAN ================= -->
+                <?php if ($canViewLb): ?>
                 <div id="tab_leaderboard" class="tab-pane <?= $openTabLeaderboard ? 'active' : '' ?>" role="tabpanel">
                     <canvas id="tpLbConfettiCanvas" style="position:absolute; top:0; left:0; width:100%; height:440px; pointer-events:none; z-index:25;"></canvas>
                     <?php
@@ -2916,13 +2918,17 @@ $namaBulanList = [
                                     <i class="fas fa-trophy text-warning mr-2 tp-lb-trophy-anim"></i>Klasemen Performa Karyawan Terbaik
                                 </h4>
                                 <div class="d-flex align-items-center flex-wrap mt-2" style="gap: 6px;">
-                                    <span class="tp-lb-chip">Task 40%</span>
-                                    <span class="tp-lb-chip">Laporan 20%</span>
-                                    <span class="tp-lb-chip">Product Knowledge 10%</span>
-                                    <span class="tp-lb-chip">Absensi 15% <small style="opacity:.85;">(Telat -poin)</small></span>
-                                    <span class="tp-lb-chip">Evaluasi Smt 15%</span>
+                                    <span class="tp-lb-chip"><i class="fas fa-sitemap"></i> Bobot Dinamis per Divisi (10 Divisi)</span>
+                                    <span class="tp-lb-chip">Task Proyek</span>
+                                    <span class="tp-lb-chip">Laporan</span>
+                                    <span class="tp-lb-chip">Product Knowledge</span>
+                                    <span class="tp-lb-chip">Absensi <small style="opacity:.85;">(Telat -poin)</small></span>
+                                    <span class="tp-lb-chip">Evaluasi Smt</span>
                                     <span class="tp-lb-chip" style="background: rgba(239, 68, 68, 0.28); border-color: rgba(252, 165, 165, 0.45);">
-                                        <i class="fas fa-shield-alt"></i> Plafon SP: SP0 100% &bull; SP1 80% &bull; SP2 60% &bull; SP3 40%
+                                        <i class="fas fa-shield-alt"></i> SP 5%: SP0 100% &bull; SP1 80% &bull; SP2 60% &bull; SP3 40%
+                                    </span>
+                                    <span class="tp-lb-chip" style="background: rgba(250, 204, 21, 0.22); border-color: rgba(250, 204, 21, 0.5);">
+                                        <i class="fas fa-eye-slash"></i> Pratinjau Khusus HR &amp; Admin
                                     </span>
                                 </div>
                             </div>
@@ -3012,8 +3018,11 @@ $namaBulanList = [
                                                 <span class="tp-lb-medal-icon"><?= $pin['icon'] ?></span> <?= $pos === 1 ? 'JUARA #1' : ('RANK #' . $pos) ?>
                                             </span>
                                             <div class="d-flex align-items-center" style="gap: 5px;">
+                                                <?php if (!empty($p->divisi_kpi)): ?>
+                                                    <span class="badge badge-light border text-dark px-2 py-1" style="font-size: 10px; border-radius: 999px;"><?= htmlspecialchars($p->divisi_kpi) ?></span>
+                                                <?php endif; ?>
                                                 <?php if ((int)($p->sp_level ?? 0) > 0): ?>
-                                                    <span class="badge badge-danger px-2 py-1" style="font-size: 10px; border-radius: 999px;"><?= htmlspecialchars($p->sp_label) ?> Cap <?= (int)$p->sp_cap ?>%</span>
+                                                    <span class="badge badge-danger px-2 py-1" style="font-size: 10px; border-radius: 999px;"><?= htmlspecialchars($p->sp_label) ?> (<?= (int)$p->skor_sp ?>%)</span>
                                                 <?php endif; ?>
                                                 <span class="badge <?= $p->grade_badge ?> px-2 py-1" style="font-size: 10.5px; border-radius: 999px;">Grade <?= $p->grade ?></span>
                                             </div>
@@ -3092,30 +3101,30 @@ $namaBulanList = [
                                     <tr>
                                         <th class="text-center align-middle" style="min-width: 78px;">Rank</th>
                                         <th class="align-middle" style="min-width: 190px;">Nama Karyawan</th>
-                                        <th class="align-middle" style="min-width: 145px;">Jabatan</th>
-                                        <th class="text-center align-middle" style="min-width: 110px;">
+                                        <th class="align-middle" style="min-width: 155px;">Jabatan &amp; Divisi</th>
+                                        <th class="text-center align-middle" style="min-width: 115px;">
                                             <div>Task Proyek</div>
-                                            <small class="badge badge-primary" style="font-size: 9.5px;">Mutu 40%</small>
+                                            <small class="badge badge-primary" style="font-size: 9.5px;">Per Divisi</small>
                                         </th>
-                                        <th class="text-center align-middle" style="min-width: 110px;">
+                                        <th class="text-center align-middle" style="min-width: 115px;">
                                             <div>Laporan</div>
-                                            <small class="badge badge-info" style="font-size: 9.5px;">Mutu 20%</small>
+                                            <small class="badge badge-info" style="font-size: 9.5px;">Per Divisi</small>
                                         </th>
                                         <th class="text-center align-middle" style="min-width: 135px;">
                                             <div>Product Knowledge</div>
-                                            <small class="badge text-white" style="font-size: 9.5px; background-color: #0d9488;">Mutu 10%</small>
+                                            <small class="badge text-white" style="font-size: 9.5px; background-color: #0d9488;">Per Divisi</small>
                                         </th>
                                         <th class="text-center align-middle" style="min-width: 115px;">
                                             <div>Absensi</div>
-                                            <small class="badge text-white" style="font-size: 9.5px; background-color: #0284c7;">Mutu 15%</small>
+                                            <small class="badge text-white" style="font-size: 9.5px; background-color: #0284c7;">Per Divisi</small>
                                         </th>
                                         <th class="text-center align-middle" style="min-width: 120px;">
                                             <div>Evaluasi Smt</div>
-                                            <small class="badge text-white" style="font-size: 9.5px; background-color: #6366f1;">Mutu 15%</small>
+                                            <small class="badge text-white" style="font-size: 9.5px; background-color: #6366f1;">Per Divisi</small>
                                         </th>
-                                        <th class="text-center align-middle" style="min-width: 100px;">
-                                            <div>Status SP</div>
-                                            <small class="badge badge-dark" style="font-size: 9.5px;">Plafon Maks</small>
+                                        <th class="text-center align-middle" style="min-width: 105px;">
+                                            <div>SP</div>
+                                            <small class="badge badge-dark" style="font-size: 9.5px;">Bobot 5%</small>
                                         </th>
                                         <th class="text-center align-middle" style="min-width: 135px; background: #ecfdf5 !important;">
                                             <div class="text-success font-weight-bold">Skor Akhir</div>
@@ -3156,92 +3165,113 @@ $namaBulanList = [
                                                 </div>
                                             </td>
                                             <td class="align-middle">
-                                                <span class="text-secondary" style="font-size: 12.5px;"><?= htmlspecialchars($lb->jabatan ?: '-') ?></span>
+                                                <?php
+                                                    $wDiv = isset($lb->bobot_divisi) && is_array($lb->bobot_divisi) ? $lb->bobot_divisi : [];
+                                                    $wTaskPct = isset($wDiv['task']) ? (int)round($wDiv['task'] * 100) : 0;
+                                                    $wLapPct  = isset($wDiv['lap'])  ? (int)round($wDiv['lap']  * 100) : 0;
+                                                    $wPkPct   = isset($wDiv['pk'])   ? (int)round($wDiv['pk']   * 100) : 0;
+                                                    $wAbsPct  = isset($wDiv['abs'])  ? (int)round($wDiv['abs']  * 100) : 0;
+                                                    $wSpPct   = isset($wDiv['sp'])   ? (int)round($wDiv['sp']   * 100) : 5;
+                                                    $wEvalPct = isset($wDiv['eval']) ? (int)round($wDiv['eval'] * 100) : 0;
+                                                ?>
+                                                <div class="text-secondary" style="font-size: 12.5px;"><?= htmlspecialchars($lb->jabatan ?: '-') ?></div>
+                                                <span class="badge badge-light border text-primary mt-1" style="font-size: 10px; border-radius: 999px;" title="<?= htmlspecialchars((string)($lb->komposisi ?? '')) ?>">
+                                                    <?= htmlspecialchars((string)($lb->divisi_kpi ?? ($lb->nama_divisi ?: '-'))) ?>
+                                                </span>
                                             </td>
                                             <td class="text-center align-middle">
-                                                <?php if ($lb->skor_task !== null): ?>
+                                                <?php if (!empty($lb->is_exempt_task)): ?>
+                                                    <span class="badge badge-light text-danger px-2 py-1" style="border: 1px dashed #fca5a5; background: #fef2f2; font-size: 10.5px; border-radius: 999px;">Tidak Dinilai</span>
+                                                <?php elseif ($lb->skor_task !== null): ?>
                                                     <div class="font-weight-bold" style="font-size: 14px; color: #1e293b;"><?= number_format($lb->skor_task, 1) ?></div>
                                                     <div class="tp-lb-bar-track"><div class="tp-lb-bar-fill" style="width:<?= min(100, (float)$lb->skor_task) ?>%; background:#2563eb;"></div></div>
-                                                    <div class="small text-muted" style="font-size: 10.5px;">
-                                                        <i class="fas fa-star text-warning"></i> <?= number_format($lb->avg_bintang, 2) ?> (<?= $selesai ?>)
+                                                    <div class="small text-muted" style="font-size: 10px;">
+                                                        <i class="fas fa-star text-warning"></i> <?= number_format($lb->avg_bintang, 2) ?> (<?= $selesai ?>) &bull; <strong><?= $wTaskPct ?>%</strong>
                                                     </div>
                                                 <?php else: ?>
                                                     <span class="text-muted small">Belum ada task</span>
+                                                    <div class="small text-muted" style="font-size: 9.5px;">Bobot <?= $wTaskPct ?>%</div>
                                                 <?php endif; ?>
                                             </td>
                                             <td class="text-center align-middle">
-                                                <?php if ($lb->skor_lap !== null): ?>
+                                                <?php if (!empty($lb->is_exempt_lap)): ?>
+                                                    <span class="badge badge-light text-danger px-2 py-1" style="border: 1px dashed #fca5a5; background: #fef2f2; font-size: 10.5px; border-radius: 999px;">Tidak Dinilai</span>
+                                                <?php elseif ($lb->skor_lap !== null): ?>
                                                     <div class="font-weight-bold" style="font-size: 14px; color: #0284c7;"><?= number_format($lb->skor_lap, 1) ?></div>
                                                     <div class="tp-lb-bar-track"><div class="tp-lb-bar-fill" style="width:<?= min(100, (float)$lb->skor_lap) ?>%; background:#0ea5e9;"></div></div>
-                                                    <div class="small text-muted" style="font-size: 10.5px;">
-                                                        Poin: <?= number_format($lb->total_poin_laporan, 0) ?>
+                                                    <div class="small text-muted" style="font-size: 10px;">
+                                                        Poin: <?= number_format($lb->total_poin_laporan, 0) ?> &bull; <strong><?= $wLapPct ?>%</strong>
                                                     </div>
                                                 <?php else: ?>
                                                     <span class="text-muted small">Belum dinilai</span>
+                                                    <div class="small text-muted" style="font-size: 9.5px;">Bobot <?= $wLapPct ?>%</div>
                                                 <?php endif; ?>
                                             </td>
                                             <td class="text-center align-middle">
                                                 <?php if (!empty($lb->is_exempt_pk)): ?>
-                                                    <span class="badge badge-light text-muted px-2 py-1" style="border: 1px dashed #cbd5e1; font-size: 11px; border-radius: 999px;" title="Dikecualikan dari Product Knowledge (HR/GA/Security/Manajemen)">
-                                                        <i class="fas fa-minus-circle mr-1 text-secondary"></i>Bebas PK
+                                                    <span class="badge badge-light text-danger px-2 py-1" style="border: 1px dashed #fca5a5; background: #fef2f2; font-size: 10.5px; border-radius: 999px;" title="Tidak dinilai untuk divisi <?= htmlspecialchars((string)($lb->divisi_kpi ?? '')) ?>">
+                                                        Tidak Dinilai
                                                     </span>
                                                 <?php elseif ($lb->skor_pk !== null): ?>
                                                     <div class="font-weight-bold" style="font-size: 14px; color: #0d9488;"><?= number_format($lb->skor_pk, 1) ?></div>
                                                     <div class="tp-lb-bar-track"><div class="tp-lb-bar-fill" style="width:<?= min(100, (float)$lb->skor_pk) ?>%; background:#0d9488;"></div></div>
-                                                    <div class="small text-muted" style="font-size: 10.5px;">
-                                                        <i class="fas fa-book-reader mr-1" style="color: #0d9488;"></i><?= (int)$lb->total_pk ?> kuis
+                                                    <div class="small text-muted" style="font-size: 10px;">
+                                                        <i class="fas fa-book-reader mr-1" style="color: #0d9488;"></i><?= (int)$lb->total_pk ?> kuis &bull; <strong><?= $wPkPct ?>%</strong>
                                                     </div>
                                                 <?php else: ?>
                                                     <span class="text-muted small">Belum kuis</span>
+                                                    <div class="small text-muted" style="font-size: 9.5px;">Bobot <?= $wPkPct ?>%</div>
                                                 <?php endif; ?>
                                             </td>
                                             <td class="text-center align-middle">
                                                 <?php if ($lb->skor_abs !== null): ?>
                                                     <div class="font-weight-bold" style="font-size: 14px; color: #0369a1;"><?= number_format($lb->skor_abs, 1) ?></div>
                                                     <div class="tp-lb-bar-track"><div class="tp-lb-bar-fill" style="width:<?= min(100, (float)$lb->skor_abs) ?>%; background:#0284c7;"></div></div>
-                                                    <div class="small text-muted" style="font-size: 10.5px;">
-                                                        <?= (int)$lb->abs_hari_hadir ?>/<?= (int)$lb->abs_hari_kerja ?> hr
+                                                    <div class="small text-muted" style="font-size: 10px;">
+                                                        <?= (int)$lb->abs_hari_hadir ?>/<?= (int)$lb->abs_hari_kerja ?> hr &bull; <strong><?= $wAbsPct ?>%</strong>
                                                         <?php if ((int)$lb->abs_hari_terlambat > 0): ?>
                                                             <span class="badge badge-danger px-1 py-0 ml-1" style="font-size: 9.5px; border-radius: 999px;"><?= (int)$lb->abs_hari_terlambat ?> telat</span>
                                                         <?php endif; ?>
                                                     </div>
                                                 <?php else: ?>
                                                     <span class="text-muted small">Belum ada data</span>
+                                                    <div class="small text-muted" style="font-size: 9.5px;">Bobot <?= $wAbsPct ?>%</div>
                                                 <?php endif; ?>
                                             </td>
                                             <td class="text-center align-middle">
                                                 <?php if ($lb->skor_eval !== null): ?>
                                                     <?php if (!empty($isAdminUser)): ?>
                                                         <span class="font-weight-bold" style="font-size: 15px; letter-spacing: 2px; color: #6366f1; cursor: help;" title="Nilai Asli: <?= number_format($lb->skor_eval, 1) ?> (Khusus HRD/Admin)">***</span>
-                                                        <div class="small text-muted" style="font-size: 9.5px;" title="Nilai Asli: <?= number_format($lb->skor_eval, 1) ?> (Khusus HRD/Admin)">Rahasia</div>
+                                                        <div class="small text-muted" style="font-size: 9.5px;" title="Nilai Asli: <?= number_format($lb->skor_eval, 1) ?> (Khusus HRD/Admin)">Rahasia &bull; <strong><?= $wEvalPct ?>%</strong></div>
                                                     <?php else: ?>
                                                         <span class="font-weight-bold" style="font-size: 15px; letter-spacing: 2px; color: #64748b;" title="Nilai evaluasi semester bersifat rahasia">***</span>
-                                                        <div class="small text-muted" style="font-size: 9.5px;">Rahasia</div>
+                                                        <div class="small text-muted" style="font-size: 9.5px;">Rahasia &bull; <strong><?= $wEvalPct ?>%</strong></div>
                                                     <?php endif; ?>
                                                 <?php else: ?>
                                                     <span class="text-muted small">Belum dinilai</span>
+                                                    <div class="small text-muted" style="font-size: 9.5px;">Bobot <?= $wEvalPct ?>%</div>
                                                 <?php endif; ?>
                                             </td>
                                             <td class="text-center align-middle">
                                                 <?php
                                                     $spLv = (int)($lb->sp_level ?? 0);
-                                                    $spCp = (int)($lb->sp_cap ?? 100);
+                                                    $spSc = (int)($lb->skor_sp ?? ($lb->sp_cap ?? 100));
                                                     $spTooltip = ($spLv > 0 && !empty($lb->sp_kode))
                                                         ? htmlspecialchars($lb->sp_kode . ' (berlaku s/d ' . $lb->sp_akhir . ')')
                                                         : 'Tidak ada SP aktif';
                                                 ?>
                                                 <?php if ($spLv === 0): ?>
                                                     <span class="badge badge-light text-success px-2 py-1" style="border: 1px solid #bbf7d0; font-size: 11px; border-radius: 999px;" title="<?= $spTooltip ?>">SP 0</span>
-                                                    <div class="small text-muted" style="font-size: 10px;">Maks 100%</div>
+                                                    <div class="small text-muted" style="font-size: 10px;">100% &bull; <strong><?= $wSpPct ?>%</strong></div>
                                                 <?php elseif ($spLv === 1): ?>
                                                     <span class="badge badge-warning text-dark px-2 py-1" style="font-size: 11px; font-weight: 700; border-radius: 999px;" title="<?= $spTooltip ?>">SP 1</span>
-                                                    <div class="small font-weight-bold text-warning" style="font-size: 10px;">Maks <?= $spCp ?>%</div>
+                                                    <div class="small font-weight-bold text-warning" style="font-size: 10px;"><?= $spSc ?>% &bull; <strong><?= $wSpPct ?>%</strong></div>
                                                 <?php elseif ($spLv === 2): ?>
                                                     <span class="badge text-white px-2 py-1" style="background: #ea580c; font-size: 11px; font-weight: 700; border-radius: 999px;" title="<?= $spTooltip ?>">SP 2</span>
-                                                    <div class="small font-weight-bold" style="color: #ea580c; font-size: 10px;">Maks <?= $spCp ?>%</div>
+                                                    <div class="small font-weight-bold" style="color: #ea580c; font-size: 10px;"><?= $spSc ?>% &bull; <strong><?= $wSpPct ?>%</strong></div>
                                                 <?php else: ?>
                                                     <span class="badge badge-danger px-2 py-1" style="font-size: 11px; font-weight: 700; border-radius: 999px;" title="<?= $spTooltip ?>">SP 3</span>
-                                                    <div class="small font-weight-bold text-danger" style="font-size: 10px;">Maks <?= $spCp ?>%</div>
+                                                    <div class="small font-weight-bold text-danger" style="font-size: 10px;"><?= $spSc ?>% &bull; <strong><?= $wSpPct ?>%</strong></div>
                                                 <?php endif; ?>
                                             </td>
                                             <td class="text-center align-middle" style="background: #f0fdf4;">
@@ -3314,6 +3344,7 @@ $namaBulanList = [
                         </div>
                     </div>
                 </div>
+                <?php endif; ?>
             </div>
         </div>
     </section>
@@ -4002,6 +4033,7 @@ $namaBulanList = [
 
 
 <!-- ================= MODAL ATURAN & SIMULASI SISTEM PENILAIAN LEADERBOARD KPI ================= -->
+<?php if ($canViewLb): ?>
 <div class="modal fade" id="modalPanduanKpi" tabindex="-1" role="dialog" aria-labelledby="modalPanduanKpiLabel" aria-hidden="true">
     <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document" style="max-width: 900px;">
         <div class="modal-content" style="border-radius: 16px; border: none; box-shadow: 0 15px 35px rgba(15,23,42,0.18);">
@@ -4039,55 +4071,45 @@ $namaBulanList = [
                     </div>
                 </div>
 
-                <!-- 2. Pembagian Bobot Pilar Mutu -->
+                <!-- 2. Pembagian Bobot Pilar Mutu per Divisi -->
                 <div class="card mb-3 border-0 shadow-sm" style="border-radius: 12px; background: #ffffff;">
                     <div class="card-body p-3 p-md-4">
                         <h6 class="font-weight-bold text-dark mb-3" style="font-size: 15px;">
-                            <i class="fas fa-layer-group text-primary mr-1"></i> Pembagian Bobot Mutu (Kualitas 60%)
+                            <i class="fas fa-layer-group text-primary mr-1"></i> Pembagian Bobot Pilar Mutu per Divisi (Total 100%)
                         </h6>
                         <div class="table-responsive">
-                            <table class="table table-bordered table-sm mb-0 text-center" style="font-size: 12.5px;">
+                            <table class="table table-bordered table-sm mb-2 text-center" style="font-size: 12px;">
                                 <thead class="bg-light text-dark font-weight-bold">
                                     <tr>
-                                        <th class="text-left" style="width: 28%;">Pilar Penilaian</th>
-                                        <th style="width: 18%;">Karyawan Reguler</th>
-                                        <th style="width: 22%;">Bebas PK (HR/GA/Dir)</th>
-                                        <th class="text-left">Cara Pengukuran Mutu</th>
+                                        <th class="text-left">Divisi</th>
+                                        <th>Task Proyek</th>
+                                        <th>Laporan</th>
+                                        <th>Product Knowledge</th>
+                                        <th>Absensi</th>
+                                        <th>SP</th>
+                                        <th>Evaluasi</th>
                                     </tr>
                                 </thead>
                                 <tbody>
+                                    <?php foreach (($divisionWeightMatrix ?? []) as $dName => $dw): ?>
                                     <tr>
-                                        <td class="text-left font-weight-bold"><i class="fas fa-tasks text-primary mr-1"></i> Task Proyek</td>
-                                        <td><span class="badge badge-primary px-2 py-1">40%</span></td>
-                                        <td><span class="badge badge-primary px-2 py-1">50%</span></td>
-                                        <td class="text-left">Rating bintang atasan (⭐1–5 dikonversi ke skala 20–100).</td>
+                                        <td class="text-left font-weight-bold"><?= htmlspecialchars($dName) ?></td>
+                                        <?php foreach (['task', 'lap', 'pk', 'abs', 'sp', 'eval'] as $kCol):
+                                            $pctVal = isset($dw[$kCol]) ? (int)round($dw[$kCol] * 100) : 0;
+                                        ?>
+                                            <?php if ($pctVal <= 0): ?>
+                                                <td style="background: #fee2e2; color: #b91c1c; font-weight: 600;">&mdash;</td>
+                                            <?php else: ?>
+                                                <td><strong><?= $pctVal ?>%</strong></td>
+                                            <?php endif; ?>
+                                        <?php endforeach; ?>
                                     </tr>
-                                    <tr>
-                                        <td class="text-left font-weight-bold"><i class="fas fa-clipboard-check text-info mr-1"></i> Laporan Mingguan</td>
-                                        <td><span class="badge badge-info px-2 py-1">20%</span></td>
-                                        <td><span class="badge badge-info px-2 py-1">20%</span></td>
-                                        <td class="text-left">Nilai evaluasi atasan (0–100). <em>Jika belum diisi/dinilai dihitung 0</em>.</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="text-left font-weight-bold"><i class="fas fa-book-reader text-teal mr-1" style="color: #0d9488;"></i> Product Knowledge (PK)</td>
-                                        <td><span class="badge text-white px-2 py-1" style="background:#0d9488;">10%</span></td>
-                                        <td><span class="badge badge-light text-muted px-2 py-1 border">Bebas (0%)</span></td>
-                                        <td class="text-left">Rata-rata nilai ujian kuis pemahaman produk.</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="text-left font-weight-bold"><i class="fas fa-user-clock text-primary mr-1"></i> Absensi Kehadiran</td>
-                                        <td><span class="badge badge-secondary px-2 py-1">15%</span></td>
-                                        <td><span class="badge badge-secondary px-2 py-1">15%</span></td>
-                                        <td class="text-left">Persentase masuk tepat waktu. <strong>Terlambat memotong nilai pilar absensi</strong>.</td>
-                                    </tr>
-                                    <tr>
-                                        <td class="text-left font-weight-bold"><i class="fas fa-star text-indigo mr-1" style="color: #6366f1;"></i> Evaluasi Semester</td>
-                                        <td><span class="badge text-white px-2 py-1" style="background:#6366f1;">15%</span></td>
-                                        <td><span class="badge text-white px-2 py-1" style="background:#6366f1;">15%</span></td>
-                                        <td class="text-left">Nilai evaluasi kinerja akhir semester (rahasia).</td>
-                                    </tr>
+                                    <?php endforeach; ?>
                                 </tbody>
                             </table>
+                        </div>
+                        <div class="small text-muted">
+                            <strong>Catatan:</strong> Sel merah (&mdash;) tidak dinilai pada divisi tersebut. Divisi <strong>Support</strong> mencakup Aplicant, IT, CRO, Digital Marketing (Febi), Content Creator (Aqsa), dan Regulatory.
                         </div>
                     </div>
                 </div>
@@ -4158,20 +4180,20 @@ $namaBulanList = [
                     </div>
                 </div>
 
-                <!-- 5. Plafon SP & Grade -->
+                <!-- 5. Komponen SP (Bobot 5%) -->
                 <div class="card mb-3 border-0 shadow-sm" style="border-radius: 12px; background: #ffffff;">
                     <div class="card-body p-3 p-md-4">
                         <h6 class="font-weight-bold text-dark mb-2" style="font-size: 15px;">
-                            <i class="fas fa-shield-alt text-danger mr-1"></i> Plafon Surat Peringatan (SP Cap)
+                            <i class="fas fa-shield-alt text-danger mr-1"></i> Komponen Surat Peringatan (SP &mdash; Bobot 5% di Semua Divisi)
                         </h6>
                         <p class="text-muted small mb-2">
-                            Karyawan dengan SP aktif memiliki batasan maksimal skor akhir, berapapun nilai kinerjanya:
+                            Status SP aktif masuk sebagai pilar berbobot <strong>5%</strong> dengan nilai skor sebagai berikut:
                         </p>
                         <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
-                            <span class="badge badge-success px-3 py-2" style="font-size: 12px;">SP 0: Maks 100%</span>
-                            <span class="badge badge-warning px-3 py-2 text-dark" style="font-size: 12px;">SP 1: Maks 80%</span>
-                            <span class="badge text-white px-3 py-2" style="background:#ea580c; font-size: 12px;">SP 2: Maks 60%</span>
-                            <span class="badge badge-danger px-3 py-2" style="font-size: 12px;">SP 3: Maks 40%</span>
+                            <span class="badge badge-success px-3 py-2" style="font-size: 12px;">SP 0: 100%</span>
+                            <span class="badge badge-warning px-3 py-2 text-dark" style="font-size: 12px;">SP 1: 80%</span>
+                            <span class="badge text-white px-3 py-2" style="background:#ea580c; font-size: 12px;">SP 2: 60%</span>
+                            <span class="badge badge-danger px-3 py-2" style="font-size: 12px;">SP 3: 40%</span>
                         </div>
                     </div>
                 </div>
@@ -4208,6 +4230,7 @@ $namaBulanList = [
         </div>
     </div>
 </div>
+<?php endif; ?>
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
@@ -4316,15 +4339,19 @@ document.addEventListener('DOMContentLoaded', function() {
             order: [],
             autoWidth: false
         });
-        $('#datatable_leaderboard').DataTable({
-            pageLength: 25,
-            lengthMenu: [[10, 25, 50, 100, -1], [10, 25, 50, 100, "Semua"]],
-            order: [],
-            autoWidth: false
-        });
+        if ($('#datatable_leaderboard').length) {
+            $('#datatable_leaderboard').DataTable({
+                pageLength: 25,
+                lengthMenu: [[10, 25, 50, 100, -1], [10, 25, 50, 100, "Semua"]],
+                order: [],
+                autoWidth: false
+            });
+        }
         setupTableHorizontalUX('#datatable_tugas_saya');
         setupTableHorizontalUX('#datatable_tugas_atasan');
-        setupTableHorizontalUX('#datatable_leaderboard');
+        if ($('#datatable_leaderboard').length) {
+            setupTableHorizontalUX('#datatable_leaderboard');
+        }
     }
 
     // Animasi confetti podium ringan saat tab Leaderboard KPI dibuka

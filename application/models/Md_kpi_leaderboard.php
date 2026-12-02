@@ -2,11 +2,84 @@
 defined('BASEPATH') or exit('No direct script access allowed');
 
 /**
- * Shared KPI Leaderboard & Rank calculation model (60% Mutu + 40% Volume + Plafon SP).
- * Digunakan oleh Task_proyek dan Pengguna agar kalkulasi peringkat di seluruh modul 100% konsisten.
+ * Shared KPI Leaderboard & Rank calculation model (60% Mutu + 40% Volume, bobot pilar per divisi + penalti SLA).
+ * Digunakan oleh Task_proyek, Dashboard, dan Pengguna agar kalkulasi peringkat 100% konsisten.
  */
 class Md_kpi_leaderboard extends CI_Model
 {
+    /**
+     * Matriks bobot pilar KPI per divisi (total 100% per divisi; 0.00 = tidak dinilai / merah).
+     */
+    public function getDivisionWeightMatrix()
+    {
+        return [
+            'Akunting'  => ['task' => 0.20, 'lap' => 0.35, 'pk' => 0.10, 'abs' => 0.10, 'sp' => 0.05, 'eval' => 0.20],
+            'Warehouse' => ['task' => 0.35, 'lap' => 0.15, 'pk' => 0.10, 'abs' => 0.20, 'sp' => 0.05, 'eval' => 0.15],
+            'Visilab'   => ['task' => 0.20, 'lap' => 0.20, 'pk' => 0.15, 'abs' => 0.10, 'sp' => 0.05, 'eval' => 0.30],
+            'Teknisi'   => ['task' => 0.25, 'lap' => 0.10, 'pk' => 0.35, 'abs' => 0.10, 'sp' => 0.05, 'eval' => 0.15],
+            'Support'   => ['task' => 0.20, 'lap' => 0.20, 'pk' => 0.20, 'abs' => 0.10, 'sp' => 0.05, 'eval' => 0.25],
+            'SGM'       => ['task' => 0.25, 'lap' => 0.20, 'pk' => 0.15, 'abs' => 0.10, 'sp' => 0.05, 'eval' => 0.25],
+            'Marketing' => ['task' => 0.25, 'lap' => 0.20, 'pk' => 0.20, 'abs' => 0.10, 'sp' => 0.05, 'eval' => 0.20],
+            'HRGA'      => ['task' => 0.30, 'lap' => 0.25, 'pk' => 0.00, 'abs' => 0.15, 'sp' => 0.05, 'eval' => 0.25],
+            'Helper'    => ['task' => 0.50, 'lap' => 0.00, 'pk' => 0.10, 'abs' => 0.20, 'sp' => 0.05, 'eval' => 0.15],
+            'Security'  => ['task' => 0.00, 'lap' => 0.00, 'pk' => 0.00, 'abs' => 0.50, 'sp' => 0.05, 'eval' => 0.45],
+        ];
+    }
+
+    /**
+     * Tentukan profil divisi KPI dan bobotnya berdasarkan nama divisi di DB (fallback jabatan bila kosong).
+     */
+    public function resolveDivisionProfile($namaDivisi, $nama = '', $jabatan = '')
+    {
+        $matrix = $this->getDivisionWeightMatrix();
+        $divLow = strtolower(trim((string)$namaDivisi));
+
+        $exactMap = [
+            'akunting'   => 'Akunting',
+            'accounting' => 'Akunting',
+            'warehouse'  => 'Warehouse',
+            'visilab'    => 'Visilab',
+            'teknisi'    => 'Teknisi',
+            'support'    => 'Support',
+            'sgm'        => 'SGM',
+            'marketing'  => 'Marketing',
+            'hrga'       => 'HRGA',
+            'helper'     => 'Helper',
+            'security'   => 'Security',
+        ];
+
+        if ($divLow !== '' && isset($exactMap[$divLow])) {
+            $key = $exactMap[$divLow];
+            return ['divisi' => $key, 'weights' => $matrix[$key]];
+        }
+
+        // Fallback untuk data lama yang id_divisi-nya masih kosong atau non-standar
+        $str = strtolower(trim($divLow . ' ' . (string)$jabatan . ' ' . (string)$nama));
+        if (strpos($str, 'security') !== false || strpos($str, 'satpam') !== false || strpos($str, 'office boy') !== false || strpos($str, 'afrianto') !== false) {
+            $key = 'Security';
+        } elseif (strpos($str, 'helper') !== false) {
+            $key = 'Helper';
+        } elseif (strpos($str, 'hrga') !== false || strpos($str, 'general affair') !== false || strpos($str, 'human resource') !== false || preg_match('/\b(hr|hrd|ga)\b/', $str)) {
+            $key = 'HRGA';
+        } elseif (strpos($str, 'accounting') !== false || strpos($str, 'akunting') !== false || strpos($str, 'tax') !== false || strpos($str, 'finance') !== false) {
+            $key = 'Akunting';
+        } elseif (strpos($str, 'warehouse') !== false || strpos($str, 'gudang') !== false) {
+            $key = 'Warehouse';
+        } elseif (strpos($str, 'visilab') !== false || strpos($str, 'penguji') !== false) {
+            $key = 'Visilab';
+        } elseif (strpos($str, 'teknisi') !== false || strpos($str, 'technician') !== false || strpos($str, 'engineer') !== false || strpos($str, 'technical support') !== false) {
+            $key = 'Teknisi';
+        } elseif (strpos($str, 'sgm') !== false || strpos($str, 'sumpah gajah mada') !== false) {
+            $key = 'SGM';
+        } elseif (strpos($str, 'marketing') !== false || strpos($str, 'sales') !== false || strpos($str, 'medical representative') !== false) {
+            $key = 'Marketing';
+        } else {
+            $key = 'Support';
+        }
+
+        return ['divisi' => $key, 'weights' => $matrix[$key]];
+    }
+
     public function getAccountMergeMap()
     {
         $gaId = defined('GA_USER_ID') ? (int)GA_USER_ID : 771;
@@ -56,7 +129,7 @@ class Md_kpi_leaderboard extends CI_Model
         if (strpos($str, 'general affair') !== false || preg_match('/\bga\b/', $str) || strpos($str, 'ga /') !== false || strpos($str, 'ga &') !== false || strpos($str, 'umum') !== false) {
             return true;
         }
-        if (strpos($str, 'human resource') !== false || preg_match('/\bhr\b/', $str) || preg_match('/\bhrd\b/', $str) || strpos($str, 'personalia') !== false) {
+        if (strpos($str, 'human resource') !== false || strpos($str, 'hrga') !== false || preg_match('/\bhr\b/', $str) || preg_match('/\bhrd\b/', $str) || strpos($str, 'personalia') !== false) {
             return true;
         }
         return false;
@@ -920,7 +993,7 @@ class Md_kpi_leaderboard extends CI_Model
                   {$wherePeriodeAbs}
                 GROUP BY {$caseAbs}
             ) abs_data ON abs_data.id_pengguna = p.pengguna_id
-            WHERE p.status = 1 {$excludeMergedSql} AND (
+            WHERE p.status = 1 AND p.is_active = 1 {$excludeMergedSql} AND (
                 tsk.total_task > 0 
                 OR np.avg_nilai_point IS NOT NULL 
                 OR lap.avg_nilai_lap IS NOT NULL 
@@ -936,16 +1009,29 @@ class Md_kpi_leaderboard extends CI_Model
 
         foreach ($raw_leaderboard as $lb) {
             $uid        = (int)$lb->pengguna_id;
-            $isExemptPk = $this->isExemptFromPk($lb->nama, $lb->jabatan, $lb->nama_divisi);
-            $hasTask    = ($lb->avg_bintang !== null && (int)$lb->task_selesai > 0);
-            $hasLap     = ($lb->avg_nilai_laporan !== null);
+            $divProfile = $this->resolveDivisionProfile($lb->nama_divisi, $lb->nama, $lb->jabatan);
+            $divKey     = $divProfile['divisi'];
+            $w          = $divProfile['weights'];
+
+            $useTask      = ($w['task'] > 0);
+            $useLap       = ($w['lap']  > 0);
+            $usePk        = ($w['pk']   > 0);
+            $useAbs       = ($w['abs']  > 0);
+            $useSp        = ($w['sp']   > 0);
+            $useEval      = ($w['eval'] > 0);
+            $isExemptTask = !$useTask;
+            $isExemptLap  = !$useLap;
+            $isExemptPk   = !$usePk;
+
+            $hasTask    = ($useTask && $lb->avg_bintang !== null && (int)$lb->task_selesai > 0);
+            $hasLap     = ($useLap && $lb->avg_nilai_laporan !== null);
             $hasPenc    = ($lb->avg_nilai_pencapaian !== null);
-            $hasPk      = (!$isExemptPk && $lb->avg_nilai_pk !== null);
+            $hasPk      = ($usePk && $lb->avg_nilai_pk !== null);
 
             $skorTask = $hasTask ? round(((float)$lb->avg_bintang / 5) * 100, 1) : null;
             $skorLap  = $hasLap ? round((float)$lb->avg_nilai_laporan, 1) : null;
             $skorPenc = $hasPenc ? round((float)$lb->avg_nilai_pencapaian, 1) : null;
-            $skorPk   = ($hasPk && !$isExemptPk) ? round((float)$lb->avg_nilai_pk, 1) : null;
+            $skorPk   = $hasPk ? round((float)$lb->avg_nilai_pk, 1) : null;
 
             $userAbsStart = $absStart;
             if (isset($firstAbsenMap[$uid]) && $firstAbsenMap[$uid] > $userAbsStart && $firstAbsenMap[$uid] <= $absEnd) {
@@ -961,7 +1047,7 @@ class Md_kpi_leaderboard extends CI_Model
             $absIzinSakit = (int)$lb->abs_hari_izin_sakit;
             $absTotalRec  = (int)$lb->abs_total_rec;
 
-            $hasAbs  = ($hariKerjaElapsed > 0 && $absTotalRec > 0);
+            $hasAbs  = ($useAbs && $hariKerjaElapsed > 0 && $absTotalRec > 0);
             $skorAbs = null;
             $volAbs  = null;
             if ($hasAbs) {
@@ -972,13 +1058,14 @@ class Md_kpi_leaderboard extends CI_Model
             }
 
             $evalInfo  = isset($evalScoreMap[$uid]) ? $evalScoreMap[$uid] : null;
-            $hasEval   = ($evalInfo !== null && $evalInfo['skor'] !== null);
+            $hasEval   = ($useEval && $evalInfo !== null && $evalInfo['skor'] !== null);
             $skorEval  = $hasEval ? round((float)$evalInfo['skor'], 1) : null;
             $evalLabel = $hasEval ? $evalInfo['label'] : null;
 
             $spInfo  = isset($spCapMap[$uid]) ? $spCapMap[$uid] : null;
             $spLevel = $spInfo ? (int)$spInfo['level'] : 0;
             $spCap   = $spInfo ? (int)$spInfo['cap'] : 100;
+            $skorSp  = (float)$spCap; // SP 0=100, SP 1=80, SP 2=60, SP 3=40
             $spLabel = $spInfo ? $spInfo['label'] : 'SP 0';
             $spKode  = $spInfo ? $spInfo['kode'] : '';
             $spAkhir = $spInfo ? $spInfo['tgl_akhir'] : '';
@@ -993,34 +1080,39 @@ class Md_kpi_leaderboard extends CI_Model
             $volPenc = min(100.0, ((int)$lb->total_pencapaian / $targetVolPenc) * 100.0);
             $volPk   = min(100.0, ((int)$lb->total_pk / $targetVolPk) * 100.0);
 
-            // Laporan mingguan wajib rutin: jika belum diisi/dinilai maka dianggap 0
+            // Laporan mingguan wajib rutin bagi divisi yang memiliki bobot Laporan (0 jika belum dinilai)
             $skorLapCalc = $hasLap ? $skorLap : 0.0;
 
-            if ($isExemptPk) {
-                $pillarDefs = [
-                    ['active' => $hasTask, 'mutu' => $skorTask,    'prod' => $volTask, 'weight' => 0.50, 'label' => 'Task', 'routine' => true],
-                    ['active' => true,     'mutu' => $skorLapCalc, 'prod' => $volLap,  'weight' => 0.20, 'label' => 'Lap',  'routine' => true, 'is_real_graded' => $hasLap],
-                    ['active' => $hasAbs,  'mutu' => $skorAbs,     'prod' => $volAbs,  'weight' => 0.15, 'label' => 'Abs',  'routine' => true],
-                    ['active' => $hasEval, 'mutu' => $skorEval,    'prod' => null,     'weight' => 0.15, 'label' => 'Eval', 'routine' => false],
-                ];
-                $routineTarget = 3;
-            } else {
-                $pillarDefs = [
-                    ['active' => $hasTask, 'mutu' => $skorTask,    'prod' => $volTask, 'weight' => 0.40, 'label' => 'Task', 'routine' => true],
-                    ['active' => true,     'mutu' => $skorLapCalc, 'prod' => $volLap,  'weight' => 0.20, 'label' => 'Lap',  'routine' => true, 'is_real_graded' => $hasLap],
-                    ['active' => $hasPk,   'mutu' => $skorPk,      'prod' => $volPk,   'weight' => 0.10, 'label' => 'PK',   'routine' => true],
-                    ['active' => $hasAbs,  'mutu' => $skorAbs,     'prod' => $volAbs,  'weight' => 0.15, 'label' => 'Abs',  'routine' => true],
-                    ['active' => $hasEval, 'mutu' => $skorEval,    'prod' => null,     'weight' => 0.15, 'label' => 'Eval', 'routine' => false],
-                ];
-                $routineTarget = 4;
+            $pillarDefs = [];
+            if ($useTask) {
+                $pillarDefs[] = ['active' => $hasTask, 'mutu' => $skorTask,    'prod' => $volTask, 'weight' => $w['task'], 'label' => 'Task', 'routine' => true];
+            }
+            if ($useLap) {
+                $pillarDefs[] = ['active' => true,     'mutu' => $skorLapCalc, 'prod' => $volLap,  'weight' => $w['lap'],  'label' => 'Lap',  'routine' => true, 'is_real_graded' => $hasLap];
+            }
+            if ($usePk) {
+                $pillarDefs[] = ['active' => $hasPk,   'mutu' => $skorPk,      'prod' => $volPk,   'weight' => $w['pk'],   'label' => 'PK',   'routine' => true];
+            }
+            if ($useAbs) {
+                $pillarDefs[] = ['active' => $hasAbs,  'mutu' => $skorAbs,     'prod' => $volAbs,  'weight' => $w['abs'],  'label' => 'Abs',  'routine' => true];
+            }
+            if ($useSp) {
+                $pillarDefs[] = ['active' => true,     'mutu' => $skorSp,      'prod' => null,     'weight' => $w['sp'],   'label' => 'SP',   'routine' => false];
+            }
+            if ($useEval) {
+                $pillarDefs[] = ['active' => $hasEval, 'mutu' => $skorEval,    'prod' => null,     'weight' => $w['eval'], 'label' => 'Eval', 'routine' => false];
             }
 
-            $activePillars = [];
-            $mutuWeightSum = 0.0;
-            $prodWeightSum = 0.0;
-            $routineActive = 0;
+            $routineTarget  = 0;
+            $activePillars  = [];
+            $mutuWeightSum  = 0.0;
+            $prodWeightSum  = 0.0;
+            $routineActive  = 0;
 
             foreach ($pillarDefs as $pd) {
+                if (!empty($pd['routine'])) {
+                    $routineTarget++;
+                }
                 if (!$pd['active']) {
                     continue;
                 }
@@ -1034,7 +1126,10 @@ class Md_kpi_leaderboard extends CI_Model
                 }
             }
 
-            if ($mutuWeightSum > 0) {
+            // Cegah user tanpa aktivitas pilar wajib apa pun mendapat skor hanya dari SP 0
+            $hasAnyWorkData = ($hasTask || $hasLap || $hasPk || $hasAbs || $hasEval);
+
+            if ($hasAnyWorkData && $mutuWeightSum > 0) {
                 $sumMutu = 0.0;
                 $sumProd = 0.0;
                 $parts   = [];
@@ -1045,36 +1140,36 @@ class Md_kpi_leaderboard extends CI_Model
                         $normProdW = $p['weight'] / $prodWeightSum;
                         $sumProd  += $p['prod'] * $normProdW;
                     }
-                    $parts[] = round($normMutuW * 100) . '% ' . $p['label'];
+                    $parts[] = round($p['weight'] * 100) . '% ' . $p['label'];
                 }
                 $skorMutu = round($sumMutu, 1);
                 $skorProd = ($prodWeightSum > 0) ? round($sumProd, 1) : $skorMutu;
 
                 $missingRoutine   = $routineTarget - $routineActive;
                 $isAllRoutineDone = ($missingRoutine === 0);
-                $isFullAll        = ($isAllRoutineDone && $hasEval);
+                $isFullAll        = ($isAllRoutineDone && (!$useEval || $hasEval));
 
                 if ($isFullAll || ($isAllRoutineDone && !$evalExistsInPeriod)) {
                     $statusNilai      = 'lengkap';
                     $isEligiblePodium = true;
                     $completenessTier = 10;
-                    $komposisiSuffix  = $isExemptPk ? ' (Bebas PK)' : '';
+                    $komposisiSuffix  = ' [' . $divKey . ']';
                 } elseif ($isAllRoutineDone) {
                     $statusNilai      = 'parsial_no_eval';
                     $isEligiblePodium = true;
                     $completenessTier = 9;
-                    $komposisiSuffix  = $isExemptPk ? ' (Bebas PK, Non-Eval)' : ' (Non-Eval)';
+                    $komposisiSuffix  = ' [' . $divKey . ', Non-Eval]';
                 } else {
                     $statusNilai      = 'parsial_' . $routineActive;
                     $isEligiblePodium = false;
                     $completenessTier = max(1, 9 - $missingRoutine);
-                    $komposisiSuffix  = $isExemptPk ? ' (Bebas PK, Parsial)' : ' (Parsial)';
+                    $komposisiSuffix  = ' [' . $divKey . ', Parsial]';
                 }
                 $komposisi = implode(' + ', $parts) . $komposisiSuffix;
             } else {
                 $skorMutu         = null;
                 $skorProd         = null;
-                $komposisi        = $isExemptPk ? 'Belum Ada Nilai (Bebas PK)' : 'Belum Ada Nilai';
+                $komposisi        = 'Belum Ada Nilai [' . $divKey . ']';
                 $statusNilai      = 'belum_dinilai';
                 $isEligiblePodium = false;
                 $completenessTier = 0;
@@ -1092,8 +1187,8 @@ class Md_kpi_leaderboard extends CI_Model
                 $skorAkhirFormula = round(($skorMutu * 0.60) + ($skorProd * 0.40), 1);
                 // Terapkan potongan penalti keterlambatan approval TTD (jika ada)
                 $skorAkhirRaw     = max(0.0, round($skorAkhirFormula - $slaPenaltyPts, 1));
-                $skorAkhir        = min($skorAkhirRaw, (float)$spCap);
-                $isCappedSp       = ($skorAkhirRaw > (float)$spCap);
+                $skorAkhir        = $skorAkhirRaw;
+                $isCappedSp       = false;
             } else {
                 $skorAkhirFormula = null;
                 $skorAkhirRaw     = null;
@@ -1130,12 +1225,17 @@ class Md_kpi_leaderboard extends CI_Model
                 $gradeColor = '#dc2626';
             }
 
+            $lb->divisi_kpi         = $divKey;
+            $lb->bobot_divisi       = $w;
+            $lb->is_exempt_task     = $isExemptTask;
+            $lb->is_exempt_lap      = $isExemptLap;
             $lb->is_exempt_pk       = $isExemptPk;
             $lb->skor_task          = $skorTask;
             $lb->skor_lap           = $skorLap;
             $lb->skor_penc          = $skorPenc;
             $lb->skor_pk            = $skorPk;
             $lb->skor_abs           = $skorAbs;
+            $lb->skor_sp            = $skorSp;
             $lb->abs_hari_hadir     = $absHadir;
             $lb->abs_hari_tepat     = $absTepat;
             $lb->abs_hari_terlambat = $absTerlambat;
@@ -1320,7 +1420,7 @@ class Md_kpi_leaderboard extends CI_Model
         $cacheDir = (defined('APPPATH') && is_dir(APPPATH . 'cache') && is_writable(APPPATH . 'cache'))
             ? rtrim(APPPATH . 'cache', '/\\')
             : rtrim(sys_get_temp_dir(), '/\\');
-        return $cacheDir . DIRECTORY_SEPARATOR . 'kpi_dash_podium_v2_' . (int)$yInt . '_s' . (int)$smtInt . '.json';
+        return $cacheDir . DIRECTORY_SEPARATOR . 'kpi_dash_podium_v3_' . (int)$yInt . '_s' . (int)$smtInt . '.json';
     }
 
     /**

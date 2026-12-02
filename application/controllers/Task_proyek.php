@@ -377,10 +377,22 @@ class Task_proyek extends CI_Controller
             }
         }
 
-        // 4. Leaderboard & Rekap Rating Kinerja Karyawan per Semester / Per Bulan (via shared Md_kpi_leaderboard)
-        $lbBundle      = $this->md_kpi_leaderboard->buildLeaderboard($smtInt, $yInt, $myReceiverIds, $lbBulanInt);
-        $leaderboard   = $lbBundle['leaderboard'];
-        $myCombinedKpi = $lbBundle['my_combined'];
+        // 4. Leaderboard & Rekap Rating Kinerja Karyawan (sementara hanya tampil untuk HR & Admin)
+        $canViewLeaderboardKpi = function_exists('canViewLeaderboardKpi') ? canViewLeaderboardKpi() : (isAdmin() || isHrd());
+        if ($canViewLeaderboardKpi) {
+            $lbBundle      = $this->md_kpi_leaderboard->buildLeaderboard($smtInt, $yInt, $myReceiverIds, $lbBulanInt);
+            $leaderboard   = $lbBundle['leaderboard'];
+            $myCombinedKpi = $lbBundle['my_combined'];
+        } else {
+            $lbBundle = [
+                'sem_label'  => $semLabel,
+                'is_monthly' => false,
+                'sem_start'  => $semStart,
+                'sem_end'    => $semEnd,
+            ];
+            $leaderboard   = [];
+            $myCombinedKpi = null;
+        }
 
         $isHrdAdmin = $this->_isHrdOrAdmin($myId);
         $page_data['switch']                  = $nav;
@@ -392,6 +404,8 @@ class Task_proyek extends CI_Controller
         $page_data['myReceiverIds']           = $myReceiverIds;
         $page_data['canViewAll']              = true; // Transparansi tugas tim terbuka untuk semua
         $page_data['canAssignAll']            = true; // Semua karyawan dapat menugaskan / mengajukan
+        $page_data['canViewLeaderboardKpi']   = $canViewLeaderboardKpi;
+        $page_data['divisionWeightMatrix']    = $canViewLeaderboardKpi ? $this->md_kpi_leaderboard->getDivisionWeightMatrix() : [];
         $page_data['isHrdAdmin']              = $isHrdAdmin;
         $page_data['isAdmin']                 = ($isHrdAdmin || isAdmin() || (int)$myId === 1 || in_array((int)$this->session->userdata('id_role'), [1], true));
         $page_data['viewMode']                = $viewMode;

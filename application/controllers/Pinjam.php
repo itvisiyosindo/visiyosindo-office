@@ -177,7 +177,7 @@ class Pinjam extends CI_Controller
               $pengguna_id = sessPenggunaId(); 
               $pengguna = $this->md_pinjam->getDivisi($pengguna_id);
 
-              if ($pengguna && $pengguna->id_divisi == 3) {
+              if ($pengguna && $pengguna->id_divisi == 3 && (int)$pengguna_id !== 33) {
                   $data['idttd_1']	   = '33';
                   $data['jenis']	     = '1';
                   $idpenerima1         = '33';

@@ -1489,7 +1489,8 @@
 	<?php } ?>
 </div>
 
-<!-- Podium Top 1, 2, 3 Leaderboard KPI -->
+<!-- Podium Top 1, 2, 3 Leaderboard KPI (khusus HR & Admin) -->
+<?php if (!empty($can_view_leaderboard_kpi)): ?>
 <?php $lbNeedsAsync = !isset($lb_dashboard) || !is_array($lb_dashboard); ?>
 <div class="row mb-4">
 	<div class="col-12" id="dashLbPodiumSlot"<?= $lbNeedsAsync ? ' data-async-load="1"' : '' ?>>
@@ -1539,6 +1540,7 @@
 		}
 	})();
 </script>
+<?php endif; ?>
 <?php endif; ?>
 
 <link href="https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/main.min.css" rel="stylesheet" />

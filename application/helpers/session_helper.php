@@ -220,7 +220,26 @@ function isTeamMarketing()
 function isCRO()
 {
 	$CI = get_instance();
-	return $CI->session->userdata('id_divisi') == 9 ? TRUE : FALSE;
+	$uid = (int)sessPenggunaId();
+	$jabatan = strtolower((string)$CI->session->userdata('jabatan'));
+	return ($CI->session->userdata('id_divisi') == 9
+		|| in_array($uid, [33, 72, 725], true)
+		|| strpos($jabatan, 'customer relation') !== false
+		|| preg_match('/\bcro\b/', $jabatan)) ? TRUE : FALSE;
+}
+
+function canViewLeaderboardKpi()
+{
+	$CI = get_instance();
+	$uid = (int)sessPenggunaId();
+	if (isAdmin() || isHrd() || $uid === 1) {
+		return TRUE;
+	}
+	$jabatan = strtolower((string)$CI->session->userdata('jabatan'));
+	if ($jabatan !== '' && preg_match('/\b(hr|hrd|human resource|personalia)\b/', $jabatan)) {
+		return TRUE;
+	}
+	return FALSE;
 }
 
 function isLegalOfficer()

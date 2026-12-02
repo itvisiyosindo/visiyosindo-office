@@ -11,7 +11,7 @@ class Md_kirim extends CI_Model
         $this->db->where('pg.id_divisi', 3);
         $this->db->where('pg.is_active', 1);
         // Kecualikan ID tertentu
-        $this->db->where_not_in('pg.pengguna_id', [54, 747, 754]);
+        $this->db->where_not_in('pg.pengguna_id', [33, 54, 747, 754]);
 
         return $this->db->get()->result();
     }

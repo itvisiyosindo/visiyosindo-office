@@ -105,8 +105,11 @@ class Dashboard extends CI_Controller
             $page_data['rekap_sisa_cuti_karyawan'] = $this->md_dashboard->getRekapSisaCutiKaryawanTahunBerjalan($pemerintah, $page_data['tahun_berjalan']);
         }
 
+        // Leaderboard KPI disembunyikan dari karyawan kecuali HR dan Admin
+        $canViewLb = function_exists('canViewLeaderboardKpi') ? canViewLeaderboardKpi() : (isAdmin() || isHrd());
+        $page_data['can_view_leaderboard_kpi'] = $canViewLb;
         // Hanya baca cache podium jika sudah hangat (<1ms, nol query berat) agar halaman Home langsung terbuka cepat.
-        $page_data['lb_dashboard'] = $this->md_kpi_leaderboard->getCachedDashboardTopPodiumIfWarm($pengguna_id, 3);
+        $page_data['lb_dashboard'] = $canViewLb ? $this->md_kpi_leaderboard->getCachedDashboardTopPodiumIfWarm($pengguna_id, 3) : null;
 
         $this->load->view('index', $page_data);
     }
@@ -117,6 +120,15 @@ class Dashboard extends CI_Controller
     public function ajax_kpi_podium()
     {
         grantAccessFor('all');
+
+        $canViewLb = function_exists('canViewLeaderboardKpi') ? canViewLeaderboardKpi() : (isAdmin() || isHrd());
+        if (!$canViewLb) {
+            $this->output
+                ->set_status_header(403)
+                ->set_content_type('application/json')
+                ->set_output(json_encode(['status' => false, 'html' => '']));
+            return;
+        }
 
         $pengguna_id = sessPenggunaId();
         if (function_exists('session_write_close')) {
