@@ -180,7 +180,7 @@ class Md_po_system extends CI_Model
 
         $segStart = !empty($po->cro_timer_started_at) ? $po->cro_timer_started_at : ($po->created_at ?? ($po->tanggal_po ?? null));
         $segEnd   = $nowDt;
-        if (in_array(strtolower((string)($po->cro_status ?? '')), ['sesuai', 'ditolak'], true) && !empty($po->cro_date)) {
+        if (in_array(strtolower((string)($po->cro_status ?? '')), ['sesuai', 'ditolak', 'hold_indent'], true) && !empty($po->cro_date)) {
             $segEnd = $po->cro_date;
         }
 

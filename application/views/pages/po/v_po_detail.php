@@ -495,7 +495,10 @@
         if (function_exists('renderApprovalTimelineBar')) {
             $croSt = !empty($is_cro_paused)
                 ? 'paused'
-                : (($po->cro_status === 'sesuai') ? 'approved' : (in_array($po->cro_status, ['revisi', 'hold_indent'], true) ? 'revisi' : (($po->cro_status === 'ditolak') ? 'rejected' : 'pending')));
+                : (($po->cro_status === 'sesuai') ? 'approved'
+                    : (($po->cro_status === 'hold_indent') ? 'hold_indent'
+                        : (($po->cro_status === 'revisi') ? 'revisi'
+                            : (($po->cro_status === 'ditolak') ? 'rejected' : 'pending'))));
             $accSt = ($po->acc_status === 'sesuai') ? 'approved' : (($po->acc_status === 'revisi') ? 'revisi' : (($po->acc_status === 'ditolak') ? 'rejected' : (($po->cro_status === 'sesuai') ? 'pending' : 'waiting_prev')));
             $pjkSt = ($po->pajak_status === 'sesuai') ? 'approved' : (($po->pajak_status === 'revisi') ? 'revisi' : (($po->pajak_status === 'ditolak') ? 'rejected' : (($po->acc_status === 'sesuai') ? 'pending' : 'waiting_prev')));
             $gmSt  = ($po->gm_status === 'disetujui') ? 'approved' : (($po->gm_status === 'ditolak') ? 'rejected' : (($po->pajak_status === 'sesuai') ? 'pending' : 'waiting_prev'));

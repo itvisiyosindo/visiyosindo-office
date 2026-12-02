@@ -1382,7 +1382,7 @@ if (!function_exists('renderApprovalTimelineBar')) {
 				$ovStart = date('Y-m-d H:i:s', time() - $ovSec);
 				$dur = formatApprovalDurationInfo($ovStart, date('Y-m-d H:i:s'), false);
 				$st['dur_info'] = $dur;
-				if (in_array($st['status'], ['approved', 'rejected', 'revisi'], true) && !empty($st['timestamp'])) {
+				if (in_array($st['status'], ['approved', 'rejected', 'revisi', 'hold_indent'], true) && !empty($st['timestamp'])) {
 					if ($dur['valid'] && $dur['seconds'] >= $maxSeconds) {
 						$maxSeconds   = $dur['seconds'];
 						$slowestStage = [
@@ -1402,7 +1402,7 @@ if (!function_exists('renderApprovalTimelineBar')) {
 				}
 			} elseif ($st['status'] === 'paused') {
 				$st['dur_info'] = formatApprovalDurationInfo(null, null, false);
-			} elseif (in_array($st['status'], ['approved', 'rejected', 'revisi'], true) && !empty($st['timestamp'])) {
+			} elseif (in_array($st['status'], ['approved', 'rejected', 'revisi', 'hold_indent'], true) && !empty($st['timestamp'])) {
 				$dur = formatApprovalDurationInfo($refStart, $st['timestamp'], false);
 				$st['dur_info'] = $dur;
 				if ($dur['valid'] && $dur['seconds'] >= $maxSeconds) {
@@ -1494,6 +1494,9 @@ if (!function_exists('renderApprovalTimelineBar')) {
 			} elseif ($stCode === 'revisi') {
 				$cardCls = 'st-rejected';
 				$badgeHtml = '<span class="badge badge-warning text-dark" style="font-size:10px;"><i class="fas fa-undo"></i> Revisi</span>';
+			} elseif ($stCode === 'hold_indent') {
+				$cardCls = 'st-pending';
+				$badgeHtml = '<span class="badge text-white" style="font-size:10px; background:#ea580c;"><i class="fas fa-boxes"></i> Hold / Indent</span>';
 			} elseif ($stCode === 'paused') {
 				$cardCls = 'st-pending';
 				$badgeHtml = '<span class="badge badge-info text-white" style="font-size:10px;"><i class="fas fa-pause-circle"></i> Hold Pending</span>';
@@ -1532,7 +1535,7 @@ if (!function_exists('renderApprovalTimelineBar')) {
 						. '<i class="fas fa-comment-dots mr-1"></i><strong>Alasan Terlambat:</strong> ' . htmlspecialchars($st['alasan_terlambat'])
 						. '</div>';
 				}
-			} elseif (in_array($stCode, ['approved', 'rejected', 'revisi'], true)) {
+			} elseif (in_array($stCode, ['approved', 'rejected', 'revisi', 'hold_indent'], true)) {
 				$html .= '<div class="att-time-row"><i class="fas fa-check-circle text-success"></i> <span>Sudah di-approve (Data lama)</span></div>';
 				$html .= '<div class="att-dur-badge" style="background:#f1f5f9; color:#64748b; border:1px solid #e2e8f0;">'
 					. '<i class="fas fa-info-circle"></i> Waktu TTD tercatat mulai update ini'
