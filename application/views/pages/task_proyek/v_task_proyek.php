@@ -2924,7 +2924,7 @@ $namaBulanList = [
                                     <span class="tp-lb-chip">Absensi <small style="opacity:.85;">(Telat -poin)</small></span>
                                     <span class="tp-lb-chip">Evaluasi Smt</span>
                                     <span class="tp-lb-chip" style="background: rgba(239, 68, 68, 0.28); border-color: rgba(252, 165, 165, 0.45);">
-                                        <i class="fas fa-shield-alt"></i> SP 5%: SP0 100% &bull; SP1 80% &bull; SP2 60% &bull; SP3 40%
+                                        <i class="fas fa-shield-alt"></i> SP 5% &amp; Plafon: SP0 100% &bull; SP1 80% &bull; SP2 60% &bull; SP3 40%
                                     </span>
                                     <span class="tp-lb-chip" style="background: rgba(250, 204, 21, 0.22); border-color: rgba(250, 204, 21, 0.5);">
                                         <i class="fas fa-eye-slash"></i> Pratinjau Khusus HR &amp; Admin
@@ -3021,7 +3021,7 @@ $namaBulanList = [
                                                     <span class="badge badge-light border text-dark px-2 py-1" style="font-size: 10px; border-radius: 999px;"><?= htmlspecialchars($p->divisi_kpi) ?></span>
                                                 <?php endif; ?>
                                                 <?php if ((int)($p->sp_level ?? 0) > 0): ?>
-                                                    <span class="badge badge-danger px-2 py-1" style="font-size: 10px; border-radius: 999px;"><?= htmlspecialchars($p->sp_label) ?> (<?= (int)$p->skor_sp ?>%)</span>
+                                                    <span class="badge badge-danger px-2 py-1" style="font-size: 10px; border-radius: 999px;"><?= htmlspecialchars($p->sp_label) ?> Maks <?= (int)$p->sp_cap ?>%</span>
                                                 <?php endif; ?>
                                                 <span class="badge <?= $p->grade_badge ?> px-2 py-1" style="font-size: 10.5px; border-radius: 999px;">Grade <?= $p->grade ?></span>
                                             </div>
@@ -3255,16 +3255,16 @@ $namaBulanList = [
                                                 ?>
                                                 <?php if ($spLv === 0): ?>
                                                     <span class="badge badge-light text-success px-2 py-1" style="border: 1px solid #bbf7d0; font-size: 11px; border-radius: 999px;" title="<?= $spTooltip ?>">SP 0</span>
-                                                    <div class="small text-muted" style="font-size: 10px;">100% &bull; <strong><?= $wSpPct ?>%</strong></div>
+                                                    <div class="small text-muted" style="font-size: 10px;">Maks 100% &bull; <strong><?= $wSpPct ?>%</strong></div>
                                                 <?php elseif ($spLv === 1): ?>
                                                     <span class="badge badge-warning text-dark px-2 py-1" style="font-size: 11px; font-weight: 700; border-radius: 999px;" title="<?= $spTooltip ?>">SP 1</span>
-                                                    <div class="small font-weight-bold text-warning" style="font-size: 10px;"><?= $spSc ?>% &bull; <strong><?= $wSpPct ?>%</strong></div>
+                                                    <div class="small font-weight-bold text-warning" style="font-size: 10px;">Maks <?= $spSc ?>% &bull; <strong><?= $wSpPct ?>%</strong></div>
                                                 <?php elseif ($spLv === 2): ?>
                                                     <span class="badge text-white px-2 py-1" style="background: #ea580c; font-size: 11px; font-weight: 700; border-radius: 999px;" title="<?= $spTooltip ?>">SP 2</span>
-                                                    <div class="small font-weight-bold" style="color: #ea580c; font-size: 10px;"><?= $spSc ?>% &bull; <strong><?= $wSpPct ?>%</strong></div>
+                                                    <div class="small font-weight-bold" style="color: #ea580c; font-size: 10px;">Maks <?= $spSc ?>% &bull; <strong><?= $wSpPct ?>%</strong></div>
                                                 <?php else: ?>
                                                     <span class="badge badge-danger px-2 py-1" style="font-size: 11px; font-weight: 700; border-radius: 999px;" title="<?= $spTooltip ?>">SP 3</span>
-                                                    <div class="small font-weight-bold text-danger" style="font-size: 10px;"><?= $spSc ?>% &bull; <strong><?= $wSpPct ?>%</strong></div>
+                                                    <div class="small font-weight-bold text-danger" style="font-size: 10px;">Maks <?= $spSc ?>% &bull; <strong><?= $wSpPct ?>%</strong></div>
                                                 <?php endif; ?>
                                             </td>
                                             <td class="text-center align-middle" style="background: #f0fdf4;">
@@ -3285,11 +3285,6 @@ $namaBulanList = [
                                                             <span class="badge badge-warning text-dark py-0 px-1 mr-1" style="font-size: 9px; font-weight: 600;">Parsial</span>Mutu <?= number_format($lb->skor_mutu, 1) ?> &bull; Vol <?= number_format($lb->skor_prod, 0) ?>%
                                                         </div>
                                                     <?php endif; ?>
-                                                    <?php if (!empty($lb->is_capped_sp)): ?>
-                                                        <div class="small text-danger font-weight-bold" style="font-size: 9.5px;">
-                                                            Asli <?= number_format($lb->skor_akhir_raw, 1) ?> &rarr; Cap <?= htmlspecialchars($lb->sp_label) ?>
-                                                        </div>
-                                                    <?php endif; ?>
                                                     <?php if (!empty($lb->sla_penalty_pts) && (float)$lb->sla_penalty_pts > 0): ?>
                                                         <?php
                                                             $slaIncidentLines = [];
@@ -3300,10 +3295,18 @@ $namaBulanList = [
                                                             }
                                                             $slaTitle = "Penalti SLA Approval TTD Dokumen (-" . number_format($lb->sla_penalty_pts, 1) . " poin, " . (int)$lb->sla_total_late . " dokumen):\n" . implode("\n", $slaIncidentLines);
                                                         ?>
+                                                        <div class="small text-danger font-weight-bold mt-1" style="font-size: 9.5px;">
+                                                            Asli <?= number_format($lb->skor_formula, 1) ?> &minus; SLA <?= number_format($lb->sla_penalty_pts, 1) ?>
+                                                        </div>
                                                         <div class="mt-1">
                                                             <span class="badge badge-danger px-2 py-0" style="font-size: 9.5px; border-radius: 999px; cursor: help; background:#ef4444;" title="<?= htmlspecialchars($slaTitle) ?>">
                                                                 <i class="fas fa-exclamation-triangle mr-1"></i>SLA -<?= number_format($lb->sla_penalty_pts, 1) ?>
                                                             </span>
+                                                        </div>
+                                                    <?php endif; ?>
+                                                    <?php if (!empty($lb->is_capped_sp)): ?>
+                                                        <div class="small text-danger font-weight-bold mt-1" style="font-size: 9.5px;">
+                                                            <?= number_format($lb->skor_akhir_raw, 1) ?> &rarr; Cap <?= htmlspecialchars($lb->sp_label) ?> (<?= (int)$lb->sp_cap ?>)
                                                         </div>
                                                     <?php endif; ?>
                                                 <?php else: ?>
@@ -4172,20 +4175,20 @@ $namaBulanList = [
                     </div>
                 </div>
 
-                <!-- 5. Komponen SP (Bobot 5%) -->
+                <!-- 5. Komponen & Plafon SP -->
                 <div class="card mb-3 border-0 shadow-sm" style="border-radius: 12px; background: #ffffff;">
                     <div class="card-body p-3 p-md-4">
                         <h6 class="font-weight-bold text-dark mb-2" style="font-size: 15px;">
-                            <i class="fas fa-shield-alt text-danger mr-1"></i> Komponen Surat Peringatan (SP &mdash; Bobot 5% di Semua Divisi)
+                            <i class="fas fa-shield-alt text-danger mr-1"></i> Komponen &amp; Plafon Surat Peringatan (SP &mdash; Bobot 5% + Batas Maksimal)
                         </h6>
                         <p class="text-muted small mb-2">
-                            Status SP aktif masuk sebagai pilar berbobot <strong>5%</strong> dengan nilai skor sebagai berikut:
+                            Status SP aktif bernilai sesuai tabel di bawah pada pilar SP (5%) sekaligus menjadi <strong>plafon batas maksimal Skor Akhir</strong>:
                         </p>
                         <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
-                            <span class="badge badge-success px-3 py-2" style="font-size: 12px;">SP 0: 100%</span>
-                            <span class="badge badge-warning px-3 py-2 text-dark" style="font-size: 12px;">SP 1: 80%</span>
-                            <span class="badge text-white px-3 py-2" style="background:#ea580c; font-size: 12px;">SP 2: 60%</span>
-                            <span class="badge badge-danger px-3 py-2" style="font-size: 12px;">SP 3: 40%</span>
+                            <span class="badge badge-success px-3 py-2" style="font-size: 12px;">SP 0: 100% (Maks 100)</span>
+                            <span class="badge badge-warning px-3 py-2 text-dark" style="font-size: 12px;">SP 1: 80% (Maks 80)</span>
+                            <span class="badge text-white px-3 py-2" style="background:#ea580c; font-size: 12px;">SP 2: 60% (Maks 60)</span>
+                            <span class="badge badge-danger px-3 py-2" style="font-size: 12px;">SP 3: 40% (Maks 40)</span>
                         </div>
                     </div>
                 </div>

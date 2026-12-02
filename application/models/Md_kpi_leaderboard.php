@@ -86,6 +86,7 @@ class Md_kpi_leaderboard extends CI_Model
         return [
             107 => 106,   // Head of Accounting and Tax -> Dirangga Madali
             58  => $gaId, // General Affair (ID 58) -> Novemby Ardiansyah Putra Lingga (ID 771)
+            72  => 725,   // Customer Relation Officer (ID 72) -> Syarifah Annisa Andira Alhabsyi (ID 725)
         ];
     }
 
@@ -512,8 +513,14 @@ class Md_kpi_leaderboard extends CI_Model
                        gm_status, gm_date, gm_user_id,
                        status, deleted{$visColSql}
                 FROM po_masuk
-                WHERE deleted = 0 
-                  AND (created_at >= '{$periodStart} 00:00:00' AND created_at <= '{$periodEnd} 23:59:59')
+                WHERE deleted = 0
+                  AND (
+                    (created_at >= '{$periodStart} 00:00:00' AND created_at <= '{$periodEnd} 23:59:59')
+                    OR (cro_date >= '{$periodStart} 00:00:00' AND cro_date <= '{$periodEnd} 23:59:59')
+                    OR (acc_date >= '{$periodStart} 00:00:00' AND acc_date <= '{$periodEnd} 23:59:59')
+                    OR (pajak_date >= '{$periodStart} 00:00:00' AND pajak_date <= '{$periodEnd} 23:59:59')
+                    OR (gm_date >= '{$periodStart} 00:00:00' AND gm_date <= '{$periodEnd} 23:59:59')
+                  )
             ")->result();
 
             // Default user ID untuk tahap approval PO jika kolom user_id belum terisi (data lama)
@@ -597,6 +604,12 @@ class Md_kpi_leaderboard extends CI_Model
                 return round($whPart1 + $whPart2, 2);
             };
 
+            $inPeriod = function ($dt) use ($periodStart, $periodEnd) {
+                return !empty($dt) && $dt !== '0000-00-00 00:00:00'
+                    && $dt >= ($periodStart . ' 00:00:00')
+                    && $dt <= ($periodEnd . ' 23:59:59');
+            };
+
             foreach ($poRows as $po) {
                 $baseStart = (!empty($po->created_at) && $po->created_at !== '0000-00-00 00:00:00')
                     ? $po->created_at
@@ -608,11 +621,15 @@ class Md_kpi_leaderboard extends CI_Model
                 if (isset($accountMergeMap[$croUid])) $croUid = (int)$accountMergeMap[$croUid];
                 
                 if (!empty($po->cro_date) && $po->cro_date !== '0000-00-00 00:00:00') {
-                    $wh = $calcStageWorkingHours($po->id_po, 'cro', $baseStart, $po->cro_date);
-                    $recordPenalty($croUid, 'PO Masuk', $docNo, 'Verifikasi CRO', $wh, 'approved');
+                    if ($inPeriod($po->cro_date) || $inPeriod($baseStart)) {
+                        $wh = $calcStageWorkingHours($po->id_po, 'cro', $baseStart, $po->cro_date);
+                        $recordPenalty($croUid, 'PO Masuk', $docNo, 'Verifikasi CRO', $wh, 'approved');
+                    }
                 } elseif ((empty($po->cro_status) || $po->cro_status === 'pending') && $po->status !== 'revisi' && $po->cro_status !== 'revisi' && $po->cro_status !== 'hold_indent') {
-                    $wh = $calcStageWorkingHours($po->id_po, 'cro', $baseStart, $nowStr);
-                    $recordPenalty($croUid, 'PO Masuk', $docNo, 'Verifikasi CRO', $wh, 'pending');
+                    if ($inPeriod($baseStart)) {
+                        $wh = $calcStageWorkingHours($po->id_po, 'cro', $baseStart, $nowStr);
+                        $recordPenalty($croUid, 'PO Masuk', $docNo, 'Verifikasi CRO', $wh, 'pending');
+                    }
                 }
 
                 $isVisFlow = !empty($po->is_proses_visilab);
@@ -626,11 +643,15 @@ class Md_kpi_leaderboard extends CI_Model
                     $stage2KpiLabel = $isVisFlow ? 'Verifikasi Admin Visilab' : 'Verifikasi Accounting';
 
                     if (!empty($po->acc_date) && $po->acc_date !== '0000-00-00 00:00:00') {
-                        $wh = $calcStageWorkingHours($po->id_po, 'acc', $po->cro_date, $po->acc_date);
-                        $recordPenalty($accUid, 'PO Masuk', $docNo, $stage2KpiLabel, $wh, 'approved');
+                        if ($inPeriod($po->acc_date) || $inPeriod($po->cro_date)) {
+                            $wh = $calcStageWorkingHours($po->id_po, 'acc', $po->cro_date, $po->acc_date);
+                            $recordPenalty($accUid, 'PO Masuk', $docNo, $stage2KpiLabel, $wh, 'approved');
+                        }
                     } elseif ((empty($po->acc_status) || $po->acc_status === 'pending') && $po->status !== 'revisi' && $po->acc_status !== 'revisi') {
-                        $wh = $calcStageWorkingHours($po->id_po, 'acc', $po->cro_date, $nowStr);
-                        $recordPenalty($accUid, 'PO Masuk', $docNo, $stage2KpiLabel, $wh, 'pending');
+                        if ($inPeriod($po->cro_date) || $inPeriod($baseStart)) {
+                            $wh = $calcStageWorkingHours($po->id_po, 'acc', $po->cro_date, $nowStr);
+                            $recordPenalty($accUid, 'PO Masuk', $docNo, $stage2KpiLabel, $wh, 'pending');
+                        }
                     }
                 }
 
@@ -640,11 +661,15 @@ class Md_kpi_leaderboard extends CI_Model
                     if (isset($accountMergeMap[$pjkUid])) $pjkUid = (int)$accountMergeMap[$pjkUid];
 
                     if (!empty($po->pajak_date) && $po->pajak_date !== '0000-00-00 00:00:00') {
-                        $wh = $calcStageWorkingHours($po->id_po, 'pajak', $po->acc_date, $po->pajak_date);
-                        $recordPenalty($pjkUid, 'PO Masuk', $docNo, 'Verifikasi Pajak', $wh, 'approved');
+                        if ($inPeriod($po->pajak_date) || $inPeriod($po->acc_date)) {
+                            $wh = $calcStageWorkingHours($po->id_po, 'pajak', $po->acc_date, $po->pajak_date);
+                            $recordPenalty($pjkUid, 'PO Masuk', $docNo, 'Verifikasi Pajak', $wh, 'approved');
+                        }
                     } elseif ((empty($po->pajak_status) || $po->pajak_status === 'pending') && $po->status !== 'revisi' && $po->pajak_status !== 'revisi') {
-                        $wh = $calcStageWorkingHours($po->id_po, 'pajak', $po->acc_date, $nowStr);
-                        $recordPenalty($pjkUid, 'PO Masuk', $docNo, 'Verifikasi Pajak', $wh, 'pending');
+                        if ($inPeriod($po->acc_date) || $inPeriod($baseStart)) {
+                            $wh = $calcStageWorkingHours($po->id_po, 'pajak', $po->acc_date, $nowStr);
+                            $recordPenalty($pjkUid, 'PO Masuk', $docNo, 'Verifikasi Pajak', $wh, 'pending');
+                        }
                     }
                 }
 
@@ -657,11 +682,15 @@ class Md_kpi_leaderboard extends CI_Model
                     $stage4KpiLabel = $isVisFlow ? 'Approval Manager Visilab' : 'Approval GM';
 
                     if (!empty($po->gm_date) && $po->gm_date !== '0000-00-00 00:00:00') {
-                        $wh = $calcStageWorkingHours($po->id_po, 'gm', $po->pajak_date, $po->gm_date);
-                        $recordPenalty($gmUid, 'PO Masuk', $docNo, $stage4KpiLabel, $wh, 'approved');
+                        if ($inPeriod($po->gm_date) || $inPeriod($po->pajak_date)) {
+                            $wh = $calcStageWorkingHours($po->id_po, 'gm', $po->pajak_date, $po->gm_date);
+                            $recordPenalty($gmUid, 'PO Masuk', $docNo, $stage4KpiLabel, $wh, 'approved');
+                        }
                     } elseif ((empty($po->gm_status) || $po->gm_status === 'pending') && $po->status !== 'revisi' && !in_array($po->gm_status, ['revisi', 'ditolak'], true)) {
-                        $wh = $calcStageWorkingHours($po->id_po, 'gm', $po->pajak_date, $nowStr);
-                        $recordPenalty($gmUid, 'PO Masuk', $docNo, $stage4KpiLabel, $wh, 'pending');
+                        if ($inPeriod($po->pajak_date) || $inPeriod($baseStart)) {
+                            $wh = $calcStageWorkingHours($po->id_po, 'gm', $po->pajak_date, $nowStr);
+                            $recordPenalty($gmUid, 'PO Masuk', $docNo, $stage4KpiLabel, $wh, 'pending');
+                        }
                     }
                 }
             }
@@ -675,7 +704,10 @@ class Md_kpi_leaderboard extends CI_Model
                 SELECT id, nomor_surat, tanggal_surat, created_at, finalized_at, signed_at, signed_by, status
                 FROM sph_penawaran
                 WHERE status != 'cancelled'
-                  AND (created_at >= '{$periodStart} 00:00:00' AND created_at <= '{$periodEnd} 23:59:59')
+                  AND (
+                    (created_at >= '{$periodStart} 00:00:00' AND created_at <= '{$periodEnd} 23:59:59')
+                    OR (signed_at >= '{$periodStart} 00:00:00' AND signed_at <= '{$periodEnd} 23:59:59')
+                  )
             ")->result();
 
             foreach ($sphRows as $sph) {
@@ -1214,10 +1246,10 @@ class Md_kpi_leaderboard extends CI_Model
 
             if ($skorMutu !== null) {
                 $skorAkhirFormula = round(($skorMutu * 0.60) + ($skorProd * 0.40), 1);
-                // Terapkan potongan penalti keterlambatan approval TTD (jika ada)
+                // Terapkan potongan penalti keterlambatan approval TTD (SLA) lalu batas plafon SP (SP0=100, SP1=80, SP2=60, SP3=40)
                 $skorAkhirRaw     = max(0.0, round($skorAkhirFormula - $slaPenaltyPts, 1));
-                $skorAkhir        = $skorAkhirRaw;
-                $isCappedSp       = false;
+                $skorAkhir        = min($skorAkhirRaw, (float)$spCap);
+                $isCappedSp       = ($skorAkhirRaw > (float)$spCap);
             } else {
                 $skorAkhirFormula = null;
                 $skorAkhirRaw     = null;
@@ -1452,7 +1484,7 @@ class Md_kpi_leaderboard extends CI_Model
         $cacheDir = (defined('APPPATH') && is_dir(APPPATH . 'cache') && is_writable(APPPATH . 'cache'))
             ? rtrim(APPPATH . 'cache', '/\\')
             : rtrim(sys_get_temp_dir(), '/\\');
-        return $cacheDir . DIRECTORY_SEPARATOR . 'kpi_dash_podium_v5_' . (int)$yInt . '_s' . (int)$smtInt . '.json';
+        return $cacheDir . DIRECTORY_SEPARATOR . 'kpi_dash_podium_v6_' . (int)$yInt . '_s' . (int)$smtInt . '.json';
     }
 
     /**
