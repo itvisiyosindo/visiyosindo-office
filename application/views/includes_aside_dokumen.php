@@ -37,7 +37,7 @@
 									sessPenggunaId() == "757" ||
 									sessPenggunaId() == "765" ||
 									sessPenggunaId() == '770'
-								 || isYuliannisa()) { ?>
+								 || sessPenggunaId() == '780' || isYuliannisa()) { ?>
 									<option value="<?= base_url("dashboard_visilab") ?>">Visilab</option>
 								<?php } ?>
 							
@@ -176,7 +176,8 @@
 						sessPenggunaId() == "751" ||
 						sessPenggunaId() == "75" ||
 						sessPenggunaId() == "757" ||
-						sessPenggunaId() == "760"
+						sessPenggunaId() == "760" ||
+						sessPenggunaId() == "780"
 					) { ?>
 						<li class="nav-parent <?= in_array($page_name, ["v_dok_visilab", "visilab/v_dokumen_rahasia"])
 													? "nav-active nav-expanded"

@@ -10,7 +10,7 @@
 <div class="row">
 	<div class="col">
 		<div class="">
-            <?php if (isAdmin() || isGa() || sessPenggunaId()=='74' || sessPenggunaId()=='83' || sessPenggunaId()=='84' || sessPenggunaId()=='86' || sessPenggunaId()=='754' || sessPenggunaId()=='736' || sessPenggunaId()=='15' || sessPenggunaId()=='23' || sessPenggunaId()=='54' || sessPenggunaId()=='33' || sessPenggunaId()=='69' || sessPenggunaId()=='751' || sessPenggunaId()=='75' || sessPenggunaId()=='760') { ?>
+            <?php if (isAdmin() || isGa() || sessPenggunaId()=='74' || sessPenggunaId()=='83' || sessPenggunaId()=='84' || sessPenggunaId()=='86' || sessPenggunaId()=='754' || sessPenggunaId()=='736' || sessPenggunaId()=='15' || sessPenggunaId()=='23' || sessPenggunaId()=='54' || sessPenggunaId()=='33' || sessPenggunaId()=='69' || sessPenggunaId()=='751' || sessPenggunaId()=='75' || sessPenggunaId()=='760' || sessPenggunaId()=='780') { ?>
 					
 			<a href="javascript:;" id="btn-show-add-form" class="btn btn-sm btn-success"><i class="icons icon-plus"></i>&nbsp;Tambah Dokumen Umum</a>
             <?php } ?>
