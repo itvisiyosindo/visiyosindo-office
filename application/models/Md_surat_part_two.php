@@ -338,7 +338,7 @@ class Md_surat_part_two extends CI_Model
 			->order_by('f.tgl_pengajuan', 'ASC')
 			->get()->result_array();
 
-		$surat_sakit = $this->db->select('a.absensi_id as id, a.tgl_absen as tgl_pengajuan, a.tgl_absen as tgl_awal, a.tgl_absen as tgl_akhir, a.keterangan as alasan, a.status_absen as status, a.foto as lampiran, p.nama as nama_karyawan, p.no_pegawai, p.jabatan')
+		$surat_sakit = $this->db->select('a.id_absensi as id, a.tgl_absen as tgl_pengajuan, a.tgl_absen as tgl_awal, a.tgl_absen as tgl_akhir, a.keterangan as alasan, a.status_absen as status, a.foto as lampiran, p.nama as nama_karyawan, p.no_pegawai, p.jabatan')
 			->from('absensi a')
 			->join('pengguna p', 'a.pengguna_id = p.pengguna_id', 'left')
 			->where('YEAR(a.tgl_absen)', $year)
