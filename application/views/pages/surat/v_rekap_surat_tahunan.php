@@ -38,6 +38,16 @@
 								'icon'  => 'fa-sign-out-alt',
 								'color' => 'warning',
 							],
+							'surat_dinas' => [
+								'title' => 'Surat Dinas',
+								'icon'  => 'fa-briefcase',
+								'color' => 'success',
+							],
+							'surat_sakit' => [
+								'title' => 'Surat Sakit',
+								'icon'  => 'fa-notes-medical',
+								'color' => 'danger',
+							],
 						];
 					?>
 					<?php foreach ($cards as $key => $c): ?>
