@@ -3153,7 +3153,7 @@ $namaBulanList = [
                                         </th>
                                         <th class="text-center align-middle" style="min-width: 105px;">
                                             <div>SP</div>
-                                            <small class="badge badge-dark" style="font-size: 9.5px;">Bobot 5%</small>
+                                            <small class="badge badge-dark" style="font-size: 9.5px;">Per Divisi</small>
                                         </th>
                                         <th class="text-center align-middle" style="min-width: 145px; background: #ecfdf5 !important;">
                                             <div class="text-success font-weight-bold">Skor Akhir</div>

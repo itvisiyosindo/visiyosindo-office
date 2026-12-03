@@ -20,7 +20,7 @@ class Md_kpi_leaderboard extends CI_Model
             'Support'   => ['task' => 0.18,  'lap' => 0.25,  'pk' => 0.07, 'abs' => 0.05, 'sp' => 0.05, 'eval' => 0.40],
             'SGM'       => ['task' => 0.225, 'lap' => 0.225, 'pk' => 0.15, 'abs' => 0.10, 'sp' => 0.05, 'eval' => 0.25],
             'Marketing' => ['task' => 0.225, 'lap' => 0.225, 'pk' => 0.20, 'abs' => 0.10, 'sp' => 0.05, 'eval' => 0.20],
-            'HRGA'      => ['task' => 0.275, 'lap' => 0.275, 'pk' => 0.00, 'abs' => 0.15, 'sp' => 0.05, 'eval' => 0.25],
+            'HRGA'      => ['task' => 0.20,  'lap' => 0.20,  'pk' => 0.00, 'abs' => 0.20, 'sp' => 0.20, 'eval' => 0.20],
             'Helper'    => ['task' => 0.50,  'lap' => 0.00,  'pk' => 0.10, 'abs' => 0.20, 'sp' => 0.05, 'eval' => 0.15],
             'Security'  => ['task' => 0.00,  'lap' => 0.00,  'pk' => 0.00, 'abs' => 0.50, 'sp' => 0.05, 'eval' => 0.45],
         ];
