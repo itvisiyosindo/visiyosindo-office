@@ -4959,4 +4959,143 @@ class Surat_part_two extends CI_Controller
     $this->session->set_flashdata('success', 'Berhasil mengirim ulang notifikasi WA untuk Berita Acara ' . $ba->kode_ba . ' ke ' . $target['recipient'] . '.');
     redirect($referer);
   }
+
+  /**
+   * Halaman Rekap Surat Full 1 Tahun (ZIP)
+   */
+  public function rekap_surat_tahunan()
+  {
+    grantAccessFor('all');
+    if (!(isAdmin() || isHrd() || isGa() || sessPenggunaId() == 92)) {
+      redirect(base_url('dashboard'));
+      return;
+    }
+
+    $year = (int)($this->input->get('tahun', TRUE) ?: date('Y'));
+    $rekap = $this->md_surat_part_two->getRekapSuratTahunan($year);
+
+    $page_data['switch']        = $this->id_navbar();
+    $page_data['selected_year'] = $year;
+    $page_data['rekap']         = $rekap;
+    $page_data['page_name']     = 'surat/v_rekap_surat_tahunan';
+    $page_data['page_title']    = 'Rekap Surat Tahunan (ZIP)';
+    $page_data['page_desc']     = 'Download Rekap Surat Cuti Tahunan, Izin Jam Kerja, & Izin Meninggalkan Pekerjaan';
+    $this->load->view('index', $page_data);
+  }
+
+  /**
+   * Download Rekap Surat Full 1 Tahun dalam format ZIP
+   * Surat yang memiliki lampiran dimasukkan ke subfolder Lampiran/ di dalam ZIP
+   */
+  public function download_rekap_surat_zip()
+  {
+    grantAccessFor('all');
+    if (!(isAdmin() || isHrd() || isGa() || sessPenggunaId() == 92)) {
+      show_error('Anda tidak memiliki akses untuk mengunduh rekap ini.', 403);
+      return;
+    }
+
+    if (!class_exists('ZipArchive')) {
+      show_error('Ekstensi PHP ZipArchive tidak aktif di server.', 500);
+      return;
+    }
+
+    $year  = (int)($this->input->get('tahun', TRUE) ?: date('Y'));
+    $jenis = $this->input->get('jenis', TRUE) ?: 'all';
+    $rekap = $this->md_surat_part_two->getRekapSuratTahunan($year);
+
+    $categories = [
+      'cuti_tahunan'                => ['folder' => '01_Cuti_Tahunan', 'label' => 'Cuti Tahunan'],
+      'izin_jam_kerja'              => ['folder' => '02_Izin_Jam_Kerja', 'label' => 'Izin Pada Jam Kerja'],
+      'izin_meninggalkan_pekerjaan' => ['folder' => '03_Izin_Meninggalkan_Pekerjaan', 'label' => 'Izin Meninggalkan Pekerjaan'],
+    ];
+
+    if ($jenis !== 'all' && isset($categories[$jenis])) {
+      $categories = [$jenis => $categories[$jenis]];
+    }
+
+    $tmpZip = tempnam(sys_get_temp_dir(), 'rekap_surat_');
+    $zip = new ZipArchive();
+    if ($zip->open($tmpZip, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== TRUE) {
+      show_error('Gagal membuat file ZIP.', 500);
+      return;
+    }
+
+    foreach ($categories as $key => $meta) {
+      $rows   = isset($rekap[$key]) ? $rekap[$key] : [];
+      $folder = $meta['folder'];
+      $zip->addEmptyDir($folder);
+
+      // Buat CSV rekap
+      $fp = fopen('php://temp', 'r+');
+      fwrite($fp, "\xEF\xBB\xBF"); // UTF-8 BOM for Excel
+      fputcsv($fp, ['No', 'Kode Surat', 'Nama Karyawan', 'No Pegawai', 'Jabatan', 'Tanggal Pengajuan', 'Tanggal Awal', 'Tanggal Akhir', 'Alasan', 'Status', 'Lampiran']);
+
+      $lampiranLinks = [];
+      $hasLampiranFolder = false;
+
+      foreach ($rows as $idx => $r) {
+        $kode = $r['kode_cuti'] ?? ($r['kode_izin'] ?? ($r['kode_surat'] ?? ('ID-' . ($r['id'] ?? $idx))));
+        $lampiran = trim((string)($r['lampiran'] ?? ''));
+
+        fputcsv($fp, [
+          $idx + 1,
+          $kode,
+          $r['nama_karyawan'] ?? '-',
+          $r['no_pegawai'] ?? '-',
+          $r['jabatan'] ?? '-',
+          $r['tgl_pengajuan'] ?? '-',
+          $r['tgl_awal'] ?? '-',
+          $r['tgl_akhir'] ?? '-',
+          $r['alasan'] ?? '-',
+          $r['status'] ?? '-',
+          $lampiran !== '' ? $lampiran : '-',
+        ]);
+
+        if ($lampiran !== '') {
+          if (!$hasLampiranFolder) {
+            $zip->addEmptyDir($folder . '/Lampiran');
+            $hasLampiranFolder = true;
+          }
+
+          $safeKode = preg_replace('/[^A-Za-z0-9_\-]/', '_', $kode);
+          $localCandidates = [
+            FCPATH . ltrim($lampiran, '/'),
+            FCPATH . 'uploads/' . ltrim($lampiran, '/'),
+          ];
+          $addedFile = false;
+          foreach ($localCandidates as $cand) {
+            if (is_file($cand) && is_readable($cand)) {
+              $zip->addFile($cand, $folder . '/Lampiran/' . $safeKode . '_' . basename($cand));
+              $addedFile = true;
+              break;
+            }
+          }
+
+          if (!$addedFile) {
+            $lampiranLinks[] = "[{$kode}] {$r['nama_karyawan']} => {$lampiran}";
+          }
+        }
+      }
+
+      rewind($fp);
+      $csvContent = stream_get_contents($fp);
+      fclose($fp);
+      $zip->addFromString($folder . '/rekap_' . $key . '_' . $year . '.csv', $csvContent);
+
+      if (!empty($lampiranLinks)) {
+        $zip->addFromString($folder . '/Lampiran/daftar_link_lampiran.txt', implode("\r\n", $lampiranLinks));
+      }
+    }
+
+    $zip->close();
+
+    $downloadName = 'Rekap_Surat_' . $year . ($jenis !== 'all' ? '_' . $jenis : '') . '.zip';
+    header('Content-Type: application/zip');
+    header('Content-Disposition: attachment; filename="' . $downloadName . '"');
+    header('Content-Length: ' . filesize($tmpZip));
+    readfile($tmpZip);
+    @unlink($tmpZip);
+    exit;
+  }
 }
