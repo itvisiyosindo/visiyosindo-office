@@ -307,26 +307,67 @@ class Md_calonpelanggan extends CI_Model
             ->get()->result();
     }
 
-    function normalizeNamaCalon($nama, $stripPrefix = false)
+    function normalizeKotaNama($kotaNama)
     {
-        $s = strtolower(trim((string)$nama));
-        $s = preg_replace('/[\.,\-\/\(\)]+/', ' ', $s);
-        $s = preg_replace('/\s+/', ' ', trim($s));
-        if ($stripPrefix) {
-            $s = preg_replace('/^(rumah sakit umum daerah|rumah sakit umum|rumah sakit ibu dan anak|rumah sakit|rsud|rsu|rsia|rs|pt|cv|ud|klinik)\s+/i', '', $s);
-        }
-        return str_replace(' ', '', $s);
+        $k = strtolower(trim((string)$kotaNama));
+        $k = preg_replace('/[\.,\-\/\(\)]+/', ' ', $k);
+        $k = preg_replace('/\s+/', ' ', trim($k));
+        $k = preg_replace('/^(kota administrasi|kota adm|kota|kabupaten|kab)\s+/i', '', $k);
+        return trim($k);
     }
 
-    function checkDuplicateNamaCalon($nama, $excludeId = null, $alamat = '')
+    function normalizeNamaTokens($nama, $stripPrefix = false, $kotaNama = '')
     {
-        $normFull = $this->normalizeNamaCalon($nama, false);
-        $normCore = $this->normalizeNamaCalon($nama, true);
+        $s = strtolower(trim((string)$nama));
+        $s = preg_replace('/[\.,\-\/\(\)\'"]+/', ' ', $s);
+        $s = preg_replace('/\s+/', ' ', trim($s));
+        if ($stripPrefix) {
+            $s = preg_replace('/^(rumah sakit umum daerah|rumah sakit umum|rumah sakit ibu dan anak|rumah sakit khusus|rumah sakit|rsud|rsu|rsia|rsk|rs|klinik utama|klinik pratama|klinik|puskesmas|pt|cv|ud)\s+/i', '', $s);
+        }
+        $kotaClean = $this->normalizeKotaNama($kotaNama);
+        if ($kotaClean !== '' && strlen($kotaClean) >= 3) {
+            $stripped = preg_replace('/\s+(?:kota\s+|kab(?:upaten)?\s+)?' . preg_quote($kotaClean, '/') . '$/i', '', $s);
+            if ($stripped !== null && strlen(str_replace(' ', '', $stripped)) >= 3) {
+                $s = trim($stripped);
+            }
+        }
+        return trim($s);
+    }
+
+    function normalizeNamaCalon($nama, $stripPrefix = false, $kotaNama = '')
+    {
+        return str_replace(' ', '', $this->normalizeNamaTokens($nama, $stripPrefix, $kotaNama));
+    }
+
+    function normalizeAlamatCalon($alamat)
+    {
+        $a = strtolower(trim((string)$alamat));
+        $a = preg_replace('/\bjalan\b/', 'jl', $a);
+        $a = preg_replace('/\bnomor\b/', 'no', $a);
+        $a = preg_replace('/\bkecamatan\b/', 'kec', $a);
+        $a = preg_replace('/\bkelurahan\b/', 'kel', $a);
+        $a = preg_replace('/\bkabupaten\b/', 'kab', $a);
+        return preg_replace('/[^a-z0-9]+/', '', $a);
+    }
+
+    function checkDuplicateNamaCalon($nama, $excludeId = null, $alamat = '', $kotaId = null)
+    {
+        $kotaNama = '';
+        if (!empty($kotaId)) {
+            $kRow = $this->db->select('nama')->where('id', $kotaId)->get('kota')->row();
+            if ($kRow) {
+                $kotaNama = $kRow->nama;
+            }
+        }
+
+        $normFull = $this->normalizeNamaCalon($nama, false, $kotaNama);
+        $normCore = $this->normalizeNamaCalon($nama, true, $kotaNama);
+        $coreWords = $this->normalizeNamaTokens($nama, true, $kotaNama);
         if ($normFull === '') {
             return null;
         }
 
-        $this->db->select('calonpelanggan.id, calonpelanggan.kodecaloncustomer, calonpelanggan.namacaloncustomer, calonpelanggan.alamatcaloncustomer, kota.nama as kota, provinsi.nama as provinsi, pengguna.nama as namamarketing')
+        $this->db->select('calonpelanggan.id, calonpelanggan.kodecaloncustomer, calonpelanggan.namacaloncustomer, calonpelanggan.alamatcaloncustomer, calonpelanggan.kota as kota_id, kota.nama as kota, provinsi.nama as provinsi, pengguna.nama as namamarketing')
             ->from('calonpelanggan')
             ->join('pengguna', 'pengguna.pengguna_id = calonpelanggan.pengguna_id', 'left')
             ->join('provinsi', 'calonpelanggan.provinsi = provinsi.kode', 'left')
@@ -340,29 +381,31 @@ class Md_calonpelanggan extends CI_Model
         $normExpr = "REPLACE(REPLACE(REPLACE(REPLACE(LOWER(TRIM(calonpelanggan.namacaloncustomer)), '.', ''), ',', ''), '-', ''), ' ', '')";
         $this->db->group_start()
             ->where($normExpr . ' = ' . $this->db->escape($normFull), NULL, FALSE);
-        if ($normCore !== '' && strlen($normCore) >= 4) {
-            $this->db->or_like('calonpelanggan.namacaloncustomer', trim(preg_replace('/^(rumah sakit umum daerah|rumah sakit umum|rumah sakit|rsud|rsu|rsia|rs|pt|cv|klinik)\.?\s+/i', '', trim((string)$nama))), 'both');
+        if ($coreWords !== '' && strlen(str_replace(' ', '', $coreWords)) >= 4) {
+            $this->db->or_like('calonpelanggan.namacaloncustomer', $coreWords, 'both');
         }
-        $normAlamat = preg_replace('/[\s\.,\-]+/', '', strtolower(trim((string)$alamat)));
-        if (strlen($normAlamat) >= 12) {
+        $normAlamat = $this->normalizeAlamatCalon($alamat);
+        if (strlen($normAlamat) >= 15) {
             $addrExpr = "REPLACE(REPLACE(REPLACE(REPLACE(LOWER(TRIM(calonpelanggan.alamatcaloncustomer)), '.', ''), ',', ''), '-', ''), ' ', '')";
             $this->db->or_where($addrExpr . ' = ' . $this->db->escape($normAlamat), NULL, FALSE);
         }
         $this->db->group_end();
 
-        $query = $this->db->limit(25)->get();
+        $query = $this->db->limit(40)->get();
         if (!$query) {
             return null;
         }
         $candidates = $query->result();
         foreach ($candidates as $row) {
-            $rowFull = $this->normalizeNamaCalon($row->namacaloncustomer, false);
-            $rowCore = $this->normalizeNamaCalon($row->namacaloncustomer, true);
-            if ($rowFull === $normFull || ($normCore !== '' && strlen($normCore) >= 4 && $rowCore === $normCore)) {
+            $rowKota = !empty($row->kota) ? $row->kota : $kotaNama;
+            $rowFull = $this->normalizeNamaCalon($row->namacaloncustomer, false, $rowKota);
+            $rowCore = $this->normalizeNamaCalon($row->namacaloncustomer, true, $rowKota);
+            $sameOrEmptyKota = empty($kotaId) || empty($row->kota_id) || ((string)$kotaId === (string)$row->kota_id);
+            if ($sameOrEmptyKota && ($rowFull === $normFull || ($normCore !== '' && strlen($normCore) >= 4 && $rowCore === $normCore))) {
                 return $row;
             }
-            if (strlen($normAlamat) >= 12) {
-                $rowAddr = preg_replace('/[\s\.,\-]+/', '', strtolower(trim((string)$row->alamatcaloncustomer)));
+            if (strlen($normAlamat) >= 15) {
+                $rowAddr = $this->normalizeAlamatCalon($row->alamatcaloncustomer);
                 if ($rowAddr !== '' && $rowAddr === $normAlamat) {
                     return $row;
                 }
@@ -520,14 +563,273 @@ class Md_calonpelanggan extends CI_Model
         }
     }
 
+    function groupDuplikatRows($rows)
+    {
+        $items = [];
+        $byFull = [];
+        $byCoreCity = [];
+        $byCoreAny = [];
+        $byAddr = [];
+
+        foreach ($rows as $r) {
+            $rawName = trim((string)($r->namacaloncustomer ?? ''));
+            if ($rawName === '') {
+                continue;
+            }
+            $idx = count($items);
+            $kotaKey = $this->normalizeKotaNama($r->kota_nama ?? '');
+            $provKey = trim((string)($r->provinsi ?? ''));
+            $coreTokens = $this->normalizeNamaTokens($rawName, true, $kotaKey);
+            $normCore = str_replace(' ', '', $coreTokens);
+            $normFull = $this->normalizeNamaCalon($rawName, false, $kotaKey);
+            $normAddr = $this->normalizeAlamatCalon($r->alamatcaloncustomer ?? '');
+
+            $words = array_values(array_filter(explode(' ', $coreTokens), function ($w) {
+                return strlen($w) >= 3;
+            }));
+
+            $items[$idx] = [
+                'id'         => (int)$r->id,
+                'nama'       => $rawName,
+                'kota'       => $kotaKey,
+                'prov'       => $provKey,
+                'coreTokens' => $coreTokens,
+                'normCore'   => $normCore,
+                'normFull'   => $normFull,
+                'normAddr'   => $normAddr,
+                'words'      => $words,
+            ];
+
+            if ($normFull !== '') {
+                $byFull[$normFull][] = $idx;
+            }
+            if (strlen($normCore) >= 4) {
+                if ($kotaKey !== '') {
+                    $byCoreCity[$normCore . '|' . $kotaKey][] = $idx;
+                }
+                $byCoreAny[$normCore][] = $idx;
+            }
+            if (strlen($normAddr) >= 18) {
+                $byAddr[$normAddr][] = $idx;
+            }
+        }
+
+        $n = count($items);
+        if ($n < 2) {
+            return [];
+        }
+
+        $parent = range(0, $n - 1);
+        $find = function ($x) use (&$parent) {
+            while ($parent[$x] !== $x) {
+                $parent[$x] = $parent[$parent[$x]];
+                $x = $parent[$x];
+            }
+            return $x;
+        };
+        $reasonByEdge = [];
+        $union = function ($a, $b, $reason) use (&$parent, $find, &$reasonByEdge) {
+            $ra = $find($a);
+            $rb = $find($b);
+            if ($ra !== $rb) {
+                if ($ra < $rb) {
+                    $parent[$rb] = $ra;
+                    $reasonByEdge[$ra][$reason] = true;
+                } else {
+                    $parent[$ra] = $rb;
+                    $reasonByEdge[$rb][$reason] = true;
+                }
+            } else {
+                $reasonByEdge[$ra][$reason] = true;
+            }
+        };
+
+        $sameRegion = function ($a, $b) use ($items) {
+            $ka = $items[$a]['kota'];
+            $kb = $items[$b]['kota'];
+            if ($ka !== '' && $kb !== '') {
+                return $ka === $kb;
+            }
+            $pa = $items[$a]['prov'];
+            $pb = $items[$b]['prov'];
+            return ($pa === '' || $pb === '' || $pa === $pb);
+        };
+
+        // 1. Nama penuh ter-normalisasi sama pada kota/wilayah yang cocok
+        foreach ($byFull as $bucket) {
+            $cnt = count($bucket);
+            if ($cnt < 2) continue;
+            for ($i = 0; $i < $cnt; $i++) {
+                for ($j = $i + 1; $j < $cnt; $j++) {
+                    if ($sameRegion($bucket[$i], $bucket[$j])) {
+                        $union($bucket[$i], $bucket[$j], 'Nama sama');
+                    }
+                }
+            }
+        }
+
+        // 2. Nama inti sama (mengabaikan prefix RS/RSU/RSUD/Rumah Sakit/Klinik & akhiran nama kota) pada kota sama
+        foreach ($byCoreCity as $bucket) {
+            $cnt = count($bucket);
+            if ($cnt < 2) continue;
+            for ($i = 1; $i < $cnt; $i++) {
+                $union($bucket[0], $bucket[$i], 'Nama mirip');
+            }
+        }
+        // Tangani kasus salah satu baris belum mengisi kolom kota tetapi nama inti & provinsi sama
+        foreach ($byCoreAny as $bucket) {
+            $cnt = count($bucket);
+            if ($cnt < 2) continue;
+            for ($i = 0; $i < $cnt; $i++) {
+                if ($items[$bucket[$i]]['kota'] !== '') continue;
+                for ($j = 0; $j < $cnt; $j++) {
+                    if ($i === $j) continue;
+                    if ($sameRegion($bucket[$i], $bucket[$j])) {
+                        $union($bucket[$i], $bucket[$j], 'Nama mirip');
+                    }
+                }
+            }
+        }
+
+        // 3. Alamat persis sama (ter-normalisasi >= 18 karakter) & nama saling terkait
+        foreach ($byAddr as $bucket) {
+            $cnt = count($bucket);
+            if ($cnt < 2) continue;
+            for ($i = 0; $i < $cnt; $i++) {
+                for ($j = $i + 1; $j < $cnt; $j++) {
+                    $ia = $items[$bucket[$i]];
+                    $ib = $items[$bucket[$j]];
+                    $overlap = !empty(array_intersect($ia['words'], $ib['words']));
+                    $sim = 0.0;
+                    if (!$overlap && $ia['normCore'] !== '' && $ib['normCore'] !== '') {
+                        similar_text($ia['normCore'], $ib['normCore'], $sim);
+                    }
+                    if ($overlap || $sim >= 55.0) {
+                        $union($bucket[$i], $bucket[$j], 'Alamat sama');
+                    }
+                }
+            }
+        }
+
+        $components = [];
+        for ($i = 0; $i < $n; $i++) {
+            $root = $find($i);
+            $components[$root][] = $i;
+        }
+
+        $groups = [];
+        foreach ($components as $root => $members) {
+            if (count($members) < 2) {
+                continue;
+            }
+            $ids = [];
+            $variasiMap = [];
+            $coreCandidates = [];
+            foreach ($members as $m) {
+                $ids[] = $items[$m]['id'];
+                $vKey = strtolower($items[$m]['nama']);
+                if (!isset($variasiMap[$vKey])) {
+                    $variasiMap[$vKey] = $items[$m]['nama'];
+                }
+                if ($items[$m]['coreTokens'] !== '') {
+                    $coreCandidates[] = $items[$m]['coreTokens'];
+                }
+            }
+            sort($ids);
+            $variasi = array_values($variasiMap);
+            $displayNama = $variasi[0];
+            foreach ($variasi as $v) {
+                if (strlen($v) < strlen($displayNama)) {
+                    $displayNama = $v;
+                }
+            }
+
+            $searchKeyword = $displayNama;
+            if (count($variasi) > 1 && !empty($coreCandidates)) {
+                $lcp = $coreCandidates[0];
+                foreach ($coreCandidates as $cand) {
+                    $maxLen = min(strlen($lcp), strlen($cand));
+                    $k = 0;
+                    while ($k < $maxLen && $lcp[$k] === $cand[$k]) {
+                        $k++;
+                    }
+                    $lcp = trim(substr($lcp, 0, $k));
+                }
+                if (strlen($lcp) >= 4) {
+                    $searchKeyword = $lcp;
+                } else {
+                    usort($coreCandidates, function ($a, $b) {
+                        return strlen($a) - strlen($b);
+                    });
+                    $searchKeyword = $coreCandidates[0];
+                }
+            }
+
+            $reasons = [];
+            foreach ($members as $m) {
+                if (!empty($reasonByEdge[$m])) {
+                    foreach (array_keys($reasonByEdge[$m]) as $rk) {
+                        $reasons[$rk] = true;
+                    }
+                }
+            }
+            if (!empty($reasonByEdge[$root])) {
+                foreach (array_keys($reasonByEdge[$root]) as $rk) {
+                    $reasons[$rk] = true;
+                }
+            }
+            $alasan = (count($variasi) === 1) ? 'Nama sama' : implode(' & ', array_keys($reasons));
+            if ($alasan === '') {
+                $alasan = 'Nama/Alamat sama';
+            }
+
+            $groups[] = (object)[
+                'nama'           => $displayNama,
+                'jumlah'         => count($ids),
+                'ids'            => $ids,
+                'variasi'        => $variasi,
+                'search_keyword' => $searchKeyword,
+                'alasan'         => $alasan,
+            ];
+        }
+
+        usort($groups, function ($a, $b) {
+            if ($a->jumlah !== $b->jumlah) {
+                return $b->jumlah - $a->jumlah;
+            }
+            return strcasecmp($a->nama, $b->nama);
+        });
+
+        return $groups;
+    }
+
+    function getDuplikatGroups()
+    {
+        $rows = $this->db
+            ->select('c.id, c.namacaloncustomer, c.alamatcaloncustomer, c.kota, c.provinsi, k.nama as kota_nama')
+            ->from('calonpelanggan c')
+            ->join('kota k', 'c.kota = k.id', 'left')
+            ->where('c.deleted', 0)
+            ->where('c.statuscaloncustomer', 1)
+            ->order_by('c.id', 'ASC')
+            ->get()
+            ->result();
+
+        return $this->groupDuplikatRows($rows);
+    }
+
     function getStatsCalon()
     {
         $base = "FROM calonpelanggan WHERE deleted = 0 AND statuscaloncustomer = 1";
 
         $total      = $this->db->query("SELECT COUNT(id) AS n $base")->row(0)->n ?? 0;
         $bulan_ini  = $this->db->query("SELECT COUNT(id) AS n $base AND MONTH(data_created)=MONTH(NOW()) AND YEAR(data_created)=YEAR(NOW())")->row(0)->n ?? 0;
-        $duplikat   = $this->db->query("SELECT COUNT(*) AS n FROM (SELECT LOWER(TRIM(namacaloncustomer)) as nama, COUNT(*) as cnt $base GROUP BY LOWER(TRIM(namacaloncustomer)) HAVING cnt > 1) dup")->row(0)->n ?? 0;
-        $jml_duplikat = $this->db->query("SELECT SUM(cnt) AS n FROM (SELECT COUNT(*) as cnt $base GROUP BY LOWER(TRIM(namacaloncustomer)) HAVING cnt > 1) dup")->row(0)->n ?? 0;
+        $dupGroups  = $this->getDuplikatGroups();
+        $duplikat   = count($dupGroups);
+        $jml_duplikat = 0;
+        foreach ($dupGroups as $dg) {
+            $jml_duplikat += (int)$dg->jumlah;
+        }
 
         $per_marketing = $this->db->query("
             SELECT p.nama, COUNT(c.id) AS total
@@ -569,17 +871,22 @@ class Md_calonpelanggan extends CI_Model
         ];
     }
 
-    function mergeDuplikatByNama($nama)
+    function mergeDuplikatByIds($ids)
     {
-        $namaKey = strtolower(trim((string)$nama));
-        if ($namaKey === '') {
-            return ['merged_rows' => 0, 'moved_pics' => 0, 'master_id' => null];
+        if (!is_array($ids)) {
+            $ids = explode(',', (string)$ids);
+        }
+        $cleanIds = array_values(array_unique(array_filter(array_map('intval', $ids), function ($v) {
+            return $v > 0;
+        })));
+        if (count($cleanIds) <= 1) {
+            return ['merged_rows' => 0, 'moved_pics' => 0, 'master_id' => isset($cleanIds[0]) ? $cleanIds[0] : null];
         }
 
         $rows = $this->db
             ->where('deleted', 0)
             ->where('statuscaloncustomer', 1)
-            ->where('LOWER(TRIM(namacaloncustomer)) =', $namaKey)
+            ->where_in('id', $cleanIds)
             ->order_by('id', 'ASC')
             ->get('calonpelanggan')
             ->result();
@@ -687,22 +994,36 @@ class Md_calonpelanggan extends CI_Model
         ];
     }
 
+    function mergeDuplikatByNama($nama)
+    {
+        $namaKey = strtolower(trim((string)$nama));
+        if ($namaKey === '') {
+            return ['merged_rows' => 0, 'moved_pics' => 0, 'master_id' => null];
+        }
+
+        $rows = $this->db
+            ->select('id')
+            ->where('deleted', 0)
+            ->where('statuscaloncustomer', 1)
+            ->where('LOWER(TRIM(namacaloncustomer)) =', $namaKey)
+            ->order_by('id', 'ASC')
+            ->get('calonpelanggan')
+            ->result();
+
+        $ids = array_map(function ($r) { return (int)$r->id; }, $rows);
+        return $this->mergeDuplikatByIds($ids);
+    }
+
     function mergeSemuaDuplikat()
     {
-        $groups = $this->db->query("
-            SELECT TRIM(namacaloncustomer) as nama, COUNT(*) as jumlah
-            FROM calonpelanggan
-            WHERE deleted = 0 AND statuscaloncustomer = 1
-            GROUP BY LOWER(TRIM(namacaloncustomer))
-            HAVING jumlah > 1
-        ")->result();
+        $groups = $this->getDuplikatGroups();
 
         $totalGroups = 0;
         $totalMergedRows = 0;
         $totalMovedPics = 0;
 
         foreach ($groups as $g) {
-            $res = $this->mergeDuplikatByNama($g->nama);
+            $res = $this->mergeDuplikatByIds($g->ids);
             if (!empty($res['merged_rows'])) {
                 $totalGroups++;
                 $totalMergedRows += $res['merged_rows'];
