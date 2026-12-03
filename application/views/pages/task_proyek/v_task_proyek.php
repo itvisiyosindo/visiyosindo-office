@@ -3297,7 +3297,7 @@ $namaBulanList = [
                                                     <div class="small text-muted" style="font-size: 10px;">
                                                         <?= (int)$lb->abs_hari_hadir ?>/<?= (int)$lb->abs_hari_kerja ?> hr &bull; <strong><?= $wAbsPct ?>%</strong>
                                                         <?php if ((int)$lb->abs_hari_terlambat > 0): ?>
-                                                            <span class="badge badge-danger px-1 py-0 ml-1" style="font-size: 9.5px; border-radius: 999px;"><?= (int)$lb->abs_hari_terlambat ?> telat</span>
+                                                            <span class="badge badge-danger px-1 py-0 ml-1 btn-lb-telat-detail" role="button" tabindex="0" style="font-size: 9.5px; border-radius: 999px; cursor: pointer;" title="Klik untuk melihat daftar tanggal terlambat"><?= (int)$lb->abs_hari_terlambat ?> telat</span>
                                                         <?php endif; ?>
                                                     </div>
                                                 <?php else: ?>
@@ -3349,7 +3349,7 @@ $namaBulanList = [
                                                     <div class="small text-muted mt-1" style="font-size: 10px;">
                                                         Dasar <strong><?= number_format((float)$lb->skor_formula, 1) ?></strong>
                                                         <?php if ((int)($lb->sla_total_docs ?? 0) > 0 && (float)($lb->sla_penalty_pts ?? 0) <= 0): ?>
-                                                            &bull; <span class="text-success font-weight-bold" title="Ketepatan SLA Approval: <?= number_format((float)$lb->sla_ontime_rate, 1) ?>% (<?= (int)$lb->sla_total_docs ?> dok)">SLA <?= number_format((float)$lb->sla_ontime_rate, 0) ?>%</span>
+                                                            &bull; <span class="text-success font-weight-bold btn-lb-sla-detail" role="button" tabindex="0" style="cursor: pointer; text-decoration: underline dotted;" title="Klik untuk detail SLA Approval: <?= number_format((float)$lb->sla_ontime_rate, 1) ?>% (<?= (int)$lb->sla_total_docs ?> dok)">SLA <?= number_format((float)$lb->sla_ontime_rate, 0) ?>%</span>
                                                         <?php endif; ?>
                                                     </div>
                                                     <?php if (!empty($lb->task_bonus_pts) && (float)$lb->task_bonus_pts > 0): ?>
@@ -3376,7 +3376,7 @@ $namaBulanList = [
                                                             $slaTitle = "SLA Approval On-Time " . number_format((float)($lb->sla_ontime_rate ?? 0), 1) . "% (" . (int)$lb->sla_total_late . " telat / " . (int)($lb->sla_total_docs ?? 0) . " dok) -> -" . number_format($lb->sla_penalty_pts, 1) . " poin:\n" . implode("\n", $slaIncidentLines);
                                                         ?>
                                                         <div class="mt-1">
-                                                            <span class="badge badge-danger px-2 py-0" style="font-size: 9.5px; border-radius: 999px; cursor: help; background:#ef4444;" title="<?= htmlspecialchars($slaTitle) ?>">
+                                                            <span class="badge badge-danger px-2 py-0 btn-lb-sla-detail" role="button" tabindex="0" style="font-size: 9.5px; border-radius: 999px; cursor: pointer; background:#ef4444;" title="Klik untuk melihat daftar dokumen SLA terlambat">
                                                                 <i class="fas fa-exclamation-triangle mr-1"></i>SLA <?= number_format((float)($lb->sla_ontime_rate ?? 0), 0) ?>% (-<?= number_format($lb->sla_penalty_pts, 1) ?>)
                                                             </span>
                                                         </div>
@@ -4478,6 +4478,77 @@ document.addEventListener('DOMContentLoaded', function() {
                 + '<tr><td class="font-weight-bold">Surat Peringatan (SP)<br><small class="text-muted">Bobot ' + Math.round((w.sp || 0) * 100) + '%</small></td>'
                 + '<td><strong>' + escKpi(sp.label || 'SP 0') + '</strong> (Plafon Maks ' + (sp.cap || 100) + ')' + (sp.kode ? (' &bull; ' + escKpi(sp.kode) + ' s/d ' + escKpi(sp.akhir)) : '') + '</td></tr>'
                 + '</tbody></table>';
+            $('#dkpiBody').html(html);
+            $('#modalDetailKpi').modal('show');
+        });
+        $(document).on('click', '.btn-lb-sla-detail', function() {
+            var d = $(this).closest('tr').find('.btn-lb-detail').data('breakdown');
+            if (!d || typeof d !== 'object') return;
+            var sl = d.sla || {}, inc = Array.isArray(sl.incidents) ? sl.incidents : [];
+            $('#dkpiNama').text('Detail SLA Approval — ' + (d.nama || '-'));
+            $('#dkpiSub').text((d.jabatan || '-') + ' • Divisi ' + (d.divisi || '-') + ' • On-Time ' + (sl.ontime_rate != null ? sl.ontime_rate : 100) + '% (' + (sl.total_late || 0) + ' telat / ' + (sl.total_docs || 0) + ' dok)');
+            var rows = '';
+            if (inc.length > 0) {
+                for (var i = 0; i < inc.length; i++) {
+                    var x = inc[i] || {};
+                    var badgeCls = (Number(x.hours || 0) > 18) ? 'badge-danger' : 'badge-warning text-dark';
+                    rows += '<tr>'
+                        + '<td class="text-center">' + (i + 1) + '</td>'
+                        + '<td><span class="badge badge-light border">' + escKpi(x.doc_type || '-') + '</span></td>'
+                        + '<td class="font-weight-bold">' + escKpi(x.doc_no || '-') + '</td>'
+                        + '<td>' + escKpi(x.stage || '-') + '</td>'
+                        + '<td class="text-center"><span class="badge ' + badgeCls + '">' + Number(x.hours || 0).toFixed(1) + ' jam kerja</span></td>'
+                        + '<td class="text-center">' + escKpi(x.status || '-') + '</td>'
+                        + '</tr>';
+                }
+            } else {
+                rows = '<tr><td colspan="6" class="text-center text-success py-3"><i class="fas fa-check-circle mr-1"></i>Tidak ada dokumen SLA yang terlambat pada periode ini.</td></tr>';
+            }
+            var html = '<div class="d-flex justify-content-between align-items-center p-2 px-3 mb-3 rounded bg-white border small">'
+                + '<div>Total Dokumen: <strong>' + (sl.total_docs || 0) + '</strong> &bull; Terlambat: <strong class="text-danger">' + (sl.total_late || 0) + '</strong> &bull; On-Time: <strong>' + (sl.ontime_rate != null ? sl.ontime_rate : 100) + '%</strong></div>'
+                + '<div>Penalti: <strong class="' + ((sl.penalty_pts || 0) > 0 ? 'text-danger' : 'text-success') + '">-' + Number(sl.penalty_pts || 0).toFixed(1) + ' poin</strong></div></div>'
+                + '<div class="table-responsive"><table class="table table-sm table-bordered table-hover bg-white mb-0">'
+                + '<thead class="bg-light"><tr><th class="text-center" style="width:42px;">#</th><th>Jenis</th><th>No. Dokumen</th><th>Tahap</th><th class="text-center">Durasi</th><th class="text-center">Status</th></tr></thead>'
+                + '<tbody>' + rows + '</tbody></table></div>';
+            $('#dkpiBody').html(html);
+            $('#modalDetailKpi').modal('show');
+        });
+        $(document).on('click', '.btn-lb-telat-detail', function() {
+            var d = $(this).closest('tr').find('.btn-lb-detail').data('breakdown');
+            if (!d || typeof d !== 'object') return;
+            var ab = d.absensi || {}, list = Array.isArray(ab.late_dates) ? ab.late_dates : [];
+            var hariId = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+            $('#dkpiNama').text('Detail Absen Terlambat — ' + (d.nama || '-'));
+            $('#dkpiSub').text((d.jabatan || '-') + ' • Divisi ' + (d.divisi || '-') + ' • ' + (ab.telat || list.length) + ' kali terlambat dari ' + (ab.hari_kerja || 0) + ' hari kerja');
+            var rows = '';
+            if (list.length > 0) {
+                for (var i = 0; i < list.length; i++) {
+                    var item = list[i] || {};
+                    var tgl = String(item.tgl || '');
+                    var p = tgl.split('-');
+                    var hariStr = '-';
+                    var tglFmt = tgl;
+                    if (p.length === 3) {
+                        var dtObj = new Date(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+                        hariStr = hariId[dtObj.getDay()] || '-';
+                        tglFmt = p[2] + '/' + p[1] + '/' + p[0];
+                    }
+                    rows += '<tr>'
+                        + '<td class="text-center">' + (i + 1) + '</td>'
+                        + '<td>' + escKpi(hariStr) + '</td>'
+                        + '<td class="font-weight-bold">' + escKpi(tglFmt) + '</td>'
+                        + '<td class="text-center"><span class="badge badge-danger">' + escKpi(item.jam || '-') + ' WIB</span></td>'
+                        + '</tr>';
+                }
+            } else {
+                rows = '<tr><td colspan="4" class="text-center text-muted py-3">Tidak ada rincian tanggal terlambat.</td></tr>';
+            }
+            var html = '<div class="d-flex justify-content-between align-items-center p-2 px-3 mb-3 rounded bg-white border small">'
+                + '<div>Hadir: <strong>' + (ab.hadir || 0) + '/' + (ab.hari_kerja || 0) + ' hr</strong> &bull; Terlambat: <strong class="text-danger">' + (ab.telat || list.length) + 'x</strong></div>'
+                + '<div>Ketepatan Waktu: <strong>' + (ab.ontime_pct != null ? ab.ontime_pct : 0) + '%</strong></div></div>'
+                + '<div class="table-responsive"><table class="table table-sm table-bordered table-hover bg-white mb-0">'
+                + '<thead class="bg-light"><tr><th class="text-center" style="width:42px;">#</th><th>Hari</th><th>Tanggal</th><th class="text-center">Jam Masuk</th></tr></thead>'
+                + '<tbody>' + rows + '</tbody></table></div>';
             $('#dkpiBody').html(html);
             $('#modalDetailKpi').modal('show');
         });

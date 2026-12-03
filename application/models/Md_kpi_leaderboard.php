@@ -1188,6 +1188,26 @@ class Md_kpi_leaderboard extends CI_Model
             $caseAbs = "(CASE {$whensAbs} ELSE a.pengguna_id END)";
         }
 
+        $absLateMap = [];
+        $lateRows = $this->db->query("
+            SELECT {$caseAbs} AS id_pengguna,
+                   DATE(a.data_created) AS abs_dt,
+                   MIN(TIME_FORMAT(a.data_created, '%H:%i')) AS jam_masuk
+            FROM absensi a
+            WHERE (COALESCE(a.is_luar_radius, 0) = 0 OR a.acc_ga = 1)
+              AND a.type_absen = 'masuk'
+              AND LOWER(COALESCE(a.status_absen, '')) = 'terlambat'
+              {$wherePeriodeAbs}
+            GROUP BY {$caseAbs}, DATE(a.data_created)
+            ORDER BY abs_dt DESC
+        ")->result();
+        foreach ($lateRows as $lr) {
+            $absLateMap[(int)$lr->id_pengguna][] = [
+                'tgl' => (string)$lr->abs_dt,
+                'jam' => (string)$lr->jam_masuk,
+            ];
+        }
+
         // Akun sistem/jabatan generik & direksi dikecualikan agar tidak mengotori peringkat karyawan
         $systemExcludedIds = [1, 54, 55, 56, 58, 69, 70, 72, 74, 77, 79, 81, 83, 84, 86, 107, 110, 714];
         $allExcludedIds    = array_values(array_unique(array_merge(array_map('intval', $duplicateIds), $systemExcludedIds)));
@@ -1741,13 +1761,14 @@ class Md_kpi_leaderboard extends CI_Model
                     'hari_kerja'   => $hariKerjaElapsed,
                     'cov_pct'      => $absCovPct,
                     'ontime_pct'   => $absOnTPct,
+                    'late_dates'   => isset($absLateMap[$uid]) ? $absLateMap[$uid] : [],
                 ],
                 'sla'              => [
                     'total_docs'   => $slaTotalDocs,
                     'total_late'   => $slaTotalLate,
                     'ontime_rate'  => $slaOntimeRate,
                     'penalty_pts'  => $slaPenaltyPts,
-                    'incidents'    => array_slice($slaIncidents, 0, 15),
+                    'incidents'    => $slaIncidents,
                 ],
                 'sp'               => [
                     'level'        => $spLevel,
