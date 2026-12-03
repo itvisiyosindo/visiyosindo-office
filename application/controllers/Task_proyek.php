@@ -151,6 +151,19 @@ class Task_proyek extends CI_Controller
         return $this->md_kpi_leaderboard->getAccountMergeMap();
     }
 
+    /**
+     * Cek apakah dua pengguna_id merujuk ke orang yang sama (termasuk alias akun ganda: GA 58/771, CRO 72/725, Finance 107/106).
+     */
+    private function _isSameAccount($idA, $idB)
+    {
+        $a = (int)$idA;
+        $b = (int)$idB;
+        if ($a <= 0 || $b <= 0) {
+            return false;
+        }
+        return $a === $b || in_array($a, $this->md_kpi_leaderboard->resolveUserIds($b), true);
+    }
+
     public function index()
     {
         grantAccessFor('all');
@@ -206,29 +219,10 @@ class Task_proyek extends CI_Controller
         $duplicateIds     = array_keys($accountMergeMap);
         $excludeMergedSql = !empty($duplicateIds) ? " AND p.pengguna_id NOT IN (" . implode(',', array_map('intval', $duplicateIds)) . ")" : "";
 
-        // Tentukan ID penerima untuk Tugas Saya (termasuk akun ganda/alias jika ada)
-        $myReceiverIds = [$myId];
-        if (isset($accountMergeMap[$myId])) {
-            $myReceiverIds[] = (int)$accountMergeMap[$myId];
-        }
-        foreach ($accountMergeMap as $dupId => $targetId) {
-            if ((int)$targetId === (int)$myId) {
-                $myReceiverIds[] = (int)$dupId;
-            }
-        }
-        $myReceiverIds = array_values(array_unique($myReceiverIds));
-
-        // Tentukan ID pemberi untuk Tugas yang Saya Berikan
-        $myGiverIds = [$myId];
-        if (isset($accountMergeMap[$myId])) {
-            $myGiverIds[] = (int)$accountMergeMap[$myId];
-        }
-        foreach ($accountMergeMap as $dupId => $targetId) {
-            if ((int)$targetId === (int)$myId) {
-                $myGiverIds[] = (int)$dupId;
-            }
-        }
-        $myGiverIds = array_values(array_unique($myGiverIds));
+        // Tentukan semua ID (utama + alias akun ganda) untuk penerima, pemberi & atasan
+        $myReceiverIds = $this->md_kpi_leaderboard->resolveUserIds($myId);
+        $myGiverIds    = $myReceiverIds;
+        $myAliasSql    = implode(',', array_map('intval', $myReceiverIds));
 
         // 1. Daftar semua karyawan aktif kecuali user login (opsi bawahan standar)
         $list_semua_karyawan = $this->db->query("
@@ -248,12 +242,12 @@ class Task_proyek extends CI_Controller
             ORDER BY p.nama ASC
         ")->result();
 
-        // 2. Daftar karyawan yang HANYA dibawahi langsung oleh user saat ini (id_atasan = $myId)
+        // 2. Daftar karyawan yang HANYA dibawahi langsung oleh user saat ini (termasuk alias akun ganda)
         $list_bawahan = $this->db->query("
             SELECT p.pengguna_id, p.nama, p.jabatan, p.id_divisi, p.hirarki, p.id_atasan, d.nama AS nama_divisi
             FROM pengguna p
             LEFT JOIN divisi d ON d.id_divisi = p.id_divisi
-            WHERE p.status = 1 AND p.is_active = 1 AND p.pengguna_id != 1 AND p.id_atasan = {$myId} {$excludeMergedSql}
+            WHERE p.status = 1 AND p.is_active = 1 AND p.pengguna_id != 1 AND p.id_atasan IN ({$myAliasSql}) {$excludeMergedSql}
             ORDER BY p.nama ASC
         ")->result();
 
@@ -367,7 +361,7 @@ class Task_proyek extends CI_Controller
                 evaluateTaskDeadlineAndSp($ta, true);
             }
             // Tugas mandiri/ke diri sendiri dinilai oleh Atasan Langsung, HRD, atau Manajemen, bukan oleh pelaksana sendiri
-            if ((int)$ta->status_task === 2 && (int)$ta->id_penerima !== $myId) {
+            if ((int)$ta->status_task === 2 && !$this->_isSameAccount($ta->id_penerima, $myId)) {
                 $kpi_need_review++;
             }
             if ((int)$ta->status_task < 4) {
@@ -995,16 +989,19 @@ class Task_proyek extends CI_Controller
         $task->is_overdue = (!empty($task->is_late) || (!empty($task->tgl_deadline) && in_array((int)$task->status_task, [0, 1, 3], true) && date('Y-m-d') > $task->tgl_deadline));
         $task->hrd_jadwal_tgl_fmt = !empty($task->hrd_jadwal_tgl) ? date('d-m-Y', strtotime($task->hrd_jadwal_tgl)) : '';
 
-        $isHrdAdmin = $this->_isHrdOrAdmin($myId);
-        $gaIds = array_unique([58, 771, (int)(defined('GA_USER_ID') ? GA_USER_ID : 771)]);
-        $isSelfTask = ((int)$task->id_penerima === $myId) || (in_array((int)$task->id_penerima, $gaIds, true) && in_array($myId, $gaIds, true));
-        $isGiver = ((int)$task->id_pemberi === $myId) || (in_array((int)$task->id_pemberi, $gaIds, true) && in_array($myId, $gaIds, true));
-        $isMengetahui = ((int)$task->id_mengetahui === $myId) || (in_array((int)$task->id_mengetahui, $gaIds, true) && in_array($myId, $gaIds, true));
+        $isHrdAdmin   = $this->_isHrdOrAdmin($myId);
+        $isSelfTask   = $this->_isSameAccount($task->id_penerima, $myId);
+        $isGiver      = $this->_isSameAccount($task->id_pemberi, $myId);
+        $isMengetahui = $this->_isSameAccount($task->id_mengetahui, $myId);
         $isAtasanPenerima = false;
         if (!empty($task->id_penerima)) {
-            $penerimaUser = $this->db->select('id_atasan')->from('pengguna')->where('pengguna_id', $task->id_penerima)->get()->row();
-            if ($penerimaUser && ((int)$penerimaUser->id_atasan === $myId || (in_array((int)$penerimaUser->id_atasan, $gaIds, true) && in_array($myId, $gaIds, true)))) {
-                $isAtasanPenerima = true;
+            $penerimaIds   = $this->md_kpi_leaderboard->resolveUserIds($task->id_penerima);
+            $penerimaUsers = $this->db->select('id_atasan')->from('pengguna')->where_in('pengguna_id', $penerimaIds)->get()->result();
+            foreach ($penerimaUsers as $pu) {
+                if (!empty($pu->id_atasan) && $this->_isSameAccount($pu->id_atasan, $myId)) {
+                    $isAtasanPenerima = true;
+                    break;
+                }
             }
         }
 
@@ -1201,7 +1198,7 @@ class Task_proyek extends CI_Controller
             }
         }
 
-        $isTaskMandiri = ((int)$task->is_mandiri === 1 || (int)$task->id_pemberi === (int)$task->id_penerima || (int)$task->id_pemberi === $myId);
+        $isTaskMandiri = ((int)$task->is_mandiri === 1 || $this->_isSameAccount($task->id_pemberi, $task->id_penerima) || $this->_isSameAccount($task->id_pemberi, $myId));
         $nowStr = date('Y-m-d H:i:s');
 
         if ($isTaskMandiri) {
@@ -1275,7 +1272,7 @@ class Task_proyek extends CI_Controller
 
         // Kirim WA bahwa task selesai dan sudah otomatis dinilai bintang
         try {
-            $isTaskMandiri = ((int)$task->is_mandiri === 1 || (int)$task->id_pemberi === (int)$task->id_penerima || (int)$task->id_pemberi === $myId);
+            $isTaskMandiri = ((int)$task->is_mandiri === 1 || $this->_isSameAccount($task->id_pemberi, $task->id_penerima) || $this->_isSameAccount($task->id_pemberi, $myId));
             $bawahan = $this->db->select('nama')->from('pengguna')->where('pengguna_id', $myId)->get()->row();
             $namaPelaksana = ($bawahan && !empty($bawahan->nama)) ? $bawahan->nama : 'Karyawan';
 
@@ -1401,16 +1398,19 @@ class Task_proyek extends CI_Controller
             return;
         }
 
-        $gaIds = array_unique([58, 771, (int)(defined('GA_USER_ID') ? GA_USER_ID : 771)]);
-        $isSelfTask = ((int)$task->id_penerima === $myId) || (in_array((int)$task->id_penerima, $gaIds, true) && in_array($myId, $gaIds, true));
-        $isGiver = ((int)$task->id_pemberi === $myId) || (in_array((int)$task->id_pemberi, $gaIds, true) && in_array($myId, $gaIds, true));
-        $isMengetahui = ((int)$task->id_mengetahui === $myId) || (in_array((int)$task->id_mengetahui, $gaIds, true) && in_array($myId, $gaIds, true));
-        $isHrdAdmin = $this->_isHrdOrAdmin($myId);
+        $isSelfTask   = $this->_isSameAccount($task->id_penerima, $myId);
+        $isGiver      = $this->_isSameAccount($task->id_pemberi, $myId);
+        $isMengetahui = $this->_isSameAccount($task->id_mengetahui, $myId);
+        $isHrdAdmin   = $this->_isHrdOrAdmin($myId);
         $isAtasanPenerima = false;
         if (!empty($task->id_penerima)) {
-            $penerimaUser = $this->db->select('id_atasan')->from('pengguna')->where('pengguna_id', $task->id_penerima)->get()->row();
-            if ($penerimaUser && ((int)$penerimaUser->id_atasan === $myId || (in_array((int)$penerimaUser->id_atasan, $gaIds, true) && in_array($myId, $gaIds, true)))) {
-                $isAtasanPenerima = true;
+            $penerimaIds   = $this->md_kpi_leaderboard->resolveUserIds($task->id_penerima);
+            $penerimaUsers = $this->db->select('id_atasan')->from('pengguna')->where_in('pengguna_id', $penerimaIds)->get()->result();
+            foreach ($penerimaUsers as $pu) {
+                if (!empty($pu->id_atasan) && $this->_isSameAccount($pu->id_atasan, $myId)) {
+                    $isAtasanPenerima = true;
+                    break;
+                }
             }
         }
 
@@ -1420,7 +1420,7 @@ class Task_proyek extends CI_Controller
             return;
         }
 
-        $isTaskMandiri = ((int)$task->is_mandiri === 1 || (int)$task->id_pemberi === (int)$task->id_penerima);
+        $isTaskMandiri = ((int)$task->is_mandiri === 1 || $this->_isSameAccount($task->id_pemberi, $task->id_penerima));
         if ($isTaskMandiri) {
             if (!$isAtasanPenerima && !$isHrdAdmin && !$isMengetahui) {
                 ajaxReturnDie('error', 'Untuk tugas mandiri / tugas ke diri sendiri, penilaian hanya dapat dilakukan oleh Atasan Langsung, HRD, atau Manajemen.', FALSE);
@@ -1656,7 +1656,7 @@ class Task_proyek extends CI_Controller
             ajaxReturnDie('error', 'Task tidak ditemukan.', FALSE);
             return;
         }
-        if ((int)$task->id_pemberi !== $myId && !$this->_canViewAllTasks($myId)) {
+        if (!$this->_isSameAccount($task->id_pemberi, $myId) && !$this->_canViewAllTasks($myId)) {
             ajaxReturnDie('error', 'Anda tidak memiliki akses untuk menghapus task ini.', FALSE);
             return;
         }
