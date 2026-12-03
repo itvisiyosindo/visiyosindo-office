@@ -140,6 +140,8 @@ class Visilab_jadwal extends CI_Controller
             'created_by' => sessPenggunaId()
         ];
 
+        $oldRow = $id ? $this->Md_visilab_jadwal->getById($id) : null;
+
         if ($id) {
             $this->Md_visilab_jadwal->update($id, $data);
             $resp = ['success' => true, 'id' => $id];
@@ -147,6 +149,36 @@ class Visilab_jadwal extends CI_Controller
             $newId = $this->Md_visilab_jadwal->insert($data);
             $resp = ['success' => true, 'id' => $newId];
         }
+
+        $pelNama = '';
+        if (!empty($data['lokasi_pelanggan_id'])) {
+            $pelRow = $this->db->select('identitas_pelanggan')
+                ->where('id_pelanggan', $data['lokasi_pelanggan_id'])
+                ->get('pelanggan')
+                ->row();
+            if ($pelRow) {
+                $pelNama = $pelRow->identitas_pelanggan;
+            }
+        }
+        $tglRange = $tanggalMulai ? date('d-m-Y', strtotime($tanggalMulai)) : '';
+        if ($tanggalSelesai && $tanggalSelesai !== $tanggalMulai) {
+            $tglRange .= ' s/d ' . date('d-m-Y', strtotime($tanggalSelesai));
+        }
+
+        $this->Md_visilab_personil->notifyAssignedPetugas(
+            $data['teknisi_id'],
+            $data['penguji_id'],
+            [
+                'jenis'     => $data['jenis_jadwal'] ?: 'Jadwal UKES / UPAR',
+                'pelanggan' => $pelNama,
+                'lokasi'    => trim((string) $data['lokasi_alamat']),
+                'jadwal'    => $tglRange,
+                'jam'       => trim((string) $data['jam']),
+                'link'      => base_url('visilab_jadwal'),
+            ],
+            $oldRow && isset($oldRow->teknisi_id) ? $oldRow->teknisi_id : null,
+            $oldRow && isset($oldRow->penguji_id) ? $oldRow->penguji_id : null
+        );
 
         header('Content-Type: application/json');
         echo json_encode($resp);

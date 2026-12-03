@@ -130,10 +130,24 @@ class Pengujian extends CI_Controller
             $data['status']        	= 1;
             $this->appendPetugasPostData($data);
             $this->md_pengujian->add($data);
+            $newUkesId              = $this->db->insert_id();
             
             
             $ambilDataPelanggan	= $this->md_pelanggan->getById($data['id_pelanggan']);
             $namaPelanggan		    = $ambilDataPelanggan[0]->identitas_pelanggan;
+
+            $this->Md_visilab_personil->notifyAssignedPetugas(
+                isset($data['teknisi_id']) ? $data['teknisi_id'] : null,
+                isset($data['penguji_id']) ? $data['penguji_id'] : null,
+                [
+                    'jenis'     => 'Uji Kesesuaian (UKES)',
+                    'kode'      => $kodeFpp,
+                    'pelanggan' => $namaPelanggan . (!empty($data['nama_instansi']) ? ' / ' . $data['nama_instansi'] : ''),
+                    'alat'      => $data['nama_alat'] . (!empty($data['serial_number']) ? ' (SN: ' . $data['serial_number'] . ')' : ''),
+                    'jadwal'    => date('d-m-Y', strtotime($data['jadwal'])) . ' s/d ' . date('d-m-Y', strtotime($data['jadwal_end'])),
+                    'link'      => base_url('pengujian/show/detail/ukes/' . $newUkesId),
+                ]
+            );
 
             //send notif wa 
             $dataWa = [
@@ -205,9 +219,23 @@ class Pengujian extends CI_Controller
             $data['status']        	= 1;
             $this->appendPetugasPostData($data);
             $this->md_pengujian->add($data);
+            $newUparId              = $this->db->insert_id();
             
             $ambilDataPelanggan	= $this->md_pelanggan->getById($data['id_pelanggan']);
             $namaPelanggan		    = $ambilDataPelanggan[0]->identitas_pelanggan;
+
+            $this->Md_visilab_personil->notifyAssignedPetugas(
+                isset($data['teknisi_id']) ? $data['teknisi_id'] : null,
+                isset($data['penguji_id']) ? $data['penguji_id'] : null,
+                [
+                    'jenis'     => 'Uji Paparan (UPAR)',
+                    'kode'      => $kodeFpp,
+                    'pelanggan' => $namaPelanggan . (!empty($data['nama_instansi']) ? ' / ' . $data['nama_instansi'] : ''),
+                    'alat'      => $data['nama_alat'] . (!empty($data['serial_number']) ? ' (SN: ' . $data['serial_number'] . ')' : ''),
+                    'jadwal'    => date('d-m-Y', strtotime($data['jadwal'])) . ' s/d ' . date('d-m-Y', strtotime($data['jadwal_end'])),
+                    'link'      => base_url('pengujian/show/detail/upar/' . $newUparId),
+                ]
+            );
 
             //send notif wa 
             $dataWa = [
@@ -283,6 +311,8 @@ class Pengujian extends CI_Controller
     {
             grantAccessFor('all');
             $id = decrypt($this->input->post('id'));
+            $oldRows = $this->md_pengujian->getById($id);
+            $oldRow  = !empty($oldRows) ? $oldRows[0] : null;
             $data['id_pelanggan']   = $this->input->post('id_pelanggan', TRUE);
             $data['nama_instansi']  = $this->input->post('nama_instansi', TRUE);
             $data['jenis_uji']      = $this->input->post('jenis_uji', TRUE);
@@ -298,6 +328,24 @@ class Pengujian extends CI_Controller
             
            
             $this->md_pengujian->update(['id' => $id], $data);
+
+            $pelRows = $this->md_pelanggan->getById($data['id_pelanggan']);
+            $namaPel = !empty($pelRows) ? $pelRows[0]->identitas_pelanggan : '';
+            $isUpar  = ($oldRow && (int) $oldRow->id_pengujian === 2);
+            $this->Md_visilab_personil->notifyAssignedPetugas(
+                isset($data['teknisi_id']) ? $data['teknisi_id'] : null,
+                isset($data['penguji_id']) ? $data['penguji_id'] : null,
+                [
+                    'jenis'     => $isUpar ? 'Uji Paparan (UPAR)' : 'Uji Kesesuaian (UKES)',
+                    'kode'      => $oldRow ? $oldRow->kode : '',
+                    'pelanggan' => $namaPel . (!empty($data['nama_instansi']) ? ' / ' . $data['nama_instansi'] : ''),
+                    'alat'      => $data['nama_alat'] . (!empty($data['serial_number']) ? ' (SN: ' . $data['serial_number'] . ')' : ''),
+                    'jadwal'    => date('d-m-Y', strtotime($data['jadwal'])) . ' s/d ' . date('d-m-Y', strtotime($data['jadwal_end'])),
+                    'link'      => base_url('pengujian/show/detail/' . ($isUpar ? 'upar' : 'ukes') . '/' . $id),
+                ],
+                $oldRow && isset($oldRow->teknisi_id) ? $oldRow->teknisi_id : null,
+                $oldRow && isset($oldRow->penguji_id) ? $oldRow->penguji_id : null
+            );
 
             /** LOG */
             addLog('Visilab', 'Memperbarui data Ukes "' . $data['serial_number'] . '"');

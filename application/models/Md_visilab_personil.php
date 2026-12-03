@@ -90,4 +90,90 @@ class Md_visilab_personil extends CI_Model
     {
         return $this->db->delete($this->table, ['id' => (int) $id]);
     }
+
+    /**
+     * Kirim notifikasi WhatsApp & Inbox Office ke Teknisi / Penguji yang baru ditugaskan atau diganti.
+     * Jika Teknisi dan Penguji adalah orang yang sama, digabung menjadi 1 pesan agar tidak spam.
+     */
+    public function notifyAssignedPetugas($teknisiId, $pengujiId, $info = [], $oldTeknisiId = null, $oldPengujiId = null)
+    {
+        $newTek = (int) $teknisiId;
+        $newPgj = (int) $pengujiId;
+        $oldTek = (int) $oldTeknisiId;
+        $oldPgj = (int) $oldPengujiId;
+
+        $targets = [];
+        if ($newTek > 0 && $newTek !== $oldTek) {
+            $targets[$newTek][] = 'Teknisi';
+        }
+        if ($newPgj > 0 && $newPgj !== $oldPgj) {
+            $targets[$newPgj][] = 'Penguji';
+        }
+        if (empty($targets)) {
+            return 0;
+        }
+
+        $this->load->helper('whatsapp_helper');
+        if (!function_exists('sendWa') || !function_exists('hostWa')) {
+            return 0;
+        }
+
+        $jenis     = trim((string)($info['jenis'] ?? 'UKES / UPAR'));
+        $kode      = trim((string)($info['kode'] ?? ''));
+        $pelanggan = trim((string)($info['pelanggan'] ?? ''));
+        $alat      = trim((string)($info['alat'] ?? ''));
+        $lokasi    = trim((string)($info['lokasi'] ?? ''));
+        $jadwal    = trim((string)($info['jadwal'] ?? ''));
+        $jam       = trim((string)($info['jam'] ?? ''));
+        $link      = trim((string)($info['link'] ?? base_url('visilab_jadwal')));
+        $pengatur  = trim((string)($info['pengatur'] ?? (function_exists('sessNama') ? sessNama() : '')));
+
+        $sent = 0;
+        foreach ($targets as $uid => $roles) {
+            $user = $this->db->select('pengguna_id, nama, no_hp')
+                ->where('pengguna_id', (int) $uid)
+                ->get('pengguna')
+                ->row();
+            if (!$user || empty(trim((string) $user->no_hp))) {
+                continue;
+            }
+
+            $peran = implode(' & ', $roles);
+            $lines = [
+                '*Notifikasi Penugasan ' . $peran . ' ' . $jenis . '*',
+                '',
+                'Dear _' . $user->nama . '_,',
+                '',
+                'Anda ditugaskan sebagai *' . $peran . '* untuk kegiatan *' . $jenis . '*:',
+            ];
+            if ($kode !== '')      $lines[] = 'Kode : ' . $kode;
+            if ($pelanggan !== '') $lines[] = 'Pelanggan : ' . $pelanggan;
+            if ($alat !== '')      $lines[] = 'Alat : ' . $alat;
+            if ($lokasi !== '')    $lines[] = 'Lokasi : ' . $lokasi;
+            if ($jadwal !== '')    $lines[] = 'Jadwal : ' . $jadwal . ($jam !== '' ? ' (' . $jam . ')' : '');
+            if ($pengatur !== '')  $lines[] = 'Diatur oleh : ' . $pengatur;
+            $lines[] = '';
+            $lines[] = 'Detail: ' . $link;
+            $lines[] = '';
+            $lines[] = 'Terima Kasih.';
+
+            $dataWa = [
+                'devId'       => hostWa('2'),
+                'penerima'    => $user->no_hp,
+                'idPenerima'  => (int) $user->pengguna_id,
+                'inbox_title' => 'Penugasan ' . $peran . ' ' . $jenis,
+                'inbox_link'  => $link,
+                'pesan'       => rawurlencode(implode("\n", $lines)),
+            ];
+
+            try {
+                sendWa($dataWa);
+                $sent++;
+            } catch (\Throwable $e) {
+                log_message('error', 'Gagal kirim notif WA penugasan Visilab ke user ' . $uid . ': ' . $e->getMessage());
+            }
+        }
+
+        return $sent;
+    }
 }
