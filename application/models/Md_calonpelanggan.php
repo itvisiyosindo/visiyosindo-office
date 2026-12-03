@@ -87,10 +87,10 @@ class Md_calonpelanggan extends CI_Model
         $this->db->update('calonpelangganpic', $data);
     }
 
-    function getAllCalonPelanggan()
+    function getAllCalonPelanggan($filterIds = null)
     {
         $this->db->order_by('calonpelanggan.id', 'desc');
-        return $this->datatables
+        $dt = $this->datatables
             ->select('
 				calonpelanggan.id,
                 calonpelanggan.kodecaloncustomer,
@@ -114,8 +114,19 @@ class Md_calonpelanggan extends CI_Model
             ->join('provinsi', 'calonpelanggan.provinsi = provinsi.kode', 'left')
             ->join('kota', 'calonpelanggan.kota = kota.id', 'left')
             ->where('calonpelanggan.statuscaloncustomer', 1)
-            ->where('calonpelanggan.deleted', 0)
-            ->generate();
+            ->where('calonpelanggan.deleted', 0);
+
+        if (!empty($filterIds)) {
+            $idArr = is_array($filterIds) ? $filterIds : explode(',', (string)$filterIds);
+            $cleanIds = array_values(array_unique(array_filter(array_map('intval', $idArr), function ($v) {
+                return $v > 0;
+            })));
+            if (!empty($cleanIds)) {
+                $dt->where_in('calonpelanggan.id', $cleanIds);
+            }
+        }
+
+        return $dt->generate();
     }
     function getAllCalonPelangganByPenggunaID($pengguna_id)
     {

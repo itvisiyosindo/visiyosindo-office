@@ -356,7 +356,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         '<td class="font-weight-bold text-dark">' + safeName + badgeAlasan + subInfo + '</td>' +
                         '<td class="text-center"><span class="badge badge-danger px-2 py-1">' + r.jumlah + ' Data</span></td>' +
                         '<td class="text-center text-nowrap">' +
-                            '<button type="button" class="btn btn-xs btn-outline-primary btn-filter-duplikat mr-1" data-nama="' + attrName + '" data-search="' + attrSearch + '" title="Lihat di tabel"><i class="fas fa-search"></i> Cari</button>' +
+                            '<button type="button" class="btn btn-xs btn-outline-primary btn-filter-duplikat mr-1" data-nama="' + attrName + '" data-search="' + attrSearch + '" data-ids="' + idsStr + '" data-jumlah="' + r.jumlah + '" title="Lihat di tabel"><i class="fas fa-search"></i> Cari</button>' +
                             '<button type="button" class="btn btn-xs btn-danger btn-merge-duplikat" data-nama="' + attrName + '" data-search="' + attrSearch + '" data-ids="' + idsStr + '" data-jumlah="' + r.jumlah + '" title="Gabungkan menjadi 1 data & satukan kontak PIC"><i class="fas fa-object-group"></i> Gabung</button>' +
                         '</td>' +
                         '</tr>';
@@ -373,12 +373,45 @@ document.addEventListener('DOMContentLoaded', function() {
 
     loadDuplikatList();
 
-    // Klik tombol cari / baris duplikat langsung memfilter DataTables di bawah
+    window.filterDuplikatIds = '';
+
+    function clearDuplikatFilter(redraw) {
+        window.filterDuplikatIds = '';
+        $('#duplikat-filter-bar').addClass('d-none');
+        if (redraw && typeof table !== 'undefined') {
+            table.draw();
+        }
+    }
+
+    $(document).on('click', '#btn-clear-duplikat-filter', function() {
+        clearDuplikatFilter(true);
+    });
+
+    // Hapus filter ID grup otomatis jika user mengetik pencarian manual di DataTables
+    $(document).on('input', '#kt_table_1_filter input', function() {
+        if (window.filterDuplikatIds) {
+            clearDuplikatFilter(false);
+        }
+    });
+
+    // Klik tombol cari / baris duplikat langsung memfilter tepat sesuai ID baris dalam grup duplikat
     $(document).on('click', '.cp-duplikat-item, .btn-filter-duplikat', function(e) {
         if ($(e.target).closest('.btn-merge-duplikat').length) return;
-        var keyword = $(this).data('search') || $(this).data('nama');
-        if (keyword && typeof table !== 'undefined') {
-            table.search(keyword).draw();
+        e.stopPropagation();
+        var el = $(this);
+        var ids = (el.attr('data-ids') || '').trim();
+        var nama = el.attr('data-nama') || '';
+        var keyword = el.attr('data-search') || nama;
+        if (typeof table !== 'undefined') {
+            if (ids) {
+                window.filterDuplikatIds = ids;
+                $('#duplikat-filter-label').text(nama);
+                $('#duplikat-filter-bar').removeClass('d-none');
+                table.search('').draw();
+            } else if (keyword) {
+                clearDuplikatFilter(false);
+                table.search(keyword).draw();
+            }
             $('html, body').animate({
                 scrollTop: $('#kt_table_1').offset().top - 120
             }, 400);
@@ -389,15 +422,16 @@ document.addEventListener('DOMContentLoaded', function() {
     $(document).on('click', '.btn-merge-duplikat', function(e) {
         e.stopPropagation();
         var btn = $(this);
-        var nama = btn.data('nama');
-        var searchKw = btn.data('search') || nama;
-        var ids = btn.data('ids') || '';
-        var jumlah = btn.data('jumlah');
+        var nama = btn.attr('data-nama') || '';
+        var searchKw = btn.attr('data-search') || nama;
+        var ids = btn.attr('data-ids') || '';
+        var jumlah = btn.attr('data-jumlah') || '';
 
         var doMerge = function() {
             btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i>');
             $.post('<?= site_url('calonpelanggan/mergeduplikat') ?>', { ids: ids, nama: nama }, function(res) {
                 if (res && res.status === 'success') {
+                    clearDuplikatFilter(false);
                     updateKpiStats(res.stats);
                     loadDuplikatList();
                     if (typeof table !== 'undefined') {
@@ -496,6 +530,10 @@ document.addEventListener('DOMContentLoaded', function() {
 		</div>
 		<br>
 		<div class="card-body">
+			<div id="duplikat-filter-bar" class="alert alert-info py-2 px-3 mb-3 d-none d-flex align-items-center justify-content-between">
+				<span><i class="fas fa-filter mr-1"></i> Menampilkan data grup duplikat: <strong id="duplikat-filter-label"></strong></span>
+				<button type="button" id="btn-clear-duplikat-filter" class="btn btn-xs btn-outline-secondary"><i class="fas fa-times mr-1"></i> Tampilkan Semua</button>
+			</div>
 			<div class="table-responsive">
 				<table class="table table-striped table-sm table-bordered table-hover" id="kt_table_1">
 					<thead>
@@ -1090,6 +1128,7 @@ document.addEventListener('DOMContentLoaded', function() {
 						type: 'POST',
 						data: function(e) {
 							e.tahun = $('#tahun').val()
+							e.filter_ids = window.filterDuplikatIds || ''
 							e.csrf_token = token
 						}
 					},

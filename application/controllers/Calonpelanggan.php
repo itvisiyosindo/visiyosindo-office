@@ -536,7 +536,8 @@ class calonpelanggan extends CI_Controller
     {
         grantAccessFor('all');
         $pengguna_id = sessPenggunaId();
-        $dt    = $this->Md_calonpelanggan->getAllCalonPelanggan($pengguna_id);
+        $filterIds = $this->input->post('filter_ids');
+        $dt    = $this->Md_calonpelanggan->getAllCalonPelanggan($filterIds);
         $start = $this->input->post('start');
         $data  = array();
         $index = 1;
