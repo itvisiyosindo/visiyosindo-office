@@ -8,21 +8,21 @@ defined('BASEPATH') or exit('No direct script access allowed');
 class Md_kpi_leaderboard extends CI_Model
 {
     /**
-     * Matriks bobot pilar KPI per divisi (Task Proyek & Laporan Mingguan disatukan; total 100% per divisi; 0.00 = tidak dinilai / merah).
+     * Matriks bobot pilar KPI per divisi (Task Proyek & Laporan Mingguan terpisah; total 100% per divisi; 0.00 = tidak dinilai / merah).
      */
     public function getDivisionWeightMatrix()
     {
         return [
-            'Akunting'  => ['task_lap' => 0.55, 'pk' => 0.10, 'abs' => 0.10, 'sp' => 0.05, 'eval' => 0.20],
-            'Warehouse' => ['task_lap' => 0.50, 'pk' => 0.10, 'abs' => 0.20, 'sp' => 0.05, 'eval' => 0.15],
-            'Visilab'   => ['task_lap' => 0.40, 'pk' => 0.15, 'abs' => 0.10, 'sp' => 0.05, 'eval' => 0.30],
-            'Teknisi'   => ['task_lap' => 0.35, 'pk' => 0.35, 'abs' => 0.10, 'sp' => 0.05, 'eval' => 0.15],
-            'Support'   => ['task_lap' => 0.40, 'pk' => 0.20, 'abs' => 0.10, 'sp' => 0.05, 'eval' => 0.25],
-            'SGM'       => ['task_lap' => 0.45, 'pk' => 0.15, 'abs' => 0.10, 'sp' => 0.05, 'eval' => 0.25],
-            'Marketing' => ['task_lap' => 0.45, 'pk' => 0.20, 'abs' => 0.10, 'sp' => 0.05, 'eval' => 0.20],
-            'HRGA'      => ['task_lap' => 0.55, 'pk' => 0.00, 'abs' => 0.15, 'sp' => 0.05, 'eval' => 0.25],
-            'Helper'    => ['task_lap' => 0.50, 'pk' => 0.10, 'abs' => 0.20, 'sp' => 0.05, 'eval' => 0.15],
-            'Security'  => ['task_lap' => 0.00, 'pk' => 0.00, 'abs' => 0.50, 'sp' => 0.05, 'eval' => 0.45],
+            'Akunting'  => ['task' => 0.20,  'lap' => 0.25,  'pk' => 0.05, 'abs' => 0.05, 'sp' => 0.05, 'eval' => 0.40],
+            'Warehouse' => ['task' => 0.25,  'lap' => 0.25,  'pk' => 0.10, 'abs' => 0.20, 'sp' => 0.05, 'eval' => 0.15],
+            'Visilab'   => ['task' => 0.15,  'lap' => 0.35,  'pk' => 0.10, 'abs' => 0.05, 'sp' => 0.05, 'eval' => 0.25],
+            'Teknisi'   => ['task' => 0.15,  'lap' => 0.35,  'pk' => 0.10, 'abs' => 0.05, 'sp' => 0.05, 'eval' => 0.25],
+            'Support'   => ['task' => 0.18,  'lap' => 0.25,  'pk' => 0.07, 'abs' => 0.05, 'sp' => 0.05, 'eval' => 0.40],
+            'SGM'       => ['task' => 0.225, 'lap' => 0.225, 'pk' => 0.15, 'abs' => 0.10, 'sp' => 0.05, 'eval' => 0.25],
+            'Marketing' => ['task' => 0.225, 'lap' => 0.225, 'pk' => 0.20, 'abs' => 0.10, 'sp' => 0.05, 'eval' => 0.20],
+            'HRGA'      => ['task' => 0.275, 'lap' => 0.275, 'pk' => 0.00, 'abs' => 0.15, 'sp' => 0.05, 'eval' => 0.25],
+            'Helper'    => ['task' => 0.50,  'lap' => 0.00,  'pk' => 0.10, 'abs' => 0.20, 'sp' => 0.05, 'eval' => 0.15],
+            'Security'  => ['task' => 0.00,  'lap' => 0.00,  'pk' => 0.00, 'abs' => 0.50, 'sp' => 0.05, 'eval' => 0.45],
         ];
     }
 
@@ -1339,9 +1339,13 @@ class Md_kpi_leaderboard extends CI_Model
             $w          = $divProfile['weights'];
             unset($lb->_divProfile);
 
-            $useTaskLap      = ($w['task_lap'] > 0);
-            $useTask         = $useTaskLap;
-            $useLap          = ($useTaskLap && $divKey !== 'Helper');
+            $wTask           = (float)($w['task'] ?? 0.0);
+            $wLap            = (float)($w['lap']  ?? 0.0);
+            $wTaskLap        = round($wTask + $wLap, 4);
+            $w['task_lap']   = $wTaskLap;
+            $useTask         = ($wTask > 0);
+            $useLap          = ($wLap > 0);
+            $useTaskLap      = ($wTaskLap > 0);
             $usePk           = ($w['pk'] > 0 && !empty($pkSessionsList));
             $useAbs          = ($w['abs'] > 0);
             $useSp           = ($w['sp'] > 0);
@@ -1444,12 +1448,10 @@ class Md_kpi_leaderboard extends CI_Model
                 }
             }
 
-            // Gabungkan Pilar Task & Laporan (Helper = 100% Task; divisi lain = 50% Task + 50% Laporan/Sales, komponen kosong dihitung 0)
+            // Ringkasan gabungan berbobot Task & Laporan (untuk kolom ringkas & ekspor; komponen kosong dihitung 0)
             $hasTaskLap = ($useTaskLap && ($hasTask || $hasLap));
-            if ($useTaskLap && !$useLap) {
-                $skorTaskLap = $hasTask ? $skorTask : 0.0;
-            } elseif ($useTaskLap) {
-                $skorTaskLap = round((($hasTask ? $skorTask : 0.0) + ($hasLap ? $skorLap : 0.0)) / 2, 1);
+            if ($useTaskLap) {
+                $skorTaskLap = round(((($hasTask ? (float)$skorTask : 0.0) * $wTask) + (($hasLap ? (float)$skorLap : 0.0) * $wLap)) / $wTaskLap, 1);
             } else {
                 $skorTaskLap = null;
             }
@@ -1518,8 +1520,11 @@ class Md_kpi_leaderboard extends CI_Model
 
             // --- AGREGASI SKOR DASAR BERBOBOT DIVISI (NORMALISASI PILAR AKTIF = 100%) ---
             $pillarDefs = [];
-            if ($useTaskLap) {
-                $pillarDefs[] = ['active' => true,     'score' => (float)$skorTaskLap, 'weight' => $w['task_lap'], 'label' => 'Task&Lap'];
+            if ($useTask) {
+                $pillarDefs[] = ['active' => true,     'score' => ($hasTask ? (float)$skorTask : 0.0), 'weight' => $wTask,      'label' => 'Task'];
+            }
+            if ($useLap) {
+                $pillarDefs[] = ['active' => true,     'score' => ($hasLap ? (float)$skorLap : 0.0),   'weight' => $wLap,       'label' => 'Lap'];
             }
             if ($usePk && $pkEligCnt > 0) {
                 $pillarDefs[] = ['active' => true,     'score' => (float)$skorPk,      'weight' => $w['pk'],       'label' => 'PK'];
@@ -1546,7 +1551,9 @@ class Md_kpi_leaderboard extends CI_Model
                 foreach ($pillarDefs as $pd) {
                     if (!$pd['active']) continue;
                     $baseScore += $pd['score'] * ($pd['weight'] / $weightSum);
-                    $parts[]    = round($pd['weight'] * 100) . '% ' . $pd['label'];
+                    $wPctVal    = round($pd['weight'] * 100, 1);
+                    $wPctStr    = (fmod($wPctVal, 1.0) == 0.0) ? (string)(int)$wPctVal : (string)$wPctVal;
+                    $parts[]    = $wPctStr . '% ' . $pd['label'];
                 }
                 $skorFormula = round($baseScore, 1);
                 $statusNilai = ($useEval && $evalExistsInPeriod && !$hasEval) ? 'parsial_no_eval' : 'lengkap';

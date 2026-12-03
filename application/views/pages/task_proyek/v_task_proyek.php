@@ -3204,7 +3204,13 @@ $namaBulanList = [
                                             <td class="align-middle">
                                                 <?php
                                                     $wDiv = isset($lb->bobot_divisi) && is_array($lb->bobot_divisi) ? $lb->bobot_divisi : [];
-                                                    $wTaskLapPct = isset($wDiv['task_lap']) ? (int)round($wDiv['task_lap'] * 100) : 0;
+                                                    $fmtW = function ($v) {
+                                                        $p = round(((float)$v) * 100, 1);
+                                                        return (fmod($p, 1.0) == 0.0) ? (string)(int)$p : (string)$p;
+                                                    };
+                                                    $wTaskPct    = $fmtW($wDiv['task'] ?? 0);
+                                                    $wLapPct     = $fmtW($wDiv['lap']  ?? 0);
+                                                    $wTaskLapPct = $fmtW($wDiv['task_lap'] ?? (((float)($wDiv['task'] ?? 0)) + ((float)($wDiv['lap'] ?? 0))));
                                                     $wPkPct      = isset($wDiv['pk'])       ? (int)round($wDiv['pk']       * 100) : 0;
                                                     $wAbsPct     = isset($wDiv['abs'])      ? (int)round($wDiv['abs']      * 100) : 0;
                                                     $wSpPct      = isset($wDiv['sp'])       ? (int)round($wDiv['sp']       * 100) : 5;
@@ -3236,23 +3242,22 @@ $namaBulanList = [
                                                                     ? ($selesai . '+' . $delDone . ' beri')
                                                                     : ($selesai > 0 ? (string)$selesai : ($delDone . ' beri'));
                                                             ?>
-                                                            <i class="fas fa-star text-warning"></i> <?= number_format($lb->skor_task, 1) ?> (<?= $taskCountLabel ?>)
+                                                            <i class="fas fa-star text-warning"></i> <?= number_format($lb->skor_task, 1) ?> (<?= $taskCountLabel ?>) <strong><?= $wTaskPct ?>%</strong>
                                                         <?php else: ?>
-                                                            Task: 0
+                                                            Task: 0 (<strong><?= $wTaskPct ?>%</strong>)
                                                         <?php endif; ?>
                                                         <?php if (empty($lb->is_exempt_lap)): ?>
                                                             &bull;
                                                             <?php if (($lb->lap_mode ?? '') === 'sales'): ?>
-                                                                <span class="text-info font-weight-bold" title="Pencapaian Target Penjualan Marketing">Sales: <?= number_format((float)$lb->skor_lap, 1) ?>%</span>
+                                                                <span class="text-info font-weight-bold" title="Pencapaian Target Penjualan Marketing">Sales: <?= number_format((float)$lb->skor_lap, 1) ?>%</span> <strong><?= $wLapPct ?>%</strong>
                                                             <?php elseif (($lb->lap_mode ?? '') === 'pending_grade'): ?>
-                                                                <span class="text-warning font-weight-bold" title="Sudah melapor rutin, menunggu nilai dari penilai">Lap: <?= number_format((float)$lb->skor_lap, 1) ?>*</span>
+                                                                <span class="text-warning font-weight-bold" title="Sudah melapor rutin, menunggu nilai dari penilai">Lap: <?= number_format((float)$lb->skor_lap, 1) ?>*</span> <strong><?= $wLapPct ?>%</strong>
                                                             <?php elseif ($lb->skor_lap !== null): ?>
-                                                                Lap: <?= number_format((float)$lb->skor_lap, 1) ?>
+                                                                Lap: <?= number_format((float)$lb->skor_lap, 1) ?> <strong><?= $wLapPct ?>%</strong>
                                                             <?php else: ?>
-                                                                Lap: 0
+                                                                Lap: 0 (<strong><?= $wLapPct ?>%</strong>)
                                                             <?php endif; ?>
                                                         <?php endif; ?>
-                                                        &bull; <strong><?= $wTaskLapPct ?>%</strong>
                                                     </div>
                                                     <?php if ((int)($lb->task_overdue_active ?? 0) > 0 || (int)($lb->task_unverified ?? 0) > 0): ?>
                                                         <div class="mt-1" style="font-size: 9px;">
@@ -4150,7 +4155,8 @@ $namaBulanList = [
                                 <thead class="bg-light text-dark font-weight-bold">
                                     <tr>
                                         <th class="text-left">Divisi</th>
-                                        <th>Task &amp; Laporan</th>
+                                        <th>Task</th>
+                                        <th>Laporan</th>
                                         <th>Product Knowledge</th>
                                         <th>Absensi</th>
                                         <th>SP</th>
@@ -4161,13 +4167,14 @@ $namaBulanList = [
                                     <?php foreach (($divisionWeightMatrix ?? []) as $dName => $dw): if ($dName === 'Security') continue; ?>
                                     <tr>
                                         <td class="text-left font-weight-bold"><?= htmlspecialchars($dName) ?></td>
-                                        <?php foreach (['task_lap', 'pk', 'abs', 'sp', 'eval'] as $kCol):
-                                            $pctVal = isset($dw[$kCol]) ? (int)round($dw[$kCol] * 100) : 0;
+                                        <?php foreach (['task', 'lap', 'pk', 'abs', 'sp', 'eval'] as $kCol):
+                                            $pctRaw = isset($dw[$kCol]) ? round(((float)$dw[$kCol]) * 100, 1) : 0.0;
+                                            $pctStr = (fmod($pctRaw, 1.0) == 0.0) ? (string)(int)$pctRaw : (string)$pctRaw;
                                         ?>
-                                            <?php if ($pctVal <= 0): ?>
+                                            <?php if ($pctRaw <= 0): ?>
                                                 <td style="background: #fee2e2; color: #b91c1c; font-weight: 600;">&mdash;</td>
                                             <?php else: ?>
-                                                <td><strong><?= $pctVal ?>%</strong></td>
+                                                <td><strong><?= $pctStr ?>%</strong></td>
                                             <?php endif; ?>
                                         <?php endforeach; ?>
                                     </tr>
@@ -4176,7 +4183,7 @@ $namaBulanList = [
                             </table>
                         </div>
                         <div class="small text-muted">
-                            <strong>Catatan:</strong> Bobot <strong>Task Proyek &amp; Laporan Mingguan</strong> disatukan menjadi 1 pilar (rata-rata keduanya bila keduanya tersedia, atau menggunakan komponen yang ada). Sel merah (&mdash;) tidak dinilai pada divisi tersebut. Divisi <strong>Support</strong> mencakup Aplicant, IT, CRO, Digital Marketing (Febi), Content Creator (Aqsa), dan Regulatory.
+                            <strong>Catatan:</strong> Pilar <strong>Task Proyek</strong> dan <strong>Laporan Mingguan</strong> masing-masing memiliki bobot terpisah per divisi (total 100%). Sel merah (&mdash;) tidak dinilai pada divisi tersebut. Divisi <strong>Support</strong> mencakup Aplicant, IT, CRO, Digital Marketing (Febi), Content Creator (Aqsa), dan Regulatory.
                         </div>
                     </div>
                 </div>
@@ -4458,10 +4465,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 + '</div></div>'
                 + '<div class="text-right"><span class="h4 font-weight-bold text-primary mb-0">' + (d.skor_akhir != null ? Number(d.skor_akhir).toFixed(1) : '-') + '</span> <span class="badge badge-dark ml-1">Grade ' + escKpi(d.grade || '-') + '</span></div></div>'
                 + '<table class="table table-sm table-bordered bg-white mb-0"><tbody>'
-                + '<tr><td style="width:28%;" class="font-weight-bold">Task Proyek<br><small class="text-muted">Bagian pilar ' + Math.round((w.task_lap || 0) * 100) + '%</small></td>'
+                + '<tr><td style="width:28%;" class="font-weight-bold">Task Proyek<br><small class="text-muted">Bobot ' + Number(((w.task || 0) * 100).toFixed(1)) + '%</small></td>'
                 + '<td>Skor: <strong>' + (t.skor != null ? Number(t.skor).toFixed(1) : '0.0') + '</strong> &bull; Kualitas 50%: <strong>&#9733;' + (t.qual_star || 0) + ' (' + (t.qual_pct || 0) + '%)</strong> &bull; Beban 50%: <strong>' + (t.eff_credits || 0) + '/' + (t.target_cr || 1) + ' kredit (' + (t.load_pct || 0) + '%)</strong>'
                 + '<div class="small text-muted">Eksekusi: ' + (t.own_done || 0) + ' task (' + (t.own_credits || 0) + ' kr) &bull; Delegasi tuntas: ' + (t.del_done || 0) + ' task (' + (t.del_credits || 0) + ' kr)</div>' + taskAlerts + '</td></tr>'
-                + '<tr><td class="font-weight-bold">Laporan / Sales</td><td>Skor: <strong>' + (l.skor != null ? Number(l.skor).toFixed(1) : '-') + '</strong><br>' + lapDesc + '</td></tr>'
+                + '<tr><td class="font-weight-bold">Laporan / Sales<br><small class="text-muted">Bobot ' + Number(((w.lap || 0) * 100).toFixed(1)) + '%</small></td><td>Skor: <strong>' + (l.skor != null ? Number(l.skor).toFixed(1) : '-') + '</strong><br>' + lapDesc + '</td></tr>'
                 + '<tr><td class="font-weight-bold">Product Knowledge<br><small class="text-muted">Bobot ' + Math.round((w.pk || 0) * 100) + '%</small></td>'
                 + '<td>' + (pk.exempt ? '<span class="text-muted">Tidak dinilai untuk divisi ini.</span>' : ('Skor: <strong>' + (pk.skor != null ? Number(pk.skor).toFixed(1) : '-') + '</strong> &bull; Partisipasi 30%: <strong>' + (pk.taken || 0) + '/' + (pk.eligible || 0) + ' sesi (' + (pk.part_pct || 0) + '%)</strong> &bull; Nilai 70%: <strong>' + (pk.avg_raw != null ? pk.avg_raw : '-') + '</strong>')) + '</td></tr>'
                 + '<tr><td class="font-weight-bold">Absensi<br><small class="text-muted">Bobot ' + Math.round((w.abs || 0) * 100) + '%</small></td>'
