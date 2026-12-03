@@ -5130,6 +5130,10 @@ class Surat_part_two extends CI_Controller
 
     $zip->close();
 
+    while (ob_get_level() > 0) {
+      @ob_end_clean();
+    }
+
     $downloadName = 'Rekap_Surat_' . $year . ($jenis !== 'all' ? '_' . $jenis : '') . '.zip';
     header('Content-Type: application/zip');
     header('Content-Disposition: attachment; filename="' . $downloadName . '"');
