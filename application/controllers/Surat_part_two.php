@@ -461,6 +461,17 @@ class Surat_part_two extends CI_Controller
       addLog('Pengajuan Surat Izin Meninggalkan Pekerjaan', 'Permintaan Surat Izin Meninggalkan Pekerjaan');
       ajaxReturnDie('success', 'Surat Izin Meninggalkan Pekerjaan Berhasil Diajukan');
     } else if ($param == "addCuti") {
+      // Validasi kuota cuti (maks 2 orang/hari dari divisi berbeda)
+      $tgl_awal_db  = date_db_format($this->input->post('tgl_awal', TRUE));
+      $tgl_akhir_db = date_db_format($this->input->post('tgl_akhir', TRUE));
+      $pengajuInfo  = $this->md_pengguna->getById(sessPenggunaId());
+      $id_divisi    = !empty($pengajuInfo[0]->id_divisi) ? $pengajuInfo[0]->id_divisi : null;
+
+      $cekKuota = $this->md_surat_part_two->checkCutiQuotaAndDivision($tgl_awal_db, $tgl_akhir_db, $id_divisi);
+      if (!$cekKuota['valid']) {
+        ajaxReturnDie('error', $cekKuota['message']);
+      }
+
       //menambah pengajuan Surat Izin Meninggalkan Pekerjaan
       $this->md_surat_part_two->reset_increment("surat_cuti_tahunan");
       $idFpp = $this->md_surat_part_two->getCutiKodeId();

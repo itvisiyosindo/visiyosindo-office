@@ -243,6 +243,59 @@ class Md_surat_part_two extends CI_Model
 		return $this->db->get()->result();
 	}
 
+	/**
+	 * Cek kuota cuti tahunan per hari (maks 2 orang/hari dari divisi berbeda).
+	 *
+	 * @param string $tgl_awal  Format Y-m-d
+	 * @param string $tgl_akhir Format Y-m-d
+	 * @param int|string|null $id_divisi
+	 * @return array ['valid' => bool, 'message' => string]
+	 */
+	function checkCutiQuotaAndDivision($tgl_awal, $tgl_akhir, $id_divisi = null)
+	{
+		$this->db->select('c.tgl_awal, c.tgl_akhir, p.nama, p.id_divisi');
+		$this->db->from('surat_cuti_tahunan c');
+		$this->db->join('pengguna p', 'c.id_pengaju = p.pengguna_id', 'left');
+		$this->db->where('c.status !=', 5);
+		$this->db->where('c.jenis', 3);
+		$this->db->where('c.tgl_awal <=', $tgl_akhir);
+		$this->db->where('c.tgl_akhir >=', $tgl_awal);
+		$existing = $this->db->get()->result();
+
+		$start = strtotime($tgl_awal);
+		$end   = strtotime($tgl_akhir);
+		if (!$start || !$end || $start > $end) {
+			return ['valid' => false, 'message' => 'Rentang tanggal cuti tidak valid.'];
+		}
+
+		for ($ts = $start; $ts <= $end; $ts += 86400) {
+			$dayStr   = date('Y-m-d', $ts);
+			$dayLabel = date('d/m/Y', $ts);
+			$count    = 0;
+
+			foreach ($existing as $row) {
+				if ($dayStr >= $row->tgl_awal && $dayStr <= $row->tgl_akhir) {
+					$count++;
+					if (!empty($id_divisi) && (string)$row->id_divisi === (string)$id_divisi) {
+						return [
+							'valid'   => false,
+							'message' => "Pengajuan ditolak: pada tanggal {$dayLabel} sudah ada rekan dari divisi yang sama ({$row->nama}) yang mengajukan cuti."
+						];
+					}
+				}
+			}
+
+			if ($count >= 2) {
+				return [
+					'valid'   => false,
+					'message' => "Pengajuan ditolak: kuota cuti pada tanggal {$dayLabel} sudah penuh (maksimal 2 orang per hari)."
+				];
+			}
+		}
+
+		return ['valid' => true, 'message' => ''];
+	}
+
 
 
 
