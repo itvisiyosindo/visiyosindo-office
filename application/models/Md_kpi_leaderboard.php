@@ -15,8 +15,8 @@ class Md_kpi_leaderboard extends CI_Model
         return [
             'Akunting'  => ['task' => 0.20,  'lap' => 0.25,  'pk' => 0.05, 'abs' => 0.05, 'sp' => 0.05, 'eval' => 0.40],
             'Warehouse' => ['task' => 0.25,  'lap' => 0.25,  'pk' => 0.10, 'abs' => 0.20, 'sp' => 0.05, 'eval' => 0.15],
-            'Visilab'   => ['task' => 0.15,  'lap' => 0.35,  'pk' => 0.10, 'abs' => 0.05, 'sp' => 0.05, 'eval' => 0.25],
-            'Teknisi'   => ['task' => 0.15,  'lap' => 0.35,  'pk' => 0.10, 'abs' => 0.05, 'sp' => 0.05, 'eval' => 0.25],
+            'Visilab'   => ['task' => 0.20,  'lap' => 0.35,  'pk' => 0.10, 'abs' => 0.05, 'sp' => 0.05, 'eval' => 0.25],
+            'Teknisi'   => ['task' => 0.20,  'lap' => 0.35,  'pk' => 0.10, 'abs' => 0.05, 'sp' => 0.05, 'eval' => 0.25],
             'Support'   => ['task' => 0.18,  'lap' => 0.25,  'pk' => 0.07, 'abs' => 0.05, 'sp' => 0.05, 'eval' => 0.40],
             'SGM'       => ['task' => 0.225, 'lap' => 0.225, 'pk' => 0.15, 'abs' => 0.10, 'sp' => 0.05, 'eval' => 0.25],
             'Marketing' => ['task' => 0.225, 'lap' => 0.225, 'pk' => 0.20, 'abs' => 0.10, 'sp' => 0.05, 'eval' => 0.20],
