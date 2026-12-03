@@ -155,13 +155,23 @@
 					<div class="small text-muted mt-1"><i class="fas fa-check-circle text-success"></i> Realisasi Terdata</div>
 				</div>
 			</div>
+			<?php
+				if (!function_exists('sm_pct_color')) {
+					function sm_pct_color($pct) {
+						$p = max(0, min(100, (float)$pct));
+						$hue = (int)round(($p / 100) * 120); // 0=merah, 60=kuning, 120=hijau
+						return "hsl({$hue}, 78%, 38%)";
+					}
+				}
+				$summaryPctColor = sm_pct_color($sm_summary['persentase']);
+			?>
 			<div class="col-md-3 col-sm-6 mb-2">
-				<div class="stat-card-sm" style="border-left: 4px solid #f59e0b;">
+				<div class="stat-card-sm" style="border-left: 4px solid <?= $summaryPctColor ?>;">
 					<div class="text-muted small font-weight-bold text-uppercase">Persentase Realisasi</div>
-					<div class="h3 font-weight-bold text-warning mb-0 mt-1"><?= $sm_summary['persentase'] ?>%</div>
+					<div class="h3 font-weight-bold mb-0 mt-1" style="color: <?= $summaryPctColor ?>;"><?= $sm_summary['persentase'] ?>%</div>
 					<div class="small text-muted mt-1">
 						<div class="progress mt-1" style="height: 6px;">
-							<div class="progress-bar bg-warning" role="progressbar" style="width: <?= $sm_summary['persentase'] ?>%"></div>
+							<div class="progress-bar" role="progressbar" style="width: <?= $sm_summary['persentase'] ?>%; background-color: <?= $summaryPctColor ?>;"></div>
 						</div>
 					</div>
 				</div>
@@ -285,12 +295,13 @@
 											<span class="font-weight-bold text-dark small text-truncate" title="<?= htmlspecialchars($dName) ?>">
 												<?= htmlspecialchars($dName) ?>
 											</span>
-											<span class="badge <?= $dp['pct'] >= 100 ? 'badge-success' : ($dp['pct'] > 0 ? 'badge-warning' : 'badge-secondary') ?> font-weight-bold" style="font-size: 10px;">
+											<?php $dpColor = sm_pct_color($dp['pct']); ?>
+											<span class="badge font-weight-bold text-white" style="font-size: 10px; background-color: <?= $dpColor ?>;">
 												<?= $dp['pct'] ?>%
 											</span>
 										</div>
 										<div class="progress" style="height: 5px;">
-											<div class="progress-bar <?= $dp['pct'] >= 100 ? 'bg-success' : 'bg-primary' ?>" role="progressbar" style="width: <?= $dp['pct'] ?>%;"></div>
+											<div class="progress-bar" role="progressbar" style="width: <?= $dp['pct'] ?>%; background-color: <?= $dpColor ?>;"></div>
 										</div>
 										<div class="d-flex justify-content-between align-items-center mt-1">
 											<span class="text-muted" style="font-size: 10px;"><?= $dp['filled'] ?> dari <?= $dp['total'] ?> terisi</span>
@@ -559,7 +570,16 @@
 										</td>
 										<td class="text-center" id="keterangan-<?= htmlspecialchars($row['id']) ?>">
 											<?php if (!empty($row['keterangan'])): ?>
-												<span class="badge badge-success px-2 py-1 font-weight-bold" style="font-size: 11px; white-space: pre-line; text-align: left; word-break: break-word;">
+												<?php
+													$ketBadgeStyle = 'font-size: 11px; white-space: pre-line; text-align: left; word-break: break-word;';
+													$ketBadgeClass = 'badge badge-success px-2 py-1 font-weight-bold';
+													if (preg_match('/(\d+(?:[.,]\d+)?)\s*%/', $row['keterangan'], $pctMatch)) {
+														$pctVal = (float)str_replace(',', '.', $pctMatch[1]);
+														$ketBadgeClass = 'badge px-2 py-1 font-weight-bold text-white';
+														$ketBadgeStyle .= ' background-color: ' . sm_pct_color($pctVal) . ';';
+													}
+												?>
+												<span class="<?= $ketBadgeClass ?>" style="<?= $ketBadgeStyle ?>">
 													<?= htmlspecialchars($row['keterangan']) ?>
 												</span>
 											<?php else: ?>
