@@ -300,7 +300,16 @@
 
 				<td>Customer Name </td>
 
-				<td>:&nbsp;&nbsp;<input id='csname' type="text" placeholder='Klik Untuk Memasukkan Customer Name' required></td>
+				<td>
+					<div style="display:flex; align-items:center; gap:6px;">
+						<span>:</span>
+						<div style="flex:1; max-width:97%;">
+							<select id="csname" class="form-control select2-calon-pelanggan" style="width:100%;" required>
+								<option value="">-- Cari &amp; Pilih Instansi / Calon Pelanggan --</option>
+							</select>
+						</div>
+					</div>
+				</td>
 
 			</tr>
 
@@ -545,7 +554,10 @@
 
 							</td>
 
-							<td><input type="text" id="<?= 'deskripsi_' . $x ?>" Style="width:100%" required></td>
+							<td style="min-width:260px;">
+								<select id="<?= 'deskripsi_' . $x ?>" class="form-control select2-pricelist-unit" data-row="<?= $x ?>" style="width:100%;"></select>
+								<input type="text" id="<?= 'deskripsi_manual_' . $x ?>" class="form-control mt-1" placeholder="Ketik nama unit manual..." style="display:none; width:100%; border:1px solid #ced4da; padding:4px 8px;">
+							</td>
 
 							<td><input type="number" id="<?= 'quali_' . $x ?>" Style="width:100%; text-align:right" required></td>
 
@@ -947,9 +959,92 @@
 
 
 
+	const PRICELIST_ITEMS = <?= json_encode($list_pricelist ?? []) ?>;
+
+	function buildPricelistSelect2Data(items) {
+		var swasta = [];
+		var gov = [];
+		(items || []).forEach(function(item) {
+			var label = (item.merk ? '[' + item.merk + '] ' : '') + item.nama;
+			var opt = {
+				id: 'pl_' + item.id,
+				text: label,
+				nama: item.nama,
+				harga: parseFloat(item.harga) || 0,
+				jenis: parseInt(item.jenis, 10)
+			};
+			if (opt.jenis === 1) {
+				swasta.push(opt);
+			} else if (opt.jenis === 2) {
+				gov.push(opt);
+			}
+		});
+		var data = [
+			{ id: '', text: '' },
+			{ id: '__LAINNYA__', text: '+ Lainnya (Ketik Manual)', nama: '', harga: 0 }
+		];
+		if (swasta.length) data.push({ text: 'Pricelist Swasta', children: swasta });
+		if (gov.length) data.push({ text: 'Pricelist Government', children: gov });
+		return data;
+	}
+
 	document.addEventListener('DOMContentLoaded', function() {
 
+		// Init Select2 Calon Pelanggan
+		$('#csname').select2({
+			placeholder: '-- Cari & Pilih Instansi / Calon Pelanggan --',
+			allowClear: true,
+			width: '100%',
+			ajax: {
+				url: '<?= site_url('fpp/search_calon_pelanggan') ?>',
+				dataType: 'json',
+				delay: 250,
+				data: function(params) {
+					return { q: params.term || '' };
+				},
+				processResults: function(data) {
+					return data;
+				},
+				cache: true
+			}
+		}).on('select2:select', function(e) {
+			var d = e.params.data || {};
+			if (d.alamat) $('#alamat').val(d.alamat);
+			if (d.cpname) $('#cpname').val(d.cpname);
+			if (d.nocp) $('#cpno').val(d.nocp);
+		});
 
+		// Init Select2 Pricelist Swasta / Government per baris unit
+		var pricelistData = buildPricelistSelect2Data(PRICELIST_ITEMS);
+		$('.select2-pricelist-unit').each(function() {
+			var $sel = $(this);
+			var row = $sel.data('row');
+			$sel.select2({
+				data: pricelistData,
+				placeholder: '-- Pilih Unit (Pricelist Swasta / Gov) --',
+				allowClear: true,
+				width: '100%',
+				dropdownAutoWidth: true
+			}).on('change', function() {
+				var val = $(this).val();
+				var $manual = $('#deskripsi_manual_' + row);
+				var $price = $('#price_' + row);
+				if (val === '__LAINNYA__') {
+					$manual.show().focus();
+					$price.val('');
+				} else if (val) {
+					$manual.hide().val('');
+					var selData = $(this).select2('data');
+					var harga = (selData && selData[0] && selData[0].harga !== undefined) ? selData[0].harga : '';
+					if (harga !== '' && !isNaN(harga)) {
+						$price.val(Math.round(harga));
+					}
+				} else {
+					$manual.hide().val('');
+					$price.val('');
+				}
+			});
+		});
 
 		$(document).on('click', '.btn-ajukan', function() {
 
@@ -960,6 +1055,11 @@
 			kota_aju = isi[1];
 
 			var csname = $('#csname').val();
+
+			if (!csname) {
+				Swal.fire('Validasi', 'Mohon pilih Customer Name dari data Calon Pelanggan terlebih dahulu.', 'warning');
+				return false;
+			}
 
 			var alamat = $('#alamat').val();
 
@@ -1059,9 +1159,19 @@
 
 			for (let i = 1; i <= itung_isi; i++) {
 
-				if ($('#deskripsi_' + i).val() != "") {
+				var $desSel = $('#deskripsi_' + i);
+				var desVal = $desSel.val();
+				var resolvedDes = '';
+				if (desVal === '__LAINNYA__') {
+					resolvedDes = ($('#deskripsi_manual_' + i).val() || '').trim();
+				} else if (desVal) {
+					var selData = $desSel.select2('data');
+					resolvedDes = (selData && selData[0] && selData[0].nama) ? selData[0].nama : desVal;
+				}
 
-					des[i] = $('#deskripsi_' + i).val();
+				if (resolvedDes != "") {
+
+					des[i] = resolvedDes;
 
 					qty[i] = $('#quali_' + i).val();
 
