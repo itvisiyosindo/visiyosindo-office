@@ -5000,9 +5000,17 @@ class Surat_part_two extends CI_Controller
       return;
     }
 
+    @set_time_limit(0);
+    @ini_set('memory_limit', '512M');
+
     $year  = (int)($this->input->get('tahun', TRUE) ?: date('Y'));
     $jenis = $this->input->get('jenis', TRUE) ?: 'all';
     $rekap = $this->md_surat_part_two->getRekapSuratTahunan($year);
+
+    $tempDirBa = APPPATH . 'cache/mpdf';
+    if (!is_dir($tempDirBa)) {
+      @mkdir($tempDirBa, 0755, true);
+    }
 
     $categories = [
       'cuti_tahunan'                => ['folder' => '01_Cuti_Tahunan', 'label' => 'Cuti Tahunan'],
@@ -5035,13 +5043,16 @@ class Surat_part_two extends CI_Controller
       $hasLampiranFolder = false;
 
       foreach ($rows as $idx => $r) {
-        $kode = $r['kode_cuti'] ?? ($r['kode_izin'] ?? ($r['kode_surat'] ?? ('ID-' . ($r['id'] ?? $idx))));
+        $kode     = $r['kode_cuti'] ?? ($r['kode_izin'] ?? ($r['kode_surat'] ?? ('ID-' . ($r['id'] ?? $idx))));
+        $nama     = $r['nama_karyawan'] ?? '-';
         $lampiran = trim((string)($r['lampiran'] ?? ''));
+        $safeKode = preg_replace('/[^A-Za-z0-9_\-]/', '_', $kode);
+        $safeNama = preg_replace('/[^A-Za-z0-9_\-]/', '_', $nama);
 
         fputcsv($fp, [
           $idx + 1,
           $kode,
-          $r['nama_karyawan'] ?? '-',
+          $nama,
           $r['no_pegawai'] ?? '-',
           $r['jabatan'] ?? '-',
           $r['tgl_pengajuan'] ?? '-',
@@ -5052,13 +5063,26 @@ class Surat_part_two extends CI_Controller
           $lampiran !== '' ? $lampiran : '-',
         ]);
 
+        // Generate PDF surat sesuai template cetak resmi
+        $rowId = $r['id'] ?? null;
+        if (!empty($rowId)) {
+          try {
+            $pdfBytes = $this->_renderSuratPdfBytes($key, $rowId, $tempDirBa);
+            if ($pdfBytes !== null) {
+              $zip->addFromString($folder . '/' . $safeKode . '_' . $safeNama . '.pdf', $pdfBytes);
+            }
+          } catch (\Throwable $e) {
+            // Skip PDF jika data tidak lengkap, lanjutkan proses
+          }
+        }
+
+        // Proses Lampiran (file lokal atau download dari Google Drive / URL)
         if ($lampiran !== '') {
           if (!$hasLampiranFolder) {
             $zip->addEmptyDir($folder . '/Lampiran');
             $hasLampiranFolder = true;
           }
 
-          $safeKode = preg_replace('/[^A-Za-z0-9_\-]/', '_', $kode);
           $localCandidates = [
             FCPATH . ltrim($lampiran, '/'),
             FCPATH . 'uploads/' . ltrim($lampiran, '/'),
@@ -5072,8 +5096,16 @@ class Surat_part_two extends CI_Controller
             }
           }
 
+          if (!$addedFile && preg_match('/^https?:\/\//i', $lampiran)) {
+            $dl = $this->_downloadLampiranFromUrl($lampiran, $safeKode . '_' . $safeNama);
+            if ($dl !== null) {
+              $zip->addFromString($folder . '/Lampiran/' . $dl['filename'], $dl['content']);
+              $addedFile = true;
+            }
+          }
+
           if (!$addedFile) {
-            $lampiranLinks[] = "[{$kode}] {$r['nama_karyawan']} => {$lampiran}";
+            $lampiranLinks[] = "[{$kode}] {$nama} => {$lampiran}";
           }
         }
       }
@@ -5097,5 +5129,92 @@ class Surat_part_two extends CI_Controller
     readfile($tmpZip);
     @unlink($tmpZip);
     exit;
+  }
+
+  private function _renderSuratPdfBytes($key, $id, $tempDirBa)
+  {
+    if ($key === 'cuti_tahunan') {
+      $data = $this->md_surat_part_two->getCutiById($id);
+      if (empty($data)) return null;
+      $dt = ['title_pdf' => 'cuti', 'object' => 'cuti', 'data_sijk' => $data];
+      $view = ($data[0]->id_Sijk > 1) ? 'pages/v_print/print_cuti' : 'pages/v_print/print_cuti_1';
+    } elseif ($key === 'izin_jam_kerja') {
+      $data = $this->md_surat_part_two->getSijkById($id);
+      if (empty($data)) return null;
+      $dt = ['title_pdf' => 'sijk', 'object' => 'sijk', 'data_sijk' => $data];
+      $view = ($data[0]->id_Sijk > 62) ? 'pages/v_print/print_sijk' : 'pages/v_print/print_sijk_1';
+    } elseif ($key === 'izin_meninggalkan_pekerjaan') {
+      $data = $this->md_surat_part_two->getSijkById($id);
+      if (empty($data)) return null;
+      $dt = ['title_pdf' => 'simp', 'object' => 'simp', 'data_sijk' => $data];
+      $view = ($data[0]->id_Sijk > 61) ? 'pages/v_print/print_simp' : 'pages/v_print/print_simp_1';
+    } else {
+      return null;
+    }
+
+    $mpdf = new Mpdf(['format' => 'A4', 'tempDir' => $tempDirBa]);
+    $mpdf->AddPage('P', '', '', '', '', '5', '5', '4', '1');
+    $html = $this->load->view($view, $dt, true);
+    $mpdf->WriteHTML($html);
+    return $mpdf->Output('', 'S');
+  }
+
+  private function _downloadLampiranFromUrl($url, $prefix)
+  {
+    if (!function_exists('curl_init')) return null;
+
+    $downloadUrl = $url;
+    $defaultExt  = 'pdf';
+
+    // Konversi link Google Drive / Docs / Sheets ke direct download URL
+    if (preg_match('/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/', $url, $m) ||
+        preg_match('/drive\.google\.com\/(?:open|uc)\?.*id=([a-zA-Z0-9_-]+)/', $url, $m)) {
+      $downloadUrl = 'https://drive.google.com/uc?export=download&id=' . $m[1];
+    } elseif (preg_match('/docs\.google\.com\/document\/d\/([a-zA-Z0-9_-]+)/', $url, $m)) {
+      $downloadUrl = 'https://docs.google.com/document/d/' . $m[1] . '/export?format=pdf';
+    } elseif (preg_match('/docs\.google\.com\/spreadsheets\/d\/([a-zA-Z0-9_-]+)/', $url, $m)) {
+      $downloadUrl = 'https://docs.google.com/spreadsheets/d/' . $m[1] . '/export?format=xlsx';
+      $defaultExt  = 'xlsx';
+    } elseif (preg_match('/docs\.google\.com\/presentation\/d\/([a-zA-Z0-9_-]+)/', $url, $m)) {
+      $downloadUrl = 'https://docs.google.com/presentation/d/' . $m[1] . '/export?format=pdf';
+    }
+
+    $ch = curl_init($downloadUrl);
+    curl_setopt_array($ch, [
+      CURLOPT_RETURNTRANSFER => true,
+      CURLOPT_FOLLOWLOCATION => true,
+      CURLOPT_MAXREDIRS      => 5,
+      CURLOPT_TIMEOUT        => 20,
+      CURLOPT_SSL_VERIFYPEER => false,
+      CURLOPT_HEADER         => true,
+      CURLOPT_USERAGENT      => 'Mozilla/5.0',
+    ]);
+    $response = curl_exec($ch);
+    $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+    $headerSize = curl_getinfo($ch, CURLINFO_HEADER_SIZE);
+    $contentType = (string)curl_getinfo($ch, CURLINFO_CONTENT_TYPE);
+    curl_close($ch);
+
+    if ($response === false || $httpCode >= 400 || strlen($response) <= $headerSize) {
+      return null;
+    }
+
+    $headers = substr($response, 0, $headerSize);
+    $body    = substr($response, $headerSize);
+
+    // Jika Google Drive mengembalikan halaman HTML login/permission, anggap gagal
+    if (stripos($contentType, 'text/html') !== false && stripos($body, '<!DOCTYPE html') !== false) {
+      return null;
+    }
+
+    $filename = $prefix . '_lampiran.' . $defaultExt;
+    if (preg_match('/filename\*?=(?:UTF-8\'\')?"?([^";\r\n]+)"?/i', $headers, $fm)) {
+      $origName = preg_replace('/[^A-Za-z0-9._\-]/', '_', basename(urldecode(trim($fm[1]))));
+      if ($origName !== '') {
+        $filename = $prefix . '_' . $origName;
+      }
+    }
+
+    return ['filename' => $filename, 'content' => $body];
   }
 }
