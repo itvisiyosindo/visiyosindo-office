@@ -48,14 +48,6 @@
 							</a>
 						</li>
 					<?php } ?>
-					<?php if (isGa() || in_array((int)sessPenggunaId(), [58, 771])) { ?>
-						<li class="<?= in_array($page_name, ['surat/v_rekap_surat_tahunan']) ? 'nav-active' : '' ?>">
-							<a class="nav-link" href="<?= base_url('surat_part_two/rekap_surat_tahunan') ?>">
-								<i class="fas fa-file-archive" aria-hidden="true"></i>
-								<span>Rekap Surat (ZIP)</span>
-							</a>
-						</li>
-					<?php } ?>
 
 					<?php if (isAdmin() || isHrd() || isGa() || sessPenggunaId() == 92 || sessPenggunaId() == 764) { ?>
 						<li class="nav-parent <?= in_array($page_name, ['v_pengguna', 'v_absensi_config', 'kategori_Tiket/v_kategori', 'divisi_Pengguna/v_divisi', 'v_pengguna_detail', 'v_sk']) ? 'nav-active nav-expanded' : ''; ?>">
