@@ -126,20 +126,22 @@ class Md_kompetitor extends CI_Model
         if (self::$tableChecked) {
             return true;
         }
-        if (empty($this->db)) {
+        // Harus di-assign dulu karena CI_Model memakai magic __get() tanpa __isset()
+        $db = $this->db;
+        if (!$db) {
             return false;
         }
-        if (empty($this->db->conn_id)) {
-            $this->db->initialize();
+        if (empty($db->conn_id)) {
+            $db->initialize();
         }
-        if (empty($this->db->conn_id)) {
+        if (empty($db->conn_id)) {
             return false;
         }
 
-        $origDebug = $this->db->db_debug;
-        $this->db->db_debug = false;
+        $origDebug    = $db->db_debug;
+        $db->db_debug = false;
 
-        $q = @$this->db->query("SHOW TABLES LIKE " . $this->db->escape($this->table));
+        $q = @$db->query("SHOW TABLES LIKE " . $db->escape($this->table));
         if (!$q || $q->num_rows() === 0) {
             $sql = "CREATE TABLE IF NOT EXISTS `{$this->table}` (
                 `id` INT(11) UNSIGNED NOT NULL AUTO_INCREMENT,
@@ -170,29 +172,29 @@ class Md_kompetitor extends CI_Model
                 `deleted` TINYINT(1) NOT NULL DEFAULT 0,
                 PRIMARY KEY (`id`),
                 INDEX `idx_kompetitor_deleted` (`deleted`),
-                INDEX `idx_kompetitor_perusahaan` (`nama_perusahaan`),
-                INDEX `idx_kompetitor_kategori` (`kategori_alat`, `subkategori_alat`),
-                INDEX `idx_kompetitor_brand` (`brand`),
-                INDEX `idx_kompetitor_model` (`model_tipe`),
-                INDEX `idx_kompetitor_manufacturer` (`manufacturer`),
+                INDEX `idx_kompetitor_perusahaan` (`nama_perusahaan`(100)),
+                INDEX `idx_kompetitor_kategori` (`kategori_alat`(80), `subkategori_alat`(80)),
+                INDEX `idx_kompetitor_brand` (`brand`(100)),
+                INDEX `idx_kompetitor_model` (`model_tipe`(100)),
+                INDEX `idx_kompetitor_manufacturer` (`manufacturer`(100)),
                 INDEX `idx_kompetitor_harga` (`harga_ekatalog`, `harga_reguler`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci";
 
-            $ok = @$this->db->query($sql);
+            $ok = @$db->query($sql);
             if (!$ok) {
                 $sqlUtf8 = str_replace('DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci', 'DEFAULT CHARSET=utf8', $sql);
-                $ok = @$this->db->query($sqlUtf8);
+                $ok = @$db->query($sqlUtf8);
             }
             if (!$ok) {
-                $err = $this->db->error();
+                $err = $db->error();
                 $this->lastSchemaError = isset($err['message']) ? ($err['code'] . ': ' . $err['message']) : 'Gagal membuat tabel';
                 log_message('error', 'Md_kompetitor DDL failed: ' . $this->lastSchemaError);
-                $this->db->db_debug = $origDebug;
+                $db->db_debug = $origDebug;
                 return false;
             }
         }
 
-        $this->db->db_debug = $origDebug;
+        $db->db_debug = $origDebug;
         self::$tableChecked = true;
         return true;
     }
