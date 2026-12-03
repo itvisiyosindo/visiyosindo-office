@@ -401,8 +401,14 @@
 					</li>
 					<?php endif; ?>
 
-					<!-- Menu Validasi Temuan Audit (Untuk Seluruh Karyawan / Auditee) -->
+					<!-- Menu Validasi Temuan Audit & Audit Kinerja (Untuk Seluruh Karyawan / Auditee) -->
 					<?php if (!$is_auditor_or_head): ?>
+					<li class="<?= in_array($page_name, ['audit/v_audit_kinerja', 'v_audit_kinerja']) ? 'nav-active' : '' ?>">
+						<a class="nav-link" href="<?= base_url('audit/kinerja') ?>">
+							<i class="fas fa-user-check text-info" aria-hidden="true"></i>
+							<span>Audit Kinerja</span>
+						</a>
+					</li>
 					<li class="<?= in_array($page_name, ['audit/v_validasi_temuan', 'v_validasi_temuan']) ? 'nav-active' : '' ?>">
 						<a class="nav-link" href="<?= base_url('audit/validasi_temuan') ?>">
 							<i class="fas fa-shield-alt text-warning" aria-hidden="true"></i>

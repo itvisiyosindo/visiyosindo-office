@@ -27,12 +27,15 @@ class Audit extends CI_Controller
         grantAccessFor('all');
 
         $user_id = (string)sessPenggunaId();
-        $isAllowed = (isAdmin() || isHrd() || isEksekutif() || isKepalaDivisi() || in_array($user_id, ['1', '106', '743', '744', '29', '69', '58', '33', '23', '54', '107']));
-        if (!$isAllowed) {
-            $this->session->set_flashdata('error', 'Halaman Audit Kinerja hanya dapat diakses oleh Atasan, HRD, dan Auditor.');
-            redirect(base_url('sasaran_mutu'));
+        if (empty($user_id)) {
+            redirect(base_url('login'));
             return;
         }
+
+        // Cek apakah user memiliki hak akses sebagai Auditor / Atasan / Manajemen (Bisa Edit & Verifikasi)
+        $isAuditorOrHead = (isAdmin() || isHrd() || isEksekutif() || isKepalaDivisi() || in_array($user_id, ['1', '106', '743', '744', '29', '69', '58', '33', '23', '54', '107']));
+        // Karyawan lain yang login diberikan akses READ-ONLY (hanya melihat hasil audit)
+        $can_edit = $isAuditorOrHead;
 
         $year       = $this->input->get('tahun', TRUE);
         $divisi     = $this->input->get('divisi', TRUE);
@@ -165,11 +168,27 @@ class Audit extends CI_Controller
             }
         }
 
-        // Cek jika Karyawan yang diaudit adalah Novemby sendiri (Auditor silang ISO 9001: Dirangga Madali)
+        // Cek jika Karyawan yang diaudit adalah HRGA / General Affair / Novemby sendiri
+        // Sesuai standar ISO 9001:2015 Klausul 9.2.2: Auditor Silang HRGA adalah Dirangga Madali (Head of Accounting & Tax)
+        $is_auditee_hrga = false;
+        if (!empty($selectedPegawai)) {
+            $peg_uid = (int)$selectedPegawai['pengguna_id'];
+            $peg_div = strtolower($selectedPegawai['divisi'] ?? '');
+            $peg_pos = strtolower($selectedPegawai['posisi'] ?? '');
+            
+            if (in_array($peg_uid, [58, 771, 29, 69, 744]) || 
+                strpos($peg_div, 'hrga') !== false || 
+                strpos($peg_div, 'general affair') !== false || 
+                strpos($peg_pos, 'general affair') !== false ||
+                (strpos($peg_div, 'hr') !== false && strpos($peg_div, 'legal') !== false)) {
+                $is_auditee_hrga = true;
+            }
+        }
+
         $is_auditee_novem = (!empty($selectedPegawai) && in_array((int)$selectedPegawai['pengguna_id'], [58, 771]));
-        if ($is_auditee_novem) {
+        if ($is_auditee_hrga) {
             $lead_auditor_name = 'Dirangga Madali';
-            $lead_auditor_pos  = 'Auditor Silang General Affair (Head of Accounting & Tax)';
+            $lead_auditor_pos  = 'Auditor Silang HRGA (Head of Accounting & Tax)';
             $auditor_ttd       = 'uploads/file_karyawan/ttd/ttd_106.png';
             $has_auditor_ttd   = file_exists(FCPATH . $auditor_ttd);
         }
@@ -177,7 +196,7 @@ class Audit extends CI_Controller
         // Cek apakah Auditor dan Atasan adalah orang yang sama (misal Novemby mengaudit staf GA)
         // Jika sama, kolom TTD auditor dan atasan digabung menjadi 1 kolom terpadu (total 2 kolom)
         $is_same_auditor_and_head = false;
-        if (!$is_auditee_novem && !empty($selectedPegawai)) {
+        if (!$is_auditee_hrga && !empty($selectedPegawai)) {
             $target_head_id = !empty($head_info['pengguna_id']) ? (int)$head_info['pengguna_id'] : 0;
             if ($approval_head && !empty($approval_head['head_user_id'])) {
                 $target_head_id = (int)$approval_head['head_user_id'];
@@ -257,6 +276,8 @@ class Audit extends CI_Controller
         $page_data['has_head_ttd']          = $has_head_ttd;
         $page_data['head_date']             = $head_date;
         $page_data['can_sign_head']         = $can_sign_head;
+        $page_data['can_edit']              = $can_edit;
+        $page_data['is_auditor_or_head']    = $isAuditorOrHead;
         $page_data['kandidat_pimpinan']     = $kandidat_pimpinan;
         $page_data['allowed_head_ids']      = $allowed_head_ids;
         $page_data['default_head_id']       = !empty($head_info['pengguna_id']) ? $head_info['pengguna_id'] : '';
@@ -312,6 +333,13 @@ class Audit extends CI_Controller
     public function save_kinerja()
     {
         grantAccessFor('all');
+
+        $user_id = (string)sessPenggunaId();
+        $isAllowed = (isAdmin() || isHrd() || isEksekutif() || isKepalaDivisi() || in_array($user_id, ['1', '106', '743', '744', '29', '69', '58', '33', '23', '54', '107']));
+        if (!$isAllowed) {
+            echo json_encode(['status' => 'error', 'message' => 'Anda tidak memiliki hak akses untuk mengedit atau memverifikasi data audit.']);
+            return;
+        }
 
         $year    = (int)($this->input->post('year') ?: 2026);
         $itemId  = $this->input->post('item_id', TRUE);
@@ -752,7 +780,24 @@ class Audit extends CI_Controller
         $auditee_ttd = 'uploads/file_karyawan/ttd/ttd_' . $capa['pengguna_id'] . '.png';
         $has_auditee_ttd = file_exists(FCPATH . $auditee_ttd);
 
-        $auditor_id = !empty($capa['reverified_by']) ? $capa['reverified_by'] : 58;
+        // Jika auditee dari unit HRGA / GA / Novemby, default auditor silangnya adalah Dirangga Madali (ID 106)
+        $is_capa_hrga = false;
+        $capa_div = strtolower($capa['divisi'] ?? '');
+        $capa_uid = (int)($capa['pengguna_id'] ?? 0);
+        if (in_array($capa_uid, [58, 771, 29, 69, 744]) || strpos($capa_div, 'hrga') !== false || strpos($capa_div, 'general affair') !== false || (strpos($capa_div, 'hr') !== false && strpos($capa_div, 'legal') !== false)) {
+            $is_capa_hrga = true;
+        }
+
+        if (!empty($capa['reverified_by'])) {
+            $auditor_id = $capa['reverified_by'];
+        } else {
+            $auditor_id = $is_capa_hrga ? 106 : 58;
+        }
+
+        if ($is_capa_hrga && empty($capa['audited_by_name'])) {
+            $capa['audited_by_name'] = 'Dirangga Madali (Auditor Silang HRGA)';
+        }
+
         $auditor_ttd = 'uploads/file_karyawan/ttd/ttd_' . $auditor_id . '.png';
         $has_auditor_ttd = file_exists(FCPATH . $auditor_ttd);
 
