@@ -1074,19 +1074,27 @@ class Po_system extends CI_Controller
         $page_data['is_payment_pending_finance'] = Md_po_system::isPaymentProofPendingFinance($po);
         $page_data['is_payment_approved']        = Md_po_system::isPaymentProofApproved($po);
 
-        $isRejected   = ($po->status === 'ditolak' || strtolower(trim((string)($po->gm_status ?? ''))) === 'ditolak');
-        $curRelStatus = !empty($po->release_wh_status) ? $po->release_wh_status : 'belum_release';
-        $isGmApproved = in_array(strtolower(trim((string)($po->gm_status ?? ''))), ['disetujui', 'sesuai'], true);
-        $isWaitingPay = Md_po_system::isWaitingPayment($po);
+        $isRejected         = ($po->status === 'ditolak' || strtolower(trim((string)($po->gm_status ?? ''))) === 'ditolak');
+        $curRelStatus       = !empty($po->release_wh_status) ? $po->release_wh_status : 'belum_release';
+        $isGmApproved       = in_array(strtolower(trim((string)($po->gm_status ?? ''))), ['disetujui', 'sesuai'], true);
+        $isWaitingPay       = Md_po_system::isWaitingPayment($po);
+        $isPaymentBlockedWh = Md_po_system::isPaymentBlockingWarehouse($po);
+        $isVisilabJasa      = ($is_proses_visilab && $suggested_visilab_jenis === 'jasa');
+        $isTldPo            = ($is_proses_visilab && in_array($suggested_visilab_jenis, ['tld', 'tld_soca'], true));
+        $isTldKtpComplete   = Md_po_system::isTldKtpComplete($po);
 
-        $page_data['is_waiting_payment']    = $isWaitingPay;
-        $page_data['requires_payment']      = Md_po_system::isRequiresPaymentBeforeProcess($po);
-        $page_data['cro_active_wait_hours'] = Md_po_system::getCroActiveWaitHours($po);
-        $page_data['is_cro_paused']         = (($po->cro_status ?? '') === 'hold_pending' || !empty($po->cro_timer_paused_at));
+        $page_data['is_waiting_payment']     = $isWaitingPay;
+        $page_data['is_payment_blocking_wh'] = $isPaymentBlockedWh;
+        $page_data['is_visilab_jasa']        = $isVisilabJasa;
+        $page_data['is_tld_po']              = $isTldPo;
+        $page_data['is_tld_ktp_complete']    = $isTldKtpComplete;
+        $page_data['requires_payment']       = Md_po_system::isRequiresPaymentBeforeProcess($po);
+        $page_data['cro_active_wait_hours']  = Md_po_system::getCroActiveWaitHours($po);
+        $page_data['is_cro_paused']          = (($po->cro_status ?? '') === 'hold_pending' || !empty($po->cro_timer_paused_at));
 
-        // Opsi A: CRO/Admin dapat me-release PO ke Warehouse setelah cro_status === 'sesuai', tidak ditolak, & tidak sedang menunggu pembayaran Cash/DP
-        $page_data['can_release_wh']        = ($page_data['can_cro'] && ($po->cro_status ?? '') === 'sesuai' && !$isRejected && !$isWaitingPay);
-        $page_data['can_update_pengiriman'] = (($can_gudang || isAdmin() || $page_data['can_cro']) && !$isRejected && !$isWaitingPay && ($curRelStatus !== 'belum_release' || $isGmApproved));
+        // Release ke Warehouse dikunci untuk PO Cash/DP sebelum pembayaran di-approve Pak Dirangga (Finance), untuk PO Jasa Visilab, & untuk PO TLD sebelum KTP User lengkap
+        $page_data['can_release_wh']        = ($page_data['can_cro'] && ($po->cro_status ?? '') === 'sesuai' && !$isRejected && !$isPaymentBlockedWh && !$isVisilabJasa && (!$isTldPo || $isTldKtpComplete));
+        $page_data['can_update_pengiriman'] = (($can_gudang || isAdmin() || $page_data['can_cro']) && !$isRejected && !$isPaymentBlockedWh && !$isVisilabJasa && ($curRelStatus !== 'belum_release' || $isGmApproved));
         $page_data['count_indent']     = $this->md_po_system->countIndentItems($id_po);
         $page_data['indent_items']     = $this->md_po_system->getIndentItemsByPoId($id_po);
 
@@ -1183,6 +1191,20 @@ class Po_system extends CI_Controller
         $sp_status_post = trim((string)$this->input->post('sp_status'));
         if (in_array($sp_status_post, ['belum', 'ecatalog', 'manual_ttd'], true)) {
             $existingOps['sp_status'] = $sp_status_post;
+        }
+
+        // Validasi ketat SOP Visilab (Swasta wajib Cash, TLD Swasta wajib Cash, RSUD Tempo wajib SP, RSUD TLD wajib KTP User)
+        $visRuleErr = Md_po_system::validateVisilabCroRules(
+            $po,
+            $visilab_jenis_post,
+            $existingOps['customer_tipe'] ?? '',
+            $existingOps['sp_status'] ?? 'belum',
+            Md_po_system::isTldKtpComplete($po)
+        );
+        if ($visRuleErr !== null) {
+            $this->session->set_flashdata('error', $visRuleErr);
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
         }
 
         $data_update = [
@@ -1345,6 +1367,31 @@ class Po_system extends CI_Controller
             $this->session->set_flashdata('error', 'Untuk status HOLD PENDING (Dokumen Belum Lengkap), CRO wajib mengisi Catatan CRO mengenai dokumen apa yang perlu dilengkapi Marketing!');
             redirect('po_system/detail/' . $id_encrypted);
             return;
+        }
+
+        // Validasi ketat SOP Visilab sebelum mutasi DB bila PO dialihkan/disetujui di jalur Visilab
+        $reqVisPost   = $this->input->post('is_proses_visilab');
+        $willVisFlow  = !empty($po->is_proses_visilab) ? 1 : 0;
+        if ($reqVisPost !== null) {
+            $reqVisTmp = ((int)$reqVisPost === 1) ? 1 : 0;
+            if ($reqVisTmp === 1 || ($po->acc_status ?? '') !== 'sesuai') {
+                $willVisFlow = $reqVisTmp;
+            }
+        }
+        if ($willVisFlow === 1 && $cro_status === 'sesuai' && $cro_cek_stok !== 'STOK TIDAK READY') {
+            $opsCheck   = !empty($po->visilab_ops_json) ? (json_decode($po->visilab_ops_json, true) ?: []) : [];
+            $vJenisChk  = trim((string)$this->input->post('visilab_jenis'));
+            if (!in_array($vJenisChk, ['jasa', 'barang', 'tld', 'tld_soca'], true)) {
+                $vJenisChk = !empty($po->visilab_jenis) ? $po->visilab_jenis : Md_po_system::detectVisilabJenis($this->md_po_system->getItemsByPoId($id_po), $po->keterangan ?? '');
+            }
+            $cTipeChk = trim((string)$this->input->post('customer_tipe')) ?: ($opsCheck['customer_tipe'] ?? '');
+            $spStChk  = trim((string)$this->input->post('sp_status')) ?: ($opsCheck['sp_status'] ?? 'belum');
+            $visErr   = Md_po_system::validateVisilabCroRules($po, $vJenisChk, $cTipeChk, $spStChk, Md_po_system::isTldKtpComplete($po));
+            if ($visErr !== null) {
+                $this->session->set_flashdata('error', $visErr);
+                redirect('po_system/detail/' . $id_encrypted);
+                return;
+            }
         }
 
         $nowDt = date('Y-m-d H:i:s');
@@ -1639,6 +1686,13 @@ class Po_system extends CI_Controller
         $acc_catatan           = trim($this->input->post('acc_catatan'));
         $acc_status            = $this->input->post('acc_status');
         $acc_alasan_terlambat  = trim($this->input->post('acc_alasan_terlambat') ?? '');
+
+        // Khusus PO TLD Visilab: KTP User TLD wajib sudah diterima sebelum Admin Visilab meloloskan tahap Administrasi & Invoice Final
+        if ($is_visilab_flow && $acc_status === 'sesuai' && in_array($po->visilab_jenis ?? '', ['tld', 'tld_soca'], true) && !Md_po_system::isTldKtpComplete($po)) {
+            $this->session->set_flashdata('error', 'KTP User TLD belum dilengkapi! Mohon lengkapi & tandai KTP User TLD sudah diterima di Card 3A sebelum menyelesaikan tahap Admin Visilab.');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
 
         // Validasi Keterlambatan Approval (>2 Jam Kerja)
         // Waktu tunggu revisi pihak pengaju/marketing dikecualikan dari penilaian keterlambatan verifikator
@@ -2632,7 +2686,23 @@ class Po_system extends CI_Controller
 
         $section = trim((string)$this->input->post('ops_section'));
 
-        if ($section === 'jasa') {
+        if ($section === 'tld_ktp_early') {
+            $ktpUrl = trim((string)$this->input->post('ktp_link'));
+            $upKtp  = $this->_uploadPoAttachment('file_ktp_tld', 'po_tld_ktp', 'pdf|jpg|jpeg|png|webp');
+            if (!$upKtp['ok']) {
+                $this->session->set_flashdata('error', 'Upload KTP User TLD Gagal: ' . $upKtp['error']);
+                redirect('po_system/detail/' . $id_encrypted);
+                return;
+            }
+            if ($upKtp['url'] !== '') $ktpUrl = $upKtp['url'];
+
+            $ops['ktp_status']     = trim((string)$this->input->post('ktp_status')) ?: ($ktpUrl !== '' ? 'diterima' : 'belum');
+            if ($ktpUrl !== '' && $ops['ktp_status'] === 'belum') $ops['ktp_status'] = 'diterima';
+            $ops['ktp_link']       = $ktpUrl;
+            $ops['tld_updated_at'] = $nowDt;
+            $ops['tld_updated_by'] = $nama_user;
+            $changes[] = 'KTP User TLD: ' . strtoupper($ops['ktp_status']);
+        } elseif ($section === 'jasa') {
             $ops['form_status']    = trim((string)$this->input->post('form_status')) ?: 'belum';
             $ops['form_link']      = trim((string)$this->input->post('form_link'));
             $ops['jadwal_tanggal'] = trim((string)$this->input->post('jadwal_tanggal'));
@@ -2949,8 +3019,20 @@ class Po_system extends CI_Controller
             return;
         }
 
-        if (Md_po_system::isWaitingPayment($po)) {
-            $this->session->set_flashdata('error', 'PO dengan pembayaran Cash/DP masih menunggu input Bukti Pembayaran oleh CRO sebelum dapat di-release ke Warehouse!');
+        if (!empty($po->is_proses_visilab) && ($po->visilab_jenis ?? '') === 'jasa') {
+            $this->session->set_flashdata('error', 'PO Visilab jenis Jasa tidak perlu di-release ke Warehouse (tindak lanjut melalui Form & Jadwal Staff Teknis di Card 3A).');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        if (Md_po_system::isPaymentBlockingWarehouse($po)) {
+            $this->session->set_flashdata('error', 'Release ke Warehouse terkunci! Untuk PO pembayaran Cash/DP, Bukti Pembayaran wajib diupload dan disetujui (Approved) oleh Pak Dirangga (Senior Finance) terlebih dahulu.');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        if (!empty($po->is_proses_visilab) && in_array($po->visilab_jenis ?? '', ['tld', 'tld_soca'], true) && !Md_po_system::isTldKtpComplete($po)) {
+            $this->session->set_flashdata('error', 'PO TLD belum dapat di-release ke Warehouse karena KTP User TLD belum dilengkapi (lengkapi pada Card 3A).');
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }
@@ -3056,6 +3138,18 @@ class Po_system extends CI_Controller
 
         if ($isRejected) {
             $this->session->set_flashdata('error', 'PO yang berstatus DITOLAK tidak dapat diproses pengirimannya.');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        if (!empty($po->is_proses_visilab) && ($po->visilab_jenis ?? '') === 'jasa') {
+            $this->session->set_flashdata('error', 'PO Visilab jenis Jasa tidak diproses melalui pengiriman Warehouse.');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        if (Md_po_system::isPaymentBlockingWarehouse($po)) {
+            $this->session->set_flashdata('error', 'Progres pengiriman Warehouse terkunci sampai bukti pembayaran PO Cash/DP disetujui oleh Pak Dirangga (Senior Finance)!');
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }

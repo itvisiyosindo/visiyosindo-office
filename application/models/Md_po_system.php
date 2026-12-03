@@ -277,6 +277,72 @@ class Md_po_system extends CI_Model
     }
 
     /**
+     * Apakah PO terkunci dari Release / Pengiriman Warehouse karena pembayaran Cash/DP belum di-approve Finance (Pak Dirangga)
+     */
+    public static function isPaymentBlockingWarehouse($po)
+    {
+        if (!$po) {
+            return false;
+        }
+        if (self::isWaitingPayment($po)) {
+            return true;
+        }
+        return self::isRequiresPaymentBeforeProcess($po) && !self::isPaymentProofApproved($po);
+    }
+
+    /**
+     * Apakah KTP User untuk PO TLD sudah dilengkapi (status diterima atau file/link terlampir)
+     */
+    public static function isTldKtpComplete($po)
+    {
+        if (!$po || empty($po->visilab_ops_json)) {
+            return false;
+        }
+        $ops = is_array($po->visilab_ops_json) ? $po->visilab_ops_json : json_decode((string)$po->visilab_ops_json, true);
+        if (!is_array($ops)) {
+            return false;
+        }
+        return (($ops['ktp_status'] ?? '') === 'diterima') || !empty($ops['ktp_link']);
+    }
+
+    /**
+     * Validasi ketat SOP Visilab saat CRO menyetujui / mengalihkan PO ke jalur Visilab.
+     * Mengembalikan pesan error (string) jika melanggar aturan, atau null jika valid.
+     */
+    public static function validateVisilabCroRules($po, $visilabJenis, $customerTipe, $spStatus, $ktpComplete = false)
+    {
+        $visilabJenis = strtolower(trim((string)$visilabJenis));
+        $customerTipe = strtolower(trim((string)$customerTipe));
+        $spStatus     = strtolower(trim((string)$spStatus));
+        $payRaw       = trim((string)($po->sistem_pembayaran ?? ''));
+        $isTld        = in_array($visilabJenis, ['tld', 'tld_soca'], true);
+
+        if (!in_array($customerTipe, ['swasta', 'rsud'], true)) {
+            return 'Kategori Customer (Swasta atau RSUD / Pemerintah) wajib dipilih untuk PO jalur Visilab!';
+        }
+
+        if ($customerTipe === 'swasta') {
+            if (!self::isRequiresPaymentBeforeProcess($po)) {
+                return 'Sesuai SOP Visilab, Customer Swasta wajib pembayaran Cash (bukan ' . ($payRaw ?: 'Tempo') . '). Mohon edit/revisi sistem pembayaran PO terlebih dahulu.';
+            }
+            if ($isTld && stripos($payRaw, 'cash') === false) {
+                return 'Sesuai SOP Visilab, pembelian barang TLD untuk Customer Swasta WAJIB pembayaran Cash (bukan ' . ($payRaw ?: '-') . '). Mohon edit sistem pembayaran PO menjadi Cash.';
+            }
+        }
+
+        if ($customerTipe === 'rsud') {
+            if (!self::isRequiresPaymentBeforeProcess($po) && !in_array($spStatus, ['ecatalog', 'manual_ttd'], true)) {
+                return 'Sesuai SOP Visilab, Customer RSUD dengan pembayaran Tempo WAJIB dilengkapi SP (e-Catalog atau Manual Cap TTD Direktur). Jika SP belum ada, gunakan status HOLD PENDING atau Revisi.';
+            }
+            if ($isTld && !$ktpComplete) {
+                return 'Sesuai SOP TLD Visilab, untuk Customer RSUD KTP User TLD wajib dilengkapi terlebih dahulu (di panel KTP User TLD) sebelum PO dinyatakan dapat diproses.';
+            }
+        }
+
+        return null;
+    }
+
+    /**
      * Hitung total durasi kerja (jam) aktif timer CRO dengan dukungan pause saat HOLD PENDING dan resume saat dokumen dilengkapi
      */
     public static function getCroActiveWaitHours($po, $nowDt = null)

@@ -1483,6 +1483,56 @@
                     <?php endif; ?>
                 </div>
             </div>
+        <?php elseif (!empty($has_visilab_item_hint) && in_array($visilab_jenis_effective ?? '', ['tld', 'tld_soca'], true)): ?>
+            <?php $earlyKtpSt = $visilab_ops['ktp_status'] ?? 'belum'; ?>
+            <div class="card-modern" style="border-color: #ddd6fe;">
+                <div class="card-header-modern flex-wrap" style="background: linear-gradient(135deg, #f5f3ff 0%, #ffffff 100%); gap: 8px;">
+                    <h6 style="color: #5b21b6;">
+                        <i class="fas fa-id-card" style="color: #7c3aed;"></i>
+                        3A. Kelengkapan Awal KTP User TLD (Marketing / CRO)
+                    </h6>
+                    <span class="badge <?= !empty($is_tld_ktp_complete) ? 'badge-success' : 'badge-warning text-dark' ?> px-2 py-1">
+                        <?= !empty($is_tld_ktp_complete) ? '✓ KTP User Lengkap' : 'KTP User Belum Lengkap' ?>
+                    </span>
+                </div>
+                <div class="card-body p-3">
+                    <form action="<?= base_url('po_system/update_operasional_visilab') ?>" method="post" enctype="multipart/form-data">
+                        <input type="hidden" name="id_po" value="<?= $id_encrypt ?>">
+                        <input type="hidden" name="ops_section" value="tld_ktp_early">
+                        <div class="row align-items-end">
+                            <div class="col-md-3 form-group mb-2">
+                                <label class="small font-weight-bold mb-1">Status KTP User TLD</label>
+                                <select name="ktp_status" class="form-control form-control-sm" <?= empty($can_update_visilab_ops) ? 'disabled' : '' ?>>
+                                    <option value="belum" <?= ($earlyKtpSt === 'belum') ? 'selected' : '' ?>>Belum Diminta</option>
+                                    <option value="diminta" <?= ($earlyKtpSt === 'diminta') ? 'selected' : '' ?>>Sudah Diminta</option>
+                                    <option value="diterima" <?= ($earlyKtpSt === 'diterima') ? 'selected' : '' ?>>Sudah Diterima</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4 form-group mb-2">
+                                <label class="small font-weight-bold mb-1">Upload File KTP (PDF / Gambar)</label>
+                                <input type="file" name="file_ktp_tld" class="form-control-file small" accept=".pdf,.jpg,.jpeg,.png,.webp" <?= empty($can_update_visilab_ops) ? 'disabled' : '' ?>>
+                            </div>
+                            <div class="col-md-3 form-group mb-2">
+                                <label class="small font-weight-bold mb-1">Atau Link Google Drive KTP</label>
+                                <input type="url" name="ktp_link" class="form-control form-control-sm" placeholder="https://drive.google.com/..." value="<?= htmlspecialchars($visilab_ops['ktp_link'] ?? '') ?>" <?= empty($can_update_visilab_ops) ? 'readonly' : '' ?>>
+                            </div>
+                            <div class="col-md-2 form-group mb-2 text-md-right">
+                                <?php if (!empty($can_update_visilab_ops)): ?>
+                                    <button type="submit" class="btn btn-sm btn-block text-white font-weight-bold" style="background: #7c3aed;">
+                                        <i class="fas fa-save mr-1"></i> Simpan KTP
+                                    </button>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                        <div class="d-flex justify-content-between align-items-center flex-wrap small text-muted">
+                            <span>Item TLD terdeteksi — Marketing/CRO dapat melengkapi KTP User sejak awal sebelum PO dialihkan ke Visilab.</span>
+                            <?php if (!empty($visilab_ops['ktp_link'])): ?>
+                                <a href="<?= htmlspecialchars($visilab_ops['ktp_link']) ?>" target="_blank" class="font-weight-bold text-primary"><i class="fas fa-external-link-alt mr-1"></i>Lihat KTP User</a>
+                            <?php endif; ?>
+                        </div>
+                    </form>
+                </div>
+            </div>
         <?php endif; ?>
 
         <!-- CARD 3B: NOTICE RELEASE PO (CRO -> WAREHOUSE) & PROGRES PENGIRIMAN CUSTOMER -->
@@ -1573,16 +1623,33 @@
                                     <div class="small text-danger mt-1">
                                         PO ini berstatus <b>DITOLAK</b>, sehingga tidak dapat di-release ke Warehouse.
                                     </div>
-                                <?php elseif (!empty($is_waiting_payment)): ?>
+                                <?php elseif (!empty($is_visilab_jasa)): ?>
+                                    <div class="small mt-1" style="color: #5b21b6;">
+                                        <i class="fas fa-flask mr-1"></i>
+                                        PO ini merupakan <b>PO Visilab Jasa</b> — tidak memerlukan Release / Pengiriman Warehouse. Tindak lanjut dilakukan melalui <b>Form Customer/Marketing &amp; Jadwal Staff Teknis</b> pada Card 3A.
+                                    </div>
+                                <?php elseif (!empty($is_payment_blocking_wh)): ?>
                                     <div class="small mt-1" style="color:#92400e;">
-                                        <i class="fas fa-money-bill-wave mr-1"></i>
-                                        PO pembayaran <b><?= htmlspecialchars($po->sistem_pembayaran ?: 'DP / Cash') ?></b> berstatus <b>PO dapat di Proses setelah pembayaran</b>.
-                                        Release ke Warehouse otomatis terbuka setelah CRO menginput <b>Bukti Pembayaran</b>.
-                                        <?php if ($can_cro): ?>
+                                        <i class="fas fa-lock mr-1"></i>
+                                        <b>Release ke Warehouse Terkunci:</b> PO pembayaran <b><?= htmlspecialchars($po->sistem_pembayaran ?: 'DP / Cash') ?></b> wajib memiliki <b>Bukti Pembayaran yang sudah di-approve Pak Dirangga (Senior Finance)</b> terlebih dahulu.
+                                        <?php if (!empty($is_payment_pending_finance)): ?>
+                                            <span class="badge badge-warning text-dark ml-1">Bukti bayar sudah diupload — Menunggu Approval Finance</span>
+                                        <?php endif; ?>
+                                        <?php if (!empty($can_upload_bukti_bayar)): ?>
                                             <button type="button" class="btn btn-xs btn-warning text-dark font-weight-bold ml-1" data-toggle="modal" data-target="#modalBuktiBayar">
-                                                <i class="fas fa-receipt mr-1"></i> Input Bukti Bayar
+                                                <i class="fas fa-receipt mr-1"></i> <?= !empty($po->doc_cro_bukti_bayar) ? 'Update Bukti Bayar' : 'Upload Bukti Bayar' ?>
                                             </button>
                                         <?php endif; ?>
+                                        <?php if (!empty($can_senior_finance) && !empty($po->doc_cro_bukti_bayar)): ?>
+                                            <button type="button" class="btn btn-xs btn-success font-weight-bold ml-1" data-toggle="modal" data-target="#modalFinanceBayar">
+                                                <i class="fas fa-check-double mr-1"></i> Approval Finance
+                                            </button>
+                                        <?php endif; ?>
+                                    </div>
+                                <?php elseif (!empty($is_tld_po) && empty($is_tld_ktp_complete)): ?>
+                                    <div class="small mt-1" style="color:#92400e;">
+                                        <i class="fas fa-id-card mr-1"></i>
+                                        <b>Release ke Warehouse Terkunci (TLD):</b> Mohon lengkapi <b>KTP User TLD</b> terlebih dahulu pada Card 3A sebelum me-release PO TLD ke Warehouse.
                                     </div>
                                 <?php elseif (($po->cro_status ?? '') !== 'sesuai'): ?>
                                     <div class="small text-muted mt-1">
@@ -2169,7 +2236,7 @@
                             </div>
                         </div>
                         <small class="d-block text-muted mt-1">
-                            <?= !empty($has_visilab_item_hint) ? '<b style="color:#6d28d9;">Info: Terdeteksi item terkait Visilab.</b> ' : '' ?>Centang jika dialihkan ke Visilab; biarkan tidak dicentang jika barang campuran (package bundling VYM) tetap diproses melalui alur reguler (Accounting ➔ Pajak ➔ GM).
+                            <?= !empty($has_visilab_item_hint) ? '<b style="color:#6d28d9;">Info: Terdeteksi item terkait Visilab.</b> ' : '' ?>Centang jika dialihkan ke Visilab; biarkan tidak dicentang jika barang campuran (package bundling VYM) tetap di alur reguler. <b>Penguncian SOP Visilab:</b> Kategori Customer wajib dipilih, Swasta wajib <b>Cash</b> (tidak boleh Tempo), RSUD Tempo wajib <b>SP</b>, dan RSUD TLD wajib <b>KTP User</b> lengkap.
                         </small>
                     </div>
 
@@ -2280,21 +2347,25 @@
 
                     <div class="row">
                         <div class="col-md-6 form-group">
-                            <label class="font-weight-bold">Kategori Customer</label>
-                            <select name="customer_tipe" class="form-control form-control-sm">
-                                <option value="">-- Pilih --</option>
+                            <label class="font-weight-bold">Kategori Customer <span class="text-danger">*</span></label>
+                            <select name="customer_tipe" class="form-control form-control-sm" required>
+                                <option value="">-- Wajib Pilih --</option>
                                 <option value="swasta" <?= (($visilab_ops['customer_tipe'] ?? '') === 'swasta') ? 'selected' : '' ?>>Swasta (Wajib Cash via PI)</option>
                                 <option value="rsud" <?= (($visilab_ops['customer_tipe'] ?? '') === 'rsud') ? 'selected' : '' ?>>RSUD / Pemerintah (Bisa Tempo + SP)</option>
                             </select>
                         </div>
                         <div class="col-md-6 form-group">
-                            <label class="font-weight-bold">Kelengkapan SP (Jika RSUD)</label>
+                            <label class="font-weight-bold">Kelengkapan SP (Wajib jika RSUD Tempo)</label>
                             <select name="sp_status" class="form-control form-control-sm">
                                 <option value="belum" <?= (($visilab_ops['sp_status'] ?? '') === 'belum') ? 'selected' : '' ?>>Belum / Tidak Ada</option>
                                 <option value="ecatalog" <?= (($visilab_ops['sp_status'] ?? '') === 'ecatalog') ? 'selected' : '' ?>>SP e-Catalog Lengkap</option>
                                 <option value="manual_ttd" <?= (($visilab_ops['sp_status'] ?? '') === 'manual_ttd') ? 'selected' : '' ?>>SP Manual Cap TTD Direktur</option>
                             </select>
                         </div>
+                    </div>
+                    <div class="small text-muted mb-2">
+                        <i class="fas fa-shield-alt text-primary mr-1"></i>
+                        <b>Validasi SOP:</b> Sistem Pembayaran PO saat ini <b><?= htmlspecialchars($po->sistem_pembayaran ?: 'Cash') ?></b>. Customer Swasta wajib <b>Cash</b>, RSUD Tempo wajib dilengkapi <b>SP</b>, dan RSUD TLD wajib sudah melampirkan <b>KTP User</b> (status saat ini: <b><?= !empty($is_tld_ktp_complete) ? 'Lengkap' : 'Belum Lengkap' ?></b>).
                     </div>
 
                     <?php if (($po->cro_status ?? '') !== 'sesuai'): ?>
@@ -2442,6 +2513,16 @@
                     <?php if ($hasSyaratFaktur): ?>
                         <div class="alert alert-warning py-2 px-3 small font-weight-bold mb-3" style="border-left: 4px solid #f59e0b; background: #fffbeb; color: #92400e;">
                             <i class="fas fa-exclamation-triangle mr-1"></i> <b>PERHATIAN <?= $is_visilab_flow ? 'ADMIN VISILAB' : 'ACCOUNTING' ?>:</b> Customer mensyaratkan <u>Faktur Pajak sebagai Syarat Pembayaran</u>! Pastikan dokumen penagihan menyertakan faktur pajak.
+                        </div>
+                    <?php endif; ?>
+                    <?php if ($is_visilab_flow && !empty($is_tld_po) && empty($is_tld_ktp_complete)): ?>
+                        <div class="alert alert-danger py-2 px-3 small font-weight-bold mb-3" style="border-left: 4px solid #dc2626; background: #fef2f2; color: #991b1b;">
+                            <i class="fas fa-lock mr-1"></i> <b>KTP USER TLD BELUM LENGKAP:</b> Keputusan <u>Disetujui / Sesuai</u> untuk PO TLD terkunci sampai KTP User TLD dilengkapi di Card 3A.
+                        </div>
+                    <?php endif; ?>
+                    <?php if ($is_visilab_flow && !empty($requires_payment) && empty($is_payment_approved)): ?>
+                        <div class="alert alert-warning py-2 px-3 small mb-3" style="border-left: 4px solid #f59e0b; background: #fffbeb; color: #92400e;">
+                            <i class="fas fa-info-circle mr-1"></i> <b>Pengingat Pembayaran Cash/DP:</b> Bukti bayar belum di-approve <b>Pak Dirangga (Senior Finance)</b>. Jika customer belum bayar, terbitkan <b>Proforma Invoice (PI)</b> terlebih dahulu sebelum menerbitkan Invoice Final.
                         </div>
                     <?php endif; ?>
                     <div class="form-group">
