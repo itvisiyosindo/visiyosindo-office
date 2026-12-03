@@ -754,8 +754,8 @@ class Md_knowledge extends CI_Model
         if (strpos($str, 'general affair') !== false || preg_match('/\bga\b/', $str) || strpos($str, 'ga /') !== false || strpos($str, 'ga &') !== false || strpos($str, 'umum') !== false) {
             return true;
         }
-        // Human Resources (HR / HRD / Personalia)
-        if (strpos($str, 'human resource') !== false || preg_match('/\bhr\b/', $str) || preg_match('/\bhrd\b/', $str) || strpos($str, 'personalia') !== false) {
+        // Human Resources (HR / HRD / HRGA / Personalia)
+        if (strpos($str, 'human resource') !== false || strpos($str, 'hrga') !== false || preg_match('/\bhr\b/', $str) || preg_match('/\bhrd\b/', $str) || strpos($str, 'personalia') !== false) {
             return true;
         }
         return false;

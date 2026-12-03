@@ -38,6 +38,7 @@ class Fpp extends CI_Controller
     $this->load->model('md_kategori_tiket');
     $this->load->model('md_tiket');
     $this->load->model('md_fpp');
+    $this->load->model('md_kalkulator');
     $this->load->model('md_surat_list');
     $this->load->model('md_prov_kota');
     $this->load->helper('email_helper');
@@ -138,6 +139,7 @@ class Fpp extends CI_Controller
         $page_data['pengguna']      = $this->md_pengguna->getById(sessPenggunaId());
         $page_data['list_kota']     = $this->md_prov_kota->getAllKota();
         $page_data['list_barang']   = $this->md_fpp->getBarang();
+        $page_data['list_pricelist'] = $this->md_kalkulator->getAllPricelistForSelect();
         $page_data['page_name']     = 'marketing/v_aju_fpp';
         $page_data['page_title']    = 'FPP';
         $page_data['page_desc']     = 'Form Permintaan Penawaran';
@@ -147,6 +149,7 @@ class Fpp extends CI_Controller
         $page_data['pengguna']      = $this->md_pengguna->getById(sessPenggunaId());
         $page_data['list_kota']     = $this->md_prov_kota->getAllKota();
         $page_data['list_barang']   = $this->md_fpp->getBarang();
+        $page_data['list_pricelist'] = $this->md_kalkulator->getAllPricelistForSelect();
         $page_data['nama_teknisi']    = $this->md_pengguna->getPenggunaTeknisi();
         $page_data['page_name']     = 'marketing/v_aju_presentase';
         $page_data['page_title']    = 'Presentase';
@@ -157,6 +160,7 @@ class Fpp extends CI_Controller
         $page_data['pengguna']      = $this->md_pengguna->getById(sessPenggunaId());
         $page_data['list_kota']     = $this->md_prov_kota->getAllKota();
         $page_data['list_barang']   = $this->md_fpp->getBarang();
+        $page_data['list_pricelist'] = $this->md_kalkulator->getAllPricelistForSelect();
         $page_data['nama_teknisi']    = $this->md_pengguna->getPenggunaTeknisi();
         $page_data['page_name']     = 'marketing/v_aju_trouble';
         $page_data['page_title']    = 'Trouble / Installation';
@@ -178,6 +182,69 @@ class Fpp extends CI_Controller
         $this->load->view('index', $page_data);
       }
     }
+  }
+
+  public function search_calon_pelanggan()
+  {
+    grantAccessFor('all');
+    $q = trim((string) $this->input->get('q', TRUE));
+
+    $this->db->select('c.id, c.kodecaloncustomer, c.namacaloncustomer, c.alamatcaloncustomer, c.provinsi, c.kota, k.nama as nama_kota');
+    $this->db->from('calonpelanggan c');
+    $this->db->join('kota k', 'c.kota = k.id', 'left');
+    $this->db->where('c.deleted', 0);
+    if ($q !== '') {
+      $this->db->group_start();
+      $this->db->like('c.namacaloncustomer', $q);
+      $this->db->or_like('c.kodecaloncustomer', $q);
+      $this->db->or_like('k.nama', $q);
+      $this->db->group_end();
+    }
+    $this->db->order_by('c.namacaloncustomer', 'ASC');
+    $this->db->limit(30);
+    $rows = $this->db->get()->result();
+
+    $ids = array_map(function ($r) { return (int) $r->id; }, $rows);
+    $pics_by_calon = [];
+    if (!empty($ids)) {
+      $pics = $this->db
+        ->select('idpic, namapic, jabatanpic, teleponpic')
+        ->from('calonpelangganpic')
+        ->where_in('idpic', $ids)
+        ->where('deleted', 0)
+        ->order_by('id', 'ASC')
+        ->get()
+        ->result();
+      foreach ($pics as $p) {
+        if (!isset($pics_by_calon[$p->idpic])) {
+          $pics_by_calon[$p->idpic] = $p;
+        }
+      }
+    }
+
+    $results = [];
+    foreach ($rows as $r) {
+      $pic = isset($pics_by_calon[$r->id]) ? $pics_by_calon[$r->id] : null;
+      $label = $r->namacaloncustomer;
+      if (!empty($r->nama_kota)) {
+        $label .= ' - ' . $r->nama_kota;
+      }
+      $results[] = [
+        'id'       => $r->namacaloncustomer,
+        'text'     => $label,
+        'calon_id' => (int) $r->id,
+        'nama'     => $r->namacaloncustomer,
+        'alamat'   => (string) $r->alamatcaloncustomer,
+        'provinsi' => (string) $r->provinsi,
+        'kota'     => (string) $r->kota,
+        'cpname'   => $pic ? (string) $pic->namapic : '',
+        'nocp'     => $pic ? (string) $pic->teleponpic : '',
+      ];
+    }
+
+    header('Content-Type: application/json');
+    echo json_encode(['results' => $results]);
+    exit;
   }
 
 

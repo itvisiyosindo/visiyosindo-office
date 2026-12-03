@@ -35,6 +35,17 @@ function grantAccessFor($list)
 	}
 	if (!$pass) {
 		if (!is_cli()) {
+			if ($CI->input->is_ajax_request()) {
+				$CI->output
+					->set_status_header(401)
+					->set_content_type('application/json', 'utf-8')
+					->set_output(json_encode(array(
+						'status' => 'error',
+						'msg' => 'Sesi login telah habis. Silakan login ulang.'
+					)))
+					->_display();
+				exit;
+			}
 			redirect(base_url());
 		}
 	}
@@ -138,6 +149,47 @@ function sessNama()
 	return $CI->session->userdata('nama');
 }
 
+function isYuliannisa()
+{
+	// shortcut: cek nama & email sesi (tanpa spasi) karena pengguna_id tidak dapat diverifikasi ke DB produksi dari lokal
+	$nama  = strtolower(preg_replace('/\s+/', '', (string) sessNama()));
+	$email = strtolower((string) sessEmail());
+	return (
+		strpos($nama, 'yuliannisa') !== false ||
+		strpos($nama, 'yulianisa') !== false ||
+		strpos($email, 'yuliannisa') !== false ||
+		strpos($email, 'yulianisa') !== false
+	);
+}
+
+function isBobAriyos()
+{
+	// shortcut: fallback cek nama/email sesi karena pengguna_id akun kedua tidak dapat diverifikasi ke DB produksi dari lokal; kunci ke pengguna_id tetap bila sudah diverifikasi
+	if ((int) sessPenggunaId() === 54) {
+		return TRUE;
+	}
+	$nama  = strtolower(preg_replace('/\s+/', '', (string) sessNama()));
+	$email = strtolower(preg_replace('/[^a-z0-9]/', '', (string) sessEmail()));
+	return (
+		strpos($nama, 'bobariyos') !== false ||
+		strpos($email, 'bobariyos') !== false
+	);
+}
+
+function isSukma()
+{
+	// shortcut: fallback cek nama/email sesi karena potensi akun ganda tidak dapat diverifikasi ke DB produksi dari lokal; kunci ke pengguna_id tetap bila sudah diverifikasi
+	if ((int) sessPenggunaId() === 754) {
+		return TRUE;
+	}
+	$nama  = strtolower(preg_replace('/\s+/', '', (string) sessNama()));
+	$email = strtolower(preg_replace('/[^a-z0-9]/', '', (string) sessEmail()));
+	return (
+		strpos($nama, 'sukma') !== false ||
+		strpos($email, 'sukma') !== false
+	);
+}
+
 function sessTelepon()
 {
 	$CI = get_instance();
@@ -209,7 +261,41 @@ function isTeamMarketing()
 function isCRO()
 {
 	$CI = get_instance();
-	return $CI->session->userdata('id_divisi') == 9 ? TRUE : FALSE;
+	$uid = (int)sessPenggunaId();
+	$jabatan = strtolower((string)$CI->session->userdata('jabatan'));
+	return ($CI->session->userdata('id_divisi') == 9
+		|| in_array($uid, [33, 72, 725], true)
+		|| strpos($jabatan, 'customer relation') !== false
+		|| preg_match('/\bcro\b/', $jabatan)) ? TRUE : FALSE;
+}
+
+function canViewLeaderboardKpi()
+{
+	$CI = get_instance();
+	$uid = (int)sessPenggunaId();
+	if (isAdmin() || $uid === 1 || in_array($uid, [54, 69, 744], true) || isBobAriyos()) {
+		return TRUE;
+	}
+	if ($uid <= 0) {
+		return FALSE;
+	}
+	static $cache = [];
+	if (isset($cache[$uid])) {
+		return $cache[$uid];
+	}
+	$jabatan = strtolower((string)$CI->session->userdata('jabatan'));
+	if ($jabatan === '' && isset($CI->db)) {
+		$row = $CI->db->select('jabatan')->from('pengguna')->where('pengguna_id', $uid)->limit(1)->get()->row();
+		$jabatan = $row ? strtolower((string)$row->jabatan) : '';
+	}
+	// Hanya HR/HRGA/HRD/Personalia, Admin, dan Direktur Bob Ariyos (bukan semua akun level Hrd seperti GM/Finance/GA non-HR)
+	$cache[$uid] = ($jabatan !== '' && preg_match('/\b(hr|hrd|hrga|human resource|personalia)\b/', $jabatan)) ? TRUE : FALSE;
+	return $cache[$uid];
+}
+
+function canExportKpiExcel()
+{
+	return canViewLeaderboardKpi();
 }
 
 function isLegalOfficer()

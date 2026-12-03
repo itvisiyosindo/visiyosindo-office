@@ -87,6 +87,15 @@ $statusMeta = [
         <button type="button" class="btn btn-outline-primary btn-sm ml-1" data-toggle="modal" data-target="#modalEditHeader">
             <i class="fas fa-edit mr-1"></i> Edit Info Utama
         </button>
+        <?php if (!empty($import_row->is_batal)): ?>
+            <button type="button" class="btn btn-success btn-sm font-weight-bold ml-1" id="btnAktifkanDetail">
+                <i class="fas fa-undo mr-1"></i> Aktifkan Kembali PO
+            </button>
+        <?php else: ?>
+            <button type="button" class="btn btn-outline-danger btn-sm font-weight-bold ml-1" data-toggle="modal" data-target="#modalBatalImportDetail">
+                <i class="fas fa-ban mr-1"></i> PO Batal
+            </button>
+        <?php endif; ?>
     </div>
     <div class="d-flex flex-wrap align-items-center" style="gap:8px;">
         <span class="badge badge-info p-2" style="font-size:0.82rem;">
@@ -97,6 +106,21 @@ $statusMeta = [
         </span>
     </div>
 </div>
+
+<?php if (!empty($import_row->is_batal)): ?>
+    <div class="alert alert-danger border-danger mb-3" style="border-left: 5px solid #dc2626;">
+        <div class="d-flex flex-wrap justify-content-between align-items-start" style="gap:8px;">
+            <div>
+                <h6 class="font-weight-bold mb-1"><i class="fas fa-ban mr-1"></i> STATUS: PO BATAL</h6>
+                <div><strong>Keterangan / Alasan:</strong> <?= nl2br(htmlspecialchars($import_row->alasan_batal ?: '-')) ?></div>
+                <small class="text-muted">
+                    Dibatalkan pada: <?= !empty($import_row->batal_at) ? date('d/m/Y H:i', strtotime($import_row->batal_at)) . ' WIB' : '-' ?>
+                    <?= !empty($import_row->nama_pembatal) ? (' oleh <strong>' . htmlspecialchars($import_row->nama_pembatal) . '</strong>') : '' ?>
+                </small>
+            </div>
+        </div>
+    </div>
+<?php endif; ?>
 
 <!-- RINGKASAN HEADER & PROGRESS 14 TAHAP -->
 <div class="card mb-3">
@@ -792,5 +816,89 @@ $statusMeta = [
                 }
             });
         });
+
+        // Submit PO Batal dari halaman Detail
+        $('#formBatalImportDetail').on('submit', function(e) {
+            e.preventDefault();
+            var form = $(this);
+            var alasan = $.trim(form.find('textarea[name="alasan_batal"]').val());
+            if (!alasan) {
+                alert('Keterangan / alasan PO Batal wajib diisi!');
+                return;
+            }
+            var btn = form.find('button[type="submit"]');
+            var origHtml = btn.html();
+            btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin mr-1"></i> Menyimpan...');
+
+            $.ajax({
+                url: form.attr('action'),
+                type: 'POST',
+                data: form.serialize(),
+                dataType: 'json',
+                success: function(res) {
+                    if (res.status === 'success') {
+                        alert(res.msg || 'PO ditandai sebagai PO BATAL.');
+                        window.location.reload();
+                    } else {
+                        alert(res.msg || 'Gagal menandai PO Batal.');
+                        btn.prop('disabled', false).html(origHtml);
+                    }
+                },
+                error: function() {
+                    alert('Terjadi kesalahan server.');
+                    btn.prop('disabled', false).html(origHtml);
+                }
+            });
+        });
+
+        $('#btnAktifkanDetail').on('click', function() {
+            if (!confirm('Batalkan status PO Batal dan aktifkan kembali Tracking Import ini?')) return;
+            $.ajax({
+                url: '<?= base_url('tracking/batal_import') ?>',
+                type: 'POST',
+                data: { id_import: '<?= $id_import_enc ?>', action: 'aktifkan' },
+                dataType: 'json',
+                success: function(res) {
+                    if (res.status === 'success') {
+                        alert(res.msg || 'Tracking Import diaktifkan kembali.');
+                        window.location.reload();
+                    } else {
+                        alert(res.msg || 'Gagal mengaktifkan kembali.');
+                    }
+                },
+                error: function() {
+                    alert('Terjadi kesalahan server.');
+                }
+            });
+        });
     });
 </script>
+
+<!-- MODAL PO BATAL (DETAIL) -->
+<div class="modal fade" id="modalBatalImportDetail" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content">
+            <form id="formBatalImportDetail" action="<?= base_url('tracking/batal_import') ?>" method="post">
+                <input type="hidden" name="id_import" value="<?= $id_import_enc ?>">
+                <input type="hidden" name="action" value="batal">
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title font-weight-bold"><i class="fas fa-ban mr-1"></i> Tandai PO Batal</h5>
+                    <button type="button" class="close text-white" data-dismiss="modal"><span>&times;</span></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-warning py-2 px-3 small mb-3">
+                        <i class="fas fa-info-circle mr-1"></i> Tracking Import <strong><?= htmlspecialchars($import_row->kode_import) ?></strong> (PO: <strong><?= htmlspecialchars($import_row->no_po_manufacture) ?></strong>) akan ditandai sebagai <b>PO BATAL</b>.
+                    </div>
+                    <div class="form-group mb-0">
+                        <label class="font-weight-bold">Keterangan / Alasan PO Batal <span class="text-danger">*</span></label>
+                        <textarea name="alasan_batal" class="form-control" rows="3" placeholder="Tuliskan alasan pembatalan PO..." required></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Tutup</button>
+                    <button type="submit" class="btn btn-danger btn-sm font-weight-bold"><i class="fas fa-ban mr-1"></i> Simpan PO Batal</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>

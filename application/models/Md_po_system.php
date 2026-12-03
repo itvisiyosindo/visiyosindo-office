@@ -18,13 +18,14 @@ class Md_po_system extends CI_Model
         if ($checked) {
             return;
         }
-        if (!isset($this->db)) {
+        $db = $this->db;
+        if (empty($db)) {
             return;
         }
-        if (empty($this->db->conn_id)) {
-            $this->db->initialize();
+        if (empty($db->conn_id)) {
+            $db->initialize();
         }
-        if (empty($this->db->conn_id)) {
+        if (empty($db->conn_id)) {
             return;
         }
         $checked = true;
@@ -81,12 +82,41 @@ class Md_po_system extends CI_Model
                 'wh_catatan'         => "TEXT NULL",
                 'wh_updated_by'      => "INT(11) NULL",
                 'wh_updated_at'      => "DATETIME NULL",
+                // Kolom Pause/Resume Timer CRO (Hold Pending Dokumen), Bukti Bayar CRO (Cash/DP), & Flag Produk Visilab
+                'cro_timer_elapsed_sec'   => "INT(11) NOT NULL DEFAULT 0",
+                'cro_timer_started_at'    => "DATETIME NULL",
+                'cro_timer_paused_at'     => "DATETIME NULL",
+                'doc_cro_bukti_bayar'     => "TEXT NULL",
+                'cro_bukti_bayar_date'    => "DATETIME NULL",
+                'cro_bukti_bayar_user_id' => "INT(11) NULL",
+                'cro_bukti_bayar_catatan' => "TEXT NULL",
+                'is_visilab'              => "TINYINT(1) NOT NULL DEFAULT 0",
+                'is_proses_visilab'       => "TINYINT(1) NOT NULL DEFAULT 0",
+                'visilab_notified_at'     => "DATETIME NULL",
+                'visilab_notified_by'     => "INT(11) NULL",
+                'visilab_jenis'           => "VARCHAR(30) NULL",
+                'doc_visilab_pi'          => "TEXT NULL",
+                'visilab_pi_date'         => "DATETIME NULL",
+                'visilab_pi_user_id'      => "INT(11) NULL",
+                'finance_bayar_status'    => "VARCHAR(30) NULL",
+                'finance_bayar_user_id'   => "INT(11) NULL",
+                'finance_bayar_date'      => "DATETIME NULL",
+                'finance_bayar_catatan'   => "TEXT NULL",
+                'visilab_ops_json'        => "TEXT NULL",
             ];
             foreach ($releaseCols as $colName => $colDef) {
                 $chk = @$this->db->query("SHOW COLUMNS FROM `po_masuk` LIKE " . $this->db->escape($colName));
                 if (!$chk || $chk->num_rows() === 0) {
                     @$this->db->query("ALTER TABLE `po_masuk` ADD COLUMN `{$colName}` {$colDef}");
                 }
+            }
+        }
+
+        // Kolom pemenuhan parsial per item (Qty Ready vs Sisa Inden dalam 1 baris barang)
+        if ($this->db->table_exists('po_masuk_item')) {
+            $chkQtyReady = @$this->db->query("SHOW COLUMNS FROM `po_masuk_item` LIKE 'qty_ready'");
+            if (!$chkQtyReady || $chkQtyReady->num_rows() === 0) {
+                @$this->db->query("ALTER TABLE `po_masuk_item` ADD COLUMN `qty_ready` DECIMAL(12,2) NULL DEFAULT NULL AFTER `status_item`");
             }
         }
 
@@ -104,13 +134,246 @@ class Md_po_system extends CI_Model
         return $hasCols;
     }
 
+    public function hasWorkflowEnhancementColumns()
+    {
+        static $hasEnh = null;
+        if ($hasEnh !== null) {
+            return $hasEnh;
+        }
+        $chk = @$this->db->query("SHOW COLUMNS FROM `po_masuk` LIKE 'doc_cro_bukti_bayar'");
+        $hasEnh = ($chk && $chk->num_rows() > 0);
+        return $hasEnh;
+    }
+
+    public function hasProsesVisilabColumns()
+    {
+        static $hasVis = null;
+        if ($hasVis !== null) {
+            return $hasVis;
+        }
+        $chk = @$this->db->query("SHOW COLUMNS FROM `po_masuk` LIKE 'is_proses_visilab'");
+        $hasVis = ($chk && $chk->num_rows() > 0);
+        return $hasVis;
+    }
+
+    public function hasFinanceBayarColumns()
+    {
+        static $hasFin = null;
+        if ($hasFin !== null) {
+            return $hasFin;
+        }
+        $chk = @$this->db->query("SHOW COLUMNS FROM `po_masuk` LIKE 'finance_bayar_status'");
+        $hasFin = ($chk && $chk->num_rows() > 0);
+        return $hasFin;
+    }
+
+    /**
+     * Deteksi indikasi item barang/layanan milik unit Visilab berdasarkan kata kunci
+     */
+    public static function isItemNameVisilab($namaBarang, $tipeBarang = '')
+    {
+        $text = trim((string)$namaBarang . ' ' . (string)$tipeBarang);
+        if ($text === '') {
+            return false;
+        }
+        return (bool)preg_match('/\b(visilab|kalibrasi|ukes|uji\s*kesesuaian|upar|uji\s*paparan|tld|dosimetri|paparan\s*radiasi|kalibrator|film\s*badge|soca)\b/i', $text);
+    }
+
+    /**
+     * Rekomendasikan jenis PO Visilab (jasa, barang, tld, tld_soca) dari daftar item & keterangan
+     */
+    public static function detectVisilabJenis($items = [], $keterangan = '')
+    {
+        $parts = [(string)$keterangan];
+        foreach ((array)$items as $it) {
+            if (is_object($it)) {
+                $parts[] = ($it->nama_barang ?? '') . ' ' . ($it->tipe_barang ?? '') . ' ' . ($it->catatan ?? '');
+            } elseif (is_array($it)) {
+                $parts[] = ($it['nama_barang'] ?? '') . ' ' . ($it['tipe_barang'] ?? '') . ' ' . ($it['catatan'] ?? '');
+            }
+        }
+        $hay = implode(' ', $parts);
+        if (preg_match('/\bsoca\b/i', $hay)) {
+            return 'tld_soca';
+        }
+        if (preg_match('/\b(tld|film\s*badge|dosimetri)\b/i', $hay)) {
+            return 'tld';
+        }
+        if (preg_match('/\b(kalibrasi|ukes|uji\s*kesesuaian|upar|uji\s*paparan|paparan\s*radiasi|pengujian|jasa)\b/i', $hay)) {
+            return 'jasa';
+        }
+        return 'barang';
+    }
+
+    /**
+     * Label human-readable jenis PO Visilab
+     */
+    public static function getVisilabJenisLabel($jenis)
+    {
+        $map = [
+            'jasa'     => 'Jasa (Kalibrasi / UKES / UPAR)',
+            'barang'   => 'Barang Unit Visilab',
+            'tld'      => 'Barang — TLD',
+            'tld_soca' => 'Barang — TLD Soca Mata',
+        ];
+        return $map[$jenis] ?? 'Unit Visilab';
+    }
+
+    /**
+     * Apakah PO menggunakan sistem pembayaran DP / Cash yang mewajibkan bukti pembayaran sebelum diproses penuh
+     */
+    public static function isRequiresPaymentBeforeProcess($po)
+    {
+        if (!$po) {
+            return false;
+        }
+        $pay = strtolower(trim((string)($po->sistem_pembayaran ?? '')));
+        if ($pay === '' || $pay === 'cod' || $pay === 'tempo') {
+            return false;
+        }
+        if ($pay === 'cash' || $pay === 'cicilan' || $pay === 'dp' || strpos($pay, 'cash') !== false || strpos($pay, 'dp') !== false) {
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Apakah Bukti Pembayaran sudah ada dan disetujui Finance (backward-compatible: data lama dengan finance_bayar_status NULL dianggap sudah sah)
+     */
+    public static function isPaymentProofApproved($po)
+    {
+        if (!$po || empty($po->doc_cro_bukti_bayar)) {
+            return false;
+        }
+        $finSt = strtolower(trim((string)($po->finance_bayar_status ?? '')));
+        if ($finSt === '' || $finSt === 'disetujui') {
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Apakah Bukti Pembayaran sudah diupload namun masih menunggu approval Finance (Pak Dirangga)
+     */
+    public static function isPaymentProofPendingFinance($po)
+    {
+        if (!$po || empty($po->doc_cro_bukti_bayar)) {
+            return false;
+        }
+        return strtolower(trim((string)($po->finance_bayar_status ?? ''))) === 'menunggu_approval';
+    }
+
+    /**
+     * Apakah PO saat ini sedang menunggu pembayaran / approval bukti bayar Finance (pasca-ACC Final untuk DP / Cash)
+     */
+    public static function isWaitingPayment($po)
+    {
+        if (!$po) {
+            return false;
+        }
+        $gmAcc = in_array(strtolower(trim((string)($po->gm_status ?? ''))), ['disetujui', 'sesuai'], true);
+        $sp    = strtoupper(trim((string)($po->status_proses ?? '')));
+        return ($gmAcc && $sp === 'MENUNGGU PEMBAYARAN' && !self::isPaymentProofApproved($po));
+    }
+
+    /**
+     * Apakah PO terkunci dari Release / Pengiriman Warehouse karena pembayaran Cash/DP belum di-approve Finance (Pak Dirangga)
+     */
+    public static function isPaymentBlockingWarehouse($po)
+    {
+        if (!$po) {
+            return false;
+        }
+        if (self::isWaitingPayment($po)) {
+            return true;
+        }
+        return self::isRequiresPaymentBeforeProcess($po) && !self::isPaymentProofApproved($po);
+    }
+
+    /**
+     * Apakah KTP User untuk PO TLD sudah dilengkapi (status diterima atau file/link terlampir)
+     */
+    public static function isTldKtpComplete($po)
+    {
+        if (!$po || empty($po->visilab_ops_json)) {
+            return false;
+        }
+        $ops = is_array($po->visilab_ops_json) ? $po->visilab_ops_json : json_decode((string)$po->visilab_ops_json, true);
+        if (!is_array($ops)) {
+            return false;
+        }
+        return (($ops['ktp_status'] ?? '') === 'diterima') || !empty($ops['ktp_link']);
+    }
+
+    /**
+     * Validasi ketat SOP Visilab saat CRO menyetujui / mengalihkan PO ke jalur Visilab.
+     * Mengembalikan pesan error (string) jika melanggar aturan, atau null jika valid.
+     */
+    public static function validateVisilabCroRules($po, $visilabJenis, $customerTipe, $spStatus, $ktpComplete = false)
+    {
+        $visilabJenis = strtolower(trim((string)$visilabJenis));
+        $customerTipe = strtolower(trim((string)$customerTipe));
+        $spStatus     = strtolower(trim((string)$spStatus));
+        $payRaw       = trim((string)($po->sistem_pembayaran ?? ''));
+        $isTld        = in_array($visilabJenis, ['tld', 'tld_soca'], true);
+
+        if (!in_array($customerTipe, ['swasta', 'rsud'], true)) {
+            return 'Kategori Customer (Swasta atau RSUD / Pemerintah) wajib dipilih untuk PO jalur Visilab!';
+        }
+
+        if ($customerTipe === 'swasta') {
+            if (!self::isRequiresPaymentBeforeProcess($po)) {
+                return 'Sesuai SOP Visilab, Customer Swasta wajib pembayaran Cash (bukan ' . ($payRaw ?: 'Tempo') . '). Mohon edit/revisi sistem pembayaran PO terlebih dahulu.';
+            }
+            if ($isTld && stripos($payRaw, 'cash') === false) {
+                return 'Sesuai SOP Visilab, pembelian barang TLD untuk Customer Swasta WAJIB pembayaran Cash (bukan ' . ($payRaw ?: '-') . '). Mohon edit sistem pembayaran PO menjadi Cash.';
+            }
+        }
+
+        if ($customerTipe === 'rsud') {
+            if (!self::isRequiresPaymentBeforeProcess($po) && !in_array($spStatus, ['ecatalog', 'manual_ttd'], true)) {
+                return 'Sesuai SOP Visilab, Customer RSUD dengan pembayaran Tempo WAJIB dilengkapi SP (e-Catalog atau Manual Cap TTD Direktur). Jika SP belum ada, gunakan status HOLD PENDING atau Revisi.';
+            }
+            if ($isTld && !$ktpComplete) {
+                return 'Sesuai SOP TLD Visilab, untuk Customer RSUD KTP User TLD wajib dilengkapi terlebih dahulu (di panel KTP User TLD) sebelum PO dinyatakan dapat diproses.';
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Hitung total durasi kerja (jam) aktif timer CRO dengan dukungan pause saat HOLD PENDING dan resume saat dokumen dilengkapi
+     */
+    public static function getCroActiveWaitHours($po, $nowDt = null)
+    {
+        if (!$po) {
+            return 0.0;
+        }
+        $elapsedSec = max(0, (int)($po->cro_timer_elapsed_sec ?? 0));
+        $isPaused   = (($po->cro_status ?? '') === 'hold_pending' || !empty($po->cro_timer_paused_at));
+        if ($isPaused) {
+            return round($elapsedSec / 3600, 2);
+        }
+
+        $segStart = !empty($po->cro_timer_started_at) ? $po->cro_timer_started_at : ($po->created_at ?? ($po->tanggal_po ?? null));
+        $segEnd   = $nowDt;
+        if (in_array(strtolower((string)($po->cro_status ?? '')), ['sesuai', 'ditolak', 'hold_indent'], true) && !empty($po->cro_date)) {
+            $segEnd = $po->cro_date;
+        }
+
+        $segHours = function_exists('getApprovalWaitWorkingHours') ? (float)getApprovalWaitWorkingHours($segStart, $segEnd) : 0.0;
+        return round(($elapsedSec / 3600) + $segHours, 2);
+    }
+
     /**
      * Ambil semua PO masuk dengan filter status, status proses, sales/marketing, tanggal, dan status release/pengiriman warehouse
      */
-    public function getAllPo($filter_status = null, $filter_status_proses = null, $filter_sales = null, $tgl_awal = null, $tgl_akhir = null, $bulan = null, $tahun = null, $filter_release_wh = null)
+    public function getAllPo($filter_status = null, $filter_status_proses = null, $filter_sales = null, $tgl_awal = null, $tgl_akhir = null, $bulan = null, $tahun = null, $filter_release_wh = null, $filter_jalur = null)
     {
         $hasAfiliasiMember = $this->db->table_exists('va_member') && $this->db->field_exists('id_member_afiliasi', 'po_masuk');
         $hasReleaseWh      = $this->hasReleaseWhColumns();
+        $hasProsesVisilab  = $this->hasProsesVisilabColumns();
         $select = '
             p.*,
             c.nama_customer as master_nama_customer,
@@ -177,6 +440,17 @@ class Md_po_system extends CI_Model
             }
         }
 
+        if ($hasProsesVisilab && !empty($filter_jalur)) {
+            if ($filter_jalur === 'visilab') {
+                $this->db->where('p.is_proses_visilab', 1);
+            } elseif ($filter_jalur === 'reguler') {
+                $this->db->group_start();
+                $this->db->where('p.is_proses_visilab', 0);
+                $this->db->or_where('p.is_proses_visilab IS NULL', null, false);
+                $this->db->group_end();
+            }
+        }
+
         if (!empty($filter_sales)) {
             $this->db->group_start();
             $this->db->where('p.id_sales', $filter_sales);
@@ -209,6 +483,9 @@ class Md_po_system extends CI_Model
         $hasAfiliasiMember = $this->db->table_exists('va_member') && $this->db->field_exists('id_member_afiliasi', 'po_masuk');
         $hasAfiliasiDeal   = $this->db->table_exists('va_member_deal') && $this->db->field_exists('id_deal_afiliasi', 'po_masuk');
         $hasReleaseWh      = $this->hasReleaseWhColumns();
+        $hasEnhCols        = $this->hasWorkflowEnhancementColumns();
+        $hasProsesVisilab  = $this->hasProsesVisilabColumns();
+        $hasFinanceBayar   = $this->hasFinanceBayarColumns();
 
         $select = '
             p.*,
@@ -234,6 +511,19 @@ class Md_po_system extends CI_Model
             rel_u.jabatan as jabatan_release_wh,
             wh_p.nama as nama_wh_proses,
             wh_u.nama as nama_wh_updater';
+        }
+        if ($hasEnhCols) {
+            $select .= ',
+            bb_u.nama as nama_bukti_bayar';
+        }
+        if ($hasProsesVisilab) {
+            $select .= ',
+            vis_n.nama as nama_visilab_notifier';
+        }
+        if ($hasFinanceBayar) {
+            $select .= ',
+            fin_u.nama as nama_finance_bayar,
+            pi_u.nama as nama_visilab_pi';
         }
         if ($hasAfiliasiMember) {
             $select .= ',
@@ -263,6 +553,16 @@ class Md_po_system extends CI_Model
             $this->db->join('pengguna rel_u', 'p.release_wh_user_id = rel_u.pengguna_id', 'left');
             $this->db->join('pengguna wh_p', 'p.wh_proses_user_id = wh_p.pengguna_id', 'left');
             $this->db->join('pengguna wh_u', 'p.wh_updated_by = wh_u.pengguna_id', 'left');
+        }
+        if ($hasEnhCols) {
+            $this->db->join('pengguna bb_u', 'p.cro_bukti_bayar_user_id = bb_u.pengguna_id', 'left');
+        }
+        if ($hasProsesVisilab) {
+            $this->db->join('pengguna vis_n', 'p.visilab_notified_by = vis_n.pengguna_id', 'left');
+        }
+        if ($hasFinanceBayar) {
+            $this->db->join('pengguna fin_u', 'p.finance_bayar_user_id = fin_u.pengguna_id', 'left');
+            $this->db->join('pengguna pi_u', 'p.visilab_pi_user_id = pi_u.pengguna_id', 'left');
         }
         if ($hasAfiliasiMember) {
             $this->db->join('va_member va', 'p.id_member_afiliasi = va.id_member', 'left');
@@ -329,19 +629,57 @@ class Md_po_system extends CI_Model
     }
 
     /**
-     * Hitung sisa barang inden dalam 1 PO
+     * Hitung rincian qty_total, qty_ready, qty_indent, dan state item PO (backward-compatible untuk data lama qty_ready NULL)
      */
-    public function countIndentItems($id_po)
+    public static function resolveItemQty($it)
     {
-        return $this->db->where('id_po', $id_po)->where('status_item', 'indent')->count_all_results('po_masuk_item');
+        $qtyTotal = max(0.0, (float)($it->qty ?? 0));
+        if (isset($it->qty_ready) && $it->qty_ready !== null && $it->qty_ready !== '') {
+            $qtyReady = max(0.0, min($qtyTotal, (float)$it->qty_ready));
+        } else {
+            $qtyReady = (($it->status_item ?? 'ready') === 'indent') ? 0.0 : $qtyTotal;
+        }
+        $qtyIndent = max(0.0, round($qtyTotal - $qtyReady, 2));
+        if ($qtyIndent <= 0.0) {
+            $state = 'ready';
+        } elseif ($qtyReady > 0.0) {
+            $state = 'partial';
+        } else {
+            $state = 'indent';
+        }
+        return [
+            'qty_total'  => $qtyTotal,
+            'qty_ready'  => $qtyReady,
+            'qty_indent' => $qtyIndent,
+            'state'      => $state,
+        ];
     }
 
     /**
-     * Ambil item yang masih inden dalam 1 PO
+     * Hitung sisa barang inden (penuh maupun parsial) dalam 1 PO
+     */
+    public function countIndentItems($id_po)
+    {
+        return count($this->getIndentItemsByPoId($id_po));
+    }
+
+    /**
+     * Ambil item yang masih memiliki sisa inden (penuh maupun parsial) dalam 1 PO
      */
     public function getIndentItemsByPoId($id_po)
     {
-        return $this->db->get_where('po_masuk_item', ['id_po' => $id_po, 'status_item' => 'indent'])->result();
+        $items = $this->getItemsByPoId($id_po);
+        $indents = [];
+        foreach ($items as $it) {
+            $q = self::resolveItemQty($it);
+            if ($q['qty_indent'] > 0.0) {
+                $it->qty_ready_resolved  = $q['qty_ready'];
+                $it->qty_indent_resolved = $q['qty_indent'];
+                $it->qty_state           = $q['state'];
+                $indents[] = $it;
+            }
+        }
+        return $indents;
     }
 
     /**
@@ -384,18 +722,22 @@ class Md_po_system extends CI_Model
      */
     public function getStatistik($bulan = null, $tahun = null, $sales = null)
     {
-        $hasReleaseWh = $this->hasReleaseWhColumns();
+        $hasReleaseWh     = $this->hasReleaseWhColumns();
+        $hasProsesVisilab = $this->hasProsesVisilabColumns();
+        $visSelect = $hasProsesVisilab
+            ? ", SUM(CASE WHEN is_proses_visilab = 1 THEN 1 ELSE 0 END) as total_proses_visilab"
+            : ", 0 as total_proses_visilab";
         $whSelect = $hasReleaseWh ? ",
             SUM(CASE WHEN release_wh_status = 'released' THEN 1 ELSE 0 END) as total_wh_released,
             SUM(CASE WHEN release_wh_status = 'diproses_gudang' THEN 1 ELSE 0 END) as total_wh_diproses,
             SUM(CASE WHEN release_wh_status = 'dalam_pengiriman' THEN 1 ELSE 0 END) as total_wh_kirim,
             SUM(CASE WHEN release_wh_status = 'terkirim' THEN 1 ELSE 0 END) as total_wh_terkirim,
-            SUM(CASE WHEN release_wh_status IN ('released','diproses_gudang','dalam_pengiriman','terkirim') THEN 1 ELSE 0 END) as total_wh_all_released" : ",
+            SUM(CASE WHEN release_wh_status IN ('released','diproses_gudang','dalam_pengiriman','terkirim') THEN 1 ELSE 0 END) as total_wh_all_released" . $visSelect : ",
             0 as total_wh_released,
             0 as total_wh_diproses,
             0 as total_wh_kirim,
             0 as total_wh_terkirim,
-            0 as total_wh_all_released";
+            0 as total_wh_all_released" . $visSelect;
 
         $this->db->select("
             COUNT(*) as total,
@@ -406,7 +748,9 @@ class Md_po_system extends CI_Model
             SUM(CASE WHEN status_proses = 'BELUM DI PROSES' THEN 1 ELSE 0 END) as total_belum,
             SUM(CASE WHEN status_proses = 'PROSES SEBAGIAN' THEN 1 ELSE 0 END) as total_sebagian,
             SUM(CASE WHEN status_proses = 'SUDAH DI PROSES' THEN 1 ELSE 0 END) as total_sudah,
-            SUM(CASE WHEN status_proses = 'HOLD / INDENT' THEN 1 ELSE 0 END) as total_hold" . $whSelect, false);
+            SUM(CASE WHEN status_proses = 'HOLD / INDENT' THEN 1 ELSE 0 END) as total_hold,
+            SUM(CASE WHEN status_proses = 'HOLD PENDING' THEN 1 ELSE 0 END) as total_hold_pending,
+            SUM(CASE WHEN status_proses = 'MENUNGGU PEMBAYARAN' THEN 1 ELSE 0 END) as total_menunggu_bayar" . $whSelect, false);
         $this->db->from('po_masuk');
         $this->db->where('deleted', 0);
         if (!empty($bulan)) {
@@ -443,6 +787,31 @@ class Md_po_system extends CI_Model
     }
 
     /**
+     * Ambil daftar pengguna aktif Admin Visilab untuk notifikasi in-app Office
+     */
+    public function getAdminVisilabUsers()
+    {
+        // shortcut: deteksi Admin Visilab memakai ID 754 + pola jabatan/divisi karena DB produksi tidak bisa dicek dari lokal; persempit ke pengguna_id tetap jika struktur akun berubah
+        return $this->db->select('p.pengguna_id, p.nama, p.jabatan, p.no_hp, p.email')
+            ->from('pengguna p')
+            ->join('divisi d', 'd.id_divisi = p.id_divisi', 'left')
+            ->where('p.is_active', 1)
+            ->where('p.status', 1)
+            ->group_start()
+                ->where('p.pengguna_id', 754)
+                ->or_like('p.jabatan', 'Admin Visilab', 'both')
+                ->or_like('p.jabatan', 'Administrasi Visilab', 'both')
+                ->or_like('p.jabatan', 'Staff Visilab', 'both')
+                ->or_group_start()
+                    ->like('d.nama', 'Visilab', 'both')
+                    ->like('p.jabatan', 'Admin', 'both')
+                ->group_end()
+            ->group_end()
+            ->get()
+            ->result();
+    }
+
+    /**
      * Kirim notifikasi in-app (lonceng header Office) via tabel notifikasipengguna
      */
     public function sendInAppNotif($targetUserIds, $id_po, $id_encrypted, $keterangan, $senderId = null)
@@ -465,39 +834,12 @@ class Md_po_system extends CI_Model
             return 0;
         }
 
-        $origDebug = $this->db->db_debug;
-        $this->db->db_debug = FALSE;
-
-        $users = $this->db->select('pengguna_id, no_hp, email')
-            ->from('pengguna')
-            ->where_in('pengguna_id', array_values($ids))
-            ->get()
-            ->result();
-
-        $linkEnc = function_exists('encryptvym')
-            ? encryptvym('po_system/detail/' . $id_encrypted)
-            : ('po_system/detail/' . $id_encrypted);
-
         $sent = 0;
-        foreach ($users as $u) {
-            $row = [
-                'jenis'           => 3,
-                'idsurat'         => (int)$id_po,
-                'idpenggunaakses' => $senderId ?: 1,
-                'id_pengguna'     => (int)$u->pengguna_id,
-                'keterangan'      => mb_strimwidth((string)$keterangan, 0, 250, '...'),
-                'link'            => $linkEnc,
-                'status'          => 0,
-                'nohp'            => (string)($u->no_hp ?? ''),
-                'email'           => (string)($u->email ?? ''),
-                'data_created'    => date('Y-m-d H:i:s'),
-            ];
-            if (@$this->db->insert('notifikasipengguna', $row)) {
+        foreach ($ids as $uid) {
+            if ($this->md_notifikasi->pushInboxNotif($uid, (string)$keterangan, 'po_system/detail/' . $id_encrypted, $senderId ?: 1, (int)$id_po, 3)) {
                 $sent++;
             }
         }
-
-        $this->db->db_debug = $origDebug;
         return $sent;
     }
 

@@ -12,6 +12,42 @@
             <h2>Form Pengeluaran Barang</h2>
         </div>
         <?php if ($this->uri->segment(2) == 'edit') { ?>
+            <?php if (!empty($data_tracking)) {
+                $trResiVal = trim((string)($data_tracking->no_resi ?? ''));
+                $trLinkVal = trim((string)($data_tracking->link_resi ?? ''));
+                $trLinkSafe = (bool)preg_match('#^https?://#i', $trLinkVal);
+            ?>
+                <div class="alert alert-info d-flex flex-wrap justify-content-between align-items-center mb-3" style="gap: 10px;">
+                    <div>
+                        <strong><i class="fas fa-truck mr-1"></i> Tracking Barang:</strong>
+                        <span class="badge badge-primary ml-1"><?= htmlspecialchars($data_tracking->latest_status_label ?? '-') ?></span>
+                        <?php if ($trResiVal !== '' && $trResiVal !== '-') { ?>
+                            <span class="ml-2">No. Resi: <strong><?= htmlspecialchars($trResiVal) ?></strong></span>
+                        <?php } ?>
+                    </div>
+                    <div class="d-flex flex-wrap" style="gap: 6px;">
+                        <?php if ($trLinkSafe) { ?>
+                            <a href="<?= htmlspecialchars($trLinkVal) ?>" target="_blank" rel="noopener" class="btn btn-sm btn-info">
+                                <i class="fas fa-external-link-alt mr-1"></i> Cek Link Resi
+                            </a>
+                        <?php } ?>
+                        <a href="<?= base_url('tracking/detail/' . encrypt($data_tracking->id_tracking)) ?>" class="btn btn-sm btn-primary">
+                            <i class="fas fa-search-location mr-1"></i> Lihat Detail Tracking
+                        </a>
+                    </div>
+                </div>
+            <?php } else { ?>
+                <div class="alert alert-warning d-flex flex-wrap justify-content-between align-items-center mb-3" style="gap: 10px;">
+                    <div>
+                        <i class="fas fa-info-circle mr-1"></i> Data Pengeluaran Barang ini <strong>belum masuk ke Tracking Barang</strong>.
+                    </div>
+                    <a href="<?= base_url('tracking') ?>" class="btn btn-sm btn-warning">
+                        <i class="fas fa-truck mr-1"></i> Buka Menu Tracking
+                    </a>
+                </div>
+            <?php } ?>
+        <?php } ?>
+        <?php if ($this->uri->segment(2) == 'edit') { ?>
             <?= form_open('pengeluaran_barang/update', array('id' => 'main-form', 'autocomplete' => 'off')); ?>
         <?php } else { ?>
             <?= form_open('pengeluaran_barang/add', array('id' => 'main-form', 'autocomplete' => 'off')); ?>
@@ -144,8 +180,13 @@
                 <div class="form-group mb-2 pt-1">
                     <label class=" col-form-label">No Resi <span class="text-danger">*</span></label>
                     <!-- jika di akses dari form edit -->
-                    <?php if (isset($pengeluaran_barang)) { ?>
-                        <input class="form-control" type="text" name="resi" id="resi" value="<?= $pengeluaran_barang[0]->resi ?? NULL ?>" required>
+                    <?php if (isset($pengeluaran_barang)) {
+                        $pbResiVal = trim((string)($pengeluaran_barang[0]->resi ?? ''));
+                        if (($pbResiVal === '' || $pbResiVal === '-') && !empty($data_tracking->no_resi) && trim((string)$data_tracking->no_resi) !== '-') {
+                            $pbResiVal = trim((string)$data_tracking->no_resi);
+                        }
+                    ?>
+                        <input class="form-control" type="text" name="resi" id="resi" value="<?= htmlspecialchars($pbResiVal) ?>" required>
                         <!-- jika di akses dari form yg berisi temp data -->
                     <?php } else { ?>
                         <input class="form-control" type="text" name="resi" id="resi" value="<?= $temp_data[0]->resi ?? NULL ?>" required>

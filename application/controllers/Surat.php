@@ -341,7 +341,8 @@ class Surat extends CI_Controller
 			$data['id_kat_surat']       = 4;
 			$data['id_pengguna']      	= sessPenggunaId();
 			$data['alamat']  			= $this->input->post('alamat', TRUE);
-			$data['kota_aju']  			= $this->input->post('kota_aju', TRUE);
+			$kotaAju					= trim((string)$this->input->post('kota_aju', TRUE));
+			$data['kota_aju']  			= $kotaAju !== '' ? $kotaAju : 'Pekanbaru';
 			$data['bank']				= $this->input->post('bank', TRUE);
 			$data['rekening']         	= $this->input->post('rekening', TRUE);
 			$data['ats_nama']			= $this->input->post('ats_nama', TRUE);
@@ -754,7 +755,8 @@ class Surat extends CI_Controller
 			$data['id_kat_surat']       = 7;
 			$data['id_pengguna']      	= sessPenggunaId();
 			$data['alamat']  			= $this->input->post('alamat', TRUE);
-			$data['kota_aju']  			= $this->input->post('kota_aju', TRUE);
+			$kotaAju					= trim((string)$this->input->post('kota_aju', TRUE));
+			$data['kota_aju']  			= $kotaAju !== '' ? $kotaAju : 'Pekanbaru';
 			$data['bank']				= $this->input->post('bank', TRUE);
 			$data['rekening']         	= $this->input->post('rekening', TRUE);
 			$data['ats_nama']			= $this->input->post('ats_nama', TRUE);
@@ -6469,74 +6471,7 @@ class Surat extends CI_Controller
 				$modal3 = $this->md_surat_list->countApprovalModal($row->id_approval, 3)->num_rows();
 				$modal2 = $this->md_surat_list->countApprovalModal($row->id_approval, 2)->num_rows();
 				$modal1 = $this->md_surat_list->countApprovalModal($row->id_approval, 1)->num_rows();
-				$stat_surat =  '<span class="badge badge-ecommerce badge-danger">Ditolak</span>';
-				//$stat_surat =  '<span class="badge badge-ecommerce badge-danger">'.$modal1[0]->total.'</span>';
-
-				if ($row->stat_persetujuan == 0) {
-					$stat_surat = '<span class="badge badge-ecommerce badge-primary">Baru Diajukan</span>';
-				} else if ($row->stat_persetujuan == 1) {
-					if ($row->ttd_gm == "1") {
-						$stat_surat = '<span class="badge badge-ecommerce badge-info">Disetujui General Manager</span>';
-						if ($modal1 > 0) {
-							$stat_surat = '<span class="badge badge-ecommerce badge-success">Pengajuan Disetujui</span>';
-						}
-						if ($modal2 > 0) {
-							$stat_surat = '<span class="badge badge-ecommerce badge-info">Disetujui General Manager</span>';
-						}
-						if ($modal3 > 0) {
-							$stat_surat = '<span class="badge badge-ecommerce badge-info">Disetujui General Manager</span>';
-						}
-					}
-
-
-					if ($row->aju_ttd1 == "1") {
-						if ($modal1 > 0) {
-							$stat_surat = '<span class="badge badge-ecommerce badge-success">Pengajuan Disetujui</span>';
-						}
-						if ($modal2 > 0) {
-							$stat_surat = '<span class="badge badge-ecommerce badge-info">Disetujui Staff Admin Accounting And Tax</span>';
-						}
-						if ($modal3 > 0) {
-							$stat_surat = '<span class="badge badge-ecommerce badge-info">Disetujui Staff Admin Accounting And Tax</span>';
-						}
-					}
-
-					if ($row->aju_ttd2 == "1") {
-						if ($modal1 > 0) {
-							$stat_surat = '<span class="badge badge-ecommerce badge-success">Pengajuan Disetujui</span>';
-						}
-						if ($modal2 > 0) {
-							$stat_surat = '<span class="badge badge-ecommerce badge-success">Pengajuan Disetujui</span>';
-						}
-						if ($modal3 > 0) {
-							$stat_surat = '<span class="badge badge-ecommerce badge-success">Pengajuan Disetujui</span>';
-						}
-					}
-
-					if ($row->aju_ttd3 == "1") {
-						if ($modal1 > 0) {
-							if ($row->aju_ttd1 == "1") {
-								$stat_surat = '<span class="badge badge-ecommerce badge-success">Pengajuan Disetujui</span>';
-							} else {
-								$stat_surat = '<span class="badge badge-ecommerce badge-info">Disetujui Staff Admin Accounting And Tax</span>';
-							}
-						}
-						if ($modal2 > 0) {
-							if ($row->aju_ttd2 == "1") {
-								$stat_surat = '<span class="badge badge-ecommerce badge-success">Pengajuan Disetujui</span>';
-							} else {
-								$stat_surat = '<span class="badge badge-ecommerce badge-info">Disetujui Director of Corporate Planning & Management Business</span>';
-							}
-						}
-						if ($modal3 > 0) {
-							if ($row->aju_ttd3 == "1") {
-								$stat_surat = '<span class="badge badge-ecommerce badge-success">Pengajuan Disetujui</span>';
-							} else {
-								$stat_surat = '<span class="badge badge-ecommerce badge-info">Disetujui Director of Corporate Planning & Management Business</span>';
-							}
-						}
-					}
-				}
+				$stat_surat = $this->_buildApprovalStatusBadge($row, $modal1, $modal2, $modal3);
 
 
 				$kode_surat	= '<a href="surat/show/detail_surat/approval/' . $row->id_approval . '">' . $row->kode . '</a>';
@@ -7321,69 +7256,7 @@ class Surat extends CI_Controller
 				$modal3 = $this->md_surat_list->countApprovalModal($row->id_approval, 3)->num_rows();
 				$modal2 = $this->md_surat_list->countApprovalModal($row->id_approval, 2)->num_rows();
 				$modal1 = $this->md_surat_list->countApprovalModal($row->id_approval, 1)->num_rows();
-				$stat_surat =  '<span class="badge badge-ecommerce badge-danger">Ditolak</span>';
-				//$stat_surat =  '<span class="badge badge-ecommerce badge-danger">'.$modal1[0]->total.'</span>';
-
-
-
-				if ($row->stat_persetujuan == 0) {
-					$stat_surat = '<span class="badge badge-ecommerce badge-primary">Baru Diajukan</span>';
-				} else if ($row->stat_persetujuan == 1) {
-					if ($row->ttd_gm == "1") {
-						$stat_surat = '<span class="badge badge-ecommerce badge-info">Disetujui General Manager</span>';
-						if ($modal1 > 0) {
-							$stat_surat = '<span class="badge badge-ecommerce badge-success">Pengajuan Disetujui</span>';
-						}
-						if ($modal2 > 0) {
-							$stat_surat = '<span class="badge badge-ecommerce badge-info">Disetujui General Manager</span>';
-						}
-						if ($modal3 > 0) {
-							$stat_surat = '<span class="badge badge-ecommerce badge-info">Disetujui General Manager</span>';
-						}
-					}
-
-					if ($row->aju_ttd1 == "1") {
-						if ($modal1 > 0) {
-							$stat_surat = '<span class="badge badge-ecommerce badge-success">Pengajuan Disetujui</span>';
-						}
-						if ($modal2 > 0) {
-							$stat_surat = '<span class="badge badge-ecommerce badge-info">Disetujui Staff Admin Accounting And Tax</span>';
-						}
-						if ($modal3 > 0) {
-							$stat_surat = '<span class="badge badge-ecommerce badge-info">Disetujui Staff Admin Accounting And Tax</span>';
-						}
-					}
-
-					if ($row->aju_ttd2 == "1") {
-						if ($modal1 > 0) {
-							$stat_surat = '<span class="badge badge-ecommerce badge-success">Pengajuan Disetujui</span>';
-						}
-						if ($modal2 > 0) {
-							$stat_surat = '<span class="badge badge-ecommerce badge-success">Pengajuan Disetujui</span>';
-						}
-						if ($modal3 > 0) {
-							$stat_surat = '<span class="badge badge-ecommerce badge-success">Pengajuan Disetujui</span>';
-						}
-					}
-
-					if ($modal3 > 0) {
-						if ($row->ttd_gm == "1") {
-							$stat_surat = '<span class="badge badge-ecommerce badge-info">Disetujui General Manager</span>';
-						}
-
-						if ($row->aju_ttd1 == "1") {
-							$stat_surat = '<span class="badge badge-ecommerce badge-info">Disetujui Staff Admin Accounting And Tax</span>';
-						}
-
-						if ($row->aju_ttd2 == "1") {
-							$stat_surat = '<span class="badge badge-ecommerce badge-info">Disetujui Director of Corporate Planning & Management Business</span>';
-						}
-
-						if ($row->aju_ttd3 == "1") {
-							$stat_surat = '<span class="badge badge-ecommerce badge-success">Pengajuan Disetujui</span>';
-						}
-					}
-				}
+				$stat_surat = $this->_buildApprovalStatusBadge($row, $modal1, $modal2, $modal3);
 
 
 				$kode_surat	= '<a href="surat/show/detail_surat/approval/' . $row->id_approval . '/1">' . $row->kode . '</a>';
@@ -11469,6 +11342,62 @@ class Surat extends CI_Controller
 			$this->session->set_flashdata('success', 'Berhasil mengirim ulang notifikasi WA untuk PKK ' . $kode);
 			redirect($referer);
 		}
+	}
+
+	private function _buildApprovalStatusBadge($row, $modal1, $modal2, $modal3)
+	{
+		$stat = (int)$row->stat_persetujuan;
+		if ($stat === 0) {
+			return '<span class="badge badge-ecommerce badge-primary">Baru Diajukan</span>';
+		}
+		if ($stat !== 1) {
+			return '<span class="badge badge-ecommerce badge-danger">Ditolak</span>';
+		}
+
+		$gm     = isset($row->ttd_gm)   ? (string)$row->ttd_gm   : '0';
+		$ttd1   = isset($row->aju_ttd1) ? (string)$row->aju_ttd1 : '0';
+		$ttd2   = isset($row->aju_ttd2) ? (string)$row->aju_ttd2 : '0';
+		$ttd3   = isset($row->aju_ttd3) ? (string)$row->aju_ttd3 : '0';
+		// Data lama <= 1026 tidak memakai alur TTD GM (lihat v_detail_approval_1.php)
+		$needGm = ((int)$row->id_approval > 1026);
+		$gmOk   = !$needGm || $gm === '1';
+
+		$m1 = (int)$modal1;
+		$m2 = (int)$modal2;
+		$m3 = (int)$modal3;
+
+		if (($needGm && $gm === '2') || $ttd1 === '2' || (($m2 > 0 || $m3 > 0) && $ttd2 === '2') || ($m3 > 0 && $ttd3 === '2')) {
+			return '<span class="badge badge-ecommerce badge-danger">Ditolak</span>';
+		}
+
+		if ($m3 > 0) {
+			$allApproved = ($gmOk && $ttd1 === '1' && $ttd2 === '1' && $ttd3 === '1');
+		} else if ($m2 > 0) {
+			$allApproved = ($gmOk && $ttd1 === '1' && $ttd2 === '1');
+		} else if ($m1 > 0) {
+			$allApproved = ($gmOk && $ttd1 === '1');
+		} else {
+			$allApproved = false;
+		}
+
+		if ($allApproved) {
+			return '<span class="badge badge-ecommerce badge-success">Pengajuan Disetujui</span>';
+		}
+
+		if ($ttd3 === '1') {
+			return '<span class="badge badge-ecommerce badge-info">Disetujui Director</span>';
+		}
+		if ($ttd2 === '1') {
+			return '<span class="badge badge-ecommerce badge-info">Disetujui Director of Corporate Planning & Management Business</span>';
+		}
+		if ($ttd1 === '1') {
+			return '<span class="badge badge-ecommerce badge-info">Disetujui Staff Admin Accounting And Tax</span>';
+		}
+		if ($gm === '1') {
+			return '<span class="badge badge-ecommerce badge-info">Disetujui General Manager</span>';
+		}
+
+		return '<span class="badge badge-ecommerce badge-primary">Baru Diajukan</span>';
 	}
 
 	private function _is_auto_increment($table, $pk)

@@ -10,7 +10,7 @@
 <div class="row">
 	<div class="col">
 		<div class="">
-			<?php if (isAdmin() || sessPenggunaId()==737 || sessPenggunaId()==15 || sessPenggunaId()==72 || sessPenggunaId()==754 || sessPenggunaId()==755 || sessPenggunaId()==757 || sessPenggunaId()==751){ ?>
+			<?php if (isAdmin() || sessPenggunaId()==737 || sessPenggunaId()==15 || sessPenggunaId()==72 || sessPenggunaId()==754 || sessPenggunaId()==755 || sessPenggunaId()==757 || sessPenggunaId()==751 || sessPenggunaId()==25){ ?>
 				<a href="javascript:;" id="btn-show-disposTeknisi-form" class="btn btn-sm btn-success">&nbsp;Dispatch</a>
       <?php } ?>
 				<a href="javascript:;" id="btn-show-logTiket-form" class="btn btn-sm btn-success">&nbsp;Update Tiket</a>
@@ -60,7 +60,8 @@
 							<option value="">- Pilih Kode Tiket -</option>
 							<?php
 							foreach ($list_kode_akhir as $row) {								
-								echo "<option value='".$row->id_tiket."PengHubunG".$row->pelanggan."PengHubunG".$row->kota."PengHubunG".$row->nama_topik."PengHubunG".$row->subject."PengHubunG".$row->deskripsi."'><a class='pelanggan_link'>" . $row->kode_tiket . "</a></option>";
+								$dlAttr = (!empty($row->waktu_selesai) && $row->waktu_selesai !== '0000-00-00') ? htmlspecialchars($row->waktu_selesai, ENT_QUOTES) : '';
+								echo "<option value='".$row->id_tiket."PengHubunG".$row->pelanggan."PengHubunG".$row->kota."PengHubunG".$row->nama_topik."PengHubunG".$row->subject."PengHubunG".$row->deskripsi."' data-deadline='".$dlAttr."'><a class='pelanggan_link'>" . $row->kode_tiket . "</a></option>";
 							}
 							?>
 						</select>
@@ -107,6 +108,12 @@
 							}
 							?>
 						</select>
+					</div>
+
+					<div class="form-group">
+						<label for="dispos_tgl_deadline" class="form-control-label">Deadline Pengerjaan <span class="text-danger">*</span> :</label>
+						<input type="date" class="form-control" name="tgl_deadline" id="dispos_tgl_deadline" min="<?= date('Y-m-d') ?>" value="<?= date('Y-m-d', strtotime('+2 days')) ?>" required>
+						<small class="text-muted">Otomatis dipakai sebagai deadline Task Teknisi (minimal hari ini).</small>
 					</div>
 					
 				</div>
@@ -407,6 +414,7 @@
 
 		$('#btn-show-disposTeknisi-form').click(function() {
 			$('.form-control').val(null)
+			$('#dispos_tgl_deadline').val('<?= date('Y-m-d', strtotime('+2 days')) ?>')
 			$('.btn-isactive').remove()
 			var object = 'tiket'
 			$('#dispos-modal #disposTeknisi-form').attr('action', 'tiket/update/disposTeknisi')
@@ -483,7 +491,12 @@
 				document.getElementById('tampil_subject').innerHTML = tampil_sub;
 				document.getElementById('tampil_deskripsi').innerHTML = tampil_des;
 				document.getElementById('subject').value = tampil_sub;
-				document.getElementById('id_tiket_7').value = idTiket;				
+				document.getElementById('id_tiket_7').value = idTiket;
+				let selOpt = this.options[this.selectedIndex];
+				let ticketDl = selOpt ? (selOpt.getAttribute('data-deadline') || '') : '';
+				let todayYmd = '<?= date('Y-m-d') ?>';
+				let defaultDl = '<?= date('Y-m-d', strtotime('+2 days')) ?>';
+				document.getElementById('dispos_tgl_deadline').value = (ticketDl && ticketDl >= todayYmd) ? ticketDl : defaultDl;				
 			});
 		});
 

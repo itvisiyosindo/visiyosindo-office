@@ -175,16 +175,18 @@ function tunjanganByAbsen($pengguna_id, $month = "")
 
     $id_divisi = $CI->md_pengguna->getById($pengguna_id);
     $dataPengguna = $CI->md_divisi_pengguna->getByIdPengguna($id_divisi[0]->id_divisi);
-    if ($id_divisi[0]->id_divisi != NULL && $dataPengguna[0]->nama == 'Helper') {
+    $divNama = (!empty($dataPengguna) && isset($dataPengguna[0]->nama)) ? $dataPengguna[0]->nama : '';
+    $uidInt  = (int)$pengguna_id;
+    if (($id_divisi[0]->id_divisi != NULL && $divNama == 'Helper') || $uidInt === 37) {
         $tunjangan_kinerja = 0;
         $tunjangan_konsumsi = 15000;
-    } else if ($id_divisi[0]->id_divisi != NULL && $dataPengguna[0]->nama == 'Marketing') {
+    } else if ($id_divisi[0]->id_divisi != NULL && $divNama == 'Marketing' && $uidInt !== 33) {
         $tunjangan_kinerja = 0;
         $tunjangan_konsumsi = 0;
-    } else if ($id_divisi[0]->id_divisi != NULL && $dataPengguna[0]->nama == 'Director') {
+    } else if ($id_divisi[0]->id_divisi != NULL && $divNama == 'Director') {
         $tunjangan_kinerja = 0;
         $tunjangan_konsumsi = 5000000;
-    } else if ($dataPengguna[0]->pengguna_id == '61' || $dataPengguna[0]->pengguna_id == '67') {
+    } else if ($uidInt === 61 || $uidInt === 67) {
         $tunjangan_kinerja = 0;
         $tunjangan_konsumsi = 15000;
     } else {
@@ -194,13 +196,13 @@ function tunjanganByAbsen($pengguna_id, $month = "")
 
     $salary = $CI->md_absensi->getTunjanganByMonth($pengguna_id, $month);
     $count = count($salary);
-    if ($dataPengguna[0]->pengguna_id == 61 || $dataPengguna[0]->pengguna_id == 67) {
+    if ($uidInt === 61 || $uidInt === 67) {
         $total_kinerja = 0;
     } else {
         $total_kinerja = $count * $tunjangan_kinerja;
     }
 
-    if ($id_divisi[0]->id_divisi != NULL && $dataPengguna[0]->nama == 'Director') {
+    if ($id_divisi[0]->id_divisi != NULL && $divNama == 'Director') {
         $total_konsumsi = $tunjangan_konsumsi;
     } else {
         $total_konsumsi = $count * $tunjangan_konsumsi;

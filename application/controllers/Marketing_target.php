@@ -11,6 +11,7 @@ class Marketing_target extends CI_Controller
         parent::__construct();
         date_default_timezone_set('Asia/Jakarta');
         $this->load->model('Md_marketing_target');
+        $this->load->model('md_kalkulator');
         $this->load->model('md_pengguna');
         $this->load->model('md_prov_kota');
         $this->load->helper('encrypt_helper');
@@ -34,6 +35,7 @@ class Marketing_target extends CI_Controller
         $page_data['marketing_list'] = $this->md_pengguna->getPenggunaMarketing();
         $page_data['is_admin_or_leader'] = isAdmin() || isHrd() || isEksekutif();
         $page_data['barang_inventory'] = $this->Md_marketing_target->get_all_barang_inventory();
+        $page_data['pricelist_items'] = $this->md_kalkulator->getAllPricelistForSelect();
         
         $this->load->view('index', $page_data);
     }

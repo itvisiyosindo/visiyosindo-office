@@ -208,18 +208,26 @@
 
 <div class="container-fluid px-0">
 
-    <!-- SANDBOX HERO BANNER -->
+    <!-- HERO BANNER -->
     <div class="beta-hero-banner">
         <div class="d-flex justify-content-between align-items-center flex-wrap" style="gap: 14px;">
             <div>
                 <div class="beta-pill-badge mb-2">
-                    <i class="fas fa-flask"></i> Mode Uji Coba (Beta) — Target Penggunaan Januari
+                    <?php if (!empty($is_go_live)): ?>
+                        <i class="fas fa-sync-alt"></i> Auto-Sync Aktif ke Laporan Mingguan Ver. 2
+                    <?php else: ?>
+                        <i class="fas fa-flask"></i> Mode Uji Coba (Beta) — Auto-Sync Laporan Mingguan Mulai 1 Januari 2027
+                    <?php endif; ?>
                 </div>
                 <h3 class="mb-1 font-weight-bold text-white">
-                    <i class="fas fa-tasks mr-2"></i>Penugasan & Aktivitas Rutin (Beta)
+                    <i class="fas fa-tasks mr-2"></i>Penugasan &amp; Aktivitas Rutin<?= empty($is_go_live) ? ' (Beta)' : '' ?>
                 </h3>
                 <p class="mb-0 text-light" style="opacity: 0.9; font-size: 13px;">
-                    Sandbox terisolasi: tidak mengirim WhatsApp dan <strong>belum disinkronkan</strong> ke Laporan Mingguan maupun Audit Kinerja live agar tidak mengganggu proses audit berjalan.
+                    <?php if (!empty($is_go_live)): ?>
+                        Setiap update aktivitas Rutin &amp; Project di sini <strong>otomatis masuk ke Laporan Mingguan Ver. 2</strong> Anda (dan Pemberi Tugas untuk penugasan delegasi) — karyawan tidak perlu mengisi Laporan Mingguan secara manual.
+                    <?php else: ?>
+                        Aktivitas s/d <strong>31 Desember 2026</strong> tetap di sandbox agar tidak mengganggu audit 2026. Mulai <strong>1 Januari 2027</strong>, setiap update Rutin &amp; Project <strong>otomatis masuk ke Laporan Mingguan Ver. 2</strong> dan pengisian manual Laporan Mingguan ditutup.
+                    <?php endif; ?>
                 </p>
             </div>
             <div class="d-flex flex-wrap" style="gap: 8px;">
@@ -281,11 +289,14 @@
                     <a class="nav-link" id="link-tab-project" data-toggle="tab" href="#tab-project-beta" role="tab">
                         <i class="fas fa-flag-checkered mr-1 text-primary"></i> Tugas Project
                         <span class="badge badge-primary ml-1"><?= count($project_list) ?></span>
+                        <?php if (!empty($pending_hr_count)): ?>
+                            <span class="badge badge-warning text-dark ml-1" title="Project mandiri menunggu verifikasi HR"><?= (int)$pending_hr_count ?> Verif HR</span>
+                        <?php endif; ?>
                     </a>
                 </li>
                 <li class="nav-item">
                     <a class="nav-link" id="link-tab-rekap" data-toggle="tab" href="#tab-rekap-beta" role="tab">
-                        <i class="fas fa-layer-group mr-1 text-success"></i> Rekap Otomatis (Preview Laporan & Audit)
+                        <i class="fas fa-layer-group mr-1 text-success"></i> Rekap Export Laporan Mingguan<?= empty($is_go_live) ? ' (Simulasi)' : '' ?>
                     </a>
                 </li>
                 <li class="nav-item">
@@ -304,6 +315,7 @@
                     <div class="d-flex justify-content-between align-items-center flex-wrap mb-3" style="gap: 10px;">
                         <div class="btn-group" role="group">
                             <button type="button" class="btn btn-sm btn-outline-secondary beta-filter-btn active" data-rutin-filter="mine">Rutin Saya</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary beta-filter-btn" data-rutin-filter="given">Yang Saya Berikan</button>
                             <button type="button" class="btn btn-sm btn-outline-secondary beta-filter-btn" data-rutin-filter="all">Semua Rutin Tim</button>
                             <button type="button" class="btn btn-sm btn-outline-secondary beta-filter-btn" data-rutin-filter="archived">Arsip</button>
                         </div>
@@ -317,7 +329,7 @@
                         <div class="text-center py-5 text-muted border rounded bg-light">
                             <i class="fas fa-redo-alt fa-2x mb-2 text-info"></i>
                             <h6 class="font-weight-bold text-dark">Belum Ada Tugas Rutin (Beta)</h6>
-                            <p class="small mb-3">Buat Tugas Rutin baru agar aktivitas harian/mingguan bisa langsung di-update beserta bukti kerjanya.</p>
+                            <p class="small mb-3">Buat Tugas Rutin dari Jobdesc agar aktivitas harian/mingguan langsung ter-export ke Laporan Mingguan.</p>
                             <button type="button" class="btn btn-sm btn-info btn-quick-create-rutin">
                                 <i class="fas fa-plus mr-1"></i> Buat Tugas Rutin Pertama
                             </button>
@@ -327,23 +339,28 @@
                             <table class="table table-hover table-bordered mb-0" id="tableRutinBeta">
                                 <thead class="thead-light">
                                     <tr>
-                                        <th style="width: 120px;">Kode</th>
+                                        <th style="width: 125px;">Kode</th>
                                         <th>Tugas Rutin & Jobdesc</th>
-                                        <th style="width: 190px;">Pelaksana & Pemberi</th>
+                                        <th style="width: 195px;">Pelaksana & Pemberi</th>
                                         <th style="width: 165px;">Aktivitas & Bukti</th>
-                                        <th style="width: 150px;">Penilaian Silang</th>
+                                        <th style="width: 185px;">Penilaian Minggu Ini</th>
                                         <th style="width: 215px;">Aksi</th>
                                     </tr>
                                 </thead>
                                 <tbody>
                                     <?php foreach ($rutin_list as $r):
-                                        $isMine = ((int)$r->id_penerima === (int)$myId);
+                                        $isMine    = ((int)$r->id_penerima === (int)$myId);
+                                        $isGiven   = ((int)$r->id_pemberi === (int)$myId && !$isMine);
+                                        $isMandiri = !empty($r->is_mandiri);
                                         $isArchived = ((int)$r->status_task === 9);
-                                        $isCrossEligible = ($isMine && (int)$r->id_pemberi !== (int)$r->id_penerima);
-                                        $searchText = strtolower($r->kode_task . ' ' . $r->judul . ' ' . $r->nama_jobdesk . ' ' . $r->nama_penerima . ' ' . $r->nama_pemberi);
+                                        $hasWeekUpdate = ((int)$r->update_minggu_ini > 0);
+                                        $canRatePemberiWeek = (!$isArchived && $isMine && !$isMandiri && $hasWeekUpdate);
+                                        $canRatePelaksanaWeek = (!$isArchived && !$isMine && $hasWeekUpdate && ($isMandiri ? (!empty($r->is_penilai_laporan) || $isHrdAdmin) : ($isGiven || !empty($r->is_penilai_laporan) || $isHrdAdmin)));
+                                        $searchText = strtolower($r->kode_task . ' ' . $r->judul . ' ' . $r->nama_jobdesk . ' ' . ($r->nama_jobdesk_pemberi ?? '') . ' ' . $r->nama_penerima . ' ' . $r->nama_pemberi);
                                     ?>
                                         <tr class="beta-rutin-row"
                                             data-mine="<?= $isMine ? '1' : '0' ?>"
+                                            data-given="<?= $isGiven ? '1' : '0' ?>"
                                             data-archived="<?= $isArchived ? '1' : '0' ?>"
                                             data-search="<?= htmlspecialchars($searchText) ?>">
                                             <td>
@@ -355,21 +372,37 @@
                                                         <span class="badge badge-success">Aktif Rutin</span>
                                                     <?php endif; ?>
                                                 </div>
-                                                <div class="small text-muted mt-1">Tanpa Deadline</div>
+                                                <?php if ($r->verifikasi_hr_status === 'converted_rutin'): ?>
+                                                    <div class="mt-1"><span class="badge badge-light border text-info" style="font-size:10px;">Dialihkan HR</span></div>
+                                                <?php endif; ?>
+                                                <div class="small text-muted mt-1">Export Lap. Mingguan</div>
                                             </td>
                                             <td>
                                                 <div class="font-weight-bold text-dark"><?= htmlspecialchars($r->judul) ?></div>
                                                 <?php if (!empty($r->deskripsi)): ?>
                                                     <div class="small text-muted mb-1"><?= htmlspecialchars(mb_strimwidth($r->deskripsi, 0, 110, '...')) ?></div>
                                                 <?php endif; ?>
-                                                <span class="beta-jobdesk-badge">
-                                                    <i class="fas fa-bullseye mr-1"></i><?= htmlspecialchars($r->nama_jobdesk ?: 'Operasional') ?>
-                                                </span>
+                                                <div>
+                                                    <span class="beta-jobdesk-badge">
+                                                        <i class="fas fa-bullseye mr-1"></i>Jobdesc Penerima: <?= htmlspecialchars($r->nama_jobdesk ?: 'Operasional') ?>
+                                                    </span>
+                                                </div>
+                                                <?php if (!$isMandiri && !empty($r->nama_jobdesk_pemberi)): ?>
+                                                    <div class="mt-1">
+                                                        <span class="badge badge-light border text-primary" style="font-size:10px; white-space:normal; text-align:left;">
+                                                            <i class="fas fa-share-square mr-1"></i>Jobdesc Pemberi: <?= htmlspecialchars($r->nama_jobdesk_pemberi) ?>
+                                                        </span>
+                                                    </div>
+                                                <?php endif; ?>
                                             </td>
                                             <td class="small">
                                                 <div><i class="fas fa-user text-primary mr-1"></i> <strong><?= htmlspecialchars($r->nama_penerima ?: '-') ?></strong></div>
                                                 <div class="text-muted"><?= htmlspecialchars($r->divisi_penerima ?: '-') ?></div>
-                                                <div class="mt-1 text-muted">Pemberi: <?= htmlspecialchars($r->nama_pemberi ?: '-') ?></div>
+                                                <?php if ($isMandiri): ?>
+                                                    <div class="mt-1 text-info">Mandiri · Penilai Lap: <strong><?= htmlspecialchars($r->penilai_laporan_nama ?: 'Atasan') ?></strong></div>
+                                                <?php else: ?>
+                                                    <div class="mt-1 text-muted">Pemberi: <strong><?= htmlspecialchars($r->nama_pemberi ?: '-') ?></strong></div>
+                                                <?php endif; ?>
                                             </td>
                                             <td class="small">
                                                 <div><strong><?= (int)$r->update_minggu_ini ?></strong> update minggu ini</div>
@@ -379,15 +412,29 @@
                                                 </div>
                                             </td>
                                             <td class="small">
-                                                <?php if ((int)$r->id_pemberi === (int)$r->id_penerima): ?>
-                                                    <span class="text-muted">Tugas Mandiri</span>
-                                                <?php elseif (!empty($r->rating_pemberi)): ?>
-                                                    <span class="badge badge-warning text-dark">
-                                                        <?= (int)$r->rating_pemberi ?>/5 ★ Arahan
-                                                    </span>
-                                                    <div class="text-muted mt-1"><?= htmlspecialchars(mb_strimwidth((string)$r->ulasan_kejelasan, 0, 45, '...')) ?></div>
+                                                <?php if (!$hasWeekUpdate): ?>
+                                                    <span class="text-muted">Muncul setelah ada update minggu ini</span>
                                                 <?php else: ?>
-                                                    <span class="text-muted">Belum dinilai pelaksana</span>
+                                                    <div>
+                                                        <strong>Pelaksana:</strong>
+                                                        <?php if (!empty($r->rutin_rating_pelaksana_minggu)): ?>
+                                                            <span class="badge badge-success"><?= (int)$r->rutin_rating_pelaksana_minggu ?>/5 ★</span>
+                                                        <?php else: ?>
+                                                            <span class="text-muted">Belum dinilai</span>
+                                                        <?php endif; ?>
+                                                    </div>
+                                                    <?php if ($isMandiri): ?>
+                                                        <div class="text-muted mt-1" style="font-size:11px;">Penilai: Lap. Mingguan</div>
+                                                    <?php else: ?>
+                                                        <div class="mt-1">
+                                                            <strong>Arahan:</strong>
+                                                            <?php if (!empty($r->rutin_rating_pemberi_minggu)): ?>
+                                                                <span class="badge badge-warning text-dark"><?= (int)$r->rutin_rating_pemberi_minggu ?>/5 ★</span>
+                                                            <?php else: ?>
+                                                                <span class="text-muted">Belum dinilai</span>
+                                                            <?php endif; ?>
+                                                        </div>
+                                                    <?php endif; ?>
                                                 <?php endif; ?>
                                             </td>
                                             <td>
@@ -401,16 +448,16 @@
                                                         </button>
                                                     <?php endif; ?>
                                                     <button type="button" class="btn btn-xs btn-outline-primary btn-open-detail-beta" data-id="<?= (int)$r->id_task ?>">
-                                                        <i class="fas fa-eye mr-1"></i> Detail & Riwayat
+                                                        <i class="fas fa-eye mr-1"></i> Detail<?= $canRatePelaksanaWeek ? ' & Nilai Pelaksana' : ' & Riwayat' ?>
                                                     </button>
-                                                    <?php if ($isCrossEligible): ?>
+                                                    <?php if ($canRatePemberiWeek): ?>
                                                         <button type="button" class="btn btn-xs btn-outline-warning text-dark btn-open-nilai-pemberi"
                                                             data-id="<?= (int)$r->id_task ?>"
                                                             data-judul="<?= htmlspecialchars($r->judul) ?>"
                                                             data-pemberi="<?= htmlspecialchars($r->nama_pemberi) ?>"
-                                                            data-rating="<?= (int)$r->rating_pemberi ?>"
-                                                            data-ulasan="<?= htmlspecialchars((string)$r->ulasan_kejelasan) ?>">
-                                                            <i class="fas fa-star mr-1"></i> <?= !empty($r->rating_pemberi) ? 'Ubah Nilai Arahan' : 'Nilai Arahan Pemberi' ?>
+                                                            data-rating="<?= (int)$r->rutin_rating_pemberi_minggu ?>"
+                                                            data-ulasan="<?= htmlspecialchars((string)$r->rutin_ulasan_pemberi_minggu) ?>">
+                                                            <i class="fas fa-star mr-1"></i> <?= !empty($r->rutin_rating_pemberi_minggu) ? 'Ubah Nilai Arahan (Minggu Ini)' : 'Nilai Arahan Pemberi (Minggu Ini)' ?>
                                                         </button>
                                                     <?php endif; ?>
                                                 </div>
@@ -429,6 +476,11 @@
                         <div class="btn-group" role="group">
                             <button type="button" class="btn btn-sm btn-outline-secondary beta-filter-btn active" data-proj-filter="mine">Project Saya</button>
                             <button type="button" class="btn btn-sm btn-outline-secondary beta-filter-btn" data-proj-filter="given">Yang Saya Berikan</button>
+                            <?php if ($isHrdAdmin || !empty($pending_hr_count)): ?>
+                                <button type="button" class="btn btn-sm btn-outline-warning text-dark beta-filter-btn" data-proj-filter="pending_hr">
+                                    Verifikasi HR <?php if (!empty($pending_hr_count)): ?><span class="badge badge-danger ml-1"><?= (int)$pending_hr_count ?></span><?php endif; ?>
+                                </button>
+                            <?php endif; ?>
                             <button type="button" class="btn btn-sm btn-outline-secondary beta-filter-btn" data-proj-filter="all">Semua Project</button>
                         </div>
                         <div class="input-group input-group-sm" style="max-width: 280px;">
@@ -441,7 +493,7 @@
                         <div class="text-center py-5 text-muted border rounded bg-light">
                             <i class="fas fa-project-diagram fa-2x mb-2 text-primary"></i>
                             <h6 class="font-weight-bold text-dark">Belum Ada Tugas Project (Beta)</h6>
-                            <p class="small mb-3">Tugas berbasis deadline (Proyek Mingguan, Bulanan, Urgent) dengan pihak Mengetahui tampil di sini.</p>
+                            <p class="small mb-3">Tugas non-rutin berbasis deadline (Project mandiri akan diverifikasi HR terlebih dahulu).</p>
                             <button type="button" class="btn btn-sm btn-primary btn-quick-create-project">
                                 <i class="fas fa-plus mr-1"></i> Buat Tugas Project
                             </button>
@@ -451,12 +503,12 @@
                             <table class="table table-hover table-bordered mb-0" id="tableProjectBeta">
                                 <thead class="thead-light">
                                     <tr>
-                                        <th style="width: 130px;">Kode & Jenis</th>
-                                        <th>Project & Jobdesc</th>
-                                        <th style="width: 190px;">Pihak Terlibat</th>
+                                        <th style="width: 135px;">Kode & Jenis</th>
+                                        <th>Project & Jobdesc (Penerima & Pemberi)</th>
+                                        <th style="width: 200px;">Pihak Terlibat</th>
                                         <th style="width: 135px;">Deadline & Progres</th>
-                                        <th style="width: 155px;">Status & Penilaian</th>
-                                        <th style="width: 160px;">Aksi</th>
+                                        <th style="width: 165px;">Status & Penilaian</th>
+                                        <th style="width: 175px;">Aksi</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -466,36 +518,58 @@
                                         1 => ['Dikerjakan', 'badge-info'],
                                         2 => ['Menunggu Penilaian', 'badge-warning text-dark'],
                                         3 => ['Perlu Revisi', 'badge-danger'],
-                                        4 => ['Selesai & Dinilai', 'badge-success']
+                                        4 => ['Selesai & Dinilai', 'badge-success'],
+                                        5 => ['Menunggu Verifikasi HR', 'badge-warning text-dark']
                                     ];
                                     foreach ($project_list as $p):
-                                        $isMine  = ((int)$p->id_penerima === (int)$myId);
-                                        $isGiven = ((int)$p->id_pemberi === (int)$myId || (int)$p->id_mengetahui === (int)$myId);
-                                        $isLate  = (!empty($p->tgl_deadline) && (int)$p->status_task < 4 && date('Y-m-d') > $p->tgl_deadline);
-                                        $stInfo  = isset($statusLabels[(int)$p->status_task]) ? $statusLabels[(int)$p->status_task] : ['Aktif', 'badge-secondary'];
-                                        $searchText = strtolower($p->kode_task . ' ' . $p->judul . ' ' . $p->nama_proyek . ' ' . $p->nama_jobdesk . ' ' . $p->nama_penerima . ' ' . $p->nama_pemberi);
+                                        $stInt     = (int)$p->status_task;
+                                        $isMine    = ((int)$p->id_penerima === (int)$myId);
+                                        $isMandiri = !empty($p->is_mandiri);
+                                        $isGiven   = ((int)$p->id_pemberi === (int)$myId && !$isMine) || ((int)$p->id_mengetahui === (int)$myId);
+                                        $isPendingHr = ($stInt === 5);
+                                        $isLate    = (!empty($p->tgl_deadline) && !in_array($stInt, [4, 5], true) && date('Y-m-d') > $p->tgl_deadline);
+                                        $stInfo    = isset($statusLabels[$stInt]) ? $statusLabels[$stInt] : ['Aktif', 'badge-secondary'];
+                                        $canRatePemberiProj = ($isMine && !$isMandiri && in_array($stInt, [2, 4], true));
+                                        $searchText = strtolower($p->kode_task . ' ' . $p->judul . ' ' . $p->nama_proyek . ' ' . $p->nama_jobdesk . ' ' . ($p->nama_jobdesk_pemberi ?? '') . ' ' . $p->nama_penerima . ' ' . $p->nama_pemberi);
                                     ?>
                                         <tr class="beta-proj-row"
                                             data-mine="<?= $isMine ? '1' : '0' ?>"
                                             data-given="<?= $isGiven ? '1' : '0' ?>"
+                                            data-pending-hr="<?= $isPendingHr ? '1' : '0' ?>"
                                             data-search="<?= htmlspecialchars($searchText) ?>">
                                             <td>
                                                 <span class="badge badge-primary"><?= htmlspecialchars($p->kode_task) ?></span>
                                                 <div class="small font-weight-bold text-dark mt-1"><?= htmlspecialchars($p->jenis_project ?: 'Proyek') ?></div>
                                                 <span class="badge badge-light border mt-1">Prioritas: <?= htmlspecialchars($p->prioritas ?: 'Medium') ?></span>
+                                                <?php if ($p->verifikasi_hr_status === 'approved_project'): ?>
+                                                    <div class="mt-1"><span class="badge badge-success" style="font-size:10px;"><i class="fas fa-check mr-1"></i>Terverifikasi HR</span></div>
+                                                <?php endif; ?>
                                             </td>
                                             <td>
                                                 <div class="font-weight-bold text-dark"><?= htmlspecialchars($p->judul) ?></div>
                                                 <?php if (!empty($p->nama_proyek)): ?>
                                                     <div class="small text-primary font-weight-bold">Proyek: <?= htmlspecialchars($p->nama_proyek) ?></div>
                                                 <?php endif; ?>
-                                                <span class="beta-jobdesk-badge mt-1">
-                                                    <i class="fas fa-bullseye mr-1"></i><?= htmlspecialchars($p->nama_jobdesk ?: 'Operasional') ?>
-                                                </span>
+                                                <div class="mt-1">
+                                                    <span class="beta-jobdesk-badge">
+                                                        <i class="fas fa-bullseye mr-1"></i>Jobdesc Penerima: <?= htmlspecialchars($p->nama_jobdesk ?: 'Operasional') ?>
+                                                    </span>
+                                                </div>
+                                                <?php if (!$isMandiri && !empty($p->nama_jobdesk_pemberi)): ?>
+                                                    <div class="mt-1">
+                                                        <span class="badge badge-light border text-primary" style="font-size:10px; white-space:normal; text-align:left;">
+                                                            <i class="fas fa-share-square mr-1"></i>Jobdesc Pemberi: <?= htmlspecialchars($p->nama_jobdesk_pemberi) ?>
+                                                        </span>
+                                                    </div>
+                                                <?php endif; ?>
                                             </td>
                                             <td class="small">
                                                 <div><strong>Pelaksana:</strong> <?= htmlspecialchars($p->nama_penerima ?: '-') ?></div>
-                                                <div class="text-muted"><strong>Pemberi:</strong> <?= htmlspecialchars($p->nama_pemberi ?: '-') ?></div>
+                                                <?php if ($isMandiri): ?>
+                                                    <div class="text-info"><strong>Mandiri</strong> (Penilai Lap: <?= htmlspecialchars($p->penilai_laporan_nama ?: 'Atasan') ?>)</div>
+                                                <?php else: ?>
+                                                    <div class="text-muted"><strong>Pemberi:</strong> <?= htmlspecialchars($p->nama_pemberi ?: '-') ?></div>
+                                                <?php endif; ?>
                                                 <?php if (!empty($p->nama_mengetahui)): ?>
                                                     <div class="text-info"><strong>Mengetahui:</strong> <?= htmlspecialchars($p->nama_mengetahui) ?></div>
                                                 <?php endif; ?>
@@ -518,20 +592,27 @@
                                                 <?php endif; ?>
                                                 <?php if (!empty($p->rating_pemberi)): ?>
                                                     <div class="mt-1 font-weight-bold text-info">Arahan: <?= (int)$p->rating_pemberi ?>/5 ★</div>
+                                                <?php elseif (!$isMandiri && !in_array($stInt, [2, 4], true)): ?>
+                                                    <div class="text-muted mt-1" style="font-size:11px;">Penilaian muncul saat project selesai</div>
                                                 <?php endif; ?>
                                             </td>
                                             <td>
+                                                <?php if ($isPendingHr && $isHrdAdmin): ?>
+                                                    <button type="button" class="btn btn-xs btn-warning text-dark font-weight-bold btn-block mb-1 btn-open-detail-beta" data-id="<?= (int)$p->id_task ?>">
+                                                        <i class="fas fa-user-check mr-1"></i> Verifikasi HR (Project / Rutin)
+                                                    </button>
+                                                <?php endif; ?>
                                                 <button type="button" class="btn btn-xs btn-primary btn-block btn-open-detail-beta" data-id="<?= (int)$p->id_task ?>">
                                                     <i class="fas fa-folder-open mr-1"></i> Detail / Update / Nilai
                                                 </button>
-                                                <?php if ($isMine && (int)$p->id_pemberi !== (int)$p->id_penerima): ?>
+                                                <?php if ($canRatePemberiProj): ?>
                                                     <button type="button" class="btn btn-xs btn-outline-warning text-dark btn-block mt-1 btn-open-nilai-pemberi"
                                                         data-id="<?= (int)$p->id_task ?>"
                                                         data-judul="<?= htmlspecialchars($p->judul) ?>"
                                                         data-pemberi="<?= htmlspecialchars($p->nama_pemberi) ?>"
                                                         data-rating="<?= (int)$p->rating_pemberi ?>"
                                                         data-ulasan="<?= htmlspecialchars((string)$p->ulasan_kejelasan) ?>">
-                                                        <i class="fas fa-star mr-1"></i> Nilai Arahan Pemberi
+                                                        <i class="fas fa-star mr-1"></i> <?= !empty($p->rating_pemberi) ? 'Ubah Nilai Arahan' : 'Nilai Arahan Pemberi' ?>
                                                     </button>
                                                 <?php endif; ?>
                                             </td>
@@ -713,9 +794,14 @@
                         </div>
                     </div>
 
+                    <div class="alert alert-info py-2 px-3 small mb-3" id="betaRuleBanner">
+                        <i class="fas fa-info-circle mr-1"></i>
+                        <span id="betaRuleBannerText">Aktivitas rutin dipilih dari <strong>Jobdesc</strong> dan otomatis ter-export ke Laporan Mingguan (jangan dimasukkan ke Project).</span>
+                    </div>
+
                     <div class="row">
                         <div class="col-md-6 form-group">
-                            <label class="font-weight-bold">Karyawan Pelaksana <span class="text-danger">*</span></label>
+                            <label class="font-weight-bold">Karyawan Pelaksana (Penerima) <span class="text-danger">*</span></label>
                             <select name="id_penerima[]" id="betaSelectPenerima" class="form-control" multiple="multiple" required style="width: 100%;">
                                 <?php foreach ($list_karyawan as $lk): ?>
                                     <option value="<?= (int)$lk->pengguna_id ?>" <?= ((int)$lk->pengguna_id === (int)$myId) ? 'selected' : '' ?>>
@@ -726,14 +812,27 @@
                             <small class="text-muted">Pilih 1 karyawan untuk memuat Jobdesk resminya secara otomatis.</small>
                         </div>
                         <div class="col-md-6 form-group">
-                            <label class="font-weight-bold">Hubungkan ke Jobdesk <span class="text-danger">*</span></label>
+                            <label class="font-weight-bold">Jobdesc Penerima Tugas <span class="text-danger">*</span></label>
                             <select id="betaSelectJobdesk" class="form-control" style="width: 100%;">
                                 <option value="">Memuat daftar jobdesk...</option>
                             </select>
                             <input type="hidden" name="id_sasaran_mutu" id="betaHiddenIdSm" value="SM_CUSTOM_TASK">
                             <input type="hidden" name="nama_jobdesk" id="betaHiddenNamaJobdesk" value="Tugas & Tanggung Jawab Operasional">
-                            <small class="text-muted" id="betaJobdeskInfo">Otomatis terhubung ke rekap aktivitas & audit.</small>
+                            <small class="text-muted" id="betaJobdeskInfo">Masuk ke Laporan Mingguan penerima sesuai jobdesc ini.</small>
                         </div>
+                    </div>
+
+                    <!-- POIN 7 HR: JOBDESC PEMBERI TUGAS (WAJIB SAAT DELEGASI KE ORANG LAIN) -->
+                    <div class="form-group p-3 rounded border mb-3" id="betaWrapJobdeskPemberi" style="display: none; background: #eff6ff; border-color: #bfdbfe !important;">
+                        <label class="font-weight-bold text-primary mb-1">
+                            <i class="fas fa-share-square mr-1"></i> Jobdesc Pemberi Tugas (Anda: <?= htmlspecialchars($me ? $me->nama : 'Saya') ?>) <span class="text-danger">*</span>
+                        </label>
+                        <select id="betaSelectJobdeskPemberi" class="form-control" style="width: 100%;">
+                            <option value="">Memuat daftar jobdesk Anda...</option>
+                        </select>
+                        <input type="hidden" name="id_jobdesk_pemberi" id="betaHiddenIdJobPemberi" value="">
+                        <input type="hidden" name="nama_jobdesk_pemberi" id="betaHiddenNamaJobPemberi" value="">
+                        <small class="text-muted d-block mt-1" id="betaJobdeskPemberiInfo">Wajib dipilih agar penugasan ini otomatis ter-export ke Laporan Mingguan Anda dan Penerima sekaligus.</small>
                     </div>
 
                     <div class="row">
@@ -877,8 +976,37 @@
                         <h5 class="font-weight-bold text-dark mt-2 mb-1" id="dtBetaJudul">-</h5>
                         <div class="small text-muted" id="dtBetaMeta">-</div>
                         <div class="mt-1"><span class="beta-jobdesk-badge" id="dtBetaJobdesk">-</span></div>
+                        <div class="mt-1" id="dtBetaJobdeskPemberiWrap" style="display: none;">
+                            <span class="badge badge-light border text-primary" id="dtBetaJobdeskPemberi" style="font-size: 11px; white-space: normal; text-align: left;">-</span>
+                        </div>
                     </div>
                     <div class="d-flex flex-wrap" style="gap: 6px;" id="dtBetaHeaderActions"></div>
+                </div>
+
+                <!-- PANEL VERIFIKASI HR UNTUK PROJECT MANDIRI (POIN 9 HR) -->
+                <div id="dtHrVerifyBox" class="card border-warning mb-3" style="display: none;">
+                    <div class="card-header bg-warning text-dark py-2 small font-weight-bold">
+                        <i class="fas fa-user-check mr-1"></i> Verifikasi HR — Tentukan Kategori Project Mandiri (Project vs Tugas Rutin)
+                    </div>
+                    <div class="card-body p-3" style="background: #fffbeb;">
+                        <form id="formHrVerifyBeta">
+                            <input type="hidden" name="id_task" id="hrVerifTaskId">
+                            <div class="form-group mb-2">
+                                <label class="small font-weight-bold">Keputusan HR <span class="text-danger">*</span></label>
+                                <select name="keputusan" class="form-control form-control-sm">
+                                    <option value="project">Setujui sebagai Tugas Project (Aktif dengan Deadline)</option>
+                                    <option value="rutin">Alihkan ke Tugas Rutin (Bukan Project — tanpa deadline)</option>
+                                </select>
+                            </div>
+                            <div class="form-group mb-2">
+                                <label class="small font-weight-bold">Catatan Verifikasi HR (Opsional)</label>
+                                <textarea name="catatan_hr" rows="2" class="form-control form-control-sm" placeholder="Alasan penetapan sebagai Project atau pengalihan ke Tugas Rutin..."></textarea>
+                            </div>
+                            <button type="submit" class="btn btn-sm btn-warning font-weight-bold text-dark">
+                                <i class="fas fa-check-circle mr-1"></i> Simpan Verifikasi HR
+                            </button>
+                        </form>
+                    </div>
                 </div>
 
                 <div class="p-3 rounded bg-light border mb-3 small">
@@ -888,6 +1016,37 @@
                         <a href="#" id="dtBetaLampiranLink" target="_blank" class="btn btn-xs btn-outline-primary">
                             <i class="fas fa-paperclip mr-1"></i> Buka Referensi Awal
                         </a>
+                    </div>
+                </div>
+
+                <!-- PANEL PENILAIAN MINGGUAN TUGAS RUTIN (PEMBERI / PENILAI LAPORAN -> PELAKSANA) -->
+                <div id="dtRutinReviewBox" class="card border-success mb-3" style="display: none;">
+                    <div class="card-header bg-success text-white py-2 small font-weight-bold">
+                        <i class="fas fa-star mr-1"></i> Penilaian Pelaksanaan Tugas Rutin (Minggu <span id="dtRutinWeekLabel"></span>)
+                    </div>
+                    <div class="card-body p-3">
+                        <form id="formRutinReviewBeta">
+                            <input type="hidden" name="id_task" id="rutinRevTaskId">
+                            <div class="row">
+                                <div class="col-md-5 form-group mb-2">
+                                    <label class="small font-weight-bold">Rating Pelaksana (1–5 ★)</label>
+                                    <select name="rating_pelaksana" id="rutinRevRating" class="form-control form-control-sm">
+                                        <option value="5">5 ★ — Sangat Baik</option>
+                                        <option value="4">4 ★ — Baik</option>
+                                        <option value="3">3 ★ — Cukup</option>
+                                        <option value="2">2 ★ — Kurang</option>
+                                        <option value="1">1 ★ — Perlu Perbaikan</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-7 form-group mb-2">
+                                    <label class="small font-weight-bold">Ulasan Pelaksanaan Minggu Ini</label>
+                                    <input type="text" name="ulasan_pelaksana" id="rutinRevUlasan" class="form-control form-control-sm" placeholder="Catatan kualitas/ketepatan aktivitas rutin minggu ini...">
+                                </div>
+                            </div>
+                            <button type="submit" class="btn btn-sm btn-success font-weight-bold">
+                                <i class="fas fa-check mr-1"></i> Simpan Penilaian Rutin Minggu Ini
+                            </button>
+                        </form>
                     </div>
                 </div>
 
@@ -1065,6 +1224,9 @@ document.addEventListener('DOMContentLoaded', function() {
         return $('<div>').text(str == null ? '' : String(str)).html();
     }
 
+    var myUserId = <?= (int)$myId ?>;
+    var pemberiJobdesksLoaded = false;
+
     // Init Select2 with dropdownParent inside modal & rekap
     if ($.fn.select2) {
         $('#betaSelectPenerima').select2({
@@ -1074,10 +1236,64 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#betaSelectJobdesk').select2({
             dropdownParent: $('#modalBuatBeta')
         });
+        $('#betaSelectJobdeskPemberi').select2({
+            dropdownParent: $('#modalBuatBeta')
+        });
         $('#betaSelectMengetahui').select2({
             dropdownParent: $('#modalBuatBeta')
         });
         $('#rekapFilterKaryawan').select2();
+    }
+
+    function loadPemberiJobdesks() {
+        if (pemberiJobdesksLoaded) return;
+        var $sel = $('#betaSelectJobdeskPemberi');
+        $sel.html('<option value="">Memuat daftar jobdesk Anda...</option>');
+        $.getJSON(baseUrl + 'task_proyek_beta/get_karyawan_jobdesks', { id_pengguna: myUserId }, function(res) {
+            pemberiJobdesksLoaded = true;
+            if (res && res.status === 'success' && res.jobdesks && res.jobdesks.length) {
+                var html = '';
+                res.jobdesks.forEach(function(j) {
+                    html += '<option value="' + escHtml(j.id) + '" data-job="' + escHtml(j.jobdesk) + '">' + escHtml(j.no + '. ' + j.jobdesk) + '</option>';
+                });
+                $sel.html(html).trigger('change');
+                var first = res.jobdesks[0];
+                $('#betaHiddenIdJobPemberi').val(first.id);
+                $('#betaHiddenNamaJobPemberi').val(first.jobdesk);
+                $('#betaJobdeskPemberiInfo').text('Ditemukan ' + res.total + ' jobdesk aktif Anda — otomatis dipakai untuk export Laporan Mingguan Anda.');
+            } else {
+                $sel.html('<option value="SM_CUSTOM_TASK">Tugas &amp; Tanggung Jawab Operasional</option>').trigger('change');
+                $('#betaHiddenIdJobPemberi').val('SM_CUSTOM_TASK');
+                $('#betaHiddenNamaJobPemberi').val('Tugas & Tanggung Jawab Operasional');
+            }
+        });
+    }
+
+    function refreshModalRuleHints() {
+        var kat = $('#inputKategoriTugas').val();
+        var vals = ($('#betaSelectPenerima').val() || []).map(function(v) { return parseInt(v, 10); });
+        var hasOther = vals.some(function(v) { return v !== myUserId; });
+        var hasSelf  = vals.some(function(v) { return v === myUserId; });
+
+        if (hasOther) {
+            $('#betaWrapJobdeskPemberi').slideDown(120);
+            loadPemberiJobdesks();
+        } else {
+            $('#betaWrapJobdeskPemberi').slideUp(120);
+        }
+
+        var $banner = $('#betaRuleBanner');
+        var $txt = $('#betaRuleBannerText');
+        if (kat === 'project' && hasSelf && !hasOther) {
+            $banner.attr('class', 'alert alert-warning py-2 px-3 small mb-3');
+            $txt.html('<strong>Project Mandiri:</strong> Pengajuan ini akan masuk <strong>Verifikasi HR</strong> terlebih dahulu (apakah Project atau Tugas Rutin), dan penilaiannya mengikuti <strong>Penilai Laporan Mingguan</strong> Anda.');
+        } else if (hasOther) {
+            $banner.attr('class', 'alert alert-primary py-2 px-3 small mb-3');
+            $txt.html('<strong>Penugasan ke Orang Lain:</strong> Pilih <strong>2 Jobdesc</strong> (Penerima &amp; Pemberi) agar otomatis ter-export ke Laporan Mingguan kedua pihak, dengan mekanisme <strong>penilaian silang</strong>' + (kat === 'project' ? ' setelah Project selesai.' : ' mingguan setelah ada update rutin.'));
+        } else {
+            $banner.attr('class', 'alert alert-info py-2 px-3 small mb-3');
+            $txt.html('<strong>Tugas Rutin Mandiri:</strong> Dipilih dari <strong>Jobdesc</strong> dan otomatis ter-export ke Laporan Mingguan (penilaian mengikuti Penilai Laporan Mingguan).');
+        }
     }
 
     // Toggle Rutin vs Project in Modal Buat
@@ -1094,6 +1310,7 @@ document.addEventListener('DOMContentLoaded', function() {
             $('.beta-project-only').slideDown(150);
             $('#betaInputDeadline').prop('required', true);
         }
+        refreshModalRuleHints();
     }
 
     $('#cardPilihRutin').on('click', function() { setKategoriMode('rutin'); });
@@ -1103,6 +1320,7 @@ document.addEventListener('DOMContentLoaded', function() {
         setKategoriMode(defaultKat || 'rutin');
         $('#modalBuatBeta').modal('show');
         loadJobdesksForSelected();
+        refreshModalRuleHints();
     }
 
     $('#btnOpenBuatBeta').on('click', function() { openCreateModal('rutin'); });
@@ -1146,13 +1364,23 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
-    $('#betaSelectPenerima').on('change', loadJobdesksForSelected);
+    $('#betaSelectPenerima').on('change', function() {
+        loadJobdesksForSelected();
+        refreshModalRuleHints();
+    });
     $('#betaSelectJobdesk').on('change', function() {
         var opt = $(this).find('option:selected');
         var idSm = $(this).val() || 'SM_CUSTOM_TASK';
         var nmJob = opt.data('job') || opt.text() || 'Tugas & Tanggung Jawab Operasional';
         $('#betaHiddenIdSm').val(idSm);
         $('#betaHiddenNamaJobdesk').val(nmJob);
+    });
+    $('#betaSelectJobdeskPemberi').on('change', function() {
+        var opt = $(this).find('option:selected');
+        var idSm = $(this).val() || 'SM_CUSTOM_TASK';
+        var nmJob = opt.data('job') || opt.text() || 'Tugas & Tanggung Jawab Operasional';
+        $('#betaHiddenIdJobPemberi').val(idSm);
+        $('#betaHiddenNamaJobPemberi').val(nmJob);
     });
 
     // Submit Form Buat Penugasan
@@ -1181,10 +1409,12 @@ document.addEventListener('DOMContentLoaded', function() {
         $('.beta-rutin-row').each(function() {
             var $tr = $(this);
             var mine = $tr.attr('data-mine') === '1';
+            var given = $tr.attr('data-given') === '1';
             var archived = $tr.attr('data-archived') === '1';
             var txt = $tr.attr('data-search') || '';
             var show = true;
             if (currentRutinFilter === 'mine') show = mine && !archived;
+            else if (currentRutinFilter === 'given') show = given && !archived;
             else if (currentRutinFilter === 'all') show = !archived;
             else if (currentRutinFilter === 'archived') show = archived;
             if (show && q !== '') show = txt.indexOf(q) !== -1;
@@ -1208,10 +1438,12 @@ document.addEventListener('DOMContentLoaded', function() {
             var $tr = $(this);
             var mine = $tr.attr('data-mine') === '1';
             var given = $tr.attr('data-given') === '1';
+            var pendingHr = $tr.attr('data-pending-hr') === '1';
             var txt = $tr.attr('data-search') || '';
             var show = true;
             if (currentProjFilter === 'mine') show = mine;
             else if (currentProjFilter === 'given') show = given;
+            else if (currentProjFilter === 'pending_hr') show = pendingHr;
             if (show && q !== '') show = txt.indexOf(q) !== -1;
             $tr.toggle(show);
         });
@@ -1329,21 +1561,41 @@ document.addEventListener('DOMContentLoaded', function() {
             }
             var t = res.task;
             var perm = res.permissions || {};
+            var stInt = parseInt(t.status_task, 10);
             $('#dtBetaKode').text(t.kode_task);
             $('#dtBetaJudul').text(t.judul);
-            $('#dtBetaJobdesk').html('<i class="fas fa-bullseye mr-1"></i>' + escHtml(t.nama_jobdesk || 'Operasional'));
+            $('#dtBetaJobdesk').html('<i class="fas fa-bullseye mr-1"></i>Jobdesc Penerima: ' + escHtml(t.nama_jobdesk || 'Operasional'));
+            if (!t.is_mandiri && t.nama_jobdesk_pemberi) {
+                $('#dtBetaJobdeskPemberi').html('<i class="fas fa-share-square mr-1"></i>Jobdesc Pemberi: ' + escHtml(t.nama_jobdesk_pemberi));
+                $('#dtBetaJobdeskPemberiWrap').show();
+            } else {
+                $('#dtBetaJobdeskPemberiWrap').hide();
+            }
             $('#dtBetaDeskripsi').text(t.deskripsi || 'Tidak ada deskripsi tambahan.');
 
             if (t.kategori_tugas === 'rutin') {
                 $('#dtBetaKategoriBadge').attr('class', 'badge badge-info mr-1').text('Tugas Rutin (Tanpa Deadline)');
-                $('#dtBetaStatusBadge').attr('class', (parseInt(t.status_task, 10) === 9 ? 'badge badge-secondary' : 'badge badge-success'))
-                    .text(parseInt(t.status_task, 10) === 9 ? 'Diarsipkan' : 'Aktif Berkelanjutan');
-                $('#dtBetaMeta').html('Pelaksana: <strong>' + escHtml(t.nama_penerima) + '</strong> · Pemberi: <strong>' + escHtml(t.nama_pemberi) + '</strong> · Mulai: ' + escHtml(t.tgl_mulai_fmt));
+                $('#dtBetaStatusBadge').attr('class', (stInt === 9 ? 'badge badge-secondary' : 'badge badge-success'))
+                    .text(stInt === 9 ? 'Diarsipkan' : 'Aktif Berkelanjutan');
+                var rMeta = 'Pelaksana: <strong>' + escHtml(t.nama_penerima) + '</strong>';
+                if (t.is_mandiri) {
+                    rMeta += ' · Mandiri (Penilai Lap. Mingguan: <strong>' + escHtml(t.penilai_laporan_nama || 'Atasan') + '</strong>)';
+                } else {
+                    rMeta += ' · Pemberi: <strong>' + escHtml(t.nama_pemberi) + '</strong>';
+                }
+                rMeta += ' · Mulai: ' + escHtml(t.tgl_mulai_fmt);
+                $('#dtBetaMeta').html(rMeta);
             } else {
                 $('#dtBetaKategoriBadge').attr('class', 'badge badge-primary mr-1').text('Project: ' + (t.jenis_project || 'Proyek'));
-                var stMap = { 0: 'Baru', 1: 'Dikerjakan', 2: 'Menunggu Penilaian', 3: 'Perlu Revisi', 4: 'Selesai & Dinilai' };
-                $('#dtBetaStatusBadge').attr('class', 'badge badge-dark').text((stMap[parseInt(t.status_task, 10)] || 'Aktif') + ' (' + t.progres + '%)');
-                var metaHtml = 'Pelaksana: <strong>' + escHtml(t.nama_penerima) + '</strong> · Pemberi: <strong>' + escHtml(t.nama_pemberi) + '</strong>';
+                var stMap = { 0: 'Baru', 1: 'Dikerjakan', 2: 'Menunggu Penilaian', 3: 'Perlu Revisi', 4: 'Selesai & Dinilai', 5: 'Menunggu Verifikasi HR' };
+                $('#dtBetaStatusBadge').attr('class', stInt === 5 ? 'badge badge-warning text-dark' : 'badge badge-dark')
+                    .text((stMap[stInt] || 'Aktif') + (stInt === 5 ? '' : ' (' + t.progres + '%)'));
+                var metaHtml = 'Pelaksana: <strong>' + escHtml(t.nama_penerima) + '</strong>';
+                if (t.is_mandiri) {
+                    metaHtml += ' · Mandiri (Penilai Lap. Mingguan: <strong>' + escHtml(t.penilai_laporan_nama || 'Atasan') + '</strong>)';
+                } else {
+                    metaHtml += ' · Pemberi: <strong>' + escHtml(t.nama_pemberi) + '</strong>';
+                }
                 if (t.nama_mengetahui) metaHtml += ' · Mengetahui: <strong>' + escHtml(t.nama_mengetahui) + '</strong>';
                 metaHtml += ' · Deadline: <strong class="' + (t.is_overdue ? 'text-danger' : '') + '">' + escHtml(t.tgl_deadline_fmt) + '</strong>';
                 $('#dtBetaMeta').html(metaHtml);
@@ -1356,13 +1608,21 @@ document.addEventListener('DOMContentLoaded', function() {
                 $('#dtBetaLampiranWrap').hide();
             }
 
+            // Panel Verifikasi HR (Poin 9 HR)
+            if (perm.can_verify_hr) {
+                $('#hrVerifTaskId').val(t.id_task);
+                $('#dtHrVerifyBox').show();
+            } else {
+                $('#dtHrVerifyBox').hide();
+            }
+
             // Header action buttons
             var hdrBtns = '';
-            if (t.kategori_tugas === 'rutin' && parseInt(t.status_task, 10) === 1 && perm.can_update) {
+            if (t.kategori_tugas === 'rutin' && stInt === 1 && perm.can_update) {
                 hdrBtns += '<button type="button" class="btn btn-xs btn-success btn-open-rutin-update" data-id="' + t.id_task + '" data-judul="' + escHtml(t.judul) + '" data-jobdesk="' + escHtml(t.nama_jobdesk) + '"><i class="fas fa-plus-circle mr-1"></i> Update Aktivitas</button>';
             }
             if (perm.can_archive) {
-                var archLabel = (parseInt(t.status_task, 10) === 9) ? 'Aktifkan Kembali' : 'Arsipkan Rutin';
+                var archLabel = (stInt === 9) ? 'Aktifkan Kembali' : 'Arsipkan Rutin';
                 hdrBtns += '<button type="button" class="btn btn-xs btn-outline-secondary btn-toggle-archive-beta" data-id="' + t.id_task + '"><i class="fas fa-archive mr-1"></i> ' + archLabel + '</button>';
             }
             if (perm.can_delete) {
@@ -1370,18 +1630,49 @@ document.addEventListener('DOMContentLoaded', function() {
             }
             $('#dtBetaHeaderActions').html(hdrBtns);
 
-            // Cross assessment box
-            if (parseInt(t.id_pemberi, 10) !== parseInt(t.id_penerima, 10)) {
+            // Panel Penilaian Mingguan Tugas Rutin (Pemberi / Penilai Lap. Mingguan -> Pelaksana)
+            if (perm.can_rate_rutin_pelaksana) {
+                $('#rutinRevTaskId').val(t.id_task);
+                $('#dtRutinWeekLabel').text(res.week_label || 'Minggu Ini');
+                var rn = t.rutin_nilai_minggu || {};
+                $('#rutinRevRating').val(rn.rating_pelaksana || 5);
+                $('#rutinRevUlasan').val(rn.ulasan_pelaksana || '');
+                $('#dtRutinReviewBox').show();
+            } else {
+                $('#dtRutinReviewBox').hide();
+            }
+
+            // Cross assessment box (Poin 1, 3, 5 HR)
+            if (!t.is_mandiri) {
                 $('#dtBetaCrossBox').show();
-                if (t.rating_pemberi) {
-                    $('#dtBetaCrossText').html('Dinilai <strong>' + t.rating_pemberi + '/5 ★</strong> oleh pelaksana — "' + escHtml(t.ulasan_kejelasan || '') + '"');
+                var curRating = 0;
+                var curUlasan = '';
+                if (t.kategori_tugas === 'rutin') {
+                    var rn2 = t.rutin_nilai_minggu || {};
+                    curRating = parseInt(rn2.rating_pemberi, 10) || 0;
+                    curUlasan = rn2.ulasan_pemberi || '';
+                    if (curRating > 0) {
+                        $('#dtBetaCrossText').html('Minggu ' + escHtml(res.week_label || '') + ': Dinilai <strong>' + curRating + '/5 ★</strong> oleh pelaksana — "' + escHtml(curUlasan) + '"');
+                    } else if (parseInt(t.update_minggu_ini, 10) <= 0) {
+                        $('#dtBetaCrossText').text('Penilaian silang mingguan baru terbuka setelah pelaksana mengisi minimal 1 update rutin minggu ini.');
+                    } else {
+                        $('#dtBetaCrossText').text('Pelaksana belum memberikan penilaian kejelasan arahan untuk minggu ini.');
+                    }
                 } else {
-                    $('#dtBetaCrossText').text('Pelaksana belum memberikan penilaian kejelasan arahan untuk pemberi tugas.');
+                    curRating = parseInt(t.rating_pemberi, 10) || 0;
+                    curUlasan = t.ulasan_kejelasan || '';
+                    if (curRating > 0) {
+                        $('#dtBetaCrossText').html('Dinilai <strong>' + curRating + '/5 ★</strong> oleh pelaksana — "' + escHtml(curUlasan) + '"');
+                    } else if (stInt !== 2 && stInt !== 4) {
+                        $('#dtBetaCrossText').text('Penilaian silang akan otomatis terbuka setelah Project disubmit selesai.');
+                    } else {
+                        $('#dtBetaCrossText').text('Project sudah selesai. Pelaksana dapat memberikan penilaian kejelasan arahan pemberi tugas.');
+                    }
                 }
                 if (perm.can_rate_pemberi) {
                     $('#dtBtnOpenCrossFromDetail').show().off('click').on('click', function() {
                         $('#modalDetailBeta').modal('hide');
-                        openCrossModal(t.id_task, t.judul, t.nama_pemberi, parseInt(t.rating_pemberi, 10) || 5, t.ulasan_kejelasan || '');
+                        openCrossModal(t.id_task, t.judul, t.nama_pemberi, curRating > 0 ? curRating : 5, curUlasan);
                     });
                 } else {
                     $('#dtBtnOpenCrossFromDetail').hide();
@@ -1390,8 +1681,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 $('#dtBetaCrossBox').hide();
             }
 
-            // Project update & review panels
-            if (t.kategori_tugas === 'project' && perm.can_update && parseInt(t.status_task, 10) < 4) {
+            // Project update & review panels (jangan tampil saat menunggu Verifikasi HR status 5)
+            if (t.kategori_tugas === 'project' && perm.can_update && stInt < 4) {
                 $('#projUpdTaskId').val(t.id_task);
                 $('#projUpdProgres').val(t.progres || 50);
                 $('#dtProjectUpdateBox').show();
@@ -1483,6 +1774,32 @@ document.addEventListener('DOMContentLoaded', function() {
         }, 'json');
     });
 
+    $('#formHrVerifyBeta').on('submit', function(e) {
+        e.preventDefault();
+        var data = $(this).serializeArray();
+        data.push({ name: csrfName, value: getCsrfHash() });
+        $.post(baseUrl + 'task_proyek_beta/verifikasi_hr_project', data, function(res) {
+            if (res && res.status === 'success') {
+                Swal.fire('Terverifikasi!', res.message, 'success').then(function() { location.reload(); });
+            } else {
+                Swal.fire('Gagal', (res && res.message) ? res.message : 'Gagal memverifikasi HR.', 'error');
+            }
+        }, 'json');
+    });
+
+    $('#formRutinReviewBeta').on('submit', function(e) {
+        e.preventDefault();
+        var data = $(this).serializeArray();
+        data.push({ name: csrfName, value: getCsrfHash() });
+        $.post(baseUrl + 'task_proyek_beta/nilai_rutin_pelaksana', data, function(res) {
+            if (res && res.status === 'success') {
+                Swal.fire('Tersimpan!', res.message, 'success').then(function() { location.reload(); });
+            } else {
+                Swal.fire('Gagal', (res && res.message) ? res.message : 'Gagal menyimpan penilaian rutin.', 'error');
+            }
+        }, 'json');
+    });
+
     $(document).on('click', '.btn-toggle-archive-beta', function() {
         var id = $(this).data('id');
         $.post(baseUrl + 'task_proyek_beta/toggle_archive_rutin', { id_task: id, [csrfName]: getCsrfHash() }, function(res) {
@@ -1535,16 +1852,17 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#rekapPrintMeta').text('Karyawan: ' + empLabel + ' | Periode: ' + s.tgl_mulai_fmt + ' s/d ' + s.tgl_selesai_fmt);
 
             var sumHtml = '<div class="d-flex flex-wrap" style="gap: 8px;">' +
-                '<span class="badge badge-primary p-2">Total Aktivitas: ' + s.total_aktivitas + '</span>' +
-                '<span class="badge badge-info p-2">Update Rutin: ' + s.total_rutin + '</span>' +
-                '<span class="badge badge-dark p-2">Aktivitas Project: ' + s.total_project + '</span>' +
+                '<span class="badge badge-primary p-2">Total Entri Laporan: ' + s.total_aktivitas + '</span>' +
+                '<span class="badge badge-info p-2">Export Rutin: ' + s.total_rutin + '</span>' +
+                '<span class="badge badge-dark p-2">Export Project: ' + s.total_project + '</span>' +
+                '<span class="badge badge-warning text-dark p-2">Export Sisi Pemberi: ' + (s.total_export_beri || 0) + '</span>' +
                 '<span class="badge badge-success p-2">Bukti Terlampir: ' + s.total_bukti + '</span>' +
-                '<span class="badge badge-secondary p-2">Jobdesk Tercakup: ' + s.total_jobdesk + '</span>' +
+                '<span class="badge badge-secondary p-2">Jobdesc Tercakup: ' + s.total_jobdesk + '</span>' +
             '</div>';
             $('#rekapSummaryWrap').html(sumHtml);
 
             if (!res.groups || !res.groups.length) {
-                $('#rekapContentWrap').html('<div class="text-center py-5 text-muted border rounded bg-light"><i class="fas fa-inbox fa-2x mb-2"></i><div class="font-weight-bold text-dark">Belum ada aktivitas pada rentang tanggal ini</div><div class="small">Isi update pada Tugas Rutin atau Project untuk melihat hasil tarikan rekap otomatis di sini.</div></div>');
+                $('#rekapContentWrap').html('<div class="text-center py-5 text-muted border rounded bg-light"><i class="fas fa-inbox fa-2x mb-2"></i><div class="font-weight-bold text-dark">Belum ada aktivitas pada rentang tanggal ini</div><div class="small">Isi update pada Tugas Rutin atau Project untuk melihat hasil simulasi export ke Laporan Mingguan (Pemberi &amp; Penerima) di sini.</div></div>');
                 return;
             }
 
@@ -1553,21 +1871,24 @@ document.addEventListener('DOMContentLoaded', function() {
                 html += '<div class="beta-rekap-group">' +
                     '<div class="beta-rekap-group-hdr">' +
                         '<div class="font-weight-bold text-dark"><i class="fas fa-bullseye text-success mr-1"></i> ' + escHtml(g.nama_jobdesk) + '</div>' +
-                        '<span class="badge badge-success">' + g.items.length + ' aktivitas ditarik otomatis</span>' +
+                        '<span class="badge badge-success">' + g.items.length + ' entri ter-export</span>' +
                     '</div>' +
                     '<div class="table-responsive"><table class="table table-sm table-bordered mb-0">' +
                         '<thead class="thead-light"><tr>' +
                             '<th style="width:95px;">Tanggal</th>' +
-                            '<th style="width:85px;">Tipe</th>' +
-                            '<th style="width:160px;">Pelaksana</th>' +
-                            '<th style="width:210px;">Nama Tugas</th>' +
+                            '<th style="width:110px;">Tipe &amp; Peran</th>' +
+                            '<th style="width:170px;">Pemilik Laporan</th>' +
+                            '<th style="width:205px;">Nama Tugas</th>' +
                             '<th>Ringkasan &amp; Detail Aktivitas</th>' +
-                            '<th style="width:155px;">Bukti Kerja</th>' +
+                            '<th style="width:145px;">Bukti Kerja</th>' +
                         '</tr></thead><tbody>';
                 g.items.forEach(function(it) {
                     var badgeKat = it.kategori_tugas === 'rutin'
                         ? '<span class="badge badge-info">Rutin</span>'
                         : '<span class="badge badge-primary">Project</span>';
+                    var badgePeran = it.peran_export === 'Pemberi Tugas'
+                        ? '<div class="mt-1"><span class="badge badge-warning text-dark">Pemberi</span></div>'
+                        : '<div class="mt-1"><span class="badge badge-light border">Pelaksana</span></div>';
                     var buktiHtml = '';
                     if (it.bukti_file_url) {
                         buktiHtml += '<a href="' + escHtml(it.bukti_file_url) + '" target="_blank" class="btn btn-xs btn-outline-success mr-1 mb-1"><i class="fas fa-file mr-1"></i> File</a>';
@@ -1579,8 +1900,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
                     html += '<tr>' +
                         '<td class="small">' + escHtml(it.tgl_aktivitas_fmt) + '</td>' +
-                        '<td>' + badgeKat + '</td>' +
-                        '<td class="small"><strong>' + escHtml(it.nama_karyawan) + '</strong><div class="text-muted">' + escHtml(it.divisi_karyawan) + '</div></td>' +
+                        '<td>' + badgeKat + badgePeran + '</td>' +
+                        '<td class="small"><strong>' + escHtml(it.nama_karyawan) + '</strong><div class="text-muted">' + escHtml(it.divisi_karyawan) + '</div>' + (it.mitra_label ? '<div class="text-info" style="font-size:11px;">' + escHtml(it.mitra_label) + '</div>' : '') + '</td>' +
                         '<td class="small"><strong>' + escHtml(it.judul_task) + '</strong><div class="text-muted">' + escHtml(it.kode_task) + '</div></td>' +
                         '<td class="small"><strong>' + escHtml(it.judul_update) + '</strong>' + (it.catatan && it.catatan !== it.judul_update ? '<div class="text-muted">' + escHtml(it.catatan) + '</div>' : '') + '</td>' +
                         '<td>' + buktiHtml + '</td>' +

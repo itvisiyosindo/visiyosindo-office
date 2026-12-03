@@ -51,12 +51,18 @@ class Md_visilab_jadwal extends CI_Model
             $endExpr = $startExpr;
         }
 
+        $hasPenguji = in_array('penguji_id', $fields, true);
+        $pengujiSelect = $hasPenguji ? ', pg2.nama as penguji_nama' : '';
+
         $start = "$year-01-01";
         $end = "$year-12-31";
-        $this->db->select('vj.*, ' . $startExpr . ' as event_start, ' . $endExpr . ' as event_end, p.identitas_pelanggan as lokasi_pelanggan_nama, p.alamat as pelanggan_alamat, p.provinsi as pelanggan_provinsi, p.kota as pelanggan_kab_kota, pg.nama as teknisi_nama', false);
+        $this->db->select('vj.*, ' . $startExpr . ' as event_start, ' . $endExpr . ' as event_end, p.identitas_pelanggan as lokasi_pelanggan_nama, p.alamat as pelanggan_alamat, p.provinsi as pelanggan_provinsi, p.kota as pelanggan_kab_kota, pg.nama as teknisi_nama' . $pengujiSelect, false);
         $this->db->from($this->table . ' vj');
         $this->db->join('pelanggan p', 'p.id_pelanggan = vj.lokasi_pelanggan_id', 'left');
         $this->db->join('pengguna pg', 'pg.pengguna_id = vj.teknisi_id', 'left');
+        if ($hasPenguji) {
+            $this->db->join('pengguna pg2', 'pg2.pengguna_id = vj.penguji_id', 'left');
+        }
 
         if ($hasRangeField) {
             $rangeCond = '(' . $startExpr . ' <= ' . $this->db->escape($end) . ' AND ' . $endExpr . ' >= ' . $this->db->escape($start) . ')';

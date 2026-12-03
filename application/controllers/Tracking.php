@@ -396,14 +396,23 @@ class Tracking extends CI_Controller
             $dataDetailGc['id_pengguna']     = sessPenggunaId();
             $keTerangan = "Barang Sudah Diterima oleh " . $this->input->post('nama_penerima', TRUE);
         } else {
+            $ketKonf                         = trim((string)$this->input->post('keterangan_konfirmasi', TRUE));
             $dataDetailGc['id_status']       = $status;
             $dataDetailGc['id_pengguna']     = sessPenggunaId();
-            $dataDetailGc['keterangan_konfirmasi']  = $this->input->post('keterangan_konfirmasi', TRUE);
-            $keTerangan                      = $this->input->post('keterangan_konfirmasi', TRUE);
+            $dataDetailGc['keterangan_konfirmasi']  = $ketKonf;
+            $keTerangan                      = $ketKonf !== '' ? $ketKonf : (trim((string)($data['keterangan'] ?? '')) ?: '-');
         }
 
 
         $this->md_tracking->addStatus($dataDetailGc);
+
+        // Sinkron balik no_resi / status diterima ke dokumen sumber sebelum tarik progres otomatis
+        $this->syncTrackingBackToSource(
+            $data['id_pengeluaran_barang'] ?? null,
+            $data['id_pengiriman_stok'] ?? null,
+            $data['no_resi'] ?? '',
+            $status
+        );
 
         // Tarik otomatis progres & waktu aktivitas Office yang sudah terjadi sebelumnya
         if (!empty($data['id_pengeluaran_barang'])) {
@@ -1049,6 +1058,10 @@ class Tracking extends CI_Controller
             $data_update['nama_ekspedisi'] = $ekspedisi[0]->nama_ekspedisi;
         }
 
+        $trMeta = $this->db->select('id_pengeluaran_barang, id_pengiriman_stok')
+            ->get_where('tracking_barang', ['id_tracking' => $id_tracking])
+            ->row();
+
         $this->db->trans_begin();
 
         // 1. Update Tabel Tracking
@@ -1080,6 +1093,15 @@ class Tracking extends CI_Controller
             }
 
             $this->md_tracking->addStatus($status_data);
+        }
+
+        if ($trMeta) {
+            $this->syncTrackingBackToSource(
+                $trMeta->id_pengeluaran_barang ?? null,
+                $trMeta->id_pengiriman_stok ?? null,
+                $data_update['no_resi'] ?? '',
+                !empty($new_status) ? $new_status : null
+            );
         }
 
         if ($this->db->trans_status() === FALSE) {
@@ -1313,6 +1335,12 @@ class Tracking extends CI_Controller
             if (!empty($whUpdate)) {
                 $this->md_tracking->update(['id_tracking' => $dataDetailGc['id_tracking']], $whUpdate);
             }
+            $this->syncTrackingBackToSource(
+                $trCur->id_pengeluaran_barang ?? null,
+                $trCur->id_pengiriman_stok ?? null,
+                $trCur->no_resi ?? '',
+                $status
+            );
         }
         $idCustomer            = $ambilDataTracking[0]->id_customer;
         $noSj                = $ambilDataTracking[0]->no_sj;
@@ -1662,6 +1690,12 @@ class Tracking extends CI_Controller
             if (!empty($whUpdate)) {
                 $this->md_tracking->update(['id_tracking' => $dataDetailGc['id_tracking']], $whUpdate);
             }
+            $this->syncTrackingBackToSource(
+                $trCur->id_pengeluaran_barang ?? null,
+                $trCur->id_pengiriman_stok ?? null,
+                $trCur->no_resi ?? '',
+                $status
+            );
         }
         $idCustomer            = $ambilDataTracking[0]->id_customer;
         $noSj                = $ambilDataTracking[0]->no_sj;
@@ -1963,24 +1997,13 @@ class Tracking extends CI_Controller
             ajaxReturnDie('error', 'Gagal memperbarui tahapan status tracking.');
         }
 
-        // Sinkron balik ke pengeluaran_barang jika ada perubahan resi atau status diterima
-        if (!empty($tr->id_pengeluaran_barang) && $this->db->table_exists('pengeluaran_barang')) {
-            $pbUpd = [];
-            if ($no_resi !== '' && $no_resi !== '-') {
-                $pbUpd['resi'] = $no_resi;
-            }
-            if ($target_status === 5) {
-                $pbUpd['status_pengiriman'] = 'Diterima';
-            }
-            if (!empty($pbUpd)) {
-                $this->db->where('id_pengeluaran_barang', (int)$tr->id_pengeluaran_barang)->update('pengeluaran_barang', $pbUpd);
-            }
-        }
-
-        // Sinkron balik no_resi ke pengiriman_stok jika TTB
-        if (!empty($tr->id_pengiriman_stok) && $no_resi !== '' && $no_resi !== '-' && $this->db->table_exists('pengiriman_stok')) {
-            $this->db->where('id_pengiriman_stok', (int)$tr->id_pengiriman_stok)->update('pengiriman_stok', ['no_resi' => $no_resi]);
-        }
+        // Sinkron balik ke pengeluaran_barang / pengiriman_stok jika ada perubahan resi atau status diterima
+        $this->syncTrackingBackToSource(
+            $tr->id_pengeluaran_barang ?? null,
+            $tr->id_pengiriman_stok ?? null,
+            $no_resi,
+            $target_status
+        );
 
         // Kirim notifikasi WA ke grup Gudang & Marketing sama seperti update manual
         $gudangRow   = !empty($tr->id_gudang) ? $this->db->select('nama_gudang')->get_where('gudang', ['id_gudang' => $tr->id_gudang])->row() : null;
@@ -2006,13 +2029,75 @@ class Tracking extends CI_Controller
         ajaxReturnDie('success', 'Status ' . ($tr->no_sj ?? '') . ' berhasil dimajukan ke: ' . $statusLabel, 'reload_table');
     }
 
+    private function syncTrackingBackToSource($id_pb, $id_ps, $no_resi = '', $status = null)
+    {
+        $resiClean = trim((string)$no_resi);
+        $hasResi   = ($resiClean !== '' && $resiClean !== '-');
+
+        if (!empty($id_pb) && $this->db->table_exists('pengeluaran_barang')) {
+            $pbUpd = [];
+            if ($hasResi) {
+                $pbUpd['resi'] = $resiClean;
+            }
+            if ((int)$status === 5) {
+                $pbUpd['status_pengiriman'] = 'Diterima';
+            }
+            if (!empty($pbUpd)) {
+                $this->db->where('id_pengeluaran_barang', (int)$id_pb)->update('pengeluaran_barang', $pbUpd);
+            }
+        }
+
+        if (!empty($id_ps) && $hasResi && $this->db->table_exists('pengiriman_stok')) {
+            $this->db->where('id_pengiriman_stok', (int)$id_ps)->update('pengiriman_stok', ['no_resi' => $resiClean]);
+        }
+    }
+
     public function notifWaAppGudangGroup($ulang, $detail)
     {
         //ambil data pengaju
         $ambilDataPengaju     = $this->md_pengguna->getById(sessPenggunaId());
-        $namaPengaju            = $ambilDataPengaju[0]->nama;
+        $namaPengaju          = !empty($ambilDataPengaju[0]->nama) ? $ambilDataPengaju[0]->nama : 'Admin';
 
+        // Lengkapi info ekspedisi, No PO, No Resi, Link Resi & keterangan dari DB agar semua jalur notif konsisten
+        $namaEkspedisi = trim((string)($detail['namaEkspedisi'] ?? ($detail['namaEks'] ?? '')));
+        $noPo          = trim((string)($detail['noPo'] ?? ($detail['no_po'] ?? '')));
+        $noResi        = trim((string)($detail['noResi'] ?? ($detail['no_resi'] ?? ($detail['resi'] ?? ''))));
+        $linkResi      = trim((string)($detail['linkResi'] ?? ($detail['link_resi'] ?? '')));
+        $keTerangan    = trim((string)($detail['keTerangan'] ?? ''));
 
+        $idTrackingInt = !empty($detail['idTracking']) ? (int)decrypt($detail['idTracking']) : 0;
+        if ($idTrackingInt > 0) {
+            $trRows = $this->md_tracking->getById($idTrackingInt);
+            if (!empty($trRows[0])) {
+                $tr = $trRows[0];
+                if ($namaEkspedisi === '' || $namaEkspedisi === '-') {
+                    $namaEkspedisi = trim((string)($tr->nama_ekspedisi ?? ''));
+                }
+                if ($noResi === '' || $noResi === '-') {
+                    $noResi = trim((string)($tr->no_resi ?? ''));
+                }
+                if ($linkResi === '' || $linkResi === '-') {
+                    $linkResi = trim((string)($tr->link_resi ?? ''));
+                }
+                if ($keTerangan === '' && !empty($tr->keterangan)) {
+                    $keTerangan = trim((string)$tr->keterangan);
+                }
+                if (!empty($tr->id_pengeluaran_barang) && $this->db->table_exists('pengeluaran_barang')) {
+                    $pbRow = $this->db->select('no_po, resi')->get_where('pengeluaran_barang', ['id_pengeluaran_barang' => (int)$tr->id_pengeluaran_barang])->row();
+                    if ($pbRow) {
+                        if ($noPo === '' && !empty($pbRow->no_po)) {
+                            $noPo = trim((string)$pbRow->no_po);
+                        }
+                        if (($noResi === '' || $noResi === '-') && !empty($pbRow->resi)) {
+                            $noResi = trim((string)$pbRow->resi);
+                        }
+                    }
+                }
+            }
+        }
+        if ($keTerangan === '') {
+            $keTerangan = '-';
+        }
 
         for ($i = 1; $i <= $ulang; $i++) {
             if ($i == 1) {
@@ -2032,24 +2117,24 @@ class Tracking extends CI_Controller
             $url = 'https://office.visiyosindo.id/tracking/detail/';
 
             $dataWa = [
-                'namaSurat'     => urlencode($detail['namaSurat']),
+                'namaSurat'      => urlencode($detail['namaSurat']),
                 'noPenerima'     => $idpenerima,
-                'namaPengaju'   => $namaPengaju,
-                'csname'         => urlencode($detail['csname']),
-                'nosj'           => $detail['nosj'],
-                'namaEkspedisi'  => urlencode($detail['namaEkspedisi'] ?? ($detail['namaEks'] ?? '')),
-                'noPo'           => $detail['noPo'] ?? ($detail['no_po'] ?? ''),
-                'noResi'         => $detail['noResi'] ?? ($detail['no_resi'] ?? ($detail['resi'] ?? '')),
-                'linkResi'       => $detail['linkResi'] ?? ($detail['link_resi'] ?? ''),
-                'gudangAsal'     => urlencode($detail['gudangAsal']),
-                'alamatTujuan'     => urlencode($detail['alamatTujuan']),
-                'statusTracking' => $detail['statusTracking'],
-                'statusSurat'   => $detail['statusSurat'],
+                'namaPengaju'    => $namaPengaju,
+                'csname'         => urlencode((string)$detail['csname']),
+                'nosj'           => urlencode((string)$detail['nosj']),
+                'namaEkspedisi'  => urlencode($namaEkspedisi),
+                'noPo'           => urlencode($noPo),
+                'noResi'         => urlencode($noResi),
+                'linkResi'       => urlencode($linkResi),
+                'gudangAsal'     => urlencode((string)$detail['gudangAsal']),
+                'alamatTujuan'   => urlencode((string)$detail['alamatTujuan']),
+                'statusTracking' => urlencode((string)$detail['statusTracking']),
+                'statusSurat'    => $detail['statusSurat'],
                 'status'         => $detail['status'],
-                'keTerangan'     => urlencode($detail['keTerangan']),
-                'url'             => $url,
+                'keTerangan'     => urlencode($keTerangan),
+                'url'            => $url,
                 'idTracking'     => $detail['idTracking'],
-                'namaPenerima'    => $penerima
+                'namaPenerima'   => $penerima
             ];
 
             waAppGroupGudang($dataWa);
@@ -2107,10 +2192,15 @@ class Tracking extends CI_Controller
                 $alamatTujuan = !empty($tr->alamat_penerima) ? $tr->alamat_penerima : '-';
                 $url          = 'https://office.visiyosindo.id/tracking/detail/';
 
-                if (!empty($tr->id_pengeluaran_barang)) {
-                    $pbRow = $this->db->select('no_po')->get_where('pengeluaran_barang', ['id_pengeluaran_barang' => $tr->id_pengeluaran_barang])->row();
-                    if ($pbRow && !empty($pbRow->no_po)) {
-                        $noPo = $pbRow->no_po;
+                if (!empty($tr->id_pengeluaran_barang) && $this->db->table_exists('pengeluaran_barang')) {
+                    $pbRow = $this->db->select('no_po, resi')->get_where('pengeluaran_barang', ['id_pengeluaran_barang' => $tr->id_pengeluaran_barang])->row();
+                    if ($pbRow) {
+                        if (!empty($pbRow->no_po)) {
+                            $noPo = trim((string)$pbRow->no_po);
+                        }
+                        if (($noResi === '' || $noResi === '-') && !empty($pbRow->resi)) {
+                            $noResi = trim((string)$pbRow->resi);
+                        }
                     }
                 }
             }
@@ -2130,14 +2220,14 @@ class Tracking extends CI_Controller
                     'noPenerima'     => $tg['group'],
                     'namaPengaju'    => $namaPengaju,
                     'csname'         => urlencode($csname),
-                    'nosj'           => $nosj,
-                    'noPo'           => $noPo,
+                    'nosj'           => urlencode($nosj),
+                    'noPo'           => urlencode($noPo),
                     'namaEkspedisi'  => urlencode($namaEkspedisi),
-                    'noResi'         => $noResi,
-                    'linkResi'       => $linkResi,
+                    'noResi'         => urlencode($noResi),
+                    'linkResi'       => urlencode($linkResi),
                     'gudangAsal'     => urlencode($gudangAsal),
                     'alamatTujuan'   => urlencode($alamatTujuan),
-                    'statusTracking' => $statusTracking,
+                    'statusTracking' => urlencode($statusTracking),
                     'statusSurat'    => 'Update Status',
                     'status'         => 'memperbarui',
                     'keTerangan'     => urlencode($keterangan ?: '-'),
@@ -3265,6 +3355,76 @@ class Tracking extends CI_Controller
         ajaxReturnDie('success', 'Informasi utama Tracking Import berhasil diperbarui!', TRUE);
     }
 
+    public function batal_import()
+    {
+        grantAccessFor('all');
+
+        $id_import_enc = $this->input->post('id_import', TRUE);
+        $id_import     = decrypt($id_import_enc);
+        $row           = $this->md_tracking->getTrackingImportById($id_import);
+        if (!$row) {
+            ajaxReturnDie('error', 'Data Tracking Import tidak ditemukan!', FALSE);
+            return;
+        }
+
+        $action       = strtolower(trim((string)$this->input->post('action', TRUE)));
+        $alasan_batal = trim((string)$this->input->post('alasan_batal', TRUE));
+        $now          = date('Y-m-d H:i:s');
+        $uid          = sessPenggunaId();
+
+        if ($action === 'aktifkan') {
+            $this->db->where('id_import', $id_import)->update('tracking_import', [
+                'is_batal'     => 0,
+                'alasan_batal' => null,
+                'batal_at'     => null,
+                'batal_by'     => null,
+                'updated_at'   => $now
+            ]);
+
+            $this->db->insert('tracking_import_log', [
+                'id_import'       => (int)$id_import,
+                'stage'           => (int)($row->current_stage ?: 1),
+                'stage_label'     => 'Status PO Diaktifkan Kembali',
+                'waktu_milestone' => $now,
+                'catatan'         => '[AKTIFKAN KEMBALI] Status PO Batal dibatalkan, Tracking Import kembali aktif.',
+                'bukti_link'      => null,
+                'id_pengguna'     => $uid,
+                'created_at'      => $now
+            ]);
+
+            addlog('Tracking Import', 'Mengaktifkan kembali Tracking Import ' . $row->kode_import);
+            ajaxReturnDie('success', 'Status PO Batal berhasil dibatalkan. Tracking Import ' . $row->kode_import . ' kembali aktif!', TRUE);
+            return;
+        }
+
+        if ($alasan_batal === '') {
+            ajaxReturnDie('error', 'Keterangan / alasan PO Batal wajib diisi!', FALSE);
+            return;
+        }
+
+        $this->db->where('id_import', $id_import)->update('tracking_import', [
+            'is_batal'     => 1,
+            'alasan_batal' => $alasan_batal,
+            'batal_at'     => $now,
+            'batal_by'     => $uid,
+            'updated_at'   => $now
+        ]);
+
+        $this->db->insert('tracking_import_log', [
+            'id_import'       => (int)$id_import,
+            'stage'           => (int)($row->current_stage ?: 1),
+            'stage_label'     => 'PO Batal',
+            'waktu_milestone' => $now,
+            'catatan'         => '[PO BATAL] ' . $alasan_batal,
+            'bukti_link'      => null,
+            'id_pengguna'     => $uid,
+            'created_at'      => $now
+        ]);
+
+        addlog('Tracking Import', 'Menandai PO Batal pada Tracking Import ' . $row->kode_import . ' (' . $alasan_batal . ')');
+        ajaxReturnDie('success', 'Tracking Import ' . $row->kode_import . ' berhasil ditandai sebagai PO BATAL!', TRUE);
+    }
+
     public function delete_import($param1 = null)
     {
         grantAccessFor('all');
@@ -3325,13 +3485,14 @@ class Tracking extends CI_Controller
             'AA' => '13. Invoice Forwarder',
             'AB' => '14. Bayar Inv. Forwarder',
             'AC' => 'Lead Time ke Warehouse',
-            'AD' => 'Total Lead Time (1->14)'
+            'AD' => 'Total Lead Time (1->14)',
+            'AE' => 'Keterangan / Status Batal'
         ];
 
         foreach ($headers as $col => $text) {
             $sheet->setCellValue($col . '1', $text);
         }
-        $sheet->getStyle('A1:AD1')->getFont()->setBold(true);
+        $sheet->getStyle('A1:AE1')->getFont()->setBold(true);
 
         $stageCols = [
             1 => 'O', 2 => 'P', 3 => 'Q', 4 => 'R', 5 => 'S', 6 => 'T', 7 => 'U',
@@ -3343,8 +3504,14 @@ class Tracking extends CI_Controller
         foreach ($rows as $item) {
             $sMap = $stepsGrouped[(int)$item->id_import] ?? [];
             $m = $this->md_tracking->resolveImportMetrics($item, $sMap);
-            $activeLabel = $m['is_all_done'] ? 'Selesai (14/14)' : ($stage_defs[$m['active_stage']]['label'] ?? '-');
+            $isBatal = !empty($item->is_batal);
+            $activeLabel = $isBatal
+                ? 'PO BATAL'
+                : ($m['is_all_done'] ? 'Selesai (14/14)' : ($stage_defs[$m['active_stage']]['label'] ?? '-'));
             $lartasLabel = ($item->ada_lartas === 'ada') ? 'Ada Lartas' : (($item->ada_lartas === 'tidak') ? 'Tidak Ada' : 'Belum Dicek');
+            $ketExcel = $isBatal
+                ? ('PO BATAL: ' . ($item->alasan_batal ?: '-') . (!empty($item->batal_at) ? ' (' . date('d/m/Y H:i', strtotime($item->batal_at)) . ')' : ''))
+                : ($item->keterangan ?: '-');
 
             $sheet->setCellValue('A' . $r, $no++);
             $sheet->setCellValue('B' . $r, $item->kode_import);
@@ -3376,6 +3543,7 @@ class Tracking extends CI_Controller
 
             $sheet->setCellValue('AC' . $r, $m['dur_to_warehouse']['valid'] ? $m['dur_to_warehouse']['text'] : '-');
             $sheet->setCellValue('AD' . $r, $m['dur_end_to_end']['valid'] ? $m['dur_end_to_end']['text'] : '-');
+            $sheet->setCellValue('AE' . $r, $ketExcel);
             $r++;
         }
 

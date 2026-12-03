@@ -236,8 +236,12 @@ function FileUpload($name_input, $id = null, $id_name = null)
 function getLogTargetUrl($jenis_aksi = '', $keterangan = '', $log_id = null, $pengguna_id = null, $tgl = null)
 {
 	$CI = &get_instance();
-	$aksiUpper = strtoupper(trim($jenis_aksi));
-	$ket = trim($keterangan);
+	$aksiUpper = strtoupper(trim((string)$jenis_aksi));
+	$ket = trim((string)$keterangan);
+
+	if ($aksiUpper === 'LOGIN' || $aksiUpper === 'LOGOUT') {
+		return null;
+	}
 
 	// 1. Stock Opname (SO.xxxx)
 	if (preg_match('/(SO\.\d{4}\.\d{2}\.\d+)/i', $ket, $m)) {
@@ -252,7 +256,7 @@ function getLogTargetUrl($jenis_aksi = '', $keterangan = '', $log_id = null, $pe
 	// 2. Tiket (xxx/TKN/...)
 	if (preg_match('/(\d+\/TKN\/[^\s,"]+)/i', $ket, $m)) {
 		$kodeTiket = $m[1];
-		$row = $CI->db->select('id_tiket')->from('tiket')->where('kode', $kodeTiket)->or_where('kode_tiket', $kodeTiket)->limit(1)->get()->row();
+		$row = $CI->db->select('id_tiket')->from('tiket')->where('kode_tiket', $kodeTiket)->limit(1)->get()->row();
 		if (!empty($row)) {
 			return 'tiket/show/detail_tiket/' . encrypt($row->id_tiket);
 		}
@@ -495,10 +499,13 @@ function getLogTargetUrl($jenis_aksi = '', $keterangan = '', $log_id = null, $pe
 
 		// 7. Look up adjacent log by same user within 5 seconds that might contain document code
 		if (!empty($log_id)) {
+			$logIdInt = (int)$log_id;
 			$adjLog = $CI->db->select('jenis_aksi, keterangan')
 				->from('log')
+				->where('log_id >=', max(1, $logIdInt - 20))
+				->where('log_id <=', $logIdInt + 20)
+				->where('log_id !=', $logIdInt)
 				->where('pengguna_id', $pengguna_id)
-				->where('log_id !=', $log_id)
 				->where('ABS(TIMESTAMPDIFF(SECOND, tgl, "' . $CI->db->escape_str($tgl) . '")) <=', 5)
 				->order_by('log_id', 'DESC')
 				->limit(1)
@@ -1370,7 +1377,32 @@ if (!function_exists('renderApprovalTimelineBar')) {
 			$refStart = !empty($st['prev_timestamp']) ? $st['prev_timestamp'] : $lastCompletedTime;
 			$st['ref_start'] = $refStart;
 
-			if (in_array($st['status'], ['approved', 'rejected', 'revisi'], true) && !empty($st['timestamp'])) {
+			if (isset($st['override_seconds']) && $st['override_seconds'] !== null) {
+				$ovSec = max(0, (int)$st['override_seconds']);
+				$ovStart = date('Y-m-d H:i:s', time() - $ovSec);
+				$dur = formatApprovalDurationInfo($ovStart, date('Y-m-d H:i:s'), false);
+				$st['dur_info'] = $dur;
+				if (in_array($st['status'], ['approved', 'rejected', 'revisi', 'hold_indent'], true) && !empty($st['timestamp'])) {
+					if ($dur['valid'] && $dur['seconds'] >= $maxSeconds) {
+						$maxSeconds   = $dur['seconds'];
+						$slowestStage = [
+							'label'    => $st['label'],
+							'approver' => $st['approver'] ?? '',
+							'text'     => $dur['text'],
+							'tier'     => $dur['tier']
+						];
+					}
+					$lastCompletedTime = $st['timestamp'];
+				} elseif ($st['status'] === 'pending' && !$activeWaitingStage) {
+					$activeWaitingStage = [
+						'label'    => $st['label'],
+						'approver' => $st['approver'] ?? '',
+						'text'     => $dur['text']
+					];
+				}
+			} elseif ($st['status'] === 'paused') {
+				$st['dur_info'] = formatApprovalDurationInfo(null, null, false);
+			} elseif (in_array($st['status'], ['approved', 'rejected', 'revisi', 'hold_indent'], true) && !empty($st['timestamp'])) {
 				$dur = formatApprovalDurationInfo($refStart, $st['timestamp'], false);
 				$st['dur_info'] = $dur;
 				if ($dur['valid'] && $dur['seconds'] >= $maxSeconds) {
@@ -1462,6 +1494,12 @@ if (!function_exists('renderApprovalTimelineBar')) {
 			} elseif ($stCode === 'revisi') {
 				$cardCls = 'st-rejected';
 				$badgeHtml = '<span class="badge badge-warning text-dark" style="font-size:10px;"><i class="fas fa-undo"></i> Revisi</span>';
+			} elseif ($stCode === 'hold_indent') {
+				$cardCls = 'st-pending';
+				$badgeHtml = '<span class="badge text-white" style="font-size:10px; background:#ea580c;"><i class="fas fa-boxes"></i> Hold / Indent</span>';
+			} elseif ($stCode === 'paused') {
+				$cardCls = 'st-pending';
+				$badgeHtml = '<span class="badge badge-info text-white" style="font-size:10px;"><i class="fas fa-pause-circle"></i> Hold Pending</span>';
 			} elseif ($stCode === 'pending') {
 				$cardCls = 'st-pending';
 				$badgeHtml = '<span class="badge badge-warning text-dark" style="font-size:10px;"><i class="fas fa-hourglass-half"></i> Menunggu TTD</span>';
@@ -1477,7 +1515,14 @@ if (!function_exists('renderApprovalTimelineBar')) {
 			$html .= '<div class="att-step-role">' . htmlspecialchars($st['role'] ?? 'Pejabat Penyetuju') . '</div>';
 
 			$dur = $st['dur_info'];
-			if (!empty($st['timestamp']) && strpos((string)$st['timestamp'], '0000-00-00') === false) {
+			if ($stCode === 'paused') {
+				$pauseLabel = !empty($st['paused_at']) ? date('d/m/Y H:i', strtotime($st['paused_at'])) . ' WIB' : '-';
+				$html .= '<div class="att-time-row"><i class="fas fa-pause-circle text-info"></i> <span>Dijeda sejak <strong>' . $pauseLabel . '</strong></span></div>';
+				$elapsedTxt = !empty($dur['valid']) ? htmlspecialchars($dur['text']) : '0 Menit';
+				$html .= '<div class="att-dur-badge" style="background:#e0f2fe; color:#0369a1; border:1px solid #7dd3fc;">'
+					. '<i class="fas fa-pause"></i> Timer Dijeda (Terpakai: ' . $elapsedTxt . ')'
+					. '</div>';
+			} elseif (!empty($st['timestamp']) && strpos((string)$st['timestamp'], '0000-00-00') === false) {
 				$fmtTime = date('d/m/Y H:i', strtotime($st['timestamp'])) . ' WIB';
 				$html .= '<div class="att-time-row"><i class="far fa-calendar-check text-success"></i> <strong>' . $fmtTime . '</strong></div>';
 				if (!empty($dur['valid'])) {
@@ -1490,7 +1535,7 @@ if (!function_exists('renderApprovalTimelineBar')) {
 						. '<i class="fas fa-comment-dots mr-1"></i><strong>Alasan Terlambat:</strong> ' . htmlspecialchars($st['alasan_terlambat'])
 						. '</div>';
 				}
-			} elseif (in_array($stCode, ['approved', 'rejected', 'revisi'], true)) {
+			} elseif (in_array($stCode, ['approved', 'rejected', 'revisi', 'hold_indent'], true)) {
 				$html .= '<div class="att-time-row"><i class="fas fa-check-circle text-success"></i> <span>Sudah di-approve (Data lama)</span></div>';
 				$html .= '<div class="att-dur-badge" style="background:#f1f5f9; color:#64748b; border:1px solid #e2e8f0;">'
 					. '<i class="fas fa-info-circle"></i> Waktu TTD tercatat mulai update ini'

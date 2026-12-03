@@ -392,15 +392,32 @@ if (!function_exists('lap_limit_text')) {
         </div>
     </div>
 </div>
+<?php
+$auto_start_date_cfg  = !empty($auto_start_date) ? $auto_start_date : (defined('LAPORAN_AUTO_START_DATE') ? LAPORAN_AUTO_START_DATE : '2027-01-01');
+$is_auto_laporan_mode = !empty($is_auto_laporan_week);
+?>
 <div class="row">
     <div class="col-12">
         <div class="card laporan-card mb-4">
             <div class="card-body p-3 p-md-4">
-                <div class="d-flex align-items-center justify-content-between mb-3">
+                <div class="d-flex align-items-center justify-content-between mb-3 flex-wrap" style="gap: 10px;">
                     <h5 class="font-weight-bold text-dark mb-0" style="font-size: 14.5px;">
                         <i class="fas fa-calendar-day text-primary mr-1"></i> Laporan Mingguan: <span class="text-primary font-weight-bold"><?= $startDate ?></span> s/d <span class="text-primary font-weight-bold"><?= $endDate ?></span>
                     </h5>
+                    <?php if ($is_auto_laporan_mode): ?>
+                        <a href="<?= base_url('task_proyek_beta') ?>" class="btn btn-sm btn-primary shadow-sm" style="border-radius: 8px; font-weight: 600; padding: 6px 14px;">
+                            <i class="fas fa-tasks mr-1"></i> Update di Penugasan &amp; Rutin
+                        </a>
+                    <?php endif; ?>
                 </div>
+                <?php if ($is_auto_laporan_mode): ?>
+                    <div class="alert alert-info d-flex align-items-center justify-content-between flex-wrap mb-3" style="border-radius: 10px; border-left: 4px solid #0284c7; gap: 10px;">
+                        <div class="small mb-0">
+                            <i class="fas fa-sync-alt mr-1 text-primary"></i>
+                            <strong>Mode Otomatis (Mulai Januari 2027):</strong> Karyawan tidak lagi mengisi Laporan Mingguan secara manual di halaman ini. Setiap update aktivitas pada menu <strong>Penugasan &amp; Rutin</strong> otomatis masuk ke tabel Laporan Mingguan ini sesuai Jobdesc Anda.
+                        </div>
+                    </div>
+                <?php endif; ?>
                 <div class="table-responsive custom-table-scroll mb-3">									
                     <table class="table table-bordered table-hover table-modern mb-0" id="kt_table_1" style="min-width: 1450px;">
                             <thead>
@@ -520,7 +537,11 @@ foreach ($data_detail as $row) {
                                             <?php if($row->nilai_isi != 1){ ?>
                                                 <td rowspan="<?= $rowspan ?>" style="min-width: 240px; max-width: 320px; font-weight: 500;"><?= $row->deskripsi ?></td>
                                                 <td rowspan="<?= $rowspan ?>" style="text-align:center">
-                                                    <button type="button" class="btn btn-sm btn-outline-primary btn-edit2 shadow-sm" style="border-radius: 6px; padding: 4px 8px; font-size: 11px;" data-id="<?= $row->id ?>" title="Tambah Detail Pekerjaan"><i class="fas fa-plus"></i></button>
+                                                    <?php if ($is_auto_laporan_mode): ?>
+                                                        <span class="text-info" title="Terisi otomatis dari menu Penugasan &amp; Rutin"><i class="fas fa-sync-alt"></i></span>
+                                                    <?php else: ?>
+                                                        <button type="button" class="btn btn-sm btn-outline-primary btn-edit2 shadow-sm" style="border-radius: 6px; padding: 4px 8px; font-size: 11px;" data-id="<?= $row->id ?>" title="Tambah Detail Pekerjaan"><i class="fas fa-plus"></i></button>
+                                                    <?php endif; ?>
                                                 </td>
                                             <?php }else{ ?>
                                                 <td rowspan="<?= $rowspan ?>" style="min-width: 240px; max-width: 320px; font-weight: 700; color: #1e293b;"><?= $row->deskripsi ?></td>
@@ -613,13 +634,16 @@ foreach ($data_detail as $row) {
                                         </td>
                                         <td style="text-align:center">
                                             <?php if(!empty($row->id_lap)){ ?>
-                                                <?php if($nilai_a == '' && $nilai_b == ''){ ?>
+                                                <?php $is_row_auto = (!empty($row->id_task_beta_log) || $is_auto_laporan_mode || (!empty($row->tanggal) && $row->tanggal >= $auto_start_date_cfg)); ?>
+                                                <?php if($nilai_a != '' || $nilai_b != ''){ ?>
+                                                    <span class="badge badge-light-success text-success border border-success px-2 py-1" style="font-size: 10.5px; border-radius: 6px;" title="Laporan sudah dinilai oleh atasan"><i class="fas fa-lock mr-1"></i> Dinilai</span>
+                                                <?php } elseif ($is_row_auto) { ?>
+                                                    <span class="badge badge-light-info text-info border border-info px-2 py-1" style="font-size: 10.5px; border-radius: 6px;" title="Masuk otomatis dari menu Penugasan &amp; Rutin"><i class="fas fa-sync-alt mr-1"></i> Auto</span>
+                                                <?php } else { ?>
                                                     <div class="d-flex align-items-center justify-content-center" style="gap: 4px;">
                                                         <button type="button" class="btn btn-sm btn-primary btn-edit shadow-sm" style="border-radius: 6px; padding: 4px 8px; font-size: 11px;" data-id="<?= encrypt($row->id_lap) ?>" title="Edit Data"><i class="fas fa-pencil-alt"></i></button>
                                                         <button type="button" class="btn btn-sm btn-danger btn-delete shadow-sm" style="border-radius: 6px; padding: 4px 8px; font-size: 11px;" title="Hapus Data" data-id="<?= $row->id_lap ?>" data-object="laporan/delete/<?= $row->id_lap ?>"><i class="fas fa-trash-alt"></i></button>
                                                     </div>
-                                                <?php } else { ?>
-                                                    <span class="badge badge-light-success text-success border border-success px-2 py-1" style="font-size: 10.5px; border-radius: 6px;" title="Laporan sudah dinilai oleh atasan"><i class="fas fa-lock mr-1"></i> Dinilai</span>
                                                 <?php } ?>
                                             <?php } else { ?>
                                                 <span class="text-muted small">-</span>
@@ -684,9 +708,15 @@ foreach ($data_detail as $row) {
 								<i class="fas fa-gavel mr-1"></i> <?= $cnt_sp_ps ?> Terkena SP
 							</span>
 						<?php endif; ?>
+						<?php if ($is_auto_laporan_mode): ?>
+						<a href="<?= base_url('task_proyek_beta') ?>" class="btn btn-sm btn-outline-primary shadow-sm" style="border-radius: 8px; font-weight: 600; padding: 6px 14px;">
+							<i class="fas fa-external-link-alt mr-1"></i> Menu Penugasan &amp; Rutin
+						</a>
+						<?php else: ?>
 						<a href="<?= base_url('task_proyek') ?>" target="_blank" class="btn btn-sm btn-outline-primary shadow-sm" style="border-radius: 8px; font-weight: 600; padding: 6px 14px;">
 							<i class="fas fa-external-link-alt mr-1"></i> Menu Task & Proyek
 						</a>
+						<?php endif; ?>
 					</div>
 				</div>
 				

@@ -350,7 +350,7 @@
 							$dt_pengajuan	= strtotime($data_pbok[0]->tgl_pengajuan);
 							$tgl_pengajuan = date("d", $dt_pengajuan) . " - " . date("m", $dt_pengajuan) . " - " . date("Y", $dt_pengajuan);
 							?>
-							<?= $data_pbok[0]->kota_aju ?>, <?= $tgl_pengajuan ?>
+							<?= !empty(trim((string)$data_pbok[0]->kota_aju)) ? $data_pbok[0]->kota_aju : 'Pekanbaru' ?>, <?= $tgl_pengajuan ?>
 						</td>
 					</tr>
 					<tr style="height: 18px;">

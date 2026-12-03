@@ -19,10 +19,10 @@
 								<option value="<?= base_url('dashboard_kepegawaian') ?>" selected>Kepegawaian</option>
 								<option value="<?= base_url('dashboard_helpdesk') ?>">Helpdesk</option>
 								<option value="<?= base_url('dashboard_inventory') ?>">Inventory</option>
-								<?php if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || isGa() || sessPenggunaId() == '75' || sessPenggunaId() == '755') { ?>
+								<?php if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || isGa() || sessPenggunaId() == '75' || sessPenggunaId() == '755' || sessPenggunaId() == '754' || sessPenggunaId() == '747') { ?>
 									<option value="<?= base_url('dashboard_marketing') ?>">Marketing</option>
 								<?php } ?>
-								<?php if (isAdmin() || isHrd() || isCRO() || isGa() || sessPenggunaId() == '54' || sessPenggunaId() == '84' || sessPenggunaId() == '75' || sessPenggunaId() == '15' || sessPenggunaId() == '736' || sessPenggunaId() == '754' || sessPenggunaId() == '751' || sessPenggunaId() == '25' || sessPenggunaId() == '757' || sessPenggunaId() == '760' || sessPenggunaId() == '770') { ?>
+								<?php if (isAdmin() || isHrd() || isCRO() || isGa() || sessPenggunaId() == '54' || sessPenggunaId() == '84' || sessPenggunaId() == '75' || sessPenggunaId() == '15' || sessPenggunaId() == '736' || sessPenggunaId() == '754' || sessPenggunaId() == '751' || sessPenggunaId() == '25' || sessPenggunaId() == '757' || sessPenggunaId() == '760' || sessPenggunaId() == '770' || sessPenggunaId() == '780' || isYuliannisa()) { ?>
 									<option value="<?= base_url('dashboard_visilab') ?>">Visilab</option>
 								<?php } ?>
 							
@@ -240,13 +240,15 @@
 						<ul class="nav nav-children">
 							<li class="<?= $page_name == 'task_proyek/v_task_proyek' ? 'nav-active' : '' ?>">
 								<a class="nav-link" href="<?= base_url('task_proyek') ?>">
-									Task & Proyek Kerja <strong>(★5)</strong>
+									Task & Proyek Kerja <strong>(â˜…5)</strong>
 								</a>
 							</li>
-							<?php if (isAdmin() || isHrd() || isEksekutif() || isKepalaDivisi() || isGa() || in_array((string)sessPenggunaId(), ['1', '23', '29', '33', '54', '55', '56', '58', '69', '107', '744', '771'])) { ?>
+							<?php
+							$is_penugasan_live = (date('Y-m-d') >= (defined('LAPORAN_AUTO_START_DATE') ? LAPORAN_AUTO_START_DATE : '2027-01-01'));
+							if ($is_penugasan_live || isAdmin() || isHrd() || isEksekutif() || isKepalaDivisi() || isGa() || in_array((string)sessPenggunaId(), ['1', '23', '29', '33', '54', '55', '56', '58', '69', '107', '744', '771'])) { ?>
 								<li class="<?= $page_name == 'task_proyek/v_task_proyek_beta' ? 'nav-active' : '' ?>">
 									<a class="nav-link" href="<?= base_url('task_proyek_beta') ?>">
-										Penugasan & Rutin <span class="badge badge-info ml-1">Beta</span>
+										Penugasan &amp; Rutin <?php if (!$is_penugasan_live): ?><span class="badge badge-info ml-1">Beta</span><?php endif; ?>
 									</a>
 								</li>
 							<?php } ?>

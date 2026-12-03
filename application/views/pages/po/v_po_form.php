@@ -7,6 +7,7 @@
                 if (($switch ?? '') === 'marketing') $home_dash = 'dashboard_marketing';
                 elseif (($switch ?? '') === 'accounting') $home_dash = 'dashboard_accounting';
                 elseif (($switch ?? '') === 'inventory') $home_dash = 'dashboard_inventory';
+                elseif (($switch ?? '') === 'visilab') $home_dash = 'dashboard_visilab';
             ?>
             <li><a href="<?= base_url($home_dash) ?>"><i class="fas fa-home"></i></a></li>
             <li><a href="<?= base_url('po_system') ?>">Daftar PO Masuk</a></li>
@@ -260,6 +261,19 @@
             }
         ?>
 
+        <?php $is_hold_pending_edit = ($is_edit && (($po_edit->cro_status ?? '') === 'hold_pending' || ($po_edit->status_proses ?? '') === 'HOLD PENDING')); ?>
+        <?php if ($is_hold_pending_edit): ?>
+            <div class="alert alert-info shadow-sm mb-3" style="border-left: 5px solid #0891b2; background: #ecfeff; color: #155e75;">
+                <div class="font-weight-bold mb-1">
+                    <i class="fas fa-pause-circle mr-1"></i> PO Sedang Berstatus HOLD PENDING — Dokumen Belum Lengkap (Timer CRO Dijeda)
+                </div>
+                <div class="small">
+                    <b>Catatan CRO:</b> "<?= nl2br(htmlspecialchars($po_edit->cro_catatan ?: 'Mohon lengkapi dokumen PO yang kurang.')) ?>"<br>
+                    Setelah Anda melengkapi dokumen dan menekan tombol <b>Simpan</b>, timer SLA CRO akan otomatis <b>berjalan kembali</b> dan CRO menerima notifikasi.
+                </div>
+            </div>
+        <?php endif; ?>
+
         <form action="<?= base_url('po_system/simpan') ?>" method="post" enctype="multipart/form-data" id="formPoMasuk">
             <?php if ($is_edit): ?>
                 <input type="hidden" name="id_po_edit" value="<?= htmlspecialchars($id_encrypt ?? '') ?>">
@@ -291,6 +305,14 @@
                             <label class="form-label-custom">Tanggal Diterima Marketing</label>
                             <input type="date" name="tanggal_terima" class="form-control form-control-custom" value="<?= htmlspecialchars($po_edit->tanggal_terima ?? date('Y-m-d')) ?>">
                         </div>
+                    </div>
+
+                    <div class="mb-3 p-2 px-3 rounded border d-flex align-items-center flex-wrap" style="background: #f5f3ff; border-color: #ddd6fe !important; gap: 8px;">
+                        <label class="mb-0 d-flex align-items-center font-weight-bold" style="cursor: pointer; color: #5b21b6; font-size: 0.86rem;">
+                            <input type="checkbox" name="is_visilab" id="chkIsVisilab" value="1" class="mr-2" style="transform: scale(1.15);" <?= !empty($po_edit->is_visilab) ? 'checked' : '' ?>>
+                            <i class="fas fa-flask mr-1"></i> PO Produk / Layanan Visilab (Kalibrasi, UKES, UPAR, TLD, dll.)
+                        </label>
+                        <small class="text-muted">Jika dicentang (atau terdeteksi otomatis dari nama barang), notifikasi WA PO ikut dikirim ke <b>Grup VISILAB</b>.</small>
                     </div>
 
                     <div class="row">
@@ -893,7 +915,7 @@
                         <i class="fas fa-arrow-left mr-1"></i> Batal & Kembali
                     </a>
                     <button type="submit" class="btn btn-success font-weight-bold px-4 py-2 shadow-sm" id="btnSubmit">
-                        <i class="fas fa-paper-plane mr-2"></i> <?= $is_edit ? 'Simpan Perubahan & Ajukan Ulang PO' : 'Ajukan PO Masuk ke CRO' ?>
+                        <i class="fas fa-paper-plane mr-2"></i> <?= !empty($is_hold_pending_edit) ? 'Simpan Dokumen & Lanjutkan ke CRO (Timer Berjalan Kembali)' : ($is_edit ? 'Simpan Perubahan & Ajukan Ulang PO' : 'Ajukan PO Masuk ke CRO') ?>
                     </button>
                 </div>
             </div>
@@ -1625,6 +1647,23 @@ document.addEventListener('DOMContentLoaded', function () {
             tbody.appendChild(newTr);
             bindRowEvents(newTr);
         });
+    }
+
+    // Auto-deteksi produk Visilab (Kalibrasi, UKES, UPAR, TLD, dll.) dari nama barang
+    var chkVisilab = document.getElementById('chkIsVisilab');
+    var visilabTouched = false;
+    if (chkVisilab) {
+        chkVisilab.addEventListener('change', function () { visilabTouched = true; });
+        var itemsBodyEl = document.getElementById('itemsBody');
+        if (itemsBodyEl) {
+            itemsBodyEl.addEventListener('input', function (e) {
+                if (!visilabTouched && e.target && e.target.classList.contains('item-nama')) {
+                    if (/\b(visilab|kalibrasi|ukes|uji\s+kesesuaian|upar|uji\s+paparan|tld|dosimetri)\b/i.test(e.target.value || '')) {
+                        chkVisilab.checked = true;
+                    }
+                }
+            });
+        }
     }
 
     // Initial UI afiliasi & calculation

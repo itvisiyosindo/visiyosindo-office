@@ -315,5 +315,20 @@ class Md_kalkulator extends CI_Model
         return $this->db->get()->result();
     }
 
+    public function getAllPricelistForSelect()
+    {
+        return $this->db
+            ->select('id, merk, nama, harga, jenis')
+            ->from('kalkulator_pricelist')
+            ->where_in('jenis', [1, 2])
+            ->where('nama IS NOT NULL', NULL, FALSE)
+            ->where("TRIM(nama) !=", "")
+            ->order_by('jenis', 'ASC')
+            ->order_by('merk', 'ASC')
+            ->order_by('nama', 'ASC')
+            ->get()
+            ->result();
+    }
+
 }
 

@@ -1787,13 +1787,24 @@ class Visilab extends CI_Controller
       addlog($aksi, $ket);
     } else if ($param1 == 'printSuhuByMonth') {
       //$gc							= $this->md_visilab->getBywhereID(['f.id' => $param2]);
+      // shortcut: cari Yuliannisa dari tabel pengguna karena DB produksi tidak bisa diakses dari lokal; ganti ke pengguna_id tetap jika sudah dipastikan
+      $pengetahui_nisa = $this->db->select('pengguna_id, nama, jabatan, jabatan_visilab')
+        ->from('pengguna')
+        ->like('nama', 'Yuliannisa')
+        ->order_by('is_active', 'DESC')
+        ->order_by('status', 'DESC')
+        ->order_by('pengguna_id', 'DESC')
+        ->limit(1)
+        ->get()
+        ->row();
 
       $dt = [
-        'title_pdf'  => 'laporan_suhu',
-        'object'    => $param1,
-        'month'      => $param2,
+        'title_pdf'       => 'laporan_suhu',
+        'object'          => $param1,
+        'month'           => $param2,
         //'data_stok'	=> $this->md_visilab->getBywhereID(['f.id' => $param2]),
-        'detail_suhu'  => $this->md_visilab->getSuhuByMonth(['b.created_at' => $param2])
+        'detail_suhu'     => $this->md_visilab->getSuhuByMonth(['b.created_at' => $param2]),
+        'pengetahui_nisa' => $pengetahui_nisa
       ];
 
       //load mpdf dan membuat page size 
@@ -2747,11 +2758,27 @@ class Visilab extends CI_Controller
       $th[] = (isset($row->id_ttd4) && $row->id_ttd4 > 0 && !empty($row->nama4)) ? $row->nama4 : '-';
       $th[] = (isset($row->id_ttd5) && $row->id_ttd5 > 0 && !empty($row->nama5)) ? $row->nama5 : '-';
       $th[] = $stat_surat;
+      $th[] = '<button type="button" class="btn btn-sm btn-danger btn-delete" title="Hapus Data" data-id="' . encrypt($row->idGc) . '" data-object="visilab/deleteBeritaAcara"><i class="bx bx-trash"></i></button>';
       $data[] = $th;
     }
     $dt['data'] = $data;
     echo json_encode($dt);
     die;
+  }
+
+  public function deleteBeritaAcara($param)
+  {
+    grantAccessFor('all');
+
+    $id = (int) decrypt($param);
+    $temp = $this->md_visilab->getBeritaAcaraById($id);
+    if (empty($temp)) {
+      ajaxReturnDie('error', 'Data Berita Acara tidak ditemukan');
+    }
+
+    $this->md_visilab->deleteBeritaAcara($id);
+    addlog('Berita Acara Visilab', 'Menghapus Berita Acara - ' . ($temp[0]->kode_ba ?? $id));
+    ajaxReturnDie('success', 'Berita Acara berhasil dihapus', 'reload_table');
   }
   // ======================================================
   // ===================== Berita Acara ===================

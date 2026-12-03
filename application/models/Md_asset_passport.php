@@ -826,7 +826,7 @@ class Md_asset_passport extends CI_Model
         $kodeTiket = "{$numStr}/TKN/{$bulanRomawi}/{$tahun}";
 
         $idVisilab = ((int)($passport->kategori_layanan ?? 1) === 2) ? 2 : 1;
-        $coordinatorId = ($idVisilab === 2) ? 751 : 755; // Sesuai Tiket::add()
+        $coordinatorId = ($idVisilab === 2) ? 25 : 755; // Sesuai Tiket::add()
         $hasDefaultTeknisi = !empty($passport->default_teknisi_id) && (int)$passport->default_teknisi_id > 0;
         $penerimaId = $hasDefaultTeknisi ? (int)$passport->default_teknisi_id : $coordinatorId;
 
@@ -951,7 +951,7 @@ class Md_asset_passport extends CI_Model
      * Sinkronisasi otomatis: Buat Task di task_proyek dari sebuah Tiket untuk teknisi utama & pic support.
      * Dipanggil saat QR report (jika ada teknisi default) atau saat Koordinator melakukan disposTeknisi di Tiket.php.
      */
-    public function sync_task_from_tiket($id_tiket, $teknisi_utama_id, array $support_ids = [], $pemberi_id = null)
+    public function sync_task_from_tiket($id_tiket, $teknisi_utama_id, array $support_ids = [], $pemberi_id = null, $override_deadline = null)
     {
         if (!$this->db->table_exists('task_proyek') || !$this->db->table_exists('tiket')) {
             return ['created_tasks' => []];
@@ -977,8 +977,22 @@ class Md_asset_passport extends CI_Model
 
         $prioMap = [1 => 'Low', 2 => 'Medium', 3 => 'High', 4 => 'Urgent'];
         $prioritasLabel = $prioMap[(int)$tiket->prioritas] ?? 'High';
-        $tglMulai = !empty($tiket->waktu_mulai) && $tiket->waktu_mulai !== '0000-00-00' ? $tiket->waktu_mulai : date('Y-m-d');
-        $tglDeadline = !empty($tiket->waktu_selesai) && $tiket->waktu_selesai !== '0000-00-00' ? $tiket->waktu_selesai : date('Y-m-d', strtotime('+2 days'));
+        $today = date('Y-m-d');
+        $tglMulai = (!empty($tiket->waktu_mulai) && $tiket->waktu_mulai !== '0000-00-00' && $tiket->waktu_mulai >= $today)
+            ? $tiket->waktu_mulai
+            : $today;
+
+        $overrideClean = is_string($override_deadline) ? trim($override_deadline) : '';
+        if ($overrideClean !== '' && preg_match('/^\d{4}-\d{2}-\d{2}$/', $overrideClean) && $overrideClean >= $today) {
+            $tglDeadline = $overrideClean;
+        } elseif (!empty($tiket->waktu_selesai) && $tiket->waktu_selesai !== '0000-00-00' && $tiket->waktu_selesai >= $today) {
+            $tglDeadline = $tiket->waktu_selesai;
+        } else {
+            $tglDeadline = date('Y-m-d', strtotime('+2 days'));
+        }
+        if ($tglDeadline < $tglMulai) {
+            $tglDeadline = $tglMulai;
+        }
 
         $created = [];
         foreach ($assignees as $pid) {

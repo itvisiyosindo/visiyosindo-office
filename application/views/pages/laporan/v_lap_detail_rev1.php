@@ -148,7 +148,7 @@
 																						<?php else: ?>
 																							&nbsp;<?= $row->solusi ?>
 																								&nbsp;
-																								<?php if(sessPenggunaId() == 1){ ?>
+																								<?php if(sessPenggunaId() == 1 || isHrd()){ ?>
 																								<button type="button" class="btn btn-sm btn-primary btn-catatan2" data-id="<?= encrypt($row->id_lap) ?>"><i class="icons icon-plus"> Catatan</i></button>
 																								<?php } ?>&nbsp;
 																						<?php endif; ?>
@@ -170,7 +170,7 @@
 																						<?php else: ?>
 																							&nbsp;<?= $row->nilai_b ?>
 																								&nbsp;
-																								<?php if(sessPenggunaId() == 1){ ?>
+																								<?php if(sessPenggunaId() == 1 || isHrd()){ ?>
 																								<button type="button" class="btn btn-sm btn-primary btn-nilai2" data-id="<?= encrypt($row->id_lap) ?>"><i class="icons icon-plus"> Nilai</i></button>
 																								<?php } ?>&nbsp;
 																						<?php endif; ?>
@@ -325,7 +325,7 @@
 																						<?php else: ?>
 																							&nbsp;<?= $row->nilai_pencapaian_b ?>
 																								&nbsp;
-																								<?php if(sessPenggunaId() == 1){ ?>
+																								<?php if(sessPenggunaId() == 1 || isHrd()){ ?>
 																									<button type="button" class="btn btn-sm btn-primary btn-nilai4" data-id="<?= encrypt($row->id_lap) ?>"><i class="icons icon-plus"> Nilai</i></button>
 																								<?php  } ?> &nbsp;
 																						<?php endif; ?>

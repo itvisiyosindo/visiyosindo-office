@@ -203,7 +203,7 @@
 							?>
 						</select>
 					</div>
-					<a href="<?= base_url('surat_part_two/show/add/ba') ?>" class="btn btn-sm btn-primary font-weight-bold" style="border-radius: 6px;">
+					<a href="<?= base_url('surat_part_two/show/pengajuan/ba') ?>" class="btn btn-sm btn-primary font-weight-bold" style="border-radius: 6px;">
 						<i class="fas fa-plus mr-1"></i> Buat Berita Acara
 					</a>
 				</div>

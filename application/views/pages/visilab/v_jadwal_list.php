@@ -152,6 +152,7 @@
       <div class="modal-body">
         <div><strong>Jenis Jadwal:</strong> <span id="detail_jenis_jadwal">-</span></div>
         <div><strong>Teknisi:</strong> <span id="detail_teknisi">-</span></div>
+        <div><strong>Penguji:</strong> <span id="detail_penguji">-</span></div>
         <div><strong>Tanggal:</strong> <span id="detail_tanggal_range">-</span></div>
         <div><strong>Jam:</strong> <span id="detail_jam">-</span></div>
         <div><strong>Status:</strong> <span id="detail_status">-</span></div>
@@ -197,6 +198,15 @@
                 <option value="">-- Pilih Teknisi --</option>
                 <?php foreach ($teknisi_list as $t): ?>
                   <option value="<?= $t->pengguna_id ?>"><?= htmlspecialchars($t->nama) ?><?= $t->no_pegawai ? ' ('.$t->no_pegawai.')' : '' ?></option>
+                <?php endforeach; ?>
+              </select>
+            </div>
+            <div class="form-group col-md-6">
+              <label>Penguji</label>
+              <select name="penguji_id" id="penguji_id" class="form-control">
+                <option value="">-- Pilih Penguji --</option>
+                <?php foreach ($penguji_list as $pg): ?>
+                  <option value="<?= $pg->pengguna_id ?>"><?= htmlspecialchars($pg->nama) ?><?= $pg->no_pegawai ? ' ('.$pg->no_pegawai.')' : '' ?></option>
                 <?php endforeach; ?>
               </select>
             </div>
@@ -307,6 +317,7 @@ document.addEventListener('DOMContentLoaded', function() {
       $('#jadwal_id').val(data.id || '');
       $('#jenis_jadwal').val(data.jenis_jadwal || 'Uji Kesesuaian');
       $('#teknisi_id').val(data.teknisi_id || '').trigger('change');
+      $('#penguji_id').val(data.penguji_id || '').trigger('change');
       setPelangganSelect(data);
       $('#lokasi_alamat').val(data.lokasi_alamat || '');
       $('#wilayah').val(data.wilayah || '').trigger('change');
@@ -378,6 +389,8 @@ document.addEventListener('DOMContentLoaded', function() {
               jenis_jadwal: props.jenis_jadwal || 'Uji Kesesuaian',
               teknisi_id: props.teknisi_id || '',
               teknisi_nama: props.teknisi_nama || '',
+              penguji_id: props.penguji_id || '',
+              penguji_nama: props.penguji_nama || '',
               lokasi_pelanggan_id: props.lokasi_pelanggan_id || '',
               lokasi_pelanggan_nama: props.lokasi_pelanggan_nama || '',
               lokasi_alamat: props.lokasi_alamat || '',
@@ -393,6 +406,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             $('#detail_jenis_jadwal').text(selectedEventData.jenis_jadwal || '-');
             $('#detail_teknisi').text(selectedEventData.teknisi_nama || (selectedEventData.teknisi_id ? ('ID ' + selectedEventData.teknisi_id) : '-'));
+            $('#detail_penguji').text(selectedEventData.penguji_nama || (selectedEventData.penguji_id ? ('ID ' + selectedEventData.penguji_id) : '-'));
             $('#detail_tanggal_range').text(formatTanggalRange(selectedEventData.tanggal_mulai, selectedEventData.tanggal_selesai));
             $('#detail_jam').text(selectedEventData.jam || '-');
             $('#detail_status').text(selectedEventData.status || '-');
@@ -421,6 +435,7 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#jadwal_id').val('');
         $('#pending_reason_group').hide();
         $('#teknisi_id').val(null).trigger('change');
+        $('#penguji_id').val(null).trigger('change');
         $('#wilayah').val('').trigger('change');
         $('#provinsi').val('');
         $('#kab_kota').val('');
@@ -467,12 +482,22 @@ document.addEventListener('DOMContentLoaded', function() {
         if ($('#teknisi_id').data('select2')) {
           $('#teknisi_id').select2('destroy');
         }
+        if ($('#penguji_id').data('select2')) {
+          $('#penguji_id').select2('destroy');
+        }
         if ($('#lokasi_pelanggan_id').data('select2')) {
           $('#lokasi_pelanggan_id').select2('destroy');
         }
 
         $('#teknisi_id').select2({
           placeholder: '-- Pilih Teknisi --',
+          allowClear: true,
+          width: '100%',
+          dropdownParent: $modalJadwal
+        });
+
+        $('#penguji_id').select2({
+          placeholder: '-- Pilih Penguji --',
           allowClear: true,
           width: '100%',
           dropdownParent: $modalJadwal

@@ -503,6 +503,33 @@ class Pengeluaran_barang extends CI_Controller
         if ($page_data['pengeluaran_barang'][0]->id_invoice) {
             $page_data['data_invoice'] = $this->md_invoice->getById($page_data['pengeluaran_barang'][0]->id_invoice);
         }
+        // Ambil tautan & ringkasan Tracking Barang terkait agar mudah diakses dari halaman Pengeluaran Barang
+        $page_data['data_tracking'] = null;
+        if (!empty($id) && $this->db->table_exists('tracking_barang')) {
+            $trRow = $this->db->select('id_tracking, no_resi, link_resi')
+                ->from('tracking_barang')
+                ->where('id_pengeluaran_barang', (int)$id)
+                ->where('stat', 1)
+                ->order_by('id_tracking', 'DESC')
+                ->limit(1)
+                ->get()
+                ->row();
+            if ($trRow) {
+                $stId = (int)$this->md_tracking->getLatestStatusId($trRow->id_tracking);
+                $statusMap = [
+                    0 => 'Menunggu Order Ekspedisi',
+                    1 => 'Proses Kirim / Order Ekspedisi',
+                    7 => 'Packaging Barang',
+                    2 => 'Manifest Berangkat / Loading Hand-over',
+                    3 => 'Proses Sortir',
+                    6 => 'Menunggu Konfirmasi',
+                    4 => 'Pengantaran Kurir',
+                    5 => 'Diterima',
+                ];
+                $trRow->latest_status_label = $statusMap[$stId] ?? 'Proses Tracking';
+                $page_data['data_tracking'] = $trRow;
+            }
+        }
         $page_data['customer']  = $this->md_customer->getByWhere();
         $page_data['gudang']  = $this->md_gudang->getByWhere(['g.status' => 1]);
         $page_data['ekspedisi']  = $this->md_ekspedisi->getByWhere(['g.status' => 1]);

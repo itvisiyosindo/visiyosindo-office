@@ -63,10 +63,8 @@
             <h2><font color='#000000' face='Times New Roman'>No : <?= $data_ukes[0]->kode ?> </font></h2>
         </div>
 		<?php
-		    $ttd = "ttd_1";
-				if((sessPenggunaId() == '751')){
-					$ttd = 'ttd_1';
-				}else if((sessPenggunaId() == '75')){
+		    $ttd = "ttd_2";
+				if((sessPenggunaId() == '75')){
 					$ttd = 'ttd_2';
 				}else if((sessPenggunaId() == '107')){
 					$ttd = 'ttd_3';
@@ -148,6 +146,18 @@
                         		<td>:&nbsp;<?= date('d-m-Y',strtotime($data_ukes[0]->jadwal)); ?> &nbsp; Sampai &nbsp; <?= date('d-m-Y',strtotime($data_ukes[0]->jadwal_end)); ?></td>
                         		<td></td>
                         	</tr>
+                        	<tr>
+                        		<td width="2%"></td>
+                        		<td>Teknisi</td>
+                        		<td>:&nbsp;<?= !empty($data_ukes[0]->teknisi_nama) ? htmlspecialchars($data_ukes[0]->teknisi_nama) : '-' ?></td>
+                        		<td></td>
+                        	</tr>
+                        	<tr>
+                        		<td width="2%"></td>
+                        		<td>Penguji</td>
+                        		<td>:&nbsp;<?= !empty($data_ukes[0]->penguji_nama) ? htmlspecialchars($data_ukes[0]->penguji_nama) : '-' ?></td>
+                        		<td></td>
+                        	</tr>
                             
                         	<tr>
                         		<td colspan="4"><font color="white">i </font></td>
@@ -214,24 +224,18 @@
 						</td>
 					</tr>
 					<tr style="height: 18px;">
-						<td style="text-align:center; width:25.5%;" colspan="2">Diajukan Oleh,</td>
-						<td style="text-align:right; width:25.5%;" colspan="4">Diverifikasi Oleh,&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td>
-						<td style="text-align:right; width:30%;" colspan="3">Disetujui Oleh,&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td>
+						<td style="text-align:center; width:25%;" colspan="2">Diajukan Oleh,</td>
+						<td style="text-align:center; width:25%;" colspan="2">Diverifikasi Oleh,</td>
+						<td style="text-align:center; width:50%;" colspan="3">Disetujui Oleh,</td>
 					</tr>
 					<tr style="height:60px;">
 						<?php
 							$img_path 	= "uploads/file_karyawan/ttd/";
 							$ttdaju		= $img_path."ttd_".$data_ukes[0]->idPengaju.".png";
-							$ttd1 		= $img_path."ttd_notyet2.png";
 							$ttd2 		= $img_path."ttd_notyet2.png";
 							$ttd3 		= $img_path."ttd_notyet2.png";
 							$ttd4 		= $img_path."ttd_notyet2.png";
 							
-							if($data_ukes[0]->ttd_1 == '1'){
-								$ttd1 = $img_path."ttd_751.png";
-							}else if($data_ukes[0]->ttd_1 == '2'){
-								$ttd1 = $img_path."ttd_not.png";
-							}
 							if($data_ukes[0]->ttd_2 == '1'){
 								$ttd2 = $img_path."ttd_75.png";
 							}else if($data_ukes[0]->ttd_2 == '2'){
@@ -248,20 +252,16 @@
 								$ttd4 = $img_path."ttd_not.png";
 							}
 						?>
-						<td style="text-align:center; width:17%;"> <?php echo'<img src="'.$ttdaju.'" height="70">';?> </td>
+						<td style="text-align:center; width:21%;"> <?php echo'<img src="'.$ttdaju.'" height="70">';?> </td>
 						<td style="text-align:center; width:4%;"></td>
-						<td style="text-align:center; width:17%;"><?php echo'<img src="'.$ttd1.'" height="70">';?></td>
+						<td style="text-align:center; width:21%;"><?php echo'<img src="'.$ttd2.'" height="70">';?></td>
 						<td style="text-align:center; width:4%;"></td>
-						<td style="text-align:center; width:17%;"><?php echo'<img src="'.$ttd2.'" height="70">';?></td>
+						<td style="text-align:center; width:22%;"><?php echo'<img src="'.$ttd3.'" height="70">';?></td>
 						<td style="text-align:center; width:4%;"></td>
-						<td style="text-align:center; width:20%;"><?php echo'<img src="'.$ttd3.'" height="70">';?></td>
-						<td style="text-align:center; width:4%;"></td>
-						<td style="text-align:center; width:25%;"><?php echo'<img src="'.$ttd4.'" height="70">';?></td>
+						<td style="text-align:center; width:24%;"><?php echo'<img src="'.$ttd4.'" height="70">';?></td>
 					</tr>
 					<tr>
 						<td style="text-align:center; "><?= $data_ukes[0]->pengaju ?><hr></hr></td>
-						<td style="text-align:center; "></td>
-						<td style="text-align:center; ">Intan Kurnia<hr></hr></td>
 						<td style="text-align:center; "></td>
 						<td style="text-align:center; ">Mega Ratu<hr></hr></td>
 						<td style="text-align:center; "></td>
@@ -271,8 +271,6 @@
 					</tr>
 					<tr>
 						<td style="text-align:center; vertical-align:top;"><i><?= $data_ukes[0]->jabatan_visilab ?></i></td>
-						<td style="text-align:center; "></td>
-						<td style="text-align:center; vertical-align:top;"><i>Staff Mutu</i></td>
 						<td style="text-align:center; "></td>
 						<td style="text-align:center; vertical-align:top;"><i>Head of Visilab</i></td>
 						<td style="text-align:center; "></td>
@@ -286,7 +284,7 @@
 			<?= form_close(); ?>
 			<br><br>
 		<div width="100%">
-            <?php if (sessPenggunaId() == '1' || sessPenggunaId() == '751' || sessPenggunaId() == '75' || sessPenggunaId() == '107' || sessPenggunaId() == '23') { ?>
+            <?php if (sessPenggunaId() == '1' || sessPenggunaId() == '75' || sessPenggunaId() == '107' || sessPenggunaId() == '23') { ?>
 				<button type="button" class="btn btn-success float-right btn-approval" style="margin-left:12px; margin-top:12px;" id-Meet="<?=encrypt($data_ukes[0]->idGc)?>"> <i class="fas fa-check"></i> Setujui </button>
 				<button type="button" class="btn btn-secondary float-right btn-denial" style="margin-left:12px; margin-top:12px;" id-Meet="<?=encrypt($data_ukes[0]->idGc)?>"> <i class="fas fa-times"></i> Tolak </button>				
             <?php } ?>

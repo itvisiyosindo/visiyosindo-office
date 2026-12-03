@@ -199,8 +199,8 @@ class Md_marketing_target extends CI_Model
         foreach ($marketings as $m) {
             $m_id = $m->pengguna_id;
 
-            // Jika m_id adalah 72 atau 77, kita lewati karena digabung ke 54
-            if ($m_id == 72 || $m_id == 77) {
+            // Jika m_id adalah 72 atau 77, kita lewati karena digabung ke 54; 33 (GM) juga dilewati kecuali diminta eksplisit
+            if ($m_id == 72 || $m_id == 77 || ($m_id == 33 && (int)$marketing_id !== 33)) {
                 continue;
             }
 

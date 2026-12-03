@@ -194,7 +194,7 @@ class Pelangganan extends CI_Controller
 			$th[] = $row->namanpwp;
             $th[] = $row->keterangan;
             $th[] = '<i class="fa fa-clock-o"></i> '.date('Y-m-d',strtotime($row->tanggalregistrasi));
-            if (isAdmin() || isHrd() || isTeamMarketing() || isCRO()){
+            if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || sessPenggunaId() == '755' || sessPenggunaId() == '754'){
                  $th[] =$ModalityBtn;
                   $th[] = $li_btn;
             }

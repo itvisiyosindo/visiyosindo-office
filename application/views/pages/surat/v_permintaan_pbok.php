@@ -236,7 +236,8 @@
 								<option value="">Pilih Kota</option>
 								<?php
 								foreach ($list_kota as $row) {
-									echo "<option value='".$row->id."PengHubunG".$row->nama."'>".$row->nama."</option>";
+									$selKota = (stripos((string)$row->nama, 'Pekanbaru') !== false) ? ' selected' : '';
+									echo "<option value='".$row->id."PengHubunG".$row->nama."'".$selKota.">".$row->nama."</option>";
 								}
 								?>
 							</select>
@@ -311,9 +312,9 @@
 			// var trf_pajak		= $('#trf_pajak').val();
 			// var nml_pjk			= $('#nml_pjk').val();
 			// var pembayar_pajak	= $('#pembayar_pajak').val();
-			var kota_aju		= $('#kota_aju').val();
+			var kota_aju		= $('#kota_aju').val() || '';
 			const 	isi			= kota_aju.split("PengHubunG");
-				kota_aju		= isi[1];
+				kota_aju		= (isi.length > 1 && isi[1]) ? isi[1] : (kota_aju || 'Pekanbaru');
 			var tgl_pengajuan	= $('#tgl_pengajuan').val();
 			
 			let itung_isi	= $('#itung').val();

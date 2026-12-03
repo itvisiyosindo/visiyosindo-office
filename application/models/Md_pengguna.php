@@ -375,10 +375,10 @@ class Md_pengguna extends CI_Model
 
     function getPenggunaMarketing()
     {
-        $raw = $this->db->get_where('pengguna pg', 'pg.id_divisi=3 and pg.is_active=1 or pg.pengguna_id in (72)')->result();
+        $raw = $this->db->get_where('pengguna pg', '(pg.id_divisi=3 and pg.is_active=1) or (pg.is_active=1 and pg.pengguna_id in (747, 754)) or pg.pengguna_id in (72)')->result();
         $filtered = [];
         foreach ($raw as $m) {
-            if ($m->pengguna_id == 72 || $m->pengguna_id == 77) {
+            if ($m->pengguna_id == 72 || $m->pengguna_id == 77 || $m->pengguna_id == 33) {
                 continue;
             }
             if ($m->pengguna_id == 54) {
@@ -403,10 +403,10 @@ class Md_pengguna extends CI_Model
 
     function getPenggunaMarketingFunnel()
     {
-        $raw = $this->db->get_where('pengguna pg', 'pg.id_divisi=3  or pg.pengguna_id in (72)')->result();
+        $raw = $this->db->get_where('pengguna pg', 'pg.id_divisi=3 or pg.pengguna_id in (72, 747, 754)')->result();
         $filtered = [];
         foreach ($raw as $m) {
-            if ($m->pengguna_id == 72 || $m->pengguna_id == 77) {
+            if ($m->pengguna_id == 72 || $m->pengguna_id == 77 || $m->pengguna_id == 33) {
                 continue;
             }
             if ($m->pengguna_id == 54) {

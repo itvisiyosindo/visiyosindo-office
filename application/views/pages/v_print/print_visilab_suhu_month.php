@@ -166,7 +166,13 @@
                                 $tahun = (int)$bulan[0];
                                 $bln   = (int)$bulan[1];
     
-                                if ($tahun > 2025 || ($tahun == 2025 && $bln >= 9)) {
+                                if ($tahun > 2026 || ($tahun == 2026 && $bln >= 11)) {
+                                    $nama    = !empty($pengetahui_nisa->nama) ? $pengetahui_nisa->nama : 'Yuliannisa Eka Putri';
+                                    $jabatan = !empty($pengetahui_nisa->jabatan_visilab)
+                                        ? $pengetahui_nisa->jabatan_visilab
+                                        : (!empty($pengetahui_nisa->jabatan) ? $pengetahui_nisa->jabatan : 'Staff Teknis');
+                                    $ttd     = !empty($pengetahui_nisa->pengguna_id) ? $img_path . 'ttd_' . $pengetahui_nisa->pengguna_id . '.png' : '';
+                                } else if ($tahun > 2025 || ($tahun == 2025 && $bln >= 9)) {
                                     $nama = 'Mohd. Rendy Samudra';
                                     $jabatan = 'Staff Teknis';
                                     $ttd	= $img_path."ttd_760.png";
@@ -322,7 +328,7 @@
 						<td style="text-align:center; width:2%;  "></td>
 						<td style="text-align:center; width:24%; "></td>
 						<td style="text-align:center; width:2.5%;"></td>
-						<td style="text-align:center; width:23%; "><?php echo'<img src="'.$ttd.'" height="70">';?></td>
+						<td style="text-align:center; width:23%; "><?php if (!empty($ttd) && file_exists(FCPATH . $ttd)) { echo '<img src="' . $ttd . '" height="70">'; } ?></td>
 					</tr>
 
 					<tr>

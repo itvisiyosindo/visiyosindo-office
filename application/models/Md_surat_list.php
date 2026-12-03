@@ -1638,6 +1638,7 @@ class md_surat_list extends CI_Model
 				approval.detail_order as detail_order,
 				approval.pengajuan_ttd_1 as aju_ttd1,
 				approval.ttd_2 as aju_ttd2,
+				approval.ttd_1 as aju_ttd3,
 				p.nama as pengaju,
 				p.short_name as nama_ttd,
 				p.jabatan as jabatan,

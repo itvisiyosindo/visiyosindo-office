@@ -1489,7 +1489,8 @@
 	<?php } ?>
 </div>
 
-<!-- Podium Top 1, 2, 3 Leaderboard KPI -->
+<!-- Podium Top 1, 2, 3 Leaderboard KPI (khusus HR & Admin) -->
+<?php if (!empty($can_view_leaderboard_kpi)): ?>
 <?php $lbNeedsAsync = !isset($lb_dashboard) || !is_array($lb_dashboard); ?>
 <div class="row mb-4">
 	<div class="col-12" id="dashLbPodiumSlot"<?= $lbNeedsAsync ? ' data-async-load="1"' : '' ?>>
@@ -1540,6 +1541,7 @@
 	})();
 </script>
 <?php endif; ?>
+<?php endif; ?>
 
 <link href="https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/main.min.css" rel="stylesheet" />
 <script src="https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/main.min.js"></script>
@@ -1574,6 +1576,11 @@
 						<p class="calendar-subtitle">Pantau agenda jadwal Ukes & Upar dari dashboard utama.</p>
 					</div>
 				</div>
+				<?php if (isAdmin() || isYuliannisa() || in_array((string) sessPenggunaId(), ['54', '84', '75', '15', '736', '754', '751', '25', '757', '765', '770', '780'], true)): ?>
+					<a href="<?= base_url('visilab_jadwal') ?>" class="btn btn-sm btn-primary" style="border-radius: 6px; font-weight: 600;">
+						<i class="fas fa-plus mr-1"></i> Tambah Jadwal
+					</a>
+				<?php endif; ?>
 			</div>
 			<div id="dashboard-visilab-calendar"></div>
 		</div>

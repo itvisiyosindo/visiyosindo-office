@@ -43,10 +43,26 @@ class Md_pengujian extends CI_Model {
         $this->db->insert('pengujian_visilab', $data);
     }
 
+    public function hasPetugasFields()
+    {
+        return $this->db->field_exists('teknisi_id', 'pengujian_visilab')
+            && $this->db->field_exists('penguji_id', 'pengujian_visilab');
+    }
+
+    private function applyPetugasSelectAndJoin($builder)
+    {
+        if (!$this->hasPetugasFields()) {
+            return;
+        }
+        $builder->select('f.teknisi_id, f.penguji_id, tek.nama as teknisi_nama, pgj.nama as penguji_nama')
+            ->join('pengguna tek', 'f.teknisi_id = tek.pengguna_id', 'left')
+            ->join('pengguna pgj', 'f.penguji_id = pgj.pengguna_id', 'left');
+    }
+
     function getAllUkes()
 		{
 			$this->db->order_by('f.id', 'DESC');
-				return $this->datatables
+				$dt = $this->datatables
 				->select('
 					f.id as idGc,
 					f.jenis_uji,
@@ -69,14 +85,15 @@ class Md_pengujian extends CI_Model {
 				->join('pengguna p', 'f.id_pengaju=p.pengguna_id')
 				->join('pelanggan pl', 'f.id_pelanggan=pl.id_pelanggan')
 				->where('f.status != 0')
-				->where('f.id_pengujian = 1')
-				->generate();
+				->where('f.id_pengujian = 1');
+				$this->applyPetugasSelectAndJoin($dt);
+				return $dt->generate();
 		}
 
     function getAllUpar()
 		{
 			$this->db->order_by('f.id', 'DESC');
-				return $this->datatables
+				$dt = $this->datatables
 				->select('
 					f.id as idGc,
 					f.jenis_uji,
@@ -99,8 +116,9 @@ class Md_pengujian extends CI_Model {
 				->join('pengguna p', 'f.id_pengaju=p.pengguna_id')
 				->join('pelanggan pl', 'f.id_pelanggan=pl.id_pelanggan')
 				->where('f.status != 0')
-				->where('f.id_pengujian = 2')
-				->generate();
+				->where('f.id_pengujian = 2');
+				$this->applyPetugasSelectAndJoin($dt);
+				return $dt->generate();
 		}
 
     function getById($id)
@@ -153,6 +171,7 @@ class Md_pengujian extends CI_Model {
 					->join('pelanggan pl', 'f.id_pelanggan=pl.id_pelanggan')
 					->where($where)
 					->order_by('f.created_at', 'DESC');
+        $this->applyPetugasSelectAndJoin($this->db);
         return $this->db->get()->result();
     }
 

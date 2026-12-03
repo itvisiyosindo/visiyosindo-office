@@ -10,10 +10,7 @@
 <div class="row">
 	<div class="col">
 		<div class="">
-			<!-- <?php if(sessPenggunaId() == 1 || sessPenggunaId() == 15 || sessPenggunaId() == 33 || sessPenggunaId() == 7 || sessPenggunaId()==73 || sessPenggunaId()==754 || sessPenggunaId()==765) { ?> -->
 				<a href="javascript:;" id="btn-show-add-form" class="btn btn-sm btn-success"><i class="icons icon-plus"></i>&nbsp;Tambah</a>
-			<!--	<a href="javascript:;" id="btn-laporan-form" class="btn btn-sm btn-success"><i class="fas fa-print"></i>&nbsp;&nbsp;&nbsp;Print Rekapan</a>
-			 <?php } ?> -->
 		</div>
 		<br>
 		<div class="card-body">
@@ -29,6 +26,7 @@
 							<th> Nama Alat </th>
 							<th> Serial Number </th>
 							<th> Pengaju </th>
+							<th> Teknisi &amp; Penguji </th>
 							<th> Status </th>
 							<th> Aksi </th>
 						</tr>
@@ -116,6 +114,24 @@
 						<label for="link_sph" class="form-control-label">Link Permintaan Instalasi <span class="text-danger">*</span> :</label>
 						<input type="text" class="form-control" id="link_instalasi" name="link_instalasi" required>
 					</div>
+					<div class="form-group">
+						<label for="teknisi_id" class="form-control-label">Teknisi :</label>
+						<select class="form-control" id="teknisi_id" name="teknisi_id">
+							<option value="">- Pilih Teknisi -</option>
+							<?php foreach ($list_teknisi as $t): ?>
+								<option value="<?= (int) $t->pengguna_id ?>"><?= htmlspecialchars($t->nama) ?></option>
+							<?php endforeach; ?>
+						</select>
+					</div>
+					<div class="form-group">
+						<label for="penguji_id" class="form-control-label">Penguji :</label>
+						<select class="form-control" id="penguji_id" name="penguji_id">
+							<option value="">- Pilih Penguji -</option>
+							<?php foreach ($list_penguji as $pg): ?>
+								<option value="<?= (int) $pg->pengguna_id ?>"><?= htmlspecialchars($pg->nama) ?></option>
+							<?php endforeach; ?>
+						</select>
+					</div>
 					
 
 					
@@ -153,7 +169,7 @@
 				}
 			},
 			columnDefs: [{
-				targets: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+				targets: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
 				className: 'text-center'
 			}]
 		})
@@ -190,6 +206,8 @@
 					$('#main-modal #jadwal_end').val(data[0].jadwal_end)
 					$('#main-modal #link_sph').val(data[0].link_sph)
 					$('#main-modal #link_instalasi').val(data[0].link_instalasi)
+					$('#main-modal #teknisi_id').val(data[0].teknisi_id || '')
+					$('#main-modal #penguji_id').val(data[0].penguji_id || '')
 					$('#main-modal #id').val(id)
 				})
 		})

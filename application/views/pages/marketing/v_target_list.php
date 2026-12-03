@@ -411,18 +411,18 @@
 
                 <div class="row">
                     <div class="col-md-12 mb-3">
-                        <label class="font-weight-bold text-primary"><i class="fas fa-magic"></i> Autofill: Pilih dari Master Calon/Pelanggan (Opsional)</label>
+                        <label class="font-weight-bold text-primary"><i class="fas fa-building"></i> Pilih Instansi dari Data Calon Pelanggan <span class="text-danger">*</span></label>
                         <select id="autofill_customer" class="form-control form-control-premium" style="width: 100%;">
-                            <option value="">-- Cari & Pilih Customer --</option>
+                            <option value="">-- Cari &amp; Pilih Calon Pelanggan --</option>
                         </select>
-                        <small class="text-muted">Pilih customer untuk mengisi otomatis nama instansi, wilayah, dan PIC. Anda tetap bisa mengubah nilai secara manual.</small>
+                        <small class="text-muted">Wajib pilih dari master Calon Pelanggan. Nama instansi, wilayah, dan PIC akan terisi otomatis.</small>
                     </div>
                 </div>
 
                 <div class="row">
                     <div class="col-md-6 mb-3">
                         <label class="font-weight-bold">Nama Instansi <span class="text-danger">*</span></label>
-                        <input type="text" name="nama_instansi" id="nama_instansi" class="form-control form-control-premium" placeholder="Nama Rumah Sakit / Dinas / Klinik" required>
+                        <input type="text" name="nama_instansi" id="nama_instansi" class="form-control form-control-premium" placeholder="Pilih dari Calon Pelanggan di atas" readonly style="background-color: #F3F4F6;" required>
                     </div>
                     <div class="col-md-6 mb-3">
                         <label class="font-weight-bold">PIC Customer <span class="text-danger">*</span></label>
@@ -472,7 +472,7 @@
                             <table class="table table-sm table-bordered mb-0 bg-white" id="table-produk-items">
                                 <thead class="thead-light">
                                     <tr style="font-size: 0.85rem;">
-                                        <th style="min-width: 250px;">Nama Unit / Produk (Inventory / Manual)</th>
+                                        <th style="min-width: 260px;">Nama Unit / Produk (Pricelist Swasta / Gov)</th>
                                         <th style="width: 180px;">Harga Jual (Rp)</th>
                                         <th style="width: 160px;">Komisi (Rp)</th>
                                         <th style="width: 45px;" class="text-center">Aksi</th>
@@ -494,7 +494,7 @@
                                 </tfoot>
                             </table>
                         </div>
-                        <small class="text-muted d-block mt-1"><i class="fas fa-info-circle text-info"></i> Pilih produk dari master inventory atau ketik nama produk manual. Total harga jual akan otomatis menjumlahkan nilai dari tabel.</small>
+                        <small class="text-muted d-block mt-1"><i class="fas fa-info-circle text-info"></i> Pilih unit dari Pricelist Swasta / Government (harga jual otomatis terisi), atau pilih "+ Lainnya (Ketik Manual)" jika belum ada di pricelist.</small>
                     </div>
                 </div>
 
@@ -762,8 +762,34 @@
             });
         });
 
-        // Master inventory produk data for autocomplete / select
-        const inventoryBarangList = <?= !empty($barang_inventory) ? json_encode($barang_inventory) : '[]' ?>;
+        // Master Pricelist Swasta / Government data for unit select
+        const pricelistItems = <?= !empty($pricelist_items) ? json_encode($pricelist_items) : '[]' ?>;
+
+        function buildPricelistSelect2Data(items) {
+            let swasta = [];
+            let gov = [];
+            (items || []).forEach(function(item) {
+                let label = (item.merk ? '[' + item.merk + '] ' : '') + item.nama;
+                let opt = {
+                    id: 'pl_' + item.id,
+                    text: label,
+                    nama: item.nama,
+                    harga: parseFloat(item.harga) || 0,
+                    jenis: parseInt(item.jenis, 10)
+                };
+                if (opt.jenis === 1) swasta.push(opt);
+                else if (opt.jenis === 2) gov.push(opt);
+            });
+            let data = [
+                { id: '', text: '' },
+                { id: '__LAINNYA__', text: '+ Lainnya (Ketik Manual)', nama: '', harga: 0 }
+            ];
+            if (swasta.length) data.push({ text: 'Pricelist Swasta', children: swasta });
+            if (gov.length) data.push({ text: 'Pricelist Government', children: gov });
+            return data;
+        }
+
+        const pricelistSelect2Data = buildPricelistSelect2Data(pricelistItems);
 
         // Function: Tambah baris produk baru ke tabel
         function tambahProdukRow(itemData = {}) {
@@ -774,17 +800,27 @@
 
             let rowIdx = Date.now() + Math.floor(Math.random() * 1000);
 
+            // Cari apakah namaProduk cocok dengan pricelist
+            let matchedVal = '';
+            let showManual = false;
+            if (namaProduk) {
+                let found = pricelistItems.find(function(p) { return p.nama === namaProduk; });
+                if (found) {
+                    matchedVal = 'pl_' + found.id;
+                } else {
+                    matchedVal = '__LAINNYA__';
+                    showManual = true;
+                }
+            }
+
             let rowHtml = `
                 <tr class="produk-row" data-row-id="${rowIdx}">
                     <td>
-                        <div class="input-group input-group-sm mb-1">
-                            <select class="form-control form-control-sm select-inventory-item" style="max-width: 100%;">
-                                <option value="">-- Pilih dari Master Inventory --</option>
-                                ${inventoryBarangList.map(b => `<option value="${b.id_barang}" data-nama="${escapeHtml(b.nama_barang)}" ${b.id_barang == idBarang ? 'selected' : ''}>${escapeHtml(b.nama_barang)} [${escapeHtml(b.kode_barang)}]</option>`).join('')}
-                            </select>
+                        <div class="mb-1">
+                            <select class="form-control form-control-sm select-pricelist-item" style="width: 100%;"></select>
                         </div>
                         <input type="hidden" name="produk_id_barang[]" class="row-id-barang" value="${idBarang}">
-                        <input type="text" name="produk_nama[]" class="form-control form-control-sm row-nama-produk" placeholder="Atau ketik nama unit / produk manual..." value="${escapeHtml(namaProduk)}" required>
+                        <input type="text" name="produk_nama[]" class="form-control form-control-sm row-nama-produk" placeholder="Ketik nama unit / produk manual..." value="${escapeHtml(namaProduk)}" style="${showManual ? '' : 'display:none;'}">
                     </td>
                     <td>
                         <input type="text" name="produk_harga_jual[]" class="form-control form-control-sm format-rupiah row-harga-jual" placeholder="0" value="${hargaJual}" required>
@@ -800,7 +836,23 @@
                 </tr>
             `;
 
-            $('#tbody-produk-items').append(rowHtml);
+            let $row = $(rowHtml);
+            $('#tbody-produk-items').append($row);
+
+            let $sel = $row.find('.select-pricelist-item');
+            if ($.fn.select2) {
+                $sel.select2({
+                    dropdownParent: $('#modal-target'),
+                    data: pricelistSelect2Data,
+                    placeholder: '-- Pilih Unit (Pricelist Swasta / Gov) --',
+                    allowClear: true,
+                    width: '100%'
+                });
+                if (matchedVal) {
+                    $sel.val(matchedVal).trigger('change.select2');
+                }
+            }
+
             recalculateTotalHargaJual();
         }
 
@@ -809,27 +861,35 @@
             return String(str).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
         }
 
-        // Event: Pilih produk dari select inventory -> otomatis set input nama_produk & id_barang
-        $(document).on('change', '.select-inventory-item', function() {
+        // Event: Pilih unit dari Pricelist Swasta / Gov -> otomatis set nama_produk & harga_jual
+        $(document).on('change', '.select-pricelist-item', function() {
             let $row = $(this).closest('tr');
-            let id = $(this).val();
-            let selectedOpt = $(this).find('option:selected');
-            let nama = selectedOpt.data('nama') || '';
+            let val = $(this).val();
+            let $namaInput = $row.find('.row-nama-produk');
+            let $hargaInput = $row.find('.row-harga-jual');
 
-            $row.find('.row-id-barang').val(id);
-            if (nama) {
-                $row.find('.row-nama-produk').val(nama);
+            $row.find('.row-id-barang').val('');
+
+            if (val === '__LAINNYA__') {
+                $namaInput.val('').show().focus();
+                $hargaInput.val('');
+            } else if (val) {
+                let selData = $(this).select2('data');
+                let item = (selData && selData[0]) ? selData[0] : {};
+                $namaInput.val(item.nama || '').hide();
+                if (item.harga && !isNaN(item.harga)) {
+                    let formatted = String(Math.round(item.harga)).replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+                    $hargaInput.val(formatted);
+                }
+            } else {
+                $namaInput.val('').hide();
+                $hargaInput.val('');
             }
-            updateSummaryNamaUnit();
+            recalculateTotalHargaJual();
         });
 
         // Event: Ketik manual nama produk
         $(document).on('input keyup', '.row-nama-produk', function() {
-            let $row = $(this).closest('tr');
-            if (!$(this).val()) {
-                $row.find('.row-id-barang').val('');
-                $row.find('.select-inventory-item').val('');
-            }
             updateSummaryNamaUnit();
         });
 
@@ -841,10 +901,10 @@
         // Event: Hapus baris produk
         $(document).on('click', '.btn-remove-produk-row', function() {
             if ($('#tbody-produk-items tr').length <= 1) {
-                // Jangan hapus jika hanya 1 baris, cukup reset isinya
                 let $firstRow = $('#tbody-produk-items tr:first');
                 $firstRow.find('input').val('');
-                $firstRow.find('select').val('');
+                $firstRow.find('.row-nama-produk').hide();
+                $firstRow.find('.select-pricelist-item').val('').trigger('change.select2');
             } else {
                 $(this).closest('tr').remove();
             }
@@ -1045,6 +1105,15 @@
         // 9. Submit Form Action
         $('#form-target').on('submit', function(e) {
             e.preventDefault();
+            updateSummaryNamaUnit();
+            if (!$.trim($('#nama_instansi').val())) {
+                Swal.fire('Validasi', 'Mohon pilih Nama Instansi dari data Calon Pelanggan terlebih dahulu.', 'warning');
+                return;
+            }
+            if (!$.trim($('#nama_unit').val())) {
+                Swal.fire('Validasi', 'Mohon pilih minimal satu Unit / Produk dari Pricelist Swasta / Government (atau pilih Lainnya).', 'warning');
+                return;
+            }
             let actionUrl = '<?= base_url('marketing_target/save_target') ?>';
             
             $.ajax({

@@ -1518,6 +1518,7 @@
                         <span class="profile-npp">
                             <i class="fas fa-folder-open"></i> Dokumen: <?= $uploadedDocsCount ?>/<?= $totalDocsCount ?> (<?= $docsPct ?>%)
                         </span>
+                        <?php if (!empty($can_view_leaderboard_kpi)): ?>
                         <a href="<?= $lbUrl ?>" class="profile-npp badge-rank-link <?= $kpiRank === 1 ? 'badge-rank-gold' : ($kpiRank > 0 ? 'badge-rank-top' : '') ?>" title="Lihat posisi lengkap di Leaderboard KPI">
                             <?php if ($kpiRank === 1): ?>
                                 <i class="fas fa-crown"></i> Rank #1 Leaderboard KPI
@@ -1527,6 +1528,7 @@
                                 <i class="fas fa-trophy"></i> Leaderboard KPI: Belum Terperingkat
                             <?php endif; ?>
                         </a>
+                        <?php endif; ?>
                     </div>
 
                     <div class="profile-meta-grid">
@@ -1595,7 +1597,8 @@
                         </div>
                     </div>
 
-                    <!-- Leaderboard KPI Rank Spotlight -->
+                    <!-- Leaderboard KPI Rank Spotlight (khusus HR & Admin) -->
+                    <?php if (!empty($can_view_leaderboard_kpi)): ?>
                     <div class="profile-rank-spotlight">
                         <div class="rank-spotlight-left">
                             <div class="rank-spotlight-medal <?= $kpiRank <= 0 ? 'is-muted' : '' ?>">
@@ -1649,6 +1652,7 @@
                             </a>
                         </div>
                     </div>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>

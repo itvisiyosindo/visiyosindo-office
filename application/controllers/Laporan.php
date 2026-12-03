@@ -471,6 +471,10 @@ class Laporan extends CI_Controller
 
 
 
+                $auto_start = defined('LAPORAN_AUTO_START_DATE') ? LAPORAN_AUTO_START_DATE : '2027-01-01';
+                $page_data['auto_start_date'] = $auto_start;
+                $page_data['is_auto_laporan_week'] = ($monday >= $auto_start);
+
                 $page_data['list_nama'] = $this->md_laporan->getBywhereActive();
                 $page_data['list_job'] = $this->md_laporan->getByJobs(sessPenggunaId());
                 $page_data['data_job'] = $this->md_laporan->getPengguna($id_pengaju);
@@ -567,12 +571,23 @@ class Laporan extends CI_Controller
 
 
     //ADD
+    private function _guardManualLaporanAutoMode($tanggal, $existingRow = null)
+    {
+        $autoStart = defined('LAPORAN_AUTO_START_DATE') ? LAPORAN_AUTO_START_DATE : '2027-01-01';
+        $isSynced  = ($existingRow && !empty($existingRow->id_task_beta_log));
+        $rowDate   = ($existingRow && !empty($existingRow->tanggal)) ? $existingRow->tanggal : '';
+        if ($isSynced || ($rowDate !== '' && $rowDate >= $autoStart) || ($tanggal !== '' && $tanggal >= $autoStart)) {
+            ajaxReturnDie('error', 'Mulai 1 Januari 2027, Laporan Mingguan terisi otomatis dari menu Penugasan & Rutin dan tidak diisi/diubah manual di halaman ini.', FALSE);
+        }
+    }
+
     public function add()
     {
         grantAccessFor('all');
 
         $data['id_pengaju']        = sessPenggunaId();
         $data['tanggal']           = date_db_format($this->input->post('tanggal', TRUE));
+        $this->_guardManualLaporanAutoMode($data['tanggal']);
         //$data['jobdesc']           = $this->input->post('jobdesc', TRUE);
         $lainnya                   = $this->input->post('jobdesc', TRUE);
         if ($lainnya == "0") {
@@ -613,6 +628,7 @@ class Laporan extends CI_Controller
 
         $data['id_pengaju']        = sessPenggunaId();
         $data['tanggal']           = date_db_format($this->input->post('tanggal', TRUE));
+        $this->_guardManualLaporanAutoMode($data['tanggal']);
         $data['id_job']            = $this->input->post('jobdesc');
         $data['jenis']             = $this->input->post('jenis', TRUE) ?: 'JOBDESK RUTIN';
         $data['kendala']           = $this->input->post('kendala', TRUE) ?: 'Tidak Ada';
@@ -645,6 +661,7 @@ class Laporan extends CI_Controller
         //$data['tanggal']	       = date_db_format($this->input->post('tanggal', TRUE));
         $tgl_input                 = $this->input->post('tanggal', TRUE);
         $data['tanggal']           = $tgl_input ? date_db_format($tgl_input) : date('Y-m-d');
+        $this->_guardManualLaporanAutoMode($data['tanggal']);
         $data['id_job']            = $this->input->post('jobdesc');
         $data['jenis']             = $this->input->post('jenis', TRUE) ?: 'JOBDESK RUTIN';
         $data['progress']          = $this->input->post('progress', TRUE);
@@ -688,6 +705,7 @@ class Laporan extends CI_Controller
         //$data['tanggal']	       = date_db_format($this->input->post('tanggal', TRUE));
         $tgl_input                 = $this->input->post('tanggal', TRUE);
         $data['tanggal']           = $tgl_input ? date_db_format($tgl_input) : date('Y-m-d');
+        $this->_guardManualLaporanAutoMode($data['tanggal']);
         $data['id_job']            = $this->input->post('jobdesc');
         $data['jenis']             = $this->input->post('jenis', TRUE) ?: 'JOBDESK RUTIN';
         $data['progress']          = $this->input->post('progress', TRUE);
@@ -874,8 +892,11 @@ class Laporan extends CI_Controller
     public function update()
     {
         grantAccessFor('all');
+        $this->md_laporan->ensureBetaSyncColumn();
         $id = decrypt($this->input->post('id_pelanggan'));
+        $existingLap = $this->md_laporan->getByIdDelete($id);
         $data['tanggal']           = date_db_format($this->input->post('tanggal', TRUE));
+        $this->_guardManualLaporanAutoMode($data['tanggal'], $existingLap);
         //$data['jobdesc']           = $this->input->post('jobdesc', TRUE);
         $lainnya                   = $this->input->post('jobdesc', TRUE);
         if ($lainnya == "0") {
@@ -1386,9 +1407,11 @@ class Laporan extends CI_Controller
     public function delete($id)
     {
         grantAccessFor('all');
+        $this->md_laporan->ensureBetaSyncColumn();
 
         $dtLaporan = $this->md_laporan->getByIdDelete($id);
-        $progress  = $dtLaporan->progress;
+        $this->_guardManualLaporanAutoMode('', $dtLaporan);
+        $progress  = $dtLaporan ? $dtLaporan->progress : '';
 
         // Langsung hapus data
         $this->md_laporan->deleteLaporan($id);
@@ -1401,6 +1424,9 @@ class Laporan extends CI_Controller
     public function deleteOld($id)
     {
         grantAccessFor('all');
+        $this->md_laporan->ensureBetaSyncColumn();
+        $dtLaporan = $this->md_laporan->getByIdDelete($id);
+        $this->_guardManualLaporanAutoMode('', $dtLaporan);
 
         //$status = $this->input->post('status', TRUE);
 

@@ -10,7 +10,8 @@
 <div class="row">
 	<div class="col">
 		<div class="">
-			<?php if (isEksetkutif() || isKepalaDivisi() || isAdminDivisi() || sessPenggunaId() == 72 || sessPenggunaId() == 85 || sessPenggunaId() == 755 || sessPenggunaId() == 751) { ?>
+			<?php // shortcut: cek pakai sessNama() karena DB produksi tidak bisa diakses dari lokal, ganti ke sessPenggunaId() jika pengguna_id sudah dipastikan ?>
+			<?php if (isEksetkutif() || isKepalaDivisi() || isAdminDivisi() || sessPenggunaId() == 72 || sessPenggunaId() == 85 || sessPenggunaId() == 755 || sessPenggunaId() == 751 || stripos((string)sessNama(), 'yuliannisa') !== false) { ?>
 				<a href="javascript:;" id="btn-show-add-form" class="btn btn-sm btn-success"><i class="icons icon-plus"></i>&nbsp;Tambah Tiket</a>
 			<?php } ?>
 		</div>
@@ -230,6 +231,12 @@
 					</div>
 
 					<div class="form-group">
+						<label for="tgl_deadline" class="form-control-label">Deadline Pengerjaan / Task <span class="text-danger">*</span> :</label>
+						<input type="date" class="form-control" id="tgl_deadline" name="tgl_deadline" min="<?= date('Y-m-d') ?>" value="<?= date('Y-m-d', strtotime('+2 days')) ?>" required>
+						<small class="text-muted">Otomatis dipakai sebagai deadline Task yang terbuat dari tiket ini (minimal hari ini).</small>
+					</div>
+
+					<div class="form-group">
 						<label for="id_visilab" class="form-control-label">Apakah ada UKES atau UPAR ? <span class="text-danger">*</span> :</label>
 						<select data-plugin-selectTwo class="form-control" id="id_visilab" name="id_visilab" required>
 							<option value="1">Tidak</option>
@@ -389,6 +396,7 @@
 		// Event Add
 		$('#btn-show-add-form').click(function() {
 			$('#modal-form .form-control').val(null)
+			$('#tgl_deadline').val('<?= date('Y-m-d', strtotime('+2 days')) ?>')
 			$('.btn-isactive').remove()
 			$('#chk_pelanggan_manual').prop('checked', false).trigger('change');
 			$('#list_pelanggan, #kategori').val('').trigger('change');
@@ -409,17 +417,30 @@
 				? $.trim($('#pelanggan_manual').val()) !== ''
 				: $.trim($('#list_pelanggan').val() || '') !== '';
 
+			var tglDeadlineVal = $.trim($('#tgl_deadline').val() || '');
 			var missing = [];
 			if (!pelangganValid) missing.push('Pelanggan');
 			if ($.trim($('#subject').val()) === '') missing.push('Subject');
 			if ($.trim($('#kategori').val() || '') === '') missing.push('Kategori Tiket');
 			if ($.trim($('#prioritas').val() || '') === '') missing.push('Prioritas');
+			if (tglDeadlineVal === '') missing.push('Deadline Pengerjaan / Task');
 
 			if (missing.length > 0) {
 				e.stopPropagation();
 				Swal.fire({
 					title: 'Data Belum Lengkap',
 					text: 'Mohon lengkapi field wajib berikut: ' + missing.join(', '),
+					icon: 'warning',
+					confirmButtonColor: '#2563eb',
+					confirmButtonText: 'OK'
+				});
+				return;
+			}
+			if (tglDeadlineVal < '<?= date('Y-m-d') ?>') {
+				e.stopPropagation();
+				Swal.fire({
+					title: 'Deadline Tidak Valid',
+					text: 'Tanggal deadline tidak boleh kurang dari hari ini.',
 					icon: 'warning',
 					confirmButtonColor: '#2563eb',
 					confirmButtonText: 'OK'

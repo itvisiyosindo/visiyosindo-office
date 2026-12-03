@@ -1124,8 +1124,24 @@ if (isset($data_absen[0]->waktu_absen)) {
             success: function(resp) {
                 handleResponse(resp);
             },
-            error: function() {
-                Swal.fire('Gagal', 'Terjadi kesalahan saat mengirim data absensi.', 'error');
+            error: function(xhr) {
+                const isHtml = xhr.responseText && xhr.responseText.indexOf('<html') !== -1;
+                if (xhr.status === 401 || xhr.status === 403 || isHtml) {
+                    Swal.fire({
+                        title: 'Sesi Berakhir',
+                        text: 'Sesi login atau halaman sudah kedaluwarsa. Silakan login ulang lalu absen kembali.',
+                        icon: 'warning',
+                        confirmButtonText: 'Muat Ulang'
+                    }).then(function() {
+                        window.location.reload();
+                    });
+                    return;
+                }
+                if (xhr.status === 0) {
+                    Swal.fire('Koneksi Terputus', 'Koneksi internet terputus. Periksa jaringan Anda lalu coba absen lagi.', 'error');
+                    return;
+                }
+                Swal.fire('Gagal', 'Terjadi kesalahan saat mengirim data absensi (HTTP ' + xhr.status + ').', 'error');
             }
         });
     }

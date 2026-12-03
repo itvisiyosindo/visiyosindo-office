@@ -197,8 +197,22 @@ class Tiket extends CI_Controller
             $data['status_Visit']          = 1;
             $data['status_surat_dinas']    = 0;
             $data['status_pembiayaan']    = 0;
-            $data['waktu_mulai']           = date_db_format($this->input->post('start', TRUE));
-            $data['waktu_selesai']         = date_db_format($this->input->post('end', TRUE));
+            $tgl_deadline_input = trim((string)$this->input->post('tgl_deadline', TRUE));
+            if ($tgl_deadline_input !== '') {
+                if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl_deadline_input) || !strtotime($tgl_deadline_input)) {
+                    ajaxReturnDie('error', 'Format tanggal deadline tidak valid');
+                }
+                if ($tgl_deadline_input < date('Y-m-d')) {
+                    ajaxReturnDie('error', 'Tanggal deadline tidak boleh kurang dari hari ini');
+                }
+            }
+
+            $waktu_mulai_input   = date_db_format($this->input->post('start', TRUE));
+            $waktu_selesai_input = date_db_format($this->input->post('end', TRUE));
+            $data['waktu_mulai']           = $waktu_mulai_input ?: date('Y-m-d');
+            $data['waktu_selesai']         = $tgl_deadline_input !== ''
+                ? $tgl_deadline_input
+                : ($waktu_selesai_input ?: date('Y-m-d', strtotime('+2 days')));
             $data['log_tiket']    = 1;
             $data['perusahaan']   = 0;
 
@@ -206,7 +220,7 @@ class Tiket extends CI_Controller
             //1(non Visilab) ke arifa
             $id_visilab                 = $this->input->post('id_visilab', TRUE) ?: '1';
             $data['id_visilab']            = (int)$id_visilab;
-            $data['id_penerima']           = ($id_visilab == 2) ? 751 : 755; // 2 (Visilab) ke Intan/Rendy, 1 ke Arifa
+            $data['id_penerima']           = ($id_visilab == 2) ? 25 : 755; // 2 (Visilab) ke Rizki Sabtu, 1 ke Arifa
 
             $this->md_tiket->addTiket($data);
             $newTiketId = (int)$this->db->insert_id();
@@ -221,6 +235,18 @@ class Tiket extends CI_Controller
 
             $this->md_tiket->addUpdateTiket($data1);
 
+            try {
+                $this->load->model('Md_asset_passport');
+                $this->Md_asset_passport->sync_task_from_tiket(
+                    $newTiketId,
+                    $data['id_penerima'],
+                    [],
+                    sessPenggunaId(),
+                    !empty($data['waktu_selesai']) ? $data['waktu_selesai'] : null
+                );
+            } catch (\Throwable $e) {
+                log_message('error', 'Gagal sync task Tiket::add: ' . $e->getMessage());
+            }
 
             $dataTiket = [
                 'idPenerima' => $data['id_penerima'],
@@ -425,6 +451,7 @@ class Tiket extends CI_Controller
                 $this->load->model('Md_asset_passport');
                 $this->Md_asset_passport->sync_task_status_from_tiket($id_tiket);
             } catch (\Throwable $e) {
+                log_message('error', 'Gagal sync task Tiket::disposTeknisi: ' . $e->getMessage());
             }
             addLog('Memperbaharui Tiket', 'Mengubah status tiket "' . $datalog2[0]->subject . '" menjadi "' . $status_tiket . '"');
             ajaxReturnDie('success', 'Status Tiket Berhasil Diubah', TRUE);
@@ -519,6 +546,7 @@ class Tiket extends CI_Controller
                 $this->load->model('Md_asset_passport');
                 $this->Md_asset_passport->sync_task_status_from_tiket($id_tiket);
             } catch (\Throwable $e) {
+                log_message('error', 'Gagal sync task Tiket::disposTeknisi: ' . $e->getMessage());
             }
 
             addLog('Memperbaharui Tiket', 'Memperbaharui data Tiket ' . $data['subject']);
@@ -572,6 +600,17 @@ class Tiket extends CI_Controller
             $id_tiket    = $this->input->post('id_tiket_7');
             $penerima = $this->input->post('id_penerima', TRUE);
             $subject = $this->input->post('subject');
+            $tgl_deadline = trim((string)$this->input->post('tgl_deadline', TRUE));
+
+            if ($tgl_deadline !== '') {
+                if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl_deadline) || !strtotime($tgl_deadline)) {
+                    ajaxReturnDie('error', 'Format tanggal deadline tidak valid.', FALSE);
+                }
+                if ($tgl_deadline < date('Y-m-d')) {
+                    ajaxReturnDie('error', 'Tanggal deadline tidak boleh kurang dari hari ini.', FALSE);
+                }
+                $up_visit['waktu_selesai'] = $tgl_deadline;
+            }
 
             $up_visit['id_penerima']            = $penerima;
             $this->md_tiket->updateTiket($id_tiket, $up_visit);
@@ -674,8 +713,9 @@ class Tiket extends CI_Controller
             try {
                 $this->load->model('Md_asset_passport');
                 $picSupportArr = is_array($this->input->post('pic_support', TRUE)) ? $this->input->post('pic_support', TRUE) : [];
-                $this->Md_asset_passport->sync_task_from_tiket($id_tiket, $penerima, $picSupportArr, sessPenggunaId());
+                $this->Md_asset_passport->sync_task_from_tiket($id_tiket, $penerima, $picSupportArr, sessPenggunaId(), $tgl_deadline !== '' ? $tgl_deadline : null);
             } catch (\Throwable $e) {
+                log_message('error', 'Gagal sync task Tiket::disposTeknisi: ' . $e->getMessage());
             }
             /** LOG */
             addLog('Menambah Tiket', 'Menambah Tiket ' . $kodeTiket);
@@ -805,6 +845,7 @@ class Tiket extends CI_Controller
                 $this->load->model('Md_asset_passport');
                 $this->Md_asset_passport->sync_task_status_from_tiket($id_tiket);
             } catch (\Throwable $e) {
+                log_message('error', 'Gagal sync task Tiket::disposTeknisi: ' . $e->getMessage());
             }
 
             addLog('Memperbaharui Tiket', 'Mengirim Laporan Akhir untuk Tiket ' . $datalog2[0]->kode_tiket);

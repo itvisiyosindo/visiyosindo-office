@@ -56,14 +56,7 @@ class calonpelanggan extends CI_Controller
     public function getduplikat()
     {
         grantAccessFor('all');
-        $result = $this->db->query("
-            SELECT TRIM(namacaloncustomer) as nama, COUNT(*) as jumlah
-            FROM calonpelanggan
-            WHERE deleted = 0 AND statuscaloncustomer = 1
-            GROUP BY LOWER(TRIM(namacaloncustomer))
-            HAVING jumlah > 1
-            ORDER BY jumlah DESC, nama ASC
-        ")->result();
+        $result = $this->Md_calonpelanggan->getDuplikatGroups();
         echo json_encode($result);
         die;
     }
@@ -71,24 +64,30 @@ class calonpelanggan extends CI_Controller
     public function mergeduplikat()
     {
         grantAccessFor('all');
+        $ids  = $this->input->post('ids');
         $nama = trim((string)$this->input->post('nama'));
-        if ($nama === '') {
-            echo json_encode(['status' => 'error', 'msg' => 'Nama customer tidak valid.']);
+
+        if (!empty($ids)) {
+            $res = $this->Md_calonpelanggan->mergeDuplikatByIds($ids);
+        } elseif ($nama !== '') {
+            $res = $this->Md_calonpelanggan->mergeDuplikatByNama($nama);
+        } else {
+            echo json_encode(['status' => 'error', 'msg' => 'Data duplikat tidak valid.']);
             die;
         }
 
-        $res = $this->Md_calonpelanggan->mergeDuplikatByNama($nama);
-        if (!empty($res['error'])) {
-            echo json_encode(['status' => 'error', 'msg' => 'Gagal menggabungkan data duplikat.']);
+        if (!empty($res['error']) || empty($res['merged_rows'])) {
+            echo json_encode(['status' => 'error', 'msg' => 'Gagal menggabungkan data duplikat atau data sudah tergabung.']);
             die;
         }
 
-        addLog('Merge Calon Pelanggan Duplikat', 'Menggabungkan ' . $res['merged_rows'] . ' data duplikat "' . $nama . '" (' . $res['moved_pics'] . ' kontak PIC digabung)');
+        $labelNama = $nama !== '' ? $nama : (!empty($res['master_nama']) ? $res['master_nama'] : ('ID #' . $res['master_id']));
+        addLog('Merge Calon Pelanggan Duplikat', 'Menggabungkan ' . $res['merged_rows'] . ' data duplikat "' . $labelNama . '" (' . $res['moved_pics'] . ' kontak PIC digabung)');
         $stats = $this->Md_calonpelanggan->getStatsCalon();
 
         echo json_encode([
             'status'      => 'success',
-            'msg'         => 'Berhasil menggabungkan ' . $res['merged_rows'] . ' data duplikat "' . $nama . '" menjadi 1 data utama (' . $res['moved_pics'] . ' kontak PIC digabung).',
+            'msg'         => 'Berhasil menggabungkan ' . $res['merged_rows'] . ' data duplikat "' . $labelNama . '" menjadi 1 data utama (' . $res['moved_pics'] . ' kontak PIC digabung).',
             'merged_rows' => $res['merged_rows'],
             'moved_pics'  => $res['moved_pics'],
             'stats'       => [
@@ -264,7 +263,7 @@ class calonpelanggan extends CI_Controller
             ajaxReturnDie('error', 'Alamat Calon Customer tidak boleh kosong..!!');
         }
 
-        $existingCalon = $this->Md_calonpelanggan->checkDuplicateNamaCalon($namaCalon, null, $alamatCalon);
+        $existingCalon = $this->Md_calonpelanggan->checkDuplicateNamaCalon($namaCalon, null, $alamatCalon, $kota);
         if ($existingCalon) {
             $oleh = !empty($existingCalon->namamarketing) ? ' (Marketing: ' . $existingCalon->namamarketing . ')' : '';
             ajaxReturnDie('error', 'Nama/Alamat Calon Customer "' . $existingCalon->namacaloncustomer . '" sudah terdaftar' . $oleh . '. Silakan gunakan atau update data yang sudah ada.');
@@ -322,8 +321,9 @@ class calonpelanggan extends CI_Controller
         grantAccessFor('all');
         $nama = trim((string)$this->input->post('namacaloncustomer'));
         $alamat = trim((string)$this->input->post('alamatcaloncustomer'));
+        $kota = $this->input->post('kota');
         $excludeId = $this->input->post('id');
-        $existing = $this->Md_calonpelanggan->checkDuplicateNamaCalon($nama, $excludeId, $alamat);
+        $existing = $this->Md_calonpelanggan->checkDuplicateNamaCalon($nama, $excludeId, $alamat, $kota);
         $similar = $this->Md_calonpelanggan->searchSimilarCalon($nama, $alamat, $excludeId);
         if ($existing) {
             $oleh = !empty($existing->namamarketing) ? ' (Marketing: ' . $existing->namamarketing . ')' : '';
@@ -428,7 +428,9 @@ class calonpelanggan extends CI_Controller
             ajaxReturnDie('error', 'Nama Calon Customer tidak boleh kosong..!!');
         }
 
-        $existingCalon = $this->Md_calonpelanggan->checkDuplicateNamaCalon($namaCalon, $id);
+        $alamatCalon = trim((string)$this->input->post('alamatcaloncustomer'));
+        $kotaUpdate = $this->input->post('kota');
+        $existingCalon = $this->Md_calonpelanggan->checkDuplicateNamaCalon($namaCalon, $id, $alamatCalon, $kotaUpdate);
         if ($existingCalon) {
             $oleh = !empty($existingCalon->namamarketing) ? ' (Marketing: ' . $existingCalon->namamarketing . ')' : '';
             ajaxReturnDie('error', 'Nama Calon Customer "' . $existingCalon->namacaloncustomer . '" sudah terdaftar' . $oleh . '.');
@@ -534,7 +536,8 @@ class calonpelanggan extends CI_Controller
     {
         grantAccessFor('all');
         $pengguna_id = sessPenggunaId();
-        $dt    = $this->Md_calonpelanggan->getAllCalonPelanggan($pengguna_id);
+        $filterIds = $this->input->post('filter_ids');
+        $dt    = $this->Md_calonpelanggan->getAllCalonPelanggan($filterIds);
         $start = $this->input->post('start');
         $data  = array();
         $index = 1;
@@ -632,7 +635,7 @@ class calonpelanggan extends CI_Controller
                 $th[] = $statuscalon;
             }
             $th[] = $ModalityBtn;
-            if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || $pengguna_id == '755') {
+            if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || $pengguna_id == '755' || $pengguna_id == '754') {
                 $th[] = $li_btn;
             }
             $data[] = $th;

@@ -242,7 +242,7 @@ class Surat_part_two extends CI_Controller
         $page_data['page_desc']     = 'Daftar Pengajuan Surat Cuti Tahunan yang Diajukan';
         $this->load->view('index', $page_data);
       }
-    } else if ($param == 'pengajuan' || $param == 'aju') {
+    } else if ($param == 'pengajuan' || $param == 'aju' || $param == 'add') {
       if ($param2 == 'izin_jam_kerja') {
         $page_data['switch']        = $this->id_navbar();
         $page_data['pengguna']      = $this->md_pengguna->getById(sessPenggunaId());
@@ -366,8 +366,17 @@ class Surat_part_two extends CI_Controller
       // Notifikasi WA ke GA (id=58) saat SIJK diajukan
       $approverSijk = $this->md_pengguna->getById(GA_USER_ID);
       $noPengajuSijk = $this->md_pengguna->getById(sessPenggunaId());
+      $this->md_notifikasi->pushInboxNotif(
+        GA_USER_ID,
+        'Pengajuan Izin Jam Kerja (' . $kodeFpp . ') dari ' . (!empty($noPengajuSijk[0]->nama) ? $noPengajuSijk[0]->nama : 'Karyawan'),
+        'surat_part_two/show/detail/izin_jam_kerja/' . $insertId,
+        sessPenggunaId(),
+        (int)$insertId,
+        0
+      );
       if (!empty($approverSijk[0]->no_hp)) {
         waIzinJamKerjaPengajuan([
+          'idPenerima'   => GA_USER_ID,
           'noPenerima'   => $approverSijk[0]->no_hp,
           'namaApprover' => $approverSijk[0]->nama,
           'namaPengaju'  => $noPengajuSijk[0]->nama,
@@ -424,8 +433,17 @@ class Surat_part_two extends CI_Controller
       // Notifikasi WA ke GA (id=58) saat SIMP diajukan
       $approverSimp = $this->md_pengguna->getById(GA_USER_ID);
       $noPengajuSimp = $this->md_pengguna->getById(sessPenggunaId());
+      $this->md_notifikasi->pushInboxNotif(
+        GA_USER_ID,
+        'Pengajuan Izin Meninggalkan Pekerjaan (' . $kodeFpp . ') dari ' . (!empty($noPengajuSimp[0]->nama) ? $noPengajuSimp[0]->nama : 'Karyawan'),
+        'surat_part_two/show/detail/izin_meninggalkan/' . $insertId,
+        sessPenggunaId(),
+        (int)$insertId,
+        0
+      );
       if (!empty($approverSimp[0]->no_hp)) {
         waIzinMeninggalkanPengajuan([
+          'idPenerima'   => GA_USER_ID,
           'noPenerima'   => $approverSimp[0]->no_hp,
           'namaApprover' => $approverSimp[0]->nama,
           'namaPengaju'  => $noPengajuSimp[0]->nama,
@@ -482,8 +500,17 @@ class Surat_part_two extends CI_Controller
       // Notifikasi WA ke GA (id=58) saat Cuti diajukan
       $approverCuti = $this->md_pengguna->getById(GA_USER_ID);
       $noPengajuCuti = $this->md_pengguna->getById(sessPenggunaId());
+      $this->md_notifikasi->pushInboxNotif(
+        GA_USER_ID,
+        'Pengajuan Cuti Tahunan (' . $kodeFpp . ') dari ' . (!empty($noPengajuCuti[0]->nama) ? $noPengajuCuti[0]->nama : 'Karyawan'),
+        'surat_part_two/show/detail/cuti/' . $insertId,
+        sessPenggunaId(),
+        (int)$insertId,
+        0
+      );
       if (!empty($approverCuti[0]->no_hp)) {
         waCutiPengajuan([
+          'idPenerima'   => GA_USER_ID,
           'noPenerima'   => $approverCuti[0]->no_hp,
           'namaApprover' => $approverCuti[0]->nama,
           'namaPengaju'  => $noPengajuCuti[0]->nama,
@@ -771,20 +798,30 @@ class Surat_part_two extends CI_Controller
       }
 
       // =========================================================================
-      // 💬 KODE NOTIFIKASI WA BERITA ACARA
+      // 💬 KODE NOTIFIKASI INBOX OFFICE + WA BERITA ACARA
       // =========================================================================
       try {
           $this->load->helper('whatsapp_helper');
           $idPenerima = (!empty($data['id_diketahui'])) ? $data['id_diketahui'] : (!empty($data['id_disetujui']) ? $data['id_disetujui'] : ($data['status_dir'] == 1 ? $data['id_dir'] : ''));
           if (!empty($idPenerima)) {
+              $pemohon     = $this->md_pengguna->getById($id_pengaju);
+              $namaPemohon = (!empty($pemohon) && isset($pemohon[0])) ? $pemohon[0]->nama : 'Karyawan';
+              $this->md_notifikasi->pushInboxNotif(
+                  (int)$idPenerima,
+                  'Pengajuan Berita Acara (' . $kodeFpp . ') dari ' . $namaPemohon . ' - Membutuhkan Persetujuan',
+                  'surat_part_two/show/detail/ba/' . $lastBaId,
+                  (int)$id_pengaju,
+                  (int)$lastBaId,
+                  0
+              );
+
               $dataPenerima = $this->md_pengguna->getById($idPenerima);
               if (!empty($dataPenerima) && isset($dataPenerima[0])) {
                   $atasan     = $dataPenerima[0];
                   $noHpAtasan = !empty($atasan->no_hp) ? $atasan->no_hp : (!empty($atasan->hp) ? $atasan->hp : '');
                   if (!empty($noHpAtasan)) {
-                      $pemohon     = $this->md_pengguna->getById($id_pengaju);
-                      $namaPemohon = (!empty($pemohon) && isset($pemohon[0])) ? $pemohon[0]->nama : 'Karyawan';
                       waPengajuanBaru([
+                        'idPenerima'       => (int)$idPenerima,
                         'noPenerima'       => $noHpAtasan,
                         'namaApprover'     => $atasan->nama,
                         'jenisPengajuan'   => 'Berita Acara (Kode: ' . $kodeFpp . ')',
@@ -3671,6 +3708,7 @@ class Surat_part_two extends CI_Controller
       //
       $nope           = $dataPenerima[0]->no_hp;
       $dataWa = [
+        'idPenerima'  => (int)$idpenerima,
         'namaSurat'   => $detail['namaSurat'],
         'noPenerima'   => $nope,
         'kodeSurat'   => $detail['kode'],
@@ -3724,6 +3762,7 @@ class Surat_part_two extends CI_Controller
         $linkDetail   = 'surat_part_two/show/detail/izin_meninggalkan/' . $detail['id'];
       }
       $dataWa = [
+        'idPenerima'    => (int)$idpenerima,
         'namaSurat'     => $detail['namaSurat'],
         'noPenerima'    => $nope,
         'kodeSurat'     => $kode,
@@ -3782,6 +3821,7 @@ class Surat_part_two extends CI_Controller
 
     //send notif wa
     $dataWa = [
+      'idPenerima'  => (int)$idpengaju,
       'namaSurat'   => $detail['namaSurat'],
       'noPenerima'   => $nope,
       'kodeSurat'   => $kode,
@@ -3824,6 +3864,7 @@ class Surat_part_two extends CI_Controller
       $dataPenerima   = $this->md_pengguna->getById($idpenerima);
       $nope           = !empty($dataPenerima[0]->no_hp) ? $dataPenerima[0]->no_hp : '';
       $dataWa = [
+        'idPenerima'    => (int)$idpenerima,
         'namaSurat'     => $detail['namaSurat'],
         'noPenerima'    => $nope,
         'kodeSurat'     => $kode,
@@ -3870,6 +3911,7 @@ class Surat_part_two extends CI_Controller
 
     //send notif wa
     $dataWa = [
+      'idPenerima'  => (int)$idpengaju,
       'namaSurat'   => $detail['namaSurat'],
       'noPenerima'   => $nope,
       'kodeSurat'   => $kode,
@@ -3901,6 +3943,7 @@ class Surat_part_two extends CI_Controller
       $nope           = !empty($dataPenerima[0]->no_hp) ? $dataPenerima[0]->no_hp : '';
       $perihalBa      = !empty($detail['perihal']) ? $detail['perihal'] : (!empty($detail['kode']) ? $detail['kode'] : '');
       $dataWa = [
+        'idPenerima'    => (int)$idpenerima,
         'namaSurat'     => $detail['namaSurat'],
         'noPenerima'    => $nope,
         'idBA'          => $detail['id'],
@@ -4012,6 +4055,7 @@ class Surat_part_two extends CI_Controller
 
     //send notif wa
     $dataWa = [
+      'idPenerima'  => (int)$idpengaju,
       'namaSurat'   => $detail['namaSurat'],
       'noPenerima'   => $nope,
       'kodeSurat'   => $kode,
@@ -4040,6 +4084,7 @@ class Surat_part_two extends CI_Controller
 
     //send notif wa
     $dataWa = [
+      'idPenerima'  => (int)$idpengaju,
       'namaSurat'   => $detail['namaSurat'],
       'noPenerima'   => $nope,
       'kodeSurat'   => $kode,
@@ -4093,6 +4138,7 @@ class Surat_part_two extends CI_Controller
       $nope           = $dataPenerima[0]->no_hp;
       $nmPengaju      = $dataPenerima[0]->nama;
       $dataWa = [
+        'idPenerima'    => (int)$idpenerima,
         'namaSurat'     => $detail['namaSurat'],
         'noPenerima'    => $nope,
         'kodeSurat'     => $kode,
@@ -4149,6 +4195,7 @@ class Surat_part_two extends CI_Controller
 
     //send notif wa
     $dataWa = [
+      'idPenerima'  => (int)$idpengaju,
       'namaSurat'   => $detail['namaSurat'],
       'noPenerima'   => $nope,
       'kodeSurat'   => $kode,
@@ -4834,6 +4881,7 @@ class Surat_part_two extends CI_Controller
 
       if (!empty($noHp)) {
         waPengajuanBaru([
+          'idPenerima'       => (int)$idPenerima,
           'noPenerima'       => $noHp,
           'namaApprover'     => $target['recipient'],
           'jenisPengajuan'   => 'Berita Acara (Kode: ' . $ba->kode_ba . ')',

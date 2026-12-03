@@ -163,9 +163,15 @@ class Pengguna extends CI_Controller
             $page_data['list_atasan']    = $this->md_pengguna->getByWhere(['p.is_active' => 1, 'p.status' => 1, 'p.pengguna_id !=' => 1]);
             $page_data['data_pengguna']  = $this->md_pengguna->getByWhere(['p.pengguna_id' => $targetPenggunaId]);
             $page_data['data_salary']    = $this->md_salary->getByWhere(['sl.pengguna_id' => $targetPenggunaId]);
-            $this->load->model('md_kpi_leaderboard');
             $this->_ensureKtaColumn();
-            $page_data['kpi_rank_summary'] = $this->md_kpi_leaderboard->getUserLeaderboardSummary($targetPenggunaId);
+            $canViewLb = function_exists('canViewLeaderboardKpi') ? canViewLeaderboardKpi() : isAdmin();
+            $page_data['can_view_leaderboard_kpi'] = $canViewLb;
+            if ($canViewLb) {
+                $this->load->model('md_kpi_leaderboard');
+                $page_data['kpi_rank_summary'] = $this->md_kpi_leaderboard->getUserLeaderboardSummary($targetPenggunaId);
+            } else {
+                $page_data['kpi_rank_summary'] = [];
+            }
             $page_data['page_name']     = 'v_pengguna_detail';
             $page_data['page_title']    = 'Detail Karyawan';
             $page_data['page_desc']     = 'Profil Karyawan';

@@ -144,7 +144,7 @@
 			<div class="col-md-3 col-sm-6 mb-2">
 				<div class="stat-card-sm" style="border-left: 4px solid #3b82f6;">
 					<div class="text-muted small font-weight-bold text-uppercase">Total Item Jobdesk</div>
-					<div class="h3 font-weight-bold text-primary mb-0 mt-1"><?= count($items) ?></div>
+					<div class="h3 font-weight-bold text-primary mb-0 mt-1"><?= $sm_summary['total_items'] ?></div>
 					<div class="small text-muted mt-1"><i class="fas fa-tasks"></i> 8 Divisi Perusahaan</div>
 				</div>
 			</div>
@@ -443,7 +443,7 @@
 						<?php endif; ?>
 					<?php endif; ?>
 					<span class="badge badge-light border text-muted px-2 py-1 font-weight-normal">
-						Total: <strong><?= count($items) ?></strong> baris
+						Total: <strong><?= $sm_summary['total_items'] ?></strong> item
 					</span>
 				</div>
 			</div>
@@ -496,6 +496,19 @@
 								</tr>
 							<?php else: ?>
 								<?php $no = 1; foreach ($items as $row): ?>
+									<?php $isSectionHeader = !empty($row['is_section_header']); ?>
+									<?php if ($isSectionHeader): ?>
+										<tr id="row-<?= htmlspecialchars($row['id']) ?>" style="background-color: #f1f5f9;">
+											<td class="text-center text-muted font-weight-bold">—</td>
+											<td>
+												<span class="badge badge-primary px-2 py-1 mb-1 d-inline-block"><?= htmlspecialchars($row['divisi']) ?></span>
+												<div class="font-weight-bold text-dark small"><?= htmlspecialchars($row['posisi']) ?></div>
+											</td>
+											<td colspan="9" class="align-middle">
+												<span class="font-weight-bold text-dark"><?= htmlspecialchars($row['jobdesk']) ?></span>
+											</td>
+										</tr>
+									<?php continue; endif; ?>
 									<tr id="row-<?= htmlspecialchars($row['id']) ?>">
 										<td class="text-center font-weight-bold text-muted"><?= $no++ ?></td>
 										<td>
@@ -546,7 +559,7 @@
 										</td>
 										<td class="text-center" id="keterangan-<?= htmlspecialchars($row['id']) ?>">
 											<?php if (!empty($row['keterangan'])): ?>
-												<span class="badge badge-success px-2 py-1 font-weight-bold" style="font-size: 11px;">
+												<span class="badge badge-success px-2 py-1 font-weight-bold" style="font-size: 11px; white-space: pre-line; text-align: left; word-break: break-word;">
 													<?= htmlspecialchars($row['keterangan']) ?>
 												</span>
 											<?php else: ?>
