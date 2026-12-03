@@ -330,10 +330,28 @@ class Md_surat_part_two extends CI_Model
 			->order_by('f.tgl_pengajuan', 'ASC')
 			->get()->result_array();
 
+		$surat_dinas = $this->db->select('f.*, p.nama as nama_karyawan, p.no_pegawai, p.jabatan')
+			->from('surat_dinas f')
+			->join('pengguna p', 'f.id_pengguna = p.pengguna_id', 'left')
+			->where('YEAR(f.tgl_pengajuan)', $year)
+			->where('f.status !=', 5)
+			->order_by('f.tgl_pengajuan', 'ASC')
+			->get()->result_array();
+
+		$surat_sakit = $this->db->select('a.absensi_id as id, a.tgl_absen as tgl_pengajuan, a.tgl_absen as tgl_awal, a.tgl_absen as tgl_akhir, a.keterangan as alasan, a.status_absen as status, a.foto as lampiran, p.nama as nama_karyawan, p.no_pegawai, p.jabatan')
+			->from('absensi a')
+			->join('pengguna p', 'a.pengguna_id = p.pengguna_id', 'left')
+			->where('YEAR(a.tgl_absen)', $year)
+			->where('a.status_absen', 'sakit')
+			->order_by('a.tgl_absen', 'ASC')
+			->get()->result_array();
+
 		return [
 			'cuti_tahunan'                => $cuti,
 			'izin_jam_kerja'              => $izin_jam,
 			'izin_meninggalkan_pekerjaan' => $izin_meninggalkan,
+			'surat_dinas'                 => $surat_dinas,
+			'surat_sakit'                 => $surat_sakit,
 		];
 	}
 

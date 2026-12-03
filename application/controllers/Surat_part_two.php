@@ -5016,6 +5016,8 @@ class Surat_part_two extends CI_Controller
       'cuti_tahunan'                => ['folder' => '01_Cuti_Tahunan', 'label' => 'Cuti Tahunan'],
       'izin_jam_kerja'              => ['folder' => '02_Izin_Jam_Kerja', 'label' => 'Izin Pada Jam Kerja'],
       'izin_meninggalkan_pekerjaan' => ['folder' => '03_Izin_Meninggalkan_Pekerjaan', 'label' => 'Izin Meninggalkan Pekerjaan'],
+      'surat_dinas'                 => ['folder' => '04_Surat_Dinas', 'label' => 'Surat Dinas'],
+      'surat_sakit'                 => ['folder' => '05_Surat_Sakit', 'label' => 'Surat Sakit'],
     ];
 
     if ($jenis !== 'all' && isset($categories[$jenis])) {
@@ -5043,11 +5045,16 @@ class Surat_part_two extends CI_Controller
       $hasLampiranFolder = false;
 
       foreach ($rows as $idx => $r) {
-        $kode     = $r['kode_cuti'] ?? ($r['kode_izin'] ?? ($r['kode_surat'] ?? ('ID-' . ($r['id'] ?? $idx))));
-        $nama     = $r['nama_karyawan'] ?? '-';
+        $kode     = $r['kode_cuti'] ?? ($r['kode_izin'] ?? ($r['kode'] ?? ($r['kode_surat'] ?? ('ID-' . ($r['id'] ?? ($idx + 1))))));
+        $nama     = trim((string)($r['nama_karyawan'] ?? 'Karyawan'));
+        $tglAju   = !empty($r['tgl_pengajuan']) ? date('Y-m-d', strtotime($r['tgl_pengajuan'])) : (!empty($r['tgl_awal']) ? date('Y-m-d', strtotime($r['tgl_awal'])) : 'Tanpa-Tanggal');
         $lampiran = trim((string)($r['lampiran'] ?? ''));
-        $safeKode = preg_replace('/[^A-Za-z0-9_\-]/', '_', $kode);
-        $safeNama = preg_replace('/[^A-Za-z0-9_\-]/', '_', $nama);
+
+        // Ambil nomor singkat (misal '032' dari '032/CUTI/HRGA/VYM/VI/2026')
+        $nomorSingkat = strpos($kode, '/') !== false ? trim(explode('/', $kode)[0]) : $kode;
+        $cleanNomor   = preg_replace('/[^A-Za-z0-9_\-]/', '_', $nomorSingkat);
+        $cleanNama    = preg_replace('/[\\\\\/:*?"<>|]+/', '', $nama);
+        $baseFileName = $cleanNomor . ' - ' . $cleanNama . ' - ' . $tglAju;
 
         fputcsv($fp, [
           $idx + 1,
@@ -5056,9 +5063,9 @@ class Surat_part_two extends CI_Controller
           $r['no_pegawai'] ?? '-',
           $r['jabatan'] ?? '-',
           $r['tgl_pengajuan'] ?? '-',
-          $r['tgl_awal'] ?? '-',
+          $r['tgl_awal'] ?? ($r['tgl_dinas'] ?? '-'),
           $r['tgl_akhir'] ?? '-',
-          $r['alasan'] ?? '-',
+          $r['alasan'] ?? ($r['perihal'] ?? '-'),
           $r['status'] ?? '-',
           $lampiran !== '' ? $lampiran : '-',
         ]);
@@ -5067,9 +5074,9 @@ class Surat_part_two extends CI_Controller
         $rowId = $r['id'] ?? null;
         if (!empty($rowId)) {
           try {
-            $pdfBytes = $this->_renderSuratPdfBytes($key, $rowId, $tempDirBa);
+            $pdfBytes = $this->_renderSuratPdfBytes($key, $rowId, $tempDirBa, $r);
             if ($pdfBytes !== null) {
-              $zip->addFromString($folder . '/' . $safeKode . '_' . $safeNama . '.pdf', $pdfBytes);
+              $zip->addFromString($folder . '/' . $baseFileName . '.pdf', $pdfBytes);
             }
           } catch (\Throwable $e) {
             // Skip PDF jika data tidak lengkap, lanjutkan proses
@@ -5086,18 +5093,19 @@ class Surat_part_two extends CI_Controller
           $localCandidates = [
             FCPATH . ltrim($lampiran, '/'),
             FCPATH . 'uploads/' . ltrim($lampiran, '/'),
+            FCPATH . 'uploads/absensi/' . ltrim($lampiran, '/'),
           ];
           $addedFile = false;
           foreach ($localCandidates as $cand) {
             if (is_file($cand) && is_readable($cand)) {
-              $zip->addFile($cand, $folder . '/Lampiran/' . $safeKode . '_' . basename($cand));
+              $zip->addFile($cand, $folder . '/Lampiran/' . $baseFileName . '_' . basename($cand));
               $addedFile = true;
               break;
             }
           }
 
           if (!$addedFile && preg_match('/^https?:\/\//i', $lampiran)) {
-            $dl = $this->_downloadLampiranFromUrl($lampiran, $safeKode . '_' . $safeNama);
+            $dl = $this->_downloadLampiranFromUrl($lampiran, $baseFileName);
             if ($dl !== null) {
               $zip->addFromString($folder . '/Lampiran/' . $dl['filename'], $dl['content']);
               $addedFile = true;
@@ -5105,7 +5113,7 @@ class Surat_part_two extends CI_Controller
           }
 
           if (!$addedFile) {
-            $lampiranLinks[] = "[{$kode}] {$nama} => {$lampiran}";
+            $lampiranLinks[] = "[{$baseFileName}] => {$lampiran}";
           }
         }
       }
@@ -5131,30 +5139,48 @@ class Surat_part_two extends CI_Controller
     exit;
   }
 
-  private function _renderSuratPdfBytes($key, $id, $tempDirBa)
+  private function _renderSuratPdfBytes($key, $id, $tempDirBa, $row = [])
   {
     if ($key === 'cuti_tahunan') {
       $data = $this->md_surat_part_two->getCutiById($id);
       if (empty($data)) return null;
       $dt = ['title_pdf' => 'cuti', 'object' => 'cuti', 'data_sijk' => $data];
       $view = ($data[0]->id_Sijk > 1) ? 'pages/v_print/print_cuti' : 'pages/v_print/print_cuti_1';
+      $html = $this->load->view($view, $dt, true);
     } elseif ($key === 'izin_jam_kerja') {
       $data = $this->md_surat_part_two->getSijkById($id);
       if (empty($data)) return null;
       $dt = ['title_pdf' => 'sijk', 'object' => 'sijk', 'data_sijk' => $data];
       $view = ($data[0]->id_Sijk > 62) ? 'pages/v_print/print_sijk' : 'pages/v_print/print_sijk_1';
+      $html = $this->load->view($view, $dt, true);
     } elseif ($key === 'izin_meninggalkan_pekerjaan') {
       $data = $this->md_surat_part_two->getSijkById($id);
       if (empty($data)) return null;
       $dt = ['title_pdf' => 'simp', 'object' => 'simp', 'data_sijk' => $data];
       $view = ($data[0]->id_Sijk > 61) ? 'pages/v_print/print_simp' : 'pages/v_print/print_simp_1';
+      $html = $this->load->view($view, $dt, true);
+    } elseif ($key === 'surat_dinas') {
+      $this->load->model('md_surat_list');
+      $data = $this->md_surat_list->getSDById($id);
+      if (empty($data)) return null;
+      $dt = ['title_pdf' => 'sd', 'object' => 'sd', 'data_sd' => $data];
+      $html = $this->load->view('pages/v_print/print_sd', $dt, true);
+    } elseif ($key === 'surat_sakit') {
+      $nama = htmlspecialchars($row['nama_karyawan'] ?? '-');
+      $tgl  = htmlspecialchars($row['tgl_pengajuan'] ?? '-');
+      $ket  = nl2br(htmlspecialchars($row['alasan'] ?? '-'));
+      $html = "<h3 style='text-align:center;'>SURAT KETERANGAN SAKIT KARYAWAN</h3><hr>
+        <table cellpadding='6' style='width:100%;font-size:12px;'>
+          <tr><td width='30%'><strong>Nama Karyawan</strong></td><td>: {$nama}</td></tr>
+          <tr><td><strong>Tanggal Sakit</strong></td><td>: {$tgl}</td></tr>
+          <tr><td><strong>Keterangan</strong></td><td>: {$ket}</td></tr>
+        </table>";
     } else {
       return null;
     }
 
     $mpdf = new Mpdf(['format' => 'A4', 'tempDir' => $tempDirBa]);
     $mpdf->AddPage('P', '', '', '', '', '5', '5', '4', '1');
-    $html = $this->load->view($view, $dt, true);
     $mpdf->WriteHTML($html);
     return $mpdf->Output('', 'S');
   }
