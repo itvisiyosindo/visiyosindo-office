@@ -187,6 +187,15 @@
 						</li>
 					<?php } ?>
 
+					<?php if (isAdmin() || isHrd() || isEksekutif() || isTeamMarketing() || isCRO() || isGa() || sessPenggunaId() == '64' || sessPenggunaId() == '75' || sessPenggunaId() == '747' || sessPenggunaId() == '754' || sessPenggunaId() == '755') { ?>
+						<li class="<?= ($page_name == 'marketing/v_kompetitor' || $this->uri->segment(1) == 'kompetitor') ? 'nav-active' : '' ?>">
+							<a class="nav-link" href="<?= base_url('kompetitor') ?>">
+								<i class="fas fa-chess-knight" aria-hidden="true"></i>
+								<span>Database Kompetitor</span>
+							</a>
+						</li>
+					<?php } ?>
+
 					<li
 						class="nav-parent <?= in_array($page_name, ['v_brosur', 'v_price_list', 'kalkulator/v_kalkulator', 'kalkulator/v_kalkulator_gov', 'v_pop_penjualan_produk', 'v_kalkulasi_cicilan', 'v_detail_package_mesin', 'inv_lain2/v_video_tutorial']) ? 'nav-active nav-expanded' : ''; ?>">
 						<a class="nav-link" href="#">
