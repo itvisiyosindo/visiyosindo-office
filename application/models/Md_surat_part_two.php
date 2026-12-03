@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 if (!defined('BASEPATH'))
 	exit('No direct script access allowed');
 
@@ -295,69 +295,6 @@ class Md_surat_part_two extends CI_Model
 
 		return ['valid' => true, 'message' => ''];
 	}
-
-	/**
-	 * Ambil data rekap surat full 1 tahun (Cuti Tahunan, Izin Jam Kerja, Izin Meninggalkan Pekerjaan)
-	 */
-	function getRekapSuratTahunan($year)
-	{
-		$year = (int)$year;
-
-		$cuti = $this->db->select('f.*, p.nama as nama_karyawan, p.no_pegawai, p.jabatan')
-			->from('surat_cuti_tahunan f')
-			->join('pengguna p', 'f.id_pengaju = p.pengguna_id', 'left')
-			->where('YEAR(f.tgl_pengajuan)', $year)
-			->where('f.jenis', 3)
-			->where('f.status !=', 5)
-			->order_by('f.tgl_pengajuan', 'ASC')
-			->get()->result_array();
-
-		$izin_jam = $this->db->select('f.*, p.nama as nama_karyawan, p.no_pegawai, p.jabatan')
-			->from('surat_izin_jam_kerja f')
-			->join('pengguna p', 'f.id_pengaju = p.pengguna_id', 'left')
-			->where('YEAR(f.tgl_pengajuan)', $year)
-			->where('f.jenis', 1)
-			->where('f.status !=', 5)
-			->order_by('f.tgl_pengajuan', 'ASC')
-			->get()->result_array();
-
-		$izin_meninggalkan = $this->db->select('f.*, p.nama as nama_karyawan, p.no_pegawai, p.jabatan')
-			->from('surat_izin_jam_kerja f')
-			->join('pengguna p', 'f.id_pengaju = p.pengguna_id', 'left')
-			->where('YEAR(f.tgl_pengajuan)', $year)
-			->where('f.jenis', 2)
-			->where('f.status !=', 5)
-			->order_by('f.tgl_pengajuan', 'ASC')
-			->get()->result_array();
-
-		$surat_dinas = $this->db->select('f.*, p.nama as nama_karyawan, p.no_pegawai, p.jabatan')
-			->from('surat_pd_dinas f')
-			->join('pengguna p', 'f.id_pengguna = p.pengguna_id', 'left')
-			->where('YEAR(f.tgl_pengajuan)', $year)
-			->where('f.id_kat_surat', 10)
-			->order_by('f.tgl_pengajuan', 'ASC')
-			->get()->result_array();
-
-		$surat_sakit = $this->db->select('a.id_absensi as id, DATE(a.data_created) as tgl_pengajuan, DATE(a.data_created) as tgl_awal, DATE(a.data_created) as tgl_akhir, a.keterangan as alasan, a.status_absen as status, a.foto as lampiran, p.nama as nama_karyawan, p.no_pegawai, p.jabatan')
-			->from('absensi a')
-			->join('pengguna p', 'a.pengguna_id = p.pengguna_id', 'left')
-			->where('YEAR(a.data_created)', $year)
-			->where('a.status_absen', 'sakit')
-			->order_by('a.data_created', 'ASC')
-			->get()->result_array();
-
-		return [
-			'cuti_tahunan'                => $cuti,
-			'izin_jam_kerja'              => $izin_jam,
-			'izin_meninggalkan_pekerjaan' => $izin_meninggalkan,
-			'surat_dinas'                 => $surat_dinas,
-			'surat_sakit'                 => $surat_sakit,
-		];
-	}
-
-
-
-
 
 
 	function addNotifikasi($data)
