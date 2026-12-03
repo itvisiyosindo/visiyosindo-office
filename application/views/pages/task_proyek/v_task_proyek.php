@@ -2932,9 +2932,20 @@ $namaBulanList = [
                                 </div>
                             </div>
                             <div class="d-flex flex-column align-items-md-end" style="gap: 8px;">
-                                <button type="button" class="btn btn-sm btn-light font-weight-bold shadow-sm" data-toggle="modal" data-target="#modalPanduanKpi" style="border-radius: 999px; font-size: 12px; padding: 6px 16px; color: #0b1d39; border: 1px solid #facc15; background: #fffbe8;">
-                                    <i class="fas fa-question-circle text-warning mr-1"></i> Aturan & Simulasi KPI
-                                </button>
+                                <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+                                    <?php
+                                        $canExportLb = !empty($canExportKpiExcel) || (function_exists('canExportKpiExcel') && canExportKpiExcel());
+                                        $exportBaseUrl = base_url('task_proyek/export_kpi_excel?semester=' . (int)$filterSemester . '&tahun=' . (int)$filterTahun . ($lbMonthlyMode && !empty($filterBulan) ? ('&bulan=' . (int)$filterBulan) : ''));
+                                    ?>
+                                    <?php if ($canExportLb): ?>
+                                        <a href="<?= $exportBaseUrl ?>" id="btnExportKpiExcel" data-base-url="<?= htmlspecialchars($exportBaseUrl) ?>" class="btn btn-sm font-weight-bold shadow-sm" style="border-radius: 999px; font-size: 12px; padding: 6px 15px; color: #ffffff; background: linear-gradient(135deg, #15803d, #16a34a); border: 1px solid #86efac;">
+                                            <i class="fas fa-file-excel mr-1"></i> <span id="btnExportKpiExcelLabel">Export Excel</span>
+                                        </a>
+                                    <?php endif; ?>
+                                    <button type="button" class="btn btn-sm btn-light font-weight-bold shadow-sm" data-toggle="modal" data-target="#modalPanduanKpi" style="border-radius: 999px; font-size: 12px; padding: 6px 16px; color: #0b1d39; border: 1px solid #facc15; background: #fffbe8;">
+                                        <i class="fas fa-question-circle text-warning mr-1"></i> Aturan & Simulasi KPI
+                                    </button>
+                                </div>
                                 <div class="d-flex align-items-center flex-wrap" style="gap: 6px; font-size: 11px;">
                                     <span class="badge badge-success px-2 py-1" style="border-radius: 8px;">Grade A &ge; 85</span>
                                     <span class="badge badge-primary px-2 py-1" style="border-radius: 8px;">Grade B 75–84</span>
@@ -4397,6 +4408,12 @@ document.addEventListener('DOMContentLoaded', function() {
                 activeLbDivisi = $(this).data('div') || '';
                 $('.lb-div-pill').removeClass('btn-primary font-weight-bold').addClass('btn-outline-secondary');
                 $(this).removeClass('btn-outline-secondary').addClass('btn-primary font-weight-bold');
+                var $expBtn = $('#btnExportKpiExcel');
+                if ($expBtn.length) {
+                    var expBase = $expBtn.attr('data-base-url') || '';
+                    $expBtn.attr('href', activeLbDivisi ? (expBase + '&divisi=' + encodeURIComponent(activeLbDivisi)) : expBase);
+                    $('#btnExportKpiExcelLabel').text(activeLbDivisi ? ('Export Excel (' + activeLbDivisi + ')') : 'Export Excel');
+                }
                 if (lbDataTable) lbDataTable.draw();
             });
         }

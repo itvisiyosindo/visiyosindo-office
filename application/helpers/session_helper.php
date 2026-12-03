@@ -253,9 +253,14 @@ function canViewLeaderboardKpi()
 		$row = $CI->db->select('jabatan')->from('pengguna')->where('pengguna_id', $uid)->limit(1)->get()->row();
 		$jabatan = $row ? strtolower((string)$row->jabatan) : '';
 	}
-	// Hanya HR/HRD/Personalia (bukan semua akun level Hrd seperti Direksi/GM/Finance)
-	$cache[$uid] = ($jabatan !== '' && preg_match('/\b(hr|hrd|human resource|personalia)\b/', $jabatan)) ? TRUE : FALSE;
+	// Hanya HR/HRGA/HRD/Personalia dan Admin (bukan semua akun level Hrd seperti Direksi/GM/Finance/GA non-HR)
+	$cache[$uid] = ($jabatan !== '' && preg_match('/\b(hr|hrd|hrga|human resource|personalia)\b/', $jabatan)) ? TRUE : FALSE;
 	return $cache[$uid];
+}
+
+function canExportKpiExcel()
+{
+	return canViewLeaderboardKpi();
 }
 
 function isLegalOfficer()

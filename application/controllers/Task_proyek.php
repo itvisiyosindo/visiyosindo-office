@@ -371,8 +371,9 @@ class Task_proyek extends CI_Controller
             }
         }
 
-        // 4. Leaderboard & Rekap Rating Kinerja Karyawan (sementara hanya tampil untuk HR & Admin)
+        // 4. Leaderboard & Rekap Rating Kinerja Karyawan (khusus HRGA & Admin)
         $canViewLeaderboardKpi = function_exists('canViewLeaderboardKpi') ? canViewLeaderboardKpi() : isAdmin();
+        $canExportKpiExcel     = function_exists('canExportKpiExcel') ? canExportKpiExcel() : $canViewLeaderboardKpi;
         if ($canViewLeaderboardKpi) {
             $lbBundle      = $this->md_kpi_leaderboard->buildLeaderboard($smtInt, $yInt, $myReceiverIds, $lbBulanInt);
             $leaderboard   = $lbBundle['leaderboard'];
@@ -399,6 +400,7 @@ class Task_proyek extends CI_Controller
         $page_data['canViewAll']              = true; // Transparansi tugas tim terbuka untuk semua
         $page_data['canAssignAll']            = true; // Semua karyawan dapat menugaskan / mengajukan
         $page_data['canViewLeaderboardKpi']   = $canViewLeaderboardKpi;
+        $page_data['canExportKpiExcel']       = $canExportKpiExcel;
         $page_data['divisionWeightMatrix']    = $canViewLeaderboardKpi ? $this->md_kpi_leaderboard->getDivisionWeightMatrix() : [];
         $page_data['isHrdAdmin']              = $isHrdAdmin;
         $page_data['isAdmin']                 = ($isHrdAdmin || isAdmin() || (int)$myId === 1 || in_array((int)$this->session->userdata('id_role'), [1], true));
@@ -2175,6 +2177,260 @@ class Task_proyek extends CI_Controller
             'instruction' => 'Tambahkan parameter &action=execute untuk mengeksekusi reset status ke Menunggu Penilaian.',
             'data' => $tasks
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    /**
+     * Export Rekap Nilai Leaderboard KPI (Fair KPI v2) ke Excel (.xlsx via PhpSpreadsheet, fallback .csv UTF-8).
+     * Khusus HRGA & Admin.
+     */
+    public function export_kpi_excel()
+    {
+        grantAccessFor('all');
+
+        $allowed = function_exists('canExportKpiExcel')
+            ? canExportKpiExcel()
+            : (function_exists('canViewLeaderboardKpi') ? canViewLeaderboardKpi() : isAdmin());
+        if (!$allowed) {
+            show_error('Akses ditolak. Fitur Export Nilai KPI ke Excel khusus untuk HRGA / Admin.', 403, 'Akses Ditolak');
+            return;
+        }
+
+        $bulanRaw     = trim((string)$this->input->get('bulan', TRUE));
+        $bulanInt     = ($bulanRaw !== '' && is_numeric($bulanRaw) && (int)$bulanRaw >= 1 && (int)$bulanRaw <= 12) ? (int)$bulanRaw : null;
+        $smtRaw       = (int)$this->input->get('semester', TRUE);
+        $smtInt       = ($smtRaw === 1 || $smtRaw === 2) ? $smtRaw : (((int)date('n') <= 6) ? 1 : 2);
+        $yRaw         = (int)$this->input->get('tahun', TRUE);
+        $yInt         = ($yRaw >= 2020 && $yRaw <= 2100) ? $yRaw : (int)date('Y');
+        $divisiFilter = trim((string)$this->input->get('divisi', TRUE));
+
+        $bundle      = $this->md_kpi_leaderboard->buildLeaderboard($smtInt, $yInt, [], $bulanInt);
+        $leaderboard = isset($bundle['leaderboard']) && is_array($bundle['leaderboard']) ? $bundle['leaderboard'] : [];
+
+        if ($divisiFilter !== '') {
+            $leaderboard = array_values(array_filter($leaderboard, function ($item) use ($divisiFilter) {
+                return strcasecmp((string)($item->divisi_kpi ?? ''), $divisiFilter) === 0;
+            }));
+        }
+
+        $headers = [
+            'Rank',
+            'Rank Divisi',
+            'Nama Karyawan',
+            'Jabatan',
+            'Divisi KPI',
+            'Skor Akhir',
+            'Grade',
+            'Predikat',
+            'Skor Dasar',
+            'Task & Lap',
+            'Skor Task',
+            'Task (Selesai+Beri / Kredit)',
+            'Skor Lap / Sales',
+            'Detail Lap / Sales',
+            'Skor PK',
+            'Sesi PK',
+            'Skor Absensi',
+            'Detail Absensi',
+            'Evaluasi Smt',
+            'SP',
+            'SLA Approval',
+            'Catatan',
+        ];
+        // Kolom berbasis angka (1-based index) agar tetap bertipe numerik di Excel
+        $numericCols = [1, 6, 9, 10, 11, 13, 15, 17, 19];
+
+        $safeText = function ($val) {
+            $s = trim((string)$val);
+            if ($s === '' || $s === '-') {
+                return $s;
+            }
+            return in_array($s[0], ['=', '+', '-', '@', "\t", "\r"], true) ? ("'" . $s) : $s;
+        };
+
+        $rows = [];
+        $rank = 1;
+        foreach ($leaderboard as $lb) {
+            $rankDiv = !empty($lb->rank_divisi) ? ('#' . (int)$lb->rank_divisi . '/' . (int)$lb->total_divisi) : '-';
+
+            $delDone = (int)($lb->delegasi_selesai ?? 0);
+            $taskDetail = (int)$lb->task_selesai . ' sel'
+                . ($delDone > 0 ? (' + ' . $delDone . ' beri') : '')
+                . ' (' . number_format((float)($lb->effective_task_vol ?? 0), 1) . '/' . number_format((float)($lb->target_vol_task ?? 1), 0) . ' kr)';
+
+            $lapMode = (string)($lb->lap_mode ?? 'laporan');
+            if ($lapMode === 'exempt') {
+                $lapDetail = 'Tidak Dinilai (Helper)';
+            } elseif ($lapMode === 'sales' || $lapMode === 'sales_lap') {
+                $lapDetail = 'Sales Rp ' . number_format((float)($lb->mkt_achievement ?? 0), 0, ',', '.')
+                    . ' / Target Rp ' . number_format((float)($lb->mkt_target_pro ?? 0), 0, ',', '.')
+                    . ' (' . (int)($lb->mkt_deals ?? 0) . ' deal)';
+            } elseif ($lapMode === 'pending_grade') {
+                $lapDetail = (int)($lb->lap_weeks_done ?? 0) . '/' . (int)($lb->target_vol_lap ?? 1) . ' mgg (Menunggu Penilai)';
+            } else {
+                $lapDetail = (int)($lb->lap_weeks_done ?? 0) . '/' . (int)($lb->target_vol_lap ?? 1) . ' mgg'
+                    . ($lb->lap_raw_avg !== null ? (' | Asli ' . number_format((float)$lb->lap_raw_avg, 1) . ' -> Kal ' . number_format((float)$lb->lap_cal_avg, 1)) : '');
+            }
+
+            if (!empty($lb->is_exempt_pk)) {
+                $pkDetail = 'Tidak Dinilai';
+            } elseif ($lb->skor_pk !== null) {
+                $pkDetail = (int)($lb->pk_taken_cnt ?? 0) . '/' . (int)($lb->pk_elig_cnt ?? 0) . ' sesi'
+                    . ($lb->avg_nilai_pk !== null ? (' (Avg ' . number_format((float)$lb->avg_nilai_pk, 1) . ')') : '');
+            } else {
+                $pkDetail = 'Belum kuis';
+            }
+
+            $absDetail = ($lb->skor_abs !== null)
+                ? ('Hadir ' . (int)$lb->abs_hari_hadir . '/' . (int)$lb->abs_hari_kerja
+                    . ', Telat ' . (int)$lb->abs_hari_terlambat
+                    . ', Sakit ' . (int)($lb->abs_hari_sakit ?? 0)
+                    . ', Izin ' . (int)($lb->abs_hari_izin ?? 0)
+                    . ', Cuti ' . (int)($lb->abs_hari_cuti ?? 0))
+                : '-';
+
+            $spText = ((int)($lb->sp_level ?? 0) > 0)
+                ? ($lb->sp_label . ' (Maks ' . (int)$lb->sp_cap . ')')
+                : 'SP 0';
+
+            $slaText = ((int)($lb->sla_total_docs ?? 0) > 0)
+                ? (number_format((float)$lb->sla_ontime_rate, 1) . '% (' . (int)$lb->sla_total_late . '/' . (int)$lb->sla_total_docs . ' telat, -' . number_format((float)$lb->sla_penalty_pts, 1) . ')')
+                : '-';
+
+            $notes = [];
+            if (!empty($lb->is_capped_sp)) {
+                $notes[] = 'Cap ' . $lb->sp_label . ' dari ' . number_format((float)$lb->skor_akhir_raw, 1);
+            }
+            if ((int)($lb->task_unverified ?? 0) > 0) {
+                $notes[] = (int)$lb->task_unverified . ' mandiri non-verif';
+            }
+            if ((int)($lb->task_overdue_active ?? 0) > 0) {
+                $notes[] = (int)$lb->task_overdue_active . ' overdue >5 hr';
+            }
+
+            $rows[] = [
+                $rank++,
+                $rankDiv,
+                $safeText($lb->nama),
+                $safeText($lb->jabatan ?: '-'),
+                $safeText($lb->divisi_kpi ?: '-'),
+                $lb->skor_akhir !== null ? round((float)$lb->skor_akhir, 1) : '',
+                $safeText($lb->grade ?: '-'),
+                $safeText($lb->grade_label ?: '-'),
+                $lb->skor_formula !== null ? round((float)$lb->skor_formula, 1) : '',
+                $lb->skor_task_lap !== null ? round((float)$lb->skor_task_lap, 1) : '',
+                $lb->skor_task !== null ? round((float)$lb->skor_task, 1) : '',
+                $safeText($taskDetail),
+                $lb->skor_lap !== null ? round((float)$lb->skor_lap, 1) : '',
+                $safeText($lapDetail),
+                $lb->skor_pk !== null ? round((float)$lb->skor_pk, 1) : '',
+                $safeText($pkDetail),
+                $lb->skor_abs !== null ? round((float)$lb->skor_abs, 1) : '',
+                $safeText($absDetail),
+                $lb->skor_eval !== null ? round((float)$lb->skor_eval, 1) : '',
+                $safeText($spText),
+                $safeText($slaText),
+                $safeText(implode('; ', $notes)),
+            ];
+        }
+
+        $periodSlug = $bulanInt !== null
+            ? ($yInt . '_Bln' . str_pad((string)$bulanInt, 2, '0', STR_PAD_LEFT))
+            : ($yInt . '_Smt' . $smtInt);
+        $divSlug    = $divisiFilter !== '' ? ('_' . preg_replace('/[^A-Za-z0-9]+/', '', $divisiFilter)) : '';
+        $filename   = 'Rekap_KPI_FairV2_' . $periodSlug . $divSlug;
+        $periodInfo = (string)($bundle['sem_label'] ?? $periodSlug)
+            . ' | Divisi: ' . ($divisiFilter !== '' ? $divisiFilter : 'Semua Divisi')
+            . ' | Diekspor: ' . date('d/m/Y H:i') . ' WIB | Fair KPI v2';
+
+        while (ob_get_level() > 0) {
+            ob_end_clean();
+        }
+
+        if (class_exists('\PhpOffice\PhpSpreadsheet\Spreadsheet')) {
+            $ss    = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+            $sheet = $ss->getActiveSheet();
+            $sheet->setTitle(substr('Rekap KPI ' . $periodSlug, 0, 31));
+
+            $colCount = count($headers);
+            $lastCol  = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($colCount);
+
+            $sheet->mergeCells('A1:' . $lastCol . '1');
+            $sheet->setCellValue('A1', 'REKAP NILAI KPI KARYAWAN — PT VISI YOSINDO MEDIKA');
+            $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(13);
+
+            $sheet->mergeCells('A2:' . $lastCol . '2');
+            $sheet->setCellValue('A2', $periodInfo);
+            $sheet->getStyle('A2')->getFont()->setItalic(true)->setSize(10);
+
+            $headerRow = 4;
+            for ($c = 1; $c <= $colCount; $c++) {
+                $colStr = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($c);
+                $sheet->setCellValue($colStr . $headerRow, $headers[$c - 1]);
+            }
+            $sheet->getStyle('A' . $headerRow . ':' . $lastCol . $headerRow)->applyFromArray([
+                'font'      => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+                'fill'      => ['fillType' => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID, 'startColor' => ['rgb' => '1E3A8A']],
+                'alignment' => ['horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER, 'vertical' => \PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER],
+                'borders'   => ['allBorders' => ['borderStyle' => \PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN, 'color' => ['rgb' => 'CBD5E1']]],
+            ]);
+            $sheet->getRowDimension($headerRow)->setRowHeight(24);
+
+            $rIdx = $headerRow + 1;
+            foreach ($rows as $rowData) {
+                for ($c = 1; $c <= $colCount; $c++) {
+                    $colStr = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($c);
+                    $val    = $rowData[$c - 1];
+                    if (in_array($c, $numericCols, true) && $val !== '') {
+                        $sheet->setCellValue($colStr . $rIdx, $val);
+                        if ($c > 1) {
+                            $sheet->getStyle($colStr . $rIdx)->getNumberFormat()->setFormatCode('0.0');
+                        }
+                    } else {
+                        $sheet->setCellValueExplicit($colStr . $rIdx, (string)$val, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+                    }
+                }
+                $rIdx++;
+            }
+
+            $lastDataRow = max($headerRow, $rIdx - 1);
+            if ($lastDataRow > $headerRow) {
+                $sheet->getStyle('A' . ($headerRow + 1) . ':' . $lastCol . $lastDataRow)->applyFromArray([
+                    'borders'   => ['allBorders' => ['borderStyle' => \PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN, 'color' => ['rgb' => 'E2E8F0']]],
+                    'alignment' => ['vertical' => \PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER],
+                ]);
+                $sheet->getStyle('F' . ($headerRow + 1) . ':F' . $lastDataRow)->getFont()->setBold(true);
+            }
+
+            $sheet->setAutoFilter('A' . $headerRow . ':' . $lastCol . $lastDataRow);
+            $sheet->freezePane('A' . ($headerRow + 1));
+            for ($c = 1; $c <= $colCount; $c++) {
+                $colStr = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($c);
+                $sheet->getColumnDimension($colStr)->setAutoSize(true);
+            }
+
+            $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($ss);
+            header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+            header('Content-Disposition: attachment;filename="' . $filename . '.xlsx"');
+            header('Cache-Control: max-age=0');
+            $writer->save('php://output');
+            exit;
+        }
+
+        // Fallback CSV UTF-8 BOM apabila PhpSpreadsheet belum terpasang di environment lokal
+        header('Content-Type: text/csv; charset=utf-8');
+        header('Content-Disposition: attachment;filename="' . $filename . '.csv"');
+        header('Cache-Control: max-age=0');
+        $out = fopen('php://output', 'w');
+        fwrite($out, "\xEF\xBB\xBF");
+        fputcsv($out, ['REKAP NILAI KPI KARYAWAN — PT VISI YOSINDO MEDIKA']);
+        fputcsv($out, [$periodInfo]);
+        fputcsv($out, []);
+        fputcsv($out, $headers);
+        foreach ($rows as $rowData) {
+            fputcsv($out, $rowData);
+        }
+        fclose($out);
         exit;
     }
 }
