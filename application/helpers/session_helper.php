@@ -162,6 +162,20 @@ function isYuliannisa()
 	);
 }
 
+function isBobAriyos()
+{
+	// shortcut: fallback cek nama/email sesi karena pengguna_id akun kedua tidak dapat diverifikasi ke DB produksi dari lokal; kunci ke pengguna_id tetap bila sudah diverifikasi
+	if ((int) sessPenggunaId() === 54) {
+		return TRUE;
+	}
+	$nama  = strtolower(preg_replace('/\s+/', '', (string) sessNama()));
+	$email = strtolower(preg_replace('/[^a-z0-9]/', '', (string) sessEmail()));
+	return (
+		strpos($nama, 'bobariyos') !== false ||
+		strpos($email, 'bobariyos') !== false
+	);
+}
+
 function sessTelepon()
 {
 	$CI = get_instance();
@@ -245,7 +259,7 @@ function canViewLeaderboardKpi()
 {
 	$CI = get_instance();
 	$uid = (int)sessPenggunaId();
-	if (isAdmin() || $uid === 1 || in_array($uid, [69, 744], true)) {
+	if (isAdmin() || $uid === 1 || in_array($uid, [54, 69, 744], true) || isBobAriyos()) {
 		return TRUE;
 	}
 	if ($uid <= 0) {
@@ -260,7 +274,7 @@ function canViewLeaderboardKpi()
 		$row = $CI->db->select('jabatan')->from('pengguna')->where('pengguna_id', $uid)->limit(1)->get()->row();
 		$jabatan = $row ? strtolower((string)$row->jabatan) : '';
 	}
-	// Hanya HR/HRGA/HRD/Personalia dan Admin (bukan semua akun level Hrd seperti Direksi/GM/Finance/GA non-HR)
+	// Hanya HR/HRGA/HRD/Personalia, Admin, dan Direktur Bob Ariyos (bukan semua akun level Hrd seperti GM/Finance/GA non-HR)
 	$cache[$uid] = ($jabatan !== '' && preg_match('/\b(hr|hrd|hrga|human resource|personalia)\b/', $jabatan)) ? TRUE : FALSE;
 	return $cache[$uid];
 }
