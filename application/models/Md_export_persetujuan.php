@@ -1112,20 +1112,52 @@ class Md_export_persetujuan extends CI_Model
         $ids = array_map(function ($x) { return (int)$x->id_approval; }, $headers);
         $detailsMap = $this->_fetchDetailsGrouped(
             'surat_approval_detail', 'id_approval', $ids,
-            'id, id_approval, nama_barang, acuan_hrg, hrg_ditawarkan, catatan', '', 'id ASC'
+            'id, id_approval, nama_barang, acuan_hrg, hrg_ditawarkan, modal, catatan', '', 'id ASC'
         );
 
         $out = [];
         foreach ($headers as $r) {
             $id = (int)$r->id_approval;
+            $items = isset($detailsMap[$id]) ? $detailsMap[$id] : [];
+            $maxModal = 0;
+            foreach ($items as $d) {
+                $m = isset($d->modal) ? (int)$d->modal : 0;
+                if ($m > $maxModal) $maxModal = $m;
+            }
+            $needGm = ($id > 1026);
+            $gmOk = !$needGm || (string)$r->ttd_gm === '1';
             $stat = $this->_getSuratStatus(8, $id);
             if ($stat === 0) {
                 $st = 'Baru Diajukan';
                 $sg = 'proses';
             } elseif ($stat === 1) {
-                if ((string)$r->ttd_2 === '1' || (string)$r->ttd_1 === '1') {
+                $isRejected = ($needGm && (string)$r->ttd_gm === '2')
+                    || (string)$r->pengajuan_ttd_1 === '2'
+                    || ($maxModal >= 2 && (string)$r->ttd_2 === '2')
+                    || ($maxModal >= 3 && (string)$r->ttd_1 === '2');
+
+                if ($maxModal >= 3) {
+                    $allApproved = ($gmOk && (string)$r->pengajuan_ttd_1 === '1' && (string)$r->ttd_2 === '1' && (string)$r->ttd_1 === '1');
+                } elseif ($maxModal === 2) {
+                    $allApproved = ($gmOk && (string)$r->pengajuan_ttd_1 === '1' && (string)$r->ttd_2 === '1');
+                } elseif ($maxModal === 1) {
+                    $allApproved = ($gmOk && (string)$r->pengajuan_ttd_1 === '1');
+                } else {
+                    $allApproved = false;
+                }
+
+                if ($isRejected) {
+                    $st = 'Ditolak';
+                    $sg = 'ditolak';
+                } elseif ($allApproved) {
                     $st = 'Disetujui';
                     $sg = 'disetujui';
+                } elseif ((string)$r->ttd_1 === '1') {
+                    $st = 'Disetujui Director';
+                    $sg = 'proses';
+                } elseif ((string)$r->ttd_2 === '1') {
+                    $st = 'Disetujui Director of Corp Planning';
+                    $sg = 'proses';
                 } elseif ((string)$r->pengajuan_ttd_1 === '1') {
                     $st = 'Disetujui Accounting & Tax';
                     $sg = 'proses';
@@ -1144,7 +1176,6 @@ class Md_export_persetujuan extends CI_Model
             $pengaju = $this->_getNamaPengguna($r->id_pengguna) ?: $r->nama_marketing;
             $namaTrx = 'Approval Harga - ' . $this->_cleanParts([$r->nama_customer, $r->nama_marketing ? 'Mkt: ' . $r->nama_marketing : ''], ' | ');
             $link = 'surat/show/detail_surat/approval/' . $id;
-            $items = isset($detailsMap[$id]) ? $detailsMap[$id] : [];
 
             $emitted = 0;
             foreach ($items as $d) {
