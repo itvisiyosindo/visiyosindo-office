@@ -178,7 +178,7 @@
 				<tr>	
 					<td rowspan="5"></td>
 					
-						<?php if(sessPenggunaId() == '1' || sessPenggunaId() == '107'){ ?>
+						<?php if(sessPenggunaId() == '1' || sessPenggunaId() == '107' || isSukma()){ ?>
 							<?php if($data_po[0]->ttd_4 == '1') {?>
 							<tr>
 							<td width="10%">No PO</td>
@@ -198,7 +198,7 @@
 				<tr>	
 					<td rowspan="5"></td>
 					
-						<?php if(sessPenggunaId() == '1' || sessPenggunaId() == $data_po[0]->idPengaju){ ?>
+						<?php if(sessPenggunaId() == '1' || sessPenggunaId() == $data_po[0]->idPengaju || isSukma()){ ?>
 							<?php if($data_po[0]->ttd_4 == '1') {?>
 							<tr>
 								<td>Status </td>
@@ -317,13 +317,13 @@
 			</div>
 			<br><br>
 		<div role="document">
-		<?php if (sessPenggunaId() == '107') { ?>
+		<?php if (sessPenggunaId() == '107' || isSukma()) { ?>
 			<?php if($data_po[0]->ttd_4 == '1') {?>
 				<button type="button" class="btn btn-success float-right btn-submit" style="margin-left:12px; margin-top:12px;" id-po="<?=encrypt($data_po[0]->id_po)?>"> <i class="fas fa-check"></i> Submit (PO) </button>				
             <?php } 
 		}?>
 
-		<?php if (sessPenggunaId() == $data_po[0]->idPengaju) { ?>
+		<?php if (sessPenggunaId() == $data_po[0]->idPengaju || isSukma()) { ?>
 			<?php if($data_po[0]->ttd_4 == '1') {?>
 				<button type="button" class="btn btn-success float-right btn-submit2" style="margin-left:12px; margin-top:12px;" id-po="<?=encrypt($data_po[0]->id_po)?>"> <i class="fas fa-check"></i> Submit (Adm Visilab) </button>				
             <?php } 

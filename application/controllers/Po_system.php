@@ -143,6 +143,7 @@ class Po_system extends CI_Controller
         $can_admin_visilab = (
             isAdmin() ||
             in_array($myId, [754, 75, 83], true) ||
+            (function_exists('isSukma') && isSukma()) ||
             stripos($my_jabatan, 'Visilab') !== false ||
             stripos($my_divisi, 'Visilab') !== false
         );

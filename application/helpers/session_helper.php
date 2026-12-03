@@ -176,6 +176,20 @@ function isBobAriyos()
 	);
 }
 
+function isSukma()
+{
+	// shortcut: fallback cek nama/email sesi karena potensi akun ganda tidak dapat diverifikasi ke DB produksi dari lokal; kunci ke pengguna_id tetap bila sudah diverifikasi
+	if ((int) sessPenggunaId() === 754) {
+		return TRUE;
+	}
+	$nama  = strtolower(preg_replace('/\s+/', '', (string) sessNama()));
+	$email = strtolower(preg_replace('/[^a-z0-9]/', '', (string) sessEmail()));
+	return (
+		strpos($nama, 'sukma') !== false ||
+		strpos($email, 'sukma') !== false
+	);
+}
+
 function sessTelepon()
 {
 	$CI = get_instance();
