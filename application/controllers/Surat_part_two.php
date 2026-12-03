@@ -4966,7 +4966,7 @@ class Surat_part_two extends CI_Controller
   public function rekap_surat_tahunan()
   {
     grantAccessFor('all');
-    if (!(isAdmin() || isHrd() || isGa() || sessPenggunaId() == 92)) {
+    if (!(isGa() || in_array((int)sessPenggunaId(), [58, 771]))) {
       redirect(base_url('dashboard'));
       return;
     }
@@ -4990,7 +4990,7 @@ class Surat_part_two extends CI_Controller
   public function download_rekap_surat_zip()
   {
     grantAccessFor('all');
-    if (!(isAdmin() || isHrd() || isGa() || sessPenggunaId() == 92)) {
+    if (!(isGa() || in_array((int)sessPenggunaId(), [58, 771]))) {
       show_error('Anda tidak memiliki akses untuk mengunduh rekap ini.', 403);
       return;
     }

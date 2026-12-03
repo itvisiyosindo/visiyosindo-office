@@ -47,6 +47,8 @@
 								<span>Daftar Sisa Cuti</span>
 							</a>
 						</li>
+					<?php } ?>
+					<?php if (isGa() || in_array((int)sessPenggunaId(), [58, 771])) { ?>
 						<li class="<?= in_array($page_name, ['surat/v_rekap_surat_tahunan']) ? 'nav-active' : '' ?>">
 							<a class="nav-link" href="<?= base_url('surat_part_two/rekap_surat_tahunan') ?>">
 								<i class="fas fa-file-archive" aria-hidden="true"></i>
