@@ -7,6 +7,12 @@
                 if (($switch ?? '') === 'marketing') $home_dash = 'dashboard_marketing';
                 elseif (($switch ?? '') === 'accounting') $home_dash = 'dashboard_accounting';
                 elseif (($switch ?? '') === 'inventory') $home_dash = 'dashboard_inventory';
+                elseif (($switch ?? '') === 'visilab') $home_dash = 'dashboard_visilab';
+                $is_visilab_flow = !empty($is_proses_visilab) || !empty($po->is_proses_visilab);
+                $can_stage2 = isset($can_stage2) ? $can_stage2 : ($is_visilab_flow ? !empty($can_admin_visilab) : !empty($can_acc));
+                $can_stage4 = isset($can_stage4) ? $can_stage4 : ($is_visilab_flow ? !empty($can_mgr_visilab) : !empty($can_gm));
+                $finalApproverLabel = $is_visilab_flow ? 'Manager Visilab (Bu Mega)' : 'General Manager (GM)';
+                $finalApproverShort = $is_visilab_flow ? 'Bu Mega (Visilab)' : 'GM';
             ?>
             <li><a href="<?= base_url($home_dash) ?>"><i class="fas fa-home"></i></a></li>
             <li><a href="<?= base_url('po_system') ?>">Daftar PO Masuk</a></li>
@@ -252,9 +258,22 @@
                         <div class="d-flex align-items-center flex-wrap mb-2" style="gap: 6px;">
                             <span class="badge badge-primary px-3 py-1 font-weight-bold" style="font-size: 0.82rem; letter-spacing: 0.5px;">KODE: <?= htmlspecialchars($po->kode_masuk ?? '-') ?></span>
                             <span class="badge badge-light border text-muted px-2 py-1" style="font-size: 0.8rem;">Status Kroscek: <b class="text-dark"><?= strtoupper($po->status) ?></b></span>
-                            <?php if (!empty($po->is_visilab)): ?>
+                            <?php if ($is_visilab_flow): ?>
+                                <?php
+                                    $vJenisCode  = $po->visilab_jenis ?? ($visilab_jenis_effective ?? 'barang');
+                                    $vJenisShort = ['jasa' => 'Jasa', 'barang' => 'Barang', 'tld' => 'TLD', 'tld_soca' => 'TLD Soca Mata'][$vJenisCode] ?? 'Unit Visilab';
+                                ?>
+                                <span class="badge text-white px-2 py-1 font-weight-bold" style="background: #6d28d9; font-size: 0.78rem;" title="PO ini diproses melalui Alur PO Visilab (Admin Visilab ➔ Pak Azhari ➔ Bu Mega)">
+                                    <i class="fas fa-flask mr-1"></i> Proses PO Visilab &bull; <?= htmlspecialchars($vJenisShort) ?>
+                                </span>
+                            <?php elseif (!empty($po->is_visilab)): ?>
                                 <span class="badge text-white px-2 py-1 font-weight-bold" style="background: #7c3aed; font-size: 0.78rem;" title="Notifikasi WA PO ini juga dikirim ke Grup VISILAB">
                                     <i class="fas fa-flask mr-1"></i> Produk Visilab
+                                </span>
+                            <?php endif; ?>
+                            <?php if (!empty($visilab_ops['customer_tipe'])): ?>
+                                <span class="badge badge-light border text-dark px-2 py-1" style="font-size: 0.76rem;">
+                                    <i class="fas fa-building mr-1 text-secondary"></i><?= strtoupper($visilab_ops['customer_tipe']) === 'RSUD' ? 'RSUD / Pemerintah' : 'Customer Swasta' ?>
                                 </span>
                             <?php endif; ?>
                         </div>
@@ -280,14 +299,16 @@
                                 $spLabel = $sp;
                                 if ($sp === 'MENUNGGU PEMBAYARAN' || !empty($is_waiting_payment)) {
                                     $spBadge = 'badge-warning'; $spTextCls = 'text-dark'; $spIcon = 'fa-money-bill-wave';
-                                    $spLabel = 'PO dapat di Proses setelah pembayaran';
+                                    $spLabel = !empty($is_payment_pending_finance)
+                                        ? 'Menunggu Approval Finance (Bukti Bayar)'
+                                        : 'PO dapat di Proses setelah pembayaran';
                                 } elseif ($sp === 'HOLD PENDING' || ($po->cro_status ?? '') === 'hold_pending') {
                                     $spBadge = 'badge-info'; $spIcon = 'fa-pause-circle';
                                     $spLabel = 'HOLD PENDING (Timer Dijeda)';
                                 } elseif ($sp === 'SUDAH DI PROSES') {
                                     $spBadge = 'badge-success'; $spIcon = 'fa-check-double';
                                     if ($po->gm_status === 'disetujui') {
-                                        $spLabel = !empty($po->doc_cro_bukti_bayar) ? 'PO DAPAT DIPROSES SELURUHNYA' : 'PO BISA DIPROSES';
+                                        $spLabel = !empty($is_payment_approved) ? 'PO DAPAT DIPROSES SELURUHNYA' : 'PO BISA DIPROSES';
                                     }
                                 } elseif ($sp === 'PROSES SEBAGIAN') { $spBadge = 'badge-info'; $spIcon = 'fa-truck-loading'; }
                                 elseif ($sp === 'HOLD / INDENT') { $spBadge = 'badge-danger'; $spIcon = 'fa-pause-circle'; }
@@ -301,12 +322,12 @@
                             <div class="d-flex align-items-center justify-content-md-end justify-content-start flex-wrap" style="gap: 6px;">
                                 <?php $is_gm_locked = in_array(strtolower(trim($po->gm_status ?? '')), ['disetujui', 'sesuai'], true); ?>
                                 <?php if ($is_gm_locked): ?>
-                                    <span class="badge badge-secondary px-2 py-1" style="font-size: 0.78rem;" title="PO telah disetujui General Manager dan tidak dapat diedit">
-                                        <i class="fas fa-lock mr-1"></i> Terkunci (Approved GM)
+                                    <span class="badge badge-secondary px-2 py-1" style="font-size: 0.78rem;" title="PO telah disetujui <?= htmlspecialchars($finalApproverLabel) ?> dan tidak dapat diedit">
+                                        <i class="fas fa-lock mr-1"></i> Terkunci (Approved <?= htmlspecialchars($finalApproverShort) ?>)
                                     </span>
-                                    <?php if ($can_gm): ?>
-                                        <button type="button" class="btn btn-xs btn-outline-danger font-weight-bold shadow-sm" data-toggle="modal" data-target="#modalGmReject" title="Khusus GM: Batalkan persetujuan dan tolak PO ini">
-                                            <i class="fas fa-times-circle mr-1"></i> Tolak PO (GM)
+                                    <?php if ($can_stage4): ?>
+                                        <button type="button" class="btn btn-xs btn-outline-danger font-weight-bold shadow-sm" data-toggle="modal" data-target="#modalGmReject" title="Khusus <?= htmlspecialchars($finalApproverLabel) ?>: Batalkan persetujuan dan tolak PO ini">
+                                            <i class="fas fa-times-circle mr-1"></i> Tolak PO (<?= $is_visilab_flow ? 'Manager Visilab' : 'GM' ?>)
                                         </button>
                                     <?php endif; ?>
                                 <?php elseif (in_array($po->status, ['revisi', 'menunggu_kroscek']) || isAdmin() || isCRO()): ?>
@@ -340,7 +361,9 @@
                 $infoBorder = '#f59e0b';
                 $infoText = '#92400e';
                 $infoBadgeBg = '#d97706';
-                $infoStatusTitle = 'PO DAPAT DI PROSES SETELAH PEMBAYARAN (MENUNGGU BUKTI BAYAR CRO)';
+                $infoStatusTitle = !empty($is_payment_pending_finance)
+                    ? 'BUKTI BAYAR DIUPLOAD — MENUNGGU APPROVAL SENIOR FINANCE (PAK DIRANGGA)'
+                    : 'PO DAPAT DI PROSES SETELAH PEMBAYARAN (MENUNGGU BUKTI BAYAR & APPROVAL FINANCE)';
                 $infoDot = '🟡';
             } elseif ($sp === 'HOLD PENDING' || ($po->cro_status ?? '') === 'hold_pending') {
                 $infoBg = '#ecfeff';
@@ -354,8 +377,8 @@
                 $infoBorder = '#22c55e';
                 $infoText = '#166534';
                 $infoBadgeBg = '#16a34a';
-                $infoStatusTitle = !empty($po->doc_cro_bukti_bayar)
-                    ? 'PO DAPAT DI PROSES SELURUHNYA (BUKTI PEMBAYARAN DITERIMA)'
+                $infoStatusTitle = !empty($is_payment_approved)
+                    ? 'PO DAPAT DI PROSES SELURUHNYA (PEMBAYARAN APPROVED FINANCE)'
                     : 'PO BISA DIPROSES (SUDAH DI-ACC SEMUA)';
                 $infoDot = '🟢';
             } elseif ($sp === 'HOLD / INDENT' || $po->cro_status === 'hold_indent') {
@@ -385,9 +408,9 @@
             $catatanPengaju = !empty($po->keterangan) ? $po->keterangan : ($po->catatan ?? '');
             if (!empty($catatanPengaju)) $activeNotes[] = ['label' => 'Catatan Pengaju', 'text' => $catatanPengaju];
             if (!empty($po->cro_catatan)) $activeNotes[] = ['label' => 'Catatan CRO', 'text' => $po->cro_catatan];
-            if (!empty($po->acc_catatan)) $activeNotes[] = ['label' => 'Catatan Accounting', 'text' => $po->acc_catatan];
+            if (!empty($po->acc_catatan)) $activeNotes[] = ['label' => ($is_visilab_flow ? 'Catatan Admin Visilab' : 'Catatan Accounting'), 'text' => $po->acc_catatan];
             if (!empty($po->pajak_catatan)) $activeNotes[] = ['label' => 'Catatan Pajak', 'text' => $po->pajak_catatan];
-            if (!empty($po->gm_catatan)) $activeNotes[] = ['label' => 'Catatan GM', 'text' => $po->gm_catatan];
+            if (!empty($po->gm_catatan)) $activeNotes[] = ['label' => ($is_visilab_flow ? 'Catatan Manager Visilab' : 'Catatan GM'), 'text' => $po->gm_catatan];
         ?>
         <div class="mb-4 p-3 rounded shadow-sm" style="background: <?= $infoBg ?>; border-left: 6px solid <?= $infoBorder ?>; color: <?= $infoText ?>;">
             <div class="d-flex flex-wrap justify-content-between align-items-center">
@@ -403,16 +426,43 @@
                     </span>
                 <?php endif; ?>
             </div>
-            <?php if (!empty($is_waiting_payment)): ?>
+            <?php if (!empty($is_payment_pending_finance)): ?>
+                <div class="mt-2 pt-2 d-flex flex-wrap justify-content-between align-items-center" style="border-top: 1px dashed #d97706; gap: 10px; font-size: 0.86rem; background: #fffbeb; padding: 10px 12px; border-radius: 8px; color: #92400e;">
+                    <div>
+                        <i class="fas fa-hourglass-half mr-1"></i>
+                        <b>MENUNGGU APPROVAL FINANCE (PAK DIRANGGA):</b> Bukti pembayaran telah diupload oleh <b><?= htmlspecialchars($po->nama_bukti_bayar ?? 'Staf') ?></b>.
+                        Menunggu konfirmasi Senior Finance bahwa dana benar-benar sudah masuk ke rekening perusahaan.
+                        <a href="<?= htmlspecialchars($po->doc_cro_bukti_bayar) ?>" target="_blank" class="ml-2 font-weight-bold text-primary"><i class="fas fa-external-link-alt mr-1"></i>Lihat Bukti Bayar</a>
+                    </div>
+                    <?php if (!empty($can_senior_finance)): ?>
+                        <button type="button" class="btn btn-sm btn-success font-weight-bold shadow-sm" data-toggle="modal" data-target="#modalFinanceBayar">
+                            <i class="fas fa-check-double mr-1"></i> Approve / Verifikasi Pembayaran (Finance)
+                        </button>
+                    <?php endif; ?>
+                </div>
+            <?php elseif (strtolower(trim((string)($po->finance_bayar_status ?? ''))) === 'ditolak'): ?>
+                <div class="mt-2 pt-2 d-flex flex-wrap justify-content-between align-items-center" style="border-top: 1px dashed #dc2626; gap: 10px; font-size: 0.86rem; background: #fef2f2; padding: 10px 12px; border-radius: 8px; color: #991b1b;">
+                    <div>
+                        <i class="fas fa-times-circle mr-1"></i>
+                        <b>BUKTI PEMBAYARAN DITOLAK FINANCE (<?= htmlspecialchars($po->nama_finance_bayar ?? 'Pak Dirangga') ?>):</b>
+                        "<?= htmlspecialchars($po->finance_bayar_catatan ?: 'Pembayaran belum sesuai / belum masuk') ?>"
+                    </div>
+                    <?php if (!empty($can_upload_bukti_bayar)): ?>
+                        <button type="button" class="btn btn-sm btn-danger font-weight-bold shadow-sm" data-toggle="modal" data-target="#modalBuktiBayar">
+                            <i class="fas fa-upload mr-1"></i> Upload Ulang Bukti Bayar
+                        </button>
+                    <?php endif; ?>
+                </div>
+            <?php elseif (!empty($is_waiting_payment)): ?>
                 <div class="mt-2 pt-2 d-flex flex-wrap justify-content-between align-items-center" style="border-top: 1px dashed <?= $infoBorder ?>; gap: 10px; font-size: 0.86rem;">
                     <div>
                         <i class="fas fa-money-check-alt mr-1"></i>
-                        PO dengan sistem pembayaran <b><?= htmlspecialchars($po->sistem_pembayaran ?: 'DP / Cash') ?></b> telah disetujui GM.
-                        Status saat ini: <b>PO dapat di Proses setelah pembayaran</b>. Setelah CRO menginput Bukti Pembayaran, status otomatis berubah menjadi <b>PO dapat di proses seluruhnya</b>.
+                        PO dengan sistem pembayaran <b><?= htmlspecialchars($po->sistem_pembayaran ?: 'DP / Cash') ?></b> telah disetujui <?= htmlspecialchars($finalApproverShort) ?>.
+                        Status saat ini: <b>PO dapat di Proses setelah pembayaran</b> (upload bukti bayar &amp; approval Finance Pak Dirangga).
                     </div>
-                    <?php if ($can_cro): ?>
+                    <?php if (!empty($can_upload_bukti_bayar)): ?>
                         <button type="button" class="btn btn-sm btn-warning text-dark font-weight-bold shadow-sm" data-toggle="modal" data-target="#modalBuktiBayar">
-                            <i class="fas fa-receipt mr-1"></i> Input Bukti Pembayaran (CRO)
+                            <i class="fas fa-receipt mr-1"></i> Input Bukti Pembayaran
                         </button>
                     <?php endif; ?>
                 </div>
@@ -516,16 +566,16 @@
                     'alasan_terlambat' => $po->cro_alasan_terlambat ?? null
                 ],
                 [
-                    'label'            => '2. Verifikasi Accounting',
-                    'approver'         => !empty($po->nama_acc) ? $po->nama_acc : 'Dirangga Madali / Mulia',
-                    'role'             => 'Accounting & Finance',
+                    'label'            => $is_visilab_flow ? '2. Admin Visilab (Adm & Invoice)' : '2. Verifikasi Accounting',
+                    'approver'         => !empty($po->nama_acc) ? $po->nama_acc : ($is_visilab_flow ? 'Admin Visilab' : 'Dirangga Madali / Mulia'),
+                    'role'             => $is_visilab_flow ? 'Administrasi & Invoice Visilab' : 'Accounting & Finance',
                     'status'           => $accSt,
                     'timestamp'        => $po->acc_date ?? null,
                     'prev_timestamp'   => $po->cro_date ?: ($po->created_at ?? $po->tanggal_po),
                     'alasan_terlambat' => $po->acc_alasan_terlambat ?? null
                 ],
                 [
-                    'label'            => '3. Verifikasi Pajak',
+                    'label'            => $is_visilab_flow ? '3. Faktur Pajak (Pak Azhari)' : '3. Verifikasi Pajak',
                     'approver'         => !empty($po->nama_pajak) ? $po->nama_pajak : 'Azhari Pratama',
                     'role'             => 'Tax Officer',
                     'status'           => $pjkSt,
@@ -534,9 +584,9 @@
                     'alasan_terlambat' => $po->pajak_alasan_terlambat ?? null
                 ],
                 [
-                    'label'            => '4. Approval GM',
-                    'approver'         => !empty($po->nama_gm) ? $po->nama_gm : 'Yolanda Pratiwi',
-                    'role'             => 'General Manager',
+                    'label'            => $is_visilab_flow ? '4. Approval Manager Visilab' : '4. Approval GM',
+                    'approver'         => !empty($po->nama_gm) ? $po->nama_gm : ($is_visilab_flow ? 'Mega Ratu (Bu Mega)' : 'Yolanda Pratiwi'),
+                    'role'             => $is_visilab_flow ? 'Manager Visilab' : 'General Manager',
                     'status'           => $gmSt,
                     'timestamp'        => $po->gm_date ?? null,
                     'prev_timestamp'   => $po->pajak_date ?: ($po->acc_date ?: ($po->cro_date ?: ($po->created_at ?? $po->tanggal_po))),
@@ -544,7 +594,9 @@
                 ],
             ];
             echo renderApprovalTimelineBar(
-                'Tracking Waktu & Kecepatan Approval PO (CRO ➔ ACC ➔ Pajak ➔ GM)',
+                $is_visilab_flow
+                    ? 'Tracking Waktu & Kecepatan Approval PO Visilab (CRO ➔ Admin Visilab ➔ Pak Azhari ➔ Manager Visilab Bu Mega)'
+                    : 'Tracking Waktu & Kecepatan Approval PO (CRO ➔ ACC ➔ Pajak ➔ GM)',
                 $poTimelineStages,
                 $po->created_at ?? $po->tanggal_po,
                 !empty($po->nama_pembuat) ? $po->nama_pembuat : ($po->nama_sales ?? 'Sales / Marketing')
@@ -746,6 +798,9 @@
                                         <td class="text-center font-weight-bold"><?= $no++ ?></td>
                                         <td>
                                             <span class="font-weight-bold text-dark"><?= htmlspecialchars($it->nama_barang) ?></span>
+                                            <?php if (Md_po_system::isItemNameVisilab($it->nama_barang ?? '', $it->tipe_barang ?? '')): ?>
+                                                <span class="badge text-white ml-1" style="background: #7c3aed; font-size: 0.7rem;" title="Terdeteksi sebagai unit/produk Visilab"><i class="fas fa-flask mr-1"></i>Unit Visilab</span>
+                                            <?php endif; ?>
                                             <?php if (!empty($it->catatan)): ?>
                                                 <small class="d-block text-muted">Spesifikasi: <?= htmlspecialchars($it->catatan) ?></small>
                                             <?php endif; ?>
@@ -826,13 +881,80 @@
                         </div>
                     </div>
                 </div>
+
+                <!-- PANEL PENENTUAN JALUR PO UNIT VISILAB (KHUSUS CRO & INFO ALUR VISILAB) -->
+                <?php if ($is_visilab_flow): ?>
+                    <div class="p-3 border-top" style="background: linear-gradient(135deg, #f5f3ff 0%, #ede9fe 100%); border-top: 2px solid #c4b5fd !important;">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center" style="gap: 10px;">
+                            <div>
+                                <div class="font-weight-bold" style="color: #5b21b6; font-size: 0.92rem;">
+                                    <i class="fas fa-flask mr-1"></i> PO Diproses melalui Alur Unit Visilab
+                                    <span class="badge text-white ml-1 px-2 py-1" style="background: #6d28d9; font-size: 0.74rem;">
+                                        <i class="fas fa-check-circle mr-1"></i> Diberitahukan ke Grup Visilab
+                                    </span>
+                                </div>
+                                <div class="small text-dark mt-1">
+                                    Alur Proses: <b>CRO</b> ➔ <b>Admin Visilab</b> (Cek Administrasi &amp; Invoice) ➔ <b>Pak Azhari</b> (Faktur Pajak) ➔ <b>Manager Visilab Bu Mega</b> (Approval Akhir) ➔ <b>Grup Gudang</b>.
+                                    <?php if (!empty($po->visilab_notified_at)): ?>
+                                        <span class="d-block text-muted mt-1">
+                                            <i class="far fa-clock mr-1"></i>Dialihkan oleh <b><?= htmlspecialchars($po->nama_visilab_notifier ?? ($po->nama_kroscek ?? 'CRO')) ?></b> pada <?= date('d M Y, H:i', strtotime($po->visilab_notified_at)) ?> WIB
+                                        </span>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+                            <?php if ($can_cro && !$is_gm_locked && !$isPoRejected): ?>
+                                <div class="d-flex align-items-center flex-wrap" style="gap: 6px;">
+                                    <button type="button" class="btn btn-sm text-white font-weight-bold shadow-sm" style="background: #7c3aed; border-radius: 8px;" data-toggle="modal" data-target="#modalKirimVisilab">
+                                        <i class="fas fa-bell mr-1"></i> Kirim Ulang Pemberitahuan Grup Visilab
+                                    </button>
+                                    <?php if (($po->acc_status ?? '') !== 'sesuai'): ?>
+                                        <form action="<?= base_url('po_system/alihkan_ke_visilab') ?>" method="post" class="d-inline" onsubmit="return confirm('Kembalikan PO ini ke jalur reguler (Accounting ➔ Pajak ➔ GM)?');">
+                                            <input type="hidden" name="id_po" value="<?= $id_encrypt ?>">
+                                            <input type="hidden" name="aksi" value="batalkan">
+                                            <button type="submit" class="btn btn-sm btn-outline-secondary font-weight-bold" style="border-radius: 8px;">
+                                                <i class="fas fa-undo mr-1"></i> Kembalikan ke Jalur Reguler
+                                            </button>
+                                        </form>
+                                    <?php endif; ?>
+                                </div>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                <?php elseif ($can_cro && !$is_gm_locked && !$isPoRejected): ?>
+                    <div class="p-3 border-top" style="background: #f5f3ff; border-top: 2px dashed #c4b5fd !important;">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center" style="gap: 10px;">
+                            <div>
+                                <label class="mb-1 d-flex align-items-center font-weight-bold" style="cursor: pointer; color: #5b21b6; font-size: 0.9rem;">
+                                    <input type="checkbox" id="chkCroProsesVisilab" class="mr-2" style="transform: scale(1.2);" <?= !empty($has_visilab_item_hint) ? 'checked' : '' ?>>
+                                    <i class="fas fa-flask mr-1"></i> Barang yang di-PO adalah Unit Visilab — PO Diproses Visilab
+                                </label>
+                                <div class="small text-muted">
+                                    <?php if (!empty($has_visilab_item_hint)): ?>
+                                        <span class="font-weight-bold" style="color: #6d28d9;"><i class="fas fa-info-circle mr-1"></i>Terdeteksi item terkait Visilab.</span>
+                                    <?php endif; ?>
+                                    Centang jika PO ini dialihkan ke alur Visilab (Admin Visilab ➔ Pak Azhari ➔ Bu Mega). Jika PO campuran / package bundling yang tetap diproses reguler oleh CRO, biarkan tidak dicentang.
+                                </div>
+                            </div>
+                            <div id="wrapBtnNotifVisilab" style="<?= !empty($has_visilab_item_hint) ? '' : 'display: none;' ?>">
+                                <button type="button" id="btnNotifGrupVisilab" class="btn btn-sm text-white font-weight-bold shadow-sm" style="background: #7c3aed; border-radius: 8px; padding: 7px 14px;" data-toggle="modal" data-target="#modalKirimVisilab">
+                                    <i class="fas fa-bell mr-1"></i> Pemberitahuan Proses ke Grup Visilab
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                <?php endif; ?>
             </div>
         </div>
 
         <!-- CARD 3: ALUR 4-STAGE MULTI-TIER APPROVAL -->
         <div class="card-modern">
             <div class="card-header-modern">
-                <h6><i class="fas fa-check-double"></i> 3. Alur Verifikasi & Persetujuan Bertingkat (CRO ➔ ACC ➔ PAJAK ➔ GM)</h6>
+                <h6>
+                    <i class="fas fa-check-double"></i>
+                    <?= $is_visilab_flow
+                        ? '3. Alur Proses PO Visilab (CRO ➔ Admin Visilab ➔ Pajak Pak Azhari ➔ Manager Visilab Bu Mega)'
+                        : '3. Alur Verifikasi & Persetujuan Bertingkat (CRO ➔ ACC ➔ PAJAK ➔ GM)' ?>
+                </h6>
             </div>
             <div class="card-body p-4">
                 <div class="row">
@@ -899,11 +1021,13 @@
                         </div>
                     </div>
 
-                    <!-- TAHAP 2: APPROVAL ACCOUNTING -->
+                    <!-- TAHAP 2: APPROVAL ACCOUNTING / ADMIN VISILAB -->
                     <div class="col-md-6 col-lg-3 mb-3">
                         <div class="approval-step-box <?= ($po->acc_status === 'sesuai') ? 'approved' : (in_array($po->acc_status, ['ditolak', 'revisi']) ? 'rejected' : 'pending') ?>">
                             <div class="d-flex justify-content-between align-items-center mb-2">
-                                <span class="font-weight-bold text-primary">2. Accounting</span>
+                                <span class="font-weight-bold" style="color: <?= $is_visilab_flow ? '#6d28d9' : '#2563eb' ?>;">
+                                    <?= $is_visilab_flow ? '2. Admin Visilab' : '2. Accounting' ?>
+                                </span>
                                 <?php if ($po->acc_status === 'sesuai'): ?>
                                     <span class="badge badge-success"><i class="fas fa-check"></i> Sesuai</span>
                                 <?php elseif ($po->acc_status === 'revisi'): ?>
@@ -915,9 +1039,15 @@
                                 <?php endif; ?>
                             </div>
                             <div style="font-size: 0.82rem;" class="mb-3">
-                                <div><b>Cek Harga:</b> <?= htmlspecialchars($po->acc_cek_harga ?: '-') ?></div>
+                                <div><b><?= $is_visilab_flow ? 'Cek Adm & Harga:' : 'Cek Harga:' ?></b> <?= htmlspecialchars($po->acc_cek_harga ?: '-') ?></div>
                                 <div><b>Sistem Harga:</b> <?= htmlspecialchars($po->acc_sistem_harga ?: '-') ?></div>
                                 <div><b>Sistem Bayar:</b> <?= htmlspecialchars($po->acc_sistem_pembayaran ?: '-') ?></div>
+                                <?php if (!empty($po->doc_visilab_pi) || $is_visilab_flow || !empty($requires_payment)): ?>
+                                    <div><b>Proforma Invoice (PI):</b> <?= !empty($po->doc_visilab_pi) ? '<a href="' . htmlspecialchars($po->doc_visilab_pi) . '" target="_blank" class="text-info font-weight-bold"><i class="fas fa-file-alt mr-1"></i>Lihat PI</a>' : '<span class="text-muted">Belum terbit</span>' ?></div>
+                                <?php endif; ?>
+                                <?php if ($is_visilab_flow): ?>
+                                    <div><b>Invoice Final:</b> <?= !empty($po->doc_acc_invoice) ? '<a href="' . htmlspecialchars($po->doc_acc_invoice) . '" target="_blank" class="text-primary font-weight-bold"><i class="fas fa-file-invoice mr-1"></i>Lihat Invoice</a>' : '<span class="text-muted">Belum diinput</span>' ?></div>
+                                <?php endif; ?>
                                 <div><b>Syarat Faktur:</b> <?= $hasSyaratFaktur ? '<span class="badge badge-warning text-dark font-weight-bold"><i class="fas fa-exclamation-circle mr-1"></i>WAJIB FAKTUR</span>' : '<span class="text-muted">Bukan Syarat</span>' ?></div>
                                 <?php if (!empty($po->acc_catatan)): ?>
                                     <div class="text-muted font-italic mt-1">"<?= htmlspecialchars($po->acc_catatan) ?>"</div>
@@ -928,18 +1058,24 @@
                                     </div>
                                 <?php endif; ?>
                                 <?php if (!empty($po->acc_date)): ?>
-                                    <small class="text-muted d-block mt-2"><i class="fas fa-user-check mr-1"></i><?= htmlspecialchars($po->nama_acc ?? 'Accounting') ?> (<?= date('d/m/y H:i', strtotime($po->acc_date)) ?>)</small>
+                                    <small class="text-muted d-block mt-2"><i class="fas fa-user-check mr-1"></i><?= htmlspecialchars($po->nama_acc ?? ($is_visilab_flow ? 'Admin Visilab' : 'Accounting')) ?> (<?= date('d/m/y H:i', strtotime($po->acc_date)) ?>)</small>
                                 <?php endif; ?>
                             </div>
 
-                            <?php if ($can_acc): ?>
+                            <?php if (!empty($can_terbit_pi) && !$isPoRejected && !$is_gm_locked && ($is_visilab_flow || !empty($requires_payment))): ?>
+                                <button type="button" class="btn btn-xs btn-outline-info btn-block mb-2 font-weight-bold" data-toggle="modal" data-target="#modalPi">
+                                    <i class="fas fa-file-alt mr-1"></i> <?= !empty($po->doc_visilab_pi) ? 'Update Proforma Invoice (PI)' : 'Terbitkan PI (Proforma Invoice)' ?>
+                                </button>
+                            <?php endif; ?>
+
+                            <?php if ($can_stage2): ?>
                                 <?php if ($is_gm_locked): ?>
-                                    <button type="button" class="btn btn-sm btn-light border btn-block text-muted" disabled title="PO sudah disetujui General Manager">
-                                        <i class="fas fa-lock mr-1"></i> Terkunci (Approved GM)
+                                    <button type="button" class="btn btn-sm btn-light border btn-block text-muted" disabled title="PO sudah disetujui <?= htmlspecialchars($finalApproverLabel) ?>">
+                                        <i class="fas fa-lock mr-1"></i> Terkunci (Approved <?= htmlspecialchars($finalApproverShort) ?>)
                                     </button>
                                 <?php elseif ($po->cro_status === 'sesuai'): ?>
-                                    <button type="button" class="btn btn-sm btn-outline-primary btn-block" data-toggle="modal" data-target="#modalAcc">
-                                        <i class="fas fa-edit mr-1"></i> Verifikasi ACC
+                                    <button type="button" class="btn btn-sm <?= $is_visilab_flow ? 'text-white font-weight-bold' : 'btn-outline-primary' ?> btn-block" <?= $is_visilab_flow ? 'style="background:#7c3aed;"' : '' ?> data-toggle="modal" data-target="#modalAcc">
+                                        <i class="fas <?= $is_visilab_flow ? 'fa-file-invoice' : 'fa-edit' ?> mr-1"></i> <?= $is_visilab_flow ? 'Cek Adm & Invoice (Visilab)' : 'Verifikasi ACC' ?>
                                     </button>
                                 <?php elseif ($po->cro_status === 'hold_pending'): ?>
                                     <button type="button" class="btn btn-sm btn-info btn-block text-white" disabled title="Menunggu Marketing melengkapi dokumen (Status: HOLD PENDING)">
@@ -962,7 +1098,7 @@
                     <div class="col-md-6 col-lg-3 mb-3">
                         <div class="approval-step-box <?= ($po->pajak_status === 'sesuai') ? 'approved' : (in_array($po->pajak_status, ['ditolak', 'revisi']) ? 'rejected' : 'pending') ?>">
                             <div class="d-flex justify-content-between align-items-center mb-2">
-                                <span class="font-weight-bold text-primary">3. Pajak (Tax)</span>
+                                <span class="font-weight-bold text-primary"><?= $is_visilab_flow ? '3. Pajak (Pak Azhari)' : '3. Pajak (Tax)' ?></span>
                                 <?php if ($po->pajak_status === 'sesuai'): ?>
                                     <span class="badge badge-success"><i class="fas fa-check"></i> Sesuai</span>
                                 <?php elseif ($po->pajak_status === 'revisi'): ?>
@@ -989,33 +1125,35 @@
                                     </div>
                                 <?php endif; ?>
                                 <?php if (!empty($po->pajak_date)): ?>
-                                    <small class="text-muted d-block mt-2"><i class="fas fa-user-check mr-1"></i><?= htmlspecialchars($po->nama_pajak ?? 'Pajak') ?> (<?= date('d/m/y H:i', strtotime($po->pajak_date)) ?>)</small>
+                                    <small class="text-muted d-block mt-2"><i class="fas fa-user-check mr-1"></i><?= htmlspecialchars($po->nama_pajak ?? 'Pak Azhari') ?> (<?= date('d/m/y H:i', strtotime($po->pajak_date)) ?>)</small>
                                 <?php endif; ?>
                             </div>
 
                             <?php if ($can_pajak): ?>
                                 <?php if ($is_gm_locked): ?>
-                                    <button type="button" class="btn btn-sm btn-light border btn-block text-muted" disabled title="PO sudah disetujui General Manager">
-                                        <i class="fas fa-lock mr-1"></i> Terkunci (Approved GM)
+                                    <button type="button" class="btn btn-sm btn-light border btn-block text-muted" disabled title="PO sudah disetujui <?= htmlspecialchars($finalApproverLabel) ?>">
+                                        <i class="fas fa-lock mr-1"></i> Terkunci (Approved <?= htmlspecialchars($finalApproverShort) ?>)
                                     </button>
                                 <?php elseif ($po->acc_status === 'sesuai'): ?>
                                     <button type="button" class="btn btn-sm btn-outline-primary btn-block" data-toggle="modal" data-target="#modalPajak">
-                                        <i class="fas fa-edit mr-1"></i> Verifikasi Pajak
+                                        <i class="fas fa-edit mr-1"></i> <?= $is_visilab_flow ? 'Faktur Pajak (Pak Azhari)' : 'Verifikasi Pajak' ?>
                                     </button>
                                 <?php else: ?>
-                                    <button type="button" class="btn btn-sm btn-light border btn-block text-muted" disabled title="Menunggu persetujuan tahap Accounting">
-                                        <i class="fas fa-lock mr-1"></i> Menunggu Tahap ACC
+                                    <button type="button" class="btn btn-sm btn-light border btn-block text-muted" disabled title="Menunggu persetujuan tahap <?= $is_visilab_flow ? 'Admin Visilab' : 'Accounting' ?>">
+                                        <i class="fas fa-lock mr-1"></i> <?= $is_visilab_flow ? 'Menunggu Admin Visilab' : 'Menunggu Tahap ACC' ?>
                                     </button>
                                 <?php endif; ?>
                             <?php endif; ?>
                         </div>
                     </div>
 
-                    <!-- TAHAP 4: APPROVAL GENERAL MANAGER -->
+                    <!-- TAHAP 4: APPROVAL FINAL (GENERAL MANAGER / MANAGER VISILAB BU MEGA) -->
                     <div class="col-md-6 col-lg-3 mb-3">
                         <div class="approval-step-box <?= ($po->gm_status === 'disetujui') ? 'approved' : (($po->gm_status === 'ditolak') ? 'rejected' : 'pending') ?>">
                             <div class="d-flex justify-content-between align-items-center mb-2">
-                                <span class="font-weight-bold text-primary">4. General Manager</span>
+                                <span class="font-weight-bold" style="color: <?= $is_visilab_flow ? '#6d28d9' : '#2563eb' ?>;">
+                                    <?= $is_visilab_flow ? '4. Manager Visilab' : '4. General Manager' ?>
+                                </span>
                                 <?php if ($po->gm_status === 'disetujui'): ?>
                                     <span class="badge badge-success"><i class="fas fa-check"></i> Disetujui</span>
                                 <?php elseif ($po->gm_status === 'ditolak'): ?>
@@ -1025,11 +1163,14 @@
                                 <?php endif; ?>
                             </div>
                             <div style="font-size: 0.82rem;" class="mb-3">
+                                <?php if ($is_visilab_flow): ?>
+                                    <div><b>Approver Akhir:</b> <span class="font-weight-bold" style="color: #5b21b6;">Bu Mega (Manager Visilab)</span></div>
+                                <?php endif; ?>
                                 <div><b>Persetujuan PO:</b>
                                     <?php if ($po->gm_status === 'disetujui'): ?>
                                         <?php if (!empty($is_waiting_payment)): ?>
                                             <span class="badge badge-warning text-dark px-2 py-1">🟡 PO dapat di Proses setelah pembayaran</span>
-                                        <?php elseif (!empty($po->doc_cro_bukti_bayar)): ?>
+                                        <?php elseif (!empty($is_payment_approved)): ?>
                                             <span class="badge badge-success px-2 py-1">🟢 PO dapat di proses seluruhnya</span>
                                         <?php else: ?>
                                             <span class="badge badge-success px-2 py-1">🟢 PO BISA DIPROSES</span>
@@ -1049,21 +1190,21 @@
                                     </div>
                                 <?php endif; ?>
                                 <?php if (!empty($po->gm_date)): ?>
-                                    <small class="text-muted d-block mt-2"><i class="fas fa-user-check mr-1"></i><?= htmlspecialchars($po->nama_gm ?? 'GM') ?> (<?= date('d/m/y H:i', strtotime($po->gm_date)) ?>)</small>
+                                    <small class="text-muted d-block mt-2"><i class="fas fa-user-check mr-1"></i><?= htmlspecialchars($po->nama_gm ?? ($is_visilab_flow ? 'Bu Mega' : 'GM')) ?> (<?= date('d/m/y H:i', strtotime($po->gm_date)) ?>)</small>
                                 <?php endif; ?>
                             </div>
 
-                            <?php if ($can_gm): ?>
+                            <?php if ($can_stage4): ?>
                                 <?php if ($is_gm_locked): ?>
-                                    <button type="button" class="btn btn-sm btn-light border btn-block text-success font-weight-bold mb-2" disabled title="PO sudah disetujui General Manager">
-                                        <i class="fas fa-check-double mr-1"></i> Sudah Disetujui GM
+                                    <button type="button" class="btn btn-sm btn-light border btn-block text-success font-weight-bold mb-2" disabled title="PO sudah disetujui <?= htmlspecialchars($finalApproverLabel) ?>">
+                                        <i class="fas fa-check-double mr-1"></i> Sudah Disetujui <?= htmlspecialchars($finalApproverShort) ?>
                                     </button>
-                                    <button type="button" class="btn btn-sm btn-outline-danger btn-block font-weight-bold shadow-sm" data-toggle="modal" data-target="#modalGmReject" title="Khusus GM: Batalkan persetujuan dan tolak PO ini">
-                                        <i class="fas fa-times-circle mr-1"></i> Tolak PO Ini (Khusus GM)
+                                    <button type="button" class="btn btn-sm btn-outline-danger btn-block font-weight-bold shadow-sm" data-toggle="modal" data-target="#modalGmReject" title="Khusus <?= htmlspecialchars($finalApproverLabel) ?>: Batalkan persetujuan dan tolak PO ini">
+                                        <i class="fas fa-times-circle mr-1"></i> Tolak PO Ini (<?= $is_visilab_flow ? 'Manager Visilab' : 'Khusus GM' ?>)
                                     </button>
                                 <?php elseif ($po->pajak_status === 'sesuai'): ?>
-                                    <button type="button" class="btn btn-sm btn-success btn-block" data-toggle="modal" data-target="#modalGm">
-                                        <i class="fas fa-signature mr-1"></i> Approval GM
+                                    <button type="button" class="btn btn-sm btn-success btn-block font-weight-bold" data-toggle="modal" data-target="#modalGm">
+                                        <i class="fas fa-signature mr-1"></i> <?= $is_visilab_flow ? 'Approval Akhir (Bu Mega)' : 'Approval GM' ?>
                                     </button>
                                 <?php else: ?>
                                     <button type="button" class="btn btn-sm btn-light border btn-block text-muted" disabled title="Menunggu persetujuan tahap Pajak">
@@ -1077,6 +1218,272 @@
                 </div>
             </div>
         </div>
+
+        <!-- CARD 3C: TINDAK LANJUT OPERASIONAL KHUSUS PO VISILAB (JASA / BARANG / TLD / TLD SOCA MATA) -->
+        <?php if ($is_visilab_flow): ?>
+            <?php
+                $vJenisCur   = $po->visilab_jenis ?? ($visilab_jenis_effective ?? 'barang');
+                $vCustTipe   = $visilab_ops['customer_tipe'] ?? '';
+                $vSpStatus   = $visilab_ops['sp_status'] ?? 'belum';
+                $vFinSt      = strtolower(trim((string)($po->finance_bayar_status ?? '')));
+                $vDanaOk     = !empty($is_payment_approved);
+                $vKtpSt      = $visilab_ops['ktp_status'] ?? 'belum';
+                $vIsTld      = in_array($vJenisCur, ['tld', 'tld_soca'], true);
+            ?>
+            <div class="card-modern" style="border-color: #ddd6fe;">
+                <div class="card-header-modern flex-wrap" style="background: linear-gradient(135deg, #f5f3ff 0%, #ffffff 100%); gap: 8px;">
+                    <h6 style="color: #5b21b6;">
+                        <i class="fas fa-flask" style="color: #7c3aed;"></i>
+                        3A. Operasional PO Visilab — <?= htmlspecialchars(Md_po_system::getVisilabJenisLabel($vJenisCur)) ?>
+                    </h6>
+                    <div class="d-flex align-items-center flex-wrap" style="gap: 6px;">
+                        <?php if ($vJenisCur === 'jasa'): ?>
+                            <a href="<?= base_url('visilab_jadwal') ?>" target="_blank" class="btn btn-xs btn-outline-primary font-weight-bold">
+                                <i class="fas fa-calendar-week mr-1"></i> Buka Jadwal Ukes &amp; Upar
+                            </a>
+                        <?php elseif ($vJenisCur === 'tld_soca'): ?>
+                            <a href="<?= base_url('po_visilab/show/permintaan/purchase_order') ?>" target="_blank" class="btn btn-xs btn-outline-primary font-weight-bold">
+                                <i class="fas fa-shopping-cart mr-1"></i> Pengajuan PO Aset Visilab
+                            </a>
+                        <?php endif; ?>
+                    </div>
+                </div>
+                <div class="card-body p-4">
+                    <!-- Ringkasan Kepatuhan Administrasi & Pembayaran Visilab -->
+                    <div class="row mb-3">
+                        <div class="col-md-3 col-6 mb-2">
+                            <span class="text-label">Kategori Customer</span>
+                            <div class="text-value" style="font-size: 0.85rem;">
+                                <?= $vCustTipe === 'rsud' ? '<span class="badge badge-info">RSUD / Pemerintah</span>' : ($vCustTipe === 'swasta' ? '<span class="badge badge-secondary">Swasta</span>' : '<span class="text-muted">Belum diset CRO</span>') ?>
+                            </div>
+                        </div>
+                        <div class="col-md-3 col-6 mb-2">
+                            <span class="text-label">Kelengkapan SP (RSUD)</span>
+                            <div class="text-value" style="font-size: 0.85rem;">
+                                <?php if ($vSpStatus === 'ecatalog'): ?>
+                                    <span class="badge badge-success">SP e-Catalog Lengkap</span>
+                                <?php elseif ($vSpStatus === 'manual_ttd'): ?>
+                                    <span class="badge badge-success">SP Manual Cap TTD Direktur</span>
+                                <?php else: ?>
+                                    <span class="text-muted"><?= $vCustTipe === 'swasta' ? 'Non-RSUD' : 'Belum / Tidak Ada' ?></span>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                        <div class="col-md-3 col-6 mb-2">
+                            <span class="text-label">Proforma Invoice (PI)</span>
+                            <div class="text-value" style="font-size: 0.85rem;">
+                                <?php if (!empty($po->doc_visilab_pi)): ?>
+                                    <a href="<?= htmlspecialchars($po->doc_visilab_pi) ?>" target="_blank" class="badge badge-info px-2 py-1"><i class="fas fa-file-alt mr-1"></i>Lihat PI</a>
+                                <?php else: ?>
+                                    <span class="text-muted">Belum Terbit</span>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                        <div class="col-md-3 col-6 mb-2">
+                            <span class="text-label">Verifikasi Dana Finance</span>
+                            <div class="text-value" style="font-size: 0.85rem;">
+                                <?php if ($vDanaOk): ?>
+                                    <span class="badge badge-success"><i class="fas fa-check-double mr-1"></i>Dana Masuk (Approved)</span>
+                                <?php elseif (!empty($is_payment_pending_finance)): ?>
+                                    <span class="badge badge-warning text-dark"><i class="fas fa-clock mr-1"></i>Tunggu Pak Dirangga</span>
+                                <?php elseif ($vFinSt === 'ditolak'): ?>
+                                    <span class="badge badge-danger"><i class="fas fa-times mr-1"></i>Ditolak Finance</span>
+                                <?php else: ?>
+                                    <span class="text-muted"><?= ($po->sistem_pembayaran === 'Tempo' && $vCustTipe === 'rsud') ? 'Tempo RSUD' : 'Belum Upload Bayar' ?></span>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                    </div>
+
+                    <?php if ($vJenisCur === 'jasa'): ?>
+                        <!-- OPERASIONAL PO VISILAB: JASA -->
+                        <form action="<?= base_url('po_system/update_operasional_visilab') ?>" method="post" class="p-3 rounded border" style="background: #faf5ff; border-color: #e9d5ff !important;">
+                            <input type="hidden" name="id_po" value="<?= $id_encrypt ?>">
+                            <input type="hidden" name="ops_section" value="jasa">
+                            <div class="font-weight-bold mb-2" style="color: #5b21b6; font-size: 0.9rem;">
+                                <i class="fas fa-tasks mr-1"></i> Tindak Lanjut PO Jasa (Form Customer/Marketing &amp; Jadwal Staff Teknis)
+                            </div>
+                            <div class="row">
+                                <div class="col-md-4 form-group mb-2">
+                                    <label class="small font-weight-bold mb-1">1. Pengisian Form Customer / Marketing</label>
+                                    <select name="form_status" class="form-control form-control-sm" <?= empty($can_update_visilab_ops) ? 'disabled' : '' ?>>
+                                        <option value="belum" <?= (($visilab_ops['form_status'] ?? '') === 'belum') ? 'selected' : '' ?>>Belum Diminta</option>
+                                        <option value="diminta" <?= (($visilab_ops['form_status'] ?? '') === 'diminta') ? 'selected' : '' ?>>Sudah Diminta ke Customer/Marketing</option>
+                                        <option value="diterima" <?= (($visilab_ops['form_status'] ?? '') === 'diterima') ? 'selected' : '' ?>>Form Sudah Diisi &amp; Diterima</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-8 form-group mb-2">
+                                    <label class="small font-weight-bold mb-1">Link / Catatan Form Pengujian</label>
+                                    <input type="text" name="form_link" class="form-control form-control-sm" placeholder="Link Google Form / Drive atau catatan form..." value="<?= htmlspecialchars($visilab_ops['form_link'] ?? '') ?>" <?= empty($can_update_visilab_ops) ? 'readonly' : '' ?>>
+                                </div>
+                                <div class="col-md-4 form-group mb-2">
+                                    <label class="small font-weight-bold mb-1">2. Tanggal Jadwal Staff Teknis</label>
+                                    <input type="date" name="jadwal_tanggal" class="form-control form-control-sm" value="<?= htmlspecialchars($visilab_ops['jadwal_tanggal'] ?? '') ?>" <?= empty($can_update_visilab_ops) ? 'readonly' : '' ?>>
+                                </div>
+                                <div class="col-md-4 form-group mb-2">
+                                    <label class="small font-weight-bold mb-1">Nama Staff Teknis / Penguji</label>
+                                    <input type="text" name="jadwal_teknisi" class="form-control form-control-sm" placeholder="Nama staff teknis Visilab..." value="<?= htmlspecialchars($visilab_ops['jadwal_teknisi'] ?? '') ?>" <?= empty($can_update_visilab_ops) ? 'readonly' : '' ?>>
+                                </div>
+                                <div class="col-md-4 form-group mb-2">
+                                    <label class="small font-weight-bold mb-1">Catatan Jadwal</label>
+                                    <input type="text" name="jadwal_catatan" class="form-control form-control-sm" placeholder="Lokasi / estimasi waktu..." value="<?= htmlspecialchars($visilab_ops['jadwal_catatan'] ?? '') ?>" <?= empty($can_update_visilab_ops) ? 'readonly' : '' ?>>
+                                </div>
+                            </div>
+                            <?php if (!empty($can_update_visilab_ops)): ?>
+                                <div class="d-flex justify-content-between align-items-center flex-wrap mt-2 pt-2 border-top" style="gap: 8px;">
+                                    <label class="small mb-0 font-weight-bold text-dark">
+                                        <input type="checkbox" name="kirim_notif_grup" value="1" class="mr-1"> Kirim update ke Grup Visilab &amp; Marketing
+                                    </label>
+                                    <button type="submit" class="btn btn-sm text-white font-weight-bold" style="background: #7c3aed;">
+                                        <i class="fas fa-save mr-1"></i> Simpan Progres Jasa
+                                    </button>
+                                </div>
+                            <?php endif; ?>
+                        </form>
+                    <?php elseif ($vIsTld): ?>
+                        <!-- OPERASIONAL PO VISILAB: BARANG TLD & TLD SOCA MATA -->
+                        <form action="<?= base_url('po_system/update_operasional_visilab') ?>" method="post" enctype="multipart/form-data" class="p-3 rounded border" style="background: #faf5ff; border-color: #e9d5ff !important;">
+                            <input type="hidden" name="id_po" value="<?= $id_encrypt ?>">
+                            <input type="hidden" name="ops_section" value="tld">
+                            <input type="hidden" name="notif_event" id="inpTldNotifEvent" value="">
+                            <div class="d-flex justify-content-between align-items-center flex-wrap mb-2" style="gap: 6px;">
+                                <div class="font-weight-bold" style="color: #5b21b6; font-size: 0.9rem;">
+                                    <i class="fas fa-radiation mr-1"></i> Checklist Operasional <?= $vJenisCur === 'tld_soca' ? 'TLD Soca Mata' : 'TLD' ?>
+                                </div>
+                                <div>
+                                    <?php if (($vDanaOk || $vCustTipe === 'rsud') && $vKtpSt === 'diterima'): ?>
+                                        <span class="badge badge-success px-2 py-1"><i class="fas fa-check-circle mr-1"></i>Dana/Adm &amp; KTP User Lengkap — Siap Diproses</span>
+                                    <?php else: ?>
+                                        <span class="badge badge-warning text-dark px-2 py-1"><i class="fas fa-info-circle mr-1"></i>Syarat TLD: <?= $vDanaOk ? 'Dana OK' : ($vCustTipe === 'rsud' ? 'RSUD' : 'Tunggu Dana Finance') ?> &bull; KTP User: <?= strtoupper($vKtpSt) ?></span>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+
+                            <div class="row">
+                                <!-- 1. KTP User -->
+                                <div class="col-md-4 form-group mb-2">
+                                    <label class="small font-weight-bold mb-1">1. KTP User TLD (Marketing / CRO)</label>
+                                    <select name="ktp_status" class="form-control form-control-sm mb-1" <?= empty($can_update_visilab_ops) ? 'disabled' : '' ?>>
+                                        <option value="belum" <?= ($vKtpSt === 'belum') ? 'selected' : '' ?>>Belum Diminta</option>
+                                        <option value="diminta" <?= ($vKtpSt === 'diminta') ? 'selected' : '' ?>>Sudah Diminta</option>
+                                        <option value="diterima" <?= ($vKtpSt === 'diterima') ? 'selected' : '' ?>>Sudah Diterima</option>
+                                    </select>
+                                    <?php if (!empty($can_update_visilab_ops)): ?>
+                                        <input type="file" name="file_ktp_tld" class="form-control-file small mb-1" accept=".pdf,.jpg,.jpeg,.png,.webp">
+                                        <input type="url" name="ktp_link" class="form-control form-control-sm" placeholder="Atau link KTP..." value="<?= htmlspecialchars($visilab_ops['ktp_link'] ?? '') ?>">
+                                    <?php endif; ?>
+                                    <?php if (!empty($visilab_ops['ktp_link'])): ?>
+                                        <a href="<?= htmlspecialchars($visilab_ops['ktp_link']) ?>" target="_blank" class="small font-weight-bold text-primary d-inline-block mt-1"><i class="fas fa-id-card mr-1"></i>Lihat KTP User</a>
+                                    <?php endif; ?>
+                                </div>
+
+                                <!-- 2. Pindah Stok Warehouse -->
+                                <div class="col-md-4 form-group mb-2">
+                                    <label class="small font-weight-bold mb-1">2. Pindah Stok TLD ke Stok Customer (WH)</label>
+                                    <div class="p-2 bg-white rounded border">
+                                        <label class="small mb-1 font-weight-bold d-block">
+                                            <input type="checkbox" name="wh_pindah_stok" value="1" class="mr-1" <?= !empty($visilab_ops['wh_pindah_stok']) ? 'checked' : '' ?> <?= empty($can_update_visilab_ops) ? 'disabled' : '' ?>>
+                                            Stok TLD sudah dipindahkan ke stok customer
+                                        </label>
+                                        <?php if (!empty($visilab_ops['wh_pindah_stok_by'])): ?>
+                                            <small class="text-muted d-block">Oleh: <?= htmlspecialchars($visilab_ops['wh_pindah_stok_by']) ?> (<?= !empty($visilab_ops['wh_pindah_stok_at']) ? date('d/m/y H:i', strtotime($visilab_ops['wh_pindah_stok_at'])) : '' ?>)</small>
+                                        <?php endif; ?>
+                                        <?php if (!empty($can_admin_visilab) || !empty($can_cro)): ?>
+                                            <button type="submit" class="btn btn-xs btn-outline-primary mt-1 font-weight-bold" onclick="document.getElementById('inpTldNotifEvent').value='instruksi_stok_tld';">
+                                                <i class="fas fa-bullhorn mr-1"></i> Instruksikan Warehouse (WA Grup)
+                                            </button>
+                                        <?php endif; ?>
+                                    </div>
+                                </div>
+
+                                <!-- 3. Surat Permohonan Zero Check -->
+                                <div class="col-md-4 form-group mb-2">
+                                    <label class="small font-weight-bold mb-1">3. Surat Permohonan Zero Check (Admin Visilab)</label>
+                                    <?php if (!empty($can_update_visilab_ops)): ?>
+                                        <input type="file" name="file_zero_check" class="form-control-file small mb-1" accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx">
+                                        <input type="url" name="zero_check_link" class="form-control form-control-sm mb-1" placeholder="Atau link Surat Zero Check..." value="<?= htmlspecialchars($visilab_ops['zero_check_link'] ?? '') ?>">
+                                    <?php endif; ?>
+                                    <?php if (!empty($visilab_ops['zero_check_link'])): ?>
+                                        <a href="<?= htmlspecialchars($visilab_ops['zero_check_link']) ?>" target="_blank" class="small font-weight-bold text-info d-inline-block mr-2"><i class="fas fa-file-pdf mr-1"></i>Buka Surat Zero Check</a>
+                                    <?php endif; ?>
+                                    <?php if (!empty($visilab_ops['zero_check_sent_at'])): ?>
+                                        <small class="text-success d-block"><i class="fas fa-check mr-1"></i>Terkirim ke grup (<?= date('d/m/y H:i', strtotime($visilab_ops['zero_check_sent_at'])) ?>)</small>
+                                    <?php endif; ?>
+                                    <?php if (!empty($can_admin_visilab) || !empty($can_cro)): ?>
+                                        <button type="submit" class="btn btn-xs text-white font-weight-bold mt-1" style="background: #6d28d9;" onclick="document.getElementById('inpTldNotifEvent').value='zero_check';">
+                                            <i class="fas fa-paper-plane mr-1"></i> Simpan &amp; Kirim Zero Check ke Grup
+                                        </button>
+                                    <?php endif; ?>
+                                </div>
+                            </div>
+
+                            <?php if ($vJenisCur === 'tld_soca'): ?>
+                                <!-- 4. Khusus TLD Soca Mata -->
+                                <div class="mt-2 pt-2 border-top">
+                                    <div class="small font-weight-bold mb-2" style="color: #5b21b6;"><i class="fas fa-sync-alt mr-1"></i> Alur Khusus TLD Soca Mata (WH Ajukan PO TLD ➔ Finance ➔ Admin ➔ Pemesanan Nuklindo)</div>
+                                    <div class="row">
+                                        <div class="col-md-4 form-group mb-2">
+                                            <label class="small font-weight-bold mb-1">A. PO TLD oleh Warehouse</label>
+                                            <select name="soca_po_tld_status" class="form-control form-control-sm mb-1" <?= empty($can_update_visilab_ops) ? 'disabled' : '' ?>>
+                                                <option value="belum" <?= (($visilab_ops['soca_po_tld_status'] ?? '') === 'belum') ? 'selected' : '' ?>>Belum Diajukan</option>
+                                                <option value="diajukan" <?= (($visilab_ops['soca_po_tld_status'] ?? '') === 'diajukan') ? 'selected' : '' ?>>Sudah Diajukan WH</option>
+                                                <option value="selesai" <?= (($visilab_ops['soca_po_tld_status'] ?? '') === 'selesai') ? 'selected' : '' ?>>PO Selesai</option>
+                                            </select>
+                                            <input type="text" name="soca_po_tld_no" class="form-control form-control-sm" placeholder="No. PO TLD / Link..." value="<?= htmlspecialchars($visilab_ops['soca_po_tld_no'] ?? '') ?>" <?= empty($can_update_visilab_ops) ? 'readonly' : '' ?>>
+                                        </div>
+                                        <div class="col-md-4 form-group mb-2">
+                                            <label class="small font-weight-bold mb-1">B. Proses Finance &amp; Info ke Admin</label>
+                                            <select name="soca_finance_status" class="form-control form-control-sm" <?= empty($can_update_visilab_ops) ? 'disabled' : '' ?>>
+                                                <option value="belum" <?= (($visilab_ops['soca_finance_status'] ?? '') === 'belum') ? 'selected' : '' ?>>Menunggu Finance</option>
+                                                <option value="diproses" <?= (($visilab_ops['soca_finance_status'] ?? '') === 'diproses') ? 'selected' : '' ?>>Sedang Diproses Finance</option>
+                                                <option value="info_admin" <?= (($visilab_ops['soca_finance_status'] ?? '') === 'info_admin') ? 'selected' : '' ?>>Selesai — Info ke Admin Visilab (Notif)</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-md-4 form-group mb-2">
+                                            <label class="small font-weight-bold mb-1">C. Pemesanan ke Nuklindo (Admin Visilab)</label>
+                                            <select name="soca_nuklindo_status" class="form-control form-control-sm mb-1" <?= empty($can_update_visilab_ops) ? 'disabled' : '' ?>>
+                                                <option value="belum" <?= (($visilab_ops['soca_nuklindo_status'] ?? '') === 'belum') ? 'selected' : '' ?>>Belum Dipesan</option>
+                                                <option value="dipesan" <?= (($visilab_ops['soca_nuklindo_status'] ?? '') === 'dipesan') ? 'selected' : '' ?>>Sudah Dipesan ke Nuklindo</option>
+                                                <option value="selesai" <?= (($visilab_ops['soca_nuklindo_status'] ?? '') === 'selesai') ? 'selected' : '' ?>>TLD Selesai dari Nuklindo (Siap Kirim WH)</option>
+                                            </select>
+                                            <input type="text" name="soca_nuklindo_catatan" class="form-control form-control-sm" placeholder="No. order / estimasi Nuklindo..." value="<?= htmlspecialchars($visilab_ops['soca_nuklindo_catatan'] ?? '') ?>" <?= empty($can_update_visilab_ops) ? 'readonly' : '' ?>>
+                                        </div>
+                                    </div>
+                                </div>
+                            <?php endif; ?>
+
+                            <!-- 5. Kelengkapan Dokumen Kirim Warehouse -->
+                            <div class="mt-2 pt-2 border-top d-flex flex-wrap justify-content-between align-items-center" style="gap: 8px;">
+                                <div class="small">
+                                    <b>Kelengkapan Kirim WH ke Customer:</b>
+                                    <span class="badge <?= !empty($po->doc_acc_invoice) ? 'badge-success' : 'badge-light border text-muted' ?> ml-1">Invoice <?= !empty($po->doc_acc_invoice) ? '✓' : '—' ?></span>
+                                    <span class="badge <?= (!empty($po->doc_pajak_faktur) || !empty($po->pajak_link_approval_faktur)) ? 'badge-success' : 'badge-light border text-muted' ?> ml-1">Faktur Pajak <?= (!empty($po->doc_pajak_faktur) || !empty($po->pajak_link_approval_faktur)) ? '✓' : '—' ?></span>
+                                    <span class="badge <?= !empty($po->doc_acc_kwitansi) ? 'badge-success' : 'badge-light border text-muted' ?> ml-1">Kwitansi <?= !empty($po->doc_acc_kwitansi) ? '✓' : (!empty($visilab_ops['tld_kirim_kwitansi_diminta']) ? '(Diminta)' : '(Opsional)') ?></span>
+                                    <label class="ml-2 mb-0 small text-muted">
+                                        <input type="checkbox" name="tld_kirim_kwitansi_diminta" value="1" <?= !empty($visilab_ops['tld_kirim_kwitansi_diminta']) ? 'checked' : '' ?> <?= empty($can_update_visilab_ops) ? 'disabled' : '' ?>> Kwitansi diminta
+                                    </label>
+                                </div>
+                                <?php if (!empty($can_update_visilab_ops)): ?>
+                                    <div class="d-flex align-items-center" style="gap: 10px;">
+                                        <label class="small mb-0 font-weight-bold text-dark">
+                                            <input type="checkbox" name="kirim_notif_grup" value="1" class="mr-1"> Kirim update ke Grup
+                                        </label>
+                                        <button type="submit" class="btn btn-sm text-white font-weight-bold" style="background: #7c3aed;" onclick="document.getElementById('inpTldNotifEvent').value='';">
+                                            <i class="fas fa-save mr-1"></i> Simpan Progres TLD
+                                        </button>
+                                    </div>
+                                <?php endif; ?>
+                            </div>
+                        </form>
+                    <?php else: ?>
+                        <div class="small text-muted">
+                            <i class="fas fa-box mr-1 text-primary"></i>
+                            PO Barang Pure Visilab — setelah approval akhir Bu Mega (&amp; verifikasi dana Finance jika Cash/DP), notifikasi otomatis masuk ke <b>Grup Gudang</b> untuk pengiriman beserta Invoice, Faktur Pajak, dan Kwitansi.
+                        </div>
+                    <?php endif; ?>
+                </div>
+            </div>
+        <?php endif; ?>
 
         <!-- CARD 3B: NOTICE RELEASE PO (CRO -> WAREHOUSE) & PROGRES PENGIRIMAN CUSTOMER -->
         <?php
@@ -1330,15 +1737,18 @@
         <div class="card-modern">
             <div class="card-header-modern">
                 <h6><i class="fas fa-folder-plus"></i> 4. Dokumen Kelengkapan PO Diproses (Fulfillment Antar Divisi)</h6>
-                <span class="text-muted" style="font-size: 0.8rem;">Diisi oleh Accounting, Gudang, Pajak, dan CRO</span>
+                <span class="text-muted" style="font-size: 0.8rem;">Diisi oleh <?= $is_visilab_flow ? 'Admin Visilab, Gudang, Pajak (Pak Azhari), dan CRO' : 'Accounting, Gudang, Pajak, dan CRO' ?></span>
             </div>
             <div class="card-body p-4">
                 <div class="row">
-                    <!-- ACCOUNTING (ACC) -->
+                    <!-- ACCOUNTING (ACC) / ADMIN VISILAB -->
                     <div class="col-md-6 col-lg-3 mb-3">
                         <div class="doc-fulfillment-card <?= (!empty($po->doc_acc_invoice) || !empty($po->doc_acc_kwitansi)) ? 'filled' : '' ?>">
                             <div class="d-flex justify-content-between align-items-center mb-2">
-                                <span class="font-weight-bold text-dark"><i class="fas fa-calculator mr-1 text-primary"></i> Accounting (ACC)</span>
+                                <span class="font-weight-bold text-dark">
+                                    <i class="fas <?= $is_visilab_flow ? 'fa-flask' : 'fa-calculator' ?> mr-1" style="color: <?= $is_visilab_flow ? '#7c3aed' : '#2563eb' ?>;"></i>
+                                    <?= $is_visilab_flow ? 'Admin Visilab (Invoice)' : 'Accounting (ACC)' ?>
+                                </span>
                                 <?php if (!empty($po->doc_acc_invoice)): ?>
                                     <span class="badge badge-success"><i class="fas fa-check"></i> Terisi</span>
                                 <?php else: ?>
@@ -1352,7 +1762,7 @@
                             </div>
                             <?php if ($can_upload_doc): ?>
                                 <button type="button" class="btn btn-xs btn-outline-primary btn-block" data-toggle="modal" data-target="#modalDocAcc">
-                                    <i class="fas fa-edit mr-1"></i> Update Dokumen ACC
+                                    <i class="fas fa-edit mr-1"></i> <?= $is_visilab_flow ? 'Update Invoice Visilab' : 'Update Dokumen ACC' ?>
                                 </button>
                             <?php endif; ?>
                         </div>
@@ -1476,11 +1886,15 @@
 
                     <!-- CRO DIGITAL DELIVERY & BUKTI PEMBAYARAN -->
                     <div class="col-md-6 col-lg-3 mb-3">
-                        <div class="doc-fulfillment-card <?= (!empty($po->doc_cro_digital_delivery) || !empty($po->doc_cro_bukti_bayar)) ? 'filled' : '' ?>">
+                        <div class="doc-fulfillment-card <?= (!empty($po->doc_cro_digital_delivery) || !empty($is_payment_approved)) ? 'filled' : '' ?>">
                             <div class="d-flex justify-content-between align-items-center mb-2">
                                 <span class="font-weight-bold text-dark"><i class="fas fa-laptop-code mr-1 text-primary"></i> CRO &amp; Pembayaran</span>
-                                <?php if (!empty($po->doc_cro_bukti_bayar)): ?>
-                                    <span class="badge badge-success"><i class="fas fa-check-double"></i> Bayar OK</span>
+                                <?php if (!empty($is_payment_approved)): ?>
+                                    <span class="badge badge-success"><i class="fas fa-check-double"></i> Dana OK</span>
+                                <?php elseif (!empty($is_payment_pending_finance)): ?>
+                                    <span class="badge badge-warning text-dark"><i class="fas fa-hourglass-half"></i> Cek Finance</span>
+                                <?php elseif (strtolower(trim((string)($po->finance_bayar_status ?? ''))) === 'ditolak'): ?>
+                                    <span class="badge badge-danger"><i class="fas fa-times"></i> Ditolak Fin</span>
                                 <?php elseif (!empty($is_waiting_payment)): ?>
                                     <span class="badge badge-warning text-dark"><i class="fas fa-clock"></i> Tunggu Bayar</span>
                                 <?php elseif (!empty($po->doc_cro_digital_delivery)): ?>
@@ -1494,19 +1908,28 @@
                                     <div><b>Bukti Pembayaran (Cash/DP):</b></div>
                                     <div class="mt-1">
                                         <?php if (!empty($po->doc_cro_bukti_bayar)): ?>
-                                            <a href="<?= htmlspecialchars($po->doc_cro_bukti_bayar) ?>" target="_blank" class="btn btn-xs btn-success font-weight-bold">
+                                            <a href="<?= htmlspecialchars($po->doc_cro_bukti_bayar) ?>" target="_blank" class="btn btn-xs <?= !empty($is_payment_approved) ? 'btn-success' : 'btn-warning text-dark' ?> font-weight-bold">
                                                 <i class="fas fa-receipt mr-1"></i>Lihat Bukti Bayar
                                             </a>
                                             <?php if (!empty($po->cro_bukti_bayar_date)): ?>
                                                 <small class="d-block text-muted mt-1">
-                                                    <?= htmlspecialchars($po->nama_bukti_bayar ?? 'CRO') ?> (<?= date('d/m/y H:i', strtotime($po->cro_bukti_bayar_date)) ?>)
+                                                    Upload: <?= htmlspecialchars($po->nama_bukti_bayar ?? 'Staf') ?> (<?= date('d/m/y H:i', strtotime($po->cro_bukti_bayar_date)) ?>)
                                                 </small>
                                             <?php endif; ?>
                                             <?php if (!empty($po->cro_bukti_bayar_catatan)): ?>
                                                 <small class="d-block text-muted font-italic">"<?= htmlspecialchars($po->cro_bukti_bayar_catatan) ?>"</small>
                                             <?php endif; ?>
+                                            <div class="mt-1">
+                                                <?php if (!empty($is_payment_pending_finance)): ?>
+                                                    <span class="badge badge-warning text-dark">⏳ Menunggu Approval Pak Dirangga</span>
+                                                <?php elseif (!empty($is_payment_approved)): ?>
+                                                    <span class="badge badge-success">✓ Approved Finance<?= !empty($po->nama_finance_bayar) ? ' (' . htmlspecialchars($po->nama_finance_bayar) . ')' : '' ?></span>
+                                                <?php elseif (strtolower(trim((string)($po->finance_bayar_status ?? ''))) === 'ditolak'): ?>
+                                                    <span class="badge badge-danger">✕ Ditolak Finance: <?= htmlspecialchars($po->finance_bayar_catatan ?: '-') ?></span>
+                                                <?php endif; ?>
+                                            </div>
                                         <?php elseif (!empty($requires_payment)): ?>
-                                            <span class="badge badge-warning text-dark">Belum Diinput CRO</span>
+                                            <span class="badge badge-warning text-dark">Belum Diupload</span>
                                         <?php else: ?>
                                             <span class="text-muted">- (<?= htmlspecialchars($po->sistem_pembayaran ?: 'Non-DP') ?>)</span>
                                         <?php endif; ?>
@@ -1517,9 +1940,14 @@
                                     <?= !empty($po->doc_cro_digital_delivery) ? '<a href="'.htmlspecialchars($po->doc_cro_digital_delivery).'" target="_blank" class="btn btn-xs btn-info"><i class="fas fa-link mr-1"></i>Lihat Bukti Kirim</a>' : '<span class="text-muted">-</span>' ?>
                                 </div>
                             </div>
-                            <?php if ($can_cro && !$isRejectedPo): ?>
+                            <?php if (!empty($can_senior_finance) && !empty($po->doc_cro_bukti_bayar) && !$isRejectedPo): ?>
+                                <button type="button" class="btn btn-xs <?= !empty($is_payment_pending_finance) ? 'btn-success font-weight-bold' : 'btn-outline-success' ?> btn-block mb-1" data-toggle="modal" data-target="#modalFinanceBayar">
+                                    <i class="fas fa-check-double mr-1"></i> <?= !empty($is_payment_pending_finance) ? 'Approve Pembayaran (Finance)' : 'Update Verifikasi Finance' ?>
+                                </button>
+                            <?php endif; ?>
+                            <?php if (!empty($can_upload_bukti_bayar) && !$isRejectedPo): ?>
                                 <button type="button" class="btn btn-xs <?= !empty($is_waiting_payment) ? 'btn-warning text-dark font-weight-bold' : 'btn-outline-success' ?> btn-block mb-1" data-toggle="modal" data-target="#modalBuktiBayar">
-                                    <i class="fas fa-receipt mr-1"></i> <?= !empty($po->doc_cro_bukti_bayar) ? 'Update Bukti Pembayaran' : 'Input Bukti Pembayaran' ?>
+                                    <i class="fas fa-receipt mr-1"></i> <?= !empty($po->doc_cro_bukti_bayar) ? 'Update Bukti Pembayaran' : 'Upload Bukti Pembayaran' ?>
                                 </button>
                             <?php endif; ?>
                             <?php if ($can_upload_doc): ?>
@@ -1706,10 +2134,49 @@
                         </div>
                     <?php endif; ?>
 
+                    <div class="form-group p-2 px-3 rounded border" style="background: #f5f3ff; border-color: #ddd6fe !important;">
+                        <input type="hidden" name="is_proses_visilab" value="0">
+                        <label class="mb-0 d-flex align-items-center font-weight-bold" style="cursor: pointer; color: #5b21b6; font-size: 0.88rem;">
+                            <input type="checkbox" name="is_proses_visilab" value="1" class="mr-2" style="transform: scale(1.15);" <?= $is_visilab_flow ? 'checked' : '' ?>>
+                            <i class="fas fa-flask mr-1"></i> PO Diproses Visilab (Kirim Pemberitahuan ke Grup Visilab &amp; Alihkan ke Admin Visilab ➔ Pak Azhari ➔ Bu Mega)
+                        </label>
+                        <div class="row mt-2">
+                            <div class="col-md-4 mb-1">
+                                <label class="small font-weight-bold mb-1">Jenis PO Visilab</label>
+                                <?php $curVJenis = $po->visilab_jenis ?? ($visilab_jenis_effective ?? 'barang'); ?>
+                                <select name="visilab_jenis" class="form-control form-control-sm">
+                                    <option value="jasa" <?= ($curVJenis === 'jasa') ? 'selected' : '' ?>>Jasa (Kalibrasi / UKES / UPAR)</option>
+                                    <option value="barang" <?= ($curVJenis === 'barang') ? 'selected' : '' ?>>Barang Pure Visilab</option>
+                                    <option value="tld" <?= ($curVJenis === 'tld') ? 'selected' : '' ?>>Barang — TLD (Wajib Cash Swasta)</option>
+                                    <option value="tld_soca" <?= ($curVJenis === 'tld_soca') ? 'selected' : '' ?>>Barang — TLD Soca Mata</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4 mb-1">
+                                <label class="small font-weight-bold mb-1">Kategori Customer</label>
+                                <select name="customer_tipe" class="form-control form-control-sm">
+                                    <option value="">-- Pilih --</option>
+                                    <option value="swasta" <?= (($visilab_ops['customer_tipe'] ?? '') === 'swasta') ? 'selected' : '' ?>>Swasta (Cash / PI Dulu)</option>
+                                    <option value="rsud" <?= (($visilab_ops['customer_tipe'] ?? '') === 'rsud') ? 'selected' : '' ?>>RSUD / Pemerintah (Bisa Tempo + SP)</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4 mb-1">
+                                <label class="small font-weight-bold mb-1">Kelengkapan SP (RSUD)</label>
+                                <select name="sp_status" class="form-control form-control-sm">
+                                    <option value="belum" <?= (($visilab_ops['sp_status'] ?? '') === 'belum') ? 'selected' : '' ?>>Belum / Tidak Ada</option>
+                                    <option value="ecatalog" <?= (($visilab_ops['sp_status'] ?? '') === 'ecatalog') ? 'selected' : '' ?>>SP e-Catalog Lengkap</option>
+                                    <option value="manual_ttd" <?= (($visilab_ops['sp_status'] ?? '') === 'manual_ttd') ? 'selected' : '' ?>>SP Manual Cap TTD Direktur</option>
+                                </select>
+                            </div>
+                        </div>
+                        <small class="d-block text-muted mt-1">
+                            <?= !empty($has_visilab_item_hint) ? '<b style="color:#6d28d9;">Info: Terdeteksi item terkait Visilab.</b> ' : '' ?>Centang jika dialihkan ke Visilab; biarkan tidak dicentang jika barang campuran (package bundling VYM) tetap diproses melalui alur reguler (Accounting ➔ Pajak ➔ GM).
+                        </small>
+                    </div>
+
                     <div class="form-group">
                         <label class="font-weight-bold">Keputusan Approval CRO</label>
                         <select name="cro_status" id="cro_status" class="form-control" required>
-                            <option value="sesuai" id="opt_cro_sesuai" <?= (($po->cro_status ?? '') === 'sesuai') ? 'selected' : '' ?>>Disetujui / Sesuai (Lanjut ke Accounting)</option>
+                            <option value="sesuai" id="opt_cro_sesuai" <?= (($po->cro_status ?? '') === 'sesuai') ? 'selected' : '' ?>>Disetujui / Sesuai (Lanjut ke <?= $is_visilab_flow ? 'Admin Visilab' : 'Accounting / Admin Visilab' ?>)</option>
                             <option value="hold_pending" id="opt_cro_hold_pending" <?= (($po->cro_status ?? '') === 'hold_pending') ? 'selected' : '' ?>>HOLD PENDING (Dokumen Marketing Belum Lengkap — Timer Dijeda)</option>
                             <option value="revisi" <?= (($po->cro_status ?? '') === 'revisi') ? 'selected' : '' ?>>Perlu Revisi (Kembalikan ke Marketing)</option>
                             <option value="hold_indent" id="opt_cro_hold" <?= (($po->cro_status ?? '') === 'hold_indent') ? 'selected' : '' ?>>HOLD / INDENT (Stok Belum Tersedia)</option>
@@ -1746,7 +2213,7 @@
                     <div class="alert alert-info py-2 px-3 small mb-3" style="border-left: 4px solid #0284c7;">
                         <i class="fas fa-info-circle mr-1"></i>
                         Sistem Pembayaran PO: <b><?= htmlspecialchars($po->sistem_pembayaran ?: 'Cash / DP') ?></b>.<br>
-                        Setelah Bukti Pembayaran disimpan, status PO otomatis berubah menjadi <b>"PO dapat di proses seluruhnya"</b> dan notifikasi WA akan dikirim ke grup terkait.
+                        Setelah Bukti Pembayaran diupload, notifikasi otomatis dikirim ke <b>Pak Dirangga (Senior Finance)</b> untuk verifikasi &amp; approval bahwa pembayaran sudah masuk ke perusahaan.
                     </div>
                     <div class="form-group">
                         <label class="font-weight-bold">Upload File Bukti Pembayaran (PDF / JPG / PNG, maks 10MB)</label>
@@ -1773,24 +2240,212 @@
     </div>
 </div>
 
-<!-- ==================== MODAL APPROVAL ACCOUNTING ==================== -->
+<!-- ==================== MODAL PEMBERITAHUAN PROSES KE GRUP VISILAB (CRO) ==================== -->
+<?php
+    $cro_vis_after_revisi = ($po->status === 'revisi' && ($po->cro_status ?? '') === 'revisi');
+    $cro_vis_wait_h       = isset($cro_active_wait_hours) ? (float)$cro_active_wait_hours : (function_exists('getApprovalWaitWorkingHours') ? getApprovalWaitWorkingHours($po->created_at ?? $po->tanggal_po) : 0.0);
+    $cro_vis_need_late    = (($po->cro_status ?? '') !== 'sesuai' && !$cro_vis_after_revisi && $cro_vis_wait_h > 2.0);
+?>
+<div class="modal fade" id="modalKirimVisilab" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content">
+            <form action="<?= base_url('po_system/alihkan_ke_visilab') ?>" method="post">
+                <input type="hidden" name="id_po" value="<?= $id_encrypt ?>">
+                <input type="hidden" name="aksi" value="aktifkan">
+                <div class="modal-header" style="background: #f5f3ff; border-bottom: 1px solid #ddd6fe;">
+                    <h5 class="modal-title font-weight-bold" style="color: #5b21b6;">
+                        <i class="fas fa-bell mr-2"></i>Pemberitahuan Proses PO ke Grup Visilab
+                    </h5>
+                    <button type="button" class="close" data-dismiss="modal">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert py-2 px-3 small mb-3" style="background: #f5f3ff; border-left: 4px solid #7c3aed; color: #4c1d95;">
+                        <b>Alur Proses PO Visilab yang akan aktif:</b><br>
+                        1. <b>CRO</b> kirim pemberitahuan ke <b>Grup Visilab &amp; Marketing</b><br>
+                        2. <b>Admin Visilab</b>: Terbitkan <b>PI</b> (untuk Swasta/Cash) ➔ setelah dana di-approve <b>Pak Dirangga (Finance)</b>, update <b>Invoice Final</b><br>
+                        3. <b>Pak Azhari</b>: Verifikasi &amp; penerbitan <b>Faktur Pajak</b><br>
+                        4. <b>Manager Visilab (Bu Mega)</b>: Approval Akhir ➔ jika Barang/TLD siap diproses masuk ke <b>Grup Gudang</b>
+                    </div>
+
+                    <?php $curVJenisModal = $po->visilab_jenis ?? ($visilab_jenis_effective ?? 'barang'); ?>
+                    <div class="form-group">
+                        <label class="font-weight-bold">Jenis PO Unit Visilab <span class="text-danger">*</span></label>
+                        <select name="visilab_jenis" class="form-control" required>
+                            <option value="jasa" <?= ($curVJenisModal === 'jasa') ? 'selected' : '' ?>>Jasa (Kalibrasi / UKES / UPAR — Form &amp; Jadwal Teknis)</option>
+                            <option value="barang" <?= ($curVJenisModal === 'barang') ? 'selected' : '' ?>>Barang Pure Visilab (Masuk Grup Gudang saat Siap Diproses)</option>
+                            <option value="tld" <?= ($curVJenisModal === 'tld') ? 'selected' : '' ?>>Barang — TLD (KTP User, Pindah Stok WH, Surat Zero Check)</option>
+                            <option value="tld_soca" <?= ($curVJenisModal === 'tld_soca') ? 'selected' : '' ?>>Barang — TLD Soca Mata (+ PO TLD WH ➔ Finance ➔ Nuklindo)</option>
+                        </select>
+                    </div>
+
+                    <div class="row">
+                        <div class="col-md-6 form-group">
+                            <label class="font-weight-bold">Kategori Customer</label>
+                            <select name="customer_tipe" class="form-control form-control-sm">
+                                <option value="">-- Pilih --</option>
+                                <option value="swasta" <?= (($visilab_ops['customer_tipe'] ?? '') === 'swasta') ? 'selected' : '' ?>>Swasta (Wajib Cash via PI)</option>
+                                <option value="rsud" <?= (($visilab_ops['customer_tipe'] ?? '') === 'rsud') ? 'selected' : '' ?>>RSUD / Pemerintah (Bisa Tempo + SP)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6 form-group">
+                            <label class="font-weight-bold">Kelengkapan SP (Jika RSUD)</label>
+                            <select name="sp_status" class="form-control form-control-sm">
+                                <option value="belum" <?= (($visilab_ops['sp_status'] ?? '') === 'belum') ? 'selected' : '' ?>>Belum / Tidak Ada</option>
+                                <option value="ecatalog" <?= (($visilab_ops['sp_status'] ?? '') === 'ecatalog') ? 'selected' : '' ?>>SP e-Catalog Lengkap</option>
+                                <option value="manual_ttd" <?= (($visilab_ops['sp_status'] ?? '') === 'manual_ttd') ? 'selected' : '' ?>>SP Manual Cap TTD Direktur</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <?php if (($po->cro_status ?? '') !== 'sesuai'): ?>
+                        <div class="form-group">
+                            <label class="font-weight-bold">Status Stok Barang (Cek CRO)</label>
+                            <select name="cro_cek_stok" class="form-control">
+                                <option value="STOK READY WAREHOUSE" <?= ($po->cro_cek_stok !== 'PROSES SEBAGIAN') ? 'selected' : '' ?>>STOK READY WAREHOUSE (Proses Seluruhnya)</option>
+                                <option value="PROSES SEBAGIAN" <?= ($po->cro_cek_stok === 'PROSES SEBAGIAN') ? 'selected' : '' ?>>PROSES SEBAGIAN (Ada Barang Indent)</option>
+                            </select>
+                            <small class="text-muted">Tahap CRO otomatis ditandai <b>Sesuai</b> agar Admin Visilab bisa langsung memproses administrasi &amp; Invoice.</small>
+                        </div>
+                    <?php endif; ?>
+
+                    <div class="form-group">
+                        <label class="font-weight-bold">Catatan CRO untuk Grup Visilab (Opsional)</label>
+                        <textarea name="cro_catatan" class="form-control" rows="2" placeholder="Contoh: Barang unit Visilab sudah dicek, mohon Admin Visilab proses administrasi & invoice..."><?= htmlspecialchars($po->cro_catatan ?? '') ?></textarea>
+                    </div>
+
+                    <?php if ($cro_vis_need_late): ?>
+                        <div class="alert alert-danger py-2 px-3 small font-weight-bold mb-2">
+                            <i class="fas fa-exclamation-triangle mr-1"></i> Waktu respon CRO telah berjalan <u><?= number_format($cro_vis_wait_h, 2) ?> jam kerja</u> (&gt;2 jam). Wajib isi alasan keterlambatan.
+                        </div>
+                        <div class="form-group mb-0">
+                            <label class="font-weight-bold text-danger">Alasan Keterlambatan CRO <span class="text-danger">*</span></label>
+                            <textarea name="cro_alasan_terlambat" class="form-control border-danger" rows="2" required placeholder="Alasan keterlambatan respon CRO..."><?= htmlspecialchars($po->cro_alasan_terlambat ?? '') ?></textarea>
+                        </div>
+                    <?php endif; ?>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn text-white font-weight-bold shadow-sm" style="background: #7c3aed;">
+                        <i class="fas fa-paper-plane mr-1"></i> Kirim Pemberitahuan ke Grup Visilab
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== MODAL TERBITKAN PROFORMA INVOICE (PI) ==================== -->
+<div class="modal fade" id="modalPi" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content">
+            <form action="<?= base_url('po_system/simpan_pi') ?>" method="post" enctype="multipart/form-data">
+                <input type="hidden" name="id_po" value="<?= $id_encrypt ?>">
+                <div class="modal-header" style="background: #f0f9ff; border-bottom: 1px solid #bae6fd;">
+                    <h5 class="modal-title font-weight-bold text-primary">
+                        <i class="fas fa-file-alt mr-2"></i>Terbitkan Proforma Invoice (PI)
+                    </h5>
+                    <button type="button" class="close" data-dismiss="modal">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-info py-2 px-3 small mb-3">
+                        <i class="fas fa-info-circle mr-1"></i>
+                        Upload / masukkan link <b>Proforma Invoice (PI)</b> untuk dikirim ke customer (khusus pembayaran Cash / DP). Notifikasi WA akan otomatis dikirim ke grup terkait.
+                    </div>
+                    <div class="form-group">
+                        <label class="font-weight-bold">Upload File PI (PDF / Gambar / Excel, maks 10MB)</label>
+                        <input type="file" name="file_pi" class="form-control-file border rounded p-2" accept=".pdf,.jpg,.jpeg,.png,.webp,.xls,.xlsx,.doc,.docx">
+                    </div>
+                    <div class="form-group">
+                        <label class="font-weight-bold">Atau Link Google Drive Proforma Invoice (PI)</label>
+                        <input type="url" name="doc_visilab_pi" class="form-control" placeholder="https://drive.google.com/..." value="<?= htmlspecialchars($po->doc_visilab_pi ?? '') ?>">
+                    </div>
+                    <div class="form-group mb-0">
+                        <label class="font-weight-bold">Catatan PI (Opsional)</label>
+                        <textarea name="pi_catatan" class="form-control" rows="2" placeholder="Contoh: PI No. 012/PI-VISILAB/XII/2026 sudah siap dikirim ke customer..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-primary font-weight-bold">
+                        <i class="fas fa-paper-plane mr-1"></i> Simpan PI &amp; Kirim Notifikasi Grup
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== MODAL APPROVAL BUKTI PEMBAYARAN (SENIOR FINANCE / PAK DIRANGGA) ==================== -->
+<div class="modal fade" id="modalFinanceBayar" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content">
+            <form action="<?= base_url('po_system/verifikasi_bukti_bayar_finance') ?>" method="post">
+                <input type="hidden" name="id_po" value="<?= $id_encrypt ?>">
+                <div class="modal-header" style="background: #f0fdf4; border-bottom: 1px solid #bbf7d0;">
+                    <h5 class="modal-title font-weight-bold text-success">
+                        <i class="fas fa-check-double mr-2"></i>Approval Bukti Pembayaran (Senior Finance)
+                    </h5>
+                    <button type="button" class="close" data-dismiss="modal">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div class="p-3 mb-3 rounded border bg-light small">
+                        <div><b>No. PO:</b> <?= htmlspecialchars($po->no_po) ?> &bull; <b>Total:</b> <?= $fmtRp($po->nominal_total_akhir ?: $po->nominal_po) ?></div>
+                        <div><b>Sistem Pembayaran:</b> <?= htmlspecialchars($po->sistem_pembayaran ?: '-') ?></div>
+                        <?php if (!empty($po->doc_cro_bukti_bayar)): ?>
+                            <div class="mt-2">
+                                <a href="<?= htmlspecialchars($po->doc_cro_bukti_bayar) ?>" target="_blank" class="btn btn-sm btn-outline-primary font-weight-bold">
+                                    <i class="fas fa-external-link-alt mr-1"></i> Buka &amp; Periksa Bukti Pembayaran
+                                </a>
+                            </div>
+                        <?php endif; ?>
+                        <?php if (!empty($po->cro_bukti_bayar_catatan)): ?>
+                            <div class="mt-2 text-muted font-italic">Catatan pengupload: "<?= htmlspecialchars($po->cro_bukti_bayar_catatan) ?>"</div>
+                        <?php endif; ?>
+                    </div>
+                    <div class="form-group">
+                        <label class="font-weight-bold">Keputusan Verifikasi Finance (Pak Dirangga) <span class="text-danger">*</span></label>
+                        <select name="finance_bayar_status" class="form-control" required>
+                            <option value="disetujui" <?= (strtolower($po->finance_bayar_status ?? '') === 'disetujui') ? 'selected' : '' ?>>DISETUJUI — Dana Sudah Masuk ke Perusahaan &amp; Sesuai</option>
+                            <option value="ditolak" <?= (strtolower($po->finance_bayar_status ?? '') === 'ditolak') ? 'selected' : '' ?>>DITOLAK — Dana Belum Masuk / Nominal Tidak Sesuai</option>
+                        </select>
+                    </div>
+                    <div class="form-group mb-0">
+                        <label class="font-weight-bold">Catatan Finance (Wajib jika Ditolak)</label>
+                        <textarea name="finance_bayar_catatan" class="form-control" rows="2" placeholder="Contoh: Dana masuk ke rekening BCA tgl ... sebesar Rp ..."><?= htmlspecialchars($po->finance_bayar_catatan ?? '') ?></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-success font-weight-bold">
+                        <i class="fas fa-check-circle mr-1"></i> Simpan Approval Pembayaran
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== MODAL APPROVAL ACCOUNTING / ADMIN VISILAB ==================== -->
 <div class="modal fade" id="modalAcc" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" role="document">
         <div class="modal-content">
-            <form action="<?= base_url('po_system/verifikasi_acc') ?>" method="post">
+            <form action="<?= base_url('po_system/verifikasi_acc') ?>" method="post" enctype="multipart/form-data">
                 <input type="hidden" name="id_po" value="<?= $id_encrypt ?>">
-                <div class="modal-header">
-                    <h5 class="modal-title font-weight-bold"><i class="fas fa-calculator text-primary mr-2"></i>Verifikasi Tahap 2: Approval Accounting</h5>
+                <div class="modal-header" <?= $is_visilab_flow ? 'style="background:#f5f3ff; border-bottom:1px solid #ddd6fe;"' : '' ?>>
+                    <h5 class="modal-title font-weight-bold" <?= $is_visilab_flow ? 'style="color:#5b21b6;"' : '' ?>>
+                        <i class="fas <?= $is_visilab_flow ? 'fa-flask' : 'fa-calculator text-primary' ?> mr-2"></i>
+                        <?= $is_visilab_flow ? 'Tahap 2: Admin Visilab (Cek Administrasi & Invoice)' : 'Verifikasi Tahap 2: Approval Accounting' ?>
+                    </h5>
                     <button type="button" class="close" data-dismiss="modal">&times;</button>
                 </div>
                 <div class="modal-body">
                     <?php if ($hasSyaratFaktur): ?>
                         <div class="alert alert-warning py-2 px-3 small font-weight-bold mb-3" style="border-left: 4px solid #f59e0b; background: #fffbeb; color: #92400e;">
-                            <i class="fas fa-exclamation-triangle mr-1"></i> <b>PERHATIAN ACCOUNTING:</b> Customer mensyaratkan <u>Faktur Pajak sebagai Syarat Pembayaran</u>! Pastikan dokumen penagihan menyertakan faktur pajak.
+                            <i class="fas fa-exclamation-triangle mr-1"></i> <b>PERHATIAN <?= $is_visilab_flow ? 'ADMIN VISILAB' : 'ACCOUNTING' ?>:</b> Customer mensyaratkan <u>Faktur Pajak sebagai Syarat Pembayaran</u>! Pastikan dokumen penagihan menyertakan faktur pajak.
                         </div>
                     <?php endif; ?>
                     <div class="form-group">
-                        <label class="font-weight-bold">1. Cek Kesesuaian Harga</label>
+                        <label class="font-weight-bold">1. <?= $is_visilab_flow ? 'Cek Kelengkapan Administrasi & Kesesuaian Harga' : 'Cek Kesesuaian Harga' ?></label>
                         <select name="acc_cek_harga" class="form-control" required>
                             <option value="SUDAH SESUAI" <?= ($po->acc_cek_harga === 'SUDAH SESUAI') ? 'selected' : '' ?>>SUDAH SESUAI</option>
                             <option value="TIDAK" <?= ($po->acc_cek_harga === 'TIDAK') ? 'selected' : '' ?>>TIDAK SESUAI</option>
@@ -1810,9 +2465,26 @@
                             <option value="TIDAK" <?= ($po->acc_sistem_pembayaran === 'TIDAK') ? 'selected' : '' ?>>TIDAK SESUAI</option>
                         </select>
                     </div>
+                    <?php if ($is_visilab_flow): ?>
+                        <div class="p-3 mb-3 rounded border" style="background: #f5f3ff; border-color: #ddd6fe !important;">
+                            <div class="font-weight-bold small mb-2" style="color: #5b21b6;"><i class="fas fa-file-invoice mr-1"></i> Dokumen Invoice (Admin Visilab)</div>
+                            <div class="form-group mb-2">
+                                <label class="small font-weight-bold mb-1">Upload File Invoice (PDF / Gambar / Excel, maks 10MB)</label>
+                                <input type="file" name="file_invoice_visilab" class="form-control-file border rounded p-1 bg-white" accept=".pdf,.jpg,.jpeg,.png,.webp,.xls,.xlsx,.doc,.docx">
+                            </div>
+                            <div class="form-group mb-2">
+                                <label class="small font-weight-bold mb-1">Atau Link Google Drive Invoice</label>
+                                <input type="url" name="doc_acc_invoice" class="form-control form-control-sm" placeholder="https://drive.google.com/..." value="<?= htmlspecialchars($po->doc_acc_invoice ?? '') ?>">
+                            </div>
+                            <div class="form-group mb-0">
+                                <label class="small font-weight-bold mb-1">Link Kwitansi (Opsional)</label>
+                                <input type="url" name="doc_acc_kwitansi" class="form-control form-control-sm" placeholder="https://drive.google.com/..." value="<?= htmlspecialchars($po->doc_acc_kwitansi ?? '') ?>">
+                            </div>
+                        </div>
+                    <?php endif; ?>
                     <div class="form-group">
-                        <label class="font-weight-bold">Catatan Accounting</label>
-                        <textarea name="acc_catatan" class="form-control" rows="2" placeholder="Catatan harga/termin..."><?= htmlspecialchars($po->acc_catatan ?? '') ?></textarea>
+                        <label class="font-weight-bold"><?= $is_visilab_flow ? 'Catatan Admin Visilab' : 'Catatan Accounting' ?></label>
+                        <textarea name="acc_catatan" class="form-control" rows="2" placeholder="<?= $is_visilab_flow ? 'Catatan administrasi / nomor invoice...' : 'Catatan harga/termin...' ?>"><?= htmlspecialchars($po->acc_catatan ?? '') ?></textarea>
                     </div>
 
                     <?php
@@ -1831,15 +2503,15 @@
                         </div>
                         <div class="form-group">
                             <label class="font-weight-bold text-danger">Alasan Keterlambatan Approval (>2 Jam Kerja) <span class="text-danger">*</span></label>
-                            <textarea name="acc_alasan_terlambat" class="form-control border-danger" rows="2" required placeholder="Contoh: Menunggu konfirmasi plafon kredit pelanggan dari bank..."><?= htmlspecialchars($po->acc_alasan_terlambat ?? '') ?></textarea>
+                            <textarea name="acc_alasan_terlambat" class="form-control border-danger" rows="2" required placeholder="Contoh: Menunggu konfirmasi administrasi / penerbitan invoice..."><?= htmlspecialchars($po->acc_alasan_terlambat ?? '') ?></textarea>
                             <small class="text-muted"><i class="fas fa-info-circle mr-1"></i>Alasan wajib diisi untuk transparansi SLA dan audit pimpinan.</small>
                         </div>
                     <?php endif; ?>
 
                     <div class="form-group">
-                        <label class="font-weight-bold">Keputusan Accounting</label>
+                        <label class="font-weight-bold">Keputusan <?= $is_visilab_flow ? 'Admin Visilab' : 'Accounting' ?></label>
                         <select name="acc_status" class="form-control" required>
-                            <option value="sesuai" <?= (($po->acc_status ?? '') === 'sesuai') ? 'selected' : '' ?>>Disetujui / Sesuai (Lanjut ke Pajak)</option>
+                            <option value="sesuai" <?= (($po->acc_status ?? '') === 'sesuai') ? 'selected' : '' ?>>Disetujui / Sesuai (Lanjut ke Pajak<?= $is_visilab_flow ? ' — Pak Azhari' : '' ?>)</option>
                             <option value="revisi" <?= (($po->acc_status ?? '') === 'revisi') ? 'selected' : '' ?>>Perlu Revisi</option>
                             <option value="ditolak" <?= (($po->acc_status ?? '') === 'ditolak') ? 'selected' : '' ?>>Ditolak</option>
                         </select>
@@ -1847,7 +2519,9 @@
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-dismiss="modal">Tutup</button>
-                    <button type="submit" class="btn btn-primary font-weight-bold">Simpan Verifikasi Accounting</button>
+                    <button type="submit" class="btn <?= $is_visilab_flow ? 'text-white' : 'btn-primary' ?> font-weight-bold" <?= $is_visilab_flow ? 'style="background:#7c3aed;"' : '' ?>>
+                        <?= $is_visilab_flow ? 'Simpan Cek Adm & Invoice Visilab' : 'Simpan Verifikasi Accounting' ?>
+                    </button>
                 </div>
             </form>
         </div>
@@ -1858,10 +2532,10 @@
 <div class="modal fade" id="modalPajak" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" role="document">
         <div class="modal-content">
-            <form action="<?= base_url('po_system/verifikasi_pajak') ?>" method="post">
+            <form action="<?= base_url('po_system/verifikasi_pajak') ?>" method="post" enctype="multipart/form-data">
                 <input type="hidden" name="id_po" value="<?= $id_encrypt ?>">
                 <div class="modal-header">
-                    <h5 class="modal-title font-weight-bold"><i class="fas fa-receipt text-primary mr-2"></i>Verifikasi Tahap 3: Approval Pajak (Tax)</h5>
+                    <h5 class="modal-title font-weight-bold"><i class="fas fa-receipt text-primary mr-2"></i><?= $is_visilab_flow ? 'Tahap 3: Faktur Pajak — Pak Azhari' : 'Verifikasi Tahap 3: Approval Pajak (Tax)' ?></h5>
                     <button type="button" class="close" data-dismiss="modal">&times;</button>
                 </div>
                 <div class="modal-body">
@@ -1889,7 +2563,11 @@
                         </select>
                     </div>
                     <div class="form-group">
-                        <label class="font-weight-bold">Link Approval Faktur Pajak</label>
+                        <label class="font-weight-bold">Upload File Faktur Pajak (Opsional — PDF / Gambar)</label>
+                        <input type="file" name="file_faktur_pajak" class="form-control-file border rounded p-1" accept=".pdf,.jpg,.jpeg,.png,.webp">
+                    </div>
+                    <div class="form-group">
+                        <label class="font-weight-bold">Atau Link Approval Faktur Pajak</label>
                         <input type="url" name="pajak_link_approval_faktur" class="form-control" placeholder="https://drive.google.com/..." value="<?= htmlspecialchars($po->pajak_link_approval_faktur ?? '') ?>">
                     </div>
                     <div class="form-group">
@@ -1921,7 +2599,7 @@
                     <div class="form-group">
                         <label class="font-weight-bold">Keputusan Pajak</label>
                         <select name="pajak_status" class="form-control" required>
-                            <option value="sesuai" <?= (($po->pajak_status ?? '') === 'sesuai') ? 'selected' : '' ?>>Disetujui / Sesuai (Lanjut ke General Manager)</option>
+                            <option value="sesuai" <?= (($po->pajak_status ?? '') === 'sesuai') ? 'selected' : '' ?>>Disetujui / Sesuai (Lanjut ke <?= $is_visilab_flow ? 'Manager Visilab Bu Mega' : 'General Manager' ?>)</option>
                             <option value="revisi" <?= (($po->pajak_status ?? '') === 'revisi') ? 'selected' : '' ?>>Perlu Revisi</option>
                             <option value="ditolak" <?= (($po->pajak_status ?? '') === 'ditolak') ? 'selected' : '' ?>>Ditolak</option>
                         </select>
@@ -1936,29 +2614,32 @@
     </div>
 </div>
 
-<!-- ==================== MODAL APPROVAL GM ==================== -->
+<!-- ==================== MODAL APPROVAL FINAL (GM / MANAGER VISILAB BU MEGA) ==================== -->
 <div class="modal fade" id="modalGm" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" role="document">
         <div class="modal-content">
             <form action="<?= base_url('po_system/verifikasi_gm') ?>" method="post">
                 <input type="hidden" name="id_po" value="<?= $id_encrypt ?>">
-                <div class="modal-header">
-                    <h5 class="modal-title font-weight-bold"><i class="fas fa-signature text-success mr-2"></i>Tahap 4: Persetujuan Final General Manager (GM)</h5>
+                <div class="modal-header" <?= $is_visilab_flow ? 'style="background:#f5f3ff; border-bottom:1px solid #ddd6fe;"' : '' ?>>
+                    <h5 class="modal-title font-weight-bold" <?= $is_visilab_flow ? 'style="color:#5b21b6;"' : '' ?>>
+                        <i class="fas fa-signature text-success mr-2"></i>
+                        <?= $is_visilab_flow ? 'Tahap 4: Approval Akhir Manager Visilab (Bu Mega)' : 'Tahap 4: Persetujuan Final General Manager (GM)' ?>
+                    </h5>
                     <button type="button" class="close" data-dismiss="modal">&times;</button>
                 </div>
                 <div class="modal-body">
                     <div class="alert alert-info">
-                        <i class="fas fa-info-circle mr-1"></i> Saat disetujui, sistem akan otomatis mengubah status PO menjadi <b>SIAP DIPROSES</b> dan mengirim notifikasi WhatsApp ke Grup Marketing, Visilab, & Gudang untuk instruksi pemenuhan dokumen.
+                        <i class="fas fa-info-circle mr-1"></i> Saat disetujui, sistem akan otomatis mengubah status PO menjadi <b>SIAP DIPROSES</b> dan mengirim notifikasi WhatsApp ke <b>Grup Visilab, Grup Marketing, &amp; Grup Gudang</b> untuk diproses pengirimannya.
                     </div>
                     <div class="form-group">
                         <label class="font-weight-bold">Persetujuan PO Diproses</label>
                         <select name="gm_status" class="form-control" required>
-                            <option value="disetujui">DISETUJUI (PO Resmi Siap Diproses)</option>
+                            <option value="disetujui">DISETUJUI (PO Resmi Siap Diproses ➔ Masuk Grup Gudang)</option>
                             <option value="ditolak">Ditolak</option>
                         </select>
                     </div>
                     <div class="form-group">
-                        <label class="font-weight-bold">Catatan General Manager</label>
+                        <label class="font-weight-bold">Catatan <?= htmlspecialchars($finalApproverLabel) ?></label>
                         <textarea name="gm_catatan" class="form-control" rows="2" placeholder="Instruksi / catatan pelaksanaan..."><?= htmlspecialchars($po->gm_catatan ?? '') ?></textarea>
                     </div>
 
@@ -1974,37 +2655,37 @@
                         </div>
                     <?php elseif ($gm_is_late): ?>
                         <div class="alert alert-danger py-2 px-3 small font-weight-bold mb-3" style="border-left: 4px solid #dc2626; background: #fef2f2; color: #991b1b;">
-                            <i class="fas fa-exclamation-triangle mr-1"></i> <b>PERINGATAN SLA APPROVAL (>2 JAM KERJA):</b> Waktu respon persetujuan GM telah berjalan <u><?= $gm_wait_h ?> jam kerja</u> (maksimal 2 jam). Anda wajib mengisi alasan keterlambatan di bawah ini.
+                            <i class="fas fa-exclamation-triangle mr-1"></i> <b>PERINGATAN SLA APPROVAL (>2 JAM KERJA):</b> Waktu respon persetujuan <?= htmlspecialchars($finalApproverShort) ?> telah berjalan <u><?= $gm_wait_h ?> jam kerja</u> (maksimal 2 jam). Anda wajib mengisi alasan keterlambatan di bawah ini.
                         </div>
                         <div class="form-group">
                             <label class="font-weight-bold text-danger">Alasan Keterlambatan Approval (>2 Jam Kerja) <span class="text-danger">*</span></label>
-                            <textarea name="gm_alasan_terlambat" class="form-control border-danger" rows="2" required placeholder="Contoh: Sedang memimpin rapat evaluasi direksi / perjalanan dinas luar kota..."><?= htmlspecialchars($po->gm_alasan_terlambat ?? '') ?></textarea>
+                            <textarea name="gm_alasan_terlambat" class="form-control border-danger" rows="2" required placeholder="Contoh: Sedang memimpin rapat evaluasi / perjalanan dinas luar kota..."><?= htmlspecialchars($po->gm_alasan_terlambat ?? '') ?></textarea>
                             <small class="text-muted"><i class="fas fa-info-circle mr-1"></i>Alasan wajib diisi untuk transparansi SLA dan audit pimpinan.</small>
                         </div>
                     <?php endif; ?>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-dismiss="modal">Tutup</button>
-                    <button type="submit" class="btn btn-success font-weight-bold">Simpan Persetujuan GM</button>
+                    <button type="submit" class="btn btn-success font-weight-bold">Simpan Persetujuan <?= htmlspecialchars($finalApproverShort) ?></button>
                 </div>
             </form>
         </div>
     </div>
 </div>
 
-<!-- ==================== MODAL TOLAK PO KHUSUS GM (POST-APPROVAL) ==================== -->
+<!-- ==================== MODAL TOLAK PO KHUSUS APPROVER FINAL (POST-APPROVAL) ==================== -->
 <div class="modal fade" id="modalGmReject" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" role="document">
         <div class="modal-content border-danger">
             <form action="<?= base_url('po_system/tolak_po_gm') ?>" method="post">
                 <input type="hidden" name="id_po" value="<?= $id_encrypt ?>">
                 <div class="modal-header bg-danger text-white">
-                    <h5 class="modal-title font-weight-bold text-white"><i class="fas fa-exclamation-triangle mr-2"></i>Penolakan PO (Revisi Keputusan GM)</h5>
+                    <h5 class="modal-title font-weight-bold text-white"><i class="fas fa-exclamation-triangle mr-2"></i>Penolakan PO (Revisi Keputusan <?= htmlspecialchars($finalApproverShort) ?>)</h5>
                     <button type="button" class="close text-white" data-dismiss="modal">&times;</button>
                 </div>
                 <div class="modal-body">
                     <div class="alert alert-warning" style="background: #fffbeb; border-color: #fde68a; color: #92400e;">
-                        <i class="fas fa-info-circle mr-1"></i> Tindakan ini akan <b>membatalkan status ACC</b> yang sebelumnya diberikan oleh General Manager, dan mengubah status PO menjadi <b>DITOLAK</b>.
+                        <i class="fas fa-info-circle mr-1"></i> Tindakan ini akan <b>membatalkan status ACC</b> yang sebelumnya diberikan oleh <?= htmlspecialchars($finalApproverLabel) ?>, dan mengubah status PO menjadi <b>DITOLAK</b>.
                     </div>
                     <div class="form-group">
                         <label class="font-weight-bold text-danger">Alasan Penolakan PO <span class="text-danger">*</span></label>
@@ -2023,7 +2704,7 @@
     </div>
 </div>
 
-<!-- ==================== MODAL UPDATE DOKUMEN ACC ==================== -->
+<!-- ==================== MODAL UPDATE DOKUMEN ACC / ADMIN VISILAB ==================== -->
 <div class="modal fade" id="modalDocAcc" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" role="document">
         <div class="modal-content">
@@ -2031,7 +2712,7 @@
                 <input type="hidden" name="id_po" value="<?= $id_encrypt ?>">
                 <input type="hidden" name="divisi" value="acc">
                 <div class="modal-header">
-                    <h5 class="modal-title font-weight-bold">Input Link Dokumen Accounting (ACC)</h5>
+                    <h5 class="modal-title font-weight-bold"><?= $is_visilab_flow ? 'Input Link Dokumen Admin Visilab (Invoice)' : 'Input Link Dokumen Accounting (ACC)' ?></h5>
                     <button type="button" class="close" data-dismiss="modal">&times;</button>
                 </div>
                 <div class="modal-body">
@@ -2443,6 +3124,14 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    var chkCroVisilab = document.getElementById('chkCroProsesVisilab');
+    var wrapBtnVis    = document.getElementById('wrapBtnNotifVisilab');
+    if (chkCroVisilab && wrapBtnVis) {
+        chkCroVisilab.addEventListener('change', function() {
+            wrapBtnVis.style.display = this.checked ? '' : 'none';
+        });
+    }
+
     var selCekData = document.getElementById('cro_cek_data');
     var selCekStok = document.getElementById('cro_cek_stok');
     var selStatus  = document.getElementById('cro_status');

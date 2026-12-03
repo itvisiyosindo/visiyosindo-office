@@ -22,7 +22,7 @@ class Po_system extends CI_Controller
     public function id_navbar()
     {
         $from = $this->input->get('from');
-        if (in_array($from, ['marketing', 'helpdesk', 'accounting', 'inventory'], true)) {
+        if (in_array($from, ['marketing', 'helpdesk', 'accounting', 'inventory', 'visilab'], true)) {
             $this->session->set_userdata('po_from_nav', $from);
             return $from;
         }
@@ -34,7 +34,10 @@ class Po_system extends CI_Controller
 
         $referer = $this->input->server('HTTP_REFERER');
         if (!empty($referer)) {
-            if (strpos($referer, 'marketing') !== false) {
+            if (strpos($referer, 'visilab') !== false) {
+                $this->session->set_userdata('po_from_nav', 'visilab');
+                return 'visilab';
+            } elseif (strpos($referer, 'marketing') !== false) {
                 $this->session->set_userdata('po_from_nav', 'marketing');
                 return 'marketing';
             } elseif (strpos($referer, 'accounting') !== false) {
@@ -49,6 +52,10 @@ class Po_system extends CI_Controller
             }
         }
 
+        $ctx = $this->_getCurrentUserContext();
+        if (($ctx['can_admin_visilab'] || $ctx['can_mgr_visilab']) && !isAdmin() && !isCRO()) {
+            return 'visilab';
+        }
         // Jika pengguna divisi marketing, default ke marketing
         if (isTeamMarketing() && !isAdmin() && !isCRO()) {
             return 'marketing';
@@ -61,6 +68,111 @@ class Po_system extends CI_Controller
         }
 
         return 'helpdesk';
+    }
+
+    /**
+     * Ambil profil & hak akses role pengguna aktif sekali per request (termasuk Admin Visilab & Manager Visilab Bu Mega)
+     */
+    private function _getCurrentUserContext()
+    {
+        static $cached = null;
+        if ($cached !== null) {
+            return $cached;
+        }
+
+        $myId = (int)sessPenggunaId();
+        $row  = $this->db->select('p.pengguna_id, p.nama, p.jabatan, p.level, p.id_divisi, d.nama as nama_divisi')
+            ->from('pengguna p')
+            ->join('divisi d', 'd.id_divisi = p.id_divisi', 'left')
+            ->where('p.pengguna_id', $myId)
+            ->limit(1)
+            ->get()
+            ->row();
+
+        $my_nama    = $row->nama ?? 'Staf';
+        $my_jabatan = $row->jabatan ?? '';
+        $my_level   = $row->level ?? '';
+        $my_divisi  = $row->nama_divisi ?? '';
+
+        $can_cro = (
+            isAdmin() ||
+            (function_exists('isCRO') && isCRO()) ||
+            in_array($myId, [1, 72, 725, 755, 778], true) ||
+            stripos($my_jabatan, 'CRO') !== false ||
+            stripos($my_jabatan, 'Customer Relationship') !== false ||
+            stripos($my_jabatan, 'Customer Care') !== false
+        );
+        $can_acc = (
+            isAdmin() ||
+            (function_exists('isAccountingUser') && isAccountingUser()) ||
+            stripos($my_jabatan, 'Accounting') !== false ||
+            stripos($my_jabatan, 'Finance') !== false
+        );
+        $can_pajak = (
+            isAdmin() ||
+            (function_exists('isAccountingUser') && isAccountingUser()) ||
+            $myId === 64 ||
+            stripos($my_jabatan, 'Tax') !== false ||
+            stripos($my_jabatan, 'Pajak') !== false
+        );
+        $can_gm = (
+            isAdmin() ||
+            (function_exists('isEksekutif') && isEksekutif()) ||
+            stripos($my_jabatan, 'General Manager') !== false ||
+            stripos($my_jabatan, 'Direktur') !== false ||
+            stripos($my_jabatan, 'Director') !== false ||
+            $my_level == 'Hrd'
+        );
+        $can_gudang = (
+            (function_exists('isGudangUser') && isGudangUser()) ||
+            (function_exists('isAdminInventory') && isAdminInventory()) ||
+            stripos($my_jabatan, 'Gudang') !== false ||
+            stripos($my_jabatan, 'Warehouse') !== false ||
+            stripos($my_jabatan, 'Logistik') !== false ||
+            stripos($my_jabatan, 'PJT') !== false
+        );
+        // shortcut: deteksi Admin Visilab memakai ID 754/75/83 + jabatan/divisi Visilab karena DB produksi tidak dapat dicek lokal; kunci ke ID tetap jika diperlukan
+        $can_mgr_visilab = (
+            isAdmin() ||
+            $myId === 75 ||
+            stripos($my_jabatan, 'Head of Visilab') !== false ||
+            stripos($my_jabatan, 'Manager Visilab') !== false ||
+            stripos($my_jabatan, 'Manajer Visilab') !== false ||
+            stripos($my_jabatan, 'Manager Puncak') !== false
+        );
+        $can_admin_visilab = (
+            isAdmin() ||
+            in_array($myId, [754, 75, 83], true) ||
+            stripos($my_jabatan, 'Visilab') !== false ||
+            stripos($my_divisi, 'Visilab') !== false
+        );
+        // Senior Finance / Pak Dirangga (ID 106 / alias 107) untuk approval bukti pembayaran masuk
+        $can_senior_finance = (
+            isAdmin() ||
+            in_array($myId, [106, 107], true) ||
+            stripos($my_jabatan, 'Head of Accounting') !== false ||
+            stripos($my_jabatan, 'Senior Finance') !== false ||
+            stripos($my_jabatan, 'Senior Accounting') !== false ||
+            stripos($my_jabatan, 'Finance') !== false ||
+            (function_exists('isAccountingUser') && isAccountingUser())
+        );
+
+        $cached = [
+            'id'                 => $myId,
+            'nama'               => $my_nama,
+            'jabatan'            => $my_jabatan,
+            'level'              => $my_level,
+            'nama_divisi'        => $my_divisi,
+            'can_cro'            => $can_cro,
+            'can_acc'            => $can_acc,
+            'can_pajak'          => $can_pajak,
+            'can_gm'             => $can_gm,
+            'can_gudang'         => $can_gudang,
+            'can_admin_visilab'  => $can_admin_visilab,
+            'can_mgr_visilab'    => $can_mgr_visilab,
+            'can_senior_finance' => $can_senior_finance,
+        ];
+        return $cached;
     }
 
     /**
@@ -197,6 +309,11 @@ class Po_system extends CI_Controller
             $release_wh_filter = null;
         }
 
+        $jalur_filter = $this->input->get('jalur');
+        if (!in_array($jalur_filter, ['visilab', 'reguler'], true)) {
+            $jalur_filter = null;
+        }
+
         $sales_filter = $this->input->get('sales') ? intval($this->input->get('sales')) : null;
         $tgl_awal     = $this->input->get('tgl_awal');
         $tgl_akhir    = $this->input->get('tgl_akhir');
@@ -221,11 +338,12 @@ class Po_system extends CI_Controller
             $tahun_filter = null;
         }
 
-        $page_data['po_list']           = $this->md_po_system->getAllPo($status_filter, $status_proses_filter, $sales_filter, $tgl_awal, $tgl_akhir, $bulan_filter, $tahun_filter, $release_wh_filter);
+        $page_data['po_list']           = $this->md_po_system->getAllPo($status_filter, $status_proses_filter, $sales_filter, $tgl_awal, $tgl_akhir, $bulan_filter, $tahun_filter, $release_wh_filter, $jalur_filter);
         $page_data['stats']             = $this->md_po_system->getStatistik($bulan_filter, $tahun_filter, $sales_filter);
         $page_data['cur_status']        = $status_filter;
         $page_data['cur_status_proses'] = $status_proses_filter;
         $page_data['cur_release_wh']    = $release_wh_filter;
+        $page_data['cur_jalur']         = $jalur_filter;
         $page_data['cur_sales']         = $sales_filter;
         $page_data['cur_tgl_awal']      = $tgl_awal;
         $page_data['cur_tgl_akhir']     = $tgl_akhir;
@@ -424,7 +542,8 @@ class Po_system extends CI_Controller
         }
 
         if (in_array(strtolower(trim($po->gm_status ?? '')), ['disetujui', 'sesuai'], true)) {
-            $this->session->set_flashdata('error', 'Data PO No. ' . $po->no_po . ' sudah disetujui oleh General Manager (GM) dan tidak dapat diedit lagi!');
+            $approverFinal = !empty($po->is_proses_visilab) ? 'Manager Visilab (Bu Mega)' : 'General Manager (GM)';
+            $this->session->set_flashdata('error', 'Data PO No. ' . $po->no_po . ' sudah disetujui oleh ' . $approverFinal . ' dan tidak dapat diedit lagi!');
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }
@@ -475,7 +594,8 @@ class Po_system extends CI_Controller
         $po_existing     = !empty($id_po_edit) ? $this->md_po_system->getPoById($id_po_edit) : null;
 
         if ($po_existing && in_array(strtolower(trim($po_existing->gm_status ?? '')), ['disetujui', 'sesuai'], true)) {
-            $this->session->set_flashdata('error', 'Data PO No. ' . $po_existing->no_po . ' sudah disetujui oleh General Manager (GM) dan tidak dapat diedit lagi!');
+            $approverFinal = !empty($po_existing->is_proses_visilab) ? 'Manager Visilab (Bu Mega)' : 'General Manager (GM)';
+            $this->session->set_flashdata('error', 'Data PO No. ' . $po_existing->no_po . ' sudah disetujui oleh ' . $approverFinal . ' dan tidak dapat diedit lagi!');
             redirect('po_system/detail/' . $id_po_edit_enc);
             return;
         }
@@ -644,17 +764,19 @@ class Po_system extends CI_Controller
         // Deteksi apakah PO produk/layanan Visilab (checkbox eksplisit atau kata kunci item/keterangan)
         $is_visilab = $this->input->post('is_visilab') ? 1 : 0;
         if (!$is_visilab) {
-            $visilabPattern = '/\b(visilab|kalibrasi|ukes|uji\s*kesesuaian|upar|uji\s*paparan|tld|dosimetri|paparan\s*radiasi|kalibrator|film\s*badge)\b/i';
-            if (preg_match($visilabPattern, $keterangan . ' ' . $no_po . ' ' . $nama_customer)) {
+            if (Md_po_system::isItemNameVisilab($keterangan . ' ' . $no_po . ' ' . $nama_customer)) {
                 $is_visilab = 1;
             } else {
                 foreach ($items_data as $itChk) {
-                    if (preg_match($visilabPattern, ($itChk['nama_barang'] ?? '') . ' ' . ($itChk['tipe_barang'] ?? ''))) {
+                    if (Md_po_system::isItemNameVisilab($itChk['nama_barang'] ?? '', $itChk['tipe_barang'] ?? '')) {
                         $is_visilab = 1;
                         break;
                     }
                 }
             }
+        }
+        if ($po_existing && !empty($po_existing->is_proses_visilab)) {
+            $is_visilab = 1;
         }
         $nowDt = date('Y-m-d H:i:s');
 
@@ -901,21 +1023,56 @@ class Po_system extends CI_Controller
         $page_data['logs']       = $this->md_po_system->getLogsByPoId($id_po);
         $page_data['id_encrypt'] = $id_encrypted;
 
-        $user = $this->md_pengguna->getById(sessPenggunaId());
-        $my_jabatan = is_array($user) ? $user[0]->jabatan : ($user->jabatan ?? '');
-        $my_level   = is_array($user) ? $user[0]->level : ($user->level ?? '');
-        $page_data['my_jabatan'] = $my_jabatan;
+        $ctx = $this->_getCurrentUserContext();
+        $page_data['my_jabatan'] = $ctx['jabatan'];
 
-        // Otorisasi Tahapan Approval
-        $myId       = (int)sessPenggunaId();
-        $can_gudang = ((function_exists('isGudangUser') && isGudangUser()) || (function_exists('isAdminInventory') && isAdminInventory()) || stripos($my_jabatan, 'Gudang') !== false || stripos($my_jabatan, 'Warehouse') !== false || stripos($my_jabatan, 'Logistik') !== false || stripos($my_jabatan, 'PJT') !== false);
-        $page_data['can_gudang'] = $can_gudang;
-        $page_data['can_cro']   = (isAdmin() || (function_exists('isCRO') && isCRO()) || in_array($myId, [1, 72, 725, 755, 778], true) || stripos($my_jabatan, 'CRO') !== false || stripos($my_jabatan, 'Customer Relationship') !== false || stripos($my_jabatan, 'Customer Care') !== false);
-        $page_data['can_acc']   = (isAdmin() || (function_exists('isAccountingUser') && isAccountingUser()) || stripos($my_jabatan, 'Accounting') !== false || stripos($my_jabatan, 'Finance') !== false);
-        $page_data['can_pajak'] = (isAdmin() || (function_exists('isAccountingUser') && isAccountingUser()) || stripos($my_jabatan, 'Tax') !== false || stripos($my_jabatan, 'Pajak') !== false);
-        $page_data['can_gm']    = (isAdmin() || (function_exists('isEksekutif') && isEksekutif()) || stripos($my_jabatan, 'General Manager') !== false || stripos($my_jabatan, 'Direktur') !== false || stripos($my_jabatan, 'Director') !== false || $my_level == 'Hrd');
-        $page_data['can_upload_doc'] = ($page_data['can_cro'] || $page_data['can_acc'] || $page_data['can_pajak'] || $page_data['can_gm'] || $can_gudang);
-        $page_data['can_update_inden'] = ($page_data['can_cro'] || $page_data['can_gm'] || $can_gudang || $page_data['can_acc']);
+        // Otorisasi Tahapan Approval (Reguler vs Alur Proses PO Visilab)
+        $is_proses_visilab  = !empty($po->is_proses_visilab);
+        $has_visilab_hint   = !empty($po->is_visilab);
+        if (!$has_visilab_hint && !empty($page_data['items'])) {
+            foreach ($page_data['items'] as $itVis) {
+                if (Md_po_system::isItemNameVisilab($itVis->nama_barang ?? '', $itVis->tipe_barang ?? '')) {
+                    $has_visilab_hint = true;
+                    break;
+                }
+            }
+        }
+
+        $can_gudang = $ctx['can_gudang'];
+        $visilab_ops = [];
+        if (!empty($po->visilab_ops_json)) {
+            $decodedOps = json_decode($po->visilab_ops_json, true);
+            if (is_array($decodedOps)) {
+                $visilab_ops = $decodedOps;
+            }
+        }
+        $suggested_visilab_jenis = !empty($po->visilab_jenis)
+            ? $po->visilab_jenis
+            : Md_po_system::detectVisilabJenis($page_data['items'], $po->keterangan ?? '');
+
+        $is_owner_mkt = (isTeamMarketing() || $ctx['id'] === (int)($po->id_sales ?? 0) || $ctx['id'] === (int)($po->created_by ?? 0));
+
+        $page_data['is_proses_visilab']          = $is_proses_visilab;
+        $page_data['has_visilab_item_hint']      = $has_visilab_hint;
+        $page_data['visilab_jenis_effective']    = $suggested_visilab_jenis;
+        $page_data['visilab_ops']                = $visilab_ops;
+        $page_data['can_gudang']                 = $can_gudang;
+        $page_data['can_cro']                    = $ctx['can_cro'];
+        $page_data['can_acc']                    = $ctx['can_acc'];
+        $page_data['can_pajak']                  = $ctx['can_pajak'];
+        $page_data['can_gm']                     = $ctx['can_gm'];
+        $page_data['can_admin_visilab']          = $ctx['can_admin_visilab'];
+        $page_data['can_mgr_visilab']            = $ctx['can_mgr_visilab'];
+        $page_data['can_senior_finance']         = $ctx['can_senior_finance'];
+        $page_data['can_stage2']                 = $is_proses_visilab ? $ctx['can_admin_visilab'] : $ctx['can_acc'];
+        $page_data['can_stage4']                 = $is_proses_visilab ? $ctx['can_mgr_visilab'] : $ctx['can_gm'];
+        $page_data['can_terbit_pi']              = $is_proses_visilab ? ($ctx['can_admin_visilab'] || $ctx['can_cro']) : ($ctx['can_acc'] || $ctx['can_cro']);
+        $page_data['can_upload_bukti_bayar']     = ($ctx['can_cro'] || $ctx['can_admin_visilab'] || $ctx['can_senior_finance'] || $is_owner_mkt);
+        $page_data['can_update_visilab_ops']     = ($ctx['can_admin_visilab'] || $ctx['can_mgr_visilab'] || $ctx['can_cro'] || $can_gudang || $ctx['can_senior_finance'] || $is_owner_mkt);
+        $page_data['can_upload_doc']             = ($ctx['can_cro'] || $ctx['can_acc'] || $ctx['can_pajak'] || $ctx['can_gm'] || $ctx['can_admin_visilab'] || $ctx['can_mgr_visilab'] || $can_gudang);
+        $page_data['can_update_inden']           = ($ctx['can_cro'] || $ctx['can_gm'] || $can_gudang || $ctx['can_acc'] || $ctx['can_admin_visilab'] || $ctx['can_mgr_visilab']);
+        $page_data['is_payment_pending_finance'] = Md_po_system::isPaymentProofPendingFinance($po);
+        $page_data['is_payment_approved']        = Md_po_system::isPaymentProofApproved($po);
 
         $isRejected   = ($po->status === 'ditolak' || strtolower(trim((string)($po->gm_status ?? ''))) === 'ditolak');
         $curRelStatus = !empty($po->release_wh_status) ? $po->release_wh_status : 'belum_release';
@@ -942,6 +1099,197 @@ class Po_system extends CI_Controller
     }
 
     /**
+     * Aksi CRO: Menandai barang PO sebagai Unit Visilab & mengirim pemberitahuan proses ke Grup Visilab
+     * (atau mengembalikan ke jalur reguler sebelum diproses Admin Visilab)
+     */
+    public function alihkan_ke_visilab()
+    {
+        $id_encrypted = $this->input->post('id_po');
+        $id_po        = decrypt($id_encrypted);
+        $po           = $this->md_po_system->getPoById($id_po);
+
+        if (!$po) {
+            show_404();
+            return;
+        }
+
+        $ctx = $this->_getCurrentUserContext();
+        if (!$ctx['can_cro']) {
+            $this->session->set_flashdata('error', 'Hanya CRO atau Administrator yang berhak menentukan & mengirim pemberitahuan proses PO Visilab!');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        $isRejected = ($po->status === 'ditolak' || strtolower(trim((string)($po->gm_status ?? ''))) === 'ditolak');
+        $isLocked   = in_array(strtolower(trim((string)($po->gm_status ?? ''))), ['disetujui', 'sesuai'], true);
+        if ($isRejected || $isLocked) {
+            $this->session->set_flashdata('error', 'PO ini sudah terkunci / ditolak sehingga jalur proses tidak dapat diubah lagi.');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        $aksi      = trim((string)$this->input->post('aksi')) ?: 'aktifkan';
+        $nowDt     = date('Y-m-d H:i:s');
+        $nama_user = $ctx['nama'];
+        $myId      = $ctx['id'];
+
+        if ($aksi === 'batalkan') {
+            if (($po->acc_status ?? '') === 'sesuai') {
+                $this->session->set_flashdata('error', 'PO sudah diverifikasi Admin Visilab sehingga tidak dapat dikembalikan ke jalur reguler.');
+                redirect('po_system/detail/' . $id_encrypted);
+                return;
+            }
+            $this->md_po_system->updatePo($id_po, [
+                'is_proses_visilab'   => 0,
+                'visilab_notified_at' => null,
+                'visilab_notified_by' => null,
+                'updated_at'          => $nowDt,
+            ]);
+            $this->md_po_system->addLog(
+                $id_po,
+                $po->status,
+                $po->status,
+                "CRO ({$nama_user}) mengembalikan jalur proses PO ke alur reguler (Accounting ➔ Pajak ➔ GM)",
+                $myId,
+                $nama_user
+            );
+            $this->session->set_flashdata('success', 'Jalur PO berhasil dikembalikan ke alur reguler (Accounting ➔ Pajak ➔ GM).');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        $catatan_cro         = trim((string)$this->input->post('cro_catatan'));
+        $cek_stok_post       = trim((string)$this->input->post('cro_cek_stok'));
+        $alasan_terlambat    = trim((string)$this->input->post('cro_alasan_terlambat'));
+        $was_cro_sesuai      = (($po->cro_status ?? '') === 'sesuai');
+
+        $visilab_jenis_post = trim((string)$this->input->post('visilab_jenis'));
+        if (!in_array($visilab_jenis_post, ['jasa', 'barang', 'tld', 'tld_soca'], true)) {
+            $itemsCur = $this->md_po_system->getItemsByPoId($id_po);
+            $visilab_jenis_post = !empty($po->visilab_jenis)
+                ? $po->visilab_jenis
+                : Md_po_system::detectVisilabJenis($itemsCur, $po->keterangan ?? '');
+        }
+
+        $existingOps = [];
+        if (!empty($po->visilab_ops_json)) {
+            $dec = json_decode($po->visilab_ops_json, true);
+            if (is_array($dec)) $existingOps = $dec;
+        }
+        $cust_tipe_post = trim((string)$this->input->post('customer_tipe'));
+        if (in_array($cust_tipe_post, ['swasta', 'rsud'], true)) {
+            $existingOps['customer_tipe'] = $cust_tipe_post;
+        }
+        $sp_status_post = trim((string)$this->input->post('sp_status'));
+        if (in_array($sp_status_post, ['belum', 'ecatalog', 'manual_ttd'], true)) {
+            $existingOps['sp_status'] = $sp_status_post;
+        }
+
+        $data_update = [
+            'is_visilab'          => 1,
+            'is_proses_visilab'   => 1,
+            'visilab_jenis'       => $visilab_jenis_post,
+            'visilab_notified_at' => $nowDt,
+            'visilab_notified_by' => $myId,
+            'visilab_ops_json'    => !empty($existingOps) ? json_encode($existingOps) : $po->visilab_ops_json,
+            'updated_at'          => $nowDt,
+        ];
+
+        // Jika CRO langsung klik pemberitahuan dari bagian barang sebelum mengisi modal CRO, otomatis selesaikan tahap CRO agar Admin Visilab bisa langsung memproses
+        if (!$was_cro_sesuai) {
+            $is_after_revisi = ($po->status === 'revisi' && ($po->cro_status ?? '') === 'revisi');
+            $cro_wait_hours  = Md_po_system::getCroActiveWaitHours($po);
+            if (!$is_after_revisi && $cro_wait_hours > 2.0 && $alasan_terlambat === '') {
+                $this->session->set_flashdata('error', 'Waktu respon CRO telah melebihi 2 jam kerja (' . $cro_wait_hours . ' jam). Mohon isi alasan keterlambatan sebelum mengirim pemberitahuan ke Grup Visilab!');
+                redirect('po_system/detail/' . $id_encrypted);
+                return;
+            }
+
+            $timer_elapsed_new  = max(0, (int)($po->cro_timer_elapsed_sec ?? 0));
+            $timer_started_new  = !empty($po->cro_timer_started_at) ? $po->cro_timer_started_at : ($po->created_at ?? $nowDt);
+            $was_already_paused = (($po->cro_status ?? '') === 'hold_pending' || !empty($po->cro_timer_paused_at));
+            if (!$was_already_paused && !empty($timer_started_new)) {
+                $segH = function_exists('getApprovalWaitWorkingHours') ? (float)getApprovalWaitWorkingHours($timer_started_new, $nowDt) : 0.0;
+                $timer_elapsed_new += (int)round($segH * 3600);
+            }
+
+            $stokVal = in_array($cek_stok_post, ['STOK READY WAREHOUSE', 'PROSES SEBAGIAN'], true)
+                ? $cek_stok_post
+                : ($po->cro_cek_stok ?: 'STOK READY WAREHOUSE');
+
+            $data_update['cro_cek_data']          = $po->cro_cek_data ?: 'SUDAH LENGKAP';
+            $data_update['cro_cek_piutang']       = $po->cro_cek_piutang ?: 'TIDAK';
+            $data_update['cro_cek_stok']          = $stokVal;
+            $data_update['cro_status']            = 'sesuai';
+            $data_update['cro_user_id']           = $myId;
+            $data_update['cro_date']              = $nowDt;
+            $data_update['cro_timer_elapsed_sec'] = $timer_elapsed_new;
+            $data_update['cro_timer_started_at']  = $nowDt;
+            $data_update['cro_timer_paused_at']   = null;
+            $data_update['status']                = 'sesuai';
+            $data_update['status_proses']         = ($stokVal === 'PROSES SEBAGIAN') ? 'PROSES SEBAGIAN' : 'BELUM DI PROSES';
+
+            if ($alasan_terlambat !== '') {
+                $data_update['cro_alasan_terlambat'] = $alasan_terlambat;
+            }
+
+            if ($stokVal === 'STOK READY WAREHOUSE') {
+                $this->db->set('status_item', 'ready');
+                $this->db->set('qty_ready', 'qty', FALSE);
+                $this->db->set('tanggal_ready', date('Y-m-d'));
+                $this->db->where('id_po', $id_po)->update('po_masuk_item');
+            }
+        }
+
+        if ($catatan_cro !== '') {
+            $data_update['cro_catatan'] = $catatan_cro;
+        }
+
+        $this->md_po_system->updatePo($id_po, $data_update);
+
+        $logMsg = "CRO ({$nama_user}) menandai barang unit Visilab & mengirim pemberitahuan proses ke Grup Visilab (Alur: Admin Visilab ➔ Faktur Pajak Pak Azhari ➔ Approval Manager Visilab Bu Mega)";
+        if ($catatan_cro !== '') {
+            $logMsg .= " | Catatan: " . $catatan_cro;
+        }
+        $this->md_po_system->addLog($id_po, $po->status, 'sesuai', $logMsg, $myId, $nama_user);
+
+        // Kirim notifikasi in-app Office ke Admin Visilab
+        $po_updated = $this->md_po_system->getPoById($id_po);
+        $visUsers   = $this->md_po_system->getAdminVisilabUsers();
+        $visIds     = [];
+        foreach ($visUsers as $vu) {
+            $visIds[] = (int)$vu->pengguna_id;
+        }
+        if (!empty($visIds)) {
+            $noPoLabel = $po_updated->no_po ?: $po_updated->kode_masuk;
+            $namaCust  = !empty($po_updated->nama_customer) ? $po_updated->nama_customer : ($po_updated->master_nama_customer ?? '-');
+            $this->md_po_system->sendInAppNotif(
+                $visIds,
+                $id_po,
+                $id_encrypted,
+                "[PROSES PO VISILAB] CRO ({$nama_user}) meneruskan PO {$noPoLabel} ({$namaCust}) ke Visilab. Mohon Admin Visilab cek administrasi & proses Invoice.",
+                $myId
+            );
+        }
+
+        // Kirim notifikasi WA ke Grup Visilab & Grup Marketing (+ WA personal ke Admin Visilab)
+        $indent_items = $this->md_po_system->getIndentItemsByPoId($id_po);
+        waPoProgressGroup([
+            'po'                => $po_updated,
+            'stage'             => 'visilab_dispatch',
+            'action_by'         => $nama_user,
+            'action_status'     => 'sesuai',
+            'is_proses_visilab' => 1,
+            'cro_catatan'       => $po_updated->cro_catatan ?? '',
+            'indent_items'      => $indent_items,
+            'link'              => base_url('po_system/detail/' . $id_encrypted)
+        ]);
+
+        $this->session->set_flashdata('success', 'Pemberitahuan berhasil dikirim ke Grup Visilab & Marketing! PO kini mengikuti alur Visilab (Admin Visilab ➔ Pak Azhari ➔ Manager Visilab Bu Mega).');
+        redirect('po_system/detail/' . $id_encrypted);
+    }
+
+    /**
      * Verifikasi Tahap 1: Approval CRO
      */
     public function verifikasi_cro()
@@ -956,16 +1304,16 @@ class Po_system extends CI_Controller
         }
 
         if (in_array(strtolower(trim($po->gm_status ?? '')), ['disetujui', 'sesuai'], true)) {
-            $this->session->set_flashdata('error', 'PO ini telah disetujui oleh General Manager (GM) dan status verifikasinya sudah terkunci!');
+            $approverFinal = !empty($po->is_proses_visilab) ? 'Manager Visilab (Bu Mega)' : 'General Manager (GM)';
+            $this->session->set_flashdata('error', 'PO ini telah disetujui oleh ' . $approverFinal . ' dan status verifikasinya sudah terkunci!');
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }
 
-        $user = $this->md_pengguna->getById(sessPenggunaId());
-        $nama_user  = is_array($user) ? $user[0]->nama : ($user->nama ?? 'CRO');
-        $my_jabatan = is_array($user) ? $user[0]->jabatan : ($user->jabatan ?? '');
-        $myId       = (int)sessPenggunaId();
-        $can_cro    = (isAdmin() || (function_exists('isCRO') && isCRO()) || in_array($myId, [1, 72, 725, 755, 778], true) || stripos($my_jabatan, 'CRO') !== false || stripos($my_jabatan, 'Customer Relationship') !== false || stripos($my_jabatan, 'Customer Care') !== false);
+        $ctx        = $this->_getCurrentUserContext();
+        $nama_user  = $ctx['nama'] ?: 'CRO';
+        $myId       = $ctx['id'];
+        $can_cro    = $ctx['can_cro'];
 
         if (!$can_cro) {
             $this->session->set_flashdata('error', 'Hanya CRO atau Administrator yang memiliki hak akses untuk approval tahap CRO!');
@@ -1126,6 +1474,38 @@ class Po_system extends CI_Controller
             'updated_at'               => $nowDt
         ];
 
+        // Keputusan jalur proses PO Visilab dari CRO (jika dicentang di modal CRO)
+        $is_proses_visilab_post = $this->input->post('is_proses_visilab');
+        $is_proses_visilab_val  = !empty($po->is_proses_visilab) ? 1 : 0;
+        if ($is_proses_visilab_post !== null) {
+            $reqVis = ((int)$is_proses_visilab_post === 1) ? 1 : 0;
+            if ($reqVis === 1 || ($po->acc_status ?? '') !== 'sesuai') {
+                $is_proses_visilab_val = $reqVis;
+            }
+        }
+        $data_update['is_proses_visilab'] = $is_proses_visilab_val;
+        $visilab_jenis_cro = trim((string)$this->input->post('visilab_jenis'));
+        if ($is_proses_visilab_val === 1) {
+            $data_update['is_visilab'] = 1;
+            if (in_array($visilab_jenis_cro, ['jasa', 'barang', 'tld', 'tld_soca'], true)) {
+                $data_update['visilab_jenis'] = $visilab_jenis_cro;
+            } elseif (empty($po->visilab_jenis)) {
+                $data_update['visilab_jenis'] = Md_po_system::detectVisilabJenis($this->md_po_system->getItemsByPoId($id_po), $po->keterangan ?? '');
+            }
+            if ($cro_status === 'sesuai') {
+                $data_update['visilab_notified_at'] = $nowDt;
+                $data_update['visilab_notified_by'] = $myId;
+            }
+        }
+        $cro_cust_tipe = trim((string)$this->input->post('customer_tipe'));
+        $cro_sp_status = trim((string)$this->input->post('sp_status'));
+        if (in_array($cro_cust_tipe, ['swasta', 'rsud'], true) || in_array($cro_sp_status, ['belum', 'ecatalog', 'manual_ttd'], true)) {
+            $opsCro = !empty($po->visilab_ops_json) ? (json_decode($po->visilab_ops_json, true) ?: []) : [];
+            if (in_array($cro_cust_tipe, ['swasta', 'rsud'], true)) $opsCro['customer_tipe'] = $cro_cust_tipe;
+            if (in_array($cro_sp_status, ['belum', 'ecatalog', 'manual_ttd'], true)) $opsCro['sp_status'] = $cro_sp_status;
+            $data_update['visilab_ops_json'] = json_encode($opsCro);
+        }
+
         // Jika CRO tidak sesuai (revisi/ditolak/hold_indent/hold_pending), reset status tahapan di bawahnya agar konsisten
         if ($cro_status !== 'sesuai') {
             $data_update['acc_status']   = null;
@@ -1153,11 +1533,32 @@ class Po_system extends CI_Controller
             }
         } else {
             $logMsg = "Approval CRO oleh " . $nama_user . " (" . strtoupper($cro_status) . ") - Stok: " . $cro_cek_stok;
+            if ($is_proses_visilab_val === 1) {
+                $logMsg .= " [ALUR PROSES VISILAB]";
+            }
             if ($cro_cek_stok === 'PROSES SEBAGIAN') {
                 $partsLog = [$ready_count . ' Barang Ready'];
                 if ($partial_count > 0) $partsLog[] = $partial_count . ' Barang Parsial';
                 $partsLog[] = $indent_count . ' Barang Inden';
                 $logMsg .= " (" . implode(', ', $partsLog) . ")";
+            }
+            if ($cro_status === 'sesuai' && $is_proses_visilab_val === 1) {
+                $visUsers = $this->md_po_system->getAdminVisilabUsers();
+                $visIds   = [];
+                foreach ($visUsers as $vu) {
+                    $visIds[] = (int)$vu->pengguna_id;
+                }
+                if (!empty($visIds)) {
+                    $noPoLabel = $po->no_po ?: $po->kode_masuk;
+                    $namaCust  = !empty($po->nama_customer) ? $po->nama_customer : ($po->master_nama_customer ?? '-');
+                    $this->md_po_system->sendInAppNotif(
+                        $visIds,
+                        $id_po,
+                        $id_encrypted,
+                        "[PROSES PO VISILAB] CRO ({$nama_user}) meloloskan & meneruskan PO {$noPoLabel} ({$namaCust}) ke Visilab untuk cek administrasi & Invoice.",
+                        $myId
+                    );
+                }
             }
         }
         if (!empty($cro_catatan)) $logMsg .= " | Catatan: " . $cro_catatan;
@@ -1187,7 +1588,7 @@ class Po_system extends CI_Controller
     }
 
     /**
-     * Verifikasi Tahap 2: Approval Accounting
+     * Verifikasi Tahap 2: Approval Accounting (Reguler) atau Admin Visilab — Pengecekan Administrasi & Invoice (PO Visilab)
      */
     public function verifikasi_acc()
     {
@@ -1200,26 +1601,34 @@ class Po_system extends CI_Controller
             return;
         }
 
+        $is_visilab_flow = !empty($po->is_proses_visilab);
+        $approverFinal   = $is_visilab_flow ? 'Manager Visilab (Bu Mega)' : 'General Manager (GM)';
+        $stage2Label     = $is_visilab_flow ? 'Admin Visilab' : 'Accounting';
+
         if (in_array(strtolower(trim($po->gm_status ?? '')), ['disetujui', 'sesuai'], true)) {
-            $this->session->set_flashdata('error', 'PO ini telah disetujui oleh General Manager (GM) dan status verifikasinya sudah terkunci!');
+            $this->session->set_flashdata('error', 'PO ini telah disetujui oleh ' . $approverFinal . ' dan status verifikasinya sudah terkunci!');
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }
 
-        $user = $this->md_pengguna->getById(sessPenggunaId());
-        $nama_user  = is_array($user) ? $user[0]->nama : ($user->nama ?? 'Accounting');
-        $my_jabatan = is_array($user) ? $user[0]->jabatan : ($user->jabatan ?? '');
-        $can_acc    = (isAdmin() || (function_exists('isAccountingUser') && isAccountingUser()) || stripos($my_jabatan, 'Accounting') !== false || stripos($my_jabatan, 'Finance') !== false);
+        $ctx        = $this->_getCurrentUserContext();
+        $nama_user  = $ctx['nama'] ?: $stage2Label;
+        $can_stage2 = $is_visilab_flow ? $ctx['can_admin_visilab'] : $ctx['can_acc'];
 
-        if (!$can_acc) {
-            $this->session->set_flashdata('error', 'Hanya Tim Accounting/Finance atau Administrator yang berhak melakukan verifikasi ini!');
+        if (!$can_stage2) {
+            $this->session->set_flashdata(
+                'error',
+                $is_visilab_flow
+                    ? 'Hanya Admin Visilab atau Administrator yang berhak melakukan pengecekan administrasi & invoice PO Visilab!'
+                    : 'Hanya Tim Accounting/Finance atau Administrator yang berhak melakukan verifikasi ini!'
+            );
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }
 
         if ($po->cro_status !== 'sesuai') {
             $statusLabel = ($po->cro_status === 'hold_indent') ? 'HOLD / INDENT (Stok Belum Ready)' : strtoupper($po->cro_status ?: 'Menunggu Kroscek');
-            $this->session->set_flashdata('error', 'Tahap CRO belum disetujui (Status CRO: ' . $statusLabel . '). Verifikasi Accounting belum dapat dilakukan!');
+            $this->session->set_flashdata('error', 'Tahap CRO belum disetujui (Status CRO: ' . $statusLabel . '). Verifikasi ' . $stage2Label . ' belum dapat dilakukan!');
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }
@@ -1237,11 +1646,12 @@ class Po_system extends CI_Controller
         $acc_prev_time = $po->cro_date ?: ($po->created_at ?? $po->tanggal_po);
         $acc_wait_hours = function_exists('getApprovalWaitWorkingHours') ? getApprovalWaitWorkingHours($acc_prev_time) : 0.0;
         if (!$is_after_revisi && $acc_wait_hours > 2.0 && empty($acc_alasan_terlambat)) {
-            $this->session->set_flashdata('error', 'Waktu respon approval Accounting telah melebihi batas 2 jam kerja (' . $acc_wait_hours . ' jam). Anda wajib mengisi alasan keterlambatan!');
+            $this->session->set_flashdata('error', 'Waktu respon approval ' . $stage2Label . ' telah melebihi batas 2 jam kerja (' . $acc_wait_hours . ' jam). Anda wajib mengisi alasan keterlambatan!');
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }
 
+        $nowDt = date('Y-m-d H:i:s');
         $data_update = [
             'acc_cek_harga'         => $acc_cek_harga,
             'acc_sistem_harga'      => $acc_sistem_harga,
@@ -1250,9 +1660,54 @@ class Po_system extends CI_Controller
             'acc_alasan_terlambat'  => !empty($acc_alasan_terlambat) ? $acc_alasan_terlambat : null,
             'acc_status'            => $acc_status,
             'acc_user_id'           => sessPenggunaId(),
-            'acc_date'              => date('Y-m-d H:i:s'),
-            'updated_at'            => date('Y-m-d H:i:s')
+            'acc_date'              => $nowDt,
+            'updated_at'            => $nowDt
         ];
+
+        // Khusus alur PO Visilab: Admin Visilab dapat langsung mengisi/mengunggah dokumen Invoice & Kwitansi di Tahap 2
+        if ($is_visilab_flow) {
+            $doc_inv  = trim((string)$this->input->post('doc_acc_invoice'));
+            $doc_kwit = trim((string)$this->input->post('doc_acc_kwitansi'));
+            $doc_lain = trim((string)$this->input->post('doc_acc_lainnya'));
+
+            if (!empty($_FILES['file_invoice_visilab']['name'])) {
+                $upload_dir = FCPATH . 'uploads/po_invoice/';
+                if (!is_dir($upload_dir)) {
+                    @mkdir($upload_dir, 0775, true);
+                }
+                @chmod($upload_dir, 0775);
+
+                $config = [
+                    'upload_path'   => $upload_dir,
+                    'allowed_types' => 'pdf|jpg|jpeg|png|webp|xls|xlsx|doc|docx',
+                    'max_size'      => 10240,
+                    'encrypt_name'  => true,
+                ];
+                $this->load->library('upload', $config);
+                $this->upload->initialize($config);
+                if ($this->upload->do_upload('file_invoice_visilab')) {
+                    $upload_data = $this->upload->data();
+                    $doc_inv     = base_url('uploads/po_invoice/' . $upload_data['file_name']);
+                } else {
+                    $this->session->set_flashdata('error', 'Upload File Invoice Gagal: ' . $this->upload->display_errors('', ''));
+                    redirect('po_system/detail/' . $id_encrypted);
+                    return;
+                }
+            }
+
+            if ($doc_inv !== '') {
+                $data_update['doc_acc_invoice']    = $doc_inv;
+                $data_update['doc_acc_updated_at'] = $nowDt;
+            }
+            if ($doc_kwit !== '') {
+                $data_update['doc_acc_kwitansi']   = $doc_kwit;
+                $data_update['doc_acc_updated_at'] = $nowDt;
+            }
+            if ($doc_lain !== '') {
+                $data_update['doc_acc_lainnya']    = $doc_lain;
+                $data_update['doc_acc_updated_at'] = $nowDt;
+            }
+        }
 
         if ($acc_status === 'ditolak') {
             $data_update['status'] = 'ditolak';
@@ -1273,12 +1728,29 @@ class Po_system extends CI_Controller
 
         $this->md_po_system->updatePo($id_po, $data_update);
 
-        $logMsg = "Approval Accounting oleh " . $nama_user . " (" . strtoupper($acc_status) . ")";
+        $logMsg = $is_visilab_flow
+            ? "Verifikasi Administrasi & Invoice (Admin Visilab) oleh " . $nama_user . " (" . strtoupper($acc_status) . ")"
+            : "Approval Accounting oleh " . $nama_user . " (" . strtoupper($acc_status) . ")";
+        if ($is_visilab_flow && !empty($data_update['doc_acc_invoice'])) {
+            $logMsg .= " | Invoice terlampir";
+        }
         if (!empty($acc_catatan)) $logMsg .= " | Catatan: " . $acc_catatan;
         if (!empty($acc_alasan_terlambat)) $logMsg .= " | Alasan Terlambat: " . $acc_alasan_terlambat;
         $this->md_po_system->addLog($id_po, $po->status, $data_update['status'] ?? $po->status, $logMsg, sessPenggunaId(), $nama_user);
 
-        // Notifikasi WA Progres Approval ke Grup Marketing
+        if ($is_visilab_flow && $acc_status === 'sesuai') {
+            $noPoLabel = $po->no_po ?: $po->kode_masuk;
+            $namaCust  = !empty($po->nama_customer) ? $po->nama_customer : ($po->master_nama_customer ?? '-');
+            $this->md_po_system->sendInAppNotif(
+                [64],
+                $id_po,
+                $id_encrypted,
+                "[PO VISILAB ➔ PAJAK] Admin Visilab ({$nama_user}) selesai cek administrasi & Invoice untuk PO {$noPoLabel} ({$namaCust}). Menunggu Faktur Pajak Pak Azhari.",
+                $ctx['id']
+            );
+        }
+
+        // Notifikasi WA Progres Approval ke Grup Marketing (& Grup Visilab)
         $po_updated = $this->md_po_system->getPoById($id_po);
         waPoProgressGroup([
             'po'            => $po_updated,
@@ -1288,7 +1760,7 @@ class Po_system extends CI_Controller
             'link'          => base_url('po_system/detail/' . $id_encrypted)
         ]);
 
-        $this->session->set_flashdata('success', 'Verifikasi tahap Accounting berhasil disimpan!');
+        $this->session->set_flashdata('success', 'Verifikasi tahap ' . $stage2Label . ' berhasil disimpan!');
         redirect('po_system/detail/' . $id_encrypted);
     }
 
@@ -1306,16 +1778,19 @@ class Po_system extends CI_Controller
             return;
         }
 
+        $is_visilab_flow = !empty($po->is_proses_visilab);
+        $approverFinal   = $is_visilab_flow ? 'Manager Visilab (Bu Mega)' : 'General Manager (GM)';
+        $stage2Label     = $is_visilab_flow ? 'Admin Visilab' : 'Accounting';
+
         if (in_array(strtolower(trim($po->gm_status ?? '')), ['disetujui', 'sesuai'], true)) {
-            $this->session->set_flashdata('error', 'PO ini telah disetujui oleh General Manager (GM) dan status verifikasinya sudah terkunci!');
+            $this->session->set_flashdata('error', 'PO ini telah disetujui oleh ' . $approverFinal . ' dan status verifikasinya sudah terkunci!');
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }
 
-        $user = $this->md_pengguna->getById(sessPenggunaId());
-        $nama_user  = is_array($user) ? $user[0]->nama : ($user->nama ?? 'Pajak');
-        $my_jabatan = is_array($user) ? $user[0]->jabatan : ($user->jabatan ?? '');
-        $can_pajak  = (isAdmin() || (function_exists('isAccountingUser') && isAccountingUser()) || stripos($my_jabatan, 'Tax') !== false || stripos($my_jabatan, 'Pajak') !== false);
+        $ctx       = $this->_getCurrentUserContext();
+        $nama_user = $ctx['nama'] ?: 'Pajak';
+        $can_pajak = $ctx['can_pajak'];
 
         if (!$can_pajak) {
             $this->session->set_flashdata('error', 'Hanya Tim Pajak atau Administrator yang berhak melakukan verifikasi ini!');
@@ -1324,17 +1799,42 @@ class Po_system extends CI_Controller
         }
 
         if ($po->acc_status !== 'sesuai') {
-            $this->session->set_flashdata('error', 'Tahap Accounting belum disetujui (Status ACC: ' . strtoupper($po->acc_status ?: 'Menunggu') . '). Verifikasi Pajak belum dapat dilakukan!');
+            $this->session->set_flashdata('error', 'Tahap ' . $stage2Label . ' belum disetujui (Status: ' . strtoupper($po->acc_status ?: 'Menunggu') . '). Verifikasi Pajak belum dapat dilakukan!');
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }
 
-        $pajak_cek_pajak           = $this->input->post('pajak_cek_pajak');
-        $pajak_sistem_perpajakan   = $this->input->post('pajak_sistem_perpajakan');
-        $pajak_link_approval_faktur= trim($this->input->post('pajak_link_approval_faktur'));
-        $pajak_catatan             = trim($this->input->post('pajak_catatan'));
-        $pajak_status              = $this->input->post('pajak_status');
-        $pajak_alasan_terlambat    = trim($this->input->post('pajak_alasan_terlambat') ?? '');
+        $pajak_cek_pajak            = $this->input->post('pajak_cek_pajak');
+        $pajak_sistem_perpajakan    = $this->input->post('pajak_sistem_perpajakan');
+        $pajak_link_approval_faktur = trim((string)$this->input->post('pajak_link_approval_faktur'));
+        $pajak_catatan              = trim($this->input->post('pajak_catatan'));
+        $pajak_status               = $this->input->post('pajak_status');
+        $pajak_alasan_terlambat     = trim($this->input->post('pajak_alasan_terlambat') ?? '');
+
+        if (!empty($_FILES['file_faktur_pajak']['name'])) {
+            $upload_dir = FCPATH . 'uploads/po_faktur_pajak/';
+            if (!is_dir($upload_dir)) {
+                @mkdir($upload_dir, 0775, true);
+            }
+            @chmod($upload_dir, 0775);
+
+            $config = [
+                'upload_path'   => $upload_dir,
+                'allowed_types' => 'pdf|jpg|jpeg|png|webp',
+                'max_size'      => 10240,
+                'encrypt_name'  => true,
+            ];
+            $this->load->library('upload', $config);
+            $this->upload->initialize($config);
+            if ($this->upload->do_upload('file_faktur_pajak')) {
+                $upload_data = $this->upload->data();
+                $pajak_link_approval_faktur = base_url('uploads/po_faktur_pajak/' . $upload_data['file_name']);
+            } else {
+                $this->session->set_flashdata('error', 'Upload File Faktur Pajak Gagal: ' . $this->upload->display_errors('', ''));
+                redirect('po_system/detail/' . $id_encrypted);
+                return;
+            }
+        }
 
         // Validasi Keterlambatan Approval (>2 Jam Kerja)
         // Waktu tunggu revisi pihak pengaju/marketing dikecualikan dari penilaian keterlambatan verifikator
@@ -1347,6 +1847,7 @@ class Po_system extends CI_Controller
             return;
         }
 
+        $nowDt = date('Y-m-d H:i:s');
         $data_update = [
             'pajak_cek_pajak'           => $pajak_cek_pajak,
             'pajak_sistem_perpajakan'   => $pajak_sistem_perpajakan,
@@ -1355,9 +1856,15 @@ class Po_system extends CI_Controller
             'pajak_alasan_terlambat'    => !empty($pajak_alasan_terlambat) ? $pajak_alasan_terlambat : null,
             'pajak_status'              => $pajak_status,
             'pajak_user_id'             => sessPenggunaId(),
-            'pajak_date'                => date('Y-m-d H:i:s'),
-            'updated_at'                => date('Y-m-d H:i:s')
+            'pajak_date'                => $nowDt,
+            'updated_at'                => $nowDt
         ];
+
+        // Sinkronkan link/file Faktur Pajak ke Card 4 bila belum terisi
+        if ($pajak_link_approval_faktur !== '' && empty($po->doc_pajak_faktur)) {
+            $data_update['doc_pajak_faktur']     = $pajak_link_approval_faktur;
+            $data_update['doc_pajak_updated_at'] = $nowDt;
+        }
 
         if ($pajak_status === 'ditolak') {
             $data_update['status'] = 'ditolak';
@@ -1379,6 +1886,18 @@ class Po_system extends CI_Controller
         if (!empty($pajak_alasan_terlambat)) $logMsg .= " | Alasan Terlambat: " . $pajak_alasan_terlambat;
         $this->md_po_system->addLog($id_po, $po->status, $data_update['status'] ?? $po->status, $logMsg, sessPenggunaId(), $nama_user);
 
+        if ($is_visilab_flow && $pajak_status === 'sesuai') {
+            $noPoLabel = $po->no_po ?: $po->kode_masuk;
+            $namaCust  = !empty($po->nama_customer) ? $po->nama_customer : ($po->master_nama_customer ?? '-');
+            $this->md_po_system->sendInAppNotif(
+                [75],
+                $id_po,
+                $id_encrypted,
+                "[APPROVAL AKHIR PO VISILAB] Faktur Pajak PO {$noPoLabel} ({$namaCust}) telah selesai oleh {$nama_user}. Menunggu approval akhir Manager Visilab (Bu Mega).",
+                $ctx['id']
+            );
+        }
+
         // Notifikasi WA Progres Approval ke Grup Marketing
         $po_updated = $this->md_po_system->getPoById($id_po);
         waPoProgressGroup([
@@ -1394,7 +1913,7 @@ class Po_system extends CI_Controller
     }
 
     /**
-     * Verifikasi Tahap 4: Approval General Manager (GM)
+     * Verifikasi Tahap 4: Approval Final — General Manager (Reguler) atau Manager Visilab Bu Mega (PO Visilab)
      */
     public function verifikasi_gm()
     {
@@ -1407,26 +1926,28 @@ class Po_system extends CI_Controller
             return;
         }
 
+        $is_visilab_flow = !empty($po->is_proses_visilab);
+        $approverFinal   = $is_visilab_flow ? 'Manager Visilab (Bu Mega)' : 'General Manager (GM)';
+        $approverShort   = $is_visilab_flow ? 'Manager Visilab' : 'GM';
+
         if (in_array(strtolower(trim($po->gm_status ?? '')), ['disetujui', 'sesuai'], true)) {
-            $this->session->set_flashdata('error', 'PO ini telah disetujui oleh General Manager (GM) dan status verifikasinya sudah terkunci!');
+            $this->session->set_flashdata('error', 'PO ini telah disetujui oleh ' . $approverFinal . ' dan status verifikasinya sudah terkunci!');
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }
 
-        $user = $this->md_pengguna->getById(sessPenggunaId());
-        $nama_user  = is_array($user) ? $user[0]->nama : ($user->nama ?? 'GM');
-        $my_jabatan = is_array($user) ? $user[0]->jabatan : ($user->jabatan ?? '');
-        $my_level   = is_array($user) ? $user[0]->level : ($user->level ?? '');
-        $can_gm     = (isAdmin() || (function_exists('isEksekutif') && isEksekutif()) || stripos($my_jabatan, 'General Manager') !== false || stripos($my_jabatan, 'Direktur') !== false || stripos($my_jabatan, 'Director') !== false || $my_level == 'Hrd');
+        $ctx        = $this->_getCurrentUserContext();
+        $nama_user  = $ctx['nama'] ?: $approverShort;
+        $can_stage4 = $is_visilab_flow ? $ctx['can_mgr_visilab'] : $ctx['can_gm'];
 
-        if (!$can_gm) {
-            $this->session->set_flashdata('error', 'Hanya General Manager atau Administrator yang berhak memberikan approval persetujuan final!');
+        if (!$can_stage4) {
+            $this->session->set_flashdata('error', 'Hanya ' . $approverFinal . ' atau Administrator yang berhak memberikan approval persetujuan final!');
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }
 
         if ($po->pajak_status !== 'sesuai') {
-            $this->session->set_flashdata('error', 'Tahap Pajak belum disetujui (Status Pajak: ' . strtoupper($po->pajak_status ?: 'Menunggu') . '). Persetujuan Final GM belum dapat dilakukan!');
+            $this->session->set_flashdata('error', 'Tahap Pajak belum disetujui (Status Pajak: ' . strtoupper($po->pajak_status ?: 'Menunggu') . '). Persetujuan Final ' . $approverShort . ' belum dapat dilakukan!');
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }
@@ -1441,19 +1962,19 @@ class Po_system extends CI_Controller
         $gm_prev_time = $po->pajak_date ?: ($po->acc_date ?: ($po->cro_date ?: ($po->created_at ?? $po->tanggal_po)));
         $gm_wait_hours = function_exists('getApprovalWaitWorkingHours') ? getApprovalWaitWorkingHours($gm_prev_time) : 0.0;
         if (!$is_after_revisi && $gm_wait_hours > 2.0 && empty($gm_alasan_terlambat)) {
-            $this->session->set_flashdata('error', 'Waktu respon persetujuan GM telah melebihi batas 2 jam kerja (' . $gm_wait_hours . ' jam). Anda wajib mengisi alasan keterlambatan!');
+            $this->session->set_flashdata('error', 'Waktu respon persetujuan ' . $approverShort . ' telah melebihi batas 2 jam kerja (' . $gm_wait_hours . ' jam). Anda wajib mengisi alasan keterlambatan!');
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }
 
         $sisa_inden = $this->md_po_system->countIndentItems($id_po);
-        $requires_payment_gate = ($gm_status !== 'ditolak' && Md_po_system::isRequiresPaymentBeforeProcess($po) && empty($po->doc_cro_bukti_bayar));
+        $requires_payment_gate = ($gm_status !== 'ditolak' && Md_po_system::isRequiresPaymentBeforeProcess($po) && !Md_po_system::isPaymentProofApproved($po));
 
         if ($gm_status === 'ditolak') {
             $status_po_baru     = 'ditolak';
             $status_proses_baru = 'DITOLAK';
         } elseif ($requires_payment_gate) {
-            // Pembayaran DP / Cash: setelah GM ACC, PO menunggu input Bukti Pembayaran oleh CRO
+            // Pembayaran DP / Cash: setelah ACC final, PO menunggu input Bukti Pembayaran oleh CRO
             $status_po_baru     = 'sesuai';
             $status_proses_baru = 'MENUNGGU PEMBAYARAN';
         } else {
@@ -1475,8 +1996,8 @@ class Po_system extends CI_Controller
         $this->md_po_system->updatePo($id_po, $data_update);
 
         $logMsg = $requires_payment_gate
-            ? "Approval GM oleh " . $nama_user . " (DISETUJUI) — Pembayaran " . ($po->sistem_pembayaran ?: 'DP/Cash') . ": PO dapat di Proses setelah pembayaran (Menunggu CRO input Bukti Pembayaran)"
-            : "Approval GM oleh " . $nama_user . " (" . strtoupper($gm_status) . ") - Status Proses: " . $status_proses_baru;
+            ? "Approval {$approverShort} oleh " . $nama_user . " (DISETUJUI) — Pembayaran " . ($po->sistem_pembayaran ?: 'DP/Cash') . ": PO dapat di Proses setelah pembayaran (Menunggu CRO input Bukti Pembayaran)"
+            : "Approval {$approverShort} oleh " . $nama_user . " (" . strtoupper($gm_status) . ") - Status Proses: " . $status_proses_baru;
         if (!empty($gm_catatan)) $logMsg .= " | Catatan: " . $gm_catatan;
         if (!empty($gm_alasan_terlambat)) $logMsg .= " | Alasan Terlambat: " . $gm_alasan_terlambat;
         $this->md_po_system->addLog($id_po, $po->status, $status_po_baru, $logMsg, sessPenggunaId(), $nama_user);
@@ -1487,7 +2008,7 @@ class Po_system extends CI_Controller
                 $notifIds,
                 $id_po,
                 $id_encrypted,
-                "[MENUNGGU PEMBAYARAN] PO " . ($po->no_po ?: $po->kode_masuk) . " disetujui GM. PO dapat di Proses setelah pembayaran (CRO harap input Bukti Pembayaran).",
+                "[MENUNGGU PEMBAYARAN] PO " . ($po->no_po ?: $po->kode_masuk) . " disetujui {$approverShort}. PO dapat di Proses setelah pembayaran (CRO harap input Bukti Pembayaran).",
                 sessPenggunaId()
             );
         }
@@ -1508,14 +2029,14 @@ class Po_system extends CI_Controller
         $this->session->set_flashdata(
             'success',
             $requires_payment_gate
-                ? 'Approval GM berhasil! Karena pembayaran Cash/DP, status menjadi "PO dapat di Proses setelah pembayaran" hingga CRO menginput Bukti Pembayaran.'
-                : 'Approval General Manager berhasil disimpan!'
+                ? 'Approval ' . $approverShort . ' berhasil! Karena pembayaran Cash/DP, status menjadi "PO dapat di Proses setelah pembayaran" hingga CRO menginput Bukti Pembayaran.'
+                : 'Approval ' . $approverFinal . ' berhasil disimpan!'
         );
         redirect('po_system/detail/' . $id_encrypted);
     }
 
     /**
-     * Fitur Khusus GM: Menolak PO yang sebelumnya sudah disetujui (ACC)
+     * Fitur Khusus Approver Final (GM / Manager Visilab Bu Mega): Menolak PO yang sebelumnya sudah disetujui (ACC)
      */
     public function tolak_po_gm()
     {
@@ -1528,14 +2049,16 @@ class Po_system extends CI_Controller
             return;
         }
 
-        $user = $this->md_pengguna->getById(sessPenggunaId());
-        $nama_user  = is_array($user) ? $user[0]->nama : ($user->nama ?? 'GM');
-        $my_jabatan = is_array($user) ? $user[0]->jabatan : ($user->jabatan ?? '');
-        $my_level   = is_array($user) ? $user[0]->level : ($user->level ?? '');
-        $can_gm     = (isAdmin() || (function_exists('isEksekutif') && isEksekutif()) || stripos($my_jabatan, 'General Manager') !== false || stripos($my_jabatan, 'Direktur') !== false || stripos($my_jabatan, 'Director') !== false || $my_level == 'Hrd');
+        $is_visilab_flow = !empty($po->is_proses_visilab);
+        $approverFinal   = $is_visilab_flow ? 'Manager Visilab (Bu Mega)' : 'General Manager (GM)';
+        $approverShort   = $is_visilab_flow ? 'Manager Visilab' : 'GM';
 
-        if (!$can_gm) {
-            $this->session->set_flashdata('error', 'Hanya General Manager atau Administrator yang berhak menolak PO!');
+        $ctx        = $this->_getCurrentUserContext();
+        $nama_user  = $ctx['nama'] ?: $approverShort;
+        $can_stage4 = $is_visilab_flow ? $ctx['can_mgr_visilab'] : $ctx['can_gm'];
+
+        if (!$can_stage4) {
+            $this->session->set_flashdata('error', 'Hanya ' . $approverFinal . ' atau Administrator yang berhak menolak PO!');
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }
@@ -1559,10 +2082,10 @@ class Po_system extends CI_Controller
 
         $this->md_po_system->updatePo($id_po, $data_update);
 
-        $logMsg = "Penolakan PO oleh GM (Revisi Keputusan ACC) oleh " . $nama_user . " | Alasan Penolakan: " . $gm_catatan;
+        $logMsg = "Penolakan PO oleh {$approverShort} (Revisi Keputusan ACC) oleh " . $nama_user . " | Alasan Penolakan: " . $gm_catatan;
         $this->md_po_system->addLog($id_po, $po->status, 'ditolak', $logMsg, sessPenggunaId(), $nama_user);
 
-        // Notifikasi WA Progres Penolakan ke Grup Marketing & Gudang
+        // Notifikasi WA Progres Penolakan ke Grup Marketing & Visilab
         $po_updated   = $this->md_po_system->getPoById($id_po);
         $indent_items = $this->md_po_system->getIndentItemsByPoId($id_po);
         waPoProgressGroup([
@@ -1574,7 +2097,7 @@ class Po_system extends CI_Controller
             'link'          => base_url('po_system/detail/' . $id_encrypted)
         ]);
 
-        $this->session->set_flashdata('success', 'Status PO No: ' . ($po->no_po ?: $po->kode_masuk) . ' berhasil diubah menjadi DITOLAK oleh General Manager.');
+        $this->session->set_flashdata('success', 'Status PO No: ' . ($po->no_po ?: $po->kode_masuk) . ' berhasil diubah menjadi DITOLAK oleh ' . $approverFinal . '.');
         redirect('po_system/detail/' . $id_encrypted);
     }
 
@@ -1592,29 +2115,16 @@ class Po_system extends CI_Controller
             return;
         }
 
-        $user = $this->md_pengguna->getById(sessPenggunaId());
-        $nama_user  = is_array($user) ? $user[0]->nama : ($user->nama ?? 'Staf');
-        $my_jabatan = is_array($user) ? $user[0]->jabatan : ($user->jabatan ?? '');
-        $my_level   = is_array($user) ? $user[0]->level : ($user->level ?? '');
+        $ctx        = $this->_getCurrentUserContext();
+        $nama_user  = $ctx['nama'] ?: 'Staf';
         $can_upload = (
-            isAdmin() ||
-            (function_exists('isCRO') && isCRO()) ||
-            (function_exists('isAccountingUser') && isAccountingUser()) ||
-            (function_exists('isGudangUser') && isGudangUser()) ||
-            (function_exists('isAdminInventory') && isAdminInventory()) ||
-            (function_exists('isEksekutif') && isEksekutif()) ||
-            stripos($my_jabatan, 'CRO') !== false ||
-            stripos($my_jabatan, 'Customer Relationship') !== false ||
-            stripos($my_jabatan, 'Accounting') !== false ||
-            stripos($my_jabatan, 'Finance') !== false ||
-            stripos($my_jabatan, 'Tax') !== false ||
-            stripos($my_jabatan, 'Pajak') !== false ||
-            stripos($my_jabatan, 'Gudang') !== false ||
-            stripos($my_jabatan, 'Warehouse') !== false ||
-            stripos($my_jabatan, 'Logistik') !== false ||
-            stripos($my_jabatan, 'General Manager') !== false ||
-            stripos($my_jabatan, 'Direktur') !== false ||
-            $my_level == 'Hrd'
+            $ctx['can_cro'] ||
+            $ctx['can_acc'] ||
+            $ctx['can_pajak'] ||
+            $ctx['can_gm'] ||
+            $ctx['can_gudang'] ||
+            $ctx['can_admin_visilab'] ||
+            $ctx['can_mgr_visilab']
         );
 
         if (!$can_upload) {
@@ -1689,25 +2199,146 @@ class Po_system extends CI_Controller
             $this->md_tracking->syncFromPoMasukGudang($id_po);
         }
 
-        $this->md_po_system->addLog($id_po, $po->status, $po->status, "Pembaruan Dokumen " . strtoupper($divisi) . " (" . $detailDocText . ") oleh " . $nama_user, sessPenggunaId(), $nama_user);
+        $divisiLabel = ($divisi === 'acc' && !empty($po->is_proses_visilab)) ? 'ADMIN VISILAB' : strtoupper($divisi);
+        $this->md_po_system->addLog($id_po, $po->status, $po->status, "Pembaruan Dokumen " . $divisiLabel . " (" . $detailDocText . ") oleh " . $nama_user, sessPenggunaId(), $nama_user);
 
         // Notifikasi WA update dokumen ke grup
         waPoUpdateDokumenGroup([
             'po'         => $po,
             'no_po'      => $po->no_po,
-            'divisi'     => $divisi,
+            'divisi'     => $divisiLabel,
             'user_nama'  => $nama_user,
             'detail_doc' => $detailDocText,
             'link'       => base_url('po_system/detail/' . $id_encrypted)
         ]);
 
-        $this->session->set_flashdata('success', 'Dokumen kelengkapan ' . strtoupper($divisi) . ' berhasil diperbarui!');
+        $this->session->set_flashdata('success', 'Dokumen kelengkapan ' . $divisiLabel . ' berhasil diperbarui!');
+        redirect('po_system/detail/' . $id_encrypted);
+    }
+
+    private function _uploadPoAttachment($fieldName, $subDir, $allowedTypes = 'pdf|jpg|jpeg|png|webp')
+    {
+        if (empty($_FILES[$fieldName]['name'])) {
+            return ['ok' => true, 'url' => ''];
+        }
+        $upload_dir = FCPATH . 'uploads/' . trim($subDir, '/') . '/';
+        if (!is_dir($upload_dir)) {
+            @mkdir($upload_dir, 0775, true);
+        }
+        @chmod($upload_dir, 0775);
+
+        $config = [
+            'upload_path'   => $upload_dir,
+            'allowed_types' => $allowedTypes,
+            'max_size'      => 10240,
+            'encrypt_name'  => true,
+        ];
+        $this->load->library('upload', $config);
+        $this->upload->initialize($config);
+        if ($this->upload->do_upload($fieldName)) {
+            $upload_data = $this->upload->data();
+            return ['ok' => true, 'url' => base_url('uploads/' . trim($subDir, '/') . '/' . $upload_data['file_name'])];
+        }
+        return ['ok' => false, 'error' => $this->upload->display_errors('', '')];
+    }
+
+    /**
+     * Terbitkan / Update Proforma Invoice (PI) oleh Admin Visilab (PO Visilab) atau Staff Accounting (PO Reguler Cash/DP)
+     */
+    public function simpan_pi()
+    {
+        $id_encrypted = $this->input->post('id_po');
+        $id_po        = decrypt($id_encrypted);
+        $po           = $this->md_po_system->getPoById($id_po);
+
+        if (!$po) {
+            show_404();
+            return;
+        }
+
+        $ctx            = $this->_getCurrentUserContext();
+        $is_visilab_po  = !empty($po->is_proses_visilab);
+        $can_pi         = $is_visilab_po
+            ? ($ctx['can_admin_visilab'] || $ctx['can_cro'])
+            : ($ctx['can_acc'] || $ctx['can_cro']);
+
+        if (!$can_pi) {
+            $this->session->set_flashdata('error', 'Anda tidak memiliki hak akses untuk menerbitkan Proforma Invoice (PI) pada PO ini!');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        if ($po->status === 'ditolak' || strtolower(trim((string)($po->gm_status ?? ''))) === 'ditolak') {
+            $this->session->set_flashdata('error', 'PO yang berstatus DITOLAK tidak dapat diterbitkan Proforma Invoice (PI).');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        $pi_url     = trim((string)$this->input->post('doc_visilab_pi'));
+        $pi_catatan = trim((string)$this->input->post('pi_catatan'));
+        $up = $this->_uploadPoAttachment('file_pi', 'po_pi', 'pdf|jpg|jpeg|png|webp|xls|xlsx|doc|docx');
+        if (!$up['ok']) {
+            $this->session->set_flashdata('error', 'Upload File PI Gagal: ' . $up['error']);
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+        if ($up['url'] !== '') {
+            $pi_url = $up['url'];
+        }
+        if ($pi_url === '') {
+            $this->session->set_flashdata('error', 'Mohon upload file atau masukkan link Proforma Invoice (PI) terlebih dahulu!');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        $nowDt     = date('Y-m-d H:i:s');
+        $nama_user = $ctx['nama'];
+        $myId      = $ctx['id'];
+
+        $this->md_po_system->updatePo($id_po, [
+            'doc_visilab_pi'     => $pi_url,
+            'visilab_pi_date'    => $nowDt,
+            'visilab_pi_user_id' => $myId,
+            'updated_at'         => $nowDt,
+        ]);
+
+        $roleLbl = $is_visilab_po ? 'Admin Visilab' : 'Accounting';
+        $logMsg  = "Proforma Invoice (PI) diterbitkan oleh {$roleLbl} ({$nama_user})";
+        if ($pi_catatan !== '') $logMsg .= " | Catatan: " . $pi_catatan;
+        $this->md_po_system->addLog($id_po, $po->status, $po->status, $logMsg, $myId, $nama_user);
+
+        $po_updated = $this->md_po_system->getPoById($id_po);
+        $noPoLabel  = $po_updated->no_po ?: $po_updated->kode_masuk;
+        $namaCust   = !empty($po_updated->nama_customer) ? $po_updated->nama_customer : ($po_updated->master_nama_customer ?? '-');
+
+        $notifIds = array_filter([(int)($po_updated->id_sales ?? 0), (int)($po_updated->created_by ?? 0), (int)($po_updated->cro_user_id ?? 0), 725]);
+        if (!empty($notifIds)) {
+            $this->md_po_system->sendInAppNotif(
+                $notifIds,
+                $id_po,
+                $id_encrypted,
+                "[PI TERBIT] {$roleLbl} ({$nama_user}) menerbitkan Proforma Invoice (PI) untuk PO {$noPoLabel} ({$namaCust}). Menunggu pembayaran customer.",
+                $myId
+            );
+        }
+
+        waPoProgressGroup([
+            'po'            => $po_updated,
+            'stage'         => 'visilab_pi',
+            'action_by'     => $nama_user,
+            'action_status' => 'pi_terbit',
+            'pi_link'       => $pi_url,
+            'pi_catatan'    => $pi_catatan,
+            'link'          => base_url('po_system/detail/' . $id_encrypted),
+        ]);
+
+        $this->session->set_flashdata('success', 'Proforma Invoice (PI) berhasil diterbitkan dan notifikasi telah dikirim ke grup terkait!');
         redirect('po_system/detail/' . $id_encrypted);
     }
 
     /**
-     * Input Bukti Pembayaran DP / Cash oleh CRO
-     * Setelah GM ACC, input bukti pembayaran otomatis mengubah status menjadi "PO dapat di proses seluruhnya"
+     * Input / Upload Bukti Pembayaran DP / Cash oleh CRO, Admin Visilab, Marketing, atau Finance
+     * Setiap upload mengirim notifikasi ke Pak Dirangga / Senior Finance (ID 106) untuk approval dana masuk ke perusahaan.
      */
     public function input_bukti_bayar()
     {
@@ -1720,14 +2351,14 @@ class Po_system extends CI_Controller
             return;
         }
 
-        $user       = $this->md_pengguna->getById(sessPenggunaId());
-        $nama_user  = is_array($user) ? $user[0]->nama : ($user->nama ?? 'CRO');
-        $my_jabatan = is_array($user) ? $user[0]->jabatan : ($user->jabatan ?? '');
-        $myId       = (int)sessPenggunaId();
-        $can_cro    = (isAdmin() || (function_exists('isCRO') && isCRO()) || in_array($myId, [1, 72, 725, 755, 778], true) || stripos($my_jabatan, 'CRO') !== false || stripos($my_jabatan, 'Customer Relationship') !== false || stripos($my_jabatan, 'Customer Care') !== false);
+        $ctx       = $this->_getCurrentUserContext();
+        $nama_user = $ctx['nama'] ?: 'Staf';
+        $myId      = $ctx['id'];
+        $isOwner   = (isTeamMarketing() || $myId === (int)($po->id_sales ?? 0) || $myId === (int)($po->created_by ?? 0));
+        $canUpload = ($ctx['can_cro'] || $ctx['can_admin_visilab'] || $ctx['can_senior_finance'] || $isOwner);
 
-        if (!$can_cro) {
-            $this->session->set_flashdata('error', 'Hanya CRO atau Administrator yang berhak menginput Bukti Pembayaran PO!');
+        if (!$canUpload) {
+            $this->session->set_flashdata('error', 'Anda tidak memiliki hak akses untuk menginput Bukti Pembayaran PO ini!');
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }
@@ -1741,29 +2372,14 @@ class Po_system extends CI_Controller
         $bukti_url = trim((string)$this->input->post('doc_cro_bukti_bayar'));
         $catatan   = trim((string)$this->input->post('cro_bukti_bayar_catatan'));
 
-        if (!empty($_FILES['file_bukti_bayar']['name'])) {
-            $upload_dir = FCPATH . 'uploads/po_bukti_bayar/';
-            if (!is_dir($upload_dir)) {
-                @mkdir($upload_dir, 0775, true);
-            }
-            @chmod($upload_dir, 0775);
-
-            $config = [
-                'upload_path'   => $upload_dir,
-                'allowed_types' => 'pdf|jpg|jpeg|png|webp',
-                'max_size'      => 10240,
-                'encrypt_name'  => true,
-            ];
-            $this->load->library('upload', $config);
-            $this->upload->initialize($config);
-            if ($this->upload->do_upload('file_bukti_bayar')) {
-                $upload_data = $this->upload->data();
-                $bukti_url   = base_url('uploads/po_bukti_bayar/' . $upload_data['file_name']);
-            } else {
-                $this->session->set_flashdata('error', 'Upload Bukti Pembayaran Gagal: ' . $this->upload->display_errors('', ''));
-                redirect('po_system/detail/' . $id_encrypted);
-                return;
-            }
+        $up = $this->_uploadPoAttachment('file_bukti_bayar', 'po_bukti_bayar', 'pdf|jpg|jpeg|png|webp');
+        if (!$up['ok']) {
+            $this->session->set_flashdata('error', 'Upload Bukti Pembayaran Gagal: ' . $up['error']);
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+        if ($up['url'] !== '') {
+            $bukti_url = $up['url'];
         }
 
         if ($bukti_url === '') {
@@ -1776,25 +2392,25 @@ class Po_system extends CI_Controller
         $is_gm_acc = in_array(strtolower(trim((string)($po->gm_status ?? ''))), ['disetujui', 'sesuai'], true);
         $sisa_inden = $this->md_po_system->countIndentItems($id_po);
 
+        // Setiap bukti bayar yang baru diupload wajib melalui approval Senior Finance (Pak Dirangga)
         $data_update = [
             'doc_cro_bukti_bayar'     => $bukti_url,
             'cro_bukti_bayar_date'    => $nowDt,
             'cro_bukti_bayar_user_id' => $myId,
             'cro_bukti_bayar_catatan' => $catatan !== '' ? $catatan : null,
+            'finance_bayar_status'    => 'menunggu_approval',
+            'finance_bayar_user_id'   => null,
+            'finance_bayar_date'      => null,
+            'finance_bayar_catatan'   => null,
             'updated_at'              => $nowDt,
         ];
-
-        $status_proses_baru = $po->status_proses;
-        if ($is_gm_acc) {
-            $status_proses_baru           = ($po->cro_cek_stok === 'PROSES SEBAGIAN' && $sisa_inden > 0) ? 'PROSES SEBAGIAN' : 'SUDAH DI PROSES';
-            $data_update['status_proses'] = $status_proses_baru;
+        if ($is_gm_acc && Md_po_system::isRequiresPaymentBeforeProcess($po)) {
+            $data_update['status_proses'] = 'MENUNGGU PEMBAYARAN';
         }
 
         $this->md_po_system->updatePo($id_po, $data_update);
 
-        $logMsg = $is_gm_acc
-            ? "Input Bukti Pembayaran oleh CRO (" . $nama_user . ") — Status PO berubah menjadi: PO dapat di proses seluruhnya (" . $status_proses_baru . ")"
-            : "Input Bukti Pembayaran oleh CRO (" . $nama_user . ")";
+        $logMsg = "Upload Bukti Pembayaran oleh {$nama_user} — Menunggu verifikasi/approval Finance (Pak Dirangga) bahwa dana sudah masuk ke perusahaan";
         if ($catatan !== '') {
             $logMsg .= " | Catatan: " . $catatan;
         }
@@ -1805,26 +2421,21 @@ class Po_system extends CI_Controller
         $noPoLabel    = $po_updated->no_po ?: $po_updated->kode_masuk;
         $namaCust     = !empty($po_updated->nama_customer) ? $po_updated->nama_customer : ($po_updated->master_nama_customer ?? '-');
 
-        // Notifikasi in-app ke Sales/Marketing dan Warehouse
-        $notifIds = array_filter([(int)($po_updated->id_sales ?? 0), (int)($po_updated->created_by ?? 0)]);
-        if ($is_gm_acc) {
-            foreach ($this->md_po_system->getWarehouseUsers() as $wu) {
-                $notifIds[] = (int)$wu->pengguna_id;
-            }
-        }
-        if (!empty($notifIds)) {
-            $notifMsg = $is_gm_acc
-                ? "[BUKTI PEMBAYARAN DITERIMA] PO {$noPoLabel} ({$namaCust}) — PO dapat di proses seluruhnya."
-                : "[BUKTI PEMBAYARAN DIINPUT] CRO ({$nama_user}) menginput bukti pembayaran untuk PO {$noPoLabel} ({$namaCust}).";
-            $this->md_po_system->sendInAppNotif($notifIds, $id_po, $id_encrypted, $notifMsg, $myId);
-        }
+        // Notifikasi in-app Office ke Pak Dirangga / Senior Finance (ID 106, 107)
+        $this->md_po_system->sendInAppNotif(
+            [106, 107],
+            $id_po,
+            $id_encrypted,
+            "[APPROVAL BUKTI BAYAR] {$nama_user} mengupload bukti pembayaran PO {$noPoLabel} ({$namaCust}). Mohon Pak Dirangga / Senior Finance verifikasi dana sudah masuk ke perusahaan.",
+            $myId
+        );
 
-        // Notifikasi WA ke grup terkait (& personal Sales)
+        // Notifikasi WA ke grup terkait + WA personal langsung ke Pak Dirangga / Senior Finance
         waPoProgressGroup([
             'po'                  => $po_updated,
             'stage'               => 'bukti_bayar',
             'action_by'           => $nama_user,
-            'action_status'       => $is_gm_acc ? 'lunas_dp' : 'bukti_bayar_uploaded',
+            'action_status'       => 'menunggu_finance',
             'bukti_bayar_link'    => $bukti_url,
             'bukti_bayar_catatan' => $catatan,
             'sisa_inden'          => $sisa_inden,
@@ -1832,12 +2443,309 @@ class Po_system extends CI_Controller
             'link'                => base_url('po_system/detail/' . $id_encrypted),
         ]);
 
+        $this->session->set_flashdata('success', 'Bukti Pembayaran berhasil diupload! Notifikasi telah dikirim ke Pak Dirangga (Senior Finance) untuk approval dana masuk ke perusahaan.');
+        redirect('po_system/detail/' . $id_encrypted);
+    }
+
+    /**
+     * Approval Bukti Pembayaran oleh Senior Finance / Pak Dirangga (ID 106/107)
+     * Memastikan pembayaran benar-benar sudah masuk ke rekening perusahaan.
+     */
+    public function verifikasi_bukti_bayar_finance()
+    {
+        $id_encrypted = $this->input->post('id_po');
+        $id_po        = decrypt($id_encrypted);
+        $po           = $this->md_po_system->getPoById($id_po);
+
+        if (!$po) {
+            show_404();
+            return;
+        }
+
+        $ctx       = $this->_getCurrentUserContext();
+        $nama_user = $ctx['nama'] ?: 'Senior Finance';
+        $myId      = $ctx['id'];
+
+        if (!$ctx['can_senior_finance']) {
+            $this->session->set_flashdata('error', 'Hanya Senior Finance (Pak Dirangga) / Finance atau Administrator yang berhak melakukan approval bukti pembayaran!');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        if (empty($po->doc_cro_bukti_bayar)) {
+            $this->session->set_flashdata('error', 'Belum ada bukti pembayaran yang diupload pada PO ini.');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        $keputusan = trim((string)$this->input->post('finance_bayar_status'));
+        if (!in_array($keputusan, ['disetujui', 'ditolak'], true)) {
+            $this->session->set_flashdata('error', 'Keputusan verifikasi pembayaran tidak valid.');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        $catatan = trim((string)$this->input->post('finance_bayar_catatan'));
+        if ($keputusan === 'ditolak' && $catatan === '') {
+            $this->session->set_flashdata('error', 'Alasan penolakan / catatan ketidaksesuaian bukti pembayaran wajib diisi!');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        $nowDt           = date('Y-m-d H:i:s');
+        $is_gm_acc       = in_array(strtolower(trim((string)($po->gm_status ?? ''))), ['disetujui', 'sesuai'], true);
+        $is_visilab_flow = !empty($po->is_proses_visilab);
+        $is_visilab_jasa = ($is_visilab_flow && ($po->visilab_jenis ?? '') === 'jasa');
+        $sisa_inden      = $this->md_po_system->countIndentItems($id_po);
+
+        $data_update = [
+            'finance_bayar_status'  => $keputusan,
+            'finance_bayar_user_id' => $myId,
+            'finance_bayar_date'    => $nowDt,
+            'finance_bayar_catatan' => $catatan !== '' ? $catatan : null,
+            'updated_at'            => $nowDt,
+        ];
+
+        $status_proses_baru = $po->status_proses;
+        if ($keputusan === 'disetujui' && $is_gm_acc) {
+            $status_proses_baru           = ($po->cro_cek_stok === 'PROSES SEBAGIAN' && $sisa_inden > 0) ? 'PROSES SEBAGIAN' : 'SUDAH DI PROSES';
+            $data_update['status_proses'] = $status_proses_baru;
+        } elseif ($keputusan === 'ditolak' && $is_gm_acc && Md_po_system::isRequiresPaymentBeforeProcess($po)) {
+            $status_proses_baru           = 'MENUNGGU PEMBAYARAN';
+            $data_update['status_proses'] = $status_proses_baru;
+        }
+
+        $this->md_po_system->updatePo($id_po, $data_update);
+
+        if ($keputusan === 'disetujui') {
+            $logMsg = $is_gm_acc
+                ? "Approval Pembayaran Finance oleh {$nama_user} (DANA MASUK & SESUAI) — Status PO berubah menjadi: PO dapat di proses seluruhnya ({$status_proses_baru})"
+                : "Approval Pembayaran Finance oleh {$nama_user} (DANA MASUK & SESUAI) — Pembayaran telah diterima perusahaan";
+        } else {
+            $logMsg = "Verifikasi Pembayaran Finance oleh {$nama_user} (DITOLAK / BELUM MASUK)";
+        }
+        if ($catatan !== '') $logMsg .= " | Catatan Finance: " . $catatan;
+        $this->md_po_system->addLog($id_po, $po->status, $po->status, $logMsg, $myId, $nama_user);
+
+        $po_updated   = $this->md_po_system->getPoById($id_po);
+        $indent_items = $this->md_po_system->getIndentItemsByPoId($id_po);
+        $noPoLabel    = $po_updated->no_po ?: $po_updated->kode_masuk;
+        $namaCust     = !empty($po_updated->nama_customer) ? $po_updated->nama_customer : ($po_updated->master_nama_customer ?? '-');
+
+        $notifIds = array_filter([
+            (int)($po_updated->id_sales ?? 0),
+            (int)($po_updated->created_by ?? 0),
+            (int)($po_updated->cro_user_id ?? 0),
+            (int)($po_updated->cro_bukti_bayar_user_id ?? 0),
+            725,
+        ]);
+        if ($is_visilab_flow) {
+            foreach ($this->md_po_system->getAdminVisilabUsers() as $vu) {
+                $notifIds[] = (int)$vu->pengguna_id;
+            }
+        } else {
+            $notifIds[] = 777; // Staff Accounting (Mulia)
+        }
+        if ($keputusan === 'disetujui' && $is_gm_acc && !$is_visilab_jasa) {
+            foreach ($this->md_po_system->getWarehouseUsers() as $wu) {
+                $notifIds[] = (int)$wu->pengguna_id;
+            }
+        }
+
+        if (!empty($notifIds)) {
+            if ($keputusan === 'disetujui') {
+                $notifMsg = $is_gm_acc
+                    ? "[DANA MASUK - APPROVED FINANCE] Pembayaran PO {$noPoLabel} ({$namaCust}) disetujui {$nama_user}. PO dapat diproses seluruhnya."
+                    : "[DANA MASUK - APPROVED FINANCE] Pembayaran PO {$noPoLabel} ({$namaCust}) telah diterima & disetujui {$nama_user}. Silakan lanjut Update Invoice & Faktur Pajak.";
+            } else {
+                $notifMsg = "[BUKTI BAYAR DITOLAK FINANCE] Bukti bayar PO {$noPoLabel} ({$namaCust}) ditolak {$nama_user}: {$catatan}";
+            }
+            $this->md_po_system->sendInAppNotif($notifIds, $id_po, $id_encrypted, $notifMsg, $myId);
+        }
+
+        waPoProgressGroup([
+            'po'                    => $po_updated,
+            'stage'                 => 'finance_bayar',
+            'action_by'             => $nama_user,
+            'action_status'         => $keputusan,
+            'finance_bayar_catatan' => $catatan,
+            'bukti_bayar_link'      => $po_updated->doc_cro_bukti_bayar,
+            'sisa_inden'            => $sisa_inden,
+            'indent_items'          => $indent_items,
+            'link'                  => base_url('po_system/detail/' . $id_encrypted),
+        ]);
+
         $this->session->set_flashdata(
             'success',
-            $is_gm_acc
-                ? 'Bukti Pembayaran berhasil disimpan! Status PO sekarang: "PO dapat di proses seluruhnya".'
-                : 'Bukti Pembayaran berhasil disimpan!'
+            $keputusan === 'disetujui'
+                ? 'Approval Pembayaran berhasil disimpan! Dana terkonfirmasi masuk ke perusahaan dan notifikasi telah dikirim.'
+                : 'Penolakan Bukti Pembayaran berhasil dicatat dan notifikasi telah dikirim ke tim terkait.'
         );
+        redirect('po_system/detail/' . $id_encrypted);
+    }
+
+    /**
+     * Update Progres Operasional Khusus PO Visilab (Jasa: Form & Jadwal Teknis; Barang/TLD/Soca Mata: KTP, Stok Customer, Zero Check, PO Soca Mata -> Nuklindo)
+     */
+    public function update_operasional_visilab()
+    {
+        $id_encrypted = $this->input->post('id_po');
+        $id_po        = decrypt($id_encrypted);
+        $po           = $this->md_po_system->getPoById($id_po);
+
+        if (!$po) {
+            show_404();
+            return;
+        }
+
+        $ctx       = $this->_getCurrentUserContext();
+        $nama_user = $ctx['nama'] ?: 'Staf';
+        $myId      = $ctx['id'];
+        $isOwner   = (isTeamMarketing() || $myId === (int)($po->id_sales ?? 0) || $myId === (int)($po->created_by ?? 0));
+        $canOps    = ($ctx['can_admin_visilab'] || $ctx['can_mgr_visilab'] || $ctx['can_cro'] || $ctx['can_gudang'] || $ctx['can_senior_finance'] || $isOwner);
+
+        if (!$canOps) {
+            $this->session->set_flashdata('error', 'Anda tidak memiliki hak akses untuk memperbarui progres operasional PO Visilab ini!');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        $ops = [];
+        if (!empty($po->visilab_ops_json)) {
+            $dec = json_decode($po->visilab_ops_json, true);
+            if (is_array($dec)) $ops = $dec;
+        }
+
+        $nowDt = date('Y-m-d H:i:s');
+        $changes = [];
+        $notifEvent = trim((string)$this->input->post('notif_event'));
+
+        // Field umum (Kategori Customer & SP)
+        $custTipe = trim((string)$this->input->post('customer_tipe'));
+        if (in_array($custTipe, ['swasta', 'rsud'], true)) {
+            $ops['customer_tipe'] = $custTipe;
+        }
+        $spSt = trim((string)$this->input->post('sp_status'));
+        if (in_array($spSt, ['belum', 'ecatalog', 'manual_ttd'], true)) {
+            $ops['sp_status'] = $spSt;
+        }
+
+        $section = trim((string)$this->input->post('ops_section'));
+
+        if ($section === 'jasa') {
+            $ops['form_status']    = trim((string)$this->input->post('form_status')) ?: 'belum';
+            $ops['form_link']      = trim((string)$this->input->post('form_link'));
+            $ops['jadwal_tanggal'] = trim((string)$this->input->post('jadwal_tanggal'));
+            $ops['jadwal_teknisi'] = trim((string)$this->input->post('jadwal_teknisi'));
+            $ops['jadwal_catatan'] = trim((string)$this->input->post('jadwal_catatan'));
+            $ops['jasa_updated_at'] = $nowDt;
+            $ops['jasa_updated_by'] = $nama_user;
+            $changes[] = 'Form: ' . strtoupper($ops['form_status']);
+            if ($ops['jadwal_tanggal'] !== '') $changes[] = 'Jadwal: ' . date('d/m/Y', strtotime($ops['jadwal_tanggal']));
+            if ($ops['jadwal_teknisi'] !== '') $changes[] = 'Staff Teknis: ' . $ops['jadwal_teknisi'];
+        } elseif ($section === 'tld') {
+            // Upload KTP User TLD (opsional)
+            $ktpUrl = trim((string)$this->input->post('ktp_link'));
+            $upKtp  = $this->_uploadPoAttachment('file_ktp_tld', 'po_tld_ktp', 'pdf|jpg|jpeg|png|webp');
+            if (!$upKtp['ok']) {
+                $this->session->set_flashdata('error', 'Upload KTP User TLD Gagal: ' . $upKtp['error']);
+                redirect('po_system/detail/' . $id_encrypted);
+                return;
+            }
+            if ($upKtp['url'] !== '') $ktpUrl = $upKtp['url'];
+
+            // Upload Surat Permohonan Zero Check (opsional)
+            $zeroUrl = trim((string)$this->input->post('zero_check_link'));
+            $upZero  = $this->_uploadPoAttachment('file_zero_check', 'po_zero_check', 'pdf|jpg|jpeg|png|webp|doc|docx');
+            if (!$upZero['ok']) {
+                $this->session->set_flashdata('error', 'Upload Surat Zero Check Gagal: ' . $upZero['error']);
+                redirect('po_system/detail/' . $id_encrypted);
+                return;
+            }
+            if ($upZero['url'] !== '') $zeroUrl = $upZero['url'];
+
+            $ops['ktp_status']      = trim((string)$this->input->post('ktp_status')) ?: ($ktpUrl !== '' ? 'diterima' : 'belum');
+            if ($ktpUrl !== '' && $ops['ktp_status'] === 'belum') $ops['ktp_status'] = 'diterima';
+            $ops['ktp_link']        = $ktpUrl;
+
+            $prevWhStok = !empty($ops['wh_pindah_stok']);
+            $ops['wh_pindah_stok']  = $this->input->post('wh_pindah_stok') ? 1 : 0;
+            if ($ops['wh_pindah_stok'] && !$prevWhStok) {
+                $ops['wh_pindah_stok_by'] = $nama_user;
+                $ops['wh_pindah_stok_at'] = $nowDt;
+            }
+
+            $ops['zero_check_link'] = $zeroUrl;
+            if ($notifEvent === 'zero_check') {
+                $ops['zero_check_sent_at'] = $nowDt;
+                $ops['zero_check_sent_by'] = $nama_user;
+            }
+
+            // Khusus TLD Soca Mata
+            if (($po->visilab_jenis ?? '') === 'tld_soca') {
+                $ops['soca_po_tld_status']    = trim((string)$this->input->post('soca_po_tld_status')) ?: 'belum';
+                $ops['soca_po_tld_no']        = trim((string)$this->input->post('soca_po_tld_no'));
+                $prevSocaFin                  = $ops['soca_finance_status'] ?? 'belum';
+                $ops['soca_finance_status']   = trim((string)$this->input->post('soca_finance_status')) ?: 'belum';
+                if ($ops['soca_finance_status'] === 'info_admin' && $prevSocaFin !== 'info_admin' && $notifEvent === '') {
+                    $notifEvent = 'soca_finance_info_admin';
+                }
+                $ops['soca_nuklindo_status']  = trim((string)$this->input->post('soca_nuklindo_status')) ?: 'belum';
+                $ops['soca_nuklindo_catatan'] = trim((string)$this->input->post('soca_nuklindo_catatan'));
+            }
+
+            $ops['tld_kirim_kwitansi_diminta'] = $this->input->post('tld_kirim_kwitansi_diminta') ? 1 : 0;
+            $ops['tld_updated_at'] = $nowDt;
+            $ops['tld_updated_by'] = $nama_user;
+
+            $changes[] = 'KTP User: ' . strtoupper($ops['ktp_status']);
+            if ($ops['wh_pindah_stok']) $changes[] = 'Stok TLD Customer: Dipindahkan WH';
+            if ($zeroUrl !== '') $changes[] = 'Surat Zero Check: Terlampir';
+            if (($po->visilab_jenis ?? '') === 'tld_soca') {
+                $changes[] = 'Soca Mata PO: ' . strtoupper($ops['soca_po_tld_status']) . ' / Finance: ' . strtoupper($ops['soca_finance_status']) . ' / Nuklindo: ' . strtoupper($ops['soca_nuklindo_status']);
+            }
+        }
+
+        $this->md_po_system->updatePo($id_po, [
+            'visilab_ops_json' => json_encode($ops),
+            'updated_at'       => $nowDt,
+        ]);
+
+        $logMsg = "Update Operasional PO Visilab (" . strtoupper($section ?: 'umum') . ") oleh {$nama_user}" . (!empty($changes) ? ': ' . implode(' | ', $changes) : '');
+        $this->md_po_system->addLog($id_po, $po->status, $po->status, $logMsg, $myId, $nama_user);
+
+        // Kirim notifikasi grup / personal bila diminta atau saat event khusus (Zero Check, Instruksi Stok WH, Soca Mata Finance -> Admin, Jadwal Jasa)
+        $kirimNotif = ($this->input->post('kirim_notif_grup') === '1' || $notifEvent !== '');
+        if ($kirimNotif) {
+            $po_updated = $this->md_po_system->getPoById($id_po);
+            waPoVisilabOpsGroup([
+                'po'         => $po_updated,
+                'section'    => $section,
+                'event'      => $notifEvent,
+                'ops'        => $ops,
+                'action_by'  => $nama_user,
+                'link'       => base_url('po_system/detail/' . $id_encrypted),
+            ]);
+
+            if ($notifEvent === 'soca_finance_info_admin') {
+                $visIds = [];
+                foreach ($this->md_po_system->getAdminVisilabUsers() as $vu) {
+                    $visIds[] = (int)$vu->pengguna_id;
+                }
+                if (!empty($visIds)) {
+                    $noPoLabel = $po_updated->no_po ?: $po_updated->kode_masuk;
+                    $this->md_po_system->sendInAppNotif(
+                        $visIds,
+                        $id_po,
+                        $id_encrypted,
+                        "[TLD SOCA MATA] Finance ({$nama_user}) menginformasikan PO TLD Soca Mata untuk PO {$noPoLabel} sudah diproses. Admin Visilab dapat lanjut pemesanan ke Nuklindo.",
+                        $myId
+                    );
+                }
+            }
+        }
+
+        $this->session->set_flashdata('success', 'Progres operasional PO Visilab berhasil diperbarui' . ($kirimNotif ? ' & notifikasi terkirim!' : '!'));
         redirect('po_system/detail/' . $id_encrypted);
     }
 
@@ -1855,29 +2763,15 @@ class Po_system extends CI_Controller
             return;
         }
 
-        $user = $this->md_pengguna->getById(sessPenggunaId());
-        $nama_user  = is_array($user) ? $user[0]->nama : ($user->nama ?? 'Staf');
-        $my_jabatan = is_array($user) ? $user[0]->jabatan : ($user->jabatan ?? '');
-        $my_level   = is_array($user) ? $user[0]->level : ($user->level ?? '');
-        $myId       = (int)sessPenggunaId();
+        $ctx        = $this->_getCurrentUserContext();
+        $nama_user  = $ctx['nama'] ?: 'Staf';
         $can_update = (
-            isAdmin() ||
-            (function_exists('isCRO') && isCRO()) ||
-            in_array($myId, [1, 72, 725, 755, 778], true) ||
-            (function_exists('isAccountingUser') && isAccountingUser()) ||
-            (function_exists('isGudangUser') && isGudangUser()) ||
-            (function_exists('isAdminInventory') && isAdminInventory()) ||
-            (function_exists('isEksekutif') && isEksekutif()) ||
-            stripos($my_jabatan, 'CRO') !== false ||
-            stripos($my_jabatan, 'Customer Relationship') !== false ||
-            stripos($my_jabatan, 'Customer Care') !== false ||
-            stripos($my_jabatan, 'Gudang') !== false ||
-            stripos($my_jabatan, 'Warehouse') !== false ||
-            stripos($my_jabatan, 'Logistik') !== false ||
-            stripos($my_jabatan, 'PJT') !== false ||
-            stripos($my_jabatan, 'Accounting') !== false ||
-            stripos($my_jabatan, 'General Manager') !== false ||
-            $my_level == 'Hrd'
+            $ctx['can_cro'] ||
+            $ctx['can_acc'] ||
+            $ctx['can_gudang'] ||
+            $ctx['can_gm'] ||
+            $ctx['can_admin_visilab'] ||
+            $ctx['can_mgr_visilab']
         );
 
         if (!$can_update) {

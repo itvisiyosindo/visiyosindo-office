@@ -91,6 +91,18 @@ class Md_po_system extends CI_Model
                 'cro_bukti_bayar_user_id' => "INT(11) NULL",
                 'cro_bukti_bayar_catatan' => "TEXT NULL",
                 'is_visilab'              => "TINYINT(1) NOT NULL DEFAULT 0",
+                'is_proses_visilab'       => "TINYINT(1) NOT NULL DEFAULT 0",
+                'visilab_notified_at'     => "DATETIME NULL",
+                'visilab_notified_by'     => "INT(11) NULL",
+                'visilab_jenis'           => "VARCHAR(30) NULL",
+                'doc_visilab_pi'          => "TEXT NULL",
+                'visilab_pi_date'         => "DATETIME NULL",
+                'visilab_pi_user_id'      => "INT(11) NULL",
+                'finance_bayar_status'    => "VARCHAR(30) NULL",
+                'finance_bayar_user_id'   => "INT(11) NULL",
+                'finance_bayar_date'      => "DATETIME NULL",
+                'finance_bayar_catatan'   => "TEXT NULL",
+                'visilab_ops_json'        => "TEXT NULL",
             ];
             foreach ($releaseCols as $colName => $colDef) {
                 $chk = @$this->db->query("SHOW COLUMNS FROM `po_masuk` LIKE " . $this->db->escape($colName));
@@ -133,6 +145,80 @@ class Md_po_system extends CI_Model
         return $hasEnh;
     }
 
+    public function hasProsesVisilabColumns()
+    {
+        static $hasVis = null;
+        if ($hasVis !== null) {
+            return $hasVis;
+        }
+        $chk = @$this->db->query("SHOW COLUMNS FROM `po_masuk` LIKE 'is_proses_visilab'");
+        $hasVis = ($chk && $chk->num_rows() > 0);
+        return $hasVis;
+    }
+
+    public function hasFinanceBayarColumns()
+    {
+        static $hasFin = null;
+        if ($hasFin !== null) {
+            return $hasFin;
+        }
+        $chk = @$this->db->query("SHOW COLUMNS FROM `po_masuk` LIKE 'finance_bayar_status'");
+        $hasFin = ($chk && $chk->num_rows() > 0);
+        return $hasFin;
+    }
+
+    /**
+     * Deteksi indikasi item barang/layanan milik unit Visilab berdasarkan kata kunci
+     */
+    public static function isItemNameVisilab($namaBarang, $tipeBarang = '')
+    {
+        $text = trim((string)$namaBarang . ' ' . (string)$tipeBarang);
+        if ($text === '') {
+            return false;
+        }
+        return (bool)preg_match('/\b(visilab|kalibrasi|ukes|uji\s*kesesuaian|upar|uji\s*paparan|tld|dosimetri|paparan\s*radiasi|kalibrator|film\s*badge|soca)\b/i', $text);
+    }
+
+    /**
+     * Rekomendasikan jenis PO Visilab (jasa, barang, tld, tld_soca) dari daftar item & keterangan
+     */
+    public static function detectVisilabJenis($items = [], $keterangan = '')
+    {
+        $parts = [(string)$keterangan];
+        foreach ((array)$items as $it) {
+            if (is_object($it)) {
+                $parts[] = ($it->nama_barang ?? '') . ' ' . ($it->tipe_barang ?? '') . ' ' . ($it->catatan ?? '');
+            } elseif (is_array($it)) {
+                $parts[] = ($it['nama_barang'] ?? '') . ' ' . ($it['tipe_barang'] ?? '') . ' ' . ($it['catatan'] ?? '');
+            }
+        }
+        $hay = implode(' ', $parts);
+        if (preg_match('/\bsoca\b/i', $hay)) {
+            return 'tld_soca';
+        }
+        if (preg_match('/\b(tld|film\s*badge|dosimetri)\b/i', $hay)) {
+            return 'tld';
+        }
+        if (preg_match('/\b(kalibrasi|ukes|uji\s*kesesuaian|upar|uji\s*paparan|paparan\s*radiasi|pengujian|jasa)\b/i', $hay)) {
+            return 'jasa';
+        }
+        return 'barang';
+    }
+
+    /**
+     * Label human-readable jenis PO Visilab
+     */
+    public static function getVisilabJenisLabel($jenis)
+    {
+        $map = [
+            'jasa'     => 'Jasa (Kalibrasi / UKES / UPAR)',
+            'barang'   => 'Barang Unit Visilab',
+            'tld'      => 'Barang — TLD',
+            'tld_soca' => 'Barang — TLD Soca Mata',
+        ];
+        return $map[$jenis] ?? 'Unit Visilab';
+    }
+
     /**
      * Apakah PO menggunakan sistem pembayaran DP / Cash yang mewajibkan bukti pembayaran sebelum diproses penuh
      */
@@ -152,7 +238,33 @@ class Md_po_system extends CI_Model
     }
 
     /**
-     * Apakah PO saat ini sedang menunggu CRO menginput Bukti Pembayaran (pasca-ACC GM untuk DP / Cash)
+     * Apakah Bukti Pembayaran sudah ada dan disetujui Finance (backward-compatible: data lama dengan finance_bayar_status NULL dianggap sudah sah)
+     */
+    public static function isPaymentProofApproved($po)
+    {
+        if (!$po || empty($po->doc_cro_bukti_bayar)) {
+            return false;
+        }
+        $finSt = strtolower(trim((string)($po->finance_bayar_status ?? '')));
+        if ($finSt === '' || $finSt === 'disetujui') {
+            return true;
+        }
+        return false;
+    }
+
+    /**
+     * Apakah Bukti Pembayaran sudah diupload namun masih menunggu approval Finance (Pak Dirangga)
+     */
+    public static function isPaymentProofPendingFinance($po)
+    {
+        if (!$po || empty($po->doc_cro_bukti_bayar)) {
+            return false;
+        }
+        return strtolower(trim((string)($po->finance_bayar_status ?? ''))) === 'menunggu_approval';
+    }
+
+    /**
+     * Apakah PO saat ini sedang menunggu pembayaran / approval bukti bayar Finance (pasca-ACC Final untuk DP / Cash)
      */
     public static function isWaitingPayment($po)
     {
@@ -161,7 +273,7 @@ class Md_po_system extends CI_Model
         }
         $gmAcc = in_array(strtolower(trim((string)($po->gm_status ?? ''))), ['disetujui', 'sesuai'], true);
         $sp    = strtoupper(trim((string)($po->status_proses ?? '')));
-        return ($gmAcc && $sp === 'MENUNGGU PEMBAYARAN' && empty($po->doc_cro_bukti_bayar));
+        return ($gmAcc && $sp === 'MENUNGGU PEMBAYARAN' && !self::isPaymentProofApproved($po));
     }
 
     /**
@@ -191,10 +303,11 @@ class Md_po_system extends CI_Model
     /**
      * Ambil semua PO masuk dengan filter status, status proses, sales/marketing, tanggal, dan status release/pengiriman warehouse
      */
-    public function getAllPo($filter_status = null, $filter_status_proses = null, $filter_sales = null, $tgl_awal = null, $tgl_akhir = null, $bulan = null, $tahun = null, $filter_release_wh = null)
+    public function getAllPo($filter_status = null, $filter_status_proses = null, $filter_sales = null, $tgl_awal = null, $tgl_akhir = null, $bulan = null, $tahun = null, $filter_release_wh = null, $filter_jalur = null)
     {
         $hasAfiliasiMember = $this->db->table_exists('va_member') && $this->db->field_exists('id_member_afiliasi', 'po_masuk');
         $hasReleaseWh      = $this->hasReleaseWhColumns();
+        $hasProsesVisilab  = $this->hasProsesVisilabColumns();
         $select = '
             p.*,
             c.nama_customer as master_nama_customer,
@@ -261,6 +374,17 @@ class Md_po_system extends CI_Model
             }
         }
 
+        if ($hasProsesVisilab && !empty($filter_jalur)) {
+            if ($filter_jalur === 'visilab') {
+                $this->db->where('p.is_proses_visilab', 1);
+            } elseif ($filter_jalur === 'reguler') {
+                $this->db->group_start();
+                $this->db->where('p.is_proses_visilab', 0);
+                $this->db->or_where('p.is_proses_visilab IS NULL', null, false);
+                $this->db->group_end();
+            }
+        }
+
         if (!empty($filter_sales)) {
             $this->db->group_start();
             $this->db->where('p.id_sales', $filter_sales);
@@ -294,6 +418,8 @@ class Md_po_system extends CI_Model
         $hasAfiliasiDeal   = $this->db->table_exists('va_member_deal') && $this->db->field_exists('id_deal_afiliasi', 'po_masuk');
         $hasReleaseWh      = $this->hasReleaseWhColumns();
         $hasEnhCols        = $this->hasWorkflowEnhancementColumns();
+        $hasProsesVisilab  = $this->hasProsesVisilabColumns();
+        $hasFinanceBayar   = $this->hasFinanceBayarColumns();
 
         $select = '
             p.*,
@@ -323,6 +449,15 @@ class Md_po_system extends CI_Model
         if ($hasEnhCols) {
             $select .= ',
             bb_u.nama as nama_bukti_bayar';
+        }
+        if ($hasProsesVisilab) {
+            $select .= ',
+            vis_n.nama as nama_visilab_notifier';
+        }
+        if ($hasFinanceBayar) {
+            $select .= ',
+            fin_u.nama as nama_finance_bayar,
+            pi_u.nama as nama_visilab_pi';
         }
         if ($hasAfiliasiMember) {
             $select .= ',
@@ -355,6 +490,13 @@ class Md_po_system extends CI_Model
         }
         if ($hasEnhCols) {
             $this->db->join('pengguna bb_u', 'p.cro_bukti_bayar_user_id = bb_u.pengguna_id', 'left');
+        }
+        if ($hasProsesVisilab) {
+            $this->db->join('pengguna vis_n', 'p.visilab_notified_by = vis_n.pengguna_id', 'left');
+        }
+        if ($hasFinanceBayar) {
+            $this->db->join('pengguna fin_u', 'p.finance_bayar_user_id = fin_u.pengguna_id', 'left');
+            $this->db->join('pengguna pi_u', 'p.visilab_pi_user_id = pi_u.pengguna_id', 'left');
         }
         if ($hasAfiliasiMember) {
             $this->db->join('va_member va', 'p.id_member_afiliasi = va.id_member', 'left');
@@ -514,18 +656,22 @@ class Md_po_system extends CI_Model
      */
     public function getStatistik($bulan = null, $tahun = null, $sales = null)
     {
-        $hasReleaseWh = $this->hasReleaseWhColumns();
+        $hasReleaseWh     = $this->hasReleaseWhColumns();
+        $hasProsesVisilab = $this->hasProsesVisilabColumns();
+        $visSelect = $hasProsesVisilab
+            ? ", SUM(CASE WHEN is_proses_visilab = 1 THEN 1 ELSE 0 END) as total_proses_visilab"
+            : ", 0 as total_proses_visilab";
         $whSelect = $hasReleaseWh ? ",
             SUM(CASE WHEN release_wh_status = 'released' THEN 1 ELSE 0 END) as total_wh_released,
             SUM(CASE WHEN release_wh_status = 'diproses_gudang' THEN 1 ELSE 0 END) as total_wh_diproses,
             SUM(CASE WHEN release_wh_status = 'dalam_pengiriman' THEN 1 ELSE 0 END) as total_wh_kirim,
             SUM(CASE WHEN release_wh_status = 'terkirim' THEN 1 ELSE 0 END) as total_wh_terkirim,
-            SUM(CASE WHEN release_wh_status IN ('released','diproses_gudang','dalam_pengiriman','terkirim') THEN 1 ELSE 0 END) as total_wh_all_released" : ",
+            SUM(CASE WHEN release_wh_status IN ('released','diproses_gudang','dalam_pengiriman','terkirim') THEN 1 ELSE 0 END) as total_wh_all_released" . $visSelect : ",
             0 as total_wh_released,
             0 as total_wh_diproses,
             0 as total_wh_kirim,
             0 as total_wh_terkirim,
-            0 as total_wh_all_released";
+            0 as total_wh_all_released" . $visSelect;
 
         $this->db->select("
             COUNT(*) as total,
@@ -569,6 +715,31 @@ class Md_po_system extends CI_Model
                 ->or_like('jabatan', 'gudang', 'both')
                 ->or_like('jabatan', 'logistik', 'both')
                 ->or_like('jabatan', 'pjt', 'both')
+            ->group_end()
+            ->get()
+            ->result();
+    }
+
+    /**
+     * Ambil daftar pengguna aktif Admin Visilab untuk notifikasi in-app Office
+     */
+    public function getAdminVisilabUsers()
+    {
+        // shortcut: deteksi Admin Visilab memakai ID 754 + pola jabatan/divisi karena DB produksi tidak bisa dicek dari lokal; persempit ke pengguna_id tetap jika struktur akun berubah
+        return $this->db->select('p.pengguna_id, p.nama, p.jabatan, p.no_hp, p.email')
+            ->from('pengguna p')
+            ->join('divisi d', 'd.id_divisi = p.id_divisi', 'left')
+            ->where('p.is_active', 1)
+            ->where('p.status', 1)
+            ->group_start()
+                ->where('p.pengguna_id', 754)
+                ->or_like('p.jabatan', 'Admin Visilab', 'both')
+                ->or_like('p.jabatan', 'Administrasi Visilab', 'both')
+                ->or_like('p.jabatan', 'Staff Visilab', 'both')
+                ->or_group_start()
+                    ->like('d.nama', 'Visilab', 'both')
+                    ->like('p.jabatan', 'Admin', 'both')
+                ->group_end()
             ->group_end()
             ->get()
             ->result();

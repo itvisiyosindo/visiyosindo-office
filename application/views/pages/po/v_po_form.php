@@ -7,6 +7,7 @@
                 if (($switch ?? '') === 'marketing') $home_dash = 'dashboard_marketing';
                 elseif (($switch ?? '') === 'accounting') $home_dash = 'dashboard_accounting';
                 elseif (($switch ?? '') === 'inventory') $home_dash = 'dashboard_inventory';
+                elseif (($switch ?? '') === 'visilab') $home_dash = 'dashboard_visilab';
             ?>
             <li><a href="<?= base_url($home_dash) ?>"><i class="fas fa-home"></i></a></li>
             <li><a href="<?= base_url('po_system') ?>">Daftar PO Masuk</a></li>

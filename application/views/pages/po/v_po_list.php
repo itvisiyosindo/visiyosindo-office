@@ -7,6 +7,7 @@
                 if (($switch ?? '') === 'marketing') $home_dash = 'dashboard_marketing';
                 elseif (($switch ?? '') === 'accounting') $home_dash = 'dashboard_accounting';
                 elseif (($switch ?? '') === 'inventory') $home_dash = 'dashboard_inventory';
+                elseif (($switch ?? '') === 'visilab') $home_dash = 'dashboard_visilab';
             ?>
             <li><a href="<?= base_url($home_dash) ?>"><i class="fas fa-home"></i></a></li>
             <li><span><?= $page_desc ?></span></li>
@@ -293,9 +294,10 @@
 $cur_bulan      = $cur_bulan ?? null;
 $cur_tahun      = $cur_tahun ?? null;
 $cur_release_wh = $cur_release_wh ?? null;
+$cur_jalur      = $cur_jalur ?? null;
 $from_nav       = $from_nav ?? null;
 
-$makeUrl = function($newStatus = null, $newProses = null, $newSales = null, $newBulan = null, $newTahun = null, $newReleaseWh = null) use ($cur_status, $cur_status_proses, $cur_sales, $cur_tgl_awal, $cur_tgl_akhir, $cur_bulan, $cur_tahun, $cur_release_wh, $from_nav) {
+$makeUrl = function($newStatus = null, $newProses = null, $newSales = null, $newBulan = null, $newTahun = null, $newReleaseWh = null, $newJalur = null) use ($cur_status, $cur_status_proses, $cur_sales, $cur_tgl_awal, $cur_tgl_akhir, $cur_bulan, $cur_tahun, $cur_release_wh, $cur_jalur, $from_nav) {
     $params = [];
     $s  = ($newStatus !== null) ? $newStatus : $cur_status;
     $p  = ($newProses !== null) ? $newProses : $cur_status_proses;
@@ -303,11 +305,13 @@ $makeUrl = function($newStatus = null, $newProses = null, $newSales = null, $new
     $b  = ($newBulan !== null) ? $newBulan : $cur_bulan;
     $y  = ($newTahun !== null) ? $newTahun : $cur_tahun;
     $rw = ($newReleaseWh !== null) ? $newReleaseWh : $cur_release_wh;
+    $jl = ($newJalur !== null) ? $newJalur : $cur_jalur;
     
     if (!empty($from_nav)) $params['from'] = $from_nav;
     if (!empty($s)) $params['status'] = $s;
     if (!empty($p)) $params['status_proses'] = $p;
     if (!empty($rw)) $params['release_wh'] = $rw;
+    if (!empty($jl)) $params['jalur'] = $jl;
     if (!empty($m)) $params['sales'] = $m;
     if (!empty($b)) $params['bulan'] = $b;
     if (!empty($y)) $params['tahun'] = $y;
@@ -516,6 +520,10 @@ $makeUrl = function($newStatus = null, $newProses = null, $newSales = null, $new
                         <a href="<?= $makeUrl(null, null, null, null, null, 'terkirim') ?>" class="filter-pill <?= $cur_release_wh == 'terkirim' ? 'active-green' : '' ?>">
                             <i class="fas fa-check-double mr-1"></i> Terkirim (<?= (int)($stats->total_wh_terkirim ?? 0) ?>)
                         </a>
+                        <span class="mx-2 text-muted d-none d-md-inline">|</span>
+                        <a href="<?= $makeUrl(null, null, null, null, null, null, $cur_jalur === 'visilab' ? '' : 'visilab') ?>" class="filter-pill <?= $cur_jalur === 'visilab' ? 'active-purple' : '' ?>" title="Filter khusus PO yang diproses melalui jalur Visilab">
+                            <i class="fas fa-flask mr-1"></i> Proses Visilab (<?= (int)($stats->total_proses_visilab ?? 0) ?>)
+                        </a>
                     </div>
 
                     <!-- Filter Bar Marketing / Sales -->
@@ -673,9 +681,22 @@ $makeUrl = function($newStatus = null, $newProses = null, $newSales = null, $new
                                             <?php if (!empty($row->kode_masuk)): ?>
                                                 <div class="small text-muted mt-1"><i class="fas fa-barcode mr-1"></i><?= $row->kode_masuk ?></div>
                                             <?php endif; ?>
-                                            <?php if (!empty($row->is_visilab)): ?>
+                                            <?php if (!empty($row->is_proses_visilab)): ?>
+                                                <?php
+                                                    $vjMap = ['jasa' => 'Jasa', 'barang' => 'Barang', 'tld' => 'TLD', 'tld_soca' => 'TLD Soca'];
+                                                    $vjTxt = isset($vjMap[$row->visilab_jenis ?? '']) ? (' · ' . $vjMap[$row->visilab_jenis]) : '';
+                                                ?>
+                                                <span class="badge text-white mt-1" style="background:#6d28d9; font-size:10px; padding:2px 6px;" title="Alur PO Visilab: Admin Visilab ➔ Pak Azhari ➔ Bu Mega">
+                                                    <i class="fas fa-flask mr-1"></i>Visilab<?= htmlspecialchars($vjTxt) ?>
+                                                </span>
+                                            <?php elseif (!empty($row->is_visilab)): ?>
                                                 <span class="badge text-white mt-1" style="background:#7c3aed; font-size:10px; padding:2px 6px;">
                                                     <i class="fas fa-flask mr-1"></i>Visilab
+                                                </span>
+                                            <?php endif; ?>
+                                            <?php if (strtolower(trim((string)($row->finance_bayar_status ?? ''))) === 'menunggu_approval'): ?>
+                                                <span class="badge badge-warning text-dark mt-1 d-inline-block" style="font-size:10px; padding:2px 6px;" title="Bukti bayar menunggu approval Senior Finance (Pak Dirangga)">
+                                                    <i class="fas fa-hourglass-half mr-1"></i>Cek Finance
                                                 </span>
                                             <?php endif; ?>
                                         </td>
@@ -751,7 +772,7 @@ $makeUrl = function($newStatus = null, $newProses = null, $newSales = null, $new
                                                 } elseif ($sp == 'HOLD PENDING' || ($row->cro_status ?? '') === 'hold_pending') {
                                                     echo '<span class="badge-proses" style="background:#ecfeff;color:#155e75;border:1px solid #a5f3fc;" title="Dokumen belum lengkap — Timer CRO dijeda"><i class="fas fa-pause-circle mr-1"></i>Hold Pending</span>';
                                                 } elseif ($sp == 'SUDAH DI PROSES') {
-                                                    $labelSudah = !empty($row->doc_cro_bukti_bayar) ? 'PO Diproses Penuh' : 'PO Bisa Diproses';
+                                                    $labelSudah = Md_po_system::isPaymentProofApproved($row) ? 'PO Diproses Penuh' : 'PO Bisa Diproses';
                                                     echo '<span class="badge-proses badge-proses-sudah"><i class="fas fa-check-circle mr-1"></i>' . $labelSudah . '</span>';
                                                 } elseif ($sp == 'PROSES SEBAGIAN') {
                                                     echo '<span class="badge-proses badge-proses-sebagian"><i class="fas fa-spinner mr-1"></i>Sebagian</span>';
@@ -821,16 +842,17 @@ $makeUrl = function($newStatus = null, $newProses = null, $newSales = null, $new
                                         </td>
                                         <td class="text-center">
                                             <?php
-                                                $croSt = $row->cro_status ?? '';
-                                                $accSt = $row->acc_status ?? '';
-                                                $pjkSt = $row->pajak_status ?? '';
-                                                $gmSt  = $row->gm_status ?? '';
+                                                $croSt  = $row->cro_status ?? '';
+                                                $accSt  = $row->acc_status ?? '';
+                                                $pjkSt  = $row->pajak_status ?? '';
+                                                $gmSt   = $row->gm_status ?? '';
+                                                $isVisR = !empty($row->is_proses_visilab);
                                             ?>
-                                            <div class="d-inline-flex align-items-center" title="Status 4 Tahap Approval: CRO, ACC, Pajak, GM">
+                                            <div class="d-inline-flex align-items-center" title="<?= $isVisR ? 'Alur Visilab: CRO, Admin Visilab, Pajak (Pak Azhari), Manager Visilab (Bu Mega)' : 'Status 4 Tahap Approval: CRO, ACC, Pajak, GM' ?>">
                                                 <span class="step-dot <?= ($croSt === 'sesuai') ? 'step-done' : (!empty($croSt) ? 'step-reject' : 'step-pending') ?>" title="CRO: <?= htmlspecialchars($croSt ?: 'Menunggu') ?>">C</span>
-                                                <span class="step-dot <?= ($accSt === 'sesuai') ? 'step-done' : (!empty($accSt) ? 'step-reject' : 'step-pending') ?>" title="ACC: <?= htmlspecialchars($accSt ?: 'Menunggu') ?>">A</span>
-                                                <span class="step-dot <?= ($pjkSt === 'sesuai') ? 'step-done' : (!empty($pjkSt) ? 'step-reject' : 'step-pending') ?>" title="Pajak: <?= htmlspecialchars($pjkSt ?: 'Menunggu') ?>">P</span>
-                                                <span class="step-dot <?= in_array($gmSt, ['disetujui', 'sesuai']) ? 'step-done' : (!empty($gmSt) ? 'step-reject' : 'step-pending') ?>" title="GM: <?= htmlspecialchars($gmSt ?: 'Menunggu') ?>">G</span>
+                                                <span class="step-dot <?= ($accSt === 'sesuai') ? 'step-done' : (!empty($accSt) ? 'step-reject' : 'step-pending') ?>" title="<?= $isVisR ? 'Admin Visilab' : 'ACC' ?>: <?= htmlspecialchars($accSt ?: 'Menunggu') ?>"><?= $isVisR ? 'AV' : 'A' ?></span>
+                                                <span class="step-dot <?= ($pjkSt === 'sesuai') ? 'step-done' : (!empty($pjkSt) ? 'step-reject' : 'step-pending') ?>" title="Pajak (Pak Azhari): <?= htmlspecialchars($pjkSt ?: 'Menunggu') ?>">P</span>
+                                                <span class="step-dot <?= in_array($gmSt, ['disetujui', 'sesuai']) ? 'step-done' : (!empty($gmSt) ? 'step-reject' : 'step-pending') ?>" title="<?= $isVisR ? 'Manager Visilab (Bu Mega)' : 'GM' ?>: <?= htmlspecialchars($gmSt ?: 'Menunggu') ?>"><?= $isVisR ? 'MV' : 'G' ?></span>
                                             </div>
                                         </td>
                                         <td class="text-center">
