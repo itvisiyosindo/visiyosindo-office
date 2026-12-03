@@ -986,7 +986,23 @@
 												<div class="font-weight-bold text-dark"><?= htmlspecialchars($row['metode_pengukuran']) ?></div>
 											<?php endif; ?>
 											<?php if (!empty($row['keterangan'])): ?>
-												<div class="<?= !empty($row['metode_pengukuran']) ? 'badge badge-info mt-1 font-weight-bold' : 'font-weight-bold text-dark' ?>">
+												<?php
+													if (!function_exists('audit_pct_color')) {
+														function audit_pct_color($pct) {
+															$p = max(0, min(100, (float)$pct));
+															$hue = (int)round(($p / 100) * 120);
+															return "hsl({$hue}, 78%, 38%)";
+														}
+													}
+													$ketClass = !empty($row['metode_pengukuran']) ? 'badge badge-info mt-1 font-weight-bold' : 'font-weight-bold text-dark';
+													$ketStyle = '';
+													if (preg_match('/(\d+(?:[.,]\d+)?)\s*%/', $row['keterangan'], $pctMatch)) {
+														$pctVal = (float)str_replace(',', '.', $pctMatch[1]);
+														$ketClass = 'badge mt-1 font-weight-bold text-white px-2 py-1';
+														$ketStyle = 'background-color: ' . audit_pct_color($pctVal) . ';';
+													}
+												?>
+												<div class="<?= $ketClass ?>"<?= $ketStyle ? ' style="' . $ketStyle . '"' : '' ?>>
 													<?= htmlspecialchars($row['keterangan']) ?>
 												</div>
 											<?php endif; ?>
