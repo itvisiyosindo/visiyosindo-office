@@ -580,7 +580,6 @@ class Md_calonpelanggan extends CI_Model
         $byFull = [];
         $byCoreCity = [];
         $byCoreAny = [];
-        $byAddr = [];
 
         foreach ($rows as $r) {
             $rawName = trim((string)($r->namacaloncustomer ?? ''));
@@ -593,11 +592,6 @@ class Md_calonpelanggan extends CI_Model
             $coreTokens = $this->normalizeNamaTokens($rawName, true, $kotaKey);
             $normCore = str_replace(' ', '', $coreTokens);
             $normFull = $this->normalizeNamaCalon($rawName, false, $kotaKey);
-            $normAddr = $this->normalizeAlamatCalon($r->alamatcaloncustomer ?? '');
-
-            $words = array_values(array_filter(explode(' ', $coreTokens), function ($w) {
-                return strlen($w) >= 3;
-            }));
 
             $items[$idx] = [
                 'id'         => (int)$r->id,
@@ -607,8 +601,6 @@ class Md_calonpelanggan extends CI_Model
                 'coreTokens' => $coreTokens,
                 'normCore'   => $normCore,
                 'normFull'   => $normFull,
-                'normAddr'   => $normAddr,
-                'words'      => $words,
             ];
 
             if ($normFull !== '') {
@@ -619,9 +611,6 @@ class Md_calonpelanggan extends CI_Model
                     $byCoreCity[$normCore . '|' . $kotaKey][] = $idx;
                 }
                 $byCoreAny[$normCore][] = $idx;
-            }
-            if (strlen($normAddr) >= 18) {
-                $byAddr[$normAddr][] = $idx;
             }
         }
 
@@ -666,7 +655,7 @@ class Md_calonpelanggan extends CI_Model
             return ($pa === '' || $pb === '' || $pa === $pb);
         };
 
-        // 1. Nama penuh ter-normalisasi sama pada kota/wilayah yang cocok
+        // 1. Nama calon customer penuh ter-normalisasi sama pada kota/wilayah yang cocok
         foreach ($byFull as $bucket) {
             $cnt = count($bucket);
             if ($cnt < 2) continue;
@@ -679,7 +668,7 @@ class Md_calonpelanggan extends CI_Model
             }
         }
 
-        // 2. Nama inti sama (mengabaikan prefix RS/RSU/RSUD/Rumah Sakit/Klinik & akhiran nama kota) pada kota sama
+        // 2. Nama inti calon customer sama (mengabaikan prefix RS/RSU/RSUD/Rumah Sakit/Klinik & akhiran nama kota)
         foreach ($byCoreCity as $bucket) {
             $cnt = count($bucket);
             if ($cnt < 2) continue;
@@ -697,26 +686,6 @@ class Md_calonpelanggan extends CI_Model
                     if ($i === $j) continue;
                     if ($sameRegion($bucket[$i], $bucket[$j])) {
                         $union($bucket[$i], $bucket[$j], 'Nama mirip');
-                    }
-                }
-            }
-        }
-
-        // 3. Alamat persis sama (ter-normalisasi >= 18 karakter) & nama saling terkait
-        foreach ($byAddr as $bucket) {
-            $cnt = count($bucket);
-            if ($cnt < 2) continue;
-            for ($i = 0; $i < $cnt; $i++) {
-                for ($j = $i + 1; $j < $cnt; $j++) {
-                    $ia = $items[$bucket[$i]];
-                    $ib = $items[$bucket[$j]];
-                    $overlap = !empty(array_intersect($ia['words'], $ib['words']));
-                    $sim = 0.0;
-                    if (!$overlap && $ia['normCore'] !== '' && $ib['normCore'] !== '') {
-                        similar_text($ia['normCore'], $ib['normCore'], $sim);
-                    }
-                    if ($overlap || $sim >= 55.0) {
-                        $union($bucket[$i], $bucket[$j], 'Alamat sama');
                     }
                 }
             }
@@ -791,7 +760,7 @@ class Md_calonpelanggan extends CI_Model
             }
             $alasan = (count($variasi) === 1) ? 'Nama sama' : implode(' & ', array_keys($reasons));
             if ($alasan === '') {
-                $alasan = 'Nama/Alamat sama';
+                $alasan = 'Nama mirip';
             }
 
             $groups[] = (object)[
@@ -817,7 +786,7 @@ class Md_calonpelanggan extends CI_Model
     function getDuplikatGroups()
     {
         $rows = $this->db
-            ->select('c.id, c.namacaloncustomer, c.alamatcaloncustomer, c.kota, c.provinsi, k.nama as kota_nama')
+            ->select('c.id, c.namacaloncustomer, c.kota, c.provinsi, k.nama as kota_nama')
             ->from('calonpelanggan c')
             ->join('kota k', 'c.kota = k.id', 'left')
             ->where('c.deleted', 0)
