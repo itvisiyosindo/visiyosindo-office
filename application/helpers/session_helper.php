@@ -151,8 +151,15 @@ function sessNama()
 
 function isYuliannisa()
 {
-	// shortcut: cek berdasarkan nama sesi karena pengguna_id tidak dapat diverifikasi ke DB produksi dari lokal
-	return stripos((string) sessNama(), 'Yuliannisa') !== false;
+	// shortcut: cek nama & email sesi (tanpa spasi) karena pengguna_id tidak dapat diverifikasi ke DB produksi dari lokal
+	$nama  = strtolower(preg_replace('/\s+/', '', (string) sessNama()));
+	$email = strtolower((string) sessEmail());
+	return (
+		strpos($nama, 'yuliannisa') !== false ||
+		strpos($nama, 'yulianisa') !== false ||
+		strpos($email, 'yuliannisa') !== false ||
+		strpos($email, 'yulianisa') !== false
+	);
 }
 
 function sessTelepon()

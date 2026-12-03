@@ -10,10 +10,7 @@
 <div class="row">
 	<div class="col">
 		<div class="">
-			<!-- <?php if(sessPenggunaId() == 1 || sessPenggunaId() == 15 || sessPenggunaId() == 33 || sessPenggunaId() == 7 || sessPenggunaId()==73 || sessPenggunaId()==754 || sessPenggunaId()==765) { ?> -->
 				<a href="javascript:;" id="btn-show-add-form" class="btn btn-sm btn-success"><i class="icons icon-plus"></i>&nbsp;Tambah </a>
-			<!--	<a href="javascript:;" id="btn-laporan-form" class="btn btn-sm btn-success"><i class="fas fa-print"></i>&nbsp;&nbsp;&nbsp;Print Rekapan</a>
-			 <?php } ?> -->
 		</div>
 		<br>
 		<div class="card-body">
