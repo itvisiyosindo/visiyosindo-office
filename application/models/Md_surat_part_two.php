@@ -331,9 +331,10 @@ class Md_surat_part_two extends CI_Model
 			->get()->result_array();
 
 		$surat_dinas = $this->db->select('f.*, p.nama as nama_karyawan, p.no_pegawai, p.jabatan')
-			->from('surat_dinas f')
+			->from('surat_pd_dinas f')
 			->join('pengguna p', 'f.id_pengguna = p.pengguna_id', 'left')
 			->where('YEAR(f.tgl_pengajuan)', $year)
+			->where('f.id_kat_surat', 10)
 			->where('f.status !=', 5)
 			->order_by('f.tgl_pengajuan', 'ASC')
 			->get()->result_array();
