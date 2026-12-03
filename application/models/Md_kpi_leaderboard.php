@@ -441,27 +441,52 @@ class Md_kpi_leaderboard extends CI_Model
     }
 
     /**
-     * Hitung penalti SLA Approval TTD Dokumen (PO & SPH).
-     * Aturan:
-     * - Staf biasa tanpa tugas approval: BEBAS & TIDAK TERDAMPAK (0 penalti).
-     * - Approval tepat waktu (<= 1 hari kerja / <= 9 jam kerja efektif atau <= 24 jam real-time): 0 penalti (no bonus).
-     * - Telat 1 hari kerja (> 9 jam kerja efektif s.d 18 jam / > 24 jam s.d 48 jam): -1.0 poin per insiden.
-     * - Telat >= 2 hari kerja (> 18 jam kerja efektif / > 48 jam) atau dokumen menggantung belum di-approve >= 2 hari kerja: -2.5 poin per insiden.
-     * - Maksimal penalti akumulatif per bulan: -10.0 poin.
-     */
-    /**
-     * Hitung penalti keterlambatan SLA approval dokumen (PO Masuk, SPH Penawaran, Purchase Order)
-     * berbasis On-Time Rate (% dokumen tepat waktu terhadap total dokumen yang ditangani):
-     * - >= 95% tepat waktu: 0 poin
-     * - 90% s/d 94.9%: -2.0 poin
-     * - 80% s/d 89.9%: -4.0 poin
-     * - 70% s/d 79.9%: -6.0 poin
-     * - < 70%: -8.0 poin
+     * Hitung penalti keterlambatan SLA approval dokumen (PO Masuk, SPH Penawaran, Purchase Order):
+     * - Jam kerja efektif: Senin-Jumat 08:00-17:00 WIB (17:00-08:00, Sabtu-Minggu, libur nasional otomatis freeze).
+     * - Hari Cuti / Izin / Sakit milik approver di tabel absensi (tanpa absen masuk) otomatis freeze dan lanjut saat masuk kantor.
+     * - Batas SLA: <= 9 jam kerja efektif (0 penalti). Telat (> 9 jam kerja): rata -0.5 poin per dokumen telat (maks -10.0).
      */
     public function calculateApprovalSlaPenalties($periodStart, $periodEnd, array $holidaySet, array $accountMergeMap)
     {
         $penalties = [];
         $nowStr = date('Y-m-d H:i:s');
+
+        // Peta hari Cuti / Izin / Sakit per approver (tanpa absen masuk) agar timer SLA di-freeze pada hari tersebut
+        $userOffDatesMap = [];
+        if ($this->db->table_exists('absensi')) {
+            $offStart = date('Y-m-d', strtotime($periodStart . ' -14 days'));
+            $offEnd   = max($periodEnd, date('Y-m-d'));
+            $leaveRows = $this->db->query("
+                SELECT pengguna_id,
+                       DATE(data_created) AS abs_dt,
+                       MAX(CASE WHEN type_absen = 'masuk' THEN 1 ELSE 0 END) AS has_masuk,
+                       MAX(CASE WHEN LOWER(COALESCE(type_absen, '')) IN ('cuti', 'sakit', 'izin')
+                                 OR LOWER(COALESCE(status_absen, '')) IN ('cuti', 'sakit', 'izin')
+                           THEN 1 ELSE 0 END) AS is_leave
+                FROM absensi
+                WHERE data_created >= ? AND data_created <= ?
+                GROUP BY pengguna_id, DATE(data_created)
+                HAVING is_leave = 1 AND has_masuk = 0
+            ", [$offStart . ' 00:00:00', $offEnd . ' 23:59:59'])->result();
+            foreach ($leaveRows as $lr) {
+                $uid = (int)$lr->pengguna_id;
+                if (isset($accountMergeMap[$uid])) {
+                    $uid = (int)$accountMergeMap[$uid];
+                }
+                if ($uid > 0 && !empty($lr->abs_dt)) {
+                    $userOffDatesMap[$uid][(string)$lr->abs_dt] = true;
+                }
+            }
+        }
+
+        // Hitung jam kerja efektif dengan freeze jam non-kerja (17:00-08:00), weekend, libur nasional, dan cuti/izin/sakit approver
+        $hoursForUser = function ($userId, $startDt, $endDt) use ($holidaySet, &$userOffDatesMap) {
+            $uid = (int)$userId;
+            $offSet = ($uid > 0 && !empty($userOffDatesMap[$uid]))
+                ? ($holidaySet + $userOffDatesMap[$uid])
+                : $holidaySet;
+            return $this->countEffectiveWorkingHours($startDt, $endDt, $offSet);
+        };
 
         // Helper mencatat setiap dokumen yang melewati tahap verifikasi/TTD (tepat waktu maupun telat)
         $recordPenalty = function ($userId, $docType, $docNo, $stageName, $hours, $statusApproval) use (&$penalties) {
@@ -486,7 +511,7 @@ class Md_kpi_leaderboard extends CI_Model
                 return;
             }
 
-            $pts  = ($hours > 18.0) ? 2.5 : 1.0;
+            $pts  = 0.5;
             $tier = ($hours > 18.0) ? 'late_2d' : 'late_1d';
 
             if ($tier === 'late_2d') {
@@ -556,14 +581,14 @@ class Md_kpi_leaderboard extends CI_Model
                 }
             }
 
-            // Helper untuk menghitung jam kerja efektif verifikator dengan mengecualikan masa tunggu revisi marketing/pengaju
-            $calcStageWorkingHours = function ($idPo, $stageKey, $stageStart, $stageEnd) use (&$poLogsMap, $holidaySet) {
+            // Helper untuk menghitung jam kerja efektif verifikator dengan mengecualikan masa tunggu revisi marketing/pengaju & cuti/izin/sakit
+            $calcStageWorkingHours = function ($idPo, $stageKey, $stageStart, $stageEnd, $approverUid = 0) use (&$poLogsMap, $hoursForUser) {
                 if (empty($stageStart) || empty($stageEnd) || $stageStart === '0000-00-00 00:00:00' || $stageEnd === '0000-00-00 00:00:00') {
                     return 0.0;
                 }
                 $logs = isset($poLogsMap[$idPo]) ? $poLogsMap[$idPo] : [];
                 if (empty($logs)) {
-                    return $this->countEffectiveWorkingHours($stageStart, $stageEnd, $holidaySet);
+                    return $hoursForUser($approverUid, $stageStart, $stageEnd);
                 }
 
                 // Cari log revisi yang diajukan oleh tahap ini antara stageStart dan stageEnd
@@ -586,11 +611,11 @@ class Md_kpi_leaderboard extends CI_Model
                 }
 
                 if (!$revisiLog) {
-                    return $this->countEffectiveWorkingHours($stageStart, $stageEnd, $holidaySet);
+                    return $hoursForUser($approverUid, $stageStart, $stageEnd);
                 }
 
                 // Verifikator merespon dengan revisi pada $revisiLog->created_at
-                $whPart1 = $this->countEffectiveWorkingHours($stageStart, $revisiLog->created_at, $holidaySet);
+                $whPart1 = $hoursForUser($approverUid, $stageStart, $revisiLog->created_at);
 
                 // Cari apakah pengaju/marketing mengirim revisi (log 'diedit/direvisi' atau 'Pembaruan Dokumen')
                 $editLog = null;
@@ -605,7 +630,7 @@ class Md_kpi_leaderboard extends CI_Model
                 $whPart2 = 0.0;
                 if ($editLog) {
                     // Waktu respon verifikator setelah revisi diserahkan sampai selesai verifikasi
-                    $whPart2 = $this->countEffectiveWorkingHours($editLog->created_at, $stageEnd, $holidaySet);
+                    $whPart2 = $hoursForUser($approverUid, $editLog->created_at, $stageEnd);
                 }
 
                 return round($whPart1 + $whPart2, 2);
@@ -629,12 +654,12 @@ class Md_kpi_leaderboard extends CI_Model
                 
                 if (!empty($po->cro_date) && $po->cro_date !== '0000-00-00 00:00:00') {
                     if ($inPeriod($po->cro_date) || $inPeriod($baseStart)) {
-                        $wh = $calcStageWorkingHours($po->id_po, 'cro', $baseStart, $po->cro_date);
+                        $wh = $calcStageWorkingHours($po->id_po, 'cro', $baseStart, $po->cro_date, $croUid);
                         $recordPenalty($croUid, 'PO Masuk', $docNo, 'Verifikasi CRO', $wh, 'approved');
                     }
                 } elseif ((empty($po->cro_status) || $po->cro_status === 'pending') && $po->status !== 'revisi' && $po->cro_status !== 'revisi' && $po->cro_status !== 'hold_indent') {
                     if ($inPeriod($baseStart)) {
-                        $wh = $calcStageWorkingHours($po->id_po, 'cro', $baseStart, $nowStr);
+                        $wh = $calcStageWorkingHours($po->id_po, 'cro', $baseStart, $nowStr, $croUid);
                         $recordPenalty($croUid, 'PO Masuk', $docNo, 'Verifikasi CRO', $wh, 'pending');
                     }
                 }
@@ -651,12 +676,12 @@ class Md_kpi_leaderboard extends CI_Model
 
                     if (!empty($po->acc_date) && $po->acc_date !== '0000-00-00 00:00:00') {
                         if ($inPeriod($po->acc_date) || $inPeriod($po->cro_date)) {
-                            $wh = $calcStageWorkingHours($po->id_po, 'acc', $po->cro_date, $po->acc_date);
+                            $wh = $calcStageWorkingHours($po->id_po, 'acc', $po->cro_date, $po->acc_date, $accUid);
                             $recordPenalty($accUid, 'PO Masuk', $docNo, $stage2KpiLabel, $wh, 'approved');
                         }
                     } elseif ((empty($po->acc_status) || $po->acc_status === 'pending') && $po->status !== 'revisi' && $po->acc_status !== 'revisi') {
                         if ($inPeriod($po->cro_date) || $inPeriod($baseStart)) {
-                            $wh = $calcStageWorkingHours($po->id_po, 'acc', $po->cro_date, $nowStr);
+                            $wh = $calcStageWorkingHours($po->id_po, 'acc', $po->cro_date, $nowStr, $accUid);
                             $recordPenalty($accUid, 'PO Masuk', $docNo, $stage2KpiLabel, $wh, 'pending');
                         }
                     }
@@ -669,12 +694,12 @@ class Md_kpi_leaderboard extends CI_Model
 
                     if (!empty($po->pajak_date) && $po->pajak_date !== '0000-00-00 00:00:00') {
                         if ($inPeriod($po->pajak_date) || $inPeriod($po->acc_date)) {
-                            $wh = $calcStageWorkingHours($po->id_po, 'pajak', $po->acc_date, $po->pajak_date);
+                            $wh = $calcStageWorkingHours($po->id_po, 'pajak', $po->acc_date, $po->pajak_date, $pjkUid);
                             $recordPenalty($pjkUid, 'PO Masuk', $docNo, 'Verifikasi Pajak', $wh, 'approved');
                         }
                     } elseif ((empty($po->pajak_status) || $po->pajak_status === 'pending') && $po->status !== 'revisi' && $po->pajak_status !== 'revisi') {
                         if ($inPeriod($po->acc_date) || $inPeriod($baseStart)) {
-                            $wh = $calcStageWorkingHours($po->id_po, 'pajak', $po->acc_date, $nowStr);
+                            $wh = $calcStageWorkingHours($po->id_po, 'pajak', $po->acc_date, $nowStr, $pjkUid);
                             $recordPenalty($pjkUid, 'PO Masuk', $docNo, 'Verifikasi Pajak', $wh, 'pending');
                         }
                     }
@@ -690,12 +715,12 @@ class Md_kpi_leaderboard extends CI_Model
 
                     if (!empty($po->gm_date) && $po->gm_date !== '0000-00-00 00:00:00') {
                         if ($inPeriod($po->gm_date) || $inPeriod($po->pajak_date)) {
-                            $wh = $calcStageWorkingHours($po->id_po, 'gm', $po->pajak_date, $po->gm_date);
+                            $wh = $calcStageWorkingHours($po->id_po, 'gm', $po->pajak_date, $po->gm_date, $gmUid);
                             $recordPenalty($gmUid, 'PO Masuk', $docNo, $stage4KpiLabel, $wh, 'approved');
                         }
                     } elseif ((empty($po->gm_status) || $po->gm_status === 'pending') && $po->status !== 'revisi' && !in_array($po->gm_status, ['revisi', 'ditolak'], true)) {
                         if ($inPeriod($po->pajak_date) || $inPeriod($baseStart)) {
-                            $wh = $calcStageWorkingHours($po->id_po, 'gm', $po->pajak_date, $nowStr);
+                            $wh = $calcStageWorkingHours($po->id_po, 'gm', $po->pajak_date, $nowStr, $gmUid);
                             $recordPenalty($gmUid, 'PO Masuk', $docNo, $stage4KpiLabel, $wh, 'pending');
                         }
                     }
@@ -727,10 +752,10 @@ class Md_kpi_leaderboard extends CI_Model
 
                 // Hitung jika status SPH sudah final (menunggu ttd) atau signed
                 if ($sph->status === 'signed' && !empty($sph->signed_at)) {
-                    $wh = $this->countEffectiveWorkingHours($finalTime, $sph->signed_at, $holidaySet);
+                    $wh = $hoursForUser($gmSphUid, $finalTime, $sph->signed_at);
                     $recordPenalty($gmSphUid, 'SPH Penawaran', $docNo, 'TTD & Persetujuan SPH', $wh, 'approved');
                 } elseif ($sph->status === 'final') {
-                    $wh = $this->countEffectiveWorkingHours($finalTime, $nowStr, $holidaySet);
+                    $wh = $hoursForUser($gmSphUid, $finalTime, $nowStr);
                     $recordPenalty($gmSphUid, 'SPH Penawaran', $docNo, 'TTD & Persetujuan SPH', $wh, 'pending');
                 }
             }
@@ -766,10 +791,10 @@ class Md_kpi_leaderboard extends CI_Model
                     // Stage GM (33)
                     $gmUid = isset($accountMergeMap[33]) ? (int)$accountMergeMap[33] : 33;
                     if ($poRow->ttd_gm == '1' && !empty($poRow->ttd_gm_at)) {
-                        $wh = $this->countEffectiveWorkingHours($baseStart, $poRow->ttd_gm_at, $holidaySet);
+                        $wh = $hoursForUser($gmUid, $baseStart, $poRow->ttd_gm_at);
                         $recordPenalty($gmUid, 'Purchase Order', $docNo, 'TTD General Manager', $wh, 'approved');
                     } elseif ($poRow->ttd_gm == '0' || empty($poRow->ttd_gm)) {
-                        $wh = $this->countEffectiveWorkingHours($baseStart, $nowStr, $holidaySet);
+                        $wh = $hoursForUser($gmUid, $baseStart, $nowStr);
                         $recordPenalty($gmUid, 'Purchase Order', $docNo, 'TTD General Manager', $wh, 'pending');
                     }
 
@@ -777,10 +802,10 @@ class Md_kpi_leaderboard extends CI_Model
                     if ($poRow->ttd_gm == '1' && !empty($poRow->ttd_gm_at)) {
                         $pjtUid = isset($accountMergeMap[769]) ? (int)$accountMergeMap[769] : 769;
                         if ($poRow->ttd_1 == '1' && !empty($poRow->ttd_1_at)) {
-                            $wh = $this->countEffectiveWorkingHours($poRow->ttd_gm_at, $poRow->ttd_1_at, $holidaySet);
+                            $wh = $hoursForUser($pjtUid, $poRow->ttd_gm_at, $poRow->ttd_1_at);
                             $recordPenalty($pjtUid, 'Purchase Order', $docNo, 'TTD PJT & Warehouse', $wh, 'approved');
                         } elseif ($poRow->ttd_1 == '0' || empty($poRow->ttd_1)) {
-                            $wh = $this->countEffectiveWorkingHours($poRow->ttd_gm_at, $nowStr, $holidaySet);
+                            $wh = $hoursForUser($pjtUid, $poRow->ttd_gm_at, $nowStr);
                             $recordPenalty($pjtUid, 'Purchase Order', $docNo, 'TTD PJT & Warehouse', $wh, 'pending');
                         }
                     }
@@ -789,10 +814,10 @@ class Md_kpi_leaderboard extends CI_Model
                     if ($poRow->ttd_1 == '1' && !empty($poRow->ttd_1_at)) {
                         $accUid = isset($accountMergeMap[107]) ? (int)$accountMergeMap[107] : 106;
                         if ($poRow->ttd_2 == '1' && !empty($poRow->ttd_2_at)) {
-                            $wh = $this->countEffectiveWorkingHours($poRow->ttd_1_at, $poRow->ttd_2_at, $holidaySet);
+                            $wh = $hoursForUser($accUid, $poRow->ttd_1_at, $poRow->ttd_2_at);
                             $recordPenalty($accUid, 'Purchase Order', $docNo, 'TTD Head Accounting & Tax', $wh, 'approved');
                         } elseif ($poRow->ttd_2 == '0' || empty($poRow->ttd_2)) {
-                            $wh = $this->countEffectiveWorkingHours($poRow->ttd_1_at, $nowStr, $holidaySet);
+                            $wh = $hoursForUser($accUid, $poRow->ttd_1_at, $nowStr);
                             $recordPenalty($accUid, 'Purchase Order', $docNo, 'TTD Head Accounting & Tax', $wh, 'pending');
                         }
                     }
@@ -806,17 +831,7 @@ class Md_kpi_leaderboard extends CI_Model
             $rate = ($tot > 0) ? round((($tot - $late) / $tot) * 100.0, 1) : 100.0;
             $info['total_docs']  = $tot;
             $info['ontime_rate'] = $rate;
-            if ($late === 0 || $rate >= 95.0) {
-                $info['penalty_pts'] = 0.0;
-            } elseif ($rate >= 90.0) {
-                $info['penalty_pts'] = 2.0;
-            } elseif ($rate >= 80.0) {
-                $info['penalty_pts'] = 4.0;
-            } elseif ($rate >= 70.0) {
-                $info['penalty_pts'] = 6.0;
-            } else {
-                $info['penalty_pts'] = 8.0;
-            }
+            $info['penalty_pts'] = ($late > 0) ? min(10.0, round($late * 0.5, 1)) : 0.0;
         }
         unset($info);
 

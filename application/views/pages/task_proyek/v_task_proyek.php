@@ -4247,17 +4247,14 @@ $namaBulanList = [
                             </h6>
                         </div>
                         <p class="text-muted small mb-2">
-                            Penalti SLA diukur dari <strong>% On-Time Rate</strong> (persentase dokumen PO/SPH yang diproses &le; 9 jam kerja efektif terhadap total dokumen yang ditangani), sehingga pejabat dengan volume dokumen besar dinilai secara proporsional:
+                            Penalti SLA dihitung dari jumlah dokumen PO/SPH yang diproses melebihi <strong>9 jam kerja efektif</strong>:
                         </p>
                         <ul class="small text-muted pl-3 mb-2">
-                            <li><strong>On-Time &ge; 95%</strong> (atau Staf tanpa tugas TTD): <span class="text-success font-weight-bold">0 penalti</span>.</li>
-                            <li><strong>On-Time 90% – 94.9%:</strong> <span class="text-danger font-weight-bold">-2.0 Poin</span>.</li>
-                            <li><strong>On-Time 80% – 89.9%:</strong> <span class="text-danger font-weight-bold">-4.0 Poin</span>.</li>
-                            <li><strong>On-Time 70% – 79.9%:</strong> <span class="text-danger font-weight-bold">-6.0 Poin</span>.</li>
-                            <li><strong>On-Time &lt; 70%:</strong> <span class="text-danger font-weight-bold">-8.0 Poin</span>.</li>
+                            <li><strong>Tepat waktu (&le; 9 jam kerja)</strong> atau Staf tanpa tugas TTD: <span class="text-success font-weight-bold">0 penalti</span>.</li>
+                            <li><strong>Terlambat (&gt; 9 jam kerja):</strong> <span class="text-danger font-weight-bold">-0.5 Poin per dokumen telat</span> (maksimal <strong>-10.0 poin</strong>).</li>
                         </ul>
                         <div class="p-2 rounded bg-light border small text-muted">
-                            <i class="fas fa-info-circle text-primary mr-1"></i> Perhitungan waktu menggunakan <strong>Jam Kerja Efektif</strong> (Senin–Jumat 08:00–17:00 WIB, di luar hari libur nasional &amp; masa tunggu revisi).
+                            <i class="fas fa-info-circle text-primary mr-1"></i> Perhitungan waktu menggunakan <strong>Jam Kerja Efektif</strong> (Senin–Jumat 08:00–17:00 WIB; jam 17:00–08:00, Sabtu–Minggu, hari libur nasional, masa tunggu revisi, serta hari <strong>Cuti / Izin / Sakit</strong> approver otomatis <strong>di-freeze</strong> dan lanjut saat masuk kantor).
                         </div>
                     </div>
                 </div>
