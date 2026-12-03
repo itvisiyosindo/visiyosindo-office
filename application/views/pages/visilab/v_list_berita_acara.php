@@ -31,6 +31,7 @@
 							<th> TTD 4</th>
 							<th> TTD 5</th>
 							<th> Status</th>
+							<th> Aksi</th>
 						</tr>
 					</thead>
 				</table>
@@ -56,8 +57,12 @@
 				}
 			},
 			columnDefs: [{
-				targets: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9],
+				targets: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
 				className: 'text-center'
+			}, {
+				targets: [10],
+				orderable: false,
+				searchable: false
 			}]
 		})
 	})

@@ -2758,11 +2758,27 @@ class Visilab extends CI_Controller
       $th[] = (isset($row->id_ttd4) && $row->id_ttd4 > 0 && !empty($row->nama4)) ? $row->nama4 : '-';
       $th[] = (isset($row->id_ttd5) && $row->id_ttd5 > 0 && !empty($row->nama5)) ? $row->nama5 : '-';
       $th[] = $stat_surat;
+      $th[] = '<button type="button" class="btn btn-sm btn-danger btn-delete" title="Hapus Data" data-id="' . encrypt($row->idGc) . '" data-object="visilab/deleteBeritaAcara"><i class="bx bx-trash"></i></button>';
       $data[] = $th;
     }
     $dt['data'] = $data;
     echo json_encode($dt);
     die;
+  }
+
+  public function deleteBeritaAcara($param)
+  {
+    grantAccessFor('all');
+
+    $id = (int) decrypt($param);
+    $temp = $this->md_visilab->getBeritaAcaraById($id);
+    if (empty($temp)) {
+      ajaxReturnDie('error', 'Data Berita Acara tidak ditemukan');
+    }
+
+    $this->md_visilab->deleteBeritaAcara($id);
+    addlog('Berita Acara Visilab', 'Menghapus Berita Acara - ' . ($temp[0]->kode_ba ?? $id));
+    ajaxReturnDie('success', 'Berita Acara berhasil dihapus', 'reload_table');
   }
   // ======================================================
   // ===================== Berita Acara ===================

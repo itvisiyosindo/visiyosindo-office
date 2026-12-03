@@ -567,6 +567,12 @@ function addBeritaAcara($data)
 				$this->db->update('ba_visilab', $data);
 		}
 
+		function deleteBeritaAcara($id)
+		{
+				$this->db->where('id', $id);
+				$this->db->delete('ba_visilab');
+		}
+
 
 
 
