@@ -1050,10 +1050,12 @@ if (!function_exists('formatApprovalDurationInfo')) {
 		if (empty($startDt) || strpos((string)$startDt, '0000-00-00') !== false) {
 			return $res;
 		}
-		// Jika hanya tanggal (YYYY-MM-DD), anggap jam 08:00:00
+		// Jika hanya tanggal (YYYY-MM-DD) atau jam 00:00:00 (kolom DATETIME diisi tanpa jam), anggap jam 08:00:00
 		$startStr = trim((string)$startDt);
 		if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $startStr)) {
 			$startStr .= ' 08:00:00';
+		} elseif (preg_match('/^(\d{4}-\d{2}-\d{2}) 00:00:00$/', $startStr, $mStart)) {
+			$startStr = $mStart[1] . ' 08:00:00';
 		}
 		$tsStart = strtotime($startStr);
 		if (!$tsStart || $tsStart <= 0) {
@@ -1437,8 +1439,12 @@ if (!function_exists('renderApprovalTimelineBar')) {
 		$html .= '<div class="att-summary-badges">';
 
 		if (!empty($createdAt) && strpos((string)$createdAt, '0000-00-00') === false) {
+			$tsHdrCreated = strtotime($createdAt);
+			$fmtHdrCreated = (date('H:i:s', $tsHdrCreated) === '00:00:00')
+				? date('d/m/Y', $tsHdrCreated)
+				: date('d/m/Y H:i', $tsHdrCreated);
 			$html .= '<span class="att-pill" style="background:rgba(255,255,255,0.15); color:#f8fafc;">'
-				. '<i class="far fa-calendar-plus"></i> Diajukan: ' . date('d/m/Y H:i', strtotime($createdAt))
+				. '<i class="far fa-calendar-plus"></i> Diajukan: ' . $fmtHdrCreated
 				. '</span>';
 		}
 

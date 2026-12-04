@@ -58,7 +58,9 @@
 	<?php
 	if (function_exists('renderApprovalTimelineBar') && !empty($data_po[0])) {
 		$poRow = $data_po[0];
-		$baseStart = $poRow->tgl_Pengajuan ?? $poRow->tanggal;
+		$baseStart = (!empty($poRow->created_at) && strpos((string)$poRow->created_at, '0000-00-00') === false)
+			? $poRow->created_at
+			: ($poRow->tgl_Pengajuan ?? $poRow->tanggal);
 		$stGm  = ($poRow->ttd_gm == '1') ? 'approved' : (($poRow->ttd_gm == '2') ? 'rejected' : 'pending');
 		$stPjt = ($poRow->ttd_1 == '1') ? 'approved' : (($poRow->ttd_1 == '2') ? 'rejected' : (($poRow->ttd_gm == '1') ? 'pending' : 'waiting_prev'));
 		$stAcc = ($poRow->ttd_2 == '1') ? 'approved' : (($poRow->ttd_2 == '2') ? 'rejected' : (($poRow->ttd_1 == '1') ? 'pending' : 'waiting_prev'));

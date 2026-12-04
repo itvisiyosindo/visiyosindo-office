@@ -9,6 +9,10 @@ class Md_purchase_order extends CI_Model
 	// Add
 	function addPO($data)
 	{
+			$this->_ensurePurchaseOrderTimestampColumns();
+			if (empty($data['created_at'])) {
+				$data['created_at'] = date('Y-m-d H:i:s');
+			}
 			$this->db->insert('purchase_order', $data);
 	}
 
@@ -193,6 +197,7 @@ class Md_purchase_order extends CI_Model
 						f.ttd_2,
 						f.ttd_3,
 						f.ttd_4,
+						f.created_at,
 						f.ttd_gm_at,
 						f.ttd_1_at,
 						f.ttd_2_at,
@@ -315,7 +320,7 @@ class Md_purchase_order extends CI_Model
 		$checked = true;
 		$origDebug = $this->db->db_debug;
 		$this->db->db_debug = FALSE;
-		foreach (['ttd_gm_at', 'ttd_1_at', 'ttd_2_at', 'ttd_3_at', 'ttd_4_at'] as $col) {
+		foreach (['created_at', 'ttd_gm_at', 'ttd_1_at', 'ttd_2_at', 'ttd_3_at', 'ttd_4_at'] as $col) {
 			$chk = @$this->db->query("SHOW COLUMNS FROM `purchase_order` LIKE '{$col}'");
 			if ($chk && $chk->num_rows() === 0) {
 				@$this->db->query("ALTER TABLE `purchase_order` ADD COLUMN `{$col}` DATETIME DEFAULT NULL");

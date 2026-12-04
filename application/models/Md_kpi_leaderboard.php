@@ -767,8 +767,10 @@ class Md_kpi_leaderboard extends CI_Model
         if ($this->db->table_exists('purchase_order')) {
             $chkCol = @$this->db->query("SHOW COLUMNS FROM `purchase_order` LIKE 'ttd_gm_at'");
             if ($chkCol && $chkCol->num_rows() > 0) {
+                $chkCr = @$this->db->query("SHOW COLUMNS FROM `purchase_order` LIKE 'created_at'");
+                $createdAtSel = ($chkCr && $chkCr->num_rows() > 0) ? 'created_at,' : '';
                 $pOrderRows = $this->db->query("
-                    SELECT id, kode_po, tgl_Pengajuan, tanggal,
+                    SELECT id, kode_po, tgl_Pengajuan, tanggal, {$createdAtSel}
                            ttd_gm, ttd_gm_at,
                            ttd_1, ttd_1_at,
                            ttd_2, ttd_2_at,
@@ -784,9 +786,14 @@ class Md_kpi_leaderboard extends CI_Model
                 // Approver map PO internal: GM (33), PJT Fitri (769), ACC Dirangga (106/107), Corp Meilina (23), Dir Bob Ariyos (54)
                 foreach ($pOrderRows as $poRow) {
                     $docNo = !empty($poRow->kode_po) ? $poRow->kode_po : ('PO Internal #' . $poRow->id);
-                    $baseStart = (!empty($poRow->tgl_Pengajuan) && $poRow->tgl_Pengajuan !== '0000-00-00')
-                        ? ($poRow->tgl_Pengajuan . ' 08:00:00')
-                        : ($poRow->tanggal . ' 08:00:00');
+                    if (!empty($poRow->created_at) && strpos((string)$poRow->created_at, '0000-00-00') === false) {
+                        $baseStart = $poRow->created_at;
+                    } else {
+                        $rawDate = (!empty($poRow->tgl_Pengajuan) && strpos((string)$poRow->tgl_Pengajuan, '0000-00-00') === false)
+                            ? $poRow->tgl_Pengajuan
+                            : $poRow->tanggal;
+                        $baseStart = substr((string)$rawDate, 0, 10) . ' 08:00:00';
+                    }
 
                     // Stage GM (33)
                     $gmUid = isset($accountMergeMap[33]) ? (int)$accountMergeMap[33] : 33;
