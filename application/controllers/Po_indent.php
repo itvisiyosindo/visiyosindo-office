@@ -8,60 +8,22 @@ class Po_indent extends CI_Controller
         parent::__construct();
         date_default_timezone_set('Asia/Jakarta');
         $this->load->model('md_purchase_order');
+        $this->load->model('md_po_system');
+        $this->load->helper('encrypt_helper');
         $this->_ensureTableExist();
     }
 
     private function _ensureTableExist()
     {
-        $prevDebug = $this->db->db_debug;
-        $this->db->db_debug = FALSE;
-        $sql = "CREATE TABLE IF NOT EXISTS `po_indent` (
-            `id` int(11) NOT NULL AUTO_INCREMENT,
-            `kode_indent` varchar(50) NOT NULL,
-            `nama_customer` varchar(255) NOT NULL,
-            `no_po_customer` varchar(100) DEFAULT NULL,
-            `tgl_po_customer` date DEFAULT NULL,
-            `nama_marketing` varchar(150) DEFAULT NULL,
-            `kategori_indent` varchar(100) DEFAULT NULL,
-            `nama_barang` varchar(255) NOT NULL,
-            `kode_barang` varchar(100) DEFAULT NULL,
-            `qty` int(11) NOT NULL DEFAULT 1,
-            `estimasi_impor` varchar(120) DEFAULT NULL,
-            `supplier_rencana` varchar(200) DEFAULT NULL,
-            `keterangan` text DEFAULT NULL,
-            `status` tinyint(2) NOT NULL DEFAULT 0 COMMENT '0=Menunggu Konsolidasi, 1=Sudah Masuk PO Supplier, 2=Selesai, 9=Batal',
-            `id_po_supplier` int(11) DEFAULT NULL,
-            `kode_po_supplier` varchar(100) DEFAULT NULL,
-            `id_po_pending` int(11) DEFAULT NULL,
-            `po_pending_slot` tinyint(2) DEFAULT NULL,
-            `created_by` int(11) DEFAULT NULL,
-            `created_at` datetime DEFAULT CURRENT_TIMESTAMP,
-            `updated_at` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-            `is_deleted` tinyint(1) NOT NULL DEFAULT 0,
-            PRIMARY KEY (`id`),
-            KEY `idx_status` (`status`),
-            KEY `idx_po_supplier` (`id_po_supplier`),
-            KEY `idx_po_pending` (`id_po_pending`, `po_pending_slot`),
-            KEY `idx_kategori` (`kategori_indent`)
-        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;";
-        @$this->db->query($sql);
-
-        // Tambah kolom pelacak PO Pending secara aman jika tabel sudah ada sebelumnya
-        foreach ([
-            'id_po_pending'   => "INT(11) DEFAULT NULL AFTER `kode_po_supplier`",
-            'po_pending_slot' => "TINYINT(2) DEFAULT NULL AFTER `id_po_pending`"
-        ] as $col => $def) {
-            $chk = @$this->db->query("SHOW COLUMNS FROM `po_indent` LIKE '{$col}'");
-            if ($chk && $chk->num_rows() === 0) {
-                @$this->db->query("ALTER TABLE `po_indent` ADD COLUMN `{$col}` {$def}");
-            }
-        }
-        $this->db->db_debug = $prevDebug;
+        $this->md_po_system->ensurePoPendingSchema();
     }
 
     public function index()
     {
         grantAccessFor('all');
+
+        // Auto-sync barang inden dari PO Masuk (update CRO) agar selalu up-to-date
+        $this->md_po_system->syncIndentItemsToPoPending();
 
         $filterStatus   = $this->input->get('status', TRUE);
         $filterKategori = trim((string) $this->input->get('kategori', TRUE));
@@ -142,8 +104,8 @@ class Po_indent extends CI_Controller
 
         $page_data['switch']          = 'inventory';
         $page_data['page_name']       = 'inventory/v_po_indent';
-        $page_data['page_title']      = 'PO Indent Customer';
-        $page_data['page_desc']       = 'Penampungan & Konsolidasi PO Customer Indent sebelum Pengajuan PO Supplier';
+        $page_data['page_title']      = 'PO Pending (Barang Inden)';
+        $page_data['page_desc']       = 'Daftar Otomatis Barang Inden dari PO Masuk CRO & Konsolidasi ke PO Supplier';
         $page_data['rows']            = $rows;
         $page_data['rekapBarang']     = array_values($rekapBarang);
         $page_data['kategoriList']    = $kategoriList;
@@ -380,6 +342,65 @@ class Po_indent extends CI_Controller
                     'imported_kode'   => isset($importedMap[$key]) ? $importedMap[$key] : '',
                 ];
             }
+        }
+
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['status' => 'success', 'items' => $items]);
+        exit;
+    }
+
+    /**
+     * Ambil daftar PO Pending (Barang Inden) yang masih open (status = 0)
+     * untuk ditarik langsung ke form Pengajuan PO Supplier.
+     */
+    public function get_open_indents()
+    {
+        grantAccessFor('all');
+
+        $this->md_po_system->syncIndentItemsToPoPending();
+
+        $q = trim((string) $this->input->get('q', TRUE));
+        $this->db->select('id, kode_indent, nama_customer, no_po_customer, tgl_po_customer, nama_marketing, kategori_indent, nama_barang, kode_barang, qty, estimasi_impor, supplier_rencana, keterangan, id_po_masuk')
+            ->from('po_indent')
+            ->where('is_deleted', 0)
+            ->where('status', 0);
+
+        if ($q !== '') {
+            $this->db->group_start()
+                ->like('kode_indent', $q)
+                ->or_like('nama_customer', $q)
+                ->or_like('no_po_customer', $q)
+                ->or_like('nama_barang', $q)
+                ->or_like('kode_barang', $q)
+                ->or_like('supplier_rencana', $q)
+                ->or_like('kategori_indent', $q)
+            ->group_end();
+        }
+
+        $rows = $this->db->order_by('supplier_rencana', 'ASC')
+            ->order_by('nama_barang', 'ASC')
+            ->order_by('id', 'DESC')
+            ->limit(200)
+            ->get()
+            ->result();
+
+        $items = [];
+        foreach ($rows as $r) {
+            $items[] = [
+                'id'               => (int) $r->id,
+                'kode_indent'      => (string) $r->kode_indent,
+                'nama_customer'    => (string) $r->nama_customer,
+                'no_po_customer'   => (string) ($r->no_po_customer ?: ''),
+                'tgl_po_fmt'       => !empty($r->tgl_po_customer) ? date('d-m-Y', strtotime($r->tgl_po_customer)) : '-',
+                'nama_marketing'   => (string) ($r->nama_marketing ?: ''),
+                'kategori_indent'  => (string) ($r->kategori_indent ?: ''),
+                'nama_barang'      => (string) $r->nama_barang,
+                'kode_barang'      => (string) ($r->kode_barang ?: ''),
+                'qty'              => (int) $r->qty,
+                'supplier_rencana' => (string) ($r->supplier_rencana ?: ''),
+                'keterangan'       => (string) ($r->keterangan ?: ''),
+                'is_auto_cro'      => !empty($r->id_po_masuk) ? 1 : 0,
+            ];
         }
 
         header('Content-Type: application/json; charset=utf-8');

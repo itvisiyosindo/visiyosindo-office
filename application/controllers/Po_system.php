@@ -1269,6 +1269,7 @@ class Po_system extends CI_Controller
         }
 
         $this->md_po_system->updatePo($id_po, $data_update);
+        $this->md_po_system->syncIndentItemsToPoPending($id_po);
 
         $logMsg = "CRO ({$nama_user}) menandai barang unit Visilab & mengirim pemberitahuan proses ke Grup Visilab (Alur: Admin Visilab ➔ Faktur Pajak Pak Azhari ➔ Approval Manager Visilab Bu Mega)";
         if ($catatan_cro !== '') {
@@ -1565,6 +1566,7 @@ class Po_system extends CI_Controller
         }
 
         $this->md_po_system->updatePo($id_po, $data_update);
+        $this->md_po_system->syncIndentItemsToPoPending($id_po);
 
         if ($cro_status === 'hold_pending') {
             $elapsedJam = round($timer_elapsed_new / 3600, 2);
@@ -1782,6 +1784,7 @@ class Po_system extends CI_Controller
         }
 
         $this->md_po_system->updatePo($id_po, $data_update);
+        $this->md_po_system->syncIndentItemsToPoPending($id_po);
 
         $logMsg = $is_visilab_flow
             ? "Verifikasi Administrasi & Invoice (Admin Visilab) oleh " . $nama_user . " (" . strtoupper($acc_status) . ")"
@@ -1935,6 +1938,7 @@ class Po_system extends CI_Controller
         }
 
         $this->md_po_system->updatePo($id_po, $data_update);
+        $this->md_po_system->syncIndentItemsToPoPending($id_po);
 
         $logMsg = "Approval Pajak oleh " . $nama_user . " (" . strtoupper($pajak_status) . ")";
         if (!empty($pajak_catatan)) $logMsg .= " | Catatan: " . $pajak_catatan;
@@ -2049,6 +2053,7 @@ class Po_system extends CI_Controller
         ];
 
         $this->md_po_system->updatePo($id_po, $data_update);
+        $this->md_po_system->syncIndentItemsToPoPending($id_po);
 
         $logMsg = $requires_payment_gate
             ? "Approval {$approverShort} oleh " . $nama_user . " (DISETUJUI) — Pembayaran " . ($po->sistem_pembayaran ?: 'DP/Cash') . ": PO dapat di Proses setelah pembayaran (Menunggu CRO input Bukti Pembayaran)"
@@ -2136,6 +2141,7 @@ class Po_system extends CI_Controller
         ];
 
         $this->md_po_system->updatePo($id_po, $data_update);
+        $this->md_po_system->syncIndentItemsToPoPending($id_po);
 
         $logMsg = "Penolakan PO oleh {$approverShort} (Revisi Keputusan ACC) oleh " . $nama_user . " | Alasan Penolakan: " . $gm_catatan;
         $this->md_po_system->addLog($id_po, $po->status, 'ditolak', $logMsg, sessPenggunaId(), $nama_user);
@@ -2248,6 +2254,7 @@ class Po_system extends CI_Controller
         }
 
         $this->md_po_system->updatePo($id_po, $data_update);
+        $this->md_po_system->syncIndentItemsToPoPending($id_po);
 
         if ($divisi === 'gudang') {
             $this->load->model('md_tracking');
@@ -2464,6 +2471,7 @@ class Po_system extends CI_Controller
         }
 
         $this->md_po_system->updatePo($id_po, $data_update);
+        $this->md_po_system->syncIndentItemsToPoPending($id_po);
 
         $logMsg = "Upload Bukti Pembayaran oleh {$nama_user} — Menunggu verifikasi/approval Finance (Pak Dirangga) bahwa dana sudah masuk ke perusahaan";
         if ($catatan !== '') {
@@ -2571,6 +2579,7 @@ class Po_system extends CI_Controller
         }
 
         $this->md_po_system->updatePo($id_po, $data_update);
+        $this->md_po_system->syncIndentItemsToPoPending($id_po);
 
         if ($keputusan === 'disetujui') {
             $logMsg = $is_gm_acc
@@ -2916,6 +2925,7 @@ class Po_system extends CI_Controller
         }
 
         // Cek sisa barang inden (penuh maupun parsial) yang belum ready
+        $this->md_po_system->syncIndentItemsToPoPending($id_po);
         $sisa_inden = $this->md_po_system->countIndentItems($id_po);
         $status_proses_baru = $po->status_proses;
 
@@ -3063,6 +3073,7 @@ class Po_system extends CI_Controller
         }
 
         $this->md_po_system->updatePo($id_po, $data_update);
+        $this->md_po_system->syncIndentItemsToPoPending($id_po);
 
         $logMsg = $alreadyReleased
             ? "Pembaruan Notice Release PO ke Warehouse oleh CRO (" . $nama_user . ")"
@@ -3235,6 +3246,7 @@ class Po_system extends CI_Controller
         }
 
         $this->md_po_system->updatePo($id_po, $data_update);
+        $this->md_po_system->syncIndentItemsToPoPending($id_po);
 
         if ($docUpdated) {
             $this->load->model('md_tracking');

@@ -151,8 +151,7 @@
                                   'stock/v_stock',
                                   'forecast/v_forecast',
                                   'forecast/v_detail_forecast',
-                                  'forecast/v_detail_forecast_isi',
-                                  'inventory/v_po_indent'
+                                  'forecast/v_detail_forecast_isi'
                                 ]) ? 'nav-active nav-expanded' : ''; ?>">
             <a class="nav-link" href="#">
               <i class="fas fa-boxes " aria-hidden="true"></i>
@@ -202,14 +201,13 @@
                   Pengajuan PO Supplier
                 </a>
               </li>
-              <li class="<?= $page_name == 'inventory/v_po_indent' ? 'nav-active' : '' ?>">
+              <li class="<?= in_array($page_name, ['inventory/v_po_indent', 'inventory/v_po_pending', 'inventory/v_aju_po_pending', 'inventory/v_detail_po_pending']) ? 'nav-active' : '' ?>">
                 <a class="nav-link" href="<?= base_url('po_indent') ?>">
-                  PO Indent Customer
+                  PO Pending (Barang Inden)
                 </a>
               </li>
               <li
-                class="<?= in_array($page_name, ['forecast/v_forecast', 'forecast/v_detail_forecast', 'forecast/v_detail_forecast_isi',
-                                  'inventory/v_po_indent']) ? 'nav-active' : '' ?>">
+                class="<?= in_array($page_name, ['forecast/v_forecast', 'forecast/v_detail_forecast', 'forecast/v_detail_forecast_isi']) ? 'nav-active' : '' ?>">
                 <a class="nav-link" href="<?= base_url('forecast/show/list') ?>">
                   Pengajuan Forecast
                 </a>
@@ -276,14 +274,6 @@
               </ul>
             </li>
           <?php } ?>
-
-          <li
-            class="<?= in_array($page_name, ['inventory/v_detail_po_pending', 'inventory/v_aju_po_pending', 'inventory/v_po_pending']) ? 'nav-active' : '' ?>">
-            <a class="nav-link" href="<?= base_url('inventory_new/show/list/po_pending') ?>">
-              <i class="fas fa-digital-tachograph" aria-hidden="true"></i>
-              <span>Po Pending</span>
-            </a>
-          </li>
 
           <li class="nav-parent <?= ($this->uri->segment(1) == 'po_system') ? 'nav-active nav-expanded' : ''; ?>">
             <a class="nav-link" href="#">

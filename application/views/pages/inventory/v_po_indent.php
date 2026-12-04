@@ -100,17 +100,20 @@
 <div class="card">
     <div class="card-header py-2 d-flex justify-content-between align-items-center flex-wrap" style="gap:8px; background:#fff;">
         <div class="d-flex align-items-center flex-wrap" style="gap:8px;">
-            <button type="button" class="btn btn-sm btn-success font-weight-bold" id="btnTambahIndent">
-                <i class="fas fa-plus mr-1"></i> Tambah PO Indent
-            </button>
-            <button type="button" class="btn btn-sm btn-info font-weight-bold" id="btnTarikPoPending">
-                <i class="fas fa-download mr-1"></i> Tarik dari PO Pending
-            </button>
             <button type="button" class="btn btn-sm btn-primary font-weight-bold" id="btnAjukanKePoSupplier" disabled>
                 <i class="fas fa-file-export mr-1"></i> Ajukan ke 1 PO Supplier (<span id="lblSelectedCount">0</span> dipilih)
             </button>
+            <button type="button" class="btn btn-sm btn-success font-weight-bold" id="btnTambahIndent">
+                <i class="fas fa-plus mr-1"></i> Tambah Manual
+            </button>
+            <button type="button" class="btn btn-sm btn-info font-weight-bold" id="btnTarikPoPending">
+                <i class="fas fa-download mr-1"></i> Tarik dari Arsip Lama
+            </button>
+            <a href="<?= base_url('inventory_new/show/list/po_pending') ?>" class="btn btn-sm btn-outline-secondary font-weight-bold" title="Buka halaman arsip PO Pending manual sebelumnya">
+                <i class="fas fa-archive mr-1"></i> Arsip PO Pending Lama
+            </a>
             <button type="button" class="btn btn-sm btn-outline-secondary font-weight-bold" data-toggle="modal" data-target="#modalPanduanPoIndent">
-                <i class="fas fa-question-circle mr-1"></i> Panduan Penggunaan
+                <i class="fas fa-question-circle mr-1"></i> Panduan
             </button>
         </div>
         <form method="get" action="<?= site_url('po_indent') ?>" class="form-inline" style="gap:6px;">
@@ -168,6 +171,11 @@
                             </td>
                             <td class="align-middle">
                                 <strong><?= htmlspecialchars($r->kode_indent) ?></strong>
+                                <?php if (!empty($r->id_po_masuk)): ?>
+                                    <a href="<?= base_url('po_system/detail/' . encrypt($r->id_po_masuk)) ?>" target="_blank" class="badge badge-success ml-1" title="Otomatis dari PO Masuk CRO — klik untuk lihat detail PO">
+                                        <i class="fas fa-sync-alt mr-1"></i>PO CRO
+                                    </a>
+                                <?php endif; ?>
                                 <div class="text-muted" style="font-size:11px;"><?= !empty($r->tgl_po_customer) ? date('d-m-Y', strtotime($r->tgl_po_customer)) : date('d-m-Y', strtotime($r->created_at)) ?></div>
                             </td>
                             <td class="align-middle">

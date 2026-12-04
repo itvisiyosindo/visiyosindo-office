@@ -891,4 +891,225 @@ class Md_po_system extends CI_Model
         }
         return $prefix . $new_num;
     }
+
+    /**
+     * Pastikan tabel po_indent & kolom pelacak PO Masuk CRO tersedia
+     */
+    public function ensurePoPendingSchema()
+    {
+        static $done = false;
+        if ($done) {
+            return;
+        }
+        $done = true;
+
+        $origDebug = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+
+        $sql = "CREATE TABLE IF NOT EXISTS `po_indent` (
+            `id` int(11) NOT NULL AUTO_INCREMENT,
+            `kode_indent` varchar(50) NOT NULL,
+            `nama_customer` varchar(255) NOT NULL,
+            `no_po_customer` varchar(100) DEFAULT NULL,
+            `tgl_po_customer` date DEFAULT NULL,
+            `nama_marketing` varchar(150) DEFAULT NULL,
+            `kategori_indent` varchar(100) DEFAULT NULL,
+            `nama_barang` varchar(255) NOT NULL,
+            `kode_barang` varchar(100) DEFAULT NULL,
+            `qty` int(11) NOT NULL DEFAULT 1,
+            `estimasi_impor` varchar(120) DEFAULT NULL,
+            `supplier_rencana` varchar(200) DEFAULT NULL,
+            `keterangan` text DEFAULT NULL,
+            `status` tinyint(2) NOT NULL DEFAULT 0 COMMENT '0=Menunggu Konsolidasi, 1=Sudah Masuk PO Supplier, 2=Selesai, 9=Batal',
+            `id_po_supplier` int(11) DEFAULT NULL,
+            `kode_po_supplier` varchar(100) DEFAULT NULL,
+            `id_po_pending` int(11) DEFAULT NULL,
+            `po_pending_slot` tinyint(2) DEFAULT NULL,
+            `id_po_masuk` int(11) DEFAULT NULL,
+            `id_po_masuk_item` int(11) DEFAULT NULL,
+            `created_by` int(11) DEFAULT NULL,
+            `created_at` datetime DEFAULT CURRENT_TIMESTAMP,
+            `updated_at` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            `is_deleted` tinyint(1) NOT NULL DEFAULT 0,
+            PRIMARY KEY (`id`),
+            KEY `idx_status` (`status`),
+            KEY `idx_po_supplier` (`id_po_supplier`),
+            KEY `idx_po_pending` (`id_po_pending`, `po_pending_slot`),
+            KEY `idx_po_masuk_item` (`id_po_masuk`, `id_po_masuk_item`),
+            KEY `idx_kategori` (`kategori_indent`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;";
+        @$this->db->query($sql);
+
+        foreach ([
+            'id_po_pending'    => "INT(11) DEFAULT NULL AFTER `kode_po_supplier`",
+            'po_pending_slot'  => "TINYINT(2) DEFAULT NULL AFTER `id_po_pending`",
+            'id_po_masuk'      => "INT(11) DEFAULT NULL AFTER `po_pending_slot`",
+            'id_po_masuk_item' => "INT(11) DEFAULT NULL AFTER `id_po_masuk`"
+        ] as $col => $def) {
+            $chk = @$this->db->query("SHOW COLUMNS FROM `po_indent` LIKE '{$col}'");
+            if ($chk && $chk->num_rows() === 0) {
+                @$this->db->query("ALTER TABLE `po_indent` ADD COLUMN `{$col}` {$def}");
+            }
+        }
+
+        $this->db->db_debug = $origDebug;
+    }
+
+    /**
+     * Sinkronisasi otomatis barang inden dari PO Masuk (update CRO) ke tabel po_indent (PO Pending).
+     * Jika $id_po diisi, hanya menyinkronkan 1 PO; jika null, menyinkronkan semua PO inden aktif.
+     */
+    public function syncIndentItemsToPoPending($id_po = null)
+    {
+        if (!$this->db->table_exists('po_masuk') || !$this->db->table_exists('po_masuk_item')) {
+            return;
+        }
+        $this->ensurePoPendingSchema();
+
+        $this->db->select('i.id_item, i.id_po, i.id_barang, i.nama_barang, i.tipe_barang, i.qty, i.qty_ready, i.status_item, i.catatan, i.catatan_item,
+            p.kode_masuk, p.no_po, p.tanggal_po, p.nama_customer, p.nama_sales, p.cro_user_id, p.created_by, p.created_at, p.status AS po_status, p.deleted AS po_deleted,
+            c.nama_customer AS master_nama_customer,
+            b.kode_barang AS master_kode_barang');
+        $this->db->from('po_masuk_item i');
+        $this->db->join('po_masuk p', 'p.id_po = i.id_po', 'inner');
+        $this->db->join('customer c', 'c.id_customer = p.id_customer', 'left');
+        $this->db->join('barang b', 'b.id_barang = i.id_barang', 'left');
+
+        if ($id_po !== null) {
+            $this->db->where('p.id_po', (int)$id_po);
+        } else {
+            $this->db->where('p.deleted', 0);
+            $this->db->where('p.status !=', 'ditolak');
+            $this->db->group_start()
+                ->where('i.status_item', 'indent')
+                ->or_where('(i.qty_ready IS NOT NULL AND i.qty_ready < i.qty)', null, false)
+            ->group_end();
+        }
+
+        $sourceItems = $this->db->get()->result();
+
+        // Ambil baris po_indent existing yang berasal dari po_masuk_item
+        $this->db->from('po_indent')
+            ->where('id_po_masuk_item IS NOT NULL', null, false)
+            ->where('is_deleted', 0);
+        if ($id_po !== null) {
+            $this->db->where('id_po_masuk', (int)$id_po);
+        }
+        $existingRows = $this->db->get()->result();
+        $existingByItemId = [];
+        foreach ($existingRows as $er) {
+            $existingByItemId[(int)$er->id_po_masuk_item] = $er;
+        }
+
+        // Hitung nomor urut terakhir untuk kode IND/YYYY/MM/NNN
+        $ymPrefix = 'IND/' . date('Y/m') . '/';
+        $lastRow = $this->db->select('kode_indent')
+            ->from('po_indent')
+            ->like('kode_indent', $ymPrefix, 'after')
+            ->order_by('id', 'DESC')
+            ->limit(1)
+            ->get()
+            ->row();
+        $nextSeq = 1;
+        if ($lastRow && preg_match('/(\d+)$/', $lastRow->kode_indent, $m)) {
+            $nextSeq = ((int)$m[1]) + 1;
+        }
+
+        $activeIndentItemIds = [];
+        foreach ($sourceItems as $it) {
+            $itemId   = (int)$it->id_item;
+            $poActive = ((int)$it->po_deleted === 0 && strtolower((string)$it->po_status) !== 'ditolak');
+            $q        = self::resolveItemQty($it);
+            $qtyInd   = (int)ceil($q['qty_indent']);
+
+            if ($poActive && $q['qty_indent'] > 0.0) {
+                $activeIndentItemIds[$itemId] = true;
+                $namaCust = trim((string)($it->nama_customer ?: ($it->master_nama_customer ?? '')));
+                if ($namaCust === '') {
+                    $namaCust = '-';
+                }
+                $noPoCust = trim((string)($it->no_po ?: $it->kode_masuk));
+                $tglPo    = !empty($it->tanggal_po) ? date('Y-m-d', strtotime($it->tanggal_po)) : (!empty($it->created_at) ? date('Y-m-d', strtotime($it->created_at)) : date('Y-m-d'));
+                $kodeBrg  = trim((string)($it->master_kode_barang ?? ''));
+                $ketParts = [];
+                if (!empty($it->tipe_barang)) {
+                    $ketParts[] = 'Tipe: ' . trim((string)$it->tipe_barang);
+                }
+                if (!empty($it->catatan_item)) {
+                    $ketParts[] = trim((string)$it->catatan_item);
+                } elseif (!empty($it->catatan)) {
+                    $ketParts[] = trim((string)$it->catatan);
+                }
+                $ketStr = !empty($ketParts) ? implode(' | ', $ketParts) : null;
+
+                if (isset($existingByItemId[$itemId])) {
+                    $ex = $existingByItemId[$itemId];
+                    $st = (int)$ex->status;
+                    if ($st === 0 || $st === 2 || $st === 9) {
+                        $upd = [
+                            'nama_customer'  => $namaCust,
+                            'no_po_customer' => $noPoCust !== '' ? $noPoCust : null,
+                            'tgl_po_customer'=> $tglPo,
+                            'nama_marketing' => !empty($it->nama_sales) ? $it->nama_sales : $ex->nama_marketing,
+                            'nama_barang'    => $it->nama_barang,
+                            'qty'            => max(1, $qtyInd),
+                        ];
+                        if ($kodeBrg !== '' && empty($ex->kode_barang)) {
+                            $upd['kode_barang'] = $kodeBrg;
+                        }
+                        if ($st === 2 || $st === 9) {
+                            $upd['status'] = 0;
+                        }
+                        $this->db->where('id', (int)$ex->id)->update('po_indent', $upd);
+                    }
+                } else {
+                    $kodeIndent = $ymPrefix . str_pad((string)$nextSeq, 3, '0', STR_PAD_LEFT);
+                    $nextSeq++;
+                    $this->db->insert('po_indent', [
+                        'kode_indent'      => $kodeIndent,
+                        'nama_customer'    => $namaCust,
+                        'no_po_customer'   => $noPoCust !== '' ? $noPoCust : null,
+                        'tgl_po_customer'  => $tglPo,
+                        'nama_marketing'   => !empty($it->nama_sales) ? $it->nama_sales : null,
+                        'nama_barang'      => $it->nama_barang,
+                        'kode_barang'      => $kodeBrg !== '' ? $kodeBrg : null,
+                        'qty'              => max(1, $qtyInd),
+                        'keterangan'       => $ketStr,
+                        'status'           => 0,
+                        'id_po_masuk'      => (int)$it->id_po,
+                        'id_po_masuk_item' => $itemId,
+                        'created_by'       => !empty($it->cro_user_id) ? (int)$it->cro_user_id : (!empty($it->created_by) ? (int)$it->created_by : null),
+                    ]);
+                }
+            }
+        }
+
+        // Tandai selesai / batal untuk baris po_indent dari PO Masuk yang sumbernya sudah ready atau dibatalkan
+        foreach ($existingByItemId as $itemId => $ex) {
+            if (isset($activeIndentItemIds[$itemId])) {
+                continue;
+            }
+            $st = (int)$ex->status;
+            if (!in_array($st, [0, 1], true)) {
+                continue;
+            }
+            $src = $this->db->select('i.id_item, i.qty, i.qty_ready, i.status_item, p.status AS po_status, p.deleted AS po_deleted')
+                ->from('po_masuk_item i')
+                ->join('po_masuk p', 'p.id_po = i.id_po', 'inner')
+                ->where('i.id_item', $itemId)
+                ->limit(1)
+                ->get()
+                ->row();
+            if (!$src || (int)$src->po_deleted === 1 || strtolower((string)$src->po_status) === 'ditolak') {
+                if ($st === 0) {
+                    $this->db->where('id', (int)$ex->id)->update('po_indent', ['status' => 9]);
+                }
+            } else {
+                $qSrc = self::resolveItemQty($src);
+                if ($qSrc['qty_indent'] <= 0.0) {
+                    $this->db->where('id', (int)$ex->id)->update('po_indent', ['status' => 2]);
+                }
+            }
+        }
+    }
 }

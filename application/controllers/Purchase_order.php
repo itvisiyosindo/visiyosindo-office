@@ -134,9 +134,11 @@ class Purchase_order extends CI_Controller
                   'supplier'    => (string) ($ir->supplier_rencana ?: ''),
                   'qty'         => 0,
                   'notes'       => [],
+                  'indent_ids'  => [],
                 ];
               }
               $grouped[$gKey]['qty'] += (int) $ir->qty;
+              $grouped[$gKey]['indent_ids'][] = (int) $ir->id;
               if ($grouped[$gKey]['supplier'] === '' && !empty($ir->supplier_rencana)) {
                 $grouped[$gKey]['supplier'] = (string) $ir->supplier_rencana;
               }
@@ -154,7 +156,8 @@ class Purchase_order extends CI_Controller
                 'supplier'    => $g['supplier'],
                 'kebutuhan'   => $g['qty'],
                 'rencana'     => $g['qty'],
-                'detail'      => 'Konsolidasi PO Indent: ' . implode('; ', $g['notes']),
+                'detail'      => 'PO Pending: ' . implode('; ', $g['notes']),
+                'indent_ids'  => $g['indent_ids'],
               ];
             }
           }
@@ -674,6 +677,21 @@ class Purchase_order extends CI_Controller
   }
 
 
+  private function _releasePoIndentLinks($id_po_supplier)
+  {
+    $idPo = (int) $id_po_supplier;
+    if ($idPo > 0 && $this->db->table_exists('po_indent')) {
+      $this->db->where('id_po_supplier', $idPo)
+        ->where('status', 1)
+        ->where('is_deleted', 0)
+        ->update('po_indent', [
+          'status'           => 0,
+          'id_po_supplier'   => null,
+          'kode_po_supplier' => null
+        ]);
+    }
+  }
+
   public function ttd_tolak($param1 = "", $param2 = "", $param3 = "")
   {
     grantAccessFor('all');
@@ -693,6 +711,7 @@ class Purchase_order extends CI_Controller
         $data['ttd_gm'] = 2;
         $data['alasan_penolakan'] = $alasan;
         $this->md_purchase_order->updatePO($id_sp, $data);
+        $this->_releasePoIndentLinks($id_sp);
 
         //send notif wa
         $dataWa = [
@@ -714,6 +733,7 @@ class Purchase_order extends CI_Controller
         $data['ttd_1'] = 2;
         $data['alasan_penolakan'] = $alasan;
         $this->md_purchase_order->updatePO($id_sp, $data);
+        $this->_releasePoIndentLinks($id_sp);
 
         //send notif wa
         $dataWa = [
@@ -734,6 +754,7 @@ class Purchase_order extends CI_Controller
         $data['ttd_2'] = 2;
         $data['alasan_penolakan'] = $alasan;
         $this->md_purchase_order->updatePO($id_sp, $data);
+        $this->_releasePoIndentLinks($id_sp);
 
         //send notif wa
         $dataWa = [
@@ -755,6 +776,7 @@ class Purchase_order extends CI_Controller
         $data['ttd_3'] = 2;
         $data['alasan_penolakan'] = $alasan;
         $this->md_purchase_order->updatePO($id_sp, $data);
+        $this->_releasePoIndentLinks($id_sp);
 
         //send notif wa
         $dataWa = [
@@ -776,6 +798,7 @@ class Purchase_order extends CI_Controller
         $data['ttd_4'] = 2;
         $data['alasan_penolakan'] = $alasan;
         $this->md_purchase_order->updatePO($id_sp, $data);
+        $this->_releasePoIndentLinks($id_sp);
 
         //send notif wa
         $dataWa = [
@@ -808,6 +831,7 @@ class Purchase_order extends CI_Controller
 
 
     $this->md_purchase_order->updatePO($id, $data);
+    $this->_releasePoIndentLinks($id);
 
     addLog('Menghapus purchase order', 'Menghapus purchase order  ');
     ajaxReturnDie('success', 'purchase order berhasil dihapus', 'reload_table');

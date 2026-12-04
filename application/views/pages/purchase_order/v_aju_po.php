@@ -244,9 +244,14 @@
     <div class="po-section-card">
         <div class="po-section-header">
             <h4><i class="fas fa-boxes mr-2"></i>Daftar Barang / Jasa yang Diajukan (<span id="po-item-count">1</span> Item)</h4>
-            <button type="button" class="btn btn-sm btn-success font-weight-bold" onclick="addPoItemRow()">
-                <i class="fas fa-plus mr-1"></i> Tambah Barang
-            </button>
+            <div class="d-flex flex-wrap" style="gap:6px;">
+                <button type="button" class="btn btn-sm btn-warning font-weight-bold text-dark" id="btnBukaTarikPoPending">
+                    <i class="fas fa-download mr-1"></i> Tarik dari PO Pending
+                </button>
+                <button type="button" class="btn btn-sm btn-success font-weight-bold" onclick="addPoItemRow()">
+                    <i class="fas fa-plus mr-1"></i> Tambah Barang Manual
+                </button>
+            </div>
         </div>
         <div class="po-section-body">
             <div id="po-items-container"></div>
@@ -312,6 +317,65 @@
     </div>
 
     <?= form_close(); ?>
+</div>
+
+<!-- MODAL TARIK DATA DARI PO PENDING (BARANG INDEN) -->
+<div class="modal fade" id="modalTarikPoPendingAju" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-xl" role="document">
+        <div class="modal-content">
+            <div class="modal-header py-2 bg-dark text-white">
+                <h5 class="modal-title font-weight-bold">
+                    <i class="fas fa-download text-warning mr-1"></i> Tarik Data dari PO Pending (Barang Inden)
+                </h5>
+                <button type="button" class="close text-white" data-dismiss="modal">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="d-flex flex-wrap justify-content-between align-items-center mb-2" style="gap:8px;">
+                    <div class="input-group input-group-sm" style="max-width:440px;">
+                        <input type="text" id="searchPoPendingAju" class="form-control" placeholder="Cari customer, No. PO, nama barang, kode, atau supplier...">
+                        <div class="input-group-append">
+                            <button type="button" class="btn btn-primary" id="btnCariPoPendingAju"><i class="fas fa-search"></i> Cari</button>
+                        </div>
+                    </div>
+                    <div class="custom-control custom-checkbox">
+                        <input type="checkbox" class="custom-control-input" id="chkGroupSameBarang" checked>
+                        <label class="custom-control-label small font-weight-bold text-dark" for="chkGroupSameBarang">
+                            Gabungkan barang yang sama menjadi 1 baris
+                        </label>
+                    </div>
+                </div>
+                <div class="table-responsive" style="max-height:380px; overflow-y:auto;">
+                    <table class="table table-sm table-bordered table-hover mb-0" style="font-size:12.5px;">
+                        <thead class="thead-light">
+                            <tr>
+                                <th class="text-center" style="width:34px;">
+                                    <input type="checkbox" id="chkAllModalPending" title="Pilih semua">
+                                </th>
+                                <th>Kode &amp; Tgl</th>
+                                <th>Customer &amp; PO Cust</th>
+                                <th>Barang &amp; Kode</th>
+                                <th class="text-center">Qty</th>
+                                <th>Rencana Supplier</th>
+                                <th class="text-center">Status</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbodyModalPoPendingAju">
+                            <tr><td colspan="7" class="text-center text-muted py-3">Memuat data PO Pending...</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer py-2 d-flex justify-content-between align-items-center">
+                <small class="text-muted">Bisa pilih beberapa PO Customer sekaligus, lalu tetap tambah barang manual di form.</small>
+                <div>
+                    <button type="button" class="btn btn-sm btn-secondary" data-dismiss="modal">Tutup</button>
+                    <button type="button" class="btn btn-sm btn-primary font-weight-bold" id="btnMasukkanPoPending" disabled>
+                        <i class="fas fa-check mr-1"></i> Masukkan ke Pengajuan (<span id="lblModalPendingCount">0</span>)
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
 </div>
 
 <template id="po-supplier-options-tpl">
@@ -436,9 +500,33 @@ function addPoItemRow(prefill) {
         if (prefill.kebutuhan !== undefined) $('#kebutuhan_' + idx).val(prefill.kebutuhan);
         if (prefill.rencana !== undefined) $('#rencana_' + idx).val(prefill.rencana);
         if (prefill.detail) $('#detail_' + idx).val(prefill.detail);
+        if (Array.isArray(prefill.indent_ids) && prefill.indent_ids.length > 0) {
+            $('#po-card-' + idx).attr('data-indent-ids', prefill.indent_ids.join(','));
+            $('#po-card-' + idx).find('.po-item-badge').append('<span class="badge badge-warning text-dark ml-1" style="font-size:11px;">PO Pending</span>');
+        }
     }
     $('#itung').val(poRowCounter);
     updateItemOrderNumbers();
+    syncHiddenIndentIds();
+}
+
+function collectActiveIndentIds() {
+    var ids = [];
+    $('#po-items-container .po-item-card').each(function() {
+        var raw = ($(this).attr('data-indent-ids') || '').trim();
+        if (!raw) return;
+        raw.split(',').forEach(function(part) {
+            var n = parseInt(part, 10);
+            if (n > 0 && ids.indexOf(n) === -1) {
+                ids.push(n);
+            }
+        });
+    });
+    return ids;
+}
+
+function syncHiddenIndentIds() {
+    $('#po_indent_ids').val(collectActiveIndentIds().join(','));
 }
 
 function removePoItemRow(idx) {
@@ -449,6 +537,7 @@ function removePoItemRow(idx) {
     }
     $('#po-card-' + idx).remove();
     updateItemOrderNumbers();
+    syncHiddenIndentIds();
 }
 
 document.addEventListener('DOMContentLoaded', function() {
@@ -472,6 +561,159 @@ document.addEventListener('DOMContentLoaded', function() {
         var card = $(this).closest('.po-item-card');
         var val = ($(this).val() || '').trim();
         card.find('.po-item-title-preview').text(val ? val : 'Item Barang / Jasa');
+    });
+
+    // === MODAL TARIK DATA DARI PO PENDING (BARANG INDEN) ===
+    var modalPendingCache = [];
+    function escHtmlAju(s) {
+        return $('<div>').text(s == null ? '' : String(s)).html();
+    }
+    function updateModalPendingBtn() {
+        var cnt = $('.chk-modal-pending:checked').length;
+        $('#lblModalPendingCount').text(cnt);
+        $('#btnMasukkanPoPending').prop('disabled', cnt === 0);
+    }
+    function loadOpenPoPending(q) {
+        $('#tbodyModalPoPendingAju').html('<tr><td colspan="7" class="text-center text-muted py-3"><i class="fas fa-spinner fa-spin mr-1"></i> Memuat data PO Pending...</td></tr>');
+        $('#chkAllModalPending').prop('checked', false);
+        updateModalPendingBtn();
+        $.getJSON('<?= site_url('po_indent/get_open_indents') ?>', { q: q || '' }, function(res) {
+            if (!res || res.status !== 'success') {
+                $('#tbodyModalPoPendingAju').html('<tr><td colspan="7" class="text-center text-danger py-3">Gagal memuat data PO Pending.</td></tr>');
+                return;
+            }
+            modalPendingCache = res.items || [];
+            if (modalPendingCache.length === 0) {
+                $('#tbodyModalPoPendingAju').html('<tr><td colspan="7" class="text-center text-muted py-3">Tidak ada PO Pending (Barang Inden) yang menunggu pengajuan.</td></tr>');
+                return;
+            }
+            var alreadyIds = collectActiveIndentIds();
+            var html = '';
+            modalPendingCache.forEach(function(it, idx) {
+                var used = alreadyIds.indexOf(it.id) !== -1;
+                var chkHtml = used
+                    ? '<i class="fas fa-check-circle text-success" title="Sudah ada di form"></i>'
+                    : '<input type="checkbox" class="chk-modal-pending" data-idx="' + idx + '">';
+                var srcBadge = it.is_auto_cro ? ' <span class="badge badge-success" style="font-size:10px;">PO CRO</span>' : '';
+                var stHtml = used
+                    ? '<span class="badge badge-secondary">Sudah di Form</span>'
+                    : '<span class="badge badge-warning text-dark">Tersedia</span>';
+                html += '<tr class="' + (used ? 'table-light text-muted' : '') + '">'
+                    + '<td class="text-center align-middle">' + chkHtml + '</td>'
+                    + '<td class="align-middle"><strong>' + escHtmlAju(it.kode_indent) + '</strong>' + srcBadge
+                    + '<div class="small text-muted">' + escHtmlAju(it.tgl_po_fmt) + '</div></td>'
+                    + '<td class="align-middle"><strong>' + escHtmlAju(it.nama_customer) + '</strong>'
+                    + (it.no_po_customer ? '<div class="small text-muted">PO: ' + escHtmlAju(it.no_po_customer) + '</div>' : '') + '</td>'
+                    + '<td class="align-middle"><strong>' + escHtmlAju(it.nama_barang) + '</strong>'
+                    + (it.kode_barang ? '<div><code>' + escHtmlAju(it.kode_barang) + '</code></div>' : '')
+                    + (it.keterangan ? '<div class="small text-muted">' + escHtmlAju(it.keterangan) + '</div>' : '') + '</td>'
+                    + '<td class="text-center align-middle"><span class="badge badge-dark">' + it.qty + '</span></td>'
+                    + '<td class="align-middle">' + escHtmlAju(it.supplier_rencana || '-') + '</td>'
+                    + '<td class="text-center align-middle">' + stHtml + '</td>'
+                    + '</tr>';
+            });
+            $('#tbodyModalPoPendingAju').html(html);
+        }).fail(function() {
+            $('#tbodyModalPoPendingAju').html('<tr><td colspan="7" class="text-center text-danger py-3">Terjadi kesalahan koneksi saat memuat PO Pending.</td></tr>');
+        });
+    }
+
+    $('#btnBukaTarikPoPending').on('click', function() {
+        $('#modalTarikPoPendingAju').modal('show');
+        loadOpenPoPending($('#searchPoPendingAju').val());
+    });
+    $('#btnCariPoPendingAju').on('click', function() {
+        loadOpenPoPending($('#searchPoPendingAju').val());
+    });
+    $('#searchPoPendingAju').on('keypress', function(e) {
+        if (e.which === 13) {
+            e.preventDefault();
+            loadOpenPoPending($(this).val());
+        }
+    });
+    $('#chkAllModalPending').on('change', function() {
+        $('.chk-modal-pending').prop('checked', $(this).is(':checked'));
+        updateModalPendingBtn();
+    });
+    $(document).on('change', '.chk-modal-pending', function() {
+        updateModalPendingBtn();
+    });
+    $('#btnMasukkanPoPending').on('click', function() {
+        var selected = [];
+        $('.chk-modal-pending:checked').each(function() {
+            var item = modalPendingCache[parseInt($(this).data('idx'), 10)];
+            if (item) selected.push(item);
+        });
+        if (selected.length === 0) return;
+
+        // Hapus kartu kosong awal agar tidak menyisakan baris kosong yang tidak perlu
+        $('#po-items-container .po-item-card').each(function() {
+            var rIdx = $(this).data('row-idx');
+            var isBlank = !($('#nama_' + rIdx).val() || '').trim()
+                && !($('#kodebarang_' + rIdx).val() || '').trim()
+                && !($('#rencana_' + rIdx).val() || '').trim()
+                && !($('#detail_' + rIdx).val() || '').trim()
+                && !($(this).attr('data-indent-ids') || '').trim();
+            if (isBlank) {
+                $(this).remove();
+            }
+        });
+
+        var doGroup = $('#chkGroupSameBarang').is(':checked');
+        if (doGroup) {
+            var grouped = {};
+            var orderKeys = [];
+            selected.forEach(function(it) {
+                var key = (it.kode_barang || '').trim().toLowerCase() + '||' + (it.nama_barang || '').trim().toLowerCase();
+                if (!grouped[key]) {
+                    grouped[key] = {
+                        nama_barang: it.nama_barang,
+                        kode_barang: it.kode_barang || '',
+                        supplier: it.supplier_rencana || '',
+                        qty: 0,
+                        notes: [],
+                        indent_ids: []
+                    };
+                    orderKeys.push(key);
+                }
+                grouped[key].qty += parseInt(it.qty, 10) || 1;
+                if (!grouped[key].supplier && it.supplier_rencana) grouped[key].supplier = it.supplier_rencana;
+                var nPart = it.nama_customer + ' (' + it.qty + ')';
+                if (it.no_po_customer) nPart += ' [PO: ' + it.no_po_customer + ']';
+                nPart += ' #' + it.kode_indent;
+                grouped[key].notes.push(nPart);
+                grouped[key].indent_ids.push(it.id);
+            });
+            orderKeys.forEach(function(k) {
+                var g = grouped[k];
+                addPoItemRow({
+                    nama_barang: g.nama_barang,
+                    kode_barang: g.kode_barang,
+                    supplier: g.supplier,
+                    kebutuhan: g.qty,
+                    rencana: g.qty,
+                    detail: 'PO Pending: ' + g.notes.join('; '),
+                    indent_ids: g.indent_ids
+                });
+            });
+        } else {
+            selected.forEach(function(it) {
+                var nPart = it.nama_customer + ' (' + it.qty + ')';
+                if (it.no_po_customer) nPart += ' [PO: ' + it.no_po_customer + ']';
+                nPart += ' #' + it.kode_indent;
+                addPoItemRow({
+                    nama_barang: it.nama_barang,
+                    kode_barang: it.kode_barang || '',
+                    supplier: it.supplier_rencana || '',
+                    kebutuhan: it.qty,
+                    rencana: it.qty,
+                    detail: 'PO Pending: ' + nPart,
+                    indent_ids: [it.id]
+                });
+            });
+        }
+
+        $('#modalTarikPoPendingAju').modal('hide');
     });
 
     $(document).on('click', '.btn-ajukan', function() {
