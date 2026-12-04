@@ -2826,7 +2826,9 @@ class md_surat_list extends CI_Model
 			'tgl_berakhir'          => 'DATE DEFAULT NULL',
 			'nama_penandatangan'    => 'VARCHAR(150) DEFAULT NULL',
 			'jabatan_penandatangan' => 'VARCHAR(150) DEFAULT NULL',
-			'tempat_terbit'         => 'VARCHAR(100) DEFAULT NULL'
+			'tempat_terbit'         => 'VARCHAR(100) DEFAULT NULL',
+			'ttd_penerima'          => 'TINYINT(1) DEFAULT 0',
+			'tgl_penerimaan'        => 'DATE DEFAULT NULL'
 		);
 
 		$orig_debug = $this->db->db_debug;
@@ -2881,6 +2883,8 @@ class md_surat_list extends CI_Model
 				sp.tembusan as tembusan,
 				sp.tgl_pengajuan as tgl_pengajuan,
 				sp.ttd_3 as ttd_3,
+				sp.ttd_penerima as ttd_penerima,
+				sp.tgl_penerimaan as tgl_penerimaan,
 				p.nama as pengaju,
 				p.short_name as nama_ttd,
 				p.jabatan as jabatan,
@@ -2890,6 +2894,7 @@ class md_surat_list extends CI_Model
 				p2.jabatan as jabatansp,
 				p2.no_pegawai as no_pegawai_sp,
 				p2.nik as nik_sp,
+				p2.id_atasan as id_atasan_sp,
 				d.nama as divisi_sp
             ')
 			->from('surat_list s')

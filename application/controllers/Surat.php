@@ -1899,41 +1899,43 @@ class Surat extends CI_Controller
 			$this->md_surat_list->reset_increment("surat_list");
 			$this->md_surat_list->addSurat('list', $dataList);
 
-			//send notif wa
-			$dataWa = [
-				'idPenerima1' => '69',
-				'idPenerima2' => '',
-				'namaSurat' => 'Surat Peringatan Karyawan',
-				'penerima' => '_HR and Legal_',
-				'perihal' => "",
-				'link' => 'surat/show/detail_surat/surat_peringatan/' . $lastSpId . '/1',
-				'kode' => $data['kode']
-			];
+			// Kirim notifikasi WA & in-app ke HRD dan Pihak Terkait (Atasan Langsung)
+			$spRow = $this->md_surat_list->getSPById($lastSpId);
+			$spObj = !empty($spRow[0]) ? $spRow[0] : null;
+			$masterNotif = $this->md_surat_list->getmasternotifikasi(13);
+			$hrdIds = array('69', '744');
+			if (!empty($masterNotif[0]->disetujui1)) {
+				$hrdIds[] = (string) $masterNotif[0]->disetujui1;
+			}
+			$pihakTerkaitIds = array();
+			if ($spObj && !empty($spObj->id_atasan_sp) && (string) $spObj->id_atasan_sp !== (string) sessPenggunaId()) {
+				$pihakTerkaitIds[] = (string) $spObj->id_atasan_sp;
+			}
 
-			$this->notifWaAddSurat(1, $dataWa);
-
-			$datapenggunanotifikasi = $this->md_pengguna->getById(33);
-			$nope           = $datapenggunanotifikasi[0]->no_hp;
-			$email           = $datapenggunanotifikasi[0]->email;
-
-			$datanotifikasi['jenis'] = 13;
-			$datanotifikasi['idsurat'] = $lastSpId;
-			$datanotifikasi['idpenggunaakses'] = sessPenggunaId();
-			$datanotifikasi['id_pengguna'] = 741;
-			$datanotifikasi['keterangan'] = 'Pengajuan Surat ' . $kode;
-			$datanotifikasi['link'] = encryptvym('surat/show/detail_surat/surat_peringatan/' . $lastSpId . '/1');
-			$datanotifikasi['status'] = 0;
-			$datanotifikasi['nohp'] = $nope;
-			$datanotifikasi['email'] = $email;
-			$this->md_surat_list->addNotifikasi($datanotifikasi);
+			if ($spObj) {
+				$namaKyw = !empty($spObj->namasp) ? $spObj->namasp : $spObj->nama;
+				$this->_sendSpNotif(
+					$hrdIds,
+					$spObj,
+					'Pengajuan Surat Peringatan Baru (Menunggu Persetujuan HRD)',
+					'Terdapat pengajuan *' . $spObj->perihal . '* untuk karyawan *' . $namaKyw . '* yang memerlukan persetujuan HRD.',
+					'Pengajuan SP Baru: ' . $kode . ' (' . $namaKyw . ')'
+				);
+				if (!empty($pihakTerkaitIds)) {
+					$this->_sendSpNotif(
+						$pihakTerkaitIds,
+						$spObj,
+						'Informasi Pengajuan Surat Peringatan',
+						'Pengajuan *' . $spObj->perihal . '* untuk karyawan *' . $namaKyw . '* telah diajukan dan sedang menunggu persetujuan HRD.',
+						'Info Pengajuan SP: ' . $kode . ' (' . $namaKyw . ')'
+					);
+				}
+			}
 			$this->md_surat_list->NotifikasiNonAktifExpired();
 
-
-
-
 			/** LOG */
-			addLog('Pengajuan Surat Peringatan', 'Permintaan Penringatan Dengan Kode ' . $kode);
-			ajaxReturnDie('success', 'Surat Berhasil Disetujui', TRUE);
+			addLog('Pengajuan Surat Peringatan', 'Permintaan Peringatan Dengan Kode ' . $kode);
+			ajaxReturnDie('success', 'Surat Peringatan Berhasil Diajukan', TRUE);
 		} else if ($param1 == "st") {
 			//menambah pengajuan pembiayaan (pb)
 			$this->md_surat_list->reset_increment("surat_tugas");
@@ -5490,88 +5492,101 @@ class Surat extends CI_Controller
 		} else if ($param1 == "sp") {
 			if ($param2 == "1") {
 				if ($param3 == "ttd_3") {
-					//var_dump($id_penerima_sp);
 					$id = decrypt($this->input->post('id'));
 					$data['ttd_3'] = 1;
 					$this->md_surat_list->update_sp($id, $data);
-					$data['nama'] = $this->input->post('nama', TRUE);
-					$idkar = $data['nama'] = $this->input->post('nama', TRUE);;
-					var_dump($idkar);
-					//update status surat
 					$this->md_surat_list->update_surat_list('14', $id, '1');
 
+					$spRow = $this->md_surat_list->getSPById($id);
+					$spObj = !empty($spRow[0]) ? $spRow[0] : null;
+					$masterNotif = $this->md_surat_list->getmasternotifikasi(13);
 
+					if ($spObj) {
+						$idkar   = (string) $spObj->nama;
+						$namaKyw = !empty($spObj->namasp) ? $spObj->namasp : $idkar;
 
-					$cekDevisi = $this->md_pengguna->getById($idkar);
-					if ($cekDevisi[0]->id_divisi != 7) {
+						// 1. Notifikasi ke Karyawan Penerima SP agar segera menandatangani tanda terima
+						$this->_sendSpNotif(
+							array($idkar),
+							$spObj,
+							'Surat Peringatan Diterbitkan — Mohon Tanda Tangan Penerimaan',
+							'Anda menerima *' . $spObj->perihal . '* yang telah disetujui oleh HRD. Mohon segera membuka tautan berikut untuk membaca isi surat dan menandatangani tanda terima SP.',
+							'Anda menerima SP: ' . $spObj->kode . ' (Menunggu TTD Penerima)'
+						);
 
-						//send notif wa Ke Karyawan
-						$dataWa = [
-							'id' => $id,
-							'idPenerima1' => $idkar,
-							'idPenerima2' => '',
-							'penerima' => 'Karyawan',
-							'ttd_sebelum1' => 'HR and Legal Officer',
-							'ttd_sebelum2' => '',
-							'ttd_sebelum3' => ''
-						];
-						$this->notifWaAprovPeringatan(1, 2, $dataWa);
+						// 2. Notifikasi ke Pihak Terkait (Pengaju, Atasan Langsung) & HRD/GM
+						$relatedIds = array();
+						if (!empty($spObj->idPengaju) && (string) $spObj->idPengaju !== $idkar) {
+							$relatedIds[] = (string) $spObj->idPengaju;
+						}
+						if (!empty($spObj->id_atasan_sp) && (string) $spObj->id_atasan_sp !== $idkar) {
+							$relatedIds[] = (string) $spObj->id_atasan_sp;
+						}
+						$hrdRelated = array('69', '744');
+						if (!empty($masterNotif[0]->disetujui1)) $hrdRelated[] = (string) $masterNotif[0]->disetujui1;
+						if (!empty($masterNotif[0]->verifikasi1)) $hrdRelated[] = (string) $masterNotif[0]->verifikasi1;
+						foreach ($hrdRelated as $hid) {
+							if ($hid !== (string) sessPenggunaId() && $hid !== $idkar) {
+								$relatedIds[] = $hid;
+							}
+						}
 
-						//Send Notif Ke GA
-						$dataWa = [
-							'id' 	        => $id,
-							'idPenerima1' 	=> '',
-							'idPenerima2' 	=> '',
-							'penerima' 	    => '',
-							'ttd_sebelum1' 	=> 'HR and Legal Officer',
-							'ttd_sebelum2' 	=> '',
-							'ttd_sebelum3' 	=> ''
-						];
-						$this->notifWaAprovPeringatan(1, 1, $dataWa);
-					} else {
-
-						//send notif wa Ke Karyawan
-						$dataWa = [
-							'id' => $id,
-							'idPenerima1' => $idkar,
-							'idPenerima2' => '',
-							'penerima' => 'Karyawan',
-							'ttd_sebelum1' => 'HR and Legal Officer',
-							'ttd_sebelum2' => '',
-							'ttd_sebelum3' => ''
-						];
-						$this->notifWaAprovPeringatan(1, 2, $dataWa);
-
-						//Send Notif Ke GA
-						$dataWa = [
-							'id' 	        => $id,
-							'idPenerima1' 	=> '',
-							'idPenerima2' 	=> '',
-							'penerima' 	    => '',
-							'ttd_sebelum1' 	=> 'HR and Legal Officer',
-							'ttd_sebelum2' 	=> '',
-							'ttd_sebelum3' 	=> ''
-						];
-						$this->notifWaAprovPeringatan(1, 1, $dataWa);
-
-						//send notif WA to Kardonal - Deactivated by request
-						/*
-						$dataWa = [
-							'id' 	        => $id,
-							'idPenerima1' 	=> '15',
-							'idPenerima2' 	=> '',
-							'penerima' 	    => 'Kardonal',
-							'ttd_sebelum1' 	=> 'HR and Legal Officer',
-							'ttd_sebelum2' 	=> '',
-							'ttd_sebelum3' 	=> ''
-						];
-						$this->notifWaAprovPeringatan(1, 3, $dataWa);
-						*/
+						if (!empty($relatedIds)) {
+							$this->_sendSpNotif(
+								$relatedIds,
+								$spObj,
+								'Surat Peringatan Disetujui HRD',
+								'*' . $spObj->perihal . '* untuk karyawan *' . $namaKyw . '* telah disetujui HRD dan dikirimkan kepada karyawan yang bersangkutan untuk tanda tangan penerimaan.',
+								'SP Disetujui HRD: ' . $spObj->kode . ' (' . $namaKyw . ')'
+							);
+						}
 					}
 
-
 					addLog('Update Surat Peringatan', 'Persetujuan Pengajuan Surat Peringatan');
-					ajaxReturnDie('success', 'Surat Berhasil Disetujui', TRUE);
+					ajaxReturnDie('success', 'Surat Peringatan Berhasil Disetujui', TRUE);
+				} else if ($param3 == "ttd_penerima") {
+					$this->md_surat_list->ensureSpColumns();
+					$id = decrypt($this->input->post('id'));
+					$spRow = $this->md_surat_list->getSPById($id);
+					if (empty($spRow[0])) {
+						ajaxReturnDie('error', 'Data Surat Peringatan tidak ditemukan.', FALSE);
+					}
+					$spObj = $spRow[0];
+
+					if ((string) $spObj->ttd_3 !== '1') {
+						ajaxReturnDie('error', 'Surat Peringatan belum disetujui HRD.', FALSE);
+					}
+					if ((string) sessPenggunaId() !== (string) $spObj->nama && (string) sessPenggunaId() !== '1') {
+						ajaxReturnDie('error', 'Hanya karyawan penerima SP yang dapat menandatangani tanda terima ini.', FALSE);
+					}
+					if (!empty($spObj->ttd_penerima)) {
+						ajaxReturnDie('error', 'Tanda terima Surat Peringatan sudah ditandatangani sebelumnya.', FALSE);
+					}
+
+					$tglTerima = date('Y-m-d');
+					$this->md_surat_list->update_sp($id, array(
+						'ttd_penerima'   => 1,
+						'tgl_penerimaan' => $tglTerima
+					));
+
+					$masterNotif = $this->md_surat_list->getmasternotifikasi(13);
+					$namaKyw = !empty($spObj->namasp) ? $spObj->namasp : $spObj->nama;
+					$notifyIds = array('69', '744');
+					if (!empty($masterNotif[0]->disetujui1)) $notifyIds[] = (string) $masterNotif[0]->disetujui1;
+					if (!empty($masterNotif[0]->verifikasi1)) $notifyIds[] = (string) $masterNotif[0]->verifikasi1;
+					if (!empty($spObj->idPengaju)) $notifyIds[] = (string) $spObj->idPengaju;
+					if (!empty($spObj->id_atasan_sp)) $notifyIds[] = (string) $spObj->id_atasan_sp;
+
+					$this->_sendSpNotif(
+						$notifyIds,
+						$spObj,
+						'Tanda Terima Surat Peringatan Ditandatangani',
+						'Karyawan *' . $namaKyw . '* telah menerima dan menandatangani tanda terima *' . $spObj->perihal . '* pada tanggal *' . indo_dates($tglTerima) . '*.',
+						'SP Diterima & Ditandatangani: ' . $spObj->kode . ' (' . $namaKyw . ')'
+					);
+
+					addLog('Update Surat Peringatan', 'Tanda Terima Surat Peringatan oleh Penerima (' . $spObj->kode . ')');
+					ajaxReturnDie('success', 'Tanda Terima Surat Peringatan Berhasil Ditandatangani', TRUE);
 				}
 			} else if ($param2 == "2") {
 				if ($param3 == "ttd_3") {
@@ -8302,19 +8317,34 @@ class Surat extends CI_Controller
 			];
 
 			$mpdf = new Mpdf([
-				'format'        => 'A4',
-				'orientation'   => 'P',
-				'margin_top'    => 10,
-				'margin_right'  => 16,
-				'margin_bottom' => 18,
-				'margin_left'   => 16,
-				'margin_footer' => 6
+				'mode'             => 'utf-8',
+				'format'           => 'A4',
+				'orientation'      => 'P',
+				'default_font'     => 'helvetica',
+				'margin_top'       => 10,
+				'margin_right'     => 16,
+				'margin_bottom'    => 18,
+				'margin_left'      => 16,
+				'margin_footer'    => 6,
+				'simpleTables'     => true,
+				'packTableData'    => true,
+				'useSubstitutions' => false,
+				'autoScriptToLang' => false,
+				'autoLangToFont'   => false
 			]);
 
 			$kode_safe = !empty($sp[0]->kode) ? str_replace(['/', '\\'], '-', $sp[0]->kode) : $param2;
 			$file_pdf = 'Surat Peringatan ' . $kode_safe;
 
 			if (!empty($sp) && $sp[0]->id > 65) {
+				$mpdf->SetHTMLFooter(
+					'<table width="100%" style="border-top: 1.5px solid #1b56a8; padding-top: 4px; font-family: helvetica, sans-serif; font-size: 8pt; color: #6b7280;">'
+					. '<tr>'
+					. '<td align="left"><b>PT Visi Yosindo Medikal</b> &mdash; Dokumen Resmi HRD</td>'
+					. '<td align="center">Klasifikasi: Internal &amp; Rahasia &nbsp;|&nbsp; Kode: FRM-HRD-SP</td>'
+					. '<td align="right">Hal. {PAGENO} / {nbpg}</td>'
+					. '</tr></table>'
+				);
 				$html = $this->load->view('pages/v_print/print_sp', $dt, true);
 			} else {
 				$html = $this->load->view('pages/v_print/print_sp_1', $dt, true);
@@ -8965,6 +8995,60 @@ class Surat extends CI_Controller
 			} else if ($param == '3') {
 				// Deactivated logic for Kardonal notification by request
 				// waApprovSpKardonal($dataWa);
+			}
+		}
+	}
+
+	private function _sendSpNotif($recipientIds, $spObj, $waTitle, $waBody, $notifKeterangan)
+	{
+		if (empty($recipientIds) || !$spObj) return;
+
+		$detailRel = 'surat/show/detail_surat/surat_peringatan/' . $spObj->id . '/1';
+		$detailUrl = 'https://office.visiyosindo.id/' . $detailRel;
+		$sent = array();
+
+		foreach ((array) $recipientIds as $uid) {
+			$uid = trim((string) $uid);
+			if (empty($uid) || $uid === '0' || in_array($uid, $sent, true)) {
+				continue;
+			}
+			$sent[] = $uid;
+
+			$userRows = $this->md_pengguna->getById($uid);
+			if (empty($userRows[0])) {
+				continue;
+			}
+			$user = $userRows[0];
+
+			// 1. Notifikasi in-app
+			$notif = array(
+				'jenis'           => 13,
+				'idsurat'         => $spObj->id,
+				'idpenggunaakses' => sessPenggunaId(),
+				'id_pengguna'     => $uid,
+				'keterangan'      => $notifKeterangan,
+				'link'            => encryptvym($detailRel),
+				'status'          => 0,
+				'nohp'            => !empty($user->no_hp) ? $user->no_hp : '',
+				'email'           => !empty($user->email) ? $user->email : ''
+			);
+			$this->md_surat_list->addNotifikasi($notif);
+
+			// 2. Notifikasi WhatsApp
+			if (!empty($user->no_hp)) {
+				$dataWa = array(
+					'devId'    => hostWa('2'),
+					'penerima' => $user->no_hp,
+					'pesan'    => '*' . $waTitle . '*'
+						. '%0A%0ADear ' . $user->nama . ','
+						. '%0A' . $waBody
+						. '%0A%0ANomor Surat : ' . $spObj->kode
+						. '%0APerihal : ' . $spObj->perihal
+						. '%0A%0ALihat detail surat:'
+						. '%0A' . $detailUrl
+						. '%0A%0ATerima kasih.'
+				);
+				sendWa($dataWa);
 			}
 		}
 	}
