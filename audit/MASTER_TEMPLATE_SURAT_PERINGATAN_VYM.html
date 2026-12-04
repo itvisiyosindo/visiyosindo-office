@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Master Template Surat Peringatan - PT Visi Yosindo Medikal</title>
+  <style>
+    @page {
+      size: A4 portrait;
+      margin: 14mm 18mm 18mm 18mm;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    :root {
+      --vym-blue: #0b4da2;
+      --vym-blue-dark: #073570;
+      --vym-blue-soft: #f2f6fc;
+      --vym-border: #d0dceb;
+      --text-main: #1a202c;
+      --text-muted: #4a5568;
+    }
+
+    body {
+      font-family: Calibri, Arial, sans-serif;
+      font-size: 10.5pt;
+      line-height: 1.45;
+      color: var(--text-main);
+      background-color: #eef2f7;
+    }
+
+    .page-sheet {
+      width: 210mm;
+      min-height: 297mm;
+      margin: 12mm auto;
+      padding: 14mm 18mm 18mm 18mm;
+      background: #ffffff;
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.08);
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    @media print {
+      body {
+        background: #ffffff;
+      }
+      .page-sheet {
+        width: 100%;
+        min-height: auto;
+        margin: 0;
+        padding: 0;
+        box-shadow: none;
+      }
+      .no-print {
+        display: none !important;
+      }
+    }
+
+    /* 1. Kop Surat */
+    .letterhead {
+      margin-bottom: 12px;
+      border-bottom: 2.5px solid var(--vym-blue);
+      padding-bottom: 8px;
+    }
+
+    .letterhead img {
+      width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    /* 2 & 3. Judul dan Nomor Surat */
+    .doc-header {
+      text-align: center;
+      margin: 12px 0 16px 0;
+    }
+
+    .doc-title {
+      font-size: 14pt;
+      font-weight: 700;
+      color: var(--vym-blue-dark);
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+      display: inline-block;
+      border-bottom: 2px solid var(--vym-blue);
+      padding-bottom: 2px;
+    }
+
+    .doc-number {
+      margin-top: 4px;
+      font-size: 10pt;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    /* 4. Tujuan Surat */
+    .recipient-block {
+      margin-bottom: 12px;
+    }
+
+    /* 5. Identitas Karyawan */
+    .identity-grid {
+      display: grid;
+      grid-template-columns: 145px 12px 1fr;
+      row-gap: 3px;
+      margin: 8px 0 14px 0;
+      padding: 10px 14px;
+      background-color: var(--vym-blue-soft);
+      border-left: 3.5px solid var(--vym-blue);
+      border-radius: 2px;
+    }
+
+    .identity-label {
+      font-weight: 600;
+      color: var(--text-main);
+    }
+
+    .identity-colon {
+      text-align: center;
+      font-weight: 600;
+    }
+
+    .identity-value {
+      color: var(--text-main);
+    }
+
+    /* Paragraf Umum */
+    p {
+      margin-bottom: 10px;
+      text-align: justify;
+    }
+
+    /* 7, 8, 9. Bagian Terstruktur */
+    .section-block {
+      margin: 10px 0 12px 0;
+      page-break-inside: avoid;
+    }
+
+    .section-title {
+      font-size: 10pt;
+      font-weight: 700;
+      color: var(--vym-blue-dark);
+      text-transform: uppercase;
+      letter-spacing: 0.4px;
+      margin-bottom: 4px;
+      border-bottom: 1px solid var(--vym-border);
+      padding-bottom: 2px;
+    }
+
+    .section-content {
+      padding-left: 2px;
+    }
+
+    .meta-inline {
+      font-weight: 600;
+      color: var(--text-main);
+      margin-bottom: 4px;
+    }
+
+    /* 12, 13, 14. Tanggal & Tanda Tangan */
+    .date-place {
+      margin-top: 14px;
+      margin-bottom: 10px;
+      text-align: right;
+      font-weight: 600;
+    }
+
+    .signature-section {
+      display: flex;
+      justify-content: space-between;
+      gap: 24px;
+      margin-top: 6px;
+      page-break-inside: avoid;
+    }
+
+    .sig-box {
+      width: 48%;
+    }
+
+    .sig-role {
+      font-weight: 700;
+      color: var(--vym-blue-dark);
+      font-size: 10pt;
+      text-transform: uppercase;
+    }
+
+    .sig-company {
+      font-size: 9.5pt;
+      color: var(--text-muted);
+      margin-bottom: 52px;
+    }
+
+    .sig-space {
+      height: 52px;
+    }
+
+    .sig-name {
+      font-weight: 700;
+      text-decoration: underline;
+      color: var(--text-main);
+    }
+
+    .sig-title {
+      font-size: 9.5pt;
+      color: var(--text-muted);
+    }
+
+    .sig-note {
+      margin-top: 6px;
+      font-size: 8.5pt;
+      font-style: italic;
+      color: var(--text-muted);
+      line-height: 1.3;
+    }
+
+    /* 15. Tembusan */
+    .cc-block {
+      margin-top: 16px;
+      font-size: 9.5pt;
+      color: var(--text-muted);
+      page-break-inside: avoid;
+    }
+
+    .cc-block strong {
+      color: var(--text-main);
+    }
+
+    /* 16. Footer */
+    .doc-footer {
+      margin-top: 18px;
+      padding-top: 6px;
+      border-top: 1px solid var(--vym-border);
+      display: flex;
+      justify-content: space-between;
+      font-size: 8.5pt;
+      color: var(--text-muted);
+    }
+  </style>
+</head>
+<body>
+
+  <div class="page-sheet">
+    <main>
+      <!-- 1. Kop Surat Perusahaan -->
+      <header class="letterhead">
+        <img src="img/Kop VYM Atas 2026.png" alt="Kop Surat PT Visi Yosindo Medikal" />
+      </header>
+
+      <!-- 2. Judul & 3. Nomor Surat -->
+      <div class="doc-header">
+        <div class="doc-title">SURAT PERINGATAN [JENIS_SP]</div>
+        <div class="doc-number">Nomor: [NOMOR_SURAT]</div>
+      </div>
+
+      <!-- 4. Tujuan Surat -->
+      <div class="recipient-block">
+        Kepada Yth.<br />
+        <strong>Sdr/i. [NAMA_KARYAWAN]</strong><br />
+        Di Tempat
+      </div>
+
+      <!-- 5. Identitas Karyawan -->
+      <div class="identity-grid">
+        <div class="identity-label">Nama</div>
+        <div class="identity-colon">:</div>
+        <div class="identity-value">[NAMA_KARYAWAN]</div>
+
+        <div class="identity-label">NIK</div>
+        <div class="identity-colon">:</div>
+        <div class="identity-value">[NIK_KARYAWAN]</div>
+
+        <div class="identity-label">Jabatan</div>
+        <div class="identity-colon">:</div>
+        <div class="identity-value">[JABATAN]</div>
+
+        <div class="identity-label">Departemen / Divisi</div>
+        <div class="identity-colon">:</div>
+        <div class="identity-value">[DEPARTEMEN]</div>
+      </div>
+
+      <!-- 6. Paragraf Pembuka -->
+      <p>
+        Dengan hormat,
+      </p>
+      <p>
+        Berdasarkan hasil evaluasi kinerja dan/atau pemeriksaan disiplin kerja yang dilakukan oleh Manajemen PT Visi Yosindo Medikal, bersama ini Perusahaan menerbitkan <strong>Surat Peringatan [JENIS_SP]</strong> kepada Saudara/i atas pelanggaran yang telah dilakukan dengan rincian sebagai berikut:
+      </p>
+
+      <!-- 7. Bagian Uraian Pelanggaran -->
+      <section class="section-block">
+        <div class="section-title">I. Uraian Pelanggaran</div>
+        <div class="section-content">
+          <div class="meta-inline">Tanggal Kejadian: [TANGGAL_KEJADIAN]</div>
+          <p>[URAIAN_PELANGGARAN]</p>
+        </div>
+      </section>
+
+      <!-- 8. Bagian Dasar Ketentuan yang Dilanggar -->
+      <section class="section-block">
+        <div class="section-title">II. Dasar Ketentuan yang Dilanggar</div>
+        <div class="section-content">
+          <p>
+            Perbuatan tersebut merupakan pelanggaran terhadap Peraturan Perusahaan PT Visi Yosindo Medikal, yaitu <strong>[PASAL_YANG_DILANGGAR] [AYAT]</strong> mengenai <em>[JUDUL_KETENTUAN]</em>.
+          </p>
+        </div>
+      </section>
+
+      <!-- 9. Bagian Masa Berlaku Surat Peringatan -->
+      <section class="section-block">
+        <div class="section-title">III. Masa Berlaku Surat Peringatan</div>
+        <div class="section-content">
+          <p>
+            Surat Peringatan [JENIS_SP] ini berlaku selama <strong>[DURASI_SP] bulan</strong>, terhitung sejak tanggal <strong>[TANGGAL_MULAI]</strong> sampai dengan tanggal <strong>[TANGGAL_BERAKHIR]</strong>.
+          </p>
+        </div>
+      </section>
+
+      <!-- 10. Pernyataan dan Arahan Perusahaan -->
+      <p>
+        Sehubungan dengan hal tersebut, Saudara/i diminta untuk segera memperbaiki sikap kerja, mematuhi seluruh standar operasional prosedur, serta menjaga kedisiplinan sesuai ketentuan yang berlaku di Perusahaan. Apabila dalam masa berlaku Surat Peringatan ini Saudara/i kembali melakukan pelanggaran atau tidak menunjukkan perbaikan kinerja, maka Perusahaan akan mengambil tindakan sanksi lebih lanjut sesuai Peraturan Perusahaan dan ketentuan perundang-undangan yang berlaku.
+      </p>
+
+      <!-- 11. Paragraf Penutup -->
+      <p>
+        Demikian Surat Peringatan ini disampaikan untuk menjadi perhatian dan dilaksanakan sebagaimana mestinya.
+      </p>
+
+      <!-- 12. Tanggal dan Tempat Penerbitan -->
+      <div class="date-place">
+        [TEMPAT_SURAT], [TANGGAL_SURAT]
+      </div>
+
+      <!-- 13 & 14. Blok Tanda Tangan -->
+      <div class="signature-section">
+        <!-- Pihak Perusahaan -->
+        <div class="sig-box">
+          <div class="sig-role">Pihak Perusahaan</div>
+          <div class="sig-company">PT Visi Yosindo Medikal</div>
+          <div class="sig-name">[NAMA_PENANDATANGAN]</div>
+          <div class="sig-title">[JABATAN_PENANDATANGAN]</div>
+        </div>
+
+        <!-- Penerima Surat -->
+        <div class="sig-box">
+          <div class="sig-role">Penerima Surat</div>
+          <div class="sig-company">Diterima tanggal: [TANGGAL_PENERIMAAN]</div>
+          <div class="sig-name">[NAMA_KARYAWAN]</div>
+          <div class="sig-title">Karyawan</div>
+          <div class="sig-note">
+            *Tanda tangan ini merupakan bukti penerimaan surat, bukan otomatis persetujuan atas seluruh isi surat.
+          </div>
+        </div>
+      </div>
+
+      <!-- 15. Tembusan -->
+      <div class="cc-block">
+        <strong>Tembusan:</strong> [TEMBUSAN]
+      </div>
+    </main>
+
+    <!-- 16. Footer Dokumen -->
+    <footer class="doc-footer">
+      <span>PT Visi Yosindo Medikal — Dokumen Resmi HRGA</span>
+      <span>Klasifikasi: Internal / Rahasia | Kode: FRM-HR-SP-01</span>
+    </footer>
+  </div>
+
+</body>
+</html>
