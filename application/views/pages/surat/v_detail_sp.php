@@ -72,9 +72,9 @@ $ttd_penerima_done = !empty($sp->ttd_penerima);
 $ttd_penerima_rel  = $img_path . 'ttd_' . $sp->nama . '.png';
 $has_ttd_penerima_img = ($ttd_penerima_done && file_exists(FCPATH . $ttd_penerima_rel));
 
-// Hak akses tombol ACC: HANYA pihak yang tercantum di dalam surat (Pejabat Penandatangan atau Karyawan Penerima SP)
+// Hak akses tombol ACC: Pejabat Penandatangan di surat + akun HRD (69) & Dian (744), serta Karyawan Penerima SP
 $curUser           = (string) sessPenggunaId();
-$is_penandatangan  = ($curUser !== '' && $curUser === (string) $idTTD);
+$is_penandatangan  = ($curUser !== '' && ($curUser === (string) $idTTD || in_array($curUser, array('69', '744'), true)));
 $is_receiver       = ($curUser !== '' && $curUser === (string) $sp->nama);
 $can_hrd_action    = ($is_penandatangan && (string) $sp->ttd_3 === '0');
 $can_receiver_sign = ($is_receiver && (string) $sp->ttd_3 === '1' && !$ttd_penerima_done);

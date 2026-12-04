@@ -5517,7 +5517,7 @@ class Surat extends CI_Controller
 					$masterNotif = $this->md_surat_list->getmasternotifikasi(13);
 					$penandatanganId = $this->_resolveSpPenandatanganId($spObj, $masterNotif);
 
-					if ((string) sessPenggunaId() !== (string) $penandatanganId) {
+					if (!$this->_canAccSpPerusahaan(sessPenggunaId(), $penandatanganId)) {
 						ajaxReturnDie('error', 'Hanya pejabat penandatangan yang tercantum di dalam surat yang dapat melakukan ACC.', FALSE);
 					}
 
@@ -5621,7 +5621,7 @@ class Surat extends CI_Controller
 					}
 					$masterNotif = $this->md_surat_list->getmasternotifikasi(13);
 					$penandatanganId = $this->_resolveSpPenandatanganId($spRow[0], $masterNotif);
-					if ((string) sessPenggunaId() !== (string) $penandatanganId) {
+					if (!$this->_canAccSpPerusahaan(sessPenggunaId(), $penandatanganId)) {
 						ajaxReturnDie('error', 'Hanya pejabat penandatangan yang tercantum di dalam surat yang dapat menolak surat ini.', FALSE);
 					}
 					$data['ttd_3'] = 2;
@@ -9034,6 +9034,15 @@ class Surat extends CI_Controller
 				// waApprovSpKardonal($dataWa);
 			}
 		}
+	}
+
+	private function _canAccSpPerusahaan($curUserId, $penandatanganId)
+	{
+		$cur = (string) $curUserId;
+		$ttd = (string) $penandatanganId;
+		if ($cur === '') return false;
+		// Pejabat penandatangan di surat, atau akun HRD (69) & Dian Melati Amelia (744)
+		return ($cur === $ttd || in_array($cur, array('69', '744'), true));
 	}
 
 	private function _resolveSpPenandatanganId($spObj, $masterNotif)
