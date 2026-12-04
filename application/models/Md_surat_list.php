@@ -2811,8 +2811,49 @@ class md_surat_list extends CI_Model
 			->generate();
 	}
 
+	function ensureSpColumns()
+	{
+		static $checked = false;
+		if ($checked) return;
+		$checked = true;
+
+		$columns = array(
+			'nik_karyawan'          => 'VARCHAR(100) DEFAULT NULL',
+			'departemen'            => 'VARCHAR(150) DEFAULT NULL',
+			'pasal_pelanggaran'     => 'TEXT DEFAULT NULL',
+			'judul_ketentuan'       => 'TEXT DEFAULT NULL',
+			'tgl_mulai'             => 'DATE DEFAULT NULL',
+			'tgl_berakhir'          => 'DATE DEFAULT NULL',
+			'nama_penandatangan'    => 'VARCHAR(150) DEFAULT NULL',
+			'jabatan_penandatangan' => 'VARCHAR(150) DEFAULT NULL',
+			'tempat_terbit'         => 'VARCHAR(100) DEFAULT NULL'
+		);
+
+		$orig_debug = $this->db->db_debug;
+		$this->db->db_debug = FALSE;
+		foreach ($columns as $col => $def) {
+			$chk = @$this->db->query("SHOW COLUMNS FROM `surat_peringatan` LIKE '" . $col . "'");
+			if ($chk && $chk->num_rows() === 0) {
+				@$this->db->query("ALTER TABLE `surat_peringatan` ADD COLUMN `" . $col . "` " . $def);
+			}
+		}
+		$this->db->db_debug = $orig_debug;
+	}
+
+	function getKaryawanListSp()
+	{
+		return $this->db->select('p.pengguna_id, p.nama, p.no_pegawai, p.nik, p.jabatan, d.nama as divisi_nama')
+			->from('pengguna p')
+			->join('divisi d', 'p.id_divisi = d.id_divisi', 'left')
+			->where('p.is_active', 1)
+			->order_by('p.nama', 'ASC')
+			->get()
+			->result();
+	}
+
 	function getSPById($id)
 	{
+		$this->ensureSpColumns();
 		$this->db->select('
                 sp.id as id,
 				sp.kode as kode,
@@ -2821,12 +2862,21 @@ class md_surat_list extends CI_Model
 				sp.id_pengguna as idPengaju,
 				sp.tgl_evaluasi as tgl_evaluasi,
 				sp.nama as nama,
+				sp.nik_karyawan as nik_karyawan,
 				sp.jabatan as jabatan1,
+				sp.departemen as departemen,
 				sp.tgl_salah as tgl_salah,
 				sp.kesalahan as kesalahan,
+				sp.pasal_pelanggaran as pasal_pelanggaran,
+				sp.judul_ketentuan as judul_ketentuan,
 				sp.jenis_sp as jenis_sp,
 				sp.sanksi as sanksi,
 				sp.masa as masa,
+				sp.tgl_mulai as tgl_mulai,
+				sp.tgl_berakhir as tgl_berakhir,
+				sp.nama_penandatangan as nama_penandatangan,
+				sp.jabatan_penandatangan as jabatan_penandatangan,
+				sp.tempat_terbit as tempat_terbit,
 				sp.cara as cara,
 				sp.tembusan as tembusan,
 				sp.tgl_pengajuan as tgl_pengajuan,
@@ -2837,12 +2887,16 @@ class md_surat_list extends CI_Model
 				p.nik as nik,
 				sKat.kat_surat as kategori,
 				p2.nama as namasp,
-				p2.jabatan as jabatansp
+				p2.jabatan as jabatansp,
+				p2.no_pegawai as no_pegawai_sp,
+				p2.nik as nik_sp,
+				d.nama as divisi_sp
             ')
 			->from('surat_list s')
 			->join('surat_peringatan sp', 's.id_srt=sp.id')
 			->join('pengguna p', 'sp.id_pengguna=p.pengguna_id')
-			->join('pengguna p2', 'sp.nama=p2.pengguna_id')
+			->join('pengguna p2', 'sp.nama=p2.pengguna_id', 'left')
+			->join('divisi d', 'p2.id_divisi=d.id_divisi', 'left')
 			->join('surat_kategori sKat', 'sp.id_kat_surat=sKat.id_kat_surat')
 			->where('s.id_kat_surat = 14')
 			->where('sp.id', $id);

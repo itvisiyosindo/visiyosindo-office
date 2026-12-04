@@ -1820,6 +1820,7 @@ class Surat extends CI_Controller
 			ajaxReturnDie('success', 'Permintaan Dinas Berhasil Diajukan', TRUE);
 		} else if ($param1 == "sp") { //addsp
 			//menambah pengajuan peringatan (sp)
+			$this->md_surat_list->ensureSpColumns();
 			$this->md_surat_list->reset_increment("surat_peringatan");
 			//$idSp = $this->md_surat_list->getSpLastId();
 			$idSp = $this->md_surat_list->getSpKodeId();
@@ -1838,23 +1839,55 @@ class Surat extends CI_Controller
 			$bulan = ambil_bulan();
 			$tahun = ambil_tahun();
 
-			$kode = $kode . "/SP/PT.VYM/PKU/" . $bulan . "/" . $tahun;
-			$data['kode']			    = $kode;
-			$data['id_kat_surat']       = 14;
-			$data['id_pengguna']        = sessPenggunaId();
-			$data['perihal']  	        = $this->input->post('perihal', TRUE);
-			$data['nama']  	            = $this->input->post('nama', TRUE);
-			//$data['jabatan']  	    	= $this->input->post('jabatan', TRUE);
-			$data['tgl_evaluasi']       = date_db_format($this->input->post('tgl_evaluasi', TRUE));
-			$data['tgl_salah']  	    = date_db_format($this->input->post('tgl_salah', TRUE));
-			$data['kesalahan']  	    = $this->input->post('kesalahan', TRUE);
-			$data['jenis_sp']  	        = $this->input->post('jenis_sp', TRUE);
-			$data['sanksi']  	        = $this->input->post('sanksi', TRUE);
-			$data['masa']  	        	= $this->input->post('masa', TRUE);
-			$data['cara']  	        	= $this->input->post('cara', TRUE);
-			$data['tembusan']  	        = $this->input->post('tembusan', TRUE);
-			$data['tgl_pengajuan']	    = date_db_format($this->input->post('tgl_pengajuan', TRUE));
-			$idsp 				    	= $this->input->post('id', TRUE);
+			$nomor_surat = trim((string) $this->input->post('nomor_surat', TRUE));
+			$kode = !empty($nomor_surat) ? $nomor_surat : ($kode . "/SP/PT.VYM/PKU/" . $bulan . "/" . $tahun);
+
+			$nama_karyawan = trim((string) $this->input->post('nama', TRUE));
+			$jenis_sp      = trim((string) $this->input->post('jenis_sp', TRUE));
+			$kesalahan     = trim((string) $this->input->post('kesalahan', TRUE));
+			$tgl_pengajuan = trim((string) $this->input->post('tgl_pengajuan', TRUE));
+
+			if (empty($nama_karyawan) || empty($jenis_sp) || empty($kesalahan) || empty($tgl_pengajuan)) {
+				ajaxReturnDie('error', 'Mohon lengkapi data wajib (Karyawan, Jenis SP, Uraian Pelanggaran, dan Tanggal Surat).', FALSE);
+			}
+
+			$perihal_input = trim((string) $this->input->post('perihal', TRUE));
+			$perihal_map = array(
+				'SP1' => 'Surat Peringatan Pertama (SP1)',
+				'SP2' => 'Surat Peringatan Kedua (SP2)',
+				'SP3' => 'Surat Peringatan Ketiga (SP3)'
+			);
+			$perihal_default = isset($perihal_map[strtoupper($jenis_sp)]) ? $perihal_map[strtoupper($jenis_sp)] : ('Surat Peringatan ' . $jenis_sp);
+
+			$tgl_pengajuan_db = date_db_format($tgl_pengajuan);
+			$tgl_evaluasi_raw = $this->input->post('tgl_evaluasi', TRUE);
+			$tgl_mulai_raw    = $this->input->post('tgl_mulai', TRUE);
+			$tgl_berakhir_raw = $this->input->post('tgl_berakhir', TRUE);
+
+			$data['kode']                  = $kode;
+			$data['id_kat_surat']          = 14;
+			$data['id_pengguna']           = sessPenggunaId();
+			$data['perihal']               = !empty($perihal_input) ? $perihal_input : $perihal_default;
+			$data['nama']                  = $nama_karyawan;
+			$data['nik_karyawan']          = trim((string) $this->input->post('nik_karyawan', TRUE));
+			$data['jabatan']               = trim((string) $this->input->post('jabatan', TRUE));
+			$data['departemen']            = trim((string) $this->input->post('departemen', TRUE));
+			$data['tgl_evaluasi']          = !empty($tgl_evaluasi_raw) ? date_db_format($tgl_evaluasi_raw) : $tgl_pengajuan_db;
+			$data['tgl_salah']             = date_db_format($this->input->post('tgl_salah', TRUE));
+			$data['kesalahan']             = $kesalahan;
+			$data['pasal_pelanggaran']     = trim((string) $this->input->post('pasal_pelanggaran', TRUE));
+			$data['judul_ketentuan']       = trim((string) $this->input->post('judul_ketentuan', TRUE));
+			$data['jenis_sp']              = $jenis_sp;
+			$data['sanksi']                = trim((string) $this->input->post('sanksi', TRUE));
+			$data['masa']                  = trim((string) $this->input->post('masa', TRUE));
+			$data['tgl_mulai']             = !empty($tgl_mulai_raw) ? date_db_format($tgl_mulai_raw) : $tgl_pengajuan_db;
+			$data['tgl_berakhir']          = !empty($tgl_berakhir_raw) ? date_db_format($tgl_berakhir_raw) : null;
+			$data['nama_penandatangan']    = trim((string) $this->input->post('nama_penandatangan', TRUE));
+			$data['jabatan_penandatangan'] = trim((string) $this->input->post('jabatan_penandatangan', TRUE));
+			$data['tempat_terbit']         = trim((string) $this->input->post('tempat_terbit', TRUE)) ?: 'Pekanbaru';
+			$data['cara']                  = trim((string) $this->input->post('cara', TRUE));
+			$data['tembusan']              = trim((string) $this->input->post('tembusan', TRUE));
+			$data['tgl_pengajuan']         = $tgl_pengajuan_db;
 
 			$this->md_surat_list->addSurat('surat_peringatan', $data);
 
@@ -2662,6 +2695,12 @@ class Surat extends CI_Controller
 				$page_data['page_desc']     = 'Pengajuan Surat Serah Terima Pekerjaan';
 				$this->load->view('index', $page_data);
 			} else if ($param2 == 'surat_peringatan') {
+				$idSp = $this->md_surat_list->getSpKodeId();
+				$nextNo = ($idSp ? (int) $idSp->id : 0) + 1;
+				$kodeSeq = str_pad((string) $nextNo, 3, '0', STR_PAD_LEFT);
+				$page_data['kode_preview']     = $kodeSeq . '/SP/PT.VYM/PKU/' . ambil_bulan() . '/' . ambil_tahun();
+				$page_data['karyawan_list']    = $this->md_surat_list->getKaryawanListSp();
+				$page_data['masternotifikasi'] = $this->md_surat_list->getmasternotifikasi(13);
 				$page_data['switch']      	= $this->id_navbar();
 				$page_data['pengguna']      = $this->md_pengguna->getById(sessPenggunaId());
 				$page_data['list_kota']     = $this->md_prov_kota->getAllKota();
@@ -8254,41 +8293,35 @@ class Surat extends CI_Controller
 			// $this->load->view('pages/v_print/print_pkk', $dt);
 
 		} else if ($param1 == 'sp') {
-			$sp	= $this->md_surat_list->getSPById($param2);
-			$page_data['pengguna']		= sessPenggunaId();
-			$page_data['page_name']     = 'v_print/print_sp';
-			$page_data['page_title']    = 'Data Surat ';
-			$page_data['page_desc']     = 'Pengajuan Surat Perintah';
-			$this->load->view('index', $page_data);
-
+			$sp = $this->md_surat_list->getSPById($param2);
 			$dt = [
-				'title_pdf'	=> 'SURAT PERINGATAN KARYAWAN',
-				'object'	=> $param1,
-				'data_sp'	=> $this->md_surat_list->getSPById($param2)
+				'title_pdf'        => 'SURAT PERINGATAN KARYAWAN',
+				'object'           => $param1,
+				'data_sp'          => $sp,
+				'masternotifikasi' => $this->md_surat_list->getmasternotifikasi(13)
 			];
 
+			$mpdf = new Mpdf([
+				'format'        => 'A4',
+				'orientation'   => 'P',
+				'margin_top'    => 10,
+				'margin_right'  => 16,
+				'margin_bottom' => 18,
+				'margin_left'   => 16,
+				'margin_footer' => 6
+			]);
 
+			$kode_safe = !empty($sp[0]->kode) ? str_replace(['/', '\\'], '-', $sp[0]->kode) : $param2;
+			$file_pdf = 'Surat Peringatan ' . $kode_safe;
 
-			//load mpdf dan membuat page size 
-			$mpdf = new Mpdf(['format' => 'A4']);
-
-			//  orientasi ketas 'L' untuk Landscape 'P' untuk Portait
-			$mpdf->AddPage('P', '', '', '', '', '', '', '5', '5');
-
-			// filename dari pdf ketika didownload
-			$file_pdf = 'Surat Peringatan ' . $st[0]->kode;
-
-			$sp = $this->md_surat_list->getSPById($param2);
-			if ($sp[0]->id > 65) {
-				// page htmk yang akan di jadikan ke pdf
+			if (!empty($sp) && $sp[0]->id > 65) {
 				$html = $this->load->view('pages/v_print/print_sp', $dt, true);
 			} else {
 				$html = $this->load->view('pages/v_print/print_sp_1', $dt, true);
 			}
 			$mpdf->WriteHTML($html);
 			$mpdf->Output($file_pdf . '.pdf', 'I');
-
-			// $this->load->view('pages/v_print/print_pkk', $dt);
+			exit;
 
 		} else if ($param1 == 'skd') {
 			$skd	= $this->md_surat_list->getSkdById($param2);
