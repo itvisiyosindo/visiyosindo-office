@@ -180,6 +180,58 @@
 		text-align: center;
 		padding: 0 4px;
 	}
+
+	.mkt-live-dot {
+		display: inline-block;
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: #22c55e;
+		box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7);
+		animation: mktLivePulse 1.8s infinite;
+	}
+
+	@keyframes mktLivePulse {
+		0% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0.7); }
+		70% { box-shadow: 0 0 0 7px rgba(34, 197, 94, 0); }
+		100% { box-shadow: 0 0 0 0 rgba(34, 197, 94, 0); }
+	}
+
+	.mkt-live-badge {
+		display: inline-flex;
+		align-items: center;
+		gap: 5px;
+		background: #dcfce7;
+		color: #166534;
+		border: 1px solid #bbf7d0;
+		border-radius: 999px;
+		padding: 2px 9px;
+		font-size: 11px;
+		font-weight: 700;
+	}
+
+	.mkt-act-badge {
+		display: inline-block;
+		padding: 2px 8px;
+		border-radius: 999px;
+		font-size: 10.5px;
+		font-weight: 700;
+		white-space: nowrap;
+	}
+
+	.mkt-act-calon { background: #dbeafe; color: #1d4ed8; }
+	.mkt-act-fpp   { background: #dcfce7; color: #15803d; }
+	.mkt-act-sph   { background: #ede9fe; color: #6d28d9; }
+
+	.mkt-mini-stat {
+		background: #f8fafc;
+		border: 1px solid #e2e8f0;
+		border-radius: 8px;
+		padding: 10px 14px;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+	}
 </style>
 
 <div class="row">
@@ -297,6 +349,120 @@
 				</div>
 			</div>
 		</a>
+	</div>
+
+	<!-- 2B. Live Aktivitas Harian Marketing (Real-Time) -->
+	<div class="col-12 mb-4">
+		<div class="mkt-panel-card mb-0">
+			<div class="mkt-panel-header">
+				<div class="d-flex align-items-center flex-wrap" style="gap:8px;">
+					<h5 class="mkt-panel-title">
+						<i class="fas fa-bolt text-success"></i> Aktivitas Harian Marketing
+					</h5>
+					<span class="mkt-live-badge"><span class="mkt-live-dot"></span> LIVE</span>
+					<small class="text-muted" id="mktLiveLastUpdate" style="font-size:11.5px;">Memuat...</small>
+				</div>
+				<div class="d-flex align-items-center flex-wrap" style="gap:6px;">
+					<input type="date" id="mktLiveDate" class="form-control form-control-sm" value="<?= date('Y-m-d') ?>" style="width:140px; font-size:12px;">
+					<select id="mktLiveJenis" class="form-control form-control-sm" style="width:145px; font-size:12px;">
+						<option value="all">Semua Aktivitas</option>
+						<option value="calon">Calon Pelanggan</option>
+						<option value="fpp">Penawaran (FPP)</option>
+						<option value="sph">Penawaran (SPH)</option>
+					</select>
+					<select id="mktLiveUser" class="form-control form-control-sm" style="width:170px; font-size:12px;">
+						<option value="0">Semua Marketing</option>
+						<?php if (!empty($list_marketing)): foreach ($list_marketing as $mk): ?>
+							<option value="<?= (int) $mk->pengguna_id ?>"><?= htmlspecialchars($mk->nama) ?></option>
+						<?php endforeach; endif; ?>
+					</select>
+					<button type="button" id="btnMktLiveRefresh" class="btn btn-sm btn-outline-primary" title="Refresh sekarang" style="font-size:12px;">
+						<i class="fas fa-sync-alt"></i>
+					</button>
+				</div>
+			</div>
+			<div class="p-3">
+				<!-- Ringkasan Harian -->
+				<div class="row mb-3">
+					<div class="col-md-4 col-sm-6 mb-2 mb-md-0">
+						<div class="mkt-mini-stat" style="border-left:4px solid #2563eb;">
+							<div>
+								<div style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;">Calon Pelanggan Baru</div>
+								<div style="font-size:22px;font-weight:800;color:#1d4ed8;line-height:1.2;" id="mktLiveSumCalon">0</div>
+							</div>
+							<i class="fas fa-user-plus fa-lg text-primary" style="opacity:.35;"></i>
+						</div>
+					</div>
+					<div class="col-md-4 col-sm-6 mb-2 mb-md-0">
+						<div class="mkt-mini-stat" style="border-left:4px solid #16a34a;">
+							<div>
+								<div style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;">Penawaran Baru (FPP + SPH)</div>
+								<div style="font-size:22px;font-weight:800;color:#15803d;line-height:1.2;">
+									<span id="mktLiveSumPenawaran">0</span>
+									<small style="font-size:11.5px;font-weight:600;color:#64748b;" id="mktLiveSumPenawaranBreak">(0 FPP · 0 SPH)</small>
+								</div>
+							</div>
+							<i class="fas fa-file-invoice-dollar fa-lg text-success" style="opacity:.35;"></i>
+						</div>
+					</div>
+					<div class="col-md-4 col-sm-12">
+						<div class="mkt-mini-stat" style="border-left:4px solid #0f172a;">
+							<div>
+								<div style="font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;">Total Aktivitas Tanggal Ini</div>
+								<div style="font-size:22px;font-weight:800;color:#0f172a;line-height:1.2;" id="mktLiveSumTotal">0</div>
+							</div>
+							<i class="fas fa-stream fa-lg text-dark" style="opacity:.25;"></i>
+						</div>
+					</div>
+				</div>
+
+				<!-- Feed + Rekap per Marketing -->
+				<div class="row">
+					<div class="col-lg-8 mb-3 mb-lg-0">
+						<div style="font-size:12.5px;font-weight:700;color:#334155;margin-bottom:6px;">
+							<i class="far fa-clock mr-1 text-primary"></i> Feed Aktivitas Terbaru
+						</div>
+						<div class="table-responsive" style="max-height:340px; overflow-y:auto; border:1px solid #e2e8f0; border-radius:8px;">
+							<table class="table table-sm table-hover mb-0" style="font-size:12.5px;">
+								<thead class="thead-light" style="position:sticky; top:0; z-index:1;">
+									<tr>
+										<th style="width:62px;">Jam</th>
+										<th style="width:118px;">Aktivitas</th>
+										<th style="width:140px;">Marketing</th>
+										<th>Customer / Detail</th>
+										<th class="text-center" style="width:54px;">Link</th>
+									</tr>
+								</thead>
+								<tbody id="mktLiveFeedBody">
+									<tr><td colspan="5" class="text-center text-muted py-4">Memuat aktivitas...</td></tr>
+								</tbody>
+							</table>
+						</div>
+					</div>
+					<div class="col-lg-4">
+						<div style="font-size:12.5px;font-weight:700;color:#334155;margin-bottom:6px;">
+							<i class="fas fa-user-check mr-1 text-success"></i> Rekap per Marketing
+						</div>
+						<div class="table-responsive" style="max-height:340px; overflow-y:auto; border:1px solid #e2e8f0; border-radius:8px;">
+							<table class="table table-sm table-striped mb-0" style="font-size:12px;">
+								<thead class="thead-light" style="position:sticky; top:0; z-index:1;">
+									<tr>
+										<th>Nama</th>
+										<th class="text-center" title="Calon Pelanggan Baru">Calon</th>
+										<th class="text-center" title="Form Permintaan Penawaran">FPP</th>
+										<th class="text-center" title="Surat Penawaran Harga">SPH</th>
+										<th class="text-center">Total</th>
+									</tr>
+								</thead>
+								<tbody id="mktLiveRekapBody">
+									<tr><td colspan="5" class="text-center text-muted py-4">Memuat...</td></tr>
+								</tbody>
+							</table>
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
 	</div>
 
 	<!-- 3. Multi-Tabbed Marketing Analytics Charts -->
@@ -715,5 +881,86 @@
 			});
 			visilabMarketingCalendar.render();
 		}
+
+		// Live Aktivitas Harian Marketing (Auto-refresh tiap 30 detik)
+		function escMktHtml(str) {
+			return String(str == null ? '' : str)
+				.replace(/&/g, '&amp;')
+				.replace(/</g, '&lt;')
+				.replace(/>/g, '&gt;')
+				.replace(/"/g, '&quot;')
+				.replace(/'/g, '&#39;');
+		}
+
+		var mktLiveBusy = false;
+		function loadMktLiveActivity() {
+			if (mktLiveBusy) return;
+			mktLiveBusy = true;
+			$('#btnMktLiveRefresh i').addClass('fa-spin');
+
+			$.getJSON('<?= base_url("dashboard_marketing/live_activity") ?>', {
+				tanggal: $('#mktLiveDate').val() || '<?= date("Y-m-d") ?>',
+				jenis: $('#mktLiveJenis').val() || 'all',
+				marketing_id: $('#mktLiveUser').val() || 0
+			}).done(function(res) {
+				if (!res || res.status !== 'success') return;
+				var s = res.summary || {};
+				$('#mktLiveSumCalon').text(s.total_calon || 0);
+				$('#mktLiveSumPenawaran').text(s.total_penawaran || 0);
+				$('#mktLiveSumPenawaranBreak').text('(' + (s.total_fpp || 0) + ' FPP · ' + (s.total_sph || 0) + ' SPH)');
+				$('#mktLiveSumTotal').text(s.total_all || 0);
+				$('#mktLiveLastUpdate').text('Update ' + (res.server_time || '-') + ' (auto 30 dtk)');
+
+				var items = res.items || [];
+				if (!items.length) {
+					$('#mktLiveFeedBody').html('<tr><td colspan="5" class="text-center text-muted py-4">Belum ada aktivitas pada tanggal ini.</td></tr>');
+				} else {
+					var rowsHtml = items.map(function(it) {
+						var cls = it.jenis === 'calon' ? 'mkt-act-calon' : (it.jenis === 'fpp' ? 'mkt-act-fpp' : 'mkt-act-sph');
+						var sub = (it.kode && it.kode !== '-' ? '<code>' + escMktHtml(it.kode) + '</code>' : '');
+						if (it.keterangan) {
+							var ket = it.keterangan.length > 70 ? it.keterangan.substring(0, 70) + '...' : it.keterangan;
+							sub += (sub ? ' · ' : '') + escMktHtml(ket);
+						}
+						return '<tr>' +
+							'<td class="text-nowrap text-muted font-weight-bold align-middle">' + escMktHtml(it.jam) + '</td>' +
+							'<td class="align-middle"><span class="mkt-act-badge ' + cls + '">' + escMktHtml(it.label) + '</span></td>' +
+							'<td class="align-middle font-weight-semibold text-dark">' + escMktHtml(it.marketing) + '</td>' +
+							'<td class="align-middle"><div><strong>' + escMktHtml(it.judul) + '</strong></div>' + (sub ? '<div class="text-muted" style="font-size:11px;">' + sub + '</div>' : '') + '</td>' +
+							'<td class="text-center align-middle"><a href="' + escMktHtml(it.url) + '" target="_blank" class="btn btn-xs btn-outline-primary" title="Buka Detail"><i class="fas fa-external-link-alt"></i></a></td>' +
+							'</tr>';
+					}).join('');
+					$('#mktLiveFeedBody').html(rowsHtml);
+				}
+
+				var rekap = res.per_marketing || [];
+				if (!rekap.length) {
+					$('#mktLiveRekapBody').html('<tr><td colspan="5" class="text-center text-muted py-4">Belum ada data.</td></tr>');
+				} else {
+					var rkHtml = rekap.map(function(rk) {
+						return '<tr>' +
+							'<td class="font-weight-semibold text-dark">' + escMktHtml(rk.nama) + '</td>' +
+							'<td class="text-center">' + (rk.calon || 0) + '</td>' +
+							'<td class="text-center">' + (rk.fpp || 0) + '</td>' +
+							'<td class="text-center">' + (rk.sph || 0) + '</td>' +
+							'<td class="text-center"><span class="badge badge-dark">' + (rk.total || 0) + '</span></td>' +
+							'</tr>';
+					}).join('');
+					$('#mktLiveRekapBody').html(rkHtml);
+				}
+			}).fail(function() {
+				$('#mktLiveLastUpdate').text('Gagal memuat ulang');
+			}).always(function() {
+				mktLiveBusy = false;
+				$('#btnMktLiveRefresh i').removeClass('fa-spin');
+			});
+		}
+
+		$('#mktLiveDate, #mktLiveJenis, #mktLiveUser').on('change', loadMktLiveActivity);
+		$('#btnMktLiveRefresh').on('click', loadMktLiveActivity);
+		loadMktLiveActivity();
+		setInterval(function() {
+			if (!document.hidden) loadMktLiveActivity();
+		}, 30000);
 	});
 </script>
