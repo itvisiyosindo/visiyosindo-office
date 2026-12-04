@@ -97,6 +97,9 @@
             <button type="button" class="btn btn-sm btn-primary font-weight-bold" id="btnAjukanKePoSupplier" disabled>
                 <i class="fas fa-file-export mr-1"></i> Ajukan ke 1 PO Supplier (<span id="lblSelectedCount">0</span> dipilih)
             </button>
+            <button type="button" class="btn btn-sm btn-outline-secondary font-weight-bold" data-toggle="modal" data-target="#modalPanduanPoIndent">
+                <i class="fas fa-question-circle mr-1"></i> Panduan Penggunaan
+            </button>
         </div>
         <form method="get" action="<?= site_url('po_indent') ?>" class="form-inline" style="gap:6px;">
             <select name="status" class="form-control form-control-sm" onchange="this.form.submit()">
@@ -350,6 +353,53 @@
             </div>
             <div class="modal-footer py-2">
                 <button type="button" class="btn btn-sm btn-secondary" data-dismiss="modal">Tutup</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL PANDUAN PENGGUNAAN PO INDENT -->
+<div class="modal fade" id="modalPanduanPoIndent" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-lg" role="document">
+        <div class="modal-content">
+            <div class="modal-header py-2 bg-light">
+                <h5 class="modal-title font-weight-bold"><i class="fas fa-book-open text-primary mr-1"></i> Panduan Penggunaan PO Indent Customer</h5>
+                <button type="button" class="close" data-dismiss="modal">&times;</button>
+            </div>
+            <div class="modal-body" style="font-size:13px; line-height:1.6;">
+                <div class="alert alert-info py-2 px-3 mb-3">
+                    <strong>Fungsi Menu:</strong> Menampung seluruh PO Customer yang sifatnya <em>indent / menunggu impor / menunggu AKL</em> agar terkumpul per barang terlebih dahulu sebelum diajukan sekaligus ke <strong>1 PO Supplier</strong> (mencegah PO Supplier double/berulang).
+                </div>
+
+                <h6 class="font-weight-bold text-dark mb-1">1. Memasukkan Data PO Customer yang Indent</h6>
+                <ul class="pl-3 mb-3">
+                    <li><strong>Tarik dari PO Pending (disarankan):</strong> Klik tombol <span class="badge badge-info">Tarik dari PO Pending</span> → cari customer atau barang (misal <code>Apron</code>) → klik <strong>Tarik</strong> → lengkapi <em>Qty, Kode Barang, Kategori, Estimasi Impor</em> → klik <strong>Simpan</strong>. Item yang sudah ditarik otomatis bertanda kode indent agar tidak ditarik 2x.</li>
+                    <li><strong>Input Manual:</strong> Klik tombol <span class="badge badge-success">Tambah PO Indent</span> jika belum tercatat di PO Pending → isi Nama Customer, Nama Barang, Qty, dan keterangan lainnya → klik <strong>Simpan</strong>.</li>
+                </ul>
+
+                <h6 class="font-weight-bold text-dark mb-1">2. Melihat Rekap Total Kebutuhan</h6>
+                <ul class="pl-3 mb-3">
+                    <li>Tabel <strong>Rekap Kebutuhan Barang Indent</strong> di bagian atas otomatis menjumlahkan <strong>Total Qty</strong> per barang beserta rincian customer untuk seluruh PO Indent berstatus <em>Menunggu Konsolidasi</em>.</li>
+                    <li>Gunakan filter <strong>Status</strong> atau <strong>Kategori</strong> (misal <code>Apron</code>) di kanan atas tabel untuk fokus pada kategori tertentu.</li>
+                </ul>
+
+                <h6 class="font-weight-bold text-dark mb-1">3. Mengajukan Sekaligus ke 1 PO Supplier (Saat Siap Impor)</h6>
+                <ol class="pl-3 mb-3">
+                    <li>Centang PO Indent yang akan diimpor bersamaan, atau klik tombol <strong>Pilih</strong> pada baris Rekap Barang untuk langsung mencentang seluruh PO Indent barang tersebut.</li>
+                    <li>Klik tombol <span class="badge badge-primary">Ajukan ke 1 PO Supplier</span>.</li>
+                    <li>Form <strong>Pengajuan PO Supplier</strong> akan otomatis terisi dengan total qty yang sudah tergabung per barang (rincian customer &amp; kode indent tercantum otomatis di kolom <em>Detail / Keterangan</em>).</li>
+                    <li>Lengkapi link lampiran warehouse / data stok, lalu klik <strong>Ajukan Purchase Order</strong>.</li>
+                </ol>
+
+                <h6 class="font-weight-bold text-dark mb-1">4. Proteksi Anti-Double &amp; Penyelesaian</h6>
+                <ul class="pl-3 mb-0">
+                    <li>Setelah PO Supplier diajukan, PO Indent terkait otomatis terkunci berstatus <span class="badge badge-primary">Sudah di PO Supplier</span> beserta tautan ke nomor PO Supplier-nya sehingga tidak dapat diajukan ulang.</li>
+                    <li>Jika PO Supplier <strong>ditolak</strong> oleh approver, status PO Indent terkait otomatis kembali ke <span class="badge badge-warning text-dark">Menunggu Konsolidasi</span> agar dapat digabungkan kembali nanti.</li>
+                    <li>Saat barang sudah diterima, klik tombol <span class="badge badge-success">Selesai</span> pada baris PO Indent terkait.</li>
+                </ul>
+            </div>
+            <div class="modal-footer py-2">
+                <button type="button" class="btn btn-sm btn-primary" data-dismiss="modal">Mengerti</button>
             </div>
         </div>
     </div>
