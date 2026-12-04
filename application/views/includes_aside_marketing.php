@@ -33,6 +33,13 @@
 						</span>
 					</li>
 
+					<li class="<?= ($page_name == 'dashboard_marketing' || $this->uri->segment(1) == 'dashboard_marketing') ? 'nav-active' : '' ?>">
+						<a class="nav-link" href="<?= base_url('dashboard_marketing') ?>">
+							<i class="fas fa-tachometer-alt text-info" aria-hidden="true"></i>
+							<span>Dashboard Marketing</span>
+						</a>
+					</li>
+
 					<li class="<?= ($page_name == 'chat/v_chat_panel') ? 'nav-active' : '' ?>">
 						<a class="nav-link" href="<?= base_url('chat?nav=marketing') ?>">
 							<i class="fab fa-whatsapp text-success" aria-hidden="true"></i>
