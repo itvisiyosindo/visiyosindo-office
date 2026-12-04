@@ -208,7 +208,7 @@ class Fpp extends CI_Controller
     $pics_by_calon = [];
     if (!empty($ids)) {
       $pics = $this->db
-        ->select('idpic, namapic, jabatanpic, teleponpic')
+        ->select('id, idpic, namapic, jabatanpic, teleponpic')
         ->from('calonpelangganpic')
         ->where_in('idpic', $ids)
         ->where('deleted', 0)
@@ -216,15 +216,24 @@ class Fpp extends CI_Controller
         ->get()
         ->result();
       foreach ($pics as $p) {
-        if (!isset($pics_by_calon[$p->idpic])) {
-          $pics_by_calon[$p->idpic] = $p;
+        $namaPic = trim((string) $p->namapic);
+        $telpPic = trim((string) $p->teleponpic);
+        if ($namaPic === '' && $telpPic === '') {
+          continue;
         }
+        $pics_by_calon[$p->idpic][] = [
+          'id'         => (int) $p->id,
+          'namapic'    => $namaPic,
+          'jabatanpic' => trim((string) $p->jabatanpic),
+          'teleponpic' => $telpPic,
+        ];
       }
     }
 
     $results = [];
     foreach ($rows as $r) {
-      $pic = isset($pics_by_calon[$r->id]) ? $pics_by_calon[$r->id] : null;
+      $picList = isset($pics_by_calon[$r->id]) ? $pics_by_calon[$r->id] : [];
+      $firstPic = !empty($picList) ? $picList[0] : null;
       $label = $r->namacaloncustomer;
       if (!empty($r->nama_kota)) {
         $label .= ' - ' . $r->nama_kota;
@@ -237,8 +246,9 @@ class Fpp extends CI_Controller
         'alamat'   => (string) $r->alamatcaloncustomer,
         'provinsi' => (string) $r->provinsi,
         'kota'     => (string) $r->kota,
-        'cpname'   => $pic ? (string) $pic->namapic : '',
-        'nocp'     => $pic ? (string) $pic->teleponpic : '',
+        'cpname'   => $firstPic ? $firstPic['namapic'] : '',
+        'nocp'     => $firstPic ? $firstPic['teleponpic'] : '',
+        'pics'     => $picList,
       ];
     }
 
@@ -279,8 +289,39 @@ class Fpp extends CI_Controller
     $data['csname']          = $this->input->post('csname', TRUE);
     $data['alamat']          = $this->input->post('alamat', TRUE);
     $data['tgl']            = date_db_format($this->input->post('tanggal', TRUE));
-    $data['cpname']          = $this->input->post('cpname', TRUE);
-    $data['nocp']            = $this->input->post('cpno', TRUE);
+
+    // Contact Person wajib bersumber dari data Calon Pelanggan (tidak boleh input manual)
+    $calonId = (int) $this->input->post('calon_id', TRUE);
+    $picId   = (int) $this->input->post('pic_id', TRUE);
+    if ($calonId > 0) {
+      $picRow = null;
+      if ($picId > 0) {
+        $picRow = $this->db->select('namapic, teleponpic')
+          ->from('calonpelangganpic')
+          ->where('id', $picId)
+          ->where('idpic', $calonId)
+          ->where('deleted', 0)
+          ->get()
+          ->row();
+      } else {
+        $allPics = $this->db->select('namapic, teleponpic')
+          ->from('calonpelangganpic')
+          ->where('idpic', $calonId)
+          ->where('deleted', 0)
+          ->order_by('id', 'ASC')
+          ->limit(2)
+          ->get()
+          ->result();
+        if (count($allPics) === 1) {
+          $picRow = $allPics[0];
+        }
+      }
+      $data['cpname'] = $picRow ? trim((string) $picRow->namapic) : '';
+      $data['nocp']   = $picRow ? trim((string) $picRow->teleponpic) : '';
+    } else {
+      $data['cpname'] = $this->input->post('cpname', TRUE);
+      $data['nocp']   = $this->input->post('cpno', TRUE);
+    }
     $lainnya = $this->input->post('payment', TRUE);
     if ($lainnya == "1") {
       // Jika opsi "Lainnya" dipilih, ambil nilai dari input teks "lainnyaInput"

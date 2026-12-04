@@ -72,9 +72,10 @@ class Task_proyek extends CI_Controller
             'nama_jobdesk'    => "VARCHAR(255) DEFAULT NULL AFTER `id_sasaran_mutu`",
             'id_mengetahui'   => "INT(11) DEFAULT NULL AFTER `id_penerima`",
             'is_mandiri'      => "TINYINT(1) DEFAULT 0 AFTER `id_mengetahui`",
-            'acc_hrd_by'      => "INT(11) DEFAULT NULL AFTER `status_task`",
-            'acc_hrd_at'      => "DATETIME DEFAULT NULL AFTER `acc_hrd_by`",
-            'acc_hrd_catatan' => "TEXT DEFAULT NULL AFTER `acc_hrd_at`"
+            'acc_hrd_by'          => "INT(11) DEFAULT NULL AFTER `status_task`",
+            'acc_hrd_at'          => "DATETIME DEFAULT NULL AFTER `acc_hrd_by`",
+            'acc_hrd_catatan'     => "TEXT DEFAULT NULL AFTER `acc_hrd_at`",
+            'jam_deadline_revisi' => "VARCHAR(5) DEFAULT NULL AFTER `tgl_deadline`"
         ];
         foreach ($colsToAdd as $colName => $colDef) {
             $chk = @$this->db->query("SHOW COLUMNS FROM `task_proyek` LIKE '{$colName}'");
@@ -162,6 +163,87 @@ class Task_proyek extends CI_Controller
             return false;
         }
         return $a === $b || in_array($a, $this->md_kpi_leaderboard->resolveUserIds($b), true);
+    }
+
+    /**
+     * Cek apakah $myId adalah atasan langsung (pengguna.id_atasan) ATAU penilai laporan mingguan
+     * (laporan_penilai.penilai_a / penilai_b) dari $targetUserId, termasuk alias akun ganda.
+     */
+    private function _isAtasanOrPenilaiOf($myId, $targetUserId)
+    {
+        if ((int)$myId <= 0 || (int)$targetUserId <= 0 || $this->_isSameAccount($myId, $targetUserId)) {
+            return false;
+        }
+        $targetIds = $this->md_kpi_leaderboard->resolveUserIds($targetUserId);
+        if (empty($targetIds)) {
+            return false;
+        }
+
+        $penerimaUsers = $this->db->select('id_atasan')->from('pengguna')->where_in('pengguna_id', $targetIds)->get()->result();
+        foreach ($penerimaUsers as $pu) {
+            if (!empty($pu->id_atasan) && $this->_isSameAccount($pu->id_atasan, $myId)) {
+                return true;
+            }
+        }
+
+        $prevDebug = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+        $lpRows = @$this->db->select('penilai_a, penilai_b')->from('laporan_penilai')->where_in('id_pengguna', $targetIds)->get();
+        $this->db->db_debug = $prevDebug;
+        if ($lpRows && $lpRows->num_rows() > 0) {
+            foreach ($lpRows->result() as $lp) {
+                if ((!empty($lp->penilai_a) && $this->_isSameAccount($lp->penilai_a, $myId))
+                    || (!empty($lp->penilai_b) && $this->_isSameAccount($lp->penilai_b, $myId))) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Ambil semua pengguna_id bawahan (dari pengguna.id_atasan maupun laporan_penilai.penilai_a/b).
+     */
+    private function _getSubordinateIdsOf($myId)
+    {
+        $myAliasIds = $this->md_kpi_leaderboard->resolveUserIds($myId);
+        if (empty($myAliasIds)) {
+            return [];
+        }
+        $subIds = [];
+
+        $rows = $this->db->select('pengguna_id')->from('pengguna')->where_in('id_atasan', $myAliasIds)->get()->result();
+        foreach ($rows as $r) {
+            $subIds[] = (int)$r->pengguna_id;
+        }
+
+        $prevDebug = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+        $lpQ = @$this->db->select('id_pengguna')
+            ->from('laporan_penilai')
+            ->group_start()
+                ->where_in('penilai_a', $myAliasIds)
+                ->or_where_in('penilai_b', $myAliasIds)
+            ->group_end()
+            ->get();
+        $this->db->db_debug = $prevDebug;
+        if ($lpQ && $lpQ->num_rows() > 0) {
+            foreach ($lpQ->result() as $r) {
+                $subIds[] = (int)$r->id_pengguna;
+            }
+        }
+
+        $expanded = [];
+        foreach (array_unique($subIds) as $sid) {
+            if ($sid > 0 && !in_array($sid, $myAliasIds, true)) {
+                foreach ($this->md_kpi_leaderboard->resolveUserIds($sid) as $aid) {
+                    if ($aid > 0 && !in_array($aid, $myAliasIds, true)) {
+                        $expanded[] = (int)$aid;
+                    }
+                }
+            }
+        }
+        return array_values(array_unique($expanded));
     }
 
     public function index()
@@ -289,11 +371,16 @@ class Task_proyek extends CI_Controller
             ->join('pengguna p_acc', 'p_acc.pengguna_id = t.acc_hrd_by', 'left')
             ->where('t.is_deleted', 0);
 
+        $mySubordinateIds = $this->_getSubordinateIdsOf($myId);
+
         if ($viewMode === 'all') {
             // Mode semua penugasan perusahaan
         } else {
             $giverIdsStr = implode(',', array_map('intval', $myGiverIds));
-            $this->db->where("(t.id_pemberi IN ({$giverIdsStr}) OR t.id_mengetahui IN ({$giverIdsStr}))", null, false);
+            $subCondSql  = !empty($mySubordinateIds)
+                ? " OR (t.id_penerima IN (" . implode(',', array_map('intval', $mySubordinateIds)) . ") AND t.status_task = 2)"
+                : "";
+            $this->db->where("(t.id_pemberi IN ({$giverIdsStr}) OR t.id_mengetahui IN ({$giverIdsStr}){$subCondSql})", null, false);
         }
 
         $this->db->where('t.created_at >=', $semStart . ' 00:00:00');
@@ -397,6 +484,7 @@ class Task_proyek extends CI_Controller
         $page_data['me']                      = $me;
         $page_data['myId']                    = $myId;
         $page_data['myReceiverIds']           = $myReceiverIds;
+        $page_data['mySubordinateIds']        = $mySubordinateIds;
         $page_data['canViewAll']              = true; // Transparansi tugas tim terbuka untuk semua
         $page_data['canAssignAll']            = true; // Semua karyawan dapat menugaskan / mengajukan
         $page_data['canViewLeaderboardKpi']   = $canViewLeaderboardKpi;
@@ -983,7 +1071,8 @@ class Task_proyek extends CI_Controller
 
         $task->checklist = !empty($task->checklist_json) ? json_decode($task->checklist_json, true) : [];
         $task->tgl_mulai_fmt = !empty($task->tgl_mulai) ? date('d-m-Y', strtotime($task->tgl_mulai)) : '-';
-        $task->tgl_deadline_fmt = !empty($task->tgl_deadline) ? date('d-m-Y', strtotime($task->tgl_deadline)) : '-';
+        $jamRevFmt = !empty($task->jam_deadline_revisi) ? (' (' . $task->jam_deadline_revisi . ' WIB)') : '';
+        $task->tgl_deadline_fmt = !empty($task->tgl_deadline) ? (date('d-m-Y', strtotime($task->tgl_deadline)) . $jamRevFmt) : '-';
         $task->acc_hrd_at_fmt = !empty($task->acc_hrd_at) ? date('d-m-Y H:i', strtotime($task->acc_hrd_at)) : '';
         if (function_exists('evaluateTaskDeadlineAndSp')) {
             evaluateTaskDeadlineAndSp($task, true);
@@ -991,21 +1080,11 @@ class Task_proyek extends CI_Controller
         $task->is_overdue = (!empty($task->is_late) || (!empty($task->tgl_deadline) && in_array((int)$task->status_task, [0, 1, 3], true) && date('Y-m-d') > $task->tgl_deadline));
         $task->hrd_jadwal_tgl_fmt = !empty($task->hrd_jadwal_tgl) ? date('d-m-Y', strtotime($task->hrd_jadwal_tgl)) : '';
 
-        $isHrdAdmin   = $this->_isHrdOrAdmin($myId);
-        $isSelfTask   = $this->_isSameAccount($task->id_penerima, $myId);
-        $isGiver      = $this->_isSameAccount($task->id_pemberi, $myId);
-        $isMengetahui = $this->_isSameAccount($task->id_mengetahui, $myId);
-        $isAtasanPenerima = false;
-        if (!empty($task->id_penerima)) {
-            $penerimaIds   = $this->md_kpi_leaderboard->resolveUserIds($task->id_penerima);
-            $penerimaUsers = $this->db->select('id_atasan')->from('pengguna')->where_in('pengguna_id', $penerimaIds)->get()->result();
-            foreach ($penerimaUsers as $pu) {
-                if (!empty($pu->id_atasan) && $this->_isSameAccount($pu->id_atasan, $myId)) {
-                    $isAtasanPenerima = true;
-                    break;
-                }
-            }
-        }
+        $isHrdAdmin       = $this->_isHrdOrAdmin($myId);
+        $isSelfTask       = $this->_isSameAccount($task->id_penerima, $myId);
+        $isGiver          = $this->_isSameAccount($task->id_pemberi, $myId);
+        $isMengetahui     = $this->_isSameAccount($task->id_mengetahui, $myId);
+        $isAtasanPenerima = $this->_isAtasanOrPenilaiOf($myId, $task->id_penerima);
 
         // ATURAN MUTLAK: Pelaksana (penerima tugas) TIDAK BOLEH menilai tugas diri sendiri dalam kondisi apapun!
         // Penilaian tugas mandiri / tugas ke diri sendiri wajib dilakukan secara objektif oleh Atasan Langsung, HRD, atau Manajemen.
@@ -1015,18 +1094,22 @@ class Task_proyek extends CI_Controller
             $canReviewThis = ($isGiver || $isAtasanPenerima || $isHrdAdmin || $isMengetahui);
         }
 
+        // Task mandiri yang baru dinilai otomatis sistem tetap boleh dikembalikan untuk revisi oleh atasan/penilai/HRD
+        $isAutoRated = ((int)$task->status_task === 4 && !empty($task->ulasan_atasan) && stripos((string)$task->ulasan_atasan, 'Penilaian otomatis sistem') !== false);
+
         header('Content-Type: application/json; charset=utf-8');
         echo json_encode([
-            'status'            => 'success',
-            'task'              => $task,
-            'logs'              => $logs,
-            'my_id'             => $myId,
-            'is_admin_reviewer' => $isHrdAdmin,
-            'is_hrd_admin'      => $isHrdAdmin,
-            'can_review'        => $canReviewThis,
-            'is_penerima'       => $isSelfTask,
-            'is_giver'          => $isGiver,
-            'is_mengetahui'     => $isMengetahui
+            'status'                => 'success',
+            'task'                  => $task,
+            'logs'                  => $logs,
+            'my_id'                 => $myId,
+            'is_admin_reviewer'     => $isHrdAdmin,
+            'is_hrd_admin'          => $isHrdAdmin,
+            'can_review'            => $canReviewThis,
+            'can_revisi_auto_rated' => ($canReviewThis && $isAutoRated),
+            'is_penerima'           => $isSelfTask,
+            'is_giver'              => $isGiver,
+            'is_mengetahui'         => $isMengetahui
         ]);
         exit;
     }
@@ -1200,7 +1283,7 @@ class Task_proyek extends CI_Controller
             }
         }
 
-        $isTaskMandiri = ((int)$task->is_mandiri === 1 || $this->_isSameAccount($task->id_pemberi, $task->id_penerima) || $this->_isSameAccount($task->id_pemberi, $myId));
+        $isTaskMandiri = ((int)$task->is_mandiri === 1 || $this->_isSameAccount($task->id_pemberi, $task->id_penerima));
         $nowStr = date('Y-m-d H:i:s');
 
         if ($isTaskMandiri) {
@@ -1274,7 +1357,7 @@ class Task_proyek extends CI_Controller
 
         // Kirim WA bahwa task selesai dan sudah otomatis dinilai bintang
         try {
-            $isTaskMandiri = ((int)$task->is_mandiri === 1 || $this->_isSameAccount($task->id_pemberi, $task->id_penerima) || $this->_isSameAccount($task->id_pemberi, $myId));
+            $isTaskMandiri = ((int)$task->is_mandiri === 1 || $this->_isSameAccount($task->id_pemberi, $task->id_penerima));
             $bawahan = $this->db->select('nama')->from('pengguna')->where('pengguna_id', $myId)->get()->row();
             $namaPelaksana = ($bawahan && !empty($bawahan->nama)) ? $bawahan->nama : 'Karyawan';
 
@@ -1400,21 +1483,11 @@ class Task_proyek extends CI_Controller
             return;
         }
 
-        $isSelfTask   = $this->_isSameAccount($task->id_penerima, $myId);
-        $isGiver      = $this->_isSameAccount($task->id_pemberi, $myId);
-        $isMengetahui = $this->_isSameAccount($task->id_mengetahui, $myId);
-        $isHrdAdmin   = $this->_isHrdOrAdmin($myId);
-        $isAtasanPenerima = false;
-        if (!empty($task->id_penerima)) {
-            $penerimaIds   = $this->md_kpi_leaderboard->resolveUserIds($task->id_penerima);
-            $penerimaUsers = $this->db->select('id_atasan')->from('pengguna')->where_in('pengguna_id', $penerimaIds)->get()->result();
-            foreach ($penerimaUsers as $pu) {
-                if (!empty($pu->id_atasan) && $this->_isSameAccount($pu->id_atasan, $myId)) {
-                    $isAtasanPenerima = true;
-                    break;
-                }
-            }
-        }
+        $isSelfTask       = $this->_isSameAccount($task->id_penerima, $myId);
+        $isGiver          = $this->_isSameAccount($task->id_pemberi, $myId);
+        $isMengetahui     = $this->_isSameAccount($task->id_mengetahui, $myId);
+        $isHrdAdmin       = $this->_isHrdOrAdmin($myId);
+        $isAtasanPenerima = $this->_isAtasanOrPenilaiOf($myId, $task->id_penerima);
 
         // ATURAN MUTLAK: Siapapun (termasuk Admin/HRD) TIDAK BOLEH menilai tugas dirinya sendiri!
         if ($isSelfTask) {
@@ -1425,23 +1498,28 @@ class Task_proyek extends CI_Controller
         $isTaskMandiri = ((int)$task->is_mandiri === 1 || $this->_isSameAccount($task->id_pemberi, $task->id_penerima));
         if ($isTaskMandiri) {
             if (!$isAtasanPenerima && !$isHrdAdmin && !$isMengetahui) {
-                ajaxReturnDie('error', 'Untuk tugas mandiri / tugas ke diri sendiri, penilaian hanya dapat dilakukan oleh Atasan Langsung, HRD, atau Manajemen.', FALSE);
+                ajaxReturnDie('error', 'Untuk tugas mandiri / tugas ke diri sendiri, penilaian hanya dapat dilakukan oleh Atasan Langsung, Penilai Laporan, Pihak Mengetahui, atau HRD/Manajemen.', FALSE);
                 return;
             }
         } else {
             if (!$isGiver && !$isAtasanPenerima && !$isHrdAdmin && !$isMengetahui) {
-                ajaxReturnDie('error', 'Hanya Pemberi Tugas, Atasan Langsung, Pihak Mengetahui, atau Direksi/HRD yang dapat menilai task ini.', FALSE);
+                ajaxReturnDie('error', 'Hanya Pemberi Tugas, Atasan Langsung, Penilai Laporan, Pihak Mengetahui, atau Direksi/HRD yang dapat menilai task ini.', FALSE);
                 return;
             }
         }
 
-        if ((int)$task->status_task === 4 && !empty($task->rating_bintang)) {
+        $isAutoRated = ((int)$task->status_task === 4 && !empty($task->ulasan_atasan) && stripos((string)$task->ulasan_atasan, 'Penilaian otomatis sistem') !== false);
+        if ((int)$task->status_task === 4 && !empty($task->rating_bintang) && !($keputusan === 'revisi' && $isAutoRated)) {
             ajaxReturnDie('error', 'Task ini sudah dinilai (' . (int)$task->rating_bintang . ' Bintang) dan penilaian tidak dapat diubah lagi.', FALSE);
             return;
         }
 
         if ($keputusan === 'revisi') {
             $tgl_deadline_revisi = trim((string)$this->input->post('tgl_deadline_revisi', TRUE));
+            $jam_deadline_revisi = trim((string)$this->input->post('jam_deadline_revisi', TRUE));
+            if ($jam_deadline_revisi === '') {
+                $jam_deadline_revisi = '17:00';
+            }
             $catatanFinal = $ulasan_atasan !== '' ? $ulasan_atasan : ((int)$task->status_task === 3 ? trim((string)$task->catatan_revisi) : '');
 
             if ($catatanFinal === '') {
@@ -1452,21 +1530,32 @@ class Task_proyek extends CI_Controller
                 ajaxReturnDie('error', 'Harap tentukan tanggal batas waktu (deadline) revisi!', FALSE);
                 return;
             }
+            if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $jam_deadline_revisi)) {
+                ajaxReturnDie('error', 'Format jam batas waktu revisi tidak valid (contoh: 17:00).', FALSE);
+                return;
+            }
             if ($tgl_deadline_revisi < date('Y-m-d')) {
                 ajaxReturnDie('error', 'Deadline revisi tidak boleh kurang dari tanggal hari ini (' . date('d-m-Y') . ')!', FALSE);
                 return;
             }
 
             $oldDeadlineFmt = !empty($task->tgl_deadline) ? date('d-m-Y', strtotime($task->tgl_deadline)) : '-';
-            $newDeadlineFmt = date('d-m-Y', strtotime($tgl_deadline_revisi));
+            $newDeadlineFmt = date('d-m-Y', strtotime($tgl_deadline_revisi)) . ' pukul ' . $jam_deadline_revisi . ' WIB';
             $isUpdateDeadlineOnly = ((int)$task->status_task === 3 && $ulasan_atasan === '');
 
-            $this->db->where('id_task', $id_task)->update('task_proyek', [
-                'status_task'    => 3, // Perlu Revisi
-                'progres'        => 75,
-                'catatan_revisi' => $catatanFinal,
-                'tgl_deadline'   => $tgl_deadline_revisi
-            ]);
+            $revisiUpdate = [
+                'status_task'         => 3, // Perlu Revisi
+                'progres'             => 75,
+                'catatan_revisi'      => $catatanFinal,
+                'tgl_deadline'        => $tgl_deadline_revisi,
+                'jam_deadline_revisi' => $jam_deadline_revisi
+            ];
+            if ($isAutoRated) {
+                $revisiUpdate['rating_bintang'] = null;
+                $revisiUpdate['ulasan_atasan']  = null;
+                $revisiUpdate['tgl_dinilai']    = null;
+            }
+            $this->db->where('id_task', $id_task)->update('task_proyek', $revisiUpdate);
 
             $this->db->insert('task_proyek_log', [
                 'id_task'     => $id_task,

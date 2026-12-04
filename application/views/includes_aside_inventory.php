@@ -151,7 +151,8 @@
                                   'stock/v_stock',
                                   'forecast/v_forecast',
                                   'forecast/v_detail_forecast',
-                                  'forecast/v_detail_forecast_isi'
+                                  'forecast/v_detail_forecast_isi',
+                                  'inventory/v_po_indent'
                                 ]) ? 'nav-active nav-expanded' : ''; ?>">
             <a class="nav-link" href="#">
               <i class="fas fa-boxes " aria-hidden="true"></i>
@@ -201,8 +202,14 @@
                   Pengajuan PO Supplier
                 </a>
               </li>
+              <li class="<?= $page_name == 'inventory/v_po_indent' ? 'nav-active' : '' ?>">
+                <a class="nav-link" href="<?= base_url('po_indent') ?>">
+                  PO Indent Customer
+                </a>
+              </li>
               <li
-                class="<?= in_array($page_name, ['forecast/v_forecast', 'forecast/v_detail_forecast', 'forecast/v_detail_forecast_isi']) ? 'nav-active' : '' ?>">
+                class="<?= in_array($page_name, ['forecast/v_forecast', 'forecast/v_detail_forecast', 'forecast/v_detail_forecast_isi',
+                                  'inventory/v_po_indent']) ? 'nav-active' : '' ?>">
                 <a class="nav-link" href="<?= base_url('forecast/show/list') ?>">
                   Pengajuan Forecast
                 </a>

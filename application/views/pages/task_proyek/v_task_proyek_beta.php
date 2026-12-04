@@ -1136,6 +1136,18 @@
                                     </select>
                                 </div>
                             </div>
+                            <div id="projRevDeadlineWrap" class="p-2 mb-2 rounded" style="display:none; background:#fef2f2; border:1px dashed #ef4444;">
+                                <div class="form-row">
+                                    <div class="col-md-6 form-group mb-1">
+                                        <label class="small font-weight-bold text-danger">Tanggal Deadline Revisi <span class="text-danger">*</span></label>
+                                        <input type="date" name="tgl_deadline_revisi" id="projRevDeadlineTgl" class="form-control form-control-sm" min="<?= date('Y-m-d') ?>">
+                                    </div>
+                                    <div class="col-md-6 form-group mb-1">
+                                        <label class="small font-weight-bold text-danger">Batas Waktu (Jam WIB) <span class="text-danger">*</span></label>
+                                        <input type="time" name="jam_deadline_revisi" id="projRevDeadlineJam" class="form-control form-control-sm" value="17:00">
+                                    </div>
+                                </div>
+                            </div>
                             <div class="form-group mb-2">
                                 <label class="small font-weight-bold">Ulasan / Catatan Revisi</label>
                                 <textarea name="ulasan_atasan" rows="2" class="form-control form-control-sm" placeholder="Tulis ulasan hasil kerja atau bagian yang perlu direvisi..."></textarea>
@@ -1691,7 +1703,15 @@ document.addEventListener('DOMContentLoaded', function() {
             }
 
             if (perm.can_review_project) {
+                var todayBeta = '<?= date('Y-m-d') ?>';
+                var tomorrowBeta = '<?= date('Y-m-d', strtotime('+1 day')) ?>';
+                var defRevDate = (t.tgl_deadline && t.tgl_deadline >= todayBeta) ? t.tgl_deadline : tomorrowBeta;
                 $('#projRevTaskId').val(t.id_task);
+                $('#projRevKeputusan').val('terima');
+                $('#projRevStarWrap').show();
+                $('#projRevDeadlineWrap').hide();
+                $('#projRevDeadlineTgl').val(defRevDate);
+                $('#projRevDeadlineJam').val(t.jam_deadline_revisi || '17:00');
                 $('#dtProjectReviewBox').show();
             } else {
                 $('#dtProjectReviewBox').hide();
@@ -1737,7 +1757,9 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     $('#projRevKeputusan').on('change', function() {
-        $('#projRevStarWrap').toggle($(this).val() === 'terima');
+        var isRev = ($(this).val() === 'revisi');
+        $('#projRevStarWrap').toggle(!isRev);
+        $('#projRevDeadlineWrap').toggle(isRev);
     });
 
     $('#formProjectProgresBeta').on('submit', function(e) {
@@ -1763,6 +1785,16 @@ document.addEventListener('DOMContentLoaded', function() {
 
     $('#formProjectReviewBeta').on('submit', function(e) {
         e.preventDefault();
+        if ($('#projRevKeputusan').val() === 'revisi') {
+            if (!$.trim($('#projRevDeadlineTgl').val())) {
+                Swal.fire('Perhatian', 'Harap tentukan tanggal batas waktu (deadline) revisi terlebih dahulu.', 'warning');
+                return;
+            }
+            if (!$.trim($('#projRevDeadlineJam').val())) {
+                Swal.fire('Perhatian', 'Harap tentukan jam batas waktu revisi terlebih dahulu.', 'warning');
+                return;
+            }
+        }
         var data = $(this).serializeArray();
         data.push({ name: csrfName, value: getCsrfHash() });
         $.post(baseUrl + 'task_proyek_beta/review_project', data, function(res) {

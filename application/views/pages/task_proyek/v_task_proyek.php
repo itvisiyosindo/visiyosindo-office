@@ -2819,9 +2819,11 @@ $namaBulanList = [
                                                 </button>
                                                 <?php 
                                                 $myAliasIds = !empty($myReceiverIds) ? array_map('intval', $myReceiverIds) : [(int)$myId];
+                                                $mySubIdsArr = !empty($mySubordinateIds) ? array_map('intval', $mySubordinateIds) : [];
                                                 $isMePenerima = in_array((int)$row->id_penerima, $myAliasIds, true);
                                                 $isMeGiverOrTahu = in_array((int)$row->id_pemberi, $myAliasIds, true) || in_array((int)$row->id_mengetahui, $myAliasIds, true);
-                                                $canRateThisRow = ((int)$row->status_task === 2 && empty($row->rating_bintang) && !$isMePenerima && ($isMeGiverOrTahu || !empty($isHrdAdmin)));
+                                                $isMeAtasanPenerima = in_array((int)$row->id_penerima, $mySubIdsArr, true);
+                                                $canRateThisRow = ((int)$row->status_task === 2 && empty($row->rating_bintang) && !$isMePenerima && ($isMeGiverOrTahu || $isMeAtasanPenerima || !empty($isHrdAdmin)));
                                                 if ($canRateThisRow): 
                                                     $btnLabel = in_array((int)$row->id_pemberi, $myAliasIds, true) ? 'Beri Rating ⭐' : 'Nilai (Atasan/HRD)';
                                                 ?>
@@ -3793,7 +3795,8 @@ $namaBulanList = [
                         <div id="dt_revisi_deadline_editor" class="mt-2 pt-2 border-top border-danger" style="display:none;">
                             <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
                                 <label for="dt_revisi_deadline_input" class="small font-weight-bold mb-0"><i class="far fa-calendar-alt mr-1"></i> Atur / Ubah Deadline Revisi:</label>
-                                <input type="date" id="dt_revisi_deadline_input" class="form-control form-control-sm" style="width: 170px;" min="<?= date('Y-m-d') ?>">
+                                <input type="date" id="dt_revisi_deadline_input" class="form-control form-control-sm" style="width: 155px;" min="<?= date('Y-m-d') ?>">
+                                <input type="time" id="dt_revisi_jam_input" class="form-control form-control-sm" style="width: 115px;" value="17:00" title="Jam batas waktu revisi (WIB)">
                                 <button type="button" id="btnUpdateDeadlineRevisi" class="btn btn-xs btn-danger font-weight-bold">
                                     <i class="fas fa-save mr-1"></i> Simpan Deadline Revisi
                                 </button>
@@ -3924,7 +3927,7 @@ $namaBulanList = [
                             <div class="form-group mb-2">
                                 <label class="font-weight-bold">Keputusan Review Atasan:</label>
                                 <div class="mt-1">
-                                    <label class="mr-3" style="cursor:pointer;">
+                                    <label id="lblOpsiTerima" class="mr-3" style="cursor:pointer;">
                                         <input type="radio" name="keputusan" value="terima" checked>
                                         <span class="badge badge-success p-1"><i class="fas fa-check"></i> Setujui Selesai & Beri Rating Bintang ⭐</span>
                                     </label>
@@ -3937,15 +3940,23 @@ $namaBulanList = [
 
                             <!-- BATAS WAKTU REVISI (MUNCUL SAAT PILIH REVISI) -->
                             <div id="wrapDeadlineRevisi" class="p-3 mb-3 rounded" style="display:none; background:#fef2f2; border:1px dashed #ef4444;">
-                                <div class="form-group mb-1">
-                                    <label for="rev_tgl_deadline_revisi" class="font-weight-bold text-danger small mb-1">
-                                        <i class="far fa-calendar-alt mr-1"></i> Batas Waktu (Deadline) Penyelesaian Revisi <span class="text-danger">*</span>:
-                                    </label>
-                                    <input type="date" name="tgl_deadline_revisi" id="rev_tgl_deadline_revisi" class="form-control form-control-sm" style="max-width: 240px;" min="<?= date('Y-m-d') ?>">
+                                <div class="form-row">
+                                    <div class="form-group col-md-6 mb-1">
+                                        <label for="rev_tgl_deadline_revisi" class="font-weight-bold text-danger small mb-1">
+                                            <i class="far fa-calendar-alt mr-1"></i> Tanggal Deadline Revisi <span class="text-danger">*</span>:
+                                        </label>
+                                        <input type="date" name="tgl_deadline_revisi" id="rev_tgl_deadline_revisi" class="form-control form-control-sm" min="<?= date('Y-m-d') ?>">
+                                    </div>
+                                    <div class="form-group col-md-6 mb-1">
+                                        <label for="rev_jam_deadline_revisi" class="font-weight-bold text-danger small mb-1">
+                                            <i class="far fa-clock mr-1"></i> Batas Waktu (Jam WIB) <span class="text-danger">*</span>:
+                                        </label>
+                                        <input type="time" name="jam_deadline_revisi" id="rev_jam_deadline_revisi" class="form-control form-control-sm" value="17:00">
+                                    </div>
                                 </div>
                                 <div class="small text-muted mt-1">
                                     <i class="fas fa-info-circle text-danger mr-1"></i>
-                                    Deadline task akan diperbarui sesuai tanggal yang Anda tentukan di atas. Task yang direvisi <strong>maksimal mendapatkan Rating Bintang 4 (⭐ 4/5)</strong>.
+                                    Deadline task akan diperbarui sesuai tanggal &amp; waktu yang Anda tentukan di atas. Task yang direvisi <strong>maksimal mendapatkan Rating Bintang 4 (⭐ 4/5)</strong>.
                                 </div>
                             </div>
 
@@ -5065,6 +5076,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     $('#dt_revisi_wrap').show();
                     if (canReview) {
                         $('#dt_revisi_deadline_input').val(defaultRevDeadline);
+                        $('#dt_revisi_jam_input').val(t.jam_deadline_revisi || '17:00');
                         $('#dt_revisi_deadline_editor').show();
                     } else {
                         $('#dt_revisi_deadline_editor').hide();
@@ -5270,10 +5282,13 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
 
                 // Reset form review ke mode terima setiap membuka detail task
-                $('input[name="keputusan"][value="terima"]').prop('checked', true);
+                var canRevisiAutoRated = !isPenerima && !!res.can_revisi_auto_rated;
+                $('#lblOpsiTerima').show();
+                $('input[name="keputusan"][value="terima"]').prop('disabled', false).prop('checked', true);
                 $('#wrapStarPicker').show();
                 $('#wrapDeadlineRevisi').hide();
                 $('#rev_tgl_deadline_revisi').val(defaultRevDeadline);
+                $('#rev_jam_deadline_revisi').val(t.jam_deadline_revisi || '17:00');
                 $('#btnSubmitReviewAtasan').html('<i class="fas fa-award mr-1"></i> Simpan Penilaian & Kirim WA ke Karyawan');
 
                 if (canReview && stInt === 2 && !isAlreadyRated) {
@@ -5281,6 +5296,16 @@ document.addEventListener('DOMContentLoaded', function() {
                     var initStar = allowedMaxStar;
                     setStarPickerValue(initStar);
                     $('#rev_ulasan_atasan').val('');
+                } else if (canRevisiAutoRated) {
+                    // Task mandiri yang baru dinilai otomatis sistem tetap bisa dikembalikan untuk revisi
+                    $('#lblOpsiTerima').hide();
+                    $('input[name="keputusan"][value="terima"]').prop('disabled', true);
+                    $('input[name="keputusan"][value="revisi"]').prop('checked', true);
+                    $('#wrapStarPicker').hide();
+                    $('#wrapDeadlineRevisi').show();
+                    $('#btnSubmitReviewAtasan').html('<i class="fas fa-redo mr-1"></i> Kirim Permintaan Revisi & Deadline Baru');
+                    $('#rev_ulasan_atasan').val('');
+                    $('#panelAtasanReview').show();
                 } else {
                     $('#panelAtasanReview').hide();
                 }
@@ -5626,6 +5651,7 @@ document.addEventListener('DOMContentLoaded', function() {
         var t = window.currentDetailTask;
         if (!t || !t.id_task) return;
         var newDeadline = $.trim($('#dt_revisi_deadline_input').val());
+        var newJam = $.trim($('#dt_revisi_jam_input').val()) || '17:00';
         if (!newDeadline) {
             alert('Harap pilih tanggal batas waktu (deadline) revisi terlebih dahulu.');
             return;
@@ -5641,6 +5667,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     id_task: t.id_task,
                     keputusan: 'revisi',
                     tgl_deadline_revisi: newDeadline,
+                    jam_deadline_revisi: newJam,
                     ulasan_atasan: ''
                 };
                 d[csrfName] = getCsrfHash();
@@ -5676,10 +5703,17 @@ document.addEventListener('DOMContentLoaded', function() {
     $('#formReviewAtasan').on('submit', function(e) {
         e.preventDefault();
         var keputusan = $('input[name="keputusan"]:checked').val();
-        if (keputusan === 'revisi' && !$.trim($('#rev_tgl_deadline_revisi').val())) {
-            alert('Harap tentukan batas waktu (deadline) penyelesaian revisi terlebih dahulu!');
-            $('#rev_tgl_deadline_revisi').trigger('focus');
-            return;
+        if (keputusan === 'revisi') {
+            if (!$.trim($('#rev_tgl_deadline_revisi').val())) {
+                alert('Harap tentukan tanggal batas waktu (deadline) penyelesaian revisi terlebih dahulu!');
+                $('#rev_tgl_deadline_revisi').trigger('focus');
+                return;
+            }
+            if (!$.trim($('#rev_jam_deadline_revisi').val())) {
+                alert('Harap tentukan jam batas waktu penyelesaian revisi terlebih dahulu!');
+                $('#rev_jam_deadline_revisi').trigger('focus');
+                return;
+            }
         }
         var $btn = $('#btnSubmitReviewAtasan');
         var origHtml = $btn.html();

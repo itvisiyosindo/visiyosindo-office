@@ -187,6 +187,14 @@
 
 <div class="po-form-wrap">
     <?= form_open('#', array('id' => 'a-gc-form', 'autocomplete' => 'off')); ?>
+    <input type="hidden" id="po_indent_ids" value="<?= !empty($prefill_indent_ids) ? htmlspecialchars(implode(',', $prefill_indent_ids)) : '' ?>">
+
+    <?php if (!empty($prefill_indent_items)): ?>
+    <div class="alert alert-info py-2 px-3 mb-3" style="border-left:4px solid #2563eb; font-size:13px;">
+        <i class="fas fa-layer-group mr-1"></i>
+        <strong>Konsolidasi dari PO Indent:</strong> Form ini otomatis diisi dari <strong><?= count($prefill_indent_ids) ?> PO Indent</strong> (dirangkum menjadi <?= count($prefill_indent_items) ?> item barang). Setelah diajukan, PO Indent terkait otomatis terkunci agar tidak diajukan ulang.
+    </div>
+    <?php endif; ?>
 
     <!-- 1. INFORMASI PENGAJU & PERIODE -->
     <div class="po-section-card">
@@ -338,7 +346,7 @@ function updateItemOrderNumbers() {
     $('#po-item-count').text(cards.length);
 }
 
-function addPoItemRow() {
+function addPoItemRow(prefill) {
     poRowCounter++;
     var idx = poRowCounter;
     var supplierOptions = $('#po-supplier-options-tpl').html();
@@ -418,6 +426,17 @@ function addPoItemRow() {
     </div>`;
 
     $('#po-items-container').append(html);
+    if (prefill && typeof prefill === 'object') {
+        if (prefill.nama_barang) {
+            $('#nama_' + idx).val(prefill.nama_barang);
+            $('#po-card-' + idx).find('.po-item-title-preview').text(prefill.nama_barang);
+        }
+        if (prefill.kode_barang) $('#kodebarang_' + idx).val(prefill.kode_barang);
+        if (prefill.supplier) $('#supplier_' + idx).val(prefill.supplier);
+        if (prefill.kebutuhan !== undefined) $('#kebutuhan_' + idx).val(prefill.kebutuhan);
+        if (prefill.rencana !== undefined) $('#rencana_' + idx).val(prefill.rencana);
+        if (prefill.detail) $('#detail_' + idx).val(prefill.detail);
+    }
     $('#itung').val(poRowCounter);
     updateItemOrderNumbers();
 }
@@ -433,9 +452,16 @@ function removePoItemRow(idx) {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
-    // Inisialisasi 3 item card awal agar ringkas namun siap pakai di HP & Desktop
-    for (var i = 0; i < 3; i++) {
-        addPoItemRow();
+    var prefillIndentItems = <?= json_encode(!empty($prefill_indent_items) ? $prefill_indent_items : []) ?>;
+    if (Array.isArray(prefillIndentItems) && prefillIndentItems.length > 0) {
+        prefillIndentItems.forEach(function(item) {
+            addPoItemRow(item);
+        });
+    } else {
+        // Inisialisasi 3 item card awal agar ringkas namun siap pakai di HP & Desktop
+        for (var i = 0; i < 3; i++) {
+            addPoItemRow();
+        }
     }
 
     $(document).on('input', '.month-label-input', function() {
@@ -542,6 +568,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     rencana: ren,
                     supplier: sup,
                     detail: det,
+                    indent_ids: $('#po_indent_ids').val() || '',
                     csrf_token: token
                 },
                 beforeSend: function() {

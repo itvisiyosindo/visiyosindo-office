@@ -125,7 +125,8 @@ class Task_proyek_beta extends CI_Controller
                 'verifikasi_hr_status'  => "VARCHAR(30) DEFAULT NULL AFTER `status_task`",
                 'verifikasi_hr_by'      => "INT(11) DEFAULT NULL AFTER `verifikasi_hr_status`",
                 'verifikasi_hr_at'      => "DATETIME DEFAULT NULL AFTER `verifikasi_hr_by`",
-                'verifikasi_hr_catatan' => "TEXT DEFAULT NULL AFTER `verifikasi_hr_at`"
+                'verifikasi_hr_catatan' => "TEXT DEFAULT NULL AFTER `verifikasi_hr_at`",
+                'jam_deadline_revisi'   => "VARCHAR(5) DEFAULT NULL AFTER `tgl_deadline`"
             ];
             foreach ($alterCols as $colName => $colDef) {
                 if (!isset($existingCols[$colName])) {
@@ -1510,8 +1511,8 @@ class Task_proyek_beta extends CI_Controller
                 return;
             }
         } else {
-            if (!$isPemberi && !$isMengetahui && !$isAtasan && !$isHrdAdmin) {
-                ajaxReturnDie('error', 'Hanya Pemberi Tugas, Pihak Mengetahui, Atasan Langsung, atau HRD/Admin yang dapat mereview project ini.', FALSE);
+            if (!$isPemberi && !$isMengetahui && !$isPenilaiLap && !$isAtasan && !$isHrdAdmin) {
+                ajaxReturnDie('error', 'Hanya Pemberi Tugas, Pihak Mengetahui, Penilai Laporan, Atasan Langsung, atau HRD/Admin yang dapat mereview project ini.', FALSE);
                 return;
             }
         }
@@ -1530,14 +1531,37 @@ class Task_proyek_beta extends CI_Controller
         }
 
         if ($keputusan === 'revisi') {
+            $tgl_deadline_revisi = trim((string)$this->input->post('tgl_deadline_revisi', TRUE));
+            $jam_deadline_revisi = trim((string)$this->input->post('jam_deadline_revisi', TRUE));
+            if ($jam_deadline_revisi === '') {
+                $jam_deadline_revisi = '17:00';
+            }
             if ($ulasan_atasan === '') {
                 ajaxReturnDie('error', 'Catatan revisi wajib diisi!', FALSE);
                 return;
             }
+            if ($tgl_deadline_revisi === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $tgl_deadline_revisi) || !strtotime($tgl_deadline_revisi)) {
+                ajaxReturnDie('error', 'Harap tentukan tanggal batas waktu (deadline) revisi!', FALSE);
+                return;
+            }
+            if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $jam_deadline_revisi)) {
+                ajaxReturnDie('error', 'Format jam batas waktu revisi tidak valid (contoh: 17:00).', FALSE);
+                return;
+            }
+            if ($tgl_deadline_revisi < date('Y-m-d')) {
+                ajaxReturnDie('error', 'Deadline revisi tidak boleh kurang dari tanggal hari ini (' . date('d-m-Y') . ')!', FALSE);
+                return;
+            }
+
+            $oldDeadlineFmt = !empty($task->tgl_deadline) ? date('d-m-Y', strtotime($task->tgl_deadline)) : '-';
+            $newDeadlineFmt = date('d-m-Y', strtotime($tgl_deadline_revisi)) . ' pukul ' . $jam_deadline_revisi . ' WIB';
+
             $this->db->where('id_task', $id_task)->update('task_beta', [
-                'status_task'   => 3,
-                'progres'       => 75,
-                'ulasan_atasan' => $ulasan_atasan
+                'status_task'         => 3,
+                'progres'             => 75,
+                'ulasan_atasan'       => $ulasan_atasan,
+                'tgl_deadline'        => $tgl_deadline_revisi,
+                'jam_deadline_revisi' => $jam_deadline_revisi
             ]);
             $this->db->insert('task_beta_log', [
                 'id_task'          => $id_task,
@@ -1545,10 +1569,10 @@ class Task_proyek_beta extends CI_Controller
                 'tipe_log'         => 'review_atasan',
                 'tgl_aktivitas'    => date('Y-m-d'),
                 'judul_update'     => 'Permintaan Revisi Project',
-                'catatan'          => $ulasan_atasan,
+                'catatan'          => '[Deadline Revisi: ' . $newDeadlineFmt . ', sebelumnya: ' . $oldDeadlineFmt . '] ' . $ulasan_atasan,
                 'progres_saat_itu' => 75
             ]);
-            ajaxReturnDie('success', 'Permintaan revisi Project berhasil dikirim.', TRUE);
+            ajaxReturnDie('success', 'Permintaan revisi Project berhasil dikirim dengan batas deadline ' . $newDeadlineFmt . '.', TRUE);
             return;
         }
 
@@ -1893,7 +1917,8 @@ class Task_proyek_beta extends CI_Controller
         $penilaiMap = $this->_getPenilaiLaporanMap();
 
         $task->tgl_mulai_fmt         = !empty($task->tgl_mulai) ? date('d-m-Y', strtotime($task->tgl_mulai)) : '-';
-        $task->tgl_deadline_fmt      = !empty($task->tgl_deadline) ? date('d-m-Y', strtotime($task->tgl_deadline)) : '-';
+        $jamRevBetaFmt               = !empty($task->jam_deadline_revisi) ? (' (' . $task->jam_deadline_revisi . ' WIB)') : '';
+        $task->tgl_deadline_fmt      = !empty($task->tgl_deadline) ? (date('d-m-Y', strtotime($task->tgl_deadline)) . $jamRevBetaFmt) : '-';
         $task->tgl_nilai_pemberi_fmt = !empty($task->tgl_nilai_pemberi) ? date('d-m-Y H:i', strtotime($task->tgl_nilai_pemberi)) : '';
         $task->tgl_dinilai_fmt       = !empty($task->tgl_dinilai) ? date('d-m-Y H:i', strtotime($task->tgl_dinilai)) : '';
         $task->verifikasi_hr_at_fmt  = !empty($task->verifikasi_hr_at) ? date('d-m-Y H:i', strtotime($task->verifikasi_hr_at)) : '';
@@ -1954,7 +1979,7 @@ class Task_proyek_beta extends CI_Controller
         if ($task->kategori_tugas === 'project' && $stInt === 2 && !$isPenerima) {
             $canReviewProj = $isMandiri
                 ? ($isPenilaiLap || $isMengetahui || $isAtasan || $isHrdAdmin)
-                : ($isPemberi || $isMengetahui || $isAtasan || $isHrdAdmin);
+                : ($isPemberi || $isMengetahui || $isPenilaiLap || $isAtasan || $isHrdAdmin);
         }
 
         // Poin 1, 3, 5 HR: Penilaian silang Penerima -> Pemberi (Project: saat selesai 2/4; Rutin: saat ada >= 1 update minggu ini)

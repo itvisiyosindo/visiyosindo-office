@@ -343,7 +343,20 @@
 
 				<td>Contact Person Name</td>
 
-				<td>:&nbsp;&nbsp;<input id='cpname' type="text" placeholder='Klik Untuk Memasukkan Contact Person Name' required></td>
+				<td>
+					<div style="display:flex; align-items:center; gap:6px;">
+						<span>:</span>
+						<div style="flex:1; max-width:97%;">
+							<input type="hidden" id="calon_id" value="">
+							<input type="hidden" id="cp_pic_id" value="">
+							<select id="cp_select" class="form-control input-group-sm" style="display:none; width:100%;">
+								<option value="">-- Pilih Contact Person --</option>
+							</select>
+							<input id="cpname" type="text" placeholder="Otomatis dari data Calon Pelanggan (tidak bisa input manual)" readonly style="background:#f8f9fa; cursor:not-allowed;">
+							<small id="cp_empty_hint" class="text-muted" style="display:none;">Contact person kosong. Penambahan wajib melalui menu Data Calon Pelanggan.</small>
+						</div>
+					</div>
+				</td>
 
 			</tr>
 
@@ -351,7 +364,7 @@
 
 				<td>No CP </td>
 
-				<td>:&nbsp;&nbsp;<input id='cpno' type="text" placeholder='Klik Untuk Memasukkan No CP' required></td>
+				<td>:&nbsp;&nbsp;<input id='cpno' type="text" placeholder='Otomatis dari Contact Person terpilih' readonly style="background:#f8f9fa; cursor:not-allowed;"></td>
 
 			</tr>
 
@@ -990,6 +1003,22 @@
 
 	document.addEventListener('DOMContentLoaded', function() {
 
+		function resetContactPersonField(showEmptyHint) {
+			$('#cp_pic_id').val('');
+			$('#cpname').val('').show();
+			$('#cpno').val('');
+			$('#cp_select').hide().empty().append('<option value="">-- Pilih Contact Person --</option>');
+			$('#cp_empty_hint').toggle(!!showEmptyHint);
+		}
+
+		$('#cp_select').on('change', function() {
+			var $opt = $(this).find('option:selected');
+			var pid = $(this).val() || '';
+			$('#cp_pic_id').val(pid);
+			$('#cpname').val(pid ? ($opt.data('nama') || '') : '');
+			$('#cpno').val(pid ? ($opt.data('telp') || '') : '');
+		});
+
 		// Init Select2 Calon Pelanggan
 		$('#csname').select2({
 			placeholder: '-- Cari & Pilih Instansi / Calon Pelanggan --',
@@ -1009,9 +1038,40 @@
 			}
 		}).on('select2:select', function(e) {
 			var d = e.params.data || {};
-			if (d.alamat) $('#alamat').val(d.alamat);
-			if (d.cpname) $('#cpname').val(d.cpname);
-			if (d.nocp) $('#cpno').val(d.nocp);
+			$('#calon_id').val(d.calon_id || '');
+			$('#alamat').val(d.alamat || '');
+
+			var pics = Array.isArray(d.pics) ? d.pics : [];
+			if (pics.length === 0) {
+				resetContactPersonField(true);
+			} else if (pics.length === 1) {
+				resetContactPersonField(false);
+				$('#cp_pic_id').val(pics[0].id || '');
+				$('#cpname').val(pics[0].namapic || '');
+				$('#cpno').val(pics[0].teleponpic || '');
+			} else {
+				$('#cp_pic_id').val('');
+				$('#cpname').val('').hide();
+				$('#cpno').val('');
+				$('#cp_empty_hint').hide();
+				var $sel = $('#cp_select').empty().append('<option value="">-- Pilih Contact Person (' + pics.length + ' tersedia) --</option>');
+				pics.forEach(function(p) {
+					var label = p.namapic || '-';
+					if (p.jabatanpic) label += ' (' + p.jabatanpic + ')';
+					if (p.teleponpic) label += ' - ' + p.teleponpic;
+					$('<option>')
+						.val(p.id)
+						.text(label)
+						.data('nama', p.namapic || '')
+						.data('telp', p.teleponpic || '')
+						.appendTo($sel);
+				});
+				$sel.show();
+			}
+		}).on('select2:clear', function() {
+			$('#calon_id').val('');
+			$('#alamat').val('');
+			resetContactPersonField(false);
 		});
 
 		// Init Select2 Pricelist Swasta / Government per baris unit
@@ -1060,6 +1120,14 @@
 				Swal.fire('Validasi', 'Mohon pilih Customer Name dari data Calon Pelanggan terlebih dahulu.', 'warning');
 				return false;
 			}
+
+			if ($('#cp_select').is(':visible') && !$('#cp_select').val()) {
+				Swal.fire('Validasi', 'Customer ini memiliki lebih dari 1 Contact Person. Mohon pilih Contact Person terlebih dahulu.', 'warning');
+				return false;
+			}
+
+			var calon_id = $('#calon_id').val();
+			var pic_id = $('#cp_pic_id').val();
 
 			var alamat = $('#alamat').val();
 
@@ -1262,6 +1330,10 @@
 							// Data umum
 
 							csname: csname,
+
+							calon_id: calon_id,
+
+							pic_id: pic_id,
 
 							alamat: alamat,
 
