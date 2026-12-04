@@ -16,6 +16,18 @@
     .pi-st-1 { background:#dbeafe; color:#1e40af; }
     .pi-st-2 { background:#dcfce7; color:#166534; }
     .pi-st-9 { background:#fee2e2; color:#991b1b; }
+    .pi-guide-flow { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:12px 14px; margin-bottom:16px; }
+    .pi-guide-flow-item { display:flex; align-items:center; gap:6px; font-size:12px; font-weight:700; color:#1e293b; }
+    .pi-guide-flow-num { width:22px; height:22px; border-radius:50%; background:#2563eb; color:#fff; display:inline-flex; align-items:center; justify-content:center; font-size:11px; font-weight:800; flex-shrink:0; }
+    .pi-guide-flow-arrow { color:#94a3b8; font-size:12px; }
+    .pi-guide-step { background:#fff; border:1px solid #e2e8f0; border-radius:10px; padding:14px 16px; margin-bottom:12px; }
+    .pi-guide-step-head { display:flex; align-items:center; gap:10px; margin-bottom:10px; }
+    .pi-guide-step-num { width:28px; height:28px; border-radius:8px; display:inline-flex; align-items:center; justify-content:center; font-weight:800; font-size:13px; color:#fff; flex-shrink:0; }
+    .pi-guide-step-title { font-size:14.5px; font-weight:700; color:#0f172a; margin:0; }
+    .pi-guide-subcard { background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px; height:100%; font-size:13px; color:#334155; }
+    .pi-guide-list { margin:0; padding-left:18px; color:#334155; font-size:13.2px; line-height:1.7; }
+    .pi-guide-list li { margin-bottom:4px; }
+    .pi-guide-list li:last-child { margin-bottom:0; }
 </style>
 
 <!-- RINGKASAN -->
@@ -360,46 +372,107 @@
 
 <!-- MODAL PANDUAN PENGGUNAAN PO INDENT -->
 <div class="modal fade" id="modalPanduanPoIndent" tabindex="-1" role="dialog" aria-hidden="true">
-    <div class="modal-dialog modal-lg" role="document">
-        <div class="modal-content">
-            <div class="modal-header py-2 bg-light">
-                <h5 class="modal-title font-weight-bold"><i class="fas fa-book-open text-primary mr-1"></i> Panduan Penggunaan PO Indent Customer</h5>
-                <button type="button" class="close" data-dismiss="modal">&times;</button>
+    <div class="modal-dialog modal-lg modal-dialog-scrollable" role="document">
+        <div class="modal-content" style="border-radius:12px; overflow:hidden;">
+            <div class="modal-header py-3 px-4" style="background:linear-gradient(135deg, #1e3a8a, #2563eb); color:#fff;">
+                <div>
+                    <h5 class="modal-title font-weight-bold mb-0"><i class="fas fa-book-open mr-2"></i>Panduan Penggunaan PO Indent Customer</h5>
+                    <small style="opacity:.88;">Kumpulkan PO Customer yang indent terlebih dahulu agar pengajuan PO Supplier tidak double</small>
+                </div>
+                <button type="button" class="close text-white" data-dismiss="modal" style="opacity:.9;">&times;</button>
             </div>
-            <div class="modal-body" style="font-size:13px; line-height:1.6;">
-                <div class="alert alert-info py-2 px-3 mb-3">
-                    <strong>Fungsi Menu:</strong> Menampung seluruh PO Customer yang sifatnya <em>indent / menunggu impor / menunggu AKL</em> agar terkumpul per barang terlebih dahulu sebelum diajukan sekaligus ke <strong>1 PO Supplier</strong> (mencegah PO Supplier double/berulang).
+            <div class="modal-body p-4" style="background:#f1f5f9;">
+
+                <!-- ALUR SINGKAT -->
+                <div class="pi-guide-flow">
+                    <div class="pi-guide-flow-item"><span class="pi-guide-flow-num">1</span> Catat PO Indent</div>
+                    <i class="fas fa-chevron-right pi-guide-flow-arrow"></i>
+                    <div class="pi-guide-flow-item"><span class="pi-guide-flow-num" style="background:#d97706;">2</span> Rekap Otomatis</div>
+                    <i class="fas fa-chevron-right pi-guide-flow-arrow"></i>
+                    <div class="pi-guide-flow-item"><span class="pi-guide-flow-num" style="background:#0284c7;">3</span> Ajukan 1 PO Supplier</div>
+                    <i class="fas fa-chevron-right pi-guide-flow-arrow"></i>
+                    <div class="pi-guide-flow-item"><span class="pi-guide-flow-num" style="background:#16a34a;">4</span> Terkunci &amp; Selesai</div>
                 </div>
 
-                <h6 class="font-weight-bold text-dark mb-1">1. Memasukkan Data PO Customer yang Indent</h6>
-                <ul class="pl-3 mb-3">
-                    <li><strong>Tarik dari PO Pending (disarankan):</strong> Klik tombol <span class="badge badge-info">Tarik dari PO Pending</span> → cari customer atau barang (misal <code>Apron</code>) → klik <strong>Tarik</strong> → lengkapi <em>Qty, Kode Barang, Kategori, Estimasi Impor</em> → klik <strong>Simpan</strong>. Item yang sudah ditarik otomatis bertanda kode indent agar tidak ditarik 2x.</li>
-                    <li><strong>Input Manual:</strong> Klik tombol <span class="badge badge-success">Tambah PO Indent</span> jika belum tercatat di PO Pending → isi Nama Customer, Nama Barang, Qty, dan keterangan lainnya → klik <strong>Simpan</strong>.</li>
-                </ul>
+                <!-- LANGKAH 1 -->
+                <div class="pi-guide-step">
+                    <div class="pi-guide-step-head">
+                        <span class="pi-guide-step-num" style="background:#2563eb;">1</span>
+                        <h6 class="pi-guide-step-title">Memasukkan Data PO Customer yang Indent</h6>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 mb-2 mb-md-0">
+                            <div class="pi-guide-subcard" style="border-left:3px solid #0284c7;">
+                                <div class="font-weight-bold text-dark mb-1">
+                                    <i class="fas fa-download text-info mr-1"></i> Cara A: Tarik dari PO Pending <span class="badge badge-info ml-1">Disarankan</span>
+                                </div>
+                                <ol class="pi-guide-list">
+                                    <li>Klik tombol <strong>Tarik dari PO Pending</strong>.</li>
+                                    <li>Cari customer/barang (misal <code>Apron</code>), lalu klik <strong>Tarik</strong>.</li>
+                                    <li>Lengkapi <em>Qty, Kode Barang, Kategori, Estimasi Impor</em>, lalu klik <strong>Simpan</strong>.</li>
+                                </ol>
+                                <div class="small text-muted mt-2"><i class="fas fa-shield-alt text-info mr-1"></i>Item yang sudah ditarik otomatis ditandai agar tidak ditarik 2x.</div>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="pi-guide-subcard" style="border-left:3px solid #16a34a;">
+                                <div class="font-weight-bold text-dark mb-1">
+                                    <i class="fas fa-plus text-success mr-1"></i> Cara B: Input Manual
+                                </div>
+                                <ol class="pi-guide-list">
+                                    <li>Gunakan jika PO belum tercatat di PO Pending.</li>
+                                    <li>Klik tombol <strong>Tambah PO Indent</strong>.</li>
+                                    <li>Isi <em>Nama Customer, Nama Barang, Qty</em>, dan keterangan, lalu klik <strong>Simpan</strong>.</li>
+                                </ol>
+                            </div>
+                        </div>
+                    </div>
+                </div>
 
-                <h6 class="font-weight-bold text-dark mb-1">2. Melihat Rekap Total Kebutuhan</h6>
-                <ul class="pl-3 mb-3">
-                    <li>Tabel <strong>Rekap Kebutuhan Barang Indent</strong> di bagian atas otomatis menjumlahkan <strong>Total Qty</strong> per barang beserta rincian customer untuk seluruh PO Indent berstatus <em>Menunggu Konsolidasi</em>.</li>
-                    <li>Gunakan filter <strong>Status</strong> atau <strong>Kategori</strong> (misal <code>Apron</code>) di kanan atas tabel untuk fokus pada kategori tertentu.</li>
-                </ul>
+                <!-- LANGKAH 2 -->
+                <div class="pi-guide-step">
+                    <div class="pi-guide-step-head">
+                        <span class="pi-guide-step-num" style="background:#d97706;">2</span>
+                        <h6 class="pi-guide-step-title">Pantau Rekap Total Kebutuhan per Barang</h6>
+                    </div>
+                    <ul class="pi-guide-list">
+                        <li>Tabel <strong>Rekap Kebutuhan Barang Indent</strong> di bagian atas otomatis menjumlahkan <strong>Total Qty</strong> &amp; daftar customer untuk seluruh PO Indent yang masih <em>Menunggu Konsolidasi</em>.</li>
+                        <li>Gunakan filter <strong>Status</strong> atau <strong>Kategori</strong> (misal <code>Apron</code>) di kanan atas tabel untuk fokus ke kategori tertentu.</li>
+                    </ul>
+                </div>
 
-                <h6 class="font-weight-bold text-dark mb-1">3. Mengajukan Sekaligus ke 1 PO Supplier (Saat Siap Impor)</h6>
-                <ol class="pl-3 mb-3">
-                    <li>Centang PO Indent yang akan diimpor bersamaan, atau klik tombol <strong>Pilih</strong> pada baris Rekap Barang untuk langsung mencentang seluruh PO Indent barang tersebut.</li>
-                    <li>Klik tombol <span class="badge badge-primary">Ajukan ke 1 PO Supplier</span>.</li>
-                    <li>Form <strong>Pengajuan PO Supplier</strong> akan otomatis terisi dengan total qty yang sudah tergabung per barang (rincian customer &amp; kode indent tercantum otomatis di kolom <em>Detail / Keterangan</em>).</li>
-                    <li>Lengkapi link lampiran warehouse / data stok, lalu klik <strong>Ajukan Purchase Order</strong>.</li>
-                </ol>
+                <!-- LANGKAH 3 -->
+                <div class="pi-guide-step">
+                    <div class="pi-guide-step-head">
+                        <span class="pi-guide-step-num" style="background:#0284c7;">3</span>
+                        <h6 class="pi-guide-step-title">Ajukan Sekaligus ke 1 PO Supplier (Saat Siap Impor)</h6>
+                    </div>
+                    <ol class="pi-guide-list">
+                        <li>Centang PO Indent yang akan diimpor bersamaan, atau klik <strong>Pilih</strong> di tabel Rekap Barang untuk langsung mencentang seluruh PO Indent barang tersebut.</li>
+                        <li>Klik tombol <strong>Ajukan ke 1 PO Supplier</strong>.</li>
+                        <li>Form <strong>Pengajuan PO Supplier</strong> otomatis terisi dengan total qty tergabung per SKU beserta rincian customer &amp; kode indent di kolom <em>Detail</em>.</li>
+                        <li>Lengkapi link lampiran warehouse &amp; data stok, lalu klik <strong>Ajukan Purchase Order</strong>.</li>
+                    </ol>
+                </div>
 
-                <h6 class="font-weight-bold text-dark mb-1">4. Proteksi Anti-Double &amp; Penyelesaian</h6>
-                <ul class="pl-3 mb-0">
-                    <li>Setelah PO Supplier diajukan, PO Indent terkait otomatis terkunci berstatus <span class="badge badge-primary">Sudah di PO Supplier</span> beserta tautan ke nomor PO Supplier-nya sehingga tidak dapat diajukan ulang.</li>
-                    <li>Jika PO Supplier <strong>ditolak</strong> oleh approver, status PO Indent terkait otomatis kembali ke <span class="badge badge-warning text-dark">Menunggu Konsolidasi</span> agar dapat digabungkan kembali nanti.</li>
-                    <li>Saat barang sudah diterima, klik tombol <span class="badge badge-success">Selesai</span> pada baris PO Indent terkait.</li>
-                </ul>
+                <!-- LANGKAH 4 -->
+                <div class="pi-guide-step mb-0">
+                    <div class="pi-guide-step-head">
+                        <span class="pi-guide-step-num" style="background:#16a34a;">4</span>
+                        <h6 class="pi-guide-step-title">Arti Status &amp; Proteksi Anti-Double</h6>
+                    </div>
+                    <div class="d-flex flex-column" style="gap:8px; font-size:13px; color:#334155;">
+                        <div><span class="pi-badge pi-st-0 mr-2">Menunggu Konsolidasi</span> Masih terbuka &amp; siap digabungkan ke PO Supplier.</div>
+                        <div><span class="pi-badge pi-st-1 mr-2">Sudah di PO Supplier</span> Otomatis <strong>terkunci</strong> beserta link nomor PO Supplier agar tidak diajukan ulang. Jika PO Supplier <strong>ditolak</strong> approver, status otomatis terbuka kembali.</div>
+                        <div><span class="pi-badge pi-st-2 mr-2">Selesai</span> Klik tombol <strong>Selesai</strong> pada baris PO Indent setelah barang impor diterima.</div>
+                    </div>
+                </div>
+
             </div>
-            <div class="modal-footer py-2">
-                <button type="button" class="btn btn-sm btn-primary" data-dismiss="modal">Mengerti</button>
+            <div class="modal-footer py-2 px-4 bg-white">
+                <button type="button" class="btn btn-sm btn-primary font-weight-bold px-3" data-dismiss="modal">
+                    <i class="fas fa-check mr-1"></i> Mengerti
+                </button>
             </div>
         </div>
     </div>
