@@ -49,6 +49,9 @@ function grantAccessFor($list)
 			redirect(base_url());
 		}
 	}
+	if (function_exists('handleUniversalApprovalRejection')) {
+		handleUniversalApprovalRejection();
+	}
 }
 
 //function isPenggunaIdBy($penggunaid){

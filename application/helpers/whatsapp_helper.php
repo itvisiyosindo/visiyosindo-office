@@ -2208,6 +2208,19 @@ function waSuratReject($data)
 	$data['perihal'] = cekPerihal($data['perihal']);
 	$linkUrl = getSuratDetailUrl($data);
 
+	$alasan = '';
+	if (!empty($data['alasan'])) {
+		$alasan = trim((string)$data['alasan']);
+	} elseif (!empty($data['alasan_penolakan'])) {
+		$alasan = trim((string)$data['alasan_penolakan']);
+	} elseif (function_exists('getPostedRejectionReason')) {
+		$alasan = getPostedRejectionReason();
+	}
+	$alasanLine = '';
+	if ($alasan !== '' && stripos((string)$data['perihal'], 'Alasan Ditolak') === false && stripos((string)$data['perihal'], 'Alasan Penolakan') === false) {
+		$alasanLine = '%0A*Alasan Penolakan :* ' . $alasan;
+	}
+
 	$dataWa['devId']	= hostWa('2');
 	$dataWa['penerima']	= $data['noPenerima'];
 	if (!empty($data['idPenerima'])) $dataWa['idPenerima'] = (int)$data['idPenerima'];
@@ -2218,6 +2231,7 @@ function waSuratReject($data)
 		'%0A_Kode    : ' . $data['kodeSurat'] . '_' .
 		$data['perihal'] .
 		'%0A%0ATidak disetujui oleh: ' . $data['namaPenolak'] .
+		$alasanLine .
 		'%0A%0ASegera hubungi ' . $data['namaPenolak'] . ' pada nomor *' . $data['noPenolak'] . '*' .
 		'%0A%0ASegera periksa detail surat pada ' . $linkUrl .
 		'%0A%0ATerima Kasih%0A_Sistem Office PT Visi Yosindo Medikal_';

@@ -189,4 +189,87 @@
             });
         }
     });
+
+    // Global Approval Rejection Reason Prompt & AJAX Payload Injection
+    (function() {
+        var pendingDenialPrompt = false;
+        var lastRejectionReason = '';
+        var rejectionUrlPattern = /(ttd_tolak|ttd_update\/[^\/]+\/2\/|ttd_approval\/2\/|update_tolak|updateCro3|updateTolak)/i;
+
+        document.addEventListener('click', function(e) {
+            if (e.target && e.target.closest && e.target.closest('.btn-denial, .btn-denial1')) {
+                pendingDenialPrompt = true;
+                lastRejectionReason = '';
+                setTimeout(function() {
+                    pendingDenialPrompt = false;
+                }, 0);
+            }
+        }, true);
+
+        if (typeof Swal !== 'undefined' && typeof Swal.fire === 'function') {
+            var origSwalFire = Swal.fire.bind(Swal);
+            Swal.fire = function() {
+                var args = Array.prototype.slice.call(arguments);
+                var opts = args[0];
+                if (pendingDenialPrompt && opts && typeof opts === 'object' && !opts.input) {
+                    pendingDenialPrompt = false;
+                    var enhanced = $.extend({}, opts, {
+                        icon: 'warning',
+                        text: opts.text || 'Catatan alasan penolakan wajib diisi untuk transparansi dan evaluasi.',
+                        input: 'textarea',
+                        inputPlaceholder: 'Tuliskan catatan alasan penolakan di sini...',
+                        inputAttributes: {
+                            'aria-label': 'Catatan alasan penolakan',
+                            rows: 3
+                        },
+                        confirmButtonColor: opts.confirmButtonColor || '#d33',
+                        confirmButtonText: opts.confirmButtonText === 'Ya' ? 'Tolak' : (opts.confirmButtonText || 'Tolak'),
+                        cancelButtonText: opts.cancelButtonText === 'Tidak' ? 'Batal' : (opts.cancelButtonText || 'Batal'),
+                        inputValidator: function(value) {
+                            if (!value || !String(value).trim()) {
+                                return 'Catatan alasan penolakan wajib diisi!';
+                            }
+                        }
+                    });
+                    args[0] = enhanced;
+                    return origSwalFire.apply(Swal, args).then(function(result) {
+                        if (result && result.value && typeof result.value === 'string') {
+                            lastRejectionReason = result.value.trim();
+                        } else {
+                            lastRejectionReason = '';
+                        }
+                        return result;
+                    });
+                }
+                return origSwalFire.apply(Swal, args);
+            };
+        }
+
+        if (typeof $ !== 'undefined' && typeof $.ajaxPrefilter === 'function') {
+            $.ajaxPrefilter(function(options) {
+                if (!lastRejectionReason) return;
+                var method = String(options.type || options.method || 'GET').toUpperCase();
+                if (method !== 'POST' || !rejectionUrlPattern.test(String(options.url || ''))) return;
+
+                var reason = lastRejectionReason;
+                lastRejectionReason = '';
+
+                if (typeof FormData !== 'undefined' && options.data instanceof FormData) {
+                    if (!options.data.has('alasan')) options.data.append('alasan', reason);
+                    if (!options.data.has('alasan_penolakan')) options.data.append('alasan_penolakan', reason);
+                } else if (typeof options.data === 'string') {
+                    var encoded = encodeURIComponent(reason);
+                    if (options.data.indexOf('alasan=') === -1) {
+                        options.data += (options.data ? '&' : '') + 'alasan=' + encoded;
+                    }
+                    if (options.data.indexOf('alasan_penolakan=') === -1) {
+                        options.data += (options.data ? '&' : '') + 'alasan_penolakan=' + encoded;
+                    }
+                } else {
+                    var encodedVal = encodeURIComponent(reason);
+                    options.data = 'alasan=' + encodedVal + '&alasan_penolakan=' + encodedVal;
+                }
+            });
+        }
+    })();
 </script>

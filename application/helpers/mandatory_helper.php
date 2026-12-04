@@ -75,6 +75,12 @@ function decrypt($param)
 function addlog($aksi = '', $ket = '')
 {
 	$CI = get_instance();
+	if (!empty($GLOBALS['_approval_rejection_reason_active'])) {
+		$alasanLog = (string)$GLOBALS['_approval_rejection_reason_active'];
+		if (stripos((string)$ket, $alasanLog) === false) {
+			$ket = rtrim((string)$ket) . ' (Alasan: ' . $alasanLog . ')';
+		}
+	}
 	$log['jenis_aksi']  = $aksi;
 	$log['keterangan']  = $ket;
 	// $log['pengguna_id'] = isAdmin() || isAdminCluster() ? decrypt($CI->session->userdata('pengguna_id')) : null;
@@ -1564,10 +1570,312 @@ if (!function_exists('renderApprovalTimelineBar')) {
 					. '</div>';
 			}
 
+			if (!empty($st['alasan_penolakan'])) {
+				$html .= '<div class="att-reject-reason" style="margin-top:6px; font-size:11px; background:#fef2f2; border:1px solid #fecaca; border-radius:6px; padding:5px 8px; color:#991b1b; line-height:1.4; white-space:pre-wrap;">'
+					. '<i class="fas fa-comment-slash mr-1"></i><strong>Alasan Penolakan:</strong> ' . htmlspecialchars($st['alasan_penolakan'])
+					. '</div>';
+			}
+
 			$html .= '</div>';
 		}
 
 		$html .= '</div></div></div>';
 		return $html;
+	}
+}
+
+if (!function_exists('ensureApprovalPenolakanTable')) {
+	function ensureApprovalPenolakanTable($CI = null)
+	{
+		static $checked = false;
+		if ($checked) {
+			return true;
+		}
+		$checked = true;
+		if (!$CI) {
+			$CI = get_instance();
+		}
+		if (!$CI || !isset($CI->db)) {
+			return false;
+		}
+		$origDebug = $CI->db->db_debug;
+		$CI->db->db_debug = FALSE;
+		if (!$CI->db->table_exists('approval_penolakan')) {
+			@$CI->db->query("CREATE TABLE IF NOT EXISTS `approval_penolakan` (
+				`id` INT(11) NOT NULL AUTO_INCREMENT,
+				`controller` VARCHAR(100) NOT NULL,
+				`jenis` VARCHAR(100) NOT NULL DEFAULT '',
+				`ref_id` VARCHAR(100) NOT NULL DEFAULT '',
+				`level_ttd` VARCHAR(50) NOT NULL DEFAULT '',
+				`page_path` VARCHAR(255) NOT NULL DEFAULT '',
+				`alasan_penolakan` TEXT NOT NULL,
+				`rejected_by` INT(11) NULL DEFAULT NULL,
+				`rejected_by_name` VARCHAR(150) NULL DEFAULT NULL,
+				`created_at` DATETIME NOT NULL,
+				PRIMARY KEY (`id`),
+				KEY `idx_ctrl_ref` (`controller`, `ref_id`),
+				KEY `idx_page_path` (`page_path`)
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+		}
+		$CI->db->db_debug = $origDebug;
+		return true;
+	}
+}
+
+if (!function_exists('getPostedRejectionReason')) {
+	function getPostedRejectionReason()
+	{
+		$CI = get_instance();
+		if (!$CI || !isset($CI->input)) {
+			return '';
+		}
+		$alasan = $CI->input->post('alasan_penolakan', TRUE);
+		if ($alasan === null || trim((string)$alasan) === '') {
+			$alasan = $CI->input->post('alasan', TRUE);
+		}
+		return trim((string)$alasan);
+	}
+}
+
+if (!function_exists('normalizeRejectionPagePath')) {
+	function normalizeRejectionPagePath($urlOrPath)
+	{
+		$raw = trim((string)$urlOrPath);
+		if ($raw === '') {
+			return '';
+		}
+		$path = parse_url($raw, PHP_URL_PATH);
+		if ($path === false || $path === null) {
+			$path = $raw;
+		}
+		$basePath = parse_url(base_url(), PHP_URL_PATH);
+		if (!empty($basePath) && $basePath !== '/' && strpos($path, $basePath) === 0) {
+			$path = substr($path, strlen($basePath));
+		}
+		$path = trim($path, '/');
+		if (strpos($path, 'index.php/') === 0) {
+			$path = substr($path, 10);
+		}
+		return strtolower(trim($path, '/'));
+	}
+}
+
+if (!function_exists('handleUniversalApprovalRejection')) {
+	function handleUniversalApprovalRejection()
+	{
+		static $handled = false;
+		if ($handled) {
+			return;
+		}
+		if (is_cli() || strtoupper(isset($_SERVER['REQUEST_METHOD']) ? $_SERVER['REQUEST_METHOD'] : '') !== 'POST') {
+			return;
+		}
+		$CI = get_instance();
+		if (!$CI || !isset($CI->router) || !isset($CI->uri)) {
+			return;
+		}
+		$ctrl   = strtolower((string)$CI->router->fetch_class());
+		$method = strtolower((string)$CI->router->fetch_method());
+
+		$isRejectionRoute = false;
+		if ($method === 'ttd_tolak') {
+			$isRejectionRoute = true;
+		} elseif ($ctrl === 'surat' && $method === 'ttd_update' && (string)$CI->uri->segment(4) === '2') {
+			$isRejectionRoute = true;
+		} elseif ($ctrl === 'visilab' && $method === 'ttd_approval' && (string)$CI->uri->segment(3) === '2') {
+			$isRejectionRoute = true;
+		} elseif ($ctrl === 'fpp' && ($method === 'update_tolak' || $method === 'updatecro3')) {
+			$isRejectionRoute = true;
+		} elseif ($ctrl === 'training' && $method === 'updatetolak') {
+			$isRejectionRoute = true;
+		}
+
+		if (!$isRejectionRoute) {
+			return;
+		}
+		$handled = true;
+
+		$alasan = getPostedRejectionReason();
+		if ($alasan === '') {
+			ajaxReturnDie('error', 'Catatan alasan penolakan wajib diisi!', FALSE);
+			return;
+		}
+
+		$GLOBALS['_approval_rejection_reason_active'] = $alasan;
+
+		// Ekstrak ref_id dari POST atau URI segment
+		$refId = '';
+		foreach (array('id', 'id_fpp', 'id_po', 'id_approval', 'id_ba', 'id_sp') as $k) {
+			$v = $CI->input->post($k, TRUE);
+			if ($v !== null && trim((string)$v) !== '') {
+				$refId = trim((string)$v);
+				break;
+			}
+		}
+		if ($refId === '' && ($method === 'updatecro3' || $method === 'updatetolak')) {
+			$refId = trim((string)$CI->uri->segment(3));
+		}
+
+		// Ekstrak level_ttd dan jenis dari URI segment
+		$levelTtd = '';
+		$jenis    = '';
+		for ($i = 3; $i <= 6; $i++) {
+			$seg = strtolower(trim((string)$CI->uri->segment($i)));
+			if ($seg === '') {
+				continue;
+			}
+			if (strpos($seg, 'ttd_') === 0) {
+				$levelTtd = $seg;
+			} elseif ($i === 3 && !is_numeric($seg) && $seg !== '2') {
+				$jenis = $seg;
+			}
+		}
+
+		$pagePath = normalizeRejectionPagePath(isset($_SERVER['HTTP_REFERER']) ? $_SERVER['HTTP_REFERER'] : '');
+		if ($refId === '' && $pagePath !== '') {
+			$parts = explode('/', $pagePath);
+			$lastPart = end($parts);
+			if ($lastPart !== false && $lastPart !== '') {
+				$refId = $lastPart;
+			}
+		}
+
+		$uid = function_exists('sessPenggunaId') ? sessPenggunaId() : null;
+		$uidInt = (is_numeric($uid) && (int)$uid > 0) ? (int)$uid : null;
+		$userName = '';
+		if ($uidInt !== null && isset($CI->db)) {
+			$origDebug = $CI->db->db_debug;
+			$CI->db->db_debug = FALSE;
+			$uRow = @$CI->db->select('nama')->from('pengguna')->where('pengguna_id', $uidInt)->limit(1)->get()->row();
+			if ($uRow && !empty($uRow->nama)) {
+				$userName = $uRow->nama;
+			}
+			$CI->db->db_debug = $origDebug;
+		}
+
+		if (ensureApprovalPenolakanTable($CI)) {
+			$origDebug = $CI->db->db_debug;
+			$CI->db->db_debug = FALSE;
+			@$CI->db->insert('approval_penolakan', array(
+				'controller'       => substr($ctrl, 0, 100),
+				'jenis'            => substr($jenis, 0, 100),
+				'ref_id'           => substr($refId, 0, 100),
+				'level_ttd'        => substr($levelTtd, 0, 50),
+				'page_path'        => substr($pagePath, 0, 255),
+				'alasan_penolakan' => $alasan,
+				'rejected_by'      => $uidInt,
+				'rejected_by_name' => $userName !== '' ? substr($userName, 0, 150) : null,
+				'created_at'       => date('Y-m-d H:i:s')
+			));
+			$CI->db->db_debug = $origDebug;
+		}
+	}
+}
+
+if (!function_exists('getApprovalRejections')) {
+	function getApprovalRejections($controller = '', $refId = '', $pagePath = '')
+	{
+		$CI = get_instance();
+		if (!$CI || !isset($CI->db)) {
+			return array();
+		}
+		ensureApprovalPenolakanTable($CI);
+
+		$origDebug = $CI->db->db_debug;
+		$CI->db->db_debug = FALSE;
+		if (!$CI->db->table_exists('approval_penolakan')) {
+			$CI->db->db_debug = $origDebug;
+			return array();
+		}
+
+		$CI->db->from('approval_penolakan');
+		$CI->db->group_start();
+		$hasCond = false;
+		if ($pagePath !== '') {
+			$CI->db->where('page_path', normalizeRejectionPagePath($pagePath));
+			$hasCond = true;
+		}
+		if ($controller !== '' && $refId !== '') {
+			if ($hasCond) {
+				$CI->db->or_group_start();
+			}
+			$CI->db->where('controller', strtolower((string)$controller));
+			$CI->db->where('ref_id', (string)$refId);
+			if ($hasCond) {
+				$CI->db->group_end();
+			}
+			$hasCond = true;
+		}
+		$CI->db->group_end();
+
+		if (!$hasCond) {
+			$CI->db->reset_query();
+			$CI->db->db_debug = $origDebug;
+			return array();
+		}
+
+		$CI->db->order_by('id', 'DESC');
+		$res = @$CI->db->get();
+		$rows = ($res && is_object($res)) ? $res->result() : array();
+		$CI->db->db_debug = $origDebug;
+		return $rows;
+	}
+}
+
+if (!function_exists('renderApprovalRejectionBanner')) {
+	function renderApprovalRejectionBanner($rejections, $title = 'Catatan Alasan Penolakan Approval')
+	{
+		if (empty($rejections)) {
+			return '';
+		}
+		$latest = is_array($rejections) ? $rejections[0] : $rejections;
+		$reason = isset($latest->alasan_penolakan) ? trim((string)$latest->alasan_penolakan) : '';
+		if ($reason === '') {
+			return '';
+		}
+		$byName = !empty($latest->rejected_by_name) ? $latest->rejected_by_name : '';
+		$atStr  = !empty($latest->created_at) ? date('d/m/Y H:i', strtotime($latest->created_at)) . ' WIB' : '';
+		$metaParts = array();
+		if ($byName !== '') {
+			$metaParts[] = 'Ditolak oleh <strong>' . htmlspecialchars($byName) . '</strong>';
+		}
+		if ($atStr !== '') {
+			$metaParts[] = $atStr;
+		}
+		$metaHtml = !empty($metaParts) ? '<div style="font-size:12px; color:#991b1b; margin-bottom:6px;">' . implode(' &bull; ', $metaParts) . '</div>' : '';
+
+		return '<div class="alert alert-danger mt-2 mb-3" style="border-left: 5px solid #dc3545; background-color: #fff5f5; color: #721c24; border-radius: 8px;">'
+			. '<h5 style="margin-top: 0; margin-bottom: 4px; font-weight: bold; color: #991b1b;"><i class="fas fa-exclamation-triangle mr-2"></i> ' . htmlspecialchars($title) . '</h5>'
+			. $metaHtml
+			. '<p class="mb-1"><strong>Alasan Penolakan:</strong></p>'
+			. '<p class="mb-0" style="font-size: 14px; white-space: pre-wrap;">' . htmlspecialchars($reason) . '</p>'
+			. '</div>';
+	}
+}
+
+if (!function_exists('renderApprovalRejectionBannerForCurrentPage')) {
+	function renderApprovalRejectionBannerForCurrentPage($pageName = '')
+	{
+		// Skip halaman yang sudah menampilkan banner alasan penolakan secara khusus
+		$skipPages = array(
+			'purchase_order/v_detail_po',
+			'forwarder/v_detail_forwarder'
+		);
+		if (in_array((string)$pageName, $skipPages, true)) {
+			return '';
+		}
+		$CI = get_instance();
+		if (!$CI || !isset($CI->uri)) {
+			return '';
+		}
+		$currentPath = normalizeRejectionPagePath($CI->uri->uri_string());
+		if ($currentPath === '' || strpos($currentPath, 'detail') === false) {
+			return '';
+		}
+		$rows = getApprovalRejections('', '', $currentPath);
+		if (empty($rows)) {
+			return '';
+		}
+		return '<div class="container-fluid px-0">' . renderApprovalRejectionBanner($rows) . '</div>';
 	}
 }

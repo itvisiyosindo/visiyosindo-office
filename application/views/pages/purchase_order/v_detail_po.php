@@ -67,46 +67,60 @@
 		$stCor = ($poRow->ttd_3 == '1') ? 'approved' : (($poRow->ttd_3 == '2') ? 'rejected' : (($poRow->ttd_2 == '1') ? 'pending' : 'waiting_prev'));
 		$stDir = ($poRow->ttd_4 == '1') ? 'approved' : (($poRow->ttd_4 == '2') ? 'rejected' : (($poRow->ttd_3 == '1') ? 'pending' : 'waiting_prev'));
 
+		$poRejections = function_exists('getApprovalRejections') ? getApprovalRejections('purchase_order', $poRow->id_po) : array();
+		$rejectByLevel = array();
+		foreach ($poRejections as $rejRow) {
+			if (!empty($rejRow->level_ttd) && !isset($rejectByLevel[$rejRow->level_ttd])) {
+				$rejectByLevel[$rejRow->level_ttd] = $rejRow->alasan_penolakan;
+			}
+		}
+		$fallbackAlasan = !empty($poRow->alasan_penolakan) ? $poRow->alasan_penolakan : (!empty($poRejections[0]->alasan_penolakan) ? $poRejections[0]->alasan_penolakan : null);
+
 		$stagesPurchaseOrder = [
 			[
-				'label'          => '1. TTD General Manager',
-				'approver'       => 'Yolanda Pratiwi',
-				'role'           => 'General Manager',
-				'status'         => $stGm,
-				'timestamp'      => $poRow->ttd_gm_at ?? null,
-				'prev_timestamp' => $baseStart
+				'label'            => '1. TTD General Manager',
+				'approver'         => 'Yolanda Pratiwi',
+				'role'             => 'General Manager',
+				'status'           => $stGm,
+				'timestamp'        => $poRow->ttd_gm_at ?? null,
+				'prev_timestamp'   => $baseStart,
+				'alasan_penolakan' => ($stGm === 'rejected') ? (isset($rejectByLevel['ttd_gm']) ? $rejectByLevel['ttd_gm'] : $fallbackAlasan) : null
 			],
 			[
-				'label'          => '2. TTD PJT & Warehouse',
-				'approver'       => 'Fitri Andriani',
-				'role'           => 'Penanggung Jawab Teknis',
-				'status'         => $stPjt,
-				'timestamp'      => $poRow->ttd_1_at ?? null,
-				'prev_timestamp' => $poRow->ttd_gm_at ?: $baseStart
+				'label'            => '2. TTD PJT & Warehouse',
+				'approver'         => 'Fitri Andriani',
+				'role'             => 'Penanggung Jawab Teknis',
+				'status'           => $stPjt,
+				'timestamp'        => $poRow->ttd_1_at ?? null,
+				'prev_timestamp'   => $poRow->ttd_gm_at ?: $baseStart,
+				'alasan_penolakan' => ($stPjt === 'rejected') ? (isset($rejectByLevel['ttd_1']) ? $rejectByLevel['ttd_1'] : $fallbackAlasan) : null
 			],
 			[
-				'label'          => '3. TTD Head Accounting & Tax',
-				'approver'       => 'Dirangga Madali',
-				'role'           => 'Head of Accounting and Tax',
-				'status'         => $stAcc,
-				'timestamp'      => $poRow->ttd_2_at ?? null,
-				'prev_timestamp' => $poRow->ttd_1_at ?: ($poRow->ttd_gm_at ?: $baseStart)
+				'label'            => '3. TTD Head Accounting & Tax',
+				'approver'         => 'Dirangga Madali',
+				'role'             => 'Head of Accounting and Tax',
+				'status'           => $stAcc,
+				'timestamp'        => $poRow->ttd_2_at ?? null,
+				'prev_timestamp'   => $poRow->ttd_1_at ?: ($poRow->ttd_gm_at ?: $baseStart),
+				'alasan_penolakan' => ($stAcc === 'rejected') ? (isset($rejectByLevel['ttd_2']) ? $rejectByLevel['ttd_2'] : $fallbackAlasan) : null
 			],
 			[
-				'label'          => '4. TTD Director Corp. Planning',
-				'approver'       => 'Meilina Safitri, S.E',
-				'role'           => 'Director of Corporate Planning & Business Management',
-				'status'         => $stCor,
-				'timestamp'      => $poRow->ttd_3_at ?? null,
-				'prev_timestamp' => $poRow->ttd_2_at ?: ($poRow->ttd_1_at ?: ($poRow->ttd_gm_at ?: $baseStart))
+				'label'            => '4. TTD Director Corp. Planning',
+				'approver'         => 'Meilina Safitri, S.E',
+				'role'             => 'Director of Corporate Planning & Business Management',
+				'status'           => $stCor,
+				'timestamp'        => $poRow->ttd_3_at ?? null,
+				'prev_timestamp'   => $poRow->ttd_2_at ?: ($poRow->ttd_1_at ?: ($poRow->ttd_gm_at ?: $baseStart)),
+				'alasan_penolakan' => ($stCor === 'rejected') ? (isset($rejectByLevel['ttd_3']) ? $rejectByLevel['ttd_3'] : $fallbackAlasan) : null
 			],
 			[
-				'label'          => '5. TTD Director',
-				'approver'       => 'Bob Ariyos',
-				'role'           => 'Director',
-				'status'         => $stDir,
-				'timestamp'      => $poRow->ttd_4_at ?? null,
-				'prev_timestamp' => $poRow->ttd_3_at ?: ($poRow->ttd_2_at ?: ($poRow->ttd_1_at ?: ($poRow->ttd_gm_at ?: $baseStart)))
+				'label'            => '5. TTD Director',
+				'approver'         => 'Bob Ariyos',
+				'role'             => 'Director',
+				'status'           => $stDir,
+				'timestamp'        => $poRow->ttd_4_at ?? null,
+				'prev_timestamp'   => $poRow->ttd_3_at ?: ($poRow->ttd_2_at ?: ($poRow->ttd_1_at ?: ($poRow->ttd_gm_at ?: $baseStart))),
+				'alasan_penolakan' => ($stDir === 'rejected') ? (isset($rejectByLevel['ttd_4']) ? $rejectByLevel['ttd_4'] : $fallbackAlasan) : null
 			]
 		];
 
@@ -116,6 +130,15 @@
 			$baseStart,
 			$poRow->pengaju ?? 'Pengaju'
 		);
+
+		$isPoRejected = ($poRow->status == '6' || $stGm === 'rejected' || $stPjt === 'rejected' || $stAcc === 'rejected' || $stCor === 'rejected' || $stDir === 'rejected');
+		if ($isPoRejected && function_exists('renderApprovalRejectionBanner')) {
+			if (!empty($poRejections)) {
+				echo renderApprovalRejectionBanner($poRejections, 'Pengajuan PO Supplier Ditolak');
+			} elseif (!empty($poRow->alasan_penolakan)) {
+				echo renderApprovalRejectionBanner((object) array('alasan_penolakan' => $poRow->alasan_penolakan), 'Pengajuan PO Supplier Ditolak');
+			}
+		}
 	}
 	?>
 	<div class="card-body" style="background-color:#FFFFFF; padding:5%;">

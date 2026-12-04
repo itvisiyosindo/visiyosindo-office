@@ -106,6 +106,62 @@ class Purchase_order extends CI_Controller
         $page_data['pengguna']      = $this->md_pengguna->getById(sessPenggunaId());
         $page_data['list_kota']     = $this->md_prov_kota->getAllKota();
         $page_data['list_supplier'] = $this->md_purchase_order->getSupplier();
+
+        // Pre-fill dari konsolidasi PO Indent (?from_indent=1,2,3)
+        $prefillIndentItems = [];
+        $prefillIndentIds   = [];
+        $fromIndentRaw = trim((string) $this->input->get('from_indent', TRUE));
+        if ($fromIndentRaw !== '' && $this->db->table_exists('po_indent')) {
+          $rawIds = array_values(array_unique(array_filter(array_map('intval', explode(',', $fromIndentRaw)), function ($v) {
+            return $v > 0;
+          })));
+          if (!empty($rawIds)) {
+            $indentRows = $this->db->from('po_indent')
+              ->where_in('id', $rawIds)
+              ->where('status', 0)
+              ->where('is_deleted', 0)
+              ->order_by('nama_barang', 'ASC')
+              ->get()
+              ->result();
+            $grouped = [];
+            foreach ($indentRows as $ir) {
+              $prefillIndentIds[] = (int) $ir->id;
+              $gKey = strtolower(trim((string) $ir->kode_barang)) . '||' . strtolower(trim((string) $ir->nama_barang));
+              if (!isset($grouped[$gKey])) {
+                $grouped[$gKey] = [
+                  'nama_barang' => (string) $ir->nama_barang,
+                  'kode_barang' => (string) ($ir->kode_barang ?: ''),
+                  'supplier'    => (string) ($ir->supplier_rencana ?: ''),
+                  'qty'         => 0,
+                  'notes'       => [],
+                ];
+              }
+              $grouped[$gKey]['qty'] += (int) $ir->qty;
+              if ($grouped[$gKey]['supplier'] === '' && !empty($ir->supplier_rencana)) {
+                $grouped[$gKey]['supplier'] = (string) $ir->supplier_rencana;
+              }
+              $notePart = $ir->nama_customer . ' (' . (int) $ir->qty . ')';
+              if (!empty($ir->no_po_customer)) {
+                $notePart .= ' [PO: ' . $ir->no_po_customer . ']';
+              }
+              $notePart .= ' #' . $ir->kode_indent;
+              $grouped[$gKey]['notes'][] = $notePart;
+            }
+            foreach ($grouped as $g) {
+              $prefillIndentItems[] = [
+                'nama_barang' => $g['nama_barang'],
+                'kode_barang' => $g['kode_barang'],
+                'supplier'    => $g['supplier'],
+                'kebutuhan'   => $g['qty'],
+                'rencana'     => $g['qty'],
+                'detail'      => 'Konsolidasi PO Indent: ' . implode('; ', $g['notes']),
+              ];
+            }
+          }
+        }
+        $page_data['prefill_indent_items'] = $prefillIndentItems;
+        $page_data['prefill_indent_ids']   = $prefillIndentIds;
+
         $page_data['page_name']     = 'purchase_order/v_aju_po';
         $page_data['page_title']    = 'Purchase Order';
         $page_data['page_desc']     = 'Form Pengajuan Purchase Order';
@@ -185,6 +241,24 @@ class Purchase_order extends CI_Controller
         //$dataDetailGc['keterangan']   	= $this->input->post('keterangan['.$x.']', TRUE);
         $dataDetailGc['detail']         = $this->input->post('detail[' . $x . ']', TRUE);
         $this->md_purchase_order->addPOdetail($dataDetailGc);
+      }
+    }
+
+    // Jika berasal dari konsolidasi PO Indent, kunci status PO Indent agar tidak diajukan double
+    $indentIdsRaw = trim((string) $this->input->post('indent_ids', TRUE));
+    if ($indentIdsRaw !== '' && $this->db->table_exists('po_indent')) {
+      $indentIds = array_values(array_unique(array_filter(array_map('intval', explode(',', $indentIdsRaw)), function ($v) {
+        return $v > 0;
+      })));
+      if (!empty($indentIds)) {
+        $this->db->where_in('id', $indentIds)
+          ->where('status', 0)
+          ->where('is_deleted', 0)
+          ->update('po_indent', [
+            'status'           => 1,
+            'id_po_supplier'   => (int) $lastGcId,
+            'kode_po_supplier' => $kodeFpp
+          ]);
       }
     }
 
@@ -287,6 +361,24 @@ class Purchase_order extends CI_Controller
         //$dataDetailGc['keterangan']   	= $this->input->post('keterangan['.$x.']', TRUE);
         $dataDetailGc['detail']         = $this->input->post('detail[' . $x . ']', TRUE);
         $this->md_purchase_order->addPOdetail($dataDetailGc);
+      }
+    }
+
+    // Jika berasal dari konsolidasi PO Indent, kunci status PO Indent agar tidak diajukan double
+    $indentIdsRaw = trim((string) $this->input->post('indent_ids', TRUE));
+    if ($indentIdsRaw !== '' && $this->db->table_exists('po_indent')) {
+      $indentIds = array_values(array_unique(array_filter(array_map('intval', explode(',', $indentIdsRaw)), function ($v) {
+        return $v > 0;
+      })));
+      if (!empty($indentIds)) {
+        $this->db->where_in('id', $indentIds)
+          ->where('status', 0)
+          ->where('is_deleted', 0)
+          ->update('po_indent', [
+            'status'           => 1,
+            'id_po_supplier'   => (int) $lastGcId,
+            'kode_po_supplier' => $kodeFpp
+          ]);
       }
     }
 
@@ -586,6 +678,12 @@ class Purchase_order extends CI_Controller
   {
     grantAccessFor('all');
 
+    $alasan = function_exists('getPostedRejectionReason') ? getPostedRejectionReason() : trim((string)$this->input->post('alasan', TRUE));
+    if ($alasan === '') {
+      ajaxReturnDie('error', 'Catatan alasan penolakan wajib diisi!', FALSE);
+      return;
+    }
+
     if ($param1 == "po") {
       if ($param2 == "ttd_gm") {
 
@@ -593,6 +691,7 @@ class Purchase_order extends CI_Controller
         $id_sp = $this->input->post('id');
         $data['status'] = 6;
         $data['ttd_gm'] = 2;
+        $data['alasan_penolakan'] = $alasan;
         $this->md_purchase_order->updatePO($id_sp, $data);
 
         //send notif wa
@@ -600,18 +699,20 @@ class Purchase_order extends CI_Controller
           'namaSurat'     => 'Permintaan PO Supplier',
           'id'       => $id_sp,
           'idPenolak'     => 33,
-          'namaPenolak'   => '*General Manager*'
+          'namaPenolak'   => '*General Manager*',
+          'alasan'        => $alasan
         ];
         $this->notifWaRejectPb($dataWa);
         /** LOG */
         addLog('Pengajuan Purchase Order Ditolak oleh GM', 'Permintaan Purchase Order Ditolak');
-        ajaxReturnDie('success', 'Data Berhasil Ditambahkan', TRUE);
+        ajaxReturnDie('success', 'Pengajuan Purchase Order berhasil ditolak', TRUE);
       } else if ($param2 == "ttd_1") {
 
 
         $id_sp = $this->input->post('id');
         $data['status'] = 6;
         $data['ttd_1'] = 2;
+        $data['alasan_penolakan'] = $alasan;
         $this->md_purchase_order->updatePO($id_sp, $data);
 
         //send notif wa
@@ -619,17 +720,19 @@ class Purchase_order extends CI_Controller
           'namaSurat'     => 'Permintaan PO Supplier',
           'id'       => $id_sp,
           'idPenolak'     => 769,
-          'namaPenolak'   => '*Penanggung Jawab Teknis*'
+          'namaPenolak'   => '*Penanggung Jawab Teknis*',
+          'alasan'        => $alasan
         ];
         $this->notifWaRejectPb($dataWa);
         /** LOG */
         addLog('Pengajuan Purchase Order Ditolak oleh PJT', 'Permintaan Purchase Order Ditolak');
-        ajaxReturnDie('success', 'Data Berhasil Ditambahkan', TRUE);
+        ajaxReturnDie('success', 'Pengajuan Purchase Order berhasil ditolak', TRUE);
       } elseif ($param2 == "ttd_2") {
 
         $id_sp = $this->input->post('id');
         $data['status'] = 6;
         $data['ttd_2'] = 2;
+        $data['alasan_penolakan'] = $alasan;
         $this->md_purchase_order->updatePO($id_sp, $data);
 
         //send notif wa
@@ -637,18 +740,20 @@ class Purchase_order extends CI_Controller
           'namaSurat'     => 'Permintaan PO Supplier',
           'id'       => $id_sp,
           'idPenolak'     => 107,
-          'namaPenolak'   => '*Head Accounting and Finance*'
+          'namaPenolak'   => '*Head Accounting and Finance*',
+          'alasan'        => $alasan
         ];
         $this->notifWaRejectPb($dataWa);
 
         /** LOG */
         addLog('Pengajuan Purchase Order Ditolak oleh Finance', 'Permintaan Purchase Order Ditolak');
-        ajaxReturnDie('success', 'Data Berhasil Ditambahkan', TRUE);
+        ajaxReturnDie('success', 'Pengajuan Purchase Order berhasil ditolak', TRUE);
       } elseif ($param2 == "ttd_3") {
 
         $id_sp = $this->input->post('id');
         $data['status'] = 6;
         $data['ttd_3'] = 2;
+        $data['alasan_penolakan'] = $alasan;
         $this->md_purchase_order->updatePO($id_sp, $data);
 
         //send notif wa
@@ -656,18 +761,20 @@ class Purchase_order extends CI_Controller
           'namaSurat'     => 'Permintaan PO Supplier',
           'id'       => $id_sp,
           'idPenolak'     => 23,
-          'namaPenolak'   => '*Director of Corporate Planning and Business Management*'
+          'namaPenolak'   => '*Director of Corporate Planning and Business Management*',
+          'alasan'        => $alasan
         ];
         $this->notifWaRejectPb($dataWa);
 
         /** LOG */
         addLog('Pengajuan Purchase Order Ditolak oleh Director Corporate', 'Permintaan Purchase Order Ditolak');
-        ajaxReturnDie('success', 'Data Berhasil Ditambahkan', TRUE);
+        ajaxReturnDie('success', 'Pengajuan Purchase Order berhasil ditolak', TRUE);
       } elseif ($param2 == "ttd_4") {
 
         $id_sp = $this->input->post('id');
         $data['status'] = 6;
         $data['ttd_4'] = 2;
+        $data['alasan_penolakan'] = $alasan;
         $this->md_purchase_order->updatePO($id_sp, $data);
 
         //send notif wa
@@ -675,13 +782,14 @@ class Purchase_order extends CI_Controller
           'namaSurat'     => 'Permintaan PO Supplier',
           'id'       => $id_sp,
           'idPenolak'     => 54,
-          'namaPenolak'   => '*Director*'
+          'namaPenolak'   => '*Director*',
+          'alasan'        => $alasan
         ];
         $this->notifWaRejectPb($dataWa);
 
         /** LOG */
         addLog('Pengajuan Purchase Order Ditolak oleh Director', 'Permintaan Purchase Order Ditolak');
-        ajaxReturnDie('success', 'Data Berhasil Ditambahkan', TRUE);
+        ajaxReturnDie('success', 'Pengajuan Purchase Order berhasil ditolak', TRUE);
       }
     }
   }
@@ -1128,6 +1236,7 @@ class Purchase_order extends CI_Controller
       'perihal'     => 'Supplier: ' . $suplier,
       'namaPenolak'   => $detail['namaPenolak'],
       'noPenolak'   => $nopePenolak,
+      'alasan'      => isset($detail['alasan']) ? $detail['alasan'] : '',
       'link'        => 'purchase_order/show/detail/purchase_order/' . $detail['id']
     ];
     waSuratReject($dataWa);

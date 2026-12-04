@@ -54,6 +54,7 @@
 
 			<section role="main" class="content-body content-body-modern mt-0">
 				<!-- start: page -->
+				<?php if (function_exists('renderApprovalRejectionBannerForCurrentPage')) { echo renderApprovalRejectionBannerForCurrentPage($page_name); } ?>
 				<?php include 'pages/' . $page_name . '.php'; ?>
 				<!-- end: page -->
 			</section>

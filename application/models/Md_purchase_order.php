@@ -203,6 +203,7 @@ class Md_purchase_order extends CI_Model
 						f.ttd_2_at,
 						f.ttd_3_at,
 						f.ttd_4_at,
+						f.alasan_penolakan,
 						p.nama as pengaju,
 						p.short_name as nama_ttd,
 						p.jabatan as jabatan
@@ -326,6 +327,10 @@ class Md_purchase_order extends CI_Model
 				@$this->db->query("ALTER TABLE `purchase_order` ADD COLUMN `{$col}` DATETIME DEFAULT NULL");
 			}
 		}
+		$chkAlasan = @$this->db->query("SHOW COLUMNS FROM `purchase_order` LIKE 'alasan_penolakan'");
+		if ($chkAlasan && $chkAlasan->num_rows() === 0) {
+			@$this->db->query("ALTER TABLE `purchase_order` ADD COLUMN `alasan_penolakan` TEXT NULL DEFAULT NULL");
+		}
 		$this->db->db_debug = $origDebug;
 	}
 
@@ -340,6 +345,22 @@ class Md_purchase_order extends CI_Model
 		}
 		$this->db->where('id', $id);
 		$this->db->update('purchase_order', $data);
+
+		// Jika PO Supplier ditolak (status 6), buka kembali kunci PO Indent agar bisa dikonsolidasi ulang
+		if (isset($data['status']) && (int) $data['status'] === 6 && (int) $id > 0) {
+			$origDebug = $this->db->db_debug;
+			$this->db->db_debug = FALSE;
+			if (@$this->db->table_exists('po_indent')) {
+				@$this->db->where('id_po_supplier', (int) $id)
+					->where('status', 1)
+					->update('po_indent', [
+						'status'           => 0,
+						'id_po_supplier'   => null,
+						'kode_po_supplier' => null
+					]);
+			}
+			$this->db->db_debug = $origDebug;
+		}
 	}
 
 
