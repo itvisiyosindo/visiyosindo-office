@@ -853,7 +853,7 @@ class Task_proyek extends CI_Controller
                                     "%0A- *Target Selesai*: " . date('d-m-Y', strtotime($tgl_deadline)) .
                                     ($nama_jobdesk ? "%0AðŸŽ¯ *Jobdesk Sasaran Mutu*: " . $nama_jobdesk : "") .
                                     ($namaMengetahui ? "%0A- *Mengetahui*: " . $namaMengetahui : "") .
-                                    "%0A%0ASilakan tinjau & klik *ACC* di sistem Office:%0Ahttps://office.visiyosindo.id/task_proyek";
+                                    "%0A%0ASilakan tinjau & klik *ACC* di sistem Office:%0Ahttps://office.visiyosindo.id/task_proyek?task=" . (int)$id_task;
                                 @sendWa([
                                     'devId'    => hostWa('2'),
                                     'penerima' => $noHpHrd,
@@ -872,7 +872,7 @@ class Task_proyek extends CI_Controller
                                 $pesanKaryawan = "[BERHASIL DIAJUKAN] *PENGAJUAN TASK MANDIRI*" .
                                     "%0A%0AHalo *" . $namaPembuat . "*," .
                                     "%0APengajuan task Anda (*" . $kode_task . " - " . $judul . "*) telah berhasil masuk ke sistem dan saat ini *Menunggu Persetujuan (ACC) HRD*." .
-                                    "%0A%0AAnda akan menerima notifikasi kembali setelah disetujui (ACC) oleh HRD untuk dapat mulai mengerjakan.%0Ahttps://office.visiyosindo.id/task_proyek";
+                                    "%0A%0AAnda akan menerima notifikasi kembali setelah disetujui (ACC) oleh HRD untuk dapat mulai mengerjakan.%0Ahttps://office.visiyosindo.id/task_proyek?task=" . (int)$id_task;
                                 @sendWa([
                                     'devId'    => hostWa('2'),
                                     'penerima' => $noHpPembuat,
@@ -899,7 +899,7 @@ class Task_proyek extends CI_Controller
                                     "%0A- *Prioritas*: " . $prioritas .
                                     "%0A- *Deadline*: " . date('d-m-Y', strtotime($tgl_deadline)) .
                                     ($namaMengetahui ? "%0A- *Mengetahui*: " . $namaMengetahui : "") .
-                                    "%0A%0ASilakan buka menu *Task & Proyek Kerja* di https://office.visiyosindo.id/task_proyek untuk mulai mengerjakan.";
+                                    "%0A%0ASilakan buka menu *Task & Proyek Kerja* di https://office.visiyosindo.id/task_proyek?task=" . (int)$id_task . " untuk mulai mengerjakan.";
                                 @sendWa([
                                     'devId'    => hostWa('2'),
                                     'penerima' => $noHp,
@@ -921,7 +921,7 @@ class Task_proyek extends CI_Controller
                                         "%0A- *Proyek*: " . ($nama_proyek ?: 'Umum') .
                                         "%0A- *Prioritas*: " . $prioritas .
                                         "%0A- *Deadline*: " . date('d-m-Y', strtotime($tgl_deadline)) .
-                                        "%0A%0APemantauan tugas: https://office.visiyosindo.id/task_proyek";
+                                        "%0A%0APemantauan tugas: https://office.visiyosindo.id/task_proyek?task=" . (int)$id_task;
                                     @sendWa([
                                         'devId'    => hostWa('2'),
                                         'penerima' => $noHpMengetahui,
@@ -1305,7 +1305,7 @@ class Task_proyek extends CI_Controller
                         "%0A- *Keterangan*: " . $autoUlasan .
                         "%0A- *Hasil*: " . $catatan_bawahan .
                         ($bukti_selesai ? "%0A- *Bukti*: " . $bukti_selesai : "") .
-                        "%0A%0AMonitoring tugas di https://office.visiyosindo.id/task_proyek";
+                        "%0A%0AMonitoring tugas di https://office.visiyosindo.id/task_proyek?task=" . (int)$task->id_task;
                     $sentHps = [];
                     foreach ($notifList as $rec) {
                         $hp = (!empty($rec->no_hp)) ? $rec->no_hp : ((!empty($rec->nohp)) ? $rec->nohp : '');
@@ -1331,7 +1331,7 @@ class Task_proyek extends CI_Controller
                         "%0A- *Judul*: " . $task->judul .
                         "%0A- *Hasil*: " . $catatan_bawahan .
                         ($bukti_selesai ? "%0A- *Bukti*: " . $bukti_selesai : "") .
-                        "%0A%0ASilakan berikan *Penilaian Rating Bintang (1-5 ⭐)* di https://office.visiyosindo.id/task_proyek";
+                        "%0A%0ASilakan berikan *Penilaian Rating Bintang (1-5 ⭐)* di https://office.visiyosindo.id/task_proyek?task=" . (int)$task->id_task;
                     @sendWa([
                         'devId'    => hostWa('2'),
                         'penerima' => $noHpAtasan,
@@ -1485,7 +1485,7 @@ class Task_proyek extends CI_Controller
                         "%0A%0A- *Catatan Revisi*: " . $catatanFinal .
                         "%0A- *Deadline Revisi*: " . $newDeadlineFmt .
                         "%0A- *Ketentuan Rating*: Maksimal Bintang 4 (⭐ 4/5)" .
-                        "%0A%0ASilakan perbaiki dan submit kembali di https://office.visiyosindo.id/task_proyek";
+                        "%0A%0ASilakan perbaiki dan submit kembali di https://office.visiyosindo.id/task_proyek?task=" . (int)$task->id_task;
                     @sendWa([
                         'devId'    => hostWa('2'),
                         'penerima' => $noHp,
@@ -1844,7 +1844,7 @@ class Task_proyek extends CI_Controller
                     "%0A- *Proyek*: " . ($task->nama_proyek ?: 'Umum') .
                     "%0A- *Prioritas*: " . $task->prioritas .
                     "%0A- *Deadline*: " . (!empty($task->tgl_deadline) ? date('d-m-Y', strtotime($task->tgl_deadline)) : '-') .
-                    "%0A%0AAnda sekarang dapat mulai mencentang checklist & memperbarui progres pekerjaan di https://office.visiyosindo.id/task_proyek";
+                    "%0A%0AAnda sekarang dapat mulai mencentang checklist & memperbarui progres pekerjaan di https://office.visiyosindo.id/task_proyek?task=" . (int)$task->id_task;
                 @sendWa([
                     'devId'    => hostWa('2'),
                     'penerima' => $noHpKaryawan,
@@ -1870,7 +1870,7 @@ class Task_proyek extends CI_Controller
                         "%0A- *Prioritas*: " . $task->prioritas .
                         "%0A- *Deadline*: " . (!empty($task->tgl_deadline) ? date('d-m-Y', strtotime($task->tgl_deadline)) : '-') .
                         "%0A- *Status*: Disetujui HRD (" . $namaHrd . ")" .
-                        "%0A%0ADapat dipantau di https://office.visiyosindo.id/task_proyek";
+                        "%0A%0ADapat dipantau di https://office.visiyosindo.id/task_proyek?task=" . (int)$task->id_task;
                     @sendWa([
                         'devId'    => hostWa('2'),
                         'penerima' => $noHpMengetahui,
@@ -2062,7 +2062,7 @@ class Task_proyek extends CI_Controller
             "%0A- *Prioritas*: " . $task->prioritas .
             "%0A- *Deadline*: " . $deadlineStr .
             "%0A- *Status*: " . $stLabel .
-            "%0A%0ADapat dipantau di https://office.visiyosindo.id/task_proyek" .
+            "%0A%0ADapat dipantau di https://office.visiyosindo.id/task_proyek?task=" . (int)$task->id_task .
             "%0A_Sistem Office PT Visi Yosindo Medikal_";
 
         $waStatus = 'Nomor HP tidak ditemukan';

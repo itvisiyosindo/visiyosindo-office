@@ -4968,9 +4968,8 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     // Buka Modal Detail Task
-    $(document).on('click', '.btn-detail-task', function() {
-        var idTask = $(this).data('id');
-        var focusTarget = $(this).data('focus') || 'progres';
+    function openTaskDetailModal(idTask, focusTarget) {
+        focusTarget = focusTarget || 'progres';
 
         $.ajax({
             url: baseUrl + 'task_proyek/get_detail',
@@ -5310,12 +5309,16 @@ document.addEventListener('DOMContentLoaded', function() {
                 setTimeout(function() {
                     if (focusTarget === 'submit' && $('#panelBawahanSubmit').is(':visible')) {
                         $('#sub_catatan_bawahan').trigger('focus');
-                    } else if (focusTarget === 'review' && $('#panelAtasanReview').is(':visible')) {
+                    } else if ((focusTarget === 'review' || focusTarget === 'auto') && $('#panelAtasanReview').is(':visible')) {
                         $('#rev_ulasan_atasan').trigger('focus');
                     }
                 }, 400);
             }
         });
+    }
+
+    $(document).on('click', '.btn-detail-task', function() {
+        openTaskDetailModal($(this).data('id'), $(this).data('focus') || 'progres');
     });
 
     // Helper pembuat baris checklist interaktif milik Penerima Task
@@ -5949,5 +5952,19 @@ document.addEventListener('DOMContentLoaded', function() {
             }, 380);
         }
     });
+    // Auto-buka detail task dari deep link notifikasi WA (?task=ID)
+    try {
+        var urlParams = new URLSearchParams(window.location.search);
+        var deepTaskId = parseInt(urlParams.get('task'), 10);
+        if (deepTaskId > 0) {
+            openTaskDetailModal(deepTaskId, 'auto');
+            if (window.history && window.history.replaceState) {
+                urlParams.delete('task');
+                var cleanQuery = urlParams.toString();
+                var cleanUrl = window.location.pathname + (cleanQuery ? '?' + cleanQuery : '') + window.location.hash;
+                window.history.replaceState({}, document.title, cleanUrl);
+            }
+        }
+    } catch (e) {}
 });
 </script>
