@@ -186,10 +186,10 @@
 				[0, 'desc']
 			],
 			ajax: {
-				url: 'surat_part_two/pagination/permintaan_ba',
+				url: '<?= base_url("surat_part_two/pagination/permintaan_ba") ?>',
 				type: 'POST',
 				data: function(e) {
-					e.csrf_token = token;
+					e.csrf_token = (typeof token !== 'undefined') ? token : '';
 				}
 			},
 			columnDefs: [{

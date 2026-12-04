@@ -285,7 +285,7 @@
                                         icon: 'success',
                                         confirmButtonText: 'OK'
                                     }).then(function() {
-                                        window.location.href = '<?= base_url("surat_part_two/show/list/berita_acara") ?>';
+                                        window.location.href = '<?= base_url("surat_part_two/show/permintaan/ba") ?>';
                                     });
                                 } else {
                                     $btn.prop('disabled', false).html('<i class="fas fa-check"></i> Ajukan');
@@ -318,7 +318,7 @@
                                             icon: 'success',
                                             confirmButtonText: 'OK'
                                         }).then(function() {
-                                            window.location.href = '<?= base_url("surat_part_two/show/list/berita_acara") ?>';
+                                            window.location.href = '<?= base_url("surat_part_two/show/permintaan/ba") ?>';
                                         });
                                         return;
                                     }
@@ -353,7 +353,7 @@
                                     confirmButtonText: 'Buka Daftar Berita Acara'
                                 }).then(function(result) {
                                     if (result.value) {
-                                        window.location.href = '<?= base_url("surat_part_two/show/list/berita_acara") ?>';
+                                        window.location.href = '<?= base_url("surat_part_two/show/permintaan/ba") ?>';
                                     }
                                 });
                             }

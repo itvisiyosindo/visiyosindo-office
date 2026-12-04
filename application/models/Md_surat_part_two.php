@@ -471,9 +471,9 @@ class Md_surat_part_two extends CI_Model
 						p3.jabatan as jabatan_disetujui
 						')
 			->from('surat_berita_acara f')
-			->join('pengguna p', 'f.id_pengaju=p.pengguna_id')
-			->join('pengguna p2', 'f.id_diketahui=p2.pengguna_id')
-			->join('pengguna p3', 'f.id_disetujui=p3.pengguna_id')
+			->join('pengguna p', 'f.id_pengaju=p.pengguna_id', 'left')
+			->join('pengguna p2', 'f.id_diketahui=p2.pengguna_id', 'left')
+			->join('pengguna p3', 'f.id_disetujui=p3.pengguna_id', 'left')
 			->where('f.status != 5')
 			->generate();
 	}
@@ -504,9 +504,9 @@ class Md_surat_part_two extends CI_Model
 						p3.jabatan as jabatan_disetujui
 						')
 			->from('surat_berita_acara f')
-			->join('pengguna p', 'f.id_pengaju=p.pengguna_id')
-			->join('pengguna p2', 'f.id_diketahui=p2.pengguna_id')
-			->join('pengguna p3', 'f.id_disetujui=p3.pengguna_id')
+			->join('pengguna p', 'f.id_pengaju=p.pengguna_id', 'left')
+			->join('pengguna p2', 'f.id_diketahui=p2.pengguna_id', 'left')
+			->join('pengguna p3', 'f.id_disetujui=p3.pengguna_id', 'left')
 			->where('f.status != 5')
 			->where('f.id_pengaju', $id)
 			->generate();
@@ -540,9 +540,9 @@ class Md_surat_part_two extends CI_Model
 						p3.jabatan as jabatan_disetujui
 						')
 			->from('surat_berita_acara f')
-			->join('pengguna p', 'f.id_pengaju=p.pengguna_id')
-			->join('pengguna p2', 'f.id_diketahui=p2.pengguna_id')
-			->join('pengguna p3', 'f.id_disetujui=p3.pengguna_id')
+			->join('pengguna p', 'f.id_pengaju=p.pengguna_id', 'left')
+			->join('pengguna p2', 'f.id_diketahui=p2.pengguna_id', 'left')
+			->join('pengguna p3', 'f.id_disetujui=p3.pengguna_id', 'left')
 			->where('f.status != 5')
 			->where('(f.id_disetujui = ' . $id . ' OR f.id_diketahui = ' . $id . ')')
 			->generate();
@@ -576,9 +576,9 @@ class Md_surat_part_two extends CI_Model
 						p3.jabatan as jabatan_disetujui
 						')
 			->from('surat_berita_acara f')
-			->join('pengguna p', 'f.id_pengaju=p.pengguna_id')
-			->join('pengguna p2', 'f.id_diketahui=p2.pengguna_id')
-			->join('pengguna p3', 'f.id_disetujui=p3.pengguna_id')
+			->join('pengguna p', 'f.id_pengaju=p.pengguna_id', 'left')
+			->join('pengguna p2', 'f.id_diketahui=p2.pengguna_id', 'left')
+			->join('pengguna p3', 'f.id_disetujui=p3.pengguna_id', 'left')
 			->where('f.status != 5')
 			->where('f.status_dir = 1')
 			->generate();
@@ -626,9 +626,9 @@ class Md_surat_part_two extends CI_Model
 					p4.jabatan as jabatan_dir
 				')
 			->from('surat_berita_acara f')
-			->join('pengguna p', 'f.id_pengaju=p.pengguna_id')
-			->join('pengguna p2', 'f.id_diketahui=p2.pengguna_id')
-			->join('pengguna p3', 'f.id_disetujui=p3.pengguna_id')
+			->join('pengguna p', 'f.id_pengaju=p.pengguna_id', 'left')
+			->join('pengguna p2', 'f.id_diketahui=p2.pengguna_id', 'left')
+			->join('pengguna p3', 'f.id_disetujui=p3.pengguna_id', 'left')
 			->join('pengguna p4', 'f.id_dir=p4.pengguna_id', 'left')
 			->join('pengguna p5', 'f.id_diketahui2=p5.pengguna_id', 'left')
 			->where('f.id', $id);

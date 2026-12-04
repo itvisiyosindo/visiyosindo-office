@@ -6376,27 +6376,38 @@ if (!function_exists('getWaResendCooldownMapFromRows')) {
 		}
 
 		$CI = &get_instance();
-		_ensureWaResendCooldownTable($CI);
+		$prevDebug = isset($CI->db->db_debug) ? $CI->db->db_debug : TRUE;
+		$CI->db->db_debug = FALSE;
+		try {
+			_ensureWaResendCooldownTable($CI);
 
-		$idList       = array_values($ids);
-		$placeholders = implode(',', array_fill(0, count($idList), '?'));
-		$params       = array_merge([(int)$cooldownSeconds, (string)$suratType], $idList, [(int)$cooldownSeconds]);
+			$idList       = array_values($ids);
+			$placeholders = implode(',', array_fill(0, count($idList), '?'));
+			$params       = array_merge([(int)$cooldownSeconds, (string)$suratType], $idList, [(int)$cooldownSeconds]);
 
-		$sql = "SELECT surat_id, GREATEST(0, ? - TIMESTAMPDIFF(SECOND, last_sent_at, NOW())) AS remaining
-				FROM wa_resend_cooldown
-				WHERE surat_type = ?
-				  AND surat_id IN ($placeholders)
-				  AND TIMESTAMPDIFF(SECOND, last_sent_at, NOW()) < ?";
-		$query = $CI->db->query($sql, $params);
-
-		$map = [];
-		foreach ($query->result() as $r) {
-			$rem = (int)$r->remaining;
-			if ($rem > 0) {
-				$map[(int)$r->surat_id] = $rem;
+			$sql = "SELECT surat_id, GREATEST(0, ? - TIMESTAMPDIFF(SECOND, last_sent_at, NOW())) AS remaining
+					FROM wa_resend_cooldown
+					WHERE surat_type = ?
+					  AND surat_id IN ($placeholders)
+					  AND TIMESTAMPDIFF(SECOND, last_sent_at, NOW()) < ?";
+			$query = $CI->db->query($sql, $params);
+			$CI->db->db_debug = $prevDebug;
+			if (!$query) {
+				return [];
 			}
+
+			$map = [];
+			foreach ($query->result() as $r) {
+				$rem = (int)$r->remaining;
+				if ($rem > 0) {
+					$map[(int)$r->surat_id] = $rem;
+				}
+			}
+			return $map;
+		} catch (\Throwable $e) {
+			$CI->db->db_debug = $prevDebug;
+			return [];
 		}
-		return $map;
 	}
 }
 

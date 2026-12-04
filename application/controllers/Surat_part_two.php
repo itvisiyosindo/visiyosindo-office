@@ -3171,7 +3171,7 @@ class Surat_part_two extends CI_Controller
         $dt     = $this->md_surat_part_two->getBAbySet(sessPenggunaId());
       }
       $cooldownMap = getWaResendCooldownMapFromRows('ba', $dt['data'], 'idGc', 3600);
-      $start = $this->input->post('start');
+      $start = (int)$this->input->post('start');
       $data  = array();
       foreach ($dt['data'] as $row) {
 
@@ -3181,16 +3181,16 @@ class Surat_part_two extends CI_Controller
         if ($row->status == "0") {
           $stat_surat = '<span class="badge-status-modern status-baru"><i class="fas fa-clock"></i> Baru Diajukan</span>';
         } else if ($row->status == "1") {
-          $stat_surat = '<span class="badge-status-modern status-acc"><i class="fas fa-user-check"></i> Mengetahui: ' . htmlspecialchars($row->nama_diketahui) . '</span>';
+          $stat_surat = '<span class="badge-status-modern status-acc"><i class="fas fa-user-check"></i> Mengetahui: ' . htmlspecialchars((string)($row->nama_diketahui ?? '-'), ENT_QUOTES, 'UTF-8') . '</span>';
         } else if ($row->status == "2") {
-          $stat_surat = '<span class="badge-status-modern status-acc"><i class="fas fa-check-double"></i> Menyetujui: ' . htmlspecialchars($row->nama_disetujui) . '</span>';
+          $stat_surat = '<span class="badge-status-modern status-acc"><i class="fas fa-check-double"></i> Menyetujui: ' . htmlspecialchars((string)($row->nama_disetujui ?? '-'), ENT_QUOTES, 'UTF-8') . '</span>';
         } else if ($row->status == "3") {
           $stat_surat = '<span class="badge-status-modern status-dir"><i class="fas fa-award"></i> Disetujui Director</span>';
         } else {
           $stat_surat = '<span class="badge-status-modern status-reject"><i class="fas fa-times-circle"></i> Ditolak</span>';
         }
 
-        $tgl_aju = date('d-M-Y', strtotime($row->tanggal));
+        $tgl_aju = !empty($row->tanggal) ? date('d-M-Y', strtotime($row->tanggal)) : '-';
 
         if ($row->id_diketahui == "58") {
           $diketahui = GA_USER_NAME;
@@ -3224,8 +3224,8 @@ class Surat_part_two extends CI_Controller
         $th = array();
         $th[] = ++$start;
         $th[] = $kode_ba;
-        $th[] = '<span class="font-weight-bold text-dark">' . $row->pengaju . '</span>';
-        $th[] = '<span class="text-secondary">' . $row->jabatan . '</span>';
+        $th[] = '<span class="font-weight-bold text-dark">' . ($row->pengaju ?? '-') . '</span>';
+        $th[] = '<span class="text-secondary">' . ($row->jabatan ?? '-') . '</span>';
         $th[] = '<span class="text-nowrap font-weight-500">' . $tgl_aju . '</span>';
         $th[] = $diketahui ? $diketahui : '-';
         $th[] = $disetujui ? $disetujui : '-';
@@ -3234,13 +3234,17 @@ class Surat_part_two extends CI_Controller
         $data[] = $th;
       }
       $dt['data'] = $data;
-      echo json_encode($dt);
+      while (ob_get_level() > 0) {
+        @ob_end_clean();
+      }
+      header('Content-Type: application/json; charset=utf-8');
+      echo json_encode($dt, defined('JSON_INVALID_UTF8_SUBSTITUTE') ? JSON_INVALID_UTF8_SUBSTITUTE : 0);
       die;
     } else if ($param == 'permintaan_ba') {
       //$dt    = $this->md_surat_list->getAllMygc(sessPenggunaId());
       $dt     = $this->md_surat_part_two->getBAbyID(sessPenggunaId());
       $cooldownMap = getWaResendCooldownMapFromRows('ba', $dt['data'], 'idGc', 3600);
-      $start = $this->input->post('start');
+      $start = (int)$this->input->post('start');
       $data  = array();
       foreach ($dt['data'] as $row) {
 
@@ -3250,16 +3254,16 @@ class Surat_part_two extends CI_Controller
         if ($row->status == "0") {
           $stat_surat = '<span class="badge-status-modern status-baru"><i class="fas fa-clock"></i> Baru Diajukan</span>';
         } else if ($row->status == "1") {
-          $stat_surat = '<span class="badge-status-modern status-acc"><i class="fas fa-user-check"></i> Mengetahui: ' . htmlspecialchars($row->nama_diketahui) . '</span>';
+          $stat_surat = '<span class="badge-status-modern status-acc"><i class="fas fa-user-check"></i> Mengetahui: ' . htmlspecialchars((string)($row->nama_diketahui ?? '-'), ENT_QUOTES, 'UTF-8') . '</span>';
         } else if ($row->status == "2") {
-          $stat_surat = '<span class="badge-status-modern status-acc"><i class="fas fa-check-double"></i> Menyetujui: ' . htmlspecialchars($row->nama_disetujui) . '</span>';
+          $stat_surat = '<span class="badge-status-modern status-acc"><i class="fas fa-check-double"></i> Menyetujui: ' . htmlspecialchars((string)($row->nama_disetujui ?? '-'), ENT_QUOTES, 'UTF-8') . '</span>';
         } else if ($row->status == "3") {
           $stat_surat = '<span class="badge-status-modern status-dir"><i class="fas fa-award"></i> Disetujui Director</span>';
         } else {
           $stat_surat = '<span class="badge-status-modern status-reject"><i class="fas fa-times-circle"></i> Ditolak</span>';
         }
 
-        $tgl_aju = date('d-M-Y', strtotime($row->tanggal));
+        $tgl_aju = !empty($row->tanggal) ? date('d-M-Y', strtotime($row->tanggal)) : '-';
 
         if ($row->id_diketahui == 58) {
           $diketahui = GA_USER_NAME;
@@ -3291,8 +3295,8 @@ class Surat_part_two extends CI_Controller
         $th = array();
         $th[] = ++$start;
         $th[] = $kode_ba;
-        $th[] = '<span class="font-weight-bold text-dark">' . $row->pengaju . '</span>';
-        $th[] = '<span class="text-secondary">' . $row->jabatan . '</span>';
+        $th[] = '<span class="font-weight-bold text-dark">' . ($row->pengaju ?? '-') . '</span>';
+        $th[] = '<span class="text-secondary">' . ($row->jabatan ?? '-') . '</span>';
         $th[] = '<span class="text-nowrap font-weight-500">' . $tgl_aju . '</span>';
         $th[] = $diketahui ? $diketahui : '-';
         $th[] = $disetujui ? $disetujui : '-';
@@ -3301,7 +3305,11 @@ class Surat_part_two extends CI_Controller
         $data[] = $th;
       }
       $dt['data'] = $data;
-      echo json_encode($dt);
+      while (ob_get_level() > 0) {
+        @ob_end_clean();
+      }
+      header('Content-Type: application/json; charset=utf-8');
+      echo json_encode($dt, defined('JSON_INVALID_UTF8_SUBSTITUTE') ? JSON_INVALID_UTF8_SUBSTITUTE : 0);
       die;
     } else if ($param == 'paklaring') {
       $dt     = $this->md_surat_part_two->getAllPaklaring();
