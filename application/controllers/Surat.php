@@ -1900,6 +1900,7 @@ class Surat extends CI_Controller
 			$data['cara']                  = trim((string) $this->input->post('cara', TRUE));
 			$data['tembusan']              = trim((string) $this->input->post('tembusan', TRUE));
 			$data['tgl_pengajuan']         = $tgl_pengajuan_db;
+			$data['ttd_3']                 = 0;
 
 			$this->md_surat_list->addSurat('surat_peringatan', $data);
 

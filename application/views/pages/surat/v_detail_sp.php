@@ -76,7 +76,8 @@ $has_ttd_penerima_img = ($ttd_penerima_done && file_exists(FCPATH . $ttd_penerim
 $curUser           = (string) sessPenggunaId();
 $is_penandatangan  = ($curUser !== '' && ($curUser === (string) $idTTD || in_array($curUser, array('69', '744'), true)));
 $is_receiver       = ($curUser !== '' && $curUser === (string) $sp->nama);
-$can_hrd_action    = ($is_penandatangan && (string) $sp->ttd_3 === '0');
+$ttd3_pending      = ((string) $sp->ttd_3 !== '1' && (string) $sp->ttd_3 !== '2');
+$can_hrd_action    = ($is_penandatangan && $ttd3_pending);
 $can_receiver_sign = ($is_receiver && (string) $sp->ttd_3 === '1' && !$ttd_penerima_done);
 ?>
 
