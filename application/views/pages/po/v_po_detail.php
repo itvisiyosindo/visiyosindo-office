@@ -9,6 +9,7 @@
                 elseif (($switch ?? '') === 'inventory') $home_dash = 'dashboard_inventory';
                 elseif (($switch ?? '') === 'visilab') $home_dash = 'dashboard_visilab';
                 $is_visilab_flow = !empty($is_proses_visilab) || !empty($po->is_proses_visilab);
+                $is_visilab_tempo = ($is_visilab_flow && empty($requires_payment));
                 $can_stage2 = isset($can_stage2) ? $can_stage2 : ($is_visilab_flow ? !empty($can_admin_visilab) : !empty($can_acc));
                 $can_stage4 = isset($can_stage4) ? $can_stage4 : ($is_visilab_flow ? !empty($can_mgr_visilab) : !empty($can_gm));
                 $finalApproverLabel = $is_visilab_flow ? 'Manager Visilab (Bu Mega)' : 'General Manager (GM)';
@@ -1042,10 +1043,10 @@
                                 <div><b><?= $is_visilab_flow ? 'Cek Adm & Harga:' : 'Cek Harga:' ?></b> <?= htmlspecialchars($po->acc_cek_harga ?: '-') ?></div>
                                 <div><b>Sistem Harga:</b> <?= htmlspecialchars($po->acc_sistem_harga ?: '-') ?></div>
                                 <div><b>Sistem Bayar:</b> <?= htmlspecialchars($po->acc_sistem_pembayaran ?: '-') ?></div>
-                                <?php if (!empty($po->doc_visilab_pi) || $is_visilab_flow || !empty($requires_payment)): ?>
+                                <?php if (!empty($po->doc_visilab_pi) || !empty($requires_payment)): ?>
                                     <div><b>Proforma Invoice (PI):</b> <?= !empty($po->doc_visilab_pi) ? '<a href="' . htmlspecialchars($po->doc_visilab_pi) . '" target="_blank" class="text-info font-weight-bold"><i class="fas fa-file-alt mr-1"></i>Lihat PI</a>' : '<span class="text-muted">Belum terbit</span>' ?></div>
                                 <?php endif; ?>
-                                <?php if ($is_visilab_flow): ?>
+                                <?php if ($is_visilab_flow && (!$is_visilab_tempo || !empty($po->doc_acc_invoice))): ?>
                                     <div><b>Invoice Final:</b> <?= !empty($po->doc_acc_invoice) ? '<a href="' . htmlspecialchars($po->doc_acc_invoice) . '" target="_blank" class="text-primary font-weight-bold"><i class="fas fa-file-invoice mr-1"></i>Lihat Invoice</a>' : '<span class="text-muted">Belum diinput</span>' ?></div>
                                 <?php endif; ?>
                                 <div><b>Syarat Faktur:</b> <?= $hasSyaratFaktur ? '<span class="badge badge-warning text-dark font-weight-bold"><i class="fas fa-exclamation-circle mr-1"></i>WAJIB FAKTUR</span>' : '<span class="text-muted">Bukan Syarat</span>' ?></div>
@@ -1062,7 +1063,7 @@
                                 <?php endif; ?>
                             </div>
 
-                            <?php if (!empty($can_terbit_pi) && !$isPoRejected && !$is_gm_locked && ($is_visilab_flow || !empty($requires_payment))): ?>
+                            <?php if (!empty($can_terbit_pi) && !$isPoRejected && !$is_gm_locked && !empty($requires_payment)): ?>
                                 <button type="button" class="btn btn-xs btn-outline-info btn-block mb-2 font-weight-bold" data-toggle="modal" data-target="#modalPi">
                                     <i class="fas fa-file-alt mr-1"></i> <?= !empty($po->doc_visilab_pi) ? 'Update Proforma Invoice (PI)' : 'Terbitkan PI (Proforma Invoice)' ?>
                                 </button>
@@ -1075,7 +1076,7 @@
                                     </button>
                                 <?php elseif ($po->cro_status === 'sesuai'): ?>
                                     <button type="button" class="btn btn-sm <?= $is_visilab_flow ? 'text-white font-weight-bold' : 'btn-outline-primary' ?> btn-block" <?= $is_visilab_flow ? 'style="background:#7c3aed;"' : '' ?> data-toggle="modal" data-target="#modalAcc">
-                                        <i class="fas <?= $is_visilab_flow ? 'fa-file-invoice' : 'fa-edit' ?> mr-1"></i> <?= $is_visilab_flow ? 'Cek Adm & Invoice (Visilab)' : 'Verifikasi ACC' ?>
+                                        <i class="fas <?= $is_visilab_flow ? ($is_visilab_tempo ? 'fa-check-circle' : 'fa-file-invoice') : 'fa-edit' ?> mr-1"></i> <?= $is_visilab_flow ? ($is_visilab_tempo ? 'Cek Adm & Approval (Visilab)' : 'Cek Adm & Invoice (Visilab)') : 'Verifikasi ACC' ?>
                                     </button>
                                 <?php elseif ($po->cro_status === 'hold_pending'): ?>
                                     <button type="button" class="btn btn-sm btn-info btn-block text-white" disabled title="Menunggu Marketing melengkapi dokumen (Status: HOLD PENDING)">
@@ -1274,6 +1275,8 @@
                             <div class="text-value" style="font-size: 0.85rem;">
                                 <?php if (!empty($po->doc_visilab_pi)): ?>
                                     <a href="<?= htmlspecialchars($po->doc_visilab_pi) ?>" target="_blank" class="badge badge-info px-2 py-1"><i class="fas fa-file-alt mr-1"></i>Lihat PI</a>
+                                <?php elseif (empty($requires_payment)): ?>
+                                    <span class="badge badge-light border text-muted">Belum Perlu (<?= htmlspecialchars($po->sistem_pembayaran ?: 'Tempo') ?>)</span>
                                 <?php else: ?>
                                     <span class="text-muted">Belum Terbit</span>
                                 <?php endif; ?>
@@ -2505,7 +2508,7 @@
                 <div class="modal-header" <?= $is_visilab_flow ? 'style="background:#f5f3ff; border-bottom:1px solid #ddd6fe;"' : '' ?>>
                     <h5 class="modal-title font-weight-bold" <?= $is_visilab_flow ? 'style="color:#5b21b6;"' : '' ?>>
                         <i class="fas <?= $is_visilab_flow ? 'fa-flask' : 'fa-calculator text-primary' ?> mr-2"></i>
-                        <?= $is_visilab_flow ? 'Tahap 2: Admin Visilab (Cek Administrasi & Invoice)' : 'Verifikasi Tahap 2: Approval Accounting' ?>
+                        <?= $is_visilab_flow ? ($is_visilab_tempo ? 'Tahap 2: Admin Visilab (Cek Administrasi & Approval)' : 'Tahap 2: Admin Visilab (Cek Administrasi & Invoice)') : 'Verifikasi Tahap 2: Approval Accounting' ?>
                     </h5>
                     <button type="button" class="close" data-dismiss="modal">&times;</button>
                 </div>
@@ -2546,7 +2549,14 @@
                             <option value="TIDAK" <?= ($po->acc_sistem_pembayaran === 'TIDAK') ? 'selected' : '' ?>>TIDAK SESUAI</option>
                         </select>
                     </div>
-                    <?php if ($is_visilab_flow): ?>
+                    <?php if ($is_visilab_tempo): ?>
+                        <?php $vCustTipeModal = strtolower(trim((string)($visilab_ops['customer_tipe'] ?? ''))); ?>
+                        <div class="alert alert-info py-2 px-3 small mb-3" style="border-left: 4px solid #0284c7; background: #f0f9ff; color: #0369a1;">
+                            <i class="fas fa-info-circle mr-1"></i>
+                            <b>PO <?= htmlspecialchars($po->sistem_pembayaran ?: 'Tempo') ?><?= $vCustTipeModal === 'rsud' ? ' (RSUD / Pemerintah)' : '' ?>:</b>
+                            Belum perlu input PI/Invoice untuk melakukan approval. Invoice dapat dilengkapi nanti di panel <b>4. Dokumen Kelengkapan PO</b>.
+                        </div>
+                    <?php elseif ($is_visilab_flow): ?>
                         <div class="p-3 mb-3 rounded border" style="background: #f5f3ff; border-color: #ddd6fe !important;">
                             <div class="font-weight-bold small mb-2" style="color: #5b21b6;"><i class="fas fa-file-invoice mr-1"></i> Dokumen Invoice (Admin Visilab)</div>
                             <div class="form-group mb-2">
@@ -2601,7 +2611,7 @@
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-dismiss="modal">Tutup</button>
                     <button type="submit" class="btn <?= $is_visilab_flow ? 'text-white' : 'btn-primary' ?> font-weight-bold" <?= $is_visilab_flow ? 'style="background:#7c3aed;"' : '' ?>>
-                        <?= $is_visilab_flow ? 'Simpan Cek Adm & Invoice Visilab' : 'Simpan Verifikasi Accounting' ?>
+                        <?= $is_visilab_flow ? ($is_visilab_tempo ? 'Simpan Cek Adm & Approval Visilab' : 'Simpan Cek Adm & Invoice Visilab') : 'Simpan Verifikasi Accounting' ?>
                     </button>
                 </div>
             </form>
