@@ -235,19 +235,6 @@ class Tiket extends CI_Controller
 
             $this->md_tiket->addUpdateTiket($data1);
 
-            try {
-                $this->load->model('Md_asset_passport');
-                $this->Md_asset_passport->sync_task_from_tiket(
-                    $newTiketId,
-                    $data['id_penerima'],
-                    [],
-                    sessPenggunaId(),
-                    !empty($data['waktu_selesai']) ? $data['waktu_selesai'] : null
-                );
-            } catch (\Throwable $e) {
-                log_message('error', 'Gagal sync task Tiket::add: ' . $e->getMessage());
-            }
-
             $dataTiket = [
                 'idPenerima' => $data['id_penerima'],
                 'kode'      => $data['kode_tiket'],
@@ -535,11 +522,6 @@ class Tiket extends CI_Controller
                     'subject'       => $data['subject']
                 ];
                 $this->sendWaTiketGantiPIC($dataTiket);
-                try {
-                    $this->load->model('Md_asset_passport');
-                    $this->Md_asset_passport->sync_task_from_tiket($id_tiket, $idPenerimaBaru, [], sessPenggunaId());
-                } catch (\Throwable $e) {
-                }
             }
 
             try {
@@ -709,13 +691,6 @@ class Tiket extends CI_Controller
                     ];
                     $this->sendWaTiketMultiPic('support', $dataSupport);
                 }
-            }
-            try {
-                $this->load->model('Md_asset_passport');
-                $picSupportArr = is_array($this->input->post('pic_support', TRUE)) ? $this->input->post('pic_support', TRUE) : [];
-                $this->Md_asset_passport->sync_task_from_tiket($id_tiket, $penerima, $picSupportArr, sessPenggunaId(), $tgl_deadline !== '' ? $tgl_deadline : null);
-            } catch (\Throwable $e) {
-                log_message('error', 'Gagal sync task Tiket::disposTeknisi: ' . $e->getMessage());
             }
             /** LOG */
             addLog('Menambah Tiket', 'Menambah Tiket ' . $kodeTiket);

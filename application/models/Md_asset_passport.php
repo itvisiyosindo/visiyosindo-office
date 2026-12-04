@@ -895,16 +895,9 @@ class Md_asset_passport extends CI_Model
             'created_at' => $now
         ]);
 
-        // Sinkronkan ke task_proyek bila alat sudah punya Teknisi PIC Default
+        // Tiket tidak lagi otomatis membuat task di task_proyek
         $kodeTask = null;
         $idTask   = null;
-        if ($hasDefaultTeknisi) {
-            $taskRes = $this->sync_task_from_tiket($idTiket, $penerimaId, [], $coordinatorId);
-            if (!empty($taskRes['created_tasks'][0])) {
-                $kodeTask = $taskRes['created_tasks'][0]['kode_task'];
-                $idTask   = $taskRes['created_tasks'][0]['id_task'];
-            }
-        }
 
         $this->record_scan_log(
             $passport->id_passport,
