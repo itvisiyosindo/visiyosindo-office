@@ -362,6 +362,8 @@ class Task_proyek extends CI_Controller
 
         // 2. Tugas yang Saya Berikan / Ajukan (Sebagai Pembuat / Atasan)
         $viewMode = $this->input->get('mode', TRUE);
+        $mySubordinateIds = $this->_getSubordinateIdsOf($myId);
+
         $this->db->select('t.*, p_beri.nama AS nama_pemberi, p_beri.jabatan AS jabatan_pemberi, p_terima.nama AS nama_penerima, p_terima.jabatan AS jabatan_penerima, d.nama AS divisi_penerima, p_tahu.nama AS nama_mengetahui, p_acc.nama AS nama_acc_hrd')
             ->from('task_proyek t')
             ->join('pengguna p_beri', 'p_beri.pengguna_id = t.id_pemberi', 'left')
@@ -370,8 +372,6 @@ class Task_proyek extends CI_Controller
             ->join('pengguna p_tahu', 'p_tahu.pengguna_id = t.id_mengetahui', 'left')
             ->join('pengguna p_acc', 'p_acc.pengguna_id = t.acc_hrd_by', 'left')
             ->where('t.is_deleted', 0);
-
-        $mySubordinateIds = $this->_getSubordinateIdsOf($myId);
 
         if ($viewMode === 'all') {
             // Mode semua penugasan perusahaan
