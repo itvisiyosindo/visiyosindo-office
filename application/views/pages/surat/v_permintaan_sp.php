@@ -1,4 +1,5 @@
 <?php
+$default_ttd_id      = (!empty($masternotifikasi) && !empty($masternotifikasi[0]->disetujui1)) ? (string) $masternotifikasi[0]->disetujui1 : '744';
 $default_ttd_nama    = (!empty($masternotifikasi) && !empty($masternotifikasi[0]->namad1)) ? $masternotifikasi[0]->namad1 : 'Dian Melati Amelia';
 $default_ttd_jabatan = (!empty($masternotifikasi) && !empty($masternotifikasi[0]->jabatand1)) ? $masternotifikasi[0]->jabatand1 : 'HR & Legal Officer';
 $today_dmy           = date('d-m-Y');
@@ -479,7 +480,18 @@ $kode_default        = !empty($kode_preview) ? $kode_preview : '.../SP/PT.VYM/PK
 				<div class="sp-sign-org">PT Visi Yosindo Medikal</div>
 				<div class="sp-sign-space">(Tanda tangan &amp; stempel perusahaan)</div>
 				<div>
-					<input type="text" name="nama_penandatangan" id="nama_penandatangan" class="sp-input-inline sp-sign-name" style="text-align: center;" value="<?= htmlspecialchars($default_ttd_nama, ENT_QUOTES, 'UTF-8') ?>" placeholder="[NAMA_PENANDATANGAN]">
+					<select name="id_penandatangan" id="id_penandatangan" class="form-control select2-ttd" style="width: 240px;">
+						<option value="">-- Pilih Pejabat Penandatangan --</option>
+						<?php if (!empty($karyawan_list)) : foreach ($karyawan_list as $k) : ?>
+							<option value="<?= $k->pengguna_id ?>"
+								data-nama="<?= htmlspecialchars($k->nama, ENT_QUOTES, 'UTF-8') ?>"
+								data-jabatan="<?= htmlspecialchars((string) $k->jabatan, ENT_QUOTES, 'UTF-8') ?>"
+								<?= ((string) $k->pengguna_id === $default_ttd_id) ? 'selected' : '' ?>>
+								<?= htmlspecialchars($k->nama, ENT_QUOTES, 'UTF-8') ?>
+							</option>
+						<?php endforeach; endif; ?>
+					</select>
+					<input type="hidden" name="nama_penandatangan" id="nama_penandatangan" value="<?= htmlspecialchars($default_ttd_nama, ENT_QUOTES, 'UTF-8') ?>">
 				</div>
 				<div class="sp-sign-title">
 					<input type="text" name="jabatan_penandatangan" id="jabatan_penandatangan" class="sp-input-inline" style="width: 210px; text-align: center; font-style: italic;" value="<?= htmlspecialchars($default_ttd_jabatan, ENT_QUOTES, 'UTF-8') ?>" placeholder="[JABATAN_PENANDATANGAN]">
@@ -553,7 +565,19 @@ document.addEventListener('DOMContentLoaded', function() {
 			placeholder: '-- Pilih [NAMA_KARYAWAN] --',
 			allowClear: true
 		});
+		$('.select2-ttd').select2({
+			placeholder: '-- Pilih Pejabat Penandatangan --',
+			width: '240px'
+		});
 	}
+
+	$('#id_penandatangan').on('change', function() {
+		var opt = $(this).find(':selected');
+		$('#nama_penandatangan').val(opt.data('nama') || '');
+		if (opt.data('jabatan')) {
+			$('#jabatan_penandatangan').val(opt.data('jabatan'));
+		}
+	});
 
 	function autoGrow(el) {
 		el.style.height = 'auto';
@@ -636,6 +660,7 @@ document.addEventListener('DOMContentLoaded', function() {
 			tgl_berakhir          : $('#tgl_berakhir').val(),
 			tempat_terbit         : $('#tempat_terbit').val(),
 			tgl_pengajuan         : $('#tgl_pengajuan').val(),
+			id_penandatangan      : $('#id_penandatangan').val(),
 			nama_penandatangan    : $('#nama_penandatangan').val(),
 			jabatan_penandatangan : $('#jabatan_penandatangan').val(),
 			tembusan              : $('#tembusan').val(),

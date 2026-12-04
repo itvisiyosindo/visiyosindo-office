@@ -2824,6 +2824,7 @@ class md_surat_list extends CI_Model
 			'judul_ketentuan'       => 'TEXT DEFAULT NULL',
 			'tgl_mulai'             => 'DATE DEFAULT NULL',
 			'tgl_berakhir'          => 'DATE DEFAULT NULL',
+			'id_penandatangan'      => 'INT(11) DEFAULT NULL',
 			'nama_penandatangan'    => 'VARCHAR(150) DEFAULT NULL',
 			'jabatan_penandatangan' => 'VARCHAR(150) DEFAULT NULL',
 			'tempat_terbit'         => 'VARCHAR(100) DEFAULT NULL',
@@ -2833,10 +2834,20 @@ class md_surat_list extends CI_Model
 
 		$orig_debug = $this->db->db_debug;
 		$this->db->db_debug = FALSE;
-		foreach ($columns as $col => $def) {
-			$chk = @$this->db->query("SHOW COLUMNS FROM `surat_peringatan` LIKE '" . $col . "'");
-			if ($chk && $chk->num_rows() === 0) {
-				@$this->db->query("ALTER TABLE `surat_peringatan` ADD COLUMN `" . $col . "` " . $def);
+		$res = @$this->db->query("SHOW COLUMNS FROM `surat_peringatan`");
+		if ($res) {
+			$existing = array();
+			foreach ($res->result_array() as $row) {
+				$existing[$row['Field']] = true;
+			}
+			$alters = array();
+			foreach ($columns as $col => $def) {
+				if (!isset($existing[$col])) {
+					$alters[] = "ADD COLUMN `" . $col . "` " . $def;
+				}
+			}
+			if (!empty($alters)) {
+				@$this->db->query("ALTER TABLE `surat_peringatan` " . implode(', ', $alters));
 			}
 		}
 		$this->db->db_debug = $orig_debug;
@@ -2876,6 +2887,7 @@ class md_surat_list extends CI_Model
 				sp.masa as masa,
 				sp.tgl_mulai as tgl_mulai,
 				sp.tgl_berakhir as tgl_berakhir,
+				sp.id_penandatangan as id_penandatangan,
 				sp.nama_penandatangan as nama_penandatangan,
 				sp.jabatan_penandatangan as jabatan_penandatangan,
 				sp.tempat_terbit as tempat_terbit,

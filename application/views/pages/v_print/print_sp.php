@@ -40,18 +40,23 @@ $tgl_mulai_str  = !empty($sp->tgl_mulai) && $sp->tgl_mulai !== '0000-00-00' ? $f
 $tgl_akhir_str  = !empty($sp->tgl_berakhir) && $sp->tgl_berakhir !== '0000-00-00' ? $fmt_date($sp->tgl_berakhir) : '-';
 $tgl_terima_str = !empty($sp->tgl_penerimaan) && $sp->tgl_penerimaan !== '0000-00-00' ? $fmt_date($sp->tgl_penerimaan) : '';
 
-$idTTD      = !empty($masternotifikasi[0]->disetujui1) ? $masternotifikasi[0]->disetujui1 : '744';
+$defaultId  = !empty($masternotifikasi[0]->disetujui1) ? $masternotifikasi[0]->disetujui1 : '744';
 $defaultNm  = !empty($masternotifikasi[0]->namad1) ? $masternotifikasi[0]->namad1 : 'Dian Melati Amelia';
 $defaultJbt = !empty($masternotifikasi[0]->jabatand1) ? $masternotifikasi[0]->jabatand1 : 'HR & Legal Officer';
 
+$idTTD      = !empty($penandatangan_id) ? (string) $penandatangan_id : (string) $defaultId;
 $namaTTD    = !empty($sp->nama_penandatangan) ? $sp->nama_penandatangan : $defaultNm;
 $jabatanTTD = !empty($sp->jabatan_penandatangan) ? $sp->jabatan_penandatangan : $defaultJbt;
 
 $img_path = FCPATH . 'uploads/file_karyawan/ttd/';
 $ttd_file = '';
-if ($sp->ttd_3 == '1') {
-	$candidate = $img_path . 'ttd_' . $idTTD . '_cap.png';
-	if (file_exists($candidate)) $ttd_file = $candidate;
+$ttd3_approved = ((string) $sp->ttd_3 === '1');
+if ($ttd3_approved) {
+	if (file_exists($img_path . 'ttd_' . $idTTD . '_cap.png')) {
+		$ttd_file = $img_path . 'ttd_' . $idTTD . '_cap.png';
+	} elseif (file_exists($img_path . 'ttd_' . $idTTD . '.png')) {
+		$ttd_file = $img_path . 'ttd_' . $idTTD . '.png';
+	}
 } elseif ($sp->ttd_3 == '2') {
 	$candidate = $img_path . 'ttd_not.png';
 	if (file_exists($candidate)) $ttd_file = $candidate;
@@ -297,6 +302,11 @@ $has_dasar = (!empty($sp->pasal_pelanggaran) || !empty($sp->judul_ketentuan));
 				<td class="sign-space">
 					<?php if (!empty($ttd_file)) : ?>
 						<img src="<?= $ttd_file ?>" height="56" alt="TTD">
+					<?php elseif ($ttd3_approved) : ?>
+						<div class="sign-badge">
+							<strong>Disetujui &amp; Ditandatangani Elektronik</strong><br>
+							<?= htmlspecialchars($namaTTD, ENT_QUOTES, 'UTF-8') ?>
+						</div>
 					<?php endif; ?>
 				</td>
 				<td class="sign-space">

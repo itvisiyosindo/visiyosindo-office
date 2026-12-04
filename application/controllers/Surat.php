@@ -1882,7 +1882,19 @@ class Surat extends CI_Controller
 			$data['masa']                  = trim((string) $this->input->post('masa', TRUE));
 			$data['tgl_mulai']             = !empty($tgl_mulai_raw) ? date_db_format($tgl_mulai_raw) : $tgl_pengajuan_db;
 			$data['tgl_berakhir']          = !empty($tgl_berakhir_raw) ? date_db_format($tgl_berakhir_raw) : null;
-			$data['nama_penandatangan']    = trim((string) $this->input->post('nama_penandatangan', TRUE));
+			$id_penandatangan_raw = trim((string) $this->input->post('id_penandatangan', TRUE));
+			$nama_penandatangan   = trim((string) $this->input->post('nama_penandatangan', TRUE));
+			$masterNotifAdd       = $this->md_surat_list->getmasternotifikasi(13);
+			if (empty($id_penandatangan_raw) && !empty($nama_penandatangan)) {
+				$matchTtd = $this->db->select('pengguna_id')->from('pengguna')->where('nama', $nama_penandatangan)->limit(1)->get()->row();
+				if ($matchTtd) $id_penandatangan_raw = (string) $matchTtd->pengguna_id;
+			}
+			if (empty($id_penandatangan_raw) && !empty($masterNotifAdd[0]->disetujui1)) {
+				$id_penandatangan_raw = (string) $masterNotifAdd[0]->disetujui1;
+			}
+
+			$data['id_penandatangan']      = !empty($id_penandatangan_raw) ? (int) $id_penandatangan_raw : null;
+			$data['nama_penandatangan']    = $nama_penandatangan;
 			$data['jabatan_penandatangan'] = trim((string) $this->input->post('jabatan_penandatangan', TRUE));
 			$data['tempat_terbit']         = trim((string) $this->input->post('tempat_terbit', TRUE)) ?: 'Pekanbaru';
 			$data['cara']                  = trim((string) $this->input->post('cara', TRUE));
@@ -1906,6 +1918,9 @@ class Surat extends CI_Controller
 			$hrdIds = array('69', '744');
 			if (!empty($masterNotif[0]->disetujui1)) {
 				$hrdIds[] = (string) $masterNotif[0]->disetujui1;
+			}
+			if ($spObj && !empty($spObj->id_penandatangan)) {
+				$hrdIds[] = (string) $spObj->id_penandatangan;
 			}
 			$pihakTerkaitIds = array();
 			if ($spObj && !empty($spObj->id_atasan_sp) && (string) $spObj->id_atasan_sp !== (string) sessPenggunaId()) {
@@ -2506,6 +2521,7 @@ class Surat extends CI_Controller
 				$page_data['pengguna']		= $this->md_pengguna->getById(sessPenggunaId()); //error
 				$page_data['data_sp']		= $this->md_surat_list->getSpById($param3); //jika bernilai null cek di bagian json, apakah itung sudah ditambahkan atau belum
 				$page_data['masternotifikasi'] = $this->md_surat_list->getmasternotifikasi(13);
+				$page_data['penandatangan_id'] = !empty($page_data['data_sp'][0]) ? $this->_resolveSpPenandatanganId($page_data['data_sp'][0], $page_data['masternotifikasi']) : '';
 				// $page_data['detail_sp']		= $this->md_surat_list->getDetailSp($param3);
 				$page_data['page_name']     = 'surat/v_detail_sp';
 				$page_data['page_title']    = 'Surat';
@@ -5493,13 +5509,21 @@ class Surat extends CI_Controller
 			if ($param2 == "1") {
 				if ($param3 == "ttd_3") {
 					$id = decrypt($this->input->post('id'));
+					$spRow = $this->md_surat_list->getSPById($id);
+					if (empty($spRow[0])) {
+						ajaxReturnDie('error', 'Data Surat Peringatan tidak ditemukan.', FALSE);
+					}
+					$spObj = $spRow[0];
+					$masterNotif = $this->md_surat_list->getmasternotifikasi(13);
+					$penandatanganId = $this->_resolveSpPenandatanganId($spObj, $masterNotif);
+
+					if ((string) sessPenggunaId() !== (string) $penandatanganId) {
+						ajaxReturnDie('error', 'Hanya pejabat penandatangan yang tercantum di dalam surat yang dapat melakukan ACC.', FALSE);
+					}
+
 					$data['ttd_3'] = 1;
 					$this->md_surat_list->update_sp($id, $data);
 					$this->md_surat_list->update_surat_list('14', $id, '1');
-
-					$spRow = $this->md_surat_list->getSPById($id);
-					$spObj = !empty($spRow[0]) ? $spRow[0] : null;
-					$masterNotif = $this->md_surat_list->getmasternotifikasi(13);
 
 					if ($spObj) {
 						$idkar   = (string) $spObj->nama;
@@ -5556,8 +5580,8 @@ class Surat extends CI_Controller
 					if ((string) $spObj->ttd_3 !== '1') {
 						ajaxReturnDie('error', 'Surat Peringatan belum disetujui HRD.', FALSE);
 					}
-					if ((string) sessPenggunaId() !== (string) $spObj->nama && (string) sessPenggunaId() !== '1') {
-						ajaxReturnDie('error', 'Hanya karyawan penerima SP yang dapat menandatangani tanda terima ini.', FALSE);
+					if ((string) sessPenggunaId() !== (string) $spObj->nama) {
+						ajaxReturnDie('error', 'Hanya karyawan penerima SP yang tercantum di dalam surat yang dapat melakukan ACC penerimaan.', FALSE);
 					}
 					if (!empty($spObj->ttd_penerima)) {
 						ajaxReturnDie('error', 'Tanda terima Surat Peringatan sudah ditandatangani sebelumnya.', FALSE);
@@ -5591,6 +5615,15 @@ class Surat extends CI_Controller
 			} else if ($param2 == "2") {
 				if ($param3 == "ttd_3") {
 					$id = decrypt($this->input->post('id'));
+					$spRow = $this->md_surat_list->getSPById($id);
+					if (empty($spRow[0])) {
+						ajaxReturnDie('error', 'Data Surat Peringatan tidak ditemukan.', FALSE);
+					}
+					$masterNotif = $this->md_surat_list->getmasternotifikasi(13);
+					$penandatanganId = $this->_resolveSpPenandatanganId($spRow[0], $masterNotif);
+					if ((string) sessPenggunaId() !== (string) $penandatanganId) {
+						ajaxReturnDie('error', 'Hanya pejabat penandatangan yang tercantum di dalam surat yang dapat menolak surat ini.', FALSE);
+					}
 					$data['ttd_3'] = 2;
 					$this->md_surat_list->update_sp($id, $data);
 
@@ -8309,11 +8342,13 @@ class Surat extends CI_Controller
 
 		} else if ($param1 == 'sp') {
 			$sp = $this->md_surat_list->getSPById($param2);
+			$masterNotif = $this->md_surat_list->getmasternotifikasi(13);
 			$dt = [
 				'title_pdf'        => 'SURAT PERINGATAN KARYAWAN',
 				'object'           => $param1,
 				'data_sp'          => $sp,
-				'masternotifikasi' => $this->md_surat_list->getmasternotifikasi(13)
+				'masternotifikasi' => $masterNotif,
+				'penandatangan_id' => !empty($sp[0]) ? $this->_resolveSpPenandatanganId($sp[0], $masterNotif) : ''
 			];
 
 			$mpdf = new Mpdf([
@@ -8330,7 +8365,9 @@ class Surat extends CI_Controller
 				'packTableData'    => true,
 				'useSubstitutions' => false,
 				'autoScriptToLang' => false,
-				'autoLangToFont'   => false
+				'autoLangToFont'   => false,
+				'dpi'              => 96,
+				'img_dpi'          => 96
 			]);
 
 			$kode_safe = !empty($sp[0]->kode) ? str_replace(['/', '\\'], '-', $sp[0]->kode) : $param2;
@@ -8997,6 +9034,23 @@ class Surat extends CI_Controller
 				// waApprovSpKardonal($dataWa);
 			}
 		}
+	}
+
+	private function _resolveSpPenandatanganId($spObj, $masterNotif)
+	{
+		if (!empty($spObj->id_penandatangan)) {
+			return (string) $spObj->id_penandatangan;
+		}
+		if (!empty($spObj->nama_penandatangan)) {
+			$match = $this->db->select('pengguna_id')->from('pengguna')->where('nama', $spObj->nama_penandatangan)->limit(1)->get()->row();
+			if ($match) {
+				return (string) $match->pengguna_id;
+			}
+		}
+		if ((int) $spObj->id > 65) {
+			return !empty($masterNotif[0]->disetujui1) ? (string) $masterNotif[0]->disetujui1 : '744';
+		}
+		return !empty($masterNotif[0]->verifikasi1) ? (string) $masterNotif[0]->verifikasi1 : '33';
 	}
 
 	private function _sendSpNotif($recipientIds, $spObj, $waTitle, $waBody, $notifKeterangan)

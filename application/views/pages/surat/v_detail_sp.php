@@ -43,19 +43,27 @@ $tgl_terima_str = !empty($sp->tgl_penerimaan) && $sp->tgl_penerimaan !== '0000-0
 $img_path = 'uploads/file_karyawan/ttd/';
 $ttd3     = $img_path . 'ttd_notyet2.png';
 if ($sp->id > 65) {
-	$idTTD      = !empty($masternotifikasi[0]->disetujui1) ? $masternotifikasi[0]->disetujui1 : '744';
+	$defaultId  = !empty($masternotifikasi[0]->disetujui1) ? $masternotifikasi[0]->disetujui1 : '744';
 	$defaultNm  = !empty($masternotifikasi[0]->namad1) ? $masternotifikasi[0]->namad1 : 'Dian Melati Amelia';
 	$defaultJbt = !empty($masternotifikasi[0]->jabatand1) ? $masternotifikasi[0]->jabatand1 : 'HR & Legal Officer';
 } else {
-	$idTTD      = !empty($masternotifikasi[0]->verifikasi1) ? $masternotifikasi[0]->verifikasi1 : '33';
+	$defaultId  = !empty($masternotifikasi[0]->verifikasi1) ? $masternotifikasi[0]->verifikasi1 : '33';
 	$defaultNm  = !empty($masternotifikasi[0]->namav1) ? $masternotifikasi[0]->namav1 : 'Yolanda Pratiwi';
 	$defaultJbt = !empty($masternotifikasi[0]->jabatanv1) ? $masternotifikasi[0]->jabatanv1 : 'General Manager';
 }
+$idTTD      = !empty($penandatangan_id) ? (string) $penandatangan_id : (string) $defaultId;
 $namaTTD    = !empty($sp->nama_penandatangan) ? $sp->nama_penandatangan : $defaultNm;
 $jabatanTTD = !empty($sp->jabatan_penandatangan) ? $sp->jabatan_penandatangan : $defaultJbt;
 
+$has_ttd3_img = true;
 if ($sp->ttd_3 == '1') {
-	$ttd3 = $img_path . 'ttd_' . $idTTD . '_cap.png';
+	if (file_exists(FCPATH . $img_path . 'ttd_' . $idTTD . '_cap.png')) {
+		$ttd3 = $img_path . 'ttd_' . $idTTD . '_cap.png';
+	} elseif (file_exists(FCPATH . $img_path . 'ttd_' . $idTTD . '.png')) {
+		$ttd3 = $img_path . 'ttd_' . $idTTD . '.png';
+	} else {
+		$has_ttd3_img = false;
+	}
 } else if ($sp->ttd_3 == '2') {
 	$ttd3 = $img_path . 'ttd_not.png';
 }
@@ -64,10 +72,11 @@ $ttd_penerima_done = !empty($sp->ttd_penerima);
 $ttd_penerima_rel  = $img_path . 'ttd_' . $sp->nama . '.png';
 $has_ttd_penerima_img = ($ttd_penerima_done && file_exists(FCPATH . $ttd_penerima_rel));
 
-$curUser       = (string) sessPenggunaId();
-$is_hrd_approver = in_array($curUser, array('1', '69', '744', (string) $idTTD), true);
-$is_receiver     = ($curUser === (string) $sp->nama || $curUser === '1');
-$can_hrd_action  = ($is_hrd_approver && (string) $sp->ttd_3 === '0');
+// Hak akses tombol ACC: HANYA pihak yang tercantum di dalam surat (Pejabat Penandatangan atau Karyawan Penerima SP)
+$curUser           = (string) sessPenggunaId();
+$is_penandatangan  = ($curUser !== '' && $curUser === (string) $idTTD);
+$is_receiver       = ($curUser !== '' && $curUser === (string) $sp->nama);
+$can_hrd_action    = ($is_penandatangan && (string) $sp->ttd_3 === '0');
 $can_receiver_sign = ($is_receiver && (string) $sp->ttd_3 === '1' && !$ttd_penerima_done);
 ?>
 
@@ -232,9 +241,17 @@ $can_receiver_sign = ($is_receiver && (string) $sp->ttd_3 === '1' && !$ttd_pener
 		<?php endif; ?>
 	</div>
 	<div>
+		<?php if ($can_hrd_action) : ?>
+			<button type="button" class="btn btn-sm btn-success btn-approval mr-1" id-sp="<?= encrypt($sp->id) ?>">
+				<i class="fas fa-check"></i> ACC Surat
+			</button>
+			<button type="button" class="btn btn-sm btn-secondary btn-denial" id-sp="<?= encrypt($sp->id) ?>">
+				<i class="fas fa-times"></i> Tolak
+			</button>
+		<?php endif; ?>
 		<?php if ($can_receiver_sign) : ?>
 			<button type="button" class="btn btn-sm btn-primary btn-ttd-penerima" style="background:#1b56a8; border-color:#1b56a8;" id-sp="<?= encrypt($sp->id) ?>">
-				<i class="fas fa-pen-nib"></i> Tanda Tangani Penerimaan SP
+				<i class="fas fa-pen-nib"></i> ACC / Tanda Tangani Penerimaan SP
 			</button>
 		<?php endif; ?>
 	</div>
@@ -381,7 +398,14 @@ $can_receiver_sign = ($is_receiver && (string) $sp->ttd_3 === '1' && !$ttd_pener
 				<div class="sp-sign-role">Pihak Perusahaan</div>
 				<div class="sp-sign-org">PT Visi Yosindo Medikal</div>
 				<div class="sp-sign-space">
-					<img src="<?= base_url($ttd3) ?>" height="72" alt="Tanda Tangan Perusahaan">
+					<?php if ($has_ttd3_img) : ?>
+						<img src="<?= base_url($ttd3) ?>" height="72" alt="Tanda Tangan Perusahaan">
+					<?php else : ?>
+						<div class="sp-sign-badge">
+							<strong>Disetujui &amp; Ditandatangani Elektronik</strong><br>
+							<span><?= htmlspecialchars($namaTTD, ENT_QUOTES, 'UTF-8') ?></span>
+						</div>
+					<?php endif; ?>
 				</div>
 				<div><span class="sp-sign-name"><?= htmlspecialchars($namaTTD, ENT_QUOTES, 'UTF-8') ?></span></div>
 				<div class="sp-sign-title"><em><?= htmlspecialchars($jabatanTTD, ENT_QUOTES, 'UTF-8') ?></em></div>
@@ -443,7 +467,7 @@ $can_receiver_sign = ($is_receiver && (string) $sp->ttd_3 === '1' && !$ttd_pener
 		</a>
 		<?php if ($can_receiver_sign) : ?>
 			<button type="button" class="btn btn-primary btn-ttd-penerima" style="background:#1b56a8; border-color:#1b56a8; margin-right: 6px;" id-sp="<?= encrypt($sp->id) ?>">
-				<i class="fas fa-pen-nib"></i> Tanda Tangani Penerimaan
+				<i class="fas fa-pen-nib"></i> ACC Penerimaan SP
 			</button>
 		<?php endif; ?>
 		<?php if ($can_hrd_action) : ?>
@@ -451,7 +475,7 @@ $can_receiver_sign = ($is_receiver && (string) $sp->ttd_3 === '1' && !$ttd_pener
 				<i class="fas fa-times"></i> Tolak
 			</button>
 			<button type="button" class="btn btn-success btn-approval" id-sp="<?= encrypt($sp->id) ?>">
-				<i class="fas fa-check"></i> Setujui HRD
+				<i class="fas fa-check"></i> ACC Surat
 			</button>
 		<?php endif; ?>
 	</div>
