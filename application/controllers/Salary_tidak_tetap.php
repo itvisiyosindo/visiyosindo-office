@@ -65,9 +65,23 @@ class Salary_tidak_tetap extends CI_Controller
 
             $this->load->library('pdfgenerator');
             $month = $param2 ? $param2 : date("Y-m", strtotime("first day of last month"));
+            $dt_list = $this->md_pengguna->getByWherenotIn(['p.is_active' => 1, 'p.status' => 1, 'p.level !=' => 'Administrator'], [58, 47, 84, 714, 77, 79, 110, 87, 72, 70, 81, 69, 83, 107, 86, 74, 57, 738, 55, 56, 721, 743, 750, 746, 29]);
+            $hasNuhVisi = false;
+            foreach ($dt_list as $emp) {
+                if ((int)$emp->pengguna_id === 758) {
+                    $hasNuhVisi = true;
+                    break;
+                }
+            }
+            if (!$hasNuhVisi) {
+                $nuh = $this->md_pengguna->getById(758);
+                if (!empty($nuh[0])) {
+                    $dt_list[] = $nuh[0];
+                }
+            }
             $data = [
                 //'dt' => $this->md_pengguna->getKaryawan(['p.is_active' => 1, 'p.status' => 1, 'p.level !=' => 'Administrator']),
-                'dt' => $this->md_pengguna->getByWherenotIn(['p.is_active' => 1, 'p.status' => 1, 'p.level !=' => 'Administrator'], [58, 47, 84, 714, 77, 79, 110, 87, 72, 70, 81, 69, 83, 107, 86, 74, 57, 738, 55, 56, 721, 743, 750, 746, 29]),
+                'dt' => $dt_list,
                 'title_pdf' => 'Rekapitulasi Tunjangan Tidak Tetap',
                 'periode' => getMonthName(date('m', strtotime($month))) . ' ' . date('Y', strtotime($month)),
                 'month' => $month
