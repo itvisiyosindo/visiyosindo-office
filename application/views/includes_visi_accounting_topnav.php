@@ -427,6 +427,7 @@ if ($vaActiveGroupKey === '') {
             if (!launcherBackdrop) {
                 return;
             }
+            document.body.classList.add('va-launcher-open');
             launcherBackdrop.classList.add('is-open');
             launcherBackdrop.setAttribute('aria-hidden', 'false');
             if (launcherSearch) {
@@ -439,6 +440,7 @@ if ($vaActiveGroupKey === '') {
         }
 
         function closeLauncher() {
+            document.body.classList.remove('va-launcher-open');
             if (!launcherBackdrop) {
                 return;
             }
