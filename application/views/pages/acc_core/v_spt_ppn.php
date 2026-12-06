@@ -14,6 +14,7 @@
             </div>
         </div>
         <div class="acc-topbar-actions">
+            <a href="<?= base_url('acc_bukti_lapor_pajak') ?>" class="btn-acc-outline"><i class="fas fa-folder-open"></i> Arsip Bukti Lapor</a>
             <button type="button" class="btn-acc-primary" id="btnPostNetting"><i class="fas fa-book"></i> Buat Jurnal Netting PPN Masa</button>
             <a href="<?= base_url('acc_spt_ppn/export_spt_excel') ?>" id="btnExportSpt" class="btn-acc-success"><i class="fas fa-file-excel"></i> Export Rekap Excel</a>
         </div>

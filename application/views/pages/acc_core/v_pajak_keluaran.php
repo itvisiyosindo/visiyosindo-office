@@ -14,6 +14,7 @@
             </div>
         </div>
         <div class="acc-topbar-actions">
+            <a href="<?= base_url('surat_new/show/list_app_pajak') ?>" class="btn-acc-outline"><i class="fas fa-check-circle"></i> Approval Pajak</a>
             <button type="button" class="btn-acc-navy" id="btnSyncFk"><i class="fas fa-sync-alt"></i> Tarik Invoice Posted</button>
             <button type="button" class="btn-acc-outline" id="btnValXml"><i class="fas fa-shield-alt"></i> Validasi Coretax</button>
             <button type="button" class="btn-acc-primary" id="btnExportXml"><i class="fas fa-file-code"></i> Download .XML Coretax</button>

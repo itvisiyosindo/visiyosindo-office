@@ -170,6 +170,7 @@
     <div class="card-header bg-white d-flex align-items-center justify-content-between p-3" style="border-bottom: 1px solid #f1f5f9;">
         <h5 class="mb-0 font-weight-bold text-dark"><i class="fas fa-list"></i> Daftar Pemasok</h5>
         <div>
+            <a href="<?= base_url('acc_master_pemasok') ?>" class="btn btn-outline-secondary"><i class="fas fa-cogs"></i> Master Kategori/Tipe</a>
             <button type="button" class="btn btn-success" data-toggle="modal" data-target="#modal-export-cols"><i class="fas fa-file-export"></i> Cetak / Export</button>
             <a href="<?= base_url('acc_pemasok/detail') ?>" class="btn btn-primary"><i class="fas fa-plus"></i> Tambah Pemasok Baru</a>
         </div>

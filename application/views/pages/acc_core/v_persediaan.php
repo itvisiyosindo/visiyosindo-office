@@ -14,6 +14,7 @@
             </div>
         </div>
         <div class="acc-topbar-actions">
+            <a href="<?= base_url('stock_gudang/show/default') ?>" class="btn-acc-outline"><i class="fas fa-warehouse"></i> Stock Gudang (Qty)</a>
             <a href="<?= base_url('acc_penyesuaian_stok') ?>" class="btn-acc-outline"><i class="fas fa-sliders-h"></i> Penyesuaian Stok</a>
             <a href="<?= base_url('acc_persediaan/download_hpp_template') ?>" class="btn-acc-outline"><i class="fas fa-file-download text-primary"></i> Template HPP Excel</a>
             <button type="button" class="btn-acc-outline" id="btnImportHpp"><i class="fas fa-file-import text-success"></i> Import HPP</button>

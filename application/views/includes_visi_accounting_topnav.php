@@ -18,7 +18,7 @@ if ($vaUmTipe !== 'PEMBELIAN') {
     $vaUmTipe = 'PENJUALAN';
 }
 
-// 10-Group Visi Accounting Navigation (Accurate Online style & color coding)
+// 9-Group Visi Accounting Navigation (Zero Duplicate Office Menus — Accurate Online Color Coding)
 // Color legend: orange = Pengaturan, blue = Master Data, green = Transaksi, purple = Laporan & Pajak
 $vaGroups = [
     [
@@ -33,14 +33,11 @@ $vaGroups = [
         'label' => 'Perusahaan',
         'icon'  => 'fas fa-building',
         'items' => [
-            ['key' => 'acc_preferensi',    'label' => 'Preferensi & HPP',       'icon' => 'fas fa-sliders-h',      'color' => 'orange', 'url' => base_url('acc_preferensi')],
-            ['key' => 'acc_mata_uang',     'label' => 'Mata Uang & Kurs',       'icon' => 'fas fa-coins',          'color' => 'blue',   'url' => base_url('acc_mata_uang')],
-            ['key' => 'acc_periode',       'label' => 'Periode & Tutup Buku',   'icon' => 'fas fa-calendar-check', 'color' => 'green',  'url' => base_url('acc_periode')],
-            ['key' => 'acc_saldo_awal',    'label' => 'Saldo Awal (Cut-Off)',   'icon' => 'fas fa-flag-checkered', 'color' => 'green',  'url' => base_url('acc_saldo_awal')],
-            ['key' => 'syarat_pembayaran', 'label' => 'Syarat Pembayaran',      'icon' => 'fas fa-handshake',      'color' => 'blue',   'url' => base_url('syarat_pembayaran'), 'badge' => 'Office'],
-            ['key' => 'tarif_pajak',       'label' => 'Tarif Pajak',            'icon' => 'fas fa-percent',        'color' => 'blue',   'url' => base_url('tarif_pajak'),       'badge' => 'Office'],
-            ['key' => 'cabang',            'label' => 'Cabang',                 'icon' => 'fas fa-code-branch',    'color' => 'blue',   'url' => base_url('cabang'),            'badge' => 'Office'],
-            ['key' => 'acc_sk_ketentuan',  'label' => 'SK & Ketentuan',         'icon' => 'fas fa-gavel',          'color' => 'purple', 'url' => base_url('acc_sk_ketentuan')],
+            ['key' => 'acc_preferensi',   'label' => 'Preferensi & HPP',     'icon' => 'fas fa-sliders-h',      'color' => 'orange', 'url' => base_url('acc_preferensi')],
+            ['key' => 'acc_mata_uang',    'label' => 'Mata Uang & Kurs',     'icon' => 'fas fa-coins',          'color' => 'blue',   'url' => base_url('acc_mata_uang')],
+            ['key' => 'acc_periode',      'label' => 'Periode & Tutup Buku', 'icon' => 'fas fa-calendar-check', 'color' => 'green',  'url' => base_url('acc_periode')],
+            ['key' => 'acc_saldo_awal',   'label' => 'Saldo Awal (Cut-Off)', 'icon' => 'fas fa-flag-checkered', 'color' => 'green',  'url' => base_url('acc_saldo_awal')],
+            ['key' => 'acc_sk_ketentuan', 'label' => 'SK & Ketentuan',       'icon' => 'fas fa-gavel',          'color' => 'purple', 'url' => base_url('acc_sk_ketentuan')],
         ],
     ],
     [
@@ -60,11 +57,10 @@ $vaGroups = [
         'label' => 'Kas & Bank',
         'icon'  => 'fas fa-university',
         'items' => [
-            ['key' => 'kb_rekening',     'label' => 'Rekening Kas & Bank',       'icon' => 'fas fa-wallet',          'color' => 'blue',   'url' => base_url('acc_kas_bank?tab=rekening')],
-            ['key' => 'kb_transaksi',    'label' => 'Penerimaan & Pengeluaran',  'icon' => 'fas fa-money-bill-wave', 'color' => 'green',  'url' => base_url('acc_kas_bank?tab=transaksi')],
-            ['key' => 'kb_transfer',     'label' => 'Transfer Antar Bank',       'icon' => 'fas fa-random',          'color' => 'green',  'url' => base_url('acc_kas_bank?tab=transfer')],
-            ['key' => 'kb_rekonsiliasi', 'label' => 'Rekonsiliasi Bank',         'icon' => 'fas fa-check-double',    'color' => 'purple', 'url' => base_url('acc_kas_bank?tab=rekonsiliasi')],
-            ['key' => 'virtual_account', 'label' => 'Virtual Account',           'icon' => 'fas fa-credit-card',     'color' => 'purple', 'url' => base_url('virtual_account'), 'badge' => 'Office'],
+            ['key' => 'kb_rekening',     'label' => 'Rekening Kas & Bank',      'icon' => 'fas fa-wallet',          'color' => 'blue',   'url' => base_url('acc_kas_bank?tab=rekening')],
+            ['key' => 'kb_transaksi',    'label' => 'Penerimaan & Pengeluaran', 'icon' => 'fas fa-money-bill-wave', 'color' => 'green',  'url' => base_url('acc_kas_bank?tab=transaksi')],
+            ['key' => 'kb_transfer',     'label' => 'Transfer Antar Bank',      'icon' => 'fas fa-random',          'color' => 'green',  'url' => base_url('acc_kas_bank?tab=transfer')],
+            ['key' => 'kb_rekonsiliasi', 'label' => 'Rekonsiliasi Bank',        'icon' => 'fas fa-check-double',    'color' => 'purple', 'url' => base_url('acc_kas_bank?tab=rekonsiliasi')],
         ],
     ],
     [
@@ -72,15 +68,10 @@ $vaGroups = [
         'label' => 'Penjualan',
         'icon'  => 'fas fa-file-invoice',
         'items' => [
-            ['key' => 'acc_penjualan',      'label' => 'Faktur Penjualan (Invoice)', 'icon' => 'fas fa-file-invoice-dollar', 'color' => 'green',  'url' => base_url('acc_penjualan')],
-            ['key' => 'acc_piutang',        'label' => 'Penerimaan Penjualan (AR)',  'icon' => 'fas fa-hand-holding-usd',    'color' => 'green',  'url' => base_url('acc_piutang')],
-            ['key' => 'um_penjualan',       'label' => 'Uang Muka Penjualan (DP)',   'icon' => 'fas fa-money-bill-alt',      'color' => 'green',  'url' => base_url('acc_uang_muka?tipe=PENJUALAN')],
-            ['key' => 'acc_retur_jual',     'label' => 'Retur Penjualan',            'icon' => 'fas fa-undo-alt',            'color' => 'green',  'url' => base_url('acc_retur_jual')],
-            ['key' => 'po_masuk_list',      'label' => 'Daftar PO Masuk',            'icon' => 'fas fa-file-signature',      'color' => 'green',  'url' => base_url('po_system?from=accounting')],
-            ['key' => 'po_masuk_tambah',    'label' => 'Input PO Baru',              'icon' => 'fas fa-plus-circle',         'color' => 'green',  'url' => base_url('po_system/tambah?from=accounting')],
-            ['key' => 'pengeluaran_barang', 'label' => 'Pengiriman / Surat Jalan',   'icon' => 'fas fa-shipping-fast',       'color' => 'green',  'url' => base_url('pengeluaran_barang'), 'badge' => 'Office'],
-            ['key' => 'invoice_gudang',     'label' => 'Invoice (Mode Gudang)',      'icon' => 'fas fa-print',               'color' => 'purple', 'url' => base_url('invoice'),            'badge' => 'Office'],
-            ['key' => 'customer',           'label' => 'Pelanggan',                  'icon' => 'fas fa-user-tie',            'color' => 'blue',   'url' => base_url('customer'),           'badge' => 'Office'],
+            ['key' => 'acc_penjualan',  'label' => 'Faktur Penjualan (Invoice)', 'icon' => 'fas fa-file-invoice-dollar', 'color' => 'green', 'url' => base_url('acc_penjualan')],
+            ['key' => 'acc_piutang',    'label' => 'Penerimaan Penjualan (AR)',  'icon' => 'fas fa-hand-holding-usd',    'color' => 'green', 'url' => base_url('acc_piutang')],
+            ['key' => 'um_penjualan',   'label' => 'Uang Muka Penjualan (DP)',   'icon' => 'fas fa-money-bill-alt',      'color' => 'green', 'url' => base_url('acc_uang_muka?tipe=PENJUALAN')],
+            ['key' => 'acc_retur_jual', 'label' => 'Retur Penjualan',            'icon' => 'fas fa-undo-alt',            'color' => 'green', 'url' => base_url('acc_retur_jual')],
         ],
     ],
     [
@@ -88,68 +79,45 @@ $vaGroups = [
         'label' => 'Pembelian',
         'icon'  => 'fas fa-shopping-cart',
         'items' => [
-            ['key' => 'acc_pembelian',      'label' => 'Faktur Pembelian (AP)',     'icon' => 'fas fa-file-invoice',   'color' => 'green', 'url' => base_url('acc_pembelian')],
-            ['key' => 'acc_landed_cost',    'label' => 'Landed Cost & PIB Impor',   'icon' => 'fas fa-ship',           'color' => 'green', 'url' => base_url('acc_landed_cost')],
-            ['key' => 'acc_hutang',         'label' => 'Pembayaran Pembelian (AP)', 'icon' => 'fas fa-credit-card',    'color' => 'green', 'url' => base_url('acc_hutang')],
-            ['key' => 'um_pembelian',       'label' => 'Uang Muka Pembelian (DP)',  'icon' => 'fas fa-money-bill',     'color' => 'green', 'url' => base_url('acc_uang_muka?tipe=PEMBELIAN')],
-            ['key' => 'acc_retur_beli',     'label' => 'Retur Pembelian',           'icon' => 'fas fa-reply',          'color' => 'green', 'url' => base_url('acc_retur_beli')],
-            ['key' => 'purchase_order',     'label' => 'Pesanan Pembelian (PO)',    'icon' => 'fas fa-clipboard-list', 'color' => 'green', 'url' => base_url('purchase_order/show/permintaan/purchase_order'), 'badge' => 'Office'],
-            ['key' => 'penerimaan_barang',  'label' => 'Penerimaan Barang',         'icon' => 'fas fa-dolly-flatbed',  'color' => 'green', 'url' => base_url('penerimaan_barang'), 'badge' => 'Office'],
-            ['key' => 'acc_pemasok',        'label' => 'Data Pemasok',              'icon' => 'fas fa-truck-loading',  'color' => 'blue',  'url' => base_url('acc_pemasok')],
-            ['key' => 'acc_master_pemasok', 'label' => 'Master Data Pemasok',       'icon' => 'fas fa-address-book',   'color' => 'blue',  'url' => base_url('acc_master_pemasok')],
+            ['key' => 'acc_pembelian',   'label' => 'Faktur Pembelian (AP)',     'icon' => 'fas fa-file-invoice',  'color' => 'green', 'url' => base_url('acc_pembelian')],
+            ['key' => 'acc_landed_cost', 'label' => 'Landed Cost & PIB Impor',   'icon' => 'fas fa-ship',          'color' => 'green', 'url' => base_url('acc_landed_cost')],
+            ['key' => 'acc_hutang',      'label' => 'Pembayaran Pembelian (AP)', 'icon' => 'fas fa-credit-card',   'color' => 'green', 'url' => base_url('acc_hutang')],
+            ['key' => 'um_pembelian',    'label' => 'Uang Muka Pembelian (DP)',  'icon' => 'fas fa-money-bill',    'color' => 'green', 'url' => base_url('acc_uang_muka?tipe=PEMBELIAN')],
+            ['key' => 'acc_retur_beli',  'label' => 'Retur Pembelian',           'icon' => 'fas fa-reply',         'color' => 'green', 'url' => base_url('acc_retur_beli')],
+            ['key' => 'acc_pemasok',     'label' => 'Data Pemasok',              'icon' => 'fas fa-truck-loading', 'color' => 'blue',  'url' => base_url('acc_pemasok')],
         ],
     ],
     [
-        'key'   => 'persediaan',
-        'label' => 'Persediaan',
+        'key'   => 'persediaan_aset',
+        'label' => 'Persediaan & Aset',
         'icon'  => 'fas fa-boxes',
         'items' => [
-            ['key' => 'acc_persediaan',       'label' => 'Kartu Stok & Valuasi HPP', 'icon' => 'fas fa-cubes',        'color' => 'purple', 'url' => base_url('acc_persediaan')],
-            ['key' => 'acc_penyesuaian_stok', 'label' => 'Penyesuaian Persediaan',   'icon' => 'fas fa-balance-scale','color' => 'green',  'url' => base_url('acc_penyesuaian_stok')],
-            ['key' => 'stock_gudang',         'label' => 'Stock Gudang (Qty)',       'icon' => 'fas fa-warehouse',    'color' => 'purple', 'url' => base_url('stock_gudang/show/default'), 'badge' => 'Office'],
-            ['key' => 'pengiriman_stok',      'label' => 'Pemindahan Stok',          'icon' => 'fas fa-truck-moving', 'color' => 'green',  'url' => base_url('pengiriman_stok'),          'badge' => 'Office'],
-            ['key' => 'stock_opname',         'label' => 'Stock Opname',             'icon' => 'fas fa-tasks',        'color' => 'green',  'url' => base_url('stock_opname'),             'badge' => 'Office'],
-            ['key' => 'barang',               'label' => 'Master Barang',            'icon' => 'fas fa-box-open',     'color' => 'blue',   'url' => base_url('barang'),                   'badge' => 'Office'],
-        ],
-    ],
-    [
-        'key'   => 'aset_tetap',
-        'label' => 'Aset Tetap',
-        'icon'  => 'fas fa-desktop',
-        'items' => [
-            ['key' => 'aset_list',           'label' => 'Daftar Aset Perusahaan',  'icon' => 'fas fa-laptop-house', 'color' => 'blue',  'url' => base_url('aset/show/list'), 'badge' => 'Office'],
-            ['key' => 'acc_aset_penyusutan', 'label' => 'Penyusutan & Disposisi',  'icon' => 'fas fa-chart-area',   'color' => 'green', 'url' => base_url('acc_aset_penyusutan')],
+            ['key' => 'acc_persediaan',       'label' => 'Kartu Stok & Valuasi HPP',   'icon' => 'fas fa-cubes',         'color' => 'purple', 'url' => base_url('acc_persediaan')],
+            ['key' => 'acc_penyesuaian_stok', 'label' => 'Penyesuaian Persediaan',     'icon' => 'fas fa-balance-scale', 'color' => 'green',  'url' => base_url('acc_penyesuaian_stok')],
+            ['key' => 'acc_aset_penyusutan',  'label' => 'Penyusutan & Disposisi Aset','icon' => 'fas fa-chart-area',    'color' => 'green',  'url' => base_url('acc_aset_penyusutan')],
         ],
     ],
     [
         'key'   => 'perpajakan',
         'label' => 'Pajak (Coretax)',
         'icon'  => 'fas fa-file-invoice-dollar',
-        'items' => array_values(array_filter([
-            ['key' => 'acc_pajak_keluaran',   'label' => 'Faktur Pajak Keluaran & XML', 'icon' => 'fas fa-file-code',       'color' => 'purple', 'url' => base_url('acc_pajak_keluaran')],
-            ['key' => 'acc_pajak_masukan',    'label' => 'Faktur Pajak Masukan',        'icon' => 'fas fa-file-import',     'color' => 'purple', 'url' => base_url('acc_pajak_masukan')],
-            ['key' => 'acc_spt_ppn',          'label' => 'Rekap SPT Masa PPN',          'icon' => 'fas fa-calculator',      'color' => 'purple', 'url' => base_url('acc_spt_ppn')],
-            ['key' => 'acc_pph',              'label' => 'Bukti Potong PPh & e-Bupot',  'icon' => 'fas fa-receipt',         'color' => 'purple', 'url' => base_url('acc_pph')],
-            ['key' => 'app_faktur_pajak',     'label' => 'Approval Faktur Pajak',       'icon' => 'fas fa-check-circle',    'color' => 'green',  'url' => base_url('surat_new/show/list_app_pajak')],
-            ['key' => 'acc_bukti_lapor_pajak','label' => 'Data Bukti Lapor Pajak',      'icon' => 'fas fa-folder-open',     'color' => 'purple', 'url' => base_url('acc_bukti_lapor_pajak')],
-            (isAdmin() || isHrd() || sessPenggunaId() == 64)
-                ? ['key' => 'salary', 'label' => 'Import PPh 21 (Salary)', 'icon' => 'fas fa-users-cog', 'color' => 'blue', 'url' => base_url('salary'), 'badge' => 'Office']
-                : null,
-        ])),
+        'items' => [
+            ['key' => 'acc_pajak_keluaran', 'label' => 'Faktur Pajak Keluaran & XML', 'icon' => 'fas fa-file-code',   'color' => 'purple', 'url' => base_url('acc_pajak_keluaran')],
+            ['key' => 'acc_pajak_masukan',  'label' => 'Faktur Pajak Masukan',        'icon' => 'fas fa-file-import', 'color' => 'purple', 'url' => base_url('acc_pajak_masukan')],
+            ['key' => 'acc_spt_ppn',        'label' => 'Rekap SPT Masa PPN',          'icon' => 'fas fa-calculator',  'color' => 'purple', 'url' => base_url('acc_spt_ppn')],
+            ['key' => 'acc_pph',            'label' => 'Bukti Potong PPh & e-Bupot',  'icon' => 'fas fa-receipt',     'color' => 'purple', 'url' => base_url('acc_pph')],
+        ],
     ],
     [
         'key'   => 'laporan',
         'label' => 'Laporan',
         'icon'  => 'fas fa-balance-scale',
-        'items' => [
-            ['key' => 'acc_laporan',          'label' => 'Laporan Keuangan (LR & Neraca)', 'icon' => 'fas fa-chart-pie',   'color' => 'purple', 'url' => base_url('acc_laporan')],
-            ['key' => 'acc_laporan_keuangan', 'label' => 'Arsip Laporan Keuangan',         'icon' => 'fas fa-archive',     'color' => 'purple', 'url' => base_url('acc_laporan_keuangan')],
-            ['key' => 'export_persetujuan',   'label' => 'Export Excel Persetujuan',       'icon' => 'fas fa-file-excel',  'color' => 'purple', 'url' => base_url('export_persetujuan?from=accounting')],
-        ],
+        'url'   => base_url('acc_laporan'),
+        'items' => [],
     ],
 ];
 
-// Detect active item key
+// Detect active item key (including legacy/sub-page redirects to parent group)
 $vaActiveItemKey = '';
 if ($vaSeg1 === 'dashboard_accounting' || $vaPageName === 'dashboard_accounting') {
     $vaActiveItemKey = 'beranda';
@@ -158,29 +126,25 @@ if ($vaSeg1 === 'dashboard_accounting' || $vaPageName === 'dashboard_accounting'
 } elseif ($vaSeg1 === 'acc_uang_muka') {
     $vaActiveItemKey = ($vaUmTipe === 'PEMBELIAN') ? 'um_pembelian' : 'um_penjualan';
 } elseif ($vaSeg1 === 'po_system') {
-    $vaActiveItemKey = ($vaSeg2 === 'tambah' || $vaPageName === 'po/v_po_form') ? 'po_masuk_tambah' : 'po_masuk_list';
+    $vaActiveItemKey = 'acc_penjualan';
 } elseif (in_array($vaPageName, ['surat_new/v_list_app_pajak', 'surat_new/v_detail_app_pajak', 'surat_new/v_app_pajak'], true) || $vaSeg1 === 'surat_new') {
-    $vaActiveItemKey = 'app_faktur_pajak';
-} elseif ($vaSeg1 === 'export_persetujuan' || $vaPageName === 'surat/v_export_persetujuan') {
-    $vaActiveItemKey = 'export_persetujuan';
+    $vaActiveItemKey = 'acc_pajak_keluaran';
+} elseif ($vaSeg1 === 'acc_bukti_lapor_pajak' || $vaPageName === 'acc_pemasok/v_bukti_lapor_pajak') {
+    $vaActiveItemKey = 'acc_spt_ppn';
+} elseif (in_array($vaSeg1, ['acc_laporan', 'acc_laporan_keuangan', 'export_persetujuan'], true) || in_array($vaPageName, ['acc_pemasok/v_laporan_keuangan', 'surat/v_export_persetujuan'], true)) {
+    $vaActiveItemKey = 'laporan';
 } elseif ($vaSeg1 === 'acc_modul' && $vaSeg2 === 'saldo_awal') {
     $vaActiveItemKey = 'acc_saldo_awal';
-} elseif (in_array($vaPageName, ['acc_pemasok/v_data_pemasok', 'acc_pemasok/v_detail_pemasok'], true)) {
+} elseif (in_array($vaSeg1, ['acc_pemasok', 'acc_master_pemasok'], true) || in_array($vaPageName, ['acc_pemasok/v_data_pemasok', 'acc_pemasok/v_detail_pemasok', 'acc_pemasok/v_master_data'], true)) {
     $vaActiveItemKey = 'acc_pemasok';
-} elseif ($vaPageName === 'acc_pemasok/v_master_data') {
-    $vaActiveItemKey = 'acc_master_pemasok';
-} elseif ($vaPageName === 'acc_pemasok/v_bukti_lapor_pajak') {
-    $vaActiveItemKey = 'acc_bukti_lapor_pajak';
-} elseif ($vaPageName === 'acc_pemasok/v_laporan_keuangan') {
-    $vaActiveItemKey = 'acc_laporan_keuangan';
 } elseif ($vaPageName === 'acc_pemasok/v_sk_ketentuan') {
     $vaActiveItemKey = 'acc_sk_ketentuan';
 } else {
     $vaActiveItemKey = $vaSeg1;
 }
 
-// Resolve active group object
-$vaActiveGroupKey = ($vaActiveItemKey === 'beranda') ? 'beranda' : '';
+// Resolve active group object (direct links have empty items so Row 2 is omitted)
+$vaActiveGroupKey = in_array($vaActiveItemKey, ['beranda', 'laporan'], true) ? $vaActiveItemKey : '';
 $vaActiveGroupObj = null;
 if ($vaActiveGroupKey === '') {
     foreach ($vaGroups as $grp) {
@@ -206,7 +170,7 @@ if ($vaActiveGroupKey === '') {
         <div class="va-group-scroll" id="vaGroupScroll">
             <?php foreach ($vaGroups as $grp):
                 $isActiveGrp = ($grp['key'] === $vaActiveGroupKey);
-                if ($grp['key'] === 'beranda'): ?>
+                if (empty($grp['items']) && !empty($grp['url'])): ?>
                     <a href="<?= $grp['url'] ?>"
                        class="va-grp-btn <?= $isActiveGrp ? 'is-active' : '' ?>"
                        data-va-direct="1">
@@ -234,7 +198,7 @@ if ($vaActiveGroupKey === '') {
 
     <!-- Flyout Popups (Direct child of .va-topnav-wrap so never clipped by horizontal scroll) -->
     <?php foreach ($vaGroups as $grp):
-        if ($grp['key'] === 'beranda') {
+        if (empty($grp['items'])) {
             continue;
         }
     ?>
@@ -313,7 +277,7 @@ if ($vaActiveGroupKey === '') {
         </div>
         <div class="va-launcher-body" id="vaLauncherBody">
             <?php foreach ($vaGroups as $grp):
-                if ($grp['key'] === 'beranda') {
+                if (empty($grp['items'])) {
                     continue;
                 }
             ?>
@@ -339,6 +303,20 @@ if ($vaActiveGroupKey === '') {
                     </div>
                 </div>
             <?php endforeach; ?>
+            <div class="va-launcher-section" data-va-section="laporan">
+                <div class="va-launcher-sec-title">
+                    <i class="fas fa-balance-scale"></i>
+                    <span>Laporan</span>
+                </div>
+                <div class="va-launcher-grid">
+                    <a href="<?= base_url('acc_laporan') ?>"
+                       class="va-tile va-tile-purple <?= ($vaActiveItemKey === 'laporan') ? 'is-current' : '' ?>"
+                       data-va-search="laporan keuangan laba rugi neraca arus kas ekuitas">
+                        <div class="va-tile-icon"><i class="fas fa-chart-pie"></i></div>
+                        <div class="va-tile-label">Laporan Keuangan (Laba Rugi, Neraca, Arus Kas)</div>
+                    </a>
+                </div>
+            </div>
             <div class="va-launcher-empty" id="vaLauncherEmpty" style="display:none;">
                 Menu tidak ditemukan. Coba kata kunci lain (misal: <em>faktur</em>, <em>pajak</em>, <em>jurnal</em>, <em>stok</em>).
             </div>

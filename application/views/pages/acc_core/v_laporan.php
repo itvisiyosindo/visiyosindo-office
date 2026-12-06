@@ -14,6 +14,8 @@
             </div>
         </div>
         <div class="acc-topbar-actions">
+            <a href="<?= base_url('acc_laporan_keuangan') ?>" class="btn-acc-outline"><i class="fas fa-archive"></i> Arsip PDF</a>
+            <a href="<?= base_url('export_persetujuan?from=accounting') ?>" class="btn-acc-outline"><i class="fas fa-file-excel"></i> Export Persetujuan</a>
             <button type="button" class="btn-acc-navy" id="btnPrintLap"><i class="fas fa-print"></i> Cetak A4 / PDF</button>
             <button type="button" class="btn-acc-success" id="btnXlsLap"><i class="fas fa-file-excel"></i> Export Excel</button>
             <button type="button" class="btn-acc-primary" id="btnYearClose"><i class="fas fa-lock"></i> Tutup Buku Tahunan</button>
