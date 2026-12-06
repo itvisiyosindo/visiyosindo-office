@@ -55,6 +55,15 @@
 			<section role="main" class="content-body content-body-modern mt-0">
 				<!-- start: page -->
 				<?php if (function_exists('renderApprovalRejectionBannerForCurrentPage')) { echo renderApprovalRejectionBannerForCurrentPage($page_name); } ?>
+				<?php
+				if ($switch == 'accounting') {
+					$vaSeg1 = strtolower((string) $this->uri->segment(1));
+					$vaExcluded = ($vaSeg1 === 'after_sales' || in_array($page_name, ['v_member_visiacademy', 'member_visiacademy/v_member_visiacademy']));
+					if (!$vaExcluded) {
+						include 'includes_visi_accounting_topnav.php';
+					}
+				}
+				?>
 				<?php include 'pages/' . $page_name . '.php'; ?>
 				<!-- end: page -->
 			</section>
