@@ -296,7 +296,7 @@ if ($vaActiveGroupKey === '') {
     <div class="va-launcher-modal" role="dialog" aria-modal="true" aria-label="Semua Menu Visi Accounting">
         <div class="va-launcher-head">
             <div class="va-launcher-title">
-                <i class="fas fa-th-large text-danger"></i>
+                <i class="fas fa-th-large text-primary"></i>
                 <span>Semua Menu Visi Accounting</span>
             </div>
             <div class="va-launcher-search-box">

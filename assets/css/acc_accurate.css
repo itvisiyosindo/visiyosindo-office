@@ -4,9 +4,9 @@
    ========================================================================== */
 
 :root {
-    --acc-crimson: #c62828;
-    --acc-crimson-dark: #a61b1b;
-    --acc-crimson-soft: #fef2f2;
+    --acc-crimson: #2563eb;
+    --acc-crimson-dark: #1d4ed8;
+    --acc-crimson-soft: #eff6ff;
     --acc-navy: #1e293b;
     --acc-navy-light: #334155;
     --acc-bg: #f4f6f9;
@@ -59,7 +59,7 @@
     border-radius: 8px;
     background: var(--acc-crimson-soft);
     color: var(--acc-crimson);
-    border: 1px solid #fecaca;
+    border: 1px solid #bfdbfe;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -109,7 +109,7 @@
     background: var(--acc-crimson-dark);
     border-color: var(--acc-crimson-dark);
     color: #ffffff !important;
-    box-shadow: 0 2px 6px rgba(198, 40, 40, 0.25);
+    box-shadow: 0 2px 6px rgba(37, 99, 235, 0.25);
 }
 
 .btn-acc-navy {
@@ -385,7 +385,7 @@
 .acc-badge-debit    { background: #eff6ff; color: #1d4ed8; }
 .acc-badge-kredit   { background: #fdf2f8; color: #be185d; }
 .acc-badge-system   { background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1; }
-.acc-badge-crimson  { background: var(--acc-crimson-soft); color: var(--acc-crimson); border: 1px solid #fecaca; }
+.acc-badge-crimson  { background: var(--acc-crimson-soft); color: var(--acc-crimson); border: 1px solid #bfdbfe; }
 
 /* Accurate-Style Folder Tabs */
 .acc-tabs {
@@ -496,8 +496,8 @@
 
 .acc-method-card.selected {
     border-color: var(--acc-crimson);
-    background: #fffafa;
-    box-shadow: 0 2px 8px rgba(198, 40, 40, 0.08);
+    background: #eff6ff;
+    box-shadow: 0 2px 8px rgba(37, 99, 235, 0.08);
 }
 
 @media (max-width: 767px) {
@@ -623,7 +623,7 @@
     background: var(--acc-crimson);
     border-color: rgba(255, 255, 255, 0.2);
     color: #ffffff !important;
-    box-shadow: 0 2px 6px rgba(198, 40, 40, 0.35);
+    box-shadow: 0 2px 6px rgba(37, 99, 235, 0.35);
 }
 
 .va-grp-btn.is-open:not(.is-active) {
@@ -726,7 +726,7 @@
 
 .va-subtab.is-active {
     background: #ffffff;
-    border-color: #fecaca;
+    border-color: #bfdbfe;
     color: var(--acc-crimson) !important;
     font-weight: 700;
     box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
@@ -824,7 +824,7 @@
 }
 
 .va-tile.is-current {
-    box-shadow: inset 0 0 0 2px var(--acc-crimson), 0 2px 8px rgba(198, 40, 40, 0.16);
+    box-shadow: inset 0 0 0 2px var(--acc-crimson), 0 2px 8px rgba(37, 99, 235, 0.16);
 }
 
 .va-tile-icon {
@@ -966,7 +966,7 @@ body.va-launcher-open {
 
 .va-launcher-search-box input:focus {
     border-color: var(--acc-crimson);
-    box-shadow: 0 0 0 2px rgba(198, 40, 40, 0.12);
+    box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.12);
 }
 
 .va-launcher-close {
@@ -985,9 +985,9 @@ body.va-launcher-open {
 }
 
 .va-launcher-close:hover {
-    background: #fef2f2;
+    background: #eff6ff;
     color: var(--acc-crimson);
-    border-color: #fecaca;
+    border-color: #bfdbfe;
 }
 
 .va-launcher-legend {
