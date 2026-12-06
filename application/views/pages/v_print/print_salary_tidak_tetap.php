@@ -115,6 +115,18 @@
                     $bbm            = ($row->terima_tunjangan_bbm == 1) ? $dataSistem['total_bbm'] : 0;
                     $pendapatanlain = ($row->id_pendapatan_lain > 0) ? $dataSistem['total_tunjanganlain'] : 0;
 
+                    // LOGIKA KHUSUS NUH VISI SYAILENDRA (ID 758) - Nilai gaji tetap Rp 1.000.000
+                    if ((int)$row->pengguna_id === 758) {
+                        $jabatan        = 1000000;
+                        $kinerja        = 0;
+                        $konsumsi       = 0;
+                        $komunikasi     = 0;
+                        $transportasi   = 0;
+                        $bbm            = 0;
+                        $pendapatanlain = 0;
+                        $potongan1      = 0;
+                    }
+
                     // 2. LOGIKA KHUSUS SECURITY (ID 94) - Tetap Dipertahankan
                     if ($row->pengguna_id == 94) {
                         $salaryBoddyB = $this->md_absensi->getTunjanganBoddyBiasa($row->pengguna_id, $month);
