@@ -2843,7 +2843,9 @@ class Surat_part_two extends CI_Controller
         $data[] = $th;
       }
       $dt['data'] = $data;
-      echo json_encode($dt);
+      while (ob_get_level() > 0) { @ob_end_clean(); }
+      header('Content-Type: application/json; charset=utf-8');
+      echo json_encode($dt, defined('JSON_INVALID_UTF8_SUBSTITUTE') ? JSON_INVALID_UTF8_SUBSTITUTE : 0);
       die;
     } else if ($param == 'list_izin_jam_kerja') {
       //$dt    = $this->md_surat_list->getAllMygc(sessPenggunaId());
@@ -2896,7 +2898,9 @@ class Surat_part_two extends CI_Controller
         $data[] = $th;
       }
       $dt['data'] = $data;
-      echo json_encode($dt);
+      while (ob_get_level() > 0) { @ob_end_clean(); }
+      header('Content-Type: application/json; charset=utf-8');
+      echo json_encode($dt, defined('JSON_INVALID_UTF8_SUBSTITUTE') ? JSON_INVALID_UTF8_SUBSTITUTE : 0);
       die;
     } else if ($param == 'permintaan_izin_meninggalkan') {
       //$dt    = $this->md_surat_list->getAllMygc(sessPenggunaId());
@@ -2948,7 +2952,9 @@ class Surat_part_two extends CI_Controller
         $data[] = $th;
       }
       $dt['data'] = $data;
-      echo json_encode($dt);
+      while (ob_get_level() > 0) { @ob_end_clean(); }
+      header('Content-Type: application/json; charset=utf-8');
+      echo json_encode($dt, defined('JSON_INVALID_UTF8_SUBSTITUTE') ? JSON_INVALID_UTF8_SUBSTITUTE : 0);
       die;
     } else if ($param == 'list_izin_meninggalkan') {
       //$dt    = $this->md_surat_list->getAllMygc(sessPenggunaId());
@@ -3001,7 +3007,9 @@ class Surat_part_two extends CI_Controller
         $data[] = $th;
       }
       $dt['data'] = $data;
-      echo json_encode($dt);
+      while (ob_get_level() > 0) { @ob_end_clean(); }
+      header('Content-Type: application/json; charset=utf-8');
+      echo json_encode($dt, defined('JSON_INVALID_UTF8_SUBSTITUTE') ? JSON_INVALID_UTF8_SUBSTITUTE : 0);
       die;
     } else if ($param == 'permintaan_cuti') {
       //$dt    = $this->md_surat_list->getAllMygc(sessPenggunaId());
@@ -3051,7 +3059,9 @@ class Surat_part_two extends CI_Controller
         $data[] = $th;
       }
       $dt['data'] = $data;
-      echo json_encode($dt);
+      while (ob_get_level() > 0) { @ob_end_clean(); }
+      header('Content-Type: application/json; charset=utf-8');
+      echo json_encode($dt, defined('JSON_INVALID_UTF8_SUBSTITUTE') ? JSON_INVALID_UTF8_SUBSTITUTE : 0);
       die;
     } else if ($param == 'list_cuti') {
       //$dt    = $this->md_surat_list->getAllMygc(sessPenggunaId());
@@ -3101,7 +3111,9 @@ class Surat_part_two extends CI_Controller
         $data[] = $th;
       }
       $dt['data'] = $data;
-      echo json_encode($dt);
+      while (ob_get_level() > 0) { @ob_end_clean(); }
+      header('Content-Type: application/json; charset=utf-8');
+      echo json_encode($dt, defined('JSON_INVALID_UTF8_SUBSTITUTE') ? JSON_INVALID_UTF8_SUBSTITUTE : 0);
       die;
     } else if ($param == 'list_cuti') {
       //$dt    = $this->md_surat_list->getAllMygc(sessPenggunaId());
@@ -3159,7 +3171,9 @@ class Surat_part_two extends CI_Controller
         $data[] = $th;
       }
       $dt['data'] = $data;
-      echo json_encode($dt);
+      while (ob_get_level() > 0) { @ob_end_clean(); }
+      header('Content-Type: application/json; charset=utf-8');
+      echo json_encode($dt, defined('JSON_INVALID_UTF8_SUBSTITUTE') ? JSON_INVALID_UTF8_SUBSTITUTE : 0);
       die;
     } else if ($param == 'list_ba') {
       $this->_autoNotifyBobBa728(null, false);
@@ -3347,7 +3361,9 @@ class Surat_part_two extends CI_Controller
         $data[] = $th;
       }
       $dt['data'] = $data;
-      echo json_encode($dt);
+      while (ob_get_level() > 0) { @ob_end_clean(); }
+      header('Content-Type: application/json; charset=utf-8');
+      echo json_encode($dt, defined('JSON_INVALID_UTF8_SUBSTITUTE') ? JSON_INVALID_UTF8_SUBSTITUTE : 0);
       die;
     } else if ($param == 'meetingroom') {
 
@@ -3396,7 +3412,9 @@ class Surat_part_two extends CI_Controller
         $data[] = $th;
       }
       $dt['data'] = $data;
-      echo json_encode($dt);
+      while (ob_get_level() > 0) { @ob_end_clean(); }
+      header('Content-Type: application/json; charset=utf-8');
+      echo json_encode($dt, defined('JSON_INVALID_UTF8_SUBSTITUTE') ? JSON_INVALID_UTF8_SUBSTITUTE : 0);
       die;
     } else if ($param == 'permintaan_izin_jam_kerja_sgm') {
       //$dt    = $this->md_surat_list->getAllMygc(sessPenggunaId());
@@ -3446,7 +3464,9 @@ class Surat_part_two extends CI_Controller
         $data[] = $th;
       }
       $dt['data'] = $data;
-      echo json_encode($dt);
+      while (ob_get_level() > 0) { @ob_end_clean(); }
+      header('Content-Type: application/json; charset=utf-8');
+      echo json_encode($dt, defined('JSON_INVALID_UTF8_SUBSTITUTE') ? JSON_INVALID_UTF8_SUBSTITUTE : 0);
       die;
     } else if ($param == 'list_izin_jam_kerja_sgm') {
       //$dt    = $this->md_surat_list->getAllMygc(sessPenggunaId());
@@ -3497,7 +3517,9 @@ class Surat_part_two extends CI_Controller
         $data[] = $th;
       }
       $dt['data'] = $data;
-      echo json_encode($dt);
+      while (ob_get_level() > 0) { @ob_end_clean(); }
+      header('Content-Type: application/json; charset=utf-8');
+      echo json_encode($dt, defined('JSON_INVALID_UTF8_SUBSTITUTE') ? JSON_INVALID_UTF8_SUBSTITUTE : 0);
       die;
     } else if ($param == 'permintaan_izin_meninggalkan_sgm') {
       //$dt    = $this->md_surat_list->getAllMygc(sessPenggunaId());
@@ -3547,7 +3569,9 @@ class Surat_part_two extends CI_Controller
         $data[] = $th;
       }
       $dt['data'] = $data;
-      echo json_encode($dt);
+      while (ob_get_level() > 0) { @ob_end_clean(); }
+      header('Content-Type: application/json; charset=utf-8');
+      echo json_encode($dt, defined('JSON_INVALID_UTF8_SUBSTITUTE') ? JSON_INVALID_UTF8_SUBSTITUTE : 0);
       die;
     } else if ($param == 'list_izin_meninggalkan_sgm') {
       //$dt    = $this->md_surat_list->getAllMygc(sessPenggunaId());
@@ -3598,7 +3622,9 @@ class Surat_part_two extends CI_Controller
         $data[] = $th;
       }
       $dt['data'] = $data;
-      echo json_encode($dt);
+      while (ob_get_level() > 0) { @ob_end_clean(); }
+      header('Content-Type: application/json; charset=utf-8');
+      echo json_encode($dt, defined('JSON_INVALID_UTF8_SUBSTITUTE') ? JSON_INVALID_UTF8_SUBSTITUTE : 0);
       die;
     } else if ($param == 'permintaan_cuti_sgm') {
       //$dt    = $this->md_surat_list->getAllMygc(sessPenggunaId());
@@ -3646,7 +3672,9 @@ class Surat_part_two extends CI_Controller
         $data[] = $th;
       }
       $dt['data'] = $data;
-      echo json_encode($dt);
+      while (ob_get_level() > 0) { @ob_end_clean(); }
+      header('Content-Type: application/json; charset=utf-8');
+      echo json_encode($dt, defined('JSON_INVALID_UTF8_SUBSTITUTE') ? JSON_INVALID_UTF8_SUBSTITUTE : 0);
       die;
     } else if ($param == 'list_cuti_sgm') {
       //$dt    = $this->md_surat_list->getAllMygc(sessPenggunaId());
@@ -3696,7 +3724,9 @@ class Surat_part_two extends CI_Controller
         $data[] = $th;
       }
       $dt['data'] = $data;
-      echo json_encode($dt);
+      while (ob_get_level() > 0) { @ob_end_clean(); }
+      header('Content-Type: application/json; charset=utf-8');
+      echo json_encode($dt, defined('JSON_INVALID_UTF8_SUBSTITUTE') ? JSON_INVALID_UTF8_SUBSTITUTE : 0);
       die;
     }
   }

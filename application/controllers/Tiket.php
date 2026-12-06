@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 
 use Mpdf\Mpdf;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -400,7 +400,9 @@ class Tiket extends CI_Controller
         foreach ($dt as $row) {
             $row->id_tiket = encrypt($row->id_tiket);
         }
-        echo json_encode($dt);
+        while (ob_get_level() > 0) { @ob_end_clean(); }
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode($dt, defined('JSON_INVALID_UTF8_SUBSTITUTE') ? JSON_INVALID_UTF8_SUBSTITUTE : 0);
         die;
     }
 
@@ -1112,7 +1114,9 @@ class Tiket extends CI_Controller
                 $data[] = $th;
             }
             $dt['data'] = $data;
-            echo json_encode($dt);
+            while (ob_get_level() > 0) { @ob_end_clean(); }
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode($dt, defined('JSON_INVALID_UTF8_SUBSTITUTE') ? JSON_INVALID_UTF8_SUBSTITUTE : 0);
             die;
         } else if ($param == 'konfirmasi_ga') {
 
@@ -1230,7 +1234,9 @@ class Tiket extends CI_Controller
                 $data[] = $th;
             }
             $dt['data'] = $data;
-            echo json_encode($dt);
+            while (ob_get_level() > 0) { @ob_end_clean(); }
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode($dt, defined('JSON_INVALID_UTF8_SUBSTITUTE') ? JSON_INVALID_UTF8_SUBSTITUTE : 0);
             die;
         } else if ($param == 'konfirmasi_cro') {
 
@@ -1350,7 +1356,9 @@ class Tiket extends CI_Controller
                 $data[] = $th;
             }
             $dt['data'] = $data;
-            echo json_encode($dt);
+            while (ob_get_level() > 0) { @ob_end_clean(); }
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode($dt, defined('JSON_INVALID_UTF8_SUBSTITUTE') ? JSON_INVALID_UTF8_SUBSTITUTE : 0);
             die;
         } else if ($param == 'konfirmasi_finance') {
             $id_pengguna = sessPenggunaId();
@@ -1468,7 +1476,9 @@ class Tiket extends CI_Controller
                 $data[] = $th;
             }
             $dt['data'] = $data;
-            echo json_encode($dt);
+            while (ob_get_level() > 0) { @ob_end_clean(); }
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode($dt, defined('JSON_INVALID_UTF8_SUBSTITUTE') ? JSON_INVALID_UTF8_SUBSTITUTE : 0);
             die;
         } else {
             // ============================================================
@@ -1583,7 +1593,9 @@ class Tiket extends CI_Controller
                 $data[] = $th;
             }
             $dt['data'] = $data;
-            echo json_encode($dt);
+            while (ob_get_level() > 0) { @ob_end_clean(); }
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode($dt, defined('JSON_INVALID_UTF8_SUBSTITUTE') ? JSON_INVALID_UTF8_SUBSTITUTE : 0);
             die;
         }
     }
