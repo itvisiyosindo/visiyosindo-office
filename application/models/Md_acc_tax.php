@@ -255,7 +255,7 @@ class Md_acc_tax extends CI_Model
             $dppLain  = round((float) $inv->dpp_nilai_lain_dec * $kurs, 2);
             $ppnIdr   = round((float) $inv->ppn_dec * $kurs, 2);
             if ($dppIdr <= 0 && !empty($inv->total)) {
-                $dppIdr = round((float) preg_replace('/[^\d.]/', '', (string) $inv->sub_total), 2);
+                $dppIdr = Md_acc_core::parseMoney($inv->sub_total ?? 0);
             }
 
             $jenisId = strtoupper(trim((string) ($inv->jenis_id_pajak ?: 'TIN')));
@@ -308,8 +308,8 @@ class Md_acc_tax extends CI_Model
 
             foreach ($items as $it) {
                 $qty   = round((float) $it->qty, 4);
-                $price = round((float) preg_replace('/[^\d.]/', '', (string) $it->harga) * $kurs, 2);
-                $disc  = round((float) preg_replace('/[^\d.]/', '', (string) $it->discount) * $kurs, 2);
+                $price = round(Md_acc_core::parseMoney($it->harga ?? 0) * $kurs, 2);
+                $disc  = round(Md_acc_core::parseMoney($it->discount ?? 0) * $kurs, 2);
                 $tb    = round(max(0.0, ($qty * $price) - $disc), 2);
                 $otb   = round($tb * $ratioLain, 2);
                 $vat   = $effRate > 0 ? round($otb * ($effRate / 100.0), 2) : 0.0;
@@ -537,7 +537,7 @@ class Md_acc_tax extends CI_Model
                 ->join('acc_jurnal_detail jd', 'jd.id_coa = c.id', 'left')
                 ->join('acc_jurnal_header jh', 'jh.id = jd.id_jurnal', 'left')
                 ->where('c.kode_akun', $kode)
-                ->group_by('c.id')
+                ->group_by(['c.id', 'c.kode_akun', 'c.nama_akun'])
                 ->get()->row();
             return $row ? (float) $row->net_dr : 0.0;
         };

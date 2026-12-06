@@ -455,6 +455,7 @@ class Md_acc_sales extends CI_Model
 
     public function getInvoiceList($filters = [])
     {
+        $safeLegacyTot = "CASE WHEN REPLACE(REPLACE(TRIM(COALESCE(i.total_keseluruhan, '')), '.', ''), ',', '') REGEXP '^[0-9]+$' THEN CAST(REPLACE(REPLACE(TRIM(i.total_keseluruhan), '.', ''), ',', '') AS DECIMAL(18,2)) ELSE 0 END";
         $this->db->select("
             i.id_invoice, i.no_invoice, i.tgl_invoice, i.tgl_jatuh_tempo, i.no_po,
             i.id_customer, c.nama_customer, p.nama AS nama_marketing,
@@ -462,15 +463,15 @@ class Md_acc_sales extends CI_Model
             i.status_posting, i.status_bayar, i.status_barang_keluar,
             i.from_pengeluaran_barang, i.id_jurnal, jh.no_jurnal,
             CASE WHEN i.grand_total_dec > 0 THEN i.grand_total_dec
-                 ELSE COALESCE(NULLIF(CAST(REPLACE(REPLACE(i.total_keseluruhan, '.', ''), ',', '') AS DECIMAL(18,2)), 0), 0)
+                 ELSE {$safeLegacyTot}
             END AS eff_grand_total,
             CASE WHEN i.grand_total_dec > 0 THEN i.piutang_tagih_dec
-                 ELSE COALESCE(NULLIF(CAST(REPLACE(REPLACE(i.total_keseluruhan, '.', ''), ',', '') AS DECIMAL(18,2)), 0), 0)
+                 ELSE {$safeLegacyTot}
             END AS eff_piutang_tagih,
             i.total_terbayar_dec,
             i.total_retur_dec,
             CASE WHEN i.grand_total_dec > 0 THEN i.sisa_piutang_dec
-                 ELSE COALESCE(NULLIF(CAST(REPLACE(REPLACE(i.total_keseluruhan, '.', ''), ',', '') AS DECIMAL(18,2)), 0), 0)
+                 ELSE {$safeLegacyTot}
             END AS eff_sisa_piutang
         ", false)
             ->from('invoice i')

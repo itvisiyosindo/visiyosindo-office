@@ -2,7 +2,7 @@
 <html lang="id">
 <head>
     <meta charset="UTF-8">
-    <title>Voucher Jurnal <?= htmlspecialchars($journal->no_jurnal) ?> | PT. Visi Yosindo Medika</title>
+    <title>Voucher Jurnal <?= htmlspecialchars((string) ($journal->no_jurnal ?? '')) ?> | PT. Visi Yosindo Medika</title>
     <style>
         body { font-family: Arial, Helvetica, sans-serif; font-size: 12px; color: #0f172a; margin: 20px; }
         .no-print { margin-bottom: 14px; text-align: right; }
@@ -34,31 +34,31 @@
     <div class="sheet">
         <div class="hdr">
             <div>
-                <div class="company"><?= htmlspecialchars($pengaturan->nama_perusahaan ?? 'PT. Visi Yosindo Medika') ?></div>
-                <div><?= nl2br(htmlspecialchars($pengaturan->alamat_pajak ?? 'Divisi Accounting & Finance')) ?></div>
+                <div class="company"><?= htmlspecialchars((string) ($pengaturan->nama_perusahaan ?? 'PT. Visi Yosindo Medika')) ?></div>
+                <div><?= nl2br(htmlspecialchars((string) ($pengaturan->alamat_pajak ?? 'Divisi Accounting & Finance'))) ?></div>
             </div>
             <div>
                 <div class="doc-title">BUKTI JURNAL (JOURNAL VOUCHER)</div>
-                <div style="text-align:right;">Status: <strong><?= htmlspecialchars($journal->status) ?></strong></div>
+                <div style="text-align:right;">Status: <strong><?= htmlspecialchars((string) ($journal->status ?? 'POSTED')) ?></strong></div>
             </div>
         </div>
 
         <table class="meta">
             <tr>
                 <td style="width:130px;"><strong>No. Jurnal</strong></td>
-                <td>: <?= htmlspecialchars($journal->no_jurnal) ?></td>
+                <td>: <?= htmlspecialchars((string) ($journal->no_jurnal ?? '-')) ?></td>
                 <td style="width:120px;"><strong>Tanggal</strong></td>
-                <td>: <?= date('d/m/Y', strtotime($journal->tgl_jurnal)) ?></td>
+                <td>: <?= !empty($journal->tgl_jurnal) ? date('d/m/Y', strtotime($journal->tgl_jurnal)) : '-' ?></td>
             </tr>
             <tr>
                 <td><strong>Sumber Modul</strong></td>
-                <td>: <?= htmlspecialchars($journal->sumber_modul) ?><?= $journal->sumber_no ? ' (' . htmlspecialchars($journal->sumber_no) . ')' : '' ?></td>
+                <td>: <?= htmlspecialchars((string) ($journal->sumber_modul ?? '-')) ?><?= !empty($journal->sumber_no) ? ' (' . htmlspecialchars((string) $journal->sumber_no) . ')' : '' ?></td>
                 <td><strong>Mata Uang / Kurs</strong></td>
-                <td>: <?= htmlspecialchars($journal->currency_code) ?> (Rp <?= number_format((float) $journal->kurs, 2, ',', '.') ?>)</td>
+                <td>: <?= htmlspecialchars((string) ($journal->currency_code ?? 'IDR')) ?> (Rp <?= number_format((float) $journal->kurs, 2, ',', '.') ?>)</td>
             </tr>
             <tr>
                 <td><strong>Keterangan</strong></td>
-                <td colspan="3">: <?= htmlspecialchars($journal->deskripsi ?: '-') ?></td>
+                <td colspan="3">: <?= htmlspecialchars((string) (($journal->deskripsi ?? '') ?: '-')) ?></td>
             </tr>
         </table>
 
@@ -77,9 +77,9 @@
                 <?php foreach ($journal->lines as $i => $l): ?>
                     <tr>
                         <td style="text-align:center;"><?= $i + 1 ?></td>
-                        <td><?= htmlspecialchars($l->kode_akun) ?></td>
-                        <td><?= htmlspecialchars($l->nama_akun) ?></td>
-                        <td><?= htmlspecialchars($l->keterangan ?: '-') ?></td>
+                        <td><?= htmlspecialchars((string) ($l->kode_akun ?? '-')) ?></td>
+                        <td><?= htmlspecialchars((string) ($l->nama_akun ?? '-')) ?></td>
+                        <td><?= htmlspecialchars((string) (($l->keterangan ?? '') ?: '-')) ?></td>
                         <td class="num"><?= (float) $l->debit_idr > 0 ? number_format((float) $l->debit_idr, 2, ',', '.') : '-' ?></td>
                         <td class="num"><?= (float) $l->kredit_idr > 0 ? number_format((float) $l->kredit_idr, 2, ',', '.') : '-' ?></td>
                     </tr>
@@ -96,14 +96,14 @@
 
         <div class="terbilang-box">
             <strong>Terbilang:</strong>
-            <?= function_exists('terbilang') ? htmlspecialchars(terbilang(1, (int) round((float) $journal->total_debit_idr))) : 'Rp ' . number_format((float) $journal->total_debit_idr, 0, ',', '.') ?>
+            <?= function_exists('terbilang') ? htmlspecialchars((string) terbilang(1, (int) round((float) $journal->total_debit_idr))) : 'Rp ' . number_format((float) $journal->total_debit_idr, 0, ',', '.') ?>
         </div>
 
         <div class="sign-grid">
             <div class="sign-col">
                 <div>Dibuat Oleh,</div>
                 <div class="sign-space"></div>
-                <div><strong><?= htmlspecialchars($journal->created_by_name ?: 'Staff Accounting') ?></strong></div>
+                <div><strong><?= htmlspecialchars((string) (($journal->created_by_name ?? '') ?: 'Staff Accounting')) ?></strong></div>
             </div>
             <div class="sign-col">
                 <div>Diperiksa Oleh,</div>

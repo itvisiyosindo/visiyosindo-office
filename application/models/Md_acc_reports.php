@@ -268,7 +268,7 @@ class Md_acc_reports extends CI_Model
             ->join('acc_jurnal_detail jd', 'jd.id_coa = c.id', 'left')
             ->join('acc_jurnal_header jh', 'jh.id = jd.id_jurnal', 'left')
             ->where('c.is_header', 0)
-            ->group_by('c.id')
+            ->group_by(['c.id', 'c.kode_akun', 'c.nama_akun', 'c.tipe_akun', 'c.kategori_laporan', 'c.saldo_normal'])
             ->order_by('c.kode_akun', 'ASC')
             ->get()
             ->result_array();
@@ -503,7 +503,7 @@ class Md_acc_reports extends CI_Model
             if (!isset($grouped[$key])) {
                 $grouped[$key] = ['label' => $lbl, 'qty' => 0.0, 'penjualan' => 0.0, 'hpp' => 0.0, 'laba_kotor' => 0.0, 'margin_pct' => 0.0];
             }
-            $sales = round((float) preg_replace('/[^\d.]/', '', (string) $r->harga_total) * (float) ($r->kurs ?: 1), 2);
+            $sales = round(Md_acc_core::parseMoney($r->harga_total ?? 0) * (float) ($r->kurs ?: 1), 2);
             $hpp   = round((float) $r->hpp_idr, 2);
             $grouped[$key]['qty']       = round($grouped[$key]['qty'] + (float) $r->qty, 2);
             $grouped[$key]['penjualan'] = round($grouped[$key]['penjualan'] + $sales, 2);

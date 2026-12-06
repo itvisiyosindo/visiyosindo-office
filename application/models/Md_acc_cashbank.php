@@ -328,7 +328,7 @@ class Md_acc_cashbank extends CI_Model
         if ($onlyActive) {
             $this->db->where('r.is_active', 1);
         }
-        return $this->db->group_by('r.id')->order_by('c.kode_akun', 'ASC')->get()->result();
+        return $this->db->group_by(['r.id', 'c.id', 'c.kode_akun', 'c.nama_akun'])->order_by('c.kode_akun', 'ASC')->get()->result();
     }
 
     public function getBankMasterOptions()

@@ -23,6 +23,54 @@ class Md_acc_core extends CI_Model
         $this->ensureTables();
     }
 
+    /**
+     * Parse Indonesian/English formatted money strings (e.g. '15.500.000', 'Rp 240.000.000',
+     * '15.500.000,50', '15,500,000.50', '500.000', '1500.50') safely into float.
+     */
+    public static function parseMoney($raw)
+    {
+        if ($raw === null || $raw === '') {
+            return 0.0;
+        }
+        if (is_int($raw) || is_float($raw)) {
+            return round((float) $raw, 2);
+        }
+        $s = preg_replace('/[^\d.,\-]/', '', trim((string) $raw));
+        if ($s === '' || $s === '-' || $s === '.' || $s === ',') {
+            return 0.0;
+        }
+        $isNeg = (strpos($s, '-') === 0);
+        $s = str_replace('-', '', $s);
+        if ($s === '') {
+            return 0.0;
+        }
+
+        $hasDot = (strpos($s, '.') !== false);
+        $hasComma = (strpos($s, ',') !== false);
+
+        if ($hasDot && $hasComma) {
+            if (strrpos($s, ',') > strrpos($s, '.')) {
+                $s = str_replace('.', '', $s);
+                $s = str_replace(',', '.', $s);
+            } else {
+                $s = str_replace(',', '', $s);
+            }
+        } elseif ($hasDot) {
+            if (substr_count($s, '.') > 1 || preg_match('/^\d{1,3}\.\d{3}$/', $s)) {
+                $s = str_replace('.', '', $s);
+            }
+        } elseif ($hasComma) {
+            if (substr_count($s, ',') > 1 || preg_match('/^\d{1,3},\d{3}$/', $s)) {
+                $s = str_replace(',', '', $s);
+            } else {
+                $s = str_replace(',', '.', $s);
+            }
+        }
+
+        $val = round((float) $s, 2);
+        return $isNeg ? -$val : $val;
+    }
+
     private function _tableExistsDirect($tableName)
     {
         $q = @$this->db->query("SHOW TABLES LIKE " . $this->db->escape($tableName));

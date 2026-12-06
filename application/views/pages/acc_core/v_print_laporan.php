@@ -24,12 +24,12 @@
 
     <div class="kop">
         <div>
-            <h2><?= htmlspecialchars($pengaturan->nama_perusahaan ?? 'PT. Visi Yosindo Medika') ?></h2>
-            <p><?= htmlspecialchars($pengaturan->alamat_pajak ?? 'Distributor Alat Kesehatan') ?><?= !empty($pengaturan->npwp_16) ? ' &bull; NPWP: ' . htmlspecialchars($pengaturan->npwp_16) : '' ?></p>
+            <h2><?= htmlspecialchars((string) ($pengaturan->nama_perusahaan ?? 'PT. Visi Yosindo Medika')) ?></h2>
+            <p><?= htmlspecialchars((string) ($pengaturan->alamat_pajak ?? 'Distributor Alat Kesehatan')) ?><?= !empty($pengaturan->npwp_16) ? ' &bull; NPWP: ' . htmlspecialchars((string) $pengaturan->npwp_16) : '' ?></p>
         </div>
         <div style="text-align:right;">
-            <strong>LAPORAN <?= strtoupper(str_replace('_', ' ', $type)) ?></strong><br>
-            <small>Periode: <?= $type === 'neraca' ? ('Per ' . htmlspecialchars($tgl_sampai)) : (htmlspecialchars($tgl_dari) . ' s/d ' . htmlspecialchars($tgl_sampai)) ?></small>
+            <strong>LAPORAN <?= strtoupper(str_replace('_', ' ', (string) ($type ?? ''))) ?></strong><br>
+            <small>Periode: <?= $type === 'neraca' ? ('Per ' . htmlspecialchars((string) ($tgl_sampai ?? ''))) : (htmlspecialchars((string) ($tgl_dari ?? '')) . ' s/d ' . htmlspecialchars((string) ($tgl_sampai ?? ''))) ?></small>
         </div>
     </div>
 
@@ -40,7 +40,7 @@
                 <?php foreach (['aset_lancar' => 'ASET LANCAR', 'aset_tidak_lancar' => 'ASET TIDAK LANCAR', 'liabilitas_pendek' => 'LIABILITAS JANGKA PENDEK', 'liabilitas_panjang' => 'LIABILITAS JANGKA PANJANG', 'ekuitas' => 'EKUITAS'] as $k => $lbl): ?>
                     <tr class="sec"><td colspan="3"><?= $lbl ?></td></tr>
                     <?php foreach ($report['sections'][$k] as $it): ?>
-                        <tr><td><?= htmlspecialchars($it['kode_akun']) ?></td><td><?= htmlspecialchars($it['nama_akun']) ?></td><td class="num"><?= number_format((float) $it['nilai'], 2, ',', '.') ?></td></tr>
+                        <tr><td><?= htmlspecialchars((string) ($it['kode_akun'] ?? '-')) ?></td><td><?= htmlspecialchars((string) ($it['nama_akun'] ?? '-')) ?></td><td class="num"><?= number_format((float) $it['nilai'], 2, ',', '.') ?></td></tr>
                     <?php endforeach; ?>
                 <?php endforeach; ?>
                 <tr class="tot"><td colspan="2">TOTAL ASET</td><td class="num">Rp <?= number_format((float) $report['total_aset'], 2, ',', '.') ?></td></tr>
@@ -54,7 +54,7 @@
                 <?php foreach (['operasi' => 'Aktivitas Operasional', 'investasi' => 'Aktivitas Investasi', 'pendanaan' => 'Aktivitas Pendanaan'] as $k => $lbl): ?>
                     <tr class="sec"><td colspan="2"><?= $lbl ?></td></tr>
                     <?php foreach ($report['sections'][$k] as $it): ?>
-                        <tr><td><?= htmlspecialchars($it['label']) ?></td><td class="num"><?= number_format((float) $it['nilai'], 2, ',', '.') ?></td></tr>
+                        <tr><td><?= htmlspecialchars((string) ($it['label'] ?? '-')) ?></td><td class="num"><?= number_format((float) $it['nilai'], 2, ',', '.') ?></td></tr>
                     <?php endforeach; ?>
                 <?php endforeach; ?>
                 <tr class="tot"><td>Kenaikan / (Penurunan) Kas Bersih</td><td class="num">Rp <?= number_format((float) $report['net_change'], 2, ',', '.') ?></td></tr>
@@ -79,7 +79,7 @@
                 <?php foreach (['pendapatan' => 'PENDAPATAN USAHA', 'hpp' => 'HARGA POKOK PENJUALAN', 'beban_operasional' => 'BEBAN OPERASIONAL', 'pendapatan_lain' => 'PENDAPATAN LAIN', 'beban_lain' => 'BEBAN LAIN'] as $k => $lbl): ?>
                     <tr class="sec"><td colspan="3"><?= $lbl ?></td></tr>
                     <?php foreach ($report['sections'][$k] as $it): ?>
-                        <tr><td><?= htmlspecialchars($it['kode_akun']) ?></td><td><?= htmlspecialchars($it['nama_akun']) ?></td><td class="num"><?= number_format((float) $it['nilai'], 2, ',', '.') ?></td></tr>
+                        <tr><td><?= htmlspecialchars((string) ($it['kode_akun'] ?? '-')) ?></td><td><?= htmlspecialchars((string) ($it['nama_akun'] ?? '-')) ?></td><td class="num"><?= number_format((float) $it['nilai'], 2, ',', '.') ?></td></tr>
                     <?php endforeach; ?>
                 <?php endforeach; ?>
                 <tr class="tot"><td colspan="2">LABA KOTOR (Margin <?= $report['gross_margin_pct'] ?>%)</td><td class="num">Rp <?= number_format((float) $report['laba_kotor'], 2, ',', '.') ?></td></tr>

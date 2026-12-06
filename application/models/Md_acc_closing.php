@@ -312,7 +312,7 @@ class Md_acc_closing extends CI_Model
         $out  = [];
 
         foreach ($assets as $a) {
-            $perolehan = round((float) preg_replace('/[^\d.]/', '', (string) $a->nilai), 2);
+            $perolehan = Md_acc_core::parseMoney($a->nilai ?? 0);
             $akumDbRow = $this->db->select('COALESCE(SUM(beban_penyusutan_idr), 0) AS s', false)
                 ->where('id_aset', (int) $a->id)
                 ->where('status', 'POSTED')
@@ -552,6 +552,9 @@ class Md_acc_closing extends CI_Model
 
         $coaBebanGaji = (int) $idCoaBeban ?: (int) ($this->db->select('id')->where('kode_akun', '6-1001')->get('acc_coa')->row()->id ?? 0);
         $coaKredit    = (int) $idCoaKredit ?: (int) ($this->db->select('id')->where('kode_akun', '2-1201')->get('acc_coa')->row()->id ?? 0);
+        if (!$coaBebanGaji || !$coaKredit) {
+            return ['ok' => false, 'error' => 'COA Beban Gaji (6-1001) atau akun lawan Kredit tidak ditemukan.'];
+        }
         $coaPph21     = $accEngine->getDefaultCoaId('coa_hutang_pph21');
         $coaBpjsRow   = $this->db->select('id')->where('kode_akun', '2-1202')->get('acc_coa')->row();
         $coaBpjs      = $coaBpjsRow ? (int) $coaBpjsRow->id : $coaKredit;
@@ -944,7 +947,7 @@ class Md_acc_closing extends CI_Model
             ->where('jh.status', 'POSTED')
             ->where('jh.tgl_jurnal >=', $start)
             ->where('jh.tgl_jurnal <=', $tgl)
-            ->group_by('c.id')
+            ->group_by(['c.id', 'c.kode_akun', 'c.nama_akun'])
             ->get()
             ->result();
 
@@ -1034,7 +1037,7 @@ class Md_acc_closing extends CI_Model
             return $periodCheck;
         }
 
-        $cost = round((float) preg_replace('/[^\d.]/', '', (string) $aset->nilai), 2);
+        $cost = Md_acc_core::parseMoney($aset->nilai ?? 0);
         $akumRow = $this->db->select('COALESCE(SUM(beban_penyusutan_idr), 0) AS s', false)
             ->where('id_aset', (int) $idAset)->where('status', 'POSTED')->get('acc_aset_penyusutan')->row();
         $akum = round((float) ($aset->akumulasi_awal ?? 0) + ($akumRow ? (float) $akumRow->s : 0.0), 2);
@@ -1045,6 +1048,19 @@ class Md_acc_closing extends CI_Model
         $coaAkum = !empty($aset->id_coa_akum_penyusutan) ? (int) $aset->id_coa_akum_penyusutan : (int) $defs['akum'];
         $coaLaba = (int) ($this->db->select('id')->where('kode_akun', '7-1001')->get('acc_coa')->row()->id ?? 0);
         $coaRugi = (int) ($this->db->select('id')->where('kode_akun', '8-1001')->get('acc_coa')->row()->id ?? 0);
+
+        if ($calc['cost'] > 0 && !$coaAset) {
+            return ['ok' => false, 'error' => 'COA Aset Tetap tidak ditemukan.'];
+        }
+        if ($calc['akumulasi'] > 0 && !$coaAkum) {
+            return ['ok' => false, 'error' => 'COA Akumulasi Penyusutan tidak ditemukan.'];
+        }
+        if ($calc['laba_idr'] > 0 && !$coaLaba) {
+            return ['ok' => false, 'error' => 'COA Laba Pelepasan Aset (7-1001) tidak ditemukan.'];
+        }
+        if ($calc['rugi_idr'] > 0 && !$coaRugi) {
+            return ['ok' => false, 'error' => 'COA Rugi Pelepasan Aset (8-1001) tidak ditemukan.'];
+        }
 
         if ($calc['harga_jual'] > 0 && (int) $idCoaKasBank <= 0) {
             return ['ok' => false, 'error' => 'Pilih rekening Kas/Bank penerima hasil penjualan aset.'];

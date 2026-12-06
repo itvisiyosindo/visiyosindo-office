@@ -215,7 +215,8 @@ class Md_acc_advance extends CI_Model
             return [];
         }
         if ($dp->tipe === 'PENJUALAN') {
-            if (!$this->_colExistsDirect('invoice', 'sisa_piutang_dec') || !$this->_colExistsDirect('invoice', 'status_posting')) {
+            $this->load->model('Md_acc_sales', 'md_acc_sales');
+            if (!$this->_tableExistsDirect('invoice') || !$this->_colExistsDirect('invoice', 'sisa_piutang_dec') || !$this->_colExistsDirect('invoice', 'status_posting')) {
                 return [];
             }
             return $this->db->select('id_invoice AS id_dok, no_invoice AS no_dok, tgl_invoice AS tgl_dok, currency_code, kurs, sisa_piutang_dec AS sisa_orig')
@@ -228,6 +229,7 @@ class Md_acc_advance extends CI_Model
                 ->order_by('tgl_invoice', 'ASC')
                 ->get()->result();
         }
+        $this->load->model('Md_acc_purchase', 'md_acc_purchase');
         if (!$this->_tableExistsDirect('acc_pembelian')) {
             return [];
         }
@@ -355,6 +357,10 @@ class Md_acc_advance extends CI_Model
         }
 
         if ($dp->tipe === 'PENJUALAN') {
+            $this->load->model('Md_acc_sales', 'md_acc_sales');
+            if (!$this->_tableExistsDirect('invoice') || !$this->_colExistsDirect('invoice', 'sisa_piutang_dec')) {
+                return ['ok' => false, 'error' => 'Tabel invoice belum siap.'];
+            }
             $dok = $this->db->where('id_invoice', (int) $idDok)->where('status', 1)->where('status_posting', 'POSTED')->get('invoice')->row();
             if (!$dok || $amt > ((float) $dok->sisa_piutang_dec + 0.01)) {
                 return ['ok' => false, 'error' => 'Invoice tidak valid atau nominal melebihi sisa piutang.'];
@@ -363,6 +369,10 @@ class Md_acc_advance extends CI_Model
             $kursDok  = (float) ($dok->kurs ?: 1.0);
             $tipeDok  = 'INVOICE';
         } else {
+            $this->load->model('Md_acc_purchase', 'md_acc_purchase');
+            if (!$this->_tableExistsDirect('acc_pembelian')) {
+                return ['ok' => false, 'error' => 'Tabel pembelian belum siap.'];
+            }
             $dok = $this->db->where('id', (int) $idDok)->where('status_posting', 'POSTED')->get('acc_pembelian')->row();
             if (!$dok || $amt > ((float) $dok->sisa_hutang_orig + 0.01)) {
                 return ['ok' => false, 'error' => 'Faktur pembelian tidak valid atau nominal melebihi sisa hutang.'];
