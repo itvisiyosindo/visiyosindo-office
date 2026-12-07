@@ -204,15 +204,24 @@
         </div>
         <div class="po-section-body">
             <div class="row">
-                <div class="col-md-4 col-sm-6 mb-3">
+                <div class="col-md-3 col-sm-6 mb-3">
                     <label class="po-form-label">Nama Pengaju</label>
                     <input type="text" class="form-control po-input bg-light" value="<?= htmlspecialchars($pengguna[0]->nama ?? '-') ?>" readonly>
                 </div>
-                <div class="col-md-4 col-sm-6 mb-3">
+                <div class="col-md-3 col-sm-6 mb-3">
                     <label class="po-form-label">Jabatan</label>
                     <input type="text" class="form-control po-input bg-light" value="<?= htmlspecialchars($pengguna[0]->jabatan ?? '-') ?>" readonly>
                 </div>
-                <div class="col-md-4 col-12 mb-3">
+                <div class="col-md-3 col-sm-6 mb-3">
+                    <label class="po-form-label" for="nama_gudang_tujuan">Gudang Tujuan VYM <span class="text-danger">*</span></label>
+                    <select id="nama_gudang_tujuan" class="form-control po-input" required>
+                        <option value="">-- Pilih Gudang Tujuan --</option>
+                        <option value="Gudang Pusat">Gudang Pusat</option>
+                        <option value="Gudang Jakarta">Gudang Jakarta</option>
+                        <option value="Gudang Jogja">Gudang Jogja</option>
+                    </select>
+                </div>
+                <div class="col-md-3 col-sm-6 mb-3">
                     <label class="po-form-label" for="lampiran">Lampiran Warehouse (Link) <span class="text-danger">*</span></label>
                     <input id="lampiran" type="text" class="form-control po-input" placeholder="Tempel link Google Drive / lampiran warehouse" required>
                 </div>
@@ -718,12 +727,18 @@ document.addEventListener('DOMContentLoaded', function() {
 
     $(document).on('click', '.btn-ajukan', function() {
         var lampiran  = ($('#lampiran').val() || '').trim();
+        var gudangTujuan = ($('#nama_gudang_tujuan').val() || '').trim();
         var bulan_1   = ($('#bulan_1').val() || '').trim();
         var bulan_2   = ($('#bulan_2').val() || '').trim();
         var bulan_3   = ($('#bulan_3').val() || '').trim();
         var kotaRaw   = ($('#drop_kota').val() || '').trim();
         var pengajuan = ($('#pengajuan').val() || '').trim();
 
+        if (!gudangTujuan) {
+            Swal.fire('Data Belum Lengkap', 'Silakan pilih Gudang Tujuan VYM terlebih dahulu.', 'warning');
+            $('#nama_gudang_tujuan').focus();
+            return;
+        }
         if (!lampiran) {
             Swal.fire('Data Belum Lengkap', 'Silakan masukkan link Lampiran Warehouse terlebih dahulu.', 'warning');
             $('#lampiran').focus();
@@ -798,6 +813,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     bulan_2: bulan_2,
                     bulan_3: bulan_3,
                     lampiran: lampiran,
+                    nama_gudang_tujuan: gudangTujuan,
                     itung: itung,
                     nama: nam,
                     kodebarang: kod,

@@ -2054,6 +2054,13 @@ class Md_tracking extends CI_Model
 
         $stage_defs = $this->getImportStageDefinitions();
 
+        $hasPoGudangCol = false;
+        $chkPoGudang = @$this->db->query("SHOW COLUMNS FROM `purchase_order` LIKE 'nama_gudang_tujuan'");
+        if ($chkPoGudang && $chkPoGudang->num_rows() > 0) {
+            $hasPoGudangCol = true;
+        }
+        $poGudangSelect = $hasPoGudangCol ? "po.nama_gudang_tujuan," : "NULL as nama_gudang_tujuan,";
+
         $sqlPo = "SELECT 
                     po.id as id_po,
                     po.kode_po,
@@ -2065,6 +2072,7 @@ class Md_tracking extends CI_Model
                     po.ket_adm,
                     po.lampiran_adm,
                     po.id_pengaju,
+                    {$poGudangSelect}
                     (SELECT pod.supplier FROM purchase_order_detail pod WHERE pod.id_po = po.id AND pod.supplier IS NOT NULL AND pod.supplier != '' LIMIT 1) as supplier,
                     (SELECT GROUP_CONCAT(CONCAT(pod.nama_barang, ' (', COALESCE(NULLIF(pod.rencana_po,''), NULLIF(pod.kebutuhan_po,''), '1'), ')') SEPARATOR ', ') FROM purchase_order_detail pod WHERE pod.id_po = po.id) as items_summary
                   FROM purchase_order po
@@ -2191,7 +2199,7 @@ class Md_tracking extends CI_Model
             }
 
             $waktuTerimaWh = null;
-            $gudangTujuan  = 'Gudang Pusat';
+            $gudangTujuan  = !empty($po->nama_gudang_tujuan) ? trim((string)$po->nama_gudang_tujuan) : 'Gudang Pusat';
             $ketPenerimaan = null;
 
             if ($matchedPb) {
@@ -2302,6 +2310,9 @@ class Md_tracking extends CI_Model
                 ]);
 
                 $upd = [];
+                if (empty($ex->nama_gudang_tujuan) && !empty($po->nama_gudang_tujuan)) {
+                    $upd['nama_gudang_tujuan'] = trim((string)$po->nama_gudang_tujuan);
+                }
                 if ($matchedAf && $afOfficeUrl) {
                     if (empty($ex->id_approval_forwarder)) $upd['id_approval_forwarder'] = $idAf;
                     if (empty($ex->nama_forwarder) && $namaFw) $upd['nama_forwarder'] = $namaFw;

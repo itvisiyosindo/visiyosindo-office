@@ -184,6 +184,10 @@
 						<td>Jabatan </td>
 						<td>:&nbsp;&nbsp;  <?= $data_po[0]->jabatan ?></td>
 					</tr>
+					<tr>
+						<td>Gudang Tujuan </td>
+						<td>:&nbsp;&nbsp;  <?= htmlspecialchars(!empty($data_po[0]->nama_gudang_tujuan) ? $data_po[0]->nama_gudang_tujuan : '-') ?></td>
+					</tr>
 					
 					<tr>
 						<td><font color="white">i </font></td>

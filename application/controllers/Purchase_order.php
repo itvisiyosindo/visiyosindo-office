@@ -214,6 +214,9 @@ class Purchase_order extends CI_Controller
     $data['bulan_2']      = $this->input->post('bulan_2', TRUE);
     $data['bulan_3']      = $this->input->post('bulan_3', TRUE);
     $data['lampiran']      = $this->input->post('lampiran', TRUE);
+    $gudangTujuan          = trim((string) $this->input->post('nama_gudang_tujuan', TRUE));
+    $allowedGudang         = ['Gudang Pusat', 'Gudang Jakarta', 'Gudang Jogja'];
+    $data['nama_gudang_tujuan'] = in_array($gudangTujuan, $allowedGudang, true) ? $gudangTujuan : null;
     $data['kota_pengajuan']  = $this->input->post('kota_aju', TRUE);
     //$data['tanggal']	      = date_db_format($this->input->post('tanggal', TRUE));
     $data['tgl_pengajuan']  = date_db_format($this->input->post('pengajuan', TRUE));
@@ -334,6 +337,9 @@ class Purchase_order extends CI_Controller
     $data['bulan_2']      = $this->input->post('bulan_2', TRUE);
     $data['bulan_3']      = $this->input->post('bulan_3', TRUE);
     $data['lampiran']      = $this->input->post('lampiran', TRUE);
+    $gudangTujuan          = trim((string) $this->input->post('nama_gudang_tujuan', TRUE));
+    $allowedGudang         = ['Gudang Pusat', 'Gudang Jakarta', 'Gudang Jogja'];
+    $data['nama_gudang_tujuan'] = in_array($gudangTujuan, $allowedGudang, true) ? $gudangTujuan : null;
     $data['kota_pengajuan']  = $this->input->post('kota_aju', TRUE);
     //$data['tanggal']	      = date_db_format($this->input->post('tanggal', TRUE));
     $data['tgl_pengajuan']  = date_db_format($this->input->post('pengajuan', TRUE));

@@ -204,6 +204,7 @@ class Md_purchase_order extends CI_Model
 						f.ttd_3_at,
 						f.ttd_4_at,
 						f.alasan_penolakan,
+						f.nama_gudang_tujuan,
 						p.nama as pengaju,
 						p.short_name as nama_ttd,
 						p.jabatan as jabatan
@@ -330,6 +331,10 @@ class Md_purchase_order extends CI_Model
 		$chkAlasan = @$this->db->query("SHOW COLUMNS FROM `purchase_order` LIKE 'alasan_penolakan'");
 		if ($chkAlasan && $chkAlasan->num_rows() === 0) {
 			@$this->db->query("ALTER TABLE `purchase_order` ADD COLUMN `alasan_penolakan` TEXT NULL DEFAULT NULL");
+		}
+		$chkGudang = @$this->db->query("SHOW COLUMNS FROM `purchase_order` LIKE 'nama_gudang_tujuan'");
+		if ($chkGudang && $chkGudang->num_rows() === 0) {
+			@$this->db->query("ALTER TABLE `purchase_order` ADD COLUMN `nama_gudang_tujuan` VARCHAR(150) NULL DEFAULT NULL");
 		}
 		$this->db->db_debug = $origDebug;
 	}
