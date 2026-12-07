@@ -213,6 +213,37 @@
 						</tr>
 					</tbody>
 
+						<?php if (!empty($data_sijk[0]->id_backup) || !empty($data_sijk[0]->id_atasan)): ?>
+							<?php
+							$ci =& get_instance();
+							$backupUser = !empty($data_sijk[0]->id_backup) ? $ci->md_pengguna->getById($data_sijk[0]->id_backup) : [];
+							$atasanUser = !empty($data_sijk[0]->id_atasan) ? $ci->md_pengguna->getById($data_sijk[0]->id_atasan) : [];
+							$ttdBackupImg = (!empty($data_sijk[0]->ttd_backup) && !empty($data_sijk[0]->id_backup)) ? ($img_path . "ttd_" . $data_sijk[0]->id_backup . ".png") : ($img_path . "ttd_notyet2.png");
+							$ttdAtasanImg = (!empty($data_sijk[0]->ttd_atasan) && !empty($data_sijk[0]->id_atasan)) ? ($img_path . "ttd_" . $data_sijk[0]->id_atasan . ".png") : ($img_path . "ttd_notyet2.png");
+							?>
+							<tr><td colspan="5" style="height: 20px;"></td></tr>
+							<tr>
+								<td style="text-align:center;"><?= !empty($backupUser[0]) ? 'Penerima Backup Pekerjaan,' : '' ?></td>
+								<td></td><td></td><td></td>
+								<td style="text-align:center;"><?= !empty($atasanUser[0]) ? 'Mengetahui (Atasan),' : '' ?></td>
+							</tr>
+							<tr style="height:60px;">
+								<td style="text-align:center;"><?= !empty($backupUser[0]) ? '<img src="' . $ttdBackupImg . '" height="70">' : '' ?></td>
+								<td></td><td></td><td></td>
+								<td style="text-align:center;"><?= !empty($atasanUser[0]) ? '<img src="' . $ttdAtasanImg . '" height="70">' : '' ?></td>
+							</tr>
+							<tr>
+								<td style="text-align:center;"><?= !empty($backupUser[0]) ? htmlspecialchars($backupUser[0]->nama) . '<hr>' : '' ?></td>
+								<td></td><td></td><td></td>
+								<td style="text-align:center;"><?= !empty($atasanUser[0]) ? htmlspecialchars($atasanUser[0]->nama) . '<hr>' : '' ?></td>
+							</tr>
+							<tr>
+								<td style="text-align:center; vertical-align:top;"><i><?= !empty($backupUser[0]) ? htmlspecialchars($backupUser[0]->jabatan ?? '-') : '' ?></i></td>
+								<td></td><td></td><td></td>
+								<td style="text-align:center; vertical-align:top;"><i><?= !empty($atasanUser[0]) ? htmlspecialchars($atasanUser[0]->jabatan ?? '-') : '' ?></i></td>
+							</tr>
+						<?php endif; ?>
+
 				</table>
 		</div>
 		<?= form_close(); ?>
