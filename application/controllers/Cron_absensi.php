@@ -530,9 +530,9 @@ class Cron_absensi extends CI_Controller
     private function _formatWhatsappMessage($sesi, $today, $report)
     {
         $labels = [
-            'pagi'  => 'BELUM ABSEN MASUK (PAGI)',
-            'siang' => 'BELUM ABSEN ISTIRAHAT (SIANG)',
-            'sore'  => 'BELUM ABSEN PULANG (SORE)',
+            'pagi'  => 'ABSENSI MASUK (PAGI)',
+            'siang' => 'ABSENSI ISTIRAHAT (SIANG)',
+            'sore'  => 'ABSENSI PULANG (SORE)',
         ];
 
         $belumAbsen = $report['belum_absen'] ?? [];
@@ -540,7 +540,7 @@ class Cron_absensi extends CI_Controller
         $izinCuti = $report['izin_cuti'] ?? [];
         $terlambat = $report['terlambat'] ?? [];
 
-        $judul = $labels[$sesi] ?? 'BELUM ABSEN';
+        $judul = $labels[$sesi] ?? 'ABSENSI';
         $tanggalIndo = $this->_formatTanggalIndonesia($today);
         $jam = date('H:i');
 
