@@ -235,6 +235,10 @@
 								<i class="fas fa-clone"></i>&nbsp;Cek Data Double
 								<span class="badge badge-danger ml-1" id="badge-duplikat-count"><?= (int)($duplikat_count ?? 0) ?></span>
 							</a>
+							<a href="javascript:;" id="btn-cek-overlap-calon" class="btn btn-outline-warning text-dark">
+								<i class="fas fa-sync-alt"></i>&nbsp;Sinkron Calon Pelanggan
+								<span class="badge badge-warning ml-1" id="badge-overlap-count"><?= (int)($overlap_count ?? 0) ?></span>
+							</a>
 						<?php } ?>
 					</div>
 				</div>
@@ -765,6 +769,35 @@
 	</div>
 </div>
 
+<!-- Modal Sinkronisasi Data Lama Calon Pelanggan <-> Pelanggan -->
+<div id="modal-overlap-calon" class="modal fade" tabindex="-1" role="dialog" aria-hidden="true">
+	<div class="modal-dialog modal-xl" role="document">
+		<div class="modal-content">
+			<div class="modal-header bg-warning text-dark">
+				<h5 class="modal-title"><i class="fas fa-sync-alt mr-1"></i> Sinkronisasi Data Lama (Calon Pelanggan &harr; Pelanggan)</h5>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<div class="modal-body" style="max-height: 70vh; overflow-y: auto;">
+				<div class="alert alert-info small mb-3">
+					<i class="fas fa-info-circle mr-1"></i>
+					Daftar berikut adalah data di <strong>Calon Pelanggan Marketing</strong> yang masih aktif, tetapi namanya sudah terdaftar di <strong>Data Pelanggan CRO</strong>. Saat disinkronkan, data ditautkan dan status Calon Pelanggan otomatis berubah menjadi sudah pelanggan (keluar dari daftar calon pelanggan aktif, histori tetap aman). Baris dengan kota cocok otomatis tercentang; baris beda kota dibiarkan tidak tercentang agar bisa dicek dulu.
+				</div>
+				<div id="overlap-calon-list">
+					<div class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin"></i> Memuat data...</div>
+				</div>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-warning text-dark font-weight-bold mr-auto d-none" id="btn-sync-terpilih-calon">
+					<i class="fas fa-sync-alt mr-1"></i> Sinkronkan Terpilih (<span id="overlap-selected-count">0</span>)
+				</button>
+				<button type="button" class="btn btn-secondary" data-dismiss="modal">Tutup</button>
+			</div>
+		</div>
+	</div>
+</div>
+
 <script>
 	document.addEventListener('DOMContentLoaded', function() {
 		// DataTable initialization
@@ -819,6 +852,9 @@
 				$('#stat-existing').text(stats.existing_customer.toLocaleString('id-ID'));
 				if (typeof stats.duplikat_groups !== 'undefined') {
 					$('#badge-duplikat-count').text(stats.duplikat_groups);
+				}
+				if (typeof stats.overlap_calon !== 'undefined') {
+					$('#badge-overlap-count').text(stats.overlap_calon);
 				}
 			});
 		}
@@ -1167,6 +1203,145 @@
 							updateStatistik();
 						} else {
 							Swal.fire('Gagal', r.msg || 'Gagal menggabungkan data.', 'error');
+						}
+					},
+					error: function() {
+						Swal.fire('Error', 'Terjadi kesalahan sistem.', 'error');
+					}
+				});
+			});
+		});
+
+		// Sinkronisasi Data Lama Calon Pelanggan <-> Pelanggan
+		function updateOverlapSelectedCount() {
+			var cnt = $('.chk-overlap-pair:checked').length;
+			$('#overlap-selected-count').text(cnt);
+			$('#btn-sync-terpilih-calon').prop('disabled', cnt === 0);
+		}
+
+		function loadOverlapCalon() {
+			$('#overlap-calon-list').html('<div class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin"></i> Memeriksa data overlap...</div>');
+			$('#btn-sync-terpilih-calon').addClass('d-none');
+
+			$.getJSON('<?= base_url('pelanggan/get_overlap_calon') ?>', function(rows) {
+				$('#badge-overlap-count').text(rows.length);
+				if (!rows || rows.length === 0) {
+					$('#overlap-calon-list').html('<div class="alert alert-success mb-0"><i class="fas fa-check-circle mr-1"></i> Semua data Calon Pelanggan dan Pelanggan sudah sinkron. Tidak ada data overlap.</div>');
+					return;
+				}
+				$('#btn-sync-terpilih-calon').removeClass('d-none');
+				var html = '<div class="table-responsive"><table class="table table-sm table-bordered table-hover mb-0">';
+				html += '<thead class="thead-light"><tr>';
+				html += '<th class="text-center" width="35"><input type="checkbox" id="chk-overlap-all" title="Pilih semua"></th>';
+				html += '<th>Calon Pelanggan (Marketing)</th>';
+				html += '<th>Kota Calon</th>';
+				html += '<th>Data Pelanggan (CRO)</th>';
+				html += '<th>Kota Pelanggan</th>';
+				html += '<th class="text-center">Kecocokan</th>';
+				html += '<th class="text-center" width="110">Aksi</th>';
+				html += '</tr></thead><tbody>';
+
+				rows.forEach(function(r) {
+					var checked = r.same_kota ? 'checked' : '';
+					var badge = r.same_kota
+						? '<span class="badge badge-success">Cocok</span>'
+						: '<span class="badge badge-warning text-dark">Cek Kota</span>';
+					html += '<tr>';
+					html += '<td class="text-center"><input type="checkbox" class="chk-overlap-pair" data-calon="' + r.calon_id + '" data-pelanggan="' + r.pelanggan_id + '" ' + checked + '></td>';
+					html += '<td><strong>' + escHtml(r.namacaloncustomer) + '</strong><br><small class="text-muted">#' + r.calon_id + (r.kodecaloncustomer ? ' • ' + escHtml(r.kodecaloncustomer) : '') + (r.marketing_nama ? ' • ' + escHtml(r.marketing_nama) : '') + '</small></td>';
+					html += '<td>' + escHtml([r.calon_kota, r.calon_provinsi].filter(Boolean).join(', ') || '-') + '</td>';
+					html += '<td><strong>' + escHtml(r.identitas_pelanggan) + '</strong><br><small class="text-muted">Pelanggan #' + r.pelanggan_id + '</small></td>';
+					html += '<td>' + escHtml([r.pelanggan_kota, r.pelanggan_provinsi].filter(Boolean).join(', ') || '-') + '</td>';
+					html += '<td class="text-center">' + badge + '</td>';
+					html += '<td class="text-center"><button type="button" class="btn btn-xs btn-warning text-dark btn-sync-satu-calon" data-calon="' + r.calon_id + '" data-pelanggan="' + r.pelanggan_id + '" data-nama="' + escHtml(r.identitas_pelanggan) + '"><i class="fas fa-sync-alt"></i> Sinkron</button></td>';
+					html += '</tr>';
+				});
+
+				html += '</tbody></table></div>';
+				$('#overlap-calon-list').html(html);
+				updateOverlapSelectedCount();
+			});
+		}
+
+		$('#btn-cek-overlap-calon').click(function() {
+			$('#modal-overlap-calon').modal('show');
+			loadOverlapCalon();
+		});
+
+		$(document).on('change', '#chk-overlap-all', function() {
+			$('.chk-overlap-pair').prop('checked', $(this).is(':checked'));
+			updateOverlapSelectedCount();
+		});
+
+		$(document).on('change', '.chk-overlap-pair', function() {
+			updateOverlapSelectedCount();
+		});
+
+		$(document).on('click', '.btn-sync-satu-calon', function() {
+			var calonId = $(this).data('calon');
+			var pelId = $(this).data('pelanggan');
+			var nama = $(this).data('nama');
+			Swal.fire({
+				title: 'Sinkronkan Data?',
+				html: 'Tautkan Calon Pelanggan <strong>#' + calonId + '</strong> ke Pelanggan <strong>' + escHtml(nama) + '</strong> dan keluarkan dari daftar Calon Pelanggan aktif?',
+				icon: 'question',
+				showCancelButton: true,
+				confirmButtonText: 'Ya, Sinkronkan',
+				cancelButtonText: 'Batal'
+			}).then(function(res) {
+				if (!res.value) return;
+				$.ajax({
+					url: '<?= base_url('pelanggan/sync_overlap_calon') ?>',
+					type: 'POST',
+					dataType: 'json',
+					data: { calon_id: calonId, pelanggan_id: pelId, csrf_token: token },
+					success: function(r) {
+						if (r.status === 'success') {
+							Swal.fire('Berhasil', r.msg, 'success');
+							loadOverlapCalon();
+							updateStatistik();
+						} else {
+							Swal.fire('Gagal', r.msg || 'Gagal menyinkronkan data.', 'error');
+						}
+					},
+					error: function() {
+						Swal.fire('Error', 'Terjadi kesalahan sistem.', 'error');
+					}
+				});
+			});
+		});
+
+		$('#btn-sync-terpilih-calon').click(function() {
+			var pairs = [];
+			$('.chk-overlap-pair:checked').each(function() {
+				pairs.push({
+					calon_id: $(this).data('calon'),
+					pelanggan_id: $(this).data('pelanggan')
+				});
+			});
+			if (pairs.length === 0) return;
+
+			Swal.fire({
+				title: 'Sinkronkan ' + pairs.length + ' Data Terpilih?',
+				text: 'Data Calon Pelanggan terpilih akan ditautkan ke Data Pelanggan dan statusnya diubah menjadi sudah pelanggan (tidak lagi muncul double).',
+				icon: 'warning',
+				showCancelButton: true,
+				confirmButtonText: 'Ya, Sinkronkan',
+				cancelButtonText: 'Batal'
+			}).then(function(res) {
+				if (!res.value) return;
+				$.ajax({
+					url: '<?= base_url('pelanggan/sync_semua_overlap_calon') ?>',
+					type: 'POST',
+					dataType: 'json',
+					data: { pairs: JSON.stringify(pairs), csrf_token: token },
+					success: function(r) {
+						if (r.status === 'success') {
+							Swal.fire('Berhasil', r.msg, 'success');
+							loadOverlapCalon();
+							updateStatistik();
+						} else {
+							Swal.fire('Gagal', r.msg || 'Gagal menyinkronkan data.', 'error');
 						}
 					},
 					error: function() {

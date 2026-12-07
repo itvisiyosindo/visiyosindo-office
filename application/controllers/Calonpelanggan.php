@@ -269,6 +269,13 @@ class calonpelanggan extends CI_Controller
             ajaxReturnDie('error', 'Nama/Alamat Calon Customer "' . $existingCalon->namacaloncustomer . '" sudah terdaftar' . $oleh . '. Silakan gunakan atau update data yang sudah ada.');
         }
 
+        $this->load->model('md_pelanggan');
+        $existingPelanggan = $this->md_pelanggan->findDuplicateByNama($namaCalon);
+        if ($existingPelanggan) {
+            $kotaPel = !empty($existingPelanggan->kota) ? ' (' . $existingPelanggan->kota . ')' : '';
+            ajaxReturnDie('error', 'Instansi "' . $existingPelanggan->identitas_pelanggan . '"' . $kotaPel . ' sudah terdaftar sebagai Pelanggan aktif di sistem CRO. Tidak perlu didaftarkan ulang sebagai Calon Pelanggan.');
+        }
+
         $kode = sprintf('%03d', $this->Md_calonpelanggan->getCalonNoUrut() + 1);
         $kodeprov = $provinsi;
         $kodekota = sprintf('%02d', (int)$kota);

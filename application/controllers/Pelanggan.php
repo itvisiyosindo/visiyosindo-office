@@ -95,6 +95,7 @@ class Pelanggan extends CI_Controller
         $page_data['can_import']        = $this->canImportPelanggan();
         $page_data['can_action']        = $this->canActionPelanggan();
         $page_data['duplikat_count']    = count($this->md_pelanggan->getDuplikatGroups());
+        $page_data['overlap_count']     = count($this->md_pelanggan->getOverlapCalonPelanggan());
         $this->load->view('index', $page_data);
     }
 
@@ -1454,6 +1455,7 @@ class Pelanggan extends CI_Controller
         grantAccessFor('all');
         $statistik = $this->md_pelanggan->getStatistik();
         $statistik['duplikat_groups'] = count($this->md_pelanggan->getDuplikatGroups());
+        $statistik['overlap_calon'] = count($this->md_pelanggan->getOverlapCalonPelanggan());
         echo json_encode($statistik);
     }
 
@@ -1562,6 +1564,66 @@ class Pelanggan extends CI_Controller
             'status' => 'success',
             'msg'    => 'Berhasil menggabungkan ' . $res['total_groups'] . ' grup duplikat (' . $res['total_merged_rows'] . ' baris disatukan, ' . $res['total_moved_refs'] . ' relasi dipindahkan).',
             'stats'  => $stats,
+        ]);
+        die;
+    }
+
+    public function get_overlap_calon()
+    {
+        grantAccessFor('all');
+        if (!$this->canActionPelanggan()) {
+            echo json_encode([]);
+            die;
+        }
+        echo json_encode($this->md_pelanggan->getOverlapCalonPelanggan());
+        die;
+    }
+
+    public function sync_overlap_calon()
+    {
+        grantAccessFor('all');
+        if (!$this->canActionPelanggan()) {
+            echo json_encode(['status' => 'error', 'msg' => 'Anda tidak memiliki akses untuk sinkronisasi data.']);
+            die;
+        }
+        $calonId = (int)$this->input->post('calon_id');
+        $pelangganId = (int)$this->input->post('pelanggan_id');
+        $res = $this->md_pelanggan->syncOverlapCalonPair($calonId, $pelangganId);
+        if (!empty($res['error'])) {
+            echo json_encode(['status' => 'error', 'msg' => $res['error']]);
+            die;
+        }
+        addLog('Sinkronisasi Calon Pelanggan', 'Menautkan Calon Pelanggan #' . $calonId . ' ke Pelanggan "' . $res['identitas_pelanggan'] . '" (#' . $pelangganId . ')');
+        echo json_encode([
+            'status'        => 'success',
+            'msg'           => 'Berhasil menyinkronkan "' . $res['identitas_pelanggan'] . '" menjadi 1 data pelanggan.',
+            'overlap_calon' => count($this->md_pelanggan->getOverlapCalonPelanggan()),
+        ]);
+        die;
+    }
+
+    public function sync_semua_overlap_calon()
+    {
+        grantAccessFor('all');
+        if (!$this->canActionPelanggan()) {
+            echo json_encode(['status' => 'error', 'msg' => 'Anda tidak memiliki akses untuk sinkronisasi data.']);
+            die;
+        }
+        $pairsJson = $this->input->post('pairs');
+        $pairs = null;
+        if (!empty($pairsJson)) {
+            $decoded = json_decode($pairsJson, true);
+            if (is_array($decoded) && !empty($decoded)) {
+                $pairs = $decoded;
+            }
+        }
+        $res = $this->md_pelanggan->syncOverlapCalonBatch($pairs);
+        addLog('Sinkronisasi Massal Calon Pelanggan', 'Menyinkronkan ' . $res['synced'] . ' data Calon Pelanggan lama ke Data Pelanggan');
+        echo json_encode([
+            'status'        => 'success',
+            'msg'           => 'Berhasil menyinkronkan ' . $res['synced'] . ' data Calon Pelanggan lama ke Data Pelanggan.',
+            'synced'        => $res['synced'],
+            'overlap_calon' => count($this->md_pelanggan->getOverlapCalonPelanggan()),
         ]);
         die;
     }

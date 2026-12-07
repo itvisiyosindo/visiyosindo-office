@@ -783,4 +783,118 @@ class Md_pelanggan extends CI_Model
         ];
     }
 
+    function getOverlapCalonPelanggan()
+    {
+        $pelRows = $this->db->select('id_pelanggan, id_calonpelanggan, identitas_pelanggan, kota, provinsi, tipe_bisnis')
+            ->from('pelanggan')
+            ->order_by('id_pelanggan', 'ASC')
+            ->get()->result();
+
+        $pelMap = [];
+        foreach ($pelRows as $p) {
+            $k = $this->normalizeNama($p->identitas_pelanggan);
+            if ($k !== '' && !isset($pelMap[$k])) {
+                $pelMap[$k] = $p;
+            }
+        }
+
+        $calonRows = $this->db->select('
+            c.id,
+            c.kodecaloncustomer,
+            c.namacaloncustomer,
+            c.tipecustomer,
+            kt.nama AS kota_nama,
+            pr.nama AS provinsi_nama,
+            pg.nama AS marketing_nama
+        ')
+            ->from('calonpelanggan c')
+            ->join('kota kt', 'kt.id = c.kota', 'left')
+            ->join('provinsi pr', 'pr.kode = c.provinsi', 'left')
+            ->join('pengguna pg', 'pg.pengguna_id = COALESCE(NULLIF(c.idmarketing, 0), c.pengguna_id)', 'left')
+            ->where('c.deleted', 0)
+            ->where('c.statuscaloncustomer', 1)
+            ->order_by('c.id', 'ASC')
+            ->get()->result();
+
+        $overlaps = [];
+        foreach ($calonRows as $c) {
+            $k = $this->normalizeNama($c->namacaloncustomer);
+            if ($k !== '' && isset($pelMap[$k])) {
+                $p = $pelMap[$k];
+                $kotaCalon = trim((string)($c->kota_nama ?? ''));
+                $kotaPel = trim((string)($p->kota ?? ''));
+                $sameKota = ($kotaCalon === '' || $kotaPel === '' || strcasecmp($kotaCalon, $kotaPel) === 0 || stripos($kotaCalon, $kotaPel) !== false || stripos($kotaPel, $kotaCalon) !== false);
+
+                $overlaps[] = [
+                    'calon_id'             => (int)$c->id,
+                    'kodecaloncustomer'    => (string)$c->kodecaloncustomer,
+                    'namacaloncustomer'    => (string)$c->namacaloncustomer,
+                    'calon_kota'           => $kotaCalon,
+                    'calon_provinsi'       => (string)($c->provinsi_nama ?? ''),
+                    'marketing_nama'       => (string)($c->marketing_nama ?? ''),
+                    'pelanggan_id'         => (int)$p->id_pelanggan,
+                    'identitas_pelanggan'  => (string)$p->identitas_pelanggan,
+                    'pelanggan_kota'       => $kotaPel,
+                    'pelanggan_provinsi'   => (string)($p->provinsi ?? ''),
+                    'same_kota'            => $sameKota,
+                ];
+            }
+        }
+
+        return $overlaps;
+    }
+
+    function syncOverlapCalonPair($calonId, $pelangganId)
+    {
+        $calonId = (int)$calonId;
+        $pelangganId = (int)$pelangganId;
+        if ($calonId <= 0 || $pelangganId <= 0) {
+            return ['error' => 'ID tidak valid.'];
+        }
+
+        $calon = $this->db->get_where('calonpelanggan', ['id' => $calonId, 'deleted' => 0, 'statuscaloncustomer' => 1])->row();
+        if (!$calon) {
+            return ['error' => 'Calon pelanggan tidak ditemukan atau sudah disinkronkan.'];
+        }
+
+        $pel = $this->db->get_where('pelanggan', ['id_pelanggan' => $pelangganId])->row();
+        if (!$pel) {
+            return ['error' => 'Data pelanggan tidak ditemukan.'];
+        }
+
+        $this->db->trans_start();
+        $this->db->where('id', $calonId)->update('calonpelanggan', ['statuscaloncustomer' => 0]);
+        if (empty($pel->id_calonpelanggan)) {
+            $this->db->where('id_pelanggan', $pelangganId)->update('pelanggan', ['id_calonpelanggan' => $calonId]);
+        }
+        $this->db->trans_complete();
+
+        if ($this->db->trans_status() === FALSE) {
+            return ['error' => 'Gagal menyinkronkan data (transaksi gagal).'];
+        }
+
+        return [
+            'calon_id'            => $calonId,
+            'pelanggan_id'        => $pelangganId,
+            'identitas_pelanggan' => $pel->identitas_pelanggan,
+        ];
+    }
+
+    function syncOverlapCalonBatch($pairs = null)
+    {
+        if ($pairs === null) {
+            $pairs = $this->getOverlapCalonPelanggan();
+        }
+        $synced = 0;
+        foreach ($pairs as $pair) {
+            $cid = isset($pair['calon_id']) ? (int)$pair['calon_id'] : 0;
+            $pid = isset($pair['pelanggan_id']) ? (int)$pair['pelanggan_id'] : 0;
+            $res = $this->syncOverlapCalonPair($cid, $pid);
+            if (empty($res['error'])) {
+                $synced++;
+            }
+        }
+        return ['synced' => $synced];
+    }
+
 }
