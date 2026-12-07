@@ -27,6 +27,14 @@
 					</select>
 				</div>
 				<div class="col-md-2">
+					<small>Filter By Jenis PO :</small>
+					<select class="form-control " name="filter_jenis_po" id="filter_jenis_po">
+						<option value="">Semua</option>
+						<option value="PO Supplier Impor">PO Supplier Impor</option>
+						<option value="PO Supplier Domestik">PO Supplier Domestik</option>
+					</select>
+				</div>
+				<div class="col-md-2">
 					<small>Filter By Status :</small>
 					<select class="form-control " name="filter_status" id="filter_status">
 						<option value="">Semua</option>
@@ -52,6 +60,7 @@
 							<th> Nama</th>
 							<th> Jabatan</th>
 							<th> Tanggal</th>
+							<th> Jenis PO</th>
 							<th> Supplier</th>
 							<th> No PO</th>
 							<th> Status</th>
@@ -66,7 +75,7 @@
 
 <script>
 	document.addEventListener('DOMContentLoaded', function() {
-		$('#filter_supplier, #filter_status').change(function() {
+		$('#filter_supplier, #filter_jenis_po, #filter_status').change(function() {
 			table.ajax.reload()
 		})
 
@@ -83,12 +92,13 @@
 				data: function(e) {
 					//e.tahun = $('#tahun').val()
 					e.filter_supplier = $('#filter_supplier').val()
+					e.filter_jenis_po = $('#filter_jenis_po').val()
 					e.filter_status = $('#filter_status').val()
 					e.csrf_token = token
 				}
 			},
 			columnDefs: [{
-				targets: [0, 1, 2, 3, 4, 5, 6, 7],
+				targets: [0, 1, 2, 3, 4, 5, 6, 7, 8],
 				className: 'text-center'
 			}]
 		})

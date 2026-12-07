@@ -39,11 +39,17 @@ class Md_purchase_order extends CI_Model
 
 	function getAllPo()
 	{
+			$this->_ensurePurchaseOrderTimestampColumns();
 			$this->db->order_by('f.id', 'DESC');
 
 			// Filter berdasarkan status PO
 			if ($this->input->post('filter_status')) {
 					$this->datatables->where('f.status', $this->input->post('filter_status', TRUE));
+			}
+
+			// Filter berdasarkan jenis PO (Impor / Domestik)
+			if ($this->input->post('filter_jenis_po')) {
+					$this->datatables->where('f.jenis_po', $this->input->post('filter_jenis_po', TRUE));
 			}
 
 			// Filter berdasarkan supplier
@@ -60,6 +66,7 @@ class Md_purchase_order extends CI_Model
 					->select('
 							f.id as id_po,
 							f.kode_po,
+							f.jenis_po,
 							f.tanggal,
 							f.lampiran,
 							f.no_po,
@@ -205,6 +212,7 @@ class Md_purchase_order extends CI_Model
 						f.ttd_4_at,
 						f.alasan_penolakan,
 						f.nama_gudang_tujuan,
+						f.jenis_po,
 						p.nama as pengaju,
 						p.short_name as nama_ttd,
 						p.jabatan as jabatan
@@ -335,6 +343,10 @@ class Md_purchase_order extends CI_Model
 		$chkGudang = @$this->db->query("SHOW COLUMNS FROM `purchase_order` LIKE 'nama_gudang_tujuan'");
 		if ($chkGudang && $chkGudang->num_rows() === 0) {
 			@$this->db->query("ALTER TABLE `purchase_order` ADD COLUMN `nama_gudang_tujuan` VARCHAR(150) NULL DEFAULT NULL");
+		}
+		$chkJenis = @$this->db->query("SHOW COLUMNS FROM `purchase_order` LIKE 'jenis_po'");
+		if ($chkJenis && $chkJenis->num_rows() === 0) {
+			@$this->db->query("ALTER TABLE `purchase_order` ADD COLUMN `jenis_po` VARCHAR(50) NULL DEFAULT NULL");
 		}
 		$this->db->db_debug = $origDebug;
 	}

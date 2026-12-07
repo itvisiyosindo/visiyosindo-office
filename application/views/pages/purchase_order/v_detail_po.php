@@ -175,7 +175,7 @@
 				</tr>
 				<tr>											
 		</font>
-					<td rowspan="5" width="7%"></td>
+					<td rowspan="6" width="7%"></td>
 					<tr>
 						<td width="10%">Nama </td>
 						<td>:&nbsp;&nbsp; <?= $data_po[0]->pengaju ?>  </td>
@@ -183,6 +183,18 @@
 					<tr>
 						<td>Jabatan </td>
 						<td>:&nbsp;&nbsp;  <?= $data_po[0]->jabatan ?></td>
+					</tr>
+					<tr>
+						<td>Jenis PO </td>
+						<td>:&nbsp;&nbsp;
+							<?php if (!empty($data_po[0]->jenis_po)): ?>
+								<span class="badge <?= $data_po[0]->jenis_po === 'PO Supplier Impor' ? 'badge-primary' : 'badge-success' ?>">
+									<?= htmlspecialchars($data_po[0]->jenis_po) ?>
+								</span>
+							<?php else: ?>
+								-
+							<?php endif; ?>
+						</td>
 					</tr>
 					<tr>
 						<td>Gudang Tujuan </td>

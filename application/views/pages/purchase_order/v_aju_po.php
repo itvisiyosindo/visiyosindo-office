@@ -213,6 +213,14 @@
                     <input type="text" class="form-control po-input bg-light" value="<?= htmlspecialchars($pengguna[0]->jabatan ?? '-') ?>" readonly>
                 </div>
                 <div class="col-md-3 col-sm-6 mb-3">
+                    <label class="po-form-label" for="jenis_po">PO Supplier Impor / Domestik <span class="text-danger">*</span></label>
+                    <select id="jenis_po" class="form-control po-input" required>
+                        <option value="">-- Pilih Jenis PO Supplier --</option>
+                        <option value="PO Supplier Impor">PO Supplier Impor</option>
+                        <option value="PO Supplier Domestik">PO Supplier Domestik</option>
+                    </select>
+                </div>
+                <div class="col-md-3 col-sm-6 mb-3">
                     <label class="po-form-label" for="nama_gudang_tujuan">Gudang Tujuan VYM <span class="text-danger">*</span></label>
                     <select id="nama_gudang_tujuan" class="form-control po-input" required>
                         <option value="">-- Pilih Gudang Tujuan --</option>
@@ -221,7 +229,7 @@
                         <option value="Gudang Jogja">Gudang Jogja</option>
                     </select>
                 </div>
-                <div class="col-md-3 col-sm-6 mb-3">
+                <div class="col-md-12 mb-3">
                     <label class="po-form-label" for="lampiran">Lampiran Warehouse (Link) <span class="text-danger">*</span></label>
                     <input id="lampiran" type="text" class="form-control po-input" placeholder="Tempel link Google Drive / lampiran warehouse" required>
                 </div>
@@ -727,6 +735,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     $(document).on('click', '.btn-ajukan', function() {
         var lampiran  = ($('#lampiran').val() || '').trim();
+        var jenisPo   = ($('#jenis_po').val() || '').trim();
         var gudangTujuan = ($('#nama_gudang_tujuan').val() || '').trim();
         var bulan_1   = ($('#bulan_1').val() || '').trim();
         var bulan_2   = ($('#bulan_2').val() || '').trim();
@@ -734,6 +743,11 @@ document.addEventListener('DOMContentLoaded', function() {
         var kotaRaw   = ($('#drop_kota').val() || '').trim();
         var pengajuan = ($('#pengajuan').val() || '').trim();
 
+        if (!jenisPo) {
+            Swal.fire('Data Belum Lengkap', 'Silakan pilih jenis PO Supplier Impor / PO Supplier Domestik terlebih dahulu.', 'warning');
+            $('#jenis_po').focus();
+            return;
+        }
         if (!gudangTujuan) {
             Swal.fire('Data Belum Lengkap', 'Silakan pilih Gudang Tujuan VYM terlebih dahulu.', 'warning');
             $('#nama_gudang_tujuan').focus();
@@ -813,6 +827,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     bulan_2: bulan_2,
                     bulan_3: bulan_3,
                     lampiran: lampiran,
+                    jenis_po: jenisPo,
                     nama_gudang_tujuan: gudangTujuan,
                     itung: itung,
                     nama: nam,

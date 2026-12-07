@@ -53,8 +53,8 @@ class Tracking extends CI_Controller
         // NEW: list_serah_terima_barang (STTB)
         $page_data['list_serah_terima_barang'] = $this->md_tracking->getAllSerahTerimaBarang();
         $page_data['page_name']      = 'tracking/v_tracking';
-        $page_data['page_title']    = 'Tracking Barang';
-        $page_data['page_desc']      = 'Management Data Tracking Barang (SJBK, TTB, STTB)';
+        $page_data['page_title']    = 'Data Tracking Penjualan Barang';
+        $page_data['page_desc']      = 'Management Data Tracking Penjualan Barang (SJBK, TTB, STTB)';
         $page_data['tracking_mode']  = 'barang'; // Exclude kirim_dokumen
         $this->load->view('index', $page_data);
     }
@@ -181,8 +181,8 @@ class Tracking extends CI_Controller
             $page_data['detail_barang_keluar'] = $this->md_detail_barang_keluar->getByIdPengeluaranBarang($IDTRACK[0]->id_pengeluaran_barang);
         }
 
-        $page_data['page_title']    = 'Tracking Barang';
-        $page_data['page_desc']      = 'Management Data Tracking Barang';
+        $page_data['page_title']    = 'Data Tracking Penjualan Barang';
+        $page_data['page_desc']      = 'Management Data Tracking Penjualan Barang';
         $this->load->view('index', $page_data);
     }
 
@@ -907,8 +907,8 @@ class Tracking extends CI_Controller
         $page_data['list_status'] = $list_status;
         $page_data['list_ekspedisi'] = $list_ekspedisi;
         $page_data['page_name'] = 'tracking/v_edit_tracking';
-        $page_data['page_title'] = 'Edit Tracking';
-        $page_data['page_desc'] = 'Edit Data Tracking Barang (Admin)';
+        $page_data['page_title'] = 'Edit Data Tracking Penjualan Barang';
+        $page_data['page_desc'] = 'Edit Data Tracking Penjualan Barang (Admin)';
 
         $this->load->view('index', $page_data);
     }
@@ -2977,14 +2977,14 @@ class Tracking extends CI_Controller
         $page_data['metrics_map']      = $metrics_map;
         $page_data['stage_defs']       = $this->md_tracking->getImportStageDefinitions();
         $page_data['phase_defs']       = $this->md_tracking->getImportPhaseDefinitions();
-        $page_data['list_po_supplier'] = $this->md_tracking->getAllPoSupplierForImport();
+        $page_data['list_po_supplier'] = $this->md_tracking->getAllPoSupplierForImport('PO Supplier Impor');
         $page_data['list_forwarder']   = $this->md_tracking->getAllForwarderMaster();
         $page_data['list_gudang']      = $this->md_tracking->getAllGudang();
         $page_data['filter_gudang']    = $filter_gudang;
         $page_data['filter_phase']     = $filter_phase;
         $page_data['page_name']        = 'tracking/v_tracking_import';
-        $page_data['page_title']       = 'Sistem Tracking Import';
-        $page_data['page_desc']        = 'Tracking Import 14 Tahap: PO → HS Code & Lartas → PI → Produksi → CIPL/AWB/PIB → Pajak → SPPB → Warehouse → Settlement Forwarder';
+        $page_data['page_title']       = 'Data Tracking PO Supplier Import';
+        $page_data['page_desc']        = 'Tracking PO Supplier Import 14 Tahap (PPJK): PO → HS Code & Lartas → PI → Produksi → CIPL/AWB/PIB → Pajak → SPPB → Warehouse → Settlement Forwarder';
 
         $this->load->view('index', $page_data);
     }
@@ -3107,15 +3107,15 @@ class Tracking extends CI_Controller
         $page_data['logs']                 = $this->md_tracking->getTrackingImportLogs($id_import);
         $page_data['stage_defs']           = $this->md_tracking->getImportStageDefinitions();
         $page_data['phase_defs']           = $this->md_tracking->getImportPhaseDefinitions();
-        $page_data['list_po_supplier']     = $this->md_tracking->getAllPoSupplierForImport();
+        $page_data['list_po_supplier']     = $this->md_tracking->getAllPoSupplierForImport('PO Supplier Impor');
         $page_data['list_pbok']            = $this->md_tracking->getAllPbokForImport();
         $page_data['list_app_forwarder']   = $this->md_tracking->getAllApprovalForwarderForImport();
         $page_data['list_forwarder']       = $this->md_tracking->getAllForwarderMaster();
         $page_data['list_hs_code']         = $this->md_tracking->getAllHsCodeMaster();
         $page_data['hs_code_kat_id']       = $this->md_tracking->getHsCodeKategoriId();
         $page_data['page_name']            = 'tracking/v_detail_tracking_import';
-        $page_data['page_title']           = 'Detail Tracking Import - ' . $import_row->kode_import;
-        $page_data['page_desc']            = 'Checklist 14 Tahapan Import, Dokumen Drive/Office & Settlement Forwarder';
+        $page_data['page_title']           = 'Detail Tracking PO Supplier Import - ' . $import_row->kode_import;
+        $page_data['page_desc']            = 'Checklist 14 Tahapan PO Supplier Import (PPJK), Dokumen Drive/Office & Settlement Forwarder';
 
         $this->load->view('index', $page_data);
     }
@@ -3551,7 +3551,392 @@ class Tracking extends CI_Controller
             $sheet->getColumnDimension($col)->setAutoSize(true);
         }
 
-        $filename = 'Tracking_Import_14Tahap_' . date('Ymd_His') . '.xlsx';
+        $filename = 'Data_Tracking_PO_Supplier_Import_14Tahap_' . date('Ymd_His') . '.xlsx';
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        header('Content-Disposition: attachment;filename="' . $filename . '"');
+        header('Cache-Control: max-age=0');
+
+        $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
+        $writer->save('php://output');
+        exit;
+    }
+
+    // =========================================================================
+    // DATA TRACKING PO SUPPLIER DOMESTIK (6 TAHAP)
+    // =========================================================================
+
+    public function tracking_domestik()
+    {
+        grantAccessFor('all');
+
+        $filter_gudang = $this->input->get('gudang', TRUE);
+        $filter_phase  = $this->input->get('phase', TRUE);
+
+        $domestik_list = $this->md_tracking->getAllTrackingDomestik($filter_gudang, $filter_phase);
+        $domestikIds   = array_map(function ($r) { return (int)$r->id_domestik; }, $domestik_list);
+        $stepsGrouped  = $this->md_tracking->getAllDomestikStepsGrouped($domestikIds);
+
+        $metrics_map = [];
+        foreach ($domestik_list as $row) {
+            $metrics_map[$row->id_domestik] = $this->md_tracking->resolveDomestikMetrics(
+                $row,
+                $stepsGrouped[(int)$row->id_domestik] ?? []
+            );
+        }
+
+        $page_data['switch']           = $this->id_navbar();
+        $page_data['domestik_list']    = $domestik_list;
+        $page_data['metrics_map']      = $metrics_map;
+        $page_data['stage_defs']       = $this->md_tracking->getDomestikStageDefinitions();
+        $page_data['phase_defs']       = $this->md_tracking->getDomestikPhaseDefinitions();
+        $page_data['list_po_supplier'] = $this->md_tracking->getAllPoSupplierForImport('PO Supplier Domestik');
+        $page_data['list_gudang']      = $this->md_tracking->getAllGudang();
+        $page_data['filter_gudang']    = $filter_gudang;
+        $page_data['filter_phase']     = $filter_phase;
+        $page_data['page_name']        = 'tracking/v_tracking_domestik';
+        $page_data['page_title']       = 'Data Tracking PO Supplier Domestik';
+        $page_data['page_desc']        = 'Tracking PO Supplier Domestik 6 Tahap: PO → Kirim PO & PI → Produksi → CIPL → Pengiriman Warehouse → Pembayaran Invoice';
+
+        $this->load->view('index', $page_data);
+    }
+
+    public function add_domestik()
+    {
+        grantAccessFor('all');
+
+        $no_po_supplier = trim((string)$this->input->post('no_po_supplier', TRUE));
+        $nama_supplier  = trim((string)$this->input->post('nama_supplier', TRUE));
+        $daftar_unit    = trim((string)$this->input->post('daftar_unit', TRUE));
+
+        if ($no_po_supplier === '' || $nama_supplier === '' || $daftar_unit === '') {
+            ajaxReturnDie('error', 'No. PO Supplier, Nama Supplier, dan Daftar Unit wajib diisi!', FALSE);
+            return;
+        }
+
+        $id_po_supplier = $this->input->post('id_po_supplier', TRUE) ?: null;
+        $now            = date('Y-m-d H:i:s');
+        $kode_domestik  = $this->md_tracking->generateKodeDomestik();
+        $stage_defs     = $this->md_tracking->getDomestikStageDefinitions();
+
+        $doc_po_link = trim((string)$this->input->post('doc_po_supplier', TRUE));
+        if ($doc_po_link === '' && !empty($id_po_supplier)) {
+            $doc_po_link = base_url('purchase_order/show/detail/purchase_order/' . (int)$id_po_supplier);
+        }
+
+        $data = [
+            'kode_domestik'              => $kode_domestik,
+            'id_po_supplier'             => $id_po_supplier,
+            'no_po_supplier'             => $no_po_supplier,
+            'nama_supplier'              => $nama_supplier,
+            'daftar_unit'                => $daftar_unit,
+            'nama_ekspedisi'             => $this->input->post('nama_ekspedisi', TRUE) ?: null,
+            'nama_gudang_tujuan'         => $this->input->post('nama_gudang_tujuan', TRUE) ?: 'Gudang Pusat',
+            'tgl_estimasi_sampai_gudang' => $this->input->post('tgl_estimasi_sampai_gudang', TRUE) ?: null,
+            'waktu_1_po_supplier'        => $now,
+            'current_stage'              => 1,
+            'keterangan'                 => $this->input->post('keterangan', TRUE) ?: null,
+            'created_by'                 => sessPenggunaId(),
+            'created_at'                 => $now,
+            'updated_at'                 => $now,
+            'stat'                       => 1
+        ];
+
+        $this->db->trans_begin();
+        $this->db->insert('tracking_domestik', $data);
+        $id_domestik = $this->db->insert_id();
+
+        if ($id_domestik) {
+            $this->md_tracking->ensureDomestikStepRow($id_domestik, 1, [
+                'status'       => 'selesai',
+                'docs'         => $doc_po_link !== '' ? ['doc_po_supplier' => $doc_po_link] : [],
+                'catatan'      => 'Data Tracking PO Supplier Domestik dibuat (PO: ' . $no_po_supplier . ')',
+                'completed_at' => $now,
+                'updated_by'   => sessPenggunaId()
+            ]);
+
+            $this->db->insert('tracking_domestik_log', [
+                'id_domestik'     => $id_domestik,
+                'stage'           => 1,
+                'stage_label'     => $stage_defs[1]['label'],
+                'waktu_milestone' => $now,
+                'catatan'         => 'Data Tracking PO Supplier Domestik dibuat (PO: ' . $no_po_supplier . ' - ' . $nama_supplier . ')',
+                'bukti_link'      => $doc_po_link !== '' ? $doc_po_link : null,
+                'id_pengguna'     => sessPenggunaId(),
+                'created_at'      => $now
+            ]);
+        }
+
+        if ($this->db->trans_status() === FALSE) {
+            $this->db->trans_rollback();
+            ajaxReturnDie('error', 'Gagal menyimpan data Tracking PO Supplier Domestik!', FALSE);
+            return;
+        }
+
+        $this->db->trans_commit();
+        addlog('Tracking PO Domestik', 'Menambahkan Tracking PO Supplier Domestik ' . $kode_domestik . ' (' . $no_po_supplier . ')');
+        ajaxReturnDie('success', 'Data Tracking PO Supplier Domestik (' . $kode_domestik . ') berhasil ditambahkan!', TRUE);
+    }
+
+    public function detail_domestik($param1 = null)
+    {
+        grantAccessFor('all');
+
+        if (empty($param1)) {
+            redirect('tracking/tracking_domestik');
+            return;
+        }
+
+        $id_domestik  = decrypt($param1);
+        $domestik_row = $this->md_tracking->getTrackingDomestikById($id_domestik);
+        if (!$domestik_row) {
+            $this->session->set_flashdata('error_message', 'Data Tracking PO Supplier Domestik tidak ditemukan.');
+            redirect('tracking/tracking_domestik');
+            return;
+        }
+
+        $steps_map = $this->md_tracking->getDomestikStepsMap($id_domestik);
+
+        $page_data['switch']           = $this->id_navbar();
+        $page_data['domestik_row']     = $domestik_row;
+        $page_data['steps_map']        = $steps_map;
+        $page_data['metrics']          = $this->md_tracking->resolveDomestikMetrics($domestik_row, $steps_map);
+        $page_data['logs']             = $this->md_tracking->getTrackingDomestikLogs($id_domestik);
+        $page_data['stage_defs']       = $this->md_tracking->getDomestikStageDefinitions();
+        $page_data['phase_defs']       = $this->md_tracking->getDomestikPhaseDefinitions();
+        $page_data['list_po_supplier'] = $this->md_tracking->getAllPoSupplierForImport('PO Supplier Domestik');
+        $page_data['list_pbok']        = $this->md_tracking->getAllPbokForImport();
+        $page_data['page_name']        = 'tracking/v_detail_tracking_domestik';
+        $page_data['page_title']       = 'Detail Tracking PO Supplier Domestik - ' . $domestik_row->kode_domestik;
+        $page_data['page_desc']        = 'Checklist 6 Tahapan Pembelian Supplier Domestik, Dokumen CIPL & Pembayaran PBOK';
+
+        $this->load->view('index', $page_data);
+    }
+
+    public function update_domestik_stage()
+    {
+        grantAccessFor('all');
+
+        $id_domestik_enc = $this->input->post('id_domestik', TRUE);
+        $id_domestik     = decrypt($id_domestik_enc);
+        $stage           = (int)$this->input->post('stage', TRUE);
+
+        $payload = [
+            'status'       => $this->input->post('status', TRUE),
+            'data'         => $this->input->post('data', TRUE) ?: [],
+            'docs'         => $this->input->post('docs', TRUE) ?: [],
+            'catatan'      => $this->input->post('catatan', TRUE),
+            'completed_at' => $this->input->post('completed_at', TRUE)
+        ];
+
+        $res = $this->md_tracking->saveDomestikStep($id_domestik, $stage, $payload, sessPenggunaId());
+        if (!$res['ok']) {
+            ajaxReturnDie('error', $res['msg'], FALSE);
+            return;
+        }
+
+        addlog('Tracking PO Domestik', 'Update Tahap ' . $stage . ' (ID Domestik: ' . $id_domestik . ')');
+        ajaxReturnDie('success', $res['msg'], TRUE);
+    }
+
+    public function update_domestik_header()
+    {
+        grantAccessFor('all');
+
+        $id_domestik_enc = $this->input->post('id_domestik', TRUE);
+        $id_domestik     = decrypt($id_domestik_enc);
+        $row             = $this->md_tracking->getTrackingDomestikById($id_domestik);
+        if (!$row) {
+            ajaxReturnDie('error', 'Data Tracking PO Supplier Domestik tidak ditemukan!', FALSE);
+            return;
+        }
+
+        $upd = ['updated_at' => date('Y-m-d H:i:s')];
+        $fields = [
+            'no_po_supplier', 'nama_supplier', 'daftar_unit',
+            'nama_ekspedisi', 'no_resi', 'nama_gudang_tujuan',
+            'tgl_estimasi_sampai_gudang', 'keterangan'
+        ];
+        foreach ($fields as $f) {
+            $val = $this->input->post($f, TRUE);
+            if ($val !== null) {
+                $v = trim((string)$val);
+                $upd[$f] = ($v !== '') ? $v : null;
+            }
+        }
+
+        $this->db->where('id_domestik', $id_domestik)->update('tracking_domestik', $upd);
+        addlog('Tracking PO Domestik', 'Update info header Tracking Domestik ' . $row->kode_domestik);
+        ajaxReturnDie('success', 'Informasi utama Tracking PO Supplier Domestik berhasil diperbarui!', TRUE);
+    }
+
+    public function batal_domestik()
+    {
+        grantAccessFor('all');
+
+        $id_domestik_enc = $this->input->post('id_domestik', TRUE);
+        $id_domestik     = decrypt($id_domestik_enc);
+        $row             = $this->md_tracking->getTrackingDomestikById($id_domestik);
+        if (!$row) {
+            ajaxReturnDie('error', 'Data Tracking PO Supplier Domestik tidak ditemukan!', FALSE);
+            return;
+        }
+
+        $action       = strtolower(trim((string)$this->input->post('action', TRUE)));
+        $alasan_batal = trim((string)$this->input->post('alasan_batal', TRUE));
+        $now          = date('Y-m-d H:i:s');
+        $uid          = sessPenggunaId();
+
+        if ($action === 'aktifkan') {
+            $this->db->where('id_domestik', $id_domestik)->update('tracking_domestik', [
+                'is_batal'     => 0,
+                'alasan_batal' => null,
+                'batal_at'     => null,
+                'batal_by'     => null,
+                'updated_at'   => $now
+            ]);
+
+            $this->db->insert('tracking_domestik_log', [
+                'id_domestik'     => (int)$id_domestik,
+                'stage'           => (int)($row->current_stage ?: 1),
+                'stage_label'     => 'Status PO Diaktifkan Kembali',
+                'waktu_milestone' => $now,
+                'catatan'         => '[AKTIFKAN KEMBALI] Status PO Batal dibatalkan, Tracking Domestik kembali aktif.',
+                'bukti_link'      => null,
+                'id_pengguna'     => $uid,
+                'created_at'      => $now
+            ]);
+
+            addlog('Tracking PO Domestik', 'Mengaktifkan kembali Tracking Domestik ' . $row->kode_domestik);
+            ajaxReturnDie('success', 'Status PO Batal berhasil dibatalkan. Tracking Domestik ' . $row->kode_domestik . ' kembali aktif!', TRUE);
+            return;
+        }
+
+        if ($alasan_batal === '') {
+            ajaxReturnDie('error', 'Keterangan / alasan PO Batal wajib diisi!', FALSE);
+            return;
+        }
+
+        $this->db->where('id_domestik', $id_domestik)->update('tracking_domestik', [
+            'is_batal'     => 1,
+            'alasan_batal' => $alasan_batal,
+            'batal_at'     => $now,
+            'batal_by'     => $uid,
+            'updated_at'   => $now
+        ]);
+
+        $this->db->insert('tracking_domestik_log', [
+            'id_domestik'     => (int)$id_domestik,
+            'stage'           => (int)($row->current_stage ?: 1),
+            'stage_label'     => 'PO Batal',
+            'waktu_milestone' => $now,
+            'catatan'         => '[PO BATAL] ' . $alasan_batal,
+            'bukti_link'      => null,
+            'id_pengguna'     => $uid,
+            'created_at'      => $now
+        ]);
+
+        addlog('Tracking PO Domestik', 'Menandai PO Batal pada Tracking Domestik ' . $row->kode_domestik . ' (' . $alasan_batal . ')');
+        ajaxReturnDie('success', 'Tracking PO Supplier Domestik ' . $row->kode_domestik . ' berhasil ditandai sebagai PO BATAL!', TRUE);
+    }
+
+    public function delete_domestik($param1 = null)
+    {
+        grantAccessFor('all');
+
+        $id_domestik = decrypt($param1);
+        if (empty($id_domestik)) {
+            ajaxReturnDie('error', 'ID Tracking Domestik tidak valid!', FALSE);
+            return;
+        }
+
+        $this->db->where('id_domestik', $id_domestik)->update('tracking_domestik', ['stat' => 0]);
+        addlog('Tracking PO Domestik', 'Menghapus data Tracking Domestik ID: ' . $id_domestik);
+        ajaxReturnDie('success', 'Data Tracking PO Supplier Domestik berhasil dihapus', TRUE);
+    }
+
+    public function export_domestik()
+    {
+        grantAccessFor('all');
+
+        $filter_gudang = $this->input->get('gudang', TRUE);
+        $filter_phase  = $this->input->get('phase', TRUE);
+        $rows          = $this->md_tracking->getAllTrackingDomestik($filter_gudang, $filter_phase);
+        $stage_defs    = $this->md_tracking->getDomestikStageDefinitions();
+        $ids           = array_map(function ($r) { return (int)$r->id_domestik; }, $rows);
+        $stepsGrouped  = $this->md_tracking->getAllDomestikStepsGrouped($ids);
+
+        $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Tracking PO Domestik');
+
+        $headers = [
+            'A' => 'No',
+            'B' => 'Kode Domestik',
+            'C' => 'No. PO Supplier',
+            'D' => 'Supplier Domestik',
+            'E' => 'Daftar Unit / Barang',
+            'F' => 'Ekspedisi & Resi',
+            'G' => 'Gudang Tujuan',
+            'H' => 'Progress (6 Tahap)',
+            'I' => 'Tahap Aktif',
+            'J' => 'T1 Penerimaan PO',
+            'K' => 'T2 Kirim PO & PI',
+            'L' => 'T3 Produksi & Kirim',
+            'M' => 'T4 Dokumen CIPL',
+            'N' => 'T5 Pengiriman WH',
+            'O' => 'T6 Pembayaran Invoice',
+            'P' => 'Lead Time ke WH',
+            'Q' => 'Lead Time Total',
+            'R' => 'Keterangan'
+        ];
+
+        foreach ($headers as $col => $title) {
+            $sheet->setCellValue($col . '1', $title);
+        }
+        $sheet->getStyle('A1:R1')->getFont()->setBold(true);
+
+        $stageCols = [1 => 'J', 2 => 'K', 3 => 'L', 4 => 'M', 5 => 'N', 6 => 'O'];
+
+        $r = 2;
+        $no = 1;
+        foreach ($rows as $item) {
+            $sMap = $stepsGrouped[(int)$item->id_domestik] ?? [];
+            $m    = $this->md_tracking->resolveDomestikMetrics($item, $sMap);
+            $isBatal = !empty($item->is_batal);
+            $activeLabel = $isBatal
+                ? 'PO BATAL'
+                : ($m['is_all_done'] ? 'Selesai (6/6)' : ($stage_defs[$m['active_stage']]['label'] ?? '-'));
+            $ketExcel = $isBatal
+                ? ('[PO BATAL] ' . ($item->alasan_batal ?: '-'))
+                : ($item->keterangan ?: '-');
+
+            $sheet->setCellValue('A' . $r, $no++);
+            $sheet->setCellValue('B' . $r, $item->kode_domestik);
+            $sheet->setCellValue('C' . $r, $item->no_po_supplier);
+            $sheet->setCellValue('D' . $r, $item->nama_supplier);
+            $sheet->setCellValue('E' . $r, $item->daftar_unit);
+            $sheet->setCellValue('F' . $r, trim(($item->nama_ekspedisi ?: '-') . ($item->no_resi ? ' / ' . $item->no_resi : '')));
+            $sheet->setCellValue('G' . $r, $item->nama_gudang_tujuan ?: '-');
+            $sheet->setCellValue('H' . $r, $m['completed_cnt'] . '/6 (' . $m['progress_pct'] . '%)');
+            $sheet->setCellValue('I' . $r, $activeLabel);
+
+            foreach ($stageCols as $stNum => $colLetter) {
+                $stState = strtoupper($m['step_statuses'][$stNum] ?? 'BELUM');
+                $stTime  = $m['times'][$stNum] ? (' (' . date('d/m/Y', strtotime($m['times'][$stNum])) . ')') : '';
+                $sheet->setCellValue($colLetter . $r, $stState . $stTime);
+            }
+
+            $sheet->setCellValue('P' . $r, $m['dur_to_warehouse']['valid'] ? $m['dur_to_warehouse']['text'] : '-');
+            $sheet->setCellValue('Q' . $r, $m['dur_end_to_end']['valid'] ? $m['dur_end_to_end']['text'] : '-');
+            $sheet->setCellValue('R' . $r, $ketExcel);
+            $r++;
+        }
+
+        foreach (array_keys($headers) as $col) {
+            $sheet->getColumnDimension($col)->setAutoSize(true);
+        }
+
+        $filename = 'Data_Tracking_PO_Supplier_Domestik_6Tahap_' . date('Ymd_His') . '.xlsx';
         header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         header('Content-Disposition: attachment;filename="' . $filename . '"');
         header('Cache-Control: max-age=0');

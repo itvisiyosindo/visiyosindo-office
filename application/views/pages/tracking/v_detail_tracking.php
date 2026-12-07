@@ -48,8 +48,8 @@ $id_tracking_enc = encrypt($data_tracking[0]->id_tracking);
                 <h3>No Penerimaan: <?= $data_tracking[0]->no_sj ?></h3>
             <?php */ ?>
             <?php else: ?>
-                <span class="badge badge-primary mb-2">Tracking Pengeluaran Barang</span>
-                <h3><strong>Data Tracking Barang</strong></h3>
+                <span class="badge badge-primary mb-2">Tracking Penjualan Barang</span>
+                <h3><strong>Data Tracking Penjualan Barang</strong></h3>
                 <h3>No Surat Jalan: <?= $data_tracking[0]->no_sj ?></h3>
             <?php endif; ?>
 

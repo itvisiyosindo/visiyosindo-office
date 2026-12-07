@@ -217,6 +217,9 @@ class Purchase_order extends CI_Controller
     $gudangTujuan          = trim((string) $this->input->post('nama_gudang_tujuan', TRUE));
     $allowedGudang         = ['Gudang Pusat', 'Gudang Jakarta', 'Gudang Jogja'];
     $data['nama_gudang_tujuan'] = in_array($gudangTujuan, $allowedGudang, true) ? $gudangTujuan : null;
+    $jenisPo               = trim((string) $this->input->post('jenis_po', TRUE));
+    $allowedJenisPo        = ['PO Supplier Impor', 'PO Supplier Domestik'];
+    $data['jenis_po']      = in_array($jenisPo, $allowedJenisPo, true) ? $jenisPo : null;
     $data['kota_pengajuan']  = $this->input->post('kota_aju', TRUE);
     //$data['tanggal']	      = date_db_format($this->input->post('tanggal', TRUE));
     $data['tgl_pengajuan']  = date_db_format($this->input->post('pengajuan', TRUE));
@@ -340,6 +343,9 @@ class Purchase_order extends CI_Controller
     $gudangTujuan          = trim((string) $this->input->post('nama_gudang_tujuan', TRUE));
     $allowedGudang         = ['Gudang Pusat', 'Gudang Jakarta', 'Gudang Jogja'];
     $data['nama_gudang_tujuan'] = in_array($gudangTujuan, $allowedGudang, true) ? $gudangTujuan : null;
+    $jenisPo               = trim((string) $this->input->post('jenis_po', TRUE));
+    $allowedJenisPo        = ['PO Supplier Impor', 'PO Supplier Domestik'];
+    $data['jenis_po']      = in_array($jenisPo, $allowedJenisPo, true) ? $jenisPo : null;
     $data['kota_pengajuan']  = $this->input->post('kota_aju', TRUE);
     //$data['tanggal']	      = date_db_format($this->input->post('tanggal', TRUE));
     $data['tgl_pengajuan']  = date_db_format($this->input->post('pengajuan', TRUE));
@@ -963,12 +969,21 @@ class Purchase_order extends CI_Controller
                     ' . ($row->status== '0' ? '<button type="button" class="btn btn-sm btn-danger btn-delete" title="Hapus Data" data-id="' . $row->id_po . '" data-object="purchase_order/delete"><i class="bx bx-trash"></i></button>' : '') . '
                 </div>'; */
 
+        if (!empty($row->jenis_po)) {
+          $jenisBadge = ($row->jenis_po === 'PO Supplier Impor')
+            ? '<span class="badge badge-primary">PO Supplier Impor</span>'
+            : '<span class="badge badge-success">PO Supplier Domestik</span>';
+        } else {
+          $jenisBadge = '<span class="text-muted">-</span>';
+        }
+
         $th = array();
         $th[] = ++$start;
         $th[] = $kode_po;
         $th[] = $row->pengaju;
         $th[] = $row->jabatan;
         $th[] = date('d-M-Y', strtotime($row->tgl_Pengajuan));
+        $th[] = $jenisBadge;
         $th[] = $row->supplier;
         $th[] = $row->no_po;
         $th[] = $stat_surat;
