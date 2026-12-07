@@ -39,6 +39,11 @@ $config['fonnte_absensi_api_url']         = 'https://api.fonnte.com/send';
 $config['fonnte_absensi_groups_url']      = 'https://api.fonnte.com/get-whatsapp-group';
 $config['fonnte_absensi_fetch_group_url'] = 'https://api.fonnte.com/fetch-group';
 
+// ID pengguna yang dikecualikan sepenuhnya dari seluruh laporan notifikasi absensi
+$config['fonnte_absensi_excluded_ids'] = [
+    758, // Nuh Visi Syailendra
+];
+
 // Karyawan yang dikecualikan dari laporan belum absen pulang (17:15)
 $config['fonnte_absensi_excluded_pulang'] = [
     'Afrianto',

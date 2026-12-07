@@ -417,6 +417,14 @@ class Cron_absensi extends CI_Controller
             }
         }
 
+        $excludedIds = $this->config->item('fonnte_absensi_excluded_ids');
+        $excludedIdLookup = [];
+        if (is_array($excludedIds)) {
+            foreach ($excludedIds as $exId) {
+                $excludedIdLookup[(int)$exId] = true;
+            }
+        }
+
         $excludedPulang = $this->config->item('fonnte_absensi_excluded_pulang');
         $excludedLookup = [];
         if (is_array($excludedPulang)) {
@@ -433,6 +441,9 @@ class Cron_absensi extends CI_Controller
 
         foreach ($karyawanAktif as $karyawan) {
             $uid = (int)$karyawan->pengguna_id;
+            if (isset($excludedIdLookup[$uid])) {
+                continue;
+            }
             $nama = trim((string)$karyawan->nama);
             $namaKey = 'name_' . strtolower($nama);
 
