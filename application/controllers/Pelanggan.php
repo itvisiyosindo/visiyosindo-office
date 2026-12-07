@@ -63,6 +63,21 @@ class Pelanggan extends CI_Controller
         return $cleaned;
     }
 
+    private function canAddPelanggan()
+    {
+        return isAdmin() || isCRO() || in_array((int)sessPenggunaId(), [1, 7, 64, 69, 72, 744, 754], true);
+    }
+
+    private function canImportPelanggan()
+    {
+        return isAdmin() || isCRO() || in_array((int)sessPenggunaId(), [1, 7, 69, 72, 744, 754], true);
+    }
+
+    private function canActionPelanggan()
+    {
+        return isAdmin() || isCRO() || in_array((int)sessPenggunaId(), [1, 69, 72, 85, 744, 755], true);
+    }
+
     public function index()
     {
         grantAccessFor('all');
@@ -76,34 +91,71 @@ class Pelanggan extends CI_Controller
         $page_data['nama_marketing']    = $this->md_pengguna->getPenggunaMarketing();
         $page_data['statistik']         = $this->md_pelanggan->getStatistik();
         $page_data['tipe_bisnis']       = $this->md_pelanggan->getTipeBisnis();
+        $page_data['can_add']           = $this->canAddPelanggan();
+        $page_data['can_import']        = $this->canImportPelanggan();
+        $page_data['can_action']        = $this->canActionPelanggan();
+        $page_data['duplikat_count']    = count($this->md_pelanggan->getDuplikatGroups());
         $this->load->view('index', $page_data);
     }
 
     public function add()
     {
         grantAccessFor('all');
+        if (!$this->canAddPelanggan()) {
+            ajaxReturnDie('error', 'Anda tidak memiliki akses untuk menambah pelanggan.');
+        }
 
-        $data['identitas_pelanggan']        = $this->input->post('nama', TRUE);
-        $data['kontak']                        = $this->input->post('kontak', TRUE);
+        $idCalon = (int)$this->input->post('id_calonpelanggan', TRUE);
+        if ($idCalon <= 0) {
+            ajaxReturnDie('error', 'Wajib memilih data dari Data Calon Pelanggan terlebih dahulu.');
+        }
+
+        $calon = $this->md_pelanggan->getCalonPelangganDetail($idCalon);
+        if (!$calon) {
+            ajaxReturnDie('error', 'Data Calon Pelanggan tidak ditemukan atau sudah dihapus.');
+        }
+
+        $existingByCalon = $this->md_pelanggan->findByCalonPelangganId($idCalon);
+        if ($existingByCalon) {
+            ajaxReturnDie('error', 'Calon pelanggan ini sudah terdaftar sebagai pelanggan: "' . $existingByCalon->identitas_pelanggan . '".');
+        }
+
+        $nama = trim((string)$this->input->post('nama', TRUE));
+        if ($nama === '') {
+            $nama = trim((string)$calon->namacaloncustomer);
+        }
+        if ($nama === '') {
+            ajaxReturnDie('error', 'Nama pelanggan tidak boleh kosong.');
+        }
+
+        $dupNama = $this->md_pelanggan->findDuplicateByNama($nama);
+        if ($dupNama) {
+            ajaxReturnDie('error', 'Data pelanggan sudah ada (terdeteksi duplikat dengan "' . $dupNama->identitas_pelanggan . '"). Silakan cek atau gabungkan data terlebih dahulu.');
+        }
+
+        $data['id_calonpelanggan']          = $idCalon;
+        $data['identitas_pelanggan']        = $nama;
+        $data['kontak']                     = $this->input->post('kontak', TRUE);
         $data['email']                      = $this->input->post('email', TRUE);
         $data['nik']                        = $this->input->post('nik', TRUE);
         $data['status_pajak']               = $this->input->post('status_pajak', TRUE);
-        $data['kota']                        = $this->input->post('kota', TRUE);
-        $data['provinsi']                    = $this->input->post('provinsi', TRUE);
-        $data['alamat']                        = $this->input->post('alamat', TRUE);
-        $data['status']                        = 1;
+        $data['kota']                       = $this->input->post('kota', TRUE);
+        $data['provinsi']                   = $this->input->post('provinsi', TRUE);
+        $data['alamat']                     = $this->input->post('alamat', TRUE);
+        $data['status']                     = 1;
 
         $data['tanggal']                    = date_db_format($this->input->post('tanggal', TRUE));
-        $data['cpname']                        = $this->input->post('cpname', TRUE);
+        $data['cpname']                     = $this->input->post('cpname', TRUE);
         $data['tipe_bisnis']                = $this->input->post('tipe_bisnis', TRUE);
-        $data['marketing']                    = $this->input->post('marketing', TRUE);
-        $data['kelas']                        = $this->input->post('kelas', TRUE);
-        $data['npwp']                        = $this->input->post('npwp', TRUE);
-        $data['nama_npwp']                    = $this->input->post('nama_npwp', TRUE);
+        $data['marketing']                  = $this->input->post('marketing', TRUE);
+        $data['kelas']                      = $this->input->post('kelas', TRUE);
+        $data['npwp']                       = $this->input->post('npwp', TRUE);
+        $data['nama_npwp']                  = $this->input->post('nama_npwp', TRUE);
         $data['link_npwp']                  = $this->input->post('link_npwp', TRUE);
         $data['pengiriman_dokumen']         = $this->input->post('pengiriman_dokumen', TRUE);
         $data['alamat_pengiriman_dokumen']  = $this->input->post('alamat_pengiriman_dokumen', TRUE);
         $data['alamat_penagihan']           = $this->input->post('alamat_penagihan', TRUE);
+        $data['link_folder_berkas']         = $this->input->post('link_folder_berkas', TRUE);
         $data['ktp']                        = $this->input->post('ktp', TRUE);
         $data['jenis_transaksi']            = $this->input->post('jenis_transaksi', TRUE);
 
@@ -111,11 +163,18 @@ class Pelanggan extends CI_Controller
         $tanggal_registrasi = $this->input->post('tanggal_registrasi', TRUE);
         $data['tanggal_registrasi']         = !empty($tanggal_registrasi) ? date_db_format($tanggal_registrasi) : date('Y-m-d');
 
+        $this->db->trans_start();
         $this->md_pelanggan->addPelanggan($data);
+        $this->md_pelanggan->markCalonAsPelanggan($idCalon);
+        $this->db->trans_complete();
+
+        if ($this->db->trans_status() === FALSE) {
+            ajaxReturnDie('error', 'Gagal menyimpan data pelanggan.');
+        }
 
         /** LOG */
-        addLog('Penambahan Pelanggan', 'Menambah Pelanggan "' . $data['identitas_pelanggan'] . '"');
-        ajaxReturnDie('success', 'Pelanggan berhasil ditambahkan', 'reload_table');
+        addLog('Penambahan Pelanggan', 'Menambah Pelanggan "' . $data['identitas_pelanggan'] . '" dari Calon Pelanggan #' . $idCalon);
+        ajaxReturnDie('success', 'Pelanggan berhasil ditambahkan & disinkronkan dengan Data Calon Pelanggan', 'reload_table');
     }
 
 
@@ -221,7 +280,15 @@ class Pelanggan extends CI_Controller
     {
         grantAccessFor('all');
         $id = decrypt($this->input->post('id_pelanggan'));
-        $data['identitas_pelanggan']        = $this->input->post('nama', TRUE);
+        $nama = trim((string)$this->input->post('nama', TRUE));
+        if ($nama === '') {
+            ajaxReturnDie('error', 'Nama pelanggan tidak boleh kosong.');
+        }
+        $dupNama = $this->md_pelanggan->findDuplicateByNama($nama, $id);
+        if ($dupNama) {
+            ajaxReturnDie('error', 'Nama pelanggan terdeteksi duplikat dengan "' . $dupNama->identitas_pelanggan . '".');
+        }
+        $data['identitas_pelanggan']        = $nama;
         $data['kontak']                        = $this->input->post('kontak', TRUE);
         $data['email']                      = $this->input->post('email', TRUE);
         $data['nik']                        = $this->input->post('nik', TRUE);
@@ -332,7 +399,7 @@ class Pelanggan extends CI_Controller
             $th[] = $tglRegistrasi;
             $th[] = $statusCustomer;
             $th[] = $status;
-            if (sessPenggunaId() == 72 || sessPenggunaId() == 69 || sessPenggunaId() == 1 || sessPenggunaId() == 755) {
+            if ($this->canActionPelanggan()) {
                 $th[] = $li_btn;
             }
             $data[] = $th;
@@ -471,7 +538,7 @@ class Pelanggan extends CI_Controller
             $th[] = $row->prov;
             $th[] = $status;
             $th[] = $row->date_created;
-            if (sessPenggunaId() == 72 || sessPenggunaId() == 69 || sessPenggunaId() == 1 || sessPenggunaId() == 755) {
+            if ($this->canActionPelanggan()) {
                 $th[] = $li_btn;
             }
             $data[] = $th;
@@ -1386,6 +1453,116 @@ class Pelanggan extends CI_Controller
     {
         grantAccessFor('all');
         $statistik = $this->md_pelanggan->getStatistik();
+        $statistik['duplikat_groups'] = count($this->md_pelanggan->getDuplikatGroups());
         echo json_encode($statistik);
+    }
+
+    public function search_calon_pelanggan()
+    {
+        grantAccessFor('all');
+        $q = trim((string)$this->input->get('q', TRUE));
+        $rows = $this->md_pelanggan->searchCalonPelanggan($q, 25);
+
+        $tipeMap = [
+            'government'   => 'GOVERNMENT',
+            'private'      => 'PRIVATE',
+            'clinic'       => 'CLINIC',
+            'public clinic'=> 'PUBLIC CLINIC',
+            'pihak ketiga' => 'AGENT',
+            'agent'        => 'AGENT',
+            'dokter'       => 'DOKTER',
+            'animal clinic'=> 'ANIMAL CLINIC',
+            'copier'       => 'COPIER',
+        ];
+
+        $results = [];
+        foreach ($rows as $r) {
+            $tipeRaw = strtolower(trim((string)$r->tipecustomer));
+            $tipeMapped = isset($tipeMap[$tipeRaw]) ? $tipeMap[$tipeRaw] : strtoupper(trim((string)$r->tipecustomer));
+
+            $labelParts = [$r->namacaloncustomer];
+            if (!empty($r->kota_nama)) {
+                $labelParts[] = $r->kota_nama;
+            }
+            if (!empty($r->kodecaloncustomer)) {
+                $labelParts[] = $r->kodecaloncustomer;
+            }
+
+            $results[] = [
+                'id'           => (int)$r->id,
+                'text'         => implode(' — ', $labelParts),
+                'nama'         => (string)$r->namacaloncustomer,
+                'kode'         => (string)$r->kodecaloncustomer,
+                'tipe_bisnis'  => $tipeMapped,
+                'kelas'        => trim((string)$r->kelascustomer),
+                'kota'         => (string)($r->kota_nama ?? ''),
+                'provinsi'     => (string)($r->provinsi_nama ?? ''),
+                'alamat'       => (string)($r->alamatcaloncustomer ?? ''),
+                'email'        => (string)($r->email ?? ''),
+                'marketing'    => (string)($r->marketing_nama ?? ''),
+                'cpname'       => (string)($r->namapic ?? ''),
+                'kontak'       => (string)($r->teleponpic ?? ''),
+            ];
+        }
+
+        echo json_encode(['results' => $results]);
+        die;
+    }
+
+    public function getduplikat()
+    {
+        grantAccessFor('all');
+        if (!$this->canActionPelanggan()) {
+            echo json_encode([]);
+            die;
+        }
+        echo json_encode($this->md_pelanggan->getDuplikatGroups());
+        die;
+    }
+
+    public function mergeduplikat()
+    {
+        grantAccessFor('all');
+        if (!$this->canActionPelanggan()) {
+            echo json_encode(['status' => 'error', 'msg' => 'Anda tidak memiliki akses untuk menggabungkan data.']);
+            die;
+        }
+        $ids = $this->input->post('ids');
+        $res = $this->md_pelanggan->mergeDuplikatByIds($ids);
+        if (!empty($res['error'])) {
+            echo json_encode(['status' => 'error', 'msg' => $res['error']]);
+            die;
+        }
+
+        addLog('Merge Pelanggan Duplikat', 'Menggabungkan ' . $res['merged_rows'] . ' duplikat "' . $res['master_nama'] . '" ke ID #' . $res['master_id'] . ' (' . $res['moved_refs'] . ' relasi dipindahkan)');
+        $stats = $this->md_pelanggan->getStatistik();
+        $stats['duplikat_groups'] = count($this->md_pelanggan->getDuplikatGroups());
+
+        echo json_encode([
+            'status' => 'success',
+            'msg'    => 'Berhasil menggabungkan ' . $res['merged_rows'] . ' data duplikat "' . $res['master_nama'] . '" (' . $res['moved_refs'] . ' relasi transaksi dipindahkan).',
+            'stats'  => $stats,
+        ]);
+        die;
+    }
+
+    public function mergesemuaduplikat()
+    {
+        grantAccessFor('all');
+        if (!$this->canActionPelanggan()) {
+            echo json_encode(['status' => 'error', 'msg' => 'Anda tidak memiliki akses untuk menggabungkan data.']);
+            die;
+        }
+        $res = $this->md_pelanggan->mergeSemuaDuplikat();
+        addLog('Merge Semua Pelanggan Duplikat', 'Menggabungkan ' . $res['total_groups'] . ' grup (' . $res['total_merged_rows'] . ' baris duplikat, ' . $res['total_moved_refs'] . ' relasi dipindahkan)');
+        $stats = $this->md_pelanggan->getStatistik();
+        $stats['duplikat_groups'] = count($this->md_pelanggan->getDuplikatGroups());
+
+        echo json_encode([
+            'status' => 'success',
+            'msg'    => 'Berhasil menggabungkan ' . $res['total_groups'] . ' grup duplikat (' . $res['total_merged_rows'] . ' baris disatukan, ' . $res['total_moved_refs'] . ' relasi dipindahkan).',
+            'stats'  => $stats,
+        ]);
+        die;
     }
 }

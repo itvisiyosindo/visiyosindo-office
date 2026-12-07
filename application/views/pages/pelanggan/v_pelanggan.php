@@ -211,7 +211,7 @@
 			<div class="row">
 				<div class="col-md-12">
 					<div class="btn-action-group">
-						<?php if (sessPenggunaId() == 72 || sessPenggunaId() == 69 || sessPenggunaId() == 744 || sessPenggunaId() == 1 || sessPenggunaId() == 7 || sessPenggunaId() == 754 || sessPenggunaId() == 64) { ?>
+						<?php if (!empty($can_add)) { ?>
 							<a href="javascript:;" id="btn-show-add-form" class="btn btn-success">
 								<i class="icons icon-plus"></i>&nbsp;Tambah Pelanggan
 							</a>
@@ -219,7 +219,7 @@
 						<a href="javascript:;" id="btn-export-form" class="btn btn-primary">
 							<i class="fas fa-file-excel"></i>&nbsp;Export Excel
 						</a>
-						<?php if (sessPenggunaId() == 72 || sessPenggunaId() == 69 || sessPenggunaId() == 744 || sessPenggunaId() == 1 || sessPenggunaId() == 7 || sessPenggunaId() == 754) { ?>
+						<?php if (!empty($can_import)) { ?>
 							<a href="javascript:;" id="btn-import-form" class="btn btn-info">
 								<i class="fas fa-upload"></i>&nbsp;Import Excel
 							</a>
@@ -230,6 +230,12 @@
 						<a class="btn btn-outline-dark" href="<?= base_url('calonpelanggan') ?>">
 							<i class="fas fa-user-plus"></i>&nbsp;Data Calon Pelanggan
 						</a>
+						<?php if (!empty($can_action)) { ?>
+							<a href="javascript:;" id="btn-cek-duplikat" class="btn btn-outline-danger">
+								<i class="fas fa-clone"></i>&nbsp;Cek Data Double
+								<span class="badge badge-danger ml-1" id="badge-duplikat-count"><?= (int)($duplikat_count ?? 0) ?></span>
+							</a>
+						<?php } ?>
 					</div>
 				</div>
 			</div>
@@ -288,7 +294,7 @@
 							<th>Tgl Registrasi</th>
 							<th>Status Customer</th>
 							<th>Status</th>
-							<?php if (isAdmin() || sessPenggunaId() == 72 || sessPenggunaId() == 85 || sessPenggunaId() == 69 || sessPenggunaId() == 744 || sessPenggunaId() == 1) { ?>
+							<?php if (!empty($can_action)) { ?>
 								<th>Aksi</th>
 							<?php } ?>
 						</tr>
@@ -358,6 +364,21 @@
 			<?= form_open('#', array('id' => 'modal-form', 'autocomplete' => 'off')); ?>
 			<div class="modal-body" style="max-height: 70vh; overflow-y: auto;">
 				<div class="dt-kategori-form">
+					<!-- Pilih dari Data Calon Pelanggan (Wajib saat Tambah Baru) -->
+					<div id="wrap-calon-pelanggan" class="alert alert-light border border-primary mb-3" style="background:#f0f7ff;">
+						<div class="form-group mb-1">
+							<label for="id_calonpelanggan" class="form-control-label font-weight-bold text-primary">
+								<i class="fas fa-link mr-1"></i> Pilih dari Data Calon Pelanggan Marketing <span class="text-danger">*</span>
+							</label>
+							<select class="form-control" id="id_calonpelanggan" name="id_calonpelanggan" style="width:100%;">
+								<option value="">-- Ketik nama / kode / kota calon pelanggan --</option>
+							</select>
+							<small class="form-text text-muted">
+								Wajib dipilih agar data sejalan dengan Marketing. Data identitas, alamat, kontak, dan marketing akan terisi otomatis. Jika belum ada, tambahkan dulu di <a href="<?= base_url('calonpelanggan') ?>" target="_blank">Data Calon Pelanggan</a>.
+							</small>
+						</div>
+					</div>
+
 					<!-- Row 1: Informasi Dasar -->
 					<h6 class="text-primary mb-3"><i class="fas fa-info-circle"></i> Informasi Dasar</h6>
 					<div class="row">
@@ -715,6 +736,35 @@
 	</div>
 </div>
 
+<!-- Modal Data Double Pelanggan -->
+<div id="modal-duplikat-pelanggan" class="modal fade" tabindex="-1" role="dialog" aria-hidden="true">
+	<div class="modal-dialog modal-xl" role="document">
+		<div class="modal-content">
+			<div class="modal-header bg-danger text-white">
+				<h5 class="modal-title"><i class="fas fa-clone mr-1"></i> Deteksi &amp; Gabung Data Pelanggan Double</h5>
+				<button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<div class="modal-body" style="max-height: 70vh; overflow-y: auto;">
+				<div class="alert alert-info small mb-3">
+					<i class="fas fa-info-circle mr-1"></i>
+					Saat digabung, baris dengan data terlengkap akan dijadikan <strong>data utama</strong>, kolom kosong akan dilengkapi dari baris duplikat, dan seluruh relasi transaksi (<em>tiket, commissioning, after sales, survey, PO, Visilab</em>) otomatis dipindahkan ke data utama sebelum baris duplikat dihapus.
+				</div>
+				<div id="duplikat-pelanggan-list">
+					<div class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin"></i> Memuat data...</div>
+				</div>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-danger mr-auto d-none" id="btn-merge-semua-pelanggan">
+					<i class="fas fa-compress-arrows-alt mr-1"></i> Gabung Semua Grup
+				</button>
+				<button type="button" class="btn btn-secondary" data-dismiss="modal">Tutup</button>
+			</div>
+		</div>
+	</div>
+</div>
+
 <script>
 	document.addEventListener('DOMContentLoaded', function() {
 		// DataTable initialization
@@ -743,7 +793,7 @@
 					targets: [1, 2, 3, 4, 5, 6, 7, 8],
 					className: 'text-center'
 				},
-				<?php if (isAdmin() || sessPenggunaId() == 72 || sessPenggunaId() == 85 || sessPenggunaId() == 69 || sessPenggunaId() == 744 || sessPenggunaId() == 1) { ?> {
+				<?php if (!empty($can_action)) { ?> {
 						targets: [9],
 						className: 'text-center',
 						orderable: false
@@ -767,8 +817,59 @@
 				$('#stat-total').text(stats.total.toLocaleString('id-ID'));
 				$('#stat-new').text(stats.new_customer.toLocaleString('id-ID'));
 				$('#stat-existing').text(stats.existing_customer.toLocaleString('id-ID'));
+				if (typeof stats.duplikat_groups !== 'undefined') {
+					$('#badge-duplikat-count').text(stats.duplikat_groups);
+				}
 			});
 		}
+
+		// Helper set <select> case-insensitively
+		function setSelectInsensitive($sel, val) {
+			if (!val) return;
+			var target = $.trim(String(val)).toLowerCase();
+			var matched = null;
+			$sel.find('option').each(function() {
+				if ($.trim($(this).val()).toLowerCase() === target || $.trim($(this).text()).toLowerCase() === target) {
+					matched = $(this).val();
+					return false;
+				}
+			});
+			if (matched !== null) {
+				$sel.val(matched).trigger('change');
+			}
+		}
+
+		// Select2 AJAX untuk pilih dari Data Calon Pelanggan (wajib saat tambah baru)
+		$('#id_calonpelanggan').select2({
+			dropdownParent: $('#main-modal'),
+			placeholder: '-- Cari nama / kode / kota calon pelanggan --',
+			allowClear: true,
+			minimumInputLength: 0,
+			ajax: {
+				url: '<?= base_url('pelanggan/search_calon_pelanggan') ?>',
+				dataType: 'json',
+				delay: 250,
+				data: function(params) {
+					return { q: params.term || '' };
+				},
+				processResults: function(data) {
+					return { results: data.results || [] };
+				},
+				cache: true
+			}
+		}).on('select2:select', function(e) {
+			var d = e.params.data || {};
+			if (d.nama) $('#main-modal #nama').val(d.nama);
+			if (d.tipe_bisnis) setSelectInsensitive($('#main-modal #tipe_bisnis'), d.tipe_bisnis);
+			if (d.kontak) $('#main-modal #kontak').val(d.kontak);
+			if (d.email) $('#main-modal #email').val(d.email);
+			if (d.cpname) $('#main-modal #cpname').val(d.cpname);
+			if (d.kota) setSelectInsensitive($('#main-modal #kota'), d.kota);
+			if (d.provinsi) setSelectInsensitive($('#main-modal #provinsi'), d.provinsi);
+			if (d.alamat) $('#main-modal #alamat').val(d.alamat);
+			if (d.kelas) setSelectInsensitive($('#main-modal #kelas'), d.kelas);
+			if (d.marketing) setSelectInsensitive($('#main-modal #marketing'), d.marketing);
+		});
 
 		// Filter change events
 		$('#filter_status_customer, #filter_tipe_bisnis, #filter_status_pajak').change(function() {
@@ -803,6 +904,8 @@
 		$('#btn-show-add-form').click(function() {
 			$('#main-modal .form-control').val('');
 			$('#main-modal select').val('').trigger('change');
+			$('#id_calonpelanggan').val(null).trigger('change').prop('required', true);
+			$('#wrap-calon-pelanggan').show();
 			$('#main-modal #status_pajak').val('NON PKP');
 			$('#main-modal #pengiriman_dokumen').val('Softfile');
 			$('#main-modal #tanggal_registrasi').val('<?= date('d-m-Y') ?>');
@@ -814,6 +917,8 @@
 		// Edit button click
 		$(document).on('click', '.btn-edit', function() {
 			var id = $(this).attr("data-id");
+			$('#id_calonpelanggan').val(null).trigger('change').prop('required', false);
+			$('#wrap-calon-pelanggan').hide();
 			$('#main-modal #modal-form').attr('action', 'pelanggan/update');
 			$('#main-modal #modal-label').html('<i class="fas fa-user-edit"></i> Edit Data Pelanggan');
 
@@ -955,6 +1060,120 @@
 		// After successful save, update statistik
 		$(document).on('datatable.reload', function() {
 			updateStatistik();
+		});
+
+		// Cek & Gabung Data Double Pelanggan
+		function escHtml(str) {
+			return $('<div>').text(str || '').html();
+		}
+
+		function loadDuplikatPelanggan() {
+			$('#duplikat-pelanggan-list').html('<div class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin"></i> Memeriksa data double...</div>');
+			$('#btn-merge-semua-pelanggan').addClass('d-none');
+
+			$.getJSON('<?= base_url('pelanggan/getduplikat') ?>', function(groups) {
+				$('#badge-duplikat-count').text(groups.length);
+				if (!groups || groups.length === 0) {
+					$('#duplikat-pelanggan-list').html('<div class="alert alert-success mb-0"><i class="fas fa-check-circle mr-1"></i> Tidak ditemukan data pelanggan double.</div>');
+					return;
+				}
+				$('#btn-merge-semua-pelanggan').removeClass('d-none');
+				var html = '';
+				groups.forEach(function(g, idx) {
+					var idsStr = g.ids.join(',');
+					html += '<div class="card mb-3 border-danger">';
+					html += '<div class="card-header py-2 d-flex justify-content-between align-items-center bg-light">';
+					html += '<div><strong>#' + (idx + 1) + ' ' + escHtml(g.nama) + '</strong> <span class="badge badge-danger ml-1">' + g.count + ' data</span></div>';
+					html += '<button type="button" class="btn btn-sm btn-danger btn-merge-grup" data-ids="' + idsStr + '" data-nama="' + escHtml(g.nama) + '"><i class="fas fa-compress-arrows-alt mr-1"></i> Gabung Grup Ini</button>';
+					html += '</div>';
+					html += '<div class="table-responsive"><table class="table table-sm table-bordered mb-0"><thead><tr class="bg-white"><th>ID</th><th>Nama Pelanggan</th><th>Tipe</th><th>Kontak / PIC</th><th>Kota / Provinsi</th><th>Tgl Registrasi</th></tr></thead><tbody>';
+					g.items.forEach(function(it) {
+						html += '<tr>';
+						html += '<td class="text-center">' + it.id_pelanggan + '</td>';
+						html += '<td>' + escHtml(it.identitas_pelanggan) + '</td>';
+						html += '<td class="text-center">' + escHtml(it.tipe_bisnis || '-') + '</td>';
+						html += '<td>' + escHtml(it.kontak || '-') + (it.cpname ? ' <small class="text-muted">(' + escHtml(it.cpname) + ')</small>' : '') + '</td>';
+						html += '<td>' + escHtml([it.kota, it.provinsi].filter(Boolean).join(', ') || '-') + '</td>';
+						html += '<td class="text-center">' + escHtml(it.tanggal_registrasi || '-') + '</td>';
+						html += '</tr>';
+					});
+					html += '</tbody></table></div></div>';
+				});
+				$('#duplikat-pelanggan-list').html(html);
+			});
+		}
+
+		$('#btn-cek-duplikat').click(function() {
+			$('#modal-duplikat-pelanggan').modal('show');
+			loadDuplikatPelanggan();
+		});
+
+		$(document).on('click', '.btn-merge-grup', function() {
+			var ids = $(this).data('ids');
+			var nama = $(this).data('nama');
+			Swal.fire({
+				title: 'Gabungkan Data Double?',
+				html: 'Gabungkan grup <strong>' + escHtml(nama) + '</strong> menjadi 1 data utama? Relasi tiket/PO/commissioning akan otomatis dipindahkan.',
+				icon: 'warning',
+				showCancelButton: true,
+				confirmButtonColor: '#dc3545',
+				confirmButtonText: 'Ya, Gabungkan',
+				cancelButtonText: 'Batal'
+			}).then(function(res) {
+				if (!res.value) return;
+				$.ajax({
+					url: '<?= base_url('pelanggan/mergeduplikat') ?>',
+					type: 'POST',
+					dataType: 'json',
+					data: { ids: ids, csrf_token: token },
+					success: function(r) {
+						if (r.status === 'success') {
+							Swal.fire('Berhasil', r.msg, 'success');
+							loadDuplikatPelanggan();
+							updateDatatable();
+							updateStatistik();
+						} else {
+							Swal.fire('Gagal', r.msg || 'Gagal menggabungkan data.', 'error');
+						}
+					},
+					error: function() {
+						Swal.fire('Error', 'Terjadi kesalahan sistem.', 'error');
+					}
+				});
+			});
+		});
+
+		$('#btn-merge-semua-pelanggan').click(function() {
+			Swal.fire({
+				title: 'Gabungkan Semua Data Double?',
+				text: 'Semua grup data pelanggan double akan digabungkan menjadi masing-masing 1 data utama beserta relasi transaksinya.',
+				icon: 'warning',
+				showCancelButton: true,
+				confirmButtonColor: '#dc3545',
+				confirmButtonText: 'Ya, Gabung Semua',
+				cancelButtonText: 'Batal'
+			}).then(function(res) {
+				if (!res.value) return;
+				$.ajax({
+					url: '<?= base_url('pelanggan/mergesemuaduplikat') ?>',
+					type: 'POST',
+					dataType: 'json',
+					data: { csrf_token: token },
+					success: function(r) {
+						if (r.status === 'success') {
+							Swal.fire('Berhasil', r.msg, 'success');
+							loadDuplikatPelanggan();
+							updateDatatable();
+							updateStatistik();
+						} else {
+							Swal.fire('Gagal', r.msg || 'Gagal menggabungkan data.', 'error');
+						}
+					},
+					error: function() {
+						Swal.fire('Error', 'Terjadi kesalahan sistem.', 'error');
+					}
+				});
+			});
 		});
 
 		// Kirim Survey Kepuasan Pelanggan
