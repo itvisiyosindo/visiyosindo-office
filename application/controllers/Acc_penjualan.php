@@ -67,6 +67,8 @@ class Acc_penjualan extends CI_Controller
             'tgl_sampai'     => $this->input->get_post('tgl_sampai', true),
             'status_posting' => $this->input->get_post('status_posting', true),
             'status_bayar'   => $this->input->get_post('status_bayar', true),
+            'jenis_faktur'   => $this->input->get_post('jenis_faktur', true),
+            'mode_pajak'     => $this->input->get_post('mode_pajak', true),
             'keyword'        => $this->input->get_post('keyword', true),
         ];
         $rows  = $this->md_acc_sales->getInvoiceList($filters);
@@ -110,22 +112,27 @@ class Acc_penjualan extends CI_Controller
 
         $postNow = $this->input->post('post_now', true) === '1';
         $header  = [
-            'id_invoice'            => (int) $this->input->post('id_invoice', true),
-            'id_customer'           => (int) $this->input->post('id_customer', true),
-            'id_marketing'          => (int) $this->input->post('id_marketing', true),
-            'id_syarat_pembayaran'  => (int) $this->input->post('id_syarat_pembayaran', true),
-            'id_tarif_pajak'        => (int) $this->input->post('id_tarif_pajak', true),
-            'id_po_masuk'           => (int) $this->input->post('id_po_masuk', true),
-            'id_pengeluaran_barang' => (int) $this->input->post('id_pengeluaran_barang', true),
-            'no_invoice'            => trim((string) $this->input->post('no_invoice', true)),
-            'tgl_invoice'           => trim((string) $this->input->post('tgl_invoice', true)),
-            'tgl_jatuh_tempo'       => trim((string) $this->input->post('tgl_jatuh_tempo', true)),
-            'no_po'                 => trim((string) $this->input->post('no_po', true)),
-            'currency_code'         => trim((string) $this->input->post('currency_code', true)),
-            'kurs'                  => (float) str_replace(',', '', (string) $this->input->post('kurs', true)),
-            'ongkir'                => (float) str_replace(',', '', (string) $this->input->post('ongkir', true)),
-            'kode_trx_pajak'        => trim((string) $this->input->post('kode_trx_pajak', true)),
-            'catatan'               => trim((string) $this->input->post('catatan', true)),
+            'id_invoice'             => (int) $this->input->post('id_invoice', true),
+            'id_customer'            => (int) $this->input->post('id_customer', true),
+            'id_marketing'           => (int) $this->input->post('id_marketing', true),
+            'id_syarat_pembayaran'   => (int) $this->input->post('id_syarat_pembayaran', true),
+            'id_tarif_pajak'         => (int) $this->input->post('id_tarif_pajak', true),
+            'id_po_masuk'            => (int) $this->input->post('id_po_masuk', true),
+            'id_pengeluaran_barang'  => (int) $this->input->post('id_pengeluaran_barang', true),
+            'id_faktur_induk'        => (int) $this->input->post('id_faktur_induk', true),
+            'jenis_faktur'           => trim((string) $this->input->post('jenis_faktur', true)) ?: 'REGULER',
+            'mode_pajak'             => trim((string) $this->input->post('mode_pajak', true)) ?: 'PPN_EXCLUDE',
+            'dp_potong_dec'          => (float) str_replace(',', '', (string) $this->input->post('dp_potong_dec', true)),
+            'default_print_template' => trim((string) $this->input->post('default_print_template', true)),
+            'no_invoice'             => trim((string) $this->input->post('no_invoice', true)),
+            'tgl_invoice'            => trim((string) $this->input->post('tgl_invoice', true)),
+            'tgl_jatuh_tempo'        => trim((string) $this->input->post('tgl_jatuh_tempo', true)),
+            'no_po'                  => trim((string) $this->input->post('no_po', true)),
+            'currency_code'          => trim((string) $this->input->post('currency_code', true)),
+            'kurs'                   => (float) str_replace(',', '', (string) $this->input->post('kurs', true)),
+            'ongkir'                 => (float) str_replace(',', '', (string) $this->input->post('ongkir', true)),
+            'kode_trx_pajak'         => trim((string) $this->input->post('kode_trx_pajak', true)),
+            'catatan'                => trim((string) $this->input->post('catatan', true)),
         ];
 
         if ($header['id_customer'] <= 0) {
@@ -201,6 +208,17 @@ class Acc_penjualan extends CI_Controller
         ajaxReturnDie('success', 'Data pajak & termin customer diperbarui.', true);
     }
 
+    public function ajax_convert_final($id = 0)
+    {
+        $this->_requireAjaxAccess();
+        $res = $this->md_acc_sales->convertAdvanceToFinalInvoice((int) $id, (int) sessPenggunaId(), $this->acc_engine);
+        if (!$res['ok']) {
+            ajaxReturnDie('error', $res['error']);
+        }
+        addlog('Konversi Faktur Final', 'Konversi faktur #' . $id . ' -> ' . $res['no_invoice']);
+        ajaxReturnDie('success', 'Draft Faktur Final ' . $res['no_invoice'] . ' berhasil dibuat. Silakan tinjau (tarik Surat Jalan jika ada) lalu Posting.', $res);
+    }
+
     public function print_invoice($id = 0)
     {
         $this->_requirePageAccess();
@@ -209,10 +227,54 @@ class Acc_penjualan extends CI_Controller
             show_404();
             return;
         }
+        $defaultTpl = !empty($inv->default_print_template) ? (string) $inv->default_print_template : (strtoupper((string) ($inv->mode_pajak ?? '')) === 'NON_PPN' ? 'non_ppn_ttd_cap' : 'ppn_ttd_cap');
+        $tpl = strtolower(trim((string) $this->input->get('tpl', true))) ?: $defaultTpl;
+        $validTpls = [
+            'ppn_ttd_cap', 'ppn_ttd', 'ppn_polos',
+            'non_ppn_ttd_cap', 'non_ppn_ttd', 'non_ppn_polos',
+            'english_ttd_cap', 'english_ttd', 'english_polos',
+        ];
+        if (!in_array($tpl, $validTpls, true)) {
+            $tpl = 'ppn_ttd_cap';
+        }
+
+        $isEnglish  = strpos($tpl, 'english_') === 0;
+        $isNonPpn   = strpos($tpl, 'non_ppn_') === 0 || strtoupper((string) ($inv->mode_pajak ?? '')) === 'NON_PPN';
+        $showTtd    = (substr($tpl, -6) !== '_polos') && ($this->input->get('ttd', true) !== '0');
+        $showCap    = substr($tpl, -8) === '_ttd_cap';
+        $showKop    = $this->input->get('kop', true) !== '0';
+
         $data['inv']        = $inv;
         $data['pengaturan'] = $this->md_acc_core->getPengaturan();
+        $data['tpl']        = $tpl;
+        $data['is_non_ppn'] = $isNonPpn;
         $data['show_batch'] = $this->input->get('batch', true) === '1';
-        $data['show_ttd']   = $this->input->get('ttd', true) !== '0';
+        $data['show_ttd']   = $showTtd;
+        $data['show_cap']   = $showCap;
+        $data['show_kop']   = $showKop;
+
+        if ($isEnglish) {
+            $this->load->view('pages/acc_core/v_print_invoice_en', $data);
+            return;
+        }
         $this->load->view('pages/acc_core/v_print_invoice_acc', $data);
+    }
+
+    public function print_kwitansi($id = 0)
+    {
+        $this->_requirePageAccess();
+        $inv = $this->md_acc_sales->getInvoiceFull((int) $id);
+        if (!$inv) {
+            show_404();
+            return;
+        }
+        $mode = strtolower(trim((string) $this->input->get('mode', true))) ?: 'ttd_cap';
+        $data['inv']        = $inv;
+        $data['pengaturan'] = $this->md_acc_core->getPengaturan();
+        $data['mode']       = $mode;
+        $data['show_ttd']   = ($mode !== 'polos');
+        $data['show_cap']   = ($mode === 'ttd_cap');
+        $data['show_kop']   = $this->input->get('kop', true) !== '0';
+        $this->load->view('pages/acc_core/v_print_kwitansi_acc', $data);
     }
 }

@@ -31,9 +31,25 @@
 
         <div class="acc-card">
             <div class="acc-filter-bar">
-                <div style="width:140px;"><input type="date" id="fltInvDari" class="form-control" value="<?= htmlspecialchars($default_dari) ?>"></div>
-                <div style="width:140px;"><input type="date" id="fltInvSampai" class="form-control" value="<?= htmlspecialchars($default_sampai) ?>"></div>
+                <div style="width:130px;"><input type="date" id="fltInvDari" class="form-control" value="<?= htmlspecialchars($default_dari) ?>"></div>
+                <div style="width:130px;"><input type="date" id="fltInvSampai" class="form-control" value="<?= htmlspecialchars($default_sampai) ?>"></div>
                 <div style="width:140px;">
+                    <select id="fltInvJenis" class="form-control">
+                        <option value="">Semua Jenis</option>
+                        <option value="REGULER">Faktur Reguler</option>
+                        <option value="FAKTUR_DIMUKA">Faktur di Muka</option>
+                        <option value="PROFORMA">Proforma Invoice</option>
+                    </select>
+                </div>
+                <div style="width:135px;">
+                    <select id="fltInvPajak" class="form-control">
+                        <option value="">Semua Pajak</option>
+                        <option value="PPN_EXCLUDE">PPN Exclude</option>
+                        <option value="PPN_INCLUDE">PPN Include</option>
+                        <option value="NON_PPN">Non-PPN</option>
+                    </select>
+                </div>
+                <div style="width:125px;">
                     <select id="fltInvPosting" class="form-control">
                         <option value="">Semua Posting</option>
                         <option value="POSTED">POSTED</option>
@@ -41,7 +57,7 @@
                         <option value="VOID">VOID</option>
                     </select>
                 </div>
-                <div style="width:140px;">
+                <div style="width:125px;">
                     <select id="fltInvBayar" class="form-control">
                         <option value="">Semua Bayar</option>
                         <option value="UNPAID">Belum Lunas</option>
@@ -49,7 +65,7 @@
                         <option value="PAID">Lunas</option>
                     </select>
                 </div>
-                <div style="flex:1 1 200px;"><input type="text" id="fltInvKw" class="form-control" placeholder="Cari No. Invoice, No. PO, Customer..."></div>
+                <div style="flex:1 1 180px;"><input type="text" id="fltInvKw" class="form-control" placeholder="Cari No. Invoice, No. PO, Customer..."></div>
                 <button type="button" class="btn-acc-navy" id="btnFilterInv"><i class="fas fa-search"></i> Tampilkan</button>
             </div>
             <div class="acc-table-wrap">
@@ -82,6 +98,7 @@
             <input type="hidden" name="id_invoice" id="inv_id" value="0">
             <input type="hidden" name="id_po_masuk" id="inv_id_po_masuk" value="0">
             <input type="hidden" name="id_pengeluaran_barang" id="inv_id_pb" value="0">
+            <input type="hidden" name="id_faktur_induk" id="inv_id_induk" value="0">
             <input type="hidden" name="post_now" id="inv_post_now" value="1">
 
             <div class="acc-card">
@@ -129,6 +146,40 @@
                         <div class="col-md-2 mb-2">
                             <label class="acc-form-label">No. PO Customer</label>
                             <input type="text" class="form-control" name="no_po" id="inv_nopo" placeholder="No. PO">
+                        </div>
+                        <div class="col-md-3 mb-2">
+                            <label class="acc-form-label">Jenis Faktur</label>
+                            <select class="form-control" name="jenis_faktur" id="inv_jenis_faktur">
+                                <option value="REGULER">Faktur Penjualan Reguler (Final)</option>
+                                <option value="FAKTUR_DIMUKA">Faktur di Muka / DP (Jurnal ke Uang Muka)</option>
+                                <option value="PROFORMA">Proforma Invoice (Non-Jurnal)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3 mb-2">
+                            <label class="acc-form-label">Mode Pajak (PPN / Non-PPN)</label>
+                            <select class="form-control" name="mode_pajak" id="inv_mode_pajak">
+                                <option value="PPN_EXCLUDE">PPN (Harga Belum Termasuk PPN)</option>
+                                <option value="PPN_INCLUDE">PPN Include (Harga Sudah Termasuk PPN)</option>
+                                <option value="NON_PPN">Non-PPN (0% — Tidak Masuk Coretax)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3 mb-2">
+                            <label class="acc-form-label">Desain Cetak Default</label>
+                            <select class="form-control" name="default_print_template" id="inv_default_tpl">
+                                <option value="ppn_ttd_cap">PPN — TTD + Cap</option>
+                                <option value="ppn_ttd">PPN — TTD Saja</option>
+                                <option value="ppn_polos">PPN — Polos (TTD Basah)</option>
+                                <option value="non_ppn_ttd_cap">Non-PPN — TTD + Cap</option>
+                                <option value="non_ppn_ttd">Non-PPN — TTD Saja</option>
+                                <option value="non_ppn_polos">Non-PPN — Polos</option>
+                                <option value="english_ttd_cap">English Invoice — TTD + Cap</option>
+                                <option value="english_ttd">English Invoice — TTD Saja</option>
+                                <option value="english_polos">English Invoice — Polos</option>
+                            </select>
+                        </div>
+                        <div class="col-md-3 mb-2">
+                            <label class="acc-form-label">Potongan DP / Faktur di Muka</label>
+                            <input type="number" step="0.01" class="form-control text-right" name="dp_potong_dec" id="inv_dp_potong" value="0">
                         </div>
                     </div>
 
@@ -220,6 +271,9 @@
                     <!-- Sticky Summary Box -->
                     <div class="row mt-3 align-items-end">
                         <div class="col-md-7">
+                            <div id="invProformaAlert" class="alert alert-info py-2" style="display:none; font-size:12.5px;">
+                                <i class="fas fa-info-circle mr-1"></i> <strong id="invProformaAlertText"></strong>
+                            </div>
                             <div id="invPemungutAlert" class="alert alert-warning py-2" style="display:none; font-size:12.5px;">
                                 <i class="fas fa-landmark mr-1"></i> <strong>Kode Pajak 02/03 (Pemungut / RS Pemerintah):</strong> PPN tetap tercantum di Faktur Pajak, namun <strong>Piutang Tagih</strong> ke customer otomatis sebesar DPP + Ongkir saja (PPN dipungut langsung oleh bendaharawan).
                             </div>
@@ -239,8 +293,12 @@
                                     <strong>Grand Total:</strong>
                                     <strong class="acc-num text-danger" id="sumGrand">0,00</strong>
                                 </div>
+                                <div class="d-flex justify-content-between text-success mt-1" id="rowDpPotong" style="display:none !important;">
+                                    <span>Potongan DP / Faktur di Muka:</span>
+                                    <strong class="acc-num" id="sumDpPotong">- 0,00</strong>
+                                </div>
                                 <div class="d-flex justify-content-between text-primary mt-1" id="rowPiutangTagih" style="display:none !important;">
-                                    <strong>Piutang Ditagihkan:</strong>
+                                    <strong>Piutang Ditagihkan (Net):</strong>
                                     <strong class="acc-num" id="sumPiutangTagih">0,00</strong>
                                 </div>
                             </div>
@@ -387,35 +445,75 @@ document.addEventListener('DOMContentLoaded', function() {
             disc += d;
             $(this).find('.inv-line-net').text(fmtNum(net));
         });
-        var dpp = Math.max(0, sub - disc);
+        var netBase = Math.max(0, sub - disc);
+        var modePajak = $('#inv_mode_pajak').val() || 'PPN_EXCLUDE';
+        var jenisFaktur = $('#inv_jenis_faktur').val() || 'REGULER';
         var kode = $('#inv_kode_pajak').val() || '04';
         var optPersen = parseFloat($('#inv_tarif_pajak option:selected').data('persen'));
-        var rate = (optPersen === 0) ? 0 : tarifPpnPref;
+        var rate = (modePajak === 'NON_PPN' || optPersen === 0) ? 0 : tarifPpnPref;
         var ongkir = parseFloat($('#inv_ongkir').val() || 0);
-        var pemungut = (kode === '02' || kode === '03');
+        var dpPotong = Math.max(0, parseFloat($('#inv_dp_potong').val() || 0));
+        var pemungut = (modePajak !== 'NON_PPN') && (kode === '02' || kode === '03');
 
-        var dppLain = 0, ppn = 0;
-        if (kode === '07' || kode === '08' || rate === 0) {
-            dppLain = 0; ppn = 0;
+        // Disable Coretax code selector when Non-PPN
+        $('#inv_kode_pajak').prop('disabled', modePajak === 'NON_PPN');
+
+        // Proforma / Faktur di Muka helper banner
+        if (jenisFaktur === 'PROFORMA') {
+            $('#invProformaAlertText').text('Proforma Invoice: Bersifat penagihan awal (Non-Jurnal, tidak masuk GL maupun Coretax). Gunakan "Konversi ke Faktur Final" setelah disetujui/dikirim.');
+            $('#invProformaAlert').show();
+            $('#btnSaveInvPost').hide();
+        } else if (jenisFaktur === 'FAKTUR_DIMUKA') {
+            $('#invProformaAlertText').text('Faktur di Muka / DP: Saat diposting, jurnal otomatis dicatat ke Uang Muka Penjualan (Pendapatan Diterima di Muka) tanpa mengurangi HPP/stok.');
+            $('#invProformaAlert').show();
+            $('#btnSaveInvPost').show();
+        } else {
+            $('#invProformaAlert').hide();
+            $('#btnSaveInvPost').show();
+        }
+
+        var dpp = netBase, dppLain = 0, ppn = 0, grand = 0;
+        if (modePajak === 'NON_PPN' || kode === '07' || kode === '08' || rate === 0) {
+            dpp = netBase; dppLain = 0; ppn = 0;
+            grand = dpp + ongkir;
+        } else if (modePajak === 'PPN_INCLUDE') {
+            var useLain = (kode === '04' || (useDppLainPref && pemungut));
+            var effRate = useLain ? ((rate / 100) * (11 / 12)) : (rate / 100);
+            dpp = Math.round((netBase / (1 + effRate)) * 100) / 100;
+            ppn = Math.round((netBase - dpp) * 100) / 100;
+            dppLain = useLain ? (Math.round(dpp * (11 / 12) * 100) / 100) : dpp;
+            grand = netBase + ongkir;
         } else if (kode === '04' || (useDppLainPref && pemungut)) {
+            dpp = netBase;
             dppLain = Math.round(dpp * (11 / 12) * 100) / 100;
             ppn = Math.round(dppLain * (rate / 100) * 100) / 100;
+            grand = dpp + ppn + ongkir;
         } else {
+            dpp = netBase;
             dppLain = dpp;
             ppn = Math.round(dpp * (rate / 100) * 100) / 100;
+            grand = dpp + ppn + ongkir;
         }
-        var grand = dpp + ppn + ongkir;
-        var tagih = pemungut ? (dpp + ongkir) : grand;
+        var baseTagih = pemungut ? (dpp + ongkir) : grand;
+        var tagih = Math.max(0, Math.round((baseTagih - dpPotong) * 100) / 100);
 
         $('#sumSub').text(fmtNum(sub));
         $('#sumDisc').text(fmtNum(disc));
         $('#sumDpp').text(fmtNum(dpp));
         $('#sumDppLain').text(fmtNum(dppLain));
-        $('#sumPpnLbl').text(rate + '%');
+        $('#sumPpnLbl').text(modePajak === 'NON_PPN' ? 'Non-PPN 0%' : (modePajak === 'PPN_INCLUDE' ? rate + '% Incl.' : rate + '%'));
         $('#sumPpn').text(fmtNum(ppn));
         $('#sumGrand').text(fmtNum(grand));
-        if (pemungut) {
-            $('#invPemungutAlert').show();
+
+        if (dpPotong > 0) {
+            $('#rowDpPotong').attr('style', 'display:flex !important;');
+            $('#sumDpPotong').text('- ' + fmtNum(dpPotong));
+        } else {
+            $('#rowDpPotong').attr('style', 'display:none !important;');
+        }
+
+        if (pemungut || dpPotong > 0) {
+            if (pemungut) $('#invPemungutAlert').show(); else $('#invPemungutAlert').hide();
             $('#rowPiutangTagih').attr('style', 'display:flex !important;');
             $('#sumPiutangTagih').text(fmtNum(tagih));
         } else {
@@ -434,12 +532,17 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#invFormTitle').html('<i class="fas fa-edit text-danger"></i> Edit Draft Invoice: ' + esc(inv.no_invoice));
             $('#inv_id').val(inv.id_invoice);
             $('#inv_id_po_masuk').val(inv.id_po_masuk || 0);
+            $('#inv_id_induk').val(inv.id_faktur_induk || 0);
+            $('#inv_jenis_faktur').val(inv.jenis_faktur || 'REGULER');
+            $('#inv_mode_pajak').val(inv.mode_pajak || 'PPN_EXCLUDE');
+            $('#inv_dp_potong').val(inv.dp_potong_dec || 0);
+            $('#inv_default_tpl').val(inv.default_print_template || 'ppn_ttd_cap');
             $('#inv_customer').val(inv.id_customer).trigger('change.select2');
             $('#inv_tgl').val(inv.tgl_invoice);
             $('#inv_jth').val(inv.tgl_jatuh_tempo || inv.tgl_invoice);
             $('#inv_no').val(inv.no_invoice);
             $('#inv_nopo').val(inv.no_po || '');
-            $('#inv_kode_pajak').val(inv.kode_trx_pajak || '04');
+            $('#inv_kode_pajak').val((inv.kode_trx_pajak && inv.kode_trx_pajak !== '00') ? inv.kode_trx_pajak : '04');
             $('#inv_tarif_pajak').val(inv.id_tarif_pajak);
             $('#inv_marketing').val(inv.id_marketing);
             $('#inv_syarat').val(inv.id_syarat_pembayaran);
@@ -456,6 +559,11 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#inv_id').val('0');
             $('#inv_id_po_masuk').val('0');
             $('#inv_id_pb').val('0');
+            $('#inv_id_induk').val('0');
+            $('#inv_jenis_faktur').val('REGULER');
+            $('#inv_mode_pajak').val('PPN_EXCLUDE');
+            $('#inv_dp_potong').val('0');
+            $('#inv_default_tpl').val('ppn_ttd_cap');
             $('#inv_tgl').val('<?= date('Y-m-d') ?>');
             $('#inv_jth').val('<?= date('Y-m-d', strtotime('+30 days')) ?>');
             $('#inv_customer').val('').trigger('change.select2');
@@ -476,6 +584,8 @@ document.addEventListener('DOMContentLoaded', function() {
         $.getJSON(baseUrl + 'acc_penjualan/ajax_list', {
             tgl_dari: $('#fltInvDari').val(),
             tgl_sampai: $('#fltInvSampai').val(),
+            jenis_faktur: $('#fltInvJenis').val(),
+            mode_pajak: $('#fltInvPajak').val(),
             status_posting: $('#fltInvPosting').val(),
             status_bayar: $('#fltInvBayar').val(),
             keyword: $('#fltInvKw').val()
@@ -499,14 +609,44 @@ document.addEventListener('DOMContentLoaded', function() {
                 var pBadge = r.status_posting === 'POSTED' ? 'acc-badge-open' : (r.status_posting === 'DRAFT' ? 'acc-badge-closed' : 'acc-badge-locked');
                 var bBadge = r.status_bayar === 'PAID' ? 'acc-badge-open' : (r.status_bayar === 'PARTIAL' ? 'acc-badge-closed' : 'acc-badge-inactive');
                 var tgl = r.tgl_invoice ? r.tgl_invoice.split('-').reverse().join('/') : '-';
-                var btns = '<div class="btn-group btn-group-sm">' +
-                    '<a href="' + baseUrl + 'acc_penjualan/print_invoice/' + r.id_invoice + '" target="_blank" class="btn btn-outline-secondary" title="Cetak PDF"><i class="fas fa-print"></i></a>';
+                var jf = (r.jenis_faktur || 'REGULER').toUpperCase();
+                var mp = (r.mode_pajak || 'PPN_EXCLUDE').toUpperCase();
+                var jfTag = jf === 'PROFORMA' ? ' <span class="badge badge-info">Proforma</span>' : (jf === 'FAKTUR_DIMUKA' ? ' <span class="badge badge-warning">Faktur di Muka</span>' : '');
+                var pajakBadge = mp === 'NON_PPN' ? '<span class="acc-badge acc-badge-inactive">Non-PPN</span>' :
+                    (mp === 'PPN_INCLUDE' ? '<span class="acc-badge acc-badge-system">' + esc(r.kode_trx_pajak || '04') + ' Incl</span>' :
+                    '<span class="acc-badge acc-badge-system">' + esc(r.kode_trx_pajak || '04') + '</span>');
+
+                var pBase = baseUrl + 'acc_penjualan/print_invoice/' + r.id_invoice;
+                var printMenu = '<div class="btn-group btn-group-sm">' +
+                    '<button type="button" class="btn btn-outline-secondary dropdown-toggle" data-toggle="dropdown" title="Pilih Desain Cetak"><i class="fas fa-print"></i></button>' +
+                    '<div class="dropdown-menu dropdown-menu-right" style="font-size:12px;">' +
+                        '<h6 class="dropdown-header py-1">Desain PPN (Indonesia)</h6>' +
+                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=ppn_ttd_cap"><i class="fas fa-stamp text-primary mr-1"></i> PPN — TTD + Cap</a>' +
+                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=ppn_ttd"><i class="fas fa-signature text-info mr-1"></i> PPN — TTD Saja</a>' +
+                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=ppn_polos"><i class="far fa-file-alt text-muted mr-1"></i> PPN — Polos (TTD Basah)</a>' +
+                        '<div class="dropdown-divider"></div>' +
+                        '<h6 class="dropdown-header py-1">Non-PPN &amp; English</h6>' +
+                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=non_ppn_ttd_cap"><i class="fas fa-file-invoice text-success mr-1"></i> Non-PPN — TTD + Cap</a>' +
+                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=non_ppn_ttd"><i class="fas fa-file-invoice text-secondary mr-1"></i> Non-PPN — TTD Saja</a>' +
+                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=english_ttd_cap"><i class="fas fa-globe text-primary mr-1"></i> English Invoice (TTD + Cap)</a>' +
+                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=english_ttd"><i class="fas fa-globe text-info mr-1"></i> English Invoice (TTD Saja)</a>' +
+                        '<div class="dropdown-divider"></div>' +
+                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=' + encodeURIComponent(r.default_print_template || 'ppn_ttd_cap') + '&batch=1"><i class="fas fa-barcode text-dark mr-1"></i> Faktur + Batch &amp; Exp Date</a>' +
+                        '<a class="dropdown-item" target="_blank" href="' + baseUrl + 'acc_penjualan/print_kwitansi/' + r.id_invoice + '"><i class="fas fa-receipt text-success mr-1"></i> Cetak Kwitansi (Receipt)</a>' +
+                    '</div></div>';
+
+                var btns = '<div class="btn-group btn-group-sm">' + printMenu;
                 if (r.id_jurnal) {
                     btns += '<a href="' + baseUrl + 'acc_jurnal?view_id=' + r.id_jurnal + '" class="btn btn-outline-info" title="Rincian Jurnal"><i class="fas fa-book"></i></a>';
                 }
+                if ((jf === 'PROFORMA' || jf === 'FAKTUR_DIMUKA') && r.status_posting !== 'VOID') {
+                    btns += '<button type="button" class="btn btn-outline-warning btn-convert-final" data-id="' + r.id_invoice + '" data-no="' + esc(r.no_invoice) + '" title="Konversi ke Faktur Final"><i class="fas fa-exchange-alt"></i></button>';
+                }
                 if (r.status_posting === 'DRAFT') {
-                    btns += '<button type="button" class="btn btn-outline-primary btn-edit-inv" data-id="' + r.id_invoice + '" title="Edit Draft"><i class="fas fa-edit"></i></button>' +
-                        '<button type="button" class="btn btn-outline-success btn-post-inv" data-id="' + r.id_invoice + '" title="Posting ke GL"><i class="fas fa-check"></i></button>';
+                    btns += '<button type="button" class="btn btn-outline-primary btn-edit-inv" data-id="' + r.id_invoice + '" title="Edit Draft"><i class="fas fa-edit"></i></button>';
+                    if (jf !== 'PROFORMA') {
+                        btns += '<button type="button" class="btn btn-outline-success btn-post-inv" data-id="' + r.id_invoice + '" title="Posting ke GL"><i class="fas fa-check"></i></button>';
+                    }
                 } else if (r.status_posting === 'POSTED') {
                     btns += '<button type="button" class="btn btn-outline-danger btn-void-inv" data-id="' + r.id_invoice + '" data-no="' + esc(r.no_invoice) + '" title="Void"><i class="fas fa-ban"></i></button>';
                 }
@@ -514,13 +654,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
                 html += '<tr class="' + (r.status_posting === 'VOID' ? 'acc-row-inactive' : '') + '">' +
                     '<td>' + tgl + '</td>' +
-                    '<td class="acc-code">' + esc(r.no_invoice) + '</td>' +
+                    '<td class="acc-code">' + esc(r.no_invoice) + jfTag + '</td>' +
                     '<td class="font-weight-semibold">' + esc(r.nama_customer) + '</td>' +
                     '<td>' + esc(r.no_po || '-') + '</td>' +
-                    '<td class="text-center"><span class="acc-badge acc-badge-system">' + esc(r.kode_trx_pajak || '04') + '</span></td>' +
+                    '<td class="text-center">' + pajakBadge + '</td>' +
                     '<td class="acc-num font-weight-bold">' + esc(r.currency_code || 'IDR') + ' ' + fmtNum(r.eff_grand_total) + '</td>' +
                     '<td class="acc-num text-danger font-weight-semibold">' + esc(r.currency_code || 'IDR') + ' ' + fmtNum(r.eff_sisa_piutang) + '</td>' +
-                    '<td class="text-center"><span class="acc-badge ' + pBadge + '">' + esc(r.status_posting) + '</span></td>' +
+                    '<td class="text-center"><span class="acc-badge ' + pBadge + '">' + esc(jf === 'PROFORMA' ? 'PROFORMA' : r.status_posting) + '</span></td>' +
                     '<td class="text-center"><span class="acc-badge ' + bBadge + '">' + esc(r.status_bayar) + '</span></td>' +
                     '<td class="text-center">' + btns + '</td>' +
                     '</tr>';
@@ -552,7 +692,16 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     $('#btnAddInvRow').on('click', function() { addInvRow(); });
-    $(document).on('input change', '.inv-qty, .inv-harga, .inv-disc, #inv_kode_pajak, #inv_tarif_pajak, #inv_ongkir', recalcInv);
+    $(document).on('input change', '.inv-qty, .inv-harga, .inv-disc, #inv_kode_pajak, #inv_tarif_pajak, #inv_ongkir, #inv_mode_pajak, #inv_jenis_faktur, #inv_dp_potong', recalcInv);
+    $('#inv_mode_pajak').on('change', function() {
+        var m = $(this).val();
+        var curTpl = $('#inv_default_tpl').val() || 'ppn_ttd_cap';
+        if (m === 'NON_PPN' && curTpl.indexOf('ppn_') === 0) {
+            $('#inv_default_tpl').val('non_ppn_ttd_cap');
+        } else if (m !== 'NON_PPN' && curTpl.indexOf('non_ppn_') === 0) {
+            $('#inv_default_tpl').val('ppn_ttd_cap');
+        }
+    });
     $(document).on('click', '.btn-del-invrow', function() {
         if ($('#tbodyInvLines tr').length <= 1) return;
         $(this).closest('tr').remove();
@@ -662,8 +811,30 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
+    $(document).on('click', '.btn-convert-final', function() {
+        var id = $(this).data('id'), no = $(this).data('no');
+        Swal.fire({
+            title: 'Konversi ke Faktur Final?',
+            text: 'Membuat Draft Faktur Penjualan Final dari ' + no + ' (jika Faktur di Muka sudah POSTED, potongan DP otomatis terisi).',
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonText: 'Ya, Konversi'
+        }).then(function(r) {
+            if (r.isConfirmed || (r.value !== undefined && !r.dismiss)) {
+                $.post(baseUrl + 'acc_penjualan/ajax_convert_final/' + id, {}, function(res) {
+                    if (res.status === 'success') {
+                        Swal.fire('Berhasil', res.msg, 'success');
+                        loadList();
+                    } else {
+                        Swal.fire('Gagal', res.msg, 'error');
+                    }
+                }, 'json');
+            }
+        });
+    });
+
     $('#btnFilterInv').on('click', loadList);
-    $('#fltInvPosting, #fltInvBayar').on('change', loadList);
+    $('#fltInvJenis, #fltInvPajak, #fltInvPosting, #fltInvBayar').on('change', loadList);
     loadList();
 });
 </script>

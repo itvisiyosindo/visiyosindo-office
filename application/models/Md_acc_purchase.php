@@ -99,6 +99,14 @@ class Md_acc_purchase extends CI_Model
         $this->_addColumnsIfMissing('tagihan_ekspedisi', [
             'id_acc_pembelian' => "INT(11) UNSIGNED NULL DEFAULT NULL",
         ]);
+        $this->_addColumnsIfMissing('acc_pembelian', [
+            'jenis_faktur'     => "ENUM('REGULER','FAKTUR_DIMUKA','PROFORMA') NOT NULL DEFAULT 'REGULER'",
+            'mode_pajak'       => "ENUM('PPN_EXCLUDE','PPN_INCLUDE','NON_PPN') NOT NULL DEFAULT 'PPN_EXCLUDE'",
+            'id_po_supplier'   => "INT(11) NULL DEFAULT NULL",
+            'id_faktur_induk'  => "INT(11) UNSIGNED NULL DEFAULT NULL",
+            'dp_potong_orig'   => "DECIMAL(18,2) NOT NULL DEFAULT 0.00",
+            'dp_potong_idr'    => "DECIMAL(18,2) NOT NULL DEFAULT 0.00",
+        ]);
 
         // 2. acc_pembelian
         if (!$this->_tableExistsDirect('acc_pembelian')) {
@@ -382,20 +390,37 @@ class Md_acc_purchase extends CI_Model
         $pphTarif = 0.0,
         $kurs = 1.0,
         $pembilang = 11,
-        $penyebut = 12
+        $penyebut = 12,
+        $modePajak = 'PPN_EXCLUDE',
+        $dpPotongOrig = 0.0
     ) {
         $sub   = round(max(0.0, (float) $subtotalOrig), 2);
         $disc  = round(max(0.0, (float) $diskonHeaderOrig), 2);
         $biaya = round(max(0.0, (float) $biayaLainOrig), 2);
-        $dpp   = round(max(0.0, $sub - $disc), 2);
+        $net   = round(max(0.0, $sub - $disc), 2);
+        $dpOrig = round(max(0.0, (float) $dpPotongOrig), 2);
         $rate  = max(0.0, (float) $tarifPpn);
         $k     = max(0.000001, (float) $kurs);
+        $mode  = strtoupper(trim((string) $modePajak));
+        if (!in_array($mode, ['PPN_EXCLUDE', 'PPN_INCLUDE', 'NON_PPN'], true)) {
+            $mode = $isKenaPpn ? 'PPN_EXCLUDE' : 'NON_PPN';
+        }
+        if ($mode === 'NON_PPN') {
+            $isKenaPpn = false;
+        }
 
+        $dpp     = $net;
         $dppLain = 0.0;
         $ppnOrig = 0.0;
-        if ($isKenaPpn && !$isImpor && $rate > 0 && $dpp > 0) {
-            if ($gunakanDppNilaiLain && $penyebut > 0) {
-                $dppLain = round($dpp * ((float) $pembilang / (float) $penyebut), 2);
+        if ($isKenaPpn && !$isImpor && $rate > 0 && $net > 0) {
+            $ratio = ($gunakanDppNilaiLain && $penyebut > 0) ? ((float) $pembilang / (float) $penyebut) : 1.0;
+            if ($mode === 'PPN_INCLUDE') {
+                $effRate = ($rate / 100.0) * $ratio;
+                $dpp     = round($net / (1.0 + $effRate), 2);
+                $ppnOrig = round($net - $dpp, 2);
+                $dppLain = round($dpp * $ratio, 2);
+            } elseif ($gunakanDppNilaiLain && $penyebut > 0) {
+                $dppLain = round($dpp * $ratio, 2);
                 $ppnOrig = round($dppLain * ($rate / 100.0), 2);
             } else {
                 $dppLain = $dpp;
@@ -411,14 +436,15 @@ class Md_acc_purchase extends CI_Model
         }
 
         $grandOrig   = round($dpp + $ppnOrig + $biaya, 2);
-        $hutangOrig  = round(max(0.0, $grandOrig - $pphOrig), 2);
+        $hutangOrig  = round(max(0.0, $grandOrig - $pphOrig - $dpOrig), 2);
 
         $dppIdr      = round($dpp * $k, 2);
         $ppnIdr      = round($ppnOrig * $k, 2);
         $biayaIdr    = round($biaya * $k, 2);
         $pphIdr      = round($pphOrig * $k, 2);
+        $dpIdr       = round($dpOrig * $k, 2);
         $grandIdr    = round($dppIdr + $ppnIdr + $biayaIdr, 2);
-        $hutangIdr   = round(max(0.0, $grandIdr - $pphIdr), 2);
+        $hutangIdr   = round(max(0.0, $grandIdr - $pphIdr - $dpIdr), 2);
 
         return [
             'subtotal_orig'       => $sub,
@@ -427,6 +453,8 @@ class Md_acc_purchase extends CI_Model
             'dpp_nilai_lain_orig' => $dppLain,
             'ppn_orig'            => $ppnOrig,
             'biaya_lain_orig'     => $biaya,
+            'dp_potong_orig'      => $dpOrig,
+            'dp_potong_idr'       => $dpIdr,
             'grand_total_orig'    => $grandOrig,
             'pph_orig'            => $pphOrig,
             'hutang_bayar_orig'   => $hutangOrig,
@@ -436,6 +464,7 @@ class Md_acc_purchase extends CI_Model
             'grand_total_idr'     => $grandIdr,
             'pph_idr'             => $pphIdr,
             'hutang_bayar_idr'    => $hutangIdr,
+            'mode_pajak'          => $mode,
         ];
     }
 
@@ -695,6 +724,63 @@ class Md_acc_purchase extends CI_Model
         $row->has_pph23          = $hasPph23;
         $row->coa_ekspedisi_id   = $coaEkspedisi ? (int) $coaEkspedisi->id : null;
         return $row;
+    }
+
+    public function getAvailablePoSupplierList()
+    {
+        if (!$this->_tableExistsDirect('purchase_order')) {
+            return [];
+        }
+        $hasDetail = $this->_tableExistsDirect('purchase_order_detail');
+        $supExpr   = $hasDetail
+            ? "(SELECT ff.supplier FROM purchase_order_detail ff WHERE ff.id_po = po.id LIMIT 1)"
+            : "''";
+        return $this->db->select("po.id, po.kode_po, po.no_po, po.tanggal, po.status, {$supExpr} AS supplier_nama", false)
+            ->from('purchase_order po')
+            ->where('po.status !=', 5)
+            ->order_by('po.id', 'DESC')
+            ->limit(80)
+            ->get()
+            ->result();
+    }
+
+    public function getPoSupplierDetailForBill($idPo)
+    {
+        if (!$this->_tableExistsDirect('purchase_order')) {
+            return null;
+        }
+        $po = $this->db->where('id', (int) $idPo)->get('purchase_order')->row();
+        if (!$po) {
+            return null;
+        }
+        $rawLines = $this->_tableExistsDirect('purchase_order_detail')
+            ? $this->db->where('id_po', (int) $idPo)->get('purchase_order_detail')->result()
+            : [];
+        $supplierNama = '';
+        $lines = [];
+        foreach ($rawLines as $rl) {
+            if ($supplierNama === '' && !empty($rl->supplier)) {
+                $supplierNama = (string) $rl->supplier;
+            }
+            $nama = (string) ($rl->nama_barang ?? $rl->nama_item ?? $rl->item ?? $rl->deskripsi ?? 'Item PO');
+            $qty  = (float) ($rl->qty ?? $rl->jumlah ?? $rl->kuantitas ?? 1);
+            $hrg  = Md_acc_core::parseMoney($rl->harga ?? $rl->harga_satuan ?? $rl->price ?? 0);
+            $sat  = (string) ($rl->satuan ?? $rl->unit ?? 'Unit');
+            $lines[] = [
+                'tipe_baris'        => !empty($rl->id_barang) ? 'BARANG' : 'BEBAN',
+                'id_barang'         => (int) ($rl->id_barang ?? 0),
+                'nama_item'         => $nama,
+                'qty'               => $qty > 0 ? $qty : 1,
+                'satuan'            => $sat,
+                'harga_satuan_orig' => $hrg,
+                'update_stok'       => 0,
+            ];
+        }
+        return [
+            'po'            => $po,
+            'supplier_nama' => $supplierNama,
+            'lines'         => $lines,
+        ];
     }
 
     public function getTrackingImportList()
@@ -957,6 +1043,22 @@ class Md_acc_purchase extends CI_Model
             return ['ok' => false, 'error' => 'Minimal 1 baris barang atau beban wajib diisi dengan Qty > 0.'];
         }
 
+        $jenisFaktur = strtoupper(trim((string) ($h['jenis_faktur'] ?? 'REGULER')));
+        if (!in_array($jenisFaktur, ['REGULER', 'FAKTUR_DIMUKA', 'PROFORMA'], true)) {
+            $jenisFaktur = 'REGULER';
+        }
+        $modePajak = strtoupper(trim((string) ($h['mode_pajak'] ?? ($kenaPpn === 1 ? 'PPN_EXCLUDE' : 'NON_PPN'))));
+        if (!in_array($modePajak, ['PPN_EXCLUDE', 'PPN_INCLUDE', 'NON_PPN'], true)) {
+            $modePajak = $kenaPpn === 1 ? 'PPN_EXCLUDE' : 'NON_PPN';
+        }
+        if ($modePajak === 'NON_PPN') {
+            $kenaPpn = 0;
+        }
+        $dpPotongOrig = round(max(0.0, (float) ($h['dp_potong_orig'] ?? 0)), 2);
+        if ($jenisFaktur === 'PROFORMA') {
+            $postNow = false;
+        }
+
         $calc = self::calculateBillTotals(
             $subOrig,
             (float) ($h['diskon_orig'] ?? 0),
@@ -969,7 +1071,9 @@ class Md_acc_purchase extends CI_Model
             $pphTarif,
             $kurs,
             $setting ? (int) $setting->pembilang_dpp_nilai_lain : 11,
-            $setting ? (int) $setting->penyebut_dpp_nilai_lain : 12
+            $setting ? (int) $setting->penyebut_dpp_nilai_lain : 12,
+            $modePajak,
+            $dpPotongOrig
         );
 
         $sumberPem = strtoupper(trim((string) ($h['sumber_pemasok'] ?? 'PEMASOK_UTAMA')));
@@ -986,6 +1090,12 @@ class Md_acc_purchase extends CI_Model
 
         $hdrPayload = [
             'no_bill'                => $noBill,
+            'jenis_faktur'           => $jenisFaktur,
+            'mode_pajak'             => $modePajak,
+            'id_po_supplier'         => !empty($h['id_po_supplier']) ? (int) $h['id_po_supplier'] : null,
+            'id_faktur_induk'        => !empty($h['id_faktur_induk']) ? (int) $h['id_faktur_induk'] : null,
+            'dp_potong_orig'         => $calc['dp_potong_orig'],
+            'dp_potong_idr'          => $calc['dp_potong_idr'],
             'no_faktur_supplier'     => trim((string) ($h['no_faktur_supplier'] ?? '')) ?: null,
             'no_faktur_pajak'        => trim((string) ($h['no_faktur_pajak'] ?? '')) ?: null,
             'tgl_bill'               => $tgl,
@@ -1073,6 +1183,10 @@ class Md_acc_purchase extends CI_Model
         if ($bill->status_posting === 'VOID') {
             return ['ok' => false, 'error' => 'Faktur pembelian sudah berstatus VOID.'];
         }
+        $jenisFaktur = strtoupper((string) ($bill->jenis_faktur ?? 'REGULER'));
+        if ($jenisFaktur === 'PROFORMA') {
+            return ['ok' => false, 'error' => 'Proforma Pembelian bersifat non-jurnal dan tidak diposting ke Buku Besar.'];
+        }
 
         $periodCheck = $accEngine->assertPeriodOpen($bill->tgl_bill);
         if (!$periodCheck['ok']) {
@@ -1082,7 +1196,7 @@ class Md_acc_purchase extends CI_Model
         $this->db->trans_begin();
 
         $kurs       = max(0.000001, (float) $bill->kurs);
-        $ratioDisc  = ((float) $bill->subtotal_orig > 0 && (float) $bill->diskon_orig > 0)
+        $ratioDisc  = ((float) $bill->subtotal_orig > 0)
             ? ((float) $bill->dpp_orig / (float) $bill->subtotal_orig)
             : 1.0;
 
@@ -1092,7 +1206,26 @@ class Md_acc_purchase extends CI_Model
         $coaSelisih = $this->db->select('id')->where('kode_akun', '5-1002')->get('acc_coa')->row();
         $coaSelId   = $coaSelisih ? (int) $coaSelisih->id : (int) $accEngine->getDefaultCoaId('coa_selisih_stok');
         $coaHutang  = (int) ($bill->id_coa_hutang ?: $accEngine->getDefaultCoaId('coa_hutang_usaha'));
+        $coaUmBeli  = $accEngine->getDefaultCoaId('coa_uang_muka_pembelian');
+        if (!$coaUmBeli) {
+            $umRow = $this->db->where('is_header', 0)->where('is_active', 1)
+                ->group_start()->like('nama_akun', 'Uang Muka Pembelian')->or_like('kode_akun', '1-15', 'after')->group_end()
+                ->order_by('kode_akun', 'ASC')->limit(1)->get('acc_coa')->row();
+            $coaUmBeli = $umRow ? (int) $umRow->id : (int) $accEngine->getDefaultCoaId('coa_persediaan');
+        }
 
+        if ($jenisFaktur === 'FAKTUR_DIMUKA') {
+            if ((float) $bill->dpp_idr > 0) {
+                $jLines[] = [
+                    'id_coa'        => $coaUmBeli,
+                    'debit_idr'     => (float) $bill->dpp_idr,
+                    'kredit_idr'    => 0,
+                    'tipe_kontak'   => 'SUPPLIER',
+                    'id_kontak'     => (int) $bill->id_pemasok,
+                    'keterangan'    => 'Uang Muka Pembelian ' . $bill->no_bill . ' (' . $bill->nama_pemasok . ')',
+                ];
+            }
+        } else {
         // Determine if GRN already accrued inventory & 2-1109
         $accruedByItem = [];
         $totAccrued    = 0.0;
@@ -1205,6 +1338,7 @@ class Md_acc_purchase extends CI_Model
                 $jLines[] = ['id_coa' => $expCoa, 'debit_idr' => $lineDppIdr, 'kredit_idr' => 0, 'keterangan' => $ln->nama_item];
             }
         }
+        } // end REGULER vs FAKTUR_DIMUKA
 
         if ((float) $bill->ppn_idr > 0 && $coaPpnIn) {
             $jLines[] = ['id_coa' => $coaPpnIn, 'debit_idr' => (float) $bill->ppn_idr, 'kredit_idr' => 0, 'keterangan' => 'PPN Masukan ' . $bill->no_bill];
@@ -1221,18 +1355,29 @@ class Md_acc_purchase extends CI_Model
                 $jLines[] = ['id_coa' => $coaPph, 'debit_idr' => 0, 'kredit_idr' => (float) $bill->pph_idr, 'keterangan' => 'Potongan ' . $bill->pph_jenis . ' ' . $bill->no_bill];
             }
         }
-
-        $jLines[] = [
-            'id_coa'        => $coaHutang,
-            'debit_idr'     => 0,
-            'kredit_idr'    => (float) $bill->hutang_bayar_idr,
-            'currency_code' => $bill->currency_code,
-            'kurs'          => $kurs,
-            'kredit_orig'   => (float) $bill->hutang_bayar_orig,
-            'tipe_kontak'   => 'SUPPLIER',
-            'id_kontak'     => (int) $bill->id_pemasok,
-            'keterangan'    => 'Hutang ' . $bill->nama_pemasok . ' (' . $bill->no_bill . ')',
-        ];
+        if ((float) ($bill->dp_potong_idr ?? 0) > 0 && $jenisFaktur === 'REGULER' && $coaUmBeli) {
+            $jLines[] = [
+                'id_coa'      => $coaUmBeli,
+                'debit_idr'   => 0,
+                'kredit_idr'  => (float) $bill->dp_potong_idr,
+                'tipe_kontak' => 'SUPPLIER',
+                'id_kontak'   => (int) $bill->id_pemasok,
+                'keterangan'  => 'Offset Uang Muka Pembelian ' . $bill->no_bill,
+            ];
+        }
+        if ((float) $bill->hutang_bayar_idr > 0) {
+            $jLines[] = [
+                'id_coa'        => $coaHutang,
+                'debit_idr'     => 0,
+                'kredit_idr'    => (float) $bill->hutang_bayar_idr,
+                'currency_code' => $bill->currency_code,
+                'kurs'          => $kurs,
+                'kredit_orig'   => (float) $bill->hutang_bayar_orig,
+                'tipe_kontak'   => 'SUPPLIER',
+                'id_kontak'     => (int) $bill->id_pemasok,
+                'keterangan'    => 'Hutang ' . $bill->nama_pemasok . ' (' . $bill->no_bill . ')',
+            ];
+        }
 
         // Reconcile tiny cent rounding so double entry always balances cleanly
         $sumDr = 0.0;

@@ -227,14 +227,20 @@ class Md_acc_tax extends CI_Model
             [$now, $masa, $tahun]
         );
 
-        $invoices = $this->db->select('i.*, c.nama_customer, c.alamat_customer, c.alamat_pajak, c.email_pajak, c.npwp_16, c.nik, c.nitku_22, c.jenis_id_pajak, c.kode_trx_pajak_default')
+        $qInv = $this->db->select('i.*, c.nama_customer, c.alamat_customer, c.alamat_pajak, c.email_pajak, c.npwp_16, c.nik, c.nitku_22, c.jenis_id_pajak, c.kode_trx_pajak_default')
             ->from('invoice i')
             ->join('customer c', 'c.id_customer = i.id_customer', 'left')
             ->where('i.status', 1)
             ->where('i.status_posting', 'POSTED')
             ->where('MONTH(i.tgl_invoice)', $masa)
-            ->where('YEAR(i.tgl_invoice)', $tahun)
-            ->order_by('i.tgl_invoice', 'ASC')
+            ->where('YEAR(i.tgl_invoice)', $tahun);
+        if ($this->_colExistsDirect('invoice', 'mode_pajak')) {
+            $qInv->where('i.mode_pajak !=', 'NON_PPN');
+        }
+        if ($this->_colExistsDirect('invoice', 'jenis_faktur')) {
+            $qInv->where('i.jenis_faktur !=', 'PROFORMA');
+        }
+        $invoices = $qInv->order_by('i.tgl_invoice', 'ASC')
             ->order_by('i.id_invoice', 'ASC')
             ->get()
             ->result();

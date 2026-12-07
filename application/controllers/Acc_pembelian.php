@@ -48,6 +48,7 @@ class Acc_pembelian extends CI_Controller
         $page_data['suppliers']        = $this->md_acc_purchase->getUnifiedSuppliers();
         $page_data['penerimaan_list']  = $this->md_acc_purchase->getUnbilledPenerimaanList();
         $page_data['ekspedisi_list']   = $this->md_acc_purchase->getUnbilledTagihanEkspedisiList();
+        $page_data['po_supplier_list'] = $this->md_acc_purchase->getAvailablePoSupplierList();
         $page_data['barang_list']      = $this->md_acc_inventory->getBarangOptions();
         $page_data['gudang_list']      = $this->md_acc_inventory->getGudangOptions();
         $page_data['coa_options']      = $this->md_acc_core->getCoaPostingOptions();
@@ -105,6 +106,16 @@ class Acc_pembelian extends CI_Controller
         ajaxReturnDie('success', 'OK', $res);
     }
 
+    public function ajax_get_po_supplier_detail($idPo = 0)
+    {
+        $this->_requireAjaxAccess();
+        $res = $this->md_acc_purchase->getPoSupplierDetailForBill((int) $idPo);
+        if (!$res) {
+            ajaxReturnDie('error', 'PO Supplier tidak ditemukan.');
+        }
+        ajaxReturnDie('success', 'OK', $res);
+    }
+
     public function ajax_save_supplier_tax()
     {
         $this->_requireAjaxAccess();
@@ -153,7 +164,11 @@ class Acc_pembelian extends CI_Controller
             'is_impor'               => $this->input->post('is_impor', true) === '1' ? 1 : 0,
             'id_penerimaan_barang'   => (int) $this->input->post('id_penerimaan_barang', true),
             'id_tagihan_ekspedisi'   => (int) $this->input->post('id_tagihan_ekspedisi', true),
+            'id_po_supplier'         => (int) $this->input->post('id_po_supplier', true),
             'id_gudang'              => (int) $this->input->post('id_gudang', true),
+            'jenis_faktur'           => trim((string) $this->input->post('jenis_faktur', true)) ?: 'REGULER',
+            'mode_pajak'             => trim((string) $this->input->post('mode_pajak', true)) ?: ($this->input->post('is_kena_ppn', true) === '1' ? 'PPN_EXCLUDE' : 'NON_PPN'),
+            'dp_potong_orig'         => (float) str_replace(',', '', (string) $this->input->post('dp_potong_orig', true)),
             'currency_code'          => trim((string) $this->input->post('currency_code', true)),
             'kurs'                   => (float) str_replace(',', '', (string) $this->input->post('kurs', true)),
             'is_kena_ppn'            => $this->input->post('is_kena_ppn', true) === '1' ? 1 : 0,
@@ -234,5 +249,19 @@ class Acc_pembelian extends CI_Controller
             ajaxReturnDie('error', 'Rincian jurnal tidak ditemukan.');
         }
         ajaxReturnDie('success', 'OK', $j);
+    }
+
+    public function print_bill($id = 0)
+    {
+        $this->_requirePageAccess();
+        $bill = $this->md_acc_purchase->getBillFull((int) $id);
+        if (!$bill) {
+            show_404();
+            return;
+        }
+        $this->load->helper('terbilang');
+        $data['bill']       = $bill;
+        $data['pengaturan'] = $this->md_acc_core->getPengaturan();
+        $this->load->view('pages/acc_core/v_print_pembelian_acc', $data);
     }
 }

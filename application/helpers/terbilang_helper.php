@@ -42,5 +42,68 @@
 		}
 		return $hasil;
 	}
+
+	if (!function_exists('penyebut_en')) {
+		function penyebut_en($n) {
+			$n = (int) floor(abs($n));
+			if ($n === 0) {
+				return 'Zero';
+			}
+			$ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine',
+				'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+			$tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+			$scales = [
+				1000000000000 => 'Trillion',
+				1000000000    => 'Billion',
+				1000000       => 'Million',
+				1000          => 'Thousand',
+				100           => 'Hundred',
+			];
+			foreach ($scales as $val => $label) {
+				if ($n >= $val) {
+					$q = (int) floor($n / $val);
+					$r = $n % $val;
+					$part = penyebut_en($q) . ' ' . $label;
+					return $r > 0 ? ($part . ' ' . penyebut_en($r)) : $part;
+				}
+			}
+			if ($n >= 20) {
+				$t = (int) floor($n / 10);
+				$r = $n % 10;
+				return $r > 0 ? ($tens[$t] . '-' . $ones[$r]) : $tens[$t];
+			}
+			return $ones[$n];
+		}
+	}
+
+	if (!function_exists('terbilang_en')) {
+		function terbilang_en($amount, $currency = 'USD') {
+			$amount = (float) $amount;
+			$neg = $amount < 0;
+			$abs = round(abs($amount), 2);
+			$whole = (int) floor($abs);
+			$cents = (int) round(($abs - $whole) * 100);
+			if ($cents === 100) {
+				$whole++;
+				$cents = 0;
+			}
+			$curr = strtoupper(trim((string) $currency)) ?: 'USD';
+			$currNames = [
+				'IDR' => 'Indonesian Rupiah',
+				'USD' => 'US Dollars',
+				'SGD' => 'Singapore Dollars',
+				'EUR' => 'Euros',
+				'JPY' => 'Japanese Yen',
+				'CNY' => 'Chinese Yuan',
+			];
+			$unit = isset($currNames[$curr]) ? $currNames[$curr] : $curr;
+			$words = penyebut_en($whole) . ' ' . $unit;
+			if ($cents > 0) {
+				$words .= ' and ' . penyebut_en($cents) . ' Cents';
+			}
+			$words .= ' Only';
+			return $neg ? ('Minus ' . $words) : $words;
+		}
+	}
  
 ?>

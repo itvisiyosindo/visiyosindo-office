@@ -73,6 +73,7 @@ class Acc_preferensi extends CI_Controller
             'coa_hutang_pph21', 'coa_hutang_pph23', 'coa_hutang_pph42', 'coa_laba_kurs_real',
             'coa_rugi_kurs_real', 'coa_laba_kurs_unreal', 'coa_rugi_kurs_unreal', 'coa_selisih_stok',
             'coa_biaya_bank', 'coa_laba_ditahan', 'coa_ikhtisar_lr', 'coa_saldo_awal_ekuitas',
+            'coa_uang_muka_penjualan', 'coa_uang_muka_pembelian',
         ];
 
         $payload = [
@@ -90,6 +91,8 @@ class Acc_preferensi extends CI_Controller
             'tgl_mulai_cut_off'        => $tglCutOffDb,
             'prefix_jurnal'            => trim((string) $this->input->post('prefix_jurnal', true)) ?: 'JV',
             'prefix_invoice'           => trim((string) $this->input->post('prefix_invoice', true)) ?: 'INV/VYM',
+            'prefix_invoice_non_ppn'   => trim((string) $this->input->post('prefix_invoice_non_ppn', true)) ?: 'INV-NP/VYM',
+            'prefix_proforma'          => trim((string) $this->input->post('prefix_proforma', true)) ?: 'PI/VYM',
             'prefix_pembelian'         => trim((string) $this->input->post('prefix_pembelian', true)) ?: 'PB/VYM',
             'prefix_kas_masuk'         => trim((string) $this->input->post('prefix_kas_masuk', true)) ?: 'KM',
             'prefix_kas_keluar'        => trim((string) $this->input->post('prefix_kas_keluar', true)) ?: 'KK',
@@ -97,6 +100,10 @@ class Acc_preferensi extends CI_Controller
             'prefix_retur_jual'        => trim((string) $this->input->post('prefix_retur_jual', true)) ?: 'RJ',
             'prefix_retur_beli'        => trim((string) $this->input->post('prefix_retur_beli', true)) ?: 'RB',
             'prefix_penyesuaian_stok'  => trim((string) $this->input->post('prefix_penyesuaian_stok', true)) ?: 'ADJ',
+            'nama_penandatangan'       => trim((string) $this->input->post('nama_penandatangan', true)) ?: 'Meilina Safitri',
+            'jabatan_penandatangan'    => trim((string) $this->input->post('jabatan_penandatangan', true)) ?: 'Finance & Accounting',
+            'bank_info_idr'            => trim((string) $this->input->post('bank_info_idr', true)) ?: null,
+            'bank_info_en'             => trim((string) $this->input->post('bank_info_en', true)) ?: null,
             'updated_by'               => (int) sessPenggunaId(),
         ];
 
@@ -108,6 +115,89 @@ class Acc_preferensi extends CI_Controller
         $this->md_acc_core->savePengaturan($payload);
         addlog('Preferensi Accounting', 'Memperbarui preferensi perusahaan, metode HPP (' . $metodeHpp . '), dan akun default.');
         ajaxReturnDie('success', 'Preferensi Perusahaan & Akun Default berhasil disimpan.', true);
+    }
+
+    public function ajax_upload_asset()
+    {
+        $this->_requireAjaxAccess();
+        $kind = strtolower(trim((string) $this->input->post('kind', true)));
+        if (!in_array($kind, ['ttd', 'cap'], true)) {
+            ajaxReturnDie('error', 'Jenis aset tidak valid (hanya ttd / cap).');
+        }
+        if (empty($_FILES['file']['tmp_name']) || !is_uploaded_file($_FILES['file']['tmp_name'])) {
+            ajaxReturnDie('error', 'File gambar belum dipilih.');
+        }
+        if ((int) ($_FILES['file']['size'] ?? 0) > 2 * 1024 * 1024) {
+            ajaxReturnDie('error', 'Ukuran gambar maksimal 2 MB.');
+        }
+
+        $info = @getimagesize($_FILES['file']['tmp_name']);
+        $allowed = [
+            'image/png'  => 'png',
+            'image/jpeg' => 'jpg',
+            'image/webp' => 'webp',
+        ];
+        if (!$info || empty($allowed[$info['mime'] ?? ''])) {
+            ajaxReturnDie('error', 'Format file harus PNG, JPG, atau WEBP (disarankan PNG transparan).');
+        }
+
+        $ext     = $allowed[$info['mime']];
+        $relDir  = 'uploads/acc_assets';
+        $absDir  = FCPATH . $relDir;
+        if (!is_dir($absDir)) {
+            @mkdir($absDir, 0755, true);
+        }
+
+        $fileName = 'acc_' . $kind . '_' . date('YmdHis') . '.' . $ext;
+        $absPath  = $absDir . DIRECTORY_SEPARATOR . $fileName;
+        if (!@move_uploaded_file($_FILES['file']['tmp_name'], $absPath)) {
+            ajaxReturnDie('error', 'Gagal menyimpan file gambar ke server.');
+        }
+
+        $col      = ($kind === 'ttd') ? 'ttd_image_path' : 'cap_image_path';
+        $old      = $this->md_acc_core->getPengaturan();
+        $oldPath  = ($old && !empty($old->{$col})) ? (string) $old->{$col} : '';
+        $relPath  = $relDir . '/' . $fileName;
+
+        $this->md_acc_core->savePengaturan([
+            $col         => $relPath,
+            'updated_by' => (int) sessPenggunaId(),
+        ]);
+
+        // Clean up previous asset inside uploads/acc_assets/ only
+        if ($oldPath !== '' && strpos($oldPath, 'uploads/acc_assets/') === 0 && file_exists(FCPATH . $oldPath)) {
+            @unlink(FCPATH . $oldPath);
+        }
+
+        addlog('Upload Aset Cetak', 'Upload ' . strtoupper($kind) . ' faktur: ' . $relPath);
+        ajaxReturnDie('success', 'Gambar ' . strtoupper($kind) . ' berhasil di-upload.', [
+            'path' => $relPath,
+            'url'  => base_url($relPath) . '?v=' . time(),
+        ]);
+    }
+
+    public function ajax_delete_asset()
+    {
+        $this->_requireAjaxAccess();
+        $kind = strtolower(trim((string) $this->input->post('kind', true)));
+        if (!in_array($kind, ['ttd', 'cap'], true)) {
+            ajaxReturnDie('error', 'Jenis aset tidak valid.');
+        }
+        $col     = ($kind === 'ttd') ? 'ttd_image_path' : 'cap_image_path';
+        $old     = $this->md_acc_core->getPengaturan();
+        $oldPath = ($old && !empty($old->{$col})) ? (string) $old->{$col} : '';
+
+        $this->md_acc_core->savePengaturan([
+            $col         => null,
+            'updated_by' => (int) sessPenggunaId(),
+        ]);
+
+        if ($oldPath !== '' && strpos($oldPath, 'uploads/acc_assets/') === 0 && file_exists(FCPATH . $oldPath)) {
+            @unlink(FCPATH . $oldPath);
+        }
+
+        addlog('Hapus Aset Cetak', 'Menghapus gambar ' . strtoupper($kind) . ' faktur.');
+        ajaxReturnDie('success', 'Gambar ' . strtoupper($kind) . ' berhasil dihapus.', true);
     }
 
     /**

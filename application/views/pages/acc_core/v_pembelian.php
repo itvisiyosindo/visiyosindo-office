@@ -58,7 +58,8 @@
         <div class="acc-card-header">
             <span id="pbFormTitle"><i class="fas fa-edit text-danger mr-2"></i>Input Faktur Pembelian Baru</span>
             <div class="d-flex gap-2">
-                <button type="button" class="btn btn-sm btn-outline-primary" data-toggle="modal" data-target="#modalPullGrn"><i class="fas fa-dolly-flatbed"></i> Tarik Penerimaan Barang</button>
+                <button type="button" class="btn btn-sm btn-outline-success" data-toggle="modal" data-target="#modalPullPoSup"><i class="fas fa-file-signature"></i> Tarik PO Supplier</button>
+                <button type="button" class="btn btn-sm btn-outline-primary ml-1" data-toggle="modal" data-target="#modalPullGrn"><i class="fas fa-dolly-flatbed"></i> Tarik Penerimaan Barang</button>
                 <button type="button" class="btn btn-sm btn-outline-info ml-1" data-toggle="modal" data-target="#modalPullEksp"><i class="fas fa-shipping-fast"></i> Tarik Tagihan Ekspedisi</button>
                 <button type="button" class="btn btn-sm btn-outline-secondary ml-1" id="btnBackToList"><i class="fas fa-arrow-left"></i> Kembali ke Daftar</button>
             </div>
@@ -68,6 +69,7 @@
                 <input type="hidden" name="id" id="pb_id" value="0">
                 <input type="hidden" name="id_penerimaan_barang" id="pb_id_grn" value="">
                 <input type="hidden" name="id_tagihan_ekspedisi" id="pb_id_eksp" value="">
+                <input type="hidden" name="id_po_supplier" id="pb_id_po_sup" value="">
                 <input type="hidden" name="sumber_pemasok" id="pb_sumber_sup" value="PEMASOK_UTAMA">
                 <input type="hidden" name="id_pemasok" id="pb_id_sup" value="0">
                 <input type="hidden" name="nama_pemasok" id="pb_nama_sup" value="">
@@ -126,6 +128,26 @@
                             <option value="0">Pembelian Lokal</option>
                             <option value="1">Impor (Commercial Inv)</option>
                         </select>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <label class="acc-form-label">Jenis Faktur Pembelian</label>
+                        <select class="form-control pb-calc" name="jenis_faktur" id="pb_jenis_faktur">
+                            <option value="REGULER">Faktur Pembelian Reguler (AP Final)</option>
+                            <option value="FAKTUR_DIMUKA">Faktur Pembelian di Muka / DP Pemasok</option>
+                            <option value="PROFORMA">Proforma Supplier (Non-Jurnal)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <label class="acc-form-label">Mode Pajak Pembelian</label>
+                        <select class="form-control pb-calc" name="mode_pajak" id="pb_mode_pajak">
+                            <option value="PPN_EXCLUDE">PPN Masukan (Exclude PPN)</option>
+                            <option value="PPN_INCLUDE">PPN Include (Harga Sudah Termasuk PPN)</option>
+                            <option value="NON_PPN">Non-PPN (0%)</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4 mb-3">
+                        <label class="acc-form-label">Potongan Uang Muka / DP Pemasok</label>
+                        <input type="number" step="0.01" class="form-control text-right pb-calc" name="dp_potong_orig" id="pb_dp_potong" value="0">
                     </div>
                 </div>
 
@@ -295,6 +317,33 @@
     </div>
 </div>
 
+<!-- Modal Pull PO Supplier -->
+<div class="modal fade" id="modalPullPoSup" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-dark text-white"><h5 class="modal-title"><i class="fas fa-file-signature mr-2"></i>Tarik PO Supplier (Purchase Order Office)</h5><button type="button" class="close text-white" data-dismiss="modal">&times;</button></div>
+            <div class="modal-body p-0">
+                <table class="acc-table">
+                    <thead><tr><th>Kode PO</th><th>No. PO</th><th>Tanggal</th><th>Supplier</th><th class="text-center">Aksi</th></tr></thead>
+                    <tbody>
+                        <?php if (empty($po_supplier_list)): ?>
+                            <tr><td colspan="5" class="text-center py-4 text-muted">Belum ada PO Supplier tersedia.</td></tr>
+                        <?php else: foreach ($po_supplier_list as $pos): ?>
+                            <tr>
+                                <td class="acc-code"><?= htmlspecialchars((string) ($pos->kode_po ?: ('#' . $pos->id))) ?></td>
+                                <td><?= htmlspecialchars((string) ($pos->no_po ?: '-')) ?></td>
+                                <td><?= htmlspecialchars((string) ($pos->tanggal ?: '-')) ?></td>
+                                <td><?= htmlspecialchars((string) ($pos->supplier_nama ?: '-')) ?></td>
+                                <td class="text-center"><button type="button" class="btn btn-sm btn-success btn-pick-po-sup" data-id="<?= (int) $pos->id ?>">Pilih</button></td>
+                            </tr>
+                        <?php endforeach; endif; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Modal Edit Supplier Tax -->
 <div class="modal fade" id="modalSupTax" tabindex="-1">
     <div class="modal-dialog">
@@ -389,21 +438,29 @@ document.addEventListener('DOMContentLoaded', function() {
             $(this).find('.ln-sub').text(fmtNum(l));
         });
         var discHdr = parseFloat($('#pb_disc_hdr').val() || 0);
-        var dpp = Math.max(0, sub - discHdr);
+        var netBase = Math.max(0, sub - discHdr);
         var isImp = $('#pb_impor').val() === '1';
-        var kenaPpn = $('#pb_kena_ppn').is(':checked');
+        var modePajak = $('#pb_mode_pajak').val() || 'PPN_EXCLUDE';
+        var kenaPpn = (modePajak !== 'NON_PPN') && $('#pb_kena_ppn').is(':checked');
         var useLain = $('#pb_dpp_lain').is(':checked');
         var rate = parseFloat($('#pb_tarif_ppn').val() || 0);
-        var ppn = 0;
-        if (kenaPpn && !isImp && rate > 0 && dpp > 0) {
-            var base = useLain ? (dpp * 11 / 12) : dpp;
-            ppn = Math.round(base * (rate / 100) * 100) / 100;
+        var dpp = netBase, ppn = 0;
+        if (kenaPpn && !isImp && rate > 0 && netBase > 0) {
+            var ratio = useLain ? (11 / 12) : 1;
+            if (modePajak === 'PPN_INCLUDE') {
+                var effRate = (rate / 100) * ratio;
+                dpp = Math.round((netBase / (1 + effRate)) * 100) / 100;
+                ppn = Math.round((netBase - dpp) * 100) / 100;
+            } else {
+                ppn = Math.round((dpp * ratio) * (rate / 100) * 100) / 100;
+            }
         }
         var biaya = parseFloat($('#pb_biaya_lain').val() || 0);
+        var dpPotong = Math.max(0, parseFloat($('#pb_dp_potong').val() || 0));
         var pphJ = $('#pb_pph_jenis').val();
         var pphT = parseFloat($('#pb_pph_tarif').val() || 0);
         var pph = (pphJ !== 'NONE' && pphT > 0) ? Math.round(dpp * (pphT / 100) * 100) / 100 : 0;
-        var net = Math.max(0, dpp + ppn + biaya - pph);
+        var net = Math.max(0, dpp + ppn + biaya - pph - dpPotong);
 
         $('#lblPbSub').text(fmtNum(sub));
         $('#lblPbDpp').text(fmtNum(dpp));
@@ -427,10 +484,12 @@ document.addEventListener('DOMContentLoaded', function() {
             rows.forEach(function(r) {
                 var bPost = r.status_posting === 'POSTED' ? 'acc-badge-open' : (r.status_posting === 'VOID' ? 'acc-badge-locked' : 'acc-badge-closed');
                 var bPay = r.status_bayar === 'PAID' ? 'acc-badge-open' : (r.status_bayar === 'PARTIAL' ? 'acc-badge-closed' : 'acc-badge-locked');
-                var acts = '';
+                var acts = '<a href="' + baseUrl + 'acc_pembelian/print_bill/' + r.id + '" target="_blank" class="btn btn-sm btn-outline-secondary mr-1" title="Cetak Voucher AP Bill"><i class="fas fa-print"></i></a>';
                 if (r.status_posting === 'DRAFT') {
                     acts += '<button type="button" class="btn btn-sm btn-outline-primary btn-edit-pb mr-1" data-id="' + r.id + '" title="Edit"><i class="fas fa-edit"></i></button>';
-                    acts += '<button type="button" class="btn btn-sm btn-outline-success btn-post-pb mr-1" data-id="' + r.id + '" data-no="' + esc(r.no_bill) + '" title="Posting"><i class="fas fa-check"></i></button>';
+                    if ((r.jenis_faktur || 'REGULER') !== 'PROFORMA') {
+                        acts += '<button type="button" class="btn btn-sm btn-outline-success btn-post-pb mr-1" data-id="' + r.id + '" data-no="' + esc(r.no_bill) + '" title="Posting"><i class="fas fa-check"></i></button>';
+                    }
                 }
                 if (r.id_jurnal) acts += '<button type="button" class="btn btn-sm btn-outline-dark btn-view-jrn mr-1" data-jid="' + r.id_jurnal + '" title="Rincian Jurnal"><i class="fas fa-book"></i></button>';
                 if (r.status_posting === 'POSTED' && Number(r.total_terbayar_orig) <= 0.01) {
@@ -510,6 +569,24 @@ document.addEventListener('DOMContentLoaded', function() {
             if (res.status === 'success') { $('#modalSupTax').modal('hide'); $('#pb_npwp').val($('#st_npwp').val()); Swal.fire('Berhasil', res.msg, 'success'); }
             else Swal.fire('Gagal', res.msg, 'error');
         }, 'json');
+    });
+
+    $('.btn-pick-po-sup').on('click', function() {
+        var id = $(this).data('id');
+        $.getJSON(baseUrl + 'acc_pembelian/ajax_get_po_supplier_detail/' + id, function(res) {
+            if (res.status !== 'success') return;
+            var po = res.data.po;
+            $('#modalPullPoSup').modal('hide');
+            $('#pb_id_po_sup').val(po.id);
+            $('#pb_faktur_sup').val(po.no_po || po.kode_po || '');
+            if (res.data.supplier_nama) {
+                $('#pb_nama_sup').val(res.data.supplier_nama);
+            }
+            $('#tbodyPbLines').empty();
+            (res.data.lines || []).forEach(function(ln) { addLineRow(ln); });
+            if (!(res.data.lines || []).length) addLineRow({ tipe_baris: 'BARANG' });
+            recalcPb();
+        });
     });
 
     $('.btn-pick-grn').on('click', function() {

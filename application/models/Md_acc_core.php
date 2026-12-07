@@ -77,6 +77,24 @@ class Md_acc_core extends CI_Model
         return ($q && $q->num_rows() > 0);
     }
 
+    private function _colExistsDirect($tableName, $colName)
+    {
+        $q = @$this->db->query("SHOW COLUMNS FROM `{$tableName}` LIKE " . $this->db->escape($colName));
+        return ($q && $q->num_rows() > 0);
+    }
+
+    private function _addColumnsIfMissing($tableName, array $columnsDef)
+    {
+        if (!$this->_tableExistsDirect($tableName)) {
+            return;
+        }
+        foreach ($columnsDef as $col => $def) {
+            if (!$this->_colExistsDirect($tableName, $col)) {
+                @$this->db->query("ALTER TABLE `{$tableName}` ADD COLUMN `{$col}` {$def}");
+            }
+        }
+    }
+
     private function _runDdl($sqlUtf8mb4)
     {
         $ok = @$this->db->query($sqlUtf8mb4);
@@ -334,6 +352,20 @@ class Md_acc_core extends CI_Model
                 UNIQUE KEY `uniq_acc_doc_seq` (`kode_dokumen`, `tahun`, `bulan`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;");
         }
+
+        // Non-destructive upgrades on acc_pengaturan for print assets, Non-PPN/Proforma prefixes & Advance COAs
+        $this->_addColumnsIfMissing('acc_pengaturan', [
+            'prefix_invoice_non_ppn'   => "VARCHAR(30) NOT NULL DEFAULT 'INV-NP/VYM'",
+            'prefix_proforma'          => "VARCHAR(30) NOT NULL DEFAULT 'PI/VYM'",
+            'coa_uang_muka_penjualan'  => "INT(11) UNSIGNED NULL DEFAULT NULL",
+            'coa_uang_muka_pembelian'  => "INT(11) UNSIGNED NULL DEFAULT NULL",
+            'nama_penandatangan'       => "VARCHAR(120) NULL DEFAULT 'Meilina Safitri'",
+            'jabatan_penandatangan'    => "VARCHAR(120) NULL DEFAULT 'Finance & Accounting'",
+            'ttd_image_path'           => "VARCHAR(255) NULL DEFAULT NULL",
+            'cap_image_path'           => "VARCHAR(255) NULL DEFAULT NULL",
+            'bank_info_idr'            => "TEXT NULL",
+            'bank_info_en'             => "TEXT NULL",
+        ]);
 
         // Seed initial data if empty
         $this->_seedMataUang();

@@ -53,6 +53,9 @@ $renderCoaSelect = function ($fieldName, $selectedVal) use ($coa_options) {
                 <button type="button" class="acc-tab-btn" data-tab="tab-penomoran">
                     <i class="fas fa-hashtag"></i> Penomoran Otomatis
                 </button>
+                <button type="button" class="acc-tab-btn" data-tab="tab-cetak">
+                    <i class="fas fa-print"></i> Cetak Faktur, TTD &amp; Cap
+                </button>
             </div>
 
             <div class="acc-card-body">
@@ -203,6 +206,10 @@ $renderCoaSelect = function ($fieldName, $selectedVal) use ($coa_options) {
                                 <label class="acc-form-label">Akun Selisih Penyesuaian Stok / Opname</label>
                                 <?= $renderCoaSelect('coa_selisih_stok', $pengaturan->coa_selisih_stok ?? null) ?>
                             </div>
+                            <div class="form-group mb-2">
+                                <label class="acc-form-label">Akun Uang Muka Penjualan (Faktur di Muka / DP)</label>
+                                <?= $renderCoaSelect('coa_uang_muka_penjualan', $pengaturan->coa_uang_muka_penjualan ?? null) ?>
+                            </div>
                         </div>
 
                         <div class="col-md-6">
@@ -214,6 +221,10 @@ $renderCoaSelect = function ($fieldName, $selectedVal) use ($coa_options) {
                             <div class="form-group mb-2">
                                 <label class="acc-form-label">Akun Hutang Barang Belum Ditagih (GRN)</label>
                                 <?= $renderCoaSelect('coa_hutang_belum_ditagih', $pengaturan->coa_hutang_belum_ditagih ?? null) ?>
+                            </div>
+                            <div class="form-group mb-2">
+                                <label class="acc-form-label">Akun Uang Muka Pembelian (Faktur Beli di Muka / DP)</label>
+                                <?= $renderCoaSelect('coa_uang_muka_pembelian', $pengaturan->coa_uang_muka_pembelian ?? null) ?>
                             </div>
                             <div class="form-group mb-2">
                                 <label class="acc-form-label">Akun PPN Keluaran</label>
@@ -280,7 +291,9 @@ $renderCoaSelect = function ($fieldName, $selectedVal) use ($coa_options) {
                         <?php
                         $prefixes = [
                             ['prefix_jurnal', 'Jurnal Umum (JV)', $pengaturan->prefix_jurnal ?? 'JV'],
-                            ['prefix_invoice', 'Faktur Penjualan (Invoice)', $pengaturan->prefix_invoice ?? 'INV/VYM'],
+                            ['prefix_invoice', 'Faktur Penjualan PPN (Invoice)', $pengaturan->prefix_invoice ?? 'INV/VYM'],
+                            ['prefix_invoice_non_ppn', 'Faktur Penjualan Non-PPN', $pengaturan->prefix_invoice_non_ppn ?? 'INV-NP/VYM'],
+                            ['prefix_proforma', 'Proforma / Faktur di Muka', $pengaturan->prefix_proforma ?? 'PI/VYM'],
                             ['prefix_pembelian', 'Faktur Pembelian (AP Bill)', $pengaturan->prefix_pembelian ?? 'PB/VYM'],
                             ['prefix_kas_masuk', 'Penerimaan Kas/Bank', $pengaturan->prefix_kas_masuk ?? 'KM'],
                             ['prefix_kas_keluar', 'Pengeluaran Kas/Bank', $pengaturan->prefix_kas_keluar ?? 'KK'],
@@ -296,6 +309,68 @@ $renderCoaSelect = function ($fieldName, $selectedVal) use ($coa_options) {
                                 <small class="text-muted">Contoh: <code class="prefix-preview"><?= htmlspecialchars($pf[2]) ?>/<?= date('Y/m') ?>/0001</code></small>
                             </div>
                         <?php endforeach; ?>
+                    </div>
+                </div>
+
+                <!-- TAB 5: Cetak Faktur, TTD & Cap -->
+                <div class="acc-tab-pane" id="tab-cetak">
+                    <h6 class="acc-section-title"><i class="fas fa-signature"></i> Penandatangan, TTD Digital &amp; Cap / Stempel Perusahaan</h6>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="acc-form-label">Nama Penandatangan Default</label>
+                            <input type="text" class="form-control" name="nama_penandatangan" value="<?= htmlspecialchars($pengaturan->nama_penandatangan ?? 'Meilina Safitri') ?>" placeholder="Misal: Meilina Safitri">
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="acc-form-label">Jabatan Penandatangan</label>
+                            <input type="text" class="form-control" name="jabatan_penandatangan" value="<?= htmlspecialchars($pengaturan->jabatan_penandatangan ?? 'Finance & Accounting') ?>" placeholder="Misal: Finance & Accounting">
+                        </div>
+                    </div>
+
+                    <?php
+                    $ttdPath = !empty($pengaturan->ttd_image_path) && file_exists(FCPATH . $pengaturan->ttd_image_path) ? base_url($pengaturan->ttd_image_path) : '';
+                    $capPath = !empty($pengaturan->cap_image_path) && file_exists(FCPATH . $pengaturan->cap_image_path) ? base_url($pengaturan->cap_image_path) : '';
+                    ?>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <div class="border rounded p-3 bg-light">
+                                <label class="acc-form-label d-block">Gambar Tanda Tangan (TTD) — Disarankan PNG Transparan</label>
+                                <div class="mb-2 d-flex align-items-center justify-content-center border bg-white rounded" style="height:110px;">
+                                    <img id="previewTtd" src="<?= htmlspecialchars($ttdPath) ?>" alt="Preview TTD" style="max-height:95px; max-width:90%; <?= $ttdPath ? '' : 'display:none;' ?>">
+                                    <span id="emptyTtd" class="text-muted small" style="<?= $ttdPath ? 'display:none;' : '' ?>">Belum ada gambar TTD</span>
+                                </div>
+                                <div class="d-flex align-items-center" style="gap:8px;">
+                                    <input type="file" id="inputUploadTtd" accept="image/png,image/jpeg,image/webp" class="form-control-file" style="font-size:12px;">
+                                    <button type="button" class="btn btn-sm btn-primary btn-upload-acc-asset" data-kind="ttd"><i class="fas fa-upload"></i> Upload</button>
+                                    <button type="button" class="btn btn-sm btn-outline-danger btn-del-acc-asset" data-kind="ttd"><i class="fas fa-trash"></i></button>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <div class="border rounded p-3 bg-light">
+                                <label class="acc-form-label d-block">Gambar Cap / Stempel Perusahaan — Disarankan PNG Transparan</label>
+                                <div class="mb-2 d-flex align-items-center justify-content-center border bg-white rounded" style="height:110px;">
+                                    <img id="previewCap" src="<?= htmlspecialchars($capPath) ?>" alt="Preview Cap" style="max-height:95px; max-width:90%; <?= $capPath ? '' : 'display:none;' ?>">
+                                    <span id="emptyCap" class="text-muted small" style="<?= $capPath ? 'display:none;' : '' ?>">Belum ada gambar Cap</span>
+                                </div>
+                                <div class="d-flex align-items-center" style="gap:8px;">
+                                    <input type="file" id="inputUploadCap" accept="image/png,image/jpeg,image/webp" class="form-control-file" style="font-size:12px;">
+                                    <button type="button" class="btn btn-sm btn-primary btn-upload-acc-asset" data-kind="cap"><i class="fas fa-upload"></i> Upload</button>
+                                    <button type="button" class="btn btn-sm btn-outline-danger btn-del-acc-asset" data-kind="cap"><i class="fas fa-trash"></i></button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <h6 class="acc-section-title mt-3"><i class="fas fa-university"></i> Info Rekening Bank Default (Faktur Indonesia &amp; English / SWIFT)</h6>
+                    <div class="row">
+                        <div class="col-md-6 mb-3">
+                            <label class="acc-form-label">Rekening Bank IDR Default (Fallback jika Customer tidak punya VA)</label>
+                            <textarea class="form-control" name="bank_info_idr" rows="3" placeholder="Bank Mandiri KCP ...&#10;No. Rek: ...&#10;A/n: PT. Visi Yosindo Medika"><?= htmlspecialchars($pengaturan->bank_info_idr ?? '') ?></textarea>
+                        </div>
+                        <div class="col-md-6 mb-3">
+                            <label class="acc-form-label">Bank Details for English Commercial Invoice (USD / IDR &amp; SWIFT)</label>
+                            <textarea class="form-control" name="bank_info_en" rows="3" placeholder="Beneficiary: PT. Visi Yosindo Medika&#10;Bank: Bank Mandiri (SWIFT: BMRIIDJA)&#10;Account No: ..."><?= htmlspecialchars($pengaturan->bank_info_en ?? '') ?></textarea>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -349,6 +424,56 @@ document.addEventListener('DOMContentLoaded', function() {
             btn.prop('disabled', false).html('<i class="fas fa-save"></i> Simpan Semua Preferensi');
             Swal.fire('Error', 'Gagal terhubung ke server.', 'error');
         });
+    });
+
+    // Upload TTD / Cap image
+    $('.btn-upload-acc-asset').on('click', function() {
+        var kind = $(this).data('kind');
+        var fileInput = document.getElementById(kind === 'ttd' ? 'inputUploadTtd' : 'inputUploadCap');
+        if (!fileInput || !fileInput.files || !fileInput.files.length) {
+            Swal.fire('Info', 'Pilih file gambar PNG/JPG terlebih dahulu.', 'info');
+            return;
+        }
+        var fd = new FormData();
+        fd.append('kind', kind);
+        fd.append('file', fileInput.files[0]);
+        $.ajax({
+            url: baseUrl + 'acc_preferensi/ajax_upload_asset',
+            type: 'POST',
+            data: fd,
+            processData: false,
+            contentType: false,
+            dataType: 'json',
+            success: function(res) {
+                if (res.status === 'success') {
+                    var imgId = kind === 'ttd' ? '#previewTtd' : '#previewCap';
+                    var empId = kind === 'ttd' ? '#emptyTtd' : '#emptyCap';
+                    $(imgId).attr('src', res.data.url).show();
+                    $(empId).hide();
+                    fileInput.value = '';
+                    Swal.fire({ icon: 'success', title: 'Berhasil', text: res.msg, timer: 1400, showConfirmButton: false });
+                } else {
+                    Swal.fire('Gagal', res.msg, 'error');
+                }
+            },
+            error: function() { Swal.fire('Error', 'Gagal mengupload gambar.', 'error'); }
+        });
+    });
+
+    // Delete TTD / Cap image
+    $('.btn-del-acc-asset').on('click', function() {
+        var kind = $(this).data('kind');
+        $.post(baseUrl + 'acc_preferensi/ajax_delete_asset', { kind: kind }, function(res) {
+            if (res.status === 'success') {
+                var imgId = kind === 'ttd' ? '#previewTtd' : '#previewCap';
+                var empId = kind === 'ttd' ? '#emptyTtd' : '#emptyCap';
+                $(imgId).attr('src', '').hide();
+                $(empId).show();
+                Swal.fire({ icon: 'success', title: 'Dihapus', text: res.msg, timer: 1200, showConfirmButton: false });
+            } else {
+                Swal.fire('Gagal', res.msg, 'error');
+            }
+        }, 'json');
     });
 });
 </script>
