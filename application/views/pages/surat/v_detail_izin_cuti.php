@@ -218,6 +218,12 @@
 		<?= form_close(); ?>
 		<br><br>
 		<div width="100%">
+			<?php if (!empty($data_sijk[0]->id_backup) && (int)sessPenggunaId() === (int)$data_sijk[0]->id_backup && empty($data_sijk[0]->ttd_backup)): ?>
+				<button type="button" class="btn btn-info float-right btn-approve-backup" style="margin-left:12px; margin-top:12px;" data-jenis="cuti" data-id="<?= $data_sijk[0]->id_Sijk ?>"> <i class="fas fa-user-check"></i> Setujui Backup </button>
+			<?php endif; ?>
+			<?php if (!empty($data_sijk[0]->id_atasan) && (int)sessPenggunaId() === (int)$data_sijk[0]->id_atasan && empty($data_sijk[0]->ttd_atasan)): ?>
+				<button type="button" class="btn btn-primary float-right btn-approve-atasan" style="margin-left:12px; margin-top:12px;" data-jenis="cuti" data-id="<?= $data_sijk[0]->id_Sijk ?>"> <i class="fas fa-check-double"></i> Mengetahui (Atasan) </button>
+			<?php endif; ?>
 			<?php if (sessPenggunaId() == '1' || in_array((string)sessPenggunaId(), ['58', (string)GA_USER_ID]) || sessPenggunaId() == '69' || sessPenggunaId() == '744' || sessPenggunaId() == '33') { ?>
 				<button type="button" class="btn btn-success float-right btn-approval" style="margin-left:12px; margin-top:12px;" id-Sijk="<?= encrypt($data_sijk[0]->id_Sijk) ?>"> <i class="fas fa-check"></i> Setujui </button>
 				<button type="button" class="btn btn-secondary float-right btn-denial" style="margin-left:12px; margin-top:12px;" id-Sijk="<?= encrypt($data_sijk[0]->id_Sijk) ?>"> <i class="fas fa-times"></i> Tolak </button>
@@ -355,4 +361,29 @@
 	function goBack() {
 		window.history.back();
 	}
+
+	$(document).on('click', '.btn-approve-backup, .btn-approve-atasan', function() {
+		var isBackup = $(this).hasClass('btn-approve-backup');
+		var jenis    = $(this).data('jenis');
+		var id       = $(this).data('id');
+		var url      = 'surat_part_two/' + (isBackup ? 'ttd_backup/' : 'ttd_atasan/') + jenis + '/' + id;
+		var title    = isBackup ? 'Setujui sebagai Backup Pekerjaan?' : 'Konfirmasi Mengetahui (Atasan)?';
+		Swal.fire({
+			title: title,
+			icon: 'question',
+			showCancelButton: true,
+			confirmButtonText: 'Ya',
+			cancelButtonText: 'Tidak'
+		}).then(function(result) {
+			if (result.value) {
+				$.ajax({
+					method: 'POST',
+					url: url,
+					dataType: 'JSON',
+					data: { csrf_token: token },
+					success: function(resp) { handleResponse(resp); }
+				});
+			}
+		});
+	});
 </script>

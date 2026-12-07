@@ -5179,4 +5179,52 @@ class Surat_part_two extends CI_Controller
     }
   }
 
+  /**
+   * Persetujuan oleh Karyawan Backup Pekerjaan
+   */
+  public function ttd_backup($jenis = '', $id = '')
+  {
+    grantAccessFor('all');
+    $table = ($jenis === 'cuti') ? 'surat_cuti_tahunan' : 'surat_izin_jam_kerja';
+    $row   = $this->db->where('id', (int)$id)->get($table)->row();
+    if (!$row) {
+      ajaxReturnDie('error', 'Data surat tidak ditemukan.');
+    }
+
+    $currId = (int)sessPenggunaId();
+    if (!isAdmin() && (!isset($row->id_backup) || (int)$row->id_backup !== $currId)) {
+      ajaxReturnDie('error', 'Anda bukan karyawan backup yang ditunjuk pada pengajuan ini.');
+    }
+
+    if ($this->db->field_exists('ttd_backup', $table)) {
+      $this->db->where('id', (int)$id)->update($table, ['ttd_backup' => 1]);
+    }
+    addLog('Persetujuan Backup Pekerjaan', "Backup pekerjaan disetujui untuk {$jenis} ID {$id}");
+    ajaxReturnDie('success', 'Persetujuan Backup Pekerjaan berhasil disimpan.', TRUE);
+  }
+
+  /**
+   * Persetujuan Mengetahui oleh Atasan
+   */
+  public function ttd_atasan($jenis = '', $id = '')
+  {
+    grantAccessFor('all');
+    $table = ($jenis === 'cuti') ? 'surat_cuti_tahunan' : 'surat_izin_jam_kerja';
+    $row   = $this->db->where('id', (int)$id)->get($table)->row();
+    if (!$row) {
+      ajaxReturnDie('error', 'Data surat tidak ditemukan.');
+    }
+
+    $currId = (int)sessPenggunaId();
+    if (!isAdmin() && (!isset($row->id_atasan) || (int)$row->id_atasan !== $currId)) {
+      ajaxReturnDie('error', 'Anda bukan atasan yang ditunjuk pada pengajuan ini.');
+    }
+
+    if ($this->db->field_exists('ttd_atasan', $table)) {
+      $this->db->where('id', (int)$id)->update($table, ['ttd_atasan' => 1]);
+    }
+    addLog('Persetujuan Mengetahui Atasan', "Atasan mengetahui untuk {$jenis} ID {$id}");
+    ajaxReturnDie('success', 'Persetujuan Mengetahui (Atasan) berhasil disimpan.', TRUE);
+  }
+
 }
