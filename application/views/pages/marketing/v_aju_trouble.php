@@ -380,35 +380,6 @@
 
 
 
-	const PRICELIST_ITEMS = <?= json_encode($list_pricelist ?? []) ?>;
-
-	function buildPricelistSelect2Data(items) {
-		var swasta = [];
-		var gov = [];
-		(items || []).forEach(function(item) {
-			var label = (item.merk ? '[' + item.merk + '] ' : '') + item.nama;
-			var opt = {
-				id: 'pl_' + item.id,
-				text: label,
-				nama: item.nama,
-				harga: parseFloat(item.harga) || 0,
-				jenis: parseInt(item.jenis, 10)
-			};
-			if (opt.jenis === 1) {
-				swasta.push(opt);
-			} else if (opt.jenis === 2) {
-				gov.push(opt);
-			}
-		});
-		var data = [
-			{ id: '', text: '' },
-			{ id: '__LAINNYA__', text: '+ Lainnya (Ketik Manual)', nama: '', harga: 0 }
-		];
-		if (swasta.length) data.push({ text: 'Pricelist Swasta', children: swasta });
-		if (gov.length) data.push({ text: 'Pricelist Government', children: gov });
-		return data;
-	}
-
     document.addEventListener('DOMContentLoaded', function() {
 
 		// Init Select2 Calon Pelanggan
@@ -435,17 +406,26 @@
 			if (d.nocp) $('#nocp').val(d.nocp);
 		});
 
-		// Init Select2 Pricelist Swasta / Government per baris unit
-		var pricelistData = buildPricelistSelect2Data(PRICELIST_ITEMS);
+		// Init Select2 Pricelist Swasta / Government per baris unit (AJAX agar DOM ringan)
 		$('.select2-pricelist-unit').each(function() {
 			var $sel = $(this);
 			var row = $sel.data('row');
 			$sel.select2({
-				data: pricelistData,
 				placeholder: '-- Pilih Unit (Pricelist Swasta / Gov) --',
 				allowClear: true,
 				width: '100%',
-				dropdownAutoWidth: true
+				ajax: {
+					url: '<?= site_url('fpp/search_pricelist') ?>',
+					dataType: 'json',
+					delay: 250,
+					data: function(params) {
+						return { q: params.term || '' };
+					},
+					processResults: function(data) {
+						return data;
+					},
+					cache: true
+				}
 			}).on('change', function() {
 				var val = $(this).val();
 				var $manual = $('#deskripsi_manual_' + row);

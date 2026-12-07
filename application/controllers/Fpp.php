@@ -139,7 +139,6 @@ class Fpp extends CI_Controller
         $page_data['pengguna']      = $this->md_pengguna->getById(sessPenggunaId());
         $page_data['list_kota']     = $this->md_prov_kota->getAllKota();
         $page_data['list_barang']   = $this->md_fpp->getBarang();
-        $page_data['list_pricelist'] = $this->md_kalkulator->getAllPricelistForSelect();
         $page_data['page_name']     = 'marketing/v_aju_fpp';
         $page_data['page_title']    = 'FPP';
         $page_data['page_desc']     = 'Form Permintaan Penawaran';
@@ -149,7 +148,6 @@ class Fpp extends CI_Controller
         $page_data['pengguna']      = $this->md_pengguna->getById(sessPenggunaId());
         $page_data['list_kota']     = $this->md_prov_kota->getAllKota();
         $page_data['list_barang']   = $this->md_fpp->getBarang();
-        $page_data['list_pricelist'] = $this->md_kalkulator->getAllPricelistForSelect();
         $page_data['nama_teknisi']    = $this->md_pengguna->getPenggunaTeknisi();
         $page_data['page_name']     = 'marketing/v_aju_presentase';
         $page_data['page_title']    = 'Presentase';
@@ -160,7 +158,6 @@ class Fpp extends CI_Controller
         $page_data['pengguna']      = $this->md_pengguna->getById(sessPenggunaId());
         $page_data['list_kota']     = $this->md_prov_kota->getAllKota();
         $page_data['list_barang']   = $this->md_fpp->getBarang();
-        $page_data['list_pricelist'] = $this->md_kalkulator->getAllPricelistForSelect();
         $page_data['nama_teknisi']    = $this->md_pengguna->getPenggunaTeknisi();
         $page_data['page_name']     = 'marketing/v_aju_trouble';
         $page_data['page_title']    = 'Trouble / Installation';
@@ -250,6 +247,53 @@ class Fpp extends CI_Controller
         'nocp'     => $firstPic ? $firstPic['teleponpic'] : '',
         'pics'     => $picList,
       ];
+    }
+
+    header('Content-Type: application/json');
+    echo json_encode(['results' => $results]);
+    exit;
+  }
+
+  public function search_pricelist()
+  {
+    grantAccessFor('all');
+    $q = trim((string) $this->input->get('q', TRUE));
+
+    if ($q === '') {
+      $rows = array_merge(
+        $this->md_kalkulator->searchPricelistForSelect('', 20, 1),
+        $this->md_kalkulator->searchPricelistForSelect('', 20, 2)
+      );
+    } else {
+      $rows = $this->md_kalkulator->searchPricelistForSelect($q, 40);
+    }
+
+    $swasta = [];
+    $gov = [];
+    foreach ($rows as $item) {
+      $label = (!empty($item->merk) ? '[' . $item->merk . '] ' : '') . $item->nama;
+      $opt = [
+        'id'    => 'pl_' . $item->id,
+        'text'  => $label,
+        'nama'  => $item->nama,
+        'harga' => (float) ($item->harga ?? 0),
+        'jenis' => (int) $item->jenis,
+      ];
+      if ($opt['jenis'] === 1) {
+        $swasta[] = $opt;
+      } elseif ($opt['jenis'] === 2) {
+        $gov[] = $opt;
+      }
+    }
+
+    $results = [
+      ['id' => '__LAINNYA__', 'text' => '+ Lainnya (Ketik Manual)', 'nama' => '', 'harga' => 0],
+    ];
+    if (!empty($swasta)) {
+      $results[] = ['text' => 'Pricelist Swasta', 'children' => $swasta];
+    }
+    if (!empty($gov)) {
+      $results[] = ['text' => 'Pricelist Government', 'children' => $gov];
     }
 
     header('Content-Type: application/json');
