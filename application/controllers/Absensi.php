@@ -1282,6 +1282,13 @@ class Absensi extends CI_Controller
 
     public function show($param = '', $param2 = "")
     {
+        if (in_array($param, ['do_absen', 'do_absen2', 'do_absen_dinas', 'do_absen_dinas2'], true)) {
+            $this->output
+                ->set_header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0')
+                ->set_header('Cache-Control: post-check=0, pre-check=0', false)
+                ->set_header('Pragma: no-cache')
+                ->set_header('Expires: Sat, 26 Jul 1997 05:00:00 GMT');
+        }
 
         if ($param == "do_absen") {
             grantAccessFor(['Administrator', 'Hrd', 'Karyawan', 'Ga']);
