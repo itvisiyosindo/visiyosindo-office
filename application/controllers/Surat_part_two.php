@@ -4279,109 +4279,18 @@ class Surat_part_two extends CI_Controller
   {
     grantAccessFor('all');
 
-    if ($param1 == 'sijk') {
+    if (in_array($param1, ['sijk', 'simp', 'cuti'], true)) {
+      $rows = ($param1 === 'cuti')
+        ? $this->md_surat_part_two->getCutiById($param2)
+        : $this->md_surat_part_two->getSijkById($param2);
 
-      $gc              = $this->md_surat_part_two->getSijkById($param2);
-
-      $dt = [
-        'title_pdf'  => 'sijk',
-        'object'  => $param1,
-        'data_sijk'  => $this->md_surat_part_two->getSijkById($param2)
-      ];
-
-      // tempDir writable untuk mPDF cache
-      $tempDirBa = APPPATH . 'cache/mpdf';
-      if (!is_dir($tempDirBa)) {
-        @mkdir($tempDirBa, 0755, true);
+      if (empty($rows)) {
+        show_404();
+        return;
       }
-      $mpdf = new Mpdf(['format' => 'A4', 'tempDir' => $tempDirBa]);
 
-      // $mpdf->SetMargins(0, 0, 0, true);
-
-      //  orientasi ketas 'L' untuk Landscape 'P' untuk Portait
-      $mpdf->AddPage('P', '', '', '', '', '5', '5', '4', '1');
-
-      // filename dari pdf ketika didownload
-      $file_pdf = 'Surat Izin Pada Jam Kerja  ' . $gc[0]->pengaju;
-
-      $simp     = $this->md_surat_part_two->getSijkById($param2);
-      // page html yang akan di jadikan ke pdf
-      if ($simp[0]->id_Sijk > 62) {
-        $html = $this->load->view('pages/v_print/print_sijk', $dt, true);
-      } else {
-        $html = $this->load->view('pages/v_print/print_sijk_1', $dt, true);
-      }
-      $mpdf->WriteHTML($html);
-      $mpdf->Output($file_pdf . '.pdf', 'I');
-    } else if ($param1 == 'simp') {
-
-      $gc              = $this->md_surat_part_two->getSijkById($param2);
-
-      $dt = [
-        'title_pdf'  => 'simp',
-        'object'  => $param1,
-        'data_sijk'  => $this->md_surat_part_two->getSijkById($param2)
-      ];
-
-      // tempDir writable untuk mPDF cache
-      $tempDirBa = APPPATH . 'cache/mpdf';
-      if (!is_dir($tempDirBa)) {
-        @mkdir($tempDirBa, 0755, true);
-      }
-      $mpdf = new Mpdf(['format' => 'A4', 'tempDir' => $tempDirBa]);
-
-      // $mpdf->SetMargins(0, 0, 0, true);
-
-      //  orientasi ketas 'L' untuk Landscape 'P' untuk Portait
-      $mpdf->AddPage('P', '', '', '', '', '5', '5', '4', '1');
-
-      // filename dari pdf ketika didownload
-      $file_pdf = 'Surat Izin Meninggalkan Pekerjaan  ' . $gc[0]->pengaju;
-
-
-      $simp      = $this->md_surat_part_two->getSijkById($param2);
-      if ($simp[0]->id_Sijk > 61) {
-        // page htmk yang akan di jadikan ke pdf
-        $html = $this->load->view('pages/v_print/print_simp', $dt, true);
-      } else {
-        $html = $this->load->view('pages/v_print/print_simp_1', $dt, true);
-      }
-      $mpdf->WriteHTML($html);
-      $mpdf->Output($file_pdf . '.pdf', 'I');
-    } else if ($param1 == 'cuti') {
-
-      $gc              = $this->md_surat_part_two->getCutiById($param2);
-
-      $dt = [
-        'title_pdf'  => 'cuti',
-        'object'  => $param1,
-        'data_sijk'  => $this->md_surat_part_two->getCutiById($param2)
-      ];
-
-      // tempDir writable untuk mPDF cache
-      $tempDirBa = APPPATH . 'cache/mpdf';
-      if (!is_dir($tempDirBa)) {
-        @mkdir($tempDirBa, 0755, true);
-      }
-      $mpdf = new Mpdf(['format' => 'A4', 'tempDir' => $tempDirBa]);
-
-      // $mpdf->SetMargins(0, 0, 0, true);
-
-      //  orientasi ketas 'L' untuk Landscape 'P' untuk Portait
-      $mpdf->AddPage('P', '', '', '', '', '5', '5', '4', '1');
-
-      // filename dari pdf ketika didownload
-      $file_pdf = 'Cuti Tahunan  ' . $gc[0]->pengaju;
-
-      $cuti    = $this->md_surat_part_two->getCutiById($param2);
-      if ($cuti[0]->id_Sijk > 1) {
-        // page htmk yang akan di jadikan ke pdf
-        $html = $this->load->view('pages/v_print/print_cuti', $dt, true);
-      } else {
-        $html = $this->load->view('pages/v_print/print_cuti_1', $dt, true);
-      }
-      $mpdf->WriteHTML($html);
-      $mpdf->Output($file_pdf . '.pdf', 'I');
+      $rendered = $this->_renderIzinCutiPdf($param1, $rows[0]);
+      $rendered['mpdf']->Output($rendered['filename'] . '.pdf', 'I');
     } else if ($param1 == 'ba') {
 
       $gc              = $this->md_surat_part_two->getBeritaAcaraById($param2);
@@ -4996,6 +4905,182 @@ class Surat_part_two extends CI_Controller
     addLog('Resend Notif Berita Acara', 'Mengirim ulang notifikasi WA Berita Acara ' . $ba->kode_ba . ' ke ' . $target['recipient']);
     $this->session->set_flashdata('success', 'Berhasil mengirim ulang notifikasi WA untuk Berita Acara ' . $ba->kode_ba . ' ke ' . $target['recipient'] . '.');
     redirect($referer);
+  }
+
+  /**
+   * Render 1 surat (SIJK / SIMP / Cuti) ke objek mPDF + nama file
+   *
+   * @param string $jenis sijk|simp|cuti
+   * @param object $row
+   * @return array{mpdf: Mpdf, filename: string}
+   */
+  private function _renderIzinCutiPdf($jenis, $row)
+  {
+    $cfgMap = [
+      'sijk' => [
+        'prefix'    => 'Surat Izin Pada Jam Kerja  ',
+        'threshold' => 62,
+        'view_new'  => 'pages/v_print/print_sijk',
+        'view_old'  => 'pages/v_print/print_sijk_1',
+      ],
+      'simp' => [
+        'prefix'    => 'Surat Izin Meninggalkan Pekerjaan  ',
+        'threshold' => 61,
+        'view_new'  => 'pages/v_print/print_simp',
+        'view_old'  => 'pages/v_print/print_simp_1',
+      ],
+      'cuti' => [
+        'prefix'    => 'Cuti Tahunan  ',
+        'threshold' => 1,
+        'view_new'  => 'pages/v_print/print_cuti',
+        'view_old'  => 'pages/v_print/print_cuti_1',
+      ],
+    ];
+
+    $cfg = $cfgMap[$jenis];
+    $dt = [
+      'title_pdf' => $jenis,
+      'object'    => $jenis,
+      'data_sijk' => [$row],
+    ];
+
+    $tempDir = APPPATH . 'cache/mpdf';
+    if (!is_dir($tempDir)) {
+      @mkdir($tempDir, 0755, true);
+    }
+
+    $mpdf = new Mpdf(['format' => 'A4', 'tempDir' => $tempDir]);
+    $mpdf->AddPage('P', '', '', '', '', '5', '5', '4', '1');
+
+    $view = ((int)$row->id_Sijk > $cfg['threshold']) ? $cfg['view_new'] : $cfg['view_old'];
+    $html = $this->load->view($view, $dt, true);
+    $mpdf->WriteHTML($html);
+
+    return [
+      'mpdf'     => $mpdf,
+      'filename' => $cfg['prefix'] . ($row->pengaju ?? $row->id_Sijk),
+    ];
+  }
+
+  /**
+   * Rekap cetak surat SIJK / SIMP / Cuti menjadi arsip ZIP (kompatibel WinRAR)
+   * Mendukung mode 1 tahun penuh maupun rentang tanggal custom.
+   */
+  public function rekap_zip($jenis = '')
+  {
+    grantAccessFor('all');
+
+    $jenis = strtolower(trim((string)$jenis));
+    $labelMap = [
+      'sijk' => 'Izin_Jam_Kerja',
+      'simp' => 'Izin_Meninggalkan_Pekerjaan',
+      'cuti' => 'Cuti_Tahunan',
+    ];
+
+    if (!isset($labelMap[$jenis])) {
+      show_404();
+      return;
+    }
+
+    $mode = strtolower(trim((string)$this->input->get_post('mode', true))) ?: 'tahun';
+    $tahun = (int)$this->input->get_post('tahun', true);
+    if ($tahun < 2000 || $tahun > 2100) {
+      $tahun = (int)date('Y');
+    }
+
+    if ($mode === 'range') {
+      $tglAwal = trim((string)$this->input->get_post('tgl_awal', true));
+      $tglAkhir = trim((string)$this->input->get_post('tgl_akhir', true));
+      if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tglAwal)) {
+        $tglAwal = $tahun . '-01-01';
+      }
+      if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tglAkhir)) {
+        $tglAkhir = $tahun . '-12-31';
+      }
+      if ($tglAwal > $tglAkhir) {
+        $tmp = $tglAwal;
+        $tglAwal = $tglAkhir;
+        $tglAkhir = $tmp;
+      }
+    } else {
+      $tglAwal = $tahun . '-01-01';
+      $tglAkhir = $tahun . '-12-31';
+    }
+
+    $statusFilter = trim((string)$this->input->get_post('status_filter', true)) === 'all_active'
+      ? 'all_active'
+      : 'approved';
+
+    $rows = $this->md_surat_part_two->getRekapSuratList($jenis, $tglAwal, $tglAkhir, $statusFilter);
+
+    // Pre-check via AJAX agar UI bisa menampilkan jumlah surat atau peringatan sebelum download
+    if ($this->input->get('check')) {
+      header('Content-Type: application/json; charset=utf-8');
+      echo json_encode([
+        'status'    => count($rows) > 0 ? 'ok' : 'empty',
+        'count'     => count($rows),
+        'tgl_awal'  => $tglAwal,
+        'tgl_akhir' => $tglAkhir,
+      ]);
+      return;
+    }
+
+    if (empty($rows)) {
+      $this->session->set_flashdata('error', 'Tidak ada surat yang ditemukan pada rentang ' . $tglAwal . ' s/d ' . $tglAkhir . '.');
+      redirect($_SERVER['HTTP_REFERER'] ?? 'dashboard');
+      return;
+    }
+
+    if (!class_exists('ZipArchive')) {
+      show_error('Ekstensi PHP ZipArchive tidak tersedia di server.', 500);
+      return;
+    }
+
+    @set_time_limit(300);
+    @ini_set('memory_limit', '512M');
+
+    $zipDir = APPPATH . 'cache/mpdf';
+    if (!is_dir($zipDir)) {
+      @mkdir($zipDir, 0755, true);
+    }
+    $tmpZip = tempnam($zipDir, 'rekap_');
+    $zip = new ZipArchive();
+    if ($zip->open($tmpZip, ZipArchive::CREATE | ZipArchive::OVERWRITE) !== true) {
+      @unlink($tmpZip);
+      show_error('Gagal membuat arsip ZIP.', 500);
+      return;
+    }
+
+    foreach ($rows as $idx => $row) {
+      $rendered = $this->_renderIzinCutiPdf($jenis, $row);
+      $pdfBytes = $rendered['mpdf']->Output('', 'S');
+
+      $kodeRaw = $jenis === 'cuti' ? ($row->kode_cuti ?? '') : ($row->kode_ijk ?? '');
+      $tglRaw = $jenis === 'sijk' ? ($row->tanggal ?? '') : ($row->tgl_awal ?? '');
+      $safeKode = preg_replace('/[^A-Za-z0-9\-_.]/', '-', (string)$kodeRaw);
+      $safeNama = preg_replace('/[^A-Za-z0-9\-_. ]/', '', (string)($row->pengaju ?? 'Karyawan'));
+      $safeNama = trim(preg_replace('/\s+/', '_', $safeNama));
+      $safeTgl = preg_replace('/[^0-9\-]/', '', (string)$tglRaw);
+
+      $entryName = sprintf('%03d_%s_%s_%s.pdf', $idx + 1, $safeKode ?: $row->id_Sijk, $safeNama, $safeTgl ?: date('Y-m-d'));
+      $zip->addFromString($entryName, $pdfBytes);
+    }
+
+    $zip->close();
+
+    $downloadName = 'Rekap_' . $labelMap[$jenis] . '_' . $tglAwal . '_sd_' . $tglAkhir . '.zip';
+    addLog('Rekap Cetak ZIP', 'Download rekap ' . $labelMap[$jenis] . ' (' . count($rows) . ' surat) rentang ' . $tglAwal . ' s/d ' . $tglAkhir);
+
+    while (ob_get_level() > 0) {
+      @ob_end_clean();
+    }
+    header('Content-Type: application/zip');
+    header('Content-Disposition: attachment; filename="' . $downloadName . '"');
+    header('Content-Length: ' . filesize($tmpZip));
+    header('Cache-Control: no-store, no-cache, must-revalidate');
+    readfile($tmpZip);
+    @unlink($tmpZip);
+    exit;
   }
 
 }

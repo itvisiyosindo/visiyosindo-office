@@ -1309,4 +1309,60 @@ class Md_surat_part_two extends CI_Model
 	//=========   END Surat SGM				=======
 	//=======================================
 
+	/**
+	 * Ambil daftar surat (SIJK, SIMP, Cuti) beserta detail pengaju untuk rekap cetak ZIP
+	 *
+	 * @param string $jenis        sijk|simp|cuti
+	 * @param string $tglAwal      YYYY-MM-DD
+	 * @param string $tglAkhir     YYYY-MM-DD
+	 * @param string $statusFilter approved|all_active
+	 * @return array
+	 */
+	public function getRekapSuratList($jenis, $tglAwal, $tglAkhir, $statusFilter = 'approved')
+	{
+		$map = [
+			'sijk' => [
+				'table'    => 'surat_izin_jam_kerja',
+				'jenis_id' => 1,
+				'date_col' => 'f.tanggal',
+				'select'   => 'f.id as id_Sijk, f.jenis_izin, f.alasan, f.total, f.kode_ijk, f.jam_mulai, f.jam_akhir, f.tgl_awal, f.tgl_akhir, f.id_pengaju as idPengaju, f.tanggal, f.kota_pengajuan, f.tgl_pengajuan as tgl_Pengajuan, f.lampiran, f.status, f.ttd_1, f.ttd_2, f.ttd_3, p.nama as pengaju, p.short_name as nama_ttd, p.jabatan as jabatan',
+			],
+			'simp' => [
+				'table'    => 'surat_izin_jam_kerja',
+				'jenis_id' => 2,
+				'date_col' => 'f.tgl_awal',
+				'select'   => 'f.id as id_Sijk, f.jenis_izin, f.alasan, f.total, f.kode_ijk, f.jam_mulai, f.jam_akhir, f.tgl_awal, f.tgl_akhir, f.id_pengaju as idPengaju, f.tanggal, f.kota_pengajuan, f.tgl_pengajuan as tgl_Pengajuan, f.lampiran, f.status, f.ttd_1, f.ttd_2, f.ttd_3, p.nama as pengaju, p.short_name as nama_ttd, p.jabatan as jabatan',
+			],
+			'cuti' => [
+				'table'    => 'surat_cuti_tahunan',
+				'jenis_id' => 3,
+				'date_col' => 'f.tgl_awal',
+				'select'   => 'f.id as id_Sijk, f.jenis_izin, f.alasan, f.total, f.kode_cuti, f.tgl_awal, f.tgl_akhir, f.id_pengaju as idPengaju, f.kota_pengajuan, f.tgl_pengajuan as tgl_Pengajuan, f.lampiran, f.status, f.ttd_1, f.ttd_2, f.ttd_3, p.nama as pengaju, p.short_name as nama_ttd, p.jabatan as jabatan',
+			],
+		];
+
+		if (!isset($map[$jenis])) {
+			return [];
+		}
+
+		$cfg = $map[$jenis];
+		$this->db->select($cfg['select'])
+			->from($cfg['table'] . ' f')
+			->join('pengguna p', 'f.id_pengaju = p.pengguna_id')
+			->where('f.jenis', $cfg['jenis_id']);
+
+		if ($statusFilter === 'approved') {
+			$this->db->where('f.status', 3);
+		} else {
+			$this->db->where_in('f.status', [0, 1, 2, 3]);
+		}
+
+		$this->db->where($cfg['date_col'] . ' >=', $tglAwal)
+			->where($cfg['date_col'] . ' <=', $tglAkhir)
+			->order_by($cfg['date_col'], 'ASC')
+			->order_by('f.id', 'ASC');
+
+		return $this->db->get()->result();
+	}
+
 }
