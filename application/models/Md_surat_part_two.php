@@ -733,7 +733,9 @@ class Md_surat_part_two extends CI_Model
 			->join('pengguna p', 'f.id_pengaju=p.pengguna_id')
 			->where('f.status != 5')
 			->where('f.jenis = 1')
-			->where('f.id_pengaju', $id)
+			->where(($this->db->field_exists('id_backup', 'surat_izin_jam_kerja') && $this->db->field_exists('id_atasan', 'surat_izin_jam_kerja'))
+				? '(f.id_pengaju = ' . (int)$id . ' OR f.id_backup = ' . (int)$id . ' OR f.id_atasan = ' . (int)$id . ')'
+				: ('f.id_pengaju = ' . (int)$id))
 			->generate();
 	}
 
@@ -761,7 +763,9 @@ class Md_surat_part_two extends CI_Model
 			->join('pengguna p', 'f.id_pengaju=p.pengguna_id')
 			->where('f.status != 5')
 			->where('f.jenis = 2')
-			->where('f.id_pengaju', $id)
+			->where(($this->db->field_exists('id_backup', 'surat_izin_jam_kerja') && $this->db->field_exists('id_atasan', 'surat_izin_jam_kerja'))
+				? '(f.id_pengaju = ' . (int)$id . ' OR f.id_backup = ' . (int)$id . ' OR f.id_atasan = ' . (int)$id . ')'
+				: ('f.id_pengaju = ' . (int)$id))
 			->generate();
 	}
 
@@ -787,7 +791,9 @@ class Md_surat_part_two extends CI_Model
 			->join('pengguna p', 'f.id_pengaju=p.pengguna_id')
 			->where('f.status != 5')
 			->where('f.jenis = 3')
-			->where('f.id_pengaju', $id)
+			->where(($this->db->field_exists('id_backup', 'surat_cuti_tahunan') && $this->db->field_exists('id_atasan', 'surat_cuti_tahunan'))
+				? '(f.id_pengaju = ' . (int)$id . ' OR f.id_backup = ' . (int)$id . ' OR f.id_atasan = ' . (int)$id . ')'
+				: ('f.id_pengaju = ' . (int)$id))
 			->generate();
 	}
 
@@ -1141,7 +1147,9 @@ class Md_surat_part_two extends CI_Model
 			->join('pengguna p', 'f.id_pengaju=p.pengguna_id')
 			->where('f.status != 5')
 			->where('f.jenis = 1')
-			->where('f.id_pengaju', $id)
+			->where(($this->db->field_exists('id_backup', 'surat_izin_jam_kerja') && $this->db->field_exists('id_atasan', 'surat_izin_jam_kerja'))
+				? '(f.id_pengaju = ' . (int)$id . ' OR f.id_backup = ' . (int)$id . ' OR f.id_atasan = ' . (int)$id . ')'
+				: ('f.id_pengaju = ' . (int)$id))
 			->generate();
 	}
 
@@ -1209,7 +1217,9 @@ class Md_surat_part_two extends CI_Model
 			->join('pengguna p', 'f.id_pengaju=p.pengguna_id')
 			->where('f.status != 5')
 			->where('f.jenis = 2')
-			->where('f.id_pengaju', $id)
+			->where(($this->db->field_exists('id_backup', 'surat_izin_jam_kerja') && $this->db->field_exists('id_atasan', 'surat_izin_jam_kerja'))
+				? '(f.id_pengaju = ' . (int)$id . ' OR f.id_backup = ' . (int)$id . ' OR f.id_atasan = ' . (int)$id . ')'
+				: ('f.id_pengaju = ' . (int)$id))
 			->generate();
 	}
 
@@ -1278,7 +1288,9 @@ class Md_surat_part_two extends CI_Model
 			->join('pengguna p', 'f.id_pengaju=p.pengguna_id')
 			->where('f.status != 5')
 			->where('f.jenis = 3')
-			->where('f.id_pengaju', $id)
+			->where(($this->db->field_exists('id_backup', 'surat_cuti_tahunan') && $this->db->field_exists('id_atasan', 'surat_cuti_tahunan'))
+				? '(f.id_pengaju = ' . (int)$id . ' OR f.id_backup = ' . (int)$id . ' OR f.id_atasan = ' . (int)$id . ')'
+				: ('f.id_pengaju = ' . (int)$id))
 			->generate();
 	}
 
