@@ -147,13 +147,14 @@ class Po_system extends CI_Controller
             stripos($my_jabatan, 'Visilab') !== false ||
             stripos($my_divisi, 'Visilab') !== false
         );
-        // Senior Finance / Pak Dirangga (ID 106 / alias 107) untuk approval bukti pembayaran masuk
+        // Team Accounting / Senior Finance (Pak Dirangga ID 106/107 & Accounting) untuk approval pembayaran Lunas / DP
         $can_senior_finance = (
             isAdmin() ||
             in_array($myId, [106, 107], true) ||
             stripos($my_jabatan, 'Head of Accounting') !== false ||
             stripos($my_jabatan, 'Senior Finance') !== false ||
             stripos($my_jabatan, 'Senior Accounting') !== false ||
+            stripos($my_jabatan, 'Accounting') !== false ||
             stripos($my_jabatan, 'Finance') !== false ||
             (function_exists('isAccountingUser') && isAccountingUser())
         );
@@ -1074,6 +1075,8 @@ class Po_system extends CI_Controller
         $page_data['can_update_inden']           = ($ctx['can_cro'] || $ctx['can_gm'] || $can_gudang || $ctx['can_acc'] || $ctx['can_admin_visilab'] || $ctx['can_mgr_visilab']);
         $page_data['is_payment_pending_finance'] = Md_po_system::isPaymentProofPendingFinance($po);
         $page_data['is_payment_approved']        = Md_po_system::isPaymentProofApproved($po);
+        $page_data['payment_approval_jenis']     = Md_po_system::getPaymentApprovalJenis($po);
+        $page_data['payment_approval_label']     = Md_po_system::getPaymentApprovalLabel($po);
 
         $isRejected         = ($po->status === 'ditolak' || strtolower(trim((string)($po->gm_status ?? ''))) === 'ditolak');
         $curRelStatus       = !empty($po->release_wh_status) ? $po->release_wh_status : 'belum_release';
@@ -2484,12 +2487,12 @@ class Po_system extends CI_Controller
         $noPoLabel    = $po_updated->no_po ?: $po_updated->kode_masuk;
         $namaCust     = !empty($po_updated->nama_customer) ? $po_updated->nama_customer : ($po_updated->master_nama_customer ?? '-');
 
-        // Notifikasi in-app Office ke Pak Dirangga / Senior Finance (ID 106, 107)
+        // Notifikasi in-app Office ke Team Accounting / Senior Finance (Pak Dirangga 106/107 & Staff Accounting 777)
         $this->md_po_system->sendInAppNotif(
-            [106, 107],
+            [106, 107, 777],
             $id_po,
             $id_encrypted,
-            "[APPROVAL BUKTI BAYAR] {$nama_user} mengupload bukti pembayaran PO {$noPoLabel} ({$namaCust}). Mohon Pak Dirangga / Senior Finance verifikasi dana sudah masuk ke perusahaan.",
+            "[APPROVAL BAYAR LUNAS/DP] {$nama_user} mengupload bukti pembayaran PO {$noPoLabel} ({$namaCust}). Mohon Team Accounting / Finance verifikasi status Lunas atau DP.",
             $myId
         );
 
@@ -2511,8 +2514,8 @@ class Po_system extends CI_Controller
     }
 
     /**
-     * Approval Bukti Pembayaran oleh Senior Finance / Pak Dirangga (ID 106/107)
-     * Memastikan pembayaran benar-benar sudah masuk ke rekening perusahaan.
+     * Approval Pembayaran (LUNAS / DP / DITOLAK) oleh Team Accounting / Senior Finance (Pak Dirangga & Tim Accounting)
+     * Dapat dilakukan setelah bukti bayar diupload maupun langsung setelah cek mutasi rekening perusahaan.
      */
     public function verifikasi_bukti_bayar_finance()
     {
@@ -2526,33 +2529,66 @@ class Po_system extends CI_Controller
         }
 
         $ctx       = $this->_getCurrentUserContext();
-        $nama_user = $ctx['nama'] ?: 'Senior Finance';
+        $nama_user = $ctx['nama'] ?: 'Team Accounting';
         $myId      = $ctx['id'];
 
         if (!$ctx['can_senior_finance']) {
-            $this->session->set_flashdata('error', 'Hanya Senior Finance (Pak Dirangga) / Finance atau Administrator yang berhak melakukan approval bukti pembayaran!');
+            $this->session->set_flashdata('error', 'Hanya Team Accounting / Senior Finance (Pak Dirangga) atau Administrator yang berhak melakukan approval pembayaran Lunas/DP!');
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }
 
-        if (empty($po->doc_cro_bukti_bayar)) {
-            $this->session->set_flashdata('error', 'Belum ada bukti pembayaran yang diupload pada PO ini.');
+        if ($po->status === 'ditolak' || strtolower(trim((string)($po->gm_status ?? ''))) === 'ditolak') {
+            $this->session->set_flashdata('error', 'PO yang berstatus DITOLAK tidak dapat dilakukan approval pembayaran.');
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }
 
-        $keputusan = trim((string)$this->input->post('finance_bayar_status'));
-        if (!in_array($keputusan, ['disetujui', 'ditolak'], true)) {
-            $this->session->set_flashdata('error', 'Keputusan verifikasi pembayaran tidak valid.');
+        $rawKeputusan = strtolower(trim((string)$this->input->post('finance_bayar_status')));
+        $rawJenis     = strtolower(trim((string)$this->input->post('finance_bayar_jenis')));
+        if (!in_array($rawKeputusan, ['lunas', 'dp', 'disetujui', 'ditolak'], true)) {
+            $this->session->set_flashdata('error', 'Keputusan approval pembayaran (Lunas / DP / Ditolak) tidak valid.');
             redirect('po_system/detail/' . $id_encrypted);
             return;
+        }
+
+        if ($rawKeputusan === 'lunas' || $rawKeputusan === 'dp') {
+            $keputusan  = 'disetujui';
+            $jenisBayar = $rawKeputusan;
+        } elseif ($rawKeputusan === 'disetujui') {
+            $keputusan  = 'disetujui';
+            $jenisBayar = in_array($rawJenis, ['lunas', 'dp'], true) ? $rawJenis : 'lunas';
+        } else {
+            $keputusan  = 'ditolak';
+            $jenisBayar = null;
         }
 
         $catatan = trim((string)$this->input->post('finance_bayar_catatan'));
         if ($keputusan === 'ditolak' && $catatan === '') {
-            $this->session->set_flashdata('error', 'Alasan penolakan / catatan ketidaksesuaian bukti pembayaran wajib diisi!');
+            $this->session->set_flashdata('error', 'Alasan penolakan / catatan ketidaksesuaian pembayaran wajib diisi!');
             redirect('po_system/detail/' . $id_encrypted);
             return;
+        }
+
+        // Parse nominal masuk (opsional; jika LUNAS dan kosong otomatis diisi total PO)
+        $rawNominal = trim((string)$this->input->post('finance_bayar_nominal'));
+        $nominalNum = null;
+        if ($keputusan === 'disetujui') {
+            if ($rawNominal !== '') {
+                $cleanNom = preg_replace('/[^0-9,\.]/', '', $rawNominal);
+                // Format Indonesia: titik sebagai pemisah ribuan, koma sebagai desimal
+                $cleanNom = str_replace('.', '', $cleanNom);
+                $cleanNom = str_replace(',', '.', $cleanNom);
+                if (is_numeric($cleanNom) && (float)$cleanNom > 0) {
+                    $nominalNum = round((float)$cleanNom, 2);
+                }
+            }
+            if ($nominalNum === null && $jenisBayar === 'lunas') {
+                $totPo = (float)($po->nominal_total_akhir ?: ($po->nominal_po ?: 0));
+                if ($totPo > 0) {
+                    $nominalNum = round($totPo, 2);
+                }
+            }
         }
 
         $nowDt           = date('Y-m-d H:i:s');
@@ -2560,9 +2596,13 @@ class Po_system extends CI_Controller
         $is_visilab_flow = !empty($po->is_proses_visilab);
         $is_visilab_jasa = ($is_visilab_flow && ($po->visilab_jenis ?? '') === 'jasa');
         $sisa_inden      = $this->md_po_system->countIndentItems($id_po);
+        $jenisLabel      = $jenisBayar === 'dp' ? 'DP' : ($jenisBayar === 'lunas' ? 'LUNAS' : 'DANA MASUK');
+        $nominalTxt      = ($nominalNum !== null && $nominalNum > 0) ? ('Rp ' . number_format($nominalNum, 0, ',', '.')) : '';
 
         $data_update = [
             'finance_bayar_status'  => $keputusan,
+            'finance_bayar_jenis'   => $jenisBayar,
+            'finance_bayar_nominal' => $nominalNum,
             'finance_bayar_user_id' => $myId,
             'finance_bayar_date'    => $nowDt,
             'finance_bayar_catatan' => $catatan !== '' ? $catatan : null,
@@ -2582,13 +2622,14 @@ class Po_system extends CI_Controller
         $this->md_po_system->syncIndentItemsToPoPending($id_po);
 
         if ($keputusan === 'disetujui') {
+            $nomPart = $nominalTxt !== '' ? " ({$nominalTxt})" : '';
             $logMsg = $is_gm_acc
-                ? "Approval Pembayaran Finance oleh {$nama_user} (DANA MASUK & SESUAI) — Status PO berubah menjadi: PO dapat di proses seluruhnya ({$status_proses_baru})"
-                : "Approval Pembayaran Finance oleh {$nama_user} (DANA MASUK & SESUAI) — Pembayaran telah diterima perusahaan";
+                ? "Approval Pembayaran Accounting oleh {$nama_user} ({$jenisLabel}{$nomPart}) — Status PO berubah menjadi: PO dapat di proses seluruhnya ({$status_proses_baru})"
+                : "Approval Pembayaran Accounting oleh {$nama_user} ({$jenisLabel}{$nomPart}) — Pembayaran telah diterima perusahaan";
         } else {
-            $logMsg = "Verifikasi Pembayaran Finance oleh {$nama_user} (DITOLAK / BELUM MASUK)";
+            $logMsg = "Verifikasi Pembayaran Accounting oleh {$nama_user} (DITOLAK / BELUM MASUK)";
         }
-        if ($catatan !== '') $logMsg .= " | Catatan Finance: " . $catatan;
+        if ($catatan !== '') $logMsg .= " | Catatan Accounting: " . $catatan;
         $this->md_po_system->addLog($id_po, $po->status, $po->status, $logMsg, $myId, $nama_user);
 
         $po_updated   = $this->md_po_system->getPoById($id_po);
@@ -2618,11 +2659,12 @@ class Po_system extends CI_Controller
 
         if (!empty($notifIds)) {
             if ($keputusan === 'disetujui') {
+                $nomPart  = $nominalTxt !== '' ? " sebesar {$nominalTxt}" : '';
                 $notifMsg = $is_gm_acc
-                    ? "[DANA MASUK - APPROVED FINANCE] Pembayaran PO {$noPoLabel} ({$namaCust}) disetujui {$nama_user}. PO dapat diproses seluruhnya."
-                    : "[DANA MASUK - APPROVED FINANCE] Pembayaran PO {$noPoLabel} ({$namaCust}) telah diterima & disetujui {$nama_user}. Silakan lanjut Update Invoice & Faktur Pajak.";
+                    ? "[PEMBAYARAN {$jenisLabel} - APPROVED ACCOUNTING] Pembayaran PO {$noPoLabel} ({$namaCust}) disetujui {$jenisLabel}{$nomPart} oleh {$nama_user}. PO dapat diproses seluruhnya."
+                    : "[PEMBAYARAN {$jenisLabel} - APPROVED ACCOUNTING] Pembayaran PO {$noPoLabel} ({$namaCust}) dikonfirmasi {$jenisLabel}{$nomPart} oleh {$nama_user}. Silakan lanjut proses PO.";
             } else {
-                $notifMsg = "[BUKTI BAYAR DITOLAK FINANCE] Bukti bayar PO {$noPoLabel} ({$namaCust}) ditolak {$nama_user}: {$catatan}";
+                $notifMsg = "[PEMBAYARAN DITOLAK ACCOUNTING] Pembayaran PO {$noPoLabel} ({$namaCust}) ditolak {$nama_user}: {$catatan}";
             }
             $this->md_po_system->sendInAppNotif($notifIds, $id_po, $id_encrypted, $notifMsg, $myId);
         }
@@ -2632,6 +2674,8 @@ class Po_system extends CI_Controller
             'stage'                 => 'finance_bayar',
             'action_by'             => $nama_user,
             'action_status'         => $keputusan,
+            'finance_bayar_jenis'   => $jenisBayar,
+            'finance_bayar_nominal' => $nominalNum,
             'finance_bayar_catatan' => $catatan,
             'bukti_bayar_link'      => $po_updated->doc_cro_bukti_bayar,
             'sisa_inden'            => $sisa_inden,
@@ -2642,8 +2686,8 @@ class Po_system extends CI_Controller
         $this->session->set_flashdata(
             'success',
             $keputusan === 'disetujui'
-                ? 'Approval Pembayaran berhasil disimpan! Dana terkonfirmasi masuk ke perusahaan dan notifikasi telah dikirim.'
-                : 'Penolakan Bukti Pembayaran berhasil dicatat dan notifikasi telah dikirim ke tim terkait.'
+                ? "Approval Pembayaran ({$jenisLabel}) berhasil disimpan! Status pembayaran tampil di sistem Office dan notifikasi telah dikirim."
+                : 'Penolakan Pembayaran berhasil dicatat dan notifikasi telah dikirim ke tim terkait.'
         );
         redirect('po_system/detail/' . $id_encrypted);
     }

@@ -694,9 +694,22 @@ $makeUrl = function($newStatus = null, $newProses = null, $newSales = null, $new
                                                     <i class="fas fa-flask mr-1"></i>Visilab
                                                 </span>
                                             <?php endif; ?>
-                                            <?php if (strtolower(trim((string)($row->finance_bayar_status ?? ''))) === 'menunggu_approval'): ?>
-                                                <span class="badge badge-warning text-dark mt-1 d-inline-block" style="font-size:10px; padding:2px 6px;" title="Bukti bayar menunggu approval Senior Finance (Pak Dirangga)">
-                                                    <i class="fas fa-hourglass-half mr-1"></i>Cek Finance
+                                            <?php
+                                                $rowFinSt   = strtolower(trim((string)($row->finance_bayar_status ?? '')));
+                                                $rowPayOk   = Md_po_system::isPaymentProofApproved($row);
+                                                $rowPayJns  = Md_po_system::getPaymentApprovalJenis($row);
+                                                $rowPayLbl  = Md_po_system::getPaymentApprovalLabel($row);
+                                                $rowPayNom  = !empty($row->finance_bayar_nominal) ? (float)$row->finance_bayar_nominal : 0.0;
+                                                $rowPayBy   = !empty($row->nama_finance_bayar) ? (' oleh ' . $row->nama_finance_bayar) : '';
+                                                $rowPayDt   = !empty($row->finance_bayar_date) ? (' (' . date('d/m/y H:i', strtotime($row->finance_bayar_date)) . ')') : '';
+                                            ?>
+                                            <?php if ($rowFinSt === 'menunggu_approval'): ?>
+                                                <span class="badge badge-warning text-dark mt-1 d-inline-block" style="font-size:10px; padding:2px 6px;" title="Bukti bayar menunggu approval Lunas/DP Team Accounting">
+                                                    <i class="fas fa-hourglass-half mr-1"></i>Cek Accounting
+                                                </span>
+                                            <?php elseif ($rowFinSt === 'ditolak'): ?>
+                                                <span class="badge badge-danger mt-1 d-inline-block" style="font-size:10px; padding:2px 6px;" title="Pembayaran ditolak<?= htmlspecialchars($rowPayBy . $rowPayDt) ?>">
+                                                    <i class="fas fa-times-circle mr-1"></i>Bayar Ditolak
                                                 </span>
                                             <?php endif; ?>
                                         </td>
@@ -743,6 +756,16 @@ $makeUrl = function($newStatus = null, $newProses = null, $newSales = null, $new
                                             <small class="text-muted d-block">
                                                 <?= htmlspecialchars($row->sistem_pembayaran ?: 'Cash') ?> &bull; <?= htmlspecialchars($row->sistem_perpajakan ?: 'PPN') ?>
                                             </small>
+                                            <?php if ($rowPayOk): ?>
+                                                <?php
+                                                    $payBadgeCls = ($rowPayJns === 'dp') ? 'badge-primary' : 'badge-success';
+                                                    $payNomShort = ($rowPayJns === 'dp' && $rowPayNom > 0) ? (' Rp ' . number_format($rowPayNom, 0, ',', '.')) : '';
+                                                    $payTitleTxt = 'Approved ' . $rowPayLbl . ($rowPayNom > 0 ? ' (Rp ' . number_format($rowPayNom, 0, ',', '.') . ')' : '') . $rowPayBy . $rowPayDt;
+                                                ?>
+                                                <span class="badge <?= $payBadgeCls ?> font-weight-bold mt-1 d-inline-block" style="font-size: 10px; padding: 2px 6px;" title="<?= htmlspecialchars($payTitleTxt) ?>">
+                                                    <i class="fas fa-check-double mr-1"></i><?= htmlspecialchars($rowPayLbl . $payNomShort) ?>
+                                                </span>
+                                            <?php endif; ?>
                                             <?php if (stripos((string)($row->dokumen_dilampirkan ?? ''), 'Syarat Pembayaran') !== false): ?>
                                                 <span class="badge badge-warning text-dark font-weight-bold mt-1 d-inline-block" style="font-size: 10px; padding: 2px 6px;">
                                                     <i class="fas fa-file-invoice-dollar mr-1"></i>Faktur Syarat Bayar

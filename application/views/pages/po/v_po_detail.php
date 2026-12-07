@@ -427,17 +427,54 @@
                     </span>
                 <?php endif; ?>
             </div>
-            <?php if (!empty($is_payment_pending_finance)): ?>
+            <?php
+                $isRejectedPo  = ($po->status === 'ditolak' || strtolower(trim((string)($po->gm_status ?? ''))) === 'ditolak');
+                $payJenisCur   = $payment_approval_jenis ?? Md_po_system::getPaymentApprovalJenis($po);
+                $payLabelCur   = $payment_approval_label ?? Md_po_system::getPaymentApprovalLabel($po);
+                $payNominalCur = !empty($po->finance_bayar_nominal) ? (float)$po->finance_bayar_nominal : 0.0;
+                $poTotalCur    = (float)($po->nominal_total_akhir ?: ($po->nominal_po ?: 0));
+                $paySisaCur    = ($payJenisCur === 'dp' && $payNominalCur > 0 && $poTotalCur > $payNominalCur) ? ($poTotalCur - $payNominalCur) : 0.0;
+            ?>
+            <?php if (!empty($is_payment_approved)): ?>
+                <?php
+                    $isDpApproved = ($payJenisCur === 'dp');
+                    $payBanBg     = $isDpApproved ? '#eff6ff' : '#f0fdf4';
+                    $payBanBdr    = $isDpApproved ? '#2563eb' : '#16a34a';
+                    $payBanTxt    = $isDpApproved ? '#1e40af' : '#166534';
+                ?>
+                <div class="mt-2 pt-2 d-flex flex-wrap justify-content-between align-items-center" style="border-top: 1px dashed <?= $payBanBdr ?>; gap: 10px; font-size: 0.86rem; background: <?= $payBanBg ?>; padding: 10px 12px; border-radius: 8px; color: <?= $payBanTxt ?>;">
+                    <div>
+                        <i class="fas fa-check-double mr-1"></i>
+                        <b>APPROVAL PEMBAYARAN ACCOUNTING — <?= htmlspecialchars($payLabelCur) ?>:</b>
+                        <?php if ($payNominalCur > 0): ?>
+                            Dana masuk <b><?= $fmtRp($payNominalCur) ?></b><?= $paySisaCur > 0 ? ' (Sisa pelunasan: <b>' . $fmtRp($paySisaCur) . '</b>)' : '' ?>.
+                        <?php else: ?>
+                            Pembayaran telah dikonfirmasi masuk ke rekening perusahaan.
+                        <?php endif; ?>
+                        <?php if (!empty($po->nama_finance_bayar)): ?>
+                            Disetujui oleh <b><?= htmlspecialchars($po->nama_finance_bayar) ?></b><?= !empty($po->finance_bayar_date) ? ' (' . date('d/m/y H:i', strtotime($po->finance_bayar_date)) . ')' : '' ?>.
+                        <?php endif; ?>
+                        <?php if (!empty($po->finance_bayar_catatan)): ?>
+                            <span class="font-italic">"<?= htmlspecialchars($po->finance_bayar_catatan) ?>"</span>
+                        <?php endif; ?>
+                    </div>
+                    <?php if (!empty($can_senior_finance) && !$isRejectedPo): ?>
+                        <button type="button" class="btn btn-sm <?= $isDpApproved ? 'btn-success' : 'btn-outline-success' ?> font-weight-bold shadow-sm" data-toggle="modal" data-target="#modalFinanceBayar">
+                            <i class="fas fa-check-double mr-1"></i> <?= $isDpApproved ? 'Update ke LUNAS / Edit Approval' : 'Edit Approval Pembayaran' ?>
+                        </button>
+                    <?php endif; ?>
+                </div>
+            <?php elseif (!empty($is_payment_pending_finance)): ?>
                 <div class="mt-2 pt-2 d-flex flex-wrap justify-content-between align-items-center" style="border-top: 1px dashed #d97706; gap: 10px; font-size: 0.86rem; background: #fffbeb; padding: 10px 12px; border-radius: 8px; color: #92400e;">
                     <div>
                         <i class="fas fa-hourglass-half mr-1"></i>
-                        <b>MENUNGGU APPROVAL FINANCE (PAK DIRANGGA):</b> Bukti pembayaran telah diupload oleh <b><?= htmlspecialchars($po->nama_bukti_bayar ?? 'Staf') ?></b>.
-                        Menunggu konfirmasi Senior Finance bahwa dana benar-benar sudah masuk ke rekening perusahaan.
+                        <b>MENUNGGU APPROVAL PEMBAYARAN ACCOUNTING (LUNAS / DP):</b> Bukti pembayaran telah diupload oleh <b><?= htmlspecialchars($po->nama_bukti_bayar ?? 'Staf') ?></b>.
+                        Menunggu konfirmasi Team Accounting / Senior Finance (Pak Dirangga) apakah dana sudah masuk (Lunas atau DP).
                         <a href="<?= htmlspecialchars($po->doc_cro_bukti_bayar) ?>" target="_blank" class="ml-2 font-weight-bold text-primary"><i class="fas fa-external-link-alt mr-1"></i>Lihat Bukti Bayar</a>
                     </div>
                     <?php if (!empty($can_senior_finance)): ?>
                         <button type="button" class="btn btn-sm btn-success font-weight-bold shadow-sm" data-toggle="modal" data-target="#modalFinanceBayar">
-                            <i class="fas fa-check-double mr-1"></i> Approve / Verifikasi Pembayaran (Finance)
+                            <i class="fas fa-check-double mr-1"></i> Approve Pembayaran (Lunas / DP)
                         </button>
                     <?php endif; ?>
                 </div>
@@ -445,27 +482,52 @@
                 <div class="mt-2 pt-2 d-flex flex-wrap justify-content-between align-items-center" style="border-top: 1px dashed #dc2626; gap: 10px; font-size: 0.86rem; background: #fef2f2; padding: 10px 12px; border-radius: 8px; color: #991b1b;">
                     <div>
                         <i class="fas fa-times-circle mr-1"></i>
-                        <b>BUKTI PEMBAYARAN DITOLAK FINANCE (<?= htmlspecialchars($po->nama_finance_bayar ?? 'Pak Dirangga') ?>):</b>
+                        <b>PEMBAYARAN DITOLAK ACCOUNTING (<?= htmlspecialchars($po->nama_finance_bayar ?? 'Team Accounting') ?>):</b>
                         "<?= htmlspecialchars($po->finance_bayar_catatan ?: 'Pembayaran belum sesuai / belum masuk') ?>"
                     </div>
-                    <?php if (!empty($can_upload_bukti_bayar)): ?>
-                        <button type="button" class="btn btn-sm btn-danger font-weight-bold shadow-sm" data-toggle="modal" data-target="#modalBuktiBayar">
-                            <i class="fas fa-upload mr-1"></i> Upload Ulang Bukti Bayar
-                        </button>
-                    <?php endif; ?>
+                    <div class="d-flex flex-wrap" style="gap: 6px;">
+                        <?php if (!empty($can_upload_bukti_bayar)): ?>
+                            <button type="button" class="btn btn-sm btn-danger font-weight-bold shadow-sm" data-toggle="modal" data-target="#modalBuktiBayar">
+                                <i class="fas fa-upload mr-1"></i> Upload Ulang Bukti Bayar
+                            </button>
+                        <?php endif; ?>
+                        <?php if (!empty($can_senior_finance) && !$isRejectedPo): ?>
+                            <button type="button" class="btn btn-sm btn-outline-success font-weight-bold shadow-sm" data-toggle="modal" data-target="#modalFinanceBayar">
+                                <i class="fas fa-check-double mr-1"></i> Approve Lunas / DP
+                            </button>
+                        <?php endif; ?>
+                    </div>
                 </div>
             <?php elseif (!empty($is_waiting_payment)): ?>
                 <div class="mt-2 pt-2 d-flex flex-wrap justify-content-between align-items-center" style="border-top: 1px dashed <?= $infoBorder ?>; gap: 10px; font-size: 0.86rem;">
                     <div>
                         <i class="fas fa-money-check-alt mr-1"></i>
                         PO dengan sistem pembayaran <b><?= htmlspecialchars($po->sistem_pembayaran ?: 'DP / Cash') ?></b> telah disetujui <?= htmlspecialchars($finalApproverShort) ?>.
-                        Status saat ini: <b>PO dapat di Proses setelah pembayaran</b> (upload bukti bayar &amp; approval Finance Pak Dirangga).
+                        Status saat ini: <b>PO dapat di Proses setelah pembayaran</b> (Menunggu Approval Pembayaran Lunas/DP oleh Team Accounting).
                     </div>
-                    <?php if (!empty($can_upload_bukti_bayar)): ?>
-                        <button type="button" class="btn btn-sm btn-warning text-dark font-weight-bold shadow-sm" data-toggle="modal" data-target="#modalBuktiBayar">
-                            <i class="fas fa-receipt mr-1"></i> Input Bukti Pembayaran
-                        </button>
-                    <?php endif; ?>
+                    <div class="d-flex flex-wrap" style="gap: 6px;">
+                        <?php if (!empty($can_senior_finance) && !$isRejectedPo): ?>
+                            <button type="button" class="btn btn-sm btn-success font-weight-bold shadow-sm" data-toggle="modal" data-target="#modalFinanceBayar">
+                                <i class="fas fa-check-double mr-1"></i> Approve Pembayaran (Lunas / DP)
+                            </button>
+                        <?php endif; ?>
+                        <?php if (!empty($can_upload_bukti_bayar)): ?>
+                            <button type="button" class="btn btn-sm btn-warning text-dark font-weight-bold shadow-sm" data-toggle="modal" data-target="#modalBuktiBayar">
+                                <i class="fas fa-receipt mr-1"></i> Input Bukti Pembayaran
+                            </button>
+                        <?php endif; ?>
+                    </div>
+                </div>
+            <?php elseif (!empty($po->doc_visilab_pi) && !empty($can_senior_finance) && !$isRejectedPo): ?>
+                <div class="mt-2 pt-2 d-flex flex-wrap justify-content-between align-items-center" style="border-top: 1px dashed #7c3aed; gap: 10px; font-size: 0.86rem; background: #faf5ff; padding: 10px 12px; border-radius: 8px; color: #5b21b6;">
+                    <div>
+                        <i class="fas fa-file-invoice-dollar mr-1"></i>
+                        <b>PROFORMA INVOICE (PI) SUDAH TERBIT — MENUNGGU APPROVAL PEMBAYARAN ACCOUNTING:</b>
+                        Jika pembayaran customer (Lunas / DP) sudah masuk ke rekening perusahaan, Team Accounting dapat langsung klik tombol Approval di samping.
+                    </div>
+                    <button type="button" class="btn btn-sm btn-success font-weight-bold shadow-sm" data-toggle="modal" data-target="#modalFinanceBayar">
+                        <i class="fas fa-check-double mr-1"></i> Approve Pembayaran (Lunas / DP)
+                    </button>
                 </div>
             <?php elseif ($sp === 'HOLD PENDING' || ($po->cro_status ?? '') === 'hold_pending'): ?>
                 <div class="mt-2 pt-2 d-flex flex-wrap justify-content-between align-items-center" style="border-top: 1px dashed <?= $infoBorder ?>; gap: 10px; font-size: 0.86rem;">
@@ -1283,16 +1345,19 @@
                             </div>
                         </div>
                         <div class="col-md-3 col-6 mb-2">
-                            <span class="text-label">Verifikasi Dana Finance</span>
+                            <span class="text-label">Approval Pembayaran (Accounting)</span>
                             <div class="text-value" style="font-size: 0.85rem;">
                                 <?php if ($vDanaOk): ?>
-                                    <span class="badge badge-success"><i class="fas fa-check-double mr-1"></i>Dana Masuk (Approved)</span>
+                                    <?php $vPayJenis = $payment_approval_jenis ?? Md_po_system::getPaymentApprovalJenis($po); ?>
+                                    <span class="badge <?= $vPayJenis === 'dp' ? 'badge-primary' : 'badge-success' ?>">
+                                        <i class="fas fa-check-double mr-1"></i><?= htmlspecialchars($payment_approval_label ?? Md_po_system::getPaymentApprovalLabel($po)) ?><?= !empty($po->finance_bayar_nominal) ? ' (' . $fmtRp($po->finance_bayar_nominal) . ')' : '' ?>
+                                    </span>
                                 <?php elseif (!empty($is_payment_pending_finance)): ?>
-                                    <span class="badge badge-warning text-dark"><i class="fas fa-clock mr-1"></i>Tunggu Pak Dirangga</span>
+                                    <span class="badge badge-warning text-dark"><i class="fas fa-clock mr-1"></i>Menunggu Accounting</span>
                                 <?php elseif ($vFinSt === 'ditolak'): ?>
-                                    <span class="badge badge-danger"><i class="fas fa-times mr-1"></i>Ditolak Finance</span>
+                                    <span class="badge badge-danger"><i class="fas fa-times mr-1"></i>Ditolak Accounting</span>
                                 <?php else: ?>
-                                    <span class="text-muted"><?= ($po->sistem_pembayaran === 'Tempo' && $vCustTipe === 'rsud') ? 'Tempo RSUD' : 'Belum Upload Bayar' ?></span>
+                                    <span class="text-muted"><?= ($po->sistem_pembayaran === 'Tempo' && $vCustTipe === 'rsud') ? 'Tempo RSUD' : 'Belum Di-approve' ?></span>
                                 <?php endif; ?>
                             </div>
                         </div>
@@ -1643,9 +1708,9 @@
                                                 <i class="fas fa-receipt mr-1"></i> <?= !empty($po->doc_cro_bukti_bayar) ? 'Update Bukti Bayar' : 'Upload Bukti Bayar' ?>
                                             </button>
                                         <?php endif; ?>
-                                        <?php if (!empty($can_senior_finance) && !empty($po->doc_cro_bukti_bayar)): ?>
+                                        <?php if (!empty($can_senior_finance)): ?>
                                             <button type="button" class="btn btn-xs btn-success font-weight-bold ml-1" data-toggle="modal" data-target="#modalFinanceBayar">
-                                                <i class="fas fa-check-double mr-1"></i> Approval Finance
+                                                <i class="fas fa-check-double mr-1"></i> Approval Lunas / DP
                                             </button>
                                         <?php endif; ?>
                                     </div>
@@ -1960,11 +2025,11 @@
                             <div class="d-flex justify-content-between align-items-center mb-2">
                                 <span class="font-weight-bold text-dark"><i class="fas fa-laptop-code mr-1 text-primary"></i> CRO &amp; Pembayaran</span>
                                 <?php if (!empty($is_payment_approved)): ?>
-                                    <span class="badge badge-success"><i class="fas fa-check-double"></i> Dana OK</span>
+                                    <span class="badge <?= ($payJenisCur === 'dp') ? 'badge-primary' : 'badge-success' ?>"><i class="fas fa-check-double"></i> <?= htmlspecialchars($payLabelCur) ?></span>
                                 <?php elseif (!empty($is_payment_pending_finance)): ?>
-                                    <span class="badge badge-warning text-dark"><i class="fas fa-hourglass-half"></i> Cek Finance</span>
+                                    <span class="badge badge-warning text-dark"><i class="fas fa-hourglass-half"></i> Cek Accounting</span>
                                 <?php elseif (strtolower(trim((string)($po->finance_bayar_status ?? ''))) === 'ditolak'): ?>
-                                    <span class="badge badge-danger"><i class="fas fa-times"></i> Ditolak Fin</span>
+                                    <span class="badge badge-danger"><i class="fas fa-times"></i> Ditolak Acc</span>
                                 <?php elseif (!empty($is_waiting_payment)): ?>
                                     <span class="badge badge-warning text-dark"><i class="fas fa-clock"></i> Tunggu Bayar</span>
                                 <?php elseif (!empty($po->doc_cro_digital_delivery)): ?>
@@ -1975,7 +2040,7 @@
                             </div>
                             <div style="font-size: 0.8rem;" class="mb-3">
                                 <div class="mb-2 pb-2 border-bottom">
-                                    <div><b>Bukti Pembayaran (Cash/DP):</b></div>
+                                    <div><b>Status &amp; Bukti Pembayaran (Lunas / DP):</b></div>
                                     <div class="mt-1">
                                         <?php if (!empty($po->doc_cro_bukti_bayar)): ?>
                                             <a href="<?= htmlspecialchars($po->doc_cro_bukti_bayar) ?>" target="_blank" class="btn btn-xs <?= !empty($is_payment_approved) ? 'btn-success' : 'btn-warning text-dark' ?> font-weight-bold">
@@ -1989,20 +2054,36 @@
                                             <?php if (!empty($po->cro_bukti_bayar_catatan)): ?>
                                                 <small class="d-block text-muted font-italic">"<?= htmlspecialchars($po->cro_bukti_bayar_catatan) ?>"</small>
                                             <?php endif; ?>
-                                            <div class="mt-1">
-                                                <?php if (!empty($is_payment_pending_finance)): ?>
-                                                    <span class="badge badge-warning text-dark">⏳ Menunggu Approval Pak Dirangga</span>
-                                                <?php elseif (!empty($is_payment_approved)): ?>
-                                                    <span class="badge badge-success">✓ Approved Finance<?= !empty($po->nama_finance_bayar) ? ' (' . htmlspecialchars($po->nama_finance_bayar) . ')' : '' ?></span>
-                                                <?php elseif (strtolower(trim((string)($po->finance_bayar_status ?? ''))) === 'ditolak'): ?>
-                                                    <span class="badge badge-danger">✕ Ditolak Finance: <?= htmlspecialchars($po->finance_bayar_catatan ?: '-') ?></span>
-                                                <?php endif; ?>
-                                            </div>
+                                        <?php elseif (!empty($is_payment_approved)): ?>
+                                            <small class="text-muted d-block">Dikonfirmasi langsung via mutasi Accounting</small>
                                         <?php elseif (!empty($requires_payment)): ?>
-                                            <span class="badge badge-warning text-dark">Belum Diupload</span>
+                                            <span class="badge badge-warning text-dark">Belum Dibayar / Belum Upload</span>
                                         <?php else: ?>
                                             <span class="text-muted">- (<?= htmlspecialchars($po->sistem_pembayaran ?: 'Non-DP') ?>)</span>
                                         <?php endif; ?>
+
+                                        <div class="mt-1">
+                                            <?php if (!empty($is_payment_pending_finance)): ?>
+                                                <span class="badge badge-warning text-dark">⏳ Menunggu Approval Accounting</span>
+                                            <?php elseif (!empty($is_payment_approved)): ?>
+                                                <span class="badge <?= ($payJenisCur === 'dp') ? 'badge-primary' : 'badge-success' ?>">
+                                                    ✓ <?= htmlspecialchars($payLabelCur) ?><?= $payNominalCur > 0 ? ' • ' . $fmtRp($payNominalCur) : '' ?>
+                                                </span>
+                                                <?php if ($paySisaCur > 0): ?>
+                                                    <small class="d-block text-danger font-weight-bold mt-1">Sisa Pelunasan: <?= $fmtRp($paySisaCur) ?></small>
+                                                <?php endif; ?>
+                                                <?php if (!empty($po->nama_finance_bayar)): ?>
+                                                    <small class="d-block text-muted">
+                                                        Approved: <?= htmlspecialchars($po->nama_finance_bayar) ?><?= !empty($po->finance_bayar_date) ? ' (' . date('d/m/y H:i', strtotime($po->finance_bayar_date)) . ')' : '' ?>
+                                                    </small>
+                                                <?php endif; ?>
+                                                <?php if (!empty($po->finance_bayar_catatan)): ?>
+                                                    <small class="d-block text-muted font-italic">"<?= htmlspecialchars($po->finance_bayar_catatan) ?>"</small>
+                                                <?php endif; ?>
+                                            <?php elseif (strtolower(trim((string)($po->finance_bayar_status ?? ''))) === 'ditolak'): ?>
+                                                <span class="badge badge-danger">✕ Ditolak Accounting: <?= htmlspecialchars($po->finance_bayar_catatan ?: '-') ?></span>
+                                            <?php endif; ?>
+                                        </div>
                                     </div>
                                 </div>
                                 <div><b>Bukti Pengiriman Digital:</b></div>
@@ -2010,9 +2091,13 @@
                                     <?= !empty($po->doc_cro_digital_delivery) ? '<a href="'.htmlspecialchars($po->doc_cro_digital_delivery).'" target="_blank" class="btn btn-xs btn-info"><i class="fas fa-link mr-1"></i>Lihat Bukti Kirim</a>' : '<span class="text-muted">-</span>' ?>
                                 </div>
                             </div>
-                            <?php if (!empty($can_senior_finance) && !empty($po->doc_cro_bukti_bayar) && !$isRejectedPo): ?>
-                                <button type="button" class="btn btn-xs <?= !empty($is_payment_pending_finance) ? 'btn-success font-weight-bold' : 'btn-outline-success' ?> btn-block mb-1" data-toggle="modal" data-target="#modalFinanceBayar">
-                                    <i class="fas fa-check-double mr-1"></i> <?= !empty($is_payment_pending_finance) ? 'Approve Pembayaran (Finance)' : 'Update Verifikasi Finance' ?>
+                            <?php if (!empty($can_senior_finance) && !$isRejectedPo): ?>
+                                <?php
+                                    $btnAccPayClass = (!empty($is_payment_pending_finance) || !empty($is_waiting_payment) || $payJenisCur === 'dp') ? 'btn-success font-weight-bold' : 'btn-outline-success';
+                                    $btnAccPayLabel = ($payJenisCur === 'dp') ? 'Update ke LUNAS / Edit Approval' : (!empty($is_payment_approved) ? 'Edit Approval Pembayaran' : 'Approve Pembayaran (Lunas / DP)');
+                                ?>
+                                <button type="button" class="btn btn-xs <?= $btnAccPayClass ?> btn-block mb-1" data-toggle="modal" data-target="#modalFinanceBayar">
+                                    <i class="fas fa-check-double mr-1"></i> <?= $btnAccPayLabel ?>
                                 </button>
                             <?php endif; ?>
                             <?php if (!empty($can_upload_bukti_bayar) && !$isRejectedPo): ?>
@@ -2449,7 +2534,15 @@
     </div>
 </div>
 
-<!-- ==================== MODAL APPROVAL BUKTI PEMBAYARAN (SENIOR FINANCE / PAK DIRANGGA) ==================== -->
+<!-- ==================== MODAL APPROVAL PEMBAYARAN LUNAS / DP (TEAM ACCOUNTING / SENIOR FINANCE) ==================== -->
+<?php
+    $curFinStatusModal = strtolower(trim((string)($po->finance_bayar_status ?? '')));
+    $curFinJenisModal  = strtolower(trim((string)($po->finance_bayar_jenis ?? '')));
+    $defaultOptModal   = ($curFinStatusModal === 'ditolak') ? 'ditolak' : (($curFinJenisModal === 'dp') ? 'dp' : 'lunas');
+    $poTotalModal      = (float)($po->nominal_total_akhir ?: ($po->nominal_po ?: 0));
+    $poDpModal         = !empty($po->cicilan_dp_nominal) ? (float)$po->cicilan_dp_nominal : 0.0;
+    $curNomModal       = !empty($po->finance_bayar_nominal) ? (float)$po->finance_bayar_nominal : ($defaultOptModal === 'dp' && $poDpModal > 0 ? $poDpModal : $poTotalModal);
+?>
 <div class="modal fade" id="modalFinanceBayar" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" role="document">
         <div class="modal-content">
@@ -2457,35 +2550,50 @@
                 <input type="hidden" name="id_po" value="<?= $id_encrypt ?>">
                 <div class="modal-header" style="background: #f0fdf4; border-bottom: 1px solid #bbf7d0;">
                     <h5 class="modal-title font-weight-bold text-success">
-                        <i class="fas fa-check-double mr-2"></i>Approval Bukti Pembayaran (Senior Finance)
+                        <i class="fas fa-check-double mr-2"></i>Approval Pembayaran Lunas / DP (Team Accounting)
                     </h5>
                     <button type="button" class="close" data-dismiss="modal">&times;</button>
                 </div>
                 <div class="modal-body">
                     <div class="p-3 mb-3 rounded border bg-light small">
-                        <div><b>No. PO:</b> <?= htmlspecialchars($po->no_po) ?> &bull; <b>Total:</b> <?= $fmtRp($po->nominal_total_akhir ?: $po->nominal_po) ?></div>
-                        <div><b>Sistem Pembayaran:</b> <?= htmlspecialchars($po->sistem_pembayaran ?: '-') ?></div>
+                        <div><b>No. PO:</b> <?= htmlspecialchars($po->no_po) ?> &bull; <b>Total PO:</b> <?= $fmtRp($poTotalModal) ?></div>
+                        <div><b>Sistem Pembayaran:</b> <?= htmlspecialchars($po->sistem_pembayaran ?: '-') ?><?= $poDpModal > 0 ? ' (Rencana DP: ' . $fmtRp($poDpModal) . ')' : '' ?></div>
                         <?php if (!empty($po->doc_cro_bukti_bayar)): ?>
                             <div class="mt-2">
                                 <a href="<?= htmlspecialchars($po->doc_cro_bukti_bayar) ?>" target="_blank" class="btn btn-sm btn-outline-primary font-weight-bold">
                                     <i class="fas fa-external-link-alt mr-1"></i> Buka &amp; Periksa Bukti Pembayaran
                                 </a>
                             </div>
+                        <?php else: ?>
+                            <div class="mt-1 text-muted"><i class="fas fa-info-circle mr-1"></i>Bukti bayar belum diupload CRO/Marketing — Accounting dapat langsung approve berdasarkan mutasi rekening perusahaan.</div>
                         <?php endif; ?>
                         <?php if (!empty($po->cro_bukti_bayar_catatan)): ?>
                             <div class="mt-2 text-muted font-italic">Catatan pengupload: "<?= htmlspecialchars($po->cro_bukti_bayar_catatan) ?>"</div>
                         <?php endif; ?>
                     </div>
                     <div class="form-group">
-                        <label class="font-weight-bold">Keputusan Verifikasi Finance (Pak Dirangga) <span class="text-danger">*</span></label>
-                        <select name="finance_bayar_status" class="form-control" required>
-                            <option value="disetujui" <?= (strtolower($po->finance_bayar_status ?? '') === 'disetujui') ? 'selected' : '' ?>>DISETUJUI — Dana Sudah Masuk ke Perusahaan &amp; Sesuai</option>
-                            <option value="ditolak" <?= (strtolower($po->finance_bayar_status ?? '') === 'ditolak') ? 'selected' : '' ?>>DITOLAK — Dana Belum Masuk / Nominal Tidak Sesuai</option>
+                        <label class="font-weight-bold">Status Approval Pembayaran (Team Accounting) <span class="text-danger">*</span></label>
+                        <select name="finance_bayar_status" id="selectFinanceBayarStatus" class="form-control font-weight-bold" required
+                                data-total-po="<?= number_format($poTotalModal, 0, ',', '.') ?>"
+                                data-dp-po="<?= $poDpModal > 0 ? number_format($poDpModal, 0, ',', '.') : '' ?>">
+                            <option value="lunas" <?= ($defaultOptModal === 'lunas') ? 'selected' : '' ?>>LUNAS — Pembayaran Penuh Sudah Masuk ke Rekening Perusahaan</option>
+                            <option value="dp" <?= ($defaultOptModal === 'dp') ? 'selected' : '' ?>>DP (Uang Muka) — Pembayaran DP Sudah Masuk ke Rekening Perusahaan</option>
+                            <option value="ditolak" <?= ($defaultOptModal === 'ditolak') ? 'selected' : '' ?>>DITOLAK — Dana Belum Masuk / Nominal Tidak Sesuai</option>
                         </select>
                     </div>
+                    <div class="form-group" id="groupFinanceBayarNominal" style="<?= $defaultOptModal === 'ditolak' ? 'display:none;' : '' ?>">
+                        <label class="font-weight-bold">Nominal Dana Masuk (Rp)</label>
+                        <div class="input-group">
+                            <div class="input-group-prepend"><span class="input-group-text font-weight-bold">Rp</span></div>
+                            <input type="text" name="finance_bayar_nominal" id="inputFinanceBayarNominal" class="form-control"
+                                   placeholder="Contoh: 7.853.603"
+                                   value="<?= $curNomModal > 0 ? number_format($curNomModal, 0, ',', '.') : '' ?>">
+                        </div>
+                        <small class="text-muted">Otomatis terisi total PO untuk <b>LUNAS</b>. Untuk <b>DP</b>, isi nominal DP yang diterima agar sisa pelunasan terlihat di sistem.</small>
+                    </div>
                     <div class="form-group mb-0">
-                        <label class="font-weight-bold">Catatan Finance (Wajib jika Ditolak)</label>
-                        <textarea name="finance_bayar_catatan" class="form-control" rows="2" placeholder="Contoh: Dana masuk ke rekening BCA tgl ... sebesar Rp ..."><?= htmlspecialchars($po->finance_bayar_catatan ?? '') ?></textarea>
+                        <label class="font-weight-bold">Catatan Accounting / Finance (Wajib jika Ditolak)</label>
+                        <textarea name="finance_bayar_catatan" class="form-control" rows="2" placeholder="Contoh: Masuk BCA tgl ... (Lunas / DP 50%)"><?= htmlspecialchars($po->finance_bayar_catatan ?? '') ?></textarea>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -2498,6 +2606,26 @@
         </div>
     </div>
 </div>
+<script>
+(function(){
+    var sel = document.getElementById('selectFinanceBayarStatus');
+    var grp = document.getElementById('groupFinanceBayarNominal');
+    var inp = document.getElementById('inputFinanceBayarNominal');
+    if (!sel || !grp || !inp) return;
+    sel.addEventListener('change', function(){
+        if (this.value === 'ditolak') {
+            grp.style.display = 'none';
+        } else {
+            grp.style.display = '';
+            if (this.value === 'lunas' && this.dataset.totalPo) {
+                inp.value = this.dataset.totalPo;
+            } else if (this.value === 'dp' && this.dataset.dpPo) {
+                inp.value = this.dataset.dpPo;
+            }
+        }
+    });
+})();
+</script>
 
 <!-- ==================== MODAL APPROVAL ACCOUNTING / ADMIN VISILAB ==================== -->
 <div class="modal fade" id="modalAcc" tabindex="-1" role="dialog" aria-hidden="true">

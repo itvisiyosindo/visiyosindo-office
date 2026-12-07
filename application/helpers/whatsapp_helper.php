@@ -3460,7 +3460,10 @@ function waPoProgressGroup($data)
 	$is_gm_acc     = ($gm_st === 'disetujui' || ($stage === 'gm' && $action_status === 'disetujui'));
 	$has_bukti_bayar          = !empty($data['bukti_bayar_link']) || !empty($po->doc_cro_bukti_bayar);
 	$fin_bayar_st             = strtolower(trim((string)($po->finance_bayar_status ?? '')));
-	$is_bukti_bayar_approved  = $has_bukti_bayar && ($fin_bayar_st === '' || $fin_bayar_st === 'disetujui');
+	$fin_bayar_jenis          = strtolower(trim((string)($data['finance_bayar_jenis'] ?? ($po->finance_bayar_jenis ?? ''))));
+	$fin_bayar_nominal        = (float)($data['finance_bayar_nominal'] ?? ($po->finance_bayar_nominal ?? 0));
+	$fin_bayar_label          = ($fin_bayar_jenis === 'dp') ? 'DP' : (($fin_bayar_jenis === 'lunas') ? 'LUNAS' : 'DANA MASUK');
+	$is_bukti_bayar_approved  = ($fin_bayar_st === 'disetujui') || ($has_bukti_bayar && $fin_bayar_st === '');
 	$is_waiting_payment       = !($stage === 'finance_bayar' && $action_status === 'disetujui') && (
 		!empty($data['waiting_payment']) ||
 		($is_gm_acc && $status_proses === 'MENUNGGU PEMBAYARAN' && !$is_bukti_bayar_approved)
@@ -3487,7 +3490,7 @@ function waPoProgressGroup($data)
 	} elseif ($stage === 'visilab_pi') {
 		$headerText = "*🧾 PROFORMA INVOICE (PI) TERBIT*";
 		$statusHighlight = "🟣 *Status Terkini*: Proforma Invoice (PI) diterbitkan oleh *" . $action_by . "* ➡️ Menunggu Pembayaran Customer\n";
-		$statusColorInfo = "🟣 *Informasi Status [PI TERBIT]*: Proforma Invoice (PI) telah diterbitkan. Setelah customer melakukan pembayaran, mohon upload *Bukti Pembayaran* agar diverifikasi *Senior Finance (Pak Dirangga)*.";
+		$statusColorInfo = "🟣 *Informasi Status [PI TERBIT]*: Proforma Invoice (PI) telah diterbitkan. Setelah customer melakukan pembayaran, *Team Accounting / Senior Finance (Pak Dirangga)* dapat langsung melakukan *Approval Pembayaran (LUNAS / DP)* di dalam Sistem Office (atau setelah bukti bayar diupload).";
 	} elseif ($stage === 'dokumen_lengkap') {
 		$headerText = "*▶️ DOKUMEN PO DILENGKAPI — TIMER CRO BERJALAN KEMBALI*";
 		$statusHighlight = "▶️ *Status Terkini*: Dokumen dilengkapi oleh " . $action_by . " ➡️ Menunggu Kroscek CRO (Timer Berjalan Kembali)\n";
@@ -3512,24 +3515,29 @@ function waPoProgressGroup($data)
 	} elseif ($stage === 'finance_bayar') {
 		$sisa_inden = (int)($data['sisa_inden'] ?? 0);
 		if ($action_status === 'disetujui') {
+			$payDot      = ($fin_bayar_jenis === 'dp') ? '🔵' : '🟢';
+			$nomInfoTxt  = ($fin_bayar_nominal > 0) ? (' sebesar *Rp ' . number_format($fin_bayar_nominal, 0, ',', '.') . '*') : '';
+			$sisaInfoTxt = ($fin_bayar_jenis === 'dp' && $fin_bayar_nominal > 0 && is_numeric($raw_nominal) && (float)$raw_nominal > $fin_bayar_nominal)
+				? (' (Sisa pelunasan: *Rp ' . number_format((float)$raw_nominal - $fin_bayar_nominal, 0, ',', '.') . '*)')
+				: '';
 			if ($is_gm_acc) {
-				$headerText = "*🟢 PEMBAYARAN APPROVED FINANCE (PAK DIRANGGA) — PO DAPAT DIPROSES*";
+				$headerText = "*" . $payDot . " PEMBAYARAN " . $fin_bayar_label . " (APPROVED ACCOUNTING) — PO DAPAT DIPROSES*";
 				$statusHighlight = ($sisa_inden > 0)
-					? "🟢 *Status / Keterangan*: Dana Masuk (Approved " . $action_by . ") — *PO dapat di proses seluruhnya* (Catatan: masih ada " . $sisa_inden . " item indent)\n"
-					: "🟢 *Status / Keterangan*: Dana Masuk (Approved " . $action_by . ") — *PO dapat di proses seluruhnya*\n";
-				$statusColorInfo = "🟢 *Informasi Status [HIJAU - DANA MASUK]*: Senior Finance (" . $action_by . ") mengonfirmasi pembayaran sudah masuk ke perusahaan. *PO dapat di proses seluruhnya*.";
+					? $payDot . " *Status / Keterangan*: Pembayaran *" . $fin_bayar_label . "*" . $nomInfoTxt . $sisaInfoTxt . " (Approved " . $action_by . ") — *PO dapat di proses seluruhnya* (Catatan: masih ada " . $sisa_inden . " item indent)\n"
+					: $payDot . " *Status / Keterangan*: Pembayaran *" . $fin_bayar_label . "*" . $nomInfoTxt . $sisaInfoTxt . " (Approved " . $action_by . ") — *PO dapat di proses seluruhnya*\n";
+				$statusColorInfo = $payDot . " *Informasi Status [APPROVAL PEMBAYARAN - " . $fin_bayar_label . "]*: Team Accounting (" . $action_by . ") mengonfirmasi pembayaran *" . $fin_bayar_label . "*" . $nomInfoTxt . $sisaInfoTxt . " telah masuk ke perusahaan. *PO dapat di proses seluruhnya*.";
 			} else {
-				$headerText = "*🟢 PEMBAYARAN APPROVED FINANCE (PAK DIRANGGA) — DANA SUDAH MASUK*";
+				$headerText = "*" . $payDot . " PEMBAYARAN " . $fin_bayar_label . " — APPROVED ACCOUNTING*";
 				$nextAfterPay = $is_visilab_flow
 					? '*Admin Visilab* update Invoice Final & minta terbit Faktur Pajak ke *Pak Azhari*'
 					: '*Staff Accounting* terbitkan Invoice & lanjutkan proses PO';
-				$statusHighlight = "🟢 *Status Terkini*: Pembayaran diverifikasi masuk oleh *" . $action_by . "* ➡️ Lanjut " . $nextAfterPay . "\n";
-				$statusColorInfo = "🟢 *Informasi Status [DANA DITERIMA PERUSAHAAN]*: Senior Finance (" . $action_by . ") telah menyetujui bukti pembayaran. Mohon " . $nextAfterPay . ".";
+				$statusHighlight = $payDot . " *Status Terkini*: Pembayaran *" . $fin_bayar_label . "*" . $nomInfoTxt . $sisaInfoTxt . " disetujui *" . $action_by . "* ➡️ Lanjut " . $nextAfterPay . "\n";
+				$statusColorInfo = $payDot . " *Informasi Status [APPROVAL PEMBAYARAN - " . $fin_bayar_label . "]*: Team Accounting (" . $action_by . ") telah menyetujui pembayaran *" . $fin_bayar_label . "*" . $nomInfoTxt . $sisaInfoTxt . ". Mohon " . $nextAfterPay . ".";
 			}
 		} else {
-			$headerText = "*🔴 BUKTI PEMBAYARAN DITOLAK FINANCE*";
-			$statusHighlight = "🔴 *Status Terkini*: Bukti pembayaran *BELUM SESUAI / BELUM MASUK* (oleh *" . $action_by . "*)\n";
-			$statusColorInfo = "🔴 *Informasi Status [MERAH - PEMBAYARAN DITOLAK]*: Senior Finance (" . $action_by . ") menolak bukti pembayaran. Mohon periksa kembali mutasi/bukti transfer dan upload ulang.";
+			$headerText = "*🔴 PEMBAYARAN DITOLAK ACCOUNTING*";
+			$statusHighlight = "🔴 *Status Terkini*: Pembayaran *BELUM SESUAI / BELUM MASUK* (oleh *" . $action_by . "*)\n";
+			$statusColorInfo = "🔴 *Informasi Status [MERAH - PEMBAYARAN DITOLAK]*: Team Accounting (" . $action_by . ") menolak verifikasi pembayaran. Mohon periksa kembali mutasi/bukti transfer dan upload ulang.";
 		}
 	} elseif ($stage === 'inden_ready') {
 		$updated_items = $data['updated_items'] ?? [];
@@ -3797,6 +3805,17 @@ function waPoProgressGroup($data)
 	$sistemBayarLine = (($is_waiting_payment || $stage === 'bukti_bayar' || $stage === 'finance_bayar') && !empty($po->sistem_pembayaran))
 		? "💳 *Sistem Bayar*: " . $po->sistem_pembayaran . "\n"
 		: "";
+	$statusBayarAccLine = "";
+	if ($is_bukti_bayar_approved) {
+		$accPayDot = ($fin_bayar_jenis === 'dp') ? '🔵' : '🟢';
+		$accPayNom = ($fin_bayar_nominal > 0) ? (' (Rp ' . number_format($fin_bayar_nominal, 0, ',', '.') . ')') : '';
+		$accPayBy  = !empty($po->nama_finance_bayar) ? (' — ' . $po->nama_finance_bayar) : (($stage === 'finance_bayar' && $action_by !== '') ? (' — ' . $action_by) : '');
+		$statusBayarAccLine = "🏦 *Approval Pembayaran (Accounting)*: " . $accPayDot . " *" . $fin_bayar_label . "*" . $accPayNom . $accPayBy . "\n";
+	} elseif ($fin_bayar_st === 'menunggu_approval') {
+		$statusBayarAccLine = "🏦 *Approval Pembayaran (Accounting)*: 🟡 Menunggu Verifikasi Lunas/DP\n";
+	} elseif ($fin_bayar_st === 'ditolak') {
+		$statusBayarAccLine = "🏦 *Approval Pembayaran (Accounting)*: 🔴 Ditolak\n";
+	}
 
 	$labelStage3 = $is_visilab_flow ? "3️⃣ Admin Visilab (Adm & Invoice) : " : "3️⃣ Verifikasi Accounting : ";
 	$labelStage4 = $is_visilab_flow ? "4️⃣ Pajak / Faktur Pajak (Pak Azhari) : " : "4️⃣ Verifikasi Pajak : ";
@@ -3823,6 +3842,7 @@ function waPoProgressGroup($data)
 		"👤 *Diajukan Oleh*: " . $nama_sales . "\n" .
 		$jalurVisilabLine .
 		$sistemBayarLine .
+		$statusBayarAccLine .
 		"💰 *Nilai Total*: " . $nominal . "\n" .
 		($hasSyaratFaktur ? "⚠️ *Syarat Bayar*: *Wajib Faktur Pajak*\n" : "") . "\n" .
 		"📊 *Tracking Tahapan Approval:*\n" .
@@ -4214,7 +4234,7 @@ function waPoSendApproverPersonal($data, $po = null)
 	$targetUsers = [];
 	$is_visilab_flow = !empty($po->is_proses_visilab) || !empty($data['is_proses_visilab']);
 	$fin_bayar_st    = strtolower(trim((string)($po->finance_bayar_status ?? '')));
-	$is_paid_ok      = !empty($po->doc_cro_bukti_bayar) && ($fin_bayar_st === '' || $fin_bayar_st === 'disetujui');
+	$is_paid_ok      = ($fin_bayar_st === 'disetujui') || (!empty($po->doc_cro_bukti_bayar) && $fin_bayar_st === '');
 	$is_waiting_payment = !($stage === 'finance_bayar' && $action_status === 'disetujui') && (
 		!empty($data['waiting_payment']) ||
 		(strtoupper(trim((string)($po->status_proses ?? ''))) === 'MENUNGGU PEMBAYARAN' && !$is_paid_ok)

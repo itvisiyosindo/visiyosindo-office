@@ -99,6 +99,8 @@ class Md_po_system extends CI_Model
                 'visilab_pi_date'         => "DATETIME NULL",
                 'visilab_pi_user_id'      => "INT(11) NULL",
                 'finance_bayar_status'    => "VARCHAR(30) NULL",
+                'finance_bayar_jenis'     => "VARCHAR(20) NULL",
+                'finance_bayar_nominal'   => "DECIMAL(15,2) NULL",
                 'finance_bayar_user_id'   => "INT(11) NULL",
                 'finance_bayar_date'      => "DATETIME NULL",
                 'finance_bayar_catatan'   => "TEXT NULL",
@@ -238,18 +240,49 @@ class Md_po_system extends CI_Model
     }
 
     /**
-     * Apakah Bukti Pembayaran sudah ada dan disetujui Finance (backward-compatible: data lama dengan finance_bayar_status NULL dianggap sudah sah)
+     * Apakah pembayaran PO sudah disetujui Team Accounting / Finance (Lunas atau DP).
+     * Backward-compatible: data lama dengan doc_cro_bukti_bayar dan finance_bayar_status NULL dianggap sudah sah.
      */
     public static function isPaymentProofApproved($po)
     {
-        if (!$po || empty($po->doc_cro_bukti_bayar)) {
+        if (!$po) {
             return false;
         }
         $finSt = strtolower(trim((string)($po->finance_bayar_status ?? '')));
-        if ($finSt === '' || $finSt === 'disetujui') {
+        if ($finSt === 'disetujui') {
+            return true;
+        }
+        if (!empty($po->doc_cro_bukti_bayar) && $finSt === '') {
             return true;
         }
         return false;
+    }
+
+    /**
+     * Jenis approval pembayaran Accounting: 'lunas', 'dp', atau '' (belum/legacy)
+     */
+    public static function getPaymentApprovalJenis($po)
+    {
+        if (!$po || !self::isPaymentProofApproved($po)) {
+            return '';
+        }
+        $jenis = strtolower(trim((string)($po->finance_bayar_jenis ?? '')));
+        return in_array($jenis, ['lunas', 'dp'], true) ? $jenis : '';
+    }
+
+    /**
+     * Label singkat status approval pembayaran Accounting ('LUNAS', 'DP', 'DANA MASUK')
+     */
+    public static function getPaymentApprovalLabel($po)
+    {
+        $jenis = self::getPaymentApprovalJenis($po);
+        if ($jenis === 'lunas') {
+            return 'LUNAS';
+        }
+        if ($jenis === 'dp') {
+            return 'DP';
+        }
+        return 'DANA MASUK';
     }
 
     /**
@@ -374,6 +407,7 @@ class Md_po_system extends CI_Model
         $hasAfiliasiMember = $this->db->table_exists('va_member') && $this->db->field_exists('id_member_afiliasi', 'po_masuk');
         $hasReleaseWh      = $this->hasReleaseWhColumns();
         $hasProsesVisilab  = $this->hasProsesVisilabColumns();
+        $hasFinanceBayar   = $this->hasFinanceBayarColumns();
         $select = '
             p.*,
             c.nama_customer as master_nama_customer,
@@ -394,6 +428,10 @@ class Md_po_system extends CI_Model
             rel_u.nama as nama_release_wh,
             wh_u.nama as nama_wh_updater';
         }
+        if ($hasFinanceBayar) {
+            $select .= ',
+            fin_u.nama as nama_finance_bayar';
+        }
         if ($hasAfiliasiMember) {
             $select .= ',
             va.nama_member as nama_afiliator,
@@ -412,6 +450,9 @@ class Md_po_system extends CI_Model
         if ($hasReleaseWh) {
             $this->db->join('pengguna rel_u', 'p.release_wh_user_id = rel_u.pengguna_id', 'left');
             $this->db->join('pengguna wh_u', 'p.wh_updated_by = wh_u.pengguna_id', 'left');
+        }
+        if ($hasFinanceBayar) {
+            $this->db->join('pengguna fin_u', 'p.finance_bayar_user_id = fin_u.pengguna_id', 'left');
         }
         if ($hasAfiliasiMember) {
             $this->db->join('va_member va', 'p.id_member_afiliasi = va.id_member', 'left');
