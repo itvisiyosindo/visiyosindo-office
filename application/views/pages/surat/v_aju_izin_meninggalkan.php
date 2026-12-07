@@ -113,6 +113,31 @@
 						<input id='lampiran' type="text" Style="width:60%" placeholder='Klik Untuk Memasukkan Lampiran Izin' required></td>
 				</tr>	
 				<tr>
+					<td colspan="4">
+						<div class="row mt-2">
+							<div class="col-md-6 mb-2">
+								<label class="font-weight-bold small">Karyawan Backup Pekerjaan</label>
+								<select id="id_backup" class="form-control form-control-sm select2">
+									<option value="">-- Pilih Karyawan Backup --</option>
+									<?php if (!empty($list_karyawan)): foreach ($list_karyawan as $lk): ?>
+										<option value="<?= $lk->pengguna_id ?>"><?= htmlspecialchars($lk->nama) ?> (<?= htmlspecialchars($lk->jabatan ?? '-') ?>)</option>
+									<?php endforeach; endif; ?>
+								</select>
+							</div>
+							<div class="col-md-6 mb-2">
+								<label class="font-weight-bold small">Atasan (Mengetahui)</label>
+								<select id="id_atasan" class="form-control form-control-sm select2">
+									<option value="">-- Pilih Atasan (Mengetahui) --</option>
+									<?php $defAtasan = !empty($pengguna[0]->id_atasan) ? $pengguna[0]->id_atasan : ''; ?>
+									<?php if (!empty($list_karyawan)): foreach ($list_karyawan as $lk): ?>
+										<option value="<?= $lk->pengguna_id ?>" <?= ($defAtasan == $lk->pengguna_id) ? 'selected' : '' ?>><?= htmlspecialchars($lk->nama) ?> (<?= htmlspecialchars($lk->jabatan ?? '-') ?>)</option>
+									<?php endforeach; endif; ?>
+								</select>
+							</div>
+						</div>
+					</td>
+				</tr>
+				<tr>
                     <td colspan="4"><br>Demikian surat permohonan izin ini saya ajukan, atas perhatian dan izin yang diberikan saya
 					ucapkan terima kasih.</td>
 				</tr>
@@ -218,6 +243,8 @@
 							tgl_awal	: tgl_awal,
 							tgl_akhir	: tgl_akhir,
 							lampiran	: lampiran,
+							id_backup	: $('#id_backup').val(),
+							id_atasan	: $('#id_atasan').val(),
 							csrf_token	: token
                         },
                         success: function(resp) {

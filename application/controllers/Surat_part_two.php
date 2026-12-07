@@ -247,6 +247,7 @@ class Surat_part_two extends CI_Controller
         $page_data['switch']        = $this->id_navbar();
         $page_data['pengguna']      = $this->md_pengguna->getById(sessPenggunaId());
         $page_data['list_kota']     = $this->md_prov_kota->getAllKota();
+        $page_data['list_karyawan'] = $this->md_surat_part_two->getBywhereActive();
         $page_data['page_name']     = 'surat/v_aju_izin_jam_kerja';
         $page_data['page_title']    = 'Surat Izin';
         $page_data['page_desc']     = 'Form Izin pada Jam Kerja';
@@ -255,6 +256,7 @@ class Surat_part_two extends CI_Controller
         $page_data['switch']        = $this->id_navbar();
         $page_data['pengguna']      = $this->md_pengguna->getById(sessPenggunaId());
         $page_data['list_kota']     = $this->md_prov_kota->getAllKota();
+        $page_data['list_karyawan'] = $this->md_surat_part_two->getBywhereActive();
         $page_data['page_name']     = 'surat/v_aju_izin_meninggalkan';
         $page_data['page_title']    = 'Surat Izin';
         $page_data['page_desc']     = 'Form Izin Meninggalkan Pekerjaan';
@@ -263,6 +265,7 @@ class Surat_part_two extends CI_Controller
         $page_data['switch']        = $this->id_navbar();
         $page_data['pengguna']      = $this->md_pengguna->getById(sessPenggunaId());
         $page_data['list_kota']     = $this->md_prov_kota->getAllKota();
+        $page_data['list_karyawan'] = $this->md_surat_part_two->getBywhereActive();
         $page_data['page_name']     = 'surat/v_aju_izin_cuti';
         $page_data['page_title']    = 'Surat Cuti';
         $page_data['page_desc']     = 'Form Cuti Tahunan';
@@ -391,6 +394,16 @@ class Surat_part_two extends CI_Controller
 
 
       /** LOG */
+      $this->_notifyBackupAndAtasan(
+        'surat_izin_jam_kerja',
+        $insertId,
+        $this->input->post('id_backup', TRUE),
+        $this->input->post('id_atasan', TRUE),
+        'Izin Pada Jam Kerja',
+        $kodeFpp,
+        'surat_part_two/show/detail/izin_jam_kerja/' . $insertId,
+        !empty($noPengajuSijk[0]->nama) ? $noPengajuSijk[0]->nama : 'Karyawan'
+      );
       addLog('Pengajuan Surat Izin Pada Jam Kerja', 'Permintaan Surat Izin Pada Jam Kerja');
       ajaxReturnDie('success', 'Surat Izin Pada Jam Kerja Berhasil Diajukan');
     } else if ($param == "addIzinMeninggalkan") {
@@ -458,6 +471,16 @@ class Surat_part_two extends CI_Controller
 
 
       /** LOG */
+      $this->_notifyBackupAndAtasan(
+        'surat_izin_jam_kerja',
+        $insertId,
+        $this->input->post('id_backup', TRUE),
+        $this->input->post('id_atasan', TRUE),
+        'Izin Meninggalkan Pekerjaan',
+        $kodeFpp,
+        'surat_part_two/show/detail/izin_meninggalkan/' . $insertId,
+        !empty($noPengajuSimp[0]->nama) ? $noPengajuSimp[0]->nama : 'Karyawan'
+      );
       addLog('Pengajuan Surat Izin Meninggalkan Pekerjaan', 'Permintaan Surat Izin Meninggalkan Pekerjaan');
       ajaxReturnDie('success', 'Surat Izin Meninggalkan Pekerjaan Berhasil Diajukan');
     } else if ($param == "addCuti") {
@@ -536,6 +559,16 @@ class Surat_part_two extends CI_Controller
 
 
       /** LOG */
+      $this->_notifyBackupAndAtasan(
+        'surat_cuti_tahunan',
+        $insertId,
+        $this->input->post('id_backup', TRUE),
+        $this->input->post('id_atasan', TRUE),
+        'Cuti Tahunan',
+        $kodeFpp,
+        'surat_part_two/show/detail/cuti/' . $insertId,
+        !empty($noPengajuCuti[0]->nama) ? $noPengajuCuti[0]->nama : 'Karyawan'
+      );
       addLog('Pengajuan Cuti Tahunan', 'Permintaan Cuti Tahunan');
       ajaxReturnDie('success', 'Surat Cuti Tahunan Berhasil Diajukan');
     } else if ($param == "addIzinJamKerjaSgm") {
@@ -644,6 +677,16 @@ class Surat_part_two extends CI_Controller
 
 
       /** LOG */
+      $this->_notifyBackupAndAtasan(
+        'surat_izin_jam_kerja',
+        $insertId,
+        $this->input->post('id_backup', TRUE),
+        $this->input->post('id_atasan', TRUE),
+        'Izin Meninggalkan Pekerjaan',
+        $kodeFpp,
+        'surat_part_two/show/detail/izin_meninggalkan/' . $insertId,
+        !empty($noPengajuSimp[0]->nama) ? $noPengajuSimp[0]->nama : 'Karyawan'
+      );
       addLog('Pengajuan Surat Izin Meninggalkan Pekerjaan', 'Permintaan Surat Izin Meninggalkan Pekerjaan');
       ajaxReturnDie('success', 'Surat Izin Meninggalkan Pekerjaan Berhasil Diajukan');
     } else if ($param == "addCutiSgm") {
@@ -698,6 +741,16 @@ class Surat_part_two extends CI_Controller
 
 
       /** LOG */
+      $this->_notifyBackupAndAtasan(
+        'surat_cuti_tahunan',
+        $insertId,
+        $this->input->post('id_backup', TRUE),
+        $this->input->post('id_atasan', TRUE),
+        'Cuti Tahunan',
+        $kodeFpp,
+        'surat_part_two/show/detail/cuti/' . $insertId,
+        !empty($noPengajuCuti[0]->nama) ? $noPengajuCuti[0]->nama : 'Karyawan'
+      );
       addLog('Pengajuan Cuti Tahunan', 'Permintaan Cuti Tahunan');
       ajaxReturnDie('success', 'Surat Cuti Tahunan Berhasil Diajukan');
     }
@@ -5081,6 +5134,49 @@ class Surat_part_two extends CI_Controller
     readfile($tmpZip);
     @unlink($tmpZip);
     exit;
+  }
+
+  /**
+   * Simpan id_backup & id_atasan (jika kolom tersedia) dan kirim notifikasi inbox ke backup & atasan
+   */
+  private function _notifyBackupAndAtasan($table, $insertId, $id_backup, $id_atasan, $jenisLabel, $kodeSurat, $detailUrl, $namaPengaju)
+  {
+    $id_backup = (int)$id_backup;
+    $id_atasan = (int)$id_atasan;
+    $currId    = (int)sessPenggunaId();
+
+    $updateData = [];
+    if ($id_backup > 0 && $this->db->field_exists('id_backup', $table)) {
+      $updateData['id_backup'] = $id_backup;
+    }
+    if ($id_atasan > 0 && $this->db->field_exists('id_atasan', $table)) {
+      $updateData['id_atasan'] = $id_atasan;
+    }
+    if (!empty($updateData) && !empty($insertId)) {
+      $this->db->where('id', (int)$insertId)->update($table, $updateData);
+    }
+
+    if ($id_backup > 0 && $id_backup !== $currId) {
+      $this->md_notifikasi->pushInboxNotif(
+        $id_backup,
+        "Backup Pekerjaan: {$namaPengaju} mengajukan {$jenisLabel} ({$kodeSurat}) dan menunjuk Anda sebagai backup.",
+        $detailUrl,
+        $currId,
+        (int)$insertId,
+        0
+      );
+    }
+
+    if ($id_atasan > 0 && $id_atasan !== $currId && $id_atasan !== $id_backup) {
+      $this->md_notifikasi->pushInboxNotif(
+        $id_atasan,
+        "Mengetahui: {$namaPengaju} mengajukan {$jenisLabel} ({$kodeSurat}).",
+        $detailUrl,
+        $currId,
+        (int)$insertId,
+        0
+      );
+    }
   }
 
 }
