@@ -30,6 +30,9 @@
 							?>
 						</select>
 					</div>
+					<button type="button" class="btn btn-sm btn-success font-weight-bold" data-toggle="modal" data-target="#modalRekapZip">
+						<i class="fas fa-file-archive mr-1"></i> Rekap Cetak (ZIP)
+					</button>
 				</div>
 			</div>
 
@@ -86,3 +89,4 @@
 		table.ajax.reload(null, false);
 	}
 </script>
+<?php $this->load->view('pages/surat/_modal_rekap_zip', ['rekap_jenis' => 'sijk', 'rekap_title' => 'Izin Pada Jam Kerja']); ?>

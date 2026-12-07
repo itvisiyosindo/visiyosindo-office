@@ -183,6 +183,11 @@
 				<div class="d-flex align-items-center">
 					<span class="badge badge-primary mr-2" style="font-size: 13px; padding: 6px 12px;"><i class="fas fa-list mr-1"></i> Daftar Persetujuan Cuti Tahunan</span>
 				</div>
+				<div class="d-flex align-items-center">
+					<button type="button" class="btn btn-sm btn-success font-weight-bold" data-toggle="modal" data-target="#modalRekapZip">
+						<i class="fas fa-file-archive mr-1"></i> Rekap Cetak (ZIP)
+					</button>
+				</div>
 			</div>
 			<div class="card-body p-3">
 				<div class="table-responsive">
@@ -432,3 +437,4 @@
 		table.ajax.reload(null, false)
 	}
 </script>
+<?php $this->load->view('pages/surat/_modal_rekap_zip', ['rekap_jenis' => 'cuti', 'rekap_title' => 'Cuti Tahunan']); ?>
