@@ -28,7 +28,7 @@ class Audit extends CI_Controller
 
         $user_id = (string)sessPenggunaId();
         if (empty($user_id)) {
-            redirect(base_url('login'));
+            redirect(base_url('auth'));
             return;
         }
 
@@ -616,7 +616,7 @@ class Audit extends CI_Controller
     public function validasi_temuan()
     {
         $user_id = sessPenggunaId();
-        if (!$user_id) { redirect(base_url('login')); return; }
+        if (!$user_id) { redirect(base_url('auth')); return; }
 
         $year = (int)($this->input->get('tahun') ?: date('Y'));
 
@@ -721,7 +721,7 @@ class Audit extends CI_Controller
     {
         grantAccessFor('all');
         $user_id = (string)sessPenggunaId();
-        if (!$user_id) { redirect(base_url('login')); return; }
+        if (!$user_id) { redirect(base_url('auth')); return; }
 
         $year = (int)($this->input->get('tahun') ?: 2026);
         $status_filter = $this->input->get('status') ?: 'all';
@@ -761,7 +761,7 @@ class Audit extends CI_Controller
     public function cetak_capa($id = null)
     {
         $user_id = sessPenggunaId();
-        if (!$user_id) { redirect(base_url('login')); return; }
+        if (!$user_id) { redirect(base_url('auth')); return; }
 
         if (empty($id)) {
             show_404();

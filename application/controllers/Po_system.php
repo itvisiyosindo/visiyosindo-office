@@ -11,7 +11,7 @@ class Po_system extends CI_Controller
 
         // Proteksi login
         if (!sessPenggunaId()) {
-            redirect('login');
+            redirect('auth');
         }
 
         $this->load->model('md_po_system');

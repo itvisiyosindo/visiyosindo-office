@@ -50,7 +50,8 @@ defined('BASEPATH') OR exit('No direct script access allowed');
 |		my-controller/my-method	-> my_controller/my_method
 */
 $route['default_controller'] = 'auth';
-$route['login'] = 'rest/index_post';
+$route['login']['post'] = 'rest/index_post';
+$route['login']['get']  = 'auth/index';
 $route['dashboard_anggota/(:num)'] = 'anggota/show/detail/$1';
 $route['laporan/show/detail/laporan_mingguan/(:any)/(-?[0-9]+)'] = 'laporan/show/detail/laporan_mingguan/$1/$2';
 $route['laporan/show/detail/laporan_mingguan/(:any)'] = 'laporan/show/detail/laporan_mingguan/$1/0';

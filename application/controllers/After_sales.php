@@ -16,7 +16,7 @@ class After_sales extends CI_Controller
         $this->load->library('session');
 
         if (!sessPenggunaId()) {
-            redirect('login');
+            redirect('auth');
         }
 
         $this->load->model('md_after_sales');
