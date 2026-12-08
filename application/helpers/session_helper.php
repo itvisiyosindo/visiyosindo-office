@@ -274,6 +274,11 @@ function isCRO()
 
 function canViewLeaderboardKpi()
 {
+	return (int)sessPenggunaId() > 0;
+}
+
+function canExportKpiExcel()
+{
 	$CI = get_instance();
 	$uid = (int)sessPenggunaId();
 	if (isAdmin() || $uid === 1 || in_array($uid, [54, 69, 744], true) || isBobAriyos()) {
@@ -294,11 +299,6 @@ function canViewLeaderboardKpi()
 	// Hanya HR/HRGA/HRD/Personalia, Admin, dan Direktur Bob Ariyos (bukan semua akun level Hrd seperti GM/Finance/GA non-HR)
 	$cache[$uid] = ($jabatan !== '' && preg_match('/\b(hr|hrd|hrga|human resource|personalia)\b/', $jabatan)) ? TRUE : FALSE;
 	return $cache[$uid];
-}
-
-function canExportKpiExcel()
-{
-	return canViewLeaderboardKpi();
 }
 
 function isLegalOfficer()
