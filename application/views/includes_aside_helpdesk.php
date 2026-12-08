@@ -354,22 +354,22 @@
 												</a>
 											</li>
 										<?php } ?>
+										<li class="<?= in_array($page_name, ['surat/v_surat_list_izin_jam_kerja'])  ? 'nav-active' : '' ?>">
+											<a class="nav-link" href=" <?= base_url('surat_part_two/show/list/sijk') ?> ">
+												Izin Pada Jam Kerja
+											</a>
+										</li>
+										<li class="<?= $page_name == 'surat/v_surat_list_izin_meninggalkan'  ? 'nav-active' : '' ?>">
+											<a class="nav-link" href=" <?= base_url('surat_part_two/show/list/simp') ?> ">
+												Izin Meninggalkan Pekerjaan
+											</a>
+										</li>
+										<li class="<?= $page_name == 'surat/v_surat_list_izin_cuti'  ? 'nav-active' : '' ?>">
+											<a class="nav-link" href=" <?= base_url('surat_part_two/show/list/cuti') ?> ">
+												Cuti Tahunan
+											</a>
+										</li>
 										<?php if (isGa() || sessPenggunaId() == '33' || sessPenggunaId() == '1' || sessPenggunaId() == '54' || sessPenggunaId() == '69' || sessPenggunaId() == '744') { ?>
-											<li class="<?= in_array($page_name, ['surat/v_surat_list_izin_jam_kerja'])  ? 'nav-active' : '' ?>">
-												<a class="nav-link" href=" <?= base_url('surat_part_two/show/list/sijk') ?> ">
-													Izin Pada Jam Kerja
-												</a>
-											</li>
-											<li class="<?= $page_name == 'surat/v_surat_list_izin_meninggalkan'  ? 'nav-active' : '' ?>">
-												<a class="nav-link" href=" <?= base_url('surat_part_two/show/list/simp') ?> ">
-													Izin Meninggalkan Pekerjaan
-												</a>
-											</li>
-											<li class="<?= $page_name == 'surat/v_surat_list_izin_cuti'  ? 'nav-active' : '' ?>">
-												<a class="nav-link" href=" <?= base_url('surat_part_two/show/list/cuti') ?> ">
-													Cuti Tahunan
-												</a>
-											</li>
 											<li class="<?= $page_name == 'surat/v_surat_list_meetingroom'  ? 'nav-active' : '' ?>">
 												<a class="nav-link" href=" <?= base_url('surat_part_two/show/list/meetingroom') ?> ">
 													Ruang Meeting
