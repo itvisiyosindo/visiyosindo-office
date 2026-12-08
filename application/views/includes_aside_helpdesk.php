@@ -794,6 +794,23 @@
 						</ul>
 					</li>
 
+					<!-- Menu Pengajuan Sertifikat Training -->
+					<?php
+					$pending_sertifikat_count = 0;
+					if ($this->db->table_exists('pengajuan_sertifikat_training')) {
+						$pending_sertifikat_count = $this->db->where(['id_pic' => sessPenggunaId(), 'status' => 0, 'status_data' => 1])->count_all_results('pengajuan_sertifikat_training');
+					}
+					?>
+					<li class="<?= $this->uri->segment(1) == 'sertifikat_training' ? 'nav-active' : '' ?>">
+						<a class="nav-link" href="<?= base_url('sertifikat_training') ?>">
+							<i class="fas fa-certificate" aria-hidden="true"></i>
+							<span>Sertifikat Training</span>
+							<?php if ($pending_sertifikat_count > 0) { ?>
+								<span class="badge badge-warning float-right font-weight-bold" style="font-size: 10px; margin-top: 2px; padding: 2px 6px;"><?= $pending_sertifikat_count ?></span>
+							<?php } ?>
+						</a>
+					</li>
+
 					<!-- Menu Preventif Maintenance -->
 					<?php if (isAdmin() || isKaryawan() || sessPenggunaId() == '72' || sessPenggunaId() == '74' || sessPenggunaId() == '1' || sessPenggunaId() == '75' || sessPenggunaId() == '84' || sessPenggunaId() == '15' || sessPenggunaId() == '754' || sessPenggunaId() == '755' || sessPenggunaId() == '751') {
 						$canManagePM = isAdmin() || isCRO() || isGa() || sessPenggunaId() == '755';
