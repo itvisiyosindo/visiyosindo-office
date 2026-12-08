@@ -2988,12 +2988,14 @@ class Po_system extends CI_Controller
                 ]);
             } elseif ($po->cro_status === 'hold_indent' || $po->status_proses === 'HOLD / INDENT') {
                 $status_proses_baru = 'BELUM DI PROSES';
+                $nowUnlock = date('Y-m-d H:i:s');
                 $this->md_po_system->updatePo($id_po, [
                     'cro_cek_stok'  => 'STOK READY WAREHOUSE',
                     'cro_status'    => 'sesuai',
+                    'cro_date'      => $nowUnlock,
                     'status'        => 'sesuai',
                     'status_proses' => 'BELUM DI PROSES',
-                    'updated_at'    => date('Y-m-d H:i:s')
+                    'updated_at'    => $nowUnlock
                 ]);
             }
         } elseif ($po->status_proses === 'SUDAH DI PROSES') {

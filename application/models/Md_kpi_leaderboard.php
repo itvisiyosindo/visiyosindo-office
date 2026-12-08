@@ -629,8 +629,19 @@ class Md_kpi_leaderboard extends CI_Model
 
                 $whPart2 = 0.0;
                 if ($editLog) {
+                    // Jika setelah revisi CRO menandai HOLD_INDENT lalu baru di-unlock belakangan, potong di log HOLD_INDENT
+                    $part2End = $stageEnd;
+                    if ($stageKey === 'cro') {
+                        foreach ($logs as $l) {
+                            if ($l->created_at <= $editLog->created_at || $l->created_at > $stageEnd) continue;
+                            if (stripos((string)$l->catatan, 'hold_indent') !== false) {
+                                $part2End = $l->created_at;
+                                break;
+                            }
+                        }
+                    }
                     // Waktu respon verifikator setelah revisi diserahkan sampai selesai verifikasi
-                    $whPart2 = $hoursForUser($approverUid, $editLog->created_at, $stageEnd);
+                    $whPart2 = $hoursForUser($approverUid, $editLog->created_at, $part2End);
                 }
 
                 return round($whPart1 + $whPart2, 2);
@@ -674,14 +685,33 @@ class Md_kpi_leaderboard extends CI_Model
                     if (isset($accountMergeMap[$accUid])) $accUid = (int)$accountMergeMap[$accUid];
                     $stage2KpiLabel = $isVisFlow ? 'Verifikasi Admin Visilab' : 'Verifikasi Accounting';
 
+                    // PO lama yang sempat HOLD_INDENT lalu di-unlock sebelum cro_date ikut di-update: pakai waktu unlock sebagai start SLA Accounting
+                    $accStart = $po->cro_date;
+                    if (!empty($poLogsMap[$po->id_po])) {
+                        $hadHoldIndent = false;
+                        foreach ($poLogsMap[$po->id_po] as $pl) {
+                            if (stripos((string)$pl->catatan, 'HOLD_INDENT') !== false) {
+                                $hadHoldIndent = true;
+                            } elseif (
+                                $hadHoldIndent
+                                && stripos((string)$pl->catatan, 'Update Pemenuhan Barang / Inden') !== false
+                                && stripos((string)$pl->catatan, 'SEMUA BARANG SUDAH READY') !== false
+                                && $pl->created_at > $accStart
+                                && (empty($po->acc_date) || $po->acc_date === '0000-00-00 00:00:00' || $pl->created_at <= $po->acc_date)
+                            ) {
+                                $accStart = $pl->created_at;
+                            }
+                        }
+                    }
+
                     if (!empty($po->acc_date) && $po->acc_date !== '0000-00-00 00:00:00') {
-                        if ($inPeriod($po->acc_date) || $inPeriod($po->cro_date)) {
-                            $wh = $calcStageWorkingHours($po->id_po, 'acc', $po->cro_date, $po->acc_date, $accUid);
+                        if ($inPeriod($po->acc_date) || $inPeriod($accStart)) {
+                            $wh = $calcStageWorkingHours($po->id_po, 'acc', $accStart, $po->acc_date, $accUid);
                             $recordPenalty($accUid, 'PO Masuk', $docNo, $stage2KpiLabel, $wh, 'approved');
                         }
                     } elseif ((empty($po->acc_status) || $po->acc_status === 'pending') && $po->status !== 'revisi' && $po->acc_status !== 'revisi') {
-                        if ($inPeriod($po->cro_date) || $inPeriod($baseStart)) {
-                            $wh = $calcStageWorkingHours($po->id_po, 'acc', $po->cro_date, $nowStr, $accUid);
+                        if ($inPeriod($accStart) || $inPeriod($baseStart)) {
+                            $wh = $calcStageWorkingHours($po->id_po, 'acc', $accStart, $nowStr, $accUid);
                             $recordPenalty($accUid, 'PO Masuk', $docNo, $stage2KpiLabel, $wh, 'pending');
                         }
                     }
