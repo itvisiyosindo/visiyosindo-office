@@ -9,7 +9,8 @@ defined('BASEPATH') or exit('No direct script access allowed');
  * konfigurasi/API notifikasi yang sudah ada.
  *
  * Jadwal Cron:
- * - Pagi  (09:00 WIB): https://office.visiyosindo.id/cron_absensi/pagi
+ * - Pagi VYM & CRO (08:00 WIB, Whacenter): https://office.visiyosindo.id/cron_absensi/pagi_vym
+ * - Pagi Kepegawaian (08:10 WIB, Fonnte):  https://office.visiyosindo.id/cron_absensi/pagi
  * - Siang (Senin - Kamis 13:10 WIB, Khusus Jumat 14:00 WIB): https://office.visiyosindo.id/cron_absensi/siang
  * - Sore  (17:15 WIB): https://office.visiyosindo.id/cron_absensi/sore
  */
@@ -31,21 +32,146 @@ class Cron_absensi extends CI_Controller
             'sender'    => $this->config->item('fonnte_absensi_sender'),
             'group'     => $this->config->item('fonnte_absensi_group_name'),
             'endpoints' => [
-                'pagi'    => base_url('cron_absensi/pagi'),
-                'siang'   => base_url('cron_absensi/siang'),
-                'sore'    => base_url('cron_absensi/sore'),
-                'preview' => base_url('cron_absensi/preview/pagi'),
-                'groups'  => base_url('cron_absensi/groups'),
+                'pagi_vym' => base_url('cron_absensi/pagi_vym'),
+                'pagi'     => base_url('cron_absensi/pagi'),
+                'siang'    => base_url('cron_absensi/siang'),
+                'sore'     => base_url('cron_absensi/sore'),
+                'preview'  => base_url('cron_absensi/preview/pagi'),
+                'groups'   => base_url('cron_absensi/groups'),
             ],
         ]);
     }
 
     /**
-     * Jadwal Pagi - 09:00 WIB (Belum Absen Masuk)
+     * Jadwal Pagi - 08:10 WIB (Belum Absen Masuk -> Grup Kepegawaian via Fonnte)
      */
     public function pagi()
     {
         $this->_handleCron('pagi');
+    }
+
+    /**
+     * Jadwal Pagi - 08:00 WIB (Belum Absen Masuk -> Grup Visi Yosindo Medical & WA CRO via Whacenter)
+     */
+    public function pagi_vym()
+    {
+        if (!$this->_authorizeRequest()) {
+            return;
+        }
+
+        $today = date('Y-m-d');
+        $force = !empty($this->input->get_post('force'));
+
+        if (!$force) {
+            if (!$this->_isWorkday($today)) {
+                $this->_jsonResponse([
+                    'status'  => 'skipped',
+                    'reason'  => 'weekend',
+                    'tanggal' => $today,
+                    'sesi'    => 'pagi_vym',
+                    'message' => 'Notifikasi hanya berjalan hari Senin - Jumat.',
+                ]);
+                return;
+            }
+
+            if ($this->_isHoliday($today)) {
+                $this->_jsonResponse([
+                    'status'  => 'skipped',
+                    'reason'  => 'holiday',
+                    'tanggal' => $today,
+                    'sesi'    => 'pagi_vym',
+                    'message' => 'Hari ini tercatat sebagai hari libur.',
+                ]);
+                return;
+            }
+
+            if ($this->_hasSentToday($today, 'pagi_vym')) {
+                $this->_jsonResponse([
+                    'status'  => 'skipped',
+                    'reason'  => 'already_sent',
+                    'tanggal' => $today,
+                    'sesi'    => 'pagi_vym',
+                    'message' => 'Laporan pagi VYM & CRO sudah dikirim hari ini.',
+                ]);
+                return;
+            }
+        }
+
+        $this->load->helper('whatsapp_helper');
+
+        $report  = $this->_buildBelumAbsenReport('pagi', $today);
+        $message = $this->_formatWhatsappMessage('pagi', $today, $report);
+        $encoded = urlencode($message);
+
+        $groupName = trim((string)$this->config->item('whacenter_absensi_group_name')) ?: 'Visi Yosindo Medical';
+        $groupSent = sendWaWhacenterGroup([
+            'penerima' => $groupName,
+            'pesan'    => $encoded,
+            'raw_chat' => true,
+        ]);
+
+        // Ambil nomor WA CRO (override config atau otomatis dari tabel pengguna role CRO / ID 725)
+        $croPhones = [];
+        $configuredCro = trim((string)$this->config->item('whacenter_absensi_cro_phone'));
+        if ($configuredCro !== '') {
+            $croPhones[] = ['nama' => 'CRO', 'phone' => $configuredCro];
+        } elseif (function_exists('_getPenggunaContactsByRole')) {
+            $seen = [];
+            foreach (_getPenggunaContactsByRole('cro', 725) as $c) {
+                $hp = trim((string)($c['phone'] ?? ''));
+                if ($hp !== '' && !isset($seen[$hp])) {
+                    $seen[$hp] = true;
+                    $croPhones[] = ['nama' => $c['nama'] ?? 'CRO', 'phone' => $hp];
+                }
+            }
+        }
+
+        $croResults = [];
+        $anyCroSent = false;
+        foreach ($croPhones as $cro) {
+            $ok = sendWaWhacenter([
+                'penerima' => $cro['phone'],
+                'pesan'    => $encoded,
+                'raw_chat' => true,
+            ]);
+            if ($ok) {
+                $anyCroSent = true;
+            }
+            $croResults[] = [
+                'nama'  => $cro['nama'],
+                'phone' => $cro['phone'],
+                'sent'  => (bool)$ok,
+            ];
+        }
+
+        if (!$groupSent && !$anyCroSent) {
+            $this->_jsonResponse([
+                'status'  => 'error',
+                'sesi'    => 'pagi_vym',
+                'tanggal' => $today,
+                'message' => 'Gagal mengirim laporan pagi ke Whacenter (Grup Visi Yosindo Medical & CRO).',
+                'group'   => ['name' => $groupName, 'sent' => false],
+                'cro'     => $croResults,
+            ], 502);
+            return;
+        }
+
+        $this->_markSentToday($today, 'pagi_vym');
+
+        $this->_jsonResponse([
+            'status'         => 'success',
+            'sesi'           => 'pagi_vym',
+            'gateway'        => 'whacenter',
+            'tanggal'        => $today,
+            'group'          => ['name' => $groupName, 'sent' => (bool)$groupSent],
+            'cro'            => $croResults,
+            'total_belum'    => count($report['belum_absen']),
+            'belum_absen'    => $report['belum_absen'],
+            'dinas'          => $report['dinas'],
+            'izin_cuti'      => $report['izin_cuti'],
+            'terlambat'      => $report['terlambat'],
+            'excluded_count' => $report['excluded_count'],
+        ]);
     }
 
     /**
@@ -505,7 +631,7 @@ class Cron_absensi extends CI_Controller
 
             // Filter status belum absen per sesi
             if ($sesi === 'pagi') {
-                // Pagi (09:00): belum absen masuk dan tidak sedang dinas/izin/sakit/cuti
+                // Pagi (08:00 & 08:10): belum absen masuk dan tidak sedang dinas/izin/sakit/cuti
                 if (!$userStatus['masuk'] && !$userStatus['is_dinas'] && !$userStatus['izin_cuti']) {
                     $belumAbsen[] = $nama;
                 }
