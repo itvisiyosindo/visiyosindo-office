@@ -1,0 +1,814 @@
+<?php
+defined('BASEPATH') or exit('No direct script access allowed');
+
+class Md_omset_marketing extends CI_Model
+{
+    private static $tableChecked = false;
+
+    public const TYPE_OPTIONS = [
+        'Personal Marketing',
+        'Digital Marketing',
+        'Leader',
+        'Kantor / CRO',
+        'Visilab',
+        'After Sales',
+        'Lainnya',
+    ];
+
+    public const KANTOR_OPTIONS = [
+        'Kantor Pusat',
+        'CRO',
+        'Visilab',
+        'Cabang / Regional',
+        'Lainnya',
+    ];
+
+    public function __construct()
+    {
+        parent::__construct();
+        date_default_timezone_set('Asia/Jakarta');
+        $this->ensureTable();
+    }
+
+    public function ensureTable()
+    {
+        if (self::$tableChecked) {
+            return;
+        }
+        self::$tableChecked = true;
+
+        $origDebug = $this->db->db_debug;
+        $this->db->db_debug = false;
+
+        $exists = @$this->db->query("SHOW TABLES LIKE 'marketing_type_mapping'");
+        if (!$exists || $exists->num_rows() === 0) {
+            @$this->db->query("
+                CREATE TABLE IF NOT EXISTS `marketing_type_mapping` (
+                    `id` INT(11) NOT NULL AUTO_INCREMENT,
+                    `pengguna_id` INT(11) NOT NULL,
+                    `type_marketing` VARCHAR(60) NOT NULL DEFAULT 'Personal Marketing',
+                    `kantor_unit` VARCHAR(80) NOT NULL DEFAULT 'Kantor Pusat',
+                    `catatan` VARCHAR(255) DEFAULT NULL,
+                    `updated_by` INT(11) DEFAULT NULL,
+                    `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                    PRIMARY KEY (`id`),
+                    UNIQUE KEY `uniq_pengguna_id` (`pengguna_id`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            ");
+        }
+
+        // Seed default mapping only when table is empty
+        $cntRow = @$this->db->query("SELECT COUNT(*) AS cnt FROM `marketing_type_mapping`");
+        $cnt = ($cntRow && $cntRow->num_rows() > 0) ? (int) $cntRow->row()->cnt : 0;
+        if ($cnt === 0) {
+            $defaults = [
+                ['pengguna_id' => 105, 'type_marketing' => 'Personal Marketing', 'kantor_unit' => 'Kantor Pusat', 'catatan' => 'Sales Manager'],
+                ['pengguna_id' => 745, 'type_marketing' => 'Personal Marketing', 'kantor_unit' => 'Kantor Pusat', 'catatan' => 'Medical Representative'],
+                ['pengguna_id' => 747, 'type_marketing' => 'Digital Marketing',  'kantor_unit' => 'Kantor Pusat', 'catatan' => 'Digital Marketing / After Sales'],
+                ['pengguna_id' => 54,  'type_marketing' => 'Leader',             'kantor_unit' => 'Kantor Pusat', 'catatan' => 'Director'],
+                ['pengguna_id' => 33,  'type_marketing' => 'Leader',             'kantor_unit' => 'Kantor Pusat', 'catatan' => 'General Manager'],
+                ['pengguna_id' => 77,  'type_marketing' => 'Leader',             'kantor_unit' => 'Cabang / Regional', 'catatan' => 'Head of Riau Regional'],
+                ['pengguna_id' => 725, 'type_marketing' => 'Kantor / CRO',       'kantor_unit' => 'CRO',          'catatan' => 'Customer Relationship Officer'],
+                ['pengguna_id' => 754, 'type_marketing' => 'Visilab',            'kantor_unit' => 'Visilab',      'catatan' => 'Marketing Visilab'],
+            ];
+            foreach ($defaults as $d) {
+                @$this->db->query(
+                    "INSERT IGNORE INTO `marketing_type_mapping` (`pengguna_id`, `type_marketing`, `kantor_unit`, `catatan`) VALUES (?, ?, ?, ?)",
+                    [$d['pengguna_id'], $d['type_marketing'], $d['kantor_unit'], $d['catatan']]
+                );
+            }
+        }
+
+        $this->db->db_debug = $origDebug;
+    }
+
+    public function getMappingMap()
+    {
+        $rows = $this->db->get('marketing_type_mapping')->result();
+        $map = [];
+        foreach ($rows as $r) {
+            $map[(int) $r->pengguna_id] = [
+                'type_marketing' => $r->type_marketing,
+                'kantor_unit'    => $r->kantor_unit,
+                'catatan'        => $r->catatan,
+            ];
+        }
+        return $map;
+    }
+
+    public function getMappingList()
+    {
+        $map = $this->getMappingMap();
+
+        // Collect all relevant users: active marketing/sales/cro/visilab/leader OR anyone appearing in po_masuk / mapping / target
+        $sql = "
+            SELECT p.pengguna_id, p.nama, p.jabatan, p.id_divisi, p.kantor_cabang, d.nama AS nama_divisi
+            FROM pengguna p
+            LEFT JOIN divisi d ON d.id_divisi = p.id_divisi
+            WHERE (
+                p.is_active = 1 AND (
+                    p.id_divisi IN (3, 5, 6, 9, 12)
+                    OR p.jabatan REGEXP 'market|sales|cro|digital|visilab|leader|director|directur|manager|rep|after'
+                )
+            )
+            OR p.pengguna_id IN (SELECT DISTINCT id_sales FROM po_masuk WHERE deleted = 0 AND id_sales IS NOT NULL)
+            OR p.pengguna_id IN (SELECT DISTINCT marketing_id FROM marketing_target_penjualan WHERE deleted = 0 AND marketing_id IS NOT NULL)
+            OR p.pengguna_id IN (SELECT pengguna_id FROM marketing_type_mapping)
+            ORDER BY p.nama ASC
+        ";
+        $users = $this->db->query($sql)->result();
+        $list = [];
+        foreach ($users as $u) {
+            $uid = (int) $u->pengguna_id;
+            $resolved = $this->resolveTypeAndUnit($uid, $u->jabatan, (int) $u->id_divisi, $map);
+            $list[] = [
+                'pengguna_id'    => $uid,
+                'nama'           => $u->nama,
+                'jabatan'        => $u->jabatan ?: '-',
+                'nama_divisi'    => $u->nama_divisi ?: '-',
+                'type_marketing' => $resolved['type_marketing'],
+                'kantor_unit'    => $resolved['kantor_unit'],
+                'catatan'        => $map[$uid]['catatan'] ?? '',
+                'is_mapped'      => isset($map[$uid]),
+            ];
+        }
+        return $list;
+    }
+
+    public function saveMapping($penggunaId, $typeMarketing, $kantorUnit, $catatan, $updatedBy)
+    {
+        $penggunaId = (int) $penggunaId;
+        if ($penggunaId <= 0) {
+            return false;
+        }
+        if (!in_array($typeMarketing, self::TYPE_OPTIONS, true)) {
+            $typeMarketing = 'Personal Marketing';
+        }
+        if (!in_array($kantorUnit, self::KANTOR_OPTIONS, true)) {
+            $kantorUnit = 'Kantor Pusat';
+        }
+
+        $exists = $this->db->get_where('marketing_type_mapping', ['pengguna_id' => $penggunaId])->num_rows() > 0;
+        $data = [
+            'pengguna_id'    => $penggunaId,
+            'type_marketing' => $typeMarketing,
+            'kantor_unit'    => $kantorUnit,
+            'catatan'        => trim((string) $catatan),
+            'updated_by'     => (int) $updatedBy,
+            'updated_at'     => date('Y-m-d H:i:s'),
+        ];
+
+        if ($exists) {
+            $this->db->where('pengguna_id', $penggunaId);
+            return $this->db->update('marketing_type_mapping', $data);
+        }
+        return $this->db->insert('marketing_type_mapping', $data);
+    }
+
+    public function resolveTypeAndUnit($penggunaId, $jabatan = '', $idDivisi = 0, array $map = [])
+    {
+        $uid = (int) $penggunaId;
+        if (isset($map[$uid])) {
+            return [
+                'type_marketing' => $map[$uid]['type_marketing'],
+                'kantor_unit'    => $map[$uid]['kantor_unit'],
+            ];
+        }
+
+        $jab = strtolower((string) $jabatan);
+        if ($idDivisi === 12 || strpos($jab, 'visilab') !== false) {
+            return ['type_marketing' => 'Visilab', 'kantor_unit' => 'Visilab'];
+        }
+        if ($idDivisi === 9 || strpos($jab, 'cro') !== false || strpos($jab, 'customer relation') !== false) {
+            return ['type_marketing' => 'Kantor / CRO', 'kantor_unit' => 'CRO'];
+        }
+        if (strpos($jab, 'digital') !== false) {
+            return ['type_marketing' => 'Digital Marketing', 'kantor_unit' => 'Kantor Pusat'];
+        }
+        if (strpos($jab, 'after sales') !== false) {
+            return ['type_marketing' => 'After Sales', 'kantor_unit' => 'Kantor Pusat'];
+        }
+        if (preg_match('/director|directur|general manager|head|leader/', $jab)) {
+            return ['type_marketing' => 'Leader', 'kantor_unit' => 'Kantor Pusat'];
+        }
+        return ['type_marketing' => 'Personal Marketing', 'kantor_unit' => 'Kantor Pusat'];
+    }
+
+    /**
+     * Compute calendar date range and trend buckets for mingguan / bulanan / tahunan.
+     */
+    public function getDateRange($periode, $tahun, $bulan, $minggu)
+    {
+        $tahun = max(2020, min(2100, (int) $tahun));
+        $bulan = max(1, min(12, (int) $bulan));
+        $bulanNames = [
+            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+        ];
+        $bulanShort = [
+            1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr',
+            5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Ags',
+            9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des',
+        ];
+
+        $daysInMonth = (int) date('t', strtotime(sprintf('%04d-%02d-01', $tahun, $bulan)));
+
+        if ($periode === 'mingguan') {
+            $w = (int) $minggu;
+            if ($w < 1 || $w > 5) {
+                $today = date('Y-m-d');
+                $w = (date('Y', strtotime($today)) == $tahun && (int) date('n', strtotime($today)) === $bulan)
+                    ? min(5, (int) ceil((int) date('j', strtotime($today)) / 7))
+                    : 1;
+            }
+            $startDay = (($w - 1) * 7) + 1;
+            if ($startDay > $daysInMonth) {
+                $startDay = max(1, $daysInMonth - 6);
+            }
+            $endDay = ($w === 5) ? $daysInMonth : min($daysInMonth, $w * 7);
+            $start = sprintf('%04d-%02d-%02d', $tahun, $bulan, $startDay);
+            $end   = sprintf('%04d-%02d-%02d', $tahun, $bulan, $endDay);
+
+            $buckets = [];
+            for ($d = $startDay; $d <= $endDay; $d++) {
+                $key = sprintf('%04d-%02d-%02d', $tahun, $bulan, $d);
+                $buckets[$key] = ['label' => sprintf('%02d %s', $d, $bulanShort[$bulan]), 'value' => 0.0, 'count' => 0];
+            }
+
+            return [
+                'start'       => $start,
+                'end'         => $end,
+                'label'       => "Minggu {$w} ({$startDay}–{$endDay} {$bulanNames[$bulan]} {$tahun})",
+                'trend_mode'  => 'daily',
+                'buckets'     => $buckets,
+                'target_months' => [$bulan],
+                'target_factor' => 0.25, // 1 minggu ~ 1/4 target bulanan
+                'active_week' => $w,
+            ];
+        }
+
+        if ($periode === 'tahunan') {
+            $start = sprintf('%04d-01-01', $tahun);
+            $end   = sprintf('%04d-12-31', $tahun);
+            $buckets = [];
+            for ($m = 1; $m <= 12; $m++) {
+                $key = sprintf('%04d-%02d', $tahun, $m);
+                $buckets[$key] = ['label' => $bulanShort[$m], 'value' => 0.0, 'count' => 0];
+            }
+            return [
+                'start'       => $start,
+                'end'         => $end,
+                'label'       => "Tahun {$tahun}",
+                'trend_mode'  => 'monthly',
+                'buckets'     => $buckets,
+                'target_months' => range(1, 12),
+                'target_factor' => 1.0,
+                'active_week' => 0,
+            ];
+        }
+
+        // Default: bulanan
+        $start = sprintf('%04d-%02d-01', $tahun, $bulan);
+        $end   = sprintf('%04d-%02d-%02d', $tahun, $bulan, $daysInMonth);
+        $buckets = [
+            'W1' => ['label' => 'Minggu 1 (1–7)', 'value' => 0.0, 'count' => 0],
+            'W2' => ['label' => 'Minggu 2 (8–14)', 'value' => 0.0, 'count' => 0],
+            'W3' => ['label' => 'Minggu 3 (15–21)', 'value' => 0.0, 'count' => 0],
+            'W4' => ['label' => 'Minggu 4 (22–28)', 'value' => 0.0, 'count' => 0],
+        ];
+        if ($daysInMonth > 28) {
+            $buckets['W5'] = ['label' => "Minggu 5 (29–{$daysInMonth})", 'value' => 0.0, 'count' => 0];
+        }
+
+        return [
+            'start'       => $start,
+            'end'         => $end,
+            'label'       => "{$bulanNames[$bulan]} {$tahun}",
+            'trend_mode'  => 'weekly',
+            'buckets'     => $buckets,
+            'target_months' => [$bulan],
+            'target_factor' => 1.0,
+            'active_week' => 0,
+        ];
+    }
+
+    /**
+     * Fetch monthly target map keyed by pengguna_id for given year and months.
+     */
+    private function getTargetMap($tahun, array $months, $factor = 1.0)
+    {
+        if (empty($months)) {
+            return [];
+        }
+        $this->db->select('marketing_id, SUM(target_nominal) AS total_target');
+        $this->db->from('marketing_target_bulanan');
+        $this->db->where('tahun', (int) $tahun);
+        $this->db->where_in('bulan', $months);
+        $this->db->group_by('marketing_id');
+        $rows = $this->db->get()->result();
+
+        $map = [];
+        foreach ($rows as $r) {
+            $map[(int) $r->marketing_id] = round(((float) $r->total_target) * $factor, 2);
+        }
+        return $map;
+    }
+
+    public function getOmsetData(array $params)
+    {
+        $source        = ($params['source'] ?? 'po_masuk') === 'target_penjualan' ? 'target_penjualan' : 'po_masuk';
+        $periode       = in_array($params['periode'] ?? 'bulanan', ['mingguan', 'bulanan', 'tahunan'], true) ? $params['periode'] : 'bulanan';
+        $tahun         = (int) ($params['tahun'] ?? date('Y'));
+        $bulan         = (int) ($params['bulan'] ?? date('n'));
+        $minggu        = (int) ($params['minggu'] ?? 0);
+        $nilaiMode     = ($params['nilai_mode'] ?? 'dpp') === 'grand_total' ? 'grand_total' : 'dpp';
+        $statusFilter  = ($params['status_filter'] ?? 'valid') === 'selesai' ? 'selesai' : 'valid';
+        $typeFilter    = trim((string) ($params['type_marketing'] ?? ''));
+        $kantorFilter  = trim((string) ($params['kantor_unit'] ?? ''));
+        $marketingId   = (int) ($params['marketing_id'] ?? 0);
+        $produkSearch  = trim((string) ($params['produk'] ?? ''));
+        $visilabFilter = (string) ($params['visilab_only'] ?? 'all');
+
+        $range      = $this->getDateRange($periode, $tahun, $bulan, $minggu);
+        $mappingMap = $this->getMappingMap();
+        $targetMap  = $this->getTargetMap($tahun, $range['target_months'], $range['target_factor']);
+
+        $rawRows = ($source === 'po_masuk')
+            ? $this->fetchPoMasukRows($range['start'], $range['end'], $statusFilter)
+            : $this->fetchTargetAchievedRows($range['start'], $range['end']);
+
+        $poItemsByPo = [];
+        if ($source === 'po_masuk' && !empty($rawRows)) {
+            $poIds = array_map(function ($r) {
+                return (int) $r['ref_id'];
+            }, $rawRows);
+            $poItemsByPo = $this->fetchPoItemsGrouped($poIds);
+        } elseif ($source === 'target_penjualan' && !empty($rawRows)) {
+            $targetIds = array_map(function ($r) {
+                return (int) $r['ref_id'];
+            }, $rawRows);
+            $poItemsByPo = $this->fetchTargetItemsGrouped($targetIds);
+        }
+
+        $buckets      = $range['buckets'];
+        $byType       = [];
+        $byMarketing  = [];
+        $byKantor     = [];
+        $byProduk     = [];
+        $transactions = [];
+
+        $totalOmset      = 0.0;
+        $totalDpp        = 0.0;
+        $totalGrandTotal = 0.0;
+        $totalTrx        = 0;
+
+        foreach ($rawRows as $row) {
+            $uid = (int) $row['marketing_id'];
+            $resolved = $this->resolveTypeAndUnit($uid, $row['jabatan'], (int) $row['id_divisi'], $mappingMap);
+            $typeMarketing = $resolved['type_marketing'];
+            $kantorUnit    = $resolved['kantor_unit'];
+            $isVisilab     = (int) $row['is_visilab'];
+
+            if ($typeFilter !== '' && $typeMarketing !== $typeFilter) {
+                continue;
+            }
+            if ($kantorFilter !== '' && $kantorUnit !== $kantorFilter) {
+                continue;
+            }
+            if ($marketingId > 0 && $uid !== $marketingId) {
+                continue;
+            }
+            if ($visilabFilter === '1' && $isVisilab !== 1 && $typeMarketing !== 'Visilab') {
+                continue;
+            }
+            if ($visilabFilter === '0' && ($isVisilab === 1 || $typeMarketing === 'Visilab')) {
+                continue;
+            }
+
+            $items = $poItemsByPo[(int) $row['ref_id']] ?? [];
+
+            // Product filter: match either item name or fallback unit name
+            if ($produkSearch !== '') {
+                $needle = mb_strtolower($produkSearch);
+                $matchedItems = [];
+                foreach ($items as $it) {
+                    $hay = mb_strtolower($it['nama_produk'] . ' ' . $it['tipe_barang']);
+                    if (mb_strpos($hay, $needle) !== false) {
+                        $matchedItems[] = $it;
+                    }
+                }
+                if (empty($matchedItems)) {
+                    $fallbackHay = mb_strtolower((string) $row['produk_ringkas']);
+                    if (mb_strpos($fallbackHay, $needle) === false) {
+                        continue;
+                    }
+                } else {
+                    $items = $matchedItems;
+                }
+            }
+
+            $dppVal        = (float) $row['nominal_dpp'];
+            $grandTotalVal = (float) $row['nominal_grand_total'];
+            $activeVal     = ($nilaiMode === 'grand_total') ? $grandTotalVal : $dppVal;
+
+            $totalOmset      += $activeVal;
+            $totalDpp        += $dppVal;
+            $totalGrandTotal += $grandTotalVal;
+            $totalTrx++;
+
+            // Trend bucket
+            $trxDate = $row['tanggal'];
+            if ($range['trend_mode'] === 'daily') {
+                $bKey = substr($trxDate, 0, 10);
+            } elseif ($range['trend_mode'] === 'monthly') {
+                $bKey = substr($trxDate, 0, 7);
+            } else {
+                $day = (int) date('j', strtotime($trxDate));
+                $wIdx = min(5, (int) ceil($day / 7));
+                $bKey = 'W' . $wIdx;
+            }
+            if (isset($buckets[$bKey])) {
+                $buckets[$bKey]['value'] += $activeVal;
+                $buckets[$bKey]['count']++;
+            }
+
+            // Group by Type Marketing
+            if (!isset($byType[$typeMarketing])) {
+                $byType[$typeMarketing] = [
+                    'type_marketing' => $typeMarketing,
+                    'omset'          => 0.0,
+                    'dpp'            => 0.0,
+                    'grand_total'    => 0.0,
+                    'transaksi'      => 0,
+                    'target'         => 0.0,
+                    'member_ids'     => [],
+                ];
+            }
+            $byType[$typeMarketing]['omset']       += $activeVal;
+            $byType[$typeMarketing]['dpp']         += $dppVal;
+            $byType[$typeMarketing]['grand_total'] += $grandTotalVal;
+            $byType[$typeMarketing]['transaksi']++;
+            $byType[$typeMarketing]['member_ids'][$uid] = true;
+
+            // Group by Kantor / Unit
+            if (!isset($byKantor[$kantorUnit])) {
+                $byKantor[$kantorUnit] = [
+                    'kantor_unit' => $kantorUnit,
+                    'omset'       => 0.0,
+                    'grand_total' => 0.0,
+                    'transaksi'   => 0,
+                ];
+            }
+            $byKantor[$kantorUnit]['omset']       += $activeVal;
+            $byKantor[$kantorUnit]['grand_total'] += $grandTotalVal;
+            $byKantor[$kantorUnit]['transaksi']++;
+
+            // Group by Marketing Person
+            $mKey = $uid > 0 ? (string) $uid : 'unknown_' . md5($row['nama_marketing']);
+            if (!isset($byMarketing[$mKey])) {
+                $byMarketing[$mKey] = [
+                    'marketing_id'   => $uid,
+                    'nama'           => $row['nama_marketing'] ?: 'Tanpa Sales',
+                    'jabatan'        => $row['jabatan'] ?: '-',
+                    'type_marketing' => $typeMarketing,
+                    'kantor_unit'    => $kantorUnit,
+                    'omset'          => 0.0,
+                    'dpp'            => 0.0,
+                    'grand_total'    => 0.0,
+                    'transaksi'      => 0,
+                    'target'         => $targetMap[$uid] ?? 0.0,
+                ];
+            }
+            $byMarketing[$mKey]['omset']       += $activeVal;
+            $byMarketing[$mKey]['dpp']         += $dppVal;
+            $byMarketing[$mKey]['grand_total'] += $grandTotalVal;
+            $byMarketing[$mKey]['transaksi']++;
+
+            // Group by Product
+            if (!empty($items)) {
+                foreach ($items as $it) {
+                    $pName = trim((string) $it['nama_produk']);
+                    if ($pName === '') {
+                        continue;
+                    }
+                    $pKey = mb_strtolower($pName);
+                    if (!isset($byProduk[$pKey])) {
+                        $byProduk[$pKey] = [
+                            'nama_produk' => $pName,
+                            'tipe_barang' => $it['tipe_barang'] ?: '-',
+                            'qty'         => 0.0,
+                            'omset'       => 0.0,
+                            'transaksi'   => 0,
+                        ];
+                    }
+                    $byProduk[$pKey]['qty']   += (float) $it['qty'];
+                    $byProduk[$pKey]['omset'] += (float) $it['total_harga'];
+                    $byProduk[$pKey]['transaksi']++;
+                }
+            } elseif (!empty($row['produk_ringkas'])) {
+                $pName = trim((string) $row['produk_ringkas']);
+                $pKey = mb_strtolower($pName);
+                if (!isset($byProduk[$pKey])) {
+                    $byProduk[$pKey] = [
+                        'nama_produk' => $pName,
+                        'tipe_barang' => '-',
+                        'qty'         => 0.0,
+                        'omset'       => 0.0,
+                        'transaksi'   => 0,
+                    ];
+                }
+                $byProduk[$pKey]['qty']   += 1.0;
+                $byProduk[$pKey]['omset'] += $activeVal;
+                $byProduk[$pKey]['transaksi']++;
+            }
+
+            $itemNames = array_map(function ($it) {
+                return $it['nama_produk'];
+            }, $items);
+            $produkDisplay = !empty($itemNames)
+                ? implode(', ', array_slice($itemNames, 0, 3)) . (count($itemNames) > 3 ? ' (+' . (count($itemNames) - 3) . ' lainnya)' : '')
+                : ($row['produk_ringkas'] ?: '-');
+
+            $transactions[] = [
+                'ref_id'         => (int) $row['ref_id'],
+                'kode'           => $row['kode'],
+                'no_po'          => $row['no_po'],
+                'tanggal'        => $trxDate,
+                'customer'       => $row['nama_customer'] ?: '-',
+                'marketing_id'   => $uid,
+                'nama_marketing' => $row['nama_marketing'] ?: '-',
+                'type_marketing' => $typeMarketing,
+                'kantor_unit'    => $kantorUnit,
+                'is_visilab'     => $isVisilab,
+                'produk'         => $produkDisplay,
+                'omset'          => $activeVal,
+                'dpp'            => $dppVal,
+                'grand_total'    => $grandTotalVal,
+                'status'         => $row['status_label'],
+                'detail_url'     => $row['detail_url'],
+            ];
+        }
+
+        // Compute target totals & percentages
+        $totalTarget = 0.0;
+        if ($marketingId > 0) {
+            $totalTarget = $targetMap[$marketingId] ?? 0.0;
+        } else {
+            // Sum targets for active/matching marketing members
+            foreach ($targetMap as $tUid => $tVal) {
+                if ($typeFilter !== '' || $kantorFilter !== '') {
+                    $uInfo = $this->db->select('jabatan, id_divisi')->get_where('pengguna', ['pengguna_id' => $tUid])->row();
+                    $res = $this->resolveTypeAndUnit($tUid, $uInfo ? $uInfo->jabatan : '', $uInfo ? (int) $uInfo->id_divisi : 0, $mappingMap);
+                    if ($typeFilter !== '' && $res['type_marketing'] !== $typeFilter) {
+                        continue;
+                    }
+                    if ($kantorFilter !== '' && $res['kantor_unit'] !== $kantorFilter) {
+                        continue;
+                    }
+                }
+                $totalTarget += $tVal;
+            }
+        }
+
+        // Attach target per type
+        foreach ($byType as &$bt) {
+            $tSum = 0.0;
+            foreach (array_keys($bt['member_ids']) as $mId) {
+                $tSum += $targetMap[$mId] ?? 0.0;
+            }
+            $bt['target']         = $tSum;
+            $bt['pct_target']     = $tSum > 0 ? round(($bt['omset'] / $tSum) * 100, 1) : 0.0;
+            $bt['pct_kontribusi'] = $totalOmset > 0 ? round(($bt['omset'] / $totalOmset) * 100, 1) : 0.0;
+            unset($bt['member_ids']);
+        }
+        unset($bt);
+
+        foreach ($byMarketing as &$bm) {
+            $bm['pct_target']     = $bm['target'] > 0 ? round(($bm['omset'] / $bm['target']) * 100, 1) : 0.0;
+            $bm['pct_kontribusi'] = $totalOmset > 0 ? round(($bm['omset'] / $totalOmset) * 100, 1) : 0.0;
+        }
+        unset($bm);
+
+        foreach ($byKantor as &$bk) {
+            $bk['pct_kontribusi'] = $totalOmset > 0 ? round(($bk['omset'] / $totalOmset) * 100, 1) : 0.0;
+        }
+        unset($bk);
+
+        $totalProdukOmset = array_sum(array_column($byProduk, 'omset'));
+        foreach ($byProduk as &$bp) {
+            $bp['pct_kontribusi'] = $totalProdukOmset > 0 ? round(($bp['omset'] / $totalProdukOmset) * 100, 1) : 0.0;
+        }
+        unset($bp);
+
+        $byTypeList      = array_values($byType);
+        $byMarketingList = array_values($byMarketing);
+        $byKantorList    = array_values($byKantor);
+        $byProdukList    = array_values($byProduk);
+
+        usort($byTypeList, function ($a, $b) { return $b['omset'] <=> $a['omset']; });
+        usort($byMarketingList, function ($a, $b) { return $b['omset'] <=> $a['omset']; });
+        usort($byKantorList, function ($a, $b) { return $b['omset'] <=> $a['omset']; });
+        usort($byProdukList, function ($a, $b) { return $b['omset'] <=> $a['omset']; });
+        usort($transactions, function ($a, $b) { return strcmp($b['tanggal'], $a['tanggal']); });
+
+        $trendLabels = [];
+        $trendValues = [];
+        $trendCounts = [];
+        foreach ($buckets as $b) {
+            $trendLabels[] = $b['label'];
+            $trendValues[] = round($b['value'], 2);
+            $trendCounts[] = (int) $b['count'];
+        }
+
+        return [
+            'meta' => [
+                'source'        => $source,
+                'periode'       => $periode,
+                'periode_label' => $range['label'],
+                'date_start'    => $range['start'],
+                'date_end'      => $range['end'],
+                'active_week'   => $range['active_week'],
+                'nilai_mode'    => $nilaiMode,
+                'server_time'   => date('d M Y H:i:s') . ' WIB',
+            ],
+            'summary' => [
+                'total_omset'       => round($totalOmset, 2),
+                'total_dpp'         => round($totalDpp, 2),
+                'total_grand_total' => round($totalGrandTotal, 2),
+                'total_transaksi'   => $totalTrx,
+                'avg_transaksi'     => $totalTrx > 0 ? round($totalOmset / $totalTrx, 2) : 0.0,
+                'total_target'      => round($totalTarget, 2),
+                'pct_target'        => $totalTarget > 0 ? round(($totalOmset / $totalTarget) * 100, 1) : 0.0,
+                'top_marketing'     => !empty($byMarketingList) ? $byMarketingList[0] : null,
+                'top_type'          => !empty($byTypeList) ? $byTypeList[0] : null,
+                'top_produk'        => !empty($byProdukList) ? $byProdukList[0] : null,
+            ],
+            'trend' => [
+                'labels' => $trendLabels,
+                'values' => $trendValues,
+                'counts' => $trendCounts,
+            ],
+            'by_type'      => $byTypeList,
+            'by_marketing' => $byMarketingList,
+            'by_kantor'    => $byKantorList,
+            'by_produk'    => array_slice($byProdukList, 0, 50),
+            'transactions' => $transactions,
+        ];
+    }
+
+    private function fetchPoMasukRows($start, $end, $statusFilter)
+    {
+        $this->db->select("
+            p.id_po,
+            p.kode_masuk,
+            p.no_po,
+            p.tanggal_po,
+            p.nama_customer,
+            p.id_sales,
+            p.nama_sales,
+            p.nominal_subtotal,
+            p.nominal_total_akhir,
+            p.nominal_po,
+            p.status,
+            p.status_proses,
+            p.is_visilab,
+            u.nama AS user_nama,
+            u.jabatan AS user_jabatan,
+            u.id_divisi AS user_divisi
+        ", false);
+        $this->db->from('po_masuk p');
+        $this->db->join('pengguna u', 'u.pengguna_id = p.id_sales', 'left');
+        $this->db->where('p.deleted', 0);
+        $this->db->where('p.tanggal_po >=', $start);
+        $this->db->where('p.tanggal_po <=', $end);
+        if ($statusFilter === 'selesai') {
+            $this->db->where('p.status', 'sesuai');
+        } else {
+            $this->db->where('p.status !=', 'ditolak');
+        }
+        $this->db->order_by('p.tanggal_po', 'DESC');
+        $rows = $this->db->get()->result();
+
+        $out = [];
+        foreach ($rows as $r) {
+            $grand = ((float) $r->nominal_total_akhir > 0) ? (float) $r->nominal_total_akhir : (float) $r->nominal_po;
+            $dpp   = ((float) $r->nominal_subtotal > 0) ? (float) $r->nominal_subtotal : $grand;
+            $namaMkt = !empty($r->user_nama) ? $r->user_nama : preg_replace('/\s*\([^)]*\)\s*$/', '', (string) $r->nama_sales);
+
+            $out[] = [
+                'ref_id'              => (int) $r->id_po,
+                'kode'                => $r->kode_masuk ?: ('PO-' . $r->id_po),
+                'no_po'               => $r->no_po ?: '-',
+                'tanggal'             => $r->tanggal_po,
+                'nama_customer'       => $r->nama_customer,
+                'marketing_id'        => (int) $r->id_sales,
+                'nama_marketing'      => trim((string) $namaMkt),
+                'jabatan'             => (string) ($r->user_jabatan ?? ''),
+                'id_divisi'           => (int) ($r->user_divisi ?? 0),
+                'is_visilab'          => (int) ($r->is_visilab ?? 0),
+                'nominal_dpp'         => $dpp,
+                'nominal_grand_total' => $grand,
+                'produk_ringkas'      => '',
+                'status_label'        => $r->status_proses ?: strtoupper((string) $r->status),
+                'detail_url'          => function_exists('encrypt') ? base_url('po_system/detail/' . encrypt($r->id_po)) : '',
+            ];
+        }
+        return $out;
+    }
+
+    private function fetchTargetAchievedRows($start, $end)
+    {
+        $this->db->select("
+            t.id,
+            t.tgl_achievement,
+            t.nama_instansi,
+            t.marketing_id,
+            t.nama_unit,
+            t.nilai_achievement,
+            u.nama AS user_nama,
+            u.jabatan AS user_jabatan,
+            u.id_divisi AS user_divisi
+        ", false);
+        $this->db->from('marketing_target_penjualan t');
+        $this->db->join('pengguna u', 'u.pengguna_id = t.marketing_id', 'left');
+        $this->db->where('t.deleted', 0);
+        $this->db->where('t.is_achieved', 1);
+        $this->db->where('t.tgl_achievement >=', $start);
+        $this->db->where('t.tgl_achievement <=', $end);
+        $this->db->order_by('t.tgl_achievement', 'DESC');
+        $rows = $this->db->get()->result();
+
+        $out = [];
+        foreach ($rows as $r) {
+            $val = (float) $r->nilai_achievement;
+            $out[] = [
+                'ref_id'              => (int) $r->id,
+                'kode'                => 'TRG-' . $r->id,
+                'no_po'               => '-',
+                'tanggal'             => $r->tgl_achievement,
+                'nama_customer'       => $r->nama_instansi,
+                'marketing_id'        => (int) $r->marketing_id,
+                'nama_marketing'      => (string) ($r->user_nama ?? 'Marketing #' . $r->marketing_id),
+                'jabatan'             => (string) ($r->user_jabatan ?? ''),
+                'id_divisi'           => (int) ($r->user_divisi ?? 0),
+                'is_visilab'          => ((int) $r->marketing_id === 754) ? 1 : 0,
+                'nominal_dpp'         => $val,
+                'nominal_grand_total' => $val,
+                'produk_ringkas'      => (string) ($r->nama_unit ?? ''),
+                'status_label'        => 'DEAL CLOSED',
+                'detail_url'          => base_url('marketing_target'),
+            ];
+        }
+        return $out;
+    }
+
+    private function fetchPoItemsGrouped(array $poIds)
+    {
+        if (empty($poIds)) {
+            return [];
+        }
+        $rows = $this->db->select('id_po, nama_barang, tipe_barang, qty, harga_satuan, total_harga')
+            ->from('po_masuk_item')
+            ->where_in('id_po', $poIds)
+            ->get()
+            ->result();
+
+        $grouped = [];
+        foreach ($rows as $r) {
+            $total = ((float) $r->total_harga > 0)
+                ? (float) $r->total_harga
+                : ((float) $r->qty * (float) $r->harga_satuan);
+            $grouped[(int) $r->id_po][] = [
+                'nama_produk' => (string) $r->nama_barang,
+                'tipe_barang' => (string) ($r->tipe_barang ?? ''),
+                'qty'         => (float) $r->qty,
+                'total_harga' => $total,
+            ];
+        }
+        return $grouped;
+    }
+
+    private function fetchTargetItemsGrouped(array $targetIds)
+    {
+        if (empty($targetIds)) {
+            return [];
+        }
+        $rows = $this->db->select('target_id, nama_produk, harga_jual')
+            ->from('marketing_target_produk')
+            ->where_in('target_id', $targetIds)
+            ->get()
+            ->result();
+
+        $grouped = [];
+        foreach ($rows as $r) {
+            $grouped[(int) $r->target_id][] = [
+                'nama_produk' => (string) $r->nama_produk,
+                'tipe_barang' => '',
+                'qty'         => 1.0,
+                'total_harga' => (float) $r->harga_jual,
+            ];
+        }
+        return $grouped;
+    }
+}

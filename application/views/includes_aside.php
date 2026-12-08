@@ -40,6 +40,13 @@
 						</a>
 					</li>
 
+					<li class="<?= ($page_name == 'marketing/v_omset_marketing' || $this->uri->segment(1) == 'omset_marketing') ? 'nav-active' : '' ?>">
+						<a class="nav-link" href="<?= base_url('omset_marketing?from=home') ?>">
+							<i class="fas fa-chart-line text-success" aria-hidden="true"></i>
+							<span>Omset Marketing</span>
+						</a>
+					</li>
+
 					<li class="<?= $page_name == 'v_pengguna_detail' ? 'nav-active' : '' ?>">
 						<a class="nav-link" href="<?= base_url('pengguna/show/detail_pengguna/' . encrypt(sessPenggunaId())) ?>">
 							<i class="fas fa-user " aria-hidden="true"></i>

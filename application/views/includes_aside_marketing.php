@@ -40,6 +40,13 @@
 						</a>
 					</li>
 
+					<li class="<?= ($page_name == 'marketing/v_omset_marketing' || $this->uri->segment(1) == 'omset_marketing') ? 'nav-active' : '' ?>">
+						<a class="nav-link" href="<?= base_url('omset_marketing') ?>">
+							<i class="fas fa-chart-line text-success" aria-hidden="true"></i>
+							<span>Omset Marketing</span>
+						</a>
+					</li>
+
 					<li class="<?= ($page_name == 'chat/v_chat_panel') ? 'nav-active' : '' ?>">
 						<a class="nav-link" href="<?= base_url('chat?nav=marketing') ?>">
 							<i class="fab fa-whatsapp text-success" aria-hidden="true"></i>
