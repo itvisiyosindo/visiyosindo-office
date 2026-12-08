@@ -3,7 +3,7 @@ defined('BASEPATH') or exit('No direct script access allowed');
 
 class Reminder extends CI_Controller {
     
-    private $nomor_cc = '082138759268'; 
+    private $nomor_cc = '089672347221'; 
 
     function __construct() {
         parent::__construct();
