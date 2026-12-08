@@ -1,6 +1,9 @@
 
 var globalJS = function () {
     $(document).on('click', '.btn-save', function () {
+        if ($(this).is('.btn-denial, .btn-denial1, .btn-approval, .btn-approval1')) {
+            return;
+        }
         /** SPECIAL CASE FOR CKEDIOTR INPUT */
         if (typeof (CKEDITOR) == "function") {
             for (var instanceName in CKEDITOR.instances)
