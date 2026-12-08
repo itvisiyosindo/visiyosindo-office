@@ -178,7 +178,7 @@ class Visilab extends CI_Controller
       $data['link_lampiran']    = $this->input->post('link_lampiran', TRUE);
       $data['status']           = 1;
       
-      $data['id_setujui']       = 751;
+      $data['id_setujui']       = 770;
       
       $this->md_visilab->add($data);
 
@@ -207,10 +207,10 @@ class Visilab extends CI_Controller
 
       //send notif wa Ke Kardonal
       $dataWa = [
-        'idPenerima1'   => 751,
+        'idPenerima1'   => 770,
         'idPenerima2'   => '',
         'namaSurat'     => 'Pengeluaran Alat Visilab',
-        'penerima'       => 'Intan Kurnia',
+        'penerima'       => 'Yuliannisa Eka Putri',
         'perihal'       => $data['penggunaan'],
         'kode'           => $kodeFpp
       ];
@@ -514,10 +514,10 @@ class Visilab extends CI_Controller
 
     //send notif wa Ke Kardonal
     $dataWa = [
-      'idPenerima1'   => 751,
+      'idPenerima1'   => 770,
       'idPenerima2'   => '',
       'namaSurat'     => 'Pengembalian Alat Visilab',
-      'penerima'       => 'Intan Kurnia',
+      'penerima'       => 'Yuliannisa Eka Putri',
       'perihal'       => $penggunaan,
       'kode'           => $kodeFpp
     ];
@@ -1001,7 +1001,7 @@ class Visilab extends CI_Controller
             'kode'           => $kode,
             'perihal'       => $perihal,
             'idpengaju'     => $idpengaju,
-            'ttd_sebelum1'   => 'Intan Kurnia',
+            'ttd_sebelum1'   => 'Yuliannisa Eka Putri',
             'ttd_sebelum2'   => '',
             'ttd_sebelum3'   => ''
           ];
@@ -1035,7 +1035,7 @@ class Visilab extends CI_Controller
             'kode'           => $kode,
             'perihal'       => $perihal,
             'idpengaju'     => $idpengaju,
-            'ttd_sebelum1'   => 'Intan Kurnia',
+            'ttd_sebelum1'   => 'Yuliannisa Eka Putri',
             'ttd_sebelum2'   => '',
             'ttd_sebelum3'   => ''
           ];
@@ -1432,12 +1432,12 @@ class Visilab extends CI_Controller
           $dataWa = [
             'namaSurat'     => 'Pengeluaran Alat Visilab',
             'id'       => $id_sp,
-            'idPenolak'     => 751,
+            'idPenolak'     => 770,
             'namaPengaju'   => $namaPengaju,
             'kode'  => $kode,
             'perihal'   => $perihal,
             'idpengaju'   => $idpengaju,
-            'namaPenolak'   => '*Intan Kurnia*'
+            'namaPenolak'   => '*Yuliannisa Eka Putri*'
           ];
           $this->notifWaRejectPb($dataWa);
           /** LOG */
@@ -1463,12 +1463,12 @@ class Visilab extends CI_Controller
           $dataWa = [
             'namaSurat'     => 'Pengembalian Alat Visilab',
             'id'       => $id_sp,
-            'idPenolak'     => 751,
+            'idPenolak'     => 770,
             'namaPengaju'   => $namaPengaju,
             'kode'  => $kode,
             'perihal'   => $perihal,
             'idpengaju'   => $idpengaju,
-            'namaPenolak'   => '*Intan Kurnia*'
+            'namaPenolak'   => '*Yuliannisa Eka Putri*'
           ];
           $this->notifWaRejectPb($dataWa);
           /** LOG */
