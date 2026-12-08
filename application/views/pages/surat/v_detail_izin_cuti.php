@@ -69,6 +69,16 @@
 			} else if ($data_sijk[0]->ttd_1 == 2) {
 				echo '<span class="btn btn-danger">Ditolak GA</span>';
 			}
+			if (!empty($data_sijk[0]->id_backup)) {
+				echo !empty($data_sijk[0]->ttd_backup)
+					? ' <span class="btn btn-info btn-sm"><i class="fas fa-user-check"></i> Disetujui Backup</span>'
+					: ' <span class="btn btn-outline-info btn-sm"><i class="fas fa-clock"></i> Menunggu Backup</span>';
+			}
+			if (!empty($data_sijk[0]->id_atasan)) {
+				echo !empty($data_sijk[0]->ttd_atasan)
+					? ' <span class="btn btn-primary btn-sm"><i class="fas fa-check-double"></i> Diketahui Atasan</span>'
+					: ' <span class="btn btn-outline-primary btn-sm"><i class="fas fa-clock"></i> Menunggu Atasan</span>';
+			}
 			?>
 		</div>
 
