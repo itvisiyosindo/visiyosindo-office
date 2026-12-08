@@ -1946,7 +1946,10 @@ class Absensi extends CI_Controller
                 $tmp4 = $this->md_absensi->countWfa($row->pengguna_id, $month);
 
                 $dt['total_kehadiran'] = $working_days_in_month;
-                if ($row->pengguna_id == 94 || $row->pengguna_id == 62) {
+                $manual_hk = $this->_getManualHariKerja($row->pengguna_id, $month);
+                if ($manual_hk !== null) {
+                    $dt['total_kehadiran'] = $manual_hk;
+                } else if ($row->pengguna_id == 94 || $row->pengguna_id == 62) {
                     $dt['total_kehadiran'] = ($month == '2026-07') ? 53 : ($month == '2026-08' ? 55 : ($month == '2026-09' ? 46 : ($month == '2026-10' ? 55 : ($working_days_in_month > 0 ? $working_days_in_month : 19))));
                 }
                 if ($month == '2026-07' && ($row->pengguna_id == 771 || $row->pengguna_id == 766 || stripos($row->nama, 'Afyl') !== false || stripos($row->nama, 'Novemby') !== false)) {
@@ -2095,7 +2098,11 @@ class Absensi extends CI_Controller
                 'total_dinas' => 0,
             ];
         }
-        if ($pengguna_id == 94) {
+        $manual_hk = $this->_getManualHariKerja($pengguna_id, $month);
+        if ($manual_hk !== null) {
+            $totals['total_masuk'] = $manual_hk;
+            $totals['total_hari_masuk'] = $manual_hk;
+        } else if ($pengguna_id == 94) {
             $totals['total_masuk'] = ($month == '2026-07') ? 53 : (($month == '2026-09') ? 46 : (($month == '2026-10') ? 55 : 56));
             $totals['total_hari_masuk'] = ($month == '2026-07') ? 53 : (($month == '2026-09') ? 46 : (($month == '2026-10') ? 55 : 56));
         }
@@ -2712,5 +2719,68 @@ class Absensi extends CI_Controller
         } catch (\Throwable $e) {
             // Abaikan error WA
         }
+    }
+
+    private function _ensureManualHariKerjaTable()
+    {
+        $this->db->query("
+            CREATE TABLE IF NOT EXISTS `absensi_manual_hari_kerja` (
+                `id` INT AUTO_INCREMENT PRIMARY KEY,
+                `pengguna_id` INT NOT NULL,
+                `bulan` VARCHAR(7) NOT NULL,
+                `jumlah_hari_kerja` INT NOT NULL DEFAULT 0,
+                `updated_by` INT NULL,
+                `updated_at` DATETIME NULL,
+                UNIQUE KEY `uniq_user_month` (`pengguna_id`, `bulan`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+    }
+
+    private function _getManualHariKerja($pengguna_id, $month)
+    {
+        $this->_ensureManualHariKerjaTable();
+        $row = $this->db->get_where('absensi_manual_hari_kerja', [
+            'pengguna_id' => (int)$pengguna_id,
+            'bulan'       => substr((string)$month, 0, 7),
+        ])->row();
+        return $row ? (int)$row->jumlah_hari_kerja : null;
+    }
+
+    public function save_manual_hari_kerja()
+    {
+        grantAccessFor(['Administrator', 'Hrd', 'Ga']);
+        $pengguna_id_enc = $this->input->post('pengguna_id');
+        $month = substr((string)($this->input->post('filter_month') ?: date('Y-m')), 0, 7);
+        $jumlah = (int)$this->input->post('jumlah_hari_kerja');
+
+        if (!$pengguna_id_enc || $jumlah < 0) {
+            echo json_encode(['status' => 'error', 'message' => 'Data tidak valid']);
+            die;
+        }
+
+        $pengguna_id = (int)decrypt($pengguna_id_enc);
+        $this->_ensureManualHariKerjaTable();
+
+        $exists = $this->db->get_where('absensi_manual_hari_kerja', [
+            'pengguna_id' => $pengguna_id,
+            'bulan'       => $month,
+        ])->row();
+
+        $payload = [
+            'jumlah_hari_kerja' => $jumlah,
+            'updated_by'        => (int)sessPenggunaId(),
+            'updated_at'        => date('Y-m-d H:i:s'),
+        ];
+
+        if ($exists) {
+            $this->db->where('id', $exists->id)->update('absensi_manual_hari_kerja', $payload);
+        } else {
+            $payload['pengguna_id'] = $pengguna_id;
+            $payload['bulan']       = $month;
+            $this->db->insert('absensi_manual_hari_kerja', $payload);
+        }
+
+        echo json_encode(['status' => 'success', 'jumlah_hari_kerja' => $jumlah]);
+        die;
     }
 }

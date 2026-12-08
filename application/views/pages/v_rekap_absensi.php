@@ -401,7 +401,14 @@ $can_edit = isAdmin() || isGa() || ($this->session->userdata('login_type') == 'G
                 <span class="rekap-stat-label">Hari Masuk</span>
                 <div class="rekap-stat-icon icon-masuk"><i class="fas fa-user-check"></i></div>
             </div>
-            <div class="rekap-stat-val" id="stats_total_masuk">0</div>
+            <div class="d-flex align-items-center justify-content-between">
+                <div class="rekap-stat-val" id="stats_total_masuk">0</div>
+                <?php if ((int)($pengguna[0]->pengguna_id ?? 0) === 94 && (isAdmin() || isHrd() || isGa())): ?>
+                    <button type="button" class="btn btn-xs btn-outline-primary" onclick="editManualHariKerja()" title="Edit Manual Jumlah Terhitung Hari Kerja" style="border-radius: 6px; padding: 2px 8px; font-size: 11px;">
+                        <i class="fas fa-edit"></i> Edit
+                    </button>
+                <?php endif; ?>
+            </div>
         </div>
         <div class="rekap-stat-card">
             <div class="rekap-stat-top">
@@ -802,6 +809,43 @@ $can_edit = isAdmin() || isGa() || ($this->session->userdata('login_type') == 'G
 
     <script src="https://maps.googleapis.com/maps/api/js"></script>
     <script>
+        function editManualHariKerja() {
+            var currentVal = parseInt($('#stats_total_masuk').text(), 10) || 0;
+            var monthVal = $('#filter_month').val() || '<?= date('Y-m') ?>';
+            Swal.fire({
+                title: 'Edit Jumlah Terhitung Hari Kerja',
+                text: 'Bulan: ' + monthVal,
+                input: 'number',
+                inputValue: currentVal,
+                inputAttributes: { min: 0, step: 1 },
+                showCancelButton: true,
+                confirmButtonText: 'Simpan',
+                cancelButtonText: 'Batal'
+            }).then(function(result) {
+                if (result.isConfirmed && result.value !== '') {
+                    $.ajax({
+                        method: 'POST',
+                        url: 'absensi/save_manual_hari_kerja',
+                        dataType: 'JSON',
+                        data: {
+                            pengguna_id: $('#pengguna_id').val(),
+                            filter_month: monthVal,
+                            jumlah_hari_kerja: result.value,
+                            csrf_token: token
+                        },
+                        success: function(resp) {
+                            if (resp.status === 'success') {
+                                updateStatsCards();
+                                Swal.fire('Tersimpan', 'Jumlah terhitung hari kerja diperbarui.', 'success');
+                            } else {
+                                Swal.fire('Gagal', resp.message || 'Gagal menyimpan data.', 'error');
+                            }
+                        }
+                    });
+                }
+            });
+        }
+
         function updateStatsCards() {
             $.ajax({
                 method: 'POST',
