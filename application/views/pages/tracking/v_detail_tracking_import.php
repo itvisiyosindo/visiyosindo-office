@@ -404,8 +404,9 @@ $statusMeta = [
                                                 <select class="form-control form-control-sm mb-1 sel-office-picker" data-target="#<?= $inputId ?>">
                                                     <option value="">-- Pilih dari Office PO Supplier (atau tempel link Drive di bawah) --</option>
                                                     <?php foreach ($list_po_supplier as $po):
-                                                        $poUrl = base_url('purchase_order/show/detail/purchase_order/' . $po->id_po);
-                                                        $poLbl = (!empty($po->no_po) ? $po->no_po : $po->kode_po) . (!empty($po->supplier) ? ' - ' . $po->supplier : '');
+                                                        $poUrl    = !empty($po->detail_url) ? $po->detail_url : base_url('purchase_order/show/detail/purchase_order/' . $po->id_po);
+                                                        $srcLabel = !empty($po->source_label) ? $po->source_label : '';
+                                                        $poLbl    = $srcLabel . (!empty($po->no_po) ? $po->no_po : $po->kode_po) . (!empty($po->supplier) ? ' - ' . $po->supplier : '');
                                                     ?>
                                                         <option value="<?= htmlspecialchars($poUrl) ?>" <?= ($docUrl === $poUrl) ? 'selected' : '' ?>>
                                                             <?= htmlspecialchars($poLbl) ?>

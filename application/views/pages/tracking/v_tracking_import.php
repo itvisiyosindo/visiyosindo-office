@@ -353,15 +353,17 @@ foreach ($import_list as $r) {
                             <option value="">-- Input Manual atau Pilih PO Supplier dari Office --</option>
                             <?php foreach ($list_po_supplier as $po):
                                 $noPoText = !empty($po->no_po) ? $po->no_po : $po->kode_po;
-                                $poUrl    = base_url('purchase_order/show/detail/purchase_order/' . $po->id_po);
+                                $poUrl    = !empty($po->detail_url) ? $po->detail_url : base_url('purchase_order/show/detail/purchase_order/' . $po->id_po);
+                                $optVal   = isset($po->select_value) ? $po->select_value : $po->id_po;
+                                $srcLabel = !empty($po->source_label) ? $po->source_label : '';
                             ?>
-                                <option value="<?= $po->id_po ?>"
+                                <option value="<?= htmlspecialchars($optVal) ?>"
                                     data-nopo="<?= htmlspecialchars($noPoText) ?>"
                                     data-supplier="<?= htmlspecialchars($po->supplier ?: '') ?>"
                                     data-items="<?= htmlspecialchars($po->items_summary ?: '') ?>"
                                     data-items-json="<?= htmlspecialchars(json_encode($po->items ?? [], JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8') ?>"
                                     data-url="<?= htmlspecialchars($poUrl) ?>">
-                                    <?= htmlspecialchars($noPoText) ?> <?= !empty($po->supplier) ? (' - ' . htmlspecialchars($po->supplier)) : '' ?> (<?= htmlspecialchars(mb_strimwidth((string)$po->items_summary, 0, 55, '...')) ?>)
+                                    <?= htmlspecialchars($srcLabel . $noPoText) ?> <?= !empty($po->supplier) ? (' - ' . htmlspecialchars($po->supplier)) : '' ?> (<?= htmlspecialchars(mb_strimwidth((string)$po->items_summary, 0, 55, '...')) ?>)
                                 </option>
                             <?php endforeach; ?>
                         </select>

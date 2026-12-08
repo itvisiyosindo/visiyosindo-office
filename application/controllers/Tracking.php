@@ -3002,7 +3002,15 @@ class Tracking extends CI_Controller
             return;
         }
 
-        $id_po_supplier = $this->input->post('id_po_supplier', TRUE) ?: null;
+        $raw_po_supplier = trim((string)$this->input->post('id_po_supplier', TRUE));
+        $id_po_supplier  = null;
+        $id_po_visilab   = null;
+        if (strpos($raw_po_supplier, 'visilab:') === 0) {
+            // Jangan isi id_po_supplier agar tidak bentrok dengan primary key tabel purchase_order
+            $id_po_visilab = (int)substr($raw_po_supplier, 8) ?: null;
+        } elseif ($raw_po_supplier !== '' && ctype_digit($raw_po_supplier)) {
+            $id_po_supplier = (int)$raw_po_supplier;
+        }
         $id_forwarder   = $this->input->post('id_forwarder', TRUE) ?: null;
         $nama_forwarder = trim((string)$this->input->post('nama_forwarder', TRUE));
         if (!empty($id_forwarder) && $nama_forwarder === '') {
@@ -3020,8 +3028,10 @@ class Tracking extends CI_Controller
         $stage_defs  = $this->md_tracking->getImportStageDefinitions();
 
         $doc_po_link = trim((string)$this->input->post('doc_po_supplier', TRUE));
-        if ($doc_po_link === '' && !empty($id_po_supplier)) {
-            $doc_po_link = base_url('purchase_order/show/detail/purchase_order/' . (int)$id_po_supplier);
+        if ($doc_po_link === '' && !empty($id_po_visilab)) {
+            $doc_po_link = base_url('po_visilab/show/detail/purchase_order/' . $id_po_visilab);
+        } elseif ($doc_po_link === '' && !empty($id_po_supplier)) {
+            $doc_po_link = base_url('purchase_order/show/detail/purchase_order/' . $id_po_supplier);
         }
 
         $data = [
@@ -3613,14 +3623,23 @@ class Tracking extends CI_Controller
             return;
         }
 
-        $id_po_supplier = $this->input->post('id_po_supplier', TRUE) ?: null;
+        $raw_po_supplier = trim((string)$this->input->post('id_po_supplier', TRUE));
+        $id_po_supplier  = null;
+        $id_po_visilab   = null;
+        if (strpos($raw_po_supplier, 'visilab:') === 0) {
+            $id_po_visilab = (int)substr($raw_po_supplier, 8) ?: null;
+        } elseif ($raw_po_supplier !== '' && ctype_digit($raw_po_supplier)) {
+            $id_po_supplier = (int)$raw_po_supplier;
+        }
         $now            = date('Y-m-d H:i:s');
         $kode_domestik  = $this->md_tracking->generateKodeDomestik();
         $stage_defs     = $this->md_tracking->getDomestikStageDefinitions();
 
         $doc_po_link = trim((string)$this->input->post('doc_po_supplier', TRUE));
-        if ($doc_po_link === '' && !empty($id_po_supplier)) {
-            $doc_po_link = base_url('purchase_order/show/detail/purchase_order/' . (int)$id_po_supplier);
+        if ($doc_po_link === '' && !empty($id_po_visilab)) {
+            $doc_po_link = base_url('po_visilab/show/detail/purchase_order/' . $id_po_visilab);
+        } elseif ($doc_po_link === '' && !empty($id_po_supplier)) {
+            $doc_po_link = base_url('purchase_order/show/detail/purchase_order/' . $id_po_supplier);
         }
 
         $data = [

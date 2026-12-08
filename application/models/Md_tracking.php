@@ -1941,36 +1941,91 @@ class Md_tracking extends CI_Model
                 ORDER BY po.id DESC
                 LIMIT 150";
         $rows = $this->db->query($sql)->result();
-        if (empty($rows)) {
-            return [];
+        if (!empty($rows)) {
+            // Batch-load detail produk per PO agar nama produk sama persis dengan PO Supplier
+            $poIds = array_map(function ($r) { return (int)$r->id_po; }, $rows);
+            $itemsByPo = [];
+            if ($this->db->table_exists('purchase_order_detail') && !empty($poIds)) {
+                $detailRows = $this->db->select('id_pod, id_po, nama_barang, kode_barang, rencana_po, kebutuhan_po, supplier')
+                    ->from('purchase_order_detail')
+                    ->where_in('id_po', $poIds)
+                    ->order_by('id_pod', 'ASC')
+                    ->get()
+                    ->result();
+                foreach ($detailRows as $dr) {
+                    $qty = (trim((string)$dr->rencana_po) !== '' && (float)$dr->rencana_po > 0)
+                        ? trim((string)$dr->rencana_po)
+                        : ((trim((string)$dr->kebutuhan_po) !== '' && (float)$dr->kebutuhan_po > 0) ? trim((string)$dr->kebutuhan_po) : '1');
+                    $itemsByPo[(int)$dr->id_po][] = [
+                        'id_pod'      => (int)$dr->id_pod,
+                        'nama_barang' => trim((string)$dr->nama_barang),
+                        'kode_barang' => trim((string)$dr->kode_barang),
+                        'qty'         => $qty,
+                        'supplier'    => trim((string)$dr->supplier)
+                    ];
+                }
+            }
+            foreach ($rows as $r) {
+                $r->po_source    = 'purchase_order';
+                $r->select_value = (string)(int)$r->id_po;
+                $r->detail_url   = base_url('purchase_order/show/detail/purchase_order/' . (int)$r->id_po);
+                $r->source_label = '';
+                $r->items        = $itemsByPo[(int)$r->id_po] ?? [];
+            }
+        } else {
+            $rows = [];
         }
 
-        // Batch-load detail produk per PO agar nama produk sama persis dengan PO Supplier
-        $poIds = array_map(function ($r) { return (int)$r->id_po; }, $rows);
-        $itemsByPo = [];
-        if ($this->db->table_exists('purchase_order_detail') && !empty($poIds)) {
-            $detailRows = $this->db->select('id_pod, id_po, nama_barang, kode_barang, rencana_po, kebutuhan_po, supplier')
-                ->from('purchase_order_detail')
-                ->where_in('id_po', $poIds)
-                ->order_by('id_pod', 'ASC')
-                ->get()
-                ->result();
-            foreach ($detailRows as $dr) {
-                $qty = (trim((string)$dr->rencana_po) !== '' && (float)$dr->rencana_po > 0)
-                    ? trim((string)$dr->rencana_po)
-                    : ((trim((string)$dr->kebutuhan_po) !== '' && (float)$dr->kebutuhan_po > 0) ? trim((string)$dr->kebutuhan_po) : '1');
-                $itemsByPo[(int)$dr->id_po][] = [
-                    'id_pod'      => (int)$dr->id_pod,
-                    'nama_barang' => trim((string)$dr->nama_barang),
-                    'kode_barang' => trim((string)$dr->kode_barang),
-                    'qty'         => $qty,
-                    'supplier'    => trim((string)$dr->supplier)
-                ];
+        // Gabungkan PO Visilab aktif agar bisa langsung ditarik ke Tracking Import/Domestik tanpa buat ulang PO Gudang
+        if ($this->db->table_exists('po_visilab') && $this->db->table_exists('po_visilab_detail')) {
+            $sqlVisilab = "SELECT
+                                pv.id as id_po,
+                                pv.kode_po,
+                                pv.no_po,
+                                NULL as jenis_po,
+                                pv.tgl_pengajuan,
+                                (SELECT pvd.supplier FROM po_visilab_detail pvd WHERE pvd.id_po = pv.id AND pvd.supplier IS NOT NULL AND pvd.supplier != '' LIMIT 1) as supplier,
+                                (SELECT GROUP_CONCAT(CONCAT(pvd.nama_barang, ' (', COALESCE(NULLIF(pvd.rencana_po,''), NULLIF(pvd.kebutuhan_po,''), '1'), ')') SEPARATOR ', ') FROM po_visilab_detail pvd WHERE pvd.id_po = pv.id) as items_summary
+                            FROM po_visilab pv
+                            WHERE pv.status NOT IN (5, 6)
+                            ORDER BY pv.id DESC
+                            LIMIT 100";
+            $visilabRows = $this->db->query($sqlVisilab)->result();
+            if (!empty($visilabRows)) {
+                $vIds = array_map(function ($r) { return (int)$r->id_po; }, $visilabRows);
+                $vItemsByPo = [];
+                $vDetails = $this->db->select('id_pod, id_po, nama_barang, kode_barang, rencana_po, kebutuhan_po, supplier')
+                    ->from('po_visilab_detail')
+                    ->where_in('id_po', $vIds)
+                    ->order_by('id_pod', 'ASC')
+                    ->get()
+                    ->result();
+                foreach ($vDetails as $dr) {
+                    $qty = (trim((string)$dr->rencana_po) !== '' && (float)$dr->rencana_po > 0)
+                        ? trim((string)$dr->rencana_po)
+                        : ((trim((string)$dr->kebutuhan_po) !== '' && (float)$dr->kebutuhan_po > 0) ? trim((string)$dr->kebutuhan_po) : '1');
+                    $vItemsByPo[(int)$dr->id_po][] = [
+                        'id_pod'      => (int)$dr->id_pod,
+                        'nama_barang' => trim((string)$dr->nama_barang),
+                        'kode_barang' => trim((string)$dr->kode_barang),
+                        'qty'         => $qty,
+                        'supplier'    => trim((string)$dr->supplier)
+                    ];
+                }
+                foreach ($visilabRows as $vr) {
+                    $vr->po_source    = 'po_visilab';
+                    $vr->select_value = 'visilab:' . (int)$vr->id_po;
+                    $vr->detail_url   = base_url('po_visilab/show/detail/purchase_order/' . (int)$vr->id_po);
+                    $vr->source_label = '[PO Visilab] ';
+                    $vr->items        = $vItemsByPo[(int)$vr->id_po] ?? [];
+                }
+                $rows = array_merge($rows, $visilabRows);
+                usort($rows, function ($a, $b) {
+                    return strcmp((string)($b->tgl_pengajuan ?? ''), (string)($a->tgl_pengajuan ?? ''));
+                });
             }
         }
-        foreach ($rows as $r) {
-            $r->items = $itemsByPo[(int)$r->id_po] ?? [];
-        }
+
         return $rows;
     }
 
