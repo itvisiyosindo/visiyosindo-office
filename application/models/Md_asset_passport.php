@@ -826,7 +826,7 @@ class Md_asset_passport extends CI_Model
         $kodeTiket = "{$numStr}/TKN/{$bulanRomawi}/{$tahun}";
 
         $idVisilab = ((int)($passport->kategori_layanan ?? 1) === 2) ? 2 : 1;
-        $coordinatorId = ($idVisilab === 2) ? 25 : 755; // Sesuai Tiket::add()
+        $coordinatorId = ($idVisilab === 2) ? 770 : 755; // Sesuai Tiket::add()
         $hasDefaultTeknisi = !empty($passport->default_teknisi_id) && (int)$passport->default_teknisi_id > 0;
         $penerimaId = $hasDefaultTeknisi ? (int)$passport->default_teknisi_id : $coordinatorId;
 

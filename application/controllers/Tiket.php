@@ -220,7 +220,7 @@ class Tiket extends CI_Controller
             //1(non Visilab) ke arifa
             $id_visilab                 = $this->input->post('id_visilab', TRUE) ?: '1';
             $data['id_visilab']            = (int)$id_visilab;
-            $data['id_penerima']           = ($id_visilab == 2) ? 25 : 755; // 2 (Visilab) ke Rizki Sabtu, 1 ke Arifa
+            $data['id_penerima']           = ($id_visilab == 2) ? 770 : 755; // 2 (Visilab) ke Yuliannisa, 1 ke Arifa
 
             $this->md_tiket->addTiket($data);
             $newTiketId = (int)$this->db->insert_id();
@@ -383,7 +383,7 @@ class Tiket extends CI_Controller
             $page_data['list_kode_akhir']   = $this->md_tiket->getByWhere(['t.id_penerima' => sessPenggunaId(), 't.status_tiket !=' => 4, 't.status_data' => 1]);
             $page_data['list_pb_awal']      = $this->md_surat_list->getPbTiket(sessPenggunaId(), "pengajuan");
             $page_data['list_pb_akhir']        = $this->md_surat_list->getPbTiket(sessPenggunaId(), "laporan");
-            if (isEksetkutif() || sessPenggunaId() == '755' || sessPenggunaId() == '754') {
+            if (isEksetkutif() || sessPenggunaId() == '755' || sessPenggunaId() == '754' || sessPenggunaId() == '770' || isYuliannisa()) {
                 $page_data['pengguna']    = $this->md_pengguna->getByWhere(['p.is_active' => 1, 'p.status' => 1, 'p.level !=' => 'all']);
             } else {
                 $page_data['pengguna']    = $this->md_pengguna->getByWhere(['p.is_active' => 1, 'p.status' => 1, 'p.level !=' => 'all', 'p.hirarki' => 4]);
@@ -1490,6 +1490,22 @@ class Tiket extends CI_Controller
             $start = $this->input->post('start');
             $data  = array();
 
+            // Cek tiket mana saja di halaman ini yang sudah pernah di-dispatch (tiket_update.status = 7)
+            $dispatchedMap = array();
+            if (!empty($dt['data'])) {
+                $pageTiketIds = array_map(function ($r) { return (int)$r->id_tiket; }, $dt['data']);
+                $dispRows = $this->db->select('id_tiket')
+                    ->distinct()
+                    ->from('tiket_update')
+                    ->where('status', '7')
+                    ->where_in('id_tiket', $pageTiketIds)
+                    ->get()
+                    ->result();
+                foreach ($dispRows as $dr) {
+                    $dispatchedMap[(int)$dr->id_tiket] = true;
+                }
+            }
+
             foreach ($dt['data'] as $row) {
                 // Logic Prioritas
                 if ($row->prioritas == 1) {
@@ -1568,7 +1584,12 @@ class Tiket extends CI_Controller
                 $th[] = $row->identitas_pelanggan;
                 $th[] = $row->subject;
                 $th[] = date('d-m-Y', strtotime($row->waktu_mulai)); // Tanggal Berangkat
-                $th[] = $row->nama_penerima; // Teknisi
+                $isBelumDispatch = ((int)$row->status_tiket === 1)
+                    && empty($dispatchedMap[(int)$row->id_tiket])
+                    && in_array((int)$row->id_penerima, array(770, 755, 751), true);
+                $th[] = $isBelumDispatch
+                    ? '<span class="badge badge-secondary">Belum Di-dispatch</span>'
+                    : $row->nama_penerima; // Teknisi
                 $th[] = $row->deskripsi;
                 $th[] = $link_download; // Laporan Teknisi
 
