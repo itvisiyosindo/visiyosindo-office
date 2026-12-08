@@ -1879,3 +1879,173 @@ if (!function_exists('renderApprovalRejectionBannerForCurrentPage')) {
 		return '<div class="container-fluid px-0">' . renderApprovalRejectionBanner($rows) . '</div>';
 	}
 }
+
+if (!function_exists('ensureApprovalCatatanTable')) {
+	function ensureApprovalCatatanTable($CI = null)
+	{
+		if (!$CI) {
+			$CI = get_instance();
+		}
+		if (!$CI || !isset($CI->db)) {
+			return false;
+		}
+		$origDebug = $CI->db->db_debug;
+		$CI->db->db_debug = FALSE;
+		if (!$CI->db->table_exists('approval_catatan_revisi')) {
+			@$CI->db->query("CREATE TABLE IF NOT EXISTS `approval_catatan_revisi` (
+				`id` INT(11) NOT NULL AUTO_INCREMENT,
+				`page_path` VARCHAR(255) NOT NULL DEFAULT '',
+				`kategori` VARCHAR(40) NOT NULL DEFAULT 'Catatan',
+				`catatan` TEXT NOT NULL,
+				`created_by` INT(11) NOT NULL DEFAULT 0,
+				`created_by_name` VARCHAR(150) NOT NULL DEFAULT '',
+				`created_by_jabatan` VARCHAR(150) NULL DEFAULT NULL,
+				`created_at` DATETIME NOT NULL,
+				`is_deleted` TINYINT(1) NOT NULL DEFAULT 0,
+				PRIMARY KEY (`id`),
+				KEY `idx_page_path` (`page_path`, `is_deleted`)
+			) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+		}
+		$CI->db->db_debug = $origDebug;
+		return true;
+	}
+}
+
+if (!function_exists('renderHelpdeskCatatanPanelForCurrentPage')) {
+	function renderHelpdeskCatatanPanelForCurrentPage($switch = '', $pageName = '')
+	{
+		$CI = get_instance();
+		if (!$CI || !isset($CI->uri) || !isset($CI->db)) {
+			return '';
+		}
+		$currentPath = normalizeRejectionPagePath($CI->uri->uri_string());
+		if ($currentPath === '' || strpos($currentPath, 'detail') === false) {
+			return '';
+		}
+
+		$isHelpdeskPengajuan = (strtolower((string)$switch) === 'helpdesk')
+			|| (strpos($currentPath, 'surat/show/detail_surat/') === 0)
+			|| (strpos($currentPath, 'surat_part_two/show/detail') === 0);
+		if (!$isHelpdeskPengajuan) {
+			return '';
+		}
+
+		// Kecualikan halaman non-pengajuan di Helpdesk (mis. detail tiket biasa sudah punya log tiket sendiri)
+		if (strpos($currentPath, 'tiket/show/detail_tiket') === 0) {
+			return '';
+		}
+
+		ensureApprovalCatatanTable($CI);
+		$origDebug = $CI->db->db_debug;
+		$CI->db->db_debug = FALSE;
+		$rows = array();
+		if ($CI->db->table_exists('approval_catatan_revisi')) {
+			$res = @$CI->db->from('approval_catatan_revisi')
+				->where('page_path', $currentPath)
+				->where('is_deleted', 0)
+				->order_by('id', 'ASC')
+				->get();
+			if ($res && is_object($res)) {
+				$rows = $res->result();
+			}
+		}
+		$CI->db->db_debug = $origDebug;
+
+		$uid = function_exists('sessPenggunaId') ? (int)sessPenggunaId() : 0;
+		$isAdm = function_exists('isAdmin') ? isAdmin() : false;
+		$count = count($rows);
+
+		$listHtml = '';
+		if (empty($rows)) {
+			$listHtml = '<div class="text-muted" style="font-size:13px; padding:8px 0;">Belum ada catatan, permintaan revisi, atau permintaan kelengkapan dokumen pada pengajuan ini.</div>';
+		} else {
+			foreach ($rows as $r) {
+				$kat = (string)$r->kategori;
+				$badgeClass = 'badge-info';
+				$borderColor = '#3b82f6';
+				if ($kat === 'Permintaan Revisi') {
+					$badgeClass = 'badge-warning';
+					$borderColor = '#f59e0b';
+				} elseif ($kat === 'Lengkapi Dokumen') {
+					$badgeClass = 'badge-danger';
+					$borderColor = '#ef4444';
+				}
+				$jabHtml = !empty($r->created_by_jabatan) ? ' <span class="text-muted">(' . htmlspecialchars($r->created_by_jabatan) . ')</span>' : '';
+				$timeStr = !empty($r->created_at) ? date('d/m/Y H:i', strtotime($r->created_at)) . ' WIB' : '';
+				$delBtn = '';
+				if ($isAdm || ($uid > 0 && (int)$r->created_by === $uid)) {
+					$delBtn = '<button type="button" class="btn btn-xs btn-outline-danger btn-hapus-helpdesk-catatan ml-2" data-id="' . (int)$r->id . '" title="Hapus catatan" style="padding:1px 6px; font-size:11px;"><i class="fas fa-trash-alt"></i></button>';
+				}
+				$listHtml .= '<div class="mb-2 p-2" style="background:#f8fafc; border-left:4px solid ' . $borderColor . '; border-radius:6px;">'
+					. '<div class="d-flex justify-content-between align-items-center flex-wrap mb-1">'
+					. '<div><span class="badge ' . $badgeClass . ' mr-2">' . htmlspecialchars($kat) . '</span><strong>' . htmlspecialchars($r->created_by_name) . '</strong>' . $jabHtml . '</div>'
+					. '<div class="text-muted" style="font-size:12px;">' . htmlspecialchars($timeStr) . $delBtn . '</div>'
+					. '</div>'
+					. '<div style="font-size:13.5px; color:#1e293b; white-space:pre-wrap;">' . htmlspecialchars($r->catatan) . '</div>'
+					. '</div>';
+			}
+		}
+
+		$escapedPath = htmlspecialchars($currentPath, ENT_QUOTES);
+		$addUrl = htmlspecialchars(base_url('approval_catatan/add'), ENT_QUOTES);
+		$delUrl = htmlspecialchars(base_url('approval_catatan/delete'), ENT_QUOTES);
+
+		return '<div class="container-fluid px-0 mt-3 mb-4" id="helpdesk-catatan-panel">'
+			. '<div class="card" style="border:1px solid #e2e8f0; border-radius:8px; box-shadow:0 1px 3px rgba(0,0,0,0.05);">'
+			. '<div class="card-header d-flex justify-content-between align-items-center" style="background:#f1f5f9; border-bottom:1px solid #e2e8f0; padding:10px 16px;">'
+			. '<h5 class="mb-0" style="font-size:14.5px; font-weight:700; color:#0f172a;"><i class="fas fa-clipboard-list mr-2 text-primary"></i>Catatan / Permintaan Revisi / Kelengkapan Dokumen</h5>'
+			. '<span class="badge badge-primary">' . $count . ' Catatan</span>'
+			. '</div>'
+			. '<div class="card-body" style="padding:14px 16px;">'
+			. '<div id="helpdesk-catatan-list" class="mb-3">' . $listHtml . '</div>'
+			. '<div style="border-top:1px solid #e2e8f0; padding-top:12px;">'
+			. '<div class="form-row">'
+			. '<div class="form-group col-md-4 mb-2">'
+			. '<label style="font-size:12.5px; font-weight:600; color:#334155;">Jenis Catatan</label>'
+			. '<select id="helpdesk-catatan-kategori" class="form-control form-control-sm">'
+			. '<option value="Permintaan Revisi">Permintaan Revisi</option>'
+			. '<option value="Lengkapi Dokumen">Lengkapi Dokumen</option>'
+			. '<option value="Catatan">Catatan</option>'
+			. '</select>'
+			. '</div>'
+			. '<div class="form-group col-md-8 mb-2">'
+			. '<label style="font-size:12.5px; font-weight:600; color:#334155;">Isi Catatan / Dokumen yang Perlu Dilengkapi</label>'
+			. '<textarea id="helpdesk-catatan-isi" class="form-control form-control-sm" rows="2" placeholder="Contoh: Mohon lengkapi lampiran invoice / faktur pajak sebelum disetujui..."></textarea>'
+			. '</div>'
+			. '</div>'
+			. '<div class="text-right">'
+			. '<button type="button" id="btn-kirim-helpdesk-catatan" class="btn btn-sm btn-primary"><i class="fas fa-paper-plane mr-1"></i> Simpan Catatan</button>'
+			. '</div>'
+			. '</div>'
+			. '</div>'
+			. '</div>'
+			. '</div>'
+			. '<script>'
+			. 'document.addEventListener("DOMContentLoaded", function(){'
+			. 'if (typeof $ === "undefined") return;'
+			. '$("#btn-kirim-helpdesk-catatan").on("click", function(){'
+			. 'var $btn = $(this);'
+			. 'var isi = $.trim($("#helpdesk-catatan-isi").val());'
+			. 'var kat = $("#helpdesk-catatan-kategori").val();'
+			. 'if (!isi) { Swal.fire({icon:"warning", title:"Catatan Kosong", text:"Silakan isi catatan, permintaan revisi, atau dokumen yang perlu dilengkapi."}); return; }'
+			. '$btn.prop("disabled", true);'
+			. '$.ajax({ url: "' . $addUrl . '", method: "POST", dataType: "JSON", data: { page_path: "' . $escapedPath . '", kategori: kat, catatan: isi, csrf_token: (typeof token !== "undefined" ? token : "") },'
+			. 'success: function(resp){ $btn.prop("disabled", false); if (typeof handleResponse === "function") { handleResponse(resp); } else { location.reload(); } },'
+			. 'error: function(){ $btn.prop("disabled", false); Swal.fire({icon:"error", title:"Gagal", text:"Gagal menyimpan catatan."}); }'
+			. '});'
+			. '});'
+			. '$(document).on("click", ".btn-hapus-helpdesk-catatan", function(){'
+			. 'var cid = $(this).data("id");'
+			. 'Swal.fire({ title: "Hapus Catatan?", icon: "warning", showCancelButton: true, confirmButtonColor: "#ef4444", confirmButtonText: "Hapus", cancelButtonText: "Batal" }).then(function(res){'
+			. 'if (res.value || res.isConfirmed) {'
+			. '$.ajax({ url: "' . $delUrl . '", method: "POST", dataType: "JSON", data: { id: cid, csrf_token: (typeof token !== "undefined" ? token : "") },'
+			. 'success: function(resp){ if (typeof handleResponse === "function") { handleResponse(resp); } else { location.reload(); } },'
+			. 'error: function(){ Swal.fire({icon:"error", title:"Gagal", text:"Gagal menghapus catatan."}); }'
+			. '});'
+			. '}'
+			. '});'
+			. '});'
+			. '});'
+			. '</script>';
+	}
+}

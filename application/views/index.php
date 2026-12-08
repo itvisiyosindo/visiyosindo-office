@@ -65,6 +65,7 @@
 				}
 				?>
 				<?php include 'pages/' . $page_name . '.php'; ?>
+				<?php if (function_exists('renderHelpdeskCatatanPanelForCurrentPage')) { echo renderHelpdeskCatatanPanelForCurrentPage(isset($switch) ? $switch : '', isset($page_name) ? $page_name : ''); } ?>
 				<!-- end: page -->
 			</section>
 
