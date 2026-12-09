@@ -159,20 +159,29 @@ class Po_system extends CI_Controller
             (function_exists('isAccountingUser') && isAccountingUser())
         );
 
+        // shortcut: izin update progres pengiriman Card 3B untuk Sinta Kartika memakai pola nama karena DB produksi tidak dicek lokal; kunci ke pengguna_id tetap bila ada duplikat nama
+        $can_update_pengiriman = (
+            $can_gudang ||
+            $can_cro ||
+            isAdmin() ||
+            stripos($my_nama, 'Sinta Kartika') !== false
+        );
+
         $cached = [
-            'id'                 => $myId,
-            'nama'               => $my_nama,
-            'jabatan'            => $my_jabatan,
-            'level'              => $my_level,
-            'nama_divisi'        => $my_divisi,
-            'can_cro'            => $can_cro,
-            'can_acc'            => $can_acc,
-            'can_pajak'          => $can_pajak,
-            'can_gm'             => $can_gm,
-            'can_gudang'         => $can_gudang,
-            'can_admin_visilab'  => $can_admin_visilab,
-            'can_mgr_visilab'    => $can_mgr_visilab,
-            'can_senior_finance' => $can_senior_finance,
+            'id'                    => $myId,
+            'nama'                  => $my_nama,
+            'jabatan'               => $my_jabatan,
+            'level'                 => $my_level,
+            'nama_divisi'           => $my_divisi,
+            'can_cro'               => $can_cro,
+            'can_acc'               => $can_acc,
+            'can_pajak'             => $can_pajak,
+            'can_gm'                => $can_gm,
+            'can_gudang'            => $can_gudang,
+            'can_update_pengiriman' => $can_update_pengiriman,
+            'can_admin_visilab'     => $can_admin_visilab,
+            'can_mgr_visilab'       => $can_mgr_visilab,
+            'can_senior_finance'    => $can_senior_finance,
         ];
         return $cached;
     }
@@ -1098,7 +1107,7 @@ class Po_system extends CI_Controller
 
         // Release ke Warehouse dikunci untuk PO Cash/DP sebelum pembayaran di-approve Pak Dirangga (Finance), untuk PO Jasa Visilab, & untuk PO TLD sebelum KTP User lengkap
         $page_data['can_release_wh']        = ($page_data['can_cro'] && ($po->cro_status ?? '') === 'sesuai' && !$isRejected && !$isPaymentBlockedWh && !$isVisilabJasa && (!$isTldPo || $isTldKtpComplete));
-        $page_data['can_update_pengiriman'] = (($can_gudang || isAdmin() || $page_data['can_cro']) && !$isRejected && !$isPaymentBlockedWh && !$isVisilabJasa && ($curRelStatus !== 'belum_release' || $isGmApproved));
+        $page_data['can_update_pengiriman'] = ($ctx['can_update_pengiriman'] && !$isRejected && !$isPaymentBlockedWh && !$isVisilabJasa && ($curRelStatus !== 'belum_release' || $isGmApproved));
         $page_data['count_indent']     = $this->md_po_system->countIndentItems($id_po);
         $page_data['indent_items']     = $this->md_po_system->getIndentItemsByPoId($id_po);
 
@@ -3188,16 +3197,12 @@ class Po_system extends CI_Controller
             return;
         }
 
-        $user       = $this->md_pengguna->getById(sessPenggunaId());
-        $nama_user  = is_array($user) ? $user[0]->nama : ($user->nama ?? 'Warehouse');
-        $my_jabatan = is_array($user) ? $user[0]->jabatan : ($user->jabatan ?? '');
-        $myId       = (int)sessPenggunaId();
+        $ctx       = $this->_getCurrentUserContext();
+        $nama_user = $ctx['nama'] ?: 'Warehouse';
+        $myId      = $ctx['id'];
 
-        $can_gudang = ((function_exists('isGudangUser') && isGudangUser()) || (function_exists('isAdminInventory') && isAdminInventory()) || stripos($my_jabatan, 'Gudang') !== false || stripos($my_jabatan, 'Warehouse') !== false || stripos($my_jabatan, 'Logistik') !== false || stripos($my_jabatan, 'PJT') !== false);
-        $can_cro    = (isAdmin() || (function_exists('isCRO') && isCRO()) || in_array($myId, [1, 72, 725, 755, 778], true) || stripos($my_jabatan, 'CRO') !== false || stripos($my_jabatan, 'Customer Relationship') !== false || stripos($my_jabatan, 'Customer Care') !== false);
-
-        if (!$can_gudang && !$can_cro && !isAdmin()) {
-            $this->session->set_flashdata('error', 'Hanya Tim Warehouse/Gudang, CRO, atau Administrator yang dapat memperbarui status pengiriman PO!');
+        if (!$ctx['can_update_pengiriman']) {
+            $this->session->set_flashdata('error', 'Hanya Tim Warehouse/Gudang, CRO, Administrator, atau PIC yang ditunjuk yang dapat memperbarui status pengiriman PO!');
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }
