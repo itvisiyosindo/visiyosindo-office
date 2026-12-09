@@ -54,7 +54,11 @@ class Acc_laporan extends CI_Controller
         $dari     = trim((string) $this->input->get_post('tgl_dari', true)) ?: date('Y-01-01');
         $sampai   = trim((string) $this->input->get_post('tgl_sampai', true)) ?: date('Y-m-d');
         $idDivisi = (int) $this->input->get_post('id_divisi', true);
-        ajaxReturnDie('success', 'OK', $this->md_acc_reports->getLabaRugi($dari, $sampai, $idDivisi));
+        $compare  = strtoupper(trim((string) $this->input->get_post('compare', true))) ?: 'NONE';
+        $data     = ($compare !== 'NONE')
+            ? $this->md_acc_reports->getLabaRugiComparative($dari, $sampai, $compare, $idDivisi)
+            : $this->md_acc_reports->getLabaRugi($dari, $sampai, $idDivisi);
+        ajaxReturnDie('success', 'OK', $data);
     }
 
     public function ajax_save_divisi()
@@ -81,8 +85,28 @@ class Acc_laporan extends CI_Controller
     public function ajax_neraca()
     {
         $this->_requireAjaxAccess();
+        $asOf    = trim((string) $this->input->get_post('as_of', true)) ?: date('Y-m-d');
+        $compare = strtoupper(trim((string) $this->input->get_post('compare', true))) ?: 'NONE';
+        $data    = ($compare !== 'NONE')
+            ? $this->md_acc_reports->getNeracaComparative($asOf, $compare)
+            : $this->md_acc_reports->getNeraca($asOf);
+        ajaxReturnDie('success', 'OK', $data);
+    }
+
+    public function ajax_rasio_keuangan()
+    {
+        $this->_requireAjaxAccess();
+        $dari     = trim((string) $this->input->get_post('tgl_dari', true)) ?: date('Y-01-01');
+        $sampai   = trim((string) $this->input->get_post('tgl_sampai', true)) ?: date('Y-m-d');
+        $idDivisi = (int) $this->input->get_post('id_divisi', true);
+        ajaxReturnDie('success', 'OK', $this->md_acc_reports->getFinancialRatios($dari, $sampai, $idDivisi));
+    }
+
+    public function ajax_health_check()
+    {
+        $this->_requireAjaxAccess();
         $asOf = trim((string) $this->input->get_post('as_of', true)) ?: date('Y-m-d');
-        ajaxReturnDie('success', 'OK', $this->md_acc_reports->getNeraca($asOf));
+        ajaxReturnDie('success', 'OK', $this->md_acc_reports->getPreClosingHealthCheck($asOf));
     }
 
     public function ajax_arus_kas()
