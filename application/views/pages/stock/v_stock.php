@@ -63,7 +63,8 @@
                         <?php $no = 1; foreach ($list_data as $row) {
                             $tglMfgDb = Md_detail_barang::parseDateInput($row->tgl_manufaktur ?? '');
                             $tglMfgLbl = Md_detail_barang::formatDateDisplay($tglMfgDb);
-                            $fotoUrl = Md_detail_barang::resolveFotoUrl($row->foto_produk ?? '');
+                            $fotoItems = Md_detail_barang::extractFotoItems($row->foto_produk ?? '');
+                            $fotoLinks = array_map(function ($it) { return $it['raw']; }, $fotoItems);
                             $fisikVal = isset($row->fisik) && in_array((string)$row->fisik, ['1', '2'], true) ? (string)$row->fisik : '';
                             $kondisiText = (string)($row->kondisi_produk ?? '');
                         ?>
@@ -92,12 +93,20 @@
                                     <?php } ?>
                                 </td>
                                 <td style="text-align:center; vertical-align:middle;">
-                                    <?php if ($fotoUrl !== '') { ?>
-                                        <img src="<?= htmlspecialchars($fotoUrl, ENT_QUOTES, 'UTF-8'); ?>"
-                                             alt="Foto Produk"
-                                             class="stock-foto-thumb btn-preview-foto-stok"
-                                             data-src="<?= htmlspecialchars($fotoUrl, ENT_QUOTES, 'UTF-8'); ?>"
-                                             data-title="<?= htmlspecialchars(($row->nama_barang ?? '-') . ' - SN: ' . ($row->no_batch ?? '-'), ENT_QUOTES, 'UTF-8'); ?>">
+                                    <?php if (!empty($fotoItems)) { ?>
+                                        <div class="stock-drive-list">
+                                            <?php foreach ($fotoItems as $fi) { ?>
+                                                <a href="<?= htmlspecialchars($fi['url'], ENT_QUOTES, 'UTF-8'); ?>" target="_blank" rel="noopener noreferrer" class="stock-drive-card" title="Buka di tab baru">
+                                                    <?php if (!empty($fi['preview_url'])) { ?>
+                                                        <img src="<?= htmlspecialchars($fi['preview_url'], ENT_QUOTES, 'UTF-8'); ?>" alt="<?= htmlspecialchars($fi['label'], ENT_QUOTES, 'UTF-8'); ?>" class="stock-drive-thumb" loading="lazy" onerror="this.style.display='none'">
+                                                    <?php } ?>
+                                                    <span class="stock-drive-label">
+                                                        <i class="<?= !empty($fi['is_folder']) ? 'fas fa-folder-open text-warning' : (!empty($fi['is_drive']) ? 'fab fa-google-drive text-primary' : 'fas fa-external-link-alt text-primary'); ?>"></i>
+                                                        <span><?= htmlspecialchars($fi['label'], ENT_QUOTES, 'UTF-8'); ?></span>
+                                                    </span>
+                                                </a>
+                                            <?php } ?>
+                                        </div>
                                     <?php } else { ?>
                                         <span class="text-muted small">-</span>
                                     <?php } ?>
@@ -114,7 +123,7 @@
                                                 data-tgl-manufaktur="<?= htmlspecialchars((string)($tglMfgDb ?: ''), ENT_QUOTES, 'UTF-8'); ?>"
                                                 data-fisik="<?= htmlspecialchars($fisikVal, ENT_QUOTES, 'UTF-8'); ?>"
                                                 data-kondisi="<?= htmlspecialchars($kondisiText, ENT_QUOTES, 'UTF-8'); ?>"
-                                                data-foto-url="<?= htmlspecialchars($fotoUrl, ENT_QUOTES, 'UTF-8'); ?>">
+                                                data-foto-links="<?= htmlspecialchars(json_encode($fotoLinks), ENT_QUOTES, 'UTF-8'); ?>">
                                             <i class="fas fa-edit mr-1"></i>Edit
                                         </button>
                                     </td>

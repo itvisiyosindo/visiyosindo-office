@@ -153,7 +153,7 @@
                         <?php if (isset($detail_barang)) { ?>
                             <?php foreach ($detail_barang as $row) {
                                 $mfgDisp = Md_detail_barang::formatDateDisplay($row->tgl_manufaktur ?? '');
-                                $fotoUrl = Md_detail_barang::resolveFotoUrl($row->foto_produk ?? '');
+                                $fotoItems = Md_detail_barang::extractFotoItems($row->foto_produk ?? '');
                                 $kondisiTxt = trim((string)($row->kondisi_produk ?? ''));
                             ?>
                                 <tr>
@@ -179,10 +179,12 @@
                                     <td> <?= htmlspecialchars($mfgDisp, ENT_QUOTES, 'UTF-8') ?></td>
                                     <td> <input type="hidden" value="<?= htmlspecialchars((string)($row->exp_date ?? '0000-00-00'), ENT_QUOTES, 'UTF-8') ?>"> <?= ($expDisp = Md_detail_barang::formatDateDmy($row->exp_date ?? '')) !== '' ? $expDisp : '-' ?></td>
                                     <td class="text-center">
-                                        <?php if ($fotoUrl !== '') { ?>
-                                            <a href="<?= htmlspecialchars($fotoUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer">
-                                                <img src="<?= htmlspecialchars($fotoUrl, ENT_QUOTES, 'UTF-8') ?>" alt="Foto" style="width:44px; height:44px; object-fit:cover; border-radius:4px; border:1px solid #cbd5e1;">
-                                            </a>
+                                        <?php if (!empty($fotoItems)) { ?>
+                                            <?php foreach ($fotoItems as $fi) { ?>
+                                                <a href="<?= htmlspecialchars($fi['url'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer" class="badge badge-primary mr-1 mb-1">
+                                                    <i class="<?= !empty($fi['is_folder']) ? 'fas fa-folder-open' : 'fab fa-google-drive' ?> mr-1"></i><?= htmlspecialchars($fi['label'], ENT_QUOTES, 'UTF-8') ?>
+                                                </a>
+                                            <?php } ?>
                                         <?php } else { ?>
                                             <span class="text-muted">-</span>
                                         <?php } ?>
@@ -201,8 +203,8 @@
                                     <?php foreach ($new_detail_barang_temp as $row) {
                                         $mfgVal = Md_detail_barang::parseDateInput($row->tgl_manufaktur ?? '') ?: '';
                                         $mfgDisp = Md_detail_barang::formatDateDisplay($mfgVal);
-                                        $fotoPath = Md_detail_barang::isSafeFotoPath($row->foto_produk ?? '') ? $row->foto_produk : '';
-                                        $fotoUrl = Md_detail_barang::resolveFotoUrl($fotoPath);
+                                        $fotoItems = Md_detail_barang::extractFotoItems($row->foto_produk ?? '');
+                                        $fotoStored = implode("\n", array_map(function ($it) { return $it['raw']; }, $fotoItems));
                                         $kondisiTxt = trim((string)($row->kondisi_produk ?? ''));
                                     ?>
                                         <tr>
@@ -229,11 +231,13 @@
                                             <td> <input type="hidden" name="tgl_manufaktur[]" value="<?= htmlspecialchars($mfgVal, ENT_QUOTES, 'UTF-8') ?>"> <?= htmlspecialchars($mfgDisp, ENT_QUOTES, 'UTF-8') ?></td>
                                             <td> <input type="hidden" name="exp_date[]" value="<?= htmlspecialchars(Md_detail_barang::parseDateInput($row->exp_date ?? '') ?: '0000-00-00', ENT_QUOTES, 'UTF-8') ?>"> <?= ($expDisp = Md_detail_barang::formatDateDmy($row->exp_date ?? '')) !== '' ? $expDisp : '-' ?></td>
                                             <td class="text-center">
-                                                <input type="hidden" name="foto_produk[]" value="<?= htmlspecialchars($fotoPath, ENT_QUOTES, 'UTF-8') ?>">
-                                                <?php if ($fotoUrl !== '') { ?>
-                                                    <a href="<?= htmlspecialchars($fotoUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer">
-                                                        <img src="<?= htmlspecialchars($fotoUrl, ENT_QUOTES, 'UTF-8') ?>" alt="Foto" style="width:44px; height:44px; object-fit:cover; border-radius:4px; border:1px solid #cbd5e1;">
-                                                    </a>
+                                                <input type="hidden" name="foto_produk[]" value="<?= htmlspecialchars($fotoStored, ENT_QUOTES, 'UTF-8') ?>">
+                                                <?php if (!empty($fotoItems)) { ?>
+                                                    <?php foreach ($fotoItems as $fi) { ?>
+                                                        <a href="<?= htmlspecialchars($fi['url'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer" class="badge badge-primary mr-1 mb-1">
+                                                            <i class="<?= !empty($fi['is_folder']) ? 'fas fa-folder-open' : 'fab fa-google-drive' ?> mr-1"></i><?= htmlspecialchars($fi['label'], ENT_QUOTES, 'UTF-8') ?>
+                                                        </a>
+                                                    <?php } ?>
                                                 <?php } else { ?>
                                                     <span class="text-muted">-</span>
                                                 <?php } ?>
@@ -251,8 +255,8 @@
                             <?php foreach ($detail_barang_temp as $row) {
                                 $mfgVal = Md_detail_barang::parseDateInput($row->tgl_manufaktur ?? '') ?: '';
                                 $mfgDisp = Md_detail_barang::formatDateDisplay($mfgVal);
-                                $fotoPath = Md_detail_barang::isSafeFotoPath($row->foto_produk ?? '') ? $row->foto_produk : '';
-                                $fotoUrl = Md_detail_barang::resolveFotoUrl($fotoPath);
+                                $fotoItems = Md_detail_barang::extractFotoItems($row->foto_produk ?? '');
+                                $fotoStored = implode("\n", array_map(function ($it) { return $it['raw']; }, $fotoItems));
                                 $kondisiTxt = trim((string)($row->kondisi_produk ?? ''));
                             ?>
                                 <tr>
@@ -279,11 +283,13 @@
                                     <td> <input type="hidden" name="tgl_manufaktur[]" value="<?= htmlspecialchars($mfgVal, ENT_QUOTES, 'UTF-8') ?>"> <?= htmlspecialchars($mfgDisp, ENT_QUOTES, 'UTF-8') ?></td>
                                     <td> <input type="hidden" name="exp_date[]" value="<?= htmlspecialchars(Md_detail_barang::parseDateInput($row->exp_date ?? '') ?: '0000-00-00', ENT_QUOTES, 'UTF-8') ?>"> <?= ($expDisp = Md_detail_barang::formatDateDmy($row->exp_date ?? '')) !== '' ? $expDisp : '-' ?></td>
                                     <td class="text-center">
-                                        <input type="hidden" name="foto_produk[]" value="<?= htmlspecialchars($fotoPath, ENT_QUOTES, 'UTF-8') ?>">
-                                        <?php if ($fotoUrl !== '') { ?>
-                                            <a href="<?= htmlspecialchars($fotoUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer">
-                                                <img src="<?= htmlspecialchars($fotoUrl, ENT_QUOTES, 'UTF-8') ?>" alt="Foto" style="width:44px; height:44px; object-fit:cover; border-radius:4px; border:1px solid #cbd5e1;">
-                                            </a>
+                                        <input type="hidden" name="foto_produk[]" value="<?= htmlspecialchars($fotoStored, ENT_QUOTES, 'UTF-8') ?>">
+                                        <?php if (!empty($fotoItems)) { ?>
+                                            <?php foreach ($fotoItems as $fi) { ?>
+                                                <a href="<?= htmlspecialchars($fi['url'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer" class="badge badge-primary mr-1 mb-1">
+                                                    <i class="<?= !empty($fi['is_folder']) ? 'fas fa-folder-open' : 'fab fa-google-drive' ?> mr-1"></i><?= htmlspecialchars($fi['label'], ENT_QUOTES, 'UTF-8') ?>
+                                                </a>
+                                            <?php } ?>
                                         <?php } else { ?>
                                             <span class="text-muted">-</span>
                                         <?php } ?>
@@ -369,16 +375,14 @@
                     <small class="form-text text-muted">Kosongkan atau centang "Tidak ada Exp (-)" jika barang tidak memiliki expired date.</small>
                 </div>
                 <div class="form-group mb-2 pt-1">
-                    <label class="col-form-label">Foto Produk</label>
-                    <div id="foto_temp_preview_wrap" class="mb-2" style="display:none;">
-                        <img id="foto_temp_preview" src="" alt="Preview Foto" class="img-thumbnail" style="max-height:110px;">
-                        <div class="form-check mt-1" id="hapus_foto_temp_wrap" style="display:none;">
-                            <input type="checkbox" class="form-check-input" id="hapus_foto_temp" value="1">
-                            <label class="form-check-label small text-danger" for="hapus_foto_temp">Hapus foto saat ini</label>
-                        </div>
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <label class="col-form-label mb-0">Link Foto Produk (Google Drive)</label>
+                        <button type="button" class="btn btn-xs btn-outline-primary btn-add-pb-foto-link" data-target="#pb_temp_foto_links">
+                            <i class="fas fa-plus mr-1"></i>Tambah Link
+                        </button>
                     </div>
-                    <input type="file" class="form-control-file" name="foto_produk" id="foto_produk" accept=".jpg,.jpeg,.png,.webp,.gif">
-                    <small class="form-text text-muted">Format JPG/PNG/WEBP/GIF, maks. 5 MB.</small>
+                    <div id="pb_temp_foto_links"></div>
+                    <small class="form-text text-muted">Tempel link file/folder Google Drive (bisa lebih dari 1 link).</small>
                 </div>
                 <div class="modal-footer">
                     <input type="hidden" class="form-control" id="id_detail_barang_temp" name="id_detail_barang_temp[]">
@@ -445,16 +449,14 @@
                     <small class="form-text text-muted">Kosongkan atau centang "Tidak ada Exp (-)" jika barang tidak memiliki expired date.</small>
                 </div>
                 <div class="form-group mb-2 pt-1">
-                    <label class="col-form-label">Foto Produk</label>
-                    <div id="foto_edit_preview_wrap" class="mb-2" style="display:none;">
-                        <img id="foto_edit_preview" src="" alt="Preview Foto" class="img-thumbnail" style="max-height:110px;">
-                        <div class="form-check mt-1" id="hapus_foto_edit_wrap" style="display:none;">
-                            <input type="checkbox" class="form-check-input" name="hapus_foto" id="hapus_foto_edit" value="1">
-                            <label class="form-check-label small text-danger" for="hapus_foto_edit">Hapus foto saat ini</label>
-                        </div>
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <label class="col-form-label mb-0">Link Foto Produk (Google Drive)</label>
+                        <button type="button" class="btn btn-xs btn-outline-primary btn-add-pb-foto-link" data-target="#pb_edit_foto_links">
+                            <i class="fas fa-plus mr-1"></i>Tambah Link
+                        </button>
                     </div>
-                    <input type="file" class="form-control-file" name="foto_produk" id="foto_produk_edit" accept=".jpg,.jpeg,.png,.webp,.gif">
-                    <small class="form-text text-muted">Format JPG/PNG/WEBP/GIF, maks. 5 MB.</small>
+                    <div id="pb_edit_foto_links"></div>
+                    <small class="form-text text-muted">Tempel link file/folder Google Drive (bisa lebih dari 1 link).</small>
                 </div>
                 <div class="modal-footer">
                     <input type="hidden" class="form-control" id="id_detail_barang_edit" name="id_detail_barang">
@@ -521,6 +523,48 @@
             syncNoExpToggle('#no_exp_date_edit', '#exp_date_edit');
         });
 
+        function appendPbFotoLinkRow(containerSelector, val) {
+            var $row = $(
+                '<div class="input-group input-group-sm mb-2 pb-foto-link-row">' +
+                    '<div class="input-group-prepend"><span class="input-group-text"><i class="fab fa-google-drive text-primary"></i></span></div>' +
+                    '<input type="url" class="form-control" name="foto_produk_links[]" placeholder="https://drive.google.com/file/d/...">' +
+                    '<div class="input-group-append">' +
+                        '<button type="button" class="btn btn-outline-danger btn-remove-pb-foto-link" title="Hapus Link"><i class="fas fa-times"></i></button>' +
+                    '</div>' +
+                '</div>'
+            );
+            $row.find('input').val(val || '');
+            $(containerSelector).append($row);
+        }
+
+        function populatePbFotoLinks(containerSelector, links) {
+            var $wrap = $(containerSelector);
+            $wrap.empty();
+            if (Array.isArray(links) && links.length > 0) {
+                for (var i = 0; i < links.length; i++) {
+                    appendPbFotoLinkRow(containerSelector, links[i]);
+                }
+            } else {
+                appendPbFotoLinkRow(containerSelector, '');
+            }
+        }
+
+        $(document).on('click', '.btn-add-pb-foto-link', function() {
+            var target = $(this).attr('data-target');
+            appendPbFotoLinkRow(target, '');
+            $(target + ' input:last').focus();
+        });
+
+        $(document).on('click', '.btn-remove-pb-foto-link', function() {
+            var $container = $(this).closest('.pb-foto-link-row').parent();
+            var $rows = $container.find('.pb-foto-link-row');
+            if ($rows.length <= 1) {
+                $rows.find('input').val('');
+            } else {
+                $(this).closest('.pb-foto-link-row').remove();
+            }
+        });
+
         $('#btn-pilih-barang-form').click(function() {
             if (!$('#id_pemasok').val() || !$('#tgl_masuk').val() || !$('#no_terima').val() || !$('#id_gudang').val() || !$('#keterangan').val()) {
                 alert('form tidak boleh kosong!!!')
@@ -529,9 +573,7 @@
                 $('#main-modal #id_barang').val(null).trigger('change')
                 $('#no_exp_date').prop('checked', false)
                 $('#exp_date').prop('disabled', false).val('')
-                $('#foto_produk').val('')
-                $('#hapus_foto_temp').prop('checked', false)
-                $('#foto_temp_preview_wrap, #hapus_foto_temp_wrap').hide()
+                populatePbFotoLinks('#pb_temp_foto_links', [])
                 $('#main-modal').modal()
                 <?php if ($this->uri->segment(2) == "show") { ?>
                     $.ajax({
@@ -565,15 +607,16 @@
             fd.append('nie', $('#nie').val() || '');
             fd.append('fisik', $('#fisik').val() || '');
             fd.append('kondisi_produk', $('#kondisi_produk').val() || '');
-            fd.append('hapus_foto', $('#hapus_foto_temp').is(':checked') ? '1' : '0');
+            $('#pb_temp_foto_links input[name="foto_produk_links[]"]').each(function() {
+                var v = ($(this).val() || '').trim();
+                if (v !== '') {
+                    fd.append('foto_produk_links[]', v);
+                }
+            });
             fd.append('id_penerimaan_barang', $('#id_penerimaan_barang').val() || '');
             fd.append('id_detail_barang_temp', $('#id_detail_barang_temp').val() || '');
             fd.append('id_detail_barang', $('#id_detail_barang').val() || '');
             fd.append('csrf_token', token);
-            var fileInput = document.getElementById('foto_produk');
-            if (fileInput && fileInput.files && fileInput.files[0]) {
-                fd.append('foto_produk', fileInput.files[0]);
-            }
             $.ajax({
                 method: 'POST',
                 url: 'penerimaan_barang/add/temp/detail_barang',
@@ -591,9 +634,7 @@
             $('#main-modal .form-control').val(null)
             $('#no_exp_date').prop('checked', false)
             $('#exp_date').prop('disabled', false).val('')
-            $('#foto_produk').val('')
-            $('#hapus_foto_temp').prop('checked', false)
-            $('#foto_temp_preview_wrap, #hapus_foto_temp_wrap').hide()
+            populatePbFotoLinks('#pb_temp_foto_links', [])
             $('#main-modal').modal()
             var id = $(this).attr("data-id")
             $.ajax({
@@ -623,10 +664,7 @@
                         $('#main-modal #exp_date').val('').prop('disabled', true)
                     }
                     $('#main-modal #id_detail_barang_temp').val(data[0].id_detail_barang_temp)
-                    if (data[0].foto_produk_url) {
-                        $('#foto_temp_preview').attr('src', data[0].foto_produk_url)
-                        $('#foto_temp_preview_wrap, #hapus_foto_temp_wrap').show()
-                    }
+                    populatePbFotoLinks('#pb_temp_foto_links', data[0].foto_produk_links || [])
                 }
             })
         })
@@ -635,9 +673,7 @@
             $('#edit-modal .form-control').val(null)
             $('#no_exp_date_edit').prop('checked', false)
             $('#exp_date_edit').prop('disabled', false).val('')
-            $('#foto_produk_edit').val('')
-            $('#hapus_foto_edit').prop('checked', false)
-            $('#foto_edit_preview_wrap, #hapus_foto_edit_wrap').hide()
+            populatePbFotoLinks('#pb_edit_foto_links', [])
             $('#edit-modal').modal()
             var id = $(this).attr("data-id")
             $.ajax({
@@ -664,10 +700,7 @@
                         $('#edit-modal #exp_date_edit').val('').prop('disabled', true)
                     }
                     $('#edit-modal #id_detail_barang_edit').val(data[0].id_detail_barang)
-                    if (data[0].foto_produk_url) {
-                        $('#foto_edit_preview').attr('src', data[0].foto_produk_url)
-                        $('#foto_edit_preview_wrap, #hapus_foto_edit_wrap').show()
-                    }
+                    populatePbFotoLinks('#pb_edit_foto_links', data[0].foto_produk_links || [])
                 }
             })
         })

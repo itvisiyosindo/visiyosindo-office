@@ -1016,8 +1016,9 @@ class Stock_gudang extends CI_Controller
 
     private function _formatDetailStockItem($row)
     {
-        $tglMfgDb = Md_detail_barang::parseDateInput($row->tgl_manufaktur ?? '');
-        $fotoPath = Md_detail_barang::isSafeFotoPath($row->foto_produk ?? '') ? $row->foto_produk : '';
+        $tglMfgDb  = Md_detail_barang::parseDateInput($row->tgl_manufaktur ?? '');
+        $fotoItems = Md_detail_barang::extractFotoItems($row->foto_produk ?? '');
+        $fotoLinks = array_map(function ($it) { return $it['raw']; }, $fotoItems);
 
         return [
             'id_detail_barang'     => encrypt($row->id_detail_barang),
@@ -1034,8 +1035,8 @@ class Stock_gudang extends CI_Controller
             'fisik'                => isset($row->fisik) && in_array((string)$row->fisik, ['1', '2'], true) ? (string)$row->fisik : '',
             'fisik_label'          => Md_detail_barang::formatFisikLabel($row->fisik ?? ''),
             'kondisi_produk'       => (string)($row->kondisi_produk ?? ''),
-            'foto_produk'          => $fotoPath,
-            'foto_produk_url'      => Md_detail_barang::resolveFotoUrl($fotoPath),
+            'foto_produk_links'    => $fotoLinks,
+            'foto_produk_items'    => $fotoItems,
         ];
     }
 
@@ -1156,38 +1157,27 @@ class Stock_gudang extends CI_Controller
             $kondisiRaw = substr($kondisiRaw, 0, 2000);
         }
 
-        $oldFoto   = (string)($existing->foto_produk ?? '');
-        $newFoto   = $oldFoto;
-        $hapusFoto = (string)$this->input->post('hapus_foto') === '1';
-
-        $upload = $this->md_detail_barang->uploadFotoProduk('foto_produk', 'stok_' . $id_detail_barang);
-        if (!$upload['ok']) {
+        $rawFotoLinks = $this->input->post('foto_produk_links');
+        if ($rawFotoLinks === null) {
+            $rawFotoLinks = $this->input->post('foto_produk');
+        }
+        $parsedFotos = Md_detail_barang::parseFotoLinksInput($rawFotoLinks);
+        if (!$parsedFotos['ok']) {
             echo json_encode([
                 'status' => 'error',
-                'msg'    => $upload['error'],
+                'msg'    => $parsedFotos['error'],
             ]);
             exit;
-        }
-
-        if ($upload['uploaded']) {
-            $newFoto = $upload['path'];
-        } elseif ($hapusFoto) {
-            $newFoto = null;
         }
 
         $updateData = [
             'tgl_manufaktur' => $parsedMfg,
             'fisik'          => $fisikRaw === '' ? null : (int)$fisikRaw,
             'kondisi_produk' => $kondisiRaw === '' ? null : $kondisiRaw,
-            'foto_produk'    => $newFoto ?: null,
+            'foto_produk'    => $parsedFotos['stored'],
         ];
 
         $this->md_detail_barang->updateDetailBarang($id_detail_barang, $updateData);
-
-        // Hapus file lama jika sudah diganti/dihapus dan tidak direferensikan baris lain (mis. hasil transfer gudang)
-        if ($oldFoto !== '' && $oldFoto !== (string)$newFoto) {
-            $this->md_detail_barang->deleteFotoIfUnused($oldFoto, $id_detail_barang);
-        }
 
         $updated = $this->md_detail_barang->getDetailWithRelations($id_detail_barang);
         addlog(

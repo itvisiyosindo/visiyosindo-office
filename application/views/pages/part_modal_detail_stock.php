@@ -14,38 +14,60 @@
         padding: 12px 16px;
         margin-bottom: 14px;
     }
-    .stock-foto-thumb {
-        width: 72px;
-        height: 72px;
-        object-fit: cover;
-        border-radius: 6px;
-        border: 1px solid #cbd5e1;
-        cursor: zoom-in;
-        background: #f1f5f9;
-        transition: transform 0.15s ease;
+    .stock-drive-list {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        justify-content: center;
     }
-    .stock-foto-thumb:hover {
-        transform: scale(1.06);
+    .stock-drive-card {
+        display: inline-flex;
+        flex-direction: column;
+        align-items: center;
+        text-decoration: none !important;
+        border: 1px solid #cbd5e1;
+        border-radius: 6px;
+        padding: 4px 8px;
+        background: #ffffff;
+        color: #1e293b !important;
+        font-size: 11px;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+        max-width: 115px;
+    }
+    .stock-drive-card:hover {
+        border-color: #2563eb;
+        box-shadow: 0 2px 6px rgba(37, 99, 235, 0.18);
+        transform: translateY(-1px);
+    }
+    .stock-drive-thumb {
+        width: 64px;
+        height: 48px;
+        object-fit: cover;
+        border-radius: 4px;
+        margin-bottom: 3px;
+        background: #f1f5f9;
+    }
+    .stock-drive-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-weight: 600;
+        color: #2563eb;
+        white-space: nowrap;
     }
     .stock-foto-empty {
-        width: 72px;
-        height: 72px;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 4px 8px;
         border-radius: 6px;
         border: 1px dashed #cbd5e1;
         background: #f8fafc;
         color: #94a3b8;
         font-size: 11px;
-        display: inline-flex;
-        flex-direction: column;
-        align-items: center;
-        justify-content: center;
-        line-height: 1.2;
     }
     #modal-edit-detail-stok-gudang {
         z-index: 1060;
-    }
-    #modal-preview-foto-stok {
-        z-index: 1070;
     }
 </style>
 
@@ -93,9 +115,9 @@
                                     <th style="min-width: 170px;">Batch / Serial Number</th>
                                     <th style="width: 75px;" class="text-center">Stok</th>
                                     <th style="min-width: 130px;">1. Tgl Manufaktur</th>
-                                    <th style="min-width: 220px;">2. Kondisi Produk</th>
-                                    <th style="width: 110px;" class="text-center">3. Foto Produk</th>
-                                    <th style="width: 90px;" class="text-center sdm-col-aksi">Aksi</th>
+                                    <th style="min-width: 210px;">2. Kondisi Produk</th>
+                                    <th style="min-width: 170px;" class="text-center">3. Foto Produk (Drive)</th>
+                                    <th style="width: 85px;" class="text-center sdm-col-aksi">Aksi</th>
                                 </tr>
                             </thead>
                             <tbody id="sdm_tbody"></tbody>
@@ -110,7 +132,7 @@
     </div>
 </div>
 
-<!-- Modal Edit Informasi Produk (Tgl Manufaktur, Kondisi, Foto) -->
+<!-- Modal Edit Informasi Produk (Tgl Manufaktur, Kondisi, Multi Link Drive Foto) -->
 <div id="modal-edit-detail-stok-gudang" class="modal fade" data-backdrop="static" tabindex="-1" role="dialog" aria-labelledby="modalEditDetailStokLabel" aria-hidden="true">
     <div class="modal-dialog" role="document">
         <div class="modal-content">
@@ -122,7 +144,7 @@
                     <span aria-hidden="true">&times;</span>
                 </button>
             </div>
-            <form id="form-edit-detail-stok-gudang" enctype="multipart/form-data" autocomplete="off">
+            <form id="form-edit-detail-stok-gudang" autocomplete="off">
                 <div class="modal-body">
                     <input type="hidden" name="id_detail_barang" id="eds_id_detail_barang">
                     <div class="alert alert-light border py-2 px-3 mb-3 small">
@@ -151,16 +173,14 @@
                     </div>
 
                     <div class="form-group mb-2">
-                        <label class="font-weight-semibold mb-1" for="eds_foto_produk">3. Foto Produk</label>
-                        <div id="eds_foto_preview_wrap" class="mb-2" style="display:none;">
-                            <img id="eds_foto_preview" src="" alt="Preview Foto Produk" class="img-thumbnail" style="max-height: 150px; object-fit: contain;">
-                            <div class="custom-control custom-checkbox mt-1" id="eds_hapus_foto_wrap" style="display:none;">
-                                <input type="checkbox" class="custom-control-input" id="eds_hapus_foto" name="hapus_foto" value="1">
-                                <label class="custom-control-label small text-danger" for="eds_hapus_foto">Hapus foto produk saat ini</label>
-                            </div>
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="font-weight-semibold mb-0">3. Link Foto Produk (Google Drive)</label>
+                            <button type="button" class="btn btn-xs btn-outline-primary" id="btn-add-eds-foto-link">
+                                <i class="fas fa-plus mr-1"></i>Tambah Link
+                            </button>
                         </div>
-                        <input type="file" class="form-control-file" name="foto_produk" id="eds_foto_produk" accept=".jpg,.jpeg,.png,.webp,.gif,image/jpeg,image/png,image/webp,image/gif">
-                        <small class="form-text text-muted">Format: JPG, PNG, WEBP, GIF. Maksimal 5 MB.</small>
+                        <div id="eds_foto_links_container"></div>
+                        <small class="form-text text-muted">Tempel link file atau folder Google Drive (bisa lebih dari 1 link).</small>
                     </div>
                 </div>
                 <div class="modal-footer py-2">
@@ -170,29 +190,6 @@
                     </button>
                 </div>
             </form>
-        </div>
-    </div>
-</div>
-
-<!-- Modal Preview Foto Produk (Zoom Penuh) -->
-<div id="modal-preview-foto-stok" class="modal fade" tabindex="-1" role="dialog" aria-labelledby="modalPreviewFotoLabel" aria-hidden="true">
-    <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
-        <div class="modal-content">
-            <div class="modal-header bg-dark text-light py-2 px-3">
-                <h6 class="modal-title mb-0" id="modalPreviewFotoLabel">Foto Produk</h6>
-                <button type="button" class="close text-light" data-dismiss="modal" aria-label="Tutup">
-                    <span aria-hidden="true">&times;</span>
-                </button>
-            </div>
-            <div class="modal-body text-center bg-light">
-                <img id="pfs_img" src="" alt="Foto Produk" class="img-fluid rounded shadow-sm" style="max-height: 72vh; object-fit: contain;">
-            </div>
-            <div class="modal-footer py-2 justify-content-between">
-                <a id="pfs_open_tab" href="#" target="_blank" rel="noopener noreferrer" class="btn btn-outline-primary btn-sm">
-                    <i class="fas fa-external-link-alt mr-1"></i>Buka Ukuran Asli
-                </a>
-                <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Tutup</button>
-            </div>
         </div>
     </div>
 </div>
@@ -231,6 +228,67 @@
             }
             return '<span class="badge badge-secondary">' + escHtml(label || 'Belum diisi') + '</span>';
         }
+
+        function renderFotoItemsHtml(items) {
+            if (!items || !items.length) {
+                return '<div class="stock-foto-empty"><i class="far fa-image"></i><span>Belum ada</span></div>';
+            }
+            var html = '<div class="stock-drive-list">';
+            for (var j = 0; j < items.length; j++) {
+                var f = items[j];
+                var url = escHtml(f.url || '');
+                var lbl = escHtml(f.label || ('Foto ' + (j + 1)));
+                var icon = f.is_folder ? 'fas fa-folder-open text-warning' : (f.is_drive ? 'fab fa-google-drive text-primary' : 'fas fa-external-link-alt text-primary');
+                html += '<a href="' + url + '" target="_blank" rel="noopener noreferrer" class="stock-drive-card" title="Buka di tab baru">';
+                if (f.preview_url) {
+                    html += '<img src="' + escHtml(f.preview_url) + '" alt="' + lbl + '" class="stock-drive-thumb" loading="lazy" onerror="this.style.display=\'none\'">';
+                }
+                html += '<span class="stock-drive-label"><i class="' + icon + '"></i><span>' + lbl + '</span></span>';
+                html += '</a>';
+            }
+            html += '</div>';
+            return html;
+        }
+
+        function appendEdsFotoLinkRow(val) {
+            var $row = $(
+                '<div class="input-group input-group-sm mb-2 eds-foto-link-row">' +
+                    '<div class="input-group-prepend"><span class="input-group-text"><i class="fab fa-google-drive text-primary"></i></span></div>' +
+                    '<input type="url" class="form-control" name="foto_produk_links[]" placeholder="https://drive.google.com/file/d/...">' +
+                    '<div class="input-group-append">' +
+                        '<button type="button" class="btn btn-outline-danger btn-remove-eds-foto-link" title="Hapus Link"><i class="fas fa-times"></i></button>' +
+                    '</div>' +
+                '</div>'
+            );
+            $row.find('input').val(val || '');
+            $('#eds_foto_links_container').append($row);
+        }
+
+        function populateEdsFotoLinks(links) {
+            var $wrap = $('#eds_foto_links_container');
+            $wrap.empty();
+            if (Array.isArray(links) && links.length > 0) {
+                for (var i = 0; i < links.length; i++) {
+                    appendEdsFotoLinkRow(links[i]);
+                }
+            } else {
+                appendEdsFotoLinkRow('');
+            }
+        }
+
+        $('#btn-add-eds-foto-link').on('click', function() {
+            appendEdsFotoLinkRow('');
+            $('#eds_foto_links_container input:last').focus();
+        });
+
+        $(document).on('click', '.btn-remove-eds-foto-link', function() {
+            var $rows = $('#eds_foto_links_container .eds-foto-link-row');
+            if ($rows.length <= 1) {
+                $rows.find('input').val('');
+            } else {
+                $(this).closest('.eds-foto-link-row').remove();
+            }
+        });
 
         function loadStockDetailModal(idBarang, idGudang, fallbackNamaBarang, fallbackNamaGudang) {
             currentContext.id_barang = idBarang;
@@ -312,12 +370,7 @@
                                 kondisiHtml += '<div class="small text-muted font-italic mt-1">Belum ada catatan kondisi</div>';
                             }
 
-                            var fotoHtml = '';
-                            if (it.foto_produk_url) {
-                                fotoHtml = '<img src="' + escHtml(it.foto_produk_url) + '" alt="Foto Produk" class="stock-foto-thumb btn-preview-foto-stok" data-src="' + escHtml(it.foto_produk_url) + '" data-title="' + escHtml(currentContext.nama_barang + ' - Batch/SN: ' + (it.no_batch || '-')) + '">';
-                            } else {
-                                fotoHtml = '<div class="stock-foto-empty"><i class="far fa-image mb-1"></i><span>Belum ada</span></div>';
-                            }
+                            var fotoHtml = renderFotoItemsHtml(it.foto_produk_items || []);
 
                             html += '<tr>';
                             html += '<td class="text-center align-middle">' + (i + 1) + '</td>';
@@ -356,18 +409,7 @@
             $('#eds_tgl_manufaktur').val(item.tgl_manufaktur || '');
             $('#eds_fisik').val(item.fisik || '');
             $('#eds_kondisi_produk').val(item.kondisi_produk || '');
-            $('#eds_hapus_foto').prop('checked', false);
-
-            if (item.foto_produk_url) {
-                $('#eds_foto_preview').attr('src', item.foto_produk_url);
-                $('#eds_foto_preview_wrap').show();
-                $('#eds_hapus_foto_wrap').show();
-            } else {
-                $('#eds_foto_preview').attr('src', '');
-                $('#eds_foto_preview_wrap').hide();
-                $('#eds_hapus_foto_wrap').hide();
-            }
-
+            populateEdsFotoLinks(item.foto_produk_links || []);
             $('#modal-edit-detail-stok-gudang').modal('show');
         }
 
@@ -393,34 +435,20 @@
         // Klik tombol Edit langsung dari halaman Stock Barang (stock/v_stock)
         $(document).on('click', '.btn-edit-detail-stok-inline', function() {
             var $btn = $(this);
+            var links = [];
+            try {
+                links = JSON.parse($btn.attr('data-foto-links') || '[]');
+            } catch (e) {
+                links = [];
+            }
             openEditModal({
                 id_detail_barang: $btn.attr('data-id'),
                 no_batch: $btn.attr('data-batch'),
                 tgl_manufaktur: $btn.attr('data-tgl-manufaktur'),
                 fisik: $btn.attr('data-fisik'),
                 kondisi_produk: $btn.attr('data-kondisi'),
-                foto_produk_url: $btn.attr('data-foto-url')
+                foto_produk_links: links
             }, $btn.attr('data-nama-barang'), $btn.attr('data-nama-gudang'), true);
-        });
-
-        // Preview foto lokal saat memilih file baru
-        $('#eds_foto_produk').on('change', function() {
-            var input = this;
-            if (input.files && input.files[0]) {
-                var f = input.files[0];
-                if (f.size > 5 * 1024 * 1024) {
-                    Swal.fire({ title: 'Ukuran Terlalu Besar', text: 'Ukuran foto maksimal 5 MB.', icon: 'warning' });
-                    $(this).val('');
-                    return;
-                }
-                var reader = new FileReader();
-                reader.onload = function(e) {
-                    $('#eds_foto_preview').attr('src', e.target.result);
-                    $('#eds_foto_preview_wrap').show();
-                    $('#eds_hapus_foto').prop('checked', false);
-                };
-                reader.readAsDataURL(f);
-            }
         });
 
         // Simpan perubahan info detail produk stok
@@ -488,19 +516,8 @@
             });
         });
 
-        // Klik thumbnail foto untuk preview ukuran penuh
-        $(document).on('click', '.btn-preview-foto-stok', function() {
-            var src = $(this).attr('data-src');
-            var title = $(this).attr('data-title') || 'Foto Produk';
-            if (!src) return;
-            $('#modalPreviewFotoLabel').text(title);
-            $('#pfs_img').attr('src', src);
-            $('#pfs_open_tab').attr('href', src);
-            $('#modal-preview-foto-stok').modal('show');
-        });
-
-        // Jaga scroll parent modal saat nested modal (edit / preview foto) ditutup di Bootstrap 4
-        $('#modal-edit-detail-stok-gudang, #modal-preview-foto-stok').on('hidden.bs.modal', function() {
+        // Jaga scroll parent modal saat modal edit ditutup di Bootstrap 4
+        $('#modal-edit-detail-stok-gudang').on('hidden.bs.modal', function() {
             if ($('.modal.show').length > 0) {
                 $('body').addClass('modal-open');
             }

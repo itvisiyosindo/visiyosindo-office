@@ -44,7 +44,7 @@ class Md_detail_barang extends CI_Model
         $columns = [
             'tgl_manufaktur' => 'DATE DEFAULT NULL',
             'kondisi_produk' => 'TEXT DEFAULT NULL',
-            'foto_produk'    => 'VARCHAR(255) DEFAULT NULL',
+            'foto_produk'    => 'TEXT DEFAULT NULL',
         ];
 
         $allPresent  = true;
@@ -59,20 +59,16 @@ class Md_detail_barang extends CI_Model
             foreach ($columns as $col => $def) {
                 $chk = @$db->query("SHOW COLUMNS FROM `{$table}` LIKE " . $db->escape($col));
                 if ($chk && $chk->num_rows() > 0) {
+                    if ($col === 'foto_produk') {
+                        $colRow  = $chk->row();
+                        $colType = strtolower((string)($colRow->Type ?? ''));
+                        if (strpos($colType, 'varchar') !== false) {
+                            $this->_runAlterWithModeFallback($db, "ALTER TABLE `{$table}` MODIFY COLUMN `foto_produk` TEXT DEFAULT NULL", $relaxedMode, $origMode);
+                        }
+                    }
                     continue;
                 }
-                $ok = @$db->query("ALTER TABLE `{$table}` ADD COLUMN `{$col}` {$def}");
-                if (!$ok) {
-                    // Fallback jika data lama memiliki exp_date='0000-00-00' pada MySQL STRICT / NO_ZERO_DATE
-                    if (!$relaxedMode) {
-                        $modeQ = @$db->query("SELECT @@SESSION.sql_mode AS m");
-                        $modeRow = $modeQ ? $modeQ->row() : null;
-                        $origMode = $modeRow ? (string)$modeRow->m : null;
-                        @$db->query("SET SESSION sql_mode = ''");
-                        $relaxedMode = true;
-                    }
-                    $ok = @$db->query("ALTER TABLE `{$table}` ADD COLUMN `{$col}` {$def}");
-                }
+                $ok = $this->_runAlterWithModeFallback($db, "ALTER TABLE `{$table}` ADD COLUMN `{$col}` {$def}", $relaxedMode, $origMode);
                 if (!$ok) {
                     $err = method_exists($db, 'error') ? $db->error() : [];
                     log_message('error', "Md_detail_barang ensureStockInfoColumns ALTER {$table}.{$col} failed: " . ($err['message'] ?? 'unknown'));
@@ -91,6 +87,23 @@ class Md_detail_barang extends CI_Model
         self::$columnsReady  = $allPresent;
         self::$schemaChecked = true;
         return self::$columnsReady;
+    }
+
+    private function _runAlterWithModeFallback($db, $sql, &$relaxedMode, &$origMode)
+    {
+        $ok = @$db->query($sql);
+        if ($ok) {
+            return true;
+        }
+        // Fallback jika data lama memiliki exp_date='0000-00-00' pada MySQL STRICT / NO_ZERO_DATE
+        if (!$relaxedMode) {
+            $modeQ    = @$db->query("SELECT @@SESSION.sql_mode AS m");
+            $modeRow  = $modeQ ? $modeQ->row() : null;
+            $origMode = $modeRow ? (string)$modeRow->m : null;
+            @$db->query("SET SESSION sql_mode = ''");
+            $relaxedMode = true;
+        }
+        return (bool)@$db->query($sql);
     }
 
     function add($data)
@@ -321,6 +334,133 @@ class Md_detail_barang extends CI_Model
             return '';
         }
         return function_exists('base_url') ? base_url($path) : $path;
+    }
+
+    public static function isSafeExternalUrl($url)
+    {
+        $u = trim((string)$url);
+        if ($u === '' || strlen($u) > 2000 || preg_match('/[\r\n\0]/', $u)) {
+            return false;
+        }
+        if (!filter_var($u, FILTER_VALIDATE_URL)) {
+            return false;
+        }
+        $scheme = strtolower((string)parse_url($u, PHP_URL_SCHEME));
+        return in_array($scheme, ['http', 'https'], true);
+    }
+
+    /**
+     * Ekstrak Google Drive file ID dari berbagai format URL Drive (file/d/ID, open?id=ID, uc?id=ID).
+     */
+    public static function extractGoogleDriveFileId($url)
+    {
+        $u = trim((string)$url);
+        if ($u === '' || stripos($u, 'drive.google.com') === false) {
+            return '';
+        }
+        if (preg_match('#/file/d/([a-zA-Z0-9_-]{10,})#', $u, $m)) {
+            return $m[1];
+        }
+        if (preg_match('#[?&]id=([a-zA-Z0-9_-]{10,})#', $u, $m)) {
+            return $m[1];
+        }
+        return '';
+    }
+
+    /**
+     * Validasi & normalisasi input link foto produk (array input atau string multi-baris).
+     * Return: ['ok' => bool, 'links' => string[], 'stored' => ?string, 'error' => ?string]
+     */
+    public static function parseFotoLinksInput($raw)
+    {
+        $candidates = [];
+        if (is_array($raw)) {
+            foreach ($raw as $item) {
+                foreach (preg_split('/\r\n|\r|\n/', (string)$item) as $line) {
+                    $candidates[] = trim($line);
+                }
+            }
+        } else {
+            foreach (preg_split('/\r\n|\r|\n/', (string)$raw) as $line) {
+                $candidates[] = trim($line);
+            }
+        }
+
+        $clean = [];
+        foreach ($candidates as $entry) {
+            if ($entry === '') {
+                continue;
+            }
+            if (self::isSafeExternalUrl($entry) || self::isSafeFotoPath($entry)) {
+                if (!in_array($entry, $clean, true)) {
+                    $clean[] = $entry;
+                }
+            } else {
+                return [
+                    'ok'     => false,
+                    'links'  => [],
+                    'stored' => null,
+                    'error'  => 'Link foto produk tidak valid (harus diawali https:// atau http://): ' . $entry,
+                ];
+            }
+        }
+
+        return [
+            'ok'     => true,
+            'links'  => $clean,
+            'stored' => !empty($clean) ? implode("\n", $clean) : null,
+            'error'  => null,
+        ];
+    }
+
+    /**
+     * Ubah nilai kolom foto_produk menjadi daftar item siap tampil di UI.
+     */
+    public static function extractFotoItems($stored)
+    {
+        $rawStr = trim((string)$stored);
+        if ($rawStr === '') {
+            return [];
+        }
+
+        $items = [];
+        $seen  = [];
+        $idx   = 1;
+        foreach (preg_split('/\r\n|\r|\n/', $rawStr) as $line) {
+            $entry = trim($line);
+            if ($entry === '' || isset($seen[$entry])) {
+                continue;
+            }
+
+            if (self::isSafeExternalUrl($entry)) {
+                $seen[$entry] = true;
+                $isDrive  = stripos($entry, 'drive.google.com') !== false;
+                $isFolder = $isDrive && stripos($entry, '/folders/') !== false;
+                $fileId   = $isFolder ? '' : self::extractGoogleDriveFileId($entry);
+                $items[]  = [
+                    'raw'         => $entry,
+                    'url'         => $entry,
+                    'preview_url' => $fileId !== '' ? ('https://drive.google.com/thumbnail?id=' . $fileId . '&sz=w400') : '',
+                    'is_drive'    => $isDrive,
+                    'is_folder'   => $isFolder,
+                    'label'       => $isFolder ? ('Folder Drive ' . $idx) : ('Foto ' . $idx),
+                ];
+                $idx++;
+            } elseif (self::isSafeFotoPath($entry)) {
+                $seen[$entry] = true;
+                $resolved = self::resolveFotoUrl($entry);
+                $items[]  = [
+                    'raw'         => $entry,
+                    'url'         => $resolved,
+                    'preview_url' => $resolved,
+                    'is_drive'    => false,
+                    'is_folder'   => false,
+                    'label'       => 'Foto ' . $idx,
+                ];
+                $idx++;
+            }
+        }
+        return $items;
     }
 
     public static function formatFisikLabel($fisik)

@@ -86,8 +86,8 @@ class Penerimaan_barang extends CI_Controller
                 $row->exp_date = Md_detail_barang::parseDateInput($row->exp_date ?? '') ?: '';
                 $row->tgl_manufaktur = Md_detail_barang::parseDateInput($row->tgl_manufaktur ?? '') ?: '';
                 $row->kondisi_produk = (string)($row->kondisi_produk ?? '');
-                $row->foto_produk = Md_detail_barang::isSafeFotoPath($row->foto_produk ?? '') ? $row->foto_produk : '';
-                $row->foto_produk_url = Md_detail_barang::resolveFotoUrl($row->foto_produk);
+                $fotoItems = Md_detail_barang::extractFotoItems($row->foto_produk ?? '');
+                $row->foto_produk_links = array_map(function ($it) { return $it['raw']; }, $fotoItems);
             }
             echo json_encode($data);
             die;
@@ -124,8 +124,8 @@ class Penerimaan_barang extends CI_Controller
                 $row->exp_date = Md_detail_barang::parseDateInput($row->exp_date ?? '') ?: '';
                 $row->tgl_manufaktur = Md_detail_barang::parseDateInput($row->tgl_manufaktur ?? '') ?: '';
                 $row->kondisi_produk = (string)($row->kondisi_produk ?? '');
-                $row->foto_produk = Md_detail_barang::isSafeFotoPath($row->foto_produk ?? '') ? $row->foto_produk : '';
-                $row->foto_produk_url = Md_detail_barang::resolveFotoUrl($row->foto_produk);
+                $fotoItems = Md_detail_barang::extractFotoItems($row->foto_produk ?? '');
+                $row->foto_produk_links = array_map(function ($it) { return $it['raw']; }, $fotoItems);
             }
             echo json_encode($data);
             die;
@@ -183,37 +183,26 @@ class Penerimaan_barang extends CI_Controller
                 $kondisiRaw = trim(str_replace("\0", '', (string)$this->input->post('kondisi_produk', TRUE)));
                 $dt['kondisi_produk'] = $kondisiRaw === '' ? null : substr($kondisiRaw, 0, 2000);
 
-                $upload = $this->md_detail_barang->uploadFotoProduk('foto_produk', 'pb_temp');
-                if (!$upload['ok']) {
-                    ajaxReturnDie('error', $upload['error']);
+                $rawFotoLinks = $this->input->post('foto_produk_links');
+                if ($rawFotoLinks === null) {
+                    $rawFotoLinks = $this->input->post('foto_produk');
                 }
+                $parsedFotos = Md_detail_barang::parseFotoLinksInput($rawFotoLinks);
+                if (!$parsedFotos['ok']) {
+                    ajaxReturnDie('error', $parsedFotos['error']);
+                }
+                $dt['foto_produk'] = $parsedFotos['stored'];
 
                 $dt['id_penerimaan_barang'] = $this->input->post('id_penerimaan_barang')  ? decrypt($this->input->post('id_penerimaan_barang')) : NULL;
                 if ($param2 == 'detail_barang') {
                     if ($editTempId) {
                         //update detail barang temp
                         $dt['pengguna_id'] = sessPenggunaId();
-                        $id = $editTempId;
-                        $oldFoto = !empty($existingTemp[0]->foto_produk) ? (string)$existingTemp[0]->foto_produk : '';
-                        $hapusFoto = (string)$this->input->post('hapus_foto') === '1';
-
-                        if ($upload['uploaded']) {
-                            $dt['foto_produk'] = $upload['path'];
-                        } elseif ($hapusFoto) {
-                            $dt['foto_produk'] = null;
-                        } else {
-                            $dt['foto_produk'] = $oldFoto ?: null;
-                        }
-
-                        $where = ['id_detail_barang_temp' => $id];
+                        $where = ['id_detail_barang_temp' => $editTempId];
                         $this->md_penerimaan_barang->updateDetailBarangTemp($where, $dt);
-                        if ($oldFoto !== '' && $oldFoto !== (string)$dt['foto_produk']) {
-                            $this->md_detail_barang->deleteFotoIfUnused($oldFoto, 0, $id);
-                        }
                         ajaxReturnDie('success', 'Data Berhasil Diubah', TRUE);
                     } else {
                         $dt['pengguna_id'] = sessPenggunaId();
-                        $dt['foto_produk'] = $upload['uploaded'] ? $upload['path'] : null;
                         //add detail barang temp
                         $this->md_penerimaan_barang->addDetailBarangTemp($dt);
                         ajaxReturnDie('success', 'Data Berhasil Ditambahkan', TRUE);
@@ -275,7 +264,8 @@ class Penerimaan_barang extends CI_Controller
                 $rawKondisi         = is_array($kondisi_produk_arr) && isset($kondisi_produk_arr[$key]) ? trim((string)$kondisi_produk_arr[$key]) : '';
                 $dt['kondisi_produk'] = $rawKondisi === '' ? null : substr($rawKondisi, 0, 2000);
                 $rawFoto            = is_array($foto_produk_arr) && isset($foto_produk_arr[$key]) ? trim((string)$foto_produk_arr[$key]) : '';
-                $dt['foto_produk']  = Md_detail_barang::isSafeFotoPath($rawFoto) ? $rawFoto : null;
+                $parsedFotoRow      = Md_detail_barang::parseFotoLinksInput($rawFoto);
+                $dt['foto_produk']  = $parsedFotoRow['ok'] ? $parsedFotoRow['stored'] : null;
 
                 $this->md_detail_barang->add($dt);
             }
@@ -477,21 +467,18 @@ class Penerimaan_barang extends CI_Controller
             $kondisiRaw = trim(str_replace("\0", '', (string)$this->input->post('kondisi_produk', TRUE)));
             $data['kondisi_produk'] = $kondisiRaw === '' ? null : substr($kondisiRaw, 0, 2000);
 
-            $upload = $this->md_detail_barang->uploadFotoProduk('foto_produk', 'stok_' . $id_detail_barang);
-            if (!$upload['ok']) {
-                ajaxReturnDie('error', $upload['error']);
+            $rawFotoLinks = $this->input->post('foto_produk_links');
+            if ($rawFotoLinks === null) {
+                $rawFotoLinks = $this->input->post('foto_produk');
             }
+            $parsedFotos = Md_detail_barang::parseFotoLinksInput($rawFotoLinks);
+            if (!$parsedFotos['ok']) {
+                ajaxReturnDie('error', $parsedFotos['error']);
+            }
+            $data['foto_produk'] = $parsedFotos['stored'];
 
             //akumulasi tota current_stock
             $temp = $this->md_detail_barang->getStockDetailBarang($id_detail_barang)[0];
-            $oldFoto = !empty($temp->foto_produk) ? (string)$temp->foto_produk : '';
-            $hapusFoto = (string)$this->input->post('hapus_foto') === '1';
-            if ($upload['uploaded']) {
-                $data['foto_produk'] = $upload['path'];
-            } elseif ($hapusFoto) {
-                $data['foto_produk'] = null;
-            }
-
             $current_stock = $temp->current_stock;
             $current_qty = $temp->qty;
             if ($data['qty'] < ($current_qty - $current_stock)) {
@@ -503,9 +490,6 @@ class Penerimaan_barang extends CI_Controller
                 $data['current_stock'] = $current_stock - ($current_qty - $data['qty']);
             }
             $this->md_detail_barang->updateDetailBarang($id_detail_barang, $data);
-            if ($oldFoto !== '' && isset($data['foto_produk']) && $oldFoto !== (string)$data['foto_produk']) {
-                $this->md_detail_barang->deleteFotoIfUnused($oldFoto, $id_detail_barang);
-            }
 
             //add log
             $temp1 = $this->md_detail_barang->getById($id_detail_barang);
@@ -594,7 +578,8 @@ class Penerimaan_barang extends CI_Controller
                 $rawKondisi         = is_array($kondisi_produk_arr) && isset($kondisi_produk_arr[$key]) ? trim((string)$kondisi_produk_arr[$key]) : '';
                 $dt['kondisi_produk'] = $rawKondisi === '' ? null : substr($rawKondisi, 0, 2000);
                 $rawFoto            = is_array($foto_produk_arr) && isset($foto_produk_arr[$key]) ? trim((string)$foto_produk_arr[$key]) : '';
-                $dt['foto_produk']  = Md_detail_barang::isSafeFotoPath($rawFoto) ? $rawFoto : null;
+                $parsedFotoRow      = Md_detail_barang::parseFotoLinksInput($rawFoto);
+                $dt['foto_produk']  = $parsedFotoRow['ok'] ? $parsedFotoRow['stored'] : null;
                 $this->md_detail_barang->add($dt);
             }
         }
