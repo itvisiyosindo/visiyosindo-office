@@ -295,20 +295,345 @@ class Md_marketing_target extends CI_Model
                 $realisasi_pct = ($nilai_achievement / $target_bulanan) * 100;
             }
 
+            // 8. Gross & Weighted Pipeline (seluruh status aktif COOL/WARM/HOT per Spec D4)
+            $this->db->select('harga_jual, persentase_kecapaian');
+            $this->db->from('marketing_target_penjualan');
+            $this->db->where_in('marketing_id', $query_ids);
+            $this->db->where([
+                'tahun' => $tahun,
+                'is_achieved' => 0,
+                'deleted' => 0
+            ]);
+            $active_opps = $this->db->get()->result();
+            $gross_pipeline = 0.0;
+            $weighted_pipeline = 0.0;
+            foreach ($active_opps as $op) {
+                $val = (float)$op->harga_jual;
+                $gross_pipeline += $val;
+                $weighted_pipeline += ($val * (int)$op->persentase_kecapaian) / 100;
+            }
+
+            // 9. Omzet Realisasi dari Faktur Penjualan / Invoice Accounting (POSTED, non-PROFORMA, per Spec M)
+            $inv_row = $this->_query_invoice_omzet_aggregate($first_day, $last_day, $query_ids);
+            $omzet_invoice = $inv_row['omzet'];
+            $omzet_invoice_cnt = $inv_row['cnt'];
+            $omzet_invoice_pct = ($target_bulanan > 0) ? (($omzet_invoice / $target_bulanan) * 100) : 0.0;
+
             $rekap[] = [
                 'marketing_id' => $m_id,
                 'nama_marketing' => $display_name,
                 'jumlah_hot' => $jml_hot,
                 'nilai_hot_pipeline' => $nilai_hot,
+                'gross_pipeline' => $gross_pipeline,
+                'weighted_pipeline' => $weighted_pipeline,
                 'target_bulanan' => $target_bulanan,
                 'potensi_closing' => $potensi_closing,
                 'achievement' => round($achievement, 2),
                 'jumlah_achieved' => $jumlah_achieved,
                 'nilai_achievement' => $nilai_achievement,
-                'realisasi_pct' => round($realisasi_pct, 2)
+                'realisasi_pct' => round($realisasi_pct, 2),
+                'omzet_invoice' => round($omzet_invoice, 2),
+                'omzet_invoice_cnt' => $omzet_invoice_cnt,
+                'omzet_invoice_pct' => round($omzet_invoice_pct, 2)
             ];
         }
 
         return $rekap;
+    }
+
+    // === Integrasi Omzet Faktur Penjualan (Invoice Accounting) ===
+
+    private function _invoice_net_expr()
+    {
+        $safeLegacy = "CASE WHEN REPLACE(REPLACE(TRIM(COALESCE(i.total_keseluruhan, '')), '.', ''), ',', '') REGEXP '^[0-9]+$' "
+            . "THEN CAST(REPLACE(REPLACE(TRIM(i.total_keseluruhan), '.', ''), ',', '') AS DECIMAL(18,2)) ELSE 0 END";
+        return "GREATEST(0, (CASE WHEN i.grand_total_dec > 0 THEN i.grand_total_dec ELSE {$safeLegacy} END) - COALESCE(i.total_retur_dec, 0)) * COALESCE(NULLIF(i.kurs, 0), 1)";
+    }
+
+    private function _apply_valid_invoice_filter()
+    {
+        $this->db->where('i.status', 1);
+        $this->db->where('i.status_posting', 'POSTED');
+        $this->db->where("(i.jenis_faktur IS NULL OR i.jenis_faktur <> 'PROFORMA')", NULL, FALSE);
+    }
+
+    private function _normalize_marketing_group($id_marketing, $nama_pengguna = NULL)
+    {
+        $id = (int)$id_marketing;
+        if (in_array($id, [54, 72, 77], true)) {
+            return ['id' => 54, 'nama' => 'Kantor Pusat [Bob Ariyos, CRO & Buldani]'];
+        }
+        if ($id === 747) {
+            return ['id' => 747, 'nama' => 'After Sales Service'];
+        }
+        if ($id === 754) {
+            return ['id' => 754, 'nama' => 'VISILAB'];
+        }
+        if ($id <= 0) {
+            return ['id' => 0, 'nama' => 'Tanpa Kategori Marketing'];
+        }
+        return ['id' => $id, 'nama' => $nama_pengguna ?: ('Marketing #' . $id)];
+    }
+
+    private function _query_invoice_omzet_aggregate($tgl_dari, $tgl_sampai, $marketing_ids = NULL)
+    {
+        $netExpr = $this->_invoice_net_expr();
+        $this->db->select("COUNT(DISTINCT i.id_invoice) AS cnt, COALESCE(SUM({$netExpr}), 0) AS total_omzet", FALSE);
+        $this->db->from('invoice i');
+        $this->_apply_valid_invoice_filter();
+        $this->db->where('i.tgl_invoice >=', $tgl_dari);
+        $this->db->where('i.tgl_invoice <=', $tgl_sampai);
+        if (!empty($marketing_ids)) {
+            $this->db->where_in('i.id_marketing', $marketing_ids);
+        }
+        $row = $this->db->get()->row();
+        return [
+            'cnt'   => $row ? (int)$row->cnt : 0,
+            'omzet' => $row ? (float)$row->total_omzet : 0.0,
+        ];
+    }
+
+    private function _count_working_days($tahun, $bulan)
+    {
+        // shortcut: target harian uses Mon-Fri weekday count in month, upgrade when manajemen finalizes daily target allocation config (Spec I.3)
+        $days = (int)date('t', strtotime(sprintf('%04d-%02d-01', $tahun, $bulan)));
+        $workdays = 0;
+        for ($d = 1; $d <= $days; $d++) {
+            $dow = (int)date('N', strtotime(sprintf('%04d-%02d-%02d', $tahun, $bulan, $d)));
+            if ($dow <= 5) {
+                $workdays++;
+            }
+        }
+        return max(1, $workdays);
+    }
+
+    /**
+     * Ringkasan Dashboard Omzet Harian, Bulanan, YTD, per Marketing & Pivot Kategori Produk.
+     * Sumber tunggal: tabel `invoice` (status_posting = POSTED, non-PROFORMA) & `detail_barang_invoice`.
+     */
+    public function get_omzet_invoice_summary($tahun, $bulan, $marketing_id = NULL, $tanggal = NULL)
+    {
+        $tahun = (int)$tahun ?: (int)date('Y');
+        $bulan = (int)$bulan ?: (int)date('m');
+        $days_in_month = (int)date('t', strtotime(sprintf('%04d-%02d-01', $tahun, $bulan)));
+        $first_day = sprintf('%04d-%02d-01', $tahun, $bulan);
+        $last_day  = sprintf('%04d-%02d-%02d', $tahun, $bulan, $days_in_month);
+        $ytd_start = sprintf('%04d-01-01', $tahun);
+
+        if ($tanggal && preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggal)) {
+            $ref_date = $tanggal;
+        } elseif ($tahun === (int)date('Y') && $bulan === (int)date('m')) {
+            $ref_date = date('Y-m-d');
+        } else {
+            $ref_date = $last_day;
+        }
+
+        $filter_ids = NULL;
+        if ($marketing_id !== NULL && $marketing_id !== '' && $marketing_id !== 'all') {
+            $mid = (int)$marketing_id;
+            $filter_ids = in_array($mid, [54, 72, 77], true) ? [54, 72, 77] : [$mid];
+        }
+
+        // 1. Target Bulanan & Tahunan dari marketing_target_bulanan
+        $this->db->select_sum('target_nominal');
+        $this->db->where('tahun', $tahun);
+        $this->db->where('bulan', $bulan);
+        if ($filter_ids !== NULL) {
+            $this->db->where_in('marketing_id', $filter_ids);
+        }
+        $t_bul = $this->db->get('marketing_target_bulanan')->row();
+        $target_bulanan = ($t_bul && $t_bul->target_nominal) ? (float)$t_bul->target_nominal : 0.0;
+
+        $this->db->select_sum('target_nominal');
+        $this->db->where('tahun', $tahun);
+        if ($filter_ids !== NULL) {
+            $this->db->where_in('marketing_id', $filter_ids);
+        }
+        $t_thn = $this->db->get('marketing_target_bulanan')->row();
+        $target_tahunan = ($t_thn && $t_thn->target_nominal) ? (float)$t_thn->target_nominal : 0.0;
+
+        $working_days  = $this->_count_working_days($tahun, $bulan);
+        $target_harian = ($target_bulanan > 0) ? round($target_bulanan / $working_days, 2) : 0.0;
+
+        // 2. Omzet Harian dalam bulan terpilih (per tanggal invoice)
+        $netExpr = $this->_invoice_net_expr();
+        $this->db->select("DATE(i.tgl_invoice) AS tgl, COUNT(DISTINCT i.id_invoice) AS cnt, COALESCE(SUM({$netExpr}), 0) AS total_omzet", FALSE);
+        $this->db->from('invoice i');
+        $this->_apply_valid_invoice_filter();
+        $this->db->where('i.tgl_invoice >=', $first_day);
+        $this->db->where('i.tgl_invoice <=', $last_day);
+        if ($filter_ids !== NULL) {
+            $this->db->where_in('i.id_marketing', $filter_ids);
+        }
+        $this->db->group_by('DATE(i.tgl_invoice)');
+        $daily_rows = $this->db->get()->result();
+
+        $daily_map = [];
+        foreach ($daily_rows as $dr) {
+            $daily_map[$dr->tgl] = [
+                'omzet' => (float)$dr->total_omzet,
+                'cnt'   => (int)$dr->cnt,
+            ];
+        }
+
+        $daily_series = [];
+        $omzet_bulanan = 0.0;
+        $invoice_count_bulan = 0;
+        for ($d = 1; $d <= $days_in_month; $d++) {
+            $dt = sprintf('%04d-%02d-%02d', $tahun, $bulan, $d);
+            $val = isset($daily_map[$dt]) ? $daily_map[$dt]['omzet'] : 0.0;
+            $cnt = isset($daily_map[$dt]) ? $daily_map[$dt]['cnt'] : 0;
+            $omzet_bulanan += $val;
+            $invoice_count_bulan += $cnt;
+            $daily_series[] = [
+                'tanggal'         => $dt,
+                'label'           => sprintf('%02d', $d),
+                'omzet'           => round($val, 2),
+                'invoice_count'   => $cnt,
+                'target_harian'   => $target_harian,
+                'achievement_pct' => ($target_harian > 0) ? round(($val / $target_harian) * 100, 2) : 0.0,
+            ];
+        }
+
+        $omzet_harian = isset($daily_map[$ref_date]) ? $daily_map[$ref_date]['omzet'] : 0.0;
+        $invoice_count_harian = isset($daily_map[$ref_date]) ? $daily_map[$ref_date]['cnt'] : 0;
+
+        // 3. Omzet YTD (awal tahun s/d ref_date atau akhir bulan terpilih)
+        $ytd_end = ($ref_date <= $last_day) ? $last_day : $ref_date;
+        $ytd_agg = $this->_query_invoice_omzet_aggregate($ytd_start, $ytd_end, $filter_ids);
+        $omzet_ytd = $ytd_agg['omzet'];
+
+        // 4. Metadata sinkronisasi & jumlah invoice DRAFT pada bulan ini
+        $this->db->select("MAX(COALESCE(i.posted_at, i.tgl_invoice)) AS last_sync", FALSE);
+        $this->db->from('invoice i');
+        $this->_apply_valid_invoice_filter();
+        $sync_row = $this->db->get()->row();
+        $last_invoice_at = ($sync_row && !empty($sync_row->last_sync)) ? $sync_row->last_sync : NULL;
+
+        $this->db->from('invoice i');
+        $this->db->where('i.status', 1);
+        $this->db->where('i.status_posting', 'DRAFT');
+        $this->db->where('i.tgl_invoice >=', $first_day);
+        $this->db->where('i.tgl_invoice <=', $last_day);
+        if ($filter_ids !== NULL) {
+            $this->db->where_in('i.id_marketing', $filter_ids);
+        }
+        $draft_count_bulan = (int)$this->db->count_all_results();
+
+        // 5. Rekap per Marketing (atribusi langsung dari invoice.id_marketing sesuai Spec M6)
+        $this->db->select("i.id_marketing, p.nama AS nama_marketing, COUNT(DISTINCT i.id_invoice) AS cnt, COALESCE(SUM({$netExpr}), 0) AS total_omzet", FALSE);
+        $this->db->from('invoice i');
+        $this->db->join('pengguna p', 'p.pengguna_id = i.id_marketing', 'left');
+        $this->_apply_valid_invoice_filter();
+        $this->db->where('i.tgl_invoice >=', $first_day);
+        $this->db->where('i.tgl_invoice <=', $last_day);
+        if ($filter_ids !== NULL) {
+            $this->db->where_in('i.id_marketing', $filter_ids);
+        }
+        $this->db->group_by('i.id_marketing, p.nama');
+        $mkt_rows = $this->db->get()->result();
+
+        $by_marketing = [];
+        foreach ($mkt_rows as $mr) {
+            $grp = $this->_normalize_marketing_group($mr->id_marketing, $mr->nama_marketing);
+            $gid = $grp['id'];
+            if (!isset($by_marketing[$gid])) {
+                $by_marketing[$gid] = [
+                    'marketing_id'   => $gid,
+                    'nama_marketing' => $grp['nama'],
+                    'invoice_count'  => 0,
+                    'omzet'          => 0.0,
+                ];
+            }
+            $by_marketing[$gid]['invoice_count'] += (int)$mr->cnt;
+            $by_marketing[$gid]['omzet'] = round($by_marketing[$gid]['omzet'] + (float)$mr->total_omzet, 2);
+        }
+        usort($by_marketing, function ($a, $b) {
+            return $b['omzet'] <=> $a['omzet'];
+        });
+
+        // 6. Pivot Silang Marketing x Kategori Produk dari line item invoice (Spec M5)
+        $lineExpr = "GREATEST(0, COALESCE(NULLIF(dbi.harga_total, 0), (COALESCE(dbi.qty, 0) * COALESCE(dbi.harga, 0)) - COALESCE(dbi.discount, 0))) * COALESCE(NULLIF(i.kurs, 0), 1)";
+        $this->db->select("i.id_marketing, p.nama AS nama_marketing, COALESCE(kb.nama_kategori, 'Lainnya') AS nama_kategori, COALESCE(SUM({$lineExpr}), 0) AS line_omzet, COALESCE(SUM(dbi.qty), 0) AS total_qty", FALSE);
+        $this->db->from('detail_barang_invoice dbi');
+        $this->db->join('invoice i', 'i.id_invoice = dbi.id_invoice', 'inner');
+        $this->db->join('pengguna p', 'p.pengguna_id = i.id_marketing', 'left');
+        $this->db->join('barang b', 'b.id_barang = dbi.id_barang', 'left');
+        $this->db->join('kategori_barang kb', 'kb.id_kategori = b.id_kategori', 'left');
+        $this->db->where('dbi.status', 1);
+        $this->_apply_valid_invoice_filter();
+        $this->db->where('i.tgl_invoice >=', $first_day);
+        $this->db->where('i.tgl_invoice <=', $last_day);
+        if ($filter_ids !== NULL) {
+            $this->db->where_in('i.id_marketing', $filter_ids);
+        }
+        $this->db->group_by('i.id_marketing, p.nama, kb.nama_kategori');
+        $pivot_rows = $this->db->get()->result();
+
+        $pivot_categories = [];
+        $pivot_matrix = [];
+        $by_category = [];
+        foreach ($pivot_rows as $pr) {
+            $grp = $this->_normalize_marketing_group($pr->id_marketing, $pr->nama_marketing);
+            $gid = $grp['id'];
+            $cat = $pr->nama_kategori ?: 'Lainnya';
+            $val = (float)$pr->line_omzet;
+
+            $pivot_categories[$cat] = true;
+            if (!isset($by_category[$cat])) {
+                $by_category[$cat] = ['kategori' => $cat, 'omzet' => 0.0, 'qty' => 0.0];
+            }
+            $by_category[$cat]['omzet'] = round($by_category[$cat]['omzet'] + $val, 2);
+            $by_category[$cat]['qty'] += (float)$pr->total_qty;
+
+            if (!isset($pivot_matrix[$gid])) {
+                $pivot_matrix[$gid] = [
+                    'nama_marketing' => $grp['nama'],
+                    'categories'     => [],
+                    'total'          => 0.0,
+                ];
+            }
+            if (!isset($pivot_matrix[$gid]['categories'][$cat])) {
+                $pivot_matrix[$gid]['categories'][$cat] = 0.0;
+            }
+            $pivot_matrix[$gid]['categories'][$cat] = round($pivot_matrix[$gid]['categories'][$cat] + $val, 2);
+            $pivot_matrix[$gid]['total'] = round($pivot_matrix[$gid]['total'] + $val, 2);
+        }
+        $category_names = array_keys($pivot_categories);
+        sort($category_names);
+
+        $ach_harian_pct  = ($target_harian > 0) ? round(($omzet_harian / $target_harian) * 100, 2) : 0.0;
+        $ach_bulanan_pct = ($target_bulanan > 0) ? round(($omzet_bulanan / $target_bulanan) * 100, 2) : 0.0;
+        $ach_ytd_pct     = ($target_tahunan > 0) ? round(($omzet_ytd / $target_tahunan) * 100, 2) : 0.0;
+
+        return [
+            'tahun'                  => $tahun,
+            'bulan'                  => $bulan,
+            'ref_date'               => $ref_date,
+            'working_days'           => $working_days,
+            'target_harian'          => $target_harian,
+            'target_bulanan'         => round($target_bulanan, 2),
+            'target_tahunan'         => round($target_tahunan, 2),
+            'omzet_harian'           => round($omzet_harian, 2),
+            'gap_harian'             => round($omzet_harian - $target_harian, 2),
+            'achievement_harian_pct' => $ach_harian_pct,
+            'kpi_harian_capped_pct'  => min(120.0, $ach_harian_pct),
+            'omzet_bulanan'          => round($omzet_bulanan, 2),
+            'gap_bulanan'            => round($omzet_bulanan - $target_bulanan, 2),
+            'achievement_bulanan_pct'=> $ach_bulanan_pct,
+            'kpi_bulanan_capped_pct' => min(120.0, $ach_bulanan_pct),
+            'omzet_ytd'              => round($omzet_ytd, 2),
+            'gap_tahunan'            => round($omzet_ytd - $target_tahunan, 2),
+            'achievement_ytd_pct'    => $ach_ytd_pct,
+            'invoice_count_harian'   => $invoice_count_harian,
+            'invoice_count_bulan'    => $invoice_count_bulan,
+            'draft_count_bulan'      => $draft_count_bulan,
+            'last_invoice_at'        => $last_invoice_at,
+            'daily_series'           => $daily_series,
+            'by_marketing'           => array_values($by_marketing),
+            'by_category'            => array_values($by_category),
+            'pivot_categories'       => $category_names,
+            'pivot_matrix'           => array_values($pivot_matrix),
+        ];
     }
 }

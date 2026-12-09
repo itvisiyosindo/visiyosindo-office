@@ -65,6 +65,7 @@ class Marketing_target extends CI_Controller
         }
 
         $page_data['rekap'] = $this->Md_marketing_target->get_rekap_dashboard($page_data['tahun'], $page_data['bulan'], $page_data['marketing_id']);
+        $page_data['omzet_summary'] = $this->Md_marketing_target->get_omzet_invoice_summary($page_data['tahun'], $page_data['bulan'], $page_data['marketing_id']);
         $page_data['all_targets_year'] = $this->Md_marketing_target->get_targets($page_data['marketing_id'], $page_data['tahun']);
 
         // Monthly targets (12 months) for specific marketing person

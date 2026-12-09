@@ -316,8 +316,8 @@ $rate_kehadiran = $total_karyawan_aktif > 0 ? min(100, round(($total_hadir / $to
 		</a>
 	</div>
 
-	<!-- 3. Visual Charts (Tren Kinerja Mingguan & Donut Absensi) -->
-	<div class="col-lg-8 mb-4">
+	<!-- 3. Visual Charts (Kinerja SDM Mingguan berdampingan dengan Dashboard Omzet Harian Marketing) -->
+	<div class="col-lg-6 mb-4">
 		<div class="dashboard-panel-card h-100">
 			<div class="dashboard-panel-header">
 				<h5 class="dashboard-panel-title">
@@ -328,15 +328,79 @@ $rate_kehadiran = $total_karyawan_aktif > 0 ? min(100, round(($total_hadir / $to
 				</span>
 			</div>
 			<div class="card-body p-3">
-				<div style="height: 240px; position: relative;">
+				<div style="height: 265px; position: relative;">
 					<canvas id="kepegawaianTrendChart"></canvas>
 				</div>
 			</div>
 		</div>
 	</div>
 
-	<div class="col-lg-4 mb-4">
+	<?php
+	$omz = isset($omzet_summary) ? $omzet_summary : [];
+	$omz_harian      = (float)($omz['omzet_harian'] ?? 0);
+	$omz_target_hr   = (float)($omz['target_harian'] ?? 0);
+	$omz_bulanan     = (float)($omz['omzet_bulanan'] ?? 0);
+	$omz_target_bln  = (float)($omz['target_bulanan'] ?? 0);
+	$omz_ach_bln     = (float)($omz['achievement_bulanan_pct'] ?? 0);
+	$omz_ytd         = (float)($omz['omzet_ytd'] ?? 0);
+	$omz_inv_cnt     = (int)($omz['invoice_count_bulan'] ?? 0);
+	$omz_draft_cnt   = (int)($omz['draft_count_bulan'] ?? 0);
+	$omz_last_sync   = !empty($omz['last_invoice_at']) ? date('d M Y H:i', strtotime($omz['last_invoice_at'])) : 'Belum ada invoice POSTED';
+	$omz_daily_series = !empty($omz['daily_series']) ? $omz['daily_series'] : [];
+	$omz_chart_labels = array_map(function($d) { return $d['label']; }, $omz_daily_series);
+	$omz_chart_values = array_map(function($d) { return $d['omzet']; }, $omz_daily_series);
+	$omz_chart_target = array_map(function($d) { return $d['target_harian']; }, $omz_daily_series);
+	?>
+	<div class="col-lg-6 mb-4">
 		<div class="dashboard-panel-card h-100">
+			<div class="dashboard-panel-header d-flex flex-wrap align-items-center justify-content-between">
+				<h5 class="dashboard-panel-title">
+					<i class="fas fa-file-invoice-dollar text-success"></i> Dashboard Omzet Harian (<?= $bulanIni ?>)
+				</h5>
+				<div class="d-flex align-items-center" style="gap: 6px;">
+					<span class="badge" style="background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; font-size: 11px; font-weight: 600; padding: 4px 8px;" title="Sumber: Faktur Penjualan Accounting (POSTED)">
+						Faktur Penjualan • <?= $omz_inv_cnt ?> Inv
+					</span>
+					<a href="<?= base_url('marketing_target/dashboard?tahun=' . (int)($omz['tahun'] ?? date('Y')) . '&bulan=' . sprintf('%02d', (int)($omz['bulan'] ?? date('m')))) ?>" class="btn btn-xs btn-outline-primary" style="font-size: 11px; padding: 2px 8px; border-radius: 6px;">
+						Detail <i class="fas fa-arrow-right ml-1"></i>
+					</a>
+				</div>
+			</div>
+			<div class="card-body p-3">
+				<div class="row mb-2" style="margin-left: -4px; margin-right: -4px;">
+					<div class="col-4 px-1">
+						<div class="p-2 rounded" style="background: #f0fdf4; border: 1px solid #bbf7d0;">
+							<div style="font-size: 10.5px; color: #166534; font-weight: 600;">Omzet Hari Ini</div>
+							<div style="font-size: 13px; color: #14532d; font-weight: 800;">Rp <?= rupiah($omz_harian) ?: '0' ?></div>
+							<div style="font-size: 10px; color: #4d7c0f;">Target/hr: Rp <?= rupiah($omz_target_hr) ?: '0' ?></div>
+						</div>
+					</div>
+					<div class="col-4 px-1">
+						<div class="p-2 rounded" style="background: #eff6ff; border: 1px solid #bfdbfe;">
+							<div style="font-size: 10.5px; color: #1e40af; font-weight: 600;">Omzet Bulan Ini</div>
+							<div style="font-size: 13px; color: #1e3a8a; font-weight: 800;">Rp <?= rupiah($omz_bulanan) ?: '0' ?></div>
+							<div style="font-size: 10px; color: #2563eb; font-weight: 700;">Ach: <?= number_format($omz_ach_bln, 1) ?>% / Rp <?= rupiah($omz_target_bln) ?: '0' ?></div>
+						</div>
+					</div>
+					<div class="col-4 px-1">
+						<div class="p-2 rounded" style="background: #f8fafc; border: 1px solid #e2e8f0;">
+							<div style="font-size: 10.5px; color: #475569; font-weight: 600;">Omzet YTD <?= (int)($omz['tahun'] ?? date('Y')) ?></div>
+							<div style="font-size: 13px; color: #0f172a; font-weight: 800;">Rp <?= rupiah($omz_ytd) ?: '0' ?></div>
+							<div style="font-size: 10px; color: #64748b;" title="Update terakhir Faktur Penjualan POSTED">
+								<?= $omz_draft_cnt > 0 ? ($omz_draft_cnt . ' draft belum post') : $omz_last_sync ?>
+							</div>
+						</div>
+					</div>
+				</div>
+				<div style="height: 185px; position: relative;">
+					<canvas id="kepegawaianOmzetHarianChart"></canvas>
+				</div>
+			</div>
+		</div>
+	</div>
+
+	<div class="col-12 mb-4">
+		<div class="dashboard-panel-card">
 			<div class="dashboard-panel-header">
 				<h5 class="dashboard-panel-title">
 					<i class="fas fa-chart-pie text-success"></i> Status Absensi Hari Ini
@@ -345,14 +409,14 @@ $rate_kehadiran = $total_karyawan_aktif > 0 ? min(100, round(($total_hadir / $to
 					Live Real-time
 				</span>
 			</div>
-			<div class="card-body p-3 d-flex flex-column align-items-center justify-content-center">
-				<div style="height: 175px; width: 175px; position: relative;">
+			<div class="card-body p-3 d-flex flex-wrap align-items-center justify-content-center" style="gap: 24px;">
+				<div style="height: 145px; width: 145px; position: relative;">
 					<canvas id="kepegawaianAttendanceChart"></canvas>
 				</div>
-				<div class="d-flex justify-content-center flex-wrap gap-2 mt-3 text-center" style="font-size: 11.5px; font-weight: 600;">
-					<span class="mr-2" style="color: #047857;"><i class="fas fa-circle" style="color: #10b981;"></i> Hadir (<?= $total_hadir ?>)</span>
-					<span class="mr-2" style="color: #b45309;"><i class="fas fa-circle" style="color: #f59e0b;"></i> Izin (<?= $total_izin ?>)</span>
-					<span class="mr-2" style="color: #0369a1;"><i class="fas fa-circle" style="color: #0ea5e9;"></i> Sakit (<?= $total_sakit ?>)</span>
+				<div class="d-flex justify-content-center flex-wrap" style="gap: 14px; font-size: 12px; font-weight: 600;">
+					<span style="color: #047857;"><i class="fas fa-circle" style="color: #10b981;"></i> Hadir (<?= $total_hadir ?>)</span>
+					<span style="color: #b45309;"><i class="fas fa-circle" style="color: #f59e0b;"></i> Izin (<?= $total_izin ?>)</span>
+					<span style="color: #0369a1;"><i class="fas fa-circle" style="color: #0ea5e9;"></i> Sakit (<?= $total_sakit ?>)</span>
 					<span style="color: #b91c1c;"><i class="fas fa-circle" style="color: #ef4444;"></i> Cuti (<?= $total_cuti ?>)</span>
 				</div>
 			</div>
@@ -1324,7 +1388,76 @@ $rate_kehadiran = $total_karyawan_aktif > 0 ? min(100, round(($total_hadir / $to
 			});
 		}
 
-		// 2. Chart Donut Status Kehadiran Hari Ini
+		// 2. Chart Omzet Harian (Faktur Penjualan Accounting vs Target Harian)
+		var omzetCanvas = document.getElementById('kepegawaianOmzetHarianChart');
+		if (omzetCanvas) {
+			var ctxOmzet = omzetCanvas.getContext('2d');
+			new Chart(ctxOmzet, {
+				type: 'bar',
+				data: {
+					labels: <?= json_encode($omz_chart_labels) ?>,
+					datasets: [
+						{
+							type: 'bar',
+							label: 'Omzet Harian (Invoice)',
+							data: <?= json_encode($omz_chart_values) ?>,
+							backgroundColor: 'rgba(16, 185, 129, 0.78)',
+							borderColor: '#059669',
+							borderWidth: 1,
+							borderRadius: 4
+						},
+						{
+							type: 'line',
+							label: 'Target Harian',
+							data: <?= json_encode($omz_chart_target) ?>,
+							borderColor: '#f59e0b',
+							borderDash: [5, 5],
+							borderWidth: 2,
+							pointRadius: 0,
+							fill: false
+						}
+					]
+				},
+				options: {
+					responsive: true,
+					maintainAspectRatio: false,
+					scales: {
+						y: {
+							beginAtZero: true,
+							grid: { color: '#f1f5f9' },
+							ticks: {
+								font: { family: 'Plus Jakarta Sans', size: 10.5 },
+								callback: function(value) {
+									if (value >= 1000000000) return 'Rp ' + (value / 1000000000).toFixed(1) + ' M';
+									if (value >= 1000000) return 'Rp ' + (value / 1000000).toFixed(0) + ' Jt';
+									return 'Rp ' + value.toLocaleString('id-ID');
+								}
+							}
+						},
+						x: {
+							grid: { display: false },
+							ticks: { font: { family: 'Plus Jakarta Sans', size: 10 } }
+						}
+					},
+					plugins: {
+						legend: {
+							position: 'top',
+							labels: { boxWidth: 12, font: { family: 'Plus Jakarta Sans', size: 11, weight: '600' } }
+						},
+						tooltip: {
+							callbacks: {
+								label: function(ctx) {
+									var val = ctx.parsed.y || 0;
+									return ctx.dataset.label + ': Rp ' + Math.round(val).toLocaleString('id-ID');
+								}
+							}
+						}
+					}
+				}
+			});
+		}
+
+		// 3. Chart Donut Status Kehadiran Hari Ini
 		var attCanvas = document.getElementById('kepegawaianAttendanceChart');
 		if (attCanvas) {
 			var ctxAtt = attCanvas.getContext('2d');

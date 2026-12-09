@@ -13,6 +13,7 @@ class Dashboard_kepegawaian extends CI_Controller
         $this->load->model('md_log');
         $this->load->model('md_absensi');
         $this->load->model('md_laporan');
+        $this->load->model('Md_marketing_target');
     }
 
     function id_navbar()
@@ -478,6 +479,9 @@ class Dashboard_kepegawaian extends CI_Controller
 
         // Rekap Izin, Cuti, dan Sakit untuk bulan terpilih ($month)
         $page_data['rekap_absensi'] = $this->md_dashboard->getRekapIzinCutiSakitMonth($month);
+
+        // Integrasi Dashboard Omzet Harian dari Faktur Penjualan (Accounting) — sinkron dengan filter bulan SDM
+        $page_data['omzet_summary'] = $this->Md_marketing_target->get_omzet_invoice_summary((int)$tahun, (int)$bulanAngka);
 
 
 
