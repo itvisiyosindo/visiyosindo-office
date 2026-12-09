@@ -1489,18 +1489,34 @@
 	<?php } ?>
 </div>
 
-<!-- Podium Top 1, 2, 3 Leaderboard KPI (khusus HR & Admin) -->
-<?php if (!empty($can_view_leaderboard_kpi)): ?>
-<?php $lbNeedsAsync = !isset($lb_dashboard) || !is_array($lb_dashboard); ?>
+<!-- Kanan Kiri: Podium Top 3 Leaderboard KPI (SDM) & Omset Marketing Realtime -->
+<?php $hasKpiPodium = !empty($can_view_leaderboard_kpi); ?>
+<?php if ($hasKpiPodium): ?>
+<style>
+	#dashLbPodiumSlot .dash-lb-widget { height: 100%; }
+	#dashLbPodiumSlot .dash-lb-podium-body .col-md-4 { flex: 0 0 100%; max-width: 100%; }
+</style>
+<?php endif; ?>
 <div class="row mb-4">
-	<div class="col-12" id="dashLbPodiumSlot"<?= $lbNeedsAsync ? ' data-async-load="1"' : '' ?>>
+	<?php if ($hasKpiPodium): ?>
+	<?php $lbNeedsAsync = !isset($lb_dashboard) || !is_array($lb_dashboard); ?>
+	<div class="col-lg-6 col-12 mb-3 mb-lg-0" id="dashLbPodiumSlot"<?= $lbNeedsAsync ? ' data-async-load="1"' : '' ?>>
 		<?php $this->load->view('pages/_dashboard_kpi_podium', [
 			'lb_dashboard'  => isset($lb_dashboard) ? $lb_dashboard : null,
 			'lb_async_mode' => $lbNeedsAsync,
 		]); ?>
 	</div>
+	<?php endif; ?>
+	<div class="<?= $hasKpiPodium ? 'col-lg-6 col-12' : 'col-12' ?>">
+		<?php $this->load->view('pages/marketing/_widget_omset_dashboard', [
+			'omset_widget_id'    => 'homeOmsetMarketingWidget',
+			'omset_widget_tahun' => (int) date('Y'),
+			'omset_widget_bulan' => (int) date('n'),
+			'omset_widget_from'  => 'home',
+		]); ?>
+	</div>
 </div>
-<?php if ($lbNeedsAsync): ?>
+<?php if ($hasKpiPodium && !empty($lbNeedsAsync)): ?>
 <script>
 	(function() {
 		var loadDashKpiPodium = function() {
@@ -1540,7 +1556,6 @@
 		}
 	})();
 </script>
-<?php endif; ?>
 <?php endif; ?>
 
 <link href="https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/main.min.css" rel="stylesheet" />

@@ -337,66 +337,19 @@ $rate_kehadiran = $total_karyawan_aktif > 0 ? min(100, round(($total_hadir / $to
 
 	<?php
 	$omz = isset($omzet_summary) ? $omzet_summary : [];
-	$omz_harian      = (float)($omz['omzet_harian'] ?? 0);
-	$omz_target_hr   = (float)($omz['target_harian'] ?? 0);
-	$omz_bulanan     = (float)($omz['omzet_bulanan'] ?? 0);
-	$omz_target_bln  = (float)($omz['target_bulanan'] ?? 0);
-	$omz_ach_bln     = (float)($omz['achievement_bulanan_pct'] ?? 0);
-	$omz_ytd         = (float)($omz['omzet_ytd'] ?? 0);
-	$omz_inv_cnt     = (int)($omz['invoice_count_bulan'] ?? 0);
-	$omz_draft_cnt   = (int)($omz['draft_count_bulan'] ?? 0);
-	$omz_last_sync   = !empty($omz['last_invoice_at']) ? date('d M Y H:i', strtotime($omz['last_invoice_at'])) : 'Belum ada invoice POSTED';
-	$omz_daily_series = !empty($omz['daily_series']) ? $omz['daily_series'] : [];
-	$omz_chart_labels = array_map(function($d) { return $d['label']; }, $omz_daily_series);
-	$omz_chart_values = array_map(function($d) { return $d['omzet']; }, $omz_daily_series);
-	$omz_chart_target = array_map(function($d) { return $d['target_harian']; }, $omz_daily_series);
+	$omz_chart_labels = [];
+	$omz_chart_values = [];
+	$omz_chart_target = [];
+	$omz_tahun_flt = (int) ($omz['tahun'] ?? date('Y'));
+	$omz_bulan_flt = (int) ($omz['bulan'] ?? date('n'));
 	?>
 	<div class="col-lg-6 mb-4">
-		<div class="dashboard-panel-card h-100">
-			<div class="dashboard-panel-header d-flex flex-wrap align-items-center justify-content-between">
-				<h5 class="dashboard-panel-title">
-					<i class="fas fa-file-invoice-dollar text-success"></i> Dashboard Omzet Harian (<?= $bulanIni ?>)
-				</h5>
-				<div class="d-flex align-items-center" style="gap: 6px;">
-					<span class="badge" style="background: #ecfdf5; color: #059669; border: 1px solid #a7f3d0; font-size: 11px; font-weight: 600; padding: 4px 8px;" title="Sumber: Faktur Penjualan Accounting (POSTED)">
-						Faktur Penjualan • <?= $omz_inv_cnt ?> Inv
-					</span>
-					<a href="<?= base_url('marketing_target/dashboard?tahun=' . (int)($omz['tahun'] ?? date('Y')) . '&bulan=' . sprintf('%02d', (int)($omz['bulan'] ?? date('m')))) ?>" class="btn btn-xs btn-outline-primary" style="font-size: 11px; padding: 2px 8px; border-radius: 6px;">
-						Detail <i class="fas fa-arrow-right ml-1"></i>
-					</a>
-				</div>
-			</div>
-			<div class="card-body p-3">
-				<div class="row mb-2" style="margin-left: -4px; margin-right: -4px;">
-					<div class="col-4 px-1">
-						<div class="p-2 rounded" style="background: #f0fdf4; border: 1px solid #bbf7d0;">
-							<div style="font-size: 10.5px; color: #166534; font-weight: 600;">Omzet Hari Ini</div>
-							<div style="font-size: 13px; color: #14532d; font-weight: 800;">Rp <?= rupiah($omz_harian) ?: '0' ?></div>
-							<div style="font-size: 10px; color: #4d7c0f;">Target/hr: Rp <?= rupiah($omz_target_hr) ?: '0' ?></div>
-						</div>
-					</div>
-					<div class="col-4 px-1">
-						<div class="p-2 rounded" style="background: #eff6ff; border: 1px solid #bfdbfe;">
-							<div style="font-size: 10.5px; color: #1e40af; font-weight: 600;">Omzet Bulan Ini</div>
-							<div style="font-size: 13px; color: #1e3a8a; font-weight: 800;">Rp <?= rupiah($omz_bulanan) ?: '0' ?></div>
-							<div style="font-size: 10px; color: #2563eb; font-weight: 700;">Ach: <?= number_format($omz_ach_bln, 1) ?>% / Rp <?= rupiah($omz_target_bln) ?: '0' ?></div>
-						</div>
-					</div>
-					<div class="col-4 px-1">
-						<div class="p-2 rounded" style="background: #f8fafc; border: 1px solid #e2e8f0;">
-							<div style="font-size: 10.5px; color: #475569; font-weight: 600;">Omzet YTD <?= (int)($omz['tahun'] ?? date('Y')) ?></div>
-							<div style="font-size: 13px; color: #0f172a; font-weight: 800;">Rp <?= rupiah($omz_ytd) ?: '0' ?></div>
-							<div style="font-size: 10px; color: #64748b;" title="Update terakhir Faktur Penjualan POSTED">
-								<?= $omz_draft_cnt > 0 ? ($omz_draft_cnt . ' draft belum post') : $omz_last_sync ?>
-							</div>
-						</div>
-					</div>
-				</div>
-				<div style="height: 185px; position: relative;">
-					<canvas id="kepegawaianOmzetHarianChart"></canvas>
-				</div>
-			</div>
-		</div>
+		<?php $this->load->view('pages/marketing/_widget_omset_dashboard', [
+			'omset_widget_id'    => 'kepegawaianOmsetMarketingWidget',
+			'omset_widget_tahun' => $omz_tahun_flt,
+			'omset_widget_bulan' => $omz_bulan_flt,
+			'omset_widget_from'  => 'kepegawaian',
+		]); ?>
 	</div>
 
 	<div class="col-12 mb-4">
