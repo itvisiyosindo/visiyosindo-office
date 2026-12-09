@@ -395,8 +395,25 @@ class Md_marketing_target extends CI_Model
 
     private function _count_working_days($tahun, $bulan)
     {
-        // shortcut: target harian uses Mon-Fri weekday count in month, upgrade when manajemen finalizes daily target allocation config (Spec I.3)
         $days = (int)date('t', strtotime(sprintf('%04d-%02d-01', $tahun, $bulan)));
+
+        // Hormati metode alokasi target harian dari Master Konfigurasi Marketing (Spec I.3) jika tersedia
+        if ($this->db && $this->db->table_exists('mkt_config')) {
+            $rows = $this->db->where_in('config_key', ['daily_target_method', 'daily_target_custom_days'])
+                ->get('mkt_config')->result();
+            $cfg = [];
+            foreach ($rows as $r) {
+                $cfg[$r->config_key] = $r->config_value;
+            }
+            $method = $cfg['daily_target_method'] ?? 'working_days';
+            if ($method === 'calendar_days') {
+                return max(1, $days);
+            }
+            if ($method === 'custom_days' && !empty($cfg['daily_target_custom_days']) && is_numeric($cfg['daily_target_custom_days'])) {
+                return max(1, min(31, (int)$cfg['daily_target_custom_days']));
+            }
+        }
+
         $workdays = 0;
         for ($d = 1; $d <= $days; $d++) {
             $dow = (int)date('N', strtotime(sprintf('%04d-%02d-%02d', $tahun, $bulan, $d)));

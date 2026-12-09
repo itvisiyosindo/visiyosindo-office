@@ -1,0 +1,997 @@
+<?php
+defined('BASEPATH') or exit('No direct script access allowed');
+
+/**
+ * Core infrastructure model for Sistem Marketing Terintegrasi VYM (TSK/2026/12/291).
+ * Handles idempotent auto-migration, Master Konfigurasi (Spec C & I), Audit Trail (Spec G),
+ * Forecast Snapshots (Spec L4/L7), Read-only Stock Readiness (Spec L7/L8), & Prospect 360.
+ */
+class Md_marketing_system extends CI_Model
+{
+    private static $schemaChecked = false;
+    private static $configCache   = null;
+
+    public const ACTIVITY_TYPES = [
+        'Visit',
+        'Meeting',
+        'Presentation',
+        'Demo',
+        'Consultation',
+        'Negotiation',
+        'Follow-up',
+    ];
+
+    public const DEFAULT_CLOSING_DOC_TYPES = [
+        'Purchase Order (PO) Customer',
+        'Kontrak / SPK',
+        'Surat Pesanan / E-Purchasing',
+        'Konfirmasi Order Resmi',
+    ];
+
+    public function __construct()
+    {
+        parent::__construct();
+        date_default_timezone_set('Asia/Jakarta');
+        $this->ensureSchema();
+    }
+
+    /**
+     * Auto-migrasi idempoten seluruh tabel mkt_* dan kolom ringan pada tabel legacy.
+     * Menggunakan $db = $this->db (hindari isset($this->db) pada CI_Model) + sql_mode fallback.
+     */
+    public function ensureSchema(): bool
+    {
+        if (self::$schemaChecked) {
+            return true;
+        }
+
+        $db = $this->db;
+        if (!$db && $this->load) {
+            $this->load->database();
+            $db = $this->db;
+        }
+        if (!$db) {
+            return false;
+        }
+        if (empty($db->conn_id) && method_exists($db, 'initialize')) {
+            $db->initialize();
+        }
+        if (empty($db->conn_id)) {
+            return false;
+        }
+
+        self::$schemaChecked = true;
+        $origDebug = $db->db_debug;
+        $db->db_debug = false;
+
+        $ddlStatements = [
+            "CREATE TABLE IF NOT EXISTS `mkt_config` (
+                `config_key` VARCHAR(80) NOT NULL,
+                `config_value` TEXT NULL,
+                `config_group` VARCHAR(40) NOT NULL DEFAULT 'general',
+                `description` VARCHAR(255) NULL,
+                `updated_by` INT(11) NULL,
+                `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (`config_key`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            "CREATE TABLE IF NOT EXISTS `mkt_kpi_targets` (
+                `id` INT(11) NOT NULL AUTO_INCREMENT,
+                `tahun` SMALLINT(4) NOT NULL,
+                `bulan` TINYINT(2) NOT NULL,
+                `marketing_id` INT(11) NOT NULL DEFAULT 0,
+                `target_visit` INT(11) NULL DEFAULT NULL,
+                `target_presentation_demo` INT(11) NULL DEFAULT NULL,
+                `target_consultation_followup` INT(11) NULL DEFAULT NULL,
+                `target_new_prospect` INT(11) NULL DEFAULT NULL,
+                `target_active_pipeline_count` INT(11) NULL DEFAULT NULL,
+                `target_active_pipeline_value` DECIMAL(18,2) NULL DEFAULT NULL,
+                `active_pipeline_mode` VARCHAR(16) NOT NULL DEFAULT 'count',
+                `target_closing_count` INT(11) NULL DEFAULT NULL,
+                `target_new_customer` INT(11) NULL DEFAULT NULL,
+                `target_omzet` DECIMAL(18,2) NULL DEFAULT NULL,
+                `updated_by` INT(11) NULL,
+                `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`),
+                UNIQUE KEY `uniq_mkt_kpi_period` (`tahun`, `bulan`, `marketing_id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            "CREATE TABLE IF NOT EXISTS `mkt_opportunities` (
+                `id` INT(11) NOT NULL AUTO_INCREMENT,
+                `opportunity_code` VARCHAR(32) NOT NULL,
+                `prospect_id` INT(11) NOT NULL,
+                `customer_id` INT(11) NULL DEFAULT NULL,
+                `pic_id` INT(11) NULL DEFAULT NULL,
+                `marketing_owner_id` INT(11) NOT NULL,
+                `title` VARCHAR(200) NOT NULL,
+                `funnel_status` VARCHAR(20) NOT NULL DEFAULT 'COOL',
+                `closing_probability` DECIMAL(5,2) NOT NULL DEFAULT 0.00,
+                `opportunity_value` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `expected_closing_date` DATE NULL DEFAULT NULL,
+                `expected_closing_month` CHAR(7) NULL DEFAULT NULL,
+                `next_action` TEXT NULL,
+                `next_followup_date` DATE NULL DEFAULT NULL,
+                `last_actual_contact_date` DATE NULL DEFAULT NULL,
+                `closing_validation_status` VARCHAR(20) NOT NULL DEFAULT 'NONE',
+                `closing_submitted_by` INT(11) NULL DEFAULT NULL,
+                `closing_submitted_at` DATETIME NULL DEFAULT NULL,
+                `closing_doc_type` VARCHAR(80) NULL DEFAULT NULL,
+                `closing_evidence_path` VARCHAR(255) NULL DEFAULT NULL,
+                `closing_validated_by` INT(11) NULL DEFAULT NULL,
+                `closing_validated_at` DATETIME NULL DEFAULT NULL,
+                `closing_validated_value` DECIMAL(18,2) NULL DEFAULT NULL,
+                `closing_date` DATE NULL DEFAULT NULL,
+                `closing_notes` TEXT NULL,
+                `loss_reason` TEXT NULL,
+                `notes` TEXT NULL,
+                `legacy_target_id` INT(11) NULL DEFAULT NULL,
+                `created_by` INT(11) NULL,
+                `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+                `updated_by` INT(11) NULL,
+                `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                `deleted` TINYINT(1) NOT NULL DEFAULT 0,
+                PRIMARY KEY (`id`),
+                UNIQUE KEY `uniq_opportunity_code` (`opportunity_code`),
+                KEY `idx_opp_prospect` (`prospect_id`),
+                KEY `idx_opp_owner_status` (`marketing_owner_id`, `funnel_status`),
+                KEY `idx_opp_closing_month` (`expected_closing_month`),
+                KEY `idx_opp_contact_date` (`last_actual_contact_date`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            "CREATE TABLE IF NOT EXISTS `mkt_opportunity_lines` (
+                `id` INT(11) NOT NULL AUTO_INCREMENT,
+                `opportunity_id` INT(11) NOT NULL,
+                `id_barang` INT(11) NULL DEFAULT NULL,
+                `nama_produk` VARCHAR(200) NOT NULL,
+                `kategori` VARCHAR(100) NULL DEFAULT NULL,
+                `brand` VARCHAR(100) NULL DEFAULT NULL,
+                `uom` VARCHAR(40) NOT NULL DEFAULT 'unit',
+                `rencana_qty` DECIMAL(12,2) NOT NULL DEFAULT 1.00,
+                `confirmed_qty` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                `est_unit_price` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `est_total_value` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `alasan_order` VARCHAR(80) NULL DEFAULT NULL,
+                `status_kebutuhan` VARCHAR(40) NOT NULL DEFAULT 'Belum Terkonfirmasi',
+                `target_order_date` DATE NULL DEFAULT NULL,
+                `target_order_month` CHAR(7) NULL DEFAULT NULL,
+                `expected_delivery_date` DATE NULL DEFAULT NULL,
+                `expected_delivery_month` CHAR(7) NULL DEFAULT NULL,
+                `budget_status` VARCHAR(40) NOT NULL DEFAULT 'Belum Diketahui',
+                `sumber_anggaran` VARCHAR(150) NULL DEFAULT NULL,
+                `proses_pengadaan` VARCHAR(80) NULL DEFAULT NULL,
+                `lead_time_days` INT(11) NULL DEFAULT NULL,
+                `catatan_kesiapan` TEXT NULL,
+                `last_confirmation_date` DATE NULL DEFAULT NULL,
+                `last_activity_id` INT(11) NULL DEFAULT NULL,
+                `evidence_path` VARCHAR(255) NULL DEFAULT NULL,
+                `created_by` INT(11) NULL,
+                `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+                `updated_by` INT(11) NULL,
+                `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                `deleted` TINYINT(1) NOT NULL DEFAULT 0,
+                PRIMARY KEY (`id`),
+                KEY `idx_line_opp` (`opportunity_id`),
+                KEY `idx_line_barang` (`id_barang`),
+                KEY `idx_line_order_month` (`target_order_month`),
+                KEY `idx_line_delivery_month` (`expected_delivery_month`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            "CREATE TABLE IF NOT EXISTS `mkt_delivery_schedules` (
+                `id` INT(11) NOT NULL AUTO_INCREMENT,
+                `opportunity_line_id` INT(11) NOT NULL,
+                `opportunity_id` INT(11) NOT NULL,
+                `delivery_date` DATE NOT NULL,
+                `delivery_month` CHAR(7) NOT NULL,
+                `qty` DECIMAL(12,2) NOT NULL,
+                `status` VARCHAR(20) NOT NULL DEFAULT 'Planned',
+                `notes` VARCHAR(255) NULL DEFAULT NULL,
+                `created_by` INT(11) NULL,
+                `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`),
+                KEY `idx_deliv_line` (`opportunity_line_id`),
+                KEY `idx_deliv_month` (`delivery_month`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            "CREATE TABLE IF NOT EXISTS `mkt_weekly_plans` (
+                `id` INT(11) NOT NULL AUTO_INCREMENT,
+                `plan_code` VARCHAR(32) NOT NULL,
+                `tahun` SMALLINT(4) NOT NULL,
+                `minggu_ke` TINYINT(2) NOT NULL,
+                `week_start_date` DATE NOT NULL,
+                `week_end_date` DATE NOT NULL,
+                `marketing_id` INT(11) NOT NULL,
+                `prospect_id` INT(11) NOT NULL,
+                `pic_id` INT(11) NOT NULL,
+                `opportunity_id` INT(11) NULL DEFAULT NULL,
+                `activity_type` VARCHAR(40) NOT NULL,
+                `id_barang` INT(11) NULL DEFAULT NULL,
+                `produk_topik` VARCHAR(200) NOT NULL,
+                `objective` TEXT NOT NULL,
+                `expected_output` TEXT NULL,
+                `planned_date` DATE NOT NULL,
+                `planned_time` TIME NULL DEFAULT NULL,
+                `status` VARCHAR(20) NOT NULL DEFAULT 'Draft',
+                `submitted_at` DATETIME NULL DEFAULT NULL,
+                `approved_by` INT(11) NULL DEFAULT NULL,
+                `approved_at` DATETIME NULL DEFAULT NULL,
+                `approval_notes` TEXT NULL,
+                `realized_activity_id` INT(11) NULL DEFAULT NULL,
+                `created_by` INT(11) NULL,
+                `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+                `updated_by` INT(11) NULL,
+                `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                `deleted` TINYINT(1) NOT NULL DEFAULT 0,
+                PRIMARY KEY (`id`),
+                UNIQUE KEY `uniq_plan_code` (`plan_code`),
+                KEY `idx_plan_mkt_date` (`marketing_id`, `planned_date`),
+                KEY `idx_plan_status` (`status`),
+                KEY `idx_plan_opp` (`opportunity_id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            "CREATE TABLE IF NOT EXISTS `mkt_transfer_requests` (
+                `id` INT(11) NOT NULL AUTO_INCREMENT,
+                `opportunity_id` INT(11) NOT NULL,
+                `weekly_plan_id` INT(11) NULL DEFAULT NULL,
+                `previous_owner_id` INT(11) NOT NULL,
+                `requested_owner_id` INT(11) NOT NULL,
+                `reason` TEXT NOT NULL,
+                `status` VARCHAR(20) NOT NULL DEFAULT 'Pending',
+                `approver_id` INT(11) NULL DEFAULT NULL,
+                `approved_at` DATETIME NULL DEFAULT NULL,
+                `effective_date` DATE NULL DEFAULT NULL,
+                `decision_notes` TEXT NULL,
+                `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`),
+                KEY `idx_trf_opp` (`opportunity_id`),
+                KEY `idx_trf_status` (`status`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            "CREATE TABLE IF NOT EXISTS `mkt_daily_activities` (
+                `id` INT(11) NOT NULL AUTO_INCREMENT,
+                `activity_code` VARCHAR(32) NOT NULL,
+                `plan_id` INT(11) NULL DEFAULT NULL,
+                `prospect_id` INT(11) NOT NULL,
+                `opportunity_id` INT(11) NULL DEFAULT NULL,
+                `marketing_assignment_id` INT(11) NOT NULL,
+                `activity_owner_id` INT(11) NOT NULL,
+                `followup_owner_id` INT(11) NOT NULL,
+                `actual_date` DATE NOT NULL,
+                `actual_time` TIME NULL DEFAULT NULL,
+                `actual_pic_id` INT(11) NULL DEFAULT NULL,
+                `actual_pic_name` VARCHAR(150) NULL DEFAULT NULL,
+                `activity_type` VARCHAR(40) NOT NULL,
+                `execution_category` VARCHAR(20) NOT NULL DEFAULT 'Planned',
+                `is_on_schedule` TINYINT(1) NOT NULL DEFAULT 0,
+                `is_actual_contact` TINYINT(1) NOT NULL DEFAULT 1,
+                `id_barang` INT(11) NULL DEFAULT NULL,
+                `produk_topik` VARCHAR(200) NULL DEFAULT NULL,
+                `result_summary` TEXT NOT NULL,
+                `customer_response` TEXT NULL,
+                `next_action` TEXT NULL,
+                `next_followup_date` DATE NULL DEFAULT NULL,
+                `evidence_path` VARCHAR(255) NULL DEFAULT NULL,
+                `evidence_notes` TEXT NULL,
+                `verification_status` VARCHAR(25) NOT NULL DEFAULT 'Submitted',
+                `verified_by` INT(11) NULL DEFAULT NULL,
+                `verified_at` DATETIME NULL DEFAULT NULL,
+                `verification_notes` TEXT NULL,
+                `created_by` INT(11) NULL,
+                `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+                `updated_by` INT(11) NULL,
+                `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                `deleted` TINYINT(1) NOT NULL DEFAULT 0,
+                PRIMARY KEY (`id`),
+                UNIQUE KEY `uniq_activity_code` (`activity_code`),
+                KEY `idx_act_plan` (`plan_id`),
+                KEY `idx_act_owner_date` (`activity_owner_id`, `actual_date`),
+                KEY `idx_act_verif` (`verification_status`),
+                KEY `idx_act_opp` (`opportunity_id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            "CREATE TABLE IF NOT EXISTS `mkt_quotations` (
+                `id` INT(11) NOT NULL AUTO_INCREMENT,
+                `quotation_code` VARCHAR(32) NOT NULL,
+                `opportunity_id` INT(11) NOT NULL,
+                `sph_id` INT(11) NULL DEFAULT NULL,
+                `quotation_no` VARCHAR(100) NOT NULL,
+                `revision_no` INT(11) NOT NULL DEFAULT 1,
+                `parent_quotation_id` INT(11) NULL DEFAULT NULL,
+                `quotation_date` DATE NOT NULL,
+                `valid_until` DATE NULL DEFAULT NULL,
+                `subtotal` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `discount` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `total_amount` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `items_json` LONGTEXT NULL,
+                `status` VARCHAR(20) NOT NULL DEFAULT 'Draft',
+                `evidence_path` VARCHAR(255) NULL DEFAULT NULL,
+                `notes` TEXT NULL,
+                `created_by` INT(11) NULL,
+                `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+                `updated_by` INT(11) NULL,
+                `updated_at` DATETIME DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                `deleted` TINYINT(1) NOT NULL DEFAULT 0,
+                PRIMARY KEY (`id`),
+                UNIQUE KEY `uniq_quotation_code` (`quotation_code`),
+                KEY `idx_qt_opp` (`opportunity_id`),
+                KEY `idx_qt_sph` (`sph_id`),
+                KEY `idx_qt_status` (`status`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            "CREATE TABLE IF NOT EXISTS `mkt_audit_history` (
+                `id` BIGINT(20) NOT NULL AUTO_INCREMENT,
+                `entity_type` VARCHAR(40) NOT NULL,
+                `entity_id` INT(11) NOT NULL,
+                `opportunity_id` INT(11) NULL DEFAULT NULL,
+                `prospect_id` INT(11) NULL DEFAULT NULL,
+                `event_type` VARCHAR(60) NOT NULL,
+                `field_name` VARCHAR(80) NULL DEFAULT NULL,
+                `old_value` TEXT NULL,
+                `new_value` TEXT NULL,
+                `snapshot_json` LONGTEXT NULL,
+                `reason` TEXT NULL,
+                `changed_by` INT(11) NULL DEFAULT NULL,
+                `changed_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`),
+                KEY `idx_audit_entity` (`entity_type`, `entity_id`),
+                KEY `idx_audit_opp` (`opportunity_id`),
+                KEY `idx_audit_prospect` (`prospect_id`),
+                KEY `idx_audit_time` (`changed_at`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            "CREATE TABLE IF NOT EXISTS `mkt_forecast_snapshots` (
+                `id` BIGINT(20) NOT NULL AUTO_INCREMENT,
+                `snapshot_date` DATE NOT NULL,
+                `snapshot_month` CHAR(7) NOT NULL,
+                `snapshot_reason` VARCHAR(100) NULL DEFAULT NULL,
+                `opportunity_id` INT(11) NOT NULL,
+                `opportunity_line_id` INT(11) NULL DEFAULT NULL,
+                `marketing_owner_id` INT(11) NOT NULL,
+                `prospect_id` INT(11) NOT NULL,
+                `id_barang` INT(11) NULL DEFAULT NULL,
+                `nama_produk` VARCHAR(200) NULL DEFAULT NULL,
+                `funnel_status` VARCHAR(20) NOT NULL,
+                `closing_probability` DECIMAL(5,2) NOT NULL DEFAULT 0.00,
+                `rencana_qty` DECIMAL(12,2) NOT NULL DEFAULT 0.00,
+                `est_total_value` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `weighted_qty` DECIMAL(12,4) NOT NULL DEFAULT 0.0000,
+                `weighted_value` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `expected_closing_month` CHAR(7) NULL DEFAULT NULL,
+                `target_order_month` CHAR(7) NULL DEFAULT NULL,
+                `expected_delivery_month` CHAR(7) NULL DEFAULT NULL,
+                `created_by` INT(11) NULL DEFAULT NULL,
+                `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`),
+                KEY `idx_snap_month` (`snapshot_month`, `opportunity_id`),
+                KEY `idx_snap_opp` (`opportunity_id`),
+                KEY `idx_snap_barang` (`id_barang`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        ];
+
+        foreach ($ddlStatements as $sql) {
+            @$db->query($sql);
+        }
+
+        // Safe column additions on legacy tables with strict sql_mode fallback
+        $this->_ensureLegacyColumn($db, 'calonpelangganpic', 'is_active', 'TINYINT(1) NOT NULL DEFAULT 1');
+        $this->_ensureLegacyColumn($db, 'sph_penawaran', 'opportunity_id', 'INT(11) NULL DEFAULT NULL');
+
+        $db->db_debug = $origDebug;
+        return true;
+    }
+
+    private function _ensureLegacyColumn($db, string $table, string $column, string $definition): void
+    {
+        $tblChk = @$db->query("SHOW TABLES LIKE " . $db->escape($table));
+        if (!$tblChk || $tblChk->num_rows() === 0) {
+            return;
+        }
+        $colChk = @$db->query("SHOW COLUMNS FROM `{$table}` LIKE " . $db->escape($column));
+        if ($colChk && $colChk->num_rows() > 0) {
+            return;
+        }
+        $ok = @$db->query("ALTER TABLE `{$table}` ADD COLUMN `{$column}` {$definition}");
+        if (!$ok) {
+            $modeQ   = @$db->query("SELECT @@SESSION.sql_mode AS m");
+            $modeRow = $modeQ ? $modeQ->row() : null;
+            $origMode = $modeRow ? (string)$modeRow->m : null;
+            @$db->query("SET SESSION sql_mode = ''");
+            @$db->query("ALTER TABLE `{$table}` ADD COLUMN `{$column}` {$definition}");
+            if ($origMode !== null) {
+                @$db->query("SET SESSION sql_mode = " . $db->escape($origMode));
+            }
+        }
+    }
+
+    // =========================================================================
+    // MASTER KONFIGURASI (Spec C & I — tidak ada angka asumsi yang dikunci mati)
+    // =========================================================================
+
+    public function getAllConfig(): array
+    {
+        if (self::$configCache !== null) {
+            return self::$configCache;
+        }
+        $defaults = [
+            'prob_cool'                  => '',   // Wajib disahkan manajemen di Master Konfigurasi (Spec I.2)
+            'prob_warm'                  => '',
+            'prob_hot'                   => '',
+            'prob_confirmed'             => '0',
+            'funnel_criteria_cool'       => 'Prospek awal; kebutuhan/minat/budget belum terkonfirmasi.',
+            'funnel_criteria_warm'       => 'Kebutuhan atau ketertarikan teridentifikasi; proses komunikasi berkembang.',
+            'funnel_criteria_hot'        => 'Peluang konkret: permintaan quotation, demo lanjutan, pembahasan anggaran/negosiasi.',
+            'daily_target_method'        => 'working_days', // working_days | calendar_days | custom_days
+            'daily_target_custom_days'   => '22',
+            'kpi_cap_max'                => '120',
+            'kpi_empty_target_rule'      => 'reweight_active',
+            'overdue_days_threshold'     => '30',
+            'verifier_user_ids'          => '[]',
+            'closing_validator_user_ids' => '[]',
+            'closing_doc_types'          => json_encode(self::DEFAULT_CLOSING_DOC_TYPES),
+            'revenue_recognition_note'   => 'Omzet realisasi hanya bersumber dari Faktur Penjualan/Invoice Accounting berstatus POSTED (non-PROFORMA, dikurangi retur).',
+            'cutoff_day'                 => '31',
+        ];
+
+        $rows = $this->db->get('mkt_config')->result();
+        foreach ($rows as $r) {
+            $defaults[$r->config_key] = $r->config_value;
+        }
+        self::$configCache = $defaults;
+        return $defaults;
+    }
+
+    public function getConfigValue(string $key, $fallback = null)
+    {
+        $cfg = $this->getAllConfig();
+        return array_key_exists($key, $cfg) ? $cfg[$key] : $fallback;
+    }
+
+    public function saveConfigBatch(array $pairs, int $userId, string $group = 'general'): bool
+    {
+        $oldCfg = $this->getAllConfig();
+        foreach ($pairs as $key => $val) {
+            $valStr = is_array($val) ? json_encode(array_values($val)) : (string)$val;
+            $exists = $this->db->where('config_key', $key)->count_all_results('mkt_config') > 0;
+            $row = [
+                'config_value' => $valStr,
+                'config_group' => $group,
+                'updated_by'   => $userId,
+                'updated_at'   => date('Y-m-d H:i:s'),
+            ];
+            if ($exists) {
+                $this->db->where('config_key', $key)->update('mkt_config', $row);
+            } else {
+                $row['config_key'] = $key;
+                $this->db->insert('mkt_config', $row);
+            }
+            $oldVal = $oldCfg[$key] ?? null;
+            if ((string)$oldVal !== $valStr) {
+                $this->logHistory('config', 0, 'config_updated', $key, $oldVal, $valStr, null, 'Update Master Konfigurasi Marketing', $userId);
+            }
+        }
+        self::$configCache = null;
+        return true;
+    }
+
+    /**
+     * Kembalikan peta probabilitas COOL/WARM/HOT dari Master Konfigurasi.
+     * Jika belum dikonfigurasi manajemen, mengembalikan 0.0 (tidak menanam angka simulasi permanen)
+     * dan flag `configured => false` agar UI menampilkan peringatan Go-Live Spec I.
+     */
+    public function getProbabilityMaster(): array
+    {
+        $cfg = $this->getAllConfig();
+        $cool = ($cfg['prob_cool'] !== '' && is_numeric($cfg['prob_cool'])) ? (float)$cfg['prob_cool'] : null;
+        $warm = ($cfg['prob_warm'] !== '' && is_numeric($cfg['prob_warm'])) ? (float)$cfg['prob_warm'] : null;
+        $hot  = ($cfg['prob_hot']  !== '' && is_numeric($cfg['prob_hot']))  ? (float)$cfg['prob_hot']  : null;
+        $configured = ($cool !== null && $warm !== null && $hot !== null && $cfg['prob_confirmed'] === '1');
+
+        return [
+            'configured' => $configured,
+            'COOL'       => $cool ?? 0.0,
+            'WARM'       => $warm ?? 0.0,
+            'HOT'        => $hot  ?? 0.0,
+            'CLOSED-WON' => 100.0,
+            'CLOSED-LOST'=> 0.0,
+        ];
+    }
+
+    public function getClosingDocTypes(): array
+    {
+        $raw = json_decode((string)$this->getConfigValue('closing_doc_types', '[]'), true);
+        if (!is_array($raw) || empty($raw)) {
+            return self::DEFAULT_CLOSING_DOC_TYPES;
+        }
+        return array_values(array_filter(array_map('trim', $raw)));
+    }
+
+    // =========================================================================
+    // ROLE & KEWENANGAN KONFIGURABEL (Spec D1, D2, D6, I)
+    // =========================================================================
+
+    public function canManageConfig(): bool
+    {
+        return isAdmin() || isEksekutif() || isHrd();
+    }
+
+    public function canApproveWeeklyPlan(?int $userId = null): bool
+    {
+        $uid = $userId ?? (int)sessPenggunaId();
+        if (isAdmin() || isEksekutif() || isHrd() || $uid === 33 || $uid === 54) {
+            return true;
+        }
+        $jab = strtolower((string)$this->session->userdata('jabatan'));
+        return (strpos($jab, 'general manager') !== false || strpos($jab, 'direktur') !== false || strpos($jab, 'director') !== false);
+    }
+
+    public function canVerifyDailyActivity(?int $userId = null): bool
+    {
+        $uid = $userId ?? (int)sessPenggunaId();
+        if (isAdmin()) {
+            return true;
+        }
+        $ids = json_decode((string)$this->getConfigValue('verifier_user_ids', '[]'), true);
+        if (is_array($ids) && !empty($ids)) {
+            return in_array($uid, array_map('intval', $ids), true);
+        }
+        // Fallback default sebelum manajemen mengisi daftar spesifik di Master Konfigurasi
+        return $this->canApproveWeeklyPlan($uid);
+    }
+
+    public function canValidateClosing(?int $userId = null): bool
+    {
+        $uid = $userId ?? (int)sessPenggunaId();
+        if (isAdmin()) {
+            return true;
+        }
+        $ids = json_decode((string)$this->getConfigValue('closing_validator_user_ids', '[]'), true);
+        if (is_array($ids) && !empty($ids)) {
+            return in_array($uid, array_map('intval', $ids), true);
+        }
+        return $this->canApproveWeeklyPlan($uid);
+    }
+
+    public function isMarketingManagerOrAdmin(): bool
+    {
+        return $this->canManageConfig() || $this->canApproveWeeklyPlan() || $this->canVerifyDailyActivity() || $this->canValidateClosing();
+    }
+
+    // =========================================================================
+    // TARGET KPI MASTER (Spec A, C, E, I)
+    // =========================================================================
+
+    public function getKpiTargetsYear(int $tahun): array
+    {
+        $rows = $this->db->where('tahun', $tahun)
+            ->where('marketing_id', 0)
+            ->order_by('bulan', 'ASC')
+            ->get('mkt_kpi_targets')
+            ->result_array();
+        $map = [];
+        foreach ($rows as $r) {
+            $map[(int)$r['bulan']] = $r;
+        }
+        return $map;
+    }
+
+    public function getKpiTargetForMonth(int $tahun, int $bulan, ?int $marketingId = null): array
+    {
+        $row = $this->db->where(['tahun' => $tahun, 'bulan' => $bulan, 'marketing_id' => 0])
+            ->get('mkt_kpi_targets')
+            ->row_array();
+
+        $res = [
+            'target_visit'                 => isset($row['target_visit']) && $row['target_visit'] !== null ? (float)$row['target_visit'] : null,
+            'target_presentation_demo'     => isset($row['target_presentation_demo']) && $row['target_presentation_demo'] !== null ? (float)$row['target_presentation_demo'] : null,
+            'target_consultation_followup' => isset($row['target_consultation_followup']) && $row['target_consultation_followup'] !== null ? (float)$row['target_consultation_followup'] : null,
+            'target_new_prospect'          => isset($row['target_new_prospect']) && $row['target_new_prospect'] !== null ? (float)$row['target_new_prospect'] : null,
+            'target_active_pipeline_count' => isset($row['target_active_pipeline_count']) && $row['target_active_pipeline_count'] !== null ? (float)$row['target_active_pipeline_count'] : null,
+            'target_active_pipeline_value' => isset($row['target_active_pipeline_value']) && $row['target_active_pipeline_value'] !== null ? (float)$row['target_active_pipeline_value'] : null,
+            'active_pipeline_mode'         => $row['active_pipeline_mode'] ?? 'count',
+            'target_closing_count'         => isset($row['target_closing_count']) && $row['target_closing_count'] !== null ? (float)$row['target_closing_count'] : null,
+            'target_new_customer'          => isset($row['target_new_customer']) && $row['target_new_customer'] !== null ? (float)$row['target_new_customer'] : null,
+            'target_omzet'                 => isset($row['target_omzet']) && $row['target_omzet'] !== null ? (float)$row['target_omzet'] : null,
+        ];
+
+        // Sesuai persetujuan plan: utamakan marketing_target_bulanan jika terisi untuk marketing tersebut,
+        // fallback ke target_omzet standar di mkt_kpi_targets.
+        if ($marketingId !== null && $marketingId > 0 && $this->db->table_exists('marketing_target_bulanan')) {
+            $ids = in_array($marketingId, [54, 72, 77], true) ? [54, 72, 77] : [$marketingId];
+            $tRow = $this->db->select_sum('target_nominal')
+                ->where_in('marketing_id', $ids)
+                ->where(['tahun' => $tahun, 'bulan' => $bulan])
+                ->get('marketing_target_bulanan')
+                ->row();
+            if ($tRow && (float)$tRow->target_nominal > 0) {
+                $res['target_omzet'] = (float)$tRow->target_nominal;
+            }
+        }
+
+        return $res;
+    }
+
+    public function saveKpiTargetMonth(int $tahun, int $bulan, array $payload, int $userId): bool
+    {
+        $cleanNullableInt = function ($v) {
+            return ($v === '' || $v === null) ? null : max(0, (int)$v);
+        };
+        $cleanNullableDec = function ($v) {
+            if ($v === '' || $v === null) {
+                return null;
+            }
+            $num = is_numeric($v) ? (float)$v : (float)preg_replace('/[^0-9.\-]/', '', str_replace(',', '', (string)$v));
+            return max(0.0, $num);
+        };
+
+        $data = [
+            'tahun'                        => $tahun,
+            'bulan'                        => $bulan,
+            'marketing_id'                 => 0,
+            'target_visit'                 => $cleanNullableInt($payload['target_visit'] ?? null),
+            'target_presentation_demo'     => $cleanNullableInt($payload['target_presentation_demo'] ?? null),
+            'target_consultation_followup' => $cleanNullableInt($payload['target_consultation_followup'] ?? null),
+            'target_new_prospect'          => $cleanNullableInt($payload['target_new_prospect'] ?? null),
+            'target_active_pipeline_count' => $cleanNullableInt($payload['target_active_pipeline_count'] ?? null),
+            'target_active_pipeline_value' => $cleanNullableDec($payload['target_active_pipeline_value'] ?? null),
+            'active_pipeline_mode'         => in_array(($payload['active_pipeline_mode'] ?? 'count'), ['count', 'value'], true) ? $payload['active_pipeline_mode'] : 'count',
+            'target_closing_count'         => $cleanNullableInt($payload['target_closing_count'] ?? null),
+            'target_new_customer'          => $cleanNullableInt($payload['target_new_customer'] ?? null),
+            'target_omzet'                 => $cleanNullableDec($payload['target_omzet'] ?? null),
+            'updated_by'                   => $userId,
+            'updated_at'                   => date('Y-m-d H:i:s'),
+        ];
+
+        $existing = $this->db->get_where('mkt_kpi_targets', ['tahun' => $tahun, 'bulan' => $bulan, 'marketing_id' => 0])->row();
+        if ($existing) {
+            $this->db->where('id', $existing->id)->update('mkt_kpi_targets', $data);
+        } else {
+            $this->db->insert('mkt_kpi_targets', $data);
+        }
+        $this->logHistory('config', $bulan, 'kpi_target_updated', "{$tahun}-" . sprintf('%02d', $bulan), null, json_encode($data), null, 'Update Target KPI Bulanan', $userId);
+        return true;
+    }
+
+    // =========================================================================
+    // AUDIT TRAIL & FORECAST SNAPSHOT (Spec G, L4, L7)
+    // =========================================================================
+
+    public function logHistory(
+        string $entityType,
+        int $entityId,
+        string $eventType,
+        ?string $fieldName = null,
+        $oldValue = null,
+        $newValue = null,
+        ?array $snapshot = null,
+        ?string $reason = null,
+        ?int $userId = null,
+        ?int $opportunityId = null,
+        ?int $prospectId = null
+    ): void {
+        $this->db->insert('mkt_audit_history', [
+            'entity_type'    => $entityType,
+            'entity_id'      => $entityId,
+            'opportunity_id' => $opportunityId,
+            'prospect_id'    => $prospectId,
+            'event_type'     => $eventType,
+            'field_name'     => $fieldName,
+            'old_value'      => is_array($oldValue) ? json_encode($oldValue) : ($oldValue !== null ? (string)$oldValue : null),
+            'new_value'      => is_array($newValue) ? json_encode($newValue) : ($newValue !== null ? (string)$newValue : null),
+            'snapshot_json'  => $snapshot !== null ? json_encode($snapshot) : null,
+            'reason'         => $reason,
+            'changed_by'     => $userId ?? (int)sessPenggunaId(),
+            'changed_at'     => date('Y-m-d H:i:s'),
+        ]);
+    }
+
+    public function getAuditHistory(?string $entityType = null, ?int $entityId = null, ?int $opportunityId = null, ?int $prospectId = null, int $limit = 100): array
+    {
+        $this->db->select('h.*, p.nama AS changed_by_name')
+            ->from('mkt_audit_history h')
+            ->join('pengguna p', 'p.pengguna_id = h.changed_by', 'left');
+        if ($entityType !== null) {
+            $this->db->where('h.entity_type', $entityType);
+        }
+        if ($entityId !== null) {
+            $this->db->where('h.entity_id', $entityId);
+        }
+        if ($opportunityId !== null) {
+            $this->db->where('h.opportunity_id', $opportunityId);
+        }
+        if ($prospectId !== null) {
+            $this->db->where('h.prospect_id', $prospectId);
+        }
+        return $this->db->order_by('h.id', 'DESC')->limit($limit)->get()->result_array();
+    }
+
+    /**
+     * Simpan snapshot forecast ketika Opportunity / Product Line dibuat atau berubah (Spec L4/L7).
+     */
+    public function recordForecastSnapshot(int $opportunityId, string $reason = 'update', ?int $userId = null): void
+    {
+        $opp = $this->db->get_where('mkt_opportunities', ['id' => $opportunityId, 'deleted' => 0])->row();
+        if (!$opp) {
+            return;
+        }
+        $lines = $this->db->get_where('mkt_opportunity_lines', ['opportunity_id' => $opportunityId, 'deleted' => 0])->result();
+        $today = date('Y-m-d');
+        $month = date('Y-m');
+        $prob  = (float)$opp->closing_probability;
+        $uid   = $userId ?? (int)sessPenggunaId();
+
+        if (empty($lines)) {
+            $val = (float)$opp->opportunity_value;
+            $this->db->insert('mkt_forecast_snapshots', [
+                'snapshot_date'          => $today,
+                'snapshot_month'         => $month,
+                'snapshot_reason'        => $reason,
+                'opportunity_id'         => $opp->id,
+                'opportunity_line_id'    => null,
+                'marketing_owner_id'     => $opp->marketing_owner_id,
+                'prospect_id'            => $opp->prospect_id,
+                'id_barang'              => null,
+                'nama_produk'            => $opp->title,
+                'funnel_status'          => $opp->funnel_status,
+                'closing_probability'    => $prob,
+                'rencana_qty'            => 0,
+                'est_total_value'        => $val,
+                'weighted_qty'           => 0,
+                'weighted_value'         => round($val * ($prob / 100.0), 2),
+                'expected_closing_month' => $opp->expected_closing_month,
+                'target_order_month'     => $opp->expected_closing_month,
+                'expected_delivery_month'=> null,
+                'created_by'             => $uid,
+                'created_at'             => date('Y-m-d H:i:s'),
+            ]);
+            return;
+        }
+
+        $batch = [];
+        foreach ($lines as $ln) {
+            $qty = (float)$ln->rencana_qty;
+            $val = (float)$ln->est_total_value;
+            $batch[] = [
+                'snapshot_date'          => $today,
+                'snapshot_month'         => $month,
+                'snapshot_reason'        => $reason,
+                'opportunity_id'         => $opp->id,
+                'opportunity_line_id'    => $ln->id,
+                'marketing_owner_id'     => $opp->marketing_owner_id,
+                'prospect_id'            => $opp->prospect_id,
+                'id_barang'              => $ln->id_barang,
+                'nama_produk'            => $ln->nama_produk,
+                'funnel_status'          => $opp->funnel_status,
+                'closing_probability'    => $prob,
+                'rencana_qty'            => $qty,
+                'est_total_value'        => $val,
+                'weighted_qty'           => round($qty * ($prob / 100.0), 4),
+                'weighted_value'         => round($val * ($prob / 100.0), 2),
+                'expected_closing_month' => $opp->expected_closing_month,
+                'target_order_month'     => $ln->target_order_month,
+                'expected_delivery_month'=> $ln->expected_delivery_month,
+                'created_by'             => $uid,
+                'created_at'             => date('Y-m-d H:i:s'),
+            ];
+        }
+        if (!empty($batch)) {
+            $this->db->insert_batch('mkt_forecast_snapshots', $batch);
+        }
+    }
+
+    // =========================================================================
+    // STOCK READINESS READ-ONLY (Spec G & L7/L8 — tidak mereservasi stok)
+    // =========================================================================
+
+    public function getStockReadinessMap(array $barangIds = []): array
+    {
+        if (!$this->db->table_exists('detail_barang')) {
+            return ['synced_at' => null, 'status' => 'unavailable', 'items' => []];
+        }
+
+        $this->db->select("
+            db.id_barang,
+            COALESCE(SUM(CASE WHEN TRIM(COALESCE(db.current_stock, '')) REGEXP '^[0-9]+(\\.[0-9]+)?$' THEN CAST(db.current_stock AS DECIMAL(12,2)) ELSE 0 END), 0) AS available_stock,
+            MAX(pb.tgl_masuk) AS last_stock_in
+        ", false)
+            ->from('detail_barang db')
+            ->join('penerimaan_barang pb', 'pb.id_penerimaan_barang = db.id_penerimaan_barang', 'left')
+            ->where('db.status', 1);
+
+        $cleanIds = array_values(array_unique(array_filter(array_map('intval', $barangIds))));
+        if (!empty($cleanIds)) {
+            $this->db->where_in('db.id_barang', $cleanIds);
+        }
+        $this->db->group_by('db.id_barang');
+        $rows = $this->db->get()->result();
+
+        $items = [];
+        $latestTs = null;
+        foreach ($rows as $r) {
+            $items[(int)$r->id_barang] = [
+                'id_barang'       => (int)$r->id_barang,
+                'available_stock' => round((float)$r->available_stock, 2),
+                'last_stock_in'   => $r->last_stock_in ?: null,
+            ];
+            if (!empty($r->last_stock_in) && ($latestTs === null || $r->last_stock_in > $latestTs)) {
+                $latestTs = $r->last_stock_in;
+            }
+        }
+
+        return [
+            'synced_at' => date('Y-m-d H:i:s'),
+            'latest_stock_movement' => $latestTs,
+            'status'    => 'live_readonly',
+            'items'     => $items,
+        ];
+    }
+
+    // =========================================================================
+    // PROSPECT 360 & PIC SOFT-DEACTIVATE (Spec C, K1, K10)
+    // =========================================================================
+
+    public function setPicActiveStatus(int $picId, int $isActive, int $userId, string $reason = ''): bool
+    {
+        if (!$this->db->field_exists('is_active', 'calonpelangganpic')) {
+            return false;
+        }
+        $pic = $this->db->get_where('calonpelangganpic', ['id' => $picId, 'deleted' => 0])->row();
+        if (!$pic) {
+            return false;
+        }
+        $old = isset($pic->is_active) ? (int)$pic->is_active : 1;
+        $new = $isActive ? 1 : 0;
+        $this->db->where('id', $picId)->update('calonpelangganpic', ['is_active' => $new]);
+        $this->logHistory(
+            'pic',
+            $picId,
+            $new ? 'pic_reactivated' : 'pic_deactivated',
+            'is_active',
+            $old,
+            $new,
+            ['namapic' => $pic->namapic, 'jabatanpic' => $pic->jabatanpic],
+            $reason ?: ($new ? 'Aktifkan kembali PIC' : 'Nonaktifkan PIC lama (Spec C)'),
+            $userId,
+            null,
+            (int)$pic->idpic
+        );
+        return true;
+    }
+
+    public function getProspect360(int $prospectId): ?array
+    {
+        $prospect = $this->db->select('c.*, prov.nama AS nama_provinsi, k.nama AS nama_kota, p.nama AS owner_nama')
+            ->from('calonpelanggan c')
+            ->join('provinsi prov', 'prov.kode = c.provinsi', 'left')
+            ->join('kota k', 'k.id = c.kota', 'left')
+            ->join('pengguna p', 'p.pengguna_id = COALESCE(NULLIF(c.idmarketing, 0), c.pengguna_id)', 'left', false)
+            ->where('c.id', $prospectId)
+            ->where('c.deleted', 0)
+            ->get()
+            ->row_array();
+        if (!$prospect) {
+            return null;
+        }
+
+        $customer = $this->db->where('idcalonpelanggan', $prospectId)
+            ->where('deleted', 0)
+            ->order_by('id', 'DESC')
+            ->limit(1)
+            ->get('pelangganan')
+            ->row_array();
+
+        $picQ = $this->db->where('idpic', $prospectId)->where('deleted', 0);
+        if ($this->db->field_exists('is_active', 'calonpelangganpic')) {
+            $picQ->order_by('is_active', 'DESC');
+        }
+        $pics = $picQ->order_by('id', 'ASC')->get('calonpelangganpic')->result_array();
+
+        $opportunities = $this->db->select('o.*, p.nama AS owner_nama')
+            ->from('mkt_opportunities o')
+            ->join('pengguna p', 'p.pengguna_id = o.marketing_owner_id', 'left')
+            ->where('o.prospect_id', $prospectId)
+            ->where('o.deleted', 0)
+            ->order_by('o.id', 'DESC')
+            ->get()
+            ->result_array();
+
+        $plans = $this->db->select('wp.*, p.nama AS marketing_nama, pic.namapic')
+            ->from('mkt_weekly_plans wp')
+            ->join('pengguna p', 'p.pengguna_id = wp.marketing_id', 'left')
+            ->join('calonpelangganpic pic', 'pic.id = wp.pic_id', 'left')
+            ->where('wp.prospect_id', $prospectId)
+            ->where('wp.deleted', 0)
+            ->order_by('wp.planned_date', 'DESC')
+            ->limit(50)
+            ->get()
+            ->result_array();
+
+        $activities = $this->db->select('a.*, po.nama AS activity_owner_nama, pm.nama AS assignment_nama, pf.nama AS followup_owner_nama, o.opportunity_code')
+            ->from('mkt_daily_activities a')
+            ->join('pengguna po', 'po.pengguna_id = a.activity_owner_id', 'left')
+            ->join('pengguna pm', 'pm.pengguna_id = a.marketing_assignment_id', 'left')
+            ->join('pengguna pf', 'pf.pengguna_id = a.followup_owner_id', 'left')
+            ->join('mkt_opportunities o', 'o.id = a.opportunity_id', 'left')
+            ->where('a.prospect_id', $prospectId)
+            ->where('a.deleted', 0)
+            ->order_by('a.actual_date', 'DESC')
+            ->limit(100)
+            ->get()
+            ->result_array();
+
+        $oppIds = array_column($opportunities, 'id');
+        $quotations = [];
+        if (!empty($oppIds)) {
+            $quotations = $this->db->select('q.*, o.opportunity_code, o.title AS opp_title')
+                ->from('mkt_quotations q')
+                ->join('mkt_opportunities o', 'o.id = q.opportunity_id', 'left')
+                ->where_in('q.opportunity_id', $oppIds)
+                ->where('q.deleted', 0)
+                ->order_by('q.id', 'DESC')
+                ->get()
+                ->result_array();
+        }
+
+        return [
+            'prospect'      => $prospect,
+            'customer'      => $customer,
+            'pics'          => $pics,
+            'opportunities' => $opportunities,
+            'plans'         => $plans,
+            'activities'    => $activities,
+            'quotations'    => $quotations,
+            'audit_history' => $this->getAuditHistory(null, null, null, $prospectId, 50),
+        ];
+    }
+
+    // =========================================================================
+    // HELPER MASTER DROPDOWN
+    // =========================================================================
+
+    public function getActiveUsers(): array
+    {
+        return $this->db->select('pengguna_id, nama, jabatan, id_divisi')
+            ->from('pengguna')
+            ->where('is_active', 1)
+            ->order_by('nama', 'ASC')
+            ->get()
+            ->result_array();
+    }
+
+    public function getMarketingUsers(): array
+    {
+        $this->load->model('md_pengguna');
+        $rows = $this->md_pengguna->getPenggunaMarketing();
+        $out = [];
+        foreach ($rows as $r) {
+            $out[] = [
+                'pengguna_id' => (int)$r->pengguna_id,
+                'nama'        => (string)$r->nama,
+                'jabatan'     => (string)($r->jabatan ?? ''),
+            ];
+        }
+        return $out;
+    }
+
+    public function getProductCatalog(): array
+    {
+        return $this->db->select('b.id_barang, b.kode_barang, b.nama_barang, COALESCE(kb.nama_kategori, "Lainnya") AS nama_kategori, COALESCE(sb.nama_satuan, "unit") AS nama_satuan', false)
+            ->from('barang b')
+            ->join('kategori_barang kb', 'kb.id_kategori = b.id_kategori', 'left')
+            ->join('satuan_barang sb', 'sb.id_satuan = b.id_satuan_barang', 'left')
+            ->where('b.status', 1)
+            ->order_by('b.nama_barang', 'ASC')
+            ->get()
+            ->result_array();
+    }
+
+    public function getProspectList(): array
+    {
+        return $this->db->select('c.id, c.kodecaloncustomer, c.namacaloncustomer, c.tipecustomer, prov.nama AS nama_provinsi, k.nama AS nama_kota')
+            ->from('calonpelanggan c')
+            ->join('provinsi prov', 'prov.kode = c.provinsi', 'left')
+            ->join('kota k', 'k.id = c.kota', 'left')
+            ->where('c.deleted', 0)
+            ->order_by('c.namacaloncustomer', 'ASC')
+            ->get()
+            ->result_array();
+    }
+}

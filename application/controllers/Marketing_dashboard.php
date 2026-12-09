@@ -1,0 +1,164 @@
+<?php
+defined('BASEPATH') or exit('No direct script access allowed');
+
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+
+/**
+ * Unified Dashboard & Reporting Hub for Sistem Marketing Terintegrasi VYM.
+ * Covers all 10 required dashboards (Spec F), 7 Demand Forecast widgets (Spec L7),
+ * Target vs Actual Invoice Revenue (Spec D5 & M), KPI Marketing Scorecard (Spec E),
+ * and multi-sheet Excel Export.
+ */
+class Marketing_dashboard extends CI_Controller
+{
+    public function __construct()
+    {
+        parent::__construct();
+        date_default_timezone_set('Asia/Jakarta');
+        $this->load->model('Md_marketing_system', 'mkt_sys');
+        $this->load->model('Md_marketing_analytics', 'mkt_ana');
+        $this->load->helper('encrypt_helper');
+    }
+
+    private function _resolveFilters(): array
+    {
+        $uid       = (int)sessPenggunaId();
+        $isManager = $this->mkt_sys->isMarketingManagerOrAdmin();
+        $mktInput  = (int)$this->input->get('marketing_id');
+
+        return [
+            'tahun'                   => (int)($this->input->get('tahun') ?: date('Y')),
+            'bulan'                   => (int)($this->input->get('bulan') ?: date('n')),
+            'marketing_id'            => $isManager ? ($mktInput > 0 ? $mktInput : null) : $uid,
+            'funnel_status'           => trim((string)$this->input->get('funnel_status', true)),
+            'kategori'                => trim((string)$this->input->get('kategori', true)),
+            'target_order_month'      => trim((string)$this->input->get('target_order_month', true)),
+            'expected_delivery_month' => trim((string)$this->input->get('expected_delivery_month', true)),
+        ];
+    }
+
+    public function index()
+    {
+        grantAccessFor('all');
+
+        $filters = $this->_resolveFilters();
+        $payload = $this->mkt_ana->buildDashboardPayload($filters);
+
+        $page_data['switch']           = 'marketing';
+        $page_data['page_name']        = 'marketing_v2/v_dashboard';
+        $page_data['page_title']       = 'Dashboard & KPI Marketing Terintegrasi';
+        $page_data['page_desc']        = 'Funnel, Pipeline, Demand Forecast, Omzet Invoice Accounting & KPI Marketing (Spec E, F, L, M)';
+        $page_data['dashboard']        = $payload;
+        $page_data['is_manager']       = $this->mkt_sys->isMarketingManagerOrAdmin();
+        $page_data['marketing_users']  = $this->mkt_sys->getMarketingUsers();
+        $page_data['categories']       = $this->mkt_ana->getAvailableCategories();
+
+        $this->load->view('index', $page_data);
+    }
+
+    public function export_excel()
+    {
+        grantAccessFor('all');
+
+        $filters = $this->_resolveFilters();
+        $payload = $this->mkt_ana->buildDashboardPayload($filters);
+
+        $spreadsheet = new Spreadsheet();
+
+        // Sheet 1: KPI Marketing Scorecard
+        $s1 = $spreadsheet->getActiveSheet();
+        $s1->setTitle('KPI Marketing');
+        $s1->fromArray([
+            ['Marketing', 'Activity (25%)', 'Engagement (20%)', 'Funnel (25%)', 'Sales Ach (30%)', 'KPI Akhir', 'Grade', 'Gross Pipeline', 'Weighted Pipeline', 'Closing WON', 'New Customer', 'Omzet Invoice (Accounting)'],
+        ], null, 'A1');
+        $r = 2;
+        foreach ($payload['kpi_report'] as $row) {
+            $c = $row['kpi']['components'];
+            $ct = $row['contribution'];
+            $s1->fromArray([[
+                $row['nama_marketing'],
+                $c['activity_performance']['score'] ?? '-',
+                $c['customer_engagement']['score'] ?? '-',
+                $c['sales_funnel_performance']['score'] ?? '-',
+                $c['sales_achievement']['score'] ?? '-',
+                $row['kpi']['final_score'] ?? '-',
+                $row['kpi']['grade'],
+                $ct['gross_pipeline'],
+                $ct['weighted_pipeline'],
+                $ct['closed_won_count'],
+                $ct['new_customer_count'],
+                $ct['invoice_revenue'],
+            ]], null, 'A' . $r++);
+        }
+
+        // Sheet 2: Opportunity Pipeline
+        $s2 = $spreadsheet->createSheet();
+        $s2->setTitle('Pipeline');
+        $s2->fromArray([
+            ['Opportunity ID', 'Prospect', 'Judul', 'Owner', 'Funnel Status', 'Prob (%)', 'Gross Value', 'Weighted Value', 'Expected Closing', 'Last Actual Contact', 'Overdue?'],
+        ], null, 'A1');
+        $r = 2;
+        foreach ($payload['opportunities'] as $o) {
+            $s2->fromArray([[
+                $o['opportunity_code'],
+                $o['prospect_nama'],
+                $o['title'],
+                $o['owner_nama'],
+                $o['funnel_status'],
+                (float)$o['closing_probability'],
+                (float)$o['opportunity_value'],
+                (float)$o['weighted_value'],
+                $o['expected_closing_date'],
+                $o['last_actual_contact_date'] ?: '-',
+                !empty($o['is_overdue']) ? ('YA (' . $o['days_since_contact'] . ' hr)') : 'Tidak',
+            ]], null, 'A' . $r++);
+        }
+
+        // Sheet 3: Demand Forecast by Product
+        $s3 = $spreadsheet->createSheet();
+        $s3->setTitle('Demand Forecast');
+        $s3->fromArray([
+            ['Produk', 'Kategori', 'UoM', 'Gross Demand Qty', 'Weighted Demand Qty', 'Gross Value', 'Weighted Value', 'Stok Tersedia (Read-Only)', 'Kebutuhan Pengadaan'],
+        ], null, 'A1');
+        $r = 2;
+        foreach ($payload['demand_forecast']['by_product'] as $bp) {
+            $s3->fromArray([[
+                $bp['nama_produk'],
+                $bp['kategori'],
+                $bp['uom'],
+                $bp['gross_qty'],
+                $bp['weighted_qty'],
+                $bp['gross_value'],
+                $bp['weighted_value'],
+                $bp['available_stock'] !== null ? $bp['available_stock'] : 'N/A',
+                $bp['procurement_need'] !== null ? $bp['procurement_need'] : 'N/A',
+            ]], null, 'A' . $r++);
+        }
+
+        // Sheet 4: Pivot Omzet Invoice Accounting (Spec M5)
+        $s4 = $spreadsheet->createSheet();
+        $s4->setTitle('Pivot Omzet Invoice');
+        $inv = $payload['invoice_summary'];
+        $cats = $inv['pivot_categories'] ?? [];
+        $head = array_merge(['Kategori Marketing'], $cats, ['Total Omzet']);
+        $s4->fromArray([$head], null, 'A1');
+        $r = 2;
+        foreach (($inv['pivot_matrix'] ?? []) as $pmRow) {
+            $line = [$pmRow['nama_marketing']];
+            foreach ($cats as $cat) {
+                $line[] = (float)($pmRow['categories'][$cat] ?? 0);
+            }
+            $line[] = (float)$pmRow['total'];
+            $s4->fromArray([$line], null, 'A' . $r++);
+        }
+
+        $filename = sprintf('Rekap_Sistem_Marketing_%04d_%02d.xlsx', $filters['tahun'], $filters['bulan']);
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        header('Content-Disposition: attachment;filename="' . $filename . '"');
+        header('Cache-Control: max-age=0');
+        $writer = new Xlsx($spreadsheet);
+        $writer->save('php://output');
+        exit;
+    }
+}

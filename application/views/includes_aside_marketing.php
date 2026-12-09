@@ -40,6 +40,46 @@
 						</a>
 					</li>
 
+					<?php if (isAdmin() || isHrd() || isEksekutif() || isTeamMarketing() || isCRO() || isGa() || sessPenggunaId() == '755' || sessPenggunaId() == '754' || sessPenggunaId() == '747') {
+						$isMktV2Active = in_array($this->uri->segment(1), ['marketing_dashboard', 'marketing_plan', 'marketing_pipeline', 'marketing_config'], true);
+					?>
+						<li class="nav-parent <?= $isMktV2Active ? 'nav-active nav-expanded' : '' ?>">
+							<a class="nav-link" href="#">
+								<i class="fas fa-project-diagram text-primary" aria-hidden="true"></i>
+								<span>Sistem Marketing Terintegrasi</span>
+							</a>
+							<ul class="nav nav-children">
+								<li class="<?= $this->uri->segment(1) == 'marketing_dashboard' ? 'nav-active' : '' ?>">
+									<a class="nav-link" href="<?= base_url('marketing_dashboard') ?>">
+										Dashboard, Forecast &amp; KPI
+									</a>
+								</li>
+								<li class="<?= ($this->uri->segment(1) == 'marketing_plan' && $this->uri->segment(2) != 'daily') ? 'nav-active' : '' ?>">
+									<a class="nav-link" href="<?= base_url('marketing_plan') ?>">
+										Weekly Plan &amp; Transfer
+									</a>
+								</li>
+								<li class="<?= ($this->uri->segment(1) == 'marketing_plan' && $this->uri->segment(2) == 'daily') ? 'nav-active' : '' ?>">
+									<a class="nav-link" href="<?= base_url('marketing_plan/daily') ?>">
+										Daily Activity &amp; Verifikasi
+									</a>
+								</li>
+								<li class="<?= $this->uri->segment(1) == 'marketing_pipeline' ? 'nav-active' : '' ?>">
+									<a class="nav-link" href="<?= base_url('marketing_pipeline') ?>">
+										Opportunity &amp; Pipeline
+									</a>
+								</li>
+								<?php if (isAdmin() || isHrd() || isEksekutif()) { ?>
+									<li class="<?= $this->uri->segment(1) == 'marketing_config' ? 'nav-active' : '' ?>">
+										<a class="nav-link" href="<?= base_url('marketing_config') ?>">
+											Master Konfigurasi Marketing
+										</a>
+									</li>
+								<?php } ?>
+							</ul>
+						</li>
+					<?php } ?>
+
 					<li class="<?= ($page_name == 'marketing/v_omset_marketing' || $this->uri->segment(1) == 'omset_marketing') ? 'nav-active' : '' ?>">
 						<a class="nav-link" href="<?= base_url('omset_marketing') ?>">
 							<i class="fas fa-chart-line text-success" aria-hidden="true"></i>

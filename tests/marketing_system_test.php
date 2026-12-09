@@ -1,0 +1,173 @@
+<?php
+/**
+ * Automated CLI verification for Sistem Marketing Terintegrasi VYM (TSK/2026/12/291).
+ * Verifies Spec D3, D4, E1-E5, H5/H7/H9/H10/H11, K5/K8, L4/L5/L9, and M7/M8 rules.
+ * Run: php tests/marketing_system_test.php
+ */
+
+define('BASEPATH', __DIR__ . '/../system/');
+require_once __DIR__ . '/../application/libraries/Marketing_kpi_engine.php';
+
+$passed = 0;
+$failed = 0;
+
+function assertEq($actual, $expected, string $label): void
+{
+    global $passed, $failed;
+    $ok = (is_float($expected) || is_float($actual))
+        ? (abs((float)$actual - (float)$expected) < 0.01)
+        : ($actual === $expected);
+
+    if ($ok) {
+        $passed++;
+        echo "[PASS] {$label}\n";
+    } else {
+        $failed++;
+        echo "[FAIL] {$label} — expected " . json_encode($expected) . ", got " . json_encode($actual) . "\n";
+    }
+}
+
+// -----------------------------------------------------------------------------
+// 1. Spec D4 / K5 / H7 / H9 / H10: Gross & Weighted Pipeline (COOL+WARM+HOT)
+// -----------------------------------------------------------------------------
+$opps = [
+    // Simulasi K5: RS A Mobile X-Ray HOT 1.35M (60%), USG WARM 400jt (30%), Klinik B COOL 250jt (10%)
+    ['funnel_status' => 'HOT',         'opportunity_value' => 1350000000, 'closing_probability' => 60, 'expected_closing_month' => '2027-03'],
+    ['funnel_status' => 'WARM',        'opportunity_value' =>  400000000, 'closing_probability' => 30, 'expected_closing_month' => '2027-04'],
+    ['funnel_status' => 'COOL',        'opportunity_value' =>  250000000, 'closing_probability' => 10, 'expected_closing_month' => '2027-05'],
+    // CLOSED-WON & CLOSED-LOST wajib keluar dari pipeline aktif!
+    ['funnel_status' => 'CLOSED-WON',  'opportunity_value' => 1300000000, 'closing_probability' => 100, 'expected_closing_month' => '2027-03'],
+    ['funnel_status' => 'CLOSED-LOST', 'opportunity_value' =>  500000000, 'closing_probability' => 0,   'expected_closing_month' => '2027-03'],
+];
+$pipe = Marketing_kpi_engine::computePipelineMetrics($opps, '2027-03');
+assertEq($pipe['active_count'], 3, 'Spec D4/H7: Active pipeline count = 3 (COOL+WARM+HOT only)');
+assertEq($pipe['gross_pipeline'], 2000000000.0, 'Spec K5: Gross Total Pipeline = Rp 2.000.000.000');
+assertEq($pipe['weighted_pipeline'], 955000000.0, 'Spec K5: Weighted Pipeline = Rp 955.000.000');
+assertEq($pipe['gross_potential_closing'], 1350000000.0, 'Spec K5/H9/H10: Maret Gross Potential = Rp 1.350.000.000 (CLOSED-WON/LOST excluded)');
+assertEq($pipe['weighted_potential_closing'], 810000000.0, 'Spec K5: Maret Weighted Potential = Rp 810.000.000');
+
+// -----------------------------------------------------------------------------
+// 2. Spec L4 / L5 / L9: Demand Forecast, Order vs Delivery Month, Delivery Guard & Confirmed Orders
+// -----------------------------------------------------------------------------
+$lines = [
+    // Simulasi L5: RS A 2 unit Mobile X-Ray WARM (30%) @ 1.2M, order Mei, delivery Juli
+    [
+        'id_barang' => 10, 'nama_produk' => 'Mobile X-Ray', 'kategori' => 'X-Ray', 'uom' => 'unit',
+        'funnel_status' => 'WARM', 'closing_probability' => 30, 'rencana_qty' => 2, 'est_unit_price' => 1200000000,
+        'target_order_month' => '2027-05', 'expected_delivery_month' => '2027-07',
+        'delivery_schedules' => [
+            ['delivery_month' => '2027-09', 'qty' => 1],
+            ['delivery_month' => '2027-10', 'qty' => 1],
+        ],
+    ],
+    // CLOSED-WON tervalidasi -> pindah ke Confirmed Orders, keluar dari open demand forecast (L9.6)
+    [
+        'id_barang' => 10, 'nama_produk' => 'Mobile X-Ray', 'kategori' => 'X-Ray', 'uom' => 'unit',
+        'funnel_status' => 'CLOSED-WON', 'closing_validation_status' => 'VALIDATED',
+        'closing_probability' => 100, 'rencana_qty' => 3, 'confirmed_qty' => 3, 'est_unit_price' => 1200000000,
+        'target_order_month' => '2027-05', 'expected_delivery_month' => '2027-07',
+    ],
+];
+$demand = Marketing_kpi_engine::computeDemandForecast($lines);
+assertEq($demand['totals']['open_gross_qty'], 2.0, 'Spec L5/L9.6: Open Gross Demand = 2 unit (CLOSED-WON excluded)');
+assertEq($demand['totals']['open_weighted_qty'], 0.6, 'Spec L5: Open Weighted Demand = 0.6 unit (2 * 30%)');
+assertEq($demand['totals']['open_weighted_value'], 720000000.0, 'Spec L5: Open Weighted Order Value = Rp 720.000.000');
+assertEq($demand['totals']['confirmed_qty'], 3.0, 'Spec L9.6: Confirmed Order Qty = 3 unit (separate)');
+assertEq(count($demand['by_order_month']), 1, 'Spec L9.4: Order Month bucket = 1 (2027-05)');
+assertEq($demand['by_order_month'][0]['month'], '2027-05', 'Spec L9.4: Order Month = 2027-05');
+assertEq(count($demand['by_delivery_month']), 2, 'Spec L6/L9.4: Delivery schedules split into 2 months (2027-09 & 2027-10)');
+
+// Delivery schedule guard (Spec L4 / L9.5)
+$schOk = Marketing_kpi_engine::validateDeliverySchedule(3, [2, 1]);
+assertEq($schOk['valid'], true, 'Spec L9.5: Delivery schedule 2+1 <= 3 valid');
+$schOver = Marketing_kpi_engine::validateDeliverySchedule(3, [2, 2]);
+assertEq($schOver['valid'], false, 'Spec L9.5: Delivery schedule 2+2 > 3 rejected');
+
+// -----------------------------------------------------------------------------
+// 3. Spec D3 / H11: Follow-up Overdue Alert (>30 calendar days from last_actual_contact_date)
+// -----------------------------------------------------------------------------
+$ov30 = Marketing_kpi_engine::evaluateFollowupOverdue('2026-11-09', '2026-10-01', 'HOT', '2026-12-09', 30);
+assertEq($ov30['is_overdue'], false, 'Spec D3/H11: Exactly 30 days is NOT overdue');
+$ov31 = Marketing_kpi_engine::evaluateFollowupOverdue('2026-11-08', '2026-10-01', 'HOT', '2026-12-09', 30);
+assertEq($ov31['is_overdue'], true, 'Spec D3/H11: 31 days IS overdue');
+$ovClosed = Marketing_kpi_engine::evaluateFollowupOverdue('2026-01-01', '2026-01-01', 'CLOSED-WON', '2026-12-09', 30);
+assertEq($ovClosed['is_overdue'], false, 'Spec D3/H11: CLOSED-WON is never overdue');
+
+// -----------------------------------------------------------------------------
+// 4. Spec E1-E5 / K8 / M7 / M8.1: 4-Component KPI, 120% Cap, Reweighting & Grade
+// -----------------------------------------------------------------------------
+$kpiFull = Marketing_kpi_engine::computeMarketingKpi([
+    'approved_planned_activities'     => 10,
+    'verified_planned_activities'     => 9,   // 90%
+    'verified_on_schedule_activities' => 8,   // 80%
+    'verified_daily_activities'       => 10,
+    'mandatory_report_activities'     => 10,  // 100% -> E1 avg = 90.0%
+    'verified_visit'                  => 15,  // target 10 -> 150% capped to 120%
+    'verified_presentation_demo'      => 6,   // target 5 -> 120%
+    'verified_consultation_followup'  => 10,  // target 10 -> 100% -> E2 avg = 113.33%
+    'new_prospect_valid'              => 8,   // target 10 -> 80%
+    'active_pipeline_count'           => 10,  // target 10 -> 100%
+    'funnel_eligible_count'           => 10,
+    'funnel_progressed_count'         => 6,   // 60%
+    'closed_won_count'                => 2,
+    'closed_lost_count'               => 2,   // 2/4 = 50% -> E3 avg = 72.5%
+    // E4: Simulasi K8 transaksi besar -> 1733.33% harus kena cap 120%!
+    'actual_invoice_revenue'          => 1300000000, // target 75jt -> 1733.33% -> cap 120% (40% wt)
+    'closed_won_validated'            => 2,          // target 2 -> 100% (30% wt)
+    'new_customer_count'              => 1,          // target 1 -> 100% (20% wt)
+    'quotation_won_count'             => 1,
+    'quotation_decided_count'         => 2,          // 50% (10% wt) -> E4 = 120*.4 + 100*.3 + 100*.2 + 50*.1 = 103.0%
+], [
+    'target_visit'                 => 10,
+    'target_presentation_demo'     => 5,
+    'target_consultation_followup' => 10,
+    'target_new_prospect'          => 10,
+    'target_active_pipeline_count' => 10,
+    'active_pipeline_mode'         => 'count',
+    'target_omzet'                 => 75000000,
+    'target_closing_count'         => 2,
+    'target_new_customer'          => 1,
+], ['kpi_cap_max' => 120]);
+
+assertEq($kpiFull['components']['activity_performance']['score'], 90.0, 'Spec E1: Activity Performance = 90.0%');
+assertEq($kpiFull['components']['customer_engagement']['score'], 113.33, 'Spec E2: Customer Engagement = 113.33% (visit capped at 120%)');
+assertEq($kpiFull['components']['sales_funnel_performance']['score'], 72.5, 'Spec E3: Sales Funnel Performance = 72.5%');
+assertEq($kpiFull['components']['sales_achievement']['indicators']['revenue_achievement']['score_pct'], 120.0, 'Spec K8/E5: Revenue 1733.33% capped at 120%');
+assertEq($kpiFull['components']['sales_achievement']['score'], 103.0, 'Spec E4: Sales Achievement = 103.0% (40/30/20/10 internal weights)');
+// Final: 90*0.25 + 113.33*0.20 + 72.5*0.25 + 103*0.30 = 22.5 + 22.666 + 18.125 + 30.9 = 94.19
+assertEq($kpiFull['final_score'], 94.19, 'Spec E5: KPI Akhir = 94.19');
+assertEq($kpiFull['grade'], 'Good', 'Spec E5: Grade 94.19 = Good');
+
+// Spec E5: Empty targets must NOT auto-score 0 or 100; reweight active components instead
+$kpiPartial = Marketing_kpi_engine::computeMarketingKpi([
+    'actual_invoice_revenue' => 0,     // Spec M8.1: CLOSED-WON tanpa invoice => Revenue = 0
+    'closed_won_validated'   => 2,     // target 2 => 100%
+], [
+    'target_omzet'         => 1000000000,
+    'target_closing_count' => 2,
+]);
+assertEq($kpiPartial['components']['activity_performance']['score'], null, 'Spec E5: Missing denominator -> null (not 0 or 100)');
+assertEq($kpiPartial['is_reweighted'], true, 'Spec E5: Proportional reweighting flagged when targets empty');
+// In E4, revenue (40% wt) = 0%, closing (30% wt) = 100% -> weighted = 30 / 0.70 = 42.86%
+assertEq($kpiPartial['components']['sales_achievement']['score'], 42.86, 'Spec M8.1/E5: CLOSED-WON without invoice yields 0% revenue, 100% closing => 42.86%');
+assertEq($kpiPartial['grade'], 'Poor', 'Spec E5: Score < 70 => Poor');
+
+// Grade boundaries (Spec E5)
+assertEq(Marketing_kpi_engine::resolveGrade(115.0), 'Excellent', 'Grade 110-120 = Excellent');
+assertEq(Marketing_kpi_engine::resolveGrade(105.0), 'Very Good', 'Grade 100-109.99 = Very Good');
+assertEq(Marketing_kpi_engine::resolveGrade(85.0),  'Good',      'Grade 85-99.99 = Good');
+assertEq(Marketing_kpi_engine::resolveGrade(70.0),  'Need Improvement', 'Grade 70-84.99 = Need Improvement');
+assertEq(Marketing_kpi_engine::resolveGrade(69.99), 'Poor',      'Grade <70 = Poor');
+assertEq(Marketing_kpi_engine::resolveGrade(null),  'Belum Dinilai', 'Grade null = Belum Dinilai');
+
+// Hardening edge cases (malformed date, zero qty delivery schedule, all-empty targets)
+$ovBadDate = Marketing_kpi_engine::evaluateFollowupOverdue('not-a-date', null, 'WARM', '2026-12-09', 30);
+assertEq($ovBadDate['is_overdue'], true, 'Hardening: Malformed last_actual_contact_date does not throw and flags overdue');
+$schZero = Marketing_kpi_engine::validateDeliverySchedule(3, [2, 0]);
+assertEq($schZero['valid'], false, 'Hardening: Delivery schedule with 0 qty rejected');
+$kpiEmpty = Marketing_kpi_engine::computeMarketingKpi([], []);
+assertEq($kpiEmpty['final_score'], null, 'Hardening: All-empty targets -> final_score null');
+assertEq($kpiEmpty['grade'], 'Belum Dinilai', 'Hardening: All-empty targets -> grade Belum Dinilai');
+
+echo "\nTotal Passed: {$passed}, Failed: {$failed}\n";
+exit($failed > 0 ? 1 : 0);
