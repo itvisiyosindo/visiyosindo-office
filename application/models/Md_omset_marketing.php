@@ -64,12 +64,12 @@ class Md_omset_marketing extends CI_Model
             $defaults = [
                 ['pengguna_id' => 105, 'type_marketing' => 'Personal Marketing', 'kantor_unit' => 'Kantor Pusat', 'catatan' => 'Sales Manager'],
                 ['pengguna_id' => 745, 'type_marketing' => 'Personal Marketing', 'kantor_unit' => 'Kantor Pusat', 'catatan' => 'Medical Representative'],
-                ['pengguna_id' => 747, 'type_marketing' => 'Digital Marketing',  'kantor_unit' => 'Kantor Pusat', 'catatan' => 'Digital Marketing / After Sales'],
-                ['pengguna_id' => 54,  'type_marketing' => 'Leader',             'kantor_unit' => 'Kantor Pusat', 'catatan' => 'Director'],
-                ['pengguna_id' => 33,  'type_marketing' => 'Leader',             'kantor_unit' => 'Kantor Pusat', 'catatan' => 'General Manager'],
-                ['pengguna_id' => 77,  'type_marketing' => 'Leader',             'kantor_unit' => 'Cabang / Regional', 'catatan' => 'Head of Riau Regional'],
-                ['pengguna_id' => 725, 'type_marketing' => 'Kantor / CRO',       'kantor_unit' => 'CRO',          'catatan' => 'Customer Relationship Officer'],
-                ['pengguna_id' => 754, 'type_marketing' => 'Visilab',            'kantor_unit' => 'Visilab',      'catatan' => 'Marketing Visilab'],
+                ['pengguna_id' => 747, 'type_marketing' => 'After Sales',        'kantor_unit' => 'Kantor Pusat', 'catatan' => 'After Sales Service'],
+                ['pengguna_id' => 54,  'type_marketing' => 'Kantor / CRO',       'kantor_unit' => 'Kantor Pusat', 'catatan' => 'Kantor Pusat [Bob Ariyos, CRO, Buldani & Yolanda]'],
+                ['pengguna_id' => 33,  'type_marketing' => 'Kantor / CRO',       'kantor_unit' => 'Kantor Pusat', 'catatan' => 'Kantor Pusat [Bob Ariyos, CRO, Buldani & Yolanda]'],
+                ['pengguna_id' => 77,  'type_marketing' => 'Kantor / CRO',       'kantor_unit' => 'Kantor Pusat', 'catatan' => 'Kantor Pusat [Bob Ariyos, CRO, Buldani & Yolanda]'],
+                ['pengguna_id' => 725, 'type_marketing' => 'Kantor / CRO',       'kantor_unit' => 'Kantor Pusat', 'catatan' => 'Kantor Pusat [Bob Ariyos, CRO, Buldani & Yolanda]'],
+                ['pengguna_id' => 754, 'type_marketing' => 'Visilab',            'kantor_unit' => 'Visilab',      'catatan' => 'VISILAB'],
             ];
             foreach ($defaults as $d) {
                 @$this->db->query(
@@ -121,9 +121,11 @@ class Md_omset_marketing extends CI_Model
         foreach ($users as $u) {
             $uid = (int) $u->pengguna_id;
             $resolved = $this->resolveTypeAndUnit($uid, $u->jabatan, (int) $u->id_divisi, $map);
+            $norm = $this->normalizeMarketingGroup($uid, $u->nama);
+            $displayName = ($uid === 54 || $uid === 747 || $uid === 754) ? $norm['nama'] : $u->nama;
             $list[] = [
                 'pengguna_id'    => $uid,
-                'nama'           => $u->nama,
+                'nama'           => $displayName,
                 'jabatan'        => $u->jabatan ?: '-',
                 'nama_divisi'    => $u->nama_divisi ?: '-',
                 'type_marketing' => $resolved['type_marketing'],
@@ -294,7 +296,25 @@ class Md_omset_marketing extends CI_Model
     }
 
     /**
-     * Fetch monthly target map keyed by pengguna_id for given year and months.
+     * Canonical marketing group naming, aligned with Md_marketing_target.
+     */
+    public function normalizeMarketingGroup($penggunaId, $nama = '')
+    {
+        $id = (int) $penggunaId;
+        if (in_array($id, [33, 54, 72, 77, 725], true)) {
+            return ['id' => 54, 'nama' => 'Kantor Pusat [Bob Ariyos, CRO, Buldani & Yolanda]'];
+        }
+        if ($id === 747) {
+            return ['id' => 747, 'nama' => 'After Sales Service'];
+        }
+        if ($id === 754) {
+            return ['id' => 754, 'nama' => 'VISILAB'];
+        }
+        return ['id' => $id, 'nama' => trim((string) $nama) ?: 'Tanpa Sales'];
+    }
+
+    /**
+     * Fetch monthly target map keyed by canonical marketing_id for given year and months.
      */
     private function getTargetMap($tahun, array $months, $factor = 1.0)
     {
@@ -310,7 +330,9 @@ class Md_omset_marketing extends CI_Model
 
         $map = [];
         foreach ($rows as $r) {
-            $map[(int) $r->marketing_id] = round(((float) $r->total_target) * $factor, 2);
+            $norm = $this->normalizeMarketingGroup((int) $r->marketing_id);
+            $gid  = $norm['id'];
+            $map[$gid] = round(($map[$gid] ?? 0.0) + (((float) $r->total_target) * $factor), 2);
         }
         return $map;
     }
@@ -363,9 +385,15 @@ class Md_omset_marketing extends CI_Model
         $totalGrandTotal = 0.0;
         $totalTrx        = 0;
 
+        $marketingFilterGroupId = $marketingId > 0 ? $this->normalizeMarketingGroup($marketingId)['id'] : 0;
+
         foreach ($rawRows as $row) {
             $uid = (int) $row['marketing_id'];
-            $resolved = $this->resolveTypeAndUnit($uid, $row['jabatan'], (int) $row['id_divisi'], $mappingMap);
+            $norm = $this->normalizeMarketingGroup($uid, $row['nama_marketing']);
+            $groupUid  = $norm['id'];
+            $groupNama = $norm['nama'];
+
+            $resolved = $this->resolveTypeAndUnit($groupUid, $row['jabatan'], (int) $row['id_divisi'], $mappingMap);
             $typeMarketing = $resolved['type_marketing'];
             $kantorUnit    = $resolved['kantor_unit'];
             $isVisilab     = (int) $row['is_visilab'];
@@ -376,7 +404,7 @@ class Md_omset_marketing extends CI_Model
             if ($kantorFilter !== '' && $kantorUnit !== $kantorFilter) {
                 continue;
             }
-            if ($marketingId > 0 && $uid !== $marketingId) {
+            if ($marketingFilterGroupId > 0 && $groupUid !== $marketingFilterGroupId) {
                 continue;
             }
             if ($visilabFilter === '1' && $isVisilab !== 1 && $typeMarketing !== 'Visilab') {
@@ -449,7 +477,7 @@ class Md_omset_marketing extends CI_Model
             $byType[$typeMarketing]['dpp']         += $dppVal;
             $byType[$typeMarketing]['grand_total'] += $grandTotalVal;
             $byType[$typeMarketing]['transaksi']++;
-            $byType[$typeMarketing]['member_ids'][$uid] = true;
+            $byType[$typeMarketing]['member_ids'][$groupUid] = true;
 
             // Group by Kantor / Unit
             if (!isset($byKantor[$kantorUnit])) {
@@ -464,12 +492,12 @@ class Md_omset_marketing extends CI_Model
             $byKantor[$kantorUnit]['grand_total'] += $grandTotalVal;
             $byKantor[$kantorUnit]['transaksi']++;
 
-            // Group by Marketing Person
-            $mKey = $uid > 0 ? (string) $uid : 'unknown_' . md5($row['nama_marketing']);
+            // Group by Marketing Person (canonical group)
+            $mKey = $groupUid > 0 ? (string) $groupUid : 'unknown_' . md5($groupNama);
             if (!isset($byMarketing[$mKey])) {
                 $byMarketing[$mKey] = [
-                    'marketing_id'   => $uid,
-                    'nama'           => $row['nama_marketing'] ?: 'Tanpa Sales',
+                    'marketing_id'   => $groupUid,
+                    'nama'           => $groupNama,
                     'jabatan'        => $row['jabatan'] ?: '-',
                     'type_marketing' => $typeMarketing,
                     'kantor_unit'    => $kantorUnit,
@@ -477,7 +505,7 @@ class Md_omset_marketing extends CI_Model
                     'dpp'            => 0.0,
                     'grand_total'    => 0.0,
                     'transaksi'      => 0,
-                    'target'         => $targetMap[$uid] ?? 0.0,
+                    'target'         => $targetMap[$groupUid] ?? 0.0,
                 ];
             }
             $byMarketing[$mKey]['omset']       += $activeVal;
@@ -536,8 +564,8 @@ class Md_omset_marketing extends CI_Model
                 'no_po'          => $row['no_po'],
                 'tanggal'        => $trxDate,
                 'customer'       => $row['nama_customer'] ?: '-',
-                'marketing_id'   => $uid,
-                'nama_marketing' => $row['nama_marketing'] ?: '-',
+                'marketing_id'   => $groupUid,
+                'nama_marketing' => $groupNama,
                 'type_marketing' => $typeMarketing,
                 'kantor_unit'    => $kantorUnit,
                 'is_visilab'     => $isVisilab,
@@ -550,10 +578,65 @@ class Md_omset_marketing extends CI_Model
             ];
         }
 
+        // Ensure canonical marketing groups with targets still appear even with 0 omset
+        if ($produkSearch === '') {
+            foreach ($targetMap as $tUid => $tVal) {
+                if ($tVal <= 0) {
+                    continue;
+                }
+                if ($marketingFilterGroupId > 0 && (int) $tUid !== $marketingFilterGroupId) {
+                    continue;
+                }
+                $mKey = (string) $tUid;
+                if (isset($byMarketing[$mKey])) {
+                    continue;
+                }
+                $uInfo = $this->db->select('nama, jabatan, id_divisi')->get_where('pengguna', ['pengguna_id' => $tUid])->row();
+                $res = $this->resolveTypeAndUnit($tUid, $uInfo ? $uInfo->jabatan : '', $uInfo ? (int) $uInfo->id_divisi : 0, $mappingMap);
+                if ($typeFilter !== '' && $res['type_marketing'] !== $typeFilter) {
+                    continue;
+                }
+                if ($kantorFilter !== '' && $res['kantor_unit'] !== $kantorFilter) {
+                    continue;
+                }
+                if ($visilabFilter === '1' && $res['type_marketing'] !== 'Visilab') {
+                    continue;
+                }
+                if ($visilabFilter === '0' && $res['type_marketing'] === 'Visilab') {
+                    continue;
+                }
+                $norm = $this->normalizeMarketingGroup($tUid, $uInfo ? $uInfo->nama : '');
+                $byMarketing[$mKey] = [
+                    'marketing_id'   => $norm['id'],
+                    'nama'           => $norm['nama'],
+                    'jabatan'        => $uInfo && $uInfo->jabatan ? $uInfo->jabatan : '-',
+                    'type_marketing' => $res['type_marketing'],
+                    'kantor_unit'    => $res['kantor_unit'],
+                    'omset'          => 0.0,
+                    'dpp'            => 0.0,
+                    'grand_total'    => 0.0,
+                    'transaksi'      => 0,
+                    'target'         => $tVal,
+                ];
+                if (!isset($byType[$res['type_marketing']])) {
+                    $byType[$res['type_marketing']] = [
+                        'type_marketing' => $res['type_marketing'],
+                        'omset'          => 0.0,
+                        'dpp'            => 0.0,
+                        'grand_total'    => 0.0,
+                        'transaksi'      => 0,
+                        'target'         => 0.0,
+                        'member_ids'     => [],
+                    ];
+                }
+                $byType[$res['type_marketing']]['member_ids'][$norm['id']] = true;
+            }
+        }
+
         // Compute target totals & percentages
         $totalTarget = 0.0;
-        if ($marketingId > 0) {
-            $totalTarget = $targetMap[$marketingId] ?? 0.0;
+        if ($marketingFilterGroupId > 0) {
+            $totalTarget = $targetMap[$marketingFilterGroupId] ?? 0.0;
         } else {
             // Sum targets for active/matching marketing members
             foreach ($targetMap as $tUid => $tVal) {

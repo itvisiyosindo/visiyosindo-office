@@ -100,6 +100,9 @@ $bulanLabels = [
 				<i class="fas fa-redo-alt mr-1"></i>Refresh
 			</button>
 			<?php if (!empty($can_manage_mapping)) : ?>
+				<a href="<?= base_url('marketing_target/target_bulanan') ?>" class="btn btn-sm btn-success font-weight-bold" title="Atur target bulanan per marketing">
+					<i class="fas fa-bullseye mr-1"></i>Setting Target Bulanan
+				</a>
 				<button type="button" class="btn btn-sm btn-warning font-weight-bold" id="btnOpenMappingModal">
 					<i class="fas fa-users-cog mr-1"></i>Atur Tipe Marketing
 				</button>
