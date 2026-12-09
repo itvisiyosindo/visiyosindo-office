@@ -98,7 +98,7 @@
 					</li>
 
 					<li class="<?= in_array($page_name, ['surat_new/v_list_app_pajak', 'surat_new/v_detail_app_pajak', 'surat_new/v_app_pajak']) ? 'nav-active' : '' ?>">
-						<a class="nav-link" href="<?= base_url('surat_new/show/list_app_pajak') ?>">
+						<a class="nav-link" href="<?= base_url('surat_new/show/list/app_pajak') ?>">
 							<i class="fas fa-file-invoice" aria-hidden="true"></i>
 							<span>Approval Faktur Pajak</span>
 						</a>
