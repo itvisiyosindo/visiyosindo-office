@@ -112,6 +112,10 @@
     right: 8px;
   }
 
+  #modalJadwal .modal-content {
+    overflow: visible;
+  }
+
   #modalJadwal .select2-container {
     width: 100% !important;
   }
@@ -172,7 +176,7 @@
 </div>
 
 <!-- Modal: form -->
-<div class="modal fade" id="modalJadwal" tabindex="-1" role="dialog" aria-hidden="true">
+<div class="modal fade" id="modalJadwal" role="dialog" aria-hidden="true" data-backdrop="static" data-keyboard="false">
   <div class="modal-dialog modal-lg" role="document">
     <div class="modal-content">
       <div class="modal-header bg-primary text-white">
@@ -477,13 +481,16 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
       if ($.fn.select2) {
-        var $modalJadwal = $('#modalJadwal');
+        var $modalJadwal = $('#modalJadwal .modal-content');
 
         if ($('#teknisi_id').data('select2')) {
           $('#teknisi_id').select2('destroy');
         }
         if ($('#penguji_id').data('select2')) {
           $('#penguji_id').select2('destroy');
+        }
+        if ($('#wilayah').data('select2')) {
+          $('#wilayah').select2('destroy');
         }
         if ($('#lokasi_pelanggan_id').data('select2')) {
           $('#lokasi_pelanggan_id').select2('destroy');
@@ -520,10 +527,11 @@ document.addEventListener('DOMContentLoaded', function() {
             dataType: 'json',
             delay: 250,
             data: function(params) {
-              return { q: params.term };
+              return { q: params.term || '' };
             },
+            cache: true,
             processResults: function(data) {
-              return data;
+              return data && Array.isArray(data.results) ? data : { results: [] };
             }
           }
         }).on('select2:select', function(e) {
