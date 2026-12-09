@@ -65,6 +65,9 @@
 				}
 				?>
 				<?php include 'pages/' . $page_name . '.php'; ?>
+				<?php if (isset($page_name) && (strpos($page_name, 'v_stock_gudang') === 0 || $page_name === 'stock/v_stock')) {
+					include 'pages/part_modal_detail_stock.php';
+				} ?>
 				<?php if (function_exists('renderHelpdeskCatatanPanelForCurrentPage')) { echo renderHelpdeskCatatanPanelForCurrentPage(isset($switch) ? $switch : '', isset($page_name) ? $page_name : ''); } ?>
 				<!-- end: page -->
 			</section>

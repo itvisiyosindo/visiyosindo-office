@@ -319,6 +319,16 @@ function isStafAdmin()
 	return $CI->session->userdata('login_type_inventory') == 'StaffAdmin' ? TRUE : FALSE;
 }
 
+function canEditStockDetailInfo()
+{
+	if (isAdmin() || isAdminInventory() || isStafAdmin()) {
+		return TRUE;
+	}
+	$uid = (int)sessPenggunaId();
+	// Samakan dengan daftar user yang memiliki akses edit di Penerimaan Barang (termasuk PJT/Warehouse)
+	return in_array($uid, [1, 7, 15, 33, 61, 749, 769], true);
+}
+
 function isUmum()
 {
 	$CI = get_instance();

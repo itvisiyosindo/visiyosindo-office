@@ -40,6 +40,7 @@
 
 
 
+        <?php $canEditInfo = canEditStockDetailInfo(); ?>
         <div class="table-responsive">
             <table id="stokTable" class="table table-striped table-sm table-bordered table-hover">
                 <thead>
@@ -48,35 +49,90 @@
                         <th style="text-align:center;">Serial Number</th>
                         <th style="text-align:center;">Gudang</th>
                         <th style="text-align:center;">No Penerimaan Barang</th>
+                        <th style="text-align:center;">Tgl Manufaktur</th>
+                        <th style="text-align:center;">Kondisi Produk</th>
+                        <th style="text-align:center;">Foto Produk</th>
                         <th style="text-align:center;">Stock</th>
+                        <?php if ($canEditInfo) { ?>
+                            <th style="text-align:center;">Aksi</th>
+                        <?php } ?>
                     </tr>
                 </thead>
                 <tbody>
                     <?php if (!empty($list_data)) { ?>
-                        <?php $no = 1; foreach ($list_data as $row) { ?>
+                        <?php $no = 1; foreach ($list_data as $row) {
+                            $tglMfgDb = Md_detail_barang::parseDateInput($row->tgl_manufaktur ?? '');
+                            $tglMfgLbl = Md_detail_barang::formatDateDisplay($tglMfgDb);
+                            $fotoUrl = Md_detail_barang::resolveFotoUrl($row->foto_produk ?? '');
+                            $fisikVal = isset($row->fisik) && in_array((string)$row->fisik, ['1', '2'], true) ? (string)$row->fisik : '';
+                            $kondisiText = (string)($row->kondisi_produk ?? '');
+                        ?>
                             <tr>
-                                <td style="text-align:center;"><?= $no++; ?></td>
-                                <td style="text-align:center;"><?= $row->no_batch; ?></td>
-                                <td style="text-align:center;"><?= $row->nama_gudang; ?></td>
-                                <td style="text-align:center;">
+                                <td style="text-align:center; vertical-align:middle;"><?= $no++; ?></td>
+                                <td style="text-align:center; vertical-align:middle;"><?= htmlspecialchars((string)$row->no_batch, ENT_QUOTES, 'UTF-8'); ?></td>
+                                <td style="text-align:center; vertical-align:middle;"><?= htmlspecialchars((string)$row->nama_gudang, ENT_QUOTES, 'UTF-8'); ?></td>
+                                <td style="text-align:center; vertical-align:middle;">
                                     <a href="<?= site_url('penerimaan_barang/edit/' . encrypt($row->id_penerimaan_barang)); ?>">
-                                        <?= $row->no_terima; ?>
+                                        <?= htmlspecialchars((string)$row->no_terima, ENT_QUOTES, 'UTF-8'); ?>
                                     </a>
                                 </td>
-                                <td style="text-align:center;"><?= $row->current_stock; ?></td>
+                                <td style="text-align:center; vertical-align:middle;">
+                                    <?= $tglMfgLbl !== '-' ? htmlspecialchars($tglMfgLbl, ENT_QUOTES, 'UTF-8') : '<span class="badge badge-light border text-muted">Belum diisi</span>'; ?>
+                                </td>
+                                <td style="vertical-align:middle;">
+                                    <?php if ($fisikVal === '1') { ?>
+                                        <span class="badge badge-success">Baik</span>
+                                    <?php } elseif ($fisikVal === '2') { ?>
+                                        <span class="badge badge-danger">Tidak Baik / Rusak</span>
+                                    <?php } else { ?>
+                                        <span class="badge badge-secondary">Belum diisi</span>
+                                    <?php } ?>
+                                    <?php if (trim($kondisiText) !== '') { ?>
+                                        <div class="small mt-1"><?= nl2br(htmlspecialchars($kondisiText, ENT_QUOTES, 'UTF-8')); ?></div>
+                                    <?php } ?>
+                                </td>
+                                <td style="text-align:center; vertical-align:middle;">
+                                    <?php if ($fotoUrl !== '') { ?>
+                                        <img src="<?= htmlspecialchars($fotoUrl, ENT_QUOTES, 'UTF-8'); ?>"
+                                             alt="Foto Produk"
+                                             class="stock-foto-thumb btn-preview-foto-stok"
+                                             data-src="<?= htmlspecialchars($fotoUrl, ENT_QUOTES, 'UTF-8'); ?>"
+                                             data-title="<?= htmlspecialchars(($row->nama_barang ?? '-') . ' - SN: ' . ($row->no_batch ?? '-'), ENT_QUOTES, 'UTF-8'); ?>">
+                                    <?php } else { ?>
+                                        <span class="text-muted small">-</span>
+                                    <?php } ?>
+                                </td>
+                                <td style="text-align:center; vertical-align:middle;"><?= htmlspecialchars((string)$row->current_stock, ENT_QUOTES, 'UTF-8'); ?></td>
+                                <?php if ($canEditInfo) { ?>
+                                    <td style="text-align:center; vertical-align:middle;">
+                                        <button type="button"
+                                                class="btn btn-xs btn-primary btn-edit-detail-stok-inline"
+                                                data-id="<?= htmlspecialchars(encrypt($row->id_detail_barang), ENT_QUOTES, 'UTF-8'); ?>"
+                                                data-batch="<?= htmlspecialchars((string)$row->no_batch, ENT_QUOTES, 'UTF-8'); ?>"
+                                                data-nama-barang="<?= htmlspecialchars((string)($row->nama_barang ?? '-'), ENT_QUOTES, 'UTF-8'); ?>"
+                                                data-nama-gudang="<?= htmlspecialchars((string)($row->nama_gudang ?? '-'), ENT_QUOTES, 'UTF-8'); ?>"
+                                                data-tgl-manufaktur="<?= htmlspecialchars((string)($tglMfgDb ?: ''), ENT_QUOTES, 'UTF-8'); ?>"
+                                                data-fisik="<?= htmlspecialchars($fisikVal, ENT_QUOTES, 'UTF-8'); ?>"
+                                                data-kondisi="<?= htmlspecialchars($kondisiText, ENT_QUOTES, 'UTF-8'); ?>"
+                                                data-foto-url="<?= htmlspecialchars($fotoUrl, ENT_QUOTES, 'UTF-8'); ?>">
+                                            <i class="fas fa-edit mr-1"></i>Edit
+                                        </button>
+                                    </td>
+                                <?php } ?>
                             </tr>
                         <?php } ?>
                     <?php } else { ?>
                         <tr>
-                            <td colspan="5" style="text-align:center;">Tidak ada data stok tersedia</td>
+                            <td colspan="<?= $canEditInfo ? 9 : 8; ?>" style="text-align:center;">Tidak ada data stok tersedia</td>
                         </tr>
                     <?php } ?>
                 </tbody>
                 <?php if (!empty($list_data)) { ?>
                 <tfoot>
                     <tr>
-                        <td colspan="4" style="text-align:right;"><b>Total:</b></td>
+                        <td colspan="7" style="text-align:right;"><b>Total:</b></td>
                         <td style="text-align:center;"><b><?= $totalSTOCK ?></b></td>
+                        <?php if ($canEditInfo) { ?><td></td><?php } ?>
                     </tr>
                 </tfoot>
                 <?php } ?>

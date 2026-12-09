@@ -84,6 +84,10 @@ class Penerimaan_barang extends CI_Controller
                 $row->pengguna_id = encrypt($row->pengguna_id);
                 $row->id_barang = encrypt($row->id_barang);
                 $row->exp_date = $row->exp_date == '0000-00-00' ? '00-00-0000'  : date('d-m-Y', strtotime($row->exp_date));
+                $row->tgl_manufaktur = Md_detail_barang::parseDateInput($row->tgl_manufaktur ?? '') ?: '';
+                $row->kondisi_produk = (string)($row->kondisi_produk ?? '');
+                $row->foto_produk = Md_detail_barang::isSafeFotoPath($row->foto_produk ?? '') ? $row->foto_produk : '';
+                $row->foto_produk_url = Md_detail_barang::resolveFotoUrl($row->foto_produk);
             }
             echo json_encode($data);
             die;
@@ -118,6 +122,10 @@ class Penerimaan_barang extends CI_Controller
                 $row->id_penerimaan_barang = encrypt($row->id_penerimaan_barang);
                 $row->id_barang = encrypt($row->id_barang);
                 $row->exp_date = $row->exp_date == '0000-00-00' ? '0000-00-00'  : date('d-m-Y', strtotime($row->exp_date));
+                $row->tgl_manufaktur = Md_detail_barang::parseDateInput($row->tgl_manufaktur ?? '') ?: '';
+                $row->kondisi_produk = (string)($row->kondisi_produk ?? '');
+                $row->foto_produk = Md_detail_barang::isSafeFotoPath($row->foto_produk ?? '') ? $row->foto_produk : '';
+                $row->foto_produk_url = Md_detail_barang::resolveFotoUrl($row->foto_produk);
             }
             echo json_encode($data);
             die;
@@ -151,17 +159,48 @@ class Penerimaan_barang extends CI_Controller
                 $dt['nie']          = $this->input->post('nie');
                 $dt['fisik']        = $this->input->post('fisik');
                 $dt['exp_date']     = $this->input->post('exp_date') == NULL ? '00-00-0000' : date('Y-m-d', strtotime($this->input->post('exp_date')));
+
+                $parsedMfg = Md_detail_barang::parseDateInput($this->input->post('tgl_manufaktur'));
+                if ($parsedMfg === false) {
+                    ajaxReturnDie('error', 'Format Tanggal Manufaktur tidak valid.');
+                }
+                $dt['tgl_manufaktur'] = $parsedMfg;
+
+                $kondisiRaw = trim(str_replace("\0", '', (string)$this->input->post('kondisi_produk', TRUE)));
+                $dt['kondisi_produk'] = $kondisiRaw === '' ? null : substr($kondisiRaw, 0, 2000);
+
+                $upload = $this->md_detail_barang->uploadFotoProduk('foto_produk', 'pb_temp');
+                if (!$upload['ok']) {
+                    ajaxReturnDie('error', $upload['error']);
+                }
+
                 $dt['id_penerimaan_barang'] = $this->input->post('id_penerimaan_barang')  ? decrypt($this->input->post('id_penerimaan_barang')) : NULL;
                 if ($param2 == 'detail_barang') {
                     if ($this->input->post('id_detail_barang_temp')) {
                         //update detail barang temp
                         $dt['pengguna_id'] = sessPenggunaId();
                         $id = decrypt($this->input->post('id_detail_barang_temp'));
+                        $existingTemp = $this->md_penerimaan_barang->getDetailBarangTempById($id);
+                        $oldFoto = !empty($existingTemp[0]->foto_produk) ? (string)$existingTemp[0]->foto_produk : '';
+                        $hapusFoto = (string)$this->input->post('hapus_foto') === '1';
+
+                        if ($upload['uploaded']) {
+                            $dt['foto_produk'] = $upload['path'];
+                        } elseif ($hapusFoto) {
+                            $dt['foto_produk'] = null;
+                        } else {
+                            $dt['foto_produk'] = $oldFoto ?: null;
+                        }
+
                         $where = ['id_detail_barang_temp' => $id];
                         $this->md_penerimaan_barang->updateDetailBarangTemp($where, $dt);
+                        if ($oldFoto !== '' && $oldFoto !== (string)$dt['foto_produk']) {
+                            $this->md_detail_barang->deleteFotoIfUnused($oldFoto, 0, $id);
+                        }
                         ajaxReturnDie('success', 'Data Berhasil Diubah', TRUE);
                     } else {
                         $dt['pengguna_id'] = sessPenggunaId();
+                        $dt['foto_produk'] = $upload['uploaded'] ? $upload['path'] : null;
                         //add detail barang temp
                         $this->md_penerimaan_barang->addDetailBarangTemp($dt);
                         ajaxReturnDie('success', 'Data Berhasil Ditambahkan', TRUE);
@@ -200,6 +239,9 @@ class Penerimaan_barang extends CI_Controller
         //add data detail barang
         $dt['id_penerimaan_barang'] = $this->db->insert_id();
         $id_barang = $this->input->post('id_barang');
+        $tgl_manufaktur_arr = $this->input->post('tgl_manufaktur');
+        $kondisi_produk_arr = $this->input->post('kondisi_produk');
+        $foto_produk_arr    = $this->input->post('foto_produk');
         if ($id_barang) {
             foreach ($id_barang as $key => $row) {
                 $dt['id_barang']    = $this->input->post('id_barang')[$key] ? decrypt($this->input->post('id_barang')[$key]) : NULL;
@@ -211,6 +253,13 @@ class Penerimaan_barang extends CI_Controller
                 $dt['nie']          = $this->input->post('nie')[$key];
                 $dt['fisik']        = $this->input->post('fisik')[$key];
                 $dt['exp_date']     = $this->input->post('exp_date')[$key] == NULL ? '0000-00-00' : $this->input->post('exp_date')[$key];
+                $rawMfg             = is_array($tgl_manufaktur_arr) && isset($tgl_manufaktur_arr[$key]) ? $tgl_manufaktur_arr[$key] : '';
+                $parsedMfg          = Md_detail_barang::parseDateInput($rawMfg);
+                $dt['tgl_manufaktur'] = $parsedMfg ?: null;
+                $rawKondisi         = is_array($kondisi_produk_arr) && isset($kondisi_produk_arr[$key]) ? trim((string)$kondisi_produk_arr[$key]) : '';
+                $dt['kondisi_produk'] = $rawKondisi === '' ? null : substr($rawKondisi, 0, 2000);
+                $rawFoto            = is_array($foto_produk_arr) && isset($foto_produk_arr[$key]) ? trim((string)$foto_produk_arr[$key]) : '';
+                $dt['foto_produk']  = Md_detail_barang::isSafeFotoPath($rawFoto) ? $rawFoto : null;
 
                 $this->md_detail_barang->add($dt);
             }
@@ -285,7 +334,12 @@ class Penerimaan_barang extends CI_Controller
 
         if ($param == 'detail_barang_temp') {
             $id_detail_barang_temp = decrypt($this->input->post('id_detail_barang_temp'));
+            $existingTemp = $this->md_penerimaan_barang->getDetailBarangTempById($id_detail_barang_temp);
+            $oldFoto = !empty($existingTemp[0]->foto_produk) ? (string)$existingTemp[0]->foto_produk : '';
             $this->md_penerimaan_barang->deleteDetailBarangTemp($id_detail_barang_temp);
+            if ($oldFoto !== '') {
+                $this->md_detail_barang->deleteFotoIfUnused($oldFoto, 0, $id_detail_barang_temp);
+            }
             ajaxReturnDie('success', 'Data Berhasil Dihapus', TRUE);
         } else if ($param == 'dest_temp') {
             $this->md_penerimaan_barang->destroyTempData();
@@ -392,8 +446,30 @@ class Penerimaan_barang extends CI_Controller
             checkEmptyForm($data);
             $data['exp_date']   = date_db_format($this->input->post('exp_date'));
 
+            $parsedMfg = Md_detail_barang::parseDateInput($this->input->post('tgl_manufaktur'));
+            if ($parsedMfg === false) {
+                ajaxReturnDie('error', 'Format Tanggal Manufaktur tidak valid.');
+            }
+            $data['tgl_manufaktur'] = $parsedMfg;
+
+            $kondisiRaw = trim(str_replace("\0", '', (string)$this->input->post('kondisi_produk', TRUE)));
+            $data['kondisi_produk'] = $kondisiRaw === '' ? null : substr($kondisiRaw, 0, 2000);
+
+            $upload = $this->md_detail_barang->uploadFotoProduk('foto_produk', 'stok_' . $id_detail_barang);
+            if (!$upload['ok']) {
+                ajaxReturnDie('error', $upload['error']);
+            }
+
             //akumulasi tota current_stock
             $temp = $this->md_detail_barang->getStockDetailBarang($id_detail_barang)[0];
+            $oldFoto = !empty($temp->foto_produk) ? (string)$temp->foto_produk : '';
+            $hapusFoto = (string)$this->input->post('hapus_foto') === '1';
+            if ($upload['uploaded']) {
+                $data['foto_produk'] = $upload['path'];
+            } elseif ($hapusFoto) {
+                $data['foto_produk'] = null;
+            }
+
             $current_stock = $temp->current_stock;
             $current_qty = $temp->qty;
             if ($data['qty'] < ($current_qty - $current_stock)) {
@@ -405,6 +481,9 @@ class Penerimaan_barang extends CI_Controller
                 $data['current_stock'] = $current_stock - ($current_qty - $data['qty']);
             }
             $this->md_detail_barang->updateDetailBarang($id_detail_barang, $data);
+            if ($oldFoto !== '' && isset($data['foto_produk']) && $oldFoto !== (string)$data['foto_produk']) {
+                $this->md_detail_barang->deleteFotoIfUnused($oldFoto, $id_detail_barang);
+            }
 
             //add log
             $temp1 = $this->md_detail_barang->getById($id_detail_barang);
@@ -472,6 +551,9 @@ class Penerimaan_barang extends CI_Controller
         if ($this->input->post('id_barang')) {
             $dt['id_penerimaan_barang'] = $id;
             $id_barang = $this->input->post('id_barang');
+            $tgl_manufaktur_arr = $this->input->post('tgl_manufaktur');
+            $kondisi_produk_arr = $this->input->post('kondisi_produk');
+            $foto_produk_arr    = $this->input->post('foto_produk');
             foreach ($id_barang as $key => $row) {
                 $dt['id_barang']    = $this->input->post('id_barang')[$key] ? decrypt($this->input->post('id_barang')[$key]) : NULL;
                 $dt['qty']          = $this->input->post('qty')[$key];
@@ -483,6 +565,13 @@ class Penerimaan_barang extends CI_Controller
                 //$dt['fisik']        = 1;
                 checkEmptyForm($dt);
                 $dt['exp_date'] = $this->input->post('exp_date')[$key] == 00 - 00 - 0000 ? '0000-00-00' : date('Y-m-d', strtotime($this->input->post('exp_date')[$key]));
+                $rawMfg             = is_array($tgl_manufaktur_arr) && isset($tgl_manufaktur_arr[$key]) ? $tgl_manufaktur_arr[$key] : '';
+                $parsedMfg          = Md_detail_barang::parseDateInput($rawMfg);
+                $dt['tgl_manufaktur'] = $parsedMfg ?: null;
+                $rawKondisi         = is_array($kondisi_produk_arr) && isset($kondisi_produk_arr[$key]) ? trim((string)$kondisi_produk_arr[$key]) : '';
+                $dt['kondisi_produk'] = $rawKondisi === '' ? null : substr($rawKondisi, 0, 2000);
+                $rawFoto            = is_array($foto_produk_arr) && isset($foto_produk_arr[$key]) ? trim((string)$foto_produk_arr[$key]) : '';
+                $dt['foto_produk']  = Md_detail_barang::isSafeFotoPath($rawFoto) ? $rawFoto : null;
                 $this->md_detail_barang->add($dt);
             }
         }

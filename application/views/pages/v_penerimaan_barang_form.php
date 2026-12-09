@@ -137,9 +137,11 @@
                             <th> Nama Barang</th>
                             <th> Kuantitasi </th>
                             <th> No AKL </th>
-                            <th> Fisik </th>
+                            <th> Fisik / Kondisi </th>
                             <th> No Batch </th>
+                            <th> Tgl Manufaktur </th>
                             <th> Exp Date </th>
+                            <th> Foto </th>
                             <?php if (isStafAdmin() || isAdmin()) { ?>
                                 <th> Aksi </th>
                             <?php } ?>
@@ -149,7 +151,11 @@
                         <?php $i = 1 ?>
                         <!-- menampilkan detail barang yg asli -->
                         <?php if (isset($detail_barang)) { ?>
-                            <?php foreach ($detail_barang as $row) { ?>
+                            <?php foreach ($detail_barang as $row) {
+                                $mfgDisp = Md_detail_barang::formatDateDisplay($row->tgl_manufaktur ?? '');
+                                $fotoUrl = Md_detail_barang::resolveFotoUrl($row->foto_produk ?? '');
+                                $kondisiTxt = trim((string)($row->kondisi_produk ?? ''));
+                            ?>
                                 <tr>
                                     <td> <input type="hidden" value="<?= $row->id_detail_barang ?? NULL ?>"><?= $i++ ?></td>
                                     <td> <input type="hidden" value="<?= $row->id_barang ?>"><?= $row->nama_barang ?> </td>
@@ -164,10 +170,23 @@
                                             }else{
                                                 echo "-";
                                             }
+                                            if ($kondisiTxt !== '') {
+                                                echo '<div class="small text-muted">' . nl2br(htmlspecialchars($kondisiTxt, ENT_QUOTES, 'UTF-8')) . '</div>';
+                                            }
                                         ?>
                                     </td>
                                     <td> <input type="hidden" value="<?= $row->no_batch ?>"> <?= $row->no_batch ?></td>
+                                    <td> <?= htmlspecialchars($mfgDisp, ENT_QUOTES, 'UTF-8') ?></td>
                                     <td> <input type="hidden" value="<?= $row->exp_date ?? NULL ?>"> <?= date('Y', strtotime($row->exp_date))<2000 ? '-' : date('d-m-Y', strtotime($row->exp_date)) ?></td>
+                                    <td class="text-center">
+                                        <?php if ($fotoUrl !== '') { ?>
+                                            <a href="<?= htmlspecialchars($fotoUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer">
+                                                <img src="<?= htmlspecialchars($fotoUrl, ENT_QUOTES, 'UTF-8') ?>" alt="Foto" style="width:44px; height:44px; object-fit:cover; border-radius:4px; border:1px solid #cbd5e1;">
+                                            </a>
+                                        <?php } else { ?>
+                                            <span class="text-muted">-</span>
+                                        <?php } ?>
+                                    </td>
                                     <?php if (isStafAdmin() || isAdmin()) { ?>
                                         <td>
                                             <button type="button" class="btn btn-sm btn-primary btn-edit" data-id="<?= $row->id_detail_barang ?>"><i class="bx bx-pencil"></i></button>
@@ -179,13 +198,20 @@
                             <!-- jika ada data temp baru saat edit detail barang yg asli -->
                             <?php if (isStafAdmin() || isAdmin()) { ?>
                                 <?php if (isset($new_detail_barang_temp)) { ?>
-                                    <?php foreach ($new_detail_barang_temp as $row) { ?>
+                                    <?php foreach ($new_detail_barang_temp as $row) {
+                                        $mfgVal = Md_detail_barang::parseDateInput($row->tgl_manufaktur ?? '') ?: '';
+                                        $mfgDisp = Md_detail_barang::formatDateDisplay($mfgVal);
+                                        $fotoPath = Md_detail_barang::isSafeFotoPath($row->foto_produk ?? '') ? $row->foto_produk : '';
+                                        $fotoUrl = Md_detail_barang::resolveFotoUrl($fotoPath);
+                                        $kondisiTxt = trim((string)($row->kondisi_produk ?? ''));
+                                    ?>
                                         <tr>
                                             <td> <input type="hidden" name="id_detail_barang" value="<?= $row->id_detail_barang ?? NULL ?>"><?= $i++ ?></td>
                                             <td> <input type="hidden" name="id_barang[]" value="<?= $row->id_barang ?>"><?= $row->nama_barang ?> <span class="text-warning">(Temp)</span></td>
                                             <td> <input type="hidden" name="qty[]" value="<?= $row->qty ?>"> <?= $row->qty ?></td>
                                             <td> <input type="hidden" name="nie[]" value="<?= $row->nie ?>"> <?= $row->nie ?></td>
-                                            <td> <input type="hidden" name="fisik[]" value="<?= $row->fisik ?>"> 
+                                            <td> <input type="hidden" name="fisik[]" value="<?= $row->fisik ?>">
+                                                <input type="hidden" name="kondisi_produk[]" value="<?= htmlspecialchars($kondisiTxt, ENT_QUOTES, 'UTF-8') ?>">
                                                 <?php 
                                                     if($row->fisik == 1){
                                                         echo "Baik";
@@ -194,10 +220,24 @@
                                                     }else{
                                                         echo "-";
                                                     }
+                                                    if ($kondisiTxt !== '') {
+                                                        echo '<div class="small text-muted">' . nl2br(htmlspecialchars($kondisiTxt, ENT_QUOTES, 'UTF-8')) . '</div>';
+                                                    }
                                                 ?>
                                             </td>
                                             <td> <input type="hidden" name="no_batch[]" value="<?= $row->no_batch ?>"> <?= $row->no_batch ?></td>
+                                            <td> <input type="hidden" name="tgl_manufaktur[]" value="<?= htmlspecialchars($mfgVal, ENT_QUOTES, 'UTF-8') ?>"> <?= htmlspecialchars($mfgDisp, ENT_QUOTES, 'UTF-8') ?></td>
                                             <td> <input type="hidden" name="exp_date[]" value="<?= $row->exp_date ?? NULL ?>"> <?= $row->exp_date == '0000-00-00' ? '-' : date('d-m-Y', strtotime($row->exp_date)) ?></td>
+                                            <td class="text-center">
+                                                <input type="hidden" name="foto_produk[]" value="<?= htmlspecialchars($fotoPath, ENT_QUOTES, 'UTF-8') ?>">
+                                                <?php if ($fotoUrl !== '') { ?>
+                                                    <a href="<?= htmlspecialchars($fotoUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer">
+                                                        <img src="<?= htmlspecialchars($fotoUrl, ENT_QUOTES, 'UTF-8') ?>" alt="Foto" style="width:44px; height:44px; object-fit:cover; border-radius:4px; border:1px solid #cbd5e1;">
+                                                    </a>
+                                                <?php } else { ?>
+                                                    <span class="text-muted">-</span>
+                                                <?php } ?>
+                                            </td>
                                             <td>
                                                 <button type="button" class="btn btn-sm btn-primary btn-edit-temp" data-id="<?= $row->id_detail_barang_temp ?>"><i class="bx bx-pencil"></i></button>
                                                 <button type="button" class="btn btn-sm btn-danger delete-temp-barang" data-id="<?= $row->id_detail_barang_temp ?>"><i class="bx bx-trash"></i></button>
@@ -208,13 +248,20 @@
                             <?php } ?>
                             <!-- tampilkan jika ada detail barang temp -->
                         <?php } else if (isset($detail_barang_temp)) { ?>
-                            <?php foreach ($detail_barang_temp as $row) { ?>
+                            <?php foreach ($detail_barang_temp as $row) {
+                                $mfgVal = Md_detail_barang::parseDateInput($row->tgl_manufaktur ?? '') ?: '';
+                                $mfgDisp = Md_detail_barang::formatDateDisplay($mfgVal);
+                                $fotoPath = Md_detail_barang::isSafeFotoPath($row->foto_produk ?? '') ? $row->foto_produk : '';
+                                $fotoUrl = Md_detail_barang::resolveFotoUrl($fotoPath);
+                                $kondisiTxt = trim((string)($row->kondisi_produk ?? ''));
+                            ?>
                                 <tr>
                                     <td> <?= $i++ ?></td>
                                     <td> <input type="hidden" name="id_barang[]" value="<?= $row->id_barang ?>"><?= $row->nama_barang ?> </td>
                                     <td> <input type="hidden" name="qty[]" value="<?= $row->qty ?>"> <?= $row->qty ?></td>
                                     <td> <input type="hidden" name="nie[]" value="<?= $row->nie ?>"> <?= $row->nie ?></td>
-                                    <td> <input type="hidden" name="fisik[]" value="<?= $row->fisik ?>"> 
+                                    <td> <input type="hidden" name="fisik[]" value="<?= $row->fisik ?>">
+                                        <input type="hidden" name="kondisi_produk[]" value="<?= htmlspecialchars($kondisiTxt, ENT_QUOTES, 'UTF-8') ?>">
                                         <?php 
                                             if($row->fisik == 1){
                                                 echo "Baik";
@@ -223,10 +270,24 @@
                                             }else{
                                                 echo "-";
                                             }
+                                            if ($kondisiTxt !== '') {
+                                                echo '<div class="small text-muted">' . nl2br(htmlspecialchars($kondisiTxt, ENT_QUOTES, 'UTF-8')) . '</div>';
+                                            }
                                         ?>
                                     </td>
                                     <td> <input type="hidden" name="no_batch[]" value="<?= $row->no_batch ?>"> <?= $row->no_batch ?></td>
+                                    <td> <input type="hidden" name="tgl_manufaktur[]" value="<?= htmlspecialchars($mfgVal, ENT_QUOTES, 'UTF-8') ?>"> <?= htmlspecialchars($mfgDisp, ENT_QUOTES, 'UTF-8') ?></td>
                                     <td> <input type="hidden" name="exp_date[]" value="<?= $row->exp_date ?>"> <?= $row->exp_date == '0000-00-00' ? '-' : date('d-m-Y', strtotime($row->exp_date)) ?></td>
+                                    <td class="text-center">
+                                        <input type="hidden" name="foto_produk[]" value="<?= htmlspecialchars($fotoPath, ENT_QUOTES, 'UTF-8') ?>">
+                                        <?php if ($fotoUrl !== '') { ?>
+                                            <a href="<?= htmlspecialchars($fotoUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer">
+                                                <img src="<?= htmlspecialchars($fotoUrl, ENT_QUOTES, 'UTF-8') ?>" alt="Foto" style="width:44px; height:44px; object-fit:cover; border-radius:4px; border:1px solid #cbd5e1;">
+                                            </a>
+                                        <?php } else { ?>
+                                            <span class="text-muted">-</span>
+                                        <?php } ?>
+                                    </td>
                                     <td>
                                         <button type="button" class="btn btn-sm btn-primary btn-edit-temp" data-id="<?= $row->id_detail_barang_temp ?>"><i class="bx bx-pencil"></i></button>
                                         <button type="button" class="btn btn-sm btn-danger delete-temp-barang" data-id="<?= $row->id_detail_barang_temp ?>"><i class="bx bx-trash"></i></button>
@@ -260,7 +321,7 @@
                 <h5 id="modal-label"><i class="flaticon2-avatar icon-2x text-grey-light"></i>Form Detail Barang</h5>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close"></button>
             </div>
-            <?= form_open('#', array('id' => 'modal-form', 'autocomplete' => 'off')); ?>
+            <?= form_open_multipart('#', array('id' => 'modal-form', 'autocomplete' => 'off')); ?>
             <div class="modal-body">
                 <div class="form-group mb-2 pt-1">
                     <div class="col-form-label">
@@ -281,6 +342,10 @@
                     </select>
                 </div>
                 <div class="form-group mb-2 pt-1">
+                    <label class=" col-form-label">Detail Kondisi Produk</label>
+                    <textarea class="form-control" name="kondisi_produk" id="kondisi_produk" rows="2" maxlength="2000" placeholder="Contoh: Baru segel pabrik / Unit demo fungsi normal..."></textarea>
+                </div>
+                <div class="form-group mb-2 pt-1">
                     <label class=" col-form-label">No Batch <span class="text-danger">*</span></label>
                     <input class="form-control" type="text" name="no_batch[]" id="no_batch" value="" required>
                 </div>
@@ -288,12 +353,28 @@
                     <label class=" col-form-label">Kuantitas <span class="text-danger">*</span></label>
                     <input class="form-control" type="number" name="qty[]" id="qty" value="" required>
                 </div>
+                <div class="form-group mb-2 pt-1">
+                    <label class="col-form-label">Tanggal Manufaktur Produk</label>
+                    <input type="date" class="form-control" name="tgl_manufaktur" id="tgl_manufaktur" value="">
+                </div>
                 <div class="form-group  mb-2 pt-1">
                     <label class="col-form-label">Expired Date <span class="text-danger">*</span></label>
                     <div class="input-group">
                         <div class="input-group-prepend"><span class="input-group-text"><i class="fa fa-calendar"></i></span></div>
                         <input type="text" data-plugin-datepicker data-plugin-options='{"orientation": "bottom", "format": "dd-mm-yyyy"}' class="form-control" name="exp_date[]" id="exp_date" value="" required data-plugin-datepicker>
                     </div>
+                </div>
+                <div class="form-group mb-2 pt-1">
+                    <label class="col-form-label">Foto Produk</label>
+                    <div id="foto_temp_preview_wrap" class="mb-2" style="display:none;">
+                        <img id="foto_temp_preview" src="" alt="Preview Foto" class="img-thumbnail" style="max-height:110px;">
+                        <div class="form-check mt-1" id="hapus_foto_temp_wrap" style="display:none;">
+                            <input type="checkbox" class="form-check-input" id="hapus_foto_temp" value="1">
+                            <label class="form-check-label small text-danger" for="hapus_foto_temp">Hapus foto saat ini</label>
+                        </div>
+                    </div>
+                    <input type="file" class="form-control-file" name="foto_produk" id="foto_produk" accept=".jpg,.jpeg,.png,.webp,.gif">
+                    <small class="form-text text-muted">Format JPG/PNG/WEBP/GIF, maks. 5 MB.</small>
                 </div>
                 <div class="modal-footer">
                     <input type="hidden" class="form-control" id="id_detail_barang_temp" name="id_detail_barang_temp[]">
@@ -314,7 +395,7 @@
                 <h5 id="modal-label"><i class="flaticon2-avatar icon-2x text-grey-light"></i>Form Detail Barang</h5>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Close"></button>
             </div>
-            <?= form_open('penerimaan_barang/update/detail_barang', array('id' => 'edit-form', 'autocomplete' => 'off')); ?>
+            <?= form_open_multipart('penerimaan_barang/update/detail_barang', array('id' => 'edit-form', 'autocomplete' => 'off')); ?>
             <div class="modal-body">
                 <div class="form-group mb-2 pt-1">
                     <label class=" col-form-label">Nama Barang <span class="text-danger">*</span></label>
@@ -333,6 +414,10 @@
                     </select>
                 </div>
                 <div class="form-group mb-2 pt-1">
+                    <label class=" col-form-label">Detail Kondisi Produk</label>
+                    <textarea class="form-control" name="kondisi_produk" id="kondisi_produk_edit" rows="2" maxlength="2000" placeholder="Contoh: Baru segel pabrik / Unit demo fungsi normal..."></textarea>
+                </div>
+                <div class="form-group mb-2 pt-1">
                     <label class=" col-form-label">No Batch <span class="text-danger">*</span></label>
                     <input class="form-control" type="text" name="no_batch" id="no_batch_edit" required>
                 </div>
@@ -340,12 +425,28 @@
                     <label class=" col-form-label">Kuantitas <span class="text-danger">*</span></label>
                     <input class="form-control" type="number" name="qty" id="qty_edit" required>
                 </div>
+                <div class="form-group mb-2 pt-1">
+                    <label class="col-form-label">Tanggal Manufaktur Produk</label>
+                    <input type="date" class="form-control" name="tgl_manufaktur" id="tgl_manufaktur_edit" value="">
+                </div>
                 <div class="form-group  mb-2 pt-1">
                     <label class="col-form-label">Expired Date <span class="text-danger">*</span></label>
                     <div class="input-group">
                         <div class="input-group-prepend"><span class="input-group-text"><i class="fa fa-calendar"></i></span></div>
                         <input type="text" data-plugin-datepicker data-plugin-options='{"orientation": "bottom", "format": "dd-mm-yyyy"}' class="form-control" name="exp_date" id="exp_date_edit" value="" required data-plugin-datepicker>
                     </div>
+                </div>
+                <div class="form-group mb-2 pt-1">
+                    <label class="col-form-label">Foto Produk</label>
+                    <div id="foto_edit_preview_wrap" class="mb-2" style="display:none;">
+                        <img id="foto_edit_preview" src="" alt="Preview Foto" class="img-thumbnail" style="max-height:110px;">
+                        <div class="form-check mt-1" id="hapus_foto_edit_wrap" style="display:none;">
+                            <input type="checkbox" class="form-check-input" name="hapus_foto" id="hapus_foto_edit" value="1">
+                            <label class="form-check-label small text-danger" for="hapus_foto_edit">Hapus foto saat ini</label>
+                        </div>
+                    </div>
+                    <input type="file" class="form-control-file" name="foto_produk" id="foto_produk_edit" accept=".jpg,.jpeg,.png,.webp,.gif">
+                    <small class="form-text text-muted">Format JPG/PNG/WEBP/GIF, maks. 5 MB.</small>
                 </div>
                 <div class="modal-footer">
                     <input type="hidden" class="form-control" id="id_detail_barang_edit" name="id_detail_barang">
@@ -400,6 +501,9 @@
                 alert('form tidak boleh kosong!!!')
             } else {
                 $('#main-modal .form-control').val(null)
+                $('#foto_produk').val('')
+                $('#hapus_foto_temp').prop('checked', false)
+                $('#foto_temp_preview_wrap, #hapus_foto_temp_wrap').hide()
                 $('#main-modal').modal()
                 <?php if ($this->uri->segment(2) == "show") { ?>
                     $.ajax({
@@ -422,37 +526,42 @@
         })
 
         $('.save-form').click(function() {
+            var fd = new FormData();
+            fd.append('id_barang', $('#id_barang').val() || '');
+            fd.append('exp_date', $('#exp_date').val() || '');
+            fd.append('tgl_manufaktur', $('#tgl_manufaktur').val() || '');
+            fd.append('no_batch', $('#no_batch').val() || '');
+            fd.append('qty', $('#qty').val() || '');
+            fd.append('nie', $('#nie').val() || '');
+            fd.append('fisik', $('#fisik').val() || '');
+            fd.append('kondisi_produk', $('#kondisi_produk').val() || '');
+            fd.append('hapus_foto', $('#hapus_foto_temp').is(':checked') ? '1' : '0');
+            fd.append('id_penerimaan_barang', $('#id_penerimaan_barang').val() || '');
+            fd.append('id_detail_barang_temp', $('#id_detail_barang_temp').val() || '');
+            fd.append('id_detail_barang', $('#id_detail_barang').val() || '');
+            fd.append('csrf_token', token);
+            var fileInput = document.getElementById('foto_produk');
+            if (fileInput && fileInput.files && fileInput.files[0]) {
+                fd.append('foto_produk', fileInput.files[0]);
+            }
             $.ajax({
                 method: 'POST',
                 url: 'penerimaan_barang/add/temp/detail_barang',
                 dataType: 'JSON',
-                data: {
-                    id_barang: $('#id_barang').val(),
-                    exp_date: $('#exp_date').val(),
-                    no_batch: $('#no_batch').val(),
-                    qty: $('#qty').val(),
-                    nie: $('#nie').val(),
-                    fisik: $('#fisik').val(),
-                    id_penerimaan_barang: $('#id_penerimaan_barang').val(),
-                    id_detail_barang_temp: $('#id_detail_barang_temp').val(),
-                    id_detail_barang: $('#id_detail_barang').val(),
-                    csrf_token: token
-                },
+                data: fd,
+                contentType: false,
+                processData: false,
                 success: function(resp) {
                     handleResponse(resp)
                 }
             })
         })
 
-        // $(document).on('click', '.save-edit-form', function() {
-
-        //     console.log('save-edit-form');
-
-        // })
-
-
         $(document).on('click', '.btn-edit-temp', function() {
             $('#main-modal .form-control').val(null)
+            $('#foto_produk').val('')
+            $('#hapus_foto_temp').prop('checked', false)
+            $('#foto_temp_preview_wrap, #hapus_foto_temp_wrap').hide()
             $('#main-modal').modal()
             var id = $(this).attr("data-id")
             $.ajax({
@@ -464,22 +573,28 @@
                     csrf_token: token
                 },
                 success: function(data) {
-                    //////////////set value select2??////////////////////////////
-                    // $('#search_barang_diform').select2('data', {id: data[0].id_barang, text: data[0].nama_barang});
                     $('#main-modal #no_batch').val(data[0].no_batch)
                     $('#main-modal #qty').val(data[0].qty)
                     $('#main-modal #nie').val(data[0].nie)
-                    $('#main-modal #fisik option[value="' +data[0].fisik+ '"]').prop("selected", true).trigger('change')
+                    $('#main-modal #fisik option[value="' + data[0].fisik + '"]').prop("selected", true).trigger('change')
+                    $('#main-modal #kondisi_produk').val(data[0].kondisi_produk || '')
+                    $('#main-modal #tgl_manufaktur').val(data[0].tgl_manufaktur || '')
                     $('#main-modal #exp_date').val(data[0].exp_date)
                     $('#main-modal #id_detail_barang_temp').val(data[0].id_detail_barang_temp)
+                    if (data[0].foto_produk_url) {
+                        $('#foto_temp_preview').attr('src', data[0].foto_produk_url)
+                        $('#foto_temp_preview_wrap, #hapus_foto_temp_wrap').show()
+                    }
                 }
             })
         })
 
         $(document).on('click', '.btn-edit', function() {
             $('#edit-modal .form-control').val(null)
+            $('#foto_produk_edit').val('')
+            $('#hapus_foto_edit').prop('checked', false)
+            $('#foto_edit_preview_wrap, #hapus_foto_edit_wrap').hide()
             $('#edit-modal').modal()
-            // $("#save-form").removeClass("save-form")
             var id = $(this).attr("data-id")
             $.ajax({
                 method: 'POST',
@@ -494,11 +609,15 @@
                     $('#edit-modal #no_batch_edit').val(data[0].no_batch)
                     $('#edit-modal #qty_edit').val(data[0].qty)
                     $('#edit-modal #nie_edit').val(data[0].nie)
-                    //$('#edit-modal #nie_edit').val("123456")
-                    $('#edit-modal #fisik_edit option[value="' +data[0].fisik+ '"]').prop("selected", true).trigger('change')
-                    //$('#edit-modal #fisik_edit option[value="1"]').prop("selected", true).trigger('change')
+                    $('#edit-modal #fisik_edit option[value="' + data[0].fisik + '"]').prop("selected", true).trigger('change')
+                    $('#edit-modal #kondisi_produk_edit').val(data[0].kondisi_produk || '')
+                    $('#edit-modal #tgl_manufaktur_edit').val(data[0].tgl_manufaktur || '')
                     $('#edit-modal #exp_date_edit').val(data[0].exp_date)
                     $('#edit-modal #id_detail_barang_edit').val(data[0].id_detail_barang)
+                    if (data[0].foto_produk_url) {
+                        $('#foto_edit_preview').attr('src', data[0].foto_produk_url)
+                        $('#foto_edit_preview_wrap, #hapus_foto_edit_wrap').show()
+                    }
                 }
             })
         })

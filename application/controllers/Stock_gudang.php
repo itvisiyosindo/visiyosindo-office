@@ -73,7 +73,14 @@ class Stock_gudang extends CI_Controller
             // Stock per gudang dari lookup
             foreach ($dt_gudang as $row3) {
                 $valStok = isset($stock_lookup[$id][$row3->id_gudang]) ? (int)$stock_lookup[$id][$row3->id_gudang] : 0;
-                $th[] = $valStok > 0 ? '<span class="badge badge-success px-2 py-1" style="font-size:12px;">' . $valStok . '</span>' : '0';
+                if ($valStok > 0) {
+                    $encBarang = htmlspecialchars(encrypt($id), ENT_QUOTES, 'UTF-8');
+                    $encGudang = htmlspecialchars(encrypt($row3->id_gudang), ENT_QUOTES, 'UTF-8');
+                    $safeNamaGudang = htmlspecialchars($row3->nama_gudang, ENT_QUOTES, 'UTF-8');
+                    $th[] = '<button type="button" class="badge badge-success px-2 py-1 btn-detail-stok-gudang" style="font-size:12px; cursor:pointer; border:none;" data-barang="' . $encBarang . '" data-gudang="' . $encGudang . '" data-nama-barang="' . $safeNamaBarang . '" data-nama-gudang="' . $safeNamaGudang . '" title="Klik untuk melihat Tanggal Manufaktur, Kondisi, & Foto Produk">' . $valStok . ' <i class="fas fa-info-circle ml-1" style="font-size:10px; opacity:0.85;"></i></button>';
+                } else {
+                    $th[] = '0';
+                }
             }
 
             // Transit dari lookup (1 kolom saja)
@@ -988,6 +995,211 @@ class Stock_gudang extends CI_Controller
 
         header('Content-Type: application/json');
         echo json_encode($response);
+        exit;
+    }
+
+    private function _resolveEncryptedOrIntId($raw)
+    {
+        $val = trim((string)$raw);
+        if ($val === '') {
+            return 0;
+        }
+        $dec = decrypt($val);
+        if (is_numeric($dec) && (int)$dec > 0) {
+            return (int)$dec;
+        }
+        if (is_numeric($val) && (int)$val > 0) {
+            return (int)$val;
+        }
+        return 0;
+    }
+
+    private function _formatDetailStockItem($row)
+    {
+        $tglMfgDb = Md_detail_barang::parseDateInput($row->tgl_manufaktur ?? '');
+        $fotoPath = Md_detail_barang::isSafeFotoPath($row->foto_produk ?? '') ? $row->foto_produk : '';
+
+        return [
+            'id_detail_barang'     => encrypt($row->id_detail_barang),
+            'id_penerimaan_barang' => !empty($row->id_penerimaan_barang) ? encrypt($row->id_penerimaan_barang) : '',
+            'no_batch'             => (string)($row->no_batch ?? '-'),
+            'nie'                  => (string)($row->nie ?? '-'),
+            'no_terima'            => (string)($row->no_terima ?? '-'),
+            'tgl_masuk_label'      => Md_detail_barang::formatDateDisplay($row->tgl_masuk ?? ''),
+            'exp_date_label'       => Md_detail_barang::formatDateDisplay($row->exp_date ?? ''),
+            'qty'                  => is_numeric($row->qty ?? null) ? (float)$row->qty : 0,
+            'current_stock'        => is_numeric($row->current_stock ?? null) ? (float)$row->current_stock : 0,
+            'tgl_manufaktur'       => $tglMfgDb ?: '',
+            'tgl_manufaktur_label' => Md_detail_barang::formatDateDisplay($tglMfgDb),
+            'fisik'                => isset($row->fisik) && in_array((string)$row->fisik, ['1', '2'], true) ? (string)$row->fisik : '',
+            'fisik_label'          => Md_detail_barang::formatFisikLabel($row->fisik ?? ''),
+            'kondisi_produk'       => (string)($row->kondisi_produk ?? ''),
+            'foto_produk'          => $fotoPath,
+            'foto_produk_url'      => Md_detail_barang::resolveFotoUrl($fotoPath),
+        ];
+    }
+
+    /**
+     * AJAX Endpoint: Ambil detail batch/SN (Tgl Manufaktur, Kondisi Produk, Foto Produk) saat klik jumlah stok.
+     */
+    public function get_detail_stock()
+    {
+        grantAccessFor('all');
+        header('Content-Type: application/json');
+
+        $rawBarang = $this->input->post('id_barang') ?: $this->input->get('id_barang');
+        $rawGudang = $this->input->post('id_gudang') ?: $this->input->get('id_gudang');
+
+        $id_barang = $this->_resolveEncryptedOrIntId($rawBarang);
+        $id_gudang = $this->_resolveEncryptedOrIntId($rawGudang);
+
+        if ($id_barang <= 0 || $id_gudang <= 0) {
+            echo json_encode([
+                'status' => 'error',
+                'msg'    => 'Parameter barang atau gudang tidak valid.',
+            ]);
+            exit;
+        }
+
+        $barangRows = $this->md_barang->getById($id_barang);
+        $gudangRows = $this->md_gudang->getById($id_gudang);
+        $rows       = $this->md_detail_barang->getStockDetailByBarangGudang($id_barang, $id_gudang);
+
+        $items = [];
+        $totalStock = 0;
+        foreach ($rows as $r) {
+            $item = $this->_formatDetailStockItem($r);
+            $totalStock += $item['current_stock'];
+            $items[] = $item;
+        }
+
+        $barangInfo = !empty($barangRows) ? $barangRows[0] : null;
+        $gudangInfo = !empty($gudangRows) ? $gudangRows[0] : null;
+
+        echo json_encode([
+            'status'      => 'success',
+            'can_edit'    => canEditStockDetailInfo(),
+            'total_stock' => $totalStock,
+            'barang'      => [
+                'id_barang'   => encrypt($id_barang),
+                'nama_barang' => $barangInfo ? (string)$barangInfo->nama_barang : '-',
+                'kode_barang' => $barangInfo ? (string)($barangInfo->kode_barang ?? '-') : '-',
+                'nama_satuan' => $barangInfo && !empty($barangInfo->nama_satuan) ? (string)$barangInfo->nama_satuan : 'Unit',
+            ],
+            'gudang'      => [
+                'id_gudang'   => encrypt($id_gudang),
+                'nama_gudang' => $gudangInfo ? (string)$gudangInfo->nama_gudang : '-',
+                'jenis'       => $gudangInfo ? (int)($gudangInfo->jenis ?? 0) : 0,
+                'jenis_label' => $gudangInfo ? Md_detail_barang::formatJenisGudangLabel($gudangInfo->jenis ?? 0) : '-',
+            ],
+            'items'       => $items,
+        ]);
+        exit;
+    }
+
+    /**
+     * AJAX Endpoint: Simpan/update Tanggal Manufaktur, Kondisi Produk, dan Foto Produk per batch/SN.
+     * Hanya dapat diakses oleh Admin & Tim Inventory/Warehouse.
+     */
+    public function update_detail_stock()
+    {
+        grantAccessFor('all');
+        header('Content-Type: application/json');
+
+        if (!canEditStockDetailInfo()) {
+            $this->output->set_status_header(403);
+            echo json_encode([
+                'status' => 'error',
+                'msg'    => 'Anda tidak memiliki akses untuk mengubah informasi detail stok.',
+            ]);
+            exit;
+        }
+
+        $id_detail_barang = $this->_resolveEncryptedOrIntId($this->input->post('id_detail_barang'));
+        if ($id_detail_barang <= 0) {
+            echo json_encode([
+                'status' => 'error',
+                'msg'    => 'Data batch/unit stok tidak valid.',
+            ]);
+            exit;
+        }
+
+        $existing = $this->md_detail_barang->getDetailWithRelations($id_detail_barang);
+        if (!$existing) {
+            echo json_encode([
+                'status' => 'error',
+                'msg'    => 'Data stok tidak ditemukan atau sudah tidak aktif.',
+            ]);
+            exit;
+        }
+
+        $parsedMfg = Md_detail_barang::parseDateInput($this->input->post('tgl_manufaktur'));
+        if ($parsedMfg === false) {
+            echo json_encode([
+                'status' => 'error',
+                'msg'    => 'Format Tanggal Manufaktur tidak valid.',
+            ]);
+            exit;
+        }
+
+        $fisikRaw = trim((string)$this->input->post('fisik'));
+        if ($fisikRaw !== '' && !in_array($fisikRaw, ['1', '2'], true)) {
+            echo json_encode([
+                'status' => 'error',
+                'msg'    => 'Pilihan kondisi fisik tidak valid.',
+            ]);
+            exit;
+        }
+
+        $kondisiRaw = trim(str_replace("\0", '', (string)$this->input->post('kondisi_produk', TRUE)));
+        if (strlen($kondisiRaw) > 2000) {
+            $kondisiRaw = substr($kondisiRaw, 0, 2000);
+        }
+
+        $oldFoto   = (string)($existing->foto_produk ?? '');
+        $newFoto   = $oldFoto;
+        $hapusFoto = (string)$this->input->post('hapus_foto') === '1';
+
+        $upload = $this->md_detail_barang->uploadFotoProduk('foto_produk', 'stok_' . $id_detail_barang);
+        if (!$upload['ok']) {
+            echo json_encode([
+                'status' => 'error',
+                'msg'    => $upload['error'],
+            ]);
+            exit;
+        }
+
+        if ($upload['uploaded']) {
+            $newFoto = $upload['path'];
+        } elseif ($hapusFoto) {
+            $newFoto = null;
+        }
+
+        $updateData = [
+            'tgl_manufaktur' => $parsedMfg,
+            'fisik'          => $fisikRaw === '' ? null : (int)$fisikRaw,
+            'kondisi_produk' => $kondisiRaw === '' ? null : $kondisiRaw,
+            'foto_produk'    => $newFoto ?: null,
+        ];
+
+        $this->md_detail_barang->updateDetailBarang($id_detail_barang, $updateData);
+
+        // Hapus file lama jika sudah diganti/dihapus dan tidak direferensikan baris lain (mis. hasil transfer gudang)
+        if ($oldFoto !== '' && $oldFoto !== (string)$newFoto) {
+            $this->md_detail_barang->deleteFotoIfUnused($oldFoto, $id_detail_barang);
+        }
+
+        $updated = $this->md_detail_barang->getDetailWithRelations($id_detail_barang);
+        addlog(
+            'Update Detail Info Stok',
+            'Memperbarui info produk (Tgl Manufaktur/Kondisi/Foto) untuk ' . ($existing->nama_barang ?? '-') . ' | Batch/SN: ' . ($existing->no_batch ?? '-') . ' | Gudang: ' . ($existing->nama_gudang ?? '-')
+        );
+
+        echo json_encode([
+            'status' => 'success',
+            'msg'    => 'Informasi detail produk stok berhasil disimpan.',
+            'item'   => $updated ? $this->_formatDetailStockItem($updated) : null,
+        ]);
         exit;
     }
 }
