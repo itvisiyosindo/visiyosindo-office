@@ -83,7 +83,7 @@ class Penerimaan_barang extends CI_Controller
                 $row->id_detail_barang_temp = encrypt($row->id_detail_barang_temp);
                 $row->pengguna_id = encrypt($row->pengguna_id);
                 $row->id_barang = encrypt($row->id_barang);
-                $row->exp_date = $row->exp_date == '0000-00-00' ? '00-00-0000'  : date('d-m-Y', strtotime($row->exp_date));
+                $row->exp_date = Md_detail_barang::parseDateInput($row->exp_date ?? '') ?: '';
                 $row->tgl_manufaktur = Md_detail_barang::parseDateInput($row->tgl_manufaktur ?? '') ?: '';
                 $row->kondisi_produk = (string)($row->kondisi_produk ?? '');
                 $row->foto_produk = Md_detail_barang::isSafeFotoPath($row->foto_produk ?? '') ? $row->foto_produk : '';
@@ -121,7 +121,7 @@ class Penerimaan_barang extends CI_Controller
                 $row->id_detail_barang = encrypt($row->id_detail_barang);
                 $row->id_penerimaan_barang = encrypt($row->id_penerimaan_barang);
                 $row->id_barang = encrypt($row->id_barang);
-                $row->exp_date = $row->exp_date == '0000-00-00' ? '0000-00-00'  : date('d-m-Y', strtotime($row->exp_date));
+                $row->exp_date = Md_detail_barang::parseDateInput($row->exp_date ?? '') ?: '';
                 $row->tgl_manufaktur = Md_detail_barang::parseDateInput($row->tgl_manufaktur ?? '') ?: '';
                 $row->kondisi_produk = (string)($row->kondisi_produk ?? '');
                 $row->foto_produk = Md_detail_barang::isSafeFotoPath($row->foto_produk ?? '') ? $row->foto_produk : '';
@@ -152,13 +152,27 @@ class Penerimaan_barang extends CI_Controller
                 $this->md_penerimaan_barang->updateTempData(['pengguna_id' => sessPenggunaId()], $data);
             } else if ($param2 == 'detail_barang') {
                 //add detail barang temp (form tambah barang)
-                $dt['id_barang']    = $this->input->post('id_barang') ? decrypt($this->input->post('id_barang')) : NULL;
+                $editTempId = $this->input->post('id_detail_barang_temp') ? decrypt($this->input->post('id_detail_barang_temp')) : null;
+                $existingTemp = $editTempId ? $this->md_penerimaan_barang->getDetailBarangTempById($editTempId) : [];
+
+                $postedIdBarang = $this->input->post('id_barang') ? decrypt($this->input->post('id_barang')) : NULL;
+                if (!$postedIdBarang && !empty($existingTemp[0]->id_barang)) {
+                    $postedIdBarang = $existingTemp[0]->id_barang;
+                }
+
+                $dt['id_barang']    = $postedIdBarang;
                 $dt['no_batch']     = $this->input->post('no_batch');
                 $dt['qty']          = $this->input->post('qty');
                 checkEmptyForm($dt);
                 $dt['nie']          = $this->input->post('nie');
                 $dt['fisik']        = $this->input->post('fisik');
-                $dt['exp_date']     = $this->input->post('exp_date') == NULL ? '00-00-0000' : date('Y-m-d', strtotime($this->input->post('exp_date')));
+
+                $noExp = (string)$this->input->post('no_exp_date') === '1';
+                $parsedExp = $noExp ? null : Md_detail_barang::parseDateInput($this->input->post('exp_date'));
+                if ($parsedExp === false) {
+                    ajaxReturnDie('error', 'Format Expired Date tidak valid.');
+                }
+                $dt['exp_date'] = $parsedExp ?: '0000-00-00';
 
                 $parsedMfg = Md_detail_barang::parseDateInput($this->input->post('tgl_manufaktur'));
                 if ($parsedMfg === false) {
@@ -176,11 +190,10 @@ class Penerimaan_barang extends CI_Controller
 
                 $dt['id_penerimaan_barang'] = $this->input->post('id_penerimaan_barang')  ? decrypt($this->input->post('id_penerimaan_barang')) : NULL;
                 if ($param2 == 'detail_barang') {
-                    if ($this->input->post('id_detail_barang_temp')) {
+                    if ($editTempId) {
                         //update detail barang temp
                         $dt['pengguna_id'] = sessPenggunaId();
-                        $id = decrypt($this->input->post('id_detail_barang_temp'));
-                        $existingTemp = $this->md_penerimaan_barang->getDetailBarangTempById($id);
+                        $id = $editTempId;
                         $oldFoto = !empty($existingTemp[0]->foto_produk) ? (string)$existingTemp[0]->foto_produk : '';
                         $hapusFoto = (string)$this->input->post('hapus_foto') === '1';
 
@@ -237,22 +250,25 @@ class Penerimaan_barang extends CI_Controller
         $this->md_penerimaan_barang->add($data);
 
         //add data detail barang
-        $dt['id_penerimaan_barang'] = $this->db->insert_id();
+        $id_penerimaan_baru = $this->db->insert_id();
         $id_barang = $this->input->post('id_barang');
         $tgl_manufaktur_arr = $this->input->post('tgl_manufaktur');
         $kondisi_produk_arr = $this->input->post('kondisi_produk');
         $foto_produk_arr    = $this->input->post('foto_produk');
         if ($id_barang) {
             foreach ($id_barang as $key => $row) {
+                $dt = [];
+                $dt['id_penerimaan_barang'] = $id_penerimaan_baru;
                 $dt['id_barang']    = $this->input->post('id_barang')[$key] ? decrypt($this->input->post('id_barang')[$key]) : NULL;
                 $dt['qty']          = $this->input->post('qty')[$key];
                 $dt['current_stock'] = $this->input->post('qty')[$key];
                 $dt['no_batch']     = $this->input->post('no_batch')[$key];
-                $dt['nie']          = $this->input->post('nie')[$key];
                 checkEmptyForm($dt);
-                $dt['nie']          = $this->input->post('nie')[$key];
-                $dt['fisik']        = $this->input->post('fisik')[$key];
-                $dt['exp_date']     = $this->input->post('exp_date')[$key] == NULL ? '0000-00-00' : $this->input->post('exp_date')[$key];
+                $dt['nie']          = $this->input->post('nie')[$key] ?? '';
+                $dt['fisik']        = $this->input->post('fisik')[$key] ?? '';
+                $rawExp             = $this->input->post('exp_date')[$key] ?? '';
+                $parsedExp          = Md_detail_barang::parseDateInput($rawExp);
+                $dt['exp_date']     = $parsedExp ?: '0000-00-00';
                 $rawMfg             = is_array($tgl_manufaktur_arr) && isset($tgl_manufaktur_arr[$key]) ? $tgl_manufaktur_arr[$key] : '';
                 $parsedMfg          = Md_detail_barang::parseDateInput($rawMfg);
                 $dt['tgl_manufaktur'] = $parsedMfg ?: null;
@@ -275,7 +291,7 @@ class Penerimaan_barang extends CI_Controller
             // Non-destructive hook to Inventory Valuation & Kartu Stok (Modul 3)
             try {
                 $this->load->library('Inventory_valuation', null, 'inv_val');
-                $this->inv_val->syncPenerimaanBarang($dt['id_penerimaan_barang']);
+                $this->inv_val->syncPenerimaanBarang($id_penerimaan_baru);
             } catch (\Throwable $e) {
                 log_message('error', 'Inventory_valuation syncPenerimaanBarang hook failed: ' . $e->getMessage());
             }
@@ -309,7 +325,7 @@ class Penerimaan_barang extends CI_Controller
             $row->id_detail_barang = encrypt($row->id_detail_barang);
             $row->id_barang = encrypt($row->id_barang);
             $row->id_penerimaan_barang = encrypt($row->id_penerimaan_barang);
-            $row->exp_date = $row->exp_date == 0000 - 00 - 00 ? 00 - 00 - 0000 : date('d-m-Y', strtotime($row->exp_date));
+            $row->exp_date = Md_detail_barang::parseDateInput($row->exp_date ?? '') ?: '0000-00-00';
         }
         $page_data['new_detail_barang_temp'] = $this->md_penerimaan_barang->getByIdPenerimaanBarang($id);
         if ($page_data['new_detail_barang_temp']) {
@@ -317,7 +333,7 @@ class Penerimaan_barang extends CI_Controller
                 $row->id_detail_barang_temp = encrypt($row->id_detail_barang_temp);
                 $row->id_barang = encrypt($row->id_barang);
                 $row->id_penerimaan_barang = encrypt($row->id_penerimaan_barang);
-                $row->exp_date = $row->exp_date == 0000 - 00 - 00 ? 00 - 00 - 0000 : date('d-m-Y', strtotime($row->exp_date));
+                $row->exp_date = Md_detail_barang::parseDateInput($row->exp_date ?? '') ?: '0000-00-00';
             }
         }
         $page_data['pemasok_utama']  = $this->md_pemasok_utama->getByWhere();
@@ -441,10 +457,16 @@ class Penerimaan_barang extends CI_Controller
 
             $data['no_batch']   = $this->input->post('no_batch');
             $data['qty']        = $this->input->post('qty');
+            checkEmptyForm($data);
             $data['nie']        = $this->input->post('nie');
             $data['fisik']      = $this->input->post('fisik');
-            checkEmptyForm($data);
-            $data['exp_date']   = date_db_format($this->input->post('exp_date'));
+
+            $noExp = (string)$this->input->post('no_exp_date') === '1';
+            $parsedExp = $noExp ? null : Md_detail_barang::parseDateInput($this->input->post('exp_date'));
+            if ($parsedExp === false) {
+                ajaxReturnDie('error', 'Format Expired Date tidak valid.');
+            }
+            $data['exp_date']   = $parsedExp ?: '0000-00-00';
 
             $parsedMfg = Md_detail_barang::parseDateInput($this->input->post('tgl_manufaktur'));
             if ($parsedMfg === false) {
@@ -549,22 +571,23 @@ class Penerimaan_barang extends CI_Controller
 
         //add detail barang baru(penambahan barang baru saat edit)
         if ($this->input->post('id_barang')) {
-            $dt['id_penerimaan_barang'] = $id;
             $id_barang = $this->input->post('id_barang');
             $tgl_manufaktur_arr = $this->input->post('tgl_manufaktur');
             $kondisi_produk_arr = $this->input->post('kondisi_produk');
             $foto_produk_arr    = $this->input->post('foto_produk');
             foreach ($id_barang as $key => $row) {
+                $dt = [];
+                $dt['id_penerimaan_barang'] = $id;
                 $dt['id_barang']    = $this->input->post('id_barang')[$key] ? decrypt($this->input->post('id_barang')[$key]) : NULL;
                 $dt['qty']          = $this->input->post('qty')[$key];
                 $dt['current_stock'] = $this->input->post('qty')[$key];
                 $dt['no_batch']     = $this->input->post('no_batch')[$key];
-                $dt['nie']          = $this->input->post('nie')[$key];
-                $dt['fisik']        = $this->input->post('fisik')[$key];
-                //$dt['nie']          = "-";
-                //$dt['fisik']        = 1;
                 checkEmptyForm($dt);
-                $dt['exp_date'] = $this->input->post('exp_date')[$key] == 00 - 00 - 0000 ? '0000-00-00' : date('Y-m-d', strtotime($this->input->post('exp_date')[$key]));
+                $dt['nie']          = $this->input->post('nie')[$key] ?? '';
+                $dt['fisik']        = $this->input->post('fisik')[$key] ?? '';
+                $rawExp         = $this->input->post('exp_date')[$key] ?? '';
+                $parsedExp      = Md_detail_barang::parseDateInput($rawExp);
+                $dt['exp_date'] = $parsedExp ?: '0000-00-00';
                 $rawMfg             = is_array($tgl_manufaktur_arr) && isset($tgl_manufaktur_arr[$key]) ? $tgl_manufaktur_arr[$key] : '';
                 $parsedMfg          = Md_detail_barang::parseDateInput($rawMfg);
                 $dt['tgl_manufaktur'] = $parsedMfg ?: null;

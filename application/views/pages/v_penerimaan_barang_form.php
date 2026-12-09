@@ -177,7 +177,7 @@
                                     </td>
                                     <td> <input type="hidden" value="<?= $row->no_batch ?>"> <?= $row->no_batch ?></td>
                                     <td> <?= htmlspecialchars($mfgDisp, ENT_QUOTES, 'UTF-8') ?></td>
-                                    <td> <input type="hidden" value="<?= $row->exp_date ?? NULL ?>"> <?= date('Y', strtotime($row->exp_date))<2000 ? '-' : date('d-m-Y', strtotime($row->exp_date)) ?></td>
+                                    <td> <input type="hidden" value="<?= htmlspecialchars((string)($row->exp_date ?? '0000-00-00'), ENT_QUOTES, 'UTF-8') ?>"> <?= ($expDisp = Md_detail_barang::formatDateDmy($row->exp_date ?? '')) !== '' ? $expDisp : '-' ?></td>
                                     <td class="text-center">
                                         <?php if ($fotoUrl !== '') { ?>
                                             <a href="<?= htmlspecialchars($fotoUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer">
@@ -227,7 +227,7 @@
                                             </td>
                                             <td> <input type="hidden" name="no_batch[]" value="<?= $row->no_batch ?>"> <?= $row->no_batch ?></td>
                                             <td> <input type="hidden" name="tgl_manufaktur[]" value="<?= htmlspecialchars($mfgVal, ENT_QUOTES, 'UTF-8') ?>"> <?= htmlspecialchars($mfgDisp, ENT_QUOTES, 'UTF-8') ?></td>
-                                            <td> <input type="hidden" name="exp_date[]" value="<?= $row->exp_date ?? NULL ?>"> <?= $row->exp_date == '0000-00-00' ? '-' : date('d-m-Y', strtotime($row->exp_date)) ?></td>
+                                            <td> <input type="hidden" name="exp_date[]" value="<?= htmlspecialchars(Md_detail_barang::parseDateInput($row->exp_date ?? '') ?: '0000-00-00', ENT_QUOTES, 'UTF-8') ?>"> <?= ($expDisp = Md_detail_barang::formatDateDmy($row->exp_date ?? '')) !== '' ? $expDisp : '-' ?></td>
                                             <td class="text-center">
                                                 <input type="hidden" name="foto_produk[]" value="<?= htmlspecialchars($fotoPath, ENT_QUOTES, 'UTF-8') ?>">
                                                 <?php if ($fotoUrl !== '') { ?>
@@ -277,7 +277,7 @@
                                     </td>
                                     <td> <input type="hidden" name="no_batch[]" value="<?= $row->no_batch ?>"> <?= $row->no_batch ?></td>
                                     <td> <input type="hidden" name="tgl_manufaktur[]" value="<?= htmlspecialchars($mfgVal, ENT_QUOTES, 'UTF-8') ?>"> <?= htmlspecialchars($mfgDisp, ENT_QUOTES, 'UTF-8') ?></td>
-                                    <td> <input type="hidden" name="exp_date[]" value="<?= $row->exp_date ?>"> <?= $row->exp_date == '0000-00-00' ? '-' : date('d-m-Y', strtotime($row->exp_date)) ?></td>
+                                    <td> <input type="hidden" name="exp_date[]" value="<?= htmlspecialchars(Md_detail_barang::parseDateInput($row->exp_date ?? '') ?: '0000-00-00', ENT_QUOTES, 'UTF-8') ?>"> <?= ($expDisp = Md_detail_barang::formatDateDmy($row->exp_date ?? '')) !== '' ? $expDisp : '-' ?></td>
                                     <td class="text-center">
                                         <input type="hidden" name="foto_produk[]" value="<?= htmlspecialchars($fotoPath, ENT_QUOTES, 'UTF-8') ?>">
                                         <?php if ($fotoUrl !== '') { ?>
@@ -357,12 +357,16 @@
                     <label class="col-form-label">Tanggal Manufaktur Produk</label>
                     <input type="date" class="form-control" name="tgl_manufaktur" id="tgl_manufaktur" value="">
                 </div>
-                <div class="form-group  mb-2 pt-1">
-                    <label class="col-form-label">Expired Date <span class="text-danger">*</span></label>
-                    <div class="input-group">
-                        <div class="input-group-prepend"><span class="input-group-text"><i class="fa fa-calendar"></i></span></div>
-                        <input type="text" data-plugin-datepicker data-plugin-options='{"orientation": "bottom", "format": "dd-mm-yyyy"}' class="form-control" name="exp_date[]" id="exp_date" value="" required data-plugin-datepicker>
+                <div class="form-group mb-2 pt-1">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <label class="col-form-label mb-0" for="exp_date">Expired Date</label>
+                        <div class="form-check mb-0">
+                            <input type="checkbox" class="form-check-input" id="no_exp_date" value="1">
+                            <label class="form-check-label small text-muted" for="no_exp_date">Tidak ada Exp (-)</label>
+                        </div>
                     </div>
+                    <input type="date" class="form-control mt-1" name="exp_date[]" id="exp_date" value="">
+                    <small class="form-text text-muted">Kosongkan atau centang "Tidak ada Exp (-)" jika barang tidak memiliki expired date.</small>
                 </div>
                 <div class="form-group mb-2 pt-1">
                     <label class="col-form-label">Foto Produk</label>
@@ -402,11 +406,11 @@
                     <input disabled class="form-control" type="text" id="nama_barang_edit" required>
                 </div>
                 <div class="form-group mb-2 pt-1">
-                    <label class=" col-form-label">NIE <span class="text-danger">*</span></label>
+                    <label class=" col-form-label">NIE</label>
                     <input class="form-control" type="text" name="nie" id="nie_edit">
                 </div>
                 <div class="form-group mb-2 pt-1">
-                    <label class=" col-form-label">Kondisi Fisik <span class="text-danger">*</span></label>
+                    <label class=" col-form-label">Kondisi Fisik</label>
                     <select class="form-control" name="fisik" id="fisik_edit">
                         <option value="">- Pilih Kondisi Fisik -</option>
                         <option value="1">Baik</option>
@@ -429,12 +433,16 @@
                     <label class="col-form-label">Tanggal Manufaktur Produk</label>
                     <input type="date" class="form-control" name="tgl_manufaktur" id="tgl_manufaktur_edit" value="">
                 </div>
-                <div class="form-group  mb-2 pt-1">
-                    <label class="col-form-label">Expired Date <span class="text-danger">*</span></label>
-                    <div class="input-group">
-                        <div class="input-group-prepend"><span class="input-group-text"><i class="fa fa-calendar"></i></span></div>
-                        <input type="text" data-plugin-datepicker data-plugin-options='{"orientation": "bottom", "format": "dd-mm-yyyy"}' class="form-control" name="exp_date" id="exp_date_edit" value="" required data-plugin-datepicker>
+                <div class="form-group mb-2 pt-1">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <label class="col-form-label mb-0" for="exp_date_edit">Expired Date</label>
+                        <div class="form-check mb-0">
+                            <input type="checkbox" class="form-check-input" name="no_exp_date" id="no_exp_date_edit" value="1">
+                            <label class="form-check-label small text-muted" for="no_exp_date_edit">Tidak ada Exp (-)</label>
+                        </div>
                     </div>
+                    <input type="date" class="form-control mt-1" name="exp_date" id="exp_date_edit" value="">
+                    <small class="form-text text-muted">Kosongkan atau centang "Tidak ada Exp (-)" jika barang tidak memiliki expired date.</small>
                 </div>
                 <div class="form-group mb-2 pt-1">
                     <label class="col-form-label">Foto Produk</label>
@@ -496,11 +504,31 @@
         });
 
 
+        function syncNoExpToggle(checkboxSelector, inputSelector) {
+            var checked = $(checkboxSelector).is(':checked');
+            if (checked) {
+                $(inputSelector).val('').prop('disabled', true);
+            } else {
+                $(inputSelector).prop('disabled', false);
+            }
+        }
+
+        $('#no_exp_date').on('change', function() {
+            syncNoExpToggle('#no_exp_date', '#exp_date');
+        });
+
+        $('#no_exp_date_edit').on('change', function() {
+            syncNoExpToggle('#no_exp_date_edit', '#exp_date_edit');
+        });
+
         $('#btn-pilih-barang-form').click(function() {
             if (!$('#id_pemasok').val() || !$('#tgl_masuk').val() || !$('#no_terima').val() || !$('#id_gudang').val() || !$('#keterangan').val()) {
                 alert('form tidak boleh kosong!!!')
             } else {
                 $('#main-modal .form-control').val(null)
+                $('#main-modal #id_barang').val(null).trigger('change')
+                $('#no_exp_date').prop('checked', false)
+                $('#exp_date').prop('disabled', false).val('')
                 $('#foto_produk').val('')
                 $('#hapus_foto_temp').prop('checked', false)
                 $('#foto_temp_preview_wrap, #hapus_foto_temp_wrap').hide()
@@ -526,9 +554,11 @@
         })
 
         $('.save-form').click(function() {
+            var noExp = $('#no_exp_date').is(':checked');
             var fd = new FormData();
             fd.append('id_barang', $('#id_barang').val() || '');
-            fd.append('exp_date', $('#exp_date').val() || '');
+            fd.append('no_exp_date', noExp ? '1' : '0');
+            fd.append('exp_date', noExp ? '' : ($('#exp_date').val() || ''));
             fd.append('tgl_manufaktur', $('#tgl_manufaktur').val() || '');
             fd.append('no_batch', $('#no_batch').val() || '');
             fd.append('qty', $('#qty').val() || '');
@@ -559,6 +589,8 @@
 
         $(document).on('click', '.btn-edit-temp', function() {
             $('#main-modal .form-control').val(null)
+            $('#no_exp_date').prop('checked', false)
+            $('#exp_date').prop('disabled', false).val('')
             $('#foto_produk').val('')
             $('#hapus_foto_temp').prop('checked', false)
             $('#foto_temp_preview_wrap, #hapus_foto_temp_wrap').hide()
@@ -573,13 +605,23 @@
                     csrf_token: token
                 },
                 success: function(data) {
+                    if (data[0].id_barang && data[0].nama_barang) {
+                        var opt = new Option(data[0].nama_barang, data[0].id_barang, true, true);
+                        $('#main-modal #id_barang').empty().append(opt).trigger('change');
+                    }
                     $('#main-modal #no_batch').val(data[0].no_batch)
                     $('#main-modal #qty').val(data[0].qty)
                     $('#main-modal #nie').val(data[0].nie)
                     $('#main-modal #fisik option[value="' + data[0].fisik + '"]').prop("selected", true).trigger('change')
                     $('#main-modal #kondisi_produk').val(data[0].kondisi_produk || '')
                     $('#main-modal #tgl_manufaktur').val(data[0].tgl_manufaktur || '')
-                    $('#main-modal #exp_date').val(data[0].exp_date)
+                    if (data[0].exp_date) {
+                        $('#no_exp_date').prop('checked', false)
+                        $('#main-modal #exp_date').prop('disabled', false).val(data[0].exp_date)
+                    } else {
+                        $('#no_exp_date').prop('checked', true)
+                        $('#main-modal #exp_date').val('').prop('disabled', true)
+                    }
                     $('#main-modal #id_detail_barang_temp').val(data[0].id_detail_barang_temp)
                     if (data[0].foto_produk_url) {
                         $('#foto_temp_preview').attr('src', data[0].foto_produk_url)
@@ -591,6 +633,8 @@
 
         $(document).on('click', '.btn-edit', function() {
             $('#edit-modal .form-control').val(null)
+            $('#no_exp_date_edit').prop('checked', false)
+            $('#exp_date_edit').prop('disabled', false).val('')
             $('#foto_produk_edit').val('')
             $('#hapus_foto_edit').prop('checked', false)
             $('#foto_edit_preview_wrap, #hapus_foto_edit_wrap').hide()
@@ -612,7 +656,13 @@
                     $('#edit-modal #fisik_edit option[value="' + data[0].fisik + '"]').prop("selected", true).trigger('change')
                     $('#edit-modal #kondisi_produk_edit').val(data[0].kondisi_produk || '')
                     $('#edit-modal #tgl_manufaktur_edit').val(data[0].tgl_manufaktur || '')
-                    $('#edit-modal #exp_date_edit').val(data[0].exp_date)
+                    if (data[0].exp_date) {
+                        $('#no_exp_date_edit').prop('checked', false)
+                        $('#edit-modal #exp_date_edit').prop('disabled', false).val(data[0].exp_date)
+                    } else {
+                        $('#no_exp_date_edit').prop('checked', true)
+                        $('#edit-modal #exp_date_edit').val('').prop('disabled', true)
+                    }
                     $('#edit-modal #id_detail_barang_edit').val(data[0].id_detail_barang)
                     if (data[0].foto_produk_url) {
                         $('#foto_edit_preview').attr('src', data[0].foto_produk_url)

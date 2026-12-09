@@ -266,7 +266,7 @@ class Md_detail_barang extends CI_Model
     public static function parseDateInput($raw)
     {
         $val = trim((string)$raw);
-        if ($val === '' || $val === '0000-00-00' || $val === '00-00-0000') {
+        if ($val === '' || $val === '-' || $val === '0000-00-00' || $val === '00-00-0000') {
             return null;
         }
         foreach (['Y-m-d', 'd-m-Y', 'd/m/Y', 'Y/m/d'] as $fmt) {

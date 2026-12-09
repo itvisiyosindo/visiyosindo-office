@@ -123,7 +123,7 @@ function checkEmptyForm($data, $exclude_list = array())
 			$empty++;
 	}
 	if ($empty)
-		ajaxReturnDie('error', 'Form dengan tanda (<span class="text-danger">*</span>) Tidak Boleh Kosong');
+		ajaxReturnDie('error', 'Form dengan tanda (*) Tidak Boleh Kosong');
 
 	return TRUE;
 }
