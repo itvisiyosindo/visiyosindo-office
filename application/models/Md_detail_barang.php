@@ -8,6 +8,7 @@ class Md_detail_barang extends CI_Model
     const FOTO_MAX_BYTES  = 5242880; // 5 MB
 
     private static $schemaChecked = false;
+    private static $columnsReady  = false;
 
     function __construct()
     {
@@ -21,35 +22,75 @@ class Md_detail_barang extends CI_Model
     public function ensureStockInfoColumns()
     {
         if (self::$schemaChecked) {
-            return;
-        }
-        self::$schemaChecked = true;
-
-        if (!isset($this->db) || !$this->db) {
-            return;
-        }
-        if (empty($this->db->conn_id)) {
-            $this->db->initialize();
+            return self::$columnsReady;
         }
 
-        $origDebug = $this->db->db_debug;
-        $this->db->db_debug = FALSE;
+        // Hindari isset($this->db) karena CI_Model mengakses db lewat __get() tanpa __isset()
+        $db = $this->db;
+        if (!$db && $this->load) {
+            $this->load->database();
+            $db = $this->db;
+        }
+        if (!$db) {
+            return false;
+        }
+        if (empty($db->conn_id) && method_exists($db, 'initialize')) {
+            $db->initialize();
+        }
+
+        $origDebug = $db->db_debug;
+        $db->db_debug = FALSE;
 
         $columns = [
             'tgl_manufaktur' => 'DATE DEFAULT NULL',
             'kondisi_produk' => 'TEXT DEFAULT NULL',
             'foto_produk'    => 'VARCHAR(255) DEFAULT NULL',
         ];
+
+        $allPresent  = true;
+        $relaxedMode = false;
+        $origMode    = null;
+
         foreach (['detail_barang', 'detail_barang_temp'] as $table) {
+            $tblChk = @$db->query("SHOW TABLES LIKE " . $db->escape($table));
+            if (!$tblChk || $tblChk->num_rows() === 0) {
+                continue;
+            }
             foreach ($columns as $col => $def) {
-                $chk = @$this->db->query("SHOW COLUMNS FROM `{$table}` LIKE '{$col}'");
-                if ($chk && $chk->num_rows() === 0) {
-                    @$this->db->query("ALTER TABLE `{$table}` ADD COLUMN `{$col}` {$def}");
+                $chk = @$db->query("SHOW COLUMNS FROM `{$table}` LIKE " . $db->escape($col));
+                if ($chk && $chk->num_rows() > 0) {
+                    continue;
+                }
+                $ok = @$db->query("ALTER TABLE `{$table}` ADD COLUMN `{$col}` {$def}");
+                if (!$ok) {
+                    // Fallback jika data lama memiliki exp_date='0000-00-00' pada MySQL STRICT / NO_ZERO_DATE
+                    if (!$relaxedMode) {
+                        $modeQ = @$db->query("SELECT @@SESSION.sql_mode AS m");
+                        $modeRow = $modeQ ? $modeQ->row() : null;
+                        $origMode = $modeRow ? (string)$modeRow->m : null;
+                        @$db->query("SET SESSION sql_mode = ''");
+                        $relaxedMode = true;
+                    }
+                    $ok = @$db->query("ALTER TABLE `{$table}` ADD COLUMN `{$col}` {$def}");
+                }
+                if (!$ok) {
+                    $err = method_exists($db, 'error') ? $db->error() : [];
+                    log_message('error', "Md_detail_barang ensureStockInfoColumns ALTER {$table}.{$col} failed: " . ($err['message'] ?? 'unknown'));
+                    if ($table === 'detail_barang') {
+                        $allPresent = false;
+                    }
                 }
             }
         }
 
-        $this->db->db_debug = $origDebug;
+        if ($relaxedMode && $origMode !== null) {
+            @$db->query("SET SESSION sql_mode = " . $db->escape($origMode));
+        }
+
+        $db->db_debug = $origDebug;
+        self::$columnsReady  = $allPresent;
+        self::$schemaChecked = true;
+        return self::$columnsReady;
     }
 
     function add($data)

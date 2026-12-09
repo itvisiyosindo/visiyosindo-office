@@ -11,6 +11,13 @@ class Md_stock extends CI_Model
         if (empty($id_barang)) {
             return [];
         }
+
+        // Pastikan kolom tgl_manufaktur, kondisi_produk, foto_produk tersedia meski dipanggil di luar Stock controller
+        $CI = get_instance();
+        if (!isset($CI->md_detail_barang)) {
+            $CI->load->model('md_detail_barang');
+        }
+        $CI->md_detail_barang->ensureStockInfoColumns();
     
         return $this->db
             ->select('
