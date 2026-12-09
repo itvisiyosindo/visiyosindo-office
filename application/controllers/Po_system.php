@@ -3130,8 +3130,9 @@ class Po_system extends CI_Controller
         }
         $this->md_po_system->addLog($id_po, $po->status, $po->status, $logMsg, $myId, $nama_user);
 
-        // Kirim Notifikasi In-App Office (Lonceng Header) ke Tim Warehouse & Marketing pemilik PO (tanpa WA)
+        // Kirim Notifikasi In-App Office (Lonceng Header) & WA ke Tim Warehouse & Marketing pemilik PO
         $po_updated = $this->md_po_system->getPoById($id_po);
+        $items      = $this->md_po_system->getItemsByPoId($id_po);
         $namaCust   = !empty($po_updated->nama_customer) ? $po_updated->nama_customer : ($po_updated->master_nama_customer ?? '-');
         $noPoLabel  = $po_updated->no_po ?: $po_updated->kode_masuk;
 
@@ -3154,11 +3155,21 @@ class Po_system extends CI_Controller
             $this->md_po_system->sendInAppNotif($mktIds, $id_po, $id_encrypted, $notifMktMsg, $myId);
         }
 
+        // Kirim Notifikasi WA ke Grup Gudang, Grup Marketing/Visilab, dan Personal Marketing pemilik PO
+        waPoReleaseWarehouse([
+            'po'        => $po_updated,
+            'items'     => $items,
+            'action_by' => $nama_user,
+            'catatan'   => $catatan,
+            'is_update' => $alreadyReleased,
+            'link'      => base_url('po_system/detail/' . $id_encrypted),
+        ]);
+
         $this->session->set_flashdata(
             'success',
             $alreadyReleased
-                ? 'Catatan & Notice Release PO ke Warehouse berhasil diperbarui di Office!'
-                : 'Notice Release PO dari CRO ke Warehouse berhasil dikirim via Notifikasi Office!'
+                ? 'Catatan & Notice Release PO ke Warehouse berhasil diperbarui dan dikirim ulang (Office & WA)!'
+                : 'Notice Release PO dari CRO ke Warehouse berhasil dikirim via Notifikasi Office & WA!'
         );
         redirect('po_system/detail/' . $id_encrypted);
     }
