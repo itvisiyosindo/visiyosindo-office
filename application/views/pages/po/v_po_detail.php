@@ -14,6 +14,14 @@
                 $can_stage4 = isset($can_stage4) ? $can_stage4 : ($is_visilab_flow ? !empty($can_mgr_visilab) : !empty($can_gm));
                 $finalApproverLabel = $is_visilab_flow ? 'Manager Visilab (Bu Mega)' : 'General Manager (GM)';
                 $finalApproverShort = $is_visilab_flow ? 'Bu Mega (Visilab)' : 'GM';
+                $fmtRp = function($val) {
+                    if ($val === null || $val === '') return 'Rp 0';
+                    $num = (float)$val;
+                    if (abs($num - round($num)) > 0.0001) {
+                        return 'Rp ' . rtrim(rtrim(number_format($num, 2, ',', '.'), '0'), ',');
+                    }
+                    return 'Rp ' . number_format($num, 0, ',', '.');
+                };
             ?>
             <li><a href="<?= base_url($home_dash) ?>"><i class="fas fa-home"></i></a></li>
             <li><a href="<?= base_url('po_system') ?>">Daftar PO Masuk</a></li>
@@ -831,16 +839,6 @@
                 <?php endif; ?>
             </div>
             <div class="card-body p-0">
-                <?php
-                $fmtRp = function($val) {
-                    if ($val === null || $val === '') return 'Rp 0';
-                    $num = (float)$val;
-                    if (abs($num - round($num)) > 0.0001) {
-                        return 'Rp ' . rtrim(rtrim(number_format($num, 2, ',', '.'), '0'), ',');
-                    }
-                    return 'Rp ' . number_format($num, 0, ',', '.');
-                };
-                ?>
                 <div class="table-responsive">
                     <table class="table table-items mb-0">
                         <thead>
