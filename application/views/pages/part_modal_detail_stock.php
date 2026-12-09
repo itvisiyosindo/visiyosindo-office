@@ -196,12 +196,16 @@
 
 <script>
     document.addEventListener('DOMContentLoaded', function() {
+        // Pindahkan modal ke body agar tidak terjebak stacking context / z-index theme
+        $('#modal-detail-stok-gudang, #modal-edit-detail-stok-gudang').appendTo('body');
+
         var currentContext = {
             id_barang: '',
             id_gudang: '',
             nama_barang: '',
             nama_gudang: '',
-            reloadPageOnSave: false
+            reloadPageOnSave: false,
+            reopenDetailOnEditClose: false
         };
         var cachedDetailItems = {};
 
@@ -424,17 +428,27 @@
             );
         });
 
-        // Klik tombol Edit di dalam modal detail stok
+        // Klik tombol Edit di dalam modal detail stok: tutup dulu modal detail agar tidak bertumpuk
         $(document).on('click', '.btn-open-edit-detail-stok', function() {
             var id = $(this).attr('data-id');
             var item = cachedDetailItems[id];
             if (!item) return;
-            openEditModal(item, currentContext.nama_barang, currentContext.nama_gudang, false);
+            currentContext.reopenDetailOnEditClose = true;
+            var $detailModal = $('#modal-detail-stok-gudang');
+            if ($detailModal.hasClass('show')) {
+                $detailModal.one('hidden.bs.modal', function() {
+                    openEditModal(item, currentContext.nama_barang, currentContext.nama_gudang, false);
+                });
+                $detailModal.modal('hide');
+            } else {
+                openEditModal(item, currentContext.nama_barang, currentContext.nama_gudang, false);
+            }
         });
 
         // Klik tombol Edit langsung dari halaman Stock Barang (stock/v_stock)
         $(document).on('click', '.btn-edit-detail-stok-inline', function() {
             var $btn = $(this);
+            currentContext.reopenDetailOnEditClose = false;
             var links = [];
             try {
                 links = JSON.parse($btn.attr('data-foto-links') || '[]');
@@ -480,6 +494,7 @@
                         return;
                     }
 
+                    currentContext.reopenDetailOnEditClose = false;
                     $('#modal-edit-detail-stok-gudang').modal('hide');
                     Swal.fire({
                         title: 'Berhasil!',
@@ -516,10 +531,11 @@
             });
         });
 
-        // Jaga scroll parent modal saat modal edit ditutup di Bootstrap 4
+        // Jika modal edit ditutup lewat Batal / X, buka kembali modal detail stok
         $('#modal-edit-detail-stok-gudang').on('hidden.bs.modal', function() {
-            if ($('.modal.show').length > 0) {
-                $('body').addClass('modal-open');
+            if (currentContext.reopenDetailOnEditClose) {
+                currentContext.reopenDetailOnEditClose = false;
+                $('#modal-detail-stok-gudang').modal('show');
             }
         });
     });
