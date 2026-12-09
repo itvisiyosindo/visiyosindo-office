@@ -64,12 +64,12 @@ class Md_omset_marketing extends CI_Model
             $defaults = [
                 ['pengguna_id' => 105, 'type_marketing' => 'Personal Marketing', 'kantor_unit' => 'Kantor Pusat', 'catatan' => 'Sales Manager'],
                 ['pengguna_id' => 745, 'type_marketing' => 'Personal Marketing', 'kantor_unit' => 'Kantor Pusat', 'catatan' => 'Medical Representative'],
-                ['pengguna_id' => 747, 'type_marketing' => 'After Sales',        'kantor_unit' => 'Kantor Pusat', 'catatan' => 'After Sales Service'],
-                ['pengguna_id' => 54,  'type_marketing' => 'Kantor / CRO',       'kantor_unit' => 'Kantor Pusat', 'catatan' => 'Kantor Pusat [Bob Ariyos, CRO, Buldani & Yolanda]'],
-                ['pengguna_id' => 33,  'type_marketing' => 'Kantor / CRO',       'kantor_unit' => 'Kantor Pusat', 'catatan' => 'Kantor Pusat [Bob Ariyos, CRO, Buldani & Yolanda]'],
-                ['pengguna_id' => 77,  'type_marketing' => 'Kantor / CRO',       'kantor_unit' => 'Kantor Pusat', 'catatan' => 'Kantor Pusat [Bob Ariyos, CRO, Buldani & Yolanda]'],
-                ['pengguna_id' => 725, 'type_marketing' => 'Kantor / CRO',       'kantor_unit' => 'Kantor Pusat', 'catatan' => 'Kantor Pusat [Bob Ariyos, CRO, Buldani & Yolanda]'],
-                ['pengguna_id' => 754, 'type_marketing' => 'Visilab',            'kantor_unit' => 'Visilab',      'catatan' => 'VISILAB'],
+                ['pengguna_id' => 747, 'type_marketing' => 'Digital Marketing',  'kantor_unit' => 'Kantor Pusat', 'catatan' => 'Digital Marketing / After Sales'],
+                ['pengguna_id' => 54,  'type_marketing' => 'Leader',             'kantor_unit' => 'Kantor Pusat', 'catatan' => 'Director'],
+                ['pengguna_id' => 33,  'type_marketing' => 'Leader',             'kantor_unit' => 'Kantor Pusat', 'catatan' => 'General Manager'],
+                ['pengguna_id' => 77,  'type_marketing' => 'Leader',             'kantor_unit' => 'Cabang / Regional', 'catatan' => 'Head of Riau Regional'],
+                ['pengguna_id' => 725, 'type_marketing' => 'Kantor / CRO',       'kantor_unit' => 'CRO',          'catatan' => 'Customer Relationship Officer'],
+                ['pengguna_id' => 754, 'type_marketing' => 'Visilab',            'kantor_unit' => 'Visilab',      'catatan' => 'Marketing Visilab'],
             ];
             foreach ($defaults as $d) {
                 @$this->db->query(
@@ -121,8 +121,7 @@ class Md_omset_marketing extends CI_Model
         foreach ($users as $u) {
             $uid = (int) $u->pengguna_id;
             $resolved = $this->resolveTypeAndUnit($uid, $u->jabatan, (int) $u->id_divisi, $map);
-            $norm = $this->normalizeMarketingGroup($uid, $u->nama);
-            $displayName = ($uid === 54 || $uid === 747 || $uid === 754) ? $norm['nama'] : $u->nama;
+            $displayName = $u->nama;
             $list[] = [
                 'pengguna_id'    => $uid,
                 'nama'           => $displayName,
@@ -296,20 +295,11 @@ class Md_omset_marketing extends CI_Model
     }
 
     /**
-     * Canonical marketing group naming, aligned with Md_marketing_target.
+     * Keep every marketing person separate (per-person breakdown).
      */
     public function normalizeMarketingGroup($penggunaId, $nama = '')
     {
         $id = (int) $penggunaId;
-        if (in_array($id, [33, 54, 72, 77, 725], true)) {
-            return ['id' => 54, 'nama' => 'Kantor Pusat [Bob Ariyos, CRO, Buldani & Yolanda]'];
-        }
-        if ($id === 747) {
-            return ['id' => 747, 'nama' => 'After Sales Service'];
-        }
-        if ($id === 754) {
-            return ['id' => 754, 'nama' => 'VISILAB'];
-        }
         return ['id' => $id, 'nama' => trim((string) $nama) ?: 'Tanpa Sales'];
     }
 
