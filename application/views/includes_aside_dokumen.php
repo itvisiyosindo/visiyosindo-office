@@ -33,7 +33,6 @@
 									sessPenggunaId() == "15" ||
 									sessPenggunaId() == "736" ||
 									sessPenggunaId() == "754" ||
-									sessPenggunaId() == "751" ||
 									sessPenggunaId() == "757" ||
 									sessPenggunaId() == "765" ||
 									sessPenggunaId() == '770'
@@ -173,7 +172,6 @@
 						sessPenggunaId() == "33" ||
 						sessPenggunaId() == "69" ||
 						sessPenggunaId() == "744" ||
-						sessPenggunaId() == "751" ||
 						sessPenggunaId() == "75" ||
 						sessPenggunaId() == "757" ||
 						sessPenggunaId() == "760" ||

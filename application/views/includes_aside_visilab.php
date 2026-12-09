@@ -23,7 +23,7 @@
 									<option value="<?= base_url('dashboard_marketing') ?>" selected>Marketing</option>
 								<?php } ?>
 								<option value="<?= base_url('dashboard_marketing') ?>">Marketing</option>
-								<?php if (isAdmin() || isHrd() || isCRO() || isGa() || sessPenggunaId() == '54' || sessPenggunaId() == '75' || sessPenggunaId() == '15' || sessPenggunaId() == '736' || sessPenggunaId() == '754' || sessPenggunaId() == '751' || sessPenggunaId() == '757' || sessPenggunaId() == '765' || sessPenggunaId() == '770' || sessPenggunaId() == '780' || isYuliannisa()) { ?>
+								<?php if (isAdmin() || isHrd() || isCRO() || isGa() || sessPenggunaId() == '54' || sessPenggunaId() == '75' || sessPenggunaId() == '15' || sessPenggunaId() == '736' || sessPenggunaId() == '754' || sessPenggunaId() == '757' || sessPenggunaId() == '765' || sessPenggunaId() == '770' || sessPenggunaId() == '780' || isYuliannisa()) { ?>
 									<option value="<?= base_url('dashboard_visilab') ?>" selected>Visilab</option>
 								<?php } ?>
 							

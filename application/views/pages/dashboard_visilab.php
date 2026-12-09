@@ -334,7 +334,7 @@
 					<span class="badge" style="background: #f0fdf4; color: #15803d; border: 1px solid #bbf7d0; font-size: 11.5px; padding: 5px 10px;">
 						<i class="fas fa-info-circle mr-1"></i> Klik jadwal untuk melihat detail lokasi & teknisi
 					</span>
-					<?php if (isAdmin() || isYuliannisa() || in_array((string) sessPenggunaId(), ['54', '84', '75', '15', '736', '754', '751', '25', '757', '765', '770', '780'], true)): ?>
+					<?php if (isAdmin() || isYuliannisa() || in_array((string) sessPenggunaId(), ['54', '84', '75', '15', '736', '754', '25', '757', '765', '770', '780'], true)): ?>
 						<a href="<?= base_url('visilab_jadwal') ?>" class="btn btn-sm btn-primary" style="border-radius: 6px; font-weight: 600;">
 							<i class="fas fa-plus mr-1"></i> Tambah Jadwal
 						</a>

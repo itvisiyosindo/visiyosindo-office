@@ -251,7 +251,7 @@
                                         $ttd4 = $img_path . "ttd_not.png";
                                     }
                                     if ($data_po[0]->ttd_gm == '1') {
-                                        $ttdgm = $img_path . "ttd_751.png"; // TTD Intan Kurnia (Pengguna ID 751)
+                                        $ttdgm = $img_path . "ttd_780.png"; // TTD Yasinta Sekar Avita Hernawan (Pengguna ID 780)
                                     } else if ($data_po[0]->ttd_gm == '2') {
                                         $ttdgm = $img_path . "ttd_not.png";
                                     }
@@ -274,7 +274,7 @@
                                         </hr>
                                     </td>
                                     <td style="text-align:center; "></td>
-                                    <td style="text-align:center; ">Intan Kurnia
+                                    <td style="text-align:center; ">Yasinta Sekar Avita Hernawan
                                         <hr>
                                         </hr>
                                     </td>

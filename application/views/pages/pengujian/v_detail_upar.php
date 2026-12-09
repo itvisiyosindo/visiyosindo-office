@@ -64,7 +64,7 @@
         </div>
 		<?php
 		    $ttd = "ttd_1";
-				if((sessPenggunaId() == '751')){
+				if((sessPenggunaId() == '780')){
 					$ttd = 'ttd_1';
 				}else if((sessPenggunaId() == '75')){
 					$ttd = 'ttd_2';
@@ -240,7 +240,7 @@
 							$ttd4 		= $img_path."ttd_notyet2.png";
 							
 							if($data_upar[0]->ttd_1 == '1'){
-								$ttd1 = $img_path."ttd_751.png";
+								$ttd1 = $img_path."ttd_780.png";
 							}else if($data_upar[0]->ttd_1 == '2'){
 								$ttd1 = $img_path."ttd_not.png";
 							}
@@ -273,7 +273,7 @@
 					<tr>
 						<td style="text-align:center; "><?= $data_upar[0]->pengaju ?><hr></hr></td>
 						<td style="text-align:center; "></td>
-						<td style="text-align:center; ">Intan Kurnia<hr></hr></td>
+						<td style="text-align:center; ">Yasinta Sekar Avita Hernawan<hr></hr></td>
 						<td style="text-align:center; "></td>
 						<td style="text-align:center; ">Mega Ratu<hr></hr></td>
 						<td style="text-align:center; "></td>
@@ -298,7 +298,7 @@
 			<?= form_close(); ?>
 			<br><br>
 		<div width="100%">
-            <?php if (sessPenggunaId() == '1' || sessPenggunaId() == '751' || sessPenggunaId() == '75' || sessPenggunaId() == '107' || sessPenggunaId() == '23') { ?>
+            <?php if (sessPenggunaId() == '1' || sessPenggunaId() == '780' || sessPenggunaId() == '75' || sessPenggunaId() == '107' || sessPenggunaId() == '23') { ?>
 				<button type="button" class="btn btn-success float-right btn-approval" style="margin-left:12px; margin-top:12px;" id-Meet="<?=encrypt($data_upar[0]->idGc)?>"> <i class="fas fa-check"></i> Setujui </button>
 				<button type="button" class="btn btn-secondary float-right btn-denial" style="margin-left:12px; margin-top:12px;" id-Meet="<?=encrypt($data_upar[0]->idGc)?>"> <i class="fas fa-times"></i> Tolak </button>				
             <?php } ?>

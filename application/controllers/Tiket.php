@@ -1586,7 +1586,7 @@ class Tiket extends CI_Controller
                 $th[] = date('d-m-Y', strtotime($row->waktu_mulai)); // Tanggal Berangkat
                 $isBelumDispatch = ((int)$row->status_tiket === 1)
                     && empty($dispatchedMap[(int)$row->id_tiket])
-                    && in_array((int)$row->id_penerima, array(770, 755, 751), true);
+                    && in_array((int)$row->id_penerima, array(770, 755, 751, 780), true);
                 $th[] = $isBelumDispatch
                     ? '<span class="badge badge-secondary">Belum Di-dispatch</span>'
                     : $row->nama_penerima; // Teknisi

@@ -23,7 +23,7 @@
 								<?php if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || isGa() || sessPenggunaId() == '75' || sessPenggunaId() == '755' || sessPenggunaId() == '754' || sessPenggunaId() == '64' || sessPenggunaId() == '777' || sessPenggunaId() == '747') { ?>
 									<option value="<?= base_url('dashboard_marketing') ?>">Marketing</option>
 								<?php } ?>
-								<?php if (isAdmin() || isHrd() || isCRO() || isGa() || sessPenggunaId() == '54' || sessPenggunaId() == '84' || sessPenggunaId() == '75' || sessPenggunaId() == '15' || sessPenggunaId() == '736' || sessPenggunaId() == '754' || sessPenggunaId() == '751' || sessPenggunaId() == '25' || sessPenggunaId() == '765' || sessPenggunaId() == '755' || sessPenggunaId() == '770' || sessPenggunaId() == '777' || sessPenggunaId() == '780' || isYuliannisa()) { ?>
+								<?php if (isAdmin() || isHrd() || isCRO() || isGa() || sessPenggunaId() == '54' || sessPenggunaId() == '84' || sessPenggunaId() == '75' || sessPenggunaId() == '15' || sessPenggunaId() == '736' || sessPenggunaId() == '754' || sessPenggunaId() == '25' || sessPenggunaId() == '765' || sessPenggunaId() == '755' || sessPenggunaId() == '770' || sessPenggunaId() == '777' || sessPenggunaId() == '780' || isYuliannisa()) { ?>
 									<option value="<?= base_url('dashboard_visilab') ?>">Visilab</option>
 								<?php } ?>
 
@@ -574,7 +574,7 @@
 											</a>
 										</li>
 									<?php } ?>
-									<?php if (sessPenggunaId() == '1' || sessPenggunaId() == '7' || sessPenggunaId() == '8' || sessPenggunaId() == '11' || sessPenggunaId() == '14' || sessPenggunaId() == '15' || sessPenggunaId() == '19' || sessPenggunaId() == '69' || sessPenggunaId() == '744' || sessPenggunaId() == '23' || sessPenggunaId() == '29' || sessPenggunaId() == '33' || sessPenggunaId() == '37' || sessPenggunaId() == '46' || sessPenggunaId() == '47' || sessPenggunaId() == '53' || sessPenggunaId() == '54' || sessPenggunaId() == '61' || sessPenggunaId() == '64' || sessPenggunaId() == '66' || sessPenggunaId() == '71' || sessPenggunaId() == '73' || sessPenggunaId() == '75' || sessPenggunaId() == '82' || sessPenggunaId() == '85' || sessPenggunaId() == '87' || sessPenggunaId() == '91' || sessPenggunaId() == '92' || sessPenggunaId() == '94' || sessPenggunaId() == '96' || sessPenggunaId() == '98' || sessPenggunaId() == '101' || sessPenggunaId() == '104' || sessPenggunaId() == '106' || sessPenggunaId() == '754' || sessPenggunaId() == '102' || sessPenggunaId() == '721' || sessPenggunaId() == '736' || sessPenggunaId() == '737' || sessPenggunaId() == '749' || sessPenggunaId() == '751' || sessPenggunaId() == '763' || sessPenggunaId() == '769' || sessPenggunaId() == '766' || sessPenggunaId() == '770' || sessPenggunaId() == '771' || sessPenggunaId() == '777' || sessPenggunaId() == '780') { ?>
+									<?php if (sessPenggunaId() == '1' || sessPenggunaId() == '7' || sessPenggunaId() == '8' || sessPenggunaId() == '11' || sessPenggunaId() == '14' || sessPenggunaId() == '15' || sessPenggunaId() == '19' || sessPenggunaId() == '69' || sessPenggunaId() == '744' || sessPenggunaId() == '23' || sessPenggunaId() == '29' || sessPenggunaId() == '33' || sessPenggunaId() == '37' || sessPenggunaId() == '46' || sessPenggunaId() == '47' || sessPenggunaId() == '53' || sessPenggunaId() == '54' || sessPenggunaId() == '61' || sessPenggunaId() == '64' || sessPenggunaId() == '66' || sessPenggunaId() == '71' || sessPenggunaId() == '73' || sessPenggunaId() == '75' || sessPenggunaId() == '82' || sessPenggunaId() == '85' || sessPenggunaId() == '87' || sessPenggunaId() == '91' || sessPenggunaId() == '92' || sessPenggunaId() == '94' || sessPenggunaId() == '96' || sessPenggunaId() == '98' || sessPenggunaId() == '101' || sessPenggunaId() == '104' || sessPenggunaId() == '106' || sessPenggunaId() == '754' || sessPenggunaId() == '102' || sessPenggunaId() == '721' || sessPenggunaId() == '736' || sessPenggunaId() == '737' || sessPenggunaId() == '749' || sessPenggunaId() == '763' || sessPenggunaId() == '769' || sessPenggunaId() == '766' || sessPenggunaId() == '770' || sessPenggunaId() == '771' || sessPenggunaId() == '777' || sessPenggunaId() == '780') { ?>
 										<li class="<?= $page_name == 'surat/v_pengajuan_pd_karyawan'  ? 'nav-active' : '' ?>">
 											<a class="nav-link" href=" <?= base_url('surat/show/my_surat/pd_karyawan') ?> ">
 												Permintaan Dinas Karyawan
@@ -716,7 +716,7 @@
 							</li>
 
 
-							<?php if (isAdmin() || isKaryawan() || sessPenggunaId() == '1' || sessPenggunaId() == '72' || sessPenggunaId() == '15' || sessPenggunaId() == '74' || sessPenggunaId() == '54' || sessPenggunaId() == '85' || sessPenggunaId() == '110' || sessPenggunaId() == '107' || sessPenggunaId() == '754' || sessPenggunaId() == '755' || sessPenggunaId() == '751' || sessPenggunaId() == '777') { ?>
+							<?php if (isAdmin() || isKaryawan() || sessPenggunaId() == '1' || sessPenggunaId() == '72' || sessPenggunaId() == '15' || sessPenggunaId() == '74' || sessPenggunaId() == '54' || sessPenggunaId() == '85' || sessPenggunaId() == '110' || sessPenggunaId() == '107' || sessPenggunaId() == '754' || sessPenggunaId() == '755' || sessPenggunaId() == '780' || sessPenggunaId() == '777') { ?>
 								<li class="<?= $page_name == 'tiket/v_tiket' ? 'nav-active' : '' ?>">
 									<a class="nav-link" href="<?= base_url('tiket') ?>">
 										Ticketing
@@ -812,7 +812,7 @@
 					</li>
 
 					<!-- Menu Preventif Maintenance -->
-					<?php if (isAdmin() || isKaryawan() || sessPenggunaId() == '72' || sessPenggunaId() == '74' || sessPenggunaId() == '1' || sessPenggunaId() == '75' || sessPenggunaId() == '84' || sessPenggunaId() == '15' || sessPenggunaId() == '754' || sessPenggunaId() == '755' || sessPenggunaId() == '751') {
+					<?php if (isAdmin() || isKaryawan() || sessPenggunaId() == '72' || sessPenggunaId() == '74' || sessPenggunaId() == '1' || sessPenggunaId() == '75' || sessPenggunaId() == '84' || sessPenggunaId() == '15' || sessPenggunaId() == '754' || sessPenggunaId() == '755' || sessPenggunaId() == '780') {
 						$canManagePM = isAdmin() || isCRO() || isGa() || sessPenggunaId() == '755';
 					?>
 						<li class="nav-parent <?= $this->uri->segment(1) == 'preventif-maintenance' ? 'nav-active nav-expanded' : ''; ?>">

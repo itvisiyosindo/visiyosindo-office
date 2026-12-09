@@ -263,7 +263,7 @@
                                     $ttd4         = $img_path . "ttd_notyet2.png";
 
                                     if ($data_ukes[0]->ttd_1 == '1') {
-                                        $ttd1 = $img_path . "ttd_757.png";
+                                        $ttd1 = $img_path . "ttd_780.png";
                                     } else if ($data_ukes[0]->ttd_1 == '2') {
                                         $ttd1 = $img_path . "ttd_not.png";
                                     }
@@ -299,7 +299,7 @@
                                         </hr>
                                     </td>
                                     <td style="text-align:center; "></td>
-                                    <td style="text-align:center; ">Mohammad Fisal Rabin
+                                    <td style="text-align:center; ">Yasinta Sekar Avita Hernawan
                                         <hr>
                                         </hr>
                                     </td>
@@ -322,7 +322,7 @@
                                 <tr>
                                     <td style="text-align:center; vertical-align:top;"><i><?= $data_ukes[0]->jabatan_visilab ?></i></td>
                                     <td style="text-align:center; "></td>
-                                    <td style="text-align:center; vertical-align:top;"><i>Staff Teknis</i></td>
+                                    <td style="text-align:center; vertical-align:top;"><i>Staff Mutu</i></td>
                                     <td style="text-align:center; "></td>
                                     <td style="text-align:center; vertical-align:top;"><i>Manager Puncak</i></td>
                                     <td style="text-align:center; "></td>

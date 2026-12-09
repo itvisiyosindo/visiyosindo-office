@@ -239,10 +239,10 @@ class Pengujian extends CI_Controller
 
             //send notif wa 
             $dataWa = [
-                'idPenerima1' 	=> 751,
+                'idPenerima1' 	=> 780,
                 'idPenerima2' 	=> '',
                 'namaSurat' 	  => 'Permintaan Uji Paparan',
-                'penerima' 	    => '_Intan Kurnia_',
+                'penerima' 	    => '_Yasinta Sekar Avita Hernawan_',
                 'perihal' 	    => $namaPelanggan,
                 'kode' 	        => $kodeFpp
             ];
@@ -386,7 +386,7 @@ class Pengujian extends CI_Controller
                             'namaSurat' 	  => $surat,
                             'urlNotif' 	    => $urlNotif,
                             'penerima' 	    => '_Mega Ratu_',
-                            'ttd_sebelum1' 	=> 'Intan Kurnia',
+                            'ttd_sebelum1' 	=> 'Yasinta Sekar Avita Hernawan',
                             'ttd_sebelum2' 	=> '',
                             'ttd_sebelum3' 	=> ''
                         ];
@@ -424,7 +424,7 @@ class Pengujian extends CI_Controller
                             'namaSurat' 	  => $surat,
                             'urlNotif' 	    => $urlNotif,
                             'penerima' 	    => '_Dirangga Madali_',
-                            'ttd_sebelum1' 	=> ($idPengujian == 1) ? '' : 'Intan Kurnia',
+                            'ttd_sebelum1' 	=> ($idPengujian == 1) ? '' : 'Yasinta Sekar Avita Hernawan',
                             'ttd_sebelum2' 	=> 'Mega Ratu',
                             'ttd_sebelum3' 	=> ''
                         ];
@@ -463,7 +463,7 @@ class Pengujian extends CI_Controller
                             'namaSurat' 	  => $surat,
                             'urlNotif' 	    => $urlNotif,
                             'penerima' 	    => '_Meilina Safitri_',
-                            'ttd_sebelum1' 	=> ($idPengujian == 1) ? '' : 'Intan Kurnia',
+                            'ttd_sebelum1' 	=> ($idPengujian == 1) ? '' : 'Yasinta Sekar Avita Hernawan',
                             'ttd_sebelum2' 	=> 'Mega Ratu',
                             'ttd_sebelum3' 	=> 'Dirangga Madali'
                         ];
@@ -499,7 +499,7 @@ class Pengujian extends CI_Controller
                             'idPenerima2' 	=> '',
                             'namaSurat' 	  => $surat,
                             'penerima' 	    => '',
-                            'ttd_sebelum1' 	=> ($idPengujian == 1) ? '' : 'Intan Kurnia',
+                            'ttd_sebelum1' 	=> ($idPengujian == 1) ? '' : 'Yasinta Sekar Avita Hernawan',
                             'ttd_sebelum2' 	=> 'Mega Ratu',
                             'ttd_sebelum3' 	=> 'Dirangga Madali',
                             'ttd_sebelum4' 	=> 'Meilina Safitri'
@@ -517,7 +517,7 @@ class Pengujian extends CI_Controller
                       'idPenerima2' 	=> '',
                       'namaSurat' 	  => $surat,
                       'penerima' 	    => '',
-                            'ttd_sebelum1' 	=> ($idPengujian == 1) ? '' : 'Intan Kurnia',
+                            'ttd_sebelum1' 	=> ($idPengujian == 1) ? '' : 'Yasinta Sekar Avita Hernawan',
                             'ttd_sebelum2' 	=> 'Mega Ratu',
                             'ttd_sebelum3' 	=> 'Dirangga Madali',
                             'ttd_sebelum4' 	=> 'Meilina Safitri'
@@ -561,8 +561,8 @@ class Pengujian extends CI_Controller
                     $dataWa = [
                         'namaSurat'     => $surat,
                               'id' 	    => $id,
-                        'idPenolak'     => 751,
-                        'namaPenolak' 	=> '*Intan Kurnia*'
+                        'idPenolak'     => 780,
+                        'namaPenolak' 	=> '*Yasinta Sekar Avita Hernawan*'
                           ];
                           $this->notifWaRejectPb($dataWa);
                 /** LOG */

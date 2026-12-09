@@ -11,7 +11,7 @@
 	<div class="col">
 		<div class="">
 			<?php // shortcut: cek pakai sessNama() karena DB produksi tidak bisa diakses dari lokal, ganti ke sessPenggunaId() jika pengguna_id sudah dipastikan ?>
-			<?php if (isEksetkutif() || isKepalaDivisi() || isAdminDivisi() || sessPenggunaId() == 72 || sessPenggunaId() == 85 || sessPenggunaId() == 755 || sessPenggunaId() == 751 || stripos((string)sessNama(), 'yuliannisa') !== false) { ?>
+			<?php if (isEksetkutif() || isKepalaDivisi() || isAdminDivisi() || sessPenggunaId() == 72 || sessPenggunaId() == 85 || sessPenggunaId() == 755 || sessPenggunaId() == 780 || stripos((string)sessNama(), 'yuliannisa') !== false) { ?>
 				<a href="javascript:;" id="btn-show-add-form" class="btn btn-sm btn-success"><i class="icons icon-plus"></i>&nbsp;Tambah Tiket</a>
 			<?php } ?>
 		</div>
