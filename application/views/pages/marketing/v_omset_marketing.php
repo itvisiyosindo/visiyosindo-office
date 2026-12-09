@@ -300,6 +300,13 @@ $bulanLabels = [
 			</li>
 		</ul>
 
+		<div id="activeFilterBar" class="d-none align-items-center justify-content-between flex-wrap mb-3 px-3 py-2" style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; gap:8px;">
+			<div class="d-flex align-items-center flex-wrap" style="gap:6px;" id="activeFilterBadges"></div>
+			<button type="button" class="btn btn-xs btn-primary font-weight-bold" id="btnClearDrilldown" style="padding:3px 10px; font-size:12px;">
+				<i class="fas fa-arrow-left mr-1"></i>Tampilkan Semua
+			</button>
+		</div>
+
 		<div class="tab-content">
 			<!-- Tab 1: Per Type Marketing -->
 			<div class="tab-pane fade show active" id="tabType" role="tabpanel">
@@ -780,6 +787,45 @@ document.addEventListener('DOMContentLoaded', function () {
 		$('#tbodyTransaksi').html(html);
 	}
 
+	function renderActiveFilterBar() {
+		const pills = [];
+		const fType = $('#fltType').val();
+		const fKantor = $('#fltKantor').val();
+		const fMkt = $('#fltMarketing').val();
+		const fVisilab = $('#fltVisilab').val();
+		const fProduk = ($('#fltProduk').val() || '').trim();
+
+		if (fType) pills.push({ target: '#fltType', label: 'Type: ' + fType });
+		if (fKantor) pills.push({ target: '#fltKantor', label: 'Kantor: ' + fKantor });
+		if (fMkt) {
+			const mktLabel = $('#fltMarketing option:selected').text().replace(/\s*\([^)]*\)\s*$/, '');
+			pills.push({ target: '#fltMarketing', label: 'Marketing: ' + (mktLabel || fMkt) });
+		}
+		if (fVisilab && fVisilab !== 'all') {
+			pills.push({ target: '#fltVisilab', resetVal: 'all', label: 'Visilab: ' + $('#fltVisilab option:selected').text() });
+		}
+		if (fProduk) pills.push({ target: '#fltProduk', label: 'Produk: "' + fProduk + '"' });
+
+		if (!pills.length) {
+			$('#activeFilterBar').addClass('d-none').removeClass('d-flex');
+			return;
+		}
+		let html = '<span class="small font-weight-bold text-primary mr-1"><i class="fas fa-filter mr-1"></i>Filter Aktif:</span>';
+		pills.forEach(function (p) {
+			html += '<button type="button" class="btn btn-xs btn-light border text-dark btn-remove-filter" data-target="' + p.target + '" data-reset="' + (p.resetVal || '') + '" style="padding:2px 8px; font-size:11.5px; border-radius:999px;">' +
+				escHtml(p.label) + ' <i class="fas fa-times text-danger ml-1"></i></button>';
+		});
+		$('#activeFilterBadges').html(html);
+		$('#activeFilterBar').removeClass('d-none').addClass('d-flex');
+	}
+
+	function resetAllFilters() {
+		$('#fltType, #fltKantor, #fltMarketing, #fltProduk').val('');
+		$('#fltVisilab').val('all');
+		renderActiveFilterBar();
+		fetchOmsetData();
+	}
+
 	// Event Listeners
 	$('.btn-periode').on('click', function () {
 		$('.btn-periode').removeClass('active');
@@ -791,17 +837,23 @@ document.addEventListener('DOMContentLoaded', function () {
 
 	$('#fltTahun, #fltBulan, #fltMinggu, #fltSource, #fltNilaiMode, #fltType, #fltKantor, #fltMarketing, #fltVisilab').on('change', function () {
 		syncPeriodeInputs();
+		renderActiveFilterBar();
 		fetchOmsetData();
 	});
 
 	$('#fltProduk').on('input', function () {
 		clearTimeout(produkDebounce);
+		renderActiveFilterBar();
 		produkDebounce = setTimeout(fetchOmsetData, 350);
 	});
 
-	$('#btnResetFilter').on('click', function () {
-		$('#fltType, #fltKantor, #fltMarketing, #fltProduk').val('');
-		$('#fltVisilab').val('all');
+	$('#btnResetFilter, #btnClearDrilldown').on('click', resetAllFilters);
+
+	$(document).on('click', '.btn-remove-filter', function () {
+		const target = $(this).data('target');
+		const resetVal = $(this).data('reset') || '';
+		$(target).val(resetVal);
+		renderActiveFilterBar();
 		fetchOmsetData();
 	});
 
@@ -813,21 +865,41 @@ document.addEventListener('DOMContentLoaded', function () {
 		restartAutoRefresh();
 	});
 
-	// Click-to-drilldown from summary tables
+	// Click-to-drilldown from summary tables (click again to clear)
 	$(document).on('click', '[data-filter-type]', function () {
-		$('#fltType').val($(this).data('filter-type'));
+		const val = $(this).data('filter-type');
+		$('#fltMarketing').val('');
+		if ($('#fltType').val() === val) {
+			$('#fltType').val('');
+		} else {
+			$('#fltType').val(val);
+			$('#omsetTabs a[href="#tabMarketing"]').tab('show');
+		}
+		renderActiveFilterBar();
 		fetchOmsetData();
-		$('#omsetTabs a[href="#tabMarketing"]').tab('show');
 	});
 	$(document).on('click', '[data-filter-mkt]', function () {
-		$('#fltMarketing').val($(this).data('filter-mkt'));
+		const val = String($(this).data('filter-mkt'));
+		if ($('#fltMarketing').val() === val) {
+			$('#fltMarketing').val('');
+		} else {
+			$('#fltMarketing').val(val);
+			$('#omsetTabs a[href="#tabTransaksi"]').tab('show');
+		}
+		renderActiveFilterBar();
 		fetchOmsetData();
-		$('#omsetTabs a[href="#tabTransaksi"]').tab('show');
 	});
 	$(document).on('click', '[data-filter-kantor]', function () {
-		$('#fltKantor').val($(this).data('filter-kantor'));
+		const val = $(this).data('filter-kantor');
+		$('#fltMarketing').val('');
+		if ($('#fltKantor').val() === val) {
+			$('#fltKantor').val('');
+		} else {
+			$('#fltKantor').val(val);
+			$('#omsetTabs a[href="#tabTransaksi"]').tab('show');
+		}
+		renderActiveFilterBar();
 		fetchOmsetData();
-		$('#omsetTabs a[href="#tabTransaksi"]').tab('show');
 	});
 
 	function restartAutoRefresh() {
