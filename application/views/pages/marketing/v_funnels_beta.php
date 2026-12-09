@@ -769,32 +769,64 @@
                 $('#main-modal-marketing').modal('hide')
 			//}
         });
-		// Cache semua PIC - fetch sekali saja
+		// Cache semua PIC - fetch sekali saja, populate DOM sekali saja
 		var allPicCache = null;
-		function loadAllPicToSelect($sel, preSelectIds) {
-			$sel.empty();
-			if (allPicCache && allPicCache.length > 0) {
-				for (var i = 0; i < allPicCache.length; i++) {
-					$sel.append('<option value="' + allPicCache[i].id + '">' + allPicCache[i].namapic + '</option>');
-				}
-			}
-			if (preSelectIds && preSelectIds.length > 0) {
-				$sel.val(preSelectIds);
-			}
+		var pendingPicIds = null;
+		var picOptionsPopulated = false;
+
+		function initPicSelect2($sel) {
 			if (!$sel.data('select2')) {
-				$sel.select2({ theme: 'bootstrap', width: '100%', placeholder: '-- Pilih PIC (Bisa lebih dari 1) --', dropdownParent: $('#main-modal-funnel') });
-			} else {
-				$sel.trigger('change.select2');
+				$sel.select2({
+					theme: 'bootstrap',
+					width: '100%',
+					placeholder: '-- Pilih PIC (Bisa lebih dari 1) --',
+					allowClear: true,
+					closeOnSelect: false,
+					dropdownParent: $('#main-modal-funnel .modal-content')
+				});
 			}
 		}
-		$.ajax({ type: 'GET', url: 'funnel/getallpic', dataType: 'json', success: function(data) { allPicCache = data; } });
+
+		function loadAllPicToSelect($sel, preSelectIds) {
+			pendingPicIds = preSelectIds || [];
+			if (!allPicCache) {
+				initPicSelect2($sel);
+				$sel.val(null).trigger('change.select2');
+				return;
+			}
+			if (!picOptionsPopulated) {
+				var frag = document.createDocumentFragment();
+				for (var i = 0; i < allPicCache.length; i++) {
+					var opt = document.createElement('option');
+					opt.value = allPicCache[i].id;
+					opt.textContent = allPicCache[i].namapic;
+					frag.appendChild(opt);
+				}
+				$sel.empty();
+				$sel[0].appendChild(frag);
+				picOptionsPopulated = true;
+			}
+			initPicSelect2($sel);
+			$sel.val(pendingPicIds).trigger('change.select2');
+		}
+
+		$.ajax({
+			type: 'GET',
+			url: 'funnel/getallpic',
+			dataType: 'json',
+			success: function(data) {
+				allPicCache = Array.isArray(data) ? data : [];
+				if (pendingPicIds !== null) {
+					loadAllPicToSelect($('#pic-select-beta'), pendingPicIds);
+				}
+			}
+		});
 
 		$('#btn-show-add-form').click(function() {
-			$('.form-control').val(null)
-			var $picSelect = $('#pic-select-beta');
-			loadAllPicToSelect($picSelect, []);
-			$('#main-modal-funnel #modal-form-funnel').attr('action', 'funnel/addfunnel')
-			$('#main-modal-funnel').modal()
+			$('.form-control').val(null);
+			$('#main-modal-funnel #modal-form-funnel').attr('action', 'funnel/addfunnel');
+			$('#main-modal-funnel').modal('show');
+			loadAllPicToSelect($('#pic-select-beta'), []);
 		})
 
 		$('#main-modal-funnel #namapelanggan').on('change', function(){

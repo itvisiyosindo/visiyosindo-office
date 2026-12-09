@@ -336,34 +336,60 @@ class Funnel extends CI_Controller
         echo $provinsikota;
     }
 
+    private function _format_pic_rows($rows, $sort_by_name = FALSE)
+    {
+        $out = [];
+        $seen = [];
+        foreach ($rows as $r) {
+            $id = (int)$r->id;
+            if (isset($seen[$id])) {
+                continue;
+            }
+            $nama    = trim((string)$r->namapic, " \t\n\r\0\x0B");
+            $jabatan = trim((string)$r->jabatanpic, " \t\n\r\0\x0B");
+            $telepon = trim((string)$r->teleponpic, " \t\n\r\0\x0B");
+            $parts = array_values(array_filter([$nama, $jabatan, $telepon], function ($v) {
+                return $v !== '' && $v !== '-';
+            }));
+            if (empty($parts)) {
+                continue;
+            }
+            $seen[$id] = true;
+            $out[] = [
+                'id'      => $r->id,
+                'namapic' => implode(' - ', $parts),
+            ];
+        }
+        if ($sort_by_name) {
+            usort($out, function ($a, $b) {
+                return strcasecmp($a['namapic'], $b['namapic']);
+            });
+        }
+        return $out;
+    }
+
     function getpic($id)
     {
-        $where = array(
-            'calonpelangganpic.idpic' => $id,
-            'calonpelangganpic.deleted' => 0
-        );
-        $result = $this->db
-            ->select('
-                 calonpelangganpic.id,    
-                (CONCAT(calonpelangganpic.namapic,\' - \' ,calonpelangganpic.jabatanpic,\' - \',calonpelangganpic.teleponpic)) as namapic
-            ')
-            ->join('pelangganan', 'pelangganan.idcalonpelanggan=calonpelangganpic.idpic', 'left')
-            ->get_where('calonpelangganpic', $where)
+        $rows = $this->db
+            ->select('id, namapic, jabatanpic, teleponpic')
+            ->where('idpic', (int)$id)
+            ->where('deleted', 0)
+            ->get('calonpelangganpic')
             ->result();
 
-        echo json_encode($result);
+        echo json_encode($this->_format_pic_rows($rows, FALSE));
     }
 
     function getallpic()
     {
-        $result = $this->db
-            ->select('id, CONCAT(namapic, \' - \', jabatanpic, \' - \', teleponpic) as namapic')
+        $rows = $this->db
+            ->select('id, namapic, jabatanpic, teleponpic')
             ->where('deleted', 0)
-            ->order_by('namapic', 'asc')
+            ->where("(TRIM(COALESCE(namapic,'')) <> '' OR TRIM(COALESCE(jabatanpic,'')) <> '' OR TRIM(COALESCE(teleponpic,'')) <> '')", NULL, FALSE)
             ->get('calonpelangganpic')
             ->result();
 
-        echo json_encode($result);
+        echo json_encode($this->_format_pic_rows($rows, TRUE));
     }
 
     function getmerkbyid($id)
