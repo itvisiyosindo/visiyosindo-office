@@ -5,6 +5,13 @@ if (empty($GLOBALS['_visi_acc_css_loaded'])) {
     $vaCssVer  = file_exists($vaCssPath) ? filemtime($vaCssPath) : time();
     echo '<link rel="stylesheet" href="' . base_url('assets/css/acc_accurate.css?v=' . $vaCssVer) . '">' . "\n";
 }
+if (empty($GLOBALS['_visi_acc_tour_loaded'])) {
+    $GLOBALS['_visi_acc_tour_loaded'] = true;
+    $vatCss = FCPATH . 'assets/css/visi_accounting_tour.css';
+    $vatJs  = FCPATH . 'assets/js/visi_accounting_tour.js';
+    echo '<link rel="stylesheet" href="' . base_url('assets/css/visi_accounting_tour.css?v=' . (file_exists($vatCss) ? filemtime($vatCss) : time())) . '">' . "\n";
+    echo '<script defer src="' . base_url('assets/js/visi_accounting_tour.js?v=' . (file_exists($vatJs) ? filemtime($vatJs) : time())) . '"></script>' . "\n";
+}
 
 $vaSeg1     = strtolower((string) $this->uri->segment(1));
 $vaSeg2     = strtolower((string) $this->uri->segment(2));
@@ -189,6 +196,12 @@ if ($vaActiveGroupKey === '') {
                 <?php endif;
             endforeach; ?>
         </div>
+
+        <button type="button" class="vat-btn-trigger" id="vaTourBtn" title="Tutorial Interaktif Bertahap (Game-Style Walkthrough)">
+            <i class="fas fa-graduation-cap"></i>
+            <span class="vat-txt">Tutorial</span>
+            <span class="vat-badge-prog" id="vaTourProgBadge">0/9</span>
+        </button>
 
         <button type="button" class="va-allmenu-btn" id="vaAllMenuBtn" title="Cari atau lihat semua menu Visi Accounting">
             <i class="fas fa-th"></i>
