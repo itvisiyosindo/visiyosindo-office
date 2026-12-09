@@ -38,8 +38,15 @@
 	.omset-kpi-label { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: #64748b; }
 	.omset-kpi-value { font-size: 22px; font-weight: 800; color: #0f172a; margin: 4px 0 2px; line-height: 1.2; }
 	.omset-kpi-sub { font-size: 12px; color: #64748b; }
-	.periode-btn-group .btn { font-weight: 600; font-size: 12.5px; border-radius: 8px !important; margin-right: 4px; }
-	.periode-btn-group .btn.active { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+	.periode-btn-group {
+		display: flex; background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 8px; padding: 2px; gap: 2px;
+	}
+	.periode-btn-group .btn {
+		flex: 1; font-weight: 600; font-size: 12.5px; border: none !important; background: transparent;
+		color: #475569; border-radius: 6px !important; margin: 0 !important; box-shadow: none !important;
+	}
+	.periode-btn-group .btn:hover { background: rgba(255, 255, 255, 0.7); color: #0f172a; }
+	.periode-btn-group .btn.active { background: #1d4ed8 !important; color: #fff !important; }
 	.omset-filter-label { font-size: 11px; font-weight: 700; color: #475569; text-transform: uppercase; margin-bottom: 4px; display: block; }
 	.omset-tabs .nav-link {
 		font-weight: 600; font-size: 13px; color: #475569; border-radius: 8px; padding: 8px 14px; margin-right: 4px;

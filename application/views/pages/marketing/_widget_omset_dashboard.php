@@ -29,13 +29,21 @@ $wUrl   = base_url('omset_marketing' . ($wFrom === 'home' ? '?from=home' : ''));
 	}
 	.dash-omset-head {
 		display: flex;
-		align-items: center;
+		align-items: flex-start;
 		justify-content: space-between;
 		flex-wrap: wrap;
 		gap: 8px;
 		padding-bottom: 10px;
-		margin-bottom: 12px;
+		margin-bottom: 10px;
 		border-bottom: 1px solid #eef2f7;
+	}
+	.dash-omset-toolbar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 8px;
+		margin-bottom: 10px;
 	}
 	.dash-omset-icon {
 		width: 34px; height: 34px; border-radius: 10px;
@@ -58,11 +66,35 @@ $wUrl   = base_url('omset_marketing' . ($wFrom === 'home' ? '?from=home' : ''));
 		0%, 100% { transform: scale(1); opacity: 1; }
 		50% { transform: scale(1.45); opacity: 0.55; }
 	}
-	.dash-omset-periode .btn {
-		font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 6px !important;
+	.dash-omset-periode {
+		display: inline-flex;
+		align-items: center;
+		background: #f1f5f9;
+		border: 1px solid #e2e8f0;
+		border-radius: 8px;
+		padding: 2px;
+		gap: 2px;
 	}
-	.dash-omset-periode .btn.active {
-		background: #1d4ed8; border-color: #1d4ed8; color: #fff;
+	.dash-omset-periode .omset-w-pbtn {
+		border: none;
+		background: transparent;
+		color: #475569;
+		font-size: 11px;
+		font-weight: 700;
+		padding: 4px 10px;
+		border-radius: 6px;
+		line-height: 1.2;
+		cursor: pointer;
+		transition: all 0.15s ease;
+	}
+	.dash-omset-periode .omset-w-pbtn:hover {
+		color: #0f172a;
+		background: rgba(255, 255, 255, 0.7);
+	}
+	.dash-omset-periode .omset-w-pbtn.active {
+		background: #1d4ed8;
+		color: #fff;
+		box-shadow: 0 1px 3px rgba(29, 78, 216, 0.3);
 	}
 	.dash-omset-kpi {
 		padding: 8px 10px; border-radius: 10px; height: 100%;
@@ -100,25 +132,35 @@ $wUrl   = base_url('omset_marketing' . ($wFrom === 'home' ? '?from=home' : ''));
 
 <div class="dash-omset-widget" id="<?= htmlspecialchars($wId) ?>" data-tahun="<?= $wTahun ?>" data-bulan="<?= $wBulan ?>">
 	<div class="dash-omset-head">
-		<div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+		<div class="d-flex align-items-center" style="gap: 8px; min-width: 0;">
 			<span class="dash-omset-icon"><i class="fas fa-chart-line"></i></span>
-			<div>
+			<div style="min-width: 0;">
 				<div class="d-flex align-items-center flex-wrap" style="gap: 6px;">
 					<span class="font-weight-bold" style="color: #0f172a; font-size: 14.5px;">Omset Marketing</span>
 					<span class="dash-omset-live"><span class="dash-omset-live-dot"></span> LIVE</span>
 				</div>
-				<div class="text-muted omset-w-periode-lbl" style="font-size: 11px;">Memuat periode...</div>
+				<div class="text-muted omset-w-periode-lbl text-truncate" style="font-size: 11px;">Memuat periode...</div>
 			</div>
 		</div>
-		<div class="d-flex align-items-center flex-wrap" style="gap: 6px;">
-			<div class="btn-group btn-group-sm dash-omset-periode" role="group">
-				<button type="button" class="btn btn-outline-primary omset-w-pbtn" data-periode="mingguan">Minggu</button>
-				<button type="button" class="btn btn-outline-primary omset-w-pbtn active" data-periode="bulanan">Bulan</button>
-				<button type="button" class="btn btn-outline-primary omset-w-pbtn" data-periode="tahunan">Tahun</button>
-			</div>
-			<a href="<?= $wUrl ?>" class="dash-omset-cta">
-				Detail <i class="fas fa-arrow-right" style="font-size: 10px;"></i>
-			</a>
+		<a href="<?= $wUrl ?>" class="dash-omset-cta flex-shrink-0">
+			Detail <i class="fas fa-arrow-right" style="font-size: 10px;"></i>
+		</a>
+	</div>
+
+	<div class="dash-omset-toolbar">
+		<div class="dash-omset-periode" role="group" aria-label="Periode Omset">
+			<button type="button" class="omset-w-pbtn" data-periode="mingguan">Minggu</button>
+			<button type="button" class="omset-w-pbtn active" data-periode="bulanan">Bulan</button>
+			<button type="button" class="omset-w-pbtn" data-periode="tahunan">Tahun</button>
+		</div>
+		<div class="d-flex align-items-center" style="gap: 5px;">
+			<select class="form-control form-control-sm omset-w-source" style="height: 26px; padding: 0 8px; font-size: 11px; width: auto; border-radius: 7px;">
+				<option value="po_masuk">PO Masuk</option>
+				<option value="target_penjualan">Realisasi Target</option>
+			</select>
+			<button type="button" class="btn btn-xs btn-light border omset-w-refresh" title="Refresh realtime" style="height: 26px; padding: 0 8px; font-size: 11px; border-radius: 7px;">
+				<i class="fas fa-sync-alt"></i>
+			</button>
 		</div>
 	</div>
 
@@ -147,21 +189,12 @@ $wUrl   = base_url('omset_marketing' . ($wFrom === 'home' ? '?from=home' : ''));
 		</div>
 	</div>
 
-	<!-- Mini Tabs & Source Switch -->
+	<!-- Mini Tabs -->
 	<div class="dash-omset-subtabs">
 		<div class="d-flex flex-wrap" style="gap: 4px;">
 			<button type="button" class="btn-tab omset-w-tab active" data-tab="type">Type Marketing</button>
 			<button type="button" class="btn-tab omset-w-tab" data-tab="marketing">Per Marketing</button>
 			<button type="button" class="btn-tab omset-w-tab" data-tab="produk">Produk</button>
-		</div>
-		<div class="d-flex align-items-center" style="gap: 4px;">
-			<select class="form-control form-control-sm omset-w-source" style="height: 24px; padding: 0 6px; font-size: 11px; width: auto;">
-				<option value="po_masuk">PO Masuk</option>
-				<option value="target_penjualan">Realisasi Target</option>
-			</select>
-			<button type="button" class="btn btn-xs btn-light border omset-w-refresh" title="Refresh realtime" style="height: 24px; padding: 0 6px; font-size: 11px;">
-				<i class="fas fa-sync-alt"></i>
-			</button>
 		</div>
 	</div>
 
