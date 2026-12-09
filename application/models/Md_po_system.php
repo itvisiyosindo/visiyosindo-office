@@ -105,6 +105,7 @@ class Md_po_system extends CI_Model
                 'finance_bayar_date'      => "DATETIME NULL",
                 'finance_bayar_catatan'   => "TEXT NULL",
                 'visilab_ops_json'        => "TEXT NULL",
+                'doc_gudang_dokumentasi'  => "TEXT NULL",
             ];
             foreach ($releaseCols as $colName => $colDef) {
                 $chk = @$this->db->query("SHOW COLUMNS FROM `po_masuk` LIKE " . $this->db->escape($colName));

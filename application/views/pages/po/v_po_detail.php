@@ -1809,7 +1809,7 @@
                 </div>
 
                 <!-- RINGKASAN DETAIL PENGIRIMAN UNTUK MARKETING & CRO -->
-                <?php if ($curStepIdx > 0 || !empty($po->wh_ekspedisi) || !empty($po->wh_no_resi) || !empty($po->wh_catatan) || !empty($po->doc_gudang_sj)): ?>
+                <?php if ($curStepIdx > 0 || !empty($po->wh_ekspedisi) || !empty($po->wh_no_resi) || !empty($po->wh_catatan) || !empty($po->doc_gudang_sj) || !empty($po->doc_gudang_dokumentasi)): ?>
                     <div class="po-wh-info-grid">
                         <div class="row">
                             <div class="col-md-3 col-6 mb-2 mb-md-0">
@@ -1834,7 +1834,7 @@
                                 </div>
                             </div>
                         </div>
-                        <?php if (!empty($po->wh_catatan) || !empty($po->doc_gudang_sj) || !empty($po->doc_gudang_resi) || !empty($po->doc_gudang_sstb)): ?>
+                        <?php if (!empty($po->wh_catatan) || !empty($po->doc_gudang_sj) || !empty($po->doc_gudang_resi) || !empty($po->doc_gudang_packing_list) || !empty($po->doc_gudang_sstb) || !empty($po->doc_gudang_dokumentasi)): ?>
                             <div class="mt-3 pt-2 border-top d-flex justify-content-between align-items-center flex-wrap" style="gap: 8px; font-size: 0.82rem;">
                                 <div>
                                     <?php if (!empty($po->wh_catatan)): ?>
@@ -1856,6 +1856,9 @@
                                     <?php endif; ?>
                                     <?php if (!empty($po->doc_gudang_sstb)): ?>
                                         <a href="<?= htmlspecialchars($po->doc_gudang_sstb) ?>" target="_blank" rel="noopener" class="btn btn-xs btn-outline-success"><i class="fas fa-file-signature mr-1"></i>SSTB / BAST</a>
+                                    <?php endif; ?>
+                                    <?php if (!empty($po->doc_gudang_dokumentasi)): ?>
+                                        <a href="<?= htmlspecialchars($po->doc_gudang_dokumentasi) ?>" target="_blank" rel="noopener" class="btn btn-xs btn-outline-warning text-dark"><i class="fas fa-camera mr-1"></i>Dokumentasi Kirim</a>
                                     <?php endif; ?>
                                 </div>
                             </div>
@@ -1903,10 +1906,10 @@
 
                     <!-- GUDANG / LOGISTIK -->
                     <div class="col-md-6 col-lg-3 mb-3">
-                        <div class="doc-fulfillment-card <?= (!empty($po->doc_gudang_sj) || !empty($po->doc_gudang_resi)) ? 'filled' : '' ?>">
+                        <div class="doc-fulfillment-card <?= (!empty($po->doc_gudang_sj) || !empty($po->doc_gudang_resi) || !empty($po->doc_gudang_dokumentasi)) ? 'filled' : '' ?>">
                             <div class="d-flex justify-content-between align-items-center mb-2">
                                 <span class="font-weight-bold text-dark"><i class="fas fa-warehouse mr-1 text-primary"></i> Gudang / Logistik</span>
-                                <?php if (!empty($po->doc_gudang_sj)): ?>
+                                <?php if (!empty($po->doc_gudang_sj) || !empty($po->doc_gudang_dokumentasi)): ?>
                                     <span class="badge badge-success"><i class="fas fa-check"></i> Terisi</span>
                                 <?php else: ?>
                                     <span class="badge badge-light border">Kosong</span>
@@ -1917,6 +1920,7 @@
                                 <div><b>No. Resi:</b> <?= !empty($po->doc_gudang_resi) ? '<a href="'.htmlspecialchars($po->doc_gudang_resi).'" target="_blank">Buka Link</a>' : '-' ?></div>
                                 <div><b>Packing List:</b> <?= !empty($po->doc_gudang_packing_list) ? '<a href="'.htmlspecialchars($po->doc_gudang_packing_list).'" target="_blank">Buka Link</a>' : '-' ?></div>
                                 <div><b>SSTB / BAST:</b> <?= !empty($po->doc_gudang_sstb) ? '<a href="'.htmlspecialchars($po->doc_gudang_sstb).'" target="_blank">Buka Link</a>' : '-' ?></div>
+                                <div><b>Dokumentasi Kirim:</b> <?= !empty($po->doc_gudang_dokumentasi) ? '<a href="'.htmlspecialchars($po->doc_gudang_dokumentasi).'" target="_blank">Buka Link</a>' : '-' ?></div>
                             </div>
                             <?php if ($can_upload_doc): ?>
                                 <button type="button" class="btn btn-xs btn-outline-primary btn-block" data-toggle="modal" data-target="#modalDocGudang">
@@ -2983,6 +2987,10 @@
                         <label class="font-weight-bold">Link SSTB / BAST</label>
                         <input type="url" name="doc_gudang_sstb" class="form-control" placeholder="https://drive.google.com/..." value="<?= htmlspecialchars($po->doc_gudang_sstb ?? '') ?>">
                     </div>
+                    <div class="form-group mb-0">
+                        <label class="font-weight-bold">Link Dokumentasi Pengiriman Barang</label>
+                        <input type="url" name="doc_gudang_dokumentasi" class="form-control" placeholder="https://drive.google.com/..." value="<?= htmlspecialchars($po->doc_gudang_dokumentasi ?? '') ?>">
+                    </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-dismiss="modal">Tutup</button>
@@ -3319,13 +3327,17 @@
                                 <label class="small text-muted mb-1">Link Bukti Resi</label>
                                 <input type="url" name="doc_gudang_resi" class="form-control form-control-sm" placeholder="https://drive.google.com/..." value="<?= htmlspecialchars($po->doc_gudang_resi ?? '') ?>">
                             </div>
-                            <div class="col-md-6 form-group mb-0">
+                            <div class="col-md-6 form-group mb-2">
                                 <label class="small text-muted mb-1">Link Packing List</label>
                                 <input type="url" name="doc_gudang_packing_list" class="form-control form-control-sm" placeholder="https://drive.google.com/..." value="<?= htmlspecialchars($po->doc_gudang_packing_list ?? '') ?>">
                             </div>
-                            <div class="col-md-6 form-group mb-0">
+                            <div class="col-md-6 form-group mb-2">
                                 <label class="small text-muted mb-1">Link SSTB / BAST</label>
                                 <input type="url" name="doc_gudang_sstb" class="form-control form-control-sm" placeholder="https://drive.google.com/..." value="<?= htmlspecialchars($po->doc_gudang_sstb ?? '') ?>">
+                            </div>
+                            <div class="col-12 form-group mb-0">
+                                <label class="small text-muted mb-1">Link Dokumentasi Pengiriman Barang</label>
+                                <input type="url" name="doc_gudang_dokumentasi" class="form-control form-control-sm" placeholder="https://drive.google.com/..." value="<?= htmlspecialchars($po->doc_gudang_dokumentasi ?? '') ?>">
                             </div>
                         </div>
                     </div>

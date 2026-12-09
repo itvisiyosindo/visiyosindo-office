@@ -4352,6 +4352,9 @@ function waPoPackingPersonal($data)
 	if (!empty($po->doc_gudang_sstb)) {
 		$docLines[] = "📑 *SSTB / BAST*: " . trim($po->doc_gudang_sstb);
 	}
+	if (!empty($po->doc_gudang_dokumentasi)) {
+		$docLines[] = "📸 *Dokumentasi Pengiriman*: " . trim($po->doc_gudang_dokumentasi);
+	}
 
 	$sent = false;
 	foreach ($targets as $target) {

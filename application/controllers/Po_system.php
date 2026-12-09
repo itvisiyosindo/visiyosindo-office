@@ -2213,8 +2213,9 @@ class Po_system extends CI_Controller
             $data_update['doc_gudang_resi']         = trim($this->input->post('doc_gudang_resi'));
             $data_update['doc_gudang_packing_list'] = trim($this->input->post('doc_gudang_packing_list'));
             $data_update['doc_gudang_sstb']         = trim($this->input->post('doc_gudang_sstb'));
+            $data_update['doc_gudang_dokumentasi']  = trim((string)$this->input->post('doc_gudang_dokumentasi'));
             $data_update['doc_gudang_updated_at']   = date('Y-m-d H:i:s');
-            $detailDocText = 'Surat Jalan (SJ) / Resi / Packing List / SSTB';
+            $detailDocText = 'Surat Jalan (SJ) / Resi / Packing List / SSTB / Dokumentasi Pengiriman';
         } elseif ($divisi === 'pajak') {
             $fakturUrls = $this->input->post('doc_pajak_faktur_url');
             $fakturKets = $this->input->post('doc_pajak_faktur_ket');
@@ -3287,6 +3288,7 @@ class Po_system extends CI_Controller
             $data_update['doc_gudang_resi']         = trim((string)$this->input->post('doc_gudang_resi'));
             $data_update['doc_gudang_packing_list'] = trim((string)$this->input->post('doc_gudang_packing_list'));
             $data_update['doc_gudang_sstb']         = trim((string)$this->input->post('doc_gudang_sstb'));
+            $data_update['doc_gudang_dokumentasi']  = trim((string)$this->input->post('doc_gudang_dokumentasi'));
             $data_update['doc_gudang_updated_at']   = $now;
             $docUpdated = true;
         }
