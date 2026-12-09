@@ -3276,7 +3276,7 @@
                             <option value="dalam_pengiriman" <?= $relStatus === 'dalam_pengiriman' ? 'selected' : '' ?>>3. Dalam Pengiriman ke Customer</option>
                             <option value="terkirim" <?= $relStatus === 'terkirim' ? 'selected' : '' ?>>4. Terkirim / Sudah Diterima Customer</option>
                         </select>
-                        <small class="text-muted">Setiap perubahan status akan langsung memberi notifikasi ke Team Marketing &amp; CRO agar tahu posisi order customer.</small>
+                        <small class="text-muted">Setiap perubahan status akan memberi notifikasi ke Team Marketing &amp; CRO; khusus status <b>2. Diproses / Packing Gudang</b> juga mengirim notifikasi WA ke Pak Moko &amp; Pak Budi.</small>
                     </div>
 
                     <div class="row">

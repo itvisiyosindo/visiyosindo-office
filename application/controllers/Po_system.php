@@ -3330,6 +3330,16 @@ class Po_system extends CI_Controller
             $this->md_po_system->sendInAppNotif($notifyIds, $id_po, $id_encrypted, $notifMsg, $myId);
         }
 
+        // Kirim notifikasi WA personal ke Pak Moko & Pak Budi saat status masuk tahap Packing Gudang
+        if ($newStatus === 'diproses_gudang') {
+            waPoPackingPersonal([
+                'po'        => $po_updated,
+                'items'     => $this->md_po_system->getItemsByPoId($id_po),
+                'action_by' => $nama_user,
+                'link'      => base_url('po_system/detail/' . $id_encrypted),
+            ]);
+        }
+
         $this->session->set_flashdata('success', 'Progres pengiriman PO berhasil diperbarui menjadi: ' . $statusText . '!');
         redirect('po_system/detail/' . $id_encrypted);
     }
