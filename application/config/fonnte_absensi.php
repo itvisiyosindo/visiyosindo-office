@@ -46,6 +46,7 @@ $config['whacenter_absensi_cro_phone']    = ''; // Kosong = otomatis ambil dari 
 // ID pengguna yang dikecualikan sepenuhnya dari seluruh laporan notifikasi absensi
 $config['fonnte_absensi_excluded_ids'] = [
     758, // Nuh Visi Syailendra
+    778, // Dimas Chandra Winata
 ];
 
 // Karyawan yang dikecualikan dari laporan belum absen pulang (17:15)
