@@ -815,6 +815,7 @@ class Md_po_system extends CI_Model
      */
     public function getWarehouseUsers()
     {
+        // shortcut: ikutkan Sinta Kartika & Sulistyo Harmoko (Pak Moko) via pola nama karena DB produksi tidak dicek lokal; kunci ke pengguna_id tetap bila ada duplikat nama
         return $this->db->select('pengguna_id, nama, jabatan, no_hp, email')
             ->from('pengguna')
             ->where('is_active', 1)
@@ -823,6 +824,9 @@ class Md_po_system extends CI_Model
                 ->or_like('jabatan', 'gudang', 'both')
                 ->or_like('jabatan', 'logistik', 'both')
                 ->or_like('jabatan', 'pjt', 'both')
+                ->or_like('nama', 'Sinta Kartika', 'both')
+                ->or_like('nama', 'Sulistyo', 'both')
+                ->or_like('nama', 'Harmoko', 'both')
             ->group_end()
             ->get()
             ->result();
