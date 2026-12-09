@@ -8542,8 +8542,8 @@ class Surat extends CI_Controller
 						$row = $this->db->select('id')->where('kode', $kode)->get('surat_permintaan_pembayaran')->row();
 						if ($row) $idSurat = $row->id;
 					} else if (strpos($kode, 'PB') !== false) {
-						$row = $this->db->select('id')->where('kode', $kode)->get('surat_permintaan_biaya')->row();
-						if ($row) $idSurat = $row->id;
+						$row = $this->db->select('id_pb')->where('kode_pb', $kode)->get('surat_biaya_dinas')->row();
+						if ($row) $idSurat = $row->id_pb;
 					} else if (strpos($kode, 'GC') !== false) {
 						$row = $this->db->select('id')->where('kode', $kode)->get('surat_gojek_corp')->row();
 						if ($row) $idSurat = $row->id;
@@ -8556,10 +8556,10 @@ class Surat extends CI_Controller
 					} else if (strpos($kode, 'KG') !== false) {
 						$row = $this->db->select('id')->where('kode', $kode)->get('surat_kunjungan_gudang')->row();
 						if ($row) $idSurat = $row->id;
-					} else if (strpos($kode, 'SD') !== false) {
-						$row = $this->db->select('id')->where('kode', $kode)->get('surat_dinas')->row();
+					} else if (strpos($kode, 'SPD') !== false || strpos($kode, 'SD') !== false) {
+						$row = $this->db->select('id')->where('kode', $kode)->get('surat_pd_dinas')->row();
 						if ($row) $idSurat = $row->id;
-					} else if (strpos($kode, 'PD') !== false) {
+					} else if (strpos($kode, 'PD') !== false && $this->db->table_exists('surat_permintaan_dinas')) {
 						$row = $this->db->select('id')->where('kode', $kode)->get('surat_permintaan_dinas')->row();
 						if ($row) $idSurat = $row->id;
 					} else if (strpos($kode, 'ST') !== false) {
@@ -8583,7 +8583,7 @@ class Surat extends CI_Controller
 						$link_detail = 'surat/show/detail_surat/ppa/' . $idSurat . '/1';
 					} else if (strpos($kode, 'KG') !== false) {
 						$link_detail = 'surat/show/detail_surat/kg/' . $idSurat . '/1';
-					} else if (strpos($kode, 'SD') !== false) {
+					} else if (strpos($kode, 'SPD') !== false || strpos($kode, 'SD') !== false) {
 						$link_detail = 'surat/show/detail_surat/sd/' . $idSurat . '/1';
 					} else if (strpos($kode, 'PD') !== false) {
 						$link_detail = 'surat/show/detail_surat/pd/' . $idSurat . '/1';
