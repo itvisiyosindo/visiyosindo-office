@@ -87,13 +87,6 @@
 						</a>
 					</li>
 
-					<li class="<?= ($page_name == 'chat/v_chat_panel') ? 'nav-active' : '' ?>">
-						<a class="nav-link" href="<?= base_url('chat?nav=marketing') ?>">
-							<i class="fab fa-whatsapp text-success" aria-hidden="true"></i>
-							<span>WhatsApp Live Chat</span>
-						</a>
-					</li>
-
 					<li class="<?= ($page_name == 'marketing/v_broadcast_pesan') ? 'nav-active' : '' ?>">
 						<a class="nav-link" href="<?= base_url('broadcast_pesan') ?>">
 							<i class="fas fa-bullhorn text-warning" aria-hidden="true"></i>
