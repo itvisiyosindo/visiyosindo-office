@@ -117,6 +117,12 @@ class Marketing_plan extends CI_Controller
         $res = $this->mkt_ops->saveWeeklyPlan($post, $uid, $submitNow);
         if ($res['status'] === 'success') {
             addLog('Weekly Plan Marketing', $res['message']);
+            if ($submitNow && !empty($res['plan_id'])) {
+                $this->mkt_sys->notifyWeeklyPlanSubmitted((int)$res['plan_id']);
+            }
+            if (!empty($res['transfer_id'])) {
+                $this->mkt_sys->notifyTransferRequested((int)$res['transfer_id']);
+            }
         }
         $this->_json($res);
     }
@@ -144,6 +150,7 @@ class Marketing_plan extends CI_Controller
             'updated_by'   => (int)sessPenggunaId(),
         ]);
         $this->mkt_sys->logHistory('plan', $planId, 'plan_submitted', 'status', $plan->status, 'Submitted', ['plan_code' => $plan->plan_code], null, (int)sessPenggunaId(), $plan->opportunity_id ? (int)$plan->opportunity_id : null, (int)$plan->prospect_id);
+        $this->mkt_sys->notifyWeeklyPlanSubmitted($planId);
         $this->_json(['status' => 'success', 'message' => "Weekly Plan {$plan->plan_code} berhasil dikirim untuk approval GM."]);
     }
 
@@ -161,6 +168,7 @@ class Marketing_plan extends CI_Controller
         $res      = $this->mkt_ops->decideWeeklyPlan($planId, $decision, $notes, $uid);
         if ($res['status'] === 'success') {
             addLog('Approval Weekly Plan', $res['message']);
+            $this->mkt_sys->notifyWeeklyPlanDecision($planId, $decision, $notes, sessNama() ?: 'General Manager');
         }
         $this->_json($res);
     }
@@ -202,6 +210,7 @@ class Marketing_plan extends CI_Controller
         $res      = $this->mkt_ops->decideTransferRequest($trId, $decision, $effDate, $notes, $uid);
         if ($res['status'] === 'success') {
             addLog('Transfer Request Opportunity', $res['message']);
+            $this->mkt_sys->notifyTransferDecision($trId, $decision, $effDate, $notes, sessNama() ?: 'General Manager');
         }
         $this->_json($res);
     }
@@ -270,6 +279,7 @@ class Marketing_plan extends CI_Controller
         $res      = $this->mkt_ops->verifyDailyActivity($actId, $decision, $notes, $uid);
         if ($res['status'] === 'success') {
             addLog('Verifikasi Daily Activity', $res['message']);
+            $this->mkt_sys->notifyDailyActivityNeedsAttention($actId, $decision, $notes, sessNama() ?: 'Verifikator');
         }
         $this->_json($res);
     }

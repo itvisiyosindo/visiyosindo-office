@@ -116,6 +116,11 @@ class Marketing_config extends CI_Controller
         $capMax     = max(100, min(200, (int)$this->input->post('kpi_cap_max', true)));
         $cutoff     = max(1, min(31, (int)$this->input->post('cutoff_day', true)));
 
+        $cronToken = trim((string)$this->input->post('cron_overdue_token', true));
+        if ($cronToken === '') {
+            $cronToken = 'vym_mkt_overdue_2026';
+        }
+
         $pairs = [
             'verifier_user_ids'          => json_encode($verifierIds),
             'closing_validator_user_ids' => json_encode($validatorIds),
@@ -127,6 +132,8 @@ class Marketing_config extends CI_Controller
             'kpi_empty_target_rule'      => 'reweight_active',
             'cutoff_day'                 => (string)$cutoff,
             'revenue_recognition_note'   => trim((string)$this->input->post('revenue_recognition_note', true)),
+            'enable_wa_notif'            => $this->input->post('enable_wa_notif') ? '1' : '0',
+            'cron_overdue_token'         => $cronToken,
         ];
 
         $this->mkt_sys->saveConfigBatch($pairs, (int)sessPenggunaId(), 'operational');

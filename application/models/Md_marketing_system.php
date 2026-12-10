@@ -429,6 +429,8 @@ class Md_marketing_system extends CI_Model
             'closing_doc_types'          => json_encode(self::DEFAULT_CLOSING_DOC_TYPES),
             'revenue_recognition_note'   => 'Omzet realisasi hanya bersumber dari Faktur Penjualan/Invoice Accounting berstatus POSTED (non-PROFORMA, dikurangi retur).',
             'cutoff_day'                 => '31',
+            'enable_wa_notif'            => '1',
+            'cron_overdue_token'         => 'vym_mkt_overdue_2026',
         ];
 
         $rows = $this->db->get('mkt_config')->result();
@@ -993,5 +995,334 @@ class Md_marketing_system extends CI_Model
             ->order_by('c.namacaloncustomer', 'ASC')
             ->get()
             ->result_array();
+    }
+
+    // =========================================================================
+    // NOTIFIKASI WHATSAPP NON-BLOCKING (5 EVENT KRUSIAL ANTI-SPAM)
+    // =========================================================================
+
+    public function isWaNotifEnabled(): bool
+    {
+        return (string)$this->getConfigValue('enable_wa_notif', '1') === '1';
+    }
+
+    public static function normalizeWaPhone(?string $raw): string
+    {
+        $phone = preg_replace('/[^0-9]/', '', (string)$raw);
+        if (strpos($phone, '0') === 0) {
+            $phone = '62' . substr($phone, 1);
+        } elseif (strpos($phone, '8') === 0) {
+            $phone = '62' . $phone;
+        }
+        return strlen($phone) >= 10 ? $phone : '';
+    }
+
+    private function _resolveUsersWithPhone(array $userIds): array
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', $userIds))));
+        if (empty($ids)) {
+            return [];
+        }
+        $rows = $this->db->select('pengguna_id, nama, no_hp, nohp')
+            ->from('pengguna')
+            ->where_in('pengguna_id', $ids)
+            ->where('is_active', 1)
+            ->get()
+            ->result();
+
+        $targets = [];
+        $seenPhones = [];
+        foreach ($rows as $r) {
+            $raw   = !empty($r->no_hp) ? $r->no_hp : (!empty($r->nohp) ? $r->nohp : '');
+            $phone = self::normalizeWaPhone($raw);
+            if ($phone === '' || isset($seenPhones[$phone])) {
+                continue;
+            }
+            $seenPhones[$phone] = true;
+            $targets[] = [
+                'id'    => (int)$r->pengguna_id,
+                'nama'  => (string)$r->nama,
+                'phone' => $phone,
+            ];
+        }
+        return $targets;
+    }
+
+    private function _resolveGmUserIds(): array
+    {
+        $rows = $this->db->select('pengguna_id')
+            ->from('pengguna')
+            ->where('is_active', 1)
+            ->group_start()
+                ->like('jabatan', 'General Manager', 'both')
+                ->or_where('pengguna_id', 33)
+            ->group_end()
+            ->get()
+            ->result();
+        $ids = array_map(function ($r) { return (int)$r->pengguna_id; }, $rows);
+        return !empty($ids) ? array_values(array_unique($ids)) : [33];
+    }
+
+    private function _resolveClosingValidatorIds(): array
+    {
+        $ids = json_decode((string)$this->getConfigValue('closing_validator_user_ids', '[]'), true);
+        $ids = is_array($ids) ? array_values(array_unique(array_filter(array_map('intval', $ids)))) : [];
+        return !empty($ids) ? $ids : $this->_resolveGmUserIds();
+    }
+
+    private function _sendWaSafe(array $userIds, string $message, string $link, bool $dryRun = false): array
+    {
+        if (!$this->isWaNotifEnabled() && !$dryRun) {
+            return ['sent' => 0, 'targets' => []];
+        }
+        $targets = $this->_resolveUsersWithPhone($userIds);
+        if (empty($targets)) {
+            return ['sent' => 0, 'targets' => []];
+        }
+        if ($dryRun) {
+            return ['sent' => 0, 'targets' => $targets, 'preview' => $message];
+        }
+        if (!function_exists('sendWa')) {
+            return ['sent' => 0, 'targets' => $targets];
+        }
+
+        $sentCount = 0;
+        foreach ($targets as $t) {
+            $body = "Halo *{$t['nama']}*,\n\n{$message}\n\n🔗 *Buka di Office:*\n{$link}\n\n_Sistem Marketing Terintegrasi PT Visi Yosindo Medikal_";
+            try {
+                if (@sendWa([
+                    'penerima'     => $t['phone'],
+                    'pesan'        => $body,
+                    'idPenerima'   => $t['id'],
+                    'namaPenerima' => $t['nama'],
+                    'inbox_link'   => $link,
+                ])) {
+                    $sentCount++;
+                }
+            } catch (\Throwable $e) {
+                if (function_exists('log_message')) {
+                    log_message('error', 'Md_marketing_system WA gagal ke ' . $t['phone'] . ': ' . $e->getMessage());
+                }
+            }
+        }
+        return ['sent' => $sentCount, 'targets' => $targets];
+    }
+
+    /** 1A. Weekly Plan Submitted -> WA ke GM */
+    public function notifyWeeklyPlanSubmitted(int $planId): void
+    {
+        if (!$this->isWaNotifEnabled()) return;
+        $pl = $this->db->select('wp.*, p.nama AS mkt_nama, c.namacaloncustomer AS prospect_nama, pic.namapic')
+            ->from('mkt_weekly_plans wp')
+            ->join('pengguna p', 'p.pengguna_id = wp.marketing_id', 'left')
+            ->join('calonpelanggan c', 'c.id = wp.prospect_id', 'left')
+            ->join('calonpelangganpic pic', 'pic.id = wp.pic_id', 'left')
+            ->where('wp.id', $planId)->get()->row();
+        if (!$pl) return;
+
+        $msg = "*📅 APPROVAL WEEKLY PLAN MARKETING*\n"
+            . "• *Plan ID*: {$pl->plan_code}\n"
+            . "• *Marketing*: " . ($pl->mkt_nama ?: '-') . "\n"
+            . "• *Tanggal Rencana*: {$pl->planned_date}\n"
+            . "• *Prospect / PIC*: " . ($pl->prospect_nama ?: '-') . " (" . ($pl->namapic ?: '-') . ")\n"
+            . "• *Aktivitas*: {$pl->activity_type} — {$pl->produk_topik}\n"
+            . "• *Objective*: {$pl->objective}\n\n"
+            . "Mohon review & persetujuan di menu Weekly Plan.";
+        $this->_sendWaSafe($this->_resolveGmUserIds(), $msg, base_url('marketing_plan?status=Submitted'));
+    }
+
+    /** 1B. Keputusan GM atas Weekly Plan -> WA balik ke Marketing */
+    public function notifyWeeklyPlanDecision(int $planId, string $decision, string $notes, string $gmName): void
+    {
+        if (!$this->isWaNotifEnabled()) return;
+        $pl = $this->db->select('wp.*, c.namacaloncustomer AS prospect_nama')
+            ->from('mkt_weekly_plans wp')
+            ->join('calonpelanggan c', 'c.id = wp.prospect_id', 'left')
+            ->where('wp.id', $planId)->get()->row();
+        if (!$pl) return;
+
+        $icon = $decision === 'Approved' ? '✅' : ($decision === 'Revision' ? '📝' : '❌');
+        $msg = "*{$icon} STATUS WEEKLY PLAN: " . strtoupper($decision) . "*\n"
+            . "• *Plan ID*: {$pl->plan_code}\n"
+            . "• *Tanggal*: {$pl->planned_date}\n"
+            . "• *Prospect*: " . ($pl->prospect_nama ?: '-') . "\n"
+            . "• *Diputuskan oleh*: {$gmName}\n"
+            . ($notes !== '' ? "• *Catatan*: {$notes}\n" : '');
+        $this->_sendWaSafe([(int)$pl->marketing_id], $msg, base_url('marketing_plan'));
+    }
+
+    /** 2A. Transfer Request Opportunity -> WA ke GM */
+    public function notifyTransferRequested(int $transferId): void
+    {
+        if (!$this->isWaNotifEnabled()) return;
+        $tr = $this->db->select('t.*, o.opportunity_code, o.title, c.namacaloncustomer AS prospect_nama, po.nama AS old_nama, pr.nama AS req_nama')
+            ->from('mkt_transfer_requests t')
+            ->join('mkt_opportunities o', 'o.id = t.opportunity_id', 'left')
+            ->join('calonpelanggan c', 'c.id = o.prospect_id', 'left')
+            ->join('pengguna po', 'po.pengguna_id = t.previous_owner_id', 'left')
+            ->join('pengguna pr', 'pr.pengguna_id = t.requested_owner_id', 'left')
+            ->where('t.id', $transferId)->get()->row();
+        if (!$tr) return;
+
+        $msg = "*🔄 TRANSFER REQUEST OPPORTUNITY*\n"
+            . "• *Opportunity*: {$tr->opportunity_code} — {$tr->title}\n"
+            . "• *Prospect*: " . ($tr->prospect_nama ?: '-') . "\n"
+            . "• *Owner Saat Ini*: " . ($tr->old_nama ?: '-') . "\n"
+            . "• *Diminta Oleh*: " . ($tr->req_nama ?: '-') . "\n"
+            . "• *Alasan*: {$tr->reason}\n\n"
+            . "Owner lama tetap menjadi pemilik resmi sampai GM menyetujui transfer ini.";
+        $this->_sendWaSafe($this->_resolveGmUserIds(), $msg, base_url('marketing_plan#tabTransfers'));
+    }
+
+    /** 2B. Keputusan GM atas Transfer Request -> WA ke Pemohon & Owner Lama */
+    public function notifyTransferDecision(int $transferId, string $decision, ?string $effectiveDate, string $notes, string $gmName): void
+    {
+        if (!$this->isWaNotifEnabled()) return;
+        $tr = $this->db->select('t.*, o.opportunity_code, o.title, po.nama AS old_nama, pr.nama AS req_nama')
+            ->from('mkt_transfer_requests t')
+            ->join('mkt_opportunities o', 'o.id = t.opportunity_id', 'left')
+            ->join('pengguna po', 'po.pengguna_id = t.previous_owner_id', 'left')
+            ->join('pengguna pr', 'pr.pengguna_id = t.requested_owner_id', 'left')
+            ->where('t.id', $transferId)->get()->row();
+        if (!$tr) return;
+
+        $icon = $decision === 'Approved' ? '✅' : '❌';
+        $msg = "*{$icon} TRANSFER OPPORTUNITY " . strtoupper($decision) . "*\n"
+            . "• *Opportunity*: {$tr->opportunity_code} — {$tr->title}\n"
+            . "• *Owner Lama → Baru*: " . ($tr->old_nama ?: '-') . " → " . ($tr->req_nama ?: '-') . "\n"
+            . ($decision === 'Approved' && $effectiveDate ? "• *Tanggal Efektif*: {$effectiveDate}\n" : '')
+            . "• *Diputuskan oleh*: {$gmName}\n"
+            . ($notes !== '' ? "• *Catatan*: {$notes}\n" : '');
+        $this->_sendWaSafe([(int)$tr->previous_owner_id, (int)$tr->requested_owner_id], $msg, base_url('marketing_pipeline/detail/' . (int)$tr->opportunity_id));
+    }
+
+    /** 3A. Pengajuan Closing PENDING -> WA ke Validator Closing */
+    public function notifyClosingSubmitted(int $oppId): void
+    {
+        if (!$this->isWaNotifEnabled()) return;
+        $o = $this->db->select('o.*, c.namacaloncustomer AS prospect_nama, p.nama AS owner_nama')
+            ->from('mkt_opportunities o')
+            ->join('calonpelanggan c', 'c.id = o.prospect_id', 'left')
+            ->join('pengguna p', 'p.pengguna_id = o.marketing_owner_id', 'left')
+            ->where('o.id', $oppId)->get()->row();
+        if (!$o) return;
+
+        $valFmt = number_format((float)$o->closing_validated_value, 0, ',', '.');
+        $msg = "*🏆 PENGAJUAN VALIDASI CLOSING (PENDING)*\n"
+            . "• *Opportunity*: {$o->opportunity_code} — {$o->title}\n"
+            . "• *Prospect*: " . ($o->prospect_nama ?: '-') . "\n"
+            . "• *Marketing Owner*: " . ($o->owner_nama ?: '-') . "\n"
+            . "• *Dokumen Bukti*: " . ($o->closing_doc_type ?: '-') . "\n"
+            . "• *Nilai Closing*: Rp {$valFmt}\n"
+            . "• *Tanggal Closing*: " . ($o->closing_date ?: '-') . "\n\n"
+            . "Mohon validasi pengajuan CLOSED-WON ini di halaman detail Opportunity.";
+        $this->_sendWaSafe($this->_resolveClosingValidatorIds(), $msg, base_url('marketing_pipeline/detail/' . $oppId));
+    }
+
+    /** 3B. Keputusan Validator Closing -> WA balik ke Marketing Owner */
+    public function notifyClosingDecision(int $oppId, string $decision, string $notes, string $validatorName): void
+    {
+        if (!$this->isWaNotifEnabled()) return;
+        $o = $this->db->select('o.*, c.namacaloncustomer AS prospect_nama')
+            ->from('mkt_opportunities o')
+            ->join('calonpelanggan c', 'c.id = o.prospect_id', 'left')
+            ->where('o.id', $oppId)->get()->row();
+        if (!$o) return;
+
+        $isWon = ($decision === 'VALIDATED');
+        $valFmt = number_format((float)$o->closing_validated_value, 0, ',', '.');
+        $msg = ($isWon ? "*✅ CLOSING TERVALIDASI (CLOSED-WON)*\n" : "*❌ PENGAJUAN CLOSING DITOLAK*\n")
+            . "• *Opportunity*: {$o->opportunity_code} — {$o->title}\n"
+            . "• *Prospect*: " . ($o->prospect_nama ?: '-') . "\n"
+            . "• *Nilai*: Rp {$valFmt}\n"
+            . "• *Validator*: {$validatorName}\n"
+            . ($notes !== '' ? "• *Catatan*: {$notes}\n" : '')
+            . ($isWon ? "\n_Catatan: Peluang telah keluar dari pipeline aktif & masuk Confirmed Orders. Omzet realisasi otomatis masuk setelah Invoice POSTED diterbitkan Accounting._" : '');
+        $this->_sendWaSafe([(int)$o->marketing_owner_id], $msg, base_url('marketing_pipeline/detail/' . $oppId));
+    }
+
+    /** 4. Daily Activity Revision Required / Rejected -> WA ke Pelaksana (Anti-Spam) */
+    public function notifyDailyActivityNeedsAttention(int $activityId, string $decision, string $notes, string $verifierName): void
+    {
+        if (!$this->isWaNotifEnabled() || !in_array($decision, ['Revision Required', 'Rejected'], true)) {
+            return;
+        }
+        $a = $this->db->select('a.*, c.namacaloncustomer AS prospect_nama')
+            ->from('mkt_daily_activities a')
+            ->join('calonpelanggan c', 'c.id = a.prospect_id', 'left')
+            ->where('a.id', $activityId)->get()->row();
+        if (!$a) return;
+
+        $icon = $decision === 'Revision Required' ? '📝' : '❌';
+        $msg = "*{$icon} DAILY ACTIVITY: " . strtoupper($decision) . "*\n"
+            . "• *Activity ID*: {$a->activity_code}\n"
+            . "• *Tanggal Aktual*: {$a->actual_date}\n"
+            . "• *Prospect*: " . ($a->prospect_nama ?: '-') . "\n"
+            . "• *Jenis*: {$a->activity_type} ({$a->execution_category})\n"
+            . "• *Verifikator*: {$verifierName}\n"
+            . ($notes !== '' ? "• *Catatan*: {$notes}\n" : '')
+            . "\nAktivitas belum dihitung ke KPI final sebelum berstatus *Verified*.";
+        $this->_sendWaSafe([(int)$a->activity_owner_id], $msg, base_url('marketing_plan/daily?verification_status=' . urlencode($decision)));
+    }
+
+    /**
+     * 5. Rekap Follow-up Overdue Alert (>30 hari tanpa kontak aktual) — 1 pesan ringkas per Marketing Owner + 1 rekap ke GM.
+     */
+    public function sendOverdueWaDigest(array $overdueOpportunities, bool $dryRun = false): array
+    {
+        if (empty($overdueOpportunities)) {
+            return ['status' => 'ok', 'overdue_count' => 0, 'messages_sent' => 0, 'details' => []];
+        }
+
+        $threshold = (int)$this->getConfigValue('overdue_days_threshold', 30);
+        $byOwner = [];
+        foreach ($overdueOpportunities as $o) {
+            $oid = (int)$o['marketing_owner_id'];
+            if (!isset($byOwner[$oid])) {
+                $byOwner[$oid] = [
+                    'owner_name' => $o['owner_nama'] ?: ('Marketing #' . $oid),
+                    'items'      => [],
+                ];
+            }
+            $byOwner[$oid]['items'][] = $o;
+        }
+
+        $totalSent = 0;
+        $details   = [];
+        $gmLines   = [];
+
+        foreach ($byOwner as $oid => $grp) {
+            $lines = [];
+            foreach (array_slice($grp['items'], 0, 15) as $i => $item) {
+                $no = $i + 1;
+                $lines[] = "{$no}. *{$item['opportunity_code']}* — {$item['prospect_nama']} ({$item['funnel_status']}, {$item['days_since_contact']} hari tanpa kontak)";
+            }
+            $extra = count($grp['items']) > 15 ? ("\n...dan " . (count($grp['items']) - 15) . " lainnya.") : '';
+            $msg = "*⏰ PENGINGAT FOLLOW-UP OVERDUE (>{$threshold} HARI)*\n"
+                . "Terdapat *" . count($grp['items']) . " Opportunity aktif* milik Anda yang belum memiliki kontak aktual >{$threshold} hari:\n\n"
+                . implode("\n", $lines) . $extra
+                . "\n\nSilakan catat kontak aktual melalui Daily Activity (Verified) agar status overdue diperbarui.";
+
+            $res = $this->_sendWaSafe([$oid], $msg, base_url('marketing_pipeline?funnel_status=ACTIVE'), $dryRun);
+            $totalSent += (int)$res['sent'];
+            $details[] = ['owner_id' => $oid, 'owner_name' => $grp['owner_name'], 'overdue_count' => count($grp['items']), 'sent' => $res['sent']];
+            $gmLines[] = "• *{$grp['owner_name']}*: " . count($grp['items']) . " Opportunity overdue";
+        }
+
+        // Kirim 1 ringkasan konsolidasi ke GM
+        $gmMsg = "*📊 REKAP FOLLOW-UP OVERDUE MARKETING (>{$threshold} HARI)*\n"
+            . "Total *" . count($overdueOpportunities) . " Opportunity aktif* belum memiliki kontak aktual >{$threshold} hari:\n\n"
+            . implode("\n", $gmLines);
+        $gmRes = $this->_sendWaSafe($this->_resolveGmUserIds(), $gmMsg, base_url('marketing_dashboard#tabOpsMon'), $dryRun);
+        $totalSent += (int)$gmRes['sent'];
+
+        return [
+            'status'        => 'ok',
+            'dry_run'       => $dryRun,
+            'overdue_count' => count($overdueOpportunities),
+            'messages_sent' => $totalSent,
+            'gm_sent'       => $gmRes['sent'],
+            'details'       => $details,
+        ];
     }
 }

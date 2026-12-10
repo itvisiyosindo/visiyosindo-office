@@ -161,4 +161,38 @@ class Marketing_dashboard extends CI_Controller
         $writer->save('php://output');
         exit;
     }
+
+    /**
+     * Endpoint Cron / Manual Manajemen: Kirim rekap WA Follow-up Overdue (>30 hari) per Marketing Owner + ringkasan ke GM.
+     * Contoh Cron: https://office.visiyosindo.id/marketing_dashboard/cron_overdue_wa?token=vym_mkt_overdue_2026
+     * Tambahkan &dry_run=1 untuk simulasi tanpa mengirim WA.
+     */
+    public function cron_overdue_wa()
+    {
+        $expectedToken = (string)$this->mkt_sys->getConfigValue('cron_overdue_token', 'vym_mkt_overdue_2026');
+        $givenToken    = trim((string)$this->input->get_post('token', true));
+        $hasSession = !empty($this->session->userdata('pengguna_id'));
+        $authorized = is_cli()
+            || ($givenToken !== '' && $expectedToken !== '' && hash_equals($expectedToken, $givenToken))
+            || ($hasSession && (int)sessPenggunaId() > 0 && $this->mkt_sys->canManageConfig());
+
+        if (!$authorized) {
+            $this->output->set_status_header(403)
+                ->set_content_type('application/json')
+                ->set_output(json_encode(['status' => 'error', 'message' => 'Token cron tidak valid atau akses ditolak.']));
+            return;
+        }
+
+        $dryRun = !empty($this->input->get_post('dry_run'));
+        $this->load->model('Md_marketing_ops', 'mkt_ops');
+        $activeOpps = $this->mkt_ops->getOpportunities(['funnel_status' => 'ACTIVE']);
+        $overdue    = array_values(array_filter($activeOpps, function ($o) { return !empty($o['is_overdue']); }));
+
+        $result = $this->mkt_sys->sendOverdueWaDigest($overdue, $dryRun);
+        if (!$dryRun && (int)($result['messages_sent'] ?? 0) > 0 && $hasSession && (int)sessPenggunaId() > 0) {
+            addLog('WA Overdue Marketing', "Kirim rekap WA Overdue ({$result['overdue_count']} opp, {$result['messages_sent']} pesan)");
+        }
+
+        $this->output->set_content_type('application/json')->set_output(json_encode($result));
+    }
 }

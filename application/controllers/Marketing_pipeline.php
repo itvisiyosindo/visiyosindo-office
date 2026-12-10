@@ -318,6 +318,7 @@ class Marketing_pipeline extends CI_Controller
         $res = $this->mkt_ops->submitClosing($oppId, $this->input->post(null, true), $evidencePath, $uid);
         if ($res['status'] === 'success') {
             addLog('Pengajuan Closing Marketing', $res['message']);
+            $this->mkt_sys->notifyClosingSubmitted($oppId);
         }
         $this->_json($res);
     }
@@ -339,6 +340,7 @@ class Marketing_pipeline extends CI_Controller
         $res = $this->mkt_ops->validateClosing($oppId, $dec, ($val !== '' && is_numeric($val)) ? (float)$val : null, $cDate, $notes, $uid);
         if ($res['status'] === 'success') {
             addLog('Validasi Closing Marketing', $res['message']);
+            $this->mkt_sys->notifyClosingDecision($oppId, $dec, $notes, sessNama() ?: 'Validator Closing');
         }
         $this->_json($res);
     }

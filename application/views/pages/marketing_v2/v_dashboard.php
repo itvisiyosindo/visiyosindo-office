@@ -482,7 +482,12 @@ $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null
 
         <!-- TAB 5: MONITORING WEEKLY PLAN, DAILY ACTIVITY, PROSPECT & OVERDUE ALERT -->
         <div class="tab-pane fade" id="tabOpsMon">
-            <h6 class="font-weight-bold text-danger"><i class="fas fa-exclamation-triangle mr-1"></i> Follow-up Overdue Alert (&gt;30 Hari Tanpa Kontak Aktual — Spec D3 &amp; F)</h6>
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-2">
+                <h6 class="font-weight-bold text-danger mb-0"><i class="fas fa-exclamation-triangle mr-1"></i> Follow-up Overdue Alert (&gt;30 Hari Tanpa Kontak Aktual — Spec D3 &amp; F)</h6>
+                <?php if ($is_manager && count($overdue) > 0): ?>
+                    <button type="button" id="btnSendOverdueWa" class="btn btn-xs btn-success"><i class="fab fa-whatsapp mr-1"></i> Kirim Rekap WA Overdue Sekarang</button>
+                <?php endif; ?>
+            </div>
             <div class="table-responsive mb-4">
                 <table class="table table-sm table-bordered">
                     <thead class="thead-light"><tr><th>Opportunity</th><th>Prospect</th><th>Owner</th><th>Funnel</th><th>Kontak Terakhir</th><th>Hari Terlambat</th><th>Aksi</th></tr></thead>
@@ -621,6 +626,25 @@ document.addEventListener('DOMContentLoaded', function() {
         </div>`;
         $('#kdBody').html(html);
         $('#modalKpiDetail').modal('show');
+    });
+
+    $('#btnSendOverdueWa').on('click', function() {
+        Swal.fire({
+            title: 'Kirim Rekap WA Overdue (>30 Hari)?',
+            text: 'Sistem akan mengirim 1 pesan ringkas ke masing-masing Marketing Owner yang memiliki Opportunity overdue + 1 ringkasan ke GM.',
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonText: 'Ya, Kirim WA'
+        }).then(r => {
+            if (!r.isConfirmed && !r.value) return;
+            $.post('<?= base_url('marketing_dashboard/cron_overdue_wa') ?>', {}, function(res) {
+                if (res && res.status === 'ok') {
+                    Swal.fire('Terkirim', `Rekap ${res.overdue_count} Opportunity overdue telah dikirim (${res.messages_sent} pesan WA).`, 'success');
+                } else {
+                    Swal.fire('Gagal', (res && res.message) ? res.message : 'Gagal mengirim rekap WA.', 'error');
+                }
+            }, 'json');
+        });
     });
 });
 </script>

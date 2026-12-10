@@ -248,6 +248,24 @@ $isProbReady = !empty($prob_master['configured']);
                     </div>
                 </div>
 
+                <div class="row">
+                    <div class="col-md-6">
+                        <div class="form-group">
+                            <div class="custom-control custom-switch">
+                                <input type="checkbox" class="custom-control-input" id="enable_wa_notif" name="enable_wa_notif" value="1" <?= ($cfg['enable_wa_notif'] ?? '1') === '1' ? 'checked' : '' ?>>
+                                <label class="custom-control-label font-weight-bold" for="enable_wa_notif"><i class="fab fa-whatsapp text-success mr-1"></i> Aktifkan Notifikasi WhatsApp (Approval Weekly Plan, Transfer, Closing, Revisi &amp; Overdue)</label>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="form-group">
+                            <label class="font-weight-bold">Token Cron Rekap Overdue (&gt;30 Hari)</label>
+                            <input type="text" name="cron_overdue_token" class="form-control form-control-sm" value="<?= htmlspecialchars((string)($cfg['cron_overdue_token'] ?? 'vym_mkt_overdue_2026')) ?>">
+                            <small class="text-muted">URL Cron: <code><?= base_url('marketing_dashboard/cron_overdue_wa?token=' . urlencode((string)($cfg['cron_overdue_token'] ?? 'vym_mkt_overdue_2026'))) ?></code></small>
+                        </div>
+                    </div>
+                </div>
+
                 <button type="submit" class="btn btn-primary"><i class="fas fa-save mr-1"></i> Simpan Parameter Operasional</button>
             </form>
         </div>

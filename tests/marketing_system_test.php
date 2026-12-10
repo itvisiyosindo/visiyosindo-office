@@ -169,5 +169,15 @@ $kpiEmpty = Marketing_kpi_engine::computeMarketingKpi([], []);
 assertEq($kpiEmpty['final_score'], null, 'Hardening: All-empty targets -> final_score null');
 assertEq($kpiEmpty['grade'], 'Belum Dinilai', 'Hardening: All-empty targets -> grade Belum Dinilai');
 
+// WA phone normalization tests (08xx -> 628xx, 8xx -> 628xx, +62 -> 62, invalid -> '')
+if (!class_exists('CI_Model')) {
+    class CI_Model {}
+}
+require_once __DIR__ . '/../application/models/Md_marketing_system.php';
+assertEq(Md_marketing_system::normalizeWaPhone('0812-3456-7890'), '6281234567890', 'WA Phone: 08xx normalized to 628xx');
+assertEq(Md_marketing_system::normalizeWaPhone('+62 813 7896 9997'), '6281378969997', 'WA Phone: +62 formatted cleanly');
+assertEq(Md_marketing_system::normalizeWaPhone('81234567890'), '6281234567890', 'WA Phone: 8xx prefixed with 62');
+assertEq(Md_marketing_system::normalizeWaPhone('12345'), '', 'WA Phone: too short rejected');
+
 echo "\nTotal Passed: {$passed}, Failed: {$failed}\n";
 exit($failed > 0 ? 1 : 0);

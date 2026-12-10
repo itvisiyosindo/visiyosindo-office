@@ -203,6 +203,7 @@ class Md_marketing_ops extends CI_Model
 
         // Spec D1 & K9: Deteksi jika Opportunity dimiliki marketing lain -> buat Transfer Request ke GM
         $transferCreated = false;
+        $transferId      = null;
         if ($opportunityId) {
             $opp = $this->db->get_where('mkt_opportunities', ['id' => $opportunityId, 'deleted' => 0])->row();
             if ($opp && (int)$opp->marketing_owner_id !== $marketingId) {
@@ -221,10 +222,11 @@ class Md_marketing_ops extends CI_Model
                         'reason'             => $transferReason,
                         'status'             => 'Pending',
                     ]);
+                    $transferId      = (int)$this->db->insert_id();
                     $transferCreated = true;
                     $this->mkt_sys->logHistory(
                         'transfer',
-                        (int)$this->db->insert_id(),
+                        $transferId,
                         'transfer_requested',
                         'marketing_owner_id',
                         (int)$opp->marketing_owner_id,
@@ -257,7 +259,7 @@ class Md_marketing_ops extends CI_Model
         if ($transferCreated) {
             $msg .= ' Transfer Request ke GM otomatis dibuat karena Opportunity milik marketing lain (owner lama tetap pemilik resmi sampai disetujui GM).';
         }
-        return ['status' => 'success', 'message' => $msg, 'plan_id' => $planId, 'plan_code' => $planCode];
+        return ['status' => 'success', 'message' => $msg, 'plan_id' => $planId, 'plan_code' => $planCode, 'transfer_id' => $transferId];
     }
 
     public function decideWeeklyPlan(int $planId, string $decision, string $notes, int $gmId): array
