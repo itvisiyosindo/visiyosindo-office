@@ -12,7 +12,7 @@ defined('BASEPATH') or exit('No direct script access allowed');
  * - Pagi VYM & CRO (08:00 WIB, Whacenter): https://office.visiyosindo.id/cron_absensi/pagi_vym
  * - Pagi Kepegawaian (08:10 WIB, Fonnte):  https://office.visiyosindo.id/cron_absensi/pagi
  * - Siang (Senin - Kamis 13:10 WIB, Khusus Jumat 14:00 WIB): https://office.visiyosindo.id/cron_absensi/siang
- * - Sore  (17:15 WIB): https://office.visiyosindo.id/cron_absensi/sore
+ * - Sore/Malam (20:30 WIB): https://office.visiyosindo.id/cron_absensi/sore
  */
 class Cron_absensi extends CI_Controller
 {
@@ -522,7 +522,7 @@ class Cron_absensi extends CI_Controller
         // 2. Sinkronkan Surat Perjalanan Dinas (surat_pd_dinas) yang disetujui untuk hari ini
         $dinasSuratMap = [];
         if ($this->db->table_exists('surat_pd_dinas')) {
-            $sqlPd = "SELECT sp.id_pengguna, sp.nama_karyawan, sp.lokasi_dinas, sp.perihal 
+            $sqlPd = "SELECT sp.id_pengguna, sp.nama_karyawan, sp.lokasi_dinas, sp.perihal, sp.tgl_dinas, sp.tgl_dinas_akhir 
                       FROM surat_pd_dinas sp
                       WHERE sp.ttd_3 = 1
                         AND sp.tgl_dinas <= ? AND sp.tgl_dinas_akhir >= ?";
@@ -530,6 +530,10 @@ class Cron_absensi extends CI_Controller
             if ($qPd && $qPd->num_rows() > 0) {
                 foreach ($qPd->result() as $pd) {
                     $ket = !empty($pd->lokasi_dinas) ? 'Dinas: ' . trim($pd->lokasi_dinas) : (!empty($pd->perihal) ? 'Dinas: ' . trim($pd->perihal) : 'Perjalanan Dinas');
+                    $rentang = $this->_formatRentangTanggal($pd->tgl_dinas ?? '', $pd->tgl_dinas_akhir ?? '');
+                    if ($rentang !== '') {
+                        $ket .= ', ' . $rentang;
+                    }
                     if (!empty($pd->id_pengguna)) {
                         $dinasSuratMap[(int)$pd->id_pengguna] = $ket;
                     }
@@ -617,13 +621,17 @@ class Cron_absensi extends CI_Controller
                 'waktu_masuk'     => '',
             ];
 
-            // Terapkan dinas dari surat_pd_dinas jika ada
-            if (isset($dinasSuratMap[$uid])) {
-                $userStatus['is_dinas'] = true;
-                $userStatus['dinas_label'] = $dinasSuratMap[$uid];
-            } elseif (isset($dinasSuratMap[$namaKey])) {
-                $userStatus['is_dinas'] = true;
-                $userStatus['dinas_label'] = $dinasSuratMap[$namaKey];
+            // Terapkan dinas dari surat_pd_dinas hanya jika belum absen Kantor hari ini
+            // (karyawan yang selesai dinas lebih cepat dan sudah absen Kantor dianggap masuk Kantor).
+            $hasAbsenKantor = !$userStatus['is_dinas'] && ($userStatus['masuk'] || $userStatus['istirahat'] || $userStatus['keluar']);
+            if (!$hasAbsenKantor) {
+                if (isset($dinasSuratMap[$uid])) {
+                    $userStatus['is_dinas'] = true;
+                    $userStatus['dinas_label'] = $dinasSuratMap[$uid];
+                } elseif (isset($dinasSuratMap[$namaKey])) {
+                    $userStatus['is_dinas'] = true;
+                    $userStatus['dinas_label'] = $dinasSuratMap[$namaKey];
+                }
             }
 
             // Terapkan cuti/izin dari surat jika belum tercatat di absensi
@@ -701,7 +709,7 @@ class Cron_absensi extends CI_Controller
         $labels = [
             'pagi'  => 'ABSENSI MASUK (PAGI)',
             'siang' => 'ABSENSI ISTIRAHAT (SIANG)',
-            'sore'  => 'ABSENSI PULANG (SORE)',
+            'sore'  => 'ABSENSI PULANG',
         ];
 
         $belumAbsen = $report['belum_absen'] ?? [];
@@ -1122,6 +1130,46 @@ class Cron_absensi extends CI_Controller
         $tahun = date('Y', $ts);
 
         return "{$namaHari}, {$tgl} {$namaBulan} {$tahun}";
+    }
+
+    private function _formatRentangTanggal($startDate, $endDate)
+    {
+        $tsStart = strtotime((string)$startDate);
+        $tsEnd = strtotime((string)$endDate);
+        if (!$tsStart && !$tsEnd) {
+            return '';
+        }
+        if (!$tsStart) {
+            $tsStart = $tsEnd;
+        }
+        if (!$tsEnd) {
+            $tsEnd = $tsStart;
+        }
+
+        $bulan = [
+            1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr',
+            5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agu',
+            9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des',
+        ];
+
+        $d1 = (int)date('j', $tsStart);
+        $m1 = $bulan[(int)date('n', $tsStart)];
+        $y1 = date('Y', $tsStart);
+
+        $d2 = (int)date('j', $tsEnd);
+        $m2 = $bulan[(int)date('n', $tsEnd)];
+        $y2 = date('Y', $tsEnd);
+
+        if (date('Y-m-d', $tsStart) === date('Y-m-d', $tsEnd)) {
+            return "{$d1} {$m1} {$y1}";
+        }
+        if ($y1 === $y2 && $m1 === $m2) {
+            return "{$d1} - {$d2} {$m1} {$y1}";
+        }
+        if ($y1 === $y2) {
+            return "{$d1} {$m1} - {$d2} {$m2} {$y1}";
+        }
+        return "{$d1} {$m1} {$y1} - {$d2} {$m2} {$y2}";
     }
 
     private function _jsonResponse($data, $statusCode = 200)
