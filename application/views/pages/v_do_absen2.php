@@ -789,7 +789,6 @@ if (isset($data_absen[0]->waktu_absen)) {
 <script src="https://cdnjs.cloudflare.com/ajax/libs/webcamjs/1.0.26/webcam.min.js"></script>
 <script>
 (function() {
-    const MAP_KEY = 'AIzaSyAFycbDEoOn8GPKQ1_fij6S1e1UpRZgKJo';
     const HAS_ATTENDANCE_TODAY = <?= isset($data_absen[0]->waktu_absen) ? 'true' : 'false' ?>;
     const IS_SIMULASI_JUMAT = <?= !empty($is_simulasi_jumat) ? 'true' : 'false' ?>;
     const REAL_TODAY_IS_FRIDAY = <?= !empty($real_today_is_friday) ? 'true' : 'false' ?>;
@@ -914,11 +913,9 @@ if (isset($data_absen[0]->waktu_absen)) {
     }
 
     function buildMapEmbedUrl(latitude, longitude, zoomLevel) {
-        return 'https://www.google.com/maps/embed/v1/place?key=' + MAP_KEY +
-            '&q=' + latitude + ',' + longitude +
-            '&center=' + latitude + ',' + longitude +
-            '&zoom=' + zoomLevel +
-            '&maptype=roadmap';
+        return 'https://maps.google.com/maps?q=' + encodeURIComponent(latitude + ',' + longitude) +
+            '&z=' + (zoomLevel || 19) +
+            '&output=embed';
     }
 
     function setLocationStatus(text) {
