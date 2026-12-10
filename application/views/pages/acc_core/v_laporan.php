@@ -30,6 +30,7 @@
             <button type="button" class="acc-tab-btn" data-tab="tab-aruskas"><i class="fas fa-water"></i> Arus Kas</button>
             <button type="button" class="acc-tab-btn" data-tab="tab-ekuitas"><i class="fas fa-landmark"></i> Perubahan Ekuitas</button>
             <button type="button" class="acc-tab-btn" data-tab="tab-gm"><i class="fas fa-chart-bar"></i> Analisa Laba Kotor</button>
+            <button type="button" class="acc-tab-btn" data-tab="tab-realppn"><i class="fas fa-receipt"></i> Real Omset, PPN &amp; Cost</button>
             <button type="button" class="acc-tab-btn" data-tab="tab-rasio"><i class="fas fa-heartbeat"></i> Rasio &amp; Kesehatan</button>
             <button type="button" class="acc-tab-btn" data-tab="tab-audit"><i class="fas fa-shield-alt"></i> Audit &amp; Health Check</button>
         </div>
@@ -72,6 +73,7 @@
                 </div>
                 <div id="boxGm" class="text-muted text-center py-4">Klik tab untuk memuat.</div>
             </div>
+            <div class="acc-tab-pane" id="tab-realppn"><div id="boxRealPpn" class="text-muted text-center py-4">Klik tab untuk memuat Laporan Real Omset, Real PPN &amp; Pemisahan Cost Pajak.</div></div>
             <div class="acc-tab-pane" id="tab-rasio"><div id="boxRasio" class="text-muted text-center py-4">Klik tab untuk memuat Analisa Rasio Keuangan.</div></div>
             <div class="acc-tab-pane" id="tab-audit"><div id="boxAudit" class="text-muted text-center py-4">Klik tab untuk menjalankan Audit Otomatis &amp; Pre-Closing Health Check.</div></div>
         </div>
@@ -314,6 +316,86 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
+    function loadRealPpn() {
+        $('#boxRealPpn').html('<div class="py-4 text-muted text-center"><i class="fas fa-spinner fa-spin mr-1"></i> Memuat Laporan Real Omset, Real PPN &amp; Cost Fiskal...</div>');
+        $.getJSON(baseUrl + 'acc_laporan/ajax_real_omset_ppn_cost', { tgl_dari: $('#lapDari').val(), tgl_sampai: $('#lapSampai').val(), id_divisi: $('#lapDivisi').val() || 0 }, function(res) {
+            var d = res.data, o = d.omset, p = d.ppn, b = d.pembelian, c = d.cost, rek = d.rekonsiliasi;
+            var ppnBadge = p.status_ppn === 'KURANG_BAYAR'
+                ? '<span class="badge badge-danger">Kurang Bayar PPN</span>'
+                : (p.status_ppn === 'LEBIH_BAYAR' ? '<span class="badge badge-success">Lebih Bayar PPN</span>' : '<span class="badge badge-secondary">Nihil</span>');
+
+            var h = '<div class="row mb-3">' +
+                '<div class="col-md-3 mb-2"><div class="acc-ratio-card" style="border-left:4px solid #2563eb;"><div class="small text-muted font-weight-bold">REAL OMSET TOTAL</div><div class="acc-ratio-val text-primary" style="font-size:19px;">Rp ' + fmtNum(o.real_omset_idr) + '</div><div class="small text-muted">PPN: Rp ' + fmtNum(o.omset_ppn_idr) + ' &bull; Non-PPN: Rp ' + fmtNum(o.omset_non_ppn_idr) + '</div></div></div>' +
+                '<div class="col-md-3 mb-2"><div class="acc-ratio-card" style="border-left:4px solid #7c3aed;"><div class="d-flex justify-content-between"><span class="small text-muted font-weight-bold">REAL PPN NET</span>' + ppnBadge + '</div><div class="acc-ratio-val" style="font-size:19px;color:#6d28d9;">Rp ' + fmtNum(p.ppn_net_idr) + '</div><div class="small text-muted">Keluaran: Rp ' + fmtNum(p.ppn_keluaran_idr) + ' &bull; Masukan: Rp ' + fmtNum(p.ppn_masukan_idr) + '</div></div></div>' +
+                '<div class="col-md-3 mb-2"><div class="acc-ratio-card" style="border-left:4px solid #059669;"><div class="small text-muted font-weight-bold">COST DIAKUI PAJAK / PPN</div><div class="acc-ratio-val text-success" style="font-size:19px;">Rp ' + fmtNum(c.total_cost_fiskal_idr) + '</div><div class="small text-muted">Diakui PPN: Rp ' + fmtNum(c.diakui_ppn_idr) + ' &bull; Fiskal Non-PPN: Rp ' + fmtNum(c.diakui_pajak_idr) + '</div></div></div>' +
+                '<div class="col-md-3 mb-2"><div class="acc-ratio-card" style="border-left:4px solid #dc2626;"><div class="small text-muted font-weight-bold">COST TIDAK DIAKUI PAJAK</div><div class="acc-ratio-val text-danger" style="font-size:19px;">Rp ' + fmtNum(c.tidak_diakui_pajak_idr) + '</div><div class="small text-muted">Koreksi Fiskal Positif &bull; Total Real Cost: Rp ' + fmtNum(c.total_real_cost_idr) + '</div></div></div>' +
+                '</div>';
+
+            h += '<div class="row mb-3">' +
+                '<div class="col-md-6 mb-2"><table class="acc-table border rounded"><thead><tr><th colspan="3" class="bg-dark text-white">A. REAL OMSET &amp; REAL PPN (' + esc(d.tgl_dari) + ' s/d ' + esc(d.tgl_sampai) + ')</th></tr></thead><tbody>' +
+                '<tr><td>Omset Kena PPN (DPP Invoice Posted)</td><td class="text-muted small text-right">' + o.cnt_inv_ppn + ' Inv</td><td class="acc-num">Rp ' + fmtNum(o.omset_ppn_idr) + '</td></tr>' +
+                '<tr><td>Omset Non-PPN (Invoice Posted)</td><td class="text-muted small text-right">' + o.cnt_inv_non_ppn + ' Inv</td><td class="acc-num">Rp ' + fmtNum(o.omset_non_ppn_idr) + '</td></tr>' +
+                '<tr class="font-weight-bold bg-light"><td colspan="2">Total Omset Invoice (PPN + Non-PPN)</td><td class="acc-num">Rp ' + fmtNum(o.omset_invoice_idr) + '</td></tr>' +
+                '<tr class="font-weight-bold" style="background:#eff6ff;"><td colspan="2">Total Real Omset Buku Besar (GL Komersial)</td><td class="acc-num text-primary">Rp ' + fmtNum(o.omset_gl_idr) + '</td></tr>' +
+                '<tr><td colspan="2">Real PPN Keluaran (Penjualan)</td><td class="acc-num text-danger">Rp ' + fmtNum(p.ppn_keluaran_idr) + '</td></tr>' +
+                '<tr><td colspan="2">Real PPN Masukan (Pembelian PKP)</td><td class="acc-num text-success">Rp ' + fmtNum(p.ppn_masukan_idr) + '</td></tr>' +
+                '<tr class="font-weight-bold" style="background:#f5f3ff;"><td colspan="2">Posisi Real PPN Net (' + esc(p.status_ppn.replace('_', ' ')) + ')</td><td class="acc-num" style="color:#6d28d9;">Rp ' + fmtNum(p.ppn_net_idr) + '</td></tr>' +
+                '</tbody></table></div>' +
+                '<div class="col-md-6 mb-2"><table class="acc-table border rounded"><thead><tr><th colspan="3" class="bg-dark text-white">B. PEMBELIAN PPN vs NON-PPN &amp; REKONSILIASI FISKAL</th></tr></thead><tbody>' +
+                '<tr><td>Pembelian Diakui PPN (DPP Faktur Pembelian)</td><td class="text-muted small text-right">' + b.cnt_beli_ppn + ' Bill</td><td class="acc-num text-success">Rp ' + fmtNum(b.beli_ppn_idr) + '</td></tr>' +
+                '<tr><td>Pembelian Non-PPN (Faktur Pembelian)</td><td class="text-muted small text-right">' + b.cnt_beli_non_ppn + ' Bill</td><td class="acc-num">Rp ' + fmtNum(b.beli_non_ppn_idr) + '</td></tr>' +
+                '<tr class="font-weight-bold bg-light"><td colspan="2">Total Pembelian Posted</td><td class="acc-num">Rp ' + fmtNum(b.total_beli_idr) + '</td></tr>' +
+                '<tr><td colspan="2">Laba Komersial (Real Omset - Total Real Cost)</td><td class="acc-num font-weight-bold">Rp ' + fmtNum(rek.laba_komersial_idr) + '</td></tr>' +
+                '<tr><td colspan="2">(+) Koreksi Fiskal Positif (Cost Tidak Diakui Pajak)</td><td class="acc-num text-danger">+ Rp ' + fmtNum(rek.koreksi_fiskal_positif_idr) + '</td></tr>' +
+                '<tr class="font-weight-bold" style="background:#ecfdf5;font-size:14px;"><td colspan="2">Estimasi Laba Fiskal (Dasar PPh Badan)</td><td class="acc-num text-success">Rp ' + fmtNum(rek.laba_fiskal_idr) + '</td></tr>' +
+                '</tbody></table></div></div>';
+
+            h += '<div class="small text-muted mb-2"><i class="fas fa-info-circle text-primary mr-1"></i> Anda dapat langsung mengubah klasifikasi pajak tiap akun biaya lewat dropdown di kanan tabel — angka Cost Diakui PPN vs Tidak Diakui Pajak langsung ter-update otomatis. Klik kode/nama akun untuk Drill-Down ke Buku Besar.</div>';
+            h += '<table class="acc-table border rounded"><thead><tr><th style="width:110px;">Kode</th><th>Nama Akun Biaya / HPP</th><th style="width:110px;">Tipe</th><th class="text-right" style="width:180px;">Real Cost (IDR)</th><th style="width:235px;">Klasifikasi Pajak (Ubah Cepat)</th></tr></thead><tbody>';
+
+            var secMeta = [
+                { key: 'DIAKUI_PPN', title: 'C1. COST REAL DIAKUI PPN (HPP / Biaya Ber-PPN)', total: c.diakui_ppn_idr, cls: 'text-success' },
+                { key: 'DIAKUI_PAJAK', title: 'C2. COST DIAKUI PAJAK — DEDUCTIBLE NON-PPN (Gaji, Listrik, PPh, Penyusutan)', total: c.diakui_pajak_idr, cls: 'text-primary' },
+                { key: 'TIDAK_DIAKUI_PAJAK', title: 'C3. COST TIDAK DIAKUI PAJAK (Non-Deductible / Koreksi Fiskal Positif)', total: c.tidak_diakui_pajak_idr, cls: 'text-danger' }
+            ];
+            secMeta.forEach(function(sm) {
+                var list = (c.sections && c.sections[sm.key]) ? c.sections[sm.key] : [];
+                h += '<tr class="bg-light font-weight-bold"><td colspan="5">' + sm.title + '</td></tr>';
+                if (!list.length) {
+                    h += '<tr><td colspan="5" class="text-muted pl-4"><em>(Tidak ada mutasi biaya pada kategori ini)</em></td></tr>';
+                } else {
+                    list.forEach(function(it) {
+                        h += '<tr>' +
+                            '<td class="acc-code pl-3 acc-drill-row" data-id-coa="' + Number(it.id_coa) + '" data-kode="' + esc(it.kode_akun) + '" data-nama="' + esc(it.nama_akun) + '">' + esc(it.kode_akun) + '</td>' +
+                            '<td class="acc-drill-row" data-id-coa="' + Number(it.id_coa) + '" data-kode="' + esc(it.kode_akun) + '" data-nama="' + esc(it.nama_akun) + '">' + esc(it.nama_akun) + '<i class="fas fa-search-plus dd-hint"></i></td>' +
+                            '<td><span class="badge badge-light border">' + esc(it.tipe_akun) + '</span></td>' +
+                            '<td class="acc-num font-weight-semibold">Rp ' + fmtNum(it.nilai) + '</td>' +
+                            '<td><select class="form-control form-control-sm sel-coa-pajak" data-id-coa="' + Number(it.id_coa) + '">' +
+                                '<option value="DIAKUI_PPN"' + (it.klasifikasi_pajak === 'DIAKUI_PPN' ? ' selected' : '') + '>Diakui PPN</option>' +
+                                '<option value="DIAKUI_PAJAK"' + (it.klasifikasi_pajak === 'DIAKUI_PAJAK' ? ' selected' : '') + '>Diakui Pajak (Non-PPN)</option>' +
+                                '<option value="TIDAK_DIAKUI_PAJAK"' + (it.klasifikasi_pajak === 'TIDAK_DIAKUI_PAJAK' ? ' selected' : '') + '>Tidak Diakui Pajak</option>' +
+                            '</select></td></tr>';
+                    });
+                }
+                h += '<tr class="font-weight-bold ' + sm.cls + '"><td colspan="3" class="text-right">Subtotal ' + sm.title.split(' ')[0] + '</td><td class="acc-num">Rp ' + fmtNum(sm.total) + '</td><td></td></tr>';
+            });
+            h += '<tr style="background:#fef2f2;font-size:15px;" class="font-weight-bold"><td colspan="3" class="text-right">TOTAL REAL COST (KOMERSIAL)</td><td class="acc-num">Rp ' + fmtNum(c.total_real_cost_idr) + '</td><td></td></tr></tbody></table>';
+            $('#boxRealPpn').html(h);
+        });
+    }
+
+    $(document).on('click', '#boxRealPpn .acc-drill-row', function() {
+        openDrilldown($(this).data('id-coa'), $(this).data('kode'), $(this).data('nama'), 'lr');
+    });
+    $(document).on('change', '.sel-coa-pajak', function() {
+        var $el = $(this);
+        $el.prop('disabled', true);
+        $.post(baseUrl + 'acc_laporan/ajax_update_coa_pajak', { id_coa: $el.data('id-coa'), klasifikasi_pajak: $el.val() }, function(res) {
+            if (res.status === 'success') loadRealPpn();
+            else { $el.prop('disabled', false); Swal.fire('Gagal', res.msg, 'error'); }
+        }, 'json').fail(function() { $el.prop('disabled', false); });
+    });
+
     function loadRasio() {
         $('#boxRasio').html('<div class="py-4 text-muted text-center"><i class="fas fa-spinner fa-spin mr-1"></i> Menghitung rasio keuangan dari Buku Besar...</div>');
         $.getJSON(baseUrl + 'acc_laporan/ajax_rasio_keuangan', { tgl_dari: $('#lapDari').val(), tgl_sampai: $('#lapSampai').val(), id_divisi: $('#lapDivisi').val() || 0 }, function(res) {
@@ -393,6 +475,7 @@ document.addEventListener('DOMContentLoaded', function() {
         else if (activeTab === 'tab-aruskas') loadArusKas();
         else if (activeTab === 'tab-ekuitas') loadEkuitas();
         else if (activeTab === 'tab-gm') loadGm();
+        else if (activeTab === 'tab-realppn') loadRealPpn();
         else if (activeTab === 'tab-rasio') loadRasio();
         else if (activeTab === 'tab-audit') loadAudit();
     }
@@ -409,6 +492,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (activeTab === 'tab-neraca') return 'neraca';
         if (activeTab === 'tab-aruskas') return 'arus_kas';
         if (activeTab === 'tab-ekuitas') return 'ekuitas';
+        if (activeTab === 'tab-realppn') return 'real_ppn_cost';
         return 'laba_rugi';
     }
     $('#btnPrintLap').on('click', function() {

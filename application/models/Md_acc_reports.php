@@ -1089,4 +1089,208 @@ class Md_acc_reports extends CI_Model
             'checks'          => $checks,
         ];
     }
+
+    /* =========================================================================
+       REAL OMSET, REAL PPN & COST FISKAL (DIAKUI PPN vs TIDAK DIAKUI PAJAK)
+       ========================================================================= */
+
+    /**
+     * Pure builder for Director's Real Omset, Real PPN & Cost Tax-Recognition Report.
+     */
+    public static function buildRealOmsetPpnCostReport(array $sales, array $purchases, array $costCoaRows, $omsetGlIdr = 0.0)
+    {
+        $omsetPpn       = round((float) ($sales['omset_ppn_idr'] ?? 0), 2);
+        $omsetNonPpn    = round((float) ($sales['omset_non_ppn_idr'] ?? 0), 2);
+        $realOmsetInv   = round($omsetPpn + $omsetNonPpn, 2);
+        $omsetGl        = round((float) $omsetGlIdr, 2);
+        // Use GL revenue when > 0 for commercial P&L consistency, falling back to invoice sum
+        $realOmsetTotal = $omsetGl > 0.01 ? $omsetGl : $realOmsetInv;
+
+        $ppnKeluaran    = round((float) ($sales['ppn_keluaran_idr'] ?? 0), 2);
+        $ppnMasukan     = round((float) ($purchases['ppn_masukan_idr'] ?? 0), 2);
+        $ppnNet         = round($ppnKeluaran - $ppnMasukan, 2);
+
+        $beliPpn        = round((float) ($purchases['beli_ppn_idr'] ?? 0), 2);
+        $beliNonPpn     = round((float) ($purchases['beli_non_ppn_idr'] ?? 0), 2);
+
+        $costBuckets = [
+            'DIAKUI_PPN'         => [],
+            'DIAKUI_PAJAK'       => [],
+            'TIDAK_DIAKUI_PAJAK' => [],
+        ];
+        $costTotals = [
+            'DIAKUI_PPN'         => 0.0,
+            'DIAKUI_PAJAK'       => 0.0,
+            'TIDAK_DIAKUI_PAJAK' => 0.0,
+        ];
+
+        foreach ($costCoaRows as $r) {
+            $row  = (array) $r;
+            $tipe = strtoupper(trim((string) ($row['tipe_akun'] ?? '')));
+            if (!in_array($tipe, ['HPP', 'BEBAN', 'BEBAN_LAIN'], true)) {
+                continue;
+            }
+            $val = round((float) ($row['debit_idr'] ?? 0) - (float) ($row['kredit_idr'] ?? 0), 2);
+            if (abs($val) <= 0.009) {
+                continue;
+            }
+            $klas = strtoupper(trim((string) ($row['klasifikasi_pajak'] ?? 'DIAKUI_PAJAK')));
+            if (!isset($costBuckets[$klas])) {
+                $klas = 'DIAKUI_PAJAK';
+            }
+            $costBuckets[$klas][] = [
+                'id_coa'            => (int) ($row['id'] ?? ($row['id_coa'] ?? 0)),
+                'kode_akun'         => (string) ($row['kode_akun'] ?? ''),
+                'nama_akun'         => (string) ($row['nama_akun'] ?? ''),
+                'tipe_akun'         => $tipe,
+                'klasifikasi_pajak' => $klas,
+                'nilai'             => $val,
+            ];
+            $costTotals[$klas] = round($costTotals[$klas] + $val, 2);
+        }
+
+        $totalRealCost   = round($costTotals['DIAKUI_PPN'] + $costTotals['DIAKUI_PAJAK'] + $costTotals['TIDAK_DIAKUI_PAJAK'], 2);
+        $totalCostFiskal = round($costTotals['DIAKUI_PPN'] + $costTotals['DIAKUI_PAJAK'], 2);
+        $costNonFiskal   = $costTotals['TIDAK_DIAKUI_PAJAK'];
+
+        $labaKomersial   = round($realOmsetTotal - $totalRealCost, 2);
+        $labaFiskal      = round($realOmsetTotal - $totalCostFiskal, 2); // = labaKomersial + costNonFiskal
+
+        return [
+            'omset' => [
+                'omset_ppn_idr'      => $omsetPpn,
+                'omset_non_ppn_idr'  => $omsetNonPpn,
+                'omset_invoice_idr'  => $realOmsetInv,
+                'omset_gl_idr'       => $omsetGl,
+                'real_omset_idr'     => $realOmsetTotal,
+                'cnt_inv_ppn'        => (int) ($sales['cnt_inv_ppn'] ?? 0),
+                'cnt_inv_non_ppn'    => (int) ($sales['cnt_inv_non_ppn'] ?? 0),
+            ],
+            'ppn' => [
+                'ppn_keluaran_idr'   => $ppnKeluaran,
+                'ppn_masukan_idr'    => $ppnMasukan,
+                'ppn_net_idr'        => $ppnNet,
+                'status_ppn'         => $ppnNet > 0.01 ? 'KURANG_BAYAR' : ($ppnNet < -0.01 ? 'LEBIH_BAYAR' : 'NIHIL'),
+            ],
+            'pembelian' => [
+                'beli_ppn_idr'       => $beliPpn,
+                'beli_non_ppn_idr'   => $beliNonPpn,
+                'total_beli_idr'     => round($beliPpn + $beliNonPpn, 2),
+                'cnt_beli_ppn'       => (int) ($purchases['cnt_beli_ppn'] ?? 0),
+                'cnt_beli_non_ppn'   => (int) ($purchases['cnt_beli_non_ppn'] ?? 0),
+            ],
+            'cost' => [
+                'diakui_ppn_idr'         => $costTotals['DIAKUI_PPN'],
+                'diakui_pajak_idr'       => $costTotals['DIAKUI_PAJAK'],
+                'total_cost_fiskal_idr'  => $totalCostFiskal,
+                'tidak_diakui_pajak_idr' => $costNonFiskal,
+                'total_real_cost_idr'    => $totalRealCost,
+                'sections'               => $costBuckets,
+            ],
+            'rekonsiliasi' => [
+                'laba_komersial_idr'         => $labaKomersial,
+                'koreksi_fiskal_positif_idr' => $costNonFiskal,
+                'laba_fiskal_idr'            => $labaFiskal,
+            ],
+        ];
+    }
+
+    public function getRealOmsetPpnCost($tglDari, $tglSampai, $idDivisi = 0)
+    {
+        // 1. Sales: Real Omset PPN vs Non-PPN & Real PPN Keluaran from posted invoices
+        $sales = ['omset_ppn_idr' => 0.0, 'omset_non_ppn_idr' => 0.0, 'ppn_keluaran_idr' => 0.0, 'cnt_inv_ppn' => 0, 'cnt_inv_non_ppn' => 0];
+        if (
+            $this->_tableExists('invoice')
+            && $this->_colExists('invoice', 'status_posting')
+            && $this->_colExists('invoice', 'dpp_dec')
+            && $this->_colExists('invoice', 'ppn_dec')
+        ) {
+            $hasMode = $this->_colExists('invoice', 'mode_pajak');
+            $hasKurs = $this->_colExists('invoice', 'kurs');
+            $kursExp = $hasKurs ? 'COALESCE(NULLIF(kurs, 0), 1)' : '1';
+            $isPpnCond = $hasMode ? "(mode_pajak != 'NON_PPN' OR ppn_dec > 0.009)" : "(ppn_dec > 0.009)";
+            $r = $this->db->select("
+                COALESCE(SUM(CASE WHEN {$isPpnCond} THEN dpp_dec * {$kursExp} ELSE 0 END), 0) AS omset_ppn_idr,
+                COALESCE(SUM(CASE WHEN NOT {$isPpnCond} THEN dpp_dec * {$kursExp} ELSE 0 END), 0) AS omset_non_ppn_idr,
+                COALESCE(SUM(ppn_dec * {$kursExp}), 0) AS ppn_keluaran_idr,
+                SUM(CASE WHEN {$isPpnCond} THEN 1 ELSE 0 END) AS cnt_inv_ppn,
+                SUM(CASE WHEN NOT {$isPpnCond} THEN 1 ELSE 0 END) AS cnt_inv_non_ppn
+            ", false)
+                ->from('invoice')
+                ->where('status', 1)
+                ->where('status_posting', 'POSTED')
+                ->where('tgl_invoice >=', $tglDari)
+                ->where('tgl_invoice <=', $tglSampai)
+                ->get()->row_array();
+            if ($r) {
+                $sales = $r;
+            }
+        }
+
+        // 2. Purchases: Cost Pembelian PPN vs Non-PPN & Real PPN Masukan
+        $purchases = ['beli_ppn_idr' => 0.0, 'beli_non_ppn_idr' => 0.0, 'ppn_masukan_idr' => 0.0, 'cnt_beli_ppn' => 0, 'cnt_beli_non_ppn' => 0];
+        if ($this->_tableExists('acc_pembelian')) {
+            $r = $this->db->select("
+                COALESCE(SUM(CASE WHEN (is_kena_ppn = 1 OR ppn_idr > 0.009) THEN dpp_idr ELSE 0 END), 0) AS beli_ppn_idr,
+                COALESCE(SUM(CASE WHEN NOT (is_kena_ppn = 1 OR ppn_idr > 0.009) THEN dpp_idr ELSE 0 END), 0) AS beli_non_ppn_idr,
+                COALESCE(SUM(ppn_idr), 0) AS ppn_masukan_idr,
+                SUM(CASE WHEN (is_kena_ppn = 1 OR ppn_idr > 0.009) THEN 1 ELSE 0 END) AS cnt_beli_ppn,
+                SUM(CASE WHEN NOT (is_kena_ppn = 1 OR ppn_idr > 0.009) THEN 1 ELSE 0 END) AS cnt_beli_non_ppn
+            ", false)
+                ->from('acc_pembelian')
+                ->where('status_posting', 'POSTED')
+                ->where('tgl_bill >=', $tglDari)
+                ->where('tgl_bill <=', $tglSampai)
+                ->get()->row_array();
+            if ($r) {
+                $purchases = $r;
+            }
+        }
+
+        // 3. GL Revenue & Cost COA Breakdown with klasifikasi_pajak
+        $costRows = [];
+        $omsetGl  = 0.0;
+        if ($this->_tableExists('acc_coa') && $this->_tableExists('acc_jurnal_header') && $this->_tableExists('acc_jurnal_detail')) {
+            $hasKlas = $this->_colExists('acc_coa', 'klasifikasi_pajak');
+            $klasSel = $hasKlas ? "COALESCE(c.klasifikasi_pajak, 'DIAKUI_PAJAK') AS klasifikasi_pajak" : "'DIAKUI_PAJAK' AS klasifikasi_pajak";
+            $conds   = [
+                "jh.status = 'POSTED'",
+                "jh.sumber_modul != 'YEAR_END_CLOSING'",
+                "jh.tgl_jurnal >= " . $this->db->escape($tglDari),
+                "jh.tgl_jurnal <= " . $this->db->escape($tglSampai),
+            ];
+            if ((int) $idDivisi > 0 && $this->_colExists('acc_jurnal_detail', 'id_divisi')) {
+                $conds[] = "jd.id_divisi = " . (int) $idDivisi;
+            }
+            $whereStr = implode(' AND ', $conds);
+
+            $glRows = $this->db->select("
+                c.id, c.kode_akun, c.nama_akun, c.tipe_akun, {$klasSel},
+                COALESCE(SUM(CASE WHEN {$whereStr} THEN jd.debit_idr ELSE 0 END), 0) AS debit_idr,
+                COALESCE(SUM(CASE WHEN {$whereStr} THEN jd.kredit_idr ELSE 0 END), 0) AS kredit_idr
+            ", false)
+                ->from('acc_coa c')
+                ->join('acc_jurnal_detail jd', 'jd.id_coa = c.id', 'left')
+                ->join('acc_jurnal_header jh', 'jh.id = jd.id_jurnal', 'left')
+                ->where('c.is_header', 0)
+                ->where_in('c.tipe_akun', ['PENDAPATAN', 'HPP', 'BEBAN', 'BEBAN_LAIN'])
+                ->group_by($hasKlas ? ['c.id', 'c.kode_akun', 'c.nama_akun', 'c.tipe_akun', 'c.klasifikasi_pajak'] : ['c.id', 'c.kode_akun', 'c.nama_akun', 'c.tipe_akun'])
+                ->order_by('c.kode_akun', 'ASC')
+                ->get()->result_array();
+
+            foreach ($glRows as $gr) {
+                if ($gr['tipe_akun'] === 'PENDAPATAN') {
+                    $omsetGl = round($omsetGl + ((float) $gr['kredit_idr'] - (float) $gr['debit_idr']), 2);
+                } else {
+                    $costRows[] = $gr;
+                }
+            }
+        }
+
+        $res = self::buildRealOmsetPpnCostReport($sales, $purchases, $costRows, $omsetGl);
+        $res['tgl_dari']   = $tglDari;
+        $res['tgl_sampai'] = $tglSampai;
+        $res['id_divisi']  = (int) $idDivisi;
+        return $res;
+    }
 }

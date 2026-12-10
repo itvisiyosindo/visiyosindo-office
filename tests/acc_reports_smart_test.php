@@ -77,4 +77,25 @@ ok($ratios['grade'] === 'A' && $ratios['health_score'] >= 85, 'Health score Grad
 $emptyRatios = Md_acc_reports::buildFinancialRatios([], []);
 ok($emptyRatios['evaluated'] === 0 && $emptyRatios['grade'] === '-', 'Empty data handled safely with NA');
 
-echo "ALL SMART REPORT TESTS PASSED (" . count($ratios['ratios']) . " ratios verified)\n";
+// 5. Real Omset, Real PPN & Cost Fiskal (Diakui PPN vs Diakui Pajak vs Tidak Diakui Pajak)
+$realRep = Md_acc_reports::buildRealOmsetPpnCostReport(
+    ['omset_ppn_idr' => 400000000, 'omset_non_ppn_idr' => 100000000, 'ppn_keluaran_idr' => 44000000, 'cnt_inv_ppn' => 12, 'cnt_inv_non_ppn' => 3],
+    ['beli_ppn_idr' => 250000000, 'beli_non_ppn_idr' => 50000000, 'ppn_masukan_idr' => 27500000, 'cnt_beli_ppn' => 8, 'cnt_beli_non_ppn' => 2],
+    [
+        ['id' => 51, 'kode_akun' => '5-1001', 'nama_akun' => 'HPP Alkes', 'tipe_akun' => 'HPP', 'klasifikasi_pajak' => 'DIAKUI_PPN', 'debit_idr' => 250000000, 'kredit_idr' => 0],
+        ['id' => 61, 'kode_akun' => '6-1001', 'nama_akun' => 'Beban Gaji', 'tipe_akun' => 'BEBAN', 'klasifikasi_pajak' => 'DIAKUI_PAJAK', 'debit_idr' => 100000000, 'kredit_idr' => 0],
+        ['id' => 69, 'kode_akun' => '6-1009', 'nama_akun' => 'Beban Entertainment Non-Nominatif', 'tipe_akun' => 'BEBAN', 'klasifikasi_pajak' => 'TIDAK_DIAKUI_PAJAK', 'debit_idr' => 30000000, 'kredit_idr' => 0],
+    ],
+    500000000.0
+);
+ok($realRep['omset']['real_omset_idr'] === 500000000.0, 'Real omset total 500M');
+ok($realRep['ppn']['ppn_net_idr'] === 16500000.0 && $realRep['ppn']['status_ppn'] === 'KURANG_BAYAR', 'PPN Net 16.5M Kurang Bayar');
+ok($realRep['cost']['diakui_ppn_idr'] === 250000000.0, 'Cost diakui PPN 250M');
+ok($realRep['cost']['diakui_pajak_idr'] === 100000000.0, 'Cost diakui pajak non-PPN 100M');
+ok($realRep['cost']['tidak_diakui_pajak_idr'] === 30000000.0, 'Cost tidak diakui pajak 30M');
+ok($realRep['cost']['total_cost_fiskal_idr'] === 350000000.0, 'Total cost fiskal 350M');
+ok($realRep['cost']['total_real_cost_idr'] === 380000000.0, 'Total real cost komersial 380M');
+ok($realRep['rekonsiliasi']['laba_komersial_idr'] === 120000000.0, 'Laba komersial 120M');
+ok($realRep['rekonsiliasi']['laba_fiskal_idr'] === 150000000.0, 'Laba fiskal 150M (120M + 30M koreksi positif)');
+
+echo "ALL SMART REPORT TESTS PASSED (" . count($ratios['ratios']) . " ratios + Real Omset/PPN/Cost Fiskal verified)\n";

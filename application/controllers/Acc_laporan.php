@@ -109,6 +109,32 @@ class Acc_laporan extends CI_Controller
         ajaxReturnDie('success', 'OK', $this->md_acc_reports->getPreClosingHealthCheck($asOf));
     }
 
+    public function ajax_real_omset_ppn_cost()
+    {
+        $this->_requireAjaxAccess();
+        $dari     = trim((string) $this->input->get_post('tgl_dari', true)) ?: date('Y-01-01');
+        $sampai   = trim((string) $this->input->get_post('tgl_sampai', true)) ?: date('Y-m-d');
+        $idDivisi = (int) $this->input->get_post('id_divisi', true);
+        ajaxReturnDie('success', 'OK', $this->md_acc_reports->getRealOmsetPpnCost($dari, $sampai, $idDivisi));
+    }
+
+    public function ajax_update_coa_pajak()
+    {
+        $this->_requireAjaxAccess();
+        $idCoa = (int) $this->input->post('id_coa', true);
+        $klas  = strtoupper(trim((string) $this->input->post('klasifikasi_pajak', true)));
+        if ($idCoa <= 0 || !in_array($klas, ['DIAKUI_PPN', 'DIAKUI_PAJAK', 'TIDAK_DIAKUI_PAJAK'], true)) {
+            ajaxReturnDie('error', 'Parameter akun atau klasifikasi pajak tidak valid.');
+        }
+        $coa = $this->md_acc_core->getCoaById($idCoa);
+        if (!$coa) {
+            ajaxReturnDie('error', 'Akun COA tidak ditemukan.');
+        }
+        $this->md_acc_core->saveCoa(['klasifikasi_pajak' => $klas], $idCoa);
+        addlog('Klasifikasi Pajak COA', "Ubah {$coa->kode_akun} ({$coa->nama_akun}) -> {$klas}");
+        ajaxReturnDie('success', 'Klasifikasi pajak akun diperbarui.');
+    }
+
     public function ajax_arus_kas()
     {
         $this->_requireAjaxAccess();
@@ -210,6 +236,34 @@ class Acc_laporan extends CI_Controller
             $rows[] = ['Saldo Kas Awal', $r['opening_cash']];
             $rows[] = ['Kenaikan / (Penurunan) Kas', $r['net_change']];
             $rows[] = ['Saldo Kas Akhir', $r['closing_cash']];
+        } elseif ($type === 'real_ppn_cost') {
+            $idDivisi = (int) $this->input->get('id_divisi', true);
+            $r = $this->md_acc_reports->getRealOmsetPpnCost($dari, $sampai, $idDivisi);
+            $rows[] = ["LAPORAN REAL OMSET, REAL PPN & COST FISKAL ({$dari} s/d {$sampai})", '', ''];
+            $rows[] = ['Kategori / Kode Akun', 'Uraian', 'Nilai (IDR)'];
+            $rows[] = ['A. REAL OMSET & PPN', '', ''];
+            $rows[] = ['', 'Omset Kena PPN (DPP Invoice)', $r['omset']['omset_ppn_idr']];
+            $rows[] = ['', 'Omset Non-PPN (Invoice)', $r['omset']['omset_non_ppn_idr']];
+            $rows[] = ['', 'TOTAL REAL OMSET (GL / Komersial)', $r['omset']['real_omset_idr']];
+            $rows[] = ['', 'Real PPN Keluaran', $r['ppn']['ppn_keluaran_idr']];
+            $rows[] = ['', 'Real PPN Masukan', $r['ppn']['ppn_masukan_idr']];
+            $rows[] = ['', 'PPN Net (' . $r['ppn']['status_ppn'] . ')', $r['ppn']['ppn_net_idr']];
+            $rows[] = ['B. PEMBELIAN (PPN vs NON-PPN)', '', ''];
+            $rows[] = ['', 'Pembelian Diakui PPN (DPP)', $r['pembelian']['beli_ppn_idr']];
+            $rows[] = ['', 'Pembelian Non-PPN', $r['pembelian']['beli_non_ppn_idr']];
+            foreach (['DIAKUI_PPN' => 'C1. COST REAL DIAKUI PPN', 'DIAKUI_PAJAK' => 'C2. COST DIAKUI PAJAK (NON-PPN / DEDUCTIBLE)', 'TIDAK_DIAKUI_PAJAK' => 'C3. COST TIDAK DIAKUI PAJAK (KOREKSI FISKAL)'] as $k => $lbl) {
+                $rows[] = [$lbl, '', ''];
+                foreach ($r['cost']['sections'][$k] as $it) {
+                    $rows[] = [$it['kode_akun'], $it['nama_akun'], $it['nilai']];
+                }
+            }
+            $rows[] = ['', 'TOTAL COST FISKAL (DIAKUI PAJAK)', $r['cost']['total_cost_fiskal_idr']];
+            $rows[] = ['', 'TOTAL COST TIDAK DIAKUI PAJAK', $r['cost']['tidak_diakui_pajak_idr']];
+            $rows[] = ['', 'TOTAL REAL COST (KOMERSIAL)', $r['cost']['total_real_cost_idr']];
+            $rows[] = ['D. REKONSILIASI LABA', '', ''];
+            $rows[] = ['', 'Laba Komersial (Real)', $r['rekonsiliasi']['laba_komersial_idr']];
+            $rows[] = ['', 'Koreksi Fiskal Positif', $r['rekonsiliasi']['koreksi_fiskal_positif_idr']];
+            $rows[] = ['', 'Laba Fiskal (Dasar PPh Badan)', $r['rekonsiliasi']['laba_fiskal_idr']];
         } else {
             $idDivisi = (int) $this->input->get('id_divisi', true);
             $r = $this->md_acc_reports->getLabaRugi($dari, $sampai, $idDivisi);

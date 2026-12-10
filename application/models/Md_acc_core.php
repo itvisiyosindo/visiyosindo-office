@@ -153,6 +153,7 @@ class Md_acc_core extends CI_Model
                 `is_header` TINYINT(1) NOT NULL DEFAULT 0,
                 `is_system` TINYINT(1) NOT NULL DEFAULT 0,
                 `currency_code` VARCHAR(10) NOT NULL DEFAULT 'IDR',
+                `klasifikasi_pajak` ENUM('DIAKUI_PPN','DIAKUI_PAJAK','TIDAK_DIAKUI_PAJAK') NOT NULL DEFAULT 'DIAKUI_PAJAK',
                 `kode_accurate` VARCHAR(50) NULL DEFAULT NULL,
                 `catatan` TEXT NULL,
                 `is_active` TINYINT(1) NOT NULL DEFAULT 1,
@@ -166,6 +167,14 @@ class Md_acc_core extends CI_Model
                 KEY `idx_acc_coa_active` (`is_active`),
                 KEY `idx_acc_coa_accurate` (`kode_accurate`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;");
+        } else {
+            $colKlas = @$db->query("SHOW COLUMNS FROM `acc_coa` LIKE 'klasifikasi_pajak'");
+            if ($colKlas && $colKlas->num_rows() === 0) {
+                $this->_runDdl("ALTER TABLE `acc_coa` ADD COLUMN `klasifikasi_pajak` ENUM('DIAKUI_PPN','DIAKUI_PAJAK','TIDAK_DIAKUI_PAJAK') NOT NULL DEFAULT 'DIAKUI_PAJAK' AFTER `currency_code`");
+                // Sensible initial classification for existing COA accounts
+                @$db->query("UPDATE `acc_coa` SET `klasifikasi_pajak` = 'DIAKUI_PPN' WHERE `tipe_akun` = 'HPP'");
+                @$db->query("UPDATE `acc_coa` SET `klasifikasi_pajak` = 'TIDAK_DIAKUI_PAJAK' WHERE `tipe_akun` IN ('BEBAN','BEBAN_LAIN') AND (LOWER(`nama_akun`) LIKE '%denda%' OR LOWER(`nama_akun`) LIKE '%sanksi%' OR LOWER(`nama_akun`) LIKE '%sumbangan%' OR LOWER(`nama_akun`) LIKE '%entertain%' OR LOWER(`nama_akun`) LIKE '%natura%' OR LOWER(`nama_akun`) LIKE '%pribadi%')");
+            }
         }
 
         // 2. acc_mata_uang

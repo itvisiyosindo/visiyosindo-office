@@ -94,6 +94,10 @@ class Acc_coa extends CI_Controller
         $parentId   = (int) $this->input->post('parent_id', true);
         $isHeader   = $this->input->post('is_header', true) === '1' ? 1 : 0;
         $currency   = strtoupper(trim((string) $this->input->post('currency_code', true))) ?: 'IDR';
+        $klasPajak  = strtoupper(trim((string) $this->input->post('klasifikasi_pajak', true))) ?: 'DIAKUI_PAJAK';
+        if (!in_array($klasPajak, ['DIAKUI_PPN', 'DIAKUI_PAJAK', 'TIDAK_DIAKUI_PAJAK'], true)) {
+            $klasPajak = 'DIAKUI_PAJAK';
+        }
         $kodeAcc    = trim((string) $this->input->post('kode_accurate', true));
         $catatan    = trim((string) $this->input->post('catatan', true));
         $isActive   = $this->input->post('is_active', true) === '0' ? 0 : 1;
@@ -139,6 +143,7 @@ class Acc_coa extends CI_Controller
             'level_akun'       => $level,
             'is_header'        => $isHeader,
             'currency_code'    => $currency,
+            'klasifikasi_pajak'=> $klasPajak,
             'kode_accurate'    => $kodeAcc !== '' ? $kodeAcc : $kodeAkun,
             'catatan'          => $catatan !== '' ? $catatan : null,
             'is_active'        => $isActive,
