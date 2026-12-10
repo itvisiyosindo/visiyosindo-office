@@ -62,6 +62,7 @@ class Pengujian extends CI_Controller
             $page_data['verif_awal']    = $this->getVerifikatorAwalInfo();
             //Versi Terbaru
             $dataUkes	  	= $page_data['data_ukes'];
+            $page_data['use_verif_awal'] = !empty($dataUkes) && self::isVerifikasiAwalAktif($dataUkes[0]);
             if ($dataUkes[0]->idGc <= 44) {
                 $page_data['page_name']     = 'pengujian/v_detail_ukes_1';
             } else {
@@ -77,6 +78,7 @@ class Pengujian extends CI_Controller
             $page_data['verif_awal']    = $this->getVerifikatorAwalInfo();
             //Versi Terbaru
             $dataUpar  	= $page_data['data_upar'];
+            $page_data['use_verif_awal'] = !empty($dataUpar) && self::isVerifikasiAwalAktif($dataUpar[0]);
             if ($dataUpar[0]->idGc <= 45) {
                 $page_data['page_name']     = 'pengujian/v_detail_upar_1';
             } else {
@@ -133,6 +135,11 @@ class Pengujian extends CI_Controller
             $data['link_sph']	      = $this->input->post('link_sph', TRUE);
             $data['id_pengujian']   = 1;
             $data['status']        	= 1;
+            if ($this->md_pengujian->hasVerifikasiAwalFields()) {
+                // 0 = aktif menunggu verifikasi awal (surat lama tetap NULL agar tidak terpengaruh)
+                $data['ttd_penguji'] = 0;
+                $data['ttd_ppr']     = 0;
+            }
             $this->appendPetugasPostData($data);
             $this->md_pengujian->add($data);
             $newUkesId              = $this->db->insert_id();
@@ -225,6 +232,11 @@ class Pengujian extends CI_Controller
             $data['link_sph']	      = $this->input->post('link_sph', TRUE);
             $data['id_pengujian']   = 2;
             $data['status']        	= 1;
+            if ($this->md_pengujian->hasVerifikasiAwalFields()) {
+                // 0 = aktif menunggu verifikasi awal (surat lama tetap NULL agar tidak terpengaruh)
+                $data['ttd_penguji'] = 0;
+                $data['ttd_ppr']     = 0;
+            }
             $this->appendPetugasPostData($data);
             $this->md_pengujian->add($data);
             $newUparId              = $this->db->insert_id();
@@ -387,6 +399,9 @@ class Pengujian extends CI_Controller
                         ajaxReturnDie('error', 'Data pengujian tidak ditemukan.', FALSE);
                     }
                     $row = $existing[0];
+                    if (!self::isVerifikasiAwalAktif($row)) {
+                        ajaxReturnDie('error', 'Pengajuan ini merupakan surat lama tanpa tahap verifikasi awal.', FALSE);
+                    }
 
                     $data = [$param2 => 1];
                     if ($this->md_pengujian->hasVerifikasiAwalTimestampFields()) {
@@ -623,6 +638,14 @@ class Pengujian extends CI_Controller
                       }
 
                       $id = (int) $this->input->post('id');
+                      $ambilDataPengaju = $this->md_pengujian->getBywhereID(['f.id' => $id]);
+                      if (empty($ambilDataPengaju)) {
+                          ajaxReturnDie('error', 'Data pengujian tidak ditemukan.', FALSE);
+                      }
+                      if (!self::isVerifikasiAwalAktif($ambilDataPengaju[0])) {
+                          ajaxReturnDie('error', 'Pengajuan ini merupakan surat lama tanpa tahap verifikasi awal.', FALSE);
+                      }
+
                       $data = [
                           'status' => $isPengujiStep ? 11 : 12,
                           $param2  => 2,
@@ -632,7 +655,6 @@ class Pengujian extends CI_Controller
                       }
                       $this->md_pengujian->update(['id' => $id], $data);
 
-                      $ambilDataPengaju = $this->md_pengujian->getBywhereID(['f.id' => $id]);
                       $idPengujian      = (int) $ambilDataPengaju[0]->id_pengujian;
                       $kode             = $ambilDataPengaju[0]->kode;
                       $surat            = ($idPengujian === 1) ? 'Permintaan Uji Kesesuaian' : 'Permintaan Uji Paparan';
@@ -895,10 +917,23 @@ class Pengujian extends CI_Controller
         }
     }
 
+    public static function isVerifikasiAwalAktif($row)
+    {
+        if (!$row) {
+            return false;
+        }
+        $hasPenguji = property_exists($row, 'ttd_penguji') && $row->ttd_penguji !== null && $row->ttd_penguji !== '';
+        $hasPpr     = property_exists($row, 'ttd_ppr') && $row->ttd_ppr !== null && $row->ttd_ppr !== '';
+        return $hasPenguji || $hasPpr;
+    }
+
     public static function formatStatusBadge($row)
     {
         $status = (string) ($row->status ?? '');
         if ($status === '1') {
+            if (!self::isVerifikasiAwalAktif($row)) {
+                return '<span class="badge badge-ecommerce badge-success">Baru Diajukan</span>';
+            }
             $vPenguji = isset($row->ttd_penguji) ? (int) $row->ttd_penguji : 0;
             $vPpr     = isset($row->ttd_ppr) ? (int) $row->ttd_ppr : 0;
             if ($vPenguji === 2) {
@@ -916,7 +951,7 @@ class Pengujian extends CI_Controller
             if ($vPpr === 1) {
                 return '<span class="badge badge-ecommerce badge-warning">Verif PPR &#10003; | Menunggu Penguji</span>';
             }
-            return '<span class="badge badge-ecommerce badge-success">Baru Diajukan</span>';
+            return '<span class="badge badge-ecommerce badge-success">Menunggu Verif Penguji &amp; PPR</span>';
         }
         if ($status === '2') {
             return '<span class="badge badge-ecommerce badge-info">Disetujui Oleh Staff Teknis</span>';
@@ -1223,10 +1258,11 @@ class Pengujian extends CI_Controller
             $gc							= $this->md_pengujian->getBywhereID(['f.id' => $param2]);
             
             $dt = [
-              'title_pdf'	=> 'ukes',
-              'object'	  => $param1,
-              'data_ukes'	=> $gc,
-              'verif_awal' => $this->getVerifikatorAwalInfo()
+              'title_pdf'      => 'ukes',
+              'object'         => $param1,
+              'data_ukes'      => $gc,
+              'verif_awal'     => $this->getVerifikatorAwalInfo(),
+              'use_verif_awal' => !empty($gc) && self::isVerifikasiAwalAktif($gc[0])
             ];
             
             //load mpdf dan membuat page size 
@@ -1256,10 +1292,11 @@ class Pengujian extends CI_Controller
             $gc							= $this->md_pengujian->getBywhereID(['f.id' => $param2]);
             
             $dt = [
-              'title_pdf'	=> 'upar',
-              'object'	  => $param1,
-              'data_ukes'	=> $gc,
-              'verif_awal' => $this->getVerifikatorAwalInfo()
+              'title_pdf'      => 'upar',
+              'object'         => $param1,
+              'data_ukes'      => $gc,
+              'verif_awal'     => $this->getVerifikatorAwalInfo(),
+              'use_verif_awal' => !empty($gc) && self::isVerifikasiAwalAktif($gc[0])
             ];
             
             //load mpdf dan membuat page size 

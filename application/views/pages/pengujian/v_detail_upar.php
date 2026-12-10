@@ -224,6 +224,35 @@
 
             <?php
                 $img_path       = "uploads/file_karyawan/ttd/";
+                $ttdaju         = $img_path."ttd_".$data_upar[0]->idPengaju.".png";
+                $ttd1           = $img_path."ttd_notyet2.png";
+                $ttd2           = $img_path."ttd_notyet2.png";
+                $ttd3           = $img_path."ttd_notyet2.png";
+                $ttd4           = $img_path."ttd_notyet2.png";
+
+                if($data_upar[0]->ttd_1 == '1'){
+                    $ttd1 = $img_path."ttd_780.png";
+                }else if($data_upar[0]->ttd_1 == '2'){
+                    $ttd1 = $img_path."ttd_not.png";
+                }
+                if($data_upar[0]->ttd_2 == '1'){
+                    $ttd2 = $img_path."ttd_75.png";
+                }else if($data_upar[0]->ttd_2 == '2'){
+                    $ttd2 = $img_path."ttd_not.png";
+                }
+                if($data_upar[0]->ttd_3 == '1'){
+                    $ttd3 = $img_path."ttd_107.png";
+                }else if($data_upar[0]->ttd_3 == '2'){
+                    $ttd3 = $img_path."ttd_not.png";
+                }
+                if($data_upar[0]->ttd_4 == '1'){
+                    $ttd4 = $img_path."ttd_23.png";
+                }else if($data_upar[0]->ttd_4 == '2'){
+                    $ttd4 = $img_path."ttd_not.png";
+                }
+            ?>
+            <?php if (!empty($use_verif_awal)) { ?>
+            <?php
                 $verifPengujiId = isset($verif_awal['penguji_id']) ? $verif_awal['penguji_id'] : 736;
                 $verifPengujiNm = isset($verif_awal['penguji_nama']) ? $verif_awal['penguji_nama'] : 'Anggi';
                 $verifPprId     = isset($verif_awal['ppr_id']) ? $verif_awal['ppr_id'] : 25;
@@ -259,7 +288,6 @@
 						<td style="text-align:center; width:65%;" colspan="3">Verifikasi Data Awal Oleh,</td>
 					</tr>
 					<tr style="height:60px;">
-						<?php $ttdaju = $img_path."ttd_".$data_upar[0]->idPengaju.".png"; ?>
 						<td style="text-align:center; width:30%;"><img src="<?= $ttdaju ?>" height="70"></td>
 						<td style="width:5%;"></td>
 						<td style="text-align:center; width:30%;">
@@ -303,33 +331,6 @@
 						<td style="text-align:center; width:50%;" colspan="3">Disetujui Oleh,</td>
 					</tr>
 					<tr style="height:60px;">
-						<?php
-							$ttd1 		= $img_path."ttd_notyet2.png";
-							$ttd2 		= $img_path."ttd_notyet2.png";
-							$ttd3 		= $img_path."ttd_notyet2.png";
-							$ttd4 		= $img_path."ttd_notyet2.png";
-							
-							if($data_upar[0]->ttd_1 == '1'){
-								$ttd1 = $img_path."ttd_780.png";
-							}else if($data_upar[0]->ttd_1 == '2'){
-								$ttd1 = $img_path."ttd_not.png";
-							}
-							if($data_upar[0]->ttd_2 == '1'){
-								$ttd2 = $img_path."ttd_75.png";
-							}else if($data_upar[0]->ttd_2 == '2'){
-								$ttd2 = $img_path."ttd_not.png";
-							}
-							if($data_upar[0]->ttd_3 == '1'){
-								$ttd3 = $img_path."ttd_107.png";
-							}else if($data_upar[0]->ttd_3 == '2'){
-								$ttd3 = $img_path."ttd_not.png";
-							}
-							if($data_upar[0]->ttd_4 == '1'){
-								$ttd4 = $img_path."ttd_23.png";
-							}else if($data_upar[0]->ttd_4 == '2'){
-								$ttd4 = $img_path."ttd_not.png";
-							}
-						?>
 						<td style="text-align:center; width:21%;"><?php echo'<img src="'.$ttd1.'" height="70">';?></td>
 						<td style="text-align:center; width:4%;"></td>
 						<td style="text-align:center; width:21%;"><?php echo'<img src="'.$ttd2.'" height="70">';?></td>
@@ -358,11 +359,64 @@
 					</tr>
 				</tbody>
 			</table>
+            <?php } else { ?>
+            <table border="0" style="width:100%; font-family:Times New Roman; font-color:black; font-size:15px;">
+				<tbody>
+					<tr style="height: 35px;">
+						<td style="width:100%; height:35px; text-align:right; vertical-align:top;" colspan="9">
+							Pekanbaru, <?= date('d-m-Y',strtotime($data_upar[0]->created_at)) ?>
+						</td>
+					</tr>
+					<tr style="height: 18px;">
+						<td style="text-align:center; width:25.5%;" colspan="2">Diajukan Oleh,</td>
+						<td style="text-align:right; width:25.5%;" colspan="4">Diverifikasi Oleh,&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td>
+						<td style="text-align:right; width:30%;" colspan="3">Disetujui Oleh,&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td>
+					</tr>
+					<tr style="height:60px;">
+						<td style="text-align:center; width:17%;"> <?php echo'<img src="'.$ttdaju.'" height="70">';?> </td>
+						<td style="text-align:center; width:4%;"></td>
+						<td style="text-align:center; width:17%;"><?php echo'<img src="'.$ttd1.'" height="70">';?></td>
+						<td style="text-align:center; width:4%;"></td>
+						<td style="text-align:center; width:17%;"><?php echo'<img src="'.$ttd2.'" height="70">';?></td>
+						<td style="text-align:center; width:4%;"></td>
+						<td style="text-align:center; width:20%;"><?php echo'<img src="'.$ttd3.'" height="70">';?></td>
+						<td style="text-align:center; width:4%;"></td>
+						<td style="text-align:center; width:25%;"><?php echo'<img src="'.$ttd4.'" height="70">';?></td>
+					</tr>
+					<tr>
+						<td style="text-align:center; "><?= $data_upar[0]->pengaju ?><hr></hr></td>
+						<td style="text-align:center; "></td>
+						<td style="text-align:center; ">Yasinta Sekar Avita Hernawan<hr></hr></td>
+						<td style="text-align:center; "></td>
+						<td style="text-align:center; ">Mega Ratu<hr></hr></td>
+						<td style="text-align:center; "></td>
+						<td style="text-align:center; ">Dirangga Madali<hr></hr></td>
+						<td style="text-align:center; "></td>
+						<td style="text-align:center; ">Meilina Safitri<hr></hr></td>
+					</tr>
+					<tr>
+						<td style="text-align:center; vertical-align:top;"><i><?= $data_upar[0]->jabatan_visilab ?></i></td>
+						<td style="text-align:center; "></td>
+						<td style="text-align:center; vertical-align:top;"><i>Staff Mutu</i></td>
+						<td style="text-align:center; "></td>
+						<td style="text-align:center; vertical-align:top;"><i>Head of Visilab</i></td>
+						<td style="text-align:center; "></td>
+						<td style="text-align:center; vertical-align:top;"><i>Head of Accounting and Tax</i></td>
+						<td style="text-align:center; "></td>
+						<td style="text-align:center; vertical-align:top;"><i>Director of Corporate Planning & Business Management</i></td>
+					</tr>
+				</tbody>
+			</table>
+            <?php } ?>
 			</div>
 			<?= form_close(); ?>
 			<br><br>
 		<div width="100%">
-            <?php if (sessPenggunaId() == '1' || sessPenggunaId() == '736' || sessPenggunaId() == '25' || sessPenggunaId() == '780' || sessPenggunaId() == '75' || sessPenggunaId() == '107' || sessPenggunaId() == '23') { ?>
+            <?php
+                $canApprove = (sessPenggunaId() == '1' || sessPenggunaId() == '780' || sessPenggunaId() == '75' || sessPenggunaId() == '107' || sessPenggunaId() == '23')
+                    || (!empty($use_verif_awal) && (sessPenggunaId() == '736' || sessPenggunaId() == '25'));
+                if ($canApprove) {
+            ?>
 				<button type="button" class="btn btn-success float-right btn-approval" style="margin-left:12px; margin-top:12px;" id-Meet="<?=encrypt($data_upar[0]->idGc)?>"> <i class="fas fa-check"></i> Setujui </button>
 				<button type="button" class="btn btn-secondary float-right btn-denial" style="margin-left:12px; margin-top:12px;" id-Meet="<?=encrypt($data_upar[0]->idGc)?>"> <i class="fas fa-times"></i> Tolak </button>				
             <?php } ?>
