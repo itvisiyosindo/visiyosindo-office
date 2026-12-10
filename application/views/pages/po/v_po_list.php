@@ -589,36 +589,43 @@ $poCount = is_array($po_list ?? null) ? count($po_list) : 0;
     font-variant-numeric: tabular-nums;
 }
 .po-table thead th {
-    background: #f8fafc;
-    color: #475569;
+    background: #f1f5f9;
+    color: #334155;
     font-size: 11px;
     text-transform: uppercase;
-    letter-spacing: 0.45px;
-    font-weight: 700;
-    padding: 11px 10px;
+    letter-spacing: 0.5px;
+    font-weight: 800;
+    padding: 12px 12px;
     border-top: 1px solid #e2e8f0;
-    border-bottom: 2px solid #e2e8f0;
+    border-bottom: 2px solid #cbd5e1;
     white-space: nowrap;
 }
 .po-table thead th:first-child { border-top-left-radius: 10px; }
 .po-table thead th:last-child  { border-top-right-radius: 10px; }
 .po-table tbody td {
-    padding: 12px 10px;
-    vertical-align: middle;
-    border-bottom: 1px solid #f1f5f9;
-    font-size: 12.8px;
+    padding: 14px 12px;
+    vertical-align: top;
+    border-bottom: 1px solid #e2e8f0;
+    font-size: 13px;
     color: #1e293b;
+    line-height: 1.45;
+}
+.po-table tbody tr:nth-child(even) td {
+    background-color: #fafbfd;
 }
 .po-table tbody tr {
     transition: background-color 0.14s ease;
 }
 .po-table tbody tr:hover td {
-    background-color: #f8fafc;
+    background-color: #eff6ff !important;
+}
+.po-table tbody tr:hover td:first-child {
+    box-shadow: inset 3px 0 0 #2563eb;
 }
 .po-no-link {
-    font-weight: 700;
+    font-weight: 800;
     color: #1d4ed8;
-    font-size: 13.2px;
+    font-size: 13.5px;
     text-decoration: none;
     line-height: 1.3;
     display: inline-block;
@@ -626,6 +633,15 @@ $poCount = is_array($po_list ?? null) ? count($po_list) : 0;
 .po-no-link:hover {
     color: #1e3a8a;
     text-decoration: underline;
+}
+.po-meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 4px;
+    font-size: 11.5px;
+    color: #64748b;
 }
 .po-code-chip {
     display: inline-flex;
@@ -635,10 +651,28 @@ $poCount = is_array($po_list ?? null) ? count($po_list) : 0;
     font-size: 10.5px;
     font-weight: 600;
     color: #475569;
-    background: #f1f5f9;
+    background: #eef2f6;
     padding: 1px 6px;
     border-radius: 5px;
-    margin-top: 4px;
+}
+.po-cell-stack {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.po-status-line {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.po-micro-lbl {
+    font-size: 10px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.35px;
+    color: #94a3b8;
+    min-width: 48px;
 }
 
 /* Soft Pastel Status Badges */
@@ -680,15 +714,12 @@ $poCount = is_array($po_list ?? null) ? count($po_list) : 0;
     line-height: 1.3;
 }
 .po-note-box {
-    margin-top: 5px;
-    padding: 4px 8px;
+    padding: 5px 8px;
     border-radius: 6px;
-    font-size: 10.5px;
-    line-height: 1.3;
+    font-size: 11px;
+    line-height: 1.35;
     text-align: left;
-    max-width: 195px;
-    margin-left: auto;
-    margin-right: auto;
+    max-width: 240px;
 }
 
 /* 4-Step Approval Dots */
@@ -1068,15 +1099,12 @@ $poCount = is_array($po_list ?? null) ? count($po_list) : 0;
                     <thead>
                         <tr>
                             <th width="3%" class="text-center">#</th>
-                            <th width="13%">No PO &amp; Kode</th>
-                            <th width="16%">Customer / Instansi</th>
-                            <th width="13%" id="th-marketing">Marketing / Pengaju</th>
-                            <th width="8%" class="text-center">Tgl PO</th>
-                            <th width="13%" class="text-right">Nominal PO</th>
-                            <th width="9%" class="text-center">Kroscek</th>
-                            <th width="11%" class="text-center">Proses PO</th>
-                            <th width="10%" class="text-center">Pengiriman</th>
-                            <th width="7%" class="text-center">Approval</th>
+                            <th width="16%">No PO &amp; Tanggal</th>
+                            <th width="18%">Customer / Instansi</th>
+                            <th width="13%" id="th-marketing">Marketing</th>
+                            <th width="14%" class="text-right">Nominal &amp; Bayar</th>
+                            <th width="17%">Status &amp; Proses</th>
+                            <th width="13%">Pengiriman &amp; Approval</th>
                             <th width="6%" class="text-center">Aksi</th>
                         </tr>
                     </thead>
@@ -1096,56 +1124,58 @@ $poCount = is_array($po_list ?? null) ? count($po_list) : 0;
                                     $rowPayDt  = !empty($row->finance_bayar_date) ? (' (' . date('d/m/y H:i', strtotime($row->finance_bayar_date)) . ')') : '';
                                 ?>
                                 <tr>
-                                    <td class="text-center text-muted" style="font-size: 12px;"><?= $no++ ?></td>
+                                    <td class="text-center text-muted" style="font-size: 12px; font-weight: 600;"><?= $no++ ?></td>
                                     <td>
                                         <a href="<?= base_url('po_system/detail/' . $id_enc) ?>" class="po-no-link">
                                             <?= htmlspecialchars($row->no_po) ?>
                                         </a>
-                                        <?php if (!empty($row->kode_masuk)): ?>
-                                            <div><span class="po-code-chip"><i class="fas fa-barcode"></i><?= htmlspecialchars($row->kode_masuk) ?></span></div>
-                                        <?php endif; ?>
-                                        <?php if (!empty($row->is_proses_visilab)): ?>
-                                            <?php
-                                                $vjMap = ['jasa' => 'Jasa', 'barang' => 'Barang', 'tld' => 'TLD', 'tld_soca' => 'TLD Soca'];
-                                                $vjTxt = isset($vjMap[$row->visilab_jenis ?? '']) ? (' · ' . $vjMap[$row->visilab_jenis]) : '';
-                                            ?>
-                                            <div>
-                                                <span class="po-tag-xs po-b-purple" title="Alur PO Visilab: Admin Visilab → Pak Azhari → Bu Mega">
+                                        <div class="po-meta-row">
+                                            <span><i class="far fa-calendar-alt mr-1"></i><?= !empty($row->tanggal_po) ? date('d/m/Y', strtotime($row->tanggal_po)) : '-' ?></span>
+                                            <?php if (!empty($row->tanggal_terima)): ?>
+                                                <span>&middot; Recv <?= date('d/m/y', strtotime($row->tanggal_terima)) ?></span>
+                                            <?php endif; ?>
+                                        </div>
+                                        <div class="po-meta-row">
+                                            <?php if (!empty($row->kode_masuk)): ?>
+                                                <span class="po-code-chip"><i class="fas fa-barcode"></i><?= htmlspecialchars($row->kode_masuk) ?></span>
+                                            <?php endif; ?>
+                                            <?php if (!empty($row->is_proses_visilab)): ?>
+                                                <?php
+                                                    $vjMap = ['jasa' => 'Jasa', 'barang' => 'Barang', 'tld' => 'TLD', 'tld_soca' => 'TLD Soca'];
+                                                    $vjTxt = isset($vjMap[$row->visilab_jenis ?? '']) ? (' · ' . $vjMap[$row->visilab_jenis]) : '';
+                                                ?>
+                                                <span class="po-tag-xs po-b-purple mt-0" title="Alur PO Visilab: Admin Visilab → Pak Azhari → Bu Mega">
                                                     <i class="fas fa-flask"></i>Visilab<?= htmlspecialchars($vjTxt) ?>
                                                 </span>
-                                            </div>
-                                        <?php elseif (!empty($row->is_visilab)): ?>
-                                            <div><span class="po-tag-xs po-b-purple"><i class="fas fa-flask"></i>Visilab</span></div>
-                                        <?php endif; ?>
-                                        <?php if ($rowFinSt === 'menunggu_approval'): ?>
-                                            <div>
-                                                <span class="po-tag-xs po-b-amber" title="Bukti bayar menunggu approval Lunas/DP Team Accounting">
+                                            <?php elseif (!empty($row->is_visilab)): ?>
+                                                <span class="po-tag-xs po-b-purple mt-0"><i class="fas fa-flask"></i>Visilab</span>
+                                            <?php endif; ?>
+                                            <?php if ($rowFinSt === 'menunggu_approval'): ?>
+                                                <span class="po-tag-xs po-b-amber mt-0" title="Bukti bayar menunggu approval Lunas/DP Team Accounting">
                                                     <i class="fas fa-hourglass-half"></i>Cek Accounting
                                                 </span>
-                                            </div>
-                                        <?php elseif ($rowFinSt === 'ditolak'): ?>
-                                            <div>
-                                                <span class="po-tag-xs po-b-red" title="Pembayaran ditolak<?= htmlspecialchars($rowPayBy . $rowPayDt) ?>">
+                                            <?php elseif ($rowFinSt === 'ditolak'): ?>
+                                                <span class="po-tag-xs po-b-red mt-0" title="Pembayaran ditolak<?= htmlspecialchars($rowPayBy . $rowPayDt) ?>">
                                                     <i class="fas fa-times-circle"></i>Bayar Ditolak
                                                 </span>
-                                            </div>
-                                        <?php endif; ?>
+                                            <?php endif; ?>
+                                        </div>
                                     </td>
                                     <td>
-                                        <div class="font-weight-bold text-dark" style="line-height: 1.3;"><?= htmlspecialchars($nama_cust) ?></div>
+                                        <div class="font-weight-bold text-dark" style="font-size: 13.2px; line-height: 1.35;"><?= htmlspecialchars($nama_cust) ?></div>
                                         <?php $alamatShow = $row->master_alamat ?: $row->master_pelanggan_alamat; ?>
                                         <?php if (!empty($alamatShow)): ?>
-                                            <small class="text-muted d-block text-truncate mt-1" style="max-width: 210px; font-size: 11px;" title="<?= htmlspecialchars($alamatShow) ?>">
-                                                <i class="fas fa-map-marker-alt mr-1" style="opacity: 0.6;"></i><?= htmlspecialchars($alamatShow) ?>
+                                            <small class="text-muted d-block text-truncate mt-1" style="max-width: 240px; font-size: 11.5px;" title="<?= htmlspecialchars($alamatShow) ?>">
+                                                <i class="fas fa-map-marker-alt mr-1" style="opacity: 0.55;"></i><?= htmlspecialchars($alamatShow) ?>
                                             </small>
                                         <?php endif; ?>
                                     </td>
                                     <td>
                                         <?php if (!empty($row->nama_sales)): ?>
-                                            <div class="font-weight-bold text-dark" style="line-height: 1.3;"><?= htmlspecialchars($row->nama_sales) ?></div>
+                                            <div class="font-weight-bold text-dark" style="line-height: 1.35;"><?= htmlspecialchars($row->nama_sales) ?></div>
                                             <?php $jabatanShow = !empty($row->jabatan_pembuat) ? $row->jabatan_pembuat : (!empty($row->jabatan) ? $row->jabatan : ''); ?>
                                             <?php if (!empty($jabatanShow)): ?>
-                                                <small class="text-muted d-block" style="font-size: 11px;"><?= htmlspecialchars($jabatanShow) ?></small>
+                                                <small class="text-muted d-block" style="font-size: 11.2px;"><?= htmlspecialchars($jabatanShow) ?></small>
                                             <?php endif; ?>
                                         <?php else: ?>
                                             <span class="text-muted">-</span>
@@ -1158,19 +1188,11 @@ $poCount = is_array($po_list ?? null) ? count($po_list) : 0;
                                             </div>
                                         <?php endif; ?>
                                     </td>
-                                    <td class="text-center">
-                                        <div class="font-weight-bold text-dark" style="font-size: 12.5px;">
-                                            <?= !empty($row->tanggal_po) ? date('d/m/Y', strtotime($row->tanggal_po)) : '-' ?>
-                                        </div>
-                                        <?php if (!empty($row->tanggal_terima)): ?>
-                                            <small class="text-muted d-block" style="font-size: 10.5px;">Recv: <?= date('d/m/y', strtotime($row->tanggal_terima)) ?></small>
-                                        <?php endif; ?>
-                                    </td>
-                                    <td class="text-right">
-                                        <div class="font-weight-bold text-dark" style="font-size: 13px; white-space: nowrap;">
+                                    <td class="text-right" data-order="<?= (float)$nominal_show ?>">
+                                        <div class="font-weight-bold text-dark" style="font-size: 13.5px; white-space: nowrap;">
                                             Rp <?= number_format($nominal_show, 0, ',', '.') ?>
                                         </div>
-                                        <small class="text-muted d-block" style="font-size: 11px;">
+                                        <small class="text-muted d-block" style="font-size: 11.2px;">
                                             <?= htmlspecialchars($row->sistem_pembayaran ?: 'Cash') ?> &middot; <?= htmlspecialchars($row->sistem_perpajakan ?: 'PPN') ?>
                                         </small>
                                         <?php if ($rowPayOk): ?>
@@ -1193,108 +1215,119 @@ $poCount = is_array($po_list ?? null) ? count($po_list) : 0;
                                             </div>
                                         <?php endif; ?>
                                     </td>
-                                    <td class="text-center">
-                                        <?php if ($row->status == 'menunggu_kroscek'): ?>
-                                            <span class="po-badge po-b-amber"><i class="fas fa-clock"></i> Menunggu</span>
-                                        <?php elseif ($row->status == 'sesuai'): ?>
-                                            <span class="po-badge po-b-green"><i class="fas fa-check-circle"></i> Sesuai</span>
-                                        <?php elseif ($row->status == 'revisi'): ?>
-                                            <span class="po-badge po-b-red"><i class="fas fa-undo"></i> Revisi</span>
-                                        <?php elseif ($row->status == 'ditolak'): ?>
-                                            <span class="po-badge po-b-slate"><i class="fas fa-times-circle"></i> Ditolak</span>
-                                        <?php endif; ?>
-                                        <?php if (!empty($row->nama_kroscek)): ?>
-                                            <div class="text-muted mt-1" style="font-size: 10px;">Oleh: <?= htmlspecialchars($row->nama_kroscek) ?></div>
-                                        <?php endif; ?>
-                                    </td>
-                                    <td class="text-center">
-                                        <?php
-                                            $sp = $row->status_proses ?? 'BELUM DI PROSES';
-                                            if ($sp == 'MENUNGGU PEMBAYARAN') {
-                                                echo '<span class="po-badge po-badge-chip po-b-amber" title="PO dapat di Proses setelah pembayaran"><i class="fas fa-money-bill-wave"></i>Tunggu Bayar</span>';
-                                            } elseif ($sp == 'HOLD PENDING' || ($row->cro_status ?? '') === 'hold_pending') {
-                                                echo '<span class="po-badge po-badge-chip po-b-cyan" title="Dokumen belum lengkap — Timer CRO dijeda"><i class="fas fa-pause-circle"></i>Hold Pending</span>';
-                                            } elseif ($sp == 'SUDAH DI PROSES') {
-                                                $labelSudah = Md_po_system::isPaymentProofApproved($row) ? 'PO Diproses Penuh' : 'PO Bisa Diproses';
-                                                echo '<span class="po-badge po-badge-chip po-b-green"><i class="fas fa-check-circle"></i>' . $labelSudah . '</span>';
-                                            } elseif ($sp == 'PROSES SEBAGIAN') {
-                                                echo '<span class="po-badge po-badge-chip po-b-sky"><i class="fas fa-spinner"></i>Sebagian</span>';
-                                            } elseif ($sp == 'HOLD / INDENT') {
-                                                echo '<span class="po-badge po-badge-chip po-b-purple"><i class="fas fa-pause-circle"></i>Hold/Indent</span>';
-                                            } elseif ($sp == 'DITOLAK') {
-                                                echo '<span class="po-badge po-badge-chip po-b-red"><i class="fas fa-ban"></i>Ditolak</span>';
-                                            } else {
-                                                echo '<span class="po-badge po-badge-chip po-b-slate"><i class="fas fa-hourglass-start"></i>Belum Diproses</span>';
-                                            }
-
-                                            $latestNote = $row->gm_catatan ?: ($row->pajak_catatan ?: ($row->acc_catatan ?: ($row->cro_catatan ?: (!empty($row->keterangan) ? $row->keterangan : ($row->catatan ?? '')))));
-                                            if (!empty($latestNote)):
-                                                $noteBg = '#eff6ff'; $noteColor = '#1e40af'; $noteBorder = '#bfdbfe';
-                                                if (($row->status_proses ?? '') === 'MENUNGGU PEMBAYARAN') {
-                                                    $noteBg = '#fffbeb'; $noteColor = '#92400e'; $noteBorder = '#fde68a';
-                                                } elseif (($row->status_proses ?? '') === 'HOLD PENDING' || ($row->cro_status ?? '') === 'hold_pending') {
-                                                    $noteBg = '#ecfeff'; $noteColor = '#155e75'; $noteBorder = '#a5f3fc';
-                                                } elseif (($row->status_proses ?? '') === 'SUDAH DI PROSES' || ($row->gm_status ?? '') === 'disetujui') {
-                                                    $noteBg = '#f0fdf4'; $noteColor = '#15803d'; $noteBorder = '#bbf7d0';
-                                                } elseif (($row->status_proses ?? '') === 'HOLD / INDENT' || ($row->cro_status ?? '') === 'hold_indent') {
-                                                    $noteBg = '#fff7ed'; $noteColor = '#c2410c'; $noteBorder = '#fed7aa';
-                                                } elseif (($row->status_proses ?? '') === 'PROSES SEBAGIAN') {
-                                                    $noteBg = '#fefce8'; $noteColor = '#a16207'; $noteBorder = '#fef08a';
-                                                } elseif (in_array(($row->status ?? ''), ['revisi', 'ditolak']) || ($row->status_proses ?? '') === 'DITOLAK') {
-                                                    $noteBg = '#fef2f2'; $noteColor = '#b91c1c'; $noteBorder = '#fecaca';
-                                                }
-                                        ?>
-                                            <div class="po-note-box" style="background: <?= $noteBg ?>; color: <?= $noteColor ?>; border: 1px solid <?= $noteBorder ?>;" title="<?= htmlspecialchars($latestNote) ?>">
-                                                <i class="fas fa-comment-dots mr-1"></i><?= htmlspecialchars(mb_strimwidth($latestNote, 0, 42, '...')) ?>
+                                    <td>
+                                        <div class="po-cell-stack">
+                                            <div class="po-status-line">
+                                                <span class="po-micro-lbl">Kroscek</span>
+                                                <?php if ($row->status == 'menunggu_kroscek'): ?>
+                                                    <span class="po-badge po-b-amber"><i class="fas fa-clock"></i> Menunggu</span>
+                                                <?php elseif ($row->status == 'sesuai'): ?>
+                                                    <span class="po-badge po-b-green"><i class="fas fa-check-circle"></i> Sesuai</span>
+                                                <?php elseif ($row->status == 'revisi'): ?>
+                                                    <span class="po-badge po-b-red"><i class="fas fa-undo"></i> Revisi</span>
+                                                <?php elseif ($row->status == 'ditolak'): ?>
+                                                    <span class="po-badge po-b-slate"><i class="fas fa-times-circle"></i> Ditolak</span>
+                                                <?php endif; ?>
+                                                <?php if (!empty($row->nama_kroscek)): ?>
+                                                    <small class="text-muted" style="font-size: 10.5px;">(<?= htmlspecialchars($row->nama_kroscek) ?>)</small>
+                                                <?php endif; ?>
                                             </div>
-                                        <?php endif; ?>
+                                            <div class="po-status-line">
+                                                <span class="po-micro-lbl">Proses</span>
+                                                <?php
+                                                    $sp = $row->status_proses ?? 'BELUM DI PROSES';
+                                                    if ($sp == 'MENUNGGU PEMBAYARAN') {
+                                                        echo '<span class="po-badge po-badge-chip po-b-amber" title="PO dapat di Proses setelah pembayaran"><i class="fas fa-money-bill-wave"></i>Tunggu Bayar</span>';
+                                                    } elseif ($sp == 'HOLD PENDING' || ($row->cro_status ?? '') === 'hold_pending') {
+                                                        echo '<span class="po-badge po-badge-chip po-b-cyan" title="Dokumen belum lengkap — Timer CRO dijeda"><i class="fas fa-pause-circle"></i>Hold Pending</span>';
+                                                    } elseif ($sp == 'SUDAH DI PROSES') {
+                                                        $labelSudah = Md_po_system::isPaymentProofApproved($row) ? 'PO Diproses Penuh' : 'PO Bisa Diproses';
+                                                        echo '<span class="po-badge po-badge-chip po-b-green"><i class="fas fa-check-circle"></i>' . $labelSudah . '</span>';
+                                                    } elseif ($sp == 'PROSES SEBAGIAN') {
+                                                        echo '<span class="po-badge po-badge-chip po-b-sky"><i class="fas fa-spinner"></i>Sebagian</span>';
+                                                    } elseif ($sp == 'HOLD / INDENT') {
+                                                        echo '<span class="po-badge po-badge-chip po-b-purple"><i class="fas fa-pause-circle"></i>Hold/Indent</span>';
+                                                    } elseif ($sp == 'DITOLAK') {
+                                                        echo '<span class="po-badge po-badge-chip po-b-red"><i class="fas fa-ban"></i>Ditolak</span>';
+                                                    } else {
+                                                        echo '<span class="po-badge po-badge-chip po-b-slate"><i class="fas fa-hourglass-start"></i>Belum Diproses</span>';
+                                                    }
+                                                ?>
+                                            </div>
+                                            <?php
+                                                $latestNote = $row->gm_catatan ?: ($row->pajak_catatan ?: ($row->acc_catatan ?: ($row->cro_catatan ?: (!empty($row->keterangan) ? $row->keterangan : ($row->catatan ?? '')))));
+                                                if (!empty($latestNote)):
+                                                    $noteBg = '#eff6ff'; $noteColor = '#1e40af'; $noteBorder = '#bfdbfe';
+                                                    if (($row->status_proses ?? '') === 'MENUNGGU PEMBAYARAN') {
+                                                        $noteBg = '#fffbeb'; $noteColor = '#92400e'; $noteBorder = '#fde68a';
+                                                    } elseif (($row->status_proses ?? '') === 'HOLD PENDING' || ($row->cro_status ?? '') === 'hold_pending') {
+                                                        $noteBg = '#ecfeff'; $noteColor = '#155e75'; $noteBorder = '#a5f3fc';
+                                                    } elseif (($row->status_proses ?? '') === 'SUDAH DI PROSES' || ($row->gm_status ?? '') === 'disetujui') {
+                                                        $noteBg = '#f0fdf4'; $noteColor = '#15803d'; $noteBorder = '#bbf7d0';
+                                                    } elseif (($row->status_proses ?? '') === 'HOLD / INDENT' || ($row->cro_status ?? '') === 'hold_indent') {
+                                                        $noteBg = '#fff7ed'; $noteColor = '#c2410c'; $noteBorder = '#fed7aa';
+                                                    } elseif (($row->status_proses ?? '') === 'PROSES SEBAGIAN') {
+                                                        $noteBg = '#fefce8'; $noteColor = '#a16207'; $noteBorder = '#fef08a';
+                                                    } elseif (in_array(($row->status ?? ''), ['revisi', 'ditolak']) || ($row->status_proses ?? '') === 'DITOLAK') {
+                                                        $noteBg = '#fef2f2'; $noteColor = '#b91c1c'; $noteBorder = '#fecaca';
+                                                    }
+                                            ?>
+                                                <div class="po-note-box" style="background: <?= $noteBg ?>; color: <?= $noteColor ?>; border: 1px solid <?= $noteBorder ?>;" title="<?= htmlspecialchars($latestNote) ?>">
+                                                    <i class="fas fa-comment-dots mr-1"></i><?= htmlspecialchars(mb_strimwidth($latestNote, 0, 56, '...')) ?>
+                                                </div>
+                                            <?php endif; ?>
+                                        </div>
                                     </td>
-                                    <td class="text-center">
-                                        <?php
-                                            $relSt = !empty($row->release_wh_status) ? $row->release_wh_status : 'belum_release';
-                                            if ($relSt === 'released') {
-                                                echo '<span class="po-badge po-badge-chip po-b-indigo"><i class="fas fa-paper-plane"></i>Released ke WH</span>';
-                                                if (!empty($row->release_wh_date)) {
-                                                    echo '<div class="text-muted mt-1" style="font-size:10px;">' . date('d/m/y H:i', strtotime($row->release_wh_date)) . '</div>';
-                                                }
-                                            } elseif ($relSt === 'diproses_gudang') {
-                                                echo '<span class="po-badge po-badge-chip po-b-amber"><i class="fas fa-box-open"></i>Diproses Gudang</span>';
-                                                if (!empty($row->wh_updated_at)) {
-                                                    echo '<div class="text-muted mt-1" style="font-size:10px;">' . date('d/m/y H:i', strtotime($row->wh_updated_at)) . '</div>';
-                                                }
-                                            } elseif ($relSt === 'dalam_pengiriman') {
-                                                echo '<span class="po-badge po-badge-chip po-b-sky"><i class="fas fa-truck"></i>Pengiriman</span>';
-                                                if (!empty($row->wh_ekspedisi) || !empty($row->wh_no_resi)) {
-                                                    $shipSnippet = trim(($row->wh_ekspedisi ?? '') . (!empty($row->wh_no_resi) ? ' · ' . $row->wh_no_resi : ''), ' ·');
-                                                    echo '<div class="text-primary mt-1 font-weight-bold text-truncate" style="font-size:10px;max-width:125px;margin:0 auto;" title="' . htmlspecialchars($shipSnippet) . '">' . htmlspecialchars($shipSnippet) . '</div>';
-                                                }
-                                            } elseif ($relSt === 'terkirim') {
-                                                echo '<span class="po-badge po-badge-chip po-b-green"><i class="fas fa-check-double"></i>Terkirim</span>';
-                                                if (!empty($row->wh_penerima_nama) || !empty($row->wh_terkirim_date)) {
-                                                    $rcvSnippet = !empty($row->wh_penerima_nama) ? $row->wh_penerima_nama : date('d/m/y', strtotime($row->wh_terkirim_date));
-                                                    echo '<div class="text-success mt-1 text-truncate" style="font-size:10px;max-width:125px;margin:0 auto;" title="' . htmlspecialchars($rcvSnippet) . '">' . htmlspecialchars($rcvSnippet) . '</div>';
-                                                }
-                                            } else {
-                                                echo '<span class="po-badge po-badge-chip po-b-slate"><i class="fas fa-clock"></i>Belum Release</span>';
-                                                if (!empty($can_cro) && ($row->cro_status ?? '') === 'sesuai' && ($row->status ?? '') !== 'ditolak') {
-                                                    echo '<div class="mt-1"><a href="' . base_url('po_system/detail/' . $id_enc) . '" class="po-tag-xs po-b-blue" style="text-decoration:none;"><i class="fas fa-paper-plane"></i>Siap Release</a></div>';
-                                                }
-                                            }
-                                        ?>
-                                    </td>
-                                    <td class="text-center">
-                                        <?php
-                                            $croSt  = $row->cro_status ?? '';
-                                            $accSt  = $row->acc_status ?? '';
-                                            $pjkSt  = $row->pajak_status ?? '';
-                                            $gmSt   = $row->gm_status ?? '';
-                                            $isVisR = !empty($row->is_proses_visilab);
-                                        ?>
-                                        <div class="po-steps" title="<?= $isVisR ? 'Alur Visilab: CRO, Admin Visilab, Pajak (Pak Azhari), Manager Visilab (Bu Mega)' : 'Status 4 Tahap Approval: CRO, ACC, Pajak, GM' ?>">
-                                            <span class="po-step-dot <?= ($croSt === 'sesuai') ? 'po-step-done' : (!empty($croSt) ? 'po-step-reject' : 'po-step-pending') ?>" title="CRO: <?= htmlspecialchars($croSt ?: 'Menunggu') ?>">C</span>
-                                            <span class="po-step-dot <?= ($accSt === 'sesuai') ? 'po-step-done' : (!empty($accSt) ? 'po-step-reject' : 'po-step-pending') ?>" title="<?= $isVisR ? 'Admin Visilab' : 'ACC' ?>: <?= htmlspecialchars($accSt ?: 'Menunggu') ?>"><?= $isVisR ? 'AV' : 'A' ?></span>
-                                            <span class="po-step-dot <?= ($pjkSt === 'sesuai') ? 'po-step-done' : (!empty($pjkSt) ? 'po-step-reject' : 'po-step-pending') ?>" title="Pajak (Pak Azhari): <?= htmlspecialchars($pjkSt ?: 'Menunggu') ?>">P</span>
-                                            <span class="po-step-dot <?= in_array($gmSt, ['disetujui', 'sesuai']) ? 'po-step-done' : (!empty($gmSt) ? 'po-step-reject' : 'po-step-pending') ?>" title="<?= $isVisR ? 'Manager Visilab (Bu Mega)' : 'GM' ?>: <?= htmlspecialchars($gmSt ?: 'Menunggu') ?>"><?= $isVisR ? 'MV' : 'G' ?></span>
+                                    <td>
+                                        <div class="po-cell-stack">
+                                            <div>
+                                                <?php
+                                                    $relSt = !empty($row->release_wh_status) ? $row->release_wh_status : 'belum_release';
+                                                    if ($relSt === 'released') {
+                                                        echo '<span class="po-badge po-badge-chip po-b-indigo"><i class="fas fa-paper-plane"></i>Released ke WH</span>';
+                                                        if (!empty($row->release_wh_date)) {
+                                                            echo '<div class="text-muted mt-1" style="font-size:10.5px;">' . date('d/m/y H:i', strtotime($row->release_wh_date)) . '</div>';
+                                                        }
+                                                    } elseif ($relSt === 'diproses_gudang') {
+                                                        echo '<span class="po-badge po-badge-chip po-b-amber"><i class="fas fa-box-open"></i>Diproses Gudang</span>';
+                                                        if (!empty($row->wh_updated_at)) {
+                                                            echo '<div class="text-muted mt-1" style="font-size:10.5px;">' . date('d/m/y H:i', strtotime($row->wh_updated_at)) . '</div>';
+                                                        }
+                                                    } elseif ($relSt === 'dalam_pengiriman') {
+                                                        echo '<span class="po-badge po-badge-chip po-b-sky"><i class="fas fa-truck"></i>Pengiriman</span>';
+                                                        if (!empty($row->wh_ekspedisi) || !empty($row->wh_no_resi)) {
+                                                            $shipSnippet = trim(($row->wh_ekspedisi ?? '') . (!empty($row->wh_no_resi) ? ' · ' . $row->wh_no_resi : ''), ' ·');
+                                                            echo '<div class="text-primary mt-1 font-weight-bold text-truncate" style="font-size:10.5px;max-width:150px;" title="' . htmlspecialchars($shipSnippet) . '">' . htmlspecialchars($shipSnippet) . '</div>';
+                                                        }
+                                                    } elseif ($relSt === 'terkirim') {
+                                                        echo '<span class="po-badge po-badge-chip po-b-green"><i class="fas fa-check-double"></i>Terkirim</span>';
+                                                        if (!empty($row->wh_penerima_nama) || !empty($row->wh_terkirim_date)) {
+                                                            $rcvSnippet = !empty($row->wh_penerima_nama) ? $row->wh_penerima_nama : date('d/m/y', strtotime($row->wh_terkirim_date));
+                                                            echo '<div class="text-success mt-1 text-truncate" style="font-size:10.5px;max-width:150px;" title="' . htmlspecialchars($rcvSnippet) . '">' . htmlspecialchars($rcvSnippet) . '</div>';
+                                                        }
+                                                    } else {
+                                                        echo '<span class="po-badge po-badge-chip po-b-slate"><i class="fas fa-clock"></i>Belum Release</span>';
+                                                        if (!empty($can_cro) && ($row->cro_status ?? '') === 'sesuai' && ($row->status ?? '') !== 'ditolak') {
+                                                            echo '<div class="mt-1"><a href="' . base_url('po_system/detail/' . $id_enc) . '" class="po-tag-xs po-b-blue" style="text-decoration:none;"><i class="fas fa-paper-plane"></i>Siap Release</a></div>';
+                                                        }
+                                                    }
+                                                ?>
+                                            </div>
+                                            <?php
+                                                $croSt  = $row->cro_status ?? '';
+                                                $accSt  = $row->acc_status ?? '';
+                                                $pjkSt  = $row->pajak_status ?? '';
+                                                $gmSt   = $row->gm_status ?? '';
+                                                $isVisR = !empty($row->is_proses_visilab);
+                                            ?>
+                                            <div class="po-status-line" title="<?= $isVisR ? 'Alur Visilab: CRO, Admin Visilab, Pajak (Pak Azhari), Manager Visilab (Bu Mega)' : 'Status 4 Tahap Approval: CRO, ACC, Pajak, GM' ?>">
+                                                <div class="po-steps">
+                                                    <span class="po-step-dot <?= ($croSt === 'sesuai') ? 'po-step-done' : (!empty($croSt) ? 'po-step-reject' : 'po-step-pending') ?>" title="CRO: <?= htmlspecialchars($croSt ?: 'Menunggu') ?>">C</span>
+                                                    <span class="po-step-dot <?= ($accSt === 'sesuai') ? 'po-step-done' : (!empty($accSt) ? 'po-step-reject' : 'po-step-pending') ?>" title="<?= $isVisR ? 'Admin Visilab' : 'ACC' ?>: <?= htmlspecialchars($accSt ?: 'Menunggu') ?>"><?= $isVisR ? 'AV' : 'A' ?></span>
+                                                    <span class="po-step-dot <?= ($pjkSt === 'sesuai') ? 'po-step-done' : (!empty($pjkSt) ? 'po-step-reject' : 'po-step-pending') ?>" title="Pajak (Pak Azhari): <?= htmlspecialchars($pjkSt ?: 'Menunggu') ?>">P</span>
+                                                    <span class="po-step-dot <?= in_array($gmSt, ['disetujui', 'sesuai']) ? 'po-step-done' : (!empty($gmSt) ? 'po-step-reject' : 'po-step-pending') ?>" title="<?= $isVisR ? 'Manager Visilab (Bu Mega)' : 'GM' ?>: <?= htmlspecialchars($gmSt ?: 'Menunggu') ?>"><?= $isVisR ? 'MV' : 'G' ?></span>
+                                                </div>
+                                            </div>
                                         </div>
                                     </td>
                                     <td class="text-center">
@@ -1319,7 +1352,7 @@ $poCount = is_array($po_list ?? null) ? count($po_list) : 0;
                             <?php endforeach; ?>
                         <?php else: ?>
                             <tr>
-                                <td colspan="11" class="text-center py-5 text-muted">
+                                <td colspan="8" class="text-center py-5 text-muted">
                                     <div class="py-4">
                                         <i class="fas fa-folder-open fa-3x text-secondary mb-3" style="opacity: 0.35;"></i>
                                         <h6 class="text-dark font-weight-bold mb-1">Belum Ada Data PO Masuk</h6>
@@ -1452,6 +1485,7 @@ $poCount = is_array($po_list ?? null) ? count($po_list) : 0;
             var poTable = $('#table-po-masuk').DataTable({
                 "language": {
                     "search": "Cari Cepat:",
+                    "searchPlaceholder": "No PO, customer, marketing...",
                     "lengthMenu": "Tampilkan _MENU_ baris",
                     "info": "Menampilkan _START_ s/d _END_ dari _TOTAL_ data",
                     "infoEmpty": "Tidak ada data yang cocok",
@@ -1464,7 +1498,7 @@ $poCount = is_array($po_list ?? null) ? count($po_list) : 0;
                 "order": [[0, "asc"]],
                 "pageLength": 25,
                 "columnDefs": [
-                    { "targets": [0, 9, 10], "orderable": false } // Nonaktifkan sorting pada kolom #, Approval, dan Aksi
+                    { "targets": [0, 6, 7], "orderable": false } // Nonaktifkan sorting pada kolom #, Pengiriman & Approval, dan Aksi
                 ]
             });
 
