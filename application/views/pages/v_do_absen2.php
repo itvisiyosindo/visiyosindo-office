@@ -928,63 +928,204 @@ if (isset($data_absen[0]->waktu_absen)) {
         }
     }
 
-    function renderLocationPreview(latitude, longitude, accuracy) {
+    let lastMapCoords = null;
+    let activeGeoWatchId = null;
+    let activeGeoSettleTimer = null;
+    let activeGeoTimeoutTimer = null;
+    let lastBestFix = null;
+
+    const GPS_SAMPLE_WINDOW_MS = 4000;
+    const GPS_MAX_WAIT_MS = 12000;
+    const GPS_CACHE_MAX_AGE_MS = 60000;
+    const GPS_GOOD_ACCURACY_M = 50;
+
+    function isInsideBranchRadius(latitude, longitude) {
+        const closest = findClosestBranch(parseFloat(latitude), parseFloat(longitude));
+        if (!closest) {
+            return false;
+        }
+        const allowedRadius = parseInt(closest.radius, 10) || 100;
+        return closest.distance <= allowedRadius;
+    }
+
+    function pickBetterFix(currentBest, candidate) {
+        if (!currentBest) {
+            return candidate;
+        }
+
+        const candAcc = Number.isFinite(candidate.accuracy) ? candidate.accuracy : Infinity;
+        const bestAcc = Number.isFinite(currentBest.accuracy) ? currentBest.accuracy : Infinity;
+        const candInside = isInsideBranchRadius(candidate.latitude, candidate.longitude);
+        const bestInside = isInsideBranchRadius(currentBest.latitude, currentBest.longitude);
+
+        if (candInside && !bestInside && candAcc <= 150) {
+            return candidate;
+        }
+        if (bestInside && !candInside && candAcc > bestAcc) {
+            return currentBest;
+        }
+        if (candAcc < bestAcc) {
+            return candidate;
+        }
+        if (candAcc <= 30 && bestAcc <= 30 && candidate.timestamp >= currentBest.timestamp) {
+            return candidate;
+        }
+        return currentBest;
+    }
+
+    function stopLocationWatch() {
+        if (activeGeoWatchId !== null && navigator.geolocation) {
+            navigator.geolocation.clearWatch(activeGeoWatchId);
+            activeGeoWatchId = null;
+        }
+        if (activeGeoSettleTimer !== null) {
+            clearTimeout(activeGeoSettleTimer);
+            activeGeoSettleTimer = null;
+        }
+        if (activeGeoTimeoutTimer !== null) {
+            clearTimeout(activeGeoTimeoutTimer);
+            activeGeoTimeoutTimer = null;
+        }
+    }
+
+    function renderLocationPreview(latitude, longitude, accuracy, isRefining) {
         const mapEl = document.getElementById('showlokasi');
         if (!mapEl) {
             return;
         }
 
-        mapEl.innerHTML = '<iframe loading="lazy" allowfullscreen referrerpolicy="no-referrer-when-downgrade" src="' +
-            buildMapEmbedUrl(latitude, longitude, 19) + '"></iframe>';
+        const latNum = parseFloat(latitude);
+        const lngNum = parseFloat(longitude);
+        const movedEnough = !lastMapCoords ||
+            calculateDistanceMeters(lastMapCoords.lat, lastMapCoords.lng, latNum, lngNum) > 15;
 
-                const statusEl = document.getElementById('locationStatus');
+        if (!mapEl.querySelector('iframe') || movedEnough) {
+            mapEl.innerHTML = '<iframe loading="lazy" allowfullscreen referrerpolicy="no-referrer-when-downgrade" src="' +
+                buildMapEmbedUrl(latitude, longitude, 19) + '"></iframe>';
+            lastMapCoords = { lat: latNum, lng: lngNum };
+        }
+
+        const statusEl = document.getElementById('locationStatus');
         if (statusEl) {
-            const accText = accuracy ? 'Akurasi GPS ±' + Math.round(accuracy) + 'm.' : 'Lokasi terdeteksi.';
-            const closest = findClosestBranch(parseFloat(latitude), parseFloat(longitude));
+            const accText = Number.isFinite(accuracy) ? 'Akurasi GPS ±' + Math.round(accuracy) + 'm.' : 'Lokasi terdeteksi.';
+            const refiningText = isRefining ? ' (Mengunci akurasi GPS...)' : '';
+            const closest = findClosestBranch(latNum, lngNum);
             if (closest) {
                 const distMeter = Math.round(closest.distance);
-                const allowedRadius = parseInt(closest.radius) || 100;
-                const isInside = distMeter <= allowedRadius;
+                const allowedRadius = parseInt(closest.radius, 10) || 100;
+                const isInside = closest.distance <= allowedRadius;
                 const isAllowed = isInside || IS_EXEMPT_LUAR_RADIUS;
                 const badgeColor = isAllowed ? '#067647' : '#b42318';
                 const badgeBg = isAllowed ? '#dcfae6' : '#ffe4e8';
                 const statusLabel = isInside ? 'Dalam Radius Kantor' : (IS_EXEMPT_LUAR_RADIUS ? 'Di Luar Radius (Bebas Radius)' : 'Di Luar Radius (Wajib Alasan)');
-                statusEl.innerHTML = accText + ' | Cabang terdekat: <b>' + closest.nama_cabang + '</b> (' + distMeter + 'm / maks ' + allowedRadius + 'm) ' +
+                statusEl.innerHTML = accText + refiningText + ' | Cabang terdekat: <b>' + closest.nama_cabang + '</b> (' + distMeter + 'm / maks ' + allowedRadius + 'm) ' +
                     '<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;color:' + badgeColor + ';background:' + badgeBg + ';">' + statusLabel + '</span>';
             } else {
-                statusEl.innerHTML = accText;
+                statusEl.innerHTML = accText + refiningText;
             }
         }
     }
 
     function refreshLocation(onSuccess) {
+        stopLocationWatch();
+
         if (!navigator.geolocation) {
             setLocationStatus('Browser tidak mendukung geolocation.');
+            if (typeof onSuccess === 'function') {
+                onSuccess(null, null, { message: 'Browser tidak mendukung geolocation.' });
+            }
             return;
         }
 
-        setLocationStatus('Membaca lokasi GPS...');
+        setLocationStatus('Membaca & mengunci lokasi GPS...');
 
-        navigator.geolocation.getCurrentPosition(function(position) {
-            const latitude = position.coords.latitude;
-            const longitude = position.coords.longitude;
+        let bestFix = null;
+        let finished = false;
 
-            $('#latitude').val(latitude);
-            $('#longitude').val(longitude);
-            renderLocationPreview(latitude, longitude, position.coords.accuracy);
+        function finish(chosenFix, error) {
+            if (finished) {
+                return;
+            }
+            finished = true;
+            stopLocationWatch();
+
+            const now = Date.now();
+            const freshCached = lastBestFix && (now - lastBestFix.timestamp <= GPS_CACHE_MAX_AGE_MS)
+                ? lastBestFix
+                : null;
+
+            if (!chosenFix) {
+                if (freshCached && (!error || error.code !== 1)) {
+                    chosenFix = freshCached;
+                } else {
+                    setLocationStatus('Gagal membaca lokasi. Izinkan akses GPS lalu coba lagi.');
+                    if (typeof onSuccess === 'function') {
+                        onSuccess(null, null, error);
+                    }
+                    return;
+                }
+            } else if (freshCached) {
+                chosenFix = pickBetterFix(freshCached, chosenFix);
+            }
+
+            lastBestFix = chosenFix;
+            $('#latitude').val(chosenFix.latitude);
+            $('#longitude').val(chosenFix.longitude);
+            renderLocationPreview(chosenFix.latitude, chosenFix.longitude, chosenFix.accuracy, false);
 
             if (typeof onSuccess === 'function') {
-                onSuccess(latitude, longitude);
+                onSuccess(chosenFix.latitude, chosenFix.longitude);
+            }
+        }
+
+        activeGeoTimeoutTimer = setTimeout(function() {
+            finish(bestFix, bestFix ? null : { message: 'Timeout membaca GPS.' });
+        }, GPS_MAX_WAIT_MS);
+
+        // Sampling singkat via watchPosition agar bacaan kasar cell-tower/WiFi tidak langsung dipakai.
+        activeGeoWatchId = navigator.geolocation.watchPosition(function(position) {
+            const candidate = {
+                latitude: position.coords.latitude,
+                longitude: position.coords.longitude,
+                accuracy: position.coords.accuracy,
+                timestamp: Date.now()
+            };
+
+            bestFix = pickBetterFix(bestFix, candidate);
+            $('#latitude').val(bestFix.latitude);
+            $('#longitude').val(bestFix.longitude);
+
+            const acc = Number.isFinite(bestFix.accuracy) ? bestFix.accuracy : Infinity;
+            const noRadiusCheck = getSelectedJenisLokasi() === 'WFA' || IS_EXEMPT_LUAR_RADIUS || !LIST_CABANG.length;
+            const lockedGood = acc <= GPS_GOOD_ACCURACY_M &&
+                (noRadiusCheck || isInsideBranchRadius(bestFix.latitude, bestFix.longitude));
+
+            if (lockedGood) {
+                finish(bestFix, null);
+                return;
+            }
+
+            renderLocationPreview(bestFix.latitude, bestFix.longitude, bestFix.accuracy, true);
+
+            if (activeGeoSettleTimer === null) {
+                activeGeoSettleTimer = setTimeout(function() {
+                    finish(bestFix, null);
+                }, GPS_SAMPLE_WINDOW_MS);
             }
         }, function(error) {
-            setLocationStatus('Gagal membaca lokasi. Izinkan akses GPS lalu coba lagi.');
-            if (typeof onSuccess === 'function') {
-                onSuccess(null, null, error);
+            if (error && error.code === 1) {
+                finish(null, error);
+                return;
             }
+            if (bestFix) {
+                finish(bestFix, null);
+                return;
+            }
+            finish(null, error);
         }, {
             enableHighAccuracy: true,
-            timeout: 12000,
-            maximumAge: 500
+            timeout: GPS_MAX_WAIT_MS,
+            maximumAge: 0
         });
     }
 
@@ -1183,6 +1324,15 @@ if (isset($data_absen[0]->waktu_absen)) {
             return;
         }
 
+        Swal.fire({
+            title: 'Mengunci Lokasi GPS...',
+            text: 'Mohon tunggu sebentar agar posisi GPS lebih akurat.',
+            allowOutsideClick: false,
+            didOpen: function() {
+                Swal.showLoading();
+            }
+        });
+
         refreshLocation(function(latitude, longitude, error) {
             if (error || latitude === null || longitude === null) {
                 Swal.fire('Lokasi tidak tersedia', 'Aktifkan GPS dan coba lagi.', 'warning');
@@ -1195,8 +1345,8 @@ if (isset($data_absen[0]->waktu_absen)) {
                 const closest = findClosestBranch(latitude, longitude);
                 if (closest) {
                     const distMeter = Math.round(closest.distance);
-                    const allowedRadius = parseInt(closest.radius) || 100;
-                    if (distMeter > allowedRadius) {
+                    const allowedRadius = parseInt(closest.radius, 10) || 100;
+                    if (closest.distance > allowedRadius) {
                         Swal.fire({
                             title: 'Absen di Luar Radius Kantor',
                             html: `<div class="text-left" style="font-size:13.5px;">
@@ -1232,6 +1382,7 @@ if (isset($data_absen[0]->waktu_absen)) {
                 }
             }
 
+            Swal.close();
             proceedCaptureAndSubmit(latitude, longitude, '');
         });
     }
@@ -1300,6 +1451,8 @@ if (isset($data_absen[0]->waktu_absen)) {
         $(document).on('click', '.btn-lihat-posisi', function() {
             handleLihatPosisi();
         });
+
+        window.addEventListener('beforeunload', stopLocationWatch);
     });
 })();
 </script>
