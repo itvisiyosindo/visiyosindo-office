@@ -49,6 +49,18 @@ class Md_pengujian extends CI_Model {
             && $this->db->field_exists('penguji_id', 'pengujian_visilab');
     }
 
+    public function hasVerifikasiAwalFields()
+    {
+        return $this->db->field_exists('ttd_penguji', 'pengujian_visilab')
+            && $this->db->field_exists('ttd_ppr', 'pengujian_visilab');
+    }
+
+    public function hasVerifikasiAwalTimestampFields()
+    {
+        return $this->db->field_exists('verif_penguji_at', 'pengujian_visilab')
+            && $this->db->field_exists('verif_ppr_at', 'pengujian_visilab');
+    }
+
     private function applyPetugasSelectAndJoin($builder)
     {
         if (!$this->hasPetugasFields()) {
@@ -57,6 +69,18 @@ class Md_pengujian extends CI_Model {
         $builder->select('f.teknisi_id, f.penguji_id, tek.nama as teknisi_nama, pgj.nama as penguji_nama')
             ->join('pengguna tek', 'f.teknisi_id = tek.pengguna_id', 'left')
             ->join('pengguna pgj', 'f.penguji_id = pgj.pengguna_id', 'left');
+    }
+
+    private function applyVerifikasiAwalSelect($builder)
+    {
+        if (!$this->hasVerifikasiAwalFields()) {
+            return;
+        }
+        $cols = 'f.ttd_penguji, f.ttd_ppr';
+        if ($this->hasVerifikasiAwalTimestampFields()) {
+            $cols .= ', f.verif_penguji_at, f.verif_ppr_at';
+        }
+        $builder->select($cols);
     }
 
     function getAllUkes()
@@ -87,6 +111,7 @@ class Md_pengujian extends CI_Model {
 				->where('f.status != 0')
 				->where('f.id_pengujian = 1');
 				$this->applyPetugasSelectAndJoin($dt);
+				$this->applyVerifikasiAwalSelect($dt);
 				return $dt->generate();
 		}
 
@@ -118,6 +143,7 @@ class Md_pengujian extends CI_Model {
 				->where('f.status != 0')
 				->where('f.id_pengujian = 2');
 				$this->applyPetugasSelectAndJoin($dt);
+				$this->applyVerifikasiAwalSelect($dt);
 				return $dt->generate();
 		}
 
@@ -172,6 +198,7 @@ class Md_pengujian extends CI_Model {
 					->where($where)
 					->order_by('f.created_at', 'DESC');
         $this->applyPetugasSelectAndJoin($this->db);
+        $this->applyVerifikasiAwalSelect($this->db);
         return $this->db->get()->result();
     }
 

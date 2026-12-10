@@ -9,6 +9,9 @@ defined('BASEPATH') or exit('No direct script access allowed');
 
 class Pengujian extends CI_Controller
 {
+    const ID_PENGUJI_BERKUALIFIKASI = 736; // Pak Anggi
+    const ID_PPR = 25;                     // Pak Rizki (Rizki Sabtu)
+
     function __construct()
     {
         parent::__construct();
@@ -56,8 +59,9 @@ class Pengujian extends CI_Controller
           if ($param2 == 'ukes'){
             $page_data['switch']      	= $this->id_navbar();
             $page_data['data_ukes']	  	= $this->md_pengujian->getBywhereID(['f.id' => $param3]);
+            $page_data['verif_awal']    = $this->getVerifikatorAwalInfo();
             //Versi Terbaru
-            $dataUkes	  	= $this->md_pengujian->getBywhereID(['f.id' => $param3]);
+            $dataUkes	  	= $page_data['data_ukes'];
             if ($dataUkes[0]->idGc <= 44) {
                 $page_data['page_name']     = 'pengujian/v_detail_ukes_1';
             } else {
@@ -70,8 +74,9 @@ class Pengujian extends CI_Controller
           }else if ($param2 == 'upar'){
             $page_data['switch']      	= $this->id_navbar();
             $page_data['data_upar']	  	= $this->md_pengujian->getBywhereID(['f.id' => $param3]);
+            $page_data['verif_awal']    = $this->getVerifikatorAwalInfo();
             //Versi Terbaru
-            $dataUpar  	= $this->md_pengujian->getBywhereID(['f.id' => $param3]);
+            $dataUpar  	= $page_data['data_upar'];
             if ($dataUpar[0]->idGc <= 45) {
                 $page_data['page_name']     = 'pengujian/v_detail_upar_1';
             } else {
@@ -149,17 +154,20 @@ class Pengujian extends CI_Controller
                 ]
             );
 
-            //send notif wa 
-            $dataWa = [
-                'idPenerima1' 	=> 75,
-                'idPenerima2' 	=> '',
-                'namaSurat' 	=> 'Permintaan Uji Kesesuaian',
-                'penerima' 	    => '_Mega Ratu_',
-                'perihal' 	    => $data['nama_alat'],
-                'kode' 	        => $kodeFpp
-            ];
-          
-            $this->notifWaAddSurat(1, $dataWa);
+            //send notif wa tahap awal: Penguji Berkualifikasi & PPR (fallback ke Mega Ratu jika kolom verif belum dimigrasi)
+            if ($this->md_pengujian->hasVerifikasiAwalFields()) {
+                $this->notifWaVerifikasiAwal($newUkesId, 1, $kodeFpp, $data['nama_alat']);
+            } else {
+                $dataWa = [
+                    'idPenerima1' 	=> 75,
+                    'idPenerima2' 	=> '',
+                    'namaSurat' 	=> 'Permintaan Uji Kesesuaian',
+                    'penerima' 	    => '_Mega Ratu_',
+                    'perihal' 	    => $data['nama_alat'],
+                    'kode' 	        => $kodeFpp
+                ];
+                $this->notifWaAddSurat(1, $dataWa);
+            }
 
 
             //send notif Group wa VISILAB
@@ -237,17 +245,20 @@ class Pengujian extends CI_Controller
                 ]
             );
 
-            //send notif wa 
-            $dataWa = [
-                'idPenerima1' 	=> 780,
-                'idPenerima2' 	=> '',
-                'namaSurat' 	  => 'Permintaan Uji Paparan',
-                'penerima' 	    => '_Yasinta Sekar Avita Hernawan_',
-                'perihal' 	    => $namaPelanggan,
-                'kode' 	        => $kodeFpp
-            ];
-          
-            $this->notifWaAddSurat(1, $dataWa);
+            //send notif wa tahap awal: Penguji Berkualifikasi & PPR (fallback ke Yasinta jika kolom verif belum dimigrasi)
+            if ($this->md_pengujian->hasVerifikasiAwalFields()) {
+                $this->notifWaVerifikasiAwal($newUparId, 2, $kodeFpp, $namaPelanggan);
+            } else {
+                $dataWa = [
+                    'idPenerima1' 	=> 780,
+                    'idPenerima2' 	=> '',
+                    'namaSurat' 	  => 'Permintaan Uji Paparan',
+                    'penerima' 	    => '_Yasinta Sekar Avita Hernawan_',
+                    'perihal' 	    => $namaPelanggan,
+                    'kode' 	        => $kodeFpp
+                ];
+                $this->notifWaAddSurat(1, $dataWa);
+            }
 
 
            
@@ -359,7 +370,68 @@ class Pengujian extends CI_Controller
     	grantAccessFor('all');
         
         if($param1 == "uji"){
-          if($param2 == "ttd_1"){
+          if($param2 == "ttd_penguji" || $param2 == "ttd_ppr"){
+                    if (!$this->md_pengujian->hasVerifikasiAwalFields()) {
+                        ajaxReturnDie('error', 'Kolom verifikasi awal belum tersedia di database. Jalankan migrasi SQL terlebih dahulu.', FALSE);
+                    }
+                    $uid = (int) sessPenggunaId();
+                    $isPengujiStep = ($param2 === 'ttd_penguji');
+                    $allowedId = $isPengujiStep ? self::ID_PENGUJI_BERKUALIFIKASI : self::ID_PPR;
+                    if ($uid !== $allowedId && $uid !== 1) {
+                        ajaxReturnDie('error', 'Anda tidak memiliki akses untuk tahap verifikasi ini.', FALSE);
+                    }
+
+                    $id = (int) $this->input->post('id');
+                    $existing = $this->md_pengujian->getBywhereID(['f.id' => $id]);
+                    if (empty($existing)) {
+                        ajaxReturnDie('error', 'Data pengujian tidak ditemukan.', FALSE);
+                    }
+                    $row = $existing[0];
+
+                    $data = [$param2 => 1];
+                    if ($this->md_pengujian->hasVerifikasiAwalTimestampFields()) {
+                        $data[$isPengujiStep ? 'verif_penguji_at' : 'verif_ppr_at'] = date('Y-m-d H:i:s');
+                    }
+                    // Jika sebelumnya ditolak di tahap awal, kembalikan status ke 1 bila sisi lainnya tidak sedang menolak
+                    $otherCol = $isPengujiStep ? 'ttd_ppr' : 'ttd_penguji';
+                    $otherVal = isset($row->$otherCol) ? (int) $row->$otherCol : 0;
+                    if (in_array((int) $row->status, [11, 12], true) && $otherVal !== 2) {
+                        $data['status'] = 1;
+                    }
+                    $this->md_pengujian->update(['id' => $id], $data);
+
+                    $idPengujian = (int) $row->id_pengujian;
+                    $kode        = $row->kode;
+                    $surat       = ($idPengujian === 1) ? 'Permintaan Uji Kesesuaian' : 'Permintaan Uji Paparan';
+                    $urlNotif    = ($idPengujian === 1)
+                        ? "https://office.visiyosindo.id/pengujian/show/detail/ukes/$id"
+                        : "https://office.visiyosindo.id/pengujian/show/detail/upar/$id";
+
+                    // Jika Penguji Berkualifikasi & PPR keduanya sudah verifikasi, lanjutkan notif WA ke tahap berikutnya
+                    if ($otherVal === 1) {
+                        $verifInfo = $this->getVerifikatorAwalInfo();
+                        $nextId    = ($idPengujian === 1) ? '75' : '780';
+                        $nextName  = ($idPengujian === 1) ? '_Mega Ratu_' : '_Yasinta Sekar Avita Hernawan_';
+                        $dataWa = [
+                            'id'           => $id,
+                            'idPenerima1'  => $nextId,
+                            'idPenerima2'  => '',
+                            'namaSurat'    => $surat,
+                            'urlNotif'     => $urlNotif,
+                            'penerima'     => $nextName,
+                            'ttd_sebelum1' => 'Penguji Berkualifikasi (' . $verifInfo['penguji_nama'] . ')',
+                            'ttd_sebelum2' => 'PPR (' . $verifInfo['ppr_nama'] . ')',
+                            'ttd_sebelum3' => '',
+                            'ttd_sebelum4' => ''
+                        ];
+                        $this->notifWaAprovPb(1, 1, $dataWa);
+                    }
+
+                    $peranLabel = $isPengujiStep ? 'Penguji Berkualifikasi' : 'PPR';
+                    addLog('Visilab', 'Verifikasi Data (' . $peranLabel . ') ' . $surat . ' No : ' . $kode);
+                    ajaxReturnDie('success', 'Verifikasi data berhasil disimpan', TRUE);
+
+          }elseif($param2 == "ttd_1"){
                     
                     $id = $this->input->post('id');
                     $data['status'] = 2;
@@ -539,7 +611,48 @@ class Pengujian extends CI_Controller
     	grantAccessFor('all');
         
           if($param1 == "uji"){
-            if($param2 == "ttd_1"){
+            if($param2 == "ttd_penguji" || $param2 == "ttd_ppr"){
+                      if (!$this->md_pengujian->hasVerifikasiAwalFields()) {
+                          ajaxReturnDie('error', 'Kolom verifikasi awal belum tersedia di database. Jalankan migrasi SQL terlebih dahulu.', FALSE);
+                      }
+                      $uid = (int) sessPenggunaId();
+                      $isPengujiStep = ($param2 === 'ttd_penguji');
+                      $allowedId = $isPengujiStep ? self::ID_PENGUJI_BERKUALIFIKASI : self::ID_PPR;
+                      if ($uid !== $allowedId && $uid !== 1) {
+                          ajaxReturnDie('error', 'Anda tidak memiliki akses untuk tahap verifikasi ini.', FALSE);
+                      }
+
+                      $id = (int) $this->input->post('id');
+                      $data = [
+                          'status' => $isPengujiStep ? 11 : 12,
+                          $param2  => 2,
+                      ];
+                      if ($this->md_pengujian->hasVerifikasiAwalTimestampFields()) {
+                          $data[$isPengujiStep ? 'verif_penguji_at' : 'verif_ppr_at'] = date('Y-m-d H:i:s');
+                      }
+                      $this->md_pengujian->update(['id' => $id], $data);
+
+                      $ambilDataPengaju = $this->md_pengujian->getBywhereID(['f.id' => $id]);
+                      $idPengujian      = (int) $ambilDataPengaju[0]->id_pengujian;
+                      $kode             = $ambilDataPengaju[0]->kode;
+                      $surat            = ($idPengujian === 1) ? 'Permintaan Uji Kesesuaian' : 'Permintaan Uji Paparan';
+                      $verifInfo        = $this->getVerifikatorAwalInfo();
+                      $namaPenolak      = $isPengujiStep
+                          ? $verifInfo['penguji_nama'] . ' (Penguji Berkualifikasi)'
+                          : $verifInfo['ppr_nama'] . ' (PPR)';
+
+                      $dataWa = [
+                          'namaSurat'   => $surat,
+                          'id'          => $id,
+                          'idPenolak'   => $allowedId,
+                          'namaPenolak' => '*' . $namaPenolak . '*'
+                      ];
+                      $this->notifWaRejectPb($dataWa);
+
+                      addLog('Visilab', 'Penolakan Verifikasi Data (' . ($isPengujiStep ? 'Penguji Berkualifikasi' : 'PPR') . ') ' . $surat . ' No : ' . $kode);
+                      ajaxReturnDie('success', 'Penolakan verifikasi data berhasil disimpan', TRUE);
+
+              }elseif($param2 == "ttd_1"){
                       
                       
                       $id = $this->input->post('id');
@@ -735,6 +848,100 @@ class Pengujian extends CI_Controller
         return '<small><b>Teknisi:</b> ' . $teknisi . '<br><b>Penguji:</b> ' . $penguji . '</small>';
     }
 
+    private function getVerifikatorAwalInfo()
+    {
+        $pengujiRows = $this->md_pengguna->getById(self::ID_PENGUJI_BERKUALIFIKASI);
+        $pprRows     = $this->md_pengguna->getById(self::ID_PPR);
+        return [
+            'penguji_id'   => self::ID_PENGUJI_BERKUALIFIKASI,
+            'penguji_nama' => !empty($pengujiRows[0]->nama) ? $pengujiRows[0]->nama : 'Anggi',
+            'ppr_id'       => self::ID_PPR,
+            'ppr_nama'     => !empty($pprRows[0]->nama) ? $pprRows[0]->nama : 'Rizki Sabtu',
+        ];
+    }
+
+    private function notifWaVerifikasiAwal($id, $idPengujian, $kode, $perihal)
+    {
+        $ambilDataPengaju = $this->md_pengguna->getById(sessPenggunaId());
+        $namaPengaju      = !empty($ambilDataPengaju[0]->nama) ? $ambilDataPengaju[0]->nama : '';
+        $isUkes           = ((int) $idPengujian === 1);
+        $namaSurat        = $isUkes ? 'Permintaan Uji Kesesuaian' : 'Permintaan Uji Paparan';
+        $urlNotif         = 'https://office.visiyosindo.id/pengujian/show/detail/' . ($isUkes ? 'ukes/' : 'upar/') . $id;
+
+        $targets = [
+            ['id' => self::ID_PENGUJI_BERKUALIFIKASI, 'role' => 'Penguji Berkualifikasi'],
+            ['id' => self::ID_PPR,                    'role' => 'PPR'],
+        ];
+
+        error_reporting(E_ALL & ~E_NOTICE);
+        ini_set('display_errors', 0);
+
+        foreach ($targets as $t) {
+            $dataPenerima = $this->md_pengguna->getById($t['id']);
+            if (empty($dataPenerima[0]->no_hp)) {
+                continue;
+            }
+            $dataWa = [
+                'namaSurat'    => $namaSurat . ' (Verifikasi Data ' . $t['role'] . ')',
+                'noPenerima'   => $dataPenerima[0]->no_hp,
+                'idPenerima'   => $t['id'],
+                'urlNotif'     => $urlNotif,
+                'kodeSurat'    => $kode,
+                'namaPengaju'  => urlencode($namaPengaju),
+                'perihal'      => urlencode($perihal),
+                'namaPenerima' => urlencode('_' . $dataPenerima[0]->nama . '_'),
+            ];
+            waSuratOpen($dataWa);
+        }
+    }
+
+    public static function formatStatusBadge($row)
+    {
+        $status = (string) ($row->status ?? '');
+        if ($status === '1') {
+            $vPenguji = isset($row->ttd_penguji) ? (int) $row->ttd_penguji : 0;
+            $vPpr     = isset($row->ttd_ppr) ? (int) $row->ttd_ppr : 0;
+            if ($vPenguji === 2) {
+                return '<span class="badge badge-ecommerce badge-danger">Ditolak Penguji Berkualifikasi</span>';
+            }
+            if ($vPpr === 2) {
+                return '<span class="badge badge-ecommerce badge-danger">Ditolak PPR</span>';
+            }
+            if ($vPenguji === 1 && $vPpr === 1) {
+                return '<span class="badge badge-ecommerce badge-primary">Terverifikasi Penguji &amp; PPR</span>';
+            }
+            if ($vPenguji === 1) {
+                return '<span class="badge badge-ecommerce badge-warning">Verif Penguji &#10003; | Menunggu PPR</span>';
+            }
+            if ($vPpr === 1) {
+                return '<span class="badge badge-ecommerce badge-warning">Verif PPR &#10003; | Menunggu Penguji</span>';
+            }
+            return '<span class="badge badge-ecommerce badge-success">Baru Diajukan</span>';
+        }
+        if ($status === '2') {
+            return '<span class="badge badge-ecommerce badge-info">Disetujui Oleh Staff Teknis</span>';
+        }
+        if ($status === '3') {
+            return '<span class="badge badge-ecommerce badge-info">Disetujui Oleh Manager Puncak</span>';
+        }
+        if ($status === '4') {
+            return '<span class="badge badge-ecommerce badge-info">Disetujui Oleh Senior Accounting and Finance</span>';
+        }
+        if ($status === '5') {
+            return '<span class="badge badge-ecommerce badge-info">Disetujui Oleh Director of Corporate Planning and Business Management</span>';
+        }
+        if ($status === '10') {
+            return '<span class="badge badge-ecommerce badge-info">Sertifikat Sudah Disubmit</span>';
+        }
+        if ($status === '11') {
+            return '<span class="badge badge-ecommerce badge-danger">Ditolak Penguji Berkualifikasi</span>';
+        }
+        if ($status === '12') {
+            return '<span class="badge badge-ecommerce badge-danger">Ditolak PPR</span>';
+        }
+        return '<span class="badge badge-ecommerce badge-danger">Ditolak</span>';
+    }
+
     public function pagination($param = "", $param2 = "")
     {
         grantAccessFor('all');
@@ -743,23 +950,7 @@ class Pengujian extends CI_Controller
             $start = $this->input->post('start');
             $data  = array();
             foreach ($dt['data'] as $row) {
-              
-              if($row->status== "1"){
-                $stat_surat = '<span class="badge badge-ecommerce badge-success">Baru Diajukan</span>';
-              }else if($row->status == "2"){
-                  $stat_surat = '<span class="badge badge-ecommerce badge-info">Disetujui Oleh Staff Teknis</span>';
-              }else if($row->status == "3"){
-                $stat_surat = '<span class="badge badge-ecommerce badge-info">Disetujui Oleh Manager Puncak</span>';
-              }else if($row->status == "4"){
-                 $stat_surat = '<span class="badge badge-ecommerce badge-info">Disetujui Oleh Senior Accounting and Finance</span>';
-              }else if($row->status == "5"){
-                 $stat_surat = '<span class="badge badge-ecommerce badge-info">Disetujui Oleh Director of Corporate Planning and Business Management</span>';
-              }else if($row->status == "10"){
-                 $stat_surat = '<span class="badge badge-ecommerce badge-info">Sertifikat Sudah Disubmit</span>';
-              }else{
-                 $stat_surat = '<span class="badge badge-ecommerce badge-danger">Ditolak</span>';
-              }
-
+              $stat_surat = self::formatStatusBadge($row);
 
             $kode	= '<a href="pengujian/show/detail/ukes/'.$row->idGc.'">'.$row->kode.'</a>';
             $id       	= encrypt($row->idGc);
@@ -792,22 +983,7 @@ class Pengujian extends CI_Controller
             $start = $this->input->post('start');
             $data  = array();
             foreach ($dt['data'] as $row) {
-              
-              if($row->status== "1"){
-                $stat_surat = '<span class="badge badge-ecommerce badge-success">Baru Diajukan</span>';
-              }else if($row->status == "2"){
-                  $stat_surat = '<span class="badge badge-ecommerce badge-info">Disetujui Oleh Staff Teknis</span>';
-              }else if($row->status == "3"){
-                $stat_surat = '<span class="badge badge-ecommerce badge-info">Disetujui Oleh Manager Puncak</span>';
-              }else if($row->status == "4"){
-                 $stat_surat = '<span class="badge badge-ecommerce badge-info">Disetujui Oleh Senior Accounting and Finance</span>';
-              }else if($row->status == "5"){
-                 $stat_surat = '<span class="badge badge-ecommerce badge-info">Disetujui Oleh Director of Corporate Planning and Business Management</span>';
-              }else if($row->status == "10"){
-                 $stat_surat = '<span class="badge badge-ecommerce badge-info">Sertifikat Sudah Disubmit</span>';
-              }else{
-                 $stat_surat = '<span class="badge badge-ecommerce badge-danger">Ditolak</span>';
-              }
+              $stat_surat = self::formatStatusBadge($row);
 
             $kode	= '<a href="pengujian/show/detail/upar/'.$row->idGc.'">'.$row->kode.'</a>';
             $id       	= encrypt($row->idGc);
@@ -1049,7 +1225,8 @@ class Pengujian extends CI_Controller
             $dt = [
               'title_pdf'	=> 'ukes',
               'object'	  => $param1,
-              'data_ukes'	=> $this->md_pengujian->getBywhereID(['f.id' => $param2])
+              'data_ukes'	=> $gc,
+              'verif_awal' => $this->getVerifikatorAwalInfo()
             ];
             
             //load mpdf dan membuat page size 
@@ -1081,7 +1258,8 @@ class Pengujian extends CI_Controller
             $dt = [
               'title_pdf'	=> 'upar',
               'object'	  => $param1,
-              'data_ukes'	=> $this->md_pengujian->getBywhereID(['f.id' => $param2])
+              'data_ukes'	=> $gc,
+              'verif_awal' => $this->getVerifikatorAwalInfo()
             ];
             
             //load mpdf dan membuat page size 

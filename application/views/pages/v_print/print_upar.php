@@ -241,22 +241,88 @@
                         </table>
 
 
-                        <table id="tbl_17" style="font-family:Times New Roman; font-size:12px" border="0" width="100%" color="black">
+                        <?php
+                        $img_path       = "uploads/file_karyawan/ttd/";
+                        $verifPengujiId = isset($verif_awal['penguji_id']) ? $verif_awal['penguji_id'] : 736;
+                        $verifPengujiNm = isset($verif_awal['penguji_nama']) ? $verif_awal['penguji_nama'] : 'Anggi';
+                        $verifPprId     = isset($verif_awal['ppr_id']) ? $verif_awal['ppr_id'] : 25;
+                        $verifPprNm     = isset($verif_awal['ppr_nama']) ? $verif_awal['ppr_nama'] : 'Rizki Sabtu';
+
+                        $valPenguji = isset($data_ukes[0]->ttd_penguji) ? (string) $data_ukes[0]->ttd_penguji : '';
+                        $valPpr     = isset($data_ukes[0]->ttd_ppr) ? (string) $data_ukes[0]->ttd_ppr : '';
+
+                        $ttdPenguji = $img_path . "ttd_notyet2.png";
+                        if ($valPenguji === '1') {
+                            $ttdPenguji = $img_path . "ttd_" . $verifPengujiId . ".png";
+                        } elseif ($valPenguji === '2') {
+                            $ttdPenguji = $img_path . "ttd_not.png";
+                        }
+
+                        $ttdPpr = $img_path . "ttd_notyet2.png";
+                        if ($valPpr === '1') {
+                            $ttdPpr = $img_path . "ttd_" . $verifPprId . ".png";
+                        } elseif ($valPpr === '2') {
+                            $ttdPpr = $img_path . "ttd_not.png";
+                        }
+                        ?>
+                        <table id="tbl_17_awal" style="font-family:Times New Roman; font-size:12px; margin-bottom:14px;" border="0" width="100%" color="black">
                             <tbody>
                                 <tr style="height: 35px;">
-                                    <td style="width:100%; height:35px; text-align:right; vertical-align:top;" colspan="9">
+                                    <td style="width:100%; height:35px; text-align:right; vertical-align:top;" colspan="5">
                                         Pekanbaru, <?= date('d-m-Y', strtotime($data_ukes[0]->created_at)) ?>
                                     </td>
                                 </tr>
                                 <tr style="height: 18px;">
-                                    <td style="text-align:center; width:25.5%;" colspan="2">Diajukan Oleh,</td>
-                                    <td style="text-align:right; width:25.5%;" colspan="4">Diverifikasi Oleh,&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td>
-                                    <td style="text-align:right; width:30%;" colspan="3">Disetujui Oleh,&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td>
+                                    <td style="text-align:center; width:30%;">Diajukan Oleh,</td>
+                                    <td style="width:5%;"></td>
+                                    <td style="text-align:center; width:65%;" colspan="3">Verifikasi Data Awal Oleh,</td>
+                                </tr>
+                                <tr style="height:60px;">
+                                    <?php $ttdaju = $img_path . "ttd_" . $data_ukes[0]->idPengaju . ".png"; ?>
+                                    <td style="text-align:center; width:30%;"><img src="<?= $ttdaju ?>" height="65"></td>
+                                    <td style="width:5%;"></td>
+                                    <td style="text-align:center; width:30%;">
+                                        <?php if ($valPenguji === '1' && !file_exists(FCPATH . $ttdPenguji)) { ?>
+                                            <span style="color:#28a745; font-weight:bold;">TERVERIFIKASI</span>
+                                        <?php } else { ?>
+                                            <img src="<?= $ttdPenguji ?>" height="65">
+                                        <?php } ?>
+                                    </td>
+                                    <td style="width:5%;"></td>
+                                    <td style="text-align:center; width:30%;">
+                                        <?php if ($valPpr === '1' && !file_exists(FCPATH . $ttdPpr)) { ?>
+                                            <span style="color:#28a745; font-weight:bold;">TERVERIFIKASI</span>
+                                        <?php } else { ?>
+                                            <img src="<?= $ttdPpr ?>" height="65">
+                                        <?php } ?>
+                                    </td>
+                                </tr>
+                                <tr>
+                                    <td style="text-align:center;"><?= $data_ukes[0]->pengaju ?><hr></hr></td>
+                                    <td></td>
+                                    <td style="text-align:center;"><?= htmlspecialchars($verifPengujiNm) ?><hr></hr></td>
+                                    <td></td>
+                                    <td style="text-align:center;"><?= htmlspecialchars($verifPprNm) ?><hr></hr></td>
+                                </tr>
+                                <tr>
+                                    <td style="text-align:center; vertical-align:top;"><i><?= $data_ukes[0]->jabatan_visilab ?></i></td>
+                                    <td></td>
+                                    <td style="text-align:center; vertical-align:top;"><i>Penguji Berkualifikasi</i></td>
+                                    <td></td>
+                                    <td style="text-align:center; vertical-align:top;"><i>PPR</i></td>
+                                </tr>
+                            </tbody>
+                        </table>
+
+                        <table id="tbl_17" style="font-family:Times New Roman; font-size:12px" border="0" width="100%" color="black">
+                            <tbody>
+                                <tr style="height: 18px;">
+                                    <td style="text-align:center; width:46%;" colspan="3">Diverifikasi Oleh,</td>
+                                    <td style="width:4%;"></td>
+                                    <td style="text-align:center; width:50%;" colspan="3">Disetujui Oleh,</td>
                                 </tr>
                                 <tr style="height:60px;">
                                     <?php
-                                    $img_path     = "uploads/file_karyawan/ttd/";
-                                    $ttdaju        = $img_path . "ttd_" . $data_ukes[0]->idPengaju . ".png";
                                     $ttd1         = $img_path . "ttd_notyet2.png";
                                     $ttd2         = $img_path . "ttd_notyet2.png";
                                     $ttd3         = $img_path . "ttd_notyet2.png";
@@ -283,52 +349,31 @@
                                         $ttd4 = $img_path . "ttd_not.png";
                                     }
                                     ?>
-                                    <td style="text-align:center; width:17%;"> <?php echo '<img src="' . $ttdaju . '" height="70">'; ?> </td>
+                                    <td style="text-align:center; width:21%;"><?php echo '<img src="' . $ttd1 . '" height="65">'; ?></td>
                                     <td style="text-align:center; width:4%;"></td>
-                                    <td style="text-align:center; width:17%;"><?php echo '<img src="' . $ttd1 . '" height="70">'; ?></td>
+                                    <td style="text-align:center; width:21%;"><?php echo '<img src="' . $ttd2 . '" height="65">'; ?></td>
                                     <td style="text-align:center; width:4%;"></td>
-                                    <td style="text-align:center; width:17%;"><?php echo '<img src="' . $ttd2 . '" height="70">'; ?></td>
+                                    <td style="text-align:center; width:23%;"><?php echo '<img src="' . $ttd3 . '" height="65">'; ?></td>
                                     <td style="text-align:center; width:4%;"></td>
-                                    <td style="text-align:center; width:20%;"><?php echo '<img src="' . $ttd3 . '" height="70">'; ?></td>
-                                    <td style="text-align:center; width:4%;"></td>
-                                    <td style="text-align:center; width:25%;"><?php echo '<img src="' . $ttd4 . '" height="70">'; ?></td>
+                                    <td style="text-align:center; width:23%;"><?php echo '<img src="' . $ttd4 . '" height="65">'; ?></td>
                                 </tr>
                                 <tr>
-                                    <td style="text-align:center; "><?= $data_ukes[0]->pengaju ?>
-                                        <hr>
-                                        </hr>
-                                    </td>
+                                    <td style="text-align:center; ">Yasinta Sekar Avita Hernawan<hr></hr></td>
                                     <td style="text-align:center; "></td>
-                                    <td style="text-align:center; ">Yasinta Sekar Avita Hernawan
-                                        <hr>
-                                        </hr>
-                                    </td>
+                                    <td style="text-align:center; ">Mega Ratu<hr></hr></td>
                                     <td style="text-align:center; "></td>
-                                    <td style="text-align:center; ">Mega Ratu
-                                        <hr>
-                                        </hr>
-                                    </td>
+                                    <td style="text-align:center; ">Dirangga Madali<hr></hr></td>
                                     <td style="text-align:center; "></td>
-                                    <td style="text-align:center; ">Dirangga Madali
-                                        <hr>
-                                        </hr>
-                                    </td>
-                                    <td style="text-align:center; "></td>
-                                    <td style="text-align:center; ">Meilina Safitri
-                                        <hr>
-                                        </hr>
-                                    </td>
+                                    <td style="text-align:center; ">Meilina Safitri<hr></hr></td>
                                 </tr>
                                 <tr>
-                                    <td style="text-align:center; vertical-align:top;"><i><?= $data_ukes[0]->jabatan_visilab ?></i></td>
-                                    <td style="text-align:center; "></td>
                                     <td style="text-align:center; vertical-align:top;"><i>Staff Mutu</i></td>
                                     <td style="text-align:center; "></td>
-                                    <td style="text-align:center; vertical-align:top;"><i>Manager Puncak</i></td>
+                                    <td style="text-align:center; vertical-align:top;"><i>Head of Visilab</i></td>
                                     <td style="text-align:center; "></td>
                                     <td style="text-align:center; vertical-align:top;"><i>Head of Accounting and Tax</i></td>
                                     <td style="text-align:center; "></td>
-                                    <td style="text-align:center; vertical-align:top;"><i>Director of Corporate Planning & Business Management</i><br><br><br><br><br><br><br><br><br></td>
+                                    <td style="text-align:center; vertical-align:top;"><i>Director of Corporate Planning & Business Management</i><br><br><br><br><br></td>
                                 </tr>
                             </tbody>
                         </table>

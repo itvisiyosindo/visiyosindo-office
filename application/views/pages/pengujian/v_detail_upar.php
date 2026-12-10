@@ -64,7 +64,11 @@
         </div>
 		<?php
 		    $ttd = "ttd_1";
-				if((sessPenggunaId() == '780')){
+				if((sessPenggunaId() == '736')){
+					$ttd = 'ttd_penguji';
+				}else if((sessPenggunaId() == '25')){
+					$ttd = 'ttd_ppr';
+				}else if((sessPenggunaId() == '780')){
 					$ttd = 'ttd_1';
 				}else if((sessPenggunaId() == '75')){
 					$ttd = 'ttd_2';
@@ -218,22 +222,88 @@
                         </tbody>
 			</table>
 
-            <table border="0" style="width:100%; font-family:Times New Roman; font-color:black; font-size:15px;">
+            <?php
+                $img_path       = "uploads/file_karyawan/ttd/";
+                $verifPengujiId = isset($verif_awal['penguji_id']) ? $verif_awal['penguji_id'] : 736;
+                $verifPengujiNm = isset($verif_awal['penguji_nama']) ? $verif_awal['penguji_nama'] : 'Anggi';
+                $verifPprId     = isset($verif_awal['ppr_id']) ? $verif_awal['ppr_id'] : 25;
+                $verifPprNm     = isset($verif_awal['ppr_nama']) ? $verif_awal['ppr_nama'] : 'Rizki Sabtu';
+
+                $valPenguji = isset($data_upar[0]->ttd_penguji) ? (string) $data_upar[0]->ttd_penguji : '';
+                $valPpr     = isset($data_upar[0]->ttd_ppr) ? (string) $data_upar[0]->ttd_ppr : '';
+
+                $ttdPenguji = $img_path . "ttd_notyet2.png";
+                if ($valPenguji === '1') {
+                    $ttdPenguji = $img_path . "ttd_" . $verifPengujiId . ".png";
+                } elseif ($valPenguji === '2') {
+                    $ttdPenguji = $img_path . "ttd_not.png";
+                }
+
+                $ttdPpr = $img_path . "ttd_notyet2.png";
+                if ($valPpr === '1') {
+                    $ttdPpr = $img_path . "ttd_" . $verifPprId . ".png";
+                } elseif ($valPpr === '2') {
+                    $ttdPpr = $img_path . "ttd_not.png";
+                }
+            ?>
+            <table border="0" style="width:100%; font-family:Times New Roman; font-color:black; font-size:15px; margin-bottom:20px;">
 				<tbody>
 					<tr style="height: 35px;">
-						<td style="width:100%; height:35px; text-align:right; vertical-align:top;" colspan="9">
+						<td style="width:100%; height:35px; text-align:right; vertical-align:top;" colspan="5">
 							Pekanbaru, <?= date('d-m-Y',strtotime($data_upar[0]->created_at)) ?>
 						</td>
 					</tr>
 					<tr style="height: 18px;">
-						<td style="text-align:center; width:25.5%;" colspan="2">Diajukan Oleh,</td>
-						<td style="text-align:right; width:25.5%;" colspan="4">Diverifikasi Oleh,&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td>
-						<td style="text-align:right; width:30%;" colspan="3">Disetujui Oleh,&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;</td>
+						<td style="text-align:center; width:30%;">Diajukan Oleh,</td>
+						<td style="width:5%;"></td>
+						<td style="text-align:center; width:65%;" colspan="3">Verifikasi Data Awal Oleh,</td>
+					</tr>
+					<tr style="height:60px;">
+						<?php $ttdaju = $img_path."ttd_".$data_upar[0]->idPengaju.".png"; ?>
+						<td style="text-align:center; width:30%;"><img src="<?= $ttdaju ?>" height="70"></td>
+						<td style="width:5%;"></td>
+						<td style="text-align:center; width:30%;">
+							<?php if ($valPenguji === '1') { ?>
+								<img src="<?= $ttdPenguji ?>" height="70" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-block';"><span class="badge badge-success" style="display:none; padding:6px 10px;">TERVERIFIKASI</span>
+							<?php } else { ?>
+								<img src="<?= $ttdPenguji ?>" height="70">
+							<?php } ?>
+						</td>
+						<td style="width:5%;"></td>
+						<td style="text-align:center; width:30%;">
+							<?php if ($valPpr === '1') { ?>
+								<img src="<?= $ttdPpr ?>" height="70" onerror="this.style.display='none';this.nextElementSibling.style.display='inline-block';"><span class="badge badge-success" style="display:none; padding:6px 10px;">TERVERIFIKASI</span>
+							<?php } else { ?>
+								<img src="<?= $ttdPpr ?>" height="70">
+							<?php } ?>
+						</td>
+					</tr>
+					<tr>
+						<td style="text-align:center;"><?= $data_upar[0]->pengaju ?><hr></hr></td>
+						<td></td>
+						<td style="text-align:center;"><?= htmlspecialchars($verifPengujiNm) ?><hr></hr></td>
+						<td></td>
+						<td style="text-align:center;"><?= htmlspecialchars($verifPprNm) ?><hr></hr></td>
+					</tr>
+					<tr>
+						<td style="text-align:center; vertical-align:top;"><i><?= $data_upar[0]->jabatan_visilab ?></i></td>
+						<td></td>
+						<td style="text-align:center; vertical-align:top;"><i>Penguji Berkualifikasi</i></td>
+						<td></td>
+						<td style="text-align:center; vertical-align:top;"><i>PPR</i></td>
+					</tr>
+				</tbody>
+			</table>
+
+            <table border="0" style="width:100%; font-family:Times New Roman; font-color:black; font-size:15px;">
+				<tbody>
+					<tr style="height: 18px;">
+						<td style="text-align:center; width:46%;" colspan="3">Diverifikasi Oleh,</td>
+						<td style="width:4%;"></td>
+						<td style="text-align:center; width:50%;" colspan="3">Disetujui Oleh,</td>
 					</tr>
 					<tr style="height:60px;">
 						<?php
-							$img_path 	= "uploads/file_karyawan/ttd/";
-							$ttdaju		= $img_path."ttd_".$data_upar[0]->idPengaju.".png";
 							$ttd1 		= $img_path."ttd_notyet2.png";
 							$ttd2 		= $img_path."ttd_notyet2.png";
 							$ttd3 		= $img_path."ttd_notyet2.png";
@@ -260,19 +330,15 @@
 								$ttd4 = $img_path."ttd_not.png";
 							}
 						?>
-						<td style="text-align:center; width:17%;"> <?php echo'<img src="'.$ttdaju.'" height="70">';?> </td>
+						<td style="text-align:center; width:21%;"><?php echo'<img src="'.$ttd1.'" height="70">';?></td>
 						<td style="text-align:center; width:4%;"></td>
-						<td style="text-align:center; width:17%;"><?php echo'<img src="'.$ttd1.'" height="70">';?></td>
+						<td style="text-align:center; width:21%;"><?php echo'<img src="'.$ttd2.'" height="70">';?></td>
 						<td style="text-align:center; width:4%;"></td>
-						<td style="text-align:center; width:17%;"><?php echo'<img src="'.$ttd2.'" height="70">';?></td>
+						<td style="text-align:center; width:23%;"><?php echo'<img src="'.$ttd3.'" height="70">';?></td>
 						<td style="text-align:center; width:4%;"></td>
-						<td style="text-align:center; width:20%;"><?php echo'<img src="'.$ttd3.'" height="70">';?></td>
-						<td style="text-align:center; width:4%;"></td>
-						<td style="text-align:center; width:25%;"><?php echo'<img src="'.$ttd4.'" height="70">';?></td>
+						<td style="text-align:center; width:23%;"><?php echo'<img src="'.$ttd4.'" height="70">';?></td>
 					</tr>
 					<tr>
-						<td style="text-align:center; "><?= $data_upar[0]->pengaju ?><hr></hr></td>
-						<td style="text-align:center; "></td>
 						<td style="text-align:center; ">Yasinta Sekar Avita Hernawan<hr></hr></td>
 						<td style="text-align:center; "></td>
 						<td style="text-align:center; ">Mega Ratu<hr></hr></td>
@@ -282,8 +348,6 @@
 						<td style="text-align:center; ">Meilina Safitri<hr></hr></td>
 					</tr>
 					<tr>
-						<td style="text-align:center; vertical-align:top;"><i><?= $data_upar[0]->jabatan_visilab ?></i></td>
-						<td style="text-align:center; "></td>
 						<td style="text-align:center; vertical-align:top;"><i>Staff Mutu</i></td>
 						<td style="text-align:center; "></td>
 						<td style="text-align:center; vertical-align:top;"><i>Head of Visilab</i></td>
@@ -298,7 +362,7 @@
 			<?= form_close(); ?>
 			<br><br>
 		<div width="100%">
-            <?php if (sessPenggunaId() == '1' || sessPenggunaId() == '780' || sessPenggunaId() == '75' || sessPenggunaId() == '107' || sessPenggunaId() == '23') { ?>
+            <?php if (sessPenggunaId() == '1' || sessPenggunaId() == '736' || sessPenggunaId() == '25' || sessPenggunaId() == '780' || sessPenggunaId() == '75' || sessPenggunaId() == '107' || sessPenggunaId() == '23') { ?>
 				<button type="button" class="btn btn-success float-right btn-approval" style="margin-left:12px; margin-top:12px;" id-Meet="<?=encrypt($data_upar[0]->idGc)?>"> <i class="fas fa-check"></i> Setujui </button>
 				<button type="button" class="btn btn-secondary float-right btn-denial" style="margin-left:12px; margin-top:12px;" id-Meet="<?=encrypt($data_upar[0]->idGc)?>"> <i class="fas fa-times"></i> Tolak </button>				
             <?php } ?>
@@ -310,7 +374,7 @@
             
 
 
-			<a href="pengujian/print_page/ukes/<?=$data_upar[0]->idGc?>" class="btn btn-warning float-right" style="margin-left:12px; margin-top:12px;"> <i class="fas fa-print"></i> Cetak </a>
+			<a href="pengujian/print_page/upar/<?=$data_upar[0]->idGc?>" class="btn btn-warning float-right" style="margin-left:12px; margin-top:12px;"> <i class="fas fa-print"></i> Cetak </a>
             
 			<button type="button" onclick="goBack()" class="btn btn-secondary btn-clear-form float-left" >Kembali</button>
             <br>
@@ -373,7 +437,7 @@
         	var id = $('#id').val();
 			
             Swal.fire({
-				title: 'Setujui Pengajuan Uji Kesesuaian?',
+				title: 'Setujui Pengajuan Uji Paparan?',
                 icon: 'question',
                 showCancelButton: true,
                 confirmButtonText: 'Ya',
@@ -403,7 +467,7 @@
 			var id = $('#id').val();
 			
             Swal.fire({
-				title: 'Tolak Pengajuan Uji Kesesuaian?',
+				title: 'Tolak Pengajuan Uji Paparan?',
                 icon: 'question',
                 showCancelButton: true,
                 confirmButtonText: 'Ya',
