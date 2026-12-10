@@ -135,7 +135,7 @@ class Pengujian extends CI_Controller
             $data['link_sph']	      = $this->input->post('link_sph', TRUE);
             $data['id_pengujian']   = 1;
             $data['status']        	= 1;
-            if ($this->md_pengujian->hasVerifikasiAwalFields()) {
+            if ($this->md_pengujian->ensureVerifikasiAwalFields()) {
                 // 0 = aktif menunggu verifikasi awal (surat lama tetap NULL agar tidak terpengaruh)
                 $data['ttd_penguji'] = 0;
                 $data['ttd_ppr']     = 0;
@@ -232,7 +232,7 @@ class Pengujian extends CI_Controller
             $data['link_sph']	      = $this->input->post('link_sph', TRUE);
             $data['id_pengujian']   = 2;
             $data['status']        	= 1;
-            if ($this->md_pengujian->hasVerifikasiAwalFields()) {
+            if ($this->md_pengujian->ensureVerifikasiAwalFields()) {
                 // 0 = aktif menunggu verifikasi awal (surat lama tetap NULL agar tidak terpengaruh)
                 $data['ttd_penguji'] = 0;
                 $data['ttd_ppr']     = 0;
