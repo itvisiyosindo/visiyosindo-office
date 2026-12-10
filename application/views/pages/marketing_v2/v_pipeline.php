@@ -1,11 +1,8 @@
-<header class="page-header">
-    <h2><i class="fas fa-funnel-dollar mr-2"></i><?= htmlspecialchars($page_title) ?></h2>
-    <div class="right-wrapper text-left">
-        <ol class="breadcrumbs">
-            <li><span><?= htmlspecialchars($page_desc) ?></span></li>
-        </ol>
-    </div>
-</header>
+<?php
+$mkt_hero_icon  = 'fas fa-funnel-dollar';
+$mkt_hero_badge = 'Pipeline & Demand Lines';
+include __DIR__ . '/_ui_theme.php';
+?>
 
 <?php
 $funnelBadges = [
@@ -27,44 +24,56 @@ $pendingClosing = count(array_filter($opportunities, function ($o) { return ($o[
 <?php endif; ?>
 
 <div class="row mb-3">
-    <div class="col-md-3">
-        <div class="card border-left-primary h-100" style="border-left: 4px solid #2563eb;">
-            <div class="card-body py-3">
-                <small class="text-muted font-weight-bold text-uppercase">Gross Pipeline (COOL+WARM+HOT)</small>
-                <h4 class="font-weight-bold text-dark mb-0">Rp <?= rupiah($pm['gross_pipeline']) ?: '0' ?></h4>
-                <small class="text-muted"><?= (int)$pm['active_count'] ?> Opportunity Aktif (COOL <?= $pm['by_status']['COOL']['count'] ?> • WARM <?= $pm['by_status']['WARM']['count'] ?> • HOT <?= $pm['by_status']['HOT']['count'] ?>)</small>
+    <div class="col-md-3 mb-2">
+        <div class="mkt-stat-card" style="border-left: 4px solid #2563eb;">
+            <div class="mkt-stat-top">
+                <div>
+                    <div class="mkt-stat-label">Gross Pipeline (COOL+WARM+HOT)</div>
+                    <div class="mkt-stat-value">Rp <?= rupiah($pm['gross_pipeline']) ?: '0' ?></div>
+                </div>
+                <span class="mkt-stat-icon mkt-ic-blue"><i class="fas fa-layer-group"></i></span>
             </div>
+            <div class="mkt-stat-sub"><?= (int)$pm['active_count'] ?> Opp Aktif (COOL <?= $pm['by_status']['COOL']['count'] ?> • WARM <?= $pm['by_status']['WARM']['count'] ?> • HOT <?= $pm['by_status']['HOT']['count'] ?>)</div>
         </div>
     </div>
-    <div class="col-md-3">
-        <div class="card h-100" style="border-left: 4px solid #7c3aed;">
-            <div class="card-body py-3">
-                <small class="text-muted font-weight-bold text-uppercase">Weighted Pipeline</small>
-                <h4 class="font-weight-bold text-dark mb-0">Rp <?= rupiah($pm['weighted_pipeline']) ?: '0' ?></h4>
-                <small class="text-muted">Bukan omzet aktual (Spec D4 &amp; M)</small>
+    <div class="col-md-3 mb-2">
+        <div class="mkt-stat-card" style="border-left: 4px solid #7c3aed;">
+            <div class="mkt-stat-top">
+                <div>
+                    <div class="mkt-stat-label">Weighted Pipeline</div>
+                    <div class="mkt-stat-value text-primary">Rp <?= rupiah($pm['weighted_pipeline']) ?: '0' ?></div>
+                </div>
+                <span class="mkt-stat-icon mkt-ic-purple"><i class="fas fa-balance-scale"></i></span>
             </div>
+            <div class="mkt-stat-sub">Proyeksi berbobot (bukan omzet aktual)</div>
         </div>
     </div>
-    <div class="col-md-3">
-        <div class="card h-100" style="border-left: 4px solid #10b981;">
-            <div class="card-body py-3">
-                <small class="text-muted font-weight-bold text-uppercase">Potential Closing (<?= htmlspecialchars($month_filter ?: date('Y-m')) ?>)</small>
-                <h4 class="font-weight-bold text-dark mb-0">Rp <?= rupiah($pm['weighted_potential_closing']) ?: '0' ?></h4>
-                <small class="text-muted">Gross: Rp <?= rupiah($pm['gross_potential_closing']) ?: '0' ?></small>
+    <div class="col-md-3 mb-2">
+        <div class="mkt-stat-card" style="border-left: 4px solid #10b981;">
+            <div class="mkt-stat-top">
+                <div>
+                    <div class="mkt-stat-label">Potential Closing (<?= htmlspecialchars($month_filter ?: date('Y-m')) ?>)</div>
+                    <div class="mkt-stat-value text-success">Rp <?= rupiah($pm['weighted_potential_closing']) ?: '0' ?></div>
+                </div>
+                <span class="mkt-stat-icon mkt-ic-green"><i class="fas fa-bullseye"></i></span>
             </div>
+            <div class="mkt-stat-sub">Gross: Rp <?= rupiah($pm['gross_potential_closing']) ?: '0' ?></div>
         </div>
     </div>
-    <div class="col-md-3">
-        <div class="card h-100" style="border-left: 4px solid #ef4444;">
-            <div class="card-body py-3">
-                <small class="text-muted font-weight-bold text-uppercase">Follow-up Overdue &amp; Pending Closing</small>
-                <h4 class="font-weight-bold mb-0">
-                    <span class="text-danger"><?= $overdueCount ?> Overdue</span>
-                    <small class="text-muted mx-1">|</small>
-                    <span class="text-warning"><?= $pendingClosing ?> Pending</span>
-                </h4>
-                <small class="text-muted">Kontak aktual &gt;30 hari / menunggu validasi closing</small>
+    <div class="col-md-3 mb-2">
+        <div class="mkt-stat-card" style="border-left: 4px solid #ef4444;">
+            <div class="mkt-stat-top">
+                <div>
+                    <div class="mkt-stat-label">Overdue &amp; Pending Closing</div>
+                    <div class="mkt-stat-value">
+                        <span class="text-danger"><?= $overdueCount ?> Overdue</span>
+                        <span class="text-muted mx-1" style="font-weight: 400;">|</span>
+                        <span class="text-warning"><?= $pendingClosing ?> Pending</span>
+                    </div>
+                </div>
+                <span class="mkt-stat-icon mkt-ic-red"><i class="fas fa-bell"></i></span>
             </div>
+            <div class="mkt-stat-sub">Kontak aktual &gt;30 hari / menunggu validasi</div>
         </div>
     </div>
 </div>
@@ -313,6 +322,7 @@ $pendingClosing = count(array_filter($opportunities, function ($o) { return ($o[
         </div>
     </div>
 </div>
+</div><!-- /.mkt-v2 -->
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {

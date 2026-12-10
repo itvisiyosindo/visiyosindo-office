@@ -1,11 +1,8 @@
-<header class="page-header">
-    <h2><i class="fas fa-clipboard-check mr-2"></i><?= htmlspecialchars($page_title) ?></h2>
-    <div class="right-wrapper text-left">
-        <ol class="breadcrumbs">
-            <li><span><?= htmlspecialchars($page_desc) ?></span></li>
-        </ol>
-    </div>
-</header>
+<?php
+$mkt_hero_icon  = 'fas fa-clipboard-check';
+$mkt_hero_badge = 'Daily Activity & Verifikasi';
+include __DIR__ . '/_ui_theme.php';
+?>
 
 <?php
 $verifBadges = [
@@ -336,6 +333,7 @@ $preselectedPlanId = (int)$this->input->get('plan_id');
         </div>
     </div>
 </div>
+</div><!-- /.mkt-v2 -->
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {

@@ -1,11 +1,8 @@
-<header class="page-header">
-    <h2><i class="fas fa-calendar-week mr-2"></i><?= htmlspecialchars($page_title) ?></h2>
-    <div class="right-wrapper text-left">
-        <ol class="breadcrumbs">
-            <li><span><?= htmlspecialchars($page_desc) ?></span></li>
-        </ol>
-    </div>
-</header>
+<?php
+$mkt_hero_icon  = 'fas fa-calendar-week';
+$mkt_hero_badge = 'Weekly Plan & Approval GM';
+include __DIR__ . '/_ui_theme.php';
+?>
 
 <?php
 $statusBadges = [
@@ -383,6 +380,7 @@ $pendingTransfers = array_filter($transfers, function ($t) { return $t['status']
         </div>
     </div>
 </div>
+</div><!-- /.mkt-v2 -->
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {

@@ -1,12 +1,8 @@
-<header class="page-header">
-    <h2><i class="fas fa-briefcase mr-2"></i><?= htmlspecialchars($page_title) ?></h2>
-    <div class="right-wrapper text-left">
-        <ol class="breadcrumbs">
-            <li><a href="<?= base_url('marketing_pipeline') ?>">Pipeline</a></li>
-            <li><span><?= htmlspecialchars($detail['opportunity']['opportunity_code']) ?></span></li>
-        </ol>
-    </div>
-</header>
+<?php
+$mkt_hero_icon  = 'fas fa-briefcase';
+$mkt_hero_badge = 'Opportunity 360';
+include __DIR__ . '/_ui_theme.php';
+?>
 
 <?php
 $opp = $detail['opportunity'];
@@ -687,6 +683,7 @@ $isClosedWon = ($opp['funnel_status'] === 'CLOSED-WON' && $opp['closing_validati
         </div>
     </div>
 </div>
+</div><!-- /.mkt-v2 -->
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {

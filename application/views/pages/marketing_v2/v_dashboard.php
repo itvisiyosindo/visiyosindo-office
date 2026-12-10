@@ -1,11 +1,8 @@
-<header class="page-header">
-    <h2><i class="fas fa-chart-pie mr-2"></i><?= htmlspecialchars($page_title) ?></h2>
-    <div class="right-wrapper text-left">
-        <ol class="breadcrumbs">
-            <li><span><?= htmlspecialchars($page_desc) ?></span></li>
-        </ol>
-    </div>
-</header>
+<?php
+$mkt_hero_icon  = 'fas fa-chart-pie';
+$mkt_hero_badge = '10 Laporan & KPI Marketing';
+include __DIR__ . '/_ui_theme.php';
+?>
 
 <?php
 $d        = $dashboard;
@@ -99,43 +96,55 @@ $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null
 <!-- EXECUTIVE SUMMARY CARDS (TERPISAH TEGAS: PIPELINE VS OMZET INVOICE — SPEC M6) -->
 <div class="row mb-3">
     <div class="col-md-3 mb-2">
-        <div class="card h-100" style="border-left: 4px solid #2563eb;">
-            <div class="card-body py-3">
-                <small class="text-muted font-weight-bold text-uppercase">Gross Pipeline (COOL+WARM+HOT)</small>
-                <h4 class="font-weight-bold mb-0">Rp <?= rupiah($pm['gross_pipeline']) ?: '0' ?></h4>
-                <small class="text-primary">Weighted: Rp <?= rupiah($pm['weighted_pipeline']) ?: '0' ?> (<?= (int)$pm['active_count'] ?> Opp)</small>
+        <div class="mkt-stat-card" style="border-left: 4px solid #2563eb;">
+            <div class="mkt-stat-top">
+                <div>
+                    <div class="mkt-stat-label">Gross Pipeline (COOL+WARM+HOT)</div>
+                    <div class="mkt-stat-value">Rp <?= rupiah($pm['gross_pipeline']) ?: '0' ?></div>
+                </div>
+                <span class="mkt-stat-icon mkt-ic-blue"><i class="fas fa-funnel-dollar"></i></span>
             </div>
+            <div class="mkt-stat-sub"><strong class="text-primary">Weighted: Rp <?= rupiah($pm['weighted_pipeline']) ?: '0' ?></strong> • <?= (int)$pm['active_count'] ?> Opp aktif</div>
         </div>
     </div>
     <div class="col-md-3 mb-2">
-        <div class="card h-100" style="border-left: 4px solid #10b981;">
-            <div class="card-body py-3">
-                <small class="text-muted font-weight-bold text-uppercase">Omzet Aktual Invoice (<?= htmlspecialchars($f['selected_ym']) ?>)</small>
-                <h4 class="font-weight-bold text-success mb-0">Rp <?= rupiah($inv['omzet_bulanan']) ?: '0' ?></h4>
-                <small class="text-muted">Ach: <strong><?= number_format((float)$inv['achievement_bulanan_pct'], 1) ?>%</strong> • <?= (int)$inv['invoice_count_bulan'] ?> Inv POSTED</small>
+        <div class="mkt-stat-card" style="border-left: 4px solid #10b981;">
+            <div class="mkt-stat-top">
+                <div>
+                    <div class="mkt-stat-label">Omzet Aktual Invoice (<?= htmlspecialchars($f['selected_ym']) ?>)</div>
+                    <div class="mkt-stat-value text-success">Rp <?= rupiah($inv['omzet_bulanan']) ?: '0' ?></div>
+                </div>
+                <span class="mkt-stat-icon mkt-ic-green"><i class="fas fa-file-invoice-dollar"></i></span>
             </div>
+            <div class="mkt-stat-sub">Achievement: <strong><?= number_format((float)$inv['achievement_bulanan_pct'], 1) ?>%</strong> • <?= (int)$inv['invoice_count_bulan'] ?> Inv POSTED</div>
         </div>
     </div>
     <div class="col-md-3 mb-2">
-        <div class="card h-100" style="border-left: 4px solid #f59e0b;">
-            <div class="card-body py-3">
-                <small class="text-muted font-weight-bold text-uppercase">Demand Forecast (Open / Confirmed)</small>
-                <h4 class="font-weight-bold mb-0"><?= number_format((float)$df['totals']['open_gross_qty'], 0) ?> <small class="text-muted">unit open</small></h4>
-                <small class="text-muted">Weighted: <?= number_format((float)$df['totals']['open_weighted_qty'], 1) ?> • Confirmed: <strong class="text-success"><?= number_format((float)$df['totals']['confirmed_qty'], 0) ?></strong></small>
+        <div class="mkt-stat-card" style="border-left: 4px solid #f59e0b;">
+            <div class="mkt-stat-top">
+                <div>
+                    <div class="mkt-stat-label">Demand Forecast (Open / Confirmed)</div>
+                    <div class="mkt-stat-value"><?= number_format((float)$df['totals']['open_gross_qty'], 0) ?> <small class="text-muted font-weight-normal" style="font-size: 0.78rem;">unit open</small></div>
+                </div>
+                <span class="mkt-stat-icon mkt-ic-amber"><i class="fas fa-boxes"></i></span>
             </div>
+            <div class="mkt-stat-sub">Weighted: <strong><?= number_format((float)$df['totals']['open_weighted_qty'], 1) ?></strong> • Confirmed: <strong class="text-success"><?= number_format((float)$df['totals']['confirmed_qty'], 0) ?></strong></div>
         </div>
     </div>
     <div class="col-md-3 mb-2">
-        <div class="card h-100" style="border-left: 4px solid #ef4444;">
-            <div class="card-body py-3">
-                <small class="text-muted font-weight-bold text-uppercase">Aktivitas &amp; Follow-up Alert</small>
-                <h4 class="font-weight-bold mb-0">
-                    <span class="text-success"><?= (int)$actSum['Verified'] ?> Verif</span>
-                    <small class="text-muted">|</small>
-                    <span class="text-danger"><?= count($overdue) ?> Overdue</span>
-                </h4>
-                <small class="text-muted">Approved Plan: <?= (int)$planSum['Approved'] ?> (Realized: <?= (int)$planSum['Realized'] ?>)</small>
+        <div class="mkt-stat-card" style="border-left: 4px solid #ef4444;">
+            <div class="mkt-stat-top">
+                <div>
+                    <div class="mkt-stat-label">Aktivitas &amp; Follow-up Alert</div>
+                    <div class="mkt-stat-value">
+                        <span class="text-success"><?= (int)$actSum['Verified'] ?> Verif</span>
+                        <span class="text-muted mx-1" style="font-weight: 400;">|</span>
+                        <span class="text-danger"><?= count($overdue) ?> Overdue</span>
+                    </div>
+                </div>
+                <span class="mkt-stat-icon mkt-ic-red"><i class="fas fa-bell"></i></span>
             </div>
+            <div class="mkt-stat-sub">Approved Plan: <strong><?= (int)$planSum['Approved'] ?></strong> (Realized: <?= (int)$planSum['Realized'] ?>)</div>
         </div>
     </div>
 </div>
@@ -560,6 +569,7 @@ $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null
         </div>
     </div>
 </div>
+</div><!-- /.mkt-v2 -->
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {

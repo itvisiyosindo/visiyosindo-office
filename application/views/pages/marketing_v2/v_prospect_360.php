@@ -1,12 +1,8 @@
-<header class="page-header">
-    <h2><i class="fas fa-hospital mr-2"></i><?= htmlspecialchars($page_title) ?></h2>
-    <div class="right-wrapper text-left">
-        <ol class="breadcrumbs">
-            <li><a href="<?= base_url('marketing_pipeline') ?>">Pipeline</a></li>
-            <li><span>Prospect 360</span></li>
-        </ol>
-    </div>
-</header>
+<?php
+$mkt_hero_icon  = 'fas fa-hospital';
+$mkt_hero_badge = 'Prospect 360';
+include __DIR__ . '/_ui_theme.php';
+?>
 
 <?php
 $pr   = $data360['prospect'];
@@ -129,6 +125,7 @@ $acts = $data360['activities'];
         </div>
     </div>
 </div>
+</div><!-- /.mkt-v2 -->
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {

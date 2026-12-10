@@ -1,11 +1,8 @@
-<header class="page-header">
-    <h2><i class="fas fa-sliders-h mr-2"></i><?= htmlspecialchars($page_title) ?></h2>
-    <div class="right-wrapper text-left">
-        <ol class="breadcrumbs">
-            <li><span><?= htmlspecialchars($page_desc) ?></span></li>
-        </ol>
-    </div>
-</header>
+<?php
+$mkt_hero_icon  = 'fas fa-sliders-h';
+$mkt_hero_badge = 'Master Konfigurasi Go-Live';
+include __DIR__ . '/_ui_theme.php';
+?>
 
 <?php
 $namaBulan = [
@@ -303,6 +300,7 @@ $isProbReady = !empty($prob_master['configured']);
         </div>
     </div>
 </div>
+</div><!-- /.mkt-v2 -->
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
