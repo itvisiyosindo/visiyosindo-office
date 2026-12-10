@@ -159,12 +159,13 @@ class Po_system extends CI_Controller
             (function_exists('isAccountingUser') && isAccountingUser())
         );
 
-        // shortcut: izin update progres pengiriman Card 3B untuk Sinta Kartika memakai pola nama karena DB produksi tidak dicek lokal; kunci ke pengguna_id tetap bila ada duplikat nama
+        // shortcut: izin update progres pengiriman Card 3B untuk Sinta Kartika & Budi Pradikno memakai pola nama karena DB produksi tidak dicek lokal; kunci ke pengguna_id tetap bila ada duplikat nama
         $can_update_pengiriman = (
             $can_gudang ||
             $can_cro ||
             isAdmin() ||
-            stripos($my_nama, 'Sinta Kartika') !== false
+            stripos($my_nama, 'Sinta Kartika') !== false ||
+            stripos($my_nama, 'Budi Pradikno') !== false
         );
 
         $cached = [
