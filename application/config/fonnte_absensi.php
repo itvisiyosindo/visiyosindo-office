@@ -31,8 +31,8 @@ if ($envCronKey === false && isset($_ENV['FONNTE_ABSENSI_CRON_KEY'])) {
 
 $config['fonnte_absensi_token']           = $envToken ? trim((string)$envToken) : 'TRgoT2pgX9piEMwvMzpx';
 $config['fonnte_absensi_sender']          = '0895410953259';
-$config['fonnte_absensi_group_name']      = 'KEPEGAWAIAN VYM / VISI GROUP';
-$config['fonnte_absensi_group_id']        = $envGroupId ? trim((string)$envGroupId) : '120363185860852117@g.us';
+$config['fonnte_absensi_group_name']      = 'Visi Yosindo Medical';
+$config['fonnte_absensi_group_id']        = $envGroupId ? trim((string)$envGroupId) : '6285365079305-1494912697@g.us';
 $config['fonnte_absensi_cron_key']        = $envCronKey ? trim((string)$envCronKey) : '';
 
 $config['fonnte_absensi_api_url']         = 'https://api.fonnte.com/send';

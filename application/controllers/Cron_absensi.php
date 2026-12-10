@@ -26,11 +26,12 @@ class Cron_absensi extends CI_Controller
 
     public function index()
     {
+        $groupName = trim((string)$this->config->item('whacenter_absensi_group_name')) ?: 'Visi Yosindo Medical';
         $this->_jsonResponse([
             'status'    => 'ok',
             'service'   => 'Cron Notifikasi Laporan Absensi Harian',
-            'sender'    => $this->config->item('fonnte_absensi_sender'),
-            'group'     => $this->config->item('fonnte_absensi_group_name'),
+            'gateway'   => 'whacenter',
+            'group'     => $groupName,
             'endpoints' => [
                 'pagi_vym' => base_url('cron_absensi/pagi_vym'),
                 'pagi'     => base_url('cron_absensi/pagi'),
@@ -393,36 +394,27 @@ class Cron_absensi extends CI_Controller
 
         $this->_autoAbsenDimas($sesi, $today);
 
-        $token = (string)$this->config->item('fonnte_absensi_token');
-        if ($token === '') {
-            $this->_jsonResponse([
-                'status'  => 'error',
-                'message' => 'FONNTE_ABSENSI_TOKEN belum diisi di .env atau application/config/fonnte_absensi.php.',
-            ], 500);
-            return;
-        }
+        $this->load->helper('whatsapp_helper');
 
-        $groupId = $this->_resolveTargetGroupId($token);
-        if ($groupId === '') {
-            $this->_jsonResponse([
-                'status'  => 'error',
-                'message' => 'Group ID untuk "' . $this->config->item('fonnte_absensi_group_name') . '" tidak ditemukan. Pastikan nomor ' . $this->config->item('fonnte_absensi_sender') . ' sudah bergabung di grup tersebut atau isi FONNTE_ABSENSI_GROUP_ID.',
-            ], 500);
-            return;
-        }
-
-        $report = $this->_buildBelumAbsenReport($sesi, $today);
+        $report  = $this->_buildBelumAbsenReport($sesi, $today);
         $message = $this->_formatWhatsappMessage($sesi, $today, $report);
+        $encoded = urlencode($message);
 
-        $sendResult = $this->_sendFonnteDirect($groupId, $message, $token);
-        if (!$sendResult['ok']) {
+        $groupName = trim((string)$this->config->item('whacenter_absensi_group_name')) ?: 'Visi Yosindo Medical';
+        $groupSent = sendWaWhacenterGroup([
+            'penerima' => $groupName,
+            'pesan'    => $encoded,
+            'raw_chat' => true,
+        ]);
+
+        if (!$groupSent) {
             $this->_jsonResponse([
                 'status'  => 'error',
                 'sesi'    => $sesi,
+                'gateway' => 'whacenter',
                 'tanggal' => $today,
-                'target'  => $groupId,
-                'message' => 'Gagal mengirim pesan ke Fonnte.',
-                'detail'  => $sendResult,
+                'target'  => $groupName,
+                'message' => 'Gagal mengirim pesan ke Whacenter (Grup ' . $groupName . ').',
             ], 502);
             return;
         }
@@ -432,15 +424,15 @@ class Cron_absensi extends CI_Controller
         $this->_jsonResponse([
             'status'         => 'success',
             'sesi'           => $sesi,
+            'gateway'        => 'whacenter',
             'tanggal'        => $today,
-            'target_group'   => $groupId,
+            'target_group'   => $groupName,
             'total_belum'    => count($report['belum_absen']),
             'belum_absen'    => $report['belum_absen'],
             'dinas'          => $report['dinas'],
             'izin_cuti'      => $report['izin_cuti'],
             'terlambat'      => $report['terlambat'],
             'excluded_count' => $report['excluded_count'],
-            'fonnte'         => $sendResult['data'],
         ]);
     }
 
