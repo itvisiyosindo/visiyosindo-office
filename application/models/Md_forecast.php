@@ -205,6 +205,7 @@ public function getById($id)
             f.tahun_a,
             f.tahun_b,
             f.status,
+            f.link_lampiran,
             f.created_at,
             f.ttd_1,
             f.ttd_2,

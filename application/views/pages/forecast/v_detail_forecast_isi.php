@@ -35,6 +35,40 @@
             <h5 style="margin:0; color:black;">Dengan ini saya mengajukan Forecast :</h5>
             <h5 style="margin:0; color:black;">&nbsp;&nbsp;&nbsp;&nbsp;Nama &nbsp;&nbsp;&nbsp;&nbsp;: <?= $forecast->nama ?></h5>
             <h5 style="margin:0; color:black;">&nbsp;&nbsp;&nbsp;&nbsp;Jabatan : <?= $forecast->jabatan ?></h5>
+            <?php
+                $linkLampiran = trim((string)($forecast->link_lampiran ?? ''));
+                $isValidLink = $linkLampiran !== '' && preg_match('#^https?://#i', $linkLampiran);
+            ?>
+            <?php if ($forecast->status == 0 && sessPenggunaId() == $forecast->id_pengaju) { ?>
+                <div class="mt-3" style="max-width: 650px;">
+                    <label for="link_lampiran" class="font-weight-bold mb-1" style="color:black;">
+                        <i class="fas fa-link"></i> Link Lampiran <small class="text-muted font-weight-normal">(opsional)</small>
+                    </label>
+                    <div class="input-group">
+                        <input type="url" id="link_lampiran" name="link_lampiran" class="form-control"
+                               placeholder="https://drive.google.com/..."
+                               value="<?= htmlspecialchars($linkLampiran, ENT_QUOTES, 'UTF-8') ?>">
+                        <?php if ($isValidLink) { ?>
+                            <div class="input-group-append">
+                                <a href="<?= htmlspecialchars($linkLampiran, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer" class="btn btn-info">
+                                    <i class="fas fa-external-link-alt"></i> Buka Link
+                                </a>
+                            </div>
+                        <?php } ?>
+                    </div>
+                </div>
+            <?php } else { ?>
+                <h5 style="margin:4px 0 0 0; color:black;">
+                    &nbsp;&nbsp;&nbsp;&nbsp;Lampiran :
+                    <?php if ($isValidLink) { ?>
+                        <a href="<?= htmlspecialchars($linkLampiran, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-info ml-1">
+                            <i class="fas fa-link"></i> Buka Lampiran
+                        </a>
+                    <?php } else { ?>
+                        -
+                    <?php } ?>
+                </h5>
+            <?php } ?>
         </div>
 
 
@@ -401,7 +435,11 @@ document.addEventListener('DOMContentLoaded', function() {
                         method: 'POST',
                         url: "<?= base_url('forecast/update_detail') ?>",
                         dataType: 'JSON',
-                        data: {id_forecast: id_forecast, details: details},
+                        data: {
+                            id_forecast: id_forecast,
+                            link_lampiran: $('#link_lampiran').length ? $('#link_lampiran').val().trim() : '',
+                            details: details
+                        },
                         success: function (res) {
                             if(res.status === 'success'){
                                 Swal.fire('Berhasil', res.message, 'success').then(() => {
@@ -441,6 +479,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         dataType: 'JSON',
                         data: {
                             id : id,
+                            link_lampiran: $('#link_lampiran').length ? $('#link_lampiran').val().trim() : '',
 							csrf_token: token
                         },
                         success: function(resp) {
