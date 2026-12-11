@@ -2649,9 +2649,15 @@
                         </div>
                     <?php endif; ?>
                     <?php if ($is_visilab_flow && !empty($is_tld_po) && empty($is_tld_ktp_complete)): ?>
-                        <div class="alert alert-danger py-2 px-3 small font-weight-bold mb-3" style="border-left: 4px solid #dc2626; background: #fef2f2; color: #991b1b;">
-                            <i class="fas fa-lock mr-1"></i> <b>KTP USER TLD BELUM LENGKAP:</b> Keputusan <u>Disetujui / Sesuai</u> untuk PO TLD terkunci sampai KTP User TLD dilengkapi di Card 3A.
-                        </div>
+                        <?php if (!empty($requires_payment) && empty($is_payment_approved)): ?>
+                            <div class="alert alert-info py-2 px-3 small mb-3" style="border-left: 4px solid #0284c7; background: #f0f9ff; color: #075985;">
+                                <i class="fas fa-id-card mr-1"></i> <b>Info KTP User TLD:</b> KTP User TLD belum dilengkapi (dapat disusulkan setelah customer melakukan pembayaran, dan wajib lengkap sebelum <b>Release ke Warehouse</b>).
+                            </div>
+                        <?php else: ?>
+                            <div class="alert alert-danger py-2 px-3 small font-weight-bold mb-3" style="border-left: 4px solid #dc2626; background: #fef2f2; color: #991b1b;">
+                                <i class="fas fa-lock mr-1"></i> <b>KTP USER TLD BELUM LENGKAP:</b> Pembayaran sudah disetujui — mohon lengkapi KTP User TLD di Card 3A sebelum menyelesaikan tahap Admin Visilab.
+                            </div>
+                        <?php endif; ?>
                     <?php endif; ?>
                     <?php if ($is_visilab_flow && !empty($requires_payment) && empty($is_payment_approved)): ?>
                         <div class="alert alert-warning py-2 px-3 small mb-3" style="border-left: 4px solid #f59e0b; background: #fffbeb; color: #92400e;">

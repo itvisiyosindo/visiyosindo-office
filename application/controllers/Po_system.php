@@ -1710,9 +1710,9 @@ class Po_system extends CI_Controller
         $acc_status            = $this->input->post('acc_status');
         $acc_alasan_terlambat  = trim($this->input->post('acc_alasan_terlambat') ?? '');
 
-        // Khusus PO TLD Visilab: KTP User TLD wajib sudah diterima sebelum Admin Visilab meloloskan tahap Administrasi & Invoice Final
-        if ($is_visilab_flow && $acc_status === 'sesuai' && in_array($po->visilab_jenis ?? '', ['tld', 'tld_soca'], true) && !Md_po_system::isTldKtpComplete($po)) {
-            $this->session->set_flashdata('error', 'KTP User TLD belum dilengkapi! Mohon lengkapi & tandai KTP User TLD sudah diterima di Card 3A sebelum menyelesaikan tahap Admin Visilab.');
+        // Khusus PO TLD Visilab: KTP User TLD baru wajib dilengkapi saat customer sudah bayar (terkunci di Release ke Warehouse)
+        if ($is_visilab_flow && $acc_status === 'sesuai' && in_array($po->visilab_jenis ?? '', ['tld', 'tld_soca'], true) && !Md_po_system::isPaymentBlockingWarehouse($po) && !Md_po_system::isTldKtpComplete($po)) {
+            $this->session->set_flashdata('error', 'KTP User TLD belum dilengkapi! Pembayaran sudah disetujui, mohon lengkapi & tandai KTP User TLD sudah diterima di Card 3A sebelum menyelesaikan tahap Admin Visilab.');
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }
