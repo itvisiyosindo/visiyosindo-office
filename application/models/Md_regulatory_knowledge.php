@@ -154,6 +154,7 @@ class Md_regulatory_knowledge extends CI_Model
                 `flowchart_file` VARCHAR(255) NULL,
                 `flowchart_nama_asli` VARCHAR(255) NULL,
                 `link_eksternal` VARCHAR(500) NULL,
+                `link_drive` VARCHAR(500) NULL,
                 `urutan` INT(11) NOT NULL DEFAULT 0,
                 `status` ENUM('aktif','draft') NOT NULL DEFAULT 'aktif',
                 `created_by` INT(11) NULL,
@@ -166,6 +167,11 @@ class Md_regulatory_knowledge extends CI_Model
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;";
             if ($this->_runCreateTable($sql)) {
                 $this->_seedKonsultasi();
+            }
+        } else {
+            $colCheck = @$this->db->query("SHOW COLUMNS FROM `{$this->table_konsultasi}` LIKE 'link_drive'");
+            if ($colCheck && $colCheck->num_rows() === 0) {
+                @$this->db->query("ALTER TABLE `{$this->table_konsultasi}` ADD COLUMN `link_drive` VARCHAR(500) NULL AFTER `link_eksternal`");
             }
         }
 
@@ -268,7 +274,7 @@ class Md_regulatory_knowledge extends CI_Model
             ],
             [
                 'judul'     => 'Pelaksanaan Konsultasi Tatap Muka (Offline)',
-                'deskripsi' => 'Hadir sesuai jadwal minggu berikutnya di loket konsultasi OSS dengan membawa bukti tiket yang sudah terverifikasi, NIB/dokumen legalitas perusahaan, dan daftar pertanyaan teknis.',
+                'deskripsi' => 'Hadir sesuai jadwal minggu berikutnya di loket konsultasi OSS dengan membawa bukti tiket yang sudah terverifikasi, Surat Kuasa dari Direktur Utama kepada perwakilan yang berkonsultasi, NIB/dokumen legalitas perusahaan, dan daftar pertanyaan teknis.',
                 'estimasi'  => 'Sesuai Jadwal Tiket',
                 'tipe'      => 'finish',
             ],

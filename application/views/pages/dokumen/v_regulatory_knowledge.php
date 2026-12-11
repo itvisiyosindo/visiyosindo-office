@@ -121,7 +121,7 @@ $accentBdr   = $instansi_info['border_soft'];
     <div class="right-wrapper text-left">
         <ol class="breadcrumbs">
             <li><span>Dokumen Perusahaan</span></li>
-            <li><span>Knowledge Center</span></li>
+            <li><span>Regulatory Advice</span></li>
             <li><span><?= htmlspecialchars($instansi_info['nama'], ENT_QUOTES, 'UTF-8') ?></span></li>
         </ol>
     </div>
@@ -558,11 +558,8 @@ $accentBdr   = $instansi_info['border_soft'];
             <div>
                 <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
                     <h4 class="mb-0 font-weight-bold text-dark" style="font-size: 17px;">
-                        Knowledge Center — <?= htmlspecialchars($instansi_info['nama'], ENT_QUOTES, 'UTF-8') ?>
+                        Regulatory Advice — <?= htmlspecialchars($instansi_info['nama'], ENT_QUOTES, 'UTF-8') ?>
                     </h4>
-                    <span class="rkc-badge" style="background: <?= $accentSoft ?>; color: <?= $accentColor ?>; border: 1px solid <?= $accentBdr ?>;">
-                        Regulatory Advice
-                    </span>
                 </div>
                 <div class="text-muted small mt-1">
                     <?= htmlspecialchars($instansi_info['nama_lengkap'], ENT_QUOTES, 'UTF-8') ?> — Peraturan terbaru, alur flowchart konsultasi, dan dokumen panduan teknis.
@@ -669,9 +666,9 @@ $accentBdr   = $instansi_info['border_soft'];
                             <tr>
                                 <th style="width: 42px;" class="text-center">#</th>
                                 <th>Peraturan / Panduan</th>
-                                <th style="width: 155px;" class="text-center">Tanggal Berlaku</th>
+                                <th style="width: 145px;" class="text-center">Tanggal</th>
                                 <th style="width: 165px;" class="text-center">Status</th>
-                                <th style="width: 175px;" class="text-center">Lampiran / Sumber</th>
+                                <th style="width: 28%;">Ringkasan Isi &amp; Poin Perubahan</th>
                                 <th style="width: 150px;">Terakhir Update</th>
                                 <th style="width: 135px;" class="text-center">Aksi</th>
                             </tr>
@@ -682,8 +679,9 @@ $accentBdr   = $instansi_info['border_soft'];
                                 $stInfo  = $statusUpdateMeta[$stKey] ?? $statusUpdateMeta['berlaku'];
                                 $fUrl    = $resolveFileUrl($upd['file_path'] ?? '');
                                 $extUrl  = trim((string) ($upd['link_eksternal'] ?? ''));
+                                $docUrl  = ($fUrl !== '') ? $fUrl : $extUrl;
                                 $ext     = $getFileExt($upd['file_path'] ?? '');
-                                $docIco  = $getDocIcon($ext);
+                                $docIco  = $getDocIcon($ext, ($fUrl === '' && $extUrl !== ''));
                                 $updBy   = !empty($upd['updated_by_nama']) ? $upd['updated_by_nama'] : (!empty($upd['created_by_nama']) ? $upd['created_by_nama'] : 'Divisi Regulatory');
                                 $updTime = !empty($upd['updated_at']) ? $upd['updated_at'] : ($upd['created_at'] ?? '');
                                 $searchHaystack = strtolower(trim(
@@ -699,19 +697,30 @@ $accentBdr   = $instansi_info['border_soft'];
                                     <td>
                                         <?php if (!empty($upd['nomor_peraturan'])): ?>
                                             <div class="mb-1">
-                                                <span class="badge" style="background: <?= $accentSoft ?>; color: <?= $accentColor ?>; border: 1px solid <?= $accentBdr ?>; font-size: 11px; font-weight: 700; padding: 3px 8px;">
-                                                    <?= htmlspecialchars($upd['nomor_peraturan'], ENT_QUOTES, 'UTF-8') ?>
-                                                </span>
+                                                <?php if ($docUrl !== ''): ?>
+                                                    <a href="<?= htmlspecialchars($docUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener"
+                                                       class="badge text-decoration-none"
+                                                       title="Buka dokumen / sumber"
+                                                       style="background: <?= $accentSoft ?>; color: <?= $accentColor ?>; border: 1px solid <?= $accentBdr ?>; font-size: 11px; font-weight: 700; padding: 3px 8px;">
+                                                        <?= htmlspecialchars($upd['nomor_peraturan'], ENT_QUOTES, 'UTF-8') ?>
+                                                        <i class="<?= $docIco['icon'] ?> ml-1"></i>
+                                                    </a>
+                                                <?php else: ?>
+                                                    <span class="badge" style="background: <?= $accentSoft ?>; color: <?= $accentColor ?>; border: 1px solid <?= $accentBdr ?>; font-size: 11px; font-weight: 700; padding: 3px 8px;">
+                                                        <?= htmlspecialchars($upd['nomor_peraturan'], ENT_QUOTES, 'UTF-8') ?>
+                                                    </span>
+                                                <?php endif; ?>
                                             </div>
                                         <?php endif; ?>
                                         <div class="font-weight-bold text-dark" style="font-size: 13.5px; line-height: 1.35;">
-                                            <?= htmlspecialchars($upd['judul'], ENT_QUOTES, 'UTF-8') ?>
+                                            <?php if ($docUrl !== ''): ?>
+                                                <a href="<?= htmlspecialchars($docUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" class="text-dark" title="Buka dokumen / sumber">
+                                                    <?= htmlspecialchars($upd['judul'], ENT_QUOTES, 'UTF-8') ?>
+                                                </a>
+                                            <?php else: ?>
+                                                <?= htmlspecialchars($upd['judul'], ENT_QUOTES, 'UTF-8') ?>
+                                            <?php endif; ?>
                                         </div>
-                                        <?php if (!empty($upd['ringkasan'])): ?>
-                                            <div class="text-muted small mt-1 rkc-clamp-2" style="line-height: 1.45;">
-                                                <?= htmlspecialchars($upd['ringkasan'], ENT_QUOTES, 'UTF-8') ?>
-                                            </div>
-                                        <?php endif; ?>
                                     </td>
                                     <td class="text-center">
                                         <span class="rkc-date-box">
@@ -724,24 +733,14 @@ $accentBdr   = $instansi_info['border_soft'];
                                             <i class="<?= $stInfo['icon'] ?>"></i> <?= $stInfo['label'] ?>
                                         </span>
                                     </td>
-                                    <td class="text-center">
-                                        <div class="d-flex flex-column align-items-center" style="gap: 5px;">
-                                            <?php if ($fUrl !== ''): ?>
-                                                <a href="<?= htmlspecialchars($fUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener"
-                                                   class="btn btn-xs btn-outline-primary font-weight-semibold" style="font-size: 11.5px; padding: 3px 10px;">
-                                                    <i class="<?= $docIco['icon'] ?> mr-1"></i> Unduh <?= $docIco['label'] ?>
-                                                </a>
-                                            <?php endif; ?>
-                                            <?php if ($extUrl !== ''): ?>
-                                                <a href="<?= htmlspecialchars($extUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener"
-                                                   class="btn btn-xs btn-outline-secondary" style="font-size: 11.5px; padding: 3px 10px;">
-                                                    <i class="fas fa-external-link-alt mr-1"></i> Buka Tautan
-                                                </a>
-                                            <?php endif; ?>
-                                            <?php if ($fUrl === '' && $extUrl === ''): ?>
-                                                <span class="text-muted small font-italic">Belum ada file</span>
-                                            <?php endif; ?>
-                                        </div>
+                                    <td>
+                                        <?php if (!empty($upd['ringkasan'])): ?>
+                                            <div class="text-muted small rkc-clamp-2" style="line-height: 1.45;" title="<?= htmlspecialchars($upd['ringkasan'], ENT_QUOTES, 'UTF-8') ?>">
+                                                <?= htmlspecialchars($upd['ringkasan'], ENT_QUOTES, 'UTF-8') ?>
+                                            </div>
+                                        <?php else: ?>
+                                            <span class="text-muted small font-italic">-</span>
+                                        <?php endif; ?>
                                     </td>
                                     <td>
                                         <div style="font-size: 12px; font-weight: 600; color: #334155;"><?= htmlspecialchars($updBy, ENT_QUOTES, 'UTF-8') ?></div>
@@ -814,7 +813,8 @@ $accentBdr   = $instansi_info['border_soft'];
                         $fExt     = $getFileExt($kon['flowchart_file'] ?? '');
                         $isImg    = in_array($fExt, ['jpg', 'jpeg', 'png', 'webp', 'gif'], true);
                         $extUrl   = trim((string) ($kon['link_eksternal'] ?? ''));
-                        $hasMedia = ($fFileUrl !== '' || $extUrl !== '');
+                        $driveUrl = trim((string) ($kon['link_drive'] ?? ''));
+                        $hasMedia = ($fFileUrl !== '' || $extUrl !== '' || $driveUrl !== '');
                         $updBy    = !empty($kon['updated_by_nama']) ? $kon['updated_by_nama'] : (!empty($kon['created_by_nama']) ? $kon['created_by_nama'] : 'Divisi Regulatory');
                         $updTime  = !empty($kon['updated_at']) ? $kon['updated_at'] : ($kon['created_at'] ?? '');
                     ?>
@@ -958,9 +958,17 @@ $accentBdr   = $instansi_info['border_soft'];
                                                     <?php endif; ?>
 
                                                     <?php if ($extUrl !== ''): ?>
-                                                        <div class="mt-3 pt-2 border-top">
+                                                        <div class="<?= $fFileUrl !== '' ? 'mt-3 pt-2 border-top' : '' ?>">
                                                             <a href="<?= htmlspecialchars($extUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary btn-block">
                                                                 <i class="fas fa-external-link-alt mr-1"></i> Buka Portal / Link Ticketing
+                                                            </a>
+                                                        </div>
+                                                    <?php endif; ?>
+
+                                                    <?php if ($driveUrl !== ''): ?>
+                                                        <div class="<?= ($fFileUrl !== '' || $extUrl !== '') ? 'mt-2 pt-2 border-top' : '' ?>">
+                                                            <a href="<?= htmlspecialchars($driveUrl, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" class="btn btn-sm btn-outline-success btn-block">
+                                                                <i class="fab fa-google-drive mr-1"></i> Google Drive (Surat Kuasa / Lampiran)
                                                             </a>
                                                         </div>
                                                     <?php endif; ?>
@@ -1328,9 +1336,9 @@ $accentBdr   = $instansi_info['border_soft'];
 
                     <!-- OPTIONAL DIAGRAM UPLOAD / EXTERNAL LINK -->
                     <div class="p-3 bg-light rounded border">
-                        <div class="small font-weight-bold text-dark mb-2"><i class="fas fa-image mr-1 text-primary"></i> Lampiran Diagram Visual / Portal Ticketing (Opsional)</div>
+                        <div class="small font-weight-bold text-dark mb-2"><i class="fas fa-image mr-1 text-primary"></i> Lampiran Diagram Visual, Portal Ticketing &amp; Google Drive (Opsional)</div>
                         <div class="form-row">
-                            <div class="form-group col-md-6 mb-md-0">
+                            <div class="form-group col-md-6">
                                 <label class="small text-muted mb-1">Upload Gambar / PDF Flowchart (PNG, JPG, PDF, maks. 10 MB)</label>
                                 <input type="file" class="form-control-file small" name="flowchart_file" id="kon_flowchart_file" accept=".jpg,.jpeg,.png,.webp,.gif,.pdf">
                                 <div id="kon_existing_file_wrap" class="mt-2 d-none">
@@ -1338,9 +1346,13 @@ $accentBdr   = $instansi_info['border_soft'];
                                     <button type="button" class="btn btn-xs btn-outline-danger" id="btnKonRemoveFile"><i class="fas fa-times"></i> Hapus File</button>
                                 </div>
                             </div>
-                            <div class="form-group col-md-6 mb-0">
+                            <div class="form-group col-md-6">
                                 <label class="small text-muted mb-1">Link Portal Ticketing / Referensi Konsultasi</label>
                                 <input type="url" class="form-control form-control-sm" name="link_eksternal" id="kon_link_eksternal" placeholder="https://...">
+                            </div>
+                            <div class="form-group col-12 mb-0">
+                                <label class="small text-muted mb-1"><i class="fab fa-google-drive text-success mr-1"></i> Link Google Drive (Template Surat Kuasa Direktur Utama / Dokumen Pendukung Tatap Muka)</label>
+                                <input type="url" class="form-control form-control-sm" name="link_drive" id="kon_link_drive" placeholder="https://drive.google.com/...">
                             </div>
                         </div>
                     </div>
@@ -1856,6 +1868,7 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#kon_catatan_penting').val(d.catatan_penting || '');
             $('#kon_urutan').val(d.urutan != null ? d.urutan : 1);
             $('#kon_link_eksternal').val(d.link_eksternal || '');
+            $('#kon_link_drive').val(d.link_drive || '');
             if (d.flowchart_file) {
                 $('#kon_existing_file_name').text(d.flowchart_nama_asli || d.flowchart_file.split('/').pop());
                 $('#kon_existing_file_wrap').removeClass('d-none');

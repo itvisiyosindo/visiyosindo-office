@@ -63,7 +63,7 @@ class Regulatory_knowledge extends CI_Controller
     private function _requireManage()
     {
         if (!$this->_canManage()) {
-            ajaxReturnDie('error', 'Akses ditolak: Hanya Divisi Regulatory, Legal, atau Administrator yang dapat mengelola konten Knowledge Center.');
+            ajaxReturnDie('error', 'Akses ditolak: Hanya Divisi Regulatory, Legal, atau Administrator yang dapat mengelola konten Regulatory Advice.');
         }
     }
 
@@ -89,13 +89,13 @@ class Regulatory_knowledge extends CI_Controller
         $canManage = $this->_canManage();
 
         if (!empty($this->md_rkc->lastSchemaError)) {
-            show_error('Gagal menginisialisasi tabel Knowledge Center di database: ' . htmlspecialchars($this->md_rkc->lastSchemaError, ENT_QUOTES, 'UTF-8'), 500);
+            show_error('Gagal menginisialisasi tabel Regulatory Advice di database: ' . htmlspecialchars($this->md_rkc->lastSchemaError, ENT_QUOTES, 'UTF-8'), 500);
             return;
         }
 
         $page_data['switch']          = $this->id_navbar();
         $page_data['page_name']       = 'dokumen/v_regulatory_knowledge';
-        $page_data['page_title']      = 'Knowledge Center — ' . $catalog[$instansi]['nama'];
+        $page_data['page_title']      = 'Regulatory Advice — ' . $catalog[$instansi]['nama'];
         $page_data['page_desc']       = 'Regulatory Advice & Pusat Pengetahuan Instansi Pemerintah (' . $catalog[$instansi]['nama_lengkap'] . ')';
         $page_data['instansi_aktif']  = $instansi;
         $page_data['instansi_info']   = $catalog[$instansi];
@@ -274,6 +274,7 @@ class Regulatory_knowledge extends CI_Controller
         $ringkasan       = trim((string) $this->input->post('ringkasan', false));
         $catatan_penting = trim((string) $this->input->post('catatan_penting', false));
         $link_eksternal  = trim((string) $this->input->post('link_eksternal', true));
+        $link_drive      = trim((string) $this->input->post('link_drive', true));
         $urutan          = (int) $this->input->post('urutan', true);
         $status          = strtolower(trim((string) $this->input->post('status', true)));
         $langkah_raw     = $this->input->post('langkah_json', false);
@@ -297,6 +298,12 @@ class Regulatory_knowledge extends CI_Controller
             ajaxReturnDie('error', $urlCheck['error']);
         }
         $link_eksternal = $urlCheck['value'];
+
+        $driveCheck = $this->_validateExternalUrl($link_drive);
+        if (!$driveCheck['ok']) {
+            ajaxReturnDie('error', 'Link Google Drive harus berupa URL http:// atau https:// yang valid.');
+        }
+        $link_drive = $driveCheck['value'];
 
         // Sanitasi array langkah flowchart
         $decodedSteps = json_decode((string) $langkah_raw, true);
@@ -365,7 +372,7 @@ class Regulatory_knowledge extends CI_Controller
             $fileNamaAsli = null;
         }
 
-        if (empty($cleanSteps) && empty($filePath) && empty($link_eksternal)) {
+        if (empty($cleanSteps) && empty($filePath) && empty($link_eksternal) && empty($link_drive)) {
             ajaxReturnDie('error', 'Harap isi minimal 1 langkah flowchart atau lampirkan file/link diagram flowchart.');
         }
 
@@ -383,6 +390,7 @@ class Regulatory_knowledge extends CI_Controller
             'flowchart_file'      => $filePath,
             'flowchart_nama_asli' => $fileNamaAsli,
             'link_eksternal'      => $link_eksternal,
+            'link_drive'          => $link_drive,
             'urutan'              => $urutan,
             'status'              => $status,
             'updated_by'          => $myId,

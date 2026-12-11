@@ -92,7 +92,7 @@
 					<li class="nav-parent <?= in_array($page_name, ["dokumen/v_regulatory_knowledge"]) ? "nav-active nav-expanded" : "" ?>">
 						<a class="nav-link" href="#">
 							<i class="fas fa-balance-scale" aria-hidden="true"></i>
-							<span>Knowledge Center</span>
+							<span>Regulatory Advice</span>
 						</a>
 						<ul class="nav nav-children">
 							<li class="<?= ($page_name == "dokumen/v_regulatory_knowledge" && isset($instansi_aktif) && $instansi_aktif == "oss") ? "nav-active" : "" ?>">
