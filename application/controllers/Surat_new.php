@@ -15,8 +15,11 @@ class Surat_new extends CI_Controller
 
   function id_navbar()
   {
-    $id_navbar = "helpdesk";
-    return $id_navbar;
+    $from = strtolower(trim((string)$this->input->get('from', TRUE)));
+    if ($from === 'accounting') {
+      return 'accounting';
+    }
+    return 'helpdesk';
   }
 
   public function index()

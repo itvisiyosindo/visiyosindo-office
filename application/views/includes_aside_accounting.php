@@ -97,11 +97,19 @@
 						</a>
 					</li>
 
-					<li class="<?= in_array($page_name, ['surat_new/v_list_app_pajak', 'surat_new/v_detail_app_pajak', 'surat_new/v_app_pajak']) ? 'nav-active' : '' ?>">
-						<a class="nav-link" href="<?= base_url('surat_new/show/list/app_pajak') ?>">
+					<li class="nav-parent <?= in_array($page_name, ['surat_new/v_list_app_pajak', 'surat_new/v_detail_app_pajak', 'surat_new/v_app_pajak']) ? 'nav-active nav-expanded' : '' ?>">
+						<a class="nav-link" href="#">
 							<i class="fas fa-file-invoice" aria-hidden="true"></i>
 							<span>Approval Faktur Pajak</span>
 						</a>
+						<ul class="nav nav-children">
+							<li class="<?= ($page_name == 'surat_new/v_app_pajak') ? 'nav-active' : '' ?>">
+								<a class="nav-link" href="<?= base_url('surat_new/show/permintaan/app_pajak?from=accounting') ?>">Pengajuan / Upload Approval</a>
+							</li>
+							<li class="<?= in_array($page_name, ['surat_new/v_list_app_pajak', 'surat_new/v_detail_app_pajak']) ? 'nav-active' : '' ?>">
+								<a class="nav-link" href="<?= base_url('surat_new/show/list/app_pajak?from=accounting') ?>">Daftar Persetujuan</a>
+							</li>
+						</ul>
 					</li>
 
 					<li class="<?= $page_name == 'surat/v_export_persetujuan' ? 'nav-active' : '' ?>">
