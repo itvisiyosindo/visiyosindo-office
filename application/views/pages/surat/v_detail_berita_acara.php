@@ -85,7 +85,7 @@
 				}else if($has_extra_bob_col && sessPenggunaId() == '54'){
 					$ttd = 'ttd_dir2';
 				}else if(sessPenggunaId() == '1'){
-					if($data_ba[0]->ttd_diketahui != '1' && (int)$diketahui !== 1){
+					if(!empty($diketahui) && (int)$diketahui !== 1 && $data_ba[0]->ttd_diketahui != '1'){
 						$ttd = 'ttd_diketahui';
 					}else if(!empty($diketahui2) && ($data_ba[0]->ttd_diketahui2 ?? 0) != '1'){
 						$ttd = 'ttd_diketahui2';
@@ -357,7 +357,11 @@
 						<td style="text-align:center; vertical-align:top;"><i><?= $jabatan_dir_display ?></i></td>
 					</tr>
 							  <?php } else if($data_ba[0]->status_dir==1){
-							  if (!empty($data_ba[0]->id_diketahui2)) {
+							  $hasBothDiketahui = (!empty($data_ba[0]->id_diketahui) && (int)$data_ba[0]->id_diketahui !== 1 && !empty($data_ba[0]->id_diketahui2));
+							  $singleDiketahuiTtd  = (!empty($data_ba[0]->id_diketahui) && (int)$data_ba[0]->id_diketahui !== 1) ? $ttd1 : $ttd_diketahui2;
+							  $singleDiketahuiNama = (!empty($data_ba[0]->id_diketahui) && (int)$data_ba[0]->id_diketahui !== 1) ? $Namadiketahui : $data_ba[0]->nama_diketahui2;
+							  $singleDiketahuiJbt  = (!empty($data_ba[0]->id_diketahui) && (int)$data_ba[0]->id_diketahui !== 1) ? $data_ba[0]->jabatan_diketahui : $data_ba[0]->jabatan_diketahui2;
+							  if ($hasBothDiketahui) {
 						?>
 					<tr style="height: 18px;">
 						<td style="text-align:center; width:18%;">Diajukan Oleh,</td>
@@ -418,7 +422,7 @@
 					<tr style="height:60px;">
 						<td style="text-align:center; width:17%;"> <?php echo'<img src="'.$ttdaju.'" height="70">';?> </td>
 						<td style="text-align:center; width:5%;"></td>
-						<td style="text-align:center; width:17%;"><?php echo'<img src="'.$ttd1.'" height="70">';?></td>
+						<td style="text-align:center; width:17%;"><?php echo'<img src="'.$singleDiketahuiTtd.'" height="70">';?></td>
 						<td style="text-align:center; width:5%;"></td>
 						<td style="text-align:center; width:17%;"><?php echo'<img src="'.$ttd2.'" height="70">';?></td>
 						<td style="text-align:center; width:5%;"></td>
@@ -427,7 +431,7 @@
 					<tr>
 						<td style="text-align:center; "><?= $nmpengaju ?><hr></hr></td>
 						<td style="text-align:center; "></td>
-						<td style="text-align:center; "><?= $Namadiketahui ?><hr></hr></td>
+						<td style="text-align:center; "><?= $singleDiketahuiNama ?><hr></hr></td>
 						<td style="text-align:center; "></td>
 						<td style="text-align:center; "><?= $Namadisetujui ?><hr></hr></td>
 						<td style="text-align:center; "></td>
@@ -436,7 +440,7 @@
 					<tr>
 						<td style="text-align:center; vertical-align:top;"><i><?= $data_ba[0]->jabatan ?></i></td>
 						<td style="text-align:center; "></td>
-						<td style="text-align:center; vertical-align:top;"><i><?= $data_ba[0]->jabatan_diketahui ?></i></td>
+						<td style="text-align:center; vertical-align:top;"><i><?= $singleDiketahuiJbt ?></i></td>
 						<td style="text-align:center; "></td>
 						<td style="text-align:center; vertical-align:top;"><i><?= $data_ba[0]->jabatan_disetujui ?></i></td>
 						<td style="text-align:center; "></td>
@@ -476,7 +480,12 @@
 						<td style="text-align:center; vertical-align:top;"><i><?= $data_ba[0]->jabatan_disetujui ?></i></td>
 					</tr>
 						<?php }else{ ?>
-							<?php if(!empty($data_ba[0]->id_diketahui2)){ ?>
+							<?php
+								$hasBothDiketahuiNoDir = (!empty($data_ba[0]->id_diketahui) && (int)$data_ba[0]->id_diketahui !== 1 && !empty($data_ba[0]->id_diketahui2));
+								$singleDiketahuiTtdNoDir  = (!empty($data_ba[0]->id_diketahui) && (int)$data_ba[0]->id_diketahui !== 1) ? $ttd1 : $ttd_diketahui2;
+								$singleDiketahuiNamaNoDir = (!empty($data_ba[0]->id_diketahui) && (int)$data_ba[0]->id_diketahui !== 1) ? $Namadiketahui : $data_ba[0]->nama_diketahui2;
+								$singleDiketahuiJbtNoDir  = (!empty($data_ba[0]->id_diketahui) && (int)$data_ba[0]->id_diketahui !== 1) ? $data_ba[0]->jabatan_diketahui : $data_ba[0]->jabatan_diketahui2;
+								if($hasBothDiketahuiNoDir){ ?>
 						<tr style="height: 18px;">
 						<td style="text-align:center; width:16%;" >Diajukan Oleh,</td>
 						<td style="text-align:center; width:3%;"></td>
@@ -526,21 +535,21 @@
 					<tr style="height:60px;">
 						<td style="text-align:center; width:25%;"> <?php echo'<img src="'.$ttdaju.'" height="70">';?> </td>
 						<td style="text-align:center; width:15%;"></td>
-						<td style="text-align:center; width:23%;"><?php echo'<img src="'.$ttd1.'" height="70">';?></td>
+						<td style="text-align:center; width:23%;"><?php echo'<img src="'.$singleDiketahuiTtdNoDir.'" height="70">';?></td>
 						<td style="text-align:center; width:15%;"></td>
 						<td style="text-align:center; width:24%;"><?php echo'<img src="'.$ttd2.'" height="70">';?></td>
 					</tr>
 					<tr>
 						<td style="text-align:center; "><?= $nmpengaju ?><hr></hr></td>
 						<td style="text-align:center; "></td>
-						<td style="text-align:center; "><?= $Namadiketahui ?><hr></hr></td>
+						<td style="text-align:center; "><?= $singleDiketahuiNamaNoDir ?><hr></hr></td>
 						<td style="text-align:center; "></td>
 						<td style="text-align:center; "><?= $Namadisetujui ?><hr></hr></td>
 					</tr>
 					<tr>
 						<td style="text-align:center; vertical-align:top;"><i><?= $data_ba[0]->jabatan ?></i></td>
 						<td style="text-align:center; "></td>
-						<td style="text-align:center; vertical-align:top;"><i><?= $data_ba[0]->jabatan_diketahui ?></i></td>
+						<td style="text-align:center; vertical-align:top;"><i><?= $singleDiketahuiJbtNoDir ?></i></td>
 						<td style="text-align:center; "></td>
 						<td style="text-align:center; vertical-align:top;"><i><?= $data_ba[0]->jabatan_disetujui ?></i></td>
 					</tr>
@@ -558,9 +567,45 @@
 		<div width="100%">
             <?php 
             $isBaGaMatch = (isset($isMyGa) && $isMyGa && (in_array((string)$diketahui, $gaIds, true) || in_array((string)$diketahui2, $gaIds, true) || in_array((string)$disetujui, $gaIds, true)));
-            if (sessPenggunaId() == '1' || sessPenggunaId() == '54' || sessPenggunaId() == $diketahui || (!empty($diketahui2) && sessPenggunaId() == $diketahui2) || sessPenggunaId() == $disetujui || sessPenggunaId() == $id_dir || $isBaGaMatch) { ?>
+            $isUserApprover = (sessPenggunaId() == '1' || sessPenggunaId() == '54' || sessPenggunaId() == $diketahui || (!empty($diketahui2) && sessPenggunaId() == $diketahui2) || sessPenggunaId() == $disetujui || sessPenggunaId() == $id_dir || $isBaGaMatch);
+            $needDiketahui1 = (!empty($diketahui) && (int)$diketahui !== 1);
+            $doneDiketahui1 = (!$needDiketahui1 || (int)$data_ba[0]->ttd_diketahui === 1);
+            $needDiketahui2 = !empty($diketahui2);
+            $doneDiketahui2 = (!$needDiketahui2 || (int)($data_ba[0]->ttd_diketahui2 ?? 0) === 1);
+            $doneDisetujui  = (empty($disetujui) || (int)$data_ba[0]->ttd_disetujui === 1);
+            $isBaRejected   = ((int)$data_ba[0]->status >= 6);
+            $isMyTurn = false;
+            $waitingPrev = false;
+            if ($isUserApprover && !$isBaRejected) {
+                if ($ttd === 'ttd_diketahui') {
+                    $isMyTurn = ($needDiketahui1 && (int)$data_ba[0]->ttd_diketahui === 0);
+                } elseif ($ttd === 'ttd_diketahui2') {
+                    if ($needDiketahui2 && (int)($data_ba[0]->ttd_diketahui2 ?? 0) === 0) {
+                        $isMyTurn = $doneDiketahui1;
+                        $waitingPrev = !$doneDiketahui1;
+                    }
+                } elseif ($ttd === 'ttd_disetujui') {
+                    if (!empty($disetujui) && (int)$data_ba[0]->ttd_disetujui === 0) {
+                        $isMyTurn = ($doneDiketahui1 && $doneDiketahui2);
+                        $waitingPrev = !$isMyTurn;
+                    }
+                } elseif ($ttd === 'ttd_dir') {
+                    if ((int)$data_ba[0]->status_dir === 1 && !empty($id_dir) && (int)$data_ba[0]->ttd_dir === 0) {
+                        $isMyTurn = $doneDisetujui;
+                        $waitingPrev = !$doneDisetujui;
+                    }
+                } elseif ($ttd === 'ttd_dir2') {
+                    if ($has_extra_bob_col && (int)($data_ba[0]->ttd_dir2 ?? 0) === 0) {
+                        $isMyTurn = ((int)$data_ba[0]->ttd_dir === 1);
+                        $waitingPrev = !$isMyTurn;
+                    }
+                }
+            }
+            if ($isMyTurn) { ?>
 				<button type="button" class="btn btn-success float-right btn-approval" style="margin-left:12px; margin-top:12px;" id-ba="<?=encrypt($data_ba[0]->id_ba)?>"> <i class="fas fa-check"></i> Setujui </button>
 				<button type="button" class="btn btn-secondary float-right btn-denial" style="margin-left:12px; margin-top:12px;" id-ba="<?=encrypt($data_ba[0]->id_ba)?>"> <i class="fas fa-times"></i> Tolak </button>				
+            <?php } elseif ($waitingPrev) { ?>
+				<span class="badge badge-warning float-right" style="margin-left:12px; margin-top:18px; padding:8px 12px; font-size:13px;"><i class="fas fa-clock"></i> Menunggu persetujuan tahap sebelumnya</span>
             <?php } ?>
             <?php if ($is_ba_728) { ?>
 				<button type="button" class="btn btn-info float-right btn-notif-bob" style="margin-left:12px; margin-top:12px;"> <i class="fab fa-whatsapp"></i> Kirim Notif WA ke Bob Ariyos </button>
