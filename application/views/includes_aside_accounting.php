@@ -33,32 +33,113 @@
 					</li>
 
 					<?php
-					$seg1 = (string) $this->uri->segment(1);
-					$seg2 = (string) $this->uri->segment(2);
-					$legacySidebarSegs = [
-						'acc_pemasok', 'acc_master_pemasok', 'acc_sk_ketentuan',
-						'acc_bukti_lapor_pajak', 'acc_laporan_keuangan',
-						'surat_new', 'export_persetujuan', 'salary',
-						'po_system', 'after_sales', 'Member_visiacademy', 'member_visiacademy'
-					];
-					$legacySidebarPages = [
-						'acc_pemasok/v_data_pemasok', 'acc_pemasok/v_detail_pemasok',
-						'acc_pemasok/v_master_data', 'acc_pemasok/v_sk_ketentuan',
-						'acc_pemasok/v_bukti_lapor_pajak', 'acc_pemasok/v_laporan_keuangan',
-						'surat_new/v_list_app_pajak', 'surat_new/v_detail_app_pajak', 'surat_new/v_app_pajak',
-						'surat/v_export_persetujuan', 'po/v_po_list', 'po/v_po_form',
-						'after_sales/v_after_sales_list', 'after_sales/v_after_sales_form',
-						'v_member_visiacademy', 'member_visiacademy/v_member_visiacademy'
-					];
-					$isVisiAccActive = (!in_array($seg1, $legacySidebarSegs, true) && !in_array($page_name, $legacySidebarPages, true));
+					$seg1 = strtolower((string) $this->uri->segment(1));
+					$seg2 = strtolower((string) $this->uri->segment(2));
+					$kbTab = strtolower((string) $this->input->get('tab', true));
+					if ($kbTab === '') { $kbTab = 'rekening'; }
+					$umTipe = strtoupper((string) $this->input->get('tipe', true));
+					if ($umTipe !== 'PEMBELIAN') { $umTipe = 'PENJUALAN'; }
+
+					$vaPerusahaanSegs  = ['acc_preferensi', 'acc_mata_uang', 'acc_periode', 'acc_saldo_awal'];
+					$vaBukuBesarSegs   = ['acc_coa', 'acc_jurnal', 'acc_buku_besar', 'acc_revaluasi_kurs', 'acc_payroll_posting'];
+					$vaKasBankSegs     = ['acc_kas_bank'];
+					$vaPenjualanSegs   = ['acc_penjualan', 'acc_piutang', 'acc_retur_jual'];
+					$vaPembelianSegs   = ['acc_pembelian', 'acc_landed_cost', 'acc_hutang', 'acc_retur_beli'];
+					$vaPersediaanSegs  = ['acc_persediaan', 'acc_penyesuaian_stok', 'acc_aset_penyusutan'];
+					$vaPajakSegs       = ['acc_pajak_keluaran', 'acc_pajak_masukan', 'acc_spt_ppn', 'acc_pph'];
+
+					$isVaPerusahaan  = in_array($seg1, $vaPerusahaanSegs, true) || ($seg1 === 'acc_modul' && $seg2 === 'saldo_awal');
+					$isVaBukuBesar   = in_array($seg1, $vaBukuBesarSegs, true);
+					$isVaKasBank     = in_array($seg1, $vaKasBankSegs, true);
+					$isVaPenjualan   = in_array($seg1, $vaPenjualanSegs, true) || ($seg1 === 'acc_uang_muka' && $umTipe === 'PENJUALAN');
+					$isVaPembelian   = in_array($seg1, $vaPembelianSegs, true) || ($seg1 === 'acc_uang_muka' && $umTipe === 'PEMBELIAN');
+					$isVaPersediaan  = in_array($seg1, $vaPersediaanSegs, true);
+					$isVaPajak       = in_array($seg1, $vaPajakSegs, true);
+					$isVaLaporan     = ($seg1 === 'acc_laporan');
+					$isVaBeranda     = ($seg1 === 'dashboard_accounting' || $page_name === 'dashboard_accounting');
+					$isVisiAccActive = ($isVaBeranda || $isVaPerusahaan || $isVaBukuBesar || $isVaKasBank || $isVaPenjualan || $isVaPembelian || $isVaPersediaan || $isVaPajak || $isVaLaporan);
 					?>
 
-					<!-- 1. Visi Accounting (Single Entry Point — All Accurate-Style Submenus in Top Bar) -->
-					<li class="<?= $isVisiAccActive ? 'nav-active' : '' ?>">
-						<a class="nav-link" href="<?= base_url('dashboard_accounting') ?>">
+					<!-- 1. Visi Accounting (Semua Submenu di Sidebar) -->
+					<li class="nav-parent <?= $isVisiAccActive ? 'nav-active nav-expanded' : '' ?>">
+						<a class="nav-link" href="#">
 							<i class="fas fa-calculator" aria-hidden="true"></i>
 							<span>Visi Accounting</span>
 						</a>
+						<ul class="nav nav-children">
+							<li class="<?= $isVaBeranda ? 'nav-active' : '' ?>">
+								<a class="nav-link" href="<?= base_url('dashboard_accounting') ?>">Beranda</a>
+							</li>
+							<li class="nav-parent <?= $isVaPerusahaan ? 'nav-active nav-expanded' : '' ?>">
+								<a class="nav-link" href="#">Perusahaan</a>
+								<ul class="nav nav-children">
+									<li class="<?= ($seg1 === 'acc_preferensi') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_preferensi') ?>">Preferensi & HPP</a></li>
+									<li class="<?= ($seg1 === 'acc_mata_uang') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_mata_uang') ?>">Mata Uang & Kurs</a></li>
+									<li class="<?= ($seg1 === 'acc_periode') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_periode') ?>">Periode & Tutup Buku</a></li>
+									<li class="<?= ($seg1 === 'acc_saldo_awal' || ($seg1 === 'acc_modul' && $seg2 === 'saldo_awal')) ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_saldo_awal') ?>">Saldo Awal (Cut-Off)</a></li>
+									<li class="<?= ($page_name === 'acc_pemasok/v_sk_ketentuan') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_sk_ketentuan') ?>">SK & Ketentuan</a></li>
+								</ul>
+							</li>
+							<li class="nav-parent <?= $isVaBukuBesar ? 'nav-active nav-expanded' : '' ?>">
+								<a class="nav-link" href="#">Buku Besar</a>
+								<ul class="nav nav-children">
+									<li class="<?= ($seg1 === 'acc_coa') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_coa') ?>">Akun Perkiraan (COA)</a></li>
+									<li class="<?= ($seg1 === 'acc_jurnal') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_jurnal') ?>">Jurnal Umum</a></li>
+									<li class="<?= ($seg1 === 'acc_buku_besar') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_buku_besar') ?>">Buku Besar & Neraca Saldo</a></li>
+									<li class="<?= ($seg1 === 'acc_revaluasi_kurs') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_revaluasi_kurs') ?>">Revaluasi Kurs Valas</a></li>
+									<li class="<?= ($seg1 === 'acc_payroll_posting') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_payroll_posting') ?>">Auto-Jurnal Gaji</a></li>
+								</ul>
+							</li>
+							<li class="nav-parent <?= $isVaKasBank ? 'nav-active nav-expanded' : '' ?>">
+								<a class="nav-link" href="#">Kas & Bank</a>
+								<ul class="nav nav-children">
+									<li class="<?= ($isVaKasBank && $kbTab === 'rekening') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_kas_bank?tab=rekening') ?>">Rekening Kas & Bank</a></li>
+									<li class="<?= ($isVaKasBank && $kbTab === 'transaksi') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_kas_bank?tab=transaksi') ?>">Penerimaan & Pengeluaran</a></li>
+									<li class="<?= ($isVaKasBank && $kbTab === 'transfer') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_kas_bank?tab=transfer') ?>">Transfer Antar Bank</a></li>
+									<li class="<?= ($isVaKasBank && $kbTab === 'rekonsiliasi') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_kas_bank?tab=rekonsiliasi') ?>">Rekonsiliasi Bank</a></li>
+								</ul>
+							</li>
+							<li class="nav-parent <?= $isVaPenjualan ? 'nav-active nav-expanded' : '' ?>">
+								<a class="nav-link" href="#">Penjualan</a>
+								<ul class="nav nav-children">
+									<li class="<?= ($seg1 === 'acc_penjualan') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_penjualan') ?>">Faktur Penjualan (Invoice)</a></li>
+									<li class="<?= ($seg1 === 'acc_piutang') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_piutang') ?>">Penerimaan Penjualan (AR)</a></li>
+									<li class="<?= ($seg1 === 'acc_uang_muka' && $umTipe === 'PENJUALAN') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_uang_muka?tipe=PENJUALAN') ?>">Uang Muka Penjualan (DP)</a></li>
+									<li class="<?= ($seg1 === 'acc_retur_jual') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_retur_jual') ?>">Retur Penjualan</a></li>
+								</ul>
+							</li>
+							<li class="nav-parent <?= $isVaPembelian ? 'nav-active nav-expanded' : '' ?>">
+								<a class="nav-link" href="#">Pembelian</a>
+								<ul class="nav nav-children">
+									<li class="<?= ($seg1 === 'acc_pembelian') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_pembelian') ?>">Faktur Pembelian (AP)</a></li>
+									<li class="<?= ($seg1 === 'acc_landed_cost') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_landed_cost') ?>">Landed Cost & PIB Impor</a></li>
+									<li class="<?= ($seg1 === 'acc_hutang') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_hutang') ?>">Pembayaran Pembelian (AP)</a></li>
+									<li class="<?= ($seg1 === 'acc_uang_muka' && $umTipe === 'PEMBELIAN') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_uang_muka?tipe=PEMBELIAN') ?>">Uang Muka Pembelian (DP)</a></li>
+									<li class="<?= ($seg1 === 'acc_retur_beli') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_retur_beli') ?>">Retur Pembelian</a></li>
+									<li class="<?= ($seg1 === 'acc_pemasok') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_pemasok') ?>">Data Pemasok</a></li>
+								</ul>
+							</li>
+							<li class="nav-parent <?= $isVaPersediaan ? 'nav-active nav-expanded' : '' ?>">
+								<a class="nav-link" href="#">Persediaan & Aset</a>
+								<ul class="nav nav-children">
+									<li class="<?= ($seg1 === 'acc_persediaan') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_persediaan') ?>">Kartu Stok & Valuasi HPP</a></li>
+									<li class="<?= ($seg1 === 'acc_penyesuaian_stok') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_penyesuaian_stok') ?>">Penyesuaian Persediaan</a></li>
+									<li class="<?= ($seg1 === 'acc_aset_penyusutan') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_aset_penyusutan') ?>">Penyusutan & Disposisi Aset</a></li>
+								</ul>
+							</li>
+							<li class="nav-parent <?= $isVaPajak ? 'nav-active nav-expanded' : '' ?>">
+								<a class="nav-link" href="#">Pajak (Coretax)</a>
+								<ul class="nav nav-children">
+									<li class="<?= ($seg1 === 'acc_pajak_keluaran') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_pajak_keluaran') ?>">Faktur Pajak Keluaran & XML</a></li>
+									<li class="<?= ($seg1 === 'acc_pajak_masukan') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_pajak_masukan') ?>">Faktur Pajak Masukan</a></li>
+									<li class="<?= ($seg1 === 'acc_spt_ppn') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_spt_ppn') ?>">Rekap SPT Masa PPN</a></li>
+									<li class="<?= ($seg1 === 'acc_pph') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_pph') ?>">Bukti Potong PPh & e-Bupot</a></li>
+								</ul>
+							</li>
+							<li class="<?= $isVaLaporan ? 'nav-active' : '' ?>">
+								<a class="nav-link" href="<?= base_url('acc_laporan') ?>">Laporan</a>
+							</li>
+						</ul>
 					</li>
 
 					<!-- 2. Menu Operasional & Pajak Sebelumnya (Sidebar Utama) -->
