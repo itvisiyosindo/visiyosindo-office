@@ -69,7 +69,7 @@
 										Opportunity &amp; Pipeline
 									</a>
 								</li>
-								<?php if (isAdmin() || isHrd() || isEksekutif()) { ?>
+								<?php if (isAdmin() || isHrd() || isEksekutif() || sessPenggunaId() == '754') { ?>
 									<li class="<?= $this->uri->segment(1) == 'marketing_config' ? 'nav-active' : '' ?>">
 										<a class="nav-link" href="<?= base_url('marketing_config') ?>">
 											Master Konfigurasi Marketing
@@ -223,7 +223,7 @@
 										Dashboard Rekap Target
 									</a>
 								</li>
-								<?php if (isAdmin() || isHrd() || isEksekutif()) { ?>
+								<?php if (isAdmin() || isHrd() || isEksekutif() || sessPenggunaId() == '754') { ?>
 									<li class="<?= $page_name == 'marketing/v_target_bulanan' ? 'nav-active' : '' ?>">
 										<a class="nav-link" href="<?= base_url('marketing_target/target_bulanan') ?>">
 											Setting Target Bulanan

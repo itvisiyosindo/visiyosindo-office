@@ -524,7 +524,7 @@ document.addEventListener('DOMContentLoaded', function() {
 				<a href="javascript:;" id="btn-show-add-form" class="btn btn-sm btn-success"><i class="icons icon-plus"></i>&nbsp;Tambah Calon</a>
 			<?php } ?>
 
-			<?php if (isAdmin() || isHrd() || isCRO()) { ?>
+			<?php if (isAdmin() || isHrd() || isCRO() || sessPenggunaId() == '754') { ?>
 				<a href="javascript:;" id="btn-cetaklaporan-form" class="btn btn-sm btn-success"><i class="fas fa-print"></i>&nbsp;&nbsp;&nbsp;Cetak Laporan</a>
 			<?php } ?>
 		</div>

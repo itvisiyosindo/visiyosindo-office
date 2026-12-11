@@ -122,7 +122,7 @@ class pop_penjualan_produk extends CI_Controller
             $th[] = $row->kategori;
             // $th[] = $row->wilayah;
             $th[] = $link_download;
-            if (isAdmin() || isStafAdmin()) {
+            if (isAdmin() || isStafAdmin() || sessPenggunaId() == '754') {
                 $th[] = $li_btn;
             }
             $data[] = $th;

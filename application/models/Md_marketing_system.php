@@ -512,13 +512,13 @@ class Md_marketing_system extends CI_Model
 
     public function canManageConfig(): bool
     {
-        return isAdmin() || isEksekutif() || isHrd();
+        return isAdmin() || isEksekutif() || isHrd() || (int)sessPenggunaId() === 754;
     }
 
     public function canApproveWeeklyPlan(?int $userId = null): bool
     {
         $uid = $userId ?? (int)sessPenggunaId();
-        if (isAdmin() || isEksekutif() || isHrd() || $uid === 33 || $uid === 54) {
+        if (isAdmin() || isEksekutif() || isHrd() || $uid === 33 || $uid === 54 || $uid === 754) {
             return true;
         }
         $jab = strtolower((string)$this->session->userdata('jabatan'));
@@ -528,7 +528,7 @@ class Md_marketing_system extends CI_Model
     public function canVerifyDailyActivity(?int $userId = null): bool
     {
         $uid = $userId ?? (int)sessPenggunaId();
-        if (isAdmin()) {
+        if (isAdmin() || $uid === 754) {
             return true;
         }
         $ids = json_decode((string)$this->getConfigValue('verifier_user_ids', '[]'), true);
@@ -542,7 +542,7 @@ class Md_marketing_system extends CI_Model
     public function canValidateClosing(?int $userId = null): bool
     {
         $uid = $userId ?? (int)sessPenggunaId();
-        if (isAdmin()) {
+        if (isAdmin() || $uid === 754) {
             return true;
         }
         $ids = json_decode((string)$this->getConfigValue('closing_validator_user_ids', '[]'), true);

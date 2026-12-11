@@ -11,7 +11,7 @@
     <div class="card-body">
         <div class="d-flex justify-content-between align-items-center mb-3">
             <h4 class="m-0 font-weight-bold text-dark">Tabel Price List</h4>
-            <?php if (isAdmin() || isStafAdmin() || sessPenggunaId() == '107' || sessPenggunaId() == '33') { ?>
+            <?php if (isAdmin() || isStafAdmin() || sessPenggunaId() == '107' || sessPenggunaId() == '33' || sessPenggunaId() == '754') { ?>
                 <button type="button" id="btn-show-add-form" class="btn btn-sm btn-success">
                     <i class="fas fa-plus"></i>&nbsp;Tambah Price List
                 </button>
@@ -28,7 +28,7 @@
                         <th>Link/Preview</th>
                         <th>Uploader</th>
                         <th>Tanggal</th>
-                        <?php if (isAdmin() || isStafAdmin() || sessPenggunaId() == '107' || sessPenggunaId() == '33') { ?>
+                        <?php if (isAdmin() || isStafAdmin() || sessPenggunaId() == '107' || sessPenggunaId() == '33' || sessPenggunaId() == '754') { ?>
                             <th>Aksi</th>
                         <?php } ?>
                     </tr>
@@ -44,7 +44,7 @@
     <div class="card-body">
         <div class="d-flex justify-content-between align-items-center mb-3">
             <h4 class="m-0 font-weight-bold text-info">Tabel Brosur Endoscopy</h4>
-            <?php if (isAdmin() || isStafAdmin() || sessPenggunaId() == '107' || sessPenggunaId() == '33') { ?>
+            <?php if (isAdmin() || isStafAdmin() || sessPenggunaId() == '107' || sessPenggunaId() == '33' || sessPenggunaId() == '754') { ?>
                 <button type="button" id="btn-show-add-formEndoscopy" class="btn btn-sm btn-info">
                     <i class="fas fa-plus"></i>&nbsp;Tambah Brosur Endoscopy
                 </button>
@@ -61,7 +61,7 @@
                         <th>Link/Preview</th>
                         <th>Uploader</th>
                         <th>Tanggal</th>
-                        <?php if (isAdmin() || isStafAdmin() || sessPenggunaId() == '107' || sessPenggunaId() == '33') { ?>
+                        <?php if (isAdmin() || isStafAdmin() || sessPenggunaId() == '107' || sessPenggunaId() == '33' || sessPenggunaId() == '754') { ?>
                             <th>Aksi</th>
                         <?php } ?>
                     </tr>
@@ -77,7 +77,7 @@
     <div class="card-body">
         <div class="d-flex justify-content-between align-items-center mb-3">
             <h4 class="m-0 font-weight-bold text-dark">Tabel Katalog</h4>
-            <?php if (isAdmin() || isStafAdmin() || sessPenggunaId() == '107' || sessPenggunaId() == '33') { ?>
+            <?php if (isAdmin() || isStafAdmin() || sessPenggunaId() == '107' || sessPenggunaId() == '33' || sessPenggunaId() == '754') { ?>
                 <button type="button" id="btn-show-add-formKatalog" class="btn btn-sm btn-success">
                     <i class="fas fa-plus"></i>&nbsp;Tambah Katalog
                 </button>
@@ -94,7 +94,7 @@
                         <th>Link/Preview</th>
                         <th>Uploader</th>
                         <th>Tanggal</th>
-                        <?php if (isAdmin() || isStafAdmin() || sessPenggunaId() == '107' || sessPenggunaId() == '33') { ?>
+                        <?php if (isAdmin() || isStafAdmin() || sessPenggunaId() == '107' || sessPenggunaId() == '33' || sessPenggunaId() == '754') { ?>
                             <th>Aksi</th>
                         <?php } ?>
                     </tr>

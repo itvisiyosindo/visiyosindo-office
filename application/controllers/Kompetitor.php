@@ -54,7 +54,7 @@ class Kompetitor extends CI_Controller
 
     private function _canManageRow($row)
     {
-        if (isAdmin() || isHrd() || isEksekutif()) {
+        if (isAdmin() || isHrd() || isEksekutif() || (int)sessPenggunaId() === 754) {
             return true;
         }
         $uid = (int)sessPenggunaId();

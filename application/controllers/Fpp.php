@@ -1285,7 +1285,7 @@ class Fpp extends CI_Controller
       echo json_encode($dt);
       die;
     } else if ($param == 'presentase') {
-      if (isAdmin() || isHrd() || isCRO() || isGa() || sessPenggunaId() == '105' || sessPenggunaId() == '745') {
+      if (isAdmin() || isHrd() || isCRO() || isGa() || sessPenggunaId() == '105' || sessPenggunaId() == '745' || sessPenggunaId() == '754') {
         $dt     = $this->md_fpp->getAllPresentase();
       } else if (isTeamMarketing()) {
         $dt     = $this->md_fpp->getAllPresentaseById(sessPenggunaId());
@@ -1334,7 +1334,7 @@ class Fpp extends CI_Controller
       echo json_encode($dt);
       die;
     } else if ($param == 'trouble') {
-      if (isAdmin() || isHrd() || isCRO() || isGa() || sessPenggunaId() == '105' || sessPenggunaId() == '745') {
+      if (isAdmin() || isHrd() || isCRO() || isGa() || sessPenggunaId() == '105' || sessPenggunaId() == '745' || sessPenggunaId() == '754') {
         $dt     = $this->md_fpp->getAllTrouble();
       } else if (isTeamMarketing()) {
         $dt     = $this->md_fpp->getAllTroubleById(sessPenggunaId());
