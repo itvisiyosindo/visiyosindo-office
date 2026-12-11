@@ -2293,8 +2293,9 @@
 
                     <div class="form-group p-2 px-3 rounded border" style="background: #f5f3ff; border-color: #ddd6fe !important;">
                         <input type="hidden" name="is_proses_visilab" value="0">
+                        <?php $croModalVisChecked = $is_visilab_flow || (!empty($has_visilab_item_hint) && ($po->cro_status ?? '') !== 'sesuai'); ?>
                         <label class="mb-0 d-flex align-items-center font-weight-bold" style="cursor: pointer; color: #5b21b6; font-size: 0.88rem;">
-                            <input type="checkbox" name="is_proses_visilab" value="1" class="mr-2" style="transform: scale(1.15);" <?= $is_visilab_flow ? 'checked' : '' ?>>
+                            <input type="checkbox" name="is_proses_visilab" id="chkModalCroProsesVisilab" value="1" class="mr-2" style="transform: scale(1.15);" <?= $croModalVisChecked ? 'checked' : '' ?>>
                             <i class="fas fa-flask mr-1"></i> PO Diproses Visilab (Kirim Pemberitahuan ke Grup Visilab &amp; Alihkan ke Admin Visilab ➔ Pak Azhari ➔ Bu Mega)
                         </label>
                         <div class="row mt-2">
@@ -2309,8 +2310,8 @@
                                 </select>
                             </div>
                             <div class="col-md-4 mb-1">
-                                <label class="small font-weight-bold mb-1">Kategori Customer</label>
-                                <select name="customer_tipe" class="form-control form-control-sm">
+                                <label class="small font-weight-bold mb-1">Kategori Customer <span id="lblCroCustTipeReq" class="text-danger" style="<?= $croModalVisChecked ? '' : 'display:none;' ?>">*</span></label>
+                                <select name="customer_tipe" id="cro_customer_tipe" class="form-control form-control-sm">
                                     <option value="">-- Pilih --</option>
                                     <option value="swasta" <?= (($visilab_ops['customer_tipe'] ?? '') === 'swasta') ? 'selected' : '' ?>>Swasta (Cash / PI Dulu)</option>
                                     <option value="rsud" <?= (($visilab_ops['customer_tipe'] ?? '') === 'rsud') ? 'selected' : '' ?>>RSUD / Pemerintah (Bisa Tempo + SP)</option>
@@ -3359,12 +3360,33 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    var chkCroVisilab = document.getElementById('chkCroProsesVisilab');
-    var wrapBtnVis    = document.getElementById('wrapBtnNotifVisilab');
+    var chkCroVisilab      = document.getElementById('chkCroProsesVisilab');
+    var wrapBtnVis         = document.getElementById('wrapBtnNotifVisilab');
+    var chkModalCroVisilab = document.getElementById('chkModalCroProsesVisilab');
+    var selCroCustTipe     = document.getElementById('cro_customer_tipe');
+    var lblCroCustTipeReq  = document.getElementById('lblCroCustTipeReq');
+
+    function syncCroVisilabUI() {
+        var needCustTipe = !!(
+            chkModalCroVisilab && chkModalCroVisilab.checked &&
+            selStatus && selStatus.value === 'sesuai' &&
+            (!selCekStok || selCekStok.value !== 'STOK TIDAK READY')
+        );
+        if (selCroCustTipe) selCroCustTipe.required = needCustTipe;
+        if (lblCroCustTipeReq) lblCroCustTipeReq.style.display = needCustTipe ? 'inline' : 'none';
+    }
+
     if (chkCroVisilab && wrapBtnVis) {
         chkCroVisilab.addEventListener('change', function() {
             wrapBtnVis.style.display = this.checked ? '' : 'none';
+            if (chkModalCroVisilab) {
+                chkModalCroVisilab.checked = this.checked;
+                syncCroVisilabUI();
+            }
         });
+    }
+    if (chkModalCroVisilab) {
+        chkModalCroVisilab.addEventListener('change', syncCroVisilabUI);
     }
 
     var selCekData = document.getElementById('cro_cek_data');
@@ -3403,6 +3425,7 @@ document.addEventListener('DOMContentLoaded', function() {
             if (optSesuai) optSesuai.disabled = (valStok === 'STOK TIDAK READY');
             if (optHold) optHold.disabled = (valStok === 'STOK READY WAREHOUSE');
             syncCroHoldPendingUI();
+            syncCroVisilabUI();
             return;
         }
 
@@ -3439,6 +3462,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }
         syncCroHoldPendingUI();
+        syncCroVisilabUI();
     }
 
     if (selCekData) {
