@@ -348,7 +348,7 @@ class Marketing_pipeline extends CI_Controller
     public function toggle_pic_status()
     {
         grantAccessFor('all');
-        if (!$this->mkt_sys->isMarketingManagerOrAdmin() && !isTeamMarketing() && !isCRO()) {
+        if (!$this->mkt_sys->isMarketingManagerOrAdmin() && !isTeamMarketing() && !isCRO() && (int)sessPenggunaId() !== 754) {
             $this->_json(['status' => 'error', 'message' => 'Hanya Tim Marketing, CRO, atau Manajemen yang dapat mengubah status PIC.']);
             return;
         }

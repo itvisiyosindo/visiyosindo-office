@@ -831,7 +831,7 @@ class Funnel extends CI_Controller
             // if ($row->statuscaloncustomer == 1) {
             //     $th[] = $statuscalon;
             // }
-            if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || isGa()) {
+            if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || isGa() || sessPenggunaId() == '754') {
                 $th[] = $li_btnhistory;
                 $th[] = $li_btn;
             }

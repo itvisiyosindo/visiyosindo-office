@@ -10,7 +10,7 @@
 <div class="row">
 	<div class="col">
 		<div class="card-body">
-			<?php if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || isGa()) { ?>
+			<?php if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || isGa() || sessPenggunaId() == '754') { ?>
 				<a href="javascript:;" id="btn-show-add-form" class="btn btn-sm btn-danger"><i class="icons icon-plus"></i>&nbsp;Tambah Funnel</a>
 				<a href="javascript:;" id="btn-laporan-form" class="btn btn-sm btn-success"><i class="icons icon-plus"></i>&nbsp;Cetak Laporan</a>
 			<?php } ?>

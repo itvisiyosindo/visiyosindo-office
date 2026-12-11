@@ -7,7 +7,7 @@
 	</div>
 </header>
 
-<?php if (!empty($stats) && (isAdmin() || isHrd() || isCRO() || isTeamMarketing())): ?>
+<?php if (!empty($stats) && (isAdmin() || isHrd() || isCRO() || isTeamMarketing() || sessPenggunaId() == '754')): ?>
 <?php
     $pm_labels   = json_encode(array_map(function($r){ return isset($r->nama) ? $r->nama : 'Unknown'; }, $stats['per_marketing']));
     $pm_data     = json_encode(array_map(function($r){ return (int)$r->total; }, $stats['per_marketing']));
@@ -520,7 +520,7 @@ document.addEventListener('DOMContentLoaded', function() {
 <div class="row">
 	<div class="col">
 		<div class="card-body">
-			<?php if (isAdmin() || isHrd() || isTeamMarketing() || isCRO()) { ?>
+			<?php if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || sessPenggunaId() == '754') { ?>
 				<a href="javascript:;" id="btn-show-add-form" class="btn btn-sm btn-success"><i class="icons icon-plus"></i>&nbsp;Tambah Calon</a>
 			<?php } ?>
 
