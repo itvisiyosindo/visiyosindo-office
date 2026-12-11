@@ -123,13 +123,20 @@ class Po_system extends CI_Controller
             stripos($my_jabatan, 'Director') !== false ||
             $my_level == 'Hrd'
         );
+        // shortcut: akses warehouse untuk Febrimon memakai pola nama karena DB produksi tidak dicek lokal; kunci ke pengguna_id tetap bila ada duplikat nama
         $can_gudang = (
             (function_exists('isGudangUser') && isGudangUser()) ||
             (function_exists('isAdminInventory') && isAdminInventory()) ||
             stripos($my_jabatan, 'Gudang') !== false ||
             stripos($my_jabatan, 'Warehouse') !== false ||
             stripos($my_jabatan, 'Logistik') !== false ||
-            stripos($my_jabatan, 'PJT') !== false
+            stripos($my_jabatan, 'Inventory') !== false ||
+            stripos($my_jabatan, 'PJT') !== false ||
+            stripos($my_divisi, 'Gudang') !== false ||
+            stripos($my_divisi, 'Warehouse') !== false ||
+            stripos($my_divisi, 'Logistik') !== false ||
+            stripos($my_divisi, 'Inventory') !== false ||
+            stripos($my_nama, 'Febrimon') !== false
         );
         // shortcut: deteksi Admin Visilab memakai ID 754/75/83 + jabatan/divisi Visilab karena DB produksi tidak dapat dicek lokal; kunci ke ID tetap jika diperlukan
         $can_mgr_visilab = (
@@ -373,7 +380,7 @@ class Po_system extends CI_Controller
         $page_data['my_jabatan']  = $my_jabatan;
         $page_data['can_kroscek'] = (isAdmin() || isCRO() || in_array($myId, [1, 72, 725, 755, 778], true) || stripos($my_jabatan, 'CRO') !== false);
         $page_data['can_cro']     = $page_data['can_kroscek'];
-        $page_data['can_gudang']  = ((function_exists('isGudangUser') && isGudangUser()) || (function_exists('isAdminInventory') && isAdminInventory()) || stripos($my_jabatan, 'Gudang') !== false || stripos($my_jabatan, 'Warehouse') !== false || stripos($my_jabatan, 'Logistik') !== false || stripos($my_jabatan, 'PJT') !== false);
+        $page_data['can_gudang']  = $this->_getCurrentUserContext()['can_gudang'];
 
         $page_data['page_name']  = 'po/v_po_list';
         $page_data['page_title'] = 'Daftar PO Masuk';

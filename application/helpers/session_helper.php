@@ -106,13 +106,20 @@ function isGudangUser()
 		return $is_gudang;
 	}
 	
-	$user = $CI->db->select('jabatan')->where('pengguna_id', $pengguna_id)->get('pengguna')->row();
+	$user = $CI->db->select('p.jabatan, d.nama AS nama_divisi')
+		->from('pengguna p')
+		->join('divisi d', 'd.id_divisi = p.id_divisi', 'left')
+		->where('p.pengguna_id', $pengguna_id)
+		->limit(1)
+		->get()
+		->row();
 	if ($user) {
-		$jabatan = strtolower($user->jabatan);
-		if (strpos($jabatan, 'warehouse') !== false || 
-			strpos($jabatan, 'gudang') !== false || 
-			strpos($jabatan, 'logistik') !== false || 
-			strpos($jabatan, 'pjt') !== false) {
+		$combined = strtolower(trim((string)($user->jabatan ?? '') . ' ' . (string)($user->nama_divisi ?? '')));
+		if (strpos($combined, 'warehouse') !== false ||
+			strpos($combined, 'gudang') !== false ||
+			strpos($combined, 'logistik') !== false ||
+			strpos($combined, 'inventory') !== false ||
+			strpos($combined, 'pjt') !== false) {
 			$is_gudang = TRUE;
 			return TRUE;
 		}
