@@ -75,7 +75,7 @@ class Pelanggan extends CI_Controller
 
     private function canActionPelanggan()
     {
-        return isAdmin() || isCRO() || in_array((int)sessPenggunaId(), [1, 69, 72, 85, 744, 755], true);
+        return isAdmin() || isCRO() || in_array((int)sessPenggunaId(), [1, 69, 72, 85, 744, 754, 755], true);
     }
 
     public function index()
