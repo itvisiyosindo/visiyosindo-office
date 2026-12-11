@@ -22,7 +22,7 @@ class Regulatory_knowledge extends CI_Controller
 
     /**
      * Cek apakah user yang login memiliki hak kelola (tambah/edit/hapus)
-     * Knowledge Center Regulatory Advice.
+     * Knowledge Center Regulatory Affairs.
      */
     private function _canManage()
     {
@@ -63,7 +63,7 @@ class Regulatory_knowledge extends CI_Controller
     private function _requireManage()
     {
         if (!$this->_canManage()) {
-            ajaxReturnDie('error', 'Akses ditolak: Hanya Divisi Regulatory, Legal, atau Administrator yang dapat mengelola konten Regulatory Advice.');
+            ajaxReturnDie('error', 'Akses ditolak: Hanya Divisi Regulatory, Legal, atau Administrator yang dapat mengelola konten Regulatory Affairs.');
         }
     }
 
@@ -89,14 +89,14 @@ class Regulatory_knowledge extends CI_Controller
         $canManage = $this->_canManage();
 
         if (!empty($this->md_rkc->lastSchemaError)) {
-            show_error('Gagal menginisialisasi tabel Regulatory Advice di database: ' . htmlspecialchars($this->md_rkc->lastSchemaError, ENT_QUOTES, 'UTF-8'), 500);
+            show_error('Gagal menginisialisasi tabel Regulatory Affairs di database: ' . htmlspecialchars($this->md_rkc->lastSchemaError, ENT_QUOTES, 'UTF-8'), 500);
             return;
         }
 
         $page_data['switch']          = $this->id_navbar();
         $page_data['page_name']       = 'dokumen/v_regulatory_knowledge';
-        $page_data['page_title']      = 'Regulatory Advice — ' . $catalog[$instansi]['nama'];
-        $page_data['page_desc']       = 'Regulatory Advice & Pusat Pengetahuan Instansi Pemerintah (' . $catalog[$instansi]['nama_lengkap'] . ')';
+        $page_data['page_title']      = 'Regulatory Affairs — ' . $catalog[$instansi]['nama'];
+        $page_data['page_desc']       = 'Regulatory Affairs & Pusat Pengetahuan Instansi Pemerintah (' . $catalog[$instansi]['nama_lengkap'] . ')';
         $page_data['instansi_aktif']  = $instansi;
         $page_data['instansi_info']   = $catalog[$instansi];
         $page_data['instansi_list']   = $catalog;

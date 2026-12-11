@@ -121,7 +121,7 @@ $accentBdr   = $instansi_info['border_soft'];
     <div class="right-wrapper text-left">
         <ol class="breadcrumbs">
             <li><span>Dokumen Perusahaan</span></li>
-            <li><span>Regulatory Advice</span></li>
+            <li><span>Regulatory Affairs</span></li>
             <li><span><?= htmlspecialchars($instansi_info['nama'], ENT_QUOTES, 'UTF-8') ?></span></li>
         </ol>
     </div>
@@ -558,7 +558,7 @@ $accentBdr   = $instansi_info['border_soft'];
             <div>
                 <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
                     <h4 class="mb-0 font-weight-bold text-dark" style="font-size: 17px;">
-                        Regulatory Advice — <?= htmlspecialchars($instansi_info['nama'], ENT_QUOTES, 'UTF-8') ?>
+                        Regulatory Affairs — <?= htmlspecialchars($instansi_info['nama'], ENT_QUOTES, 'UTF-8') ?>
                     </h4>
                 </div>
                 <div class="text-muted small mt-1">
