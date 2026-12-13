@@ -62,7 +62,7 @@
 
 					<!-- 1. Visi Accounting (Semua Submenu di Sidebar) -->
 					<li class="nav-parent <?= $isVisiAccActive ? 'nav-active nav-expanded' : '' ?>">
-						<a class="nav-link" href="#">
+						<a class="nav-link" href="javascript:void(0);">
 							<i class="fas fa-calculator" aria-hidden="true"></i>
 							<span>Visi Accounting <span class="badge badge-warning ml-1" style="font-size:9px;letter-spacing:.5px;vertical-align:middle;padding:2px 5px;background:#f59e0b;color:#fff;font-weight:700;">BETA</span></span>
 						</a>
@@ -71,7 +71,7 @@
 								<a class="nav-link" href="<?= base_url('dashboard_accounting') ?>">Beranda</a>
 							</li>
 							<li class="nav-parent <?= $isVaPerusahaan ? 'nav-active nav-expanded' : '' ?>">
-								<a class="nav-link" href="#">Perusahaan</a>
+								<a class="nav-link" href="javascript:void(0);">Perusahaan</a>
 								<ul class="nav nav-children">
 									<li class="<?= ($seg1 === 'acc_preferensi') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_preferensi') ?>">Preferensi & HPP</a></li>
 									<li class="<?= ($seg1 === 'acc_mata_uang') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_mata_uang') ?>">Mata Uang & Kurs</a></li>
@@ -81,7 +81,7 @@
 								</ul>
 							</li>
 							<li class="nav-parent <?= $isVaBukuBesar ? 'nav-active nav-expanded' : '' ?>">
-								<a class="nav-link" href="#">Buku Besar</a>
+								<a class="nav-link" href="javascript:void(0);">Buku Besar</a>
 								<ul class="nav nav-children">
 									<li class="<?= ($seg1 === 'acc_coa') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_coa') ?>">Akun Perkiraan (COA)</a></li>
 									<li class="<?= ($seg1 === 'acc_jurnal') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_jurnal') ?>">Jurnal Umum</a></li>
@@ -91,7 +91,7 @@
 								</ul>
 							</li>
 							<li class="nav-parent <?= $isVaKasBank ? 'nav-active nav-expanded' : '' ?>">
-								<a class="nav-link" href="#">Kas & Bank</a>
+								<a class="nav-link" href="javascript:void(0);">Kas & Bank</a>
 								<ul class="nav nav-children">
 									<li class="<?= ($isVaKasBank && $kbTab === 'rekening') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_kas_bank?tab=rekening') ?>">Rekening Kas & Bank</a></li>
 									<li class="<?= ($isVaKasBank && $kbTab === 'transaksi') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_kas_bank?tab=transaksi') ?>">Penerimaan & Pengeluaran</a></li>
@@ -100,7 +100,7 @@
 								</ul>
 							</li>
 							<li class="nav-parent <?= $isVaPenjualan ? 'nav-active nav-expanded' : '' ?>">
-								<a class="nav-link" href="#">Penjualan</a>
+								<a class="nav-link" href="javascript:void(0);">Penjualan</a>
 								<ul class="nav nav-children">
 									<li class="<?= ($seg1 === 'acc_penjualan') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_penjualan') ?>">Faktur Penjualan (Invoice)</a></li>
 									<li class="<?= ($seg1 === 'acc_piutang') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_piutang') ?>">Penerimaan Penjualan (AR)</a></li>
@@ -109,7 +109,7 @@
 								</ul>
 							</li>
 							<li class="nav-parent <?= $isVaPembelian ? 'nav-active nav-expanded' : '' ?>">
-								<a class="nav-link" href="#">Pembelian</a>
+								<a class="nav-link" href="javascript:void(0);">Pembelian</a>
 								<ul class="nav nav-children">
 									<li class="<?= ($seg1 === 'acc_pembelian') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_pembelian') ?>">Faktur Pembelian (AP)</a></li>
 									<li class="<?= ($seg1 === 'acc_landed_cost') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_landed_cost') ?>">Landed Cost & PIB Impor</a></li>
@@ -120,7 +120,7 @@
 								</ul>
 							</li>
 							<li class="nav-parent <?= $isVaPersediaan ? 'nav-active nav-expanded' : '' ?>">
-								<a class="nav-link" href="#">Persediaan & Aset</a>
+								<a class="nav-link" href="javascript:void(0);">Persediaan & Aset</a>
 								<ul class="nav nav-children">
 									<li class="<?= ($seg1 === 'acc_persediaan') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_persediaan') ?>">Kartu Stok & Valuasi HPP</a></li>
 									<li class="<?= ($seg1 === 'acc_penyesuaian_stok') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_penyesuaian_stok') ?>">Penyesuaian Persediaan</a></li>
@@ -128,7 +128,7 @@
 								</ul>
 							</li>
 							<li class="nav-parent <?= $isVaPajak ? 'nav-active nav-expanded' : '' ?>">
-								<a class="nav-link" href="#">Pajak (Coretax)</a>
+								<a class="nav-link" href="javascript:void(0);">Pajak (Coretax)</a>
 								<ul class="nav nav-children">
 									<li class="<?= ($seg1 === 'acc_pajak_keluaran') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_pajak_keluaran') ?>">Faktur Pajak Keluaran & XML</a></li>
 									<li class="<?= ($seg1 === 'acc_pajak_masukan') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_pajak_masukan') ?>">Faktur Pajak Masukan</a></li>
@@ -179,7 +179,7 @@
 					</li>
 
 					<li class="nav-parent <?= in_array($page_name, ['surat_new/v_list_app_pajak', 'surat_new/v_detail_app_pajak', 'surat_new/v_app_pajak']) ? 'nav-active nav-expanded' : '' ?>">
-						<a class="nav-link" href="#">
+						<a class="nav-link" href="javascript:void(0);">
 							<i class="fas fa-file-invoice" aria-hidden="true"></i>
 							<span>Approval Faktur Pajak</span>
 						</a>
@@ -210,7 +210,7 @@
 					<?php } ?>
 
 					<li class="nav-parent <?= ($seg1 == 'po_system') ? 'nav-active nav-expanded' : ''; ?>">
-						<a class="nav-link" href="#">
+						<a class="nav-link" href="javascript:void(0);">
 							<i class="fas fa-file-signature" aria-hidden="true"></i>
 							<span>Penerimaan & Kroscek PO</span>
 						</a>
@@ -226,7 +226,7 @@
 
 					<!-- 3. Menu Operasional Lainnya -->
 					<li class="nav-parent <?= ($seg1 == 'after_sales') ? 'nav-active nav-expanded' : ''; ?>">
-						<a class="nav-link" href="#">
+						<a class="nav-link" href="javascript:void(0);">
 							<i class="fas fa-tools" aria-hidden="true"></i>
 							<span>After Sales Service</span>
 						</a>
@@ -265,4 +265,52 @@
 			window.location.href = this.value;
 		}
 	};
+
+	(function() {
+		var aside = document.getElementById('sidebar-left');
+		if (!aside) return;
+
+		// Persist sidebar scroll position so sidebar never jumps back to top
+		var scroller = aside.querySelector('.nano-content');
+		if (scroller) {
+			scroller.addEventListener('scroll', function() {
+				try { localStorage.setItem('sidebar-left-position', String(scroller.scrollTop)); } catch (e) {}
+			}, { passive: true });
+		}
+
+		aside.addEventListener('click', function(ev) {
+			var a = ev.target && ev.target.closest ? ev.target.closest('a.nav-link') : null;
+			if (!a) return;
+			if (scroller) {
+				try { localStorage.setItem('sidebar-left-position', String(scroller.scrollTop)); } catch (e) {}
+			}
+
+			// Guard parent toggle links so <base href> never reloads page
+			var rawHref = a.getAttribute('href') || '';
+			if (rawHref === '#' || rawHref.indexOf('javascript:') === 0) {
+				ev.preventDefault();
+				return;
+			}
+
+			// In-page tab switch without reload for Kas & Bank tabs when already on acc_kas_bank
+			if (window.location.pathname.toLowerCase().indexOf('/acc_kas_bank') !== -1 && rawHref.toLowerCase().indexOf('acc_kas_bank?tab=') !== -1) {
+				var m = rawHref.match(/[?&]tab=([a-z0-9_]+)/i);
+				if (m && m[1]) {
+					var tabBtn = document.querySelector('#kbTabs .acc-tab-btn[data-tab="tab-' + m[1] + '"]');
+					if (tabBtn) {
+						ev.preventDefault();
+						tabBtn.click();
+						var ul = a.closest('ul.nav-children');
+						if (ul) {
+							ul.querySelectorAll('li').forEach(function(li) { li.classList.remove('nav-active'); });
+						}
+						if (a.parentElement) a.parentElement.classList.add('nav-active');
+						if (window.history && window.history.replaceState) {
+							window.history.replaceState(null, '', rawHref);
+						}
+					}
+				}
+			}
+		});
+	})();
 </script>

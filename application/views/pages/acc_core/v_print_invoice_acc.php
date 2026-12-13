@@ -7,13 +7,23 @@
     $modePajak   = strtoupper((string) ($inv->mode_pajak ?? 'PPN_EXCLUDE'));
     $docTitle    = $jenisFaktur === 'PROFORMA' ? 'PROFORMA INVOICE' : ($jenisFaktur === 'FAKTUR_DIMUKA' ? 'FAKTUR DI MUKA' : 'INVOICE');
     $companyName = (string) ($pengaturan->nama_perusahaan ?? 'PT. Visi Yosindo Medikal');
-    $signerName  = (string) (($pengaturan->nama_penandatangan ?? '') ?: 'Dirangga Madali');
+    $isNonPpn    = !empty($is_non_ppn);
+    $signerName  = $isNonPpn
+        ? (string) (($pengaturan->nama_penandatangan_non_ppn ?? '') ?: (($pengaturan->nama_penandatangan ?? '') ?: 'Dirangga Madali'))
+        : (string) (($pengaturan->nama_penandatangan ?? '') ?: 'Dirangga Madali');
+    $bankText    = $isNonPpn
+        ? trim((string) ($pengaturan->bank_info_non_ppn ?? ''))
+        : trim((string) ($pengaturan->bank_info_idr ?? ''));
+    $defaultLegalPpn = "Invoice ini diterbitkan berdasarkan Perjanjian Induk dan merupakan bagian yang tidak terpisahkan darinya. Pembeli wajib melunasi nilai Invoice selambat-lambatnya pada tanggal jatuh tempo melalui rekening resmi PT Visi Yosindo Medikal. Pembayaran sebagian tidak menghapus kewajiban untuk melunasi sisa tagihan. Invoice ini merupakan Dokumen Pelaksanaan Perjanjian yang mengikat Para Pihak. Ketentuan perpajakan mengacu pada Perjanjian Induk dan peraturan perundang-undangan yang berlaku di Indonesia.";
+    $defaultLegalNonPpn = "Pembayaran mohon ditransfer sesuai nomor rekening yang tertera di atas. Barang yang sudah dibeli tidak dapat dikembalikan kecuali terdapat perjanjian sebelumnya.";
+    $legalText   = $isNonPpn
+        ? (trim((string) ($pengaturan->catatan_faktur_non_ppn ?? '')) ?: $defaultLegalNonPpn)
+        : (trim((string) ($pengaturan->catatan_faktur_ppn ?? '')) ?: $defaultLegalPpn);
     $ttdUrl      = (!empty($pengaturan->ttd_image_path) && file_exists(FCPATH . $pengaturan->ttd_image_path)) ? base_url($pengaturan->ttd_image_path) : '';
     $capUrl      = (!empty($pengaturan->cap_image_path) && file_exists(FCPATH . $pengaturan->cap_image_path)) ? base_url($pengaturan->cap_image_path) : '';
     $basePrint   = base_url('acc_penjualan/print_invoice/' . (int) $inv->id_invoice);
     $qBatch      = $show_batch ? '1' : '0';
     $qKop        = $show_kop ? '1' : '0';
-    $isNonPpn    = !empty($is_non_ppn);
     $showTtd     = !empty($show_ttd);
     $showCap     = !empty($show_cap);
     $currCode    = (string) ($inv->currency_code ?? 'IDR');
@@ -129,7 +139,9 @@
         <?php endif; ?>
 
         <?php if ($show_kop): ?>
-            <?php if (file_exists(FCPATH . 'assets/img/kop_surat_vym.png')): ?>
+            <?php if (file_exists(FCPATH . 'assets/img/kop_baru.jpg')): ?>
+                <img src="<?= base_url('assets/img/kop_baru.jpg') ?>" class="kop-img" alt="Kop PT. Visi Yosindo Medikal">
+            <?php elseif (file_exists(FCPATH . 'assets/img/kop_surat_vym.png')): ?>
                 <img src="<?= base_url('assets/img/kop_surat_vym.png') ?>" class="kop-img" alt="Kop PT. Visi Yosindo Medikal">
             <?php elseif (file_exists(FCPATH . 'assets/img/kop_surat.png')): ?>
                 <img src="<?= base_url('assets/img/kop_surat.png') ?>" class="kop-img" alt="Kop Surat">
@@ -222,16 +234,20 @@
             <div class="bottom-left">
                 <fieldset class="pay-fieldset">
                     <legend>Pembayaran</legend>
-                    <div><strong>Mohon Transfer ke Rekening <?= htmlspecialchars($companyName) ?>:</strong></div>
-                    <?php if (!empty($inv->virtual_accounts)): ?>
+                    <?php if ($bankText !== ''): ?>
+                        <div style="font-weight:700;margin-top:2px;"><?= nl2br(htmlspecialchars($bankText)) ?></div>
+                    <?php elseif (!$isNonPpn && !empty($inv->virtual_accounts)): ?>
+                        <div><strong>Mohon Transfer ke Rekening <?= htmlspecialchars($companyName) ?>:</strong></div>
                         <table class="bank-tbl">
                             <?php foreach ($inv->virtual_accounts as $va): ?>
                                 <tr><td style="width:170px;"><?= htmlspecialchars((string) ($va->nama_bank ?? '-')) ?> : <?= htmlspecialchars((string) ($va->no_va ?? '-')) ?></td></tr>
                             <?php endforeach; ?>
                         </table>
-                    <?php elseif (!empty($pengaturan->bank_info_idr)): ?>
-                        <div style="font-weight:700;margin-top:2px;"><?= nl2br(htmlspecialchars((string) $pengaturan->bank_info_idr)) ?></div>
+                    <?php elseif ($isNonPpn): ?>
+                        <div><strong>Rekening Pembayaran Non-PPN:</strong></div>
+                        <div style="color:#475569;font-style:italic;">(Silakan atur rekening khusus Non-PPN di Preferensi Accounting &rarr; Tab Cetak Faktur)</div>
                     <?php else: ?>
+                        <div><strong>Mohon Transfer ke Rekening <?= htmlspecialchars($companyName) ?>:</strong></div>
                         <table class="bank-tbl">
                             <tr><td style="width:215px;">BCA : 0342580881</td><td>(KCU Pekanbaru)</td></tr>
                             <tr><td>Bank Riau Kepri : 1200808182</td><td>(KCP Senapelan)</td></tr>
@@ -273,11 +289,7 @@
         </div>
 
         <div class="legal-note">
-            Invoice ini diterbitkan berdasarkan Perjanjian Induk dan merupakan bagian yang tidak terpisahkan darinya.
-            Pembeli wajib melunasi nilai Invoice selambat-lambatnya pada tanggal jatuh tempo melalui rekening resmi
-            PT Visi Yosindo Medikal. Pembayaran sebagian tidak menghapus kewajiban untuk melunasi sisa tagihan.
-            Invoice ini merupakan Dokumen Pelaksanaan Perjanjian yang mengikat Para Pihak. Ketentuan perpajakan
-            mengacu pada Perjanjian Induk dan peraturan perundang-undangan yang berlaku di Indonesia.
+            <?= nl2br(htmlspecialchars($legalText)) ?>
         </div>
 
         <div class="page-foot">Halaman 1 dari 1</div>

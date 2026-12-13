@@ -100,11 +100,17 @@ class Acc_preferensi extends CI_Controller
             'prefix_retur_jual'        => trim((string) $this->input->post('prefix_retur_jual', true)) ?: 'RJ',
             'prefix_retur_beli'        => trim((string) $this->input->post('prefix_retur_beli', true)) ?: 'RB',
             'prefix_penyesuaian_stok'  => trim((string) $this->input->post('prefix_penyesuaian_stok', true)) ?: 'ADJ',
-            'nama_penandatangan'       => trim((string) $this->input->post('nama_penandatangan', true)) ?: 'Meilina Safitri',
-            'jabatan_penandatangan'    => trim((string) $this->input->post('jabatan_penandatangan', true)) ?: 'Finance & Accounting',
-            'bank_info_idr'            => trim((string) $this->input->post('bank_info_idr', true)) ?: null,
-            'bank_info_en'             => trim((string) $this->input->post('bank_info_en', true)) ?: null,
-            'updated_by'               => (int) sessPenggunaId(),
+            'nama_penandatangan'         => trim((string) $this->input->post('nama_penandatangan', true)) ?: 'Dirangga Madali',
+            'nama_penandatangan_non_ppn' => trim((string) $this->input->post('nama_penandatangan_non_ppn', true)) ?: null,
+            'nama_penandatangan_en'      => trim((string) $this->input->post('nama_penandatangan_en', true)) ?: 'Yolanda Pratiwi',
+            'jabatan_penandatangan'      => trim((string) $this->input->post('jabatan_penandatangan', true)) ?: 'Finance & Accounting',
+            'bank_info_idr'              => trim((string) $this->input->post('bank_info_idr', true)) ?: null,
+            'bank_info_non_ppn'          => trim((string) $this->input->post('bank_info_non_ppn', true)) ?: null,
+            'bank_info_en'               => trim((string) $this->input->post('bank_info_en', true)) ?: null,
+            'catatan_faktur_ppn'         => trim((string) $this->input->post('catatan_faktur_ppn', true)) ?: null,
+            'catatan_faktur_non_ppn'     => trim((string) $this->input->post('catatan_faktur_non_ppn', true)) ?: null,
+            'catatan_faktur_en'          => trim((string) $this->input->post('catatan_faktur_en', true)) ?: null,
+            'updated_by'                 => (int) sessPenggunaId(),
         ];
 
         foreach ($coaFields as $cf) {

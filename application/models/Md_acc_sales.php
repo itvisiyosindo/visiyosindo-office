@@ -564,7 +564,7 @@ class Md_acc_sales extends CI_Model
         return $st;
     }
 
-    public function getInvoiceFull($idInvoice)
+    public function getInvoiceFull($idInvoice, $allowSync = true)
     {
         $inv = $this->db->select('i.*, c.nama_customer, c.alamat_customer, c.contact, c.npwp_16, c.nik, c.nitku_22, c.kode_trx_pajak_default, c.alamat_pajak, sp.nama_syarat_pembayaran, tp.nama_pajak, tp.persentase, p.nama AS nama_marketing, jh.no_jurnal, jhp.no_jurnal AS no_jurnal_hpp')
             ->from('invoice i')
@@ -580,9 +580,9 @@ class Md_acc_sales extends CI_Model
         if (!$inv) {
             return null;
         }
-        if ((float) $inv->grand_total_dec <= 0) {
+        if ($allowSync && (float) $inv->grand_total_dec <= 0) {
             $this->syncLegacyInvoiceToAccounting((int) $idInvoice);
-            return $this->getInvoiceFull($idInvoice);
+            return $this->getInvoiceFull($idInvoice, false);
         }
 
         $inv->items = $this->db->select('dbi.*, b.kode_barang, b.nama_barang, sb.nama_satuan')
@@ -714,6 +714,10 @@ class Md_acc_sales extends CI_Model
             $dpPotong
         );
 
+        if ($postNow && (float) ($taxCalc['grand_total'] ?? 0) <= 0) {
+            return ['ok' => false, 'error' => 'Grand Total harus lebih besar dari 0 untuk diposting ke Buku Besar.'];
+        }
+
         $this->db->trans_begin();
 
         $noInv = trim((string) ($h['no_invoice'] ?? ''));
@@ -782,6 +786,7 @@ class Md_acc_sales extends CI_Model
             'status_bayar'          => 'UNPAID',
             'catatan'               => $h['catatan'] ?? null,
             'status'                => 1,
+            'perusahaan'            => 0,
         ];
 
         if ($idInvoice > 0) {
@@ -803,6 +808,7 @@ class Md_acc_sales extends CI_Model
                 'harga_total'           => (string) round($ci['harga_total'], 0),
                 'id_pengeluaran_barang' => $ci['id_pengeluaran_barang'],
                 'status'                => 1,
+                'perusahaan'            => 0,
             ]);
             $idDbi = (int) $this->db->insert_id();
             if (!empty($ci['id_detail_barang_keluar'])) {

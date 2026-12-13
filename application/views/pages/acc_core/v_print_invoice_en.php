@@ -6,7 +6,10 @@
     $jenisFaktur = strtoupper((string) ($inv->jenis_faktur ?? 'REGULER'));
     $docTitle    = $jenisFaktur === 'PROFORMA' ? 'PROFORMA INVOICE' : 'INVOICE';
     $companyName = (string) ($pengaturan->nama_perusahaan ?? 'PT. Visi Yosindo Medikal');
-    $signerName  = (string) (($pengaturan->nama_penandatangan ?? '') ?: 'Yolanda Pratiwi');
+    $signerName  = (string) (($pengaturan->nama_penandatangan_en ?? '') ?: 'Yolanda Pratiwi');
+    $bankTextEn  = trim((string) ($pengaturan->bank_info_en ?? ''));
+    $defaultLegalEn = "This Invoice is issued pursuant to the Master Agreement and forms an integral and inseparable part thereof. The Buyer shall settle the full amount of this Invoice no later than the due date by remitting payment to the official bank account of PT Visi Yosindo Medikal. Any partial payment shall not relieve the Buyer of its obligation to pay the outstanding balance in full. This Invoice constitutes a Contract Performance Document that is legally binding upon both Parties. All applicable tax provisions shall be governed by the Master Agreement and the prevailing laws and regulations of the Republic of Indonesia.";
+    $legalTextEn = trim((string) ($pengaturan->catatan_faktur_en ?? '')) ?: $defaultLegalEn;
     $ttdUrl      = (!empty($pengaturan->ttd_image_path) && file_exists(FCPATH . $pengaturan->ttd_image_path)) ? base_url($pengaturan->ttd_image_path) : '';
     $capUrl      = (!empty($pengaturan->cap_image_path) && file_exists(FCPATH . $pengaturan->cap_image_path)) ? base_url($pengaturan->cap_image_path) : '';
     $basePrint   = base_url('acc_penjualan/print_invoice/' . (int) $inv->id_invoice);
@@ -118,7 +121,9 @@
         <?php endif; ?>
 
         <?php if ($show_kop): ?>
-            <?php if (file_exists(FCPATH . 'assets/img/kop_surat_vym.png')): ?>
+            <?php if (file_exists(FCPATH . 'assets/img/kop_baru.jpg')): ?>
+                <img src="<?= base_url('assets/img/kop_baru.jpg') ?>" class="kop-img" alt="PT. Visi Yosindo Medikal">
+            <?php elseif (file_exists(FCPATH . 'assets/img/kop_surat_vym.png')): ?>
                 <img src="<?= base_url('assets/img/kop_surat_vym.png') ?>" class="kop-img" alt="PT. Visi Yosindo Medikal">
             <?php elseif (file_exists(FCPATH . 'assets/img/kop_surat.png')): ?>
                 <img src="<?= base_url('assets/img/kop_surat.png') ?>" class="kop-img" alt="Letterhead">
@@ -207,8 +212,8 @@
                 <fieldset class="pay-fieldset">
                     <legend>Bankers :</legend>
                     <div><strong>For Payment <?= htmlspecialchars($companyName) ?> :</strong></div>
-                    <?php if (!empty($pengaturan->bank_info_usd)): ?>
-                        <div style="font-weight:700;margin-top:2px;"><?= nl2br(htmlspecialchars((string) $pengaturan->bank_info_usd)) ?></div>
+                    <?php if ($bankTextEn !== ''): ?>
+                        <div style="font-weight:700;margin-top:2px;"><?= nl2br(htmlspecialchars($bankTextEn)) ?></div>
                     <?php else: ?>
                         <table class="bank-tbl">
                             <tr><td style="width:215px;">BCA : 0342580881</td><td>(KCU Pekanbaru)</td></tr>
@@ -253,12 +258,7 @@
         </div>
 
         <div class="legal-note">
-            This Invoice is issued pursuant to the Master Agreement and forms an integral and inseparable part thereof.
-            The Buyer shall settle the full amount of this Invoice no later than the due date by remitting payment to
-            the official bank account of PT Visi Yosindo Medikal. Any partial payment shall not relieve the Buyer of its
-            obligation to pay the outstanding balance in full. This Invoice constitutes a Contract Performance Document
-            that is legally binding upon both Parties. All applicable tax provisions shall be governed by the Master
-            Agreement and the prevailing laws and regulations of the Republic of Indonesia.
+            <?= nl2br(htmlspecialchars($legalTextEn)) ?>
         </div>
 
         <div class="page-foot">Page 1 from 1</div>

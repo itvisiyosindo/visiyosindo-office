@@ -56,12 +56,16 @@
     <!-- FORM MODE -->
     <div class="acc-card d-none" id="pbFormWrap">
         <div class="acc-card-header">
-            <span id="pbFormTitle"><i class="fas fa-edit text-danger mr-2"></i>Input Faktur Pembelian Baru</span>
-            <div class="d-flex gap-2">
-                <button type="button" class="btn btn-sm btn-outline-success" data-toggle="modal" data-target="#modalPullPoSup"><i class="fas fa-file-signature"></i> Tarik PO Supplier</button>
-                <button type="button" class="btn btn-sm btn-outline-primary ml-1" data-toggle="modal" data-target="#modalPullGrn"><i class="fas fa-dolly-flatbed"></i> Tarik Penerimaan Barang</button>
-                <button type="button" class="btn btn-sm btn-outline-info ml-1" data-toggle="modal" data-target="#modalPullEksp"><i class="fas fa-shipping-fast"></i> Tarik Tagihan Ekspedisi</button>
-                <button type="button" class="btn btn-sm btn-outline-secondary ml-1" id="btnBackToList"><i class="fas fa-arrow-left"></i> Kembali ke Daftar</button>
+            <div class="d-flex align-items-center" style="gap:8px;">
+                <button type="button" class="btn btn-sm btn-success" id="btnBackToList" title="Lihat Daftar Faktur Pembelian"><i class="fas fa-list"></i> Daftar</button>
+                <span id="pbFormTitle" class="font-weight-bold"><i class="fas fa-edit text-danger mr-1"></i>Faktur Pembelian Baru</span>
+            </div>
+            <div class="d-flex flex-wrap align-items-center" style="gap:6px;">
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="btnPbNewInline" title="Buat Faktur Pembelian Baru"><i class="fas fa-plus"></i> Baru</button>
+                <button type="button" class="btn btn-sm btn-outline-success" data-toggle="modal" data-target="#modalPullPoSup"><i class="fas fa-file-signature"></i> Ambil PO</button>
+                <button type="button" class="btn btn-sm btn-outline-primary" data-toggle="modal" data-target="#modalPullGrn"><i class="fas fa-dolly-flatbed"></i> Ambil GRN</button>
+                <button type="button" class="btn btn-sm btn-outline-info" data-toggle="modal" data-target="#modalPullEksp"><i class="fas fa-shipping-fast"></i> Ekspedisi</button>
+                <button type="button" class="btn btn-sm btn-outline-primary" id="btnPbFormPrint" title="Cetak Faktur Pembelian"><i class="fas fa-print"></i> Cetak</button>
             </div>
         </div>
         <div class="acc-card-body">
@@ -495,7 +499,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (r.status_posting === 'POSTED' && Number(r.total_terbayar_orig) <= 0.01) {
                     acts += '<button type="button" class="btn btn-sm btn-outline-danger btn-void-pb" data-id="' + r.id + '" data-no="' + esc(r.no_bill) + '" title="Void"><i class="fas fa-ban"></i></button>';
                 }
-                html += '<tr><td>' + esc(r.tgl_bill.split('-').reverse().join('/')) + '</td><td class="acc-code">' + esc(r.no_bill) + '</td><td>' + esc(r.no_faktur_supplier || '-') + '</td><td class="font-weight-semibold">' + esc(r.nama_pemasok) + '</td><td>' + esc(r.currency_code) + '</td><td class="acc-num font-weight-bold">' + esc(r.currency_code) + ' ' + fmtNum(r.hutang_bayar_orig) + '</td><td class="acc-num text-danger font-weight-bold">' + esc(r.currency_code) + ' ' + fmtNum(r.sisa_hutang_orig) + '</td><td class="text-center"><span class="acc-badge ' + bPost + '">' + esc(r.status_posting) + '</span></td><td class="text-center"><span class="acc-badge ' + bPay + '">' + esc(r.status_bayar) + '</span></td><td class="text-center">' + acts + '</td></tr>';
+                html += '<tr><td>' + esc(r.tgl_bill.split('-').reverse().join('/')) + '</td><td class="acc-code"><a href="javascript:void(0);" class="btn-edit-pb font-weight-bold text-primary" data-id="' + r.id + '" title="Buka Faktur">' + esc(r.no_bill) + '</a></td><td>' + esc(r.no_faktur_supplier || '-') + '</td><td class="font-weight-semibold">' + esc(r.nama_pemasok) + '</td><td>' + esc(r.currency_code) + '</td><td class="acc-num font-weight-bold">' + esc(r.currency_code) + ' ' + fmtNum(r.hutang_bayar_orig) + '</td><td class="acc-num text-danger font-weight-bold">' + esc(r.currency_code) + ' ' + fmtNum(r.sisa_hutang_orig) + '</td><td class="text-center"><span class="acc-badge ' + bPost + '">' + esc(r.status_posting) + '</span></td><td class="text-center"><span class="acc-badge ' + bPay + '">' + esc(r.status_bayar) + '</span></td><td class="text-center">' + acts + '</td></tr>';
             });
             $('#tbodyPbList').html(html);
         });
@@ -504,14 +508,24 @@ document.addEventListener('DOMContentLoaded', function() {
     function showForm(reset) {
         if (reset) {
             $('#formPb')[0].reset();
-            $('#pb_id').val('0'); $('#pb_id_grn').val(''); $('#pb_id_eksp').val('');
+            $('#pb_id').val('0'); $('#pb_id_grn').val(''); $('#pb_id_eksp').val(''); $('#pb_id_po_sup').val('');
+            $('#pbFormTitle').html('<i class="fas fa-edit text-danger mr-1"></i>Faktur Pembelian Baru');
+            $('#btnPbDraft, #btnPbPost').show();
             $('#tbodyPbLines').empty();
             addLineRow({ tipe_baris: 'BARANG' });
         }
         $('#pbListWrap').addClass('d-none'); $('#pbFormWrap').removeClass('d-none');
     }
 
-    $('#btnToggleBillMode').on('click', function() { showForm(true); });
+    $('#btnToggleBillMode, #btnPbNewInline').on('click', function() { showForm(true); });
+    $('#btnPbFormPrint').on('click', function() {
+        var id = parseInt($('#pb_id').val() || '0', 10);
+        if (id <= 0) {
+            Swal.fire('Belum Disimpan', 'Simpan faktur pembelian terlebih dahulu agar bisa dicetak.', 'info');
+            return;
+        }
+        window.open(baseUrl + 'acc_pembelian/print_bill/' + id, '_blank');
+    });
     $('#btnBackToList').on('click', function() { $('#pbFormWrap').addClass('d-none'); $('#pbListWrap').removeClass('d-none'); loadList(); });
     $('#btnAddBarangRow').on('click', function() { addLineRow({ tipe_baris: 'BARANG' }); });
     $('#btnAddBebanRow').on('click', function() { addLineRow({ tipe_baris: 'BEBAN', update_stok: 0 }); });
@@ -633,24 +647,63 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     var submitPostFlag = '0';
+    var isSubmittingPb = false;
     $('#btnPbDraft, #btnPbPost').on('click', function() { submitPostFlag = $(this).data('post'); });
 
     $('#formPb').on('submit', function(e) {
         e.preventDefault();
+        if (isSubmittingPb) return;
+        isSubmittingPb = true;
+        var $btns = $('#btnPbDraft, #btnPbPost');
+        $btns.prop('disabled', true);
         var data = $(this).serialize() + '&post_now=' + submitPostFlag;
-        $.post(baseUrl + 'acc_pembelian/ajax_save', data, function(res) {
-            if (res.status === 'success') {
-                Swal.fire('Berhasil', res.msg, 'success');
-                $('#pbFormWrap').addClass('d-none'); $('#pbListWrap').removeClass('d-none'); loadList();
-            } else Swal.fire('Gagal', res.msg, 'error');
-        }, 'json');
+        $.ajax({
+            url: baseUrl + 'acc_pembelian/ajax_save',
+            type: 'POST',
+            data: data,
+            dataType: 'json'
+        }).done(function(res) {
+            if (res && res.status === 'success') {
+                var savedId = (res.data && res.data.id) ? parseInt(res.data.id, 10) : parseInt($('#pb_id').val() || '0', 10);
+                var savedNo = (res.data && res.data.no_bill) ? res.data.no_bill : ($('#pb_no').val() || '');
+                if (savedId > 0) {
+                    $('#pb_id').val(savedId);
+                    if (savedNo) $('#pb_no').val(savedNo);
+                    $('#pbFormTitle').html('<i class="fas fa-file-invoice-dollar text-success mr-1"></i>Faktur: ' + esc(savedNo) + ' <span class="badge ' + (submitPostFlag === '1' ? 'badge-success' : 'badge-warning') + ' ml-1">' + (submitPostFlag === '1' ? 'POSTED' : 'DRAFT') + '</span>');
+                    if (submitPostFlag === '1') $('#btnPbDraft, #btnPbPost').hide();
+                }
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Berhasil Disimpan',
+                    text: res.msg,
+                    showCancelButton: true,
+                    confirmButtonText: 'Cetak Faktur Sekarang',
+                    cancelButtonText: 'Tetap di Form (Siap Cetak)',
+                    confirmButtonColor: '#1e3a5f'
+                }).then(function(r) {
+                    if ((r.isConfirmed || r.value) && savedId > 0) {
+                        window.open(baseUrl + 'acc_pembelian/print_bill/' + savedId, '_blank');
+                    }
+                });
+            } else {
+                Swal.fire('Gagal', (res && res.msg) ? res.msg : 'Gagal menyimpan faktur pembelian.', 'error');
+            }
+        }).fail(function(xhr) {
+            Swal.fire('Error Server', 'Gagal menyimpan faktur pembelian (HTTP ' + (xhr.status || 'ERR') + ').', 'error');
+        }).always(function() {
+            isSubmittingPb = false;
+            $btns.prop('disabled', false);
+        });
     });
 
     $(document).on('click', '.btn-edit-pb', function() {
         var id = $(this).data('id');
         $.getJSON(baseUrl + 'acc_pembelian/ajax_detail/' + id, function(res) {
             if (res.status !== 'success') return;
-            var b = res.data; showForm(true);
+            var b = res.data; showForm(false);
+            var isLocked = (b.status_posting === 'POSTED' || b.status_posting === 'VOID');
+            $('#pbFormTitle').html('<i class="fas fa-file-invoice-dollar text-danger mr-1"></i>Faktur: ' + esc(b.no_bill) + ' <span class="badge ' + (b.status_posting === 'POSTED' ? 'badge-success' : (b.status_posting === 'VOID' ? 'badge-danger' : 'badge-warning')) + ' ml-1">' + esc(b.status_posting) + '</span>');
+            $('#btnPbDraft, #btnPbPost').toggle(!isLocked);
             $('#pb_id').val(b.id); $('#pb_no').val(b.no_bill); $('#pb_faktur_sup').val(b.no_faktur_supplier || '');
             $('#pb_fp').val(b.no_faktur_pajak || ''); $('#pb_tgl').val(b.tgl_bill); $('#pb_jth').val(b.tgl_jatuh_tempo || '');
             $('#pb_gudang').val(b.id_gudang || ''); $('#pb_curr').val(b.currency_code); $('#pb_kurs').val(b.kurs);
@@ -705,6 +758,7 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     $('#btnPbFilter').on('click', loadList);
-    loadList();
+    // Accurate Online Flow: langsung buka form faktur pembelian baru, tombol Daftar untuk melihat list
+    showForm(true);
 });
 </script>

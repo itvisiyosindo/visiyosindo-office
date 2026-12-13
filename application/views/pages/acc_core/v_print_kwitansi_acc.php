@@ -58,7 +58,9 @@
     </div>
 
     <div class="sheet">
-        <?php if ($show_kop && file_exists(FCPATH . 'assets/img/kop_surat.png')): ?>
+        <?php if ($show_kop && file_exists(FCPATH . 'assets/img/kop_baru.jpg')): ?>
+            <img src="<?= base_url('assets/img/kop_baru.jpg') ?>" class="kop" alt="Kop Surat">
+        <?php elseif ($show_kop && file_exists(FCPATH . 'assets/img/kop_surat.png')): ?>
             <img src="<?= base_url('assets/img/kop_surat.png') ?>" class="kop" alt="Kop Surat">
         <?php elseif ($show_kop && file_exists(FCPATH . 'assets/img/kop_surat_vym.png')): ?>
             <img src="<?= base_url('assets/img/kop_surat_vym.png') ?>" class="kop" alt="Kop Surat">

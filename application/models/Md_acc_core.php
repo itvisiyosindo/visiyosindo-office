@@ -369,11 +369,17 @@ class Md_acc_core extends CI_Model
             'coa_uang_muka_penjualan'  => "INT(11) UNSIGNED NULL DEFAULT NULL",
             'coa_uang_muka_pembelian'  => "INT(11) UNSIGNED NULL DEFAULT NULL",
             'nama_penandatangan'       => "VARCHAR(120) NULL DEFAULT 'Meilina Safitri'",
+            'nama_penandatangan_non_ppn' => "VARCHAR(120) NULL DEFAULT NULL",
+            'nama_penandatangan_en'    => "VARCHAR(120) NULL DEFAULT 'Yolanda Pratiwi'",
             'jabatan_penandatangan'    => "VARCHAR(120) NULL DEFAULT 'Finance & Accounting'",
             'ttd_image_path'           => "VARCHAR(255) NULL DEFAULT NULL",
             'cap_image_path'           => "VARCHAR(255) NULL DEFAULT NULL",
             'bank_info_idr'            => "TEXT NULL",
+            'bank_info_non_ppn'        => "TEXT NULL",
             'bank_info_en'             => "TEXT NULL",
+            'catatan_faktur_ppn'       => "TEXT NULL",
+            'catatan_faktur_non_ppn'   => "TEXT NULL",
+            'catatan_faktur_en'        => "TEXT NULL",
         ]);
 
         // Seed initial data if empty
