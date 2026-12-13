@@ -36,18 +36,18 @@
     ?>
     <title><?= htmlspecialchars($docTitle . ' ' . ($inv->no_invoice ?? '')) ?> | <?= htmlspecialchars($companyName) ?></title>
     <style>
-        @page { size: A4 portrait; margin: 10mm 12mm; }
+        @page { size: A4 portrait; margin: 8mm 10mm; }
         * { box-sizing: border-box; }
         body { font-family: Arial, Helvetica, sans-serif; font-size: 11px; color: #111827; margin: 14px; background: #475569; }
-        .no-print { max-width: 820px; margin: 0 auto 12px; background: #fff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 14px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
+        .no-print { max-width: 210mm; margin: 0 auto 12px; background: #fff; border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px 14px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; }
         .no-print-group { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
         .btn { padding: 5px 10px; border-radius: 4px; border: 1px solid #cbd5e1; background: #fff; color: #1e293b; cursor: pointer; text-decoration: none; font-size: 11.5px; font-weight: 600; display: inline-block; }
         .btn.active { background: #1e3a5f; color: #fff; border-color: #1e3a5f; }
         .btn-primary { background: #1e3a5f; color: #fff; border-color: #1e3a5f; }
 
-        .sheet { max-width: 820px; min-height: 1050px; margin: 0 auto; background: #fff; padding: 18px 26px 24px; position: relative; box-shadow: 0 6px 24px rgba(0,0,0,.28); display: flex; flex-direction: column; }
+        .sheet { width: 210mm; max-width: 100%; min-height: 280mm; margin: 0 auto; background: #fff; padding: 8mm 10mm 12mm; position: relative; box-shadow: 0 6px 24px rgba(0,0,0,.28); display: flex; flex-direction: column; }
         .watermark { position: absolute; top: 44%; left: 50%; transform: translate(-50%,-50%) rotate(-25deg); font-size: 64px; font-weight: 900; opacity: 0.08; pointer-events: none; letter-spacing: 6px; z-index: 0; }
-        .kop-img { width: 100%; max-height: 112px; object-fit: contain; display: block; margin-bottom: 6px; }
+        .kop-img { width: 100%; height: auto; display: block; margin: 0 0 6px 0; }
         .inv-word { text-align: right; font-size: 20px; font-weight: 800; letter-spacing: 0.5px; color: #111827; margin: 2px 0 4px; }
 
         .top-grid { display: flex; justify-content: space-between; gap: 18px; margin-bottom: 12px; align-items: flex-start; }
@@ -92,7 +92,7 @@
         @media print {
             body { background: #fff; margin: 0; }
             .no-print { display: none !important; }
-            .sheet { box-shadow: none; padding: 0; max-width: 100%; min-height: auto; }
+            .sheet { box-shadow: none; padding: 0; width: 100%; max-width: 100%; min-height: auto; }
         }
     </style>
 </head>
