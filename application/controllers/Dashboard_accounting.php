@@ -40,6 +40,19 @@ class Dashboard_accounting extends CI_Controller
 
     public function index()
     {
+        // Accurate Online Multi-Tab Workspace Shell when accessed normally (non-embed)
+        if ($this->input->get('embed', true) !== '1' && $this->input->get('classic', true) !== '1') {
+            $openPath  = ltrim(trim((string) $this->input->get('open', true)), '/');
+            $openTitle = trim((string) $this->input->get('title', true));
+            $page_data['switch']        = $this->id_navbar();
+            $page_data['page_name']     = 'acc_core/v_workspace';
+            $page_data['page_title']    = 'Visi Accounting Workspace';
+            $page_data['ws_open_url']   = $openPath !== '' ? base_url($openPath) : '';
+            $page_data['ws_open_title'] = $openTitle;
+            $this->load->view('index', $page_data);
+            return;
+        }
+
         $page_data['switch']        = $this->id_navbar();
         $page_data['page_name']     = 'dashboard_accounting';
         $page_data['page_title']    = 'Dashboard Accounting & Tax';

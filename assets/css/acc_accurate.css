@@ -1094,3 +1094,110 @@ body.va-launcher-open {
         display: none !important;
     }
 }
+
+
+/* ============================================================================
+   ACCURATE ONLINE FORM SHELL (Green List Button + Doc Tab + Right Action Rail)
+   ============================================================================ */
+.aol-doc-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #eef1f5;
+    border-bottom: 1px solid #d5dbe3;
+    padding: 5px 10px 0 8px;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.aol-doc-bar-left {
+    display: flex;
+    align-items: flex-end;
+    gap: 6px;
+}
+.aol-green-list-btn {
+    width: 34px;
+    height: 32px;
+    border: none;
+    border-radius: 4px 4px 0 0;
+    background: #68b828;
+    color: #fff !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 14px;
+    cursor: pointer;
+    box-shadow: 0 -1px 3px rgba(0, 0, 0, .08);
+    transition: background .12s;
+}
+.aol-green-list-btn:hover { background: #589f20; }
+.aol-doc-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    background: #fff;
+    border: 1px solid #d5dbe3;
+    border-bottom: 1px solid #fff;
+    margin-bottom: -1px;
+    border-radius: 4px 4px 0 0;
+    padding: 6px 14px;
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #1f2937;
+}
+.aol-form-shell {
+    display: flex;
+    align-items: stretch;
+    background: #fff;
+}
+.aol-form-main {
+    flex: 1;
+    min-width: 0;
+    padding: 16px 18px;
+}
+.aol-action-rail {
+    width: 78px;
+    flex-shrink: 0;
+    background: #f8fafc;
+    border-left: 1px solid #e2e8f0;
+    padding: 12px 8px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.aol-rail-btn {
+    width: 100%;
+    height: 44px;
+    border-radius: 5px;
+    border: 1px solid #cbd5e1;
+    background: #f1f5f9;
+    color: #334155;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    font-size: 16px;
+    cursor: pointer;
+    transition: all .14s;
+    position: relative;
+}
+.aol-rail-btn:hover { filter: brightness(0.95); }
+.aol-rail-save { background: #e2e8f0; border-color: #94a3b8; color: #1e293b; }
+.aol-rail-save:hover { background: #1e3a5f; border-color: #1e3a5f; color: #fff; }
+.aol-rail-print { background: #bae6fd; border-color: #38bdf8; color: #0369a1; }
+.aol-rail-more { background: #bbf7d0; border-color: #4ade80; color: #15803d; }
+.aol-rail-new { background: #dbeafe; border-color: #60a5fa; color: #1d4ed8; }
+.aol-rail-danger { background: #fecaca; border-color: #f87171; color: #b91c1c; }
+.aol-rail-cap {
+    font-size: 9.5px;
+    font-weight: 600;
+    text-align: center;
+    color: #64748b;
+    margin-top: -5px;
+    line-height: 1.1;
+}
+@media (max-width: 768px) {
+    .aol-form-shell { flex-direction: column; }
+    .aol-action-rail { width: 100%; flex-direction: row; border-left: none; border-top: 1px solid #e2e8f0; overflow-x: auto; }
+    .aol-rail-btn { min-width: 58px; height: 38px; }
+    .aol-rail-cap { display: none; }
+}

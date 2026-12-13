@@ -53,22 +53,21 @@
         </div>
     </div>
 
-    <!-- FORM MODE -->
-    <div class="acc-card d-none" id="pbFormWrap">
-        <div class="acc-card-header">
-            <div class="d-flex align-items-center" style="gap:8px;">
-                <button type="button" class="btn btn-sm btn-success" id="btnBackToList" title="Lihat Daftar Faktur Pembelian"><i class="fas fa-list"></i> Daftar</button>
-                <span id="pbFormTitle" class="font-weight-bold"><i class="fas fa-edit text-danger mr-1"></i>Faktur Pembelian Baru</span>
+    <!-- FORM MODE (Accurate Online Style) -->
+    <div class="acc-card d-none" id="pbFormWrap" style="overflow:visible;">
+        <div class="aol-doc-bar">
+            <div class="aol-doc-bar-left">
+                <button type="button" class="aol-green-list-btn" id="btnBackToList" title="Daftar Faktur Pembelian"><i class="fas fa-bars"></i></button>
+                <div class="aol-doc-tab" id="pbFormTitle"><i class="fas fa-file-invoice-dollar text-danger"></i> Data Baru</div>
             </div>
-            <div class="d-flex flex-wrap align-items-center" style="gap:6px;">
-                <button type="button" class="btn btn-sm btn-outline-secondary" id="btnPbNewInline" title="Buat Faktur Pembelian Baru"><i class="fas fa-plus"></i> Baru</button>
-                <button type="button" class="btn btn-sm btn-outline-success" data-toggle="modal" data-target="#modalPullPoSup"><i class="fas fa-file-signature"></i> Ambil PO</button>
-                <button type="button" class="btn btn-sm btn-outline-primary" data-toggle="modal" data-target="#modalPullGrn"><i class="fas fa-dolly-flatbed"></i> Ambil GRN</button>
-                <button type="button" class="btn btn-sm btn-outline-info" data-toggle="modal" data-target="#modalPullEksp"><i class="fas fa-shipping-fast"></i> Ekspedisi</button>
-                <button type="button" class="btn btn-sm btn-outline-primary" id="btnPbFormPrint" title="Cetak Faktur Pembelian"><i class="fas fa-print"></i> Cetak</button>
+            <div class="d-flex flex-wrap align-items-center pb-1" style="gap:6px;">
+                <button type="button" class="btn btn-xs btn-outline-success" data-toggle="modal" data-target="#modalPullPoSup"><i class="fas fa-file-signature mr-1"></i>Ambil PO</button>
+                <button type="button" class="btn btn-xs btn-outline-primary" data-toggle="modal" data-target="#modalPullGrn"><i class="fas fa-dolly-flatbed mr-1"></i>Ambil GRN</button>
+                <button type="button" class="btn btn-xs btn-outline-info" data-toggle="modal" data-target="#modalPullEksp"><i class="fas fa-shipping-fast mr-1"></i>Ekspedisi</button>
             </div>
         </div>
-        <div class="acc-card-body">
+        <div class="aol-form-shell">
+        <div class="aol-form-main">
             <form id="formPb">
                 <input type="hidden" name="id" id="pb_id" value="0">
                 <input type="hidden" name="id_penerimaan_barang" id="pb_id_grn" value="">
@@ -261,6 +260,17 @@
                     <button type="submit" class="btn-acc-primary" data-post="1" id="btnPbPost"><i class="fas fa-check-double"></i> Simpan &amp; Posting Jurnal</button>
                 </div>
             </form>
+        </div>
+        <div class="aol-action-rail">
+            <button type="button" class="aol-rail-btn aol-rail-save" onclick="document.getElementById('btnPbPost').click();" title="Simpan &amp; Posting Faktur Pembelian"><i class="fas fa-save"></i></button>
+            <div class="aol-rail-cap">Simpan</div>
+
+            <button type="button" class="aol-rail-btn aol-rail-print" id="btnPbFormPrint" title="Cetak Faktur Pembelian"><i class="fas fa-file-alt"></i></button>
+            <div class="aol-rail-cap">Cetak</div>
+
+            <button type="button" class="aol-rail-btn aol-rail-new" id="btnPbNewInline" title="Buat Faktur Baru"><i class="fas fa-plus"></i></button>
+            <div class="aol-rail-cap">Baru</div>
+        </div>
         </div>
     </div>
 </div>

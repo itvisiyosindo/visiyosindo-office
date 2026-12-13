@@ -101,40 +101,22 @@
             <input type="hidden" name="id_faktur_induk" id="inv_id_induk" value="0">
             <input type="hidden" name="post_now" id="inv_post_now" value="1">
 
-            <div class="acc-card">
-                <div class="acc-card-header">
-                    <div class="d-flex align-items-center" style="gap:8px;">
-                        <button type="button" class="btn btn-sm btn-success" id="btnInvOpenList" title="Lihat Daftar Faktur Penjualan"><i class="fas fa-list"></i> Daftar</button>
-                        <h6 class="acc-card-title mb-0" id="invFormTitle"><i class="fas fa-file-invoice text-danger"></i> Faktur Penjualan Baru</h6>
+            <div class="acc-card" style="overflow:visible;">
+                <!-- Accurate Online Top Document Bar (Green List Button + Doc Tab) -->
+                <div class="aol-doc-bar">
+                    <div class="aol-doc-bar-left">
+                        <button type="button" class="aol-green-list-btn" id="btnInvOpenList" title="Daftar Faktur Penjualan"><i class="fas fa-bars"></i></button>
+                        <div class="aol-doc-tab" id="invFormTitle"><i class="fas fa-file-invoice text-danger"></i> Data Baru</div>
                     </div>
-                    <div class="d-flex flex-wrap align-items-center" style="gap:6px;">
-                        <button type="button" class="btn-acc-outline btn-sm" id="btnNewInvInline" title="Buat Faktur Baru"><i class="fas fa-plus"></i> Baru</button>
-                        <button type="button" class="btn-acc-outline btn-sm" id="btnPullPoModal"><i class="fas fa-file-signature text-primary"></i> Ambil PO</button>
-                        <button type="button" class="btn-acc-outline btn-sm" id="btnPullSjModal"><i class="fas fa-truck text-success"></i> Ambil SJ</button>
-                        <div class="btn-group btn-group-sm" id="invFormPrintGroup">
-                            <button type="button" class="btn btn-outline-primary dropdown-toggle" data-toggle="dropdown" id="btnInvFormPrint" title="Cetak Faktur"><i class="fas fa-print"></i> Cetak</button>
-                            <div class="dropdown-menu dropdown-menu-right" style="font-size:12px;">
-                                <h6 class="dropdown-header py-1">Desain Cetakan (Accurate Style)</h6>
-                                <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="ppn_ttd_cap"><i class="fas fa-print text-primary mr-1"></i> Faktur Penjualan (PPN) (TTD + Cap)</a>
-                                <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="ppn_ttd"><i class="fas fa-print text-info mr-1"></i> Faktur Penjualan (PPN) (TTD)</a>
-                                <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="english_ttd_cap"><i class="fas fa-print text-primary mr-1"></i> Faktur Penjualan (english) (TTD + Cap)</a>
-                                <div class="dropdown-divider"></div>
-                                <h6 class="dropdown-header py-1">Desain Cetak Lainnya</h6>
-                                <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="non_ppn_ttd_cap"><i class="fas fa-file-invoice text-success mr-1"></i> Faktur Penjualan Non PPN (TTD + Cap)</a>
-                                <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="non_ppn_ttd"><i class="fas fa-file-invoice text-secondary mr-1"></i> Faktur Penjualan Non PPN (TTD)</a>
-                                <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="ppn_polos"><i class="far fa-file-alt text-muted mr-1"></i> Faktur Penjualan (PPN) (Polos)</a>
-                                <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="english_ttd"><i class="fas fa-globe text-info mr-1"></i> Faktur Penjualan (english) (TTD)</a>
-                                <div class="dropdown-divider"></div>
-                                <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="__batch__"><i class="fas fa-barcode text-dark mr-1"></i> Faktur + Batch &amp; Exp Date</a>
-                                <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="__kwitansi__"><i class="fas fa-receipt text-success mr-1"></i> Cetak Kwitansi (Receipt)</a>
-                            </div>
-                        </div>
-                        <button type="button" class="btn-acc-outline btn-sm" id="btnSaveInvDraft"><i class="fas fa-save"></i> Simpan Draft</button>
-                        <button type="button" class="btn-acc-primary btn-sm" id="btnSaveInvPost"><i class="fas fa-check"></i> Simpan &amp; Posting</button>
+                    <div class="d-flex flex-wrap align-items-center pb-1" style="gap:6px;">
+                        <button type="button" class="btn btn-xs btn-outline-primary" id="btnPullPoModal"><i class="fas fa-file-signature mr-1"></i>Ambil PO</button>
+                        <button type="button" class="btn btn-xs btn-outline-success" id="btnPullSjModal"><i class="fas fa-truck mr-1"></i>Ambil SJ</button>
+                        <button type="button" class="btn btn-xs btn-outline-secondary" id="btnSaveInvDraft"><i class="fas fa-save mr-1"></i>Simpan Draft</button>
                     </div>
                 </div>
 
-                <div class="acc-card-body">
+                <div class="aol-form-shell">
+                <div class="aol-form-main">
                     <div class="row">
                         <div class="col-md-4 mb-2">
                             <label class="acc-form-label">Pelanggan (Customer) <span class="text-danger">*</span> <a href="javascript:void(0)" id="btnEditCustTax" class="float-right" style="font-size:11px;">[Edit NPWP/Pajak]</a></label>
@@ -326,6 +308,36 @@
                             </div>
                         </div>
                     </div>
+                </div>
+
+                <!-- Accurate Online Right Vertical Action Rail -->
+                <div class="aol-action-rail">
+                    <button type="button" class="aol-rail-btn aol-rail-save" id="btnSaveInvPost" title="Simpan &amp; Posting Faktur"><i class="fas fa-save"></i></button>
+                    <div class="aol-rail-cap">Simpan</div>
+
+                    <div class="btn-group dropleft" id="invFormPrintGroup" style="width:100%;">
+                        <button type="button" class="aol-rail-btn aol-rail-print dropdown-toggle" data-toggle="dropdown" id="btnInvFormPrint" title="Cetak Faktur"><i class="fas fa-file-alt"></i></button>
+                        <div class="dropdown-menu" style="font-size:12px;min-width:255px;">
+                            <h6 class="dropdown-header py-1">Desain Cetakan (Accurate Style)</h6>
+                            <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="ppn_ttd_cap"><i class="fas fa-print text-primary mr-1"></i> Faktur Penjualan (PPN) (TTD + Cap)</a>
+                            <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="ppn_ttd"><i class="fas fa-print text-info mr-1"></i> Faktur Penjualan (PPN) (TTD)</a>
+                            <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="english_ttd_cap"><i class="fas fa-print text-primary mr-1"></i> Faktur Penjualan (english) (TTD + Cap)</a>
+                            <div class="dropdown-divider"></div>
+                            <h6 class="dropdown-header py-1">Desain Cetak Lainnya</h6>
+                            <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="non_ppn_ttd_cap"><i class="fas fa-file-invoice text-success mr-1"></i> Faktur Penjualan Non PPN (TTD + Cap)</a>
+                            <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="non_ppn_ttd"><i class="fas fa-file-invoice text-secondary mr-1"></i> Faktur Penjualan Non PPN (TTD)</a>
+                            <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="ppn_polos"><i class="far fa-file-alt text-muted mr-1"></i> Faktur Penjualan (PPN) (Polos)</a>
+                            <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="english_ttd"><i class="fas fa-globe text-info mr-1"></i> Faktur Penjualan (english) (TTD)</a>
+                            <div class="dropdown-divider"></div>
+                            <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="__batch__"><i class="fas fa-barcode text-dark mr-1"></i> Faktur + Batch &amp; Exp Date</a>
+                            <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="__kwitansi__"><i class="fas fa-receipt text-success mr-1"></i> Cetak Kwitansi (Receipt)</a>
+                        </div>
+                    </div>
+                    <div class="aol-rail-cap">Cetak</div>
+
+                    <button type="button" class="aol-rail-btn aol-rail-new" id="btnNewInvInline" title="Buat Faktur Baru"><i class="fas fa-plus"></i></button>
+                    <div class="aol-rail-cap">Baru</div>
+                </div>
                 </div>
             </div>
         </form>

@@ -295,6 +295,33 @@
 				ev.preventDefault();
 				return;
 			}
+			// Never intercept Logout or modified clicks (Ctrl/Shift/Meta)
+			if (ev.ctrlKey || ev.metaKey || ev.shiftKey || /auth\/logout/i.test(rawHref)) {
+				return;
+			}
+
+			var label = (a.textContent || '').trim().replace(/\s+/g, ' ');
+
+			// If inside Accurate Multi-Tab Workspace -> open as tab with ZERO page refresh!
+			if (window.AccWorkspace && typeof window.AccWorkspace.openTab === 'function') {
+				ev.preventDefault();
+				window.AccWorkspace.openTab(rawHref, label || 'Visi Accounting');
+				return;
+			}
+
+			// If on a standalone accounting page, open inside Workspace shell seamlessly
+			if (/\/(acc_[a-z0-9_]+|dashboard_accounting)/i.test(rawHref)) {
+				try {
+					var base = new URL('<?= base_url() ?>');
+					var target = new URL(rawHref, base);
+					var rel = (target.pathname.replace(base.pathname, '') + (target.search || '')).replace(/^\/+/, '');
+					if (rel && rel.toLowerCase() !== 'dashboard_accounting') {
+						ev.preventDefault();
+						window.location.href = '<?= base_url('dashboard_accounting') ?>?open=' + encodeURIComponent(rel) + '&title=' + encodeURIComponent(label || 'Modul');
+						return;
+					}
+				} catch (e) {}
+			}
 
 			// Optimistically update active highlight right away for instant feedback
 			aside.querySelectorAll('li.nav-active:not(.nav-parent)').forEach(function(li) {
