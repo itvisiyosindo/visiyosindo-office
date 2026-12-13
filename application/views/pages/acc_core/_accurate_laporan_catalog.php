@@ -66,8 +66,8 @@ $kategoriJson   = json_encode(array_map(function ($kt) {
 .aol-tb-btn:hover { background: #e2e8f0; color: #0f172a; }
 .aol-tb-btn-primary { background: #1e3a5f; border-color: #1e3a5f; color: #fff; }
 .aol-tb-btn-primary:hover { background: #152c4a; color: #fff; }
-.aol-paper-stage { padding: 20px; overflow: auto; max-height: 760px; display: flex; justify-content: center; background: #94a3b8; }
-.aol-paper { background: #fff; width: 100%; max-width: 960px; min-height: 600px; padding: 34px 40px 26px; box-shadow: 0 6px 24px rgba(15, 23, 42, .25); color: #111827; font-family: Arial, Helvetica, sans-serif; transform-origin: top center; transition: transform .15s; }
+.aol-paper-stage { padding: 20px; overflow: auto; max-height: 78vh; display: flex; justify-content: center; align-items: flex-start; background: #94a3b8; }
+.aol-paper { background: #fff; width: 100%; max-width: 960px; min-height: 600px; height: auto; flex-shrink: 0; padding: 34px 40px 26px; box-shadow: 0 6px 24px rgba(15, 23, 42, .25); color: #111827; font-family: Arial, Helvetica, sans-serif; transform-origin: top center; transition: transform .15s; }
 .aol-paper-head { text-align: center; margin-bottom: 16px; }
 .aol-paper-company { font-size: 13px; font-weight: 600; color: #334155; letter-spacing: .3px; }
 .aol-paper-title { font-size: 20px; font-weight: 700; color: #991b1b; margin: 3px 0; }
@@ -520,7 +520,7 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#viewClassicTabs').hide();
         $('#viewAccuratePreview').show();
         currentZoom = 1.0;
-        $('#aolPaper').css('transform', 'scale(1)');
+        $('#aolPaper').css({ transform: 'scale(1)', 'max-width': '960px' });
     }
 
     function buildQueryString() {
