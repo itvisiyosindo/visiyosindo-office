@@ -620,16 +620,16 @@ document.addEventListener('DOMContentLoaded', function() {
                 var printMenu = '<div class="btn-group btn-group-sm">' +
                     '<button type="button" class="btn btn-outline-secondary dropdown-toggle" data-toggle="dropdown" title="Pilih Desain Cetak"><i class="fas fa-print"></i></button>' +
                     '<div class="dropdown-menu dropdown-menu-right" style="font-size:12px;">' +
-                        '<h6 class="dropdown-header py-1">Desain PPN (Indonesia)</h6>' +
-                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=ppn_ttd_cap"><i class="fas fa-stamp text-primary mr-1"></i> PPN — TTD + Cap</a>' +
-                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=ppn_ttd"><i class="fas fa-signature text-info mr-1"></i> PPN — TTD Saja</a>' +
-                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=ppn_polos"><i class="far fa-file-alt text-muted mr-1"></i> PPN — Polos (TTD Basah)</a>' +
+                        '<h6 class="dropdown-header py-1">Desain Cetakan (Accurate Style)</h6>' +
+                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=ppn_ttd_cap"><i class="fas fa-print text-primary mr-1"></i> Faktur Penjualan (PPN) (TTD + Cap)</a>' +
+                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=ppn_ttd"><i class="fas fa-print text-info mr-1"></i> Faktur Penjualan (PPN) (TTD)</a>' +
+                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=english_ttd_cap"><i class="fas fa-print text-primary mr-1"></i> Faktur Penjualan (english) (TTD + Cap)</a>' +
                         '<div class="dropdown-divider"></div>' +
-                        '<h6 class="dropdown-header py-1">Non-PPN &amp; English</h6>' +
-                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=non_ppn_ttd_cap"><i class="fas fa-file-invoice text-success mr-1"></i> Non-PPN — TTD + Cap</a>' +
-                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=non_ppn_ttd"><i class="fas fa-file-invoice text-secondary mr-1"></i> Non-PPN — TTD Saja</a>' +
-                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=english_ttd_cap"><i class="fas fa-globe text-primary mr-1"></i> English Invoice (TTD + Cap)</a>' +
-                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=english_ttd"><i class="fas fa-globe text-info mr-1"></i> English Invoice (TTD Saja)</a>' +
+                        '<h6 class="dropdown-header py-1">Desain Cetak Lainnya</h6>' +
+                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=non_ppn_ttd_cap"><i class="fas fa-file-invoice text-success mr-1"></i> Faktur Penjualan Non PPN (TTD + Cap)</a>' +
+                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=non_ppn_ttd"><i class="fas fa-file-invoice text-secondary mr-1"></i> Faktur Penjualan Non PPN (TTD)</a>' +
+                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=ppn_polos"><i class="far fa-file-alt text-muted mr-1"></i> Faktur Penjualan (PPN) (Polos)</a>' +
+                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=english_ttd"><i class="fas fa-globe text-info mr-1"></i> Faktur Penjualan (english) (TTD)</a>' +
                         '<div class="dropdown-divider"></div>' +
                         '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=' + encodeURIComponent(r.default_print_template || 'ppn_ttd_cap') + '&batch=1"><i class="fas fa-barcode text-dark mr-1"></i> Faktur + Batch &amp; Exp Date</a>' +
                         '<a class="dropdown-item" target="_blank" href="' + baseUrl + 'acc_penjualan/print_kwitansi/' + r.id_invoice + '"><i class="fas fa-receipt text-success mr-1"></i> Cetak Kwitansi (Receipt)</a>' +

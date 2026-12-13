@@ -154,6 +154,9 @@
 	}
 </style>
 
+<?php include __DIR__ . '/acc_core/_accurate_dashboard_widgets.php'; ?>
+
+<div id="viewClassicAccDash" style="display:none;">
 <div class="row">
 	<!-- 1. Executive Top Banner Overview -->
 	<div class="col-12">
@@ -587,5 +590,6 @@
 			</div>
 		</div>
 	</div>
+</div>
 </div>
 
