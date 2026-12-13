@@ -1,53 +1,160 @@
+<?php
+$companyName = !empty($pengaturan->nama_perusahaan) ? (string) $pengaturan->nama_perusahaan : 'PT. Visi Yosindo Medika';
+$typeKey     = strtolower((string) ($type ?? 'laba_rugi'));
+$isLandscape = in_array($typeKey, ['neraca_skontro', 'nilai_persediaan'], true);
+
+$fmtDateIndo = function ($ymd) {
+    if (!$ymd) return '-';
+    $ts = strtotime((string) $ymd);
+    if (!$ts) return (string) $ymd;
+    $bln = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agu', 9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des'];
+    return date('d', $ts) . ' ' . $bln[(int) date('n', $ts)] . ' ' . date('Y', $ts);
+};
+$blnFull = [1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus', 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember'];
+$printedAt = date('d') . ' ' . $blnFull[(int) date('n')] . ' ' . date('Y') . ' - ' . date('H:i');
+
+$titleMap = [
+    'laba_rugi'        => 'Laba/Rugi (Standar)',
+    'neraca_skontro'   => 'Neraca (Induk Skontro)',
+    'neraca'           => 'Neraca (Balance Sheet)',
+    'arus_kas'         => 'Laporan Arus Kas',
+    'ekuitas'          => 'Laporan Perubahan Ekuitas',
+    'grafik_penjualan' => 'Grafik Penjualan Bulanan',
+    'nilai_persediaan' => 'Nilai Persediaan',
+];
+$reportTitle = $titleMap[$typeKey] ?? ('Laporan ' . ucwords(str_replace('_', ' ', $typeKey)));
+?>
 <!DOCTYPE html>
 <html lang="id">
 <head>
     <meta charset="utf-8">
-    <title>Cetak Laporan Keuangan - PT. Visi Yosindo Medika</title>
+    <title><?= htmlspecialchars($reportTitle) ?> - <?= htmlspecialchars($companyName) ?></title>
     <style>
-        body { font-family: Arial, Helvetica, sans-serif; font-size: 12px; color: #1e293b; margin: 24px; }
-        .kop { border-bottom: 3px solid #c62828; padding-bottom: 10px; margin-bottom: 18px; display: flex; justify-content: space-between; align-items: flex-end; }
-        .kop h2 { margin: 0; font-size: 18px; color: #0f172a; }
-        .kop p { margin: 2px 0 0; font-size: 11px; color: #475569; }
-        table { width: 100%; border-collapse: collapse; margin-top: 10px; }
-        th, td { border: 1px solid #cbd5e1; padding: 6px 8px; }
-        th { background: #f1f5f9; text-align: left; font-size: 11px; text-transform: uppercase; }
-        .num { text-align: right; font-variant-numeric: tabular-nums; }
-        .sec { background: #f8fafc; font-weight: bold; }
-        .tot { background: #eff6ff; font-weight: bold; }
-        @media print { .no-print { display: none; } body { margin: 8mm; } }
+        @page {
+            size: A4 <?= $isLandscape ? 'landscape' : 'portrait' ?>;
+            margin: <?= $isLandscape ? '10mm 10mm 12mm 10mm' : '12mm 12mm 14mm 12mm' ?>;
+        }
+        * { box-sizing: border-box; }
+        body {
+            font-family: Arial, Helvetica, sans-serif;
+            font-size: 11px;
+            color: #111827;
+            background: #fff;
+            margin: 0;
+            padding: 18px 24px;
+            -webkit-print-color-adjust: exact;
+            print-color-adjust: exact;
+        }
+        .no-print {
+            margin-bottom: 14px;
+            padding-bottom: 10px;
+            border-bottom: 1px dashed #cbd5e1;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+        .btn-print {
+            padding: 7px 14px;
+            background: #1e3a5f;
+            color: #fff;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        .btn-close-win {
+            padding: 7px 12px;
+            background: #f1f5f9;
+            color: #334155;
+            border: 1px solid #cbd5e1;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+
+        /* Accurate-style Centered Header */
+        .aol-head { text-align: center; margin-bottom: 6px; }
+        .aol-company { font-size: 13px; color: #334155; letter-spacing: 0.4px; }
+        .aol-title { font-size: 19px; font-weight: 700; color: #111827; margin: 3px 0; }
+        .aol-period { font-size: 11.5px; color: #1f2937; }
+        .aol-meta { text-align: right; font-size: 10px; font-style: italic; color: #334155; margin: 8px 0 10px; }
+
+        /* Accurate-style Borderless Financial Table (Laba/Rugi & Neraca Skontro) */
+        .fin-table { width: 100%; border-collapse: collapse; font-size: 10.5px; }
+        .fin-table th {
+            border-bottom: 1.5px solid #1e293b;
+            padding: 4px 2px 5px;
+            text-align: left;
+            font-weight: 700;
+            color: #1e3a5f;
+            background: transparent;
+        }
+        .fin-table th.num, .fin-table td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .fin-table td { padding: 2.5px 2px; vertical-align: top; border: none; }
+        .fin-cat td { font-weight: 700; padding-top: 8px; text-transform: uppercase; color: #111827; font-size: 10px; }
+        .fin-grp td { font-weight: 700; padding-top: 6px; color: #111827; }
+        .fin-sub td { font-weight: 700; color: #111827; padding-top: 3px; }
+        .fin-sub td.num { border-top: 1px solid #111827; }
+        .fin-sub-full td { font-weight: 700; border-top: 1px solid #111827; padding-top: 4px; padding-bottom: 5px; color: #111827; }
+        .fin-grand td {
+            font-weight: 700;
+            border-top: 1.2px solid #111827;
+            border-bottom: 3px double #111827;
+            padding: 5px 2px;
+            color: #111827;
+        }
+
+        /* Skontro 2-column horizontal layout */
+        .skontro-wrap { display: flex; gap: 22px; align-items: flex-start; width: 100%; }
+        .skontro-col { flex: 1 1 50%; min-width: 0; }
+
+        /* Grid Table (Nilai Persediaan, Arus Kas, Ekuitas, Neraca Klasik) */
+        .grid-table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 10px; }
+        .grid-table th, .grid-table td { border: 1px solid #64748b; padding: 4px 6px; }
+        .grid-table th { background: #f8fafc; text-align: center; font-weight: 700; color: #0f172a; }
+        .grid-table td.num, .grid-table th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+        .grid-table tr.sec td { background: #f8fafc; font-weight: 700; }
+        .grid-table tr.tot td { background: #f1f5f9; font-weight: 700; }
+
+        .aol-footer {
+            margin-top: 22px;
+            border-top: 1px solid #334155;
+            padding-top: 5px;
+            display: flex;
+            justify-content: space-between;
+            font-size: 9.5px;
+            color: #475569;
+        }
+        @media print {
+            .no-print { display: none !important; }
+            body { padding: 0; }
+            tr { page-break-inside: avoid; }
+        }
     </style>
 </head>
 <body>
-    <div class="no-print" style="margin-bottom:14px;">
-        <button onclick="window.print()" style="padding:7px 14px;background:#c62828;color:#fff;border:none;border-radius:4px;cursor:pointer;">Cetak / Simpan PDF</button>
+    <div class="no-print">
+        <button class="btn-print" onclick="window.print()">Cetak / Simpan PDF</button>
+        <button class="btn-close-win" onclick="window.close()">Tutup</button>
+        <span style="font-size:11.5px;color:#64748b;">Tips: Di dialog Print, pastikan orientasi <strong><?= $isLandscape ? 'Landscape' : 'Portrait' ?></strong> &amp; ukuran kertas <strong>A4</strong>.</span>
     </div>
 
-    <div class="kop">
-        <div>
-            <h2><?= htmlspecialchars((string) ($pengaturan->nama_perusahaan ?? 'PT. Visi Yosindo Medika')) ?></h2>
-            <p><?= htmlspecialchars((string) ($pengaturan->alamat_pajak ?? 'Distributor Alat Kesehatan')) ?><?= !empty($pengaturan->npwp_16) ? ' &bull; NPWP: ' . htmlspecialchars((string) $pengaturan->npwp_16) : '' ?></p>
-        </div>
-        <div style="text-align:right;">
-            <strong>LAPORAN <?= strtoupper(str_replace('_', ' ', (string) ($type ?? ''))) ?></strong><br>
-            <small>Periode: <?= $type === 'neraca' ? ('Per ' . htmlspecialchars((string) ($tgl_sampai ?? ''))) : (htmlspecialchars((string) ($tgl_dari ?? '')) . ' s/d ' . htmlspecialchars((string) ($tgl_sampai ?? ''))) ?></small>
+    <div class="aol-head">
+        <div class="aol-company"><?= htmlspecialchars($companyName) ?></div>
+        <div class="aol-title"><?= htmlspecialchars($reportTitle) ?></div>
+        <div class="aol-period">
+            <?php if (in_array($typeKey, ['neraca', 'neraca_skontro'], true)): ?>
+                Per Tgl. <?= htmlspecialchars($fmtDateIndo($report['as_of'] ?? $tgl_sampai)) ?>
+            <?php elseif ($typeKey === 'ekuitas'): ?>
+                Tahun <?= (int) ($report['tahun'] ?? $tahun) ?>
+            <?php else: ?>
+                Dari <?= htmlspecialchars($fmtDateIndo($tgl_dari ?? '')) ?> s/d <?= htmlspecialchars($fmtDateIndo($tgl_sampai ?? '')) ?>
+            <?php endif; ?>
         </div>
     </div>
 
-    <?php if ($type === 'neraca'): ?>
-        <table>
-            <thead><tr><th style="width:110px;">Kode</th><th>Akun Perkiraan</th><th class="num" style="width:190px;">Saldo (IDR)</th></tr></thead>
-            <tbody>
-                <?php foreach (['aset_lancar' => 'ASET LANCAR', 'aset_tidak_lancar' => 'ASET TIDAK LANCAR', 'liabilitas_pendek' => 'LIABILITAS JANGKA PENDEK', 'liabilitas_panjang' => 'LIABILITAS JANGKA PANJANG', 'ekuitas' => 'EKUITAS'] as $k => $lbl): ?>
-                    <tr class="sec"><td colspan="3"><?= $lbl ?></td></tr>
-                    <?php foreach ($report['sections'][$k] as $it): ?>
-                        <tr><td><?= htmlspecialchars((string) ($it['kode_akun'] ?? '-')) ?></td><td><?= htmlspecialchars((string) ($it['nama_akun'] ?? '-')) ?></td><td class="num"><?= number_format((float) $it['nilai'], 2, ',', '.') ?></td></tr>
-                    <?php endforeach; ?>
-                <?php endforeach; ?>
-                <tr class="tot"><td colspan="2">TOTAL ASET</td><td class="num">Rp <?= number_format((float) $report['total_aset'], 2, ',', '.') ?></td></tr>
-                <tr class="tot"><td colspan="2">TOTAL LIABILITAS + EKUITAS</td><td class="num">Rp <?= number_format((float) $report['total_liabilitas_ekuitas'], 2, ',', '.') ?></td></tr>
-            </tbody>
-        </table>
-    <?php elseif ($type === 'neraca_skontro'): ?>
+    <?php if ($typeKey === 'neraca_skontro'): ?>
         <?php
             $g = $report['groups'] ?? [];
             $t = $report['totals'] ?? [];
@@ -56,101 +163,135 @@
             $showParent = !isset($opt['show_parent']) || !empty($opt['show_parent']);
             $showChild = !isset($opt['show_child']) || !empty($opt['show_child']);
             $showParentBal = !isset($opt['show_parent_balance']) || !empty($opt['show_parent_balance']);
-            $renderSkGrp = function ($grpTitle, $parentTitle, $rows, $totLbl, $totVal) use ($onlyTotal, $showParent, $showChild, $showParentBal) {
-                $h = '<tr class="sec"><td colspan="2">' . htmlspecialchars($grpTitle) . '</td></tr>';
+            $renderSkGrp = function ($grpTitle, $parentTitle, $rows, $totLbl, $totVal, $indent = 12) use ($onlyTotal, $showParent, $showChild, $showParentBal) {
+                $h = '<tr class="fin-grp"><td colspan="2" style="padding-left:' . $indent . 'px;">' . htmlspecialchars($grpTitle) . '</td></tr>';
                 if (!$onlyTotal) {
                     if ($showParent && $parentTitle !== '') {
-                        $h .= '<tr><td style="padding-left:14px;font-weight:bold;">' . htmlspecialchars($parentTitle) . '</td><td class="num" style="font-weight:bold;">' . ($showParentBal ? number_format((float) $totVal, 2, ',', '.') : '') . '</td></tr>';
+                        $h .= '<tr class="fin-grp"><td style="padding-left:' . ($indent + 10) . 'px;padding-top:2px;">' . htmlspecialchars($parentTitle) . '</td><td class="num" style="padding-top:2px;">' . ($showParentBal ? number_format((float) $totVal, 2, ',', '.') : '') . '</td></tr>';
                     }
                     if ($showChild) {
                         foreach (($rows ?? []) as $it) {
-                            $h .= '<tr><td style="padding-left:24px;">' . htmlspecialchars((string) ($it['nama_akun'] ?? '-')) . '</td><td class="num">' . number_format((float) $it['nilai'], 2, ',', '.') . '</td></tr>';
+                            $h .= '<tr><td style="padding-left:' . ($indent + 20) . 'px;">' . htmlspecialchars((string) ($it['nama_akun'] ?? '-')) . '</td><td class="num">' . number_format((float) $it['nilai'], 2, ',', '.') . '</td></tr>';
                         }
                     }
                 }
-                $h .= '<tr class="sec"><td style="padding-left:10px;">' . htmlspecialchars($totLbl) . '</td><td class="num">' . number_format((float) $totVal, 2, ',', '.') . '</td></tr>';
+                $h .= '<tr class="fin-sub"><td style="padding-left:' . $indent . 'px;">' . htmlspecialchars($totLbl) . '</td><td class="num">' . number_format((float) $totVal, 2, ',', '.') . '</td></tr>';
                 return $h;
             };
         ?>
-        <div style="text-align:right;font-size:11px;color:#475569;margin-bottom:8px;">Per Tgl. <?= htmlspecialchars((string) ($report['as_of'] ?? $tgl_sampai)) ?> &bull; Mata Uang: Indonesian Rupiah</div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;align-items:start;">
-            <table style="font-size:10.5px;margin-top:0;">
-                <thead><tr><th>Deskripsi (ASET)</th><th class="num" style="width:130px;">Nilai (IDR)</th></tr></thead>
-                <tbody>
-                    <tr class="sec"><td colspan="2">ASET LANCAR</td></tr>
-                    <?= $renderSkGrp('Kas dan Setara Kas', 'Kas & Bank', $g['kas_bank'] ?? [], 'Jumlah Kas dan Setara Kas', $t['kas_bank'] ?? 0) ?>
-                    <?= $renderSkGrp('Piutang Usaha', 'Piutang Usaha', $g['piutang'] ?? [], 'Jumlah Piutang Usaha', $t['piutang'] ?? 0) ?>
-                    <?= $renderSkGrp('Persediaan', 'Persediaan', $g['persediaan'] ?? [], 'Jumlah Persediaan', $t['persediaan'] ?? 0) ?>
-                    <?= $renderSkGrp('Aset Lancar Lainnya', 'Aset Lancar Lainnya', $g['aset_lancar_lain'] ?? [], 'Jumlah Aset Lancar Lainnya', $t['aset_lancar_lain'] ?? 0) ?>
-                    <tr class="tot"><td>Jumlah Aset Lancar</td><td class="num"><?= number_format((float) ($report['total_aset_lancar'] ?? 0), 2, ',', '.') ?></td></tr>
-                    <tr class="sec"><td colspan="2">ASET TIDAK LANCAR</td></tr>
-                    <?= $renderSkGrp('Nilai Histori', 'Aset Tetap', $g['aset_tetap'] ?? [], 'Jumlah Nilai Histori', $t['aset_tetap'] ?? 0) ?>
-                    <?= $renderSkGrp('Akumulasi Penyusutan', 'Akumulasi Depresiasi Aset Tetap', $g['akum_penyusutan'] ?? [], 'Jumlah Akumulasi Penyusutan', $t['akum_penyusutan'] ?? 0) ?>
-                    <tr class="tot"><td>Jumlah Aset Tidak Lancar</td><td class="num"><?= number_format((float) ($report['total_aset_tidak_lancar'] ?? 0), 2, ',', '.') ?></td></tr>
-                    <?= $renderSkGrp('Aset Lainnya', '', $g['aset_lainnya'] ?? [], 'Jumlah Aset Lainnya', $report['total_aset_lainnya'] ?? 0) ?>
-                    <tr class="tot"><td>JUMLAH ASET</td><td class="num"><?= number_format((float) ($report['total_aset'] ?? 0), 2, ',', '.') ?></td></tr>
-                </tbody>
-            </table>
-            <table style="font-size:10.5px;margin-top:0;">
-                <thead><tr><th>Deskripsi (LIABILITAS &amp; EKUITAS)</th><th class="num" style="width:130px;">Nilai (IDR)</th></tr></thead>
-                <tbody>
-                    <tr class="sec"><td colspan="2">LIABILITAS JANGKA PENDEK</td></tr>
-                    <?= $renderSkGrp('Utang Usaha', 'Hutang Usaha', $g['utang_usaha'] ?? [], 'Jumlah Utang', $t['utang_usaha'] ?? 0) ?>
-                    <?= $renderSkGrp('Kewajiban Jangka Pendek Lainnya', 'Kewajiban Jangka Pendek Lainnya', $g['liabilitas_pendek_lain'] ?? [], 'Jumlah Kewajiban Jangka Pendek Lainnya', $t['liabilitas_pendek_lain'] ?? 0) ?>
-                    <tr class="tot"><td>Jumlah Kewajiban Jangka Pendek</td><td class="num"><?= number_format((float) ($report['total_liabilitas_pendek'] ?? 0), 2, ',', '.') ?></td></tr>
-                    <tr class="sec"><td colspan="2">LIABILITAS JANGKA PANJANG</td></tr>
-                    <tr class="sec"><td>Jumlah Kewajiban Jangka Panjang</td><td class="num"><?= number_format((float) ($report['total_liabilitas_panjang'] ?? 0), 2, ',', '.') ?></td></tr>
-                    <tr class="tot"><td>Jumlah Kewajiban</td><td class="num"><?= number_format((float) ($report['total_liabilitas'] ?? 0), 2, ',', '.') ?></td></tr>
-                    <tr class="sec"><td colspan="2">EKUITAS</td></tr>
-                    <?= $renderSkGrp('Modal', 'Modal', $g['ekuitas'] ?? [], 'Jumlah Ekuitas', $report['total_ekuitas'] ?? 0) ?>
-                    <tr class="tot"><td>JUMLAH LIABILITAS DAN EKUITAS</td><td class="num"><?= number_format((float) ($report['total_liabilitas_ekuitas'] ?? 0), 2, ',', '.') ?></td></tr>
-                </tbody>
-            </table>
+        <div class="aol-meta">Mata Uang : Indonesian Rupiah</div>
+        <div class="skontro-wrap">
+            <div class="skontro-col">
+                <table class="fin-table">
+                    <thead><tr><th>Deskripsi</th><th class="num" style="width:135px;">Nilai (IDR)</th></tr></thead>
+                    <tbody>
+                        <tr class="fin-cat"><td colspan="2">ASET</td></tr>
+                        <tr class="fin-cat"><td colspan="2" style="padding-left:6px;padding-top:3px;">ASET LANCAR</td></tr>
+                        <?= $renderSkGrp('Kas dan Setara Kas', 'Kas & Bank', $g['kas_bank'] ?? [], 'Jumlah Kas dan Setara Kas', $t['kas_bank'] ?? 0, 12) ?>
+                        <?= $renderSkGrp('Piutang Usaha', 'Piutang Usaha', $g['piutang'] ?? [], 'Jumlah Piutang Usaha', $t['piutang'] ?? 0, 12) ?>
+                        <?= $renderSkGrp('Persediaan', 'Persediaan', $g['persediaan'] ?? [], 'Jumlah Persediaan', $t['persediaan'] ?? 0, 12) ?>
+                        <?= $renderSkGrp('Aset Lancar Lainnya', 'Aset Lancar Lainnya', $g['aset_lancar_lain'] ?? [], 'Jumlah Aset Lancar Lainnya', $t['aset_lancar_lain'] ?? 0, 12) ?>
+                        <tr class="fin-sub"><td style="padding-left:6px;">Jumlah Aset Lancar</td><td class="num"><?= number_format((float) ($report['total_aset_lancar'] ?? 0), 2, ',', '.') ?></td></tr>
+
+                        <tr class="fin-cat"><td colspan="2" style="padding-left:6px;">ASET TIDAK LANCAR</td></tr>
+                        <?= $renderSkGrp('Nilai Histori', 'Aset Tetap', $g['aset_tetap'] ?? [], 'Jumlah Nilai Histori', $t['aset_tetap'] ?? 0, 12) ?>
+                        <?= $renderSkGrp('Akumulasi Penyusutan', 'Akumulasi Depresiasi Aset Tetap', $g['akum_penyusutan'] ?? [], 'Jumlah Akumulasi Penyusutan', $t['akum_penyusutan'] ?? 0, 12) ?>
+                        <tr class="fin-sub"><td style="padding-left:6px;">Jumlah Aset Tidak Lancar</td><td class="num"><?= number_format((float) ($report['total_aset_tidak_lancar'] ?? 0), 2, ',', '.') ?></td></tr>
+
+                        <?= $renderSkGrp('Aset Lainnya', '', $g['aset_lainnya'] ?? [], 'Jumlah Aset Lainnya', $report['total_aset_lainnya'] ?? 0, 12) ?>
+                        <tr class="fin-grand"><td>JUMLAH ASET</td><td class="num"><?= number_format((float) ($report['total_aset'] ?? 0), 2, ',', '.') ?></td></tr>
+                    </tbody>
+                </table>
+            </div>
+            <div class="skontro-col">
+                <table class="fin-table">
+                    <thead><tr><th>Deskripsi</th><th class="num" style="width:135px;">Nilai (IDR)</th></tr></thead>
+                    <tbody>
+                        <tr class="fin-cat"><td colspan="2">LIABILITAS DAN EKUITAS</td></tr>
+                        <tr class="fin-cat"><td colspan="2" style="padding-left:6px;padding-top:3px;">LIABILITAS</td></tr>
+                        <tr class="fin-cat"><td colspan="2" style="padding-left:10px;padding-top:3px;">LIABILITAS JANGKA PENDEK</td></tr>
+                        <?= $renderSkGrp('Utang Usaha', 'Hutang Usaha', $g['utang_usaha'] ?? [], 'Jumlah Utang', $t['utang_usaha'] ?? 0, 16) ?>
+                        <?= $renderSkGrp('Kewajiban Jangka Pendek Lainnya', 'Kewajiban Jangka Pendek Lainnya', $g['liabilitas_pendek_lain'] ?? [], 'Jumlah Kewajiban Jangka Pendek Lainnya', $t['liabilitas_pendek_lain'] ?? 0, 16) ?>
+                        <tr class="fin-sub"><td style="padding-left:10px;">Jumlah Kewajiban Jangka Pendek</td><td class="num"><?= number_format((float) ($report['total_liabilitas_pendek'] ?? 0), 2, ',', '.') ?></td></tr>
+
+                        <tr class="fin-cat"><td colspan="2" style="padding-left:10px;">LIABILITAS JANGKA PANJANG</td></tr>
+                        <?php if (!empty($g['liabilitas_panjang'])): ?>
+                            <?= $renderSkGrp('Kewajiban Jangka Panjang', '', $g['liabilitas_panjang'], 'Jumlah Kewajiban Jangka Panjang', $report['total_liabilitas_panjang'] ?? 0, 16) ?>
+                        <?php else: ?>
+                            <tr class="fin-sub"><td style="padding-left:10px;">Jumlah Kewajiban Jangka Panjang</td><td class="num"><?= number_format((float) ($report['total_liabilitas_panjang'] ?? 0), 2, ',', '.') ?></td></tr>
+                        <?php endif; ?>
+                        <tr class="fin-sub"><td style="padding-left:6px;">Jumlah Kewajiban</td><td class="num"><?= number_format((float) ($report['total_liabilitas'] ?? 0), 2, ',', '.') ?></td></tr>
+
+                        <tr class="fin-cat"><td colspan="2" style="padding-left:6px;">EKUITAS</td></tr>
+                        <?= $renderSkGrp('Modal', 'Modal', $g['ekuitas'] ?? [], 'Jumlah Ekuitas', $report['total_ekuitas'] ?? 0, 12) ?>
+                        <tr class="fin-grand"><td>JUMLAH LIABILITAS DAN EKUITAS</td><td class="num"><?= number_format((float) ($report['total_liabilitas_ekuitas'] ?? 0), 2, ',', '.') ?></td></tr>
+                    </tbody>
+                </table>
+            </div>
         </div>
-    <?php elseif ($type === 'arus_kas'): ?>
-        <table>
-            <thead><tr><th>Aktivitas Arus Kas</th><th class="num" style="width:200px;">Kas Masuk / (Keluar)</th></tr></thead>
+
+    <?php elseif ($typeKey === 'neraca'): ?>
+        <div class="aol-meta">Mata Uang : Indonesian Rupiah</div>
+        <table class="grid-table">
+            <thead><tr><th style="width:110px;text-align:left;">Kode</th><th style="text-align:left;">Akun Perkiraan</th><th class="num" style="width:190px;">Saldo (IDR)</th></tr></thead>
+            <tbody>
+                <?php foreach (['aset_lancar' => 'ASET LANCAR', 'aset_tidak_lancar' => 'ASET TIDAK LANCAR', 'liabilitas_pendek' => 'LIABILITAS JANGKA PENDEK', 'liabilitas_panjang' => 'LIABILITAS JANGKA PANJANG', 'ekuitas' => 'EKUITAS'] as $k => $lbl): ?>
+                    <tr class="sec"><td colspan="3"><?= $lbl ?></td></tr>
+                    <?php foreach (($report['sections'][$k] ?? []) as $it): ?>
+                        <tr><td><?= htmlspecialchars((string) ($it['kode_akun'] ?? '-')) ?></td><td><?= htmlspecialchars((string) ($it['nama_akun'] ?? '-')) ?></td><td class="num"><?= number_format((float) $it['nilai'], 2, ',', '.') ?></td></tr>
+                    <?php endforeach; ?>
+                <?php endforeach; ?>
+                <tr class="tot"><td colspan="2">TOTAL ASET</td><td class="num">Rp <?= number_format((float) ($report['total_aset'] ?? 0), 2, ',', '.') ?></td></tr>
+                <tr class="tot"><td colspan="2">TOTAL LIABILITAS + EKUITAS</td><td class="num">Rp <?= number_format((float) ($report['total_liabilitas_ekuitas'] ?? 0), 2, ',', '.') ?></td></tr>
+            </tbody>
+        </table>
+
+    <?php elseif ($typeKey === 'arus_kas'): ?>
+        <div class="aol-meta">Mata Uang : Indonesian Rupiah</div>
+        <table class="grid-table">
+            <thead><tr><th style="text-align:left;">Aktivitas Arus Kas</th><th class="num" style="width:200px;">Kas Masuk / (Keluar)</th></tr></thead>
             <tbody>
                 <?php foreach (['operasi' => 'Aktivitas Operasional', 'investasi' => 'Aktivitas Investasi', 'pendanaan' => 'Aktivitas Pendanaan'] as $k => $lbl): ?>
                     <tr class="sec"><td colspan="2"><?= $lbl ?></td></tr>
-                    <?php foreach ($report['sections'][$k] as $it): ?>
+                    <?php foreach (($report['sections'][$k] ?? []) as $it): ?>
                         <tr><td><?= htmlspecialchars((string) ($it['label'] ?? '-')) ?></td><td class="num"><?= number_format((float) $it['nilai'], 2, ',', '.') ?></td></tr>
                     <?php endforeach; ?>
                 <?php endforeach; ?>
-                <tr class="tot"><td>Kenaikan / (Penurunan) Kas Bersih</td><td class="num">Rp <?= number_format((float) $report['net_change'], 2, ',', '.') ?></td></tr>
-                <tr><td>Saldo Kas Awal</td><td class="num">Rp <?= number_format((float) $report['opening_cash'], 2, ',', '.') ?></td></tr>
-                <tr class="tot"><td>Saldo Kas Akhir</td><td class="num">Rp <?= number_format((float) $report['closing_cash'], 2, ',', '.') ?></td></tr>
+                <tr class="tot"><td>Kenaikan / (Penurunan) Kas Bersih</td><td class="num">Rp <?= number_format((float) ($report['net_change'] ?? 0), 2, ',', '.') ?></td></tr>
+                <tr><td>Saldo Kas Awal</td><td class="num">Rp <?= number_format((float) ($report['opening_cash'] ?? 0), 2, ',', '.') ?></td></tr>
+                <tr class="tot"><td>Saldo Kas Akhir</td><td class="num">Rp <?= number_format((float) ($report['closing_cash'] ?? 0), 2, ',', '.') ?></td></tr>
             </tbody>
         </table>
-    <?php elseif ($type === 'ekuitas'): ?>
-        <table>
-            <thead><tr><th>Perubahan Ekuitas Tahun <?= (int) $report['tahun'] ?></th><th class="num" style="width:220px;">Nilai (IDR)</th></tr></thead>
+
+    <?php elseif ($typeKey === 'ekuitas'): ?>
+        <div class="aol-meta">Mata Uang : Indonesian Rupiah</div>
+        <table class="grid-table">
+            <thead><tr><th style="text-align:left;">Perubahan Ekuitas Tahun <?= (int) ($report['tahun'] ?? $tahun) ?></th><th class="num" style="width:220px;">Nilai (IDR)</th></tr></thead>
             <tbody>
-                <tr><td>Saldo Ekuitas Awal Tahun</td><td class="num">Rp <?= number_format((float) $report['saldo_awal'], 2, ',', '.') ?></td></tr>
-                <tr><td>Setoran / Penarikan Modal</td><td class="num">Rp <?= number_format((float) $report['mutasi_modal'], 2, ',', '.') ?></td></tr>
-                <tr><td>Laba / (Rugi) Bersih Tahun Berjalan</td><td class="num">Rp <?= number_format((float) $report['laba_bersih'], 2, ',', '.') ?></td></tr>
-                <tr class="tot"><td>Saldo Ekuitas Akhir Tahun</td><td class="num">Rp <?= number_format((float) $report['saldo_akhir'], 2, ',', '.') ?></td></tr>
+                <tr><td>Saldo Ekuitas Awal Tahun</td><td class="num">Rp <?= number_format((float) ($report['saldo_awal'] ?? 0), 2, ',', '.') ?></td></tr>
+                <tr><td>Setoran / Penarikan Modal</td><td class="num">Rp <?= number_format((float) ($report['mutasi_modal'] ?? 0), 2, ',', '.') ?></td></tr>
+                <tr><td>Laba / (Rugi) Bersih Tahun Berjalan</td><td class="num">Rp <?= number_format((float) ($report['laba_bersih'] ?? 0), 2, ',', '.') ?></td></tr>
+                <tr class="tot"><td>Saldo Ekuitas Akhir Tahun</td><td class="num">Rp <?= number_format((float) ($report['saldo_akhir'] ?? 0), 2, ',', '.') ?></td></tr>
             </tbody>
         </table>
-    <?php elseif ($type === 'grafik_penjualan'): ?>
+
+    <?php elseif ($typeKey === 'grafik_penjualan'): ?>
         <?php
             $items = $report['items'] ?? [];
             $maxV  = max((float) ($report['max_val'] ?? 0), 1);
             $step  = pow(10, floor(log10($maxV)));
             $axisMax = max(ceil($maxV / $step) * $step, 1000000);
-            $svgW = 760; $svgH = 360; $padL = 95; $padR = 25; $padT = 30; $padB = 50;
+            $svgW = 740; $svgH = 360; $padL = 95; $padR = 25; $padT = 30; $padB = 50;
             $chartW = $svgW - $padL - $padR; $chartH = $svgH - $padT - $padB;
             $n = max(count($items), 1); $slotW = $chartW / $n; $barW = min($slotW * 0.62, 150);
         ?>
-        <div style="text-align:right;font-size:11px;color:#475569;margin-bottom:8px;">
-            Cabang: <?= htmlspecialchars((string) ($report['cabang_label'] ?? '[Semua Cabang]')) ?> &bull;
-            Total Penjualan: <strong>Rp <?= number_format((float) ($report['grand_total'] ?? 0), 2, ',', '.') ?></strong>
-        </div>
-        <svg viewBox="0 0 <?= $svgW ?> <?= $svgH ?>" style="width:100%;max-width:760px;height:auto;display:block;margin:10px auto;">
+        <div class="aol-meta">Cabang : <?= htmlspecialchars((string) ($report['cabang_label'] ?? '[Semua Cabang]')) ?> &nbsp;|&nbsp; Total Penjualan : Rp <?= number_format((float) ($report['grand_total'] ?? 0), 2, ',', '.') ?></div>
+        <svg viewBox="0 0 <?= $svgW ?> <?= $svgH ?>" style="width:100%;max-width:740px;height:auto;display:block;margin:10px auto;">
             <?php for ($i = 0; $i <= 8; $i++): $yVal = ($axisMax / 8) * $i; $yPos = $padT + $chartH - ($chartH * ($i / 8)); ?>
                 <line x1="<?= $padL ?>" y1="<?= $yPos ?>" x2="<?= $svgW - $padR ?>" y2="<?= $yPos ?>" stroke="#e2e8f0" stroke-width="1"/>
                 <text x="<?= $padL - 8 ?>" y="<?= $yPos + 4 ?>" text-anchor="end" font-size="10" fill="#475569"><?= number_format(round($yVal), 0, ',', '.') ?></text>
             <?php endfor; ?>
+            <text x="16" y="<?= $padT + $chartH / 2 ?>" text-anchor="middle" font-size="11" font-weight="bold" fill="#334155" transform="rotate(-90 16 <?= $padT + $chartH / 2 ?>)">Penjualan</text>
             <line x1="<?= $padL ?>" y1="<?= $padT + $chartH ?>" x2="<?= $svgW - $padR ?>" y2="<?= $padT + $chartH ?>" stroke="#64748b" stroke-width="1.2"/>
             <?php foreach ($items as $idx => $it):
                 $val = max(0, (float) ($it['nilai'] ?? 0));
@@ -164,36 +305,27 @@
                 <?php endif; ?>
                 <text x="<?= $bx + $barW / 2 ?>" y="<?= $padT + $chartH + 16 ?>" text-anchor="middle" font-size="10" fill="#334155"><?= htmlspecialchars((string) $it['label']) ?></text>
             <?php endforeach; ?>
+            <text x="<?= $padL + $chartW / 2 ?>" y="<?= $svgH - 8 ?>" text-anchor="middle" font-size="11" font-weight="bold" fill="#334155">Bulan</text>
         </svg>
-        <table>
-            <thead><tr><th>Bulan</th><th class="num" style="width:220px;">Penjualan (IDR)</th></tr></thead>
-            <tbody>
-                <?php foreach ($items as $it): ?>
-                    <tr><td><?= htmlspecialchars((string) $it['label']) ?></td><td class="num"><?= number_format((float) $it['nilai'], 2, ',', '.') ?></td></tr>
-                <?php endforeach; ?>
-                <tr class="tot"><td>TOTAL PENJUALAN</td><td class="num">Rp <?= number_format((float) ($report['grand_total'] ?? 0), 2, ',', '.') ?></td></tr>
-            </tbody>
-        </table>
-    <?php elseif ($type === 'nilai_persediaan'): ?>
+
+    <?php elseif ($typeKey === 'nilai_persediaan'): ?>
         <?php $t = $report['totals'] ?? []; ?>
-        <div style="text-align:right;font-size:11px;color:#475569;margin-bottom:6px;">
-            Kategori: <?= htmlspecialchars((string) ($report['kategori_label'] ?? '[Semua Kategori]')) ?> &bull; Mata Uang: Indonesian Rupiah
-        </div>
-        <table style="font-size:10.5px;">
+        <div class="aol-meta">Kategori : <?= htmlspecialchars((string) ($report['kategori_label'] ?? '[Semua Kategori]')) ?> &nbsp;|&nbsp; Mata Uang : Indonesian Rupiah</div>
+        <table class="grid-table">
             <thead>
                 <tr>
-                    <th rowspan="2">Nama Barang</th>
+                    <th rowspan="2" style="text-align:left;">Nama Barang</th>
                     <th rowspan="2" style="width:95px;">Kode Barang</th>
-                    <th colspan="2" style="text-align:center;">Saldo Awal</th>
-                    <th colspan="2" style="text-align:center;">Masuk</th>
-                    <th colspan="2" style="text-align:center;">Keluar</th>
-                    <th colspan="2" style="text-align:center;">Saldo Akhir</th>
+                    <th colspan="2">Saldo Awal</th>
+                    <th colspan="2">Masuk</th>
+                    <th colspan="2">Keluar</th>
+                    <th colspan="2">Saldo Akhir</th>
                 </tr>
                 <tr>
-                    <th class="num">Qty</th><th class="num">Nilai</th>
-                    <th class="num">Qty</th><th class="num">Nilai</th>
-                    <th class="num">Qty</th><th class="num">Nilai</th>
-                    <th class="num">Qty</th><th class="num">Nilai</th>
+                    <th class="num">Kuantitas</th><th class="num">Nilai</th>
+                    <th class="num">Kuantitas</th><th class="num">Nilai</th>
+                    <th class="num">Kuantitas</th><th class="num">Nilai</th>
+                    <th class="num">Kuantitas</th><th class="num">Nilai</th>
                 </tr>
             </thead>
             <tbody>
@@ -224,6 +356,7 @@
                 </tr>
             </tbody>
         </table>
+
     <?php else: ?>
         <?php
             $opt = $report['options'] ?? [];
@@ -232,52 +365,44 @@
             $showChild = !isset($opt['show_child']) || !empty($opt['show_child']);
             $showParentBal = !isset($opt['show_parent_balance']) || !empty($opt['show_parent_balance']);
             $nonOpsNet = (float) ($report['total_pend_lain'] ?? 0) - (float) ($report['total_beban_lain'] ?? 0);
+            $renderLrGrp = function ($catTitle, $parentTitle, $rows, $totLbl, $totVal) use ($onlyTotal, $showParent, $showChild, $showParentBal) {
+                $h = '<tr class="fin-cat"><td colspan="2">' . htmlspecialchars($catTitle) . '</td></tr>';
+                if (!$onlyTotal) {
+                    if ($showParent && $parentTitle !== '') {
+                        $h .= '<tr class="fin-grp"><td style="padding-left:12px;">' . htmlspecialchars($parentTitle) . '</td><td class="num">' . ($showParentBal ? number_format((float) $totVal, 2, ',', '.') : '') . '</td></tr>';
+                    }
+                    if ($showChild) {
+                        foreach (($rows ?? []) as $it) {
+                            $h .= '<tr><td style="padding-left:24px;">' . htmlspecialchars((string) ($it['nama_akun'] ?? '-')) . '</td><td class="num">' . number_format((float) $it['nilai'], 2, ',', '.') . '</td></tr>';
+                        }
+                    }
+                }
+                $h .= '<tr class="fin-sub-full"><td>' . htmlspecialchars($totLbl) . '</td><td class="num">' . number_format((float) $totVal, 2, ',', '.') . '</td></tr>';
+                return $h;
+            };
         ?>
-        <div style="text-align:right;font-size:11px;color:#475569;margin-bottom:6px;">
-            Cabang: <?= htmlspecialchars((string) ($report['cabang_label'] ?? '[Semua Cabang]')) ?> &bull; Mata Uang: Indonesian Rupiah
-        </div>
-        <table>
-            <thead><tr><th>Deskripsi</th><th class="num" style="width:200px;"><?= htmlspecialchars((string) ($tgl_dari ?? '')) ?> s/d <?= htmlspecialchars((string) ($tgl_sampai ?? '')) ?></th></tr></thead>
+        <div class="aol-meta">Cabang : <?= htmlspecialchars((string) ($report['cabang_label'] ?? '[Semua Cabang]')) ?> &nbsp;|&nbsp; Mata Uang : Indonesian Rupiah</div>
+        <table class="fin-table">
+            <thead><tr><th>Deskripsi</th><th class="num" style="width:200px;"><?= htmlspecialchars($fmtDateIndo($tgl_dari ?? '')) ?> - <?= htmlspecialchars($fmtDateIndo($tgl_sampai ?? '')) ?></th></tr></thead>
             <tbody>
-                <?php
-                $lrGroups = [
-                    ['PENDAPATAN', 'Pendapatan Operasional', 'pendapatan', 'Jumlah Pendapatan', $report['total_pendapatan'] ?? 0],
-                    ['BEBAN POKOK PENJUALAN', 'Beban Pokok Penjualan', 'hpp', 'Jumlah Beban Pokok Penjualan', $report['total_hpp'] ?? 0],
-                ];
-                foreach ($lrGroups as $g): ?>
-                    <tr class="sec"><td colspan="2"><?= $g[0] ?></td></tr>
-                    <?php if (!$onlyTotal): ?>
-                        <?php if ($showParent): ?><tr><td style="padding-left:16px;font-weight:bold;"><?= $g[1] ?></td><td class="num" style="font-weight:bold;"><?= $showParentBal ? number_format((float) $g[4], 2, ',', '.') : '' ?></td></tr><?php endif; ?>
-                        <?php if ($showChild): foreach (($report['sections'][$g[2]] ?? []) as $it): ?>
-                            <tr><td style="padding-left:30px;"><?= htmlspecialchars((string) ($it['nama_akun'] ?? '-')) ?></td><td class="num"><?= number_format((float) $it['nilai'], 2, ',', '.') ?></td></tr>
-                        <?php endforeach; endif; ?>
-                    <?php endif; ?>
-                    <tr class="sec"><td><?= $g[3] ?></td><td class="num"><?= number_format((float) $g[4], 2, ',', '.') ?></td></tr>
-                <?php endforeach; ?>
-                <tr class="tot"><td>LABA KOTOR (Margin <?= $report['gross_margin_pct'] ?>%)</td><td class="num"><?= number_format((float) $report['laba_kotor'], 2, ',', '.') ?></td></tr>
-                <tr class="sec"><td colspan="2">BEBAN OPERASIONAL</td></tr>
-                <?php if (!$onlyTotal): ?>
-                    <?php if ($showParent): ?><tr><td style="padding-left:16px;font-weight:bold;">Beban Operasional</td><td class="num" style="font-weight:bold;"><?= $showParentBal ? number_format((float) ($report['total_beban_ops'] ?? 0), 2, ',', '.') : '' ?></td></tr><?php endif; ?>
-                    <?php if ($showChild): foreach (($report['sections']['beban_operasional'] ?? []) as $it): ?>
-                        <tr><td style="padding-left:30px;"><?= htmlspecialchars((string) ($it['nama_akun'] ?? '-')) ?></td><td class="num"><?= number_format((float) $it['nilai'], 2, ',', '.') ?></td></tr>
-                    <?php endforeach; endif; ?>
-                <?php endif; ?>
-                <tr class="sec"><td>Jumlah Beban Operasional</td><td class="num"><?= number_format((float) ($report['total_beban_ops'] ?? 0), 2, ',', '.') ?></td></tr>
-                <tr class="tot"><td>PENDAPATAN OPERASIONAL</td><td class="num"><?= number_format((float) $report['laba_operasional'], 2, ',', '.') ?></td></tr>
-                <tr class="sec"><td colspan="2">PENDAPATAN DAN BEBAN NON OPERASIONAL</td></tr>
-                <?php if (!$onlyTotal && $showChild): foreach (($report['sections']['pendapatan_lain'] ?? []) as $it): ?>
-                    <tr><td style="padding-left:30px;"><?= htmlspecialchars((string) ($it['nama_akun'] ?? '-')) ?></td><td class="num"><?= number_format((float) $it['nilai'], 2, ',', '.') ?></td></tr>
-                <?php endforeach; endif; ?>
-                <tr class="sec"><td>Jumlah Pendapatan Non Operasional</td><td class="num"><?= number_format((float) ($report['total_pend_lain'] ?? 0), 2, ',', '.') ?></td></tr>
-                <?php if (!$onlyTotal && $showChild): foreach (($report['sections']['beban_lain'] ?? []) as $it): ?>
-                    <tr><td style="padding-left:30px;"><?= htmlspecialchars((string) ($it['nama_akun'] ?? '-')) ?></td><td class="num"><?= number_format((float) $it['nilai'], 2, ',', '.') ?></td></tr>
-                <?php endforeach; endif; ?>
-                <tr class="sec"><td>Jumlah Beban Non Operasional</td><td class="num"><?= number_format((float) ($report['total_beban_lain'] ?? 0), 2, ',', '.') ?></td></tr>
-                <tr class="sec"><td>Jumlah Pendapatan dan Beban Non Operasional</td><td class="num"><?= number_format($nonOpsNet, 2, ',', '.') ?></td></tr>
-                <tr class="tot"><td>LABA BERSIH (Sebelum Pajak)</td><td class="num">Rp <?= number_format((float) $report['laba_bersih'], 2, ',', '.') ?></td></tr>
-                <tr class="tot"><td>LABA BERSIH (Setelah Pajak)</td><td class="num">Rp <?= number_format((float) $report['laba_bersih'], 2, ',', '.') ?></td></tr>
+                <?= $renderLrGrp('PENDAPATAN', 'Pendapatan Operasional', $report['sections']['pendapatan'] ?? [], 'Jumlah Pendapatan', $report['total_pendapatan'] ?? 0) ?>
+                <?= $renderLrGrp('BEBAN POKOK PENJUALAN', 'Beban Pokok Penjualan', $report['sections']['hpp'] ?? [], 'Jumlah Beban Pokok Penjualan', $report['total_hpp'] ?? 0) ?>
+                <tr class="fin-grand"><td>LABA KOTOR</td><td class="num"><?= number_format((float) ($report['laba_kotor'] ?? 0), 2, ',', '.') ?></td></tr>
+                <?= $renderLrGrp('BEBAN OPERASIONAL', 'Beban Operasional', $report['sections']['beban_operasional'] ?? [], 'Jumlah Beban Operasional', $report['total_beban_ops'] ?? 0) ?>
+                <tr class="fin-grand"><td>PENDAPATAN OPERASIONAL</td><td class="num"><?= number_format((float) ($report['laba_operasional'] ?? 0), 2, ',', '.') ?></td></tr>
+                <tr class="fin-cat"><td colspan="2">PENDAPATAN DAN BEBAN NON OPERASIONAL</td></tr>
+                <?= $renderLrGrp('Pendapatan Non Operasional', 'Pendapatan Diluar Usaha', $report['sections']['pendapatan_lain'] ?? [], 'Jumlah Pendapatan Non Operasional', $report['total_pend_lain'] ?? 0) ?>
+                <?= $renderLrGrp('Beban Non Operasional', 'Beban Diluar Usaha', $report['sections']['beban_lain'] ?? [], 'Jumlah Beban Non Operasional', $report['total_beban_lain'] ?? 0) ?>
+                <tr class="fin-sub-full"><td>Jumlah Pendapatan dan Beban Non Operasional</td><td class="num"><?= number_format($nonOpsNet, 2, ',', '.') ?></td></tr>
+                <tr class="fin-grand"><td>LABA BERSIH (Sebelum Pajak)</td><td class="num"><?= number_format((float) ($report['laba_bersih'] ?? 0), 2, ',', '.') ?></td></tr>
+                <tr class="fin-grand"><td>LABA BERSIH (Setelah Pajak)</td><td class="num"><?= number_format((float) ($report['laba_bersih'] ?? 0), 2, ',', '.') ?></td></tr>
             </tbody>
         </table>
     <?php endif; ?>
+
+    <div class="aol-footer">
+        <span>Tercetak pada <?= htmlspecialchars($printedAt) ?></span>
+        <span>Visi Accounting System Report</span>
+    </div>
 </body>
 </html>
