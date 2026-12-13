@@ -291,22 +291,28 @@
         padding-left: 0 !important;
     }
 
-    html.modern ul.nav-main li.nav-parent.nav-expanded > .nav-children {
-        animation: sidebarSubMenuSlide 0.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    /* Smooth cross-document transition: keep header & sidebar steady without refresh flash */
+    @view-transition {
+        navigation: auto;
+    }
+    #sidebar-left {
+        view-transition-name: vym-sidebar;
+    }
+    header.header {
+        view-transition-name: vym-header;
+    }
+    ::view-transition-old(vym-sidebar),
+    ::view-transition-new(vym-sidebar),
+    ::view-transition-old(vym-header),
+    ::view-transition-new(vym-header) {
+        animation: none !important;
+    }
+    ::view-transition-old(root),
+    ::view-transition-new(root) {
+        animation-duration: 0.12s;
     }
 
-    @keyframes sidebarSubMenuSlide {
-        from {
-            opacity: 0;
-            transform: translateY(-3px);
-        }
-        to {
-            opacity: 1;
-            transform: translateY(0);
-        }
-    }
-
-    html.modern ul.nav-main li .nav-children li a {
+    html.modern ul.nav-main li .nav-children li > a {
         font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif !important;
         padding: 7px 16px 7px 38px !important;
         font-size: 12px !important;
@@ -316,13 +322,18 @@
         position: relative !important;
         display: flex !important;
         align-items: center !important;
-        transition: transform 0.18s cubic-bezier(0.16, 1, 0.3, 1), color 0.18s ease, background-color 0.18s ease !important;
-        will-change: transform;
+        transition: color 0.15s ease, background-color 0.15s ease !important;
         -webkit-font-smoothing: antialiased !important;
     }
 
-    /* Clean Sub-menu Bullet Indicator with Pulse Animation on Hover */
-    html.modern ul.nav-main li .nav-children li a::before {
+    /* 3rd-level nested submenu indentation (e.g. Visi Accounting -> Penjualan -> Faktur Penjualan) */
+    html.modern ul.nav-main li .nav-children li .nav-children li > a {
+        padding-left: 54px !important;
+        font-size: 11.75px !important;
+    }
+
+    /* Clean Sub-menu Bullet Indicator */
+    html.modern ul.nav-main li .nav-children li > a::before {
         content: "" !important;
         width: 4.5px !important;
         height: 4.5px !important;
@@ -330,28 +341,33 @@
         background: #475569 !important;
         position: absolute !important;
         left: 22px !important;
-        transition: transform 0.2s cubic-bezier(0.34, 1.56, 0.64, 1), background-color 0.18s ease, box-shadow 0.18s ease !important;
-        will-change: transform;
+        transition: transform 0.18s ease, background-color 0.15s ease, box-shadow 0.15s ease !important;
     }
 
-    html.modern ul.nav-main li .nav-children li a:hover {
+    html.modern ul.nav-main li .nav-children li .nav-children li > a::before {
+        left: 38px !important;
+        width: 4px !important;
+        height: 4px !important;
+    }
+
+    html.modern ul.nav-main li .nav-children li > a:hover {
         color: #38bdf8 !important;
-        background: rgba(255, 255, 255, 0.025) !important;
-        transform: translateX(3px) !important;
+        background: rgba(255, 255, 255, 0.03) !important;
     }
 
-    html.modern ul.nav-main li .nav-children li a:hover::before {
+    html.modern ul.nav-main li .nav-children li > a:hover::before {
         background: #38bdf8 !important;
-        transform: scale(1.4) !important;
+        transform: scale(1.35) !important;
         box-shadow: 0 0 6px rgba(56, 189, 248, 0.6) !important;
     }
 
-    html.modern ul.nav-main li .nav-children li.nav-active a {
+    /* Only highlight direct active item (never bleed active cyan to sibling children) */
+    html.modern ul.nav-main li .nav-children li.nav-active > a {
         color: #38bdf8 !important;
         font-weight: 600 !important;
     }
 
-    html.modern ul.nav-main li .nav-children li.nav-active a::before {
+    html.modern ul.nav-main li .nav-children li.nav-active > a::before {
         background: #38bdf8 !important;
         transform: scale(1.3) !important;
         box-shadow: 0 0 6px rgba(56, 189, 248, 0.6) !important;

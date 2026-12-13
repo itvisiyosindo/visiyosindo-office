@@ -270,9 +270,13 @@
 		var aside = document.getElementById('sidebar-left');
 		if (!aside) return;
 
-		// Persist sidebar scroll position so sidebar never jumps back to top
+		// Restore & persist sidebar scroll position immediately before paint
 		var scroller = aside.querySelector('.nano-content');
 		if (scroller) {
+			try {
+				var savedPos = localStorage.getItem('sidebar-left-position');
+				if (savedPos !== null) scroller.scrollTop = parseInt(savedPos, 10) || 0;
+			} catch (e) {}
 			scroller.addEventListener('scroll', function() {
 				try { localStorage.setItem('sidebar-left-position', String(scroller.scrollTop)); } catch (e) {}
 			}, { passive: true });
@@ -290,6 +294,14 @@
 			if (rawHref === '#' || rawHref.indexOf('javascript:') === 0) {
 				ev.preventDefault();
 				return;
+			}
+
+			// Optimistically update active highlight right away for instant feedback
+			aside.querySelectorAll('li.nav-active:not(.nav-parent)').forEach(function(li) {
+				li.classList.remove('nav-active');
+			});
+			if (a.parentElement && !a.parentElement.classList.contains('nav-parent')) {
+				a.parentElement.classList.add('nav-active');
 			}
 
 			// In-page tab switch without reload for Kas & Bank tabs when already on acc_kas_bank
