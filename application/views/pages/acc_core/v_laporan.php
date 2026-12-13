@@ -22,6 +22,12 @@
         </div>
     </div>
 
+    <?php include __DIR__ . '/_accurate_laporan_catalog.php'; ?>
+
+    <div id="viewClassicTabs" style="display:none;">
+    <div class="mb-2">
+        <button type="button" class="btn btn-sm btn-outline-secondary" id="btnBackToAccurateCatalog"><i class="fas fa-arrow-left mr-1"></i> Kembali ke Katalog Daftar Laporan</button>
+    </div>
     <div class="acc-card">
         <div class="acc-tabs" id="lapTabs">
             <button type="button" class="acc-tab-btn active" data-tab="tab-lr"><i class="fas fa-file-invoice-dollar"></i> Laba Rugi</button>
@@ -77,6 +83,7 @@
             <div class="acc-tab-pane" id="tab-rasio"><div id="boxRasio" class="text-muted text-center py-4">Klik tab untuk memuat Analisa Rasio Keuangan.</div></div>
             <div class="acc-tab-pane" id="tab-audit"><div id="boxAudit" class="text-muted text-center py-4">Klik tab untuk menjalankan Audit Otomatis &amp; Pre-Closing Health Check.</div></div>
         </div>
+    </div>
     </div>
 </div>
 
@@ -200,6 +207,11 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     $(document).on('click', '#boxLr .acc-drill-row', function() {
+        openDrilldown($(this).data('id-coa'), $(this).data('kode'), $(this).data('nama'), 'lr');
+    });
+    $(document).on('click', '#aolPaper .acc-drill-row', function() {
+        $('#lapDari').val($('#paramDari').val());
+        $('#lapSampai').val($('#paramSampai').val());
         openDrilldown($(this).data('id-coa'), $(this).data('kode'), $(this).data('nama'), 'lr');
     });
     $(document).on('click', '#boxNeraca .acc-drill-row', function() {

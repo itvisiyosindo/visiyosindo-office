@@ -64,7 +64,7 @@
 					<li class="nav-parent <?= $isVisiAccActive ? 'nav-active nav-expanded' : '' ?>">
 						<a class="nav-link" href="#">
 							<i class="fas fa-calculator" aria-hidden="true"></i>
-							<span>Visi Accounting</span>
+							<span>Visi Accounting <span class="badge badge-warning ml-1" style="font-size:9px;letter-spacing:.5px;vertical-align:middle;padding:2px 5px;background:#f59e0b;color:#fff;font-weight:700;">BETA</span></span>
 						</a>
 						<ul class="nav nav-children">
 							<li class="<?= $isVaBeranda ? 'nav-active' : '' ?>">
