@@ -19,7 +19,7 @@
         </div>
     </div>
 
-    <div class="acc-card" id="rbListWrap">
+    <div class="acc-card d-none" id="rbListWrap">
         <div class="acc-filter-bar">
             <div style="width:140px;"><input type="date" id="fltRbDari" class="form-control" value="<?= htmlspecialchars($default_dari) ?>"></div>
             <div style="width:140px;"><input type="date" id="fltRbSampai" class="form-control" value="<?= htmlspecialchars($default_sampai) ?>"></div>
@@ -35,13 +35,17 @@
         </div>
     </div>
 
-    <div class="acc-card d-none" id="rbFormWrap">
-        <div class="acc-card-header">
-            <span><i class="fas fa-undo-alt text-danger mr-2"></i>Input Retur Pembelian (Debit Note)</span>
-            <button type="button" class="btn btn-sm btn-outline-secondary" id="btnBackRb"><i class="fas fa-arrow-left"></i> Kembali ke Daftar</button>
+    <div class="acc-card" id="rbFormWrap" style="overflow:visible;">
+        <!-- Accurate Online Top Document Bar (Green List Button + Doc Tab) -->
+        <div class="aol-doc-bar">
+            <div class="aol-doc-bar-left">
+                <button type="button" class="aol-green-list-btn" id="btnBackRb" title="Daftar Retur Pembelian"><i class="fas fa-bars"></i></button>
+                <div class="aol-doc-tab"><i class="fas fa-undo-alt text-danger"></i> Data Baru</div>
+            </div>
         </div>
-        <div class="acc-card-body">
-            <form id="formRb">
+        <form id="formRb">
+        <div class="aol-form-shell">
+        <div class="aol-form-main">
                 <div class="row">
                     <div class="col-md-5 mb-3">
                         <label class="acc-form-label">Pilih Faktur Pembelian (POSTED) <span class="text-danger">*</span></label>
@@ -73,10 +77,19 @@
 
                 <div class="d-flex justify-content-between align-items-center p-3 bg-light border rounded">
                     <div>Estimasi Pengurangan DPP Hutang: <strong id="rbTotDpp" class="text-danger">0,00</strong></div>
-                    <button type="submit" class="btn-acc-primary"><i class="fas fa-check-double"></i> Posting Retur Pembelian</button>
+                    <span class="text-muted small">Klik tombol biru <strong>Simpan</strong> di panel kanan untuk posting</span>
                 </div>
-            </form>
         </div>
+        <!-- Accurate Online Right Vertical Action Rail -->
+        <div class="aol-action-rail">
+            <button type="submit" class="aol-rail-btn aol-rail-save" title="Posting Retur Pembelian"><i class="fas fa-save"></i></button>
+            <div class="aol-rail-cap">Simpan</div>
+
+            <button type="reset" class="aol-rail-btn aol-rail-new" title="Reset Form Baru"><i class="fas fa-plus"></i></button>
+            <div class="aol-rail-cap">Baru</div>
+        </div>
+        </div>
+        </form>
     </div>
 </div>
 

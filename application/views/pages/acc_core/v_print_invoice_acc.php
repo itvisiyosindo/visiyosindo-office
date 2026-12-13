@@ -8,14 +8,21 @@
     $docTitle    = $jenisFaktur === 'PROFORMA' ? 'PROFORMA INVOICE' : ($jenisFaktur === 'FAKTUR_DIMUKA' ? 'FAKTUR DI MUKA' : 'INVOICE');
     $companyName = (string) ($pengaturan->nama_perusahaan ?? 'PT. Visi Yosindo Medikal');
     $isNonPpn    = !empty($is_non_ppn);
-    $signerName  = $isNonPpn
-        ? (string) (($pengaturan->nama_penandatangan_non_ppn ?? '') ?: (($pengaturan->nama_penandatangan ?? '') ?: 'Dirangga Madali'))
-        : (string) (($pengaturan->nama_penandatangan ?? '') ?: 'Dirangga Madali');
+    $isWebinar   = !empty($is_webinar) || ($tpl === 'webinar_pajak');
+    if ($isWebinar) {
+        $signerName = (string) (($pengaturan->nama_penandatangan_en ?? '') ?: 'Yolanda Pratiwi');
+    } elseif ($tpl === 'non_ppn_ttd') {
+        $signerName = (string) (($pengaturan->nama_penandatangan_non_ppn ?? '') ?: 'YOLANDA PRATIWI');
+    } elseif ($isNonPpn) {
+        $signerName = (string) (($pengaturan->nama_penandatangan ?? '') ?: 'Dirangga Madali');
+    } else {
+        $signerName = (string) (($pengaturan->nama_penandatangan ?? '') ?: 'Dirangga Madali');
+    }
     $bankText    = $isNonPpn
         ? trim((string) ($pengaturan->bank_info_non_ppn ?? ''))
         : trim((string) ($pengaturan->bank_info_idr ?? ''));
     $defaultLegalPpn = "Invoice ini diterbitkan berdasarkan Perjanjian Induk dan merupakan bagian yang tidak terpisahkan darinya. Pembeli wajib melunasi nilai Invoice selambat-lambatnya pada tanggal jatuh tempo melalui rekening resmi PT Visi Yosindo Medikal. Pembayaran sebagian tidak menghapus kewajiban untuk melunasi sisa tagihan. Invoice ini merupakan Dokumen Pelaksanaan Perjanjian yang mengikat Para Pihak. Ketentuan perpajakan mengacu pada Perjanjian Induk dan peraturan perundang-undangan yang berlaku di Indonesia.";
-    $defaultLegalNonPpn = "Pembayaran mohon ditransfer sesuai nomor rekening yang tertera di atas. Barang yang sudah dibeli tidak dapat dikembalikan kecuali terdapat perjanjian sebelumnya.";
+    $defaultLegalNonPpn = $defaultLegalPpn;
     $legalText   = $isNonPpn
         ? (trim((string) ($pengaturan->catatan_faktur_non_ppn ?? '')) ?: $defaultLegalNonPpn)
         : (trim((string) ($pengaturan->catatan_faktur_ppn ?? '')) ?: $defaultLegalPpn);
@@ -119,6 +126,7 @@
             <a class="btn <?= $tpl === 'ppn_polos' ? 'active' : '' ?>" href="<?= $basePrint . '?tpl=ppn_polos&batch=' . $qBatch . '&kop=' . $qKop ?>">PPN (Polos)</a>
             <a class="btn <?= $tpl === 'non_ppn_ttd_cap' ? 'active' : '' ?>" href="<?= $basePrint . '?tpl=non_ppn_ttd_cap&batch=' . $qBatch . '&kop=' . $qKop ?>">Non PPN (TTD + Cap)</a>
             <a class="btn <?= $tpl === 'non_ppn_ttd' ? 'active' : '' ?>" href="<?= $basePrint . '?tpl=non_ppn_ttd&batch=' . $qBatch . '&kop=' . $qKop ?>">Non PPN (TTD)</a>
+            <a class="btn <?= $tpl === 'webinar_pajak' ? 'active' : '' ?>" href="<?= $basePrint . '?tpl=webinar_pajak&batch=' . $qBatch . '&kop=' . $qKop ?>">Webinar Setara Faktur Pajak</a>
             <a class="btn" href="<?= $basePrint . '?tpl=english_ttd_cap&batch=' . $qBatch . '&kop=' . $qKop ?>">English (TTD + Cap)</a>
         </div>
         <div class="no-print-group">
@@ -155,6 +163,22 @@
         <?php endif; ?>
 
         <div class="inv-word"><?= htmlspecialchars($docTitle) ?></div>
+
+        <?php if ($isWebinar): ?>
+            <div style="border:1px solid #111827; padding:5px 8px; margin-bottom:8px; font-size:9.5px; line-height:1.45;">
+                <div style="font-weight:700; text-decoration:underline; margin-bottom:2px;">Pengusaha Kena Pajak</div>
+                <table style="width:100%; border-collapse:collapse; font-size:9.5px;">
+                    <tr>
+                        <td style="width:55%;"><strong><?= htmlspecialchars(strtoupper($companyName)) ?></strong> &mdash; <?= htmlspecialchars((string) (($pengaturan->alamat_perusahaan ?? '') ?: 'JL. Inpres No. 268 D, Pekanbaru')) ?></td>
+                        <td style="width:45%;"><strong>NPWP :</strong> <?= htmlspecialchars((string) (($pengaturan->npwp_perusahaan ?? '') ?: '070.001.657.9-216.000')) ?></td>
+                    </tr>
+                    <tr>
+                        <td><strong>No. SKPKP :</strong> PEM-00773/KP.0403/2014</td>
+                        <td><strong>Tanggal PKP :</strong> 02 Juni 2014</td>
+                    </tr>
+                </table>
+            </div>
+        <?php endif; ?>
 
         <div class="top-grid">
             <div class="cust-box">
@@ -244,8 +268,11 @@
                             <?php endforeach; ?>
                         </table>
                     <?php elseif ($isNonPpn): ?>
-                        <div><strong>Rekening Pembayaran Non-PPN:</strong></div>
-                        <div style="color:#475569;font-style:italic;">(Silakan atur rekening khusus Non-PPN di Preferensi Accounting &rarr; Tab Cetak Faktur)</div>
+                        <div><strong>Pembayaran Mohon Transfer ke Rekening :</strong></div>
+                        <table class="bank-tbl">
+                            <tr><td>- BCA KCU Cibubur an. Bob Ariyos : 7402011907</td></tr>
+                            <tr><td>- BRI KCU Pekanbaru Lancang Kuning : 107901002478568</td></tr>
+                        </table>
                     <?php else: ?>
                         <div><strong>Mohon Transfer ke Rekening <?= htmlspecialchars($companyName) ?>:</strong></div>
                         <table class="bank-tbl">
@@ -288,7 +315,14 @@
             </div>
         </div>
 
-        <div class="legal-note">
+        <?php if ($isWebinar): ?>
+            <div style="margin-top:16px; padding:6px 8px; border:1px dashed #475569; font-size:9.5px; line-height:1.45; color:#111827;">
+                <div><strong>Invoice ini dipersamakan sebagai Faktur Pajak sesuai dengan PER -16/PJ./2021 Tanggal 01 Agustus 2021</strong></div>
+                <div>Lembar Ke 1 : Untuk Pembeli BKP/Penerima JKP / Sebagai bukti Pajak Masukan</div>
+            </div>
+        <?php endif; ?>
+
+        <div class="legal-note"<?= $isWebinar ? ' style="margin-top:14px;"' : '' ?>>
             <?= nl2br(htmlspecialchars($legalText)) ?>
         </div>
 

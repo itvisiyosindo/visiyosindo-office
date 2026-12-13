@@ -1130,6 +1130,8 @@ body.va-launcher-open {
     transition: background .12s;
 }
 .aol-green-list-btn:hover { background: #589f20; }
+.aol-green-list-btn.acc-tab-btn { padding: 0; border-radius: 4px 4px 0 0; }
+.aol-green-list-btn.acc-tab-btn.active { background: #4e9a19 !important; color: #fff !important; border-color: #4e9a19 !important; box-shadow: inset 0 2px 4px rgba(0,0,0,.18); margin-bottom: 0; padding-bottom: 0; }
 .aol-doc-tab {
     display: inline-flex;
     align-items: center;
@@ -1144,6 +1146,9 @@ body.va-launcher-open {
     font-weight: 700;
     color: #1f2937;
 }
+.aol-doc-tab.acc-tab-btn { background: #e8edf3; color: #475569; border-bottom-color: #d5dbe3; margin-bottom: 0; }
+.aol-doc-tab.acc-tab-btn:hover { background: #f1f5f9; color: #1e3a5f; }
+.aol-doc-tab.acc-tab-btn.active { background: #fff !important; color: #1e3a5f !important; border-color: #d5dbe3; border-top: 2px solid #1e3a5f; border-bottom: 1px solid #fff; margin-bottom: -1px; padding-bottom: 7px; }
 .aol-form-shell {
     display: flex;
     align-items: stretch;

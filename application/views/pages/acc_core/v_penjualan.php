@@ -326,6 +326,7 @@
                             <h6 class="dropdown-header py-1">Desain Cetak Lainnya</h6>
                             <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="non_ppn_ttd_cap"><i class="fas fa-file-invoice text-success mr-1"></i> Faktur Penjualan Non PPN (TTD + Cap)</a>
                             <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="non_ppn_ttd"><i class="fas fa-file-invoice text-secondary mr-1"></i> Faktur Penjualan Non PPN (TTD)</a>
+                            <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="webinar_pajak"><i class="fas fa-landmark text-warning mr-1"></i> Faktur Penjualan Webinar Setara Faktur Pajak</a>
                             <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="ppn_polos"><i class="far fa-file-alt text-muted mr-1"></i> Faktur Penjualan (PPN) (Polos)</a>
                             <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="english_ttd"><i class="fas fa-globe text-info mr-1"></i> Faktur Penjualan (english) (TTD)</a>
                             <div class="dropdown-divider"></div>
@@ -665,6 +666,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         '<h6 class="dropdown-header py-1">Desain Cetak Lainnya</h6>' +
                         '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=non_ppn_ttd_cap"><i class="fas fa-file-invoice text-success mr-1"></i> Faktur Penjualan Non PPN (TTD + Cap)</a>' +
                         '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=non_ppn_ttd"><i class="fas fa-file-invoice text-secondary mr-1"></i> Faktur Penjualan Non PPN (TTD)</a>' +
+                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=webinar_pajak"><i class="fas fa-landmark text-warning mr-1"></i> Faktur Penjualan Webinar Setara Faktur Pajak</a>' +
                         '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=ppn_polos"><i class="far fa-file-alt text-muted mr-1"></i> Faktur Penjualan (PPN) (Polos)</a>' +
                         '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=english_ttd"><i class="fas fa-globe text-info mr-1"></i> Faktur Penjualan (english) (TTD)</a>' +
                         '<div class="dropdown-divider"></div>' +

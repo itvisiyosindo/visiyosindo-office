@@ -19,16 +19,19 @@
         </div>
     </div>
 
-    <div class="acc-card">
-        <div class="acc-tabs" id="apTabs">
-            <button type="button" class="acc-tab-btn active" data-tab="tab-ap-list"><i class="fas fa-list"></i> Daftar Pembayaran AP</button>
-            <button type="button" class="acc-tab-btn" data-tab="tab-ap-form"><i class="fas fa-plus-circle"></i> Bayar Hutang Baru</button>
-            <button type="button" class="acc-tab-btn" data-tab="tab-ap-aging"><i class="fas fa-hourglass-half"></i> Aging Hutang (AP)</button>
+    <div class="acc-card" style="overflow:visible;">
+        <!-- Accurate Online Top Document Bar (Green List Button + Doc Tabs) -->
+        <div class="aol-doc-bar" id="apTabs">
+            <div class="aol-doc-bar-left">
+                <button type="button" class="aol-green-list-btn acc-tab-btn" data-tab="tab-ap-list" title="Daftar Pembayaran Pembelian"><i class="fas fa-bars"></i></button>
+                <button type="button" class="aol-doc-tab acc-tab-btn active" data-tab="tab-ap-form" style="cursor:pointer;"><i class="fas fa-money-check-alt text-danger"></i> Data Baru</button>
+                <button type="button" class="aol-doc-tab acc-tab-btn" data-tab="tab-ap-aging" style="cursor:pointer;background:#f8fafc;color:#475569;"><i class="fas fa-hourglass-half text-warning"></i> Aging Hutang (AP)</button>
+            </div>
         </div>
 
-        <div class="acc-card-body">
+        <div class="acc-card-body p-0">
             <!-- TAB 1: LIST -->
-            <div class="acc-tab-pane active" id="tab-ap-list">
+            <div class="acc-tab-pane p-3" id="tab-ap-list">
                 <div class="acc-filter-bar px-0 pt-0 border-0 mb-2">
                     <div style="width:140px;"><input type="date" id="fltApDari" class="form-control" value="<?= htmlspecialchars($default_dari) ?>"></div>
                     <div style="width:140px;"><input type="date" id="fltApSampai" class="form-control" value="<?= htmlspecialchars($default_sampai) ?>"></div>
@@ -44,9 +47,11 @@
             </div>
 
             <!-- TAB 2: FORM -->
-            <div class="acc-tab-pane" id="tab-ap-form">
+            <div class="acc-tab-pane active" id="tab-ap-form">
                 <form id="formApPay">
                     <input type="hidden" name="nama_pemasok" id="ap_nama_sup">
+                    <div class="aol-form-shell">
+                    <div class="aol-form-main">
                     <div class="row">
                         <div class="col-md-4 mb-3">
                             <label class="acc-form-label">Filter Pemasok (Opsional - kosong = semua)</label>
@@ -67,7 +72,17 @@
                         <div class="col-md-3 mb-3">
                             <label class="acc-form-label">Metode &amp; No. Referensi</label>
                             <div class="input-group">
-                                <select class="form-control" name="metode_bayar" style="max-width:110px;"><option value="TRANSFER">Transfer</option><option value="GIRO">Giro</option><option value="TUNAI">Tunai</option></select>
+                                <select class="form-control" name="metode_bayar" style="max-width:130px;">
+                                    <option value="TRANSFER">Transfer Bank</option>
+                                    <option value="TUNAI">Tunai</option>
+                                    <option value="GIRO">Cek / Giro</option>
+                                    <option value="VA">Virtual Account</option>
+                                    <option value="EDC">EDC</option>
+                                    <option value="QRIS">QRIS</option>
+                                    <option value="KARTU_DEBIT">Kartu Debit</option>
+                                    <option value="KARTU_KREDIT">Kartu Kredit</option>
+                                    <option value="DOMPET_DIGITAL">Dompet Digital</option>
+                                </select>
                                 <input type="text" class="form-control" name="no_referensi" placeholder="Ref Transfer">
                             </div>
                         </div>
@@ -93,13 +108,23 @@
                             Total Dialokasikan: <strong id="apTotOrig">0,00</strong> &bull;
                             Kas/Bank Keluar (IDR): <strong id="apTotCashIdr" class="text-danger">Rp 0,00</strong>
                         </div>
-                        <button type="submit" class="btn-acc-primary"><i class="fas fa-check-double"></i> Simpan &amp; Posting Pembayaran AP</button>
+                        <span class="text-muted small">Klik tombol biru <strong>Simpan</strong> di panel kanan untuk posting</span>
+                    </div>
+                    </div>
+                    <!-- Accurate Online Right Vertical Action Rail -->
+                    <div class="aol-action-rail">
+                        <button type="submit" class="aol-rail-btn aol-rail-save" title="Simpan &amp; Posting Pembayaran AP"><i class="fas fa-save"></i></button>
+                        <div class="aol-rail-cap">Simpan</div>
+
+                        <button type="button" class="aol-rail-btn aol-rail-new" id="btnResetApForm" title="Reset Form Baru"><i class="fas fa-plus"></i></button>
+                        <div class="aol-rail-cap">Baru</div>
+                    </div>
                     </div>
                 </form>
             </div>
 
             <!-- TAB 3: AGING -->
-            <div class="acc-tab-pane" id="tab-ap-aging">
+            <div class="acc-tab-pane p-3" id="tab-ap-aging">
                 <div class="acc-filter-bar px-0 pt-0 border-0 mb-3">
                     <div style="width:160px;"><input type="date" id="agApAsOf" class="form-control" value="<?= date('Y-m-d') ?>"></div>
                     <button type="button" class="btn-acc-primary" id="btnLoadApAging"><i class="fas fa-sync"></i> Hitung Aging</button>
@@ -241,8 +266,13 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
+    $('#btnResetApForm').on('click', function() {
+        $('#formApPay')[0].reset();
+        $('#ap_tgl').val('<?= date('Y-m-d') ?>');
+        loadOpenBills();
+    });
     $('#btnFilterAp').on('click', loadList);
     $('#btnLoadApAging').on('click', loadAging);
-    loadList();
+    loadOpenBills();
 });
 </script>
