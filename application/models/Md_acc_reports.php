@@ -1710,4 +1710,280 @@ class Md_acc_reports extends CI_Model
         $res['id_divisi']  = (int) $idDivisi;
         return $res;
     }
+
+    /* =========================================================================
+       FASE 4: 7 LAPORAN INTI ACCURATE ONLINE (REAL SQL-BACKED)
+       ========================================================================= */
+
+    /**
+     * 1. Laba/Rugi per Cabang / Divisi (Pivot Comparison across all active divisions)
+     */
+    public function getLabaRugiPerCabang($tglDari, $tglSampai)
+    {
+        $divisis = $this->db->where('is_active', 1)->order_by('id', 'ASC')->get('acc_divisi')->result();
+        $cols    = [];
+        foreach ($divisis as $dv) {
+            $cols[] = ['id' => (int) $dv->id, 'kode' => $dv->kode_divisi, 'nama' => $dv->nama_divisi];
+        }
+        $cols[] = ['id' => 0, 'kode' => 'UMUM', 'nama' => 'Tanpa Cabang / Umum'];
+
+        $sql = "
+            SELECT COALESCE(jd.id_divisi, 0) AS id_divisi,
+                   c.tipe_akun,
+                   COALESCE(SUM(jd.debit_idr), 0) AS dr,
+                   COALESCE(SUM(jd.kredit_idr), 0) AS cr
+            FROM acc_jurnal_detail jd
+            INNER JOIN acc_jurnal_header jh ON jh.id = jd.id_jurnal
+            INNER JOIN acc_coa c ON c.id = jd.id_coa
+            WHERE jh.status = 'POSTED'
+              AND jh.sumber_modul != 'YEAR_END_CLOSING'
+              AND jh.tgl_jurnal >= ? AND jh.tgl_jurnal <= ?
+              AND c.kategori_laporan = 'LABA_RUGI'
+            GROUP BY COALESCE(jd.id_divisi, 0), c.tipe_akun
+        ";
+        $raw = $this->db->query($sql, [$tglDari, $tglSampai])->result();
+
+        $matrix = [];
+        foreach ($cols as $col) {
+            $matrix[$col['id']] = ['pendapatan' => 0.0, 'hpp' => 0.0, 'laba_kotor' => 0.0, 'beban' => 0.0, 'pend_lain' => 0.0, 'beban_lain' => 0.0, 'laba_bersih' => 0.0];
+        }
+        foreach ($raw as $r) {
+            $did = (int) $r->id_divisi;
+            if (!isset($matrix[$did])) {
+                $did = 0;
+            }
+            $dr = (float) $r->dr;
+            $cr = (float) $r->cr;
+            switch ($r->tipe_akun) {
+                case 'PENDAPATAN':       $matrix[$did]['pendapatan'] += ($cr - $dr); break;
+                case 'HPP':              $matrix[$did]['hpp']        += ($dr - $cr); break;
+                case 'BEBAN':            $matrix[$did]['beban']      += ($dr - $cr); break;
+                case 'PENDAPATAN_LAIN':  $matrix[$did]['pend_lain']  += ($cr - $dr); break;
+                case 'BEBAN_LAIN':       $matrix[$did]['beban_lain'] += ($dr - $cr); break;
+            }
+        }
+
+        $totals = ['pendapatan' => 0.0, 'hpp' => 0.0, 'laba_kotor' => 0.0, 'beban' => 0.0, 'pend_lain' => 0.0, 'beban_lain' => 0.0, 'laba_bersih' => 0.0];
+        foreach ($matrix as $did => &$m) {
+            $m['laba_kotor']  = round($m['pendapatan'] - $m['hpp'], 2);
+            $m['laba_bersih'] = round($m['laba_kotor'] - $m['beban'] + $m['pend_lain'] - $m['beban_lain'], 2);
+            foreach ($totals as $k => $v) {
+                $m[$k]      = round($m[$k], 2);
+                $totals[$k] = round($totals[$k] + $m[$k], 2);
+            }
+        }
+        unset($m);
+
+        return [
+            'tgl_dari'   => $tglDari,
+            'tgl_sampai' => $tglSampai,
+            'columns'    => $cols,
+            'matrix'     => $matrix,
+            'totals'     => $totals,
+        ];
+    }
+
+    /**
+     * 2. Neraca Percobaan (Trial Balance: Saldo Awal, Mutasi, Saldo Akhir D/K)
+     */
+    public function getNeracaPercobaan($tglDari, $tglSampai, $includeZero = false)
+    {
+        $sql = "
+            SELECT c.id, c.kode_akun, c.nama_akun, c.tipe_akun, c.saldo_normal,
+                   COALESCE(SUM(CASE WHEN jh.tgl_jurnal < ? THEN jd.debit_idr ELSE 0 END), 0) AS open_dr,
+                   COALESCE(SUM(CASE WHEN jh.tgl_jurnal < ? THEN jd.kredit_idr ELSE 0 END), 0) AS open_cr,
+                   COALESCE(SUM(CASE WHEN jh.tgl_jurnal >= ? AND jh.tgl_jurnal <= ? THEN jd.debit_idr ELSE 0 END), 0) AS mut_dr,
+                   COALESCE(SUM(CASE WHEN jh.tgl_jurnal >= ? AND jh.tgl_jurnal <= ? THEN jd.kredit_idr ELSE 0 END), 0) AS mut_cr
+            FROM acc_coa c
+            LEFT JOIN acc_jurnal_detail jd ON jd.id_coa = c.id
+            LEFT JOIN acc_jurnal_header jh ON jh.id = jd.id_jurnal AND jh.status = 'POSTED'
+            WHERE c.is_header = 0 AND c.is_active = 1
+            GROUP BY c.id, c.kode_akun, c.nama_akun, c.tipe_akun, c.saldo_normal
+            ORDER BY c.kode_akun ASC
+        ";
+        $raw  = $this->db->query($sql, [$tglDari, $tglDari, $tglDari, $tglSampai, $tglDari, $tglSampai])->result();
+        $rows = [];
+        $tot  = ['awal_dr' => 0.0, 'awal_cr' => 0.0, 'mut_dr' => 0.0, 'mut_cr' => 0.0, 'akhir_dr' => 0.0, 'akhir_cr' => 0.0];
+
+        foreach ($raw as $r) {
+            $openNet = round((float) $r->open_dr - (float) $r->open_cr, 2);
+            $awalDr  = $openNet > 0 ? $openNet : 0.0;
+            $awalCr  = $openNet < 0 ? abs($openNet) : 0.0;
+            $mutDr   = round((float) $r->mut_dr, 2);
+            $mutCr   = round((float) $r->mut_cr, 2);
+            $endNet  = round($openNet + $mutDr - $mutCr, 2);
+            $akhirDr = $endNet > 0 ? $endNet : 0.0;
+            $akhirCr = $endNet < 0 ? abs($endNet) : 0.0;
+
+            if (!$includeZero && $awalDr == 0 && $awalCr == 0 && $mutDr == 0 && $mutCr == 0 && $akhirDr == 0 && $akhirCr == 0) {
+                continue;
+            }
+            $rows[] = [
+                'kode_akun' => $r->kode_akun,
+                'nama_akun' => $r->nama_akun,
+                'tipe_akun' => $r->tipe_akun,
+                'awal_dr'   => $awalDr,
+                'awal_cr'   => $awalCr,
+                'mut_dr'    => $mutDr,
+                'mut_cr'    => $mutCr,
+                'akhir_dr'  => $akhirDr,
+                'akhir_cr'  => $akhirCr,
+            ];
+            $tot['awal_dr']  = round($tot['awal_dr'] + $awalDr, 2);
+            $tot['awal_cr']  = round($tot['awal_cr'] + $awalCr, 2);
+            $tot['mut_dr']   = round($tot['mut_dr'] + $mutDr, 2);
+            $tot['mut_cr']   = round($tot['mut_cr'] + $mutCr, 2);
+            $tot['akhir_dr'] = round($tot['akhir_dr'] + $akhirDr, 2);
+            $tot['akhir_cr'] = round($tot['akhir_cr'] + $akhirCr, 2);
+        }
+
+        return [
+            'tgl_dari'   => $tglDari,
+            'tgl_sampai' => $tglSampai,
+            'rows'       => $rows,
+            'totals'     => $tot,
+        ];
+    }
+
+    /**
+     * 3. Rincian Buku Besar (General Ledger Detail per COA)
+     */
+    public function getRincianBukuBesar($tglDari, $tglSampai, $idCoa = 0, $onlyKasBank = false)
+    {
+        $this->db->select('c.id, c.kode_akun, c.nama_akun, c.tipe_akun, c.saldo_normal')
+            ->from('acc_coa c')
+            ->where('c.is_header', 0)
+            ->where('c.is_active', 1);
+        if ((int) $idCoa > 0) {
+            $this->db->where('c.id', (int) $idCoa);
+        }
+        if ($onlyKasBank) {
+            $this->db->where('c.tipe_akun', 'KAS_BANK');
+        }
+        $coas = $this->db->order_by('c.kode_akun', 'ASC')->get()->result();
+
+        $accounts = [];
+        foreach ($coas as $c) {
+            $open = $this->db->select('COALESCE(SUM(jd.debit_idr - jd.kredit_idr), 0) AS bal', false)
+                ->from('acc_jurnal_detail jd')
+                ->join('acc_jurnal_header jh', 'jh.id = jd.id_jurnal')
+                ->where('jd.id_coa', (int) $c->id)
+                ->where('jh.status', 'POSTED')
+                ->where('jh.tgl_jurnal <', $tglDari)
+                ->get()->row();
+            $rawOpen   = round((float) ($open ? $open->bal : 0.0), 2);
+            $saldoAwal = ($c->saldo_normal === 'K') ? -$rawOpen : $rawOpen;
+
+            $muts = $this->db->select('jh.tgl_jurnal, jh.no_jurnal, jh.sumber_modul, jh.sumber_no, COALESCE(NULLIF(jd.keterangan, ""), jh.deskripsi) AS uraian, jd.debit_idr, jd.kredit_idr', false)
+                ->from('acc_jurnal_detail jd')
+                ->join('acc_jurnal_header jh', 'jh.id = jd.id_jurnal')
+                ->where('jd.id_coa', (int) $c->id)
+                ->where('jh.status', 'POSTED')
+                ->where('jh.tgl_jurnal >=', $tglDari)
+                ->where('jh.tgl_jurnal <=', $tglSampai)
+                ->order_by('jh.tgl_jurnal', 'ASC')
+                ->order_by('jh.id', 'ASC')
+                ->order_by('jd.line_no', 'ASC')
+                ->get()->result();
+
+            if (abs($saldoAwal) < 0.01 && empty($muts)) {
+                continue;
+            }
+
+            $run   = $saldoAwal;
+            $totDr = 0.0;
+            $totCr = 0.0;
+            $lines = [];
+            foreach ($muts as $m) {
+                $dr = round((float) $m->debit_idr, 2);
+                $cr = round((float) $m->kredit_idr, 2);
+                $totDr = round($totDr + $dr, 2);
+                $totCr = round($totCr + $cr, 2);
+                $run   = ($c->saldo_normal === 'K') ? round($run + $cr - $dr, 2) : round($run + $dr - $cr, 2);
+                $lines[] = [
+                    'tgl_jurnal' => $m->tgl_jurnal,
+                    'no_sumber'  => $m->sumber_no ?: $m->no_jurnal,
+                    'tipe'       => $m->sumber_modul,
+                    'keterangan' => $m->uraian ?: '-',
+                    'debit_idr'  => $dr,
+                    'kredit_idr' => $cr,
+                    'saldo_idr'  => $run,
+                ];
+            }
+
+            $accounts[] = [
+                'kode_akun'   => $c->kode_akun,
+                'nama_akun'   => $c->nama_akun,
+                'saldo_normal'=> $c->saldo_normal,
+                'saldo_awal'  => $saldoAwal,
+                'total_debit' => $totDr,
+                'total_kredit'=> $totCr,
+                'saldo_akhir' => $run,
+                'lines'       => $lines,
+            ];
+        }
+
+        return [
+            'tgl_dari'   => $tglDari,
+            'tgl_sampai' => $tglSampai,
+            'accounts'   => $accounts,
+        ];
+    }
+
+    /**
+     * 4. Penjualan per Pelanggan / Barang / Sales (Accurate Style)
+     */
+    public function getPenjualanPerEntitas($tglDari, $tglSampai, $groupBy = 'CUSTOMER')
+    {
+        $g = strtoupper(trim((string) $groupBy));
+        if ($g === 'PRODUK') {
+            $rows = $this->getLabaKotorAnalisa($tglDari, $tglSampai, 'PRODUK');
+            $tot  = ['qty' => 0.0, 'penjualan' => 0.0, 'hpp' => 0.0, 'laba_kotor' => 0.0];
+            foreach ($rows as $r) {
+                $tot['qty']        = round($tot['qty'] + $r['qty'], 2);
+                $tot['penjualan']  = round($tot['penjualan'] + $r['penjualan'], 2);
+                $tot['hpp']        = round($tot['hpp'] + $r['hpp'], 2);
+                $tot['laba_kotor'] = round($tot['laba_kotor'] + $r['laba_kotor'], 2);
+            }
+            return ['tgl_dari' => $tglDari, 'tgl_sampai' => $tglSampai, 'group_by' => 'PRODUK', 'rows' => $rows, 'totals' => $tot];
+        }
+
+        $groupCol = ($g === 'SALES') ? 'i.id_marketing' : 'i.id_customer';
+        $labelSql = ($g === 'SALES') ? "COALESCE(m.nama, 'Kantor Pusat')" : "COALESCE(c.nama_customer, 'Pelanggan Umum')";
+        $sql = "
+            SELECT {$labelSql} AS label,
+                   COUNT(i.id_invoice) AS cnt_inv,
+                   COALESCE(SUM(i.dpp_dec * COALESCE(NULLIF(i.kurs, 0), 1)), 0) AS dpp_idr,
+                   COALESCE(SUM(i.ppn_dec * COALESCE(NULLIF(i.kurs, 0), 1)), 0) AS ppn_idr,
+                   COALESCE(SUM(i.grand_total_dec * COALESCE(NULLIF(i.kurs, 0), 1)), 0) AS total_idr,
+                   COALESCE(SUM(i.total_terbayar_dec * COALESCE(NULLIF(i.kurs, 0), 1)), 0) AS bayar_idr,
+                   COALESCE(SUM(i.sisa_piutang_dec * COALESCE(NULLIF(i.kurs, 0), 1)), 0) AS sisa_idr
+            FROM invoice i
+            LEFT JOIN customer c ON c.id_customer = i.id_customer
+            LEFT JOIN pengguna m ON m.pengguna_id = i.id_marketing
+            WHERE i.status = 1 AND i.status_posting = 'POSTED'
+              AND i.tgl_invoice >= ? AND i.tgl_invoice <= ?
+            GROUP BY {$groupCol}, {$labelSql}
+            ORDER BY total_idr DESC
+        ";
+        $raw  = $this->db->query($sql, [$tglDari, $tglSampai])->result_array();
+        $tot  = ['cnt_inv' => 0, 'dpp_idr' => 0.0, 'ppn_idr' => 0.0, 'total_idr' => 0.0, 'bayar_idr' => 0.0, 'sisa_idr' => 0.0];
+        foreach ($raw as &$r) {
+            $r['cnt_inv']   = (int) $r['cnt_inv'];
+            $r['dpp_idr']   = round((float) $r['dpp_idr'], 2);
+            $r['ppn_idr']   = round((float) $r['ppn_idr'], 2);
+            $r['total_idr'] = round((float) $r['total_idr'], 2);
+            $r['bayar_idr'] = round((float) $r['bayar_idr'], 2);
+            $r['sisa_idr']  = round((float) $r['sisa_idr'], 2);
+            $tot['cnt_inv']   += $r['cnt_inv'];
+            $tot['dpp_idr']    = round($tot['dpp_idr'] + $r['dpp_idr'], 2);
+            $tot['ppn_idr']    = round($tot['ppn_idr'] + $r['ppn_idr'], 2);
+            $tot['total_idr']  = round($tot['total_idr'] + $r['total_idr'], 2);
+            $tot['bayar_idr']  = round($tot['bayar_idr'] + $r['bayar_idr'], 2);
+            $tot['sisa_idr']   = round($tot['sisa_idr'] + $r['sisa_idr'], 2);
+        }
+        unset($r);
+
+        return ['tgl_dari' => $tglDari, 'tgl_sampai' => $tglSampai, 'group_by' => $g, 'rows' => $raw, 'totals' => $tot];
+    }
 }

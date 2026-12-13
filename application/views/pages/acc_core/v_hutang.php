@@ -181,6 +181,7 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
+    var preselectBillId = 0;
     function loadOpenBills() {
         var key = $('#ap_supplier').val();
         var opt = $('#ap_supplier option:selected');
@@ -190,8 +191,10 @@ document.addEventListener('DOMContentLoaded', function() {
             if (!rows.length) { $('#tbodyUnpaidBills').html('<tr><td colspan="7" class="text-center py-4 text-muted">Tidak ada tagihan hutang yang belum lunas.</td></tr>'); return; }
             var html = '';
             rows.forEach(function(r) {
-                html += '<tr><td class="acc-code">' + esc(r.no_bill) + '<input type="hidden" name="alloc_id_pembelian[]" value="' + r.id + '"></td><td>' + esc(r.nama_pemasok) + '</td><td>' + esc(r.tgl_jatuh_tempo || '-') + '</td><td class="acc-num">' + esc(r.currency_code) + ' @ ' + fmtNum(r.kurs) + '</td><td class="acc-num font-weight-bold text-danger">' + esc(r.currency_code) + ' ' + fmtNum(r.sisa_hutang_orig) + '</td><td><input type="number" step="0.01" min="0" max="' + r.sisa_hutang_orig + '" class="form-control form-control-sm text-right ap-alloc-amt ap-calc" name="alloc_jumlah_bayar[]" value="0"></td><td class="text-center"><button type="button" class="btn btn-sm btn-outline-success btn-fill-ap" data-sisa="' + r.sisa_hutang_orig + '">Full</button></td></tr>';
+                var initAmt = (preselectBillId > 0 && parseInt(r.id, 10) === preselectBillId) ? r.sisa_hutang_orig : 0;
+                html += '<tr><td class="acc-code">' + esc(r.no_bill) + '<input type="hidden" name="alloc_id_pembelian[]" value="' + r.id + '"></td><td>' + esc(r.nama_pemasok) + '</td><td>' + esc(r.tgl_jatuh_tempo || '-') + '</td><td class="acc-num">' + esc(r.currency_code) + ' @ ' + fmtNum(r.kurs) + '</td><td class="acc-num font-weight-bold text-danger">' + esc(r.currency_code) + ' ' + fmtNum(r.sisa_hutang_orig) + '</td><td><input type="number" step="0.01" min="0" max="' + r.sisa_hutang_orig + '" class="form-control form-control-sm text-right ap-alloc-amt ap-calc" name="alloc_jumlah_bayar[]" value="' + initAmt + '"></td><td class="text-center"><button type="button" class="btn btn-sm btn-outline-success btn-fill-ap" data-sisa="' + r.sisa_hutang_orig + '">Full</button></td></tr>';
             });
+            preselectBillId = 0;
             $('#tbodyUnpaidBills').html(html);
             recalcAp();
         });
@@ -273,6 +276,11 @@ document.addEventListener('DOMContentLoaded', function() {
     });
     $('#btnFilterAp').on('click', loadList);
     $('#btnLoadApAging').on('click', loadAging);
+    var apParams = new URLSearchParams(window.location.search);
+    if (apParams.get('supplier_key')) {
+        preselectBillId = parseInt(apParams.get('id_bill') || '0', 10);
+        $('#ap_supplier').val(apParams.get('supplier_key'));
+    }
     loadOpenBills();
 });
 </script>

@@ -382,6 +382,12 @@ class Md_acc_core extends CI_Model
             'catatan_faktur_en'        => "TEXT NULL",
         ]);
 
+        // Non-destructive Cabang/Divisi column upgrades across core transaction tables
+        $this->_addColumnsIfMissing('acc_jurnal_header', ['id_divisi' => "INT(11) UNSIGNED NULL DEFAULT NULL"]);
+        $this->_addColumnsIfMissing('invoice', ['id_divisi' => "INT(11) UNSIGNED NULL DEFAULT NULL"]);
+        $this->_addColumnsIfMissing('acc_pembelian', ['id_divisi' => "INT(11) UNSIGNED NULL DEFAULT NULL"]);
+        $this->_addColumnsIfMissing('acc_kas_bank_transaksi', ['id_divisi' => "INT(11) UNSIGNED NULL DEFAULT NULL"]);
+
         // Seed initial data if empty
         $this->_seedMataUang();
         $this->_seedCoa();
@@ -1229,5 +1235,76 @@ class Md_acc_core extends CI_Model
             $payload['closed_at'] = date('Y-m-d H:i:s');
         }
         return $this->db->where('id', (int) $id)->update('acc_periode', $payload);
+    }
+
+    /* =========================================================================
+       CABANG / DIVISI (PROFIT CENTER — ACCURATE ONLINE COMPATIBLE)
+       ========================================================================= */
+
+    public function getDivisiList($activeOnly = true)
+    {
+        if (!$this->_tableExistsDirect('acc_divisi')) {
+            return [];
+        }
+        if ($activeOnly) {
+            $this->db->where('is_active', 1);
+        }
+        return $this->db->order_by('id', 'ASC')->get('acc_divisi')->result();
+    }
+
+    public function saveDivisi(array $data)
+    {
+        $id   = (int) ($data['id'] ?? 0);
+        $kode = strtoupper(trim((string) ($data['kode_divisi'] ?? '')));
+        $nama = trim((string) ($data['nama_divisi'] ?? ''));
+        if ($kode === '' || $nama === '') {
+            return ['ok' => false, 'error' => 'Kode dan Nama Cabang/Divisi wajib diisi.'];
+        }
+        $dup = $this->db->where('kode_divisi', $kode)->where('id !=', $id)->get('acc_divisi')->row();
+        if ($dup) {
+            return ['ok' => false, 'error' => 'Kode Cabang/Divisi ' . $kode . ' sudah digunakan.'];
+        }
+        $payload = [
+            'kode_divisi' => $kode,
+            'nama_divisi' => $nama,
+            'is_active'   => isset($data['is_active']) ? ((int) $data['is_active'] ? 1 : 0) : 1,
+        ];
+        if ($id > 0) {
+            $this->db->where('id', $id)->update('acc_divisi', $payload);
+            return ['ok' => true, 'id' => $id];
+        }
+        $payload['created_at'] = date('Y-m-d H:i:s');
+        $this->db->insert('acc_divisi', $payload);
+        return ['ok' => true, 'id' => (int) $this->db->insert_id()];
+    }
+
+    public function syncAccurateCabangDefaults()
+    {
+        if (!$this->_tableExistsDirect('acc_divisi')) {
+            return 0;
+        }
+        $accurateBranches = [
+            ['X-PUSAT', 'X (Kantor Pusat)'],
+            ['COPIER', 'COPIER'],
+            ['AFTER-SALES', 'After Sales Service Dept'],
+            ['N-KANTOR', 'N-PENJUALAN KANTOR'],
+            ['N-BOB', 'N-Pak Bob Ariyos'],
+            ['N-AFTSALES', 'N-After Sales Service Dept'],
+        ];
+        $added = 0;
+        $now   = date('Y-m-d H:i:s');
+        foreach ($accurateBranches as $b) {
+            $exists = $this->db->where('kode_divisi', $b[0])->get('acc_divisi')->row();
+            if (!$exists) {
+                $this->db->insert('acc_divisi', [
+                    'kode_divisi' => $b[0],
+                    'nama_divisi' => $b[1],
+                    'is_active'   => 1,
+                    'created_at'  => $now,
+                ]);
+                $added++;
+            }
+        }
+        return $added;
     }
 }

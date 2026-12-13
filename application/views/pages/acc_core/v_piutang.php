@@ -226,6 +226,7 @@ document.addEventListener('DOMContentLoaded', function() {
         else if (t === 'tab-ar-aging') loadAging();
     });
 
+    var preselectInvId = 0;
     $('#ar_customer').on('change', function() {
         var cid = $(this).val();
         if (!cid) { $('#tbodyUnpaidInv').html('<tr><td colspan="7" class="text-center py-4 text-muted">Pilih customer.</td></tr>'); return; }
@@ -234,8 +235,10 @@ document.addEventListener('DOMContentLoaded', function() {
             if (!rows.length) { $('#tbodyUnpaidInv').html('<tr><td colspan="7" class="text-center py-4 text-muted">Customer ini tidak memiliki invoice belum lunas (Posted).</td></tr>'); return; }
             var html = '';
             rows.forEach(function(r) {
-                html += '<tr><td class="acc-code">' + esc(r.no_invoice) + '<input type="hidden" name="alloc_id_invoice[]" value="' + r.id_invoice + '"></td><td>' + esc(r.tgl_invoice) + '</td><td>' + esc(r.tgl_jatuh_tempo || '-') + '</td><td class="acc-num">' + esc(r.currency_code) + ' ' + fmtNum(r.piutang_tagih_dec) + '</td><td class="acc-num font-weight-bold text-danger">' + esc(r.currency_code) + ' ' + fmtNum(r.sisa_piutang_dec) + '</td><td><input type="number" step="0.01" min="0" max="' + r.sisa_piutang_dec + '" class="form-control form-control-sm text-right ar-alloc-amt" name="alloc_jumlah_bayar[]" value="0"></td><td class="text-center"><button type="button" class="btn btn-sm btn-outline-success btn-fill-full" data-sisa="' + r.sisa_piutang_dec + '">Full</button></td></tr>';
+                var initVal = (preselectInvId > 0 && parseInt(r.id_invoice, 10) === preselectInvId) ? r.sisa_piutang_dec : 0;
+                html += '<tr><td class="acc-code">' + esc(r.no_invoice) + '<input type="hidden" name="alloc_id_invoice[]" value="' + r.id_invoice + '"></td><td>' + esc(r.tgl_invoice) + '</td><td>' + esc(r.tgl_jatuh_tempo || '-') + '</td><td class="acc-num">' + esc(r.currency_code) + ' ' + fmtNum(r.piutang_tagih_dec) + '</td><td class="acc-num font-weight-bold text-danger">' + esc(r.currency_code) + ' ' + fmtNum(r.sisa_piutang_dec) + '</td><td><input type="number" step="0.01" min="0" max="' + r.sisa_piutang_dec + '" class="form-control form-control-sm text-right ar-alloc-amt" name="alloc_jumlah_bayar[]" value="' + initVal + '"></td><td class="text-center"><button type="button" class="btn btn-sm btn-outline-success btn-fill-full" data-sisa="' + r.sisa_piutang_dec + '">Full</button></td></tr>';
             });
+            preselectInvId = 0;
             $('#tbodyUnpaidInv').html(html);
             recalcArPay();
         });
@@ -285,5 +288,11 @@ document.addEventListener('DOMContentLoaded', function() {
     });
     $('#btnFilterAr').on('click', loadArList);
     $('#btnLoadAging').on('click', loadAging);
+
+    var arParams = new URLSearchParams(window.location.search);
+    if (arParams.get('id_customer')) {
+        preselectInvId = parseInt(arParams.get('id_invoice') || '0', 10);
+        $('#ar_customer').val(arParams.get('id_customer')).trigger('change');
+    }
 });
 </script>

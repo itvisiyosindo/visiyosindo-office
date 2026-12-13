@@ -111,6 +111,7 @@
                     <div class="d-flex flex-wrap align-items-center pb-1" style="gap:6px;">
                         <button type="button" class="btn btn-xs btn-outline-primary" id="btnPullPoModal"><i class="fas fa-file-signature mr-1"></i>Ambil PO</button>
                         <button type="button" class="btn btn-xs btn-outline-success" id="btnPullSjModal"><i class="fas fa-truck mr-1"></i>Ambil SJ</button>
+                        <a href="javascript:void(0);" class="btn btn-xs btn-success" id="btnProsesTerimaAr" style="display:none;"><i class="fas fa-hand-holding-usd mr-1"></i>Proses &rarr; Pembayaran</a>
                         <button type="button" class="btn btn-xs btn-outline-secondary" id="btnSaveInvDraft"><i class="fas fa-save mr-1"></i>Simpan Draft</button>
                     </div>
                 </div>
@@ -264,7 +265,16 @@
                                     <label class="acc-form-label">Kurs (IDR)</label>
                                     <input type="number" step="0.01" class="form-control text-right" name="kurs" id="inv_kurs" value="1">
                                 </div>
-                                <div class="col-md-8 mb-3">
+                                <div class="col-md-3 mb-3">
+                                    <label class="acc-form-label">Cabang / Divisi (Profit Center)</label>
+                                    <select class="form-control" name="id_divisi" id="inv_divisi">
+                                        <option value="">-- Kantor Pusat / Umum --</option>
+                                        <?php foreach (($divisi_list ?? []) as $dv): ?>
+                                            <option value="<?= (int) $dv->id ?>"><?= htmlspecialchars($dv->kode_divisi . ' - ' . $dv->nama_divisi) ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                                <div class="col-md-5 mb-3">
                                     <label class="acc-form-label">Catatan / Keterangan Invoice</label>
                                     <input type="text" class="form-control" name="catatan" id="inv_catatan" placeholder="Catatan tambahan faktur...">
                                 </div>
@@ -567,7 +577,13 @@ document.addEventListener('DOMContentLoaded', function() {
             var isPostedInv = (inv.status_posting === 'POSTED' || inv.status_posting === 'VOID');
             $('#invFormTitle').html('<i class="fas fa-file-invoice text-danger"></i> Faktur: ' + esc(inv.no_invoice) + ' <span class="badge ' + (inv.status_posting === 'POSTED' ? 'badge-success' : (inv.status_posting === 'VOID' ? 'badge-danger' : 'badge-warning')) + ' ml-1">' + esc(inv.status_posting) + '</span>');
             $('#btnSaveInvDraft, #btnSaveInvPost').toggle(!isPostedInv);
+            if (inv.status_posting === 'POSTED' && inv.status_bayar !== 'PAID' && parseFloat(inv.sisa_piutang_dec || 0) > 0.01) {
+                $('#btnProsesTerimaAr').attr('href', baseUrl + 'acc_piutang?id_customer=' + inv.id_customer + '&id_invoice=' + inv.id_invoice).show();
+            } else {
+                $('#btnProsesTerimaAr').hide();
+            }
             $('#inv_id').val(inv.id_invoice);
+            $('#inv_divisi').val(inv.id_divisi || '');
             $('#inv_id_po_masuk').val(inv.id_po_masuk || 0);
             $('#inv_id_induk').val(inv.id_faktur_induk || 0);
             $('#inv_jenis_faktur').val(inv.jenis_faktur || 'REGULER');
@@ -593,7 +609,9 @@ document.addEventListener('DOMContentLoaded', function() {
         } else {
             $('#invFormTitle').html('<i class="fas fa-plus-circle text-danger"></i> Faktur Penjualan Baru');
             $('#btnSaveInvDraft, #btnSaveInvPost').show();
+            $('#btnProsesTerimaAr').hide();
             $('#formInv')[0].reset();
+            $('#inv_divisi').val('');
             $('#inv_id').val('0');
             $('#inv_id_po_masuk').val('0');
             $('#inv_id_pb').val('0');
@@ -687,6 +705,9 @@ document.addEventListener('DOMContentLoaded', function() {
                         btns += '<button type="button" class="btn btn-outline-success btn-post-inv" data-id="' + r.id_invoice + '" title="Posting ke GL"><i class="fas fa-check"></i></button>';
                     }
                 } else if (r.status_posting === 'POSTED') {
+                    if (r.status_bayar !== 'PAID' && parseFloat(r.eff_sisa_piutang || 0) > 0.01) {
+                        btns += '<a href="' + baseUrl + 'acc_piutang?id_customer=' + r.id_customer + '&id_invoice=' + r.id_invoice + '" class="btn btn-outline-success" title="Proses -> Penerimaan Pembayaran"><i class="fas fa-hand-holding-usd"></i></a>';
+                    }
                     btns += '<button type="button" class="btn btn-outline-danger btn-void-inv" data-id="' + r.id_invoice + '" data-no="' + esc(r.no_invoice) + '" title="Void"><i class="fas fa-ban"></i></button>';
                 }
                 btns += '</div>';

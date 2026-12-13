@@ -64,6 +64,7 @@
                 <button type="button" class="btn btn-xs btn-outline-success" data-toggle="modal" data-target="#modalPullPoSup"><i class="fas fa-file-signature mr-1"></i>Ambil PO</button>
                 <button type="button" class="btn btn-xs btn-outline-primary" data-toggle="modal" data-target="#modalPullGrn"><i class="fas fa-dolly-flatbed mr-1"></i>Ambil GRN</button>
                 <button type="button" class="btn btn-xs btn-outline-info" data-toggle="modal" data-target="#modalPullEksp"><i class="fas fa-shipping-fast mr-1"></i>Ekspedisi</button>
+                <a href="javascript:void(0);" class="btn btn-xs btn-success" id="btnProsesBayarAp" style="display:none;"><i class="fas fa-money-check-alt mr-1"></i>Proses &rarr; Pembayaran</a>
             </div>
         </div>
         <div class="aol-form-shell">
@@ -148,9 +149,18 @@
                             <option value="NON_PPN">Non-PPN (0%)</option>
                         </select>
                     </div>
-                    <div class="col-md-4 mb-3">
+                    <div class="col-md-3 mb-3">
                         <label class="acc-form-label">Potongan Uang Muka / DP Pemasok</label>
                         <input type="number" step="0.01" class="form-control text-right pb-calc" name="dp_potong_orig" id="pb_dp_potong" value="0">
+                    </div>
+                    <div class="col-md-3 mb-3">
+                        <label class="acc-form-label">Cabang / Divisi (Profit Center)</label>
+                        <select class="form-control" name="id_divisi" id="pb_divisi">
+                            <option value="">-- Kantor Pusat / Umum --</option>
+                            <?php foreach (($divisi_list ?? []) as $dv): ?>
+                                <option value="<?= (int) $dv->id ?>"><?= htmlspecialchars($dv->kode_divisi . ' - ' . $dv->nama_divisi) ?></option>
+                            <?php endforeach; ?>
+                        </select>
                     </div>
                 </div>
 
@@ -506,6 +516,10 @@ document.addEventListener('DOMContentLoaded', function() {
                     }
                 }
                 if (r.id_jurnal) acts += '<button type="button" class="btn btn-sm btn-outline-dark btn-view-jrn mr-1" data-jid="' + r.id_jurnal + '" title="Rincian Jurnal"><i class="fas fa-book"></i></button>';
+                if (r.status_posting === 'POSTED' && r.status_bayar !== 'PAID' && Number(r.sisa_hutang_orig) > 0.01) {
+                    var sKey = encodeURIComponent((r.sumber_pemasok || 'PEMASOK_UTAMA') + ':' + (r.id_pemasok || 0));
+                    acts += '<a href="' + baseUrl + 'acc_hutang?supplier_key=' + sKey + '&id_bill=' + r.id + '" class="btn btn-sm btn-outline-success mr-1" title="Proses -> Pembayaran Pembelian"><i class="fas fa-money-check-alt"></i></a>';
+                }
                 if (r.status_posting === 'POSTED' && Number(r.total_terbayar_orig) <= 0.01) {
                     acts += '<button type="button" class="btn btn-sm btn-outline-danger btn-void-pb" data-id="' + r.id + '" data-no="' + esc(r.no_bill) + '" title="Void"><i class="fas fa-ban"></i></button>';
                 }
@@ -521,6 +535,8 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#pb_id').val('0'); $('#pb_id_grn').val(''); $('#pb_id_eksp').val(''); $('#pb_id_po_sup').val('');
             $('#pbFormTitle').html('<i class="fas fa-edit text-danger mr-1"></i>Faktur Pembelian Baru');
             $('#btnPbDraft, #btnPbPost').show();
+            $('#btnProsesBayarAp').hide();
+            $('#pb_divisi').val('');
             $('#tbodyPbLines').empty();
             addLineRow({ tipe_baris: 'BARANG' });
         }
@@ -714,6 +730,13 @@ document.addEventListener('DOMContentLoaded', function() {
             var isLocked = (b.status_posting === 'POSTED' || b.status_posting === 'VOID');
             $('#pbFormTitle').html('<i class="fas fa-file-invoice-dollar text-danger mr-1"></i>Faktur: ' + esc(b.no_bill) + ' <span class="badge ' + (b.status_posting === 'POSTED' ? 'badge-success' : (b.status_posting === 'VOID' ? 'badge-danger' : 'badge-warning')) + ' ml-1">' + esc(b.status_posting) + '</span>');
             $('#btnPbDraft, #btnPbPost').toggle(!isLocked);
+            if (b.status_posting === 'POSTED' && b.status_bayar !== 'PAID' && Number(b.sisa_hutang_orig || 0) > 0.01) {
+                var sk = encodeURIComponent((b.sumber_pemasok || 'PEMASOK_UTAMA') + ':' + (b.id_pemasok || 0));
+                $('#btnProsesBayarAp').attr('href', baseUrl + 'acc_hutang?supplier_key=' + sk + '&id_bill=' + b.id).show();
+            } else {
+                $('#btnProsesBayarAp').hide();
+            }
+            $('#pb_divisi').val(b.id_divisi || '');
             $('#pb_id').val(b.id); $('#pb_no').val(b.no_bill); $('#pb_faktur_sup').val(b.no_faktur_supplier || '');
             $('#pb_fp').val(b.no_faktur_pajak || ''); $('#pb_tgl').val(b.tgl_bill); $('#pb_jth').val(b.tgl_jatuh_tempo || '');
             $('#pb_gudang').val(b.id_gudang || ''); $('#pb_curr').val(b.currency_code); $('#pb_kurs').val(b.kurs);

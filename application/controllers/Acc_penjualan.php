@@ -49,6 +49,7 @@ class Acc_penjualan extends CI_Controller
         $page_data['syarat_list']     = $this->md_acc_sales->getSyaratPembayaranOptions();
         $page_data['pajak_list']      = $this->md_acc_sales->getTarifPajakOptions();
         $page_data['barang_list']     = $this->md_acc_inventory->getBarangOptions();
+        $page_data['divisi_list']     = $this->md_acc_core->getDivisiList(true);
         $page_data['currencies']      = $this->md_acc_core->getMataUangList(true);
         $page_data['pengaturan']      = $this->md_acc_core->getPengaturan();
         $page_data['po_list']         = $this->md_acc_sales->getAvailablePoMasuk();
@@ -114,6 +115,7 @@ class Acc_penjualan extends CI_Controller
         $header  = [
             'id_invoice'             => (int) $this->input->post('id_invoice', true),
             'id_customer'            => (int) $this->input->post('id_customer', true),
+            'id_divisi'              => (int) $this->input->post('id_divisi', true),
             'id_marketing'           => (int) $this->input->post('id_marketing', true),
             'id_syarat_pembayaran'   => (int) $this->input->post('id_syarat_pembayaran', true),
             'id_tarif_pajak'         => (int) $this->input->post('id_tarif_pajak', true),

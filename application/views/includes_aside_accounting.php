@@ -41,11 +41,11 @@
 					if ($umTipe !== 'PEMBELIAN') { $umTipe = 'PENJUALAN'; }
 
 					$vaPerusahaanSegs  = ['acc_preferensi', 'acc_mata_uang', 'acc_periode', 'acc_saldo_awal'];
-					$vaBukuBesarSegs   = ['acc_coa', 'acc_jurnal', 'acc_buku_besar', 'acc_revaluasi_kurs', 'acc_payroll_posting'];
+					$vaBukuBesarSegs   = ['acc_coa', 'acc_beban', 'acc_jurnal', 'acc_buku_besar', 'acc_revaluasi_kurs', 'acc_payroll_posting'];
 					$vaKasBankSegs     = ['acc_kas_bank'];
 					$vaPenjualanSegs   = ['acc_penjualan', 'acc_piutang', 'acc_retur_jual'];
 					$vaPembelianSegs   = ['acc_pembelian', 'acc_landed_cost', 'acc_hutang', 'acc_retur_beli'];
-					$vaPersediaanSegs  = ['acc_persediaan', 'acc_penyesuaian_stok', 'acc_aset_penyusutan'];
+					$vaPersediaanSegs  = ['acc_persediaan', 'acc_pemindahan_barang', 'acc_penyesuaian_stok', 'acc_aset_penyusutan'];
 					$vaPajakSegs       = ['acc_pajak_keluaran', 'acc_pajak_masukan', 'acc_spt_ppn', 'acc_pph'];
 
 					$isVaPerusahaan  = in_array($seg1, $vaPerusahaanSegs, true) || ($seg1 === 'acc_modul' && $seg2 === 'saldo_awal');
@@ -84,6 +84,7 @@
 								<a class="nav-link" href="javascript:void(0);">Buku Besar</a>
 								<ul class="nav nav-children">
 									<li class="<?= ($seg1 === 'acc_coa') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_coa') ?>">Akun Perkiraan (COA)</a></li>
+									<li class="<?= ($seg1 === 'acc_beban') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_beban') ?>">Pencatatan Beban</a></li>
 									<li class="<?= ($seg1 === 'acc_jurnal') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_jurnal') ?>">Jurnal Umum</a></li>
 									<li class="<?= ($seg1 === 'acc_buku_besar') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_buku_besar') ?>">Buku Besar & Neraca Saldo</a></li>
 									<li class="<?= ($seg1 === 'acc_revaluasi_kurs') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_revaluasi_kurs') ?>">Revaluasi Kurs Valas</a></li>
@@ -96,6 +97,7 @@
 									<li class="<?= ($isVaKasBank && $kbTab === 'rekening') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_kas_bank?tab=rekening') ?>">Rekening Kas & Bank</a></li>
 									<li class="<?= ($isVaKasBank && $kbTab === 'transaksi') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_kas_bank?tab=transaksi') ?>">Penerimaan & Pengeluaran</a></li>
 									<li class="<?= ($isVaKasBank && $kbTab === 'transfer') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_kas_bank?tab=transfer') ?>">Transfer Antar Bank</a></li>
+									<li class="<?= ($isVaKasBank && $kbTab === 'histori') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_kas_bank?tab=histori') ?>">Histori Bank</a></li>
 									<li class="<?= ($isVaKasBank && $kbTab === 'rekonsiliasi') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_kas_bank?tab=rekonsiliasi') ?>">Rekonsiliasi Bank</a></li>
 								</ul>
 							</li>
@@ -123,6 +125,7 @@
 								<a class="nav-link" href="javascript:void(0);">Persediaan & Aset</a>
 								<ul class="nav nav-children">
 									<li class="<?= ($seg1 === 'acc_persediaan') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_persediaan') ?>">Kartu Stok & Valuasi HPP</a></li>
+									<li class="<?= ($seg1 === 'acc_pemindahan_barang') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_pemindahan_barang') ?>">Pemindahan Barang</a></li>
 									<li class="<?= ($seg1 === 'acc_penyesuaian_stok') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_penyesuaian_stok') ?>">Penyesuaian Persediaan</a></li>
 									<li class="<?= ($seg1 === 'acc_aset_penyusutan') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_aset_penyusutan') ?>">Penyusutan & Disposisi Aset</a></li>
 								</ul>

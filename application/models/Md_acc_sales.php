@@ -788,6 +788,9 @@ class Md_acc_sales extends CI_Model
             'status'                => 1,
             'perusahaan'            => 0,
         ];
+        if ($this->db->field_exists('id_divisi', 'invoice')) {
+            $invPayload['id_divisi'] = !empty($h['id_divisi']) ? (int) $h['id_divisi'] : null;
+        }
 
         if ($idInvoice > 0) {
             $this->db->where('id_invoice', $idInvoice)->update('invoice', $invPayload);
@@ -959,6 +962,7 @@ class Md_acc_sales extends CI_Model
             'deskripsi'     => (($jenisFaktur === 'FAKTUR_DIMUKA') ? 'Faktur di Muka ' : 'Faktur Penjualan ') . $inv->no_invoice . ' - ' . $inv->nama_customer,
             'currency_code' => $curr,
             'kurs'          => $kurs,
+            'id_divisi'     => !empty($inv->id_divisi) ? (int) $inv->id_divisi : null,
             'is_auto'       => 1,
             'created_by'    => $userId,
         ], $lines, false);

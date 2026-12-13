@@ -311,34 +311,38 @@ document.addEventListener('DOMContentLoaded', function() {
         // KEUANGAN
         { id: 'laba_rugi_standar', cat: 'keuangan', sub: 'Laporan Keuangan Utama', title: 'Laba/Rugi (Standar)', desc: 'Laporan laba/rugi standar dengan opsi hierarki akun induk, anak, dan multi-cabang', icon: 'fas fa-file-alt', icCls: 'aol-ic-blue', action: 'modal', ready: true },
         { id: 'neraca_skontro', cat: 'keuangan', sub: 'Laporan Keuangan Utama', title: 'Neraca (Induk Skontro)', desc: 'Menampilkan laporan neraca secara horizontal (Aset vs Liabilitas & Ekuitas)', icon: 'fas fa-columns', icCls: 'aol-ic-green', action: 'modal', ready: true },
+        { id: 'arus_kas_tak_langsung', cat: 'keuangan', sub: 'Laporan Keuangan Utama', title: 'Arus Kas (Metode Tak Langsung)', desc: 'Ringkasan arus kas dari aktivitas operasi, investasi, dan pendanaan siap cetak A4', icon: 'fas fa-water', icCls: 'aol-ic-teal', action: 'modal', ready: true },
         { id: 'tab-lr12', cat: 'keuangan', sub: 'Laporan Keuangan Utama', title: 'Laba/Rugi Perbandingan 12 Bulan', desc: 'Komparasi pendapatan, HPP, beban, dan laba bersih Januari s/d Desember', icon: 'fas fa-calendar-alt', icCls: 'aol-ic-blue', action: 'classic_tab' },
         { id: 'tab-neraca', cat: 'keuangan', sub: 'Laporan Keuangan Utama', title: 'Neraca (Standar & Perbandingan)', desc: 'Laporan posisi keuangan (Aset, Liabilitas, Ekuitas) lengkap dengan Balance Check', icon: 'fas fa-balance-scale', icCls: 'aol-ic-green', action: 'classic_tab' },
-        { id: 'tab-aruskas', cat: 'keuangan', sub: 'Laporan Keuangan Utama', title: 'Laporan Arus Kas', desc: 'Ringkasan arus kas dari aktivitas operasi, investasi, dan pendanaan', icon: 'fas fa-water', icCls: 'aol-ic-teal', action: 'classic_tab' },
         { id: 'tab-ekuitas', cat: 'keuangan', sub: 'Laporan Keuangan Utama', title: 'Perubahan Ekuitas', desc: 'Mutasi saldo modal awal, setoran/penarikan, dan laba tahun berjalan', icon: 'fas fa-landmark', icCls: 'aol-ic-purple', action: 'classic_tab' },
         { id: 'tab-rasio', cat: 'keuangan', sub: 'Analisa & Audit', title: 'Rasio & Kesehatan Keuangan', desc: 'Rasio likuiditas, profitabilitas, dan indikator kesehatan keuangan', icon: 'fas fa-heartbeat', icCls: 'aol-ic-red', action: 'classic_tab' },
         { id: 'tab-audit', cat: 'keuangan', sub: 'Analisa & Audit', title: 'Audit & Pre-Closing Health Check', desc: 'Pemeriksaan otomatis keseimbangan jurnal dan kesiapan tutup buku', icon: 'fas fa-shield-alt', icCls: 'aol-ic-orange', action: 'classic_tab' },
 
         // PUSAT LABA & BIAYA
-        { id: 'laba_rugi_standar', cat: 'pusat_laba', sub: 'Per Cabang / Divisi', title: 'Laba/Rugi per Cabang / Divisi', desc: 'Filter laporan Laba/Rugi untuk satu atau beberapa cabang/divisi secara bersamaan', icon: 'fas fa-sitemap', icCls: 'aol-ic-blue', action: 'modal', ready: true },
+        { id: 'laba_rugi_cabang', cat: 'pusat_laba', sub: 'Per Cabang / Divisi', title: 'Laba/Rugi per Cabang / Divisi (Perbandingan)', desc: 'Matriks perbandingan Laba/Rugi seluruh cabang & divisi PT. VYM berdampingan', icon: 'fas fa-sitemap', icCls: 'aol-ic-blue', action: 'modal', ready: true },
+        { id: 'laba_rugi_standar', cat: 'pusat_laba', sub: 'Per Cabang / Divisi', title: 'Laba/Rugi (Filter Cabang)', desc: 'Filter laporan Laba/Rugi untuk satu atau beberapa cabang/divisi secara bersamaan', icon: 'fas fa-filter', icCls: 'aol-ic-teal', action: 'modal', ready: true },
 
         // BUKU BESAR
-        { id: 'link_bb', cat: 'buku_besar', sub: 'Buku Besar & Jurnal', title: 'Buku Besar & Neraca Percobaan', desc: 'Mutasi debit/kredit per akun dan neraca saldo (Trial Balance)', icon: 'fas fa-book-open', icCls: 'aol-ic-blue', action: 'url', url: baseUrl + 'acc_buku_besar' },
-        { id: 'link_jv', cat: 'buku_besar', sub: 'Buku Besar & Jurnal', title: 'Daftar Jurnal Umum', desc: 'Daftar seluruh jurnal umum & jurnal otomatis dari transaksi', icon: 'fas fa-list-alt', icCls: 'aol-ic-teal', action: 'url', url: baseUrl + 'acc_jurnal' },
+        { id: 'neraca_percobaan', cat: 'buku_besar', sub: 'Buku Besar & Jurnal', title: 'Neraca Percobaan (Trial Balance)', desc: 'Saldo Awal, Mutasi, dan Saldo Akhir Debit/Kredit seluruh akun COA', icon: 'fas fa-balance-scale-right', icCls: 'aol-ic-blue', action: 'modal', ready: true },
+        { id: 'rincian_buku_besar', cat: 'buku_besar', sub: 'Buku Besar & Jurnal', title: 'Rincian Buku Besar', desc: 'Mutasi lengkap setiap transaksi per akun beserta saldo berjalan (running balance)', icon: 'fas fa-book-open', icCls: 'aol-ic-teal', action: 'modal', ready: true },
+        { id: 'link_jv', cat: 'buku_besar', sub: 'Buku Besar & Jurnal', title: 'Daftar Jurnal Umum', desc: 'Daftar seluruh jurnal umum & jurnal otomatis dari transaksi', icon: 'fas fa-list-alt', icCls: 'aol-ic-green', action: 'url', url: baseUrl + 'acc_jurnal' },
         { id: 'link_coa', cat: 'buku_besar', sub: 'Master Akun', title: 'Daftar Akun Perkiraan (COA)', desc: 'Struktur seluruh akun perkiraan standar Accurate', icon: 'fas fa-stream', icCls: 'aol-ic-purple', action: 'url', url: baseUrl + 'acc_coa' },
 
         // KAS & BANK
-        { id: 'link_kb', cat: 'kas_bank', sub: 'Kas & Bank', title: 'Mutasi & Rekonsiliasi Kas/Bank', desc: 'Riwayat penerimaan, pengeluaran, transfer, dan rekonsiliasi bank', icon: 'fas fa-university', icCls: 'aol-ic-green', action: 'url', url: baseUrl + 'acc_kas_bank' },
+        { id: 'rekening_koran', cat: 'kas_bank', sub: 'Kas & Bank', title: 'Rekening Koran / Histori Bank', desc: 'Mutasi saldo awal, masuk, keluar, dan saldo berjalan seluruh akun Kas & Bank', icon: 'fas fa-university', icCls: 'aol-ic-green', action: 'modal', ready: true },
+        { id: 'link_kb', cat: 'kas_bank', sub: 'Kas & Bank', title: 'Transaksi & Rekonsiliasi Kas/Bank', desc: 'Riwayat penerimaan, pengeluaran, transfer, dan rekonsiliasi bank', icon: 'fas fa-exchange-alt', icCls: 'aol-ic-teal', action: 'url', url: baseUrl + 'acc_kas_bank' },
 
         // PIUTANG
         { id: 'link_ar', cat: 'piutang', sub: 'Piutang Usaha', title: 'Umur Piutang & Faktur Belum Lunas', desc: 'Monitoring saldo piutang pelanggan, jatuh tempo, dan penerimaan', icon: 'fas fa-hand-holding-usd', icCls: 'aol-ic-orange', action: 'url', url: baseUrl + 'acc_piutang' },
 
         // PENJUALAN
         { id: 'grafik_penjualan', cat: 'penjualan', sub: 'Grafik & Analisa Penjualan', title: 'Grafik Penjualan Bulanan', desc: 'Grafik batang total penjualan per bulan pada periode yg dipilih', icon: 'fas fa-chart-bar', icCls: 'aol-ic-orange', action: 'modal', ready: true },
-        { id: 'tab-gm', cat: 'penjualan', sub: 'Grafik & Analisa Penjualan', title: 'Analisa Laba Kotor Penjualan', desc: 'Analisa omset, HPP, dan margin per produk, pelanggan, atau sales', icon: 'fas fa-chart-line', icCls: 'aol-ic-blue', action: 'classic_tab' },
+        { id: 'penjualan_pelanggan', cat: 'penjualan', sub: 'Grafik & Analisa Penjualan', title: 'Penjualan per Pelanggan', desc: 'Rekap jumlah faktur, DPP, PPN, total penjualan, terbayar & piutang per pelanggan', icon: 'fas fa-users', icCls: 'aol-ic-blue', action: 'modal', ready: true },
+        { id: 'penjualan_barang', cat: 'penjualan', sub: 'Grafik & Analisa Penjualan', title: 'Penjualan & Laba Kotor per Barang', desc: 'Analisa qty terjual, omset, HPP, laba kotor, dan persentase margin per produk', icon: 'fas fa-boxes', icCls: 'aol-ic-purple', action: 'modal', ready: true },
         { id: 'link_inv', cat: 'penjualan', sub: 'Faktur & Retur', title: 'Daftar Faktur Penjualan', desc: 'Daftar seluruh invoice penjualan dan cetak faktur/kwitansi', icon: 'fas fa-file-invoice', icCls: 'aol-ic-green', action: 'url', url: baseUrl + 'acc_penjualan' },
 
         // TENAGA PENJUAL
-        { id: 'tab-gm', cat: 'tenaga_penjual', sub: 'Performa Sales / Marketing', title: 'Penjualan & Laba Kotor per Marketing', desc: 'Rekap penjualan dan kontribusi margin berdasarkan tenaga penjual', icon: 'fas fa-user-tie', icCls: 'aol-ic-blue', action: 'classic_tab' },
+        { id: 'penjualan_sales', cat: 'tenaga_penjual', sub: 'Performa Sales / Marketing', title: 'Penjualan per Tenaga Penjual', desc: 'Rekap jumlah faktur, DPP, PPN, omset, dan piutang per tenaga penjual/sales', icon: 'fas fa-user-tie', icCls: 'aol-ic-blue', action: 'modal', ready: true },
 
         // UTANG
         { id: 'link_ap', cat: 'utang', sub: 'Utang Usaha', title: 'Umur Utang & Tagihan Belum Lunas', desc: 'Monitoring saldo utang pemasok, jatuh tempo, dan pembayaran', icon: 'fas fa-file-invoice-dollar', icCls: 'aol-ic-red', action: 'url', url: baseUrl + 'acc_hutang' },
@@ -469,8 +473,16 @@ document.addEventListener('DOMContentLoaded', function() {
         currentReportId = repId;
         var titles = {
             laba_rugi_standar: 'Parameter Laporan — Laba/Rugi (Standar)',
+            laba_rugi_cabang: 'Parameter Laporan — Laba/Rugi per Cabang / Divisi',
             neraca_skontro: 'Parameter Laporan — Neraca (Induk Skontro)',
+            arus_kas_tak_langsung: 'Parameter Laporan — Arus Kas (Tak Langsung)',
+            neraca_percobaan: 'Parameter Laporan — Neraca Percobaan (Trial Balance)',
+            rincian_buku_besar: 'Parameter Laporan — Rincian Buku Besar',
+            rekening_koran: 'Parameter Laporan — Rekening Koran / Histori Bank',
             grafik_penjualan: 'Parameter Laporan — Grafik Penjualan Bulanan',
+            penjualan_pelanggan: 'Parameter Laporan — Penjualan per Pelanggan',
+            penjualan_barang: 'Parameter Laporan — Penjualan & Laba Kotor per Barang',
+            penjualan_sales: 'Parameter Laporan — Penjualan per Tenaga Penjual',
             nilai_persediaan: 'Parameter Laporan — Nilai Persediaan'
         };
         $('#paramModalTitle').text(titles[repId] || 'Parameter Laporan');
@@ -492,8 +504,8 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#paramRangeDateWrap').toggle(!isNs);
         $('#paramSingleDateWrap').toggle(isNs);
         $('#paramKategoriWrap').toggle(isInv);
-        $('#paramCabangWrap').toggle(!isInv && !isNs);
-        $('#paramLrChecks').toggle(isLr || isNs);
+        $('#paramCabangWrap').toggle(isLr || isGr);
+        $('#paramLrChecks').toggle(isLr || isNs || repId === 'neraca_percobaan');
         $('#paramInvChecks').toggle(isInv);
         $('#kolomLrWrap').toggle(isLr || isNs || isGr);
         $('#kolomInvWrap').toggle(isInv);
@@ -607,6 +619,108 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
                 renderPaperNilaiPersediaan(res.data);
             });
+        } else {
+            $.getJSON(baseUrl + 'acc_laporan/ajax_accurate_extra', {
+                report: currentReportId,
+                tgl_dari: dari,
+                tgl_sampai: sampai,
+                include_zero: $('#chkIncludeZero').is(':checked') ? '1' : '0'
+            }, function(res) {
+                if (!res || res.status !== 'success') {
+                    $('#aolPaper').html('<div class="alert alert-danger">' + esc((res && res.msg) || 'Gagal memuat laporan.') + '</div>');
+                    return;
+                }
+                renderPaperExtra(currentReportId, res.data);
+            });
+        }
+    }
+
+    function renderPaperExtra(repId, d) {
+        var foot = '<div class="aol-paper-footer"><span>Tercetak pada ' + esc(nowStampIndo()) + '</span><span>Visi Accounting System Report</span><span>Halaman 1 dari 1</span></div>';
+        var per  = 'Dari ' + esc(fmtDateIndo(d.tgl_dari)) + ' s/d ' + esc(fmtDateIndo(d.tgl_sampai));
+        var head = function(title) {
+            return '<div class="aol-paper-head"><div class="aol-paper-company">' + esc(companyName) + '</div><div class="aol-paper-title">' + esc(title) + '</div><div class="aol-paper-period">' + per + '</div></div><div class="aol-paper-meta">Mata Uang : Indonesian Rupiah</div>';
+        };
+
+        if (repId === 'laba_rugi_cabang') {
+            $('#aolPaper').css('max-width', '1140px');
+            var cols = d.columns || [], mx = d.matrix || {}, tot = d.totals || {};
+            var th = '<th style="text-align:left;">Pos Laba / Rugi</th>';
+            cols.forEach(function(c) { th += '<th style="text-align:right;">' + esc(c.nama) + '</th>'; });
+            th += '<th style="text-align:right;">TOTAL</th>';
+            var rowsDef = [
+                ['pendapatan', 'Pendapatan', false], ['hpp', 'Beban Pokok Penjualan (HPP)', false],
+                ['laba_kotor', 'LABA KOTOR', true], ['beban', 'Beban Operasional', false],
+                ['pend_lain', 'Pendapatan Lain', false], ['beban_lain', 'Beban Lain', false],
+                ['laba_bersih', 'LABA BERSIH', true]
+            ];
+            var tb = '';
+            rowsDef.forEach(function(rd) {
+                tb += '<tr' + (rd[2] ? ' style="background:#f1f5f9;font-weight:700;"' : '') + '><td>' + esc(rd[1]) + '</td>';
+                cols.forEach(function(c) { tb += '<td class="num">' + fmtNum((mx[c.id] || {})[rd[0]] || 0) + '</td>'; });
+                tb += '<td class="num font-weight-bold">' + fmtNum(tot[rd[0]] || 0) + '</td></tr>';
+            });
+            $('#aolPaper').html(head('Laba/Rugi per Cabang / Divisi') + '<table class="aol-inv-table"><thead><tr>' + th + '</tr></thead><tbody>' + tb + '</tbody></table>' + foot);
+        } else if (repId === 'arus_kas_tak_langsung') {
+            var tb = '' +
+                '<tr class="aol-lr-cat"><td colspan="2">AKTIVITAS OPERASI</td></tr>' +
+                '<tr class="aol-lr-child"><td>Arus Kas Bersih dari Aktivitas Operasi</td><td class="num">' + fmtNum(d.kas_operasi || 0) + '</td></tr>' +
+                '<tr class="aol-lr-cat"><td colspan="2">AKTIVITAS INVESTASI</td></tr>' +
+                '<tr class="aol-lr-child"><td>Arus Kas Bersih dari Aktivitas Investasi</td><td class="num">' + fmtNum(d.kas_investasi || 0) + '</td></tr>' +
+                '<tr class="aol-lr-cat"><td colspan="2">AKTIVITAS PENDANAAN</td></tr>' +
+                '<tr class="aol-lr-child"><td>Arus Kas Bersih dari Aktivitas Pendanaan</td><td class="num">' + fmtNum(d.kas_pendanaan || 0) + '</td></tr>' +
+                '<tr class="aol-lr-subtotal"><td>Kenaikan / (Penurunan) Bersih Kas &amp; Bank</td><td class="num">' + fmtNum(d.kenaikan_kas || 0) + '</td></tr>' +
+                '<tr><td>Saldo Kas &amp; Bank Awal Periode</td><td class="num">' + fmtNum(d.saldo_awal_kas || 0) + '</td></tr>' +
+                '<tr class="aol-lr-grand"><td>SALDO KAS &amp; BANK AKHIR PERIODE</td><td class="num">' + fmtNum(d.saldo_akhir_kas || 0) + '</td></tr>';
+            $('#aolPaper').html(head('Laporan Arus Kas (Metode Tak Langsung)') + '<table class="aol-lr-table"><thead><tr><th>Deskripsi</th><th class="num" style="width:190px;">Nilai (IDR)</th></tr></thead><tbody>' + tb + '</tbody></table>' + foot);
+        } else if (repId === 'neraca_percobaan') {
+            $('#aolPaper').css('max-width', '1140px');
+            var rows = d.rows || [], t = d.totals || {}, tb = '';
+            rows.forEach(function(r) {
+                tb += '<tr><td>' + esc(r.kode_akun) + '</td><td>' + esc(r.nama_akun) + '</td>' +
+                    '<td class="num">' + fmtNum(r.awal_dr) + '</td><td class="num">' + fmtNum(r.awal_cr) + '</td>' +
+                    '<td class="num">' + fmtNum(r.mut_dr) + '</td><td class="num">' + fmtNum(r.mut_cr) + '</td>' +
+                    '<td class="num">' + fmtNum(r.akhir_dr) + '</td><td class="num">' + fmtNum(r.akhir_cr) + '</td></tr>';
+            });
+            tb += '<tr style="background:#f1f5f9;font-weight:700;"><td colspan="2">TOTAL NERACA PERCOBAAN</td>' +
+                '<td class="num">' + fmtNum(t.awal_dr) + '</td><td class="num">' + fmtNum(t.awal_cr) + '</td>' +
+                '<td class="num">' + fmtNum(t.mut_dr) + '</td><td class="num">' + fmtNum(t.mut_cr) + '</td>' +
+                '<td class="num">' + fmtNum(t.akhir_dr) + '</td><td class="num">' + fmtNum(t.akhir_cr) + '</td></tr>';
+            $('#aolPaper').html(head('Neraca Percobaan (Trial Balance)') +
+                '<table class="aol-inv-table"><thead><tr><th rowspan="2">Kode</th><th rowspan="2" style="text-align:left;">Nama Akun</th><th colspan="2">Saldo Awal</th><th colspan="2">Mutasi</th><th colspan="2">Saldo Akhir</th></tr><tr><th>Debit</th><th>Kredit</th><th>Debit</th><th>Kredit</th><th>Debit</th><th>Kredit</th></tr></thead><tbody>' + tb + '</tbody></table>' + foot);
+        } else if (repId === 'rincian_buku_besar' || repId === 'rekening_koran') {
+            $('#aolPaper').css('max-width', '1140px');
+            var acs = d.accounts || [], body = '';
+            if (!acs.length) {
+                body = '<div class="text-center text-muted py-4">Tidak ada mutasi jurnal pada periode ini.</div>';
+            } else {
+                acs.forEach(function(ac) {
+                    body += '<div style="font-weight:700;margin:14px 0 5px;color:#1e3a5f;">' + esc(ac.kode_akun + ' — ' + ac.nama_akun) + '</div>' +
+                        '<table class="aol-inv-table"><thead><tr><th style="width:90px;">Tanggal</th><th style="width:130px;">No. Sumber</th><th style="width:95px;">Tipe</th><th style="text-align:left;">Keterangan</th><th>Debit</th><th>Kredit</th><th>Saldo</th></tr></thead><tbody>' +
+                        '<tr style="background:#f8fafc;font-weight:600;"><td colspan="6">Saldo Awal</td><td class="num">' + fmtNum(ac.saldo_awal) + '</td></tr>';
+                    (ac.lines || []).forEach(function(ln) {
+                        body += '<tr><td>' + esc(ln.tgl_jurnal) + '</td><td>' + esc(ln.no_sumber) + '</td><td>' + esc(ln.tipe) + '</td><td>' + esc(ln.keterangan) + '</td>' +
+                            '<td class="num">' + fmtNum(ln.debit_idr) + '</td><td class="num">' + fmtNum(ln.kredit_idr) + '</td><td class="num">' + fmtNum(ln.saldo_idr) + '</td></tr>';
+                    });
+                    body += '<tr style="background:#f1f5f9;font-weight:700;"><td colspan="4">Saldo Akhir ' + esc(ac.kode_akun) + '</td><td class="num">' + fmtNum(ac.total_debit) + '</td><td class="num">' + fmtNum(ac.total_kredit) + '</td><td class="num">' + fmtNum(ac.saldo_akhir) + '</td></tr></tbody></table>';
+                });
+            }
+            $('#aolPaper').html(head(repId === 'rekening_koran' ? 'Rekening Koran / Histori Bank' : 'Rincian Buku Besar') + body + foot);
+        } else if (repId === 'penjualan_barang') {
+            var rows = d.rows || [], t = d.totals || {}, tb = '';
+            rows.forEach(function(r) {
+                tb += '<tr><td>' + esc(r.label) + '</td><td class="num">' + fmtQty(r.qty) + '</td><td class="num">' + fmtNum(r.penjualan) + '</td><td class="num">' + fmtNum(r.hpp) + '</td><td class="num font-weight-bold">' + fmtNum(r.laba_kotor) + '</td><td class="num">' + fmtNum(r.margin_pct) + '%</td></tr>';
+            });
+            tb += '<tr style="background:#f1f5f9;font-weight:700;"><td>TOTAL</td><td class="num">' + fmtQty(t.qty) + '</td><td class="num">' + fmtNum(t.penjualan) + '</td><td class="num">' + fmtNum(t.hpp) + '</td><td class="num">' + fmtNum(t.laba_kotor) + '</td><td class="num">-</td></tr>';
+            $('#aolPaper').html(head('Penjualan & Laba Kotor per Barang') + '<table class="aol-inv-table"><thead><tr><th style="text-align:left;">Nama Barang</th><th>Qty</th><th>Penjualan</th><th>HPP</th><th>Laba Kotor</th><th>Margin</th></tr></thead><tbody>' + tb + '</tbody></table>' + foot);
+        } else {
+            var rows = d.rows || [], t = d.totals || {}, tb = '';
+            var lblCol = (repId === 'penjualan_sales') ? 'Tenaga Penjual' : 'Pelanggan';
+            rows.forEach(function(r) {
+                tb += '<tr><td>' + esc(r.label) + '</td><td class="num">' + (r.cnt_inv || 0) + '</td><td class="num">' + fmtNum(r.dpp_idr) + '</td><td class="num">' + fmtNum(r.ppn_idr) + '</td><td class="num font-weight-bold">' + fmtNum(r.total_idr) + '</td><td class="num">' + fmtNum(r.bayar_idr) + '</td><td class="num">' + fmtNum(r.sisa_idr) + '</td></tr>';
+            });
+            tb += '<tr style="background:#f1f5f9;font-weight:700;"><td>TOTAL</td><td class="num">' + (t.cnt_inv || 0) + '</td><td class="num">' + fmtNum(t.dpp_idr) + '</td><td class="num">' + fmtNum(t.ppn_idr) + '</td><td class="num">' + fmtNum(t.total_idr) + '</td><td class="num">' + fmtNum(t.bayar_idr) + '</td><td class="num">' + fmtNum(t.sisa_idr) + '</td></tr>';
+            $('#aolPaper').html(head('Penjualan per ' + lblCol) + '<table class="aol-inv-table"><thead><tr><th style="text-align:left;">' + lblCol + '</th><th>Faktur</th><th>DPP</th><th>PPN</th><th>Total</th><th>Terbayar</th><th>Sisa Piutang</th></tr></thead><tbody>' + tb + '</tbody></table>' + foot);
         }
     }
 
@@ -902,15 +1016,28 @@ document.addEventListener('DOMContentLoaded', function() {
     $('#btnAolZoomIn').on('click', function() { currentZoom = Math.min(1.4, currentZoom + 0.1); $('#aolPaper').css('transform', 'scale(' + currentZoom + ')'); });
     $('#btnAolZoomOut').on('click', function() { currentZoom = Math.max(0.7, currentZoom - 0.1); $('#aolPaper').css('transform', 'scale(' + currentZoom + ')'); });
 
+    var reportTypeMap = {
+        laba_rugi_standar: 'laba_rugi',
+        laba_rugi_cabang: 'laba_rugi_cabang',
+        neraca_skontro: 'neraca_skontro',
+        arus_kas_tak_langsung: 'arus_kas',
+        neraca_percobaan: 'neraca_percobaan',
+        rincian_buku_besar: 'rincian_buku_besar',
+        rekening_koran: 'rekening_koran',
+        grafik_penjualan: 'grafik_penjualan',
+        penjualan_pelanggan: 'penjualan_pelanggan',
+        penjualan_barang: 'penjualan_barang',
+        penjualan_sales: 'penjualan_sales',
+        nilai_persediaan: 'nilai_persediaan'
+    };
+
     $('#btnAolPrint').on('click', function() {
-        var typeMap = { laba_rugi_standar: 'laba_rugi', neraca_skontro: 'neraca_skontro', grafik_penjualan: 'grafik_penjualan', nilai_persediaan: 'nilai_persediaan' };
-        var tp = typeMap[currentReportId] || 'laba_rugi';
+        var tp = reportTypeMap[currentReportId] || 'laba_rugi';
         window.open(baseUrl + 'acc_laporan/print_report?type=' + tp + '&' + buildQueryString(), '_blank');
     });
 
     $('#btnAolExcel').on('click', function() {
-        var typeMap = { laba_rugi_standar: 'laba_rugi', neraca_skontro: 'neraca_skontro', grafik_penjualan: 'grafik_penjualan', nilai_persediaan: 'nilai_persediaan' };
-        var tp = typeMap[currentReportId] || 'laba_rugi';
+        var tp = reportTypeMap[currentReportId] || 'laba_rugi';
         window.location.href = baseUrl + 'acc_laporan/export_excel?type=' + tp + '&' + buildQueryString();
     });
 

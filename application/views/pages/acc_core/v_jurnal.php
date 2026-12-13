@@ -153,7 +153,16 @@
                             <label class="acc-form-label">No. Referensi / Bukti</label>
                             <input type="text" class="form-control" name="sumber_no" id="jrn_ref" placeholder="No. Memo / BKK / BKM">
                         </div>
-                        <div class="col-md-12 mb-3">
+                        <div class="col-md-4 mb-3">
+                            <label class="acc-form-label">Cabang / Divisi (Profit Center)</label>
+                            <select class="form-control" name="id_divisi" id="jrn_divisi">
+                                <option value="">-- Semua / Kantor Pusat --</option>
+                                <?php foreach (($divisi_list ?? []) as $dv): ?>
+                                    <option value="<?= (int) $dv->id ?>"><?= htmlspecialchars($dv->kode_divisi . ' - ' . $dv->nama_divisi) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-8 mb-3">
                             <label class="acc-form-label">Keterangan / Memo Jurnal</label>
                             <input type="text" class="form-control" name="deskripsi" id="jrn_deskripsi" placeholder="Contoh: Penyesuaian biaya listrik & internet bulan berjalan">
                         </div>

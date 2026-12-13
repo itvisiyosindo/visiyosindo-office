@@ -44,6 +44,7 @@ class Acc_jurnal extends CI_Controller
         $page_data['page_title']     = 'Jurnal Umum & Penyesuaian';
         $page_data['page_desc']      = 'Pencatatan Jurnal Double-Entry, Rincian Jurnal & Pembatalan (Void/Reversal)';
         $page_data['coa_options']    = $this->md_acc_core->getCoaPostingOptions();
+        $page_data['divisi_list']    = $this->md_acc_core->getDivisiList(true);
         $page_data['currencies']     = $this->md_acc_core->getMataUangList(true);
         $page_data['sources']        = $this->md_acc_ledger->getJournalSources();
         $page_data['pengaturan']     = $this->md_acc_core->getPengaturan();
@@ -106,6 +107,7 @@ class Acc_jurnal extends CI_Controller
         $sumberNo = trim((string) $this->input->post('sumber_no', true));
         $desk     = trim((string) $this->input->post('deskripsi', true));
         $curr     = strtoupper(trim((string) $this->input->post('currency_code', true))) ?: 'IDR';
+        $idDivisi = (int) $this->input->post('id_divisi', true);
         $kurs     = (float) str_replace(',', '', (string) $this->input->post('kurs', true));
         if ($curr === 'IDR' || $kurs <= 0) {
             $kurs = ($curr === 'IDR') ? 1.0 : $this->acc_engine->getKurs($curr, $tgl);
@@ -183,6 +185,7 @@ class Acc_jurnal extends CI_Controller
             'deskripsi'     => $desk !== '' ? $desk : null,
             'currency_code' => $curr,
             'kurs'          => $kurs,
+            'id_divisi'     => $idDivisi > 0 ? $idDivisi : null,
             'status'        => $status,
             'is_auto'       => 0,
             'created_by'    => (int) sessPenggunaId(),

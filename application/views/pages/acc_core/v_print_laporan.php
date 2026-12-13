@@ -1,7 +1,7 @@
 <?php
 $companyName = !empty($pengaturan->nama_perusahaan) ? (string) $pengaturan->nama_perusahaan : 'PT. Visi Yosindo Medika';
 $typeKey     = strtolower((string) ($type ?? 'laba_rugi'));
-$isLandscape = in_array($typeKey, ['neraca_skontro', 'nilai_persediaan'], true);
+$isLandscape = in_array($typeKey, ['neraca_skontro', 'nilai_persediaan', 'laba_rugi_cabang', 'neraca_percobaan', 'rincian_buku_besar', 'rekening_koran'], true);
 
 $fmtDateIndo = function ($ymd) {
     if (!$ymd) return '-';
@@ -14,13 +14,20 @@ $blnFull = [1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 5 => 'M
 $printedAt = date('d') . ' ' . $blnFull[(int) date('n')] . ' ' . date('Y') . ' - ' . date('H:i');
 
 $titleMap = [
-    'laba_rugi'        => 'Laba/Rugi (Standar)',
-    'neraca_skontro'   => 'Neraca (Induk Skontro)',
-    'neraca'           => 'Neraca (Balance Sheet)',
-    'arus_kas'         => 'Laporan Arus Kas',
-    'ekuitas'          => 'Laporan Perubahan Ekuitas',
-    'grafik_penjualan' => 'Grafik Penjualan Bulanan',
-    'nilai_persediaan' => 'Nilai Persediaan',
+    'laba_rugi'           => 'Laba/Rugi (Standar)',
+    'laba_rugi_cabang'    => 'Laba/Rugi per Cabang / Divisi',
+    'neraca_skontro'      => 'Neraca (Induk Skontro)',
+    'neraca'              => 'Neraca (Balance Sheet)',
+    'neraca_percobaan'    => 'Neraca Percobaan (Trial Balance)',
+    'rincian_buku_besar'  => 'Rincian Buku Besar',
+    'rekening_koran'      => 'Rekening Koran / Histori Bank',
+    'arus_kas'            => 'Laporan Arus Kas (Tak Langsung)',
+    'ekuitas'             => 'Laporan Perubahan Ekuitas',
+    'grafik_penjualan'    => 'Grafik Penjualan Bulanan',
+    'nilai_persediaan'    => 'Nilai Persediaan',
+    'penjualan_pelanggan' => 'Penjualan per Pelanggan',
+    'penjualan_barang'    => 'Penjualan & Laba Kotor per Barang',
+    'penjualan_sales'     => 'Penjualan per Tenaga Penjual',
 ];
 $reportTitle = $titleMap[$typeKey] ?? ('Laporan ' . ucwords(str_replace('_', ' ', $typeKey)));
 ?>
@@ -356,6 +363,116 @@ $reportTitle = $titleMap[$typeKey] ?? ('Laporan ' . ucwords(str_replace('_', ' '
                 </tr>
             </tbody>
         </table>
+
+    <?php elseif ($typeKey === 'laba_rugi_cabang'): ?>
+        <?php $cols = $report['columns'] ?? []; $mx = $report['matrix'] ?? []; $tot = $report['totals'] ?? []; ?>
+        <div class="aol-meta">Mata Uang : Indonesian Rupiah</div>
+        <table class="grid-table">
+            <thead>
+                <tr>
+                    <th style="text-align:left;">Pos Laba / Rugi</th>
+                    <?php foreach ($cols as $c): ?><th class="num"><?= htmlspecialchars($c['nama']) ?></th><?php endforeach; ?>
+                    <th class="num">TOTAL</th>
+                </tr>
+            </thead>
+            <tbody>
+                <?php foreach (['pendapatan' => 'Pendapatan', 'hpp' => 'Beban Pokok Penjualan (HPP)', 'laba_kotor' => 'LABA KOTOR', 'beban' => 'Beban Operasional', 'pend_lain' => 'Pendapatan Lain', 'beban_lain' => 'Beban Lain', 'laba_bersih' => 'LABA BERSIH'] as $k => $lbl): ?>
+                    <tr class="<?= in_array($k, ['laba_kotor', 'laba_bersih'], true) ? 'tot' : '' ?>">
+                        <td><?= htmlspecialchars($lbl) ?></td>
+                        <?php foreach ($cols as $c): ?><td class="num"><?= number_format((float) ($mx[$c['id']][$k] ?? 0), 2, ',', '.') ?></td><?php endforeach; ?>
+                        <td class="num"><strong><?= number_format((float) ($tot[$k] ?? 0), 2, ',', '.') ?></strong></td>
+                    </tr>
+                <?php endforeach; ?>
+            </tbody>
+        </table>
+
+    <?php elseif ($typeKey === 'neraca_percobaan'): ?>
+        <?php $t = $report['totals'] ?? []; ?>
+        <div class="aol-meta">Mata Uang : Indonesian Rupiah</div>
+        <table class="grid-table">
+            <thead>
+                <tr>
+                    <th rowspan="2" style="width:90px;">Kode Akun</th>
+                    <th rowspan="2" style="text-align:left;">Nama Akun</th>
+                    <th colspan="2">Saldo Awal</th>
+                    <th colspan="2">Mutasi</th>
+                    <th colspan="2">Saldo Akhir</th>
+                </tr>
+                <tr><th class="num">Debit</th><th class="num">Kredit</th><th class="num">Debit</th><th class="num">Kredit</th><th class="num">Debit</th><th class="num">Kredit</th></tr>
+            </thead>
+            <tbody>
+                <?php foreach (($report['rows'] ?? []) as $it): ?>
+                    <tr>
+                        <td><?= htmlspecialchars($it['kode_akun']) ?></td>
+                        <td><?= htmlspecialchars($it['nama_akun']) ?></td>
+                        <td class="num"><?= number_format((float) $it['awal_dr'], 2, ',', '.') ?></td>
+                        <td class="num"><?= number_format((float) $it['awal_cr'], 2, ',', '.') ?></td>
+                        <td class="num"><?= number_format((float) $it['mut_dr'], 2, ',', '.') ?></td>
+                        <td class="num"><?= number_format((float) $it['mut_cr'], 2, ',', '.') ?></td>
+                        <td class="num"><?= number_format((float) $it['akhir_dr'], 2, ',', '.') ?></td>
+                        <td class="num"><?= number_format((float) $it['akhir_cr'], 2, ',', '.') ?></td>
+                    </tr>
+                <?php endforeach; ?>
+                <tr class="tot">
+                    <td colspan="2">TOTAL NERACA PERCOBAAN</td>
+                    <td class="num"><?= number_format((float) ($t['awal_dr'] ?? 0), 2, ',', '.') ?></td>
+                    <td class="num"><?= number_format((float) ($t['awal_cr'] ?? 0), 2, ',', '.') ?></td>
+                    <td class="num"><?= number_format((float) ($t['mut_dr'] ?? 0), 2, ',', '.') ?></td>
+                    <td class="num"><?= number_format((float) ($t['mut_cr'] ?? 0), 2, ',', '.') ?></td>
+                    <td class="num"><?= number_format((float) ($t['akhir_dr'] ?? 0), 2, ',', '.') ?></td>
+                    <td class="num"><?= number_format((float) ($t['akhir_cr'] ?? 0), 2, ',', '.') ?></td>
+                </tr>
+            </tbody>
+        </table>
+
+    <?php elseif ($typeKey === 'rincian_buku_besar' || $typeKey === 'rekening_koran'): ?>
+        <div class="aol-meta">Mata Uang : Indonesian Rupiah</div>
+        <?php foreach (($report['accounts'] ?? []) as $ac): ?>
+            <div style="font-weight:700;margin-top:10px;font-size:11px;"><?= htmlspecialchars($ac['kode_akun'] . ' — ' . $ac['nama_akun']) ?></div>
+            <table class="grid-table">
+                <thead><tr><th style="width:85px;">Tanggal</th><th style="width:130px;">No. Sumber</th><th style="width:95px;">Tipe</th><th style="text-align:left;">Keterangan</th><th class="num" style="width:110px;">Debit</th><th class="num" style="width:110px;">Kredit</th><th class="num" style="width:115px;">Saldo</th></tr></thead>
+                <tbody>
+                    <tr class="sec"><td colspan="6">Saldo Awal</td><td class="num"><?= number_format((float) $ac['saldo_awal'], 2, ',', '.') ?></td></tr>
+                    <?php foreach (($ac['lines'] ?? []) as $ln): ?>
+                        <tr>
+                            <td><?= htmlspecialchars($ln['tgl_jurnal']) ?></td>
+                            <td><?= htmlspecialchars($ln['no_sumber']) ?></td>
+                            <td><?= htmlspecialchars($ln['tipe']) ?></td>
+                            <td><?= htmlspecialchars($ln['keterangan']) ?></td>
+                            <td class="num"><?= number_format((float) $ln['debit_idr'], 2, ',', '.') ?></td>
+                            <td class="num"><?= number_format((float) $ln['kredit_idr'], 2, ',', '.') ?></td>
+                            <td class="num"><?= number_format((float) $ln['saldo_idr'], 2, ',', '.') ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    <tr class="tot"><td colspan="4">Saldo Akhir <?= htmlspecialchars($ac['kode_akun']) ?></td><td class="num"><?= number_format((float) $ac['total_debit'], 2, ',', '.') ?></td><td class="num"><?= number_format((float) $ac['total_kredit'], 2, ',', '.') ?></td><td class="num"><?= number_format((float) $ac['saldo_akhir'], 2, ',', '.') ?></td></tr>
+                </tbody>
+            </table>
+        <?php endforeach; ?>
+
+    <?php elseif (in_array($typeKey, ['penjualan_pelanggan', 'penjualan_barang', 'penjualan_sales'], true)): ?>
+        <?php $t = $report['totals'] ?? []; ?>
+        <div class="aol-meta">Mata Uang : Indonesian Rupiah</div>
+        <?php if ($typeKey === 'penjualan_barang'): ?>
+            <table class="grid-table">
+                <thead><tr><th style="text-align:left;">Nama Barang</th><th class="num">Qty</th><th class="num">Penjualan (IDR)</th><th class="num">HPP (IDR)</th><th class="num">Laba Kotor</th><th class="num">Margin %</th></tr></thead>
+                <tbody>
+                    <?php foreach (($report['rows'] ?? []) as $it): ?>
+                        <tr><td><?= htmlspecialchars($it['label']) ?></td><td class="num"><?= number_format((float) $it['qty'], 2, ',', '.') ?></td><td class="num"><?= number_format((float) $it['penjualan'], 2, ',', '.') ?></td><td class="num"><?= number_format((float) $it['hpp'], 2, ',', '.') ?></td><td class="num"><?= number_format((float) $it['laba_kotor'], 2, ',', '.') ?></td><td class="num"><?= number_format((float) $it['margin_pct'], 2, ',', '.') ?>%</td></tr>
+                    <?php endforeach; ?>
+                    <tr class="tot"><td>TOTAL</td><td class="num"><?= number_format((float) ($t['qty'] ?? 0), 2, ',', '.') ?></td><td class="num"><?= number_format((float) ($t['penjualan'] ?? 0), 2, ',', '.') ?></td><td class="num"><?= number_format((float) ($t['hpp'] ?? 0), 2, ',', '.') ?></td><td class="num"><?= number_format((float) ($t['laba_kotor'] ?? 0), 2, ',', '.') ?></td><td class="num">-</td></tr>
+                </tbody>
+            </table>
+        <?php else: ?>
+            <table class="grid-table">
+                <thead><tr><th style="text-align:left;"><?= $typeKey === 'penjualan_sales' ? 'Tenaga Penjual' : 'Pelanggan' ?></th><th class="num">Faktur</th><th class="num">DPP (IDR)</th><th class="num">PPN (IDR)</th><th class="num">Total (IDR)</th><th class="num">Terbayar</th><th class="num">Sisa Piutang</th></tr></thead>
+                <tbody>
+                    <?php foreach (($report['rows'] ?? []) as $it): ?>
+                        <tr><td><?= htmlspecialchars($it['label']) ?></td><td class="num"><?= (int) $it['cnt_inv'] ?></td><td class="num"><?= number_format((float) $it['dpp_idr'], 2, ',', '.') ?></td><td class="num"><?= number_format((float) $it['ppn_idr'], 2, ',', '.') ?></td><td class="num"><strong><?= number_format((float) $it['total_idr'], 2, ',', '.') ?></strong></td><td class="num"><?= number_format((float) $it['bayar_idr'], 2, ',', '.') ?></td><td class="num"><?= number_format((float) $it['sisa_idr'], 2, ',', '.') ?></td></tr>
+                    <?php endforeach; ?>
+                    <tr class="tot"><td>TOTAL</td><td class="num"><?= (int) ($t['cnt_inv'] ?? 0) ?></td><td class="num"><?= number_format((float) ($t['dpp_idr'] ?? 0), 2, ',', '.') ?></td><td class="num"><?= number_format((float) ($t['ppn_idr'] ?? 0), 2, ',', '.') ?></td><td class="num"><?= number_format((float) ($t['total_idr'] ?? 0), 2, ',', '.') ?></td><td class="num"><?= number_format((float) ($t['bayar_idr'] ?? 0), 2, ',', '.') ?></td><td class="num"><?= number_format((float) ($t['sisa_idr'] ?? 0), 2, ',', '.') ?></td></tr>
+                </tbody>
+            </table>
+        <?php endif; ?>
 
     <?php else: ?>
         <?php
