@@ -16,7 +16,7 @@ header.page-header { display: none !important; }
     align-items: flex-end;
     justify-content: space-between;
     background: #eef1f5;
-    border-bottom: 2px solid #e91e63;
+    border-bottom: 2px solid #1e3a5f;
     padding: 6px 10px 0 10px;
     gap: 8px;
     flex-shrink: 0;
@@ -50,10 +50,10 @@ header.page-header { display: none !important; }
 }
 .aol-ws-tab:hover { background: #cbd5e1; color: #0f172a; }
 .aol-ws-tab.active {
-    background: #e91e63;
-    border-color: #e91e63;
+    background: #1e3a5f;
+    border-color: #1e3a5f;
     color: #fff;
-    box-shadow: 0 -2px 8px rgba(233, 30, 99, .18);
+    box-shadow: 0 -2px 8px rgba(30, 58, 95, .18);
 }
 .aol-ws-tab-lbl {
     overflow: hidden;

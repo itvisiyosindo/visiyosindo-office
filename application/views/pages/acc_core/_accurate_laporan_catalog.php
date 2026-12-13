@@ -15,7 +15,7 @@ $kategoriJson   = json_encode(array_map(function ($kt) {
 .aol-sidebar { width: 235px; flex-shrink: 0; background: #fbfcfd; border-right: 1px solid #e5e7eb; padding: 10px 8px; }
 .aol-cat-item { display: flex; align-items: center; gap: 10px; width: 100%; border: none; background: transparent; padding: 8px 12px; border-radius: 4px; font-size: 13px; color: #374151; text-align: left; cursor: pointer; transition: all .12s; margin-bottom: 2px; }
 .aol-cat-item:hover { background: #f1f5f9; color: #111827; }
-.aol-cat-item.active { background: #e91e63; color: #fff; font-weight: 600; box-shadow: 0 2px 6px rgba(233, 30, 99, .28); }
+.aol-cat-item.active { background: #1e3a5f; color: #fff; font-weight: 600; box-shadow: 0 2px 6px rgba(30, 58, 95, .25); }
 .aol-cat-item i { width: 18px; text-align: center; font-size: 13px; opacity: .85; }
 .aol-cat-item.active i { opacity: 1; }
 .aol-content { flex: 1; display: flex; flex-direction: column; background: #fff; min-width: 0; }
