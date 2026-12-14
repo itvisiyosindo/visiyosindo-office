@@ -4084,10 +4084,15 @@ function waPoReleaseWarehouse($data)
 	}
 
 	// Kirim juga WA personal ke Sales / Marketing pemilik PO agar langsung tahu PO sudah di-release ke Warehouse
+	$sentPhones = [];
 	$salesId = !empty($po->id_sales) ? $po->id_sales : (!empty($po->created_by) ? $po->created_by : null);
 	if (!empty($salesId)) {
 		$uSales = _getPenggunaContactById($salesId);
 		if ($uSales && !empty($uSales['phone'])) {
+			$salesPhone = preg_replace('/[^0-9]/', '', (string)$uSales['phone']);
+			if ($salesPhone !== '') {
+				$sentPhones[$salesPhone] = true;
+			}
 			$pesanSales = "*🚀 INFO PO CUSTOMER ANDA — RELEASED KE WAREHOUSE*\n\n" .
 				"Halo *" . ($uSales['nama'] ?? $nama_sales) . "*,\n" .
 				"Order customer Anda telah di-*RELEASE oleh CRO (" . $action_by . ")* ke *Warehouse* untuk diproses pengiriman:\n\n" .
@@ -4105,6 +4110,58 @@ function waPoReleaseWarehouse($data)
 				'idPenerima'   => $uSales['id'] ?? null,
 				'namaPenerima' => $uSales['nama'] ?? $nama_sales
 			]);
+		}
+	}
+
+	// shortcut: lookup Sinta Kartika & Pak Moko (Sulistyo Harmoko) pakai pola nama di tabel pengguna karena DB produksi tidak dicek lokal; kunci ke pengguna_id tetap bila ada duplikat nama
+	$releasePersonalTargets = _lookupPenggunaTargetsByNameSpecs([
+		[
+			'label'    => 'Sinta Kartika',
+			'patterns' => ['Sinta Kartika'],
+			'fallback' => '',
+		],
+		[
+			'label'    => 'Sulistyo Harmoko',
+			'patterns' => ['Sulistyo', 'Harmoko'],
+			'fallback' => '',
+		],
+	], 'waPoReleaseWarehouse');
+
+	foreach ($releasePersonalTargets as $target) {
+		if (isset($sentPhones[$target['phone']])) {
+			continue;
+		}
+		$sentPhones[$target['phone']] = true;
+
+		$pesanPersonal = $header . "\n\n" .
+			"Halo *" . $target['nama'] . "*,\n" .
+			"PO Customer berikut telah di-*RELEASE* oleh *CRO (" . $action_by . ")* ke *WAREHOUSE* untuk diproses pengeluarannya:\n\n" .
+			"📌 *Kode Masuk*: " . $kode_masuk . "\n" .
+			"📄 *No. PO*: " . $no_po . "\n" .
+			"🏢 *Customer*: " . $nama_customer . "\n" .
+			"👤 *Marketing / Sales*: " . $nama_sales . "\n" .
+			"📍 *Alamat Kirim*: " . $alamat_kirim . "\n" .
+			($pic_penerima !== '' ? "📞 *PIC Penerima*: " . $pic_penerima . ($pic_nohp !== '' ? " (" . $pic_nohp . ")" : "") . "\n" : "") .
+			$earlyInfo .
+			($catatan !== '' ? "📝 *Catatan CRO*: \"" . $catatan . "\"\n" : "") .
+			(!empty($itemLines) ? "\n📦 *Rincian Barang (" . count($itemLines) . " Item):*\n" . implode("\n", $itemLines) . "\n" : "") .
+			"\n🔗 *Detail PO di Office*:\n" . $link . "\n\n" .
+			"_Sistem Office PT Visi Yosindo Medikal_";
+
+		try {
+			// skip_inbox karena Po_system::release_warehouse sudah mengirim lonceng Office ke getWarehouseUsers()
+			sendWa([
+				'penerima'     => $target['phone'],
+				'pesan'        => $pesanPersonal,
+				'idPenerima'   => $target['id'],
+				'namaPenerima' => $target['nama'],
+				'inbox_link'   => $link,
+				'skip_inbox'   => true,
+			]);
+		} catch (\Throwable $e) {
+			if (function_exists('log_message')) {
+				log_message('error', 'waPoReleaseWarehouse personal gagal ke ' . $target['phone'] . ': ' . $e->getMessage());
+			}
 		}
 	}
 
@@ -4200,6 +4257,202 @@ function waPoShippingProgress($data)
 	}
 
 	return $res;
+}
+
+/**
+ * Lookup target WA personal di tabel pengguna berdasarkan daftar pola nama (dedup nomor HP + normalisasi 62xxx).
+ */
+function _lookupPenggunaTargetsByNameSpecs($recipientSpecs, $logTag = 'waPoPersonal')
+{
+	$normalizePhone = function ($raw) {
+		$phone = preg_replace('/[^0-9]/', '', (string)$raw);
+		if (strpos($phone, '0') === 0) {
+			$phone = '62' . substr($phone, 1);
+		} elseif (strpos($phone, '8') === 0) {
+			$phone = '62' . $phone;
+		}
+		return strlen($phone) >= 10 ? $phone : '';
+	};
+
+	$ci = function_exists('get_instance') ? get_instance() : null;
+	$targets = [];
+	$seenPhones = [];
+
+	foreach ((array)$recipientSpecs as $spec) {
+		$row = null;
+		if ($ci && isset($ci->db) && !empty($spec['patterns'])) {
+			try {
+				$ci->db->select('pengguna_id, nama, no_hp, nohp')
+					->from('pengguna')
+					->where('status', 1)
+					->group_start();
+				foreach ($spec['patterns'] as $i => $pattern) {
+					if ($i === 0) {
+						$ci->db->like('nama', $pattern, 'both');
+					} else {
+						$ci->db->or_like('nama', $pattern, 'both');
+					}
+				}
+				$row = $ci->db->group_end()
+					->order_by('is_active', 'DESC')
+					->order_by('pengguna_id', 'ASC')
+					->limit(1)
+					->get()
+					->row();
+			} catch (\Throwable $e) {
+				if (function_exists('log_message')) {
+					log_message('error', $logTag . ' lookup gagal (' . ($spec['label'] ?? '-') . '): ' . $e->getMessage());
+				}
+			}
+		}
+
+		$rawHp = '';
+		if ($row) {
+			$rawHp = !empty($row->no_hp) ? $row->no_hp : (!empty($row->nohp) ? $row->nohp : '');
+		}
+		$phone = $normalizePhone($rawHp);
+		if ($phone === '' && !empty($spec['fallback'])) {
+			$phone = $normalizePhone($spec['fallback']);
+		}
+		if ($phone === '') {
+			if (function_exists('log_message')) {
+				log_message('error', $logTag . ': nomor HP kosong untuk ' . ($spec['label'] ?? '-'));
+			}
+			continue;
+		}
+		if (isset($seenPhones[$phone])) {
+			continue;
+		}
+		$seenPhones[$phone] = true;
+
+		$targets[] = [
+			'id'    => $row ? (int)$row->pengguna_id : null,
+			'nama'  => ($row && !empty($row->nama)) ? $row->nama : ($spec['label'] ?? 'Bapak/Ibu'),
+			'phone' => $phone,
+		];
+	}
+
+	return $targets;
+}
+
+/**
+ * Notifikasi WhatsApp personal ke Pak Moko (Sulistyo Harmoko) & Pak Budi (Budi Pradikno)
+ * saat status pengiriman PO di Card 3B diperbarui ke "2. Diproses / Packing Gudang".
+ */
+function waPoPackingPersonal($data)
+{
+	if (!ENABLE_WA_PO_NOTIF) {
+		return false;
+	}
+
+	$po = $data['po'] ?? null;
+	if (!$po) {
+		return false;
+	}
+
+	$items     = is_array($data['items'] ?? null) ? $data['items'] : [];
+	$action_by = !empty($data['action_by']) ? $data['action_by'] : 'Tim Warehouse';
+	$link      = !empty($data['link']) ? $data['link'] : 'https://office.visiyosindo.id/po_system';
+
+	// shortcut: lookup Pak Moko & Pak Budi pakai pola nama di tabel pengguna (fallback 6281378969997 untuk Pak Budi) karena DB produksi tidak dicek lokal; kunci ke pengguna_id tetap bila ada duplikat nama
+	$targets = _lookupPenggunaTargetsByNameSpecs([
+		[
+			'label'    => 'Sulistyo Harmoko',
+			'patterns' => ['Sulistyo', 'Harmoko'],
+			'fallback' => '',
+		],
+		[
+			'label'    => 'Budi Pradikno',
+			'patterns' => ['Budi Pradikno'],
+			'fallback' => '6281378969997',
+		],
+	], 'waPoPackingPersonal');
+
+	if (empty($targets)) {
+		return false;
+	}
+
+	$no_po         = !empty($po->no_po) ? $po->no_po : '-';
+	$kode_masuk    = !empty($po->kode_masuk) ? $po->kode_masuk : '-';
+	$nama_customer = !empty($po->nama_customer) ? $po->nama_customer : (!empty($po->master_nama_customer) ? $po->master_nama_customer : '-');
+	$alamat_kirim  = !empty($po->alamat_pengiriman) ? $po->alamat_pengiriman : (!empty($po->alamat_customer) ? $po->alamat_customer : '');
+	$pic_penerima  = trim((string)($po->pic_penerima_nama ?? ''));
+	$pic_nohp      = trim((string)($po->pic_penerima_nohp ?? ''));
+
+	$detailLines = [];
+	if ($alamat_kirim !== '') {
+		$detailLines[] = "📍 *Alamat Kirim*: " . $alamat_kirim;
+	}
+	if ($pic_penerima !== '') {
+		$detailLines[] = "📞 *PIC Penerima*: " . $pic_penerima . ($pic_nohp !== '' ? " (" . $pic_nohp . ")" : "");
+	}
+	if (!empty($po->wh_ekspedisi)) {
+		$detailLines[] = "🚛 *Ekspedisi / Kurir*: " . $po->wh_ekspedisi;
+	}
+	if (!empty($po->wh_no_resi)) {
+		$detailLines[] = "🔖 *No. Resi / SJ*: " . $po->wh_no_resi;
+	}
+	if (!empty($po->release_wh_catatan)) {
+		$detailLines[] = "📝 *Catatan Release CRO*: \"" . trim($po->release_wh_catatan) . "\"";
+	}
+	if (!empty($po->wh_catatan)) {
+		$detailLines[] = "📝 *Catatan Warehouse*: \"" . trim($po->wh_catatan) . "\"";
+	}
+
+	$itemLines = [];
+	foreach ($items as $idx => $it) {
+		$nm  = $it->nama_barang ?? '-';
+		$sat = $it->satuan ?? 'Unit';
+		$qty = isset($it->qty) ? (float)$it->qty : 0;
+		$itemLines[] = ($idx + 1) . '. ' . $nm . ' (' . $qty . ' ' . $sat . ')';
+	}
+
+	$docLines = [];
+	if (!empty($po->doc_gudang_sj)) {
+		$docLines[] = "📄 *Surat Jalan*: " . trim($po->doc_gudang_sj);
+	}
+	if (!empty($po->doc_gudang_packing_list)) {
+		$docLines[] = "📋 *Packing List*: " . trim($po->doc_gudang_packing_list);
+	}
+	if (!empty($po->doc_gudang_sstb)) {
+		$docLines[] = "📑 *SSTB / BAST*: " . trim($po->doc_gudang_sstb);
+	}
+	if (!empty($po->doc_gudang_dokumentasi)) {
+		$docLines[] = "📸 *Dokumentasi Pengiriman*: " . trim($po->doc_gudang_dokumentasi);
+	}
+
+	$sent = false;
+	foreach ($targets as $target) {
+		$pesan = "*📦 NOTIFIKASI PACKING BARANG PO*\n\n" .
+			"Halo *" . $target['nama'] . "*,\n" .
+			"Status PO berikut telah diperbarui ke *DIPROSES / PACKING GUDANG* oleh *" . $action_by . "*. Mohon segera diproses packing barangnya:\n\n" .
+			"📌 *Kode Masuk*: " . $kode_masuk . "\n" .
+			"📄 *No. PO*: " . $no_po . "\n" .
+			"🏢 *Customer*: " . $nama_customer . "\n" .
+			(!empty($detailLines) ? implode("\n", $detailLines) . "\n" : "") .
+			(!empty($itemLines) ? "\n📦 *Rincian Barang (" . count($itemLines) . " Item):*\n" . implode("\n", $itemLines) . "\n" : "") .
+			(!empty($docLines) ? "\n📂 *Dokumen Gudang:*\n" . implode("\n", $docLines) . "\n" : "") .
+			"\n🔗 *Detail PO di Office*:\n" . $link . "\n\n" .
+			"_Sistem Office PT Visi Yosindo Medikal_";
+
+		try {
+			if (sendWa([
+				'penerima'     => $target['phone'],
+				'pesan'        => $pesan,
+				'idPenerima'   => $target['id'],
+				'namaPenerima' => $target['nama'],
+				'inbox_link'   => $link,
+			])) {
+				$sent = true;
+			}
+		} catch (\Throwable $e) {
+			if (function_exists('log_message')) {
+				log_message('error', 'waPoPackingPersonal kirim gagal ke ' . $target['phone'] . ': ' . $e->getMessage());
+			}
+		}
+	}
+
+	return $sent;
 }
 
 /**

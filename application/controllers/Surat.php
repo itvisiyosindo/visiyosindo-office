@@ -6841,6 +6841,7 @@ class Surat extends CI_Controller
 				$cetak		= '<a href="surat/print_page/surat_peringatan/' . $row->id . '">print</a>';
 				$li_btn   = '
                     <div class="btn-group" role="group" aria-label="First group">
+                    <button type="button" class="btn btn-sm btn-warning btn-resend-sp" title="Resend Notif ke Penerima SP" data-id="' . $row->id . '"><i class="bx bx-bell"></i></button>
                     <button type="button" class="btn btn-sm btn-danger btn-delete" title="Hapus Data" data-id="' . $row->id . '" data-object="surat/delete/surat/sp/' . $row->id . '"><i class="bx bx-trash"></i></button>
                     </div>';
 
@@ -8542,8 +8543,8 @@ class Surat extends CI_Controller
 						$row = $this->db->select('id')->where('kode', $kode)->get('surat_permintaan_pembayaran')->row();
 						if ($row) $idSurat = $row->id;
 					} else if (strpos($kode, 'PB') !== false) {
-						$row = $this->db->select('id')->where('kode', $kode)->get('surat_permintaan_biaya')->row();
-						if ($row) $idSurat = $row->id;
+						$row = $this->db->select('id_pb')->where('kode_pb', $kode)->get('surat_biaya_dinas')->row();
+						if ($row) $idSurat = $row->id_pb;
 					} else if (strpos($kode, 'GC') !== false) {
 						$row = $this->db->select('id')->where('kode', $kode)->get('surat_gojek_corp')->row();
 						if ($row) $idSurat = $row->id;
@@ -8556,10 +8557,10 @@ class Surat extends CI_Controller
 					} else if (strpos($kode, 'KG') !== false) {
 						$row = $this->db->select('id')->where('kode', $kode)->get('surat_kunjungan_gudang')->row();
 						if ($row) $idSurat = $row->id;
-					} else if (strpos($kode, 'SD') !== false) {
-						$row = $this->db->select('id')->where('kode', $kode)->get('surat_dinas')->row();
+					} else if (strpos($kode, 'SPD') !== false || strpos($kode, 'SD') !== false) {
+						$row = $this->db->select('id')->where('kode', $kode)->get('surat_pd_dinas')->row();
 						if ($row) $idSurat = $row->id;
-					} else if (strpos($kode, 'PD') !== false) {
+					} else if (strpos($kode, 'PD') !== false && $this->db->table_exists('surat_permintaan_dinas')) {
 						$row = $this->db->select('id')->where('kode', $kode)->get('surat_permintaan_dinas')->row();
 						if ($row) $idSurat = $row->id;
 					} else if (strpos($kode, 'ST') !== false) {
@@ -8583,7 +8584,7 @@ class Surat extends CI_Controller
 						$link_detail = 'surat/show/detail_surat/ppa/' . $idSurat . '/1';
 					} else if (strpos($kode, 'KG') !== false) {
 						$link_detail = 'surat/show/detail_surat/kg/' . $idSurat . '/1';
-					} else if (strpos($kode, 'SD') !== false) {
+					} else if (strpos($kode, 'SPD') !== false || strpos($kode, 'SD') !== false) {
 						$link_detail = 'surat/show/detail_surat/sd/' . $idSurat . '/1';
 					} else if (strpos($kode, 'PD') !== false) {
 						$link_detail = 'surat/show/detail_surat/pd/' . $idSurat . '/1';
@@ -9061,6 +9062,40 @@ class Surat extends CI_Controller
 			return !empty($masterNotif[0]->disetujui1) ? (string) $masterNotif[0]->disetujui1 : '744';
 		}
 		return !empty($masterNotif[0]->verifikasi1) ? (string) $masterNotif[0]->verifikasi1 : '33';
+	}
+
+	public function resend_notif_sp($id = '')
+	{
+		header('Content-Type: application/json');
+		$id = (int) $id;
+		if ($id <= 0) {
+			echo json_encode(array('status' => 'error', 'message' => 'ID Surat Peringatan tidak valid.'));
+			die;
+		}
+
+		$spRow = $this->md_surat_list->getSPById($id);
+		if (empty($spRow[0])) {
+			echo json_encode(array('status' => 'error', 'message' => 'Data Surat Peringatan tidak ditemukan.'));
+			die;
+		}
+
+		$spObj = $spRow[0];
+		if (empty($spObj->nama)) {
+			echo json_encode(array('status' => 'error', 'message' => 'Penerima SP belum ditentukan pada surat ini.'));
+			die;
+		}
+
+		$namaKyw = !empty($spObj->namasp) ? $spObj->namasp : $spObj->nama;
+		$this->_sendSpNotif(
+			array((string) $spObj->nama),
+			$spObj,
+			'Pemberitahuan Surat Peringatan',
+			'Anda menerima *' . $spObj->perihal . '* yang ditujukan kepada *' . $namaKyw . '*. Silakan periksa detail surat melalui tautan berikut.',
+			'Pemberitahuan SP: ' . $spObj->kode . ' (' . $namaKyw . ')'
+		);
+
+		echo json_encode(array('status' => 'success', 'message' => 'Notifikasi berhasil dikirim ulang kepada ' . $namaKyw . '.'));
+		die;
 	}
 
 	private function _sendSpNotif($recipientIds, $spObj, $waTitle, $waBody, $notifKeterangan)

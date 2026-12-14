@@ -1,0 +1,299 @@
+/* Visi Accounting — Game-Style Interactive Walkthrough & Quest Hub */
+.vat-btn-trigger {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.28);
+    background: linear-gradient(135deg, #f59e0b, #d97706);
+    color: #fff;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    white-space: nowrap;
+    margin-right: 6px;
+    box-shadow: 0 2px 6px rgba(217, 119, 6, 0.35);
+    transition: transform .15s, box-shadow .15s;
+}
+.vat-btn-trigger:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 4px 10px rgba(217, 119, 6, 0.45);
+    color: #fff;
+}
+.vat-btn-trigger .vat-badge-prog {
+    background: rgba(15, 23, 42, 0.28);
+    padding: 1px 6px;
+    border-radius: 99px;
+    font-size: 10.5px;
+}
+
+/* 4-Panel Spotlight Overlay (leaves target 100% clickable) */
+.vat-mask {
+    position: fixed;
+    background: rgba(15, 23, 42, 0.68);
+    z-index: 100010;
+    transition: all .22s ease;
+    pointer-events: auto;
+}
+.vat-ring {
+    position: fixed;
+    z-index: 100015;
+    pointer-events: none;
+    border: 3px solid #f59e0b;
+    border-radius: 10px;
+    box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.28), 0 0 24px rgba(245, 158, 11, 0.55);
+    transition: all .22s ease;
+    animation: vatPulse 1.5s infinite;
+}
+@keyframes vatPulse {
+    0%, 100% { box-shadow: 0 0 0 4px rgba(245, 158, 11, 0.28), 0 0 20px rgba(245, 158, 11, 0.5); }
+    50% { box-shadow: 0 0 0 9px rgba(245, 158, 11, 0.14), 0 0 30px rgba(245, 158, 11, 0.85); }
+}
+
+.vat-pointer {
+    position: fixed;
+    z-index: 100018;
+    pointer-events: none;
+    background: linear-gradient(135deg, #f59e0b, #ea580c);
+    color: #fff;
+    font-size: 11.5px;
+    font-weight: 800;
+    letter-spacing: .4px;
+    padding: 4px 10px;
+    border-radius: 99px;
+    box-shadow: 0 4px 12px rgba(234, 88, 12, 0.5);
+    animation: vatBounce 1s infinite;
+    white-space: nowrap;
+}
+@keyframes vatBounce {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-6px); }
+}
+
+/* Floating Game-Style Dialog Card */
+.vat-card {
+    position: fixed;
+    z-index: 100025;
+    width: 440px;
+    max-width: calc(100vw - 24px);
+    max-height: calc(100vh - 24px);
+    display: flex;
+    flex-direction: column;
+    background: #ffffff;
+    border-radius: 14px;
+    border: 2px solid #2563eb;
+    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.45);
+    overflow: hidden;
+    font-family: inherit;
+    transition: top .22s ease, left .22s ease;
+}
+.vat-card-head {
+    background: linear-gradient(135deg, #1e3a8a, #2563eb);
+    color: #fff;
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+.vat-quest-tag {
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: .6px;
+    color: #fde68a;
+    font-weight: 700;
+}
+.vat-step-title {
+    font-size: 15px;
+    font-weight: 800;
+    margin: 2px 0 0;
+    line-height: 1.25;
+}
+.vat-close-btn {
+    background: rgba(255, 255, 255, 0.16);
+    border: none;
+    color: #fff;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 16px;
+    line-height: 1;
+    flex-shrink: 0;
+}
+.vat-close-btn:hover { background: rgba(255, 255, 255, 0.3); }
+
+.vat-prog-bar-wrap {
+    height: 5px;
+    background: #e2e8f0;
+    width: 100%;
+}
+.vat-prog-bar-fill {
+    height: 100%;
+    background: linear-gradient(90deg, #f59e0b, #10b981);
+    transition: width .25s ease;
+}
+
+.vat-card-body {
+    padding: 14px 16px;
+    overflow-y: auto;
+    font-size: 13px;
+    line-height: 1.55;
+    color: #1e293b;
+}
+.vat-action-box {
+    background: #fffbeb;
+    border: 1px solid #fcd34d;
+    border-left: 4px solid #f59e0b;
+    border-radius: 8px;
+    padding: 9px 11px;
+    margin-bottom: 11px;
+    font-weight: 600;
+    color: #92400e;
+    font-size: 12.5px;
+}
+.vat-detail-list {
+    margin: 0 0 10px;
+    padding-left: 18px;
+}
+.vat-detail-list li {
+    margin-bottom: 5px;
+}
+.vat-example-box {
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-left: 4px solid #2563eb;
+    border-radius: 8px;
+    padding: 8px 11px;
+    font-size: 12px;
+    color: #334155;
+    margin-top: 8px;
+}
+.vat-example-box strong { color: #1e3a8a; }
+
+.vat-card-foot {
+    padding: 10px 14px;
+    background: #f8fafc;
+    border-top: 1px solid #e2e8f0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.vat-step-counter {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #64748b;
+}
+.vat-btn {
+    border: none;
+    border-radius: 7px;
+    padding: 6px 12px;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+}
+.vat-btn-ghost { background: #e2e8f0; color: #334155; }
+.vat-btn-ghost:hover { background: #cbd5e1; }
+.vat-btn-primary { background: #2563eb; color: #fff; }
+.vat-btn-primary:hover { background: #1d4ed8; }
+.vat-btn-success { background: #059669; color: #fff; }
+.vat-btn-success:hover { background: #047857; }
+.vat-btn-warn { background: #f59e0b; color: #fff; }
+.vat-btn-warn:hover { background: #d97706; }
+
+/* Quest Hub Modal */
+.vat-hub-backdrop {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.72);
+    z-index: 100030;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+}
+.vat-hub-backdrop.is-open { display: flex; }
+.vat-hub-modal {
+    background: #fff;
+    width: 920px;
+    max-width: 100%;
+    max-height: 90vh;
+    border-radius: 16px;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    box-shadow: 0 25px 60px rgba(0, 0, 0, 0.45);
+}
+.vat-hub-head {
+    background: linear-gradient(135deg, #0f172a, #1e3a8a);
+    color: #fff;
+    padding: 16px 22px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+}
+.vat-hub-body {
+    padding: 18px 22px;
+    overflow-y: auto;
+    background: #f8fafc;
+}
+.vat-hub-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(265px, 1fr));
+    gap: 14px;
+}
+.vat-quest-card {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 14px 15px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    transition: transform .15s, border-color .15s, box-shadow .15s;
+}
+.vat-quest-card:hover {
+    transform: translateY(-2px);
+    border-color: #2563eb;
+    box-shadow: 0 8px 20px rgba(37, 99, 235, 0.12);
+}
+.vat-quest-card.is-done {
+    border-color: #10b981;
+    background: #f0fdf4;
+}
+.vat-quest-num {
+    font-size: 11px;
+    font-weight: 800;
+    text-transform: uppercase;
+    color: #2563eb;
+    letter-spacing: .5px;
+}
+.vat-quest-card.is-done .vat-quest-num { color: #059669; }
+.vat-quest-name {
+    font-size: 14.5px;
+    font-weight: 800;
+    color: #0f172a;
+    margin: 4px 0 6px;
+}
+.vat-quest-desc {
+    font-size: 12px;
+    color: #475569;
+    line-height: 1.45;
+    margin-bottom: 12px;
+}
+.vat-quest-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+@media (max-width: 640px) {
+    .vat-btn-trigger span.vat-txt { display: none; }
+    .vat-card { width: calc(100vw - 16px); left: 8px !important; }
+}

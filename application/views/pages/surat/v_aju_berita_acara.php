@@ -235,6 +235,10 @@
                 Swal.fire('Perhatian', 'Harap pilih nama yang Menyetujui terlebih dahulu!', 'warning');
                 return false;
             }
+            if (direktor == 1 && !id_dir) {
+                Swal.fire('Perhatian', 'Harap pilih nama Director terlebih dahulu!', 'warning');
+                return false;
+            }
 
             Swal.fire({
                 title: 'Ajukan Berita Acara?',

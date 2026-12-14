@@ -13,6 +13,7 @@ class Stock extends CI_Controller
     {
         parent::__construct();
         date_default_timezone_set('Asia/Jakarta');
+        $this->load->model('md_detail_barang');
         $this->load->model('md_stock');
         $this->load->model('md_history_barang');
         $this->load->model('md_barang');

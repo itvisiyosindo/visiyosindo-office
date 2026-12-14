@@ -316,11 +316,19 @@ $renderCoaSelect = function ($fieldName, $selectedVal) use ($coa_options) {
                 <div class="acc-tab-pane" id="tab-cetak">
                     <h6 class="acc-section-title"><i class="fas fa-signature"></i> Penandatangan, TTD Digital &amp; Cap / Stempel Perusahaan</h6>
                     <div class="row">
-                        <div class="col-md-6 mb-3">
-                            <label class="acc-form-label">Nama Penandatangan Default</label>
-                            <input type="text" class="form-control" name="nama_penandatangan" value="<?= htmlspecialchars($pengaturan->nama_penandatangan ?? 'Meilina Safitri') ?>" placeholder="Misal: Meilina Safitri">
+                        <div class="col-md-3 mb-3">
+                            <label class="acc-form-label">Penandatangan Faktur PPN</label>
+                            <input type="text" class="form-control" name="nama_penandatangan" value="<?= htmlspecialchars($pengaturan->nama_penandatangan ?? 'Dirangga Madali') ?>" placeholder="Misal: Dirangga Madali">
                         </div>
-                        <div class="col-md-6 mb-3">
+                        <div class="col-md-3 mb-3">
+                            <label class="acc-form-label">Penandatangan Non-PPN</label>
+                            <input type="text" class="form-control" name="nama_penandatangan_non_ppn" value="<?= htmlspecialchars($pengaturan->nama_penandatangan_non_ppn ?? '') ?>" placeholder="Kosong = ikut default">
+                        </div>
+                        <div class="col-md-3 mb-3">
+                            <label class="acc-form-label">Penandatangan English</label>
+                            <input type="text" class="form-control" name="nama_penandatangan_en" value="<?= htmlspecialchars($pengaturan->nama_penandatangan_en ?? 'Yolanda Pratiwi') ?>" placeholder="Misal: Yolanda Pratiwi">
+                        </div>
+                        <div class="col-md-3 mb-3">
                             <label class="acc-form-label">Jabatan Penandatangan</label>
                             <input type="text" class="form-control" name="jabatan_penandatangan" value="<?= htmlspecialchars($pengaturan->jabatan_penandatangan ?? 'Finance & Accounting') ?>" placeholder="Misal: Finance & Accounting">
                         </div>
@@ -361,15 +369,31 @@ $renderCoaSelect = function ($fieldName, $selectedVal) use ($coa_options) {
                         </div>
                     </div>
 
-                    <h6 class="acc-section-title mt-3"><i class="fas fa-university"></i> Info Rekening Bank Default (Faktur Indonesia &amp; English / SWIFT)</h6>
+                    <h6 class="acc-section-title mt-3"><i class="fas fa-university"></i> Info Rekening Bank &amp; Keterangan per Jenis Desain Cetakan Faktur</h6>
                     <div class="row">
-                        <div class="col-md-6 mb-3">
-                            <label class="acc-form-label">Rekening Bank IDR Default (Fallback jika Customer tidak punya VA)</label>
-                            <textarea class="form-control" name="bank_info_idr" rows="3" placeholder="Bank Mandiri KCP ...&#10;No. Rek: ...&#10;A/n: PT. Visi Yosindo Medika"><?= htmlspecialchars($pengaturan->bank_info_idr ?? '') ?></textarea>
+                        <div class="col-md-4 mb-3">
+                            <label class="acc-form-label">Rekening Faktur PPN (Indonesia)</label>
+                            <textarea class="form-control" name="bank_info_idr" rows="4" placeholder="BCA : 0342580881 (KCU Pekanbaru)&#10;Bank Riau Kepri : 1200808182 (KCP Senapelan)&#10;BRI : 107901000820303 (KC Lancang Kuning)&#10;BNI : 2222288059 (KC Pekanbaru)"><?= htmlspecialchars($pengaturan->bank_info_idr ?? '') ?></textarea>
                         </div>
-                        <div class="col-md-6 mb-3">
-                            <label class="acc-form-label">Bank Details for English Commercial Invoice (USD / IDR &amp; SWIFT)</label>
-                            <textarea class="form-control" name="bank_info_en" rows="3" placeholder="Beneficiary: PT. Visi Yosindo Medika&#10;Bank: Bank Mandiri (SWIFT: BMRIIDJA)&#10;Account No: ..."><?= htmlspecialchars($pengaturan->bank_info_en ?? '') ?></textarea>
+                        <div class="col-md-4 mb-3">
+                            <label class="acc-form-label">Rekening Faktur Non-PPN</label>
+                            <textarea class="form-control" name="bank_info_non_ppn" rows="4" placeholder="Isi rekening khusus untuk cetak Faktur Non-PPN (berbeda dengan faktur PPN)"><?= htmlspecialchars($pengaturan->bank_info_non_ppn ?? '') ?></textarea>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="acc-form-label">Bankers — Faktur English</label>
+                            <textarea class="form-control" name="bank_info_en" rows="4" placeholder="BCA : 0342580881 (KCU Pekanbaru)&#10;Bank Riau Kepri : 1200808182 (KCP Senapelan)&#10;BRI : 107901000820303 (KC Pekanbaru Lancang Kuning)&#10;BNI : 2222288059 (KC Pekanbaru)"><?= htmlspecialchars($pengaturan->bank_info_en ?? '') ?></textarea>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="acc-form-label">Keterangan Bawah Faktur PPN</label>
+                            <textarea class="form-control" name="catatan_faktur_ppn" rows="4" placeholder="Kosong = gunakan teks Perjanjian Induk resmi PT Visi Yosindo Medikal"><?= htmlspecialchars($pengaturan->catatan_faktur_ppn ?? '') ?></textarea>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="acc-form-label">Keterangan Bawah Faktur Non-PPN</label>
+                            <textarea class="form-control" name="catatan_faktur_non_ppn" rows="4" placeholder="Isi keterangan khusus untuk cetakan Faktur Non-PPN"><?= htmlspecialchars($pengaturan->catatan_faktur_non_ppn ?? '') ?></textarea>
+                        </div>
+                        <div class="col-md-4 mb-3">
+                            <label class="acc-form-label">Legal Disclaimer — Faktur English</label>
+                            <textarea class="form-control" name="catatan_faktur_en" rows="4" placeholder="Kosong = gunakan teks Master Agreement English default"><?= htmlspecialchars($pengaturan->catatan_faktur_en ?? '') ?></textarea>
                         </div>
                     </div>
                 </div>

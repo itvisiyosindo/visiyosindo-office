@@ -38,8 +38,15 @@
 	.omset-kpi-label { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.4px; color: #64748b; }
 	.omset-kpi-value { font-size: 22px; font-weight: 800; color: #0f172a; margin: 4px 0 2px; line-height: 1.2; }
 	.omset-kpi-sub { font-size: 12px; color: #64748b; }
-	.periode-btn-group .btn { font-weight: 600; font-size: 12.5px; border-radius: 8px !important; margin-right: 4px; }
-	.periode-btn-group .btn.active { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+	.periode-btn-group {
+		display: flex; background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 8px; padding: 2px; gap: 2px;
+	}
+	.periode-btn-group .btn {
+		flex: 1; font-weight: 600; font-size: 12.5px; border: none !important; background: transparent;
+		color: #475569; border-radius: 6px !important; margin: 0 !important; box-shadow: none !important;
+	}
+	.periode-btn-group .btn:hover { background: rgba(255, 255, 255, 0.7); color: #0f172a; }
+	.periode-btn-group .btn.active { background: #1d4ed8 !important; color: #fff !important; }
 	.omset-filter-label { font-size: 11px; font-weight: 700; color: #475569; text-transform: uppercase; margin-bottom: 4px; display: block; }
 	.omset-tabs .nav-link {
 		font-weight: 600; font-size: 13px; color: #475569; border-radius: 8px; padding: 8px 14px; margin-right: 4px;
@@ -100,6 +107,9 @@ $bulanLabels = [
 				<i class="fas fa-redo-alt mr-1"></i>Refresh
 			</button>
 			<?php if (!empty($can_manage_mapping)) : ?>
+				<a href="<?= base_url('marketing_target/target_bulanan') ?>" class="btn btn-sm btn-success font-weight-bold" title="Atur target bulanan per marketing">
+					<i class="fas fa-bullseye mr-1"></i>Setting Target Bulanan
+				</a>
 				<button type="button" class="btn btn-sm btn-warning font-weight-bold" id="btnOpenMappingModal">
 					<i class="fas fa-users-cog mr-1"></i>Atur Tipe Marketing
 				</button>
@@ -296,6 +306,13 @@ $bulanLabels = [
 				</a>
 			</li>
 		</ul>
+
+		<div id="activeFilterBar" class="d-none align-items-center justify-content-between flex-wrap mb-3 px-3 py-2" style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:8px; gap:8px;">
+			<div class="d-flex align-items-center flex-wrap" style="gap:6px;" id="activeFilterBadges"></div>
+			<button type="button" class="btn btn-xs btn-primary font-weight-bold" id="btnClearDrilldown" style="padding:3px 10px; font-size:12px;">
+				<i class="fas fa-arrow-left mr-1"></i>Tampilkan Semua
+			</button>
+		</div>
 
 		<div class="tab-content">
 			<!-- Tab 1: Per Type Marketing -->
@@ -777,6 +794,45 @@ document.addEventListener('DOMContentLoaded', function () {
 		$('#tbodyTransaksi').html(html);
 	}
 
+	function renderActiveFilterBar() {
+		const pills = [];
+		const fType = $('#fltType').val();
+		const fKantor = $('#fltKantor').val();
+		const fMkt = $('#fltMarketing').val();
+		const fVisilab = $('#fltVisilab').val();
+		const fProduk = ($('#fltProduk').val() || '').trim();
+
+		if (fType) pills.push({ target: '#fltType', label: 'Type: ' + fType });
+		if (fKantor) pills.push({ target: '#fltKantor', label: 'Kantor: ' + fKantor });
+		if (fMkt) {
+			const mktLabel = $('#fltMarketing option:selected').text().replace(/\s*\([^)]*\)\s*$/, '');
+			pills.push({ target: '#fltMarketing', label: 'Marketing: ' + (mktLabel || fMkt) });
+		}
+		if (fVisilab && fVisilab !== 'all') {
+			pills.push({ target: '#fltVisilab', resetVal: 'all', label: 'Visilab: ' + $('#fltVisilab option:selected').text() });
+		}
+		if (fProduk) pills.push({ target: '#fltProduk', label: 'Produk: "' + fProduk + '"' });
+
+		if (!pills.length) {
+			$('#activeFilterBar').addClass('d-none').removeClass('d-flex');
+			return;
+		}
+		let html = '<span class="small font-weight-bold text-primary mr-1"><i class="fas fa-filter mr-1"></i>Filter Aktif:</span>';
+		pills.forEach(function (p) {
+			html += '<button type="button" class="btn btn-xs btn-light border text-dark btn-remove-filter" data-target="' + p.target + '" data-reset="' + (p.resetVal || '') + '" style="padding:2px 8px; font-size:11.5px; border-radius:999px;">' +
+				escHtml(p.label) + ' <i class="fas fa-times text-danger ml-1"></i></button>';
+		});
+		$('#activeFilterBadges').html(html);
+		$('#activeFilterBar').removeClass('d-none').addClass('d-flex');
+	}
+
+	function resetAllFilters() {
+		$('#fltType, #fltKantor, #fltMarketing, #fltProduk').val('');
+		$('#fltVisilab').val('all');
+		renderActiveFilterBar();
+		fetchOmsetData();
+	}
+
 	// Event Listeners
 	$('.btn-periode').on('click', function () {
 		$('.btn-periode').removeClass('active');
@@ -788,17 +844,23 @@ document.addEventListener('DOMContentLoaded', function () {
 
 	$('#fltTahun, #fltBulan, #fltMinggu, #fltSource, #fltNilaiMode, #fltType, #fltKantor, #fltMarketing, #fltVisilab').on('change', function () {
 		syncPeriodeInputs();
+		renderActiveFilterBar();
 		fetchOmsetData();
 	});
 
 	$('#fltProduk').on('input', function () {
 		clearTimeout(produkDebounce);
+		renderActiveFilterBar();
 		produkDebounce = setTimeout(fetchOmsetData, 350);
 	});
 
-	$('#btnResetFilter').on('click', function () {
-		$('#fltType, #fltKantor, #fltMarketing, #fltProduk').val('');
-		$('#fltVisilab').val('all');
+	$('#btnResetFilter, #btnClearDrilldown').on('click', resetAllFilters);
+
+	$(document).on('click', '.btn-remove-filter', function () {
+		const target = $(this).data('target');
+		const resetVal = $(this).data('reset') || '';
+		$(target).val(resetVal);
+		renderActiveFilterBar();
 		fetchOmsetData();
 	});
 
@@ -810,21 +872,41 @@ document.addEventListener('DOMContentLoaded', function () {
 		restartAutoRefresh();
 	});
 
-	// Click-to-drilldown from summary tables
+	// Click-to-drilldown from summary tables (click again to clear)
 	$(document).on('click', '[data-filter-type]', function () {
-		$('#fltType').val($(this).data('filter-type'));
+		const val = $(this).data('filter-type');
+		$('#fltMarketing').val('');
+		if ($('#fltType').val() === val) {
+			$('#fltType').val('');
+		} else {
+			$('#fltType').val(val);
+			$('#omsetTabs a[href="#tabMarketing"]').tab('show');
+		}
+		renderActiveFilterBar();
 		fetchOmsetData();
-		$('#omsetTabs a[href="#tabMarketing"]').tab('show');
 	});
 	$(document).on('click', '[data-filter-mkt]', function () {
-		$('#fltMarketing').val($(this).data('filter-mkt'));
+		const val = String($(this).data('filter-mkt'));
+		if ($('#fltMarketing').val() === val) {
+			$('#fltMarketing').val('');
+		} else {
+			$('#fltMarketing').val(val);
+			$('#omsetTabs a[href="#tabTransaksi"]').tab('show');
+		}
+		renderActiveFilterBar();
 		fetchOmsetData();
-		$('#omsetTabs a[href="#tabTransaksi"]').tab('show');
 	});
 	$(document).on('click', '[data-filter-kantor]', function () {
-		$('#fltKantor').val($(this).data('filter-kantor'));
+		const val = $(this).data('filter-kantor');
+		$('#fltMarketing').val('');
+		if ($('#fltKantor').val() === val) {
+			$('#fltKantor').val('');
+		} else {
+			$('#fltKantor').val(val);
+			$('#omsetTabs a[href="#tabTransaksi"]').tab('show');
+		}
+		renderActiveFilterBar();
 		fetchOmsetData();
-		$('#omsetTabs a[href="#tabTransaksi"]').tab('show');
 	});
 
 	function restartAutoRefresh() {

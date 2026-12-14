@@ -21,9 +21,10 @@
 
     <div class="acc-card">
         <div class="acc-tabs" id="kbTabs">
-            <button type="button" class="acc-tab-btn <?= $active_tab === 'rekening' ? 'active' : '' ?>" data-tab="tab-kb-rekening"><i class="fas fa-wallet"></i> Rekening Kas &amp; Bank</button>
             <button type="button" class="acc-tab-btn <?= $active_tab === 'transaksi' ? 'active' : '' ?>" data-tab="tab-kb-transaksi"><i class="fas fa-exchange-alt"></i> Penerimaan &amp; Pengeluaran (KM/KK)</button>
             <button type="button" class="acc-tab-btn <?= $active_tab === 'transfer' ? 'active' : '' ?>" data-tab="tab-kb-transfer"><i class="fas fa-random"></i> Transfer Antar Bank</button>
+            <button type="button" class="acc-tab-btn <?= $active_tab === 'histori' ? 'active' : '' ?>" data-tab="tab-kb-histori"><i class="fas fa-history"></i> Histori Bank</button>
+            <button type="button" class="acc-tab-btn <?= $active_tab === 'rekening' ? 'active' : '' ?>" data-tab="tab-kb-rekening"><i class="fas fa-wallet"></i> Rekening Kas &amp; Bank</button>
             <button type="button" class="acc-tab-btn <?= $active_tab === 'rekonsiliasi' ? 'active' : '' ?>" data-tab="tab-kb-rekon"><i class="fas fa-check-double"></i> Rekonsiliasi Bank</button>
         </div>
 
@@ -54,6 +55,14 @@
             <!-- TAB 2: PENERIMAAN & PENGELUARAN KAS/BANK -->
             <div class="acc-tab-pane <?= $active_tab === 'transaksi' ? 'active' : '' ?>" id="tab-kb-transaksi">
                 <form id="formKbTrx" class="p-3 bg-light border rounded mb-3">
+                    <input type="hidden" name="id_pencatatan_beban" id="trx_id_beban" value="0">
+                    <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
+                        <strong class="text-dark" style="font-size:13px;"><i class="fas fa-edit text-danger mr-1"></i>Form Pembayaran / Penerimaan Kas &amp; Bank</strong>
+                        <div class="d-flex align-items-center" style="gap:6px;">
+                            <span id="badgeBebanPicked" class="badge badge-warning" style="display:none;"></span>
+                            <button type="button" class="btn btn-xs btn-outline-primary" data-toggle="modal" data-target="#modalPullBeban"><i class="fas fa-receipt mr-1"></i>Ambil Pencatatan Beban (<?= count($unpaid_beban ?? []) ?>)</button>
+                        </div>
+                    </div>
                     <div class="row">
                         <div class="col-md-2 mb-2">
                             <label class="acc-form-label">Jenis <span class="text-danger">*</span></label>
@@ -77,8 +86,17 @@
                             </div>
                         </div>
                         <div class="col-md-3 mb-2"><label class="acc-form-label">Diterima Dari / Dibayar Ke</label><input type="text" class="form-control" name="pihak_terkait" placeholder="Nama penerima / pembayar"></div>
-                        <div class="col-md-4 mb-2"><label class="acc-form-label">No. Referensi / Giro</label><input type="text" class="form-control" name="no_referensi"></div>
-                        <div class="col-md-8 mb-2"><label class="acc-form-label">Keterangan Transaksi</label><input type="text" class="form-control" name="deskripsi" placeholder="Contoh: Pembayaran listrik/internet kantor bulan ini"></div>
+                        <div class="col-md-3 mb-2"><label class="acc-form-label">No. Referensi / Giro</label><input type="text" class="form-control" name="no_referensi" id="trx_ref"></div>
+                        <div class="col-md-3 mb-2">
+                            <label class="acc-form-label">Cabang / Divisi</label>
+                            <select class="form-control" name="id_divisi" id="trx_divisi">
+                                <option value="">-- Kantor Pusat / Umum --</option>
+                                <?php foreach (($divisi_list ?? []) as $dv): ?>
+                                    <option value="<?= (int) $dv->id ?>"><?= htmlspecialchars($dv->kode_divisi . ' - ' . $dv->nama_divisi) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-6 mb-2"><label class="acc-form-label">Keterangan Transaksi</label><input type="text" class="form-control" name="deskripsi" id="trx_desk" placeholder="Contoh: Pembayaran listrik/internet kantor bulan ini"></div>
                     </div>
 
                     <div class="table-responsive bg-white border rounded my-2">
@@ -202,8 +220,79 @@
                     </div>
                 </div>
             </div>
+            <!-- TAB 5: HISTORI BANK (ACCURATE STYLE) -->
+            <div class="acc-tab-pane <?= $active_tab === 'histori' ? 'active' : '' ?>" id="tab-kb-histori">
+                <div class="acc-filter-bar px-0 pt-0 border-0 mb-3">
+                    <div style="flex:1 1 260px;">
+                        <select id="hb_coa" class="form-control">
+                            <?php foreach ($kas_bank_coas as $kb): ?>
+                                <option value="<?= (int) $kb->id ?>"><?= htmlspecialchars($kb->kode_akun . ' - ' . $kb->nama_akun) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div style="width:145px;"><input type="date" id="hb_dari" class="form-control" value="<?= htmlspecialchars($default_dari) ?>"></div>
+                    <div style="width:145px;"><input type="date" id="hb_sampai" class="form-control" value="<?= htmlspecialchars($default_sampai) ?>"></div>
+                    <button type="button" class="btn-acc-navy" id="btnLoadHistoriBank"><i class="fas fa-sync-alt"></i> Tampilkan Histori</button>
+                </div>
+                <div class="acc-kpi-strip mb-3">
+                    <div class="acc-kpi-mini"><div><div class="acc-kpi-mini-label">Saldo Awal</div><div class="acc-kpi-mini-val" style="font-size:15px;" id="hbSaldoAwal">Rp 0</div></div></div>
+                    <div class="acc-kpi-mini"><div><div class="acc-kpi-mini-label">Total Masuk (Dr)</div><div class="acc-kpi-mini-val text-success" style="font-size:15px;" id="hbTotMasuk">Rp 0</div></div></div>
+                    <div class="acc-kpi-mini"><div><div class="acc-kpi-mini-label">Total Keluar (Cr)</div><div class="acc-kpi-mini-val text-danger" style="font-size:15px;" id="hbTotKeluar">Rp 0</div></div></div>
+                    <div class="acc-kpi-mini"><div><div class="acc-kpi-mini-label">Saldo Akhir</div><div class="acc-kpi-mini-val text-primary" style="font-size:15px;" id="hbSaldoAkhir">Rp 0</div></div></div>
+                </div>
+                <div class="acc-table-wrap border rounded">
+                    <table class="acc-table">
+                        <thead>
+                            <tr>
+                                <th>Tanggal</th>
+                                <th>No. Sumber #</th>
+                                <th>Tipe Transaksi</th>
+                                <th>Keterangan</th>
+                                <th class="text-right">Mutasi</th>
+                                <th class="text-center">Tipe</th>
+                                <th class="text-right">Saldo</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tbodyHistoriBank"><tr><td colspan="7" class="text-center py-4 text-muted">Pilih rekening &amp; klik Tampilkan Histori.</td></tr></tbody>
+                    </table>
+                </div>
+            </div>
         </div>
     </div>
+</div>
+
+<!-- Modal Ambil Pencatatan Beban -->
+<div class="modal fade" id="modalPullBeban" tabindex="-1">
+    <div class="modal-dialog modal-lg"><div class="modal-content">
+        <div class="modal-header acc-modal-header"><h5 class="modal-title"><i class="fas fa-receipt mr-2"></i>Ambil Dari Pencatatan Beban Belum Lunas</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>
+        <div class="modal-body acc-table-wrap">
+            <table class="acc-table">
+                <thead><tr><th>No. Beban</th><th>Tanggal</th><th>Hutang Beban</th><th>Keterangan</th><th class="text-right">Sisa Bayar</th><th>Aksi</th></tr></thead>
+                <tbody>
+                    <?php if (empty($unpaid_beban)): ?>
+                        <tr><td colspan="6" class="text-center py-4 text-muted">Tidak ada pencatatan beban yang belum lunas.</td></tr>
+                    <?php else: foreach ($unpaid_beban as $ub): ?>
+                        <tr>
+                            <td class="acc-code"><?= htmlspecialchars($ub->no_beban) ?></td>
+                            <td><?= htmlspecialchars($ub->tgl_beban) ?></td>
+                            <td><small><?= htmlspecialchars(($ub->kode_hutang ?: '') . ' ' . ($ub->nama_hutang ?: '')) ?></small></td>
+                            <td><?= htmlspecialchars($ub->keterangan ?: '-') ?></td>
+                            <td class="acc-num font-weight-bold text-danger">Rp <?= number_format((float) $ub->sisa_idr, 2, ',', '.') ?></td>
+                            <td>
+                                <button type="button" class="btn btn-sm btn-primary btn-pick-beban"
+                                    data-id="<?= (int) $ub->id ?>"
+                                    data-no="<?= htmlspecialchars($ub->no_beban) ?>"
+                                    data-coa="<?= (int) $ub->id_coa_hutang_beban ?>"
+                                    data-divisi="<?= (int) ($ub->id_divisi ?: 0) ?>"
+                                    data-sisa="<?= (float) $ub->sisa_idr ?>"
+                                    data-ket="<?= htmlspecialchars($ub->keterangan ?: ('Pelunasan ' . $ub->no_beban)) ?>">Pilih</button>
+                            </td>
+                        </tr>
+                    <?php endforeach; endif; ?>
+                </tbody>
+            </table>
+        </div>
+    </div></div>
 </div>
 
 <!-- Modal Tambah/Edit Rekening -->
@@ -434,8 +523,78 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
+    function loadHistoriBank() {
+        $('#tbodyHistoriBank').html('<tr><td colspan="7" class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin mr-1"></i> Memuat histori bank...</td></tr>');
+        $.getJSON(baseUrl + 'acc_kas_bank/ajax_histori_bank', {
+            id_coa: $('#hb_coa').val(),
+            tgl_dari: $('#hb_dari').val(),
+            tgl_sampai: $('#hb_sampai').val()
+        }, function(res) {
+            if (!res || res.status !== 'success') return;
+            var d = res.data || {};
+            $('#hbSaldoAwal').text('Rp ' + fmtNum(d.saldo_awal || 0));
+            $('#hbTotMasuk').text('Rp ' + fmtNum(d.total_masuk || 0));
+            $('#hbTotKeluar').text('Rp ' + fmtNum(d.total_keluar || 0));
+            $('#hbSaldoAkhir').text('Rp ' + fmtNum(d.saldo_akhir || 0));
+            var rows = d.rows || [];
+            if (!rows.length) {
+                $('#tbodyHistoriBank').html('<tr><td colspan="7" class="text-center py-4 text-muted">Tidak ada mutasi pada periode ini.</td></tr>');
+                return;
+            }
+            var html = '<tr class="table-light"><td colspan="6" class="font-weight-bold">Saldo Awal per ' + esc($('#hb_dari').val()) + '</td><td class="acc-num font-weight-bold">Rp ' + fmtNum(d.saldo_awal || 0) + '</td></tr>';
+            rows.forEach(function(r) {
+                var badge = r.arah === 'MASUK' ? '<span class="acc-badge acc-badge-open">Masuk</span>' : '<span class="acc-badge acc-badge-locked">Keluar</span>';
+                html += '<tr>' +
+                    '<td>' + esc(r.tgl_jurnal) + '</td>' +
+                    '<td class="acc-code"><a href="javascript:void(0)" class="btn-jrn-kb" data-jid="' + r.id_jurnal + '">' + esc(r.no_sumber) + '</a></td>' +
+                    '<td><span class="acc-badge acc-badge-system">' + esc(r.tipe) + '</span></td>' +
+                    '<td>' + esc(r.keterangan) + '</td>' +
+                    '<td class="acc-num font-weight-bold ' + (r.arah === 'MASUK' ? 'text-success' : 'text-danger') + '">Rp ' + fmtNum(r.mutasi_idr) + '</td>' +
+                    '<td class="text-center">' + badge + '</td>' +
+                    '<td class="acc-num font-weight-bold">Rp ' + fmtNum(r.saldo_idr) + '</td>' +
+                    '</tr>';
+            });
+            $('#tbodyHistoriBank').html(html);
+        });
+    }
+
+    function applyPickedBeban(id, no, coaId, divisiId, sisa, ket) {
+        $('#trx_jenis').val('KELUAR');
+        $('#trx_id_beban').val(id);
+        $('#trx_ref').val(no);
+        $('#trx_divisi').val(divisiId || '');
+        $('#trx_desk').val('Pelunasan Pencatatan Beban ' + no + (ket ? ' - ' + ket : ''));
+        $('#badgeBebanPicked').text('Tarik Beban: ' + no).show();
+        $('#tbodyKbLines').empty();
+        addKbLine();
+        var $tr = $('#tbodyKbLines tr:first');
+        $tr.find('select[name="line_id_coa[]"]').val(coaId);
+        $tr.find('input[name="line_keterangan[]"]').val('Pelunasan ' + no);
+        $tr.find('.kb-nom').val(sisa);
+        recalcKb();
+    }
+
+    $(document).on('click', '.btn-pick-beban', function() {
+        var b = $(this);
+        $('#modalPullBeban').modal('hide');
+        applyPickedBeban(b.data('id'), b.data('no'), b.data('coa'), b.data('divisi'), b.data('sisa'), b.data('ket'));
+    });
+
+    $('#btnLoadHistoriBank').on('click', loadHistoriBank);
+    $('#kbTabs .acc-tab-btn[data-tab="tab-kb-histori"]').on('click', loadHistoriBank);
     $('#btnFilterKb').on('click', loadTrxList);
     if ('<?= $active_tab ?>' === 'transaksi') loadTrxList();
+    if ('<?= $active_tab ?>' === 'histori') loadHistoriBank();
     if ('<?= $active_tab ?>' === 'rekonsiliasi') loadRekon();
+
+    var kbParams = new URLSearchParams(window.location.search);
+    if (kbParams.get('beban_id')) {
+        $.getJSON(baseUrl + 'acc_beban/ajax_detail/' + parseInt(kbParams.get('beban_id'), 10), function(res) {
+            if (res && res.status === 'success' && res.data) {
+                var b = res.data;
+                applyPickedBeban(b.id, b.no_beban, b.id_coa_hutang_beban, b.id_divisi || '', b.sisa_idr, b.keterangan || '');
+            }
+        });
+    }
 });
 </script>

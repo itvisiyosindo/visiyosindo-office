@@ -10,7 +10,7 @@
 <div class="row">
 	<div class="col">
 		<div class="">
-			<?php if (isAdmin()  || sessPenggunaId() == '75' || sessPenggunaId() == '84' || sessPenggunaId() == '769' || sessPenggunaId() == '736' || sessPenggunaId() == '15' || sessPenggunaId() == '23' || sessPenggunaId() == '54' || sessPenggunaId() == '754' || sessPenggunaId() == '751' || sessPenggunaId() == '780') { ?>
+			<?php if (isAdmin()  || sessPenggunaId() == '75' || sessPenggunaId() == '84' || sessPenggunaId() == '769' || sessPenggunaId() == '736' || sessPenggunaId() == '15' || sessPenggunaId() == '23' || sessPenggunaId() == '54' || sessPenggunaId() == '754' || sessPenggunaId() == '780') { ?>
 				<a href="javascript:;" id="btn-show-add-formkategori" class="btn btn-sm btn-info"><i class="icons icon-plus"></i>&nbsp;Tambah Kategori Visilab</a>
 				<a href="javascript:;" id="btn-show-add-form" class="btn btn-sm btn-success"><i class="icons icon-plus"></i>&nbsp;Tambah Dokumen Visilab</a>
 			<?php } ?>
@@ -30,7 +30,7 @@
 							?>
 							<th> Kategori</th>
 							<th> Link Download</th>
-							<?php if (isAdmin() || sessPenggunaId() == '75' || sessPenggunaId() == '84' || sessPenggunaId() == '769' || sessPenggunaId() == '736' || sessPenggunaId() == '15' || sessPenggunaId() == '23' || sessPenggunaId() == '54' || sessPenggunaId() == '754' || sessPenggunaId() == '751' || sessPenggunaId() == '780') { ?>
+							<?php if (isAdmin() || sessPenggunaId() == '75' || sessPenggunaId() == '84' || sessPenggunaId() == '769' || sessPenggunaId() == '736' || sessPenggunaId() == '15' || sessPenggunaId() == '23' || sessPenggunaId() == '54' || sessPenggunaId() == '754' || sessPenggunaId() == '780') { ?>
 								<th>
 									<center>Aksi</center>
 								</th>

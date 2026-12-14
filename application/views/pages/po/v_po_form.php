@@ -1,244 +1,551 @@
-<header class="page-header">
-    <h2><i class="fas fa-file-invoice text-primary mr-2"></i><?= $page_title ?></h2>
-    <div class="right-wrapper text-left">
-        <ol class="breadcrumbs">
-            <?php
-                $home_dash = 'dashboard_helpdesk';
-                if (($switch ?? '') === 'marketing') $home_dash = 'dashboard_marketing';
-                elseif (($switch ?? '') === 'accounting') $home_dash = 'dashboard_accounting';
-                elseif (($switch ?? '') === 'inventory') $home_dash = 'dashboard_inventory';
-                elseif (($switch ?? '') === 'visilab') $home_dash = 'dashboard_visilab';
-            ?>
-            <li><a href="<?= base_url($home_dash) ?>"><i class="fas fa-home"></i></a></li>
-            <li><a href="<?= base_url('po_system') ?>">Daftar PO Masuk</a></li>
-            <li><span><?= $page_title ?></span></li>
-        </ol>
-    </div>
-</header>
+<?php
+$home_dash = 'dashboard_helpdesk';
+if (($switch ?? '') === 'marketing') $home_dash = 'dashboard_marketing';
+elseif (($switch ?? '') === 'accounting') $home_dash = 'dashboard_accounting';
+elseif (($switch ?? '') === 'inventory') $home_dash = 'dashboard_inventory';
+elseif (($switch ?? '') === 'visilab') $home_dash = 'dashboard_visilab';
+
+$from_qs   = !empty($switch) ? ('?from=' . urlencode($switch)) : '';
+$is_edit   = !empty($po_edit);
+$back_url  = $is_edit ? base_url('po_system/detail/' . ($id_encrypt ?? '')) : base_url('po_system' . $from_qs);
+$kode_show = $is_edit ? ($po_edit->kode_masuk ?? $kode_masuk_auto) : $kode_masuk_auto;
+?>
 
 <style>
-    :root {
-        --primary-blue: #1e40af;
-        --primary-light: #eff6ff;
-        --card-radius: 12px;
-        --text-dark: #1e293b;
-        --text-muted: #64748b;
-        --border-color: #e2e8f0;
-    }
+.po-form-page {
+    font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    color: #1e293b;
+    padding-bottom: 32px;
+}
 
-    .card-modern {
-        border: 1px solid var(--border-color);
-        border-radius: var(--card-radius);
-        box-shadow: 0 4px 18px rgba(15, 23, 42, 0.04);
-        background: #ffffff;
-        margin-bottom: 24px;
-        overflow: hidden;
-    }
+/* Hero Header */
+.po-form-hero {
+    background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 58%, #0284c7 100%);
+    color: #fff;
+    border-radius: 16px;
+    padding: 22px 26px 18px;
+    margin-bottom: 18px;
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
+    position: relative;
+    overflow: hidden;
+}
+.po-form-hero::after {
+    content: '';
+    position: absolute;
+    right: -50px;
+    top: -50px;
+    width: 240px;
+    height: 240px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(56, 189, 248, 0.24) 0%, rgba(56, 189, 248, 0) 70%);
+    pointer-events: none;
+}
+.po-form-crumb {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #bae6fd;
+    margin-bottom: 6px;
+}
+.po-form-crumb a {
+    color: #e0f2fe;
+    text-decoration: none;
+    opacity: 0.85;
+    transition: opacity 0.15s;
+}
+.po-form-crumb a:hover { opacity: 1; }
+.po-form-title {
+    font-size: 1.4rem;
+    font-weight: 800;
+    color: #fff;
+    margin: 0;
+    letter-spacing: -0.015em;
+}
+.po-form-desc {
+    font-size: 0.83rem;
+    color: #cbd5e1;
+    margin-top: 4px;
+}
+.po-form-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    color: #e0f2fe;
+    padding: 3px 11px;
+    border-radius: 999px;
+    font-size: 11px;
+    font-weight: 700;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+.po-form-back {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 8px 15px;
+    border-radius: 10px;
+    font-size: 13px;
+    font-weight: 600;
+    color: #f8fafc !important;
+    background: rgba(255, 255, 255, 0.12);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    text-decoration: none !important;
+    transition: all 0.16s ease;
+    position: relative;
+    z-index: 1;
+}
+.po-form-back:hover {
+    background: rgba(255, 255, 255, 0.22);
+    transform: translateY(-1px);
+}
+.po-step-nav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid rgba(255, 255, 255, 0.14);
+    position: relative;
+    z-index: 1;
+}
+.po-step-nav a {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    color: #e2e8f0;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    text-decoration: none !important;
+    transition: all 0.15s ease;
+}
+.po-step-nav a:hover {
+    background: rgba(255, 255, 255, 0.2);
+    color: #fff;
+}
+.po-step-nav .sn-num {
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.2);
+    color: #fff;
+    font-size: 10.5px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
 
-    .card-header-modern {
-        background: #ffffff;
-        border-bottom: 1px solid var(--border-color);
-        padding: 1.1rem 1.4rem;
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-    }
+/* Section Cards */
+.po-form-page .card-modern {
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    background: #ffffff;
+    margin-bottom: 18px;
+    overflow: hidden;
+    scroll-margin-top: 90px;
+}
+.po-form-page .card-header-modern {
+    background: #f8fafc;
+    border-bottom: 1px solid #e2e8f0;
+    padding: 14px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+}
+.po-form-page .card-header-modern h5 {
+    margin: 0;
+    font-weight: 800;
+    color: #0f172a;
+    font-size: 0.96rem;
+    letter-spacing: -0.01em;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+}
+.po-sec-num {
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    background: #dbeafe;
+    color: #1d4ed8;
+    font-size: 12.5px;
+    font-weight: 800;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+}
+.po-sec-sub {
+    font-size: 12px;
+    color: #64748b;
+    font-weight: 500;
+}
 
-    .card-header-modern h5 {
-        margin: 0;
-        font-weight: 700;
-        color: var(--text-dark);
-        font-size: 1.02rem;
-        letter-spacing: -0.2px;
-        display: flex;
-        align-items: center;
-    }
+/* Labels & Inputs */
+.po-form-page .form-label-custom {
+    font-size: 12.5px;
+    font-weight: 700;
+    color: #334155;
+    margin-bottom: 6px;
+    display: block;
+}
+.po-form-page .form-label-custom .text-danger {
+    font-size: 13px;
+}
+.po-form-page .form-control-custom {
+    border: 1px solid #cbd5e1;
+    border-radius: 9px;
+    padding: 8px 12px;
+    font-size: 13px;
+    color: #0f172a;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease;
+    background-color: #fff;
+    min-height: 39px;
+}
+.po-form-page .form-control-custom:focus {
+    border-color: #3b82f6;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.14);
+    outline: none;
+}
+.po-form-page .form-control-custom[readonly] {
+    background-color: #f8fafc;
+    color: #475569;
+}
+.po-form-page .input-group-text {
+    border-radius: 9px;
+    border-color: #cbd5e1;
+    background: #f1f5f9;
+    color: #334155;
+    font-size: 12.5px;
+}
+.po-form-page .input-group > .form-control-custom:not(:last-child) {
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+}
+.po-form-page .input-group > .form-control-custom:not(:first-child) {
+    border-top-left-radius: 0;
+    border-bottom-left-radius: 0;
+}
 
-    .card-header-modern h5 i {
-        margin-right: 10px;
-        color: #2563eb;
-    }
+/* Sub-panels */
+.po-subpanel {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 14px 16px;
+}
+.po-visilab-bar {
+    background: #f5f3ff;
+    border: 1px solid #ddd6fe;
+    border-radius: 11px;
+    padding: 11px 15px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+}
 
-    .form-label-custom {
-        font-size: 0.84rem;
-        font-weight: 700;
-        color: #334155;
-        margin-bottom: 6px;
-        display: block;
-    }
+/* Proteksi alignment & styling dropdown select & select2 */
+select.form-control-custom,
+select.form-control-custom option {
+    text-align: left !important;
+    direction: ltr !important;
+    white-space: normal !important;
+}
+.select2-container--bootstrap .select2-selection--single {
+    height: 40px !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 9px !important;
+    padding: 7px 12px !important;
+    font-size: 13px !important;
+    color: #0f172a !important;
+    background-color: #fff !important;
+}
+.select2-container--bootstrap .select2-selection--single .select2-selection__rendered {
+    padding-left: 0 !important;
+    padding-right: 24px !important;
+    color: #0f172a !important;
+    line-height: 24px !important;
+    text-align: left !important;
+}
+.select2-container--bootstrap .select2-selection--single .select2-selection__arrow {
+    height: 38px !important;
+    right: 8px !important;
+}
+.select2-container--bootstrap.select2-container--focus .select2-selection,
+.select2-container--bootstrap.select2-container--open .select2-selection {
+    border-color: #3b82f6 !important;
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.14) !important;
+}
+.select2-dropdown {
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 10px !important;
+    box-shadow: 0 12px 28px rgba(15, 23, 42, 0.14) !important;
+    z-index: 1060 !important;
+}
+.select2-results__option {
+    padding: 8px 12px !important;
+    font-size: 13px !important;
+    line-height: 1.4 !important;
+    text-align: left !important;
+    white-space: normal !important;
+    word-break: break-word !important;
+}
+.select2-container--bootstrap .select2-results__option--highlighted[aria-selected] {
+    background-color: #2563eb !important;
+    color: #ffffff !important;
+}
 
-    .form-label-custom .text-danger {
-        font-size: 0.9rem;
-    }
+/* Radio Option Cards */
+.po-form-page .custom-radio-card {
+    border: 1.5px solid #e2e8f0;
+    border-radius: 11px;
+    padding: 11px 13px;
+    cursor: pointer;
+    transition: all 0.16s ease;
+    display: flex;
+    align-items: center;
+    background: #fff;
+    height: 100%;
+    margin-bottom: 0;
+    font-size: 13px;
+}
+.po-form-page .custom-radio-card:hover {
+    border-color: #93c5fd;
+    background: #f8fafc;
+}
+.po-form-page .custom-radio-card input[type="radio"] {
+    margin-right: 10px;
+    accent-color: #2563eb;
+    transform: scale(1.12);
+    flex-shrink: 0;
+}
+.po-form-page .custom-radio-card.active,
+.po-form-page .custom-radio-card:has(input[type="radio"]:checked) {
+    border-color: #2563eb;
+    background-color: #eff6ff;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.1);
+}
+.po-radio-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.po-radio-row .custom-radio-card {
+    flex: 1 1 140px;
+}
 
-    .form-control-custom {
-        border: 1px solid #cbd5e1;
-        border-radius: 8px;
-        padding: 9px 12px;
-        font-size: 0.88rem;
-        color: #0f172a;
-        transition: all 0.2s ease;
-        background-color: #fff;
-    }
+/* Checkbox Pills for Dokumen */
+.po-doc-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 5px 10px;
+    border-radius: 8px;
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    font-size: 12.2px;
+    font-weight: 600;
+    color: #334155;
+    cursor: pointer;
+    margin-bottom: 0;
+    transition: border-color 0.15s, background 0.15s;
+}
+.po-doc-check:hover {
+    border-color: #93c5fd;
+    background: #f8fafc;
+}
+.po-doc-check:has(input:checked) {
+    border-color: #93c5fd;
+    background: #eff6ff;
+    color: #1e40af;
+}
+.po-doc-check input { accent-color: #2563eb; }
 
-    .form-control-custom:focus {
-        border-color: #3b82f6;
-        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
-        outline: none;
-    }
+/* Items Table */
+.po-form-page .table-items {
+    font-variant-numeric: tabular-nums;
+}
+.po-form-page .table-items thead th {
+    background: #f1f5f9;
+    color: #334155;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.45px;
+    font-weight: 800;
+    padding: 11px 12px;
+    border-top: 0;
+    border-bottom: 2px solid #cbd5e1;
+    white-space: nowrap;
+}
+.po-form-page .table-items tbody td {
+    padding: 12px 10px;
+    vertical-align: top;
+    border-bottom: 1px solid #e2e8f0;
+}
+.po-form-page .table-items tbody tr:nth-child(even) td {
+    background: #fafbfd;
+}
+.po-form-page .row-num {
+    padding-top: 18px !important;
+    color: #64748b;
+    font-size: 12.5px;
+}
+.po-form-page .btn-hapus-row {
+    width: 34px;
+    height: 38px;
+    border-radius: 8px;
+    background: #fef2f2;
+    border: 1px solid #fecaca;
+    color: #dc2626;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s ease;
+}
+.po-form-page .btn-hapus-row:hover {
+    background: #dc2626;
+    border-color: #dc2626;
+    color: #fff;
+}
 
-    .form-control-custom[readonly] {
-        background-color: #f8fafc;
-        color: #64748b;
-    }
+/* Summary Card */
+.po-form-page .summary-card {
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    padding: 16px 20px;
+    font-variant-numeric: tabular-nums;
+}
+.po-form-page .summary-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 0;
+    border-bottom: 1px dashed #cbd5e1;
+    font-size: 13px;
+}
+.po-form-page .summary-row.total-row {
+    border-bottom: none;
+    border-top: 2px solid #93c5fd;
+    margin-top: 8px;
+    padding: 12px 14px 4px;
+    margin-left: -14px;
+    margin-right: -14px;
+    font-size: 1.15rem;
+    font-weight: 800;
+    color: #1d4ed8;
+}
 
-    /* Proteksi alignment & styling dropdown select & select2 */
-    select.form-control-custom,
-    select.form-control-custom option {
-        text-align: left !important;
-        direction: ltr !important;
-        white-space: normal !important;
-    }
+.po-form-page .help-hint {
+    font-size: 11.5px;
+    color: #64748b;
+    margin-top: 4px;
+    display: block;
+}
+.po-form-page .badge-pill-soft {
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 10.5px;
+    font-weight: 700;
+}
+.po-submit-bar {
+    background: #f8fafc;
+    border-top: 1px solid #e2e8f0;
+    padding: 16px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+}
+.po-btn-submit {
+    background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
+    border: 0;
+    color: #fff;
+    font-weight: 700;
+    font-size: 13.5px;
+    padding: 10px 22px;
+    border-radius: 10px;
+    box-shadow: 0 4px 14px rgba(22, 163, 74, 0.28);
+    transition: all 0.16s ease;
+}
+.po-btn-submit:hover {
+    color: #fff;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 18px rgba(22, 163, 74, 0.36);
+}
 
-    .select2-container--bootstrap .select2-selection--single {
-        height: 42px !important;
-        border: 1px solid #cbd5e1 !important;
-        border-radius: 8px !important;
-        padding: 8px 12px !important;
-        font-size: 0.88rem !important;
-        color: #0f172a !important;
-        background-color: #fff !important;
-    }
+/* Modal Polish */
+.po-form-modal .modal-content {
+    border-radius: 16px;
+    overflow: hidden;
+    border: 0;
+    box-shadow: 0 20px 50px rgba(15, 23, 42, 0.22);
+}
+.po-form-modal .modal-header {
+    background: linear-gradient(135deg, #0f172a 0%, #1e3a8a 100%);
+    color: #fff;
+    padding: 15px 20px;
+    border-bottom: 0;
+}
+.po-form-modal .modal-body { padding: 20px; }
+.po-form-modal .modal-footer {
+    background: #f8fafc;
+    border-top: 1px solid #e2e8f0;
+    padding: 12px 20px;
+}
 
-    .select2-container--bootstrap .select2-selection--single .select2-selection__rendered {
-        padding-left: 0 !important;
-        padding-right: 24px !important;
-        color: #0f172a !important;
-        line-height: 24px !important;
-        text-align: left !important;
-    }
-
-    .select2-container--bootstrap .select2-selection--single .select2-selection__arrow {
-        height: 40px !important;
-        right: 8px !important;
-    }
-
-    .select2-container--bootstrap.select2-container--focus .select2-selection,
-    .select2-container--bootstrap.select2-container--open .select2-selection {
-        border-color: #3b82f6 !important;
-        box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15) !important;
-    }
-
-    .select2-dropdown {
-        border: 1px solid #cbd5e1 !important;
-        border-radius: 8px !important;
-        box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1) !important;
-        z-index: 1060 !important;
-    }
-
-    .select2-results__option {
-        padding: 8px 12px !important;
-        font-size: 0.88rem !important;
-        line-height: 1.4 !important;
-        text-align: left !important;
-        white-space: normal !important;
-        word-break: break-word !important;
-    }
-
-    .select2-container--bootstrap .select2-results__option--highlighted[aria-selected] {
-        background-color: #2563eb !important;
-        color: #ffffff !important;
-    }
-
-    .custom-radio-card {
-        border: 1.5px solid #e2e8f0;
-        border-radius: 10px;
-        padding: 12px 14px;
-        cursor: pointer;
-        transition: all 0.2s ease;
-        display: flex;
-        align-items: center;
-        background: #fff;
-        height: 100%;
-    }
-
-    .custom-radio-card:hover {
-        border-color: #93c5fd;
-        background: #f8fafc;
-    }
-
-    .custom-radio-card input[type="radio"] {
-        margin-right: 10px;
-        transform: scale(1.15);
-    }
-
-    .custom-radio-card.active {
-        border-color: #2563eb;
-        background-color: #eff6ff;
-    }
-
-    .table-items thead th {
-        background: #f8fafc;
-        color: #475569;
-        font-size: 0.76rem;
-        text-transform: uppercase;
-        letter-spacing: 0.6px;
-        font-weight: 700;
-        padding: 11px 12px;
-        border-bottom: 1px solid #e2e8f0;
-    }
-
-    .table-items tbody td {
-        padding: 10px 12px;
-        vertical-align: middle;
-        border-bottom: 1px solid #f1f5f9;
-    }
-
-    .summary-card {
-        background: #f8fafc;
-        border: 1px solid #e2e8f0;
-        border-radius: 10px;
-        padding: 16px 20px;
-    }
-
-    .summary-row {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        padding: 8px 0;
-        border-bottom: 1px dashed #e2e8f0;
-        font-size: 0.9rem;
-    }
-
-    .summary-row.total-row {
-        border-bottom: none;
-        border-top: 2px solid #cbd5e1;
-        margin-top: 8px;
-        padding-top: 12px;
-        font-size: 1.12rem;
-        font-weight: 800;
-        color: #0f172a;
-    }
-
-    .help-hint {
-        font-size: 0.77rem;
-        color: #64748b;
-        margin-top: 4px;
-        display: block;
-    }
-
-    .badge-pill-soft {
-        padding: 4px 10px;
-        border-radius: 20px;
-        font-size: 0.75rem;
-        font-weight: 600;
-    }
+@media (max-width: 767px) {
+    .po-form-hero { padding: 18px; }
+}
 </style>
 
-<div class="row">
-    <div class="col-12">
+<div class="po-form-page">
+    <!-- Hero Header -->
+    <div class="po-form-hero">
+        <div class="d-flex flex-wrap align-items-center justify-content-between" style="gap: 14px;">
+            <div style="position: relative; z-index: 1;">
+                <div class="po-form-crumb">
+                    <a href="<?= base_url($home_dash) ?>"><i class="fas fa-home mr-1"></i>Dashboard</a>
+                    <span>/</span>
+                    <a href="<?= base_url('po_system' . $from_qs) ?>">Daftar PO Masuk</a>
+                    <span>/</span>
+                    <span><?= htmlspecialchars($page_title) ?></span>
+                </div>
+                <div class="d-flex align-items-center flex-wrap" style="gap: 10px;">
+                    <h4 class="po-form-title"><i class="fas fa-file-invoice mr-2"></i><?= htmlspecialchars($page_title) ?></h4>
+                    <span class="po-form-pill"><i class="fas fa-barcode"></i> <?= htmlspecialchars($kode_show) ?></span>
+                </div>
+                <div class="po-form-desc"><?= htmlspecialchars($page_desc ?? 'Lengkapi informasi Purchase Order customer untuk diteruskan ke tim CRO.') ?></div>
+            </div>
+            <a href="<?= $back_url ?>" class="po-form-back">
+                <i class="fas fa-arrow-left"></i> Kembali ke Daftar PO
+            </a>
+        </div>
+        <nav class="po-step-nav" aria-label="Bagian Form PO">
+            <a href="#sec-po-customer"><span class="sn-num">1</span> PO &amp; Customer</a>
+            <a href="#sec-bayar-pajak"><span class="sn-num">2</span> Pembayaran &amp; Pajak</a>
+            <a href="#sec-rincian-barang"><span class="sn-num">3</span> Rincian Barang</a>
+            <a href="#sec-lampiran-pengaju"><span class="sn-num">4</span> Lampiran &amp; Pengaju</a>
+        </nav>
+    </div>
+
+    <div class="row">
+        <div class="col-12">
         <?php if ($this->session->flashdata('error')): ?>
-            <div class="alert alert-danger alert-dismissible fade show shadow-sm" role="alert">
+            <div class="alert alert-danger alert-dismissible fade show shadow-sm" role="alert" style="border-radius: 12px;">
                 <i class="fas fa-exclamation-circle mr-2"></i><?= $this->session->flashdata('error') ?>
                 <button type="button" class="close" data-dismiss="alert" aria-label="Close">
                     <span aria-hidden="true">&times;</span>
@@ -247,7 +554,6 @@
         <?php endif; ?>
 
         <?php
-            $is_edit = !empty($po_edit);
             $doc_checked = $is_edit && !empty($po_edit->dokumen_dilampirkan)
                 ? array_map('trim', explode(',', $po_edit->dokumen_dilampirkan))
                 : ['PO', 'Kwitansi', 'Faktur Pajak', 'Invoice'];
@@ -263,9 +569,9 @@
 
         <?php $is_hold_pending_edit = ($is_edit && (($po_edit->cro_status ?? '') === 'hold_pending' || ($po_edit->status_proses ?? '') === 'HOLD PENDING')); ?>
         <?php if ($is_hold_pending_edit): ?>
-            <div class="alert alert-info shadow-sm mb-3" style="border-left: 5px solid #0891b2; background: #ecfeff; color: #155e75;">
+            <div class="alert alert-info shadow-sm mb-3" style="border-radius: 12px; border-left: 4px solid #0891b2; background: #ecfeff; color: #155e75;">
                 <div class="font-weight-bold mb-1">
-                    <i class="fas fa-pause-circle mr-1"></i> PO Sedang Berstatus HOLD PENDING — Dokumen Belum Lengkap (Timer CRO Dijeda)
+                    <i class="fas fa-pause-circle mr-1"></i> PO Sedang Berstatus HOLD PENDING &mdash; Dokumen Belum Lengkap (Timer CRO Dijeda)
                 </div>
                 <div class="small">
                     <b>Catatan CRO:</b> "<?= nl2br(htmlspecialchars($po_edit->cro_catatan ?: 'Mohon lengkapi dokumen PO yang kurang.')) ?>"<br>
@@ -280,10 +586,10 @@
             <?php endif; ?>
             
             <!-- CARD 1: INFORMASI PO & DATA CUSTOMER -->
-            <div class="card-modern">
+            <div class="card-modern" id="sec-po-customer">
                 <div class="card-header-modern">
-                    <h5><i class="fas fa-building"></i> 1. Informasi PO & Data Pelanggan / Customer</h5>
-                    <span class="badge badge-info text-white badge-pill-soft">Kode: <?= htmlspecialchars($is_edit ? ($po_edit->kode_masuk ?? $kode_masuk_auto) : $kode_masuk_auto) ?></span>
+                    <h5><span class="po-sec-num">1</span> Informasi PO &amp; Data Customer</h5>
+                    <span class="po-sec-sub">Data resmi surat PO, pelanggan &amp; PIC</span>
                 </div>
                 <div class="card-body p-4">
                     <div class="row">
@@ -307,12 +613,12 @@
                         </div>
                     </div>
 
-                    <div class="mb-3 p-2 px-3 rounded border d-flex align-items-center flex-wrap" style="background: #f5f3ff; border-color: #ddd6fe !important; gap: 8px;">
-                        <label class="mb-0 d-flex align-items-center font-weight-bold" style="cursor: pointer; color: #5b21b6; font-size: 0.86rem;">
-                            <input type="checkbox" name="is_visilab" id="chkIsVisilab" value="1" class="mr-2" style="transform: scale(1.15);" <?= !empty($po_edit->is_visilab) ? 'checked' : '' ?>>
+                    <div class="po-visilab-bar mb-3">
+                        <label class="mb-0 d-flex align-items-center font-weight-bold" style="cursor: pointer; color: #5b21b6; font-size: 13px;">
+                            <input type="checkbox" name="is_visilab" id="chkIsVisilab" value="1" class="mr-2" style="accent-color: #7c3aed; transform: scale(1.15);" <?= !empty($po_edit->is_visilab) ? 'checked' : '' ?>>
                             <i class="fas fa-flask mr-1"></i> PO Produk / Layanan Visilab (Kalibrasi, UKES, UPAR, TLD, dll.)
                         </label>
-                        <small class="text-muted">Jika dicentang (atau terdeteksi otomatis dari nama barang), notifikasi WA PO ikut dikirim ke <b>Grup VISILAB</b>.</small>
+                        <small class="text-muted">Otomatis kirim notifikasi WA ke <b>Grup VISILAB</b> bila dicentang atau terdeteksi dari nama barang.</small>
                     </div>
 
                     <div class="row">
@@ -394,13 +700,13 @@
                     <div class="row">
                         <!-- PIC Penerima Barang -->
                         <div class="col-md-6 mb-3">
-                            <div class="p-3 border rounded bg-light">
-                                <label class="form-label-custom text-primary"><i class="fas fa-user-check mr-1"></i> PIC Penerima Barang</label>
+                            <div class="po-subpanel h-100">
+                                <label class="form-label-custom text-primary mb-2"><i class="fas fa-user-check mr-1"></i> PIC Penerima Barang</label>
                                 <div class="row">
-                                    <div class="col-sm-6 mb-2">
+                                    <div class="col-sm-6 mb-2 mb-sm-0">
                                         <input type="text" name="pic_penerima_nama" class="form-control form-control-custom" placeholder="Nama PIC Penerima" value="<?= htmlspecialchars($po_edit->pic_penerima_nama ?? '') ?>" required>
                                     </div>
-                                    <div class="col-sm-6 mb-2">
+                                    <div class="col-sm-6">
                                         <input type="text" name="pic_penerima_nohp" class="form-control form-control-custom" placeholder="No. HP / WhatsApp PIC" value="<?= htmlspecialchars($po_edit->pic_penerima_nohp ?? '') ?>" required>
                                     </div>
                                 </div>
@@ -409,13 +715,13 @@
 
                         <!-- PIC Penagihan -->
                         <div class="col-md-6 mb-3">
-                            <div class="p-3 border rounded bg-light">
-                                <label class="form-label-custom text-primary"><i class="fas fa-file-invoice-dollar mr-1"></i> PIC Penagihan / Keuangan</label>
+                            <div class="po-subpanel h-100">
+                                <label class="form-label-custom text-primary mb-2"><i class="fas fa-file-invoice-dollar mr-1"></i> PIC Penagihan / Keuangan</label>
                                 <div class="row">
-                                    <div class="col-sm-6 mb-2">
+                                    <div class="col-sm-6 mb-2 mb-sm-0">
                                         <input type="text" name="pic_penagihan_nama" class="form-control form-control-custom" placeholder="Nama PIC Penagihan" value="<?= htmlspecialchars($po_edit->pic_penagihan_nama ?? '') ?>" required>
                                     </div>
-                                    <div class="col-sm-6 mb-2">
+                                    <div class="col-sm-6">
                                         <input type="text" name="pic_penagihan_nohp" class="form-control form-control-custom" placeholder="No. HP / WhatsApp Penagihan" value="<?= htmlspecialchars($po_edit->pic_penagihan_nohp ?? '') ?>" required>
                                     </div>
                                 </div>
@@ -426,9 +732,10 @@
             </div>
 
             <!-- CARD 2: SISTEM TRANSAKSI, PERPAJAKAN & PENGIRIMAN -->
-            <div class="card-modern">
+            <div class="card-modern" id="sec-bayar-pajak">
                 <div class="card-header-modern">
-                    <h5><i class="fas fa-money-check-alt"></i> 2. Sistem Pembayaran, Perpajakan & Dokumen</h5>
+                    <h5><span class="po-sec-num">2</span> Sistem Pembayaran, Perpajakan &amp; Dokumen</h5>
+                    <span class="po-sec-sub">Metode bayar, pajak, ongkir &amp; kelengkapan berkas</span>
                 </div>
                 <div class="card-body p-4">
                     <?php $cur_pay = $po_edit->sistem_pembayaran ?? 'Cash'; ?>
@@ -518,16 +825,16 @@
                     <div class="row mb-3">
                         <div class="col-md-6 mb-3">
                             <label class="form-label-custom">Sistem Perpajakan <span class="text-danger">*</span></label>
-                            <div class="d-flex">
-                                <label class="custom-radio-card mr-2 flex-fill" id="cardPajakPpn">
+                            <div class="po-radio-row">
+                                <label class="custom-radio-card" id="cardPajakPpn">
                                     <input type="radio" name="sistem_perpajakan" value="PPN" <?= ($cur_pajak === 'PPN') ? 'checked' : '' ?>>
                                     <span class="font-weight-bold">PPN (11%)</span>
                                 </label>
-                                <label class="custom-radio-card mr-2 flex-fill" id="cardPajakNonPpn">
+                                <label class="custom-radio-card" id="cardPajakNonPpn">
                                     <input type="radio" name="sistem_perpajakan" value="NON PPN" <?= ($cur_pajak === 'NON PPN') ? 'checked' : '' ?>>
                                     <span class="font-weight-bold">NON PPN</span>
                                 </label>
-                                <label class="custom-radio-card flex-fill" id="cardPajakEndorsement">
+                                <label class="custom-radio-card" id="cardPajakEndorsement">
                                     <input type="radio" name="sistem_perpajakan" value="ENDORSEMENT" <?= ($cur_pajak === 'ENDORSEMENT') ? 'checked' : '' ?>>
                                     <span class="font-weight-bold">ENDORSEMENT</span>
                                 </label>
@@ -549,12 +856,12 @@
                         <!-- Informasi Pengiriman Faktur Pajak -->
                         <div class="col-md-6 mb-3">
                             <label class="form-label-custom">Informasi Pengiriman Faktur Pajak</label>
-                            <div class="d-flex">
-                                <label class="custom-radio-card mr-2 flex-fill">
+                            <div class="po-radio-row">
+                                <label class="custom-radio-card">
                                     <input type="radio" name="info_pengiriman_faktur" value="DIMUKA" <?= ($cur_faktur === 'DIMUKA') ? 'checked' : '' ?>>
                                     <span class="font-weight-bold">Di Muka</span>
                                 </label>
-                                <label class="custom-radio-card flex-fill">
+                                <label class="custom-radio-card">
                                     <input type="radio" name="info_pengiriman_faktur" value="SAAT PELUNASAN" <?= ($cur_faktur === 'SAAT PELUNASAN') ? 'checked' : '' ?>>
                                     <span class="font-weight-bold">Saat Pelunasan</span>
                                 </label>
@@ -564,12 +871,12 @@
                         <!-- Ongkos Kirim Ditanggung Oleh -->
                         <div class="col-md-6 mb-3">
                             <label class="form-label-custom">Ongkos Kirim Ditanggung Oleh</label>
-                            <div class="d-flex">
-                                <label class="custom-radio-card mr-2 flex-fill" id="cardOngkirPerusahaan">
+                            <div class="po-radio-row">
+                                <label class="custom-radio-card" id="cardOngkirPerusahaan">
                                     <input type="radio" name="ongkir_ditanggung" value="PERUSAHAAN" <?= ($cur_ongkir === 'PERUSAHAAN') ? 'checked' : '' ?>>
                                     <span class="font-weight-bold">Perusahaan (Free Ongkir)</span>
                                 </label>
-                                <label class="custom-radio-card flex-fill" id="cardOngkirCustomer">
+                                <label class="custom-radio-card" id="cardOngkirCustomer">
                                     <input type="radio" name="ongkir_ditanggung" value="CUSTOMER" <?= ($cur_ongkir === 'CUSTOMER') ? 'checked' : '' ?>>
                                     <span class="font-weight-bold">Customer</span>
                                 </label>
@@ -578,39 +885,33 @@
                     </div>
 
                     <!-- Sistem Dokumen Pembayaran -->
-                    <div class="p-3 border rounded bg-light mb-3">
+                    <div class="po-subpanel">
                         <label class="form-label-custom text-primary mb-2"><i class="fas fa-folder-open mr-1"></i> Sistem Dokumen Pembayaran</label>
                         <div class="row">
-                            <div class="col-md-3 mb-3">
+                            <div class="col-md-3 mb-3 mb-md-0">
                                 <label class="form-label-custom">Bentuk Dokumen</label>
-                                <div class="d-flex flex-column">
-                                    <label class="mb-2">
+                                <div class="d-flex flex-column" style="gap: 8px;">
+                                    <label class="po-doc-check">
                                         <input type="radio" name="dokumen_pembayaran_tipe" value="Hardfile" <?= ($cur_dok_tipe === 'Hardfile') ? 'checked' : '' ?>> <b>Hardfile</b> (Fisik)
                                     </label>
-                                    <label>
+                                    <label class="po-doc-check">
                                         <input type="radio" name="dokumen_pembayaran_tipe" value="Softfile" <?= ($cur_dok_tipe === 'Softfile') ? 'checked' : '' ?>> <b>Softfile</b> (Digital)
                                     </label>
                                 </div>
                             </div>
-                            <div class="col-md-5 mb-3">
+                            <div class="col-md-5 mb-3 mb-md-0">
                                 <label class="form-label-custom">Detail Dokumen yang Dilampirkan</label>
-                                <div class="row">
-                                    <div class="col-6">
-                                        <label class="d-block mb-1"><input type="checkbox" name="dokumen_dilampirkan[]" value="PO" <?= in_array('PO', $doc_checked) ? 'checked' : '' ?>> PO Customer</label>
-                                        <label class="d-block mb-1"><input type="checkbox" name="dokumen_dilampirkan[]" value="Kwitansi" <?= in_array('Kwitansi', $doc_checked) ? 'checked' : '' ?>> Kwitansi</label>
-                                        <label class="d-block mb-1"><input type="checkbox" name="dokumen_dilampirkan[]" value="Faktur Pajak" <?= in_array('Faktur Pajak', $doc_checked) ? 'checked' : '' ?>> Faktur Pajak</label>
-                                    </div>
-                                    <div class="col-6">
-                                        <label class="d-block mb-1"><input type="checkbox" name="dokumen_dilampirkan[]" value="Invoice" <?= in_array('Invoice', $doc_checked) ? 'checked' : '' ?>> Invoice</label>
-                                        <label class="d-block mb-1"><input type="checkbox" name="dokumen_dilampirkan[]" value="Surat Jalan" <?= in_array('Surat Jalan', $doc_checked) ? 'checked' : '' ?>> Surat Jalan (SJ)</label>
-                                        <label class="d-block mb-1"><input type="checkbox" name="dokumen_dilampirkan[]" value="BAST/SSTB" <?= in_array('BAST/SSTB', $doc_checked) ? 'checked' : '' ?>> BAST / SSTB</label>
-                                    </div>
-                                    <div class="col-12 mt-1">
-                                        <label class="d-block mb-1"><input type="checkbox" name="dokumen_dilampirkan[]" value="Faktur Pajak sebagai Syarat Pembayaran" <?= (in_array('Faktur Pajak sebagai Syarat Pembayaran', $doc_checked) || in_array('Pembayaran Faktur Pajak sebagai Syarat Pembayaran', $doc_checked)) ? 'checked' : '' ?>> Pembayaran Faktur Pajak sebagai Syarat Pembayaran</label>
-                                    </div>
+                                <div class="d-flex flex-wrap" style="gap: 6px;">
+                                    <label class="po-doc-check"><input type="checkbox" name="dokumen_dilampirkan[]" value="PO" <?= in_array('PO', $doc_checked) ? 'checked' : '' ?>> PO Customer</label>
+                                    <label class="po-doc-check"><input type="checkbox" name="dokumen_dilampirkan[]" value="Kwitansi" <?= in_array('Kwitansi', $doc_checked) ? 'checked' : '' ?>> Kwitansi</label>
+                                    <label class="po-doc-check"><input type="checkbox" name="dokumen_dilampirkan[]" value="Faktur Pajak" <?= in_array('Faktur Pajak', $doc_checked) ? 'checked' : '' ?>> Faktur Pajak</label>
+                                    <label class="po-doc-check"><input type="checkbox" name="dokumen_dilampirkan[]" value="Invoice" <?= in_array('Invoice', $doc_checked) ? 'checked' : '' ?>> Invoice</label>
+                                    <label class="po-doc-check"><input type="checkbox" name="dokumen_dilampirkan[]" value="Surat Jalan" <?= in_array('Surat Jalan', $doc_checked) ? 'checked' : '' ?>> Surat Jalan (SJ)</label>
+                                    <label class="po-doc-check"><input type="checkbox" name="dokumen_dilampirkan[]" value="BAST/SSTB" <?= in_array('BAST/SSTB', $doc_checked) ? 'checked' : '' ?>> BAST / SSTB</label>
+                                    <label class="po-doc-check"><input type="checkbox" name="dokumen_dilampirkan[]" value="Faktur Pajak sebagai Syarat Pembayaran" <?= (in_array('Faktur Pajak sebagai Syarat Pembayaran', $doc_checked) || in_array('Pembayaran Faktur Pajak sebagai Syarat Pembayaran', $doc_checked)) ? 'checked' : '' ?>> Faktur Pajak sbg Syarat Pembayaran</label>
                                 </div>
                             </div>
-                            <div class="col-md-4 mb-3">
+                            <div class="col-md-4">
                                 <label class="form-label-custom">Alamat Pengiriman Dokumen</label>
                                 <textarea name="alamat_pengiriman_dokumen" id="alamatPengirimanDokumen" class="form-control form-control-custom" rows="3" placeholder="Masukkan alamat pengiriman dokumen/invoice..."><?= htmlspecialchars($po_edit->alamat_pengiriman_dokumen ?? '') ?></textarea>
                             </div>
@@ -620,14 +921,14 @@
             </div>
 
             <!-- CARD 3: RINCIAN BARANG PESANAN (INTEGRASI INVENTORY) -->
-            <div class="card-modern">
+            <div class="card-modern" id="sec-rincian-barang">
                 <div class="card-header-modern">
-                    <h5><i class="fas fa-boxes"></i> 3. Rincian Barang / Modalitas (Integrasi Stok Inventory)</h5>
-                    <div class="d-flex align-items-center">
-                        <button type="button" class="btn btn-sm btn-outline-primary mr-2 shadow-sm font-weight-bold" id="btnBukaCalcInclude" data-toggle="modal" data-target="#modalIncludePpn">
+                    <h5><span class="po-sec-num">3</span> Rincian Barang / Modalitas <span class="po-sec-sub d-none d-md-inline ml-1">(Integrasi Stok Inventory)</span></h5>
+                    <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+                        <button type="button" class="btn btn-sm btn-outline-primary font-weight-bold" id="btnBukaCalcInclude" data-toggle="modal" data-target="#modalIncludePpn" style="border-radius: 8px;">
                             <i class="fas fa-calculator mr-1"></i> Hitung Include PPN (Nett)
                         </button>
-                        <button type="button" class="btn btn-sm btn-primary" id="btnTambahBarang">
+                        <button type="button" class="btn btn-sm btn-primary font-weight-bold" id="btnTambahBarang" style="border-radius: 8px;">
                             <i class="fas fa-plus mr-1"></i> Tambah Baris
                         </button>
                     </div>
@@ -763,9 +1064,10 @@
             </div>
 
             <!-- CARD 4: LAMPIRAN & DATA PENGAJU -->
-            <div class="card-modern">
+            <div class="card-modern" id="sec-lampiran-pengaju">
                 <div class="card-header-modern">
-                    <h5><i class="fas fa-paperclip"></i> 4. Lampiran Dokumen & Penanggung Jawab</h5>
+                    <h5><span class="po-sec-num">4</span> Lampiran Dokumen &amp; Penanggung Jawab</h5>
+                    <span class="po-sec-sub">Tautan berkas PO, pengaju &amp; afiliasi</span>
                 </div>
                 <div class="card-body p-4">
                     <div class="row">
@@ -910,26 +1212,27 @@
                     </div>
                 </div>
 
-                <div class="card-footer bg-light p-3 d-flex justify-content-between align-items-center">
-                    <a href="<?= $is_edit ? base_url('po_system/detail/' . ($id_encrypt ?? '')) : base_url('po_system') ?>" class="btn btn-outline-secondary px-4">
-                        <i class="fas fa-arrow-left mr-1"></i> Batal & Kembali
+                <div class="po-submit-bar">
+                    <a href="<?= $back_url ?>" class="btn btn-light border font-weight-semibold px-4" style="border-radius: 10px;">
+                        <i class="fas fa-arrow-left mr-1"></i> Batal &amp; Kembali
                     </a>
-                    <button type="submit" class="btn btn-success font-weight-bold px-4 py-2 shadow-sm" id="btnSubmit">
+                    <button type="submit" class="btn po-btn-submit" id="btnSubmit">
                         <i class="fas fa-paper-plane mr-2"></i> <?= !empty($is_hold_pending_edit) ? 'Simpan Dokumen & Lanjutkan ke CRO (Timer Berjalan Kembali)' : ($is_edit ? 'Simpan Perubahan & Ajukan Ulang PO' : 'Ajukan PO Masuk ke CRO') ?>
                     </button>
                 </div>
             </div>
 
         </form>
+        </div>
     </div>
 </div>
 
 <!-- MODAL HITUNG INCLUDE PPN (NETT) -->
-<div class="modal fade" id="modalIncludePpn" tabindex="-1" role="dialog" aria-labelledby="modalIncludePpnLabel" aria-hidden="true">
+<div class="modal fade po-form-modal" id="modalIncludePpn" tabindex="-1" role="dialog" aria-labelledby="modalIncludePpnLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" role="document">
-        <div class="modal-content" style="border-radius: 12px; overflow: hidden; border: none; box-shadow: 0 10px 30px rgba(0,0,0,0.18);">
-            <div class="modal-header bg-primary text-white py-3">
-                <h5 class="modal-title font-weight-bold" id="modalIncludePpnLabel">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title font-weight-bold text-white" id="modalIncludePpnLabel" style="font-size: 1rem;">
                     <i class="fas fa-calculator mr-2"></i>Kalkulator Harga Include PPN (11%)
                 </h5>
                 <button type="button" class="close text-white" data-dismiss="modal" aria-label="Close">
@@ -1666,7 +1969,17 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    // Initial UI afiliasi & calculation
+    // Initial UI afiliasi, radio card active state & calculation
+    function syncRadioCardActive() {
+        document.querySelectorAll('.custom-radio-card').forEach(function (card) {
+            var r = card.querySelector('input[type="radio"]');
+            card.classList.toggle('active', !!(r && r.checked));
+        });
+    }
+    document.querySelectorAll('.custom-radio-card input[type="radio"]').forEach(function (r) {
+        r.addEventListener('change', syncRadioCardActive);
+    });
+    syncRadioCardActive();
     updateAfiliasiUI(true);
     recalculate();
 });

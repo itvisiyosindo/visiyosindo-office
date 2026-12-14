@@ -19,7 +19,7 @@
         </div>
     </div>
 
-    <div id="panelRetList" class="acc-card">
+    <div id="panelRetList" class="acc-card" style="display:none;">
         <div class="acc-table-wrap">
             <table class="acc-table">
                 <thead><tr><th>Tanggal</th><th>No. Retur</th><th>No. Invoice</th><th>Customer</th><th>Gudang</th><th class="text-right">Total Retur</th><th>Jurnal</th><th class="text-center">Status</th><th class="text-center">Aksi</th></tr></thead>
@@ -28,16 +28,17 @@
         </div>
     </div>
 
-    <div id="panelRetForm" class="acc-card" style="display:none;">
+    <div id="panelRetForm" class="acc-card" style="overflow:visible;">
         <form id="formRet">
-            <div class="acc-card-header">
-                <h6 class="acc-card-title"><i class="fas fa-edit text-danger"></i> Form Retur Penjualan</h6>
-                <div>
-                    <button type="button" class="btn-acc-outline btn-sm" id="btnBackRet">Daftar</button>
-                    <button type="submit" class="btn-acc-primary btn-sm ml-1"><i class="fas fa-check"></i> Simpan & Posting Retur</button>
+            <!-- Accurate Online Top Document Bar (Green List Button + Doc Tab) -->
+            <div class="aol-doc-bar">
+                <div class="aol-doc-bar-left">
+                    <button type="button" class="aol-green-list-btn" id="btnBackRet" title="Daftar Retur Penjualan"><i class="fas fa-bars"></i></button>
+                    <div class="aol-doc-tab"><i class="fas fa-undo-alt text-danger"></i> Data Baru</div>
                 </div>
             </div>
-            <div class="acc-card-body">
+            <div class="aol-form-shell">
+            <div class="aol-form-main">
                 <div class="row">
                     <div class="col-md-4 mb-3">
                         <label class="acc-form-label">Pilih Invoice (Posted) <span class="text-danger">*</span></label>
@@ -63,6 +64,15 @@
                         <tbody id="tbodyRetLines"><tr><td colspan="5" class="text-center py-4 text-muted">Pilih Invoice untuk memuat barang.</td></tr></tbody>
                     </table>
                 </div>
+            </div>
+            <!-- Accurate Online Right Vertical Action Rail -->
+            <div class="aol-action-rail">
+                <button type="submit" class="aol-rail-btn aol-rail-save" title="Simpan &amp; Posting Retur"><i class="fas fa-save"></i></button>
+                <div class="aol-rail-cap">Simpan</div>
+
+                <button type="reset" class="aol-rail-btn aol-rail-new" title="Reset Form Baru"><i class="fas fa-plus"></i></button>
+                <div class="aol-rail-cap">Baru</div>
+            </div>
             </div>
         </form>
     </div>

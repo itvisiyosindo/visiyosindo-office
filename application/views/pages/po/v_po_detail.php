@@ -14,6 +14,14 @@
                 $can_stage4 = isset($can_stage4) ? $can_stage4 : ($is_visilab_flow ? !empty($can_mgr_visilab) : !empty($can_gm));
                 $finalApproverLabel = $is_visilab_flow ? 'Manager Visilab (Bu Mega)' : 'General Manager (GM)';
                 $finalApproverShort = $is_visilab_flow ? 'Bu Mega (Visilab)' : 'GM';
+                $fmtRp = function($val) {
+                    if ($val === null || $val === '') return 'Rp 0';
+                    $num = (float)$val;
+                    if (abs($num - round($num)) > 0.0001) {
+                        return 'Rp ' . rtrim(rtrim(number_format($num, 2, ',', '.'), '0'), ',');
+                    }
+                    return 'Rp ' . number_format($num, 0, ',', '.');
+                };
             ?>
             <li><a href="<?= base_url($home_dash) ?>"><i class="fas fa-home"></i></a></li>
             <li><a href="<?= base_url('po_system') ?>">Daftar PO Masuk</a></li>
@@ -831,16 +839,6 @@
                 <?php endif; ?>
             </div>
             <div class="card-body p-0">
-                <?php
-                $fmtRp = function($val) {
-                    if ($val === null || $val === '') return 'Rp 0';
-                    $num = (float)$val;
-                    if (abs($num - round($num)) > 0.0001) {
-                        return 'Rp ' . rtrim(rtrim(number_format($num, 2, ',', '.'), '0'), ',');
-                    }
-                    return 'Rp ' . number_format($num, 0, ',', '.');
-                };
-                ?>
                 <div class="table-responsive">
                     <table class="table table-items mb-0">
                         <thead>
@@ -1811,7 +1809,7 @@
                 </div>
 
                 <!-- RINGKASAN DETAIL PENGIRIMAN UNTUK MARKETING & CRO -->
-                <?php if ($curStepIdx > 0 || !empty($po->wh_ekspedisi) || !empty($po->wh_no_resi) || !empty($po->wh_catatan) || !empty($po->doc_gudang_sj)): ?>
+                <?php if ($curStepIdx > 0 || !empty($po->wh_ekspedisi) || !empty($po->wh_no_resi) || !empty($po->wh_catatan) || !empty($po->doc_gudang_sj) || !empty($po->doc_gudang_dokumentasi)): ?>
                     <div class="po-wh-info-grid">
                         <div class="row">
                             <div class="col-md-3 col-6 mb-2 mb-md-0">
@@ -1836,7 +1834,7 @@
                                 </div>
                             </div>
                         </div>
-                        <?php if (!empty($po->wh_catatan) || !empty($po->doc_gudang_sj) || !empty($po->doc_gudang_resi) || !empty($po->doc_gudang_sstb)): ?>
+                        <?php if (!empty($po->wh_catatan) || !empty($po->doc_gudang_sj) || !empty($po->doc_gudang_resi) || !empty($po->doc_gudang_packing_list) || !empty($po->doc_gudang_sstb) || !empty($po->doc_gudang_dokumentasi)): ?>
                             <div class="mt-3 pt-2 border-top d-flex justify-content-between align-items-center flex-wrap" style="gap: 8px; font-size: 0.82rem;">
                                 <div>
                                     <?php if (!empty($po->wh_catatan)): ?>
@@ -1858,6 +1856,9 @@
                                     <?php endif; ?>
                                     <?php if (!empty($po->doc_gudang_sstb)): ?>
                                         <a href="<?= htmlspecialchars($po->doc_gudang_sstb) ?>" target="_blank" rel="noopener" class="btn btn-xs btn-outline-success"><i class="fas fa-file-signature mr-1"></i>SSTB / BAST</a>
+                                    <?php endif; ?>
+                                    <?php if (!empty($po->doc_gudang_dokumentasi)): ?>
+                                        <a href="<?= htmlspecialchars($po->doc_gudang_dokumentasi) ?>" target="_blank" rel="noopener" class="btn btn-xs btn-outline-warning text-dark"><i class="fas fa-camera mr-1"></i>Dokumentasi Kirim</a>
                                     <?php endif; ?>
                                 </div>
                             </div>
@@ -1905,10 +1906,10 @@
 
                     <!-- GUDANG / LOGISTIK -->
                     <div class="col-md-6 col-lg-3 mb-3">
-                        <div class="doc-fulfillment-card <?= (!empty($po->doc_gudang_sj) || !empty($po->doc_gudang_resi)) ? 'filled' : '' ?>">
+                        <div class="doc-fulfillment-card <?= (!empty($po->doc_gudang_sj) || !empty($po->doc_gudang_resi) || !empty($po->doc_gudang_dokumentasi)) ? 'filled' : '' ?>">
                             <div class="d-flex justify-content-between align-items-center mb-2">
                                 <span class="font-weight-bold text-dark"><i class="fas fa-warehouse mr-1 text-primary"></i> Gudang / Logistik</span>
-                                <?php if (!empty($po->doc_gudang_sj)): ?>
+                                <?php if (!empty($po->doc_gudang_sj) || !empty($po->doc_gudang_dokumentasi)): ?>
                                     <span class="badge badge-success"><i class="fas fa-check"></i> Terisi</span>
                                 <?php else: ?>
                                     <span class="badge badge-light border">Kosong</span>
@@ -1919,6 +1920,7 @@
                                 <div><b>No. Resi:</b> <?= !empty($po->doc_gudang_resi) ? '<a href="'.htmlspecialchars($po->doc_gudang_resi).'" target="_blank">Buka Link</a>' : '-' ?></div>
                                 <div><b>Packing List:</b> <?= !empty($po->doc_gudang_packing_list) ? '<a href="'.htmlspecialchars($po->doc_gudang_packing_list).'" target="_blank">Buka Link</a>' : '-' ?></div>
                                 <div><b>SSTB / BAST:</b> <?= !empty($po->doc_gudang_sstb) ? '<a href="'.htmlspecialchars($po->doc_gudang_sstb).'" target="_blank">Buka Link</a>' : '-' ?></div>
+                                <div><b>Dokumentasi Kirim:</b> <?= !empty($po->doc_gudang_dokumentasi) ? '<a href="'.htmlspecialchars($po->doc_gudang_dokumentasi).'" target="_blank">Buka Link</a>' : '-' ?></div>
                             </div>
                             <?php if ($can_upload_doc): ?>
                                 <button type="button" class="btn btn-xs btn-outline-primary btn-block" data-toggle="modal" data-target="#modalDocGudang">
@@ -2291,8 +2293,9 @@
 
                     <div class="form-group p-2 px-3 rounded border" style="background: #f5f3ff; border-color: #ddd6fe !important;">
                         <input type="hidden" name="is_proses_visilab" value="0">
+                        <?php $croModalVisChecked = $is_visilab_flow || (!empty($has_visilab_item_hint) && ($po->cro_status ?? '') !== 'sesuai'); ?>
                         <label class="mb-0 d-flex align-items-center font-weight-bold" style="cursor: pointer; color: #5b21b6; font-size: 0.88rem;">
-                            <input type="checkbox" name="is_proses_visilab" value="1" class="mr-2" style="transform: scale(1.15);" <?= $is_visilab_flow ? 'checked' : '' ?>>
+                            <input type="checkbox" name="is_proses_visilab" id="chkModalCroProsesVisilab" value="1" class="mr-2" style="transform: scale(1.15);" <?= $croModalVisChecked ? 'checked' : '' ?>>
                             <i class="fas fa-flask mr-1"></i> PO Diproses Visilab (Kirim Pemberitahuan ke Grup Visilab &amp; Alihkan ke Admin Visilab ➔ Pak Azhari ➔ Bu Mega)
                         </label>
                         <div class="row mt-2">
@@ -2307,8 +2310,8 @@
                                 </select>
                             </div>
                             <div class="col-md-4 mb-1">
-                                <label class="small font-weight-bold mb-1">Kategori Customer</label>
-                                <select name="customer_tipe" class="form-control form-control-sm">
+                                <label class="small font-weight-bold mb-1">Kategori Customer <span id="lblCroCustTipeReq" class="text-danger" style="<?= $croModalVisChecked ? '' : 'display:none;' ?>">*</span></label>
+                                <select name="customer_tipe" id="cro_customer_tipe" class="form-control form-control-sm">
                                     <option value="">-- Pilih --</option>
                                     <option value="swasta" <?= (($visilab_ops['customer_tipe'] ?? '') === 'swasta') ? 'selected' : '' ?>>Swasta (Cash / PI Dulu)</option>
                                     <option value="rsud" <?= (($visilab_ops['customer_tipe'] ?? '') === 'rsud') ? 'selected' : '' ?>>RSUD / Pemerintah (Bisa Tempo + SP)</option>
@@ -2647,9 +2650,15 @@
                         </div>
                     <?php endif; ?>
                     <?php if ($is_visilab_flow && !empty($is_tld_po) && empty($is_tld_ktp_complete)): ?>
-                        <div class="alert alert-danger py-2 px-3 small font-weight-bold mb-3" style="border-left: 4px solid #dc2626; background: #fef2f2; color: #991b1b;">
-                            <i class="fas fa-lock mr-1"></i> <b>KTP USER TLD BELUM LENGKAP:</b> Keputusan <u>Disetujui / Sesuai</u> untuk PO TLD terkunci sampai KTP User TLD dilengkapi di Card 3A.
-                        </div>
+                        <?php if (!empty($requires_payment) && empty($is_payment_approved)): ?>
+                            <div class="alert alert-info py-2 px-3 small mb-3" style="border-left: 4px solid #0284c7; background: #f0f9ff; color: #075985;">
+                                <i class="fas fa-id-card mr-1"></i> <b>Info KTP User TLD:</b> KTP User TLD belum dilengkapi (dapat disusulkan setelah customer melakukan pembayaran, dan wajib lengkap sebelum <b>Release ke Warehouse</b>).
+                            </div>
+                        <?php else: ?>
+                            <div class="alert alert-danger py-2 px-3 small font-weight-bold mb-3" style="border-left: 4px solid #dc2626; background: #fef2f2; color: #991b1b;">
+                                <i class="fas fa-lock mr-1"></i> <b>KTP USER TLD BELUM LENGKAP:</b> Pembayaran sudah disetujui — mohon lengkapi KTP User TLD di Card 3A sebelum menyelesaikan tahap Admin Visilab.
+                            </div>
+                        <?php endif; ?>
                     <?php endif; ?>
                     <?php if ($is_visilab_flow && !empty($requires_payment) && empty($is_payment_approved)): ?>
                         <div class="alert alert-warning py-2 px-3 small mb-3" style="border-left: 4px solid #f59e0b; background: #fffbeb; color: #92400e;">
@@ -2985,6 +2994,10 @@
                         <label class="font-weight-bold">Link SSTB / BAST</label>
                         <input type="url" name="doc_gudang_sstb" class="form-control" placeholder="https://drive.google.com/..." value="<?= htmlspecialchars($po->doc_gudang_sstb ?? '') ?>">
                     </div>
+                    <div class="form-group mb-0">
+                        <label class="font-weight-bold">Link Dokumentasi Pengiriman Barang</label>
+                        <input type="url" name="doc_gudang_dokumentasi" class="form-control" placeholder="https://drive.google.com/..." value="<?= htmlspecialchars($po->doc_gudang_dokumentasi ?? '') ?>">
+                    </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-dismiss="modal">Tutup</button>
@@ -3242,7 +3255,7 @@
                     </div>
 
                     <div class="alert alert-info py-2 px-3 small mb-0">
-                        <i class="fas fa-bell mr-1"></i> Setelah disimpan, <b>notice otomatis</b> akan dikirim ke <b>Tim Warehouse</b> dan <b>Marketing pemilik PO</b> melalui Notifikasi Office (lonceng header).
+                        <i class="fas fa-bell mr-1"></i> Setelah disimpan, <b>notice otomatis</b> akan dikirim ke <b>Tim Warehouse</b> dan <b>Marketing pemilik PO</b> melalui Notifikasi Office (lonceng header) &amp; WhatsApp.
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -3276,7 +3289,7 @@
                             <option value="dalam_pengiriman" <?= $relStatus === 'dalam_pengiriman' ? 'selected' : '' ?>>3. Dalam Pengiriman ke Customer</option>
                             <option value="terkirim" <?= $relStatus === 'terkirim' ? 'selected' : '' ?>>4. Terkirim / Sudah Diterima Customer</option>
                         </select>
-                        <small class="text-muted">Setiap perubahan status akan langsung memberi notifikasi ke Team Marketing &amp; CRO agar tahu posisi order customer.</small>
+                        <small class="text-muted">Setiap perubahan status akan memberi notifikasi ke Team Marketing &amp; CRO; khusus status <b>2. Diproses / Packing Gudang</b> juga mengirim notifikasi WA ke Pak Moko &amp; Pak Budi.</small>
                     </div>
 
                     <div class="row">
@@ -3321,13 +3334,17 @@
                                 <label class="small text-muted mb-1">Link Bukti Resi</label>
                                 <input type="url" name="doc_gudang_resi" class="form-control form-control-sm" placeholder="https://drive.google.com/..." value="<?= htmlspecialchars($po->doc_gudang_resi ?? '') ?>">
                             </div>
-                            <div class="col-md-6 form-group mb-0">
+                            <div class="col-md-6 form-group mb-2">
                                 <label class="small text-muted mb-1">Link Packing List</label>
                                 <input type="url" name="doc_gudang_packing_list" class="form-control form-control-sm" placeholder="https://drive.google.com/..." value="<?= htmlspecialchars($po->doc_gudang_packing_list ?? '') ?>">
                             </div>
-                            <div class="col-md-6 form-group mb-0">
+                            <div class="col-md-6 form-group mb-2">
                                 <label class="small text-muted mb-1">Link SSTB / BAST</label>
                                 <input type="url" name="doc_gudang_sstb" class="form-control form-control-sm" placeholder="https://drive.google.com/..." value="<?= htmlspecialchars($po->doc_gudang_sstb ?? '') ?>">
+                            </div>
+                            <div class="col-12 form-group mb-0">
+                                <label class="small text-muted mb-1">Link Dokumentasi Pengiriman Barang</label>
+                                <input type="url" name="doc_gudang_dokumentasi" class="form-control form-control-sm" placeholder="https://drive.google.com/..." value="<?= htmlspecialchars($po->doc_gudang_dokumentasi ?? '') ?>">
                             </div>
                         </div>
                     </div>
@@ -3343,12 +3360,33 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    var chkCroVisilab = document.getElementById('chkCroProsesVisilab');
-    var wrapBtnVis    = document.getElementById('wrapBtnNotifVisilab');
+    var chkCroVisilab      = document.getElementById('chkCroProsesVisilab');
+    var wrapBtnVis         = document.getElementById('wrapBtnNotifVisilab');
+    var chkModalCroVisilab = document.getElementById('chkModalCroProsesVisilab');
+    var selCroCustTipe     = document.getElementById('cro_customer_tipe');
+    var lblCroCustTipeReq  = document.getElementById('lblCroCustTipeReq');
+
+    function syncCroVisilabUI() {
+        var needCustTipe = !!(
+            chkModalCroVisilab && chkModalCroVisilab.checked &&
+            selStatus && selStatus.value === 'sesuai' &&
+            (!selCekStok || selCekStok.value !== 'STOK TIDAK READY')
+        );
+        if (selCroCustTipe) selCroCustTipe.required = needCustTipe;
+        if (lblCroCustTipeReq) lblCroCustTipeReq.style.display = needCustTipe ? 'inline' : 'none';
+    }
+
     if (chkCroVisilab && wrapBtnVis) {
         chkCroVisilab.addEventListener('change', function() {
             wrapBtnVis.style.display = this.checked ? '' : 'none';
+            if (chkModalCroVisilab) {
+                chkModalCroVisilab.checked = this.checked;
+                syncCroVisilabUI();
+            }
         });
+    }
+    if (chkModalCroVisilab) {
+        chkModalCroVisilab.addEventListener('change', syncCroVisilabUI);
     }
 
     var selCekData = document.getElementById('cro_cek_data');
@@ -3387,6 +3425,7 @@ document.addEventListener('DOMContentLoaded', function() {
             if (optSesuai) optSesuai.disabled = (valStok === 'STOK TIDAK READY');
             if (optHold) optHold.disabled = (valStok === 'STOK READY WAREHOUSE');
             syncCroHoldPendingUI();
+            syncCroVisilabUI();
             return;
         }
 
@@ -3423,6 +3462,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
         }
         syncCroHoldPendingUI();
+        syncCroVisilabUI();
     }
 
     if (selCekData) {

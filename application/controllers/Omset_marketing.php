@@ -13,7 +13,7 @@ class Omset_marketing extends CI_Controller
 
     private function canManageMapping()
     {
-        return isAdmin() || isHrd() || isEksekutif();
+        return isAdmin() || isHrd() || isEksekutif() || (int) sessPenggunaId() === 754;
     }
 
     private function resolveNavbarSwitch()

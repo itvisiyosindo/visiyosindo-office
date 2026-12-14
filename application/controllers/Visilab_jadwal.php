@@ -200,8 +200,8 @@ class Visilab_jadwal extends CI_Controller
         $this->db->limit(50);
 
         $rows = $this->db->get('pelanggan')->result();
-        header('Content-Type: application/json');
-        echo json_encode(['results' => $rows]);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['results' => $rows], JSON_INVALID_UTF8_SUBSTITUTE);
     }
 
     public function delete($id = null)

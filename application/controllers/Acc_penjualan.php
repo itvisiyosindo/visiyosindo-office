@@ -49,6 +49,7 @@ class Acc_penjualan extends CI_Controller
         $page_data['syarat_list']     = $this->md_acc_sales->getSyaratPembayaranOptions();
         $page_data['pajak_list']      = $this->md_acc_sales->getTarifPajakOptions();
         $page_data['barang_list']     = $this->md_acc_inventory->getBarangOptions();
+        $page_data['divisi_list']     = $this->md_acc_core->getDivisiList(true);
         $page_data['currencies']      = $this->md_acc_core->getMataUangList(true);
         $page_data['pengaturan']      = $this->md_acc_core->getPengaturan();
         $page_data['po_list']         = $this->md_acc_sales->getAvailablePoMasuk();
@@ -114,6 +115,7 @@ class Acc_penjualan extends CI_Controller
         $header  = [
             'id_invoice'             => (int) $this->input->post('id_invoice', true),
             'id_customer'            => (int) $this->input->post('id_customer', true),
+            'id_divisi'              => (int) $this->input->post('id_divisi', true),
             'id_marketing'           => (int) $this->input->post('id_marketing', true),
             'id_syarat_pembayaran'   => (int) $this->input->post('id_syarat_pembayaran', true),
             'id_tarif_pajak'         => (int) $this->input->post('id_tarif_pajak', true),
@@ -233,21 +235,24 @@ class Acc_penjualan extends CI_Controller
             'ppn_ttd_cap', 'ppn_ttd', 'ppn_polos',
             'non_ppn_ttd_cap', 'non_ppn_ttd', 'non_ppn_polos',
             'english_ttd_cap', 'english_ttd', 'english_polos',
+            'webinar_pajak',
         ];
         if (!in_array($tpl, $validTpls, true)) {
             $tpl = 'ppn_ttd_cap';
         }
 
         $isEnglish  = strpos($tpl, 'english_') === 0;
-        $isNonPpn   = strpos($tpl, 'non_ppn_') === 0 || strtoupper((string) ($inv->mode_pajak ?? '')) === 'NON_PPN';
+        $isWebinar  = ($tpl === 'webinar_pajak');
+        $isNonPpn   = strpos($tpl, 'non_ppn_') === 0;
         $showTtd    = (substr($tpl, -6) !== '_polos') && ($this->input->get('ttd', true) !== '0');
-        $showCap    = substr($tpl, -8) === '_ttd_cap';
+        $showCap    = (substr($tpl, -8) === '_ttd_cap') || $isWebinar;
         $showKop    = $this->input->get('kop', true) !== '0';
 
         $data['inv']        = $inv;
         $data['pengaturan'] = $this->md_acc_core->getPengaturan();
         $data['tpl']        = $tpl;
         $data['is_non_ppn'] = $isNonPpn;
+        $data['is_webinar'] = $isWebinar;
         $data['show_batch'] = $this->input->get('batch', true) === '1';
         $data['show_ttd']   = $showTtd;
         $data['show_cap']   = $showCap;

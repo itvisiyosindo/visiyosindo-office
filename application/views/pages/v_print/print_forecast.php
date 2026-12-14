@@ -185,6 +185,17 @@
                         <td>:</td>
                         <td><?= $forecast->jabatan ?></td>
                     </tr>
+                    <?php
+                        $linkLampiran = trim((string)($forecast->link_lampiran ?? ''));
+                        if ($linkLampiran !== '' && preg_match('#^https?://#i', $linkLampiran)) {
+                    ?>
+                    <tr>
+                        <td></td>
+                        <td>Lampiran</td>
+                        <td>:</td>
+                        <td><a href="<?= htmlspecialchars($linkLampiran, ENT_QUOTES, 'UTF-8') ?>" target="_blank"><?= htmlspecialchars($linkLampiran, ENT_QUOTES, 'UTF-8') ?></a></td>
+                    </tr>
+                    <?php } ?>
                     
 				</tr>
 				

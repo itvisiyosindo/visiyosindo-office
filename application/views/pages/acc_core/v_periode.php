@@ -73,8 +73,11 @@
                             <td class="text-center">
                                 <div class="btn-group btn-group-sm">
                                     <?php if ($p->status === 'OPEN'): ?>
+                                        <button type="button" class="btn btn-primary btn-proses-eom" data-id="<?= (int) $p->id ?>" data-nama="<?= htmlspecialchars($p->nama_periode) ?>" title="Jalankan Penyusutan Aset &amp; Tutup Bulan">
+                                            <i class="fas fa-cogs"></i> Proses Akhir Bulan
+                                        </button>
                                         <button type="button" class="btn btn-warning btn-status-periode" data-id="<?= (int) $p->id ?>" data-nama="<?= htmlspecialchars($p->nama_periode) ?>" data-target="CLOSED">
-                                            <i class="fas fa-archive"></i> Tutup (Close)
+                                            <i class="fas fa-archive"></i> Tutup
                                         </button>
                                         <button type="button" class="btn btn-danger btn-status-periode" data-id="<?= (int) $p->id ?>" data-nama="<?= htmlspecialchars($p->nama_periode) ?>" data-target="LOCKED">
                                             <i class="fas fa-lock"></i> Lock
@@ -130,6 +133,31 @@ document.addEventListener('DOMContentLoaded', function() {
                         window.location.href = baseUrl + 'acc_periode?tahun=' + res.data.tahun;
                     } else {
                         Swal.fire('Gagal', res.msg, 'error');
+                    }
+                }, 'json');
+            }
+        });
+    });
+
+    $(document).on('click', '.btn-proses-eom', function() {
+        var id = $(this).data('id');
+        var nama = $(this).data('nama');
+        Swal.fire({
+            title: 'Proses Akhir Bulan: ' + nama,
+            html: 'Sistem akan otomatis menjalankan <strong>Penyusutan Aset Tetap Bulanan</strong> untuk periode ini.<br><label class="mt-2"><input type="checkbox" id="chkEomClose" checked> Sekaligus tutup periode (status CLOSED)</label>',
+            icon: 'info',
+            showCancelButton: true,
+            confirmButtonColor: '#1e3a5f',
+            confirmButtonText: 'Jalankan Sekarang',
+            cancelButtonText: 'Batal'
+        }).then(function(r) {
+            if (r.isConfirmed || r.value) {
+                var closeFlag = $('#chkEomClose').is(':checked') ? '1' : '0';
+                $.post(baseUrl + 'acc_periode/ajax_proses_akhir_bulan', { id: id, close_period: closeFlag }, function(res) {
+                    if (res.status === 'success') {
+                        Swal.fire({ icon: 'success', title: 'Proses Akhir Bulan Selesai', text: res.msg }).then(function() { location.reload(); });
+                    } else {
+                        Swal.fire('Gagal', res.msg || 'Terjadi kesalahan.', 'error');
                     }
                 }, 'json');
             }

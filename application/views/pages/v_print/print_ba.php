@@ -435,7 +435,11 @@
                         <td style="text-align:center; vertical-align:top;"><font color="#000000"><i><?= $jabatan_dir_display ?></i></font></td>
                     </tr>
                             <?php } else if($data_ba[0]->status_dir==1){
-							if (!empty($data_ba[0]->id_diketahui2)) {
+							$hasBothDiketahui = (!empty($data_ba[0]->id_diketahui) && (int)$data_ba[0]->id_diketahui !== 1 && !empty($data_ba[0]->id_diketahui2));
+							$singleDiketahuiTtd  = (!empty($data_ba[0]->id_diketahui) && (int)$data_ba[0]->id_diketahui !== 1) ? $ttd1 : $ttd_diketahui2;
+							$singleDiketahuiNama = (!empty($data_ba[0]->id_diketahui) && (int)$data_ba[0]->id_diketahui !== 1) ? $diketahui : $data_ba[0]->nama_diketahui2;
+							$singleDiketahuiJbt  = (!empty($data_ba[0]->id_diketahui) && (int)$data_ba[0]->id_diketahui !== 1) ? $data_ba[0]->jabatan_diketahui : $data_ba[0]->jabatan_diketahui2;
+							if ($hasBothDiketahui) {
 						?>
                     <tr style="height: 18px;">
 						<td style="text-align:center; width:18%;"><font color="#000000">Diajukan Oleh,</font></td>
@@ -496,7 +500,7 @@
 						<td style="text-align:center; width:3%;"></td>
 						<td style="text-align:center; width:20%;"> <?php echo'<img src="'.$ttdaju.'" height="70">';?> </td>
 						<td style="text-align:center; width:3%;"></td>
-						<td style="text-align:center; width:25%;"><?php echo'<img src="'.$ttd1.'" height="70">';?></td>
+						<td style="text-align:center; width:25%;"><?php echo'<img src="'.$singleDiketahuiTtd.'" height="70">';?></td>
 						<td style="text-align:center; width:5%;"></td>
 						<td style="text-align:center; width:20%;"><?php echo'<img src="'.$ttd2.'" height="70">';?></td>
 						<td style="text-align:center; width:3%;"></td>
@@ -506,7 +510,7 @@
                         <td style="text-align:center; "></td>
 						<td style="text-align:center; "><font color="#000000"><?= $nmpengaju ?><hr></hr></font></td>
 						<td style="text-align:center; "></td>
-						<td style="text-align:center; "><font color="#000000"><?= $diketahui ?><hr></hr></font></td>
+						<td style="text-align:center; "><font color="#000000"><?= $singleDiketahuiNama ?><hr></hr></font></td>
 						<td style="text-align:center; "></td>
 						<td style="text-align:center; "><font color="#000000"><?= $disetujui ?><hr></hr></font></td>
 						<td style="text-align:center; "></td>
@@ -516,7 +520,7 @@
                         <td style="text-align:center; "></td>
 						<td style="text-align:center; vertical-align:top;"><font color="#000000"><i><?= $data_ba[0]->jabatan ?></i></font></td>
 						<td style="text-align:center; "></td>
-						<td style="text-align:center; vertical-align:top;"><font color="#000000"><i><?= $data_ba[0]->jabatan_diketahui ?></i></font></td>
+						<td style="text-align:center; vertical-align:top;"><font color="#000000"><i><?= $singleDiketahuiJbt ?></i></font></td>
 						<td style="text-align:center; "></td>
 						<td style="text-align:center; vertical-align:top;"><font color="#000000"><i><?= $data_ba[0]->jabatan_disetujui ?></i></font></td>
 						<td style="text-align:center; "></td>

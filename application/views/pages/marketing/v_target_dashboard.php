@@ -309,6 +309,148 @@
             </div>
         </div>
 
+<!-- Dashboard Omzet Harian — Integrasi Faktur Penjualan (Accounting) -->
+<?php
+$omz = isset($omzet_summary) ? $omzet_summary : [];
+$omz_harian      = (float)($omz['omzet_harian'] ?? 0);
+$omz_target_hr   = (float)($omz['target_harian'] ?? 0);
+$omz_ach_hr      = (float)($omz['achievement_harian_pct'] ?? 0);
+$omz_bulanan     = (float)($omz['omzet_bulanan'] ?? 0);
+$omz_target_bln  = (float)($omz['target_bulanan'] ?? 0);
+$omz_ach_bln     = (float)($omz['achievement_bulanan_pct'] ?? 0);
+$omz_kpi_bln     = (float)($omz['kpi_bulanan_capped_pct'] ?? 0);
+$omz_ytd         = (float)($omz['omzet_ytd'] ?? 0);
+$omz_target_thn  = (float)($omz['target_tahunan'] ?? 0);
+$omz_ach_ytd     = (float)($omz['achievement_ytd_pct'] ?? 0);
+$omz_inv_bln     = (int)($omz['invoice_count_bulan'] ?? 0);
+$omz_draft_bln   = (int)($omz['draft_count_bulan'] ?? 0);
+$omz_last_sync   = !empty($omz['last_invoice_at']) ? date('d M Y H:i', strtotime($omz['last_invoice_at'])) : 'Belum ada invoice POSTED';
+$omz_workdays    = (int)($omz['working_days'] ?? 22);
+$omz_daily       = !empty($omz['daily_series']) ? $omz['daily_series'] : [];
+$omz_pivot_cats  = !empty($omz['pivot_categories']) ? $omz['pivot_categories'] : [];
+$omz_pivot_rows  = !empty($omz['pivot_matrix']) ? $omz['pivot_matrix'] : [];
+
+$total_gross_pipeline = 0;
+$total_weighted_pipeline = 0;
+foreach ($rekap as $rk) {
+    $total_gross_pipeline += (float)($rk['gross_pipeline'] ?? 0);
+    $total_weighted_pipeline += (float)($rk['weighted_pipeline'] ?? 0);
+}
+?>
+        <div class="card premium-card" style="border-left: 4px solid #10B981;">
+            <div class="card-body">
+                <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+                    <div>
+                        <h4 class="font-weight-bold text-dark mb-1">
+                            <i class="fas fa-file-invoice-dollar text-success mr-1"></i> Dashboard Omzet Harian (Faktur Penjualan Accounting)
+                        </h4>
+                        <small class="text-muted">
+                            Sumber tunggal: <strong>Faktur Penjualan (Invoice) status POSTED</strong> (terpisah dari Pipeline &amp; Closing Marketing) •
+                            Invoice bulan ini: <strong><?= $omz_inv_bln ?></strong><?= $omz_draft_bln > 0 ? ' • <span class="text-warning font-weight-bold">' . $omz_draft_bln . ' DRAFT belum diposting</span>' : '' ?> •
+                            Sinkron terakhir: <strong><?= $omz_last_sync ?></strong>
+                        </small>
+                    </div>
+                    <span class="badge badge-success px-3 py-2" style="font-size: 0.78rem;">
+                        Target Harian = Target Bulanan ÷ <?= $omz_workdays ?> Hari Kerja
+                    </span>
+                </div>
+
+                <div class="row">
+                    <div class="col-md-3">
+                        <div class="stats-card card-green mb-3">
+                            <div class="stats-content">
+                                <div class="stats-label">Omzet Harian (<?= htmlspecialchars($omz['ref_date'] ?? date('Y-m-d')) ?>)</div>
+                                <div class="stats-value" style="font-size: 1.25rem;">Rp <?= rupiah($omz_harian) ?: '0' ?></div>
+                                <small class="text-muted">Target/hr: Rp <?= rupiah($omz_target_hr) ?: '0' ?> (<strong><?= number_format($omz_ach_hr, 1) ?>%</strong>)</small>
+                            </div>
+                            <div class="stats-icon-container"><i class="fas fa-calendar-day"></i></div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="stats-card card-blue mb-3">
+                            <div class="stats-content">
+                                <div class="stats-label">Omzet Bulanan (Invoice)</div>
+                                <div class="stats-value" style="font-size: 1.25rem;">Rp <?= rupiah($omz_bulanan) ?: '0' ?></div>
+                                <small class="text-muted">Ach: <strong><?= number_format($omz_ach_bln, 1) ?>%</strong> (KPI cap: <?= number_format($omz_kpi_bln, 1) ?>%)</small>
+                            </div>
+                            <div class="stats-icon-container"><i class="fas fa-coins"></i></div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="stats-card card-teal mb-3">
+                            <div class="stats-content">
+                                <div class="stats-label">Omzet YTD (<?= (int)$tahun ?>)</div>
+                                <div class="stats-value" style="font-size: 1.25rem;">Rp <?= rupiah($omz_ytd) ?: '0' ?></div>
+                                <small class="text-muted">Target Thn: Rp <?= rupiah($omz_target_thn) ?: '0' ?> (<strong><?= number_format($omz_ach_ytd, 1) ?>%</strong>)</small>
+                            </div>
+                            <div class="stats-icon-container"><i class="fas fa-chart-area"></i></div>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                        <div class="stats-card card-purple mb-3">
+                            <div class="stats-content">
+                                <div class="stats-label">Gross Pipeline (COOL+WARM+HOT)</div>
+                                <div class="stats-value" style="font-size: 1.25rem;">Rp <?= rupiah($total_gross_pipeline) ?: '0' ?></div>
+                                <small class="text-muted">Weighted: Rp <?= rupiah($total_weighted_pipeline) ?: '0' ?> (bukan omzet)</small>
+                            </div>
+                            <div class="stats-icon-container"><i class="fas fa-filter"></i></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div style="height: 250px; position: relative;" class="mb-3">
+                    <canvas id="daily_omzet_invoice_chart"></canvas>
+                </div>
+
+                <?php if (!empty($omz_pivot_rows) && !empty($omz_pivot_cats)): ?>
+                <div class="mt-3">
+                    <h5 class="font-weight-bold text-dark mb-2"><i class="fas fa-th text-primary mr-1"></i> Rekap Silang Omzet Invoice: Marketing × Kategori Produk</h5>
+                    <div class="table-responsive">
+                        <table class="table custom-table table-sm table-bordered">
+                            <thead>
+                                <tr>
+                                    <th>Kategori Marketing</th>
+                                    <?php foreach ($omz_pivot_cats as $cat): ?>
+                                        <th class="text-right"><?= htmlspecialchars($cat) ?></th>
+                                    <?php endforeach; ?>
+                                    <th class="text-right">Total Omzet</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <?php
+                                $col_totals = array_fill_keys($omz_pivot_cats, 0.0);
+                                $grand_pivot = 0.0;
+                                foreach ($omz_pivot_rows as $pr):
+                                    $grand_pivot += (float)$pr['total'];
+                                ?>
+                                <tr>
+                                    <td class="font-weight-bold"><?= htmlspecialchars($pr['nama_marketing']) ?></td>
+                                    <?php foreach ($omz_pivot_cats as $cat):
+                                        $v = (float)($pr['categories'][$cat] ?? 0);
+                                        $col_totals[$cat] += $v;
+                                    ?>
+                                        <td class="text-right">Rp <?= rupiah($v) ?: '0' ?></td>
+                                    <?php endforeach; ?>
+                                    <td class="text-right font-weight-bold text-success">Rp <?= rupiah($pr['total']) ?: '0' ?></td>
+                                </tr>
+                                <?php endforeach; ?>
+                            </tbody>
+                            <tfoot>
+                                <tr style="background: #f8fafc; font-weight: 700;">
+                                    <td>Total Kategori Produk</td>
+                                    <?php foreach ($omz_pivot_cats as $cat): ?>
+                                        <td class="text-right">Rp <?= rupiah($col_totals[$cat]) ?: '0' ?></td>
+                                    <?php endforeach; ?>
+                                    <td class="text-right text-success">Rp <?= rupiah($grand_pivot) ?: '0' ?></td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                </div>
+                <?php endif; ?>
+            </div>
+        </div>
+
         <!-- Rekap Table Card -->
         <div class="card premium-card">
             <div class="card-body">
@@ -324,8 +466,10 @@
                                 <th style="width: 12%" class="text-right">Potensi Closing</th>
                                 <th style="width: 10%" class="text-center">Forecast (%)</th>
                                 <th style="width: 10%" class="text-center">Funnel Achieve</th>
-                                <th style="width: 12%" class="text-right">Realisasi Penjualan</th>
-                                <th style="width: 10%" class="text-center">Realisasi (%)</th>
+                                <th style="width: 12%" class="text-right">Closing Marketing</th>
+                                <th style="width: 10%" class="text-center">Closing (%)</th>
+                                <th style="width: 12%" class="text-right">Omzet Invoice</th>
+                                <th style="width: 10%" class="text-center">Omzet (%)</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -380,11 +524,33 @@
                                                 <?= $real_pct ?>%
                                             </span>
                                         </td>
+                                        <td class="text-right font-weight-bold" style="color: #059669;">
+                                            Rp <?= rupiah($r['omzet_invoice'] ?? 0) ?: '0' ?>
+                                            <?php if (!empty($r['omzet_invoice_cnt'])): ?>
+                                                <br><small class="text-muted"><?= (int)$r['omzet_invoice_cnt'] ?> inv</small>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td class="text-center">
+                                            <?php
+                                            $omz_pct = (float)($r['omzet_invoice_pct'] ?? 0);
+                                            $badge_omz = 'background-color: #EF4444; color: white;';
+                                            if ($omz_pct >= 100) {
+                                                $badge_omz = 'background-color: #10B981; color: white;';
+                                            } elseif ($omz_pct >= 50) {
+                                                $badge_omz = 'background-color: #F59E0B; color: black;';
+                                            } elseif ($omz_pct > 0) {
+                                                $badge_omz = 'background-color: #3B82F6; color: white;';
+                                            }
+                                            ?>
+                                            <span class="badge font-weight-bold" style="<?= $badge_omz ?> padding: 6px 12px; border-radius: 6px; font-size: 0.9rem;">
+                                                <?= $omz_pct ?>%
+                                            </span>
+                                        </td>
                                     </tr>
                                 <?php endforeach; ?>
                             <?php else: ?>
                                 <tr>
-                                    <td colspan="10" class="text-center text-muted py-4">Tidak ada data rekapitulasi target penjualan untuk periode ini.</td>
+                                    <td colspan="12" class="text-center text-muted py-4">Tidak ada data rekapitulasi target penjualan untuk periode ini.</td>
                                 </tr>
                             <?php endif; ?>
                         </tbody>
@@ -703,5 +869,65 @@
                 }
             }
         });
+        // === 0. Dashboard Omzet Harian (Faktur Penjualan Accounting) ===
+        const dailyOmzetEl = document.getElementById('daily_omzet_invoice_chart');
+        if (dailyOmzetEl) {
+            const dailySeries = <?= json_encode($omz_daily) ?>;
+            const dLabels = dailySeries.map(d => d.label);
+            const dOmzet = dailySeries.map(d => d.omzet);
+            const dTarget = dailySeries.map(d => d.target_harian);
+            new Chart(dailyOmzetEl.getContext('2d'), {
+                type: 'bar',
+                data: {
+                    labels: dLabels,
+                    datasets: [
+                        {
+                            type: 'bar',
+                            label: 'Omzet Harian (Invoice POSTED)',
+                            data: dOmzet,
+                            backgroundColor: 'rgba(16, 185, 129, 0.78)',
+                            borderColor: '#059669',
+                            borderWidth: 1
+                        },
+                        {
+                            type: 'line',
+                            label: 'Target Harian',
+                            data: dTarget,
+                            borderColor: '#F59E0B',
+                            borderDash: [5, 5],
+                            borderWidth: 2,
+                            pointRadius: 0,
+                            fill: false
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    legend: { display: true, position: 'top' },
+                    scales: {
+                        yAxes: [{
+                            ticks: {
+                                beginAtZero: true,
+                                callback: function(value) {
+                                    if (value >= 1e9) return 'Rp ' + (value / 1e9).toFixed(1) + 'M';
+                                    if (value >= 1e6) return 'Rp ' + (value / 1e6).toFixed(0) + 'Jt';
+                                    return 'Rp ' + value.toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+                                }
+                            }
+                        }]
+                    },
+                    tooltips: {
+                        callbacks: {
+                            label: function(tooltipItem, data) {
+                                let label = data.datasets[tooltipItem.datasetIndex].label || '';
+                                let val = tooltipItem.yLabel || 0;
+                                return label + ': Rp ' + Math.round(val).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+                            }
+                        }
+                    }
+                }
+            });
+        }
     });
 </script>

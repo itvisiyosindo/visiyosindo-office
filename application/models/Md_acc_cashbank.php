@@ -487,7 +487,7 @@ class Md_acc_cashbank extends CI_Model
         $noTrx   = $accEngine->generateNoDokumen('KAS_BANK_' . $jenis, $prefix, $tgl);
         $now     = date('Y-m-d H:i:s');
 
-        $this->db->insert('acc_kas_bank_transaksi', [
+        $trxInsert = [
             'no_transaksi'    => $noTrx,
             'tgl_transaksi'   => $tgl,
             'jenis_transaksi' => $jenis,
@@ -502,7 +502,11 @@ class Md_acc_cashbank extends CI_Model
             'status'          => 'POSTED',
             'created_by'      => $userId,
             'created_at'      => $now,
-        ]);
+        ];
+        if (!empty($h['id_divisi']) && $this->db->field_exists('id_divisi', 'acc_kas_bank_transaksi')) {
+            $trxInsert['id_divisi'] = (int) $h['id_divisi'];
+        }
+        $this->db->insert('acc_kas_bank_transaksi', $trxInsert);
         $idTrx = (int) $this->db->insert_id();
 
         foreach ($clean as &$cl) {
@@ -531,6 +535,7 @@ class Md_acc_cashbank extends CI_Model
             'deskripsi'     => ($jenis === 'MASUK' ? 'Penerimaan ' : 'Pengeluaran ') . 'Kas/Bank ' . $noTrx . (!empty($h['deskripsi']) ? ' - ' . $h['deskripsi'] : ''),
             'currency_code' => $curr,
             'kurs'          => $kurs,
+            'id_divisi'     => !empty($h['id_divisi']) ? (int) $h['id_divisi'] : null,
             'is_auto'       => 1,
             'created_by'    => $userId,
         ], $jLines, false);
@@ -541,12 +546,88 @@ class Md_acc_cashbank extends CI_Model
         }
         $this->db->where('id', $idTrx)->update('acc_kas_bank_transaksi', ['id_jurnal' => (int) $jRes['id_jurnal']]);
 
+        // If pulled from Pencatatan Beban (Accurate Ambil -> Pencatatan Beban), apply payment!
+        if (!empty($h['id_pencatatan_beban']) && $jenis === 'KELUAR') {
+            $this->load->model('Md_acc_expense', 'md_acc_expense');
+            $this->md_acc_expense->applyPayment((int) $h['id_pencatatan_beban'], $totIdr);
+        }
+
         if ($this->db->trans_status() === false) {
             $this->db->trans_rollback();
             return ['ok' => false, 'error' => 'Gagal menyimpan transaksi Kas/Bank.'];
         }
         $this->db->trans_commit();
         return ['ok' => true, 'id' => $idTrx, 'no_transaksi' => $noTrx, 'id_jurnal' => (int) $jRes['id_jurnal'], 'no_jurnal' => $jRes['no_jurnal']];
+    }
+
+    /**
+     * Histori Bank (Accurate Online Style):
+     * Opening balance before $tglDari + chronological mutations + running balance.
+     */
+    public function getBankHistory($idCoa, $tglDari, $tglSampai)
+    {
+        $idCoa = (int) $idCoa;
+        $coa   = $this->db->where('id', $idCoa)->get('acc_coa')->row();
+        if (!$coa) {
+            return ['coa' => null, 'saldo_awal' => 0.0, 'total_masuk' => 0.0, 'total_keluar' => 0.0, 'saldo_akhir' => 0.0, 'rows' => []];
+        }
+
+        $openRow = $this->db->select('COALESCE(SUM(jd.debit_idr - jd.kredit_idr), 0) AS bal', false)
+            ->from('acc_jurnal_detail jd')
+            ->join('acc_jurnal_header jh', 'jh.id = jd.id_jurnal')
+            ->where('jd.id_coa', $idCoa)
+            ->where('jh.status', 'POSTED')
+            ->where('jh.tgl_jurnal <', $tglDari)
+            ->get()
+            ->row();
+        $saldoAwal = round((float) ($openRow ? $openRow->bal : 0.0), 2);
+
+        $muts = $this->db->select('jh.id AS id_jurnal, jh.tgl_jurnal, jh.no_jurnal, jh.sumber_modul, jh.sumber_no, COALESCE(NULLIF(jd.keterangan, ""), jh.deskripsi) AS uraian, jd.debit_idr, jd.kredit_idr', false)
+            ->from('acc_jurnal_detail jd')
+            ->join('acc_jurnal_header jh', 'jh.id = jd.id_jurnal')
+            ->where('jd.id_coa', $idCoa)
+            ->where('jh.status', 'POSTED')
+            ->where('jh.tgl_jurnal >=', $tglDari)
+            ->where('jh.tgl_jurnal <=', $tglSampai)
+            ->order_by('jh.tgl_jurnal', 'ASC')
+            ->order_by('jh.id', 'ASC')
+            ->order_by('jd.line_no', 'ASC')
+            ->get()
+            ->result();
+
+        $running    = $saldoAwal;
+        $totMasuk   = 0.0;
+        $totKeluar  = 0.0;
+        $rows       = [];
+        foreach ($muts as $m) {
+            $dr = round((float) $m->debit_idr, 2);
+            $cr = round((float) $m->kredit_idr, 2);
+            $totMasuk  = round($totMasuk + $dr, 2);
+            $totKeluar = round($totKeluar + $cr, 2);
+            $running   = round($running + $dr - $cr, 2);
+            $rows[] = [
+                'id_jurnal'    => (int) $m->id_jurnal,
+                'tgl_jurnal'   => $m->tgl_jurnal,
+                'no_sumber'    => $m->sumber_no ?: $m->no_jurnal,
+                'no_jurnal'    => $m->no_jurnal,
+                'tipe'         => $m->sumber_modul,
+                'keterangan'   => $m->uraian ?: '-',
+                'debit_idr'    => $dr,
+                'kredit_idr'   => $cr,
+                'mutasi_idr'   => $dr > 0 ? $dr : $cr,
+                'arah'         => $dr > 0 ? 'MASUK' : 'KELUAR',
+                'saldo_idr'    => $running,
+            ];
+        }
+
+        return [
+            'coa'          => $coa,
+            'saldo_awal'   => $saldoAwal,
+            'total_masuk'  => $totMasuk,
+            'total_keluar' => $totKeluar,
+            'saldo_akhir'  => $running,
+            'rows'         => $rows,
+        ];
     }
 
     public function postTransferBank(array $h, $userId, $accEngine)

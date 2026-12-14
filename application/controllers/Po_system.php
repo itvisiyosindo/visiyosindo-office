@@ -123,13 +123,20 @@ class Po_system extends CI_Controller
             stripos($my_jabatan, 'Director') !== false ||
             $my_level == 'Hrd'
         );
+        // shortcut: akses warehouse untuk Febrimon memakai pola nama karena DB produksi tidak dicek lokal; kunci ke pengguna_id tetap bila ada duplikat nama
         $can_gudang = (
             (function_exists('isGudangUser') && isGudangUser()) ||
             (function_exists('isAdminInventory') && isAdminInventory()) ||
             stripos($my_jabatan, 'Gudang') !== false ||
             stripos($my_jabatan, 'Warehouse') !== false ||
             stripos($my_jabatan, 'Logistik') !== false ||
-            stripos($my_jabatan, 'PJT') !== false
+            stripos($my_jabatan, 'Inventory') !== false ||
+            stripos($my_jabatan, 'PJT') !== false ||
+            stripos($my_divisi, 'Gudang') !== false ||
+            stripos($my_divisi, 'Warehouse') !== false ||
+            stripos($my_divisi, 'Logistik') !== false ||
+            stripos($my_divisi, 'Inventory') !== false ||
+            stripos($my_nama, 'Febrimon') !== false
         );
         // shortcut: deteksi Admin Visilab memakai ID 754/75/83 + jabatan/divisi Visilab karena DB produksi tidak dapat dicek lokal; kunci ke ID tetap jika diperlukan
         $can_mgr_visilab = (
@@ -159,20 +166,30 @@ class Po_system extends CI_Controller
             (function_exists('isAccountingUser') && isAccountingUser())
         );
 
+        // shortcut: izin update progres pengiriman Card 3B untuk Sinta Kartika & Budi Pradikno memakai pola nama karena DB produksi tidak dicek lokal; kunci ke pengguna_id tetap bila ada duplikat nama
+        $can_update_pengiriman = (
+            $can_gudang ||
+            $can_cro ||
+            isAdmin() ||
+            stripos($my_nama, 'Sinta Kartika') !== false ||
+            stripos($my_nama, 'Budi Pradikno') !== false
+        );
+
         $cached = [
-            'id'                 => $myId,
-            'nama'               => $my_nama,
-            'jabatan'            => $my_jabatan,
-            'level'              => $my_level,
-            'nama_divisi'        => $my_divisi,
-            'can_cro'            => $can_cro,
-            'can_acc'            => $can_acc,
-            'can_pajak'          => $can_pajak,
-            'can_gm'             => $can_gm,
-            'can_gudang'         => $can_gudang,
-            'can_admin_visilab'  => $can_admin_visilab,
-            'can_mgr_visilab'    => $can_mgr_visilab,
-            'can_senior_finance' => $can_senior_finance,
+            'id'                    => $myId,
+            'nama'                  => $my_nama,
+            'jabatan'               => $my_jabatan,
+            'level'                 => $my_level,
+            'nama_divisi'           => $my_divisi,
+            'can_cro'               => $can_cro,
+            'can_acc'               => $can_acc,
+            'can_pajak'             => $can_pajak,
+            'can_gm'                => $can_gm,
+            'can_gudang'            => $can_gudang,
+            'can_update_pengiriman' => $can_update_pengiriman,
+            'can_admin_visilab'     => $can_admin_visilab,
+            'can_mgr_visilab'       => $can_mgr_visilab,
+            'can_senior_finance'    => $can_senior_finance,
         ];
         return $cached;
     }
@@ -363,7 +380,7 @@ class Po_system extends CI_Controller
         $page_data['my_jabatan']  = $my_jabatan;
         $page_data['can_kroscek'] = (isAdmin() || isCRO() || in_array($myId, [1, 72, 725, 755, 778], true) || stripos($my_jabatan, 'CRO') !== false);
         $page_data['can_cro']     = $page_data['can_kroscek'];
-        $page_data['can_gudang']  = ((function_exists('isGudangUser') && isGudangUser()) || (function_exists('isAdminInventory') && isAdminInventory()) || stripos($my_jabatan, 'Gudang') !== false || stripos($my_jabatan, 'Warehouse') !== false || stripos($my_jabatan, 'Logistik') !== false || stripos($my_jabatan, 'PJT') !== false);
+        $page_data['can_gudang']  = $this->_getCurrentUserContext()['can_gudang'];
 
         $page_data['page_name']  = 'po/v_po_list';
         $page_data['page_title'] = 'Daftar PO Masuk';
@@ -1098,7 +1115,7 @@ class Po_system extends CI_Controller
 
         // Release ke Warehouse dikunci untuk PO Cash/DP sebelum pembayaran di-approve Pak Dirangga (Finance), untuk PO Jasa Visilab, & untuk PO TLD sebelum KTP User lengkap
         $page_data['can_release_wh']        = ($page_data['can_cro'] && ($po->cro_status ?? '') === 'sesuai' && !$isRejected && !$isPaymentBlockedWh && !$isVisilabJasa && (!$isTldPo || $isTldKtpComplete));
-        $page_data['can_update_pengiriman'] = (($can_gudang || isAdmin() || $page_data['can_cro']) && !$isRejected && !$isPaymentBlockedWh && !$isVisilabJasa && ($curRelStatus !== 'belum_release' || $isGmApproved));
+        $page_data['can_update_pengiriman'] = ($ctx['can_update_pengiriman'] && !$isRejected && !$isPaymentBlockedWh && !$isVisilabJasa && ($curRelStatus !== 'belum_release' || $isGmApproved));
         $page_data['count_indent']     = $this->md_po_system->countIndentItems($id_po);
         $page_data['indent_items']     = $this->md_po_system->getIndentItemsByPoId($id_po);
 
@@ -1693,9 +1710,9 @@ class Po_system extends CI_Controller
         $acc_status            = $this->input->post('acc_status');
         $acc_alasan_terlambat  = trim($this->input->post('acc_alasan_terlambat') ?? '');
 
-        // Khusus PO TLD Visilab: KTP User TLD wajib sudah diterima sebelum Admin Visilab meloloskan tahap Administrasi & Invoice Final
-        if ($is_visilab_flow && $acc_status === 'sesuai' && in_array($po->visilab_jenis ?? '', ['tld', 'tld_soca'], true) && !Md_po_system::isTldKtpComplete($po)) {
-            $this->session->set_flashdata('error', 'KTP User TLD belum dilengkapi! Mohon lengkapi & tandai KTP User TLD sudah diterima di Card 3A sebelum menyelesaikan tahap Admin Visilab.');
+        // Khusus PO TLD Visilab: KTP User TLD baru wajib dilengkapi saat customer sudah bayar (terkunci di Release ke Warehouse)
+        if ($is_visilab_flow && $acc_status === 'sesuai' && in_array($po->visilab_jenis ?? '', ['tld', 'tld_soca'], true) && !Md_po_system::isPaymentBlockingWarehouse($po) && !Md_po_system::isTldKtpComplete($po)) {
+            $this->session->set_flashdata('error', 'KTP User TLD belum dilengkapi! Pembayaran sudah disetujui, mohon lengkapi & tandai KTP User TLD sudah diterima di Card 3A sebelum menyelesaikan tahap Admin Visilab.');
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }
@@ -2213,8 +2230,9 @@ class Po_system extends CI_Controller
             $data_update['doc_gudang_resi']         = trim($this->input->post('doc_gudang_resi'));
             $data_update['doc_gudang_packing_list'] = trim($this->input->post('doc_gudang_packing_list'));
             $data_update['doc_gudang_sstb']         = trim($this->input->post('doc_gudang_sstb'));
+            $data_update['doc_gudang_dokumentasi']  = trim((string)$this->input->post('doc_gudang_dokumentasi'));
             $data_update['doc_gudang_updated_at']   = date('Y-m-d H:i:s');
-            $detailDocText = 'Surat Jalan (SJ) / Resi / Packing List / SSTB';
+            $detailDocText = 'Surat Jalan (SJ) / Resi / Packing List / SSTB / Dokumentasi Pengiriman';
         } elseif ($divisi === 'pajak') {
             $fakturUrls = $this->input->post('doc_pajak_faktur_url');
             $fakturKets = $this->input->post('doc_pajak_faktur_ket');
@@ -3129,8 +3147,9 @@ class Po_system extends CI_Controller
         }
         $this->md_po_system->addLog($id_po, $po->status, $po->status, $logMsg, $myId, $nama_user);
 
-        // Kirim Notifikasi In-App Office (Lonceng Header) ke Tim Warehouse & Marketing pemilik PO (tanpa WA)
+        // Kirim Notifikasi In-App Office (Lonceng Header) & WA ke Tim Warehouse & Marketing pemilik PO
         $po_updated = $this->md_po_system->getPoById($id_po);
+        $items      = $this->md_po_system->getItemsByPoId($id_po);
         $namaCust   = !empty($po_updated->nama_customer) ? $po_updated->nama_customer : ($po_updated->master_nama_customer ?? '-');
         $noPoLabel  = $po_updated->no_po ?: $po_updated->kode_masuk;
 
@@ -3153,11 +3172,21 @@ class Po_system extends CI_Controller
             $this->md_po_system->sendInAppNotif($mktIds, $id_po, $id_encrypted, $notifMktMsg, $myId);
         }
 
+        // Kirim Notifikasi WA ke Grup Gudang, Grup Marketing/Visilab, dan Personal Marketing pemilik PO
+        waPoReleaseWarehouse([
+            'po'        => $po_updated,
+            'items'     => $items,
+            'action_by' => $nama_user,
+            'catatan'   => $catatan,
+            'is_update' => $alreadyReleased,
+            'link'      => base_url('po_system/detail/' . $id_encrypted),
+        ]);
+
         $this->session->set_flashdata(
             'success',
             $alreadyReleased
-                ? 'Catatan & Notice Release PO ke Warehouse berhasil diperbarui di Office!'
-                : 'Notice Release PO dari CRO ke Warehouse berhasil dikirim via Notifikasi Office!'
+                ? 'Catatan & Notice Release PO ke Warehouse berhasil diperbarui dan dikirim ulang (Office & WA)!'
+                : 'Notice Release PO dari CRO ke Warehouse berhasil dikirim via Notifikasi Office & WA!'
         );
         redirect('po_system/detail/' . $id_encrypted);
     }
@@ -3176,16 +3205,12 @@ class Po_system extends CI_Controller
             return;
         }
 
-        $user       = $this->md_pengguna->getById(sessPenggunaId());
-        $nama_user  = is_array($user) ? $user[0]->nama : ($user->nama ?? 'Warehouse');
-        $my_jabatan = is_array($user) ? $user[0]->jabatan : ($user->jabatan ?? '');
-        $myId       = (int)sessPenggunaId();
+        $ctx       = $this->_getCurrentUserContext();
+        $nama_user = $ctx['nama'] ?: 'Warehouse';
+        $myId      = $ctx['id'];
 
-        $can_gudang = ((function_exists('isGudangUser') && isGudangUser()) || (function_exists('isAdminInventory') && isAdminInventory()) || stripos($my_jabatan, 'Gudang') !== false || stripos($my_jabatan, 'Warehouse') !== false || stripos($my_jabatan, 'Logistik') !== false || stripos($my_jabatan, 'PJT') !== false);
-        $can_cro    = (isAdmin() || (function_exists('isCRO') && isCRO()) || in_array($myId, [1, 72, 725, 755, 778], true) || stripos($my_jabatan, 'CRO') !== false || stripos($my_jabatan, 'Customer Relationship') !== false || stripos($my_jabatan, 'Customer Care') !== false);
-
-        if (!$can_gudang && !$can_cro && !isAdmin()) {
-            $this->session->set_flashdata('error', 'Hanya Tim Warehouse/Gudang, CRO, atau Administrator yang dapat memperbarui status pengiriman PO!');
+        if (!$ctx['can_update_pengiriman']) {
+            $this->session->set_flashdata('error', 'Hanya Tim Warehouse/Gudang, CRO, Administrator, atau PIC yang ditunjuk yang dapat memperbarui status pengiriman PO!');
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }
@@ -3287,6 +3312,7 @@ class Po_system extends CI_Controller
             $data_update['doc_gudang_resi']         = trim((string)$this->input->post('doc_gudang_resi'));
             $data_update['doc_gudang_packing_list'] = trim((string)$this->input->post('doc_gudang_packing_list'));
             $data_update['doc_gudang_sstb']         = trim((string)$this->input->post('doc_gudang_sstb'));
+            $data_update['doc_gudang_dokumentasi']  = trim((string)$this->input->post('doc_gudang_dokumentasi'));
             $data_update['doc_gudang_updated_at']   = $now;
             $docUpdated = true;
         }
@@ -3328,6 +3354,16 @@ class Po_system extends CI_Controller
         if (!empty($notifyIds)) {
             $notifMsg = "[PENGIRIMAN PO] {$noPoLabel} ({$namaCust}): {$statusText}" . ($whNoResi !== '' ? " (Resi: {$whNoResi})" : '') . ".";
             $this->md_po_system->sendInAppNotif($notifyIds, $id_po, $id_encrypted, $notifMsg, $myId);
+        }
+
+        // Kirim notifikasi WA personal ke Pak Moko & Pak Budi saat status masuk tahap Packing Gudang
+        if ($newStatus === 'diproses_gudang') {
+            waPoPackingPersonal([
+                'po'        => $po_updated,
+                'items'     => $this->md_po_system->getItemsByPoId($id_po),
+                'action_by' => $nama_user,
+                'link'      => base_url('po_system/detail/' . $id_encrypted),
+            ]);
         }
 
         $this->session->set_flashdata('success', 'Progres pengiriman PO berhasil diperbarui menjadi: ' . $statusText . '!');

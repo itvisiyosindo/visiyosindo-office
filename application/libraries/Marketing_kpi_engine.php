@@ -1,0 +1,516 @@
+<?php
+defined('BASEPATH') or exit('No direct script access allowed');
+
+/**
+ * Pure calculation & business-rule engine for Sistem Marketing Terintegrasi VYM.
+ * Covers Spec D3 (Overdue >30d), D4 (Gross & Weighted Pipeline COOL+WARM+HOT),
+ * L4 (Demand Forecast & Delivery Schedule Guard), and E1-E5 (4-Component KPI & Grade).
+ * Zero database coupling so every formula is unit-testable via PHP CLI.
+ */
+class Marketing_kpi_engine
+{
+    public const ACTIVE_FUNNEL_STATUSES = ['COOL', 'WARM', 'HOT'];
+    public const CLOSED_FUNNEL_STATUSES = ['CLOSED-WON', 'CLOSED-LOST'];
+
+    /**
+     * Spec D4: Gross & Weighted Pipeline (seluruh COOL + WARM + HOT aktif).
+     * CLOSED-WON dan CLOSED-LOST otomatis dikecualikan dari pipeline aktif.
+     */
+    public static function computePipelineMetrics(array $opportunities, ?string $targetMonth = null): array
+    {
+        $grossTotal = 0.0;
+        $weightedTotal = 0.0;
+        $grossPotentialMonth = 0.0;
+        $weightedPotentialMonth = 0.0;
+        $byStatus = [
+            'COOL'        => ['count' => 0, 'gross' => 0.0, 'weighted' => 0.0],
+            'WARM'        => ['count' => 0, 'gross' => 0.0, 'weighted' => 0.0],
+            'HOT'         => ['count' => 0, 'gross' => 0.0, 'weighted' => 0.0],
+            'CLOSED-WON'  => ['count' => 0, 'gross' => 0.0, 'weighted' => 0.0],
+            'CLOSED-LOST' => ['count' => 0, 'gross' => 0.0, 'weighted' => 0.0],
+        ];
+        $byMonth = [];
+
+        foreach ($opportunities as $opp) {
+            $status = strtoupper(trim((string)($opp['funnel_status'] ?? '')));
+            $val    = max(0.0, (float)($opp['opportunity_value'] ?? 0));
+            $prob   = max(0.0, min(100.0, (float)($opp['closing_probability'] ?? 0)));
+            $wVal   = $val * ($prob / 100.0);
+            $month  = trim((string)($opp['expected_closing_month'] ?? ''));
+            if ($month === '' && !empty($opp['expected_closing_date'])) {
+                $month = substr((string)$opp['expected_closing_date'], 0, 7);
+            }
+
+            if (isset($byStatus[$status])) {
+                $byStatus[$status]['count']++;
+                $byStatus[$status]['gross']    = round($byStatus[$status]['gross'] + $val, 2);
+                $byStatus[$status]['weighted'] = round($byStatus[$status]['weighted'] + $wVal, 2);
+            }
+
+            if (!in_array($status, self::ACTIVE_FUNNEL_STATUSES, true)) {
+                continue;
+            }
+
+            $grossTotal    += $val;
+            $weightedTotal += $wVal;
+
+            if ($month !== '') {
+                if (!isset($byMonth[$month])) {
+                    $byMonth[$month] = ['month' => $month, 'count' => 0, 'gross' => 0.0, 'weighted' => 0.0];
+                }
+                $byMonth[$month]['count']++;
+                $byMonth[$month]['gross']    = round($byMonth[$month]['gross'] + $val, 2);
+                $byMonth[$month]['weighted'] = round($byMonth[$month]['weighted'] + $wVal, 2);
+
+                if ($targetMonth !== null && $targetMonth !== '' && $month === $targetMonth) {
+                    $grossPotentialMonth    += $val;
+                    $weightedPotentialMonth += $wVal;
+                }
+            }
+        }
+
+        ksort($byMonth);
+
+        return [
+            'active_count'             => $byStatus['COOL']['count'] + $byStatus['WARM']['count'] + $byStatus['HOT']['count'],
+            'gross_pipeline'           => round($grossTotal, 2),
+            'weighted_pipeline'        => round($weightedTotal, 2),
+            'gross_potential_closing'  => round($grossPotentialMonth, 2),
+            'weighted_potential_closing' => round($weightedPotentialMonth, 2),
+            'by_status'                => $byStatus,
+            'by_month'                 => array_values($byMonth),
+        ];
+    }
+
+    /**
+     * Spec L4: Demand Forecast by Product, Order Forecast by Target Order Month,
+     * Delivery Demand by Expected Delivery Month (dipisah tegas agar tidak dijumlahkan ganda),
+     * dan Confirmed Orders (CLOSED-WON tervalidasi, terpisah dari open pipeline).
+     */
+    public static function computeDemandForecast(array $lines, ?string $orderMonth = null, ?string $deliveryMonth = null): array
+    {
+        $byProduct = [];
+        $byOrderMonth = [];
+        $byDeliveryMonth = [];
+        $confirmedByProduct = [];
+        $totals = [
+            'open_gross_qty'       => 0.0,
+            'open_weighted_qty'    => 0.0,
+            'open_gross_value'     => 0.0,
+            'open_weighted_value'  => 0.0,
+            'confirmed_qty'        => 0.0,
+            'confirmed_value'      => 0.0,
+        ];
+
+        foreach ($lines as $line) {
+            $status = strtoupper(trim((string)($line['funnel_status'] ?? '')));
+            $prob   = max(0.0, min(100.0, (float)($line['closing_probability'] ?? 0)));
+            $qty    = max(0.0, (float)($line['rencana_qty'] ?? 0));
+            $confQty = max(0.0, (float)($line['confirmed_qty'] ?? 0));
+            $unitPrice = max(0.0, (float)($line['est_unit_price'] ?? 0));
+            $lineVal   = isset($line['est_total_value']) && (float)$line['est_total_value'] > 0
+                ? (float)$line['est_total_value']
+                : ($qty * $unitPrice);
+
+            $oMonth = trim((string)($line['target_order_month'] ?? ''));
+            if ($oMonth === '' && !empty($line['target_order_date'])) {
+                $oMonth = substr((string)$line['target_order_date'], 0, 7);
+            }
+            $dMonth = trim((string)($line['expected_delivery_month'] ?? ''));
+            if ($dMonth === '' && !empty($line['expected_delivery_date'])) {
+                $dMonth = substr((string)$line['expected_delivery_date'], 0, 7);
+            }
+
+            $prodKey = !empty($line['id_barang'])
+                ? 'b_' . (int)$line['id_barang']
+                : 'n_' . strtolower(trim((string)($line['nama_produk'] ?? 'lainnya')));
+            $prodName = trim((string)($line['nama_produk'] ?? 'Produk'));
+            $uom      = trim((string)($line['uom'] ?? 'unit'));
+
+            // Confirmed orders (CLOSED-WON tervalidasi) dipisahkan dari open demand forecast (Spec L4/L9.6)
+            if ($status === 'CLOSED-WON' && strtoupper((string)($line['closing_validation_status'] ?? 'VALIDATED')) === 'VALIDATED') {
+                $useQty = $confQty > 0 ? $confQty : $qty;
+                $useVal = $useQty * $unitPrice;
+                if ($useVal <= 0) {
+                    $useVal = $lineVal;
+                }
+                $totals['confirmed_qty']   = round($totals['confirmed_qty'] + $useQty, 2);
+                $totals['confirmed_value'] = round($totals['confirmed_value'] + $useVal, 2);
+
+                if (!isset($confirmedByProduct[$prodKey])) {
+                    $confirmedByProduct[$prodKey] = [
+                        'id_barang'   => !empty($line['id_barang']) ? (int)$line['id_barang'] : null,
+                        'nama_produk' => $prodName,
+                        'uom'         => $uom,
+                        'qty'         => 0.0,
+                        'value'       => 0.0,
+                    ];
+                }
+                $confirmedByProduct[$prodKey]['qty']   = round($confirmedByProduct[$prodKey]['qty'] + $useQty, 2);
+                $confirmedByProduct[$prodKey]['value'] = round($confirmedByProduct[$prodKey]['value'] + $useVal, 2);
+                continue;
+            }
+
+            if (!in_array($status, self::ACTIVE_FUNNEL_STATUSES, true)) {
+                continue;
+            }
+
+            if ($orderMonth !== null && $orderMonth !== '' && $oMonth !== $orderMonth) {
+                continue;
+            }
+            if ($deliveryMonth !== null && $deliveryMonth !== '' && $dMonth !== $deliveryMonth) {
+                continue;
+            }
+
+            $wQty = $qty * ($prob / 100.0);
+            $wVal = $lineVal * ($prob / 100.0);
+
+            $totals['open_gross_qty']      = round($totals['open_gross_qty'] + $qty, 2);
+            $totals['open_weighted_qty']   = round($totals['open_weighted_qty'] + $wQty, 2);
+            $totals['open_gross_value']    = round($totals['open_gross_value'] + $lineVal, 2);
+            $totals['open_weighted_value'] = round($totals['open_weighted_value'] + $wVal, 2);
+
+            if (!isset($byProduct[$prodKey])) {
+                $byProduct[$prodKey] = [
+                    'id_barang'      => !empty($line['id_barang']) ? (int)$line['id_barang'] : null,
+                    'nama_produk'    => $prodName,
+                    'kategori'       => (string)($line['kategori'] ?? '-'),
+                    'uom'            => $uom,
+                    'gross_qty'      => 0.0,
+                    'weighted_qty'   => 0.0,
+                    'gross_value'    => 0.0,
+                    'weighted_value' => 0.0,
+                    'line_count'     => 0,
+                ];
+            }
+            $byProduct[$prodKey]['gross_qty']      = round($byProduct[$prodKey]['gross_qty'] + $qty, 2);
+            $byProduct[$prodKey]['weighted_qty']   = round($byProduct[$prodKey]['weighted_qty'] + $wQty, 2);
+            $byProduct[$prodKey]['gross_value']    = round($byProduct[$prodKey]['gross_value'] + $lineVal, 2);
+            $byProduct[$prodKey]['weighted_value'] = round($byProduct[$prodKey]['weighted_value'] + $wVal, 2);
+            $byProduct[$prodKey]['line_count']++;
+
+            if ($oMonth !== '') {
+                if (!isset($byOrderMonth[$oMonth])) {
+                    $byOrderMonth[$oMonth] = ['month' => $oMonth, 'gross_qty' => 0.0, 'weighted_qty' => 0.0, 'gross_value' => 0.0, 'weighted_value' => 0.0];
+                }
+                $byOrderMonth[$oMonth]['gross_qty']      = round($byOrderMonth[$oMonth]['gross_qty'] + $qty, 2);
+                $byOrderMonth[$oMonth]['weighted_qty']   = round($byOrderMonth[$oMonth]['weighted_qty'] + $wQty, 2);
+                $byOrderMonth[$oMonth]['gross_value']    = round($byOrderMonth[$oMonth]['gross_value'] + $lineVal, 2);
+                $byOrderMonth[$oMonth]['weighted_value'] = round($byOrderMonth[$oMonth]['weighted_value'] + $wVal, 2);
+            }
+
+            // Jika line memiliki delivery schedules bertahap, distribusikan ke bulan delivery masing-masing
+            if (!empty($line['delivery_schedules']) && is_array($line['delivery_schedules'])) {
+                foreach ($line['delivery_schedules'] as $sch) {
+                    $sMonth = trim((string)($sch['delivery_month'] ?? substr((string)($sch['delivery_date'] ?? ''), 0, 7)));
+                    $sQty   = max(0.0, (float)($sch['qty'] ?? 0));
+                    if ($sMonth === '' || $sQty <= 0) {
+                        continue;
+                    }
+                    $sVal = $sQty * $unitPrice;
+                    if (!isset($byDeliveryMonth[$sMonth])) {
+                        $byDeliveryMonth[$sMonth] = ['month' => $sMonth, 'gross_qty' => 0.0, 'weighted_qty' => 0.0, 'gross_value' => 0.0, 'weighted_value' => 0.0];
+                    }
+                    $byDeliveryMonth[$sMonth]['gross_qty']      = round($byDeliveryMonth[$sMonth]['gross_qty'] + $sQty, 2);
+                    $byDeliveryMonth[$sMonth]['weighted_qty']   = round($byDeliveryMonth[$sMonth]['weighted_qty'] + ($sQty * ($prob / 100.0)), 2);
+                    $byDeliveryMonth[$sMonth]['gross_value']    = round($byDeliveryMonth[$sMonth]['gross_value'] + $sVal, 2);
+                    $byDeliveryMonth[$sMonth]['weighted_value'] = round($byDeliveryMonth[$sMonth]['weighted_value'] + ($sVal * ($prob / 100.0)), 2);
+                }
+            } elseif ($dMonth !== '') {
+                if (!isset($byDeliveryMonth[$dMonth])) {
+                    $byDeliveryMonth[$dMonth] = ['month' => $dMonth, 'gross_qty' => 0.0, 'weighted_qty' => 0.0, 'gross_value' => 0.0, 'weighted_value' => 0.0];
+                }
+                $byDeliveryMonth[$dMonth]['gross_qty']      = round($byDeliveryMonth[$dMonth]['gross_qty'] + $qty, 2);
+                $byDeliveryMonth[$dMonth]['weighted_qty']   = round($byDeliveryMonth[$dMonth]['weighted_qty'] + $wQty, 2);
+                $byDeliveryMonth[$dMonth]['gross_value']    = round($byDeliveryMonth[$dMonth]['gross_value'] + $lineVal, 2);
+                $byDeliveryMonth[$dMonth]['weighted_value'] = round($byDeliveryMonth[$dMonth]['weighted_value'] + $wVal, 2);
+            }
+        }
+
+        ksort($byOrderMonth);
+        ksort($byDeliveryMonth);
+
+        return [
+            'totals'               => $totals,
+            'by_product'           => array_values($byProduct),
+            'by_order_month'       => array_values($byOrderMonth),
+            'by_delivery_month'    => array_values($byDeliveryMonth),
+            'confirmed_by_product' => array_values($confirmedByProduct),
+        ];
+    }
+
+    /**
+     * Spec L4 & L9.5: Total kuantitas pengiriman bertahap tidak boleh melebihi rencana/confirmed qty.
+     */
+    public static function validateDeliverySchedule(float $maxQty, array $scheduleQtys): array
+    {
+        $sum = 0.0;
+        foreach ($scheduleQtys as $q) {
+            $val = (float)$q;
+            if ($val <= 0) {
+                return ['valid' => false, 'total' => $sum, 'message' => 'Qty tiap jadwal pengiriman harus lebih dari 0.'];
+            }
+            $sum += $val;
+        }
+        $sum = round($sum, 4);
+        $max = round($maxQty, 4);
+        if ($sum > $max + 0.0001) {
+            return [
+                'valid'   => false,
+                'total'   => $sum,
+                'message' => "Total jadwal pengiriman ({$sum}) melebihi kuantitas rencana/order ({$max}).",
+            ];
+        }
+        return ['valid' => true, 'total' => $sum, 'message' => 'OK'];
+    }
+
+    /**
+     * Spec D3 & H11: Follow-up overdue jika Opportunity aktif (COOL/WARM/HOT) tidak memiliki
+     * kontak aktual lebih dari thresholdDays (default 30 hari kalender).
+     */
+    public static function evaluateFollowupOverdue(?string $lastActualContactDate, ?string $createdAt, string $funnelStatus, ?string $today = null, int $thresholdDays = 30): array
+    {
+        $status = strtoupper(trim($funnelStatus));
+        if (!in_array($status, self::ACTIVE_FUNNEL_STATUSES, true)) {
+            return ['is_overdue' => false, 'days_since_contact' => 0];
+        }
+        $refStr = $lastActualContactDate ?: ($createdAt ? substr($createdAt, 0, 10) : null);
+        if (!$refStr || !preg_match('/^\d{4}-\d{2}-\d{2}$/', substr($refStr, 0, 10))) {
+            return ['is_overdue' => true, 'days_since_contact' => $thresholdDays + 1];
+        }
+        $todayStr = ($today && preg_match('/^\d{4}-\d{2}-\d{2}$/', substr($today, 0, 10))) ? substr($today, 0, 10) : date('Y-m-d');
+        $d1 = DateTime::createFromFormat('!Y-m-d', substr($refStr, 0, 10));
+        $d2 = DateTime::createFromFormat('!Y-m-d', $todayStr);
+        if (!$d1 || !$d2) {
+            return ['is_overdue' => true, 'days_since_contact' => $thresholdDays + 1];
+        }
+        $diff = (int)$d1->diff($d2)->format('%r%a');
+        return [
+            'is_overdue'         => $diff > $thresholdDays,
+            'days_since_contact' => max(0, $diff),
+        ];
+    }
+
+    /**
+     * Spec E1-E5: Perhitungan KPI Marketing 4 Komponen + Cap 120% + Grade.
+     * Jika target/denominator kosong/0, indikator tidak otomatis 0 atau 100; bobot disesuaikan
+     * proporsional pada indikator/komponen yang aktif (reweight_active) sesuai Spec E5.
+     */
+    public static function computeMarketingKpi(array $actuals, array $targets, array $options = []): array
+    {
+        $capMax = isset($options['kpi_cap_max']) ? (float)$options['kpi_cap_max'] : 120.0;
+
+        $calcIndicator = function (string $label, float $actual, ?float $target, float $weight = 1.0) use ($capMax): array {
+            if ($target === null || $target <= 0.0) {
+                return [
+                    'label'     => $label,
+                    'actual'    => round($actual, 2),
+                    'target'    => $target,
+                    'raw_pct'   => null,
+                    'score_pct' => null,
+                    'weight'    => $weight,
+                    'status'    => 'not_configured',
+                ];
+            }
+            $raw   = ($actual / $target) * 100.0;
+            $score = min($capMax, max(0.0, $raw));
+            return [
+                'label'     => $label,
+                'actual'    => round($actual, 2),
+                'target'    => round($target, 2),
+                'raw_pct'   => round($raw, 2),
+                'score_pct' => round($score, 2),
+                'weight'    => $weight,
+                'status'    => 'active',
+            ];
+        };
+
+        $aggregateComponent = function (array $indicators, float $componentWeight): array {
+            $activeWeightSum = 0.0;
+            $weightedScoreSum = 0.0;
+            $activeCount = 0;
+            foreach ($indicators as $ind) {
+                if ($ind['status'] === 'active' && $ind['score_pct'] !== null) {
+                    $activeWeightSum  += $ind['weight'];
+                    $weightedScoreSum += $ind['score_pct'] * $ind['weight'];
+                    $activeCount++;
+                }
+            }
+            $score = ($activeWeightSum > 0.0) ? round($weightedScoreSum / $activeWeightSum, 2) : null;
+            return [
+                'weight'        => $componentWeight,
+                'active_count'  => $activeCount,
+                'total_count'   => count($indicators),
+                'score'         => $score,
+                'indicators'    => $indicators,
+            ];
+        };
+
+        // E1. Activity Performance (25%) — 3 indikator bobot internal sama
+        $approvedPlans     = (float)($actuals['approved_planned_activities'] ?? 0);
+        $mandatoryReports  = (float)($actuals['mandatory_report_activities'] ?? $approvedPlans);
+        $e1 = $aggregateComponent([
+            'plan_realization' => $calcIndicator(
+                'Plan Realization Rate',
+                (float)($actuals['verified_planned_activities'] ?? 0),
+                $approvedPlans > 0 ? $approvedPlans : null,
+                1.0
+            ),
+            'schedule_adherence' => $calcIndicator(
+                'Schedule Adherence',
+                (float)($actuals['verified_on_schedule_activities'] ?? 0),
+                $approvedPlans > 0 ? $approvedPlans : null,
+                1.0
+            ),
+            'daily_reporting' => $calcIndicator(
+                'Daily Reporting Compliance',
+                (float)($actuals['verified_daily_activities'] ?? 0),
+                $mandatoryReports > 0 ? $mandatoryReports : null,
+                1.0
+            ),
+        ], 0.25);
+
+        // E2. Customer Engagement (20%) — 3 indikator bobot internal sama (Unplanned Verified boleh masuk)
+        $e2 = $aggregateComponent([
+            'customer_visit' => $calcIndicator(
+                'Customer Visit',
+                (float)($actuals['verified_visit'] ?? 0),
+                isset($targets['target_visit']) ? (float)$targets['target_visit'] : null,
+                1.0
+            ),
+            'presentation_demo' => $calcIndicator(
+                'Presentation / Demo',
+                (float)($actuals['verified_presentation_demo'] ?? 0),
+                isset($targets['target_presentation_demo']) ? (float)$targets['target_presentation_demo'] : null,
+                1.0
+            ),
+            'consultation_followup' => $calcIndicator(
+                'Consultation / Follow-up',
+                (float)($actuals['verified_consultation_followup'] ?? 0),
+                isset($targets['target_consultation_followup']) ? (float)$targets['target_consultation_followup'] : null,
+                1.0
+            ),
+        ], 0.20);
+
+        // E3. Sales Funnel Performance (25%) — 4 indikator bobot internal sama
+        $eligibleProg  = (float)($actuals['funnel_eligible_count'] ?? 0);
+        $decidedOpps   = (float)($actuals['closed_won_count'] ?? 0) + (float)($actuals['closed_lost_count'] ?? 0);
+        $pipeMode      = (string)($targets['active_pipeline_mode'] ?? 'count');
+        $pipeActual    = $pipeMode === 'value'
+            ? (float)($actuals['active_pipeline_value'] ?? 0)
+            : (float)($actuals['active_pipeline_count'] ?? 0);
+        $pipeTarget    = $pipeMode === 'value'
+            ? (isset($targets['target_active_pipeline_value']) ? (float)$targets['target_active_pipeline_value'] : null)
+            : (isset($targets['target_active_pipeline_count']) ? (float)$targets['target_active_pipeline_count'] : null);
+
+        $e3 = $aggregateComponent([
+            'new_prospect' => $calcIndicator(
+                'New Prospect Acquisition',
+                (float)($actuals['new_prospect_valid'] ?? 0),
+                isset($targets['target_new_prospect']) ? (float)$targets['target_new_prospect'] : null,
+                1.0
+            ),
+            'active_pipeline' => $calcIndicator(
+                'Active Pipeline',
+                $pipeActual,
+                $pipeTarget,
+                1.0
+            ),
+            'funnel_progression' => $calcIndicator(
+                'Funnel Progression',
+                (float)($actuals['funnel_progressed_count'] ?? 0),
+                $eligibleProg > 0 ? $eligibleProg : null,
+                1.0
+            ),
+            'opportunity_conversion' => $calcIndicator(
+                'Opportunity Conversion',
+                (float)($actuals['closed_won_count'] ?? 0),
+                $decidedOpps > 0 ? $decidedOpps : null,
+                1.0
+            ),
+        ], 0.25);
+
+        // E4. Sales Achievement (30%) — Bobot internal 40% / 30% / 20% / 10%
+        // Spec M7: Revenue Achievement WAJIB bersumber dari Invoice Accounting valid!
+        $decidedQuotations = (float)($actuals['quotation_decided_count'] ?? 0);
+        $e4 = $aggregateComponent([
+            'revenue_achievement' => $calcIndicator(
+                'Revenue Achievement (Invoice Accounting)',
+                (float)($actuals['actual_invoice_revenue'] ?? 0),
+                isset($targets['target_omzet']) ? (float)$targets['target_omzet'] : null,
+                0.40
+            ),
+            'closing_achievement' => $calcIndicator(
+                'Closing Achievement (CLOSED-WON Validated)',
+                (float)($actuals['closed_won_validated'] ?? 0),
+                isset($targets['target_closing_count']) ? (float)$targets['target_closing_count'] : null,
+                0.30
+            ),
+            'new_customer' => $calcIndicator(
+                'New Customer Acquisition',
+                (float)($actuals['new_customer_count'] ?? 0),
+                isset($targets['target_new_customer']) ? (float)$targets['target_new_customer'] : null,
+                0.20
+            ),
+            'quotation_conversion' => $calcIndicator(
+                'Quotation Conversion',
+                (float)($actuals['quotation_won_count'] ?? 0),
+                $decidedQuotations > 0 ? $decidedQuotations : null,
+                0.10
+            ),
+        ], 0.30);
+
+        $components = [
+            'activity_performance'     => $e1,
+            'customer_engagement'      => $e2,
+            'sales_funnel_performance' => $e3,
+            'sales_achievement'        => $e4,
+        ];
+
+        // Spec E5: Penyesuaian bobot proporsional bila ada komponen tanpa target/denominator
+        $activeCompWeight = 0.0;
+        $weightedFinal    = 0.0;
+        foreach ($components as $key => $comp) {
+            if ($comp['score'] !== null) {
+                $activeCompWeight += $comp['weight'];
+                $weightedFinal    += $comp['score'] * $comp['weight'];
+            }
+        }
+
+        $finalScore = ($activeCompWeight > 0.0) ? round($weightedFinal / $activeCompWeight, 2) : null;
+        $reweighted = ($activeCompWeight > 0.0 && abs($activeCompWeight - 1.0) > 0.0001);
+
+        return [
+            'final_score'          => $finalScore,
+            'grade'                => self::resolveGrade($finalScore),
+            'active_weight_total'  => round($activeCompWeight * 100, 2),
+            'is_reweighted'        => $reweighted,
+            'cap_max'              => $capMax,
+            'components'           => $components,
+        ];
+    }
+
+    /**
+     * Spec E5: Grade KPI Akhir
+     * 110–120: Excellent | 100–109.99: Very Good | 85–99.99: Good | 70–84.99: Need Improvement | <70: Poor
+     */
+    public static function resolveGrade(?float $score): string
+    {
+        if ($score === null) {
+            return 'Belum Dinilai';
+        }
+        if ($score >= 110.0) {
+            return 'Excellent';
+        }
+        if ($score >= 100.0) {
+            return 'Very Good';
+        }
+        if ($score >= 85.0) {
+            return 'Good';
+        }
+        if ($score >= 70.0) {
+            return 'Need Improvement';
+        }
+        return 'Poor';
+    }
+}

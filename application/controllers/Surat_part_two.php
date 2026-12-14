@@ -842,6 +842,11 @@ class Surat_part_two extends CI_Controller
       $data['penanganan']      = $penanganan;
       $data['id_diketahui']    = (!empty($id_diketahui) && is_numeric($id_diketahui)) ? (int)$id_diketahui : null;
       $data['id_diketahui2']   = (!empty($id_diketahui2) && is_numeric($id_diketahui2)) ? (int)$id_diketahui2 : null;
+      // Jika Diketahui 1 dikosongkan tapi Diketahui 2 diisi, geser ke Diketahui 1 agar alur & kolom TTD rapi
+      if (empty($data['id_diketahui']) && !empty($data['id_diketahui2'])) {
+          $data['id_diketahui']  = $data['id_diketahui2'];
+          $data['id_diketahui2'] = null;
+      }
       $data['id_disetujui']    = (!empty($id_disetujui) && is_numeric($id_disetujui)) ? (int)$id_disetujui : null;
       $data['status_dir']      = ($this->input->post('direktor', TRUE) == 1) ? 1 : 0;
       $data['id_dir']          = ($data['status_dir'] == 1 && !empty($id_dir) && is_numeric($id_dir)) ? (int)$id_dir : null;
@@ -866,7 +871,13 @@ class Surat_part_two extends CI_Controller
       // =========================================================================
       try {
           $this->load->helper('whatsapp_helper');
-          $idPenerima = (!empty($data['id_diketahui'])) ? $data['id_diketahui'] : (!empty($data['id_disetujui']) ? $data['id_disetujui'] : ($data['status_dir'] == 1 ? $data['id_dir'] : ''));
+          $idPenerima = (!empty($data['id_diketahui']) && (int)$data['id_diketahui'] !== 1)
+              ? $data['id_diketahui']
+              : (!empty($data['id_diketahui2'])
+                  ? $data['id_diketahui2']
+                  : (!empty($data['id_disetujui'])
+                      ? $data['id_disetujui']
+                      : ($data['status_dir'] == 1 ? $data['id_dir'] : '')));
           if (!empty($idPenerima)) {
               $pemohon     = $this->md_pengguna->getById($id_pengaju);
               $namaPemohon = (!empty($pemohon) && isset($pemohon[0])) ? $pemohon[0]->nama : 'Karyawan';
@@ -1492,6 +1503,18 @@ class Surat_part_two extends CI_Controller
 
         $id_sp = $this->input->post('id');
         $ambilDataPengaju   = $this->md_surat_part_two->getBeritaAcaraById($id_sp);
+        if (empty($ambilDataPengaju)) {
+          ajaxReturnDie('error', 'Data Berita Acara tidak ditemukan.', FALSE);
+          return;
+        }
+        if ((int)$ambilDataPengaju[0]->status >= 6) {
+          ajaxReturnDie('error', 'Berita Acara ini sudah ditolak.', FALSE);
+          return;
+        }
+        if ((int)$ambilDataPengaju[0]->ttd_diketahui === 1) {
+          ajaxReturnDie('error', 'Tahap Diketahui 1 sudah disetujui sebelumnya.', FALSE);
+          return;
+        }
 
         $data['ttd_diketahui'] = 1;
         // Jika ada id_diketahui2, status tetap 1 (proses approval diketahui berikutnya)
@@ -1534,6 +1557,24 @@ class Surat_part_two extends CI_Controller
       } elseif ($param2 == "ttd_diketahui2") {
 
         $id_sp = $this->input->post('id');
+        $cekBa = $this->md_surat_part_two->getBeritaAcaraById($id_sp);
+        if (empty($cekBa)) {
+          ajaxReturnDie('error', 'Data Berita Acara tidak ditemukan.', FALSE);
+          return;
+        }
+        if ((int)$cekBa[0]->status >= 6) {
+          ajaxReturnDie('error', 'Berita Acara ini sudah ditolak.', FALSE);
+          return;
+        }
+        if (!empty($cekBa[0]->id_diketahui) && (int)$cekBa[0]->id_diketahui !== 1 && (int)$cekBa[0]->ttd_diketahui !== 1) {
+          ajaxReturnDie('error', 'Menunggu persetujuan Diketahui 1 terlebih dahulu.', FALSE);
+          return;
+        }
+        if ((int)$cekBa[0]->ttd_diketahui2 === 1) {
+          ajaxReturnDie('error', 'Tahap Diketahui 2 sudah disetujui sebelumnya.', FALSE);
+          return;
+        }
+
         $data['status'] = 1;
         $data['ttd_diketahui2'] = 1;
         $this->md_surat_part_two->updateBeritaAcara($id_sp, $data);
@@ -1557,8 +1598,8 @@ class Surat_part_two extends CI_Controller
           'kode'           => $kdBa,
           'perihal'        => $analisis,
           'link'           => 'surat_part_two/show/detail/ba/' . $id_sp,
-          'ttd_sebelum1'   => $jabatan,
-          'ttd_sebelum2'   => $jabatan2,
+          'ttd_sebelum1'   => !empty($jabatan) ? $jabatan : $jabatan2,
+          'ttd_sebelum2'   => !empty($jabatan) ? $jabatan2 : '',
           'ttd_sebelum3'   => ''
         ];
 
@@ -1570,6 +1611,28 @@ class Surat_part_two extends CI_Controller
 
 
         $id_sp = $this->input->post('id');
+        $cekBa = $this->md_surat_part_two->getBeritaAcaraById($id_sp);
+        if (empty($cekBa)) {
+          ajaxReturnDie('error', 'Data Berita Acara tidak ditemukan.', FALSE);
+          return;
+        }
+        if ((int)$cekBa[0]->status >= 6) {
+          ajaxReturnDie('error', 'Berita Acara ini sudah ditolak.', FALSE);
+          return;
+        }
+        if (!empty($cekBa[0]->id_diketahui) && (int)$cekBa[0]->id_diketahui !== 1 && (int)$cekBa[0]->ttd_diketahui !== 1) {
+          ajaxReturnDie('error', 'Menunggu persetujuan Diketahui 1 terlebih dahulu.', FALSE);
+          return;
+        }
+        if (!empty($cekBa[0]->id_diketahui2) && (int)($cekBa[0]->ttd_diketahui2 ?? 0) !== 1) {
+          ajaxReturnDie('error', 'Menunggu persetujuan Diketahui 2 terlebih dahulu.', FALSE);
+          return;
+        }
+        if ((int)$cekBa[0]->ttd_disetujui === 1) {
+          ajaxReturnDie('error', 'Tahap Disetujui sudah disetujui sebelumnya.', FALSE);
+          return;
+        }
+
         $data['status'] = 2;
         $data['ttd_disetujui'] = 1;
         $this->md_surat_part_two->updateBeritaAcara($id_sp, $data);
@@ -1579,7 +1642,7 @@ class Surat_part_two extends CI_Controller
         $nama_disetujui     = $ambilDataPengaju[0]->nama_disetujui;
         $kdBa               = $ambilDataPengaju[0]->kode_ba;
         $pengaju            = $ambilDataPengaju[0]->pengaju;
-        $jabatan            = $ambilDataPengaju[0]->jabatan_diketahui;
+        $jabatan            = !empty($ambilDataPengaju[0]->jabatan_diketahui) ? $ambilDataPengaju[0]->jabatan_diketahui : ($ambilDataPengaju[0]->jabatan_diketahui2 ?? '');
         $jabatanSetu        = $ambilDataPengaju[0]->jabatan_disetujui;
         $id_dir             = $ambilDataPengaju[0]->id_dir;
         $jabatanDir         = $ambilDataPengaju[0]->jabatan_dir;
@@ -1652,6 +1715,24 @@ class Surat_part_two extends CI_Controller
 
 
         $id_sp = $this->input->post('id');
+        $cekBa = $this->md_surat_part_two->getBeritaAcaraById($id_sp);
+        if (empty($cekBa)) {
+          ajaxReturnDie('error', 'Data Berita Acara tidak ditemukan.', FALSE);
+          return;
+        }
+        if ((int)$cekBa[0]->status >= 6) {
+          ajaxReturnDie('error', 'Berita Acara ini sudah ditolak.', FALSE);
+          return;
+        }
+        if (!empty($cekBa[0]->id_disetujui) && (int)$cekBa[0]->ttd_disetujui !== 1) {
+          ajaxReturnDie('error', 'Menunggu persetujuan Disetujui terlebih dahulu.', FALSE);
+          return;
+        }
+        if ((int)$cekBa[0]->ttd_dir === 1) {
+          ajaxReturnDie('error', 'Tahap Director sudah disetujui sebelumnya.', FALSE);
+          return;
+        }
+
         $data['status'] = 3;
         $data['ttd_dir'] = 1;
         $this->md_surat_part_two->updateBeritaAcara($id_sp, $data);
@@ -1661,7 +1742,7 @@ class Surat_part_two extends CI_Controller
         $nama_disetujui     = $ambilDataPengaju[0]->nama_disetujui;
         $kdBa               = $ambilDataPengaju[0]->kode_ba;
         $pengaju            = $ambilDataPengaju[0]->pengaju;
-        $jabatan            = $ambilDataPengaju[0]->jabatan_diketahui;
+        $jabatan            = !empty($ambilDataPengaju[0]->jabatan_diketahui) ? $ambilDataPengaju[0]->jabatan_diketahui : ($ambilDataPengaju[0]->jabatan_diketahui2 ?? '');
         $jabatanSetu        = $ambilDataPengaju[0]->jabatan_disetujui;
         $analisis           = !empty($ambilDataPengaju[0]->analisis) ? $ambilDataPengaju[0]->analisis : $kdBa;
 
@@ -3245,10 +3326,14 @@ class Surat_part_two extends CI_Controller
 
         $kode_ba  = '<a href="surat_part_two/show/detail/ba/' . $row->idGc . '" class="font-weight-bold text-primary" title="Buka Detail Berita Acara">' . $row->kode_ba . '</a>';
 
+        $namaDiketahuiDisplay = !empty($row->nama_diketahui) ? $row->nama_diketahui : ($row->nama_diketahui2 ?? '');
+        if ((int)($row->id_diketahui ?? 0) === 58) {
+          $namaDiketahuiDisplay = GA_USER_NAME;
+        }
         if ($row->status == "0") {
           $stat_surat = '<span class="badge-status-modern status-baru"><i class="fas fa-clock"></i> Baru Diajukan</span>';
         } else if ($row->status == "1") {
-          $stat_surat = '<span class="badge-status-modern status-acc"><i class="fas fa-user-check"></i> Mengetahui: ' . htmlspecialchars((string)($row->nama_diketahui ?? '-'), ENT_QUOTES, 'UTF-8') . '</span>';
+          $stat_surat = '<span class="badge-status-modern status-acc"><i class="fas fa-user-check"></i> Mengetahui: ' . htmlspecialchars((string)($namaDiketahuiDisplay ?: '-'), ENT_QUOTES, 'UTF-8') . '</span>';
         } else if ($row->status == "2") {
           $stat_surat = '<span class="badge-status-modern status-acc"><i class="fas fa-check-double"></i> Menyetujui: ' . htmlspecialchars((string)($row->nama_disetujui ?? '-'), ENT_QUOTES, 'UTF-8') . '</span>';
         } else if ($row->status == "3") {
@@ -3259,10 +3344,9 @@ class Surat_part_two extends CI_Controller
 
         $tgl_aju = !empty($row->tanggal) ? date('d-M-Y', strtotime($row->tanggal)) : '-';
 
-        if ($row->id_diketahui == "58") {
-          $diketahui = GA_USER_NAME;
-        } else {
-          $diketahui = $row->nama_diketahui;
+        $diketahui = $namaDiketahuiDisplay;
+        if (!empty($row->nama_diketahui) && !empty($row->nama_diketahui2)) {
+          $diketahui = $namaDiketahuiDisplay . ' / ' . $row->nama_diketahui2;
         }
 
         if ($row->id_disetujui == "58") {
@@ -3318,10 +3402,14 @@ class Surat_part_two extends CI_Controller
 
         $kode_ba  = '<a href="surat_part_two/show/detail/ba/' . $row->idGc . '" class="font-weight-bold text-primary" title="Buka Detail Berita Acara">' . $row->kode_ba . '</a>';
 
+        $namaDiketahuiDisplay = !empty($row->nama_diketahui) ? $row->nama_diketahui : ($row->nama_diketahui2 ?? '');
+        if ((int)($row->id_diketahui ?? 0) === 58) {
+          $namaDiketahuiDisplay = GA_USER_NAME;
+        }
         if ($row->status == "0") {
           $stat_surat = '<span class="badge-status-modern status-baru"><i class="fas fa-clock"></i> Baru Diajukan</span>';
         } else if ($row->status == "1") {
-          $stat_surat = '<span class="badge-status-modern status-acc"><i class="fas fa-user-check"></i> Mengetahui: ' . htmlspecialchars((string)($row->nama_diketahui ?? '-'), ENT_QUOTES, 'UTF-8') . '</span>';
+          $stat_surat = '<span class="badge-status-modern status-acc"><i class="fas fa-user-check"></i> Mengetahui: ' . htmlspecialchars((string)($namaDiketahuiDisplay ?: '-'), ENT_QUOTES, 'UTF-8') . '</span>';
         } else if ($row->status == "2") {
           $stat_surat = '<span class="badge-status-modern status-acc"><i class="fas fa-check-double"></i> Menyetujui: ' . htmlspecialchars((string)($row->nama_disetujui ?? '-'), ENT_QUOTES, 'UTF-8') . '</span>';
         } else if ($row->status == "3") {
@@ -3332,10 +3420,9 @@ class Surat_part_two extends CI_Controller
 
         $tgl_aju = !empty($row->tanggal) ? date('d-M-Y', strtotime($row->tanggal)) : '-';
 
-        if ($row->id_diketahui == 58) {
-          $diketahui = GA_USER_NAME;
-        } else {
-          $diketahui = $row->nama_diketahui;
+        $diketahui = $namaDiketahuiDisplay;
+        if (!empty($row->nama_diketahui) && !empty($row->nama_diketahui2)) {
+          $diketahui = $namaDiketahuiDisplay . ' / ' . $row->nama_diketahui2;
         }
 
         if ($row->id_disetujui == 58) {
@@ -4051,12 +4138,12 @@ class Surat_part_two extends CI_Controller
         'idBA'          => $detail['id'],
         'kodeSurat'     => $detail['kode'],
         'namaPengaju'   => $detail['pengaju'],
-        'namaPenerima'  => urlencode($detail['penerima']),
-        'perihal'       => urlencode($perihalBa),
+        'namaPenerima'  => urlencode((string)($detail['penerima'] ?? '')),
+        'perihal'       => urlencode((string)$perihalBa),
         'link'          => isset($detail['link']) ? $detail['link'] : 'surat_part_two/show/detail/ba/' . $detail['id'],
-        'ttd_sebelum1'  => urlencode($detail['ttd_sebelum1']),
-        'ttd_sebelum2'  => urlencode($detail['ttd_sebelum2']),
-        'ttd_sebelum3'  => urlencode($detail['ttd_sebelum3']),
+        'ttd_sebelum1'  => urlencode((string)($detail['ttd_sebelum1'] ?? '')),
+        'ttd_sebelum2'  => urlencode((string)($detail['ttd_sebelum2'] ?? '')),
+        'ttd_sebelum3'  => urlencode((string)($detail['ttd_sebelum3'] ?? '')),
         'ttd_sebelum4'  => ''
       ];
 
@@ -4779,19 +4866,57 @@ class Surat_part_two extends CI_Controller
     $statusDir = (int)($ba->status_dir ?? 0);
 
     if ($st === '0') {
-      $recipient = !empty($ba->nama_diketahui) ? $ba->nama_diketahui : 'Pihak Mengetahui';
-      if ((int)($ba->id_diketahui ?? 0) === 58) {
-        $recipient = GA_USER_NAME;
+      if (!empty($ba->id_diketahui) && (int)$ba->id_diketahui !== 1) {
+        $recipient = !empty($ba->nama_diketahui) ? $ba->nama_diketahui : 'Pihak Mengetahui';
+        if ((int)$ba->id_diketahui === 58) {
+          $recipient = GA_USER_NAME;
+        }
+        return [
+          'can_resend' => true,
+          'recipient'  => $recipient,
+          'target_id'  => $ba->id_diketahui,
+          'stage'      => 0
+        ];
       }
-      return [
-        'can_resend' => true,
-        'recipient'  => $recipient,
-        'target_id'  => $ba->id_diketahui ?? null,
-        'stage'      => 0
-      ];
+      if (!empty($ba->id_diketahui2)) {
+        $recipient = !empty($ba->nama_diketahui2) ? $ba->nama_diketahui2 : 'Pihak Mengetahui 2';
+        if ((int)$ba->id_diketahui2 === 58) {
+          $recipient = GA_USER_NAME;
+        }
+        return [
+          'can_resend' => true,
+          'recipient'  => $recipient,
+          'target_id'  => $ba->id_diketahui2,
+          'stage'      => 0
+        ];
+      }
+      if (!empty($ba->id_disetujui)) {
+        $recipient = !empty($ba->nama_disetujui) ? $ba->nama_disetujui : 'Pihak Menyetujui';
+        if ((int)$ba->id_disetujui === 58) {
+          $recipient = GA_USER_NAME;
+        }
+        return [
+          'can_resend' => true,
+          'recipient'  => $recipient,
+          'target_id'  => $ba->id_disetujui,
+          'stage'      => 0
+        ];
+      }
     }
 
     if ($st === '1') {
+      if (!empty($ba->id_diketahui2) && (int)($ba->ttd_diketahui2 ?? 0) !== 1) {
+        $recipient = !empty($ba->nama_diketahui2) ? $ba->nama_diketahui2 : 'Pihak Mengetahui 2';
+        if ((int)$ba->id_diketahui2 === 58) {
+          $recipient = GA_USER_NAME;
+        }
+        return [
+          'can_resend' => true,
+          'recipient'  => $recipient,
+          'target_id'  => $ba->id_diketahui2,
+          'stage'      => 1
+        ];
+      }
       $recipient = !empty($ba->nama_disetujui) ? $ba->nama_disetujui : 'Pihak Menyetujui';
       if ((int)($ba->id_disetujui ?? 0) === 58) {
         $recipient = GA_USER_NAME;
@@ -4856,8 +4981,8 @@ class Surat_part_two extends CI_Controller
     $myId = (int)sessPenggunaId();
     $isOwner = ((int)$ba->idPengaju === $myId);
     $gaApproverIds = [58, (int)GA_USER_ID, 771];
-    $isGaMatchApprover = (in_array($myId, $gaApproverIds, true) && (in_array((int)$ba->id_diketahui, $gaApproverIds, true) || in_array((int)$ba->id_disetujui, $gaApproverIds, true)));
-    $isApprover = ($myId === (int)$ba->id_diketahui || $myId === (int)$ba->id_disetujui || $myId === (int)$ba->id_dir || ($myId === 54 && (int)$id === 728) || $isGaMatchApprover);
+    $isGaMatchApprover = (in_array($myId, $gaApproverIds, true) && (in_array((int)$ba->id_diketahui, $gaApproverIds, true) || in_array((int)$ba->id_diketahui2, $gaApproverIds, true) || in_array((int)$ba->id_disetujui, $gaApproverIds, true)));
+    $isApprover = ($myId === (int)$ba->id_diketahui || $myId === (int)$ba->id_diketahui2 || $myId === (int)$ba->id_disetujui || $myId === (int)$ba->id_dir || ($myId === 54 && (int)$id === 728) || $isGaMatchApprover);
     $isPrivilege = (isAdmin() || isHrd() || isGa() || in_array($myId, [1, 23, 33, 54, 58, 69, 744, (int)GA_USER_ID], true));
 
     if (!$isOwner && !$isApprover && !$isPrivilege) {
@@ -4920,7 +5045,9 @@ class Surat_part_two extends CI_Controller
         $this->notifWaAprov(1, 1, $dataWa);
       }
     } elseif ($target['stage'] === 1) {
-      // Stage 1: Menunggu tanda tangan disetujui
+      // Stage 1: Menunggu tanda tangan diketahui2 atau disetujui
+      $jabSebelum1 = !empty($ba->jabatan_diketahui) ? $ba->jabatan_diketahui : ($ba->jabatan_diketahui2 ?? '');
+      $jabSebelum2 = (!empty($ba->jabatan_diketahui) && !empty($ba->id_diketahui2) && (int)($ba->ttd_diketahui2 ?? 0) === 1) ? ($ba->jabatan_diketahui2 ?? '') : '';
       $dataWa = [
         'id'           => $id,
         'idPenerima1'  => $target['target_id'],
@@ -4931,13 +5058,14 @@ class Surat_part_two extends CI_Controller
         'kode'         => $ba->kode_ba,
         'perihal'      => $analisis,
         'link'         => $detailLink,
-        'ttd_sebelum1' => $ba->jabatan_diketahui,
-        'ttd_sebelum2' => '',
+        'ttd_sebelum1' => $jabSebelum1,
+        'ttd_sebelum2' => $jabSebelum2,
         'ttd_sebelum3' => ''
       ];
       $this->notifWaAprov(1, 1, $dataWa);
     } elseif ($target['stage'] === 2) {
       // Stage 2: Menunggu persetujuan Director
+      $jabSebelum1 = !empty($ba->jabatan_diketahui) ? $ba->jabatan_diketahui : ($ba->jabatan_diketahui2 ?? '');
       $dataWa = [
         'id'           => $id,
         'idPenerima1'  => $target['target_id'],
@@ -4948,7 +5076,7 @@ class Surat_part_two extends CI_Controller
         'kode'         => $ba->kode_ba,
         'perihal'      => $analisis,
         'link'         => $detailLink,
-        'ttd_sebelum1' => $ba->jabatan_diketahui,
+        'ttd_sebelum1' => $jabSebelum1,
         'ttd_sebelum2' => $ba->jabatan_disetujui,
         'ttd_sebelum3' => ''
       ];

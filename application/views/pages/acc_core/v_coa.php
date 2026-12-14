@@ -179,7 +179,15 @@
                                 </div>
                             </div>
                         </div>
-                        <div class="col-md-12 mb-2">
+                        <div class="col-md-4 mb-3">
+                            <label class="acc-form-label">Klasifikasi Pajak / Fiskal (Cost)</label>
+                            <select class="form-control" name="klasifikasi_pajak" id="coa_klasifikasi_pajak">
+                                <option value="DIAKUI_PPN">Diakui PPN (Cost Ber-PPN / PKP)</option>
+                                <option value="DIAKUI_PAJAK" selected>Diakui Pajak (Deductible Non-PPN)</option>
+                                <option value="TIDAK_DIAKUI_PAJAK">Tidak Diakui Pajak (Koreksi Fiskal)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-8 mb-2">
                             <label class="acc-form-label">Catatan</label>
                             <textarea class="form-control" name="catatan" id="coa_catatan" rows="2" placeholder="Keterangan penggunaan akun..."></textarea>
                         </div>
@@ -348,6 +356,7 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#coa_id').val('0');
         $('#coa_parent_id').val('0');
         $('#coa_currency_code').val('IDR');
+        $('#coa_klasifikasi_pajak').val('DIAKUI_PAJAK');
         $('#coa_is_header').prop('checked', false);
         $('#modalCoaTitle').html('<i class="fas fa-plus-circle mr-2"></i>Tambah Akun Perkiraan');
         $('#modalCoa').modal('show');
@@ -367,6 +376,7 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#coa_tipe_akun').val(d.tipe_akun);
             $('#coa_parent_id').val(d.parent_id || '0');
             $('#coa_currency_code').val(d.currency_code || 'IDR');
+            $('#coa_klasifikasi_pajak').val(d.klasifikasi_pajak || 'DIAKUI_PAJAK');
             $('#coa_kode_accurate').val(d.kode_accurate || '');
             $('#coa_catatan').val(d.catatan || '');
             $('#coa_is_header').prop('checked', parseInt(d.is_header, 10) === 1);

@@ -49,6 +49,49 @@ class Md_pengujian extends CI_Model {
             && $this->db->field_exists('penguji_id', 'pengujian_visilab');
     }
 
+    public function hasVerifikasiAwalFields()
+    {
+        return $this->db->field_exists('ttd_penguji', 'pengujian_visilab')
+            && $this->db->field_exists('ttd_ppr', 'pengujian_visilab');
+    }
+
+    public function hasVerifikasiAwalTimestampFields()
+    {
+        return $this->db->field_exists('verif_penguji_at', 'pengujian_visilab')
+            && $this->db->field_exists('verif_ppr_at', 'pengujian_visilab');
+    }
+
+    /**
+     * Pastikan kolom verifikasi awal tersedia di tabel pengujian_visilab (auto-migrasi aman).
+     * Baris lama tetap NULL sehingga hanya pengajuan baru yang memakai tahap verifikasi awal.
+     */
+    public function ensureVerifikasiAwalFields()
+    {
+        if ($this->hasVerifikasiAwalFields() && $this->hasVerifikasiAwalTimestampFields()) {
+            return true;
+        }
+
+        if (!$this->db->field_exists('ttd_penguji', 'pengujian_visilab')) {
+            @$this->db->query("ALTER TABLE `pengujian_visilab` ADD COLUMN `ttd_penguji` TINYINT(1) NULL DEFAULT NULL COMMENT 'NULL=Surat lama, 0=Menunggu, 1=Terverifikasi, 2=Ditolak (Penguji Berkualifikasi)' AFTER `ttd_4`");
+        }
+        if (!$this->db->field_exists('ttd_ppr', 'pengujian_visilab')) {
+            @$this->db->query("ALTER TABLE `pengujian_visilab` ADD COLUMN `ttd_ppr` TINYINT(1) NULL DEFAULT NULL COMMENT 'NULL=Surat lama, 0=Menunggu, 1=Terverifikasi, 2=Ditolak (PPR)' AFTER `ttd_penguji`");
+        }
+        if (!$this->db->field_exists('verif_penguji_at', 'pengujian_visilab')) {
+            @$this->db->query("ALTER TABLE `pengujian_visilab` ADD COLUMN `verif_penguji_at` DATETIME NULL DEFAULT NULL AFTER `ttd_ppr`");
+        }
+        if (!$this->db->field_exists('verif_ppr_at', 'pengujian_visilab')) {
+            @$this->db->query("ALTER TABLE `pengujian_visilab` ADD COLUMN `verif_ppr_at` DATETIME NULL DEFAULT NULL AFTER `verif_penguji_at`");
+        }
+
+        // Bersihkan cache field_exists CI3 agar request yang sama langsung mendeteksi kolom baru
+        if (isset($this->db->data_cache['field_names'])) {
+            unset($this->db->data_cache['field_names']);
+        }
+
+        return $this->hasVerifikasiAwalFields();
+    }
+
     private function applyPetugasSelectAndJoin($builder)
     {
         if (!$this->hasPetugasFields()) {
@@ -57,6 +100,18 @@ class Md_pengujian extends CI_Model {
         $builder->select('f.teknisi_id, f.penguji_id, tek.nama as teknisi_nama, pgj.nama as penguji_nama')
             ->join('pengguna tek', 'f.teknisi_id = tek.pengguna_id', 'left')
             ->join('pengguna pgj', 'f.penguji_id = pgj.pengguna_id', 'left');
+    }
+
+    private function applyVerifikasiAwalSelect($builder)
+    {
+        if (!$this->hasVerifikasiAwalFields()) {
+            return;
+        }
+        $cols = 'f.ttd_penguji, f.ttd_ppr';
+        if ($this->hasVerifikasiAwalTimestampFields()) {
+            $cols .= ', f.verif_penguji_at, f.verif_ppr_at';
+        }
+        $builder->select($cols);
     }
 
     function getAllUkes()
@@ -87,6 +142,7 @@ class Md_pengujian extends CI_Model {
 				->where('f.status != 0')
 				->where('f.id_pengujian = 1');
 				$this->applyPetugasSelectAndJoin($dt);
+				$this->applyVerifikasiAwalSelect($dt);
 				return $dt->generate();
 		}
 
@@ -118,6 +174,7 @@ class Md_pengujian extends CI_Model {
 				->where('f.status != 0')
 				->where('f.id_pengujian = 2');
 				$this->applyPetugasSelectAndJoin($dt);
+				$this->applyVerifikasiAwalSelect($dt);
 				return $dt->generate();
 		}
 
@@ -172,6 +229,7 @@ class Md_pengujian extends CI_Model {
 					->where($where)
 					->order_by('f.created_at', 'DESC');
         $this->applyPetugasSelectAndJoin($this->db);
+        $this->applyVerifikasiAwalSelect($this->db);
         return $this->db->get()->result();
     }
 

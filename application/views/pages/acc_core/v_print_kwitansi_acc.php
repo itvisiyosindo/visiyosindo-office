@@ -21,8 +21,8 @@
         .btn { padding: 5px 10px; border-radius: 4px; border: 1px solid #cbd5e1; background: #fff; color: #1e293b; cursor: pointer; text-decoration: none; font-size: 11.5px; font-weight: 600; display: inline-block; }
         .btn.active { background: #1d4ed8; color: #fff; border-color: #1d4ed8; }
         .btn-primary { background: #2563eb; color: #fff; border-color: #2563eb; }
-        .sheet { max-width: 820px; margin: 0 auto; background: #fff; border: 2px solid #1e3a8a; padding: 22px 28px; position: relative; }
-        .kop { width: 100%; max-height: 105px; object-fit: contain; margin-bottom: 10px; }
+        .sheet { width: 210mm; max-width: 100%; margin: 0 auto; background: #fff; border: 2px solid #1e3a8a; padding: 8mm 10mm 10mm; position: relative; }
+        .kop { width: 100%; height: auto; display: block; margin: 0 0 10px 0; }
         .kwt-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #1e3a8a; padding-bottom: 8px; margin-bottom: 16px; }
         .kwt-title { font-size: 24px; font-weight: 800; color: #1e3a8a; letter-spacing: 2px; }
         .kwt-table { width: 100%; border-collapse: collapse; margin-bottom: 18px; }
@@ -58,7 +58,9 @@
     </div>
 
     <div class="sheet">
-        <?php if ($show_kop && file_exists(FCPATH . 'assets/img/kop_surat.png')): ?>
+        <?php if ($show_kop && file_exists(FCPATH . 'assets/img/kop_baru.jpg')): ?>
+            <img src="<?= base_url('assets/img/kop_baru.jpg') ?>" class="kop" alt="Kop Surat">
+        <?php elseif ($show_kop && file_exists(FCPATH . 'assets/img/kop_surat.png')): ?>
             <img src="<?= base_url('assets/img/kop_surat.png') ?>" class="kop" alt="Kop Surat">
         <?php elseif ($show_kop && file_exists(FCPATH . 'assets/img/kop_surat_vym.png')): ?>
             <img src="<?= base_url('assets/img/kop_surat_vym.png') ?>" class="kop" alt="Kop Surat">

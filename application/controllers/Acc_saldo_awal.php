@@ -385,6 +385,7 @@ class Acc_saldo_awal extends CI_Controller
             'status_bayar'            => 'UNPAID',
             'catatan'                 => '[CUTOFF AR] Saldo awal piutang gantung per ' . $tglInv,
             'status'                  => 1,
+            'perusahaan'              => 0,
         ]);
         $idInv = (int) $this->db->insert_id();
 

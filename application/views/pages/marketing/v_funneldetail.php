@@ -140,7 +140,7 @@
             </div>
         <div class="modal-footer">
             <button type="button"  onclick="goBack()" class="btn btn-secondary btn-clear-form float-right" data-dismiss="modal" style="margin-left: 10px; margin-right: 10px;">Kembali</button>
-            <?php if (isAdmin() || isHrd() || isTeamMarketing() || isCRO()) { ?>
+            <?php if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || sessPenggunaId() == '754') { ?>
 				<button type="button" id="btn-laporan"  class="btn btn-success btn-clear-form float-right" data-dismiss="modal">Update Laporan</button>
 			<?php } ?>
         </div>

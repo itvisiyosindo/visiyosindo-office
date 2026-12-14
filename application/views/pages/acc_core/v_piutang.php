@@ -19,16 +19,19 @@
         </div>
     </div>
 
-    <div class="acc-card">
-        <div class="acc-tabs" id="arTabs">
-            <button type="button" class="acc-tab-btn active" data-tab="tab-ar-list"><i class="fas fa-list"></i> Daftar Penerimaan</button>
-            <button type="button" class="acc-tab-btn" data-tab="tab-ar-form"><i class="fas fa-plus-circle"></i> Terima Pembayaran Baru</button>
-            <button type="button" class="acc-tab-btn" data-tab="tab-ar-aging"><i class="fas fa-hourglass-half"></i> Aging Piutang</button>
+    <div class="acc-card" style="overflow:visible;">
+        <!-- Accurate Online Top Document Bar (Green List Button + Doc Tabs) -->
+        <div class="aol-doc-bar" id="arTabs">
+            <div class="aol-doc-bar-left">
+                <button type="button" class="aol-green-list-btn acc-tab-btn" data-tab="tab-ar-list" title="Daftar Penerimaan Penjualan"><i class="fas fa-bars"></i></button>
+                <button type="button" class="aol-doc-tab acc-tab-btn active" data-tab="tab-ar-form" style="cursor:pointer;"><i class="fas fa-hand-holding-usd text-danger"></i> Data Baru</button>
+                <button type="button" class="aol-doc-tab acc-tab-btn" data-tab="tab-ar-aging" style="cursor:pointer;background:#f8fafc;color:#475569;"><i class="fas fa-hourglass-half text-warning"></i> Aging Piutang</button>
+            </div>
         </div>
 
-        <div class="acc-card-body">
+        <div class="acc-card-body p-0">
             <!-- TAB 1: DAFTAR PENERIMAAN -->
-            <div class="acc-tab-pane active" id="tab-ar-list">
+            <div class="acc-tab-pane p-3" id="tab-ar-list">
                 <div class="acc-filter-bar px-0 pt-0 border-0 mb-2">
                     <div style="width:140px;"><input type="date" id="fltArDari" class="form-control" value="<?= htmlspecialchars($default_dari) ?>"></div>
                     <div style="width:140px;"><input type="date" id="fltArSampai" class="form-control" value="<?= htmlspecialchars($default_sampai) ?>"></div>
@@ -48,8 +51,10 @@
             </div>
 
             <!-- TAB 2: FORM TERIMA PEMBAYARAN -->
-            <div class="acc-tab-pane" id="tab-ar-form">
+            <div class="acc-tab-pane active" id="tab-ar-form">
                 <form id="formArPay">
+                    <div class="aol-form-shell">
+                    <div class="aol-form-main">
                     <div class="row">
                         <div class="col-md-4 mb-3">
                             <label class="acc-form-label">Pelanggan (Customer) <span class="text-danger">*</span></label>
@@ -75,7 +80,17 @@
                         <div class="col-md-3 mb-3">
                             <label class="acc-form-label">Metode & No. Referensi</label>
                             <div class="input-group">
-                                <select class="form-control" name="metode_bayar" style="max-width:110px;"><option value="TRANSFER">Transfer</option><option value="VA">VA</option><option value="GIRO">Giro</option><option value="TUNAI">Tunai</option></select>
+                                <select class="form-control" name="metode_bayar" style="max-width:130px;">
+                                    <option value="TRANSFER">Transfer Bank</option>
+                                    <option value="TUNAI">Tunai</option>
+                                    <option value="GIRO">Cek / Giro</option>
+                                    <option value="VA">Virtual Account</option>
+                                    <option value="EDC">EDC</option>
+                                    <option value="QRIS">QRIS</option>
+                                    <option value="KARTU_DEBIT">Kartu Debit</option>
+                                    <option value="KARTU_KREDIT">Kartu Kredit</option>
+                                    <option value="DOMPET_DIGITAL">Dompet Digital</option>
+                                </select>
                                 <input type="text" class="form-control" name="no_referensi" placeholder="Ref / Bukti">
                             </div>
                         </div>
@@ -108,13 +123,23 @@
                             Total Alokasi Piutang: <strong id="arTotAloc" class="text-primary">0,00</strong> &bull;
                             Kas/Bank Net Diterima (IDR): <strong id="arNetCash" class="text-success">Rp 0,00</strong>
                         </div>
-                        <button type="submit" class="btn-acc-primary"><i class="fas fa-check"></i> Simpan & Posting Penerimaan</button>
+                        <span class="text-muted small">Klik tombol biru <strong>Simpan</strong> di panel kanan untuk posting</span>
+                    </div>
+                    </div>
+                    <!-- Accurate Online Right Vertical Action Rail -->
+                    <div class="aol-action-rail">
+                        <button type="submit" class="aol-rail-btn aol-rail-save" title="Simpan &amp; Posting Penerimaan"><i class="fas fa-save"></i></button>
+                        <div class="aol-rail-cap">Simpan</div>
+
+                        <button type="button" class="aol-rail-btn aol-rail-new" id="btnResetArForm" title="Reset Form Baru"><i class="fas fa-plus"></i></button>
+                        <div class="aol-rail-cap">Baru</div>
+                    </div>
                     </div>
                 </form>
             </div>
 
             <!-- TAB 3: AGING PIUTANG -->
-            <div class="acc-tab-pane" id="tab-ar-aging">
+            <div class="acc-tab-pane p-3" id="tab-ar-aging">
                 <div class="acc-filter-bar px-0 pt-0 border-0 mb-3">
                     <div style="width:160px;"><input type="date" id="agAsOf" class="form-control" value="<?= date('Y-m-d') ?>"></div>
                     <button type="button" class="btn-acc-primary" id="btnLoadAging"><i class="fas fa-sync"></i> Hitung Aging</button>
@@ -201,6 +226,7 @@ document.addEventListener('DOMContentLoaded', function() {
         else if (t === 'tab-ar-aging') loadAging();
     });
 
+    var preselectInvId = 0;
     $('#ar_customer').on('change', function() {
         var cid = $(this).val();
         if (!cid) { $('#tbodyUnpaidInv').html('<tr><td colspan="7" class="text-center py-4 text-muted">Pilih customer.</td></tr>'); return; }
@@ -209,8 +235,10 @@ document.addEventListener('DOMContentLoaded', function() {
             if (!rows.length) { $('#tbodyUnpaidInv').html('<tr><td colspan="7" class="text-center py-4 text-muted">Customer ini tidak memiliki invoice belum lunas (Posted).</td></tr>'); return; }
             var html = '';
             rows.forEach(function(r) {
-                html += '<tr><td class="acc-code">' + esc(r.no_invoice) + '<input type="hidden" name="alloc_id_invoice[]" value="' + r.id_invoice + '"></td><td>' + esc(r.tgl_invoice) + '</td><td>' + esc(r.tgl_jatuh_tempo || '-') + '</td><td class="acc-num">' + esc(r.currency_code) + ' ' + fmtNum(r.piutang_tagih_dec) + '</td><td class="acc-num font-weight-bold text-danger">' + esc(r.currency_code) + ' ' + fmtNum(r.sisa_piutang_dec) + '</td><td><input type="number" step="0.01" min="0" max="' + r.sisa_piutang_dec + '" class="form-control form-control-sm text-right ar-alloc-amt" name="alloc_jumlah_bayar[]" value="0"></td><td class="text-center"><button type="button" class="btn btn-sm btn-outline-success btn-fill-full" data-sisa="' + r.sisa_piutang_dec + '">Full</button></td></tr>';
+                var initVal = (preselectInvId > 0 && parseInt(r.id_invoice, 10) === preselectInvId) ? r.sisa_piutang_dec : 0;
+                html += '<tr><td class="acc-code">' + esc(r.no_invoice) + '<input type="hidden" name="alloc_id_invoice[]" value="' + r.id_invoice + '"></td><td>' + esc(r.tgl_invoice) + '</td><td>' + esc(r.tgl_jatuh_tempo || '-') + '</td><td class="acc-num">' + esc(r.currency_code) + ' ' + fmtNum(r.piutang_tagih_dec) + '</td><td class="acc-num font-weight-bold text-danger">' + esc(r.currency_code) + ' ' + fmtNum(r.sisa_piutang_dec) + '</td><td><input type="number" step="0.01" min="0" max="' + r.sisa_piutang_dec + '" class="form-control form-control-sm text-right ar-alloc-amt" name="alloc_jumlah_bayar[]" value="' + initVal + '"></td><td class="text-center"><button type="button" class="btn btn-sm btn-outline-success btn-fill-full" data-sisa="' + r.sisa_piutang_dec + '">Full</button></td></tr>';
             });
+            preselectInvId = 0;
             $('#tbodyUnpaidInv').html(html);
             recalcArPay();
         });
@@ -252,8 +280,19 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
+    $('#btnResetArForm').on('click', function() {
+        $('#formArPay')[0].reset();
+        $('#ar_tgl').val('<?= date('Y-m-d') ?>');
+        $('#ar_customer').val('').trigger('change');
+        recalcArPay();
+    });
     $('#btnFilterAr').on('click', loadArList);
     $('#btnLoadAging').on('click', loadAging);
-    loadArList();
+
+    var arParams = new URLSearchParams(window.location.search);
+    if (arParams.get('id_customer')) {
+        preselectInvId = parseInt(arParams.get('id_invoice') || '0', 10);
+        $('#ar_customer').val(arParams.get('id_customer')).trigger('change');
+    }
 });
 </script>

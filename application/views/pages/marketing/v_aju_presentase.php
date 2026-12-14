@@ -87,7 +87,7 @@
 								<span>:</span>
 								<div style="flex:1; max-width:97%;">
 									<select id="csname" class="form-control select2-calon-pelanggan" style="width:100%;" required>
-										<option value="">-- Cari &amp; Pilih Instansi / Calon Pelanggan --</option>
+										<option value="">-- Cari &amp; Pilih Instansi (Pelanggan / Calon Pelanggan) --</option>
 									</select>
 								</div>
 							</div>
@@ -252,7 +252,7 @@
 
 		// Init Select2 Calon Pelanggan
 		$('#csname').select2({
-			placeholder: '-- Cari & Pilih Instansi / Calon Pelanggan --',
+			placeholder: '-- Cari & Pilih Instansi (Pelanggan / Calon Pelanggan) --',
 			allowClear: true,
 			width: '100%',
 			ajax: {

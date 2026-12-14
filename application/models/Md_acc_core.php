@@ -153,6 +153,7 @@ class Md_acc_core extends CI_Model
                 `is_header` TINYINT(1) NOT NULL DEFAULT 0,
                 `is_system` TINYINT(1) NOT NULL DEFAULT 0,
                 `currency_code` VARCHAR(10) NOT NULL DEFAULT 'IDR',
+                `klasifikasi_pajak` ENUM('DIAKUI_PPN','DIAKUI_PAJAK','TIDAK_DIAKUI_PAJAK') NOT NULL DEFAULT 'DIAKUI_PAJAK',
                 `kode_accurate` VARCHAR(50) NULL DEFAULT NULL,
                 `catatan` TEXT NULL,
                 `is_active` TINYINT(1) NOT NULL DEFAULT 1,
@@ -166,6 +167,14 @@ class Md_acc_core extends CI_Model
                 KEY `idx_acc_coa_active` (`is_active`),
                 KEY `idx_acc_coa_accurate` (`kode_accurate`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;");
+        } else {
+            $colKlas = @$db->query("SHOW COLUMNS FROM `acc_coa` LIKE 'klasifikasi_pajak'");
+            if ($colKlas && $colKlas->num_rows() === 0) {
+                $this->_runDdl("ALTER TABLE `acc_coa` ADD COLUMN `klasifikasi_pajak` ENUM('DIAKUI_PPN','DIAKUI_PAJAK','TIDAK_DIAKUI_PAJAK') NOT NULL DEFAULT 'DIAKUI_PAJAK' AFTER `currency_code`");
+                // Sensible initial classification for existing COA accounts
+                @$db->query("UPDATE `acc_coa` SET `klasifikasi_pajak` = 'DIAKUI_PPN' WHERE `tipe_akun` = 'HPP'");
+                @$db->query("UPDATE `acc_coa` SET `klasifikasi_pajak` = 'TIDAK_DIAKUI_PAJAK' WHERE `tipe_akun` IN ('BEBAN','BEBAN_LAIN') AND (LOWER(`nama_akun`) LIKE '%denda%' OR LOWER(`nama_akun`) LIKE '%sanksi%' OR LOWER(`nama_akun`) LIKE '%sumbangan%' OR LOWER(`nama_akun`) LIKE '%entertain%' OR LOWER(`nama_akun`) LIKE '%natura%' OR LOWER(`nama_akun`) LIKE '%pribadi%')");
+            }
         }
 
         // 2. acc_mata_uang
@@ -360,12 +369,24 @@ class Md_acc_core extends CI_Model
             'coa_uang_muka_penjualan'  => "INT(11) UNSIGNED NULL DEFAULT NULL",
             'coa_uang_muka_pembelian'  => "INT(11) UNSIGNED NULL DEFAULT NULL",
             'nama_penandatangan'       => "VARCHAR(120) NULL DEFAULT 'Meilina Safitri'",
+            'nama_penandatangan_non_ppn' => "VARCHAR(120) NULL DEFAULT NULL",
+            'nama_penandatangan_en'    => "VARCHAR(120) NULL DEFAULT 'Yolanda Pratiwi'",
             'jabatan_penandatangan'    => "VARCHAR(120) NULL DEFAULT 'Finance & Accounting'",
             'ttd_image_path'           => "VARCHAR(255) NULL DEFAULT NULL",
             'cap_image_path'           => "VARCHAR(255) NULL DEFAULT NULL",
             'bank_info_idr'            => "TEXT NULL",
+            'bank_info_non_ppn'        => "TEXT NULL",
             'bank_info_en'             => "TEXT NULL",
+            'catatan_faktur_ppn'       => "TEXT NULL",
+            'catatan_faktur_non_ppn'   => "TEXT NULL",
+            'catatan_faktur_en'        => "TEXT NULL",
         ]);
+
+        // Non-destructive Cabang/Divisi column upgrades across core transaction tables
+        $this->_addColumnsIfMissing('acc_jurnal_header', ['id_divisi' => "INT(11) UNSIGNED NULL DEFAULT NULL"]);
+        $this->_addColumnsIfMissing('invoice', ['id_divisi' => "INT(11) UNSIGNED NULL DEFAULT NULL"]);
+        $this->_addColumnsIfMissing('acc_pembelian', ['id_divisi' => "INT(11) UNSIGNED NULL DEFAULT NULL"]);
+        $this->_addColumnsIfMissing('acc_kas_bank_transaksi', ['id_divisi' => "INT(11) UNSIGNED NULL DEFAULT NULL"]);
 
         // Seed initial data if empty
         $this->_seedMataUang();
@@ -1214,5 +1235,76 @@ class Md_acc_core extends CI_Model
             $payload['closed_at'] = date('Y-m-d H:i:s');
         }
         return $this->db->where('id', (int) $id)->update('acc_periode', $payload);
+    }
+
+    /* =========================================================================
+       CABANG / DIVISI (PROFIT CENTER — ACCURATE ONLINE COMPATIBLE)
+       ========================================================================= */
+
+    public function getDivisiList($activeOnly = true)
+    {
+        if (!$this->_tableExistsDirect('acc_divisi')) {
+            return [];
+        }
+        if ($activeOnly) {
+            $this->db->where('is_active', 1);
+        }
+        return $this->db->order_by('id', 'ASC')->get('acc_divisi')->result();
+    }
+
+    public function saveDivisi(array $data)
+    {
+        $id   = (int) ($data['id'] ?? 0);
+        $kode = strtoupper(trim((string) ($data['kode_divisi'] ?? '')));
+        $nama = trim((string) ($data['nama_divisi'] ?? ''));
+        if ($kode === '' || $nama === '') {
+            return ['ok' => false, 'error' => 'Kode dan Nama Cabang/Divisi wajib diisi.'];
+        }
+        $dup = $this->db->where('kode_divisi', $kode)->where('id !=', $id)->get('acc_divisi')->row();
+        if ($dup) {
+            return ['ok' => false, 'error' => 'Kode Cabang/Divisi ' . $kode . ' sudah digunakan.'];
+        }
+        $payload = [
+            'kode_divisi' => $kode,
+            'nama_divisi' => $nama,
+            'is_active'   => isset($data['is_active']) ? ((int) $data['is_active'] ? 1 : 0) : 1,
+        ];
+        if ($id > 0) {
+            $this->db->where('id', $id)->update('acc_divisi', $payload);
+            return ['ok' => true, 'id' => $id];
+        }
+        $payload['created_at'] = date('Y-m-d H:i:s');
+        $this->db->insert('acc_divisi', $payload);
+        return ['ok' => true, 'id' => (int) $this->db->insert_id()];
+    }
+
+    public function syncAccurateCabangDefaults()
+    {
+        if (!$this->_tableExistsDirect('acc_divisi')) {
+            return 0;
+        }
+        $accurateBranches = [
+            ['X-PUSAT', 'X (Kantor Pusat)'],
+            ['COPIER', 'COPIER'],
+            ['AFTER-SALES', 'After Sales Service Dept'],
+            ['N-KANTOR', 'N-PENJUALAN KANTOR'],
+            ['N-BOB', 'N-Pak Bob Ariyos'],
+            ['N-AFTSALES', 'N-After Sales Service Dept'],
+        ];
+        $added = 0;
+        $now   = date('Y-m-d H:i:s');
+        foreach ($accurateBranches as $b) {
+            $exists = $this->db->where('kode_divisi', $b[0])->get('acc_divisi')->row();
+            if (!$exists) {
+                $this->db->insert('acc_divisi', [
+                    'kode_divisi' => $b[0],
+                    'nama_divisi' => $b[1],
+                    'is_active'   => 1,
+                    'created_at'  => $now,
+                ]);
+                $added++;
+            }
+        }
+        return $added;
     }
 }

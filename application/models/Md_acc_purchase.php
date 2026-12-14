@@ -1141,6 +1141,9 @@ class Md_acc_purchase extends CI_Model
             'catatan'                => trim((string) ($h['catatan'] ?? '')) ?: null,
             'updated_at'             => $now,
         ];
+        if ($this->db->field_exists('id_divisi', 'acc_pembelian')) {
+            $hdrPayload['id_divisi'] = !empty($h['id_divisi']) ? (int) $h['id_divisi'] : null;
+        }
 
         if ($idEdit > 0) {
             $this->db->where('id', $idEdit)->update('acc_pembelian', $hdrPayload);
@@ -1403,6 +1406,7 @@ class Md_acc_purchase extends CI_Model
             'deskripsi'     => 'Faktur Pembelian ' . $bill->no_bill . ' - ' . $bill->nama_pemasok,
             'currency_code' => $bill->currency_code,
             'kurs'          => $kurs,
+            'id_divisi'     => !empty($bill->id_divisi) ? (int) $bill->id_divisi : null,
             'is_auto'       => 1,
             'created_by'    => $userId,
         ], $jLines, false);

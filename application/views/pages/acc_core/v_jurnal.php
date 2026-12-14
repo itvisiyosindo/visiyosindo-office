@@ -115,17 +115,19 @@
         <form id="formJurnal">
             <input type="hidden" name="id" id="jrn_id" value="0">
             <input type="hidden" name="save_mode" id="jrn_save_mode" value="POSTED">
-            <div class="acc-card">
-                <div class="acc-card-header">
-                    <h6 class="acc-card-title" id="jrnFormTitle"><i class="fas fa-edit text-danger"></i> Entri Jurnal Umum Baru</h6>
-                    <div class="d-flex flex-wrap gap-2">
-                        <button type="button" class="btn-acc-outline btn-sm" id="btnBackToList"><i class="fas fa-list"></i> Daftar Jurnal</button>
-                        <button type="button" class="btn-acc-outline btn-sm ml-1" id="btnSaveDraft"><i class="fas fa-save"></i> Simpan Draft</button>
-                        <button type="button" class="btn-acc-primary btn-sm ml-1" id="btnSavePost"><i class="fas fa-check"></i> Simpan & Posting</button>
-                        <button type="button" class="btn-acc-navy btn-sm ml-1" id="btnSaveNew"><i class="fas fa-plus-square"></i> Simpan & Baru</button>
+            <div class="acc-card" style="overflow:visible;">
+                <!-- Accurate Online Top Document Bar (Green List Button + Doc Tab) -->
+                <div class="aol-doc-bar">
+                    <div class="aol-doc-bar-left">
+                        <button type="button" class="aol-green-list-btn" id="btnBackToList" title="Daftar Jurnal Umum"><i class="fas fa-bars"></i></button>
+                        <div class="aol-doc-tab" id="jrnFormTitle"><i class="fas fa-book-open text-danger"></i> Data Baru</div>
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center pb-1" style="gap:6px;">
+                        <button type="button" class="btn btn-xs btn-outline-secondary" id="btnSaveDraft"><i class="fas fa-save mr-1"></i>Simpan Draft</button>
                     </div>
                 </div>
-                <div class="acc-card-body">
+                <div class="aol-form-shell">
+                <div class="aol-form-main">
                     <div class="row">
                         <div class="col-md-2 mb-3">
                             <label class="acc-form-label">Tanggal Jurnal <span class="text-danger">*</span></label>
@@ -151,7 +153,16 @@
                             <label class="acc-form-label">No. Referensi / Bukti</label>
                             <input type="text" class="form-control" name="sumber_no" id="jrn_ref" placeholder="No. Memo / BKK / BKM">
                         </div>
-                        <div class="col-md-12 mb-3">
+                        <div class="col-md-4 mb-3">
+                            <label class="acc-form-label">Cabang / Divisi (Profit Center)</label>
+                            <select class="form-control" name="id_divisi" id="jrn_divisi">
+                                <option value="">-- Semua / Kantor Pusat --</option>
+                                <?php foreach (($divisi_list ?? []) as $dv): ?>
+                                    <option value="<?= (int) $dv->id ?>"><?= htmlspecialchars($dv->kode_divisi . ' - ' . $dv->nama_divisi) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-8 mb-3">
                             <label class="acc-form-label">Keterangan / Memo Jurnal</label>
                             <input type="text" class="form-control" name="deskripsi" id="jrn_deskripsi" placeholder="Contoh: Penyesuaian biaya listrik & internet bulan berjalan">
                         </div>
@@ -203,6 +214,15 @@
                             </div>
                         </div>
                     </div>
+                </div>
+                <!-- Accurate Online Right Vertical Action Rail -->
+                <div class="aol-action-rail">
+                    <button type="button" class="aol-rail-btn aol-rail-save" id="btnSavePost" title="Simpan &amp; Posting Jurnal"><i class="fas fa-save"></i></button>
+                    <div class="aol-rail-cap">Simpan</div>
+
+                    <button type="button" class="aol-rail-btn aol-rail-new" id="btnSaveNew" title="Simpan &amp; Buat Baru"><i class="fas fa-plus"></i></button>
+                    <div class="aol-rail-cap">Simpan+</div>
+                </div>
                 </div>
             </div>
         </form>
@@ -582,10 +602,14 @@ document.addEventListener('DOMContentLoaded', function() {
         triggerVoid(activeModalJurnalId, $(this).data('no'));
     });
 
-    loadJurnalList();
     var urlParams = new URLSearchParams(window.location.search);
     if (urlParams.get('view_id')) {
+        loadJurnalList();
         openRincianModal(parseInt(urlParams.get('view_id'), 10));
+    } else if (urlParams.get('list') === '1') {
+        showList();
+    } else {
+        showForm(null);
     }
 });
 </script>

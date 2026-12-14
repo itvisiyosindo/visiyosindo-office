@@ -15,8 +15,11 @@ class Surat_new extends CI_Controller
 
   function id_navbar()
   {
-    $id_navbar = "helpdesk";
-    return $id_navbar;
+    $from = strtolower(trim((string)$this->input->get('from', TRUE)));
+    if ($from === 'accounting') {
+      return 'accounting';
+    }
+    return 'helpdesk';
   }
 
   public function index()
@@ -53,6 +56,10 @@ class Surat_new extends CI_Controller
   public function show($param = "", $param2 = "", $param3 = "")
   {
     grantAccessFor('all');
+    if ($param == 'list_app_pajak') {
+      $param = 'list';
+      $param2 = 'app_pajak';
+    }
     if ($param == 'detail') {
       if ($param2 == 'kendaraan') {
         $page_data['switch']        = $this->id_navbar();

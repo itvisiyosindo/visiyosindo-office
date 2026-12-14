@@ -51,6 +51,7 @@ class Acc_pembelian extends CI_Controller
         $page_data['po_supplier_list'] = $this->md_acc_purchase->getAvailablePoSupplierList();
         $page_data['barang_list']      = $this->md_acc_inventory->getBarangOptions();
         $page_data['gudang_list']      = $this->md_acc_inventory->getGudangOptions();
+        $page_data['divisi_list']      = $this->md_acc_core->getDivisiList(true);
         $page_data['coa_options']      = $this->md_acc_core->getCoaPostingOptions();
         $page_data['currencies']       = $this->md_acc_core->getMataUangList(true);
         $page_data['pengaturan']       = $this->md_acc_core->getPengaturan();
@@ -166,6 +167,7 @@ class Acc_pembelian extends CI_Controller
             'id_tagihan_ekspedisi'   => (int) $this->input->post('id_tagihan_ekspedisi', true),
             'id_po_supplier'         => (int) $this->input->post('id_po_supplier', true),
             'id_gudang'              => (int) $this->input->post('id_gudang', true),
+            'id_divisi'              => (int) $this->input->post('id_divisi', true),
             'jenis_faktur'           => trim((string) $this->input->post('jenis_faktur', true)) ?: 'REGULER',
             'mode_pajak'             => trim((string) $this->input->post('mode_pajak', true)) ?: ($this->input->post('is_kena_ppn', true) === '1' ? 'PPN_EXCLUDE' : 'NON_PPN'),
             'dp_potong_orig'         => (float) str_replace(',', '', (string) $this->input->post('dp_potong_orig', true)),

@@ -10,7 +10,7 @@
 <div class="row">
     <div class="col">
         <div class="">
-            <?php if (isAdmin() || isStafAdmin()) { ?>
+            <?php if (isAdmin() || isStafAdmin() || sessPenggunaId() == '754') { ?>
                 <a href="javascript:;" id="btn-show-add-form" class="btn btn-sm btn-success"><i class="icons icon-plus"></i>&nbsp;Tambah Populasi</a>
             <?php } ?>
         </div>
@@ -25,7 +25,7 @@
                             <th> Kategori</th>
                             <!--<th> Wilayah</th>-->
                             <th> Link Download</th>
-                            <?php if (isAdmin() || isStafAdmin()) { ?>
+                            <?php if (isAdmin() || isStafAdmin() || sessPenggunaId() == '754') { ?>
                                 <th> Aksi </th>
                             <?php } ?>
                         </tr>

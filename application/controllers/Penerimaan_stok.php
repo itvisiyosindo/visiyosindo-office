@@ -128,13 +128,18 @@ class Penerimaan_stok extends CI_Controller
                         ajaxReturnDie('error', 'Kolom kuantitas harus di isi');
                     }
 
-                    //insert data ke detail_barang
+                    //insert data ke detail_barang (bawa juga info fisik, manufaktur, kondisi, dan foto produk ke gudang tujuan)
                     $detail_barang = $this->md_detail_barang->getById(decrypt($this->input->post('id_detail_barang_lama')[$key]));
                     $data3['id_barang'] = $detail_barang[0]->id_barang;
                     $data3['qty'] = $this->input->post('qty')[$key];
                     $data3['current_stock'] = $this->input->post('qty')[$key];
                     $data3['no_batch'] = $detail_barang[0]->no_batch;
                     $data3['exp_date'] = $detail_barang[0]->exp_date;
+                    $data3['nie'] = $detail_barang[0]->nie ?? null;
+                    $data3['fisik'] = $detail_barang[0]->fisik ?? null;
+                    $data3['tgl_manufaktur'] = $detail_barang[0]->tgl_manufaktur ?? null;
+                    $data3['kondisi_produk'] = $detail_barang[0]->kondisi_produk ?? null;
+                    $data3['foto_produk'] = $detail_barang[0]->foto_produk ?? null;
                     $this->md_detail_barang->add($data3);
                     $id_detail_barang_baru = $this->db->insert_id();
 

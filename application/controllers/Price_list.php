@@ -180,7 +180,7 @@ class price_list extends CI_Controller
             $th[] = $link_download;
             $th[] = $row->nama;
             $th[] = $tglbuat;
-            if (isAdmin() || isStafAdmin() || sessPenggunaId() == '107') {
+            if (isAdmin() || isStafAdmin() || sessPenggunaId() == '107' || sessPenggunaId() == '754') {
                 $th[] = $li_btn;
             }
             $data[] = $th;
@@ -238,7 +238,7 @@ class price_list extends CI_Controller
             $th[] = $link_download;
             $th[] = $row->nama;
             $th[] = $tglbuat;
-            if (isAdmin() || isStafAdmin() || sessPenggunaId() == '107') {
+            if (isAdmin() || isStafAdmin() || sessPenggunaId() == '107' || sessPenggunaId() == '754') {
                 $th[] = $li_btn;
             }
             $data[] = $th;
@@ -307,7 +307,7 @@ class price_list extends CI_Controller
             $th[] = $link_download;
             $th[] = $row->nama;
             $th[] = $tglbuat;
-            if (isAdmin() || isStafAdmin() || sessPenggunaId() == '107') {
+            if (isAdmin() || isStafAdmin() || sessPenggunaId() == '107' || sessPenggunaId() == '754') {
                 $th[] = $li_btn;
             }
             $data[] = $th;

@@ -52,30 +52,32 @@ class Md_acc_reports extends CI_Model
             $dr    = (float) ($r['debit_idr'] ?? 0);
             $cr    = (float) ($r['kredit_idr'] ?? 0);
 
+            $idCoa = (int) ($r['id'] ?? ($r['id_coa'] ?? 0));
+
             if ($tipe === 'PENDAPATAN') {
                 $val = round($cr - $dr, 2);
                 if (abs($val) <= 0.009) continue;
-                $sec['pendapatan'][] = ['kode_akun' => $r['kode_akun'], 'nama_akun' => $r['nama_akun'], 'nilai' => $val];
+                $sec['pendapatan'][] = ['id_coa' => $idCoa, 'kode_akun' => $r['kode_akun'], 'nama_akun' => $r['nama_akun'], 'nilai' => $val];
                 $tot['pendapatan']   = round($tot['pendapatan'] + $val, 2);
             } elseif ($tipe === 'HPP') {
                 $val = round($dr - $cr, 2);
                 if (abs($val) <= 0.009) continue;
-                $sec['hpp'][] = ['kode_akun' => $r['kode_akun'], 'nama_akun' => $r['nama_akun'], 'nilai' => $val];
+                $sec['hpp'][] = ['id_coa' => $idCoa, 'kode_akun' => $r['kode_akun'], 'nama_akun' => $r['nama_akun'], 'nilai' => $val];
                 $tot['hpp']   = round($tot['hpp'] + $val, 2);
             } elseif ($tipe === 'BEBAN') {
                 $val = round($dr - $cr, 2);
                 if (abs($val) <= 0.009) continue;
-                $sec['beban_operasional'][] = ['kode_akun' => $r['kode_akun'], 'nama_akun' => $r['nama_akun'], 'nilai' => $val];
+                $sec['beban_operasional'][] = ['id_coa' => $idCoa, 'kode_akun' => $r['kode_akun'], 'nama_akun' => $r['nama_akun'], 'nilai' => $val];
                 $tot['beban_operasional']   = round($tot['beban_operasional'] + $val, 2);
             } elseif ($tipe === 'PENDAPATAN_LAIN') {
                 $val = round($cr - $dr, 2);
                 if (abs($val) <= 0.009) continue;
-                $sec['pendapatan_lain'][] = ['kode_akun' => $r['kode_akun'], 'nama_akun' => $r['nama_akun'], 'nilai' => $val];
+                $sec['pendapatan_lain'][] = ['id_coa' => $idCoa, 'kode_akun' => $r['kode_akun'], 'nama_akun' => $r['nama_akun'], 'nilai' => $val];
                 $tot['pendapatan_lain']   = round($tot['pendapatan_lain'] + $val, 2);
             } elseif ($tipe === 'BEBAN_LAIN') {
                 $val = round($dr - $cr, 2);
                 if (abs($val) <= 0.009) continue;
-                $sec['beban_lain'][] = ['kode_akun' => $r['kode_akun'], 'nama_akun' => $r['nama_akun'], 'nilai' => $val];
+                $sec['beban_lain'][] = ['id_coa' => $idCoa, 'kode_akun' => $r['kode_akun'], 'nama_akun' => $r['nama_akun'], 'nilai' => $val];
                 $tot['beban_lain']   = round($tot['beban_lain'] + $val, 2);
             }
         }
@@ -126,38 +128,40 @@ class Md_acc_reports extends CI_Model
             $dr   = (float) ($r['debit_idr'] ?? 0);
             $cr   = (float) ($r['kredit_idr'] ?? 0);
 
+            $idCoa = (int) ($r['id'] ?? ($r['id_coa'] ?? 0));
+
             if (in_array($tipe, $currentAssetTypes, true)) {
                 $val = round($dr - $cr, 2);
                 if (abs($val) <= 0.009) continue;
-                $sec['aset_lancar'][] = ['kode_akun' => $r['kode_akun'], 'nama_akun' => $r['nama_akun'], 'nilai' => $val];
+                $sec['aset_lancar'][] = ['id_coa' => $idCoa, 'kode_akun' => $r['kode_akun'], 'nama_akun' => $r['nama_akun'], 'nilai' => $val];
                 $tot['aset_lancar']   = round($tot['aset_lancar'] + $val, 2);
             } elseif (in_array($tipe, ['ASET_TETAP', 'AKUM_PENYUSUTAN', 'ASET_LAIN'], true)) {
                 // Contra-asset AKUM_PENYUSUTAN carries Credit balance => debit - credit is negative, reducing Net Fixed Assets
                 $val = round($dr - $cr, 2);
                 if (abs($val) <= 0.009) continue;
-                $sec['aset_tidak_lancar'][] = ['kode_akun' => $r['kode_akun'], 'nama_akun' => $r['nama_akun'], 'nilai' => $val];
+                $sec['aset_tidak_lancar'][] = ['id_coa' => $idCoa, 'kode_akun' => $r['kode_akun'], 'nama_akun' => $r['nama_akun'], 'nilai' => $val];
                 $tot['aset_tidak_lancar']   = round($tot['aset_tidak_lancar'] + $val, 2);
             } elseif (in_array($tipe, ['HUTANG_USAHA', 'LIABILITAS_LANCAR_LAIN'], true)) {
                 $val = round($cr - $dr, 2);
                 if (abs($val) <= 0.009) continue;
-                $sec['liabilitas_pendek'][] = ['kode_akun' => $r['kode_akun'], 'nama_akun' => $r['nama_akun'], 'nilai' => $val];
+                $sec['liabilitas_pendek'][] = ['id_coa' => $idCoa, 'kode_akun' => $r['kode_akun'], 'nama_akun' => $r['nama_akun'], 'nilai' => $val];
                 $tot['liabilitas_pendek']   = round($tot['liabilitas_pendek'] + $val, 2);
             } elseif ($tipe === 'LIABILITAS_JANGKA_PANJANG') {
                 $val = round($cr - $dr, 2);
                 if (abs($val) <= 0.009) continue;
-                $sec['liabilitas_panjang'][] = ['kode_akun' => $r['kode_akun'], 'nama_akun' => $r['nama_akun'], 'nilai' => $val];
+                $sec['liabilitas_panjang'][] = ['id_coa' => $idCoa, 'kode_akun' => $r['kode_akun'], 'nama_akun' => $r['nama_akun'], 'nilai' => $val];
                 $tot['liabilitas_panjang']   = round($tot['liabilitas_panjang'] + $val, 2);
             } elseif ($tipe === 'EKUITAS') {
                 $val = round($cr - $dr, 2);
                 if (abs($val) <= 0.009) continue;
-                $sec['ekuitas'][] = ['kode_akun' => $r['kode_akun'], 'nama_akun' => $r['nama_akun'], 'nilai' => $val];
+                $sec['ekuitas'][] = ['id_coa' => $idCoa, 'kode_akun' => $r['kode_akun'], 'nama_akun' => $r['nama_akun'], 'nilai' => $val];
                 $tot['ekuitas']   = round($tot['ekuitas'] + $val, 2);
             }
         }
 
         $ytdProfit = round((float) $currentYearNetProfit, 2);
         if (abs($ytdProfit) > 0.009) {
-            $sec['ekuitas'][] = ['kode_akun' => '3-9999', 'nama_akun' => 'Laba / (Rugi) Tahun Berjalan', 'nilai' => $ytdProfit];
+            $sec['ekuitas'][] = ['id_coa' => 0, 'kode_akun' => '3-9999', 'nama_akun' => 'Laba / (Rugi) Tahun Berjalan', 'nilai' => $ytdProfit];
             $tot['ekuitas']   = round($tot['ekuitas'] + $ytdProfit, 2);
         }
 
@@ -254,13 +258,19 @@ class Md_acc_reports extends CI_Model
         if ($excludeYearEndClosing) {
             $conds[] = "jh.sumber_modul != 'YEAR_END_CLOSING'";
         }
-        if ((int) $idDivisi > 0 && $this->_colExists('acc_jurnal_detail', 'id_divisi')) {
+        if (is_array($idDivisi)) {
+            $cleanIds = array_values(array_filter(array_map('intval', $idDivisi), function ($v) { return $v > 0; }));
+            if (!empty($cleanIds) && $this->_colExists('acc_jurnal_detail', 'id_divisi')) {
+                $conds[] = "jd.id_divisi IN (" . implode(',', $cleanIds) . ")";
+            }
+        } elseif ((int) $idDivisi > 0 && $this->_colExists('acc_jurnal_detail', 'id_divisi')) {
             $conds[] = "jd.id_divisi = " . (int) $idDivisi;
         }
         $whereStr = implode(' AND ', $conds);
 
         return $this->db->select("
             c.id, c.kode_akun, c.nama_akun, c.tipe_akun, c.kategori_laporan, c.saldo_normal,
+            c.parent_id, c.level_akun,
             COALESCE(SUM(CASE WHEN {$whereStr} THEN jd.debit_idr ELSE 0 END), 0) AS debit_idr,
             COALESCE(SUM(CASE WHEN {$whereStr} THEN jd.kredit_idr ELSE 0 END), 0) AS kredit_idr
         ", false)
@@ -268,16 +278,324 @@ class Md_acc_reports extends CI_Model
             ->join('acc_jurnal_detail jd', 'jd.id_coa = c.id', 'left')
             ->join('acc_jurnal_header jh', 'jh.id = jd.id_jurnal', 'left')
             ->where('c.is_header', 0)
-            ->group_by(['c.id', 'c.kode_akun', 'c.nama_akun', 'c.tipe_akun', 'c.kategori_laporan', 'c.saldo_normal'])
+            ->group_by(['c.id', 'c.kode_akun', 'c.nama_akun', 'c.tipe_akun', 'c.kategori_laporan', 'c.saldo_normal', 'c.parent_id', 'c.level_akun'])
             ->order_by('c.kode_akun', 'ASC')
             ->get()
             ->result_array();
     }
 
-    public function getLabaRugi($tglDari, $tglSampai, $idDivisi = 0)
+    public function getLabaRugi($tglDari, $tglSampai, $idDivisi = 0, array $options = [])
     {
         $rows = $this->_queryCoaSums($tglDari, $tglSampai, true, $idDivisi);
-        return array_merge(['tgl_dari' => $tglDari, 'tgl_sampai' => $tglSampai, 'id_divisi' => (int) $idDivisi], self::buildIncomeStatement($rows));
+        $includeZero = !empty($options['include_zero']);
+
+        if ($includeZero) {
+            $sec = [
+                'pendapatan'        => [],
+                'hpp'               => [],
+                'beban_operasional' => [],
+                'pendapatan_lain'   => [],
+                'beban_lain'        => [],
+            ];
+            $tot = [
+                'pendapatan'        => 0.0,
+                'hpp'               => 0.0,
+                'beban_operasional' => 0.0,
+                'pendapatan_lain'   => 0.0,
+                'beban_lain'        => 0.0,
+            ];
+            foreach ($rows as $row) {
+                $tipe  = strtoupper(trim((string) ($row['tipe_akun'] ?? '')));
+                $dr    = (float) ($row['debit_idr'] ?? 0);
+                $cr    = (float) ($row['kredit_idr'] ?? 0);
+                $idCoa = (int) ($row['id'] ?? 0);
+                if ($tipe === 'PENDAPATAN') {
+                    $val = round($cr - $dr, 2);
+                    $sec['pendapatan'][] = ['id_coa' => $idCoa, 'kode_akun' => $row['kode_akun'], 'nama_akun' => $row['nama_akun'], 'nilai' => $val];
+                    $tot['pendapatan']   = round($tot['pendapatan'] + $val, 2);
+                } elseif ($tipe === 'HPP') {
+                    $val = round($dr - $cr, 2);
+                    $sec['hpp'][] = ['id_coa' => $idCoa, 'kode_akun' => $row['kode_akun'], 'nama_akun' => $row['nama_akun'], 'nilai' => $val];
+                    $tot['hpp']   = round($tot['hpp'] + $val, 2);
+                } elseif ($tipe === 'BEBAN') {
+                    $val = round($dr - $cr, 2);
+                    $sec['beban_operasional'][] = ['id_coa' => $idCoa, 'kode_akun' => $row['kode_akun'], 'nama_akun' => $row['nama_akun'], 'nilai' => $val];
+                    $tot['beban_operasional']   = round($tot['beban_operasional'] + $val, 2);
+                } elseif ($tipe === 'PENDAPATAN_LAIN') {
+                    $val = round($cr - $dr, 2);
+                    $sec['pendapatan_lain'][] = ['id_coa' => $idCoa, 'kode_akun' => $row['kode_akun'], 'nama_akun' => $row['nama_akun'], 'nilai' => $val];
+                    $tot['pendapatan_lain']   = round($tot['pendapatan_lain'] + $val, 2);
+                } elseif ($tipe === 'BEBAN_LAIN') {
+                    $val = round($dr - $cr, 2);
+                    $sec['beban_lain'][] = ['id_coa' => $idCoa, 'kode_akun' => $row['kode_akun'], 'nama_akun' => $row['nama_akun'], 'nilai' => $val];
+                    $tot['beban_lain']   = round($tot['beban_lain'] + $val, 2);
+                }
+            }
+            $labaKotor       = round($tot['pendapatan'] - $tot['hpp'], 2);
+            $grossMarginPct  = $tot['pendapatan'] > 0 ? round(($labaKotor / $tot['pendapatan']) * 100, 2) : 0.0;
+            $labaOperasional = round($labaKotor - $tot['beban_operasional'], 2);
+            $labaBersih      = round($labaOperasional + $tot['pendapatan_lain'] - $tot['beban_lain'], 2);
+            $built = [
+                'sections'          => $sec,
+                'total_pendapatan'  => $tot['pendapatan'],
+                'total_hpp'         => $tot['hpp'],
+                'laba_kotor'        => $labaKotor,
+                'gross_margin_pct'  => $grossMarginPct,
+                'total_beban_ops'   => $tot['beban_operasional'],
+                'laba_operasional'  => $labaOperasional,
+                'total_pend_lain'   => $tot['pendapatan_lain'],
+                'total_beban_lain'  => $tot['beban_lain'],
+                'laba_bersih'       => $labaBersih,
+            ];
+        } else {
+            $built = self::buildIncomeStatement($rows);
+        }
+
+        $divisiLabel = '[Semua Cabang]';
+        if (is_array($idDivisi)) {
+            $cleanIds = array_values(array_filter(array_map('intval', $idDivisi), function ($v) { return $v > 0; }));
+            if (!empty($cleanIds) && $this->_tableExists('acc_divisi')) {
+                $dRows = $this->db->where_in('id', $cleanIds)->get('acc_divisi')->result();
+                $names = [];
+                foreach ($dRows as $dr) {
+                    $names[] = $dr->kode_divisi . ' (' . $dr->nama_divisi . ')';
+                }
+                if (!empty($names)) {
+                    $divisiLabel = implode(', ', $names);
+                }
+            }
+        } elseif ((int) $idDivisi > 0 && $this->_tableExists('acc_divisi')) {
+            $dr = $this->db->where('id', (int) $idDivisi)->get('acc_divisi')->row();
+            if ($dr) {
+                $divisiLabel = $dr->kode_divisi . ' (' . $dr->nama_divisi . ')';
+            }
+        }
+
+        return array_merge([
+            'tgl_dari'    => $tglDari,
+            'tgl_sampai'  => $tglSampai,
+            'id_divisi'   => is_array($idDivisi) ? $idDivisi : (int) $idDivisi,
+            'cabang_label'=> $divisiLabel,
+            'options'     => [
+                'only_total'          => !empty($options['only_total']),
+                'show_parent'         => !isset($options['show_parent']) || !empty($options['show_parent']),
+                'show_child'          => !isset($options['show_child']) || !empty($options['show_child']),
+                'include_zero'        => $includeZero,
+                'show_parent_balance' => !isset($options['show_parent_balance']) || !empty($options['show_parent_balance']),
+            ],
+        ], $built);
+    }
+
+    /**
+     * Grafik Penjualan Bulanan (Accurate Online style).
+     * Mengelompokkan total penjualan (Pendapatan Usaha / tipe PENDAPATAN) per bulan pada rentang tanggal.
+     */
+    public function getGrafikPenjualanBulanan($tglDari, $tglSampai, $divisiIds = [])
+    {
+        $dari   = $tglDari ?: date('Y-01-01');
+        $sampai = $tglSampai ?: date('Y-m-d');
+        if ($dari > $sampai) {
+            $tmp = $dari; $dari = $sampai; $sampai = $tmp;
+        }
+
+        $bulanIndo = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agu', 9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des'];
+        $buckets = [];
+        $cur = new DateTime(date('Y-m-01', strtotime($dari)));
+        $end = new DateTime(date('Y-m-01', strtotime($sampai)));
+        $guard = 0;
+        while ($cur <= $end && $guard < 60) {
+            $ym = $cur->format('Y-m');
+            $m  = (int) $cur->format('n');
+            $y  = (int) $cur->format('Y');
+            $buckets[$ym] = [
+                'ym'    => $ym,
+                'label' => $bulanIndo[$m] . ' ' . $y,
+                'nilai' => 0.0,
+            ];
+            $cur->modify('+1 month');
+            $guard++;
+        }
+
+        $cleanIds = is_array($divisiIds)
+            ? array_values(array_filter(array_map('intval', $divisiIds), function ($v) { return $v > 0; }))
+            : ((int) $divisiIds > 0 ? [(int) $divisiIds] : []);
+
+        if ($this->_tableExists('acc_coa') && $this->_tableExists('acc_jurnal_header') && $this->_tableExists('acc_jurnal_detail')) {
+            $divCond = (!empty($cleanIds) && $this->_colExists('acc_jurnal_detail', 'id_divisi'))
+                ? " AND jd.id_divisi IN (" . implode(',', $cleanIds) . ")"
+                : "";
+            $sql = "SELECT DATE_FORMAT(jh.tgl_jurnal, '%Y-%m') AS ym,
+                           COALESCE(SUM(jd.kredit_idr - jd.debit_idr), 0) AS total_penjualan
+                    FROM acc_jurnal_detail jd
+                    INNER JOIN acc_jurnal_header jh ON jh.id = jd.id_jurnal
+                    INNER JOIN acc_coa c ON c.id = jd.id_coa
+                    WHERE jh.status = 'POSTED'
+                      AND jh.sumber_modul != 'YEAR_END_CLOSING'
+                      AND c.tipe_akun = 'PENDAPATAN'
+                      AND jh.tgl_jurnal >= ?
+                      AND jh.tgl_jurnal <= ?
+                      {$divCond}
+                    GROUP BY DATE_FORMAT(jh.tgl_jurnal, '%Y-%m')
+                    ORDER BY ym ASC";
+            $rows = $this->db->query($sql, [$dari, $sampai])->result();
+            foreach ($rows as $r) {
+                if (isset($buckets[$r->ym])) {
+                    $buckets[$r->ym]['nilai'] = round((float) $r->total_penjualan, 2);
+                }
+            }
+        }
+
+        $cabangLabel = '[Semua Cabang]';
+        if (!empty($cleanIds) && $this->_tableExists('acc_divisi')) {
+            $dRows = $this->db->where_in('id', $cleanIds)->get('acc_divisi')->result();
+            $names = [];
+            foreach ($dRows as $dr) {
+                $names[] = $dr->kode_divisi . ' (' . $dr->nama_divisi . ')';
+            }
+            if (!empty($names)) {
+                $cabangLabel = implode(', ', $names);
+            }
+        }
+
+        $items = array_values($buckets);
+        $grandTotal = 0.0;
+        $maxVal = 0.0;
+        foreach ($items as $it) {
+            $grandTotal += $it['nilai'];
+            if ($it['nilai'] > $maxVal) $maxVal = $it['nilai'];
+        }
+
+        return [
+            'tgl_dari'     => $dari,
+            'tgl_sampai'   => $sampai,
+            'cabang_label' => $cabangLabel,
+            'items'        => $items,
+            'grand_total'  => round($grandTotal, 2),
+            'max_val'      => round($maxVal, 2),
+        ];
+    }
+
+    /**
+     * Laporan Nilai Persediaan (Accurate Online style):
+     * Nama Barang | Kode Barang | Saldo Awal (Qty, Nilai) | Masuk (Qty, Nilai) | Keluar (Qty, Nilai) | Saldo Akhir (Qty, Nilai)
+     */
+    public function getNilaiPersediaan($tglDari, $tglSampai, array $filters = [])
+    {
+        $dari        = $tglDari ?: date('Y-m-01');
+        $sampai      = $tglSampai ?: date('Y-m-d');
+        $idKategori  = (int) ($filters['id_kategori'] ?? 0);
+        $includeZero = !empty($filters['include_zero']);
+        $keyword     = trim((string) ($filters['keyword'] ?? ''));
+        $page        = max(1, (int) ($filters['page'] ?? 1));
+        $perPage     = max(10, min(200, (int) ($filters['per_page'] ?? 50)));
+
+        $where = ["b.status = 1"];
+        $binds = [$dari, $dari, $dari, $sampai, $dari, $sampai, $dari, $sampai, $dari, $sampai];
+
+        if ($idKategori > 0) {
+            $where[] = "b.id_kategori = " . $idKategori;
+        }
+        if ($keyword !== '') {
+            $kw = $this->db->escape_like_str($keyword);
+            $where[] = "(b.nama_barang LIKE '%{$kw}%' OR b.kode_barang LIKE '%{$kw}%')";
+        }
+
+        $whereSql = implode(' AND ', $where);
+        $havingSql = $includeZero
+            ? ""
+            : "HAVING (ABS(qty_awal) > 0.0001 OR ABS(nilai_awal) > 0.01 OR ABS(qty_masuk) > 0.0001 OR ABS(nilai_masuk) > 0.01 OR ABS(qty_keluar) > 0.0001 OR ABS(nilai_keluar) > 0.01)";
+
+        $baseSql = "
+            SELECT
+                b.id_barang,
+                b.nama_barang,
+                b.kode_barang,
+                COALESCE(kb.nama_kategori, '-') AS nama_kategori,
+                COALESCE(SUM(CASE WHEN ks.tgl_transaksi < ? THEN (ks.qty_masuk - ks.qty_keluar) ELSE 0 END), 0) AS qty_awal,
+                COALESCE(SUM(CASE WHEN ks.tgl_transaksi < ? THEN (CASE WHEN ks.qty_masuk > 0 OR ks.jenis_mutasi IN ('IN','ADJ_IN','OPENING','RETUR_IN','LANDED_COST') THEN ks.nilai_mutasi_idr ELSE -ABS(ks.nilai_mutasi_idr) END) ELSE 0 END), 0) AS nilai_awal,
+                COALESCE(SUM(CASE WHEN ks.tgl_transaksi >= ? AND ks.tgl_transaksi <= ? THEN ks.qty_masuk ELSE 0 END), 0) AS qty_masuk,
+                COALESCE(SUM(CASE WHEN ks.tgl_transaksi >= ? AND ks.tgl_transaksi <= ? AND (ks.qty_masuk > 0 OR ks.jenis_mutasi IN ('IN','ADJ_IN','OPENING','RETUR_IN','LANDED_COST')) THEN ABS(ks.nilai_mutasi_idr) ELSE 0 END), 0) AS nilai_masuk,
+                COALESCE(SUM(CASE WHEN ks.tgl_transaksi >= ? AND ks.tgl_transaksi <= ? THEN ks.qty_keluar ELSE 0 END), 0) AS qty_keluar,
+                COALESCE(SUM(CASE WHEN ks.tgl_transaksi >= ? AND ks.tgl_transaksi <= ? AND (ks.qty_keluar > 0 OR ks.jenis_mutasi IN ('OUT','ADJ_OUT','RETUR_OUT')) THEN ABS(ks.nilai_mutasi_idr) ELSE 0 END), 0) AS nilai_keluar
+            FROM barang b
+            LEFT JOIN kategori_barang kb ON kb.id_kategori = b.id_kategori
+            LEFT JOIN acc_kartu_stok ks ON ks.id_barang = b.id_barang
+            WHERE {$whereSql}
+            GROUP BY b.id_barang, b.nama_barang, b.kode_barang, kb.nama_kategori
+            {$havingSql}
+            ORDER BY b.nama_barang ASC
+        ";
+
+        $allRows = $this->db->query($baseSql, $binds)->result_array();
+
+        $totals = [
+            'qty_awal' => 0.0, 'nilai_awal' => 0.0,
+            'qty_masuk' => 0.0, 'nilai_masuk' => 0.0,
+            'qty_keluar' => 0.0, 'nilai_keluar' => 0.0,
+            'qty_akhir' => 0.0, 'nilai_akhir' => 0.0,
+        ];
+
+        $processed = [];
+        foreach ($allRows as $r) {
+            $qa = round((float) $r['qty_awal'], 4);
+            $na = round((float) $r['nilai_awal'], 2);
+            $qm = round((float) $r['qty_masuk'], 4);
+            $nm = round((float) $r['nilai_masuk'], 2);
+            $qk = round((float) $r['qty_keluar'], 4);
+            $nk = round((float) $r['nilai_keluar'], 2);
+            $qx = round($qa + $qm - $qk, 4);
+            $nx = round($na + $nm - $nk, 2);
+
+            $totals['qty_awal']     += $qa;
+            $totals['nilai_awal']   += $na;
+            $totals['qty_masuk']    += $qm;
+            $totals['nilai_masuk']  += $nm;
+            $totals['qty_keluar']   += $qk;
+            $totals['nilai_keluar'] += $nk;
+            $totals['qty_akhir']    += $qx;
+            $totals['nilai_akhir']  += $nx;
+
+            $processed[] = [
+                'id_barang'     => (int) $r['id_barang'],
+                'nama_barang'   => $r['nama_barang'],
+                'kode_barang'   => $r['kode_barang'] ?: '-',
+                'nama_kategori' => $r['nama_kategori'],
+                'qty_awal'      => $qa,
+                'nilai_awal'    => $na,
+                'qty_masuk'     => $qm,
+                'nilai_masuk'   => $nm,
+                'qty_keluar'    => $qk,
+                'nilai_keluar'  => $nk,
+                'qty_akhir'     => $qx,
+                'nilai_akhir'   => $nx,
+            ];
+        }
+
+        $totalRows  = count($processed);
+        $totalPages = max(1, (int) ceil($totalRows / $perPage));
+        if ($page > $totalPages) $page = $totalPages;
+        $offset     = ($page - 1) * $perPage;
+        $pagedRows  = !empty($filters['all_rows']) ? $processed : array_slice($processed, $offset, $perPage);
+
+        $katLabel = '[Semua Kategori]';
+        if ($idKategori > 0 && $this->_tableExists('kategori_barang')) {
+            $kr = $this->db->where('id_kategori', $idKategori)->get('kategori_barang')->row();
+            if ($kr) $katLabel = $kr->nama_kategori;
+        }
+
+        return [
+            'tgl_dari'       => $dari,
+            'tgl_sampai'     => $sampai,
+            'kategori_label' => $katLabel,
+            'rows'           => $pagedRows,
+            'totals'         => $totals,
+            'pagination'     => [
+                'page'        => $page,
+                'per_page'    => $perPage,
+                'total_rows'  => $totalRows,
+                'total_pages' => $totalPages,
+            ],
+        ];
     }
 
     public function getLabaRugiBulanan($tahun)
@@ -332,14 +650,116 @@ class Md_acc_reports extends CI_Model
     public function getNeraca($asOfDate)
     {
         $neracaRows = $this->_queryCoaSums(null, $asOfDate, false);
-        // Compute unclosed YTD net profit (or all unclosed historical net profit if prior years weren't closed)
-        $unclosedProfitRows = $this->_queryCoaSums(null, $asOfDate, false);
-        $lr = self::buildIncomeStatement($unclosedProfitRows);
+        // Reuse single query result to compute unclosed YTD/historical net profit
+        $lr = self::buildIncomeStatement($neracaRows);
 
         return array_merge(
             ['as_of' => $asOfDate, 'laba_tahun_berjalan' => $lr['laba_bersih']],
             self::buildBalanceSheet($neracaRows, $lr['laba_bersih'])
         );
+    }
+
+    /**
+     * Neraca (Induk Skontro) — Accurate Online Horizontal Balance Sheet
+     */
+    public function getNeracaSkontro($asOfDate, array $options = [])
+    {
+        $asOf        = $asOfDate ?: date('Y-m-d');
+        $rows        = $this->_queryCoaSums(null, $asOf, false);
+        $lr          = self::buildIncomeStatement($rows);
+        $includeZero = !empty($options['include_zero']);
+
+        $groups = [
+            'kas_bank'               => [],
+            'piutang'                => [],
+            'persediaan'             => [],
+            'aset_lancar_lain'       => [],
+            'aset_tetap'             => [],
+            'akum_penyusutan'        => [],
+            'aset_lainnya'           => [],
+            'utang_usaha'            => [],
+            'liabilitas_pendek_lain' => [],
+            'liabilitas_panjang'     => [],
+            'ekuitas'                => [],
+        ];
+        $totals = array_fill_keys(array_keys($groups), 0.0);
+
+        $assetMap = [
+            'KAS_BANK'         => 'kas_bank',
+            'PIUTANG_USAHA'    => 'piutang',
+            'PIUTANG_LAIN'     => 'piutang',
+            'PERSEDIAAN'       => 'persediaan',
+            'ASET_LANCAR_LAIN' => 'aset_lancar_lain',
+            'ASET_TETAP'       => 'aset_tetap',
+            'AKUM_PENYUSUTAN'  => 'akum_penyusutan',
+            'ASET_LAIN'        => 'aset_lainnya',
+        ];
+        $liabEqMap = [
+            'HUTANG_USAHA'              => 'utang_usaha',
+            'LIABILITAS_LANCAR_LAIN'    => 'liabilitas_pendek_lain',
+            'LIABILITAS_JANGKA_PANJANG' => 'liabilitas_panjang',
+            'EKUITAS'                   => 'ekuitas',
+        ];
+
+        foreach ($rows as $r) {
+            $tipe  = strtoupper(trim((string) ($r['tipe_akun'] ?? '')));
+            $dr    = (float) ($r['debit_idr'] ?? 0);
+            $cr    = (float) ($r['kredit_idr'] ?? 0);
+            $idCoa = (int) ($r['id'] ?? 0);
+
+            if (isset($assetMap[$tipe])) {
+                $val = round($dr - $cr, 2);
+                if (!$includeZero && abs($val) <= 0.009) continue;
+                $k = $assetMap[$tipe];
+                $groups[$k][] = ['id_coa' => $idCoa, 'kode_akun' => $r['kode_akun'], 'nama_akun' => $r['nama_akun'], 'nilai' => $val];
+                $totals[$k]   = round($totals[$k] + $val, 2);
+            } elseif (isset($liabEqMap[$tipe])) {
+                $val = round($cr - $dr, 2);
+                if (!$includeZero && abs($val) <= 0.009) continue;
+                $k = $liabEqMap[$tipe];
+                $groups[$k][] = ['id_coa' => $idCoa, 'kode_akun' => $r['kode_akun'], 'nama_akun' => $r['nama_akun'], 'nilai' => $val];
+                $totals[$k]   = round($totals[$k] + $val, 2);
+            }
+        }
+
+        $ytdProfit = round((float) $lr['laba_bersih'], 2);
+        if ($includeZero || abs($ytdProfit) > 0.009) {
+            $groups['ekuitas'][] = ['id_coa' => 0, 'kode_akun' => '3-9999', 'nama_akun' => 'Laba Tahun Ini', 'nilai' => $ytdProfit];
+            $totals['ekuitas']   = round($totals['ekuitas'] + $ytdProfit, 2);
+        }
+
+        $totAsetLancar      = round($totals['kas_bank'] + $totals['piutang'] + $totals['persediaan'] + $totals['aset_lancar_lain'], 2);
+        $totAsetTidakLancar = round($totals['aset_tetap'] + $totals['akum_penyusutan'], 2);
+        $totAset            = round($totAsetLancar + $totAsetTidakLancar + $totals['aset_lainnya'], 2);
+
+        $totLiabPendek      = round($totals['utang_usaha'] + $totals['liabilitas_pendek_lain'], 2);
+        $totLiabilitas      = round($totLiabPendek + $totals['liabilitas_panjang'], 2);
+        $totLiabEkuitas     = round($totLiabilitas + $totals['ekuitas'], 2);
+        $selisih            = round($totAset - $totLiabEkuitas, 2);
+
+        return [
+            'as_of'                   => $asOf,
+            'groups'                  => $groups,
+            'totals'                  => $totals,
+            'total_aset_lancar'       => $totAsetLancar,
+            'total_aset_tidak_lancar' => $totAsetTidakLancar,
+            'total_aset_lainnya'      => $totals['aset_lainnya'],
+            'total_aset'              => $totAset,
+            'total_liabilitas_pendek' => $totLiabPendek,
+            'total_liabilitas_panjang'=> $totals['liabilitas_panjang'],
+            'total_liabilitas'        => $totLiabilitas,
+            'total_ekuitas'           => $totals['ekuitas'],
+            'total_liabilitas_ekuitas'=> $totLiabEkuitas,
+            'selisih'                 => $selisih,
+            'is_balanced'             => abs($selisih) <= 0.01,
+            'options'                 => [
+                'only_total'          => !empty($options['only_total']),
+                'show_parent'         => !isset($options['show_parent']) || !empty($options['show_parent']),
+                'show_child'          => !isset($options['show_child']) || !empty($options['show_child']),
+                'include_zero'        => $includeZero,
+                'show_parent_balance' => !isset($options['show_parent_balance']) || !empty($options['show_parent_balance']),
+            ],
+        ];
     }
 
     public function getArusKas($tglDari, $tglSampai)
@@ -585,5 +1005,985 @@ class Md_acc_reports extends CI_Model
             'laba_bersih_ytd_idr' => $lr['laba_bersih'],
             'metode_hpp'          => $setting ? $setting->metode_hpp : 'AVERAGE',
         ];
+    }
+
+    /* =========================================================================
+       COMPARATIVE REPORTS (YoY / PREV PERIOD) — PURE BUILDER + QUERIES
+       ========================================================================= */
+
+    /**
+     * Merge two period reports (Laba Rugi or Neraca) into a comparative structure
+     * with variance (Rp) and growth (%) per account & per summary total.
+     */
+    public static function buildComparativeReport(array $curr, array $prev, array $sectionKeys, array $summaryKeys)
+    {
+        $calcPct = function ($c, $p) {
+            $diff = round($c - $p, 2);
+            if (abs($p) > 0.009) {
+                return round(($diff / abs($p)) * 100, 2);
+            }
+            return abs($c) > 0.009 ? ($c > 0 ? 100.0 : -100.0) : 0.0;
+        };
+
+        $sections = [];
+        foreach ($sectionKeys as $sk) {
+            $map = [];
+            foreach (($curr['sections'][$sk] ?? []) as $it) {
+                $k = (string) $it['kode_akun'];
+                $map[$k] = [
+                    'id_coa'     => (int) ($it['id_coa'] ?? 0),
+                    'kode_akun'  => $k,
+                    'nama_akun'  => $it['nama_akun'],
+                    'nilai'      => round((float) $it['nilai'], 2),
+                    'nilai_prev' => 0.0,
+                ];
+            }
+            foreach (($prev['sections'][$sk] ?? []) as $it) {
+                $k = (string) $it['kode_akun'];
+                if (!isset($map[$k])) {
+                    $map[$k] = [
+                        'id_coa'     => (int) ($it['id_coa'] ?? 0),
+                        'kode_akun'  => $k,
+                        'nama_akun'  => $it['nama_akun'],
+                        'nilai'      => 0.0,
+                        'nilai_prev' => round((float) $it['nilai'], 2),
+                    ];
+                } else {
+                    $map[$k]['nilai_prev'] = round((float) $it['nilai'], 2);
+                    if ($map[$k]['id_coa'] <= 0 && !empty($it['id_coa'])) {
+                        $map[$k]['id_coa'] = (int) $it['id_coa'];
+                    }
+                }
+            }
+            ksort($map);
+            $rows = [];
+            foreach ($map as $row) {
+                $row['selisih'] = round($row['nilai'] - $row['nilai_prev'], 2);
+                $row['pct']     = $calcPct($row['nilai'], $row['nilai_prev']);
+                $rows[]         = $row;
+            }
+            $sections[$sk] = $rows;
+        }
+
+        $summary = [];
+        foreach ($summaryKeys as $key) {
+            $c = round((float) ($curr[$key] ?? 0), 2);
+            $p = round((float) ($prev[$key] ?? 0), 2);
+            $summary[$key] = [
+                'curr'    => $c,
+                'prev'    => $p,
+                'selisih' => round($c - $p, 2),
+                'pct'     => $calcPct($c, $p),
+            ];
+        }
+
+        return [
+            'is_comparative' => true,
+            'sections'       => $sections,
+            'summary'        => $summary,
+        ];
+    }
+
+    public function getLabaRugiComparative($tglDari, $tglSampai, $compareMode = 'YOY', $idDivisi = 0)
+    {
+        $mode = strtoupper(trim((string) $compareMode));
+        $curr = $this->getLabaRugi($tglDari, $tglSampai, $idDivisi);
+        if ($mode === '' || $mode === 'NONE') {
+            $curr['is_comparative'] = false;
+            return $curr;
+        }
+
+        if ($mode === 'PREV_PERIOD') {
+            $d1   = new DateTime($tglDari);
+            $d2   = new DateTime($tglSampai);
+            $days = max(1, (int) $d1->diff($d2)->days + 1);
+            $prevSampai = (clone $d1)->modify('-1 day')->format('Y-m-d');
+            $prevDari   = (clone $d1)->modify("-{$days} days")->format('Y-m-d');
+            $cmpLabel   = "Periode Sebelumnya ({$prevDari} s/d {$prevSampai})";
+        } else {
+            $prevDari   = date('Y-m-d', strtotime($tglDari . ' -1 year'));
+            $prevSampai = date('Y-m-d', strtotime($tglSampai . ' -1 year'));
+            $cmpLabel   = "Tahun Lalu / YoY ({$prevDari} s/d {$prevSampai})";
+        }
+
+        $prev = $this->getLabaRugi($prevDari, $prevSampai, $idDivisi);
+        $cmp  = self::buildComparativeReport(
+            $curr,
+            $prev,
+            ['pendapatan', 'hpp', 'beban_operasional', 'pendapatan_lain', 'beban_lain'],
+            ['total_pendapatan', 'total_hpp', 'laba_kotor', 'total_beban_ops', 'laba_operasional', 'total_pend_lain', 'total_beban_lain', 'laba_bersih']
+        );
+
+        return array_merge($curr, $cmp, [
+            'compare_mode'  => $mode,
+            'compare_label' => $cmpLabel,
+            'prev_dari'     => $prevDari,
+            'prev_sampai'   => $prevSampai,
+        ]);
+    }
+
+    public function getNeracaComparative($asOfDate, $compareMode = 'YOY')
+    {
+        $mode = strtoupper(trim((string) $compareMode));
+        $curr = $this->getNeraca($asOfDate);
+        if ($mode === '' || $mode === 'NONE') {
+            $curr['is_comparative'] = false;
+            return $curr;
+        }
+
+        if ($mode === 'PREV_PERIOD' || $mode === 'PREV_MONTH') {
+            $prevAsOf = date('Y-m-t', strtotime(date('Y-m-01', strtotime($asOfDate)) . ' -1 month'));
+            $cmpLabel = "Akhir Bulan Lalu ({$prevAsOf})";
+        } else {
+            $prevAsOf = date('Y-m-d', strtotime($asOfDate . ' -1 year'));
+            $cmpLabel = "Tahun Lalu / YoY ({$prevAsOf})";
+        }
+
+        $prev = $this->getNeraca($prevAsOf);
+        $cmp  = self::buildComparativeReport(
+            $curr,
+            $prev,
+            ['aset_lancar', 'aset_tidak_lancar', 'liabilitas_pendek', 'liabilitas_panjang', 'ekuitas'],
+            ['total_aset_lancar', 'total_aset_tidak_lancar', 'total_aset', 'total_liabilitas_pendek', 'total_liabilitas_panjang', 'total_liabilitas', 'total_ekuitas', 'total_liabilitas_ekuitas']
+        );
+
+        return array_merge($curr, $cmp, [
+            'compare_mode'  => $mode,
+            'compare_label' => $cmpLabel,
+            'prev_as_of'    => $prevAsOf,
+        ]);
+    }
+
+    /* =========================================================================
+       FINANCIAL RATIOS & HEALTH SCORE (PURE BUILDER + QUERY)
+       ========================================================================= */
+
+    /**
+     * Build executive financial ratios & health score (0-100) from Laba Rugi, Neraca & sub-balances.
+     */
+    public static function buildFinancialRatios(array $lr, array $neraca, array $extra = [])
+    {
+        $pendapatan  = (float) ($lr['total_pendapatan'] ?? 0);
+        $hpp         = (float) ($lr['total_hpp'] ?? 0);
+        $labaKotor   = (float) ($lr['laba_kotor'] ?? 0);
+        $labaOps     = (float) ($lr['laba_operasional'] ?? 0);
+        $labaBersih  = (float) ($lr['laba_bersih'] ?? 0);
+
+        $asetLancar  = (float) ($neraca['total_aset_lancar'] ?? 0);
+        $totalAset   = (float) ($neraca['total_aset'] ?? 0);
+        $liabPendek  = (float) ($neraca['total_liabilitas_pendek'] ?? 0);
+        $totalLiab   = (float) ($neraca['total_liabilitas'] ?? 0);
+        $totalEkuit  = (float) ($neraca['total_ekuitas'] ?? 0);
+
+        $kasBank     = (float) ($extra['kas_bank'] ?? 0);
+        $piutang     = (float) ($extra['piutang'] ?? 0);
+        $persediaan  = (float) ($extra['persediaan'] ?? 0);
+        $hutang      = (float) ($extra['hutang'] ?? 0);
+        $periodDays  = max(1, (int) ($extra['period_days'] ?? 365));
+
+        $ratios = [];
+        $scoreSum = 0;
+        $scoreCnt = 0;
+
+        $addRatio = function ($key, $kategori, $nama, $nilai, $format, $rumus, $status, $ket) use (&$ratios, &$scoreSum, &$scoreCnt) {
+            $ratios[] = [
+                'key'        => $key,
+                'kategori'   => $kategori,
+                'nama'       => $nama,
+                'nilai'      => $nilai === null ? null : round((float) $nilai, 2),
+                'format'     => $format,
+                'rumus'      => $rumus,
+                'status'     => $status,
+                'keterangan' => $ket,
+            ];
+            if ($status !== 'NA') {
+                $scoreCnt++;
+                $scoreSum += ($status === 'SEHAT' ? 100 : ($status === 'WASPADA' ? 60 : 20));
+            }
+        };
+
+        // 1. Likuiditas
+        if ($liabPendek > 0.01) {
+            $cr = $asetLancar / $liabPendek;
+            $addRatio('current_ratio', 'Likuiditas', 'Current Ratio (Rasio Lancar)', $cr, 'x', 'Aset Lancar / Liabilitas Jangka Pendek',
+                $cr >= 1.5 ? 'SEHAT' : ($cr >= 1.0 ? 'WASPADA' : 'KRITIS'), 'Ideal >= 1.50x untuk menutup kewajiban jangka pendek');
+
+            $qr = ($asetLancar - $persediaan) / $liabPendek;
+            $addRatio('quick_ratio', 'Likuiditas', 'Quick Ratio (Acid-Test)', $qr, 'x', '(Aset Lancar - Persediaan) / Liabilitas Pendek',
+                $qr >= 1.0 ? 'SEHAT' : ($qr >= 0.7 ? 'WASPADA' : 'KRITIS'), 'Ideal >= 1.00x tanpa bergantung penjualan stok');
+
+            $cashR = $kasBank / $liabPendek;
+            $addRatio('cash_ratio', 'Likuiditas', 'Cash Ratio', $cashR, 'x', 'Kas & Bank / Liabilitas Jangka Pendek',
+                $cashR >= 0.3 ? 'SEHAT' : ($cashR >= 0.15 ? 'WASPADA' : 'KRITIS'), 'Ketersediaan kas langsung dibanding hutang lancar');
+        } else {
+            $addRatio('current_ratio', 'Likuiditas', 'Current Ratio (Rasio Lancar)', null, 'x', 'Aset Lancar / Liabilitas Jangka Pendek', 'NA', 'Belum ada liabilitas jangka pendek');
+            $addRatio('quick_ratio', 'Likuiditas', 'Quick Ratio (Acid-Test)', null, 'x', '(Aset Lancar - Persediaan) / Liabilitas Pendek', 'NA', 'Belum ada liabilitas jangka pendek');
+            $addRatio('cash_ratio', 'Likuiditas', 'Cash Ratio', null, 'x', 'Kas & Bank / Liabilitas Jangka Pendek', 'NA', 'Belum ada liabilitas jangka pendek');
+        }
+
+        // 2. Profitabilitas
+        if ($pendapatan > 0.01) {
+            $gpm = ($labaKotor / $pendapatan) * 100;
+            $addRatio('gross_margin', 'Profitabilitas', 'Gross Profit Margin', $gpm, '%', 'Laba Kotor / Pendapatan × 100%',
+                $gpm >= 25 ? 'SEHAT' : ($gpm >= 15 ? 'WASPADA' : 'KRITIS'), 'Margin kotor setelah HPP alkes/barang');
+
+            $opm = ($labaOps / $pendapatan) * 100;
+            $addRatio('operating_margin', 'Profitabilitas', 'Operating Margin (EBIT)', $opm, '%', 'Laba Operasional / Pendapatan × 100%',
+                $opm >= 12 ? 'SEHAT' : ($opm >= 5 ? 'WASPADA' : 'KRITIS'), 'Efisiensi profit dari operasi inti');
+
+            $npm = ($labaBersih / $pendapatan) * 100;
+            $addRatio('net_margin', 'Profitabilitas', 'Net Profit Margin', $npm, '%', 'Laba Bersih / Pendapatan × 100%',
+                $npm >= 10 ? 'SEHAT' : ($npm >= 3 ? 'WASPADA' : 'KRITIS'), 'Persentase laba bersih akhir');
+        } else {
+            $addRatio('gross_margin', 'Profitabilitas', 'Gross Profit Margin', null, '%', 'Laba Kotor / Pendapatan × 100%', 'NA', 'Belum ada pendapatan pada periode ini');
+            $addRatio('operating_margin', 'Profitabilitas', 'Operating Margin (EBIT)', null, '%', 'Laba Operasional / Pendapatan × 100%', 'NA', 'Belum ada pendapatan pada periode ini');
+            $addRatio('net_margin', 'Profitabilitas', 'Net Profit Margin', null, '%', 'Laba Bersih / Pendapatan × 100%', 'NA', 'Belum ada pendapatan pada periode ini');
+        }
+
+        if ($totalAset > 0.01) {
+            $roa = ($labaBersih / $totalAset) * 100;
+            $addRatio('roa', 'Profitabilitas', 'Return on Assets (ROA)', $roa, '%', 'Laba Bersih / Total Aset × 100%',
+                $roa >= 5 ? 'SEHAT' : ($roa >= 1 ? 'WASPADA' : 'KRITIS'), 'Efektivitas aset menghasilkan laba');
+        } else {
+            $addRatio('roa', 'Profitabilitas', 'Return on Assets (ROA)', null, '%', 'Laba Bersih / Total Aset × 100%', 'NA', 'Total aset belum tercatat');
+        }
+
+        // 3. Solvabilitas
+        if ($totalEkuit > 0.01) {
+            $der = $totalLiab / $totalEkuit;
+            $addRatio('der', 'Solvabilitas', 'Debt-to-Equity Ratio (DER)', $der, 'x', 'Total Liabilitas / Total Ekuitas',
+                $der <= 1.5 ? 'SEHAT' : ($der <= 2.5 ? 'WASPADA' : 'KRITIS'), 'Ideal <= 1.50x agar struktur modal aman');
+        } else {
+            $addRatio('der', 'Solvabilitas', 'Debt-to-Equity Ratio (DER)', null, 'x', 'Total Liabilitas / Total Ekuitas',
+                $totalLiab > 0 ? 'KRITIS' : 'NA', $totalLiab > 0 ? 'Ekuitas nol/negatif dengan kewajiban aktif' : 'Belum ada data ekuitas');
+        }
+
+        if ($totalAset > 0.01) {
+            $dar = ($totalLiab / $totalAset) * 100;
+            $addRatio('dar', 'Solvabilitas', 'Debt-to-Asset Ratio', $dar, '%', 'Total Liabilitas / Total Aset × 100%',
+                $dar <= 55 ? 'SEHAT' : ($dar <= 75 ? 'WASPADA' : 'KRITIS'), 'Porsi aset yang dibiayai utang (ideal <= 55%)');
+        } else {
+            $addRatio('dar', 'Solvabilitas', 'Debt-to-Asset Ratio', null, '%', 'Total Liabilitas / Total Aset × 100%', 'NA', 'Total aset belum tercatat');
+        }
+
+        // 4. Efisiensi & Modal Kerja
+        $nwc = $asetLancar - $liabPendek;
+        $addRatio('nwc', 'Modal Kerja', 'Net Working Capital', $nwc, 'rp', 'Aset Lancar - Liabilitas Jangka Pendek',
+            $nwc > 0 ? 'SEHAT' : ($nwc == 0 ? 'NA' : 'KRITIS'), 'Bantalan modal kerja operasional');
+
+        if ($pendapatan > 0.01) {
+            $dso = ($piutang / $pendapatan) * $periodDays;
+            $addRatio('dso', 'Modal Kerja', 'DSO (Umur Piutang Rata-rata)', $dso, 'hari', '(Piutang Usaha / Pendapatan) × Hari Periode',
+                $dso <= 45 ? 'SEHAT' : ($dso <= 75 ? 'WASPADA' : 'KRITIS'), 'Estimasi hari penagihan piutang dari customer');
+        } else {
+            $addRatio('dso', 'Modal Kerja', 'DSO (Umur Piutang Rata-rata)', null, 'hari', '(Piutang Usaha / Pendapatan) × Hari Periode', 'NA', 'Belum ada pendapatan pada periode ini');
+        }
+
+        if ($hpp > 0.01) {
+            $dpo = ($hutang / $hpp) * $periodDays;
+            $addRatio('dpo', 'Modal Kerja', 'DPO (Umur Hutang Rata-rata)', $dpo, 'hari', '(Hutang Usaha / HPP) × Hari Periode',
+                $dpo <= 60 ? 'SEHAT' : ($dpo <= 90 ? 'WASPADA' : 'KRITIS'), 'Estimasi hari pembayaran hutang ke pemasok');
+        } else {
+            $addRatio('dpo', 'Modal Kerja', 'DPO (Umur Hutang Rata-rata)', null, 'hari', '(Hutang Usaha / HPP) × Hari Periode', 'NA', 'Belum ada HPP pada periode ini');
+        }
+
+        $healthScore = $scoreCnt > 0 ? (int) round($scoreSum / $scoreCnt) : 0;
+        $grade = $scoreCnt === 0 ? '-' : ($healthScore >= 85 ? 'A' : ($healthScore >= 70 ? 'B' : ($healthScore >= 50 ? 'C' : 'D')));
+
+        return [
+            'health_score' => $healthScore,
+            'grade'        => $grade,
+            'evaluated'    => $scoreCnt,
+            'ratios'       => $ratios,
+            'snapshot'     => [
+                'kas_bank'   => round($kasBank, 2),
+                'piutang'    => round($piutang, 2),
+                'persediaan' => round($persediaan, 2),
+                'hutang'     => round($hutang, 2),
+                'laba_bersih'=> round($labaBersih, 2),
+                'total_aset' => round($totalAset, 2),
+            ],
+        ];
+    }
+
+    public function getFinancialRatios($tglDari, $tglSampai, $idDivisi = 0)
+    {
+        $lr         = $this->getLabaRugi($tglDari, $tglSampai, $idDivisi);
+        $neracaRows = $this->_queryCoaSums(null, $tglSampai, false);
+        $unclosedLr = self::buildIncomeStatement($neracaRows);
+        $neraca     = self::buildBalanceSheet($neracaRows, $unclosedLr['laba_bersih']);
+
+        $kasBank = 0.0;
+        $piutang = 0.0;
+        $persed  = 0.0;
+        $hutang  = 0.0;
+        foreach ($neracaRows as $r) {
+            $t  = strtoupper(trim((string) ($r['tipe_akun'] ?? '')));
+            $dr = (float) ($r['debit_idr'] ?? 0);
+            $cr = (float) ($r['kredit_idr'] ?? 0);
+            if ($t === 'KAS_BANK') $kasBank += ($dr - $cr);
+            elseif ($t === 'PIUTANG_USAHA') $piutang += ($dr - $cr);
+            elseif ($t === 'PERSEDIAAN') $persed += ($dr - $cr);
+            elseif ($t === 'HUTANG_USAHA') $hutang += ($cr - $dr);
+        }
+
+        $d1   = new DateTime($tglDari);
+        $d2   = new DateTime($tglSampai);
+        $days = max(1, (int) $d1->diff($d2)->days + 1);
+
+        $res = self::buildFinancialRatios($lr, $neraca, [
+            'kas_bank'    => $kasBank,
+            'piutang'     => $piutang,
+            'persediaan'  => $persed,
+            'hutang'      => $hutang,
+            'period_days' => $days,
+        ]);
+        $res['tgl_dari']   = $tglDari;
+        $res['tgl_sampai'] = $tglSampai;
+        return $res;
+    }
+
+    /* =========================================================================
+       PRE-CLOSING HEALTH CHECK & AUTOMATED AUDIT ANOMALY DETECTOR
+       ========================================================================= */
+
+    public function getPreClosingHealthCheck($asOfDate = null)
+    {
+        $asOf   = $asOfDate ? date('Y-m-d', strtotime($asOfDate)) : date('Y-m-d');
+        $checks = [];
+
+        $addCheck = function ($kode, $kategori, $judul, $severity, $count, $nilaiIdr, $pesan, $actionLabel, $actionUrl) use (&$checks) {
+            $checks[] = [
+                'kode'         => $kode,
+                'kategori'     => $kategori,
+                'judul'        => $judul,
+                'severity'     => $severity, // OK, INFO, WARNING, CRITICAL
+                'count'        => (int) $count,
+                'nilai_idr'    => round((float) $nilaiIdr, 2),
+                'pesan'        => $pesan,
+                'action_label' => $actionLabel,
+                'action_url'   => $actionUrl,
+            ];
+        };
+
+        // 1. Keseimbangan Neraca
+        $neraca = $this->getNeraca($asOf);
+        if ($neraca['is_balanced']) {
+            $addCheck('BS_BALANCE', 'Integritas GL', 'Keseimbangan Neraca (Balance Check)', 'OK', 0, 0,
+                'Total Aset sama persis dengan Total Liabilitas + Ekuitas per ' . $asOf . '.', 'Lihat Neraca', 'acc_laporan');
+        } else {
+            $addCheck('BS_BALANCE', 'Integritas GL', 'Keseimbangan Neraca (Balance Check)', 'CRITICAL', 1, abs($neraca['selisih']),
+                'Neraca selisih Rp ' . number_format(abs($neraca['selisih']), 2, ',', '.') . '. Periksa saldo awal atau jurnal unbalance.', 'Cek Neraca Saldo', 'acc_buku_besar?tab=tb');
+        }
+
+        // 2. Jurnal Posted Tidak Balance
+        if ($this->_tableExists('acc_jurnal_header')) {
+            $unbal = $this->db->select('COUNT(id) AS cnt, COALESCE(SUM(ABS(total_debit_idr - total_kredit_idr)), 0) AS diff', false)
+                ->where('status', 'POSTED')
+                ->where('tgl_jurnal <=', $asOf)
+                ->where('ABS(total_debit_idr - total_kredit_idr) >', 0.01)
+                ->get('acc_jurnal_header')->row();
+            $uCnt = (int) ($unbal->cnt ?? 0);
+            if ($uCnt > 0) {
+                $addCheck('GL_UNBALANCED', 'Integritas GL', 'Jurnal Posted Tidak Balance', 'CRITICAL', $uCnt, (float) ($unbal->diff ?? 0),
+                    "Ditemukan {$uCnt} jurnal berstatus POSTED dengan Debit != Kredit.", 'Periksa Jurnal', 'acc_jurnal');
+            } else {
+                $addCheck('GL_UNBALANCED', 'Integritas GL', 'Jurnal Posted Tidak Balance', 'OK', 0, 0,
+                    'Seluruh jurnal POSTED memiliki total Debit = Kredit.', 'Jurnal Umum', 'acc_jurnal');
+            }
+
+            // 3. Jurnal DRAFT belum diposting
+            $draft = $this->db->select('COUNT(id) AS cnt, COALESCE(SUM(total_debit_idr), 0) AS tot', false)
+                ->where('status', 'DRAFT')
+                ->where('tgl_jurnal <=', $asOf)
+                ->get('acc_jurnal_header')->row();
+            $dCnt = (int) ($draft->cnt ?? 0);
+            $addCheck('GL_DRAFT', 'Integritas GL', 'Jurnal DRAFT Belum Diposting', $dCnt > 0 ? 'WARNING' : 'OK', $dCnt, (float) ($draft->tot ?? 0),
+                $dCnt > 0 ? "Ada {$dCnt} jurnal masih DRAFT hingga {$asOf}. Posting atau hapus sebelum tutup buku." : 'Tidak ada jurnal DRAFT yang menggantung.',
+                'Buka Jurnal', 'acc_jurnal');
+        }
+
+        // 4. Saldo Akun Kas & Bank Negatif
+        if ($this->_tableExists('acc_coa') && $this->_tableExists('acc_jurnal_detail') && $this->_tableExists('acc_jurnal_header')) {
+            $negKas = $this->db->query(
+                "SELECT c.kode_akun, c.nama_akun, COALESCE(SUM(jd.debit_idr - jd.kredit_idr), 0) AS bal
+                 FROM acc_coa c
+                 INNER JOIN acc_jurnal_detail jd ON jd.id_coa = c.id
+                 INNER JOIN acc_jurnal_header jh ON jh.id = jd.id_jurnal
+                 WHERE c.tipe_akun = 'KAS_BANK' AND c.is_header = 0 AND jh.status = 'POSTED' AND jh.tgl_jurnal <= ?
+                 GROUP BY c.id, c.kode_akun, c.nama_akun
+                 HAVING bal < -0.01",
+                [$asOf]
+            )->result();
+            $nkCnt = count($negKas);
+            $nkSum = 0.0;
+            $nkNames = [];
+            foreach ($negKas as $nk) {
+                $nkSum += abs((float) $nk->bal);
+                $nkNames[] = $nk->kode_akun . ' ' . $nk->nama_akun;
+            }
+            $addCheck('CASH_NEG', 'Kas & Bank', 'Saldo Akun Kas / Bank Minus', $nkCnt > 0 ? 'CRITICAL' : 'OK', $nkCnt, $nkSum,
+                $nkCnt > 0 ? "{$nkCnt} akun Kas/Bank bersaldo negatif (" . implode(', ', array_slice($nkNames, 0, 3)) . "). Cek urutan tanggal/input." : 'Semua rekening Kas & Bank bersaldo normal (>= 0).',
+                'Cek Kas & Bank', 'acc_kas_bank');
+        }
+
+        // 5. Mutasi Rekening Koran Belum Direkonsiliasi
+        if ($this->_tableExists('acc_rekonsiliasi_mutasi')) {
+            $unm = $this->db->select('COUNT(id) AS cnt, COALESCE(SUM(debit_bank + kredit_bank), 0) AS tot', false)
+                ->where('status_cocok', 'UNMATCHED')
+                ->where('tgl_mutasi <=', $asOf)
+                ->get('acc_rekonsiliasi_mutasi')->row();
+            $umCnt = (int) ($unm->cnt ?? 0);
+            $addCheck('BANK_RECON', 'Kas & Bank', 'Mutasi Rekening Koran Belum Rekonsiliasi', $umCnt > 0 ? 'WARNING' : 'OK', $umCnt, (float) ($unm->tot ?? 0),
+                $umCnt > 0 ? "{$umCnt} baris mutasi bank masih UNMATCHED." : 'Seluruh mutasi rekening koran sudah cocok (MATCHED).',
+                'Rekonsiliasi Bank', 'acc_kas_bank?tab=rekonsiliasi');
+        }
+
+        // 6. Piutang Usaha (AR) Jatuh Tempo
+        if ($this->_tableExists('invoice') && $this->_colExists('invoice', 'sisa_piutang_dec') && $this->_colExists('invoice', 'status_posting') && $this->_colExists('invoice', 'tgl_jatuh_tempo')) {
+            $ar = $this->db->select('COUNT(id_invoice) AS cnt, COALESCE(SUM(sisa_piutang_dec * COALESCE(NULLIF(kurs,0),1)), 0) AS tot', false)
+                ->where('status', 1)->where('status_posting', 'POSTED')->where('sisa_piutang_dec >', 0.01)
+                ->where('tgl_jatuh_tempo <', $asOf)
+                ->get('invoice')->row();
+            $arCnt = (int) ($ar->cnt ?? 0);
+            $addCheck('AR_OVERDUE', 'Piutang & Hutang', 'Piutang Usaha (AR) Melewati Jatuh Tempo', $arCnt > 0 ? 'WARNING' : 'OK', $arCnt, (float) ($ar->tot ?? 0),
+                $arCnt > 0 ? "{$arCnt} invoice penjualan sudah lewat jatuh tempo (overdue). Segera tindak lanjuti penagihan." : 'Tidak ada piutang usaha yang melewati jatuh tempo.',
+                'Aging Piutang', 'acc_piutang');
+        }
+
+        // 7. Hutang Usaha (AP) Jatuh Tempo
+        if ($this->_tableExists('acc_pembelian')) {
+            $ap = $this->db->select('COUNT(id) AS cnt, COALESCE(SUM(sisa_hutang_orig * COALESCE(NULLIF(kurs,0),1)), 0) AS tot', false)
+                ->where('status_posting', 'POSTED')->where('sisa_hutang_orig >', 0.01)
+                ->where('tgl_jatuh_tempo <', $asOf)
+                ->get('acc_pembelian')->row();
+            $apCnt = (int) ($ap->cnt ?? 0);
+            $addCheck('AP_OVERDUE', 'Piutang & Hutang', 'Hutang Pemasok (AP) Melewati Jatuh Tempo', $apCnt > 0 ? 'WARNING' : 'OK', $apCnt, (float) ($ap->tot ?? 0),
+                $apCnt > 0 ? "{$apCnt} tagihan pemasok telah lewat jatuh tempo." : 'Tidak ada hutang pemasok yang melewati jatuh tempo.',
+                'Pembayaran AP', 'acc_hutang');
+        }
+
+        // 8. Invoice PPN Posted Belum Terbit Faktur Pajak Keluaran (Coretax)
+        if ($this->_tableExists('invoice') && $this->_tableExists('acc_faktur_pajak') && $this->_colExists('invoice', 'status_posting') && $this->_colExists('invoice', 'ppn_nominal')) {
+            $fpRow = $this->db->query(
+                "SELECT COUNT(i.id_invoice) AS cnt, COALESCE(SUM(i.ppn_nominal), 0) AS tot
+                 FROM invoice i
+                 LEFT JOIN acc_faktur_pajak fp ON fp.arah = 'KELUARAN' AND fp.sumber_modul = 'INVOICE' AND fp.sumber_id = i.id_invoice
+                 WHERE i.status = 1 AND i.status_posting = 'POSTED' AND i.ppn_nominal > 0.01
+                   AND i.tgl_invoice <= ? AND fp.id IS NULL",
+                [$asOf]
+            )->row();
+            $fpCnt = (int) ($fpRow->cnt ?? 0);
+            $addCheck('TAX_UNISSUED', 'Pajak (Coretax)', 'Invoice PPN Belum Dibuat Faktur Pajak', $fpCnt > 0 ? 'INFO' : 'OK', $fpCnt, (float) ($fpRow->tot ?? 0),
+                $fpCnt > 0 ? "{$fpCnt} invoice ber-PPN belum masuk antrean Faktur Pajak Keluaran Coretax." : 'Semua invoice PPN sudah memiliki catatan Faktur Pajak Keluaran.',
+                'Faktur Pajak', 'acc_pajak_keluaran');
+        }
+
+        // 9. Periode Akuntansi Lampau Masih OPEN
+        if ($this->_tableExists('acc_periode')) {
+            $firstOfMonth = date('Y-m-01', strtotime($asOf));
+            $openPer = $this->db->where('status', 'OPEN')->where('tgl_selesai <', $firstOfMonth)->count_all_results('acc_periode');
+            $addCheck('PERIOD_OPEN', 'Tutup Buku', 'Periode Bulan Lampau Masih OPEN', $openPer > 0 ? 'INFO' : 'OK', $openPer, 0,
+                $openPer > 0 ? "{$openPer} periode bulan sebelumnya masih berstatus OPEN. Pertimbangkan untuk mengunci periode agar data historis tidak berubah." : 'Seluruh periode bulan lampau sudah ditutup/dikunci.',
+                'Kelola Periode', 'acc_periode');
+        }
+
+        $counts = ['OK' => 0, 'INFO' => 0, 'WARNING' => 0, 'CRITICAL' => 0];
+        $deduct = 0;
+        foreach ($checks as $c) {
+            $counts[$c['severity']]++;
+            if ($c['severity'] === 'CRITICAL') $deduct += 30;
+            elseif ($c['severity'] === 'WARNING') $deduct += 10;
+            elseif ($c['severity'] === 'INFO') $deduct += 3;
+        }
+        $readiness = max(0, 100 - $deduct);
+
+        return [
+            'as_of'           => $asOf,
+            'readiness_score' => $readiness,
+            'ready_to_close'  => $counts['CRITICAL'] === 0,
+            'counts'          => $counts,
+            'checks'          => $checks,
+        ];
+    }
+
+    /* =========================================================================
+       REAL OMSET, REAL PPN & COST FISKAL (DIAKUI PPN vs TIDAK DIAKUI PAJAK)
+       ========================================================================= */
+
+    /**
+     * Pure builder for Director's Real Omset, Real PPN & Cost Tax-Recognition Report.
+     */
+    public static function buildRealOmsetPpnCostReport(array $sales, array $purchases, array $costCoaRows, $omsetGlIdr = 0.0)
+    {
+        $omsetPpn       = round((float) ($sales['omset_ppn_idr'] ?? 0), 2);
+        $omsetNonPpn    = round((float) ($sales['omset_non_ppn_idr'] ?? 0), 2);
+        $realOmsetInv   = round($omsetPpn + $omsetNonPpn, 2);
+        $omsetGl        = round((float) $omsetGlIdr, 2);
+        // Use GL revenue when > 0 for commercial P&L consistency, falling back to invoice sum
+        $realOmsetTotal = $omsetGl > 0.01 ? $omsetGl : $realOmsetInv;
+
+        $ppnKeluaran    = round((float) ($sales['ppn_keluaran_idr'] ?? 0), 2);
+        $ppnMasukan     = round((float) ($purchases['ppn_masukan_idr'] ?? 0), 2);
+        $ppnNet         = round($ppnKeluaran - $ppnMasukan, 2);
+
+        $beliPpn        = round((float) ($purchases['beli_ppn_idr'] ?? 0), 2);
+        $beliNonPpn     = round((float) ($purchases['beli_non_ppn_idr'] ?? 0), 2);
+
+        $costBuckets = [
+            'DIAKUI_PPN'         => [],
+            'DIAKUI_PAJAK'       => [],
+            'TIDAK_DIAKUI_PAJAK' => [],
+        ];
+        $costTotals = [
+            'DIAKUI_PPN'         => 0.0,
+            'DIAKUI_PAJAK'       => 0.0,
+            'TIDAK_DIAKUI_PAJAK' => 0.0,
+        ];
+
+        foreach ($costCoaRows as $r) {
+            $row  = (array) $r;
+            $tipe = strtoupper(trim((string) ($row['tipe_akun'] ?? '')));
+            if (!in_array($tipe, ['HPP', 'BEBAN', 'BEBAN_LAIN'], true)) {
+                continue;
+            }
+            $val = round((float) ($row['debit_idr'] ?? 0) - (float) ($row['kredit_idr'] ?? 0), 2);
+            if (abs($val) <= 0.009) {
+                continue;
+            }
+            $klas = strtoupper(trim((string) ($row['klasifikasi_pajak'] ?? 'DIAKUI_PAJAK')));
+            if (!isset($costBuckets[$klas])) {
+                $klas = 'DIAKUI_PAJAK';
+            }
+            $costBuckets[$klas][] = [
+                'id_coa'            => (int) ($row['id'] ?? ($row['id_coa'] ?? 0)),
+                'kode_akun'         => (string) ($row['kode_akun'] ?? ''),
+                'nama_akun'         => (string) ($row['nama_akun'] ?? ''),
+                'tipe_akun'         => $tipe,
+                'klasifikasi_pajak' => $klas,
+                'nilai'             => $val,
+            ];
+            $costTotals[$klas] = round($costTotals[$klas] + $val, 2);
+        }
+
+        $totalRealCost   = round($costTotals['DIAKUI_PPN'] + $costTotals['DIAKUI_PAJAK'] + $costTotals['TIDAK_DIAKUI_PAJAK'], 2);
+        $totalCostFiskal = round($costTotals['DIAKUI_PPN'] + $costTotals['DIAKUI_PAJAK'], 2);
+        $costNonFiskal   = $costTotals['TIDAK_DIAKUI_PAJAK'];
+
+        $labaKomersial   = round($realOmsetTotal - $totalRealCost, 2);
+        $labaFiskal      = round($realOmsetTotal - $totalCostFiskal, 2); // = labaKomersial + costNonFiskal
+
+        return [
+            'omset' => [
+                'omset_ppn_idr'      => $omsetPpn,
+                'omset_non_ppn_idr'  => $omsetNonPpn,
+                'omset_invoice_idr'  => $realOmsetInv,
+                'omset_gl_idr'       => $omsetGl,
+                'real_omset_idr'     => $realOmsetTotal,
+                'cnt_inv_ppn'        => (int) ($sales['cnt_inv_ppn'] ?? 0),
+                'cnt_inv_non_ppn'    => (int) ($sales['cnt_inv_non_ppn'] ?? 0),
+            ],
+            'ppn' => [
+                'ppn_keluaran_idr'   => $ppnKeluaran,
+                'ppn_masukan_idr'    => $ppnMasukan,
+                'ppn_net_idr'        => $ppnNet,
+                'status_ppn'         => $ppnNet > 0.01 ? 'KURANG_BAYAR' : ($ppnNet < -0.01 ? 'LEBIH_BAYAR' : 'NIHIL'),
+            ],
+            'pembelian' => [
+                'beli_ppn_idr'       => $beliPpn,
+                'beli_non_ppn_idr'   => $beliNonPpn,
+                'total_beli_idr'     => round($beliPpn + $beliNonPpn, 2),
+                'cnt_beli_ppn'       => (int) ($purchases['cnt_beli_ppn'] ?? 0),
+                'cnt_beli_non_ppn'   => (int) ($purchases['cnt_beli_non_ppn'] ?? 0),
+            ],
+            'cost' => [
+                'diakui_ppn_idr'         => $costTotals['DIAKUI_PPN'],
+                'diakui_pajak_idr'       => $costTotals['DIAKUI_PAJAK'],
+                'total_cost_fiskal_idr'  => $totalCostFiskal,
+                'tidak_diakui_pajak_idr' => $costNonFiskal,
+                'total_real_cost_idr'    => $totalRealCost,
+                'sections'               => $costBuckets,
+            ],
+            'rekonsiliasi' => [
+                'laba_komersial_idr'         => $labaKomersial,
+                'koreksi_fiskal_positif_idr' => $costNonFiskal,
+                'laba_fiskal_idr'            => $labaFiskal,
+            ],
+        ];
+    }
+
+    public function getRealOmsetPpnCost($tglDari, $tglSampai, $idDivisi = 0)
+    {
+        // 1. Sales: Real Omset PPN vs Non-PPN & Real PPN Keluaran from posted invoices
+        $sales = ['omset_ppn_idr' => 0.0, 'omset_non_ppn_idr' => 0.0, 'ppn_keluaran_idr' => 0.0, 'cnt_inv_ppn' => 0, 'cnt_inv_non_ppn' => 0];
+        if (
+            $this->_tableExists('invoice')
+            && $this->_colExists('invoice', 'status_posting')
+            && $this->_colExists('invoice', 'dpp_dec')
+            && $this->_colExists('invoice', 'ppn_dec')
+        ) {
+            $hasMode = $this->_colExists('invoice', 'mode_pajak');
+            $hasKurs = $this->_colExists('invoice', 'kurs');
+            $kursExp = $hasKurs ? 'COALESCE(NULLIF(kurs, 0), 1)' : '1';
+            $isPpnCond = $hasMode ? "(mode_pajak != 'NON_PPN' OR ppn_dec > 0.009)" : "(ppn_dec > 0.009)";
+            $r = $this->db->select("
+                COALESCE(SUM(CASE WHEN {$isPpnCond} THEN dpp_dec * {$kursExp} ELSE 0 END), 0) AS omset_ppn_idr,
+                COALESCE(SUM(CASE WHEN NOT {$isPpnCond} THEN dpp_dec * {$kursExp} ELSE 0 END), 0) AS omset_non_ppn_idr,
+                COALESCE(SUM(ppn_dec * {$kursExp}), 0) AS ppn_keluaran_idr,
+                SUM(CASE WHEN {$isPpnCond} THEN 1 ELSE 0 END) AS cnt_inv_ppn,
+                SUM(CASE WHEN NOT {$isPpnCond} THEN 1 ELSE 0 END) AS cnt_inv_non_ppn
+            ", false)
+                ->from('invoice')
+                ->where('status', 1)
+                ->where('status_posting', 'POSTED')
+                ->where('tgl_invoice >=', $tglDari)
+                ->where('tgl_invoice <=', $tglSampai)
+                ->get()->row_array();
+            if ($r) {
+                $sales = $r;
+            }
+        }
+
+        // 2. Purchases: Cost Pembelian PPN vs Non-PPN & Real PPN Masukan
+        $purchases = ['beli_ppn_idr' => 0.0, 'beli_non_ppn_idr' => 0.0, 'ppn_masukan_idr' => 0.0, 'cnt_beli_ppn' => 0, 'cnt_beli_non_ppn' => 0];
+        if ($this->_tableExists('acc_pembelian')) {
+            $r = $this->db->select("
+                COALESCE(SUM(CASE WHEN (is_kena_ppn = 1 OR ppn_idr > 0.009) THEN dpp_idr ELSE 0 END), 0) AS beli_ppn_idr,
+                COALESCE(SUM(CASE WHEN NOT (is_kena_ppn = 1 OR ppn_idr > 0.009) THEN dpp_idr ELSE 0 END), 0) AS beli_non_ppn_idr,
+                COALESCE(SUM(ppn_idr), 0) AS ppn_masukan_idr,
+                SUM(CASE WHEN (is_kena_ppn = 1 OR ppn_idr > 0.009) THEN 1 ELSE 0 END) AS cnt_beli_ppn,
+                SUM(CASE WHEN NOT (is_kena_ppn = 1 OR ppn_idr > 0.009) THEN 1 ELSE 0 END) AS cnt_beli_non_ppn
+            ", false)
+                ->from('acc_pembelian')
+                ->where('status_posting', 'POSTED')
+                ->where('tgl_bill >=', $tglDari)
+                ->where('tgl_bill <=', $tglSampai)
+                ->get()->row_array();
+            if ($r) {
+                $purchases = $r;
+            }
+        }
+
+        // 3. GL Revenue & Cost COA Breakdown with klasifikasi_pajak
+        $costRows = [];
+        $omsetGl  = 0.0;
+        if ($this->_tableExists('acc_coa') && $this->_tableExists('acc_jurnal_header') && $this->_tableExists('acc_jurnal_detail')) {
+            $hasKlas = $this->_colExists('acc_coa', 'klasifikasi_pajak');
+            $klasSel = $hasKlas ? "COALESCE(c.klasifikasi_pajak, 'DIAKUI_PAJAK') AS klasifikasi_pajak" : "'DIAKUI_PAJAK' AS klasifikasi_pajak";
+            $conds   = [
+                "jh.status = 'POSTED'",
+                "jh.sumber_modul != 'YEAR_END_CLOSING'",
+                "jh.tgl_jurnal >= " . $this->db->escape($tglDari),
+                "jh.tgl_jurnal <= " . $this->db->escape($tglSampai),
+            ];
+            if ((int) $idDivisi > 0 && $this->_colExists('acc_jurnal_detail', 'id_divisi')) {
+                $conds[] = "jd.id_divisi = " . (int) $idDivisi;
+            }
+            $whereStr = implode(' AND ', $conds);
+
+            $glRows = $this->db->select("
+                c.id, c.kode_akun, c.nama_akun, c.tipe_akun, {$klasSel},
+                COALESCE(SUM(CASE WHEN {$whereStr} THEN jd.debit_idr ELSE 0 END), 0) AS debit_idr,
+                COALESCE(SUM(CASE WHEN {$whereStr} THEN jd.kredit_idr ELSE 0 END), 0) AS kredit_idr
+            ", false)
+                ->from('acc_coa c')
+                ->join('acc_jurnal_detail jd', 'jd.id_coa = c.id', 'left')
+                ->join('acc_jurnal_header jh', 'jh.id = jd.id_jurnal', 'left')
+                ->where('c.is_header', 0)
+                ->where_in('c.tipe_akun', ['PENDAPATAN', 'HPP', 'BEBAN', 'BEBAN_LAIN'])
+                ->group_by($hasKlas ? ['c.id', 'c.kode_akun', 'c.nama_akun', 'c.tipe_akun', 'c.klasifikasi_pajak'] : ['c.id', 'c.kode_akun', 'c.nama_akun', 'c.tipe_akun'])
+                ->order_by('c.kode_akun', 'ASC')
+                ->get()->result_array();
+
+            foreach ($glRows as $gr) {
+                if ($gr['tipe_akun'] === 'PENDAPATAN') {
+                    $omsetGl = round($omsetGl + ((float) $gr['kredit_idr'] - (float) $gr['debit_idr']), 2);
+                } else {
+                    $costRows[] = $gr;
+                }
+            }
+        }
+
+        $res = self::buildRealOmsetPpnCostReport($sales, $purchases, $costRows, $omsetGl);
+        $res['tgl_dari']   = $tglDari;
+        $res['tgl_sampai'] = $tglSampai;
+        $res['id_divisi']  = (int) $idDivisi;
+        return $res;
+    }
+
+    /* =========================================================================
+       FASE 4: 7 LAPORAN INTI ACCURATE ONLINE (REAL SQL-BACKED)
+       ========================================================================= */
+
+    /**
+     * 1. Laba/Rugi per Cabang / Divisi (Pivot Comparison across all active divisions)
+     */
+    public function getLabaRugiPerCabang($tglDari, $tglSampai)
+    {
+        $divisis = $this->db->where('is_active', 1)->order_by('id', 'ASC')->get('acc_divisi')->result();
+        $cols    = [];
+        foreach ($divisis as $dv) {
+            $cols[] = ['id' => (int) $dv->id, 'kode' => $dv->kode_divisi, 'nama' => $dv->nama_divisi];
+        }
+        $cols[] = ['id' => 0, 'kode' => 'UMUM', 'nama' => 'Tanpa Cabang / Umum'];
+
+        $sql = "
+            SELECT COALESCE(jd.id_divisi, 0) AS id_divisi,
+                   c.tipe_akun,
+                   COALESCE(SUM(jd.debit_idr), 0) AS dr,
+                   COALESCE(SUM(jd.kredit_idr), 0) AS cr
+            FROM acc_jurnal_detail jd
+            INNER JOIN acc_jurnal_header jh ON jh.id = jd.id_jurnal
+            INNER JOIN acc_coa c ON c.id = jd.id_coa
+            WHERE jh.status = 'POSTED'
+              AND jh.sumber_modul != 'YEAR_END_CLOSING'
+              AND jh.tgl_jurnal >= ? AND jh.tgl_jurnal <= ?
+              AND c.kategori_laporan = 'LABA_RUGI'
+            GROUP BY COALESCE(jd.id_divisi, 0), c.tipe_akun
+        ";
+        $raw = $this->db->query($sql, [$tglDari, $tglSampai])->result();
+
+        $matrix = [];
+        foreach ($cols as $col) {
+            $matrix[$col['id']] = ['pendapatan' => 0.0, 'hpp' => 0.0, 'laba_kotor' => 0.0, 'beban' => 0.0, 'pend_lain' => 0.0, 'beban_lain' => 0.0, 'laba_bersih' => 0.0];
+        }
+        foreach ($raw as $r) {
+            $did = (int) $r->id_divisi;
+            if (!isset($matrix[$did])) {
+                $did = 0;
+            }
+            $dr = (float) $r->dr;
+            $cr = (float) $r->cr;
+            switch ($r->tipe_akun) {
+                case 'PENDAPATAN':       $matrix[$did]['pendapatan'] += ($cr - $dr); break;
+                case 'HPP':              $matrix[$did]['hpp']        += ($dr - $cr); break;
+                case 'BEBAN':            $matrix[$did]['beban']      += ($dr - $cr); break;
+                case 'PENDAPATAN_LAIN':  $matrix[$did]['pend_lain']  += ($cr - $dr); break;
+                case 'BEBAN_LAIN':       $matrix[$did]['beban_lain'] += ($dr - $cr); break;
+            }
+        }
+
+        $totals = ['pendapatan' => 0.0, 'hpp' => 0.0, 'laba_kotor' => 0.0, 'beban' => 0.0, 'pend_lain' => 0.0, 'beban_lain' => 0.0, 'laba_bersih' => 0.0];
+        foreach ($matrix as $did => &$m) {
+            $m['laba_kotor']  = round($m['pendapatan'] - $m['hpp'], 2);
+            $m['laba_bersih'] = round($m['laba_kotor'] - $m['beban'] + $m['pend_lain'] - $m['beban_lain'], 2);
+            foreach ($totals as $k => $v) {
+                $m[$k]      = round($m[$k], 2);
+                $totals[$k] = round($totals[$k] + $m[$k], 2);
+            }
+        }
+        unset($m);
+
+        return [
+            'tgl_dari'   => $tglDari,
+            'tgl_sampai' => $tglSampai,
+            'columns'    => $cols,
+            'matrix'     => $matrix,
+            'totals'     => $totals,
+        ];
+    }
+
+    /**
+     * 2. Neraca Percobaan (Trial Balance: Saldo Awal, Mutasi, Saldo Akhir D/K)
+     */
+    public function getNeracaPercobaan($tglDari, $tglSampai, $includeZero = false)
+    {
+        $sql = "
+            SELECT c.id, c.kode_akun, c.nama_akun, c.tipe_akun, c.saldo_normal,
+                   COALESCE(SUM(CASE WHEN jh.tgl_jurnal < ? THEN jd.debit_idr ELSE 0 END), 0) AS open_dr,
+                   COALESCE(SUM(CASE WHEN jh.tgl_jurnal < ? THEN jd.kredit_idr ELSE 0 END), 0) AS open_cr,
+                   COALESCE(SUM(CASE WHEN jh.tgl_jurnal >= ? AND jh.tgl_jurnal <= ? THEN jd.debit_idr ELSE 0 END), 0) AS mut_dr,
+                   COALESCE(SUM(CASE WHEN jh.tgl_jurnal >= ? AND jh.tgl_jurnal <= ? THEN jd.kredit_idr ELSE 0 END), 0) AS mut_cr
+            FROM acc_coa c
+            LEFT JOIN acc_jurnal_detail jd ON jd.id_coa = c.id
+            LEFT JOIN acc_jurnal_header jh ON jh.id = jd.id_jurnal AND jh.status = 'POSTED'
+            WHERE c.is_header = 0 AND c.is_active = 1
+            GROUP BY c.id, c.kode_akun, c.nama_akun, c.tipe_akun, c.saldo_normal
+            ORDER BY c.kode_akun ASC
+        ";
+        $raw  = $this->db->query($sql, [$tglDari, $tglDari, $tglDari, $tglSampai, $tglDari, $tglSampai])->result();
+        $rows = [];
+        $tot  = ['awal_dr' => 0.0, 'awal_cr' => 0.0, 'mut_dr' => 0.0, 'mut_cr' => 0.0, 'akhir_dr' => 0.0, 'akhir_cr' => 0.0];
+
+        foreach ($raw as $r) {
+            $openNet = round((float) $r->open_dr - (float) $r->open_cr, 2);
+            $awalDr  = $openNet > 0 ? $openNet : 0.0;
+            $awalCr  = $openNet < 0 ? abs($openNet) : 0.0;
+            $mutDr   = round((float) $r->mut_dr, 2);
+            $mutCr   = round((float) $r->mut_cr, 2);
+            $endNet  = round($openNet + $mutDr - $mutCr, 2);
+            $akhirDr = $endNet > 0 ? $endNet : 0.0;
+            $akhirCr = $endNet < 0 ? abs($endNet) : 0.0;
+
+            if (!$includeZero && $awalDr == 0 && $awalCr == 0 && $mutDr == 0 && $mutCr == 0 && $akhirDr == 0 && $akhirCr == 0) {
+                continue;
+            }
+            $rows[] = [
+                'kode_akun' => $r->kode_akun,
+                'nama_akun' => $r->nama_akun,
+                'tipe_akun' => $r->tipe_akun,
+                'awal_dr'   => $awalDr,
+                'awal_cr'   => $awalCr,
+                'mut_dr'    => $mutDr,
+                'mut_cr'    => $mutCr,
+                'akhir_dr'  => $akhirDr,
+                'akhir_cr'  => $akhirCr,
+            ];
+            $tot['awal_dr']  = round($tot['awal_dr'] + $awalDr, 2);
+            $tot['awal_cr']  = round($tot['awal_cr'] + $awalCr, 2);
+            $tot['mut_dr']   = round($tot['mut_dr'] + $mutDr, 2);
+            $tot['mut_cr']   = round($tot['mut_cr'] + $mutCr, 2);
+            $tot['akhir_dr'] = round($tot['akhir_dr'] + $akhirDr, 2);
+            $tot['akhir_cr'] = round($tot['akhir_cr'] + $akhirCr, 2);
+        }
+
+        return [
+            'tgl_dari'   => $tglDari,
+            'tgl_sampai' => $tglSampai,
+            'rows'       => $rows,
+            'totals'     => $tot,
+        ];
+    }
+
+    /**
+     * 3. Rincian Buku Besar (General Ledger Detail per COA)
+     */
+    public function getRincianBukuBesar($tglDari, $tglSampai, $idCoa = 0, $onlyKasBank = false)
+    {
+        $this->db->select('c.id, c.kode_akun, c.nama_akun, c.tipe_akun, c.saldo_normal')
+            ->from('acc_coa c')
+            ->where('c.is_header', 0)
+            ->where('c.is_active', 1);
+        if ((int) $idCoa > 0) {
+            $this->db->where('c.id', (int) $idCoa);
+        }
+        if ($onlyKasBank) {
+            $this->db->where('c.tipe_akun', 'KAS_BANK');
+        }
+        $coas = $this->db->order_by('c.kode_akun', 'ASC')->get()->result();
+
+        $accounts = [];
+        foreach ($coas as $c) {
+            $open = $this->db->select('COALESCE(SUM(jd.debit_idr - jd.kredit_idr), 0) AS bal', false)
+                ->from('acc_jurnal_detail jd')
+                ->join('acc_jurnal_header jh', 'jh.id = jd.id_jurnal')
+                ->where('jd.id_coa', (int) $c->id)
+                ->where('jh.status', 'POSTED')
+                ->where('jh.tgl_jurnal <', $tglDari)
+                ->get()->row();
+            $rawOpen   = round((float) ($open ? $open->bal : 0.0), 2);
+            $saldoAwal = ($c->saldo_normal === 'K') ? -$rawOpen : $rawOpen;
+
+            $muts = $this->db->select('jh.tgl_jurnal, jh.no_jurnal, jh.sumber_modul, jh.sumber_no, COALESCE(NULLIF(jd.keterangan, ""), jh.deskripsi) AS uraian, jd.debit_idr, jd.kredit_idr', false)
+                ->from('acc_jurnal_detail jd')
+                ->join('acc_jurnal_header jh', 'jh.id = jd.id_jurnal')
+                ->where('jd.id_coa', (int) $c->id)
+                ->where('jh.status', 'POSTED')
+                ->where('jh.tgl_jurnal >=', $tglDari)
+                ->where('jh.tgl_jurnal <=', $tglSampai)
+                ->order_by('jh.tgl_jurnal', 'ASC')
+                ->order_by('jh.id', 'ASC')
+                ->order_by('jd.line_no', 'ASC')
+                ->get()->result();
+
+            if (abs($saldoAwal) < 0.01 && empty($muts)) {
+                continue;
+            }
+
+            $run   = $saldoAwal;
+            $totDr = 0.0;
+            $totCr = 0.0;
+            $lines = [];
+            foreach ($muts as $m) {
+                $dr = round((float) $m->debit_idr, 2);
+                $cr = round((float) $m->kredit_idr, 2);
+                $totDr = round($totDr + $dr, 2);
+                $totCr = round($totCr + $cr, 2);
+                $run   = ($c->saldo_normal === 'K') ? round($run + $cr - $dr, 2) : round($run + $dr - $cr, 2);
+                $lines[] = [
+                    'tgl_jurnal' => $m->tgl_jurnal,
+                    'no_sumber'  => $m->sumber_no ?: $m->no_jurnal,
+                    'tipe'       => $m->sumber_modul,
+                    'keterangan' => $m->uraian ?: '-',
+                    'debit_idr'  => $dr,
+                    'kredit_idr' => $cr,
+                    'saldo_idr'  => $run,
+                ];
+            }
+
+            $accounts[] = [
+                'kode_akun'   => $c->kode_akun,
+                'nama_akun'   => $c->nama_akun,
+                'saldo_normal'=> $c->saldo_normal,
+                'saldo_awal'  => $saldoAwal,
+                'total_debit' => $totDr,
+                'total_kredit'=> $totCr,
+                'saldo_akhir' => $run,
+                'lines'       => $lines,
+            ];
+        }
+
+        return [
+            'tgl_dari'   => $tglDari,
+            'tgl_sampai' => $tglSampai,
+            'accounts'   => $accounts,
+        ];
+    }
+
+    /**
+     * 4. Penjualan per Pelanggan / Barang / Sales (Accurate Style)
+     */
+    public function getPenjualanPerEntitas($tglDari, $tglSampai, $groupBy = 'CUSTOMER')
+    {
+        $g = strtoupper(trim((string) $groupBy));
+        if ($g === 'PRODUK') {
+            $rows = $this->getLabaKotorAnalisa($tglDari, $tglSampai, 'PRODUK');
+            $tot  = ['qty' => 0.0, 'penjualan' => 0.0, 'hpp' => 0.0, 'laba_kotor' => 0.0];
+            foreach ($rows as $r) {
+                $tot['qty']        = round($tot['qty'] + $r['qty'], 2);
+                $tot['penjualan']  = round($tot['penjualan'] + $r['penjualan'], 2);
+                $tot['hpp']        = round($tot['hpp'] + $r['hpp'], 2);
+                $tot['laba_kotor'] = round($tot['laba_kotor'] + $r['laba_kotor'], 2);
+            }
+            return ['tgl_dari' => $tglDari, 'tgl_sampai' => $tglSampai, 'group_by' => 'PRODUK', 'rows' => $rows, 'totals' => $tot];
+        }
+
+        $groupCol = ($g === 'SALES') ? 'i.id_marketing' : 'i.id_customer';
+        $labelSql = ($g === 'SALES') ? "COALESCE(m.nama, 'Kantor Pusat')" : "COALESCE(c.nama_customer, 'Pelanggan Umum')";
+        $sql = "
+            SELECT {$labelSql} AS label,
+                   COUNT(i.id_invoice) AS cnt_inv,
+                   COALESCE(SUM(i.dpp_dec * COALESCE(NULLIF(i.kurs, 0), 1)), 0) AS dpp_idr,
+                   COALESCE(SUM(i.ppn_dec * COALESCE(NULLIF(i.kurs, 0), 1)), 0) AS ppn_idr,
+                   COALESCE(SUM(i.grand_total_dec * COALESCE(NULLIF(i.kurs, 0), 1)), 0) AS total_idr,
+                   COALESCE(SUM(i.total_terbayar_dec * COALESCE(NULLIF(i.kurs, 0), 1)), 0) AS bayar_idr,
+                   COALESCE(SUM(i.sisa_piutang_dec * COALESCE(NULLIF(i.kurs, 0), 1)), 0) AS sisa_idr
+            FROM invoice i
+            LEFT JOIN customer c ON c.id_customer = i.id_customer
+            LEFT JOIN pengguna m ON m.pengguna_id = i.id_marketing
+            WHERE i.status = 1 AND i.status_posting = 'POSTED'
+              AND i.tgl_invoice >= ? AND i.tgl_invoice <= ?
+            GROUP BY {$groupCol}, {$labelSql}
+            ORDER BY total_idr DESC
+        ";
+        $raw  = $this->db->query($sql, [$tglDari, $tglSampai])->result_array();
+        $tot  = ['cnt_inv' => 0, 'dpp_idr' => 0.0, 'ppn_idr' => 0.0, 'total_idr' => 0.0, 'bayar_idr' => 0.0, 'sisa_idr' => 0.0];
+        foreach ($raw as &$r) {
+            $r['cnt_inv']   = (int) $r['cnt_inv'];
+            $r['dpp_idr']   = round((float) $r['dpp_idr'], 2);
+            $r['ppn_idr']   = round((float) $r['ppn_idr'], 2);
+            $r['total_idr'] = round((float) $r['total_idr'], 2);
+            $r['bayar_idr'] = round((float) $r['bayar_idr'], 2);
+            $r['sisa_idr']  = round((float) $r['sisa_idr'], 2);
+            $tot['cnt_inv']   += $r['cnt_inv'];
+            $tot['dpp_idr']    = round($tot['dpp_idr'] + $r['dpp_idr'], 2);
+            $tot['ppn_idr']    = round($tot['ppn_idr'] + $r['ppn_idr'], 2);
+            $tot['total_idr']  = round($tot['total_idr'] + $r['total_idr'], 2);
+            $tot['bayar_idr']  = round($tot['bayar_idr'] + $r['bayar_idr'], 2);
+            $tot['sisa_idr']   = round($tot['sisa_idr'] + $r['sisa_idr'], 2);
+        }
+        unset($r);
+
+        return ['tgl_dari' => $tglDari, 'tgl_sampai' => $tglSampai, 'group_by' => $g, 'rows' => $raw, 'totals' => $tot];
     }
 }

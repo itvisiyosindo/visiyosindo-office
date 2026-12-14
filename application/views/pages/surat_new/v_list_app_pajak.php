@@ -9,7 +9,12 @@
 
 <div class="row">
 	<div class="col">
-
+		<div class="card-body pb-0">
+			<?php $fromQuery = ($this->input->get('from', TRUE) === 'accounting') ? '?from=accounting' : ''; ?>
+			<a href="<?= base_url('surat_new/show/permintaan/app_pajak' . $fromQuery) ?>" class="btn btn-sm btn-success">
+				<i class="fas fa-plus mr-1"></i> Ajukan / Upload Approval Faktur Pajak
+			</a>
+		</div>
 		<div class="card-body">
 			<div class="table-responsive">
 				<table class="table table-striped table-sm table-bordered table-hover" id="kt_table_1">

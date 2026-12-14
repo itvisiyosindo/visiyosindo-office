@@ -22,7 +22,7 @@
 								<?php if (isAdmin() || isHrd() || isTeamMarketing() || isCRO() || isGa() || sessPenggunaId() == '75' || sessPenggunaId() == '755' || sessPenggunaId() == '754' || sessPenggunaId() == '64' || sessPenggunaId() == '747') { ?>
 									<option value="<?= base_url('dashboard_marketing') ?>">Marketing</option>
 								<?php } ?>
-								<?php if (isAdmin() || isHrd() || isCRO() || isGa() || sessPenggunaId() == '54' || sessPenggunaId() == '84' || sessPenggunaId() == '75' || sessPenggunaId() == '15' || sessPenggunaId() == '736' || sessPenggunaId() == '754' || sessPenggunaId() == '751' || sessPenggunaId() == '25' || sessPenggunaId() == '757' || sessPenggunaId() == '765' || sessPenggunaId() == '770' || sessPenggunaId() == '780' || isYuliannisa()) { ?>
+								<?php if (isAdmin() || isHrd() || isCRO() || isGa() || sessPenggunaId() == '54' || sessPenggunaId() == '84' || sessPenggunaId() == '75' || sessPenggunaId() == '15' || sessPenggunaId() == '736' || sessPenggunaId() == '754' || sessPenggunaId() == '25' || sessPenggunaId() == '757' || sessPenggunaId() == '765' || sessPenggunaId() == '770' || sessPenggunaId() == '780' || isYuliannisa()) { ?>
 									<option value="<?= base_url('dashboard_visilab') ?>">Visilab</option>
 								<?php } ?>
 
@@ -40,12 +40,14 @@
 						</a>
 					</li>
 
+					<?php if (false) : ?>
 					<li class="<?= ($page_name == 'marketing/v_omset_marketing' || $this->uri->segment(1) == 'omset_marketing') ? 'nav-active' : '' ?>">
 						<a class="nav-link" href="<?= base_url('omset_marketing?from=home') ?>">
 							<i class="fas fa-chart-line text-success" aria-hidden="true"></i>
 							<span>Omset Marketing</span>
 						</a>
 					</li>
+					<?php endif; ?>
 
 					<li class="<?= $page_name == 'v_pengguna_detail' ? 'nav-active' : '' ?>">
 						<a class="nav-link" href="<?= base_url('pengguna/show/detail_pengguna/' . encrypt(sessPenggunaId())) ?>">

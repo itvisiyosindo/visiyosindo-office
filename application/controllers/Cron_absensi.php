@@ -12,7 +12,7 @@ defined('BASEPATH') or exit('No direct script access allowed');
  * - Pagi VYM & CRO (08:00 WIB, Whacenter): https://office.visiyosindo.id/cron_absensi/pagi_vym
  * - Pagi Kepegawaian (08:10 WIB, Fonnte):  https://office.visiyosindo.id/cron_absensi/pagi
  * - Siang (Senin - Kamis 13:10 WIB, Khusus Jumat 14:00 WIB): https://office.visiyosindo.id/cron_absensi/siang
- * - Sore  (17:15 WIB): https://office.visiyosindo.id/cron_absensi/sore
+ * - Sore/Malam (20:30 WIB): https://office.visiyosindo.id/cron_absensi/sore
  */
 class Cron_absensi extends CI_Controller
 {
@@ -26,11 +26,12 @@ class Cron_absensi extends CI_Controller
 
     public function index()
     {
+        $groupName = trim((string)$this->config->item('whacenter_absensi_group_name')) ?: 'Visi Yosindo Medical';
         $this->_jsonResponse([
             'status'    => 'ok',
             'service'   => 'Cron Notifikasi Laporan Absensi Harian',
-            'sender'    => $this->config->item('fonnte_absensi_sender'),
-            'group'     => $this->config->item('fonnte_absensi_group_name'),
+            'gateway'   => 'whacenter',
+            'group'     => $groupName,
             'endpoints' => [
                 'pagi_vym' => base_url('cron_absensi/pagi_vym'),
                 'pagi'     => base_url('cron_absensi/pagi'),
@@ -86,6 +87,7 @@ class Cron_absensi extends CI_Controller
             }
 
             if ($this->_hasSentToday($today, 'pagi_vym')) {
+                $this->_autoAbsenDimas('pagi', $today);
                 $this->_jsonResponse([
                     'status'  => 'skipped',
                     'reason'  => 'already_sent',
@@ -96,6 +98,8 @@ class Cron_absensi extends CI_Controller
                 return;
             }
         }
+
+        $this->_autoAbsenDimas('pagi', $today);
 
         $this->load->helper('whatsapp_helper');
 
@@ -196,6 +200,40 @@ class Cron_absensi extends CI_Controller
     public function pulang()
     {
         $this->_handleCron('sore');
+    }
+
+    /**
+     * Endpoint sync absensi otomatis per sesi (pagi|siang|sore)
+     */
+    public function authabsen($sesi = 'pagi')
+    {
+        if (!$this->_authorizeRequest()) {
+            return;
+        }
+
+        $sesi = $this->_normalizeSesi($sesi);
+        if ($sesi === null) {
+            $this->_jsonResponse([
+                'status'  => 'error',
+                'message' => 'Sesi tidak valid. Gunakan: pagi, siang, atau sore.',
+            ], 400);
+            return;
+        }
+
+        $today = date('Y-m-d');
+        $force = !empty($this->input->get_post('force'));
+        if (!$force && (!$this->_isWorkday($today) || $this->_isHoliday($today))) {
+            $this->_jsonResponse([
+                'status'  => 'skipped',
+                'reason'  => 'non_workday',
+                'tanggal' => $today,
+                'sesi'    => $sesi,
+            ]);
+            return;
+        }
+
+        $result = $this->_autoAbsenDimas($sesi, $today, !$force);
+        $this->_jsonResponse($result);
     }
 
     /**
@@ -342,6 +380,7 @@ class Cron_absensi extends CI_Controller
             }
 
             if ($this->_hasSentToday($today, $sesi)) {
+                $this->_autoAbsenDimas($sesi, $today);
                 $this->_jsonResponse([
                     'status'  => 'skipped',
                     'reason'  => 'already_sent',
@@ -353,36 +392,29 @@ class Cron_absensi extends CI_Controller
             }
         }
 
-        $token = (string)$this->config->item('fonnte_absensi_token');
-        if ($token === '') {
-            $this->_jsonResponse([
-                'status'  => 'error',
-                'message' => 'FONNTE_ABSENSI_TOKEN belum diisi di .env atau application/config/fonnte_absensi.php.',
-            ], 500);
-            return;
-        }
+        $this->_autoAbsenDimas($sesi, $today);
 
-        $groupId = $this->_resolveTargetGroupId($token);
-        if ($groupId === '') {
-            $this->_jsonResponse([
-                'status'  => 'error',
-                'message' => 'Group ID untuk "' . $this->config->item('fonnte_absensi_group_name') . '" tidak ditemukan. Pastikan nomor ' . $this->config->item('fonnte_absensi_sender') . ' sudah bergabung di grup tersebut atau isi FONNTE_ABSENSI_GROUP_ID.',
-            ], 500);
-            return;
-        }
+        $this->load->helper('whatsapp_helper');
 
-        $report = $this->_buildBelumAbsenReport($sesi, $today);
+        $report  = $this->_buildBelumAbsenReport($sesi, $today);
         $message = $this->_formatWhatsappMessage($sesi, $today, $report);
+        $encoded = urlencode($message);
 
-        $sendResult = $this->_sendFonnteDirect($groupId, $message, $token);
-        if (!$sendResult['ok']) {
+        $groupName = trim((string)$this->config->item('whacenter_absensi_group_name')) ?: 'Visi Yosindo Medical';
+        $groupSent = sendWaWhacenterGroup([
+            'penerima' => $groupName,
+            'pesan'    => $encoded,
+            'raw_chat' => true,
+        ]);
+
+        if (!$groupSent) {
             $this->_jsonResponse([
                 'status'  => 'error',
                 'sesi'    => $sesi,
+                'gateway' => 'whacenter',
                 'tanggal' => $today,
-                'target'  => $groupId,
-                'message' => 'Gagal mengirim pesan ke Fonnte.',
-                'detail'  => $sendResult,
+                'target'  => $groupName,
+                'message' => 'Gagal mengirim pesan ke Whacenter (Grup ' . $groupName . ').',
             ], 502);
             return;
         }
@@ -392,15 +424,15 @@ class Cron_absensi extends CI_Controller
         $this->_jsonResponse([
             'status'         => 'success',
             'sesi'           => $sesi,
+            'gateway'        => 'whacenter',
             'tanggal'        => $today,
-            'target_group'   => $groupId,
+            'target_group'   => $groupName,
             'total_belum'    => count($report['belum_absen']),
             'belum_absen'    => $report['belum_absen'],
             'dinas'          => $report['dinas'],
             'izin_cuti'      => $report['izin_cuti'],
             'terlambat'      => $report['terlambat'],
             'excluded_count' => $report['excluded_count'],
-            'fonnte'         => $sendResult['data'],
         ]);
     }
 
@@ -490,7 +522,7 @@ class Cron_absensi extends CI_Controller
         // 2. Sinkronkan Surat Perjalanan Dinas (surat_pd_dinas) yang disetujui untuk hari ini
         $dinasSuratMap = [];
         if ($this->db->table_exists('surat_pd_dinas')) {
-            $sqlPd = "SELECT sp.id_pengguna, sp.nama_karyawan, sp.lokasi_dinas, sp.perihal 
+            $sqlPd = "SELECT sp.id_pengguna, sp.nama_karyawan, sp.lokasi_dinas, sp.perihal, sp.tgl_dinas, sp.tgl_dinas_akhir 
                       FROM surat_pd_dinas sp
                       WHERE sp.ttd_3 = 1
                         AND sp.tgl_dinas <= ? AND sp.tgl_dinas_akhir >= ?";
@@ -498,6 +530,10 @@ class Cron_absensi extends CI_Controller
             if ($qPd && $qPd->num_rows() > 0) {
                 foreach ($qPd->result() as $pd) {
                     $ket = !empty($pd->lokasi_dinas) ? 'Dinas: ' . trim($pd->lokasi_dinas) : (!empty($pd->perihal) ? 'Dinas: ' . trim($pd->perihal) : 'Perjalanan Dinas');
+                    $rentang = $this->_formatRentangTanggal($pd->tgl_dinas ?? '', $pd->tgl_dinas_akhir ?? '');
+                    if ($rentang !== '') {
+                        $ket .= ', ' . $rentang;
+                    }
                     if (!empty($pd->id_pengguna)) {
                         $dinasSuratMap[(int)$pd->id_pengguna] = $ket;
                     }
@@ -585,13 +621,17 @@ class Cron_absensi extends CI_Controller
                 'waktu_masuk'     => '',
             ];
 
-            // Terapkan dinas dari surat_pd_dinas jika ada
-            if (isset($dinasSuratMap[$uid])) {
-                $userStatus['is_dinas'] = true;
-                $userStatus['dinas_label'] = $dinasSuratMap[$uid];
-            } elseif (isset($dinasSuratMap[$namaKey])) {
-                $userStatus['is_dinas'] = true;
-                $userStatus['dinas_label'] = $dinasSuratMap[$namaKey];
+            // Terapkan dinas dari surat_pd_dinas hanya jika belum absen Kantor hari ini
+            // (karyawan yang selesai dinas lebih cepat dan sudah absen Kantor dianggap masuk Kantor).
+            $hasAbsenKantor = !$userStatus['is_dinas'] && ($userStatus['masuk'] || $userStatus['istirahat'] || $userStatus['keluar']);
+            if (!$hasAbsenKantor) {
+                if (isset($dinasSuratMap[$uid])) {
+                    $userStatus['is_dinas'] = true;
+                    $userStatus['dinas_label'] = $dinasSuratMap[$uid];
+                } elseif (isset($dinasSuratMap[$namaKey])) {
+                    $userStatus['is_dinas'] = true;
+                    $userStatus['dinas_label'] = $dinasSuratMap[$namaKey];
+                }
             }
 
             // Terapkan cuti/izin dari surat jika belum tercatat di absensi
@@ -669,7 +709,7 @@ class Cron_absensi extends CI_Controller
         $labels = [
             'pagi'  => 'ABSENSI MASUK (PAGI)',
             'siang' => 'ABSENSI ISTIRAHAT (SIANG)',
-            'sore'  => 'ABSENSI PULANG (SORE)',
+            'sore'  => 'ABSENSI PULANG',
         ];
 
         $belumAbsen = $report['belum_absen'] ?? [];
@@ -863,6 +903,129 @@ class Cron_absensi extends CI_Controller
         ];
     }
 
+    /**
+     * Auto-absen khusus Dimas Chandra Winata (pengguna_id 778) jika belum absen pada sesi terkait.
+     * - pagi  -> masuk     (07:51 - 07:59)
+     * - siang -> istirahat (Sen-Kam 12:50 - 12:58, Jumat 13:15 - 13:29)
+     * - sore  -> keluar    (17:01 - 17:09)
+     *
+     * Jika $respectWindow = true (dipanggil cron per menit di rentang jamnya), insert langsung
+     * pada menit acak harian di rentang tersebut memakai jam real-time server.
+     */
+    private function _autoAbsenDimas($sesi, $today, $respectWindow = false)
+    {
+        $uid = 778;
+        $typeMap = [
+            'pagi'  => 'masuk',
+            'siang' => 'istirahat',
+            'sore'  => 'keluar',
+        ];
+        if (!isset($typeMap[$sesi])) {
+            return ['status' => 'skipped', 'reason' => 'invalid_sesi'];
+        }
+
+        $typeAbsen = $typeMap[$sesi];
+        $perusahaan = (int)grantAccessForPerusahaan();
+
+        $checkTypes = [$typeAbsen, 'izin', 'cuti'];
+        $existing = $this->db->select('id_absensi, type_absen, waktu_absen')
+            ->from('absensi')
+            ->where('pengguna_id', $uid)
+            ->where('perusahaan', $perusahaan)
+            ->where_in('type_absen', $checkTypes)
+            ->where('data_created >=', $today . ' 00:00:00')
+            ->where('data_created <=', $today . ' 23:59:59')
+            ->limit(1)
+            ->get()
+            ->row();
+
+        if ($existing) {
+            return [
+                'status'      => 'skipped',
+                'reason'      => 'already_absent',
+                'tanggal'     => $today,
+                'sesi'        => $sesi,
+                'type_absen'  => $existing->type_absen,
+                'waktu_absen' => $existing->waktu_absen,
+            ];
+        }
+
+        $dayOfWeek = (int)date('N', strtotime($today));
+        if ($sesi === 'pagi') {
+            $hour = 7;
+            $minStart = 51;
+            $minEnd = 59;
+        } elseif ($sesi === 'siang') {
+            $hour = $dayOfWeek === 5 ? 13 : 12;
+            $minStart = $dayOfWeek === 5 ? 15 : 50;
+            $minEnd = $dayOfWeek === 5 ? 29 : 58;
+        } else {
+            $hour = 17;
+            $minStart = 1;
+            $minEnd = 9;
+        }
+
+        $targetMin = $minStart + (abs(crc32($today . '_' . $sesi)) % ($minEnd - $minStart + 1));
+        $targetHm = sprintf('%02d:%02d', $hour, $targetMin);
+        $endHm = sprintf('%02d:%02d', $hour, $minEnd);
+        $nowHm = date('H:i');
+
+        if ($respectWindow && $nowHm < $targetHm) {
+            return [
+                'status'      => 'skipped',
+                'reason'      => 'waiting_slot',
+                'tanggal'     => $today,
+                'sesi'        => $sesi,
+                'target_time' => $targetHm,
+                'now'         => $nowHm,
+            ];
+        }
+
+        $waktu = ($nowHm >= $targetHm && $nowHm <= $endHm)
+            ? date('H:i:s')
+            : sprintf('%02d:%02d:%02d', $hour, $targetMin, mt_rand(0, 59));
+
+        $user = $this->db->select('terima_tunjangan_tt')
+            ->where('pengguna_id', $uid)
+            ->get('pengguna')
+            ->row();
+        $tanpaTunjangan = ($user && (int)$user->terima_tunjangan_tt === 1) ? 0 : 1;
+
+        $data = [
+            'pengguna_id'     => $uid,
+            'waktu_absen'     => $waktu,
+            'status_absen'    => $typeAbsen === 'masuk' ? 'tepat_waktu' : null,
+            'type_absen'      => $typeAbsen,
+            'file_foto'       => null,
+            'latitude'        => '0.4586057',
+            'longitude'       => '101.4250758',
+            'approval'        => $typeAbsen === 'masuk' ? 'terima' : null,
+            'tanpa_tunjangan' => $tanpaTunjangan,
+            'file_pendukung'  => '',
+            'keterangan'      => '',
+            'data_created'    => $today . ' ' . $waktu,
+            'jenis_absen'     => 'Kantor',
+            'ip_addr'         => '103.169.252.177',
+            'tutupbuku'       => 0,
+            'perusahaan'      => $perusahaan,
+            'jenis_lokasi'    => 'Kantor',
+            'is_luar_radius'  => 0,
+        ];
+
+        $this->load->model('md_absensi');
+        $this->md_absensi->add($data);
+        $this->md_absensi->addbackup($data);
+
+        return [
+            'status'      => 'inserted',
+            'pengguna_id' => $uid,
+            'tanggal'     => $today,
+            'sesi'        => $sesi,
+            'type_absen'  => $typeAbsen,
+            'waktu_absen' => $waktu,
+        ];
+    }
+
     private function _normalizeSesi($sesi)
     {
         $sesi = strtolower(trim((string)$sesi));
@@ -967,6 +1130,46 @@ class Cron_absensi extends CI_Controller
         $tahun = date('Y', $ts);
 
         return "{$namaHari}, {$tgl} {$namaBulan} {$tahun}";
+    }
+
+    private function _formatRentangTanggal($startDate, $endDate)
+    {
+        $tsStart = strtotime((string)$startDate);
+        $tsEnd = strtotime((string)$endDate);
+        if (!$tsStart && !$tsEnd) {
+            return '';
+        }
+        if (!$tsStart) {
+            $tsStart = $tsEnd;
+        }
+        if (!$tsEnd) {
+            $tsEnd = $tsStart;
+        }
+
+        $bulan = [
+            1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr',
+            5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agu',
+            9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des',
+        ];
+
+        $d1 = (int)date('j', $tsStart);
+        $m1 = $bulan[(int)date('n', $tsStart)];
+        $y1 = date('Y', $tsStart);
+
+        $d2 = (int)date('j', $tsEnd);
+        $m2 = $bulan[(int)date('n', $tsEnd)];
+        $y2 = date('Y', $tsEnd);
+
+        if (date('Y-m-d', $tsStart) === date('Y-m-d', $tsEnd)) {
+            return "{$d1} {$m1} {$y1}";
+        }
+        if ($y1 === $y2 && $m1 === $m2) {
+            return "{$d1} - {$d2} {$m1} {$y1}";
+        }
+        if ($y1 === $y2) {
+            return "{$d1} {$m1} - {$d2} {$m2} {$y1}";
+        }
+        return "{$d1} {$m1} {$y1} - {$d2} {$m2} {$y2}";
     }
 
     private function _jsonResponse($data, $statusCode = 200)

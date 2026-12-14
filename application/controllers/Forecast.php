@@ -30,6 +30,22 @@ class Forecast extends CI_Controller
         $this->load->helper('datetime_helper');
         $this->load->helper('whatsapp_helper');
         $this->load->helper('encrypt_helper');
+        $this->ensureLinkLampiranColumn();
+    }
+
+    private function ensureLinkLampiranColumn()
+    {
+        if (!$this->db->field_exists('link_lampiran', 'forecast')) {
+            $this->db->query("ALTER TABLE `forecast` ADD COLUMN `link_lampiran` TEXT DEFAULT NULL AFTER `status`");
+        }
+    }
+
+    private function isValidOptionalUrl($url)
+    {
+        if ($url === '') {
+            return true;
+        }
+        return filter_var($url, FILTER_VALIDATE_URL) !== false && preg_match('#^https?://#i', $url) === 1;
     }
 	
 	function id_navbar(){
@@ -116,8 +132,14 @@ class Forecast extends CI_Controller
     {
         $id_pengaju     = sessPenggunaId();
         $id_kategori    = $this->input->post('id_kategori'); 
+        $link_lampiran  = trim((string) $this->input->post('link_lampiran', TRUE));
         $tahun_sekarang = date('Y');
         $tahun_lalu     = $tahun_sekarang - 1;
+
+        if (!$this->isValidOptionalUrl($link_lampiran)) {
+            echo json_encode(['status' => 'error', 'message' => 'Link lampiran tidak valid. Gunakan format URL (https://...)']);
+            return;
+        }
 
         // generate kode forecast
         $idFpp      = $this->md_forecast->getKodeId();
@@ -130,13 +152,14 @@ class Forecast extends CI_Controller
 
         // insert header
         $data_header = [
-            'kode'        => $kodeFpp,
-            'id_pengaju'  => $id_pengaju,
-            'id_kategori' => $id_kategori,
-            'tahun_a'     => $tahun_lalu,
-            'tahun_b'     => $tahun_sekarang,
-            'status'      => 0,
-            'created_at'  => date('Y-m-d H:i:s')
+            'kode'          => $kodeFpp,
+            'id_pengaju'    => $id_pengaju,
+            'id_kategori'   => $id_kategori,
+            'tahun_a'       => $tahun_lalu,
+            'tahun_b'       => $tahun_sekarang,
+            'status'        => 0,
+            'link_lampiran' => $link_lampiran !== '' ? $link_lampiran : NULL,
+            'created_at'    => date('Y-m-d H:i:s')
         ];
         $this->db->insert('forecast', $data_header);
         $id_forecast = $this->db->insert_id();
@@ -174,13 +197,23 @@ class Forecast extends CI_Controller
 
     public function update_detail()
     {
-        $id_forecast = $this->input->post('id_forecast');
-        $details     = $this->input->post('details');
+        $id_forecast   = $this->input->post('id_forecast');
+        $details       = $this->input->post('details');
+        $link_lampiran = trim((string) $this->input->post('link_lampiran', TRUE));
 
         if (!$id_forecast || empty($details)) {
             echo json_encode(['status' => 'error', 'message' => 'Data tidak valid.']);
             return;
         }
+
+        if (!$this->isValidOptionalUrl($link_lampiran)) {
+            echo json_encode(['status' => 'error', 'message' => 'Link lampiran tidak valid. Gunakan format URL (https://...)']);
+            return;
+        }
+
+        $this->md_forecast->updateForecast($id_forecast, [
+            'link_lampiran' => $link_lampiran !== '' ? $link_lampiran : NULL
+        ]);
 
         foreach ($details as $row) {
             $this->db->where('id_forecast', $id_forecast)
@@ -336,6 +369,13 @@ class Forecast extends CI_Controller
                       
           $id_sp = $this->input->post('id');
           $data['status'] = 1;
+          if ($this->input->post('link_lampiran', TRUE) !== NULL) {
+              $link_lampiran = trim((string) $this->input->post('link_lampiran', TRUE));
+              if (!$this->isValidOptionalUrl($link_lampiran)) {
+                  ajaxReturnDie('error', 'Link lampiran tidak valid. Gunakan format URL (https://...)');
+              }
+              $data['link_lampiran'] = $link_lampiran !== '' ? $link_lampiran : NULL;
+          }
           $this->md_forecast->updateForecast($id_sp, $data);
 
           $ambilData 	= $this->md_forecast->getById($id_sp);

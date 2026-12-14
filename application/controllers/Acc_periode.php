@@ -89,4 +89,53 @@ class Acc_periode extends CI_Controller
         addlog('Tutup Buku Periode', 'Mengubah status periode ' . $periode->nama_periode . ' menjadi ' . $status);
         ajaxReturnDie('success', 'Status periode ' . $periode->nama_periode . ' diubah menjadi ' . $status . '.', true);
     }
+
+    /**
+     * Proses Akhir Bulan (Accurate Online Style):
+     * 1) Jalankan Penyusutan Aset Tetap Bulanan otomatis (jika ada aset yang belum disusutkan)
+     * 2) Opsional: tutup status periode menjadi CLOSED
+     */
+    public function ajax_proses_akhir_bulan()
+    {
+        $this->_requireAjaxAccess();
+        $id          = (int) $this->input->post('id', true);
+        $closePeriod = $this->input->post('close_period', true) === '1';
+        $catatan     = trim((string) $this->input->post('catatan', true));
+
+        $periode = $this->md_acc_core->getPeriodeById($id);
+        if (!$periode) {
+            ajaxReturnDie('error', 'Periode tidak ditemukan.');
+        }
+        if ($periode->status !== 'OPEN') {
+            ajaxReturnDie('error', 'Proses Akhir Bulan hanya dapat dijalankan pada periode berstatus OPEN.');
+        }
+
+        $this->load->model('Md_acc_closing', 'md_acc_closing');
+        $this->load->library('Accounting_engine', null, 'acc_engine');
+
+        $depRes = $this->md_acc_closing->postMonthlyDepreciation((int) $periode->tahun, (int) $periode->bulan, (int) sessPenggunaId(), $this->acc_engine);
+        $depMsg = '';
+        if (!empty($depRes['ok'])) {
+            $depMsg = 'Penyusutan ' . (int) ($depRes['count'] ?? 0) . ' aset diposting (Rp ' . number_format((float) ($depRes['total_beban'] ?? 0), 2, ',', '.') . ', Jurnal: ' . ($depRes['no_jurnal'] ?? '-') . ').';
+        } else {
+            // If no assets are due or already depreciated, treat cleanly as skipped rather than blocking period end
+            $errStr = (string) ($depRes['error'] ?? '');
+            if (stripos($errStr, 'tidak ada') !== false || stripos($errStr, 'sudah') !== false || stripos($errStr, '0') !== false) {
+                $depMsg = 'Penyusutan aset: tidak ada beban baru untuk periode ini (sudah disusutkan / nihil).';
+            } else {
+                ajaxReturnDie('error', 'Gagal menjalankan penyusutan aset: ' . $errStr);
+            }
+        }
+
+        if ($closePeriod) {
+            $note = $catatan !== '' ? $catatan : ('Proses Akhir Bulan: ' . $depMsg);
+            $this->md_acc_core->updatePeriodeStatus($id, 'CLOSED', (int) sessPenggunaId(), $note);
+        }
+
+        addlog('Proses Akhir Bulan', $periode->nama_periode . ' — ' . $depMsg . ($closePeriod ? ' [CLOSED]' : ' [OPEN]'));
+        ajaxReturnDie('success', 'Proses Akhir Bulan ' . $periode->nama_periode . ' selesai. ' . $depMsg . ($closePeriod ? ' Periode kini berstatus CLOSED.' : ''), [
+            'depreciation' => $depRes,
+            'closed'       => $closePeriod,
+        ]);
+    }
 }

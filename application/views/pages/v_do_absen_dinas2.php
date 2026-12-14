@@ -573,7 +573,6 @@ if (isset($data_absen[0]->waktu_absen)) {
 <script src="https://cdnjs.cloudflare.com/ajax/libs/webcamjs/1.0.26/webcam.min.js"></script>
 <script>
 (function() {
-    const MAP_KEY = 'AIzaSyAFycbDEoOn8GPKQ1_fij6S1e1UpRZgKJo';
     const HAS_ATTENDANCE_TODAY = <?= isset($data_absen[0]->waktu_absen) ? 'true' : 'false' ?>;
     const SAVED_LATITUDE = <?= isset($data_absen[0]->latitude) && $data_absen[0]->latitude !== '' ? json_encode($data_absen[0]->latitude) : 'null' ?>;
     const SAVED_LONGITUDE = <?= isset($data_absen[0]->longitude) && $data_absen[0]->longitude !== '' ? json_encode($data_absen[0]->longitude) : 'null' ?>;
@@ -658,11 +657,9 @@ if (isset($data_absen[0]->waktu_absen)) {
     }
 
     function buildMapEmbedUrl(latitude, longitude, zoomLevel) {
-        return 'https://www.google.com/maps/embed/v1/place?key=' + MAP_KEY +
-            '&q=' + latitude + ',' + longitude +
-            '&center=' + latitude + ',' + longitude +
-            '&zoom=' + zoomLevel +
-            '&maptype=roadmap';
+        return 'https://maps.google.com/maps?q=' + encodeURIComponent(latitude + ',' + longitude) +
+            '&z=' + (zoomLevel || 19) +
+            '&output=embed';
     }
 
     function setLocationStatus(text) {

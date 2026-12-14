@@ -64,8 +64,11 @@
 </div>
 <div class="col-xl-8 mb-8 mb-xl-0;" style="margin: auto;">
     <div class="card-body" style="background-color:#FFF;padding:5%">
-        <div class="text-center">
-            <h2>Detail Data Calon  </h2>
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h2 class="mb-0">Detail Data Calon</h2>
+            <a href="<?= base_url('marketing_pipeline/prospect_360/' . (int)$datacaloncustomer->id) ?>" class="btn btn-sm btn-primary">
+                <i class="fas fa-hospital mr-1"></i> Buka Prospect 360 (PIC, Opportunity &amp; Aktivitas)
+            </a>
         </div>
 
         <?= form_open('tiket/update/edit_on_detail', array('id' => 'main-form', 'autocomplete' => 'off')); ?>

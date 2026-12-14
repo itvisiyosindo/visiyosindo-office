@@ -951,12 +951,7 @@
               success: function(data) {
 								$select.prop('disabled', false).removeAttr('disabled');
 								for (var i=0; i<data.length; i++) {
-                    $select.append("<option value=\""+
-														data[i].id +
-													"\">"+
-														data[i].namapic +
-													"</option>"
-												);
+                    $select.append($('<option>').val(data[i].id).text(data[i].namapic));
                 };
 								$select.val(null);
 								$select.select2({

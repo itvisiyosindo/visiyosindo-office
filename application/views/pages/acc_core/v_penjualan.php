@@ -101,18 +101,23 @@
             <input type="hidden" name="id_faktur_induk" id="inv_id_induk" value="0">
             <input type="hidden" name="post_now" id="inv_post_now" value="1">
 
-            <div class="acc-card">
-                <div class="acc-card-header">
-                    <h6 class="acc-card-title" id="invFormTitle"><i class="fas fa-file-invoice text-danger"></i> Faktur Penjualan Baru</h6>
-                    <div class="d-flex flex-wrap gap-2">
-                        <button type="button" class="btn-acc-outline btn-sm" id="btnPullPoModal"><i class="fas fa-file-signature text-primary"></i> Tarik PO Masuk</button>
-                        <button type="button" class="btn-acc-outline btn-sm ml-1" id="btnPullSjModal"><i class="fas fa-truck text-success"></i> Tarik Surat Jalan</button>
-                        <button type="button" class="btn-acc-outline btn-sm ml-1" id="btnSaveInvDraft"><i class="fas fa-save"></i> Simpan Draft</button>
-                        <button type="button" class="btn-acc-primary btn-sm ml-1" id="btnSaveInvPost"><i class="fas fa-check"></i> Simpan & Posting</button>
+            <div class="acc-card" style="overflow:visible;">
+                <!-- Accurate Online Top Document Bar (Green List Button + Doc Tab) -->
+                <div class="aol-doc-bar">
+                    <div class="aol-doc-bar-left">
+                        <button type="button" class="aol-green-list-btn" id="btnInvOpenList" title="Daftar Faktur Penjualan"><i class="fas fa-bars"></i></button>
+                        <div class="aol-doc-tab" id="invFormTitle"><i class="fas fa-file-invoice text-danger"></i> Data Baru</div>
+                    </div>
+                    <div class="d-flex flex-wrap align-items-center pb-1" style="gap:6px;">
+                        <button type="button" class="btn btn-xs btn-outline-primary" id="btnPullPoModal"><i class="fas fa-file-signature mr-1"></i>Ambil PO</button>
+                        <button type="button" class="btn btn-xs btn-outline-success" id="btnPullSjModal"><i class="fas fa-truck mr-1"></i>Ambil SJ</button>
+                        <a href="javascript:void(0);" class="btn btn-xs btn-success" id="btnProsesTerimaAr" style="display:none;"><i class="fas fa-hand-holding-usd mr-1"></i>Proses &rarr; Pembayaran</a>
+                        <button type="button" class="btn btn-xs btn-outline-secondary" id="btnSaveInvDraft"><i class="fas fa-save mr-1"></i>Simpan Draft</button>
                     </div>
                 </div>
 
-                <div class="acc-card-body">
+                <div class="aol-form-shell">
+                <div class="aol-form-main">
                     <div class="row">
                         <div class="col-md-4 mb-2">
                             <label class="acc-form-label">Pelanggan (Customer) <span class="text-danger">*</span> <a href="javascript:void(0)" id="btnEditCustTax" class="float-right" style="font-size:11px;">[Edit NPWP/Pajak]</a></label>
@@ -260,7 +265,16 @@
                                     <label class="acc-form-label">Kurs (IDR)</label>
                                     <input type="number" step="0.01" class="form-control text-right" name="kurs" id="inv_kurs" value="1">
                                 </div>
-                                <div class="col-md-8 mb-3">
+                                <div class="col-md-3 mb-3">
+                                    <label class="acc-form-label">Cabang / Divisi (Profit Center)</label>
+                                    <select class="form-control" name="id_divisi" id="inv_divisi">
+                                        <option value="">-- Kantor Pusat / Umum --</option>
+                                        <?php foreach (($divisi_list ?? []) as $dv): ?>
+                                            <option value="<?= (int) $dv->id ?>"><?= htmlspecialchars($dv->kode_divisi . ' - ' . $dv->nama_divisi) ?></option>
+                                        <?php endforeach; ?>
+                                    </select>
+                                </div>
+                                <div class="col-md-5 mb-3">
                                     <label class="acc-form-label">Catatan / Keterangan Invoice</label>
                                     <input type="text" class="form-control" name="catatan" id="inv_catatan" placeholder="Catatan tambahan faktur...">
                                 </div>
@@ -304,6 +318,37 @@
                             </div>
                         </div>
                     </div>
+                </div>
+
+                <!-- Accurate Online Right Vertical Action Rail -->
+                <div class="aol-action-rail">
+                    <button type="button" class="aol-rail-btn aol-rail-save" id="btnSaveInvPost" title="Simpan &amp; Posting Faktur"><i class="fas fa-save"></i></button>
+                    <div class="aol-rail-cap">Simpan</div>
+
+                    <div class="btn-group dropleft" id="invFormPrintGroup" style="width:100%;">
+                        <button type="button" class="aol-rail-btn aol-rail-print dropdown-toggle" data-toggle="dropdown" id="btnInvFormPrint" title="Cetak Faktur"><i class="fas fa-file-alt"></i></button>
+                        <div class="dropdown-menu" style="font-size:12px;min-width:255px;">
+                            <h6 class="dropdown-header py-1">Desain Cetakan (Accurate Style)</h6>
+                            <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="ppn_ttd_cap"><i class="fas fa-print text-primary mr-1"></i> Faktur Penjualan (PPN) (TTD + Cap)</a>
+                            <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="ppn_ttd"><i class="fas fa-print text-info mr-1"></i> Faktur Penjualan (PPN) (TTD)</a>
+                            <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="english_ttd_cap"><i class="fas fa-print text-primary mr-1"></i> Faktur Penjualan (english) (TTD + Cap)</a>
+                            <div class="dropdown-divider"></div>
+                            <h6 class="dropdown-header py-1">Desain Cetak Lainnya</h6>
+                            <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="non_ppn_ttd_cap"><i class="fas fa-file-invoice text-success mr-1"></i> Faktur Penjualan Non PPN (TTD + Cap)</a>
+                            <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="non_ppn_ttd"><i class="fas fa-file-invoice text-secondary mr-1"></i> Faktur Penjualan Non PPN (TTD)</a>
+                            <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="webinar_pajak"><i class="fas fa-landmark text-warning mr-1"></i> Faktur Penjualan Webinar Setara Faktur Pajak</a>
+                            <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="ppn_polos"><i class="far fa-file-alt text-muted mr-1"></i> Faktur Penjualan (PPN) (Polos)</a>
+                            <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="english_ttd"><i class="fas fa-globe text-info mr-1"></i> Faktur Penjualan (english) (TTD)</a>
+                            <div class="dropdown-divider"></div>
+                            <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="__batch__"><i class="fas fa-barcode text-dark mr-1"></i> Faktur + Batch &amp; Exp Date</a>
+                            <a class="dropdown-item inv-form-print-item" href="javascript:void(0);" data-tpl="__kwitansi__"><i class="fas fa-receipt text-success mr-1"></i> Cetak Kwitansi (Receipt)</a>
+                        </div>
+                    </div>
+                    <div class="aol-rail-cap">Cetak</div>
+
+                    <button type="button" class="aol-rail-btn aol-rail-new" id="btnNewInvInline" title="Buat Faktur Baru"><i class="fas fa-plus"></i></button>
+                    <div class="aol-rail-cap">Baru</div>
+                </div>
                 </div>
             </div>
         </form>
@@ -529,8 +574,16 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#tbodyInvLines').empty();
 
         if (inv) {
-            $('#invFormTitle').html('<i class="fas fa-edit text-danger"></i> Edit Draft Invoice: ' + esc(inv.no_invoice));
+            var isPostedInv = (inv.status_posting === 'POSTED' || inv.status_posting === 'VOID');
+            $('#invFormTitle').html('<i class="fas fa-file-invoice text-danger"></i> Faktur: ' + esc(inv.no_invoice) + ' <span class="badge ' + (inv.status_posting === 'POSTED' ? 'badge-success' : (inv.status_posting === 'VOID' ? 'badge-danger' : 'badge-warning')) + ' ml-1">' + esc(inv.status_posting) + '</span>');
+            $('#btnSaveInvDraft, #btnSaveInvPost').toggle(!isPostedInv);
+            if (inv.status_posting === 'POSTED' && inv.status_bayar !== 'PAID' && parseFloat(inv.sisa_piutang_dec || 0) > 0.01) {
+                $('#btnProsesTerimaAr').attr('href', baseUrl + 'acc_piutang?id_customer=' + inv.id_customer + '&id_invoice=' + inv.id_invoice).show();
+            } else {
+                $('#btnProsesTerimaAr').hide();
+            }
             $('#inv_id').val(inv.id_invoice);
+            $('#inv_divisi').val(inv.id_divisi || '');
             $('#inv_id_po_masuk').val(inv.id_po_masuk || 0);
             $('#inv_id_induk').val(inv.id_faktur_induk || 0);
             $('#inv_jenis_faktur').val(inv.jenis_faktur || 'REGULER');
@@ -555,7 +608,10 @@ document.addEventListener('DOMContentLoaded', function() {
             });
         } else {
             $('#invFormTitle').html('<i class="fas fa-plus-circle text-danger"></i> Faktur Penjualan Baru');
+            $('#btnSaveInvDraft, #btnSaveInvPost').show();
+            $('#btnProsesTerimaAr').hide();
             $('#formInv')[0].reset();
+            $('#inv_divisi').val('');
             $('#inv_id').val('0');
             $('#inv_id_po_masuk').val('0');
             $('#inv_id_pb').val('0');
@@ -620,16 +676,17 @@ document.addEventListener('DOMContentLoaded', function() {
                 var printMenu = '<div class="btn-group btn-group-sm">' +
                     '<button type="button" class="btn btn-outline-secondary dropdown-toggle" data-toggle="dropdown" title="Pilih Desain Cetak"><i class="fas fa-print"></i></button>' +
                     '<div class="dropdown-menu dropdown-menu-right" style="font-size:12px;">' +
-                        '<h6 class="dropdown-header py-1">Desain PPN (Indonesia)</h6>' +
-                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=ppn_ttd_cap"><i class="fas fa-stamp text-primary mr-1"></i> PPN — TTD + Cap</a>' +
-                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=ppn_ttd"><i class="fas fa-signature text-info mr-1"></i> PPN — TTD Saja</a>' +
-                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=ppn_polos"><i class="far fa-file-alt text-muted mr-1"></i> PPN — Polos (TTD Basah)</a>' +
+                        '<h6 class="dropdown-header py-1">Desain Cetakan (Accurate Style)</h6>' +
+                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=ppn_ttd_cap"><i class="fas fa-print text-primary mr-1"></i> Faktur Penjualan (PPN) (TTD + Cap)</a>' +
+                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=ppn_ttd"><i class="fas fa-print text-info mr-1"></i> Faktur Penjualan (PPN) (TTD)</a>' +
+                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=english_ttd_cap"><i class="fas fa-print text-primary mr-1"></i> Faktur Penjualan (english) (TTD + Cap)</a>' +
                         '<div class="dropdown-divider"></div>' +
-                        '<h6 class="dropdown-header py-1">Non-PPN &amp; English</h6>' +
-                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=non_ppn_ttd_cap"><i class="fas fa-file-invoice text-success mr-1"></i> Non-PPN — TTD + Cap</a>' +
-                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=non_ppn_ttd"><i class="fas fa-file-invoice text-secondary mr-1"></i> Non-PPN — TTD Saja</a>' +
-                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=english_ttd_cap"><i class="fas fa-globe text-primary mr-1"></i> English Invoice (TTD + Cap)</a>' +
-                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=english_ttd"><i class="fas fa-globe text-info mr-1"></i> English Invoice (TTD Saja)</a>' +
+                        '<h6 class="dropdown-header py-1">Desain Cetak Lainnya</h6>' +
+                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=non_ppn_ttd_cap"><i class="fas fa-file-invoice text-success mr-1"></i> Faktur Penjualan Non PPN (TTD + Cap)</a>' +
+                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=non_ppn_ttd"><i class="fas fa-file-invoice text-secondary mr-1"></i> Faktur Penjualan Non PPN (TTD)</a>' +
+                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=webinar_pajak"><i class="fas fa-landmark text-warning mr-1"></i> Faktur Penjualan Webinar Setara Faktur Pajak</a>' +
+                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=ppn_polos"><i class="far fa-file-alt text-muted mr-1"></i> Faktur Penjualan (PPN) (Polos)</a>' +
+                        '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=english_ttd"><i class="fas fa-globe text-info mr-1"></i> Faktur Penjualan (english) (TTD)</a>' +
                         '<div class="dropdown-divider"></div>' +
                         '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=' + encodeURIComponent(r.default_print_template || 'ppn_ttd_cap') + '&batch=1"><i class="fas fa-barcode text-dark mr-1"></i> Faktur + Batch &amp; Exp Date</a>' +
                         '<a class="dropdown-item" target="_blank" href="' + baseUrl + 'acc_penjualan/print_kwitansi/' + r.id_invoice + '"><i class="fas fa-receipt text-success mr-1"></i> Cetak Kwitansi (Receipt)</a>' +
@@ -648,13 +705,16 @@ document.addEventListener('DOMContentLoaded', function() {
                         btns += '<button type="button" class="btn btn-outline-success btn-post-inv" data-id="' + r.id_invoice + '" title="Posting ke GL"><i class="fas fa-check"></i></button>';
                     }
                 } else if (r.status_posting === 'POSTED') {
+                    if (r.status_bayar !== 'PAID' && parseFloat(r.eff_sisa_piutang || 0) > 0.01) {
+                        btns += '<a href="' + baseUrl + 'acc_piutang?id_customer=' + r.id_customer + '&id_invoice=' + r.id_invoice + '" class="btn btn-outline-success" title="Proses -> Penerimaan Pembayaran"><i class="fas fa-hand-holding-usd"></i></a>';
+                    }
                     btns += '<button type="button" class="btn btn-outline-danger btn-void-inv" data-id="' + r.id_invoice + '" data-no="' + esc(r.no_invoice) + '" title="Void"><i class="fas fa-ban"></i></button>';
                 }
                 btns += '</div>';
 
                 html += '<tr class="' + (r.status_posting === 'VOID' ? 'acc-row-inactive' : '') + '">' +
                     '<td>' + tgl + '</td>' +
-                    '<td class="acc-code">' + esc(r.no_invoice) + jfTag + '</td>' +
+                    '<td class="acc-code"><a href="javascript:void(0);" class="btn-edit-inv font-weight-bold text-primary" data-id="' + r.id_invoice + '" title="Buka Faktur">' + esc(r.no_invoice) + '</a>' + jfTag + '</td>' +
                     '<td class="font-weight-semibold">' + esc(r.nama_customer) + '</td>' +
                     '<td>' + esc(r.no_po || '-') + '</td>' +
                     '<td class="text-center">' + pajakBadge + '</td>' +
@@ -716,17 +776,94 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
+    var isSubmittingInv = false;
+    $('#formInv').on('submit', function(e) { e.preventDefault(); });
     $('#btnSaveInvDraft').on('click', function() { $('#inv_post_now').val('0'); submitInv(); });
     $('#btnSaveInvPost').on('click', function() { $('#inv_post_now').val('1'); submitInv(); });
     function submitInv() {
-        $.post(baseUrl + 'acc_penjualan/ajax_save', $('#formInv').serialize(), function(res) {
-            if (res.status === 'success') {
-                Swal.fire('Berhasil', res.msg, 'success');
-                showList();
-            } else {
-                Swal.fire('Gagal', res.msg, 'error');
+        if (isSubmittingInv) return;
+        var custId = parseInt($('#inv_customer').val() || '0', 10);
+        if (custId <= 0) {
+            Swal.fire('Validasi', 'Pelanggan (Customer) wajib dipilih terlebih dahulu.', 'warning');
+            return;
+        }
+        var validLines = 0;
+        var totalCheck = 0;
+        $('#tbodyInvLines tr').each(function() {
+            var bid = parseInt($(this).find('.inv-brg').val() || '0', 10);
+            var qty = parseFloat($(this).find('.inv-qty').val() || '0');
+            var prc = parseFloat($(this).find('.inv-harga').val() || '0');
+            if (bid > 0 && qty > 0) {
+                validLines++;
+                totalCheck += (qty * prc);
             }
-        }, 'json');
+        });
+        if (validLines === 0) {
+            Swal.fire('Validasi', 'Minimal 1 baris barang dengan Qty > 0 wajib dipilih.', 'warning');
+            return;
+        }
+        if ($('#inv_post_now').val() === '1' && totalCheck <= 0) {
+            Swal.fire('Validasi', 'Harga barang harus lebih besar dari 0 untuk Simpan & Posting.', 'warning');
+            return;
+        }
+
+        isSubmittingInv = true;
+        var $btns = $('#btnSaveInvDraft, #btnSaveInvPost');
+        var origDraft = $('#btnSaveInvDraft').html();
+        var origPost  = $('#btnSaveInvPost').html();
+        $btns.prop('disabled', true);
+        if ($('#inv_post_now').val() === '1') {
+            $('#btnSaveInvPost').html('<i class="fas fa-spinner fa-spin"></i> Menyimpan...');
+        } else {
+            $('#btnSaveInvDraft').html('<i class="fas fa-spinner fa-spin"></i> Menyimpan...');
+        }
+
+        $.ajax({
+            url: baseUrl + 'acc_penjualan/ajax_save',
+            type: 'POST',
+            data: $('#formInv').serialize(),
+            dataType: 'json'
+        }).done(function(res) {
+            if (res && res.status === 'success') {
+                var savedId = (res.data && res.data.id_invoice) ? parseInt(res.data.id_invoice, 10) : parseInt($('#inv_id').val() || '0', 10);
+                var savedNo = (res.data && res.data.no_invoice) ? res.data.no_invoice : ($('#inv_no').val() || '');
+                var wasPosted = $('#inv_post_now').val() === '1' && $('#inv_jenis_faktur').val() !== 'PROFORMA';
+                if (savedId > 0) {
+                    $('#inv_id').val(savedId);
+                    if (savedNo) $('#inv_no').val(savedNo);
+                    $('#invFormTitle').html('<i class="fas fa-file-invoice text-success"></i> Faktur: ' + esc(savedNo) + ' <span class="badge ' + (wasPosted ? 'badge-success' : 'badge-warning') + ' ml-1">' + (wasPosted ? 'POSTED' : 'DRAFT') + '</span>');
+                    if (wasPosted) $('#btnSaveInvDraft, #btnSaveInvPost').hide();
+                }
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Berhasil Disimpan',
+                    text: res.msg,
+                    showCancelButton: true,
+                    confirmButtonText: 'Cetak Faktur Sekarang',
+                    cancelButtonText: 'Tetap di Form (Siap Cetak)',
+                    confirmButtonColor: '#1e3a5f'
+                }).then(function(r) {
+                    if ((r.isConfirmed || r.value) && savedId > 0) {
+                        var tpl = $('#inv_default_tpl').val() || 'ppn_ttd_cap';
+                        window.open(baseUrl + 'acc_penjualan/print_invoice/' + savedId + '?tpl=' + encodeURIComponent(tpl), '_blank');
+                    }
+                });
+            } else {
+                Swal.fire('Gagal', (res && res.msg) ? res.msg : 'Gagal menyimpan invoice.', 'error');
+            }
+        }).fail(function(xhr) {
+            var errMsg = 'Gagal menyimpan invoice (HTTP ' + (xhr.status || 'ERR') + ').';
+            try {
+                var parsed = JSON.parse(xhr.responseText || '{}');
+                if (parsed.msg || parsed.message) errMsg = parsed.msg || parsed.message;
+            } catch (e) {}
+            Swal.fire('Error Server', errMsg, 'error');
+        }).always(function() {
+            isSubmittingInv = false;
+            $btns.prop('disabled', false);
+            $('#btnSaveInvDraft').html(origDraft);
+            $('#btnSaveInvPost').html(origPost);
+        });
     }
 
     $('#btnPullPoModal').on('click', function() { $('#modalPullPo').modal('show'); });
@@ -833,8 +970,28 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
+    $('#btnInvOpenList').on('click', showList);
+    $('#btnNewInvInline').on('click', function() { showForm(null); });
+    $(document).on('click', '.inv-form-print-item', function() {
+        var id = parseInt($('#inv_id').val() || '0', 10);
+        if (id <= 0) {
+            Swal.fire('Belum Disimpan', 'Klik Simpan Draft atau Simpan & Posting terlebih dahulu agar faktur memiliki nomor dan bisa dicetak.', 'info');
+            return;
+        }
+        var tpl = $(this).data('tpl');
+        if (tpl === '__kwitansi__') {
+            window.open(baseUrl + 'acc_penjualan/print_kwitansi/' + id, '_blank');
+        } else if (tpl === '__batch__') {
+            var defTpl = $('#inv_default_tpl').val() || 'ppn_ttd_cap';
+            window.open(baseUrl + 'acc_penjualan/print_invoice/' + id + '?tpl=' + encodeURIComponent(defTpl) + '&batch=1', '_blank');
+        } else {
+            window.open(baseUrl + 'acc_penjualan/print_invoice/' + id + '?tpl=' + encodeURIComponent(tpl), '_blank');
+        }
+    });
+
     $('#btnFilterInv').on('click', loadList);
     $('#fltInvJenis, #fltInvPajak, #fltInvPosting, #fltInvBayar').on('change', loadList);
-    loadList();
+    // Accurate Online Flow: langsung buka form faktur baru, tombol Daftar untuk melihat list
+    showForm(null);
 });
 </script>

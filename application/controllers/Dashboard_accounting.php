@@ -40,6 +40,19 @@ class Dashboard_accounting extends CI_Controller
 
     public function index()
     {
+        // Accurate Online Multi-Tab Workspace Shell when accessed normally (non-embed)
+        if ($this->input->get('embed', true) !== '1' && $this->input->get('classic', true) !== '1') {
+            $openPath  = ltrim(trim((string) $this->input->get('open', true)), '/');
+            $openTitle = trim((string) $this->input->get('title', true));
+            $page_data['switch']        = $this->id_navbar();
+            $page_data['page_name']     = 'acc_core/v_workspace';
+            $page_data['page_title']    = 'Visi Accounting Workspace';
+            $page_data['ws_open_url']   = $openPath !== '' ? base_url($openPath) : '';
+            $page_data['ws_open_title'] = $openTitle;
+            $this->load->view('index', $page_data);
+            return;
+        }
+
         $page_data['switch']        = $this->id_navbar();
         $page_data['page_name']     = 'dashboard_accounting';
         $page_data['page_title']    = 'Dashboard Accounting & Tax';
@@ -920,6 +933,234 @@ class Dashboard_accounting extends CI_Controller
                 'signal_label'         => $signal_label,
                 'signal_desc'          => $signal_desc
             ]
+        ]);
+    }
+
+    /**
+     * AJAX endpoint untuk 12 Widget Dashboard Accurate Online Style
+     */
+    public function ajax_accurate_widgets()
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        $this->load->model('Md_acc_reports', 'md_acc_reports');
+
+        $today      = date('Y-m-d');
+        $yearStart  = date('Y-01-01');
+        $monthStart = date('Y-m-01');
+        $prevMonthStart = date('Y-m-01', strtotime('-1 month'));
+        $prevMonthEnd   = date('Y-m-t', strtotime('-1 month'));
+        $prevYearEnd    = date('Y-12-31', strtotime('-1 year'));
+        $sixMoStart = date('Y-m-01', strtotime('-5 months'));
+
+        // 1. Aktifitas Terakhir Anda
+        $aktifitas = [];
+        $hariMap = ['Sun' => 'Minggu', 'Mon' => 'Senin', 'Tue' => 'Selasa', 'Wed' => 'Rabu', 'Thu' => 'Kamis', 'Fri' => 'Jumat', 'Sat' => 'Sabtu'];
+        $blnMap  = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agu', 9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des'];
+        if ($this->db->table_exists('acc_jurnal_header')) {
+            $jRows = $this->db->select('no_jurnal, deskripsi, sumber_modul, created_at')
+                ->from('acc_jurnal_header')
+                ->order_by('id', 'DESC')
+                ->limit(12)
+                ->get()->result();
+            foreach ($jRows as $jr) {
+                $ts = strtotime((string) ($jr->created_at ?: date('Y-m-d H:i:s')));
+                $aktifitas[] = [
+                    'hari'  => $hariMap[date('D', $ts)] ?? date('D', $ts),
+                    'tgl'   => date('d', $ts),
+                    'bln'   => $blnMap[(int) date('n', $ts)] ?? date('M', $ts),
+                    'jam'   => date('H:i', $ts),
+                    'judul' => trim((string) ($jr->deskripsi ?: $jr->no_jurnal)),
+                    'sub'   => (string) $jr->no_jurnal . ' (' . (string) $jr->sumber_modul . ')',
+                ];
+            }
+        }
+
+        // 2. Kegiatan Mendatang (Faktur/Tagihan Jatuh Tempo 14 Hari ke Depan)
+        $kegiatan = [];
+        $next14 = date('Y-m-d', strtotime('+14 days'));
+        if ($this->db->table_exists('invoice') && $this->db->field_exists('tgl_jatuh_tempo', 'invoice')) {
+            $arDue = $this->db->select('no_invoice, tgl_jatuh_tempo, sisa_piutang_dec')
+                ->from('invoice')
+                ->where('status_posting', 'POSTED')
+                ->where('sisa_piutang_dec >', 0)
+                ->where('tgl_jatuh_tempo >=', $today)
+                ->where('tgl_jatuh_tempo <=', $next14)
+                ->order_by('tgl_jatuh_tempo', 'ASC')
+                ->limit(6)->get()->result();
+            foreach ($arDue as $r) {
+                $kegiatan[] = [
+                    'tgl'   => date('d/m/Y', strtotime($r->tgl_jatuh_tempo)),
+                    'tipe'  => 'Piutang Jatuh Tempo',
+                    'judul' => $r->no_invoice,
+                    'nilai' => (float) $r->sisa_piutang_dec,
+                ];
+            }
+        }
+        if ($this->db->table_exists('acc_pembelian')) {
+            $apDue = $this->db->select('no_bill, nama_pemasok, tgl_jatuh_tempo, sisa_hutang_idr')
+                ->from('acc_pembelian')
+                ->where('status_posting', 'POSTED')
+                ->where('sisa_hutang_idr >', 0)
+                ->where('tgl_jatuh_tempo >=', $today)
+                ->where('tgl_jatuh_tempo <=', $next14)
+                ->order_by('tgl_jatuh_tempo', 'ASC')
+                ->limit(6)->get()->result();
+            foreach ($apDue as $r) {
+                $kegiatan[] = [
+                    'tgl'   => date('d/m/Y', strtotime($r->tgl_jatuh_tempo)),
+                    'tipe'  => 'Hutang Jatuh Tempo',
+                    'judul' => $r->no_bill . ' - ' . $r->nama_pemasok,
+                    'nilai' => (float) $r->sisa_hutang_idr,
+                ];
+            }
+        }
+
+        // 3. Laba/Rugi Tahun Ini
+        $lrYtd = $this->md_acc_reports->getLabaRugi($yearStart, $today, 0);
+        $pendYtd = (float) ($lrYtd['total_pendapatan'] ?? 0);
+        $hppYtd  = (float) ($lrYtd['total_hpp'] ?? 0);
+        $expYtd  = (float) ($lrYtd['total_beban_ops'] ?? 0) + (float) ($lrYtd['total_beban_lain'] ?? 0);
+        $labaYtd = (float) ($lrYtd['laba_bersih'] ?? 0);
+        $marginPct = $pendYtd > 0 ? round(($labaYtd / $pendYtd) * 100, 1) : 0;
+
+        // 4. Penjualan per Hari
+        $salesToday = ['total' => 0.0, 'trx' => 0, 'avg' => 0.0, 'jenis_barang' => 0, 'qty_barang' => 0];
+        if ($this->db->table_exists('invoice') && $this->db->field_exists('status_posting', 'invoice')) {
+            $st = $this->db->select('COUNT(*) AS trx, COALESCE(SUM(grand_total_dec),0) AS tot')
+                ->from('invoice')
+                ->where('status_posting', 'POSTED')
+                ->where('tgl_invoice', $today)
+                ->get()->row();
+            $salesToday['trx']   = (int) ($st->trx ?? 0);
+            $salesToday['total'] = round((float) ($st->tot ?? 0), 2);
+            $salesToday['avg']   = $salesToday['trx'] > 0 ? round($salesToday['total'] / $salesToday['trx'], 2) : 0.0;
+        }
+
+        // 5. Tren Penjualan (6 Bulan Terakhir)
+        $tren = $this->md_acc_reports->getGrafikPenjualanBulanan($sixMoStart, $today, []);
+
+        // 6. Pertumbuhan Pelanggan (6 Bulan Terakhir)
+        $custGrowth = [];
+        $baseCust = $this->db->table_exists('customer') ? (int) $this->db->count_all_results('customer') : 0;
+        foreach (($tren['items'] ?? []) as $it) {
+            $custGrowth[] = ['label' => substr((string) $it['label'], 0, 3), 'count' => $baseCust];
+        }
+
+        // 7. Piutang Usaha
+        $arPeriodPaid = 0.0; $arPeriodUnpaid = 0.0; $arNotDue = 0.0; $arOverdue = 0.0;
+        if ($this->db->table_exists('invoice') && $this->db->field_exists('status_posting', 'invoice')) {
+            $rAr = $this->db->select("
+                COALESCE(SUM(CASE WHEN tgl_invoice >= '{$monthStart}' AND tgl_invoice <= '{$today}' THEN total_terbayar_dec ELSE 0 END), 0) AS p_paid,
+                COALESCE(SUM(CASE WHEN tgl_invoice >= '{$monthStart}' AND tgl_invoice <= '{$today}' THEN sisa_piutang_dec ELSE 0 END), 0) AS p_unpaid,
+                COALESCE(SUM(CASE WHEN sisa_piutang_dec > 0 AND (tgl_jatuh_tempo IS NULL OR tgl_jatuh_tempo >= '{$today}') THEN sisa_piutang_dec ELSE 0 END), 0) AS not_due,
+                COALESCE(SUM(CASE WHEN sisa_piutang_dec > 0 AND tgl_jatuh_tempo < '{$today}' THEN sisa_piutang_dec ELSE 0 END), 0) AS overdue
+            ", false)->from('invoice')->where('status_posting', 'POSTED')->get()->row();
+            $arPeriodPaid   = round((float) ($rAr->p_paid ?? 0), 2);
+            $arPeriodUnpaid = round((float) ($rAr->p_unpaid ?? 0), 2);
+            $arNotDue       = round((float) ($rAr->not_due ?? 0), 2);
+            $arOverdue      = round((float) ($rAr->overdue ?? 0), 2);
+        }
+        // Fallback to GL current-month revenue if no posted invoice rows yet (e.g. demo journals)
+        $lrMonth = $this->md_acc_reports->getLabaRugi($monthStart, $today, 0);
+        if (($arPeriodPaid + $arPeriodUnpaid) <= 0 && (float) ($lrMonth['total_pendapatan'] ?? 0) > 0) {
+            $arPeriodPaid = (float) $lrMonth['total_pendapatan'];
+        }
+
+        // 8. Hutang Usaha
+        $apPeriodPaid = 0.0; $apPeriodUnpaid = 0.0; $apNotDue = 0.0; $apOverdue = 0.0;
+        if ($this->db->table_exists('acc_pembelian')) {
+            $rAp = $this->db->select("
+                COALESCE(SUM(CASE WHEN tgl_bill >= '{$monthStart}' AND tgl_bill <= '{$today}' THEN (grand_total_idr - sisa_hutang_idr) ELSE 0 END), 0) AS p_paid,
+                COALESCE(SUM(CASE WHEN tgl_bill >= '{$monthStart}' AND tgl_bill <= '{$today}' THEN sisa_hutang_idr ELSE 0 END), 0) AS p_unpaid,
+                COALESCE(SUM(CASE WHEN sisa_hutang_idr > 0 AND (tgl_jatuh_tempo IS NULL OR tgl_jatuh_tempo >= '{$today}') THEN sisa_hutang_idr ELSE 0 END), 0) AS not_due,
+                COALESCE(SUM(CASE WHEN sisa_hutang_idr > 0 AND tgl_jatuh_tempo < '{$today}' THEN sisa_hutang_idr ELSE 0 END), 0) AS overdue
+            ", false)->from('acc_pembelian')->where('status_posting', 'POSTED')->get()->row();
+            $apPeriodPaid   = round((float) ($rAp->p_paid ?? 0), 2);
+            $apPeriodUnpaid = round((float) ($rAp->p_unpaid ?? 0), 2);
+            $apNotDue       = round((float) ($rAp->not_due ?? 0), 2);
+            $apOverdue      = round((float) ($rAp->overdue ?? 0), 2);
+        }
+
+        // 9. Pesanan Pembelian & 10. Pesanan Penjualan
+        $poBeli = ['total' => 0, 'd1_7' => 0, 'd8_30' => 0, 'd30p' => 0];
+        $poJual = ['menunggu' => 0, 'hari_ini' => 0, 'terlewat' => 0];
+        if ($this->db->table_exists('po_masuk') && $this->db->field_exists('status', 'po_masuk')) {
+            $poJual['menunggu'] = (int) $this->db->where('status', 1)->count_all_results('po_masuk');
+        }
+
+        // 11. Beban Perusahaan (Bulan Ini — Top 3 + Lainnya)
+        $bebanRows = $lrMonth['sections']['beban_operasional'] ?? [];
+        usort($bebanRows, function ($a, $b) { return $b['nilai'] <=> $a['nilai']; });
+        $bebanTop = array_slice($bebanRows, 0, 3);
+        $bebanLain = 0.0;
+        foreach (array_slice($bebanRows, 3) as $br) {
+            $bebanLain += (float) $br['nilai'];
+        }
+        $bebanTotal = round((float) ($lrMonth['total_beban_ops'] ?? 0), 2);
+        $lrPrevMo   = $this->md_acc_reports->getLabaRugi($prevMonthStart, $prevMonthEnd, 0);
+        $prevBeban  = (float) ($lrPrevMo['total_beban_ops'] ?? 0);
+        $bebanPct   = $prevBeban > 0 ? round((($bebanTotal - $prevBeban) / $prevBeban) * 100, 0) : 0;
+
+        // 12. Aset Saat Ini
+        $nerNow  = $this->md_acc_reports->getNeraca($today);
+        $nerPrevM = $this->md_acc_reports->getNeraca($prevMonthEnd);
+        $nerPrevY = $this->md_acc_reports->getNeraca($prevYearEnd);
+        $asetNow  = round((float) ($nerNow['total_aset'] ?? 0), 2);
+        $asetPM   = round((float) ($nerPrevM['total_aset'] ?? 0), 2);
+        $asetPY   = round((float) ($nerPrevY['total_aset'] ?? 0), 2);
+        $asetPmPct = $asetPM > 0 ? round((($asetNow - $asetPM) / $asetPM) * 100, 1) : 0;
+        $asetPyPct = $asetPY > 0 ? round((($asetNow - $asetPY) / $asetPY) * 100, 1) : 0;
+
+        echo json_encode([
+            'status' => 'success',
+            'data'   => [
+                'periode_bulan' => date('j M', strtotime($monthStart)) . ' - ' . date('j M Y', strtotime($today)),
+                'periode_tahun' => '1 Jan - ' . date('j M Y', strtotime($today)),
+                'hari_ini'      => date('j M Y', strtotime($today)),
+                'aktifitas'     => $aktifitas,
+                'kegiatan'      => $kegiatan,
+                'laba_rugi_ytd' => [
+                    'pendapatan' => round($pendYtd, 2),
+                    'hpp'        => round($hppYtd, 2),
+                    'pengeluaran'=> round($expYtd, 2),
+                    'laba'       => round($labaYtd, 2),
+                    'margin_pct' => $marginPct,
+                ],
+                'penjualan_hari_ini'    => $salesToday,
+                'tren_penjualan'        => $tren['items'] ?? [],
+                'pertumbuhan_pelanggan' => $custGrowth,
+                'piutang_usaha' => [
+                    'pendapatan'        => round($arPeriodPaid + $arPeriodUnpaid, 2),
+                    'faktur_lunas'      => $arPeriodPaid,
+                    'faktur_belum_lunas'=> $arPeriodUnpaid,
+                    'total_belum_lunas' => round($arNotDue + $arOverdue, 2),
+                    'belum_jatuh_tempo' => $arNotDue,
+                    'lewat_jatuh_tempo' => $arOverdue,
+                ],
+                'hutang_usaha' => [
+                    'pembelian'         => round($apPeriodPaid + $apPeriodUnpaid, 2),
+                    'faktur_lunas'      => $apPeriodPaid,
+                    'faktur_belum_lunas'=> $apPeriodUnpaid,
+                    'total_belum_lunas' => round($apNotDue + $apOverdue, 2),
+                    'belum_jatuh_tempo' => $apNotDue,
+                    'lewat_jatuh_tempo' => $apOverdue,
+                ],
+                'pesanan_pembelian' => $poBeli,
+                'pesanan_penjualan' => $poJual,
+                'beban_perusahaan'  => [
+                    'total'      => $bebanTotal,
+                    'pct_vs_prev'=> $bebanPct,
+                    'top'        => $bebanTop,
+                    'lainnya'    => round($bebanLain, 2),
+                ],
+                'aset_saat_ini' => [
+                    'total'          => $asetNow,
+                    'prev_month'     => $asetPM,
+                    'prev_month_pct' => $asetPmPct,
+                    'prev_year'      => $asetPY,
+                    'prev_year_pct'  => $asetPyPct,
+                ],
+            ],
         ]);
     }
 }

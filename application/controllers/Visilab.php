@@ -371,9 +371,10 @@ class Visilab extends CI_Controller
       $data['id_pengaju']     = sessPenggunaId();
       $tgl_input = $this->input->post('tanggal', TRUE);
       $data['tanggal']        = !empty($tgl_input) ? date_db_format($tgl_input) : date('Y-m-d');
-      $data['analisis']       = $this->input->post('analisis', TRUE);
-      $data['hasil']          = $this->input->post('hasil', TRUE);
-      $data['penanganan']     = $this->input->post('penanganan', TRUE);
+      // Jangan pakai xss_clean (, TRUE) pada teks bebas karena CI3 meng-urldecode pola "% da" (mis. "50% dari" -> "50?ri"); output sudah di-escape dengan htmlspecialchars()
+      $data['analisis']       = $this->input->post('analisis', FALSE);
+      $data['hasil']          = $this->input->post('hasil', FALSE);
+      $data['penanganan']     = $this->input->post('penanganan', FALSE);
       $data['lampiran']        = $this->input->post('lampiran', TRUE);
       $data['jumlah_ttd']      = $this->input->post('jumlah_ttd', TRUE);
       $data['id_ttd1']        = $this->input->post('id_ttd1', TRUE);

@@ -107,7 +107,7 @@ class Task_proyek extends CI_Controller
         }
         $sessUser = strtolower((string)$this->session->userdata("username"));
         $sessNama = strtolower((string)sessNama());
-        if (strpos($sessUser, "dian") !== false || strpos($sessNama, "dian") !== false || strpos($sessUser, "hrd") !== false) {
+        if (strpos($sessUser, "dian") !== false || strpos($sessNama, "dian") !== false || strpos($sessUser, "hrd") !== false || strpos($sessUser, "hrga") !== false) {
             return true;
         }
         if ($myId > 0) {
@@ -116,7 +116,13 @@ class Task_proyek extends CI_Controller
                 $uName = strtolower((string)$userRow->username);
                 $nName = strtolower((string)$userRow->nama);
                 $jName = strtolower((string)$userRow->jabatan);
-                if (strpos($uName, "dian") !== false || strpos($nName, "dian") !== false || strpos($jName, "hrd") !== false || strpos($jName, "personalia") !== false) {
+                if (
+                    strpos($uName, "dian") !== false ||
+                    strpos($nName, "dian") !== false ||
+                    strpos($uName, "hrd") !== false ||
+                    strpos($uName, "hrga") !== false ||
+                    preg_match('/\b(hr|hrd|hrga|human resource|personalia)\b/', $jName)
+                ) {
                     return true;
                 }
             }
@@ -131,6 +137,8 @@ class Task_proyek extends CI_Controller
             ->group_start()
                 ->where("pengguna_id", 744)
                 ->or_like("jabatan", "hrd")
+                ->or_like("jabatan", "hrga")
+                ->or_like("jabatan", "human resource")
                 ->or_like("jabatan", "personalia")
             ->group_end()
             ->where("status", 1)
@@ -362,6 +370,7 @@ class Task_proyek extends CI_Controller
 
         // 2. Tugas yang Saya Berikan / Ajukan (Sebagai Pembuat / Atasan)
         $viewMode = $this->input->get('mode', TRUE);
+        $isHrdAdmin = $this->_isHrdOrAdmin($myId);
         $mySubordinateIds = $this->_getSubordinateIdsOf($myId);
 
         $this->db->select('t.*, p_beri.nama AS nama_pemberi, p_beri.jabatan AS jabatan_pemberi, p_terima.nama AS nama_penerima, p_terima.jabatan AS jabatan_penerima, d.nama AS divisi_penerima, p_tahu.nama AS nama_mengetahui, p_acc.nama AS nama_acc_hrd')
@@ -380,7 +389,8 @@ class Task_proyek extends CI_Controller
             $subCondSql  = !empty($mySubordinateIds)
                 ? " OR (t.id_penerima IN (" . implode(',', array_map('intval', $mySubordinateIds)) . ") AND t.status_task = 2)"
                 : "";
-            $this->db->where("(t.id_pemberi IN ({$giverIdsStr}) OR t.id_mengetahui IN ({$giverIdsStr}){$subCondSql})", null, false);
+            $hrdAccCondSql = $isHrdAdmin ? " OR t.status_task = 5" : "";
+            $this->db->where("(t.id_pemberi IN ({$giverIdsStr}) OR t.id_mengetahui IN ({$giverIdsStr}){$subCondSql}{$hrdAccCondSql})", null, false);
         }
 
         $this->db->where('t.created_at >=', $semStart . ' 00:00:00');
@@ -430,7 +440,7 @@ class Task_proyek extends CI_Controller
                 if ((int)$ts->status_task === 2) {
                     $kpi_my_waiting_review++;
                 }
-            } else {
+            } elseif ((int)$ts->status_task === 4) {
                 $kpi_my_done++;
                 if (!empty($ts->rating_bintang)) {
                     $kpi_my_stars_sum += (int)$ts->rating_bintang;
@@ -476,7 +486,6 @@ class Task_proyek extends CI_Controller
             $myCombinedKpi = null;
         }
 
-        $isHrdAdmin = $this->_isHrdOrAdmin($myId);
         $page_data['switch']                  = $nav;
         $page_data['page_name']               = 'task_proyek/v_task_proyek';
         $page_data['page_title']              = 'Manajemen Task & Proyek Kerja';
@@ -871,16 +880,21 @@ class Task_proyek extends CI_Controller
         $namaMengetahui = $mengetahuiUser ? $mengetahuiUser->nama : '';
 
         $createdCount = 0;
+        $hasPendingHrdAcc = false;
+        $createdTasksForGroup = [];
         foreach ($penerima_list as $id_penerima_raw) {
             $id_penerima = (int)$id_penerima_raw;
             if ($id_penerima <= 0) continue;
 
-            // Cek apakah ini pengajuan task mandiri untuk diri sendiri
-            $is_self = ($id_penerima === $myId);
+            // Cek apakah ini pengajuan task mandiri untuk diri sendiri (termasuk alias akun ganda)
+            $is_self = $this->_isSameAccount($id_penerima, $myId);
             $is_mandiri = $is_self ? 1 : 0;
-            // Direktur (Bob Ariyos), Pimpinan (Yolanda), dan Admin tidak perlu menunggu ACC HRD untuk task mandiri
-            $isTopLeader = in_array((int)$myId, [1, 33, 54], true) || (isset($pembuatRow->hirarki) && (int)$pembuatRow->hirarki === 1);
-            $status_task = ($is_self && !$isTopLeader) ? 5 : 0; // 5 = Menunggu ACC HRD, 0 = Baru / Aktif
+            // Semua pengajuan task mandiri wajib menunggu persetujuan (ACC) HRD
+            $status_task = $is_self ? 5 : 0; // 5 = Menunggu ACC HRD, 0 = Baru / Aktif
+            $needsHrdAcc = ($status_task === 5);
+            if ($needsHrdAcc) {
+                $hasPendingHrdAcc = true;
+            }
 
             // Generate kode task unik
             $lastRow = $this->db->select('id_task')->from('task_proyek')->order_by('id_task', 'DESC')->limit(1)->get()->row();
@@ -911,11 +925,25 @@ class Task_proyek extends CI_Controller
             if ($this->db->insert('task_proyek', $dataInsert)) {
                 $id_task = $this->db->insert_id();
                 $createdCount++;
+                $penerimaNamaRow = $this->db->select('nama')->from('pengguna')->where('pengguna_id', $id_penerima)->limit(1)->get()->row();
+                $createdTasksForGroup[] = [
+                    'id_task'     => (int)$id_task,
+                    'kode_task'   => $kode_task,
+                    'penerima'    => ($penerimaNamaRow && !empty($penerimaNamaRow->nama)) ? $penerimaNamaRow->nama : 'Karyawan',
+                    'is_mandiri'  => $is_mandiri,
+                    'status_task' => $status_task
+                ];
 
-                $aksiLog = $is_mandiri ? 'Mengajukan Task Mandiri (Menunggu ACC HRD)' : 'Membuat & Menugaskan Task';
-                $catatanLog = $is_mandiri 
-                    ? 'Pengajuan Task Mandiri "' . $judul . '" diajukan oleh ' . $namaPembuat . ' dan membutuhkan persetujuan (ACC) HRD sebelum mulai pengerjaan.'
-                    : 'Task "' . $judul . '" ditugaskan oleh ' . $namaPembuat . ' (Prioritas: ' . $prioritas . ', Deadline: ' . date('d-m-Y', strtotime($tgl_deadline)) . ').';
+                if ($needsHrdAcc) {
+                    $aksiLog = 'Mengajukan Task Mandiri (Menunggu ACC HRD)';
+                    $catatanLog = 'Pengajuan Task Mandiri "' . $judul . '" diajukan oleh ' . $namaPembuat . ' dan membutuhkan persetujuan (ACC) HRD sebelum mulai pengerjaan.';
+                } elseif ($is_mandiri) {
+                    $aksiLog = 'Membuat Task Mandiri (Langsung Aktif)';
+                    $catatanLog = 'Task Mandiri "' . $judul . '" dibuat oleh ' . $namaPembuat . ' dan langsung aktif (Prioritas: ' . $prioritas . ', Deadline: ' . date('d-m-Y', strtotime($tgl_deadline)) . ').';
+                } else {
+                    $aksiLog = 'Membuat & Menugaskan Task';
+                    $catatanLog = 'Task "' . $judul . '" ditugaskan oleh ' . $namaPembuat . ' (Prioritas: ' . $prioritas . ', Deadline: ' . date('d-m-Y', strtotime($tgl_deadline)) . ').';
+                }
 
                 $this->db->insert('task_proyek_log', [
                     'id_task'     => $id_task,
@@ -924,8 +952,8 @@ class Task_proyek extends CI_Controller
                     'catatan'     => $catatanLog
                 ]);
 
-                // 1. JIKA TASK MANDIRI: Kirim WA ke HRD untuk di-ACC
-                if ($is_mandiri) {
+                // 1. JIKA TASK MANDIRI BUTUH ACC HRD: Kirim WA ke HRD untuk di-ACC
+                if ($needsHrdAcc) {
                     try {
                         $hrdRecipients = $this->_getHrdRecipients();
                         foreach ($hrdRecipients as $hrd) {
@@ -1024,12 +1052,44 @@ class Task_proyek extends CI_Controller
         }
 
         if ($createdCount > 0) {
+            // Kirim notifikasi task baru ke grup WA Visi Yosindo Medical (1 pesan ringkas per pembuatan task)
+            if (function_exists('sendWaGroup') && !empty($createdTasksForGroup)) {
+                try {
+                    $kodeList = array_column($createdTasksForGroup, 'kode_task');
+                    $penerimaNamaList = array_unique(array_column($createdTasksForGroup, 'penerima'));
+                    $firstTaskId = (int)$createdTasksForGroup[0]['id_task'];
+                    $isAllMandiriPending = (count($createdTasksForGroup) === 1 && (int)$createdTasksForGroup[0]['status_task'] === 5);
+
+                    $pesanGrup = "[TASK BARU] *NOTIFIKASI TASK / PROYEK BARU*" .
+                        "%0A%0A- *Kode*: " . implode(', ', $kodeList) .
+                        "%0A- *Judul*: " . $judul .
+                        "%0A- *Proyek*: " . ($nama_proyek ?: 'Umum') .
+                        "%0A- *Pemberi Tugas*: " . $namaPembuat .
+                        "%0A- *Ditujukan Ke*: " . implode(', ', $penerimaNamaList) .
+                        ($namaMengetahui ? "%0A- *Mengetahui*: " . $namaMengetahui : "") .
+                        "%0A- *Prioritas*: " . $prioritas .
+                        "%0A- *Deadline*: " . date('d-m-Y', strtotime($tgl_deadline)) .
+                        ($isAllMandiriPending ? "%0A- *Status*: Menunggu ACC HRD (Task Mandiri)" : "") .
+                        "%0A%0ADetail task:%0Ahttps://office.visiyosindo.id/task_proyek?task=" . $firstTaskId;
+
+                    @sendWaGroup([
+                        'devId'    => hostWa('2'),
+                        'penerima' => 'Visi Yosindo Medical',
+                        'pesan'    => $pesanGrup
+                    ]);
+                } catch (\Throwable $e) {}
+            }
+
             try {
                 addLog('Buat Task Proyek', 'Menugaskan Task "' . $judul . '" kepada ' . $createdCount . ' karyawan');
             } catch (\Throwable $e) {}
-            $suksesMsg = (count($penerima_list) === 1 && (int)$penerima_list[0] === $myId)
-                ? 'Pengajuan Task Mandiri berhasil dikirimkan ke HRD dan menunggu persetujuan (ACC)!'
-                : 'Berhasil membuat ' . $createdCount . ' penugasan Task / Proyek baru!';
+            if ($hasPendingHrdAcc && count($penerima_list) === 1) {
+                $suksesMsg = 'Pengajuan Task Mandiri berhasil dikirimkan ke HRD dan menunggu persetujuan (ACC)!';
+            } elseif (count($penerima_list) === 1 && $this->_isSameAccount($penerima_list[0], $myId)) {
+                $suksesMsg = 'Task Mandiri berhasil dibuat dan langsung aktif!';
+            } else {
+                $suksesMsg = 'Berhasil membuat ' . $createdCount . ' penugasan Task / Proyek baru!';
+            }
             ajaxReturnDie('success', $suksesMsg, TRUE);
         } else {
             ajaxReturnDie('error', 'Gagal menyimpan penugasan Task.', FALSE);

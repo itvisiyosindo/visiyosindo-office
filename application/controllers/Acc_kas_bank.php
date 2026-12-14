@@ -40,19 +40,22 @@ class Acc_kas_bank extends CI_Controller
         }
 
         $tab = strtolower(trim((string) $this->input->get('tab', true)));
-        if (!in_array($tab, ['rekening', 'transaksi', 'transfer', 'rekonsiliasi'], true)) {
-            $tab = 'rekening';
+        if (!in_array($tab, ['rekening', 'transaksi', 'transfer', 'histori', 'rekonsiliasi'], true)) {
+            $tab = 'transaksi';
         }
+        $this->load->model('Md_acc_expense', 'md_acc_expense');
 
         $page_data['switch']         = 'accounting';
         $page_data['page_name']      = 'acc_core/v_kas_bank';
-        $page_data['page_title']     = 'Kas & Bank + Rekonsiliasi Bank';
-        $page_data['page_desc']      = 'Saldo Rekening Kas/Bank Real-Time, Penerimaan/Pengeluaran Non-Invoice, Transfer Antar Rekening & Rekonsiliasi Rekening Koran';
+        $page_data['page_title']     = 'Kas & Bank + Histori & Rekonsiliasi Bank';
+        $page_data['page_desc']      = 'Saldo Rekening Kas/Bank Real-Time, Penerimaan/Pengeluaran (Ambil Beban), Transfer Antar Rekening, Histori Bank & Rekonsiliasi';
         $page_data['active_tab']     = $tab;
         $page_data['rekening_list']  = $this->md_acc_cashbank->getRekeningListWithBalance(false);
         $page_data['bank_masters']   = $this->md_acc_cashbank->getBankMasterOptions();
         $page_data['kas_bank_coas']  = $this->md_acc_core->getCoaPostingOptions('KAS_BANK');
         $page_data['coa_options']    = $this->md_acc_core->getCoaPostingOptions();
+        $page_data['divisi_list']    = $this->md_acc_core->getDivisiList(true);
+        $page_data['unpaid_beban']   = $this->md_acc_expense->getUnpaidList();
         $page_data['currencies']     = $this->md_acc_core->getMataUangList(true);
         $page_data['default_dari']   = date('Y-01-01');
         $page_data['default_sampai'] = date('Y-12-31');
@@ -100,18 +103,32 @@ class Acc_kas_bank extends CI_Controller
         ajaxReturnDie('success', 'OK', $rows);
     }
 
+    public function ajax_histori_bank()
+    {
+        $this->_requireAjaxAccess();
+        $idCoa     = (int) $this->input->get_post('id_coa', true);
+        $tglDari   = trim((string) $this->input->get_post('tgl_dari', true)) ?: date('Y-01-01');
+        $tglSampai = trim((string) $this->input->get_post('tgl_sampai', true)) ?: date('Y-12-31');
+        if ($idCoa <= 0) {
+            ajaxReturnDie('error', 'Pilih akun Kas/Bank terlebih dahulu.');
+        }
+        ajaxReturnDie('success', 'OK', $this->md_acc_cashbank->getBankHistory($idCoa, $tglDari, $tglSampai));
+    }
+
     public function ajax_post_transaksi()
     {
         $this->_requireAjaxAccess();
         $header = [
-            'jenis_transaksi' => trim((string) $this->input->post('jenis_transaksi', true)),
-            'tgl_transaksi'   => trim((string) $this->input->post('tgl_transaksi', true)),
-            'id_coa_asal'     => (int) $this->input->post('id_coa_asal', true),
-            'no_referensi'    => trim((string) $this->input->post('no_referensi', true)),
-            'pihak_terkait'   => trim((string) $this->input->post('pihak_terkait', true)),
-            'currency_code'   => trim((string) $this->input->post('currency_code', true)),
-            'kurs'            => (float) str_replace(',', '', (string) $this->input->post('kurs', true)),
-            'deskripsi'       => trim((string) $this->input->post('deskripsi', true)),
+            'jenis_transaksi'     => trim((string) $this->input->post('jenis_transaksi', true)),
+            'tgl_transaksi'       => trim((string) $this->input->post('tgl_transaksi', true)),
+            'id_coa_asal'         => (int) $this->input->post('id_coa_asal', true),
+            'id_divisi'           => (int) $this->input->post('id_divisi', true),
+            'id_pencatatan_beban' => (int) $this->input->post('id_pencatatan_beban', true),
+            'no_referensi'        => trim((string) $this->input->post('no_referensi', true)),
+            'pihak_terkait'       => trim((string) $this->input->post('pihak_terkait', true)),
+            'currency_code'       => trim((string) $this->input->post('currency_code', true)),
+            'kurs'                => (float) str_replace(',', '', (string) $this->input->post('kurs', true)),
+            'deskripsi'           => trim((string) $this->input->post('deskripsi', true)),
         ];
 
         $coas  = (array) $this->input->post('line_id_coa');

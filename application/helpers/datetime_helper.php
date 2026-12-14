@@ -81,7 +81,7 @@ function date_db_format($tgl)
 
 function date_view_format($tgl)
 {
-	if ($tgl == '0000-00-00') {
+	if (empty($tgl) || $tgl == '0000-00-00') {
 		return '00-00-0000';
 	}
 	return date('d-m-Y', strtotime($tgl));

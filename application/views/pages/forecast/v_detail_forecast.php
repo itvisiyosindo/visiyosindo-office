@@ -10,6 +10,13 @@
 <div class="row">
 	<div class="col">
 
+        <div class="form-group mb-3" style="max-width: 650px;">
+            <label for="link_lampiran" class="font-weight-bold mb-1">
+                <i class="fas fa-link"></i> Link Lampiran <small class="text-muted font-weight-normal">(opsional)</small>
+            </label>
+            <input type="url" id="link_lampiran" name="link_lampiran" class="form-control" placeholder="https://drive.google.com/...">
+        </div>
+
         <div class="table-responsive">
           <div class="d-flex justify-content-between align-items-center mb-2">
                 <h4 class="mb-0">
@@ -157,6 +164,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     dataType: 'JSON',
                     data: {
                         id_kategori: $('.id_kategori').val(),
+                        link_lampiran: $('#link_lampiran').val().trim(),
                         details: details
                     },
                     success: function (res) {

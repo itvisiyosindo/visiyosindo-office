@@ -255,8 +255,9 @@ class Accounting_engine
             ? trim((string) $header['no_jurnal'])
             : $this->generateNoDokumen('JURNAL', $prefix, $tgl);
 
-        $curr = strtoupper(trim((string) ($header['currency_code'] ?? 'IDR'))) ?: 'IDR';
-        $kurs = isset($header['kurs']) ? (float) $header['kurs'] : $this->getKurs($curr, $tgl);
+        $curr         = strtoupper(trim((string) ($header['currency_code'] ?? 'IDR'))) ?: 'IDR';
+        $kurs         = isset($header['kurs']) ? (float) $header['kurs'] : $this->getKurs($curr, $tgl);
+        $headerDivisi = !empty($header['id_divisi']) ? (int) $header['id_divisi'] : null;
 
         $headerInsert = [
             'no_jurnal'        => $noJurnal,
@@ -280,6 +281,9 @@ class Accounting_engine
             'created_at'       => $now,
             'updated_at'       => $now,
         ];
+        if ($headerDivisi !== null && $db->field_exists('id_divisi', 'acc_jurnal_header')) {
+            $headerInsert['id_divisi'] = $headerDivisi;
+        }
 
         $db->insert('acc_jurnal_header', $headerInsert);
         $idJurnal = (int) $db->insert_id();
@@ -287,6 +291,9 @@ class Accounting_engine
         $detailRows = [];
         foreach ($validation['normalized'] as $nl) {
             $nl['id_jurnal'] = $idJurnal;
+            if (empty($nl['id_divisi']) && $headerDivisi !== null) {
+                $nl['id_divisi'] = $headerDivisi;
+            }
             $detailRows[]    = $nl;
         }
         $db->insert_batch('acc_jurnal_detail', $detailRows);

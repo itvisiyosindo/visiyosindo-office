@@ -16,6 +16,7 @@ class Acc_laporan extends CI_Controller
         $this->load->model('Md_acc_core', 'md_acc_core');
         $this->load->model('Md_acc_reports', 'md_acc_reports');
         $this->load->model('Md_acc_closing', 'md_acc_closing');
+        $this->load->model('Md_acc_inventory', 'md_acc_inventory');
         $this->load->library('Accounting_engine', null, 'acc_engine');
     }
 
@@ -38,23 +39,75 @@ class Acc_laporan extends CI_Controller
         $this->_requirePageAccess();
         $page_data['switch']         = 'accounting';
         $page_data['page_name']      = 'acc_core/v_laporan';
-        $page_data['page_title']     = 'Daftar Laporan Keuangan';
-        $page_data['page_desc']      = 'Laba Rugi, Neraca, Arus Kas, Perubahan Ekuitas, Analisa Laba Kotor & Tutup Buku Tahunan';
-        $page_data['default_dari']   = date('Y-01-01');
+        $page_data['page_title']     = 'Daftar Laporan';
+        $page_data['page_desc']      = 'Katalog Daftar Laporan Accurate Style — Keuangan, Penjualan, Persediaan, Pajak & Analisa';
+        $page_data['default_dari']   = date('Y-m-01');
         $page_data['default_sampai'] = date('Y-m-d');
         $page_data['default_tahun']  = (int) date('Y');
         $page_data['divisi_list']    = $this->md_acc_closing->getDivisiList(true);
+        $page_data['kategori_list']  = $this->md_acc_inventory->getKategoriOptions();
+        $page_data['pengaturan']     = $this->md_acc_core->getPengaturan();
 
         $this->load->view('index', $page_data);
+    }
+
+    private function _parseDivisiFilter()
+    {
+        $divisiIdsRaw = $this->input->get_post('divisi_ids', true);
+        if (is_string($divisiIdsRaw) && trim($divisiIdsRaw) !== '') {
+            $divisiIdsRaw = explode(',', $divisiIdsRaw);
+        }
+        if (is_array($divisiIdsRaw)) {
+            $clean = array_values(array_filter(array_map('intval', $divisiIdsRaw), function ($v) { return $v > 0; }));
+            if (!empty($clean)) {
+                return $clean;
+            }
+        }
+        return (int) $this->input->get_post('id_divisi', true);
     }
 
     public function ajax_laba_rugi()
     {
         $this->_requireAjaxAccess();
-        $dari     = trim((string) $this->input->get_post('tgl_dari', true)) ?: date('Y-01-01');
+        $dari     = trim((string) $this->input->get_post('tgl_dari', true)) ?: date('Y-m-01');
         $sampai   = trim((string) $this->input->get_post('tgl_sampai', true)) ?: date('Y-m-d');
-        $idDivisi = (int) $this->input->get_post('id_divisi', true);
-        ajaxReturnDie('success', 'OK', $this->md_acc_reports->getLabaRugi($dari, $sampai, $idDivisi));
+        $divisi   = $this->_parseDivisiFilter();
+        $compare  = strtoupper(trim((string) $this->input->get_post('compare', true))) ?: 'NONE';
+        $options  = [
+            'only_total'          => $this->input->get_post('only_total', true) === '1',
+            'show_parent'         => $this->input->get_post('show_parent', true) !== '0',
+            'show_child'          => $this->input->get_post('show_child', true) !== '0',
+            'include_zero'        => $this->input->get_post('include_zero', true) === '1',
+            'show_parent_balance' => $this->input->get_post('show_parent_balance', true) !== '0',
+        ];
+        $data = ($compare !== 'NONE')
+            ? $this->md_acc_reports->getLabaRugiComparative($dari, $sampai, $compare, is_array($divisi) ? 0 : (int) $divisi)
+            : $this->md_acc_reports->getLabaRugi($dari, $sampai, $divisi, $options);
+        ajaxReturnDie('success', 'OK', $data);
+    }
+
+    public function ajax_grafik_penjualan()
+    {
+        $this->_requireAjaxAccess();
+        $dari   = trim((string) $this->input->get_post('tgl_dari', true)) ?: date('Y-01-01');
+        $sampai = trim((string) $this->input->get_post('tgl_sampai', true)) ?: date('Y-m-d');
+        $divisi = $this->_parseDivisiFilter();
+        ajaxReturnDie('success', 'OK', $this->md_acc_reports->getGrafikPenjualanBulanan($dari, $sampai, $divisi));
+    }
+
+    public function ajax_nilai_persediaan()
+    {
+        $this->_requireAjaxAccess();
+        $dari    = trim((string) $this->input->get_post('tgl_dari', true)) ?: date('Y-m-01');
+        $sampai  = trim((string) $this->input->get_post('tgl_sampai', true)) ?: date('Y-m-d');
+        $filters = [
+            'id_kategori'  => (int) $this->input->get_post('id_kategori', true),
+            'include_zero' => $this->input->get_post('include_zero', true) === '1',
+            'keyword'      => trim((string) $this->input->get_post('keyword', true)),
+            'page'         => (int) ($this->input->get_post('page', true) ?: 1),
+            'per_page'     => (int) ($this->input->get_post('per_page', true) ?: 50),
+        ];
+        ajaxReturnDie('success', 'OK', $this->md_acc_reports->getNilaiPersediaan($dari, $sampai, $filters));
     }
 
     public function ajax_save_divisi()
@@ -81,8 +134,69 @@ class Acc_laporan extends CI_Controller
     public function ajax_neraca()
     {
         $this->_requireAjaxAccess();
+        $asOf    = trim((string) $this->input->get_post('as_of', true)) ?: date('Y-m-d');
+        $compare = strtoupper(trim((string) $this->input->get_post('compare', true))) ?: 'NONE';
+        $data    = ($compare !== 'NONE')
+            ? $this->md_acc_reports->getNeracaComparative($asOf, $compare)
+            : $this->md_acc_reports->getNeraca($asOf);
+        ajaxReturnDie('success', 'OK', $data);
+    }
+
+    public function ajax_neraca_skontro()
+    {
+        $this->_requireAjaxAccess();
+        $asOf = trim((string) $this->input->get_post('as_of', true))
+            ?: (trim((string) $this->input->get_post('tgl_sampai', true)) ?: date('Y-m-d'));
+        $options = [
+            'only_total'          => $this->input->get_post('only_total', true) === '1',
+            'show_parent'         => $this->input->get_post('show_parent', true) !== '0',
+            'show_child'          => $this->input->get_post('show_child', true) !== '0',
+            'include_zero'        => $this->input->get_post('include_zero', true) === '1',
+            'show_parent_balance' => $this->input->get_post('show_parent_balance', true) !== '0',
+        ];
+        ajaxReturnDie('success', 'OK', $this->md_acc_reports->getNeracaSkontro($asOf, $options));
+    }
+
+    public function ajax_rasio_keuangan()
+    {
+        $this->_requireAjaxAccess();
+        $dari     = trim((string) $this->input->get_post('tgl_dari', true)) ?: date('Y-01-01');
+        $sampai   = trim((string) $this->input->get_post('tgl_sampai', true)) ?: date('Y-m-d');
+        $idDivisi = (int) $this->input->get_post('id_divisi', true);
+        ajaxReturnDie('success', 'OK', $this->md_acc_reports->getFinancialRatios($dari, $sampai, $idDivisi));
+    }
+
+    public function ajax_health_check()
+    {
+        $this->_requireAjaxAccess();
         $asOf = trim((string) $this->input->get_post('as_of', true)) ?: date('Y-m-d');
-        ajaxReturnDie('success', 'OK', $this->md_acc_reports->getNeraca($asOf));
+        ajaxReturnDie('success', 'OK', $this->md_acc_reports->getPreClosingHealthCheck($asOf));
+    }
+
+    public function ajax_real_omset_ppn_cost()
+    {
+        $this->_requireAjaxAccess();
+        $dari     = trim((string) $this->input->get_post('tgl_dari', true)) ?: date('Y-01-01');
+        $sampai   = trim((string) $this->input->get_post('tgl_sampai', true)) ?: date('Y-m-d');
+        $idDivisi = (int) $this->input->get_post('id_divisi', true);
+        ajaxReturnDie('success', 'OK', $this->md_acc_reports->getRealOmsetPpnCost($dari, $sampai, $idDivisi));
+    }
+
+    public function ajax_update_coa_pajak()
+    {
+        $this->_requireAjaxAccess();
+        $idCoa = (int) $this->input->post('id_coa', true);
+        $klas  = strtoupper(trim((string) $this->input->post('klasifikasi_pajak', true)));
+        if ($idCoa <= 0 || !in_array($klas, ['DIAKUI_PPN', 'DIAKUI_PAJAK', 'TIDAK_DIAKUI_PAJAK'], true)) {
+            ajaxReturnDie('error', 'Parameter akun atau klasifikasi pajak tidak valid.');
+        }
+        $coa = $this->md_acc_core->getCoaById($idCoa);
+        if (!$coa) {
+            ajaxReturnDie('error', 'Akun COA tidak ditemukan.');
+        }
+        $this->md_acc_core->saveCoa(['klasifikasi_pajak' => $klas], $idCoa);
+        addlog('Klasifikasi Pajak COA', "Ubah {$coa->kode_akun} ({$coa->nama_akun}) -> {$klas}");
+        ajaxReturnDie('success', 'Klasifikasi pajak akun diperbarui.');
     }
 
     public function ajax_arus_kas()
@@ -91,6 +205,48 @@ class Acc_laporan extends CI_Controller
         $dari   = trim((string) $this->input->get_post('tgl_dari', true)) ?: date('Y-01-01');
         $sampai = trim((string) $this->input->get_post('tgl_sampai', true)) ?: date('Y-m-d');
         ajaxReturnDie('success', 'OK', $this->md_acc_reports->getArusKas($dari, $sampai));
+    }
+
+    public function ajax_accurate_extra()
+    {
+        $this->_requireAjaxAccess();
+        $rep    = strtolower(trim((string) $this->input->get_post('report', true)));
+        $dari   = trim((string) $this->input->get_post('tgl_dari', true)) ?: date('Y-01-01');
+        $sampai = trim((string) $this->input->get_post('tgl_sampai', true)) ?: date('Y-m-d');
+        $zero   = $this->input->get_post('include_zero', true) === '1';
+
+        switch ($rep) {
+            case 'laba_rugi_cabang':
+                $data = $this->md_acc_reports->getLabaRugiPerCabang($dari, $sampai);
+                break;
+            case 'arus_kas_tak_langsung':
+                $data = $this->md_acc_reports->getArusKas($dari, $sampai);
+                $data['tgl_dari']   = $dari;
+                $data['tgl_sampai'] = $sampai;
+                break;
+            case 'neraca_percobaan':
+                $data = $this->md_acc_reports->getNeracaPercobaan($dari, $sampai, $zero);
+                break;
+            case 'rincian_buku_besar':
+                $data = $this->md_acc_reports->getRincianBukuBesar($dari, $sampai, 0, false);
+                break;
+            case 'rekening_koran':
+                $data = $this->md_acc_reports->getRincianBukuBesar($dari, $sampai, 0, true);
+                break;
+            case 'penjualan_pelanggan':
+                $data = $this->md_acc_reports->getPenjualanPerEntitas($dari, $sampai, 'CUSTOMER');
+                break;
+            case 'penjualan_barang':
+                $data = $this->md_acc_reports->getPenjualanPerEntitas($dari, $sampai, 'PRODUK');
+                break;
+            case 'penjualan_sales':
+                $data = $this->md_acc_reports->getPenjualanPerEntitas($dari, $sampai, 'SALES');
+                break;
+            default:
+                ajaxReturnDie('error', 'Jenis laporan tidak dikenali.');
+                return;
+        }
+        ajaxReturnDie('success', 'OK', $data);
     }
 
     public function ajax_ekuitas()
@@ -139,14 +295,55 @@ class Acc_laporan extends CI_Controller
 
         if ($type === 'neraca') {
             $data['report'] = $this->md_acc_reports->getNeraca($sampai);
-        } elseif ($type === 'arus_kas') {
+        } elseif ($type === 'neraca_skontro') {
+            $asOf = trim((string) $this->input->get('as_of', true)) ?: $sampai;
+            $data['tgl_sampai'] = $asOf;
+            $data['report'] = $this->md_acc_reports->getNeracaSkontro($asOf, [
+                'only_total'          => $this->input->get('only_total', true) === '1',
+                'show_parent'         => $this->input->get('show_parent', true) !== '0',
+                'show_child'          => $this->input->get('show_child', true) !== '0',
+                'include_zero'        => $this->input->get('include_zero', true) === '1',
+                'show_parent_balance' => $this->input->get('show_parent_balance', true) !== '0',
+            ]);
+        } elseif ($type === 'arus_kas' || $type === 'arus_kas_tak_langsung') {
+            $data['type']   = 'arus_kas';
             $data['report'] = $this->md_acc_reports->getArusKas($dari, $sampai);
+        } elseif ($type === 'laba_rugi_cabang') {
+            $data['report'] = $this->md_acc_reports->getLabaRugiPerCabang($dari, $sampai);
+        } elseif ($type === 'neraca_percobaan') {
+            $data['report'] = $this->md_acc_reports->getNeracaPercobaan($dari, $sampai, $this->input->get('include_zero', true) === '1');
+        } elseif ($type === 'rincian_buku_besar') {
+            $data['report'] = $this->md_acc_reports->getRincianBukuBesar($dari, $sampai, 0, false);
+        } elseif ($type === 'rekening_koran') {
+            $data['report'] = $this->md_acc_reports->getRincianBukuBesar($dari, $sampai, 0, true);
+        } elseif ($type === 'penjualan_pelanggan') {
+            $data['report'] = $this->md_acc_reports->getPenjualanPerEntitas($dari, $sampai, 'CUSTOMER');
+        } elseif ($type === 'penjualan_barang') {
+            $data['report'] = $this->md_acc_reports->getPenjualanPerEntitas($dari, $sampai, 'PRODUK');
+        } elseif ($type === 'penjualan_sales') {
+            $data['report'] = $this->md_acc_reports->getPenjualanPerEntitas($dari, $sampai, 'SALES');
         } elseif ($type === 'ekuitas') {
             $data['report'] = $this->md_acc_reports->getPerubahanEkuitas($tahun);
+        } elseif ($type === 'grafik_penjualan') {
+            $divisi         = $this->_parseDivisiFilter();
+            $data['report'] = $this->md_acc_reports->getGrafikPenjualanBulanan($dari, $sampai, $divisi);
+        } elseif ($type === 'nilai_persediaan') {
+            $data['report'] = $this->md_acc_reports->getNilaiPersediaan($dari, $sampai, [
+                'id_kategori'  => (int) $this->input->get('id_kategori', true),
+                'include_zero' => $this->input->get('include_zero', true) === '1',
+                'all_rows'     => true,
+            ]);
         } else {
             $data['type']   = 'laba_rugi';
-            $idDivisi       = (int) $this->input->get('id_divisi', true);
-            $data['report'] = $this->md_acc_reports->getLabaRugi($dari, $sampai, $idDivisi);
+            $divisi         = $this->_parseDivisiFilter();
+            $options        = [
+                'only_total'          => $this->input->get('only_total', true) === '1',
+                'show_parent'         => $this->input->get('show_parent', true) !== '0',
+                'show_child'          => $this->input->get('show_child', true) !== '0',
+                'include_zero'        => $this->input->get('include_zero', true) === '1',
+                'show_parent_balance' => $this->input->get('show_parent_balance', true) !== '0',
+            ];
+            $data['report'] = $this->md_acc_reports->getLabaRugi($dari, $sampai, $divisi, $options);
         }
 
         $this->load->view('pages/acc_core/v_print_laporan', $data);
@@ -161,9 +358,10 @@ class Acc_laporan extends CI_Controller
         $tahun  = (int) ($this->input->get('tahun', true) ?: date('Y'));
 
         $rows = [];
-        if ($type === 'neraca') {
-            $r = $this->md_acc_reports->getNeraca($sampai);
-            $rows[] = ['NERACA (BALANCE SHEET) PER ' . $sampai, '', ''];
+        if ($type === 'neraca' || $type === 'neraca_skontro') {
+            $asOf = trim((string) $this->input->get('as_of', true)) ?: $sampai;
+            $r = $this->md_acc_reports->getNeraca($asOf);
+            $rows[] = ['NERACA (INDUK SKONTRO) PER ' . $asOf, '', ''];
             $rows[] = ['Kode Akun', 'Nama Akun', 'Saldo (IDR)'];
             foreach (['aset_lancar' => 'ASET LANCAR', 'aset_tidak_lancar' => 'ASET TIDAK LANCAR', 'liabilitas_pendek' => 'LIABILITAS JANGKA PENDEK', 'liabilitas_panjang' => 'LIABILITAS JANGKA PANJANG', 'ekuitas' => 'EKUITAS'] as $k => $lbl) {
                 $rows[] = [$lbl, '', ''];
@@ -186,9 +384,121 @@ class Acc_laporan extends CI_Controller
             $rows[] = ['Saldo Kas Awal', $r['opening_cash']];
             $rows[] = ['Kenaikan / (Penurunan) Kas', $r['net_change']];
             $rows[] = ['Saldo Kas Akhir', $r['closing_cash']];
-        } else {
+        } elseif ($type === 'real_ppn_cost') {
             $idDivisi = (int) $this->input->get('id_divisi', true);
-            $r = $this->md_acc_reports->getLabaRugi($dari, $sampai, $idDivisi);
+            $r = $this->md_acc_reports->getRealOmsetPpnCost($dari, $sampai, $idDivisi);
+            $rows[] = ["LAPORAN REAL OMSET, REAL PPN & COST FISKAL ({$dari} s/d {$sampai})", '', ''];
+            $rows[] = ['Kategori / Kode Akun', 'Uraian', 'Nilai (IDR)'];
+            $rows[] = ['A. REAL OMSET & PPN', '', ''];
+            $rows[] = ['', 'Omset Kena PPN (DPP Invoice)', $r['omset']['omset_ppn_idr']];
+            $rows[] = ['', 'Omset Non-PPN (Invoice)', $r['omset']['omset_non_ppn_idr']];
+            $rows[] = ['', 'TOTAL REAL OMSET (GL / Komersial)', $r['omset']['real_omset_idr']];
+            $rows[] = ['', 'Real PPN Keluaran', $r['ppn']['ppn_keluaran_idr']];
+            $rows[] = ['', 'Real PPN Masukan', $r['ppn']['ppn_masukan_idr']];
+            $rows[] = ['', 'PPN Net (' . $r['ppn']['status_ppn'] . ')', $r['ppn']['ppn_net_idr']];
+            $rows[] = ['B. PEMBELIAN (PPN vs NON-PPN)', '', ''];
+            $rows[] = ['', 'Pembelian Diakui PPN (DPP)', $r['pembelian']['beli_ppn_idr']];
+            $rows[] = ['', 'Pembelian Non-PPN', $r['pembelian']['beli_non_ppn_idr']];
+            foreach (['DIAKUI_PPN' => 'C1. COST REAL DIAKUI PPN', 'DIAKUI_PAJAK' => 'C2. COST DIAKUI PAJAK (NON-PPN / DEDUCTIBLE)', 'TIDAK_DIAKUI_PAJAK' => 'C3. COST TIDAK DIAKUI PAJAK (KOREKSI FISKAL)'] as $k => $lbl) {
+                $rows[] = [$lbl, '', ''];
+                foreach ($r['cost']['sections'][$k] as $it) {
+                    $rows[] = [$it['kode_akun'], $it['nama_akun'], $it['nilai']];
+                }
+            }
+            $rows[] = ['', 'TOTAL COST FISKAL (DIAKUI PAJAK)', $r['cost']['total_cost_fiskal_idr']];
+            $rows[] = ['', 'TOTAL COST TIDAK DIAKUI PAJAK', $r['cost']['tidak_diakui_pajak_idr']];
+            $rows[] = ['', 'TOTAL REAL COST (KOMERSIAL)', $r['cost']['total_real_cost_idr']];
+            $rows[] = ['D. REKONSILIASI LABA', '', ''];
+            $rows[] = ['', 'Laba Komersial (Real)', $r['rekonsiliasi']['laba_komersial_idr']];
+            $rows[] = ['', 'Koreksi Fiskal Positif', $r['rekonsiliasi']['koreksi_fiskal_positif_idr']];
+            $rows[] = ['', 'Laba Fiskal (Dasar PPh Badan)', $r['rekonsiliasi']['laba_fiskal_idr']];
+        } elseif ($type === 'grafik_penjualan') {
+            $divisi = $this->_parseDivisiFilter();
+            $r = $this->md_acc_reports->getGrafikPenjualanBulanan($dari, $sampai, $divisi);
+            $rows[] = ["GRAFIK PENJUALAN BULANAN ({$dari} s/d {$sampai})", ''];
+            $rows[] = ['Bulan', 'Penjualan (IDR)'];
+            foreach ($r['items'] as $it) {
+                $rows[] = [$it['label'], $it['nilai']];
+            }
+            $rows[] = ['TOTAL PENJUALAN', $r['grand_total']];
+        } elseif ($type === 'nilai_persediaan') {
+            $r = $this->md_acc_reports->getNilaiPersediaan($dari, $sampai, [
+                'id_kategori'  => (int) $this->input->get('id_kategori', true),
+                'include_zero' => $this->input->get('include_zero', true) === '1',
+                'all_rows'     => true,
+            ]);
+            $rows[] = ["NILAI PERSEDIAAN ({$dari} s/d {$sampai})", '', '', '', '', '', '', '', '', ''];
+            $rows[] = ['Nama Barang', 'Kode Barang', 'Saldo Awal Qty', 'Saldo Awal Nilai', 'Masuk Qty', 'Masuk Nilai', 'Keluar Qty', 'Keluar Nilai', 'Saldo Akhir Qty', 'Saldo Akhir Nilai'];
+            foreach ($r['rows'] as $it) {
+                $rows[] = [
+                    $it['nama_barang'],
+                    $it['kode_barang'],
+                    $it['qty_awal'],
+                    $it['nilai_awal'],
+                    $it['qty_masuk'],
+                    $it['nilai_masuk'],
+                    $it['qty_keluar'],
+                    $it['nilai_keluar'],
+                    $it['qty_akhir'],
+                    $it['nilai_akhir'],
+                ];
+            }
+            $t = $r['totals'];
+            $rows[] = ['TOTAL', '', $t['qty_awal'], $t['nilai_awal'], $t['qty_masuk'], $t['nilai_masuk'], $t['qty_keluar'], $t['nilai_keluar'], $t['qty_akhir'], $t['nilai_akhir']];
+        } elseif ($type === 'laba_rugi_cabang') {
+            $r = $this->md_acc_reports->getLabaRugiPerCabang($dari, $sampai);
+            $hdr = ['Pos Laba/Rugi'];
+            foreach ($r['columns'] as $c) { $hdr[] = $c['nama']; }
+            $hdr[] = 'TOTAL';
+            $rows[] = $hdr;
+            foreach (['pendapatan' => 'Pendapatan', 'hpp' => 'HPP', 'laba_kotor' => 'Laba Kotor', 'beban' => 'Beban Operasional', 'pend_lain' => 'Pendapatan Lain', 'beban_lain' => 'Beban Lain', 'laba_bersih' => 'LABA BERSIH'] as $k => $lbl) {
+                $ln = [$lbl];
+                foreach ($r['columns'] as $c) { $ln[] = $r['matrix'][$c['id']][$k] ?? 0; }
+                $ln[] = $r['totals'][$k] ?? 0;
+                $rows[] = $ln;
+            }
+        } elseif ($type === 'neraca_percobaan') {
+            $r = $this->md_acc_reports->getNeracaPercobaan($dari, $sampai, $this->input->get('include_zero', true) === '1');
+            $rows[] = ['Kode Akun', 'Nama Akun', 'Saldo Awal Debit', 'Saldo Awal Kredit', 'Mutasi Debit', 'Mutasi Kredit', 'Saldo Akhir Debit', 'Saldo Akhir Kredit'];
+            foreach ($r['rows'] as $it) {
+                $rows[] = [$it['kode_akun'], $it['nama_akun'], $it['awal_dr'], $it['awal_cr'], $it['mut_dr'], $it['mut_cr'], $it['akhir_dr'], $it['akhir_cr']];
+            }
+            $t = $r['totals'];
+            $rows[] = ['', 'TOTAL', $t['awal_dr'], $t['awal_cr'], $t['mut_dr'], $t['mut_cr'], $t['akhir_dr'], $t['akhir_cr']];
+        } elseif ($type === 'rincian_buku_besar' || $type === 'rekening_koran') {
+            $r = $this->md_acc_reports->getRincianBukuBesar($dari, $sampai, 0, $type === 'rekening_koran');
+            $rows[] = ['Akun', 'Tanggal', 'No. Sumber', 'Tipe', 'Keterangan', 'Debit', 'Kredit', 'Saldo'];
+            foreach ($r['accounts'] as $ac) {
+                $rows[] = [$ac['kode_akun'] . ' - ' . $ac['nama_akun'], '', '', 'SALDO AWAL', '', 0, 0, $ac['saldo_awal']];
+                foreach ($ac['lines'] as $ln) {
+                    $rows[] = [$ac['kode_akun'], $ln['tgl_jurnal'], $ln['no_sumber'], $ln['tipe'], $ln['keterangan'], $ln['debit_idr'], $ln['kredit_idr'], $ln['saldo_idr']];
+                }
+            }
+        } elseif (in_array($type, ['penjualan_pelanggan', 'penjualan_barang', 'penjualan_sales'], true)) {
+            $grp = $type === 'penjualan_barang' ? 'PRODUK' : ($type === 'penjualan_sales' ? 'SALES' : 'CUSTOMER');
+            $r   = $this->md_acc_reports->getPenjualanPerEntitas($dari, $sampai, $grp);
+            if ($grp === 'PRODUK') {
+                $rows[] = ['Barang', 'Qty', 'Penjualan (IDR)', 'HPP (IDR)', 'Laba Kotor (IDR)', 'Margin (%)'];
+                foreach ($r['rows'] as $it) { $rows[] = [$it['label'], $it['qty'], $it['penjualan'], $it['hpp'], $it['laba_kotor'], $it['margin_pct']]; }
+            } else {
+                $rows[] = [$grp === 'SALES' ? 'Tenaga Penjual' : 'Pelanggan', 'Jml Faktur', 'DPP (IDR)', 'PPN (IDR)', 'Total (IDR)', 'Terbayar (IDR)', 'Sisa Piutang (IDR)'];
+                foreach ($r['rows'] as $it) { $rows[] = [$it['label'], $it['cnt_inv'], $it['dpp_idr'], $it['ppn_idr'], $it['total_idr'], $it['bayar_idr'], $it['sisa_idr']]; }
+            }
+        } elseif ($type === 'arus_kas' || $type === 'arus_kas_tak_langsung') {
+            $r = $this->md_acc_reports->getArusKas($dari, $sampai);
+            $rows[] = ["ARUS KAS ({$dari} s/d {$sampai})", 'Nilai (IDR)'];
+            $rows[] = ['Arus Kas dari Aktivitas Operasi', $r['kas_operasi'] ?? 0];
+            $rows[] = ['Arus Kas dari Aktivitas Investasi', $r['kas_investasi'] ?? 0];
+            $rows[] = ['Arus Kas dari Aktivitas Pendanaan', $r['kas_pendanaan'] ?? 0];
+            $rows[] = ['Kenaikan / (Penurunan) Bersih Kas', $r['kenaikan_kas'] ?? 0];
+            $rows[] = ['Saldo Kas Awal', $r['saldo_awal_kas'] ?? 0];
+            $rows[] = ['Saldo Kas Akhir', $r['saldo_akhir_kas'] ?? 0];
+        } else {
+            $divisi = $this->_parseDivisiFilter();
+            $options = [
+                'include_zero' => $this->input->get('include_zero', true) === '1',
+            ];
+            $r = $this->md_acc_reports->getLabaRugi($dari, $sampai, $divisi, $options);
             $rows[] = ["LAPORAN LABA RUGI ({$dari} s/d {$sampai})", '', ''];
             $rows[] = ['Kode Akun', 'Nama Akun', 'Nilai (IDR)'];
             foreach (['pendapatan' => 'PENDAPATAN', 'hpp' => 'HPP', 'beban_operasional' => 'BEBAN OPERASIONAL', 'pendapatan_lain' => 'PENDAPATAN LAIN', 'beban_lain' => 'BEBAN LAIN'] as $k => $lbl) {
@@ -207,8 +517,9 @@ class Acc_laporan extends CI_Controller
             $ss = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
             $sh = $ss->getActiveSheet();
             $sh->fromArray($rows, null, 'A1');
-            $sh->getStyle('A1:C2')->getFont()->setBold(true);
-            foreach (['A', 'B', 'C'] as $col) {
+            $lastCol = ($type === 'nilai_persediaan') ? 'J' : 'C';
+            $sh->getStyle("A1:{$lastCol}2")->getFont()->setBold(true);
+            foreach (range('A', $lastCol) as $col) {
                 $sh->getColumnDimension($col)->setAutoSize(true);
             }
             $wr = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($ss);

@@ -912,7 +912,7 @@ class Dokumen extends CI_Controller
             }
             $th[] = $row->kategori;
             $th[] = $link_download;
-            if (isAdmin() || isGa() || sessPenggunaId() == '75' || sessPenggunaId() == '74' || sessPenggunaId() == '83' || sessPenggunaId() == '84' || sessPenggunaId() == '86' || sessPenggunaId() == '769' || sessPenggunaId() == '736' || sessPenggunaId() == '15' || sessPenggunaId() == '23' || sessPenggunaId() == '54' || sessPenggunaId() == '754' || sessPenggunaId() == '751' || sessPenggunaId() == '780') {
+            if (isAdmin() || isGa() || sessPenggunaId() == '75' || sessPenggunaId() == '74' || sessPenggunaId() == '83' || sessPenggunaId() == '84' || sessPenggunaId() == '86' || sessPenggunaId() == '769' || sessPenggunaId() == '736' || sessPenggunaId() == '15' || sessPenggunaId() == '23' || sessPenggunaId() == '54' || sessPenggunaId() == '754' || sessPenggunaId() == '780') {
                 $th[] = $li_btn;
             }
             $data[] = $th;
@@ -1014,7 +1014,7 @@ class Dokumen extends CI_Controller
             foreach ($dt['data'] as $row) {
                 $id         = encrypt($row->id_dokumen);
 
-                if (isAdmin() || isGa() || sessPenggunaId() == '74' || sessPenggunaId() == '83' || sessPenggunaId() == '84' || sessPenggunaId() == '86' || sessPenggunaId() == '754' || sessPenggunaId() == '736' || sessPenggunaId() == '15' || sessPenggunaId() == '23' || sessPenggunaId() == '54' || sessPenggunaId() == '33' || sessPenggunaId() == '69' || sessPenggunaId() == '751' || sessPenggunaId() == '75' || sessPenggunaId() == '780') {
+                if (isAdmin() || isGa() || sessPenggunaId() == '74' || sessPenggunaId() == '83' || sessPenggunaId() == '84' || sessPenggunaId() == '86' || sessPenggunaId() == '754' || sessPenggunaId() == '736' || sessPenggunaId() == '15' || sessPenggunaId() == '23' || sessPenggunaId() == '54' || sessPenggunaId() == '33' || sessPenggunaId() == '69' || sessPenggunaId() == '75' || sessPenggunaId() == '780') {
                     $li_btn     = '
                         <center>
                         <div class="btn-group" role="group" aria-label="First group">

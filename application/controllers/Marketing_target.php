@@ -33,7 +33,7 @@ class Marketing_target extends CI_Controller
         
         $page_data['provinsi'] = $this->md_prov_kota->getAllProvinsi();
         $page_data['marketing_list'] = $this->md_pengguna->getPenggunaMarketing();
-        $page_data['is_admin_or_leader'] = isAdmin() || isHrd() || isEksekutif();
+        $page_data['is_admin_or_leader'] = isAdmin() || isHrd() || isEksekutif() || sessPenggunaId() == '754';
         $page_data['barang_inventory'] = $this->Md_marketing_target->get_all_barang_inventory();
         $page_data['pricelist_items'] = $this->md_kalkulator->getAllPricelistForSelect();
         
@@ -52,7 +52,7 @@ class Marketing_target extends CI_Controller
         $page_data['tahun'] = $this->input->get('tahun') ?: date('Y');
         $page_data['bulan'] = $this->input->get('bulan') ?: date('m');
         $page_data['marketing_list'] = $this->md_pengguna->getPenggunaMarketing();
-        $page_data['is_admin_or_leader'] = isAdmin() || isHrd() || isEksekutif();
+        $page_data['is_admin_or_leader'] = isAdmin() || isHrd() || isEksekutif() || sessPenggunaId() == '754';
 
         // Determine active marketing filter
         if ($page_data['is_admin_or_leader']) {
@@ -65,6 +65,7 @@ class Marketing_target extends CI_Controller
         }
 
         $page_data['rekap'] = $this->Md_marketing_target->get_rekap_dashboard($page_data['tahun'], $page_data['bulan'], $page_data['marketing_id']);
+        $page_data['omzet_summary'] = $this->Md_marketing_target->get_omzet_invoice_summary($page_data['tahun'], $page_data['bulan'], $page_data['marketing_id']);
         $page_data['all_targets_year'] = $this->Md_marketing_target->get_targets($page_data['marketing_id'], $page_data['tahun']);
 
         // Monthly targets (12 months) for specific marketing person
@@ -82,7 +83,7 @@ class Marketing_target extends CI_Controller
     public function target_bulanan()
     {
         grantAccessFor('all');
-        if (!(isAdmin() || isHrd() || isEksekutif())) {
+        if (!(isAdmin() || isHrd() || isEksekutif() || sessPenggunaId() == '754')) {
             redirect(base_url('dashboard'));
         }
 
@@ -120,7 +121,7 @@ class Marketing_target extends CI_Controller
         }
 
         // Access checks
-        if (!(isAdmin() || isHrd() || isEksekutif())) {
+        if (!(isAdmin() || isHrd() || isEksekutif() || sessPenggunaId() == '754')) {
             $marketing_id = sessPenggunaId();
         } else {
             if ($marketing_id === 'all' || !$marketing_id) {
@@ -255,7 +256,7 @@ class Marketing_target extends CI_Controller
         }
 
         // Assign marketing
-        if (isAdmin() || isHrd() || isEksekutif()) {
+        if (isAdmin() || isHrd() || isEksekutif() || sessPenggunaId() == '754') {
             $marketing_id = $this->input->post('marketing_id');
             if (!$marketing_id) {
                 $marketing_id = sessPenggunaId();
@@ -422,7 +423,7 @@ class Marketing_target extends CI_Controller
     public function get_target_bulanan_json($marketing_id, $tahun)
     {
         grantAccessFor('all');
-        if (!(isAdmin() || isHrd() || isEksekutif())) {
+        if (!(isAdmin() || isHrd() || isEksekutif() || sessPenggunaId() == '754')) {
             ajaxReturnDie('error', 'Akses tidak diperbolehkan');
         }
 
@@ -436,7 +437,7 @@ class Marketing_target extends CI_Controller
     public function save_all_target_bulanan()
     {
         grantAccessFor('all');
-        if (!(isAdmin() || isHrd() || isEksekutif())) {
+        if (!(isAdmin() || isHrd() || isEksekutif() || sessPenggunaId() == '754')) {
             ajaxReturnDie('error', 'Akses tidak diperbolehkan');
         }
 
@@ -472,7 +473,7 @@ class Marketing_target extends CI_Controller
         }
 
         // Access check
-        if (!(isAdmin() || isHrd() || isEksekutif())) {
+        if (!(isAdmin() || isHrd() || isEksekutif() || sessPenggunaId() == '754')) {
             $marketing_id = sessPenggunaId();
         }
 
