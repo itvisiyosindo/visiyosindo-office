@@ -136,14 +136,22 @@ class Jobdesc extends CI_Controller
             $tgl_selesai = '2099-12-31';
         }
 
-        // Jika ada jobdesk lama yang tgl_selesai-nya melebihi tgl_mulai baru, update tgl_selesai jobdesk lama
+        // Jika ada jobdesk lama yang tgl_selesai-nya melebihi tgl_mulai baru (atau NULL/kosong), tutup per H-1
         $prev_date = date('Y-m-d', strtotime($tgl_mulai . ' -1 day'));
         $this->db->where('idPengguna', $id_pengguna)
-                 ->where('tgl_selesai >=', $tgl_mulai)
+                 ->group_start()
+                     ->where('tgl_selesai >=', $tgl_mulai)
+                     ->or_where('tgl_selesai IS NULL', null, false)
+                     ->or_where('tgl_selesai', '0000-00-00')
+                 ->group_end()
                  ->update('jobdesc_detail', ['tgl_selesai' => $prev_date]);
 
         $this->db->where('id_pengguna', $id_pengguna)
-                 ->where('tgl_selesai >=', $tgl_mulai)
+                 ->group_start()
+                     ->where('tgl_selesai >=', $tgl_mulai)
+                     ->or_where('tgl_selesai IS NULL', null, false)
+                     ->or_where('tgl_selesai', '0000-00-00')
+                 ->group_end()
                  ->update('jobdesc', ['tgl_selesai' => $prev_date]);
 
         // 1. Tambah Header Jobdesk

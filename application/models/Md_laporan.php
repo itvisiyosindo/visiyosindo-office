@@ -585,6 +585,52 @@ class Md_laporan extends CI_Model
         function getLaporanMingguanRev2($start_date, $end_date, $id)
     {
         $this->ensureBetaSyncColumn();
+        $id        = (int)$id;
+        $start_esc = $this->db->escape($start_date);
+        $end_esc   = $this->db->escape($end_date);
+
+        // Pilih 1 versi jobdesc aktif untuk minggu ini agar tidak double saat 2 versi overlap di minggu yang sama
+        $active_jobdesc_id = null;
+        $q_hdr = $this->db->query("
+            SELECT j.id
+            FROM jobdesc j
+            WHERE j.id_pengguna = {$id}
+              AND (j.tgl_mulai IS NULL OR j.tgl_mulai = '0000-00-00' OR j.tgl_mulai <= {$end_esc})
+              AND (j.tgl_selesai IS NULL OR j.tgl_selesai = '0000-00-00' OR j.tgl_selesai >= {$start_esc})
+              AND EXISTS (
+                    SELECT 1 FROM jobdesc_detail jd2
+                    WHERE jd2.id_jobdesc = j.id
+                      AND jd2.idPengguna = {$id}
+                      AND jd2.status = 1
+              )
+            ORDER BY
+                CASE WHEN j.tgl_mulai IS NULL OR j.tgl_mulai = '0000-00-00' THEN 0 ELSE 1 END DESC,
+                j.tgl_mulai DESC,
+                j.id DESC
+            LIMIT 1
+        ");
+        if ($q_hdr && $q_hdr->num_rows() > 0) {
+            $active_jobdesc_id = (int)$q_hdr->row()->id;
+        } else {
+            // Fallback: ambil 1 versi jobdesc terbaru yang memiliki detail aktif
+            $q_fb = $this->db->query("
+                SELECT j.id
+                FROM jobdesc j
+                WHERE j.id_pengguna = {$id}
+                  AND EXISTS (
+                        SELECT 1 FROM jobdesc_detail jd2
+                        WHERE jd2.id_jobdesc = j.id
+                          AND jd2.idPengguna = {$id}
+                          AND jd2.status = 1
+                  )
+                ORDER BY j.tgl_mulai DESC, j.id DESC
+                LIMIT 1
+            ");
+            if ($q_fb && $q_fb->num_rows() > 0) {
+                $active_jobdesc_id = (int)$q_fb->row()->id;
+            }
+        }
+
         $this->db->select('
             jd.id, 
             jd.deskripsi, 
@@ -615,78 +661,33 @@ class Md_laporan extends CI_Model
             l.created_at
         ');
         $this->db->from('jobdesc_detail jd');
-        $this->db->join('jobdesc j', 'jd.id_jobdesc = j.id', 'left');
-        $this->db->join('laporan l', "jd.id = l.id_job AND (l.tanggal IS NULL OR (l.tanggal >= '$start_date' AND l.tanggal <= '$end_date'))", 'left');
+        $this->db->join(
+            'laporan l',
+            "jd.id = l.id_job AND l.tanggal >= {$start_esc} AND l.tanggal <= {$end_esc} AND (l.status IS NULL OR l.status != 3)",
+            'left'
+        );
         $this->db->where('jd.idPengguna', $id);
         $this->db->where('jd.status', 1);
-        
-        // Match murni berdasarkan rentang tanggal berlaku jobdesk pada minggu yang dipilih
-        $this->db->group_start();
-            $this->db->where("j.tgl_mulai IS NULL OR (j.tgl_mulai <= '$end_date' AND (j.tgl_selesai IS NULL OR j.tgl_selesai >= '$start_date'))");
-            $this->db->or_where('jd.id_jobdesc IS NULL');
-        $this->db->group_end();
 
-        // Menyaring status laporan agar status = 3 tidak muncul
-        $this->db->group_start();
-            $this->db->where('l.status !=', 3);
-            $this->db->or_where('l.status IS NULL');
-        $this->db->group_end();
+        if ($active_jobdesc_id !== null) {
+            // Tampilkan detail dari 1 versi jobdesc aktif; detail versi lama hanya ikut jika sudah ada laporan terisi di minggu ini
+            $this->db->group_start();
+                $this->db->where('jd.id_jobdesc', $active_jobdesc_id);
+                $this->db->or_where('l.id IS NOT NULL', null, false);
+            $this->db->group_end();
+        } else {
+            $this->db->group_start();
+                $this->db->where('jd.id_jobdesc IS NULL', null, false);
+                $this->db->or_where('jd.id_jobdesc', 0);
+                $this->db->or_where('l.id IS NOT NULL', null, false);
+            $this->db->group_end();
+        }
 
         $this->db->order_by('jd.point', 'ASC');
         $this->db->order_by('jd.id_urut', 'ASC');
         $this->db->order_by('l.tanggal', 'ASC');
 
-        $result = $this->db->get()->result();
-
-        // Fallback: Jika tidak ada data yang cocok dengan rentang tanggal jobdesc,
-        // ambil seluruh jobdesk aktif karyawan (status = 1) agar karyawan tetap bisa mengisi laporan!
-        if (empty($result)) {
-            $this->db->select('
-                jd.id, 
-                jd.deskripsi, 
-                jd.nilai as nilai_isi,
-                jd.point,
-                jd.idPengguna,
-                l.id as id_lap, 
-                l.tanggal, 
-                l.id_pengaju, 
-                l.id_job,
-                l.jobdesc, 
-                l.jenis, 
-                l.progress, 
-                l.kendala,
-                l.solusi, 
-                l.status_pekerjaan, 
-                l.link,
-                l.ket_hasil, 
-                l.pihak, 
-                l.keterangan, 
-                l.nilai,  
-                l.nilai_b,  
-                l.nilai_pencapaian_a,  
-                l.nilai_pencapaian_b, 
-                l.status, 
-                l.id_task_beta_log,
-                l.created_at
-            ');
-            $this->db->from('jobdesc_detail jd');
-            $this->db->join('laporan l', "jd.id = l.id_job AND (l.tanggal IS NULL OR (l.tanggal >= '$start_date' AND l.tanggal <= '$end_date'))", 'left');
-            $this->db->where('jd.idPengguna', $id);
-            $this->db->where('jd.status', 1);
-
-            $this->db->group_start();
-                $this->db->where('l.status !=', 3);
-                $this->db->or_where('l.status IS NULL');
-            $this->db->group_end();
-
-            $this->db->order_by('jd.point', 'ASC');
-            $this->db->order_by('jd.id_urut', 'ASC');
-            $this->db->order_by('l.tanggal', 'ASC');
-
-            $result = $this->db->get()->result();
-        }
-
-        return $result;
+        return $this->db->get()->result();
     }
 
 
