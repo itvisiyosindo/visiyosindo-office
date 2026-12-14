@@ -63,4 +63,10 @@ assert($m->canModifyMessage($msg, [99], $baseTs + 60)['ok'] === false, 'Other us
 $deletedMsg = (object) ['sender_id' => 58, 'is_system' => 0, 'is_deleted' => 1, 'created_at' => '2026-12-14 10:00:00'];
 assert($m->canModifyMessage($deletedMsg, [58], $baseTs + 60)['ok'] === false, 'Deleted message must be rejected');
 
-echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete)\n";
+// 4. Ephemeral 24h image expiration helper
+assert($m->isImageExpired('2026-12-15 10:00:00', $baseTs + 86399) === false, 'Before 24h must not be expired');
+assert($m->isImageExpired('2026-12-15 10:00:00', $baseTs + 86400) === true, 'At 24h must be expired');
+assert($m->isImageExpired('2026-12-15 10:00:00', $baseTs + 90000) === true, 'After 24h must be expired');
+assert($m->isImageExpired(null, $baseTs) === false, 'Null expiry must return false');
+
+echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 24h Photo Expiry)\n";

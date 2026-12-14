@@ -52,6 +52,7 @@ class Internal_chat extends CI_Controller
     {
         $me = $this->_me();
         $this->md_internal_chat->syncDefaultDivisionRooms();
+        $this->md_internal_chat->cleanupExpiredImages();
 
         $type = trim((string) $this->input->get('type', TRUE));
         $status = trim((string) $this->input->get('status', TRUE));
@@ -102,6 +103,9 @@ class Internal_chat extends CI_Controller
         }
 
         $afterId = (int) $this->input->get('after_id');
+        if ($afterId === 0) {
+            $this->md_internal_chat->cleanupExpiredImages();
+        }
         $messages = $this->md_internal_chat->getMessages($roomId, $afterId, 120);
 
         if (!empty($messages)) {
@@ -128,6 +132,58 @@ class Internal_chat extends CI_Controller
         $this->_json($payload);
     }
 
+    private function _handleImageUpload()
+    {
+        if (empty($_FILES['image']) || empty($_FILES['image']['name']) || $_FILES['image']['error'] === UPLOAD_ERR_NO_FILE) {
+            return ['path' => '', 'expires_at' => ''];
+        }
+        if ($_FILES['image']['error'] !== UPLOAD_ERR_OK) {
+            return ['error' => 'Gagal mengunggah foto. Silakan coba lagi.'];
+        }
+        $maxBytes = 5 * 1024 * 1024; // 5 MB
+        if ((int) $_FILES['image']['size'] > $maxBytes) {
+            return ['error' => 'Ukuran foto maksimal 5 MB.'];
+        }
+
+        $tmpPath = $_FILES['image']['tmp_name'];
+        $imgInfo = @getimagesize($tmpPath);
+        if (!$imgInfo || empty($imgInfo['mime'])) {
+            return ['error' => 'File harus berupa gambar yang valid (JPG, PNG, GIF, atau WEBP).'];
+        }
+        $mimeMap = [
+            'image/jpeg' => 'jpg',
+            'image/png'  => 'png',
+            'image/gif'  => 'gif',
+            'image/webp' => 'webp',
+        ];
+        $mime = strtolower((string) $imgInfo['mime']);
+        if (!isset($mimeMap[$mime])) {
+            return ['error' => 'Format foto hanya mendukung JPG, PNG, GIF, atau WEBP.'];
+        }
+
+        $targetDir = FCPATH . 'uploads/internal_chat/';
+        if (!is_dir($targetDir) && !@mkdir($targetDir, 0755, true) && !is_dir($targetDir)) {
+            return ['error' => 'Gagal menyiapkan folder penyimpanan foto.'];
+        }
+        $htaccess = $targetDir . '.htaccess';
+        if (!is_file($htaccess)) {
+            @file_put_contents($htaccess, "Options -Indexes\n<FilesMatch \"\\.(php|phtml|php3|php4|php5|phar)$\">\n    Require all denied\n</FilesMatch>\n");
+        }
+
+        $rand = function_exists('random_bytes') ? bin2hex(random_bytes(6)) : substr(md5(uniqid('', true)), 0, 12);
+        $fileName = 'ic_' . date('Ymd_His') . '_' . $rand . '.' . $mimeMap[$mime];
+        $destFull = $targetDir . $fileName;
+
+        if (!@move_uploaded_file($tmpPath, $destFull)) {
+            return ['error' => 'Gagal menyimpan file foto ke server.'];
+        }
+
+        return [
+            'path'       => 'uploads/internal_chat/' . $fileName,
+            'expires_at' => date('Y-m-d H:i:s', time() + 86400),
+        ];
+    }
+
     public function send_message()
     {
         $me = $this->_me();
@@ -137,15 +193,25 @@ class Internal_chat extends CI_Controller
             $this->_json(['status' => 'error', 'msg' => 'Anda bukan anggota room ini.'], 403);
         }
 
+        $upload = $this->_handleImageUpload();
+        if (!empty($upload['error'])) {
+            $this->_json(['status' => 'error', 'msg' => $upload['error']], 422);
+        }
+
         $res = $this->md_internal_chat->sendMessage($roomId, $me['id'], $me['nama'], [
-            'message'      => $this->input->post('message', FALSE),
-            'gdrive_url'   => $this->input->post('gdrive_url', TRUE),
-            'gdrive_title' => $this->input->post('gdrive_title', TRUE),
-            'reply_to_id'  => $this->input->post('reply_to_id', TRUE),
-            'mention_ids'  => $this->input->post('mention_ids'),
+            'message'          => $this->input->post('message', FALSE),
+            'gdrive_url'       => $this->input->post('gdrive_url', TRUE),
+            'gdrive_title'     => $this->input->post('gdrive_title', TRUE),
+            'image_path'       => $upload['path'],
+            'image_expires_at' => $upload['expires_at'],
+            'reply_to_id'      => $this->input->post('reply_to_id', TRUE),
+            'mention_ids'      => $this->input->post('mention_ids'),
         ]);
 
         if (!empty($res['error'])) {
+            if (!empty($upload['path'])) {
+                $this->md_internal_chat->deletePhysicalImage($upload['path']);
+            }
             $this->_json(['status' => 'error', 'msg' => $res['error']], 422);
         }
 
@@ -216,10 +282,26 @@ class Internal_chat extends CI_Controller
             if (!$this->md_internal_chat->isMember($tid, $me['id'])) {
                 continue;
             }
+            $fwdImagePath = '';
+            $fwdImageExp = '';
+            if (!empty($sourceMsg->image_path) && !$this->md_internal_chat->isImageExpired($sourceMsg->image_expires_at)) {
+                $srcFull = FCPATH . ltrim($sourceMsg->image_path, '/');
+                if (is_file($srcFull)) {
+                    $ext = pathinfo($srcFull, PATHINFO_EXTENSION) ?: 'jpg';
+                    $rand = function_exists('random_bytes') ? bin2hex(random_bytes(6)) : substr(md5(uniqid('', true)), 0, 12);
+                    $copyRel = 'uploads/internal_chat/ic_' . date('Ymd_His') . '_' . $rand . '.' . $ext;
+                    if (@copy($srcFull, FCPATH . $copyRel)) {
+                        $fwdImagePath = $copyRel;
+                        $fwdImageExp = $sourceMsg->image_expires_at;
+                    }
+                }
+            }
             $res = $this->md_internal_chat->sendMessage($tid, $me['id'], $me['nama'], [
                 'message'           => $sourceMsg->message,
                 'gdrive_url'        => $sourceMsg->gdrive_url,
                 'gdrive_title'      => $sourceMsg->gdrive_title,
+                'image_path'        => $fwdImagePath,
+                'image_expires_at'  => $fwdImageExp,
                 'forwarded_from_id' => (int) $sourceMsg->id,
             ]);
             if (empty($res['error'])) {

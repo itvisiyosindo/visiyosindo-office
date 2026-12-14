@@ -67,6 +67,8 @@ class Md_internal_chat extends CI_Model
             `gdrive_title` VARCHAR(255) DEFAULT NULL,
             `gdrive_file_id` VARCHAR(128) DEFAULT NULL,
             `gdrive_kind` VARCHAR(20) DEFAULT NULL,
+            `image_path` VARCHAR(255) DEFAULT NULL,
+            `image_expires_at` DATETIME DEFAULT NULL,
             `reply_to_id` INT(11) DEFAULT NULL,
             `forwarded_from_id` INT(11) DEFAULT NULL,
             `mention_ids` TEXT DEFAULT NULL,
@@ -82,10 +84,12 @@ class Md_internal_chat extends CI_Model
 
         // Auto-upgrade kolom baru untuk instalasi yang sudah sempat membuat tabel sebelumnya
         $msgColsToAdd = [
-            'mention_ids' => "TEXT DEFAULT NULL AFTER `forwarded_from_id`",
-            'edited_at'   => "DATETIME DEFAULT NULL AFTER `mention_ids`",
-            'is_deleted'  => "TINYINT(1) NOT NULL DEFAULT 0 AFTER `edited_at`",
-            'deleted_at'  => "DATETIME DEFAULT NULL AFTER `is_deleted`",
+            'image_path'       => "VARCHAR(255) DEFAULT NULL AFTER `gdrive_kind`",
+            'image_expires_at' => "DATETIME DEFAULT NULL AFTER `image_path`",
+            'mention_ids'      => "TEXT DEFAULT NULL AFTER `forwarded_from_id`",
+            'edited_at'        => "DATETIME DEFAULT NULL AFTER `mention_ids`",
+            'is_deleted'       => "TINYINT(1) NOT NULL DEFAULT 0 AFTER `edited_at`",
+            'deleted_at'       => "DATETIME DEFAULT NULL AFTER `is_deleted`",
         ];
         foreach ($msgColsToAdd as $col => $def) {
             $chkCol = @$this->db->query("SHOW COLUMNS FROM `internal_chat_messages` LIKE '{$col}'");
@@ -749,10 +753,13 @@ class Md_internal_chat extends CI_Model
                         m.gdrive_title,
                         m.gdrive_file_id,
                         m.gdrive_kind,
+                        m.image_path,
+                        m.image_expires_at,
                         m.reply_to_id,
                         rm.message AS reply_message,
                         rm.gdrive_title AS reply_gdrive_title,
                         rm.gdrive_url AS reply_gdrive_url,
+                        rm.image_path AS reply_image_path,
                         rm.is_deleted AS reply_is_deleted,
                         rp.nama AS reply_sender_name,
                         m.forwarded_from_id,
@@ -857,8 +864,14 @@ class Md_internal_chat extends CI_Model
             }
         }
 
-        if ($text === '' && !$parsedDrive) {
-            return ['error' => 'Pesan atau link Google Drive tidak boleh kosong.'];
+        $imagePath = trim((string) ($payload['image_path'] ?? ''));
+        $imageExpiresAt = trim((string) ($payload['image_expires_at'] ?? ''));
+        if ($imagePath !== '' && $imageExpiresAt === '') {
+            $imageExpiresAt = date('Y-m-d H:i:s', time() + 86400);
+        }
+
+        if ($text === '' && !$parsedDrive && $imagePath === '') {
+            return ['error' => 'Pesan, foto, atau link Google Drive tidak boleh kosong.'];
         }
 
         if ($replyToId !== null) {
@@ -901,6 +914,8 @@ class Md_internal_chat extends CI_Model
             'gdrive_title'      => ($parsedDrive && $gdriveTitle !== '') ? $gdriveTitle : null,
             'gdrive_file_id'    => $parsedDrive ? $parsedDrive['file_id'] : null,
             'gdrive_kind'       => $parsedDrive ? $parsedDrive['kind'] : null,
+            'image_path'        => $imagePath !== '' ? $imagePath : null,
+            'image_expires_at'  => ($imagePath !== '' && $imageExpiresAt !== '') ? $imageExpiresAt : null,
             'reply_to_id'       => $replyToId,
             'forwarded_from_id' => $forwardedFromId,
             'mention_ids'       => !empty($mentionList) ? json_encode($mentionList) : null,
@@ -913,7 +928,9 @@ class Md_internal_chat extends CI_Model
 
         $previewText = $text !== ''
             ? $text
-            : ('[GDrive] ' . ($gdriveTitle !== '' ? $gdriveTitle : 'Lampiran Google Drive'));
+            : ($imagePath !== ''
+                ? '[Foto sementara 24 jam]'
+                : ('[GDrive] ' . ($gdriveTitle !== '' ? $gdriveTitle : 'Lampiran Google Drive')));
         $preview = mb_substr($senderName . ': ' . preg_replace('/\s+/', ' ', $previewText), 0, 250);
 
         $this->db->where('id', $roomId)->update('internal_chat_rooms', [
@@ -961,7 +978,7 @@ class Md_internal_chat extends CI_Model
         }
 
         $text = trim((string) $newText);
-        if ($text === '' && empty($msg->gdrive_url)) {
+        if ($text === '' && empty($msg->gdrive_url) && empty($msg->image_path)) {
             return ['error' => 'Isi pesan tidak boleh kosong.'];
         }
 
@@ -1004,14 +1021,19 @@ class Md_internal_chat extends CI_Model
         }
 
         $now = date('Y-m-d H:i:s');
+        if (!empty($msg->image_path)) {
+            $this->deletePhysicalImage($msg->image_path);
+        }
         $this->db->where('id', (int) $msg->id)->update('internal_chat_messages', [
-            'message'        => null,
-            'gdrive_url'     => null,
-            'gdrive_title'   => null,
-            'gdrive_file_id' => null,
-            'gdrive_kind'    => null,
-            'is_deleted'     => 1,
-            'deleted_at'     => $now,
+            'message'          => null,
+            'gdrive_url'       => null,
+            'gdrive_title'     => null,
+            'gdrive_file_id'   => null,
+            'gdrive_kind'      => null,
+            'image_path'       => null,
+            'image_expires_at' => null,
+            'is_deleted'       => 1,
+            'deleted_at'       => $now,
         ]);
 
         $latest = $this->db->select('id')->from('internal_chat_messages')->where('room_id', (int) $msg->room_id)->order_by('id', 'DESC')->limit(1)->get()->row();
@@ -1023,6 +1045,92 @@ class Md_internal_chat extends CI_Model
 
         $rows = $this->getMessages((int) $msg->room_id, (int) $msg->id - 1, 1);
         return ['message' => !empty($rows) ? $rows[0] : null];
+    }
+
+    /**
+     * Pure helper: cek apakah foto sementara sudah melewati batas 24 jam.
+     */
+    public function isImageExpired($expiresAt, $nowTs = null)
+    {
+        if (empty($expiresAt)) {
+            return false;
+        }
+        $expTs = strtotime((string) $expiresAt);
+        if (!$expTs) {
+            return false;
+        }
+        $now = ($nowTs !== null) ? (int) $nowTs : time();
+        return $now >= $expTs;
+    }
+
+    public function deletePhysicalImage($relativePath)
+    {
+        $relativePath = ltrim(str_replace('\\', '/', (string) $relativePath), '/');
+        if ($relativePath === '' || strpos($relativePath, 'uploads/internal_chat/') !== 0) {
+            return false;
+        }
+        if (!defined('FCPATH')) {
+            return false;
+        }
+        $baseDir = realpath(FCPATH . 'uploads/internal_chat');
+        $fullPath = realpath(FCPATH . $relativePath);
+        if ($baseDir && $fullPath && strpos($fullPath, $baseDir) === 0 && is_file($fullPath)) {
+            return @unlink($fullPath);
+        }
+        return false;
+    }
+
+    /**
+     * Hapus otomatis foto chat yang sudah lebih dari 1 hari (24 jam) dari disk & bersihkan image_path di DB.
+     * Dibatasi maksimal 1x setiap 5 menit (kecuali $force = true) agar ringan saat polling.
+     */
+    public function cleanupExpiredImages($force = false)
+    {
+        if (!defined('FCPATH')) {
+            return 0;
+        }
+        $dir = FCPATH . 'uploads/internal_chat';
+        $stampFile = $dir . '/.last_cleanup';
+        if (!$force && is_file($stampFile)) {
+            $lastRun = (int) @filemtime($stampFile);
+            if ($lastRun > 0 && (time() - $lastRun) < 300) {
+                return 0;
+            }
+        }
+        if (is_dir($dir)) {
+            @touch($stampFile);
+        }
+
+        $origDebug = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+
+        $nowStr = date('Y-m-d H:i:s');
+        $expired = @$this->db
+            ->select('id, image_path')
+            ->from('internal_chat_messages')
+            ->where('image_path IS NOT NULL', null, FALSE)
+            ->where("image_path <> ''", null, FALSE)
+            ->where('image_expires_at IS NOT NULL', null, FALSE)
+            ->where('image_expires_at <=', $nowStr)
+            ->limit(50)
+            ->get()
+            ->result();
+
+        $cleaned = 0;
+        if (!empty($expired)) {
+            $ids = [];
+            foreach ($expired as $row) {
+                $this->deletePhysicalImage($row->image_path);
+                $ids[] = (int) $row->id;
+                $cleaned++;
+            }
+            if (!empty($ids)) {
+                @$this->db->where_in('id', $ids)->update('internal_chat_messages', ['image_path' => null]);
+            }
+        }
+
+        $this->db->db_debug = $origDebug;
+        return $cleaned;
     }
 
     public function updateRoom($roomId, $title, $description, $actorId, $actorName)

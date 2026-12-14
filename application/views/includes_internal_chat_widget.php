@@ -617,6 +617,61 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
 }
 .icw-edit-bar.show { display: flex; }
 
+/* Ephemeral 24h Photo */
+.icw-photo-bar {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 7px 12px;
+    background: #f0fdf4;
+    border-bottom: 1px solid #bbf7d0;
+    font-size: 11.5px;
+}
+.icw-photo-bar.show { display: flex; }
+.icw-photo-bar-left {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+.icw-photo-bar-thumb {
+    width: 40px;
+    height: 40px;
+    border-radius: 6px;
+    object-fit: cover;
+    border: 1px solid #cbd5e1;
+    flex-shrink: 0;
+}
+.icw-photo-wrap {
+    margin-top: 6px;
+    max-width: 280px;
+}
+.icw-photo-img {
+    display: block;
+    max-width: 100%;
+    max-height: 220px;
+    border-radius: 8px;
+    border: 1px solid #cbd5e1;
+    cursor: pointer;
+    object-fit: cover;
+    background: #e2e8f0;
+}
+.icw-photo-note {
+    font-size: 10px;
+    color: #64748b;
+    margin-top: 3px;
+}
+.icw-photo-expired {
+    margin-top: 5px;
+    padding: 5px 8px;
+    border-radius: 7px;
+    background: rgba(15, 23, 42, 0.06);
+    color: #64748b;
+    font-size: 11px;
+    font-style: italic;
+}
+
 /* Google Drive Preview Card */
 .icw-gdrive-card {
     margin-top: 6px;
@@ -1076,11 +1131,26 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                         <input type="text" id="icw-gdrive-title" placeholder="Keterangan / Nama File (opsional, misal: Penawaran RSUD Damai.pdf)">
                     </div>
 
+                    <div class="icw-photo-bar" id="icw-photo-bar">
+                        <div class="icw-photo-bar-left">
+                            <img class="icw-photo-bar-thumb" id="icw-photo-bar-thumb" src="" alt="Preview">
+                            <div style="min-width:0;">
+                                <div style="font-weight:600;color:#166534;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px;" id="icw-photo-bar-name"></div>
+                                <div style="font-size:10.5px;color:#15803d;"><i class="far fa-clock"></i> Foto otomatis terhapus setelah 24 jam</div>
+                            </div>
+                        </div>
+                        <button type="button" class="icw-act-btn" id="icw-photo-cancel" title="Batal Foto"><i class="fas fa-times"></i></button>
+                    </div>
+
                     <div class="icw-composer">
+                        <input type="file" id="icw-photo-input" accept="image/jpeg,image/png,image/gif,image/webp" style="display:none;">
+                        <button type="button" class="icw-icon-btn" id="icw-btn-photo" title="Kirim Foto (atau Ctrl+V paste foto — bertahan 24 jam)">
+                            <i class="fas fa-image"></i>
+                        </button>
                         <button type="button" class="icw-icon-btn" id="icw-btn-gdrive" title="Lampirkan Link Google Drive">
                             <i class="fab fa-google-drive"></i>
                         </button>
-                        <textarea class="icw-input-msg" id="icw-input-msg" rows="1" placeholder="Tulis pesan atau paste link Google Drive..."></textarea>
+                        <textarea class="icw-input-msg" id="icw-input-msg" rows="1" placeholder="Tulis pesan, @tag, atau Ctrl+V paste foto..."></textarea>
                         <button type="button" class="icw-send-btn" id="icw-btn-send">
                             <i class="fas fa-paper-plane"></i> Kirim
                         </button>
@@ -1214,6 +1284,19 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
             </div>
         </div>
 
+        <!-- Modal: Lightbox Foto Sementara -->
+        <div class="icw-overlay" id="icw-modal-img">
+            <div class="icw-modal icw-modal-lg">
+                <div class="icw-modal-head">
+                    <span><i class="fas fa-image text-primary"></i> Preview Foto (Bertahan 24 Jam)</span>
+                    <button type="button" class="icw-act-btn icw-close-overlay"><i class="fas fa-times"></i></button>
+                </div>
+                <div class="icw-modal-body" style="display:flex;align-items:center;justify-content:center;background:#0f172a;padding:12px;">
+                    <img id="icw-lightbox-img" src="" alt="Foto" style="max-width:100%;max-height:100%;border-radius:8px;object-fit:contain;">
+                </div>
+            </div>
+        </div>
+
         <!-- Modal: Google Drive Preview -->
         <div class="icw-overlay" id="icw-modal-preview">
             <div class="icw-modal icw-modal-lg">
@@ -1263,6 +1346,8 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         lastMsgId: 0,
         replyTo: null,
         editingMsg: null,
+        pendingPhotoFile: null,
+        pendingPhotoUrl: '',
         pendingMentions: [],
         mentionMatches: [],
         mentionActiveIdx: 0,
@@ -1344,6 +1429,26 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         if (kind === 'sheet') return 'https://docs.google.com/spreadsheets/d/' + encodeURIComponent(fileId) + '/preview';
         if (kind === 'slide') return 'https://docs.google.com/presentation/d/' + encodeURIComponent(fileId) + '/preview';
         if (kind === 'file') return 'https://drive.google.com/file/d/' + encodeURIComponent(fileId) + '/preview';
+        return '';
+    }
+
+    function renderPhotoBlock(m) {
+        var isExp = false;
+        if (m.image_expires_at) {
+            var expMs = Date.parse(String(m.image_expires_at).replace(' ', 'T'));
+            var nowMs = Date.now() + (state.serverOffsetSec * 1000);
+            if (!isNaN(expMs) && nowMs >= expMs) isExp = true;
+        }
+        if (m.image_path && !isExp) {
+            var imgSrc = BASE + String(m.image_path).replace(/^\/+/, '');
+            return '<div class="icw-photo-wrap">' +
+                '<img class="icw-photo-img icw-open-lightbox" src="' + esc(imgSrc) + '" alt="Foto" onerror="this.parentNode.innerHTML=\'<div class=icw-photo-expired><i class=far\\ fa-clock></i> Foto telah dihapus otomatis (&gt; 24 jam)</div>\'">' +
+                '<div class="icw-photo-note"><i class="far fa-clock"></i> Foto sementara • otomatis terhapus 24 jam</div>' +
+            '</div>';
+        }
+        if (m.image_expires_at) {
+            return '<div class="icw-photo-expired"><i class="far fa-clock"></i> Foto telah dihapus otomatis (&gt; 24 jam)</div>';
+        }
         return '';
     }
 
@@ -1497,6 +1602,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         state.pendingMentions = [];
         cancelReply();
         cancelEdit();
+        clearPendingPhoto();
         hideMentionPopup();
         closeDrawer();
 
@@ -1571,6 +1677,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
             '</div>';
         }
         var textHtml = m.message ? '<div class="icw-msg-text">' + linkify(m.message) + '</div>' : '';
+        var photoHtml = renderPhotoBlock(m);
         var driveHtml = renderGdriveCard(m);
         var editedHtml = m.edited_at ? '<span class="icw-edited-tag">diedit</span>' : '';
         var canMod = canModifyMsg(m);
@@ -1586,6 +1693,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                     fwdHtml +
                     replyHtml +
                     textHtml +
+                    photoHtml +
                     driveHtml +
                     '<div class="icw-msg-time">' + editedHtml + esc(fmtTime(m.created_at)) + '</div>' +
                 '</div>' +
@@ -1796,6 +1904,39 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         hideMentionPopup();
     }
 
+    function setPendingPhoto(file) {
+        if (!file) return;
+        if (!/^image\/(jpeg|png|gif|webp)$/i.test(file.type || '')) {
+            alert('Format foto hanya mendukung JPG, PNG, GIF, atau WEBP.');
+            return;
+        }
+        if (file.size > 5 * 1024 * 1024) {
+            alert('Ukuran foto maksimal 5 MB.');
+            return;
+        }
+        clearPendingPhoto();
+        state.pendingPhotoFile = file;
+        state.pendingPhotoUrl = URL.createObjectURL(file);
+        var kb = Math.max(1, Math.round(file.size / 1024));
+        var name = file.name || ('paste_' + Date.now() + '.png');
+        $('#icw-photo-bar-thumb').attr('src', state.pendingPhotoUrl);
+        $('#icw-photo-bar-name').text(name + ' (' + kb + ' KB)');
+        $('#icw-photo-bar').addClass('show');
+        $('#icw-btn-photo').addClass('active');
+        $('#icw-input-msg').focus();
+    }
+
+    function clearPendingPhoto() {
+        if (state.pendingPhotoUrl) {
+            try { URL.revokeObjectURL(state.pendingPhotoUrl); } catch (e) {}
+        }
+        state.pendingPhotoFile = null;
+        state.pendingPhotoUrl = '';
+        $('#icw-photo-input').val('');
+        $('#icw-photo-bar').removeClass('show');
+        $('#icw-btn-photo').removeClass('active');
+    }
+
     function sendMessage() {
         if (!state.activeRoomId) return;
         var msg = ($('#icw-input-msg').val() || '').trim();
@@ -1826,7 +1967,8 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
 
         var gUrl = ($('#icw-gdrive-url').val() || '').trim();
         var gTitle = ($('#icw-gdrive-title').val() || '').trim();
-        if (!msg && !gUrl) return;
+        var hasPhoto = !!state.pendingPhotoFile;
+        if (!msg && !gUrl && !hasPhoto) return;
 
         // Kumpulkan mention_ids yang tag-nya masih ada di teks
         var mentionMap = {};
@@ -1840,14 +1982,25 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         var $btn = $('#icw-btn-send');
         $btn.prop('disabled', true);
 
-        $.post(API + 'send_message', {
-            room_id: state.activeRoomId,
-            message: msg,
-            gdrive_url: gUrl,
-            gdrive_title: gTitle,
-            reply_to_id: state.replyTo ? state.replyTo.id : '',
-            mention_ids: mentionIds
-        }, function(res) {
+        var fd = new FormData();
+        fd.append('room_id', String(state.activeRoomId));
+        fd.append('message', msg);
+        fd.append('gdrive_url', gUrl);
+        fd.append('gdrive_title', gTitle);
+        fd.append('reply_to_id', state.replyTo ? String(state.replyTo.id) : '');
+        mentionIds.forEach(function(mid) { fd.append('mention_ids[]', mid); });
+        if (hasPhoto) {
+            fd.append('image', state.pendingPhotoFile, state.pendingPhotoFile.name || 'paste.png');
+        }
+
+        $.ajax({
+            url: API + 'send_message',
+            type: 'POST',
+            data: fd,
+            processData: false,
+            contentType: false,
+            dataType: 'json'
+        }).done(function(res) {
             $btn.prop('disabled', false);
             if (!res || res.status !== 'ok') {
                 alert((res && res.msg) || 'Gagal mengirim pesan.');
@@ -1858,6 +2011,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
             $('#icw-gdrive-title').val('');
             $('#icw-gdrive-bar').removeClass('show');
             $('#icw-btn-gdrive').removeClass('active');
+            clearPendingPhoto();
             state.pendingMentions = [];
             hideMentionPopup();
             cancelReply();
@@ -1876,7 +2030,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                 $box.scrollTop($box[0].scrollHeight);
             }
             loadRooms(true);
-        }, 'json').fail(function(xhr) {
+        }).fail(function(xhr) {
             $btn.prop('disabled', false);
             var m = (xhr.responseJSON && xhr.responseJSON.msg) || 'Gagal mengirim pesan.';
             alert(m);
@@ -2236,6 +2390,39 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
     $('#icw-mention-popup').on('mousedown', '.icw-mention-item', function(e) {
         e.preventDefault();
         pickMention(parseInt($(this).data('idx'), 10));
+    });
+    $('#icw-btn-photo').on('click', function() {
+        if (state.editingMsg) return;
+        $('#icw-photo-input').trigger('click');
+    });
+    $('#icw-photo-input').on('change', function() {
+        if (this.files && this.files[0]) {
+            setPendingPhoto(this.files[0]);
+        }
+    });
+    $('#icw-photo-cancel').on('click', clearPendingPhoto);
+    $('#icw-input-msg').on('paste', function(e) {
+        if (state.editingMsg) return;
+        var oe = e.originalEvent || e;
+        var cd = oe.clipboardData || window.clipboardData;
+        if (!cd || !cd.items) return;
+        for (var i = 0; i < cd.items.length; i++) {
+            var item = cd.items[i];
+            if (item && item.type && item.type.indexOf('image/') === 0) {
+                var file = item.getAsFile();
+                if (file) {
+                    e.preventDefault();
+                    setPendingPhoto(file);
+                    return;
+                }
+            }
+        }
+    });
+    $('#icw-root').on('click', '.icw-open-lightbox', function() {
+        var src = $(this).attr('src');
+        if (!src) return;
+        $('#icw-lightbox-img').attr('src', src);
+        $('#icw-modal-img').addClass('open');
     });
     $('#icw-btn-gdrive').on('click', function() {
         $('#icw-gdrive-bar').toggleClass('show');
