@@ -3,6 +3,8 @@ defined('BASEPATH') or exit('No direct script access allowed');
 
 class Md_internal_chat extends CI_Model
 {
+    private $_linkCache = null;
+
     public function __construct()
     {
         parent::__construct();
@@ -67,6 +69,10 @@ class Md_internal_chat extends CI_Model
             `gdrive_kind` VARCHAR(20) DEFAULT NULL,
             `reply_to_id` INT(11) DEFAULT NULL,
             `forwarded_from_id` INT(11) DEFAULT NULL,
+            `mention_ids` TEXT DEFAULT NULL,
+            `edited_at` DATETIME DEFAULT NULL,
+            `is_deleted` TINYINT(1) NOT NULL DEFAULT 0,
+            `deleted_at` DATETIME DEFAULT NULL,
             `is_system` TINYINT(1) NOT NULL DEFAULT 0,
             `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY (`id`),
@@ -74,12 +80,193 @@ class Md_internal_chat extends CI_Model
             KEY `idx_reply_to` (`reply_to_id`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
 
+        // Auto-upgrade kolom baru untuk instalasi yang sudah sempat membuat tabel sebelumnya
+        $msgColsToAdd = [
+            'mention_ids' => "TEXT DEFAULT NULL AFTER `forwarded_from_id`",
+            'edited_at'   => "DATETIME DEFAULT NULL AFTER `mention_ids`",
+            'is_deleted'  => "TINYINT(1) NOT NULL DEFAULT 0 AFTER `edited_at`",
+            'deleted_at'  => "DATETIME DEFAULT NULL AFTER `is_deleted`",
+        ];
+        foreach ($msgColsToAdd as $col => $def) {
+            $chkCol = @$this->db->query("SHOW COLUMNS FROM `internal_chat_messages` LIKE '{$col}'");
+            if ($chkCol && $chkCol->num_rows() === 0) {
+                @$this->db->query("ALTER TABLE `internal_chat_messages` ADD COLUMN `{$col}` {$def}");
+            }
+        }
+
+        @$this->db->query("CREATE TABLE IF NOT EXISTS `internal_chat_account_links` (
+            `id` INT(11) NOT NULL AUTO_INCREMENT,
+            `jabatan_pengguna_id` INT(11) NOT NULL,
+            `pribadi_pengguna_id` INT(11) NOT NULL,
+            `created_by` INT(11) NOT NULL DEFAULT 0,
+            `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (`id`),
+            UNIQUE KEY `uq_jabatan_user` (`jabatan_pengguna_id`),
+            KEY `idx_pribadi_user` (`pribadi_pengguna_id`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
+
+        // Auto-seed pasangan GA (58) <-> GA_USER_ID (771 / Novemby) bila kedua akun ada di tabel pengguna
+        $gaPribadiId = defined('GA_USER_ID') ? (int) GA_USER_ID : 771;
+        if ($gaPribadiId > 0 && $gaPribadiId !== 58) {
+            $chkCount = @$this->db->query(
+                "SELECT COUNT(*) AS cnt FROM `pengguna` WHERE `pengguna_id` IN (58, ?)",
+                [$gaPribadiId]
+            )->row();
+            if ($chkCount && (int) $chkCount->cnt === 2) {
+                @$this->db->query(
+                    "INSERT IGNORE INTO `internal_chat_account_links` (`jabatan_pengguna_id`, `pribadi_pengguna_id`, `created_by`) VALUES (58, ?, 0)",
+                    [$gaPribadiId]
+                );
+            }
+        }
+
         $this->db->db_debug = $origDebug;
     }
 
     /**
+     * Pure helper: bangun peta grup akun jabatan <-> akun pribadi.
+     * Setiap akun jabatan dipetakan ke akun pribadi (canonical), dan semua ID dalam satu grup saling terhubung.
+     */
+    public function buildLinkGroups($linkRows)
+    {
+        $toCanonical = [];
+        $groups = [];
+        foreach ((array) $linkRows as $row) {
+            $jabId = (int) (is_array($row) ? ($row['jabatan_pengguna_id'] ?? 0) : ($row->jabatan_pengguna_id ?? 0));
+            $priId = (int) (is_array($row) ? ($row['pribadi_pengguna_id'] ?? 0) : ($row->pribadi_pengguna_id ?? 0));
+            if ($jabId <= 0 || $priId <= 0 || $jabId === $priId) {
+                continue;
+            }
+            $toCanonical[$jabId] = $priId;
+            if (!isset($toCanonical[$priId])) {
+                $toCanonical[$priId] = $priId;
+            }
+            if (!isset($groups[$priId])) {
+                $groups[$priId] = [$priId];
+            }
+            if (!in_array($jabId, $groups[$priId], true)) {
+                $groups[$priId][] = $jabId;
+            }
+        }
+        return [
+            'to_canonical' => $toCanonical,
+            'groups'       => $groups,
+        ];
+    }
+
+    private function _getLinkMap($forceRefresh = false)
+    {
+        if ($this->_linkCache !== null && !$forceRefresh) {
+            return $this->_linkCache;
+        }
+        $origDebug = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+        $rows = @$this->db->select('jabatan_pengguna_id, pribadi_pengguna_id')->from('internal_chat_account_links')->get()->result();
+        $this->db->db_debug = $origDebug;
+
+        $this->_linkCache = $this->buildLinkGroups($rows ?: []);
+        return $this->_linkCache;
+    }
+
+    public function getCanonicalUserId($penggunaId)
+    {
+        $uid = (int) $penggunaId;
+        if ($uid <= 0) {
+            return 0;
+        }
+        $map = $this->_getLinkMap();
+        return isset($map['to_canonical'][$uid]) ? (int) $map['to_canonical'][$uid] : $uid;
+    }
+
+    public function getLinkedUserIds($penggunaId)
+    {
+        $uid = (int) $penggunaId;
+        if ($uid <= 0) {
+            return [];
+        }
+        $map = $this->_getLinkMap();
+        $canonical = isset($map['to_canonical'][$uid]) ? (int) $map['to_canonical'][$uid] : $uid;
+        if (isset($map['groups'][$canonical])) {
+            $ids = $map['groups'][$canonical];
+            if (!in_array($uid, $ids, true)) {
+                $ids[] = $uid;
+            }
+            return array_values(array_unique(array_map('intval', $ids)));
+        }
+        return [$uid];
+    }
+
+    public function expandLinkedUserIds($userIds)
+    {
+        $expanded = [];
+        foreach ((array) $userIds as $uid) {
+            $uid = (int) $uid;
+            if ($uid <= 0) {
+                continue;
+            }
+            foreach ($this->getLinkedUserIds($uid) as $lid) {
+                $expanded[$lid] = $lid;
+            }
+        }
+        return array_values($expanded);
+    }
+
+    public function getAccountLinks()
+    {
+        return $this->db
+            ->select('l.id, l.jabatan_pengguna_id, l.pribadi_pengguna_id, l.created_at, pj.nama AS jabatan_nama, pj.jabatan AS jabatan_title, pp.nama AS pribadi_nama, pp.jabatan AS pribadi_title')
+            ->from('internal_chat_account_links l')
+            ->join('pengguna pj', 'pj.pengguna_id = l.jabatan_pengguna_id', 'left')
+            ->join('pengguna pp', 'pp.pengguna_id = l.pribadi_pengguna_id', 'left')
+            ->order_by('pp.nama', 'ASC')
+            ->get()
+            ->result();
+    }
+
+    public function saveAccountLink($jabatanId, $pribadiId, $actorId)
+    {
+        $jabatanId = (int) $jabatanId;
+        $pribadiId = (int) $pribadiId;
+        if ($jabatanId <= 0 || $pribadiId <= 0 || $jabatanId === $pribadiId) {
+            return ['error' => 'Pilih dua akun yang berbeda (Akun Jabatan dan Akun Pribadi).'];
+        }
+
+        // Ganti tautan lama jika akun jabatan ini sudah pernah ditautkan
+        $this->db->where('jabatan_pengguna_id', $jabatanId)->delete('internal_chat_account_links');
+        $this->db->insert('internal_chat_account_links', [
+            'jabatan_pengguna_id' => $jabatanId,
+            'pribadi_pengguna_id' => $pribadiId,
+            'created_by'          => (int) $actorId,
+            'created_at'          => date('Y-m-d H:i:s'),
+        ]);
+        $this->_getLinkMap(true);
+
+        // Sinkronisasi keanggotaan room yang sudah ada agar kedua akun langsung melihat room yang sama
+        $now = date('Y-m-d H:i:s');
+        $this->db->query(
+            "INSERT IGNORE INTO internal_chat_members (room_id, pengguna_id, role, last_read_message_id, joined_at)
+             SELECT room_id, ?, role, last_read_message_id, ? FROM internal_chat_members WHERE pengguna_id = ?",
+            [$pribadiId, $now, $jabatanId]
+        );
+        $this->db->query(
+            "INSERT IGNORE INTO internal_chat_members (room_id, pengguna_id, role, last_read_message_id, joined_at)
+             SELECT room_id, ?, role, last_read_message_id, ? FROM internal_chat_members WHERE pengguna_id = ?",
+            [$jabatanId, $now, $pribadiId]
+        );
+
+        return ['ok' => true];
+    }
+
+    public function deleteAccountLink($linkId)
+    {
+        $this->db->where('id', (int) $linkId)->delete('internal_chat_account_links');
+        $this->_getLinkMap(true);
+        return true;
+    }
+
+    /**
      * Sinkronisasi otomatis grup default berdasarkan tabel `divisi`
-     * dan memastikan anggota divisi terkait terdaftar di room divisinya.
+     * dan memastikan anggota divisi terkait (beserta akun tertautnya) terdaftar di room divisinya.
      */
     public function syncDefaultDivisionRooms()
     {
@@ -136,6 +323,23 @@ class Md_internal_chat extends CI_Model
                          WHERE `id_divisi` = ? AND `is_active` = 1",
                         [$roomId, $now, $divId]
                     );
+                    // Pastikan akun jabatan/pribadi yang tertaut juga ikut masuk room divisi yang sama
+                    @$this->db->query(
+                        "INSERT IGNORE INTO `internal_chat_members` (`room_id`, `pengguna_id`, `role`, `joined_at`)
+                         SELECT m.room_id, l.pribadi_pengguna_id, 'member', ?
+                         FROM `internal_chat_members` m
+                         INNER JOIN `internal_chat_account_links` l ON l.jabatan_pengguna_id = m.pengguna_id
+                         WHERE m.room_id = ?",
+                        [$now, $roomId]
+                    );
+                    @$this->db->query(
+                        "INSERT IGNORE INTO `internal_chat_members` (`room_id`, `pengguna_id`, `role`, `joined_at`)
+                         SELECT m.room_id, l.jabatan_pengguna_id, 'member', ?
+                         FROM `internal_chat_members` m
+                         INNER JOIN `internal_chat_account_links` l ON l.pribadi_pengguna_id = m.pengguna_id
+                         WHERE m.room_id = ?",
+                        [$now, $roomId]
+                    );
                 }
             }
         }
@@ -145,11 +349,16 @@ class Md_internal_chat extends CI_Model
 
     public function isMember($roomId, $penggunaId)
     {
+        $linkedIds = $this->getLinkedUserIds($penggunaId);
+        if (empty($linkedIds)) {
+            return null;
+        }
         $row = $this->db
             ->select('id, role')
             ->from('internal_chat_members')
             ->where('room_id', (int) $roomId)
-            ->where('pengguna_id', (int) $penggunaId)
+            ->where_in('pengguna_id', $linkedIds)
+            ->order_by("FIELD(role, 'owner', 'member')", '', FALSE)
             ->limit(1)
             ->get()
             ->row();
@@ -158,28 +367,36 @@ class Md_internal_chat extends CI_Model
 
     public function getTotalUnread($penggunaId)
     {
-        $uid = (int) $penggunaId;
-        if ($uid <= 0) {
+        $linkedIds = $this->getLinkedUserIds($penggunaId);
+        if (empty($linkedIds)) {
             return 0;
         }
-        $row = $this->db->query(
-            "SELECT COUNT(msg.id) AS total_unread
-             FROM internal_chat_members mem
-             INNER JOIN internal_chat_messages msg
-                ON msg.room_id = mem.room_id
-               AND msg.id > mem.last_read_message_id
-               AND msg.sender_id <> ?
-             WHERE mem.pengguna_id = ?",
-            [$uid, $uid]
-        )->row();
+        $placeholders = implode(',', array_fill(0, count($linkedIds), '?'));
+        $params = array_merge($linkedIds, $linkedIds);
+        $sql = "SELECT COUNT(msg.id) AS total_unread
+                FROM (
+                    SELECT room_id, MAX(last_read_message_id) AS max_read_id
+                    FROM internal_chat_members
+                    WHERE pengguna_id IN ({$placeholders})
+                    GROUP BY room_id
+                ) mem
+                INNER JOIN internal_chat_messages msg
+                   ON msg.room_id = mem.room_id
+                  AND msg.id > mem.max_read_id
+                  AND msg.sender_id NOT IN ({$placeholders})";
+        $row = $this->db->query($sql, $params)->row();
         return $row ? (int) $row->total_unread : 0;
     }
 
     public function getRoomsForUser($penggunaId, $roomType = '', $status = '', $search = '')
     {
-        $uid = (int) $penggunaId;
-        $params = [$uid, $uid];
-        $whereSql = "WHERE mem.pengguna_id = ?";
+        $linkedIds = $this->getLinkedUserIds($penggunaId);
+        if (empty($linkedIds)) {
+            return [];
+        }
+        $ph = implode(',', array_fill(0, count($linkedIds), '?'));
+        $params = array_merge($linkedIds, $linkedIds);
+        $whereSql = "WHERE 1=1";
 
         if ($roomType === 'division' || $roomType === 'project') {
             $whereSql .= " AND r.room_type = ?";
@@ -200,14 +417,22 @@ class Md_internal_chat extends CI_Model
 
         $sql = "SELECT
                     r.*,
-                    mem.role AS my_role,
-                    mem.last_read_message_id,
+                    mem.my_role,
+                    mem.max_read_id AS last_read_message_id,
                     (SELECT COUNT(*) FROM internal_chat_members m2 WHERE m2.room_id = r.id) AS member_count,
                     (SELECT COUNT(*) FROM internal_chat_messages msg
                       WHERE msg.room_id = r.id
-                        AND msg.id > mem.last_read_message_id
-                        AND msg.sender_id <> ?) AS unread_count
-                FROM internal_chat_members mem
+                        AND msg.id > mem.max_read_id
+                        AND msg.sender_id NOT IN ({$ph})) AS unread_count
+                FROM (
+                    SELECT
+                        room_id,
+                        CASE WHEN SUM(CASE WHEN role = 'owner' THEN 1 ELSE 0 END) > 0 THEN 'owner' ELSE 'member' END AS my_role,
+                        MAX(last_read_message_id) AS max_read_id
+                    FROM internal_chat_members
+                    WHERE pengguna_id IN ({$ph})
+                    GROUP BY room_id
+                ) mem
                 INNER JOIN internal_chat_rooms r ON r.id = mem.room_id
                 {$whereSql}
                 ORDER BY COALESCE(r.last_message_at, r.created_at) DESC, r.id DESC";
@@ -220,9 +445,12 @@ class Md_internal_chat extends CI_Model
         return $this->db->get_where('internal_chat_rooms', ['id' => (int) $roomId])->row();
     }
 
+    /**
+     * Daftar anggota room, dengan akun jabatan & akun pribadi yang tertaut digabung menjadi 1 entri.
+     */
     public function getRoomMembers($roomId)
     {
-        return $this->db
+        $rows = $this->db
             ->select('m.pengguna_id, m.role, m.joined_at, p.nama, p.jabatan, d.nama AS nama_divisi')
             ->from('internal_chat_members m')
             ->join('pengguna p', 'p.pengguna_id = m.pengguna_id', 'inner')
@@ -232,6 +460,74 @@ class Md_internal_chat extends CI_Model
             ->order_by('p.nama', 'ASC')
             ->get()
             ->result();
+
+        return $this->mergeUsersByLinks($rows);
+    }
+
+    /**
+     * Pure helper: menggabungkan baris user/member yang terhubung lewat internal_chat_account_links
+     * menjadi 1 baris terpadu (contoh: "Novemby Ardiansyah Putra (GA)").
+     */
+    public function mergeUsersByLinks($rows, $linkMap = null)
+    {
+        if ($linkMap === null) {
+            $linkMap = $this->_getLinkMap();
+        }
+        $toCanonical = $linkMap['to_canonical'] ?? [];
+        $merged = [];
+
+        foreach ((array) $rows as $r) {
+            $uid = (int) $r->pengguna_id;
+            $canonical = isset($toCanonical[$uid]) ? (int) $toCanonical[$uid] : $uid;
+            $isCanonical = ($uid === $canonical);
+
+            if (!isset($merged[$canonical])) {
+                $entry = clone $r;
+                $entry->pengguna_id = $canonical;
+                $entry->linked_ids = [$uid];
+                $entry->alias_names = $isCanonical ? [] : [trim((string) $r->nama)];
+                $entry->_has_canonical = $isCanonical;
+                $merged[$canonical] = $entry;
+            } else {
+                $entry = $merged[$canonical];
+                if (!in_array($uid, $entry->linked_ids, true)) {
+                    $entry->linked_ids[] = $uid;
+                }
+                if (isset($r->role) && $r->role === 'owner') {
+                    $entry->role = 'owner';
+                }
+                if ($isCanonical) {
+                    // Prioritaskan nama & data dari akun pribadi, pindahkan nama sebelumnya ke alias
+                    if (!$entry->_has_canonical && trim((string) $entry->nama) !== '') {
+                        $entry->alias_names[] = trim((string) $entry->nama);
+                    }
+                    $entry->nama = $r->nama;
+                    if (!empty($r->jabatan)) {
+                        $entry->jabatan = $r->jabatan;
+                    }
+                    if (!empty($r->nama_divisi)) {
+                        $entry->nama_divisi = $r->nama_divisi;
+                    }
+                    $entry->_has_canonical = true;
+                } else {
+                    $alias = trim((string) $r->nama);
+                    if ($alias !== '' && strcasecmp($alias, trim((string) $entry->nama)) !== 0) {
+                        $entry->alias_names[] = $alias;
+                    }
+                }
+            }
+        }
+
+        $result = [];
+        foreach ($merged as $entry) {
+            $aliases = array_values(array_unique(array_filter($entry->alias_names)));
+            if (!empty($aliases)) {
+                $entry->nama = trim((string) $entry->nama) . ' (' . implode(' / ', $aliases) . ')';
+            }
+            unset($entry->alias_names, $entry->_has_canonical);
+            $result[] = $entry;
+        }
+        return $result;
     }
 
     public function getRoomGdriveFiles($roomId)
@@ -241,6 +537,7 @@ class Md_internal_chat extends CI_Model
             ->from('internal_chat_messages msg')
             ->join('pengguna p', 'p.pengguna_id = msg.sender_id', 'left')
             ->where('msg.room_id', (int) $roomId)
+            ->where('msg.is_deleted', 0)
             ->where('msg.gdrive_url IS NOT NULL', null, FALSE)
             ->where("msg.gdrive_url <> ''", null, FALSE)
             ->order_by('msg.id', 'DESC')
@@ -254,13 +551,17 @@ class Md_internal_chat extends CI_Model
         if (empty($refType) || $refType === 'manual' || empty($refId)) {
             return null;
         }
+        $linkedIds = $this->getLinkedUserIds($penggunaId);
+        if (empty($linkedIds)) {
+            return null;
+        }
         return $this->db
             ->select('r.id, r.title, r.status')
             ->from('internal_chat_rooms r')
             ->join('internal_chat_members m', 'm.room_id = r.id', 'inner')
             ->where('r.ref_type', $refType)
             ->where('r.ref_id', (string) $refId)
-            ->where('m.pengguna_id', (int) $penggunaId)
+            ->where_in('m.pengguna_id', $linkedIds)
             ->limit(1)
             ->get()
             ->row();
@@ -293,23 +594,21 @@ class Md_internal_chat extends CI_Model
             return 0;
         }
 
-        // Pembuat otomatis jadi owner
-        $this->db->insert('internal_chat_members', [
-            'room_id'     => $roomId,
-            'pengguna_id' => (int) $creatorId,
-            'role'        => 'owner',
-            'joined_at'   => $now,
-        ]);
-
-        // Anggota yang dipilih
-        $cleanIds = [];
-        foreach ((array) $memberIds as $mid) {
-            $mid = (int) $mid;
-            if ($mid > 0 && $mid !== (int) $creatorId) {
-                $cleanIds[$mid] = $mid;
-            }
+        // Pembuat (dan semua akun tertautnya) otomatis jadi owner
+        $creatorLinked = $this->getLinkedUserIds($creatorId);
+        foreach ($creatorLinked as $cid) {
+            $this->db->query(
+                "INSERT IGNORE INTO internal_chat_members (room_id, pengguna_id, role, joined_at) VALUES (?, ?, 'owner', ?)",
+                [$roomId, $cid, $now]
+            );
         }
-        foreach ($cleanIds as $mid) {
+
+        // Anggota yang dipilih otomatis di-expand ke akun jabatan & pribadinya
+        $expandedMembers = $this->expandLinkedUserIds($memberIds);
+        foreach ($expandedMembers as $mid) {
+            if (in_array($mid, $creatorLinked, true)) {
+                continue;
+            }
             $this->db->query(
                 "INSERT IGNORE INTO internal_chat_members (room_id, pengguna_id, role, joined_at) VALUES (?, ?, 'member', ?)",
                 [$roomId, $mid, $now]
@@ -366,38 +665,57 @@ class Md_internal_chat extends CI_Model
     public function addMembers($roomId, $memberIds, $actorId, $actorName)
     {
         $now = date('Y-m-d H:i:s');
+        $addedCanonicals = [];
         $addedNames = [];
-        foreach ((array) $memberIds as $mid) {
-            $mid = (int) $mid;
-            if ($mid <= 0) {
+
+        foreach ((array) $memberIds as $rawMid) {
+            $rawMid = (int) $rawMid;
+            if ($rawMid <= 0) {
                 continue;
             }
-            if ($this->isMember($roomId, $mid)) {
+            $canonical = $this->getCanonicalUserId($rawMid);
+            if (isset($addedCanonicals[$canonical]) || $this->isMember($roomId, $canonical)) {
                 continue;
             }
-            $user = $this->db->select('pengguna_id, nama')->get_where('pengguna', ['pengguna_id' => $mid, 'is_active' => 1])->row();
-            if (!$user) {
-                continue;
+
+            $linkedIds = $this->getLinkedUserIds($canonical);
+            $insertedAny = false;
+            foreach ($linkedIds as $lid) {
+                $user = $this->db->select('pengguna_id, nama')->get_where('pengguna', ['pengguna_id' => $lid, 'is_active' => 1])->row();
+                if (!$user) {
+                    continue;
+                }
+                $this->db->query(
+                    "INSERT IGNORE INTO internal_chat_members (room_id, pengguna_id, role, joined_at) VALUES (?, ?, 'member', ?)",
+                    [(int) $roomId, $lid, $now]
+                );
+                $insertedAny = true;
             }
-            $this->db->query(
-                "INSERT IGNORE INTO internal_chat_members (room_id, pengguna_id, role, joined_at) VALUES (?, ?, 'member', ?)",
-                [(int) $roomId, $mid, $now]
-            );
-            $addedNames[] = $user->nama;
+
+            if ($insertedAny) {
+                $addedCanonicals[$canonical] = true;
+                $primary = $this->db->select('nama')->get_where('pengguna', ['pengguna_id' => $canonical])->row();
+                if ($primary) {
+                    $addedNames[] = $primary->nama;
+                }
+            }
         }
 
         if (!empty($addedNames)) {
             $this->insertSystemMessage($roomId, $actorId, $actorName . ' menambahkan ' . implode(', ', $addedNames) . ' ke room.');
         }
-        return count($addedNames);
+        return count($addedCanonicals);
     }
 
     public function removeMember($roomId, $targetId, $actorId, $actorName)
     {
-        $target = $this->db->select('nama')->get_where('pengguna', ['pengguna_id' => (int) $targetId])->row();
+        $canonical = $this->getCanonicalUserId($targetId);
+        $linkedIds = $this->getLinkedUserIds($canonical);
+        $target = $this->db->select('nama')->get_where('pengguna', ['pengguna_id' => $canonical])->row();
+
         $this->db
             ->where('room_id', (int) $roomId)
-            ->where('pengguna_id', (int) $targetId)
+            ->where_in('pengguna_id', $linkedIds)
             ->delete('internal_chat_members');
         if ($this->db->affected_rows() > 0 && $target) {
             $this->insertSystemMessage($roomId, $actorId, $actorName . ' mengeluarkan ' . $target->nama . ' dari room.');
@@ -419,7 +737,6 @@ class Md_internal_chat extends CI_Model
             $params[] = $afterId;
         }
 
-        // Ambil pesan terbaru (limit), lalu urutkan ASC untuk tampilan chat
         $sql = "SELECT * FROM (
                     SELECT
                         m.id,
@@ -436,8 +753,13 @@ class Md_internal_chat extends CI_Model
                         rm.message AS reply_message,
                         rm.gdrive_title AS reply_gdrive_title,
                         rm.gdrive_url AS reply_gdrive_url,
+                        rm.is_deleted AS reply_is_deleted,
                         rp.nama AS reply_sender_name,
                         m.forwarded_from_id,
+                        m.mention_ids,
+                        m.edited_at,
+                        m.is_deleted,
+                        m.deleted_at,
                         m.is_system,
                         m.created_at
                     FROM internal_chat_messages m
@@ -521,7 +843,6 @@ class Md_internal_chat extends CI_Model
         $replyToId = !empty($payload['reply_to_id']) ? (int) $payload['reply_to_id'] : null;
         $forwardedFromId = !empty($payload['forwarded_from_id']) ? (int) $payload['forwarded_from_id'] : null;
 
-        // Jika user paste link GDrive langsung di teks tanpa input terpisah, auto-deteksi
         if ($rawGdrive === '' && $text !== '') {
             if (preg_match('#https?://(?:drive|docs)\.google\.com/[^\s<>"\']+#i', $text, $match)) {
                 $rawGdrive = rtrim($match[0], '.,;)');
@@ -540,7 +861,6 @@ class Md_internal_chat extends CI_Model
             return ['error' => 'Pesan atau link Google Drive tidak boleh kosong.'];
         }
 
-        // Validasi reply_to_id harus berasal dari room yang sama
         if ($replyToId !== null) {
             $replyRow = $this->db->select('id')->get_where('internal_chat_messages', [
                 'id'      => $replyToId,
@@ -552,6 +872,27 @@ class Md_internal_chat extends CI_Model
         }
 
         $now = date('Y-m-d H:i:s');
+        $rawMentions = $payload['mention_ids'] ?? [];
+        if (!is_array($rawMentions)) {
+            $rawMentions = array_filter(explode(',', (string) $rawMentions));
+        }
+        $senderLinked = $this->getLinkedUserIds($senderId);
+        $validMentions = [];
+        foreach ($rawMentions as $mid) {
+            $mid = (int) $mid;
+            if ($mid <= 0) {
+                continue;
+            }
+            $canonical = $this->getCanonicalUserId($mid);
+            if (in_array($canonical, $senderLinked, true)) {
+                continue;
+            }
+            if ($this->isMember($roomId, $canonical)) {
+                $validMentions[$canonical] = $canonical;
+            }
+        }
+        $mentionList = array_values($validMentions);
+
         $insert = [
             'room_id'           => $roomId,
             'sender_id'         => $senderId,
@@ -562,6 +903,7 @@ class Md_internal_chat extends CI_Model
             'gdrive_kind'       => $parsedDrive ? $parsedDrive['kind'] : null,
             'reply_to_id'       => $replyToId,
             'forwarded_from_id' => $forwardedFromId,
+            'mention_ids'       => !empty($mentionList) ? json_encode($mentionList) : null,
             'is_system'         => 0,
             'created_at'        => $now,
         ];
@@ -582,14 +924,214 @@ class Md_internal_chat extends CI_Model
 
         $this->markAsRead($roomId, $senderId, $msgId);
 
+        if (!empty($mentionList)) {
+            $this->sendMentionWaNotifications($roomId, $mentionList, $senderName, $previewText);
+        }
+
         $rows = $this->getMessages($roomId, $msgId - 1, 1);
         return ['message' => !empty($rows) ? $rows[0] : null];
+    }
+
+    /**
+     * Pure helper: cek apakah pesan boleh diedit/dihapus oleh user (pengirim sendiri & maksimal 1 jam).
+     */
+    public function canModifyMessage($msg, $actorLinkedIds, $nowTs = null)
+    {
+        if (!$msg || (int) ($msg->is_system ?? 0) === 1 || (int) ($msg->is_deleted ?? 0) === 1) {
+            return ['ok' => false, 'error' => 'Pesan tidak dapat diubah atau dihapus.'];
+        }
+        $senderId = (int) ($msg->sender_id ?? 0);
+        if (!in_array($senderId, array_map('intval', (array) $actorLinkedIds), true)) {
+            return ['ok' => false, 'error' => 'Anda hanya dapat mengubah/menghapus pesan Anda sendiri.'];
+        }
+        $createdTs = strtotime((string) ($msg->created_at ?? ''));
+        $now = ($nowTs !== null) ? (int) $nowTs : time();
+        if (!$createdTs || ($now - $createdTs) > 3600) {
+            return ['ok' => false, 'error' => 'Pesan hanya dapat diedit atau dihapus maksimal 1 jam setelah dikirim.'];
+        }
+        return ['ok' => true];
+    }
+
+    public function editMessage($msgId, $actorId, $actorName, $newText)
+    {
+        $msg = $this->getMessageById($msgId);
+        $check = $this->canModifyMessage($msg, $this->getLinkedUserIds($actorId));
+        if (!$check['ok']) {
+            return ['error' => $check['error']];
+        }
+
+        $text = trim((string) $newText);
+        if ($text === '' && empty($msg->gdrive_url)) {
+            return ['error' => 'Isi pesan tidak boleh kosong.'];
+        }
+
+        $update = [
+            'message'   => $text !== '' ? $text : null,
+            'edited_at' => date('Y-m-d H:i:s'),
+        ];
+
+        // Jika teks hasil edit memuat link GDrive baru dan sebelumnya belum ada lampiran GDrive
+        if (empty($msg->gdrive_url) && $text !== '' && preg_match('#https?://(?:drive|docs)\.google\.com/[^\s<>"\']+#i', $text, $match)) {
+            $parsed = $this->parseGdriveUrl(rtrim($match[0], '.,;)'));
+            if ($parsed) {
+                $update['gdrive_url'] = $parsed['url'];
+                $update['gdrive_file_id'] = $parsed['file_id'];
+                $update['gdrive_kind'] = $parsed['kind'];
+            }
+        }
+
+        $this->db->where('id', (int) $msg->id)->update('internal_chat_messages', $update);
+
+        // Update preview room jika ini pesan terakhir
+        $latest = $this->db->select('id')->from('internal_chat_messages')->where('room_id', (int) $msg->room_id)->order_by('id', 'DESC')->limit(1)->get()->row();
+        if ($latest && (int) $latest->id === (int) $msg->id) {
+            $previewText = $text !== '' ? $text : '[GDrive] Lampiran Google Drive';
+            $this->db->where('id', (int) $msg->room_id)->update('internal_chat_rooms', [
+                'last_message_preview' => mb_substr($actorName . ': ' . preg_replace('/\s+/', ' ', $previewText), 0, 250),
+            ]);
+        }
+
+        $rows = $this->getMessages((int) $msg->room_id, (int) $msg->id - 1, 1);
+        return ['message' => !empty($rows) ? $rows[0] : null];
+    }
+
+    public function deleteMessage($msgId, $actorId)
+    {
+        $msg = $this->getMessageById($msgId);
+        $check = $this->canModifyMessage($msg, $this->getLinkedUserIds($actorId));
+        if (!$check['ok']) {
+            return ['error' => $check['error']];
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $this->db->where('id', (int) $msg->id)->update('internal_chat_messages', [
+            'message'        => null,
+            'gdrive_url'     => null,
+            'gdrive_title'   => null,
+            'gdrive_file_id' => null,
+            'gdrive_kind'    => null,
+            'is_deleted'     => 1,
+            'deleted_at'     => $now,
+        ]);
+
+        $latest = $this->db->select('id')->from('internal_chat_messages')->where('room_id', (int) $msg->room_id)->order_by('id', 'DESC')->limit(1)->get()->row();
+        if ($latest && (int) $latest->id === (int) $msg->id) {
+            $this->db->where('id', (int) $msg->room_id)->update('internal_chat_rooms', [
+                'last_message_preview' => 'Pesan telah dihapus',
+            ]);
+        }
+
+        $rows = $this->getMessages((int) $msg->room_id, (int) $msg->id - 1, 1);
+        return ['message' => !empty($rows) ? $rows[0] : null];
+    }
+
+    public function updateRoom($roomId, $title, $description, $actorId, $actorName)
+    {
+        $title = mb_substr(trim((string) $title), 0, 200);
+        if ($title === '') {
+            return ['error' => 'Nama room wajib diisi.'];
+        }
+        $desc = trim((string) $description);
+        $this->db->where('id', (int) $roomId)->update('internal_chat_rooms', [
+            'title'       => $title,
+            'description' => $desc !== '' ? $desc : null,
+            'updated_at'  => date('Y-m-d H:i:s'),
+        ]);
+        $this->insertSystemMessage($roomId, $actorId, $actorName . ' mengubah nama room menjadi "' . $title . '".');
+        return ['room' => $this->getRoomById($roomId)];
+    }
+
+    /**
+     * Kirim notifikasi WhatsApp pribadi ke setiap anggota yang di-@mention.
+     * Memilih nomor WA dari akun pribadi (canonical) terlebih dahulu, fallback ke akun jabatan tertaut.
+     */
+    public function sendMentionWaNotifications($roomId, $canonicalUserIds, $senderName, $snippet)
+    {
+        if (empty($canonicalUserIds)) {
+            return;
+        }
+        $this->load->helper('whatsapp_helper');
+        if (!function_exists('sendWa') || !function_exists('hostWa')) {
+            return;
+        }
+
+        $room = $this->getRoomById($roomId);
+        if (!$room) {
+            return;
+        }
+        $roomKind = ($room->room_type === 'division') ? 'Grup Divisi' : 'Project/Case Room';
+        $shortMsg = mb_substr(trim(preg_replace('/\s+/', ' ', (string) $snippet)), 0, 220);
+
+        foreach ($canonicalUserIds as $canonicalId) {
+            $linkedIds = $this->getLinkedUserIds($canonicalId);
+            // Urutkan agar akun pribadi (canonical) dicek lebih dulu
+            usort($linkedIds, function ($a, $b) use ($canonicalId) {
+                if ((int) $a === (int) $canonicalId) return -1;
+                if ((int) $b === (int) $canonicalId) return 1;
+                return $a - $b;
+            });
+
+            $phone = '';
+            $targetName = '';
+            foreach ($linkedIds as $uid) {
+                $origDebug = $this->db->db_debug;
+                $this->db->db_debug = FALSE;
+                $u = @$this->db->select('pengguna_id, nama, no_hp')
+                    ->from('pengguna')
+                    ->where('pengguna_id', (int) $uid)
+                    ->limit(1)
+                    ->get()
+                    ->row();
+                $this->db->db_debug = $origDebug;
+
+                if ($u) {
+                    if ($targetName === '' && !empty($u->nama)) {
+                        $targetName = $u->nama;
+                    }
+                    $rawHp = preg_replace('/[^0-9]/', '', (string) ($u->no_hp ?? ''));
+                    if ($rawHp !== '') {
+                        if (strpos($rawHp, '0') === 0) {
+                            $rawHp = '62' . substr($rawHp, 1);
+                        } elseif (strpos($rawHp, '8') === 0) {
+                            $rawHp = '62' . $rawHp;
+                        }
+                        $phone = $rawHp;
+                        break;
+                    }
+                }
+            }
+
+            if ($phone === '') {
+                continue;
+            }
+
+            try {
+                $pesan = "*Notifikasi Mention Internal Chat*"
+                    . "%0A%0AHalo *" . urlencode($targetName ?: 'Rekan') . "*,"
+                    . "%0AAnda ditandai (@tag) oleh *" . urlencode($senderName) . "*"
+                    . "%0Adi " . urlencode($roomKind) . " *" . urlencode($room->title) . "*:"
+                    . "%0A%0A_" . urlencode($shortMsg) . "_"
+                    . "%0A%0ASilakan buka https://office.visiyosindo.id (tombol Chat di pojok kanan bawah) untuk membalas.";
+
+                @sendWa([
+                    'devId'    => hostWa('2'),
+                    'penerima' => $phone,
+                    'pesan'    => $pesan,
+                ]);
+            } catch (Throwable $e) {
+                // Jangan sampai kegagalan WA menggagalkan pengiriman chat internal
+                log_message('error', '[INTERNAL_CHAT_WA_MENTION] ' . $e->getMessage());
+            }
+        }
     }
 
     public function markAsRead($roomId, $penggunaId, $lastMsgId = 0)
     {
         $roomId = (int) $roomId;
-        $penggunaId = (int) $penggunaId;
+        $linkedIds = $this->getLinkedUserIds($penggunaId);
+        if (empty($linkedIds)) {
+            return;
+        }
         $lastMsgId = (int) $lastMsgId;
 
         if ($lastMsgId <= 0) {
@@ -600,36 +1142,45 @@ class Md_internal_chat extends CI_Model
             return;
         }
 
+        $ph = implode(',', array_fill(0, count($linkedIds), '?'));
+        $params = array_merge([$lastMsgId, $roomId], $linkedIds);
         $this->db->query(
             "UPDATE internal_chat_members
              SET last_read_message_id = GREATEST(last_read_message_id, ?)
-             WHERE room_id = ? AND pengguna_id = ?",
-            [$lastMsgId, $roomId, $penggunaId]
+             WHERE room_id = ? AND pengguna_id IN ({$ph})",
+            $params
         );
     }
 
-    public function getActiveUsers($q = '')
+    public function getActiveUsers($q = '', $raw = false)
     {
-        $this->db
+        $rows = $this->db
             ->select('p.pengguna_id, p.nama, p.jabatan, d.nama AS nama_divisi')
             ->from('pengguna p')
             ->join('divisi d', 'd.id_divisi = p.id_divisi', 'left')
-            ->where('p.is_active', 1);
+            ->where('p.is_active', 1)
+            ->order_by('p.nama', 'ASC')
+            ->limit(400)
+            ->get()
+            ->result();
+
+        if (!$raw) {
+            $rows = $this->mergeUsersByLinks($rows);
+            usort($rows, function ($a, $b) {
+                return strcasecmp((string) $a->nama, (string) $b->nama);
+            });
+        }
 
         $q = trim((string) $q);
         if ($q !== '') {
-            $this->db->group_start()
-                ->like('p.nama', $q)
-                ->or_like('p.jabatan', $q)
-                ->or_like('d.nama', $q)
-                ->group_end();
+            $ql = mb_strtolower($q);
+            $rows = array_values(array_filter($rows, function ($u) use ($ql) {
+                $hay = mb_strtolower((string) ($u->nama ?? '') . ' ' . (string) ($u->jabatan ?? '') . ' ' . (string) ($u->nama_divisi ?? ''));
+                return mb_strpos($hay, $ql) !== false;
+            }));
         }
 
-        return $this->db
-            ->order_by('p.nama', 'ASC')
-            ->limit(250)
-            ->get()
-            ->result();
+        return $rows;
     }
 
     /**
@@ -659,9 +1210,9 @@ class Md_internal_chat extends CI_Model
                 $proyek = trim((string) ($r->nama_proyek ?? ''));
                 $label = trim($r->kode_task . ' - ' . $r->judul . ($proyek !== '' ? ' (' . $proyek . ')' : ''));
                 $members = array_values(array_unique(array_filter([
-                    (int) ($r->id_pemberi ?? 0),
-                    (int) ($r->id_penerima ?? 0),
-                    (int) ($r->id_mengetahui ?? 0),
+                    $this->getCanonicalUserId((int) ($r->id_pemberi ?? 0)),
+                    $this->getCanonicalUserId((int) ($r->id_penerima ?? 0)),
+                    $this->getCanonicalUserId((int) ($r->id_mengetahui ?? 0)),
                 ])));
                 $items[] = [
                     'id'                => (string) $r->id_task,
@@ -692,7 +1243,7 @@ class Md_internal_chat extends CI_Model
                     'label'             => $code . $jenis . $tgl,
                     'suggested_title'   => 'PO ' . $code,
                     'ref_url'           => 'purchase_order/show/detail/purchase_order/' . $r->id,
-                    'suggested_members' => array_values(array_filter([(int) ($r->id_pengaju ?? 0)])),
+                    'suggested_members' => array_values(array_filter([$this->getCanonicalUserId((int) ($r->id_pengaju ?? 0))])),
                 ];
             }
         } elseif ($refType === 'pelanggan') {
@@ -737,8 +1288,8 @@ class Md_internal_chat extends CI_Model
                 $brg = trim((string) ($r->nama_barang ?? ''));
                 $label = $cust . ($brg !== '' ? ' - ' . $brg : '');
                 $members = array_values(array_unique(array_filter([
-                    (int) ($r->pengguna_id ?? 0),
-                    (int) ($r->idmarketing2 ?? 0),
+                    $this->getCanonicalUserId((int) ($r->pengguna_id ?? 0)),
+                    $this->getCanonicalUserId((int) ($r->idmarketing2 ?? 0)),
                 ])));
                 $items[] = [
                     'id'                => (string) $r->id,
@@ -766,8 +1317,8 @@ class Md_internal_chat extends CI_Model
                 $label = $kode . ' - ' . trim((string) $r->subject) . (!empty($r->pelanggan) ? ' (' . $r->pelanggan . ')' : '');
                 $url = function_exists('encrypt') ? ('tiket/show/detail_tiket/' . encrypt($r->id_tiket)) : 'tiket';
                 $members = array_values(array_unique(array_filter([
-                    (int) ($r->id_pembuat ?? 0),
-                    (int) ($r->id_penerima ?? 0),
+                    $this->getCanonicalUserId((int) ($r->id_pembuat ?? 0)),
+                    $this->getCanonicalUserId((int) ($r->id_penerima ?? 0)),
                 ])));
                 $items[] = [
                     'id'                => (string) $r->id_tiket,

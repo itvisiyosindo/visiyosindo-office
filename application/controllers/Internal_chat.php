@@ -30,9 +30,10 @@ class Internal_chat extends CI_Controller
             $nama = $row ? $row->nama : 'User #' . $id;
         }
         return [
-            'id'       => $id,
-            'nama'     => $nama,
-            'is_admin' => isAdmin(),
+            'id'         => $id,
+            'linked_ids' => $this->md_internal_chat->getLinkedUserIds($id),
+            'nama'       => $nama,
+            'is_admin'   => isAdmin(),
         ];
     }
 
@@ -106,19 +107,25 @@ class Internal_chat extends CI_Controller
         if (!empty($messages)) {
             $last = end($messages);
             $this->md_internal_chat->markAsRead($roomId, $me['id'], (int) $last->id);
-        } else if ($afterId === 0) {
+        } elseif ($afterId === 0) {
             $this->md_internal_chat->markAsRead($roomId, $me['id'], 0);
         }
 
         $room = $this->md_internal_chat->getRoomById($roomId);
-
-        $this->_json([
+        $payload = [
             'status'       => 'ok',
+            'me'           => $me,
             'room'         => $room,
             'can_manage'   => ($membership->role === 'owner' || $me['is_admin']),
             'messages'     => $messages,
             'total_unread' => $this->md_internal_chat->getTotalUnread($me['id']),
-        ]);
+            'server_now'   => time(),
+        ];
+        if ($afterId === 0) {
+            $payload['members'] = $this->md_internal_chat->getRoomMembers($roomId);
+        }
+
+        $this->_json($payload);
     }
 
     public function send_message()
@@ -135,8 +142,43 @@ class Internal_chat extends CI_Controller
             'gdrive_url'   => $this->input->post('gdrive_url', TRUE),
             'gdrive_title' => $this->input->post('gdrive_title', TRUE),
             'reply_to_id'  => $this->input->post('reply_to_id', TRUE),
+            'mention_ids'  => $this->input->post('mention_ids'),
         ]);
 
+        if (!empty($res['error'])) {
+            $this->_json(['status' => 'error', 'msg' => $res['error']], 422);
+        }
+
+        $this->_json([
+            'status'     => 'ok',
+            'message'    => $res['message'],
+            'server_now' => time(),
+        ]);
+    }
+
+    public function edit_message()
+    {
+        $me = $this->_me();
+        $msgId = (int) $this->input->post('message_id');
+        $newText = $this->input->post('message', FALSE);
+
+        $res = $this->md_internal_chat->editMessage($msgId, $me['id'], $me['nama'], $newText);
+        if (!empty($res['error'])) {
+            $this->_json(['status' => 'error', 'msg' => $res['error']], 422);
+        }
+
+        $this->_json([
+            'status'  => 'ok',
+            'message' => $res['message'],
+        ]);
+    }
+
+    public function delete_message()
+    {
+        $me = $this->_me();
+        $msgId = (int) $this->input->post('message_id');
+
+        $res = $this->md_internal_chat->deleteMessage($msgId, $me['id']);
         if (!empty($res['error'])) {
             $this->_json(['status' => 'error', 'msg' => $res['error']], 422);
         }
@@ -157,11 +199,10 @@ class Internal_chat extends CI_Controller
         }
 
         $sourceMsg = $this->md_internal_chat->getMessageById($sourceMsgId);
-        if (!$sourceMsg || (int) $sourceMsg->is_system === 1) {
+        if (!$sourceMsg || (int) $sourceMsg->is_system === 1 || (int) ($sourceMsg->is_deleted ?? 0) === 1) {
             $this->_json(['status' => 'error', 'msg' => 'Pesan sumber tidak valid untuk diteruskan.'], 404);
         }
 
-        // Pastikan user adalah anggota room asal
         if (!$this->md_internal_chat->isMember((int) $sourceMsg->room_id, $me['id'])) {
             $this->_json(['status' => 'error', 'msg' => 'Anda tidak memiliki akses ke pesan asal.'], 403);
         }
@@ -204,7 +245,6 @@ class Internal_chat extends CI_Controller
         if ($roomType !== 'division') {
             $roomType = 'project';
         }
-        // Hanya admin yang boleh membuat Division Room baru secara manual
         if ($roomType === 'division' && !$me['is_admin']) {
             $this->_json(['status' => 'error', 'msg' => 'Hanya Administrator yang dapat membuat Division Room baru.'], 403);
         }
@@ -225,7 +265,6 @@ class Internal_chat extends CI_Controller
             $memberIds = array_filter(explode(',', (string) $memberIds));
         }
 
-        // Cek apakah referensi yang sama sudah pernah punya room (opsional warning bila force != 1)
         $forceCreate = (int) $this->input->post('force_create');
         if ($forceCreate !== 1 && $refType !== '' && $refType !== 'manual' && $refId !== '') {
             $existing = $this->md_internal_chat->findExistingRoomByRef($refType, $refId, $me['id']);
@@ -257,6 +296,31 @@ class Internal_chat extends CI_Controller
             'status'  => 'ok',
             'room_id' => $roomId,
             'room'    => $this->md_internal_chat->getRoomById($roomId),
+        ]);
+    }
+
+    public function update_room()
+    {
+        $me = $this->_me();
+        $roomId = (int) $this->input->post('room_id');
+        $membership = $this->md_internal_chat->isMember($roomId, $me['id']);
+        if (!$membership || ($membership->role !== 'owner' && !$me['is_admin'])) {
+            $this->_json(['status' => 'error', 'msg' => 'Hanya pembuat room atau Admin yang dapat mengubah nama room.'], 403);
+        }
+
+        $res = $this->md_internal_chat->updateRoom(
+            $roomId,
+            $this->input->post('title', TRUE),
+            $this->input->post('description', TRUE),
+            $me['id'],
+            $me['nama']
+        );
+        if (!empty($res['error'])) {
+            $this->_json(['status' => 'error', 'msg' => $res['error']], 422);
+        }
+        $this->_json([
+            'status' => 'ok',
+            'room'   => $res['room'],
         ]);
     }
 
@@ -314,7 +378,7 @@ class Internal_chat extends CI_Controller
         if (!$membership || ($membership->role !== 'owner' && !$me['is_admin'])) {
             $this->_json(['status' => 'error', 'msg' => 'Hanya pembuat room atau Admin yang dapat mengeluarkan anggota.'], 403);
         }
-        if ($targetId === $me['id']) {
+        if (in_array($targetId, $me['linked_ids'], true)) {
             $this->_json(['status' => 'error', 'msg' => 'Tidak dapat mengeluarkan diri sendiri.'], 422);
         }
 
@@ -328,10 +392,56 @@ class Internal_chat extends CI_Controller
     public function users()
     {
         $q = trim((string) $this->input->get('q', TRUE));
-        $users = $this->md_internal_chat->getActiveUsers($q);
+        $raw = ((int) $this->input->get('raw')) === 1;
+        $users = $this->md_internal_chat->getActiveUsers($q, $raw);
         $this->_json([
             'status' => 'ok',
             'users'  => $users,
+        ]);
+    }
+
+    public function account_links()
+    {
+        $me = $this->_me();
+        if (!$me['is_admin']) {
+            $this->_json(['status' => 'error', 'msg' => 'Hanya Administrator yang dapat mengelola tautan akun.'], 403);
+        }
+        $this->_json([
+            'status' => 'ok',
+            'links'  => $this->md_internal_chat->getAccountLinks(),
+            'users'  => $this->md_internal_chat->getActiveUsers('', true),
+        ]);
+    }
+
+    public function save_account_link()
+    {
+        $me = $this->_me();
+        if (!$me['is_admin']) {
+            $this->_json(['status' => 'error', 'msg' => 'Hanya Administrator yang dapat menautkan akun.'], 403);
+        }
+        $jabId = (int) $this->input->post('jabatan_pengguna_id');
+        $priId = (int) $this->input->post('pribadi_pengguna_id');
+        $res = $this->md_internal_chat->saveAccountLink($jabId, $priId, $me['id']);
+        if (!empty($res['error'])) {
+            $this->_json(['status' => 'error', 'msg' => $res['error']], 422);
+        }
+        $this->_json([
+            'status' => 'ok',
+            'links'  => $this->md_internal_chat->getAccountLinks(),
+        ]);
+    }
+
+    public function delete_account_link()
+    {
+        $me = $this->_me();
+        if (!$me['is_admin']) {
+            $this->_json(['status' => 'error', 'msg' => 'Hanya Administrator yang dapat menghapus tautan akun.'], 403);
+        }
+        $linkId = (int) $this->input->post('id');
+        $this->md_internal_chat->deleteAccountLink($linkId);
+        $this->_json([
+            'status' => 'ok',
+            'links'  => $this->md_internal_chat->getAccountLinks(),
         ]);
     }
 
