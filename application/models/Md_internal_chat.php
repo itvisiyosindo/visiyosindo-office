@@ -283,28 +283,29 @@ class Md_internal_chat extends CI_Model
         $origDebug = $this->db->db_debug;
         $this->db->db_debug = FALSE;
 
-        $divisions = @$this->db
-            ->select('id_divisi, nama, deskripsi')
-            ->from('divisi')
-            ->where('status', 1)
-            ->where('is_active', 1)
-            ->order_by('nama', 'ASC')
-            ->get()
-            ->result();
+        $divQuery = @$this->db->query(
+            "SELECT `id_divisi`, `nama`
+             FROM `divisi`
+             WHERE (`status` IS NULL OR `status` = 1)
+               AND (`is_active` IS NULL OR `is_active` = 1)
+             ORDER BY `nama` ASC"
+        );
+        $divisions = $divQuery ? $divQuery->result() : [];
 
         if (!empty($divisions)) {
             $now = date('Y-m-d H:i:s');
             foreach ($divisions as $div) {
                 $divId = (int) $div->id_divisi;
-                if ($divId <= 0) {
+                $divName = trim((string) ($div->nama ?? ''));
+                if ($divId <= 0 || $divName === '') {
                     continue;
                 }
                 $room = $this->db->get_where('internal_chat_rooms', ['divisi_id' => $divId])->row();
                 if (!$room) {
                     $this->db->insert('internal_chat_rooms', [
                         'room_type'            => 'division',
-                        'title'                => 'Divisi ' . trim((string) $div->nama),
-                        'description'          => !empty($div->deskripsi) ? $div->deskripsi : ('Grup komunikasi umum divisi ' . trim((string) $div->nama)),
+                        'title'                => 'Divisi ' . $divName,
+                        'description'          => 'Grup komunikasi umum divisi ' . $divName,
                         'divisi_id'            => $divId,
                         'status'               => 'ongoing',
                         'is_default'           => 1,
@@ -320,17 +321,27 @@ class Md_internal_chat extends CI_Model
                 }
 
                 if ($roomId > 0) {
+                    // 1. Tambahkan semua karyawan aktif di divisi ini
                     @$this->db->query(
                         "INSERT IGNORE INTO `internal_chat_members` (`room_id`, `pengguna_id`, `role`, `joined_at`)
                          SELECT ?, `pengguna_id`, 'member', ?
                          FROM `pengguna`
-                         WHERE `id_divisi` = ? AND `is_active` = 1",
+                         WHERE `id_divisi` = ? AND (`is_active` = 1 OR `is_active` IS NULL) AND (`status` = 1 OR `status` IS NULL)",
                         [$roomId, $now, $divId]
                     );
-                    // Pastikan akun jabatan/pribadi yang tertaut juga ikut masuk room divisi yang sama
+                    // 2. Tambahkan Pimpinan (Eksekutif/Direktur) & Administrator agar bisa memantau/mengatur semua grup divisi
                     @$this->db->query(
                         "INSERT IGNORE INTO `internal_chat_members` (`room_id`, `pengguna_id`, `role`, `joined_at`)
-                         SELECT m.room_id, l.pribadi_pengguna_id, 'member', ?
+                         SELECT ?, `pengguna_id`, 'owner', ?
+                         FROM `pengguna`
+                         WHERE (`is_active` = 1 OR `is_active` IS NULL)
+                           AND (`level` = 'Administrator' OR `hirarki` = '1' OR `pengguna_id` IN (1, 54))",
+                        [$roomId, $now]
+                    );
+                    // 3. Pastikan akun jabatan/pribadi yang tertaut juga ikut masuk room divisi yang sama
+                    @$this->db->query(
+                        "INSERT IGNORE INTO `internal_chat_members` (`room_id`, `pengguna_id`, `role`, `joined_at`)
+                         SELECT m.room_id, l.pribadi_pengguna_id, m.role, ?
                          FROM `internal_chat_members` m
                          INNER JOIN `internal_chat_account_links` l ON l.jabatan_pengguna_id = m.pengguna_id
                          WHERE m.room_id = ?",
@@ -338,7 +349,7 @@ class Md_internal_chat extends CI_Model
                     );
                     @$this->db->query(
                         "INSERT IGNORE INTO `internal_chat_members` (`room_id`, `pengguna_id`, `role`, `joined_at`)
-                         SELECT m.room_id, l.jabatan_pengguna_id, 'member', ?
+                         SELECT m.room_id, l.jabatan_pengguna_id, m.role, ?
                          FROM `internal_chat_members` m
                          INNER JOIN `internal_chat_account_links` l ON l.pribadi_pengguna_id = m.pengguna_id
                          WHERE m.room_id = ?",
