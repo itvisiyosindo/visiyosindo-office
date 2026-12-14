@@ -604,6 +604,18 @@ class Md_laporan extends CI_Model
                       AND jd2.status = 1
               )
             ORDER BY
+                (
+                    SELECT COUNT(*)
+                    FROM jobdesc_detail jd3
+                    INNER JOIN laporan l3
+                        ON l3.id_job = jd3.id
+                       AND l3.tanggal >= {$start_esc}
+                       AND l3.tanggal <= {$end_esc}
+                       AND (l3.status IS NULL OR l3.status != 3)
+                    WHERE jd3.id_jobdesc = j.id
+                      AND jd3.idPengguna = {$id}
+                      AND jd3.status = 1
+                ) DESC,
                 CASE WHEN j.tgl_mulai IS NULL OR j.tgl_mulai = '0000-00-00' THEN 0 ELSE 1 END DESC,
                 j.tgl_mulai DESC,
                 j.id DESC
@@ -673,12 +685,6 @@ class Md_laporan extends CI_Model
             // Tampilkan detail dari 1 versi jobdesc aktif; detail versi lama hanya ikut jika sudah ada laporan terisi di minggu ini
             $this->db->group_start();
                 $this->db->where('jd.id_jobdesc', $active_jobdesc_id);
-                $this->db->or_where('l.id IS NOT NULL', null, false);
-            $this->db->group_end();
-        } else {
-            $this->db->group_start();
-                $this->db->where('jd.id_jobdesc IS NULL', null, false);
-                $this->db->or_where('jd.id_jobdesc', 0);
                 $this->db->or_where('l.id IS NOT NULL', null, false);
             $this->db->group_end();
         }

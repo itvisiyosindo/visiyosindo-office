@@ -50,6 +50,7 @@ $model->db = $db;
 $model->getLaporanMingguanRev2('2026-12-07', '2026-12-13', 42);
 
 assert(strpos($db->queries[1], 'LIMIT 1') !== false, 'Header query harus dibatasi LIMIT 1');
+assert(strpos($db->queries[1], 'INNER JOIN laporan l3') !== false, 'Header query harus prioritaskan versi yang sudah punya laporan di minggu tersebut');
 assert(strpos($db->queries[1], "j.tgl_selesai >= '2026-12-07'") !== false, 'Header query harus cek tgl_selesai >= start_date');
 assert(strpos($db->queries[1], "j.tgl_mulai <= '2026-12-13'") !== false, 'Header query harus cek tgl_mulai <= end_date');
 assert(strpos($db->parts['joins'][0][1], 'l.status != 3') !== false, 'Join laporan harus menyaring status != 3');
@@ -63,7 +64,7 @@ foreach ($db->parts['where'] as $w) {
 assert($foundActiveFilter, 'Harus filter jd.id_jobdesc = 25');
 assert($foundLapFallback, 'Harus tetap menyertakan baris yang sudah punya laporan (l.id IS NOT NULL)');
 
-// Test 2: ketika user hanya punya detail legacy tanpa header jobdesc -> fallback ke id_jobdesc IS NULL / 0
+// Test 2: ketika user belum punya header jobdesc -> fallback tanpa filter id_jobdesc agar tidak kosong
 $db2 = new FakeDb();
 $db2->queueQueryResults([
     [], // header match kosong
@@ -72,10 +73,8 @@ $db2->queueQueryResults([
 $model->db = $db2;
 $model->getLaporanMingguanRev2('2026-12-07', '2026-12-13', 99);
 
-$foundNullFilter = false;
 foreach ($db2->parts['where'] as $w) {
-    if (($w[1] ?? '') === 'jd.id_jobdesc IS NULL') $foundNullFilter = true;
+    assert(($w[1] ?? '') !== 'jd.id_jobdesc', 'Fallback tanpa header tidak boleh memfilter id_jobdesc');
 }
-assert($foundNullFilter, 'Harus fallback ke jd.id_jobdesc IS NULL saat belum punya header jobdesc');
 
 echo "ALL TESTS PASSED\n";
