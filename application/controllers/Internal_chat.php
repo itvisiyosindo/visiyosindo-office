@@ -403,6 +403,22 @@ class Internal_chat extends CI_Controller
         ]);
     }
 
+    public function delete_room()
+    {
+        $me = $this->_me();
+        $roomId = (int) $this->input->post('room_id');
+        $membership = $this->md_internal_chat->isMember($roomId, $me['id']);
+        if (!$membership || ($membership->role !== 'owner' && !$me['is_admin'])) {
+            $this->_json(['status' => 'error', 'msg' => 'Hanya pembuat room atau Admin yang dapat menghapus grup.'], 403);
+        }
+
+        $this->md_internal_chat->deleteRoom($roomId);
+        $this->_json([
+            'status' => 'ok',
+            'msg'    => 'Grup berhasil dihapus.',
+        ]);
+    }
+
     public function update_status()
     {
         $me = $this->_me();

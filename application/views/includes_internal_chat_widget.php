@@ -2100,7 +2100,15 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                     (canRem ? '<button type="button" class="icw-act-btn icw-remove-member" data-uid="' + mem.pengguna_id + '" title="Keluarkan"><i class="fas fa-times"></i></button>' : '') +
                 '</div>';
             }).join('');
-            $body.html(renameBox + addBox + '<div style="font-size:11px;font-weight:700;color:#64748b;margin-bottom:4px;">ANGGOTA (' + (d.members || []).length + ')</div>' + listHtml);
+            var delRoomBox = '';
+            if (d.can_manage && d.room) {
+                delRoomBox = '<div style="margin-top:14px;padding-top:10px;border-top:1px solid #fecaca;">' +
+                    '<button type="button" id="icw-btn-delete-room" style="width:100%;border:1px solid #ef4444;background:#fef2f2;color:#b91c1c;border-radius:8px;padding:6px 10px;font-size:11.5px;font-weight:600;cursor:pointer;">' +
+                        '<i class="fas fa-trash-alt"></i> Hapus Grup Ini' +
+                    '</button>' +
+                '</div>';
+            }
+            $body.html(renameBox + addBox + '<div style="font-size:11px;font-weight:700;color:#64748b;margin-bottom:4px;">ANGGOTA (' + (d.members || []).length + ')</div>' + listHtml + delRoomBox);
         } else {
             var files = d.gdrive_files || [];
             if (!files.length) {
@@ -2555,6 +2563,30 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                 fetchMessages(false);
             }
         }, 'json');
+    });
+    $('#icw-drawer-body').on('click', '#icw-btn-delete-room', function() {
+        var roomTitle = (state.activeRoom && state.activeRoom.title) || 'grup ini';
+        var note = (state.activeRoom && state.activeRoom.room_type === 'project')
+            ? '\n\n(Tips: jika project hanya selesai, sebaiknya gunakan tombol Selesai agar history tetap tersimpan.)'
+            : '';
+        if (!confirm('Yakin ingin menghapus grup "' + roomTitle + '" untuk semua anggota?' + note)) return;
+        $.post(API + 'delete_room', { room_id: state.activeRoomId }, function(res) {
+            if (res && res.status === 'ok') {
+                closeDrawer();
+                state.activeRoomId = 0;
+                state.activeRoom = null;
+                state.messages = [];
+                state.lastMsgId = 0;
+                $('#icw-chat-header, #icw-messages, #icw-composer-wrap, #icw-finished-banner').removeClass('show');
+                $('#icw-panel').removeClass('icw-mobile-chat');
+                $('#icw-empty-state').show();
+                loadRooms(true);
+            } else {
+                alert((res && res.msg) || 'Gagal menghapus grup.');
+            }
+        }, 'json').fail(function(xhr) {
+            alert((xhr.responseJSON && xhr.responseJSON.msg) || 'Gagal menghapus grup.');
+        });
     });
 
     // Admin: Account Links Modal (Akun Jabatan <-> Akun Pribadi)

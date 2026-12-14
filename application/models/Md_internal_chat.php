@@ -38,6 +38,7 @@ class Md_internal_chat extends CI_Model
             `created_by` INT(11) NOT NULL DEFAULT 0,
             `last_message_at` DATETIME DEFAULT NULL,
             `last_message_preview` VARCHAR(255) DEFAULT NULL,
+            `deleted_at` DATETIME DEFAULT NULL,
             `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             PRIMARY KEY (`id`),
@@ -88,6 +89,10 @@ class Md_internal_chat extends CI_Model
         $chkRoomCol = @$this->db->query("SHOW COLUMNS FROM `internal_chat_rooms` LIKE 'wa_group_key'");
         if ($chkRoomCol && $chkRoomCol->num_rows() === 0) {
             @$this->db->query("ALTER TABLE `internal_chat_rooms` ADD COLUMN `wa_group_key` VARCHAR(64) DEFAULT NULL AFTER `divisi_id`, ADD UNIQUE KEY `uq_wa_group_key` (`wa_group_key`)");
+        }
+        $chkRoomDel = @$this->db->query("SHOW COLUMNS FROM `internal_chat_rooms` LIKE 'deleted_at'");
+        if ($chkRoomDel && $chkRoomDel->num_rows() === 0) {
+            @$this->db->query("ALTER TABLE `internal_chat_rooms` ADD COLUMN `deleted_at` DATETIME DEFAULT NULL AFTER `last_message_preview`");
         }
         $msgColsToAdd = [
             'image_path'       => "VARCHAR(255) DEFAULT NULL AFTER `gdrive_kind`",
@@ -369,6 +374,9 @@ class Md_internal_chat extends CI_Model
                 ]);
                 $roomId = (int) $this->db->insert_id();
             } else {
+                if (!empty($room->deleted_at)) {
+                    continue; // Grup pernah dihapus, jangan buat ulang atau sinkronkan lagi
+                }
                 $roomId = (int) $room->id;
             }
 
@@ -445,6 +453,9 @@ class Md_internal_chat extends CI_Model
                     ]);
                     $roomId = (int) $this->db->insert_id();
                 } else {
+                    if (!empty($room->deleted_at)) {
+                        continue; // Grup divisi pernah dihapus
+                    }
                     $roomId = (int) $room->id;
                 }
 
@@ -497,11 +508,12 @@ class Md_internal_chat extends CI_Model
             return null;
         }
         $row = $this->db
-            ->select('id, role')
-            ->from('internal_chat_members')
-            ->where('room_id', (int) $roomId)
-            ->where_in('pengguna_id', $linkedIds)
-            ->order_by("FIELD(role, 'owner', 'member')", '', FALSE)
+            ->select('m.id, m.role')
+            ->from('internal_chat_members m')
+            ->join('internal_chat_rooms r', 'r.id = m.room_id AND r.deleted_at IS NULL', 'inner')
+            ->where('m.room_id', (int) $roomId)
+            ->where_in('m.pengguna_id', $linkedIds)
+            ->order_by("FIELD(m.role, 'owner', 'member')", '', FALSE)
             ->limit(1)
             ->get()
             ->row();
@@ -518,10 +530,11 @@ class Md_internal_chat extends CI_Model
         $params = array_merge($linkedIds, $linkedIds);
         $sql = "SELECT COUNT(msg.id) AS total_unread
                 FROM (
-                    SELECT room_id, MAX(last_read_message_id) AS max_read_id
-                    FROM internal_chat_members
-                    WHERE pengguna_id IN ({$placeholders})
-                    GROUP BY room_id
+                    SELECT m.room_id, MAX(m.last_read_message_id) AS max_read_id
+                    FROM internal_chat_members m
+                    INNER JOIN internal_chat_rooms r ON r.id = m.room_id AND r.deleted_at IS NULL
+                    WHERE m.pengguna_id IN ({$placeholders})
+                    GROUP BY m.room_id
                 ) mem
                 INNER JOIN internal_chat_messages msg
                    ON msg.room_id = mem.room_id
@@ -539,7 +552,7 @@ class Md_internal_chat extends CI_Model
         }
         $ph = implode(',', array_fill(0, count($linkedIds), '?'));
         $params = array_merge($linkedIds, $linkedIds);
-        $whereSql = "WHERE 1=1";
+        $whereSql = "WHERE r.deleted_at IS NULL";
 
         if ($roomType === 'division' || $roomType === 'project') {
             $whereSql .= " AND r.room_type = ?";
@@ -585,7 +598,35 @@ class Md_internal_chat extends CI_Model
 
     public function getRoomById($roomId)
     {
-        return $this->db->get_where('internal_chat_rooms', ['id' => (int) $roomId])->row();
+        return $this->db
+            ->where('id', (int) $roomId)
+            ->where('deleted_at IS NULL', null, FALSE)
+            ->get('internal_chat_rooms')
+            ->row();
+    }
+
+    public function deleteRoom($roomId)
+    {
+        $roomId = (int) $roomId;
+        // Bersihkan foto sementara yang masih ada di room ini
+        $imgs = $this->db
+            ->select('image_path')
+            ->from('internal_chat_messages')
+            ->where('room_id', $roomId)
+            ->where('image_path IS NOT NULL', null, FALSE)
+            ->where("image_path <> ''", null, FALSE)
+            ->get()
+            ->result();
+        foreach ((array) $imgs as $img) {
+            $this->deletePhysicalImage($img->image_path);
+        }
+        $this->db->where('room_id', $roomId)->update('internal_chat_messages', ['image_path' => null]);
+
+        $this->db->where('id', $roomId)->update('internal_chat_rooms', [
+            'deleted_at' => date('Y-m-d H:i:s'),
+            'updated_at' => date('Y-m-d H:i:s'),
+        ]);
+        return $this->db->affected_rows() > 0;
     }
 
     /**
@@ -704,6 +745,7 @@ class Md_internal_chat extends CI_Model
             ->join('internal_chat_members m', 'm.room_id = r.id', 'inner')
             ->where('r.ref_type', $refType)
             ->where('r.ref_id', (string) $refId)
+            ->where('r.deleted_at IS NULL', null, FALSE)
             ->where_in('m.pengguna_id', $linkedIds)
             ->limit(1)
             ->get()
