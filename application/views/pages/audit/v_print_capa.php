@@ -253,7 +253,7 @@
         <tr style="background: #f8fafc; font-weight: bold;">
             <td style="width: 33.3%;">Auditee / PIC Terkait</td>
             <td style="width: 33.3%;">Auditor Internal</td>
-            <td style="width: 33.3%;">Pimpinan / Direktur Operasional</td>
+            <td style="width: 33.3%;">Atasan / Pimpinan Terkait</td>
         </tr>
         <tr>
             <td class="ttd-box">
@@ -280,8 +280,8 @@
                 <?php else: ?>
                     <div style="height: 48px;"></div>
                 <?php endif; ?>
-                <div style="font-weight: bold; font-size: 8.5pt;">Dadan Darmawan, S.Si</div>
-                <div style="font-size: 7.5pt; color: #475569;">Direktur / Manajemen Representatif</div>
+                <div style="font-weight: bold; font-size: 8.5pt;"><?= htmlspecialchars($head_name ?? 'Atasan / Pimpinan') ?></div>
+                <div style="font-size: 7.5pt; color: #475569;"><?= htmlspecialchars($head_jabatan ?? 'Atasan Langsung / Kepala Divisi') ?></div>
             </td>
         </tr>
     </table>

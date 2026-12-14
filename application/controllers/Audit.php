@@ -801,9 +801,23 @@ class Audit extends CI_Controller
         $auditor_ttd = 'uploads/file_karyawan/ttd/ttd_' . $auditor_id . '.png';
         $has_auditor_ttd = file_exists(FCPATH . $auditor_ttd);
 
-        // General Manager / Pimpinan TTD
-        $gm_ttd = 'uploads/file_karyawan/ttd/ttd_1.png'; // Default Direktur / Pimpinan ID 1
-        $has_gm_ttd = file_exists(FCPATH . $gm_ttd);
+        // Atasan Langsung / Head Divisi TTD
+        $head_info     = $this->md_audit_system->getHeadDivisiInfo($capa['nama_divisi'] ?? '', $capa['pengguna_id']);
+        $approval_head = $this->md_audit_system->getAuditKinerjaApproval($year, $capa['pengguna_id']);
+
+        $head_name    = !empty($head_info['nama']) ? $head_info['nama'] : 'Yolanda Pratiwi';
+        $head_jabatan = !empty($head_info['jabatan']) ? $head_info['jabatan'] : 'General Manager';
+        $gm_ttd       = !empty($head_info['ttd_file']) ? $head_info['ttd_file'] : 'uploads/file_karyawan/ttd/ttd_33.png';
+        $has_gm_ttd   = !empty($head_info['has_ttd']) ? $head_info['has_ttd'] : file_exists(FCPATH . $gm_ttd);
+
+        if ($approval_head && !empty($approval_head['head_name'])) {
+            $head_name    = $approval_head['head_name'];
+            $head_jabatan = $approval_head['head_jabatan'] ?? $head_jabatan;
+            if (!empty($approval_head['head_user_id'])) {
+                $gm_ttd     = 'uploads/file_karyawan/ttd/ttd_' . $approval_head['head_user_id'] . '.png';
+                $has_gm_ttd = file_exists(FCPATH . $gm_ttd);
+            }
+        }
 
         $data = [
             'capa'            => $capa,
@@ -814,6 +828,8 @@ class Audit extends CI_Controller
             'has_auditor_ttd' => $has_auditor_ttd,
             'gm_ttd'          => $gm_ttd,
             'has_gm_ttd'      => $has_gm_ttd,
+            'head_name'       => $head_name,
+            'head_jabatan'    => $head_jabatan,
         ];
 
         $this->load->view('pages/audit/v_print_capa', $data);
