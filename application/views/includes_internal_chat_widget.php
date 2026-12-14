@@ -978,10 +978,10 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                 <button type="button" class="icw-top-btn icw-btn-primary" id="icw-btn-open-case">
                     <i class="fas fa-plus"></i> Open Case
                 </button>
-                <?php if ($icwIsAdmin): ?>
-                <button type="button" class="icw-top-btn" id="icw-btn-open-div" title="Buat Division Room Baru">
-                    <i class="fas fa-users"></i> + Divisi
+                <button type="button" class="icw-top-btn" id="icw-btn-open-div" title="Buat Grup Divisi Baru">
+                    <i class="fas fa-users"></i> + Grup Divisi
                 </button>
+                <?php if ($icwIsAdmin): ?>
                 <button type="button" class="icw-top-btn" id="icw-btn-links" title="Tautkan Akun Jabatan & Pribadi">
                     <i class="fas fa-link"></i> Akun
                 </button>
@@ -1146,7 +1146,10 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                     </div>
 
                     <div class="icw-field">
-                        <label>Tambahkan Anggota (<span id="icw-c-member-count">0</span> dipilih — hanya anggota yang dipilih yang bisa melihat room ini)</label>
+                        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+                            <label style="margin:0;">Tambahkan Anggota (<span id="icw-c-member-count">0</span> dipilih)</label>
+                            <button type="button" class="icw-btn-sec" id="icw-c-select-visible" style="padding:2px 7px;font-size:10.5px;">Pilih Semua Tampil</button>
+                        </div>
                         <input type="text" id="icw-c-user-search" placeholder="Cari nama / jabatan / divisi karyawan..." style="margin-bottom:5px;">
                         <div class="icw-check-list" id="icw-c-user-list"></div>
                     </div>
@@ -2482,6 +2485,13 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         var uid = parseInt(this.value, 10);
         if (this.checked) createSelectedUsers[uid] = true;
         else delete createSelectedUsers[uid];
+        $('#icw-c-member-count').text(Object.keys(createSelectedUsers).length);
+    });
+    $('#icw-c-select-visible').on('click', function() {
+        $('#icw-c-user-list input[type="checkbox"]').each(function() {
+            this.checked = true;
+            createSelectedUsers[parseInt(this.value, 10)] = true;
+        });
         $('#icw-c-member-count').text(Object.keys(createSelectedUsers).length);
     });
     $('#icw-c-submit').on('click', function() { submitCreateRoom(false); });

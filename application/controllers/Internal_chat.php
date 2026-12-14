@@ -245,9 +245,6 @@ class Internal_chat extends CI_Controller
         if ($roomType !== 'division') {
             $roomType = 'project';
         }
-        if ($roomType === 'division' && !$me['is_admin']) {
-            $this->_json(['status' => 'error', 'msg' => 'Hanya Administrator yang dapat membuat Division Room baru.'], 403);
-        }
 
         $title = trim((string) $this->input->post('title', TRUE));
         if ($title === '') {
