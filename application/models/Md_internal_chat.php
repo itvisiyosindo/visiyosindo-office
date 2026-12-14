@@ -28,6 +28,7 @@ class Md_internal_chat extends CI_Model
             `title` VARCHAR(200) NOT NULL,
             `description` TEXT DEFAULT NULL,
             `divisi_id` INT(11) DEFAULT NULL,
+            `wa_group_key` VARCHAR(64) DEFAULT NULL,
             `status` ENUM('ongoing','finished') NOT NULL DEFAULT 'ongoing',
             `ref_type` VARCHAR(40) DEFAULT NULL,
             `ref_id` VARCHAR(64) DEFAULT NULL,
@@ -41,6 +42,7 @@ class Md_internal_chat extends CI_Model
             `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             PRIMARY KEY (`id`),
             UNIQUE KEY `uq_divisi_default` (`divisi_id`),
+            UNIQUE KEY `uq_wa_group_key` (`wa_group_key`),
             KEY `idx_room_type_status` (`room_type`, `status`),
             KEY `idx_last_message_at` (`last_message_at`),
             KEY `idx_ref` (`ref_type`, `ref_id`)
@@ -83,6 +85,10 @@ class Md_internal_chat extends CI_Model
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
 
         // Auto-upgrade kolom baru untuk instalasi yang sudah sempat membuat tabel sebelumnya
+        $chkRoomCol = @$this->db->query("SHOW COLUMNS FROM `internal_chat_rooms` LIKE 'wa_group_key'");
+        if ($chkRoomCol && $chkRoomCol->num_rows() === 0) {
+            @$this->db->query("ALTER TABLE `internal_chat_rooms` ADD COLUMN `wa_group_key` VARCHAR(64) DEFAULT NULL AFTER `divisi_id`, ADD UNIQUE KEY `uq_wa_group_key` (`wa_group_key`)");
+        }
         $msgColsToAdd = [
             'image_path'       => "VARCHAR(255) DEFAULT NULL AFTER `gdrive_kind`",
             'image_expires_at' => "DATETIME DEFAULT NULL AFTER `image_path`",
@@ -283,6 +289,124 @@ class Md_internal_chat extends CI_Model
         $origDebug = $this->db->db_debug;
         $this->db->db_debug = FALSE;
 
+        $now = date('Y-m-d H:i:s');
+        $gaPribadiId = defined('GA_USER_ID') ? (int) GA_USER_ID : 771;
+
+        // 1. Seed grup WA standar PT. Visi Yosindo Medikal beserta anggota terkaitnya
+        $waGroups = [
+            [
+                'key'   => 'wa_visi_yosindo_medical',
+                'title' => 'Visi Yosindo Medical',
+                'desc'  => 'Grup utama seluruh karyawan PT. Visi Yosindo Medikal',
+                'where' => "1=1",
+            ],
+            [
+                'key'   => 'wa_marketing_vym',
+                'title' => 'MARKETING PT. VYM',
+                'desc'  => 'Grup koordinasi umum tim Marketing',
+                'where' => "(p.id_divisi = 3 OR LOWER(COALESCE(p.jabatan,'')) LIKE '%marketing%' OR LOWER(COALESCE(p.jabatan,'')) LIKE '%sales%' OR LOWER(COALESCE(d.nama,'')) LIKE '%marketing%')",
+            ],
+            [
+                'key'   => 'wa_teknisi_vym',
+                'title' => 'TEKNISI MEDIKAL PT. VYM',
+                'desc'  => 'Grup pembagian tugas & koordinasi tim Teknisi / Engineer',
+                'where' => "(p.id_divisi = 7 OR LOWER(COALESCE(p.jabatan,'')) LIKE '%teknisi%' OR LOWER(COALESCE(p.jabatan,'')) LIKE '%engineer%' OR LOWER(COALESCE(d.nama,'')) LIKE '%teknisi%' OR LOWER(COALESCE(d.nama,'')) LIKE '%engineer%')",
+            ],
+            [
+                'key'   => 'wa_visilab',
+                'title' => 'VISILAB',
+                'desc'  => 'Grup komunikasi & operasional tim Visilab',
+                'where' => "(LOWER(COALESCE(p.jabatan,'')) LIKE '%visilab%' OR LOWER(COALESCE(p.jabatan,'')) LIKE '%penguji%' OR LOWER(COALESCE(p.jabatan,'')) LIKE '%kalibrasi%' OR LOWER(COALESCE(d.nama,'')) LIKE '%visilab%')",
+            ],
+            [
+                'key'   => 'wa_gudang_vym',
+                'title' => 'Gudang PT. VYM',
+                'desc'  => 'Grup operasional Gudang, Warehouse, Logistik & Inventory',
+                'where' => "(LOWER(COALESCE(p.jabatan,'')) LIKE '%gudang%' OR LOWER(COALESCE(p.jabatan,'')) LIKE '%warehouse%' OR LOWER(COALESCE(p.jabatan,'')) LIKE '%logistik%' OR LOWER(COALESCE(p.jabatan,'')) LIKE '%inventory%' OR LOWER(COALESCE(p.jabatan,'')) LIKE '%pjt%' OR LOWER(COALESCE(d.nama,'')) LIKE '%gudang%' OR LOWER(COALESCE(d.nama,'')) LIKE '%inventory%' OR LOWER(COALESCE(d.nama,'')) LIKE '%warehouse%' OR p.pengguna_id IN (7, 15, 33, 61, 749, 769))",
+            ],
+            [
+                'key'   => 'wa_kepegawaian_vym',
+                'title' => 'Kepegawaian VYM',
+                'desc'  => 'Grup informasi Kepegawaian, HRD & General Affair (GA)',
+                'where' => "(p.level IN ('Hrd','Ga') OR p.pengguna_id IN (58, {$gaPribadiId}) OR LOWER(COALESCE(p.jabatan,'')) LIKE '%hrd%' OR LOWER(COALESCE(p.jabatan,'')) LIKE '%hrga%' OR LOWER(COALESCE(p.jabatan,'')) LIKE '%kepegawaian%' OR LOWER(COALESCE(p.jabatan,'')) LIKE '%general affair%' OR LOWER(COALESCE(p.jabatan,'')) LIKE '%personalia%' OR LOWER(COALESCE(d.nama,'')) LIKE '%kepegawaian%' OR LOWER(COALESCE(d.nama,'')) LIKE '%hrd%' OR LOWER(COALESCE(d.nama,'')) LIKE '%ga%')",
+            ],
+            [
+                'key'   => 'wa_izin_k3_iso_cdakb',
+                'title' => 'IZIN K3 ISO CDAKB VYM',
+                'desc'  => 'Grup koordinasi Legal, Perizinan, K3, ISO & CDAKB',
+                'where' => "(p.id_divisi = 8 OR LOWER(COALESCE(p.jabatan,'')) LIKE '%legal%' OR LOWER(COALESCE(p.jabatan,'')) LIKE '%iso%' OR LOWER(COALESCE(p.jabatan,'')) LIKE '%cdakb%' OR LOWER(COALESCE(p.jabatan,'')) LIKE '%regulatory%' OR LOWER(COALESCE(p.jabatan,'')) LIKE '%k3%' OR LOWER(COALESCE(d.nama,'')) LIKE '%legal%')",
+            ],
+            [
+                'key'   => 'wa_finance_accounting',
+                'title' => 'Finance & Accounting PT. VYM',
+                'desc'  => 'Grup koordinasi Finance, Accounting & Pajak',
+                'where' => "(p.pengguna_id IN (54, 110, 79, 106, 107, 714, 764, 777, 87, 23, 64) OR LOWER(COALESCE(p.jabatan,'')) LIKE '%finance%' OR LOWER(COALESCE(p.jabatan,'')) LIKE '%accounting%' OR LOWER(COALESCE(p.jabatan,'')) LIKE '%keuangan%' OR LOWER(COALESCE(p.jabatan,'')) LIKE '%pajak%' OR LOWER(COALESCE(d.nama,'')) LIKE '%finance%' OR LOWER(COALESCE(d.nama,'')) LIKE '%accounting%')",
+            ],
+            [
+                'key'   => 'wa_cro_vym',
+                'title' => 'CRO / Customer Relation VYM',
+                'desc'  => 'Grup koordinasi Customer Relation Officer (CRO)',
+                'where' => "(p.id_divisi = 9 OR p.pengguna_id IN (33, 72, 725) OR LOWER(COALESCE(p.jabatan,'')) LIKE '%customer relation%' OR LOWER(COALESCE(p.jabatan,'')) LIKE '%cro%' OR LOWER(COALESCE(d.nama,'')) LIKE '%cro%')",
+            ],
+        ];
+
+        foreach ($waGroups as $wg) {
+            $room = @$this->db->get_where('internal_chat_rooms', ['wa_group_key' => $wg['key']])->row();
+            if (!$room) {
+                @$this->db->insert('internal_chat_rooms', [
+                    'room_type'            => 'division',
+                    'title'                => $wg['title'],
+                    'description'          => $wg['desc'],
+                    'divisi_id'            => null,
+                    'wa_group_key'         => $wg['key'],
+                    'status'               => 'ongoing',
+                    'is_default'           => 1,
+                    'created_by'           => 0,
+                    'last_message_at'      => $now,
+                    'last_message_preview' => 'Grup divisi default siap digunakan',
+                    'created_at'           => $now,
+                    'updated_at'           => $now,
+                ]);
+                $roomId = (int) $this->db->insert_id();
+            } else {
+                $roomId = (int) $room->id;
+            }
+
+            if ($roomId > 0) {
+                // Tambahkan anggota yang cocok + Pimpinan/Admin
+                @$this->db->query(
+                    "INSERT IGNORE INTO `internal_chat_members` (`room_id`, `pengguna_id`, `role`, `joined_at`)
+                     SELECT ?, p.`pengguna_id`,
+                            CASE WHEN (p.`level` = 'Administrator' OR p.`hirarki` = '1' OR p.`pengguna_id` IN (1, 54)) THEN 'owner' ELSE 'member' END,
+                            ?
+                     FROM `pengguna` p
+                     LEFT JOIN `divisi` d ON d.`id_divisi` = p.`id_divisi`
+                     WHERE (p.`is_active` = 1 OR p.`is_active` IS NULL)
+                       AND (p.`status` = 1 OR p.`status` IS NULL)
+                       AND ({$wg['where']} OR p.`level` = 'Administrator' OR p.`hirarki` = '1' OR p.`pengguna_id` IN (1, 54))",
+                    [$roomId, $now]
+                );
+                // Sinkronkan akun jabatan/pribadi yang tertaut
+                @$this->db->query(
+                    "INSERT IGNORE INTO `internal_chat_members` (`room_id`, `pengguna_id`, `role`, `joined_at`)
+                     SELECT m.room_id, l.pribadi_pengguna_id, m.role, ?
+                     FROM `internal_chat_members` m
+                     INNER JOIN `internal_chat_account_links` l ON l.jabatan_pengguna_id = m.pengguna_id
+                     WHERE m.room_id = ?",
+                    [$now, $roomId]
+                );
+                @$this->db->query(
+                    "INSERT IGNORE INTO `internal_chat_members` (`room_id`, `pengguna_id`, `role`, `joined_at`)
+                     SELECT m.room_id, l.jabatan_pengguna_id, m.role, ?
+                     FROM `internal_chat_members` m
+                     INNER JOIN `internal_chat_account_links` l ON l.pribadi_pengguna_id = m.pengguna_id
+                     WHERE m.room_id = ?",
+                    [$now, $roomId]
+                );
+            }
+        }
+
+        // 2. Sinkronkan juga divisi lain dari tabel `divisi` yang mungkin belum tercakup di atas
         $divQuery = @$this->db->query(
             "SELECT `id_divisi`, `nama`
              FROM `divisi`
@@ -298,6 +422,10 @@ class Md_internal_chat extends CI_Model
                 $divId = (int) $div->id_divisi;
                 $divName = trim((string) ($div->nama ?? ''));
                 if ($divId <= 0 || $divName === '') {
+                    continue;
+                }
+                // Hindari duplikat dengan grup WA standar yang sudah dibuat di atas
+                if (preg_match('/(marketing|teknisi|engineer|visilab|gudang|warehouse|logistik|inventory|kepegawaian|hrd|general affair|\bga\b|legal|finance|accounting|\bcro\b)/i', $divName)) {
                     continue;
                 }
                 $room = $this->db->get_where('internal_chat_rooms', ['divisi_id' => $divId])->row();
