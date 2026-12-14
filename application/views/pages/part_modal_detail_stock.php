@@ -153,9 +153,15 @@
                     </div>
 
                     <div class="form-group mb-3">
-                        <label class="font-weight-semibold mb-1" for="eds_tgl_manufaktur">1. Tanggal Manufaktur Produk</label>
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="font-weight-semibold mb-0" for="eds_tgl_manufaktur">1. Tanggal Manufaktur Produk</label>
+                            <div class="form-check mb-0">
+                                <input type="checkbox" class="form-check-input" name="tanpa_manufaktur" id="eds_tanpa_manufaktur" value="1">
+                                <label class="form-check-label small text-muted" for="eds_tanpa_manufaktur">Tidak ada Manufaktur (-)</label>
+                            </div>
+                        </div>
                         <input type="date" class="form-control" name="tgl_manufaktur" id="eds_tgl_manufaktur">
-                        <small class="form-text text-muted">Kosongkan jika tanggal manufaktur belum tersedia.</small>
+                        <small class="form-text text-muted">Kosongkan atau centang "Tidak ada Manufaktur (-)" jika produk tidak memiliki tanggal manufaktur.</small>
                     </div>
 
                     <div class="form-group mb-3">
@@ -363,9 +369,14 @@
                                 batchMeta += '<div class="small text-muted">Exp: ' + escHtml(it.exp_date_label) + '</div>';
                             }
 
-                            var mfgHtml = (it.tgl_manufaktur_label && it.tgl_manufaktur_label !== '-')
-                                ? '<span class="font-weight-semibold text-dark">' + escHtml(it.tgl_manufaktur_label) + '</span>'
-                                : '<span class="badge badge-light border text-muted">Belum diisi</span>';
+                            var mfgHtml;
+                            if (String(it.tanpa_manufaktur) === '1') {
+                                mfgHtml = '<span class="badge badge-secondary">Tidak ada</span>';
+                            } else if (it.tgl_manufaktur_label && it.tgl_manufaktur_label !== '-') {
+                                mfgHtml = '<span class="font-weight-semibold text-dark">' + escHtml(it.tgl_manufaktur_label) + '</span>';
+                            } else {
+                                mfgHtml = '<span class="badge badge-light border text-muted">Belum diisi</span>';
+                            }
 
                             var kondisiHtml = '<div>' + renderFisikBadge(it.fisik, it.fisik_label) + '</div>';
                             if (it.kondisi_produk && it.kondisi_produk.trim() !== '') {
@@ -403,6 +414,17 @@
             });
         }
 
+        function syncEdsTanpaManufaktur() {
+            var checked = $('#eds_tanpa_manufaktur').is(':checked');
+            if (checked) {
+                $('#eds_tgl_manufaktur').val('').prop('disabled', true);
+            } else {
+                $('#eds_tgl_manufaktur').prop('disabled', false);
+            }
+        }
+
+        $('#eds_tanpa_manufaktur').on('change', syncEdsTanpaManufaktur);
+
         function openEditModal(item, namaBarang, namaGudang, reloadPageOnSave) {
             currentContext.reloadPageOnSave = !!reloadPageOnSave;
             $('#form-edit-detail-stok-gudang')[0].reset();
@@ -411,6 +433,8 @@
             $('#eds_label_gudang').text(namaGudang || '-');
             $('#eds_label_batch').text(item.no_batch || '-');
             $('#eds_tgl_manufaktur').val(item.tgl_manufaktur || '');
+            $('#eds_tanpa_manufaktur').prop('checked', String(item.tanpa_manufaktur) === '1');
+            syncEdsTanpaManufaktur();
             $('#eds_fisik').val(item.fisik || '');
             $('#eds_kondisi_produk').val(item.kondisi_produk || '');
             populateEdsFotoLinks(item.foto_produk_links || []);
@@ -459,6 +483,7 @@
                 id_detail_barang: $btn.attr('data-id'),
                 no_batch: $btn.attr('data-batch'),
                 tgl_manufaktur: $btn.attr('data-tgl-manufaktur'),
+                tanpa_manufaktur: $btn.attr('data-tanpa-manufaktur') || '0',
                 fisik: $btn.attr('data-fisik'),
                 kondisi_produk: $btn.attr('data-kondisi'),
                 foto_produk_links: links

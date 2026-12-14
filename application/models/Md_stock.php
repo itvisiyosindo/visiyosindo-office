@@ -27,6 +27,7 @@ class Md_stock extends CI_Model
                 db.exp_date,
                 db.fisik,
                 db.tgl_manufaktur,
+                db.tanpa_manufaktur,
                 db.kondisi_produk,
                 db.foto_produk,
                 b.nama_barang,

@@ -42,9 +42,10 @@ class Md_detail_barang extends CI_Model
         $db->db_debug = FALSE;
 
         $columns = [
-            'tgl_manufaktur' => 'DATE DEFAULT NULL',
-            'kondisi_produk' => 'TEXT DEFAULT NULL',
-            'foto_produk'    => 'TEXT DEFAULT NULL',
+            'tgl_manufaktur'   => 'DATE DEFAULT NULL',
+            'tanpa_manufaktur' => 'TINYINT(1) NOT NULL DEFAULT 0',
+            'kondisi_produk'   => 'TEXT DEFAULT NULL',
+            'foto_produk'      => 'TEXT DEFAULT NULL',
         ];
 
         $allPresent  = true;
@@ -211,6 +212,7 @@ class Md_detail_barang extends CI_Model
             db.current_stock,
             db.exp_date,
             db.tgl_manufaktur,
+            db.tanpa_manufaktur,
             db.kondisi_produk,
             db.foto_produk,
             pb.no_terima,
@@ -251,6 +253,7 @@ class Md_detail_barang extends CI_Model
             db.current_stock,
             db.exp_date,
             db.tgl_manufaktur,
+            db.tanpa_manufaktur,
             db.kondisi_produk,
             db.foto_produk,
             pb.no_terima,

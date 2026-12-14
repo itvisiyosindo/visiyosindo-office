@@ -62,6 +62,7 @@
                     <?php if (!empty($list_data)) { ?>
                         <?php $no = 1; foreach ($list_data as $row) {
                             $tglMfgDb = Md_detail_barang::parseDateInput($row->tgl_manufaktur ?? '');
+                            $tanpaMfg = !empty($row->tanpa_manufaktur) && empty($tglMfgDb);
                             $tglMfgLbl = Md_detail_barang::formatDateDisplay($tglMfgDb);
                             $fotoItems = Md_detail_barang::extractFotoItems($row->foto_produk ?? '');
                             $fotoLinks = array_map(function ($it) { return $it['raw']; }, $fotoItems);
@@ -78,7 +79,13 @@
                                     </a>
                                 </td>
                                 <td style="text-align:center; vertical-align:middle;">
-                                    <?= $tglMfgLbl !== '-' ? htmlspecialchars($tglMfgLbl, ENT_QUOTES, 'UTF-8') : '<span class="badge badge-light border text-muted">Belum diisi</span>'; ?>
+                                    <?php if ($tanpaMfg) { ?>
+                                        <span class="badge badge-secondary">Tidak ada</span>
+                                    <?php } elseif ($tglMfgLbl !== '-') { ?>
+                                        <?= htmlspecialchars($tglMfgLbl, ENT_QUOTES, 'UTF-8'); ?>
+                                    <?php } else { ?>
+                                        <span class="badge badge-light border text-muted">Belum diisi</span>
+                                    <?php } ?>
                                 </td>
                                 <td style="vertical-align:middle;">
                                     <?php if ($fisikVal === '1') { ?>
@@ -121,6 +128,7 @@
                                                 data-nama-barang="<?= htmlspecialchars((string)($row->nama_barang ?? '-'), ENT_QUOTES, 'UTF-8'); ?>"
                                                 data-nama-gudang="<?= htmlspecialchars((string)($row->nama_gudang ?? '-'), ENT_QUOTES, 'UTF-8'); ?>"
                                                 data-tgl-manufaktur="<?= htmlspecialchars((string)($tglMfgDb ?: ''), ENT_QUOTES, 'UTF-8'); ?>"
+                                                data-tanpa-manufaktur="<?= $tanpaMfg ? '1' : '0'; ?>"
                                                 data-fisik="<?= htmlspecialchars($fisikVal, ENT_QUOTES, 'UTF-8'); ?>"
                                                 data-kondisi="<?= htmlspecialchars($kondisiText, ENT_QUOTES, 'UTF-8'); ?>"
                                                 data-foto-links="<?= htmlspecialchars(json_encode($fotoLinks), ENT_QUOTES, 'UTF-8'); ?>">

@@ -1017,6 +1017,7 @@ class Stock_gudang extends CI_Controller
     private function _formatDetailStockItem($row)
     {
         $tglMfgDb  = Md_detail_barang::parseDateInput($row->tgl_manufaktur ?? '');
+        $tanpaMfg  = !empty($row->tanpa_manufaktur) && empty($tglMfgDb);
         $fotoItems = Md_detail_barang::extractFotoItems($row->foto_produk ?? '');
         $fotoLinks = array_map(function ($it) { return $it['raw']; }, $fotoItems);
 
@@ -1031,7 +1032,8 @@ class Stock_gudang extends CI_Controller
             'qty'                  => is_numeric($row->qty ?? null) ? (float)$row->qty : 0,
             'current_stock'        => is_numeric($row->current_stock ?? null) ? (float)$row->current_stock : 0,
             'tgl_manufaktur'       => $tglMfgDb ?: '',
-            'tgl_manufaktur_label' => Md_detail_barang::formatDateDisplay($tglMfgDb),
+            'tanpa_manufaktur'     => $tanpaMfg ? 1 : 0,
+            'tgl_manufaktur_label' => $tanpaMfg ? 'Tidak ada' : Md_detail_barang::formatDateDisplay($tglMfgDb),
             'fisik'                => isset($row->fisik) && in_array((string)$row->fisik, ['1', '2'], true) ? (string)$row->fisik : '',
             'fisik_label'          => Md_detail_barang::formatFisikLabel($row->fisik ?? ''),
             'kondisi_produk'       => (string)($row->kondisi_produk ?? ''),
@@ -1134,7 +1136,8 @@ class Stock_gudang extends CI_Controller
             exit;
         }
 
-        $parsedMfg = Md_detail_barang::parseDateInput($this->input->post('tgl_manufaktur'));
+        $tanpaMfg = (string)$this->input->post('tanpa_manufaktur') === '1';
+        $parsedMfg = $tanpaMfg ? null : Md_detail_barang::parseDateInput($this->input->post('tgl_manufaktur'));
         if ($parsedMfg === false) {
             echo json_encode([
                 'status' => 'error',
@@ -1171,10 +1174,11 @@ class Stock_gudang extends CI_Controller
         }
 
         $updateData = [
-            'tgl_manufaktur' => $parsedMfg,
-            'fisik'          => $fisikRaw === '' ? null : (int)$fisikRaw,
-            'kondisi_produk' => $kondisiRaw === '' ? null : $kondisiRaw,
-            'foto_produk'    => $parsedFotos['stored'],
+            'tgl_manufaktur'   => $parsedMfg,
+            'tanpa_manufaktur' => $tanpaMfg ? 1 : 0,
+            'fisik'            => $fisikRaw === '' ? null : (int)$fisikRaw,
+            'kondisi_produk'   => $kondisiRaw === '' ? null : $kondisiRaw,
+            'foto_produk'      => $parsedFotos['stored'],
         ];
 
         $this->md_detail_barang->updateDetailBarang($id_detail_barang, $updateData);
