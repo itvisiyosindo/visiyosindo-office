@@ -305,7 +305,7 @@
 						<span>:</span>
 						<div style="flex:1; max-width:97%;">
 							<select id="csname" class="form-control select2-calon-pelanggan" style="width:100%;" required>
-								<option value="">-- Cari &amp; Pilih Instansi / Calon Pelanggan --</option>
+								<option value="">-- Cari &amp; Pilih Instansi (Pelanggan / Calon Pelanggan) --</option>
 							</select>
 						</div>
 					</div>
@@ -347,13 +347,14 @@
 					<div style="display:flex; align-items:center; gap:6px;">
 						<span>:</span>
 						<div style="flex:1; max-width:97%;">
+							<input type="hidden" id="pelanggan_id" value="">
 							<input type="hidden" id="calon_id" value="">
 							<input type="hidden" id="cp_pic_id" value="">
 							<select id="cp_select" class="form-control input-group-sm" style="display:none; width:100%;">
 								<option value="">-- Pilih Contact Person --</option>
 							</select>
-							<input id="cpname" type="text" placeholder="Otomatis dari data Calon Pelanggan (tidak bisa input manual)" readonly style="background:#f8f9fa; cursor:not-allowed;">
-							<small id="cp_empty_hint" class="text-muted" style="display:none;">Contact person kosong. Penambahan wajib melalui menu Data Calon Pelanggan.</small>
+							<input id="cpname" type="text" placeholder="Otomatis dari data Pelanggan / Calon Pelanggan (tidak bisa input manual)" readonly style="background:#f8f9fa; cursor:not-allowed;">
+							<small id="cp_empty_hint" class="text-muted" style="display:none;">Contact person kosong. Penambahan wajib melalui menu Data Pelanggan / Calon Pelanggan.</small>
 						</div>
 					</div>
 				</td>
@@ -990,9 +991,9 @@
 			$('#cpno').val(pid ? ($opt.data('telp') || '') : '');
 		});
 
-		// Init Select2 Calon Pelanggan
+		// Init Select2 Pelanggan & Calon Pelanggan
 		$('#csname').select2({
-			placeholder: '-- Cari & Pilih Instansi / Calon Pelanggan --',
+			placeholder: '-- Cari & Pilih Instansi (Pelanggan / Calon Pelanggan) --',
 			allowClear: true,
 			width: '100%',
 			ajax: {
@@ -1009,8 +1010,14 @@
 			}
 		}).on('select2:select', function(e) {
 			var d = e.params.data || {};
+			$('#pelanggan_id').val(d.pelanggan_id || '');
 			$('#calon_id').val(d.calon_id || '');
 			$('#alamat').val(d.alamat || '');
+			$('#cp_empty_hint').text(
+				d.sumber === 'pelanggan'
+					? 'Contact person kosong. Penambahan wajib melalui menu Data Pelanggan.'
+					: 'Contact person kosong. Penambahan wajib melalui menu Data Calon Pelanggan.'
+			);
 
 			var pics = Array.isArray(d.pics) ? d.pics : [];
 			if (pics.length === 0) {
@@ -1040,6 +1047,7 @@
 				$sel.show();
 			}
 		}).on('select2:clear', function() {
+			$('#pelanggan_id').val('');
 			$('#calon_id').val('');
 			$('#alamat').val('');
 			resetContactPersonField(false);
@@ -1097,7 +1105,7 @@
 			var csname = $('#csname').val();
 
 			if (!csname) {
-				Swal.fire('Validasi', 'Mohon pilih Customer Name dari data Calon Pelanggan terlebih dahulu.', 'warning');
+				Swal.fire('Validasi', 'Mohon pilih Customer Name dari data Pelanggan / Calon Pelanggan terlebih dahulu.', 'warning');
 				return false;
 			}
 
@@ -1106,6 +1114,7 @@
 				return false;
 			}
 
+			var pelanggan_id = $('#pelanggan_id').val();
 			var calon_id = $('#calon_id').val();
 			var pic_id = $('#cp_pic_id').val();
 
@@ -1310,6 +1319,8 @@
 							// Data umum
 
 							csname: csname,
+
+							pelanggan_id: pelanggan_id,
 
 							calon_id: calon_id,
 

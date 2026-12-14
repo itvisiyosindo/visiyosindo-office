@@ -185,7 +185,64 @@ class Fpp extends CI_Controller
   {
     grantAccessFor('all');
     $q = trim((string) $this->input->get('q', TRUE));
+    $qNoSpace = preg_replace('/\s+/', '', $q);
+    $escapedNoSpace = $this->db->escape_like_str($qNoSpace);
 
+    // 1. Cari di Data Pelanggan aktif (CRO)
+    $this->db->select('id_pelanggan, identitas_pelanggan, alamat, provinsi, kota, cpname, kontak');
+    $this->db->from('pelanggan');
+    if ($q !== '') {
+      $this->db->group_start();
+      $this->db->like('identitas_pelanggan', $q);
+      $this->db->or_like('kota', $q);
+      $this->db->or_like('alamat', $q);
+      if ($qNoSpace !== '' && $qNoSpace !== $q) {
+        $this->db->or_where("REPLACE(identitas_pelanggan, ' ', '') LIKE '%" . $escapedNoSpace . "%'", null, false);
+      }
+      $this->db->group_end();
+    }
+    $this->db->order_by('identitas_pelanggan', 'ASC');
+    $this->db->limit(25);
+    $pelRows = $this->db->get()->result();
+
+    $pelResults = [];
+    foreach ($pelRows as $p) {
+      $namaPel = trim((string) $p->identitas_pelanggan);
+      if ($namaPel === '') {
+        continue;
+      }
+      $cpName = trim((string) $p->cpname);
+      $cpTelp = trim((string) $p->kontak);
+      $pelPics = [];
+      if ($cpName !== '' || $cpTelp !== '') {
+        $pelPics[] = [
+          'id'         => 0,
+          'namapic'    => $cpName,
+          'jabatanpic' => '',
+          'teleponpic' => $cpTelp,
+        ];
+      }
+      $label = $namaPel;
+      if (!empty($p->kota)) {
+        $label .= ' - ' . $p->kota;
+      }
+      $pelResults[] = [
+        'id'           => $namaPel,
+        'text'         => $label,
+        'sumber'       => 'pelanggan',
+        'pelanggan_id' => (int) $p->id_pelanggan,
+        'calon_id'     => 0,
+        'nama'         => $namaPel,
+        'alamat'       => (string) $p->alamat,
+        'provinsi'     => (string) $p->provinsi,
+        'kota'         => (string) $p->kota,
+        'cpname'       => $cpName,
+        'nocp'         => $cpTelp,
+        'pics'         => $pelPics,
+      ];
+    }
+
+    // 2. Cari di Data Calon Pelanggan
     $this->db->select('c.id, c.kodecaloncustomer, c.namacaloncustomer, c.alamatcaloncustomer, c.provinsi, c.kota, k.nama as nama_kota');
     $this->db->from('calonpelanggan c');
     $this->db->join('kota k', 'c.kota = k.id', 'left');
@@ -195,10 +252,13 @@ class Fpp extends CI_Controller
       $this->db->like('c.namacaloncustomer', $q);
       $this->db->or_like('c.kodecaloncustomer', $q);
       $this->db->or_like('k.nama', $q);
+      if ($qNoSpace !== '' && $qNoSpace !== $q) {
+        $this->db->or_where("REPLACE(c.namacaloncustomer, ' ', '') LIKE '%" . $escapedNoSpace . "%'", null, false);
+      }
       $this->db->group_end();
     }
     $this->db->order_by('c.namacaloncustomer', 'ASC');
-    $this->db->limit(30);
+    $this->db->limit(25);
     $rows = $this->db->get()->result();
 
     $ids = array_map(function ($r) { return (int) $r->id; }, $rows);
@@ -227,7 +287,7 @@ class Fpp extends CI_Controller
       }
     }
 
-    $results = [];
+    $calonResults = [];
     foreach ($rows as $r) {
       $picList = isset($pics_by_calon[$r->id]) ? $pics_by_calon[$r->id] : [];
       $firstPic = !empty($picList) ? $picList[0] : null;
@@ -235,18 +295,28 @@ class Fpp extends CI_Controller
       if (!empty($r->nama_kota)) {
         $label .= ' - ' . $r->nama_kota;
       }
-      $results[] = [
-        'id'       => $r->namacaloncustomer,
-        'text'     => $label,
-        'calon_id' => (int) $r->id,
-        'nama'     => $r->namacaloncustomer,
-        'alamat'   => (string) $r->alamatcaloncustomer,
-        'provinsi' => (string) $r->provinsi,
-        'kota'     => (string) $r->kota,
-        'cpname'   => $firstPic ? $firstPic['namapic'] : '',
-        'nocp'     => $firstPic ? $firstPic['teleponpic'] : '',
-        'pics'     => $picList,
+      $calonResults[] = [
+        'id'           => $r->namacaloncustomer,
+        'text'         => $label,
+        'sumber'       => 'calon',
+        'pelanggan_id' => 0,
+        'calon_id'     => (int) $r->id,
+        'nama'         => $r->namacaloncustomer,
+        'alamat'       => (string) $r->alamatcaloncustomer,
+        'provinsi'     => (string) $r->provinsi,
+        'kota'         => (string) $r->kota,
+        'cpname'       => $firstPic ? $firstPic['namapic'] : '',
+        'nocp'         => $firstPic ? $firstPic['teleponpic'] : '',
+        'pics'         => $picList,
       ];
+    }
+
+    $results = [];
+    if (!empty($pelResults)) {
+      $results[] = ['text' => 'Data Pelanggan (Aktif)', 'children' => $pelResults];
+    }
+    if (!empty($calonResults)) {
+      $results[] = ['text' => 'Calon Pelanggan', 'children' => $calonResults];
     }
 
     header('Content-Type: application/json');
@@ -334,10 +404,19 @@ class Fpp extends CI_Controller
     $data['alamat']          = $this->input->post('alamat', TRUE);
     $data['tgl']            = date_db_format($this->input->post('tanggal', TRUE));
 
-    // Contact Person wajib bersumber dari data Calon Pelanggan (tidak boleh input manual)
-    $calonId = (int) $this->input->post('calon_id', TRUE);
-    $picId   = (int) $this->input->post('pic_id', TRUE);
-    if ($calonId > 0) {
+    // Contact Person wajib bersumber dari data Pelanggan / Calon Pelanggan (tidak boleh input manual)
+    $pelangganId = (int) $this->input->post('pelanggan_id', TRUE);
+    $calonId     = (int) $this->input->post('calon_id', TRUE);
+    $picId       = (int) $this->input->post('pic_id', TRUE);
+    if ($pelangganId > 0) {
+      $pelRow = $this->db->select('cpname, kontak')
+        ->from('pelanggan')
+        ->where('id_pelanggan', $pelangganId)
+        ->get()
+        ->row();
+      $data['cpname'] = $pelRow ? trim((string) $pelRow->cpname) : '';
+      $data['nocp']   = $pelRow ? trim((string) $pelRow->kontak) : '';
+    } else if ($calonId > 0) {
       $picRow = null;
       if ($picId > 0) {
         $picRow = $this->db->select('namapic, teleponpic')
