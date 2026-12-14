@@ -251,8 +251,8 @@ class Survey_monitoring extends CI_Controller
         // Header Dokumen
         $sheet->setCellValue('A1', 'LAPORAN HASIL SURVEY KEPUASAN PELANGGAN');
         $sheet->setCellValue('A2', 'PT VISI YOSINDO MEDIKA - TANGGAL CETAK: ' . date('d/m/Y H:i') . ' WIB');
-        $sheet->mergeCells('A1:N1');
-        $sheet->mergeCells('A2:N2');
+        $sheet->mergeCells('A1:R1');
+        $sheet->mergeCells('A2:R2');
 
         $sheet->getStyle('A1:A2')->getFont()->setBold(true);
         $sheet->getStyle('A1')->getFont()->setSize(14);
@@ -295,7 +295,7 @@ class Survey_monitoring extends CI_Controller
         $no = 1;
         foreach ($surveys as $s) {
             $sheet->setCellValue('A' . $rowIdx, $no++);
-            $sheet->setCellValue('B' . $rowIdx, date('d/m/Y H:i', strtotime($s->created_at)));
+            $sheet->setCellValue('B' . $rowIdx, !empty($s->created_at) ? date('d/m/Y H:i', strtotime($s->created_at)) : '-');
             $sheet->setCellValue('C' . $rowIdx, !empty($s->submitted_at) ? date('d/m/Y H:i', strtotime($s->submitted_at)) : '-');
             $sheet->setCellValue('D' . $rowIdx, $s->nama_pelanggan);
             $sheet->setCellValue('E' . $rowIdx, $s->nama_pic ?? '-');
@@ -311,7 +311,7 @@ class Survey_monitoring extends CI_Controller
             $sheet->setCellValue('O' . $rowIdx, $s->status_tindak_lanjut ?? 'Belum Ditindaklanjuti');
             $sheet->setCellValue('P' . $rowIdx, $s->saran_masukan ?? '-');
             $sheet->setCellValue('Q' . $rowIdx, $s->catatan_tindak_lanjut ?? '-');
-            $sheet->setCellValue('R' . $rowIdx, $s->tindak_lanjut_by ? $s->tindak_lanjut_by . ' (' . date('d/m/Y', strtotime($s->tindak_lanjut_at)) . ')' : '-');
+            $sheet->setCellValue('R' . $rowIdx, !empty($s->tindak_lanjut_by) ? $s->tindak_lanjut_by . (!empty($s->tindak_lanjut_at) ? ' (' . date('d/m/Y', strtotime($s->tindak_lanjut_at)) . ')' : '') : '-');
 
             $rowIdx++;
         }
@@ -338,12 +338,25 @@ class Survey_monitoring extends CI_Controller
         }
 
         $filename = 'Laporan_Survey_Kepuasan_' . date('Ymd_His') . '.xlsx';
-        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-        header('Content-Disposition: attachment;filename="' . $filename . '"');
-        header('Cache-Control: max-age=0');
+        $tmpFile = tempnam(sys_get_temp_dir(), 'xlsx_');
 
         $writer = new Xlsx($spreadsheet);
-        $writer->save('php://output');
+        $writer->save($tmpFile);
+
+        // Bersihkan semua output buffer agar binary .xlsx tidak rusak oleh spasi/warning PHP
+        while (ob_get_level() > 0) {
+            ob_end_clean();
+        }
+
+        header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+        header('Content-Disposition: attachment; filename="' . $filename . '"');
+        header('Content-Transfer-Encoding: binary');
+        header('Content-Length: ' . filesize($tmpFile));
+        header('Cache-Control: max-age=0');
+        header('Pragma: public');
+
+        readfile($tmpFile);
+        @unlink($tmpFile);
         exit;
     }
 }
