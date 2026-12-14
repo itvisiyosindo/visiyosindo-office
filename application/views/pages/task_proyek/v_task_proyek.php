@@ -1939,7 +1939,7 @@ $namaBulanList = [
                         </span>
                     <?php endif; ?>
                     <?php if (!empty($kpi['waiting_acc_hrd']) && (int)$kpi['waiting_acc_hrd'] > 0): ?>
-                        <span class="tp-arena-chip chip-urgent">
+                        <span class="tp-arena-chip chip-urgent" id="chipWaitingAccHrd" style="cursor:pointer;" title="Klik untuk melihat daftar pengajuan menunggu ACC HRD">
                             <i class="fas fa-hourglass-start text-warning"></i>
                             <strong><?= (int)$kpi['waiting_acc_hrd'] ?> Pengajuan</strong> Butuh ACC HRD
                         </span>
@@ -3475,9 +3475,11 @@ $namaBulanList = [
                             </small>
                         <?php endif; ?>
                         <select name="id_penerima[]" id="select_penerima_task" class="form-control" multiple="multiple" required style="width: 100%;">
-                            <?php foreach ($penerimaList as $bw):
+                            <?php
+                            $myAliasIdsForm = !empty($myReceiverIds) ? array_map('intval', $myReceiverIds) : [(int)$myId];
+                            foreach ($penerimaList as $bw):
                                 $divLabel = !empty($bw->nama_divisi) ? $bw->nama_divisi : 'Umum';
-                                $isSelf = ((int)$bw->pengguna_id === (int)$myId);
+                                $isSelf = in_array((int)$bw->pengguna_id, $myAliasIdsForm, true);
                             ?>
                                 <option value="<?= (int)$bw->pengguna_id ?>" <?= $isSelf ? 'data-self="1"' : '' ?>>
                                     <?= $isSelf ? "[Diri Sendiri] " : "" ?><?= htmlspecialchars($bw->nama) ?> <?= !empty($bw->jabatan) ? "(" . htmlspecialchars($bw->jabatan) . ")" : "" ?> - [<?= htmlspecialchars($divLabel) ?>]<?= $isSelf ? " (Pengajuan Mandiri)" : "" ?>
@@ -4947,7 +4949,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (res && res.status === 'success') {
                     $('#modalBuatTask').modal('hide');
                     var selVal = $('#select_penerima_task').val();
-                    var isOnlySelf = (Array.isArray(selVal) && selVal.length === 1 && parseInt(selVal[0], 10) === parseInt('<?= (int)$myId ?>', 10));
+                    var myAliasIdsSubmit = <?= json_encode(array_values(array_map('intval', !empty($myReceiverIds) ? $myReceiverIds : [(int)$myId]))) ?>;
+                    var isOnlySelf = (Array.isArray(selVal) && selVal.length === 1 && myAliasIdsSubmit.indexOf(parseInt(selVal[0], 10)) !== -1);
                     var targetTab = isOnlySelf ? 'saya' : 'atasan';
                     var nextUrl = baseUrl + 'task_proyek?tab=' + targetTab + '<?= $switch === "kepegawaian" ? "&nav=kepegawaian" : "" ?>';
                     if (window.swal) {
@@ -5803,20 +5806,20 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
-    // Deteksi Pengajuan Mandiri pada dropdown Penerima
+    // Klik chip "Butuh ACC HRD" langsung ke tab Semua Task Perusahaan
+    $('#chipWaitingAccHrd').on('click', function() {
+        $('a[href="#tab_semua_task"]').tab('show');
+        $('html, body').animate({ scrollTop: $('#tab_semua_task').offset().top - 80 }, 300);
+    });
+
+    // Deteksi Pengajuan Mandiri pada dropdown Penerima (termasuk alias akun ganda)
     $('#select_penerima_task').on('change', function() {
         var val = $(this).val() || [];
-        var myUserId = <?= (int)$myId ?>;
-        var isSelf = (val.length === 1 && parseInt(val[0], 10) === myUserId);
-        var isTopLeader = <?= in_array((int)$myId, [1, 33, 54], true) ? 'true' : 'false' ?>;
+        var myAliasIdsDrop = <?= json_encode(array_values(array_map('intval', !empty($myReceiverIds) ? $myReceiverIds : [(int)$myId]))) ?>;
+        var isSelf = (val.length === 1 && myAliasIdsDrop.indexOf(parseInt(val[0], 10)) !== -1);
         if (isSelf) {
-            if (isTopLeader) {
-                $('#alert_task_mandiri').html('<i class="fas fa-check-circle text-success mr-1"></i> <strong>Task Mandiri Direksi / Manajemen:</strong> Tugas ini diajukan untuk diri Anda sendiri dan akan <strong>langsung aktif</strong> tanpa perlu persetujuan (ACC) HRD.').css({ 'border-left': '4px solid #10b981', 'background': '#ecfdf5', 'color': '#065f46' }).slideDown();
-                $('#btnSubmitBuatTask').html('<i class="fas fa-paper-plane mr-1"></i> Simpan Task Mandiri (Langsung Aktif)');
-            } else {
-                $('#alert_task_mandiri').html('<i class="fas fa-shield-alt text-warning mr-1"></i> <strong>Pengajuan Task Mandiri:</strong> Tugas ini diajukan untuk diri Anda sendiri. Sesuai ketentuan, tugas akan dikirimkan ke <strong>HRD</strong> untuk di-<strong>ACC</strong> terlebih dahulu sebelum Anda dapat mulai mengerjakan.').css({ 'border-left': '4px solid #f59e0b', 'background': '#fffbeb', 'color': '#92400e' }).slideDown();
-                $('#btnSubmitBuatTask').html('<i class="fas fa-paper-plane mr-1"></i> Ajukan Task Mandiri ke HRD');
-            }
+            $('#alert_task_mandiri').html('<i class="fas fa-shield-alt text-warning mr-1"></i> <strong>Pengajuan Task Mandiri:</strong> Tugas ini diajukan untuk diri Anda sendiri. Sesuai ketentuan, tugas akan dikirimkan ke <strong>HRD</strong> untuk di-<strong>ACC</strong> terlebih dahulu sebelum Anda dapat mulai mengerjakan.').css({ 'border-left': '4px solid #f59e0b', 'background': '#fffbeb', 'color': '#92400e' }).slideDown();
+            $('#btnSubmitBuatTask').html('<i class="fas fa-paper-plane mr-1"></i> Ajukan Task Mandiri ke HRD');
             $('label[for="chk_kirim_wa"]').html('<i class="fab fa-whatsapp text-success"></i> Kirim Notifikasi Konfirmasi Pengajuan ke WhatsApp Saya');
         } else {
             $('#alert_task_mandiri').slideUp();

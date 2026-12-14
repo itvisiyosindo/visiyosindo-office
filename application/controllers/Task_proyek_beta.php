@@ -378,7 +378,7 @@ class Task_proyek_beta extends CI_Controller
         }
         $sessUser = strtolower((string)$this->session->userdata("username"));
         $sessNama = strtolower((string)sessNama());
-        if (strpos($sessUser, "dian") !== false || strpos($sessNama, "dian") !== false || strpos($sessUser, "hrd") !== false) {
+        if (strpos($sessUser, "dian") !== false || strpos($sessNama, "dian") !== false || strpos($sessUser, "hrd") !== false || strpos($sessUser, "hrga") !== false) {
             return true;
         }
         if ($myId > 0) {
@@ -387,7 +387,13 @@ class Task_proyek_beta extends CI_Controller
                 $uName = strtolower((string)$userRow->username);
                 $nName = strtolower((string)$userRow->nama);
                 $jName = strtolower((string)$userRow->jabatan);
-                if (strpos($uName, "dian") !== false || strpos($nName, "dian") !== false || strpos($jName, "hrd") !== false || strpos($jName, "personalia") !== false) {
+                if (
+                    strpos($uName, "dian") !== false ||
+                    strpos($nName, "dian") !== false ||
+                    strpos($uName, "hrd") !== false ||
+                    strpos($uName, "hrga") !== false ||
+                    preg_match('/\b(hr|hrd|hrga|human resource|personalia)\b/', $jName)
+                ) {
                     return true;
                 }
             }
@@ -643,7 +649,7 @@ class Task_proyek_beta extends CI_Controller
 
             $pid = (int)$t->id_penerima;
             $gid = (int)$t->id_pemberi;
-            $isMandiri = ($pid === $gid);
+            $isMandiri = $this->_isSameAccount($pid, $gid);
 
             $t->is_mandiri           = $isMandiri;
             $t->penilai_laporan_nama = isset($penilaiMap[$pid]['nama']) ? $penilaiMap[$pid]['nama'] : '';
@@ -1120,7 +1126,7 @@ class Task_proyek_beta extends CI_Controller
 
         $hasOtherRecipient = false;
         foreach ($penerima_list as $pid) {
-            if ($pid !== $myId) {
+            if (!$this->_isSameAccount($pid, $myId)) {
                 $hasOtherRecipient = true;
                 break;
             }
@@ -1176,7 +1182,7 @@ class Task_proyek_beta extends CI_Controller
         $createdCount   = 0;
         $pendingHrCount = 0;
         foreach ($penerima_list as $id_penerima) {
-            $isMandiri = ($id_penerima === $myId);
+            $isMandiri = $this->_isSameAccount($id_penerima, $myId);
             $lastRow   = $this->db->select('id_task')->from('task_beta')->order_by('id_task', 'DESC')->limit(1)->get()->row();
             $nextNum   = ($lastRow ? (int)$lastRow->id_task : 0) + 1;
             $kode_task = sprintf('%s/%s/%s/%03d', $kodePrefix, date('Y'), date('m'), $nextNum);
