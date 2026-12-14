@@ -126,6 +126,86 @@
 		</div>
 	</div>
 
+	<?php
+		$rekapPerKaryawan = [];
+		if (!empty($capa_list)) {
+			foreach ($capa_list as $cItem) {
+				$uid = (int)($cItem['pengguna_id'] ?? 0);
+				if (!isset($rekapPerKaryawan[$uid])) {
+					$rekapPerKaryawan[$uid] = [
+						'nama'    => $cItem['nama_karyawan'] ?? 'Karyawan #' . $uid,
+						'jabatan' => $cItem['jabatan_karyawan'] ?? '-',
+						'divisi'  => $cItem['nama_divisi'] ?? '-',
+						'total'   => 0,
+						'open'    => 0,
+						'closed'  => 0,
+					];
+				}
+				$rekapPerKaryawan[$uid]['total']++;
+				if (($cItem['status_capa'] ?? 'OPEN') === 'CLOSED') {
+					$rekapPerKaryawan[$uid]['closed']++;
+				} else {
+					$rekapPerKaryawan[$uid]['open']++;
+				}
+			}
+			uasort($rekapPerKaryawan, function($a, $b) {
+				return strcmp($a['nama'], $b['nama']);
+			});
+		}
+	?>
+	<?php if (!empty($rekapPerKaryawan)): ?>
+	<!-- Rekap CAPA per Karyawan -->
+	<div class="card border-0 shadow-sm mb-3" style="border-radius: 10px; overflow: hidden;">
+		<div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center" style="cursor: pointer;" data-toggle="collapse" data-target="#collapseRekapCapaKaryawan">
+			<h6 class="font-weight-bold text-dark mb-0">
+				<i class="fas fa-users text-primary mr-1"></i> Rekap Lembar CAPA per Karyawan (<?= count($rekapPerKaryawan) ?> Karyawan)
+			</h6>
+			<span class="badge badge-light border text-muted small"><i class="fas fa-chevron-down mr-1"></i> Tampilkan / Sembunyikan</span>
+		</div>
+		<div id="collapseRekapCapaKaryawan" class="collapse show">
+			<div class="card-body p-0">
+				<div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
+					<table class="table table-sm table-hover table-striped mb-0">
+						<thead class="thead-light">
+							<tr>
+								<th style="width: 45px;" class="text-center">No</th>
+								<th>Nama Karyawan</th>
+								<th>Divisi / Jabatan</th>
+								<th class="text-center" style="width: 90px;">Total CAPA</th>
+								<th class="text-center" style="width: 90px;">OPEN</th>
+								<th class="text-center" style="width: 90px;">CLOSED</th>
+								<th class="text-center" style="width: 110px;">Tuntas (%)</th>
+								<th class="text-center" style="width: 100px;">Aksi</th>
+							</tr>
+						</thead>
+						<tbody>
+							<?php $rkNo = 1; foreach ($rekapPerKaryawan as $rkUid => $rk): ?>
+								<?php $pct = $rk['total'] > 0 ? round(($rk['closed'] / $rk['total']) * 100) : 0; ?>
+								<tr>
+									<td class="text-center"><?= $rkNo++ ?></td>
+									<td class="font-weight-bold text-dark"><?= htmlspecialchars($rk['nama']) ?></td>
+									<td class="small text-muted"><?= htmlspecialchars($rk['divisi']) ?> — <?= htmlspecialchars($rk['jabatan']) ?></td>
+									<td class="text-center font-weight-bold"><?= $rk['total'] ?></td>
+									<td class="text-center"><span class="badge badge-danger px-2"><?= $rk['open'] ?></span></td>
+									<td class="text-center"><span class="badge badge-success px-2"><?= $rk['closed'] ?></span></td>
+									<td class="text-center">
+										<span class="badge <?= $pct >= 100 ? 'badge-success' : ($pct >= 50 ? 'badge-warning' : 'badge-danger') ?> px-2"><?= $pct ?>%</span>
+									</td>
+									<td class="text-center">
+										<a href="<?= base_url('audit/capa?tahun=' . $current_year . '&q=' . urlencode($rk['nama'])) ?>" class="btn btn-xs btn-outline-primary font-weight-bold">
+											<i class="fas fa-filter"></i> Lihat
+										</a>
+									</td>
+								</tr>
+							<?php endforeach; ?>
+						</tbody>
+					</table>
+				</div>
+			</div>
+		</div>
+	</div>
+	<?php endif; ?>
+
 	<!-- Tabel Rekap CAPA ISO -->
 	<div class="card border-0 shadow-sm" style="border-radius: 10px; overflow: hidden;">
 		<div class="card-header bg-white py-3 border-bottom d-flex justify-content-between align-items-center">
