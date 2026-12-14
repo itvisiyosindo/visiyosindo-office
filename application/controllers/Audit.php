@@ -836,6 +836,78 @@ class Audit extends CI_Controller
     }
 
     /**
+     * Cetak Rekap Gabungan Seluruh Lembar CAPA per Karyawan (1 TTD Pengesahan)
+     */
+    public function cetak_capa_karyawan($pengguna_id = null)
+    {
+        grantAccessFor('all');
+        $user_id = (string)sessPenggunaId();
+        if (!$user_id) { redirect(base_url('auth')); return; }
+
+        if (empty($pengguna_id)) {
+            show_404();
+            return;
+        }
+
+        $year = (int)($this->input->get('tahun') ?: 2026);
+        $all_capa = $this->md_audit_system->getAllCapaList($year, 'all', null);
+        $capa_items = array_values(array_filter($all_capa, function($c) use ($pengguna_id) {
+            return (int)$c['pengguna_id'] === (int)$pengguna_id;
+        }));
+
+        if (empty($capa_items)) {
+            show_error('Data Lembar CAPA untuk karyawan ini tidak ditemukan.', 404);
+            return;
+        }
+
+        $first = $capa_items[0];
+        $auditee_ttd = 'uploads/file_karyawan/ttd/ttd_' . (int)$pengguna_id . '.png';
+        $has_auditee_ttd = file_exists(FCPATH . $auditee_ttd);
+
+        $capa_div = strtolower($first['nama_divisi'] ?? ($first['divisi'] ?? ''));
+        $is_hrga = (in_array((int)$pengguna_id, [58, 771, 29, 69, 744]) || strpos($capa_div, 'hrga') !== false || strpos($capa_div, 'general affair') !== false || (strpos($capa_div, 'hr') !== false && strpos($capa_div, 'legal') !== false));
+        $auditor_id   = $is_hrga ? 106 : 58;
+        $auditor_name = $is_hrga ? 'Dirangga Madali' : 'Novemby Ardiansyah P.L.';
+        $auditor_pos  = $is_hrga ? 'Auditor Silang HRGA (Head of Accounting & Tax)' : 'Lead Auditor Mutu Internal';
+        $auditor_ttd  = 'uploads/file_karyawan/ttd/ttd_' . $auditor_id . '.png';
+        $has_auditor_ttd = file_exists(FCPATH . $auditor_ttd);
+
+        $head_info     = $this->md_audit_system->getHeadDivisiInfo($first['nama_divisi'] ?? '', $pengguna_id);
+        $approval_head = $this->md_audit_system->getAuditKinerjaApproval($year, $pengguna_id);
+        $head_name     = !empty($head_info['nama']) ? $head_info['nama'] : 'Yolanda Pratiwi';
+        $head_jabatan  = !empty($head_info['jabatan']) ? $head_info['jabatan'] : 'General Manager';
+        $gm_ttd        = !empty($head_info['ttd_file']) ? $head_info['ttd_file'] : 'uploads/file_karyawan/ttd/ttd_33.png';
+        $has_gm_ttd    = !empty($head_info['has_ttd']) ? $head_info['has_ttd'] : file_exists(FCPATH . $gm_ttd);
+
+        if ($approval_head && !empty($approval_head['head_name'])) {
+            $head_name    = $approval_head['head_name'];
+            $head_jabatan = $approval_head['head_jabatan'] ?? $head_jabatan;
+            if (!empty($approval_head['head_user_id'])) {
+                $gm_ttd     = 'uploads/file_karyawan/ttd/ttd_' . $approval_head['head_user_id'] . '.png';
+                $has_gm_ttd = file_exists(FCPATH . $gm_ttd);
+            }
+        }
+
+        $data = [
+            'capa_items'      => $capa_items,
+            'first'           => $first,
+            'year'            => $year,
+            'auditee_ttd'     => $auditee_ttd,
+            'has_auditee_ttd' => $has_auditee_ttd,
+            'auditor_ttd'     => $auditor_ttd,
+            'has_auditor_ttd' => $has_auditor_ttd,
+            'auditor_name'    => $auditor_name,
+            'auditor_pos'     => $auditor_pos,
+            'gm_ttd'          => $gm_ttd,
+            'has_gm_ttd'      => $has_gm_ttd,
+            'head_name'       => $head_name,
+            'head_jabatan'    => $head_jabatan,
+        ];
+
+        $this->load->view('pages/audit/v_print_capa_karyawan', $data);
+    }
+
+    /**
      * AJAX: Simpan Update Lembar CAPA Lengkap oleh Auditor
      */
     public function save_capa_item()

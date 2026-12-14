@@ -191,9 +191,12 @@
 									<td class="text-center">
 										<span class="badge <?= $pct >= 100 ? 'badge-success' : ($pct >= 50 ? 'badge-warning' : 'badge-danger') ?> px-2"><?= $pct ?>%</span>
 									</td>
-									<td class="text-center">
+									<td class="text-center" style="white-space: nowrap;">
 										<a href="<?= base_url('audit/capa?tahun=' . $current_year . '&q=' . urlencode($rk['nama'])) ?>" class="btn btn-xs btn-outline-primary font-weight-bold">
 											<i class="fas fa-filter"></i> Lihat
+										</a>
+										<a href="<?= base_url('audit/cetak_capa_karyawan/' . $rkUid . '?tahun=' . $current_year) ?>" target="_blank" class="btn btn-xs btn-primary font-weight-bold ml-1">
+											<i class="fas fa-print"></i> Cetak A4
 										</a>
 									</td>
 								</tr>
