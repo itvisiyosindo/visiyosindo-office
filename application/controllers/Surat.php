@@ -6841,6 +6841,7 @@ class Surat extends CI_Controller
 				$cetak		= '<a href="surat/print_page/surat_peringatan/' . $row->id . '">print</a>';
 				$li_btn   = '
                     <div class="btn-group" role="group" aria-label="First group">
+                    <button type="button" class="btn btn-sm btn-warning btn-resend-sp" title="Resend Notif ke Penerima SP" data-id="' . $row->id . '"><i class="bx bx-bell"></i></button>
                     <button type="button" class="btn btn-sm btn-danger btn-delete" title="Hapus Data" data-id="' . $row->id . '" data-object="surat/delete/surat/sp/' . $row->id . '"><i class="bx bx-trash"></i></button>
                     </div>';
 
@@ -9061,6 +9062,40 @@ class Surat extends CI_Controller
 			return !empty($masterNotif[0]->disetujui1) ? (string) $masterNotif[0]->disetujui1 : '744';
 		}
 		return !empty($masterNotif[0]->verifikasi1) ? (string) $masterNotif[0]->verifikasi1 : '33';
+	}
+
+	public function resend_notif_sp($id = '')
+	{
+		header('Content-Type: application/json');
+		$id = (int) $id;
+		if ($id <= 0) {
+			echo json_encode(array('status' => 'error', 'message' => 'ID Surat Peringatan tidak valid.'));
+			die;
+		}
+
+		$spRow = $this->md_surat_list->getSPById($id);
+		if (empty($spRow[0])) {
+			echo json_encode(array('status' => 'error', 'message' => 'Data Surat Peringatan tidak ditemukan.'));
+			die;
+		}
+
+		$spObj = $spRow[0];
+		if (empty($spObj->nama)) {
+			echo json_encode(array('status' => 'error', 'message' => 'Penerima SP belum ditentukan pada surat ini.'));
+			die;
+		}
+
+		$namaKyw = !empty($spObj->namasp) ? $spObj->namasp : $spObj->nama;
+		$this->_sendSpNotif(
+			array((string) $spObj->nama),
+			$spObj,
+			'Pemberitahuan Surat Peringatan',
+			'Anda menerima *' . $spObj->perihal . '* yang ditujukan kepada *' . $namaKyw . '*. Silakan periksa detail surat melalui tautan berikut.',
+			'Pemberitahuan SP: ' . $spObj->kode . ' (' . $namaKyw . ')'
+		);
+
+		echo json_encode(array('status' => 'success', 'message' => 'Notifikasi berhasil dikirim ulang kepada ' . $namaKyw . '.'));
+		die;
 	}
 
 	private function _sendSpNotif($recipientIds, $spObj, $waTitle, $waBody, $notifKeterangan)

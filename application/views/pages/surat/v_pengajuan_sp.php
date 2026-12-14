@@ -60,4 +60,35 @@
 	function updateDatatable() {
 		table.ajax.reload(null, false)
 	}
+
+	$(document).on('click', '.btn-resend-sp', function() {
+		var id = $(this).data('id')
+		Swal.fire({
+			title: 'Kirim Ulang Notifikasi?',
+			text: 'Notifikasi in-app dan WhatsApp akan dikirim ulang kepada penerima SP.',
+			icon: 'question',
+			showCancelButton: true,
+			confirmButtonText: 'Ya, Kirim',
+			cancelButtonText: 'Batal'
+		}).then(function(result) {
+			if (result.isConfirmed) {
+				$.ajax({
+					url: 'surat/resend_notif_sp/' + id,
+					type: 'POST',
+					dataType: 'json',
+					data: { csrf_token: token },
+					success: function(res) {
+						if (res && res.status === 'success') {
+							Swal.fire('Berhasil', res.message, 'success')
+						} else {
+							Swal.fire('Gagal', (res && res.message) ? res.message : 'Gagal mengirim notifikasi.', 'error')
+						}
+					},
+					error: function() {
+						Swal.fire('Error', 'Terjadi kesalahan saat mengirim notifikasi.', 'error')
+					}
+				})
+			}
+		})
+	})
 </script>
