@@ -291,8 +291,8 @@
 							foreach ($detail as $row) {
 								$x = $x + 1;
 								$x2 = $x - 1;
-								$nom = (int) $row->ttl + $nom;
-								$nom_pjk = $data_pbok[0]->nml_pajak;
+								$nom = (float) $row->ttl + $nom;
+								$nom_pjk = (float) $data_pbok[0]->nml_pajak;
 								if ($data_pbok[0]->pembayar_pajak == "1" || ((empty($data_pbok[0]->pembayar_pajak) || $data_pbok[0]->pembayar_pajak == 'undefined') && $nom_pjk > 0)) {
 									$grnd_ttl = $nom - $nom_pjk;
 								} else if ($data_pbok[0]->pembayar_pajak == "2") {
@@ -342,7 +342,7 @@
 												<font color='#000000'>&nbsp;<?= $mata ?>
 											</label>
 											<label class="mylabel" style="text-align:right">
-												<font color='#000000'><?= number_format($row->est, 0, ",", ".") ?>,-&nbsp;
+												<font color='#000000'><?= format_nominal_pbok($row->est) ?>&nbsp;
 											</label>
 										<?php }	?>
 									</td>
@@ -367,7 +367,7 @@
 													<font color='#000000'>&nbsp;<?= $mata ?>
 												</label>
 												<label class="mylabel" style="text-align:right">
-													<font color='#000000'><?= number_format($row->ttl, 0, ",", ".") ?>,-&nbsp;
+													<font color='#000000'><?= format_nominal_pbok($row->ttl) ?>&nbsp;
 												</label>
 											<?php }	?>
 									</td>
@@ -396,7 +396,7 @@
 										<font color='#000000'>&nbsp;<?= $mata ?>
 									</label>
 									<label class="mylabel" style="text-align:right">
-										<font color='#000000'><?= number_format($nom, 0, ",", ".") ?>,-&nbsp;
+										<font color='#000000'><?= format_nominal_pbok($nom) ?>&nbsp;
 									</label>
 									<input type="hidden" id="jml_nom" value="<?= $nom ?>">
 								</th>
@@ -437,7 +437,7 @@
 										<font color='#000000'>&nbsp;<?= $mata ?>
 									</label>
 									<label class="mylabel" style="text-align:right">
-										<font color='#000000'><?= number_format($nom_pjk, 0, ",", ".") ?>,-&nbsp;
+										<font color='#000000'><?= format_nominal_pbok($nom_pjk) ?>&nbsp;
 									</label>
 									<input type="hidden" id="jml_nom" value="<?= $nom ?>">
 								</td>
@@ -468,7 +468,7 @@
 								</th>
 								<th bgcolor="#b7d5ac" style="text-align:right"> </th>
 								<th bgcolor="#b7d5ac" style="text-align:right">
-									<font color='#000000'>&nbsp;<?= $mata ?> <?= number_format($grnd_ttl, 0, ",", ".") ?>,-&nbsp;
+									<font color='#000000'>&nbsp;<?= $mata ?> <?= format_nominal_pbok($grnd_ttl) ?>&nbsp;
 										<input type="hidden" id="jml_nom" value="<?= $nom ?>">
 								</th>
 							</tr>

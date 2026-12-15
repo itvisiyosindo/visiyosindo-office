@@ -225,7 +225,7 @@
 										</div>
 									<?php endif; ?>
 								</td>
-								<td style="text-align:right;">Rp <?= number_format($row->grand_total, 0, ',', '.') ?>,-</td>
+								<td style="text-align:right;">Rp <?= format_nominal_pbok($row->grand_total) ?></td>
 							</tr>
 					<?php 
 						endforeach;
@@ -237,7 +237,7 @@
 							<td class="no-print" style="background-color: #e2efda !important;"></td>
 							<td style="background-color: #e2efda !important;"></td>
 							<td style="text-align:right; font-size: 13px; background-color: #e2efda !important; vertical-align: middle;">
-								<b>Rp <?= number_format($grand_total_all, 0, ',', '.') ?>,-</b>
+								<b>Rp <?= format_nominal_pbok($grand_total_all) ?></b>
 							</td>
 						</tr>
 					<?php

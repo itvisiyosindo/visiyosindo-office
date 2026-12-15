@@ -142,8 +142,8 @@
 					foreach ($detail_pbok as $row) {
 						$x = $x + 1;
 						$x2 = $x - 1;
-						$nom = (int) $row->ttl + $nom;
-						$nom_pjk = $data_pbok[0]->nml_pajak;
+						$nom = (float) $row->ttl + $nom;
+						$nom_pjk = (float) $data_pbok[0]->nml_pajak;
 						if ($data_pbok[0]->pembayar_pajak == "1" || ((empty($data_pbok[0]->pembayar_pajak) || $data_pbok[0]->pembayar_pajak == 'undefined') && $nom_pjk > 0)) {
 							$grnd_ttl = $nom - $nom_pjk;
 						} else if ($data_pbok[0]->pembayar_pajak == "2") {
@@ -189,7 +189,7 @@
 									echo "";
 								} else { ?>
 									<label class="mylabel" style="text-align:left">&nbsp;<?= $mata ?> </label>
-									<label class="mylabel" style="text-align:right"><?= number_format($row->est, 0, ",", ".") ?>,-&nbsp;</label>
+									<label class="mylabel" style="text-align:right"><?= format_nominal_pbok($row->est) ?>&nbsp;</label>
 								<?php }	?>
 
 							</td>
@@ -209,7 +209,7 @@
 								} else {
 								?>
 									<label class="mylabel" style="text-align:left">&nbsp;<?= $mata ?> </label>
-									<label class="mylabel" style="text-align:right"><?= number_format($row->ttl, 0, ",", ".") ?>,-&nbsp;</label>
+									<label class="mylabel" style="text-align:right"><?= format_nominal_pbok($row->ttl) ?>&nbsp;</label>
 								<?php }	?>
 							</td>
 							<td>
@@ -240,7 +240,7 @@
 						<th bgcolor="#b7d5ac" colspan="4" style="text-align:center">GRAND TOTAL </th>
 						<td bgcolor="#b7d5ac">
 							<label class="mylabel" style="text-align:left">&nbsp;<?= $mata ?> </label>
-							<label class="mylabel" style="text-align:right"><?= number_format($grnd_ttl, 0, ",", ".") ?>,-&nbsp;</label>
+							<label class="mylabel" style="text-align:right"><?= format_nominal_pbok($grnd_ttl) ?>&nbsp;</label>
 							<input type="hidden" id="jml_nom" value="<?= $nom ?>">
 						</td>
 						<td bgcolor="#b7d5ac"></td>
@@ -252,7 +252,7 @@
 						<th bgcolor="#b7d5ac" colspan="4" style="text-align:center">TOTAL </th>
 						<th bgcolor="#b7d5ac" style="text-align:right">
 							<label class="mylabel" style="text-align:left">&nbsp;<?= $mata ?> </label>
-							<label class="mylabel" style="text-align:left"><?= number_format($nom, 0, ",", ".") ?>,-&nbsp;</label>
+							<label class="mylabel" style="text-align:left"><?= format_nominal_pbok($nom) ?>&nbsp;</label>
 							<input type="hidden" id="jml_nom" value="<?= $nom ?>">
 						</th>
 						<th bgcolor="#b7d5ac"></th>
@@ -296,10 +296,10 @@
 									<td>Nominal Pajak</td>
 									<td>&nbsp;: </td>
 									<td>
-										<label class="mylabel" style="text-align:left">&nbsp;<?= $mata ?> <?= number_format($data_pbok[0]->nml_pajak, 0, ",", ".") ?>,-&nbsp;</label>
+										<label class="mylabel" style="text-align:left">&nbsp;<?= $mata ?> <?= format_nominal_pbok($data_pbok[0]->nml_pajak) ?>&nbsp;</label>
 										<input <?php if ($pengguna[0]->pengguna_id != 107) { ?>
 											disabled
-											<?php } ?> type="number" id="nml_pajak" name="nml_pajak">
+											<?php } ?> type="number" step="any" id="nml_pajak" name="nml_pajak">
 									</td>
 								</tr>
 								<tr>

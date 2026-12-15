@@ -169,7 +169,7 @@
                                     	</select>
                                     </td>
                                     <td>
-                                    	<input type="number" id="<?= 'estimasi_'.$x ?>" Style="width:100%; text-align:right" required>
+                                    	<input type="number" step="any" id="<?= 'estimasi_'.$x ?>" Style="width:100%; text-align:right" required>
                                     </td>
                                     <td>
                                     	<input type="number" id="<?= 'qty_'.$x ?>" Style="width:100%; text-align:center" required>
@@ -326,10 +326,12 @@
 			for (let i=1; i<=itung_isi; i++) {
 				if($( '#keterangan_'+i).val() != ""){
 					keterangan[i]	= $('#keterangan_'+i).val();
-					estimasi[i]		= $('#estimasi_'+i).val();
-					qty[i]			= $('#qty_'+i).val();
+					var estVal		= String($('#estimasi_'+i).val() || '').replace(',', '.');
+					var qtyVal		= String($('#qty_'+i).val() || '').replace(',', '.');
+					estimasi[i]		= estVal;
+					qty[i]			= qtyVal;
 					mata_uang_item[i] = $('#mata_uang_item_'+i).val();
-					total[i]		= estimasi[i]*qty[i];
+					total[i]		= Math.round((parseFloat(estVal) || 0) * (parseFloat(qtyVal) || 0) * 100) / 100;
 					// nom[i] = $('#nominal_'+i).val();
 				}				
 			}			

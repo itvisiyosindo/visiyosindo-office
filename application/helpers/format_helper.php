@@ -167,6 +167,16 @@ if(!defined('BASEPATH')) exit('No direct script access allowed');
 function numberformat($angka){
     return number_format($angka, 2, ',', '.');
 }
+
+if (!function_exists('format_nominal_pbok')) {
+    function format_nominal_pbok($angka){
+        $val = (float)$angka;
+        if (abs($val - round($val)) > 0.00001) {
+            return number_format($val, 2, ',', '.');
+        }
+        return number_format($val, 0, ',', '.') . ',-';
+    }
+}
     
     function remove_rupiah_format($angka){
         $angka = str_replace("Rp ","", $angka);

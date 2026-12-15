@@ -373,9 +373,13 @@ class Surat extends CI_Controller
 			if ($itung > 0) {
 				for ($x = 1; $x < $itung; $x++) {
 					$dataDetailPBOK['keterangan']	= $this->input->post('keterangan[' . $x . ']', TRUE);
-					$dataDetailPBOK['estimasi']		= $this->input->post('estimasi[' . $x . ']', TRUE);
+					$estRaw = str_replace(',', '.', (string)$this->input->post('estimasi[' . $x . ']', TRUE));
+					$qtyRaw = str_replace(',', '.', (string)$this->input->post('qty[' . $x . ']', TRUE));
+					$estVal = is_numeric($estRaw) ? round((float)$estRaw, 2) : 0;
+					$qtyVal = is_numeric($qtyRaw) ? (float)$qtyRaw : 0;
+					$dataDetailPBOK['estimasi']		= $estVal;
 					$dataDetailPBOK['qty']			= $this->input->post('qty[' . $x . ']', TRUE);
-					$dataDetailPBOK['total']		= $this->input->post('total[' . $x . ']', TRUE);
+					$dataDetailPBOK['total']		= round($estVal * $qtyVal, 2);
 					$mata_uang_item					= $this->input->post('mata_uang_item[' . $x . ']', TRUE);
 					$dataDetailPBOK['mata_uang']	= !empty($mata_uang_item) ? $mata_uang_item : $data['mata_uang'];
 
@@ -3092,10 +3096,12 @@ class Surat extends CI_Controller
 		$nml_pajak      = $this->input->post('nml_pajak', TRUE);
 		$pembayar_pajak = $this->input->post('pembayar_pajak', TRUE);
 
+		$nml_raw = ($nml_pajak !== null && $nml_pajak !== '') ? $nml_pajak : $nml;
+		$nml_val = str_replace(',', '.', (string)$nml_raw);
 		$data = [
 			'kategori_pajak' => '',
 			'trf_pajak'     => $trf,
-			'nml_pajak'     => $nml,
+			'nml_pajak'     => is_numeric($nml_val) ? round((float)$nml_val, 2) : 0,
 			'pembayar_pajak' => $pbr_pajak,
 		];
 		$this->md_surat_list->updateSuratPbok($id, $data);
