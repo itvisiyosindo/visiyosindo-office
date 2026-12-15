@@ -186,6 +186,29 @@
 						</a>
 					</li>
 
+					<?php if (function_exists('canAccessPiutangMacet') && canAccessPiutangMacet()) { ?>
+						<?php
+						$ciPm =& get_instance();
+						$pendingPmAcc = 0;
+						if ((isAdmin() || isAccountingUser()) && isset($ciPm->db) && $ciPm->db->table_exists('piutang_macet_bukti')) {
+							$pendingPmAcc = (int) $ciPm->db->from('piutang_macet_bukti')
+								->where('status_acc', 'PENDING')
+								->count_all_results();
+						}
+						?>
+						<li class="<?= $page_name == 'v_piutang_macet' ? 'nav-active' : '' ?>">
+							<a class="nav-link" href="<?= base_url('piutang_macet') ?>">
+								<i class="fas fa-exclamation-triangle text-warning" aria-hidden="true"></i>
+								<span>
+									Tracking Piutang Macet
+									<?php if ($pendingPmAcc > 0): ?>
+										<span class="badge badge-danger ml-1"><?= $pendingPmAcc ?></span>
+									<?php endif; ?>
+								</span>
+							</a>
+						</li>
+					<?php } ?>
+
 					<?php if (in_array((string)sessPenggunaId(), ['33', '23', '69', '744', '54', '107'])) { ?>
 						<li>
 							<a class="nav-link" href="<?= base_url('audit/index.html') ?>">

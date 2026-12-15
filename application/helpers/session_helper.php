@@ -314,6 +314,21 @@ function isLegalOfficer()
 	return $CI->session->userdata('id_divisi') == 8 ? TRUE : FALSE;
 }
 
+function isLegalUser()
+{
+	$CI = get_instance();
+	if (isLegalOfficer()) {
+		return TRUE;
+	}
+	$jabatan = strtolower((string)$CI->session->userdata('jabatan'));
+	return ($jabatan !== '' && strpos($jabatan, 'legal') !== false) ? TRUE : FALSE;
+}
+
+function canAccessPiutangMacet()
+{
+	return (isAdmin() || isAccountingUser() || isCRO() || isTeamMarketing() || isMarketing() || isLegalUser()) ? TRUE : FALSE;
+}
+
 function isEngineerTeam()
 {
 	$CI = get_instance();
