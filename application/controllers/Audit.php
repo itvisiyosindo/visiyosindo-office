@@ -1083,8 +1083,8 @@ class Audit extends CI_Controller
                 if ($selected_gudang !== 'all' && (string)$g->id_gudang !== (string)$selected_gudang) {
                     continue;
                 }
-                $stok_row = $this->md_barang->getStokByBarangIdGudangId($b->id_barang, $g->id_gudang);
-                $qty_sistem = (int)($stok_row->stok ?? $stok_row->qty ?? 0);
+                $stok_res = $this->md_barang->getStokByBarangIdGudangId($b->id_barang, $g->id_gudang);
+                $qty_sistem = !empty($stok_res) ? (int)($stok_res[0]->total_stock ?? 0) : 0;
                 $key = $b->id_barang . '_' . $g->id_gudang;
                 $saved = $saved_map[$key] ?? null;
 
