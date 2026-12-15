@@ -257,15 +257,15 @@ class Pengujian extends CI_Controller
                 ]
             );
 
-            //send notif wa tahap awal: Penguji Berkualifikasi & PPR (fallback ke Yasinta jika kolom verif belum dimigrasi)
+            //send notif wa tahap awal: Penguji Berkualifikasi & PPR (fallback ke Mega Ratu jika kolom verif belum dimigrasi)
             if ($this->md_pengujian->hasVerifikasiAwalFields()) {
                 $this->notifWaVerifikasiAwal($newUparId, 2, $kodeFpp, $namaPelanggan);
             } else {
                 $dataWa = [
-                    'idPenerima1' 	=> 780,
+                    'idPenerima1' 	=> 75,
                     'idPenerima2' 	=> '',
                     'namaSurat' 	  => 'Permintaan Uji Paparan',
-                    'penerima' 	    => '_Yasinta Sekar Avita Hernawan_',
+                    'penerima' 	    => '_Mega Ratu_',
                     'perihal' 	    => $namaPelanggan,
                     'kode' 	        => $kodeFpp
                 ];
@@ -425,8 +425,8 @@ class Pengujian extends CI_Controller
                     // Jika Penguji Berkualifikasi & PPR keduanya sudah verifikasi, lanjutkan notif WA ke tahap berikutnya
                     if ($otherVal === 1) {
                         $verifInfo = $this->getVerifikatorAwalInfo();
-                        $nextId    = ($idPengujian === 1) ? '75' : '780';
-                        $nextName  = ($idPengujian === 1) ? '_Mega Ratu_' : '_Yasinta Sekar Avita Hernawan_';
+                        $nextId    = '75';
+                        $nextName  = '_Mega Ratu_';
                         $dataWa = [
                             'id'           => $id,
                             'idPenerima1'  => $nextId,
@@ -511,7 +511,7 @@ class Pengujian extends CI_Controller
                             'namaSurat' 	  => $surat,
                             'urlNotif' 	    => $urlNotif,
                             'penerima' 	    => '_Dirangga Madali_',
-                            'ttd_sebelum1' 	=> ($idPengujian == 1) ? '' : 'Yasinta Sekar Avita Hernawan',
+                            'ttd_sebelum1' 	=> '',
                             'ttd_sebelum2' 	=> 'Mega Ratu',
                             'ttd_sebelum3' 	=> ''
                         ];
@@ -550,7 +550,7 @@ class Pengujian extends CI_Controller
                             'namaSurat' 	  => $surat,
                             'urlNotif' 	    => $urlNotif,
                             'penerima' 	    => '_Meilina Safitri_',
-                            'ttd_sebelum1' 	=> ($idPengujian == 1) ? '' : 'Yasinta Sekar Avita Hernawan',
+                            'ttd_sebelum1' 	=> '',
                             'ttd_sebelum2' 	=> 'Mega Ratu',
                             'ttd_sebelum3' 	=> 'Dirangga Madali'
                         ];
@@ -586,7 +586,7 @@ class Pengujian extends CI_Controller
                             'idPenerima2' 	=> '',
                             'namaSurat' 	  => $surat,
                             'penerima' 	    => '',
-                            'ttd_sebelum1' 	=> ($idPengujian == 1) ? '' : 'Yasinta Sekar Avita Hernawan',
+                            'ttd_sebelum1' 	=> '',
                             'ttd_sebelum2' 	=> 'Mega Ratu',
                             'ttd_sebelum3' 	=> 'Dirangga Madali',
                             'ttd_sebelum4' 	=> 'Meilina Safitri'
@@ -604,7 +604,7 @@ class Pengujian extends CI_Controller
                       'idPenerima2' 	=> '',
                       'namaSurat' 	  => $surat,
                       'penerima' 	    => '',
-                            'ttd_sebelum1' 	=> ($idPengujian == 1) ? '' : 'Yasinta Sekar Avita Hernawan',
+                            'ttd_sebelum1' 	=> '',
                             'ttd_sebelum2' 	=> 'Mega Ratu',
                             'ttd_sebelum3' 	=> 'Dirangga Madali',
                             'ttd_sebelum4' 	=> 'Meilina Safitri'
