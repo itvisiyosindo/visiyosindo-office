@@ -333,4 +333,136 @@ class Piutang_macet extends CI_Controller
         readfile($fullPath);
         exit;
     }
+
+    /**
+     * Cron harian notifikasi piutang jatuh tempo ke CRO (WA + Inbox Office).
+     * Panggil via CLI: php index.php piutang_macet cron_notif_jatuh_tempo
+     * atau HTTP dengan secret key: /piutang_macet/cron_notif_jatuh_tempo/vysi_medikal_2026
+     */
+    public function cron_notif_jatuh_tempo($secret_key = '')
+    {
+        $myKey = 'vysi_medikal_2026';
+        if (!is_cli() && $secret_key !== $myKey) {
+            show_404();
+            return;
+        }
+
+        $res = $this->_dispatchDueNotifToCro('CRON', 0);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode($res);
+    }
+
+    /**
+     * Trigger manual dari UI untuk mengirim notifikasi jatuh tempo ke CRO (semua atau 1 invoice).
+     */
+    public function ajax_kirim_notif_cro()
+    {
+        $this->_requireAjaxAccess();
+        $idInvoice = (int) $this->input->post('id_invoice', true);
+        $res = $this->_dispatchDueNotifToCro('MANUAL', $idInvoice);
+        if (!$res['ok']) {
+            ajaxReturnDie('error', $res['msg']);
+        }
+        if (function_exists('addLog')) {
+            addLog('Tracking Piutang Macet', 'Kirim notifikasi jatuh tempo ke CRO (' . $res['sent_recipients'] . ' penerima, ' . $res['invoice_count'] . ' invoice)');
+        }
+        ajaxReturnDie('success', $res['msg'], $res);
+    }
+
+    private function _dispatchDueNotifToCro($triggerType = 'CRON', $idInvoice = 0)
+    {
+        $this->load->helper('whatsapp_helper');
+        $this->load->model('md_notifikasi');
+
+        $dueInvoices = $this->md_piutang_macet->getDueInvoicesForNotif($idInvoice);
+        if (empty($dueInvoices)) {
+            return [
+                'ok' => false,
+                'msg' => $idInvoice > 0 ? 'Invoice ini belum jatuh tempo atau sudah lunas.' : 'Tidak ada piutang yang jatuh tempo saat ini.',
+                'sent_recipients' => 0,
+                'invoice_count' => 0,
+            ];
+        }
+
+        $croList = $this->md_piutang_macet->getCroRecipients();
+        if (empty($croList)) {
+            return [
+                'ok' => false,
+                'msg' => 'Penerima CRO aktif tidak ditemukan di database pengguna.',
+                'sent_recipients' => 0,
+                'invoice_count' => count($dueInvoices),
+            ];
+        }
+
+        $today = date('Y-m-d');
+        $officeUrl = rtrim(base_url('piutang_macet'), '/');
+        $sentRecipients = 0;
+        $loggedRows = 0;
+
+        foreach ($croList as $cro) {
+            $rid = (int) $cro->pengguna_id;
+            $itemsForCro = [];
+            foreach ($dueInvoices as $inv) {
+                if ($triggerType === 'CRON' && $this->md_piutang_macet->wasNotifiedToday($inv->id_invoice, $rid, $today)) {
+                    continue;
+                }
+                $itemsForCro[] = $inv;
+            }
+            if (empty($itemsForCro)) {
+                continue;
+            }
+
+            $pesan = Md_piutang_macet::buildCroNotifMessage($cro->nama, $itemsForCro, $officeUrl);
+            $inboxTitle = 'Piutang Jatuh Tempo: ' . count($itemsForCro) . ' invoice perlu follow-up CRO';
+            $phone = trim((string) ($cro->no_hp ?? ''));
+
+            if ($phone !== '' && function_exists('sendWa')) {
+                sendWa([
+                    'devId'        => function_exists('hostWa') ? hostWa('2') : '',
+                    'penerima'     => $phone,
+                    'idPenerima'   => $rid,
+                    'namaPenerima' => $cro->nama,
+                    'pesan'        => $pesan,
+                    'inbox_title'  => $inboxTitle,
+                    'inbox_link'   => 'piutang_macet',
+                ]);
+            } elseif (method_exists($this->md_notifikasi, 'pushInboxNotif')) {
+                $this->md_notifikasi->pushInboxNotif($rid, $inboxTitle, 'piutang_macet');
+            }
+
+            $sentRecipients++;
+            foreach ($itemsForCro as $inv) {
+                $this->md_piutang_macet->logNotif([
+                    'id_invoice'      => (int) $inv->id_invoice,
+                    'recipient_id'    => $rid,
+                    'recipient_name'  => (string) $cro->nama,
+                    'recipient_phone' => $phone !== '' ? $phone : null,
+                    'notif_date'      => $today,
+                    'trigger_type'    => $triggerType === 'MANUAL' ? 'MANUAL' : 'CRON',
+                    'overdue_days'    => (int) ($inv->overdue_days ?? 0),
+                    'status_kirim'    => $phone !== '' ? 'WA_AND_INBOX' : 'INBOX_ONLY',
+                    'created_at'      => date('Y-m-d H:i:s'),
+                ]);
+                $loggedRows++;
+            }
+        }
+
+        if ($sentRecipients === 0) {
+            return [
+                'ok' => true,
+                'msg' => 'Semua piutang jatuh tempo sudah dinotifikasikan ke CRO hari ini.',
+                'sent_recipients' => 0,
+                'invoice_count' => count($dueInvoices),
+                'logged_rows' => 0,
+            ];
+        }
+
+        return [
+            'ok' => true,
+            'msg' => 'Notifikasi piutang jatuh tempo (' . count($dueInvoices) . ' invoice) berhasil dikirim ke ' . $sentRecipients . ' CRO (WA & Inbox Office).',
+            'sent_recipients' => $sentRecipients,
+            'invoice_count' => count($dueInvoices),
+            'logged_rows' => $loggedRows,
+        ];
+    }
 }

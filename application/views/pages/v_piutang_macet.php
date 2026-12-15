@@ -73,13 +73,16 @@
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="col-md-4 mb-2">
+                <div class="col-md-3 mb-2">
                     <label class="mb-1 font-weight-bold" style="font-size:12px;">Cari Invoice / Customer / Marketing</label>
                     <input type="text" id="fltSearch" class="form-control form-control-sm" placeholder="Ketik no. invoice, nama customer, marketing...">
                 </div>
-                <div class="col-md-2 mb-2">
-                    <button type="button" id="btnReload" class="btn btn-primary btn-sm btn-block">
+                <div class="col-md-3 mb-2 d-flex" style="gap:6px;">
+                    <button type="button" id="btnReload" class="btn btn-primary btn-sm flex-fill">
                         <i class="fas fa-sync-alt"></i> Tampilkan
+                    </button>
+                    <button type="button" id="btnNotifCroAll" class="btn btn-warning btn-sm flex-fill" title="Kirim notifikasi WA & Inbox Office ke CRO untuk semua piutang jatuh tempo">
+                        <i class="fas fa-bell"></i> Notif CRO
                     </button>
                 </div>
             </div>
@@ -323,6 +326,10 @@ document.addEventListener('DOMContentLoaded', function() {
                         '</div>';
                 }
 
+                var notifBtn = (parseInt(r.overdue_days || 0, 10) >= 0)
+                    ? ' <button type="button" class="btn btn-sm btn-outline-warning btn-notif-cro-row" data-id="' + r.id_invoice + '" data-inv="' + esc(r.no_invoice) + '" title="Kirim notif jatuh tempo ke CRO"><i class="fas fa-bell"></i></button>'
+                    : '';
+
                 html += '<tr>' +
                     '<td class="text-center">' + (idx + 1) + '</td>' +
                     '<td><strong>' + esc(r.no_invoice) + '</strong><div class="text-muted" style="font-size:11px;">Tgl: ' + fmtDate(r.tgl_invoice) + (r.no_po ? ' &bull; PO: ' + esc(r.no_po) : '') + '</div></td>' +
@@ -331,7 +338,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     '<td class="text-right font-weight-bold text-danger">' + fmtRp(r.sisa_piutang_idr) + '</td>' +
                     '<td>' + buktiCell + '</td>' +
                     '<td>' + ketCell + '</td>' +
-                    '<td class="text-center"><button type="button" class="btn btn-sm btn-outline-primary btn-open-detail" data-id="' + r.id_invoice + '"><i class="fas fa-folder-open"></i> Kelola</button></td>' +
+                    '<td class="text-center text-nowrap"><button type="button" class="btn btn-sm btn-outline-primary btn-open-detail" data-id="' + r.id_invoice + '"><i class="fas fa-folder-open"></i> Kelola</button>' + notifBtn + '</td>' +
                     '</tr>';
             });
             $('#tbodyPiutang').html(html);
@@ -425,6 +432,39 @@ document.addEventListener('DOMContentLoaded', function() {
     $('#btnReload').on('click', loadList);
     $('#fltMode, #fltCustomer').on('change', loadList);
     $('#fltSearch').on('keyup', function(e) { if (e.key === 'Enter') loadList(); });
+
+    function kirimNotifCro(idInvoice, label) {
+        Swal.fire({
+            title: 'Kirim Notifikasi ke CRO?',
+            text: label,
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonText: 'Ya, Kirim Notif',
+            confirmButtonColor: '#f59e0b',
+            cancelButtonText: 'Batal'
+        }).then(function(r) {
+            if (!r.isConfirmed && !r.value) return;
+            $.post(BASE + '/ajax_kirim_notif_cro', { id_invoice: idInvoice || 0 }, function(res) {
+                if (res && res.status === 'success') {
+                    Swal.fire('Terkirim', res.msg, 'success');
+                } else {
+                    Swal.fire('Gagal', res ? res.msg : 'Gagal mengirim notifikasi ke CRO', 'error');
+                }
+            }, 'json').fail(function() {
+                Swal.fire('Error', 'Terjadi kesalahan jaringan saat mengirim notifikasi.', 'error');
+            });
+        });
+    }
+
+    $('#btnNotifCroAll').on('click', function() {
+        kirimNotifCro(0, 'Notifikasi WA & Inbox Office akan dikirim ke seluruh CRO untuk semua piutang yang sudah/sedang jatuh tempo.');
+    });
+
+    $(document).on('click', '.btn-notif-cro-row', function() {
+        var id = $(this).data('id');
+        var inv = $(this).data('inv');
+        kirimNotifCro(id, 'Kirim notifikasi jatuh tempo invoice ' + inv + ' ke CRO (WA & Inbox Office)?');
+    });
 
     $(document).on('click', '.btn-open-detail', function() {
         loadDetail($(this).data('id'), true);

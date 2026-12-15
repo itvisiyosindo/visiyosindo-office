@@ -108,6 +108,24 @@ class Md_piutang_macet extends CI_Model
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;");
         }
 
+        if (!$this->_tableExists('piutang_macet_notif_log')) {
+            $this->_runDdl("CREATE TABLE IF NOT EXISTS `piutang_macet_notif_log` (
+                `id` INT(11) UNSIGNED NOT NULL AUTO_INCREMENT,
+                `id_invoice` INT(11) NOT NULL,
+                `recipient_id` INT(11) NOT NULL,
+                `recipient_name` VARCHAR(150) NOT NULL,
+                `recipient_phone` VARCHAR(40) NULL DEFAULT NULL,
+                `notif_date` DATE NOT NULL,
+                `trigger_type` ENUM('CRON','MANUAL') NOT NULL DEFAULT 'CRON',
+                `overdue_days` INT(11) NOT NULL DEFAULT 0,
+                `status_kirim` VARCHAR(20) NOT NULL DEFAULT 'SENT',
+                `created_at` DATETIME NOT NULL,
+                PRIMARY KEY (`id`),
+                KEY `idx_pmn_lookup` (`id_invoice`, `recipient_id`, `notif_date`),
+                KEY `idx_pmn_date` (`notif_date`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;");
+        }
+
         $this->db->db_debug = $origDebug;
         self::$tablesChecked = true;
         return true;
@@ -206,6 +224,44 @@ class Md_piutang_macet extends CI_Model
     {
         $role = strtoupper(trim((string) $uploaderRole));
         return in_array($role, ['ACCOUNTING', 'ADMIN'], true) ? 'APPROVED' : 'PENDING';
+    }
+
+    /**
+     * Susun pesan WA + Inbox Office notifikasi piutang jatuh tempo untuk CRO.
+     */
+    public static function buildCroNotifMessage($recipientName, array $items, $officeUrl = 'https://office.visiyosindo.id/piutang_macet')
+    {
+        $count = count($items);
+        $totalNominal = 0.0;
+        foreach ($items as $it) {
+            $totalNominal += (float) ($it->sisa_piutang_idr ?? 0);
+        }
+
+        $lines = [
+            '*NOTIFIKASI PIUTANG JATUH TEMPO*',
+            '',
+            'Dear *' . trim((string) $recipientName) . '* (CRO),',
+            'Terdapat *' . $count . ' invoice* piutang yang sudah/sedang jatuh tempo (Total: *Rp ' . number_format($totalNominal, 0, ',', '.') . '*):',
+            '',
+        ];
+
+        $maxShow = 15;
+        foreach (array_slice($items, 0, $maxShow) as $idx => $it) {
+            $days = (int) ($it->overdue_days ?? 0);
+            $status = ($days <= 0) ? 'Jatuh Tempo Hari Ini' : ('Terlambat ' . $days . ' hari');
+            $jt = !empty($it->jadwal_bayar) ? date('d-m-Y', strtotime($it->jadwal_bayar)) : '-';
+            $lines[] = ($idx + 1) . '. *' . ($it->nama_customer ?: '-') . '* (' . ($it->no_invoice ?: '-') . ')';
+            $lines[] = '   Jadwal: ' . $jt . ' | ' . $status . ' | Sisa: Rp ' . number_format((float) ($it->sisa_piutang_idr ?? 0), 0, ',', '.');
+        }
+        if ($count > $maxShow) {
+            $lines[] = '... dan ' . ($count - $maxShow) . ' invoice lainnya.';
+        }
+
+        $lines[] = '';
+        $lines[] = 'Mohon follow-up dan update pernyataan customer di:';
+        $lines[] = $officeUrl;
+
+        return implode("\n", $lines);
     }
 
     /* =========================================================================
@@ -511,6 +567,55 @@ class Md_piutang_macet extends CI_Model
             ->where('c.status', 1)
             ->order_by('c.nama_customer', 'ASC')
             ->get()->result();
+    }
+
+    /**
+     * Ambil daftar penerima aktif dengan peran CRO.
+     */
+    public function getCroRecipients()
+    {
+        return $this->db->select('pengguna_id, nama, jabatan, no_hp')
+            ->from('pengguna')
+            ->where('status', 1)
+            ->where("(id_divisi = 9 OR LOWER(COALESCE(jabatan,'')) LIKE '%customer relation%' OR LOWER(COALESCE(jabatan,'')) REGEXP '(^|[^a-z])cro([^a-z]|$)')", null, false)
+            ->order_by('pengguna_id', 'ASC')
+            ->get()->result();
+    }
+
+    /**
+     * Ambil daftar piutang belum lunas yang sudah/sedang jatuh tempo (overdue_days >= 0).
+     */
+    public function getDueInvoicesForNotif($idInvoice = 0)
+    {
+        $all = $this->getPiutangList(['mode' => 'semua_piutang']);
+        $due = [];
+        foreach ($all['rows'] as $r) {
+            if ((int) $idInvoice > 0 && (int) $r->id_invoice !== (int) $idInvoice) {
+                continue;
+            }
+            if ((int) $r->overdue_days >= 0) {
+                $due[] = $r;
+            }
+        }
+        return $due;
+    }
+
+    public function wasNotifiedToday($idInvoice, $recipientId, $date = null)
+    {
+        $notifDate = $date ?: date('Y-m-d');
+        $cnt = $this->db->from('piutang_macet_notif_log')
+            ->where('id_invoice', (int) $idInvoice)
+            ->where('recipient_id', (int) $recipientId)
+            ->where('notif_date', $notifDate)
+            ->where('trigger_type', 'CRON')
+            ->count_all_results();
+        return $cnt > 0;
+    }
+
+    public function logNotif(array $data)
+    {
+        $this->db->insert('piutang_macet_notif_log', $data);
+        return (int) $this->db->insert_id();
     }
 
     private function _emptySummary()

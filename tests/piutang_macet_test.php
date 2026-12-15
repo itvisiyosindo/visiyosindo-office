@@ -40,4 +40,14 @@ assertEq(Md_piutang_macet::initialApprovalStatus('MARKETING'), 'PENDING', 'marke
 assertEq(Md_piutang_macet::initialApprovalStatus('CRO'), 'PENDING', 'cro needs ACC');
 assertEq(Md_piutang_macet::initialApprovalStatus('LEGAL'), 'PENDING', 'legal needs ACC');
 
+// 4. buildCroNotifMessage
+$msg = Md_piutang_macet::buildCroNotifMessage('Syarifah', [
+    (object) ['nama_customer' => 'RS Medika', 'no_invoice' => 'INV/001', 'jadwal_bayar' => '2026-12-15', 'overdue_days' => 0, 'sisa_piutang_idr' => 5000000],
+    (object) ['nama_customer' => 'Klinik Sehat', 'no_invoice' => 'INV/002', 'jadwal_bayar' => '2026-12-01', 'overdue_days' => 14, 'sisa_piutang_idr' => 2500000],
+], 'https://office.visiyosindo.id/piutang_macet');
+assertEq(strpos($msg, '2 invoice') !== false, true, 'notif count');
+assertEq(strpos($msg, 'Rp 7.500.000') !== false, true, 'notif total nominal');
+assertEq(strpos($msg, 'Jatuh Tempo Hari Ini') !== false, true, 'notif due today label');
+assertEq(strpos($msg, 'Terlambat 14 hari') !== false, true, 'notif overdue label');
+
 echo "ALL TESTS PASSED\n";
