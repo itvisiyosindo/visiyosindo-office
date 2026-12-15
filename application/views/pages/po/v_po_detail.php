@@ -981,7 +981,7 @@
                             <?php endif; ?>
                         </div>
                     </div>
-                <?php elseif ($can_cro && !$is_gm_locked && !$isPoRejected): ?>
+                <?php elseif ((!empty($can_switch_visilab) || $can_cro) && !$is_gm_locked && !$isPoRejected): ?>
                     <div class="p-3 border-top" style="background: #f5f3ff; border-top: 2px dashed #c4b5fd !important;">
                         <div class="d-flex flex-wrap justify-content-between align-items-center" style="gap: 10px;">
                             <div>

@@ -779,19 +779,23 @@ class Po_system extends CI_Controller
 
         $user = $this->md_pengguna->getById(sessPenggunaId());
         $nama_pembuat = is_array($user) ? $user[0]->nama : ($user->nama ?? 'Marketing');
+        $jabatan_pembuat = is_array($user) ? ($user[0]->jabatan ?? '') : ($user->jabatan ?? '');
 
-        // Deteksi apakah PO produk/layanan Visilab (checkbox eksplisit atau kata kunci item/keterangan)
+        // Deteksi apakah PO produk/layanan Visilab (checkbox eksplisit, pengaju Visilab, atau kata kunci item/keterangan)
         $is_visilab = $this->input->post('is_visilab') ? 1 : 0;
         if (!$is_visilab) {
-            if (Md_po_system::isItemNameVisilab($keterangan . ' ' . $no_po . ' ' . $nama_customer)) {
+            $poHintObj = (object)[
+                'is_visilab'      => 0,
+                'is_proses_visilab' => 0,
+                'id_sales'        => !empty($id_sales) ? (int)$id_sales : (int)sessPenggunaId(),
+                'nama_sales'      => $nama_sales,
+                'jabatan_pembuat' => $jabatan_pembuat,
+                'keterangan'      => $keterangan,
+                'no_po'           => $no_po,
+                'nama_customer'   => $nama_customer,
+            ];
+            if (Md_po_system::hasPoVisilabHint($poHintObj, $items_data)) {
                 $is_visilab = 1;
-            } else {
-                foreach ($items_data as $itChk) {
-                    if (Md_po_system::isItemNameVisilab($itChk['nama_barang'] ?? '', $itChk['tipe_barang'] ?? '')) {
-                        $is_visilab = 1;
-                        break;
-                    }
-                }
             }
         }
         if ($po_existing && !empty($po_existing->is_proses_visilab)) {
@@ -1047,15 +1051,7 @@ class Po_system extends CI_Controller
 
         // Otorisasi Tahapan Approval (Reguler vs Alur Proses PO Visilab)
         $is_proses_visilab  = !empty($po->is_proses_visilab);
-        $has_visilab_hint   = !empty($po->is_visilab);
-        if (!$has_visilab_hint && !empty($page_data['items'])) {
-            foreach ($page_data['items'] as $itVis) {
-                if (Md_po_system::isItemNameVisilab($itVis->nama_barang ?? '', $itVis->tipe_barang ?? '')) {
-                    $has_visilab_hint = true;
-                    break;
-                }
-            }
-        }
+        $has_visilab_hint   = Md_po_system::hasPoVisilabHint($po, $page_data['items']);
 
         $can_gudang = $ctx['can_gudang'];
         $visilab_ops = [];
@@ -1083,6 +1079,7 @@ class Po_system extends CI_Controller
         $page_data['can_admin_visilab']          = $ctx['can_admin_visilab'];
         $page_data['can_mgr_visilab']            = $ctx['can_mgr_visilab'];
         $page_data['can_senior_finance']         = $ctx['can_senior_finance'];
+        $page_data['can_switch_visilab']         = $ctx['can_cro'] || (($po->cro_status ?? '') === 'sesuai' && ($po->acc_status ?? '') !== 'sesuai' && ($ctx['can_acc'] || $ctx['can_admin_visilab']));
         $page_data['can_stage2']                 = $is_proses_visilab ? $ctx['can_admin_visilab'] : $ctx['can_acc'];
         $page_data['can_stage4']                 = $is_proses_visilab ? $ctx['can_mgr_visilab'] : $ctx['can_gm'];
         $page_data['can_terbit_pi']              = $is_proses_visilab ? ($ctx['can_admin_visilab'] || $ctx['can_cro']) : ($ctx['can_acc'] || $ctx['can_cro']);
@@ -1143,8 +1140,9 @@ class Po_system extends CI_Controller
         }
 
         $ctx = $this->_getCurrentUserContext();
-        if (!$ctx['can_cro']) {
-            $this->session->set_flashdata('error', 'Hanya CRO atau Administrator yang berhak menentukan & mengirim pemberitahuan proses PO Visilab!');
+        $can_reroute_stage2 = (($po->cro_status ?? '') === 'sesuai' && ($po->acc_status ?? '') !== 'sesuai' && ($ctx['can_acc'] || $ctx['can_admin_visilab']));
+        if (!$ctx['can_cro'] && !$can_reroute_stage2) {
+            $this->session->set_flashdata('error', 'Hanya CRO, Admin Visilab/Accounting (saat menunggu tahap 2), atau Administrator yang berhak mengalihkan jalur proses PO Visilab!');
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }
@@ -3007,14 +3005,39 @@ class Po_system extends CI_Controller
             } elseif ($po->cro_status === 'hold_indent' || $po->status_proses === 'HOLD / INDENT') {
                 $status_proses_baru = 'BELUM DI PROSES';
                 $nowUnlock = date('Y-m-d H:i:s');
-                $this->md_po_system->updatePo($id_po, [
+                $unlockData = [
                     'cro_cek_stok'  => 'STOK READY WAREHOUSE',
                     'cro_status'    => 'sesuai',
                     'cro_date'      => $nowUnlock,
                     'status'        => 'sesuai',
                     'status_proses' => 'BELUM DI PROSES',
                     'updated_at'    => $nowUnlock
-                ]);
+                ];
+                $poItemsUnlock = $this->md_po_system->getItemsByPoId($id_po);
+                if (empty($po->is_proses_visilab) && Md_po_system::hasPoVisilabHint($po, $poItemsUnlock)) {
+                    $unlockData['is_visilab']          = 1;
+                    $unlockData['is_proses_visilab']   = 1;
+                    $unlockData['visilab_notified_at'] = $nowUnlock;
+                    $unlockData['visilab_notified_by'] = sessPenggunaId();
+                    if (empty($po->visilab_jenis)) {
+                        $unlockData['visilab_jenis'] = Md_po_system::detectVisilabJenis($poItemsUnlock, $po->keterangan ?? '');
+                    }
+                }
+                $this->md_po_system->updatePo($id_po, $unlockData);
+                if (!empty($unlockData['is_proses_visilab'])) {
+                    $visIds = array_map(function ($vu) { return (int)$vu->pengguna_id; }, $this->md_po_system->getAdminVisilabUsers());
+                    if (!empty($visIds)) {
+                        $noPoLbl = $po->no_po ?: $po->kode_masuk;
+                        $custLbl = !empty($po->nama_customer) ? $po->nama_customer : ($po->master_nama_customer ?? '-');
+                        $this->md_po_system->sendInAppNotif(
+                            $visIds,
+                            $id_po,
+                            $id_encrypted,
+                            "[PROSES PO VISILAB] Barang inden PO {$noPoLbl} ({$custLbl}) sudah READY dan otomatis diteruskan ke Admin Visilab.",
+                            sessPenggunaId()
+                        );
+                    }
+                }
             }
         } elseif ($po->status_proses === 'SUDAH DI PROSES') {
             $status_proses_baru = 'PROSES SEBAGIAN';

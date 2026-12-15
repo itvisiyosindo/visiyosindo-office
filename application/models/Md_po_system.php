@@ -179,7 +179,39 @@ class Md_po_system extends CI_Model
         if ($text === '') {
             return false;
         }
-        return (bool)preg_match('/\b(visilab|kalibrasi|ukes|uji\s*kesesuaian|upar|uji\s*paparan|tld|dosimetri|paparan\s*radiasi|kalibrator|film\s*badge|soca)\b/i', $text);
+        return (bool)preg_match('/\b(visilab|kalibrasi|ukes|uji\s*kesesuaian|upar|uji\s*paparan|uji\s*kebocoran|uji\s*fungsi|pengujian|tld|dosimetri|dosimeter|osld|paparan\s*radiasi|kalibrator|film\s*badge|soca|surveymeter|survey\s*meter|bapeten|perizinan\s*radiasi|ppr)\b/i', $text);
+    }
+
+    /**
+     * Deteksi apakah PO terindikasi milik unit Visilab (flag, pengaju Visilab, keterangan, atau rincian item)
+     */
+    public static function hasPoVisilabHint($po, $items = [])
+    {
+        if (!$po) {
+            return false;
+        }
+        if (!empty($po->is_proses_visilab) || !empty($po->is_visilab)) {
+            return true;
+        }
+        if (
+            (int)($po->id_sales ?? 0) === 754 ||
+            stripos((string)($po->nama_sales ?? ''), 'visilab') !== false ||
+            stripos((string)($po->jabatan_pembuat ?? ''), 'visilab') !== false
+        ) {
+            return true;
+        }
+        if (self::isItemNameVisilab(trim((string)($po->keterangan ?? '') . ' ' . (string)($po->no_po ?? '') . ' ' . (string)($po->nama_customer ?? '')))) {
+            return true;
+        }
+        foreach ((array)$items as $it) {
+            $nama = is_object($it) ? ($it->nama_barang ?? '') : ($it['nama_barang'] ?? '');
+            $tipe = is_object($it) ? ($it->tipe_barang ?? '') : ($it['tipe_barang'] ?? '');
+            $cat  = is_object($it) ? ($it->catatan ?? '') : ($it['catatan'] ?? '');
+            if (self::isItemNameVisilab($nama, trim((string)$tipe . ' ' . (string)$cat))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /**

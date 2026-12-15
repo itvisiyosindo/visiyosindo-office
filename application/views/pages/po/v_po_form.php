@@ -1952,20 +1952,33 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    // Auto-deteksi produk Visilab (Kalibrasi, UKES, UPAR, TLD, dll.) dari nama barang
+    // Auto-deteksi produk/pengaju Visilab (Kalibrasi, UKES, UPAR, TLD, Pengujian, dll.)
     var chkVisilab = document.getElementById('chkIsVisilab');
     var visilabTouched = false;
     if (chkVisilab) {
         chkVisilab.addEventListener('change', function () { visilabTouched = true; });
+        var visilabItemRe = /\b(visilab|kalibrasi|ukes|uji\s*kesesuaian|upar|uji\s*paparan|uji\s*kebocoran|uji\s*fungsi|pengujian|tld|dosimetri|dosimeter|osld|paparan\s*radiasi|kalibrator|film\s*badge|soca|surveymeter|survey\s*meter|bapeten|perizinan\s*radiasi|ppr)\b/i;
         var itemsBodyEl = document.getElementById('itemsBody');
         if (itemsBodyEl) {
             itemsBodyEl.addEventListener('input', function (e) {
                 if (!visilabTouched && e.target && e.target.classList.contains('item-nama')) {
-                    if (/\b(visilab|kalibrasi|ukes|uji\s+kesesuaian|upar|uji\s+paparan|tld|dosimetri)\b/i.test(e.target.value || '')) {
+                    if (visilabItemRe.test(e.target.value || '')) {
                         chkVisilab.checked = true;
                     }
                 }
             });
+        }
+        var selSalesEl = document.getElementById('id_sales');
+        if (selSalesEl) {
+            var checkSalesVisilab = function () {
+                if (visilabTouched) return;
+                var opt = selSalesEl.options[selSalesEl.selectedIndex];
+                if (selSalesEl.value === '754' || (opt && /visilab/i.test(opt.text || ''))) {
+                    chkVisilab.checked = true;
+                }
+            };
+            selSalesEl.addEventListener('change', checkSalesVisilab);
+            if (window.jQuery) { window.jQuery(selSalesEl).on('select2:select', checkSalesVisilab); }
         }
     }
 
