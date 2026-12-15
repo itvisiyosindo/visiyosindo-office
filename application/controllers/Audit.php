@@ -1050,6 +1050,165 @@ class Audit extends CI_Controller
     }
 
     /**
+     * Audit Stock & Gudang Warehouse (Uji Petik Fisik vs Sistem Office/Accurate)
+     */
+    public function warehouse()
+    {
+        grantAccessFor('all');
+        $user_id = (string)sessPenggunaId();
+        if (empty($user_id)) {
+            redirect(base_url('auth'));
+            return;
+        }
+
+        $this->_ensureAuditWarehouseTable();
+        $this->load->model(['md_barang', 'md_gudang']);
+
+        $year = (int)($this->input->get('tahun') ?: 2026);
+        $selected_gudang = $this->input->get('gudang') ?: 'all';
+
+        $gudang_list = $this->md_gudang->getByWhere(['g.status' => 1]);
+        $barang_list = $this->md_barang->getAllDefault();
+
+        // Ambil record audit warehouse yang sudah tersimpan
+        $saved_rows = $this->db->get_where('audit_warehouse_records', ['year' => $year])->result_array();
+        $saved_map = [];
+        foreach ($saved_rows as $sr) {
+            $saved_map[$sr['id_barang'] . '_' . $sr['id_gudang']] = $sr;
+        }
+
+        $items = [];
+        foreach ($barang_list as $b) {
+            foreach ($gudang_list as $g) {
+                if ($selected_gudang !== 'all' && (string)$g->id_gudang !== (string)$selected_gudang) {
+                    continue;
+                }
+                $stok_row = $this->md_barang->getStokByBarangIdGudangId($b->id_barang, $g->id_gudang);
+                $qty_sistem = (int)($stok_row->stok ?? $stok_row->qty ?? 0);
+                $key = $b->id_barang . '_' . $g->id_gudang;
+                $saved = $saved_map[$key] ?? null;
+
+                // Tampilkan barang yang punya stok di gudang tsb atau sudah pernah diaudit
+                if ($qty_sistem <= 0 && !$saved) {
+                    continue;
+                }
+
+                $items[] = [
+                    'id_barang'       => (int)$b->id_barang,
+                    'nama_barang'     => $b->nama_barang ?? ($b->nama ?? '-'),
+                    'kode_barang'     => $b->kode_barang ?? '',
+                    'id_gudang'       => (int)$g->id_gudang,
+                    'nama_gudang'     => $g->nama_gudang ?? ($g->nama ?? '-'),
+                    'qty_sistem'      => $qty_sistem,
+                    'qty_kartu_stok'  => $saved ? $saved['qty_kartu_stok'] : '',
+                    'qty_fisik'       => $saved ? $saved['qty_fisik'] : '',
+                    'selisih'         => $saved ? (int)$saved['selisih'] : 0,
+                    'status_audit'    => $saved ? $saved['status_audit'] : 'Belum Diaudit',
+                    'catatan_audit'   => $saved ? $saved['catatan_audit'] : '',
+                    'audited_by_name' => $saved ? $saved['audited_by_name'] : '',
+                    'updated_at'      => $saved ? $saved['updated_at'] : '',
+                ];
+            }
+        }
+
+        $page_data['switch']          = 'kepegawaian';
+        $page_data['page_name']       = 'audit/v_audit_warehouse';
+        $page_data['page_title']      = 'Audit Stock & Gudang Warehouse ' . $year;
+        $page_data['page_desc']       = 'Uji Petik Fisik vs Sistem Office / Kartu Stok (Target Akurasi >= 98%)';
+        $page_data['selected_year']   = $year;
+        $page_data['selected_gudang'] = $selected_gudang;
+        $page_data['gudang_list']     = $gudang_list;
+        $page_data['items']           = $items;
+
+        $this->load->view('index', $page_data);
+    }
+
+    public function save_warehouse_item()
+    {
+        grantAccessFor('all');
+        $user_id = (int)sessPenggunaId();
+        if (!$user_id) {
+            echo json_encode(['status' => 'error', 'message' => 'Sesi habis, silakan login ulang.']);
+            return;
+        }
+
+        $this->_ensureAuditWarehouseTable();
+
+        $year           = (int)($this->input->post('year') ?: 2026);
+        $id_barang      = (int)$this->input->post('id_barang');
+        $id_gudang      = (int)$this->input->post('id_gudang');
+        $nama_barang    = (string)$this->input->post('nama_barang', TRUE);
+        $nama_gudang    = (string)$this->input->post('nama_gudang', TRUE);
+        $qty_sistem     = (int)$this->input->post('qty_sistem');
+        $qty_kartu_stok = $this->input->post('qty_kartu_stok') !== '' ? (int)$this->input->post('qty_kartu_stok') : null;
+        $qty_fisik      = $this->input->post('qty_fisik') !== '' ? (int)$this->input->post('qty_fisik') : null;
+        $selisih        = ($qty_fisik !== null) ? ($qty_fisik - $qty_sistem) : 0;
+        $status_audit   = (string)$this->input->post('status_audit', TRUE);
+        $catatan_audit  = (string)$this->input->post('catatan_audit', TRUE);
+        $auditor_name   = (string)(sessNama() ?: 'Auditor');
+
+        if (!$id_barang || !$id_gudang) {
+            echo json_encode(['status' => 'error', 'message' => 'Parameter barang/gudang tidak valid.']);
+            return;
+        }
+
+        $exists = $this->db->get_where('audit_warehouse_records', [
+            'year'      => $year,
+            'id_barang' => $id_barang,
+            'id_gudang' => $id_gudang,
+        ])->row();
+
+        $payload = [
+            'nama_barang'     => $nama_barang,
+            'nama_gudang'     => $nama_gudang,
+            'qty_sistem'      => $qty_sistem,
+            'qty_kartu_stok'  => $qty_kartu_stok,
+            'qty_fisik'       => $qty_fisik,
+            'selisih'         => $selisih,
+            'status_audit'    => $status_audit ?: 'Belum Diaudit',
+            'catatan_audit'   => $catatan_audit,
+            'audited_by'      => $user_id,
+            'audited_by_name' => $auditor_name,
+            'updated_at'      => date('Y-m-d H:i:s'),
+        ];
+
+        if ($exists) {
+            $this->db->where('id', $exists->id)->update('audit_warehouse_records', $payload);
+        } else {
+            $payload['year']      = $year;
+            $payload['id_barang'] = $id_barang;
+            $payload['id_gudang'] = $id_gudang;
+            $this->db->insert('audit_warehouse_records', $payload);
+        }
+
+        echo json_encode(['status' => 'success', 'selisih' => $selisih, 'audited_by_name' => $auditor_name]);
+    }
+
+    private function _ensureAuditWarehouseTable()
+    {
+        $this->db->query("
+            CREATE TABLE IF NOT EXISTS `audit_warehouse_records` (
+                `id` INT AUTO_INCREMENT PRIMARY KEY,
+                `year` INT NOT NULL DEFAULT 2026,
+                `id_barang` INT NOT NULL,
+                `nama_barang` VARCHAR(255) NULL,
+                `id_gudang` INT NOT NULL,
+                `nama_gudang` VARCHAR(150) NULL,
+                `qty_sistem` INT NOT NULL DEFAULT 0,
+                `qty_kartu_stok` INT NULL,
+                `qty_fisik` INT NULL,
+                `selisih` INT NOT NULL DEFAULT 0,
+                `status_audit` VARCHAR(60) NOT NULL DEFAULT 'Belum Diaudit',
+                `catatan_audit` TEXT NULL,
+                `audited_by` INT NULL,
+                `audited_by_name` VARCHAR(150) NULL,
+                `updated_at` DATETIME NULL,
+                UNIQUE KEY `uniq_wh_audit` (`year`, `id_barang`, `id_gudang`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+    }
+
+    /**
      * Generate Nomor Surat Lembar Hasil Audit (LHA) Unik & Standar ISO per Karyawan
      */
     private function generateNoSuratAudit($selectedPegawai, $pegawaiList = [], $year = 2026)

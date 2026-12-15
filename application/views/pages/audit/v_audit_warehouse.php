@@ -1,0 +1,236 @@
+<header class="page-header">
+	<h2><i class="fas fa-boxes text-primary"></i>&nbsp;<?= $page_title ?></h2>
+	<div class="right-wrapper text-left">
+		<ol class="breadcrumbs">
+			<li><a href="<?= base_url('dashboard') ?>"><i class="fas fa-home"></i></a></li>
+			<li><span>Audit Internal</span></li>
+			<li><span>Audit Warehouse</span></li>
+		</ol>
+	</div>
+</header>
+
+<div class="row">
+	<div class="col-md-12">
+		<!-- Filter & KPI Summary -->
+		<div class="card shadow-sm mb-3" style="border-radius: 10px;">
+			<div class="card-body py-3">
+				<form method="GET" action="<?= base_url('audit/warehouse') ?>" class="row align-items-end">
+					<div class="col-md-3 mb-2 mb-md-0">
+						<label class="small font-weight-bold text-muted mb-1">Tahun Audit</label>
+						<select name="tahun" class="form-control form-control-sm">
+							<option value="2026" <?= $selected_year == 2026 ? 'selected' : '' ?>>2026</option>
+							<option value="2027" <?= $selected_year == 2027 ? 'selected' : '' ?>>2027</option>
+						</select>
+					</div>
+					<div class="col-md-4 mb-2 mb-md-0">
+						<label class="small font-weight-bold text-muted mb-1">Filter Gudang</label>
+						<select name="gudang" class="form-control form-control-sm">
+							<option value="all">-- Semua Gudang Aktif --</option>
+							<?php foreach ($gudang_list as $g): ?>
+								<option value="<?= $g->id_gudang ?>" <?= (string)$selected_gudang === (string)$g->id_gudang ? 'selected' : '' ?>>
+									<?= htmlspecialchars($g->nama_gudang ?? ($g->nama ?? 'Gudang #' . $g->id_gudang)) ?>
+								</option>
+							<?php endforeach; ?>
+						</select>
+					</div>
+					<div class="col-md-3 mb-2 mb-md-0">
+						<label class="small font-weight-bold text-muted mb-1">Cari Barang</label>
+						<input type="text" id="searchWarehouseItem" class="form-control form-control-sm" placeholder="Ketik nama / kode barang...">
+					</div>
+					<div class="col-md-2">
+						<button type="submit" class="btn btn-primary btn-sm btn-block font-weight-bold">
+							<i class="fas fa-filter mr-1"></i> Tampilkan
+						</button>
+					</div>
+				</form>
+			</div>
+		</div>
+
+		<?php
+			$total_items = count($items);
+			$audited_count = 0;
+			$sesuai_count = 0;
+			$temuan_count = 0;
+			foreach ($items as $it) {
+				if ($it['status_audit'] !== 'Belum Diaudit') {
+					$audited_count++;
+					if ($it['status_audit'] === 'Terverifikasi / Sesuai') $sesuai_count++;
+					if ($it['status_audit'] === 'Temuan / Selisih') $temuan_count++;
+				}
+			}
+			$akurasi = $audited_count > 0 ? round(($sesuai_count / $audited_count) * 100, 1) : 0;
+		?>
+
+		<div class="row mb-3">
+			<div class="col-md-3 col-6 mb-2">
+				<div class="card border-left-primary shadow-sm p-3" style="border-left: 4px solid #3b82f6;">
+					<div class="small text-muted font-weight-bold text-uppercase">Total Item Stok</div>
+					<div class="h4 font-weight-bold mb-0"><?= $total_items ?></div>
+				</div>
+			</div>
+			<div class="col-md-3 col-6 mb-2">
+				<div class="card shadow-sm p-3" style="border-left: 4px solid #10b981;">
+					<div class="small text-muted font-weight-bold text-uppercase">Sudah Diuji Petik</div>
+					<div class="h4 font-weight-bold mb-0 text-success"><?= $audited_count ?></div>
+				</div>
+			</div>
+			<div class="col-md-3 col-6 mb-2">
+				<div class="card shadow-sm p-3" style="border-left: 4px solid #ef4444;">
+					<div class="small text-muted font-weight-bold text-uppercase">Temuan / Selisih</div>
+					<div class="h4 font-weight-bold mb-0 text-danger"><?= $temuan_count ?></div>
+				</div>
+			</div>
+			<div class="col-md-3 col-6 mb-2">
+				<div class="card shadow-sm p-3" style="border-left: 4px solid #f59e0b;">
+					<div class="small text-muted font-weight-bold text-uppercase">Akurasi (Target ≥ 98%)</div>
+					<div class="h4 font-weight-bold mb-0 <?= $akurasi >= 98 ? 'text-success' : 'text-warning' ?>"><?= $akurasi ?>%</div>
+				</div>
+			</div>
+		</div>
+
+		<!-- Tabel Audit Warehouse -->
+		<div class="card shadow-sm" style="border-radius: 10px;">
+			<div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+				<h6 class="m-0 font-weight-bold text-dark">
+					<i class="fas fa-clipboard-list text-primary mr-1"></i> Lembar Uji Petik Stock Gudang (Fisik vs Office/Kartu Stok)
+				</h6>
+				<span class="badge badge-info px-2 py-1">Acuan: Sasaran Mutu Warehouse 2026</span>
+			</div>
+			<div class="card-body p-0">
+				<div class="table-responsive" style="max-height: 70vh; overflow-y: auto;">
+					<table class="table table-bordered table-hover mb-0" id="tableAuditWarehouse" style="font-size: 12.5px;">
+						<thead class="thead-light">
+							<tr>
+								<th style="width: 40px;">No</th>
+								<th style="width: 240px;">Nama Barang</th>
+								<th style="width: 150px;">Gudang</th>
+								<th style="width: 90px;" class="text-center">Qty Sistem</th>
+								<th style="width: 110px;" class="text-center">Qty Kartu Stok</th>
+								<th style="width: 110px;" class="text-center">Qty Fisik Rak</th>
+								<th style="width: 80px;" class="text-center">Selisih</th>
+								<th style="width: 170px;">Status Temuan</th>
+								<th style="width: 200px;">Catatan Auditor</th>
+								<th style="width: 85px;" class="text-center">Aksi</th>
+							</tr>
+						</thead>
+						<tbody>
+							<?php if (empty($items)): ?>
+								<tr>
+									<td colspan="10" class="text-center py-5 text-muted">Tidak ada data stok pada filter gudang ini.</td>
+								</tr>
+							<?php else: ?>
+								<?php $no = 1; foreach ($items as $row): ?>
+									<?php $rowKey = $row['id_barang'] . '_' . $row['id_gudang']; ?>
+									<tr class="wh-row" data-search="<?= strtolower(htmlspecialchars($row['nama_barang'] . ' ' . $row['kode_barang'] . ' ' . $row['nama_gudang'])) ?>">
+										<td class="text-center text-muted font-weight-bold"><?= $no++ ?></td>
+										<td>
+											<div class="font-weight-bold text-dark"><?= htmlspecialchars($row['nama_barang']) ?></div>
+											<?php if (!empty($row['kode_barang'])): ?>
+												<div class="small text-muted"><?= htmlspecialchars($row['kode_barang']) ?></div>
+											<?php endif; ?>
+										</td>
+										<td><span class="badge badge-light border"><?= htmlspecialchars($row['nama_gudang']) ?></span></td>
+										<td class="text-center font-weight-bold text-primary"><?= (int)$row['qty_sistem'] ?></td>
+										<td>
+											<input type="number" class="form-control form-control-sm text-center" id="kartu-<?= $rowKey ?>" value="<?= htmlspecialchars($row['qty_kartu_stok']) ?>" placeholder="-">
+										</td>
+										<td>
+											<input type="number" class="form-control form-control-sm text-center" id="fisik-<?= $rowKey ?>" value="<?= htmlspecialchars($row['qty_fisik']) ?>" placeholder="-" oninput="hitungSelisih('<?= $rowKey ?>', <?= (int)$row['qty_sistem'] ?>)">
+										</td>
+										<td class="text-center font-weight-bold" id="selisih-<?= $rowKey ?>">
+											<?php
+												$s = (int)$row['selisih'];
+												echo $s === 0 ? '<span class="text-success">0</span>' : '<span class="text-danger">' . ($s > 0 ? '+' . $s : $s) . '</span>';
+											?>
+										</td>
+										<td>
+											<select class="form-control form-control-sm" id="status-<?= $rowKey ?>">
+												<option value="Belum Diaudit" <?= $row['status_audit'] === 'Belum Diaudit' ? 'selected' : '' ?>>Belum Diaudit</option>
+												<option value="Terverifikasi / Sesuai" <?= $row['status_audit'] === 'Terverifikasi / Sesuai' ? 'selected' : '' ?>>Terverifikasi / Sesuai</option>
+												<option value="Observasi" <?= $row['status_audit'] === 'Observasi' ? 'selected' : '' ?>>Observasi</option>
+												<option value="Temuan / Selisih" <?= $row['status_audit'] === 'Temuan / Selisih' ? 'selected' : '' ?>>Temuan / Selisih</option>
+											</select>
+										</td>
+										<td>
+											<input type="text" class="form-control form-control-sm" id="catatan-<?= $rowKey ?>" value="<?= htmlspecialchars($row['catatan_audit']) ?>" placeholder="Catatan auditor...">
+										</td>
+										<td class="text-center">
+											<button type="button" class="btn btn-xs btn-success font-weight-bold" onclick='saveWarehouseRow(<?= json_encode($row) ?>, "<?= $rowKey ?>", this)'>
+												<i class="fas fa-save"></i> Simpan
+											</button>
+										</td>
+									</tr>
+								<?php endforeach; ?>
+							<?php endif; ?>
+						</tbody>
+					</table>
+				</div>
+			</div>
+		</div>
+	</div>
+</div>
+
+<script>
+	document.getElementById('searchWarehouseItem').addEventListener('input', function() {
+		var q = this.value.toLowerCase().trim();
+		document.querySelectorAll('.wh-row').forEach(function(tr) {
+			var txt = tr.getAttribute('data-search') || '';
+			tr.style.display = txt.indexOf(q) !== -1 ? '' : 'none';
+		});
+	});
+
+	function hitungSelisih(rowKey, qtySistem) {
+		var fisikVal = document.getElementById('fisik-' + rowKey).value;
+		var selisihEl = document.getElementById('selisih-' + rowKey);
+		if (fisikVal === '') {
+			selisihEl.innerHTML = '<span class="text-muted">-</span>';
+			return;
+		}
+		var diff = parseInt(fisikVal, 10) - parseInt(qtySistem, 10);
+		if (diff === 0) {
+			selisihEl.innerHTML = '<span class="text-success">0</span>';
+		} else {
+			selisihEl.innerHTML = '<span class="text-danger">' + (diff > 0 ? '+' + diff : diff) + '</span>';
+		}
+	}
+
+	function saveWarehouseRow(row, rowKey, btn) {
+		var orig = btn.innerHTML;
+		btn.disabled = true;
+		btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+
+		var fd = new FormData();
+		fd.append('year', '<?= $selected_year ?>');
+		fd.append('id_barang', row.id_barang);
+		fd.append('id_gudang', row.id_gudang);
+		fd.append('nama_barang', row.nama_barang);
+		fd.append('nama_gudang', row.nama_gudang);
+		fd.append('qty_sistem', row.qty_sistem);
+		fd.append('qty_kartu_stok', document.getElementById('kartu-' + rowKey).value);
+		fd.append('qty_fisik', document.getElementById('fisik-' + rowKey).value);
+		fd.append('status_audit', document.getElementById('status-' + rowKey).value);
+		fd.append('catatan_audit', document.getElementById('catatan-' + rowKey).value);
+
+		fetch('<?= base_url('audit/save_warehouse_item') ?>', {
+			method: 'POST',
+			body: fd
+		})
+		.then(r => r.json())
+		.then(res => {
+			btn.disabled = false;
+			btn.innerHTML = orig;
+			if (res.status === 'success') {
+				if (typeof Swal !== 'undefined') {
+					Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Tersimpan', showConfirmButton: false, timer: 1200 });
+				}
+			} else {
+				alert(res.message || 'Gagal menyimpan');
+			}
+		})
+		.catch(() => {
+			btn.disabled = false;
+			btn.innerHTML = orig;
+			alert('Terjadi kesalahan jaringan.');
+		});
+	}
+</script>
