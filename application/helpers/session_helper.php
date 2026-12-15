@@ -341,7 +341,7 @@ function canAccessCctv()
 	if ($uid <= 0) {
 		return FALSE;
 	}
-	if (isAdmin() || isHrd() || isEksekutif()) {
+	if (isAdmin()) {
 		return TRUE;
 	}
 
@@ -350,35 +350,24 @@ function canAccessCctv()
 		return $cache[$uid];
 	}
 
-	// shortcut: cocokkan kata kunci jabatan/divisi untuk Direktur & Security karena nilai exact DB produksi tidak dicek dari lokal; kunci ke id_divisi/role tetap jika sudah dibakukan
-	$combined = strtolower(trim(
-		(string) $CI->session->userdata('login_type') . ' ' .
-		(string) $CI->session->userdata('jabatan')
-	));
-	if (preg_match('/\b(direktur|directur|director|security|satpam|keamanan)\b/', $combined)) {
-		$cache[$uid] = TRUE;
-		return TRUE;
-	}
-
-	if (isset($CI->db)) {
-		$user = $CI->db->select('p.jabatan, d.nama AS nama_divisi')
-			->from('pengguna p')
-			->join('divisi d', 'd.id_divisi = p.id_divisi', 'left')
-			->where('p.pengguna_id', $uid)
+	// Hanya cek jabatan (bukan level 'Hrd', hirarki=1, atau nama divisi) agar GM/Finance/Accounting/Komisaris/OB tidak ikut lolos
+	$jabatan = strtolower(trim((string) $CI->session->userdata('jabatan')));
+	if ($jabatan === '' && isset($CI->db)) {
+		$row = $CI->db->select('jabatan')
+			->from('pengguna')
+			->where('pengguna_id', $uid)
 			->limit(1)
 			->get()
 			->row();
-		if ($user) {
-			$dbCombined = strtolower(trim((string) ($user->jabatan ?? '') . ' ' . (string) ($user->nama_divisi ?? '')));
-			if (preg_match('/\b(direktur|directur|director|security|satpam|keamanan)\b/', $dbCombined)) {
-				$cache[$uid] = TRUE;
-				return TRUE;
-			}
-		}
+		$jabatan = $row ? strtolower(trim((string) $row->jabatan)) : '';
 	}
 
-	$cache[$uid] = FALSE;
-	return FALSE;
+	$allowed = ($jabatan !== '' && preg_match('/\b(hr|hrd|hrga|human resource|personalia|direktur|directur|director|security|satpam|keamanan)\b/', $jabatan))
+		? TRUE
+		: FALSE;
+
+	$cache[$uid] = $allowed;
+	return $allowed;
 }
 
 function isEngineerTeam()
