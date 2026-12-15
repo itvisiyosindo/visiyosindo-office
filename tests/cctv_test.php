@@ -51,7 +51,12 @@ assertEq(
 );
 assertEq(Md_cctv::buildStreamUrl('/cctv-stream', '@@@'), '', 'empty sanitized key returns empty url');
 
-// 4. isTableReady with CI_Model magic __get (no __isset)
+// 4. resolveBaseUrl
+assertEq(Md_cctv::resolveBaseUrl('https://branch.trycloudflare.com/', '/cctv-stream'), 'https://branch.trycloudflare.com', 'per-camera url overrides default');
+assertEq(Md_cctv::resolveBaseUrl('', 'https://default.trycloudflare.com/'), 'https://default.trycloudflare.com', 'empty camera url falls back to default');
+assertEq(Md_cctv::resolveBaseUrl('javascript:alert(1)', 'https://default.trycloudflare.com'), '/cctv-stream', 'invalid scheme rejected');
+
+// 5. isTableReady with CI_Model magic __get (no __isset)
 $model = new Md_cctv();
 assertEq($model->isTableReady(), true, 'isTableReady works via CI_Model::__get');
 

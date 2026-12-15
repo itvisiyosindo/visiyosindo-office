@@ -1,0 +1,46 @@
+# Template go2rtc.yaml untuk Cabang / Lokasi Lain
+# Salin ke C:\cctv-relay\go2rtc.yaml pada PC yang terhubung ke WiFi CCTV lokasi tersebut.
+# Ganti IP, USER, PASS sesuai box CCTV di lokasi tersebut (jika password ada '@', tulis '%40').
+
+api:
+  listen: "127.0.0.1:1984"
+  origin: "*"
+
+rtsp:
+  listen: "127.0.0.1:8554"
+
+streams:
+  # ==========================================================
+  # CONTOH 1: KANTOR PUSAT LANTAI 3 (192.168.50.103 - 4 Kamera)
+  # + HIKVISION (192.168.50.193 - 4 Kamera) jika 1 WiFi 192.168.50.x
+  # ==========================================================
+  # -- Dahua Lantai 3 (ganti format ke /Streaming/Channels/102 jika box ini Hikvision)
+  kp_lt3_1:
+    - rtsp://admin:PASSWORD@192.168.50.103:554/cam/realmonitor?channel=1&subtype=1
+  kp_lt3_2:
+    - rtsp://admin:PASSWORD@192.168.50.103:554/cam/realmonitor?channel=2&subtype=1
+  kp_lt3_3:
+    - rtsp://admin:PASSWORD@192.168.50.103:554/cam/realmonitor?channel=3&subtype=1
+  kp_lt3_4:
+    - rtsp://admin:PASSWORD@192.168.50.103:554/cam/realmonitor?channel=4&subtype=1
+  kp_lt3_1_hd:
+    - rtsp://admin:PASSWORD@192.168.50.103:554/cam/realmonitor?channel=1&subtype=0
+  kp_lt3_2_hd:
+    - rtsp://admin:PASSWORD@192.168.50.103:554/cam/realmonitor?channel=2&subtype=0
+  kp_lt3_3_hd:
+    - rtsp://admin:PASSWORD@192.168.50.103:554/cam/realmonitor?channel=3&subtype=0
+  kp_lt3_4_hd:
+    - rtsp://admin:PASSWORD@192.168.50.103:554/cam/realmonitor?channel=4&subtype=0
+
+  # ==========================================================
+  # CONTOH 2: GUDANG WAREHOUSE (8 Kamera) -> stream_key: gudang_1 .. gudang_8
+  # ==========================================================
+  # gudang_1:
+  #   - rtsp://admin:PASSWORD@IP_GUDANG:554/cam/realmonitor?channel=1&subtype=1
+  # (atau format Hikvision: rtsp://admin:PASSWORD@IP_GUDANG:554/Streaming/Channels/102)
+
+  # ==========================================================
+  # CONTOH 3: CABANG YOGJA (8 Kamera) -> stream_key: yogja_1 .. yogja_8
+  # ==========================================================
+  # yogja_1:
+  #   - rtsp://admin:PASSWORD@IP_YOGJA:554/cam/realmonitor?channel=1&subtype=1

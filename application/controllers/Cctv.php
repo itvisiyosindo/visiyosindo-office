@@ -118,6 +118,7 @@ class Cctv extends CI_Controller
         $nama = trim((string) $this->input->post('nama_kamera', true));
         $streamKey = Md_cctv::sanitizeStreamKey($this->input->post('stream_key', true));
         $streamKeyHd = Md_cctv::sanitizeStreamKey($this->input->post('stream_key_hd', true));
+        $rawBaseUrl = trim((string) $this->input->post('stream_base_url', true));
         $merek = trim((string) $this->input->post('merek', true));
         $urutan = (int) $this->input->post('urutan', true);
         $isActive = $this->input->post('is_active', true) ? 1 : 0;
@@ -131,13 +132,14 @@ class Cctv extends CI_Controller
         }
 
         $payload = [
-            'lokasi'        => substr($lokasi, 0, 100),
-            'nama_kamera'   => substr($nama, 0, 120),
-            'stream_key'    => $streamKey,
-            'stream_key_hd' => $streamKeyHd !== '' ? $streamKeyHd : null,
-            'merek'         => $merek,
-            'urutan'        => $urutan,
-            'is_active'     => $isActive,
+            'lokasi'          => substr($lokasi, 0, 100),
+            'nama_kamera'     => substr($nama, 0, 120),
+            'stream_key'      => $streamKey,
+            'stream_key_hd'   => $streamKeyHd !== '' ? $streamKeyHd : null,
+            'stream_base_url' => $rawBaseUrl !== '' ? substr(Md_cctv::normalizeBaseUrl($rawBaseUrl), 0, 255) : null,
+            'merek'           => $merek,
+            'urutan'          => $urutan,
+            'is_active'       => $isActive,
         ];
 
         $ok = $this->md_cctv->saveCamera($id, $payload);
@@ -162,5 +164,28 @@ class Cctv extends CI_Controller
         $this->md_cctv->deleteCamera((int) $id);
         $this->session->set_flashdata('cctv_success', 'Kamera CCTV berhasil dihapus.');
         redirect(base_url('cctv' . ($lokasi !== '' ? '?lokasi=' . rawurlencode($lokasi) : '')));
+    }
+
+    public function update_location_url()
+    {
+        $this->requireAccess(false);
+        $this->requireManage();
+
+        if (strtoupper($this->input->method()) !== 'POST') {
+            redirect(base_url('cctv'));
+        }
+
+        $lokasi = trim((string) $this->input->post('lokasi', true));
+        $rawUrl = trim((string) $this->input->post('stream_base_url', true));
+        $activateAll = (bool) $this->input->post('activate_all', true);
+
+        if ($lokasi === '' || $lokasi === 'ALL') {
+            $this->session->set_flashdata('cctv_error', 'Pilih lokasi/cabang spesifik terlebih dahulu.');
+            redirect(base_url('cctv'));
+        }
+
+        $this->md_cctv->updateLocationBaseUrl($lokasi, $rawUrl, $activateAll);
+        $this->session->set_flashdata('cctv_success', 'URL relay untuk lokasi "' . $lokasi . '" berhasil diperbarui.');
+        redirect(base_url('cctv?lokasi=' . rawurlencode($lokasi)));
     }
 }

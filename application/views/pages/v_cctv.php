@@ -137,6 +137,11 @@
 							<button type="button" class="btn btn-sm btn-outline-primary" id="btnReloadAllCctv" title="Muat ulang semua stream">
 								<i class="fas fa-sync-alt"></i> Reload
 							</button>
+							<?php if ($can_manage && $selected_lokasi !== '' && $selected_lokasi !== 'ALL'): ?>
+								<button type="button" class="btn btn-sm btn-outline-info" data-toggle="modal" data-target="#modalCctvLocationUrl" title="Atur URL Tunnel untuk semua kamera di lokasi ini">
+									<i class="fas fa-link"></i> Set URL Lokasi
+								</button>
+							<?php endif; ?>
 							<?php if ($can_manage): ?>
 								<button type="button" class="btn btn-sm btn-success" id="btnAddCctv">
 									<i class="fas fa-plus"></i> Tambah Kamera
@@ -154,9 +159,10 @@
 						<div class="cctv-grid grid-<?= (int) $per_page ?>">
 							<?php foreach ($cameras as $cam): ?>
 								<?php
-								$subUrl = Md_cctv::buildStreamUrl($stream_base_url, $cam->stream_key);
+								$camBaseUrl = Md_cctv::resolveBaseUrl(isset($cam->stream_base_url) ? $cam->stream_base_url : '', $stream_base_url);
+								$subUrl = Md_cctv::buildStreamUrl($camBaseUrl, $cam->stream_key);
 								$hdKey = !empty($cam->stream_key_hd) ? $cam->stream_key_hd : $cam->stream_key;
-								$hdUrl = Md_cctv::buildStreamUrl($stream_base_url, $hdKey);
+								$hdUrl = Md_cctv::buildStreamUrl($camBaseUrl, $hdKey);
 								?>
 								<div class="cctv-card <?= !$cam->is_active ? 'is-inactive' : '' ?>">
 									<div class="cctv-card-head">
@@ -183,6 +189,7 @@
 														data-nama="<?= html_escape($cam->nama_kamera) ?>"
 														data-stream="<?= html_escape($cam->stream_key) ?>"
 														data-stream-hd="<?= html_escape((string) $cam->stream_key_hd) ?>"
+														data-base-url="<?= html_escape((string) (isset($cam->stream_base_url) ? $cam->stream_base_url : '')) ?>"
 														data-merek="<?= html_escape($cam->merek) ?>"
 														data-urutan="<?= (int) $cam->urutan ?>"
 														data-active="<?= (int) $cam->is_active ?>"
@@ -200,10 +207,18 @@
 										</div>
 									</div>
 									<div class="cctv-player-wrap">
-										<iframe class="cctv-iframe"
-												src="<?= html_escape($subUrl) ?>"
-												allow="autoplay; fullscreen"
-												loading="lazy"></iframe>
+										<?php if ($cam->is_active): ?>
+											<iframe class="cctv-iframe"
+													src="<?= html_escape($subUrl) ?>"
+													allow="autoplay; fullscreen"
+													loading="lazy"></iframe>
+										<?php else: ?>
+											<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#8c96ab;font-size:12px;text-align:center;padding:12px;">
+												<i class="fas fa-video-slash fa-lg mb-2"></i>
+												<span>Kamera nonaktif</span>
+												<small>Jalankan relay di lokasi ini lalu klik <strong>Set URL Lokasi</strong></small>
+											</div>
+										<?php endif; ?>
 									</div>
 								</div>
 							<?php endforeach; ?>
@@ -273,12 +288,16 @@
 					<div class="form-group col-md-6">
 						<label>Stream Key (Sub Stream) <span class="text-danger">*</span></label>
 						<input type="text" name="stream_key" id="cctvFormStream" class="form-control" required maxlength="100" pattern="[A-Za-z0-9_-]+" placeholder="kp_dahua_1">
-						<small class="form-text text-muted">Sesuai key di <code>go2rtc.yaml</code> VPS.</small>
+						<small class="form-text text-muted">Sesuai key di <code>go2rtc.yaml</code>.</small>
 					</div>
 					<div class="form-group col-md-6">
 						<label>Stream Key HD (Opsional)</label>
 						<input type="text" name="stream_key_hd" id="cctvFormStreamHd" class="form-control" maxlength="100" pattern="[A-Za-z0-9_-]*" placeholder="kp_dahua_1_hd">
 					</div>
+				</div>
+				<div class="form-group">
+					<label>URL Relay / Tunnel Cabang (Opsional)</label>
+					<input type="text" name="stream_base_url" id="cctvFormBaseUrl" class="form-control" maxlength="255" placeholder="Kosongkan untuk pakai default .env (contoh: https://xxxx.trycloudflare.com)">
 				</div>
 				<div class="form-row">
 					<div class="form-group col-md-6">
@@ -302,6 +321,37 @@
 			<div class="modal-footer">
 				<button type="button" class="btn btn-default" data-dismiss="modal">Batal</button>
 				<button type="submit" class="btn btn-primary">Simpan</button>
+			</div>
+		</form>
+	</div>
+</div>
+
+<!-- Modal Set URL Relay per Lokasi/Cabang -->
+<div class="modal fade" id="modalCctvLocationUrl" tabindex="-1" role="dialog" aria-hidden="true">
+	<div class="modal-dialog" role="document">
+		<form method="post" action="<?= base_url('cctv/update_location_url') ?>" class="modal-content">
+			<input type="hidden" name="<?= $this->security->get_csrf_token_name() ?>" value="<?= $this->security->get_csrf_hash() ?>">
+			<input type="hidden" name="lokasi" value="<?= html_escape($selected_lokasi) ?>">
+			<div class="modal-header">
+				<h5 class="modal-title">Set URL Relay: <?= html_escape($selected_lokasi) ?></h5>
+				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<div class="modal-body">
+				<div class="form-group">
+					<label>URL Tunnel / Relay (HTTPS)</label>
+					<input type="text" name="stream_base_url" class="form-control" maxlength="255" placeholder="https://xxxx.trycloudflare.com" value="<?= html_escape(!empty($cameras) && !empty($cameras[0]->stream_base_url) ? $cameras[0]->stream_base_url : '') ?>">
+					<small class="form-text text-muted">Berlaku untuk semua kamera di lokasi <strong><?= html_escape($selected_lokasi) ?></strong>. Kosongkan untuk kembali ke default <code>.env</code>.</small>
+				</div>
+				<div class="form-check">
+					<input type="checkbox" name="activate_all" id="cctvActivateAll" class="form-check-input" value="1" checked>
+					<label class="form-check-label" for="cctvActivateAll">Aktifkan semua kamera di lokasi ini sekaligus</label>
+				</div>
+			</div>
+			<div class="modal-footer">
+				<button type="button" class="btn btn-default" data-dismiss="modal">Batal</button>
+				<button type="submit" class="btn btn-primary">Simpan URL Lokasi</button>
 			</div>
 		</form>
 	</div>
@@ -347,6 +397,7 @@ document.addEventListener('DOMContentLoaded', function() {
 			document.getElementById('cctvFormNama').value = '';
 			document.getElementById('cctvFormStream').value = '';
 			document.getElementById('cctvFormStreamHd').value = '';
+			document.getElementById('cctvFormBaseUrl').value = '';
 			document.getElementById('cctvFormMerek').value = 'Dahua';
 			document.getElementById('cctvFormUrutan').value = '0';
 			document.getElementById('cctvFormActive').checked = true;
@@ -363,6 +414,7 @@ document.addEventListener('DOMContentLoaded', function() {
 			document.getElementById('cctvFormNama').value = btn.getAttribute('data-nama') || '';
 			document.getElementById('cctvFormStream').value = btn.getAttribute('data-stream') || '';
 			document.getElementById('cctvFormStreamHd').value = btn.getAttribute('data-stream-hd') || '';
+			document.getElementById('cctvFormBaseUrl').value = btn.getAttribute('data-base-url') || '';
 			document.getElementById('cctvFormMerek').value = btn.getAttribute('data-merek') || 'Dahua';
 			document.getElementById('cctvFormUrutan').value = btn.getAttribute('data-urutan') || '0';
 			document.getElementById('cctvFormActive').checked = btn.getAttribute('data-active') === '1';

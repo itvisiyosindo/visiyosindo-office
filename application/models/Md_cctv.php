@@ -38,6 +38,15 @@ class Md_cctv extends CI_Model
         return $base . '/stream.html?src=' . rawurlencode($key) . '&mode=' . rawurlencode($cleanMode);
     }
 
+    public static function resolveBaseUrl($cameraBaseUrl, $defaultBaseUrl)
+    {
+        $camUrl = trim((string) $cameraBaseUrl);
+        if ($camUrl !== '') {
+            return self::normalizeBaseUrl($camUrl);
+        }
+        return self::normalizeBaseUrl($defaultBaseUrl);
+    }
+
     public function isTableReady()
     {
         $db = $this->db;
@@ -111,5 +120,20 @@ class Md_cctv extends CI_Model
         }
         $this->db->where('id', (int) $id);
         return $this->db->delete(self::TABLE);
+    }
+
+    public function updateLocationBaseUrl($lokasi, $baseUrl, $activateAll = false)
+    {
+        if (!$this->isTableReady() || trim((string) $lokasi) === '') {
+            return false;
+        }
+        $data = [
+            'stream_base_url' => trim((string) $baseUrl) !== '' ? self::normalizeBaseUrl($baseUrl) : null,
+        ];
+        if ($activateAll) {
+            $data['is_active'] = 1;
+        }
+        $this->db->where('lokasi', $lokasi);
+        return $this->db->update(self::TABLE, $data);
     }
 }
