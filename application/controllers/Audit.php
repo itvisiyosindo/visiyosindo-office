@@ -1189,6 +1189,35 @@ class Audit extends CI_Controller
         echo json_encode(['status' => 'success', 'selisih' => $selisih, 'audited_by_name' => $auditor_name]);
     }
 
+    public function cetak_warehouse()
+    {
+        grantAccessFor('all');
+        $user_id = (string)sessPenggunaId();
+        if (empty($user_id)) {
+            redirect(base_url('auth'));
+            return;
+        }
+
+        $this->_ensureAuditWarehouseTable();
+        $year = (int)($this->input->get('tahun') ?: 2026);
+        $selected_gudang = $this->input->get('gudang') ?: 'all';
+
+        $this->db->where('year', $year);
+        if ($selected_gudang !== 'all') {
+            $this->db->where('id_gudang', (int)$selected_gudang);
+        }
+        $this->db->order_by('nama_barang', 'ASC');
+        $records = $this->db->get('audit_warehouse_records')->result_array();
+
+        $data = [
+            'year'            => $year,
+            'selected_gudang' => $selected_gudang,
+            'records'         => $records,
+            'auditor_name'    => sessNama() ?: 'Novemby Ardiansyah Putra Lingga',
+        ];
+        $this->load->view('pages/audit/v_cetak_audit_warehouse', $data);
+    }
+
     private function _ensureAuditWarehouseTable()
     {
         $this->db->query("

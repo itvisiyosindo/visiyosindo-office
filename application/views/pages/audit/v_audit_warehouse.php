@@ -90,11 +90,16 @@
 
 		<!-- Tabel Audit Warehouse -->
 		<div class="card shadow-sm" style="border-radius: 10px;">
-			<div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
+			<div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap" style="gap: 8px;">
 				<h6 class="m-0 font-weight-bold text-dark">
 					<i class="fas fa-clipboard-list text-primary mr-1"></i> Lembar Uji Petik Stock Gudang (Fisik vs Office/Kartu Stok)
 				</h6>
-				<span class="badge badge-info px-2 py-1">Acuan: Sasaran Mutu Warehouse 2026</span>
+				<div class="d-flex align-items-center" style="gap: 8px;">
+					<span class="badge badge-info px-2 py-1">Acuan: Sasaran Mutu Warehouse 2026</span>
+					<a href="<?= base_url('audit/cetak_warehouse?tahun=' . $selected_year . '&gudang=' . urlencode($selected_gudang)) ?>" target="_blank" class="btn btn-xs btn-outline-danger font-weight-bold">
+						<i class="fas fa-print mr-1"></i> Cetak Lembar Hasil Audit
+					</a>
+				</div>
 			</div>
 			<div class="card-body p-0">
 				<div class="table-responsive" style="max-height: 70vh; overflow-y: auto;">
