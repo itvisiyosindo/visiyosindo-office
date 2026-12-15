@@ -190,7 +190,7 @@
 						<li class="<?= $page_name == 'v_cctv' ? 'nav-active' : '' ?>">
 							<a class="nav-link" href="<?= base_url('cctv') ?>">
 								<i class="fas fa-video text-info" aria-hidden="true"></i>
-								<span>Live CCTV</span>
+								<span>Live CCTV <span class="badge badge-warning ml-1" style="font-size:10px;">BETA</span></span>
 							</a>
 						</li>
 					<?php } ?>
