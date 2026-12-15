@@ -1068,7 +1068,6 @@ class Audit extends CI_Controller
         $selected_gudang = $this->input->get('gudang') ?: 'all';
 
         $gudang_list = $this->md_gudang->getByWhere(['g.status' => 1]);
-        $barang_list = $this->md_barang->getAllDefault();
 
         // Ambil record audit warehouse yang sudah tersimpan
         $saved_rows = $this->db->get_where('audit_warehouse_records', ['year' => $year])->result_array();
@@ -1077,38 +1076,44 @@ class Audit extends CI_Controller
             $saved_map[$sr['id_barang'] . '_' . $sr['id_gudang']] = $sr;
         }
 
+        $sql = "
+            SELECT b.id_barang, b.nama_barang, b.kode_barang, g.id_gudang, g.nama_gudang,
+                   COALESCE(SUM(db.current_stock), 0) AS total_stock
+            FROM barang b
+            JOIN detail_barang db ON db.id_barang = b.id_barang AND db.status = 1
+            JOIN penerimaan_barang pb ON pb.id_penerimaan_barang = db.id_penerimaan_barang
+            JOIN gudang g ON g.id_gudang = pb.id_gudang AND g.status = 1
+            WHERE db.current_stock > 0
+        ";
+        $params = [];
+        if ($selected_gudang !== 'all') {
+            $sql .= " AND g.id_gudang = ? ";
+            $params[] = (int)$selected_gudang;
+        }
+        $sql .= " GROUP BY b.id_barang, b.nama_barang, b.kode_barang, g.id_gudang, g.nama_gudang ORDER BY b.nama_barang ASC ";
+        $stok_rows = $this->db->query($sql, $params)->result();
+
         $items = [];
-        foreach ($barang_list as $b) {
-            foreach ($gudang_list as $g) {
-                if ($selected_gudang !== 'all' && (string)$g->id_gudang !== (string)$selected_gudang) {
-                    continue;
-                }
-                $stok_res = $this->md_barang->getStokByBarangIdGudangId($b->id_barang, $g->id_gudang);
-                $qty_sistem = !empty($stok_res) ? (int)($stok_res[0]->total_stock ?? 0) : 0;
-                $key = $b->id_barang . '_' . $g->id_gudang;
-                $saved = $saved_map[$key] ?? null;
+        foreach ($stok_rows as $sr) {
+            $qty_sistem = (int)$sr->total_stock;
+            $key = $sr->id_barang . '_' . $sr->id_gudang;
+            $saved = $saved_map[$key] ?? null;
 
-                // Tampilkan barang yang punya stok di gudang tsb atau sudah pernah diaudit
-                if ($qty_sistem <= 0 && !$saved) {
-                    continue;
-                }
-
-                $items[] = [
-                    'id_barang'       => (int)$b->id_barang,
-                    'nama_barang'     => $b->nama_barang ?? ($b->nama ?? '-'),
-                    'kode_barang'     => $b->kode_barang ?? '',
-                    'id_gudang'       => (int)$g->id_gudang,
-                    'nama_gudang'     => $g->nama_gudang ?? ($g->nama ?? '-'),
-                    'qty_sistem'      => $qty_sistem,
-                    'qty_kartu_stok'  => $saved ? $saved['qty_kartu_stok'] : '',
-                    'qty_fisik'       => $saved ? $saved['qty_fisik'] : '',
-                    'selisih'         => $saved ? (int)$saved['selisih'] : 0,
-                    'status_audit'    => $saved ? $saved['status_audit'] : 'Belum Diaudit',
-                    'catatan_audit'   => $saved ? $saved['catatan_audit'] : '',
-                    'audited_by_name' => $saved ? $saved['audited_by_name'] : '',
-                    'updated_at'      => $saved ? $saved['updated_at'] : '',
-                ];
-            }
+            $items[] = [
+                'id_barang'       => (int)$sr->id_barang,
+                'nama_barang'     => $sr->nama_barang ?: '-',
+                'kode_barang'     => $sr->kode_barang ?: '',
+                'id_gudang'       => (int)$sr->id_gudang,
+                'nama_gudang'     => $sr->nama_gudang ?: '-',
+                'qty_sistem'      => $qty_sistem,
+                'qty_kartu_stok'  => $saved ? $saved['qty_kartu_stok'] : '',
+                'qty_fisik'       => $saved ? $saved['qty_fisik'] : '',
+                'selisih'         => $saved ? (int)$saved['selisih'] : 0,
+                'status_audit'    => $saved ? $saved['status_audit'] : 'Belum Diaudit',
+                'catatan_audit'   => $saved ? $saved['catatan_audit'] : '',
+                'audited_by_name' => $saved ? $saved['audited_by_name'] : '',
+                'updated_at'      => $saved ? $saved['updated_at'] : '',
+            ];
         }
 
         $page_data['switch']          = 'kepegawaian';
