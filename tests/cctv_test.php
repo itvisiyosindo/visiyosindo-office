@@ -2,7 +2,17 @@
 // Self-check unit test untuk helper murni Md_cctv
 define('BASEPATH', __DIR__ . '/');
 if (!class_exists('CI_Model')) {
-    class CI_Model { public function __construct() {} }
+    class CI_Model {
+        public function __construct() {}
+        public function __get($key) {
+            if ($key === 'db') {
+                return new class {
+                    public function table_exists($t) { return $t === 'cctv_camera'; }
+                };
+            }
+            return null;
+        }
+    }
 }
 
 require_once __DIR__ . '/../application/models/Md_cctv.php';
@@ -40,5 +50,9 @@ assertEq(
     'custom mode hd stream url'
 );
 assertEq(Md_cctv::buildStreamUrl('/cctv-stream', '@@@'), '', 'empty sanitized key returns empty url');
+
+// 4. isTableReady with CI_Model magic __get (no __isset)
+$model = new Md_cctv();
+assertEq($model->isTableReady(), true, 'isTableReady works via CI_Model::__get');
 
 echo "ALL CCTV TESTS PASSED\n";

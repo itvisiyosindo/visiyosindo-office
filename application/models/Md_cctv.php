@@ -40,7 +40,8 @@ class Md_cctv extends CI_Model
 
     public function isTableReady()
     {
-        return !empty($this->db) && $this->db->table_exists(self::TABLE);
+        $db = $this->db;
+        return ($db && $db->table_exists(self::TABLE));
     }
 
     public function getLocations($includeInactive = false)
