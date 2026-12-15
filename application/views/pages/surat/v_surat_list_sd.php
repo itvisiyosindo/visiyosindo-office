@@ -88,4 +88,45 @@
 	function updateDatatable() {
 		table.ajax.reload(null, false);
 	}
+
+	$(document).on('click', '.btn-send-grup-sd', function() {
+		var id = $(this).data('id');
+		Swal.fire({
+			title: 'Input Link GDrive & Kirim Notif',
+			text: 'Masukkan link Google Drive arsipan Surat Dinas. Notifikasi akan langsung dikirim ke grup Visi Yosindo Medical (GA: 0895410953259).',
+			input: 'url',
+			inputPlaceholder: 'https://drive.google.com/...',
+			showCancelButton: true,
+			confirmButtonText: 'Simpan & Kirim Notif',
+			cancelButtonText: 'Batal',
+			inputValidator: function(value) {
+				if (!value || !value.trim()) {
+					return 'Link Google Drive wajib diisi!';
+				}
+			}
+		}).then(function(result) {
+			if (result.isConfirmed && result.value) {
+				$.ajax({
+					url: 'surat/send_notif_grup_sd/' + id,
+					type: 'POST',
+					dataType: 'json',
+					data: {
+						csrf_token: token,
+						link_gdrive: result.value.trim()
+					},
+					success: function(res) {
+						if (res && res.status === 'success') {
+							Swal.fire('Berhasil', res.message, 'success');
+							updateDatatable();
+						} else {
+							Swal.fire('Gagal', (res && res.message) ? res.message : 'Gagal mengirim notifikasi.', 'error');
+						}
+					},
+					error: function() {
+						Swal.fire('Error', 'Terjadi kesalahan saat mengirim notifikasi.', 'error');
+					}
+				});
+			}
+		});
+	});
 </script>

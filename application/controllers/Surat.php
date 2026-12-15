@@ -7501,9 +7501,9 @@ class Surat extends CI_Controller
 				}
 
 				$kode_surat	= '<a href="surat/show/detail_surat/sd/' . $row->id . '/1">' . $row->kode . '</a>';
-				$aksi = '';
+				$aksi = '<button type="button" class="btn btn-sm btn-success btn-send-grup-sd mr-1" title="Kirim Notif ke Grup Visi Yosindo Medical" data-id="' . $row->id . '"><i class="fab fa-whatsapp"></i></button>';
 				if (isAdmin()) {
-					$aksi = '<a href="javascript:void(0)" onclick="openAdminEditModal(\'surat_dinas\', \'' . encrypt($row->id) . '\')" class="btn btn-sm btn-warning" title="Edit Data (Admin)"><i class="fas fa-pencil-alt text-dark"></i></a>';
+					$aksi .= '<a href="javascript:void(0)" onclick="openAdminEditModal(\'surat_dinas\', \'' . encrypt($row->id) . '\')" class="btn btn-sm btn-warning" title="Edit Data (Admin)"><i class="fas fa-pencil-alt text-dark"></i></a>';
 				}
 
 				$karyawan_dinas = !empty($row->nama_karyawan) ? '<span class="font-weight-bold text-dark">' . htmlspecialchars($row->nama_karyawan) . '</span>' : '-';
@@ -7540,9 +7540,9 @@ class Surat extends CI_Controller
 				}
 
 				$kode_surat	= '<a href="surat/show/detail_surat/sd_teknisi/' . $row->id . '/1">' . $row->kode . '</a>';
-				$aksi = '';
+				$aksi = '<button type="button" class="btn btn-sm btn-success btn-send-grup-sd mr-1" title="Kirim Notif ke Grup Visi Yosindo Medical" data-id="' . $row->id . '"><i class="fab fa-whatsapp"></i></button>';
 				if (isAdmin()) {
-					$aksi = '<a href="javascript:void(0)" onclick="openAdminEditModal(\'surat_dinas\', \'' . encrypt($row->id) . '\')" class="btn btn-sm btn-warning" title="Edit Data (Admin)"><i class="fas fa-pencil-alt text-dark"></i></a>';
+					$aksi .= '<a href="javascript:void(0)" onclick="openAdminEditModal(\'surat_dinas\', \'' . encrypt($row->id) . '\')" class="btn btn-sm btn-warning" title="Edit Data (Admin)"><i class="fas fa-pencil-alt text-dark"></i></a>';
 				}
 
 				$karyawan_dinas = !empty($row->nama_karyawan) ? '<span class="font-weight-bold text-dark">' . htmlspecialchars($row->nama_karyawan) . '</span>' : '-';
@@ -9062,6 +9062,103 @@ class Surat extends CI_Controller
 			return !empty($masterNotif[0]->disetujui1) ? (string) $masterNotif[0]->disetujui1 : '744';
 		}
 		return !empty($masterNotif[0]->verifikasi1) ? (string) $masterNotif[0]->verifikasi1 : '33';
+	}
+
+	public function send_notif_grup_sd($id = '')
+	{
+		header('Content-Type: application/json');
+		$id = (int) $id;
+		if ($id <= 0) {
+			echo json_encode(array('status' => 'error', 'message' => 'ID Surat Dinas tidak valid.'));
+			die;
+		}
+
+		$linkGdrive = trim((string) $this->input->post('link_gdrive', TRUE));
+		if (empty($linkGdrive)) {
+			echo json_encode(array('status' => 'error', 'message' => 'Link Google Drive arsipan surat dinas wajib diisi.'));
+			die;
+		}
+
+		$sdRow = $this->md_surat_list->getSDById($id);
+		if (empty($sdRow[0])) {
+			echo json_encode(array('status' => 'error', 'message' => 'Data Surat Dinas tidak ditemukan.'));
+			die;
+		}
+
+		// Simpan link GDrive arsipan ke kolom lampiran surat_pd_dinas
+		$this->db->where('id', $id)->update('surat_pd_dinas', array('lampiran' => $linkGdrive));
+
+		$sd = $sdRow[0];
+		$dataSd = array(
+			'kode'             => !empty($sd->kode) ? $sd->kode : '-',
+			'nama_karyawan'    => !empty($sd->nama_karyawan) ? $sd->nama_karyawan : (!empty($sd->pengaju) ? $sd->pengaju : '-'),
+			'jabatan_karyawan' => !empty($sd->jabatan_karyawan) ? $sd->jabatan_karyawan : '-',
+			'lokasi_dinas'     => !empty($sd->lokasi_dinas) ? $sd->lokasi_dinas : '-',
+			'tgl_dinas'        => !empty($sd->tgl_dinas) ? $sd->tgl_dinas : '-',
+			'tgl_dinas_akhir'  => !empty($sd->tgl_dinas_akhir) ? $sd->tgl_dinas_akhir : '-',
+			'perihal'          => !empty($sd->perihal) ? $sd->perihal : '-',
+			'link_gdrive'      => $linkGdrive,
+		);
+
+		$this->_sendNotifGrupSuratDinas($dataSd);
+
+		echo json_encode(array('status' => 'success', 'message' => 'Link arsip GDrive disimpan & notifikasi Surat Dinas (' . $dataSd['kode'] . ') berhasil dikirim ke grup Visi Yosindo Medical.'));
+		die;
+	}
+
+	private function _sendNotifGrupSuratDinas($dataSd)
+	{
+		if (empty($dataSd)) return;
+
+		$this->config->load('fonnte_absensi', TRUE);
+		$token   = $this->config->item('fonnte_absensi_token', 'fonnte_absensi');
+		$groupId = $this->config->item('fonnte_absensi_group_id', 'fonnte_absensi');
+		$apiUrl  = $this->config->item('fonnte_absensi_api_url', 'fonnte_absensi');
+
+		if (empty($token) || empty($groupId) || empty($apiUrl)) {
+			return;
+		}
+
+		$kode      = !empty($dataSd['kode']) ? $dataSd['kode'] : '-';
+		$nama      = !empty($dataSd['nama_karyawan']) ? $dataSd['nama_karyawan'] : '-';
+		$jabatan   = !empty($dataSd['jabatan_karyawan']) ? $dataSd['jabatan_karyawan'] : '-';
+		$lokasi    = !empty($dataSd['lokasi_dinas']) ? $dataSd['lokasi_dinas'] : '-';
+		$tglMulai  = !empty($dataSd['tgl_dinas']) ? $dataSd['tgl_dinas'] : '-';
+		$tglAkhir   = !empty($dataSd['tgl_dinas_akhir']) ? $dataSd['tgl_dinas_akhir'] : '-';
+		$perihal    = !empty($dataSd['perihal']) ? $dataSd['perihal'] : '-';
+		$linkGdrive = !empty($dataSd['link_gdrive']) ? $dataSd['link_gdrive'] : '-';
+
+		$pesan = "*Info Surat Dinas*\n\n"
+			. "Surat Dinas Karyawan, telah disetujui General Affair & General Manager:\n"
+			. "• *No. Surat:* {$kode}\n"
+			. "• *Nama:* {$nama}\n"
+			. "• *Jabatan:* {$jabatan}\n"
+			. "• *Lokasi:* {$lokasi}\n"
+			. "• *Tanggal:* {$tglMulai} s/d {$tglAkhir}\n"
+			. "• *Perihal:* {$perihal}\n"
+			. "• *Link Arsip:* {$linkGdrive}";
+
+		$ch = curl_init();
+		curl_setopt_array($ch, array(
+			CURLOPT_URL            => $apiUrl,
+			CURLOPT_RETURNTRANSFER => true,
+			CURLOPT_ENCODING       => '',
+			CURLOPT_MAXREDIRS      => 10,
+			CURLOPT_TIMEOUT        => 10,
+			CURLOPT_FOLLOWLOCATION => true,
+			CURLOPT_HTTP_VERSION   => CURL_HTTP_VERSION_1_1,
+			CURLOPT_CUSTOMREQUEST  => 'POST',
+			CURLOPT_POSTFIELDS     => array(
+				'target'  => $groupId,
+				'message' => $pesan,
+				'delay'   => '3-5',
+			),
+			CURLOPT_HTTPHEADER     => array(
+				'Authorization: ' . $token,
+			),
+		));
+		@curl_exec($ch);
+		curl_close($ch);
 	}
 
 	public function resend_notif_sp($id = '')
