@@ -329,6 +329,58 @@ function canAccessPiutangMacet()
 	return (isAdmin() || isAccountingUser() || isCRO() || isTeamMarketing() || isMarketing() || isLegalUser()) ? TRUE : FALSE;
 }
 
+function canManageCctv()
+{
+	return isAdmin() ? TRUE : FALSE;
+}
+
+function canAccessCctv()
+{
+	$CI = get_instance();
+	$uid = (int) sessPenggunaId();
+	if ($uid <= 0) {
+		return FALSE;
+	}
+	if (isAdmin() || isHrd() || isEksekutif()) {
+		return TRUE;
+	}
+
+	static $cache = [];
+	if (isset($cache[$uid])) {
+		return $cache[$uid];
+	}
+
+	// shortcut: cocokkan kata kunci jabatan/divisi untuk Direktur & Security karena nilai exact DB produksi tidak dicek dari lokal; kunci ke id_divisi/role tetap jika sudah dibakukan
+	$combined = strtolower(trim(
+		(string) $CI->session->userdata('login_type') . ' ' .
+		(string) $CI->session->userdata('jabatan')
+	));
+	if (preg_match('/\b(direktur|directur|director|security|satpam|keamanan)\b/', $combined)) {
+		$cache[$uid] = TRUE;
+		return TRUE;
+	}
+
+	if (isset($CI->db)) {
+		$user = $CI->db->select('p.jabatan, d.nama AS nama_divisi')
+			->from('pengguna p')
+			->join('divisi d', 'd.id_divisi = p.id_divisi', 'left')
+			->where('p.pengguna_id', $uid)
+			->limit(1)
+			->get()
+			->row();
+		if ($user) {
+			$dbCombined = strtolower(trim((string) ($user->jabatan ?? '') . ' ' . (string) ($user->nama_divisi ?? '')));
+			if (preg_match('/\b(direktur|directur|director|security|satpam|keamanan)\b/', $dbCombined)) {
+				$cache[$uid] = TRUE;
+				return TRUE;
+			}
+		}
+	}
+
+	$cache[$uid] = FALSE;
+	return FALSE;
+}
+
 function isEngineerTeam()
 {
 	$CI = get_instance();

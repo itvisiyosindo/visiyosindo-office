@@ -186,6 +186,15 @@
 						</a>
 					</li>
 
+					<?php if (function_exists('canAccessCctv') && canAccessCctv()) { ?>
+						<li class="<?= $page_name == 'v_cctv' ? 'nav-active' : '' ?>">
+							<a class="nav-link" href="<?= base_url('cctv') ?>">
+								<i class="fas fa-video text-info" aria-hidden="true"></i>
+								<span>Live CCTV</span>
+							</a>
+						</li>
+					<?php } ?>
+
 					<?php if (function_exists('canAccessPiutangMacet') && canAccessPiutangMacet()) { ?>
 						<?php
 						$ciPm =& get_instance();
