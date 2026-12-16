@@ -1125,7 +1125,7 @@ class Audit extends CI_Controller
         $page_data['selected_gudang']     = $selected_gudang;
         $page_data['gudang_list']         = $gudang_list;
         $page_data['items']               = $items;
-        $page_data['is_fitri_warehouse']  = ((int)$user_id === 769);
+        $page_data['is_fitri_warehouse']  = ((int)$user_id === 769 || stripos((string)sessNama(), 'sinta kartika') !== false || stripos((string)sessNama(), 'febrimon') !== false);
 
         $this->load->view('index', $page_data);
     }
@@ -1166,8 +1166,9 @@ class Audit extends CI_Controller
             'id_gudang' => $id_gudang,
         ])->row();
 
-        if ((int)$user_id === 769) {
-            // Fitri Andriani (ID 769) hanya boleh menambahkan/update link bukti foto fisik barang
+        $is_wh_photo_only = ((int)$user_id === 769 || stripos((string)sessNama(), 'sinta kartika') !== false || stripos((string)sessNama(), 'febrimon') !== false);
+        if ($is_wh_photo_only) {
+            // Fitri Andriani (ID 769), Sinta Kartika, & Febrimon hanya boleh menambahkan/update link bukti foto fisik barang
             $payload = [
                 'nama_barang'     => $nama_barang,
                 'nama_gudang'     => $nama_gudang,

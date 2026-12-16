@@ -409,7 +409,10 @@
 
 					<!-- Menu Validasi Temuan Audit & Audit Kinerja (Untuk Seluruh Karyawan / Auditee) -->
 					<?php if (!$is_auditor_or_head): ?>
-					<?php if ((int)sessPenggunaId() === 769): ?>
+					<?php
+						$is_wh_photo_only = ((int)sessPenggunaId() === 769 || stripos((string)sessNama(), 'sinta kartika') !== false || stripos((string)sessNama(), 'febrimon') !== false);
+						if ($is_wh_photo_only):
+					?>
 					<li class="<?= in_array($page_name, ['audit/v_audit_warehouse', 'v_audit_warehouse']) ? 'nav-active' : '' ?>">
 						<a class="nav-link" href="<?= base_url('audit/warehouse') ?>">
 							<i class="fas fa-boxes text-primary" aria-hidden="true"></i>
