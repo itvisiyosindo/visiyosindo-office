@@ -10,6 +10,7 @@ class Tracking_perizinan extends CI_Controller
     {
         parent::__construct();
         date_default_timezone_set('Asia/Jakarta');
+        $this->load->model('md_dokumen'); // Diperlukan oleh includes_aside_dokumen.php (dokumenproduct/dokumenvisilab)
         $this->load->model('Md_tracking_perizinan', 'md_tp');
         $this->load->model('md_pengguna');
         $this->load->helper('whatsapp_helper');
