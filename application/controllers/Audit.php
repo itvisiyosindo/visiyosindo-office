@@ -1062,6 +1062,7 @@ class Audit extends CI_Controller
         }
 
         $this->_ensureAuditWarehouseTable();
+        $this->_ensureAuditWarehouseFolderTable();
         $this->load->model(['md_barang', 'md_gudang']);
 
         $year = (int)($this->input->get('tahun') ?: 2026);
@@ -1124,7 +1125,14 @@ class Audit extends CI_Controller
         $page_data['selected_year']   = $year;
         $page_data['selected_gudang']     = $selected_gudang;
         $page_data['gudang_list']         = $gudang_list;
+        $gudang_id_folder = ($selected_gudang === 'all') ? 0 : (int)$selected_gudang;
+        $folder_row = $this->db->get_where('audit_warehouse_folders', [
+            'year'      => $year,
+            'id_gudang' => $gudang_id_folder,
+        ])->row();
+
         $page_data['items']               = $items;
+        $page_data['folder_link']         = $folder_row ? $folder_row->link_folder : '';
         $page_data['is_fitri_warehouse']  = ((int)$user_id === 769 || stripos((string)sessNama(), 'sinta kartika') !== false || stripos((string)sessNama(), 'febrimon') !== false);
 
         $this->load->view('index', $page_data);
@@ -1271,6 +1279,57 @@ class Audit extends CI_Controller
         if (!$this->db->field_exists('link_foto_fisik', 'audit_warehouse_records')) {
             $this->db->query("ALTER TABLE `audit_warehouse_records` ADD COLUMN `link_foto_fisik` TEXT NULL AFTER `selisih`");
         }
+    }
+
+    private function _ensureAuditWarehouseFolderTable()
+    {
+        $this->db->query("
+            CREATE TABLE IF NOT EXISTS `audit_warehouse_folders` (
+                `id` INT AUTO_INCREMENT PRIMARY KEY,
+                `year` INT NOT NULL DEFAULT 2026,
+                `id_gudang` INT NOT NULL DEFAULT 0,
+                `link_folder` TEXT NULL,
+                `updated_by_name` VARCHAR(150) NULL,
+                `updated_at` DATETIME NULL,
+                UNIQUE KEY `uniq_wh_folder` (`year`, `id_gudang`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+    }
+
+    public function save_warehouse_folder()
+    {
+        grantAccessFor('all');
+        $user_id = (int)sessPenggunaId();
+        if (!$user_id) {
+            echo json_encode(['status' => 'error', 'message' => 'Sesi habis, silakan login ulang.']);
+            return;
+        }
+
+        $this->_ensureAuditWarehouseFolderTable();
+        $year        = (int)($this->input->post('year') ?: 2026);
+        $id_gudang   = ($this->input->post('gudang') === 'all' || !$this->input->post('gudang')) ? 0 : (int)$this->input->post('gudang');
+        $link_folder = trim((string)$this->input->post('link_folder', TRUE));
+
+        $exists = $this->db->get_where('audit_warehouse_folders', [
+            'year'      => $year,
+            'id_gudang' => $id_gudang,
+        ])->row();
+
+        $payload = [
+            'link_folder'     => $link_folder,
+            'updated_by_name' => (string)(sessNama() ?: 'User'),
+            'updated_at'      => date('Y-m-d H:i:s'),
+        ];
+
+        if ($exists) {
+            $this->db->where('id', $exists->id)->update('audit_warehouse_folders', $payload);
+        } else {
+            $payload['year']      = $year;
+            $payload['id_gudang'] = $id_gudang;
+            $this->db->insert('audit_warehouse_folders', $payload);
+        }
+
+        echo json_encode(['status' => 'success']);
     }
 
     /**

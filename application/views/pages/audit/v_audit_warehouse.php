@@ -88,6 +88,33 @@
 			</div>
 		</div>
 
+		<!-- Folder Drive Utama Bukti Foto Gudang (1 Link untuk Banyak Foto) -->
+		<div class="card shadow-sm mb-3" style="border-radius: 10px; border-left: 4px solid #10b981;">
+			<div class="card-body py-2 px-3">
+				<div class="row align-items-center">
+					<div class="col-md-4 mb-2 mb-md-0">
+						<div class="font-weight-bold text-dark small">
+							<i class="fab fa-google-drive text-success mr-1"></i> Link Folder Drive Bukti Foto Fisik Gudang
+						</div>
+						<div class="text-muted" style="font-size: 11px;">Cukup tempel 1 link folder Drive jika foto barang jumlahnya banyak.</div>
+					</div>
+					<div class="col-md-6 mb-2 mb-md-0">
+						<input type="url" id="whFolderLinkInput" class="form-control form-control-sm" value="<?= htmlspecialchars($folder_link ?? '') ?>" placeholder="https://drive.google.com/drive/folders/...">
+					</div>
+					<div class="col-md-2 d-flex" style="gap: 6px;">
+						<button type="button" class="btn btn-success btn-sm font-weight-bold flex-fill" onclick="saveWarehouseFolder(this)">
+							<i class="fas fa-save mr-1"></i> Simpan
+						</button>
+						<?php if (!empty($folder_link)): ?>
+							<a href="<?= htmlspecialchars($folder_link) ?>" target="_blank" class="btn btn-outline-primary btn-sm" title="Buka Folder Drive">
+								<i class="fas fa-external-link-alt"></i>
+							</a>
+						<?php endif; ?>
+					</div>
+				</div>
+			</div>
+		</div>
+
 		<!-- Tabel Audit Warehouse -->
 		<div class="card shadow-sm" style="border-radius: 10px;">
 			<div class="card-header bg-white py-3 d-flex justify-content-between align-items-center flex-wrap" style="gap: 8px;">
@@ -242,6 +269,39 @@
 				}
 			} else {
 				alert(res.message || 'Gagal menyimpan');
+			}
+		})
+		.catch(() => {
+			btn.disabled = false;
+			btn.innerHTML = orig;
+			alert('Terjadi kesalahan jaringan.');
+		});
+	}
+
+	function saveWarehouseFolder(btn) {
+		var orig = btn.innerHTML;
+		btn.disabled = true;
+		btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+
+		var fd = new FormData();
+		fd.append('year', '<?= $selected_year ?>');
+		fd.append('gudang', '<?= $selected_gudang ?>');
+		fd.append('link_folder', document.getElementById('whFolderLinkInput').value);
+
+		fetch('<?= base_url('audit/save_warehouse_folder') ?>', {
+			method: 'POST',
+			body: fd
+		})
+		.then(r => r.json())
+		.then(res => {
+			btn.disabled = false;
+			btn.innerHTML = orig;
+			if (res.status === 'success') {
+				if (typeof Swal !== 'undefined') {
+					Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Link Folder Tersimpan', showConfirmButton: false, timer: 1300 });
+				}
+			} else {
+				alert(res.message || 'Gagal menyimpan link folder');
 			}
 		})
 		.catch(() => {
