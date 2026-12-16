@@ -42,6 +42,19 @@ $kontrolBadge = [
                 <i class="fas fa-edit mr-1"></i> Edit Info Perizinan
             </button>
         <?php endif; ?>
+        <?php
+        $icwTpRef = json_encode([
+            'ref_type'          => 'tracking_perizinan',
+            'ref_id'            => (string) $tracking->id,
+            'title'             => 'Izin: ' . (string) $tracking->nama_produk,
+            'ref_label'         => trim($tracking->kode_tracking . ' - ' . $tracking->nama_produk . ' (' . $tracking->nama_instansi . ')'),
+            'ref_url'           => 'tracking_perizinan/detail/' . $idTrackingEnc,
+            'suggested_members' => array_values(array_filter([(int) ($tracking->created_by ?? 0)])),
+        ], JSON_UNESCAPED_UNICODE);
+        ?>
+        <button type="button" class="btn btn-primary btn-sm ml-1 font-weight-bold" onclick="window.openInternalChatForRef && window.openInternalChatForRef(<?= htmlspecialchars($icwTpRef, ENT_QUOTES, 'UTF-8') ?>)">
+            <i class="fas fa-comments mr-1"></i> Diskusikan di Chat
+        </button>
     </div>
     <?php if ($can_manage): ?>
         <div>

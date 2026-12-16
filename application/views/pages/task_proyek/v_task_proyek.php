@@ -3784,6 +3784,9 @@ $namaBulanList = [
                         <div class="text-md-right" style="flex-shrink: 0;">
                             <div id="dt_status_badge"></div>
                             <div class="small text-muted mt-1">Deadline: <strong id="dt_deadline">-</strong></div>
+                            <button type="button" class="btn btn-xs btn-primary font-weight-bold mt-2" id="btnDiskusiChatFromDetail">
+                                <i class="fas fa-comments mr-1"></i> Diskusikan di Chat
+                            </button>
                         </div>
                     </div>
                     <hr class="my-2">
@@ -5050,6 +5053,28 @@ document.addEventListener('DOMContentLoaded', function() {
             openEditTaskModal(t, canChange);
         });
         $('#modalDetailTask').modal('hide');
+    });
+
+    $('#btnDiskusiChatFromDetail').on('click', function() {
+        var t = window.currentDetailTask;
+        if (!t || !window.openInternalChatForRef) return;
+        var proyek = (t.nama_proyek || '').trim();
+        var judul = (t.judul || '').trim();
+        var kode = (t.kode_task || ('TASK #' + t.id_task)).trim();
+        var members = [];
+        [t.id_pemberi, t.id_penerima, t.id_mengetahui].forEach(function(uid) {
+            uid = parseInt(uid || 0, 10);
+            if (uid > 0 && members.indexOf(uid) === -1) members.push(uid);
+        });
+        $('#modalDetailTask').modal('hide');
+        window.openInternalChatForRef({
+            ref_type: 'task_proyek',
+            ref_id: String(t.id_task),
+            title: proyek ? (proyek + ' - ' + judul) : judul,
+            ref_label: kode + ' - ' + judul + (proyek ? (' (' + proyek + ')') : ''),
+            ref_url: 'task_proyek',
+            suggested_members: members
+        });
     });
 
     // Dynamic Checklist Builder

@@ -69,6 +69,22 @@
     <div class="card-body" style="background-color:#FFF;padding:5%">
         <div class="text-center">
             <h2>Detail Data Funnel  </h2>
+            <?php if (!empty($datafunnel)):
+                $icwFnRef = json_encode([
+                    'ref_type'          => 'funnel',
+                    'ref_id'            => (string) ($datafunnel->id ?? ''),
+                    'title'             => 'Funnel: ' . trim((string) ($datafunnel->namacaloncustomer ?? 'Customer')),
+                    'ref_label'         => trim((string) ($datafunnel->namacaloncustomer ?? '') . (!empty($datafunnel->nama_barang) ? (' - ' . $datafunnel->nama_barang) : '')),
+                    'ref_url'           => 'funnel',
+                    'suggested_members' => array_values(array_unique(array_filter([(int) ($datafunnel->pengguna_id ?? 0), (int) ($datafunnel->idmarketing2 ?? 0)]))),
+                ], JSON_UNESCAPED_UNICODE);
+            ?>
+            <div class="mb-2">
+                <button type="button" class="btn btn-primary btn-sm font-weight-bold" onclick="window.openInternalChatForRef && window.openInternalChatForRef(<?= htmlspecialchars($icwFnRef, ENT_QUOTES, 'UTF-8') ?>)">
+                    <i class="fas fa-comments mr-1"></i> Diskusikan Funnel ini di Chat
+                </button>
+            </div>
+            <?php endif; ?>
         </div>
             <?= form_open('#', array('id' => 'main-form', 'autocomplete' => 'off')); ?>
             <!-- value preview -->

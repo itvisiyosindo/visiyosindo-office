@@ -12,6 +12,24 @@
     <div class="card-body" style="background-color:#FFF;padding:10%">
         <div class="text-center mt-0">
             <h2>Data Tiket</h2>
+            <?php if (!empty($data_tiket[0])):
+                $icwTk = $data_tiket[0];
+                $icwTkKode = !empty($icwTk->kode_tiket) ? $icwTk->kode_tiket : ('TIKET #' . $icwTk->id_tiket);
+                $icwTkRef = json_encode([
+                    'ref_type'          => 'tiket',
+                    'ref_id'            => (string) ($icwTk->id_tiket ?? ''),
+                    'title'             => $icwTkKode . ' - ' . trim((string) ($icwTk->subject ?? '')),
+                    'ref_label'         => $icwTkKode . ' - ' . trim((string) ($icwTk->subject ?? '')) . (!empty($icwTk->pelanggan) ? (' (' . $icwTk->pelanggan . ')') : ''),
+                    'ref_url'           => function_exists('encrypt') ? ('tiket/show/detail_tiket/' . encrypt($icwTk->id_tiket)) : 'tiket',
+                    'suggested_members' => array_values(array_unique(array_filter([(int) ($icwTk->id_pembuat ?? 0), (int) ($icwTk->id_penerima ?? 0)]))),
+                ], JSON_UNESCAPED_UNICODE);
+            ?>
+            <div class="mb-2">
+                <button type="button" class="btn btn-primary btn-sm font-weight-bold" onclick="window.openInternalChatForRef && window.openInternalChatForRef(<?= htmlspecialchars($icwTkRef, ENT_QUOTES, 'UTF-8') ?>)">
+                    <i class="fas fa-comments mr-1"></i> Diskusikan Tiket ini di Chat
+                </button>
+            </div>
+            <?php endif; ?>
         </div>
         <?= form_open('tiket/update/edit_on_detail', array('id' => 'main-form', 'autocomplete' => 'off')); ?>
         <!-- value preview -->

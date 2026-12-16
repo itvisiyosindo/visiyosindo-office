@@ -55,6 +55,24 @@
 	</style>
 </header>
 <div class="col-xl-12 mb-8 mb-xl-0;" style=" margin: auto;">
+	<?php if (!empty($data_po[0])):
+		$icwPo = $data_po[0];
+		$icwPoCode = !empty($icwPo->no_po) ? $icwPo->no_po : (!empty($icwPo->kode_po) ? $icwPo->kode_po : ('PO #' . $icwPo->id_po));
+		$icwPoRef = json_encode([
+			'ref_type'          => 'purchase_order',
+			'ref_id'            => (string) $icwPo->id_po,
+			'title'             => 'PO ' . $icwPoCode,
+			'ref_label'         => $icwPoCode . (!empty($icwPo->jenis_po) ? (' [' . $icwPo->jenis_po . ']') : ''),
+			'ref_url'           => 'purchase_order/show/detail/purchase_order/' . $icwPo->id_po,
+			'suggested_members' => array_values(array_filter([(int) ($icwPo->idPengaju ?? 0)])),
+		], JSON_UNESCAPED_UNICODE);
+	?>
+	<div class="d-flex justify-content-end mb-2">
+		<button type="button" class="btn btn-primary btn-sm font-weight-bold" onclick="window.openInternalChatForRef && window.openInternalChatForRef(<?= htmlspecialchars($icwPoRef, ENT_QUOTES, 'UTF-8') ?>)">
+			<i class="fas fa-comments mr-1"></i> Diskusikan PO ini di Chat
+		</button>
+	</div>
+	<?php endif; ?>
 	<?php
 	if (function_exists('renderApprovalTimelineBar') && !empty($data_po[0])) {
 		$poRow = $data_po[0];

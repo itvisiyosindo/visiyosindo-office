@@ -55,6 +55,8 @@ class Md_internal_chat extends CI_Model
             `pengguna_id` INT(11) NOT NULL,
             `role` ENUM('owner','member') NOT NULL DEFAULT 'member',
             `last_read_message_id` INT(11) NOT NULL DEFAULT 0,
+            `is_pinned` TINYINT(1) NOT NULL DEFAULT 0,
+            `is_muted` TINYINT(1) NOT NULL DEFAULT 0,
             `joined_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
             PRIMARY KEY (`id`),
             UNIQUE KEY `uq_room_user` (`room_id`, `pengguna_id`),
@@ -72,17 +74,49 @@ class Md_internal_chat extends CI_Model
             `gdrive_kind` VARCHAR(20) DEFAULT NULL,
             `image_path` VARCHAR(255) DEFAULT NULL,
             `image_expires_at` DATETIME DEFAULT NULL,
+            `card_json` MEDIUMTEXT DEFAULT NULL,
+            `poll_json` MEDIUMTEXT DEFAULT NULL,
             `reply_to_id` INT(11) DEFAULT NULL,
             `forwarded_from_id` INT(11) DEFAULT NULL,
             `mention_ids` TEXT DEFAULT NULL,
+            `is_pinned` TINYINT(1) NOT NULL DEFAULT 0,
+            `pinned_by` INT(11) DEFAULT NULL,
+            `pinned_at` DATETIME DEFAULT NULL,
             `edited_at` DATETIME DEFAULT NULL,
             `is_deleted` TINYINT(1) NOT NULL DEFAULT 0,
             `deleted_at` DATETIME DEFAULT NULL,
             `is_system` TINYINT(1) NOT NULL DEFAULT 0,
             `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             PRIMARY KEY (`id`),
             KEY `idx_room_msg` (`room_id`, `id`),
+            KEY `idx_room_updated` (`room_id`, `updated_at`),
+            KEY `idx_room_pinned` (`room_id`, `is_pinned`),
             KEY `idx_reply_to` (`reply_to_id`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
+
+        @$this->db->query("CREATE TABLE IF NOT EXISTS `internal_chat_reactions` (
+            `id` INT(11) NOT NULL AUTO_INCREMENT,
+            `message_id` INT(11) NOT NULL,
+            `room_id` INT(11) NOT NULL,
+            `pengguna_id` INT(11) NOT NULL,
+            `emoji` VARCHAR(16) NOT NULL,
+            `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (`id`),
+            UNIQUE KEY `uq_msg_user_emoji` (`message_id`, `pengguna_id`, `emoji`),
+            KEY `idx_room_msg` (`room_id`, `message_id`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
+
+        @$this->db->query("CREATE TABLE IF NOT EXISTS `internal_chat_poll_votes` (
+            `id` INT(11) NOT NULL AUTO_INCREMENT,
+            `message_id` INT(11) NOT NULL,
+            `room_id` INT(11) NOT NULL,
+            `pengguna_id` INT(11) NOT NULL,
+            `option_id` INT(11) NOT NULL,
+            `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (`id`),
+            UNIQUE KEY `uq_poll_vote` (`message_id`, `pengguna_id`, `option_id`),
+            KEY `idx_poll_msg` (`message_id`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
 
         // Auto-upgrade kolom baru untuk instalasi yang sudah sempat membuat tabel sebelumnya
@@ -94,18 +128,38 @@ class Md_internal_chat extends CI_Model
         if ($chkRoomDel && $chkRoomDel->num_rows() === 0) {
             @$this->db->query("ALTER TABLE `internal_chat_rooms` ADD COLUMN `deleted_at` DATETIME DEFAULT NULL AFTER `last_message_preview`");
         }
+        $memColsToAdd = [
+            'is_pinned' => "TINYINT(1) NOT NULL DEFAULT 0 AFTER `last_read_message_id`",
+            'is_muted'  => "TINYINT(1) NOT NULL DEFAULT 0 AFTER `is_pinned`",
+        ];
+        foreach ($memColsToAdd as $col => $def) {
+            $chkCol = @$this->db->query("SHOW COLUMNS FROM `internal_chat_members` LIKE '{$col}'");
+            if ($chkCol && $chkCol->num_rows() === 0) {
+                @$this->db->query("ALTER TABLE `internal_chat_members` ADD COLUMN `{$col}` {$def}");
+            }
+        }
         $msgColsToAdd = [
             'image_path'       => "VARCHAR(255) DEFAULT NULL AFTER `gdrive_kind`",
             'image_expires_at' => "DATETIME DEFAULT NULL AFTER `image_path`",
+            'card_json'        => "MEDIUMTEXT DEFAULT NULL AFTER `image_expires_at`",
+            'poll_json'        => "MEDIUMTEXT DEFAULT NULL AFTER `card_json`",
             'mention_ids'      => "TEXT DEFAULT NULL AFTER `forwarded_from_id`",
-            'edited_at'        => "DATETIME DEFAULT NULL AFTER `mention_ids`",
+            'is_pinned'        => "TINYINT(1) NOT NULL DEFAULT 0 AFTER `mention_ids`",
+            'pinned_by'        => "INT(11) DEFAULT NULL AFTER `is_pinned`",
+            'pinned_at'        => "DATETIME DEFAULT NULL AFTER `pinned_by`",
+            'edited_at'        => "DATETIME DEFAULT NULL AFTER `pinned_at`",
             'is_deleted'       => "TINYINT(1) NOT NULL DEFAULT 0 AFTER `edited_at`",
             'deleted_at'       => "DATETIME DEFAULT NULL AFTER `is_deleted`",
+            'updated_at'       => "DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP AFTER `created_at`",
         ];
         foreach ($msgColsToAdd as $col => $def) {
             $chkCol = @$this->db->query("SHOW COLUMNS FROM `internal_chat_messages` LIKE '{$col}'");
             if ($chkCol && $chkCol->num_rows() === 0) {
                 @$this->db->query("ALTER TABLE `internal_chat_messages` ADD COLUMN `{$col}` {$def}");
+                if ($col === 'updated_at') {
+                    @$this->db->query("UPDATE `internal_chat_messages` SET `updated_at` = COALESCE(`edited_at`, `deleted_at`, `created_at`, NOW())");
+                    @$this->db->query("ALTER TABLE `internal_chat_messages` ADD KEY `idx_room_updated` (`room_id`, `updated_at`)");
+                }
             }
         }
 
@@ -520,6 +574,248 @@ class Md_internal_chat extends CI_Model
         return $row ?: null;
     }
 
+    private function _cut($str, $len)
+    {
+        $s = (string) $str;
+        return function_exists('mb_substr') ? mb_substr($s, 0, (int) $len) : substr($s, 0, (int) $len);
+    }
+
+    private function _len($str)
+    {
+        $s = (string) $str;
+        return function_exists('mb_strlen') ? mb_strlen($s) : strlen($s);
+    }
+
+    public function getAllowedReactions()
+    {
+        return ['👍', '✅', '👀', '🙏', '🔥', '❤️'];
+    }
+
+    /**
+     * Pure helper: cek apakah mention_ids JSON memuat salah satu user ID pada $targetUserIds.
+     */
+    public function doesMentionMatch($mentionJson, $targetUserIds)
+    {
+        if (empty($mentionJson) || empty($targetUserIds)) {
+            return false;
+        }
+        $decoded = is_array($mentionJson) ? $mentionJson : @json_decode((string) $mentionJson, true);
+        if (!is_array($decoded) || empty($decoded)) {
+            return false;
+        }
+        $needles = array_map('intval', (array) $targetUserIds);
+        foreach ($decoded as $id) {
+            if (in_array((int) $id, $needles, true)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Pure helper: bangun URL deep link menuju room & pesan tertentu.
+     */
+    public function buildMentionDeepLink($roomId, $msgId = 0, $baseUrl = 'https://office.visiyosindo.id')
+    {
+        $base = rtrim((string) $baseUrl, '/');
+        $qs = 'chat_room=' . (int) $roomId;
+        if ((int) $msgId > 0) {
+            $qs .= '&chat_msg=' . (int) $msgId;
+        }
+        return $base . '/?' . $qs;
+    }
+
+    /**
+     * Pure helper: validasi & normalisasi payload Smart Card (/po, /stok, /task, /izin).
+     */
+    public function parseCardPayload($rawCard)
+    {
+        if (empty($rawCard)) {
+            return null;
+        }
+        $data = is_array($rawCard) ? $rawCard : @json_decode((string) $rawCard, true);
+        if (!is_array($data)) {
+            return null;
+        }
+        $type = strtolower(trim((string) ($data['type'] ?? '')));
+        if (!in_array($type, ['po', 'stok', 'task', 'izin'], true)) {
+            return null;
+        }
+        $title = $this->_cut(trim((string) ($data['title'] ?? '')), 200);
+        if ($title === '') {
+            return null;
+        }
+        $meta = [];
+        if (!empty($data['meta']) && is_array($data['meta'])) {
+            foreach (array_slice($data['meta'], 0, 6) as $row) {
+                if (!is_array($row)) continue;
+                $k = $this->_cut(trim((string) ($row['label'] ?? '')), 60);
+                $v = $this->_cut(trim((string) ($row['value'] ?? '')), 160);
+                if ($k !== '' && $v !== '') {
+                    $meta[] = ['label' => $k, 'value' => $v];
+                }
+            }
+        }
+        $url = trim((string) ($data['url'] ?? ''));
+        if ($url !== '' && preg_match('/^(?:javascript|data):/i', $url)) {
+            $url = '';
+        }
+        return [
+            'type'     => $type,
+            'id'       => $this->_cut(trim((string) ($data['id'] ?? '')), 64),
+            'code'     => $this->_cut(trim((string) ($data['code'] ?? '')), 80),
+            'title'    => $title,
+            'subtitle' => $this->_cut(trim((string) ($data['subtitle'] ?? '')), 200),
+            'status'   => $this->_cut(trim((string) ($data['status'] ?? '')), 60),
+            'badge'    => $this->_cut(trim((string) ($data['badge'] ?? 'info')), 20),
+            'meta'     => $meta,
+            'url'      => $this->_cut($url, 255),
+        ];
+    }
+
+    /**
+     * Pure helper: validasi & normalisasi payload Mini Polling atau Checklist.
+     */
+    public function parsePollOrChecklistPayload($rawPoll)
+    {
+        if (empty($rawPoll)) {
+            return null;
+        }
+        $data = is_array($rawPoll) ? $rawPoll : @json_decode((string) $rawPoll, true);
+        if (!is_array($data)) {
+            return null;
+        }
+        $kind = strtolower(trim((string) ($data['kind'] ?? '')));
+        if ($kind === 'poll') {
+            $question = $this->_cut(trim((string) ($data['question'] ?? '')), 240);
+            $rawOpts = is_array($data['options'] ?? null) ? $data['options'] : [];
+            $options = [];
+            $idx = 1;
+            foreach ($rawOpts as $opt) {
+                $txt = is_array($opt) ? trim((string) ($opt['text'] ?? '')) : trim((string) $opt);
+                if ($txt === '') continue;
+                $options[] = [
+                    'id'   => $idx++,
+                    'text' => $this->_cut($txt, 140),
+                ];
+                if (count($options) >= 8) break;
+            }
+            if ($question === '' || count($options) < 2) {
+                return null;
+            }
+            return [
+                'kind'     => 'poll',
+                'question' => $question,
+                'multi'    => !empty($data['multi']),
+                'options'  => $options,
+            ];
+        }
+        if ($kind === 'checklist') {
+            $title = $this->_cut(trim((string) ($data['title'] ?? '')), 200);
+            $rawItems = is_array($data['items'] ?? null) ? $data['items'] : [];
+            $items = [];
+            $idx = 1;
+            foreach ($rawItems as $it) {
+                $txt = is_array($it) ? trim((string) ($it['text'] ?? '')) : trim((string) $it);
+                if ($txt === '') continue;
+                $items[] = [
+                    'id'           => $idx++,
+                    'text'         => $this->_cut($txt, 180),
+                    'done'         => !empty($it['done']),
+                    'done_by'      => !empty($it['done_by']) ? (int) $it['done_by'] : null,
+                    'done_by_name' => !empty($it['done_by_name']) ? $this->_cut((string) $it['done_by_name'], 100) : null,
+                    'done_at'      => !empty($it['done_at']) ? (string) $it['done_at'] : null,
+                ];
+                if (count($items) >= 30) break;
+            }
+            if ($title === '' || count($items) < 1) {
+                return null;
+            }
+            return [
+                'kind'  => 'checklist',
+                'title' => $title,
+                'items' => $items,
+            ];
+        }
+        return null;
+    }
+
+    public function getLatestUnreadNotification($penggunaId)
+    {
+        $linkedIds = $this->getLinkedUserIds($penggunaId);
+        if (empty($linkedIds)) {
+            return null;
+        }
+        $ph = implode(',', array_fill(0, count($linkedIds), '?'));
+        $params = array_merge($linkedIds, $linkedIds);
+        $sql = "SELECT
+                    msg.id,
+                    msg.room_id,
+                    r.title AS room_title,
+                    r.room_type,
+                    p.nama AS sender_name,
+                    msg.message,
+                    msg.gdrive_title,
+                    msg.image_path,
+                    msg.card_json,
+                    msg.poll_json,
+                    msg.mention_ids,
+                    mem.is_muted,
+                    msg.created_at
+                FROM (
+                    SELECT m.room_id,
+                           MAX(m.last_read_message_id) AS max_read_id,
+                           MAX(m.is_muted) AS is_muted
+                    FROM internal_chat_members m
+                    INNER JOIN internal_chat_rooms r2 ON r2.id = m.room_id AND r2.deleted_at IS NULL
+                    WHERE m.pengguna_id IN ({$ph})
+                    GROUP BY m.room_id
+                ) mem
+                INNER JOIN internal_chat_rooms r ON r.id = mem.room_id
+                INNER JOIN internal_chat_messages msg
+                   ON msg.room_id = mem.room_id
+                  AND msg.id > mem.max_read_id
+                  AND msg.sender_id NOT IN ({$ph})
+                  AND msg.is_system = 0
+                  AND msg.is_deleted = 0
+                LEFT JOIN pengguna p ON p.pengguna_id = msg.sender_id
+                ORDER BY msg.id DESC
+                LIMIT 1";
+        $row = $this->db->query($sql, $params)->row();
+        if (!$row) {
+            return null;
+        }
+        $preview = trim((string) ($row->message ?? ''));
+        if ($preview === '') {
+            if (!empty($row->card_json)) {
+                $c = @json_decode($row->card_json, true);
+                $preview = '[' . strtoupper($c['type'] ?? 'Card') . '] ' . ($c['title'] ?? 'Smart Card');
+            } elseif (!empty($row->poll_json)) {
+                $pl = @json_decode($row->poll_json, true);
+                $preview = ($pl['kind'] ?? '') === 'checklist'
+                    ? ('[Checklist] ' . ($pl['title'] ?? ''))
+                    : ('[Polling] ' . ($pl['question'] ?? ''));
+            } elseif (!empty($row->image_path)) {
+                $preview = '[Foto]';
+            } elseif (!empty($row->gdrive_title)) {
+                $preview = '[GDrive] ' . $row->gdrive_title;
+            } else {
+                $preview = 'Pesan baru';
+            }
+        }
+        return [
+            'id'          => (int) $row->id,
+            'room_id'     => (int) $row->room_id,
+            'room_title'  => (string) $row->room_title,
+            'room_type'   => (string) $row->room_type,
+            'sender_name' => (string) ($row->sender_name ?: 'Rekan'),
+            'preview'     => mb_substr(preg_replace('/\s+/', ' ', $preview), 0, 140),
+            'is_mention'  => $this->doesMentionMatch($row->mention_ids, $linkedIds),
+            'is_muted'    => ((int) $row->is_muted) === 1,
+            'created_at'  => $row->created_at,
+        ];
+    }
+
     public function getTotalUnread($penggunaId)
     {
         $linkedIds = $this->getLinkedUserIds($penggunaId);
@@ -539,7 +835,8 @@ class Md_internal_chat extends CI_Model
                 INNER JOIN internal_chat_messages msg
                    ON msg.room_id = mem.room_id
                   AND msg.id > mem.max_read_id
-                  AND msg.sender_id NOT IN ({$placeholders})";
+                  AND msg.sender_id NOT IN ({$placeholders})
+                  AND msg.is_deleted = 0";
         $row = $this->db->query($sql, $params)->row();
         return $row ? (int) $row->total_unread : 0;
     }
@@ -575,25 +872,114 @@ class Md_internal_chat extends CI_Model
                     r.*,
                     mem.my_role,
                     mem.max_read_id AS last_read_message_id,
+                    mem.is_pinned,
+                    mem.is_muted,
                     (SELECT COUNT(*) FROM internal_chat_members m2 WHERE m2.room_id = r.id) AS member_count,
                     (SELECT COUNT(*) FROM internal_chat_messages msg
                       WHERE msg.room_id = r.id
                         AND msg.id > mem.max_read_id
-                        AND msg.sender_id NOT IN ({$ph})) AS unread_count
+                        AND msg.sender_id NOT IN ({$ph})
+                        AND msg.is_deleted = 0) AS unread_count
                 FROM (
                     SELECT
                         room_id,
                         CASE WHEN SUM(CASE WHEN role = 'owner' THEN 1 ELSE 0 END) > 0 THEN 'owner' ELSE 'member' END AS my_role,
-                        MAX(last_read_message_id) AS max_read_id
+                        MAX(last_read_message_id) AS max_read_id,
+                        MAX(is_pinned) AS is_pinned,
+                        MAX(is_muted) AS is_muted
                     FROM internal_chat_members
                     WHERE pengguna_id IN ({$ph})
                     GROUP BY room_id
                 ) mem
                 INNER JOIN internal_chat_rooms r ON r.id = mem.room_id
                 {$whereSql}
-                ORDER BY COALESCE(r.last_message_at, r.created_at) DESC, r.id DESC";
+                ORDER BY mem.is_pinned DESC, COALESCE(r.last_message_at, r.created_at) DESC, r.id DESC";
 
-        return $this->db->query($sql, $params)->result();
+        $rooms = $this->db->query($sql, $params)->result();
+        if (empty($rooms)) {
+            return [];
+        }
+
+        // Hitung unread_mention_count per room secara kompatibel untuk semua versi MySQL/MariaDB
+        $mentionCounts = [];
+        $hasMentionEver = [];
+        $mSql = "SELECT msg.room_id, msg.id, msg.mention_ids, mem.max_read_id
+                 FROM (
+                     SELECT room_id, MAX(last_read_message_id) AS max_read_id
+                     FROM internal_chat_members
+                     WHERE pengguna_id IN ({$ph})
+                     GROUP BY room_id
+                 ) mem
+                 INNER JOIN internal_chat_messages msg
+                    ON msg.room_id = mem.room_id
+                   AND msg.is_deleted = 0
+                   AND msg.mention_ids IS NOT NULL
+                   AND msg.mention_ids <> ''
+                 WHERE msg.sender_id NOT IN ({$ph})";
+        $mRows = $this->db->query($mSql, array_merge($linkedIds, $linkedIds))->result();
+        foreach ((array) $mRows as $mr) {
+            if ($this->doesMentionMatch($mr->mention_ids, $linkedIds)) {
+                $rid = (int) $mr->room_id;
+                $hasMentionEver[$rid] = ($hasMentionEver[$rid] ?? 0) + 1;
+                if ((int) $mr->id > (int) $mr->max_read_id) {
+                    $mentionCounts[$rid] = ($mentionCounts[$rid] ?? 0) + 1;
+                }
+            }
+        }
+
+        foreach ($rooms as $r) {
+            $rid = (int) $r->id;
+            $r->is_pinned = (int) ($r->is_pinned ?? 0);
+            $r->is_muted = (int) ($r->is_muted ?? 0);
+            $r->unread_mention_count = (int) ($mentionCounts[$rid] ?? 0);
+            $r->total_mention_count = (int) ($hasMentionEver[$rid] ?? 0);
+        }
+
+        return $rooms;
+    }
+
+    public function togglePinRoom($roomId, $penggunaId)
+    {
+        $roomId = (int) $roomId;
+        $linkedIds = $this->getLinkedUserIds($penggunaId);
+        if (empty($linkedIds)) {
+            return ['error' => 'Akun tidak valid.'];
+        }
+        $row = $this->db
+            ->select_max('is_pinned')
+            ->from('internal_chat_members')
+            ->where('room_id', $roomId)
+            ->where_in('pengguna_id', $linkedIds)
+            ->get()
+            ->row();
+        $next = ($row && (int) $row->is_pinned === 1) ? 0 : 1;
+        $this->db
+            ->where('room_id', $roomId)
+            ->where_in('pengguna_id', $linkedIds)
+            ->update('internal_chat_members', ['is_pinned' => $next]);
+        return ['is_pinned' => $next];
+    }
+
+    public function toggleMuteRoom($roomId, $penggunaId)
+    {
+        $roomId = (int) $roomId;
+        $linkedIds = $this->getLinkedUserIds($penggunaId);
+        if (empty($linkedIds)) {
+            return ['error' => 'Akun tidak valid.'];
+        }
+        $row = $this->db
+            ->select_max('is_muted')
+            ->from('internal_chat_members')
+            ->where('room_id', $roomId)
+            ->where_in('pengguna_id', $linkedIds)
+            ->get()
+            ->row();
+        $next = ($row && (int) $row->is_muted === 1) ? 0 : 1;
+        $this->db
+            ->where('room_id', $roomId)
+            ->where_in('pengguna_id', $linkedIds)
+            ->update('internal_chat_members', ['is_muted' => $next]);
+        return ['is_muted' => $next];
     }
 
     public function getRoomById($roomId)
@@ -909,7 +1295,171 @@ class Md_internal_chat extends CI_Model
         return false;
     }
 
-    public function getMessages($roomId, $afterId = 0, $limit = 100)
+    private function _messageSelectSql()
+    {
+        return "SELECT
+                    m.id,
+                    m.room_id,
+                    m.sender_id,
+                    p.nama AS sender_name,
+                    p.jabatan AS sender_jabatan,
+                    m.message,
+                    m.gdrive_url,
+                    m.gdrive_title,
+                    m.gdrive_file_id,
+                    m.gdrive_kind,
+                    m.image_path,
+                    m.image_expires_at,
+                    m.card_json,
+                    m.poll_json,
+                    m.reply_to_id,
+                    rm.message AS reply_message,
+                    rm.gdrive_title AS reply_gdrive_title,
+                    rm.gdrive_url AS reply_gdrive_url,
+                    rm.image_path AS reply_image_path,
+                    rm.card_json AS reply_card_json,
+                    rm.poll_json AS reply_poll_json,
+                    rm.is_deleted AS reply_is_deleted,
+                    rp.nama AS reply_sender_name,
+                    m.forwarded_from_id,
+                    m.mention_ids,
+                    m.is_pinned,
+                    m.pinned_by,
+                    m.pinned_at,
+                    ppin.nama AS pinned_by_name,
+                    m.edited_at,
+                    m.is_deleted,
+                    m.deleted_at,
+                    m.is_system,
+                    m.created_at,
+                    m.updated_at
+                FROM internal_chat_messages m
+                LEFT JOIN pengguna p ON p.pengguna_id = m.sender_id
+                LEFT JOIN internal_chat_messages rm ON rm.id = m.reply_to_id
+                LEFT JOIN pengguna rp ON rp.pengguna_id = rm.sender_id
+                LEFT JOIN pengguna ppin ON ppin.pengguna_id = m.pinned_by";
+    }
+
+    /**
+     * Lengkapi array pesan dengan reactions, card, poll (plus votes), dan flag is_mentioning_me.
+     */
+    public function enrichMessages($rows, $viewerId = 0)
+    {
+        if (empty($rows)) {
+            return [];
+        }
+        $msgIds = [];
+        $pollMsgIds = [];
+        foreach ($rows as $r) {
+            $id = (int) $r->id;
+            $msgIds[] = $id;
+            if (!empty($r->poll_json)) {
+                $pollMsgIds[] = $id;
+            }
+        }
+        $viewerLinked = $viewerId > 0 ? $this->getLinkedUserIds($viewerId) : [];
+        $viewerCanonical = $viewerId > 0 ? $this->getCanonicalUserId($viewerId) : 0;
+
+        // Batch load reactions
+        $reactionsByMsg = [];
+        if (!empty($msgIds)) {
+            $origDebug = $this->db->db_debug;
+            $this->db->db_debug = FALSE;
+            $rRows = @$this->db
+                ->select('rx.message_id, rx.pengguna_id, rx.emoji, p.nama')
+                ->from('internal_chat_reactions rx')
+                ->join('pengguna p', 'p.pengguna_id = rx.pengguna_id', 'left')
+                ->where_in('rx.message_id', $msgIds)
+                ->order_by('rx.id', 'ASC')
+                ->get()
+                ->result();
+            $this->db->db_debug = $origDebug;
+            foreach ((array) $rRows as $rr) {
+                $mid = (int) $rr->message_id;
+                $em = (string) $rr->emoji;
+                if (!isset($reactionsByMsg[$mid][$em])) {
+                    $reactionsByMsg[$mid][$em] = [
+                        'emoji'         => $em,
+                        'count'         => 0,
+                        'reacted_by_me' => false,
+                        'users'         => [],
+                    ];
+                }
+                $reactionsByMsg[$mid][$em]['count']++;
+                if ($viewerCanonical > 0 && ((int) $rr->pengguna_id === $viewerCanonical || in_array((int) $rr->pengguna_id, $viewerLinked, true))) {
+                    $reactionsByMsg[$mid][$em]['reacted_by_me'] = true;
+                }
+                if (!empty($rr->nama)) {
+                    $reactionsByMsg[$mid][$em]['users'][] = (string) $rr->nama;
+                }
+            }
+        }
+
+        // Batch load poll votes
+        $votesByMsg = [];
+        if (!empty($pollMsgIds)) {
+            $origDebug = $this->db->db_debug;
+            $this->db->db_debug = FALSE;
+            $vRows = @$this->db
+                ->select('pv.message_id, pv.pengguna_id, pv.option_id, p.nama')
+                ->from('internal_chat_poll_votes pv')
+                ->join('pengguna p', 'p.pengguna_id = pv.pengguna_id', 'left')
+                ->where_in('pv.message_id', $pollMsgIds)
+                ->order_by('pv.id', 'ASC')
+                ->get()
+                ->result();
+            $this->db->db_debug = $origDebug;
+            foreach ((array) $vRows as $vr) {
+                $mid = (int) $vr->message_id;
+                $oid = (int) $vr->option_id;
+                $uid = (int) $vr->pengguna_id;
+                $votesByMsg[$mid][$oid][] = [
+                    'uid'  => $uid,
+                    'nama' => (string) ($vr->nama ?: ('User #' . $uid)),
+                ];
+            }
+        }
+
+        foreach ($rows as $r) {
+            $mid = (int) $r->id;
+            $r->is_pinned = (int) ($r->is_pinned ?? 0);
+            $r->reactions = isset($reactionsByMsg[$mid]) ? array_values($reactionsByMsg[$mid]) : [];
+            $r->card = !empty($r->card_json) ? @json_decode((string) $r->card_json, true) : null;
+            $r->poll = null;
+            if (!empty($r->poll_json)) {
+                $pData = @json_decode((string) $r->poll_json, true);
+                if (is_array($pData)) {
+                    if (($pData['kind'] ?? '') === 'poll') {
+                        $msgVotes = $votesByMsg[$mid] ?? [];
+                        $uniqueVoters = [];
+                        $totalVotes = 0;
+                        foreach ($pData['options'] as &$opt) {
+                            $oid = (int) ($opt['id'] ?? 0);
+                            $list = $msgVotes[$oid] ?? [];
+                            $opt['votes'] = count($list);
+                            $opt['voters'] = array_map(function ($v) { return $v['nama']; }, $list);
+                            $opt['voted_by_me'] = false;
+                            foreach ($list as $v) {
+                                $uniqueVoters[$v['uid']] = true;
+                                $totalVotes++;
+                                if ($viewerCanonical > 0 && ($v['uid'] === $viewerCanonical || in_array($v['uid'], $viewerLinked, true))) {
+                                    $opt['voted_by_me'] = true;
+                                }
+                            }
+                        }
+                        unset($opt);
+                        $pData['total_votes'] = $totalVotes;
+                        $pData['total_voters'] = count($uniqueVoters);
+                    }
+                    $r->poll = $pData;
+                }
+            }
+            $r->is_mentioning_me = $this->doesMentionMatch($r->mention_ids ?? '', $viewerLinked);
+        }
+        return $rows;
+    }
+
+    public function getMessages($roomId, $afterId = 0, $limit = 100, $viewerId = 0)
     {
         $roomId = (int) $roomId;
         $afterId = (int) $afterId;
@@ -922,45 +1472,257 @@ class Md_internal_chat extends CI_Model
             $params[] = $afterId;
         }
 
+        $selectSql = $this->_messageSelectSql();
         $sql = "SELECT * FROM (
-                    SELECT
-                        m.id,
-                        m.room_id,
-                        m.sender_id,
-                        p.nama AS sender_name,
-                        p.jabatan AS sender_jabatan,
-                        m.message,
-                        m.gdrive_url,
-                        m.gdrive_title,
-                        m.gdrive_file_id,
-                        m.gdrive_kind,
-                        m.image_path,
-                        m.image_expires_at,
-                        m.reply_to_id,
-                        rm.message AS reply_message,
-                        rm.gdrive_title AS reply_gdrive_title,
-                        rm.gdrive_url AS reply_gdrive_url,
-                        rm.image_path AS reply_image_path,
-                        rm.is_deleted AS reply_is_deleted,
-                        rp.nama AS reply_sender_name,
-                        m.forwarded_from_id,
-                        m.mention_ids,
-                        m.edited_at,
-                        m.is_deleted,
-                        m.deleted_at,
-                        m.is_system,
-                        m.created_at
-                    FROM internal_chat_messages m
-                    LEFT JOIN pengguna p ON p.pengguna_id = m.sender_id
-                    LEFT JOIN internal_chat_messages rm ON rm.id = m.reply_to_id
-                    LEFT JOIN pengguna rp ON rp.pengguna_id = rm.sender_id
+                    {$selectSql}
                     WHERE m.room_id = ? {$afterSql}
                     ORDER BY m.id DESC
                     LIMIT {$limit}
                 ) sub
                 ORDER BY sub.id ASC";
 
-        return $this->db->query($sql, $params)->result();
+        $rows = $this->db->query($sql, $params)->result();
+        return $this->enrichMessages($rows, $viewerId);
+    }
+
+    /**
+     * Ambil pesan dengan dukungan unlimited history (before_id), jump ke pesan lama (around_id),
+     * dan live sync edit/delete/reaction/pin/poll (after_id + sync_since).
+     */
+    public function getMessagesPage($roomId, $viewerId, $opts = [])
+    {
+        $roomId = (int) $roomId;
+        $afterId = (int) ($opts['after_id'] ?? 0);
+        $beforeId = (int) ($opts['before_id'] ?? 0);
+        $aroundId = (int) ($opts['around_id'] ?? 0);
+        $syncSince = trim((string) ($opts['sync_since'] ?? ''));
+        $limit = max(10, min(100, (int) ($opts['limit'] ?? 50)));
+
+        $selectSql = $this->_messageSelectSql();
+        $hasMoreOlder = false;
+        $hasMoreNewer = false;
+        $updatedMessages = [];
+
+        if ($aroundId > 0) {
+            $half = max(10, (int) floor($limit / 2));
+            $olderLimit = $half + 1;
+            $newerLimit = $half + 1;
+
+            $olderRows = $this->db->query(
+                "SELECT * FROM (
+                    {$selectSql}
+                    WHERE m.room_id = ? AND m.id <= ?
+                    ORDER BY m.id DESC
+                    LIMIT {$olderLimit}
+                ) sub ORDER BY sub.id ASC",
+                [$roomId, $aroundId]
+            )->result();
+            if (count($olderRows) > $half) {
+                $hasMoreOlder = true;
+                array_shift($olderRows);
+            }
+
+            $newerRows = $this->db->query(
+                "{$selectSql}
+                 WHERE m.room_id = ? AND m.id > ?
+                 ORDER BY m.id ASC
+                 LIMIT {$newerLimit}",
+                [$roomId, $aroundId]
+            )->result();
+            if (count($newerRows) > $half) {
+                $hasMoreNewer = true;
+                array_pop($newerRows);
+            }
+
+            $rows = array_merge($olderRows, $newerRows);
+        } elseif ($beforeId > 0) {
+            $fetchLimit = $limit + 1;
+            $rows = $this->db->query(
+                "SELECT * FROM (
+                    {$selectSql}
+                    WHERE m.room_id = ? AND m.id < ?
+                    ORDER BY m.id DESC
+                    LIMIT {$fetchLimit}
+                ) sub ORDER BY sub.id ASC",
+                [$roomId, $beforeId]
+            )->result();
+            if (count($rows) > $limit) {
+                $hasMoreOlder = true;
+                array_shift($rows);
+            }
+        } elseif ($afterId > 0) {
+            $rows = $this->db->query(
+                "{$selectSql}
+                 WHERE m.room_id = ? AND m.id > ?
+                 ORDER BY m.id ASC
+                 LIMIT {$limit}",
+                [$roomId, $afterId]
+            )->result();
+
+            if ($syncSince !== '') {
+                $updRows = $this->db->query(
+                    "{$selectSql}
+                     WHERE m.room_id = ? AND m.id <= ? AND m.updated_at >= ?
+                     ORDER BY m.id ASC
+                     LIMIT 100",
+                    [$roomId, $afterId, $syncSince]
+                )->result();
+                $updatedMessages = $this->enrichMessages($updRows, $viewerId);
+            }
+        } else {
+            $fetchLimit = $limit + 1;
+            $rows = $this->db->query(
+                "SELECT * FROM (
+                    {$selectSql}
+                    WHERE m.room_id = ?
+                    ORDER BY m.id DESC
+                    LIMIT {$fetchLimit}
+                ) sub ORDER BY sub.id ASC",
+                [$roomId]
+            )->result();
+            if (count($rows) > $limit) {
+                $hasMoreOlder = true;
+                array_shift($rows);
+            }
+        }
+
+        return [
+            'messages'         => $this->enrichMessages($rows, $viewerId),
+            'updated_messages' => $updatedMessages,
+            'has_more_older'   => $hasMoreOlder,
+            'has_more_newer'   => $hasMoreNewer,
+        ];
+    }
+
+    /**
+     * Ambil status baca (read receipts) tiap anggota room, sudah digabung untuk akun tertaut.
+     */
+    public function getRoomReadStates($roomId)
+    {
+        $rows = $this->db
+            ->select('m.pengguna_id, m.last_read_message_id, p.nama, p.jabatan, d.nama AS nama_divisi')
+            ->from('internal_chat_members m')
+            ->join('pengguna p', 'p.pengguna_id = m.pengguna_id', 'inner')
+            ->join('divisi d', 'd.id_divisi = p.id_divisi', 'left')
+            ->where('m.room_id', (int) $roomId)
+            ->get()
+            ->result();
+
+        $linkMap = $this->_getLinkMap();
+        $toCanonical = $linkMap['to_canonical'] ?? [];
+        $maxReadByCanonical = [];
+        foreach ((array) $rows as $r) {
+            $uid = (int) $r->pengguna_id;
+            $canonical = isset($toCanonical[$uid]) ? (int) $toCanonical[$uid] : $uid;
+            $rid = (int) ($r->last_read_message_id ?? 0);
+            if (!isset($maxReadByCanonical[$canonical]) || $rid > $maxReadByCanonical[$canonical]) {
+                $maxReadByCanonical[$canonical] = $rid;
+            }
+        }
+
+        $merged = $this->mergeUsersByLinks($rows, $linkMap);
+        $out = [];
+        foreach ($merged as $m) {
+            $cid = (int) $m->pengguna_id;
+            $out[] = [
+                'pengguna_id'          => $cid,
+                'linked_ids'           => $m->linked_ids ?? [$cid],
+                'nama'                 => (string) $m->nama,
+                'last_read_message_id' => (int) ($maxReadByCanonical[$cid] ?? 0),
+            ];
+        }
+        return $out;
+    }
+
+    public function getUserPreviousLastReadId($roomId, $penggunaId)
+    {
+        $linkedIds = $this->getLinkedUserIds($penggunaId);
+        if (empty($linkedIds)) {
+            return 0;
+        }
+        $row = $this->db
+            ->select_max('last_read_message_id')
+            ->from('internal_chat_members')
+            ->where('room_id', (int) $roomId)
+            ->where_in('pengguna_id', $linkedIds)
+            ->get()
+            ->row();
+        return $row ? (int) $row->last_read_message_id : 0;
+    }
+
+    public function getRoomMentionMessageIds($roomId, $penggunaId, $afterId = 0)
+    {
+        $linkedIds = $this->getLinkedUserIds($penggunaId);
+        if (empty($linkedIds)) {
+            return [];
+        }
+        $this->db
+            ->select('id, mention_ids')
+            ->from('internal_chat_messages')
+            ->where('room_id', (int) $roomId)
+            ->where('is_deleted', 0)
+            ->where('mention_ids IS NOT NULL', null, FALSE)
+            ->where("mention_ids <> ''", null, FALSE)
+            ->where_not_in('sender_id', $linkedIds);
+        if ((int) $afterId > 0) {
+            $this->db->where('id >', (int) $afterId);
+        }
+        $rows = $this->db->order_by('id', 'ASC')->get()->result();
+        $ids = [];
+        foreach ((array) $rows as $r) {
+            if ($this->doesMentionMatch($r->mention_ids, $linkedIds)) {
+                $ids[] = (int) $r->id;
+            }
+        }
+        return $ids;
+    }
+
+    public function getRoomPinnedMessages($roomId)
+    {
+        $rows = $this->db
+            ->select('m.id, m.message, m.gdrive_title, m.card_json, m.poll_json, m.image_path, m.pinned_at, m.created_at, p.nama AS sender_name, ppin.nama AS pinned_by_name')
+            ->from('internal_chat_messages m')
+            ->join('pengguna p', 'p.pengguna_id = m.sender_id', 'left')
+            ->join('pengguna ppin', 'ppin.pengguna_id = m.pinned_by', 'left')
+            ->where('m.room_id', (int) $roomId)
+            ->where('m.is_pinned', 1)
+            ->where('m.is_deleted', 0)
+            ->order_by('m.pinned_at', 'DESC')
+            ->order_by('m.id', 'DESC')
+            ->limit(15)
+            ->get()
+            ->result();
+
+        $out = [];
+        foreach ((array) $rows as $r) {
+            $preview = trim((string) ($r->message ?? ''));
+            if ($preview === '') {
+                if (!empty($r->card_json)) {
+                    $c = @json_decode($r->card_json, true);
+                    $preview = '[' . strtoupper($c['type'] ?? 'Card') . '] ' . ($c['title'] ?? 'Smart Card');
+                } elseif (!empty($r->poll_json)) {
+                    $pl = @json_decode($r->poll_json, true);
+                    $preview = ($pl['kind'] ?? '') === 'checklist'
+                        ? ('[Checklist] ' . ($pl['title'] ?? ''))
+                        : ('[Polling] ' . ($pl['question'] ?? ''));
+                } elseif (!empty($r->gdrive_title)) {
+                    $preview = '[GDrive] ' . $r->gdrive_title;
+                } elseif (!empty($r->image_path)) {
+                    $preview = '[Foto]';
+                } else {
+                    $preview = 'Pesan disematkan';
+                }
+            }
+            $out[] = [
+                'id'             => (int) $r->id,
+                'sender_name'    => (string) ($r->sender_name ?: 'Pengguna'),
+                'pinned_by_name' => (string) ($r->pinned_by_name ?: ''),
+                'preview'        => mb_substr(preg_replace('/\s+/', ' ', $preview), 0, 140),
+                'created_at'     => $r->created_at,
+                'pinned_at'      => $r->pinned_at,
+            ];
+        }
+        return $out;
     }
 
     public function getMessageById($msgId)
@@ -1051,8 +1813,11 @@ class Md_internal_chat extends CI_Model
             $imageExpiresAt = date('Y-m-d H:i:s', time() + 86400);
         }
 
-        if ($text === '' && !$parsedDrive && $imagePath === '') {
-            return ['error' => 'Pesan, foto, atau link Google Drive tidak boleh kosong.'];
+        $parsedCard = !empty($payload['card_json']) ? $this->parseCardPayload($payload['card_json']) : null;
+        $parsedPoll = !empty($payload['poll_json']) ? $this->parsePollOrChecklistPayload($payload['poll_json']) : null;
+
+        if ($text === '' && !$parsedDrive && $imagePath === '' && !$parsedCard && !$parsedPoll) {
+            return ['error' => 'Pesan, foto, lampiran, kartu data, atau polling tidak boleh kosong.'];
         }
 
         if ($replyToId !== null) {
@@ -1097,21 +1862,32 @@ class Md_internal_chat extends CI_Model
             'gdrive_kind'       => $parsedDrive ? $parsedDrive['kind'] : null,
             'image_path'        => $imagePath !== '' ? $imagePath : null,
             'image_expires_at'  => ($imagePath !== '' && $imageExpiresAt !== '') ? $imageExpiresAt : null,
+            'card_json'         => $parsedCard ? json_encode($parsedCard, JSON_UNESCAPED_UNICODE) : null,
+            'poll_json'         => $parsedPoll ? json_encode($parsedPoll, JSON_UNESCAPED_UNICODE) : null,
             'reply_to_id'       => $replyToId,
             'forwarded_from_id' => $forwardedFromId,
             'mention_ids'       => !empty($mentionList) ? json_encode($mentionList) : null,
             'is_system'         => 0,
             'created_at'        => $now,
+            'updated_at'        => $now,
         ];
 
         $this->db->insert('internal_chat_messages', $insert);
         $msgId = (int) $this->db->insert_id();
 
-        $previewText = $text !== ''
-            ? $text
-            : ($imagePath !== ''
-                ? '[Foto sementara 24 jam]'
-                : ('[GDrive] ' . ($gdriveTitle !== '' ? $gdriveTitle : 'Lampiran Google Drive')));
+        if ($text !== '') {
+            $previewText = $text;
+        } elseif ($parsedPoll) {
+            $previewText = ($parsedPoll['kind'] === 'checklist')
+                ? ('[Checklist] ' . $parsedPoll['title'])
+                : ('[Polling] ' . $parsedPoll['question']);
+        } elseif ($parsedCard) {
+            $previewText = '[' . strtoupper($parsedCard['type']) . '] ' . $parsedCard['title'];
+        } elseif ($imagePath !== '') {
+            $previewText = '[Foto sementara 24 jam]';
+        } else {
+            $previewText = '[GDrive] ' . ($gdriveTitle !== '' ? $gdriveTitle : 'Lampiran Google Drive');
+        }
         $preview = mb_substr($senderName . ': ' . preg_replace('/\s+/', ' ', $previewText), 0, 250);
 
         $this->db->where('id', $roomId)->update('internal_chat_rooms', [
@@ -1123,10 +1899,10 @@ class Md_internal_chat extends CI_Model
         $this->markAsRead($roomId, $senderId, $msgId);
 
         if (!empty($mentionList)) {
-            $this->sendMentionWaNotifications($roomId, $mentionList, $senderName, $previewText);
+            $this->sendMentionWaNotifications($roomId, $mentionList, $senderName, $previewText, $msgId);
         }
 
-        $rows = $this->getMessages($roomId, $msgId - 1, 1);
+        $rows = $this->getMessages($roomId, $msgId - 1, 1, $senderId);
         return ['message' => !empty($rows) ? $rows[0] : null];
     }
 
@@ -1159,13 +1935,15 @@ class Md_internal_chat extends CI_Model
         }
 
         $text = trim((string) $newText);
-        if ($text === '' && empty($msg->gdrive_url) && empty($msg->image_path)) {
+        if ($text === '' && empty($msg->gdrive_url) && empty($msg->image_path) && empty($msg->card_json) && empty($msg->poll_json)) {
             return ['error' => 'Isi pesan tidak boleh kosong.'];
         }
 
+        $now = date('Y-m-d H:i:s');
         $update = [
-            'message'   => $text !== '' ? $text : null,
-            'edited_at' => date('Y-m-d H:i:s'),
+            'message'    => $text !== '' ? $text : null,
+            'edited_at'  => $now,
+            'updated_at' => $now,
         ];
 
         // Jika teks hasil edit memuat link GDrive baru dan sebelumnya belum ada lampiran GDrive
@@ -1183,13 +1961,14 @@ class Md_internal_chat extends CI_Model
         // Update preview room jika ini pesan terakhir
         $latest = $this->db->select('id')->from('internal_chat_messages')->where('room_id', (int) $msg->room_id)->order_by('id', 'DESC')->limit(1)->get()->row();
         if ($latest && (int) $latest->id === (int) $msg->id) {
-            $previewText = $text !== '' ? $text : '[GDrive] Lampiran Google Drive';
+            $previewText = $text !== '' ? $text : '[Lampiran]';
             $this->db->where('id', (int) $msg->room_id)->update('internal_chat_rooms', [
                 'last_message_preview' => mb_substr($actorName . ': ' . preg_replace('/\s+/', ' ', $previewText), 0, 250),
+                'updated_at'           => $now,
             ]);
         }
 
-        $rows = $this->getMessages((int) $msg->room_id, (int) $msg->id - 1, 1);
+        $rows = $this->getMessages((int) $msg->room_id, (int) $msg->id - 1, 1, $actorId);
         return ['message' => !empty($rows) ? $rows[0] : null];
     }
 
@@ -1213,18 +1992,25 @@ class Md_internal_chat extends CI_Model
             'gdrive_kind'      => null,
             'image_path'       => null,
             'image_expires_at' => null,
+            'card_json'        => null,
+            'poll_json'        => null,
+            'is_pinned'        => 0,
+            'pinned_by'        => null,
+            'pinned_at'        => null,
             'is_deleted'       => 1,
             'deleted_at'       => $now,
+            'updated_at'       => $now,
         ]);
 
         $latest = $this->db->select('id')->from('internal_chat_messages')->where('room_id', (int) $msg->room_id)->order_by('id', 'DESC')->limit(1)->get()->row();
         if ($latest && (int) $latest->id === (int) $msg->id) {
             $this->db->where('id', (int) $msg->room_id)->update('internal_chat_rooms', [
                 'last_message_preview' => 'Pesan telah dihapus',
+                'updated_at'           => $now,
             ]);
         }
 
-        $rows = $this->getMessages((int) $msg->room_id, (int) $msg->id - 1, 1);
+        $rows = $this->getMessages((int) $msg->room_id, (int) $msg->id - 1, 1, $actorId);
         return ['message' => !empty($rows) ? $rows[0] : null];
     }
 
@@ -1334,7 +2120,7 @@ class Md_internal_chat extends CI_Model
      * Kirim notifikasi WhatsApp pribadi ke setiap anggota yang di-@mention.
      * Memilih nomor WA dari akun pribadi (canonical) terlebih dahulu, fallback ke akun jabatan tertaut.
      */
-    public function sendMentionWaNotifications($roomId, $canonicalUserIds, $senderName, $snippet)
+    public function sendMentionWaNotifications($roomId, $canonicalUserIds, $senderName, $snippet, $msgId = 0)
     {
         if (empty($canonicalUserIds)) {
             return;
@@ -1350,6 +2136,7 @@ class Md_internal_chat extends CI_Model
         }
         $roomKind = ($room->room_type === 'division') ? 'Grup Divisi' : 'Project/Case Room';
         $shortMsg = mb_substr(trim(preg_replace('/\s+/', ' ', (string) $snippet)), 0, 220);
+        $deepLink = $this->buildMentionDeepLink($roomId, $msgId);
 
         foreach ($canonicalUserIds as $canonicalId) {
             $linkedIds = $this->getLinkedUserIds($canonicalId);
@@ -1400,7 +2187,7 @@ class Md_internal_chat extends CI_Model
                     . "%0AAnda ditandai (@tag) oleh *" . urlencode($senderName) . "*"
                     . "%0Adi " . urlencode($roomKind) . " *" . urlencode($room->title) . "*:"
                     . "%0A%0A_" . urlencode($shortMsg) . "_"
-                    . "%0A%0ASilakan buka https://office.visiyosindo.id (tombol Chat di pojok kanan bawah) untuk membalas.";
+                    . "%0A%0ABuka langsung percakapan:%0A" . urlencode($deepLink);
 
                 @sendWa([
                     'devId'    => hostWa('2'),
@@ -1615,6 +2402,592 @@ class Md_internal_chat extends CI_Model
                     'suggested_title'   => $kode . ' - ' . trim((string) $r->subject),
                     'ref_url'           => $url,
                     'suggested_members' => $members,
+                ];
+            }
+        } elseif ($refType === 'tracking_perizinan') {
+            $this->db
+                ->select('t.id, t.kode_tracking, t.nama_produk, t.status, t.created_by, i.nama AS nama_instansi, j.nama AS nama_jenis')
+                ->from('tp_tracking t')
+                ->join('tp_instansi i', 'i.id = t.id_instansi', 'left')
+                ->join('tp_jenis_perizinan j', 'j.id = t.id_jenis', 'left')
+                ->where('t.is_deleted', 0);
+            if ($q !== '') {
+                $this->db->group_start()
+                    ->like('t.kode_tracking', $q)
+                    ->or_like('t.nama_produk', $q)
+                    ->or_like('i.nama', $q)
+                    ->or_like('j.nama', $q)
+                    ->group_end();
+            }
+            $rows = @$this->db->order_by('t.id', 'DESC')->limit(25)->get()->result();
+            foreach ((array) $rows as $r) {
+                $inst = trim((string) ($r->nama_instansi ?? ''));
+                $label = trim($r->kode_tracking . ' - ' . $r->nama_produk . ($inst !== '' ? ' (' . $inst . ')' : ''));
+                $url = function_exists('encrypt') ? ('tracking_perizinan/detail/' . encrypt($r->id)) : 'tracking_perizinan';
+                $members = array_values(array_unique(array_filter([
+                    $this->getCanonicalUserId((int) ($r->created_by ?? 0)),
+                ])));
+                $items[] = [
+                    'id'                => (string) $r->id,
+                    'label'             => $label,
+                    'suggested_title'   => 'Izin: ' . trim((string) $r->nama_produk),
+                    'ref_url'           => $url,
+                    'suggested_members' => $members,
+                ];
+            }
+        }
+
+        $this->db->db_debug = $origDebug;
+        return $items;
+    }
+
+    /**
+     * Toggle reaksi emoji cepat pada pesan dan update updated_at agar live sync ke semua anggota.
+     */
+    public function toggleReaction($msgId, $actorId, $emoji)
+    {
+        $emoji = trim((string) $emoji);
+        if (!in_array($emoji, $this->getAllowedReactions(), true)) {
+            return ['error' => 'Emoji reaksi tidak didukung.'];
+        }
+        $msg = $this->getMessageById($msgId);
+        if (!$msg || (int) ($msg->is_deleted ?? 0) === 1 || (int) ($msg->is_system ?? 0) === 1) {
+            return ['error' => 'Pesan tidak valid untuk diberi reaksi.'];
+        }
+        if (!$this->isMember((int) $msg->room_id, $actorId)) {
+            return ['error' => 'Anda bukan anggota room ini.'];
+        }
+
+        $canonical = $this->getCanonicalUserId($actorId);
+        $linkedIds = $this->getLinkedUserIds($actorId);
+        $existing = $this->db
+            ->where('message_id', (int) $msg->id)
+            ->where_in('pengguna_id', $linkedIds)
+            ->where('emoji', $emoji)
+            ->get('internal_chat_reactions')
+            ->row();
+
+        if ($existing) {
+            $this->db
+                ->where('message_id', (int) $msg->id)
+                ->where_in('pengguna_id', $linkedIds)
+                ->where('emoji', $emoji)
+                ->delete('internal_chat_reactions');
+        } else {
+            $this->db->query(
+                "INSERT IGNORE INTO internal_chat_reactions (message_id, room_id, pengguna_id, emoji, created_at) VALUES (?, ?, ?, ?, ?)",
+                [(int) $msg->id, (int) $msg->room_id, $canonical, $emoji, date('Y-m-d H:i:s')]
+            );
+        }
+
+        $this->db->where('id', (int) $msg->id)->update('internal_chat_messages', [
+            'updated_at' => date('Y-m-d H:i:s'),
+        ]);
+
+        $rows = $this->getMessages((int) $msg->room_id, (int) $msg->id - 1, 1, $actorId);
+        return ['message' => !empty($rows) ? $rows[0] : null];
+    }
+
+    /**
+     * Toggle pin pesan penting pada room.
+     */
+    public function togglePinMessage($msgId, $actorId)
+    {
+        $msg = $this->getMessageById($msgId);
+        if (!$msg || (int) ($msg->is_deleted ?? 0) === 1 || (int) ($msg->is_system ?? 0) === 1) {
+            return ['error' => 'Pesan ini tidak dapat disematkan.'];
+        }
+        if (!$this->isMember((int) $msg->room_id, $actorId)) {
+            return ['error' => 'Anda bukan anggota room ini.'];
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $nextPin = ((int) ($msg->is_pinned ?? 0) === 1) ? 0 : 1;
+        $this->db->where('id', (int) $msg->id)->update('internal_chat_messages', [
+            'is_pinned'  => $nextPin,
+            'pinned_by'  => $nextPin ? $this->getCanonicalUserId($actorId) : null,
+            'pinned_at'  => $nextPin ? $now : null,
+            'updated_at' => $now,
+        ]);
+
+        $rows = $this->getMessages((int) $msg->room_id, (int) $msg->id - 1, 1, $actorId);
+        return [
+            'is_pinned'       => $nextPin,
+            'message'         => !empty($rows) ? $rows[0] : null,
+            'pinned_messages' => $this->getRoomPinnedMessages((int) $msg->room_id),
+        ];
+    }
+
+    /**
+     * Voting pada Mini Polling di dalam room.
+     */
+    public function votePoll($msgId, $actorId, $optionId)
+    {
+        $msg = $this->getMessageById($msgId);
+        if (!$msg || (int) ($msg->is_deleted ?? 0) === 1 || empty($msg->poll_json)) {
+            return ['error' => 'Polling tidak ditemukan.'];
+        }
+        if (!$this->isMember((int) $msg->room_id, $actorId)) {
+            return ['error' => 'Anda bukan anggota room ini.'];
+        }
+
+        $poll = @json_decode((string) $msg->poll_json, true);
+        if (!is_array($poll) || ($poll['kind'] ?? '') !== 'poll') {
+            return ['error' => 'Pesan ini bukan polling.'];
+        }
+        $optionId = (int) $optionId;
+        $validOpt = false;
+        foreach ((array) ($poll['options'] ?? []) as $opt) {
+            if ((int) ($opt['id'] ?? 0) === $optionId) {
+                $validOpt = true;
+                break;
+            }
+        }
+        if (!$validOpt) {
+            return ['error' => 'Opsi polling tidak valid.'];
+        }
+
+        $canonical = $this->getCanonicalUserId($actorId);
+        $linkedIds = $this->getLinkedUserIds($actorId);
+        $multi = !empty($poll['multi']);
+
+        $existing = $this->db
+            ->where('message_id', (int) $msg->id)
+            ->where_in('pengguna_id', $linkedIds)
+            ->where('option_id', $optionId)
+            ->get('internal_chat_poll_votes')
+            ->row();
+
+        if ($existing) {
+            $this->db
+                ->where('message_id', (int) $msg->id)
+                ->where_in('pengguna_id', $linkedIds)
+                ->where('option_id', $optionId)
+                ->delete('internal_chat_poll_votes');
+        } else {
+            if (!$multi) {
+                $this->db
+                    ->where('message_id', (int) $msg->id)
+                    ->where_in('pengguna_id', $linkedIds)
+                    ->delete('internal_chat_poll_votes');
+            }
+            $this->db->query(
+                "INSERT IGNORE INTO internal_chat_poll_votes (message_id, room_id, pengguna_id, option_id, created_at) VALUES (?, ?, ?, ?, ?)",
+                [(int) $msg->id, (int) $msg->room_id, $canonical, $optionId, date('Y-m-d H:i:s')]
+            );
+        }
+
+        $this->db->where('id', (int) $msg->id)->update('internal_chat_messages', [
+            'updated_at' => date('Y-m-d H:i:s'),
+        ]);
+
+        $rows = $this->getMessages((int) $msg->room_id, (int) $msg->id - 1, 1, $actorId);
+        return ['message' => !empty($rows) ? $rows[0] : null];
+    }
+
+    /**
+     * Centang / batal centang item pada Checklist di dalam room.
+     */
+    public function toggleChecklistItem($msgId, $actorId, $actorName, $itemId)
+    {
+        $msg = $this->getMessageById($msgId);
+        if (!$msg || (int) ($msg->is_deleted ?? 0) === 1 || empty($msg->poll_json)) {
+            return ['error' => 'Checklist tidak ditemukan.'];
+        }
+        if (!$this->isMember((int) $msg->room_id, $actorId)) {
+            return ['error' => 'Anda bukan anggota room ini.'];
+        }
+
+        $data = @json_decode((string) $msg->poll_json, true);
+        if (!is_array($data) || ($data['kind'] ?? '') !== 'checklist') {
+            return ['error' => 'Pesan ini bukan checklist.'];
+        }
+
+        $itemId = (int) $itemId;
+        $found = false;
+        $now = date('Y-m-d H:i:s');
+        foreach ($data['items'] as &$it) {
+            if ((int) ($it['id'] ?? 0) === $itemId) {
+                $nextDone = empty($it['done']);
+                $it['done'] = $nextDone;
+                $it['done_by'] = $nextDone ? $this->getCanonicalUserId($actorId) : null;
+                $it['done_by_name'] = $nextDone ? mb_substr((string) $actorName, 0, 100) : null;
+                $it['done_at'] = $nextDone ? $now : null;
+                $found = true;
+                break;
+            }
+        }
+        unset($it);
+
+        if (!$found) {
+            return ['error' => 'Item checklist tidak ditemukan.'];
+        }
+
+        $this->db->where('id', (int) $msg->id)->update('internal_chat_messages', [
+            'poll_json'  => json_encode($data, JSON_UNESCAPED_UNICODE),
+            'updated_at' => $now,
+        ]);
+
+        $rows = $this->getMessages((int) $msg->room_id, (int) $msg->id - 1, 1, $actorId);
+        return ['message' => !empty($rows) ? $rows[0] : null];
+    }
+
+    /**
+     * Tambah item baru pada Checklist yang sudah ada di room.
+     */
+    public function addChecklistItem($msgId, $actorId, $text)
+    {
+        $text = mb_substr(trim((string) $text), 0, 180);
+        if ($text === '') {
+            return ['error' => 'Teks item checklist wajib diisi.'];
+        }
+        $msg = $this->getMessageById($msgId);
+        if (!$msg || (int) ($msg->is_deleted ?? 0) === 1 || empty($msg->poll_json)) {
+            return ['error' => 'Checklist tidak ditemukan.'];
+        }
+        if (!$this->isMember((int) $msg->room_id, $actorId)) {
+            return ['error' => 'Anda bukan anggota room ini.'];
+        }
+
+        $data = @json_decode((string) $msg->poll_json, true);
+        if (!is_array($data) || ($data['kind'] ?? '') !== 'checklist') {
+            return ['error' => 'Pesan ini bukan checklist.'];
+        }
+        if (count($data['items'] ?? []) >= 30) {
+            return ['error' => 'Maksimal 30 item per checklist.'];
+        }
+
+        $maxId = 0;
+        foreach ((array) ($data['items'] ?? []) as $it) {
+            if ((int) ($it['id'] ?? 0) > $maxId) {
+                $maxId = (int) $it['id'];
+            }
+        }
+        $data['items'][] = [
+            'id'           => $maxId + 1,
+            'text'         => $text,
+            'done'         => false,
+            'done_by'      => null,
+            'done_by_name' => null,
+            'done_at'      => null,
+        ];
+
+        $this->db->where('id', (int) $msg->id)->update('internal_chat_messages', [
+            'poll_json'  => json_encode($data, JSON_UNESCAPED_UNICODE),
+            'updated_at' => date('Y-m-d H:i:s'),
+        ]);
+
+        $rows = $this->getMessages((int) $msg->room_id, (int) $msg->id - 1, 1, $actorId);
+        return ['message' => !empty($rows) ? $rows[0] : null];
+    }
+
+    /**
+     * Pencarian isi pesan di dalam satu room (In-Room Search) atau lintas semua room user (Global Search).
+     */
+    public function searchMessages($penggunaId, $q, $roomId = 0, $limit = 40)
+    {
+        $q = trim((string) $q);
+        if ($this->_len($q) < 2) {
+            return [];
+        }
+        $linkedIds = $this->getLinkedUserIds($penggunaId);
+        if (empty($linkedIds)) {
+            return [];
+        }
+
+        $roomId = (int) $roomId;
+        $limit = max(1, min(60, (int) $limit));
+        $ph = implode(',', array_fill(0, count($linkedIds), '?'));
+        $like = '%' . $q . '%';
+
+        $params = $linkedIds;
+        $roomSql = '';
+        if ($roomId > 0) {
+            $roomSql = 'AND m.room_id = ?';
+            $params[] = $roomId;
+        }
+        $params[] = $like;
+        $params[] = $like;
+        $params[] = $like;
+        $params[] = $like;
+
+        $sql = "SELECT
+                    m.id,
+                    m.room_id,
+                    r.title AS room_title,
+                    r.room_type,
+                    p.nama AS sender_name,
+                    m.message,
+                    m.gdrive_title,
+                    m.card_json,
+                    m.poll_json,
+                    m.created_at
+                FROM internal_chat_messages m
+                INNER JOIN (
+                    SELECT DISTINCT room_id
+                    FROM internal_chat_members
+                    WHERE pengguna_id IN ({$ph})
+                ) mem ON mem.room_id = m.room_id
+                INNER JOIN internal_chat_rooms r ON r.id = m.room_id AND r.deleted_at IS NULL
+                LEFT JOIN pengguna p ON p.pengguna_id = m.sender_id
+                WHERE m.is_deleted = 0
+                  AND m.is_system = 0
+                  {$roomSql}
+                  AND (
+                      m.message LIKE ?
+                      OR m.gdrive_title LIKE ?
+                      OR m.card_json LIKE ?
+                      OR m.poll_json LIKE ?
+                  )
+                ORDER BY m.id DESC
+                LIMIT {$limit}";
+
+        $rows = $this->db->query($sql, $params)->result();
+        $out = [];
+        foreach ((array) $rows as $r) {
+            $snippet = trim((string) ($r->message ?? ''));
+            if ($snippet === '' && !empty($r->card_json)) {
+                $c = @json_decode($r->card_json, true);
+                $snippet = '[' . strtoupper($c['type'] ?? 'Card') . '] ' . ($c['title'] ?? '');
+            } elseif ($snippet === '' && !empty($r->poll_json)) {
+                $pl = @json_decode($r->poll_json, true);
+                $snippet = ($pl['kind'] ?? '') === 'checklist'
+                    ? ('[Checklist] ' . ($pl['title'] ?? ''))
+                    : ('[Polling] ' . ($pl['question'] ?? ''));
+            } elseif ($snippet === '' && !empty($r->gdrive_title)) {
+                $snippet = '[GDrive] ' . $r->gdrive_title;
+            }
+            $out[] = [
+                'id'          => (int) $r->id,
+                'room_id'     => (int) $r->room_id,
+                'room_title'  => (string) $r->room_title,
+                'room_type'   => (string) $r->room_type,
+                'sender_name' => (string) ($r->sender_name ?: 'Pengguna'),
+                'snippet'     => mb_substr(preg_replace('/\s+/', ' ', $snippet), 0, 160),
+                'created_at'  => $r->created_at,
+            ];
+        }
+        return $out;
+    }
+
+    /**
+     * Pencarian live data ERP untuk Slash Command Smart Card (/po, /stok, /task, /izin).
+     */
+    public function searchSlashCommand($cmd, $q = '')
+    {
+        $cmd = strtolower(trim((string) $cmd));
+        $q = trim((string) $q);
+        $items = [];
+        $origDebug = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+
+        if ($cmd === 'po') {
+            $this->db
+                ->select("f.id, f.kode_po, f.no_po, f.jenis_po, f.tanggal, f.tgl_pengajuan, f.ttd_gm, f.ttd_1, f.ttd_2, f.ttd_3, f.ttd_4, p.nama AS pengaju, (SELECT ff.supplier FROM purchase_order_detail ff WHERE ff.id_po = f.id LIMIT 1) AS supplier", FALSE)
+                ->from('purchase_order f')
+                ->join('pengguna p', 'p.pengguna_id = f.id_pengaju', 'left');
+            if ($q !== '') {
+                $this->db->group_start()
+                    ->like('f.kode_po', $q)
+                    ->or_like('f.no_po', $q)
+                    ->or_like('f.jenis_po', $q)
+                    ->or_like('p.nama', $q)
+                    ->group_end();
+            }
+            $rows = @$this->db->order_by('f.id', 'DESC')->limit(15)->get()->result();
+            foreach ((array) $rows as $r) {
+                $code = !empty($r->no_po) ? $r->no_po : (!empty($r->kode_po) ? $r->kode_po : ('PO #' . $r->id));
+                $status = 'Menunggu GM';
+                $badge = 'warning';
+                if ((string) $r->ttd_gm === '2' || (string) $r->ttd_1 === '2' || (string) $r->ttd_2 === '2' || (string) $r->ttd_3 === '2' || (string) $r->ttd_4 === '2') {
+                    $status = 'Ditolak';
+                    $badge = 'danger';
+                } elseif ((string) $r->ttd_4 === '1') {
+                    $status = 'Approved Lengkap (Dir)';
+                    $badge = 'success';
+                } elseif ((string) $r->ttd_3 === '1') {
+                    $status = 'Menunggu TTD Direktur';
+                    $badge = 'info';
+                } elseif ((string) $r->ttd_2 === '1') {
+                    $status = 'Menunggu Dir Corp';
+                    $badge = 'info';
+                } elseif ((string) $r->ttd_1 === '1') {
+                    $status = 'Menunggu Accounting';
+                    $badge = 'info';
+                } elseif ((string) $r->ttd_gm === '1') {
+                    $status = 'Menunggu PJT/Warehouse';
+                    $badge = 'info';
+                }
+                $meta = [];
+                if (!empty($r->supplier)) $meta[] = ['label' => 'Supplier', 'value' => $r->supplier];
+                if (!empty($r->pengaju)) $meta[] = ['label' => 'Pengaju', 'value' => $r->pengaju];
+                if (!empty($r->jenis_po)) $meta[] = ['label' => 'Jenis', 'value' => $r->jenis_po];
+                if (!empty($r->tgl_pengajuan ?: $r->tanggal)) $meta[] = ['label' => 'Tanggal', 'value' => (string) ($r->tgl_pengajuan ?: $r->tanggal)];
+
+                $items[] = [
+                    'type'     => 'po',
+                    'id'       => (string) $r->id,
+                    'code'     => $code,
+                    'title'    => 'PO ' . $code . (!empty($r->supplier) ? (' — ' . $r->supplier) : ''),
+                    'subtitle' => trim(($r->jenis_po ?: 'Purchase Order') . ($r->pengaju ? ' • ' . $r->pengaju : '')),
+                    'status'   => $status,
+                    'badge'    => $badge,
+                    'meta'     => $meta,
+                    'url'      => 'purchase_order/show/detail/purchase_order/' . $r->id,
+                ];
+            }
+        } elseif ($cmd === 'stok') {
+            $likeSql = '';
+            $params = [];
+            if ($q !== '') {
+                $likeSql = "WHERE (b.nama_barang LIKE ? OR kb.kode_barang LIKE ?)";
+                $params[] = '%' . $q . '%';
+                $params[] = '%' . $q . '%';
+            }
+            $sql = "SELECT
+                        b.id_barang,
+                        b.nama_barang,
+                        kb.kode_barang,
+                        s.nama_satuan,
+                        COALESCE(SUM(CASE WHEN db.status = 1 AND CAST(db.current_stock AS DECIMAL(12,2)) > 0 THEN CAST(db.current_stock AS DECIMAL(12,2)) ELSE 0 END), 0) AS total_stok,
+                        COALESCE(SUM(CASE WHEN db.status = 1 AND pb.id_gudang IN (1,2,3) AND CAST(db.current_stock AS DECIMAL(12,2)) > 0 THEN CAST(db.current_stock AS DECIMAL(12,2)) ELSE 0 END), 0) AS stok_jual,
+                        COUNT(CASE WHEN db.status = 1 AND CAST(db.current_stock AS DECIMAL(12,2)) > 0 THEN db.id_detail_barang ELSE NULL END) AS batch_count
+                    FROM barang b
+                    LEFT JOIN kode_barang kb ON kb.id_kode_barang = b.id_kode_barang
+                    LEFT JOIN satuan_barang s ON s.id_satuan = b.id_satuan
+                    LEFT JOIN detail_barang db ON db.id_barang = b.id_barang
+                    LEFT JOIN penerimaan_barang pb ON pb.id_penerimaan_barang = db.id_penerimaan_barang
+                    {$likeSql}
+                    GROUP BY b.id_barang, b.nama_barang, kb.kode_barang, s.nama_satuan
+                    ORDER BY total_stok DESC, b.nama_barang ASC
+                    LIMIT 15";
+            $rows = @$this->db->query($sql, $params)->result();
+            foreach ((array) $rows as $r) {
+                $tot = (float) ($r->total_stok ?? 0);
+                $jual = (float) ($r->stok_jual ?? 0);
+                $sat = trim((string) ($r->nama_satuan ?? 'unit'));
+                $totFmt = rtrim(rtrim(number_format($tot, 2, '.', ''), '0'), '.');
+                $jualFmt = rtrim(rtrim(number_format($jual, 2, '.', ''), '0'), '.');
+                $status = $jual > 0 ? ('Siap Jual: ' . $jualFmt . ' ' . $sat) : ($tot > 0 ? ('Stok Total: ' . $totFmt . ' ' . $sat) : 'Stok Kosong');
+                $badge = $jual > 0 ? 'success' : ($tot > 0 ? 'warning' : 'danger');
+                $url = function_exists('encrypt') ? ('stock?id_barang=' . urlencode(encrypt($r->id_barang))) : 'barang';
+                $items[] = [
+                    'type'     => 'stok',
+                    'id'       => (string) $r->id_barang,
+                    'code'     => !empty($r->kode_barang) ? (string) $r->kode_barang : ('BRG-' . $r->id_barang),
+                    'title'    => (string) $r->nama_barang,
+                    'subtitle' => 'Total: ' . $totFmt . ' ' . $sat . ' • Siap Jual (Gdg 1-3): ' . $jualFmt . ' ' . $sat,
+                    'status'   => $status,
+                    'badge'    => $badge,
+                    'meta'     => [
+                        ['label' => 'Total Stok', 'value' => $totFmt . ' ' . $sat],
+                        ['label' => 'Siap Jual', 'value' => $jualFmt . ' ' . $sat],
+                        ['label' => 'Batch Aktif', 'value' => (int) ($r->batch_count ?? 0) . ' batch'],
+                    ],
+                    'url'      => $url,
+                ];
+            }
+        } elseif ($cmd === 'task') {
+            $this->db
+                ->select('t.id_task, t.kode_task, t.judul, t.nama_proyek, t.prioritas, t.tgl_deadline, t.progres, t.status_task, p.nama AS penerima_nama')
+                ->from('task_proyek t')
+                ->join('pengguna p', 'p.pengguna_id = t.id_penerima', 'left')
+                ->where('t.is_deleted', 0);
+            if ($q !== '') {
+                $this->db->group_start()
+                    ->like('t.kode_task', $q)
+                    ->or_like('t.judul', $q)
+                    ->or_like('t.nama_proyek', $q)
+                    ->or_like('p.nama', $q)
+                    ->group_end();
+            }
+            $rows = @$this->db->order_by('t.id_task', 'DESC')->limit(15)->get()->result();
+            $stMap = [
+                0 => ['Baru', 'secondary'],
+                1 => ['Dikerjakan', 'info'],
+                2 => ['Menunggu Review', 'warning'],
+                3 => ['Revisi', 'danger'],
+                4 => ['Selesai', 'success'],
+                5 => ['Menunggu ACC HRD', 'warning'],
+            ];
+            foreach ((array) $rows as $r) {
+                $st = $stMap[(int) ($r->status_task ?? 0)] ?? ['Aktif', 'info'];
+                $prog = (int) ($r->progres ?? 0);
+                $meta = [
+                    ['label' => 'Progres', 'value' => $prog . '%'],
+                    ['label' => 'Prioritas', 'value' => (string) ($r->prioritas ?: 'Medium')],
+                ];
+                if (!empty($r->penerima_nama)) $meta[] = ['label' => 'PIC', 'value' => $r->penerima_nama];
+                if (!empty($r->tgl_deadline)) $meta[] = ['label' => 'Deadline', 'value' => $r->tgl_deadline];
+
+                $items[] = [
+                    'type'     => 'task',
+                    'id'       => (string) $r->id_task,
+                    'code'     => (string) ($r->kode_task ?: ('TASK #' . $r->id_task)),
+                    'title'    => (string) $r->judul,
+                    'subtitle' => trim(($r->nama_proyek ?: 'Task Proyek') . ($r->penerima_nama ? ' • ' . $r->penerima_nama : '')),
+                    'status'   => $st[0] . ' (' . $prog . '%)',
+                    'badge'    => $st[1],
+                    'meta'     => $meta,
+                    'url'      => 'task_proyek',
+                ];
+            }
+        } elseif ($cmd === 'izin') {
+            $likeSql = '';
+            $params = [];
+            if ($q !== '') {
+                $likeSql = "AND (t.kode_tracking LIKE ? OR t.nama_produk LIKE ? OR t.no_pengajuan LIKE ? OR i.nama LIKE ? OR j.nama LIKE ?)";
+                $l = '%' . $q . '%';
+                $params = [$l, $l, $l, $l, $l];
+            }
+            $sql = "SELECT
+                        t.id,
+                        t.kode_tracking,
+                        t.nama_produk,
+                        t.no_pengajuan,
+                        t.pic_regulatory,
+                        t.status,
+                        i.nama AS nama_instansi,
+                        j.nama AS nama_jenis,
+                        (SELECT COUNT(*) FROM tp_tracking_dokumen d WHERE d.id_tracking = t.id) AS total_dok,
+                        (SELECT COUNT(*) FROM tp_tracking_dokumen d WHERE d.id_tracking = t.id AND d.status_dokumen = 'lengkap') AS lengkap_dok
+                    FROM tp_tracking t
+                    LEFT JOIN tp_instansi i ON i.id = t.id_instansi
+                    LEFT JOIN tp_jenis_perizinan j ON j.id = t.id_jenis
+                    WHERE t.is_deleted = 0
+                    {$likeSql}
+                    ORDER BY t.id DESC
+                    LIMIT 15";
+            $rows = @$this->db->query($sql, $params)->result();
+            $stMap = [
+                'proses'  => ['Proses', 'info'],
+                'revisi'  => ['Revisi', 'warning'],
+                'selesai' => ['Selesai', 'success'],
+                'batal'   => ['Batal', 'secondary'],
+            ];
+            foreach ((array) $rows as $r) {
+                $st = $stMap[strtolower((string) ($r->status ?? 'proses'))] ?? ['Proses', 'info'];
+                $tot = (int) ($r->total_dok ?? 0);
+                $ok = (int) ($r->lengkap_dok ?? 0);
+                $pct = $tot > 0 ? round(($ok / $tot) * 100) : 0;
+                $url = function_exists('encrypt') ? ('tracking_perizinan/detail/' . encrypt($r->id)) : 'tracking_perizinan';
+                $meta = [
+                    ['label' => 'Instansi', 'value' => (string) ($r->nama_instansi ?: '-')],
+                    ['label' => 'Jenis', 'value' => (string) ($r->nama_jenis ?: '-')],
+                    ['label' => 'Dokumen', 'value' => $ok . '/' . $tot . ' (' . $pct . '%)'],
+                ];
+                if (!empty($r->pic_regulatory)) $meta[] = ['label' => 'PIC', 'value' => $r->pic_regulatory];
+
+                $items[] = [
+                    'type'     => 'izin',
+                    'id'       => (string) $r->id,
+                    'code'     => (string) ($r->kode_tracking ?: ('IZIN #' . $r->id)),
+                    'title'    => (string) $r->nama_produk,
+                    'subtitle' => trim(($r->nama_instansi ?: '') . ($r->nama_jenis ? ' • ' . $r->nama_jenis : '')),
+                    'status'   => $st[0] . ' • ' . $pct . '%',
+                    'badge'    => $st[1],
+                    'meta'     => $meta,
+                    'url'      => $url,
                 ];
             }
         }

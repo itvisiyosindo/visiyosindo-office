@@ -42,9 +42,11 @@ class Internal_chat extends CI_Controller
         $me = $this->_me();
         $this->md_internal_chat->syncDefaultDivisionRooms();
         $total = $this->md_internal_chat->getTotalUnread($me['id']);
+        $latest = $this->md_internal_chat->getLatestUnreadNotification($me['id']);
         $this->_json([
             'status'       => 'ok',
             'total_unread' => $total,
+            'latest_notif' => $latest,
         ]);
     }
 
@@ -103,30 +105,73 @@ class Internal_chat extends CI_Controller
         }
 
         $afterId = (int) $this->input->get('after_id');
-        if ($afterId === 0) {
+        $beforeId = (int) $this->input->get('before_id');
+        $aroundId = (int) $this->input->get('around_id');
+        $syncSince = trim((string) $this->input->get('sync_since', TRUE));
+        $limit = (int) $this->input->get('limit');
+        if ($limit <= 0) {
+            $limit = 50;
+        }
+
+        $isInitial = ($afterId === 0 && $beforeId === 0 && $aroundId === 0);
+        if ($isInitial || $aroundId > 0) {
             $this->md_internal_chat->cleanupExpiredImages();
         }
-        $messages = $this->md_internal_chat->getMessages($roomId, $afterId, 120);
 
-        if (!empty($messages)) {
-            $last = end($messages);
-            $this->md_internal_chat->markAsRead($roomId, $me['id'], (int) $last->id);
-        } elseif ($afterId === 0) {
-            $this->md_internal_chat->markAsRead($roomId, $me['id'], 0);
+        // Ambil posisi baca lama SEBELUM markAsRead agar tahu pesan @mention mana yang belum dibaca
+        $prevReadId = ($isInitial || $aroundId > 0)
+            ? $this->md_internal_chat->getUserPreviousLastReadId($roomId, $me['id'])
+            : 0;
+
+        $page = $this->md_internal_chat->getMessagesPage($roomId, $me['id'], [
+            'after_id'   => $afterId,
+            'before_id'  => $beforeId,
+            'around_id'  => $aroundId,
+            'sync_since' => $syncSince,
+            'limit'      => $limit,
+        ]);
+        $messages = $page['messages'];
+
+        // Hanya update posisi baca saat initial / poll terbaru / around (bukan saat scroll ke history lama)
+        if ($beforeId === 0) {
+            if (!empty($messages)) {
+                $last = end($messages);
+                $this->md_internal_chat->markAsRead($roomId, $me['id'], (int) $last->id);
+            } elseif ($isInitial) {
+                $this->md_internal_chat->markAsRead($roomId, $me['id'], 0);
+            }
         }
 
         $room = $this->md_internal_chat->getRoomById($roomId);
+        $nowTs = time();
         $payload = [
-            'status'       => 'ok',
-            'me'           => $me,
-            'room'         => $room,
-            'can_manage'   => ($membership->role === 'owner' || $me['is_admin']),
-            'messages'     => $messages,
-            'total_unread' => $this->md_internal_chat->getTotalUnread($me['id']),
-            'server_now'   => time(),
+            'status'           => 'ok',
+            'me'               => $me,
+            'room'             => $room,
+            'can_manage'       => ($membership->role === 'owner' || $me['is_admin']),
+            'messages'         => $messages,
+            'updated_messages' => $page['updated_messages'],
+            'has_more_older'   => $page['has_more_older'],
+            'has_more_newer'   => $page['has_more_newer'],
+            'pinned_messages'  => $this->md_internal_chat->getRoomPinnedMessages($roomId),
+            'read_states'      => $this->md_internal_chat->getRoomReadStates($roomId),
+            'total_unread'     => $this->md_internal_chat->getTotalUnread($me['id']),
+            'server_now'       => $nowTs,
+            'sync_token'       => date('Y-m-d H:i:s', $nowTs - 1),
         ];
-        if ($afterId === 0) {
+
+        if ($isInitial || $aroundId > 0) {
             $payload['members'] = $this->md_internal_chat->getRoomMembers($roomId);
+            $payload['unread_mention_ids'] = $this->md_internal_chat->getRoomMentionMessageIds($roomId, $me['id'], $prevReadId);
+            $payload['all_mention_ids'] = $this->md_internal_chat->getRoomMentionMessageIds($roomId, $me['id'], 0);
+        } elseif ($afterId > 0) {
+            $newMentions = [];
+            foreach ($messages as $m) {
+                if (!empty($m->is_mentioning_me) && !in_array((int) $m->sender_id, $me['linked_ids'], true)) {
+                    $newMentions[] = (int) $m->id;
+                }
+            }
+            $payload['new_mention_ids'] = $newMentions;
         }
 
         $this->_json($payload);
@@ -204,6 +249,8 @@ class Internal_chat extends CI_Controller
             'gdrive_title'     => $this->input->post('gdrive_title', TRUE),
             'image_path'       => $upload['path'],
             'image_expires_at' => $upload['expires_at'],
+            'card_json'        => $this->input->post('card_json', FALSE),
+            'poll_json'        => $this->input->post('poll_json', FALSE),
             'reply_to_id'      => $this->input->post('reply_to_id', TRUE),
             'mention_ids'      => $this->input->post('mention_ids'),
         ]);
@@ -302,6 +349,7 @@ class Internal_chat extends CI_Controller
                 'gdrive_title'      => $sourceMsg->gdrive_title,
                 'image_path'        => $fwdImagePath,
                 'image_expires_at'  => $fwdImageExp,
+                'card_json'         => $sourceMsg->card_json ?? null,
                 'forwarded_from_id' => (int) $sourceMsg->id,
             ]);
             if (empty($res['error'])) {
@@ -547,6 +595,155 @@ class Internal_chat extends CI_Controller
         $items = $this->md_internal_chat->searchReferences($refType, $q);
         $this->_json([
             'status' => 'ok',
+            'items'  => $items,
+        ]);
+    }
+
+    public function find_by_ref()
+    {
+        $me = $this->_me();
+        $refType = trim((string) $this->input->get('ref_type', TRUE));
+        $refId = trim((string) $this->input->get('ref_id', TRUE));
+        $existing = $this->md_internal_chat->findExistingRoomByRef($refType, $refId, $me['id']);
+        $this->_json([
+            'status' => 'ok',
+            'room'   => $existing,
+        ]);
+    }
+
+    public function toggle_reaction()
+    {
+        $me = $this->_me();
+        $msgId = (int) $this->input->post('message_id');
+        $emoji = trim((string) $this->input->post('emoji', FALSE));
+        $res = $this->md_internal_chat->toggleReaction($msgId, $me['id'], $emoji);
+        if (!empty($res['error'])) {
+            $this->_json(['status' => 'error', 'msg' => $res['error']], 422);
+        }
+        $this->_json([
+            'status'  => 'ok',
+            'message' => $res['message'],
+        ]);
+    }
+
+    public function toggle_pin()
+    {
+        $me = $this->_me();
+        $msgId = (int) $this->input->post('message_id');
+        $res = $this->md_internal_chat->togglePinMessage($msgId, $me['id']);
+        if (!empty($res['error'])) {
+            $this->_json(['status' => 'error', 'msg' => $res['error']], 422);
+        }
+        $this->_json([
+            'status'          => 'ok',
+            'is_pinned'       => $res['is_pinned'],
+            'message'         => $res['message'],
+            'pinned_messages' => $res['pinned_messages'],
+        ]);
+    }
+
+    public function toggle_pin_room()
+    {
+        $me = $this->_me();
+        $roomId = (int) $this->input->post('room_id');
+        if (!$this->md_internal_chat->isMember($roomId, $me['id'])) {
+            $this->_json(['status' => 'error', 'msg' => 'Anda bukan anggota room ini.'], 403);
+        }
+        $res = $this->md_internal_chat->togglePinRoom($roomId, $me['id']);
+        if (!empty($res['error'])) {
+            $this->_json(['status' => 'error', 'msg' => $res['error']], 422);
+        }
+        $this->_json([
+            'status'    => 'ok',
+            'is_pinned' => $res['is_pinned'],
+        ]);
+    }
+
+    public function toggle_mute_room()
+    {
+        $me = $this->_me();
+        $roomId = (int) $this->input->post('room_id');
+        if (!$this->md_internal_chat->isMember($roomId, $me['id'])) {
+            $this->_json(['status' => 'error', 'msg' => 'Anda bukan anggota room ini.'], 403);
+        }
+        $res = $this->md_internal_chat->toggleMuteRoom($roomId, $me['id']);
+        if (!empty($res['error'])) {
+            $this->_json(['status' => 'error', 'msg' => $res['error']], 422);
+        }
+        $this->_json([
+            'status'   => 'ok',
+            'is_muted' => $res['is_muted'],
+        ]);
+    }
+
+    public function vote_poll()
+    {
+        $me = $this->_me();
+        $msgId = (int) $this->input->post('message_id');
+        $optionId = (int) $this->input->post('option_id');
+        $res = $this->md_internal_chat->votePoll($msgId, $me['id'], $optionId);
+        if (!empty($res['error'])) {
+            $this->_json(['status' => 'error', 'msg' => $res['error']], 422);
+        }
+        $this->_json([
+            'status'  => 'ok',
+            'message' => $res['message'],
+        ]);
+    }
+
+    public function toggle_checklist()
+    {
+        $me = $this->_me();
+        $msgId = (int) $this->input->post('message_id');
+        $itemId = (int) $this->input->post('item_id');
+        $res = $this->md_internal_chat->toggleChecklistItem($msgId, $me['id'], $me['nama'], $itemId);
+        if (!empty($res['error'])) {
+            $this->_json(['status' => 'error', 'msg' => $res['error']], 422);
+        }
+        $this->_json([
+            'status'  => 'ok',
+            'message' => $res['message'],
+        ]);
+    }
+
+    public function add_checklist_item()
+    {
+        $me = $this->_me();
+        $msgId = (int) $this->input->post('message_id');
+        $text = trim((string) $this->input->post('text', FALSE));
+        $res = $this->md_internal_chat->addChecklistItem($msgId, $me['id'], $text);
+        if (!empty($res['error'])) {
+            $this->_json(['status' => 'error', 'msg' => $res['error']], 422);
+        }
+        $this->_json([
+            'status'  => 'ok',
+            'message' => $res['message'],
+        ]);
+    }
+
+    public function search_messages()
+    {
+        $me = $this->_me();
+        $q = trim((string) $this->input->get('q', TRUE));
+        $roomId = (int) $this->input->get('room_id');
+        if ($roomId > 0 && !$this->md_internal_chat->isMember($roomId, $me['id'])) {
+            $this->_json(['status' => 'error', 'msg' => 'Anda bukan anggota room ini.'], 403);
+        }
+        $items = $this->md_internal_chat->searchMessages($me['id'], $q, $roomId, 40);
+        $this->_json([
+            'status' => 'ok',
+            'items'  => $items,
+        ]);
+    }
+
+    public function slash_search()
+    {
+        $cmd = strtolower(trim((string) $this->input->get('cmd', TRUE)));
+        $q = trim((string) $this->input->get('q', TRUE));
+        $items = $this->md_internal_chat->searchSlashCommand($cmd, $q);
+        $this->_json([
+            'status' => 'ok',
+            'cmd'    => $cmd,
             'items'  => $items,
         ]);
     }

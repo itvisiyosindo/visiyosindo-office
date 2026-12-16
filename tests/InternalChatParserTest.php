@@ -69,4 +69,48 @@ assert($m->isImageExpired('2026-12-15 10:00:00', $baseTs + 86400) === true, 'At 
 assert($m->isImageExpired('2026-12-15 10:00:00', $baseTs + 90000) === true, 'After 24h must be expired');
 assert($m->isImageExpired(null, $baseTs) === false, 'Null expiry must return false');
 
-echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 24h Photo Expiry)\n";
+// 5. Mention Matching & Deep Link Builder
+assert($m->doesMentionMatch('[771, 10]', [58, 771]) === true, 'Should match linked canonical ID');
+assert($m->doesMentionMatch('[10, 20]', [58, 771]) === false, 'Should not match absent ID');
+assert($m->doesMentionMatch('', [771]) === false, 'Empty mention JSON must be false');
+assert($m->buildMentionDeepLink(12, 345) === 'https://office.visiyosindo.id/?chat_room=12&chat_msg=345', 'Deep link with msg mismatch');
+assert($m->buildMentionDeepLink(12, 0) === 'https://office.visiyosindo.id/?chat_room=12', 'Deep link without msg mismatch');
+
+// 6. Smart Card Payload Parser (/po, /stok, /task, /izin)
+$card = $m->parseCardPayload([
+    'type'   => 'po',
+    'id'     => '105',
+    'code'   => 'PO-2026-001',
+    'title'  => 'PO-2026-001 — PT Supplier',
+    'status' => 'Approved Lengkap',
+    'badge'  => 'success',
+    'meta'   => [['label' => 'Pengaju', 'value' => 'Budi']],
+    'url'    => 'purchase_order/show/detail/purchase_order/105',
+]);
+assert(is_array($card) && $card['type'] === 'po' && count($card['meta']) === 1, 'Valid PO card should parse');
+$xssCard = $m->parseCardPayload(['type' => 'stok', 'title' => 'Alat X', 'url' => 'javascript:alert(1)']);
+assert(is_array($xssCard) && $xssCard['url'] === '', 'javascript: URL must be stripped from Smart Card');
+assert($m->parseCardPayload(['type' => 'unknown', 'title' => 'Test']) === null, 'Unknown card type must return null');
+
+// 7. Mini Polling & Checklist Payload Parser
+$poll = $m->parsePollOrChecklistPayload([
+    'kind'     => 'poll',
+    'question' => 'Jam meeting?',
+    'multi'    => true,
+    'options'  => [['text' => '09:00'], ['text' => '13:00'], ['text' => '']],
+]);
+assert(is_array($poll) && $poll['kind'] === 'poll' && count($poll['options']) === 2 && $poll['multi'] === true, 'Valid poll should parse');
+assert($m->parsePollOrChecklistPayload(['kind' => 'poll', 'question' => 'Satu opsi?', 'options' => ['Hanya 1']]) === null, 'Poll < 2 options must return null');
+
+$chk = $m->parsePollOrChecklistPayload([
+    'kind'  => 'checklist',
+    'title' => 'Berkas RSUD',
+    'items' => [['text' => 'Invoice'], ['text' => 'Surat Jalan']],
+]);
+assert(is_array($chk) && $chk['kind'] === 'checklist' && count($chk['items']) === 2 && $chk['items'][0]['done'] === false, 'Valid checklist should parse');
+assert($m->parsePollOrChecklistPayload(['kind' => 'checklist', 'title' => 'Kosong', 'items' => []]) === null, 'Empty checklist must return null');
+
+// 8. Allowed Reactions
+assert(in_array('👍', $m->getAllowedReactions(), true) && in_array('✅', $m->getAllowedReactions(), true), 'Quick reactions must include thumbs up and check');
+
+echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 24h Photo + Mentions/DeepLink + SmartCard + Poll/Checklist + Reactions)\n";
