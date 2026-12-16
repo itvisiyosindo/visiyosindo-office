@@ -568,6 +568,18 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
     white-space: pre-wrap;
     font-size: 13px;
 }
+.icw-msg-link {
+    color: #1d4ed8 !important;
+    text-decoration: underline !important;
+    font-weight: 500;
+    word-break: break-all;
+    cursor: pointer;
+}
+.icw-msg-link:hover {
+    color: #1e40af !important;
+    background: rgba(37, 99, 235, 0.08);
+    border-radius: 3px;
+}
 .icw-mention-chip {
     background: rgba(37, 99, 235, 0.14);
     color: #1d4ed8;
@@ -2170,7 +2182,11 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         lastNotifiedMsgId: parseInt(lsGet('icw_last_notif_id', '0'), 10) || 0,
         pollMsgTimer: null,
         pollRoomTimer: null,
-        pollBadgeTimer: null
+        pollBadgeTimer: null,
+        isSending: false,
+        pollMsgBusy: false,
+        pollRoomBusy: false,
+        pollBadgeBusy: false
     };
 
     function playNotifSound(isMention) {
@@ -2419,14 +2435,33 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
 
     function linkify(text) {
         var safe = esc(text);
-        safe = safe.replace(/(https?:\/\/[^\s<]+)/g, function(url) {
-            return '<a href="' + url + '" target="_blank" rel="noopener noreferrer" style="color:#1d4ed8;text-decoration:underline;">' + url + '</a>';
+        var linkPlaceholders = [];
+        // Deteksi URL penuh (http/https), www.*, maupun domain umum (kompatibel semua browser/iOS tanpa lookbehind)
+        var urlRe = /(^|[\s(])((?:https?:\/\/|www\.)[^\s<>"']+|(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:com|id|co\.id|org|net|io|gov|edu|ac\.id|or\.id|my\.id|app|dev|me|ly|gl|gg)(?:\/[^\s<>"']*)?)/gi;
+        safe = safe.replace(urlRe, function(full, prefix, match) {
+            var trail = '';
+            var clean = match;
+            while (clean.length > 0 && /[.,;:!?)]$/.test(clean)) {
+                if (clean.slice(-1) === ')' && (clean.match(/\(/g) || []).length >= (clean.match(/\)/g) || []).length) {
+                    break;
+                }
+                trail = clean.slice(-1) + trail;
+                clean = clean.slice(0, -1);
+            }
+            if (!clean) return full;
+            var href = /^https?:\/\//i.test(clean) ? clean : ('https://' + clean);
+            var token = '@@ICWLINK' + linkPlaceholders.length + '@@';
+            linkPlaceholders.push('<a class="icw-msg-link" href="' + href + '" target="_blank" rel="noopener noreferrer">' + clean + '</a>');
+            return prefix + token + trail;
         });
         safe = safe.replace(/(^|[\s(])(@(?:semua|all))(?=$|[\s.,!?:;)])/gi, function(full, sp, tag) {
             return sp + '<span class="icw-mention-chip icw-mention-all">' + tag + '</span>';
         });
         safe = safe.replace(/(^|\s)(@(?!(?:semua|all)(?=$|[\s.,!?:;)]))[A-Za-z0-9._-]+(?:\s+[A-Za-z0-9._-]+)?)/gi, function(full, sp, tag) {
             return sp + '<span class="icw-mention-chip">' + tag + '</span>';
+        });
+        linkPlaceholders.forEach(function(anchor, idx) {
+            safe = safe.replace('@@ICWLINK' + idx + '@@', anchor);
         });
         return safe;
     }
@@ -2522,17 +2557,32 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
     }
 
     function fetchUnreadBadge() {
-        $.getJSON(API + 'unread_count', function(res) {
+        if (state.pollBadgeBusy) return;
+        if (state.isOpen && document.visibilityState === 'visible') return;
+        state.pollBadgeBusy = true;
+        $.ajax({
+            url: API + 'unread_count',
+            dataType: 'json',
+            timeout: 10000
+        }).done(function(res) {
             if (!res || res.status !== 'ok') return;
             updateBadge(res.total_unread);
             if (res.latest_notif) {
                 showDesktopNotification(res.latest_notif);
             }
+        }).always(function() {
+            state.pollBadgeBusy = false;
         });
     }
 
     function loadRooms(silent, cb) {
-        $.getJSON(API + 'rooms', function(res) {
+        if (silent && state.pollRoomBusy) return;
+        state.pollRoomBusy = true;
+        $.ajax({
+            url: API + 'rooms',
+            dataType: 'json',
+            timeout: 12000
+        }).done(function(res) {
             if (!res || res.status !== 'ok') return;
             if (res.me && Array.isArray(res.me.linked_ids) && res.me.linked_ids.length) {
                 state.myLinkedIds = res.me.linked_ids.map(function(x) { return parseInt(x, 10); });
@@ -2543,6 +2593,8 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                 renderRoomList();
             }
             if (typeof cb === 'function') cb(state.rooms);
+        }).always(function() {
+            state.pollRoomBusy = false;
         });
     }
 
@@ -2746,6 +2798,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         cancelEdit();
         clearPendingPhoto();
         clearPendingCard();
+        clearPendingGdrive();
         hideMentionPopup();
         hideSlashPopup();
         closeDrawer();
@@ -2940,13 +2993,18 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
 
     function fetchMessages(isInitial, seedAllMentionsFallback) {
         if (!state.activeRoomId) return;
-        if (!isInitial && state.hasMoreNewer) return; // Sedang melihat window history lama
+        if (!isInitial && (state.hasMoreNewer || state.pollMsgBusy)) return; // Sedang melihat window history lama / poll sebelumnya belum selesai
         var rid = state.activeRoomId;
         var url = API + 'messages/' + rid + '?after_id=' + (isInitial ? 0 : state.lastMsgId);
         if (!isInitial && state.syncToken) {
             url += '&sync_since=' + encodeURIComponent(state.syncToken);
         }
-        $.getJSON(url, function(res) {
+        state.pollMsgBusy = true;
+        $.ajax({
+            url: url,
+            dataType: 'json',
+            timeout: 12000
+        }).done(function(res) {
             if (!res || res.status !== 'ok' || state.activeRoomId !== rid) return;
             applyCommonRoomResponse(res);
 
@@ -3021,6 +3079,8 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                 refreshVisibleReadReceipts();
                 updateScrollBottomButton();
             }
+        }).always(function() {
+            state.pollMsgBusy = false;
         });
     }
 
@@ -3495,36 +3555,56 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         $('#icw-btn-photo').removeClass('active');
     }
 
+    function clearPendingGdrive() {
+        $('#icw-gdrive-url').val('');
+        $('#icw-gdrive-title').val('');
+        $('#icw-gdrive-bar').removeClass('show');
+        $('#icw-btn-gdrive').removeClass('active');
+    }
+
     function sendMessage(extraPollObj) {
-        if (!state.activeRoomId) return;
+        if (!state.activeRoomId || state.isSending) return;
         var msg = extraPollObj ? '' : ($('#icw-input-msg').val() || '').trim();
 
         // Mode Edit Pesan
         if (!extraPollObj && state.editingMsg) {
             var editId = state.editingMsg.id;
-            var $ebtn = $('#icw-btn-send').prop('disabled', true);
-            $.post(API + 'edit_message', {
-                message_id: editId,
-                message: msg
-            }, function(res) {
-                $ebtn.prop('disabled', false);
+            state.isSending = true;
+            var $ebtn = $('#icw-btn-send').prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i>');
+            $.ajax({
+                url: API + 'edit_message',
+                type: 'POST',
+                data: { message_id: editId, message: msg },
+                dataType: 'json',
+                timeout: 15000
+            }).done(function(res) {
                 if (!res || res.status !== 'ok') {
                     alert((res && res.msg) || 'Gagal mengedit pesan.');
                     return;
                 }
                 $('#icw-input-msg').val('');
+                autoResizeComposer();
                 cancelEdit();
                 replaceLocalMessage(res.message);
                 loadRooms(true);
-            }, 'json').fail(function(xhr) {
+            }).fail(function(xhr) {
+                alert((xhr.responseJSON && xhr.responseJSON.msg) || 'Gagal mengedit pesan. Silakan coba lagi.');
+            }).always(function() {
+                state.isSending = false;
                 $ebtn.prop('disabled', false);
-                alert((xhr.responseJSON && xhr.responseJSON.msg) || 'Gagal mengedit pesan.');
+                if (state.editingMsg) {
+                    $ebtn.html('<i class="fas fa-check"></i> <span class="icw-btn-lbl-sm">Simpan</span>');
+                } else {
+                    $ebtn.html('<i class="fas fa-paper-plane"></i> <span class="icw-btn-lbl-sm">Kirim</span>');
+                }
             });
             return;
         }
 
-        var gUrl = extraPollObj ? '' : ($('#icw-gdrive-url').val() || '').trim();
-        var gTitle = extraPollObj ? '' : ($('#icw-gdrive-title').val() || '').trim();
+        // Hanya baca field Google Drive jika mode Drive benar-benar sedang aktif/terbuka
+        var driveActive = !extraPollObj && $('#icw-gdrive-bar').hasClass('show');
+        var gUrl = driveActive ? ($('#icw-gdrive-url').val() || '').trim() : '';
+        var gTitle = driveActive ? ($('#icw-gdrive-title').val() || '').trim() : '';
         var hasPhoto = !extraPollObj && !!state.pendingPhotoFile;
         var hasCard = !extraPollObj && !!state.pendingCard;
         if (!msg && !gUrl && !hasPhoto && !hasCard && !extraPollObj) return;
@@ -3541,8 +3621,9 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         var mentionIds = Object.keys(mentionMap);
         var isMentionAll = !extraPollObj && (state.pendingMentionAll || /(?:^|[\s(])@(?:semua|all)(?=$|[\s.,!?:;)])/i.test(msg));
 
+        state.isSending = true;
         var $btn = $('#icw-btn-send');
-        $btn.prop('disabled', true);
+        $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> <span class="icw-btn-lbl-sm">Kirim...</span>');
 
         var fd = new FormData();
         fd.append('room_id', String(state.activeRoomId));
@@ -3570,9 +3651,9 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
             data: fd,
             processData: false,
             contentType: false,
-            dataType: 'json'
+            dataType: 'json',
+            timeout: 20000
         }).done(function(res) {
-            $btn.prop('disabled', false);
             if (!res || res.status !== 'ok') {
                 alert((res && res.msg) || 'Gagal mengirim pesan.');
                 return;
@@ -3580,10 +3661,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
             if (!extraPollObj) {
                 $('#icw-input-msg').val('');
                 autoResizeComposer();
-                $('#icw-gdrive-url').val('');
-                $('#icw-gdrive-title').val('');
-                $('#icw-gdrive-bar').removeClass('show');
-                $('#icw-btn-gdrive').removeClass('active');
+                clearPendingGdrive();
                 clearPendingPhoto();
                 clearPendingCard();
                 state.pendingMentions = [];
@@ -3608,12 +3686,24 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                 state.lastMsgId = Math.max(state.lastMsgId, parseInt(res.message.id, 10));
                 if (state.oldestMsgId === 0) state.oldestMsgId = parseInt(res.message.id, 10);
                 $box.scrollTop($box[0].scrollHeight);
+
+                // Perbarui preview room lokal langsung agar terasa instan tanpa menunggu request rooms tambahan
+                var sentRoomId = state.activeRoomId;
+                state.rooms.forEach(function(r) {
+                    if (parseInt(r.id, 10) === sentRoomId) {
+                        r.last_message_at = res.message.created_at || r.last_message_at;
+                        r.last_message_preview = (res.message.sender_name || 'Anda') + ': ' + (res.message.message || '[Lampiran]');
+                    }
+                });
+                renderRoomList();
             }
-            loadRooms(true);
-        }).fail(function(xhr) {
-            $btn.prop('disabled', false);
-            var m = (xhr.responseJSON && xhr.responseJSON.msg) || 'Gagal mengirim pesan.';
+        }).fail(function(xhr, textStatus) {
+            var m = (xhr.responseJSON && xhr.responseJSON.msg)
+                || (textStatus === 'timeout' ? 'Koneksi lambat (timeout). Cek apakah pesan sudah terkirim atau coba lagi.' : 'Gagal mengirim pesan.');
             alert(m);
+        }).always(function() {
+            state.isSending = false;
+            $btn.prop('disabled', false).html('<i class="fas fa-paper-plane"></i> <span class="icw-btn-lbl-sm">Kirim</span>');
         });
     }
 
@@ -4261,14 +4351,16 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         $('#icw-modal-img').addClass('open');
     });
     $('#icw-btn-gdrive').on('click', function() {
-        $('#icw-gdrive-bar').toggleClass('show');
-        $(this).toggleClass('active');
-        if ($('#icw-gdrive-bar').hasClass('show')) $('#icw-gdrive-url').focus();
+        var isOpen = $('#icw-gdrive-bar').hasClass('show');
+        if (isOpen) {
+            clearPendingGdrive();
+        } else {
+            $('#icw-gdrive-bar').addClass('show');
+            $(this).addClass('active');
+            $('#icw-gdrive-url').focus();
+        }
     });
-    $('#icw-gdrive-cancel').on('click', function() {
-        $('#icw-gdrive-bar').removeClass('show');
-        $('#icw-btn-gdrive').removeClass('active');
-    });
+    $('#icw-gdrive-cancel').on('click', clearPendingGdrive);
     $('#icw-reply-cancel').on('click', cancelReply);
     $('#icw-edit-cancel').on('click', function() {
         cancelEdit();

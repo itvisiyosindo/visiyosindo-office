@@ -19,6 +19,12 @@ class Md_internal_chat extends CI_Model
         }
         $checked = true;
 
+        // Hindari 20+ query DDL/SHOW COLUMNS di setiap request AJAX dengan file stamp versi skema
+        $stampFile = defined('FCPATH') ? (FCPATH . 'uploads/internal_chat/.schema_v20261216') : '';
+        if ($stampFile !== '' && is_file($stampFile)) {
+            return;
+        }
+
         $origDebug = $this->db->db_debug;
         $this->db->db_debug = FALSE;
 
@@ -190,6 +196,16 @@ class Md_internal_chat extends CI_Model
         }
 
         $this->db->db_debug = $origDebug;
+
+        if ($stampFile !== '') {
+            $dir = dirname($stampFile);
+            if (!is_dir($dir)) {
+                @mkdir($dir, 0755, true);
+            }
+            if (is_dir($dir)) {
+                @file_put_contents($stampFile, date('Y-m-d H:i:s'));
+            }
+        }
     }
 
     /**
@@ -337,13 +353,31 @@ class Md_internal_chat extends CI_Model
      * Sinkronisasi otomatis grup default berdasarkan tabel `divisi`
      * dan memastikan anggota divisi terkait (beserta akun tertautnya) terdaftar di room divisinya.
      */
-    public function syncDefaultDivisionRooms()
+    public function syncDefaultDivisionRooms($force = false)
     {
         static $synced = false;
-        if ($synced) {
+        if ($synced && !$force) {
             return;
         }
         $synced = true;
+
+        // Throttle sinkronisasi grup divisi default maksimal 1x tiap 10 menit agar polling & kirim chat ringan
+        $syncStamp = defined('FCPATH') ? (FCPATH . 'uploads/internal_chat/.last_sync_rooms') : '';
+        if (!$force && $syncStamp !== '' && is_file($syncStamp)) {
+            $lastSync = (int) @filemtime($syncStamp);
+            if ($lastSync > 0 && (time() - $lastSync) < 600) {
+                return;
+            }
+        }
+        if ($syncStamp !== '') {
+            $dir = dirname($syncStamp);
+            if (!is_dir($dir)) {
+                @mkdir($dir, 0755, true);
+            }
+            if (is_dir($dir)) {
+                @touch($syncStamp);
+            }
+        }
 
         $origDebug = $this->db->db_debug;
         $this->db->db_debug = FALSE;
@@ -1795,7 +1829,7 @@ class Md_internal_chat extends CI_Model
         ];
     }
 
-    public function sendMessage($roomId, $senderId, $senderName, $payload)
+    public function sendMessage($roomId, $senderId, $senderName, $payload, $deferWa = false)
     {
         $roomId = (int) $roomId;
         $senderId = (int) $senderId;
@@ -1922,12 +1956,27 @@ class Md_internal_chat extends CI_Model
 
         $this->markAsRead($roomId, $senderId, $msgId);
 
+        $waJob = null;
         if (!empty($mentionList)) {
-            $this->sendMentionWaNotifications($roomId, $mentionList, $senderName, $previewText, $msgId, $isMentionAll);
+            if ($deferWa) {
+                $waJob = [
+                    'room_id'        => $roomId,
+                    'mention_ids'    => $mentionList,
+                    'sender_name'    => $senderName,
+                    'snippet'        => $previewText,
+                    'msg_id'         => $msgId,
+                    'is_mention_all' => $isMentionAll,
+                ];
+            } else {
+                $this->sendMentionWaNotifications($roomId, $mentionList, $senderName, $previewText, $msgId, $isMentionAll);
+            }
         }
 
         $rows = $this->getMessages($roomId, $msgId - 1, 1, $senderId);
-        return ['message' => !empty($rows) ? $rows[0] : null];
+        return [
+            'message' => !empty($rows) ? $rows[0] : null,
+            'wa_job'  => $waJob,
+        ];
     }
 
     /**
@@ -2141,8 +2190,23 @@ class Md_internal_chat extends CI_Model
     }
 
     /**
-     * Kirim notifikasi WhatsApp pribadi ke setiap anggota yang di-@mention.
-     * Memilih nomor WA dari akun pribadi (canonical) terlebih dahulu, fallback ke akun jabatan tertaut.
+     * Pure helper: cek apakah target mention sudah melewati masa jeda anti-spam WA di room yang sama.
+     */
+    public function isMentionWaCooldownElapsed($lastSentTs, $nowTs = null, $cooldownSec = 90)
+    {
+        $last = (int) $lastSentTs;
+        if ($last <= 0) {
+            return true;
+        }
+        $now = ($nowTs !== null) ? (int) $nowTs : time();
+        return ($now - $last) >= max(0, (int) $cooldownSec);
+    }
+
+    /**
+     * Kirim notifikasi WhatsApp pribadi ke setiap anggota yang di-@mention via antrian sequential (tbl_wa_queue).
+     * - Selalu masuk antrian berurutan (min_start_ts > now) dengan jeda 15-25 detik agar tidak spam & tidak memblokir chat.
+     * - Menerapkan cooldown anti-spam 90 detik per (room, penerima) bila di-tag berulang kali berturut-turut.
+     * - Memilih nomor WA dari akun pribadi (canonical) terlebih dahulu, fallback ke akun jabatan tertaut.
      */
     public function sendMentionWaNotifications($roomId, $canonicalUserIds, $senderName, $snippet, $msgId = 0, $isMentionAll = false)
     {
@@ -2166,7 +2230,28 @@ class Md_internal_chat extends CI_Model
         $deepLink = $this->buildMentionDeepLink($roomId, $msgId);
         $tagPhrase = $isMentionAll ? 'ditandai (@semua)' : 'ditandai (@tag)';
 
+        $lockDir = function_exists('getWaQueueLockDir')
+            ? getWaQueueLockDir()
+            : (sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'vym_wa_locks');
+        if (!is_dir($lockDir)) {
+            @mkdir($lockDir, 0777, true);
+        }
+        $nowTs = time();
+        $queueStartTs = $nowTs + 3; // Paksa masuk tbl_wa_queue agar 1-per-1 dan tidak langsung blokir
+
         foreach ($canonicalUserIds as $canonicalId) {
+            $canonicalId = (int) $canonicalId;
+            if ($canonicalId <= 0) {
+                continue;
+            }
+
+            // Anti-spam cooldown: maksimal 1 notifikasi WA per 90 detik untuk penerima & room yang sama
+            $cdFile = $lockDir . DIRECTORY_SEPARATOR . 'icw_mention_cd_' . (int) $roomId . '_' . $canonicalId . '.lock';
+            $lastSent = is_file($cdFile) ? (int) @filemtime($cdFile) : 0;
+            if (!$this->isMentionWaCooldownElapsed($lastSent, $nowTs, 90)) {
+                continue;
+            }
+
             $linkedIds = $this->getLinkedUserIds($canonicalId);
             // Urutkan agar akun pribadi (canonical) dicek lebih dulu
             usort($linkedIds, function ($a, $b) use ($canonicalId) {
@@ -2210,6 +2295,7 @@ class Md_internal_chat extends CI_Model
             }
 
             try {
+                @file_put_contents($cdFile, (string) $nowTs);
                 $pesan = "*Notifikasi Mention Internal Chat*"
                     . "%0A%0AHalo *" . urlencode($targetName ?: 'Rekan') . "*,"
                     . "%0AAnda " . urlencode($tagPhrase) . " oleh *" . urlencode($senderName) . "*"
@@ -2218,9 +2304,11 @@ class Md_internal_chat extends CI_Model
                     . "%0A%0ABuka langsung percakapan:%0A" . urlencode($deepLink);
 
                 @sendWa([
-                    'devId'    => hostWa('2'),
-                    'penerima' => $phone,
-                    'pesan'    => $pesan,
+                    'devId'        => hostWa('2'),
+                    'penerima'     => $phone,
+                    'pesan'        => $pesan,
+                    'delay'        => 15,
+                    'min_start_ts' => $queueStartTs,
                 ]);
             } catch (Throwable $e) {
                 // Jangan sampai kegagalan WA menggagalkan pengiriman chat internal

@@ -3,25 +3,23 @@ defined('BASEPATH') or exit('No direct script access allowed');
 
 class Internal_chat extends CI_Controller
 {
+    private $_meCache = null;
+
     public function __construct()
     {
         parent::__construct();
         date_default_timezone_set('Asia/Jakarta');
         grantAccessFor('all');
         $this->load->model('md_internal_chat');
+
+        // Baca data session user sekali lalu lepaskan session lock agar polling & kirim pesan tidak saling tunggu
+        $this->_meCache = $this->_buildMeFromSession();
+        if (function_exists('session_status') && session_status() === PHP_SESSION_ACTIVE) {
+            @session_write_close();
+        }
     }
 
-    private function _json($payload, $statusCode = 200)
-    {
-        $this->output
-            ->set_status_header($statusCode)
-            ->set_content_type('application/json', 'utf-8')
-            ->set_output(json_encode($payload, JSON_UNESCAPED_UNICODE))
-            ->_display();
-        exit;
-    }
-
-    private function _me()
+    private function _buildMeFromSession()
     {
         $id = (int) sessPenggunaId();
         $nama = (string) $this->session->userdata('nama');
@@ -35,6 +33,54 @@ class Internal_chat extends CI_Controller
             'nama'       => $nama,
             'is_admin'   => isAdmin(),
         ];
+    }
+
+    private function _json($payload, $statusCode = 200)
+    {
+        $json = json_encode($payload, JSON_UNESCAPED_UNICODE);
+        $this->output
+            ->set_status_header($statusCode)
+            ->set_content_type('application/json', 'utf-8')
+            ->set_header('Content-Length: ' . strlen($json))
+            ->set_output($json)
+            ->_display();
+        exit;
+    }
+
+    /**
+     * Kirim response JSON & tutup koneksi HTTP ke browser segera sebelum menjalankan pekerjaan background
+     * (seperti memasukkan notifikasi WA mention ke tbl_wa_queue) agar tombol Kirim tidak pernah freeze.
+     */
+    private function _jsonAndContinue($payload, $statusCode = 200)
+    {
+        @ignore_user_abort(true);
+        @ini_set('zlib.output_compression', '0');
+
+        $json = json_encode($payload, JSON_UNESCAPED_UNICODE);
+        while (ob_get_level() > 0) {
+            @ob_end_clean();
+        }
+        http_response_code((int) $statusCode);
+        header('Content-Type: application/json; charset=utf-8');
+        header('Content-Encoding: none');
+        header('Content-Length: ' . strlen($json));
+        header('Connection: close');
+        echo $json;
+        @flush();
+
+        if (function_exists('fastcgi_finish_request')) {
+            @fastcgi_finish_request();
+        } elseif (function_exists('litespeed_finish_request')) {
+            @litespeed_finish_request();
+        }
+    }
+
+    private function _me()
+    {
+        if ($this->_meCache === null) {
+            $this->_meCache = $this->_buildMeFromSession();
+        }
+        return $this->_meCache;
     }
 
     public function unread_count()
@@ -254,7 +300,7 @@ class Internal_chat extends CI_Controller
             'reply_to_id'      => $this->input->post('reply_to_id', TRUE),
             'mention_ids'      => $this->input->post('mention_ids'),
             'mention_all'      => ((int) $this->input->post('mention_all')) === 1,
-        ]);
+        ], true);
 
         if (!empty($res['error'])) {
             if (!empty($upload['path'])) {
@@ -263,11 +309,28 @@ class Internal_chat extends CI_Controller
             $this->_json(['status' => 'error', 'msg' => $res['error']], 422);
         }
 
-        $this->_json([
+        $responsePayload = [
             'status'     => 'ok',
             'message'    => $res['message'],
             'server_now' => time(),
-        ]);
+        ];
+
+        // Jika ada mention WA, kirim response ke browser lebih dulu lalu masukkan ke antrian WA di background
+        if (!empty($res['wa_job'])) {
+            $this->_jsonAndContinue($responsePayload, 200);
+            $job = $res['wa_job'];
+            $this->md_internal_chat->sendMentionWaNotifications(
+                $job['room_id'],
+                $job['mention_ids'],
+                $job['sender_name'],
+                $job['snippet'],
+                $job['msg_id'],
+                !empty($job['is_mention_all'])
+            );
+            exit;
+        }
+
+        $this->_json($responsePayload);
     }
 
     public function edit_message()

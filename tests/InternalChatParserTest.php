@@ -118,4 +118,9 @@ assert($m->hasMentionAll('Info penting @all!') === true, '@all with punctuation 
 assert($m->hasMentionAll('email@semua.com') === false, 'Email address must not trigger @semua');
 assert($m->hasMentionAll('halo @semuanya') === false, 'Partial word @semuanya must not trigger @semua');
 
-echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 24h Photo + Mentions/DeepLink/@semua + SmartCard + Poll/Checklist + Reactions)\n";
+// 9. WA Mention Anti-Spam Cooldown
+assert($m->isMentionWaCooldownElapsed(0, $baseTs, 90) === true, 'Never sent before must allow');
+assert($m->isMentionWaCooldownElapsed($baseTs - 30, $baseTs, 90) === false, 'Within 90s cooldown must skip');
+assert($m->isMentionWaCooldownElapsed($baseTs - 90, $baseTs, 90) === true, 'At 90s cooldown must allow');
+
+echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 24h Photo + Mentions/DeepLink/@semua + WA Cooldown + SmartCard + Poll/Checklist + Reactions)\n";
