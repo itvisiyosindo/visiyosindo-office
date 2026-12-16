@@ -57,13 +57,13 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
 #icw-panel {
     display: none;
     flex-direction: column;
-    width: 820px;
-    height: 560px;
+    width: 880px;
+    height: 600px;
     max-width: calc(100vw - 28px);
-    max-height: calc(100vh - 70px);
+    max-height: calc(100vh - 56px);
     background: #ffffff;
     border-radius: 16px;
-    border: 1px solid #e2e8f0;
+    border: 1px solid #cbd5e1;
     box-shadow: 0 24px 60px rgba(15, 23, 42, 0.24), 0 4px 16px rgba(15, 23, 42, 0.1);
     overflow: hidden;
     position: relative;
@@ -75,6 +75,10 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
     max-width: 1360px;
     max-height: 92vh;
 }
+#icw-panel ::-webkit-scrollbar { width: 5px; height: 5px; }
+#icw-panel ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
+#icw-panel ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+#icw-panel ::-webkit-scrollbar-track { background: transparent; }
 
 /* Top Bar */
 .icw-topbar {
@@ -129,7 +133,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
 
 /* Left Sidebar */
 .icw-sidebar {
-    width: 280px;
+    width: 294px;
     flex-shrink: 0;
     border-right: 1px solid #e2e8f0;
     display: flex;
@@ -325,9 +329,18 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
     min-width: 0;
     display: flex;
     flex-direction: column;
-    background: #f1f5f9;
+    background: #eef2f7;
     position: relative;
 }
+.icw-messages-stage {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+    display: none;
+    flex-direction: column;
+    overflow: hidden;
+}
+.icw-messages-stage.show { display: flex; }
 .icw-empty-state {
     flex: 1;
     display: flex;
@@ -472,16 +485,18 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
 .icw-msg-row.mine .icw-bubble-wrap { flex-direction: row-reverse; }
 
 .icw-bubble {
-    padding: 8px 11px;
-    border-radius: 12px;
+    padding: 8px 12px;
+    border-radius: 14px 14px 14px 4px;
     background: #ffffff;
     border: 1px solid #e2e8f0;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
     word-break: break-word;
-    line-height: 1.42;
+    line-height: 1.45;
     transition: box-shadow 0.25s, background 0.25s;
+    max-width: 100%;
 }
 .icw-msg-row.mine .icw-bubble {
+    border-radius: 14px 14px 4px 14px;
     background: #dbeafe;
     border-color: #bfdbfe;
     color: #0f172a;
@@ -493,11 +508,17 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
 
 .icw-msg-actions {
     opacity: 0;
+    pointer-events: none;
     display: flex;
     gap: 3px;
     transition: opacity 0.15s;
+    flex-shrink: 0;
 }
-.icw-msg-row:hover .icw-msg-actions { opacity: 1; }
+.icw-msg-row:hover .icw-msg-actions,
+.icw-msg-row.icw-actions-open .icw-msg-actions {
+    opacity: 1;
+    pointer-events: auto;
+}
 .icw-act-btn {
     width: 24px;
     height: 24px;
@@ -553,6 +574,12 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
     font-weight: 600;
     padding: 0 4px;
     border-radius: 4px;
+}
+.icw-mention-chip.icw-mention-all {
+    background: #fef3c7;
+    color: #b45309;
+    border: 1px solid #fde68a;
+    font-weight: 700;
 }
 .icw-deleted-msg {
     font-style: italic;
@@ -1206,8 +1233,8 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
 /* Floating @ Mention Jump & Scroll Bottom Buttons */
 .icw-float-stack {
     position: absolute;
-    right: 16px;
-    bottom: 68px;
+    right: 14px;
+    bottom: 14px;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -1490,12 +1517,136 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
 }
 .icw-drop-overlay.show { display: flex; }
 
-@media (max-width: 720px) {
-    #icw-root { right: 10px; bottom: 10px; }
-    #icw-panel { width: calc(100vw - 20px); height: calc(100vh - 60px); }
-    .icw-sidebar { width: 100%; }
+.icw-mobile-only { display: none; }
+
+@media (max-width: 768px) {
+    .icw-mobile-only { display: inline-flex; }
+    #icw-root { right: 12px; bottom: 14px; }
+    #icw-root.icw-panel-open {
+        inset: 0;
+        right: 0;
+        bottom: 0;
+        left: 0;
+        top: 0;
+        z-index: 1090;
+    }
+    #icw-launcher {
+        padding: 10px 15px;
+        font-size: 13.5px;
+    }
+    #icw-panel,
+    #icw-panel.icw-max {
+        width: 100vw;
+        height: 100vh;
+        height: 100dvh;
+        max-width: 100vw;
+        max-height: 100dvh;
+        border-radius: 0;
+        border: none;
+        box-shadow: none;
+    }
+    .icw-topbar {
+        padding: 10px 10px;
+        gap: 6px;
+    }
+    .icw-topbar-title {
+        font-size: 13.5px;
+        min-width: 0;
+    }
+    .icw-topbar-title span {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .icw-topbar-actions { gap: 4px; flex-shrink: 0; }
+    .icw-top-btn {
+        padding: 6px 8px;
+        min-height: 32px;
+        min-width: 32px;
+        justify-content: center;
+    }
+    .icw-top-btn .icw-btn-lbl-sm { display: none; }
+    #icw-btn-max { display: none !important; }
+
+    .icw-sidebar { width: 100%; border-right: none; }
     #icw-panel.icw-mobile-chat .icw-sidebar { display: none; }
     #icw-panel:not(.icw-mobile-chat) .icw-main { display: none; }
+
+    .icw-room-item { padding: 11px 10px; }
+    .icw-pin-room-btn { opacity: 0.7; }
+
+    .icw-chat-header { padding: 8px 10px; gap: 6px; }
+    .icw-chat-title { font-size: 13.5px; }
+    .icw-chat-header-actions { gap: 4px; }
+    .icw-hdr-btn { padding: 6px 8px; min-height: 32px; font-size: 11.5px; }
+    .icw-hdr-btn .icw-btn-lbl-sm { display: none; }
+
+    .icw-messages { padding: 10px 10px 14px; gap: 9px; }
+    .icw-msg-row { max-width: 90%; }
+    .icw-bubble-wrap {
+        flex-direction: column !important;
+        align-items: flex-start;
+        gap: 4px;
+    }
+    .icw-msg-row.mine .icw-bubble-wrap { align-items: flex-end; }
+    .icw-msg-actions {
+        display: none;
+        background: #ffffff;
+        border: 1px solid #cbd5e1;
+        border-radius: 999px;
+        padding: 3px 6px;
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
+        opacity: 1;
+        pointer-events: auto;
+    }
+    .icw-msg-row.icw-actions-open .icw-msg-actions { display: flex; }
+    .icw-act-btn { width: 28px; height: 28px; font-size: 12px; border-radius: 999px; }
+
+    .icw-smart-card,
+    .icw-poll-card,
+    .icw-gdrive-card,
+    .icw-photo-wrap {
+        min-width: 0;
+        max-width: 100%;
+    }
+    .icw-card-meta { grid-template-columns: 1fr; }
+    .icw-reply-quote-text { max-width: 68vw; }
+
+    .icw-composer {
+        padding: 7px 8px calc(7px + env(safe-area-inset-bottom, 0px));
+        gap: 5px;
+    }
+    .icw-icon-btn { width: 34px; height: 34px; font-size: 14px; border-radius: 8px; }
+    .icw-input-msg {
+        font-size: 15px;
+        padding: 7px 10px;
+        min-height: 34px;
+    }
+    .icw-send-btn {
+        height: 34px;
+        padding: 0 11px;
+        border-radius: 8px;
+    }
+    .icw-send-btn .icw-btn-lbl-sm { display: none; }
+
+    .icw-drawer { width: 100%; border-left: none; }
+    .icw-overlay { padding: 8px; }
+    .icw-modal,
+    .icw-modal.icw-modal-lg {
+        max-width: 100%;
+        max-height: 94dvh;
+        height: auto;
+        border-radius: 12px;
+    }
+    .icw-modal.icw-modal-lg { height: 92dvh; }
+    .icw-float-stack { right: 12px; bottom: 12px; }
+    .icw-float-circle { width: 40px; height: 40px; }
+}
+
+@media (max-width: 420px) {
+    .icw-topbar-title span { max-width: 96px; }
+    .icw-qchip { font-size: 10px; padding: 4px 3px; }
+    .icw-search-mode-btn .icw-btn-lbl-sm { display: none; }
 }
 </style>
 
@@ -1515,15 +1666,15 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                 <span>Internal Chat Office</span>
             </div>
             <div class="icw-topbar-actions">
-                <button type="button" class="icw-top-btn icw-btn-primary" id="icw-btn-open-case">
-                    <i class="fas fa-plus"></i> Open Case
+                <button type="button" class="icw-top-btn icw-btn-primary" id="icw-btn-open-case" title="Open Case / Project Room Baru">
+                    <i class="fas fa-plus"></i> <span class="icw-btn-lbl-sm">Open Case</span>
                 </button>
                 <button type="button" class="icw-top-btn" id="icw-btn-open-div" title="Buat Grup Divisi Baru">
-                    <i class="fas fa-users"></i> + Grup Divisi
+                    <i class="fas fa-users"></i> <span class="icw-btn-lbl-sm">+ Divisi</span>
                 </button>
                 <?php if ($icwIsAdmin): ?>
                 <button type="button" class="icw-top-btn" id="icw-btn-links" title="Tautkan Akun Jabatan & Pribadi">
-                    <i class="fas fa-link"></i> Akun
+                    <i class="fas fa-link"></i> <span class="icw-btn-lbl-sm">Akun</span>
                 </button>
                 <?php endif; ?>
                 <button type="button" class="icw-top-btn" id="icw-btn-notif" title="Notifikasi Desktop & Suara">
@@ -1555,7 +1706,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                     <div class="icw-search-row">
                         <input type="text" class="icw-search-input" id="icw-room-search" placeholder="Cari room / customer / PO...">
                         <button type="button" class="icw-search-mode-btn" id="icw-btn-global-search" title="Cari isi pesan di semua room">
-                            <i class="fas fa-search"></i> Pesan
+                            <i class="fas fa-search"></i> <span class="icw-btn-lbl-sm">Pesan</span>
                         </button>
                     </div>
                     <div class="icw-quick-filters" id="icw-quick-filters">
@@ -1581,7 +1732,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                 </div>
 
                 <div class="icw-chat-header" id="icw-chat-header">
-                    <button type="button" class="icw-hdr-btn d-md-none" id="icw-btn-back-list" title="Kembali"><i class="fas fa-arrow-left"></i></button>
+                    <button type="button" class="icw-hdr-btn icw-mobile-only" id="icw-btn-back-list" title="Kembali ke Daftar Room"><i class="fas fa-arrow-left"></i></button>
                     <div class="icw-chat-header-info">
                         <div class="icw-chat-title" id="icw-active-title"></div>
                         <div class="icw-chat-sub" id="icw-active-sub"></div>
@@ -1595,7 +1746,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                         </button>
                         <button type="button" class="icw-hdr-btn" id="icw-btn-toggle-status" style="display:none;"></button>
                         <button type="button" class="icw-hdr-btn" id="icw-btn-info" title="Anggota & File GDrive">
-                            <i class="fas fa-info-circle"></i> Info
+                            <i class="fas fa-info-circle"></i> <span class="icw-btn-lbl-sm">Info</span>
                         </button>
                     </div>
                 </div>
@@ -1627,17 +1778,19 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                     <button type="button" class="icw-hdr-btn btn-reopen" id="icw-btn-banner-reopen" style="padding:3px 8px;font-size:11px;">Buka Lagi</button>
                 </div>
 
-                <div class="icw-messages" id="icw-messages"></div>
+                <div class="icw-messages-stage" id="icw-messages-stage">
+                    <div class="icw-messages" id="icw-messages"></div>
 
-                <!-- Floating @ Mention Jump & Scroll Bottom Buttons -->
-                <div class="icw-float-stack">
-                    <button type="button" class="icw-float-circle icw-float-mention" id="icw-btn-jump-mention" title="Loncat ke pesan yang men-tag Anda">
-                        <span>@</span>
-                        <span class="icw-float-badge" id="icw-jump-mention-cnt">0</span>
-                    </button>
-                    <button type="button" class="icw-float-circle" id="icw-btn-jump-bottom" title="Ke pesan terbaru">
-                        <i class="fas fa-chevron-down"></i>
-                    </button>
+                    <!-- Floating @ Mention Jump & Scroll Bottom Buttons -->
+                    <div class="icw-float-stack">
+                        <button type="button" class="icw-float-circle icw-float-mention" id="icw-btn-jump-mention" title="Loncat ke pesan yang men-tag Anda">
+                            <span>@</span>
+                            <span class="icw-float-badge" id="icw-jump-mention-cnt">0</span>
+                        </button>
+                        <button type="button" class="icw-float-circle" id="icw-btn-jump-bottom" title="Ke pesan terbaru">
+                            <i class="fas fa-chevron-down"></i>
+                        </button>
+                    </div>
                 </div>
 
                 <!-- Drag & Drop Photo Overlay -->
@@ -1706,9 +1859,9 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                         <button type="button" class="icw-icon-btn" id="icw-btn-poll" title="Buat Mini Polling atau Checklist">
                             <i class="fas fa-poll"></i>
                         </button>
-                        <textarea class="icw-input-msg" id="icw-input-msg" rows="1" placeholder="Tulis pesan, @tag, /po /stok /task /izin, atau drop/paste foto..."></textarea>
-                        <button type="button" class="icw-send-btn" id="icw-btn-send">
-                            <i class="fas fa-paper-plane"></i> Kirim
+                        <textarea class="icw-input-msg" id="icw-input-msg" rows="1" placeholder="Tulis pesan, @tag / @semua, /po /stok /task /izin..."></textarea>
+                        <button type="button" class="icw-send-btn" id="icw-btn-send" title="Kirim Pesan">
+                            <i class="fas fa-paper-plane"></i> <span class="icw-btn-lbl-sm">Kirim</span>
                         </button>
                     </div>
                 </div>
@@ -2000,6 +2153,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         pendingPhotoUrl: '',
         pendingCard: null,
         pendingMentions: [],
+        pendingMentionAll: false,
         mentionMatches: [],
         mentionActiveIdx: 0,
         mentionStartPos: -1,
@@ -2268,7 +2422,10 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         safe = safe.replace(/(https?:\/\/[^\s<]+)/g, function(url) {
             return '<a href="' + url + '" target="_blank" rel="noopener noreferrer" style="color:#1d4ed8;text-decoration:underline;">' + url + '</a>';
         });
-        safe = safe.replace(/(^|\s)(@[A-Za-z0-9._-]+(?:\s+[A-Za-z0-9._-]+)?)/g, function(full, sp, tag) {
+        safe = safe.replace(/(^|[\s(])(@(?:semua|all))(?=$|[\s.,!?:;)])/gi, function(full, sp, tag) {
+            return sp + '<span class="icw-mention-chip icw-mention-all">' + tag + '</span>';
+        });
+        safe = safe.replace(/(^|\s)(@(?!(?:semua|all)(?=$|[\s.,!?:;)]))[A-Za-z0-9._-]+(?:\s+[A-Za-z0-9._-]+)?)/gi, function(full, sp, tag) {
             return sp + '<span class="icw-mention-chip">' + tag + '</span>';
         });
         return safe;
@@ -2584,6 +2741,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         state.unvisitedMentionIds = [];
         state.allMentionIds = [];
         state.pendingMentions = [];
+        state.pendingMentionAll = false;
         cancelReply();
         cancelEdit();
         clearPendingPhoto();
@@ -2601,7 +2759,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
 
         $('#icw-panel').addClass('icw-mobile-chat');
         $('#icw-empty-state').hide();
-        $('#icw-chat-header, #icw-messages, #icw-composer-wrap').addClass('show');
+        $('#icw-chat-header, #icw-messages-stage, #icw-messages, #icw-composer-wrap').addClass('show');
         $('#icw-messages').html('<div style="text-align:center;padding:24px;color:#94a3b8;">Memuat percakapan...</div>');
 
         renderRoomList();
@@ -2673,10 +2831,10 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         var $stBtn = $('#icw-btn-toggle-status');
         if (room.room_type === 'project') {
             if (room.status === 'finished') {
-                $stBtn.show().removeClass('btn-finish').addClass('btn-reopen').html('<i class="fas fa-redo"></i> Buka Lagi');
+                $stBtn.show().removeClass('btn-finish').addClass('btn-reopen').html('<i class="fas fa-redo"></i> <span class="icw-btn-lbl-sm">Buka Lagi</span>').attr('title', 'Buka Lagi Case');
                 $('#icw-finished-banner').addClass('show');
             } else {
-                $stBtn.show().removeClass('btn-reopen').addClass('btn-finish').html('<i class="fas fa-check"></i> Selesai');
+                $stBtn.show().removeClass('btn-reopen').addClass('btn-finish').html('<i class="fas fa-check"></i> <span class="icw-btn-lbl-sm">Selesai</span>').attr('title', 'Tandai Selesai');
                 $('#icw-finished-banner').removeClass('show');
             }
         } else {
@@ -2987,13 +3145,14 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         $('#icw-edit-bar-text').text(msg.message || '');
         $('#icw-edit-bar').addClass('show');
         $('#icw-input-msg').val(msg.message || '').focus();
-        $('#icw-btn-send').html('<i class="fas fa-check"></i> Simpan');
+        autoResizeComposer();
+        $('#icw-btn-send').html('<i class="fas fa-check"></i> <span class="icw-btn-lbl-sm">Simpan</span>');
     }
 
     function cancelEdit() {
         state.editingMsg = null;
         $('#icw-edit-bar').removeClass('show');
-        $('#icw-btn-send').html('<i class="fas fa-paper-plane"></i> Kirim');
+        $('#icw-btn-send').html('<i class="fas fa-paper-plane"></i> <span class="icw-btn-lbl-sm">Kirim</span>');
     }
 
     function replaceLocalMessage(updatedMsg) {
@@ -3047,6 +3206,12 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
             return;
         }
         var html = state.mentionMatches.map(function(mem, idx) {
+            if (mem._isAll) {
+                return '<div class="icw-mention-item ' + (idx === state.mentionActiveIdx ? 'active' : '') + '" data-idx="' + idx + '">' +
+                    '<span style="color:#b45309;"><i class="fas fa-bullhorn" style="margin-right:5px;"></i><strong>@semua</strong></span>' +
+                    '<span style="font-size:10.5px;color:#92400e;font-weight:600;">Tandai semua (' + mem.count + ' anggota)</span>' +
+                '</div>';
+            }
             return '<div class="icw-mention-item ' + (idx === state.mentionActiveIdx ? 'active' : '') + '" data-idx="' + idx + '">' +
                 '<span><strong>@' + esc(mem.nama) + '</strong></span>' +
                 '<span style="font-size:10.5px;color:#64748b;">' + esc(mem.nama_divisi || mem.jabatan || '') + '</span>' +
@@ -3067,17 +3232,29 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         }
         var query = (match[1] || '').toLowerCase();
         state.mentionStartPos = pos - match[1].length - 1;
-        state.mentionMatches = (state.roomMembers || []).filter(function(mem) {
+        var others = (state.roomMembers || []).filter(function(mem) {
             var uid = parseInt(mem.pengguna_id, 10);
             if (isMySender(uid)) return false;
             var linked = mem.linked_ids || [];
             for (var i = 0; i < linked.length; i++) {
                 if (isMySender(linked[i])) return false;
             }
-            if (!query) return true;
+            return true;
+        });
+        var matches = [];
+        if (others.length > 0 && (!query || 'semua'.indexOf(query) === 0 || 'all'.indexOf(query) === 0)) {
+            matches.push({ _isAll: true, nama: 'semua', count: others.length });
+        }
+        others.forEach(function(mem) {
+            if (matches.length >= 9) return;
+            if (!query) {
+                matches.push(mem);
+                return;
+            }
             var hay = ((mem.nama || '') + ' ' + (mem.jabatan || '') + ' ' + (mem.nama_divisi || '')).toLowerCase();
-            return hay.indexOf(query) !== -1;
-        }).slice(0, 8);
+            if (hay.indexOf(query) !== -1) matches.push(mem);
+        });
+        state.mentionMatches = matches;
         state.mentionActiveIdx = 0;
         renderMentionPopup();
     }
@@ -3086,8 +3263,9 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         var mem = state.mentionMatches[idx];
         var el = document.getElementById('icw-input-msg');
         if (!mem || !el || state.mentionStartPos < 0) return;
-        var cleanName = String(mem.nama || '').replace(/\s*\([^)]*\)\s*/g, '').trim() || mem.nama;
-        var tagText = '@' + cleanName + ' ';
+        var tagText = mem._isAll
+            ? '@semua '
+            : ('@' + (String(mem.nama || '').replace(/\s*\([^)]*\)\s*/g, '').trim() || mem.nama) + ' ');
         var val = el.value || '';
         var pos = el.selectionStart || val.length;
         el.value = val.slice(0, state.mentionStartPos) + tagText + val.slice(pos);
@@ -3095,11 +3273,24 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         el.setSelectionRange(newPos, newPos);
         el.focus();
 
-        state.pendingMentions.push({
-            id: parseInt(mem.pengguna_id, 10),
-            tag: '@' + cleanName
-        });
+        if (mem._isAll) {
+            state.pendingMentionAll = true;
+        } else {
+            var cleanName = String(mem.nama || '').replace(/\s*\([^)]*\)\s*/g, '').trim() || mem.nama;
+            state.pendingMentions.push({
+                id: parseInt(mem.pengguna_id, 10),
+                tag: '@' + cleanName
+            });
+        }
+        autoResizeComposer();
         hideMentionPopup();
+    }
+
+    function autoResizeComposer() {
+        var el = document.getElementById('icw-input-msg');
+        if (!el) return;
+        el.style.height = 'auto';
+        el.style.height = Math.min(96, Math.max(34, el.scrollHeight)) + 'px';
     }
 
     // Slash Command Smart Card (/po, /stok, /task, /izin)
@@ -3348,6 +3539,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
             });
         }
         var mentionIds = Object.keys(mentionMap);
+        var isMentionAll = !extraPollObj && (state.pendingMentionAll || /(?:^|[\s(])@(?:semua|all)(?=$|[\s.,!?:;)])/i.test(msg));
 
         var $btn = $('#icw-btn-send');
         $btn.prop('disabled', true);
@@ -3358,6 +3550,9 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         fd.append('gdrive_url', gUrl);
         fd.append('gdrive_title', gTitle);
         fd.append('reply_to_id', (!extraPollObj && state.replyTo) ? String(state.replyTo.id) : '');
+        if (isMentionAll) {
+            fd.append('mention_all', '1');
+        }
         mentionIds.forEach(function(mid) { fd.append('mention_ids[]', mid); });
         if (hasPhoto) {
             fd.append('image', state.pendingPhotoFile, state.pendingPhotoFile.name || 'paste.jpg');
@@ -3384,6 +3579,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
             }
             if (!extraPollObj) {
                 $('#icw-input-msg').val('');
+                autoResizeComposer();
                 $('#icw-gdrive-url').val('');
                 $('#icw-gdrive-title').val('');
                 $('#icw-gdrive-bar').removeClass('show');
@@ -3391,6 +3587,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                 clearPendingPhoto();
                 clearPendingCard();
                 state.pendingMentions = [];
+                state.pendingMentionAll = false;
                 hideMentionPopup();
                 hideSlashPopup();
                 cancelReply();
@@ -3701,6 +3898,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
 
     function openPanel() {
         state.isOpen = true;
+        $('#icw-root').addClass('icw-panel-open');
         $('#icw-launcher').hide();
         $('#icw-panel').addClass('open');
         loadRooms(false);
@@ -3709,6 +3907,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
 
     function closePanel() {
         state.isOpen = false;
+        $('#icw-root').removeClass('icw-panel-open');
         $('#icw-panel').removeClass('open icw-max');
         $('#icw-launcher').show();
         stopOpenPolling();
@@ -3957,6 +4156,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
     $('#icw-btn-send').on('click', function() { sendMessage(); });
     $('#icw-card-cancel').on('click', clearPendingCard);
     $('#icw-input-msg').on('input keyup click', function(e) {
+        if (e.type === 'input') autoResizeComposer();
         if (e.type === 'keyup' && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === 'Escape')) return;
         checkMentionTrigger();
         if (!$('#icw-mention-popup').hasClass('show')) {
@@ -4157,7 +4357,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         }
     });
 
-    // Message Actions: React, Pin, Reply, Forward, Edit, Delete, Read Receipts, Vote Poll, Toggle/Add Checklist, Jump
+    // Message Actions: Tap bubble on mobile to toggle action pill bar, React, Pin, Reply, Forward, Edit, Delete
     $(document).on('click', function(e) {
         if (!$(e.target).closest('.icw-rx-picker, .icw-open-rx-picker').length) {
             $('.icw-rx-picker').remove();
@@ -4165,6 +4365,16 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         if (!$(e.target).closest('#icw-pinned-bar').length) {
             $('#icw-pinned-dropdown').removeClass('open');
         }
+        if (!$(e.target).closest('.icw-msg-row').length) {
+            $('#icw-messages .icw-msg-row.icw-actions-open').removeClass('icw-actions-open');
+        }
+    });
+    $('#icw-messages').on('click', '.icw-bubble', function(e) {
+        if ($(e.target).closest('a, button, input, .icw-reply-quote, .icw-open-lightbox, .icw-do-preview, .icw-do-vote, .icw-do-toggle-chk, .icw-open-reads').length) return;
+        var $row = $(this).closest('.icw-msg-row');
+        var wasOpen = $row.hasClass('icw-actions-open');
+        $('#icw-messages .icw-msg-row.icw-actions-open').removeClass('icw-actions-open');
+        if (!wasOpen) $row.addClass('icw-actions-open');
     });
     $('#icw-messages').on('click', '.icw-open-rx-picker', function(e) {
         e.stopPropagation();
@@ -4387,7 +4597,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                 state.activeRoom = null;
                 state.messages = [];
                 state.lastMsgId = 0;
-                $('#icw-chat-header, #icw-messages, #icw-composer-wrap, #icw-finished-banner').removeClass('show');
+                $('#icw-chat-header, #icw-messages-stage, #icw-messages, #icw-composer-wrap, #icw-finished-banner').removeClass('show');
                 $('#icw-panel').removeClass('icw-mobile-chat');
                 $('#icw-empty-state').show();
                 loadRooms(true);

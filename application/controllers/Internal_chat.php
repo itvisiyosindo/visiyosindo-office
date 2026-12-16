@@ -253,6 +253,7 @@ class Internal_chat extends CI_Controller
             'poll_json'        => $this->input->post('poll_json', FALSE),
             'reply_to_id'      => $this->input->post('reply_to_id', TRUE),
             'mention_ids'      => $this->input->post('mention_ids'),
+            'mention_all'      => ((int) $this->input->post('mention_all')) === 1,
         ]);
 
         if (!empty($res['error'])) {

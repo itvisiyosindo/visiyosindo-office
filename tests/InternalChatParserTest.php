@@ -110,7 +110,12 @@ $chk = $m->parsePollOrChecklistPayload([
 assert(is_array($chk) && $chk['kind'] === 'checklist' && count($chk['items']) === 2 && $chk['items'][0]['done'] === false, 'Valid checklist should parse');
 assert($m->parsePollOrChecklistPayload(['kind' => 'checklist', 'title' => 'Kosong', 'items' => []]) === null, 'Empty checklist must return null');
 
-// 8. Allowed Reactions
+// 8. Allowed Reactions & @semua Mention All Parser
 assert(in_array('👍', $m->getAllowedReactions(), true) && in_array('✅', $m->getAllowedReactions(), true), 'Quick reactions must include thumbs up and check');
+assert($m->hasMentionAll('@semua tolong cek ya') === true, '@semua at start must match');
+assert($m->hasMentionAll('Halo @Semua, rapat jam 10') === true, 'Case-insensitive @Semua with comma must match');
+assert($m->hasMentionAll('Info penting @all!') === true, '@all with punctuation must match');
+assert($m->hasMentionAll('email@semua.com') === false, 'Email address must not trigger @semua');
+assert($m->hasMentionAll('halo @semuanya') === false, 'Partial word @semuanya must not trigger @semua');
 
-echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 24h Photo + Mentions/DeepLink + SmartCard + Poll/Checklist + Reactions)\n";
+echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 24h Photo + Mentions/DeepLink/@semua + SmartCard + Poll/Checklist + Reactions)\n";

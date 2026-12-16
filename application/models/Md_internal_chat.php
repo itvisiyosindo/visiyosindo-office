@@ -592,6 +592,18 @@ class Md_internal_chat extends CI_Model
     }
 
     /**
+     * Pure helper: cek apakah teks mengandung tag @semua atau @all.
+     */
+    public function hasMentionAll($text)
+    {
+        $t = (string) $text;
+        if ($t === '') {
+            return false;
+        }
+        return preg_match('/(?:^|[\s(])@(?:semua|all)(?=$|[\s.,!?:;)])/iu', $t) === 1;
+    }
+
+    /**
      * Pure helper: cek apakah mention_ids JSON memuat salah satu user ID pada $targetUserIds.
      */
     public function doesMentionMatch($mentionJson, $targetUserIds)
@@ -1837,6 +1849,18 @@ class Md_internal_chat extends CI_Model
         }
         $senderLinked = $this->getLinkedUserIds($senderId);
         $validMentions = [];
+        $isMentionAll = !empty($payload['mention_all']) || $this->hasMentionAll($text);
+        if ($isMentionAll) {
+            foreach ($this->getRoomMembers($roomId) as $rmem) {
+                $cid = (int) ($rmem->pengguna_id ?? 0);
+                if ($cid <= 0) continue;
+                $mLinked = !empty($rmem->linked_ids) ? array_map('intval', (array) $rmem->linked_ids) : [$cid];
+                if (count(array_intersect($mLinked, $senderLinked)) > 0) {
+                    continue;
+                }
+                $validMentions[$cid] = $cid;
+            }
+        }
         foreach ($rawMentions as $mid) {
             $mid = (int) $mid;
             if ($mid <= 0) {
@@ -1899,7 +1923,7 @@ class Md_internal_chat extends CI_Model
         $this->markAsRead($roomId, $senderId, $msgId);
 
         if (!empty($mentionList)) {
-            $this->sendMentionWaNotifications($roomId, $mentionList, $senderName, $previewText, $msgId);
+            $this->sendMentionWaNotifications($roomId, $mentionList, $senderName, $previewText, $msgId, $isMentionAll);
         }
 
         $rows = $this->getMessages($roomId, $msgId - 1, 1, $senderId);
@@ -2120,7 +2144,7 @@ class Md_internal_chat extends CI_Model
      * Kirim notifikasi WhatsApp pribadi ke setiap anggota yang di-@mention.
      * Memilih nomor WA dari akun pribadi (canonical) terlebih dahulu, fallback ke akun jabatan tertaut.
      */
-    public function sendMentionWaNotifications($roomId, $canonicalUserIds, $senderName, $snippet, $msgId = 0)
+    public function sendMentionWaNotifications($roomId, $canonicalUserIds, $senderName, $snippet, $msgId = 0, $isMentionAll = false)
     {
         if (empty($canonicalUserIds)) {
             return;
@@ -2134,9 +2158,13 @@ class Md_internal_chat extends CI_Model
         if (!$room) {
             return;
         }
+        if (count($canonicalUserIds) > 10 && function_exists('set_time_limit')) {
+            @set_time_limit(60);
+        }
         $roomKind = ($room->room_type === 'division') ? 'Grup Divisi' : 'Project/Case Room';
-        $shortMsg = mb_substr(trim(preg_replace('/\s+/', ' ', (string) $snippet)), 0, 220);
+        $shortMsg = $this->_cut(trim(preg_replace('/\s+/', ' ', (string) $snippet)), 220);
         $deepLink = $this->buildMentionDeepLink($roomId, $msgId);
+        $tagPhrase = $isMentionAll ? 'ditandai (@semua)' : 'ditandai (@tag)';
 
         foreach ($canonicalUserIds as $canonicalId) {
             $linkedIds = $this->getLinkedUserIds($canonicalId);
@@ -2184,7 +2212,7 @@ class Md_internal_chat extends CI_Model
             try {
                 $pesan = "*Notifikasi Mention Internal Chat*"
                     . "%0A%0AHalo *" . urlencode($targetName ?: 'Rekan') . "*,"
-                    . "%0AAnda ditandai (@tag) oleh *" . urlencode($senderName) . "*"
+                    . "%0AAnda " . urlencode($tagPhrase) . " oleh *" . urlencode($senderName) . "*"
                     . "%0Adi " . urlencode($roomKind) . " *" . urlencode($room->title) . "*:"
                     . "%0A%0A_" . urlencode($shortMsg) . "_"
                     . "%0A%0ABuka langsung percakapan:%0A" . urlencode($deepLink);
