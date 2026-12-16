@@ -1332,6 +1332,74 @@ class Audit extends CI_Controller
         echo json_encode(['status' => 'success']);
     }
 
+    public function upload_warehouse_photo()
+    {
+        grantAccessFor('all');
+        $user_id = (int)sessPenggunaId();
+        if (!$user_id) {
+            echo json_encode(['status' => 'error', 'message' => 'Sesi habis, silakan login ulang.']);
+            return;
+        }
+
+        $this->_ensureAuditWarehouseTable();
+        $year        = (int)($this->input->post('year') ?: 2026);
+        $id_barang   = (int)$this->input->post('id_barang');
+        $id_gudang   = (int)$this->input->post('id_gudang');
+        $nama_barang = (string)$this->input->post('nama_barang', TRUE);
+        $nama_gudang = (string)$this->input->post('nama_gudang', TRUE);
+        $qty_sistem  = (int)$this->input->post('qty_sistem');
+
+        if (!$id_barang || !$id_gudang || empty($_FILES['foto']['name'])) {
+            echo json_encode(['status' => 'error', 'message' => 'File foto atau parameter tidak valid.']);
+            return;
+        }
+
+        $uploadDir = FCPATH . 'uploads/audit_warehouse/';
+        if (!is_dir($uploadDir)) {
+            @mkdir($uploadDir, 0775, true);
+        }
+
+        $ext = strtolower(pathinfo($_FILES['foto']['name'], PATHINFO_EXTENSION));
+        if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'])) {
+            echo json_encode(['status' => 'error', 'message' => 'Format harus JPG, PNG, atau WEBP.']);
+            return;
+        }
+
+        $filename = 'wh_' . $year . '_' . $id_barang . '_' . $id_gudang . '_' . time() . '.' . $ext;
+        if (!move_uploaded_file($_FILES['foto']['tmp_name'], $uploadDir . $filename)) {
+            echo json_encode(['status' => 'error', 'message' => 'Gagal menyimpan file foto ke server.']);
+            return;
+        }
+
+        $fileUrl = base_url('uploads/audit_warehouse/' . $filename);
+
+        $exists = $this->db->get_where('audit_warehouse_records', [
+            'year'      => $year,
+            'id_barang' => $id_barang,
+            'id_gudang' => $id_gudang,
+        ])->row();
+
+        $payload = [
+            'nama_barang'     => $nama_barang,
+            'nama_gudang'     => $nama_gudang,
+            'qty_sistem'      => $qty_sistem,
+            'link_foto_fisik' => $fileUrl,
+            'updated_at'      => date('Y-m-d H:i:s'),
+        ];
+
+        if ($exists) {
+            $this->db->where('id', $exists->id)->update('audit_warehouse_records', $payload);
+        } else {
+            $payload['year']         = $year;
+            $payload['id_barang']    = $id_barang;
+            $payload['id_gudang']    = $id_gudang;
+            $payload['status_audit'] = 'Belum Diaudit';
+            $this->db->insert('audit_warehouse_records', $payload);
+        }
+
+        echo json_encode(['status' => 'success', 'url' => $fileUrl]);
+    }
+
     /**
      * Generate Nomor Surat Lembar Hasil Audit (LHA) Unik & Standar ISO per Karyawan
      */

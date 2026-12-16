@@ -179,11 +179,15 @@
 										<td>
 											<div class="input-group input-group-sm">
 												<input type="url" class="form-control form-control-sm" id="foto-<?= $rowKey ?>" value="<?= htmlspecialchars($row['link_foto_fisik'] ?? '') ?>" placeholder="https://drive.google.com/...">
-												<?php if (!empty($row['link_foto_fisik'])): ?>
-													<div class="input-group-append">
+												<input type="file" accept="image/*" class="d-none" id="file-<?= $rowKey ?>" onchange='uploadWarehousePhoto(<?= json_encode($row) ?>, "<?= $rowKey ?>", this)'>
+												<div class="input-group-append">
+													<button type="button" class="btn btn-outline-success" title="Upload Foto Langsung (HP/PC)" onclick="document.getElementById('file-<?= $rowKey ?>').click()">
+														<i class="fas fa-camera"></i>
+													</button>
+													<?php if (!empty($row['link_foto_fisik'])): ?>
 														<a href="<?= htmlspecialchars($row['link_foto_fisik']) ?>" target="_blank" class="btn btn-outline-primary" title="Buka Link Foto"><i class="fas fa-external-link-alt"></i></a>
-													</div>
-												<?php endif; ?>
+													<?php endif; ?>
+												</div>
 											</div>
 										</td>
 										<td>
@@ -276,6 +280,35 @@
 			btn.innerHTML = orig;
 			alert('Terjadi kesalahan jaringan.');
 		});
+	}
+
+	function uploadWarehousePhoto(row, rowKey, inputEl) {
+		if (!inputEl.files || !inputEl.files[0]) return;
+		var fd = new FormData();
+		fd.append('year', '<?= $selected_year ?>');
+		fd.append('id_barang', row.id_barang);
+		fd.append('id_gudang', row.id_gudang);
+		fd.append('nama_barang', row.nama_barang);
+		fd.append('nama_gudang', row.nama_gudang);
+		fd.append('qty_sistem', row.qty_sistem);
+		fd.append('foto', inputEl.files[0]);
+
+		fetch('<?= base_url('audit/upload_warehouse_photo') ?>', {
+			method: 'POST',
+			body: fd
+		})
+		.then(r => r.json())
+		.then(res => {
+			if (res.status === 'success' && res.url) {
+				document.getElementById('foto-' + rowKey).value = res.url;
+				if (typeof Swal !== 'undefined') {
+					Swal.fire({ toast: true, position: 'top-end', icon: 'success', title: 'Foto berhasil diupload', showConfirmButton: false, timer: 1300 });
+				}
+			} else {
+				alert(res.message || 'Gagal upload foto');
+			}
+		})
+		.catch(() => alert('Terjadi kesalahan saat mengupload foto.'));
 	}
 
 	function saveWarehouseFolder(btn) {
