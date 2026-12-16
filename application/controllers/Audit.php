@@ -1367,9 +1367,11 @@ class Audit extends CI_Controller
             @mkdir($uploadDir, 0775, true);
         }
 
-        $ext = strtolower(pathinfo($_FILES['foto']['name'], PATHINFO_EXTENSION));
-        if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'])) {
-            echo json_encode(['status' => 'error', 'message' => 'Format harus JPG, PNG, atau WEBP.']);
+        $ext = strtolower(pathinfo($_FILES['foto']['name'], PATHINFO_EXTENSION)) ?: 'jpg';
+        $allowedExt = ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'jfif', 'heic', 'heif', 'tiff', 'tif', 'avif'];
+        $mime = $_FILES['foto']['type'] ?? '';
+        if (!in_array($ext, $allowedExt) && strpos($mime, 'image/') !== 0) {
+            echo json_encode(['status' => 'error', 'message' => 'File yang diupload harus berupa gambar/foto.']);
             return;
         }
 
@@ -1425,12 +1427,24 @@ class Audit extends CI_Controller
         }
 
         $img = null;
-        if ($ext === 'jpg' || $ext === 'jpeg') {
+        if ($ext === 'jpg' || $ext === 'jpeg' || $ext === 'jfif') {
             $img = @imagecreatefromjpeg($srcPath);
         } elseif ($ext === 'png') {
             $img = @imagecreatefrompng($srcPath);
         } elseif ($ext === 'webp' && function_exists('imagecreatefromwebp')) {
             $img = @imagecreatefromwebp($srcPath);
+        } elseif ($ext === 'gif' && function_exists('imagecreatefromgif')) {
+            $img = @imagecreatefromgif($srcPath);
+        } elseif ($ext === 'bmp' && function_exists('imagecreatefrombmp')) {
+            $img = @imagecreatefrombmp($srcPath);
+        } elseif ($ext === 'avif' && function_exists('imagecreatefromavif')) {
+            $img = @imagecreatefromavif($srcPath);
+        }
+        if (!$img && function_exists('imagecreatefromstring')) {
+            $raw = @file_get_contents($srcPath);
+            if ($raw !== false) {
+                $img = @imagecreatefromstring($raw);
+            }
         }
 
         if (!$img) {
