@@ -1234,6 +1234,7 @@ class Audit extends CI_Controller
         }
 
         $this->_ensureAuditWarehouseTable();
+        $this->_ensureAuditWarehouseFolderTable();
         $year = (int)($this->input->get('tahun') ?: 2026);
         $selected_gudang = $this->input->get('gudang') ?: 'all';
 
@@ -1244,10 +1245,17 @@ class Audit extends CI_Controller
         $this->db->order_by('nama_barang', 'ASC');
         $records = $this->db->get('audit_warehouse_records')->result_array();
 
+        $gudang_id_folder = ($selected_gudang === 'all') ? 0 : (int)$selected_gudang;
+        $folder_row = $this->db->get_where('audit_warehouse_folders', [
+            'year'      => $year,
+            'id_gudang' => $gudang_id_folder,
+        ])->row();
+
         $data = [
             'year'            => $year,
             'selected_gudang' => $selected_gudang,
             'records'         => $records,
+            'folder_link'     => $folder_row ? $folder_row->link_folder : '',
             'auditor_name'    => sessNama() ?: 'Novemby Ardiansyah Putra Lingga',
         ];
         $this->load->view('pages/audit/v_cetak_audit_warehouse', $data);

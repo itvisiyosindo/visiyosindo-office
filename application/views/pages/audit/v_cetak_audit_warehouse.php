@@ -45,6 +45,9 @@
 	<table class="meta">
 		<tr><td><strong>Auditor</strong></td><td>: <?= htmlspecialchars($auditor_name) ?></td><td><strong>Total Item Diuji Petik</strong></td><td>: <?= $total ?> item</td></tr>
 		<tr><td><strong>Auditee</strong></td><td>: Fitri Andriani (Warehouse)</td><td><strong>Sesuai / Temuan</strong></td><td>: <?= $sesuai ?> Sesuai / <?= $temuan ?> Selisih (Akurasi: <strong><?= $akurasi ?>%</strong>)</td></tr>
+		<?php if (!empty($folder_link)): ?>
+		<tr><td><strong>Folder Foto Drive</strong></td><td colspan="3">: <a href="<?= htmlspecialchars($folder_link) ?>" target="_blank"><?= htmlspecialchars($folder_link) ?></a></td></tr>
+		<?php endif; ?>
 	</table>
 
 	<table class="data">
@@ -57,13 +60,14 @@
 				<th>Qty Kartu Stok</th>
 				<th>Qty Fisik</th>
 				<th>Selisih</th>
+				<th>Bukti Foto</th>
 				<th>Status Temuan</th>
 				<th>Catatan Auditor</th>
 			</tr>
 		</thead>
 		<tbody>
 			<?php if (empty($records)): ?>
-				<tr><td colspan="9" class="text-center">Belum ada item yang disimpan pada hasil audit warehouse ini.</td></tr>
+				<tr><td colspan="10" class="text-center">Belum ada item yang disimpan pada hasil audit warehouse ini.</td></tr>
 			<?php else: ?>
 				<?php $no = 1; foreach ($records as $r): ?>
 					<tr>
@@ -74,6 +78,20 @@
 						<td class="text-center"><?= $r['qty_kartu_stok'] !== null ? (int)$r['qty_kartu_stok'] : '-' ?></td>
 						<td class="text-center"><?= $r['qty_fisik'] !== null ? (int)$r['qty_fisik'] : '-' ?></td>
 						<td class="text-center"><?= (int)$r['selisih'] ?></td>
+						<td class="text-center">
+							<?php
+								$foto = $r['link_foto_fisik'] ?? '';
+								if (!empty($foto)) {
+									if (preg_match('/\.(jpg|jpeg|png|webp)(\?.*)?$/i', $foto)) {
+										echo '<a href="' . htmlspecialchars($foto) . '" target="_blank"><img src="' . htmlspecialchars($foto) . '" style="max-width: 90px; max-height: 65px; object-fit: cover; border: 1px solid #ccc; border-radius: 4px;"></a>';
+									} else {
+										echo '<a href="' . htmlspecialchars($foto) . '" target="_blank">Lihat Link</a>';
+									}
+								} else {
+									echo '-';
+								}
+							?>
+						</td>
 						<td><?= htmlspecialchars($r['status_audit']) ?></td>
 						<td><?= htmlspecialchars($r['catatan_audit']) ?></td>
 					</tr>
