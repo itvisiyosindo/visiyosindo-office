@@ -213,6 +213,9 @@ class Md_purchase_order extends CI_Model
 						f.alasan_penolakan,
 						f.nama_gudang_tujuan,
 						f.jenis_po,
+						f.id_forecast,
+						f.kode_forecast,
+						f.sumber_pengajuan,
 						p.nama as pengaju,
 						p.short_name as nama_ttd,
 						p.jabatan as jabatan
@@ -348,6 +351,16 @@ class Md_purchase_order extends CI_Model
 		if ($chkJenis && $chkJenis->num_rows() === 0) {
 			@$this->db->query("ALTER TABLE `purchase_order` ADD COLUMN `jenis_po` VARCHAR(50) NULL DEFAULT NULL");
 		}
+		foreach ([
+			'id_forecast'      => "INT(11) NULL DEFAULT NULL",
+			'kode_forecast'    => "VARCHAR(100) NULL DEFAULT NULL",
+			'sumber_pengajuan' => "VARCHAR(40) NULL DEFAULT NULL",
+		] as $col => $def) {
+			$chkCol = @$this->db->query("SHOW COLUMNS FROM `purchase_order` LIKE '{$col}'");
+			if ($chkCol && $chkCol->num_rows() === 0) {
+				@$this->db->query("ALTER TABLE `purchase_order` ADD COLUMN `{$col}` {$def}");
+			}
+		}
 		$this->db->db_debug = $origDebug;
 	}
 
@@ -363,8 +376,8 @@ class Md_purchase_order extends CI_Model
 		$this->db->where('id', $id);
 		$this->db->update('purchase_order', $data);
 
-		// Jika PO Supplier ditolak (status 6), buka kembali kunci PO Indent agar bisa dikonsolidasi ulang
-		if (isset($data['status']) && (int) $data['status'] === 6 && (int) $id > 0) {
+		// Jika PO Supplier ditolak (status 6) atau dihapus (status 5), buka kembali kunci PO Indent & PO Forecast agar bisa diajukan ulang
+		if (isset($data['status']) && in_array((int) $data['status'], [5, 6], true) && (int) $id > 0) {
 			$origDebug = $this->db->db_debug;
 			$this->db->db_debug = FALSE;
 			if (@$this->db->table_exists('po_indent')) {
@@ -376,8 +389,29 @@ class Md_purchase_order extends CI_Model
 						'kode_po_supplier' => null
 					]);
 			}
+			if (@$this->db->table_exists('forecast') && @$this->db->field_exists('id_po_supplier', 'forecast')) {
+				@$this->db->where('id_po_supplier', (int) $id)
+					->update('forecast', [
+						'id_po_supplier'   => null,
+						'kode_po_supplier' => null
+					]);
+			}
 			$this->db->db_debug = $origDebug;
 		}
+	}
+
+	function getIndentsByPoSupplierId($id_po_supplier)
+	{
+		$idPo = (int) $id_po_supplier;
+		if ($idPo <= 0 || !$this->db->table_exists('po_indent')) {
+			return [];
+		}
+		return $this->db->from('po_indent')
+			->where('id_po_supplier', $idPo)
+			->where('is_deleted', 0)
+			->order_by('id', 'ASC')
+			->get()
+			->result();
 	}
 
 

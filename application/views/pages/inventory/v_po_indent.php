@@ -32,22 +32,28 @@
 
 <!-- RINGKASAN -->
 <div class="row mb-3">
-    <div class="col-md-4 col-sm-6 mb-2">
+    <div class="col-md-3 col-sm-6 mb-2">
         <div class="pi-stat-card" style="border-left:4px solid #f59e0b;">
-            <div class="pi-stat-label">Menunggu Konsolidasi Impor</div>
-            <div class="pi-stat-val text-warning"><?= (int) $statCounts['open'] ?> <small style="font-size:13px;color:#64748b;font-weight:600;">PO (<?= (int) $statCounts['total_qty_open'] ?> unit)</small></div>
+            <div class="pi-stat-label">Menunggu Konfirmasi Forecast</div>
+            <div class="pi-stat-val text-warning"><?= (int) ($statCounts['waiting_fc'] ?? 0) ?> <small style="font-size:12px;color:#64748b;font-weight:600;">PO Indent</small></div>
         </div>
     </div>
-    <div class="col-md-4 col-sm-6 mb-2">
+    <div class="col-md-3 col-sm-6 mb-2">
+        <div class="pi-stat-card" style="border-left:4px solid #0284c7;">
+            <div class="pi-stat-label">Proses / Siap PO Supplier</div>
+            <div class="pi-stat-val text-info"><?= (int) ($statCounts['in_fc'] ?? 0) ?> / <?= (int) ($statCounts['ready_po'] ?? 0) ?> <small style="font-size:12px;color:#64748b;font-weight:600;">Forecast / Siap</small></div>
+        </div>
+    </div>
+    <div class="col-md-3 col-sm-6 mb-2">
         <div class="pi-stat-card" style="border-left:4px solid #2563eb;">
             <div class="pi-stat-label">Sudah Masuk PO Supplier</div>
-            <div class="pi-stat-val text-primary"><?= (int) $statCounts['in_po'] ?> <small style="font-size:13px;color:#64748b;font-weight:600;">PO terkunci</small></div>
+            <div class="pi-stat-val text-primary"><?= (int) $statCounts['in_po'] ?> <small style="font-size:12px;color:#64748b;font-weight:600;">PO terkunci</small></div>
         </div>
     </div>
-    <div class="col-md-4 col-sm-12 mb-2">
+    <div class="col-md-3 col-sm-6 mb-2">
         <div class="pi-stat-card" style="border-left:4px solid #16a34a;">
             <div class="pi-stat-label">Selesai / Diterima</div>
-            <div class="pi-stat-val text-success"><?= (int) $statCounts['done'] ?> <small style="font-size:13px;color:#64748b;font-weight:600;">PO</small></div>
+            <div class="pi-stat-val text-success"><?= (int) $statCounts['done'] ?> <small style="font-size:12px;color:#64748b;font-weight:600;">PO</small></div>
         </div>
     </div>
 </div>
@@ -56,7 +62,7 @@
 <?php if (!empty($rekapBarang)): ?>
 <div class="card mb-3" style="border:1px solid #cbd5e1;">
     <div class="card-header py-2 d-flex justify-content-between align-items-center flex-wrap" style="background:#f8fafc;">
-        <strong class="text-dark"><i class="fas fa-boxes text-warning mr-1"></i> Rekap Kebutuhan Barang Indent (Belum Diajukan ke PO Supplier)</strong>
+        <strong class="text-dark"><i class="fas fa-boxes text-success mr-1"></i> Rekap Barang Indent — Tidak Ada Forecast (Siap Langsung ke PO Supplier)</strong>
         <small class="text-muted">Klik "Pilih" pada baris barang untuk langsung mencentang seluruh PO Indent terkait</small>
     </div>
     <div class="card-body p-2">
@@ -112,11 +118,21 @@
             <a href="<?= base_url('inventory_new/show/list/po_pending') ?>" class="btn btn-sm btn-outline-secondary font-weight-bold" title="Buka halaman arsip PO Pending manual sebelumnya">
                 <i class="fas fa-archive mr-1"></i> Arsip PO Pending Lama
             </a>
+            <a href="<?= base_url('forecast/show/list') ?>" class="btn btn-sm btn-warning font-weight-bold text-dark" title="Buka halaman Konfirmasi / Approval PO Forecast">
+                <i class="fas fa-chart-line mr-1"></i> Konfirmasi PO Forecast
+            </a>
             <button type="button" class="btn btn-sm btn-outline-secondary font-weight-bold" data-toggle="modal" data-target="#modalPanduanPoIndent">
                 <i class="fas fa-question-circle mr-1"></i> Panduan
             </button>
         </div>
         <form method="get" action="<?= site_url('po_indent') ?>" class="form-inline" style="gap:6px;">
+            <select name="forecast_status" class="form-control form-control-sm" onchange="this.form.submit()">
+                <option value="all" <?= ($filterFcStatus ?? 'all') === 'all' ? 'selected' : '' ?>>Semua Status Forecast</option>
+                <option value="menunggu_konfirmasi" <?= ($filterFcStatus ?? 'all') === 'menunggu_konfirmasi' ? 'selected' : '' ?>>Menunggu Konfirmasi Forecast</option>
+                <option value="proses_forecast" <?= ($filterFcStatus ?? 'all') === 'proses_forecast' ? 'selected' : '' ?>>Proses TTD Forecast</option>
+                <option value="disetujui_forecast" <?= ($filterFcStatus ?? 'all') === 'disetujui_forecast' ? 'selected' : '' ?>>Sudah Masuk PO Forecast</option>
+                <option value="tanpa_forecast" <?= ($filterFcStatus ?? 'all') === 'tanpa_forecast' ? 'selected' : '' ?>>Tidak Ada Forecast (Siap PO Supplier)</option>
+            </select>
             <select name="status" class="form-control form-control-sm" onchange="this.form.submit()">
                 <option value="all" <?= $filterStatus === 'all' ? 'selected' : '' ?>>Semua Status</option>
                 <option value="0" <?= $filterStatus === '0' ? 'selected' : '' ?>>Menunggu Konsolidasi</option>
@@ -146,8 +162,8 @@
                         <th class="text-center">Qty</th>
                         <th>Kategori / Estimasi Impor</th>
                         <th>Rencana Supplier</th>
-                        <th class="text-center">Status / Ref PO Supplier</th>
-                        <th class="text-center" style="width:120px;">Aksi</th>
+                        <th class="text-center">Status Forecast / Ref PO</th>
+                        <th class="text-center" style="width:130px;">Aksi</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -158,13 +174,19 @@
                     <?php else: ?>
                         <?php foreach ($rows as $r):
                             $st = (int) $r->status;
-                            $stLabels = [0 => 'Menunggu Konsolidasi', 1 => 'Sudah di PO Supplier', 2 => 'Selesai', 9 => 'Dibatalkan'];
+                            $fcSt = (string) ($r->forecast_status ?? 'menunggu_konfirmasi');
+                            $stLabels = [0 => 'Terbuka', 1 => 'Sudah di PO Supplier', 2 => 'Selesai', 9 => 'Dibatalkan'];
                             $stText = isset($stLabels[$st]) ? $stLabels[$st] : '-';
+                            $canSelectDirectPo = ($st === 0 && $fcSt === 'tanpa_forecast');
                         ?>
                         <tr>
                             <td class="text-center align-middle">
-                                <?php if ($st === 0): ?>
+                                <?php if ($canSelectDirectPo): ?>
                                     <input type="checkbox" class="chk-indent-row" value="<?= (int) $r->id ?>">
+                                <?php elseif ($st === 0 && $fcSt === 'disetujui_forecast'): ?>
+                                    <i class="fas fa-chart-line text-primary" title="Ikut PO Forecast <?= htmlspecialchars($r->kode_forecast ?: '') ?>"></i>
+                                <?php elseif ($st === 0): ?>
+                                    <i class="fas fa-hourglass-half text-warning" title="Menunggu konfirmasi / TTD PO Forecast"></i>
                                 <?php else: ?>
                                     <i class="fas fa-lock text-muted" title="Terkunci"></i>
                                 <?php endif; ?>
@@ -209,7 +231,26 @@
                             </td>
                             <td class="align-middle"><?= htmlspecialchars($r->supplier_rencana ?: '-') ?></td>
                             <td class="text-center align-middle">
-                                <span class="pi-badge pi-st-<?= $st ?>"><?= $stText ?></span>
+                                <?php if ($st === 0): ?>
+                                    <?php if ($fcSt === 'menunggu_konfirmasi'): ?>
+                                        <span class="pi-badge pi-st-0">Menunggu Konfirmasi Forecast</span>
+                                    <?php elseif ($fcSt === 'proses_forecast'): ?>
+                                        <span class="badge badge-info">Proses TTD Forecast</span>
+                                    <?php elseif ($fcSt === 'disetujui_forecast'): ?>
+                                        <span class="badge badge-primary">Sudah Masuk PO Forecast</span>
+                                    <?php elseif ($fcSt === 'tanpa_forecast'): ?>
+                                        <span class="badge badge-success">Tidak Ada Forecast (Siap PO Supplier)</span>
+                                    <?php endif; ?>
+                                <?php else: ?>
+                                    <span class="pi-badge pi-st-<?= $st ?>"><?= $stText ?></span>
+                                <?php endif; ?>
+                                <?php if (!empty($r->id_forecast) && !empty($r->kode_forecast)): ?>
+                                    <div class="mt-1">
+                                        <a href="<?= base_url('forecast/show/detail_data/' . (int) ($r->forecast_id_kategori ?? 0) . '/' . (int) $r->id_forecast) ?>" target="_blank" class="badge badge-info" style="font-size:10.5px;">
+                                            <i class="fas fa-chart-line mr-1"></i><?= htmlspecialchars($r->kode_forecast) ?>
+                                        </a>
+                                    </div>
+                                <?php endif; ?>
                                 <?php if (!empty($r->id_po_supplier) && !empty($r->kode_po_supplier)): ?>
                                     <div class="mt-1">
                                         <a href="<?= base_url('purchase_order/show/detail/purchase_order/' . (int) $r->id_po_supplier) ?>" target="_blank" class="badge badge-primary" style="font-size:10.5px;">
@@ -219,7 +260,7 @@
                                 <?php endif; ?>
                             </td>
                             <td class="text-center align-middle">
-                                <?php if ($st === 0): ?>
+                                <?php if ($st === 0 && $fcSt === 'menunggu_konfirmasi'): ?>
                                     <button type="button" class="btn btn-xs btn-warning btn-edit-indent"
                                         data-row='<?= htmlspecialchars(json_encode($r), ENT_QUOTES, 'UTF-8') ?>' title="Edit">
                                         <i class="fas fa-edit"></i>
@@ -227,6 +268,14 @@
                                     <button type="button" class="btn btn-xs btn-danger btn-del-indent" data-id="<?= (int) $r->id ?>" title="Hapus">
                                         <i class="fas fa-trash"></i>
                                     </button>
+                                <?php elseif ($st === 0 && $fcSt === 'disetujui_forecast' && !empty($r->id_forecast)): ?>
+                                    <a href="<?= base_url('purchase_order/show/pengajuan/purchase_order?from_forecast=' . (int) $r->id_forecast) ?>" class="btn btn-xs btn-primary font-weight-bold" title="Ajukan PO Supplier mengikuti PO Forecast disetujui">
+                                        <i class="fas fa-shopping-cart"></i> Via Forecast
+                                    </a>
+                                <?php elseif ($st === 0 && $fcSt === 'tanpa_forecast'): ?>
+                                    <a href="<?= base_url('purchase_order/show/pengajuan/purchase_order?from_indent=' . (int) $r->id) ?>" class="btn btn-xs btn-success font-weight-bold" title="Ajukan PO Supplier langsung">
+                                        <i class="fas fa-shopping-cart"></i> PO Supplier
+                                    </a>
                                 <?php elseif ($st === 1): ?>
                                     <button type="button" class="btn btn-xs btn-success btn-status-indent" data-id="<?= (int) $r->id ?>" data-status="2" title="Tandai Selesai / Barang Diterima">
                                         <i class="fas fa-check"></i> Selesai
@@ -393,13 +442,13 @@
 
                 <!-- ALUR SINGKAT -->
                 <div class="pi-guide-flow">
-                    <div class="pi-guide-flow-item"><span class="pi-guide-flow-num">1</span> Catat PO Indent</div>
+                    <div class="pi-guide-flow-item"><span class="pi-guide-flow-num">1</span> PO Masuk &rarr; PO Indent</div>
                     <i class="fas fa-chevron-right pi-guide-flow-arrow"></i>
-                    <div class="pi-guide-flow-item"><span class="pi-guide-flow-num" style="background:#d97706;">2</span> Rekap Otomatis</div>
+                    <div class="pi-guide-flow-item"><span class="pi-guide-flow-num" style="background:#d97706;">2</span> Konfirmasi PIC Forecast</div>
                     <i class="fas fa-chevron-right pi-guide-flow-arrow"></i>
-                    <div class="pi-guide-flow-item"><span class="pi-guide-flow-num" style="background:#0284c7;">3</span> Ajukan 1 PO Supplier</div>
+                    <div class="pi-guide-flow-item"><span class="pi-guide-flow-num" style="background:#0284c7;">3</span> Buat Forecast / Tanpa Forecast</div>
                     <i class="fas fa-chevron-right pi-guide-flow-arrow"></i>
-                    <div class="pi-guide-flow-item"><span class="pi-guide-flow-num" style="background:#16a34a;">4</span> Terkunci &amp; Selesai</div>
+                    <div class="pi-guide-flow-item"><span class="pi-guide-flow-num" style="background:#16a34a;">4</span> Notif Warehouse &rarr; PO Supplier</div>
                 </div>
 
                 <!-- LANGKAH 1 -->

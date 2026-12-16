@@ -73,6 +73,48 @@
 
 
 	<br>
+    <?php if (!empty($linked_indents)): ?>
+        <div class="alert alert-info py-2 px-3 mb-3" style="border-left:4px solid #2563eb; font-size:13px;">
+            <div class="font-weight-bold mb-1">
+                <i class="fas fa-layer-group mr-1"></i> Referensi PO Indent Terhubung (<?= count($linked_indents) ?> PO Indent — sudah masuk dalam rincian Forecast ini):
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered bg-white mb-0" style="font-size:12px;">
+                    <thead class="thead-light">
+                        <tr>
+                            <th>Kode Indent</th>
+                            <th>Customer &amp; PO Cust</th>
+                            <th>Nama Barang</th>
+                            <th class="text-center">Qty</th>
+                            <th class="text-center">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($linked_indents as $li): ?>
+                            <tr>
+                                <td><strong><?= htmlspecialchars($li->kode_indent) ?></strong></td>
+                                <td>
+                                    <?= htmlspecialchars($li->nama_customer) ?>
+                                    <?= !empty($li->no_po_customer) ? '<small class="text-muted"> (' . htmlspecialchars($li->no_po_customer) . ')</small>' : '' ?>
+                                </td>
+                                <td><?= htmlspecialchars($li->nama_barang) ?></td>
+                                <td class="text-center"><span class="badge badge-dark"><?= (int) $li->qty ?></span></td>
+                                <td class="text-center">
+                                    <?php if (!empty($li->kode_po_supplier)): ?>
+                                        <span class="badge badge-primary">PO Supplier: <?= htmlspecialchars($li->kode_po_supplier) ?></span>
+                                    <?php elseif (($li->forecast_status ?? '') === 'disetujui_forecast'): ?>
+                                        <span class="badge badge-success">Sudah Masuk PO Forecast (Siap PO Supplier)</span>
+                                    <?php else: ?>
+                                        <span class="badge badge-info">Proses TTD Forecast</span>
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    <?php endif; ?>
 	<br>
         
        <div class="table-responsive">
@@ -288,6 +330,19 @@
 
     <!-- Tombol di kanan -->
     <div class="d-flex gap-2">
+        <?php if ($forecast->status == 4): ?>
+            <?php if (!empty($forecast->id_po_supplier) && !empty($forecast->kode_po_supplier)): ?>
+                <a href="<?= base_url('purchase_order/show/detail/purchase_order/' . (int) $forecast->id_po_supplier) ?>" class="btn btn-primary">
+                    <i class="fas fa-external-link-alt"></i> Lihat PO Supplier (<?= htmlspecialchars($forecast->kode_po_supplier) ?>)
+                </a>
+                &nbsp;&nbsp;
+            <?php else: ?>
+                <a href="<?= base_url('purchase_order/show/pengajuan/purchase_order?from_forecast=' . (int) $forecast->id) ?>" class="btn btn-success font-weight-bold">
+                    <i class="fas fa-shopping-cart"></i> Ajukan PO Supplier
+                </a>
+                &nbsp;&nbsp;
+            <?php endif; ?>
+        <?php endif; ?>
         <a href="<?= base_url('forecast/print_page/'.$forecast->id) ?>" target="_blank" 
             class="btn btn-warning">
             <i class="fa fa-print"></i> Cetak
@@ -353,16 +408,18 @@ document.addEventListener('DOMContentLoaded', function() {
             var row = $(this).closest('tr');
             var id_forecast = $('#id').val();
             var id_barang = row.find('.id_barang').val();
+            var nama_barang = row.find('.nama_barang').text().trim();
 
             Swal.fire({
                 title: 'Yakin hapus item ini?',
                 text: "Data akan ditandai status=0",
+                type: 'warning',
                 icon: 'warning',
                 showCancelButton: true,
                 confirmButtonText: 'Ya, hapus',
                 cancelButtonText: 'Batal'
             }).then((result) => {
-                if (result.isConfirmed) {
+                if (result.isConfirmed || result.value) {
                     // Hapus di tampilan
                     row.remove();
 
@@ -371,7 +428,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         method: 'POST',
                         url: "<?= base_url('forecast/hapus_detail') ?>",
                         dataType: 'JSON',
-                        data: {id_forecast: id_forecast, id_barang: id_barang},
+                        data: {id_forecast: id_forecast, id_barang: id_barang, nama_barang: nama_barang, csrf_token: token},
                         success: function(res) {
                             if(res.status === 'success'){
                                 Swal.fire('Berhasil', res.message, 'success');
@@ -411,6 +468,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (row.find('.id_barang').length > 0) {
                     details.push({
                         id_barang: row.find('.id_barang').val(),
+                        nama_barang: row.find('.nama_barang').text().trim(),
                         permintaan: row.find('.permintaan').val(),
                         keterangan: row.find('.keterangan').val()
                     });
@@ -425,12 +483,13 @@ document.addEventListener('DOMContentLoaded', function() {
             Swal.fire({
                 title: 'Update Draft Pengajuan Forecast?',
                 text: "Data forecast akan diperbarui",
+                type: 'question',
                 icon: 'question',
                 showCancelButton: true,
                 confirmButtonText: 'Ya, Update',
                 cancelButtonText: 'Batal'
             }).then(function(result) {
-                if (result.isConfirmed) {
+                if (result.isConfirmed || result.value) {
                     $.ajax({
                         method: 'POST',
                         url: "<?= base_url('forecast/update_detail') ?>",
@@ -438,6 +497,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         data: {
                             id_forecast: id_forecast,
                             link_lampiran: $('#link_lampiran').length ? $('#link_lampiran').val().trim() : '',
+                            csrf_token: token,
                             details: details
                         },
                         success: function (res) {

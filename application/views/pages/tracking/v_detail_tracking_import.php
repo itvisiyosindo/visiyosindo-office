@@ -84,6 +84,11 @@ $statusMeta = [
         <a href="<?= base_url('tracking/tracking_import') ?>" class="btn btn-secondary btn-sm">
             <i class="fas fa-arrow-left mr-1"></i> Kembali ke Daftar
         </a>
+        <?php if (!empty($import_row->id_po_supplier)): ?>
+            <a href="<?= base_url('purchase_order/show/detail/purchase_order/' . (int)$import_row->id_po_supplier) ?>" target="_blank" class="btn btn-outline-info btn-sm ml-1 font-weight-bold">
+                <i class="fas fa-file-invoice mr-1"></i> Buka Detail PO Supplier
+            </a>
+        <?php endif; ?>
         <button type="button" class="btn btn-outline-primary btn-sm ml-1" data-toggle="modal" data-target="#modalEditHeader">
             <i class="fas fa-edit mr-1"></i> Edit Info Utama
         </button>

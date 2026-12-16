@@ -188,11 +188,30 @@
 <div class="po-form-wrap">
     <?= form_open('#', array('id' => 'a-gc-form', 'autocomplete' => 'off')); ?>
     <input type="hidden" id="po_indent_ids" value="<?= !empty($prefill_indent_ids) ? htmlspecialchars(implode(',', $prefill_indent_ids)) : '' ?>">
+    <input type="hidden" id="po_forecast_id" value="<?= !empty($prefill_forecast) ? (int) $prefill_forecast->id : '' ?>">
 
-    <?php if (!empty($prefill_indent_items)): ?>
+    <?php if (!empty($prefill_forecast)): ?>
+    <div class="alert alert-primary py-2 px-3 mb-3" style="border-left:4px solid #1d4ed8; font-size:13px;">
+        <i class="fas fa-chart-line mr-1"></i>
+        <strong>Pengajuan PO Supplier dari PO Forecast Disetujui:</strong>
+        <a href="<?= base_url('forecast/show/detail_data/' . (int) $prefill_forecast->id_kategori . '/' . (int) $prefill_forecast->id) ?>" target="_blank" class="font-weight-bold text-primary">
+            <?= htmlspecialchars($prefill_forecast->kode) ?>
+        </a>
+        (Kategori: <?= htmlspecialchars($prefill_forecast->nama_kategori ?: '-') ?>, <?= count($prefill_indent_items) ?> item).
+        <?php if (!empty($prefill_indent_ids)): ?>
+            Sekaligus mengunci <strong><?= count($prefill_indent_ids) ?> PO Indent</strong> terhubung agar tidak double.
+        <?php endif; ?>
+    </div>
+    <?php elseif (!empty($prefill_indent_items)): ?>
     <div class="alert alert-info py-2 px-3 mb-3" style="border-left:4px solid #2563eb; font-size:13px;">
         <i class="fas fa-layer-group mr-1"></i>
-        <strong>Konsolidasi dari PO Indent:</strong> Form ini otomatis diisi dari <strong><?= count($prefill_indent_ids) ?> PO Indent</strong> (dirangkum menjadi <?= count($prefill_indent_items) ?> item barang). Setelah diajukan, PO Indent terkait otomatis terkunci agar tidak diajukan ulang.
+        <strong>Konsolidasi dari PO Indent (Tanpa Forecast):</strong> Form ini otomatis diisi dari <strong><?= count($prefill_indent_ids) ?> PO Indent</strong> (dirangkum menjadi <?= count($prefill_indent_items) ?> item barang). Setelah diajukan, PO Indent terkait otomatis terkunci agar tidak diajukan ulang.
+    </div>
+    <?php endif; ?>
+    <?php if (!empty($skipped_unconfirmed_indent_count)): ?>
+    <div class="alert alert-warning py-2 px-3 mb-3" style="border-left:4px solid #d97706; font-size:13px;">
+        <i class="fas fa-exclamation-triangle mr-1"></i>
+        <strong><?= (int) $skipped_unconfirmed_indent_count ?> PO Indent</strong> dilewati karena belum dikonfirmasi oleh PIC PO Forecast (masih menunggu konfirmasi / proses TTD Forecast).
     </div>
     <?php endif; ?>
 
@@ -514,10 +533,13 @@ function addPoItemRow(prefill) {
         }
         if (prefill.kode_barang) $('#kodebarang_' + idx).val(prefill.kode_barang);
         if (prefill.supplier) $('#supplier_' + idx).val(prefill.supplier);
+        if (prefill.stok_gudang !== undefined) $('#gudang_' + idx).val(prefill.stok_gudang);
         if (prefill.kebutuhan !== undefined) $('#kebutuhan_' + idx).val(prefill.kebutuhan);
         if (prefill.rencana !== undefined) $('#rencana_' + idx).val(prefill.rencana);
         if (prefill.detail) $('#detail_' + idx).val(prefill.detail);
-        if (Array.isArray(prefill.indent_ids) && prefill.indent_ids.length > 0) {
+        if (prefill.from_forecast) {
+            $('#po-card-' + idx).find('.po-item-badge').append('<span class="badge badge-primary ml-1" style="font-size:11px;">PO Forecast</span>');
+        } else if (Array.isArray(prefill.indent_ids) && prefill.indent_ids.length > 0) {
             $('#po-card-' + idx).attr('data-indent-ids', prefill.indent_ids.join(','));
             $('#po-card-' + idx).find('.po-item-badge').append('<span class="badge badge-warning text-dark ml-1" style="font-size:11px;">PO Pending</span>');
         }
@@ -543,7 +565,12 @@ function collectActiveIndentIds() {
 }
 
 function syncHiddenIndentIds() {
-    $('#po_indent_ids').val(collectActiveIndentIds().join(','));
+    var active = collectActiveIndentIds();
+    var hasForecast = ($('#po_forecast_id').val() || '').trim() !== '';
+    if (hasForecast && active.length === 0) {
+        return;
+    }
+    $('#po_indent_ids').val(active.join(','));
 }
 
 function removePoItemRow(idx) {
@@ -841,6 +868,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     rencana: ren,
                     supplier: sup,
                     detail: det,
+                    id_forecast: $('#po_forecast_id').val() || '',
                     indent_ids: $('#po_indent_ids').val() || '',
                     csrf_token: token
                 },

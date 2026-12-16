@@ -587,6 +587,17 @@ class Cron_absensi extends CI_Controller
             }
         }
 
+        $excludedNamePatterns = $this->config->item('fonnte_absensi_excluded_names');
+        $normalizedExcludedPatterns = [];
+        if (is_array($excludedNamePatterns)) {
+            foreach ($excludedNamePatterns as $pat) {
+                $patNorm = strtolower(trim(preg_replace('/\s+/', ' ', (string)$pat)));
+                if ($patNorm !== '') {
+                    $normalizedExcludedPatterns[] = $patNorm;
+                }
+            }
+        }
+
         $excludedPulang = $this->config->item('fonnte_absensi_excluded_pulang');
         $excludedLookup = [];
         if (is_array($excludedPulang)) {
@@ -607,6 +618,17 @@ class Cron_absensi extends CI_Controller
                 continue;
             }
             $nama = trim((string)$karyawan->nama);
+            $namaNorm = strtolower(preg_replace('/\s+/', ' ', $nama));
+            $isExcludedByName = false;
+            foreach ($normalizedExcludedPatterns as $pat) {
+                if (strpos($namaNorm, $pat) !== false) {
+                    $isExcludedByName = true;
+                    break;
+                }
+            }
+            if ($isExcludedByName) {
+                continue;
+            }
             $namaKey = 'name_' . strtolower($nama);
 
             $userStatus = $statusMap[$uid] ?? [

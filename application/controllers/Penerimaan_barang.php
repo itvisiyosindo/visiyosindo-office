@@ -286,6 +286,16 @@ class Penerimaan_barang extends CI_Controller
                 log_message('error', 'Inventory_valuation syncPenerimaanBarang hook failed: ' . $e->getMessage());
             }
 
+            // Auto-sync penerimaan barang ke Tracking PO Supplier (Domestik & Import)
+            if (!empty($data['no_po']) && trim((string)$data['no_po']) !== '-') {
+                try {
+                    $this->load->model('md_tracking');
+                    $this->md_tracking->syncPenerimaanBarangToPoTracking($data['no_po']);
+                } catch (\Throwable $e) {
+                    log_message('error', 'Tracking PO sync from Penerimaan_barang add failed: ' . $e->getMessage());
+                }
+            }
+
             //add log
             $aksi = 'Tambah Penerimaan Barang';
             $ket = 'Menambahkan data Penerimaan Barang - No Terima : ' . $data['no_terima'];
@@ -588,6 +598,16 @@ class Penerimaan_barang extends CI_Controller
         $this->md_penerimaan_barang->destroyNewTempDetailBarang($id);
         if ($this->db->trans_status() === TRUE) {
             $this->db->trans_commit();
+
+            // Auto-sync penerimaan barang ke Tracking PO Supplier (Domestik & Import)
+            if (!empty($data['no_po']) && trim((string)$data['no_po']) !== '-') {
+                try {
+                    $this->load->model('md_tracking');
+                    $this->md_tracking->syncPenerimaanBarangToPoTracking($data['no_po']);
+                } catch (\Throwable $e) {
+                    log_message('error', 'Tracking PO sync from Penerimaan_barang update failed: ' . $e->getMessage());
+                }
+            }
 
             //add log
             $aksi = 'Edit Penerimaan Barang';

@@ -194,7 +194,16 @@ foreach ($import_list as $r) {
                                 <a href="<?= base_url('tracking/detail_import/' . $id_enc) ?>" class="font-weight-bold text-primary">
                                     <?= htmlspecialchars($row->kode_import) ?>
                                 </a>
-                                <div class="font-weight-bold text-dark mt-1">PO: <?= htmlspecialchars($row->no_po_manufacture) ?></div>
+                                <div class="font-weight-bold text-dark mt-1">
+                                    PO:
+                                    <?php if (!empty($row->id_po_supplier)): ?>
+                                        <a href="<?= base_url('purchase_order/show/detail/purchase_order/' . (int)$row->id_po_supplier) ?>" class="text-dark" style="text-decoration:underline;" title="Buka Detail PO Supplier di Office">
+                                            <?= htmlspecialchars($row->no_po_manufacture) ?> <i class="fas fa-external-link-alt text-primary" style="font-size:0.68rem;"></i>
+                                        </a>
+                                    <?php else: ?>
+                                        <?= htmlspecialchars($row->no_po_manufacture) ?>
+                                    <?php endif; ?>
+                                </div>
                                 <div class="text-muted small">
                                     <i class="fas fa-industry mr-1"></i><?= htmlspecialchars($row->nama_manufacture) ?>
                                     <?php if (!empty($row->negara_asal)): ?>

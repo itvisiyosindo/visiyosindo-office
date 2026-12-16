@@ -1854,7 +1854,7 @@ function waForecastGroup($data)
 	$dataWa['penerima']	= $data['noPenerima'];
 	$dataWa['pesan']	=   '*Notifikasi Persetujuan ' . $data['namaSurat'] . '*' .
 		'%0A%0ADear Warehouse Team' .
-		',%0A%0A' . $data['namaSurat'] . ' yang anda diajukan oleh' . $data['namaPengaju'] .
+		',%0A%0A' . $data['namaSurat'] . ' yang diajukan oleh ' . $data['namaPengaju'] .
 		':%0A_Kode    : ' . $data['kodePO'] . '_' .
 		'%0A_Perihal    : ' . $data['suplier'] . '_' .
 		'%0A%0ATelah disetujui oleh:' .
@@ -1862,9 +1862,37 @@ function waForecastGroup($data)
 		$data['ttd_sebelum2'] .
 		$data['ttd_sebelum3'] .
 		$data['ttd_sebelum4'] .
-		'%0A%0ASegera periksa detail Permintaan Forecast di https://office.visiyosindo.id/forecast/show/list' .
+		'%0A%0APO Forecast sudah masuk daftar siap Pengajuan PO Supplier. Silakan ajukan PO Supplier di:' .
+		'%0Ahttps://office.visiyosindo.id/purchase_order/show/permintaan/purchase_order' .
 		'%0A%0ATerima Kasih';
 	sendWaGroup($dataWa);
+	return TRUE;
+}
+
+/**
+ * Notifikasi WhatsApp Group Gudang saat PIC PO Forecast mengonfirmasi PO Indent "Tidak Ada Forecast"
+ */
+function waPoIndentTanpaForecastGroup($data)
+{
+	$penerima = !empty($data['noPenerima']) ? $data['noPenerima'] : 'Gudang PT. VYM';
+	$picNama  = !empty($data['picNama']) ? $data['picNama'] : 'PIC PO Forecast';
+	$catatan  = trim((string) ($data['catatan'] ?? ''));
+	$ringkas  = trim((string) ($data['ringkasan'] ?? '-'));
+
+	$pesan = "*Notifikasi Status PO Indent — TIDAK ADA FORECAST*\n\n" .
+		"Dear Warehouse Team,\n\n" .
+		"PO Indent berikut telah dikonfirmasi *TIDAK ADA KEBUTUHAN FORECAST* oleh *{$picNama}*:\n\n" .
+		$ringkas . "\n" .
+		($catatan !== '' ? "\nCatatan PIC Forecast: {$catatan}\n" : "") .
+		"\nItem tersebut sudah masuk daftar siap pengajuan PO Supplier. Silakan ajukan PO Supplier secara langsung di:\n" .
+		"https://office.visiyosindo.id/purchase_order/show/permintaan/purchase_order\n\n" .
+		"Terima Kasih.";
+
+	sendWaGroup([
+		'devId'    => hostWa('2'),
+		'penerima' => $penerima,
+		'pesan'    => $pesan,
+	]);
 	return TRUE;
 }
 
@@ -5095,10 +5123,97 @@ if (!function_exists('mirrorWaToOfficeInbox')) {
 	}
 }
 
+if (!function_exists('isWaExcludedEmployee')) {
+	function isWaExcludedEmployee($text = '', $userId = null)
+	{
+		if ($userId !== null && (int)$userId === 724) {
+			return true;
+		}
+		if ($text === null || $text === '') {
+			return false;
+		}
+		$decoded = urldecode((string)$text);
+		$norm = strtolower(preg_replace('/\s+/', ' ', $decoded));
+		foreach (['amitisari', 'amiti sari', 'muammar', 'muamar'] as $pattern) {
+			if (strpos($norm, $pattern) !== false) {
+				return true;
+			}
+		}
+		return false;
+	}
+}
+
+if (!function_exists('isWaExcludedPayload')) {
+	function isWaExcludedPayload($dataSend, $isGroup = false)
+	{
+		if (!is_array($dataSend)) {
+			return false;
+		}
+
+		foreach (['idPenerima', 'idPenerima1', 'idPenerima2', 'pengguna_id'] as $idKey) {
+			if (!empty($dataSend[$idKey]) && isWaExcludedEmployee('', $dataSend[$idKey])) {
+				return true;
+			}
+		}
+
+		foreach (['pesan', 'namaPenerima', 'namaPengaju', 'namaKaryawan'] as $textKey) {
+			if (!empty($dataSend[$textKey]) && isWaExcludedEmployee($dataSend[$textKey])) {
+				return true;
+			}
+		}
+
+		if (!$isGroup && !empty($dataSend['penerima']) && function_exists('get_instance')) {
+			$rawTarget = trim((string)$dataSend['penerima']);
+			$cleanPhone = preg_replace('/[^0-9]/', '', $rawTarget);
+			if ($cleanPhone !== '' && strlen($cleanPhone) >= 9 && strpos($rawTarget, '@g.us') === false) {
+				$localPhone = (substr($cleanPhone, 0, 2) === '62') ? '0' . substr($cleanPhone, 2) : $cleanPhone;
+				static $phoneExcludedCache = [];
+				if (array_key_exists($cleanPhone, $phoneExcludedCache)) {
+					return $phoneExcludedCache[$cleanPhone];
+				}
+				try {
+					$ci = &get_instance();
+					if (isset($ci->db)) {
+						$row = $ci->db->select('pengguna_id')
+							->from('pengguna')
+							->group_start()
+								->where('pengguna_id', 724)
+								->or_like('nama', 'amitisari', 'both')
+								->or_like('nama', 'amiti sari', 'both')
+								->or_like('nama', 'muammar', 'both')
+								->or_like('nama', 'muamar', 'both')
+							->group_end()
+							->group_start()
+								->where('no_hp', $localPhone)
+								->or_where('no_hp', $cleanPhone)
+								->or_where('nohp', $localPhone)
+								->or_where('nohp', $cleanPhone)
+							->group_end()
+							->limit(1)
+							->get()
+							->row();
+						$phoneExcludedCache[$cleanPhone] = !empty($row);
+						return $phoneExcludedCache[$cleanPhone];
+					}
+				} catch (\Throwable $e) {
+					// Abaikan error DB agar pengiriman WA lain tidak terganggu
+				}
+			}
+		}
+
+		return false;
+	}
+}
+
 function sendWa($dataSend)
 {
 	// Cerminkan notifikasi personal ke Inbox Office sebelum rewrite nomor & batas sesi WA 24 jam
 	mirrorWaToOfficeInbox($dataSend);
+
+	// Kecualikan karyawan Amitisari & Muammar dari seluruh notifikasi WA
+	if (isWaExcludedPayload($dataSend, false)) {
+		return true;
+	}
 
 	// 0. Alihkan seluruh notifikasi untuk Mulya / Mulia / Staff Accounting ke nomor: 62895629410710 (+62 895-6294-10710)
 	// Untuk karyawan lainnya, notifikasi selalu dikirim ke nomor HP pribadi mereka
@@ -5754,6 +5869,11 @@ function sendWaWhacenter($dataSend)
  */
 function sendWaGroup($dataSend)
 {
+	// Kecualikan karyawan Amitisari & Muammar dari seluruh notifikasi WA
+	if (isWaExcludedPayload($dataSend, true)) {
+		return true;
+	}
+
 	if (isset($dataSend['pesan'])) {
 		$dataSend['pesan'] = preg_replace(
 			'#https?://(?:127\.0\.0\.1|localhost)(?::\d+)?/#i',

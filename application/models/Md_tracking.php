@@ -2158,11 +2158,22 @@ class Md_tracking extends CI_Model
                 }
             }
 
-            if (!empty($defaults['status']) && $exists->status === 'belum' && $defaults['status'] !== 'belum') {
+            $canPromoteStatus = (
+                !empty($defaults['status'])
+                && $defaults['status'] !== 'belum'
+                && (
+                    $exists->status === 'belum'
+                    || ($exists->status === 'proses' && $defaults['status'] === 'selesai')
+                )
+            );
+            if ($canPromoteStatus) {
                 $upd['status'] = $defaults['status'];
                 if ($defaults['status'] === 'selesai' && empty($exists->completed_at) && !empty($defaults['completed_at'])) {
                     $upd['completed_at'] = $defaults['completed_at'];
                 }
+            }
+            if (empty($exists->catatan) && !empty($defaults['catatan'])) {
+                $upd['catatan'] = $defaults['catatan'];
             }
 
             if (!empty($upd)) {
@@ -2173,12 +2184,119 @@ class Md_tracking extends CI_Model
     }
 
     /**
+     * Heuristik bersama untuk mendeteksi supplier domestik pada PO lama yang jenis_po-nya kosong.
+     * Dipakai oleh sinkronisasi Import & Domestik agar tidak ada PO yang jatuh di celah keduanya.
+     */
+    public static function isDomesticSupplierHeuristic($supplierName, $noPoRaw = '')
+    {
+        $supplierName = trim((string)$supplierName);
+        $noPoRaw      = trim((string)$noPoRaw);
+        $supLower     = strtolower($supplierName . ' ' . $noPoRaw);
+
+        $localKeywords = ['uang kas', 'shopee', 'tokopedia', 'nuklindolab', 'sumpah gajah mada', 'uno medical', 'alisha jaya', 'inti cakra'];
+        foreach ($localKeywords as $kw) {
+            if (strpos($supLower, $kw) !== false) {
+                return true;
+            }
+        }
+        return (bool)preg_match('/^(pt\.?\s|cv\.?\s|ud\.?\s|lain-lain|fujifilm indonesia)/i', $supplierName);
+    }
+
+    /**
+     * Ekstrak nomor urut PO di awal string (mis. "073/PO/..." -> "73", "PO-105" -> "105", "070" -> "70").
+     * Mengabaikan angka tahun (2020-2099) agar tidak salah cocok.
+     */
+    public static function extractLeadingPoSeq($poStr)
+    {
+        $s = trim(strip_tags((string)$poStr));
+        if ($s === '' || $s === '-') {
+            return '';
+        }
+        if (preg_match('/^(?:PO[-.\s\/]*)?(0*\d{2,5})(?:[\/\s\-]|$)/i', $s, $m)) {
+            $num = ltrim($m[1], '0');
+            if ($num === '') {
+                return '';
+            }
+            $intVal = (int)$num;
+            if ($intVal >= 2020 && $intVal <= 2099) {
+                return '';
+            }
+            return $num;
+        }
+        return '';
+    }
+
+    /**
+     * Cocokkan satu PO Supplier dengan daftar Penerimaan Barang berdasarkan no_po / kode_po dan jendela waktu.
+     */
+    public static function matchPenerimaanBarangForPo($po, $penerimaanList, $poDateOnly)
+    {
+        if (empty($penerimaanList)) {
+            return null;
+        }
+        $noPoClean   = trim(strip_tags((string)($po->no_po ?? '')));
+        $kodePoClean = trim(strip_tags((string)($po->kode_po ?? '')));
+        $exactTargets = [];
+        if ($noPoClean !== '' && $noPoClean !== '-') {
+            $exactTargets[] = $noPoClean;
+        }
+        if ($kodePoClean !== '' && $kodePoClean !== '-' && strcasecmp($kodePoClean, $noPoClean) !== 0) {
+            $exactTargets[] = $kodePoClean;
+        }
+        $poSeq = self::extractLeadingPoSeq($noPoClean);
+        $poTs  = !empty($poDateOnly) ? strtotime($poDateOnly) : false;
+
+        foreach ($penerimaanList as $pb) {
+            $pbPo = trim(strip_tags((string)($pb->no_po ?? '')));
+            if ($pbPo === '' || $pbPo === '-') {
+                continue;
+            }
+            $pbDate = !empty($pb->tgl_masuk) && strpos((string)$pb->tgl_masuk, '0000-00-00') === false
+                ? $pb->tgl_masuk
+                : (!empty($pb->data_created) ? date('Y-m-d', strtotime($pb->data_created)) : '');
+            $pbTs = $pbDate !== '' ? strtotime($pbDate) : false;
+            if ($poTs && $pbTs) {
+                if ($pbTs < ($poTs - 86400 * 7) || $pbTs > ($poTs + 86400 * 210)) {
+                    continue;
+                }
+            }
+            foreach ($exactTargets as $tgt) {
+                if (strcasecmp($pbPo, $tgt) === 0) {
+                    return $pb;
+                }
+            }
+            if ($poSeq !== '') {
+                $pbSeq = self::extractLeadingPoSeq($pbPo);
+                if ($pbSeq !== '' && $pbSeq === $poSeq) {
+                    return $pb;
+                }
+            }
+        }
+        return null;
+    }
+
+    public static function normalizeTrackingGudangName($rawGudang, $fallback = 'Gudang Pusat')
+    {
+        $nmGdg = strtolower(trim((string)$rawGudang));
+        if ($nmGdg === '') {
+            return $fallback;
+        }
+        if (strpos($nmGdg, 'jakarta') !== false) {
+            return 'Gudang Jakarta';
+        }
+        if (strpos($nmGdg, 'yogya') !== false || strpos($nmGdg, 'jogja') !== false) {
+            return 'Gudang Jogja';
+        }
+        return 'Gudang Pusat';
+    }
+
+    /**
      * Sinkronisasi Otomatis Tracking Import (tanpa interpolasi fiktif):
      * - Tahap 1: purchase_order (Pengajuan PO Supplier) -> otomatis link ke detail PO Office
      * - Tahap 5: approval_forwarder (Perbandingan Forwarder) -> otomatis link ke detail Approval Forwarder Office
-     * - Tahap 12: penerimaan_barang (Penerimaan Barang Gudang) -> otomatis tandai diterima di Warehouse
+     * - Tahap 12: penerimaan_barang / status PO 8-9 -> otomatis tandai diterima di Warehouse
      */
-    public function syncAutomaticImportFromExistingData()
+    public function syncAutomaticImportFromExistingData($onlyPoId = null, $forceSyncNoPo = false)
     {
         if (!$this->db->table_exists('purchase_order') || !$this->db->table_exists('tracking_import')) {
             return;
@@ -2200,6 +2318,10 @@ class Md_tracking extends CI_Model
         }
         $poJenisSelect = $hasPoJenisCol ? "po.jenis_po," : "NULL as jenis_po,";
 
+        $poIdWhere = ((int)$onlyPoId > 0)
+            ? (" AND po.id = " . (int)$onlyPoId)
+            : ($hasPoJenisCol ? " AND (po.jenis_po = 'PO Supplier Impor' OR po.id >= 200)" : " AND po.id >= 200");
+
         $sqlPo = "SELECT 
                     po.id as id_po,
                     po.kode_po,
@@ -2210,6 +2332,7 @@ class Md_tracking extends CI_Model
                     po.status,
                     po.ket_adm,
                     po.lampiran_adm,
+                    po.lampiran_finance,
                     po.id_pengaju,
                     {$poGudangSelect}
                     {$poJenisSelect}
@@ -2217,7 +2340,7 @@ class Md_tracking extends CI_Model
                     (SELECT GROUP_CONCAT(CONCAT(pod.nama_barang, ' (', COALESCE(NULLIF(pod.rencana_po,''), NULLIF(pod.kebutuhan_po,''), '1'), ')') SEPARATOR ', ') FROM purchase_order_detail pod WHERE pod.id_po = po.id) as items_summary
                   FROM purchase_order po
                   WHERE po.status IN (4, 7, 8, 9)
-                    AND po.id >= 200
+                    {$poIdWhere}
                   ORDER BY po.id ASC";
         $poList = $this->db->query($sqlPo)->result();
         if (empty($poList)) {
@@ -2226,9 +2349,12 @@ class Md_tracking extends CI_Model
 
         $existingRows = $this->db->get('tracking_import')->result();
         $byPoId = [];
+        $byNoPo = [];
         foreach ($existingRows as $er) {
             if (!empty($er->id_po_supplier)) {
                 $byPoId[(int)$er->id_po_supplier] = $er;
+            } elseif ((int)$er->stat === 1 && !empty($er->no_po_manufacture)) {
+                $byNoPo[strtolower(trim((string)$er->no_po_manufacture))] = $er;
             }
         }
 
@@ -2247,25 +2373,28 @@ class Md_tracking extends CI_Model
             $sqlPb = "SELECT pb.id_penerimaan_barang, pb.no_terima, pb.no_po, pb.tgl_masuk, pb.data_created, g.nama_gudang
                       FROM penerimaan_barang pb
                       LEFT JOIN gudang g ON pb.id_gudang = g.id_gudang
-                      WHERE pb.no_po IS NOT NULL AND pb.no_po != '' AND pb.no_po != '-'
+                      WHERE pb.status = 1 AND pb.no_po IS NOT NULL AND pb.no_po != '' AND pb.no_po != '-'
                       ORDER BY pb.id_penerimaan_barang DESC
                       LIMIT 300";
             $penerimaanList = $this->db->query($sqlPb)->result();
         }
 
-        $localSkipKeywords = ['uang kas', 'shopee', 'tokopedia', 'nuklindolab', 'sumpah gajah mada', 'uno medical', 'alisha jaya', 'inti cakra'];
-
         foreach ($poList as $po) {
             $supplierName = trim((string)($po->supplier ?: ''));
-            $noPoRaw      = trim(strip_tags((string)($po->no_po ?: $po->kode_po)));
+            $noPoFilled   = trim(strip_tags((string)($po->no_po ?? '')));
+            $kodePoClean  = trim(strip_tags((string)($po->kode_po ?? '')));
+            $noPoRaw      = $noPoFilled !== '' ? $noPoFilled : $kodePoClean;
             if ($supplierName === '' && empty($po->items_summary)) {
                 continue;
             }
 
-            $matchedAf = null;
+            $matchedAf  = null;
+            $noPoSeq    = self::extractLeadingPoSeq($noPoFilled ?: $noPoRaw);
             $noPoDigits = '';
             if (preg_match('/\b(0\d{2})\b/', $noPoRaw, $mNum)) {
                 $noPoDigits = $mNum[1];
+            } elseif ($noPoSeq !== '') {
+                $noPoDigits = $noPoSeq;
             }
 
             foreach ($appForwarders as $af) {
@@ -2288,15 +2417,7 @@ class Md_tracking extends CI_Model
                 continue;
             }
 
-            $supLower = strtolower($supplierName . ' ' . $noPoRaw);
-            $isLocal = false;
-            foreach ($localSkipKeywords as $kw) {
-                if (strpos($supLower, $kw) !== false) {
-                    $isLocal = true;
-                    break;
-                }
-            }
-            if ($jenisPoVal !== 'PO Supplier Impor' && ($isLocal || preg_match('/^(pt\.?\s|cv\.?\s|lain-lain|fujifilm indonesia)/i', $supplierName)) && !$matchedAf) {
+            if ($jenisPoVal !== 'PO Supplier Impor' && self::isDomesticSupplierHeuristic($supplierName, $noPoRaw) && !$matchedAf) {
                 continue;
             }
 
@@ -2306,24 +2427,8 @@ class Md_tracking extends CI_Model
                     ? $po->created_at
                     : (!empty($po->tgl_pengajuan) ? date('Y-m-d H:i:s', strtotime($po->tgl_pengajuan)) : date('Y-m-d H:i:s')));
 
-            $matchedPb = null;
             $poDateOnly = date('Y-m-d', strtotime($waktu1));
-            foreach ($penerimaanList as $pb) {
-                $pbPo = trim((string)$pb->no_po);
-                if ($pbPo === '') continue;
-                $pbDate = !empty($pb->tgl_masuk) ? $pb->tgl_masuk : (!empty($pb->data_created) ? date('Y-m-d', strtotime($pb->data_created)) : '');
-                if ($pbDate !== '' && strtotime($pbDate) < (strtotime($poDateOnly) - 86400 * 7)) {
-                    continue;
-                }
-                if (strcasecmp($pbPo, $noPoRaw) === 0) {
-                    $matchedPb = $pb;
-                    break;
-                }
-                if ($noPoDigits !== '' && preg_match('/\b' . preg_quote($noPoDigits, '/') . '\b/', $pbPo)) {
-                    $matchedPb = $pb;
-                    break;
-                }
-            }
+            $matchedPb  = self::matchPenerimaanBarangForPo($po, $penerimaanList, $poDateOnly);
 
             $moda   = 'Sea Freight (Kapal)';
             $idFw   = null;
@@ -2343,29 +2448,52 @@ class Md_tracking extends CI_Model
                 }
             }
 
-            $waktuTerimaWh = null;
-            $gudangTujuan  = !empty($po->nama_gudang_tujuan) ? trim((string)$po->nama_gudang_tujuan) : 'Gudang Pusat';
-            $ketPenerimaan = null;
+            $waktuTerimaWh   = null;
+            $gudangTujuan    = !empty($po->nama_gudang_tujuan) ? trim((string)$po->nama_gudang_tujuan) : 'Gudang Pusat';
+            $ketPenerimaan   = null;
+            $whStageStatus   = null;
+            $lampiranAdmLink = !empty($po->lampiran_adm) ? trim(strip_tags((string)$po->lampiran_adm)) : '';
+            $ketAdmClean     = !empty($po->ket_adm) ? trim(strip_tags((string)$po->ket_adm)) : '';
 
             if ($matchedPb) {
                 $waktuTerimaWh = !empty($matchedPb->data_created) && strpos($matchedPb->data_created, '0000-00-00') === false
                     ? $matchedPb->data_created
                     : (!empty($matchedPb->tgl_masuk) ? $matchedPb->tgl_masuk . ' 15:00:00' : null);
-                $nmGdg = strtolower((string)$matchedPb->nama_gudang);
-                if (strpos($nmGdg, 'jakarta') !== false) {
-                    $gudangTujuan = 'Gudang Jakarta';
-                } elseif (strpos($nmGdg, 'yogya') !== false || strpos($nmGdg, 'jogja') !== false) {
-                    $gudangTujuan = 'Gudang Jogja';
-                } else {
-                    $gudangTujuan = 'Gudang Pusat';
-                }
+                $gudangTujuan  = self::normalizeTrackingGudangName($matchedPb->nama_gudang, $gudangTujuan);
                 $ketPenerimaan = 'Diterima otomatis dari Penerimaan Barang No: ' . $matchedPb->no_terima . ' (' . $matchedPb->nama_gudang . ')';
+                $whStageStatus = 'selesai';
+            } elseif ((int)$po->status === 8) {
+                $waktuTerimaWh = date('Y-m-d H:i:s');
+                $ketPenerimaan = 'Barang Diterima Seluruh di PO Supplier' . ($ketAdmClean !== '' ? ': ' . $ketAdmClean : '');
+                $whStageStatus = 'selesai';
+            } elseif ((int)$po->status === 9) {
+                $ketPenerimaan = 'Barang Diterima Sebagian di PO Supplier' . ($ketAdmClean !== '' ? ': ' . $ketAdmClean : '');
+                $whStageStatus = 'proses';
             }
 
             $poOfficeUrl = base_url('purchase_order/show/detail/purchase_order/' . $po->id_po);
             $afOfficeUrl = $matchedAf ? base_url('forwarder/show/detail/' . $matchedAf->id) : null;
 
-            if (!isset($byPoId[(int)$po->id_po])) {
+            // Tautkan baris manual yang punya no_po sama agar tidak duplikat
+            $ex = $byPoId[(int)$po->id_po] ?? null;
+            if (!$ex) {
+                foreach (array_filter([$noPoFilled, $kodePoClean]) as $candKey) {
+                    $lk = strtolower($candKey);
+                    if (isset($byNoPo[$lk])) {
+                        $ex = $byNoPo[$lk];
+                        $this->db->where('id_import', $ex->id_import)->update('tracking_import', [
+                            'id_po_supplier' => (int)$po->id_po,
+                            'updated_at'     => date('Y-m-d H:i:s')
+                        ]);
+                        $ex->id_po_supplier = (int)$po->id_po;
+                        $byPoId[(int)$po->id_po] = $ex;
+                        unset($byNoPo[$lk]);
+                        break;
+                    }
+                }
+            }
+
+            if (!$ex) {
                 $kodeImport = $this->generateKodeImport();
                 $ins = [
                     'kode_import'              => $kodeImport,
@@ -2381,11 +2509,11 @@ class Md_tracking extends CI_Model
                     'pelabuhan_asal'           => $pol,
                     'pelabuhan_tujuan'         => $pod,
                     'nama_gudang_tujuan'       => $gudangTujuan,
-                    'bukti_terima_gudang'      => !empty($po->lampiran_adm) ? strip_tags($po->lampiran_adm) : null,
+                    'bukti_terima_gudang'      => $lampiranAdmLink !== '' ? $lampiranAdmLink : null,
                     'waktu_1_po_manufacture'   => $waktu1,
                     'waktu_9_sampai_gudang'    => $waktuTerimaWh,
-                    'current_stage'            => $waktuTerimaWh ? 12 : ($matchedAf ? 5 : 1),
-                    'keterangan'               => $ketPenerimaan ?: (!empty($po->ket_adm) ? strip_tags($po->ket_adm) : ('Tersinkronisasi dari PO Supplier ' . $po->kode_po)),
+                    'current_stage'            => $whStageStatus ? 12 : ($matchedAf ? 5 : 1),
+                    'keterangan'               => $ketPenerimaan ?: ($ketAdmClean !== '' ? $ketAdmClean : ('Tersinkronisasi dari PO Supplier ' . $po->kode_po)),
                     'created_by'               => $po->id_pengaju ?: 1,
                     'created_at'               => $waktu1,
                     'updated_at'               => date('Y-m-d H:i:s'),
@@ -2426,25 +2554,24 @@ class Md_tracking extends CI_Model
                         ]);
                     }
 
-                    // Tahap 12: Penerimaan Warehouse jika sudah masuk penerimaan_barang
-                    if ($waktuTerimaWh) {
+                    // Tahap 12: Penerimaan Warehouse jika sudah masuk penerimaan_barang atau status PO 8/9
+                    if ($whStageStatus) {
                         $this->ensureImportStepRow($newId, 12, [
-                            'status'       => 'selesai',
+                            'status'       => $whStageStatus,
                             'data'         => [
-                                'status_penjemputan' => 'Diterima di Warehouse',
+                                'status_penjemputan' => $whStageStatus === 'selesai' ? 'Diterima di Warehouse' : 'Dalam Perjalanan',
                                 'nama_gudang_tujuan' => $gudangTujuan
                             ],
-                            'docs'         => !empty($po->lampiran_adm) ? ['doc_bukti_terima_wh' => strip_tags($po->lampiran_adm)] : [],
+                            'docs'         => $lampiranAdmLink !== '' ? ['doc_bukti_terima_wh' => $lampiranAdmLink] : [],
                             'catatan'      => $ketPenerimaan,
-                            'completed_at' => $waktuTerimaWh,
+                            'completed_at' => $whStageStatus === 'selesai' ? $waktuTerimaWh : null,
                             'updated_by'   => $po->id_pengaju ?: 1
                         ]);
                     }
                 }
             } else {
-                // Pastikan row lama juga memiliki step Tahap 1, 5, dan 12 jika cocok (lewati jika sudah PO Batal)
-                $ex = $byPoId[(int)$po->id_po];
-                if (!empty($ex->is_batal)) {
+                // Pastikan row lama juga tersinkronisasi (lewati jika dihapus / PO Batal)
+                if ((int)$ex->stat === 0 || !empty($ex->is_batal)) {
                     continue;
                 }
                 $this->ensureImportStepRow($ex->id_import, 1, [
@@ -2455,8 +2582,16 @@ class Md_tracking extends CI_Model
                 ]);
 
                 $upd = [];
-                if (empty($ex->nama_gudang_tujuan) && !empty($po->nama_gudang_tujuan)) {
+                if ($noPoFilled !== '' && ($forceSyncNoPo || empty($ex->no_po_manufacture) || strcasecmp(trim((string)$ex->no_po_manufacture), $kodePoClean) === 0)) {
+                    if (strcasecmp(trim((string)$ex->no_po_manufacture), $noPoFilled) !== 0) {
+                        $upd['no_po_manufacture'] = $noPoFilled;
+                    }
+                }
+                if ((empty($ex->nama_gudang_tujuan) || $ex->nama_gudang_tujuan === 'Gudang Pusat') && !empty($po->nama_gudang_tujuan) && $ex->nama_gudang_tujuan !== trim((string)$po->nama_gudang_tujuan)) {
                     $upd['nama_gudang_tujuan'] = trim((string)$po->nama_gudang_tujuan);
+                }
+                if (empty($ex->bukti_terima_gudang) && $lampiranAdmLink !== '') {
+                    $upd['bukti_terima_gudang'] = $lampiranAdmLink;
                 }
                 if ($matchedAf && $afOfficeUrl) {
                     if (empty($ex->id_approval_forwarder)) $upd['id_approval_forwarder'] = $idAf;
@@ -2470,19 +2605,26 @@ class Md_tracking extends CI_Model
                     ]);
                 }
 
-                if ($waktuTerimaWh) {
-                    if (empty($ex->waktu_9_sampai_gudang)) {
+                if ($whStageStatus) {
+                    if ($whStageStatus === 'selesai' && empty($ex->waktu_9_sampai_gudang)) {
                         $upd['waktu_9_sampai_gudang'] = $waktuTerimaWh;
                         $upd['nama_gudang_tujuan']    = $gudangTujuan;
+                        if (empty($ex->keterangan) || stripos((string)$ex->keterangan, 'Tersinkronisasi dari PO') === 0) {
+                            $upd['keterangan'] = $ketPenerimaan;
+                        }
+                    }
+                    if ((int)$ex->current_stage < 12) {
+                        $upd['current_stage'] = 12;
                     }
                     $this->ensureImportStepRow($ex->id_import, 12, [
-                        'status'       => 'selesai',
+                        'status'       => $whStageStatus,
                         'data'         => [
-                            'status_penjemputan' => 'Diterima di Warehouse',
+                            'status_penjemputan' => $whStageStatus === 'selesai' ? 'Diterima di Warehouse' : 'Dalam Perjalanan',
                             'nama_gudang_tujuan' => $gudangTujuan
                         ],
+                        'docs'         => $lampiranAdmLink !== '' ? ['doc_bukti_terima_wh' => $lampiranAdmLink] : [],
                         'catatan'      => $ketPenerimaan,
-                        'completed_at' => $waktuTerimaWh,
+                        'completed_at' => $whStageStatus === 'selesai' ? $waktuTerimaWh : null,
                         'updated_by'   => $ex->created_by ?: 1
                     ]);
                 }
@@ -3265,11 +3407,22 @@ class Md_tracking extends CI_Model
                 }
             }
 
-            if (!empty($defaults['status']) && $exists->status === 'belum' && $defaults['status'] !== 'belum') {
+            $canPromoteStatus = (
+                !empty($defaults['status'])
+                && $defaults['status'] !== 'belum'
+                && (
+                    $exists->status === 'belum'
+                    || ($exists->status === 'proses' && $defaults['status'] === 'selesai')
+                )
+            );
+            if ($canPromoteStatus) {
                 $upd['status'] = $defaults['status'];
                 if ($defaults['status'] === 'selesai' && empty($exists->completed_at) && !empty($defaults['completed_at'])) {
                     $upd['completed_at'] = $defaults['completed_at'];
                 }
+            }
+            if (empty($exists->catatan) && !empty($defaults['catatan'])) {
+                $upd['catatan'] = $defaults['catatan'];
             }
 
             if (!empty($upd)) {
@@ -3281,18 +3434,20 @@ class Md_tracking extends CI_Model
 
     /**
      * Sinkronisasi Otomatis Tracking PO Supplier Domestik:
-     * - Menarik PO Supplier yang bertipe 'PO Supplier Domestik' dan sudah disetujui (status 4, 7, 8, 9)
-     * - Tahap 1: otomatis link ke detail PO Office
-     * - Tahap 5: otomatis tandai diterima di Warehouse jika cocok dengan penerimaan_barang
+     * - Menarik PO Supplier bertipe 'PO Supplier Domestik' yang sudah disetujui (status 4, 7, 8, 9)
+     *   serta PO aktif/terbaru tanpa jenis_po yang supplier-nya terdeteksi domestik & tidak ada di Tracking Import
+     * - Tahap 1: otomatis link ke detail PO Office & sinkronisasi No. PO saat Finance menerbitkan PO
+     * - Tahap 5: otomatis tandai diterima di Warehouse jika cocok dengan penerimaan_barang atau status PO 8/9
      */
-    public function syncAutomaticDomestikFromExistingData()
+    public function syncAutomaticDomestikFromExistingData($onlyPoId = null, $forceSyncNoPo = false)
     {
         if (!$this->db->table_exists('purchase_order') || !$this->db->table_exists('tracking_domestik')) {
             return;
         }
+        $hasPoJenisCol = false;
         $chkJenis = @$this->db->query("SHOW COLUMNS FROM `purchase_order` LIKE 'jenis_po'");
-        if (!$chkJenis || $chkJenis->num_rows() === 0) {
-            return;
+        if ($chkJenis && $chkJenis->num_rows() > 0) {
+            $hasPoJenisCol = true;
         }
 
         $stage_defs = $this->getDomestikStageDefinitions();
@@ -3303,6 +3458,15 @@ class Md_tracking extends CI_Model
             $hasPoGudangCol = true;
         }
         $poGudangSelect = $hasPoGudangCol ? "po.nama_gudang_tujuan," : "NULL as nama_gudang_tujuan,";
+        $poJenisSelect  = $hasPoJenisCol ? "po.jenis_po," : "NULL as jenis_po,";
+
+        if ((int)$onlyPoId > 0) {
+            $poFilterWhere = " AND po.id = " . (int)$onlyPoId;
+        } elseif ($hasPoJenisCol) {
+            $poFilterWhere = " AND (po.jenis_po = 'PO Supplier Domestik' OR ((po.jenis_po IS NULL OR po.jenis_po = '') AND po.id >= 200 AND (po.status IN (4, 7, 9) OR po.tgl_pengajuan >= '2026-12-01')))";
+        } else {
+            $poFilterWhere = " AND po.id >= 200 AND (po.status IN (4, 7, 9) OR po.tgl_pengajuan >= '2026-12-01')";
+        }
 
         $sqlPo = "SELECT 
                     po.id as id_po,
@@ -3314,13 +3478,15 @@ class Md_tracking extends CI_Model
                     po.status,
                     po.ket_adm,
                     po.lampiran_adm,
+                    po.lampiran_finance,
                     po.id_pengaju,
                     {$poGudangSelect}
+                    {$poJenisSelect}
                     (SELECT pod.supplier FROM purchase_order_detail pod WHERE pod.id_po = po.id AND pod.supplier IS NOT NULL AND pod.supplier != '' LIMIT 1) as supplier,
                     (SELECT GROUP_CONCAT(CONCAT(pod.nama_barang, ' (', COALESCE(NULLIF(pod.rencana_po,''), NULLIF(pod.kebutuhan_po,''), '1'), ')') SEPARATOR ', ') FROM purchase_order_detail pod WHERE pod.id_po = po.id) as items_summary
                   FROM purchase_order po
                   WHERE po.status IN (4, 7, 8, 9)
-                    AND po.jenis_po = 'PO Supplier Domestik'
+                    {$poFilterWhere}
                   ORDER BY po.id ASC";
         $poList = $this->db->query($sqlPo)->result();
         if (empty($poList)) {
@@ -3329,10 +3495,45 @@ class Md_tracking extends CI_Model
 
         $existingRows = $this->db->get('tracking_domestik')->result();
         $byPoId = [];
+        $byNoPo = [];
         foreach ($existingRows as $er) {
             if (!empty($er->id_po_supplier)) {
                 $byPoId[(int)$er->id_po_supplier] = $er;
+            } elseif ((int)$er->stat === 1 && !empty($er->no_po_supplier)) {
+                $byNoPo[strtolower(trim((string)$er->no_po_supplier))] = $er;
             }
+        }
+
+        // Hindari menarik PO yang sudah terdaftar aktif di Tracking Import
+        $importPoIds = [];
+        if ($this->db->table_exists('tracking_import')) {
+            $impRows = $this->db->select('id_po_supplier')
+                ->from('tracking_import')
+                ->where('id_po_supplier IS NOT NULL', null, false)
+                ->where('stat', 1)
+                ->get()
+                ->result();
+            foreach ($impRows as $ir) {
+                $importPoIds[(int)$ir->id_po_supplier] = true;
+            }
+        }
+
+        // Cek apakah ada PO tanpa jenis_po yang perlu diverifikasi terhadap approval_forwarder
+        $needForwarderCheck = false;
+        foreach ($poList as $pCheck) {
+            if (trim((string)($pCheck->jenis_po ?? '')) === '') {
+                $needForwarderCheck = true;
+                break;
+            }
+        }
+        $appForwarders = [];
+        if ($needForwarderCheck && $this->db->table_exists('approval_forwarder')) {
+            $appForwarders = $this->db->select('id, nama, keterangan')
+                ->from('approval_forwarder')
+                ->order_by('id', 'DESC')
+                ->limit(200)
+                ->get()
+                ->result();
         }
 
         $penerimaanList = [];
@@ -3340,7 +3541,7 @@ class Md_tracking extends CI_Model
             $sqlPb = "SELECT pb.id_penerimaan_barang, pb.no_terima, pb.no_po, pb.tgl_masuk, pb.data_created, g.nama_gudang
                       FROM penerimaan_barang pb
                       LEFT JOIN gudang g ON pb.id_gudang = g.id_gudang
-                      WHERE pb.no_po IS NOT NULL AND pb.no_po != '' AND pb.no_po != '-'
+                      WHERE pb.status = 1 AND pb.no_po IS NOT NULL AND pb.no_po != '' AND pb.no_po != '-'
                       ORDER BY pb.id_penerimaan_barang DESC
                       LIMIT 300";
             $penerimaanList = $this->db->query($sqlPb)->result();
@@ -3348,9 +3549,37 @@ class Md_tracking extends CI_Model
 
         foreach ($poList as $po) {
             $supplierName = trim((string)($po->supplier ?: ''));
-            $noPoRaw      = trim(strip_tags((string)($po->no_po ?: $po->kode_po)));
+            $noPoFilled   = trim(strip_tags((string)($po->no_po ?? '')));
+            $kodePoClean  = trim(strip_tags((string)($po->kode_po ?? '')));
+            $noPoRaw      = $noPoFilled !== '' ? $noPoFilled : $kodePoClean;
             if ($supplierName === '' && empty($po->items_summary)) {
                 continue;
+            }
+
+            $jenisPoVal = trim((string)($po->jenis_po ?? ''));
+            if ($jenisPoVal === 'PO Supplier Impor') {
+                continue;
+            }
+            if ($jenisPoVal !== 'PO Supplier Domestik') {
+                // PO lama tanpa jenis_po: hanya masuk Domestik jika belum di Import, supplier domestik, dan bukan forwarder impor
+                if (isset($importPoIds[(int)$po->id_po])) {
+                    continue;
+                }
+                if (!self::isDomesticSupplierHeuristic($supplierName, $noPoRaw)) {
+                    continue;
+                }
+                $hasAf = false;
+                $noPoSeq = self::extractLeadingPoSeq($noPoFilled ?: $noPoRaw);
+                foreach ($appForwarders as $af) {
+                    $afTitle = strtolower((string)$af->nama . ' ' . (string)$af->keterangan);
+                    if ($noPoSeq !== '' && preg_match('/\b0*' . preg_quote($noPoSeq, '/') . '\b/', $afTitle)) {
+                        $hasAf = true;
+                        break;
+                    }
+                }
+                if ($hasAf) {
+                    continue;
+                }
             }
 
             $waktu1 = !empty($po->ttd_4_at) && strpos($po->ttd_4_at, '0000-00-00') === false
@@ -3359,52 +3588,54 @@ class Md_tracking extends CI_Model
                     ? $po->created_at
                     : (!empty($po->tgl_pengajuan) ? date('Y-m-d H:i:s', strtotime($po->tgl_pengajuan)) : date('Y-m-d H:i:s')));
 
-            $noPoDigits = '';
-            if (preg_match('/\b(0\d{2})\b/', $noPoRaw, $mNum)) {
-                $noPoDigits = $mNum[1];
-            }
-
-            $matchedPb = null;
             $poDateOnly = date('Y-m-d', strtotime($waktu1));
-            foreach ($penerimaanList as $pb) {
-                $pbPo = trim((string)$pb->no_po);
-                if ($pbPo === '') continue;
-                $pbDate = !empty($pb->tgl_masuk) ? $pb->tgl_masuk : (!empty($pb->data_created) ? date('Y-m-d', strtotime($pb->data_created)) : '');
-                if ($pbDate !== '' && strtotime($pbDate) < (strtotime($poDateOnly) - 86400 * 7)) {
-                    continue;
-                }
-                if (strcasecmp($pbPo, $noPoRaw) === 0) {
-                    $matchedPb = $pb;
-                    break;
-                }
-                if ($noPoDigits !== '' && preg_match('/\b' . preg_quote($noPoDigits, '/') . '\b/', $pbPo)) {
-                    $matchedPb = $pb;
-                    break;
-                }
-            }
+            $matchedPb  = self::matchPenerimaanBarangForPo($po, $penerimaanList, $poDateOnly);
 
-            $waktuTerimaWh = null;
-            $gudangTujuan  = !empty($po->nama_gudang_tujuan) ? trim((string)$po->nama_gudang_tujuan) : 'Gudang Pusat';
-            $ketPenerimaan = null;
+            $waktuTerimaWh   = null;
+            $gudangTujuan    = !empty($po->nama_gudang_tujuan) ? trim((string)$po->nama_gudang_tujuan) : 'Gudang Pusat';
+            $ketPenerimaan   = null;
+            $whStageStatus   = null;
+            $lampiranAdmLink = !empty($po->lampiran_adm) ? trim(strip_tags((string)$po->lampiran_adm)) : '';
+            $ketAdmClean     = !empty($po->ket_adm) ? trim(strip_tags((string)$po->ket_adm)) : '';
 
             if ($matchedPb) {
                 $waktuTerimaWh = !empty($matchedPb->data_created) && strpos($matchedPb->data_created, '0000-00-00') === false
                     ? $matchedPb->data_created
                     : (!empty($matchedPb->tgl_masuk) ? $matchedPb->tgl_masuk . ' 15:00:00' : null);
-                $nmGdg = strtolower((string)$matchedPb->nama_gudang);
-                if (strpos($nmGdg, 'jakarta') !== false) {
-                    $gudangTujuan = 'Gudang Jakarta';
-                } elseif (strpos($nmGdg, 'yogya') !== false || strpos($nmGdg, 'jogja') !== false) {
-                    $gudangTujuan = 'Gudang Jogja';
-                } else {
-                    $gudangTujuan = 'Gudang Pusat';
-                }
+                $gudangTujuan  = self::normalizeTrackingGudangName($matchedPb->nama_gudang, $gudangTujuan);
                 $ketPenerimaan = 'Diterima otomatis dari Penerimaan Barang No: ' . $matchedPb->no_terima . ' (' . $matchedPb->nama_gudang . ')';
+                $whStageStatus = 'selesai';
+            } elseif ((int)$po->status === 8) {
+                $waktuTerimaWh = date('Y-m-d H:i:s');
+                $ketPenerimaan = 'Barang Diterima Seluruh di PO Supplier' . ($ketAdmClean !== '' ? ': ' . $ketAdmClean : '');
+                $whStageStatus = 'selesai';
+            } elseif ((int)$po->status === 9) {
+                $ketPenerimaan = 'Barang Diterima Sebagian di PO Supplier' . ($ketAdmClean !== '' ? ': ' . $ketAdmClean : '');
+                $whStageStatus = 'proses';
             }
 
             $poOfficeUrl = base_url('purchase_order/show/detail/purchase_order/' . $po->id_po);
 
-            if (!isset($byPoId[(int)$po->id_po])) {
+            // Tautkan baris manual yang punya no_po sama agar tidak duplikat
+            $ex = $byPoId[(int)$po->id_po] ?? null;
+            if (!$ex) {
+                foreach (array_filter([$noPoFilled, $kodePoClean]) as $candKey) {
+                    $lk = strtolower($candKey);
+                    if (isset($byNoPo[$lk])) {
+                        $ex = $byNoPo[$lk];
+                        $this->db->where('id_domestik', $ex->id_domestik)->update('tracking_domestik', [
+                            'id_po_supplier' => (int)$po->id_po,
+                            'updated_at'     => date('Y-m-d H:i:s')
+                        ]);
+                        $ex->id_po_supplier = (int)$po->id_po;
+                        $byPoId[(int)$po->id_po] = $ex;
+                        unset($byNoPo[$lk]);
+                        break;
+                    }
+                }
+            }
+
+            if (!$ex) {
                 $kodeDom = $this->generateKodeDomestik();
                 $ins = [
                     'kode_domestik'        => $kodeDom,
@@ -3413,11 +3644,11 @@ class Md_tracking extends CI_Model
                     'nama_supplier'        => $supplierName ?: 'Supplier Domestik',
                     'daftar_unit'          => $po->items_summary ?: '-',
                     'nama_gudang_tujuan'   => $gudangTujuan,
-                    'bukti_terima_gudang'  => !empty($po->lampiran_adm) ? strip_tags($po->lampiran_adm) : null,
+                    'bukti_terima_gudang'  => $lampiranAdmLink !== '' ? $lampiranAdmLink : null,
                     'waktu_1_po_supplier'  => $waktu1,
                     'waktu_terima_gudang'  => $waktuTerimaWh,
-                    'current_stage'        => $waktuTerimaWh ? 5 : 1,
-                    'keterangan'           => $ketPenerimaan ?: (!empty($po->ket_adm) ? strip_tags($po->ket_adm) : ('Tersinkronisasi dari PO Supplier Domestik ' . $po->kode_po)),
+                    'current_stage'        => $whStageStatus ? 5 : 1,
+                    'keterangan'           => $ketPenerimaan ?: ($ketAdmClean !== '' ? $ketAdmClean : ('Tersinkronisasi dari PO Supplier Domestik ' . $po->kode_po)),
                     'created_by'           => $po->id_pengaju ?: 1,
                     'created_at'           => $waktu1,
                     'updated_at'           => date('Y-m-d H:i:s'),
@@ -3447,23 +3678,22 @@ class Md_tracking extends CI_Model
                         'created_at'      => $waktu1
                     ]);
 
-                    if ($waktuTerimaWh) {
+                    if ($whStageStatus) {
                         $this->ensureDomestikStepRow($newId, 5, [
-                            'status'       => 'selesai',
+                            'status'       => $whStageStatus,
                             'data'         => [
-                                'status_penjemputan' => 'Diterima di Warehouse',
+                                'status_penjemputan' => $whStageStatus === 'selesai' ? 'Diterima di Warehouse' : 'Dalam Perjalanan',
                                 'nama_gudang_tujuan' => $gudangTujuan
                             ],
-                            'docs'         => !empty($po->lampiran_adm) ? ['doc_bukti_terima_wh' => strip_tags($po->lampiran_adm)] : [],
+                            'docs'         => $lampiranAdmLink !== '' ? ['doc_bukti_terima_wh' => $lampiranAdmLink] : [],
                             'catatan'      => $ketPenerimaan,
-                            'completed_at' => $waktuTerimaWh,
+                            'completed_at' => $whStageStatus === 'selesai' ? $waktuTerimaWh : null,
                             'updated_by'   => $po->id_pengaju ?: 1
                         ]);
                     }
                 }
             } else {
-                $ex = $byPoId[(int)$po->id_po];
-                if (!empty($ex->is_batal)) {
+                if ((int)$ex->stat === 0 || !empty($ex->is_batal)) {
                     continue;
                 }
                 $this->ensureDomestikStepRow($ex->id_domestik, 1, [
@@ -3474,22 +3704,37 @@ class Md_tracking extends CI_Model
                 ]);
 
                 $upd = [];
-                if (empty($ex->nama_gudang_tujuan) && !empty($po->nama_gudang_tujuan)) {
+                if ($noPoFilled !== '' && ($forceSyncNoPo || empty($ex->no_po_supplier) || strcasecmp(trim((string)$ex->no_po_supplier), $kodePoClean) === 0)) {
+                    if (strcasecmp(trim((string)$ex->no_po_supplier), $noPoFilled) !== 0) {
+                        $upd['no_po_supplier'] = $noPoFilled;
+                    }
+                }
+                if ((empty($ex->nama_gudang_tujuan) || $ex->nama_gudang_tujuan === 'Gudang Pusat') && !empty($po->nama_gudang_tujuan) && $ex->nama_gudang_tujuan !== trim((string)$po->nama_gudang_tujuan)) {
                     $upd['nama_gudang_tujuan'] = trim((string)$po->nama_gudang_tujuan);
                 }
-                if ($waktuTerimaWh) {
-                    if (empty($ex->waktu_terima_gudang)) {
+                if (empty($ex->bukti_terima_gudang) && $lampiranAdmLink !== '') {
+                    $upd['bukti_terima_gudang'] = $lampiranAdmLink;
+                }
+                if ($whStageStatus) {
+                    if ($whStageStatus === 'selesai' && empty($ex->waktu_terima_gudang)) {
                         $upd['waktu_terima_gudang'] = $waktuTerimaWh;
                         $upd['nama_gudang_tujuan']  = $gudangTujuan;
+                        if (empty($ex->keterangan) || stripos((string)$ex->keterangan, 'Tersinkronisasi dari PO') === 0) {
+                            $upd['keterangan'] = $ketPenerimaan;
+                        }
+                    }
+                    if ((int)$ex->current_stage < 5) {
+                        $upd['current_stage'] = 5;
                     }
                     $this->ensureDomestikStepRow($ex->id_domestik, 5, [
-                        'status'       => 'selesai',
+                        'status'       => $whStageStatus,
                         'data'         => [
-                            'status_penjemputan' => 'Diterima di Warehouse',
+                            'status_penjemputan' => $whStageStatus === 'selesai' ? 'Diterima di Warehouse' : 'Dalam Perjalanan',
                             'nama_gudang_tujuan' => $gudangTujuan
                         ],
+                        'docs'         => $lampiranAdmLink !== '' ? ['doc_bukti_terima_wh' => $lampiranAdmLink] : [],
                         'catatan'      => $ketPenerimaan,
-                        'completed_at' => $waktuTerimaWh,
+                        'completed_at' => $whStageStatus === 'selesai' ? $waktuTerimaWh : null,
                         'updated_by'   => $ex->created_by ?: 1
                     ]);
                 }
@@ -3499,6 +3744,200 @@ class Md_tracking extends CI_Model
                 }
             }
         }
+    }
+
+    /**
+     * Trigger sinkronisasi real-time satu PO Supplier (Domestik/Import) ke sistem Tracking.
+     * Dipanggil saat Director menyetujui PO (ttd_4), Finance mengisi No. PO, Warehouse update penerimaan,
+     * atau saat PO ditolak/dihapus/diubah jenisnya.
+     */
+    public function syncPoSupplierToTracking($id_po, $forceSyncNoPo = false)
+    {
+        $idPo = (int)$id_po;
+        if ($idPo <= 0 || !$this->db->table_exists('purchase_order')) {
+            return;
+        }
+
+        $po = $this->db->get_where('purchase_order', ['id' => $idPo])->row();
+        if (!$po) {
+            return;
+        }
+
+        $status = (int)$po->status;
+        if (in_array($status, [5, 6], true)) {
+            $now    = date('Y-m-d H:i:s');
+            $alasan = !empty($po->alasan_penolakan)
+                ? ('PO Supplier ditolak: ' . trim((string)$po->alasan_penolakan))
+                : ($status === 5 ? 'PO Supplier dihapus di Office' : 'PO Supplier ditolak di Office');
+
+            if ($this->db->table_exists('tracking_domestik')) {
+                $domRows = $this->db->get_where('tracking_domestik', ['id_po_supplier' => $idPo, 'stat' => 1, 'is_batal' => 0])->result();
+                foreach ($domRows as $dr) {
+                    $this->db->where('id_domestik', $dr->id_domestik)->update('tracking_domestik', [
+                        'is_batal'     => 1,
+                        'alasan_batal' => $alasan,
+                        'batal_at'     => $now,
+                        'updated_at'   => $now
+                    ]);
+                    $this->db->insert('tracking_domestik_log', [
+                        'id_domestik'     => (int)$dr->id_domestik,
+                        'stage'           => (int)($dr->current_stage ?: 1),
+                        'stage_label'     => 'PO Batal (Auto-Sync)',
+                        'waktu_milestone' => $now,
+                        'catatan'         => '[PO BATAL] ' . $alasan,
+                        'bukti_link'      => null,
+                        'id_pengguna'     => function_exists('sessPenggunaId') ? (sessPenggunaId() ?: 1) : 1,
+                        'created_at'      => $now
+                    ]);
+                }
+            }
+            if ($this->db->table_exists('tracking_import')) {
+                $impRows = $this->db->get_where('tracking_import', ['id_po_supplier' => $idPo, 'stat' => 1, 'is_batal' => 0])->result();
+                foreach ($impRows as $ir) {
+                    $this->db->where('id_import', $ir->id_import)->update('tracking_import', [
+                        'is_batal'     => 1,
+                        'alasan_batal' => $alasan,
+                        'batal_at'     => $now,
+                        'updated_at'   => $now
+                    ]);
+                    $this->db->insert('tracking_import_log', [
+                        'id_import'       => (int)$ir->id_import,
+                        'stage'           => (int)($ir->current_stage ?: 1),
+                        'stage_label'     => 'PO Batal (Auto-Sync)',
+                        'waktu_milestone' => $now,
+                        'catatan'         => '[PO BATAL] ' . $alasan,
+                        'bukti_link'      => null,
+                        'id_pengguna'     => function_exists('sessPenggunaId') ? (sessPenggunaId() ?: 1) : 1,
+                        'created_at'      => $now
+                    ]);
+                }
+            }
+            return;
+        }
+
+        if (!in_array($status, [4, 7, 8, 9], true)) {
+            return;
+        }
+
+        $jenisPo = isset($po->jenis_po) ? trim((string)$po->jenis_po) : '';
+        if ($jenisPo === 'PO Supplier Domestik') {
+            $this->syncAutomaticDomestikFromExistingData($idPo, $forceSyncNoPo);
+            return;
+        }
+        if ($jenisPo === 'PO Supplier Impor') {
+            $this->syncAutomaticImportFromExistingData($idPo, $forceSyncNoPo);
+            return;
+        }
+
+        // Jika jenis_po kosong (PO lama), cek ke Import terlebih dahulu, jika tidak masuk Import maka cek Domestik
+        $this->syncAutomaticImportFromExistingData($idPo, $forceSyncNoPo);
+        $this->syncAutomaticDomestikFromExistingData($idPo, $forceSyncNoPo);
+    }
+
+    /**
+     * Trigger sinkronisasi Penerimaan Barang Gudang (RI) ke Tracking PO Supplier Domestik & Import.
+     */
+    public function syncPenerimaanBarangToPoTracking($noPoInput)
+    {
+        $clean = trim(strip_tags((string)$noPoInput));
+        if ($clean === '' || $clean === '-') {
+            return;
+        }
+        $this->syncAutomaticDomestikFromExistingData();
+        $this->syncAutomaticImportFromExistingData();
+    }
+
+    /**
+     * Ambil ringkasan status Tracking (Domestik / Import) untuk sekumpulan id_po secara batch (tanpa N+1).
+     */
+    public function getTrackingSummaryByPoIds($poIds = [])
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array)$poIds), function ($v) {
+            return $v > 0;
+        })));
+        if (empty($ids)) {
+            return [];
+        }
+
+        $map = [];
+
+        if ($this->db->table_exists('tracking_domestik')) {
+            $domRows = $this->db->from('tracking_domestik')
+                ->where_in('id_po_supplier', $ids)
+                ->where('stat', 1)
+                ->order_by('id_domestik', 'DESC')
+                ->get()
+                ->result();
+            if (!empty($domRows)) {
+                $domIds       = array_map(function ($r) { return (int)$r->id_domestik; }, $domRows);
+                $stepsGrouped = $this->getAllDomestikStepsGrouped($domIds);
+                $defs         = $this->getDomestikStageDefinitions();
+                foreach ($domRows as $r) {
+                    $poId = (int)$r->id_po_supplier;
+                    if (isset($map[$poId])) continue;
+                    $m = $this->resolveDomestikMetrics($r, $stepsGrouped[(int)$r->id_domestik] ?? []);
+                    $activeSt = $m['active_stage'];
+                    $map[$poId] = [
+                        'type'          => 'domestik',
+                        'type_label'    => 'Tracking Domestik',
+                        'id'            => (int)$r->id_domestik,
+                        'kode'          => $r->kode_domestik,
+                        'url'           => base_url('tracking/detail_domestik/' . encrypt($r->id_domestik)),
+                        'completed_cnt' => (int)$m['completed_cnt'],
+                        'total_stages'  => 6,
+                        'progress_pct'  => (int)$m['progress_pct'],
+                        'active_label'  => isset($defs[$activeSt]['short']) ? $defs[$activeSt]['short'] : ('Tahap ' . $activeSt),
+                        'is_all_done'   => !empty($m['is_all_done']),
+                        'is_batal'      => !empty($r->is_batal),
+                    ];
+                }
+            }
+        }
+
+        if ($this->db->table_exists('tracking_import')) {
+            $impRows = $this->db->from('tracking_import')
+                ->where_in('id_po_supplier', $ids)
+                ->where('stat', 1)
+                ->order_by('id_import', 'DESC')
+                ->get()
+                ->result();
+            if (!empty($impRows)) {
+                $impIds       = array_map(function ($r) { return (int)$r->id_import; }, $impRows);
+                $stepsGrouped = $this->getAllImportStepsGrouped($impIds);
+                $defs         = $this->getImportStageDefinitions();
+                foreach ($impRows as $r) {
+                    $poId = (int)$r->id_po_supplier;
+                    if (isset($map[$poId])) continue;
+                    $m = $this->resolveImportMetrics($r, $stepsGrouped[(int)$r->id_import] ?? []);
+                    $activeSt = $m['active_stage'];
+                    $map[$poId] = [
+                        'type'          => 'import',
+                        'type_label'    => 'Tracking Import',
+                        'id'            => (int)$r->id_import,
+                        'kode'          => $r->kode_import,
+                        'url'           => base_url('tracking/detail_import/' . encrypt($r->id_import)),
+                        'completed_cnt' => (int)$m['completed_cnt'],
+                        'total_stages'  => 14,
+                        'progress_pct'  => (int)$m['progress_pct'],
+                        'active_label'  => isset($defs[$activeSt]['short']) ? $defs[$activeSt]['short'] : ('Tahap ' . $activeSt),
+                        'is_all_done'   => !empty($m['is_all_done']),
+                        'is_batal'      => !empty($r->is_batal),
+                    ];
+                }
+            }
+        }
+
+        return $map;
+    }
+
+    public function getTrackingByPoId($id_po)
+    {
+        $idPo = (int)$id_po;
+        if ($idPo <= 0) {
+            return null;
+        }
+        $summary = $this->getTrackingSummaryByPoIds([$idPo]);
+        return $summary[$idPo] ?? null;
     }
 
     public function getDomestikStepsMap($id_domestik)

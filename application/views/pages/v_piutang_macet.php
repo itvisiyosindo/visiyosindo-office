@@ -1,5 +1,5 @@
 <header class="page-header">
-    <h2><i class="fas fa-exclamation-triangle text-warning"></i>&nbsp;&nbsp;<?= htmlspecialchars($page_title) ?></h2>
+    <h2><i class="fas fa-exclamation-triangle text-warning"></i>&nbsp;&nbsp;<?= htmlspecialchars($page_title) ?> <span class="badge badge-warning ml-1" style="font-size:10px;letter-spacing:.5px;vertical-align:middle;padding:3px 6px;background:#f59e0b;color:#fff;font-weight:700;">BETA</span></h2>
 </header>
 
 <style>

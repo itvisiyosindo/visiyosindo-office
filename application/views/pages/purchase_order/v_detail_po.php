@@ -160,6 +160,30 @@
 	}
 	?>
 	<div class="card-body" style="background-color:#FFFFFF; padding:5%;">
+	    <?php if (!empty($linked_forecast) || !empty($linked_indents)): ?>
+	    <div class="alert alert-info py-2 px-3 mb-3" style="border-left:4px solid #2563eb; font-size:13px;">
+	        <div class="font-weight-bold mb-1"><i class="fas fa-project-diagram mr-1"></i> Referensi Integrasi Pengadaan (SOP PO Indent &rarr; PO Forecast &rarr; PO Supplier)</div>
+	        <?php if (!empty($linked_forecast)): ?>
+	            <div class="mb-1">
+	                <strong>Acuan PO Forecast:</strong>
+	                <a href="<?= base_url('forecast/show/detail_data/' . (int) $linked_forecast->id_kategori . '/' . (int) $linked_forecast->id) ?>" target="_blank" class="badge badge-primary ml-1">
+	                    <i class="fas fa-external-link-alt mr-1"></i><?= htmlspecialchars($linked_forecast->kode) ?>
+	                </a>
+	                <span class="text-muted ml-1">(Kategori: <?= htmlspecialchars($linked_forecast->nama_kategori ?: '-') ?>)</span>
+	            </div>
+	        <?php elseif (($data_po[0]->sumber_pengajuan ?? '') === 'indent_tanpa_forecast'): ?>
+	            <div class="mb-1"><span class="badge badge-success">Konfirmasi PIC Forecast: Tidak Ada Forecast (Pengajuan Langsung dari PO Indent)</span></div>
+	        <?php endif; ?>
+	        <?php if (!empty($linked_indents)): ?>
+	            <div>
+	                <strong>PO Indent Terhubung (<?= count($linked_indents) ?>):</strong>
+	                <?php foreach ($linked_indents as $li): ?>
+	                    <span class="badge badge-light border mr-1"><?= htmlspecialchars($li->kode_indent) ?> — <?= htmlspecialchars($li->nama_customer) ?>: <?= htmlspecialchars($li->nama_barang) ?> (x<?= (int) $li->qty ?>)</span>
+	                <?php endforeach; ?>
+	            </div>
+	        <?php endif; ?>
+	    </div>
+	    <?php endif; ?>
 	    <div class="table-responsive">
         <div class="text-center mt-0">
             <h2><font color='#000000' face='Times New Roman'><u>No : <?= $data_po[0]->kode_po ?></u></font></h2>
@@ -193,7 +217,10 @@
 				</tr>
 				<tr>											
 		</font>
-					<td rowspan="6" width="7%"></td>
+					<?php
+						$canEditPoTrackingMeta = in_array((string)sessPenggunaId(), ['1', '7', '23', '33', '54', '107', '737', '749', '764', '769', '777', (string)$data_po[0]->idPengaju], true);
+					?>
+					<td rowspan="8" width="7%"></td>
 					<tr>
 						<td width="10%">Nama </td>
 						<td>:&nbsp;&nbsp; <?= $data_po[0]->pengaju ?>  </td>
@@ -210,13 +237,64 @@
 									<?= htmlspecialchars($data_po[0]->jenis_po) ?>
 								</span>
 							<?php else: ?>
-								-
+								<span class="badge badge-warning text-dark">Belum Diatur</span>
+							<?php endif; ?>
+							<?php if ($canEditPoTrackingMeta): ?>
+								<button type="button" class="btn btn-xs btn-outline-secondary ml-2" id="btnTogglePoMetaEdit" style="font-size:11px; padding:1px 7px;">
+									<i class="fas fa-edit"></i> Atur Jenis PO &amp; Gudang
+								</button>
 							<?php endif; ?>
 						</td>
 					</tr>
 					<tr>
 						<td>Gudang Tujuan </td>
 						<td>:&nbsp;&nbsp;  <?= htmlspecialchars(!empty($data_po[0]->nama_gudang_tujuan) ? $data_po[0]->nama_gudang_tujuan : '-') ?></td>
+					</tr>
+					<?php if ($canEditPoTrackingMeta): ?>
+					<tr id="rowPoMetaEdit" style="display:none;">
+						<td></td>
+						<td style="padding:6px 0;">
+							<div class="d-flex flex-wrap align-items-center" style="gap:6px; font-family:sans-serif; font-size:12px;">
+								<select id="edit_jenis_po_meta" class="form-control form-control-sm" style="width:auto; min-width:185px;">
+									<option value="">-- Pilih Jenis PO --</option>
+									<option value="PO Supplier Domestik" <?= ($data_po[0]->jenis_po ?? '') === 'PO Supplier Domestik' ? 'selected' : '' ?>>PO Supplier Domestik</option>
+									<option value="PO Supplier Impor" <?= ($data_po[0]->jenis_po ?? '') === 'PO Supplier Impor' ? 'selected' : '' ?>>PO Supplier Impor</option>
+								</select>
+								<select id="edit_gudang_tujuan_meta" class="form-control form-control-sm" style="width:auto; min-width:155px;">
+									<option value="">-- Gudang Tujuan --</option>
+									<?php foreach (['Gudang Pusat', 'Gudang Jakarta', 'Gudang Jogja'] as $gOpt): ?>
+										<option value="<?= $gOpt ?>" <?= ($data_po[0]->nama_gudang_tujuan ?? '') === $gOpt ? 'selected' : '' ?>><?= $gOpt ?></option>
+									<?php endforeach; ?>
+								</select>
+								<button type="button" id="btnSavePoMeta" class="btn btn-sm btn-primary">
+									<i class="fas fa-sync-alt mr-1"></i> Simpan &amp; Sinkron Tracking
+								</button>
+							</div>
+						</td>
+					</tr>
+					<?php endif; ?>
+					<tr>
+						<td>Tracking PO </td>
+						<td style="font-family:sans-serif; font-size:13px;">:&nbsp;&nbsp;
+							<?php if (!empty($tracking_info)): ?>
+								<?php if (!empty($tracking_info['is_batal'])): ?>
+									<span class="badge badge-danger"><?= htmlspecialchars($tracking_info['kode']) ?> (PO Batal)</span>
+								<?php elseif (!empty($tracking_info['is_all_done'])): ?>
+									<span class="badge badge-success"><?= htmlspecialchars($tracking_info['kode']) ?> • Selesai (<?= $tracking_info['completed_cnt'] ?>/<?= $tracking_info['total_stages'] ?>)</span>
+								<?php else: ?>
+									<span class="badge <?= $tracking_info['type'] === 'domestik' ? 'badge-primary' : 'badge-dark' ?>">
+										<?= htmlspecialchars($tracking_info['kode']) ?> • <?= $tracking_info['completed_cnt'] ?>/<?= $tracking_info['total_stages'] ?> Tahap (<?= $tracking_info['progress_pct'] ?>%) — <?= htmlspecialchars($tracking_info['active_label']) ?>
+									</span>
+								<?php endif; ?>
+								<a href="<?= htmlspecialchars($tracking_info['url']) ?>" class="btn btn-xs btn-info ml-2" style="font-size:11px; padding:2px 8px;">
+									<i class="fas fa-external-link-alt mr-1"></i> Buka <?= htmlspecialchars($tracking_info['type_label']) ?>
+								</a>
+							<?php elseif (in_array((int)$data_po[0]->status, [4, 7, 8, 9], true)): ?>
+								<span class="text-warning font-weight-bold">Belum terhubung ke Tracking (atur Jenis PO di atas untuk sinkron otomatis)</span>
+							<?php else: ?>
+								<span class="text-muted">Otomatis masuk Sistem Tracking setelah disetujui Director (TTD 4)</span>
+							<?php endif; ?>
+						</td>
 					</tr>
 					
 					<tr>
@@ -599,7 +677,34 @@
 
     document.addEventListener('DOMContentLoaded', function() {
         
-		var level_ttd = $('#level_ttd').val();	
+        var level_ttd = $('#level_ttd').val();
+
+        $(document).on('click', '#btnTogglePoMetaEdit', function() {
+            $('#rowPoMetaEdit').toggle();
+        });
+
+        $(document).on('click', '#btnSavePoMeta', function() {
+            var idPo = $('#id').val();
+            var jenisPo = ($('#edit_jenis_po_meta').val() || '').trim();
+            var gudangTujuan = ($('#edit_gudang_tujuan_meta').val() || '').trim();
+            if (!jenisPo) {
+                Swal.fire({ icon: 'warning', title: 'Pilih Jenis PO (Impor / Domestik) terlebih dahulu.' });
+                return;
+            }
+            $.ajax({
+                method: 'POST',
+                url: 'purchase_order/update_tracking_meta/' + idPo,
+                dataType: 'JSON',
+                data: {
+                    jenis_po: jenisPo,
+                    nama_gudang_tujuan: gudangTujuan,
+                    csrf_token: token
+                },
+                success: function(resp) {
+                    handleResponse(resp);
+                }
+            });
+        });
         
 		$(document).on('click', '.btn-approval', function() {
         	var id = $('#id').val();

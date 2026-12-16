@@ -24,6 +24,8 @@ class Forecast extends CI_Controller
         $this->load->model('md_prov_kota');
         $this->load->model('md_kategori_tiket');
         $this->load->model('md_tiket');
+        $this->load->model('md_po_system');
+        $this->load->model('md_notifikasi');
         $this->load->helper('mandatory_helper');
         $this->load->helper('terbilang_helper');
         $this->load->helper('tanggal_helper');
@@ -31,6 +33,41 @@ class Forecast extends CI_Controller
         $this->load->helper('whatsapp_helper');
         $this->load->helper('encrypt_helper');
         $this->ensureLinkLampiranColumn();
+        $this->md_forecast->ensureIntegrationSchema();
+        $this->md_po_system->ensurePoPendingSchema();
+    }
+
+    private function _isCurrentUserPicForecast()
+    {
+        $uid = (int) sessPenggunaId();
+        $jabatan = (string) $this->session->userdata('jabatan');
+        if ($jabatan === '' && $uid > 0) {
+            $uRow = $this->db->select('jabatan')->from('pengguna')->where('pengguna_id', $uid)->limit(1)->get()->row();
+            $jabatan = $uRow ? (string) $uRow->jabatan : '';
+        }
+        return Md_forecast::isUserPicForecast(
+            $uid,
+            $jabatan,
+            function_exists('isAdmin') && isAdmin(),
+            function_exists('isEksekutif') && isEksekutif()
+        );
+    }
+
+    private function _notifyWarehouseInApp($keterangan, $link = 'purchase_order/show/permintaan/purchase_order', $idsurat = 0)
+    {
+        $whUsers = $this->md_po_system->getWarehouseUsers();
+        if (empty($whUsers)) {
+            return 0;
+        }
+        $senderId = (int) sessPenggunaId() ?: 1;
+        $sent = 0;
+        foreach ($whUsers as $u) {
+            $uid = (int) $u->pengguna_id;
+            if ($uid > 0 && $this->md_notifikasi->pushInboxNotif($uid, $keterangan, $link, $senderId, (int) $idsurat, 3)) {
+                $sent++;
+            }
+        }
+        return $sent;
     }
 
     private function ensureLinkLampiranColumn()
@@ -57,12 +94,32 @@ class Forecast extends CI_Controller
     public function show($param = "", $param2 = "", $param3 = "")
     {
         grantAccessFor('all');
-        if($param == 'list'){  
-            $page_data['switch']      	= $this->id_navbar();
-		    $page_data['kategori_barang']  = $this->md_kategori_barang->getByWhere();
-            $page_data['page_name']  	= 'forecast/v_forecast';
-            $page_data['page_title']	= 'Forecast';
-            $page_data['page_desc']  	= 'Master Data Forecast';
+        if($param == 'list'){
+            $this->md_po_system->syncIndentItemsToPoPending();
+            $allQueue = $this->md_forecast->getPendingIndentQueue('all');
+            $indentWaiting = [];
+            $indentInForecast = [];
+            $indentReadyPo = [];
+            foreach ($allQueue as $qRow) {
+                $fst = (string) ($qRow->forecast_status ?? 'menunggu_konfirmasi');
+                if ($fst === 'menunggu_konfirmasi') {
+                    $indentWaiting[] = $qRow;
+                } elseif ($fst === 'proses_forecast') {
+                    $indentInForecast[] = $qRow;
+                } elseif (in_array($fst, ['disetujui_forecast', 'tanpa_forecast'], true)) {
+                    $indentReadyPo[] = $qRow;
+                }
+            }
+
+            $page_data['switch']             = $this->id_navbar();
+		    $page_data['kategori_barang']    = $this->md_kategori_barang->getByWhere();
+            $page_data['indent_waiting']     = $indentWaiting;
+            $page_data['indent_in_forecast'] = $indentInForecast;
+            $page_data['indent_ready_po']    = $indentReadyPo;
+            $page_data['is_pic_forecast']    = $this->_isCurrentUserPicForecast();
+            $page_data['page_name']  	     = 'forecast/v_forecast';
+            $page_data['page_title']	     = 'Forecast';
+            $page_data['page_desc']  	     = 'Master Data Forecast & Konfirmasi PO Indent';
             $this->load->view('index', $page_data);
           
         }else if($param == 'detail'){
@@ -70,12 +127,30 @@ class Forecast extends CI_Controller
             $id_kategori = $this->input->get('id_kategori'); // ambil dari query string
             $kategori = $this->md_forecast->getKategoriById($id_kategori);
 
-            $page_data['id_kategori']   = $id_kategori;
-            $page_data['nama_kategori'] = $kategori ? $kategori->nama_kategori : '-';
-            $page_data['data_forecast'] = $this->md_forecast->getAllTampil($id_kategori);
-            $page_data['page_name']     = 'forecast/v_detail_forecast';
-            $page_data['page_title']    = 'Forecast';
-            $page_data['page_desc']     = 'Master Data Forecast';
+            $fromIndentRaw = trim((string) $this->input->get('from_indent', TRUE));
+            $linkedIndents = [];
+            $linkedIndentIds = [];
+            if ($fromIndentRaw !== '') {
+                $rawIds = array_values(array_unique(array_filter(array_map('intval', explode(',', $fromIndentRaw)), function ($v) {
+                    return $v > 0;
+                })));
+                $linkedIndents = $this->md_forecast->getIndentsByIds($rawIds, true);
+                foreach ($linkedIndents as $li) {
+                    $linkedIndentIds[] = (int) $li->id;
+                }
+            }
+
+            $catalogRows = $this->md_forecast->getAllTampil($id_kategori);
+            $mergedRows  = Md_forecast::mergeIndentItemsIntoForecastRows($catalogRows, $linkedIndents);
+
+            $page_data['id_kategori']       = $id_kategori;
+            $page_data['nama_kategori']     = $kategori ? $kategori->nama_kategori : '-';
+            $page_data['data_forecast']     = $mergedRows;
+            $page_data['linked_indents']    = $linkedIndents;
+            $page_data['linked_indent_ids'] = $linkedIndentIds;
+            $page_data['page_name']         = 'forecast/v_detail_forecast';
+            $page_data['page_title']        = 'Forecast';
+            $page_data['page_desc']         = 'Master Data Forecast';
             $this->load->view('index', $page_data);
         }else if ($param == 'detailOLD') {
             $page_data['switch']       = $this->id_navbar();
@@ -108,9 +183,10 @@ class Forecast extends CI_Controller
             $forecast = $this->md_forecast->getForecastById($param3);
 
             if ($forecast) {
-                $page_data['id_forecast']   = $forecast->id;
-                $page_data['data_forecast'] = $this->md_forecast->getDetailForecast($forecast->id,$forecast->status);
-                $page_data['is_update']     = true;
+                $page_data['id_forecast']    = $forecast->id;
+                $page_data['data_forecast']  = $this->md_forecast->getDetailForecast($forecast->id,$forecast->status);
+                $page_data['linked_indents'] = $this->md_forecast->getIndentsByForecastId($forecast->id);
+                $page_data['is_update']      = true;
             } else {
                 $this->session->set_flashdata('error', 'Data forecast tidak ditemukan atau belum dibuat.');
                 redirect(base_url("forecast"));
@@ -187,12 +263,84 @@ class Forecast extends CI_Controller
             $this->db->insert_batch('forecast_detail', $batch_data);
         }
 
+        // Tautkan PO Indent yang menjadi dasar pembuatan PO Forecast ini (cegah double counting)
+        $indentIdsRaw = trim((string) $this->input->post('indent_ids', TRUE));
+        if ($indentIdsRaw !== '') {
+            $indentIds = array_values(array_unique(array_filter(array_map('intval', explode(',', $indentIdsRaw)), function ($v) {
+                return $v > 0;
+            })));
+            if (!empty($indentIds)) {
+                $this->md_forecast->linkIndentsToForecast($indentIds, $id_forecast, $kodeFpp, $id_pengaju);
+                addLog('Forecast', 'Menautkan ' . count($indentIds) . ' PO Indent ke Forecast ' . $kodeFpp);
+            }
+        }
+
         echo json_encode([
             'status'      => 'success',
             'message'     => 'Data forecast berhasil disimpan',
             'id_forecast' => $id_forecast,
             'id_kategori' => $id_kategori
         ]);
+    }
+
+    public function konfirmasi_tanpa_forecast()
+    {
+        grantAccessFor('all');
+
+        if (!$this->_isCurrentUserPicForecast()) {
+            ajaxReturnDie('error', 'Hanya PIC PO Forecast (GM / Regulatory / Management) yang dapat mengonfirmasi status forecast.', FALSE);
+            return;
+        }
+
+        $indentIdsRaw = trim((string) $this->input->post('indent_ids', TRUE));
+        $catatan      = trim((string) $this->input->post('catatan', TRUE));
+        $indentIds    = array_values(array_unique(array_filter(array_map('intval', explode(',', $indentIdsRaw)), function ($v) {
+            return $v > 0;
+        })));
+
+        if (empty($indentIds)) {
+            ajaxReturnDie('error', 'Pilih minimal 1 PO Indent untuk dikonfirmasi.', FALSE);
+            return;
+        }
+
+        $userId = (int) sessPenggunaId();
+        $confirmedRows = $this->md_forecast->confirmIndentsWithoutForecast($indentIds, $userId, $catatan);
+        if (empty($confirmedRows)) {
+            ajaxReturnDie('error', 'Tidak ada PO Indent yang berstatus menunggu konfirmasi (mungkin sudah diproses sebelumnya).', FALSE);
+            return;
+        }
+
+        $picUser = $this->md_pengguna->getById($userId);
+        $picNama = !empty($picUser[0]->nama) ? $picUser[0]->nama : 'PIC PO Forecast';
+
+        // Susun ringkasan item untuk WA Group Gudang & notifikasi in-app Warehouse
+        $lines = [];
+        foreach ($confirmedRows as $idx => $r) {
+            $lines[] = ($idx + 1) . '. [' . $r->kode_indent . '] ' . $r->nama_barang . ' x' . (int) $r->qty . ' (' . $r->nama_customer . ')';
+        }
+        $ringkasan = implode("\n", $lines);
+
+        if (function_exists('waPoIndentTanpaForecastGroup')) {
+            @waPoIndentTanpaForecastGroup([
+                'noPenerima' => 'Gudang PT. VYM',
+                'picNama'    => $picNama,
+                'catatan'    => $catatan,
+                'ringkasan'  => $ringkasan,
+            ]);
+        }
+
+        $cnt = count($confirmedRows);
+        $first = $confirmedRows[0];
+        $ketInApp = $cnt === 1
+            ? "PO Indent {$first->kode_indent} ({$first->nama_barang} x{$first->qty}) dikonfirmasi TIDAK ADA FORECAST oleh {$picNama} - Siap diajukan PO Supplier"
+            : "{$cnt} PO Indent ({$first->kode_indent}, dkk) dikonfirmasi TIDAK ADA FORECAST oleh {$picNama} - Siap diajukan PO Supplier";
+        $this->_notifyWarehouseInApp($ketInApp, 'purchase_order/show/permintaan/purchase_order', 0);
+
+        addLog('Forecast', 'Konfirmasi Tidak Ada Forecast untuk ' . $cnt . ' PO Indent: ' . implode(', ', array_map(function ($r) {
+            return $r->kode_indent;
+        }, $confirmedRows)));
+
+        ajaxReturnDie('success', $cnt . ' PO Indent dikonfirmasi Tidak Ada Forecast. Notifikasi terkirim ke Warehouse & masuk daftar siap PO Supplier.', TRUE);
     }
 
     public function update_detail()
@@ -217,8 +365,11 @@ class Forecast extends CI_Controller
 
         foreach ($details as $row) {
             $this->db->where('id_forecast', $id_forecast)
-                    ->where('id_barang', $row['id_barang'])
-                    ->update('forecast_detail', [
+                    ->where('id_barang', $row['id_barang']);
+            if ((int) ($row['id_barang'] ?? 0) === 0 && !empty($row['nama_barang'])) {
+                $this->db->where('nama_barang', $row['nama_barang']);
+            }
+            $this->db->update('forecast_detail', [
                         'permintaan' => $row['permintaan'],
                         'keterangan' => $row['keterangan']
                     ]);
@@ -231,15 +382,19 @@ class Forecast extends CI_Controller
     {
         $id_forecast = $this->input->post('id_forecast');
         $id_barang   = $this->input->post('id_barang');
+        $nama_barang = trim((string) $this->input->post('nama_barang', TRUE));
 
-        if (!$id_forecast || !$id_barang) {
+        if (!$id_forecast || ($id_barang === null || $id_barang === '')) {
             echo json_encode(['status' => 'error', 'message' => 'Data tidak valid.']);
             return;
         }
 
         $this->db->where('id_forecast', $id_forecast)
-                ->where('id_barang', $id_barang)
-                ->update('forecast_detail', ['status' => 0]);
+                ->where('id_barang', $id_barang);
+        if ((int) $id_barang === 0 && $nama_barang !== '') {
+            $this->db->where('nama_barang', $nama_barang);
+        }
+        $this->db->update('forecast_detail', ['status' => 0]);
 
         echo json_encode(['status' => 'success', 'message' => 'Item berhasil dihapus (status=0).']);
     }
@@ -344,6 +499,11 @@ class Forecast extends CI_Controller
                 $stat_surat = '<span class="badge badge-ecommerce badge-info">Disetujui Director of Corporate Planning & Business Management</span>';
               }else if($row->status == "4"){
                 $stat_surat = '<span class="badge badge-ecommerce badge-info">Disetujui Director</span>';
+                if (!empty($row->id_po_supplier) && !empty($row->kode_po_supplier)) {
+                    $stat_surat .= '<div class="mt-1"><a href="' . base_url('purchase_order/show/detail/purchase_order/' . (int) $row->id_po_supplier) . '" class="badge badge-primary"><i class="fas fa-external-link-alt mr-1"></i>' . htmlspecialchars($row->kode_po_supplier) . '</a></div>';
+                } else {
+                    $stat_surat .= '<div class="mt-1"><a href="' . base_url('purchase_order/show/pengajuan/purchase_order?from_forecast=' . (int) $row->id) . '" class="badge badge-success"><i class="fas fa-shopping-cart mr-1"></i>Siap PO Supplier</a></div>';
+                }
               }else{
                  $stat_surat = '<span class="badge badge-ecommerce badge-danger">Ditolak</span>';
               } 
@@ -520,6 +680,10 @@ public function notifWaAddSuratLink($ulang, $detail){
                 $ambilData 	= $this->md_forecast->getById($id_sp);
                 $kode	        = $ambilData->kode;
                 $id_kategori	= $ambilData->id_kategori;
+                $namaKategori   = $ambilData->nama_kategori ?? '-';
+
+                // Perbarui status PO Indent terhubung menjadi "Sudah Masuk PO Forecast" (disetujui_forecast) & siap PO Supplier
+                $this->md_forecast->markForecastIndentsApproved($id_sp, $kode);
 
                 $urlNotif = "https://office.visiyosindo.id/forecast/show/detail_data/$id_kategori/$id_sp";  
                           
@@ -557,6 +721,13 @@ public function notifWaAddSuratLink($ulang, $detail){
                   ];
               
                   $this->notifWaAprovGroup(1, 1, $dataGroup);
+
+                // Notifikasi in-app ke tim Warehouse bahwa PO Forecast sudah disetujui & masuk daftar pengajuan PO Supplier
+                $this->_notifyWarehouseInApp(
+                    "PO Forecast {$kode} ({$namaKategori}) telah disetujui Director dan siap diajukan PO Supplier",
+                    'purchase_order/show/permintaan/purchase_order',
+                    $id_sp
+                );
       
                addLog('Forecast', 'Menyutujui Forecast No: '.$kode	);
                ajaxReturnDie('success', 'Data Berhasil Ditambahkan', TRUE);
@@ -673,6 +844,7 @@ public function ttd_tolak($param1="", $param2="", $param3=""){
                 $data['status'] = 5;
                 $data['ttd_1'] = 2;
                 $this->md_forecast->updateForecast($id_sp, $data);
+                $this->md_forecast->releaseForecastIndentsOnReject($id_sp);
                           
     
                       //send notif wa
@@ -693,6 +865,7 @@ public function ttd_tolak($param1="", $param2="", $param3=""){
                 $data['status'] = 6;
                 $data['ttd_2'] = 2;
                 $this->md_forecast->updateForecast($id_sp, $data);
+                $this->md_forecast->releaseForecastIndentsOnReject($id_sp);
                           
     
                       //send notif wa
@@ -713,6 +886,7 @@ public function ttd_tolak($param1="", $param2="", $param3=""){
                 $data['status'] = 7;
                 $data['ttd_3'] = 2;
                 $this->md_forecast->updateForecast($id_sp, $data);
+                $this->md_forecast->releaseForecastIndentsOnReject($id_sp);
                           
     
                       //send notif wa

@@ -9,6 +9,24 @@
 
 <div class="row">
 	<div class="col">
+        <input type="hidden" id="from_indent_ids" value="<?= !empty($linked_indent_ids) ? htmlspecialchars(implode(',', $linked_indent_ids)) : '' ?>">
+
+        <?php if (!empty($linked_indents)): ?>
+        <div class="alert alert-info py-2 px-3 mb-3" style="border-left:4px solid #2563eb; font-size:13px;">
+            <div class="font-weight-bold mb-1">
+                <i class="fas fa-link mr-1"></i> Terhubung dengan <?= count($linked_indents) ?> PO Indent (otomatis terisi di tabel bawah, jangan dihitung ganda):
+            </div>
+            <ul class="mb-0 pl-3">
+                <?php foreach ($linked_indents as $li): ?>
+                    <li>
+                        <strong><?= htmlspecialchars($li->kode_indent) ?></strong> — <?= htmlspecialchars($li->nama_customer) ?>:
+                        <strong><?= htmlspecialchars($li->nama_barang) ?></strong> (Qty: <?= (int) $li->qty ?>)
+                        <?= !empty($li->no_po_customer) ? ' [PO: ' . htmlspecialchars($li->no_po_customer) . ']' : '' ?>
+                    </li>
+                <?php endforeach; ?>
+            </ul>
+        </div>
+        <?php endif; ?>
 
         <div class="form-group mb-3" style="max-width: 650px;">
             <label for="link_lampiran" class="font-weight-bold mb-1">
@@ -56,24 +74,33 @@
                     <?php 
                     $no = 1;
                     if (!empty($data_forecast)) {
-                        foreach ($data_forecast as $row) { ?>
-                            <tr>
+                        foreach ($data_forecast as $row) {
+                            $isFromIndent = !empty($row->is_from_indent);
+                            $prefillQty   = isset($row->prefill_permintaan) && $row->prefill_permintaan !== '' ? $row->prefill_permintaan : '';
+                            $prefillKet   = isset($row->prefill_keterangan) ? (string) $row->prefill_keterangan : '';
+                        ?>
+                            <tr class="<?= $isFromIndent ? 'table-warning' : '' ?>">
                                 <td><?= $no++ ?></td>
                                 <td hidden>
-                                    <input type="hidden" class="id_barang" value="<?= $row->id_barang ?>">
+                                    <input type="hidden" class="id_barang" value="<?= (int) $row->id_barang ?>">
                                 </td>
-                                <td class="nama_barang"><?= $row->nama_barang ?></td>
-                                <td class="satuan"><?= $row->nama_satuan ?></td>
+                                <td class="nama_barang" data-raw-name="<?= htmlspecialchars($row->nama_barang, ENT_QUOTES, 'UTF-8') ?>">
+                                    <?= htmlspecialchars($row->nama_barang) ?>
+                                    <?php if ($isFromIndent): ?>
+                                        <div><span class="badge badge-primary" style="font-size:10px;">PO Indent</span></div>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="satuan"><?= htmlspecialchars($row->nama_satuan) ?></td>
                                 <td class="terjual_lalu"><?= $row->terjual_tahun_lalu ?></td>
                                 <td class="terjual_ini"><?= $row->terjual_tahun_ini ?></td>
                                 <td class="stok"><?= $row->jual_stok ?></td>
                                 <td class="demo"><?= $row->demo_stok ?></td>
                                 <td class="customer"><?= $row->barang_customer_stok ?></td>
                                 <td>
-                                    <input type="number" min="0" class="form-control permintaan" placeholder="Jumlah PO">
+                                    <input type="number" min="0" class="form-control permintaan" placeholder="Jumlah PO" value="<?= htmlspecialchars((string) $prefillQty, ENT_QUOTES, 'UTF-8') ?>">
                                 </td>
                                 <td>
-                                    <input type="text" class="form-control keterangan" placeholder="Keterangan">
+                                    <input type="text" class="form-control keterangan" placeholder="Keterangan" value="<?= htmlspecialchars($prefillKet, ENT_QUOTES, 'UTF-8') ?>">
                                 </td>
                                 <td class="text-center">
                                     <button type="button" class="btn btn-sm btn-danger btn-hapus">
@@ -129,15 +156,16 @@ document.addEventListener('DOMContentLoaded', function() {
             var row = $(this);
 
             if (row.find('.id_barang').length > 0) {
+                var namaCell = row.find('.nama_barang');
                 details.push({
                     id_barang: row.find('.id_barang').val(),
-                    nama_barang: row.find('.nama_barang').text(),
-                    satuan: row.find('.satuan').text(),
-                    terjual_tahun_lalu: row.find('.terjual_lalu').text(),
-                    terjual_tahun_ini: row.find('.terjual_ini').text(),
-                    total_stok: row.find('.stok').text(),
-                    demo_stok: row.find('.demo').text(),
-                    barang_customer_stok: row.find('.customer').text(),
+                    nama_barang: namaCell.attr('data-raw-name') || namaCell.text().trim(),
+                    satuan: row.find('.satuan').text().trim(),
+                    terjual_tahun_lalu: row.find('.terjual_lalu').text().trim(),
+                    terjual_tahun_ini: row.find('.terjual_ini').text().trim(),
+                    total_stok: row.find('.stok').text().trim(),
+                    demo_stok: row.find('.demo').text().trim(),
+                    barang_customer_stok: row.find('.customer').text().trim(),
                     permintaan: row.find('.permintaan').val(),
                     keterangan: row.find('.keterangan').val()
                 });
@@ -152,12 +180,13 @@ document.addEventListener('DOMContentLoaded', function() {
         Swal.fire({
             title: 'Simpan Draft Pengajuan Forecast?',
             text: "Data forecast akan disimpan ke database",
+            type: 'question',
             icon: 'question',
             showCancelButton: true,
             confirmButtonText: 'Ya, Simpan',
             cancelButtonText: 'Batal'
         }).then(function(result) {
-            if (result.isConfirmed) {
+            if (result.isConfirmed || result.value) {
                 $.ajax({
                     method: 'POST',
                     url: "<?= base_url('forecast/save_detail') ?>",
@@ -165,6 +194,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     data: {
                         id_kategori: $('.id_kategori').val(),
                         link_lampiran: $('#link_lampiran').val().trim(),
+                        indent_ids: $('#from_indent_ids').val() || '',
+                        csrf_token: (typeof token !== 'undefined' ? token : ''),
                         details: details
                     },
                     success: function (res) {

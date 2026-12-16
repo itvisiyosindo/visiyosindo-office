@@ -39,6 +39,9 @@ class Purchase_order extends CI_Controller
     $this->load->model('md_tiket');
     $this->load->model('md_fpp');
     $this->load->model('md_purchase_order');
+    $this->load->model('md_tracking');
+    $this->load->model('md_forecast');
+    $this->load->model('md_po_system');
     $this->load->model('md_surat_part_two');
     $this->load->model('md_surat_list');
     $this->load->model('md_prov_kota');
@@ -59,6 +62,12 @@ class Purchase_order extends CI_Controller
         $page_data['data_detail']    = $this->md_purchase_order->getDetailPOById($param3);
 
         $gc  = $this->md_purchase_order->getPOById($param3);
+        if (!empty($gc[0]) && in_array((int)$gc[0]->status, [4, 7, 8, 9], true)) {
+          $this->_syncPoToTrackingSafe($param3);
+        }
+        $page_data['tracking_info']   = $this->md_tracking->getTrackingByPoId($param3);
+        $page_data['linked_indents']  = $this->md_purchase_order->getIndentsByPoSupplierId($param3);
+        $page_data['linked_forecast'] = (!empty($gc[0]->id_forecast)) ? $this->md_forecast->getById((int) $gc[0]->id_forecast) : null;
         if ($gc[0]->id_po > 102) {
           $page_data['page_name']     = 'purchase_order/v_detail_po';
         } else if ($gc[0]->id_po > 18 && $gc[0]->id_po <= 102) {
@@ -86,11 +95,15 @@ class Purchase_order extends CI_Controller
       }
     } else if ($param == 'permintaan') {
       if ($param2 == 'purchase_order') {
-        $page_data['switch']        = $this->id_navbar();
-        $page_data['list_supplier'] = $this->md_purchase_order->getSupplier();
-        $page_data['page_name']     = 'purchase_order/v_purchase_order';
-        $page_data['page_title']    = 'Purchase Order';
-        $page_data['page_desc']     = 'Daftar Pengajuan Purchase Order';
+        $this->md_po_system->ensurePoPendingSchema();
+        $this->md_po_system->syncIndentItemsToPoPending();
+        $page_data['switch']                    = $this->id_navbar();
+        $page_data['list_supplier']             = $this->md_purchase_order->getSupplier();
+        $page_data['ready_forecasts']           = $this->md_forecast->getApprovedForecastsReadyForPo();
+        $page_data['ready_indents_no_forecast'] = $this->md_forecast->getPendingIndentQueue('tanpa_forecast');
+        $page_data['page_name']                 = 'purchase_order/v_purchase_order';
+        $page_data['page_title']                = 'Purchase Order';
+        $page_data['page_desc']                 = 'Daftar Pengajuan Purchase Order';
         $this->load->view('index', $page_data);
       } else if ($param2 == 'purchase_order1') {
         $page_data['switch']        = $this->id_navbar();
@@ -102,27 +115,72 @@ class Purchase_order extends CI_Controller
       }
     } else if ($param == 'pengajuan') {
       if ($param2 == 'purchase_order') {
+        $this->md_po_system->ensurePoPendingSchema();
         $page_data['switch']        = $this->id_navbar();
         $page_data['pengguna']      = $this->md_pengguna->getById(sessPenggunaId());
         $page_data['list_kota']     = $this->md_prov_kota->getAllKota();
         $page_data['list_supplier'] = $this->md_purchase_order->getSupplier();
 
-        // Pre-fill dari konsolidasi PO Indent (?from_indent=1,2,3)
-        $prefillIndentItems = [];
-        $prefillIndentIds   = [];
+        $prefillIndentItems             = [];
+        $prefillIndentIds               = [];
+        $prefillForecast                = null;
+        $skippedUnconfirmedIndentCount  = 0;
+
+        // Opsi 1: Pre-fill dari PO Forecast yang sudah disetujui final (?from_forecast=ID)
+        $fromForecastId = (int) $this->input->get('from_forecast', TRUE);
+        if ($fromForecastId > 0) {
+          $fcRow = $this->md_forecast->getById($fromForecastId);
+          if ($fcRow && (int) $fcRow->status === 4 && empty($fcRow->id_po_supplier)) {
+            $prefillForecast = $fcRow;
+            $fcItems = $this->md_forecast->getForecastItemsForPoSupplier($fromForecastId);
+            $fcIndents = $this->md_forecast->getIndentsByForecastId($fromForecastId);
+            foreach ($fcIndents as $fi) {
+              if ((int) $fi->status === 0) {
+                $prefillIndentIds[] = (int) $fi->id;
+              }
+            }
+            foreach ($fcItems as $fci) {
+              $detText = 'Ref PO Forecast: ' . $fcRow->kode;
+              if (!empty($fci->keterangan)) {
+                $detText .= ' | ' . trim((string) $fci->keterangan);
+              }
+              $prefillIndentItems[] = [
+                'nama_barang'   => (string) $fci->nama_barang,
+                'kode_barang'   => (string) ($fci->kode_barang ?: ''),
+                'supplier'      => '',
+                'stok_gudang'   => (int) ($fci->stok ?: 0),
+                'kebutuhan'     => (int) $fci->permintaan,
+                'rencana'       => (int) $fci->permintaan,
+                'detail'        => $detText,
+                'indent_ids'    => [],
+                'from_forecast' => true,
+              ];
+            }
+          }
+        }
+
+        // Opsi 2: Pre-fill dari konsolidasi PO Indent yang sudah dikonfirmasi PIC Forecast (?from_indent=1,2,3)
         $fromIndentRaw = trim((string) $this->input->get('from_indent', TRUE));
-        if ($fromIndentRaw !== '' && $this->db->table_exists('po_indent')) {
+        if (!$prefillForecast && $fromIndentRaw !== '' && $this->db->table_exists('po_indent')) {
           $rawIds = array_values(array_unique(array_filter(array_map('intval', explode(',', $fromIndentRaw)), function ($v) {
             return $v > 0;
           })));
           if (!empty($rawIds)) {
-            $indentRows = $this->db->from('po_indent')
+            $allRequested = $this->db->from('po_indent')
               ->where_in('id', $rawIds)
               ->where('status', 0)
               ->where('is_deleted', 0)
               ->order_by('nama_barang', 'ASC')
               ->get()
               ->result();
+            $indentRows = [];
+            foreach ($allRequested as $ar) {
+              if (Md_po_system::isIndentReadyForPoSupplier($ar)) {
+                $indentRows[] = $ar;
+              } else {
+                $skippedUnconfirmedIndentCount++;
+              }
+            }
             $grouped = [];
             foreach ($indentRows as $ir) {
               $prefillIndentIds[] = (int) $ir->id;
@@ -156,14 +214,16 @@ class Purchase_order extends CI_Controller
                 'supplier'    => $g['supplier'],
                 'kebutuhan'   => $g['qty'],
                 'rencana'     => $g['qty'],
-                'detail'      => 'PO Pending: ' . implode('; ', $g['notes']),
+                'detail'      => 'PO Pending (Tanpa Forecast): ' . implode('; ', $g['notes']),
                 'indent_ids'  => $g['indent_ids'],
               ];
             }
           }
         }
-        $page_data['prefill_indent_items'] = $prefillIndentItems;
-        $page_data['prefill_indent_ids']   = $prefillIndentIds;
+        $page_data['prefill_indent_items']            = $prefillIndentItems;
+        $page_data['prefill_indent_ids']              = $prefillIndentIds;
+        $page_data['prefill_forecast']                = $prefillForecast;
+        $page_data['skipped_unconfirmed_indent_count'] = $skippedUnconfirmedIndentCount;
 
         $page_data['page_name']     = 'purchase_order/v_aju_po';
         $page_data['page_title']    = 'Purchase Order';
@@ -187,6 +247,30 @@ class Purchase_order extends CI_Controller
   public function add()
   {
     grantAccessFor('all');
+
+    $this->md_po_system->ensurePoPendingSchema();
+    $this->md_forecast->ensureIntegrationSchema();
+
+    // Validasi PO Forecast sumber jika pengajuan berasal dari PO Forecast
+    $idForecast   = (int) $this->input->post('id_forecast', TRUE);
+    $kodeForecast = null;
+    if ($idForecast > 0) {
+      $fcSrc = $this->md_forecast->getById($idForecast);
+      if (!$fcSrc || (int) $fcSrc->status !== 4) {
+        ajaxReturnDie('error', 'PO Forecast belum disetujui final oleh Director sehingga belum dapat diajukan ke PO Supplier.', FALSE);
+        return;
+      }
+      if (!empty($fcSrc->id_po_supplier)) {
+        ajaxReturnDie('error', 'PO Forecast ' . $fcSrc->kode . ' sudah pernah diajukan ke PO Supplier (' . $fcSrc->kode_po_supplier . ').', FALSE);
+        return;
+      }
+      $kodeForecast = (string) $fcSrc->kode;
+    }
+
+    $indentIdsRaw = trim((string) $this->input->post('indent_ids', TRUE));
+    $indentIds = $indentIdsRaw !== ''
+      ? array_values(array_unique(array_filter(array_map('intval', explode(',', $indentIdsRaw)), function ($v) { return $v > 0; })))
+      : [];
 
     //menambah pengajuan PO
     $this->md_purchase_order->reset_increment("purchase_order");
@@ -220,6 +304,9 @@ class Purchase_order extends CI_Controller
     $jenisPo               = trim((string) $this->input->post('jenis_po', TRUE));
     $allowedJenisPo        = ['PO Supplier Impor', 'PO Supplier Domestik'];
     $data['jenis_po']      = in_array($jenisPo, $allowedJenisPo, true) ? $jenisPo : null;
+    $data['id_forecast']   = $idForecast > 0 ? $idForecast : null;
+    $data['kode_forecast'] = $kodeForecast;
+    $data['sumber_pengajuan'] = $idForecast > 0 ? 'forecast' : (!empty($indentIds) ? 'indent_tanpa_forecast' : 'manual');
     $data['kota_pengajuan']  = $this->input->post('kota_aju', TRUE);
     //$data['tanggal']	      = date_db_format($this->input->post('tanggal', TRUE));
     $data['tgl_pengajuan']  = date_db_format($this->input->post('pengajuan', TRUE));
@@ -253,22 +340,33 @@ class Purchase_order extends CI_Controller
       }
     }
 
-    // Jika berasal dari konsolidasi PO Indent, kunci status PO Indent agar tidak diajukan double
-    $indentIdsRaw = trim((string) $this->input->post('indent_ids', TRUE));
-    if ($indentIdsRaw !== '' && $this->db->table_exists('po_indent')) {
-      $indentIds = array_values(array_unique(array_filter(array_map('intval', explode(',', $indentIdsRaw)), function ($v) {
-        return $v > 0;
-      })));
-      if (!empty($indentIds)) {
-        $this->db->where_in('id', $indentIds)
+    // Kunci PO Forecast & PO Indent terkait agar tidak diajukan double ke PO Supplier
+    if ($idForecast > 0) {
+      $this->md_forecast->updateForecast($idForecast, [
+        'id_po_supplier'   => (int) $lastGcId,
+        'kode_po_supplier' => $kodeFpp,
+      ]);
+      if ($this->db->table_exists('po_indent')) {
+        $this->db->where('id_forecast', $idForecast)
           ->where('status', 0)
           ->where('is_deleted', 0)
           ->update('po_indent', [
             'status'           => 1,
             'id_po_supplier'   => (int) $lastGcId,
-            'kode_po_supplier' => $kodeFpp
+            'kode_po_supplier' => $kodeFpp,
           ]);
       }
+    }
+    if (!empty($indentIds) && $this->db->table_exists('po_indent')) {
+      $this->db->where_in('id', $indentIds)
+        ->where('status', 0)
+        ->where('is_deleted', 0)
+        ->where_in('forecast_status', ['tanpa_forecast', 'disetujui_forecast'])
+        ->update('po_indent', [
+          'status'           => 1,
+          'id_po_supplier'   => (int) $lastGcId,
+          'kode_po_supplier' => $kodeFpp,
+        ]);
     }
 
 
@@ -314,6 +412,30 @@ class Purchase_order extends CI_Controller
   {
     grantAccessFor('all');
 
+    $this->md_po_system->ensurePoPendingSchema();
+    $this->md_forecast->ensureIntegrationSchema();
+
+    // Validasi PO Forecast sumber jika pengajuan berasal dari PO Forecast
+    $idForecast   = (int) $this->input->post('id_forecast', TRUE);
+    $kodeForecast = null;
+    if ($idForecast > 0) {
+      $fcSrc = $this->md_forecast->getById($idForecast);
+      if (!$fcSrc || (int) $fcSrc->status !== 4) {
+        ajaxReturnDie('error', 'PO Forecast belum disetujui final oleh Director sehingga belum dapat diajukan ke PO Supplier.', FALSE);
+        return;
+      }
+      if (!empty($fcSrc->id_po_supplier)) {
+        ajaxReturnDie('error', 'PO Forecast ' . $fcSrc->kode . ' sudah pernah diajukan ke PO Supplier (' . $fcSrc->kode_po_supplier . ').', FALSE);
+        return;
+      }
+      $kodeForecast = (string) $fcSrc->kode;
+    }
+
+    $indentIdsRaw = trim((string) $this->input->post('indent_ids', TRUE));
+    $indentIds = $indentIdsRaw !== ''
+      ? array_values(array_unique(array_filter(array_map('intval', explode(',', $indentIdsRaw)), function ($v) { return $v > 0; })))
+      : [];
+
     //menambah pengajuan PO
     $this->md_purchase_order->reset_increment("purchase_order");
     $idFpp = $this->md_purchase_order->getKodeId();
@@ -346,6 +468,9 @@ class Purchase_order extends CI_Controller
     $jenisPo               = trim((string) $this->input->post('jenis_po', TRUE));
     $allowedJenisPo        = ['PO Supplier Impor', 'PO Supplier Domestik'];
     $data['jenis_po']      = in_array($jenisPo, $allowedJenisPo, true) ? $jenisPo : null;
+    $data['id_forecast']   = $idForecast > 0 ? $idForecast : null;
+    $data['kode_forecast'] = $kodeForecast;
+    $data['sumber_pengajuan'] = $idForecast > 0 ? 'forecast' : (!empty($indentIds) ? 'indent_tanpa_forecast' : 'manual');
     $data['kota_pengajuan']  = $this->input->post('kota_aju', TRUE);
     //$data['tanggal']	      = date_db_format($this->input->post('tanggal', TRUE));
     $data['tgl_pengajuan']  = date_db_format($this->input->post('pengajuan', TRUE));
@@ -379,22 +504,33 @@ class Purchase_order extends CI_Controller
       }
     }
 
-    // Jika berasal dari konsolidasi PO Indent, kunci status PO Indent agar tidak diajukan double
-    $indentIdsRaw = trim((string) $this->input->post('indent_ids', TRUE));
-    if ($indentIdsRaw !== '' && $this->db->table_exists('po_indent')) {
-      $indentIds = array_values(array_unique(array_filter(array_map('intval', explode(',', $indentIdsRaw)), function ($v) {
-        return $v > 0;
-      })));
-      if (!empty($indentIds)) {
-        $this->db->where_in('id', $indentIds)
+    // Kunci PO Forecast & PO Indent terkait agar tidak diajukan double ke PO Supplier
+    if ($idForecast > 0) {
+      $this->md_forecast->updateForecast($idForecast, [
+        'id_po_supplier'   => (int) $lastGcId,
+        'kode_po_supplier' => $kodeFpp,
+      ]);
+      if ($this->db->table_exists('po_indent')) {
+        $this->db->where('id_forecast', $idForecast)
           ->where('status', 0)
           ->where('is_deleted', 0)
           ->update('po_indent', [
             'status'           => 1,
             'id_po_supplier'   => (int) $lastGcId,
-            'kode_po_supplier' => $kodeFpp
+            'kode_po_supplier' => $kodeFpp,
           ]);
       }
+    }
+    if (!empty($indentIds) && $this->db->table_exists('po_indent')) {
+      $this->db->where_in('id', $indentIds)
+        ->where('status', 0)
+        ->where('is_deleted', 0)
+        ->where_in('forecast_status', ['tanpa_forecast', 'disetujui_forecast'])
+        ->update('po_indent', [
+          'status'           => 1,
+          'id_po_supplier'   => (int) $lastGcId,
+          'kode_po_supplier' => $kodeFpp,
+        ]);
     }
 
 
@@ -553,6 +689,7 @@ class Purchase_order extends CI_Controller
         $data['status'] = 4;
         $data['ttd_4'] = 1;
         $this->md_purchase_order->updatePO($id_sp, $data);
+        $this->_syncPoToTrackingSafe($id_sp);
 
 
 
@@ -597,6 +734,7 @@ class Purchase_order extends CI_Controller
 
 
     $this->md_purchase_order->updatePO($id_sp, $data);
+    $this->_syncPoToTrackingSafe($id_sp, true);
 
     //send notif wa
     $dataWa = [
@@ -648,6 +786,7 @@ class Purchase_order extends CI_Controller
 
 
     $this->md_purchase_order->updatePO($id_sp, $data);
+    $this->_syncPoToTrackingSafe($id_sp);
 
     //send notif wa
     /* $dataWa = [
@@ -689,6 +828,63 @@ class Purchase_order extends CI_Controller
   }
 
 
+  private function _syncPoToTrackingSafe($id_po_supplier, $forceSyncNoPo = false)
+  {
+    try {
+      $this->md_tracking->syncPoSupplierToTracking((int) $id_po_supplier, (bool) $forceSyncNoPo);
+    } catch (\Throwable $e) {
+      log_message('error', 'Sync PO Supplier to Tracking failed (PO #' . (int) $id_po_supplier . '): ' . $e->getMessage());
+    }
+  }
+
+  public function update_tracking_meta($id_po = null)
+  {
+    grantAccessFor('all');
+
+    $idPo = (int) $id_po;
+    if ($idPo <= 0) {
+      ajaxReturnDie('error', 'ID Purchase Order tidak valid.', FALSE);
+      return;
+    }
+
+    $poRows = $this->md_purchase_order->getPOById($idPo);
+    if (empty($poRows[0])) {
+      ajaxReturnDie('error', 'Data Purchase Order tidak ditemukan.', FALSE);
+      return;
+    }
+    $po = $poRows[0];
+
+    $uid = (string) sessPenggunaId();
+    $allowedUsers = ['1', '7', '23', '33', '54', '107', '737', '749', '764', '769', '777', (string) $po->idPengaju];
+    if (!in_array($uid, $allowedUsers, true)) {
+      ajaxReturnDie('error', 'Anda tidak memiliki izin mengubah klasifikasi PO ini.', FALSE);
+      return;
+    }
+
+    $jenisPo       = trim((string) $this->input->post('jenis_po', TRUE));
+    $gudangTujuan  = trim((string) $this->input->post('nama_gudang_tujuan', TRUE));
+    $allowedJenis  = ['PO Supplier Impor', 'PO Supplier Domestik'];
+    $allowedGudang = ['Gudang Pusat', 'Gudang Jakarta', 'Gudang Jogja'];
+
+    if (!in_array($jenisPo, $allowedJenis, true)) {
+      ajaxReturnDie('error', 'Pilih Jenis PO (Impor atau Domestik) terlebih dahulu.', FALSE);
+      return;
+    }
+
+    $upd = ['jenis_po' => $jenisPo];
+    if (in_array($gudangTujuan, $allowedGudang, true)) {
+      $upd['nama_gudang_tujuan'] = $gudangTujuan;
+    }
+
+    $this->md_purchase_order->updatePO($idPo, $upd);
+    if (in_array((int) $po->status, [4, 7, 8, 9], true)) {
+      $this->_syncPoToTrackingSafe($idPo, true);
+    }
+
+    addLog('Update Klasifikasi PO', 'Memperbarui Jenis PO ' . $po->kode_po . ' menjadi ' . $jenisPo);
+    ajaxReturnDie('success', 'Jenis PO berhasil diperbarui dan disinkronkan ke Sistem Tracking.', TRUE);
+  }
+
   private function _releasePoIndentLinks($id_po_supplier)
   {
     $idPo = (int) $id_po_supplier;
@@ -698,6 +894,13 @@ class Purchase_order extends CI_Controller
         ->where('is_deleted', 0)
         ->update('po_indent', [
           'status'           => 0,
+          'id_po_supplier'   => null,
+          'kode_po_supplier' => null
+        ]);
+    }
+    if ($idPo > 0 && $this->db->table_exists('forecast') && $this->db->field_exists('id_po_supplier', 'forecast')) {
+      $this->db->where('id_po_supplier', $idPo)
+        ->update('forecast', [
           'id_po_supplier'   => null,
           'kode_po_supplier' => null
         ]);
@@ -724,6 +927,7 @@ class Purchase_order extends CI_Controller
         $data['alasan_penolakan'] = $alasan;
         $this->md_purchase_order->updatePO($id_sp, $data);
         $this->_releasePoIndentLinks($id_sp);
+        $this->_syncPoToTrackingSafe($id_sp);
 
         //send notif wa
         $dataWa = [
@@ -746,6 +950,7 @@ class Purchase_order extends CI_Controller
         $data['alasan_penolakan'] = $alasan;
         $this->md_purchase_order->updatePO($id_sp, $data);
         $this->_releasePoIndentLinks($id_sp);
+        $this->_syncPoToTrackingSafe($id_sp);
 
         //send notif wa
         $dataWa = [
@@ -767,6 +972,7 @@ class Purchase_order extends CI_Controller
         $data['alasan_penolakan'] = $alasan;
         $this->md_purchase_order->updatePO($id_sp, $data);
         $this->_releasePoIndentLinks($id_sp);
+        $this->_syncPoToTrackingSafe($id_sp);
 
         //send notif wa
         $dataWa = [
@@ -789,6 +995,7 @@ class Purchase_order extends CI_Controller
         $data['alasan_penolakan'] = $alasan;
         $this->md_purchase_order->updatePO($id_sp, $data);
         $this->_releasePoIndentLinks($id_sp);
+        $this->_syncPoToTrackingSafe($id_sp);
 
         //send notif wa
         $dataWa = [
@@ -811,6 +1018,7 @@ class Purchase_order extends CI_Controller
         $data['alasan_penolakan'] = $alasan;
         $this->md_purchase_order->updatePO($id_sp, $data);
         $this->_releasePoIndentLinks($id_sp);
+        $this->_syncPoToTrackingSafe($id_sp);
 
         //send notif wa
         $dataWa = [
@@ -844,6 +1052,7 @@ class Purchase_order extends CI_Controller
 
     $this->md_purchase_order->updatePO($id, $data);
     $this->_releasePoIndentLinks($id);
+    $this->_syncPoToTrackingSafe($id);
 
     addLog('Menghapus purchase order', 'Menghapus purchase order  ');
     ajaxReturnDie('success', 'purchase order berhasil dihapus', 'reload_table');
@@ -915,6 +1124,8 @@ class Purchase_order extends CI_Controller
       // }
       $start = $this->input->post('start');
       $data  = array();
+      $poIds = array_map(function ($r) { return (int) $r->id_po; }, $dt['data']);
+      $trackingMap = $this->md_tracking->getTrackingSummaryByPoIds($poIds);
       foreach ($dt['data'] as $row) {
 
 
@@ -977,6 +1188,22 @@ class Purchase_order extends CI_Controller
           $jenisBadge = '<span class="text-muted">-</span>';
         }
 
+        $trackingBadge = '';
+        $tInfo = $trackingMap[(int) $row->id_po] ?? null;
+        if ($tInfo) {
+          if ($tInfo['is_batal']) {
+            $tClass = 'badge-danger';
+            $tText  = $tInfo['kode'] . ' (Batal)';
+          } elseif ($tInfo['is_all_done']) {
+            $tClass = 'badge-success';
+            $tText  = $tInfo['kode'] . ' (' . $tInfo['completed_cnt'] . '/' . $tInfo['total_stages'] . ' Selesai)';
+          } else {
+            $tClass = $tInfo['type'] === 'domestik' ? 'badge-primary' : 'badge-dark';
+            $tText  = $tInfo['kode'] . ' (' . $tInfo['completed_cnt'] . '/' . $tInfo['total_stages'] . ')';
+          }
+          $trackingBadge = '<div class="mt-1"><a href="' . htmlspecialchars($tInfo['url']) . '" class="badge ' . $tClass . '" title="Buka ' . htmlspecialchars($tInfo['type_label']) . ': ' . htmlspecialchars($tInfo['active_label']) . '"><i class="fas fa-route mr-1"></i>' . htmlspecialchars($tText) . '</a></div>';
+        }
+
         $th = array();
         $th[] = ++$start;
         $th[] = $kode_po;
@@ -986,7 +1213,7 @@ class Purchase_order extends CI_Controller
         $th[] = $jenisBadge;
         $th[] = $row->supplier;
         $th[] = $row->no_po;
-        $th[] = $stat_surat;
+        $th[] = $stat_surat . $trackingBadge;
         //$th[] = $li_btn;
         $data[] = $th;
       }
@@ -1002,6 +1229,8 @@ class Purchase_order extends CI_Controller
       // }
       $start = $this->input->post('start');
       $data  = array();
+      $poIds = array_map(function ($r) { return (int) $r->id_po; }, $dt['data']);
+      $trackingMap = $this->md_tracking->getTrackingSummaryByPoIds($poIds);
       foreach ($dt['data'] as $row) {
 
 

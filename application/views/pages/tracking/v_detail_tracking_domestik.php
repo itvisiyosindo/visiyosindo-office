@@ -83,6 +83,11 @@ $statusMeta = [
         <a href="<?= base_url('tracking/tracking_domestik') ?>" class="btn btn-secondary btn-sm">
             <i class="fas fa-arrow-left mr-1"></i> Kembali ke Daftar
         </a>
+        <?php if (!empty($domestik_row->id_po_supplier)): ?>
+            <a href="<?= base_url('purchase_order/show/detail/purchase_order/' . (int)$domestik_row->id_po_supplier) ?>" target="_blank" class="btn btn-outline-info btn-sm ml-1 font-weight-bold">
+                <i class="fas fa-file-invoice mr-1"></i> Buka Detail PO Supplier
+            </a>
+        <?php endif; ?>
         <button type="button" class="btn btn-outline-primary btn-sm ml-1" data-toggle="modal" data-target="#modalEditDomHeader">
             <i class="fas fa-edit mr-1"></i> Edit Info Utama
         </button>

@@ -843,6 +843,86 @@ class Md_po_system extends CI_Model
     }
 
     /**
+     * Ambil daftar pengguna aktif PIC PO Forecast (GM & Regulatory) untuk notifikasi in-app Office
+     */
+    public function getPicForecastUsers()
+    {
+        // shortcut: deteksi PIC PO Forecast memakai ID GM/Regulatory tetap (33, 84, 766) + pola jabatan karena DB produksi tidak dicek lokal; sesuaikan ke pengguna_id tetap bila PIC berubah
+        return $this->db->select('pengguna_id, nama, jabatan, no_hp, email')
+            ->from('pengguna')
+            ->where('is_active', 1)
+            ->group_start()
+                ->where_in('pengguna_id', [33, 84, 766])
+                ->or_like('jabatan', 'General Manager', 'both')
+                ->or_like('jabatan', 'Regulatory', 'both')
+                ->or_like('jabatan', 'Forecast', 'both')
+            ->group_end()
+            ->get()
+            ->result();
+    }
+
+    /**
+     * Kirim notifikasi in-app ke PIC PO Forecast saat ada PO Indent baru yang perlu konfirmasi
+     */
+    public function notifyPicForecastNewIndents($insertedItems, $senderId = null)
+    {
+        if (empty($insertedItems) || !$this->db->table_exists('notifikasipengguna')) {
+            return 0;
+        }
+        if (!isset($this->md_notifikasi)) {
+            $this->load->model('md_notifikasi');
+        }
+        $picUsers = $this->getPicForecastUsers();
+        if (empty($picUsers)) {
+            return 0;
+        }
+        $count = count($insertedItems);
+        $first = is_array($insertedItems[0]) ? $insertedItems[0] : (array)$insertedItems[0];
+        $cust  = trim((string)($first['nama_customer'] ?? '-'));
+        $brg   = trim((string)($first['nama_barang'] ?? '-'));
+        $kode  = trim((string)($first['kode_indent'] ?? ''));
+        $ket   = $count === 1
+            ? "PO Indent baru ({$kode}) - {$cust}: {$brg} menunggu konfirmasi PO Forecast"
+            : "{$count} item PO Indent baru (a.n. {$cust}, dkk) menunggu konfirmasi PO Forecast";
+
+        $senderId = $senderId ? (int)$senderId : (function_exists('sessPenggunaId') ? (int)sessPenggunaId() : 1);
+        $sent = 0;
+        foreach ($picUsers as $u) {
+            $uid = (int)$u->pengguna_id;
+            if ($uid > 0 && $this->md_notifikasi->pushInboxNotif($uid, $ket, 'forecast/show/list', $senderId ?: 1, 0, 3)) {
+                $sent++;
+            }
+        }
+        return $sent;
+    }
+
+    /**
+     * Apakah baris PO Indent sudah dikonfirmasi PIC Forecast & siap diajukan ke PO Supplier
+     */
+    public static function isIndentReadyForPoSupplier($row)
+    {
+        if (!$row) {
+            return false;
+        }
+        $status = (int)(is_object($row) ? ($row->status ?? -1) : ($row['status'] ?? -1));
+        $fcSt   = strtolower(trim((string)(is_object($row) ? ($row->forecast_status ?? 'menunggu_konfirmasi') : ($row['forecast_status'] ?? 'menunggu_konfirmasi'))));
+        return $status === 0 && in_array($fcSt, ['disetujui_forecast', 'tanpa_forecast'], true);
+    }
+
+    /**
+     * Apakah baris PO Indent masih boleh diedit/dihapus sebelum masuk proses Forecast / PO Supplier
+     */
+    public static function canIndentBeEdited($row)
+    {
+        if (!$row) {
+            return false;
+        }
+        $status = (int)(is_object($row) ? ($row->status ?? -1) : ($row['status'] ?? -1));
+        $fcSt   = strtolower(trim((string)(is_object($row) ? ($row->forecast_status ?? 'menunggu_konfirmasi') : ($row['forecast_status'] ?? 'menunggu_konfirmasi'))));
+        return $status === 0 && $fcSt === 'menunggu_konfirmasi';
+    }
+
+    /**
      * Ambil daftar pengguna aktif tim Warehouse / Gudang / Logistik untuk notifikasi in-app Office
      */
     public function getWarehouseUsers()
@@ -999,6 +1079,12 @@ class Md_po_system extends CI_Model
             `supplier_rencana` varchar(200) DEFAULT NULL,
             `keterangan` text DEFAULT NULL,
             `status` tinyint(2) NOT NULL DEFAULT 0 COMMENT '0=Menunggu Konsolidasi, 1=Sudah Masuk PO Supplier, 2=Selesai, 9=Batal',
+            `forecast_status` varchar(30) NOT NULL DEFAULT 'menunggu_konfirmasi' COMMENT 'menunggu_konfirmasi, proses_forecast, disetujui_forecast, tanpa_forecast',
+            `id_forecast` int(11) DEFAULT NULL,
+            `kode_forecast` varchar(100) DEFAULT NULL,
+            `forecast_confirmed_by` int(11) DEFAULT NULL,
+            `forecast_confirmed_at` datetime DEFAULT NULL,
+            `forecast_catatan` text DEFAULT NULL,
             `id_po_supplier` int(11) DEFAULT NULL,
             `kode_po_supplier` varchar(100) DEFAULT NULL,
             `id_po_pending` int(11) DEFAULT NULL,
@@ -1011,6 +1097,8 @@ class Md_po_system extends CI_Model
             `is_deleted` tinyint(1) NOT NULL DEFAULT 0,
             PRIMARY KEY (`id`),
             KEY `idx_status` (`status`),
+            KEY `idx_forecast_status` (`forecast_status`),
+            KEY `idx_id_forecast` (`id_forecast`),
             KEY `idx_po_supplier` (`id_po_supplier`),
             KEY `idx_po_pending` (`id_po_pending`, `po_pending_slot`),
             KEY `idx_po_masuk_item` (`id_po_masuk`, `id_po_masuk_item`),
@@ -1019,10 +1107,16 @@ class Md_po_system extends CI_Model
         @$this->db->query($sql);
 
         foreach ([
-            'id_po_pending'    => "INT(11) DEFAULT NULL AFTER `kode_po_supplier`",
-            'po_pending_slot'  => "TINYINT(2) DEFAULT NULL AFTER `id_po_pending`",
-            'id_po_masuk'      => "INT(11) DEFAULT NULL AFTER `po_pending_slot`",
-            'id_po_masuk_item' => "INT(11) DEFAULT NULL AFTER `id_po_masuk`"
+            'forecast_status'       => "VARCHAR(30) NOT NULL DEFAULT 'menunggu_konfirmasi' AFTER `status`",
+            'id_forecast'           => "INT(11) DEFAULT NULL AFTER `forecast_status`",
+            'kode_forecast'         => "VARCHAR(100) DEFAULT NULL AFTER `id_forecast`",
+            'forecast_confirmed_by' => "INT(11) DEFAULT NULL AFTER `kode_forecast`",
+            'forecast_confirmed_at' => "DATETIME DEFAULT NULL AFTER `forecast_confirmed_by`",
+            'forecast_catatan'      => "TEXT DEFAULT NULL AFTER `forecast_confirmed_at`",
+            'id_po_pending'         => "INT(11) DEFAULT NULL AFTER `kode_po_supplier`",
+            'po_pending_slot'       => "TINYINT(2) DEFAULT NULL AFTER `id_po_pending`",
+            'id_po_masuk'           => "INT(11) DEFAULT NULL AFTER `po_pending_slot`",
+            'id_po_masuk_item'      => "INT(11) DEFAULT NULL AFTER `id_po_masuk`"
         ] as $col => $def) {
             $chk = @$this->db->query("SHOW COLUMNS FROM `po_indent` LIKE '{$col}'");
             if ($chk && $chk->num_rows() === 0) {
@@ -1094,6 +1188,7 @@ class Md_po_system extends CI_Model
         }
 
         $activeIndentItemIds = [];
+        $newlyInserted = [];
         foreach ($sourceItems as $it) {
             $itemId   = (int)$it->id_item;
             $poActive = ((int)$it->po_deleted === 0 && strtolower((string)$it->po_status) !== 'ditolak');
@@ -1137,13 +1232,16 @@ class Md_po_system extends CI_Model
                         }
                         if ($st === 2 || $st === 9) {
                             $upd['status'] = 0;
+                            if (empty($ex->id_forecast)) {
+                                $upd['forecast_status'] = 'menunggu_konfirmasi';
+                            }
                         }
                         $this->db->where('id', (int)$ex->id)->update('po_indent', $upd);
                     }
                 } else {
                     $kodeIndent = $ymPrefix . str_pad((string)$nextSeq, 3, '0', STR_PAD_LEFT);
                     $nextSeq++;
-                    $this->db->insert('po_indent', [
+                    $rowInsert = [
                         'kode_indent'      => $kodeIndent,
                         'nama_customer'    => $namaCust,
                         'no_po_customer'   => $noPoCust !== '' ? $noPoCust : null,
@@ -1154,12 +1252,19 @@ class Md_po_system extends CI_Model
                         'qty'              => max(1, $qtyInd),
                         'keterangan'       => $ketStr,
                         'status'           => 0,
+                        'forecast_status'  => 'menunggu_konfirmasi',
                         'id_po_masuk'      => (int)$it->id_po,
                         'id_po_masuk_item' => $itemId,
                         'created_by'       => !empty($it->cro_user_id) ? (int)$it->cro_user_id : (!empty($it->created_by) ? (int)$it->created_by : null),
-                    ]);
+                    ];
+                    $this->db->insert('po_indent', $rowInsert);
+                    $newlyInserted[] = $rowInsert;
                 }
             }
+        }
+
+        if ($id_po !== null && !empty($newlyInserted)) {
+            $this->notifyPicForecastNewIndents($newlyInserted);
         }
 
         // Tandai selesai / batal untuk baris po_indent dari PO Masuk yang sumbernya sudah ready atau dibatalkan

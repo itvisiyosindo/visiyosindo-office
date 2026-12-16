@@ -27,10 +27,13 @@ class Po_indent extends CI_Controller
 
         $filterStatus   = $this->input->get('status', TRUE);
         $filterKategori = trim((string) $this->input->get('kategori', TRUE));
+        $filterFcStatus = trim((string) $this->input->get('forecast_status', TRUE));
 
-        $this->db->select('pi.*, p.nama AS nama_pembuat')
+        $this->db->select('pi.*, p.nama AS nama_pembuat, pc.nama AS nama_konfirmator, f.id_kategori AS forecast_id_kategori, f.status AS forecast_doc_status')
             ->from('po_indent pi')
             ->join('pengguna p', 'p.pengguna_id = pi.created_by', 'left')
+            ->join('pengguna pc', 'pc.pengguna_id = pi.forecast_confirmed_by', 'left')
+            ->join('forecast f', 'f.id = pi.id_forecast', 'left')
             ->where('pi.is_deleted', 0);
 
         if ($filterStatus !== null && $filterStatus !== '' && $filterStatus !== 'all') {
@@ -39,16 +42,20 @@ class Po_indent extends CI_Controller
         if ($filterKategori !== '') {
             $this->db->where('pi.kategori_indent', $filterKategori);
         }
+        if ($filterFcStatus !== '' && $filterFcStatus !== 'all') {
+            $this->db->where('pi.forecast_status', $filterFcStatus);
+        }
 
         $rows = $this->db->order_by('pi.status', 'ASC')
             ->order_by('pi.id', 'DESC')
             ->get()
             ->result();
 
-        // Rekap konsolidasi barang yang masih Menunggu Konsolidasi (status = 0)
+        // Rekap konsolidasi barang yang sudah dikonfirmasi Tidak Ada Forecast (siap diajukan langsung ke PO Supplier)
         $openRows = $this->db->from('po_indent')
             ->where('is_deleted', 0)
             ->where('status', 0)
+            ->where('forecast_status', 'tanpa_forecast')
             ->order_by('nama_barang', 'ASC')
             ->get()
             ->result();
@@ -84,34 +91,44 @@ class Po_indent extends CI_Controller
             ->result();
 
         // Hitung ringkasan status
-        $statCounts = ['open' => 0, 'in_po' => 0, 'done' => 0, 'total_qty_open' => 0];
-        $allStats = $this->db->select('status, COUNT(id) AS cnt, SUM(qty) AS sqty')
+        $statCounts = ['open' => 0, 'in_po' => 0, 'done' => 0, 'total_qty_open' => 0, 'waiting_fc' => 0, 'in_fc' => 0, 'ready_po' => 0];
+        $allStats = $this->db->select('status, forecast_status, COUNT(id) AS cnt, SUM(qty) AS sqty')
             ->from('po_indent')
             ->where('is_deleted', 0)
-            ->group_by('status')
+            ->group_by('status, forecast_status')
             ->get()
             ->result();
         foreach ($allStats as $st) {
-            if ((int) $st->status === 0) {
-                $statCounts['open'] = (int) $st->cnt;
-                $statCounts['total_qty_open'] = (int) $st->sqty;
-            } elseif ((int) $st->status === 1) {
-                $statCounts['in_po'] = (int) $st->cnt;
-            } elseif ((int) $st->status === 2) {
-                $statCounts['done'] = (int) $st->cnt;
+            $stInt = (int) $st->status;
+            if ($stInt === 0) {
+                $statCounts['open'] += (int) $st->cnt;
+                $statCounts['total_qty_open'] += (int) $st->sqty;
+                $fcSt = (string) ($st->forecast_status ?? 'menunggu_konfirmasi');
+                if ($fcSt === 'menunggu_konfirmasi') {
+                    $statCounts['waiting_fc'] += (int) $st->cnt;
+                } elseif ($fcSt === 'proses_forecast') {
+                    $statCounts['in_fc'] += (int) $st->cnt;
+                } elseif (in_array($fcSt, ['disetujui_forecast', 'tanpa_forecast'], true)) {
+                    $statCounts['ready_po'] += (int) $st->cnt;
+                }
+            } elseif ($stInt === 1) {
+                $statCounts['in_po'] += (int) $st->cnt;
+            } elseif ($stInt === 2) {
+                $statCounts['done'] += (int) $st->cnt;
             }
         }
 
         $page_data['switch']          = 'inventory';
         $page_data['page_name']       = 'inventory/v_po_indent';
         $page_data['page_title']      = 'PO Pending (Barang Inden)';
-        $page_data['page_desc']       = 'Daftar Otomatis Barang Inden dari PO Masuk CRO & Konsolidasi ke PO Supplier';
+        $page_data['page_desc']       = 'Daftar Otomatis Barang Inden dari PO Masuk CRO — Terintegrasi dengan PO Forecast & PO Supplier';
         $page_data['rows']            = $rows;
         $page_data['rekapBarang']     = array_values($rekapBarang);
         $page_data['kategoriList']    = $kategoriList;
         $page_data['statCounts']      = $statCounts;
         $page_data['filterStatus']    = ($filterStatus === null || $filterStatus === '') ? 'all' : $filterStatus;
         $page_data['filterKategori']  = $filterKategori;
+        $page_data['filterFcStatus']  = $filterFcStatus === '' ? 'all' : $filterFcStatus;
         $page_data['list_supplier']   = $this->md_purchase_order->getSupplier();
         $page_data['list_marketing']  = $this->db->select('pengguna_id, nama')
             ->from('pengguna')
@@ -177,8 +194,8 @@ class Po_indent extends CI_Controller
                 ajaxReturnDie('error', 'Data PO Indent tidak ditemukan.', FALSE);
                 return;
             }
-            if ((int) $existing->status !== 0) {
-                ajaxReturnDie('error', 'PO Indent yang sudah diajukan ke PO Supplier / selesai tidak dapat diubah.', FALSE);
+            if (!Md_po_system::canIndentBeEdited($existing)) {
+                ajaxReturnDie('error', 'PO Indent yang sudah masuk proses PO Forecast / dikonfirmasi / diajukan ke PO Supplier tidak dapat diubah.', FALSE);
                 return;
             }
             $this->db->where('id', $id)->update('po_indent', $payload);
@@ -221,13 +238,15 @@ class Po_indent extends CI_Controller
         }
         $kodeIndent = $ymPrefix . str_pad((string) $nextSeq, 3, '0', STR_PAD_LEFT);
 
-        $payload['kode_indent'] = $kodeIndent;
-        $payload['status']      = 0;
-        $payload['created_by']  = (int) sessPenggunaId();
+        $payload['kode_indent']     = $kodeIndent;
+        $payload['status']          = 0;
+        $payload['forecast_status'] = 'menunggu_konfirmasi';
+        $payload['created_by']      = (int) sessPenggunaId();
 
         $this->db->insert('po_indent', $payload);
+        $this->md_po_system->notifyPicForecastNewIndents([$payload]);
         addLog('Tambah PO Indent', 'Menambahkan PO Indent ' . $kodeIndent . ' (' . $nama_customer . ' - ' . $nama_barang . ' x' . $qty . ')');
-        ajaxReturnDie('success', 'PO Indent (' . $kodeIndent . ') berhasil disimpan.', TRUE);
+        ajaxReturnDie('success', 'PO Indent (' . $kodeIndent . ') berhasil disimpan dan masuk daftar konfirmasi PO Forecast.', TRUE);
     }
 
     public function update_status()
@@ -271,8 +290,8 @@ class Po_indent extends CI_Controller
             ajaxReturnDie('error', 'Data PO Indent tidak ditemukan.', FALSE);
             return;
         }
-        if ((int) $row->status === 1) {
-            ajaxReturnDie('error', 'PO Indent yang sudah diajukan ke PO Supplier tidak dapat dihapus.', FALSE);
+        if ((int) $row->status === 1 || ($row->forecast_status ?? '') === 'proses_forecast') {
+            ajaxReturnDie('error', 'PO Indent yang sedang dalam proses PO Forecast atau sudah diajukan ke PO Supplier tidak dapat dihapus.', FALSE);
             return;
         }
         $this->db->where('id', $id)->update('po_indent', ['is_deleted' => 1]);
@@ -360,10 +379,12 @@ class Po_indent extends CI_Controller
         $this->md_po_system->syncIndentItemsToPoPending();
 
         $q = trim((string) $this->input->get('q', TRUE));
-        $this->db->select('id, kode_indent, nama_customer, no_po_customer, tgl_po_customer, nama_marketing, kategori_indent, nama_barang, kode_barang, qty, estimasi_impor, supplier_rencana, keterangan, id_po_masuk')
+        // Hanya tarik PO Indent yang sudah dikonfirmasi "Tidak Ada Forecast" agar item yang ikut PO Forecast tidak ditarik ganda
+        $this->db->select('id, kode_indent, nama_customer, no_po_customer, tgl_po_customer, nama_marketing, kategori_indent, nama_barang, kode_barang, qty, estimasi_impor, supplier_rencana, keterangan, id_po_masuk, forecast_status, kode_forecast')
             ->from('po_indent')
             ->where('is_deleted', 0)
-            ->where('status', 0);
+            ->where('status', 0)
+            ->where('forecast_status', 'tanpa_forecast');
 
         if ($q !== '') {
             $this->db->group_start()
