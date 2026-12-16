@@ -1097,6 +1097,305 @@ class Task_proyek extends CI_Controller
     }
 
     /**
+     * Update / Edit Task (termasuk ganti penerima tugas, jobdesk, deadline, prioritas, dll)
+     */
+    public function update()
+    {
+        grantAccessFor('all');
+        $this->db->db_debug = FALSE;
+
+        $myId    = (int)sessPenggunaId();
+        $id_task = (int)$this->input->post('id_task', TRUE);
+        $task    = $this->db->get_where('task_proyek', ['id_task' => $id_task, 'is_deleted' => 0])->row();
+
+        if (!$task) {
+            ajaxReturnDie('error', 'Data Task tidak ditemukan.', FALSE);
+            return;
+        }
+
+        $isHrdAdmin = $this->_isHrdOrAdmin($myId);
+        $isGiver    = $this->_isSameAccount($task->id_pemberi, $myId);
+        if (!$isGiver && !$isHrdAdmin) {
+            ajaxReturnDie('error', 'Hanya Pemberi Tugas atau HRD/Admin yang dapat memperbarui task ini.', FALSE);
+            return;
+        }
+
+        $curStatus = (int)$task->status_task;
+        if (in_array($curStatus, [4, 6], true)) {
+            ajaxReturnDie('error', 'Task yang sudah selesai dinilai atau ditolak HRD tidak dapat diubah.', FALSE);
+            return;
+        }
+
+        $judul           = trim((string)$this->input->post('judul', FALSE));
+        $nama_proyek     = trim((string)$this->input->post('nama_proyek', FALSE));
+        $id_sasaran_mutu = trim((string)$this->input->post('id_sasaran_mutu', TRUE));
+        $nama_jobdesk    = trim((string)$this->input->post('nama_jobdesk', TRUE));
+        $id_mengetahui   = (int)$this->input->post('id_mengetahui', TRUE) ?: null;
+        $jenis           = trim((string)$this->input->post('jenis', TRUE)) ?: ($task->jenis ?: 'Task Harian');
+        $prioritasRaw    = trim((string)$this->input->post('prioritas', TRUE));
+        $prioritas       = in_array($prioritasRaw, ['Low', 'Medium', 'High', 'Urgent'], true) ? $prioritasRaw : ($task->prioritas ?: 'Medium');
+        $deskripsi       = trim((string)$this->input->post('deskripsi', FALSE));
+        $tgl_mulai_in    = trim((string)$this->input->post('tgl_mulai', TRUE));
+        $tgl_deadline_in = trim((string)$this->input->post('tgl_deadline', TRUE));
+        $lampiran_atasan = trim((string)$this->input->post('lampiran_atasan', FALSE));
+        $kirim_wa        = (int)$this->input->post('kirim_wa', TRUE) === 1;
+        $penerima_raw    = $this->input->post('id_penerima', TRUE);
+
+        if ($judul === '' || empty($penerima_raw)) {
+            ajaxReturnDie('error', 'Judul Task dan Penerima Tugas wajib diisi!', FALSE);
+            return;
+        }
+
+        $penerima_arr = is_array($penerima_raw) ? $penerima_raw : [$penerima_raw];
+        $accountMergeMap = $this->_getAccountMergeMap();
+        $cleanedPenerima = [];
+        foreach ($penerima_arr as $pid) {
+            $pidInt = (int)$pid;
+            if ($pidInt <= 0) continue;
+            if (isset($accountMergeMap[$pidInt])) {
+                $pidInt = (int)$accountMergeMap[$pidInt];
+            }
+            $cleanedPenerima[] = $pidInt;
+        }
+        $cleanedPenerima = array_values(array_unique($cleanedPenerima));
+        if (count($cleanedPenerima) !== 1) {
+            ajaxReturnDie('error', 'Mode edit hanya mendukung tepat 1 karyawan penerima tugas.', FALSE);
+            return;
+        }
+        $newPenerimaId = $cleanedPenerima[0];
+
+        if ($id_mengetahui && isset($accountMergeMap[$id_mengetahui])) {
+            $id_mengetahui = (int)$accountMergeMap[$id_mengetahui];
+        }
+
+        $oldPenerimaId   = (int)$task->id_penerima;
+        $penerimaChanged = !$this->_isSameAccount($oldPenerimaId, $newPenerimaId);
+
+        if ($penerimaChanged) {
+            if ($curStatus === 2) {
+                ajaxReturnDie('error', 'Penerima tugas tidak dapat diganti karena hasil pekerjaan sudah disubmit menunggu penilaian.', FALSE);
+                return;
+            }
+            if ((int)($task->sp_level ?? 0) >= 3 && !$isHrdAdmin) {
+                ajaxReturnDie('error', 'Task yang sudah berstatus SP 3 hanya dapat dialihkan penerimanya oleh HRD/Admin.', FALSE);
+                return;
+            }
+        }
+
+        $newPenerimaUser = $this->db->select('pengguna_id, nama, no_hp, nohp')
+            ->from('pengguna')
+            ->where('pengguna_id', $newPenerimaId)
+            ->where('status', 1)
+            ->where('is_active', 1)
+            ->get()
+            ->row();
+        if (!$newPenerimaUser) {
+            ajaxReturnDie('error', 'Karyawan penerima tugas tidak ditemukan atau tidak aktif!', FALSE);
+            return;
+        }
+
+        $tgl_mulai    = ($tgl_mulai_in !== '' && strtotime($tgl_mulai_in)) ? date('Y-m-d', strtotime($tgl_mulai_in)) : $task->tgl_mulai;
+        $tgl_deadline = ($tgl_deadline_in !== '' && strtotime($tgl_deadline_in)) ? date('Y-m-d', strtotime($tgl_deadline_in)) : $task->tgl_deadline;
+        $nama_proyek  = $nama_proyek !== '' ? $nama_proyek : 'Umum';
+
+        if ($penerimaChanged) {
+            if ($id_sasaran_mutu === '') {
+                $id_sasaran_mutu = 'SM_CUSTOM_TASK';
+                $nama_jobdesk    = $nama_jobdesk !== '' ? $nama_jobdesk : 'Tugas & Tanggung Jawab Operasional Tambahan';
+            }
+        } else {
+            if ($id_sasaran_mutu === '') {
+                $id_sasaran_mutu = $task->id_sasaran_mutu;
+                $nama_jobdesk    = $task->nama_jobdesk;
+            }
+        }
+
+        // Jaga aturan Task Mandiri: mengalihkan ke pemberi sendiri wajib melalui ACC HRD
+        $isSelfNew  = $this->_isSameAccount($newPenerimaId, $task->id_pemberi);
+        $newMandiri = $isSelfNew ? 1 : 0;
+        $newStatus  = $curStatus;
+        $resetAcc   = false;
+        if ($isSelfNew && (int)$task->is_mandiri !== 1) {
+            $newStatus = 5;
+            $resetAcc  = true;
+        } elseif (!$isSelfNew && $curStatus === 5) {
+            $newStatus = 0;
+        }
+
+        $oldPenerimaUser   = $this->db->select('nama, no_hp, nohp')->from('pengguna')->where('pengguna_id', $oldPenerimaId)->get()->row();
+        $oldMengetahuiId   = !empty($task->id_mengetahui) ? (int)$task->id_mengetahui : null;
+        $mengetahuiChanged = ($oldMengetahuiId !== $id_mengetahui);
+        $oldMengetahuiUser = $oldMengetahuiId ? $this->db->select('nama')->from('pengguna')->where('pengguna_id', $oldMengetahuiId)->get()->row() : null;
+        $newMengetahuiUser = $id_mengetahui ? $this->db->select('nama, no_hp, nohp')->from('pengguna')->where('pengguna_id', $id_mengetahui)->get()->row() : null;
+
+        $changes = [];
+        if ($penerimaChanged) {
+            $changes[] = 'Penerima: ' . ($oldPenerimaUser ? $oldPenerimaUser->nama : '#' . $oldPenerimaId) . ' → ' . $newPenerimaUser->nama;
+        }
+        if ($judul !== (string)$task->judul) {
+            $changes[] = 'Judul diperbarui';
+        }
+        if ($nama_proyek !== (string)($task->nama_proyek ?: 'Umum')) {
+            $changes[] = 'Proyek: ' . ($task->nama_proyek ?: 'Umum') . ' → ' . $nama_proyek;
+        }
+        if ($jenis !== (string)$task->jenis) {
+            $changes[] = 'Jenis: ' . $task->jenis . ' → ' . $jenis;
+        }
+        if ($prioritas !== (string)$task->prioritas) {
+            $changes[] = 'Prioritas: ' . $task->prioritas . ' → ' . $prioritas;
+        }
+        if ($tgl_mulai !== (string)$task->tgl_mulai) {
+            $changes[] = 'Tgl Mulai: ' . $task->tgl_mulai . ' → ' . $tgl_mulai;
+        }
+        if ($tgl_deadline !== (string)$task->tgl_deadline) {
+            $changes[] = 'Deadline: ' . ($task->tgl_deadline ? date('d-m-Y', strtotime($task->tgl_deadline)) : '-') . ' → ' . date('d-m-Y', strtotime($tgl_deadline));
+        }
+        if ((string)$nama_jobdesk !== (string)$task->nama_jobdesk) {
+            $changes[] = 'Jobdesk diperbarui';
+        }
+        if ($mengetahuiChanged) {
+            $changes[] = 'Mengetahui: ' . ($oldMengetahuiUser ? $oldMengetahuiUser->nama : '-') . ' → ' . ($newMengetahuiUser ? $newMengetahuiUser->nama : '-');
+        }
+        if ($deskripsi !== (string)$task->deskripsi) {
+            $changes[] = 'Deskripsi diperbarui';
+        }
+        if ($lampiran_atasan !== (string)$task->lampiran_atasan) {
+            $changes[] = 'Lampiran diperbarui';
+        }
+
+        if (empty($changes)) {
+            ajaxReturnDie('success', 'Tidak ada perubahan data pada task.', TRUE);
+            return;
+        }
+
+        $updData = [
+            'judul'           => $judul,
+            'nama_proyek'     => $nama_proyek,
+            'id_sasaran_mutu' => $id_sasaran_mutu,
+            'nama_jobdesk'    => $nama_jobdesk,
+            'jenis'           => $jenis,
+            'prioritas'       => $prioritas,
+            'deskripsi'       => $deskripsi,
+            'id_penerima'     => $newPenerimaId,
+            'id_mengetahui'   => $id_mengetahui,
+            'is_mandiri'      => $newMandiri,
+            'status_task'     => $newStatus,
+            'tgl_mulai'       => $tgl_mulai,
+            'tgl_deadline'    => $tgl_deadline,
+            'lampiran_atasan' => $lampiran_atasan
+        ];
+        if ($resetAcc) {
+            $updData['acc_hrd_by']      = null;
+            $updData['acc_hrd_at']      = null;
+            $updData['acc_hrd_catatan'] = null;
+        }
+
+        if (!$this->db->where('id_task', $id_task)->update('task_proyek', $updData)) {
+            ajaxReturnDie('error', 'Gagal menyimpan perubahan Task.', FALSE);
+            return;
+        }
+
+        $editorRow  = $this->db->select('nama')->from('pengguna')->where('pengguna_id', $myId)->get()->row();
+        $namaEditor = $editorRow ? $editorRow->nama : 'Pengguna';
+        $ringkasPerubahan = implode('; ', $changes);
+
+        $this->db->insert('task_proyek_log', [
+            'id_task'     => $id_task,
+            'id_pengguna' => $myId,
+            'aksi'        => $penerimaChanged ? 'Mengalihkan Penerima & Memperbarui Task' : 'Memperbarui Data Task',
+            'catatan'     => 'Diperbarui oleh ' . $namaEditor . '. Perubahan: ' . $ringkasPerubahan . '.'
+        ]);
+
+        // Notifikasi WA jika berubah menjadi Task Mandiri (Menunggu ACC HRD)
+        if ($newStatus === 5 && $curStatus !== 5) {
+            try {
+                foreach ($this->_getHrdRecipients() as $hrd) {
+                    $noHpHrd = !empty($hrd->no_hp) ? $hrd->no_hp : (!empty($hrd->nohp) ? $hrd->nohp : '');
+                    if (!empty($noHpHrd) && function_exists('sendWa')) {
+                        $pesanHrd = "[PENGAJUAN TASK MANDIRI] *MENUNGGU ACC HRD*" .
+                            "%0A%0AHalo *" . $hrd->nama . "*," .
+                            "%0ATask *" . $task->kode_task . " - " . $judul . "* diubah menjadi Task Mandiri oleh *" . $namaEditor . "* dan memerlukan ACC HRD." .
+                            "%0A%0ASilakan tinjau & klik *ACC* di sistem Office:%0Ahttps://office.visiyosindo.id/task_proyek?task=" . $id_task;
+                        @sendWa(['devId' => hostWa('2'), 'penerima' => $noHpHrd, 'pesan' => $pesanHrd]);
+                    }
+                }
+            } catch (\Throwable $e) {}
+        }
+
+        if ($kirim_wa && function_exists('sendWa')) {
+            if ($penerimaChanged) {
+                // Info ke penerima lama agar tidak terlanjur mengerjakan
+                try {
+                    $noHpLama = ($oldPenerimaUser && !empty($oldPenerimaUser->no_hp)) ? $oldPenerimaUser->no_hp : (($oldPenerimaUser && !empty($oldPenerimaUser->nohp)) ? $oldPenerimaUser->nohp : '');
+                    if (!empty($noHpLama)) {
+                        $pesanLama = "[PENGALIHAN TUGAS] *TASK DIALIHKAN*" .
+                            "%0A%0AHalo *" . $oldPenerimaUser->nama . "*," .
+                            "%0ATask *" . $task->kode_task . " - " . $judul . "* telah dialihkan oleh *" . $namaEditor . "* kepada *" . $newPenerimaUser->nama . "*." .
+                            "%0AAnda tidak perlu lagi mengerjakan task ini.";
+                        @sendWa(['devId' => hostWa('2'), 'penerima' => $noHpLama, 'pesan' => $pesanLama]);
+                    }
+                } catch (\Throwable $e) {}
+
+                // Info tugas baru ke penerima baru (kecuali masih menunggu ACC HRD)
+                if ($newStatus !== 5) {
+                    try {
+                        $noHpBaru = !empty($newPenerimaUser->no_hp) ? $newPenerimaUser->no_hp : (!empty($newPenerimaUser->nohp) ? $newPenerimaUser->nohp : '');
+                        if (!empty($noHpBaru)) {
+                            $pesanBaru = "[TUGAS BARU] *PENUGASAN TASK / PROYEK*" .
+                                "%0A%0AHalo *" . $newPenerimaUser->nama . "*," .
+                                "%0AAnda menerima penugasan task (dialihkan oleh *" . $namaEditor . "*):" .
+                                "%0A%0A- *Kode*: " . $task->kode_task .
+                                "%0A- *Judul*: " . $judul .
+                                "%0A- *Proyek*: " . $nama_proyek .
+                                "%0A- *Prioritas*: " . $prioritas .
+                                "%0A- *Deadline*: " . ($tgl_deadline ? date('d-m-Y', strtotime($tgl_deadline)) : '-') .
+                                ($newMengetahuiUser ? "%0A- *Mengetahui*: " . $newMengetahuiUser->nama : "") .
+                                "%0A%0ASilakan buka menu *Task & Proyek Kerja* di https://office.visiyosindo.id/task_proyek?task=" . $id_task;
+                            @sendWa(['devId' => hostWa('2'), 'penerima' => $noHpBaru, 'pesan' => $pesanBaru]);
+                        }
+                    } catch (\Throwable $e) {}
+                }
+            } elseif ($newStatus !== 5) {
+                // Info pembaruan detail ke penerima saat ini
+                try {
+                    $noHpCur = !empty($newPenerimaUser->no_hp) ? $newPenerimaUser->no_hp : (!empty($newPenerimaUser->nohp) ? $newPenerimaUser->nohp : '');
+                    if (!empty($noHpCur)) {
+                        $pesanUpd = "[UPDATE TASK] *PERUBAHAN DETAIL TASK*" .
+                            "%0A%0AHalo *" . $newPenerimaUser->nama . "*," .
+                            "%0ADetail task *" . $task->kode_task . " - " . $judul . "* diperbarui oleh *" . $namaEditor . "*:" .
+                            "%0A- " . $ringkasPerubahan .
+                            "%0A%0ACek detail: https://office.visiyosindo.id/task_proyek?task=" . $id_task;
+                        @sendWa(['devId' => hostWa('2'), 'penerima' => $noHpCur, 'pesan' => $pesanUpd]);
+                    }
+                } catch (\Throwable $e) {}
+            }
+
+            if ($newMengetahuiUser && $newStatus !== 5 && ($penerimaChanged || $mengetahuiChanged)) {
+                try {
+                    $noHpTahu = !empty($newMengetahuiUser->no_hp) ? $newMengetahuiUser->no_hp : (!empty($newMengetahuiUser->nohp) ? $newMengetahuiUser->nohp : '');
+                    if (!empty($noHpTahu)) {
+                        $pesanTahu = "[INFO MENGETAHUI] *PEMBARUAN PENUGASAN TASK*" .
+                            "%0A%0AHalo *" . $newMengetahuiUser->nama . "*," .
+                            "%0ATask *" . $task->kode_task . " - " . $judul . "* diperbarui oleh *" . $namaEditor . "* (Pelaksana: *" . $newPenerimaUser->nama . "*)." .
+                            "%0A- Perubahan: " . $ringkasPerubahan .
+                            "%0A%0APemantauan tugas: https://office.visiyosindo.id/task_proyek?task=" . $id_task;
+                        @sendWa(['devId' => hostWa('2'), 'penerima' => $noHpTahu, 'pesan' => $pesanTahu]);
+                    }
+                } catch (\Throwable $e) {}
+            }
+        }
+
+        try {
+            addLog('Update Task Proyek', 'Memperbarui Task ' . $task->kode_task . ' (' . $ringkasPerubahan . ')');
+        } catch (\Throwable $e) {}
+
+        $msgOut = ($newStatus === 5 && $curStatus !== 5)
+            ? 'Task diperbarui menjadi Task Mandiri dan dikirimkan ke HRD untuk ACC.'
+            : 'Perubahan Task ' . $task->kode_task . ' berhasil disimpan!';
+        ajaxReturnDie('success', $msgOut, TRUE);
+    }
+
+    /**
      * Ambil Detail Task + Checklist + Riwayat Log via AJAX
      */
     public function get_detail()
@@ -1156,6 +1455,8 @@ class Task_proyek extends CI_Controller
 
         // Task mandiri yang baru dinilai otomatis sistem tetap boleh dikembalikan untuk revisi oleh atasan/penilai/HRD
         $isAutoRated = ((int)$task->status_task === 4 && !empty($task->ulasan_atasan) && stripos((string)$task->ulasan_atasan, 'Penilaian otomatis sistem') !== false);
+        $canEditThis = (($isGiver || $isHrdAdmin) && !in_array((int)$task->status_task, [4, 6], true));
+        $canChangePenerima = ($canEditThis && (int)$task->status_task !== 2 && !((int)($task->sp_level ?? 0) >= 3 && !$isHrdAdmin));
 
         header('Content-Type: application/json; charset=utf-8');
         echo json_encode([
@@ -1167,6 +1468,8 @@ class Task_proyek extends CI_Controller
             'is_hrd_admin'          => $isHrdAdmin,
             'can_review'            => $canReviewThis,
             'can_revisi_auto_rated' => ($canReviewThis && $isAutoRated),
+            'can_edit'              => $canEditThis,
+            'can_change_penerima'   => $canChangePenerima,
             'is_penerima'           => $isSelfTask,
             'is_giver'              => $isGiver,
             'is_mengetahui'         => $isMengetahui

@@ -2671,6 +2671,15 @@ $namaBulanList = [
                                                 </button>
                                             <?php endif; ?>
 
+                                            <?php
+                                            $canEditRowAtasan = ((in_array((int)$row->id_pemberi, $myAliasIds, true) || !empty($isHrdAdmin)) && !in_array((int)$row->status_task, [4, 6], true));
+                                            if ($canEditRowAtasan):
+                                            ?>
+                                                <button type="button" class="btn btn-xs btn-outline-primary font-weight-bold btn-edit-task" data-id="<?= (int)$row->id_task ?>">
+                                                    <i class="fas fa-pen"></i> Edit
+                                                </button>
+                                            <?php endif; ?>
+
                                             <?php if (in_array((int)$row->id_pemberi, $myAliasIds, true) || $canViewAll): ?>
                                                 <button type="button" class="btn btn-xs btn-danger btn-hapus-task" data-id="<?= (int)$row->id_task ?>" data-kode="<?= htmlspecialchars($row->kode_task) ?>">
                                                     <i class="fas fa-trash"></i> Hapus
@@ -2843,6 +2852,14 @@ $namaBulanList = [
                                                         data-kode="<?= htmlspecialchars($row->kode_task) ?>"
                                                         data-judul="<?= htmlspecialchars($row->judul) ?>">
                                                         <i class="fas fa-times"></i> Tolak
+                                                    </button>
+                                                <?php endif; ?>
+                                                <?php
+                                                $canEditRowSemua = ((in_array((int)$row->id_pemberi, $myAliasIds, true) || !empty($isHrdAdmin)) && !in_array((int)$row->status_task, [4, 6], true));
+                                                if ($canEditRowSemua):
+                                                ?>
+                                                    <button type="button" class="btn btn-xs btn-outline-primary font-weight-bold btn-edit-task" data-id="<?= (int)$row->id_task ?>">
+                                                        <i class="fas fa-pen"></i> Edit
                                                     </button>
                                                 <?php endif; ?>
                                             </div>
@@ -3433,16 +3450,17 @@ $namaBulanList = [
     <div class="modal-dialog modal-lg" role="document">
         <div class="modal-content">
             <form id="formBuatTask">
+                <input type="hidden" name="id_task" id="edit_id_task" value="">
                 <div class="modal-header d-flex align-items-center justify-content-between">
                     <div class="d-flex align-items-center">
                         <div style="width: 42px; height: 42px; border-radius: 10px; background: #ecfdf5; border: 1.5px solid #a7f3d0; display: flex; align-items: center; justify-content: center; font-size: 19px; color: #059669; flex-shrink: 0; margin-right: 14px;">
                             <i class="fas fa-tasks"></i>
                         </div>
                         <div>
-                            <h5 class="modal-title font-weight-bold mb-0" style="color: #0f172a; font-size: 17px; letter-spacing: -0.2px;">
+                            <h5 class="modal-title font-weight-bold mb-0" id="modalBuatTaskTitle" style="color: #0f172a; font-size: 17px; letter-spacing: -0.2px;">
                                 Buat Penugasan Task / Proyek ke Karyawan
                             </h5>
-                            <small class="text-muted d-block" style="font-size: 12px; margin-top: 2px;">
+                            <small class="text-muted d-block" id="modalBuatTaskSubtitle" style="font-size: 12px; margin-top: 2px;">
                                 Delegasikan instruksi kerja baru atau ajukan task mandiri ke HRD
                             </small>
                         </div>
@@ -3489,6 +3507,9 @@ $namaBulanList = [
                         <div id="alert_task_mandiri" class="alert alert-warning py-2 px-3 mt-2 mb-0" style="display: none; font-size: 12px; border-left: 4px solid #f59e0b; background: #fffbeb; color: #92400e; border-radius: 6px;">
                             <i class="fas fa-shield-alt text-warning mr-1"></i>
                             <strong>Pengajuan Task Mandiri:</strong> Tugas ini diajukan untuk diri Anda sendiri. Sesuai ketentuan, tugas akan dikirimkan ke <strong>HRD</strong> untuk di-<strong>ACC</strong> terlebih dahulu sebelum Anda dapat mulai mengerjakan.
+                        </div>
+                        <div id="alert_edit_penerima_locked" class="alert alert-info py-2 px-3 mt-2 mb-0" style="display: none; font-size: 12px; border-radius: 6px;">
+                            <i class="fas fa-lock mr-1"></i> Penerima tugas dikunci karena task sudah disubmit menunggu penilaian atau berstatus SP 3. Detail lain tetap dapat diperbarui.
                         </div>
                         <?php if (empty($penerimaList)): ?>
                             <div class="alert alert-warning py-2 px-3 mt-2 mb-0 small" style="border-radius: 6px;">
@@ -4009,8 +4030,11 @@ $namaBulanList = [
                 </div>
             </div>
 
-            <div class="modal-footer">
-                <button type="button" class="btn btn-default" data-dismiss="modal">Tutup</button>
+            <div class="modal-footer d-flex justify-content-between align-items-center">
+                <button type="button" class="btn btn-outline-primary font-weight-bold" id="btnEditFromDetail" style="display:none;">
+                    <i class="fas fa-pen mr-1"></i> Edit / Ganti Penerima
+                </button>
+                <button type="button" class="btn btn-default ml-auto" data-dismiss="modal">Tutup</button>
             </div>
         </div>
     </div>
@@ -4776,13 +4800,32 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#menu_jobdesk_list').hide();
     });
 
+    var pendingEditJobdesk = null;
+
+    // Di mode edit (1 task = 1 penerima), pilih karyawan baru langsung menggantikan penerima lama
+    $('#select_penerima_task').on('select2:select', function(e) {
+        if ($('#edit_id_task').val()) {
+            var pickedId = e && e.params && e.params.data ? String(e.params.data.id) : '';
+            if (pickedId) {
+                $(this).val([pickedId]).trigger('change');
+            }
+        }
+    });
+
     // Handle Dropdown Jobdesk Sasaran Mutu berdasarkan penerima tugas
     $('#select_penerima_task').on('change', function() {
         var selected = $(this).val() || [];
         if (selected.length === 1) {
-            var empId = selected[0];
+            var empId = String(selected[0]);
+            var preId = '';
+            var preNama = '';
+            if (pendingEditJobdesk && pendingEditJobdesk.empId === empId) {
+                preId = pendingEditJobdesk.id;
+                preNama = pendingEditJobdesk.nama;
+                pendingEditJobdesk = null;
+            }
             $('#container_jobdesk_karyawan').slideDown(200);
-            loadJobdeskKaryawan(empId);
+            loadJobdeskKaryawan(empId, preId, preNama);
         } else {
             $('#container_jobdesk_karyawan').slideUp(200);
             $('#select_jobdesk_karyawan').val('');
@@ -4793,7 +4836,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
-    function loadJobdeskKaryawan(empId) {
+    function loadJobdeskKaryawan(empId, preselectId, preselectNama) {
         $('#jobdesk_loading').show();
         $('#container_jobdesk_items').empty();
         $('#jobdesk_detail_preview').hide();
@@ -4836,6 +4879,22 @@ document.addEventListener('DOMContentLoaded', function() {
                         }
                         $('#container_jobdesk_items').html(itemsHtml);
                         $('#label_selected_jobdesk').text('-- Klik untuk Memilih Jobdesk Terkait (Wajib) --').css('color', '#64748b');
+
+                        if (preselectId || preselectNama) {
+                            var $matched = $('#container_jobdesk_items .jobdesk-choice-item').filter(function() {
+                                return (preselectId && String($(this).data('id')) === String(preselectId)) ||
+                                    (preselectNama && String($(this).data('nama')) === String(preselectNama));
+                            }).first();
+                            if ($matched.length) {
+                                $matched.trigger('click');
+                            } else if (preselectNama) {
+                                $('#select_jobdesk_karyawan').val(preselectId || 'SM_CUSTOM_TASK');
+                                $('#input_nama_jobdesk').val(preselectNama);
+                                $('#label_selected_jobdesk')
+                                    .html('<strong class="text-success mr-1"><i class="fas fa-check-circle"></i> Terpilih:</strong> ' + escapeHtml(preselectNama))
+                                    .css('color', '#0f172a');
+                            }
+                        }
                     } else {
                         $('#container_jobdesk_items').html('<div class="p-3 text-muted small text-center">Tidak ada jobdesk khusus untuk posisi ini.</div>');
                         $('#label_selected_jobdesk').text('-- Tidak ada jobdesk --').css('color', '#ef4444');
@@ -4886,20 +4945,111 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
-    // Buka Modal Buat Task
+    // Buka Modal Buat Task (Mode Create)
     $('#btnOpenModalBuatTask').on('click', function() {
+        pendingEditJobdesk = null;
         $('#formBuatTask')[0].reset();
+        $('#edit_id_task').val('');
+        $('#modalBuatTaskTitle').text('Buat Penugasan Task / Proyek ke Karyawan');
+        $('#modalBuatTaskSubtitle').text('Delegasikan instruksi kerja baru atau ajukan task mandiri ke HRD');
+        $('#btnSubmitBuatTask').html('<i class="fas fa-paper-plane mr-1"></i> Simpan & Tugaskan Sekarang');
+        $('#btnSelectSupervisedEmployees').show();
+        $('#alert_edit_penerima_locked').hide();
+        $('#select_penerima_task').prop('disabled', false);
         $('#container_jobdesk_karyawan').hide();
         $('#select_jobdesk_karyawan').val('');
         $('#input_nama_jobdesk').val('');
         $('#label_selected_jobdesk').text('-- Pilih Jobdesk Sasaran Mutu Terkait (Wajib) --').css('color', '#64748b');
         $('#jobdesk_detail_preview').hide();
         $('#menu_jobdesk_list').hide();
+        $('#chk_kirim_wa').prop('checked', true);
         if ($.fn.select2) {
             $('#select_penerima_task').val(null).trigger('change');
         }
         $('#select_mengetahui_task').val('');
         $('#modalBuatTask').modal('show');
+    });
+
+    // Buka Modal Edit Task (Mode Update)
+    function openEditTaskModal(t, canChangePenerima) {
+        if (!t || !t.id_task) return;
+        $('#formBuatTask')[0].reset();
+        $('#edit_id_task').val(t.id_task);
+        $('#modalBuatTaskTitle').text('Edit Task: ' + (t.kode_task || '#' + t.id_task));
+        $('#modalBuatTaskSubtitle').text('Perbarui penerima tugas, jobdesk, deadline, prioritas, atau rincian instruksi kerja');
+        $('#btnSubmitBuatTask').html('<i class="fas fa-save mr-1"></i> Simpan Perubahan Task');
+        $('#btnSelectSupervisedEmployees').hide();
+        $('#menu_jobdesk_list').hide();
+        $('#alert_task_mandiri').hide();
+
+        var penerimaVal = String(t.id_penerima || '');
+        if (penerimaVal && $('#select_penerima_task option[value="' + penerimaVal + '"]').length === 0) {
+            $('#select_penerima_task').append($('<option>', { value: penerimaVal, text: t.nama_penerima || ('Karyawan #' + penerimaVal) }));
+        }
+        var lockPenerima = (canChangePenerima === false);
+        $('#select_penerima_task').prop('disabled', lockPenerima);
+        $('#alert_edit_penerima_locked').toggle(lockPenerima);
+
+        pendingEditJobdesk = {
+            empId: penerimaVal,
+            id: t.id_sasaran_mutu || '',
+            nama: t.nama_jobdesk || ''
+        };
+        $('#select_penerima_task').val(penerimaVal ? [penerimaVal] : null).trigger('change');
+
+        $('#formBuatTask input[name="nama_proyek"]').val(t.nama_proyek || '');
+        $('#formBuatTask select[name="jenis"]').val(t.jenis || 'Task Harian');
+        $('#formBuatTask select[name="prioritas"]').val(t.prioritas || 'Medium');
+        $('#formBuatTask input[name="judul"]').val(t.judul || '');
+        $('#formBuatTask input[name="tgl_mulai"]').val(t.tgl_mulai || '');
+        $('#formBuatTask input[name="tgl_deadline"]').val(t.tgl_deadline || '');
+        $('#formBuatTask textarea[name="deskripsi"]').val(t.deskripsi || '');
+        $('#formBuatTask input[name="lampiran_atasan"]').val(t.lampiran_atasan || '');
+
+        var mengetahuiVal = t.id_mengetahui ? String(t.id_mengetahui) : '';
+        if (mengetahuiVal && $('#select_mengetahui_task option[value="' + mengetahuiVal + '"]').length === 0) {
+            $('#select_mengetahui_task').append($('<option>', { value: mengetahuiVal, text: t.nama_mengetahui || ('Karyawan #' + mengetahuiVal) }));
+        }
+        $('#select_mengetahui_task').val(mengetahuiVal);
+        $('#chk_kirim_wa').prop('checked', true);
+        $('label[for="chk_kirim_wa"]').html('<i class="fab fa-whatsapp text-success"></i> Kirim Notifikasi WhatsApp Perubahan ke Penerima Tugas');
+
+        $('#modalBuatTask').modal('show');
+    }
+
+    $(document).on('click', '.btn-edit-task', function() {
+        var idTask = $(this).data('id');
+        if (!idTask) return;
+        $.ajax({
+            url: baseUrl + 'task_proyek/get_detail',
+            type: 'POST',
+            data: { id_task: idTask, [csrfName]: getCsrfHash() },
+            dataType: 'json',
+            success: function(res) {
+                if (res && res.status === 'success' && res.task) {
+                    if (!res.can_edit) {
+                        alert('Task ini tidak dapat diubah.');
+                        return;
+                    }
+                    openEditTaskModal(res.task, res.can_change_penerima);
+                } else {
+                    alert((res && res.msg) ? res.msg : 'Gagal memuat data task.');
+                }
+            },
+            error: function() {
+                alert('Terjadi kesalahan jaringan saat memuat data task.');
+            }
+        });
+    });
+
+    $('#btnEditFromDetail').on('click', function() {
+        var t = window.currentDetailTask;
+        var canChange = window.currentCanChangePenerima;
+        if (!t) return;
+        $('#modalDetailTask').one('hidden.bs.modal', function() {
+            openEditTaskModal(t, canChange);
+        });
+        $('#modalDetailTask').modal('hide');
     });
 
     // Dynamic Checklist Builder
@@ -4921,11 +5071,16 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
-    // Submit Form Buat Task Baru
+    // Submit Form Buat / Update Task
     $('#formBuatTask').on('submit', function(e) {
         e.preventDefault();
 
+        var isEditMode = !!$('#edit_id_task').val();
         var selectedPenerima = $('#select_penerima_task').val() || [];
+        if (isEditMode && selectedPenerima.length !== 1) {
+            alert('Pilih tepat 1 karyawan penerima tugas untuk memperbarui task.');
+            return;
+        }
         if (selectedPenerima.length === 1 && !$('#select_jobdesk_karyawan').val()) {
             // Auto fallback jika belum memilih jobdesk agar tidak memblokir penugasan
             $('#select_jobdesk_karyawan').val('SM_CUSTOM_TASK');
@@ -4937,10 +5092,13 @@ document.addEventListener('DOMContentLoaded', function() {
         $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Menyimpan...');
 
         var formData = $(this).serializeArray();
+        if (isEditMode && $('#select_penerima_task').prop('disabled') && selectedPenerima.length === 1) {
+            formData.push({ name: 'id_penerima[]', value: selectedPenerima[0] });
+        }
         formData.push({ name: csrfName, value: getCsrfHash() });
 
         $.ajax({
-            url: baseUrl + 'task_proyek/add',
+            url: baseUrl + (isEditMode ? 'task_proyek/update' : 'task_proyek/add'),
             type: 'POST',
             data: $.param(formData),
             dataType: 'json',
@@ -4948,6 +5106,15 @@ document.addEventListener('DOMContentLoaded', function() {
                 $btn.prop('disabled', false).html(origHtml);
                 if (res && res.status === 'success') {
                     $('#modalBuatTask').modal('hide');
+                    if (isEditMode) {
+                        if (window.swal) {
+                            swal('Berhasil!', res.msg, 'success').then(function() { window.location.reload(); });
+                        } else {
+                            alert(res.msg);
+                            window.location.reload();
+                        }
+                        return;
+                    }
                     var selVal = $('#select_penerima_task').val();
                     var myAliasIdsSubmit = <?= json_encode(array_values(array_map('intval', !empty($myReceiverIds) ? $myReceiverIds : [(int)$myId]))) ?>;
                     var isOnlySelf = (Array.isArray(selVal) && selVal.length === 1 && myAliasIdsSubmit.indexOf(parseInt(selVal[0], 10)) !== -1);
@@ -4960,7 +5127,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         window.location.href = nextUrl;
                     }
                 } else {
-                    alert((res && res.msg) ? res.msg : 'Gagal membuat task.');
+                    alert((res && res.msg) ? res.msg : (isEditMode ? 'Gagal memperbarui task.' : 'Gagal membuat task.'));
                 }
             },
             error: function() {
@@ -5073,6 +5240,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 var tomorrowYmd = '<?= date('Y-m-d', strtotime('+1 day')) ?>';
                 var defaultRevDeadline = (t.tgl_deadline && t.tgl_deadline >= todayYmd) ? t.tgl_deadline : tomorrowYmd;
                 window.currentDetailTask = t;
+                window.currentCanChangePenerima = !!res.can_change_penerima;
+                $('#btnEditFromDetail').toggle(!!res.can_edit);
 
                 if (stInt === 3 && t.catatan_revisi) {
                     $('#dt_catatan_revisi').text(t.catatan_revisi);
@@ -5815,8 +5984,19 @@ document.addEventListener('DOMContentLoaded', function() {
     // Deteksi Pengajuan Mandiri pada dropdown Penerima (termasuk alias akun ganda)
     $('#select_penerima_task').on('change', function() {
         var val = $(this).val() || [];
+        var isEditMode = !!$('#edit_id_task').val();
         var myAliasIdsDrop = <?= json_encode(array_values(array_map('intval', !empty($myReceiverIds) ? $myReceiverIds : [(int)$myId]))) ?>;
         var isSelf = (val.length === 1 && myAliasIdsDrop.indexOf(parseInt(val[0], 10)) !== -1);
+        if (isEditMode) {
+            if (isSelf) {
+                $('#alert_task_mandiri').html('<i class="fas fa-shield-alt text-warning mr-1"></i> <strong>Perubahan ke Task Mandiri:</strong> Jika dialihkan ke pemberi tugas sendiri, task akan dikirim ke <strong>HRD</strong> untuk di-<strong>ACC</strong> terlebih dahulu.').css({ 'border-left': '4px solid #f59e0b', 'background': '#fffbeb', 'color': '#92400e' }).slideDown();
+            } else {
+                $('#alert_task_mandiri').slideUp();
+            }
+            $('#btnSubmitBuatTask').html('<i class="fas fa-save mr-1"></i> Simpan Perubahan Task');
+            $('label[for="chk_kirim_wa"]').html('<i class="fab fa-whatsapp text-success"></i> Kirim Notifikasi WhatsApp Perubahan ke Penerima Tugas');
+            return;
+        }
         if (isSelf) {
             $('#alert_task_mandiri').html('<i class="fas fa-shield-alt text-warning mr-1"></i> <strong>Pengajuan Task Mandiri:</strong> Tugas ini diajukan untuk diri Anda sendiri. Sesuai ketentuan, tugas akan dikirimkan ke <strong>HRD</strong> untuk di-<strong>ACC</strong> terlebih dahulu sebelum Anda dapat mulai mengerjakan.').css({ 'border-left': '4px solid #f59e0b', 'background': '#fffbeb', 'color': '#92400e' }).slideDown();
             $('#btnSubmitBuatTask').html('<i class="fas fa-paper-plane mr-1"></i> Ajukan Task Mandiri ke HRD');
