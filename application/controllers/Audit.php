@@ -1373,10 +1373,20 @@ class Audit extends CI_Controller
             return;
         }
 
-        $filename = 'wh_' . $year . '_' . $id_barang . '_' . $id_gudang . '_' . time() . '.' . $ext;
-        if (!move_uploaded_file($_FILES['foto']['tmp_name'], $uploadDir . $filename)) {
-            echo json_encode(['status' => 'error', 'message' => 'Gagal menyimpan file foto ke server.']);
-            return;
+        $tmpPath  = $_FILES['foto']['tmp_name'];
+        $baseName = 'wh_' . $year . '_' . $id_barang . '_' . $id_gudang . '_' . time();
+        $filename = $baseName . '.jpg';
+        $destPath = $uploadDir . $filename;
+
+        $compressed = $this->_compressImageToMaxKb($tmpPath, $destPath, $ext, 200);
+        if (!$compressed) {
+            // Fallback jika GD tidak aktif di server
+            $filename = $baseName . '.' . $ext;
+            $destPath = $uploadDir . $filename;
+            if (!move_uploaded_file($tmpPath, $destPath)) {
+                echo json_encode(['status' => 'error', 'message' => 'Gagal menyimpan file foto ke server.']);
+                return;
+            }
         }
 
         $fileUrl = base_url('uploads/audit_warehouse/' . $filename);
@@ -1406,6 +1416,54 @@ class Audit extends CI_Controller
         }
 
         echo json_encode(['status' => 'success', 'url' => $fileUrl]);
+    }
+
+    private function _compressImageToMaxKb($srcPath, $destPath, $ext, $maxKb = 200)
+    {
+        if (!function_exists('imagecreatetruecolor')) {
+            return false;
+        }
+
+        $img = null;
+        if ($ext === 'jpg' || $ext === 'jpeg') {
+            $img = @imagecreatefromjpeg($srcPath);
+        } elseif ($ext === 'png') {
+            $img = @imagecreatefrompng($srcPath);
+        } elseif ($ext === 'webp' && function_exists('imagecreatefromwebp')) {
+            $img = @imagecreatefromwebp($srcPath);
+        }
+
+        if (!$img) {
+            return false;
+        }
+
+        $w = imagesx($img);
+        $h = imagesy($img);
+        $maxDim = 1280;
+        if ($w > $maxDim || $h > $maxDim) {
+            $ratio = min($maxDim / $w, $maxDim / $h);
+            $nw = max(1, (int)round($w * $ratio));
+            $nh = max(1, (int)round($h * $ratio));
+            $resized = imagecreatetruecolor($nw, $nh);
+            $white = imagecolorallocate($resized, 255, 255, 255);
+            imagefill($resized, 0, 0, $white);
+            imagecopyresampled($resized, $img, 0, 0, 0, 0, $nw, $nh, $w, $h);
+            imagedestroy($img);
+            $img = $resized;
+        }
+
+        $maxBytes = $maxKb * 1024;
+        $quality = 80;
+        while ($quality >= 25) {
+            @imagejpeg($img, $destPath, $quality);
+            if (file_exists($destPath) && filesize($destPath) <= $maxBytes) {
+                break;
+            }
+            $quality -= 10;
+        }
+
+        imagedestroy($img);
+        return file_exists($destPath);
     }
 
     /**
