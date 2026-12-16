@@ -113,6 +113,7 @@
 								<th style="width: 110px;" class="text-center">Qty Kartu Stok</th>
 								<th style="width: 110px;" class="text-center">Qty Fisik Rak</th>
 								<th style="width: 80px;" class="text-center">Selisih</th>
+								<th style="width: 210px;">Link Foto Fisik Barang</th>
 								<th style="width: 170px;">Status Temuan</th>
 								<th style="width: 200px;">Catatan Auditor</th>
 								<th style="width: 85px;" class="text-center">Aksi</th>
@@ -121,7 +122,7 @@
 						<tbody>
 							<?php if (empty($items)): ?>
 								<tr>
-									<td colspan="10" class="text-center py-5 text-muted">Tidak ada data stok pada filter gudang ini.</td>
+									<td colspan="11" class="text-center py-5 text-muted">Tidak ada data stok pada filter gudang ini.</td>
 								</tr>
 							<?php else: ?>
 								<?php $no = 1; foreach ($items as $row): ?>
@@ -137,10 +138,10 @@
 										<td><span class="badge badge-light border"><?= htmlspecialchars($row['nama_gudang']) ?></span></td>
 										<td class="text-center font-weight-bold text-primary"><?= (int)$row['qty_sistem'] ?></td>
 										<td>
-											<input type="number" class="form-control form-control-sm text-center" id="kartu-<?= $rowKey ?>" value="<?= htmlspecialchars($row['qty_kartu_stok']) ?>" placeholder="-">
+											<input type="number" class="form-control form-control-sm text-center" id="kartu-<?= $rowKey ?>" value="<?= htmlspecialchars($row['qty_kartu_stok']) ?>" placeholder="-" <?= !empty($is_fitri_warehouse) ? 'readonly' : '' ?>>
 										</td>
 										<td>
-											<input type="number" class="form-control form-control-sm text-center" id="fisik-<?= $rowKey ?>" value="<?= htmlspecialchars($row['qty_fisik']) ?>" placeholder="-" oninput="hitungSelisih('<?= $rowKey ?>', <?= (int)$row['qty_sistem'] ?>)">
+											<input type="number" class="form-control form-control-sm text-center" id="fisik-<?= $rowKey ?>" value="<?= htmlspecialchars($row['qty_fisik']) ?>" placeholder="-" <?= !empty($is_fitri_warehouse) ? 'readonly' : 'oninput="hitungSelisih(\'' . $rowKey . '\', ' . (int)$row['qty_sistem'] . ')"' ?>>
 										</td>
 										<td class="text-center font-weight-bold" id="selisih-<?= $rowKey ?>">
 											<?php
@@ -149,7 +150,17 @@
 											?>
 										</td>
 										<td>
-											<select class="form-control form-control-sm" id="status-<?= $rowKey ?>">
+											<div class="input-group input-group-sm">
+												<input type="url" class="form-control form-control-sm" id="foto-<?= $rowKey ?>" value="<?= htmlspecialchars($row['link_foto_fisik'] ?? '') ?>" placeholder="https://drive.google.com/...">
+												<?php if (!empty($row['link_foto_fisik'])): ?>
+													<div class="input-group-append">
+														<a href="<?= htmlspecialchars($row['link_foto_fisik']) ?>" target="_blank" class="btn btn-outline-primary" title="Buka Link Foto"><i class="fas fa-external-link-alt"></i></a>
+													</div>
+												<?php endif; ?>
+											</div>
+										</td>
+										<td>
+											<select class="form-control form-control-sm" id="status-<?= $rowKey ?>" <?= !empty($is_fitri_warehouse) ? 'disabled' : '' ?>>
 												<option value="Belum Diaudit" <?= $row['status_audit'] === 'Belum Diaudit' ? 'selected' : '' ?>>Belum Diaudit</option>
 												<option value="Terverifikasi / Sesuai" <?= $row['status_audit'] === 'Terverifikasi / Sesuai' ? 'selected' : '' ?>>Terverifikasi / Sesuai</option>
 												<option value="Observasi" <?= $row['status_audit'] === 'Observasi' ? 'selected' : '' ?>>Observasi</option>
@@ -157,7 +168,7 @@
 											</select>
 										</td>
 										<td>
-											<input type="text" class="form-control form-control-sm" id="catatan-<?= $rowKey ?>" value="<?= htmlspecialchars($row['catatan_audit']) ?>" placeholder="Catatan auditor...">
+											<input type="text" class="form-control form-control-sm" id="catatan-<?= $rowKey ?>" value="<?= htmlspecialchars($row['catatan_audit']) ?>" placeholder="Catatan auditor..." <?= !empty($is_fitri_warehouse) ? 'readonly' : '' ?>>
 										</td>
 										<td class="text-center">
 											<button type="button" class="btn btn-xs btn-success font-weight-bold" onclick='saveWarehouseRow(<?= json_encode($row) ?>, "<?= $rowKey ?>", this)'>
@@ -213,6 +224,7 @@
 		fd.append('qty_sistem', row.qty_sistem);
 		fd.append('qty_kartu_stok', document.getElementById('kartu-' + rowKey).value);
 		fd.append('qty_fisik', document.getElementById('fisik-' + rowKey).value);
+		fd.append('link_foto_fisik', document.getElementById('foto-' + rowKey).value);
 		fd.append('status_audit', document.getElementById('status-' + rowKey).value);
 		fd.append('catatan_audit', document.getElementById('catatan-' + rowKey).value);
 

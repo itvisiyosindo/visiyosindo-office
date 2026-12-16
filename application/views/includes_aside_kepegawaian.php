@@ -409,6 +409,14 @@
 
 					<!-- Menu Validasi Temuan Audit & Audit Kinerja (Untuk Seluruh Karyawan / Auditee) -->
 					<?php if (!$is_auditor_or_head): ?>
+					<?php if ((int)sessPenggunaId() === 769): ?>
+					<li class="<?= in_array($page_name, ['audit/v_audit_warehouse', 'v_audit_warehouse']) ? 'nav-active' : '' ?>">
+						<a class="nav-link" href="<?= base_url('audit/warehouse') ?>">
+							<i class="fas fa-boxes text-primary" aria-hidden="true"></i>
+							<span>Audit Warehouse</span>
+						</a>
+					</li>
+					<?php endif; ?>
 					<li class="<?= in_array($page_name, ['audit/v_audit_kinerja', 'v_audit_kinerja']) ? 'nav-active' : '' ?>">
 						<a class="nav-link" href="<?= base_url('audit/kinerja') ?>">
 							<i class="fas fa-user-check text-info" aria-hidden="true"></i>

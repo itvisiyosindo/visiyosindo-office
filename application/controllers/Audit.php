@@ -1109,6 +1109,7 @@ class Audit extends CI_Controller
                 'qty_kartu_stok'  => $saved ? $saved['qty_kartu_stok'] : '',
                 'qty_fisik'       => $saved ? $saved['qty_fisik'] : '',
                 'selisih'         => $saved ? (int)$saved['selisih'] : 0,
+                'link_foto_fisik' => $saved ? ($saved['link_foto_fisik'] ?? '') : '',
                 'status_audit'    => $saved ? $saved['status_audit'] : 'Belum Diaudit',
                 'catatan_audit'   => $saved ? $saved['catatan_audit'] : '',
                 'audited_by_name' => $saved ? $saved['audited_by_name'] : '',
@@ -1121,9 +1122,10 @@ class Audit extends CI_Controller
         $page_data['page_title']      = 'Audit Stock & Gudang Warehouse ' . $year;
         $page_data['page_desc']       = 'Uji Petik Fisik vs Sistem Office / Kartu Stok (Target Akurasi >= 98%)';
         $page_data['selected_year']   = $year;
-        $page_data['selected_gudang'] = $selected_gudang;
-        $page_data['gudang_list']     = $gudang_list;
-        $page_data['items']           = $items;
+        $page_data['selected_gudang']     = $selected_gudang;
+        $page_data['gudang_list']         = $gudang_list;
+        $page_data['items']               = $items;
+        $page_data['is_fitri_warehouse']  = ((int)$user_id === 769);
 
         $this->load->view('index', $page_data);
     }
@@ -1145,12 +1147,13 @@ class Audit extends CI_Controller
         $nama_barang    = (string)$this->input->post('nama_barang', TRUE);
         $nama_gudang    = (string)$this->input->post('nama_gudang', TRUE);
         $qty_sistem     = (int)$this->input->post('qty_sistem');
-        $qty_kartu_stok = $this->input->post('qty_kartu_stok') !== '' ? (int)$this->input->post('qty_kartu_stok') : null;
-        $qty_fisik      = $this->input->post('qty_fisik') !== '' ? (int)$this->input->post('qty_fisik') : null;
-        $selisih        = ($qty_fisik !== null) ? ($qty_fisik - $qty_sistem) : 0;
-        $status_audit   = (string)$this->input->post('status_audit', TRUE);
-        $catatan_audit  = (string)$this->input->post('catatan_audit', TRUE);
-        $auditor_name   = (string)(sessNama() ?: 'Auditor');
+        $qty_kartu_stok  = $this->input->post('qty_kartu_stok') !== '' ? (int)$this->input->post('qty_kartu_stok') : null;
+        $qty_fisik       = $this->input->post('qty_fisik') !== '' ? (int)$this->input->post('qty_fisik') : null;
+        $selisih         = ($qty_fisik !== null) ? ($qty_fisik - $qty_sistem) : 0;
+        $link_foto_fisik = trim((string)$this->input->post('link_foto_fisik', TRUE));
+        $status_audit    = (string)$this->input->post('status_audit', TRUE);
+        $catatan_audit   = (string)$this->input->post('catatan_audit', TRUE);
+        $auditor_name    = (string)(sessNama() ?: 'Auditor');
 
         if (!$id_barang || !$id_gudang) {
             echo json_encode(['status' => 'error', 'message' => 'Parameter barang/gudang tidak valid.']);
@@ -1163,6 +1166,28 @@ class Audit extends CI_Controller
             'id_gudang' => $id_gudang,
         ])->row();
 
+        if ((int)$user_id === 769) {
+            // Fitri Andriani (ID 769) hanya boleh menambahkan/update link bukti foto fisik barang
+            $payload = [
+                'nama_barang'     => $nama_barang,
+                'nama_gudang'     => $nama_gudang,
+                'qty_sistem'      => $qty_sistem,
+                'link_foto_fisik' => $link_foto_fisik,
+                'updated_at'      => date('Y-m-d H:i:s'),
+            ];
+            if ($exists) {
+                $this->db->where('id', $exists->id)->update('audit_warehouse_records', $payload);
+            } else {
+                $payload['year']         = $year;
+                $payload['id_barang']    = $id_barang;
+                $payload['id_gudang']    = $id_gudang;
+                $payload['status_audit'] = 'Belum Diaudit';
+                $this->db->insert('audit_warehouse_records', $payload);
+            }
+            echo json_encode(['status' => 'success', 'selisih' => $exists ? (int)$exists->selisih : 0]);
+            return;
+        }
+
         $payload = [
             'nama_barang'     => $nama_barang,
             'nama_gudang'     => $nama_gudang,
@@ -1170,6 +1195,7 @@ class Audit extends CI_Controller
             'qty_kartu_stok'  => $qty_kartu_stok,
             'qty_fisik'       => $qty_fisik,
             'selisih'         => $selisih,
+            'link_foto_fisik' => $link_foto_fisik,
             'status_audit'    => $status_audit ?: 'Belum Diaudit',
             'catatan_audit'   => $catatan_audit,
             'audited_by'      => $user_id,
@@ -1232,6 +1258,7 @@ class Audit extends CI_Controller
                 `qty_kartu_stok` INT NULL,
                 `qty_fisik` INT NULL,
                 `selisih` INT NOT NULL DEFAULT 0,
+                `link_foto_fisik` TEXT NULL,
                 `status_audit` VARCHAR(60) NOT NULL DEFAULT 'Belum Diaudit',
                 `catatan_audit` TEXT NULL,
                 `audited_by` INT NULL,
@@ -1240,6 +1267,9 @@ class Audit extends CI_Controller
                 UNIQUE KEY `uniq_wh_audit` (`year`, `id_barang`, `id_gudang`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
         ");
+        if (!$this->db->field_exists('link_foto_fisik', 'audit_warehouse_records')) {
+            $this->db->query("ALTER TABLE `audit_warehouse_records` ADD COLUMN `link_foto_fisik` TEXT NULL AFTER `selisih`");
+        }
     }
 
     /**
