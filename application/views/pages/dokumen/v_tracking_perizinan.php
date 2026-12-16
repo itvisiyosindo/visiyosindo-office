@@ -74,7 +74,7 @@ $statusBadge = [
             <i class="fas fa-database mr-1"></i> Master Dokumen
         </a>
         <a href="<?= base_url('tracking_perizinan/reminder_akl') ?>" class="btn btn-outline-warning btn-sm">
-            <i class="fas fa-bell mr-1"></i> Monitoring AKL
+            <i class="fas fa-bell mr-1"></i> Monitoring AKL &amp; AKD
         </a>
         <?php if ($can_manage): ?>
             <button type="button" class="btn btn-primary btn-sm font-weight-bold" data-toggle="modal" data-target="#modalTambahTracking">
@@ -149,7 +149,7 @@ $statusBadge = [
                         <th>Nama Produk / Perizinan</th>
                         <th>No. Pengajuan & PIC</th>
                         <th style="width:190px;">Progres Dokumen</th>
-                        <th style="width:105px;">Surat Kontrol</th>
+                        <th style="width:165px;">Histori &amp; Surat Kontrol</th>
                         <th style="width:95px;">Status</th>
                         <th style="width:125px;" class="text-center">Aksi</th>
                     </tr>
@@ -197,8 +197,19 @@ $statusBadge = [
                                         <div class="progress-bar <?= $pct >= 100 ? 'bg-success' : 'bg-primary' ?>" style="width:<?= $pct ?>%;"></div>
                                     </div>
                                 </td>
-                                <td class="text-center">
-                                    <span class="badge badge-light border"><?= (int) $row->total_surat_kontrol ?> kunjungan</span>
+                                <td>
+                                    <?php if (!empty($row->last_tahap)): ?>
+                                        <div class="small font-weight-bold text-primary"><?= htmlspecialchars($row->last_tahap, ENT_QUOTES, 'UTF-8') ?></div>
+                                        <?php if (!empty($row->last_tgl_proses)): ?>
+                                            <div class="small text-muted"><?= date('d-M-Y', strtotime($row->last_tgl_proses)) ?></div>
+                                        <?php endif; ?>
+                                    <?php else: ?>
+                                        <div class="small text-muted">Belum ada histori</div>
+                                    <?php endif; ?>
+                                    <div class="mt-1">
+                                        <span class="badge badge-light border"><?= (int) ($row->total_histori ?? 0) ?> histori</span>
+                                        <span class="badge badge-light border"><?= (int) $row->total_surat_kontrol ?> kontrol</span>
+                                    </div>
                                 </td>
                                 <td class="text-center">
                                     <span class="badge <?= $st['cls'] ?>"><?= $st['label'] ?></span>

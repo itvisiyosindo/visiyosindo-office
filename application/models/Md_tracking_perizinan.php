@@ -164,13 +164,29 @@ class Md_tracking_perizinan extends CI_Model
                 `hasil_kunjungan` TEXT NOT NULL,
                 `tindak_lanjut` TEXT NULL,
                 `status_kontrol` ENUM('terjadwal','selesai','perlu_revisi','disetujui') NOT NULL DEFAULT 'selesai',
-                `link_dokumen` VARCHAR(500) NULL DEFAULT NULL,
+                `link_dokumen` TEXT NULL,
                 `created_by` INT(11) NULL DEFAULT NULL,
                 `created_at` DATETIME NULL DEFAULT NULL,
                 `updated_at` DATETIME NULL DEFAULT NULL,
                 `is_deleted` TINYINT(1) NOT NULL DEFAULT 0,
                 PRIMARY KEY (`id`),
                 KEY `idx_tp_sk_tracking` (`id_tracking`, `is_deleted`, `tgl_kunjungan`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;",
+
+            'tp_tracking_histori' => "CREATE TABLE IF NOT EXISTS `tp_tracking_histori` (
+                `id` INT(11) UNSIGNED NOT NULL AUTO_INCREMENT,
+                `id_tracking` INT(11) UNSIGNED NOT NULL,
+                `tgl_proses` DATE NOT NULL,
+                `tahap` VARCHAR(120) NOT NULL,
+                `keterangan` TEXT NOT NULL,
+                `link_bukti` VARCHAR(500) NULL DEFAULT NULL,
+                `oleh_nama` VARCHAR(150) NULL DEFAULT NULL,
+                `created_by` INT(11) NULL DEFAULT NULL,
+                `created_at` DATETIME NULL DEFAULT NULL,
+                `updated_at` DATETIME NULL DEFAULT NULL,
+                `is_deleted` TINYINT(1) NOT NULL DEFAULT 0,
+                PRIMARY KEY (`id`),
+                KEY `idx_tp_histori_tracking` (`id_tracking`, `is_deleted`, `tgl_proses`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;",
 
             'tp_notif_log' => "CREATE TABLE IF NOT EXISTS `tp_notif_log` (
@@ -200,6 +216,15 @@ class Md_tracking_perizinan extends CI_Model
         foreach ($ddls as $tbl => $sql) {
             if (!$this->_tableExists($tbl)) {
                 $this->_runCreate($sql);
+            }
+        }
+
+        // Upgrade kolom link_dokumen pada tp_surat_kontrol agar muat banyak link Drive (JSON)
+        if ($this->_tableExists('tp_surat_kontrol')) {
+            $qCol = @$db->query("SHOW COLUMNS FROM `tp_surat_kontrol` LIKE 'link_dokumen'");
+            $col  = (is_object($qCol) && method_exists($qCol, 'row')) ? $qCol->row() : null;
+            if ($col && stripos((string) ($col->Type ?? ''), 'varchar') !== false) {
+                @$db->query("ALTER TABLE `tp_surat_kontrol` MODIFY COLUMN `link_dokumen` TEXT NULL");
             }
         }
 
@@ -474,22 +499,156 @@ class Md_tracking_perizinan extends CI_Model
     }
 
     /**
-     * Susun pesan WA pengingat masa berlaku AKL (1 tahun / 6 bulan / 3 bulan sebelum habis).
+     * Parse kolom link_dokumen (mendukung single URL lama maupun JSON array multi-link Drive).
+     * Mengembalikan array of ['label' => string, 'url' => string].
+     */
+    public static function parseLinks($raw)
+    {
+        $raw = trim((string) $raw);
+        if ($raw === '') {
+            return [];
+        }
+        if ($raw[0] === '[') {
+            $decoded = json_decode($raw, true);
+            if (is_array($decoded)) {
+                $out = [];
+                foreach ($decoded as $item) {
+                    if (is_string($item)) {
+                        $u = trim($item);
+                        if ($u !== '') {
+                            $out[] = ['label' => '', 'url' => $u];
+                        }
+                    } elseif (is_array($item)) {
+                        $u = trim((string) ($item['url'] ?? ''));
+                        if ($u !== '') {
+                            $out[] = [
+                                'label' => trim((string) ($item['label'] ?? '')),
+                                'url'   => $u,
+                            ];
+                        }
+                    }
+                }
+                return $out;
+            }
+        }
+        return [['label' => '', 'url' => $raw]];
+    }
+
+    /**
+     * Encode input array URL & label menjadi string JSON (atau null jika kosong).
+     */
+    public static function encodeLinks($urls, $labels = [])
+    {
+        if (!is_array($urls)) {
+            $u = trim((string) $urls);
+            return $u !== '' ? $u : null;
+        }
+        $items = [];
+        foreach ($urls as $idx => $rawUrl) {
+            $u = trim((string) $rawUrl);
+            if ($u === '') {
+                continue;
+            }
+            $lbl = is_array($labels) ? trim((string) ($labels[$idx] ?? '')) : '';
+            $items[] = ['label' => $lbl, 'url' => $u];
+        }
+        if (empty($items)) {
+            return null;
+        }
+        return json_encode($items, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
+     * Susun pesan WA Surat Kontrol Kemenkes (untuk dikirim manual ke grup izin).
+     */
+    public static function buildSuratKontrolWaMessage($tracking, $sk, $senderName, $detailUrl)
+    {
+        $statusLabel = [
+            'terjadwal'    => 'Terjadwal',
+            'selesai'      => 'Selesai',
+            'perlu_revisi' => 'Perlu Revisi',
+            'disetujui'    => 'Disetujui / OK',
+        ];
+        $st = $statusLabel[$sk->status_kontrol ?? 'selesai'] ?? 'Selesai';
+        $tgl = !empty($sk->tgl_kunjungan) ? date('d-M-Y', strtotime((string) $sk->tgl_kunjungan)) : '-';
+
+        $lines = [
+            '*SURAT KONTROL KEMENKES — TRACKING PERIZINAN*',
+            '',
+            '• Kode Tracking : ' . ($tracking->kode_tracking ?? '-'),
+            '• Instansi / Jenis : ' . ($tracking->nama_instansi ?? '-') . ' — *' . ($tracking->nama_jenis ?? '-') . '*',
+            '• Produk Terkait : *' . ((!empty($sk->nama_produk) ? $sk->nama_produk : ($tracking->nama_produk ?? '-')) ?: '-') . '*',
+        ];
+        if (!empty($sk->no_surat_kontrol)) {
+            $lines[] = '• No. Surat Kontrol : ' . $sk->no_surat_kontrol;
+        }
+        $lines[] = '• Tanggal Kunjungan : *' . $tgl . '*';
+        $lines[] = '• Tujuan : ' . (!empty($sk->lokasi_tujuan) ? $sk->lokasi_tujuan : 'Kemenkes RI');
+        $lines[] = '• Petugas Regulatory : ' . (!empty($sk->petugas_regulatory) ? $sk->petugas_regulatory : '-');
+        if (!empty($sk->pic_instansi)) {
+            $lines[] = '• PIC / Evaluator Kemenkes : ' . $sk->pic_instansi;
+        }
+        $lines[] = '• Status Kontrol : *' . $st . '*';
+
+        if (!empty($sk->detail_data)) {
+            $lines[] = '';
+            $lines[] = '*Data Detail Pengajuan:*';
+            $lines[] = trim((string) $sk->detail_data);
+        }
+
+        $lines[] = '';
+        $lines[] = '*Hasil Kunjungan ke Kemenkes:*';
+        $lines[] = trim((string) ($sk->hasil_kunjungan ?? '-'));
+
+        if (!empty($sk->tindak_lanjut)) {
+            $lines[] = '';
+            $lines[] = '*Tindak Lanjut:*';
+            $lines[] = trim((string) $sk->tindak_lanjut);
+        }
+        $links = self::parseLinks($sk->link_dokumen ?? '');
+        if (!empty($links)) {
+            $lines[] = '';
+            $lines[] = '*Link Drive Surat Kontrol:*';
+            foreach ($links as $i => $lk) {
+                $prefix = $lk['label'] !== '' ? ($lk['label'] . ': ') : ('Link ' . ($i + 1) . ': ');
+                $lines[] = '• ' . $prefix . $lk['url'];
+            }
+        }
+
+        $lines[] = '';
+        $lines[] = 'Dikirim oleh: ' . ($senderName ?: 'Regulatory');
+        $lines[] = 'Detail Tracking: ' . $detailUrl;
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * Susun pesan WA pengingat masa berlaku AKL / AKD (1 tahun / 6 bulan / 3 bulan sebelum habis).
      */
     public static function buildAklReminderMessage(array $items, $recipientLabel, $aklUrl)
     {
+        $cats = [];
+        foreach ($items as $it) {
+            $c = strtoupper(trim((string) ($it['kategori'] ?? 'AKL')));
+            if ($c !== '' && !in_array($c, $cats, true)) {
+                $cats[] = $c;
+            }
+        }
+        $catTitle = !empty($cats) ? implode(' & ', $cats) : 'AKL & AKD';
+
         $lines = [
-            '*PENGINGAT MASA BERLAKU DOKUMEN AKL*',
+            '*PENGINGAT MASA BERLAKU DOKUMEN ' . $catTitle . '*',
             '',
             'Yth. ' . $recipientLabel . ',',
-            'Berikut daftar dokumen *AKL* yang mendekati masa habis berlaku (' . count($items) . ' dokumen):',
+            'Berikut daftar dokumen *' . $catTitle . '* yang mendekati masa habis berlaku (' . count($items) . ' dokumen):',
             '',
         ];
 
         foreach ($items as $idx => $item) {
             $no = $idx + 1;
+            $kat = strtoupper(trim((string) ($item['kategori'] ?? 'AKL')));
             $tglAkhir = !empty($item['tgl_akhir']) ? date('d-M-Y', strtotime($item['tgl_akhir'])) : '-';
-            $lines[] = "{$no}. *{$item['nama_dokumen']}*";
+            $lines[] = "{$no}. *[{$kat}] {$item['nama_dokumen']}*";
             $lines[] = "   Masa Berlaku s/d : *{$tglAkhir}* (Sisa {$item['days_left']} hari)";
             $lines[] = "   Pengingat : {$item['milestone_label']}";
             if (!empty($item['file'])) {
@@ -498,8 +657,8 @@ class Md_tracking_perizinan extends CI_Model
         }
 
         $lines[] = '';
-        $lines[] = 'Mohon segera ditindaklanjuti proses perpanjangan AKL terkait.';
-        $lines[] = 'Cek Dokumen AKL: ' . $aklUrl;
+        $lines[] = 'Mohon segera ditindaklanjuti proses perpanjangan ' . $catTitle . ' terkait.';
+        $lines[] = 'Cek Monitoring ' . $catTitle . ': ' . $aklUrl;
 
         return implode("\n", $lines);
     }
@@ -718,7 +877,10 @@ class Md_tracking_perizinan extends CI_Model
             (SELECT COUNT(*) FROM tp_tracking_dokumen d WHERE d.id_tracking = t.id) AS total_dok,
             (SELECT COUNT(*) FROM tp_tracking_dokumen d WHERE d.id_tracking = t.id AND d.status_dokumen = "lengkap") AS total_lengkap,
             (SELECT COUNT(*) FROM tp_tracking_dokumen d WHERE d.id_tracking = t.id AND d.verifikasi_status = "ok") AS total_verif_ok,
-            (SELECT COUNT(*) FROM tp_surat_kontrol s WHERE s.id_tracking = t.id AND s.is_deleted = 0) AS total_surat_kontrol')
+            (SELECT COUNT(*) FROM tp_surat_kontrol s WHERE s.id_tracking = t.id AND s.is_deleted = 0) AS total_surat_kontrol,
+            (SELECT COUNT(*) FROM tp_tracking_histori h WHERE h.id_tracking = t.id AND h.is_deleted = 0) AS total_histori,
+            (SELECT h.tahap FROM tp_tracking_histori h WHERE h.id_tracking = t.id AND h.is_deleted = 0 ORDER BY h.tgl_proses DESC, h.id DESC LIMIT 1) AS last_tahap,
+            (SELECT h.tgl_proses FROM tp_tracking_histori h WHERE h.id_tracking = t.id AND h.is_deleted = 0 ORDER BY h.tgl_proses DESC, h.id DESC LIMIT 1) AS last_tgl_proses')
             ->from('tp_tracking t')
             ->join('tp_instansi i', 'i.id = t.id_instansi', 'inner')
             ->join('tp_jenis_perizinan j', 'j.id = t.id_jenis', 'inner')
@@ -936,6 +1098,16 @@ class Md_tracking_perizinan extends CI_Model
         return (int) $this->db->insert_id();
     }
 
+    public function getSuratKontrolById($idKontrol, $idTracking)
+    {
+        return $this->db->from('tp_surat_kontrol')
+            ->where('id', (int) $idKontrol)
+            ->where('id_tracking', (int) $idTracking)
+            ->where('is_deleted', 0)
+            ->get()
+            ->row();
+    }
+
     public function deleteSuratKontrol($idKontrol, $idTracking)
     {
         return $this->db->where('id', (int) $idKontrol)
@@ -944,7 +1116,56 @@ class Md_tracking_perizinan extends CI_Model
     }
 
     // -------------------------------------------------------------------------
-    // MONITORING & PENGINGAT MASA BERLAKU AKL (1 TAHUN, 6 BULAN, 3 BULAN)
+    // HISTORI PROSES PERIZINAN (TIMELINE SUBMIT, EVALUASI, REVISI, TERBIT, DLL)
+    // -------------------------------------------------------------------------
+
+    public function getHistoriByTracking($idTracking)
+    {
+        return $this->db->from('tp_tracking_histori')
+            ->where('id_tracking', (int) $idTracking)
+            ->where('is_deleted', 0)
+            ->order_by('tgl_proses', 'DESC')
+            ->order_by('id', 'DESC')
+            ->get()
+            ->result();
+    }
+
+    public function saveHistori($idTracking, array $data, $userId, $idHistori = 0)
+    {
+        $now = date('Y-m-d H:i:s');
+        $payload = [
+            'tgl_proses' => trim((string) $data['tgl_proses']),
+            'tahap'      => trim((string) $data['tahap']),
+            'keterangan' => trim((string) $data['keterangan']),
+            'link_bukti' => trim((string) ($data['link_bukti'] ?? '')) ?: null,
+            'oleh_nama'  => trim((string) ($data['oleh_nama'] ?? '')) ?: null,
+            'updated_at' => $now,
+        ];
+
+        if ($idHistori > 0) {
+            $this->db->where('id', (int) $idHistori)
+                ->where('id_tracking', (int) $idTracking)
+                ->update('tp_tracking_histori', $payload);
+            return (int) $idHistori;
+        }
+
+        $payload['id_tracking'] = (int) $idTracking;
+        $payload['created_by']  = (int) $userId;
+        $payload['created_at']  = $now;
+        $payload['is_deleted']  = 0;
+        $this->db->insert('tp_tracking_histori', $payload);
+        return (int) $this->db->insert_id();
+    }
+
+    public function deleteHistori($idHistori, $idTracking)
+    {
+        return $this->db->where('id', (int) $idHistori)
+            ->where('id_tracking', (int) $idTracking)
+            ->update('tp_tracking_histori', ['is_deleted' => 1, 'updated_at' => date('Y-m-d H:i:s')]);
+    }
+
+    // -------------------------------------------------------------------------
+    // MONITORING & PENGINGAT MASA BERLAKU AKL & AKD (1 TAHUN, 6 BULAN, 3 BULAN)
     // -------------------------------------------------------------------------
 
     public function getAklDocumentsWithStatus($today = null)
@@ -953,7 +1174,7 @@ class Md_tracking_perizinan extends CI_Model
             ->from('dokumen_product du')
             ->join('masterdokumenproduct kt', 'kt.id = du.id_kategori', 'inner')
             ->where('du.status', 1)
-            ->where("UPPER(TRIM(kt.keterangan)) = 'AKL'", null, false)
+            ->where("UPPER(TRIM(kt.keterangan)) IN ('AKL', 'AKD')", null, false)
             ->order_by('du.tgl_akhir', 'ASC')
             ->get()
             ->result();
@@ -966,6 +1187,7 @@ class Md_tracking_perizinan extends CI_Model
             $out[] = [
                 'id'              => (int) $r->id,
                 'id_kategori'     => (int) $r->id_kategori,
+                'kategori'        => strtoupper(trim((string) $r->kategori)),
                 'nama_dokumen'    => $r->nama_dokumen,
                 'tgl_mulai'       => $r->tgl_mulai,
                 'tgl_akhir'       => $r->tgl_akhir,

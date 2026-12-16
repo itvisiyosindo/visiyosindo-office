@@ -5,8 +5,13 @@ $cnt3m = 0;
 $cnt6m = 0;
 $cnt1y = 0;
 $cntExp = 0;
+$cntAkl = 0;
+$cntAkd = 0;
 $today = date('Y-m-d');
 foreach ($akl_list as $a) {
+    $kat = strtoupper(trim((string) ($a['kategori'] ?? 'AKL')));
+    if ($kat === 'AKD') $cntAkd++;
+    else $cntAkl++;
     $ms = $a['milestone'];
     if ($ms) {
         if ($ms['code'] === '3_bulan') $cnt3m++;
@@ -59,7 +64,7 @@ foreach ($akl_list as $a) {
     <div class="card-body">
         <div class="row">
             <div class="col-lg-6 mb-3 mb-lg-0">
-                <h6 class="font-weight-bold"><i class="fab fa-whatsapp text-success mr-1"></i> Target Penerima Pengingat Otomatis AKL</h6>
+                <h6 class="font-weight-bold"><i class="fab fa-whatsapp text-success mr-1"></i> Target Penerima Pengingat Otomatis AKL &amp; AKD</h6>
                 <div class="small mb-2">
                     <strong>1. Grup WA:</strong> <span class="badge badge-success"><?= htmlspecialchars($wa_group_target, ENT_QUOTES, 'UTF-8') ?></span>
                 </div>
@@ -93,9 +98,9 @@ foreach ($akl_list as $a) {
                 </form>
                 <div class="mt-2">
                     <button type="button" class="btn btn-success btn-sm font-weight-bold" id="btnTriggerAkl">
-                        <i class="fas fa-paper-plane mr-1"></i> Cek & Kirim Pengingat AKL Sekarang
+                        <i class="fas fa-paper-plane mr-1"></i> Cek &amp; Kirim Pengingat AKL &amp; AKD Sekarang
                     </button>
-                    <small class="d-block text-muted mt-1">Tiap dokumen AKL hanya dikirim 1x per tahap (1 Tahun, 6 Bulan, 3 Bulan) untuk mencegah duplikasi.</small>
+                    <small class="d-block text-muted mt-1">Tiap dokumen AKL/AKD hanya dikirim 1x per tahap (1 Tahun, 6 Bulan, 3 Bulan) untuk mencegah duplikasi.</small>
                 </div>
             </div>
             <?php endif; ?>
@@ -103,18 +108,26 @@ foreach ($akl_list as $a) {
     </div>
 </div>
 
-<!-- TABEL DOKUMEN AKL -->
+<!-- TABEL DOKUMEN AKL & AKD -->
 <div class="card mb-3">
-    <div class="card-header py-2 font-weight-bold bg-light">
-        Daftar Dokumen AKL Aktif (Sumber: Dokumen Product &rarr; AKL)
+    <div class="card-header py-2 d-flex flex-wrap justify-content-between align-items-center bg-light" style="gap:8px;">
+        <div class="font-weight-bold">
+            Daftar Dokumen AKL &amp; AKD Aktif (Sumber: Dokumen Product &rarr; AKL / AKD)
+        </div>
+        <div class="btn-group btn-group-sm" role="group">
+            <button type="button" class="btn btn-primary btn-filter-kat" data-kat="ALL">Semua (<?= count($akl_list) ?>)</button>
+            <button type="button" class="btn btn-outline-primary btn-filter-kat" data-kat="AKL">AKL (<?= $cntAkl ?>)</button>
+            <button type="button" class="btn btn-outline-primary btn-filter-kat" data-kat="AKD">AKD (<?= $cntAkd ?>)</button>
+        </div>
     </div>
     <div class="card-body p-0">
         <div class="table-responsive">
-            <table class="table table-bordered table-hover table-sm mb-0">
+            <table class="table table-bordered table-hover table-sm mb-0" id="tblAklAkd">
                 <thead class="thead-light">
                     <tr>
                         <th style="width:45px;" class="text-center">No</th>
-                        <th>Nama Dokumen AKL</th>
+                        <th style="width:75px;" class="text-center">Jenis</th>
+                        <th>Nama Dokumen</th>
                         <th style="width:185px;">Masa Berlaku</th>
                         <th style="width:170px;">Status Pengingat</th>
                         <th style="width:190px;">Riwayat Terkirim</th>
@@ -123,16 +136,20 @@ foreach ($akl_list as $a) {
                 </thead>
                 <tbody>
                     <?php if (empty($akl_list)): ?>
-                        <tr><td colspan="6" class="text-center text-muted py-4">Tidak ada dokumen kategori AKL yang aktif di Dokumen Product.</td></tr>
+                        <tr><td colspan="7" class="text-center text-muted py-4">Tidak ada dokumen kategori AKL / AKD yang aktif di Dokumen Product.</td></tr>
                     <?php else: ?>
                         <?php foreach ($akl_list as $idx => $a):
+                            $kat = strtoupper(trim((string) ($a['kategori'] ?? 'AKL')));
                             $ms = $a['milestone'];
                             $tglMulai = (!empty($a['tgl_mulai']) && $a['tgl_mulai'] !== '0000-00-00') ? date('d-M-Y', strtotime($a['tgl_mulai'])) : '-';
                             $tglAkhir = (!empty($a['tgl_akhir']) && $a['tgl_akhir'] !== '0000-00-00') ? date('d-M-Y', strtotime($a['tgl_akhir'])) : '-';
                             $isExpired = (!empty($a['tgl_akhir']) && $a['tgl_akhir'] !== '0000-00-00' && substr($a['tgl_akhir'], 0, 10) < $today);
                         ?>
-                            <tr>
+                            <tr class="row-akl-akd" data-kat="<?= htmlspecialchars($kat, ENT_QUOTES, 'UTF-8') ?>">
                                 <td class="text-center"><?= $idx + 1 ?></td>
+                                <td class="text-center">
+                                    <span class="badge <?= $kat === 'AKD' ? 'badge-info' : 'badge-primary' ?>"><?= htmlspecialchars($kat, ENT_QUOTES, 'UTF-8') ?></span>
+                                </td>
                                 <td class="font-weight-bold"><?= htmlspecialchars($a['nama_dokumen'], ENT_QUOTES, 'UTF-8') ?></td>
                                 <td class="small"><?= $tglMulai ?> s/d <strong><?= $tglAkhir ?></strong></td>
                                 <td>
@@ -175,7 +192,7 @@ foreach ($akl_list as $a) {
 
 <!-- LOG PENGIRIMAN TERBARU -->
 <div class="card">
-    <div class="card-header py-2 font-weight-bold bg-light">Riwayat Pengiriman Pengingat AKL Terbaru</div>
+    <div class="card-header py-2 font-weight-bold bg-light">Riwayat Pengiriman Pengingat AKL &amp; AKD Terbaru</div>
     <div class="card-body p-0">
         <div class="table-responsive">
             <table class="table table-bordered table-sm mb-0">
@@ -210,6 +227,16 @@ foreach ($akl_list as $a) {
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    $('.btn-filter-kat').on('click', function () {
+        var kat = $(this).data('kat');
+        $('.btn-filter-kat').removeClass('btn-primary').addClass('btn-outline-primary');
+        $(this).removeClass('btn-outline-primary').addClass('btn-primary');
+        $('#tblAklAkd tbody tr.row-akl-akd').each(function () {
+            var rowKat = $(this).data('kat');
+            $(this).toggle(kat === 'ALL' || rowKat === kat);
+        });
+    });
+
     $('#formAklConfig').on('submit', function (e) {
         e.preventDefault();
         $.post('<?= base_url("tracking_perizinan/save_akl_config") ?>', $(this).serialize(), function (res) {

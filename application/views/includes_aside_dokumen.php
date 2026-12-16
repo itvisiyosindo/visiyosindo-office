@@ -158,7 +158,7 @@
 							</li>
 							<li class="<?= ($page_name == "dokumen/v_reminder_akl") ? "nav-active" : "" ?>">
 								<a class="nav-link" href="<?= base_url("tracking_perizinan/reminder_akl") ?>">
-									Monitoring AKL
+									Monitoring AKL &amp; AKD
 								</a>
 							</li>
 						</ul>

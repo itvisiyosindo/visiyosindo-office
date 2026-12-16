@@ -89,13 +89,49 @@ assertEq(strpos($waMsg, '2/4 Lengkap (50%)') !== false, true, 'wa msg has progre
 assertEq(strpos($waMsg, '[Tambahan]') !== false, true, 'wa msg marks additional doc');
 assertEq(strpos($waMsg, 'Bukti Verifikasi: https://drive.example/v1') !== false, true, 'wa msg includes bukti verifikasi');
 
-// 5. buildAklReminderMessage
+// 5. buildAklReminderMessage (AKL & AKD)
 $aklMsg = Md_tracking_perizinan::buildAklReminderMessage([
-    ['nama_dokumen' => 'AKL X-Ray 123', 'tgl_akhir' => '2027-03-10', 'days_left' => 84, 'milestone_label' => '3 Bulan Sebelum Habis', 'file' => 'https://drive.example/akl'],
-], 'Tim Regulatory', 'https://office.visiyosindo.id/dokumen/index/product/xyz');
-assertEq(strpos($aklMsg, 'AKL X-Ray 123') !== false, true, 'akl msg has doc name');
+    ['kategori' => 'AKL', 'nama_dokumen' => 'AKL X-Ray 123', 'tgl_akhir' => '2027-03-10', 'days_left' => 84, 'milestone_label' => '3 Bulan Sebelum Habis', 'file' => 'https://drive.example/akl'],
+    ['kategori' => 'AKD', 'nama_dokumen' => 'AKD Monitor 456', 'tgl_akhir' => '2027-06-01', 'days_left' => 167, 'milestone_label' => '6 Bulan Sebelum Habis', 'file' => 'https://drive.example/akd'],
+], 'Tim Regulatory', 'https://office.visiyosindo.id/tracking_perizinan/reminder_akl');
+assertEq(strpos($aklMsg, 'AKL & AKD') !== false, true, 'akl/akd header');
+assertEq(strpos($aklMsg, '[AKL] AKL X-Ray 123') !== false, true, 'akl msg has doc name');
+assertEq(strpos($aklMsg, '[AKD] AKD Monitor 456') !== false, true, 'akd msg has doc name');
 assertEq(strpos($aklMsg, '3 Bulan Sebelum Habis') !== false, true, 'akl msg has milestone');
 assertEq(strpos($aklMsg, 'Sisa 84 hari') !== false, true, 'akl msg has days left');
+
+// 5b. parseLinks, encodeLinks & buildSuratKontrolWaMessage
+$legacyLinks = Md_tracking_perizinan::parseLinks('https://drive.google.com/file/d/old');
+assertEq(count($legacyLinks), 1, 'legacy single url parsed');
+assertEq($legacyLinks[0]['url'], 'https://drive.google.com/file/d/old', 'legacy url value');
+
+$encoded = Md_tracking_perizinan::encodeLinks(
+    ['https://drive.google.com/file/1', '', 'https://drive.google.com/file/2'],
+    ['Surat Kontrol', 'Ignored', 'Lampiran Foto']
+);
+$parsedMulti = Md_tracking_perizinan::parseLinks($encoded);
+assertEq(count($parsedMulti), 2, 'multi link count');
+assertEq($parsedMulti[0]['label'], 'Surat Kontrol', 'multi link #1 label');
+assertEq($parsedMulti[1]['url'], 'https://drive.google.com/file/2', 'multi link #2 url');
+
+$skObj = (object) [
+    'no_surat_kontrol'   => 'SK-KMK-01',
+    'tgl_kunjungan'      => '2026-12-16',
+    'nama_produk'        => 'X-Ray Unit Model A',
+    'lokasi_tujuan'      => 'Kemenkes RI',
+    'petugas_regulatory' => 'Afil',
+    'pic_instansi'       => 'Ibu Evaluator',
+    'detail_data'        => 'Konsultasi berkas CFS',
+    'hasil_kunjungan'    => 'Berkas administrasi lengkap, lanjut evaluasi teknis',
+    'tindak_lanjut'      => 'Upload lampiran tambahan',
+    'status_kontrol'     => 'selesai',
+    'link_dokumen'       => $encoded,
+];
+$skMsg = Md_tracking_perizinan::buildSuratKontrolWaMessage($tracking, $skObj, 'Afil', 'https://office.visiyosindo.id/tracking_perizinan/detail/abc');
+assertEq(strpos($skMsg, 'SURAT KONTROL KEMENKES') !== false, true, 'sk wa header');
+assertEq(strpos($skMsg, 'SK-KMK-01') !== false, true, 'sk wa no surat');
+assertEq(strpos($skMsg, 'Surat Kontrol: https://drive.google.com/file/1') !== false, true, 'sk wa link 1');
+assertEq(strpos($skMsg, 'Lampiran Foto: https://drive.google.com/file/2') !== false, true, 'sk wa link 2');
 
 // 6. Regression: CI3 CI_Model resolves $this->db via __get() (isset($this->db) === false)
 class FakeDbResult {
@@ -147,7 +183,8 @@ assertEq($merged[2]->nama_dokumen, 'Data Administrasi', 'merged sorted #3');
 
 assertEq(isset($model->db), false, 'CI3 model isset($this->db) is false');
 assertEq(in_array('tp_instansi', $fakeDb->created, true), true, 'ensureTables created tp_instansi via __get');
-assertEq(count($fakeDb->created), 8, 'ensureTables created all 8 tables');
+assertEq(in_array('tp_tracking_histori', $fakeDb->created, true), true, 'ensureTables created tp_tracking_histori');
+assertEq(count($fakeDb->created), 9, 'ensureTables created all 9 tables');
 assertEq(in_array('tp_instansi', $fakeDb->inserted, true), true, 'initial master seeded');
 
 echo "ALL TRACKING PERIZINAN TESTS PASSED\n";

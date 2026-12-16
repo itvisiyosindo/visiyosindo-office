@@ -101,6 +101,11 @@ $kontrolBadge = [
         </a>
     </li>
     <li class="nav-item">
+        <a class="nav-link font-weight-bold" id="tab-histori-link" data-toggle="tab" href="#pane-histori" role="tab">
+            <i class="fas fa-history mr-1"></i> Histori Proses (<?= count($histori_list) ?>)
+        </a>
+    </li>
+    <li class="nav-item">
         <a class="nav-link font-weight-bold" id="tab-kontrol-link" data-toggle="tab" href="#pane-kontrol" role="tab">
             <i class="fas fa-hospital-user mr-1"></i> Surat Kontrol Kemenkes (<?= count($surat_kontrol_list) ?>)
         </a>
@@ -222,7 +227,72 @@ $kontrolBadge = [
         </div>
     </div>
 
-    <!-- TAB 2: SURAT KONTROL KEMENKES -->
+    <!-- TAB 2: HISTORI PROSES PERIZINAN -->
+    <div class="tab-pane fade" id="pane-histori" role="tabpanel">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3" style="gap:8px;">
+            <div class="small text-muted">
+                Catat kronologi tahapan proses perizinan <strong><?= htmlspecialchars($tracking->nama_jenis, ENT_QUOTES, 'UTF-8') ?></strong> (kapan submit ke <?= htmlspecialchars($tracking->nama_instansi, ENT_QUOTES, 'UTF-8') ?>, evaluasi, revisi, hingga izin terbit).
+            </div>
+            <?php if ($can_manage): ?>
+                <button type="button" class="btn btn-sm btn-primary font-weight-bold" id="btnTambahHistori">
+                    <i class="fas fa-plus mr-1"></i> Tambah Histori Proses
+                </button>
+            <?php endif; ?>
+        </div>
+
+        <?php if (empty($histori_list)): ?>
+            <div class="alert alert-light border text-center text-muted mb-0">
+                Belum ada histori proses untuk perizinan ini. Klik <strong>Tambah Histori Proses</strong> untuk mencatat tanggal submit &amp; perkembangan berikutnya.
+            </div>
+        <?php else: ?>
+            <div class="table-responsive">
+                <table class="table table-bordered table-hover table-sm mb-0">
+                    <thead class="thead-light">
+                        <tr>
+                            <th style="width:120px;">Tgl Proses</th>
+                            <th style="width:200px;">Tahap Proses</th>
+                            <th>Keterangan / Detail Progres</th>
+                            <th style="width:140px;">PIC / Oleh</th>
+                            <th style="width:105px;" class="text-center">Bukti</th>
+                            <?php if ($can_manage): ?>
+                                <th style="width:90px;" class="text-center">Aksi</th>
+                            <?php endif; ?>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($histori_list as $hs): ?>
+                            <tr>
+                                <td><strong><?= date('d-M-Y', strtotime($hs->tgl_proses)) ?></strong></td>
+                                <td><span class="badge badge-primary" style="font-size:0.8rem;"><?= htmlspecialchars($hs->tahap, ENT_QUOTES, 'UTF-8') ?></span></td>
+                                <td class="small"><?= nl2br(htmlspecialchars($hs->keterangan, ENT_QUOTES, 'UTF-8')) ?></td>
+                                <td class="small text-muted"><?= htmlspecialchars((string) ($hs->oleh_nama ?: '-'), ENT_QUOTES, 'UTF-8') ?></td>
+                                <td class="text-center">
+                                    <?php if (!empty($hs->link_bukti)): ?>
+                                        <a href="<?= htmlspecialchars($hs->link_bukti, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" class="btn btn-xs btn-outline-info"><i class="fas fa-external-link-alt"></i> Link</a>
+                                    <?php else: ?>
+                                        <span class="text-muted small">-</span>
+                                    <?php endif; ?>
+                                </td>
+                                <?php if ($can_manage): ?>
+                                    <td class="text-center">
+                                        <button type="button" class="btn btn-xs btn-outline-primary btn-edit-histori"
+                                            data-json='<?= htmlspecialchars(json_encode($hs), ENT_QUOTES, 'UTF-8') ?>' title="Edit">
+                                            <i class="fas fa-edit"></i>
+                                        </button>
+                                        <button type="button" class="btn btn-xs btn-outline-danger btn-del-histori" data-id="<?= (int) $hs->id ?>" title="Hapus">
+                                            <i class="fas fa-trash"></i>
+                                        </button>
+                                    </td>
+                                <?php endif; ?>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
+    </div>
+
+    <!-- TAB 3: SURAT KONTROL KEMENKES -->
     <div class="tab-pane fade" id="pane-kontrol" role="tabpanel">
         <div class="d-flex flex-wrap justify-content-between align-items-center mb-3" style="gap:8px;">
             <div class="small text-muted">
@@ -248,15 +318,18 @@ $kontrolBadge = [
                             <th style="width:160px;">No. Surat & Petugas</th>
                             <th>Data Detail Pengajuan</th>
                             <th>Hasil Kunjungan & Tindak Lanjut</th>
-                            <th style="width:110px;">Status & Bukti</th>
+                            <th style="width:160px;">Status & Link Drive</th>
                             <?php if ($can_manage): ?>
-                                <th style="width:95px;" class="text-center">Aksi</th>
+                                <th style="width:125px;" class="text-center">Aksi</th>
                             <?php endif; ?>
                         </tr>
                     </thead>
                     <tbody>
                         <?php foreach ($surat_kontrol_list as $sk):
                             $kb = $kontrolBadge[$sk->status_kontrol] ?? $kontrolBadge['selesai'];
+                            $skLinks = Md_tracking_perizinan::parseLinks($sk->link_dokumen ?? '');
+                            $skJson = clone $sk;
+                            $skJson->parsed_links = $skLinks;
                         ?>
                             <tr>
                                 <td>
@@ -284,17 +357,26 @@ $kontrolBadge = [
                                 </td>
                                 <td class="text-center">
                                     <span class="badge <?= $kb['cls'] ?> mb-1"><?= $kb['label'] ?></span>
-                                    <?php if (!empty($sk->link_dokumen)): ?>
-                                        <div><a href="<?= htmlspecialchars($sk->link_dokumen, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" class="btn btn-xs btn-outline-info mt-1"><i class="fas fa-link"></i> Bukti</a></div>
+                                    <?php if (!empty($skLinks)): ?>
+                                        <div class="mt-1 d-flex flex-column align-items-center" style="gap:4px;">
+                                            <?php foreach ($skLinks as $li => $lk): ?>
+                                                <a href="<?= htmlspecialchars($lk['url'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" class="btn btn-xs btn-outline-info text-truncate" style="max-width:145px;" title="<?= htmlspecialchars($lk['label'] ?: $lk['url'], ENT_QUOTES, 'UTF-8') ?>">
+                                                    <i class="fab fa-google-drive"></i> <?= htmlspecialchars($lk['label'] ?: ('Drive ' . ($li + 1)), ENT_QUOTES, 'UTF-8') ?>
+                                                </a>
+                                            <?php endforeach; ?>
+                                        </div>
                                     <?php endif; ?>
                                 </td>
                                 <?php if ($can_manage): ?>
                                     <td class="text-center">
-                                        <button type="button" class="btn btn-xs btn-outline-primary btn-edit-kontrol"
-                                            data-json='<?= htmlspecialchars(json_encode($sk), ENT_QUOTES, 'UTF-8') ?>'>
+                                        <button type="button" class="btn btn-xs btn-success btn-wa-kontrol mb-1" data-id="<?= (int) $sk->id ?>" title="Kirim Notif WA Surat Kontrol ke Grup Izin">
+                                            <i class="fab fa-whatsapp"></i> WA
+                                        </button>
+                                        <button type="button" class="btn btn-xs btn-outline-primary btn-edit-kontrol mb-1"
+                                            data-json='<?= htmlspecialchars(json_encode($skJson), ENT_QUOTES, 'UTF-8') ?>' title="Edit">
                                             <i class="fas fa-edit"></i>
                                         </button>
-                                        <button type="button" class="btn btn-xs btn-outline-danger btn-del-kontrol" data-id="<?= (int) $sk->id ?>">
+                                        <button type="button" class="btn btn-xs btn-outline-danger btn-del-kontrol mb-1" data-id="<?= (int) $sk->id ?>" title="Hapus">
                                             <i class="fas fa-trash"></i>
                                         </button>
                                     </td>
@@ -307,7 +389,7 @@ $kontrolBadge = [
         <?php endif; ?>
     </div>
 
-    <!-- TAB 3: RIWAYAT NOTIF WA -->
+    <!-- TAB 4: RIWAYAT NOTIF WA -->
     <div class="tab-pane fade" id="pane-log" role="tabpanel">
         <?php if (empty($notif_logs)): ?>
             <div class="text-muted text-center py-3">Belum ada riwayat pengiriman notifikasi WA manual untuk tracking ini.</div>
@@ -316,15 +398,21 @@ $kontrolBadge = [
                 <thead class="thead-light">
                     <tr>
                         <th style="width:160px;">Waktu</th>
+                        <th style="width:130px;">Jenis Notif</th>
                         <th>Target Grup</th>
                         <th>Ringkasan</th>
                         <th style="width:110px;">Status</th>
                     </tr>
                 </thead>
                 <tbody>
-                    <?php foreach ($notif_logs as $lg): ?>
+                    <?php foreach ($notif_logs as $lg):
+                        $isSkLog = (strpos((string) $lg->milestone, 'SURAT_KONTROL:') === 0);
+                    ?>
                         <tr>
                             <td><?= htmlspecialchars($lg->created_at, ENT_QUOTES, 'UTF-8') ?></td>
+                            <td>
+                                <?= $isSkLog ? '<span class="badge badge-info">Surat Kontrol</span>' : '<span class="badge badge-primary">Checklist Dokumen</span>' ?>
+                            </td>
                             <td><?= htmlspecialchars($lg->target, ENT_QUOTES, 'UTF-8') ?></td>
                             <td><?= htmlspecialchars((string) $lg->pesan_ringkas, ENT_QUOTES, 'UTF-8') ?></td>
                             <td><span class="badge badge-success"><?= htmlspecialchars($lg->status_kirim, ENT_QUOTES, 'UTF-8') ?></span></td>
@@ -489,20 +577,80 @@ $kontrolBadge = [
                     <label class="font-weight-bold">Hasil Kunjungan ke Kemenkes <span class="text-danger">*</span></label>
                     <textarea name="hasil_kunjungan" id="sk_hasil" class="form-control" rows="3" placeholder="Ringkasan hasil kunjungan / arahan evaluator Kemenkes..." required></textarea>
                 </div>
-                <div class="form-row">
-                    <div class="form-group col-md-7 mb-0">
-                        <label class="font-weight-bold">Tindak Lanjut (Opsional)</label>
-                        <textarea name="tindak_lanjut" id="sk_tindak" class="form-control" rows="2" placeholder="Dokumen tambahan / revisi yang harus disiapkan..."></textarea>
+                <div class="form-group">
+                    <label class="font-weight-bold">Tindak Lanjut (Opsional)</label>
+                    <textarea name="tindak_lanjut" id="sk_tindak" class="form-control" rows="2" placeholder="Dokumen tambahan / revisi yang harus disiapkan..."></textarea>
+                </div>
+                <div class="form-group mb-0">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <label class="font-weight-bold mb-0"><i class="fab fa-google-drive text-primary mr-1"></i> Link Drive Surat Kontrol (Bisa Lebih dari 1)</label>
+                        <button type="button" class="btn btn-xs btn-outline-success font-weight-bold" id="btnAddSkLinkRow">
+                            <i class="fas fa-plus"></i> Tambah Link Drive
+                        </button>
                     </div>
-                    <div class="form-group col-md-5 mb-0">
-                        <label class="font-weight-bold">Link Scan Surat Kontrol / Bukti</label>
-                        <input type="url" name="link_dokumen" id="sk_link" class="form-control" placeholder="https://drive.google.com/...">
-                    </div>
+                    <div id="skLinksContainer"></div>
+                    <small class="form-text text-muted">Tambahkan link Google Drive surat kontrol / bukti kunjungan sebanyak yang dibutuhkan.</small>
                 </div>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
                 <button type="submit" class="btn btn-primary font-weight-bold"><i class="fas fa-save mr-1"></i> Simpan Surat Kontrol</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- MODAL HISTORI PROSES PERIZINAN -->
+<div class="modal fade" id="modalHistoriProses" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-lg" role="document">
+        <form id="formHistoriProses" class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title" id="titleModalHistori">Tambah Histori Proses Perizinan</h5>
+                <button type="button" class="close text-white" data-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" name="id_tracking" value="<?= $idTrackingEnc ?>">
+                <input type="hidden" name="id_histori" id="hs_id" value="0">
+                <div class="form-row">
+                    <div class="form-group col-md-4">
+                        <label class="font-weight-bold">Tanggal Proses <span class="text-danger">*</span></label>
+                        <input type="date" name="tgl_proses" id="hs_tgl" class="form-control" value="<?= date('Y-m-d') ?>" required>
+                    </div>
+                    <div class="form-group col-md-8">
+                        <label class="font-weight-bold">Tahap Proses <span class="text-danger">*</span></label>
+                        <input type="text" name="tahap" id="hs_tahap" list="listTahapSuggest" class="form-control" placeholder="Contoh: Submit ke Kemenkes / Evaluasi / Revisi / Izin Terbit" required>
+                        <datalist id="listTahapSuggest">
+                            <option value="Persiapan Dokumen">
+                            <option value="Submit ke Kemenkes">
+                            <option value="Submit ke BAPETEN">
+                            <option value="Submit ke Kemendag">
+                            <option value="Verifikasi / Evaluasi Instansi">
+                            <option value="Permintaan Tambahan Data / Revisi">
+                            <option value="Submit Revisi / Tambahan Data">
+                            <option value="Konsultasi / Kunjungan Instansi">
+                            <option value="Pembayaran PNBP / Billing">
+                            <option value="Izin Terbit / Selesai">
+                        </datalist>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="font-weight-bold">Keterangan / Detail Progres <span class="text-danger">*</span></label>
+                    <textarea name="keterangan" id="hs_ket" class="form-control" rows="3" placeholder="Jelaskan aktivitas proses, nomor berkas, catatan evaluator, dll..." required></textarea>
+                </div>
+                <div class="form-row">
+                    <div class="form-group col-md-5 mb-0">
+                        <label class="font-weight-bold">PIC / Dilakukan Oleh</label>
+                        <input type="text" name="oleh_nama" id="hs_oleh" class="form-control" value="<?= htmlspecialchars($current_user, ENT_QUOTES, 'UTF-8') ?>">
+                    </div>
+                    <div class="form-group col-md-7 mb-0">
+                        <label class="font-weight-bold">Link Bukti / Tanda Terima (Opsional)</label>
+                        <input type="url" name="link_bukti" id="hs_link" class="form-control" placeholder="https://drive.google.com/...">
+                    </div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
+                <button type="submit" class="btn btn-primary font-weight-bold"><i class="fas fa-save mr-1"></i> Simpan Histori</button>
             </div>
         </form>
     </div>
@@ -631,16 +779,45 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
 
+    // Helper baris dinamis multi-link Drive Surat Kontrol
+    function renderSkLinkRow(label, url) {
+        var $row = $('<div class="form-row align-items-center mb-2 sk-link-row"></div>');
+        var $colLbl = $('<div class="col-md-4 mb-1 mb-md-0"></div>').append(
+            $('<input type="text" name="link_labels[]" class="form-control form-control-sm" placeholder="Keterangan (mis. Scan Surat Kontrol)">').val(label || '')
+        );
+        var $colUrl = $('<div class="col-md-7 mb-1 mb-md-0"></div>').append(
+            $('<input type="url" name="link_urls[]" class="form-control form-control-sm" placeholder="https://drive.google.com/...">').val(url || '')
+        );
+        var $colDel = $('<div class="col-md-1 text-right"></div>').append(
+            $('<button type="button" class="btn btn-xs btn-outline-danger btn-remove-sk-link" title="Hapus baris link"><i class="fas fa-times"></i></button>')
+        );
+        $row.append($colLbl, $colUrl, $colDel);
+        $('#skLinksContainer').append($row);
+    }
+
+    $('#btnAddSkLinkRow').on('click', function () {
+        renderSkLinkRow('', '');
+    });
+
+    $(document).on('click', '.btn-remove-sk-link', function () {
+        $(this).closest('.sk-link-row').remove();
+        if ($('#skLinksContainer .sk-link-row').length === 0) {
+            renderSkLinkRow('', '');
+        }
+    });
+
     // Surat Kontrol Kemenkes: Tambah & Edit
     $('#btnTambahSuratKontrol').on('click', function () {
         $('#titleModalKontrol').text('Tambah Surat Kontrol Kemenkes');
         $('#sk_id_kontrol').val(0);
-        $('#sk_no, #sk_pic, #sk_detail, #sk_hasil, #sk_tindak, #sk_link').val('');
+        $('#sk_no, #sk_pic, #sk_detail, #sk_hasil, #sk_tindak').val('');
         $('#sk_tgl').val('<?= date("Y-m-d") ?>');
         $('#sk_produk').val('<?= htmlspecialchars($tracking->nama_produk, ENT_QUOTES, 'UTF-8') ?>');
         $('#sk_lokasi').val('Kemenkes RI');
         $('#sk_petugas').val('<?= htmlspecialchars($current_user, ENT_QUOTES, 'UTF-8') ?>');
         $('#sk_status').val('selesai');
+        $('#skLinksContainer').empty();
+        renderSkLinkRow('', '');
         $('#modalSuratKontrol').modal('show');
     });
 
@@ -658,7 +835,13 @@ document.addEventListener('DOMContentLoaded', function () {
         $('#sk_detail').val(d.detail_data || '');
         $('#sk_hasil').val(d.hasil_kunjungan || '');
         $('#sk_tindak').val(d.tindak_lanjut || '');
-        $('#sk_link').val(d.link_dokumen || '');
+        $('#skLinksContainer').empty();
+        var links = Array.isArray(d.parsed_links) ? d.parsed_links : [];
+        if (links.length > 0) {
+            links.forEach(function (lk) { renderSkLinkRow(lk.label || '', lk.url || ''); });
+        } else {
+            renderSkLinkRow('', '');
+        }
         $('#modalSuratKontrol').modal('show');
     });
 
@@ -668,6 +851,81 @@ document.addEventListener('DOMContentLoaded', function () {
             if (res.status === 'success') window.location.reload();
             else Swal.fire('Gagal', res.message, 'error');
         }, 'json');
+    });
+
+    // Kirim WA Surat Kontrol Kemenkes ke Grup Izin
+    $(document).on('click', '.btn-wa-kontrol', function () {
+        var $btn = $(this);
+        var idKontrol = $btn.data('id');
+        Swal.fire({
+            title: 'Kirim WA Surat Kontrol?',
+            text: 'Detail & hasil kunjungan Surat Kontrol Kemenkes ini akan dikirim ke grup <?= htmlspecialchars($wa_group_target, ENT_QUOTES, 'UTF-8') ?>.',
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonText: 'Ya, Kirim WA',
+            cancelButtonText: 'Batal'
+        }).then(function (r) {
+            if (!r.isConfirmed) return;
+            $btn.prop('disabled', true);
+            $.post('<?= base_url("tracking_perizinan/send_surat_kontrol_wa") ?>', { id_tracking: idTrackingEnc, id_kontrol: idKontrol }, function (res) {
+                $btn.prop('disabled', false);
+                if (res.status === 'success') {
+                    Swal.fire('Terkirim', res.message, 'success').then(function () { window.location.reload(); });
+                } else {
+                    Swal.fire('Gagal', res.message || 'Gagal mengirim WA.', 'error');
+                }
+            }, 'json').fail(function () {
+                $btn.prop('disabled', false);
+                Swal.fire('Error', 'Gagal terhubung ke server.', 'error');
+            });
+        });
+    });
+
+    // Histori Proses Perizinan: Tambah, Edit, Hapus
+    $('#btnTambahHistori').on('click', function () {
+        $('#titleModalHistori').text('Tambah Histori Proses Perizinan');
+        $('#hs_id').val(0);
+        $('#hs_tgl').val('<?= date("Y-m-d") ?>');
+        $('#hs_tahap, #hs_ket, #hs_link').val('');
+        $('#hs_oleh').val('<?= htmlspecialchars($current_user, ENT_QUOTES, 'UTF-8') ?>');
+        $('#modalHistoriProses').modal('show');
+    });
+
+    $(document).on('click', '.btn-edit-histori', function () {
+        var d = $(this).data('json');
+        $('#titleModalHistori').text('Edit Histori Proses Perizinan');
+        $('#hs_id').val(d.id || 0);
+        $('#hs_tgl').val(d.tgl_proses || '');
+        $('#hs_tahap').val(d.tahap || '');
+        $('#hs_ket').val(d.keterangan || '');
+        $('#hs_oleh').val(d.oleh_nama || '');
+        $('#hs_link').val(d.link_bukti || '');
+        $('#modalHistoriProses').modal('show');
+    });
+
+    $('#formHistoriProses').on('submit', function (e) {
+        e.preventDefault();
+        $.post('<?= base_url("tracking_perizinan/save_histori") ?>', $(this).serialize(), function (res) {
+            if (res.status === 'success') window.location.reload();
+            else Swal.fire('Gagal', res.message, 'error');
+        }, 'json');
+    });
+
+    $(document).on('click', '.btn-del-histori', function () {
+        var idHistori = $(this).data('id');
+        Swal.fire({
+            title: 'Hapus histori proses ini?',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Ya, Hapus',
+            cancelButtonText: 'Batal'
+        }).then(function (r) {
+            if (!r.isConfirmed) return;
+            $.post('<?= base_url("tracking_perizinan/delete_histori") ?>', { id_tracking: idTrackingEnc, id_histori: idHistori }, function (res) {
+                if (res.status === 'success') window.location.reload();
+                else Swal.fire('Gagal', res.message, 'error');
+            }, 'json');
+        });
     });
 
     $(document).on('click', '.btn-del-kontrol', function () {

@@ -145,6 +145,7 @@ class Tracking_perizinan extends CI_Controller
         }
 
         $dokumenList      = $this->md_tp->getTrackingDokumen($id);
+        $historiList      = $this->md_tp->getHistoriByTracking($id);
         $suratKontrolList = $this->md_tp->getSuratKontrolByTracking($id);
         $notifLogs        = $this->md_tp->getRecentNotifLogs('TRACKING_MANUAL', $id, 20);
         $masterSuggest    = $this->md_tp->getAllDistinctMasterDokumenNames();
@@ -157,6 +158,7 @@ class Tracking_perizinan extends CI_Controller
         $page_data['instansi_aktif']     = $tracking->kode_instansi;
         $page_data['tracking']           = $tracking;
         $page_data['dokumen_list']       = $dokumenList;
+        $page_data['histori_list']       = $historiList;
         $page_data['surat_kontrol_list'] = $suratKontrolList;
         $page_data['notif_logs']         = $notifLogs;
         $page_data['master_suggest']     = $masterSuggest;
@@ -332,6 +334,14 @@ class Tracking_perizinan extends CI_Controller
             ajaxReturnDie('error', 'Tracking perizinan tidak ditemukan.');
         }
 
+        $linkUrls   = $this->input->post('link_urls', true);
+        $linkLabels = $this->input->post('link_labels', true);
+        if (is_array($linkUrls)) {
+            $linkDokumenVal = Md_tracking_perizinan::encodeLinks($linkUrls, is_array($linkLabels) ? $linkLabels : []);
+        } else {
+            $linkDokumenVal = trim((string) $this->input->post('link_dokumen', true)) ?: null;
+        }
+
         $this->md_tp->saveSuratKontrol($idTracking, [
             'no_surat_kontrol'   => $this->input->post('no_surat_kontrol', true),
             'tgl_kunjungan'      => $tglKunjungan,
@@ -343,7 +353,7 @@ class Tracking_perizinan extends CI_Controller
             'hasil_kunjungan'    => $hasilKunjungan,
             'tindak_lanjut'      => $this->input->post('tindak_lanjut', true),
             'status_kontrol'     => $this->input->post('status_kontrol', true),
-            'link_dokumen'       => $this->input->post('link_dokumen', true),
+            'link_dokumen'       => $linkDokumenVal,
         ], sessPenggunaId(), $idKontrol);
 
         if (function_exists('addlog')) {
@@ -364,6 +374,102 @@ class Tracking_perizinan extends CI_Controller
         }
         $this->md_tp->deleteSuratKontrol($idKontrol, $idTracking);
         ajaxReturnDie('success', 'Data Surat Kontrol berhasil dihapus.', 'reload');
+    }
+
+    public function send_surat_kontrol_wa()
+    {
+        grantAccessFor('all');
+        $this->_requireManage();
+
+        $idTracking = (int) decrypt($this->input->post('id_tracking', true));
+        $idKontrol  = (int) $this->input->post('id_kontrol', true);
+        $tracking   = $idTracking > 0 ? $this->md_tp->getTrackingById($idTracking) : null;
+        $sk         = ($idTracking > 0 && $idKontrol > 0) ? $this->md_tp->getSuratKontrolById($idKontrol, $idTracking) : null;
+
+        if (!$tracking || !$sk) {
+            ajaxReturnDie('error', 'Data Surat Kontrol Kemenkes tidak ditemukan.');
+        }
+
+        $senderName = $this->_currentUserName();
+        $detailUrl  = 'https://office.visiyosindo.id/tracking_perizinan/detail/' . encrypt($idTracking);
+        $pesanRaw   = Md_tracking_perizinan::buildSuratKontrolWaMessage($tracking, $sk, $senderName, $detailUrl);
+
+        $sent = false;
+        if (function_exists('sendWaGroup')) {
+            $sent = (bool) @sendWaGroup([
+                'devId'    => function_exists('hostWa') ? hostWa('2') : '',
+                'penerima' => self::WA_GROUP_IZIN,
+                'pesan'    => rawurlencode($pesanRaw),
+            ]);
+        }
+
+        $this->md_tp->logNotif([
+            'tipe'          => 'TRACKING_MANUAL',
+            'ref_id'        => $idTracking,
+            'milestone'     => 'SURAT_KONTROL:' . $idKontrol,
+            'target'        => self::WA_GROUP_IZIN,
+            'status_kirim'  => $sent ? 'SENT' : 'QUEUED_OR_FAILED',
+            'pesan_ringkas' => '[Surat Kontrol] ' . ($sk->no_surat_kontrol ?: $sk->tgl_kunjungan) . ' — ' . ($sk->nama_produk ?: $tracking->nama_produk),
+            'created_by'    => (int) sessPenggunaId(),
+        ]);
+
+        if (function_exists('addlog')) {
+            addlog('Surat Kontrol WA', 'Kirim notif WA Surat Kontrol #' . $idKontrol . ' (' . $tracking->kode_tracking . ') ke grup ' . self::WA_GROUP_IZIN);
+        }
+
+        ajaxReturnDie('success', 'Notifikasi WhatsApp Surat Kontrol Kemenkes berhasil dikirim ke grup ' . self::WA_GROUP_IZIN . '.', 'reload');
+    }
+
+    // =========================================================================
+    // HISTORI PROSES PERIZINAN (TIMELINE SUBMIT, EVALUASI, REVISI, TERBIT)
+    // =========================================================================
+
+    public function save_histori()
+    {
+        grantAccessFor('all');
+        $this->_requireManage();
+
+        $idTracking = (int) decrypt($this->input->post('id_tracking', true));
+        $idHistori  = (int) $this->input->post('id_histori', true);
+        $tglProses  = trim((string) $this->input->post('tgl_proses', true));
+        $tahap      = trim((string) $this->input->post('tahap', true));
+        $keterangan = trim((string) $this->input->post('keterangan', true));
+
+        if ($idTracking <= 0 || $tglProses === '' || $tahap === '' || $keterangan === '') {
+            ajaxReturnDie('error', 'Tanggal proses, tahap proses, dan keterangan wajib diisi.');
+        }
+
+        $tracking = $this->md_tp->getTrackingById($idTracking);
+        if (!$tracking) {
+            ajaxReturnDie('error', 'Tracking perizinan tidak ditemukan.');
+        }
+
+        $this->md_tp->saveHistori($idTracking, [
+            'tgl_proses' => $tglProses,
+            'tahap'      => $tahap,
+            'keterangan' => $keterangan,
+            'link_bukti' => $this->input->post('link_bukti', true),
+            'oleh_nama'  => $this->input->post('oleh_nama', true) ?: $this->_currentUserName(),
+        ], sessPenggunaId(), $idHistori);
+
+        if (function_exists('addlog')) {
+            addlog('Histori Perizinan', ($idHistori > 0 ? 'Update' : 'Tambah') . ' histori (' . $tahap . ') untuk ' . $tracking->kode_tracking);
+        }
+        ajaxReturnDie('success', 'Histori proses perizinan berhasil disimpan.', 'reload');
+    }
+
+    public function delete_histori()
+    {
+        grantAccessFor('all');
+        $this->_requireManage();
+
+        $idTracking = (int) decrypt($this->input->post('id_tracking', true));
+        $idHistori  = (int) $this->input->post('id_histori', true);
+        if ($idTracking <= 0 || $idHistori <= 0) {
+            ajaxReturnDie('error', 'Parameter histori tidak valid.');
+        }
+        $this->md_tp->deleteHistori($idHistori, $idTracking);
+        ajaxReturnDie('success', 'Histori proses berhasil dihapus.', 'reload');
     }
 
     // =========================================================================
@@ -590,8 +696,8 @@ class Tracking_perizinan extends CI_Controller
 
         $page_data['switch']          = $this->id_navbar();
         $page_data['page_name']       = 'dokumen/v_reminder_akl';
-        $page_data['page_title']      = 'Monitoring Masa Berlaku AKL';
-        $page_data['page_desc']       = 'Pengingat Otomatis 1 Tahun, 6 Bulan, dan 3 Bulan Sebelum Masa Berlaku AKL Habis';
+        $page_data['page_title']      = 'Monitoring Masa Berlaku AKL & AKD';
+        $page_data['page_desc']       = 'Pengingat Otomatis 1 Tahun, 6 Bulan, dan 3 Bulan Sebelum Masa Berlaku AKL & AKD Habis';
         $page_data['instansi_aktif']  = 'reminder_akl';
         $page_data['akl_list']        = $aklList;
         $page_data['recipients']      = $recipients;
@@ -651,11 +757,7 @@ class Tracking_perizinan extends CI_Controller
         $aklDocs = $this->md_tp->getAklDocumentsWithStatus();
         $regRecipients = $this->md_tp->getRegulatoryWaRecipients();
 
-        // Tentukan link halaman Dokumen Product -> AKL
         $aklUrl = 'https://office.visiyosindo.id/tracking_perizinan/reminder_akl';
-        if (!empty($aklDocs[0]['id_kategori'])) {
-            $aklUrl = 'https://office.visiyosindo.id/dokumen/index/product/' . encrypt($aklDocs[0]['id_kategori']);
-        }
 
         $groupTarget = self::WA_GROUP_IZIN;
         $groupItems  = [];
@@ -668,6 +770,7 @@ class Tracking_perizinan extends CI_Controller
             $ms = $doc['milestone'];
             $itemPayload = [
                 'id'              => $doc['id'],
+                'kategori'        => $doc['kategori'] ?? 'AKL',
                 'nama_dokumen'    => $doc['nama_dokumen'],
                 'tgl_akhir'       => $ms['tgl_akhir'],
                 'days_left'       => $ms['days_left'],
@@ -713,7 +816,7 @@ class Tracking_perizinan extends CI_Controller
                     'milestone'     => $it['dedup_key'],
                     'target'        => $groupTarget,
                     'status_kirim'  => $ok ? 'SENT' : 'QUEUED_OR_FAILED',
-                    'pesan_ringkas' => '[' . $mode . '] ' . $it['nama_dokumen'] . ' (' . $it['milestone_label'] . ')',
+                    'pesan_ringkas' => '[' . $mode . '][' . ($it['kategori'] ?? 'AKL') . '] ' . $it['nama_dokumen'] . ' (' . $it['milestone_label'] . ')',
                     'created_by'    => $userId ?: null,
                 ]);
             }
@@ -735,7 +838,7 @@ class Tracking_perizinan extends CI_Controller
                     'idPenerima'   => $info['pengguna_id'],
                     'namaPenerima' => $info['nama'],
                     'pesan'        => $pesan,
-                    'inbox_title'  => 'Pengingat Masa Berlaku AKL (' . count($bundle['items']) . ' dokumen)',
+                    'inbox_title'  => 'Pengingat Masa Berlaku AKL & AKD (' . count($bundle['items']) . ' dokumen)',
                     'inbox_link'   => 'tracking_perizinan/reminder_akl',
                 ]);
             }
@@ -746,7 +849,7 @@ class Tracking_perizinan extends CI_Controller
                     'milestone'     => $it['dedup_key'],
                     'target'        => 'WA:' . $phone,
                     'status_kirim'  => $ok ? 'SENT' : 'QUEUED_OR_FAILED',
-                    'pesan_ringkas' => '[' . $mode . '] ' . $it['nama_dokumen'] . ' -> ' . $info['nama'],
+                    'pesan_ringkas' => '[' . $mode . '][' . ($it['kategori'] ?? 'AKL') . '] ' . $it['nama_dokumen'] . ' -> ' . $info['nama'],
                     'created_by'    => $userId ?: null,
                 ]);
             }
@@ -761,7 +864,7 @@ class Tracking_perizinan extends CI_Controller
                 'akl_checked'        => count($aklDocs),
                 'sent_group_items'   => 0,
                 'sent_personal_rcpt' => 0,
-                'message'            => 'Tidak ada pengingat AKL baru yang perlu dikirim hari ini (semua milestone aktif sudah terkirim atau belum masuk batas 1 tahun).',
+                'message'            => 'Tidak ada pengingat AKL/AKD baru yang perlu dikirim hari ini (semua milestone aktif sudah terkirim atau belum masuk batas 1 tahun).',
             ];
         }
 
@@ -772,7 +875,7 @@ class Tracking_perizinan extends CI_Controller
             'akl_checked'        => count($aklDocs),
             'sent_group_items'   => $sentGroupCount,
             'sent_personal_rcpt' => $sentPersonalCount,
-            'message'            => "Pengingat AKL terkirim: {$sentGroupCount} item ke grup " . self::WA_GROUP_IZIN . " & {$sentPersonalCount} penerima pribadi Regulatory.",
+            'message'            => "Pengingat AKL & AKD terkirim: {$sentGroupCount} item ke grup " . self::WA_GROUP_IZIN . " & {$sentPersonalCount} penerima pribadi Regulatory.",
         ];
     }
 }
