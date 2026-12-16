@@ -59,7 +59,8 @@ foreach ($akl_list as $a) {
     </div>
 </div>
 
-<!-- INFO PENERIMA & CRON -->
+<?php if (!empty($is_admin)): ?>
+<!-- INFO PENERIMA & CRON (KHUSUS ADMINISTRATOR) -->
 <div class="card mb-3">
     <div class="card-body">
         <div class="row">
@@ -85,7 +86,6 @@ foreach ($akl_list as $a) {
                     <code><?= htmlspecialchars($cron_url, ENT_QUOTES, 'UTF-8') ?></code>
                 </div>
             </div>
-            <?php if ($can_manage): ?>
             <div class="col-lg-6">
                 <form id="formAklConfig">
                     <label class="small font-weight-bold">Nomor WA Tambahan Khusus Regulatory (Opsional)</label>
@@ -103,10 +103,10 @@ foreach ($akl_list as $a) {
                     <small class="d-block text-muted mt-1">Tiap dokumen AKL/AKD hanya dikirim 1x per tahap (1 Tahun, 6 Bulan, 3 Bulan) untuk mencegah duplikasi.</small>
                 </div>
             </div>
-            <?php endif; ?>
         </div>
     </div>
 </div>
+<?php endif; ?>
 
 <!-- TABEL DOKUMEN AKL & AKD -->
 <div class="card mb-3">

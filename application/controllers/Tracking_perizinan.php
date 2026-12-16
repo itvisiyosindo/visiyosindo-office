@@ -706,6 +706,7 @@ class Tracking_perizinan extends CI_Controller
         $page_data['wa_group_target'] = self::WA_GROUP_IZIN;
         $page_data['cron_url']        = 'https://office.visiyosindo.id/tracking_perizinan/cron_reminder_akl/' . self::CRON_KEY;
         $page_data['can_manage']      = $this->_canManage();
+        $page_data['is_admin']        = isAdmin();
 
         $this->load->view('index', $page_data);
     }
@@ -713,7 +714,9 @@ class Tracking_perizinan extends CI_Controller
     public function save_akl_config()
     {
         grantAccessFor('all');
-        $this->_requireManage();
+        if (!isAdmin()) {
+            ajaxReturnDie('error', 'Akses ditolak: Pengaturan pengingat AKL & AKD khusus Administrator.');
+        }
 
         $extra = trim((string) $this->input->post('akl_extra_wa_numbers', true));
         $this->md_tp->setConfig('akl_extra_wa_numbers', $extra, sessPenggunaId());
@@ -721,12 +724,14 @@ class Tracking_perizinan extends CI_Controller
     }
 
     /**
-     * Trigger manual pengecekan & kirim pengingat AKL dari UI Monitoring AKL.
+     * Trigger manual pengecekan & kirim pengingat AKL/AKD dari UI Monitoring (Khusus Admin).
      */
     public function trigger_reminder_akl()
     {
         grantAccessFor('all');
-        $this->_requireManage();
+        if (!isAdmin()) {
+            ajaxReturnDie('error', 'Akses ditolak: Trigger manual pengingat khusus Administrator.');
+        }
 
         $res = $this->_dispatchAklReminders('MANUAL', (int) sessPenggunaId());
         if (function_exists('addlog')) {
