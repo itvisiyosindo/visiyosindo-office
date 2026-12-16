@@ -112,6 +112,57 @@
 							</li>
 						</ul>
 					</li>
+					<?php
+					$tpPages = [
+						"dokumen/v_tracking_perizinan",
+						"dokumen/v_detail_tracking_perizinan",
+						"dokumen/v_master_tracking_perizinan",
+						"dokumen/v_reminder_akl",
+					];
+					$tpInstansiMenu = [
+						(object) ['kode' => 'kemenkes', 'nama' => 'Kemenkes'],
+						(object) ['kode' => 'bapeten',  'nama' => 'BAPETEN'],
+						(object) ['kode' => 'kemendag', 'nama' => 'Kemendag'],
+					];
+					$CI =& get_instance();
+					if (isset($CI->db) && !empty($CI->db->conn_id)) {
+						$origDbDebug = $CI->db->db_debug;
+						$CI->db->db_debug = FALSE;
+						$chkTpTbl = @$CI->db->query("SHOW TABLES LIKE 'tp_instansi'");
+						if ($chkTpTbl && $chkTpTbl->num_rows() > 0) {
+							$rowsTpIns = $CI->db->select('kode, nama')->from('tp_instansi')->where('is_active', 1)->order_by('urutan', 'ASC')->order_by('id', 'ASC')->get()->result();
+							if (!empty($rowsTpIns)) {
+								$tpInstansiMenu = $rowsTpIns;
+							}
+						}
+						$CI->db->db_debug = $origDbDebug;
+					}
+					?>
+					<li class="nav-parent <?= in_array($page_name, $tpPages) ? "nav-active nav-expanded" : "" ?>">
+						<a class="nav-link" href="#">
+							<i class="fas fa-clipboard-check" aria-hidden="true"></i>
+							<span>Tracking Dokumen Perizinan</span>
+						</a>
+						<ul class="nav nav-children">
+							<?php foreach ($tpInstansiMenu as $tpIns): ?>
+								<li class="<?= (in_array($page_name, ["dokumen/v_tracking_perizinan", "dokumen/v_detail_tracking_perizinan"]) && isset($instansi_aktif) && $instansi_aktif == $tpIns->kode) ? "nav-active" : "" ?>">
+									<a class="nav-link" href="<?= base_url("tracking_perizinan/instansi/" . $tpIns->kode) ?>">
+										<?= htmlspecialchars($tpIns->nama, ENT_QUOTES, 'UTF-8') ?>
+									</a>
+								</li>
+							<?php endforeach; ?>
+							<li class="<?= ($page_name == "dokumen/v_master_tracking_perizinan") ? "nav-active" : "" ?>">
+								<a class="nav-link" href="<?= base_url("tracking_perizinan/master") ?>">
+									Master Dokumen
+								</a>
+							</li>
+							<li class="<?= ($page_name == "dokumen/v_reminder_akl") ? "nav-active" : "" ?>">
+								<a class="nav-link" href="<?= base_url("tracking_perizinan/reminder_akl") ?>">
+									Monitoring AKL
+								</a>
+							</li>
+						</ul>
+					</li>
 					<li class="nav-parent <?= in_array($page_name, ["v_dok_product", "dokumen/v_dok_product", "v_bhn_presentasi", "v_brosur", "v_manual_book", "v_e_suket"])
 												? "nav-active nav-expanded"
 												: "" ?>">

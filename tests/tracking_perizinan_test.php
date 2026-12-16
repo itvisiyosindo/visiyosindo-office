@@ -1,0 +1,100 @@
+<?php
+// Self-check unit test untuk Md_tracking_perizinan
+define('BASEPATH', __DIR__ . '/');
+if (!class_exists('CI_Model')) {
+    class CI_Model { public function __construct() {} }
+}
+
+require_once __DIR__ . '/../application/models/Md_tracking_perizinan.php';
+
+function assertEq($actual, $expected, $label)
+{
+    if ($actual !== $expected) {
+        fwrite(STDERR, "FAIL [{$label}]: expected " . var_export($expected, true) . ", got " . var_export($actual, true) . "\n");
+        exit(1);
+    }
+}
+
+// 1. slugifyKode
+assertEq(Md_tracking_perizinan::slugifyKode('Kemenkes RI'), 'kemenkes_ri', 'slug normal');
+assertEq(Md_tracking_perizinan::slugifyKode('  BPOM / Alkes! '), 'bpom_alkes', 'slug special chars');
+assertEq(Md_tracking_perizinan::slugifyKode('---'), 'instansi', 'slug empty fallback');
+
+// 2. evaluateAklReminderMilestone (1 tahun, 6 bulan, 3 bulan sebelum habis)
+$today = '2026-12-16';
+
+// > 1 tahun -> null
+assertEq(Md_tracking_perizinan::evaluateAklReminderMilestone('2028-01-01', $today), null, 'more than 1 year');
+
+// Tepat 1 tahun sebelum habis -> 1_tahun
+$m1y = Md_tracking_perizinan::evaluateAklReminderMilestone('2027-12-16', $today);
+assertEq($m1y['code'] ?? null, '1_tahun', 'exact 1 year');
+assertEq($m1y['dedup_key'] ?? null, '1_tahun:2027-12-16', 'dedup key 1 year');
+
+// Antara 6 bulan dan 1 tahun -> 1_tahun
+$m9m = Md_tracking_perizinan::evaluateAklReminderMilestone('2027-09-01', $today);
+assertEq($m9m['code'] ?? null, '1_tahun', 'between 6m and 1y');
+
+// Tepat 6 bulan sebelum habis -> 6_bulan
+$m6m = Md_tracking_perizinan::evaluateAklReminderMilestone('2027-06-16', $today);
+assertEq($m6m['code'] ?? null, '6_bulan', 'exact 6 months');
+
+// Antara 3 bulan dan 6 bulan -> 6_bulan
+$m4m = Md_tracking_perizinan::evaluateAklReminderMilestone('2027-04-20', $today);
+assertEq($m4m['code'] ?? null, '6_bulan', 'between 3m and 6m');
+
+// Tepat 3 bulan sebelum habis -> 3_bulan
+$m3m = Md_tracking_perizinan::evaluateAklReminderMilestone('2027-03-16', $today);
+assertEq($m3m['code'] ?? null, '3_bulan', 'exact 3 months');
+
+// Hari terakhir masa berlaku -> 3_bulan (days_left = 0)
+$m0d = Md_tracking_perizinan::evaluateAklReminderMilestone('2026-12-16', $today);
+assertEq($m0d['code'] ?? null, '3_bulan', 'expiry day');
+assertEq($m0d['days_left'] ?? null, 0, 'expiry day days_left');
+
+// Sudah lewat -> null
+assertEq(Md_tracking_perizinan::evaluateAklReminderMilestone('2026-12-15', $today), null, 'already expired');
+
+// Tanggal invalid / placeholder -> null
+assertEq(Md_tracking_perizinan::evaluateAklReminderMilestone('0000-00-00', $today), null, 'zero date');
+assertEq(Md_tracking_perizinan::evaluateAklReminderMilestone('1970-01-01', $today), null, 'epoch fallback');
+assertEq(Md_tracking_perizinan::evaluateAklReminderMilestone('', $today), null, 'empty date');
+
+// 3. summarizeDocuments
+$docs = [
+    (object) ['nama_dokumen' => 'Data Administrasi', 'status_dokumen' => 'lengkap', 'verifikasi_status' => 'ok', 'is_tambahan' => 0, 'catatan' => 'Sudah lengkap', 'link_dokumen' => 'https://drive.example/1', 'link_bukti_verifikasi' => 'https://drive.example/v1'],
+    (object) ['nama_dokumen' => 'Certificate of Free Sale', 'status_dokumen' => 'kendala', 'verifikasi_status' => 'revisi', 'is_tambahan' => 0, 'catatan' => 'Menunggu legalisasi', 'link_dokumen' => '', 'link_bukti_verifikasi' => ''],
+    (object) ['nama_dokumen' => 'Surat Klarifikasi Tambahan', 'status_dokumen' => 'proses', 'verifikasi_status' => 'belum', 'is_tambahan' => 1, 'catatan' => '', 'link_dokumen' => '', 'link_bukti_verifikasi' => ''],
+    (object) ['nama_dokumen' => 'IPAK', 'status_dokumen' => 'lengkap', 'verifikasi_status' => 'ok', 'is_tambahan' => 0, 'catatan' => '', 'link_dokumen' => 'https://drive.example/4', 'link_bukti_verifikasi' => ''],
+];
+$sum = Md_tracking_perizinan::summarizeDocuments($docs);
+assertEq($sum['total'], 4, 'summary total');
+assertEq($sum['lengkap'], 2, 'summary lengkap');
+assertEq($sum['kendala'], 1, 'summary kendala');
+assertEq($sum['proses'], 1, 'summary proses');
+assertEq($sum['verif_ok'], 2, 'summary verif ok');
+assertEq($sum['pct'], 50, 'summary pct');
+
+// 4. buildTrackingWaMessage
+$tracking = (object) [
+    'kode_tracking' => 'TP-KEM-202612-001',
+    'nama_instansi' => 'Kemenkes',
+    'nama_jenis'    => 'AKL',
+    'nama_produk'   => 'X-Ray Unit Model A',
+    'no_pengajuan'  => 'REG-9988',
+];
+$waMsg = Md_tracking_perizinan::buildTrackingWaMessage($tracking, $docs, 'Afil', 'https://office.visiyosindo.id/tracking_perizinan/detail/abc');
+assertEq(strpos($waMsg, 'TP-KEM-202612-001') !== false, true, 'wa msg has kode');
+assertEq(strpos($waMsg, '2/4 Lengkap (50%)') !== false, true, 'wa msg has progress');
+assertEq(strpos($waMsg, '[Tambahan]') !== false, true, 'wa msg marks additional doc');
+assertEq(strpos($waMsg, 'Bukti Verifikasi: https://drive.example/v1') !== false, true, 'wa msg includes bukti verifikasi');
+
+// 5. buildAklReminderMessage
+$aklMsg = Md_tracking_perizinan::buildAklReminderMessage([
+    ['nama_dokumen' => 'AKL X-Ray 123', 'tgl_akhir' => '2027-03-10', 'days_left' => 84, 'milestone_label' => '3 Bulan Sebelum Habis', 'file' => 'https://drive.example/akl'],
+], 'Tim Regulatory', 'https://office.visiyosindo.id/dokumen/index/product/xyz');
+assertEq(strpos($aklMsg, 'AKL X-Ray 123') !== false, true, 'akl msg has doc name');
+assertEq(strpos($aklMsg, '3 Bulan Sebelum Habis') !== false, true, 'akl msg has milestone');
+assertEq(strpos($aklMsg, 'Sisa 84 hari') !== false, true, 'akl msg has days left');
+
+echo "ALL TRACKING PERIZINAN TESTS PASSED\n";
