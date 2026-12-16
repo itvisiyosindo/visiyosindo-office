@@ -4,31 +4,48 @@
 	<meta charset="UTF-8">
 	<title>Lembar Hasil Audit Warehouse <?= $year ?></title>
 	<style>
-		body { font-family: Arial, sans-serif; font-size: 12px; color: #111; margin: 24px; }
-		h2, h4 { margin: 0 0 6px 0; }
-		.header { border-bottom: 2px solid #111; padding-bottom: 10px; margin-bottom: 16px; display: flex; justify-content: space-between; align-items: flex-end; }
-		.meta { margin-bottom: 14px; font-size: 12px; }
-		.meta td { padding: 3px 10px 3px 0; }
-		table.data { width: 100%; border-collapse: collapse; margin-top: 10px; }
-		table.data th, table.data td { border: 1px solid #444; padding: 6px 8px; text-align: left; }
-		table.data th { background: #f1f5f9; text-align: center; }
+		@page { size: A4; margin: 14mm 15mm; }
+		body { font-family: 'Segoe UI', Arial, sans-serif; font-size: 11.5px; color: #1e293b; margin: 0; padding: 16px; background: #fff; }
+		.kop-wrapper { text-align: center; margin-bottom: 12px; }
+		.kop-wrapper img { width: 100%; max-height: 115px; object-fit: contain; }
+		.doc-title { text-align: center; margin: 10px 0 14px 0; }
+		.doc-title h2 { margin: 0; font-size: 15px; letter-spacing: 0.4px; color: #0f172a; text-transform: uppercase; }
+		.doc-title .sub { font-size: 11px; color: #475569; margin-top: 3px; }
+		.meta-box { width: 100%; border-collapse: collapse; margin-bottom: 14px; background: #f8fafc; border: 1px solid #cbd5e1; }
+		.meta-box td { padding: 6px 10px; font-size: 11.5px; border: 1px solid #e2e8f0; }
+		.meta-box td.lbl { font-weight: 700; color: #334155; width: 18%; background: #f1f5f9; }
+		table.data { width: 100%; border-collapse: collapse; margin-top: 8px; }
+		table.data th, table.data td { border: 1px solid #94a3b8; padding: 6px 7px; vertical-align: middle; }
+		table.data th { background: #1e3a8a; color: #ffffff; text-align: center; font-size: 11px; font-weight: 600; }
+		table.data tbody tr:nth-child(even) { background: #f8fafc; }
 		.text-center { text-align: center !important; }
-		.ttd { margin-top: 36px; width: 100%; }
-		.ttd td { width: 50%; text-align: center; vertical-align: top; }
-		@media print { .no-print { display: none; } }
+		.badge { display: inline-block; padding: 2px 7px; border-radius: 4px; font-size: 10px; font-weight: 700; }
+		.badge-ok { background: #dcfce7; color: #166534; }
+		.badge-obs { background: #fef3c7; color: #92400e; }
+		.badge-err { background: #fee2e2; color: #991b1b; }
+		.badge-def { background: #e2e8f0; color: #475569; }
+		.ttd { margin-top: 34px; width: 100%; page-break-inside: avoid; }
+		.ttd td { width: 50%; text-align: center; vertical-align: top; font-size: 11.5px; }
+		.no-print { margin-bottom: 14px; display: flex; justify-content: flex-end; gap: 8px; }
+		.btn-print { padding: 8px 18px; background: #1d4ed8; color: #fff; border: none; border-radius: 6px; font-weight: 700; cursor: pointer; font-size: 12px; }
+		@media print {
+			body { padding: 0; }
+			.no-print { display: none; }
+		}
 	</style>
 </head>
 <body>
-	<div class="no-print" style="margin-bottom: 14px;">
-		<button onclick="window.print()" style="padding: 8px 16px; cursor: pointer; font-weight: bold;">Cetak / Simpan PDF</button>
+	<div class="no-print">
+		<button class="btn-print" onclick="window.print()">Cetak / Simpan PDF</button>
 	</div>
 
-	<div class="header">
-		<div>
-			<h2>LEMBAR HASIL AUDIT INTERNAL — STOCK &amp; GUDANG WAREHOUSE <?= $year ?></h2>
-			<div>PT Visi Yosindo Medikal | Acuan: Sasaran &amp; Manajemen Mutu Warehouse <?= $year ?> (Target Akurasi &ge; 98%)</div>
-		</div>
-		<div style="font-size: 11px; color: #555;">Dicetak: <?= date('d/m/Y H:i') ?> WIB</div>
+	<div class="kop-wrapper">
+		<img src="<?= base_url('assets/img/kop_surat_vym_underline.png') ?>" alt="Kop Surat PT Visi Yosindo Medikal">
+	</div>
+
+	<div class="doc-title">
+		<h2>Lembar Hasil Audit Internal &mdash; Stock &amp; Gudang Warehouse <?= $year ?></h2>
+		<div class="sub">No. Dokumen: FM-VYM-AUD-WH-<?= $year ?> &nbsp;|&nbsp; Acuan: Sasaran &amp; Manajemen Mutu Warehouse <?= $year ?> (Target Akurasi &ge; 98%)</div>
 	</div>
 
 	<?php
@@ -42,57 +59,79 @@
 		$akurasi = $total > 0 ? round(($sesuai / $total) * 100, 1) : 0;
 	?>
 
-	<table class="meta">
-		<tr><td><strong>Auditor</strong></td><td>: <?= htmlspecialchars($auditor_name) ?></td><td><strong>Total Item Diuji Petik</strong></td><td>: <?= $total ?> item</td></tr>
-		<tr><td><strong>Auditee</strong></td><td>: Fitri Andriani (Warehouse)</td><td><strong>Sesuai / Temuan</strong></td><td>: <?= $sesuai ?> Sesuai / <?= $temuan ?> Selisih (Akurasi: <strong><?= $akurasi ?>%</strong>)</td></tr>
+	<table class="meta-box">
+		<tr>
+			<td class="lbl">Auditor Internal</td>
+			<td><?= htmlspecialchars($auditor_name) ?></td>
+			<td class="lbl">Tanggal Cetak</td>
+			<td><?= date('d/m/Y H:i') ?> WIB</td>
+		</tr>
+		<tr>
+			<td class="lbl">Auditee</td>
+			<td>Fitri Andriani (Warehouse)</td>
+			<td class="lbl">Hasil Uji Petik</td>
+			<td><strong><?= $total ?></strong> Item &nbsp;|&nbsp; <?= $sesuai ?> Sesuai &nbsp;|&nbsp; <?= $temuan ?> Selisih &nbsp;|&nbsp; Akurasi: <strong><?= $akurasi ?>%</strong></td>
+		</tr>
 		<?php if (!empty($folder_link)): ?>
-		<tr><td><strong>Folder Foto Drive</strong></td><td colspan="3">: <a href="<?= htmlspecialchars($folder_link) ?>" target="_blank"><?= htmlspecialchars($folder_link) ?></a></td></tr>
+		<tr>
+			<td class="lbl">Folder Foto Drive</td>
+			<td colspan="3"><a href="<?= htmlspecialchars($folder_link) ?>" target="_blank"><?= htmlspecialchars($folder_link) ?></a></td>
+		</tr>
 		<?php endif; ?>
 	</table>
 
 	<table class="data">
 		<thead>
 			<tr>
-				<th style="width: 30px;">No</th>
+				<th style="width: 28px;">No</th>
 				<th>Nama Barang</th>
-				<th>Gudang</th>
-				<th>Qty Sistem</th>
-				<th>Qty Kartu Stok</th>
-				<th>Qty Fisik</th>
-				<th>Selisih</th>
-				<th>Bukti Foto</th>
-				<th>Status Temuan</th>
+				<th style="width: 110px;">Gudang</th>
+				<th style="width: 55px;">Sistem</th>
+				<th style="width: 60px;">Kartu Stok</th>
+				<th style="width: 55px;">Fisik</th>
+				<th style="width: 50px;">Selisih</th>
+				<th style="width: 95px;">Bukti Foto</th>
+				<th style="width: 110px;">Status Temuan</th>
 				<th>Catatan Auditor</th>
 			</tr>
 		</thead>
 		<tbody>
 			<?php if (empty($records)): ?>
-				<tr><td colspan="10" class="text-center">Belum ada item yang disimpan pada hasil audit warehouse ini.</td></tr>
+				<tr><td colspan="10" class="text-center" style="padding: 20px; color: #64748b;">Belum ada item yang disimpan pada hasil audit warehouse ini.</td></tr>
 			<?php else: ?>
 				<?php $no = 1; foreach ($records as $r): ?>
+					<?php
+						$st = $r['status_audit'] ?? 'Belum Diaudit';
+						$badgeCls = 'badge-def';
+						if ($st === 'Terverifikasi / Sesuai') $badgeCls = 'badge-ok';
+						elseif ($st === 'Observasi') $badgeCls = 'badge-obs';
+						elseif ($st === 'Temuan / Selisih') $badgeCls = 'badge-err';
+					?>
 					<tr>
 						<td class="text-center"><?= $no++ ?></td>
-						<td><?= htmlspecialchars($r['nama_barang']) ?></td>
+						<td><strong><?= htmlspecialchars($r['nama_barang']) ?></strong></td>
 						<td><?= htmlspecialchars($r['nama_gudang']) ?></td>
 						<td class="text-center"><?= (int)$r['qty_sistem'] ?></td>
 						<td class="text-center"><?= $r['qty_kartu_stok'] !== null ? (int)$r['qty_kartu_stok'] : '-' ?></td>
 						<td class="text-center"><?= $r['qty_fisik'] !== null ? (int)$r['qty_fisik'] : '-' ?></td>
-						<td class="text-center"><?= (int)$r['selisih'] ?></td>
+						<td class="text-center" style="font-weight: 700; color: <?= (int)$r['selisih'] === 0 ? '#166534' : '#dc2626' ?>;">
+							<?= (int)$r['selisih'] > 0 ? '+' . (int)$r['selisih'] : (int)$r['selisih'] ?>
+						</td>
 						<td class="text-center">
 							<?php
 								$foto = $r['link_foto_fisik'] ?? '';
 								if (!empty($foto)) {
-									if (preg_match('/\.(jpg|jpeg|png|webp)(\?.*)?$/i', $foto)) {
-										echo '<a href="' . htmlspecialchars($foto) . '" target="_blank"><img src="' . htmlspecialchars($foto) . '" style="max-width: 90px; max-height: 65px; object-fit: cover; border: 1px solid #ccc; border-radius: 4px;"></a>';
+									if (preg_match('/\.(jpg|jpeg|png|webp|gif|bmp|jfif)(\?.*)?$/i', $foto)) {
+										echo '<a href="' . htmlspecialchars($foto) . '" target="_blank"><img src="' . htmlspecialchars($foto) . '" style="max-width: 85px; max-height: 60px; object-fit: cover; border: 1px solid #cbd5e1; border-radius: 4px;"></a>';
 									} else {
-										echo '<a href="' . htmlspecialchars($foto) . '" target="_blank">Lihat Link</a>';
+										echo '<a href="' . htmlspecialchars($foto) . '" target="_blank" style="font-size: 10px;">Lihat Link</a>';
 									}
 								} else {
 									echo '-';
 								}
 							?>
 						</td>
-						<td><?= htmlspecialchars($r['status_audit']) ?></td>
+						<td class="text-center"><span class="badge <?= $badgeCls ?>"><?= htmlspecialchars($st) ?></span></td>
 						<td><?= htmlspecialchars($r['catatan_audit']) ?></td>
 					</tr>
 				<?php endforeach; ?>
@@ -102,8 +141,16 @@
 
 	<table class="ttd">
 		<tr>
-			<td>Auditor Internal,<br><br><br><br><strong>( <?= htmlspecialchars($auditor_name) ?> )</strong></td>
-			<td>Auditee (Warehouse),<br><br><br><br><strong>( Fitri Andriani )</strong></td>
+			<td>
+				Mengetahui / Auditor Internal,<br><br><br><br><br>
+				<strong><u><?= htmlspecialchars($auditor_name) ?></u></strong><br>
+				<span style="font-size: 10px; color: #64748b;">General Affair / Lead Auditor</span>
+			</td>
+			<td>
+				Auditee (Warehouse),<br><br><br><br><br>
+				<strong><u>Fitri Andriani</u></strong><br>
+				<span style="font-size: 10px; color: #64748b;">Staff Warehouse</span>
+			</td>
 		</tr>
 	</table>
 </body>
