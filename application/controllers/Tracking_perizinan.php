@@ -284,6 +284,7 @@ class Tracking_perizinan extends CI_Controller
             ajaxReturnDie('error', 'Nama dokumen tambahan wajib diisi.');
         }
 
+        $this->md_tp->ensureNamaDokumenExists($namaDok);
         $this->md_tp->addTrackingDokumenTambahan($idTracking, [
             'nama_dokumen'      => $namaDok,
             'instansi_penerbit' => $this->input->post('instansi_penerbit', true),
@@ -424,7 +425,7 @@ class Tracking_perizinan extends CI_Controller
             return;
         }
 
-        $instansiList = $this->md_tp->getInstansiList(false);
+        $instansiList = $this->md_tp->getInstansiList(true);
         $jenisList    = $this->md_tp->getJenisByInstansi(0, true);
         $selectedJenis = (int) $this->input->get('jenis', true);
         if ($selectedJenis <= 0 && !empty($jenisList)) {
@@ -439,11 +440,93 @@ class Tracking_perizinan extends CI_Controller
         $page_data['instansi_aktif'] = 'master';
         $page_data['instansi_list']  = $instansiList;
         $page_data['jenis_list']     = $jenisList;
-        $page_data['selected_jenis'] = $selectedJenis;
-        $page_data['master_docs']    = $masterDocs;
+        $page_data['selected_jenis']    = $selectedJenis;
+        $page_data['master_docs']       = $masterDocs;
+        $page_data['nama_dokumen_list'] = $this->md_tp->getAllDistinctMasterDokumenNames();
+        $page_data['can_manage']        = $this->_canManage();
+
+        $this->load->view('index', $page_data);
+    }
+
+    // =========================================================================
+    // MASTER NAMA DOKUMEN (BANK NAMA DOKUMEN UNTUK DROPDOWN)
+    // =========================================================================
+
+    public function nama_dokumen()
+    {
+        grantAccessFor('all');
+        if (!$this->_checkSchemaOrShowError()) {
+            return;
+        }
+
+        $page_data['switch']         = $this->id_navbar();
+        $page_data['page_name']      = 'dokumen/v_nama_dokumen_perizinan';
+        $page_data['page_title']     = 'Master Nama Dokumen Perizinan';
+        $page_data['page_desc']      = 'Kelola Database Nama Dokumen untuk Pilihan Dropdown Tracking Perizinan';
+        $page_data['instansi_aktif'] = 'nama_dokumen';
+        $page_data['nama_list']      = $this->md_tp->getNamaDokumenList(true);
         $page_data['can_manage']     = $this->_canManage();
 
         $this->load->view('index', $page_data);
+    }
+
+    public function save_nama_dokumen()
+    {
+        grantAccessFor('all');
+        $this->_requireManage();
+
+        $nama = trim((string) $this->input->post('nama_dokumen', true));
+        if ($nama === '') {
+            ajaxReturnDie('error', 'Nama dokumen wajib diisi.');
+        }
+        $this->md_tp->saveNamaDokumen(
+            $nama,
+            $this->input->post('kategori', true),
+            $this->input->post('keterangan', true),
+            (int) $this->input->post('id', true)
+        );
+        ajaxReturnDie('success', 'Nama dokumen berhasil disimpan.', 'reload');
+    }
+
+    public function bulk_nama_dokumen()
+    {
+        grantAccessFor('all');
+        $this->_requireManage();
+
+        $rawList  = (string) $this->input->post('daftar_dokumen', true);
+        $kategori = trim((string) $this->input->post('kategori', true));
+        if (trim($rawList) === '') {
+            ajaxReturnDie('error', 'Isi minimal 1 baris nama dokumen.');
+        }
+
+        $lines = preg_split('/\r\n|\r|\n/', $rawList);
+        $inserted = 0;
+        foreach ($lines as $line) {
+            $clean = trim(preg_replace('/^\s*\d+[\.\)]\s*/', '', trim($line)));
+            if ($clean === '') {
+                continue;
+            }
+            $this->md_tp->saveNamaDokumen($clean, $kategori, '', 0);
+            $inserted++;
+        }
+
+        if ($inserted === 0) {
+            ajaxReturnDie('error', 'Tidak ada baris nama dokumen yang valid.');
+        }
+        ajaxReturnDie('success', $inserted . ' nama dokumen berhasil ditambahkan ke database.', 'reload');
+    }
+
+    public function delete_nama_dokumen()
+    {
+        grantAccessFor('all');
+        $this->_requireManage();
+
+        $id = (int) $this->input->post('id', true);
+        if ($id <= 0) {
+            ajaxReturnDie('error', 'ID nama dokumen tidak valid.');
+        }
+        $this->md_tp->deleteNamaDokumen($id);
+        ajaxReturnDie('success', 'Nama dokumen berhasil dihapus.', 'reload');
     }
 
     public function save_instansi()
@@ -461,6 +544,22 @@ class Tracking_perizinan extends CI_Controller
             (int) $this->input->post('id', true)
         );
         ajaxReturnDie('success', 'Master instansi berhasil disimpan.', 'reload');
+    }
+
+    public function delete_instansi()
+    {
+        grantAccessFor('all');
+        $this->_requireManage();
+
+        $id = (int) $this->input->post('id', true);
+        if ($id <= 0) {
+            ajaxReturnDie('error', 'ID instansi tidak valid.');
+        }
+        $this->md_tp->deleteInstansi($id);
+        if (function_exists('addlog')) {
+            addlog('Master Instansi Perizinan', 'Nonaktifkan instansi ID #' . $id);
+        }
+        ajaxReturnDie('success', 'Instansi berhasil dihapus.', 'reload');
     }
 
     public function save_jenis()
@@ -504,6 +603,7 @@ class Tracking_perizinan extends CI_Controller
         if ($idJenis <= 0 || $nama === '') {
             ajaxReturnDie('error', 'Jenis perizinan dan nama dokumen wajib diisi.');
         }
+        $this->md_tp->ensureNamaDokumenExists($nama);
         $this->md_tp->saveMasterDokumen(
             $idJenis,
             $nama,
@@ -533,6 +633,7 @@ class Tracking_perizinan extends CI_Controller
             if ($clean === '') {
                 continue;
             }
+            $this->md_tp->ensureNamaDokumenExists($clean);
             $this->md_tp->saveMasterDokumen($idJenis, $clean, '', 1, 0, 0);
             $inserted++;
         }

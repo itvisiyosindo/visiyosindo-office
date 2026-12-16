@@ -117,6 +117,7 @@
 						"dokumen/v_tracking_perizinan",
 						"dokumen/v_detail_tracking_perizinan",
 						"dokumen/v_master_tracking_perizinan",
+						"dokumen/v_nama_dokumen_perizinan",
 						"dokumen/v_reminder_akl",
 					];
 					$tpInstansiMenu = [
@@ -151,6 +152,11 @@
 									</a>
 								</li>
 							<?php endforeach; ?>
+							<li class="<?= ($page_name == "dokumen/v_nama_dokumen_perizinan") ? "nav-active" : "" ?>">
+								<a class="nav-link" href="<?= base_url("tracking_perizinan/nama_dokumen") ?>">
+									Master Nama Dokumen
+								</a>
+							</li>
 							<li class="<?= ($page_name == "dokumen/v_master_tracking_perizinan") ? "nav-active" : "" ?>">
 								<a class="nav-link" href="<?= base_url("tracking_perizinan/master") ?>">
 									Master Dokumen

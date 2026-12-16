@@ -70,7 +70,8 @@ class Md_tracking_perizinan extends CI_Model
         $origDebug = $db->db_debug;
         $db->db_debug = FALSE;
 
-        $hadInstansi = $this->_tableExists('tp_instansi');
+        $hadInstansi    = $this->_tableExists('tp_instansi');
+        $hadNamaDokumen = $this->_tableExists('tp_nama_dokumen');
 
         $ddls = [
             'tp_instansi' => "CREATE TABLE IF NOT EXISTS `tp_instansi` (
@@ -188,6 +189,18 @@ class Md_tracking_perizinan extends CI_Model
                 KEY `idx_tp_notif_created` (`created_at`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;",
 
+            'tp_nama_dokumen' => "CREATE TABLE IF NOT EXISTS `tp_nama_dokumen` (
+                `id` INT(11) UNSIGNED NOT NULL AUTO_INCREMENT,
+                `nama_dokumen` VARCHAR(255) NOT NULL,
+                `kategori` VARCHAR(100) NULL DEFAULT NULL,
+                `keterangan` VARCHAR(255) NULL DEFAULT NULL,
+                `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+                `created_at` DATETIME NULL DEFAULT NULL,
+                PRIMARY KEY (`id`),
+                UNIQUE KEY `uk_tp_nama_dokumen` (`nama_dokumen`(191)),
+                KEY `idx_tp_nama_dok_active` (`is_active`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;",
+
             'tp_config' => "CREATE TABLE IF NOT EXISTS `tp_config` (
                 `config_key` VARCHAR(80) NOT NULL,
                 `config_value` TEXT NULL,
@@ -207,6 +220,16 @@ class Md_tracking_perizinan extends CI_Model
             $cnt = (int) $this->db->count_all('tp_instansi');
             if ($cnt === 0) {
                 $this->_seedInitialMaster();
+            }
+        }
+
+        if (!$hadNamaDokumen && $this->_tableExists('tp_nama_dokumen')) {
+            $cntNama = (int) $this->db->count_all('tp_nama_dokumen');
+            if ($cntNama === 0 && $this->_tableExists('tp_master_dokumen')) {
+                @$db->query("INSERT IGNORE INTO `tp_nama_dokumen` (`nama_dokumen`, `kategori`, `is_active`, `created_at`)
+                    SELECT DISTINCT `nama_dokumen`, 'Standar', 1, NOW()
+                    FROM `tp_master_dokumen`
+                    WHERE `is_active` = 1 AND TRIM(COALESCE(`nama_dokumen`, '')) <> ''");
             }
         }
 
@@ -554,6 +577,11 @@ class Md_tracking_perizinan extends CI_Model
         return (int) $this->db->insert_id();
     }
 
+    public function deleteInstansi($id)
+    {
+        return $this->db->where('id', (int) $id)->update('tp_instansi', ['is_active' => 0]);
+    }
+
     public function getJenisByInstansi($idInstansi = 0, $onlyActive = true)
     {
         $this->db->select('j.*, i.nama AS nama_instansi, i.kode AS kode_instansi, (SELECT COUNT(*) FROM tp_master_dokumen m WHERE m.id_jenis = j.id AND m.is_active = 1) AS total_master_dok')
@@ -564,6 +592,7 @@ class Md_tracking_perizinan extends CI_Model
         }
         if ($onlyActive) {
             $this->db->where('j.is_active', 1);
+            $this->db->where('i.is_active', 1);
         }
         return $this->db->order_by('i.urutan', 'ASC')->order_by('j.urutan', 'ASC')->order_by('j.id', 'ASC')->get()->result();
     }
@@ -615,14 +644,123 @@ class Md_tracking_perizinan extends CI_Model
         return $this->db->order_by('m.id_jenis', 'ASC')->order_by('m.urutan', 'ASC')->order_by('m.id', 'ASC')->get()->result();
     }
 
+    public static function mergeUniqueDocNames(array $primary, array $secondary = [])
+    {
+        $seen = [];
+        $out = [];
+        foreach (array_merge($primary, $secondary) as $raw) {
+            $name = is_object($raw) ? ($raw->nama_dokumen ?? '') : (is_array($raw) ? ($raw['nama_dokumen'] ?? '') : $raw);
+            $name = trim((string) $name);
+            if ($name === '') {
+                continue;
+            }
+            $key = strtolower(preg_replace('/\s+/', ' ', $name));
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $out[] = (object) ['nama_dokumen' => $name];
+        }
+        usort($out, function ($a, $b) {
+            return strcasecmp($a->nama_dokumen, $b->nama_dokumen);
+        });
+        return $out;
+    }
+
+    public function getNamaDokumenList($onlyActive = true)
+    {
+        if ($onlyActive) {
+            $this->db->where('is_active', 1);
+        }
+        return $this->db->order_by('nama_dokumen', 'ASC')->get('tp_nama_dokumen')->result();
+    }
+
+    public function saveNamaDokumen($namaDokumen, $kategori = '', $keterangan = '', $id = 0)
+    {
+        $nama = trim((string) $namaDokumen);
+        $kat  = trim((string) $kategori) ?: null;
+        $ket  = trim((string) $keterangan) ?: null;
+
+        if ($id > 0) {
+            $this->db->where('id', (int) $id)->update('tp_nama_dokumen', [
+                'nama_dokumen' => $nama,
+                'kategori'     => $kat,
+                'keterangan'   => $ket,
+                'is_active'    => 1,
+            ]);
+            return (int) $id;
+        }
+
+        $existing = $this->db->where('LOWER(TRIM(nama_dokumen)) =', strtolower($nama))
+            ->get('tp_nama_dokumen')
+            ->row();
+        if ($existing) {
+            $this->db->where('id', (int) $existing->id)->update('tp_nama_dokumen', [
+                'nama_dokumen' => $nama,
+                'kategori'     => $kat !== null ? $kat : $existing->kategori,
+                'keterangan'   => $ket !== null ? $ket : $existing->keterangan,
+                'is_active'    => 1,
+            ]);
+            return (int) $existing->id;
+        }
+
+        $this->db->insert('tp_nama_dokumen', [
+            'nama_dokumen' => $nama,
+            'kategori'     => $kat,
+            'keterangan'   => $ket,
+            'is_active'    => 1,
+            'created_at'   => date('Y-m-d H:i:s'),
+        ]);
+        return (int) $this->db->insert_id();
+    }
+
+    public function ensureNamaDokumenExists($namaDokumen)
+    {
+        $nama = trim((string) $namaDokumen);
+        if ($nama === '') {
+            return 0;
+        }
+        $existing = $this->db->where('LOWER(TRIM(nama_dokumen)) =', strtolower($nama))
+            ->get('tp_nama_dokumen')
+            ->row();
+        if ($existing) {
+            if (empty($existing->is_active)) {
+                $this->db->where('id', (int) $existing->id)->update('tp_nama_dokumen', ['is_active' => 1]);
+            }
+            return (int) $existing->id;
+        }
+        $this->db->insert('tp_nama_dokumen', [
+            'nama_dokumen' => $nama,
+            'kategori'     => 'Tambahan',
+            'keterangan'   => null,
+            'is_active'    => 1,
+            'created_at'   => date('Y-m-d H:i:s'),
+        ]);
+        return (int) $this->db->insert_id();
+    }
+
+    public function deleteNamaDokumen($id)
+    {
+        return $this->db->where('id', (int) $id)->update('tp_nama_dokumen', ['is_active' => 0]);
+    }
+
     public function getAllDistinctMasterDokumenNames()
     {
-        return $this->db->select('DISTINCT(nama_dokumen) AS nama_dokumen', false)
+        $fromBank = $this->db->select('nama_dokumen')
+            ->from('tp_nama_dokumen')
+            ->where('is_active', 1)
+            ->order_by('nama_dokumen', 'ASC')
+            ->get()
+            ->result();
+
+        $fromMaster = $this->db->select('DISTINCT(nama_dokumen) AS nama_dokumen', false)
             ->from('tp_master_dokumen')
             ->where('is_active', 1)
             ->order_by('nama_dokumen', 'ASC')
             ->get()
             ->result();
+
+        return self::mergeUniqueDocNames($fromBank, $fromMaster);
     }
 
     public function saveMasterDokumen($idJenis, $namaDokumen, $keteranganDefault = '', $wajib = 1, $urutan = 0, $id = 0)

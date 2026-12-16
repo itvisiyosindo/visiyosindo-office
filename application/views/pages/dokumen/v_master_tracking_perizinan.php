@@ -25,10 +25,13 @@ foreach ($jenis_list as $j) {
     </a>
     <?php if ($can_manage): ?>
         <div class="d-flex flex-wrap" style="gap:6px;">
-            <button type="button" class="btn btn-outline-primary btn-sm" data-toggle="modal" data-target="#modalTambahInstansi">
+            <a href="<?= base_url('tracking_perizinan/nama_dokumen') ?>" class="btn btn-outline-dark btn-sm">
+                <i class="fas fa-file-signature mr-1"></i> Master Nama Dokumen
+            </a>
+            <button type="button" class="btn btn-outline-primary btn-sm" id="btnTambahInstansi">
                 <i class="fas fa-landmark mr-1"></i> + Instansi
             </button>
-            <button type="button" class="btn btn-outline-info btn-sm" data-toggle="modal" data-target="#modalTambahJenis">
+            <button type="button" class="btn btn-outline-info btn-sm" id="btnTambahJenis">
                 <i class="fas fa-tags mr-1"></i> + Jenis Perizinan
             </button>
         </div>
@@ -36,8 +39,42 @@ foreach ($jenis_list as $j) {
 </div>
 
 <div class="row">
-    <!-- KOLOM KIRI: DAFTAR JENIS PERIZINAN -->
+    <!-- KOLOM KIRI: DAFTAR INSTANSI & JENIS PERIZINAN -->
     <div class="col-lg-4 mb-3">
+        <div class="card mb-3">
+            <div class="card-header py-2 font-weight-bold bg-light">
+                <i class="fas fa-landmark mr-1"></i> Daftar Instansi (<?= count($instansi_list) ?>)
+            </div>
+            <div class="list-group list-group-flush">
+                <?php if (empty($instansi_list)): ?>
+                    <div class="list-group-item text-muted small">Belum ada instansi.</div>
+                <?php else: ?>
+                    <?php foreach ($instansi_list as $ins): ?>
+                        <div class="list-group-item py-2 d-flex justify-content-between align-items-center">
+                            <div>
+                                <div class="font-weight-bold text-dark"><?= htmlspecialchars($ins->nama, ENT_QUOTES, 'UTF-8') ?></div>
+                                <?php if (!empty($ins->nama_lengkap) && $ins->nama_lengkap !== $ins->nama): ?>
+                                    <small class="text-muted"><?= htmlspecialchars($ins->nama_lengkap, ENT_QUOTES, 'UTF-8') ?></small>
+                                <?php endif; ?>
+                            </div>
+                            <?php if ($can_manage): ?>
+                                <div class="btn-group btn-group-sm" role="group">
+                                    <button type="button" class="btn btn-xs btn-outline-primary btn-edit-instansi"
+                                        data-json='<?= htmlspecialchars(json_encode($ins), ENT_QUOTES, 'UTF-8') ?>' title="Edit Instansi">
+                                        <i class="fas fa-edit"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-xs btn-outline-danger btn-del-instansi"
+                                        data-id="<?= (int) $ins->id ?>" data-nama="<?= htmlspecialchars($ins->nama, ENT_QUOTES, 'UTF-8') ?>" title="Hapus Instansi">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                </div>
+                            <?php endif; ?>
+                        </div>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+            </div>
+        </div>
+
         <div class="card">
             <div class="card-header py-2 font-weight-bold bg-light">
                 <i class="fas fa-tags mr-1"></i> Jenis Perizinan per Instansi
@@ -49,14 +86,26 @@ foreach ($jenis_list as $j) {
                     <?php foreach ($jenis_list as $j):
                         $isSel = ((int) $j->id === (int) $selected_jenis);
                     ?>
-                        <a href="<?= base_url('tracking_perizinan/master?jenis=' . (int) $j->id) ?>"
-                           class="list-group-item list-group-item-action d-flex justify-content-between align-items-center <?= $isSel ? 'active' : '' ?>">
-                            <div>
+                        <div class="list-group-item py-2 d-flex justify-content-between align-items-center <?= $isSel ? 'active' : '' ?>">
+                            <a href="<?= base_url('tracking_perizinan/master?jenis=' . (int) $j->id) ?>"
+                               class="flex-grow-1 text-decoration-none <?= $isSel ? 'text-white' : 'text-dark' ?>">
                                 <div class="font-weight-bold"><?= htmlspecialchars($j->nama, ENT_QUOTES, 'UTF-8') ?></div>
                                 <small class="<?= $isSel ? 'text-light' : 'text-muted' ?>"><?= htmlspecialchars($j->nama_instansi, ENT_QUOTES, 'UTF-8') ?></small>
+                            </a>
+                            <div class="d-flex align-items-center" style="gap:4px;">
+                                <span class="badge <?= $isSel ? 'badge-light text-primary' : 'badge-secondary' ?>"><?= (int) $j->total_master_dok ?> dok</span>
+                                <?php if ($can_manage): ?>
+                                    <button type="button" class="btn btn-xs <?= $isSel ? 'btn-light text-primary' : 'btn-outline-primary' ?> btn-edit-jenis"
+                                        data-json='<?= htmlspecialchars(json_encode($j), ENT_QUOTES, 'UTF-8') ?>' title="Edit Jenis">
+                                        <i class="fas fa-edit"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-xs <?= $isSel ? 'btn-light text-danger' : 'btn-outline-danger' ?> btn-del-jenis"
+                                        data-id="<?= (int) $j->id ?>" data-nama="<?= htmlspecialchars($j->nama, ENT_QUOTES, 'UTF-8') ?>" title="Hapus Jenis">
+                                        <i class="fas fa-trash"></i>
+                                    </button>
+                                <?php endif; ?>
                             </div>
-                            <span class="badge <?= $isSel ? 'badge-light text-primary' : 'badge-secondary' ?>"><?= (int) $j->total_master_dok ?> dok</span>
-                        </a>
+                        </div>
                     <?php endforeach; ?>
                 <?php endif; ?>
             </div>
@@ -136,22 +185,23 @@ foreach ($jenis_list as $j) {
 </div>
 
 <?php if ($can_manage): ?>
-<!-- MODAL TAMBAH INSTANSI -->
+<!-- MODAL TAMBAH / EDIT INSTANSI -->
 <div class="modal fade" id="modalTambahInstansi" tabindex="-1" role="dialog">
     <div class="modal-dialog" role="document">
         <form id="formInstansi" class="modal-content">
             <div class="modal-header bg-primary text-white">
-                <h5 class="modal-title">Tambah Instansi Perizinan</h5>
+                <h5 class="modal-title" id="titleModalInstansi">Tambah Instansi Perizinan</h5>
                 <button type="button" class="close text-white" data-dismiss="modal"><span>&times;</span></button>
             </div>
             <div class="modal-body">
+                <input type="hidden" name="id" id="ins_id" value="0">
                 <div class="form-group">
                     <label class="font-weight-bold">Nama Singkat Instansi <span class="text-danger">*</span></label>
-                    <input type="text" name="nama" class="form-control" placeholder="Contoh: BPOM / Kemenperin / Bea Cukai" required>
+                    <input type="text" name="nama" id="ins_nama" class="form-control" placeholder="Contoh: BPOM / Kemenperin / Bea Cukai" required>
                 </div>
                 <div class="form-group mb-0">
                     <label class="font-weight-bold">Nama Lengkap Instansi</label>
-                    <input type="text" name="nama_lengkap" class="form-control" placeholder="Contoh: Badan Pengawas Obat dan Makanan">
+                    <input type="text" name="nama_lengkap" id="ins_nama_lengkap" class="form-control" placeholder="Contoh: Badan Pengawas Obat dan Makanan">
                 </div>
             </div>
             <div class="modal-footer">
@@ -162,18 +212,19 @@ foreach ($jenis_list as $j) {
     </div>
 </div>
 
-<!-- MODAL TAMBAH JENIS PERIZINAN -->
+<!-- MODAL TAMBAH / EDIT JENIS PERIZINAN -->
 <div class="modal fade" id="modalTambahJenis" tabindex="-1" role="dialog">
     <div class="modal-dialog" role="document">
         <form id="formJenis" class="modal-content">
             <div class="modal-header bg-info text-white">
-                <h5 class="modal-title">Tambah Jenis Perizinan</h5>
+                <h5 class="modal-title" id="titleModalJenis">Tambah Jenis Perizinan</h5>
                 <button type="button" class="close text-white" data-dismiss="modal"><span>&times;</span></button>
             </div>
             <div class="modal-body">
+                <input type="hidden" name="id" id="jns_id" value="0">
                 <div class="form-group">
                     <label class="font-weight-bold">Instansi <span class="text-danger">*</span></label>
-                    <select name="id_instansi" class="form-control" required>
+                    <select name="id_instansi" id="jns_instansi" class="form-control" required>
                         <?php foreach ($instansi_list as $ins): ?>
                             <option value="<?= (int) $ins->id ?>"><?= htmlspecialchars($ins->nama, ENT_QUOTES, 'UTF-8') ?></option>
                         <?php endforeach; ?>
@@ -181,11 +232,11 @@ foreach ($jenis_list as $j) {
                 </div>
                 <div class="form-group">
                     <label class="font-weight-bold">Nama Jenis Perizinan <span class="text-danger">*</span></label>
-                    <input type="text" name="nama" class="form-control" placeholder="Contoh: AKL Perubahan / IDAK / CDAKB" required>
+                    <input type="text" name="nama" id="jns_nama" class="form-control" placeholder="Contoh: AKL Perubahan / IDAK / CDAKB" required>
                 </div>
                 <div class="form-group mb-0">
                     <label>Deskripsi Singkat</label>
-                    <input type="text" name="deskripsi" class="form-control">
+                    <input type="text" name="deskripsi" id="jns_deskripsi" class="form-control">
                 </div>
             </div>
             <div class="modal-footer">
@@ -209,7 +260,13 @@ foreach ($jenis_list as $j) {
                 <input type="hidden" name="id_jenis" value="<?= (int) $selected_jenis ?>">
                 <div class="form-group">
                     <label class="font-weight-bold">Nama Dokumen <span class="text-danger">*</span></label>
-                    <input type="text" name="nama_dokumen" id="md_nama" class="form-control" required>
+                    <select name="nama_dokumen" id="md_nama" class="form-control" style="width:100%;" required>
+                        <option value=""></option>
+                        <?php foreach ($nama_dokumen_list as $nd): ?>
+                            <option value="<?= htmlspecialchars($nd->nama_dokumen, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($nd->nama_dokumen, ENT_QUOTES, 'UTF-8') ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                    <small class="form-text text-muted">Pilih dari dropdown Master Nama Dokumen atau ketik manual jika belum tersedia.</small>
                 </div>
                 <div class="form-group">
                     <label>Keterangan Default (Opsional)</label>
@@ -279,10 +336,92 @@ document.addEventListener('DOMContentLoaded', function () {
     bindAjaxForm('#formMasterDok', '<?= base_url("tracking_perizinan/save_master_dokumen") ?>');
     bindAjaxForm('#formBulkDok', '<?= base_url("tracking_perizinan/bulk_master_dokumen") ?>');
 
+    $('#btnTambahInstansi').on('click', function () {
+        $('#titleModalInstansi').text('Tambah Instansi Perizinan');
+        $('#ins_id').val(0);
+        $('#ins_nama, #ins_nama_lengkap').val('');
+        $('#modalTambahInstansi').modal('show');
+    });
+
+    $(document).on('click', '.btn-edit-instansi', function () {
+        var d = $(this).data('json');
+        $('#titleModalInstansi').text('Edit Instansi Perizinan');
+        $('#ins_id').val(d.id || 0);
+        $('#ins_nama').val(d.nama || '');
+        $('#ins_nama_lengkap').val(d.nama_lengkap || '');
+        $('#modalTambahInstansi').modal('show');
+    });
+
+    $(document).on('click', '.btn-del-instansi', function () {
+        var id = $(this).data('id');
+        var nama = $(this).data('nama');
+        Swal.fire({
+            title: 'Hapus instansi "' + nama + '"?',
+            text: 'Instansi akan disembunyikan dari menu & daftar aktif (riwayat tracking lama tetap aman).',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Ya, Hapus',
+            cancelButtonText: 'Batal'
+        }).then(function (r) {
+            if (!r.isConfirmed) return;
+            $.post('<?= base_url("tracking_perizinan/delete_instansi") ?>', { id: id }, function (res) {
+                if (res.status === 'success') window.location.reload();
+                else Swal.fire('Gagal', res.message || 'Gagal menghapus instansi.', 'error');
+            }, 'json');
+        });
+    });
+
+    $('#btnTambahJenis').on('click', function () {
+        $('#titleModalJenis').text('Tambah Jenis Perizinan');
+        $('#jns_id').val(0);
+        $('#jns_nama, #jns_deskripsi').val('');
+        $('#modalTambahJenis').modal('show');
+    });
+
+    $(document).on('click', '.btn-edit-jenis', function () {
+        var d = $(this).data('json');
+        $('#titleModalJenis').text('Edit Jenis Perizinan');
+        $('#jns_id').val(d.id || 0);
+        $('#jns_instansi').val(d.id_instansi || '');
+        $('#jns_nama').val(d.nama || '');
+        $('#jns_deskripsi').val(d.deskripsi || '');
+        $('#modalTambahJenis').modal('show');
+    });
+
+    $(document).on('click', '.btn-del-jenis', function () {
+        var id = $(this).data('id');
+        var nama = $(this).data('nama');
+        Swal.fire({
+            title: 'Hapus jenis "' + nama + '"?',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Ya, Hapus',
+            cancelButtonText: 'Batal'
+        }).then(function (r) {
+            if (!r.isConfirmed) return;
+            $.post('<?= base_url("tracking_perizinan/delete_jenis") ?>', { id: id }, function (res) {
+                if (res.status === 'success') window.location.reload();
+                else Swal.fire('Gagal', res.message || 'Gagal menghapus jenis.', 'error');
+            }, 'json');
+        });
+    });
+
+    if ($.fn.select2 && $('#md_nama').length) {
+        $('#md_nama').select2({
+            theme: 'bootstrap',
+            tags: true,
+            allowClear: true,
+            width: '100%',
+            dropdownParent: $('#modalMasterDok'),
+            placeholder: '-- Pilih Nama Dokumen atau Ketik Manual --'
+        });
+    }
+
     $('#btnTambahMasterDok').on('click', function () {
         $('#titleModalMDok').text('Tambah Dokumen Standar');
         $('#md_id').val(0);
-        $('#md_nama, #md_ket').val('');
+        $('#md_nama').val('').trigger('change');
+        $('#md_ket').val('');
         $('#md_urutan').val(0);
         $('#md_wajib').val('1');
         $('#modalMasterDok').modal('show');
@@ -292,7 +431,11 @@ document.addEventListener('DOMContentLoaded', function () {
         var d = $(this).data('json');
         $('#titleModalMDok').text('Edit Dokumen Standar');
         $('#md_id').val(d.id || 0);
-        $('#md_nama').val(d.nama_dokumen || '');
+        var val = d.nama_dokumen || '';
+        if (val && $('#md_nama option').filter(function () { return $(this).val() === val; }).length === 0) {
+            $('#md_nama').append(new Option(val, val, true, true));
+        }
+        $('#md_nama').val(val).trigger('change');
         $('#md_ket').val(d.keterangan_default || '');
         $('#md_urutan').val(d.urutan || 0);
         $('#md_wajib').val(d.wajib ? '1' : '0');

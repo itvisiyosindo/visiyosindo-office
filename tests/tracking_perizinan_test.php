@@ -135,9 +135,20 @@ class FakeCiModelProxy extends Md_tracking_perizinan {
     public function __get($k) { return get_instance()->$k; }
 }
 $model = new FakeCiModelProxy();
+// 7. mergeUniqueDocNames (case-insensitive dedup + sort)
+$merged = Md_tracking_perizinan::mergeUniqueDocNames(
+    [(object) ['nama_dokumen' => 'Certificate of Free Sale'], (object) ['nama_dokumen' => 'Data Administrasi']],
+    [(object) ['nama_dokumen' => '  data   administrasi '], (object) ['nama_dokumen' => 'Brochure'], (object) ['nama_dokumen' => '']]
+);
+assertEq(count($merged), 3, 'merged unique doc names count');
+assertEq($merged[0]->nama_dokumen, 'Brochure', 'merged sorted #1');
+assertEq($merged[1]->nama_dokumen, 'Certificate of Free Sale', 'merged sorted #2');
+assertEq($merged[2]->nama_dokumen, 'Data Administrasi', 'merged sorted #3');
+
 assertEq(isset($model->db), false, 'CI3 model isset($this->db) is false');
 assertEq(in_array('tp_instansi', $fakeDb->created, true), true, 'ensureTables created tp_instansi via __get');
-assertEq(count($fakeDb->created), 8, 'ensureTables created all 8 tables');
+assertEq(in_array('tp_nama_dokumen', $fakeDb->created, true), true, 'ensureTables created tp_nama_dokumen');
+assertEq(count($fakeDb->created), 9, 'ensureTables created all 9 tables');
 assertEq(in_array('tp_instansi', $fakeDb->inserted, true), true, 'initial master seeded');
 
 echo "ALL TRACKING PERIZINAN TESTS PASSED\n";

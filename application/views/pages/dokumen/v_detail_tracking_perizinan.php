@@ -393,14 +393,17 @@ $kontrolBadge = [
             <div class="modal-body">
                 <input type="hidden" name="id_tracking" value="<?= $idTrackingEnc ?>">
                 <div class="form-group">
-                    <label class="font-weight-bold">Nama Dokumen Tambahan <span class="text-danger">*</span></label>
-                    <input type="text" name="nama_dokumen" list="listMasterDokSuggest" class="form-control" placeholder="Pilih dari daftar atau ketik nama dokumen baru..." required>
-                    <datalist id="listMasterDokSuggest">
+                    <div class="d-flex justify-content-between align-items-center mb-1">
+                        <label class="font-weight-bold mb-0">Nama Dokumen Tambahan <span class="text-danger">*</span></label>
+                        <a href="<?= base_url('tracking_perizinan/nama_dokumen') ?>" target="_blank" class="small"><i class="fas fa-cog"></i> Kelola Master Nama Dokumen</a>
+                    </div>
+                    <select name="nama_dokumen" id="selNamaDokTambahan" class="form-control" style="width:100%;" required>
+                        <option value=""></option>
                         <?php foreach ($master_suggest as $ms): ?>
-                            <option value="<?= htmlspecialchars($ms->nama_dokumen, ENT_QUOTES, 'UTF-8') ?>">
+                            <option value="<?= htmlspecialchars($ms->nama_dokumen, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($ms->nama_dokumen, ENT_QUOTES, 'UTF-8') ?></option>
                         <?php endforeach; ?>
-                    </datalist>
-                    <small class="form-text text-muted">Anda dapat memilih dari database master dokumen atau mengetik permintaan dokumen tambahan baru dari instansi.</small>
+                    </select>
+                    <small class="form-text text-muted">Pilih dari dropdown Master Nama Dokumen, atau ketik langsung nama dokumen baru lalu tekan Enter.</small>
                 </div>
                 <div class="form-row">
                     <div class="form-group col-md-7">
@@ -572,6 +575,26 @@ document.addEventListener('DOMContentLoaded', function () {
             else Swal.fire('Gagal', res.message, 'error');
         }, 'json');
     });
+
+    // Inisialisasi Select2 dropdown + ketik manual pada modal Tambah Dokumen Tambahan
+    if ($.fn.select2 && $('#selNamaDokTambahan').length) {
+        $('#selNamaDokTambahan').select2({
+            theme: 'bootstrap',
+            tags: true,
+            allowClear: true,
+            width: '100%',
+            dropdownParent: $('#modalTambahDokTambahan'),
+            placeholder: '-- Pilih Nama Dokumen atau Ketik Manual --',
+            createTag: function (params) {
+                var term = $.trim(params.term);
+                if (term === '') return null;
+                return { id: term, text: term + ' (Input Manual Baru)', newTag: true };
+            },
+            templateSelection: function (data) {
+                return data.newTag ? data.id : data.text;
+            }
+        });
+    }
 
     // Tambah dokumen tambahan
     $('#formTambahDokTambahan').on('submit', function (e) {
