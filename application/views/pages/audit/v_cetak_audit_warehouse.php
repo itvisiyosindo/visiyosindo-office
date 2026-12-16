@@ -4,17 +4,17 @@
 	<meta charset="UTF-8">
 	<title>Lembar Hasil Audit Warehouse <?= $year ?></title>
 	<style>
-		@page { size: A4; margin: 14mm 15mm; }
-		body { font-family: 'Segoe UI', Arial, sans-serif; font-size: 11.5px; color: #1e293b; margin: 0; padding: 16px; background: #fff; }
-		.kop-wrapper { text-align: center; margin-bottom: 12px; }
-		.kop-wrapper img { width: 100%; max-height: 115px; object-fit: contain; }
-		.doc-title { text-align: center; margin: 10px 0 14px 0; }
+		@page { size: A4 landscape; margin: 12mm 14mm; }
+		body { font-family: 'Segoe UI', Arial, sans-serif; font-size: 11px; color: #1e293b; margin: 0; padding: 14px; background: #fff; }
+		.kop-wrapper { text-align: center; margin-bottom: 10px; }
+		.kop-wrapper img { width: 100%; max-height: 100px; object-fit: contain; }
+		.doc-title { text-align: center; margin: 8px 0 12px 0; }
 		.doc-title h2 { margin: 0; font-size: 15px; letter-spacing: 0.4px; color: #0f172a; text-transform: uppercase; }
 		.doc-title .sub { font-size: 11px; color: #475569; margin-top: 3px; }
-		.meta-box { width: 100%; border-collapse: collapse; margin-bottom: 14px; background: #f8fafc; border: 1px solid #cbd5e1; }
-		.meta-box td { padding: 6px 10px; font-size: 11.5px; border: 1px solid #e2e8f0; }
-		.meta-box td.lbl { font-weight: 700; color: #334155; width: 18%; background: #f1f5f9; }
-		table.data { width: 100%; border-collapse: collapse; margin-top: 8px; }
+		.meta-box { width: 100%; border-collapse: collapse; margin-bottom: 12px; background: #f8fafc; border: 1px solid #cbd5e1; }
+		.meta-box td { padding: 5px 10px; font-size: 11px; border: 1px solid #e2e8f0; }
+		.meta-box td.lbl { font-weight: 700; color: #334155; width: 16%; background: #f1f5f9; }
+		table.data { width: 100%; border-collapse: collapse; margin-top: 8px; table-layout: fixed; word-wrap: break-word; }
 		table.data th, table.data td { border: 1px solid #94a3b8; padding: 6px 7px; vertical-align: middle; }
 		table.data th { background: #1e3a8a; color: #ffffff; text-align: center; font-size: 11px; font-weight: 600; }
 		table.data tbody tr:nth-child(even) { background: #f8fafc; }
@@ -122,7 +122,7 @@
 								$foto = $r['link_foto_fisik'] ?? '';
 								if (!empty($foto)) {
 									if (preg_match('/\.(jpg|jpeg|png|webp|gif|bmp|jfif)(\?.*)?$/i', $foto)) {
-										echo '<a href="' . htmlspecialchars($foto) . '" target="_blank"><img src="' . htmlspecialchars($foto) . '" style="max-width: 85px; max-height: 60px; object-fit: cover; border: 1px solid #cbd5e1; border-radius: 4px;"></a>';
+										echo '<a href="' . htmlspecialchars($foto) . '" target="_blank"><img src="' . htmlspecialchars($foto) . '" style="width: 75px; height: 55px; object-fit: cover; border: 1px solid #cbd5e1; border-radius: 4px; display: block; margin: 0 auto;"></a>';
 									} else {
 										echo '<a href="' . htmlspecialchars($foto) . '" target="_blank" style="font-size: 10px;">Lihat Link</a>';
 									}
