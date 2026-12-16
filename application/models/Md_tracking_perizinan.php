@@ -10,27 +10,42 @@ class Md_tracking_perizinan extends CI_Model
     {
         parent::__construct();
         date_default_timezone_set('Asia/Jakarta');
-        if (isset($this->db) && $this->db) {
-            $this->ensureTables();
+        $this->ensureTables();
+    }
+
+    private function _resolveDb()
+    {
+        // CI3 CI_Model resolves $this->db via __get(), so isset($this->db) is false
+        if (function_exists('get_instance')) {
+            return $this->db;
         }
+        return property_exists($this, 'db') ? $this->db : null;
     }
 
     private function _tableExists($tableName)
     {
-        $q = @$this->db->query("SHOW TABLES LIKE " . $this->db->escape($tableName));
+        $db = $this->_resolveDb();
+        if (!$db) {
+            return false;
+        }
+        $q = @$db->query("SHOW TABLES LIKE " . $db->escape($tableName));
         return ($q && $q->num_rows() > 0);
     }
 
     private function _runCreate($sqlUtf8mb4)
     {
-        if (@$this->db->query($sqlUtf8mb4)) {
+        $db = $this->_resolveDb();
+        if (!$db) {
+            return false;
+        }
+        if (@$db->query($sqlUtf8mb4)) {
             return true;
         }
         $sqlUtf8 = str_replace('DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci', 'DEFAULT CHARSET=utf8', $sqlUtf8mb4);
-        if (@$this->db->query($sqlUtf8)) {
+        if (@$db->query($sqlUtf8)) {
             return true;
         }
-        $err = $this->db->error();
+        $err = $db->error();
         $this->lastSchemaError = isset($err['message']) ? ($err['code'] . ': ' . $err['message']) : 'Unknown CREATE TABLE error';
         log_message('error', 'Md_tracking_perizinan CREATE TABLE failed: ' . $this->lastSchemaError);
         return false;
@@ -41,15 +56,19 @@ class Md_tracking_perizinan extends CI_Model
         if (self::$tablesChecked) {
             return true;
         }
-        if (empty($this->db->conn_id)) {
-            $this->db->initialize();
+        $db = $this->_resolveDb();
+        if (!$db) {
+            return false;
         }
-        if (empty($this->db->conn_id)) {
+        if (empty($db->conn_id)) {
+            $db->initialize();
+        }
+        if (empty($db->conn_id)) {
             return false;
         }
 
-        $origDebug = $this->db->db_debug;
-        $this->db->db_debug = FALSE;
+        $origDebug = $db->db_debug;
+        $db->db_debug = FALSE;
 
         $hadInstansi = $this->_tableExists('tp_instansi');
 
@@ -191,8 +210,10 @@ class Md_tracking_perizinan extends CI_Model
             }
         }
 
-        $this->db->db_debug = $origDebug;
-        self::$tablesChecked = true;
+        $db->db_debug = $origDebug;
+        if (empty($this->lastSchemaError)) {
+            self::$tablesChecked = true;
+        }
         return empty($this->lastSchemaError);
     }
 

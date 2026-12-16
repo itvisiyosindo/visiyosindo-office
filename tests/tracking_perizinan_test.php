@@ -97,4 +97,47 @@ assertEq(strpos($aklMsg, 'AKL X-Ray 123') !== false, true, 'akl msg has doc name
 assertEq(strpos($aklMsg, '3 Bulan Sebelum Habis') !== false, true, 'akl msg has milestone');
 assertEq(strpos($aklMsg, 'Sisa 84 hari') !== false, true, 'akl msg has days left');
 
+// 6. Regression: CI3 CI_Model resolves $this->db via __get() (isset($this->db) === false)
+class FakeDbResult {
+    private $rows;
+    public function __construct($rows = []) { $this->rows = $rows; }
+    public function num_rows() { return count($this->rows); }
+}
+class FakeCiDb {
+    public $conn_id = true;
+    public $db_debug = true;
+    public $created = [];
+    public $inserted = [];
+    private $existing = [];
+    public function initialize() {}
+    public function escape($v) { return "'" . $v . "'"; }
+    public function query($sql) {
+        if (preg_match("/SHOW TABLES LIKE '([^']+)'/", $sql, $m)) {
+            return new FakeDbResult(isset($this->existing[$m[1]]) ? [$m[1]] : []);
+        }
+        if (preg_match('/CREATE TABLE IF NOT EXISTS `([^`]+)`/', $sql, $m)) {
+            $this->created[] = $m[1];
+            $this->existing[$m[1]] = true;
+            return true;
+        }
+        return true;
+    }
+    public function count_all($tbl) { return 0; }
+    public function insert($tbl, $data) { $this->inserted[] = $tbl; return true; }
+    public function insert_id() { return count($this->inserted); }
+    public function error() { return ['code' => 0, 'message' => '']; }
+}
+$fakeDb = new FakeCiDb();
+$fakeCi = new stdClass();
+$fakeCi->db = $fakeDb;
+function get_instance() { global $fakeCi; return $fakeCi; }
+class FakeCiModelProxy extends Md_tracking_perizinan {
+    public function __get($k) { return get_instance()->$k; }
+}
+$model = new FakeCiModelProxy();
+assertEq(isset($model->db), false, 'CI3 model isset($this->db) is false');
+assertEq(in_array('tp_instansi', $fakeDb->created, true), true, 'ensureTables created tp_instansi via __get');
+assertEq(count($fakeDb->created), 8, 'ensureTables created all 8 tables');
+assertEq(in_array('tp_instansi', $fakeDb->inserted, true), true, 'initial master seeded');
+
 echo "ALL TRACKING PERIZINAN TESTS PASSED\n";
