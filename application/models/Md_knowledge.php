@@ -619,10 +619,84 @@ class Md_knowledge extends CI_Model
             ->row();
     }
 
-    public function getSoalByKuis($id_kuis)
+    /**
+     * Cek apakah user berhak mengelola kuis & melihat kunci jawaban / pembahasan.
+     * Hanya Administrator (level 'Administrator' / ID 1) dan HRD sejati (ID 69/744 atau jabatan HR/HRD/Human Resource/Personalia/Kepegawaian).
+     * Tidak memakai login_type == 'Hrd' karena di DB produksi banyak akun non-HR (GM, Finance, Accounting, GA non-HR, Komisaris, OB) berlevel 'Hrd'.
+     */
+    public static function isQuizManagerUser($myId, $loginType, $jabatan = '')
+    {
+        $myId = (int)$myId;
+        if ($myId <= 0) {
+            return false;
+        }
+        // shortcut: ID 69 & 744 (HRD Dian) di-whitelist karena nilai exact jabatan DB produksi tidak dicek dari lokal; hapus whitelist bila jabatan HR sudah seragam
+        if ((string)$loginType === 'Administrator' || in_array($myId, [1, 69, 744], true)) {
+            return true;
+        }
+
+        $jabatan = trim((string)$jabatan);
+        if ($jabatan !== '' && preg_match('/\b(hr|hrd|human resource|personalia|kepegawaian)\b/i', $jabatan)) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
+     * Validasi kelayakan submit jawaban kuis (blokir kuis draft, belum dibuka, sudah tutup, belum memulai sesi, atau sudah selesai).
+     */
+    public static function validateSubmitEligibility($kuis, $existing, $nowTs = null)
+    {
+        if (!$kuis) {
+            return ['ok' => false, 'msg' => 'Data kuis tidak ditemukan.'];
+        }
+        if ($existing && isset($existing->status_pengerjaan) && $existing->status_pengerjaan === 'selesai') {
+            return [
+                'ok'  => false,
+                'msg' => 'Anda sudah menyelesaikan kuis ini sebelumnya dengan skor ' . $existing->skor_akhir . '. Tidak dapat mengulang kuis.'
+            ];
+        }
+        if (!$existing || !isset($existing->status_pengerjaan) || $existing->status_pengerjaan !== 'sedang_mengerjakan') {
+            return ['ok' => false, 'msg' => 'Sesi pengerjaan kuis tidak valid. Silakan mulai ujian melalui halaman kuis.'];
+        }
+        if (isset($kuis->status) && $kuis->status === 'draft') {
+            return ['ok' => false, 'msg' => 'Kuis masih berstatus draft dan belum dapat dikumpulkan.'];
+        }
+
+        $nowTs = $nowTs !== null ? (int)$nowTs : time();
+        if (!empty($kuis->waktu_buka) && $nowTs < strtotime($kuis->waktu_buka)) {
+            return ['ok' => false, 'msg' => 'Kuis belum dibuka.'];
+        }
+
+        // Beri grace period 90 detik khusus peserta yang sudah mulai sebelum waktu_tutup agar auto-submit saat timer habis tidak gagal karena jeda jaringan
+        $graceSec = 90;
+        if (!empty($kuis->waktu_tutup)) {
+            $tutupTs = strtotime($kuis->waktu_tutup);
+            $mulaiTs = !empty($existing->waktu_mulai) ? strtotime($existing->waktu_mulai) : $nowTs;
+            if ($mulaiTs > $tutupTs || $nowTs > ($tutupTs + $graceSec)) {
+                return ['ok' => false, 'msg' => 'Waktu pengerjaan kuis telah berakhir.'];
+            }
+            $inCloseGrace = (isset($kuis->status) && $kuis->status === 'selesai' && $nowTs >= $tutupTs);
+            if (!isset($kuis->status) || ($kuis->status !== 'aktif' && !$inCloseGrace)) {
+                return ['ok' => false, 'msg' => 'Kuis sudah ditutup dan tidak menerima jawaban lagi.'];
+            }
+        } elseif (!isset($kuis->status) || $kuis->status !== 'aktif') {
+            return ['ok' => false, 'msg' => 'Kuis sudah ditutup dan tidak menerima jawaban lagi.'];
+        }
+
+        return ['ok' => true, 'msg' => ''];
+    }
+
+    public function getSoalByKuis($id_kuis, $includeKunci = false)
     {
         $this->auto_migrate();
-        return $this->db->from('pk_soal')
+        $cols = $includeKunci
+            ? 'id_soal, id_kuis, nomor_urut, pertanyaan, pilihan_a, pilihan_b, pilihan_c, pilihan_d, kunci_jawaban, pembahasan, created_at'
+            : 'id_soal, id_kuis, nomor_urut, pertanyaan, pilihan_a, pilihan_b, pilihan_c, pilihan_d';
+
+        return $this->db->select($cols)
+            ->from('pk_soal')
             ->where('id_kuis', (int)$id_kuis)
             ->order_by('nomor_urut', 'ASC')
             ->order_by('id_soal', 'ASC')
@@ -630,10 +704,15 @@ class Md_knowledge extends CI_Model
             ->result();
     }
 
-    public function getPesertaKuis($id_kuis, $id_pengguna = null)
+    public function getPesertaKuis($id_kuis, $id_pengguna = null, $includeJawabanJson = false)
     {
         $this->auto_migrate();
-        $this->db->select('ps.*, p.nama, p.jabatan, d.nama AS nama_divisi')
+        $cols = 'ps.id_peserta, ps.id_kuis, ps.id_pengguna, ps.waktu_mulai, ps.waktu_selesai, ps.durasi_detik, ps.total_soal, ps.total_benar, ps.total_salah, ps.skor_akhir, ps.status_pengerjaan, ps.created_at, p.nama, p.jabatan, d.nama AS nama_divisi';
+        if ($includeJawabanJson) {
+            $cols .= ', ps.jawaban_json';
+        }
+
+        $this->db->select($cols)
             ->from('pk_peserta ps')
             ->join('pengguna p', 'p.pengguna_id = ps.id_pengguna', 'left')
             ->join('divisi d', 'd.id_divisi = p.id_divisi', 'left')
@@ -650,25 +729,17 @@ class Md_knowledge extends CI_Model
     public function submitJawabanKuis($id_kuis, $id_pengguna, $jawaban_user)
     {
         $this->auto_migrate();
-        $soalList = $this->getSoalByKuis($id_kuis);
+        $kuis = $this->getKuisById($id_kuis);
+        $existing = $this->getPesertaKuis($id_kuis, $id_pengguna, false);
+        $eligibility = self::validateSubmitEligibility($kuis, $existing, time());
+        if (!$eligibility['ok']) {
+            return ['status' => 'error', 'msg' => $eligibility['msg']];
+        }
+
+        $soalList = $this->getSoalByKuis($id_kuis, true);
         $totalSoal = count($soalList);
         if ($totalSoal === 0) {
             return ['status' => 'error', 'msg' => 'Kuis ini belum memiliki soal.'];
-        }
-
-        $kuis = $this->getKuisById($id_kuis);
-        if (!$kuis) {
-            return ['status' => 'error', 'msg' => 'Data kuis tidak ditemukan.'];
-        }
-
-        // Cek apakah peserta sudah pernah submit selesai
-        $existing = $this->getPesertaKuis($id_kuis, $id_pengguna);
-        if ($existing && $existing->status_pengerjaan === 'selesai') {
-            return [
-                'status' => 'error',
-                'msg'    => 'Anda sudah menyelesaikan kuis ini sebelumnya dengan skor ' . $existing->skor_akhir . '. Tidak dapat mengulang kuis.',
-                'peserta' => $existing
-            ];
         }
 
         $totalBenar = 0;
@@ -692,7 +763,7 @@ class Md_knowledge extends CI_Model
         $skorAkhir  = round(($totalBenar / $totalSoal) * 100, 2);
 
         $now = date('Y-m-d H:i:s');
-        $waktuMulai = ($existing && !empty($existing->waktu_mulai)) ? $existing->waktu_mulai : $now;
+        $waktuMulai = !empty($existing->waktu_mulai) ? $existing->waktu_mulai : $now;
         $durasiDetik = max(0, strtotime($now) - strtotime($waktuMulai));
 
         $dataPeserta = [
@@ -708,14 +779,19 @@ class Md_knowledge extends CI_Model
             'jawaban_json'      => json_encode($detailAudit, JSON_UNESCAPED_UNICODE)
         ];
 
-        if ($existing) {
-            $this->db->where('id_peserta', $existing->id_peserta)->update('pk_peserta', $dataPeserta);
-            $idPeserta = $existing->id_peserta;
-        } else {
-            $dataPeserta['waktu_mulai'] = $now;
-            $this->db->insert('pk_peserta', $dataPeserta);
-            $idPeserta = $this->db->insert_id();
+        // Atomic transition agar request paralel (race condition) tidak bisa dipakai sebagai oracle tebak jawaban
+        $this->db->where('id_peserta', (int)$existing->id_peserta)
+            ->where('id_pengguna', (int)$id_pengguna)
+            ->where('status_pengerjaan', 'sedang_mengerjakan')
+            ->update('pk_peserta', $dataPeserta);
+
+        if ($this->db->affected_rows() < 1) {
+            return [
+                'status' => 'error',
+                'msg'    => 'Jawaban kuis sudah pernah dikumpulkan sebelumnya. Tidak dapat mengirim ulang.'
+            ];
         }
+        $idPeserta = (int)$existing->id_peserta;
 
         // Sinkronisasi otomatis ke tabel `product_knowledge`
         $this->saveOrUpdateNilai($id_pengguna, $kuis->tahun, $kuis->bulan, $skorAkhir, $kuis->id_kuis);

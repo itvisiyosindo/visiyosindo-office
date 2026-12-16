@@ -31,24 +31,24 @@ class Knowledge extends CI_Controller
     private function _isAdminHrd()
     {
         $myId = (int)sessPenggunaId();
-        if (isAdmin() || isHrd() || $myId === 1) {
+        if ($myId <= 0) {
+            return false;
+        }
+
+        $loginType = (string)$this->session->userdata('login_type');
+        if (Md_knowledge::isQuizManagerUser($myId, $loginType, '')) {
             return true;
         }
 
-        // Cek juga jabatan pengguna di database apakah HR / HRD / Kepegawaian
-        $user = $this->db->select('jabatan, id_divisi')
+        // Cek jabatan di database (tidak memakai isHrd() karena level 'Hrd' juga dipakai GM/Finance/Accounting/GA/Komisaris/OB)
+        $user = $this->db->select('jabatan')
             ->from('pengguna')
             ->where('pengguna_id', $myId)
+            ->limit(1)
             ->get()
             ->row();
 
-        if ($user && !empty($user->jabatan)) {
-            if (preg_match('/\b(hr|hrd|human resource|kepegawaian)\b/i', $user->jabatan)) {
-                return true;
-            }
-        }
-
-        return false;
+        return Md_knowledge::isQuizManagerUser($myId, $loginType, $user ? $user->jabatan : '');
     }
 
     public function show($param = "", $param2 = "", $param3 = "")
@@ -124,8 +124,8 @@ class Knowledge extends CI_Controller
             $page_data['page_title']    = 'Kelola Soal: ' . $kuis->judul_kuis;
             $page_data['page_desc']     = 'Bank Soal Pilihan Ganda & Rekap Peserta';
             $page_data['kuis']          = $kuis;
-            $page_data['soal_list']     = $this->md_knowledge->getSoalByKuis($id_kuis);
-            $page_data['peserta_list']  = $this->md_knowledge->getPesertaKuis($id_kuis);
+            $page_data['soal_list']     = $this->md_knowledge->getSoalByKuis($id_kuis, true);
+            $page_data['peserta_list']  = $this->md_knowledge->getPesertaKuis($id_kuis, null, false);
             $this->load->view('index', $page_data);
 
         } else if ($param == 'kerjakan') {
@@ -150,14 +150,14 @@ class Knowledge extends CI_Controller
                 return;
             }
 
-            $soalList = $this->md_knowledge->getSoalByKuis($id_kuis);
+            $soalList = $this->md_knowledge->getSoalByKuis($id_kuis, false);
             if (empty($soalList)) {
                 show_error('Kuis ini belum memiliki soal ujian. Harap hubungi HRD.', 400);
                 return;
             }
 
             // Cek apakah sudah pernah menyelesaikan
-            $existing = $this->md_knowledge->getPesertaKuis($id_kuis, $myId);
+            $existing = $this->md_knowledge->getPesertaKuis($id_kuis, $myId, false);
             if ($existing && $existing->status_pengerjaan === 'selesai') {
                 redirect(base_url('knowledge/show/hasil/' . $id_kuis));
                 return;
@@ -179,7 +179,7 @@ class Knowledge extends CI_Controller
             $page_data['page_desc']  = 'Tes Product Knowledge Online';
             $page_data['kuis']       = $kuis;
             $page_data['soal_list']  = $soalList;
-            $page_data['peserta']    = $this->md_knowledge->getPesertaKuis($id_kuis, $myId);
+            $page_data['peserta']    = $this->md_knowledge->getPesertaKuis($id_kuis, $myId, false);
             $this->load->view('index', $page_data);
 
         } else if ($param == 'hasil') {
@@ -189,7 +189,7 @@ class Knowledge extends CI_Controller
                 $targetUserId = (int)$param3;
             }
             $kuis = $this->md_knowledge->getKuisById($id_kuis);
-            $peserta = $this->md_knowledge->getPesertaKuis($id_kuis, $targetUserId);
+            $peserta = $this->md_knowledge->getPesertaKuis($id_kuis, $targetUserId, $isAdminHrd);
             if (!$kuis || !$peserta) {
                 show_error('Data hasil kuis tidak ditemukan.', 404);
                 return;
@@ -207,13 +207,18 @@ class Knowledge extends CI_Controller
             $page_data['peserta']       = $peserta;
             $page_data['is_admin_hrd']  = $isAdminHrd;
             $page_data['is_admin_view'] = ($isAdminHrd && $targetUserId !== $myId);
-            $page_data['soal_list']     = $isAdminHrd ? $this->md_knowledge->getSoalByKuis($id_kuis) : [];
+            $page_data['soal_list']     = $isAdminHrd ? $this->md_knowledge->getSoalByKuis($id_kuis, true) : [];
             $this->load->view('index', $page_data);
 
         } else if ($param == 'detail') {
+            $targetPenggunaId = (int)decrypt($param2);
+            if (!$isAdminHrd && $targetPenggunaId !== $myId) {
+                show_error('Akses ditolak: Anda hanya dapat melihat detail nilai milik Anda sendiri.', 403);
+                return;
+            }
             $page_data['switch']        = $this->id_navbar();
             $page_data['list_nama']     = $this->md_laporan->getBywhereActive();
-            $page_data['pengguna']      = $this->md_pengguna->getById(decrypt($param2));
+            $page_data['pengguna']      = $this->md_pengguna->getById($targetPenggunaId);
             $page_data['page_name']     = 'knowledge/v_knowledge_detail';
             $page_data['page_title']    = 'Test Product Knowledge';
             $page_data['page_desc']     = 'Management Data Kepegawaian';
@@ -443,6 +448,7 @@ class Knowledge extends CI_Controller
 
     public function download_template()
     {
+        grantAccessFor('all');
         if (!$this->_isAdminHrd()) {
             show_error('Akses ditolak: Hanya HRD / Manajemen yang dapat mengunduh template.', 403);
             return;
@@ -553,6 +559,7 @@ class Knowledge extends CI_Controller
 
     public function import_excel()
     {
+        grantAccessFor('all');
         if (!$this->_isAdminHrd()) {
             show_error('Akses ditolak: Hanya HRD / Manajemen yang dapat mengimpor data nilai.', 403);
             return;

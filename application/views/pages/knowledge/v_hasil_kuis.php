@@ -3,7 +3,7 @@
     <div class="right-wrapper text-left">
         <ol class="breadcrumbs">
             <li><a href="<?= base_url('knowledge/show/knowledge') ?>">Product Knowledge</a></li>
-            <li><span>Hasil & Review Ujian</span></li>
+            <li><span><?= !empty($is_admin_hrd) ? 'Hasil & Review Ujian' : 'Hasil Ujian' ?></span></li>
         </ol>
     </div>
 </header>
@@ -40,7 +40,7 @@ if ($skor >= 85) {
     $gradeIcon = 'fa-exclamation-triangle';
 }
 
-$jawabanAudit = !empty($peserta->jawaban_json) ? json_decode($peserta->jawaban_json, true) : [];
+$jawabanAudit = (!empty($is_admin_hrd) && !empty($peserta->jawaban_json)) ? json_decode($peserta->jawaban_json, true) : [];
 ?>
 
 <style>
