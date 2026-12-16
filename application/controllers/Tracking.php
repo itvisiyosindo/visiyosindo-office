@@ -3160,7 +3160,7 @@ class Tracking extends CI_Controller
      * Kirim Notifikasi WhatsApp Manual per Tahap Tracking Import
      * Tahap 2 (hanya jika Ada Lartas) -> IZIN K3 ISO CDAKB VYM
      * Tahap 3, 6, 10, 13 -> MEDIKAL IMPORT / PO
-     * Tahap 7 -> Gudang PT. VYM & MEDIKAL IMPORT / PO
+     * Tahap 5, 7 -> Gudang PT. VYM & MEDIKAL IMPORT / PO
      * Tahap 9 -> IZIN K3 ISO CDAKB VYM
      * Tahap 11 -> Gudang PT. VYM
      */
@@ -3241,6 +3241,15 @@ class Tracking extends CI_Controller
             $lines[] = "• Status Permintaan PI : " . (($stepData['status_permintaan_pi'] ?? '') ?: '-');
             if (!empty($stepDocs['doc_bukti_kirim_po'])) $lines[] = "• Bukti Kirim PO : " . $stepDocs['doc_bukti_kirim_po'];
             if (!empty($stepDocs['doc_proforma_invoice'])) $lines[] = "• Proforma Invoice (PI) : " . $stepDocs['doc_proforma_invoice'];
+        } elseif ($stage === 5) {
+            $lines[] = "• Gudang Tujuan : " . ($row->nama_gudang_tujuan ?: 'Gudang Pusat');
+            $lines[] = "• Forwarder : " . ($row->nama_forwarder ?: '-');
+            $lines[] = "";
+            $lines[] = "*Detail Produksi & Pengiriman Produk:*";
+            $lines[] = "• Status Produksi : " . (($stepData['status_produksi'] ?? '') ?: '-');
+            $lines[] = "• Tgl Rencana / Pengiriman : " . $fmtDate($stepData['tgl_rencana_kirim'] ?? '');
+            $lines[] = "• Status Pengiriman : " . (($stepData['status_pengiriman'] ?? '') ?: '-');
+            if (!empty($stepDocs['doc_perbandingan_forwarder'])) $lines[] = "• Perbandingan Forwarder : " . $stepDocs['doc_perbandingan_forwarder'];
         } elseif ($stage === 6) {
             $lines[] = "";
             $lines[] = "*Detail Dokumen CIPL:*";

@@ -1533,6 +1533,7 @@ class Md_tracking extends CI_Model
                 'short' => 'Produksi & Forwarder',
                 'role'  => 'Staff Import & Forwarder',
                 'desc'  => 'Monitoring proses produksi di supplier, pemilihan/perbandingan forwarder, dan jadwal pengiriman.',
+                'wa_groups' => ['Gudang PT. VYM', 'MEDIKAL IMPORT / PO'],
                 'fields' => [
                     'status_produksi' => [
                         'label' => 'Update Status Produksi',
