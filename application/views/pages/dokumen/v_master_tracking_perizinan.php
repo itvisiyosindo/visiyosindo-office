@@ -25,9 +25,6 @@ foreach ($jenis_list as $j) {
     </a>
     <?php if ($can_manage): ?>
         <div class="d-flex flex-wrap" style="gap:6px;">
-            <a href="<?= base_url('tracking_perizinan/nama_dokumen') ?>" class="btn btn-outline-dark btn-sm">
-                <i class="fas fa-file-signature mr-1"></i> Master Nama Dokumen
-            </a>
             <button type="button" class="btn btn-outline-primary btn-sm" id="btnTambahInstansi">
                 <i class="fas fa-landmark mr-1"></i> + Instansi
             </button>
@@ -266,7 +263,7 @@ foreach ($jenis_list as $j) {
                             <option value="<?= htmlspecialchars($nd->nama_dokumen, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($nd->nama_dokumen, ENT_QUOTES, 'UTF-8') ?></option>
                         <?php endforeach; ?>
                     </select>
-                    <small class="form-text text-muted">Pilih dari dropdown Master Nama Dokumen atau ketik manual jika belum tersedia.</small>
+                    <small class="form-text text-muted">Pilih dari dropdown Master Dokumen atau ketik manual jika belum tersedia.</small>
                 </div>
                 <div class="form-group">
                     <label>Keterangan Default (Opsional)</label>

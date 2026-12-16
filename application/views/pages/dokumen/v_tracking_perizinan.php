@@ -70,9 +70,6 @@ $statusBadge = [
         <?php endforeach; ?>
     </div>
     <div class="d-flex flex-wrap align-items-center" style="gap:6px;">
-        <a href="<?= base_url('tracking_perizinan/nama_dokumen') ?>" class="btn btn-outline-dark btn-sm">
-            <i class="fas fa-file-signature mr-1"></i> Nama Dokumen
-        </a>
         <a href="<?= base_url('tracking_perizinan/master') ?>" class="btn btn-outline-secondary btn-sm">
             <i class="fas fa-database mr-1"></i> Master Dokumen
         </a>

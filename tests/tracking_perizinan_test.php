@@ -147,8 +147,7 @@ assertEq($merged[2]->nama_dokumen, 'Data Administrasi', 'merged sorted #3');
 
 assertEq(isset($model->db), false, 'CI3 model isset($this->db) is false');
 assertEq(in_array('tp_instansi', $fakeDb->created, true), true, 'ensureTables created tp_instansi via __get');
-assertEq(in_array('tp_nama_dokumen', $fakeDb->created, true), true, 'ensureTables created tp_nama_dokumen');
-assertEq(count($fakeDb->created), 9, 'ensureTables created all 9 tables');
+assertEq(count($fakeDb->created), 8, 'ensureTables created all 8 tables');
 assertEq(in_array('tp_instansi', $fakeDb->inserted, true), true, 'initial master seeded');
 
 echo "ALL TRACKING PERIZINAN TESTS PASSED\n";

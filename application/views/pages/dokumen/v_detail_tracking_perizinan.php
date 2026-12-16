@@ -395,7 +395,7 @@ $kontrolBadge = [
                 <div class="form-group">
                     <div class="d-flex justify-content-between align-items-center mb-1">
                         <label class="font-weight-bold mb-0">Nama Dokumen Tambahan <span class="text-danger">*</span></label>
-                        <a href="<?= base_url('tracking_perizinan/nama_dokumen') ?>" target="_blank" class="small"><i class="fas fa-cog"></i> Kelola Master Nama Dokumen</a>
+                        <a href="<?= base_url('tracking_perizinan/master') ?>" target="_blank" class="small"><i class="fas fa-database"></i> Kelola Master Dokumen</a>
                     </div>
                     <select name="nama_dokumen" id="selNamaDokTambahan" class="form-control" style="width:100%;" required>
                         <option value=""></option>
@@ -403,7 +403,7 @@ $kontrolBadge = [
                             <option value="<?= htmlspecialchars($ms->nama_dokumen, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($ms->nama_dokumen, ENT_QUOTES, 'UTF-8') ?></option>
                         <?php endforeach; ?>
                     </select>
-                    <small class="form-text text-muted">Pilih dari dropdown Master Nama Dokumen, atau ketik langsung nama dokumen baru lalu tekan Enter.</small>
+                    <small class="form-text text-muted">Pilih dari dropdown Master Dokumen, atau ketik langsung nama dokumen baru lalu tekan Enter.</small>
                 </div>
                 <div class="form-row">
                     <div class="form-group col-md-7">
