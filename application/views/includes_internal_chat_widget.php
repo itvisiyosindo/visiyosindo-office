@@ -1833,6 +1833,104 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
 #icw-panel .icw-msg-row.mine .icw-forwarded-label,
 #icw-panel .icw-msg-row.mine .icw-reply-quote-text { color: var(--icw-mine-muted); }
 #icw-panel .icw-msg-row.mine .icw-msg-link { color: var(--icw-mine-link) !important; }
+
+/* Gaya Bubble Chat Lucu (Personal) */
+#icw-panel[data-bubble-style="pill"] .icw-msg-row.other .icw-bubble,
+#icw-panel[data-bubble-style="pill"] #icw-th-pv-other {
+    border-radius: 22px 22px 22px 6px;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.10);
+}
+#icw-panel[data-bubble-style="pill"] .icw-msg-row.mine .icw-bubble,
+#icw-panel[data-bubble-style="pill"] #icw-th-pv-mine {
+    border-radius: 22px 22px 6px 22px;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.10);
+}
+#icw-panel[data-bubble-style="comic"] .icw-msg-row.other .icw-bubble,
+#icw-panel[data-bubble-style="comic"] #icw-th-pv-other {
+    border-radius: 16px 16px 16px 4px;
+    border: 2px solid #0f172a !important;
+    box-shadow: 3px 3px 0 #0f172a;
+}
+#icw-panel[data-bubble-style="comic"] .icw-msg-row.mine .icw-bubble,
+#icw-panel[data-bubble-style="comic"] #icw-th-pv-mine {
+    border-radius: 16px 16px 4px 16px;
+    border: 2px solid #0f172a !important;
+    box-shadow: -3px 3px 0 #0f172a;
+}
+#icw-panel[data-bubble-style="cat"] .icw-bubble,
+#icw-panel[data-bubble-style="cat"] .icw-theme-pv-bub {
+    position: relative;
+    border-radius: 18px;
+    margin-top: 7px;
+}
+#icw-panel[data-bubble-style="cat"] .icw-bubble::before,
+#icw-panel[data-bubble-style="cat"] .icw-bubble::after,
+#icw-panel[data-bubble-style="cat"] .icw-theme-pv-bub::before,
+#icw-panel[data-bubble-style="cat"] .icw-theme-pv-bub::after {
+    content: '';
+    position: absolute;
+    top: -8px;
+    width: 0;
+    height: 0;
+    border-left: 7px solid transparent;
+    border-right: 7px solid transparent;
+    border-bottom: 10px solid var(--icw-other-bg);
+    pointer-events: none;
+}
+#icw-panel[data-bubble-style="cat"] .icw-bubble::before,
+#icw-panel[data-bubble-style="cat"] .icw-theme-pv-bub::before { left: 10px; transform: rotate(-12deg); }
+#icw-panel[data-bubble-style="cat"] .icw-bubble::after,
+#icw-panel[data-bubble-style="cat"] .icw-theme-pv-bub::after { right: 10px; transform: rotate(12deg); }
+#icw-panel[data-bubble-style="cat"] .icw-msg-row.mine .icw-bubble::before,
+#icw-panel[data-bubble-style="cat"] .icw-msg-row.mine .icw-bubble::after,
+#icw-panel[data-bubble-style="cat"] #icw-th-pv-mine::before,
+#icw-panel[data-bubble-style="cat"] #icw-th-pv-mine::after {
+    border-bottom-color: var(--icw-mine-bg);
+}
+#icw-panel[data-bubble-style="bear"] .icw-bubble,
+#icw-panel[data-bubble-style="bear"] .icw-theme-pv-bub {
+    position: relative;
+    border-radius: 20px;
+    margin-top: 6px;
+}
+#icw-panel[data-bubble-style="bear"] .icw-bubble::before,
+#icw-panel[data-bubble-style="bear"] .icw-bubble::after,
+#icw-panel[data-bubble-style="bear"] .icw-theme-pv-bub::before,
+#icw-panel[data-bubble-style="bear"] .icw-theme-pv-bub::after {
+    content: '';
+    position: absolute;
+    top: -6px;
+    width: 13px;
+    height: 13px;
+    border-radius: 50%;
+    background: var(--icw-other-bg);
+    border: 1px solid rgba(15, 23, 42, 0.14);
+    border-bottom-color: transparent;
+    pointer-events: none;
+}
+#icw-panel[data-bubble-style="bear"] .icw-bubble::before,
+#icw-panel[data-bubble-style="bear"] .icw-theme-pv-bub::before { left: 10px; }
+#icw-panel[data-bubble-style="bear"] .icw-bubble::after,
+#icw-panel[data-bubble-style="bear"] .icw-theme-pv-bub::after { right: 10px; }
+#icw-panel[data-bubble-style="bear"] .icw-msg-row.mine .icw-bubble::before,
+#icw-panel[data-bubble-style="bear"] .icw-msg-row.mine .icw-bubble::after,
+#icw-panel[data-bubble-style="bear"] #icw-th-pv-mine::before,
+#icw-panel[data-bubble-style="bear"] #icw-th-pv-mine::after {
+    background: var(--icw-mine-bg);
+}
+#icw-panel[data-bubble-style="stitch"] .icw-msg-row.other .icw-bubble,
+#icw-panel[data-bubble-style="stitch"] #icw-th-pv-other {
+    border-radius: 4px 18px 18px 18px;
+    border: 2px dashed var(--icw-other-muted) !important;
+    box-shadow: 0 3px 8px rgba(15, 23, 42, 0.08);
+}
+#icw-panel[data-bubble-style="stitch"] .icw-msg-row.mine .icw-bubble,
+#icw-panel[data-bubble-style="stitch"] #icw-th-pv-mine {
+    border-radius: 18px 4px 18px 18px;
+    border: 2px dashed var(--icw-mine-muted) !important;
+    box-shadow: 0 3px 8px rgba(15, 23, 42, 0.08);
+}
+.icw-theme-preset.active { border-color: #2563eb; background: #dbeafe; color: #1d4ed8; }
 .icw-theme-presets {
     display: flex;
     flex-wrap: wrap;
@@ -2426,6 +2524,8 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                     </div>
                     <div style="font-size:11px;font-weight:700;color:#64748b;margin-bottom:6px;">PRESET NYAMAN DI MATA</div>
                     <div class="icw-theme-presets" id="icw-th-presets"></div>
+                    <div style="font-size:11px;font-weight:700;color:#64748b;margin-bottom:6px;">GAYA BUBBLE CHAT</div>
+                    <div class="icw-theme-presets" id="icw-th-bubbles"></div>
                     <div style="font-size:11px;font-weight:700;color:#64748b;margin-bottom:6px;">PILIH WARNA BEBAS</div>
                     <div class="icw-theme-grid">
                         <label class="icw-theme-pick">
@@ -4568,7 +4668,16 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         $('#icw-btn-font-inc').prop('disabled', fs >= 22);
     }
 
-    var DEFAULT_THEME = { bg: '#eef2f7', mine: '#dbeafe', other: '#ffffff', sidebar: '#f8fafc', header: '#ffffff', composer: '#ffffff' };
+    var DEFAULT_THEME = { bg: '#eef2f7', mine: '#dbeafe', other: '#ffffff', sidebar: '#f8fafc', header: '#ffffff', composer: '#ffffff', bubbleStyle: 'default' };
+    var BUBBLE_STYLES = [
+        { id: 'default', label: '💬 Standar' },
+        { id: 'pill',    label: '☁️ Gemoy' },
+        { id: 'cat',     label: '🐱 Kucing' },
+        { id: 'bear',    label: '🐻 Beruang' },
+        { id: 'comic',   label: '💥 Komik' },
+        { id: 'stitch',  label: '✨ Stiker' }
+    ];
+    var VALID_BUBBLE_STYLES = BUBBLE_STYLES.map(function(b) { return b.id; });
     var THEME_PRESETS = [
         { name: 'Default',        bg: '#eef2f7', mine: '#dbeafe', other: '#ffffff', sidebar: '#f8fafc', header: '#ffffff', composer: '#ffffff' },
         { name: 'Hangat / Sepia', bg: '#f5efe6', mine: '#fde68a', other: '#fffdf9', sidebar: '#f3ead8', header: '#faf4e8', composer: '#faf4e8' },
@@ -4587,13 +4696,16 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
     }
     function normalizeTheme(src) {
         src = src || {};
+        var bs = String(src.bubbleStyle || '');
+        if (VALID_BUBBLE_STYLES.indexOf(bs) === -1) bs = DEFAULT_THEME.bubbleStyle;
         return {
             bg: isValidHex(src.bg) ? src.bg : DEFAULT_THEME.bg,
             mine: isValidHex(src.mine) ? src.mine : DEFAULT_THEME.mine,
             other: isValidHex(src.other) ? src.other : DEFAULT_THEME.other,
             sidebar: isValidHex(src.sidebar) ? src.sidebar : DEFAULT_THEME.sidebar,
             header: isValidHex(src.header) ? src.header : DEFAULT_THEME.header,
-            composer: isValidHex(src.composer) ? src.composer : DEFAULT_THEME.composer
+            composer: isValidHex(src.composer) ? src.composer : DEFAULT_THEME.composer,
+            bubbleStyle: bs
         };
     }
     function loadSavedTheme() {
@@ -4646,6 +4758,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
             s.setProperty('--icw-comp-muted', darkComp ? '#94a3b8' : '#64748b');
             s.setProperty('--icw-comp-border', darkComp ? 'rgba(255,255,255,0.16)' : '#cbd5e1');
             s.setProperty('--icw-comp-input', darkComp ? 'rgba(255,255,255,0.08)' : '#f8fafc');
+            panelEl.setAttribute('data-bubble-style', t.bubbleStyle);
         }
         $('#icw-th-bg').val(t.bg);
         $('#icw-th-mine').val(t.mine);
@@ -4653,6 +4766,8 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         $('#icw-th-sidebar').val(t.sidebar);
         $('#icw-th-header').val(t.header);
         $('#icw-th-composer').val(t.composer);
+        $('#icw-th-bubbles .icw-theme-preset').removeClass('active');
+        $('#icw-th-bubbles .icw-theme-preset[data-bstyle="' + t.bubbleStyle + '"]').addClass('active');
         $('#icw-th-pv-side').css({ background: t.sidebar, color: darkSide ? '#f1f5f9' : '#1e293b' });
         $('#icw-th-pv-side-act').css('background', darkSide ? 'rgba(59,130,246,0.28)' : 'rgba(37,99,235,0.14)');
         $('#icw-th-pv-hdr').css({ background: t.header, color: darkHdr ? '#f8fafc' : '#0f172a' });
@@ -4666,6 +4781,9 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
             '<span class="icw-theme-dots"><i style="background:' + p.sidebar + '"></i><i style="background:' + p.bg + '"></i><i style="background:' + p.mine + '"></i></span>' +
             esc(p.name) +
         '</button>';
+    }).join(''));
+    $('#icw-th-bubbles').html(BUBBLE_STYLES.map(function(b) {
+        return '<button type="button" class="icw-theme-preset" data-bstyle="' + b.id + '">' + esc(b.label) + '</button>';
     }).join(''));
 
     // Event Bindings
@@ -4681,7 +4799,11 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
     });
     $('#icw-th-presets').on('click', '.icw-theme-preset', function() {
         var p = THEME_PRESETS[parseInt($(this).data('pidx'), 10)];
-        if (p) applyTheme(p);
+        if (p) applyTheme($.extend({}, p, { bubbleStyle: (state.theme && state.theme.bubbleStyle) || 'default' }));
+    });
+    $('#icw-th-bubbles').on('click', '.icw-theme-preset', function() {
+        var bs = $(this).data('bstyle');
+        if (bs) applyTheme($.extend({}, state.theme || DEFAULT_THEME, { bubbleStyle: bs }));
     });
     $('#icw-th-bg, #icw-th-mine, #icw-th-other, #icw-th-sidebar, #icw-th-header, #icw-th-composer').on('input change', function() {
         applyTheme({
@@ -4690,7 +4812,8 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
             other: $('#icw-th-other').val(),
             sidebar: $('#icw-th-sidebar').val(),
             header: $('#icw-th-header').val(),
-            composer: $('#icw-th-composer').val()
+            composer: $('#icw-th-composer').val(),
+            bubbleStyle: (state.theme && state.theme.bubbleStyle) || 'default'
         });
     });
     $('#icw-th-reset').on('click', function() { applyTheme(DEFAULT_THEME); });
