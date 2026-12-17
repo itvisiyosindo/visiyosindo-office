@@ -501,6 +501,11 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
     border-color: #bfdbfe;
     color: #0f172a;
 }
+.icw-msg-row.icw-bot-msg .icw-bubble {
+    background: #f8faff;
+    border-color: #bfdbfe;
+    border-left: 3px solid #2563eb;
+}
 .icw-msg-row.icw-highlight .icw-bubble {
     box-shadow: 0 0 0 3px #f59e0b;
     background: #fef9c3;
@@ -2460,6 +2465,8 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         safe = safe.replace(/(^|\s)(@(?!(?:semua|all)(?=$|[\s.,!?:;)]))[A-Za-z0-9._-]+(?:\s+[A-Za-z0-9._-]+)?)/gi, function(full, sp, tag) {
             return sp + '<span class="icw-mention-chip">' + tag + '</span>';
         });
+        // Format teks tebal ala WhatsApp (*judul*) agar notifikasi sistem yang dicerminkan tampil rapi
+        safe = safe.replace(/\*([^*\n]{1,160})\*/g, '<strong>$1</strong>');
         linkPlaceholders.forEach(function(anchor, idx) {
             safe = safe.replace('@@ICWLINK' + idx + '@@', anchor);
         });
@@ -2941,8 +2948,13 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
               '<button type="button" class="icw-act-btn icw-do-delete" data-msg-id="' + m.id + '" title="Hapus (maks. 1 jam)"><i class="fas fa-trash"></i></button>'
             : '';
 
-        return '<div class="icw-msg-row ' + (isMine ? 'mine' : 'other') + '" id="icw-msg-' + m.id + '" data-msg-id="' + m.id + '">' +
-            (!isMine ? '<div class="icw-msg-sender">' + esc(m.sender_name || 'User') + '</div>' : '') +
+        var isBot = parseInt(m.sender_id || 0, 10) === 0;
+        var senderLabelHtml = isBot
+            ? '<div class="icw-msg-sender" style="color:#1d4ed8;"><i class="fas fa-robot" style="margin-right:4px;"></i>' + esc(m.sender_name || 'Sistem Office') + ' <span class="icw-tag" style="background:#dbeafe;color:#1d4ed8;margin-left:3px;">Notif Otomatis</span></div>'
+            : (!isMine ? '<div class="icw-msg-sender">' + esc(m.sender_name || 'User') + '</div>' : '');
+
+        return '<div class="icw-msg-row ' + (isMine ? 'mine' : 'other') + (isBot ? ' icw-bot-msg' : '') + '" id="icw-msg-' + m.id + '" data-msg-id="' + m.id + '">' +
+            senderLabelHtml +
             '<div class="icw-bubble-wrap">' +
                 '<div class="icw-bubble">' +
                     fwdHtml +

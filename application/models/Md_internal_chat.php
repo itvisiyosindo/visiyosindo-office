@@ -799,7 +799,7 @@ class Md_internal_chat extends CI_Model
                     msg.room_id,
                     r.title AS room_title,
                     r.room_type,
-                    p.nama AS sender_name,
+                    COALESCE(p.nama, CASE WHEN msg.sender_id = 0 THEN 'Sistem Office' ELSE NULL END) AS sender_name,
                     msg.message,
                     msg.gdrive_title,
                     msg.image_path,
@@ -1347,7 +1347,7 @@ class Md_internal_chat extends CI_Model
                     m.id,
                     m.room_id,
                     m.sender_id,
-                    p.nama AS sender_name,
+                    COALESCE(p.nama, CASE WHEN m.sender_id = 0 THEN 'Sistem Office' ELSE NULL END) AS sender_name,
                     p.jabatan AS sender_jabatan,
                     m.message,
                     m.gdrive_url,
@@ -1726,7 +1726,7 @@ class Md_internal_chat extends CI_Model
     public function getRoomPinnedMessages($roomId)
     {
         $rows = $this->db
-            ->select('m.id, m.message, m.gdrive_title, m.card_json, m.poll_json, m.image_path, m.pinned_at, m.created_at, p.nama AS sender_name, ppin.nama AS pinned_by_name')
+            ->select("m.id, m.message, m.gdrive_title, m.card_json, m.poll_json, m.image_path, m.pinned_at, m.created_at, COALESCE(p.nama, CASE WHEN m.sender_id = 0 THEN 'Sistem Office' ELSE NULL END) AS sender_name, ppin.nama AS pinned_by_name", FALSE)
             ->from('internal_chat_messages m')
             ->join('pengguna p', 'p.pengguna_id = m.sender_id', 'left')
             ->join('pengguna ppin', 'ppin.pengguna_id = m.pinned_by', 'left')
@@ -1881,9 +1881,9 @@ class Md_internal_chat extends CI_Model
         if (!is_array($rawMentions)) {
             $rawMentions = array_filter(explode(',', (string) $rawMentions));
         }
-        $senderLinked = $this->getLinkedUserIds($senderId);
+        $senderLinked = $senderId > 0 ? $this->getLinkedUserIds($senderId) : [];
         $validMentions = [];
-        $isMentionAll = !empty($payload['mention_all']) || $this->hasMentionAll($text);
+        $isMentionAll = ($senderId > 0) && (!empty($payload['mention_all']) || $this->hasMentionAll($text));
         if ($isMentionAll) {
             foreach ($this->getRoomMembers($roomId) as $rmem) {
                 $cid = (int) ($rmem->pengguna_id ?? 0);
@@ -1895,17 +1895,19 @@ class Md_internal_chat extends CI_Model
                 $validMentions[$cid] = $cid;
             }
         }
-        foreach ($rawMentions as $mid) {
-            $mid = (int) $mid;
-            if ($mid <= 0) {
-                continue;
-            }
-            $canonical = $this->getCanonicalUserId($mid);
-            if (in_array($canonical, $senderLinked, true)) {
-                continue;
-            }
-            if ($this->isMember($roomId, $canonical)) {
-                $validMentions[$canonical] = $canonical;
+        if ($senderId > 0) {
+            foreach ($rawMentions as $mid) {
+                $mid = (int) $mid;
+                if ($mid <= 0) {
+                    continue;
+                }
+                $canonical = $this->getCanonicalUserId($mid);
+                if (in_array($canonical, $senderLinked, true)) {
+                    continue;
+                }
+                if ($this->isMember($roomId, $canonical)) {
+                    $validMentions[$canonical] = $canonical;
+                }
             }
         }
         $mentionList = array_values($validMentions);
@@ -1954,10 +1956,12 @@ class Md_internal_chat extends CI_Model
             'updated_at'           => $now,
         ]);
 
-        $this->markAsRead($roomId, $senderId, $msgId);
+        if ($senderId > 0) {
+            $this->markAsRead($roomId, $senderId, $msgId);
+        }
 
         $waJob = null;
-        if (!empty($mentionList)) {
+        if ($senderId > 0 && !empty($mentionList)) {
             if ($deferWa) {
                 $waJob = [
                     'room_id'        => $roomId,
@@ -2832,7 +2836,7 @@ class Md_internal_chat extends CI_Model
                     m.room_id,
                     r.title AS room_title,
                     r.room_type,
-                    p.nama AS sender_name,
+                    COALESCE(p.nama, CASE WHEN m.sender_id = 0 THEN 'Sistem Office' ELSE NULL END) AS sender_name,
                     m.message,
                     m.gdrive_title,
                     m.card_json,
@@ -3110,5 +3114,276 @@ class Md_internal_chat extends CI_Model
 
         $this->db->db_debug = $origDebug;
         return $items;
+    }
+
+    /**
+     * Pure helper: normalisasi target grup WA (nama atau JID @g.us) ke wa_group_key & nama kanonik.
+     * Mengembalikan null untuk target kosong, nomor pribadi, grup testing, atau JID @g.us yang tidak dikenal.
+     */
+    public function normalizeWaGroupTarget($rawTarget)
+    {
+        $raw = trim((string) $rawTarget);
+        if ($raw === '') {
+            return null;
+        }
+        $decoded = trim(urldecode($raw));
+        if ($decoded === '') {
+            return null;
+        }
+        // Nomor HP pribadi (bukan grup)
+        if (preg_match('/^\+?[0-9\s\-]{8,20}$/', $decoded)) {
+            return null;
+        }
+
+        $lower = strtolower(preg_replace('/\s+/', ' ', $decoded));
+        // Abaikan grup percobaan / test
+        $ignored = [
+            'notifikasi tes',
+            '120363429248456823@g.us',
+            'api wa group test',
+            'test api wa group',
+        ];
+        if (in_array($lower, $ignored, true) || strpos($lower, 'notifikasi tes') !== false) {
+            return null;
+        }
+
+        // Pemetaan JID @g.us ke grup standar VYM
+        $jidMap = [
+            '6281261457547-1569293240@g.us' => ['key' => 'wa_marketing_vym', 'name' => 'MARKETING PT. VYM'],
+            '6281261457547-1578895457@g.us' => ['key' => 'wa_teknisi_vym',   'name' => 'TEKNISI MEDIKAL PT. VYM'],
+            '6281261457547-1572316215@g.us' => ['key' => 'wa_gudang_vym',    'name' => 'Gudang PT. VYM'],
+            '6282292491248-1534836596@g.us' => ['key' => 'wa_visilab',       'name' => 'VISILAB'],
+        ];
+        if (isset($jidMap[$lower])) {
+            return [
+                'key'  => $jidMap[$lower]['key'],
+                'name' => $jidMap[$lower]['name'],
+                'raw'  => $decoded,
+            ];
+        }
+        // JID @g.us asing yang tidak terpetakan jangan dibuat room mentah
+        if (strpos($lower, '@g.us') !== false) {
+            return null;
+        }
+
+        // Normalisasi tanda baca untuk mencocokkan alias nama grup standar
+        $norm = trim(preg_replace('/[^a-z0-9]+/', ' ', $lower));
+        $aliasMap = [
+            'visi yosindo medical'        => ['key' => 'wa_visi_yosindo_medical', 'name' => 'Visi Yosindo Medical'],
+            'visi yosindo medikal'        => ['key' => 'wa_visi_yosindo_medical', 'name' => 'Visi Yosindo Medical'],
+            'pt visi yosindo medikal'     => ['key' => 'wa_visi_yosindo_medical', 'name' => 'Visi Yosindo Medical'],
+            'marketing pt vym'            => ['key' => 'wa_marketing_vym',        'name' => 'MARKETING PT. VYM'],
+            'marketing vym'               => ['key' => 'wa_marketing_vym',        'name' => 'MARKETING PT. VYM'],
+            'team marketing'              => ['key' => 'wa_marketing_vym',        'name' => 'MARKETING PT. VYM'],
+            'marketing'                   => ['key' => 'wa_marketing_vym',        'name' => 'MARKETING PT. VYM'],
+            'teknisi medikal pt vym'      => ['key' => 'wa_teknisi_vym',          'name' => 'TEKNISI MEDIKAL PT. VYM'],
+            'teknisi medikal vym'         => ['key' => 'wa_teknisi_vym',          'name' => 'TEKNISI MEDIKAL PT. VYM'],
+            'teknisi medikal'             => ['key' => 'wa_teknisi_vym',          'name' => 'TEKNISI MEDIKAL PT. VYM'],
+            'visilab'                     => ['key' => 'wa_visilab',              'name' => 'VISILAB'],
+            'team visilab'                => ['key' => 'wa_visilab',              'name' => 'VISILAB'],
+            'gudang pt vym'               => ['key' => 'wa_gudang_vym',           'name' => 'Gudang PT. VYM'],
+            'gudang vym'                  => ['key' => 'wa_gudang_vym',           'name' => 'Gudang PT. VYM'],
+            'gudang'                      => ['key' => 'wa_gudang_vym',           'name' => 'Gudang PT. VYM'],
+            'kepegawaian vym'             => ['key' => 'wa_kepegawaian_vym',      'name' => 'Kepegawaian VYM'],
+            'kepegawaian'                 => ['key' => 'wa_kepegawaian_vym',      'name' => 'Kepegawaian VYM'],
+            'izin k3 iso cdakb vym'       => ['key' => 'wa_izin_k3_iso_cdakb',    'name' => 'IZIN K3 ISO CDAKB VYM'],
+            'izin k3 iso cdakb'           => ['key' => 'wa_izin_k3_iso_cdakb',    'name' => 'IZIN K3 ISO CDAKB VYM'],
+            'finance accounting pt vym'   => ['key' => 'wa_finance_accounting',   'name' => 'Finance & Accounting PT. VYM'],
+            'finance accounting vym'      => ['key' => 'wa_finance_accounting',   'name' => 'Finance & Accounting PT. VYM'],
+            'cro customer relation vym'   => ['key' => 'wa_cro_vym',              'name' => 'CRO / Customer Relation VYM'],
+            'cro vym'                     => ['key' => 'wa_cro_vym',              'name' => 'CRO / Customer Relation VYM'],
+        ];
+        if (isset($aliasMap[$norm])) {
+            return [
+                'key'  => $aliasMap[$norm]['key'],
+                'name' => $aliasMap[$norm]['name'],
+                'raw'  => $decoded,
+            ];
+        }
+
+        // Grup WA bernama lain (misal "Medikal Import", grup IT, dsb.)
+        return [
+            'key'  => null,
+            'name' => $decoded,
+            'raw'  => $decoded,
+        ];
+    }
+
+    /**
+     * Pure helper: bersihkan & decode teks notifikasi WA agar rapi dibaca di Internal Chat.
+     */
+    public function formatWaTextForChat($rawPesan)
+    {
+        $raw = (string) $rawPesan;
+        if (trim($raw) === '') {
+            return '';
+        }
+        // Gunakan rawurldecode jika sudah memakai %20 atau tidak memakai '+' sebagai spasi (menjaga +62 tetap utuh)
+        if (strpos($raw, '%20') !== false || (strpos($raw, '%0A') !== false && strpos($raw, '+') === false)) {
+            $text = rawurldecode($raw);
+        } elseif (preg_match('/%[0-9A-Fa-f]{2}/', $raw)) {
+            // Lindungi pola nomor telepon +62 / +0-9 sebelum urldecode
+            $protected = preg_replace('/\+(?=[0-9])/', '__PLUS__', $raw);
+            $text = str_replace('__PLUS__', '+', urldecode($protected));
+        } else {
+            $text = $raw;
+        }
+
+        $text = str_replace(["\r\n", "\r"], "\n", $text);
+        // Hapus footer standar WA agar bubble chat internal tidak terlalu panjang
+        $text = preg_replace('/\n?_Sistem Office PT\.?\s*Visi Yosindo Medikal_\s*$/i', '', $text);
+        $text = preg_replace("/\n{3,}/", "\n\n", trim($text));
+        return $text;
+    }
+
+    /**
+     * Cari (atau auto-buat jika grup WA valid belum punya room) room Internal Chat untuk target grup WA.
+     */
+    public function resolveWaGroupRoom($rawTarget)
+    {
+        $info = $this->normalizeWaGroupTarget($rawTarget);
+        if (!$info) {
+            return null;
+        }
+
+        $origDebug = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+
+        // 1. Prioritas pertama: cocokkan judul room persis (case-insensitive) agar rename room manual langsung cocok
+        $room = @$this->db
+            ->from('internal_chat_rooms')
+            ->where('deleted_at IS NULL', null, FALSE)
+            ->where('LOWER(TRIM(title)) =', strtolower($info['raw']))
+            ->limit(1)
+            ->get()
+            ->row();
+        if ($room) {
+            $this->db->db_debug = $origDebug;
+            return $room;
+        }
+
+        // 2. Cocokkan berdasarkan wa_group_key standar (seed dulu jika belum pernah dibuat)
+        if (!empty($info['key'])) {
+            $room = @$this->db->get_where('internal_chat_rooms', ['wa_group_key' => $info['key']])->row();
+            if (!$room) {
+                $this->syncDefaultDivisionRooms(true);
+                $room = @$this->db->get_where('internal_chat_rooms', ['wa_group_key' => $info['key']])->row();
+            }
+            if ($room) {
+                $this->db->db_debug = $origDebug;
+                return empty($room->deleted_at) ? $room : null;
+            }
+        }
+
+        // 3. Cocokkan judul ter-normalisasi pada grup divisi yang ada
+        $targetNorm = trim(preg_replace('/[^a-z0-9]+/', ' ', strtolower($info['name'])));
+        $divRooms = @$this->db
+            ->select('id, title, room_type, wa_group_key')
+            ->from('internal_chat_rooms')
+            ->where('room_type', 'division')
+            ->where('deleted_at IS NULL', null, FALSE)
+            ->get()
+            ->result();
+        foreach ((array) $divRooms as $dr) {
+            $rn = trim(preg_replace('/[^a-z0-9]+/', ' ', strtolower((string) $dr->title)));
+            if ($rn !== '' && $rn === $targetNorm) {
+                $this->db->db_debug = $origDebug;
+                return $dr;
+            }
+        }
+
+        // 4. Grup WA bernama khusus (misal "Medikal Import") belum ada room-nya: buat otomatis sekali
+        $autoKey = 'wa_auto_' . substr(md5($targetNorm ?: strtolower($info['name'])), 0, 16);
+        $existingAuto = @$this->db->get_where('internal_chat_rooms', ['wa_group_key' => $autoKey])->row();
+        if ($existingAuto) {
+            $this->db->db_debug = $origDebug;
+            return empty($existingAuto->deleted_at) ? $existingAuto : null;
+        }
+
+        $now = date('Y-m-d H:i:s');
+        @$this->db->insert('internal_chat_rooms', [
+            'room_type'            => 'division',
+            'title'                => $this->_cut($info['name'], 200),
+            'description'          => 'Grup sinkronisasi notifikasi WA: ' . $info['name'],
+            'divisi_id'            => null,
+            'wa_group_key'         => $autoKey,
+            'status'               => 'ongoing',
+            'is_default'           => 1,
+            'created_by'           => 0,
+            'last_message_at'      => $now,
+            'last_message_preview' => 'Grup notifikasi WA siap digunakan',
+            'created_at'           => $now,
+            'updated_at'           => $now,
+        ]);
+        $newRoomId = (int) $this->db->insert_id();
+        if ($newRoomId > 0) {
+            // Tambahkan Admin, Pimpinan, dan karyawan yang cocok kata kunci nama grup (mis. import/gudang/it)
+            $extraWhere = "0=1";
+            if (strpos($targetNorm, 'import') !== false || strpos($targetNorm, 'purchasing') !== false) {
+                $extraWhere = "(LOWER(COALESCE(p.jabatan,'')) LIKE '%import%' OR LOWER(COALESCE(p.jabatan,'')) LIKE '%purchasing%' OR LOWER(COALESCE(p.jabatan,'')) LIKE '%gudang%' OR LOWER(COALESCE(p.jabatan,'')) LIKE '%warehouse%' OR LOWER(COALESCE(p.jabatan,'')) LIKE '%logistik%' OR LOWER(COALESCE(p.jabatan,'')) LIKE '%pjt%' OR p.pengguna_id IN (7, 15, 23, 33, 61, 107, 749, 769))";
+            } elseif (preg_match('/\bit\b/', $targetNorm)) {
+                $extraWhere = "(LOWER(COALESCE(p.jabatan,'')) LIKE '%it %' OR LOWER(COALESCE(p.jabatan,'')) LIKE '% it%' OR LOWER(COALESCE(p.jabatan,'')) = 'it' OR LOWER(COALESCE(d.nama,'')) LIKE '%it%')";
+            }
+            @$this->db->query(
+                "INSERT IGNORE INTO `internal_chat_members` (`room_id`, `pengguna_id`, `role`, `joined_at`)
+                 SELECT ?, p.`pengguna_id`,
+                        CASE WHEN (p.`level` = 'Administrator' OR p.`hirarki` = '1' OR p.`pengguna_id` IN (1, 54)) THEN 'owner' ELSE 'member' END,
+                        ?
+                 FROM `pengguna` p
+                 LEFT JOIN `divisi` d ON d.`id_divisi` = p.`id_divisi`
+                 WHERE (p.`is_active` = 1 OR p.`is_active` IS NULL)
+                   AND (p.`status` = 1 OR p.`status` IS NULL)
+                   AND ({$extraWhere} OR p.`level` = 'Administrator' OR p.`hirarki` = '1' OR p.`pengguna_id` IN (1, 54))",
+                [$newRoomId, $now]
+            );
+            // Sinkronkan akun tertaut
+            @$this->db->query(
+                "INSERT IGNORE INTO `internal_chat_members` (`room_id`, `pengguna_id`, `role`, `joined_at`)
+                 SELECT m.room_id, l.pribadi_pengguna_id, m.role, ?
+                 FROM `internal_chat_members` m
+                 INNER JOIN `internal_chat_account_links` l ON l.jabatan_pengguna_id = m.pengguna_id
+                 WHERE m.room_id = ?",
+                [$now, $newRoomId]
+            );
+            @$this->db->query(
+                "INSERT IGNORE INTO `internal_chat_members` (`room_id`, `pengguna_id`, `role`, `joined_at`)
+                 SELECT m.room_id, l.jabatan_pengguna_id, m.role, ?
+                 FROM `internal_chat_members` m
+                 INNER JOIN `internal_chat_account_links` l ON l.pribadi_pengguna_id = m.pengguna_id
+                 WHERE m.room_id = ?",
+                [$now, $newRoomId]
+            );
+            $room = $this->getRoomById($newRoomId);
+            $this->db->db_debug = $origDebug;
+            return $room;
+        }
+
+        $this->db->db_debug = $origDebug;
+        return null;
+    }
+
+    /**
+     * Cerminkan notifikasi grup WhatsApp ke room Internal Chat Office yang sesuai.
+     * Menggunakan sender_id = 0 ("Sistem Office") sehingga tidak memicu ulang notifikasi WA.
+     */
+    public function mirrorWaGroupNotification($rawTarget, $rawPesan)
+    {
+        $cleanText = $this->formatWaTextForChat($rawPesan);
+        if ($cleanText === '') {
+            return false;
+        }
+        $room = $this->resolveWaGroupRoom($rawTarget);
+        if (!$room || empty($room->id)) {
+            return false;
+        }
+
+        $origDebug = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+        $res = $this->sendMessage((int) $room->id, 0, 'Sistem Office', [
+            'message' => $cleanText,
+        ], false);
+        $this->db->db_debug = $origDebug;
+
+        return empty($res['error']);
     }
 }

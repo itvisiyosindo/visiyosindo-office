@@ -5865,6 +5865,42 @@ function sendWaWhacenter($dataSend)
 }
 
 /**
+ * Cerminkan notifikasi grup WhatsApp ke grup Internal Chat Office yang sesuai.
+ * Dijalankan sekali saat sendWaGroup dipanggil (bukan saat queue worker mengirim ulang).
+ */
+if (!function_exists('mirrorWaGroupToInternalChat')) {
+	function mirrorWaGroupToInternalChat($dataSend)
+	{
+		if (!is_array($dataSend) || !function_exists('get_instance')) {
+			return false;
+		}
+		if (!empty($dataSend['_from_queue_worker']) || !empty($dataSend['skip_internal_chat']) || !empty($dataSend['raw_chat'])) {
+			return false;
+		}
+		$target = trim((string)($dataSend['penerima'] ?? ''));
+		$pesan  = (string)($dataSend['pesan'] ?? '');
+		if ($target === '' || trim($pesan) === '') {
+			return false;
+		}
+		try {
+			$CI =& get_instance();
+			if (!$CI || !isset($CI->db)) {
+				return false;
+			}
+			if (!isset($CI->md_internal_chat)) {
+				$CI->load->model('md_internal_chat');
+			}
+			if (isset($CI->md_internal_chat) && method_exists($CI->md_internal_chat, 'mirrorWaGroupNotification')) {
+				return (bool) $CI->md_internal_chat->mirrorWaGroupNotification($target, $pesan);
+			}
+		} catch (Throwable $e) {
+			log_message('error', '[MIRROR_WA_GROUP_CHAT] ' . $e->getMessage());
+		}
+		return false;
+	}
+}
+
+/**
  * Fungsi Utama Kirim WA Group (Fonnte API -> Fallback ke Whacenter)
  */
 function sendWaGroup($dataSend)
@@ -5913,6 +5949,9 @@ function sendWaGroup($dataSend)
 			return true;
 		}
 		@file_put_contents($lockFile, (string)time());
+
+		// Cerminkan notifikasi grup WA ke grup Internal Chat Office segera (1x saja, tidak diulang oleh queue worker)
+		mirrorWaGroupToInternalChat($dataSend);
 	}
 
 	// Sistem Antrian Sequential 1-per-1 untuk Group (mencegah pesan terkirim serentak)

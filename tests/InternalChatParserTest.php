@@ -123,4 +123,23 @@ assert($m->isMentionWaCooldownElapsed(0, $baseTs, 90) === true, 'Never sent befo
 assert($m->isMentionWaCooldownElapsed($baseTs - 30, $baseTs, 90) === false, 'Within 90s cooldown must skip');
 assert($m->isMentionWaCooldownElapsed($baseTs - 90, $baseTs, 90) === true, 'At 90s cooldown must allow');
 
-echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 24h Photo + Mentions/DeepLink/@semua + WA Cooldown + SmartCard + Poll/Checklist + Reactions)\n";
+// 10. WA Group Target Normalization & Message Formatting (Mirror WA Group -> Internal Chat)
+$g1 = $m->normalizeWaGroupTarget('6281261457547-1569293240@g.us');
+assert(is_array($g1) && $g1['key'] === 'wa_marketing_vym' && $g1['name'] === 'MARKETING PT. VYM', 'Marketing JID must map');
+$g2 = $m->normalizeWaGroupTarget(urlencode('TEKNISI MEDIKAL PT. VYM'));
+assert(is_array($g2) && $g2['key'] === 'wa_teknisi_vym', 'URL-encoded Teknisi group must map');
+$g3 = $m->normalizeWaGroupTarget('IZIN K3 ISO CDAKB VYM');
+assert(is_array($g3) && $g3['key'] === 'wa_izin_k3_iso_cdakb', 'Izin K3 ISO CDAKB must map');
+$g4 = $m->normalizeWaGroupTarget('Medikal Import');
+assert(is_array($g4) && $g4['key'] === null && $g4['name'] === 'Medikal Import', 'Custom named group should pass through');
+assert($m->normalizeWaGroupTarget('Notifikasi tes') === null, 'Test group must be ignored');
+assert($m->normalizeWaGroupTarget('120363429248456823@g.us') === null, 'Test JID must be ignored');
+assert($m->normalizeWaGroupTarget('081234567890') === null, 'Personal phone number must be ignored');
+assert($m->normalizeWaGroupTarget('999999999999@g.us') === null, 'Unknown raw JID must be ignored');
+
+$fmt1 = $m->formatWaTextForChat('*Notifikasi+Tiket*%0A%0AHubungi+%2B628123456%0A_Sistem Office PT Visi Yosindo Medikal_');
+assert($fmt1 === "*Notifikasi Tiket*\n\nHubungi +628123456", 'URL-encoded WA text with +62 & footer must clean properly: ' . $fmt1);
+$fmt2 = $m->formatWaTextForChat(rawurlencode("*Tracking Import*\nCP: +62812345\n_Sistem Office PT Visi Yosindo Medikal_"));
+assert($fmt2 === "*Tracking Import*\nCP: +62812345", 'rawurlencode WA text with +62 must preserve +62: ' . $fmt2);
+
+echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 24h Photo + Mentions/DeepLink/@semua + WA Cooldown + WA Group Mirror + SmartCard + Poll/Checklist + Reactions)\n";
