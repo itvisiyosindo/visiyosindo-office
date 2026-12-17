@@ -69,11 +69,25 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
     position: relative;
 }
 #icw-panel.open { display: flex; }
+#icw-root.icw-fullscreen {
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 1060;
+}
 #icw-panel.icw-max {
-    width: 94vw;
-    height: 88vh;
-    max-width: 1360px;
-    max-height: 92vh;
+    width: 100vw;
+    height: 100vh;
+    height: 100dvh;
+    max-width: 100vw;
+    max-height: 100dvh;
+    border-radius: 0;
+    border: none;
+    box-shadow: none;
+}
+#icw-panel.icw-max .icw-sidebar {
+    width: 310px;
 }
 #icw-panel ::-webkit-scrollbar { width: 5px; height: 5px; }
 #icw-panel ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 999px; }
@@ -4989,6 +5003,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
 
     function openPanel() {
         state.isOpen = true;
+        document.body.classList.add('icw-chat-open');
         $('#icw-root').addClass('icw-panel-open');
         $('#icw-launcher').hide();
         $('#icw-panel').addClass('open');
@@ -4998,8 +5013,10 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
 
     function closePanel() {
         state.isOpen = false;
-        $('#icw-root').removeClass('icw-panel-open');
+        document.body.classList.remove('icw-chat-open');
+        $('#icw-root').removeClass('icw-panel-open icw-fullscreen');
         $('#icw-panel').removeClass('open icw-max');
+        $('#icw-btn-max').html('<i class="fas fa-expand-alt"></i>').attr('title', 'Full Layar');
         $('#icw-launcher').show();
         stopOpenPolling();
     }
@@ -5170,7 +5187,17 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
     $('#icw-launcher').on('click', openPanel);
     $('#icw-btn-min').on('click', closePanel);
     $('#icw-btn-max').on('click', function() {
-        $('#icw-panel').toggleClass('icw-max');
+        var isFull = !$('#icw-panel').hasClass('icw-max');
+        $('#icw-panel').toggleClass('icw-max', isFull);
+        $('#icw-root').toggleClass('icw-fullscreen', isFull);
+        $(this)
+            .html(isFull ? '<i class="fas fa-compress-alt"></i>' : '<i class="fas fa-expand-alt"></i>')
+            .attr('title', isFull ? 'Keluar Full Layar (Esc)' : 'Full Layar');
+    });
+    $(document).on('keydown', function(e) {
+        if (e.key === 'Escape' && $('#icw-panel').hasClass('icw-max') && !$('#icw-panel .icw-overlay.open').length) {
+            $('#icw-btn-max').trigger('click');
+        }
     });
     $('#icw-btn-back-list').on('click', function() {
         $('#icw-panel').removeClass('icw-mobile-chat');

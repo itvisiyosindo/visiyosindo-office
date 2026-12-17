@@ -178,7 +178,7 @@
     #vymToastContainer {
         position: fixed !important;
         right: 20px !important;
-        bottom: 20px !important;
+        bottom: 76px !important;
         z-index: 2147483647 !important;
         width: 355px;
         max-width: calc(100vw - 24px);
@@ -186,6 +186,12 @@
         flex-direction: column-reverse;
         gap: 10px;
         pointer-events: none;
+    }
+    body.icw-chat-open #vymToastContainer {
+        top: 62px !important;
+        bottom: auto !important;
+        right: 16px !important;
+        flex-direction: column !important;
     }
     .vym-toast-card {
         pointer-events: auto;
@@ -756,9 +762,10 @@
                 setTimeout(pollNotifications, 400);
             });
 
-            // Batasi maksimal 4 kartu tampil bersamaan di kanan bawah
+            // Batasi maksimal 4 kartu (atau 2 saat Internal Chat terbuka agar tidak menutupi chat)
+            var maxCards = document.body.classList.contains('icw-chat-open') ? 2 : 4;
             var allCards = toastBox.querySelectorAll('.vym-toast-card');
-            if (allCards.length > 4) {
+            if (allCards.length > maxCards) {
                 var oldest = allCards[0];
                 if (oldest && oldest.parentNode) oldest.parentNode.removeChild(oldest);
             }
@@ -791,13 +798,21 @@
 
         function presentVisibleToasts(newItems, allItems, isSuperAdmin) {
             if (!newItems || newItems.length === 0) return;
-            var toDisplay = newItems.slice(0, 3).reverse();
-            playNotifChime();
-            toDisplay.forEach(function(it, idx) {
-                setTimeout(function() {
-                    showDesktopToast(it, isSuperAdmin);
-                }, idx * 200);
-            });
+            var chatOpen = document.body.classList.contains('icw-chat-open');
+            var filtered = chatOpen
+                ? newItems.filter(function(it) {
+                    return String(it.keterangan || '').indexOf('Notifikasi Mention Internal Chat') === -1;
+                })
+                : newItems;
+            var toDisplay = filtered.slice(0, chatOpen ? 2 : 3).reverse();
+            if (toDisplay.length > 0) {
+                playNotifChime();
+                toDisplay.forEach(function(it, idx) {
+                    setTimeout(function() {
+                        showDesktopToast(it, isSuperAdmin);
+                    }, idx * 200);
+                });
+            }
             var shownIds = getShownIds(currentUid);
             allItems.forEach(function(it) { shownIds.push(it.id); });
             saveShownIds(currentUid, shownIds);
