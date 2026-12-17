@@ -837,7 +837,8 @@ class Md_po_system extends CI_Model
     }
 
     /**
-     * Filter PO berdasarkan 5 grup kanonik (Tamrin, Nurdiansyah, Kantor Pusat, After Sales, Visilab).
+     * Filter PO berdasarkan daftar kanonik:
+     * Tamrin, Nurdiansyah, Kantor Pusat per orang (Bob, Yolanda, CRO [+ Agata], Buldani), After Sales, dan Visilab.
      */
     private function applyCanonicalSalesFilter($salesGroupId, $alias = '')
     {
@@ -847,13 +848,23 @@ class Md_po_system extends CI_Model
             $this->db->where($col . 'is_visilab', 1);
             $this->db->or_where($col . 'id_sales', 754);
             $this->db->group_end();
-        } elseif ($salesGroupId === 54) {
+        } elseif ($salesGroupId === 725) {
             $this->db->where($col . 'is_visilab', 0);
-            $this->db->where_in($col . 'id_sales', [33, 54, 72, 77, 725]);
-        } elseif ($salesGroupId === 747) {
+            $this->db->group_start();
+            $this->db->where_in($col . 'id_sales', [725, 72]);
+            $this->db->or_group_start();
+                $this->db->where($col . 'id_sales', 747);
+                $this->db->not_like($col . 'nama_sales', 'After Sales');
+            $this->db->group_end();
+            $this->db->group_end();
+        } elseif ($salesGroupId === 755) {
             $this->db->where($col . 'is_visilab', 0);
-            $this->db->where_in($col . 'id_sales', [747, 755, 737]);
-        } elseif ($salesGroupId === 105 || $salesGroupId === 745) {
+            $this->db->group_start();
+            $this->db->where_in($col . 'id_sales', [755, 737]);
+            $this->db->or_like($col . 'nama_sales', 'After Sales');
+            $this->db->or_like($col . 'nama_sales', 'Teknisi');
+            $this->db->group_end();
+        } elseif (in_array($salesGroupId, [105, 745, 54, 33, 77], true)) {
             $this->db->where($col . 'is_visilab', 0);
             $this->db->where($col . 'id_sales', $salesGroupId);
         } else {

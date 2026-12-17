@@ -1101,19 +1101,19 @@ select.form-control-custom option {
                             <small class="help-hint">Format PDF, JPG, PNG (Maks 10MB)</small>
                         </div>
 
-                        <!-- Diajukan Oleh (Tamrin / Nurdiansyah / Kantor Pusat / After Sales / Visilab) -->
+                        <!-- Diajukan Oleh (Tamrin / Nurdiansyah / Kantor Pusat per orang / After Sales / Visilab) -->
                         <?php
                             $raw_sales_id        = (int)($is_edit ? ($po_edit->id_sales ?? sessPenggunaId()) : sessPenggunaId());
                             $raw_sales_nama      = trim((string)($is_edit ? ($po_edit->nama_sales ?? '') : ''));
                             $raw_is_visilab      = $is_edit ? (int)($po_edit->is_visilab ?? 0) : 0;
                             if ($raw_is_visilab === 1 || $raw_sales_id === 754 || stripos($raw_sales_nama, 'visilab') !== false) {
                                 $selected_sales_id = 754;
-                            } elseif ($raw_sales_id === 105 || $raw_sales_id === 745) {
+                            } elseif (in_array($raw_sales_id, [755, 737], true) || stripos($raw_sales_nama, 'after sales') !== false || stripos($raw_sales_nama, 'teknisi') !== false) {
+                                $selected_sales_id = 755;
+                            } elseif (in_array($raw_sales_id, [105, 745, 54, 33, 77], true)) {
                                 $selected_sales_id = $raw_sales_id;
-                            } elseif (in_array($raw_sales_id, [747, 755, 737], true) || stripos($raw_sales_nama, 'after sales') !== false || stripos($raw_sales_nama, 'teknisi') !== false) {
-                                $selected_sales_id = 747;
                             } else {
-                                $selected_sales_id = 54;
+                                $selected_sales_id = 725;
                             }
                             $selected_sales_nama = $raw_sales_nama;
                         ?>

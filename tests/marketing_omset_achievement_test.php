@@ -80,16 +80,17 @@ assertSameVal(true, Md_omset_marketing::isMarketingPersonnel(747, 13, 'Digital M
 assertSameVal(true, Md_omset_marketing::isMarketingPersonnel(725, 13, 'Customer Relationship Officer', 1, $sampleMap), 'Mapped marketing personnel included');
 assertSameVal(false, Md_omset_marketing::isMarketingPersonnel(745, 3, 'Medical Representative', 0, $sampleMap), 'Inactive marketing user excluded');
 
-// 5. Canonical 5-group PO/Omset normalization
-assertSameVal(5, count(Md_omset_marketing::getCanonicalMarketingGroups()), 'Exactly 5 canonical marketing groups');
+// 5. Canonical PO/Omset normalization (Kantor Pusat per person, Agata -> CRO)
+assertSameVal(8, count(Md_omset_marketing::getCanonicalMarketingGroups()), 'Exactly 8 canonical marketing entries');
 assertSameVal('Muhammad Tamrin', $model->normalizeMarketingGroup(105, 'Muhammad Tamrin', 0)['nama'], 'Tamrin non-Visilab -> Tamrin');
 assertSameVal('Nurdiansyah', $model->normalizeMarketingGroup(745, 'Nurdiansyah', 0)['nama'], 'Nurdiansyah non-Visilab -> Nurdiansyah');
-assertSameVal('Kantor Pusat', $model->normalizeMarketingGroup(33, 'Yolanda Pratiwi', 0)['nama'], 'Yolanda non-Visilab -> Kantor Pusat');
-assertSameVal('Kantor Pusat', $model->normalizeMarketingGroup(54, 'Bob Ariyos', 0)['nama'], 'Bob Ariyos non-Visilab -> Kantor Pusat');
-assertSameVal('Kantor Pusat', $model->normalizeMarketingGroup(725, 'Syarifah Annisa', 0)['nama'], 'CRO -> Kantor Pusat');
-assertSameVal('Kantor Pusat', $model->normalizeMarketingGroup(77, 'Buldani', 0)['nama'], 'Buldani -> Kantor Pusat');
+assertSameVal('Yolanda Pratiwi', $model->normalizeMarketingGroup(33, 'Yolanda Pratiwi', 0)['nama'], 'Yolanda non-Visilab -> Yolanda Pratiwi');
+assertSameVal('Bob Ariyos', $model->normalizeMarketingGroup(54, 'Bob Ariyos', 0)['nama'], 'Bob Ariyos non-Visilab -> Bob Ariyos');
+assertSameVal('Buldani', $model->normalizeMarketingGroup(77, 'Buldani', 0)['nama'], 'Buldani -> Buldani');
+assertSameVal('CRO (Syarifah Annisa)', $model->normalizeMarketingGroup(725, 'Syarifah Annisa', 0)['nama'], 'Syarifah Annisa -> CRO');
+assertSameVal('CRO (Syarifah Annisa)', $model->normalizeMarketingGroup(747, 'Agata Febia Rosandi', 0)['nama'], 'Agata -> CRO');
 assertSameVal('After Sales', $model->normalizeMarketingGroup(755, 'Arifa Zakyya', 0)['nama'], 'Arifa -> After Sales');
-assertSameVal('After Sales', $model->normalizeMarketingGroup(747, 'Agata Febia Rosandi', 0)['nama'], 'After Sales divisi -> After Sales');
+assertSameVal('After Sales', $model->normalizeMarketingGroup(747, 'After Sales (After Sales Service)', 0)['nama'], 'Historical After Sales PO -> After Sales');
 assertSameVal('After Sales', $model->normalizeMarketingGroup(737, 'Teknisi (Divisi Teknisi)', 0)['nama'], 'Divisi Teknisi PO -> After Sales');
 assertSameVal('Visilab', $model->normalizeMarketingGroup(754, 'Sukma Sakinah', 0)['nama'], 'Sukma -> Visilab');
 assertSameVal('Visilab', $model->normalizeMarketingGroup(105, 'Muhammad Tamrin', 1)['nama'], 'Visilab Tamrin -> Visilab');

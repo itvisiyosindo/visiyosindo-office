@@ -29,17 +29,20 @@ class Md_omset_marketing extends CI_Model
 
     public const GROUP_ID_TAMRIN       = 105;
     public const GROUP_ID_NURDIANSYAH  = 745;
-    public const GROUP_ID_KANTOR_PUSAT = 54;
-    public const GROUP_ID_AFTER_SALES  = 747;
+    public const GROUP_ID_BOB          = 54;
+    public const GROUP_ID_YOLANDA      = 33;
+    public const GROUP_ID_CRO          = 725;
+    public const GROUP_ID_BULDANI      = 77;
+    public const GROUP_ID_AFTER_SALES  = 755;
     public const GROUP_ID_VISILAB      = 754;
 
-    public const KANTOR_PUSAT_MEMBER_IDS = [33, 54, 72, 77, 725];
-    public const AFTER_SALES_MEMBER_IDS  = [747, 755, 737];
+    public const CRO_MEMBER_IDS         = [725, 72, 747];
+    public const AFTER_SALES_MEMBER_IDS = [755, 737];
 
     /**
-     * 5 grup kanonik PO / Omset / Achievement Marketing:
-     * Tamrin, Nurdiansyah, Kantor Pusat (Yolanda, Bob Ariyos, CRO, Buldani),
-     * After Sales (Arifa & Divisi After Sales), Visilab (Sukma, Visilab Tamrin/Nurdiansyah/Office).
+     * Grup kanonik PO / Omset / Achievement Marketing:
+     * Tamrin, Nurdiansyah, Kantor Pusat per orang (Bob Ariyos, Yolanda Pratiwi, CRO [+ Agata], Buldani),
+     * After Sales (Arifa & Divisi After Sales), dan Visilab (Sukma, Visilab Tamrin/Nurdiansyah/Office).
      */
     public static function getCanonicalMarketingGroups()
     {
@@ -60,11 +63,35 @@ class Md_omset_marketing extends CI_Model
                 'type_marketing' => 'Personal Marketing',
                 'kantor_unit'    => 'Kantor Pusat',
             ],
-            self::GROUP_ID_KANTOR_PUSAT => [
-                'id'             => self::GROUP_ID_KANTOR_PUSAT,
-                'pengguna_id'    => self::GROUP_ID_KANTOR_PUSAT,
-                'nama'           => 'Kantor Pusat',
-                'jabatan'        => 'Yolanda, Bob Ariyos, CRO, Buldani',
+            self::GROUP_ID_BOB => [
+                'id'             => self::GROUP_ID_BOB,
+                'pengguna_id'    => self::GROUP_ID_BOB,
+                'nama'           => 'Bob Ariyos',
+                'jabatan'        => 'Director (Kantor Pusat)',
+                'type_marketing' => 'Kantor / CRO',
+                'kantor_unit'    => 'Kantor Pusat',
+            ],
+            self::GROUP_ID_YOLANDA => [
+                'id'             => self::GROUP_ID_YOLANDA,
+                'pengguna_id'    => self::GROUP_ID_YOLANDA,
+                'nama'           => 'Yolanda Pratiwi',
+                'jabatan'        => 'General Manager (Kantor Pusat)',
+                'type_marketing' => 'Kantor / CRO',
+                'kantor_unit'    => 'Kantor Pusat',
+            ],
+            self::GROUP_ID_CRO => [
+                'id'             => self::GROUP_ID_CRO,
+                'pengguna_id'    => self::GROUP_ID_CRO,
+                'nama'           => 'CRO (Syarifah Annisa)',
+                'jabatan'        => 'Customer Relationship Officer & Agata',
+                'type_marketing' => 'Kantor / CRO',
+                'kantor_unit'    => 'Kantor Pusat',
+            ],
+            self::GROUP_ID_BULDANI => [
+                'id'             => self::GROUP_ID_BULDANI,
+                'pengguna_id'    => self::GROUP_ID_BULDANI,
+                'nama'           => 'Buldani',
+                'jabatan'        => 'Head of Riau Regional (Kantor Pusat)',
                 'type_marketing' => 'Kantor / CRO',
                 'kantor_unit'    => 'Kantor Pusat',
             ],
@@ -128,7 +155,8 @@ class Md_omset_marketing extends CI_Model
             $defaults = [
                 ['pengguna_id' => 105, 'type_marketing' => 'Personal Marketing', 'kantor_unit' => 'Kantor Pusat', 'catatan' => 'Sales Manager'],
                 ['pengguna_id' => 745, 'type_marketing' => 'Personal Marketing', 'kantor_unit' => 'Kantor Pusat', 'catatan' => 'Medical Representative'],
-                ['pengguna_id' => 747, 'type_marketing' => 'Digital Marketing',  'kantor_unit' => 'Kantor Pusat', 'catatan' => 'Digital Marketing / After Sales'],
+                ['pengguna_id' => 747, 'type_marketing' => 'Kantor / CRO',       'kantor_unit' => 'Kantor Pusat', 'catatan' => 'Digital Marketing / CRO'],
+                ['pengguna_id' => 755, 'type_marketing' => 'After Sales',        'kantor_unit' => 'Kantor Pusat', 'catatan' => 'After Sales / Head of Technician'],
                 ['pengguna_id' => 54,  'type_marketing' => 'Leader',             'kantor_unit' => 'Kantor Pusat', 'catatan' => 'Director'],
                 ['pengguna_id' => 33,  'type_marketing' => 'Leader',             'kantor_unit' => 'Kantor Pusat', 'catatan' => 'General Manager'],
                 ['pengguna_id' => 77,  'type_marketing' => 'Leader',             'kantor_unit' => 'Cabang / Regional', 'catatan' => 'Head of Riau Regional'],
@@ -388,7 +416,8 @@ class Md_omset_marketing extends CI_Model
     }
 
     /**
-     * Map any sales/marketing user + Visilab flag into one of the 5 canonical PO/Omset groups.
+     * Map any sales/marketing user + Visilab flag into its canonical PO/Omset entry.
+     * Kantor Pusat is split per person (Bob, Yolanda, CRO [+ Agata], Buldani).
      */
     public function normalizeMarketingGroup($penggunaId, $nama = '', $isVisilab = 0)
     {
@@ -399,25 +428,18 @@ class Md_omset_marketing extends CI_Model
         if ((int) $isVisilab === 1 || $id === self::GROUP_ID_VISILAB || strpos($nmLow, 'visilab') !== false) {
             return $groups[self::GROUP_ID_VISILAB] + ['is_canonical' => true];
         }
-        if ($id === self::GROUP_ID_TAMRIN) {
-            return $groups[self::GROUP_ID_TAMRIN] + ['is_canonical' => true];
-        }
-        if ($id === self::GROUP_ID_NURDIANSYAH) {
-            return $groups[self::GROUP_ID_NURDIANSYAH] + ['is_canonical' => true];
-        }
-        if (
-            in_array($id, self::KANTOR_PUSAT_MEMBER_IDS, true)
-            || strpos($nmLow, 'kantor pusat') !== false
-            || strpos($nmLow, 'cro') !== false
-        ) {
-            return $groups[self::GROUP_ID_KANTOR_PUSAT] + ['is_canonical' => true];
-        }
         if (
             in_array($id, self::AFTER_SALES_MEMBER_IDS, true)
             || strpos($nmLow, 'after sales') !== false
             || strpos($nmLow, 'teknisi') !== false
         ) {
             return $groups[self::GROUP_ID_AFTER_SALES] + ['is_canonical' => true];
+        }
+        if (in_array($id, [self::GROUP_ID_TAMRIN, self::GROUP_ID_NURDIANSYAH, self::GROUP_ID_BOB, self::GROUP_ID_YOLANDA, self::GROUP_ID_BULDANI], true)) {
+            return $groups[$id] + ['is_canonical' => true];
+        }
+        if (in_array($id, self::CRO_MEMBER_IDS, true) || strpos($nmLow, 'cro') !== false) {
+            return $groups[self::GROUP_ID_CRO] + ['is_canonical' => true];
         }
 
         return [
@@ -1174,10 +1196,14 @@ class Md_omset_marketing extends CI_Model
         $endDt   = $end . ' 23:59:59';
 
         $agg = [];
-        $ensure = function ($uid) use (&$agg) {
+        $addMetric = function ($uid, $field, $cnt) use (&$agg) {
             $id = (int) $uid;
             if ($id <= 0) {
-                return false;
+                return;
+            }
+            // Agata (747) & akun generik CRO (72) digabung ke CRO (725)
+            if (in_array($id, self::CRO_MEMBER_IDS, true)) {
+                $id = self::GROUP_ID_CRO;
             }
             if (!isset($agg[$id])) {
                 $agg[$id] = [
@@ -1187,7 +1213,7 @@ class Md_omset_marketing extends CI_Model
                     'presentasi_demo' => 0,
                 ];
             }
-            return true;
+            $agg[$id][$field] += (int) $cnt;
         };
 
         // 1. New Calon Pelanggan (1 poin)
@@ -1200,9 +1226,7 @@ class Md_omset_marketing extends CI_Model
             ->get()
             ->result();
         foreach ($prospectRows as $r) {
-            if ($ensure($r->mkt_id)) {
-                $agg[(int) $r->mkt_id]['prospect'] += (int) $r->cnt;
-            }
+            $addMetric($r->mkt_id, 'prospect', $r->cnt);
         }
 
         // 2. Penawaran / FPP (2 poin)
@@ -1215,9 +1239,7 @@ class Md_omset_marketing extends CI_Model
             ->get()
             ->result();
         foreach ($fppRows as $r) {
-            if ($ensure($r->mkt_id)) {
-                $agg[(int) $r->mkt_id]['penawaran'] += (int) $r->cnt;
-            }
+            $addMetric($r->mkt_id, 'penawaran', $r->cnt);
         }
 
         // 3a. Presentasi (3) & Demo (4) from funnel (3 poin)
@@ -1231,9 +1253,7 @@ class Md_omset_marketing extends CI_Model
             ->get()
             ->result();
         foreach ($funnelRows as $r) {
-            if ($ensure($r->mkt_id)) {
-                $agg[(int) $r->mkt_id]['presentasi_demo'] += (int) $r->cnt;
-            }
+            $addMetric($r->mkt_id, 'presentasi_demo', $r->cnt);
         }
 
         // 3b. Presentasi & Demo from mkt_daily_activities if table exists (3 poin)
@@ -1248,9 +1268,7 @@ class Md_omset_marketing extends CI_Model
                 ->get()
                 ->result();
             foreach ($actRows as $r) {
-                if ($ensure($r->mkt_id)) {
-                    $agg[(int) $r->mkt_id]['presentasi_demo'] += (int) $r->cnt;
-                }
+                $addMetric($r->mkt_id, 'presentasi_demo', $r->cnt);
             }
         }
 
