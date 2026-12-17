@@ -3401,7 +3401,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
             if (r.room_type === 'division') divUnread += u;
             else projUnread += u;
             if (u > 0) totalUnreadRooms++;
-            if (um > 0 || parseInt(r.total_mention_count || 0, 10) > 0) totalMentionRooms++;
+            if (um > 0) totalMentionRooms++;
         });
 
         $('#icw-tab-badge-project').text(projUnread > 99 ? '99+' : projUnread).toggleClass('show', projUnread > 0);
@@ -3413,11 +3413,10 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         var filtered = state.rooms.filter(function(r) {
             var u = parseInt(r.unread_count || 0, 10);
             var um = parseInt(r.unread_mention_count || 0, 10);
-            var tm = parseInt(r.total_mention_count || 0, 10);
             if (state.quickFilter === 'unread') {
                 if (u <= 0) return false;
             } else if (state.quickFilter === 'mention') {
-                if (um <= 0 && tm <= 0) return false;
+                if (um <= 0) return false;
             } else {
                 if (r.room_type !== state.activeTab) return false;
                 if (state.activeTab === 'project' && state.statusFilter && r.status !== state.statusFilter) return false;
@@ -3433,7 +3432,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         if (!filtered.length) {
             var emptyMsg = state.quickFilter === 'unread'
                 ? 'Semua pesan sudah dibaca.'
-                : (state.quickFilter === 'mention' ? 'Belum ada room yang men-tag Anda.' : 'Belum ada room pada tab ini.');
+                : (state.quickFilter === 'mention' ? 'Semua @tag sudah dibaca.' : 'Belum ada room pada tab ini.');
             $list.html('<div style="text-align:center;padding:24px 12px;color:#94a3b8;font-size:12px;">' + emptyMsg + '</div>');
             return;
         }
@@ -4009,6 +4008,13 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
             }
             updateMentionJumpButton();
             updateScrollBottomButton();
+            state.rooms.forEach(function(r) {
+                if (parseInt(r.id, 10) === rid) {
+                    r.unread_count = 0;
+                    r.unread_mention_count = 0;
+                }
+            });
+            renderRoomList();
             setTimeout(function() { highlightMessageEl(targetMsgId); }, 60);
         });
     }
