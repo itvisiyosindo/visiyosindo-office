@@ -80,4 +80,21 @@ assertSameVal(true, Md_omset_marketing::isMarketingPersonnel(747, 13, 'Digital M
 assertSameVal(true, Md_omset_marketing::isMarketingPersonnel(725, 13, 'Customer Relationship Officer', 1, $sampleMap), 'Mapped marketing personnel included');
 assertSameVal(false, Md_omset_marketing::isMarketingPersonnel(745, 3, 'Medical Representative', 0, $sampleMap), 'Inactive marketing user excluded');
 
+// 5. Canonical 5-group PO/Omset normalization
+assertSameVal(5, count(Md_omset_marketing::getCanonicalMarketingGroups()), 'Exactly 5 canonical marketing groups');
+assertSameVal('Muhammad Tamrin', $model->normalizeMarketingGroup(105, 'Muhammad Tamrin', 0)['nama'], 'Tamrin non-Visilab -> Tamrin');
+assertSameVal('Nurdiansyah', $model->normalizeMarketingGroup(745, 'Nurdiansyah', 0)['nama'], 'Nurdiansyah non-Visilab -> Nurdiansyah');
+assertSameVal('Kantor Pusat', $model->normalizeMarketingGroup(33, 'Yolanda Pratiwi', 0)['nama'], 'Yolanda non-Visilab -> Kantor Pusat');
+assertSameVal('Kantor Pusat', $model->normalizeMarketingGroup(54, 'Bob Ariyos', 0)['nama'], 'Bob Ariyos non-Visilab -> Kantor Pusat');
+assertSameVal('Kantor Pusat', $model->normalizeMarketingGroup(725, 'Syarifah Annisa', 0)['nama'], 'CRO -> Kantor Pusat');
+assertSameVal('Kantor Pusat', $model->normalizeMarketingGroup(77, 'Buldani', 0)['nama'], 'Buldani -> Kantor Pusat');
+assertSameVal('After Sales', $model->normalizeMarketingGroup(755, 'Arifa Zakyya', 0)['nama'], 'Arifa -> After Sales');
+assertSameVal('After Sales', $model->normalizeMarketingGroup(747, 'Agata Febia Rosandi', 0)['nama'], 'After Sales divisi -> After Sales');
+assertSameVal('After Sales', $model->normalizeMarketingGroup(737, 'Teknisi (Divisi Teknisi)', 0)['nama'], 'Divisi Teknisi PO -> After Sales');
+assertSameVal('Visilab', $model->normalizeMarketingGroup(754, 'Sukma Sakinah', 0)['nama'], 'Sukma -> Visilab');
+assertSameVal('Visilab', $model->normalizeMarketingGroup(105, 'Muhammad Tamrin', 1)['nama'], 'Visilab Tamrin -> Visilab');
+assertSameVal('Visilab', $model->normalizeMarketingGroup(745, 'Nurdiansyah', 1)['nama'], 'Visilab Nurdiansyah -> Visilab');
+assertSameVal('Visilab', $model->normalizeMarketingGroup(33, 'Yolanda Pratiwi', 1)['nama'], 'Visilab Office -> Visilab');
+assertSameVal(false, $model->normalizeMarketingGroup(999, 'Random User', 0)['is_canonical'], 'Unknown non-marketing user is not canonical');
+
 echo "ALL TESTS PASSED (REQ-IT-202612-003 Marketing Omset & Activity Achievement)\n";

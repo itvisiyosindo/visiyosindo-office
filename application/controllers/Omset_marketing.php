@@ -40,6 +40,7 @@ class Omset_marketing extends CI_Controller
         $page_data['minggu_sekarang']    = min(5, (int) ceil((int) date('j') / 7));
         $page_data['type_options']       = Md_omset_marketing::TYPE_OPTIONS;
         $page_data['kantor_options']     = Md_omset_marketing::KANTOR_OPTIONS;
+        $page_data['canonical_groups']   = array_values(Md_omset_marketing::getCanonicalMarketingGroups());
         $page_data['mapping_users']      = $this->md_omset->getMappingList();
         $page_data['can_manage_mapping'] = $this->canManageMapping();
 

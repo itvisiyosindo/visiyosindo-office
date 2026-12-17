@@ -1101,23 +1101,25 @@ select.form-control-custom option {
                             <small class="help-hint">Format PDF, JPG, PNG (Maks 10MB)</small>
                         </div>
 
-                        <!-- Diajukan Oleh (Bob Ariyos(Directur) / Marketing / Sales / Teknisi / Visilab / After Sales) -->
+                        <!-- Diajukan Oleh (Tamrin / Nurdiansyah / Kantor Pusat / After Sales / Visilab) -->
                         <?php
-                            $selected_sales_id   = $is_edit ? ($po_edit->id_sales ?? sessPenggunaId()) : sessPenggunaId();
-                            $selected_sales_nama = $is_edit ? trim($po_edit->nama_sales ?? '') : '';
-                            $matched_by_nama     = false;
-                            if ($is_edit && !empty($selected_sales_nama) && !empty($sales_list)) {
-                                foreach ($sales_list as $chk) {
-                                    if (strcasecmp(trim($chk->nama), $selected_sales_nama) === 0 || strcasecmp(str_replace(' ', '', $chk->nama), str_replace(' ', '', $selected_sales_nama)) === 0) {
-                                        $matched_by_nama = true;
-                                        break;
-                                    }
-                                }
+                            $raw_sales_id        = (int)($is_edit ? ($po_edit->id_sales ?? sessPenggunaId()) : sessPenggunaId());
+                            $raw_sales_nama      = trim((string)($is_edit ? ($po_edit->nama_sales ?? '') : ''));
+                            $raw_is_visilab      = $is_edit ? (int)($po_edit->is_visilab ?? 0) : 0;
+                            if ($raw_is_visilab === 1 || $raw_sales_id === 754 || stripos($raw_sales_nama, 'visilab') !== false) {
+                                $selected_sales_id = 754;
+                            } elseif ($raw_sales_id === 105 || $raw_sales_id === 745) {
+                                $selected_sales_id = $raw_sales_id;
+                            } elseif (in_array($raw_sales_id, [747, 755, 737], true) || stripos($raw_sales_nama, 'after sales') !== false || stripos($raw_sales_nama, 'teknisi') !== false) {
+                                $selected_sales_id = 747;
+                            } else {
+                                $selected_sales_id = 54;
                             }
+                            $selected_sales_nama = $raw_sales_nama;
                         ?>
                         <div class="col-md-4 mb-3">
                             <label class="form-label-custom">Diajukan Oleh <span class="text-danger">*</span></label>
-                            <select name="id_sales" id="id_sales" data-plugin-selectTwo class="form-control form-control-custom select2" style="width: 100%;" data-placeholder="-- Pilih Pengaju (Bob Ariyos / Marketing / Teknisi / Visilab / After Sales) --" required>
+                            <select name="id_sales" id="id_sales" data-plugin-selectTwo class="form-control form-control-custom select2" style="width: 100%;" data-placeholder="-- Pilih Marketing / Unit --" required>
                                 <?php if (!empty($sales_list)): ?>
                                     <?php foreach ($sales_list as $s): ?>
                                         <?php
@@ -1125,18 +1127,13 @@ select.form-control-custom option {
                                             if (!empty($s->jabatan) && stripos($s->nama, $s->jabatan) === false) {
                                                 $sLabel .= ' (' . $s->jabatan . ')';
                                             }
-                                            $is_sel = $matched_by_nama
-                                                ? (strcasecmp(trim($s->nama), $selected_sales_nama) === 0 || strcasecmp(str_replace(' ', '', $s->nama), str_replace(' ', '', $selected_sales_nama)) === 0)
-                                                : ($s->pengguna_id == $selected_sales_id && !$matched_by_nama);
-                                            if ($is_sel) {
-                                                $matched_by_nama = true; // hanya pilih 1 option pertama yang cocok
-                                            }
+                                            $is_sel = ((int)$s->pengguna_id === (int)$selected_sales_id);
                                         ?>
                                         <option value="<?= $s->pengguna_id ?>" data-nama="<?= htmlspecialchars($sLabel) ?>" <?= $is_sel ? 'selected' : '' ?>><?= htmlspecialchars($sLabel) ?></option>
                                     <?php endforeach; ?>
                                 <?php endif; ?>
                             </select>
-                            <input type="hidden" name="nama_sales" id="nama_sales_input" value="<?= htmlspecialchars($is_edit ? ($po_edit->nama_sales ?? '') : ($current_user->nama ?? '')) ?>">
+                            <input type="hidden" name="nama_sales" id="nama_sales_input" value="<?= htmlspecialchars($is_edit ? ($po_edit->nama_sales ?? '') : '') ?>">
                         </div>
 
                         <!-- Catatan Tambahan -->

@@ -195,10 +195,10 @@ $bulanLabels = [
 				</select>
 			</div>
 			<div class="col-md-3 col-sm-4 col-6 mb-2 mb-md-0">
-				<label class="omset-filter-label" for="fltMarketing">Marketing / Personel</label>
+				<label class="omset-filter-label" for="fltMarketing">Marketing / Unit</label>
 				<select class="form-control form-control-sm" id="fltMarketing">
-					<option value="">Semua Personel</option>
-					<?php foreach ($mapping_users as $u) : ?>
+					<option value="">Semua Marketing / Unit</option>
+					<?php foreach (($canonical_groups ?? $mapping_users) as $u) : ?>
 						<option value="<?= (int) $u['pengguna_id'] ?>"><?= htmlspecialchars($u['nama']) ?> (<?= htmlspecialchars($u['type_marketing']) ?>)</option>
 					<?php endforeach; ?>
 				</select>

@@ -526,10 +526,7 @@ class Md_po_system extends CI_Model
         }
 
         if (!empty($filter_sales)) {
-            $this->db->group_start();
-            $this->db->where('p.id_sales', $filter_sales);
-            $this->db->or_where('p.created_by', $filter_sales);
-            $this->db->group_end();
+            $this->applyCanonicalSalesFilter((int)$filter_sales, 'p');
         }
 
         if (!empty($tgl_awal) && !empty($tgl_akhir)) {
@@ -834,12 +831,37 @@ class Md_po_system extends CI_Model
             $this->db->where('YEAR(tanggal_po)', (int)$tahun);
         }
         if (!empty($sales)) {
-            $this->db->group_start();
-            $this->db->where('id_sales', (int)$sales);
-            $this->db->or_where('created_by', (int)$sales);
-            $this->db->group_end();
+            $this->applyCanonicalSalesFilter((int)$sales, '');
         }
         return $this->db->get()->row();
+    }
+
+    /**
+     * Filter PO berdasarkan 5 grup kanonik (Tamrin, Nurdiansyah, Kantor Pusat, After Sales, Visilab).
+     */
+    private function applyCanonicalSalesFilter($salesGroupId, $alias = '')
+    {
+        $col = $alias !== '' ? ($alias . '.') : '';
+        if ($salesGroupId === 754) {
+            $this->db->group_start();
+            $this->db->where($col . 'is_visilab', 1);
+            $this->db->or_where($col . 'id_sales', 754);
+            $this->db->group_end();
+        } elseif ($salesGroupId === 54) {
+            $this->db->where($col . 'is_visilab', 0);
+            $this->db->where_in($col . 'id_sales', [33, 54, 72, 77, 725]);
+        } elseif ($salesGroupId === 747) {
+            $this->db->where($col . 'is_visilab', 0);
+            $this->db->where_in($col . 'id_sales', [747, 755, 737]);
+        } elseif ($salesGroupId === 105 || $salesGroupId === 745) {
+            $this->db->where($col . 'is_visilab', 0);
+            $this->db->where($col . 'id_sales', $salesGroupId);
+        } else {
+            $this->db->group_start();
+            $this->db->where($col . 'id_sales', $salesGroupId);
+            $this->db->or_where($col . 'created_by', $salesGroupId);
+            $this->db->group_end();
+        }
     }
 
     /**

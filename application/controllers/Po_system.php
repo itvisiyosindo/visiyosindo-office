@@ -195,117 +195,22 @@ class Po_system extends CI_Controller
     }
 
     /**
-     * Ambil daftar karyawan aktif untuk dropdown pengaju PO (termasuk Teknisi, Marketing Visilab, & After Sales; kecuali Office Boy, Security, & Helper)
+     * Daftar 5 pilihan pengaju PO kanonik yang selaras dari menu PO sampai Omset & Achievement Marketing:
+     * Tamrin, Nurdiansyah, Kantor Pusat (Yolanda, Bob Ariyos, CRO, Buldani),
+     * After Sales (Arifa & Divisi After Sales), dan Visilab (Sukma, Visilab Tamrin/Nurdiansyah/Office).
      */
     private function getPengajuList()
     {
-        $pegawai = $this->md_pengguna->getAllPegawai();
-
-        // Tambahkan juga data teknisi aktif (id_divisi = 7) atau akun khusus Visilab (754) & After Sales (747) bila belum masuk
-        $existingIds = [];
-        foreach ($pegawai as $p) {
-            $existingIds[(int)$p->pengguna_id] = true;
+        $this->load->model('Md_omset_marketing');
+        $out = [];
+        foreach (Md_omset_marketing::getCanonicalMarketingGroups() as $grp) {
+            $out[] = (object)[
+                'pengguna_id' => (int)$grp['pengguna_id'],
+                'nama'        => $grp['nama'],
+                'jabatan'     => $grp['jabatan'],
+            ];
         }
-
-        $extraRows = $this->db->select('*')
-            ->from('pengguna')
-            ->where('is_active', 1)
-            ->group_start()
-                ->where('id_divisi', 7)
-                ->or_where_in('pengguna_id', [747, 754])
-                ->or_like('jabatan', 'teknisi', 'both')
-                ->or_like('jabatan', 'visilab', 'both')
-                ->or_like('jabatan', 'after sales', 'both')
-            ->group_end()
-            ->order_by('nama', 'ASC')
-            ->get()
-            ->result();
-
-        foreach ($extraRows as $er) {
-            $eid = (int)$er->pengguna_id;
-            if (!isset($existingIds[$eid]) && !in_array($eid, [1, 92, 94, 724], true)) {
-                $pegawai[] = $er;
-                $existingIds[$eid] = true;
-            }
-        }
-
-        $filtered = array_values(array_filter($pegawai, function ($p) {
-            $jabatan = strtolower(trim($p->jabatan ?? ''));
-            if (
-                strpos($jabatan, 'office boy') !== false ||
-                strpos($jabatan, 'security') !== false ||
-                strpos($jabatan, 'satpam') !== false ||
-                strpos($jabatan, 'helper') !== false ||
-                $jabatan === 'ob'
-            ) {
-                return false;
-            }
-            return true;
-        }));
-
-        // Cari pengguna_id untuk Bob Ariyos
-        $bobUser = $this->db->select('pengguna_id, nama, jabatan')
-            ->from('pengguna')
-            ->group_start()
-                ->like('nama', 'Bob Ariyos', 'both')
-                ->or_where_in('pengguna_id', [54, 69])
-            ->group_end()
-            ->order_by('is_active', 'DESC')
-            ->get()
-            ->row();
-
-        $bobId = $bobUser ? (int)$bobUser->pengguna_id : 54;
-
-        // Pastikan opsi eksplisit Bob Ariyos (Directur), Teknisi, Marketing Visilab, dan After Sales tersedia di daftar
-        $specialUnits = [
-            (object)[
-                'pengguna_id' => $bobId,
-                'nama'        => 'Bob Ariyos (Directur)',
-                'jabatan'     => ''
-            ],
-            (object)[
-                'pengguna_id' => 737,
-                'nama'        => 'Teknisi',
-                'jabatan'     => 'Divisi Teknisi'
-            ],
-            (object)[
-                'pengguna_id' => 754,
-                'nama'        => 'Marketing Visilab',
-                'jabatan'     => 'Divisi Visilab'
-            ],
-            (object)[
-                'pengguna_id' => 747,
-                'nama'        => 'After Sales',
-                'jabatan'     => 'After Sales Service'
-            ]
-        ];
-
-        $existingNames = [];
-        foreach ($filtered as $key => $item) {
-            if ((int)$item->pengguna_id === $bobId || stripos($item->nama, 'bob ariyos') !== false) {
-                unset($filtered[$key]);
-                continue;
-            }
-            if ((int)$item->pengguna_id === 747 && stripos($item->nama, 'after') === false) {
-                $item->nama    = 'After Sales (' . $item->nama . ')';
-                $item->jabatan = $item->jabatan ?: 'After Sales Service';
-            }
-            if ((int)$item->pengguna_id === 754 && stripos($item->nama, 'visilab') === false) {
-                $item->nama    = 'Marketing Visilab (' . $item->nama . ')';
-                $item->jabatan = $item->jabatan ?: 'Divisi Visilab';
-            }
-            $existingNames[strtolower(trim($item->nama))] = true;
-        }
-        $filtered = array_values($filtered);
-
-        $prependUnits = [];
-        foreach ($specialUnits as $unit) {
-            if (!isset($existingNames[strtolower($unit->nama)])) {
-                $prependUnits[] = $unit;
-            }
-        }
-
-        return array_merge($prependUnits, $filtered);
+        return $out;
     }
 
         /**
