@@ -3,6 +3,9 @@ defined('BASEPATH') or exit('No direct script access allowed');
 
 class Md_internal_chat extends CI_Model
 {
+    const IMAGE_RETENTION_SECONDS = 2592000; // 30 hari (30 * 86400)
+    const IMAGE_TARGET_MAX_BYTES = 100352;   // ~98 KB (< 100 KB)
+
     private $_linkCache = null;
 
     public function __construct()
@@ -20,7 +23,7 @@ class Md_internal_chat extends CI_Model
         $checked = true;
 
         // Hindari 20+ query DDL/SHOW COLUMNS di setiap request AJAX dengan file stamp versi skema
-        $stampFile = defined('FCPATH') ? (FCPATH . 'uploads/internal_chat/.schema_v20261216') : '';
+        $stampFile = defined('FCPATH') ? (FCPATH . 'uploads/internal_chat/.schema_v20261217') : '';
         if ($stampFile !== '' && is_file($stampFile)) {
             return;
         }
@@ -33,6 +36,7 @@ class Md_internal_chat extends CI_Model
             `room_type` ENUM('division','project') NOT NULL DEFAULT 'project',
             `title` VARCHAR(200) NOT NULL,
             `description` TEXT DEFAULT NULL,
+            `avatar_path` VARCHAR(255) DEFAULT NULL,
             `divisi_id` INT(11) DEFAULT NULL,
             `wa_group_key` VARCHAR(64) DEFAULT NULL,
             `status` ENUM('ongoing','finished') NOT NULL DEFAULT 'ongoing',
@@ -133,6 +137,10 @@ class Md_internal_chat extends CI_Model
         $chkRoomDel = @$this->db->query("SHOW COLUMNS FROM `internal_chat_rooms` LIKE 'deleted_at'");
         if ($chkRoomDel && $chkRoomDel->num_rows() === 0) {
             @$this->db->query("ALTER TABLE `internal_chat_rooms` ADD COLUMN `deleted_at` DATETIME DEFAULT NULL AFTER `last_message_preview`");
+        }
+        $chkRoomAv = @$this->db->query("SHOW COLUMNS FROM `internal_chat_rooms` LIKE 'avatar_path'");
+        if ($chkRoomAv && $chkRoomAv->num_rows() === 0) {
+            @$this->db->query("ALTER TABLE `internal_chat_rooms` ADD COLUMN `avatar_path` VARCHAR(255) DEFAULT NULL AFTER `description`");
         }
         $memColsToAdd = [
             'is_pinned' => "TINYINT(1) NOT NULL DEFAULT 0 AFTER `last_read_message_id`",
@@ -723,6 +731,27 @@ class Md_internal_chat extends CI_Model
             return false;
         }
         return preg_match('/(?:^|[\s(])@(?:semua|all)(?=$|[\s.,!?:;)])/iu', $t) === 1;
+    }
+
+    /**
+     * Pure helper: tentukan ID pengirim pesan yang dibalas agar otomatis dianggap @tag,
+     * kecuali pesan sistem/bot atau balasan terhadap pesan milik sendiri (termasuk akun tertaut).
+     */
+    public function resolveReplyMentionTarget($replyRow, $senderLinkedIds = [])
+    {
+        if (!$replyRow) {
+            return 0;
+        }
+        $isSystem = (int) (is_array($replyRow) ? ($replyRow['is_system'] ?? 0) : ($replyRow->is_system ?? 0));
+        $targetId = (int) (is_array($replyRow) ? ($replyRow['sender_id'] ?? 0) : ($replyRow->sender_id ?? 0));
+        if ($isSystem === 1 || $targetId <= 0) {
+            return 0;
+        }
+        $linked = array_map('intval', (array) $senderLinkedIds);
+        if (in_array($targetId, $linked, true)) {
+            return 0;
+        }
+        return $targetId;
     }
 
     /**
@@ -1368,9 +1397,15 @@ class Md_internal_chat extends CI_Model
         }
         $this->db->where('room_id', $roomId)->update('internal_chat_messages', ['image_path' => null]);
 
+        $room = $this->getRoomById($roomId);
+        if ($room && !empty($room->avatar_path)) {
+            $this->deletePhysicalImage($room->avatar_path);
+        }
+
         $this->db->where('id', $roomId)->update('internal_chat_rooms', [
-            'deleted_at' => date('Y-m-d H:i:s'),
-            'updated_at' => date('Y-m-d H:i:s'),
+            'avatar_path' => null,
+            'deleted_at'  => date('Y-m-d H:i:s'),
+            'updated_at'  => date('Y-m-d H:i:s'),
         ]);
         return $this->db->affected_rows() > 0;
     }
@@ -2189,7 +2224,7 @@ class Md_internal_chat extends CI_Model
         $imagePath = trim((string) ($payload['image_path'] ?? ''));
         $imageExpiresAt = trim((string) ($payload['image_expires_at'] ?? ''));
         if ($imagePath !== '' && $imageExpiresAt === '') {
-            $imageExpiresAt = date('Y-m-d H:i:s', time() + 86400);
+            $imageExpiresAt = date('Y-m-d H:i:s', time() + self::IMAGE_RETENTION_SECONDS);
         }
 
         $parsedCard = !empty($payload['card_json']) ? $this->parseCardPayload($payload['card_json']) : null;
@@ -2199,8 +2234,9 @@ class Md_internal_chat extends CI_Model
             return ['error' => 'Pesan, foto, lampiran, kartu data, atau polling tidak boleh kosong.'];
         }
 
+        $replyRow = null;
         if ($replyToId !== null) {
-            $replyRow = $this->db->select('id')->get_where('internal_chat_messages', [
+            $replyRow = $this->db->select('id, sender_id, is_system')->get_where('internal_chat_messages', [
                 'id'      => $replyToId,
                 'room_id' => $roomId,
             ])->row();
@@ -2215,6 +2251,13 @@ class Md_internal_chat extends CI_Model
             $rawMentions = array_filter(explode(',', (string) $rawMentions));
         }
         $senderLinked = $senderId > 0 ? $this->getLinkedUserIds($senderId) : [];
+
+        // Membalas pesan orang lain otomatis dianggap men-tag pengirim pesan tersebut
+        $replyTargetId = $senderId > 0 ? $this->resolveReplyMentionTarget($replyRow, $senderLinked) : 0;
+        if ($replyTargetId > 0) {
+            $rawMentions[] = $replyTargetId;
+        }
+
         $validMentions = [];
         $isMentionAll = ($senderId > 0) && (!empty($payload['mention_all']) || $this->hasMentionAll($text));
         if ($isMentionAll) {
@@ -2238,7 +2281,7 @@ class Md_internal_chat extends CI_Model
                 if (in_array($canonical, $senderLinked, true)) {
                     continue;
                 }
-                if ($this->isMember($roomId, $canonical)) {
+                if ($this->isMember($roomId, $canonical, $this->hasAdminInLinkedIds([$canonical]))) {
                     $validMentions[$canonical] = $canonical;
                 }
             }
@@ -2277,7 +2320,7 @@ class Md_internal_chat extends CI_Model
         } elseif ($parsedCard) {
             $previewText = '[' . strtoupper($parsedCard['type']) . '] ' . $parsedCard['title'];
         } elseif ($imagePath !== '') {
-            $previewText = '[Foto sementara 24 jam]';
+            $previewText = '[Foto (bertahan 30 hari)]';
         } else {
             $previewText = '[GDrive] ' . ($gdriveTitle !== '' ? $gdriveTitle : 'Lampiran Google Drive');
         }
@@ -2425,7 +2468,7 @@ class Md_internal_chat extends CI_Model
     }
 
     /**
-     * Pure helper: cek apakah foto sementara sudah melewati batas 24 jam.
+     * Pure helper: cek apakah foto sementara sudah melewati batas masa simpan (30 hari).
      */
     public function isImageExpired($expiresAt, $nowTs = null)
     {
@@ -2458,7 +2501,7 @@ class Md_internal_chat extends CI_Model
     }
 
     /**
-     * Hapus otomatis foto chat yang sudah lebih dari 1 hari (24 jam) dari disk & bersihkan image_path di DB.
+     * Hapus otomatis foto chat yang sudah melewati batas masa simpan (30 hari) dari disk & bersihkan image_path di DB.
      * Dibatasi maksimal 1x setiap 5 menit (kecuali $force = true) agar ringan saat polling.
      */
     public function cleanupExpiredImages($force = false)
@@ -2523,6 +2566,31 @@ class Md_internal_chat extends CI_Model
             'updated_at'  => date('Y-m-d H:i:s'),
         ]);
         $this->insertSystemMessage($roomId, $actorId, $actorName . ' mengubah nama room menjadi "' . $title . '".');
+        return ['room' => $this->getRoomById($roomId)];
+    }
+
+    public function updateRoomAvatar($roomId, $avatarPath, $actorId, $actorName)
+    {
+        $roomId = (int) $roomId;
+        $room = $this->getRoomById($roomId);
+        if (!$room) {
+            return ['error' => 'Room tidak ditemukan.'];
+        }
+        $cleanPath = trim((string) $avatarPath);
+        if ($cleanPath !== '' && strpos($cleanPath, 'uploads/internal_chat/') !== 0) {
+            return ['error' => 'Path foto profil grup tidak valid.'];
+        }
+        if (!empty($room->avatar_path) && $room->avatar_path !== $cleanPath) {
+            $this->deletePhysicalImage($room->avatar_path);
+        }
+        $this->db->where('id', $roomId)->update('internal_chat_rooms', [
+            'avatar_path' => $cleanPath !== '' ? $cleanPath : null,
+            'updated_at'  => date('Y-m-d H:i:s'),
+        ]);
+        $sysText = $cleanPath !== ''
+            ? ($actorName . ' memperbarui foto profil grup.')
+            : ($actorName . ' menghapus foto profil grup.');
+        $this->insertSystemMessage($roomId, $actorId, $sysText);
         return ['room' => $this->getRoomById($roomId)];
     }
 

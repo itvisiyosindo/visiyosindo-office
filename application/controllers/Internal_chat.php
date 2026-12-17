@@ -243,6 +243,67 @@ class Internal_chat extends CI_Controller
         $this->_json($payload);
     }
 
+    private function _compressImageUnderLimit($srcPath, $mime, $destFull, $maxBytes = Md_internal_chat::IMAGE_TARGET_MAX_BYTES)
+    {
+        if (!function_exists('imagecreatetruecolor') || !function_exists('imagejpeg')) {
+            return false;
+        }
+        $src = null;
+        if ($mime === 'image/jpeg' && function_exists('imagecreatefromjpeg')) {
+            $src = @imagecreatefromjpeg($srcPath);
+        } elseif ($mime === 'image/png' && function_exists('imagecreatefrompng')) {
+            $src = @imagecreatefrompng($srcPath);
+        } elseif ($mime === 'image/webp' && function_exists('imagecreatefromwebp')) {
+            $src = @imagecreatefromwebp($srcPath);
+        }
+        if (!$src) {
+            return false;
+        }
+
+        $origW = imagesx($src);
+        $origH = imagesy($src);
+        if ($origW <= 0 || $origH <= 0) {
+            imagedestroy($src);
+            return false;
+        }
+
+        $dims = [1280, 960, 720, 540, 420];
+        $qualities = [78, 64, 50, 38, 28];
+        $bestBytes = null;
+
+        foreach ($dims as $maxDim) {
+            $scale = min(1.0, $maxDim / max($origW, $origH));
+            $tw = max(1, (int) round($origW * $scale));
+            $th = max(1, (int) round($origH * $scale));
+
+            $dst = imagecreatetruecolor($tw, $th);
+            $white = imagecolorallocate($dst, 255, 255, 255);
+            imagefilledrectangle($dst, 0, 0, $tw, $th, $white);
+            imagecopyresampled($dst, $src, 0, 0, 0, 0, $tw, $th, $origW, $origH);
+
+            foreach ($qualities as $q) {
+                ob_start();
+                imagejpeg($dst, null, $q);
+                $bytes = ob_get_clean();
+                if ($bytes !== false && ($bestBytes === null || strlen($bytes) < strlen($bestBytes))) {
+                    $bestBytes = $bytes;
+                }
+                if ($bytes !== false && strlen($bytes) <= $maxBytes) {
+                    imagedestroy($dst);
+                    imagedestroy($src);
+                    return @file_put_contents($destFull, $bytes) !== false;
+                }
+            }
+            imagedestroy($dst);
+        }
+
+        imagedestroy($src);
+        if ($bestBytes !== null) {
+            return @file_put_contents($destFull, $bestBytes) !== false;
+        }
+        return false;
+    }
+
     private function _handleImageUpload()
     {
         if (empty($_FILES['image']) || empty($_FILES['image']['name']) || $_FILES['image']['error'] === UPLOAD_ERR_NO_FILE) {
@@ -282,17 +343,74 @@ class Internal_chat extends CI_Controller
         }
 
         $rand = function_exists('random_bytes') ? bin2hex(random_bytes(6)) : substr(md5(uniqid('', true)), 0, 12);
-        $fileName = 'ic_' . date('Ymd_His') . '_' . $rand . '.' . $mimeMap[$mime];
+        $baseName = 'ic_' . date('Ymd_His') . '_' . $rand;
+        $fileName = $baseName . '.' . $mimeMap[$mime];
         $destFull = $targetDir . $fileName;
 
-        if (!@move_uploaded_file($tmpPath, $destFull)) {
+        // Safety net server-side: bila file non-GIF masih > 100 KB, kompres ulang ke JPEG < 100 KB via GD
+        $saved = false;
+        if ($mime !== 'image/gif' && (int) $_FILES['image']['size'] > Md_internal_chat::IMAGE_TARGET_MAX_BYTES) {
+            $jpgName = $baseName . '.jpg';
+            if ($this->_compressImageUnderLimit($tmpPath, $mime, $targetDir . $jpgName)) {
+                $fileName = $jpgName;
+                $saved = true;
+            }
+        }
+        if (!$saved && !@move_uploaded_file($tmpPath, $destFull)) {
             return ['error' => 'Gagal menyimpan file foto ke server.'];
         }
 
         return [
             'path'       => 'uploads/internal_chat/' . $fileName,
-            'expires_at' => date('Y-m-d H:i:s', time() + 86400),
+            'expires_at' => date('Y-m-d H:i:s', time() + Md_internal_chat::IMAGE_RETENTION_SECONDS),
         ];
+    }
+
+    public function download_image($msgId = 0)
+    {
+        $me = $this->_me();
+        $msgId = (int) $msgId;
+        $msg = $this->md_internal_chat->getMessageById($msgId);
+        if (!$msg || empty($msg->image_path) || (int) ($msg->is_deleted ?? 0) === 1) {
+            show_404();
+            return;
+        }
+        if (!$this->md_internal_chat->isMember((int) $msg->room_id, $me['id'], !empty($me['is_admin']))) {
+            $this->_json(['status' => 'error', 'msg' => 'Anda tidak memiliki akses ke foto ini.'], 403);
+        }
+        if ($this->md_internal_chat->isImageExpired($msg->image_expires_at)) {
+            show_404();
+            return;
+        }
+
+        $rel = ltrim(str_replace('\\', '/', (string) $msg->image_path), '/');
+        $baseDir = realpath(FCPATH . 'uploads/internal_chat');
+        $fullPath = realpath(FCPATH . $rel);
+        if (!$baseDir || !$fullPath || strpos($fullPath, $baseDir) !== 0 || !is_file($fullPath)) {
+            show_404();
+            return;
+        }
+
+        $ext = strtolower(pathinfo($fullPath, PATHINFO_EXTENSION) ?: 'jpg');
+        $mimeByExt = [
+            'jpg'  => 'image/jpeg',
+            'jpeg' => 'image/jpeg',
+            'png'  => 'image/png',
+            'gif'  => 'image/gif',
+            'webp' => 'image/webp',
+        ];
+        $mime = $mimeByExt[$ext] ?? 'application/octet-stream';
+        $downloadName = 'chat_foto_' . $msgId . '.' . $ext;
+
+        while (ob_get_level() > 0) {
+            @ob_end_clean();
+        }
+        header('Content-Type: ' . $mime);
+        header('Content-Disposition: attachment; filename="' . $downloadName . '"');
+        header('Content-Length: ' . filesize($fullPath));
+        header('Cache-Control: private, max-age=86400');
+        readfile($fullPath);
+        exit;
     }
 
     public function send_message()
@@ -541,6 +659,78 @@ class Internal_chat extends CI_Controller
             $me['nama']
         );
         if (!empty($res['error'])) {
+            $this->_json(['status' => 'error', 'msg' => $res['error']], 422);
+        }
+        $this->_json([
+            'status' => 'ok',
+            'room'   => $res['room'],
+        ]);
+    }
+
+    public function update_room_avatar()
+    {
+        $me = $this->_me();
+        $roomId = (int) $this->input->post('room_id');
+        $membership = $this->md_internal_chat->isMember($roomId, $me['id'], !empty($me['is_admin']));
+        if (!$membership || ($membership->role !== 'owner' && !$me['is_admin'])) {
+            $this->_json(['status' => 'error', 'msg' => 'Hanya pembuat room atau Admin yang dapat mengubah foto profil grup.'], 403);
+        }
+
+        if ((int) $this->input->post('remove') === 1) {
+            $res = $this->md_internal_chat->updateRoomAvatar($roomId, null, $me['id'], $me['nama']);
+            if (!empty($res['error'])) {
+                $this->_json(['status' => 'error', 'msg' => $res['error']], 422);
+            }
+            $this->_json(['status' => 'ok', 'room' => $res['room']]);
+        }
+
+        if (empty($_FILES['avatar']) || empty($_FILES['avatar']['name']) || $_FILES['avatar']['error'] !== UPLOAD_ERR_OK) {
+            $this->_json(['status' => 'error', 'msg' => 'Pilih file foto profil grup terlebih dahulu.'], 422);
+        }
+        if ((int) $_FILES['avatar']['size'] > 5 * 1024 * 1024) {
+            $this->_json(['status' => 'error', 'msg' => 'Ukuran foto maksimal 5 MB.'], 422);
+        }
+
+        $tmpPath = $_FILES['avatar']['tmp_name'];
+        $imgInfo = @getimagesize($tmpPath);
+        $mimeMap = [
+            'image/jpeg' => 'jpg',
+            'image/png'  => 'png',
+            'image/webp' => 'webp',
+        ];
+        $mime = ($imgInfo && !empty($imgInfo['mime'])) ? strtolower((string) $imgInfo['mime']) : '';
+        if (!isset($mimeMap[$mime])) {
+            $this->_json(['status' => 'error', 'msg' => 'Format foto profil grup hanya mendukung JPG, PNG, atau WEBP.'], 422);
+        }
+
+        $targetDir = FCPATH . 'uploads/internal_chat/';
+        if (!is_dir($targetDir) && !@mkdir($targetDir, 0755, true) && !is_dir($targetDir)) {
+            $this->_json(['status' => 'error', 'msg' => 'Gagal menyiapkan folder penyimpanan foto.'], 500);
+        }
+        $htaccess = $targetDir . '.htaccess';
+        if (!is_file($htaccess)) {
+            @file_put_contents($htaccess, "Options -Indexes\n<FilesMatch \"\\.(php|phtml|php3|php4|php5|phar)$\">\n    Require all denied\n</FilesMatch>\n");
+        }
+
+        $rand = function_exists('random_bytes') ? bin2hex(random_bytes(6)) : substr(md5(uniqid('', true)), 0, 12);
+        $baseName = 'avatar_' . $roomId . '_' . $rand;
+        $fileName = $baseName . '.' . $mimeMap[$mime];
+        $saved = false;
+        if ((int) $_FILES['avatar']['size'] > 81920) {
+            $jpgName = $baseName . '.jpg';
+            if ($this->_compressImageUnderLimit($tmpPath, $mime, $targetDir . $jpgName, 81920)) {
+                $fileName = $jpgName;
+                $saved = true;
+            }
+        }
+        if (!$saved && !@move_uploaded_file($tmpPath, $targetDir . $fileName)) {
+            $this->_json(['status' => 'error', 'msg' => 'Gagal menyimpan foto profil grup ke server.'], 500);
+        }
+
+        $relPath = 'uploads/internal_chat/' . $fileName;
+        $res = $this->md_internal_chat->updateRoomAvatar($roomId, $relPath, $me['id'], $me['nama']);
+        if (!empty($res['error'])) {
+            $this->md_internal_chat->deletePhysicalImage($relPath);
             $this->_json(['status' => 'error', 'msg' => $res['error']], 422);
         }
         $this->_json([

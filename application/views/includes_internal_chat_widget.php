@@ -248,7 +248,12 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
     font-size: 12px;
     color: #fff;
     flex-shrink: 0;
+    overflow: hidden;
 }
+.icw-avatar.has-img { background: #e2e8f0; border: 1px solid #cbd5e1; }
+.icw-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.icw-avatar.icw-avatar-hdr { width: 32px; height: 32px; border-radius: 9px; cursor: pointer; }
+.icw-avatar.icw-avatar-lg { width: 68px; height: 68px; border-radius: 16px; font-size: 22px; margin: 0 auto 8px; }
 .icw-avatar.div { background: linear-gradient(135deg, #2563eb, #1e40af); }
 .icw-avatar.proj-ongoing { background: linear-gradient(135deg, #10b981, #047857); }
 .icw-avatar.proj-finished { background: linear-gradient(135deg, #64748b, #475569); }
@@ -704,7 +709,30 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
 .icw-photo-note {
     font-size: 10px;
     color: #64748b;
-    margin-top: 3px;
+    margin-top: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+.icw-photo-dl {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #1d4ed8;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    border-radius: 6px;
+    padding: 2px 7px;
+    text-decoration: none;
+    flex-shrink: 0;
+}
+.icw-photo-dl:hover {
+    background: #dbeafe;
+    color: #1e40af;
+    text-decoration: none;
 }
 .icw-photo-expired {
     margin-top: 5px;
@@ -1763,6 +1791,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
 
                 <div class="icw-chat-header" id="icw-chat-header">
                     <button type="button" class="icw-hdr-btn icw-mobile-only" id="icw-btn-back-list" title="Kembali ke Daftar Room"><i class="fas fa-arrow-left"></i></button>
+                    <div id="icw-active-avatar" title="Info & Foto Profil Grup" style="flex-shrink:0;"></div>
                     <div class="icw-chat-header-info">
                         <div class="icw-chat-title" id="icw-active-title"></div>
                         <div class="icw-chat-sub" id="icw-active-sub"></div>
@@ -1827,7 +1856,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                 <div class="icw-drop-overlay" id="icw-drop-overlay">
                     <i class="fas fa-cloud-upload-alt" style="font-size:32px;"></i>
                     <div>Lepas foto di sini untuk melampirkan</div>
-                    <div style="font-size:11px;font-weight:500;color:#475569;">Otomatis dikompres di browser • bertahan 24 jam</div>
+                    <div style="font-size:11px;font-weight:500;color:#475569;">Otomatis dikompres &lt; 100 KB • bertahan 30 hari</div>
                 </div>
 
                 <div class="icw-composer-wrap" id="icw-composer-wrap">
@@ -1872,7 +1901,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                             <img class="icw-photo-bar-thumb" id="icw-photo-bar-thumb" src="" alt="Preview">
                             <div style="min-width:0;">
                                 <div style="font-weight:600;color:#166534;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px;" id="icw-photo-bar-name"></div>
-                                <div style="font-size:10.5px;color:#15803d;"><i class="far fa-clock"></i> Foto otomatis terhapus setelah 24 jam</div>
+                                <div style="font-size:10.5px;color:#15803d;"><i class="far fa-clock"></i> Otomatis dikompres &lt; 100 KB • bertahan 30 hari</div>
                             </div>
                         </div>
                         <button type="button" class="icw-act-btn" id="icw-photo-cancel" title="Batal Foto"><i class="fas fa-times"></i></button>
@@ -2031,8 +2060,13 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         <div class="icw-overlay" id="icw-modal-img">
             <div class="icw-modal icw-modal-lg">
                 <div class="icw-modal-head">
-                    <span><i class="fas fa-image text-primary"></i> Preview Foto (Bertahan 24 Jam)</span>
-                    <button type="button" class="icw-act-btn icw-close-overlay"><i class="fas fa-times"></i></button>
+                    <span><i class="fas fa-image text-primary"></i> Preview Foto (Bertahan 30 Hari)</span>
+                    <div style="display:flex;gap:6px;align-items:center;">
+                        <a href="#" id="icw-lightbox-download" class="icw-btn-sec" download style="text-decoration:none;padding:4px 9px;font-size:11.5px;">
+                            <i class="fas fa-download"></i> Download
+                        </a>
+                        <button type="button" class="icw-act-btn icw-close-overlay"><i class="fas fa-times"></i></button>
+                    </div>
                 </div>
                 <div class="icw-modal-body" style="display:flex;align-items:center;justify-content:center;background:#0f172a;padding:12px;">
                     <img id="icw-lightbox-img" src="" alt="Foto" style="max-width:100%;max-height:100%;border-radius:8px;object-fit:contain;">
@@ -2543,20 +2577,34 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
 
     function renderPhotoBlock(m) {
         var isExp = false;
+        var remainLabel = 'Bertahan 30 hari';
         if (m.image_expires_at) {
             var expMs = Date.parse(String(m.image_expires_at).replace(' ', 'T'));
             var nowMs = Date.now() + (state.serverOffsetSec * 1000);
-            if (!isNaN(expMs) && nowMs >= expMs) isExp = true;
+            if (!isNaN(expMs)) {
+                var diffSec = Math.floor((expMs - nowMs) / 1000);
+                if (diffSec <= 0) {
+                    isExp = true;
+                } else if (diffSec >= 86400) {
+                    remainLabel = 'Sisa ' + Math.ceil(diffSec / 86400) + ' hari';
+                } else {
+                    remainLabel = 'Sisa ' + Math.max(1, Math.ceil(diffSec / 3600)) + ' jam';
+                }
+            }
         }
         if (m.image_path && !isExp) {
             var imgSrc = BASE + String(m.image_path).replace(/^\/+/, '');
+            var dlUrl = m.id ? (API + 'download_image/' + m.id) : imgSrc;
             return '<div class="icw-photo-wrap">' +
-                '<img class="icw-photo-img icw-open-lightbox" src="' + esc(imgSrc) + '" alt="Foto" onerror="this.parentNode.innerHTML=\'<div class=icw-photo-expired><i class=far\\ fa-clock></i> Foto telah dihapus otomatis (&gt; 24 jam)</div>\'">' +
-                '<div class="icw-photo-note"><i class="far fa-clock"></i> Foto sementara • otomatis terhapus 24 jam</div>' +
+                '<img class="icw-photo-img icw-open-lightbox" src="' + esc(imgSrc) + '" data-dl-url="' + esc(dlUrl) + '" alt="Foto" onerror="this.parentNode.innerHTML=\'<div class=icw-photo-expired><i class=far\\ fa-clock></i> Foto telah dihapus otomatis (&gt; 30 hari)</div>\'">' +
+                '<div class="icw-photo-note">' +
+                    '<span><i class="far fa-clock"></i> ' + esc(remainLabel) + '</span>' +
+                    '<a class="icw-photo-dl" href="' + esc(dlUrl) + '" download title="Download foto"><i class="fas fa-download"></i> Download</a>' +
+                '</div>' +
             '</div>';
         }
         if (m.image_expires_at) {
-            return '<div class="icw-photo-expired"><i class="far fa-clock"></i> Foto telah dihapus otomatis (&gt; 24 jam)</div>';
+            return '<div class="icw-photo-expired"><i class="far fa-clock"></i> Foto telah dihapus otomatis (&gt; 30 hari)</div>';
         }
         return '';
     }
@@ -2680,6 +2728,22 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         });
     }
 
+    function renderRoomAvatarHtml(room, extraCls, enableLightbox) {
+        if (!room) return '';
+        var avCls = room.room_type === 'division' ? 'div' : (room.status === 'finished' ? 'proj-finished' : 'proj-ongoing');
+        var initTxt = (initials(room.title) || 'RM').replace(/[^a-zA-Z0-9]/g, '') || 'RM';
+        var cls = 'icw-avatar ' + avCls + (extraCls ? (' ' + extraCls) : '');
+        if (room.avatar_path) {
+            var avUrl = BASE + String(room.avatar_path).replace(/^\/+/, '');
+            var lbCls = enableLightbox ? ' icw-open-lightbox' : '';
+            var lbStyle = enableLightbox ? ' style="cursor:pointer;" title="Klik untuk perbesar"' : '';
+            return '<div class="' + cls + ' has-img">' +
+                '<img class="' + lbCls.trim() + '" src="' + esc(avUrl) + '" data-dl-url="' + esc(avUrl) + '" alt="' + esc(room.title || 'Grup') + '"' + lbStyle + ' onerror="var p=this.parentNode;this.remove();p.classList.remove(\'has-img\');p.textContent=\'' + initTxt + '\';">' +
+            '</div>';
+        }
+        return '<div class="' + cls + '">' + esc(initTxt) + '</div>';
+    }
+
     function renderRoomList() {
         if (state.globalSearchMode) return;
         var q = ($('#icw-room-search').val() || '').trim().toLowerCase();
@@ -2752,7 +2816,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
             if (u > 0) badgesHtml += '<span class="icw-unread">' + (u > 99 ? '99+' : u) + '</span>';
 
             return '<div class="icw-room-item ' + (isActive ? 'active' : '') + '" data-room-id="' + r.id + '">' +
-                '<div class="icw-avatar ' + avCls + '">' + esc(initials(r.title)) + '</div>' +
+                renderRoomAvatarHtml(r) +
                 '<div class="icw-room-meta">' +
                     '<div class="icw-room-top">' +
                         '<div class="icw-room-name" title="' + esc(r.title) + '">' + esc(r.title) + (isMuted ? '<i class="fas fa-bell-slash icw-muted-ico" title="Room dibisukan"></i>' : '') + '</div>' +
@@ -2947,6 +3011,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
     function renderActiveRoomHeader(room) {
         if (!room) return;
         state.activeRoom = room;
+        $('#icw-active-avatar').html(renderRoomAvatarHtml(room, 'icw-avatar-hdr', false));
         $('#icw-active-title').text(room.title || '');
 
         var subParts = [];
@@ -3597,9 +3662,10 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         hideSlashPopup();
     }
 
-    // Kompresi otomatis gambar di browser sebelum upload (kecuali GIF agar animasi tetap jalan)
+    // Kompresi otomatis gambar di browser agar di bawah 100 KB (kecuali GIF agar animasi tetap jalan)
     function compressImageFile(file, callback) {
-        if (!file || /^image\/gif$/i.test(file.type || '') || file.size <= 280 * 1024) {
+        var TARGET_BYTES = 98 * 1024; // ~98 KB (< 100 KB)
+        if (!file || /^image\/gif$/i.test(file.type || '') || file.size <= TARGET_BYTES) {
             callback(file, false);
             return;
         }
@@ -3607,36 +3673,72 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         var img = new Image();
         img.onload = function() {
             try { URL.revokeObjectURL(url); } catch (e) {}
-            var maxDim = 1600;
             var w = img.naturalWidth || img.width;
             var h = img.naturalHeight || img.height;
             if (!w || !h) { callback(file, false); return; }
-            var scale = Math.min(1, maxDim / Math.max(w, h));
-            var tw = Math.max(1, Math.round(w * scale));
-            var th = Math.max(1, Math.round(h * scale));
+
+            var dims = [1280, 960, 720, 540, 420];
+            var qualities = [0.78, 0.64, 0.50, 0.38, 0.28];
+            var dimIdx = 0;
+            var qIdx = 0;
+            var bestBlob = null;
             var canvas = document.createElement('canvas');
-            canvas.width = tw;
-            canvas.height = th;
             var ctx = canvas.getContext('2d');
             if (!ctx) { callback(file, false); return; }
-            ctx.drawImage(img, 0, 0, tw, th);
-            var outMime = /^image\/png$/i.test(file.type) ? 'image/webp' : 'image/jpeg';
-            canvas.toBlob(function(blob) {
+
+            function drawAtDim(maxDim) {
+                var scale = Math.min(1, maxDim / Math.max(w, h));
+                var tw = Math.max(1, Math.round(w * scale));
+                var th = Math.max(1, Math.round(h * scale));
+                canvas.width = tw;
+                canvas.height = th;
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, tw, th);
+                ctx.drawImage(img, 0, 0, tw, th);
+            }
+
+            function finish(blob) {
                 if (!blob || blob.size >= file.size) {
                     callback(file, false);
                     return;
                 }
-                var ext = outMime === 'image/webp' ? '.webp' : '.jpg';
                 var baseName = (file.name || 'foto').replace(/\.[^.]+$/, '');
                 var compressed;
                 try {
-                    compressed = new File([blob], baseName + ext, { type: outMime });
+                    compressed = new File([blob], baseName + '.jpg', { type: 'image/jpeg' });
                 } catch (e) {
-                    blob.name = baseName + ext;
+                    blob.name = baseName + '.jpg';
                     compressed = blob;
                 }
                 callback(compressed, true);
-            }, outMime, 0.82);
+            }
+
+            drawAtDim(dims[0]);
+            function step() {
+                canvas.toBlob(function(blob) {
+                    if (blob && (!bestBlob || blob.size < bestBlob.size)) {
+                        bestBlob = blob;
+                    }
+                    if (blob && blob.size <= TARGET_BYTES) {
+                        finish(blob);
+                        return;
+                    }
+                    qIdx++;
+                    if (qIdx < qualities.length) {
+                        step();
+                        return;
+                    }
+                    dimIdx++;
+                    if (dimIdx < dims.length) {
+                        qIdx = 0;
+                        drawAtDim(dims[dimIdx]);
+                        step();
+                        return;
+                    }
+                    finish(bestBlob);
+                }, 'image/jpeg', qualities[qIdx]);
+            }
+            step();
         };
         img.onerror = function() {
             try { URL.revokeObjectURL(url); } catch (e) {}
@@ -3870,6 +3972,22 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         if (!d) return;
         var $body = $('#icw-drawer-body');
         if (state.drawerTab === 'members') {
+            var avatarBox = '';
+            if (d.room) {
+                var avActions = '';
+                if (d.can_manage) {
+                    avActions = '<div style="display:flex;justify-content:center;gap:6px;margin-top:4px;">' +
+                        '<input type="file" id="icw-room-avatar-input" accept="image/jpeg,image/png,image/webp" style="display:none;">' +
+                        '<button type="button" class="icw-btn-sec" id="icw-room-avatar-btn" style="font-size:11px;padding:4px 9px;"><i class="fas fa-camera"></i> ' + (d.room.avatar_path ? 'Ganti Foto' : 'Pasang Foto') + '</button>' +
+                        (d.room.avatar_path ? '<button type="button" class="icw-btn-sec" id="icw-room-avatar-del" style="font-size:11px;padding:4px 9px;color:#dc2626;border-color:#fecaca;"><i class="fas fa-trash"></i> Hapus</button>' : '') +
+                    '</div>';
+                }
+                avatarBox = '<div style="text-align:center;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid #e2e8f0;">' +
+                    renderRoomAvatarHtml(d.room, 'icw-avatar-lg', true) +
+                    '<div style="font-weight:700;font-size:12.5px;color:#1e293b;word-break:break-word;">' + esc(d.room.title || '') + '</div>' +
+                    avActions +
+                '</div>';
+            }
             var renameBox = '';
             if (d.can_manage && d.room) {
                 renameBox = '<div style="margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid #e2e8f0;">' +
@@ -3905,7 +4023,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                     '</button>' +
                 '</div>';
             }
-            $body.html(renameBox + addBox + '<div style="font-size:11px;font-weight:700;color:#64748b;margin-bottom:4px;">ANGGOTA (' + (d.members || []).length + ')</div>' + listHtml + delRoomBox);
+            $body.html(avatarBox + renameBox + addBox + '<div style="font-size:11px;font-weight:700;color:#64748b;margin-bottom:4px;">ANGGOTA (' + (d.members || []).length + ')</div>' + listHtml + delRoomBox);
         } else {
             var files = d.gdrive_files || [];
             if (!files.length) {
@@ -4496,7 +4614,9 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
     $('#icw-root').on('click', '.icw-open-lightbox', function() {
         var src = $(this).attr('src');
         if (!src) return;
+        var dl = $(this).attr('data-dl-url') || src;
         $('#icw-lightbox-img').attr('src', src);
+        $('#icw-lightbox-download').attr('href', dl);
         $('#icw-modal-img').addClass('open');
     });
     $('#icw-btn-gdrive').on('click', function() {
@@ -4784,6 +4904,100 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         var uid = parseInt(this.value, 10);
         if (this.checked) drawerAddSelected[uid] = true;
         else delete drawerAddSelected[uid];
+    });
+    function compressAvatarSquare(file, callback) {
+        var url = URL.createObjectURL(file);
+        var img = new Image();
+        img.onload = function() {
+            try { URL.revokeObjectURL(url); } catch (e) {}
+            var w = img.naturalWidth || img.width;
+            var h = img.naturalHeight || img.height;
+            if (!w || !h) { callback(file); return; }
+            var side = Math.min(w, h);
+            var sx = Math.floor((w - side) / 2);
+            var sy = Math.floor((h - side) / 2);
+            var outSize = Math.min(320, side);
+            var canvas = document.createElement('canvas');
+            canvas.width = outSize;
+            canvas.height = outSize;
+            var ctx = canvas.getContext('2d');
+            if (!ctx) { callback(file); return; }
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, outSize, outSize);
+            ctx.drawImage(img, sx, sy, side, side, 0, 0, outSize, outSize);
+            canvas.toBlob(function(blob) {
+                if (!blob) { callback(file); return; }
+                try {
+                    callback(new File([blob], 'avatar.jpg', { type: 'image/jpeg' }));
+                } catch (e) {
+                    blob.name = 'avatar.jpg';
+                    callback(blob);
+                }
+            }, 'image/jpeg', 0.80);
+        };
+        img.onerror = function() {
+            try { URL.revokeObjectURL(url); } catch (e) {}
+            callback(file);
+        };
+        img.src = url;
+    }
+
+    $('#icw-active-avatar').on('click', function() {
+        if (!state.activeRoomId) return;
+        openDrawer();
+    });
+    $('#icw-drawer-body').on('click', '#icw-room-avatar-btn', function() {
+        $('#icw-room-avatar-input').trigger('click');
+    });
+    $('#icw-drawer-body').on('change', '#icw-room-avatar-input', function() {
+        var file = this.files && this.files[0];
+        this.value = '';
+        if (!file || !state.activeRoomId) return;
+        if (!/^image\/(jpeg|png|webp)$/i.test(file.type || '')) {
+            alert('Format foto profil grup hanya mendukung JPG, PNG, atau WEBP.');
+            return;
+        }
+        var $btn = $('#icw-room-avatar-btn').prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Mengunggah...');
+        compressAvatarSquare(file, function(finalFile) {
+            var fd = new FormData();
+            fd.append('room_id', state.activeRoomId);
+            fd.append('avatar', finalFile, finalFile.name || 'avatar.jpg');
+            $.ajax({
+                url: API + 'update_room_avatar',
+                method: 'POST',
+                data: fd,
+                processData: false,
+                contentType: false,
+                dataType: 'json',
+                timeout: 15000
+            }).done(function(res) {
+                if (res && res.status === 'ok' && res.room) {
+                    renderActiveRoomHeader(res.room);
+                    loadRooms(true);
+                    fetchMessages(false);
+                    openDrawer();
+                } else {
+                    alert((res && res.msg) || 'Gagal mengunggah foto profil grup.');
+                    $btn.prop('disabled', false).html('<i class="fas fa-camera"></i> Ganti Foto');
+                }
+            }).fail(function(xhr) {
+                alert((xhr && xhr.responseJSON && xhr.responseJSON.msg) || 'Gagal mengunggah foto profil grup.');
+                $btn.prop('disabled', false).html('<i class="fas fa-camera"></i> Ganti Foto');
+            });
+        });
+    });
+    $('#icw-drawer-body').on('click', '#icw-room-avatar-del', function() {
+        if (!state.activeRoomId || !confirm('Hapus foto profil grup ini?')) return;
+        $.post(API + 'update_room_avatar', { room_id: state.activeRoomId, remove: 1 }, function(res) {
+            if (res && res.status === 'ok' && res.room) {
+                renderActiveRoomHeader(res.room);
+                loadRooms(true);
+                fetchMessages(false);
+                openDrawer();
+            } else {
+                alert((res && res.msg) || 'Gagal menghapus foto profil grup.');
+            }
+        }, 'json');
     });
     $('#icw-drawer-body').on('click', '#icw-rename-save', function() {
         var newTitle = ($('#icw-rename-title').val() || '').trim();

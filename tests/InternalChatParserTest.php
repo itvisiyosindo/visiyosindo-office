@@ -78,10 +78,13 @@ assert($m->canModifyMessage($msg, [99], $baseTs + 60)['ok'] === false, 'Other us
 $deletedMsg = (object) ['sender_id' => 58, 'is_system' => 0, 'is_deleted' => 1, 'created_at' => '2026-12-14 10:00:00'];
 assert($m->canModifyMessage($deletedMsg, [58], $baseTs + 60)['ok'] === false, 'Deleted message must be rejected');
 
-// 4. Ephemeral 24h image expiration helper
-assert($m->isImageExpired('2026-12-15 10:00:00', $baseTs + 86399) === false, 'Before 24h must not be expired');
-assert($m->isImageExpired('2026-12-15 10:00:00', $baseTs + 86400) === true, 'At 24h must be expired');
-assert($m->isImageExpired('2026-12-15 10:00:00', $baseTs + 90000) === true, 'After 24h must be expired');
+// 4. Ephemeral 30-day image retention & <100KB target constants
+assert(Md_internal_chat::IMAGE_RETENTION_SECONDS === 30 * 86400, 'Image retention must be 30 days');
+assert(Md_internal_chat::IMAGE_TARGET_MAX_BYTES < 102400, 'Image compression target must be under 100 KB');
+$exp30d = date('Y-m-d H:i:s', $baseTs + Md_internal_chat::IMAGE_RETENTION_SECONDS);
+assert($m->isImageExpired($exp30d, $baseTs + (29 * 86400)) === false, 'Before 30d must not be expired');
+assert($m->isImageExpired($exp30d, $baseTs + (30 * 86400)) === true, 'At 30d must be expired');
+assert($m->isImageExpired($exp30d, $baseTs + (31 * 86400)) === true, 'After 30d must be expired');
 assert($m->isImageExpired(null, $baseTs) === false, 'Null expiry must return false');
 
 // 5. Mention Matching & Deep Link Builder
@@ -138,6 +141,12 @@ assert($m->hasMentionAll('Halo @Semua, rapat jam 10') === true, 'Case-insensitiv
 assert($m->hasMentionAll('Info penting @all!') === true, '@all with punctuation must match');
 assert($m->hasMentionAll('email@semua.com') === false, 'Email address must not trigger @semua');
 assert($m->hasMentionAll('halo @semuanya') === false, 'Partial word @semuanya must not trigger @semua');
+
+// 8b. Reply auto-mention target helper
+assert($m->resolveReplyMentionTarget((object) ['sender_id' => 25, 'is_system' => 0], [10]) === 25, 'Replying to another user must auto-tag original sender');
+assert($m->resolveReplyMentionTarget((object) ['sender_id' => 58, 'is_system' => 0], [771, 58]) === 0, 'Replying to own linked account must not self-tag');
+assert($m->resolveReplyMentionTarget((object) ['sender_id' => 0, 'is_system' => 0], [10]) === 0, 'Replying to bot/system sender_id=0 must not tag');
+assert($m->resolveReplyMentionTarget((object) ['sender_id' => 25, 'is_system' => 1], [10]) === 0, 'Replying to system message must not tag');
 
 // 9. WA Mention Anti-Spam Cooldown
 assert($m->isMentionWaCooldownElapsed(0, $baseTs, 90) === true, 'Never sent before must allow');
