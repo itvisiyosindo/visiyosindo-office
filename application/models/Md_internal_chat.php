@@ -209,30 +209,77 @@ class Md_internal_chat extends CI_Model
     }
 
     /**
-     * Pure helper: bangun peta grup akun jabatan <-> akun pribadi.
-     * Setiap akun jabatan dipetakan ke akun pribadi (canonical), dan semua ID dalam satu grup saling terhubung.
+     * Pure helper: bangun peta grup akun jabatan <-> akun pribadi secara transitif (connected components).
+     * Mendukung tautan berantai atau terbalik (misal 58->771 dan X->58) agar seluruh akun dalam satu klaster menyatu utuh.
      */
     public function buildLinkGroups($linkRows)
     {
-        $toCanonical = [];
-        $groups = [];
+        $adj = [];
+        $jabSet = [];
+        $priOrder = [];
         foreach ((array) $linkRows as $row) {
             $jabId = (int) (is_array($row) ? ($row['jabatan_pengguna_id'] ?? 0) : ($row->jabatan_pengguna_id ?? 0));
             $priId = (int) (is_array($row) ? ($row['pribadi_pengguna_id'] ?? 0) : ($row->pribadi_pengguna_id ?? 0));
             if ($jabId <= 0 || $priId <= 0 || $jabId === $priId) {
                 continue;
             }
-            $toCanonical[$jabId] = $priId;
-            if (!isset($toCanonical[$priId])) {
-                $toCanonical[$priId] = $priId;
-            }
-            if (!isset($groups[$priId])) {
-                $groups[$priId] = [$priId];
-            }
-            if (!in_array($jabId, $groups[$priId], true)) {
-                $groups[$priId][] = $jabId;
-            }
+            $adj[$jabId][$priId] = true;
+            $adj[$priId][$jabId] = true;
+            $jabSet[$jabId] = true;
+            $priOrder[] = $priId;
         }
+
+        $visited = [];
+        $toCanonical = [];
+        $groups = [];
+
+        foreach (array_keys($adj) as $start) {
+            if (isset($visited[$start])) {
+                continue;
+            }
+            $comp = [];
+            $queue = [$start];
+            $visited[$start] = true;
+            while (!empty($queue)) {
+                $curr = array_shift($queue);
+                $comp[] = $curr;
+                foreach (array_keys($adj[$curr]) as $nb) {
+                    if (!isset($visited[$nb])) {
+                        $visited[$nb] = true;
+                        $queue[] = $nb;
+                    }
+                }
+            }
+
+            // Pilih canonical: prioritaskan akun pribadi murni (muncul sebagai pribadi & bukan jabatan)
+            $compLookup = array_flip($comp);
+            $canonical = 0;
+            foreach ($priOrder as $pid) {
+                if (isset($compLookup[$pid]) && !isset($jabSet[$pid])) {
+                    $canonical = $pid;
+                }
+            }
+            if ($canonical === 0) {
+                foreach ($priOrder as $pid) {
+                    if (isset($compLookup[$pid])) {
+                        $canonical = $pid;
+                    }
+                }
+            }
+            if ($canonical === 0) {
+                $canonical = $comp[0];
+            }
+
+            $ordered = [$canonical];
+            foreach ($comp as $uid) {
+                if ($uid !== $canonical) {
+                    $ordered[] = $uid;
+                }
+                $toCanonical[$uid] = $canonical;
+            }
+            $groups[$canonical] = $ordered;
+        }
+
         return [
             'to_canonical' => $toCanonical,
             'groups'       => $groups,
@@ -308,6 +355,24 @@ class Md_internal_chat extends CI_Model
             ->result();
     }
 
+    public function hasAdminInLinkedIds($linkedIds)
+    {
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) $linkedIds))));
+        if (empty($ids)) {
+            return false;
+        }
+        $row = $this->db
+            ->select('pengguna_id')
+            ->from('pengguna')
+            ->where_in('pengguna_id', $ids)
+            ->where('level', 'Administrator')
+            ->where('(is_active = 1 OR is_active IS NULL)', null, false)
+            ->limit(1)
+            ->get()
+            ->row();
+        return (bool) $row;
+    }
+
     public function saveAccountLink($jabatanId, $pribadiId, $actorId)
     {
         $jabatanId = (int) $jabatanId;
@@ -316,8 +381,9 @@ class Md_internal_chat extends CI_Model
             return ['error' => 'Pilih dua akun yang berbeda (Akun Jabatan dan Akun Pribadi).'];
         }
 
-        // Ganti tautan lama jika akun jabatan ini sudah pernah ditautkan
+        // Ganti tautan lama untuk akun jabatan ini & bersihkan tautan terbalik agar tidak terjadi duplikat siklus
         $this->db->where('jabatan_pengguna_id', $jabatanId)->delete('internal_chat_account_links');
+        $this->db->where(['jabatan_pengguna_id' => $pribadiId, 'pribadi_pengguna_id' => $jabatanId])->delete('internal_chat_account_links');
         $this->db->insert('internal_chat_account_links', [
             'jabatan_pengguna_id' => $jabatanId,
             'pribadi_pengguna_id' => $pribadiId,
@@ -326,18 +392,25 @@ class Md_internal_chat extends CI_Model
         ]);
         $this->_getLinkMap(true);
 
-        // Sinkronisasi keanggotaan room yang sudah ada agar kedua akun langsung melihat room yang sama
+        // Sinkronisasi keanggotaan room across seluruh klaster akun tertaut agar semua akun langsung melihat room yang sama
         $now = date('Y-m-d H:i:s');
-        $this->db->query(
-            "INSERT IGNORE INTO internal_chat_members (room_id, pengguna_id, role, last_read_message_id, joined_at)
-             SELECT room_id, ?, role, last_read_message_id, ? FROM internal_chat_members WHERE pengguna_id = ?",
-            [$pribadiId, $now, $jabatanId]
-        );
-        $this->db->query(
-            "INSERT IGNORE INTO internal_chat_members (room_id, pengguna_id, role, last_read_message_id, joined_at)
-             SELECT room_id, ?, role, last_read_message_id, ? FROM internal_chat_members WHERE pengguna_id = ?",
-            [$jabatanId, $now, $pribadiId]
-        );
+        $groupIds = $this->getLinkedUserIds($pribadiId);
+        if (count($groupIds) > 1) {
+            $ph = implode(',', array_fill(0, count($groupIds), '?'));
+            foreach ($groupIds as $targetUid) {
+                $this->db->query(
+                    "INSERT IGNORE INTO internal_chat_members (room_id, pengguna_id, role, last_read_message_id, joined_at)
+                     SELECT room_id, ?,
+                            CASE WHEN SUM(CASE WHEN role = 'owner' THEN 1 ELSE 0 END) > 0 THEN 'owner' ELSE 'member' END,
+                            MAX(last_read_message_id), ?
+                     FROM internal_chat_members
+                     WHERE pengguna_id IN ({$ph})
+                     GROUP BY room_id",
+                    array_merge([$targetUid, $now], $groupIds)
+                );
+            }
+        }
+        $this->syncDefaultDivisionRooms(true);
 
         return ['ok' => true];
     }
@@ -688,27 +761,197 @@ class Md_internal_chat extends CI_Model
 
     public function getAllowedSlashCommands()
     {
+        return array_keys($this->getSlashCommandRoleMap());
+    }
+
+    /**
+     * Peta hak akses role fungsional untuk tiap slash command.
+     * 'all' = semua karyawan; selain itu hanya role terkait (atau 1 room dengan pemegang role terkait).
+     */
+    public function getSlashCommandRoleMap()
+    {
         return [
-            'po',
-            'pomasuk',
-            'stok',
-            'tracking',
-            'task',
-            'izin',
-            'visilab',
-            'tiket',
-            'training',
-            'it',
-            'funnel',
-            'pelanggan',
-            'karyawan',
-            'kompetitor',
-            'forecast',
+            'po'         => ['gudang', 'finance', 'cro', 'marketing'],
+            'pomasuk'    => ['marketing', 'cro', 'gudang', 'finance'],
+            'stok'       => ['gudang', 'marketing', 'cro', 'teknisi'],
+            'tracking'   => ['gudang', 'finance', 'marketing', 'cro'],
+            'forecast'   => ['gudang', 'marketing', 'finance', 'cro'],
+            'task'       => ['all'],
+            'izin'       => ['regulatory', 'gudang', 'marketing'],
+            'visilab'    => ['visilab', 'marketing', 'cro', 'regulatory'],
+            'tiket'      => ['teknisi', 'cro', 'marketing', 'visilab'],
+            'training'   => ['teknisi', 'cro', 'marketing', 'hrga'],
+            'funnel'     => ['marketing', 'cro'],
+            'pelanggan'  => ['marketing', 'cro', 'teknisi', 'visilab', 'finance'],
+            'karyawan'   => ['all'],
+            'kompetitor' => ['marketing'],
         ];
     }
 
     /**
-     * Pure helper: validasi & normalisasi payload Smart Card (/po, /pomasuk, /stok, /tracking, /task, /izin, /visilab, /tiket, /training, /it, /funnel, /pelanggan, /karyawan, /kompetitor, /forecast).
+     * Pure helper: deteksi role fungsional & status super-user (Admin/Direksi) dari baris pengguna.
+     */
+    public function detectUserSlashRoles($userRow)
+    {
+        if (!$userRow) {
+            return ['is_super' => false, 'roles' => []];
+        }
+        $uid = (int) (is_array($userRow) ? ($userRow['pengguna_id'] ?? 0) : ($userRow->pengguna_id ?? 0));
+        $level = strtolower(trim((string) (is_array($userRow) ? ($userRow['level'] ?? '') : ($userRow->level ?? ''))));
+        $hirarki = trim((string) (is_array($userRow) ? ($userRow['hirarki'] ?? '') : ($userRow->hirarki ?? '')));
+        $divId = (int) (is_array($userRow) ? ($userRow['id_divisi'] ?? 0) : ($userRow->id_divisi ?? 0));
+        $jab = strtolower(trim((string) (is_array($userRow) ? ($userRow['jabatan'] ?? '') : ($userRow->jabatan ?? ''))));
+        $divNama = strtolower(trim((string) (is_array($userRow) ? ($userRow['nama_divisi'] ?? '') : ($userRow->nama_divisi ?? ''))));
+        $gaPribadiId = defined('GA_USER_ID') ? (int) GA_USER_ID : 771;
+
+        $isSuper = (
+            $level === 'administrator'
+            || $hirarki === '1'
+            || in_array($uid, [1, 54], true)
+            || strpos($jab, 'direktur') !== false
+            || strpos($jab, 'director') !== false
+            || strpos($jab, 'general manager') !== false
+        );
+
+        $roles = [];
+        $hay = $jab . ' ' . $divNama;
+
+        if ($divId === 3 || preg_match('/\b(marketing|sales)\b/i', $hay)) {
+            $roles['marketing'] = true;
+        }
+        if ($divId === 7 || preg_match('/(teknisi|engineer)/i', $hay)) {
+            $roles['teknisi'] = true;
+        }
+        if (preg_match('/(visilab|penguji|kalibrasi)/i', $hay)) {
+            $roles['visilab'] = true;
+        }
+        if (in_array($uid, [7, 15, 33, 61, 749, 769], true) || preg_match('/(gudang|warehouse|logistik|inventory|purchasing|import|\bpjt\b)/i', $hay)) {
+            $roles['gudang'] = true;
+        }
+        if ($divId === 8 || preg_match('/(legal|\biso\b|cdakb|regulatory|\bk3\b|perizinan)/i', $hay)) {
+            $roles['regulatory'] = true;
+        }
+        if (in_array($uid, [54, 110, 79, 106, 107, 714, 764, 777, 87, 23, 64], true) || preg_match('/(finance|accounting|keuangan|pajak|\btax\b)/i', $hay)) {
+            $roles['finance'] = true;
+        }
+        if ($divId === 9 || in_array($uid, [33, 72, 725], true) || preg_match('/(customer relation|\bcro\b)/i', $hay)) {
+            $roles['cro'] = true;
+        }
+        if (in_array($level, ['hrd', 'ga'], true) || in_array($uid, [58, $gaPribadiId], true) || preg_match('/(hrd|hrga|kepegawaian|general affair|personalia)/i', $hay)) {
+            $roles['hrga'] = true;
+        }
+
+        return [
+            'is_super' => $isSuper,
+            'roles'    => array_keys($roles),
+        ];
+    }
+
+    /**
+     * Pure helper: hitung daftar slash command yang boleh dipakai user pada suatu room.
+     * - User mendapat semua command sesuai rolenya sendiri (Admin/Direksi mendapat semua command).
+     * - Jika ada anggota lain di room yang memiliki role fungsional tertentu, user di room yang sama ikut bisa memakai command tersebut (shared_commands).
+     *   (Wildcard is_super milik Admin/Direksi tidak diwariskan ke member lain agar grup divisi tetap sesuai rolenya.)
+     */
+    public function computeAllowedSlashCommands($selfUserRows, $roomMemberRows = [], $isAdmin = false)
+    {
+        $roleMap = $this->getSlashCommandRoleMap();
+        $selfSuper = (bool) $isAdmin;
+        $selfRoles = [];
+
+        foreach ((array) $selfUserRows as $u) {
+            $det = $this->detectUserSlashRoles($u);
+            if ($det['is_super']) {
+                $selfSuper = true;
+            }
+            foreach ($det['roles'] as $r) {
+                $selfRoles[$r] = true;
+            }
+        }
+
+        $roomRoles = [];
+        foreach ((array) $roomMemberRows as $m) {
+            $det = $this->detectUserSlashRoles($m);
+            foreach ($det['roles'] as $r) {
+                $roomRoles[$r] = true;
+            }
+        }
+
+        $allowed = [];
+        $shared = [];
+        foreach ($roleMap as $cmd => $reqRoles) {
+            if ($selfSuper || in_array('all', $reqRoles, true)) {
+                $allowed[] = $cmd;
+                continue;
+            }
+            $ownMatch = false;
+            foreach ($reqRoles as $rr) {
+                if (isset($selfRoles[$rr])) {
+                    $ownMatch = true;
+                    break;
+                }
+            }
+            if ($ownMatch) {
+                $allowed[] = $cmd;
+                continue;
+            }
+            foreach ($reqRoles as $rr) {
+                if (isset($roomRoles[$rr])) {
+                    $allowed[] = $cmd;
+                    $shared[] = $cmd;
+                    break;
+                }
+            }
+        }
+
+        return [
+            'commands'        => $allowed,
+            'shared_commands' => $shared,
+        ];
+    }
+
+    /**
+     * Ambil daftar slash command yang diizinkan untuk user pada room tertentu (termasuk warisan role rekan satu room).
+     */
+    public function getAllowedSlashCommandsForUserInRoom($penggunaId, $roomId = 0, $isAdmin = false)
+    {
+        $linkedIds = $this->getLinkedUserIds($penggunaId);
+        $selfRows = [];
+        if (!empty($linkedIds)) {
+            $selfRows = $this->db
+                ->select('p.pengguna_id, p.level, p.hirarki, p.id_divisi, p.jabatan, d.nama AS nama_divisi')
+                ->from('pengguna p')
+                ->join('divisi d', 'd.id_divisi = p.id_divisi', 'left')
+                ->where_in('p.pengguna_id', $linkedIds)
+                ->get()
+                ->result();
+        }
+
+        $roomRows = [];
+        if ((int) $roomId > 0) {
+            $memberRows = $this->db->select('pengguna_id')->from('internal_chat_members')->where('room_id', (int) $roomId)->get()->result();
+            $expandedIds = [];
+            foreach ($memberRows as $mr) {
+                foreach ($this->getLinkedUserIds((int) $mr->pengguna_id) as $lid) {
+                    $expandedIds[$lid] = true;
+                }
+            }
+            if (!empty($expandedIds)) {
+                $roomRows = $this->db
+                    ->select('p.pengguna_id, p.level, p.hirarki, p.id_divisi, p.jabatan, d.nama AS nama_divisi')
+                    ->from('pengguna p')
+                    ->join('divisi d', 'd.id_divisi = p.id_divisi', 'left')
+                    ->where_in('p.pengguna_id', array_keys($expandedIds))
+                    ->get()
+                    ->result();
+            }
+        }
+
+        return $this->computeAllowedSlashCommands($selfRows, $roomRows, $isAdmin);
+    }
+
+    /**
+     * Pure helper: validasi & normalisasi payload Smart Card (/po, /pomasuk, /stok, /tracking, /task, /izin, /visilab, /tiket, /training, /funnel, /pelanggan, /karyawan, /kompetitor, /forecast).
      */
     public function parseCardPayload($rawCard)
     {
@@ -1381,7 +1624,14 @@ class Md_internal_chat extends CI_Model
             $linkedIds = $this->getLinkedUserIds($canonical);
             $insertedAny = false;
             foreach ($linkedIds as $lid) {
-                $user = $this->db->select('pengguna_id, nama')->get_where('pengguna', ['pengguna_id' => $lid, 'is_active' => 1])->row();
+                $user = $this->db
+                    ->select('pengguna_id, nama')
+                    ->from('pengguna')
+                    ->where('pengguna_id', $lid)
+                    ->where('(is_active = 1 OR is_active IS NULL)', null, false)
+                    ->limit(1)
+                    ->get()
+                    ->row();
                 if (!$user) {
                     continue;
                 }
@@ -3407,47 +3657,6 @@ class Md_internal_chat extends CI_Model
                     'badge'    => $st[1],
                     'meta'     => $meta,
                     'url'      => 'training_teknisi',
-                ];
-            }
-        } elseif ($cmd === 'it') {
-            $this->db
-                ->select('t.id_ticket, t.kode_tiket, t.subject, t.prioritas, t.status_tiket, p.nama AS pembuat, pr.nama AS penerima, a.nama AS nama_aset')
-                ->from('it_ticket t')
-                ->join('pengguna p', 'p.pengguna_id = t.id_pembuat', 'left')
-                ->join('pengguna pr', 'pr.pengguna_id = t.id_penerima', 'left')
-                ->join('aset a', 'a.id = t.id_aset', 'left');
-            if ($q !== '') {
-                $this->db->group_start()
-                    ->like('t.kode_tiket', $q)
-                    ->or_like('t.subject', $q)
-                    ->or_like('p.nama', $q)
-                    ->or_like('a.nama', $q)
-                    ->group_end();
-            }
-            $rows = @$this->db->order_by('t.id_ticket', 'DESC')->limit(15)->get()->result();
-            foreach ((array) $rows as $r) {
-                $stStr = trim((string) ($r->status_tiket ?? 'Open'));
-                $stLow = strtolower($stStr);
-                $badge = (strpos($stLow, 'selesai') !== false || strpos($stLow, 'close') !== false || strpos($stLow, 'done') !== false)
-                    ? 'success'
-                    : ((strpos($stLow, 'proses') !== false || strpos($stLow, 'progress') !== false) ? 'info' : 'warning');
-                $url = function_exists('encrypt') ? ('it_maintenance/detail_ticket/' . encrypt($r->id_ticket)) : 'it_maintenance';
-                $meta = [];
-                if (!empty($r->pembuat)) $meta[] = ['label' => 'Pelapor', 'value' => $r->pembuat];
-                if (!empty($r->penerima)) $meta[] = ['label' => 'IT PIC', 'value' => $r->penerima];
-                if (!empty($r->nama_aset)) $meta[] = ['label' => 'Aset', 'value' => $r->nama_aset];
-                if (!empty($r->prioritas)) $meta[] = ['label' => 'Prioritas', 'value' => (string) $r->prioritas];
-
-                $items[] = [
-                    'type'     => 'it',
-                    'id'       => (string) $r->id_ticket,
-                    'code'     => (string) ($r->kode_tiket ?: ('IT #' . $r->id_ticket)),
-                    'title'    => (string) $r->subject,
-                    'subtitle' => trim(($r->pembuat ?: '-') . ($r->nama_aset ? ' • ' . $r->nama_aset : '')),
-                    'status'   => $stStr ?: 'Open',
-                    'badge'    => $badge,
-                    'meta'     => $meta,
-                    'url'      => $url,
                 ];
             }
         } elseif ($cmd === 'funnel') {

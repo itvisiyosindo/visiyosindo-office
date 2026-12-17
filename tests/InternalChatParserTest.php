@@ -43,6 +43,21 @@ assert($linkMap['to_canonical'][58] === 771, 'GA 58 should map to 771');
 assert($linkMap['to_canonical'][771] === 771, 'Novem 771 should map to 771');
 assert($linkMap['groups'][771] === [771, 58], 'Group 771 should contain [771, 58]');
 
+// 2b. Transitive / Chained & Reversed Account Links (misal 58->771 + 100->58 atau 58->771 + 771->58)
+$chainMap = $m->buildLinkGroups([
+    (object) ['jabatan_pengguna_id' => 58, 'pribadi_pengguna_id' => 771],
+    (object) ['jabatan_pengguna_id' => 100, 'pribadi_pengguna_id' => 58],
+]);
+assert($chainMap['to_canonical'][100] === 771 && $chainMap['to_canonical'][58] === 771 && $chainMap['to_canonical'][771] === 771, 'Chained links must share one canonical ID');
+assert(count($chainMap['groups'][771]) === 3 && in_array(100, $chainMap['groups'][771], true) && in_array(58, $chainMap['groups'][771], true), 'All 3 chained accounts must be in one group');
+
+$revMap = $m->buildLinkGroups([
+    (object) ['jabatan_pengguna_id' => 58, 'pribadi_pengguna_id' => 771],
+    (object) ['jabatan_pengguna_id' => 771, 'pribadi_pengguna_id' => 58],
+]);
+assert($revMap['to_canonical'][58] === $revMap['to_canonical'][771], 'Reversed duplicate links must share same canonical');
+assert(count($revMap['groups'][$revMap['to_canonical'][58]]) === 2, 'Reversed duplicate links must contain both IDs');
+
 $merged = $m->mergeUsersByLinks([
     (object) ['pengguna_id' => 58, 'nama' => 'GA', 'jabatan' => 'General Affair', 'nama_divisi' => 'GA'],
     (object) ['pengguna_id' => 771, 'nama' => 'Novemby Ardiansyah Putra', 'jabatan' => 'Staff GA', 'nama_divisi' => 'GA'],
@@ -91,8 +106,9 @@ assert(is_array($card) && $card['type'] === 'po' && count($card['meta']) === 1, 
 $xssCard = $m->parseCardPayload(['type' => 'stok', 'title' => 'Alat X', 'url' => 'javascript:alert(1)']);
 assert(is_array($xssCard) && $xssCard['url'] === '', 'javascript: URL must be stripped from Smart Card');
 assert($m->parseCardPayload(['type' => 'unknown', 'title' => 'Test']) === null, 'Unknown card type must return null');
-assert(count($m->getAllowedSlashCommands()) === 15, 'Expected 15 slash commands');
-foreach (['pomasuk', 'tracking', 'visilab', 'tiket', 'training', 'it', 'funnel', 'pelanggan', 'karyawan', 'kompetitor', 'forecast'] as $newCmd) {
+assert($m->parseCardPayload(['type' => 'it', 'title' => 'Removed IT']) === null, 'Removed /it card type must return null');
+assert(count($m->getAllowedSlashCommands()) === 14, 'Expected 14 slash commands');
+foreach (['pomasuk', 'tracking', 'visilab', 'tiket', 'training', 'funnel', 'pelanggan', 'karyawan', 'kompetitor', 'forecast'] as $newCmd) {
     $parsedNew = $m->parseCardPayload(['type' => $newCmd, 'title' => 'Sample ' . $newCmd]);
     assert(is_array($parsedNew) && $parsedNew['type'] === $newCmd, "Slash command card $newCmd must parse");
 }
@@ -147,4 +163,36 @@ assert($fmt1 === "*Notifikasi Tiket*\n\nHubungi +628123456", 'URL-encoded WA tex
 $fmt2 = $m->formatWaTextForChat(rawurlencode("*Tracking Import*\nCP: +62812345\n_Sistem Office PT Visi Yosindo Medikal_"));
 assert($fmt2 === "*Tracking Import*\nCP: +62812345", 'rawurlencode WA text with +62 must preserve +62: ' . $fmt2);
 
-echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 24h Photo + Mentions/DeepLink/@semua + WA Cooldown + WA Group Mirror + SmartCard + Poll/Checklist + Reactions)\n";
+// 11. Slash Command Role Access & Shared-Room Inheritance
+$uTeknisi = (object) ['pengguna_id' => 201, 'level' => 'User', 'hirarki' => '4', 'id_divisi' => 7, 'jabatan' => 'Teknisi Medikal', 'nama_divisi' => 'Teknisi'];
+$uMarketing = (object) ['pengguna_id' => 202, 'level' => 'User', 'hirarki' => '4', 'id_divisi' => 3, 'jabatan' => 'Sales Marketing', 'nama_divisi' => 'Marketing'];
+$uAdmin = (object) ['pengguna_id' => 1, 'level' => 'Administrator', 'hirarki' => '1', 'id_divisi' => 0, 'jabatan' => 'Administrator', 'nama_divisi' => ''];
+$uStaffUmum = (object) ['pengguna_id' => 203, 'level' => 'User', 'hirarki' => '4', 'id_divisi' => 99, 'jabatan' => 'Staff Umum', 'nama_divisi' => 'Umum'];
+
+$detTek = $m->detectUserSlashRoles($uTeknisi);
+assert($detTek['is_super'] === false && in_array('teknisi', $detTek['roles'], true), 'Teknisi role must be detected');
+$detAdm = $m->detectUserSlashRoles($uAdmin);
+assert($detAdm['is_super'] === true, 'Admin must be detected as super user');
+
+// Teknisi sendiri + Admin di room yang sama: Admin is_super TIDAK bocor ke Teknisi
+$aclTekOnly = $m->computeAllowedSlashCommands([$uTeknisi], [$uTeknisi, $uAdmin], false);
+assert(in_array('tiket', $aclTekOnly['commands'], true) && in_array('stok', $aclTekOnly['commands'], true), 'Teknisi must have tiket & stok');
+assert(in_array('task', $aclTekOnly['commands'], true) && in_array('karyawan', $aclTekOnly['commands'], true), 'Teknisi must have universal commands');
+assert(!in_array('kompetitor', $aclTekOnly['commands'], true) && !in_array('funnel', $aclTekOnly['commands'], true), 'Admin wildcard must not leak kompetitor/funnel to Teknisi');
+assert(empty($aclTekOnly['shared_commands']), 'No shared commands expected with only Admin');
+
+// Teknisi satu grup dengan Marketing: Teknisi ikut bisa pakai /kompetitor, /funnel, /po, /izin sebagai shared_commands
+$aclTekWithMkt = $m->computeAllowedSlashCommands([$uTeknisi], [$uTeknisi, $uMarketing], false);
+assert(in_array('kompetitor', $aclTekWithMkt['commands'], true) && in_array('kompetitor', $aclTekWithMkt['shared_commands'], true), 'Teknisi in room with Marketing must inherit /kompetitor');
+assert(in_array('funnel', $aclTekWithMkt['commands'], true) && in_array('funnel', $aclTekWithMkt['shared_commands'], true), 'Teknisi in room with Marketing must inherit /funnel');
+assert(in_array('tiket', $aclTekWithMkt['commands'], true) && !in_array('tiket', $aclTekWithMkt['shared_commands'], true), 'Own command /tiket must not be marked shared');
+
+// Staff umum tanpa role khusus di room sendiri -> hanya /task dan /karyawan
+$aclUmum = $m->computeAllowedSlashCommands([$uStaffUmum], [$uStaffUmum], false);
+assert($aclUmum['commands'] === ['task', 'karyawan'], 'General staff alone must only get universal commands');
+
+// Admin sendiri di room kosong -> tetap dapat semua 14 command
+$aclAdm = $m->computeAllowedSlashCommands([$uAdmin], [], true);
+assert(count($aclAdm['commands']) === 14 && empty($aclAdm['shared_commands']), 'Admin must have all 14 slash commands');
+
+echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 24h Photo + Mentions/DeepLink/@semua + WA Cooldown + WA Group Mirror + SmartCard + Slash Role ACL + Poll/Checklist + Reactions)\n";

@@ -27,11 +27,15 @@ class Internal_chat extends CI_Controller
             $row = $this->db->select('nama')->get_where('pengguna', ['pengguna_id' => $id])->row();
             $nama = $row ? $row->nama : 'User #' . $id;
         }
+        $linkedIds = $this->md_internal_chat->getLinkedUserIds($id);
+        $isSessionAdmin = isAdmin();
+        $isAdmin = $isSessionAdmin || $this->md_internal_chat->hasAdminInLinkedIds($linkedIds);
         return [
-            'id'         => $id,
-            'linked_ids' => $this->md_internal_chat->getLinkedUserIds($id),
-            'nama'       => $nama,
-            'is_admin'   => isAdmin(),
+            'id'               => $id,
+            'linked_ids'       => $linkedIds,
+            'nama'             => $nama,
+            'is_admin'         => $isAdmin,
+            'is_session_admin' => $isSessionAdmin,
         ];
     }
 
@@ -206,6 +210,16 @@ class Internal_chat extends CI_Controller
             'sync_token'       => date('Y-m-d H:i:s', $nowTs - 1),
         ];
 
+        $hasSystemMsg = false;
+        if ($afterId > 0 && !empty($messages)) {
+            foreach ($messages as $m) {
+                if ((int) ($m->is_system ?? 0) === 1) {
+                    $hasSystemMsg = true;
+                    break;
+                }
+            }
+        }
+
         if ($isInitial || $aroundId > 0) {
             $payload['members'] = $this->md_internal_chat->getRoomMembers($roomId);
             $payload['unread_mention_ids'] = $this->md_internal_chat->getRoomMentionMessageIds($roomId, $me['id'], $prevReadId);
@@ -218,6 +232,12 @@ class Internal_chat extends CI_Controller
                 }
             }
             $payload['new_mention_ids'] = $newMentions;
+        }
+
+        if ($isInitial || $aroundId > 0 || $hasSystemMsg) {
+            $slashAcl = $this->md_internal_chat->getAllowedSlashCommandsForUserInRoom($me['id'], $roomId, !empty($me['is_admin']));
+            $payload['allowed_slash_commands'] = $slashAcl['commands'];
+            $payload['shared_slash_commands'] = $slashAcl['shared_commands'];
         }
 
         $this->_json($payload);
@@ -284,6 +304,20 @@ class Internal_chat extends CI_Controller
             $this->_json(['status' => 'error', 'msg' => 'Anda bukan anggota room ini.'], 403);
         }
 
+        $cardJson = $this->input->post('card_json', FALSE);
+        if (!empty($cardJson)) {
+            $parsedCard = $this->md_internal_chat->parseCardPayload($cardJson);
+            if ($parsedCard) {
+                $acl = $this->md_internal_chat->getAllowedSlashCommandsForUserInRoom($me['id'], $roomId, !empty($me['is_admin']));
+                if (!in_array($parsedCard['type'], $acl['commands'], true)) {
+                    $this->_json([
+                        'status' => 'error',
+                        'msg'    => 'Anda tidak memiliki akses mengirim kartu /' . $parsedCard['type'] . ' di room ini.',
+                    ], 403);
+                }
+            }
+        }
+
         $upload = $this->_handleImageUpload();
         if (!empty($upload['error'])) {
             $this->_json(['status' => 'error', 'msg' => $upload['error']], 422);
@@ -295,7 +329,7 @@ class Internal_chat extends CI_Controller
             'gdrive_title'     => $this->input->post('gdrive_title', TRUE),
             'image_path'       => $upload['path'],
             'image_expires_at' => $upload['expires_at'],
-            'card_json'        => $this->input->post('card_json', FALSE),
+            'card_json'        => $cardJson,
             'poll_json'        => $this->input->post('poll_json', FALSE),
             'reply_to_id'      => $this->input->post('reply_to_id', TRUE),
             'mention_ids'      => $this->input->post('mention_ids'),
@@ -568,10 +602,13 @@ class Internal_chat extends CI_Controller
             $memberIds = array_filter(explode(',', (string) $memberIds));
         }
         $added = $this->md_internal_chat->addMembers($roomId, $memberIds, $me['id'], $me['nama']);
+        $slashAcl = $this->md_internal_chat->getAllowedSlashCommandsForUserInRoom($me['id'], $roomId, !empty($me['is_admin']));
         $this->_json([
-            'status'  => 'ok',
-            'added'   => $added,
-            'members' => $this->md_internal_chat->getRoomMembers($roomId),
+            'status'                 => 'ok',
+            'added'                  => $added,
+            'members'                => $this->md_internal_chat->getRoomMembers($roomId),
+            'allowed_slash_commands' => $slashAcl['commands'],
+            'shared_slash_commands'  => $slashAcl['shared_commands'],
         ]);
     }
 
@@ -590,9 +627,12 @@ class Internal_chat extends CI_Controller
         }
 
         $this->md_internal_chat->removeMember($roomId, $targetId, $me['id'], $me['nama']);
+        $slashAcl = $this->md_internal_chat->getAllowedSlashCommandsForUserInRoom($me['id'], $roomId, !empty($me['is_admin']));
         $this->_json([
-            'status'  => 'ok',
-            'members' => $this->md_internal_chat->getRoomMembers($roomId),
+            'status'                 => 'ok',
+            'members'                => $this->md_internal_chat->getRoomMembers($roomId),
+            'allowed_slash_commands' => $slashAcl['commands'],
+            'shared_slash_commands'  => $slashAcl['shared_commands'],
         ]);
     }
 
@@ -610,7 +650,7 @@ class Internal_chat extends CI_Controller
     public function account_links()
     {
         $me = $this->_me();
-        if (!$me['is_admin']) {
+        if (empty($me['is_session_admin'])) {
             $this->_json(['status' => 'error', 'msg' => 'Hanya Administrator yang dapat mengelola tautan akun.'], 403);
         }
         $this->_json([
@@ -623,7 +663,7 @@ class Internal_chat extends CI_Controller
     public function save_account_link()
     {
         $me = $this->_me();
-        if (!$me['is_admin']) {
+        if (empty($me['is_session_admin'])) {
             $this->_json(['status' => 'error', 'msg' => 'Hanya Administrator yang dapat menautkan akun.'], 403);
         }
         $jabId = (int) $this->input->post('jabatan_pengguna_id');
@@ -641,7 +681,7 @@ class Internal_chat extends CI_Controller
     public function delete_account_link()
     {
         $me = $this->_me();
-        if (!$me['is_admin']) {
+        if (empty($me['is_session_admin'])) {
             $this->_json(['status' => 'error', 'msg' => 'Hanya Administrator yang dapat menghapus tautan akun.'], 403);
         }
         $linkId = (int) $this->input->post('id');
@@ -802,8 +842,20 @@ class Internal_chat extends CI_Controller
 
     public function slash_search()
     {
+        $me = $this->_me();
         $cmd = strtolower(trim((string) $this->input->get('cmd', TRUE)));
         $q = trim((string) $this->input->get('q', TRUE));
+        $roomId = (int) $this->input->get('room_id');
+        if ($roomId > 0 && !$this->md_internal_chat->isMember($roomId, $me['id'], !empty($me['is_admin']))) {
+            $this->_json(['status' => 'error', 'msg' => 'Anda bukan anggota room ini.'], 403);
+        }
+        $acl = $this->md_internal_chat->getAllowedSlashCommandsForUserInRoom($me['id'], $roomId, !empty($me['is_admin']));
+        if (!in_array($cmd, $acl['commands'], true)) {
+            $this->_json([
+                'status' => 'error',
+                'msg'    => 'Perintah /' . $cmd . ' hanya untuk role terkait (atau room yang beranggotakan role tersebut).',
+            ], 403);
+        }
         $items = $this->md_internal_chat->searchSlashCommand($cmd, $q);
         $this->_json([
             'status' => 'ok',

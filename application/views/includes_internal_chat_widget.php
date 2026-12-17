@@ -1389,7 +1389,6 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
 .icw-smart-card.type-visilab { border-left-color: #06b6d4; }
 .icw-smart-card.type-tiket { border-left-color: #ef4444; }
 .icw-smart-card.type-training { border-left-color: #ec4899; }
-.icw-smart-card.type-it { border-left-color: #475569; }
 .icw-smart-card.type-funnel { border-left-color: #6366f1; }
 .icw-smart-card.type-pelanggan { border-left-color: #14b8a6; }
 .icw-smart-card.type-karyawan { border-left-color: #22c55e; }
@@ -2149,7 +2148,6 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         { cmd: 'visilab',    label: '/visilab',    icon: 'fas fa-flask',            desc: 'Perizinan Alat & Kalibrasi Visilab' },
         { cmd: 'tiket',      label: '/tiket',      icon: 'fas fa-ticket-alt',       desc: 'Tiket Helpdesk / Layanan Teknisi' },
         { cmd: 'training',   label: '/training',   icon: 'fas fa-chalkboard-teacher', desc: 'Jadwal & status Training Teknisi' },
-        { cmd: 'it',         label: '/it',         icon: 'fas fa-laptop-medical',   desc: 'Tiket IT Maintenance & Aset' },
         { cmd: 'funnel',     label: '/funnel',     icon: 'fas fa-filter',           desc: 'Marketing Funnel / Pipeline' },
         { cmd: 'pelanggan',  label: '/pelanggan',  icon: 'fas fa-hospital',         desc: 'Info Pelanggan / Rumah Sakit & CP' },
         { cmd: 'karyawan',   label: '/karyawan',   icon: 'fas fa-id-badge',         desc: 'Kontak, Jabatan & No. WA Karyawan' },
@@ -2170,6 +2168,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
     var state = {
         isOpen: false,
         activeTab: 'project',
+        userPickedTab: false,
         statusFilter: 'ongoing',
         quickFilter: 'all',
         globalSearchMode: false,
@@ -2206,6 +2205,8 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         slashMatches: [],
         slashActiveIdx: 0,
         slashStartPos: -1,
+        allowedSlashCommands: IS_ADMIN ? SLASH_DEFS.map(function(d) { return d.cmd; }) : ['task', 'karyawan'],
+        sharedSlashCommands: [],
         pollTab: 'poll',
         forwardMsg: null,
         allUsers: null,
@@ -2352,7 +2353,6 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
             visilab: 'Visilab',
             tiket: 'Tiket Helpdesk',
             training: 'Training Teknisi',
-            it: 'IT Maintenance',
             funnel: 'Marketing Funnel',
             pelanggan: 'Pelanggan / RS',
             karyawan: 'Kontak Karyawan',
@@ -2369,7 +2369,6 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
             visilab: 'fas fa-flask',
             tiket: 'fas fa-ticket-alt',
             training: 'fas fa-chalkboard-teacher',
-            it: 'fas fa-laptop-medical',
             funnel: 'fas fa-filter',
             pelanggan: 'fas fa-hospital',
             karyawan: 'fas fa-id-badge',
@@ -2655,11 +2654,27 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                 state.myLinkedIds = res.me.linked_ids.map(function(x) { return parseInt(x, 10); });
             }
             state.rooms = res.rooms || [];
+            if (!state.userPickedTab && state.activeTab === 'project' && state.quickFilter === 'all' && !state.activeRoomId) {
+                var hasProj = state.rooms.some(function(r) {
+                    return r.room_type === 'project' && (!state.statusFilter || r.status === state.statusFilter);
+                });
+                var hasDiv = state.rooms.some(function(r) { return r.room_type === 'division'; });
+                if (!hasProj && hasDiv) {
+                    state.activeTab = 'division';
+                    $('.icw-sidebar .icw-tab').removeClass('active');
+                    $('.icw-sidebar .icw-tab[data-tab="division"]').addClass('active');
+                }
+            }
             updateBadge(res.total_unread);
             if (!state.globalSearchMode) {
                 renderRoomList();
             }
             if (typeof cb === 'function') cb(state.rooms);
+        }).fail(function(xhr) {
+            if (!silent) {
+                var msg = (xhr && xhr.responseJSON && xhr.responseJSON.msg) ? xhr.responseJSON.msg : 'Gagal memuat daftar room chat.';
+                $('#icw-room-list').html('<div style="text-align:center;padding:24px 12px;color:#ef4444;font-size:12px;">' + esc(msg) + '</div>');
+            }
         }).always(function() {
             state.pollRoomBusy = false;
         });
@@ -2864,6 +2879,8 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         state.allMentionIds = [];
         state.pendingMentions = [];
         state.pendingMentionAll = false;
+        state.allowedSlashCommands = IS_ADMIN ? SLASH_DEFS.map(function(d) { return d.cmd; }) : ['task', 'karyawan'];
+        state.sharedSlashCommands = [];
         cancelReply();
         cancelEdit();
         clearPendingPhoto();
@@ -3060,6 +3077,12 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         }
         if (Array.isArray(res.read_states)) {
             state.readStates = res.read_states;
+        }
+        if (Array.isArray(res.allowed_slash_commands)) {
+            state.allowedSlashCommands = res.allowed_slash_commands;
+        }
+        if (Array.isArray(res.shared_slash_commands)) {
+            state.sharedSlashCommands = res.shared_slash_commands;
         }
         state.canManage = !!res.can_manage;
         renderActiveRoomHeader(res.room);
@@ -3459,8 +3482,11 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         }
         var html = state.slashMatches.map(function(it, idx) {
             if (it._isCmdHint) {
+                var sharedBadge = it._isShared
+                    ? '<span class="icw-tag" style="background:#ede9fe;color:#6d28d9;margin-left:5px;font-size:9.5px;">via grup</span>'
+                    : '';
                 return '<div class="icw-mention-item ' + (idx === state.slashActiveIdx ? 'active' : '') + '" data-sidx="' + idx + '">' +
-                    '<span><i class="' + esc(it.icon || 'fas fa-terminal') + '" style="width:16px;color:#2563eb;margin-right:5px;"></i><strong>' + esc(it.label) + '</strong></span>' +
+                    '<span><i class="' + esc(it.icon || 'fas fa-terminal') + '" style="width:16px;color:#2563eb;margin-right:5px;"></i><strong>' + esc(it.label) + '</strong>' + sharedBadge + '</span>' +
                     '<span style="font-size:10.5px;color:#64748b;text-align:right;margin-left:8px;">' + esc(it.desc) + '</span>' +
                 '</div>';
             }
@@ -3480,18 +3506,24 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         if (!el || state.editingMsg) { hideSlashPopup(); return; }
         var pos = el.selectionStart || 0;
         var before = (el.value || '').slice(0, pos);
-        // Mode 1: /po, /pomasuk, /stok, /tracking, /task, /izin, /visilab, /tiket, /training, /it, /funnel, /pelanggan, /karyawan, /kompetitor, /forecast
-        var cmdMatch = before.match(/(?:^|\s)\/(pomasuk|po|stok|tracking|task|izin|visilab|tiket|training|it|funnel|pelanggan|karyawan|kompetitor|forecast)(?:\s+([^\n]{0,40}))?$/i);
+        // Mode 1: /po, /pomasuk, /stok, /tracking, /task, /izin, /visilab, /tiket, /training, /funnel, /pelanggan, /karyawan, /kompetitor, /forecast
+        var cmdMatch = before.match(/(?:^|\s)\/(pomasuk|po|stok|tracking|task|izin|visilab|tiket|training|funnel|pelanggan|karyawan|kompetitor|forecast)(?:\s+([^\n]{0,40}))?$/i);
         if (cmdMatch && (before.slice(-1) === ' ' || typeof cmdMatch[2] === 'string')) {
             var cmd = cmdMatch[1].toLowerCase();
             var q = (cmdMatch[2] || '').trim();
             state.slashCmd = cmd;
             state.slashStartPos = pos - cmdMatch[0].length + (cmdMatch[0][0] === '/' ? 0 : 1);
             clearTimeout(slashSearchTimer);
+            if (state.allowedSlashCommands.indexOf(cmd) === -1) {
+                state.slashMatches = [];
+                $('#icw-slash-popup').html('<div style="padding:8px 10px;color:#b45309;font-size:11.5px;"><i class="fas fa-lock" style="margin-right:4px;"></i>Perintah /' + esc(cmd) + ' hanya untuk role terkait (atau room yang beranggotakan role tersebut).</div>').addClass('show');
+                return;
+            }
+            var reqRoomId = state.activeRoomId || 0;
             slashSearchTimer = setTimeout(function() {
                 $('#icw-slash-popup').html('<div style="padding:8px 10px;color:#94a3b8;font-size:11.5px;"><i class="fas fa-spinner fa-spin"></i> Memuat data /' + esc(cmd) + '...</div>').addClass('show');
-                $.getJSON(API + 'slash_search?cmd=' + encodeURIComponent(cmd) + '&q=' + encodeURIComponent(q), function(res) {
-                    if (state.slashCmd !== cmd) return;
+                $.getJSON(API + 'slash_search?cmd=' + encodeURIComponent(cmd) + '&q=' + encodeURIComponent(q) + '&room_id=' + encodeURIComponent(reqRoomId)).done(function(res) {
+                    if (state.slashCmd !== cmd || (state.activeRoomId || 0) !== reqRoomId) return;
                     var items = (res && res.items) ? res.items : [];
                     if (!items.length) {
                         $('#icw-slash-popup').html('<div style="padding:8px 10px;color:#94a3b8;font-size:11.5px;">Data /' + esc(cmd) + ' tidak ditemukan.</div>').addClass('show');
@@ -3501,21 +3533,41 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                     state.slashMatches = items;
                     state.slashActiveIdx = 0;
                     renderSlashPopup();
+                }).fail(function(xhr) {
+                    if (state.slashCmd !== cmd) return;
+                    var msg = (xhr && xhr.responseJSON && xhr.responseJSON.msg) ? xhr.responseJSON.msg : ('Gagal memuat data /' + cmd + '.');
+                    $('#icw-slash-popup').html('<div style="padding:8px 10px;color:#b45309;font-size:11.5px;"><i class="fas fa-lock" style="margin-right:4px;"></i>' + esc(msg) + '</div>').addClass('show');
+                    state.slashMatches = [];
                 });
             }, 180);
             return;
         }
-        // Mode 2: Mengetik "/" atau "/p" dst -> tampilkan daftar slash command
+        // Mode 2: Mengetik "/" atau "/p" dst -> tampilkan daftar slash command sesuai role/room
         var hintMatch = before.match(/(?:^|\s)\/([a-z]{0,12})$/i);
         if (hintMatch) {
             var hq = (hintMatch[1] || '').toLowerCase();
             state.slashCmd = '';
             state.slashStartPos = pos - hintMatch[1].length - 1;
             state.slashMatches = SLASH_DEFS.filter(function(d) {
+                if (state.allowedSlashCommands.indexOf(d.cmd) === -1) return false;
                 return !hq || d.cmd.indexOf(hq) !== -1 || d.desc.toLowerCase().indexOf(hq) !== -1;
             }).map(function(d) {
-                return { _isCmdHint: true, cmd: d.cmd, label: d.label, icon: d.icon, desc: d.desc };
+                return {
+                    _isCmdHint: true,
+                    cmd: d.cmd,
+                    label: d.label,
+                    icon: d.icon,
+                    desc: d.desc,
+                    _isShared: state.sharedSlashCommands.indexOf(d.cmd) !== -1
+                };
             });
+            if (!state.slashMatches.length && hq) {
+                var restrictedHit = SLASH_DEFS.some(function(d) { return d.cmd.indexOf(hq) === 0; });
+                if (restrictedHit) {
+                    $('#icw-slash-popup').html('<div style="padding:8px 10px;color:#b45309;font-size:11.5px;"><i class="fas fa-lock" style="margin-right:4px;"></i>Perintah /' + esc(hq) + ' tidak tersedia untuk role di room ini.</div>').addClass('show');
+                    return;
+                }
+            }
             state.slashActiveIdx = 0;
             renderSlashPopup();
             return;
@@ -4090,6 +4142,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
 
     // Tabs & Filters
     $('#icw-root').on('click', '.icw-sidebar .icw-tab', function() {
+        state.userPickedTab = true;
         state.activeTab = $(this).data('tab');
         $('.icw-sidebar .icw-tab').removeClass('active');
         $(this).addClass('active');
@@ -4756,6 +4809,8 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         $.post(API + 'add_members', { room_id: state.activeRoomId, member_ids: ids }, function(res) {
             if (res && res.status === 'ok') {
                 if (Array.isArray(res.members)) state.roomMembers = res.members;
+                if (Array.isArray(res.allowed_slash_commands)) state.allowedSlashCommands = res.allowed_slash_commands;
+                if (Array.isArray(res.shared_slash_commands)) state.sharedSlashCommands = res.shared_slash_commands;
                 openDrawer();
                 fetchMessages(false);
             }
@@ -4767,6 +4822,8 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         $.post(API + 'remove_member', { room_id: state.activeRoomId, pengguna_id: uid }, function(res) {
             if (res && res.status === 'ok') {
                 if (Array.isArray(res.members)) state.roomMembers = res.members;
+                if (Array.isArray(res.allowed_slash_commands)) state.allowedSlashCommands = res.allowed_slash_commands;
+                if (Array.isArray(res.shared_slash_commands)) state.sharedSlashCommands = res.shared_slash_commands;
                 openDrawer();
                 fetchMessages(false);
             }
