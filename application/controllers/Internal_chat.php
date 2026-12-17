@@ -328,17 +328,75 @@ class Internal_chat extends CI_Controller
             return ['path' => '', 'expires_at' => ''];
         }
         if ($_FILES['image']['error'] !== UPLOAD_ERR_OK) {
-            return ['error' => 'Gagal mengunggah foto. Silakan coba lagi.'];
-        }
-        $maxBytes = 5 * 1024 * 1024; // 5 MB
-        if ((int) $_FILES['image']['size'] > $maxBytes) {
-            return ['error' => 'Ukuran foto maksimal 5 MB.'];
+            if ($_FILES['image']['error'] === UPLOAD_ERR_INI_SIZE || $_FILES['image']['error'] === UPLOAD_ERR_FORM_SIZE) {
+                return ['error' => 'Ukuran file melebihi batas upload server (maks. 10 MB untuk PDF / 5 MB untuk foto).'];
+            }
+            return ['error' => 'Gagal mengunggah lampiran. Silakan coba lagi.'];
         }
 
         $tmpPath = $_FILES['image']['tmp_name'];
+        $origName = (string) ($_FILES['image']['name'] ?? '');
+        $fileSize = (int) ($_FILES['image']['size'] ?? 0);
+
+        $targetDir = FCPATH . 'uploads/internal_chat/';
+        if (!is_dir($targetDir) && !@mkdir($targetDir, 0755, true) && !is_dir($targetDir)) {
+            return ['error' => 'Gagal menyiapkan folder penyimpanan lampiran.'];
+        }
+        $htaccess = $targetDir . '.htaccess';
+        if (!is_file($htaccess)) {
+            @file_put_contents($htaccess, "Options -Indexes\n<FilesMatch \"\\.(php|phtml|php3|php4|php5|phar)$\">\n    Require all denied\n</FilesMatch>\n");
+        }
+
+        $rand = function_exists('random_bytes') ? bin2hex(random_bytes(6)) : substr(md5(uniqid('', true)), 0, 12);
+        $baseName = 'ic_' . date('Ymd_His') . '_' . $rand;
+
+        // Cek apakah file adalah dokumen PDF valid (%PDF- magic header)
+        $isPdf = false;
+        $extOrig = strtolower((string) pathinfo($origName, PATHINFO_EXTENSION));
+        $fh = @fopen($tmpPath, 'rb');
+        $head = $fh ? @fread($fh, 1024) : false;
+        if ($fh) {
+            @fclose($fh);
+        }
+        if ($head !== false && strpos($head, '%PDF-') !== false) {
+            $detectedMime = '';
+            if (function_exists('finfo_open')) {
+                $fi = @finfo_open(FILEINFO_MIME_TYPE);
+                if ($fi) {
+                    $detectedMime = strtolower((string) @finfo_file($fi, $tmpPath));
+                    @finfo_close($fi);
+                }
+            }
+            if ($extOrig === 'pdf' || in_array($detectedMime, ['application/pdf', 'application/x-pdf'], true)) {
+                $isPdf = true;
+            }
+        }
+
+        if ($isPdf) {
+            if ($fileSize <= 0 || $fileSize > Md_internal_chat::PDF_MAX_BYTES) {
+                return ['error' => 'Ukuran file PDF maksimal 10 MB.'];
+            }
+            $cleanPdf = $this->md_internal_chat->sanitizePdfDisplayName($origName);
+            $slug = preg_replace('/\.pdf$/i', '', $cleanPdf);
+            $fileName = $baseName . '__' . $slug . '.pdf';
+            $destFull = $targetDir . $fileName;
+            if (!@move_uploaded_file($tmpPath, $destFull)) {
+                return ['error' => 'Gagal menyimpan file PDF ke server.'];
+            }
+            return [
+                'path'       => 'uploads/internal_chat/' . $fileName,
+                'expires_at' => date('Y-m-d H:i:s', time() + Md_internal_chat::IMAGE_RETENTION_SECONDS),
+            ];
+        }
+
+        $maxBytes = 5 * 1024 * 1024; // 5 MB untuk foto
+        if ($fileSize > $maxBytes) {
+            return ['error' => 'Ukuran foto maksimal 5 MB.'];
+        }
+
         $imgInfo = @getimagesize($tmpPath);
         if (!$imgInfo || empty($imgInfo['mime'])) {
-            return ['error' => 'File harus berupa gambar yang valid (JPG, PNG, GIF, atau WEBP).'];
+            return ['error' => 'File harus berupa foto (JPG, PNG, GIF, WEBP) atau dokumen PDF yang valid.'];
         }
         $mimeMap = [
             'image/jpeg' => 'jpg',
@@ -348,26 +406,15 @@ class Internal_chat extends CI_Controller
         ];
         $mime = strtolower((string) $imgInfo['mime']);
         if (!isset($mimeMap[$mime])) {
-            return ['error' => 'Format foto hanya mendukung JPG, PNG, GIF, atau WEBP.'];
+            return ['error' => 'Format lampiran hanya mendukung JPG, PNG, GIF, WEBP, atau PDF.'];
         }
 
-        $targetDir = FCPATH . 'uploads/internal_chat/';
-        if (!is_dir($targetDir) && !@mkdir($targetDir, 0755, true) && !is_dir($targetDir)) {
-            return ['error' => 'Gagal menyiapkan folder penyimpanan foto.'];
-        }
-        $htaccess = $targetDir . '.htaccess';
-        if (!is_file($htaccess)) {
-            @file_put_contents($htaccess, "Options -Indexes\n<FilesMatch \"\\.(php|phtml|php3|php4|php5|phar)$\">\n    Require all denied\n</FilesMatch>\n");
-        }
-
-        $rand = function_exists('random_bytes') ? bin2hex(random_bytes(6)) : substr(md5(uniqid('', true)), 0, 12);
-        $baseName = 'ic_' . date('Ymd_His') . '_' . $rand;
         $fileName = $baseName . '.' . $mimeMap[$mime];
         $destFull = $targetDir . $fileName;
 
         // Safety net server-side: bila file non-GIF masih > 100 KB, kompres ulang ke JPEG < 100 KB via GD
         $saved = false;
-        if ($mime !== 'image/gif' && (int) $_FILES['image']['size'] > Md_internal_chat::IMAGE_TARGET_MAX_BYTES) {
+        if ($mime !== 'image/gif' && $fileSize > Md_internal_chat::IMAGE_TARGET_MAX_BYTES) {
             $jpgName = $baseName . '.jpg';
             if ($this->_compressImageUnderLimit($tmpPath, $mime, $targetDir . $jpgName)) {
                 $fileName = $jpgName;
@@ -394,7 +441,7 @@ class Internal_chat extends CI_Controller
             return;
         }
         if (!$this->md_internal_chat->isMember((int) $msg->room_id, $me['id'], !empty($me['is_admin']))) {
-            $this->_json(['status' => 'error', 'msg' => 'Anda tidak memiliki akses ke foto ini.'], 403);
+            $this->_json(['status' => 'error', 'msg' => 'Anda tidak memiliki akses ke lampiran ini.'], 403);
         }
         if ($this->md_internal_chat->isImageExpired($msg->image_expires_at)) {
             show_404();
@@ -416,15 +463,19 @@ class Internal_chat extends CI_Controller
             'png'  => 'image/png',
             'gif'  => 'image/gif',
             'webp' => 'image/webp',
+            'pdf'  => 'application/pdf',
         ];
         $mime = $mimeByExt[$ext] ?? 'application/octet-stream';
-        $downloadName = 'chat_foto_' . $msgId . '.' . $ext;
+        $downloadName = $this->md_internal_chat->extractAttachmentDisplayName($msg->image_path, $msgId);
+        $downloadName = preg_replace('/["\r\n]/', '', $downloadName);
+        $isInline = ($ext === 'pdf' && ((int) $this->input->get('inline')) === 1);
 
         while (ob_get_level() > 0) {
             @ob_end_clean();
         }
+        header('X-Content-Type-Options: nosniff');
         header('Content-Type: ' . $mime);
-        header('Content-Disposition: attachment; filename="' . $downloadName . '"');
+        header('Content-Disposition: ' . ($isInline ? 'inline' : 'attachment') . '; filename="' . $downloadName . '"');
         header('Content-Length: ' . filesize($fullPath));
         header('Cache-Control: private, max-age=86400');
         readfile($fullPath);
@@ -588,9 +639,15 @@ class Internal_chat extends CI_Controller
             if (!empty($sourceMsg->image_path) && !$this->md_internal_chat->isImageExpired($sourceMsg->image_expires_at)) {
                 $srcFull = FCPATH . ltrim($sourceMsg->image_path, '/');
                 if (is_file($srcFull)) {
-                    $ext = pathinfo($srcFull, PATHINFO_EXTENSION) ?: 'jpg';
+                    $ext = strtolower(pathinfo($srcFull, PATHINFO_EXTENSION) ?: 'jpg');
                     $rand = function_exists('random_bytes') ? bin2hex(random_bytes(6)) : substr(md5(uniqid('', true)), 0, 12);
-                    $copyRel = 'uploads/internal_chat/ic_' . date('Ymd_His') . '_' . $rand . '.' . $ext;
+                    if ($ext === 'pdf') {
+                        $cleanPdf = $this->md_internal_chat->extractAttachmentDisplayName($sourceMsg->image_path, $sourceMsgId);
+                        $slug = preg_replace('/\.pdf$/i', '', $cleanPdf);
+                        $copyRel = 'uploads/internal_chat/ic_' . date('Ymd_His') . '_' . $rand . '__' . $slug . '.pdf';
+                    } else {
+                        $copyRel = 'uploads/internal_chat/ic_' . date('Ymd_His') . '_' . $rand . '.' . $ext;
+                    }
                     if (@copy($srcFull, FCPATH . $copyRel)) {
                         $fwdImagePath = $copyRel;
                         $fwdImageExp = $sourceMsg->image_expires_at;

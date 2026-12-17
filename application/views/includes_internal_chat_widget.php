@@ -801,6 +801,69 @@ body.icw-standalone-app #icw-panel {
     font-size: 11px;
     font-style: italic;
 }
+.icw-pdf-card {
+    margin-top: 6px;
+    max-width: 300px;
+    border: 1px solid #fecaca;
+    background: #fef2f2;
+    border-radius: 10px;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+}
+.icw-pdf-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+}
+.icw-pdf-ico {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    background: #dc2626;
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    flex-shrink: 0;
+}
+.icw-pdf-info {
+    min-width: 0;
+    flex: 1;
+}
+.icw-pdf-name {
+    font-size: 12px;
+    font-weight: 700;
+    color: #7f1d1d;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.icw-pdf-meta {
+    font-size: 10px;
+    color: #991b1b;
+    margin-top: 1px;
+}
+.icw-pdf-actions {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+}
+.icw-photo-bar-pdf {
+    width: 36px;
+    height: 36px;
+    border-radius: 6px;
+    background: #dc2626;
+    color: #ffffff;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    font-size: 17px;
+    flex-shrink: 0;
+}
 
 /* Google Drive Preview Card */
 .icw-gdrive-card {
@@ -2532,11 +2595,11 @@ body.icw-standalone-app #icw-panel {
                     </div>
                 </div>
 
-                <!-- Drag & Drop Photo Overlay -->
+                <!-- Drag & Drop Photo / PDF Overlay -->
                 <div class="icw-drop-overlay" id="icw-drop-overlay">
                     <i class="fas fa-cloud-upload-alt" style="font-size:32px;"></i>
-                    <div>Lepas foto di sini untuk melampirkan</div>
-                    <div style="font-size:11px;font-weight:500;color:#475569;">Otomatis dikompres &lt; 100 KB • bertahan 30 hari</div>
+                    <div>Lepas foto atau PDF di sini untuk melampirkan</div>
+                    <div style="font-size:11px;font-weight:500;color:#475569;">Foto dikompres &lt; 100 KB • PDF maks. 10 MB • bertahan 30 hari</div>
                 </div>
 
                 <div class="icw-composer-wrap" id="icw-composer-wrap">
@@ -2584,12 +2647,13 @@ body.icw-standalone-app #icw-panel {
                     <div class="icw-photo-bar" id="icw-photo-bar">
                         <div class="icw-photo-bar-left">
                             <img class="icw-photo-bar-thumb" id="icw-photo-bar-thumb" src="" alt="Preview">
+                            <div class="icw-photo-bar-pdf" id="icw-photo-bar-pdf-icon"><i class="fas fa-file-pdf"></i></div>
                             <div style="min-width:0;">
                                 <div style="font-weight:600;color:#166534;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px;" id="icw-photo-bar-name"></div>
-                                <div style="font-size:10.5px;color:#15803d;"><i class="far fa-clock"></i> Otomatis dikompres &lt; 100 KB • bertahan 30 hari</div>
+                                <div style="font-size:10.5px;color:#15803d;" id="icw-photo-bar-sub"><i class="far fa-clock"></i> Otomatis dikompres &lt; 100 KB • bertahan 30 hari</div>
                             </div>
                         </div>
-                        <button type="button" class="icw-act-btn" id="icw-photo-cancel" title="Batal Foto"><i class="fas fa-times"></i></button>
+                        <button type="button" class="icw-act-btn" id="icw-photo-cancel" title="Batal Lampiran"><i class="fas fa-times"></i></button>
                     </div>
 
                     <div class="icw-ack-bar" id="icw-ack-bar">
@@ -2598,9 +2662,13 @@ body.icw-standalone-app #icw-panel {
                     </div>
 
                     <div class="icw-composer">
-                        <input type="file" id="icw-photo-input" accept="image/jpeg,image/png,image/gif,image/webp" style="display:none;">
+                        <input type="file" id="icw-photo-input" accept="image/jpeg,image/png,image/gif,image/webp,application/pdf,.pdf" style="display:none;">
+                        <input type="file" id="icw-pdf-input" accept="application/pdf,.pdf" style="display:none;">
                         <button type="button" class="icw-icon-btn" id="icw-btn-photo" title="Kirim Foto (Klik, Drag & Drop, atau Ctrl+V — kompres otomatis)">
                             <i class="fas fa-image"></i>
+                        </button>
+                        <button type="button" class="icw-icon-btn" id="icw-btn-pdf" title="Kirim Dokumen PDF (maks. 10 MB — bertahan 30 hari)">
+                            <i class="fas fa-file-pdf"></i>
                         </button>
                         <button type="button" class="icw-icon-btn" id="icw-btn-gdrive" title="Lampirkan Link Google Drive">
                             <i class="fab fa-google-drive"></i>
@@ -3478,6 +3546,17 @@ body.icw-standalone-app #icw-panel {
         return '';
     }
 
+    function isPdfPath(path) {
+        return /\.pdf$/i.test(String(path || '').trim());
+    }
+
+    function extractPdfFileName(path, msgId) {
+        var base = String(path || '').replace(/\\/g, '/').split('/').pop() || '';
+        var m = base.match(/^ic_\d{8}_\d{6}_[a-f0-9]+__(.+\.pdf)$/i);
+        if (m && m[1]) return m[1];
+        return base || ('dokumen_' + (msgId || '') + '.pdf');
+    }
+
     function renderPhotoBlock(m) {
         var isExp = false;
         var remainLabel = 'Bertahan 30 hari';
@@ -3498,6 +3577,23 @@ body.icw-standalone-app #icw-panel {
         if (m.image_path && !isExp) {
             var imgSrc = BASE + String(m.image_path).replace(/^\/+/, '');
             var dlUrl = m.id ? (API + 'download_image/' + m.id) : imgSrc;
+            if (isPdfPath(m.image_path)) {
+                var pdfName = extractPdfFileName(m.image_path, m.id);
+                var viewUrl = m.id ? (API + 'download_image/' + m.id + '?inline=1') : imgSrc;
+                return '<div class="icw-pdf-card">' +
+                    '<div class="icw-pdf-top">' +
+                        '<div class="icw-pdf-ico"><i class="fas fa-file-pdf"></i></div>' +
+                        '<div class="icw-pdf-info">' +
+                            '<div class="icw-pdf-name" title="' + esc(pdfName) + '">' + esc(pdfName) + '</div>' +
+                            '<div class="icw-pdf-meta"><i class="far fa-clock"></i> Dokumen PDF • ' + esc(remainLabel) + '</div>' +
+                        '</div>' +
+                    '</div>' +
+                    '<div class="icw-pdf-actions">' +
+                        '<a class="icw-photo-dl" href="' + esc(viewUrl) + '" target="_blank" rel="noopener noreferrer" title="Lihat PDF di tab baru"><i class="fas fa-eye"></i> Lihat PDF</a>' +
+                        '<a class="icw-photo-dl" href="' + esc(dlUrl) + '" download="' + esc(pdfName) + '" title="Download PDF"><i class="fas fa-download"></i> Download</a>' +
+                    '</div>' +
+                '</div>';
+            }
             return '<div class="icw-photo-wrap">' +
                 '<img class="icw-photo-img icw-open-lightbox" src="' + esc(imgSrc) + '" data-dl-url="' + esc(dlUrl) + '" alt="Foto" onerror="this.parentNode.innerHTML=\'<div class=icw-photo-expired><i class=far\\ fa-clock></i> Foto telah dihapus otomatis (&gt; 30 hari)</div>\'">' +
                 '<div class="icw-photo-note">' +
@@ -3507,7 +3603,8 @@ body.icw-standalone-app #icw-panel {
             '</div>';
         }
         if (m.image_expires_at) {
-            return '<div class="icw-photo-expired"><i class="far fa-clock"></i> Foto telah dihapus otomatis (&gt; 30 hari)</div>';
+            var expLbl = isPdfPath(m.image_path) ? 'Dokumen PDF' : 'Lampiran (foto/PDF)';
+            return '<div class="icw-photo-expired"><i class="far fa-clock"></i> ' + expLbl + ' telah dihapus otomatis (&gt; 30 hari)</div>';
         }
         return '';
     }
@@ -4789,10 +4886,38 @@ body.icw-standalone-app #icw-panel {
         img.src = url;
     }
 
+    function isPdfFile(file) {
+        if (!file) return false;
+        var t = String(file.type || '').toLowerCase();
+        var n = String(file.name || '').toLowerCase();
+        return t === 'application/pdf' || t === 'application/x-pdf' || /\.pdf$/i.test(n);
+    }
+
     function setPendingPhoto(file) {
         if (!file) return;
+        if (isPdfFile(file)) {
+            var maxPdf = 10 * 1024 * 1024;
+            if (file.size <= 0 || file.size > maxPdf) {
+                alert('Ukuran file PDF maksimal 10 MB.');
+                return;
+            }
+            clearPendingPhoto();
+            state.pendingPhotoFile = file;
+            var sizeStr = file.size >= 1024 * 1024
+                ? ((file.size / (1024 * 1024)).toFixed(2) + ' MB')
+                : (Math.max(1, Math.round(file.size / 1024)) + ' KB');
+            var pdfName = file.name || ('dokumen_' + Date.now() + '.pdf');
+            $('#icw-photo-bar-thumb').hide().attr('src', '');
+            $('#icw-photo-bar-pdf-icon').css('display', 'flex');
+            $('#icw-photo-bar-name').text(pdfName + ' (' + sizeStr + ')');
+            $('#icw-photo-bar-sub').html('<i class="far fa-clock"></i> Dokumen PDF • otomatis dihapus setelah 30 hari');
+            $('#icw-photo-bar').addClass('show');
+            $('#icw-btn-pdf').addClass('active');
+            $('#icw-input-msg').focus();
+            return;
+        }
         if (!/^image\/(jpeg|png|gif|webp)$/i.test(file.type || '')) {
-            alert('Format foto hanya mendukung JPG, PNG, GIF, atau WEBP.');
+            alert('Format lampiran hanya mendukung foto (JPG, PNG, GIF, WEBP) atau dokumen PDF.');
             return;
         }
         var origKb = Math.max(1, Math.round(file.size / 1024));
@@ -4807,8 +4932,10 @@ body.icw-standalone-app #icw-panel {
             var kb = Math.max(1, Math.round(finalFile.size / 1024));
             var name = finalFile.name || ('paste_' + Date.now() + '.jpg');
             var sizeNote = wasCompressed ? (origKb + ' KB → ' + kb + ' KB dikompres') : (kb + ' KB');
-            $('#icw-photo-bar-thumb').attr('src', state.pendingPhotoUrl);
+            $('#icw-photo-bar-pdf-icon').hide();
+            $('#icw-photo-bar-thumb').show().attr('src', state.pendingPhotoUrl);
             $('#icw-photo-bar-name').text(name + ' (' + sizeNote + ')');
+            $('#icw-photo-bar-sub').html('<i class="far fa-clock"></i> Otomatis dikompres &lt; 100 KB • bertahan 30 hari');
             $('#icw-photo-bar').addClass('show');
             $('#icw-btn-photo').addClass('active');
             $('#icw-input-msg').focus();
@@ -4821,9 +4948,11 @@ body.icw-standalone-app #icw-panel {
         }
         state.pendingPhotoFile = null;
         state.pendingPhotoUrl = '';
-        $('#icw-photo-input').val('');
+        $('#icw-photo-input, #icw-pdf-input').val('');
+        $('#icw-photo-bar-pdf-icon').hide();
+        $('#icw-photo-bar-thumb').show().attr('src', '');
         $('#icw-photo-bar').removeClass('show');
-        $('#icw-btn-photo').removeClass('active');
+        $('#icw-btn-photo, #icw-btn-pdf').removeClass('active');
     }
 
     function clearPendingGdrive() {
@@ -5777,7 +5906,7 @@ body.icw-standalone-app #icw-panel {
         var dt = (e.originalEvent && e.originalEvent.dataTransfer) || e.dataTransfer;
         if (!dt || !dt.files || !dt.files.length) return;
         var file = dt.files[0];
-        if (file && /^image\//i.test(file.type || '')) {
+        if (file && (/^image\//i.test(file.type || '') || isPdfFile(file))) {
             e.preventDefault();
             setPendingPhoto(file);
         }
@@ -6002,7 +6131,11 @@ body.icw-standalone-app #icw-panel {
         if (state.editingMsg) return;
         $('#icw-photo-input').trigger('click');
     });
-    $('#icw-photo-input').on('change', function() {
+    $('#icw-btn-pdf').on('click', function() {
+        if (state.editingMsg) return;
+        $('#icw-pdf-input').trigger('click');
+    });
+    $('#icw-photo-input, #icw-pdf-input').on('change', function() {
         if (this.files && this.files[0]) {
             setPendingPhoto(this.files[0]);
         }
@@ -6282,7 +6415,8 @@ body.icw-standalone-app #icw-panel {
         }
         if (hasPhoto) {
             var dlUrl = API + 'download_image/' + m.id;
-            items.push('<a class="icw-ctx-item" href="' + esc(dlUrl) + '" download data-ctx-act="download"><i class="fas fa-download"></i><span>Download Foto</span></a>');
+            var dlLabel = isPdfPath(m.image_path) ? 'Download PDF' : 'Download Foto';
+            items.push('<a class="icw-ctx-item" href="' + esc(dlUrl) + '" download data-ctx-act="download"><i class="fas fa-download"></i><span>' + dlLabel + '</span></a>');
         }
         items.push('<button type="button" class="icw-ctx-item" data-ctx-act="forward" data-msg-id="' + m.id + '"><i class="fas fa-share"></i><span>Teruskan</span></button>');
         items.push('<button type="button" class="icw-ctx-item" data-ctx-act="pin" data-msg-id="' + m.id + '"><i class="fas fa-thumbtack"></i><span>' + (isPinned ? 'Lepas Pin' : 'Sematkan') + '</span></button>');

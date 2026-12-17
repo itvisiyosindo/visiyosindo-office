@@ -5,6 +5,7 @@ class Md_internal_chat extends CI_Model
 {
     const IMAGE_RETENTION_SECONDS = 2592000; // 30 hari (30 * 86400)
     const IMAGE_TARGET_MAX_BYTES = 100352;   // ~98 KB (< 100 KB)
+    const PDF_MAX_BYTES = 10485760;          // 10 MB untuk lampiran PDF
     const TYPING_TTL_SECONDS = 6;            // Status mengetik aktif 6 detik per ping
 
     private $_linkCache = null;
@@ -1342,7 +1343,9 @@ class Md_internal_chat extends CI_Model
                     ? ('[Checklist] ' . ($pl['title'] ?? ''))
                     : ('[Polling] ' . ($pl['question'] ?? ''));
             } elseif (!empty($row->image_path)) {
-                $preview = '[Foto]';
+                $preview = $this->isPdfAttachmentPath($row->image_path)
+                    ? ('[PDF] ' . $this->extractAttachmentDisplayName($row->image_path, (int) $row->id))
+                    : '[Foto]';
             } elseif (!empty($row->gdrive_title)) {
                 $preview = '[GDrive] ' . $row->gdrive_title;
             } else {
@@ -2466,7 +2469,9 @@ class Md_internal_chat extends CI_Model
                 } elseif (!empty($r->gdrive_title)) {
                     $preview = '[GDrive] ' . $r->gdrive_title;
                 } elseif (!empty($r->image_path)) {
-                    $preview = '[Foto]';
+                    $preview = $this->isPdfAttachmentPath($r->image_path)
+                        ? ('[PDF] ' . $this->extractAttachmentDisplayName($r->image_path, (int) $r->id))
+                        : '[Foto]';
                 } else {
                     $preview = 'Pesan disematkan';
                 }
@@ -2700,7 +2705,9 @@ class Md_internal_chat extends CI_Model
         } elseif ($parsedCard) {
             $previewText = '[' . strtoupper($parsedCard['type']) . '] ' . $parsedCard['title'];
         } elseif ($imagePath !== '') {
-            $previewText = '[Foto (bertahan 30 hari)]';
+            $previewText = $this->isPdfAttachmentPath($imagePath)
+                ? ('[PDF] ' . $this->extractAttachmentDisplayName($imagePath, $msgId))
+                : '[Foto (bertahan 30 hari)]';
         } else {
             $previewText = '[GDrive] ' . ($gdriveTitle !== '' ? $gdriveTitle : 'Lampiran Google Drive');
         }
@@ -2861,6 +2868,50 @@ class Md_internal_chat extends CI_Model
         }
         $now = ($nowTs !== null) ? (int) $nowTs : time();
         return $now >= $expTs;
+    }
+
+    public function isPdfAttachmentPath($relativePath)
+    {
+        $ext = strtolower((string) pathinfo((string) $relativePath, PATHINFO_EXTENSION));
+        return $ext === 'pdf';
+    }
+
+    /**
+     * Pure helper: bersihkan nama file PDF asli agar aman di disk & header Content-Disposition.
+     */
+    public function sanitizePdfDisplayName($originalName, $fallback = 'dokumen.pdf')
+    {
+        $base = basename(str_replace('\\', '/', trim((string) $originalName)));
+        $base = preg_replace('/\.pdf$/i', '', $base);
+        $clean = preg_replace('/[^A-Za-z0-9._-]+/', '_', $base);
+        $clean = preg_replace('/_+/', '_', (string) $clean);
+        $clean = trim((string) $clean, '._-');
+        if ($clean === '') {
+            $clean = preg_replace('/\.pdf$/i', '', basename((string) $fallback)) ?: 'dokumen';
+        }
+        $clean = $this->_cut($clean, 80);
+        $clean = rtrim($clean, '._-');
+        if ($clean === '') {
+            $clean = 'dokumen';
+        }
+        return $clean . '.pdf';
+    }
+
+    /**
+     * Pure helper: ekstrak nama file yang ramah dibaca dari path lampiran (foto/PDF).
+     */
+    public function extractAttachmentDisplayName($relativePath, $msgId = 0)
+    {
+        $base = basename(str_replace('\\', '/', (string) $relativePath));
+        $ext = strtolower((string) pathinfo($base, PATHINFO_EXTENSION));
+        if ($ext === 'pdf') {
+            if (preg_match('/^ic_\d{8}_\d{6}_[a-f0-9]+__(.+)\.pdf$/i', $base, $m)) {
+                return $this->sanitizePdfDisplayName($m[1] . '.pdf', 'chat_dokumen_' . (int) $msgId . '.pdf');
+            }
+            return 'chat_dokumen_' . ((int) $msgId > 0 ? (int) $msgId : 'file') . '.pdf';
+        }
+        $safeExt = preg_replace('/[^a-z0-9]/', '', $ext) ?: 'jpg';
+        return 'chat_foto_' . ((int) $msgId > 0 ? (int) $msgId : 'file') . '.' . $safeExt;
     }
 
     public function deletePhysicalImage($relativePath)

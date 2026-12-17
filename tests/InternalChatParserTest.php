@@ -245,4 +245,14 @@ assert($prunedSelf['names'] === ['Budi Santoso'], 'Viewer own canonical ID must 
 assert(count($prunedSelf['active']) === 2, 'Active map must keep viewer entry so file write does not wipe self');
 assert($m->pruneTypingEntries(null, $baseTs, 10)['names'] === [], 'Invalid input must return empty names');
 
-echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 30d Photo + Mentions/DeepLink/@semua + WA Cooldown + WA Group Mirror + SmartCard + Slash Role ACL + Ack/Reminder + Poll/Checklist + Reactions + Mandatory Bob Ariyos + Typing Indicator)\n";
+// 16. PDF Attachment helpers (30-day retention shared with IMAGE_RETENTION_SECONDS)
+assert(Md_internal_chat::PDF_MAX_BYTES === 10 * 1024 * 1024, 'PDF max size must be 10 MB');
+assert($m->isPdfAttachmentPath('uploads/internal_chat/ic_20261217_150000_abcdef123456__Penawaran_RSUD.pdf') === true, 'PDF path must be detected');
+assert($m->isPdfAttachmentPath('uploads/internal_chat/ic_20261217_150000_abcdef123456.jpg') === false, 'JPG path must not be detected as PDF');
+assert($m->sanitizePdfDisplayName('../Penawaran RSUD (Final)!.PDF') === 'Penawaran_RSUD_Final.pdf', 'Unsafe PDF name must sanitize cleanly');
+assert($m->sanitizePdfDisplayName('   .pdf') === 'dokumen.pdf', 'Blank PDF name must fall back to dokumen.pdf');
+assert($m->extractAttachmentDisplayName('uploads/internal_chat/ic_20261217_150000_abcdef123456__SPH_1569_RS_Bedah.pdf', 99) === 'SPH_1569_RS_Bedah.pdf', 'Must extract original sanitized PDF filename');
+assert($m->extractAttachmentDisplayName('uploads/internal_chat/ic_20261217_150000_abcdef123456.pdf', 99) === 'chat_dokumen_99.pdf', 'Legacy PDF path must fall back to chat_dokumen_<id>.pdf');
+assert($m->extractAttachmentDisplayName('uploads/internal_chat/ic_20261217_150000_abcdef123456.jpg', 99) === 'chat_foto_99.jpg', 'Photo path must produce chat_foto_<id>.jpg');
+
+echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 30d Photo/PDF + Mentions/DeepLink/@semua + WA Cooldown + WA Group Mirror + SmartCard + Slash Role ACL + Ack/Reminder + Poll/Checklist + Reactions + Mandatory Bob Ariyos + Typing Indicator)\n";
