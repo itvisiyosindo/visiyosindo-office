@@ -16,6 +16,7 @@ $out = Md_request_fitur_it::formatPrompt([
     'data_output'         => '',
     'aturan_khusus'       => 'Minimal H-3',
     'integrasi_referensi' => '',
+    'link_drive'          => 'https://drive.google.com/file/d/abc123/view',
     'catatan_it'          => 'Masuk sprint minggu ini',
 ]);
 
@@ -24,6 +25,7 @@ $checks = [
     '**Nama Fitur / Tugas:** Pengajuan Cuti',
     '**Prioritas:** TINGGI',
     '**Hasil / Laporan (Output):** -',
+    '**Link Google Drive:** https://drive.google.com/file/d/abc123/view',
     '## Catatan IT',
     'Masuk sprint minggu ini',
 ];
@@ -35,4 +37,20 @@ foreach ($checks as $needle) {
     }
 }
 
-echo "OK: formatPrompt passed all " . count($checks) . " checks.\n";
+// URL normalization & trust-boundary checks
+$urlTests = [
+    ['', ''],
+    ['https://drive.google.com/drive/folders/xyz', 'https://drive.google.com/drive/folders/xyz'],
+    ['drive.google.com/file/d/123/view', 'https://drive.google.com/file/d/123/view'],
+    ['javascript:alert(1)', null],
+    ['not a url', null],
+];
+foreach ($urlTests as [$raw, $expected]) {
+    $actual = Md_request_fitur_it::normalizeDriveUrl($raw);
+    if ($actual !== $expected) {
+        fwrite(STDERR, "FAIL: normalizeDriveUrl(" . var_export($raw, true) . ") got " . var_export($actual, true) . "\n");
+        exit(1);
+    }
+}
+
+echo "OK: formatPrompt (" . count($checks) . ") & normalizeDriveUrl (" . count($urlTests) . ") passed.\n";

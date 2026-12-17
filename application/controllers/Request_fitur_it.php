@@ -101,7 +101,14 @@ class Request_fitur_it extends CI_Controller
         $dataOutput  = trim((string) $this->input->post('data_output', true));
         $aturan      = trim((string) $this->input->post('aturan_khusus', true));
         $integrasi   = trim((string) $this->input->post('integrasi_referensi', true));
+        $linkDrive   = Md_request_fitur_it::normalizeDriveUrl($this->input->post('link_drive', true));
         $prioritas   = trim((string) $this->input->post('prioritas', true));
+
+        if ($linkDrive === null) {
+            $this->session->set_flashdata('req_it_error', 'Format Link Google Drive tidak valid. Gunakan URL http:// atau https://.');
+            redirect(base_url('request_fitur_it'));
+            return;
+        }
 
         if (!in_array($prioritas, Md_request_fitur_it::ALLOWED_PRIORITAS, true)) {
             $prioritas = 'normal';
@@ -122,6 +129,7 @@ class Request_fitur_it extends CI_Controller
             'data_output'         => $dataOutput !== '' ? $dataOutput : null,
             'aturan_khusus'       => $aturan !== '' ? $aturan : null,
             'integrasi_referensi' => $integrasi !== '' ? $integrasi : null,
+            'link_drive'          => $linkDrive !== '' ? $linkDrive : null,
             'prioritas'           => $prioritas,
             'updated_by'          => $uid,
         ];

@@ -25,6 +25,7 @@ foreach ($requests as $r) {
         'data_output'         => (string) ($r->data_output ?? ''),
         'aturan_khusus'       => (string) ($r->aturan_khusus ?? ''),
         'integrasi_referensi' => (string) ($r->integrasi_referensi ?? ''),
+        'link_drive'          => (string) ($r->link_drive ?? ''),
         'prioritas'           => (string) $r->prioritas,
         'status'              => (string) $r->status,
         'catatan_it'          => (string) ($r->catatan_it ?? ''),
@@ -178,6 +179,14 @@ foreach ($requests as $r) {
                         <strong>Tujuan:</strong> <?= htmlspecialchars($r->tujuan, ENT_QUOTES, 'UTF-8') ?>
                     </p>
 
+                    <?php if (!empty($r->link_drive)): ?>
+                        <div class="mb-2">
+                            <a href="<?= htmlspecialchars($r->link_drive, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer" class="badge badge-light border text-primary py-1 px-2">
+                                <i class="fab fa-google-drive mr-1 text-success"></i> Lampiran Google Drive <i class="fas fa-external-link-alt ml-1" style="font-size:10px;"></i>
+                            </a>
+                        </div>
+                    <?php endif; ?>
+
                     <?php if (!empty($r->catatan_it)): ?>
                         <div class="small px-2 py-1 mb-2 rounded" style="background:#f0f9ff; border:1px solid #bae6fd; color:#0369a1;">
                             <strong>Catatan IT:</strong> <?= htmlspecialchars($r->catatan_it, ENT_QUOTES, 'UTF-8') ?>
@@ -271,8 +280,13 @@ foreach ($requests as $r) {
                 </div>
 
                 <div class="rfi-section-title">5. Tambahan / Referensi (Opsional)</div>
+                <div class="form-group">
+                    <label class="font-weight-bold small"><i class="fab fa-google-drive text-success mr-1"></i> Link Google Drive (Contoh Form / Excel / Mockup / Dokumen)</label>
+                    <input type="url" name="link_drive" id="rfi-link-drive" class="form-control" placeholder="https://drive.google.com/file/d/...">
+                </div>
                 <div class="form-group mb-0">
-                    <textarea name="integrasi_referensi" id="rfi-integrasi" class="form-control" rows="2" placeholder="Contoh: Kirim notif WA ke grup HRD, atau link Google Sheet / contoh form lama"></textarea>
+                    <label class="font-weight-bold small">Notifikasi / Integrasi / Catatan Lain</label>
+                    <textarea name="integrasi_referensi" id="rfi-integrasi" class="form-control" rows="2" placeholder="Contoh: Kirim notif WA ke grup HRD, atau terhubung dengan modul Inventory"></textarea>
                 </div>
             </div>
             <div class="modal-footer py-2">
@@ -300,6 +314,9 @@ foreach ($requests as $r) {
                 <div class="d-flex flex-wrap justify-content-between align-items-center mb-2" style="gap:8px;">
                     <div class="rfi-meta" id="det-meta"></div>
                     <div class="d-flex flex-wrap" style="gap:6px;">
+                        <a href="#" target="_blank" rel="noopener noreferrer" class="btn btn-outline-success btn-sm font-weight-bold d-none" id="btnDetDrive">
+                            <i class="fab fa-google-drive mr-1"></i> Buka Google Drive
+                        </a>
                         <button type="button" class="btn btn-success btn-sm font-weight-bold" id="btnCopyPrompt">
                             <i class="fas fa-copy mr-1"></i> Copy Prompt AI
                         </button>
@@ -350,7 +367,7 @@ foreach ($requests as $r) {
     function resetForm() {
         $('#rfi-id').val(0);
         $('#rfi-form-title').html('<i class="fas fa-lightbulb mr-1"></i> Minta Fitur Baru ke IT');
-        $('#rfi-nama, #rfi-tujuan, #rfi-role, #rfi-alur, #rfi-input, #rfi-output, #rfi-aturan, #rfi-integrasi').val('');
+        $('#rfi-nama, #rfi-tujuan, #rfi-role, #rfi-alur, #rfi-input, #rfi-output, #rfi-aturan, #rfi-integrasi, #rfi-link-drive').val('');
         $('#rfi-prioritas').val('normal');
     }
 
@@ -362,6 +379,11 @@ foreach ($requests as $r) {
         $('#det-nama').text(item.nama_fitur);
         $('#det-meta').text('Pemohon: ' + item.pemohon_nama + (item.pemohon_divisi ? ' (' + item.pemohon_divisi + ')' : '') + ' • ' + item.created_at);
         $('#det-prompt').text(item.prompt);
+        if (item.link_drive) {
+            $('#btnDetDrive').attr('href', item.link_drive).removeClass('d-none');
+        } else {
+            $('#btnDetDrive').attr('href', '#').addClass('d-none');
+        }
         $('#det-status-id').val(item.id);
         $('#det-status-select').val(item.status);
         $('#det-catatan-it').val(item.catatan_it);
@@ -388,6 +410,7 @@ foreach ($requests as $r) {
             $('#rfi-output').val(item.data_output);
             $('#rfi-aturan').val(item.aturan_khusus);
             $('#rfi-integrasi').val(item.integrasi_referensi);
+            $('#rfi-link-drive').val(item.link_drive);
             $('#modalFormReq').modal('show');
         });
 

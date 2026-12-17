@@ -16,6 +16,9 @@ class Md_request_fitur_it extends CI_Model
             return true;
         }
         if ($this->db->table_exists(self::TABLE)) {
+            if (!$this->db->field_exists('link_drive', self::TABLE)) {
+                @$this->db->query("ALTER TABLE `" . self::TABLE . "` ADD COLUMN `link_drive` TEXT DEFAULT NULL AFTER `integrasi_referensi`");
+            }
             self::$ensured = true;
             return true;
         }
@@ -30,6 +33,7 @@ class Md_request_fitur_it extends CI_Model
             `data_output` TEXT DEFAULT NULL,
             `aturan_khusus` TEXT DEFAULT NULL,
             `integrasi_referensi` TEXT DEFAULT NULL,
+            `link_drive` TEXT DEFAULT NULL,
             `prioritas` ENUM('normal','tinggi','urgent') NOT NULL DEFAULT 'normal',
             `status` ENUM('baru','diskusi','dikerjakan','selesai','ditolak') NOT NULL DEFAULT 'baru',
             `catatan_it` TEXT DEFAULT NULL,
@@ -204,7 +208,8 @@ class Md_request_fitur_it extends CI_Model
             $g('aturan_khusus'),
             '',
             '## 5. Tambahan / Referensi',
-            $g('integrasi_referensi'),
+            '- **Catatan / Integrasi:** ' . $g('integrasi_referensi'),
+            '- **Link Google Drive:** ' . $g('link_drive'),
         ];
 
         $catatanIt = $g('catatan_it', '');
@@ -215,5 +220,24 @@ class Md_request_fitur_it extends CI_Model
         }
 
         return implode("\n", $lines);
+    }
+
+    /**
+     * Normalisasi dan validasi URL Google Drive / referensi (hanya izinkan http/https).
+     * Mengembalikan '' jika input kosong, null jika format tidak valid.
+     */
+    public static function normalizeDriveUrl($raw)
+    {
+        $url = trim((string) $raw);
+        if ($url === '') {
+            return '';
+        }
+        if (preg_match('/^(drive|docs|sheets|slides)\.google\.com\//i', $url)) {
+            $url = 'https://' . $url;
+        }
+        if (!preg_match('/^https?:\/\/\S+$/i', $url) || !filter_var($url, FILTER_VALIDATE_URL)) {
+            return null;
+        }
+        return $url;
     }
 }
