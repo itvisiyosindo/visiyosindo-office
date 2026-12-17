@@ -7,6 +7,7 @@ class Md_internal_chat extends CI_Model
     const IMAGE_TARGET_MAX_BYTES = 100352;   // ~98 KB (< 100 KB)
 
     private $_linkCache = null;
+    private $_mandatoryProjectMemberIdsCache = null;
 
     public function __construct()
     {
@@ -473,6 +474,82 @@ class Md_internal_chat extends CI_Model
     }
 
     /**
+     * Pure helper: mendeteksi akun Direktur Bob Ariyos (ID 54 atau nama/email bobariyos).
+     */
+    public function isBobAriyosRow($userRow)
+    {
+        if (is_array($userRow)) {
+            $userRow = (object) $userRow;
+        }
+        if (!is_object($userRow)) {
+            return false;
+        }
+        $uid = (int) ($userRow->pengguna_id ?? 0);
+        if ($uid === 54) {
+            return true;
+        }
+        $normNama = strtolower(preg_replace('/\s+/', '', (string) ($userRow->nama ?? '')));
+        if ($normNama !== '' && strpos($normNama, 'bobariyos') !== false) {
+            return true;
+        }
+        $normEmail = strtolower(preg_replace('/[^a-z0-9]/', '', (string) ($userRow->email ?? '')));
+        return $normEmail !== '' && strpos($normEmail, 'bobariyos') !== false;
+    }
+
+    /**
+     * Daftar pengguna_id (beserta akun tertaut) yang wajib bergabung di setiap Open Case (room_type = 'project').
+     * Saat ini: Direktur Bob Ariyos (pengguna_id 54 + akun alternatif/tertautnya).
+     */
+    public function getMandatoryProjectMemberIds()
+    {
+        if ($this->_mandatoryProjectMemberIdsCache !== null) {
+            return $this->_mandatoryProjectMemberIdsCache;
+        }
+        $ids = [];
+        $q = @$this->db->query(
+            "SELECT `pengguna_id`, `nama`, `email`
+             FROM `pengguna`
+             WHERE (`is_active` = 1 OR `is_active` IS NULL)
+               AND (`status` = 1 OR `status` IS NULL)
+               AND (
+                    `pengguna_id` = 54
+                    OR LOWER(REPLACE(COALESCE(`nama`, ''), ' ', '')) LIKE '%bobariyos%'
+                    OR LOWER(REPLACE(REPLACE(COALESCE(`email`, ''), '.', ''), '_', '')) LIKE '%bobariyos%'
+               )"
+        );
+        $rows = $q ? $q->result() : [];
+        foreach ($rows as $r) {
+            if ($this->isBobAriyosRow($r)) {
+                $ids[] = (int) $r->pengguna_id;
+            }
+        }
+        $this->_mandatoryProjectMemberIdsCache = !empty($ids) ? $this->expandLinkedUserIds($ids) : [];
+        return $this->_mandatoryProjectMemberIdsCache;
+    }
+
+    /**
+     * Memastikan Direktur (Bob Ariyos) tergabung di seluruh Open Case (room_type = 'project') yang belum dihapus.
+     */
+    public function syncMandatoryProjectMembers()
+    {
+        $mandatoryIds = $this->getMandatoryProjectMemberIds();
+        if (empty($mandatoryIds)) {
+            return;
+        }
+        $now = date('Y-m-d H:i:s');
+        foreach ($mandatoryIds as $mid) {
+            @$this->db->query(
+                "INSERT IGNORE INTO `internal_chat_members` (`room_id`, `pengguna_id`, `role`, `joined_at`)
+                 SELECT r.`id`, ?, 'owner', ?
+                 FROM `internal_chat_rooms` r
+                 WHERE r.`room_type` = 'project'
+                   AND r.`deleted_at` IS NULL",
+                [(int) $mid, $now]
+            );
+        }
+    }
+
+    /**
      * Sinkronisasi otomatis grup default berdasarkan tabel `divisi`
      * dan memastikan anggota divisi terkait (beserta akun tertautnya) terdaftar di room divisinya.
      */
@@ -483,6 +560,22 @@ class Md_internal_chat extends CI_Model
             return;
         }
         $synced = true;
+
+        // Backfill 1x segera agar seluruh Open Case lama juga otomatis mengikutsertakan Direktur (Bob Ariyos)
+        $bobSyncStamp = defined('FCPATH') ? (FCPATH . 'uploads/internal_chat/.bob_project_sync_v1') : '';
+        if ($bobSyncStamp !== '' && !is_file($bobSyncStamp)) {
+            $origDbgBob = $this->db->db_debug;
+            $this->db->db_debug = FALSE;
+            $this->syncMandatoryProjectMembers();
+            $this->db->db_debug = $origDbgBob;
+            $bobDir = dirname($bobSyncStamp);
+            if (!is_dir($bobDir)) {
+                @mkdir($bobDir, 0755, true);
+            }
+            if (is_dir($bobDir)) {
+                @file_put_contents($bobSyncStamp, date('Y-m-d H:i:s'));
+            }
+        }
 
         // Throttle sinkronisasi grup divisi default maksimal 1x tiap 10 menit agar polling & kirim chat ringan
         $syncStamp = defined('FCPATH') ? (FCPATH . 'uploads/internal_chat/.last_sync_rooms') : '';
@@ -708,6 +801,9 @@ class Md_internal_chat extends CI_Model
                 }
             }
         }
+
+        // 3. Pastikan Direktur (Bob Ariyos) selalu tergabung di seluruh Open Case aktif
+        $this->syncMandatoryProjectMembers();
 
         $this->db->db_debug = $origDebug;
     }
@@ -1521,7 +1617,18 @@ class Md_internal_chat extends CI_Model
             ->get()
             ->result();
 
-        return $this->mergeUsersByLinks($rows);
+        $members = $this->mergeUsersByLinks($rows);
+        $room = $this->getRoomById($roomId);
+        if ($room && $room->room_type === 'project') {
+            $mandatoryIds = $this->getMandatoryProjectMemberIds();
+            if (!empty($mandatoryIds)) {
+                foreach ($members as $mem) {
+                    $memLinked = !empty($mem->linked_ids) ? $mem->linked_ids : [(int) $mem->pengguna_id];
+                    $mem->is_mandatory = !empty(array_intersect($memLinked, $mandatoryIds));
+                }
+            }
+        }
+        return $members;
     }
 
     /**
@@ -1684,10 +1791,22 @@ class Md_internal_chat extends CI_Model
             );
         }
 
+        // Setiap Open Case (project) wajib menyertakan Direktur (Bob Ariyos) secara otomatis
+        $mandatoryProjectIds = ($insert['room_type'] === 'project') ? $this->getMandatoryProjectMemberIds() : [];
+        foreach ($mandatoryProjectIds as $bid) {
+            if (in_array($bid, $creatorLinked, true)) {
+                continue;
+            }
+            $this->db->query(
+                "INSERT IGNORE INTO internal_chat_members (room_id, pengguna_id, role, joined_at) VALUES (?, ?, 'owner', ?)",
+                [$roomId, $bid, $now]
+            );
+        }
+
         // Anggota yang dipilih otomatis di-expand ke akun jabatan & pribadinya
         $expandedMembers = $this->expandLinkedUserIds($memberIds);
         foreach ($expandedMembers as $mid) {
-            if (in_array($mid, $creatorLinked, true)) {
+            if (in_array($mid, $creatorLinked, true) || in_array($mid, $mandatoryProjectIds, true)) {
                 continue;
             }
             $this->db->query(
@@ -1809,6 +1928,15 @@ class Md_internal_chat extends CI_Model
     {
         $canonical = $this->getCanonicalUserId($targetId);
         $linkedIds = $this->getLinkedUserIds($canonical);
+
+        $room = $this->getRoomById($roomId);
+        if ($room && $room->room_type === 'project') {
+            $mandatoryIds = $this->getMandatoryProjectMemberIds();
+            if (!empty($mandatoryIds) && !empty(array_intersect($linkedIds, $mandatoryIds))) {
+                return ['error' => 'Direktur (Bob Ariyos) wajib bergabung di setiap Open Case dan tidak dapat dikeluarkan.'];
+            }
+        }
+
         $target = $this->db->select('nama')->get_where('pengguna', ['pengguna_id' => $canonical])->row();
 
         $this->db

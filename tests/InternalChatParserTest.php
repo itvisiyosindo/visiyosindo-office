@@ -223,4 +223,11 @@ $mergedAdmin = $m->mergeUsersByLinks([
 ], $m->buildLinkGroups([(object) ['jabatan_pengguna_id' => 1, 'pribadi_pengguna_id' => 777]]));
 assert(count($mergedAdmin) === 1 && $mergedAdmin[0]->nama === 'Dimas Chandra Winata', 'Linked Admin + Dimas must merge cleanly without (Administrator) suffix');
 
-echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 30d Photo + Mentions/DeepLink/@semua + WA Cooldown + WA Group Mirror + SmartCard + Slash Role ACL + Ack/Reminder + Poll/Checklist + Reactions)\n";
+// 14. Mandatory Director (Bob Ariyos) detection for Open Case rooms
+assert($m->isBobAriyosRow((object) ['pengguna_id' => 54, 'nama' => 'Direktur', 'email' => 'dir@visiyosindo.id']) === true, 'ID 54 must match Bob Ariyos');
+assert($m->isBobAriyosRow((object) ['pengguna_id' => 888, 'nama' => 'Bob Ariyos', 'email' => 'other@vym.id']) === true, 'Alternate account named Bob Ariyos must match');
+assert($m->isBobAriyosRow((object) ['pengguna_id' => 889, 'nama' => 'Direksi', 'email' => 'bob.ariyos@visiyosindo.id']) === true, 'Alternate email bob.ariyos must match');
+assert($m->isBobAriyosRow((object) ['pengguna_id' => 25, 'nama' => 'Budi Santoso', 'email' => 'budi@visiyosindo.id']) === false, 'Regular user must not match Bob Ariyos');
+assert($m->isBobAriyosRow(null) === false, 'Null row must return false');
+
+echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 30d Photo + Mentions/DeepLink/@semua + WA Cooldown + WA Group Mirror + SmartCard + Slash Role ACL + Ack/Reminder + Poll/Checklist + Reactions + Mandatory Bob Ariyos)\n";

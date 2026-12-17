@@ -88,6 +88,11 @@ class Internal_chat extends CI_Controller
         return $this->_meCache;
     }
 
+    public function app()
+    {
+        $this->load->view('pages/v_internal_chat_app');
+    }
+
     public function unread_count()
     {
         $me = $this->_me();
@@ -825,7 +830,10 @@ class Internal_chat extends CI_Controller
             $this->_json(['status' => 'error', 'msg' => 'Tidak dapat mengeluarkan diri sendiri.'], 422);
         }
 
-        $this->md_internal_chat->removeMember($roomId, $targetId, $me['id'], $me['nama']);
+        $res = $this->md_internal_chat->removeMember($roomId, $targetId, $me['id'], $me['nama']);
+        if (is_array($res) && !empty($res['error'])) {
+            $this->_json(['status' => 'error', 'msg' => $res['error']], 422);
+        }
         $slashAcl = $this->md_internal_chat->getAllowedSlashCommandsForUserInRoom($me['id'], $roomId, !empty($me['is_admin']));
         $this->_json([
             'status'                 => 'ok',

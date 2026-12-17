@@ -1,0 +1,26 @@
+{
+  "name": "Chat Internal VYM",
+  "short_name": "Chat VYM",
+  "description": "Aplikasi Chat Internal & Koordinasi Tim PT. Visi Yosindo Medikal",
+  "start_url": "./internal_chat/app",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "lang": "id",
+  "icons": [
+    {
+      "src": "./assets/img/chat_icon_192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/img/chat_icon_512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
