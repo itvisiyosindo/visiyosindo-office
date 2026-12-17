@@ -758,6 +758,20 @@ class Md_internal_chat extends CI_Model
         return function_exists('mb_strlen') ? mb_strlen($s) : strlen($s);
     }
 
+    /**
+     * Pure helper: tampilkan akun Administrator (pengguna_id = 1 / nama "Administrator")
+     * sebagai "Dimas Chandra Winata" di seluruh tampilan Internal Chat.
+     */
+    public function formatChatDisplayName($penggunaId, $rawName = '')
+    {
+        $uid = (int) $penggunaId;
+        $name = trim((string) $rawName);
+        if ($uid === 1 || strcasecmp($name, 'Administrator') === 0) {
+            return 'Dimas Chandra Winata';
+        }
+        return $name;
+    }
+
     public function getAllowedReactions()
     {
         return ['👍', '✅', '👀', '🙏', '🔥', '❤️'];
@@ -1184,6 +1198,7 @@ class Md_internal_chat extends CI_Model
         $sql = "SELECT
                     msg.id,
                     msg.room_id,
+                    msg.sender_id,
                     r.title AS room_title,
                     r.room_type,
                     COALESCE(p.nama, CASE WHEN msg.sender_id = 0 THEN 'Sistem Office' ELSE NULL END) AS sender_name,
@@ -1218,6 +1233,7 @@ class Md_internal_chat extends CI_Model
         if (!$row) {
             return null;
         }
+        $row->sender_name = $this->formatChatDisplayName($row->sender_id ?? 0, $row->sender_name ?? '');
         $preview = trim((string) ($row->message ?? ''));
         if ($preview === '') {
             if (!empty($row->card_json)) {
@@ -1522,14 +1538,16 @@ class Md_internal_chat extends CI_Model
 
         foreach ((array) $rows as $r) {
             $uid = (int) $r->pengguna_id;
+            $rowName = $this->formatChatDisplayName($uid, $r->nama ?? '');
             $canonical = isset($toCanonical[$uid]) ? (int) $toCanonical[$uid] : $uid;
             $isCanonical = ($uid === $canonical);
 
             if (!isset($merged[$canonical])) {
                 $entry = clone $r;
                 $entry->pengguna_id = $canonical;
+                $entry->nama = $rowName;
                 $entry->linked_ids = [$uid];
-                $entry->alias_names = $isCanonical ? [] : [trim((string) $r->nama)];
+                $entry->alias_names = $isCanonical ? [] : [$rowName];
                 $entry->_has_canonical = $isCanonical;
                 $merged[$canonical] = $entry;
             } else {
@@ -1545,7 +1563,7 @@ class Md_internal_chat extends CI_Model
                     if (!$entry->_has_canonical && trim((string) $entry->nama) !== '') {
                         $entry->alias_names[] = trim((string) $entry->nama);
                     }
-                    $entry->nama = $r->nama;
+                    $entry->nama = $rowName;
                     if (!empty($r->jabatan)) {
                         $entry->jabatan = $r->jabatan;
                     }
@@ -1554,9 +1572,8 @@ class Md_internal_chat extends CI_Model
                     }
                     $entry->_has_canonical = true;
                 } else {
-                    $alias = trim((string) $r->nama);
-                    if ($alias !== '' && strcasecmp($alias, trim((string) $entry->nama)) !== 0) {
-                        $entry->alias_names[] = $alias;
+                    if ($rowName !== '' && strcasecmp($rowName, trim((string) $entry->nama)) !== 0) {
+                        $entry->alias_names[] = $rowName;
                     }
                 }
             }
@@ -1564,9 +1581,12 @@ class Md_internal_chat extends CI_Model
 
         $result = [];
         foreach ($merged as $entry) {
-            $aliases = array_values(array_unique(array_filter($entry->alias_names)));
+            $canonName = trim((string) $entry->nama);
+            $aliases = array_values(array_unique(array_filter($entry->alias_names, function ($al) use ($canonName) {
+                return $al !== '' && strcasecmp($al, $canonName) !== 0;
+            })));
             if (!empty($aliases)) {
-                $entry->nama = trim((string) $entry->nama) . ' (' . implode(' / ', $aliases) . ')';
+                $entry->nama = $canonName . ' (' . implode(' / ', $aliases) . ')';
             }
             unset($entry->alias_names, $entry->_has_canonical);
             $result[] = $entry;
@@ -1576,8 +1596,8 @@ class Md_internal_chat extends CI_Model
 
     public function getRoomGdriveFiles($roomId)
     {
-        return $this->db
-            ->select('msg.id, msg.gdrive_url, msg.gdrive_title, msg.gdrive_file_id, msg.gdrive_kind, msg.created_at, p.nama AS sender_name')
+        $rows = $this->db
+            ->select('msg.id, msg.sender_id, msg.gdrive_url, msg.gdrive_title, msg.gdrive_file_id, msg.gdrive_kind, msg.created_at, p.nama AS sender_name')
             ->from('internal_chat_messages msg')
             ->join('pengguna p', 'p.pengguna_id = msg.sender_id', 'left')
             ->where('msg.room_id', (int) $roomId)
@@ -1588,6 +1608,10 @@ class Md_internal_chat extends CI_Model
             ->limit(100)
             ->get()
             ->result();
+        foreach ((array) $rows as $r) {
+            $r->sender_name = $this->formatChatDisplayName($r->sender_id ?? 0, $r->sender_name ?? '');
+        }
+        return $rows;
     }
 
     public function findExistingRoomByRef($refType, $refId, $penggunaId, $isAdmin = false)
@@ -1904,7 +1928,7 @@ class Md_internal_chat extends CI_Model
                     $reactionsByMsg[$mid][$em]['reacted_by_me'] = true;
                 }
                 if (!empty($rr->nama)) {
-                    $reactionsByMsg[$mid][$em]['users'][] = (string) $rr->nama;
+                    $reactionsByMsg[$mid][$em]['users'][] = $this->formatChatDisplayName($rr->pengguna_id ?? 0, $rr->nama);
                 }
             }
         }
@@ -1929,7 +1953,7 @@ class Md_internal_chat extends CI_Model
                 $uid = (int) $vr->pengguna_id;
                 $votesByMsg[$mid][$oid][] = [
                     'uid'  => $uid,
-                    'nama' => (string) ($vr->nama ?: ('User #' . $uid)),
+                    'nama' => $this->formatChatDisplayName($uid, $vr->nama ?: ('User #' . $uid)),
                 ];
             }
         }
@@ -1993,7 +2017,7 @@ class Md_internal_chat extends CI_Model
                 }
                 $acksByMsg[$mid]['entries'][] = [
                     'pengguna_id' => $uid,
-                    'nama'        => (string) ($ar->nama ?: ('User #' . $uid)),
+                    'nama'        => $this->formatChatDisplayName($uid, $ar->nama ?: ('User #' . $uid)),
                     'status'      => $st,
                     'note'        => (string) ($ar->note ?? ''),
                     'updated_at'  => (string) ($ar->updated_at ?? ''),
@@ -2003,13 +2027,23 @@ class Md_internal_chat extends CI_Model
 
         foreach ($rows as $r) {
             $mid = (int) $r->id;
+            $r->sender_name = $this->formatChatDisplayName($r->sender_id ?? 0, $r->sender_name ?? '');
+            if (!empty($r->reply_sender_name)) {
+                $r->reply_sender_name = $this->formatChatDisplayName(0, $r->reply_sender_name);
+            }
+            if (!empty($r->pinned_by_name)) {
+                $r->pinned_by_name = $this->formatChatDisplayName($r->pinned_by ?? 0, $r->pinned_by_name);
+            }
+            if (!empty($r->decision_by_name)) {
+                $r->decision_by_name = $this->formatChatDisplayName($r->decision_by ?? 0, $r->decision_by_name);
+            }
             $r->is_pinned = (int) ($r->is_pinned ?? 0);
             $r->is_decision = (int) ($r->is_decision ?? 0);
             $r->require_ack = (int) ($r->require_ack ?? 0);
             $r->thread_root_id = !empty($r->thread_root_id) ? (int) $r->thread_root_id : null;
             $r->thread_reply_count = isset($threadStats[$mid]) ? $threadStats[$mid]['count'] : 0;
             $r->thread_last_at = isset($threadStats[$mid]) ? $threadStats[$mid]['last_at'] : '';
-            $r->thread_last_sender = isset($threadStats[$mid]) ? $threadStats[$mid]['last_sender'] : '';
+            $r->thread_last_sender = isset($threadStats[$mid]) ? $this->formatChatDisplayName(0, $threadStats[$mid]['last_sender']) : '';
             $r->ack = ($r->require_ack === 1)
                 ? ($acksByMsg[$mid] ?? ['counts' => ['paham' => 0, 'setuju' => 0, 'diskusi' => 0], 'my_status' => '', 'confirmed_count' => 0, 'entries' => []])
                 : null;
@@ -2310,8 +2344,8 @@ class Md_internal_chat extends CI_Model
             }
             $out[] = [
                 'id'             => (int) $r->id,
-                'sender_name'    => (string) ($r->sender_name ?: 'Pengguna'),
-                'pinned_by_name' => (string) ($r->pinned_by_name ?: ''),
+                'sender_name'    => $this->formatChatDisplayName(0, $r->sender_name ?: 'Pengguna'),
+                'pinned_by_name' => $this->formatChatDisplayName(0, $r->pinned_by_name ?: ''),
                 'preview'        => mb_substr(preg_replace('/\s+/', ' ', $preview), 0, 140),
                 'created_at'     => $r->created_at,
                 'pinned_at'      => $r->pinned_at,
@@ -3534,7 +3568,7 @@ class Md_internal_chat extends CI_Model
                 'room_id'     => (int) $r->room_id,
                 'room_title'  => (string) $r->room_title,
                 'room_type'   => (string) $r->room_type,
-                'sender_name' => (string) ($r->sender_name ?: 'Pengguna'),
+                'sender_name' => $this->formatChatDisplayName(0, $r->sender_name ?: 'Pengguna'),
                 'snippet'     => mb_substr(preg_replace('/\s+/', ' ', $snippet), 0, 160),
                 'created_at'  => $r->created_at,
             ];
@@ -4513,8 +4547,8 @@ class Md_internal_chat extends CI_Model
 
     public function getRoomDecisions($roomId)
     {
-        return $this->db
-            ->select('m.id, m.room_id, m.message, m.gdrive_title, m.card_json, m.created_at, m.decision_at, COALESCE(p.nama, "Sistem Office") AS sender_name, pdec.nama AS decision_by_name')
+        $rows = $this->db
+            ->select('m.id, m.room_id, m.sender_id, m.decision_by, m.message, m.gdrive_title, m.card_json, m.created_at, m.decision_at, COALESCE(p.nama, "Sistem Office") AS sender_name, pdec.nama AS decision_by_name')
             ->from('internal_chat_messages m')
             ->join('pengguna p', 'p.pengguna_id = m.sender_id', 'left')
             ->join('pengguna pdec', 'pdec.pengguna_id = m.decision_by', 'left')
@@ -4526,6 +4560,13 @@ class Md_internal_chat extends CI_Model
             ->limit(100)
             ->get()
             ->result();
+        foreach ((array) $rows as $r) {
+            $r->sender_name = $this->formatChatDisplayName($r->sender_id ?? 0, $r->sender_name ?? '');
+            if (!empty($r->decision_by_name)) {
+                $r->decision_by_name = $this->formatChatDisplayName($r->decision_by ?? 0, $r->decision_by_name);
+            }
+        }
+        return $rows;
     }
 
     /**

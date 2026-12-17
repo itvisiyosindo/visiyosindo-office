@@ -213,4 +213,14 @@ assert($m->parseReminderOffset('tomorrow_9', '', $baseTs) === date('Y-m-d 09:00:
 assert($m->parseReminderOffset('custom', '2026-12-14T15:30', $baseTs) === '2026-12-14 15:30:00', 'Future custom reminder must parse');
 assert($m->parseReminderOffset('custom', '2026-12-14T09:00', $baseTs) === null, 'Past custom reminder must be rejected');
 
+// 13. Administrator display name override
+assert($m->formatChatDisplayName(1, 'Administrator') === 'Dimas Chandra Winata', 'Admin ID 1 must display as Dimas Chandra Winata');
+assert($m->formatChatDisplayName(99, 'Administrator') === 'Dimas Chandra Winata', 'Name Administrator must display as Dimas Chandra Winata');
+assert($m->formatChatDisplayName(25, 'Budi Santoso') === 'Budi Santoso', 'Regular user name must remain unchanged');
+$mergedAdmin = $m->mergeUsersByLinks([
+    (object) ['pengguna_id' => 1, 'nama' => 'Administrator', 'jabatan' => 'IT', 'nama_divisi' => 'IT'],
+    (object) ['pengguna_id' => 777, 'nama' => 'Dimas Chandra Winata', 'jabatan' => 'IT', 'nama_divisi' => 'IT'],
+], $m->buildLinkGroups([(object) ['jabatan_pengguna_id' => 1, 'pribadi_pengguna_id' => 777]]));
+assert(count($mergedAdmin) === 1 && $mergedAdmin[0]->nama === 'Dimas Chandra Winata', 'Linked Admin + Dimas must merge cleanly without (Administrator) suffix');
+
 echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 30d Photo + Mentions/DeepLink/@semua + WA Cooldown + WA Group Mirror + SmartCard + Slash Role ACL + Ack/Reminder + Poll/Checklist + Reactions)\n";

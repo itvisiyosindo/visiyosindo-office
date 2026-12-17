@@ -27,6 +27,7 @@ class Internal_chat extends CI_Controller
             $row = $this->db->select('nama')->get_where('pengguna', ['pengguna_id' => $id])->row();
             $nama = $row ? $row->nama : 'User #' . $id;
         }
+        $nama = $this->md_internal_chat->formatChatDisplayName($id, $nama);
         $linkedIds = $this->md_internal_chat->getLinkedUserIds($id);
         $isSessionAdmin = isAdmin();
         $isAdmin = $isSessionAdmin || $this->md_internal_chat->hasAdminInLinkedIds($linkedIds);
