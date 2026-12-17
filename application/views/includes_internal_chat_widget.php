@@ -1705,7 +1705,158 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
     .icw-search-mode-btn .icw-btn-lbl-sm { display: none; }
     .icw-composer { gap: 4px; padding-left: 6px; padding-right: 6px; }
     .icw-icon-btn { width: 30px; height: 32px; font-size: 13px; }
+    .icw-font-val { display: none; }
 }
+
+/* Kontrol Ukuran Font & Tema Warna Per Pengguna */
+#icw-panel {
+    --icw-fs: 13px;
+    --icw-chat-bg: #eef2f7;
+    --icw-chat-bg-fg: #475569;
+    --icw-sys-bg: #e2e8f0;
+    --icw-mine-bg: #dbeafe;
+    --icw-mine-fg: #0f172a;
+    --icw-mine-muted: #475569;
+    --icw-mine-link: #1d4ed8;
+    --icw-other-bg: #ffffff;
+    --icw-other-fg: #1e293b;
+    --icw-other-muted: #64748b;
+    --icw-other-link: #1d4ed8;
+}
+#icw-panel .icw-messages-stage,
+#icw-panel .icw-messages { background: var(--icw-chat-bg); }
+#icw-panel .icw-msg-sender { color: var(--icw-chat-bg-fg); }
+#icw-panel .icw-sys-msg { background: var(--icw-sys-bg); color: var(--icw-chat-bg-fg); }
+#icw-panel .icw-msg-row.other:not(.icw-highlight) .icw-bubble {
+    background: var(--icw-other-bg);
+    color: var(--icw-other-fg);
+    border-color: rgba(15, 23, 42, 0.14);
+}
+#icw-panel .icw-msg-row.other .icw-msg-time,
+#icw-panel .icw-msg-row.other .icw-edited-tag,
+#icw-panel .icw-msg-row.other .icw-forwarded-label,
+#icw-panel .icw-msg-row.other .icw-reply-quote-text { color: var(--icw-other-muted); }
+#icw-panel .icw-msg-row.other .icw-msg-link { color: var(--icw-other-link) !important; }
+#icw-panel .icw-msg-row.mine:not(.icw-highlight) .icw-bubble {
+    background: var(--icw-mine-bg);
+    color: var(--icw-mine-fg);
+    border-color: rgba(15, 23, 42, 0.14);
+}
+#icw-panel .icw-msg-row.mine .icw-msg-time,
+#icw-panel .icw-msg-row.mine .icw-edited-tag,
+#icw-panel .icw-msg-row.mine .icw-forwarded-label,
+#icw-panel .icw-msg-row.mine .icw-reply-quote-text { color: var(--icw-mine-muted); }
+#icw-panel .icw-msg-row.mine .icw-msg-link { color: var(--icw-mine-link) !important; }
+.icw-theme-presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 12px;
+}
+.icw-theme-preset {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border: 1px solid #cbd5e1;
+    background: #fff;
+    color: #334155;
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.icw-theme-preset:hover { border-color: #2563eb; background: #eff6ff; color: #1d4ed8; }
+.icw-theme-dots { display: inline-flex; gap: 2px; }
+.icw-theme-dots i { width: 10px; height: 10px; border-radius: 50%; border: 1px solid rgba(15,23,42,0.2); display: inline-block; }
+.icw-theme-preview {
+    border-radius: 10px;
+    padding: 10px 12px;
+    border: 1px solid #cbd5e1;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-bottom: 12px;
+}
+.icw-theme-pv-bub {
+    padding: 6px 10px;
+    border-radius: 10px;
+    font-size: 12px;
+    max-width: 78%;
+    border: 1px solid rgba(15, 23, 42, 0.12);
+}
+.icw-theme-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+}
+.icw-theme-pick {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    padding: 8px 6px;
+    border: 1px solid #e2e8f0;
+    border-radius: 9px;
+    background: #f8fafc;
+    font-size: 11px;
+    font-weight: 600;
+    color: #334155;
+    text-align: center;
+}
+.icw-theme-pick input[type="color"] {
+    width: 42px;
+    height: 30px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    padding: 2px;
+    background: #fff;
+    cursor: pointer;
+}
+.icw-font-ctrl {
+    display: inline-flex;
+    align-items: center;
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.24);
+    border-radius: 7px;
+    overflow: hidden;
+    flex-shrink: 0;
+}
+.icw-font-btn, .icw-font-val {
+    border: none;
+    background: transparent;
+    color: #fff;
+    height: 26px;
+    padding: 0 6px;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    line-height: 1;
+}
+.icw-font-val {
+    font-size: 10.5px;
+    font-weight: 600;
+    opacity: 0.9;
+    border-left: 1px solid rgba(255, 255, 255, 0.18);
+    border-right: 1px solid rgba(255, 255, 255, 0.18);
+    min-width: 26px;
+}
+.icw-font-btn:hover, .icw-font-val:hover { background: rgba(255, 255, 255, 0.22); }
+.icw-font-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+#icw-panel .icw-msg-text,
+#icw-panel .icw-input { font-size: var(--icw-fs, 13px); }
+#icw-panel .icw-chat-title { font-size: calc(var(--icw-fs, 13px) + 0.5px); }
+#icw-panel .icw-room-name,
+#icw-panel .icw-card-title,
+#icw-panel .icw-poll-q { font-size: calc(var(--icw-fs, 13px) - 0.5px); }
+#icw-panel .icw-card-sub,
+#icw-panel .icw-poll-opt,
+#icw-panel .icw-chk-row { font-size: calc(var(--icw-fs, 13px) - 1px); }
+#icw-panel .icw-room-preview,
+#icw-panel .icw-reply-quote { font-size: calc(var(--icw-fs, 13px) - 1.5px); }
+#icw-panel .icw-msg-sender,
+#icw-panel .icw-reply-quote-sender,
+#icw-panel .icw-sys-msg { font-size: calc(var(--icw-fs, 13px) - 2px); }
 </style>
 
 <div id="icw-root" data-user-id="<?= $icwUserId ?>" data-is-admin="<?= $icwIsAdmin ?>">
@@ -1735,6 +1886,14 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                     <i class="fas fa-link"></i> <span class="icw-btn-lbl-sm">Akun</span>
                 </button>
                 <?php endif; ?>
+                <div class="icw-font-ctrl" title="Atur ukuran huruf chat">
+                    <button type="button" class="icw-font-btn" id="icw-btn-font-dec" title="Perkecil huruf">A-</button>
+                    <button type="button" class="icw-font-val" id="icw-btn-font-reset" title="Klik untuk reset ke normal (13px)">13</button>
+                    <button type="button" class="icw-font-btn" id="icw-btn-font-inc" title="Perbesar huruf">A+</button>
+                </div>
+                <button type="button" class="icw-top-btn" id="icw-btn-theme" title="Atur Warna Chat &amp; Background">
+                    <i class="fas fa-palette"></i>
+                </button>
                 <button type="button" class="icw-top-btn" id="icw-btn-notif" title="Notifikasi Desktop & Suara">
                     <i class="fas fa-bell"></i>
                 </button>
@@ -2154,6 +2313,43 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                 </div>
             </div>
         </div>
+
+        <!-- Modal: Atur Warna Chat & Background -->
+        <div class="icw-overlay" id="icw-modal-theme">
+            <div class="icw-modal" style="max-width:410px;">
+                <div class="icw-modal-head">
+                    <span><i class="fas fa-palette text-primary"></i> Warna Tampilan Chat</span>
+                    <button type="button" class="icw-act-btn icw-close-overlay"><i class="fas fa-times"></i></button>
+                </div>
+                <div class="icw-modal-body">
+                    <div class="icw-theme-preview" id="icw-th-preview">
+                        <div class="icw-theme-pv-bub" id="icw-th-pv-other" style="align-self:flex-start;">Halo, contoh pesan orang lain</div>
+                        <div class="icw-theme-pv-bub" id="icw-th-pv-mine" style="align-self:flex-end;">Siap, ini contoh pesan kita 👍</div>
+                    </div>
+                    <div style="font-size:11px;font-weight:700;color:#64748b;margin-bottom:6px;">PRESET NYAMAN DI MATA</div>
+                    <div class="icw-theme-presets" id="icw-th-presets"></div>
+                    <div style="font-size:11px;font-weight:700;color:#64748b;margin-bottom:6px;">PILIH WARNA BEBAS</div>
+                    <div class="icw-theme-grid">
+                        <label class="icw-theme-pick">
+                            <span>Background</span>
+                            <input type="color" id="icw-th-bg" value="#eef2f7">
+                        </label>
+                        <label class="icw-theme-pick">
+                            <span>Chat Kita</span>
+                            <input type="color" id="icw-th-mine" value="#dbeafe">
+                        </label>
+                        <label class="icw-theme-pick">
+                            <span>Chat Orang</span>
+                            <input type="color" id="icw-th-other" value="#ffffff">
+                        </label>
+                    </div>
+                </div>
+                <div class="icw-modal-foot" style="justify-content:space-between;">
+                    <button type="button" class="icw-btn-sec" id="icw-th-reset"><i class="fas fa-undo"></i> Reset Default</button>
+                    <button type="button" class="icw-btn-pri icw-close-overlay">Selesai</button>
+                </div>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -2248,6 +2444,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         drawerData: null,
         notifEnabled: lsGet('icw_notif_enabled', '1') === '1',
         lastNotifiedMsgId: parseInt(lsGet('icw_last_notif_id', '0'), 10) || 0,
+        fontSize: Math.min(22, Math.max(10, parseInt(lsGet('icw_font_size_' + MY_ID, '13'), 10) || 13)),
         pollMsgTimer: null,
         pollRoomTimer: null,
         pollBadgeTimer: null,
@@ -4248,7 +4445,112 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         stopOpenPolling();
     }
 
+    function applyFontSize(size) {
+        var fs = Math.min(22, Math.max(10, parseInt(size, 10) || 13));
+        state.fontSize = fs;
+        lsSet('icw_font_size_' + MY_ID, fs);
+        var panelEl = document.getElementById('icw-panel');
+        if (panelEl) {
+            panelEl.style.setProperty('--icw-fs', fs + 'px');
+        }
+        $('#icw-btn-font-reset').text(fs).attr('title', 'Ukuran huruf ' + fs + 'px (klik untuk reset ke 13px)');
+        $('#icw-btn-font-dec').prop('disabled', fs <= 10);
+        $('#icw-btn-font-inc').prop('disabled', fs >= 22);
+    }
+
+    var DEFAULT_THEME = { bg: '#eef2f7', mine: '#dbeafe', other: '#ffffff' };
+    var THEME_PRESETS = [
+        { name: 'Default',       bg: '#eef2f7', mine: '#dbeafe', other: '#ffffff' },
+        { name: 'Hangat / Sepia', bg: '#f5efe6', mine: '#fde68a', other: '#fffdf9' },
+        { name: 'Hijau WA',      bg: '#efeae2', mine: '#d9fdd3', other: '#ffffff' },
+        { name: 'Mode Gelap',    bg: '#0f172a', mine: '#1d4ed8', other: '#1e293b' },
+        { name: 'Soft Mint',     bg: '#ecfdf5', mine: '#a7f3d0', other: '#ffffff' }
+    ];
+    function isValidHex(h) { return /^#[0-9a-f]{6}$/i.test(String(h || '')); }
+    function isDarkHex(hex) {
+        var h = String(hex || '').replace('#', '');
+        if (h.length !== 6) return false;
+        var r = parseInt(h.slice(0, 2), 16);
+        var g = parseInt(h.slice(2, 4), 16);
+        var b = parseInt(h.slice(4, 6), 16);
+        return (0.299 * r + 0.587 * g + 0.114 * b) < 145;
+    }
+    function loadSavedTheme() {
+        try {
+            var raw = lsGet('icw_theme_' + MY_ID, '');
+            if (!raw) return $.extend({}, DEFAULT_THEME);
+            var parsed = JSON.parse(raw);
+            return {
+                bg: isValidHex(parsed.bg) ? parsed.bg : DEFAULT_THEME.bg,
+                mine: isValidHex(parsed.mine) ? parsed.mine : DEFAULT_THEME.mine,
+                other: isValidHex(parsed.other) ? parsed.other : DEFAULT_THEME.other
+            };
+        } catch (e) { return $.extend({}, DEFAULT_THEME); }
+    }
+    function applyTheme(th) {
+        var t = {
+            bg: isValidHex(th && th.bg) ? th.bg : DEFAULT_THEME.bg,
+            mine: isValidHex(th && th.mine) ? th.mine : DEFAULT_THEME.mine,
+            other: isValidHex(th && th.other) ? th.other : DEFAULT_THEME.other
+        };
+        state.theme = t;
+        lsSet('icw_theme_' + MY_ID, JSON.stringify(t));
+        var darkBg = isDarkHex(t.bg);
+        var darkMine = isDarkHex(t.mine);
+        var darkOther = isDarkHex(t.other);
+        var panelEl = document.getElementById('icw-panel');
+        if (panelEl) {
+            var s = panelEl.style;
+            s.setProperty('--icw-chat-bg', t.bg);
+            s.setProperty('--icw-chat-bg-fg', darkBg ? '#cbd5e1' : '#475569');
+            s.setProperty('--icw-sys-bg', darkBg ? 'rgba(255,255,255,0.12)' : '#e2e8f0');
+            s.setProperty('--icw-mine-bg', t.mine);
+            s.setProperty('--icw-mine-fg', darkMine ? '#f8fafc' : '#0f172a');
+            s.setProperty('--icw-mine-muted', darkMine ? 'rgba(248,250,252,0.78)' : '#475569');
+            s.setProperty('--icw-mine-link', darkMine ? '#93c5fd' : '#1d4ed8');
+            s.setProperty('--icw-other-bg', t.other);
+            s.setProperty('--icw-other-fg', darkOther ? '#f8fafc' : '#1e293b');
+            s.setProperty('--icw-other-muted', darkOther ? 'rgba(248,250,252,0.75)' : '#64748b');
+            s.setProperty('--icw-other-link', darkOther ? '#93c5fd' : '#1d4ed8');
+        }
+        $('#icw-th-bg').val(t.bg);
+        $('#icw-th-mine').val(t.mine);
+        $('#icw-th-other').val(t.other);
+        $('#icw-th-preview').css('background', t.bg);
+        $('#icw-th-pv-mine').css({ background: t.mine, color: darkMine ? '#f8fafc' : '#0f172a' });
+        $('#icw-th-pv-other').css({ background: t.other, color: darkOther ? '#f8fafc' : '#1e293b' });
+    }
+    $('#icw-th-presets').html(THEME_PRESETS.map(function(p, idx) {
+        return '<button type="button" class="icw-theme-preset" data-pidx="' + idx + '">' +
+            '<span class="icw-theme-dots"><i style="background:' + p.bg + '"></i><i style="background:' + p.mine + '"></i><i style="background:' + p.other + '"></i></span>' +
+            esc(p.name) +
+        '</button>';
+    }).join(''));
+
     // Event Bindings
+    $('#icw-btn-font-dec').on('click', function() { applyFontSize(state.fontSize - 1); });
+    $('#icw-btn-font-inc').on('click', function() { applyFontSize(state.fontSize + 1); });
+    $('#icw-btn-font-reset').on('click', function() { applyFontSize(13); });
+    applyFontSize(state.fontSize);
+
+    applyTheme(loadSavedTheme());
+    $('#icw-btn-theme').on('click', function() {
+        applyTheme(state.theme || loadSavedTheme());
+        $('#icw-modal-theme').addClass('open');
+    });
+    $('#icw-th-presets').on('click', '.icw-theme-preset', function() {
+        var p = THEME_PRESETS[parseInt($(this).data('pidx'), 10)];
+        if (p) applyTheme(p);
+    });
+    $('#icw-th-bg, #icw-th-mine, #icw-th-other').on('input change', function() {
+        applyTheme({
+            bg: $('#icw-th-bg').val(),
+            mine: $('#icw-th-mine').val(),
+            other: $('#icw-th-other').val()
+        });
+    });
+    $('#icw-th-reset').on('click', function() { applyTheme(DEFAULT_THEME); });
+
     $('#icw-launcher').on('click', openPanel);
     $('#icw-btn-min').on('click', closePanel);
     $('#icw-btn-max').on('click', function() {
