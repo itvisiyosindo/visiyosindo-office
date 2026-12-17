@@ -10,19 +10,29 @@ class Md_forecast extends CI_Model
         if ($checked) {
             return;
         }
-        $checked = true;
-        if (empty($this->db) || !$this->db->table_exists('forecast')) {
+        // Hindari empty($this->db) karena CI_Model mengakses db lewat __get() tanpa __isset()
+        $db = $this->db;
+        if (!$db || !$db->table_exists('forecast')) {
             return;
         }
-        $origDebug = $this->db->db_debug;
-        $this->db->db_debug = FALSE;
-        if (!$this->db->field_exists('id_po_supplier', 'forecast')) {
-            @$this->db->query("ALTER TABLE `forecast` ADD COLUMN `id_po_supplier` INT(11) DEFAULT NULL");
+        $checked = true;
+        $origDebug = $db->db_debug;
+        $db->db_debug = FALSE;
+        $added = false;
+        $chk1 = @$db->query("SHOW COLUMNS FROM `forecast` LIKE 'id_po_supplier'");
+        if ($chk1 && $chk1->num_rows() === 0) {
+            @$db->query("ALTER TABLE `forecast` ADD COLUMN `id_po_supplier` INT(11) DEFAULT NULL");
+            $added = true;
         }
-        if (!$this->db->field_exists('kode_po_supplier', 'forecast')) {
-            @$this->db->query("ALTER TABLE `forecast` ADD COLUMN `kode_po_supplier` VARCHAR(100) DEFAULT NULL AFTER `id_po_supplier`");
+        $chk2 = @$db->query("SHOW COLUMNS FROM `forecast` LIKE 'kode_po_supplier'");
+        if ($chk2 && $chk2->num_rows() === 0) {
+            @$db->query("ALTER TABLE `forecast` ADD COLUMN `kode_po_supplier` VARCHAR(100) DEFAULT NULL AFTER `id_po_supplier`");
+            $added = true;
         }
-        $this->db->db_debug = $origDebug;
+        if ($added && isset($db->data_cache['field_names']['forecast'])) {
+            unset($db->data_cache['field_names']['forecast']);
+        }
+        $db->db_debug = $origDebug;
     }
 
     /**

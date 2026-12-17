@@ -4,7 +4,15 @@ if (!defined('BASEPATH')) {
     define('BASEPATH', __DIR__);
 }
 if (!class_exists('CI_Model')) {
-    class CI_Model {}
+    class CI_Model {
+        public static $fakeDb = null;
+        public function __get($key) {
+            if ($key === 'db') {
+                return self::$fakeDb;
+            }
+            return null;
+        }
+    }
 }
 require_once __DIR__ . '/../application/models/Md_po_system.php';
 require_once __DIR__ . '/../application/models/Md_forecast.php';
@@ -116,5 +124,26 @@ assert($merged[1]->is_from_indent === true);
 assert((int)$merged[2]->id_barang === 102);
 assert($merged[2]->prefill_permintaan === '');
 assert($merged[2]->is_from_indent === false);
+
+// 4. ensureIntegrationSchema() tetap berjalan walau $this->db diakses via CI_Model::__get() tanpa __isset()
+$executedSql = [];
+CI_Model::$fakeDb = new class($executedSql) {
+    public $db_debug = true;
+    public $data_cache = ['field_names' => ['forecast' => ['id']]];
+    private $log;
+    public function __construct(&$log) { $this->log = &$log; }
+    public function table_exists($t) { return $t === 'forecast'; }
+    public function query($sql) {
+        $this->log[] = $sql;
+        return new class { public function num_rows() { return 0; } };
+    }
+};
+$fcModel = new Md_forecast();
+assert(empty($fcModel->db) === true); // Pastikan stub meniru perilaku CI3 CI_Model
+$fcModel->ensureIntegrationSchema();
+$alters = array_values(array_filter($executedSql, function ($q) { return stripos($q, 'ALTER TABLE `forecast`') === 0; }));
+assert(count($alters) === 2);
+assert(!isset(CI_Model::$fakeDb->data_cache['field_names']['forecast']));
+assert(CI_Model::$fakeDb->db_debug === true);
 
 echo "OK: po_indent_forecast_supplier_integration_test passed\n";
