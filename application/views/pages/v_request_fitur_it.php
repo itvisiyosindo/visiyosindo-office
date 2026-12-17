@@ -196,7 +196,7 @@ foreach ($requests as $r) {
                     <div class="mt-auto pt-2 border-top d-flex flex-wrap align-items-center justify-content-between" style="gap:6px;">
                         <div class="d-flex flex-wrap" style="gap:6px;">
                             <button type="button" class="btn btn-outline-dark btn-sm font-weight-bold btn-detail-req" data-id="<?= (int) $r->id ?>">
-                                <i class="fas fa-eye mr-1"></i> Detail &amp; Prompt
+                                <i class="fas fa-eye mr-1"></i> <?= $is_it ? 'Detail &amp; Prompt' : 'Lihat Detail' ?>
                             </button>
                             <button type="button" class="btn btn-primary btn-sm font-weight-bold" onclick="window.openInternalChatForRef && window.openInternalChatForRef(<?= htmlspecialchars($chatOpts, ENT_QUOTES, 'UTF-8') ?>)">
                                 <i class="fas fa-comments mr-1"></i> Diskusikan di Chat Office
@@ -317,17 +317,38 @@ foreach ($requests as $r) {
                         <a href="#" target="_blank" rel="noopener noreferrer" class="btn btn-outline-success btn-sm font-weight-bold d-none" id="btnDetDrive">
                             <i class="fab fa-google-drive mr-1"></i> Buka Google Drive
                         </a>
-                        <button type="button" class="btn btn-success btn-sm font-weight-bold" id="btnCopyPrompt">
-                            <i class="fas fa-copy mr-1"></i> Copy Prompt AI
-                        </button>
+                        <?php if ($is_it): ?>
+                            <button type="button" class="btn btn-success btn-sm font-weight-bold" id="btnCopyPrompt">
+                                <i class="fas fa-copy mr-1"></i> Copy Prompt AI
+                            </button>
+                        <?php endif; ?>
                         <button type="button" class="btn btn-primary btn-sm font-weight-bold" id="btnDetChat">
                             <i class="fas fa-comments mr-1"></i> Diskusikan di Chat Office
                         </button>
                     </div>
                 </div>
 
-                <div class="rfi-section-title">Teks Siap Paste ke Prompt AI</div>
-                <div class="rfi-prompt-box" id="det-prompt"></div>
+                <?php if ($is_it): ?>
+                    <div class="rfi-section-title">Teks Siap Paste ke Prompt AI</div>
+                    <div class="rfi-prompt-box" id="det-prompt"></div>
+                <?php else: ?>
+                    <div class="rfi-section-title">1. Info Singkat</div>
+                    <div class="small mb-2"><strong>Tujuan:</strong> <span id="det-tujuan" style="white-space:pre-line;"></span></div>
+                    <div class="small mb-2"><strong>Pengguna (Role):</strong> <span id="det-role"></span></div>
+
+                    <div class="rfi-section-title">2. Alur Sistem</div>
+                    <div class="small mb-2" id="det-alur" style="white-space:pre-line;"></div>
+
+                    <div class="rfi-section-title">3. Data Masuk &amp; Keluar</div>
+                    <div class="small mb-1"><strong>Input:</strong> <span id="det-input" style="white-space:pre-line;"></span></div>
+                    <div class="small mb-2"><strong>Output:</strong> <span id="det-output" style="white-space:pre-line;"></span></div>
+
+                    <div class="rfi-section-title">4. Aturan &amp; Kondisi Khusus</div>
+                    <div class="small mb-2" id="det-aturan" style="white-space:pre-line;"></div>
+
+                    <div class="rfi-section-title">5. Tambahan / Referensi</div>
+                    <div class="small mb-2" id="det-integrasi" style="white-space:pre-line;"></div>
+                <?php endif; ?>
 
                 <?php if ($is_it): ?>
                     <hr>
@@ -379,6 +400,13 @@ foreach ($requests as $r) {
         $('#det-nama').text(item.nama_fitur);
         $('#det-meta').text('Pemohon: ' + item.pemohon_nama + (item.pemohon_divisi ? ' (' + item.pemohon_divisi + ')' : '') + ' • ' + item.created_at);
         $('#det-prompt').text(item.prompt);
+        $('#det-tujuan').text(item.tujuan || '-');
+        $('#det-role').text(item.role_pengguna || '-');
+        $('#det-alur').text(item.alur_sistem || '-');
+        $('#det-input').text(item.data_input || '-');
+        $('#det-output').text(item.data_output || '-');
+        $('#det-aturan').text(item.aturan_khusus || '-');
+        $('#det-integrasi').text(item.integrasi_referensi || '-');
         if (item.link_drive) {
             $('#btnDetDrive').attr('href', item.link_drive).removeClass('d-none');
         } else {

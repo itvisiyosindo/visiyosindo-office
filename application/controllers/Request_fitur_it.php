@@ -64,8 +64,10 @@ class Request_fitur_it extends CI_Controller
         $counts   = $this->md_request_fitur_it->getStatusCounts();
 
         $promptMap = [];
-        foreach ($requests as $r) {
-            $promptMap[(int) $r->id] = Md_request_fitur_it::formatPrompt($r);
+        if ($isIt) {
+            foreach ($requests as $r) {
+                $promptMap[(int) $r->id] = Md_request_fitur_it::formatPrompt($r);
+            }
         }
 
         $page_data = [
@@ -143,7 +145,7 @@ class Request_fitur_it extends CI_Controller
             }
             $this->md_request_fitur_it->updateRequest($id, $payload);
             $this->session->set_flashdata('req_it_success', 'Pengajuan fitur berhasil diperbarui.');
-            redirect(base_url('request_fitur_it?open=' . $id));
+            redirect(base_url('request_fitur_it'));
             return;
         }
 
@@ -151,9 +153,9 @@ class Request_fitur_it extends CI_Controller
         $payload['created_by']      = $uid;
         $payload['created_by_nama'] = $nama;
 
-        $newId = $this->md_request_fitur_it->insertRequest($payload);
+        $this->md_request_fitur_it->insertRequest($payload);
         $this->session->set_flashdata('req_it_success', 'Pengajuan fitur ke IT berhasil dikirim.');
-        redirect(base_url('request_fitur_it?open=' . $newId));
+        redirect(base_url('request_fitur_it'));
     }
 
     public function update_status()
