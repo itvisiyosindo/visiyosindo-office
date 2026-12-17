@@ -1753,12 +1753,17 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
 }
 #icw-panel .icw-sidebar .icw-tab { color: var(--icw-side-muted); }
 #icw-panel .icw-sidebar .icw-tab.active { color: #2563eb; border-bottom-color: #2563eb; }
-#icw-panel .icw-sidebar-tools { border-bottom-color: var(--icw-side-border); }
-#icw-panel .icw-sidebar .icw-search-input {
+#icw-panel .icw-sidebar-tools {
+    background: var(--icw-side-bg);
+    border-bottom-color: var(--icw-side-border);
+}
+#icw-panel .icw-sidebar .icw-search-input,
+#icw-panel .icw-sidebar .icw-search-input:focus {
     background: var(--icw-side-ctrl);
     color: var(--icw-side-fg);
     border-color: var(--icw-side-border);
 }
+#icw-panel .icw-sidebar .icw-search-input:focus { border-color: #2563eb; }
 #icw-panel .icw-sidebar .icw-search-input::placeholder { color: var(--icw-side-muted); }
 #icw-panel .icw-sidebar .icw-search-mode-btn:not(.active),
 #icw-panel .icw-sidebar .icw-qchip:not(.active),
@@ -1766,6 +1771,11 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
     background: var(--icw-side-ctrl);
     color: var(--icw-side-fg);
     border-color: var(--icw-side-border);
+}
+#icw-panel .icw-sidebar .icw-qchip.active {
+    background: var(--icw-side-active);
+    border-color: #2563eb;
+    color: var(--icw-side-fg);
 }
 #icw-panel .icw-room-item { color: var(--icw-side-fg); }
 #icw-panel .icw-room-item:hover { background: var(--icw-side-hover); }
@@ -1931,6 +1941,127 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
     box-shadow: 0 3px 8px rgba(15, 23, 42, 0.08);
 }
 .icw-theme-preset.active { border-color: #2563eb; background: #dbeafe; color: #1d4ed8; }
+
+/* #2 Keputusan Final, #3 Thread, #4 Pengingat, #7 Konfirmasi Wajib */
+.icw-decision-ribbon {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    background: #dcfce7;
+    color: #166534;
+    border: 1px solid #86efac;
+    border-radius: 999px;
+    padding: 2px 8px;
+    font-size: 10px;
+    font-weight: 700;
+    margin-bottom: 5px;
+}
+.icw-msg-row.icw-is-decision .icw-bubble {
+    border-left: 3.5px solid #16a34a !important;
+}
+.icw-thread-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    margin-top: 4px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    border: 1px solid #bfdbfe;
+    background: #eff6ff;
+    color: #1d4ed8;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.icw-thread-pill:hover { background: #dbeafe; }
+.icw-ack-bar {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 5px 10px;
+    background: #fef3c7;
+    border-top: 1px solid #fcd34d;
+    color: #92400e;
+    font-size: 11.5px;
+    font-weight: 600;
+}
+.icw-ack-bar.show { display: flex; }
+.icw-ack-box {
+    margin-top: 7px;
+    padding-top: 6px;
+    border-top: 1px dashed rgba(15, 23, 42, 0.16);
+}
+.icw-ack-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    font-size: 10.5px;
+    font-weight: 700;
+    margin-bottom: 5px;
+}
+.icw-ack-btns {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+.icw-ack-btn {
+    border: 1px solid #cbd5e1;
+    background: rgba(255, 255, 255, 0.85);
+    color: #334155;
+    border-radius: 999px;
+    padding: 3px 8px;
+    font-size: 10.5px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.icw-ack-btn:hover { border-color: #2563eb; color: #1d4ed8; }
+.icw-ack-btn.active-paham { background: #16a34a; border-color: #16a34a; color: #fff; }
+.icw-ack-btn.active-setuju { background: #2563eb; border-color: #2563eb; color: #fff; }
+.icw-ack-btn.active-diskusi { background: #d97706; border-color: #d97706; color: #fff; }
+.icw-ack-progress {
+    font-size: 10.5px;
+    color: #2563eb;
+    cursor: pointer;
+    text-decoration: underline;
+    background: none;
+    border: none;
+    padding: 0;
+    font-weight: 600;
+}
+.icw-thread-root-card {
+    background: #f8fafc;
+    border: 1px solid #cbd5e1;
+    border-left: 4px solid #2563eb;
+    border-radius: 9px;
+    padding: 9px 11px;
+    margin-bottom: 10px;
+}
+.icw-thread-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.icw-thread-item {
+    background: #fff;
+    border: 1px solid #e2e8f0;
+    border-radius: 9px;
+    padding: 7px 10px;
+}
+.icw-thread-item.mine { background: #eff6ff; border-color: #bfdbfe; }
+.icw-rem-presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.icw-rem-preset {
+    border: 1px solid #cbd5e1;
+    background: #fff;
+    color: #334155;
+    border-radius: 999px;
+    padding: 4px 10px;
+    font-size: 11.5px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.icw-rem-preset.active { background: #2563eb; border-color: #2563eb; color: #fff; }
 .icw-theme-presets {
     display: flex;
     flex-wrap: wrap;
@@ -2178,7 +2309,10 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
 
                 <div class="icw-finished-banner" id="icw-finished-banner">
                     <span><i class="fas fa-archive"></i> Case berstatus <strong>Selesai</strong>. History tetap tersimpan.</span>
-                    <button type="button" class="icw-hdr-btn btn-reopen" id="icw-btn-banner-reopen" style="padding:3px 8px;font-size:11px;">Buka Lagi</button>
+                    <div style="display:flex;gap:5px;flex-shrink:0;">
+                        <button type="button" class="icw-hdr-btn" id="icw-btn-banner-minutes" style="padding:3px 8px;font-size:11px;" title="Cetak / Ekspor Notulen PDF"><i class="fas fa-file-alt"></i> Notulen</button>
+                        <button type="button" class="icw-hdr-btn btn-reopen" id="icw-btn-banner-reopen" style="padding:3px 8px;font-size:11px;">Buka Lagi</button>
+                    </div>
                 </div>
 
                 <div class="icw-messages-stage" id="icw-messages-stage">
@@ -2251,6 +2385,11 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                         <button type="button" class="icw-act-btn" id="icw-photo-cancel" title="Batal Foto"><i class="fas fa-times"></i></button>
                     </div>
 
+                    <div class="icw-ack-bar" id="icw-ack-bar">
+                        <span><i class="fas fa-user-check"></i> Mode <strong>Konfirmasi Wajib</strong> aktif — anggota dapat menekan Paham / Setuju / Butuh Diskusi</span>
+                        <button type="button" class="icw-act-btn" id="icw-ack-cancel" title="Nonaktifkan Konfirmasi Wajib"><i class="fas fa-times"></i></button>
+                    </div>
+
                     <div class="icw-composer">
                         <input type="file" id="icw-photo-input" accept="image/jpeg,image/png,image/gif,image/webp" style="display:none;">
                         <button type="button" class="icw-icon-btn" id="icw-btn-photo" title="Kirim Foto (Klik, Drag & Drop, atau Ctrl+V — kompres otomatis)">
@@ -2261,6 +2400,9 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                         </button>
                         <button type="button" class="icw-icon-btn" id="icw-btn-poll" title="Buat Mini Polling atau Checklist">
                             <i class="fas fa-poll"></i>
+                        </button>
+                        <button type="button" class="icw-icon-btn" id="icw-btn-ack-toggle" title="Minta Konfirmasi Anggota (Paham / Setuju / Butuh Diskusi)">
+                            <i class="fas fa-user-check"></i>
                         </button>
                         <button type="button" class="icw-icon-btn" id="icw-btn-slash" title="Sisipkan Smart Card (/po, /stok, /tracking, /tiket, /pelanggan, dll.)" style="font-weight:800;font-size:15px;">
                             /
@@ -2276,11 +2418,16 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                 <div class="icw-drawer" id="icw-drawer">
                     <div class="icw-drawer-head">
                         <span>Info Room</span>
-                        <button type="button" class="icw-act-btn" id="icw-drawer-close"><i class="fas fa-times"></i></button>
+                        <div style="display:flex;gap:5px;align-items:center;">
+                            <button type="button" class="icw-btn-sec" id="icw-btn-export-minutes" style="font-size:10.5px;padding:3px 7px;" title="Cetak / Ekspor Notulen PDF"><i class="fas fa-file-alt"></i> Notulen</button>
+                            <button type="button" class="icw-act-btn" id="icw-drawer-close"><i class="fas fa-times"></i></button>
+                        </div>
                     </div>
                     <div class="icw-tabs" style="padding-top:4px;">
-                        <button type="button" class="icw-tab active" data-dtab="members">Anggota</button>
-                        <button type="button" class="icw-tab" data-dtab="files">File GDrive</button>
+                        <button type="button" class="icw-tab active" data-dtab="members" style="font-size:11px;padding:7px 2px;">Anggota</button>
+                        <button type="button" class="icw-tab" data-dtab="decisions" style="font-size:11px;padding:7px 2px;">Keputusan</button>
+                        <button type="button" class="icw-tab" data-dtab="reminders" style="font-size:11px;padding:7px 2px;">Pengingat</button>
+                        <button type="button" class="icw-tab" data-dtab="files" style="font-size:11px;padding:7px 2px;">GDrive</button>
                     </div>
                     <div class="icw-drawer-body" id="icw-drawer-body"></div>
                 </div>
@@ -2560,6 +2707,95 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                 </div>
             </div>
         </div>
+
+        <!-- Modal: #3 Mini-Thread Diskusi -->
+        <div class="icw-overlay" id="icw-modal-thread">
+            <div class="icw-modal" style="max-width:520px;height:84%;">
+                <div class="icw-modal-head">
+                    <span><i class="fas fa-comments text-primary"></i> Thread Diskusi <span id="icw-thread-cnt" style="font-weight:500;color:#64748b;font-size:12px;"></span></span>
+                    <button type="button" class="icw-act-btn icw-close-overlay"><i class="fas fa-times"></i></button>
+                </div>
+                <div class="icw-modal-body" id="icw-thread-body"></div>
+                <div class="icw-modal-foot" style="gap:6px;align-items:flex-end;">
+                    <textarea id="icw-thread-input" rows="1" placeholder="Tulis balasan di thread ini..." style="flex:1;padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:12.5px;resize:none;max-height:90px;outline:none;"></textarea>
+                    <button type="button" class="icw-btn-pri" id="icw-thread-send"><i class="fas fa-paper-plane"></i> Kirim</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal: #4 Pengingat Follow-Up Pesan -->
+        <div class="icw-overlay" id="icw-modal-reminder">
+            <div class="icw-modal" style="max-width:420px;">
+                <div class="icw-modal-head">
+                    <span><i class="far fa-bell text-primary"></i> Jadwalkan Pengingat Follow-Up</span>
+                    <button type="button" class="icw-act-btn icw-close-overlay"><i class="fas fa-times"></i></button>
+                </div>
+                <div class="icw-modal-body">
+                    <div id="icw-rem-snippet" style="font-size:11.5px;color:#475569;background:#f8fafc;border-left:3px solid #2563eb;padding:6px 9px;border-radius:6px;margin-bottom:10px;max-height:54px;overflow:hidden;"></div>
+                    <div class="icw-field">
+                        <label>Ingatkan Siapa (PIC)</label>
+                        <select id="icw-rem-target"></select>
+                    </div>
+                    <div class="icw-field">
+                        <label>Kapan Diingatkan?</label>
+                        <div class="icw-rem-presets" id="icw-rem-presets">
+                            <button type="button" class="icw-rem-preset" data-preset="30m">30 Menit</button>
+                            <button type="button" class="icw-rem-preset active" data-preset="1h">1 Jam</button>
+                            <button type="button" class="icw-rem-preset" data-preset="3h">3 Jam</button>
+                            <button type="button" class="icw-rem-preset" data-preset="tomorrow_9">Besok 09:00</button>
+                            <button type="button" class="icw-rem-preset" data-preset="custom">Pilih Tanggal</button>
+                        </div>
+                        <input type="datetime-local" id="icw-rem-custom" style="display:none;width:100%;padding:6px 9px;border:1px solid #cbd5e1;border-radius:8px;font-size:12px;">
+                    </div>
+                    <div class="icw-field">
+                        <label>Catatan Follow-Up (Opsional)</label>
+                        <input type="text" id="icw-rem-note" placeholder="Contoh: Cek kembali konfirmasi harga ke RSUD">
+                    </div>
+                </div>
+                <div class="icw-modal-foot">
+                    <button type="button" class="icw-btn-sec icw-close-overlay">Batal</button>
+                    <button type="button" class="icw-btn-pri" id="icw-rem-submit"><i class="far fa-clock"></i> Simpan Pengingat</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal: #6 Selesaikan Case & Ringkasan Notulen -->
+        <div class="icw-overlay" id="icw-modal-finish">
+            <div class="icw-modal" style="max-width:450px;">
+                <div class="icw-modal-head">
+                    <span><i class="fas fa-check-circle text-success"></i> Selesaikan Case &amp; Ringkasan</span>
+                    <button type="button" class="icw-act-btn icw-close-overlay"><i class="fas fa-times"></i></button>
+                </div>
+                <div class="icw-modal-body">
+                    <div id="icw-finish-stats" style="display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px;text-align:center;"></div>
+                    <div class="icw-field">
+                        <label>Kesimpulan / Hasil Akhir Case (Opsional, masuk ke Notulen)</label>
+                        <textarea id="icw-finish-summary" rows="3" placeholder="Contoh: Pengiriman selesai diterima RSUD, dokumen BAST sudah diarsip di GDrive."></textarea>
+                    </div>
+                    <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;">
+                        <input type="checkbox" id="icw-finish-open-minutes" checked> Buka Notulen Siap Cetak / PDF setelah selesai
+                    </label>
+                </div>
+                <div class="icw-modal-foot">
+                    <button type="button" class="icw-btn-sec icw-close-overlay">Batal</button>
+                    <button type="button" class="icw-btn-pri" id="icw-finish-submit" style="background:#059669;"><i class="fas fa-check"></i> Tandai Selesai</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal: #7 Detail Konfirmasi Anggota -->
+        <div class="icw-overlay" id="icw-modal-ack">
+            <div class="icw-modal" style="max-width:400px;">
+                <div class="icw-modal-head">
+                    <span><i class="fas fa-user-check text-primary"></i> Status Konfirmasi Anggota</span>
+                    <button type="button" class="icw-act-btn icw-close-overlay"><i class="fas fa-times"></i></button>
+                </div>
+                <div class="icw-modal-body" id="icw-ack-detail-body"></div>
+                <div class="icw-modal-foot">
+                    <button type="button" class="icw-btn-sec icw-close-overlay">Tutup</button>
+                </div>
+            </div>
+        </div>
     </div>
 </div>
 
@@ -2636,6 +2872,10 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         pendingPhotoFile: null,
         pendingPhotoUrl: '',
         pendingCard: null,
+        pendingRequireAck: false,
+        activeThreadRootId: 0,
+        reminderMsgId: 0,
+        reminderPreset: '1h',
         pendingMentions: [],
         pendingMentionAll: false,
         mentionMatches: [],
@@ -3357,6 +3597,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         clearPendingPhoto();
         clearPendingCard();
         clearPendingGdrive();
+        clearPendingAck();
         hideMentionPopup();
         hideSlashPopup();
         closeDrawer();
@@ -3455,6 +3696,27 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         }
     }
 
+    function renderAckBlock(m) {
+        if (parseInt(m.require_ack || 0, 10) !== 1) return '';
+        var ak = m.ack || { counts: { paham: 0, setuju: 0, diskusi: 0 }, my_status: '', confirmed_count: 0, entries: [] };
+        var counts = ak.counts || { paham: 0, setuju: 0, diskusi: 0 };
+        var mySt = ak.my_status || '';
+        var totalMem = Math.max(ak.confirmed_count || 0, (state.roomMembers || []).length);
+        return '<div class="icw-ack-box">' +
+            '<div class="icw-ack-head">' +
+                '<span><i class="fas fa-user-check"></i> Konfirmasi Anggota</span>' +
+                '<button type="button" class="icw-ack-progress icw-open-ack-detail" data-msg-id="' + m.id + '">' +
+                    (ak.confirmed_count || 0) + (totalMem > 0 ? (' / ' + totalMem) : '') + ' konfirmasi' +
+                '</button>' +
+            '</div>' +
+            '<div class="icw-ack-btns">' +
+                '<button type="button" class="icw-ack-btn icw-do-ack ' + (mySt === 'paham' ? 'active-paham' : '') + '" data-msg-id="' + m.id + '" data-ack="paham">✅ Paham' + (counts.paham ? (' (' + counts.paham + ')') : '') + '</button>' +
+                '<button type="button" class="icw-ack-btn icw-do-ack ' + (mySt === 'setuju' ? 'active-setuju' : '') + '" data-msg-id="' + m.id + '" data-ack="setuju">🤝 Setuju' + (counts.setuju ? (' (' + counts.setuju + ')') : '') + '</button>' +
+                '<button type="button" class="icw-ack-btn icw-do-ack ' + (mySt === 'diskusi' ? 'active-diskusi' : '') + '" data-msg-id="' + m.id + '" data-ack="diskusi">💬 Diskusi' + (counts.diskusi ? (' (' + counts.diskusi + ')') : '') + '</button>' +
+            '</div>' +
+        '</div>';
+    }
+
     function renderMessageItem(m) {
         if (parseInt(m.is_system || 0, 10) === 1) {
             return '<div class="icw-sys-msg" id="icw-msg-' + m.id + '">' + esc(m.message) + ' • ' + esc(fmtTime(m.created_at)) + '</div>';
@@ -3474,6 +3736,10 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
             '</div>';
         }
 
+        var isDecision = parseInt(m.is_decision || 0, 10) === 1;
+        var decisionHtml = isDecision
+            ? '<div class="icw-decision-ribbon" title="Disahkan oleh ' + esc(m.decision_by_name || '-') + '"><i class="fas fa-gavel"></i> Keputusan Final</div>'
+            : '';
         var fwdHtml = m.forwarded_from_id ? '<div class="icw-forwarded-label"><i class="fas fa-share"></i> Diteruskan</div>' : '';
         var replyHtml = '';
         if (m.reply_to_id) {
@@ -3490,7 +3756,14 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         var driveHtml = renderGdriveCard(m);
         var cardHtml = renderSmartCard(m);
         var pollHtml = renderPollOrChecklist(m);
+        var ackHtml = renderAckBlock(m);
         var reactionsHtml = renderReactionsBlock(m);
+        var threadCnt = parseInt(m.thread_reply_count || 0, 10);
+        var threadPillHtml = threadCnt > 0
+            ? '<button type="button" class="icw-thread-pill icw-do-thread" data-msg-id="' + m.id + '">' +
+                '<i class="fas fa-comments"></i> ' + threadCnt + ' balasan • Lihat Thread' +
+              '</button>'
+            : '';
         var pinTagHtml = parseInt(m.is_pinned || 0, 10) === 1 ? '<span class="icw-pin-tag" title="Pesan disematkan"><i class="fas fa-thumbtack"></i></span>' : '';
         var editedHtml = m.edited_at ? '<span class="icw-edited-tag">diedit</span>' : '';
         var readHtml = renderReadReceiptHtml(m);
@@ -3505,10 +3778,11 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
             ? '<div class="icw-msg-sender" style="color:#1d4ed8;"><i class="fas fa-robot" style="margin-right:4px;"></i>' + esc(m.sender_name || 'Sistem Office') + ' <span class="icw-tag" style="background:#dbeafe;color:#1d4ed8;margin-left:3px;">Notif Otomatis</span></div>'
             : (!isMine ? '<div class="icw-msg-sender">' + esc(m.sender_name || 'User') + '</div>' : '');
 
-        return '<div class="icw-msg-row ' + (isMine ? 'mine' : 'other') + (isBot ? ' icw-bot-msg' : '') + '" id="icw-msg-' + m.id + '" data-msg-id="' + m.id + '">' +
+        return '<div class="icw-msg-row ' + (isMine ? 'mine' : 'other') + (isBot ? ' icw-bot-msg' : '') + (isDecision ? ' icw-is-decision' : '') + '" id="icw-msg-' + m.id + '" data-msg-id="' + m.id + '">' +
             senderLabelHtml +
             '<div class="icw-bubble-wrap">' +
                 '<div class="icw-bubble">' +
+                    decisionHtml +
                     fwdHtml +
                     replyHtml +
                     textHtml +
@@ -3516,16 +3790,21 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                     driveHtml +
                     cardHtml +
                     pollHtml +
+                    ackHtml +
                     '<div class="icw-msg-time">' + pinTagHtml + editedHtml + esc(fmtTime(m.created_at)) + readHtml + '</div>' +
                 '</div>' +
                 '<div class="icw-msg-actions">' +
                     '<button type="button" class="icw-act-btn icw-open-rx-picker" data-msg-id="' + m.id + '" title="Reaksi Cepat"><i class="far fa-smile"></i></button>' +
                     '<button type="button" class="icw-act-btn icw-do-reply" data-msg-id="' + m.id + '" title="Balas"><i class="fas fa-reply"></i></button>' +
+                    '<button type="button" class="icw-act-btn icw-do-thread" data-msg-id="' + m.id + '" title="Diskusi Berutas (Thread)"><i class="fas fa-comments"></i></button>' +
+                    '<button type="button" class="icw-act-btn icw-do-decision" data-msg-id="' + m.id + '" title="' + (isDecision ? 'Lepas Tanda Keputusan' : 'Tandai Keputusan Final') + '" style="' + (isDecision ? 'background:#16a34a;color:#fff;border-color:#16a34a;' : '') + '"><i class="fas fa-gavel"></i></button>' +
+                    '<button type="button" class="icw-act-btn icw-do-remind" data-msg-id="' + m.id + '" title="Jadwalkan Pengingat Follow-Up"><i class="far fa-bell"></i></button>' +
                     '<button type="button" class="icw-act-btn icw-do-pin" data-msg-id="' + m.id + '" title="' + (parseInt(m.is_pinned || 0, 10) === 1 ? 'Lepas Pin' : 'Sematkan Pesan') + '"><i class="fas fa-thumbtack"></i></button>' +
                     '<button type="button" class="icw-act-btn icw-do-forward" data-msg-id="' + m.id + '" title="Teruskan"><i class="fas fa-share"></i></button>' +
                     modBtns +
                 '</div>' +
             '</div>' +
+            threadPillHtml +
             reactionsHtml +
         '</div>';
     }
@@ -4198,6 +4477,12 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         $('#icw-btn-gdrive').removeClass('active');
     }
 
+    function clearPendingAck() {
+        state.pendingRequireAck = false;
+        $('#icw-ack-bar').removeClass('show');
+        $('#icw-btn-ack-toggle').removeClass('active');
+    }
+
     function sendMessage(extraPollObj) {
         if (!state.activeRoomId || state.isSending) return;
         var msg = extraPollObj ? '' : ($('#icw-input-msg').val() || '').trim();
@@ -4270,6 +4555,9 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         if (isMentionAll) {
             fd.append('mention_all', '1');
         }
+        if (!extraPollObj && state.pendingRequireAck) {
+            fd.append('require_ack', '1');
+        }
         mentionIds.forEach(function(mid) { fd.append('mention_ids[]', mid); });
         if (hasPhoto) {
             fd.append('image', state.pendingPhotoFile, state.pendingPhotoFile.name || 'paste.jpg');
@@ -4300,6 +4588,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                 clearPendingGdrive();
                 clearPendingPhoto();
                 clearPendingCard();
+                clearPendingAck();
                 state.pendingMentions = [];
                 state.pendingMentionAll = false;
                 hideMentionPopup();
@@ -4346,6 +4635,24 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
     function toggleRoomStatus() {
         if (!state.activeRoom || state.activeRoom.room_type !== 'project') return;
         var nextStatus = state.activeRoom.status === 'finished' ? 'ongoing' : 'finished';
+        if (nextStatus === 'finished') {
+            $('#icw-finish-summary').val(state.activeRoom.summary_note || '');
+            $('#icw-finish-stats').html('<div style="grid-column:1/-1;color:#94a3b8;font-size:11.5px;padding:6px;">Memuat ringkasan case...</div>');
+            $('#icw-modal-finish').addClass('open');
+            $.getJSON(API + 'room_minutes_summary/' + state.activeRoomId, function(res) {
+                if (!res || res.status !== 'ok') return;
+                if (res.summary_note && !$('#icw-finish-summary').val()) {
+                    $('#icw-finish-summary').val(res.summary_note);
+                }
+                var st = res.stats || {};
+                $('#icw-finish-stats').html(
+                    '<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:6px;"><div style="font-size:16px;font-weight:700;color:#16a34a;">' + (st.decisions || 0) + '</div><div style="font-size:10px;color:#64748b;">Keputusan</div></div>' +
+                    '<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:6px;"><div style="font-size:16px;font-weight:700;color:#2563eb;">' + (st.polls || 0) + '</div><div style="font-size:10px;color:#64748b;">Poll / Checklist</div></div>' +
+                    '<div style="background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:6px;"><div style="font-size:16px;font-weight:700;color:#0284c7;">' + (st.gdrive_files || 0) + '</div><div style="font-size:10px;color:#64748b;">File GDrive</div></div>'
+                );
+            });
+            return;
+        }
         $.post(API + 'update_status', {
             room_id: state.activeRoomId,
             status: nextStatus
@@ -4431,6 +4738,40 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                 '</div>';
             }
             $body.html(avatarBox + renameBox + addBox + '<div style="font-size:11px;font-weight:700;color:#64748b;margin-bottom:4px;">ANGGOTA (' + (d.members || []).length + ')</div>' + listHtml + delRoomBox);
+        } else if (state.drawerTab === 'decisions') {
+            var decs = d.decisions || [];
+            if (!decs.length) {
+                $body.html('<div style="text-align:center;color:#94a3b8;padding:24px 8px;font-size:12px;">Belum ada pesan yang ditandai sebagai <strong>Keputusan Final</strong>.<br><span style="font-size:11px;">Klik ikon palu (<i class="fas fa-gavel"></i>) pada pesan untuk menandainya.</span></div>');
+                return;
+            }
+            var dHtml = decs.map(function(dc) {
+                var bodyTxt = dc.message || dc.gdrive_title || '[Kartu Data]';
+                return '<div style="padding:8px;border:1px solid #bbf7d0;border-left:3.5px solid #16a34a;border-radius:8px;margin-bottom:7px;background:#f0fdf4;">' +
+                    '<div style="font-size:12px;color:#0f172a;white-space:pre-wrap;word-break:break-word;">' + esc(bodyTxt) + '</div>' +
+                    '<div style="font-size:10px;color:#166534;margin-top:5px;">Disahkan oleh <strong>' + esc(dc.decision_by_name || '-') + '</strong> • ' + esc(fmtTime(dc.decision_at)) + '</div>' +
+                    '<button type="button" class="icw-btn-sec icw-jump-drawer-msg" data-msg-id="' + dc.id + '" style="margin-top:5px;font-size:10.5px;padding:2px 8px;"><i class="fas fa-arrow-right"></i> Lihat Pesan</button>' +
+                '</div>';
+            }).join('');
+            $body.html(dHtml);
+        } else if (state.drawerTab === 'reminders') {
+            var rems = d.reminders || [];
+            if (!rems.length) {
+                $body.html('<div style="text-align:center;color:#94a3b8;padding:24px 8px;font-size:12px;">Belum ada pengingat follow-up aktif di room ini.<br><span style="font-size:11px;">Klik ikon lonceng (<i class="far fa-bell"></i>) pada pesan untuk menjadwalkan.</span></div>');
+                return;
+            }
+            var rHtml = rems.map(function(rm) {
+                return '<div style="padding:8px;border:1px solid #fde68a;border-left:3.5px solid #d97706;border-radius:8px;margin-bottom:7px;background:#fffbeb;">' +
+                    '<div style="display:flex;justify-content:space-between;align-items:center;gap:4px;">' +
+                        '<span style="font-size:10.5px;font-weight:700;color:#b45309;"><i class="far fa-clock"></i> ' + esc(fmtTime(rm.remind_at)) + '</span>' +
+                        '<button type="button" class="icw-act-btn icw-del-rem" data-rem-id="' + rm.id + '" title="Batalkan Pengingat" style="width:20px;height:20px;font-size:10px;"><i class="fas fa-times"></i></button>' +
+                    '</div>' +
+                    '<div style="font-size:11.5px;font-weight:600;color:#0f172a;margin-top:3px;">PIC: ' + esc(rm.target_name || '-') + '</div>' +
+                    (rm.note ? '<div style="font-size:11px;color:#475569;margin-top:2px;">' + esc(rm.note) + '</div>' : '') +
+                    (rm.msg_snippet ? '<div style="font-size:10.5px;color:#64748b;margin-top:3px;font-style:italic;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">"' + esc(rm.msg_snippet) + '"</div>' : '') +
+                    '<button type="button" class="icw-btn-sec icw-jump-drawer-msg" data-msg-id="' + rm.message_id + '" style="margin-top:5px;font-size:10.5px;padding:2px 8px;"><i class="fas fa-arrow-right"></i> Pesan</button>' +
+                '</div>';
+            }).join('');
+            $body.html(rHtml);
         } else {
             var files = d.gdrive_files || [];
             if (!files.length) {
@@ -4745,7 +5086,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
             s.setProperty('--icw-side-fg', darkSide ? '#f1f5f9' : '#1e293b');
             s.setProperty('--icw-side-muted', darkSide ? '#94a3b8' : '#64748b');
             s.setProperty('--icw-side-border', darkSide ? 'rgba(255,255,255,0.12)' : '#e2e8f0');
-            s.setProperty('--icw-side-ctrl', darkSide ? 'rgba(255,255,255,0.08)' : '#ffffff');
+            s.setProperty('--icw-side-ctrl', darkSide ? 'rgba(255,255,255,0.08)' : 'rgba(255,255,255,0.65)');
             s.setProperty('--icw-side-hover', darkSide ? 'rgba(255,255,255,0.08)' : 'rgba(15,23,42,0.06)');
             s.setProperty('--icw-side-active', darkSide ? 'rgba(59,130,246,0.28)' : 'rgba(37,99,235,0.14)');
             s.setProperty('--icw-hdr-bg', t.header);
@@ -5405,6 +5746,254 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
     });
     $('#icw-messages').on('click', '.icw-do-reply', function() {
         setReply(findMessage($(this).data('msg-id')));
+    });
+
+    // #2 Tandai Keputusan Final
+    $('#icw-messages').on('click', '.icw-do-decision', function() {
+        var msgId = parseInt($(this).data('msg-id'), 10);
+        if (!msgId) return;
+        $.post(API + 'toggle_decision', { message_id: msgId }, function(res) {
+            if (res && res.status === 'ok' && res.message) {
+                replaceLocalMessage(res.message);
+                if (state.drawerData && Array.isArray(res.decisions)) {
+                    state.drawerData.decisions = res.decisions;
+                    if ($('#icw-drawer').hasClass('open') && state.drawerTab === 'decisions') {
+                        renderDrawerContent();
+                    }
+                }
+            } else {
+                alert((res && res.msg) || 'Gagal menandai keputusan.');
+            }
+        }, 'json');
+    });
+
+    // #3 Mini-Thread Diskusi Berutas
+    function openThreadModal(rootId) {
+        rootId = parseInt(rootId, 10);
+        if (!rootId) return;
+        state.activeThreadRootId = rootId;
+        $('#icw-thread-cnt').text('');
+        $('#icw-thread-body').html('<div style="text-align:center;color:#94a3b8;padding:24px;">Memuat thread...</div>');
+        $('#icw-thread-input').val('');
+        $('#icw-modal-thread').addClass('open');
+        $.getJSON(API + 'thread_messages/' + rootId, function(res) {
+            if (!res || res.status !== 'ok' || !res.root) {
+                $('#icw-thread-body').html('<div style="text-align:center;color:#ef4444;padding:20px;">Gagal memuat thread.</div>');
+                return;
+            }
+            var root = res.root;
+            var replies = res.replies || [];
+            $('#icw-thread-cnt').text('(' + replies.length + ' balasan)');
+            var rootHtml = '<div class="icw-thread-root-card">' +
+                '<div style="font-size:11px;font-weight:700;color:#1d4ed8;margin-bottom:3px;">' + esc(root.sender_name || 'Pengguna') + ' • ' + esc(fmtTime(root.created_at)) + '</div>' +
+                '<div style="font-size:12.5px;white-space:pre-wrap;word-break:break-word;">' + (root.message ? linkify(root.message) : esc(root.gdrive_title || '[Lampiran]')) + '</div>' +
+            '</div>';
+            var listHtml = replies.length
+                ? '<div class="icw-thread-list">' + replies.map(function(rp) {
+                    var mine = isMySender(rp.sender_id);
+                    return '<div class="icw-thread-item ' + (mine ? 'mine' : '') + '">' +
+                        '<div style="display:flex;justify-content:space-between;font-size:11px;margin-bottom:3px;">' +
+                            '<strong style="color:' + (mine ? '#1d4ed8' : '#334155') + ';">' + esc(rp.sender_name || 'Pengguna') + '</strong>' +
+                            '<span style="color:#64748b;font-size:10px;">' + esc(fmtTime(rp.created_at)) + '</span>' +
+                        '</div>' +
+                        '<div style="font-size:12.5px;white-space:pre-wrap;word-break:break-word;">' + linkify(rp.message || '') + '</div>' +
+                    '</div>';
+                }).join('') + '</div>'
+                : '<div style="text-align:center;color:#94a3b8;padding:18px;font-size:12px;">Belum ada balasan di thread ini. Mulai diskusi terfokus di bawah.</div>';
+            $('#icw-thread-body').html(rootHtml + listHtml);
+            var tb = document.getElementById('icw-thread-body');
+            if (tb) tb.scrollTop = tb.scrollHeight;
+            $('#icw-thread-input').focus();
+        }).fail(function() {
+            $('#icw-thread-body').html('<div style="text-align:center;color:#ef4444;padding:20px;">Gagal memuat thread.</div>');
+        });
+    }
+    function sendThreadReply() {
+        var rootId = state.activeThreadRootId;
+        var text = ($('#icw-thread-input').val() || '').trim();
+        if (!rootId || !state.activeRoomId || !text) return;
+        var $btn = $('#icw-thread-send').prop('disabled', true);
+        $.post(API + 'send_message', {
+            room_id: state.activeRoomId,
+            message: text,
+            thread_root_id: rootId
+        }, function(res) {
+            if (res && res.status === 'ok') {
+                $('#icw-thread-input').val('');
+                openThreadModal(rootId);
+                var localRoot = findMessage(rootId);
+                if (localRoot) {
+                    localRoot.thread_reply_count = (parseInt(localRoot.thread_reply_count || 0, 10) + 1);
+                    replaceLocalMessage(localRoot);
+                }
+            } else {
+                alert((res && res.msg) || 'Gagal mengirim balasan thread.');
+            }
+        }, 'json').always(function() {
+            $btn.prop('disabled', false);
+        });
+    }
+    $('#icw-messages').on('click', '.icw-do-thread', function() {
+        openThreadModal($(this).data('msg-id'));
+    });
+    $('#icw-thread-send').on('click', sendThreadReply);
+    $('#icw-thread-input').on('keydown', function(e) {
+        if (e.key === 'Enter' && !e.shiftKey) {
+            e.preventDefault();
+            sendThreadReply();
+        }
+    });
+
+    // #7 Konfirmasi Wajib Anggota (Paham / Setuju / Butuh Diskusi)
+    $('#icw-btn-ack-toggle').on('click', function() {
+        if (state.editingMsg) return;
+        state.pendingRequireAck = !state.pendingRequireAck;
+        $('#icw-ack-bar').toggleClass('show', state.pendingRequireAck);
+        $(this).toggleClass('active', state.pendingRequireAck);
+    });
+    $('#icw-ack-cancel').on('click', clearPendingAck);
+    $('#icw-messages').on('click', '.icw-do-ack', function() {
+        var msgId = parseInt($(this).data('msg-id'), 10);
+        var st = $(this).data('ack');
+        if (!msgId || !st) return;
+        $.post(API + 'acknowledge_message', { message_id: msgId, status: st }, function(res) {
+            if (res && res.status === 'ok' && res.message) {
+                replaceLocalMessage(res.message);
+            } else {
+                alert((res && res.msg) || 'Gagal menyimpan konfirmasi.');
+            }
+        }, 'json');
+    });
+    $('#icw-messages').on('click', '.icw-open-ack-detail', function() {
+        var msgId = parseInt($(this).data('msg-id'), 10);
+        var m = findMessage(msgId);
+        if (!m || !m.ack) return;
+        var entries = m.ack.entries || [];
+        var ackedMap = {};
+        var labelMap = { paham: '✅ Paham', setuju: '🤝 Setuju', diskusi: '💬 Butuh Diskusi' };
+        var doneHtml = entries.length
+            ? entries.map(function(en) {
+                ackedMap[parseInt(en.pengguna_id, 10)] = true;
+                return '<div style="display:flex;justify-content:space-between;align-items:center;padding:5px 0;border-bottom:1px solid #f1f5f9;font-size:12px;">' +
+                    '<span><strong>' + esc(en.nama) + '</strong></span>' +
+                    '<span style="font-size:11px;font-weight:600;">' + esc(labelMap[en.status] || en.status) + '</span>' +
+                '</div>';
+            }).join('')
+            : '<div style="color:#94a3b8;font-size:12px;padding:6px 0;">Belum ada anggota yang konfirmasi.</div>';
+        var pendingMembers = (state.roomMembers || []).filter(function(mem) {
+            return !ackedMap[parseInt(mem.pengguna_id, 10)];
+        });
+        var pendingHtml = pendingMembers.length
+            ? pendingMembers.map(function(mem) {
+                return '<div style="padding:4px 0;border-bottom:1px solid #f1f5f9;font-size:12px;color:#64748b;"><i class="far fa-clock" style="margin-right:6px;"></i>' + esc(mem.nama) + '</div>';
+            }).join('')
+            : '<div style="color:#16a34a;font-size:12px;padding:6px 0;">Semua anggota sudah konfirmasi!</div>';
+        $('#icw-ack-detail-body').html(
+            '<div style="font-size:11px;font-weight:700;color:#16a34a;margin-bottom:4px;">SUDAH KONFIRMASI (' + entries.length + ')</div>' +
+            doneHtml +
+            '<div style="font-size:11px;font-weight:700;color:#64748b;margin:12px 0 4px;">BELUM KONFIRMASI (' + pendingMembers.length + ')</div>' +
+            pendingHtml
+        );
+        $('#icw-modal-ack').addClass('open');
+    });
+
+    // #4 Pengingat Follow-Up Pesan
+    $('#icw-messages').on('click', '.icw-do-remind', function() {
+        var msgId = parseInt($(this).data('msg-id'), 10);
+        var m = findMessage(msgId);
+        if (!m) return;
+        state.reminderMsgId = msgId;
+        state.reminderPreset = '1h';
+        $('#icw-rem-snippet').text((m.sender_name ? (m.sender_name + ': ') : '') + (m.message || m.gdrive_title || '[Lampiran]'));
+        $('#icw-rem-note').val('');
+        $('#icw-rem-custom').hide().val('');
+        $('#icw-rem-presets .icw-rem-preset').removeClass('active');
+        $('#icw-rem-presets .icw-rem-preset[data-preset="1h"]').addClass('active');
+        var opts = '<option value="0">Diri Sendiri</option>' + (state.roomMembers || []).map(function(mem) {
+            return '<option value="' + mem.pengguna_id + '">' + esc(mem.nama) + '</option>';
+        }).join('');
+        $('#icw-rem-target').html(opts);
+        $('#icw-modal-reminder').addClass('open');
+    });
+    $('#icw-rem-presets').on('click', '.icw-rem-preset', function() {
+        state.reminderPreset = $(this).data('preset');
+        $('#icw-rem-presets .icw-rem-preset').removeClass('active');
+        $(this).addClass('active');
+        $('#icw-rem-custom').toggle(state.reminderPreset === 'custom');
+    });
+    $('#icw-rem-submit').on('click', function() {
+        if (!state.activeRoomId || !state.reminderMsgId) return;
+        var $btn = $(this).prop('disabled', true);
+        $.post(API + 'set_reminder', {
+            room_id: state.activeRoomId,
+            message_id: state.reminderMsgId,
+            target_user_id: $('#icw-rem-target').val() || 0,
+            preset: state.reminderPreset,
+            custom_at: $('#icw-rem-custom').val() || '',
+            note: ($('#icw-rem-note').val() || '').trim()
+        }, function(res) {
+            if (res && res.status === 'ok') {
+                $('#icw-modal-reminder').removeClass('open');
+                if (state.drawerData && Array.isArray(res.reminders)) {
+                    state.drawerData.reminders = res.reminders;
+                    if ($('#icw-drawer').hasClass('open') && state.drawerTab === 'reminders') renderDrawerContent();
+                }
+                alert(res.msg || 'Pengingat follow-up berhasil disimpan.');
+            } else {
+                alert((res && res.msg) || 'Gagal menyimpan pengingat.');
+            }
+        }, 'json').fail(function(xhr) {
+            alert((xhr.responseJSON && xhr.responseJSON.msg) || 'Gagal menyimpan pengingat.');
+        }).always(function() {
+            $btn.prop('disabled', false);
+        });
+    });
+    $('#icw-drawer-body').on('click', '.icw-del-rem', function() {
+        var remId = parseInt($(this).data('rem-id'), 10);
+        if (!remId || !confirm('Batalkan pengingat ini?')) return;
+        $.post(API + 'cancel_reminder', { reminder_id: remId }, function(res) {
+            if (res && res.status === 'ok' && state.drawerData) {
+                state.drawerData.reminders = res.reminders || [];
+                renderDrawerContent();
+            }
+        }, 'json');
+    });
+    $('#icw-drawer-body').on('click', '.icw-jump-drawer-msg', function() {
+        var mid = parseInt($(this).data('msg-id'), 10);
+        if (!mid) return;
+        closeDrawer();
+        jumpToMessage(mid);
+    });
+
+    // #6 Selesaikan Case & Ekspor Notulen PDF
+    $('#icw-finish-submit').on('click', function() {
+        if (!state.activeRoomId) return;
+        var openMin = $('#icw-finish-open-minutes').is(':checked');
+        var rid = state.activeRoomId;
+        var $btn = $(this).prop('disabled', true);
+        $.post(API + 'update_status', {
+            room_id: rid,
+            status: 'finished',
+            summary_note: ($('#icw-finish-summary').val() || '').trim()
+        }, function(res) {
+            if (res && res.status === 'ok') {
+                $('#icw-modal-finish').removeClass('open');
+                renderActiveRoomHeader(res.room);
+                fetchMessages(false);
+                loadRooms(true);
+                if (openMin) {
+                    window.open(API + 'export_minutes/' + rid, '_blank');
+                }
+            } else {
+                alert((res && res.msg) || 'Gagal menyelesaikan case.');
+            }
+        }, 'json').always(function() {
+            $btn.prop('disabled', false);
+        });
+    });
+    $('#icw-btn-export-minutes, #icw-btn-banner-minutes').on('click', function() {
+        if (!state.activeRoomId) return;
+        window.open(API + 'export_minutes/' + state.activeRoomId, '_blank');
     });
     $('#icw-messages').on('click', '.icw-do-forward', function() {
         openForwardModal(findMessage($(this).data('msg-id')));

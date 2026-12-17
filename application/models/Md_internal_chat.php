@@ -23,7 +23,7 @@ class Md_internal_chat extends CI_Model
         $checked = true;
 
         // Hindari 20+ query DDL/SHOW COLUMNS di setiap request AJAX dengan file stamp versi skema
-        $stampFile = defined('FCPATH') ? (FCPATH . 'uploads/internal_chat/.schema_v20261217') : '';
+        $stampFile = defined('FCPATH') ? (FCPATH . 'uploads/internal_chat/.schema_v20261218') : '';
         if ($stampFile !== '' && is_file($stampFile)) {
             return;
         }
@@ -37,6 +37,7 @@ class Md_internal_chat extends CI_Model
             `title` VARCHAR(200) NOT NULL,
             `description` TEXT DEFAULT NULL,
             `avatar_path` VARCHAR(255) DEFAULT NULL,
+            `summary_note` TEXT DEFAULT NULL,
             `divisi_id` INT(11) DEFAULT NULL,
             `wa_group_key` VARCHAR(64) DEFAULT NULL,
             `status` ENUM('ongoing','finished') NOT NULL DEFAULT 'ongoing',
@@ -142,6 +143,10 @@ class Md_internal_chat extends CI_Model
         if ($chkRoomAv && $chkRoomAv->num_rows() === 0) {
             @$this->db->query("ALTER TABLE `internal_chat_rooms` ADD COLUMN `avatar_path` VARCHAR(255) DEFAULT NULL AFTER `description`");
         }
+        $chkRoomSum = @$this->db->query("SHOW COLUMNS FROM `internal_chat_rooms` LIKE 'summary_note'");
+        if ($chkRoomSum && $chkRoomSum->num_rows() === 0) {
+            @$this->db->query("ALTER TABLE `internal_chat_rooms` ADD COLUMN `summary_note` TEXT DEFAULT NULL AFTER `avatar_path`");
+        }
         $memColsToAdd = [
             'is_pinned' => "TINYINT(1) NOT NULL DEFAULT 0 AFTER `last_read_message_id`",
             'is_muted'  => "TINYINT(1) NOT NULL DEFAULT 0 AFTER `is_pinned`",
@@ -161,6 +166,11 @@ class Md_internal_chat extends CI_Model
             'is_pinned'        => "TINYINT(1) NOT NULL DEFAULT 0 AFTER `mention_ids`",
             'pinned_by'        => "INT(11) DEFAULT NULL AFTER `is_pinned`",
             'pinned_at'        => "DATETIME DEFAULT NULL AFTER `pinned_by`",
+            'is_decision'      => "TINYINT(1) NOT NULL DEFAULT 0 AFTER `pinned_at`",
+            'decision_by'      => "INT(11) DEFAULT NULL AFTER `is_decision`",
+            'decision_at'      => "DATETIME DEFAULT NULL AFTER `decision_by`",
+            'thread_root_id'   => "INT(11) DEFAULT NULL AFTER `reply_to_id`",
+            'require_ack'      => "TINYINT(1) NOT NULL DEFAULT 0 AFTER `decision_at`",
             'edited_at'        => "DATETIME DEFAULT NULL AFTER `pinned_at`",
             'is_deleted'       => "TINYINT(1) NOT NULL DEFAULT 0 AFTER `edited_at`",
             'deleted_at'       => "DATETIME DEFAULT NULL AFTER `is_deleted`",
@@ -173,9 +183,41 @@ class Md_internal_chat extends CI_Model
                 if ($col === 'updated_at') {
                     @$this->db->query("UPDATE `internal_chat_messages` SET `updated_at` = COALESCE(`edited_at`, `deleted_at`, `created_at`, NOW())");
                     @$this->db->query("ALTER TABLE `internal_chat_messages` ADD KEY `idx_room_updated` (`room_id`, `updated_at`)");
+                } elseif ($col === 'thread_root_id') {
+                    @$this->db->query("ALTER TABLE `internal_chat_messages` ADD KEY `idx_thread_root` (`room_id`, `thread_root_id`, `id`)");
                 }
             }
         }
+
+        @$this->db->query("CREATE TABLE IF NOT EXISTS `internal_chat_acknowledges` (
+            `id` INT(11) NOT NULL AUTO_INCREMENT,
+            `message_id` INT(11) NOT NULL,
+            `room_id` INT(11) NOT NULL,
+            `pengguna_id` INT(11) NOT NULL,
+            `status` ENUM('paham','setuju','diskusi') NOT NULL DEFAULT 'paham',
+            `note` VARCHAR(255) DEFAULT NULL,
+            `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            PRIMARY KEY (`id`),
+            UNIQUE KEY `uq_ack_msg_user` (`message_id`, `pengguna_id`),
+            KEY `idx_ack_room` (`room_id`, `message_id`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
+
+        @$this->db->query("CREATE TABLE IF NOT EXISTS `internal_chat_reminders` (
+            `id` INT(11) NOT NULL AUTO_INCREMENT,
+            `room_id` INT(11) NOT NULL,
+            `message_id` INT(11) NOT NULL,
+            `created_by` INT(11) NOT NULL,
+            `target_user_id` INT(11) NOT NULL,
+            `note` VARCHAR(255) DEFAULT NULL,
+            `remind_at` DATETIME NOT NULL,
+            `status` ENUM('pending','sent','cancelled') NOT NULL DEFAULT 'pending',
+            `sent_at` DATETIME DEFAULT NULL,
+            `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (`id`),
+            KEY `idx_rem_due` (`status`, `remind_at`),
+            KEY `idx_rem_room` (`room_id`, `status`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
 
         @$this->db->query("CREATE TABLE IF NOT EXISTS `internal_chat_account_links` (
             `id` INT(11) NOT NULL AUTO_INCREMENT,
@@ -719,6 +761,43 @@ class Md_internal_chat extends CI_Model
     public function getAllowedReactions()
     {
         return ['👍', '✅', '👀', '🙏', '🔥', '❤️'];
+    }
+
+    public function getAllowedAckStatuses()
+    {
+        return ['paham', 'setuju', 'diskusi'];
+    }
+
+    /**
+     * Pure helper: hitung waktu pengingat follow-up dari preset ('30m', '1h', '3h', 'tomorrow_9') atau datetime custom.
+     * Mengembalikan string 'Y-m-d H:i:s' bila valid, atau null bila tidak valid / sudah lewat.
+     */
+    public function parseReminderOffset($preset, $customAt = '', $nowTs = null)
+    {
+        $now = ($nowTs !== null) ? (int) $nowTs : time();
+        $p = strtolower(trim((string) $preset));
+        if ($p === '30m') {
+            return date('Y-m-d H:i:s', $now + 1800);
+        }
+        if ($p === '1h') {
+            return date('Y-m-d H:i:s', $now + 3600);
+        }
+        if ($p === '3h') {
+            return date('Y-m-d H:i:s', $now + 10800);
+        }
+        if ($p === 'tomorrow_9') {
+            $tomorrow = strtotime('tomorrow 09:00:00', $now);
+            return $tomorrow ? date('Y-m-d H:i:s', $tomorrow) : null;
+        }
+        $raw = str_replace('T', ' ', trim((string) $customAt));
+        if ($raw === '') {
+            return null;
+        }
+        $ts = strtotime($raw);
+        if (!$ts || $ts <= ($now + 30)) {
+            return null;
+        }
+        return date('Y-m-d H:i:s', $ts);
     }
 
     /**
@@ -1626,16 +1705,26 @@ class Md_internal_chat extends CI_Model
         return $msgId;
     }
 
-    public function updateRoomStatus($roomId, $status, $actorId, $actorName)
+    public function updateRoomStatus($roomId, $status, $actorId, $actorName, $summaryNote = null)
     {
         $status = ($status === 'finished') ? 'finished' : 'ongoing';
-        $this->db->where('id', (int) $roomId)->update('internal_chat_rooms', [
+        $upd = [
             'status'     => $status,
             'updated_at' => date('Y-m-d H:i:s'),
-        ]);
-        $label = ($status === 'finished')
-            ? ($actorName . ' menandai case ini Selesai (History tetap tersimpan).')
-            : ($actorName . ' membuka kembali case ini (Status: On-going).');
+        ];
+        $cleanSummary = ($summaryNote !== null) ? trim((string) $summaryNote) : null;
+        if ($status === 'finished' && $cleanSummary !== null) {
+            $upd['summary_note'] = $cleanSummary !== '' ? $cleanSummary : null;
+        }
+        $this->db->where('id', (int) $roomId)->update('internal_chat_rooms', $upd);
+        if ($status === 'finished') {
+            $label = $actorName . ' menandai case ini Selesai (History tetap tersimpan).';
+            if ($cleanSummary !== null && $cleanSummary !== '') {
+                $label .= ' Kesimpulan: ' . $this->_cut(preg_replace('/\s+/', ' ', $cleanSummary), 180);
+            }
+        } else {
+            $label = $actorName . ' membuka kembali case ini (Status: On-going).';
+        }
         $this->insertSystemMessage($roomId, $actorId, $label);
         return true;
     }
@@ -1727,6 +1816,7 @@ class Md_internal_chat extends CI_Model
                     m.card_json,
                     m.poll_json,
                     m.reply_to_id,
+                    m.thread_root_id,
                     rm.message AS reply_message,
                     rm.gdrive_title AS reply_gdrive_title,
                     rm.gdrive_url AS reply_gdrive_url,
@@ -1741,6 +1831,11 @@ class Md_internal_chat extends CI_Model
                     m.pinned_by,
                     m.pinned_at,
                     ppin.nama AS pinned_by_name,
+                    m.is_decision,
+                    m.decision_by,
+                    m.decision_at,
+                    pdec.nama AS decision_by_name,
+                    m.require_ack,
                     m.edited_at,
                     m.is_deleted,
                     m.deleted_at,
@@ -1751,7 +1846,8 @@ class Md_internal_chat extends CI_Model
                 LEFT JOIN pengguna p ON p.pengguna_id = m.sender_id
                 LEFT JOIN internal_chat_messages rm ON rm.id = m.reply_to_id
                 LEFT JOIN pengguna rp ON rp.pengguna_id = rm.sender_id
-                LEFT JOIN pengguna ppin ON ppin.pengguna_id = m.pinned_by";
+                LEFT JOIN pengguna ppin ON ppin.pengguna_id = m.pinned_by
+                LEFT JOIN pengguna pdec ON pdec.pengguna_id = m.decision_by";
     }
 
     /**
@@ -1764,11 +1860,15 @@ class Md_internal_chat extends CI_Model
         }
         $msgIds = [];
         $pollMsgIds = [];
+        $ackMsgIds = [];
         foreach ($rows as $r) {
             $id = (int) $r->id;
             $msgIds[] = $id;
             if (!empty($r->poll_json)) {
                 $pollMsgIds[] = $id;
+            }
+            if ((int) ($r->require_ack ?? 0) === 1) {
+                $ackMsgIds[] = $id;
             }
         }
         $viewerLinked = $viewerId > 0 ? $this->getLinkedUserIds($viewerId) : [];
@@ -1834,9 +1934,85 @@ class Md_internal_chat extends CI_Model
             }
         }
 
+        // Batch load thread reply counts (untuk pesan root)
+        $threadStats = [];
+        if (!empty($msgIds)) {
+            $origDebug = $this->db->db_debug;
+            $this->db->db_debug = FALSE;
+            $ph = implode(',', array_fill(0, count($msgIds), '?'));
+            $tRows = @$this->db->query(
+                "SELECT t.thread_root_id, COUNT(*) AS cnt, MAX(t.created_at) AS last_at,
+                        (SELECT COALESCE(p2.nama, 'User') FROM internal_chat_messages t2 LEFT JOIN pengguna p2 ON p2.pengguna_id = t2.sender_id WHERE t2.thread_root_id = t.thread_root_id AND t2.is_deleted = 0 ORDER BY t2.id DESC LIMIT 1) AS last_sender
+                 FROM internal_chat_messages t
+                 WHERE t.thread_root_id IN ({$ph}) AND t.is_deleted = 0
+                 GROUP BY t.thread_root_id",
+                $msgIds
+            )->result();
+            $this->db->db_debug = $origDebug;
+            foreach ((array) $tRows as $tr) {
+                $threadStats[(int) $tr->thread_root_id] = [
+                    'count'       => (int) $tr->cnt,
+                    'last_at'     => (string) ($tr->last_at ?? ''),
+                    'last_sender' => (string) ($tr->last_sender ?? ''),
+                ];
+            }
+        }
+
+        // Batch load konfirmasi wajib (acknowledges)
+        $acksByMsg = [];
+        if (!empty($ackMsgIds)) {
+            $origDebug = $this->db->db_debug;
+            $this->db->db_debug = FALSE;
+            $aRows = @$this->db
+                ->select('a.message_id, a.pengguna_id, a.status, a.note, a.updated_at, p.nama')
+                ->from('internal_chat_acknowledges a')
+                ->join('pengguna p', 'p.pengguna_id = a.pengguna_id', 'left')
+                ->where_in('a.message_id', $ackMsgIds)
+                ->order_by('a.updated_at', 'DESC')
+                ->get()
+                ->result();
+            $this->db->db_debug = $origDebug;
+            foreach ((array) $aRows as $ar) {
+                $mid = (int) $ar->message_id;
+                $uid = (int) $ar->pengguna_id;
+                $st = (string) ($ar->status ?? 'paham');
+                if (!isset($acksByMsg[$mid])) {
+                    $acksByMsg[$mid] = [
+                        'counts'          => ['paham' => 0, 'setuju' => 0, 'diskusi' => 0],
+                        'my_status'       => '',
+                        'confirmed_count' => 0,
+                        'entries'         => [],
+                    ];
+                }
+                if (isset($acksByMsg[$mid]['counts'][$st])) {
+                    $acksByMsg[$mid]['counts'][$st]++;
+                }
+                $acksByMsg[$mid]['confirmed_count']++;
+                if ($viewerCanonical > 0 && ($uid === $viewerCanonical || in_array($uid, $viewerLinked, true))) {
+                    $acksByMsg[$mid]['my_status'] = $st;
+                }
+                $acksByMsg[$mid]['entries'][] = [
+                    'pengguna_id' => $uid,
+                    'nama'        => (string) ($ar->nama ?: ('User #' . $uid)),
+                    'status'      => $st,
+                    'note'        => (string) ($ar->note ?? ''),
+                    'updated_at'  => (string) ($ar->updated_at ?? ''),
+                ];
+            }
+        }
+
         foreach ($rows as $r) {
             $mid = (int) $r->id;
             $r->is_pinned = (int) ($r->is_pinned ?? 0);
+            $r->is_decision = (int) ($r->is_decision ?? 0);
+            $r->require_ack = (int) ($r->require_ack ?? 0);
+            $r->thread_root_id = !empty($r->thread_root_id) ? (int) $r->thread_root_id : null;
+            $r->thread_reply_count = isset($threadStats[$mid]) ? $threadStats[$mid]['count'] : 0;
+            $r->thread_last_at = isset($threadStats[$mid]) ? $threadStats[$mid]['last_at'] : '';
+            $r->thread_last_sender = isset($threadStats[$mid]) ? $threadStats[$mid]['last_sender'] : '';
+            $r->ack = ($r->require_ack === 1)
+                ? ($acksByMsg[$mid] ?? ['counts' => ['paham' => 0, 'setuju' => 0, 'diskusi' => 0], 'my_status' => '', 'confirmed_count' => 0, 'entries' => []])
+                : null;
             $r->reactions = isset($reactionsByMsg[$mid]) ? array_values($reactionsByMsg[$mid]) : [];
             $r->card = !empty($r->card_json) ? @json_decode((string) $r->card_json, true) : null;
             $r->poll = null;
@@ -1918,6 +2094,11 @@ class Md_internal_chat extends CI_Model
         $updatedMessages = [];
 
         if ($aroundId > 0) {
+            // Bila target loncat adalah balasan di dalam thread, arahkan ke pesan root-nya di timeline utama
+            $tChk = $this->db->select('thread_root_id')->get_where('internal_chat_messages', ['id' => $aroundId, 'room_id' => $roomId])->row();
+            if ($tChk && !empty($tChk->thread_root_id)) {
+                $aroundId = (int) $tChk->thread_root_id;
+            }
             $half = max(10, (int) floor($limit / 2));
             $olderLimit = $half + 1;
             $newerLimit = $half + 1;
@@ -1925,7 +2106,7 @@ class Md_internal_chat extends CI_Model
             $olderRows = $this->db->query(
                 "SELECT * FROM (
                     {$selectSql}
-                    WHERE m.room_id = ? AND m.id <= ?
+                    WHERE m.room_id = ? AND m.thread_root_id IS NULL AND m.id <= ?
                     ORDER BY m.id DESC
                     LIMIT {$olderLimit}
                 ) sub ORDER BY sub.id ASC",
@@ -1938,7 +2119,7 @@ class Md_internal_chat extends CI_Model
 
             $newerRows = $this->db->query(
                 "{$selectSql}
-                 WHERE m.room_id = ? AND m.id > ?
+                 WHERE m.room_id = ? AND m.thread_root_id IS NULL AND m.id > ?
                  ORDER BY m.id ASC
                  LIMIT {$newerLimit}",
                 [$roomId, $aroundId]
@@ -1954,7 +2135,7 @@ class Md_internal_chat extends CI_Model
             $rows = $this->db->query(
                 "SELECT * FROM (
                     {$selectSql}
-                    WHERE m.room_id = ? AND m.id < ?
+                    WHERE m.room_id = ? AND m.thread_root_id IS NULL AND m.id < ?
                     ORDER BY m.id DESC
                     LIMIT {$fetchLimit}
                 ) sub ORDER BY sub.id ASC",
@@ -1967,7 +2148,7 @@ class Md_internal_chat extends CI_Model
         } elseif ($afterId > 0) {
             $rows = $this->db->query(
                 "{$selectSql}
-                 WHERE m.room_id = ? AND m.id > ?
+                 WHERE m.room_id = ? AND m.thread_root_id IS NULL AND m.id > ?
                  ORDER BY m.id ASC
                  LIMIT {$limit}",
                 [$roomId, $afterId]
@@ -1976,7 +2157,7 @@ class Md_internal_chat extends CI_Model
             if ($syncSince !== '') {
                 $updRows = $this->db->query(
                     "{$selectSql}
-                     WHERE m.room_id = ? AND m.id <= ? AND m.updated_at >= ?
+                     WHERE m.room_id = ? AND m.thread_root_id IS NULL AND m.id <= ? AND m.updated_at >= ?
                      ORDER BY m.id ASC
                      LIMIT 100",
                     [$roomId, $afterId, $syncSince]
@@ -1988,7 +2169,7 @@ class Md_internal_chat extends CI_Model
             $rows = $this->db->query(
                 "SELECT * FROM (
                     {$selectSql}
-                    WHERE m.room_id = ?
+                    WHERE m.room_id = ? AND m.thread_root_id IS NULL
                     ORDER BY m.id DESC
                     LIMIT {$fetchLimit}
                 ) sub ORDER BY sub.id ASC",
@@ -2144,6 +2325,17 @@ class Md_internal_chat extends CI_Model
         return $this->db->get_where('internal_chat_messages', ['id' => (int) $msgId])->row();
     }
 
+    public function getEnrichedMessageById($msgId, $viewerId = 0)
+    {
+        $selectSql = $this->_messageSelectSql();
+        $rows = $this->db->query("{$selectSql} WHERE m.id = ? LIMIT 1", [(int) $msgId])->result();
+        if (empty($rows)) {
+            return null;
+        }
+        $enriched = $this->enrichMessages($rows, $viewerId);
+        return $enriched[0] ?? null;
+    }
+
     /**
      * Parse URL Google Drive / Google Docs agar bisa dirender sebagai preview card.
      * Hanya menerima host drive.google.com atau docs.google.com (http/https).
@@ -2234,6 +2426,25 @@ class Md_internal_chat extends CI_Model
             return ['error' => 'Pesan, foto, lampiran, kartu data, atau polling tidak boleh kosong.'];
         }
 
+        $threadRootId = !empty($payload['thread_root_id']) ? (int) $payload['thread_root_id'] : null;
+        $threadRootRow = null;
+        if ($threadRootId !== null) {
+            $threadRootRow = $this->db->select('id, sender_id, is_system, thread_root_id')->get_where('internal_chat_messages', [
+                'id'      => $threadRootId,
+                'room_id' => $roomId,
+            ])->row();
+            if (!$threadRootRow) {
+                $threadRootId = null;
+            } elseif (!empty($threadRootRow->thread_root_id)) {
+                $threadRootId = (int) $threadRootRow->thread_root_id;
+                $threadRootRow = $this->db->select('id, sender_id, is_system')->get_where('internal_chat_messages', [
+                    'id'      => $threadRootId,
+                    'room_id' => $roomId,
+                ])->row();
+            }
+        }
+        $requireAck = (!empty($payload['require_ack']) && $threadRootId === null && $senderId > 0) ? 1 : 0;
+
         $replyRow = null;
         if ($replyToId !== null) {
             $replyRow = $this->db->select('id, sender_id, is_system')->get_where('internal_chat_messages', [
@@ -2252,8 +2463,8 @@ class Md_internal_chat extends CI_Model
         }
         $senderLinked = $senderId > 0 ? $this->getLinkedUserIds($senderId) : [];
 
-        // Membalas pesan orang lain otomatis dianggap men-tag pengirim pesan tersebut
-        $replyTargetId = $senderId > 0 ? $this->resolveReplyMentionTarget($replyRow, $senderLinked) : 0;
+        // Membalas pesan orang lain (atau membalas dalam thread) otomatis men-tag pengirim pesan asal
+        $replyTargetId = $senderId > 0 ? $this->resolveReplyMentionTarget($replyRow ?: $threadRootRow, $senderLinked) : 0;
         if ($replyTargetId > 0) {
             $rawMentions[] = $replyTargetId;
         }
@@ -2301,8 +2512,10 @@ class Md_internal_chat extends CI_Model
             'card_json'         => $parsedCard ? json_encode($parsedCard, JSON_UNESCAPED_UNICODE) : null,
             'poll_json'         => $parsedPoll ? json_encode($parsedPoll, JSON_UNESCAPED_UNICODE) : null,
             'reply_to_id'       => $replyToId,
+            'thread_root_id'    => $threadRootId,
             'forwarded_from_id' => $forwardedFromId,
             'mention_ids'       => !empty($mentionList) ? json_encode($mentionList) : null,
+            'require_ack'       => $requireAck,
             'is_system'         => 0,
             'created_at'        => $now,
             'updated_at'        => $now,
@@ -2311,8 +2524,12 @@ class Md_internal_chat extends CI_Model
         $this->db->insert('internal_chat_messages', $insert);
         $msgId = (int) $this->db->insert_id();
 
+        if ($threadRootId !== null) {
+            $this->db->where('id', $threadRootId)->update('internal_chat_messages', ['updated_at' => $now]);
+        }
+
         if ($text !== '') {
-            $previewText = $text;
+            $previewText = ($threadRootId !== null ? '[Thread] ' : '') . $text;
         } elseif ($parsedPoll) {
             $previewText = ($parsedPoll['kind'] === 'checklist')
                 ? ('[Checklist] ' . $parsedPoll['title'])
@@ -4228,5 +4445,361 @@ class Md_internal_chat extends CI_Model
         $this->db->db_debug = $origDebug;
 
         return empty($res['error']);
+    }
+
+    public function getLatestMessageId($roomId)
+    {
+        $row = $this->db->select_max('id')->from('internal_chat_messages')->where('room_id', (int) $roomId)->get()->row();
+        return $row ? (int) $row->id : 0;
+    }
+
+    /**
+     * #2 Tandai / lepas tanda "Keputusan Final" pada pesan.
+     */
+    public function toggleDecisionMessage($msgId, $penggunaId, $actorName, $isAdmin = false)
+    {
+        $msg = $this->getMessageById((int) $msgId);
+        if (!$msg || (int) ($msg->is_deleted ?? 0) === 1 || (int) ($msg->is_system ?? 0) === 1) {
+            return ['error' => 'Pesan tidak dapat ditandai sebagai keputusan.'];
+        }
+        $roomId = (int) $msg->room_id;
+        if (!$this->isMember($roomId, $penggunaId, $isAdmin)) {
+            return ['error' => 'Anda bukan anggota room ini.'];
+        }
+        $next = ((int) ($msg->is_decision ?? 0) === 1) ? 0 : 1;
+        $now = date('Y-m-d H:i:s');
+        $canonical = $this->getCanonicalUserId($penggunaId);
+        $this->db->where('id', (int) $msgId)->update('internal_chat_messages', [
+            'is_decision' => $next,
+            'decision_by' => $next ? $canonical : null,
+            'decision_at' => $next ? $now : null,
+            'updated_at'  => $now,
+        ]);
+        return [
+            'is_decision' => $next,
+            'message'     => $this->getEnrichedMessageById($msgId, $penggunaId),
+            'decisions'   => $this->getRoomDecisions($roomId),
+        ];
+    }
+
+    public function getRoomDecisions($roomId)
+    {
+        return $this->db
+            ->select('m.id, m.room_id, m.message, m.gdrive_title, m.card_json, m.created_at, m.decision_at, COALESCE(p.nama, "Sistem Office") AS sender_name, pdec.nama AS decision_by_name')
+            ->from('internal_chat_messages m')
+            ->join('pengguna p', 'p.pengguna_id = m.sender_id', 'left')
+            ->join('pengguna pdec', 'pdec.pengguna_id = m.decision_by', 'left')
+            ->where('m.room_id', (int) $roomId)
+            ->where('m.is_decision', 1)
+            ->where('m.is_deleted', 0)
+            ->order_by('m.decision_at', 'DESC')
+            ->order_by('m.id', 'DESC')
+            ->limit(100)
+            ->get()
+            ->result();
+    }
+
+    /**
+     * #3 Ambil pesan root dan seluruh balasan berutas (Thread) di bawahnya.
+     */
+    public function getThreadMessages($rootId, $viewerId, $isAdmin = false)
+    {
+        $root = $this->getEnrichedMessageById((int) $rootId, $viewerId);
+        if (!$root) {
+            return ['error' => 'Pesan utama thread tidak ditemukan.'];
+        }
+        if (!empty($root->thread_root_id)) {
+            $root = $this->getEnrichedMessageById((int) $root->thread_root_id, $viewerId);
+            if (!$root) {
+                return ['error' => 'Pesan utama thread tidak ditemukan.'];
+            }
+        }
+        $roomId = (int) $root->room_id;
+        if (!$this->isMember($roomId, $viewerId, $isAdmin)) {
+            return ['error' => 'Anda bukan anggota room ini.'];
+        }
+        $selectSql = $this->_messageSelectSql();
+        $replies = $this->db->query(
+            "{$selectSql}
+             WHERE m.room_id = ? AND m.thread_root_id = ?
+             ORDER BY m.id ASC
+             LIMIT 200",
+            [$roomId, (int) $root->id]
+        )->result();
+        return [
+            'root'    => $root,
+            'replies' => $this->enrichMessages($replies, $viewerId),
+        ];
+    }
+
+    /**
+     * #7 Catat konfirmasi wajib anggota (paham / setuju / diskusi) pada suatu pesan.
+     */
+    public function setAcknowledge($msgId, $penggunaId, $status, $note = '', $isAdmin = false)
+    {
+        $status = strtolower(trim((string) $status));
+        if (!in_array($status, $this->getAllowedAckStatuses(), true)) {
+            return ['error' => 'Status konfirmasi tidak valid.'];
+        }
+        $msg = $this->getMessageById((int) $msgId);
+        if (!$msg || (int) ($msg->is_deleted ?? 0) === 1 || (int) ($msg->require_ack ?? 0) !== 1) {
+            return ['error' => 'Pesan ini tidak memerlukan konfirmasi.'];
+        }
+        $roomId = (int) $msg->room_id;
+        if (!$this->isMember($roomId, $penggunaId, $isAdmin)) {
+            return ['error' => 'Anda bukan anggota room ini.'];
+        }
+        $canonical = $this->getCanonicalUserId($penggunaId);
+        $cleanNote = $this->_cut(trim((string) $note), 240);
+        $now = date('Y-m-d H:i:s');
+
+        $this->db->query(
+            "INSERT INTO internal_chat_acknowledges (message_id, room_id, pengguna_id, status, note, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE status = VALUES(status), note = VALUES(note), updated_at = VALUES(updated_at)",
+            [(int) $msgId, $roomId, $canonical, $status, ($cleanNote !== '' ? $cleanNote : null), $now, $now]
+        );
+        $this->db->where('id', (int) $msgId)->update('internal_chat_messages', ['updated_at' => $now]);
+
+        return [
+            'message' => $this->getEnrichedMessageById($msgId, $penggunaId),
+        ];
+    }
+
+    /**
+     * #4 Pengingat Follow-Up Pesan (untuk diri sendiri atau PIC lain di room).
+     */
+    public function createReminder($roomId, $msgId, $creatorId, $targetUserId, $remindAt, $note = '', $isAdmin = false)
+    {
+        $roomId = (int) $roomId;
+        $msgId = (int) $msgId;
+        if (!$this->isMember($roomId, $creatorId, $isAdmin)) {
+            return ['error' => 'Anda bukan anggota room ini.'];
+        }
+        $msg = $this->getMessageById($msgId);
+        if (!$msg || (int) $msg->room_id !== $roomId || (int) ($msg->is_deleted ?? 0) === 1) {
+            return ['error' => 'Pesan target pengingat tidak ditemukan.'];
+        }
+        $targetCanonical = $targetUserId > 0 ? $this->getCanonicalUserId($targetUserId) : $this->getCanonicalUserId($creatorId);
+        if (!$this->isMember($roomId, $targetCanonical, $this->hasAdminInLinkedIds([$targetCanonical]))) {
+            return ['error' => 'PIC tujuan bukan anggota room ini.'];
+        }
+        $cleanNote = $this->_cut(trim((string) $note), 240);
+        $this->db->insert('internal_chat_reminders', [
+            'room_id'        => $roomId,
+            'message_id'     => $msgId,
+            'created_by'     => $this->getCanonicalUserId($creatorId),
+            'target_user_id' => $targetCanonical,
+            'note'           => $cleanNote !== '' ? $cleanNote : null,
+            'remind_at'      => $remindAt,
+            'status'         => 'pending',
+            'created_at'     => date('Y-m-d H:i:s'),
+        ]);
+        $remId = (int) $this->db->insert_id();
+        return [
+            'id'        => $remId,
+            'remind_at' => $remindAt,
+            'reminders' => $this->getRoomReminders($roomId, $creatorId, $isAdmin),
+        ];
+    }
+
+    public function getRoomReminders($roomId, $viewerId, $isAdmin = false)
+    {
+        $qb = $this->db
+            ->select('r.id, r.room_id, r.message_id, r.created_by, r.target_user_id, r.note, r.remind_at, r.status, pt.nama AS target_name, pc.nama AS creator_name, m.message AS msg_snippet')
+            ->from('internal_chat_reminders r')
+            ->join('pengguna pt', 'pt.pengguna_id = r.target_user_id', 'left')
+            ->join('pengguna pc', 'pc.pengguna_id = r.created_by', 'left')
+            ->join('internal_chat_messages m', 'm.id = r.message_id', 'left')
+            ->where('r.room_id', (int) $roomId)
+            ->where('r.status', 'pending');
+        if (!$isAdmin) {
+            $linked = $this->getLinkedUserIds($viewerId);
+            if (!empty($linked)) {
+                $qb->group_start()
+                    ->where_in('r.target_user_id', $linked)
+                    ->or_where_in('r.created_by', $linked)
+                    ->group_end();
+            }
+        }
+        return $qb->order_by('r.remind_at', 'ASC')->limit(30)->get()->result();
+    }
+
+    public function cancelReminder($reminderId, $penggunaId, $isAdmin = false)
+    {
+        $rem = $this->db->get_where('internal_chat_reminders', ['id' => (int) $reminderId, 'status' => 'pending'])->row();
+        if (!$rem) {
+            return ['error' => 'Pengingat tidak ditemukan atau sudah terkirim.'];
+        }
+        $linked = $this->getLinkedUserIds($penggunaId);
+        if (!$isAdmin && !in_array((int) $rem->created_by, $linked, true) && !in_array((int) $rem->target_user_id, $linked, true)) {
+            return ['error' => 'Anda tidak berhak membatalkan pengingat ini.'];
+        }
+        $this->db->where('id', (int) $reminderId)->update('internal_chat_reminders', ['status' => 'cancelled']);
+        return ['ok' => true, 'room_id' => (int) $rem->room_id];
+    }
+
+    /**
+     * Eksekusi pengingat follow-up yang sudah jatuh tempo (throttle 1x / 60 detik agar ringan).
+     */
+    public function processDueReminders($force = false)
+    {
+        $stampFile = defined('FCPATH') ? (FCPATH . 'uploads/internal_chat/.last_reminders') : '';
+        if (!$force && $stampFile !== '' && is_file($stampFile)) {
+            $lastRun = (int) @filemtime($stampFile);
+            if ($lastRun > 0 && (time() - $lastRun) < 60) {
+                return 0;
+            }
+        }
+        if ($stampFile !== '') {
+            $dir = dirname($stampFile);
+            if (!is_dir($dir)) {
+                @mkdir($dir, 0755, true);
+            }
+            if (is_dir($dir)) {
+                @touch($stampFile);
+            }
+        }
+
+        $origDebug = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+        $now = date('Y-m-d H:i:s');
+        $due = @$this->db
+            ->select('r.*, pt.nama AS target_name, pc.nama AS creator_name, m.message AS msg_snippet')
+            ->from('internal_chat_reminders r')
+            ->join('pengguna pt', 'pt.pengguna_id = r.target_user_id', 'left')
+            ->join('pengguna pc', 'pc.pengguna_id = r.created_by', 'left')
+            ->join('internal_chat_messages m', 'm.id = r.message_id', 'left')
+            ->where('r.status', 'pending')
+            ->where('r.remind_at <=', $now)
+            ->order_by('r.remind_at', 'ASC')
+            ->limit(15)
+            ->get()
+            ->result();
+
+        $sentCount = 0;
+        foreach ((array) $due as $rem) {
+            // Klaim atomik agar request polling bersamaan tidak mengirim dua kali
+            @$this->db
+                ->where('id', (int) $rem->id)
+                ->where('status', 'pending')
+                ->update('internal_chat_reminders', ['status' => 'sent', 'sent_at' => $now]);
+            if ($this->db->affected_rows() <= 0) {
+                continue;
+            }
+
+            $targetId = (int) $rem->target_user_id;
+            $targetName = trim((string) ($rem->target_name ?: ('User #' . $targetId)));
+            $snippet = $this->_cut(trim(preg_replace('/\s+/', ' ', (string) ($rem->msg_snippet ?? ''))), 120);
+            $body = "⏰ Pengingat Follow-Up untuk @{$targetName}";
+            if (!empty($rem->note)) {
+                $body .= "\nCatatan: " . trim((string) $rem->note);
+            }
+            if ($snippet !== '') {
+                $body .= "\nPesan terkait: \"" . $snippet . "\"";
+            }
+
+            // Kirim pesan pengingat sebagai Sistem Office + tandai target di mention_ids
+            $insert = [
+                'room_id'     => (int) $rem->room_id,
+                'sender_id'   => 0,
+                'message'     => $body,
+                'reply_to_id' => (int) $rem->message_id,
+                'mention_ids' => json_encode([$targetId]),
+                'is_system'   => 0,
+                'created_at'  => $now,
+                'updated_at'  => $now,
+            ];
+            @$this->db->insert('internal_chat_messages', $insert);
+            $newMsgId = (int) $this->db->insert_id();
+            if ($newMsgId > 0) {
+                @$this->db->where('id', (int) $rem->room_id)->update('internal_chat_rooms', [
+                    'last_message_at'      => $now,
+                    'last_message_preview' => $this->_cut('Sistem Office: ⏰ Pengingat untuk ' . $targetName, 250),
+                    'updated_at'           => $now,
+                ]);
+                $this->sendMentionWaNotifications(
+                    (int) $rem->room_id,
+                    [$targetId],
+                    'Pengingat Office',
+                    $body,
+                    $newMsgId,
+                    false
+                );
+                $sentCount++;
+            }
+        }
+        $this->db->db_debug = $origDebug;
+        return $sentCount;
+    }
+
+    /**
+     * #6 Susun data lengkap Notulen & Ringkasan Case untuk tampilan cetak / ekspor PDF browser.
+     */
+    public function buildRoomMinutesData($roomId, $viewerId = 0)
+    {
+        $roomId = (int) $roomId;
+        $room = $this->getRoomById($roomId);
+        if (!$room) {
+            return null;
+        }
+        $members = $this->getRoomMembers($roomId);
+        $decisions = $this->getRoomDecisions($roomId);
+        $gdriveFiles = $this->getRoomGdriveFiles($roomId);
+
+        $pollRows = $this->db
+            ->select('m.*, COALESCE(p.nama, "Sistem Office") AS sender_name')
+            ->from('internal_chat_messages m')
+            ->join('pengguna p', 'p.pengguna_id = m.sender_id', 'left')
+            ->where('m.room_id', $roomId)
+            ->where('m.is_deleted', 0)
+            ->where('m.poll_json IS NOT NULL', null, FALSE)
+            ->where("m.poll_json <> ''", null, FALSE)
+            ->order_by('m.id', 'ASC')
+            ->get()
+            ->result();
+        $polls = $this->enrichMessages($pollRows, $viewerId);
+
+        $ackRows = $this->db
+            ->select('m.*, COALESCE(p.nama, "Sistem Office") AS sender_name')
+            ->from('internal_chat_messages m')
+            ->join('pengguna p', 'p.pengguna_id = m.sender_id', 'left')
+            ->where('m.room_id', $roomId)
+            ->where('m.is_deleted', 0)
+            ->where('m.require_ack', 1)
+            ->order_by('m.id', 'ASC')
+            ->get()
+            ->result();
+        $acks = $this->enrichMessages($ackRows, $viewerId);
+
+        $statRow = $this->db->query(
+            "SELECT
+                COUNT(*) AS total_messages,
+                SUM(CASE WHEN thread_root_id IS NOT NULL THEN 1 ELSE 0 END) AS thread_replies,
+                MIN(created_at) AS first_at,
+                MAX(created_at) AS last_at
+             FROM internal_chat_messages
+             WHERE room_id = ? AND is_deleted = 0 AND is_system = 0",
+            [$roomId]
+        )->row();
+
+        return [
+            'room'         => $room,
+            'members'      => $members,
+            'decisions'    => $decisions,
+            'polls'        => $polls,
+            'acks'         => $acks,
+            'gdrive_files' => $gdriveFiles,
+            'stats'        => [
+                'total_messages' => (int) ($statRow->total_messages ?? 0),
+                'thread_replies' => (int) ($statRow->thread_replies ?? 0),
+                'decisions'      => count($decisions),
+                'polls'          => count($polls),
+                'acks'           => count($acks),
+                'gdrive_files'   => count($gdriveFiles),
+                'first_at'       => (string) ($statRow->first_at ?? $room->created_at),
+                'last_at'        => (string) ($statRow->last_at ?? $room->last_message_at),
+            ],
+        ];
     }
 }

@@ -204,4 +204,13 @@ assert($aclUmum['commands'] === ['task', 'karyawan'], 'General staff alone must 
 $aclAdm = $m->computeAllowedSlashCommands([$uAdmin], [], true);
 assert(count($aclAdm['commands']) === 14 && empty($aclAdm['shared_commands']), 'Admin must have all 14 slash commands');
 
-echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 24h Photo + Mentions/DeepLink/@semua + WA Cooldown + WA Group Mirror + SmartCard + Slash Role ACL + Poll/Checklist + Reactions)\n";
+// 12. Discussion Quality Helpers: Acknowledge Statuses & Follow-Up Reminder Offset Parser
+assert($m->getAllowedAckStatuses() === ['paham', 'setuju', 'diskusi'], 'Ack statuses must be paham/setuju/diskusi');
+assert($m->parseReminderOffset('30m', '', $baseTs) === date('Y-m-d H:i:s', $baseTs + 1800), '30m preset mismatch');
+assert($m->parseReminderOffset('1h', '', $baseTs) === date('Y-m-d H:i:s', $baseTs + 3600), '1h preset mismatch');
+assert($m->parseReminderOffset('3h', '', $baseTs) === date('Y-m-d H:i:s', $baseTs + 10800), '3h preset mismatch');
+assert($m->parseReminderOffset('tomorrow_9', '', $baseTs) === date('Y-m-d 09:00:00', strtotime('tomorrow', $baseTs)), 'tomorrow_9 preset mismatch');
+assert($m->parseReminderOffset('custom', '2026-12-14T15:30', $baseTs) === '2026-12-14 15:30:00', 'Future custom reminder must parse');
+assert($m->parseReminderOffset('custom', '2026-12-14T09:00', $baseTs) === null, 'Past custom reminder must be rejected');
+
+echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 30d Photo + Mentions/DeepLink/@semua + WA Cooldown + WA Group Mirror + SmartCard + Slash Role ACL + Ack/Reminder + Poll/Checklist + Reactions)\n";

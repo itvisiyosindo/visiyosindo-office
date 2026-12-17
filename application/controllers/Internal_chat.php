@@ -91,6 +91,7 @@ class Internal_chat extends CI_Controller
     {
         $me = $this->_me();
         $this->md_internal_chat->syncDefaultDivisionRooms();
+        $this->md_internal_chat->processDueReminders();
         $total = $this->md_internal_chat->getTotalUnread($me['id']);
         $latest = $this->md_internal_chat->getLatestUnreadNotification($me['id']);
         $this->_json([
@@ -105,6 +106,7 @@ class Internal_chat extends CI_Controller
         $me = $this->_me();
         $this->md_internal_chat->syncDefaultDivisionRooms();
         $this->md_internal_chat->cleanupExpiredImages();
+        $this->md_internal_chat->processDueReminders();
 
         $type = trim((string) $this->input->get('type', TRUE));
         $status = trim((string) $this->input->get('status', TRUE));
@@ -141,6 +143,8 @@ class Internal_chat extends CI_Controller
             'my_role'      => $membership->role,
             'can_manage'   => ($membership->role === 'owner' || $me['is_admin']),
             'members'      => $this->md_internal_chat->getRoomMembers($roomId),
+            'decisions'    => $this->md_internal_chat->getRoomDecisions($roomId),
+            'reminders'    => $this->md_internal_chat->getRoomReminders($roomId, $me['id'], !empty($me['is_admin'])),
             'gdrive_files' => $this->md_internal_chat->getRoomGdriveFiles($roomId),
         ]);
     }
@@ -184,11 +188,12 @@ class Internal_chat extends CI_Controller
 
         // Hanya update posisi baca saat initial / poll terbaru / around (bukan saat scroll ke history lama)
         if ($beforeId === 0) {
+            $latestInRoom = $this->md_internal_chat->getLatestMessageId($roomId);
             if (!empty($messages)) {
                 $last = end($messages);
-                $this->md_internal_chat->markAsRead($roomId, $me['id'], (int) $last->id);
+                $this->md_internal_chat->markAsRead($roomId, $me['id'], max((int) $last->id, $latestInRoom));
             } elseif ($isInitial) {
-                $this->md_internal_chat->markAsRead($roomId, $me['id'], 0);
+                $this->md_internal_chat->markAsRead($roomId, $me['id'], $latestInRoom);
             }
         }
 
@@ -450,6 +455,8 @@ class Internal_chat extends CI_Controller
             'card_json'        => $cardJson,
             'poll_json'        => $this->input->post('poll_json', FALSE),
             'reply_to_id'      => $this->input->post('reply_to_id', TRUE),
+            'thread_root_id'   => $this->input->post('thread_root_id', TRUE),
+            'require_ack'      => ((int) $this->input->post('require_ack')) === 1,
             'mention_ids'      => $this->input->post('mention_ids'),
             'mention_all'      => ((int) $this->input->post('mention_all')) === 1,
         ], true);
@@ -771,7 +778,8 @@ class Internal_chat extends CI_Controller
             $this->_json(['status' => 'error', 'msg' => 'Status hanya berlaku untuk Project/Case Room.'], 422);
         }
 
-        $this->md_internal_chat->updateRoomStatus($roomId, $status, $me['id'], $me['nama']);
+        $summaryNote = $this->input->post('summary_note', FALSE);
+        $this->md_internal_chat->updateRoomStatus($roomId, $status, $me['id'], $me['nama'], $summaryNote);
         $this->_json([
             'status' => 'ok',
             'room'   => $this->md_internal_chat->getRoomById($roomId),
@@ -1052,5 +1060,139 @@ class Internal_chat extends CI_Controller
             'cmd'    => $cmd,
             'items'  => $items,
         ]);
+    }
+
+    public function toggle_decision()
+    {
+        $me = $this->_me();
+        $msgId = (int) $this->input->post('message_id');
+        $res = $this->md_internal_chat->toggleDecisionMessage($msgId, $me['id'], $me['nama'], !empty($me['is_admin']));
+        if (!empty($res['error'])) {
+            $this->_json(['status' => 'error', 'msg' => $res['error']], 422);
+        }
+        $this->_json([
+            'status'      => 'ok',
+            'is_decision' => $res['is_decision'],
+            'message'     => $res['message'],
+            'decisions'   => $res['decisions'],
+        ]);
+    }
+
+    public function thread_messages($rootId = 0)
+    {
+        $me = $this->_me();
+        $res = $this->md_internal_chat->getThreadMessages((int) $rootId, $me['id'], !empty($me['is_admin']));
+        if (!empty($res['error'])) {
+            $this->_json(['status' => 'error', 'msg' => $res['error']], 403);
+        }
+        $this->_json([
+            'status'     => 'ok',
+            'root'       => $res['root'],
+            'replies'    => $res['replies'],
+            'server_now' => time(),
+        ]);
+    }
+
+    public function acknowledge_message()
+    {
+        $me = $this->_me();
+        $msgId = (int) $this->input->post('message_id');
+        $status = trim((string) $this->input->post('status', TRUE));
+        $note = trim((string) $this->input->post('note', TRUE));
+        $res = $this->md_internal_chat->setAcknowledge($msgId, $me['id'], $status, $note, !empty($me['is_admin']));
+        if (!empty($res['error'])) {
+            $this->_json(['status' => 'error', 'msg' => $res['error']], 422);
+        }
+        $this->_json([
+            'status'  => 'ok',
+            'message' => $res['message'],
+        ]);
+    }
+
+    public function set_reminder()
+    {
+        $me = $this->_me();
+        $roomId = (int) $this->input->post('room_id');
+        $msgId = (int) $this->input->post('message_id');
+        $targetUserId = (int) $this->input->post('target_user_id');
+        $preset = trim((string) $this->input->post('preset', TRUE));
+        $customAt = trim((string) $this->input->post('custom_at', TRUE));
+        $note = trim((string) $this->input->post('note', TRUE));
+
+        $remindAt = $this->md_internal_chat->parseReminderOffset($preset, $customAt);
+        if (!$remindAt) {
+            $this->_json(['status' => 'error', 'msg' => 'Waktu pengingat tidak valid (harus waktu yang akan datang).'], 422);
+        }
+
+        $res = $this->md_internal_chat->createReminder($roomId, $msgId, $me['id'], $targetUserId, $remindAt, $note, !empty($me['is_admin']));
+        if (!empty($res['error'])) {
+            $this->_json(['status' => 'error', 'msg' => $res['error']], 422);
+        }
+        $this->_json([
+            'status'    => 'ok',
+            'id'        => $res['id'],
+            'remind_at' => $res['remind_at'],
+            'reminders' => $res['reminders'],
+            'msg'       => 'Pengingat dijadwalkan untuk ' . date('d M Y H:i', strtotime($res['remind_at'])) . ' WIB.',
+        ]);
+    }
+
+    public function cancel_reminder()
+    {
+        $me = $this->_me();
+        $remId = (int) $this->input->post('reminder_id');
+        $res = $this->md_internal_chat->cancelReminder($remId, $me['id'], !empty($me['is_admin']));
+        if (!empty($res['error'])) {
+            $this->_json(['status' => 'error', 'msg' => $res['error']], 422);
+        }
+        $this->_json([
+            'status'    => 'ok',
+            'reminders' => $this->md_internal_chat->getRoomReminders($res['room_id'], $me['id'], !empty($me['is_admin'])),
+        ]);
+    }
+
+    public function process_reminders()
+    {
+        $sent = $this->md_internal_chat->processDueReminders(true);
+        $this->_json([
+            'status' => 'ok',
+            'sent'   => $sent,
+        ]);
+    }
+
+    public function room_minutes_summary($roomId = 0)
+    {
+        $me = $this->_me();
+        $roomId = (int) $roomId;
+        if (!$this->md_internal_chat->isMember($roomId, $me['id'], !empty($me['is_admin']))) {
+            $this->_json(['status' => 'error', 'msg' => 'Anda tidak memiliki akses ke room ini.'], 403);
+        }
+        $data = $this->md_internal_chat->buildRoomMinutesData($roomId, $me['id']);
+        if (!$data) {
+            $this->_json(['status' => 'error', 'msg' => 'Room tidak ditemukan.'], 404);
+        }
+        $this->_json([
+            'status'       => 'ok',
+            'summary_note' => (string) ($data['room']->summary_note ?? ''),
+            'stats'        => $data['stats'],
+        ]);
+    }
+
+    public function export_minutes($roomId = 0)
+    {
+        $me = $this->_me();
+        $roomId = (int) $roomId;
+        if (!$this->md_internal_chat->isMember($roomId, $me['id'], !empty($me['is_admin']))) {
+            show_error('Anda tidak memiliki akses ke notulen room ini.', 403);
+            return;
+        }
+        $data = $this->md_internal_chat->buildRoomMinutesData($roomId, $me['id']);
+        if (!$data) {
+            show_404();
+            return;
+        }
+        $data['exported_by'] = $me['nama'];
+        $data['exported_at'] = date('d M Y H:i') . ' WIB';
+        $this->load->view('pages/v_internal_chat_minutes', $data);
     }
 }
