@@ -527,7 +527,7 @@ $bulanNames = [
 		}
 
 		function loadSales() {
-			var qs = 'source=po_masuk&periode=' + encodeURIComponent(state.salesPeriode) +
+			var qs = 'source=po_masuk&marketing_only=1&periode=' + encodeURIComponent(state.salesPeriode) +
 				'&tahun=' + encodeURIComponent(state.tahun) +
 				'&bulan=' + encodeURIComponent(state.bulan) +
 				(state.salesPeriode === 'harian' && state.salesTanggal ? ('&tanggal=' + encodeURIComponent(state.salesTanggal)) : '');

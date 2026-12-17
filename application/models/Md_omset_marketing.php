@@ -375,6 +375,7 @@ class Md_omset_marketing extends CI_Model
         $marketingId   = (int) ($params['marketing_id'] ?? 0);
         $produkSearch  = trim((string) ($params['produk'] ?? ''));
         $visilabFilter = (string) ($params['visilab_only'] ?? 'all');
+        $marketingOnly = !empty($params['marketing_only']) && (string) $params['marketing_only'] !== '0';
 
         $range      = $this->getDateRange($periode, $tahun, $bulan, $minggu, $tanggal);
         $targetYear = ($periode === 'harian') ? (int) substr($range['start'], 0, 4) : $tahun;
@@ -423,6 +424,9 @@ class Md_omset_marketing extends CI_Model
             $kantorUnit    = $resolved['kantor_unit'];
             $isVisilab     = (int) $row['is_visilab'];
 
+            if ($marketingOnly && !self::isMarketingPersonnel($groupUid, (int) $row['id_divisi'], (string) $row['jabatan'], (int) ($row['is_active'] ?? 0), $mappingMap)) {
+                continue;
+            }
             if ($typeFilter !== '' && $typeMarketing !== $typeFilter) {
                 continue;
             }
@@ -617,7 +621,10 @@ class Md_omset_marketing extends CI_Model
                 if (isset($byMarketing[$mKey])) {
                     continue;
                 }
-                $uInfo = $this->db->select('nama, jabatan, id_divisi, file_foto')->get_where('pengguna', ['pengguna_id' => $tUid])->row();
+                $uInfo = $this->db->select('nama, jabatan, id_divisi, file_foto, is_active')->get_where('pengguna', ['pengguna_id' => $tUid])->row();
+                if ($marketingOnly && !self::isMarketingPersonnel($tUid, $uInfo ? (int) $uInfo->id_divisi : 0, $uInfo ? (string) $uInfo->jabatan : '', $uInfo ? (int) $uInfo->is_active : 0, $mappingMap)) {
+                    continue;
+                }
                 $res = $this->resolveTypeAndUnit($tUid, $uInfo ? $uInfo->jabatan : '', $uInfo ? (int) $uInfo->id_divisi : 0, $mappingMap);
                 if ($typeFilter !== '' && $res['type_marketing'] !== $typeFilter) {
                     continue;
@@ -799,7 +806,8 @@ class Md_omset_marketing extends CI_Model
             u.nama AS user_nama,
             u.jabatan AS user_jabatan,
             u.id_divisi AS user_divisi,
-            u.file_foto AS user_foto
+            u.file_foto AS user_foto,
+            u.is_active AS user_is_active
         ", false);
         $this->db->from('po_masuk p');
         $this->db->join('pengguna u', 'u.pengguna_id = p.id_sales', 'left');
@@ -831,6 +839,7 @@ class Md_omset_marketing extends CI_Model
                 'jabatan'             => (string) ($r->user_jabatan ?? ''),
                 'foto_url'            => self::buildFotoUrl($r->user_foto ?? ''),
                 'id_divisi'           => (int) ($r->user_divisi ?? 0),
+                'is_active'           => (int) ($r->user_is_active ?? 0),
                 'is_visilab'          => (int) ($r->is_visilab ?? 0),
                 'nominal_dpp'         => $dpp,
                 'nominal_grand_total' => $grand,
@@ -854,7 +863,8 @@ class Md_omset_marketing extends CI_Model
             u.nama AS user_nama,
             u.jabatan AS user_jabatan,
             u.id_divisi AS user_divisi,
-            u.file_foto AS user_foto
+            u.file_foto AS user_foto,
+            u.is_active AS user_is_active
         ", false);
         $this->db->from('marketing_target_penjualan t');
         $this->db->join('pengguna u', 'u.pengguna_id = t.marketing_id', 'left');
@@ -879,6 +889,7 @@ class Md_omset_marketing extends CI_Model
                 'jabatan'             => (string) ($r->user_jabatan ?? ''),
                 'foto_url'            => self::buildFotoUrl($r->user_foto ?? ''),
                 'id_divisi'           => (int) ($r->user_divisi ?? 0),
+                'is_active'           => (int) ($r->user_is_active ?? 0),
                 'is_visilab'          => ((int) $r->marketing_id === 754) ? 1 : 0,
                 'nominal_dpp'         => $val,
                 'nominal_grand_total' => $val,
@@ -946,6 +957,23 @@ class Md_omset_marketing extends CI_Model
             return '';
         }
         return function_exists('base_url') ? base_url('uploads/file_karyawan/foto/' . rawurlencode($f)) : ('uploads/file_karyawan/foto/' . rawurlencode($f));
+    }
+
+    /**
+     * Determine whether a user belongs to the active marketing team.
+     * Excludes inactive users and non-marketing roles (e.g. Teknisi, Akunting, Administrator).
+     */
+    public static function isMarketingPersonnel($penggunaId, $idDivisi, $jabatan = '', $isActive = 1, array $mappingMap = [])
+    {
+        $uid = (int) $penggunaId;
+        if ($uid <= 0 || (int) $isActive !== 1) {
+            return false;
+        }
+        if ((int) $idDivisi === 3 || isset($mappingMap[$uid])) {
+            return true;
+        }
+        $jab = strtolower(trim((string) $jabatan));
+        return (bool) preg_match('/\b(marketing|sales|medical\s*rep)/i', $jab);
     }
 
     /**
@@ -1122,7 +1150,7 @@ class Md_omset_marketing extends CI_Model
         $userMap = [];
         if (!empty($agg)) {
             $ids = array_keys($agg);
-            $uRows = $this->db->select('pengguna_id, nama, jabatan, id_divisi, file_foto')
+            $uRows = $this->db->select('pengguna_id, nama, jabatan, id_divisi, file_foto, is_active')
                 ->from('pengguna')
                 ->where_in('pengguna_id', $ids)
                 ->get()
@@ -1136,7 +1164,10 @@ class Md_omset_marketing extends CI_Model
         $list = [];
         foreach ($agg as $uid => $row) {
             $u = $userMap[$uid] ?? null;
-            $resolved = $this->resolveTypeAndUnit($uid, $u ? (string) $u->jabatan : '', $u ? (int) $u->id_divisi : 0, $mappingMap);
+            if (!$u || !self::isMarketingPersonnel($uid, (int) $u->id_divisi, (string) $u->jabatan, (int) $u->is_active, $mappingMap)) {
+                continue;
+            }
+            $resolved = $this->resolveTypeAndUnit($uid, (string) $u->jabatan, (int) $u->id_divisi, $mappingMap);
             $list[] = [
                 'marketing_id'    => $uid,
                 'nama'            => ($u && trim((string) $u->nama) !== '') ? trim((string) $u->nama) : ('Marketing #' . $uid),

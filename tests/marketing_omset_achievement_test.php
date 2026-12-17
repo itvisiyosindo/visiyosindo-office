@@ -69,4 +69,15 @@ $yearly = $model->getDateRange('tahunan', 2026, 12, 0);
 assertSameVal('2026-01-01', $yearly['start'], 'Tahunan start date');
 assertSameVal('2026-12-31', $yearly['end'], 'Tahunan end date');
 
+// 4. Marketing-only personnel filter
+$sampleMap = [725 => ['type_marketing' => 'Kantor / CRO'], 754 => ['type_marketing' => 'Visilab']];
+assertSameVal(false, Md_omset_marketing::isMarketingPersonnel(737, 7, 'Technology Support and Development', 0, $sampleMap), 'Kurniawan (inactive Teknisi) excluded');
+assertSameVal(false, Md_omset_marketing::isMarketingPersonnel(755, 7, 'Head of Technician', 1, $sampleMap), 'Non-marketing Teknisi excluded');
+assertSameVal(false, Md_omset_marketing::isMarketingPersonnel(1, 0, 'Administrator', 1, $sampleMap), 'Administrator excluded');
+assertSameVal(false, Md_omset_marketing::isMarketingPersonnel(107, 10, 'Head of Accounting and Tax', 1, $sampleMap), 'Accounting excluded');
+assertSameVal(true, Md_omset_marketing::isMarketingPersonnel(745, 3, 'Medical Representative', 1, $sampleMap), 'Divisi Marketing active included');
+assertSameVal(true, Md_omset_marketing::isMarketingPersonnel(747, 13, 'Digital Marketing', 1, $sampleMap), 'Digital Marketing included');
+assertSameVal(true, Md_omset_marketing::isMarketingPersonnel(725, 13, 'Customer Relationship Officer', 1, $sampleMap), 'Mapped marketing personnel included');
+assertSameVal(false, Md_omset_marketing::isMarketingPersonnel(745, 3, 'Medical Representative', 0, $sampleMap), 'Inactive marketing user excluded');
+
 echo "ALL TESTS PASSED (REQ-IT-202612-003 Marketing Omset & Activity Achievement)\n";
