@@ -9,6 +9,7 @@ $out = Md_request_fitur_it::formatPrompt([
     'nama_fitur'          => 'Pengajuan Cuti',
     'tujuan'              => 'Rekap cuti otomatis',
     'role_pengguna'       => 'Karyawan, HRD',
+    'pihak_terkait_nama'  => 'Siti, Andi',
     'prioritas'           => 'tinggi',
     'pemohon_nama'        => 'Budi',
     'alur_sistem'         => "1. Ajukan -> 2. Approve",
@@ -23,6 +24,7 @@ $out = Md_request_fitur_it::formatPrompt([
 $checks = [
     'REQ-IT-202612-001',
     '**Nama Fitur / Tugas:** Pengajuan Cuti',
+    '**Pihak Terkait:** Siti, Andi',
     '**Prioritas:** TINGGI',
     '**Hasil / Laporan (Output):** -',
     '**Link Google Drive:** https://drive.google.com/file/d/abc123/view',
@@ -53,4 +55,18 @@ foreach ($urlTests as [$raw, $expected]) {
     }
 }
 
-echo "OK: formatPrompt (" . count($checks) . ") & normalizeDriveUrl (" . count($urlTests) . ") passed.\n";
+$relTests = [
+    [null, []],
+    ['', []],
+    ['12, 34, 12, abc, -5, 0', [12, 34]],
+    [['7', ' 8 ', '7', '0'], [7, 8]],
+];
+foreach ($relTests as [$raw, $expected]) {
+    $actual = Md_request_fitur_it::normalizeRelatedIds($raw);
+    if ($actual !== $expected) {
+        fwrite(STDERR, "FAIL: normalizeRelatedIds(" . var_export($raw, true) . ") got " . var_export($actual, true) . "\n");
+        exit(1);
+    }
+}
+
+echo "OK: formatPrompt (" . count($checks) . "), normalizeDriveUrl (" . count($urlTests) . "), normalizeRelatedIds (" . count($relTests) . ") passed.\n";

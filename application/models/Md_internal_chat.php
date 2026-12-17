@@ -3459,8 +3459,12 @@ class Md_internal_chat extends CI_Model
             }
         } elseif ($refType === 'request_fitur_it') {
             if ($this->db->table_exists('request_fitur_it')) {
+                $selCols = 'id, kode_request, nama_fitur, status, created_by';
+                if ($this->db->field_exists('pihak_terkait_ids', 'request_fitur_it')) {
+                    $selCols .= ', pihak_terkait_ids';
+                }
                 $this->db
-                    ->select('id, kode_request, nama_fitur, status, created_by')
+                    ->select($selCols)
                     ->from('request_fitur_it')
                     ->where('is_deleted', 0);
                 if ($q !== '') {
@@ -3473,9 +3477,16 @@ class Md_internal_chat extends CI_Model
                 $rows = @$this->db->order_by('id', 'DESC')->limit(25)->get()->result();
                 foreach ((array) $rows as $r) {
                     $label = trim($r->kode_request . ' - ' . $r->nama_fitur);
-                    $members = array_values(array_unique(array_filter([
-                        $this->getCanonicalUserId((int) ($r->created_by ?? 0)),
-                    ])));
+                    $rawMembers = [$this->getCanonicalUserId((int) ($r->created_by ?? 0))];
+                    if (!empty($r->pihak_terkait_ids)) {
+                        foreach (explode(',', (string) $r->pihak_terkait_ids) as $pid) {
+                            $pid = (int) trim($pid);
+                            if ($pid > 0) {
+                                $rawMembers[] = $this->getCanonicalUserId($pid);
+                            }
+                        }
+                    }
+                    $members = array_values(array_unique(array_filter($rawMembers)));
                     $items[] = [
                         'id'                => (string) $r->id,
                         'label'             => $label,

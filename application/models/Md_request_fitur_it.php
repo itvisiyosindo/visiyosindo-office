@@ -19,6 +19,9 @@ class Md_request_fitur_it extends CI_Model
             if (!$this->db->field_exists('link_drive', self::TABLE)) {
                 @$this->db->query("ALTER TABLE `" . self::TABLE . "` ADD COLUMN `link_drive` TEXT DEFAULT NULL AFTER `integrasi_referensi`");
             }
+            if (!$this->db->field_exists('pihak_terkait_ids', self::TABLE)) {
+                @$this->db->query("ALTER TABLE `" . self::TABLE . "` ADD COLUMN `pihak_terkait_ids` TEXT DEFAULT NULL AFTER `role_pengguna`");
+            }
             self::$ensured = true;
             return true;
         }
@@ -28,6 +31,7 @@ class Md_request_fitur_it extends CI_Model
             `nama_fitur` VARCHAR(200) NOT NULL,
             `tujuan` TEXT NOT NULL,
             `role_pengguna` VARCHAR(255) NOT NULL,
+            `pihak_terkait_ids` TEXT DEFAULT NULL,
             `alur_sistem` TEXT NOT NULL,
             `data_input` TEXT NOT NULL,
             `data_output` TEXT DEFAULT NULL,
@@ -174,6 +178,64 @@ class Md_request_fitur_it extends CI_Model
         return $this->db->affected_rows() > 0;
     }
 
+    public function getActiveUsers()
+    {
+        return $this->db
+            ->select('p.pengguna_id, p.nama, d.nama AS nama_divisi')
+            ->from('pengguna p')
+            ->join('divisi d', 'd.id_divisi = p.id_divisi', 'left')
+            ->where('p.is_active', 1)
+            ->order_by('p.nama', 'ASC')
+            ->get()
+            ->result();
+    }
+
+    public function getUserNamesByIds($ids)
+    {
+        $ids = self::normalizeRelatedIds($ids);
+        if (empty($ids)) {
+            return [];
+        }
+        $rows = $this->db
+            ->select('pengguna_id, nama')
+            ->from('pengguna')
+            ->where_in('pengguna_id', $ids)
+            ->get()
+            ->result();
+        $map = [];
+        foreach ((array) $rows as $r) {
+            $map[(int) $r->pengguna_id] = trim((string) $r->nama);
+        }
+        $names = [];
+        foreach ($ids as $id) {
+            if (!empty($map[$id])) {
+                $names[] = $map[$id];
+            }
+        }
+        return $names;
+    }
+
+    /**
+     * Normalisasi input ID pihak terkait (array atau string dipisah koma) menjadi array int unik > 0.
+     */
+    public static function normalizeRelatedIds($raw)
+    {
+        if (is_string($raw)) {
+            $raw = explode(',', $raw);
+        }
+        if (!is_array($raw)) {
+            return [];
+        }
+        $out = [];
+        foreach ($raw as $v) {
+            $id = (int) trim((string) $v);
+            if ($id > 0 && !in_array($id, $out, true)) {
+                $out[] = $id;
+            }
+        }
+        return $out;
+    }
+
     /**
      * Format satu request menjadi teks template Markdown siap paste ke prompt AI.
      */
@@ -194,6 +256,7 @@ class Md_request_fitur_it extends CI_Model
             '- **Nama Fitur / Tugas:** ' . $g('nama_fitur'),
             '- **Tujuan:** ' . $g('tujuan'),
             '- **Pengguna (Role):** ' . $g('role_pengguna'),
+            '- **Pihak Terkait:** ' . $g('pihak_terkait_nama'),
             '- **Prioritas:** ' . strtoupper($g('prioritas', 'normal')),
             '- **Pemohon:** ' . $g('pemohon_nama', $g('created_by_nama')),
             '',

@@ -20,6 +20,8 @@ foreach ($requests as $r) {
         'nama_fitur'          => (string) $r->nama_fitur,
         'tujuan'              => (string) $r->tujuan,
         'role_pengguna'       => (string) $r->role_pengguna,
+        'pihak_terkait_ids'   => array_values((array) ($r->pihak_terkait_list ?? [])),
+        'pihak_terkait_nama'  => (string) ($r->pihak_terkait_nama ?? ''),
         'alur_sistem'         => (string) $r->alur_sistem,
         'data_input'          => (string) $r->data_input,
         'data_output'         => (string) ($r->data_output ?? ''),
@@ -143,6 +145,11 @@ foreach ($requests as $r) {
             $pemohon   = trim((string) ($r->pemohon_nama ?: $r->created_by_nama ?: '-'));
             $divisi    = trim((string) ($r->pemohon_divisi ?? ''));
 
+            $suggMembers = array_values(array_unique(array_filter(array_merge(
+                [(int) $r->created_by],
+                (array) ($r->pihak_terkait_list ?? [])
+            ))));
+
             $chatOpts = json_encode([
                 'ref_type'          => 'request_fitur_it',
                 'ref_id'            => (string) $r->id,
@@ -150,7 +157,7 @@ foreach ($requests as $r) {
                 'ref_label'         => trim($r->kode_request . ' - ' . $r->nama_fitur),
                 'ref_url'           => 'request_fitur_it?open=' . (int) $r->id,
                 'description'       => mb_substr(trim((string) $r->tujuan), 0, 240),
-                'suggested_members' => array_values(array_filter([(int) $r->created_by])),
+                'suggested_members' => $suggMembers,
             ], JSON_UNESCAPED_UNICODE);
         ?>
         <div class="col-lg-6 mb-3">
@@ -178,6 +185,15 @@ foreach ($requests as $r) {
                     <p class="text-dark small mb-2" style="display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">
                         <strong>Tujuan:</strong> <?= htmlspecialchars($r->tujuan, ENT_QUOTES, 'UTF-8') ?>
                     </p>
+
+                    <?php if (!empty($r->pihak_terkait_names)): ?>
+                        <div class="mb-2 d-flex flex-wrap align-items-center" style="gap:4px;">
+                            <span class="rfi-meta mr-1"><i class="fas fa-handshake mr-1"></i>Pihak Terkait:</span>
+                            <?php foreach ($r->pihak_terkait_names as $pNama): ?>
+                                <span class="badge badge-light border text-dark font-weight-normal"><?= htmlspecialchars($pNama, ENT_QUOTES, 'UTF-8') ?></span>
+                            <?php endforeach; ?>
+                        </div>
+                    <?php endif; ?>
 
                     <?php if (!empty($r->link_drive)): ?>
                         <div class="mb-2">
@@ -257,6 +273,17 @@ foreach ($requests as $r) {
                     <label class="font-weight-bold small">Siapa saja penggunanya (Role) <span class="text-danger">*</span></label>
                     <input type="text" name="role_pengguna" id="rfi-role" class="form-control" required maxlength="255" placeholder="Contoh: Karyawan, Manager Divisi, HRD">
                 </div>
+                <div class="form-group">
+                    <label class="font-weight-bold small">Pihak Terkait (Bisa pilih lebih dari 1, opsional)</label>
+                    <select name="pihak_terkait_ids[]" id="rfi-pihak-terkait" class="form-control" multiple="multiple" style="width:100%;">
+                        <?php foreach ((array) ($users ?? []) as $u): ?>
+                            <option value="<?= (int) $u->pengguna_id ?>">
+                                <?= htmlspecialchars(trim((string) $u->nama) . (!empty($u->nama_divisi) ? ' (' . $u->nama_divisi . ')' : ''), ENT_QUOTES, 'UTF-8') ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                    <small class="form-text text-muted">Orang yang dipilih otomatis ikut disarankan saat klik "Diskusikan di Chat Office".</small>
+                </div>
 
                 <div class="rfi-section-title">2. Alur Sistem (Urutan dari Awal sampai Selesai)</div>
                 <div class="form-group">
@@ -335,6 +362,7 @@ foreach ($requests as $r) {
                     <div class="rfi-section-title">1. Info Singkat</div>
                     <div class="small mb-2"><strong>Tujuan:</strong> <span id="det-tujuan" style="white-space:pre-line;"></span></div>
                     <div class="small mb-2"><strong>Pengguna (Role):</strong> <span id="det-role"></span></div>
+                    <div class="small mb-2"><strong>Pihak Terkait:</strong> <span id="det-pihak-terkait"></span></div>
 
                     <div class="rfi-section-title">2. Alur Sistem</div>
                     <div class="small mb-2" id="det-alur" style="white-space:pre-line;"></div>
@@ -389,6 +417,7 @@ foreach ($requests as $r) {
         $('#rfi-id').val(0);
         $('#rfi-form-title').html('<i class="fas fa-lightbulb mr-1"></i> Minta Fitur Baru ke IT');
         $('#rfi-nama, #rfi-tujuan, #rfi-role, #rfi-alur, #rfi-input, #rfi-output, #rfi-aturan, #rfi-integrasi, #rfi-link-drive').val('');
+        $('#rfi-pihak-terkait').val([]).trigger('change');
         $('#rfi-prioritas').val('normal');
     }
 
@@ -402,6 +431,7 @@ foreach ($requests as $r) {
         $('#det-prompt').text(item.prompt);
         $('#det-tujuan').text(item.tujuan || '-');
         $('#det-role').text(item.role_pengguna || '-');
+        $('#det-pihak-terkait').text(item.pihak_terkait_nama || '-');
         $('#det-alur').text(item.alur_sistem || '-');
         $('#det-input').text(item.data_input || '-');
         $('#det-output').text(item.data_output || '-');
@@ -419,6 +449,15 @@ foreach ($requests as $r) {
     }
 
     document.addEventListener('DOMContentLoaded', function() {
+        if ($.fn && $.fn.select2) {
+            $('#rfi-pihak-terkait').select2({
+                dropdownParent: $('#modalFormReq'),
+                width: '100%',
+                placeholder: 'Pilih 1 atau lebih karyawan terkait (opsional)...',
+                allowClear: true
+            });
+        }
+
         $('#btnOpenNewReq').on('click', function() {
             resetForm();
             $('#modalFormReq').modal('show');
@@ -433,6 +472,7 @@ foreach ($requests as $r) {
             $('#rfi-prioritas').val(item.prioritas);
             $('#rfi-tujuan').val(item.tujuan);
             $('#rfi-role').val(item.role_pengguna);
+            $('#rfi-pihak-terkait').val((item.pihak_terkait_ids || []).map(String)).trigger('change');
             $('#rfi-alur').val(item.alur_sistem);
             $('#rfi-input').val(item.data_input);
             $('#rfi-output').val(item.data_output);
@@ -479,6 +519,11 @@ foreach ($requests as $r) {
         $('#btnDetChat').on('click', function() {
             if (!activeDetail || !window.openInternalChatForRef) return;
             $('#modalDetailReq').modal('hide');
+            var members = [];
+            if (activeDetail.created_by) members.push(activeDetail.created_by);
+            (activeDetail.pihak_terkait_ids || []).forEach(function(uid) {
+                if (uid && members.indexOf(uid) === -1) members.push(uid);
+            });
             window.openInternalChatForRef({
                 ref_type: 'request_fitur_it',
                 ref_id: String(activeDetail.id),
@@ -486,7 +531,7 @@ foreach ($requests as $r) {
                 ref_label: activeDetail.kode_request + ' - ' + activeDetail.nama_fitur,
                 ref_url: 'request_fitur_it?open=' + activeDetail.id,
                 description: (activeDetail.tujuan || '').slice(0, 240),
-                suggested_members: activeDetail.created_by ? [activeDetail.created_by] : []
+                suggested_members: members
             });
         });
 
