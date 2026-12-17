@@ -3173,6 +3173,34 @@ class Md_internal_chat extends CI_Model
                     'suggested_members' => $members,
                 ];
             }
+        } elseif ($refType === 'request_fitur_it') {
+            if ($this->db->table_exists('request_fitur_it')) {
+                $this->db
+                    ->select('id, kode_request, nama_fitur, status, created_by')
+                    ->from('request_fitur_it')
+                    ->where('is_deleted', 0);
+                if ($q !== '') {
+                    $this->db->group_start()
+                        ->like('kode_request', $q)
+                        ->or_like('nama_fitur', $q)
+                        ->or_like('tujuan', $q)
+                        ->group_end();
+                }
+                $rows = @$this->db->order_by('id', 'DESC')->limit(25)->get()->result();
+                foreach ((array) $rows as $r) {
+                    $label = trim($r->kode_request . ' - ' . $r->nama_fitur);
+                    $members = array_values(array_unique(array_filter([
+                        $this->getCanonicalUserId((int) ($r->created_by ?? 0)),
+                    ])));
+                    $items[] = [
+                        'id'                => (string) $r->id,
+                        'label'             => $label,
+                        'suggested_title'   => 'Fitur IT: ' . trim((string) $r->nama_fitur),
+                        'ref_url'           => 'request_fitur_it?open=' . (int) $r->id,
+                        'suggested_members' => $members,
+                    ];
+                }
+            }
         }
 
         $this->db->db_debug = $origDebug;

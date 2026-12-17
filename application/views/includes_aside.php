@@ -186,6 +186,28 @@
 						</a>
 					</li>
 
+					<?php
+					$ciReqIt =& get_instance();
+					$pendingReqIt = 0;
+					if (isAdmin() && isset($ciReqIt->db) && $ciReqIt->db->table_exists('request_fitur_it')) {
+						$pendingReqIt = (int) $ciReqIt->db->from('request_fitur_it')
+							->where('is_deleted', 0)
+							->where('status', 'baru')
+							->count_all_results();
+					}
+					?>
+					<li class="<?= $page_name == 'v_request_fitur_it' ? 'nav-active' : '' ?>">
+						<a class="nav-link" href="<?= base_url('request_fitur_it') ?>">
+							<i class="fas fa-lightbulb text-warning" aria-hidden="true"></i>
+							<span>
+								Minta Fitur ke IT
+								<?php if ($pendingReqIt > 0): ?>
+									<span class="badge badge-danger ml-1"><?= $pendingReqIt ?></span>
+								<?php endif; ?>
+							</span>
+						</a>
+					</li>
+
 					<?php if (function_exists('canAccessCctv') && canAccessCctv()) { ?>
 						<li class="<?= $page_name == 'v_cctv' ? 'nav-active' : '' ?>">
 							<a class="nav-link" href="<?= base_url('cctv') ?>">

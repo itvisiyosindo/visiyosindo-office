@@ -2458,6 +2458,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                                 <option value="funnel">Funnel / Marketing Pipeline</option>
                                 <option value="tiket">Tiket / Helpdesk</option>
                                 <option value="tracking_perizinan">Tracking Perizinan (AKL/AKD/ISO)</option>
+                                <option value="request_fitur_it">Minta Fitur ke IT</option>
                             </select>
                         </div>
                         <div class="icw-field" id="icw-c-ref-search-wrap" style="display:none;">
@@ -3016,7 +3017,8 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
             pelanggan: 'Pelanggan',
             funnel: 'Funnel',
             tiket: 'Tiket',
-            tracking_perizinan: 'Perizinan'
+            tracking_perizinan: 'Perizinan',
+            request_fitur_it: 'Fitur IT'
         };
         return map[rt] || '';
     }
