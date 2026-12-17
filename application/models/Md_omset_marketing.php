@@ -107,10 +107,32 @@ class Md_omset_marketing extends CI_Model
                 'id'             => self::GROUP_ID_VISILAB,
                 'pengguna_id'    => self::GROUP_ID_VISILAB,
                 'nama'           => 'Visilab',
-                'jabatan'        => 'Sukma, Visilab Tamrin, Visilab Nurdiansyah, Visilab Office',
+                'jabatan'        => 'Sukma & Visilab Office',
                 'type_marketing' => 'Visilab',
                 'kantor_unit'    => 'Visilab',
             ],
+        ];
+    }
+
+    /**
+     * Pilihan dropdown pengaju/filter di menu PO Masuk.
+     * Mencakup opsi terpisah "Muhammad Tamrin Visilab" & "Nurdiansyah Visilab"
+     * yang otomatis menandai is_visilab = 1, namun di leaderboard digabung ke Tamrin / Nurdiansyah
+     * dengan rincian Reguler vs Visilab saat diklik.
+     */
+    public static function getPoPengajuOptions()
+    {
+        return [
+            ['pengguna_id' => '105',         'nama' => 'Muhammad Tamrin',         'jabatan' => 'Personal Marketing'],
+            ['pengguna_id' => '105_visilab', 'nama' => 'Muhammad Tamrin Visilab', 'jabatan' => 'Visilab'],
+            ['pengguna_id' => '745',         'nama' => 'Nurdiansyah',             'jabatan' => 'Personal Marketing'],
+            ['pengguna_id' => '745_visilab', 'nama' => 'Nurdiansyah Visilab',     'jabatan' => 'Visilab'],
+            ['pengguna_id' => '54',          'nama' => 'Bob Ariyos',              'jabatan' => 'Director (Kantor Pusat)'],
+            ['pengguna_id' => '33',          'nama' => 'Yolanda Pratiwi',         'jabatan' => 'General Manager (Kantor Pusat)'],
+            ['pengguna_id' => '725',         'nama' => 'CRO (Syarifah Annisa)',   'jabatan' => 'Customer Relationship Officer & Agata'],
+            ['pengguna_id' => '77',          'nama' => 'Buldani',                 'jabatan' => 'Head of Riau Regional (Kantor Pusat)'],
+            ['pengguna_id' => '755',         'nama' => 'After Sales',             'jabatan' => 'Arifa & Divisi After Sales'],
+            ['pengguna_id' => '754',         'nama' => 'Visilab',                 'jabatan' => 'Sukma & Visilab Office'],
         ];
     }
 
@@ -417,7 +439,9 @@ class Md_omset_marketing extends CI_Model
 
     /**
      * Map any sales/marketing user + Visilab flag into its canonical PO/Omset entry.
-     * Kantor Pusat is split per person (Bob, Yolanda, CRO [+ Agata], Buldani).
+     * - Tamrin (105) & Nurdiansyah (745) merge both Reguler and Visilab POs into their own leaderboard row.
+     * - Kantor Pusat is split per person (Bob, Yolanda, CRO [+ Agata], Buldani).
+     * - Visilab (754) holds Sukma & Visilab Office POs.
      */
     public function normalizeMarketingGroup($penggunaId, $nama = '', $isVisilab = 0)
     {
@@ -425,6 +449,9 @@ class Md_omset_marketing extends CI_Model
         $nmLow  = strtolower(trim((string) $nama));
         $groups = self::getCanonicalMarketingGroups();
 
+        if ($id === self::GROUP_ID_TAMRIN || $id === self::GROUP_ID_NURDIANSYAH) {
+            return $groups[$id] + ['is_canonical' => true];
+        }
         if ((int) $isVisilab === 1 || $id === self::GROUP_ID_VISILAB || strpos($nmLow, 'visilab') !== false) {
             return $groups[self::GROUP_ID_VISILAB] + ['is_canonical' => true];
         }
@@ -435,7 +462,7 @@ class Md_omset_marketing extends CI_Model
         ) {
             return $groups[self::GROUP_ID_AFTER_SALES] + ['is_canonical' => true];
         }
-        if (in_array($id, [self::GROUP_ID_TAMRIN, self::GROUP_ID_NURDIANSYAH, self::GROUP_ID_BOB, self::GROUP_ID_YOLANDA, self::GROUP_ID_BULDANI], true)) {
+        if (in_array($id, [self::GROUP_ID_BOB, self::GROUP_ID_YOLANDA, self::GROUP_ID_BULDANI], true)) {
             return $groups[$id] + ['is_canonical' => true];
         }
         if (in_array($id, self::CRO_MEMBER_IDS, true) || strpos($nmLow, 'cro') !== false) {
@@ -652,27 +679,38 @@ class Md_omset_marketing extends CI_Model
             $byKantor[$kantorUnit]['grand_total'] += $grandTotalVal;
             $byKantor[$kantorUnit]['transaksi']++;
 
-            // Group by Marketing Person (canonical group)
+            // Group by Marketing Person (canonical group, with Reguler vs Visilab breakdown)
             $mKey = $groupUid > 0 ? (string) $groupUid : 'unknown_' . md5($groupNama);
             if (!isset($byMarketing[$mKey])) {
                 $byMarketing[$mKey] = [
-                    'marketing_id'   => $groupUid,
-                    'nama'           => $groupNama,
-                    'jabatan'        => $groupJabatan,
-                    'foto_url'       => $groupFotoUrl,
-                    'type_marketing' => $typeMarketing,
-                    'kantor_unit'    => $kantorUnit,
-                    'omset'          => 0.0,
-                    'dpp'            => 0.0,
-                    'grand_total'    => 0.0,
-                    'transaksi'      => 0,
-                    'target'         => $targetMap[$groupUid] ?? 0.0,
+                    'marketing_id'      => $groupUid,
+                    'nama'              => $groupNama,
+                    'jabatan'           => $groupJabatan,
+                    'foto_url'          => $groupFotoUrl,
+                    'type_marketing'    => $typeMarketing,
+                    'kantor_unit'       => $kantorUnit,
+                    'omset'             => 0.0,
+                    'dpp'               => 0.0,
+                    'grand_total'       => 0.0,
+                    'transaksi'         => 0,
+                    'reguler_omset'     => 0.0,
+                    'reguler_transaksi' => 0,
+                    'visilab_omset'     => 0.0,
+                    'visilab_transaksi' => 0,
+                    'target'            => $targetMap[$groupUid] ?? 0.0,
                 ];
             }
             $byMarketing[$mKey]['omset']       += $activeVal;
             $byMarketing[$mKey]['dpp']         += $dppVal;
             $byMarketing[$mKey]['grand_total'] += $grandTotalVal;
             $byMarketing[$mKey]['transaksi']++;
+            if ($isVisilab === 1 || $typeMarketing === 'Visilab') {
+                $byMarketing[$mKey]['visilab_omset']     += $activeVal;
+                $byMarketing[$mKey]['visilab_transaksi']++;
+            } else {
+                $byMarketing[$mKey]['reguler_omset']     += $activeVal;
+                $byMarketing[$mKey]['reguler_transaksi']++;
+            }
 
             // Group by Product
             if (!empty($items)) {
@@ -762,17 +800,21 @@ class Md_omset_marketing extends CI_Model
                     continue;
                 }
                 $byMarketing[$mKey] = [
-                    'marketing_id'   => $cUid,
-                    'nama'           => $cGrp['nama'],
-                    'jabatan'        => $cGrp['jabatan'],
-                    'foto_url'       => $canonicalFotoMap[$cUid] ?? '',
-                    'type_marketing' => $cGrp['type_marketing'],
-                    'kantor_unit'    => $cGrp['kantor_unit'],
-                    'omset'          => 0.0,
-                    'dpp'            => 0.0,
-                    'grand_total'    => 0.0,
-                    'transaksi'      => 0,
-                    'target'         => $targetMap[$cUid] ?? 0.0,
+                    'marketing_id'      => $cUid,
+                    'nama'              => $cGrp['nama'],
+                    'jabatan'           => $cGrp['jabatan'],
+                    'foto_url'          => $canonicalFotoMap[$cUid] ?? '',
+                    'type_marketing'    => $cGrp['type_marketing'],
+                    'kantor_unit'       => $cGrp['kantor_unit'],
+                    'omset'             => 0.0,
+                    'dpp'               => 0.0,
+                    'grand_total'       => 0.0,
+                    'transaksi'         => 0,
+                    'reguler_omset'     => 0.0,
+                    'reguler_transaksi' => 0,
+                    'visilab_omset'     => 0.0,
+                    'visilab_transaksi' => 0,
+                    'target'            => $targetMap[$cUid] ?? 0.0,
                 ];
                 if (!isset($byType[$cGrp['type_marketing']])) {
                     $byType[$cGrp['type_marketing']] = [

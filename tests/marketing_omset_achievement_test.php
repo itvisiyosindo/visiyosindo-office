@@ -93,9 +93,15 @@ assertSameVal('After Sales', $model->normalizeMarketingGroup(755, 'Arifa Zakyya'
 assertSameVal('After Sales', $model->normalizeMarketingGroup(747, 'After Sales (After Sales Service)', 0)['nama'], 'Historical After Sales PO -> After Sales');
 assertSameVal('After Sales', $model->normalizeMarketingGroup(737, 'Teknisi (Divisi Teknisi)', 0)['nama'], 'Divisi Teknisi PO -> After Sales');
 assertSameVal('Visilab', $model->normalizeMarketingGroup(754, 'Sukma Sakinah', 0)['nama'], 'Sukma -> Visilab');
-assertSameVal('Visilab', $model->normalizeMarketingGroup(105, 'Muhammad Tamrin', 1)['nama'], 'Visilab Tamrin -> Visilab');
-assertSameVal('Visilab', $model->normalizeMarketingGroup(745, 'Nurdiansyah', 1)['nama'], 'Visilab Nurdiansyah -> Visilab');
+assertSameVal('Muhammad Tamrin', $model->normalizeMarketingGroup(105, 'Muhammad Tamrin Visilab', 1)['nama'], 'Tamrin Visilab merges into Muhammad Tamrin on leaderboard');
+assertSameVal('Nurdiansyah', $model->normalizeMarketingGroup(745, 'Nurdiansyah Visilab', 1)['nama'], 'Nurdiansyah Visilab merges into Nurdiansyah on leaderboard');
 assertSameVal('Visilab', $model->normalizeMarketingGroup(33, 'Yolanda Pratiwi', 1)['nama'], 'Visilab Office -> Visilab');
 assertSameVal(false, $model->normalizeMarketingGroup(999, 'Random User', 0)['is_canonical'], 'Unknown non-marketing user is not canonical');
+
+$poOpts = Md_omset_marketing::getPoPengajuOptions();
+$poOptIds = array_column($poOpts, 'pengguna_id');
+assertSameVal(10, count($poOpts), 'PO dropdown has 10 options including Tamrin Visilab & Nurdiansyah Visilab');
+assertSameVal(true, in_array('105_visilab', $poOptIds, true), 'PO dropdown includes Muhammad Tamrin Visilab');
+assertSameVal(true, in_array('745_visilab', $poOptIds, true), 'PO dropdown includes Nurdiansyah Visilab');
 
 echo "ALL TESTS PASSED (REQ-IT-202612-003 Marketing Omset & Activity Achievement)\n";

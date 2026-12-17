@@ -526,7 +526,7 @@ class Md_po_system extends CI_Model
         }
 
         if (!empty($filter_sales)) {
-            $this->applyCanonicalSalesFilter((int)$filter_sales, 'p');
+            $this->applyCanonicalSalesFilter($filter_sales, 'p');
         }
 
         if (!empty($tgl_awal) && !empty($tgl_akhir)) {
@@ -831,22 +831,31 @@ class Md_po_system extends CI_Model
             $this->db->where('YEAR(tanggal_po)', (int)$tahun);
         }
         if (!empty($sales)) {
-            $this->applyCanonicalSalesFilter((int)$sales, '');
+            $this->applyCanonicalSalesFilter($sales, '');
         }
         return $this->db->get()->row();
     }
 
     /**
-     * Filter PO berdasarkan daftar kanonik:
-     * Tamrin, Nurdiansyah, Kantor Pusat per orang (Bob, Yolanda, CRO [+ Agata], Buldani), After Sales, dan Visilab.
+     * Filter PO berdasarkan daftar kanonik (termasuk 105_visilab & 745_visilab).
      */
-    private function applyCanonicalSalesFilter($salesGroupId, $alias = '')
+    private function applyCanonicalSalesFilter($salesGroup, $alias = '')
     {
         $col = $alias !== '' ? ($alias . '.') : '';
+        $str = trim((string)$salesGroup);
+        if ($str === '105_visilab' || $str === '745_visilab') {
+            $this->db->where($col . 'id_sales', (int)$str);
+            $this->db->where($col . 'is_visilab', 1);
+            return;
+        }
+        $salesGroupId = (int)$str;
         if ($salesGroupId === 754) {
             $this->db->group_start();
-            $this->db->where($col . 'is_visilab', 1);
-            $this->db->or_where($col . 'id_sales', 754);
+            $this->db->where($col . 'id_sales', 754);
+            $this->db->or_group_start();
+                $this->db->where($col . 'is_visilab', 1);
+                $this->db->where_not_in($col . 'id_sales', [105, 745]);
+            $this->db->group_end();
             $this->db->group_end();
         } elseif ($salesGroupId === 725) {
             $this->db->where($col . 'is_visilab', 0);

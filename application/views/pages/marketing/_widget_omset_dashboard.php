@@ -164,6 +164,36 @@ $bulanNames = [
 		padding: 7px 8px; border-bottom: 1px solid #f1f5f9; color: #1e293b; vertical-align: middle;
 	}
 	.mpac-table tbody tr:hover { background: #f8fafc; }
+	.mpac-clickable { cursor: pointer; transition: transform 0.14s ease, box-shadow 0.14s ease, background 0.14s ease; }
+	.mpac-pod-card.mpac-clickable:hover { transform: translateY(-2px); box-shadow: 0 8px 18px -4px rgba(29, 78, 216, 0.22); }
+	.mpac-table tbody tr.mpac-clickable:hover { background: #eff6ff; }
+	.mpac-vis-chip {
+		display: inline-block; font-size: 9.5px; font-weight: 700; padding: 1px 6px;
+		border-radius: 999px; background: #f5f3ff; color: #6d28d9; border: 1px solid #ddd6fe;
+		margin-left: 4px; vertical-align: middle;
+	}
+	.mpac-modal-backdrop {
+		display: none; position: fixed; inset: 0; z-index: 1060;
+		background: rgba(15, 23, 42, 0.52); align-items: center; justify-content: center; padding: 16px;
+	}
+	.mpac-modal-backdrop.show { display: flex; }
+	.mpac-modal-box {
+		background: #fff; border-radius: 16px; width: 100%; max-width: 780px; max-height: 88vh;
+		display: flex; flex-direction: column; overflow: hidden;
+		box-shadow: 0 24px 48px -12px rgba(15, 23, 42, 0.35);
+	}
+	.mpac-modal-head {
+		background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 60%, #0ea5e9 100%);
+		color: #fff; padding: 14px 18px; display: flex; align-items: center; justify-content: space-between; gap: 10px;
+	}
+	.mpac-modal-body { padding: 16px 18px; overflow-y: auto; flex: 1; }
+	.mpac-split-grid {
+		display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px;
+	}
+	@media (max-width: 575px) { .mpac-split-grid { grid-template-columns: 1fr; } }
+	.mpac-split-card {
+		border-radius: 11px; padding: 10px 13px; border: 1px solid #e2e8f0; background: #f8fafc;
+	}
 	.mpac-rank-pill {
 		display: inline-flex; align-items: center; gap: 3px;
 		font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 999px;
@@ -348,7 +378,24 @@ $bulanNames = [
 
 	<div class="mpac-footer">
 		<span class="mpac-sync-time">Menunggu sinkronisasi realtime...</span>
-		<span>Auto-refresh setiap 60 detik &bull; <a href="<?= $wUrl ?>" class="text-primary font-weight-bold">Buka Analitik &amp; Filter Lengkap &rarr;</a></span>
+		<span>Klik nama/podium untuk rincian PO &amp; Visilab &bull; Auto-refresh 60 dtk &bull; <a href="<?= $wUrl ?>" class="text-primary font-weight-bold">Analitik Lengkap &rarr;</a></span>
+	</div>
+</div>
+
+<!-- Modal Detail Leaderboard Top Sales Achievement -->
+<div class="mpac-modal-backdrop" id="<?= htmlspecialchars($wId) ?>_detailModal" role="dialog" aria-modal="true">
+	<div class="mpac-modal-box">
+		<div class="mpac-modal-head">
+			<div>
+				<div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+					<h5 class="mb-0 font-weight-bold text-white mpac-md-title">Detail Marketing</h5>
+					<span class="badge badge-warning text-dark font-weight-bold mpac-md-rank">RANK 1</span>
+				</div>
+				<div style="font-size: 11.5px; opacity: 0.9;" class="mpac-md-sub">-</div>
+			</div>
+			<button type="button" class="btn btn-sm btn-light font-weight-bold mpac-md-close" style="border-radius: 8px;">&times; Tutup</button>
+		</div>
+		<div class="mpac-modal-body mpac-md-body"></div>
 	</div>
 </div>
 
@@ -360,6 +407,8 @@ $bulanNames = [
 		root.setAttribute('data-init', '1');
 
 		var baseUrl = "<?= base_url() ?>";
+		var lastSalesData = null;
+		var detailModal = document.getElementById('<?= htmlspecialchars($wId) ?>_detailModal');
 		var state = {
 			salesPeriode: 'bulanan',
 			actPeriode:   'bulanan',
@@ -412,7 +461,11 @@ $bulanNames = [
 				var metaTxt = mode === 'sales'
 					? (r.transaksi + ' PO &bull; ' + (Number(r.pct_kontribusi) || 0).toFixed(1) + '%')
 					: ((Number(r.pct_kontribusi) || 0).toFixed(1) + '% &bull; ' + r.presentasi_demo + ' Demo');
-				html += '<div class="mpac-pod-card mpac-pod-' + rank + '">' +
+				var clickAttr = mode === 'sales'
+					? (' data-sales-detail="' + esc(r.marketing_id) + '" title="Klik untuk lihat detail PO ' + esc(r.nama) + '"')
+					: '';
+				var clickCls = mode === 'sales' ? ' mpac-clickable' : '';
+				html += '<div class="mpac-pod-card mpac-pod-' + rank + clickCls + '"' + clickAttr + '>' +
 					'<div class="mpac-pod-rank">' + (medals[rank] || '') + ' RANK ' + rank + '</div>' +
 					avatarHtml(r) +
 					'<div class="mpac-pod-name" title="' + esc(r.nama) + '">' + esc(r.nama) + '</div>' +
@@ -424,7 +477,95 @@ $bulanNames = [
 			container.innerHTML = html;
 		}
 
+		function openSalesDetail(marketingId) {
+			if (!lastSalesData || !detailModal) return;
+			var mId = parseInt(marketingId, 10);
+			var list = lastSalesData.by_marketing || [];
+			var row = null;
+			for (var i = 0; i < list.length; i++) {
+				if (parseInt(list[i].marketing_id, 10) === mId) { row = list[i]; break; }
+			}
+			if (!row) return;
+
+			var trx = (lastSalesData.transactions || []).filter(function (t) {
+				return parseInt(t.marketing_id, 10) === mId;
+			});
+			var meta = lastSalesData.meta || {};
+			detailModal.querySelector('.mpac-md-title').textContent = row.nama || '-';
+			detailModal.querySelector('.mpac-md-rank').textContent  = row.rank_label || ('RANK ' + (row.rank || '-'));
+			detailModal.querySelector('.mpac-md-sub').textContent   = (row.jabatan || row.type_marketing || '') + ' • Periode: ' + (meta.periode_label || '-');
+
+			var regOmset = Number(row.reguler_omset) || 0;
+			var regTrx   = Number(row.reguler_transaksi) || 0;
+			var visOmset = Number(row.visilab_omset) || 0;
+			var visTrx   = Number(row.visilab_transaksi) || 0;
+			var showSplit = (mId === 105 || mId === 745 || (regTrx > 0 && visTrx > 0));
+
+			var html = '<div class="row mb-3" style="margin-left:-5px;margin-right:-5px;">' +
+				'<div class="col-4 px-1"><div class="mpac-split-card" style="background:#eff6ff;border-color:#bfdbfe;">' +
+					'<div style="font-size:10.5px;color:#1d4ed8;font-weight:700;">TOTAL NILAI PO</div>' +
+					'<div style="font-size:15px;font-weight:800;color:#1e3a8a;">' + fmtRp(row.omset) + '</div>' +
+				'</div></div>' +
+				'<div class="col-4 px-1"><div class="mpac-split-card">' +
+					'<div style="font-size:10.5px;color:#475569;font-weight:700;">JUMLAH PO</div>' +
+					'<div style="font-size:15px;font-weight:800;color:#0f172a;">' + (row.transaksi || 0) + ' Transaksi</div>' +
+				'</div></div>' +
+				'<div class="col-4 px-1"><div class="mpac-split-card" style="background:#f0fdf4;border-color:#bbf7d0;">' +
+					'<div style="font-size:10.5px;color:#15803d;font-weight:700;">ACHIEVEMENT</div>' +
+					'<div style="font-size:15px;font-weight:800;color:#14532d;">' + (Number(row.pct_kontribusi) || 0).toFixed(1) + '%' +
+						(row.target > 0 ? ' <small style="font-size:11px;">(Target ' + (Number(row.pct_target) || 0).toFixed(1) + '%)</small>' : '') +
+					'</div>' +
+				'</div></div>' +
+			'</div>';
+
+			if (showSplit) {
+				html += '<div class="mpac-split-grid">' +
+					'<div class="mpac-split-card" style="background:#f8fafc;border-color:#cbd5e1;">' +
+						'<div style="font-size:11px;font-weight:700;color:#334155;"><i class="fas fa-briefcase mr-1 text-primary"></i>' + esc(row.nama) + ' (Reguler)</div>' +
+						'<div style="font-size:15px;font-weight:800;color:#0f172a;margin-top:3px;">' + fmtRp(regOmset) + '</div>' +
+						'<div style="font-size:11px;color:#64748b;">' + regTrx + ' PO</div>' +
+					'</div>' +
+					'<div class="mpac-split-card" style="background:#f5f3ff;border-color:#ddd6fe;">' +
+						'<div style="font-size:11px;font-weight:700;color:#6d28d9;"><i class="fas fa-flask mr-1"></i>' + esc(row.nama) + ' Visilab</div>' +
+						'<div style="font-size:15px;font-weight:800;color:#4c1d95;margin-top:3px;">' + fmtRp(visOmset) + '</div>' +
+						'<div style="font-size:11px;color:#6d28d9;">' + visTrx + ' PO</div>' +
+					'</div>' +
+				'</div>';
+			}
+
+			html += '<div class="font-weight-bold text-dark mb-2" style="font-size:12.5px;">Rincian PO Masuk (' + trx.length + ')</div>';
+			if (!trx.length) {
+				html += '<div class="text-center text-muted py-3" style="font-size:12px;">Belum ada transaksi PO pada periode ini.</div>';
+			} else {
+				html += '<div class="table-responsive"><table class="mpac-table"><thead><tr>' +
+					'<th>Tanggal</th><th>No PO / Kode</th><th>Customer</th><th>Kategori</th><th class="text-right">Nilai PO</th><th>Status</th>' +
+				'</tr></thead><tbody>';
+				trx.forEach(function (t) {
+					var isVis = parseInt(t.is_visilab, 10) === 1 || t.type_marketing === 'Visilab';
+					var catBadge = isVis
+						? '<span class="mpac-vis-chip" style="margin-left:0;">Visilab</span>'
+						: '<span class="badge badge-light border" style="font-size:10px;">Reguler</span>';
+					var kodeHtml = t.detail_url
+						? '<a href="' + esc(t.detail_url) + '" target="_blank" class="font-weight-bold text-primary">' + esc(t.no_po && t.no_po !== '-' ? t.no_po : t.kode) + '</a>'
+						: '<span class="font-weight-bold">' + esc(t.no_po && t.no_po !== '-' ? t.no_po : t.kode) + '</span>';
+					html += '<tr>' +
+						'<td class="text-nowrap">' + esc(t.tanggal) + '</td>' +
+						'<td>' + kodeHtml + '<div class="text-muted" style="font-size:10px;">' + esc(t.kode) + '</div></td>' +
+						'<td><div class="font-weight-bold">' + esc(t.customer) + '</div><div class="text-muted" style="font-size:10.5px;">' + esc(t.produk) + '</div></td>' +
+						'<td>' + catBadge + '</td>' +
+						'<td class="text-right font-weight-bold text-nowrap" style="color:#1e3a8a;">' + fmtRp(t.omset) + '</td>' +
+						'<td><span class="badge badge-secondary" style="font-size:10px;">' + esc(t.status) + '</span></td>' +
+					'</tr>';
+				});
+				html += '</tbody></table></div>';
+			}
+
+			detailModal.querySelector('.mpac-md-body').innerHTML = html;
+			detailModal.classList.add('show');
+		}
+
 		function renderSales(d) {
+			lastSalesData = d;
 			var s = d.summary || {};
 			var m = d.meta || {};
 			var list = d.by_marketing || [];
@@ -451,9 +592,12 @@ $bulanNames = [
 				var tgtBadge = r.target > 0
 					? '<div style="font-size:10px;color:#059669;font-weight:700;">Target ' + (Number(r.pct_target) || 0).toFixed(0) + '%</div>'
 					: '';
-				html += '<tr>' +
+				var visSub = (Number(r.visilab_transaksi) > 0 && Number(r.reguler_transaksi) > 0)
+					? '<span class="mpac-vis-chip">Reg ' + r.reguler_transaksi + ' + Vis ' + r.visilab_transaksi + '</span>'
+					: (Number(r.visilab_transaksi) > 0 && r.type_marketing !== 'Visilab' ? '<span class="mpac-vis-chip">Visilab</span>' : '');
+				html += '<tr class="mpac-clickable" data-sales-detail="' + esc(r.marketing_id) + '" title="Klik untuk lihat detail PO ' + esc(r.nama) + '">' +
 					'<td><span class="mpac-rank-pill ' + rCls + '">' + (medals[rk] ? medals[rk] + ' ' : '') + esc(r.rank_label || ('RANK ' + rk)) + '</span></td>' +
-					'<td><div class="font-weight-bold text-dark">' + esc(r.nama) + '</div><div class="text-muted" style="font-size:10.5px;">' + esc(r.type_marketing || '-') + '</div></td>' +
+					'<td><div class="font-weight-bold text-dark">' + esc(r.nama) + visSub + '</div><div class="text-muted" style="font-size:10.5px;">' + esc(r.type_marketing || '-') + ' &bull; <span class="text-primary">Lihat detail</span></div></td>' +
 					'<td class="text-right font-weight-bold text-nowrap" style="color:#1e3a8a;">' + fmtRp(r.omset) + '</td>' +
 					'<td class="text-center font-weight-bold">' + (r.transaksi || 0) + '</td>' +
 					'<td class="text-right">' +
@@ -607,6 +751,25 @@ $bulanNames = [
 			loadSales();
 			loadActivity();
 		});
+
+		root.addEventListener('click', function (e) {
+			var trigger = e.target.closest('[data-sales-detail]');
+			if (trigger) {
+				openSalesDetail(trigger.getAttribute('data-sales-detail'));
+			}
+		});
+		if (detailModal) {
+			detailModal.addEventListener('click', function (e) {
+				if (e.target === detailModal || e.target.closest('.mpac-md-close')) {
+					detailModal.classList.remove('show');
+				}
+			});
+			document.addEventListener('keydown', function (e) {
+				if (e.key === 'Escape' && detailModal.classList.contains('show')) {
+					detailModal.classList.remove('show');
+				}
+			});
+		}
 
 		loadSales();
 		loadActivity();

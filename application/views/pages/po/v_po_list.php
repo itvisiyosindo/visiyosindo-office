@@ -964,7 +964,7 @@ $poCount = is_array($po_list ?? null) ? count($po_list) : 0;
                                     if (!empty($sl->jabatan) && stripos($sl->nama, $sl->jabatan) === false) {
                                         $slLabel .= ' (' . $sl->jabatan . ')';
                                     }
-                                    $isSelected = (!empty($cur_sales) && (int)$cur_sales === (int)$sl->pengguna_id);
+                                    $isSelected = (!empty($cur_sales) && (string)$cur_sales === (string)$sl->pengguna_id);
                                 ?>
                                 <option value="<?= $makeUrl(null, null, $sl->pengguna_id) ?>" <?= $isSelected ? 'selected' : '' ?>>
                                     <?= htmlspecialchars($slLabel) ?>

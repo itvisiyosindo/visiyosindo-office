@@ -1101,19 +1101,24 @@ select.form-control-custom option {
                             <small class="help-hint">Format PDF, JPG, PNG (Maks 10MB)</small>
                         </div>
 
-                        <!-- Diajukan Oleh (Tamrin / Nurdiansyah / Kantor Pusat per orang / After Sales / Visilab) -->
+                        <!-- Diajukan Oleh (Tamrin / Tamrin Visilab / Nurdiansyah / Nurdiansyah Visilab / Kantor Pusat / After Sales / Visilab) -->
                         <?php
                             $raw_sales_id        = (int)($is_edit ? ($po_edit->id_sales ?? sessPenggunaId()) : sessPenggunaId());
                             $raw_sales_nama      = trim((string)($is_edit ? ($po_edit->nama_sales ?? '') : ''));
                             $raw_is_visilab      = $is_edit ? (int)($po_edit->is_visilab ?? 0) : 0;
-                            if ($raw_is_visilab === 1 || $raw_sales_id === 754 || stripos($raw_sales_nama, 'visilab') !== false) {
-                                $selected_sales_id = 754;
+                            $is_vis_entry        = ($raw_is_visilab === 1 || stripos($raw_sales_nama, 'visilab') !== false);
+                            if ($raw_sales_id === 105 && $is_vis_entry) {
+                                $selected_sales_id = '105_visilab';
+                            } elseif ($raw_sales_id === 745 && $is_vis_entry) {
+                                $selected_sales_id = '745_visilab';
+                            } elseif ($is_vis_entry || $raw_sales_id === 754) {
+                                $selected_sales_id = '754';
                             } elseif (in_array($raw_sales_id, [755, 737], true) || stripos($raw_sales_nama, 'after sales') !== false || stripos($raw_sales_nama, 'teknisi') !== false) {
-                                $selected_sales_id = 755;
+                                $selected_sales_id = '755';
                             } elseif (in_array($raw_sales_id, [105, 745, 54, 33, 77], true)) {
-                                $selected_sales_id = $raw_sales_id;
+                                $selected_sales_id = (string)$raw_sales_id;
                             } else {
-                                $selected_sales_id = 725;
+                                $selected_sales_id = '725';
                             }
                             $selected_sales_nama = $raw_sales_nama;
                         ?>
@@ -1127,9 +1132,9 @@ select.form-control-custom option {
                                             if (!empty($s->jabatan) && stripos($s->nama, $s->jabatan) === false) {
                                                 $sLabel .= ' (' . $s->jabatan . ')';
                                             }
-                                            $is_sel = ((int)$s->pengguna_id === (int)$selected_sales_id);
+                                            $is_sel = ((string)$s->pengguna_id === (string)$selected_sales_id);
                                         ?>
-                                        <option value="<?= $s->pengguna_id ?>" data-nama="<?= htmlspecialchars($sLabel) ?>" <?= $is_sel ? 'selected' : '' ?>><?= htmlspecialchars($sLabel) ?></option>
+                                        <option value="<?= htmlspecialchars((string)$s->pengguna_id) ?>" data-nama="<?= htmlspecialchars($sLabel) ?>" <?= $is_sel ? 'selected' : '' ?>><?= htmlspecialchars($sLabel) ?></option>
                                     <?php endforeach; ?>
                                 <?php endif; ?>
                             </select>

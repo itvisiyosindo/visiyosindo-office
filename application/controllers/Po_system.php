@@ -195,22 +195,33 @@ class Po_system extends CI_Controller
     }
 
     /**
-     * Daftar 5 pilihan pengaju PO kanonik yang selaras dari menu PO sampai Omset & Achievement Marketing:
-     * Tamrin, Nurdiansyah, Kantor Pusat (Yolanda, Bob Ariyos, CRO, Buldani),
-     * After Sales (Arifa & Divisi After Sales), dan Visilab (Sukma, Visilab Tamrin/Nurdiansyah/Office).
+     * Daftar pilihan pengaju PO (termasuk Muhammad Tamrin Visilab & Nurdiansyah Visilab).
      */
     private function getPengajuList()
     {
         $this->load->model('Md_omset_marketing');
         $out = [];
-        foreach (Md_omset_marketing::getCanonicalMarketingGroups() as $grp) {
+        foreach (Md_omset_marketing::getPoPengajuOptions() as $grp) {
             $out[] = (object)[
-                'pengguna_id' => (int)$grp['pengguna_id'],
+                'pengguna_id' => (string)$grp['pengguna_id'],
                 'nama'        => $grp['nama'],
                 'jabatan'     => $grp['jabatan'],
             ];
         }
         return $out;
+    }
+
+    private function parseSalesFilter($raw)
+    {
+        $s = trim((string)$raw);
+        if ($s === '') {
+            return null;
+        }
+        if (in_array($s, ['105_visilab', '745_visilab'], true)) {
+            return $s;
+        }
+        $n = (int)$s;
+        return $n > 0 ? $n : null;
     }
 
         /**
@@ -238,7 +249,7 @@ class Po_system extends CI_Controller
             $jalur_filter = null;
         }
 
-        $sales_filter = $this->input->get('sales') ? intval($this->input->get('sales')) : null;
+        $sales_filter = $this->parseSalesFilter($this->input->get('sales'));
         $tgl_awal     = $this->input->get('tgl_awal');
         $tgl_akhir    = $this->input->get('tgl_akhir');
 
@@ -570,8 +581,10 @@ class Po_system extends CI_Controller
         $link_penawaran     = trim($this->input->post('link_penawaran'));
         $link_approval_harga= trim($this->input->post('link_approval_harga'));
         
-        $id_sales        = $this->input->post('id_sales');
-        $nama_sales      = trim($this->input->post('nama_sales'));
+        $raw_id_sales     = trim((string)$this->input->post('id_sales'));
+        $is_sales_visilab = (stripos($raw_id_sales, '_visilab') !== false);
+        $id_sales         = $raw_id_sales !== '' ? (int)$raw_id_sales : 0;
+        $nama_sales       = trim($this->input->post('nama_sales'));
         $keterangan      = trim($this->input->post('keterangan'));
 
         $id_member_afiliasi    = (int)$this->input->post('id_member_afiliasi');
@@ -687,7 +700,7 @@ class Po_system extends CI_Controller
         $jabatan_pembuat = is_array($user) ? ($user[0]->jabatan ?? '') : ($user->jabatan ?? '');
 
         // Deteksi apakah PO produk/layanan Visilab (checkbox eksplisit, pengaju Visilab, atau kata kunci item/keterangan)
-        $is_visilab = $this->input->post('is_visilab') ? 1 : 0;
+        $is_visilab = ($this->input->post('is_visilab') || !empty($is_sales_visilab)) ? 1 : 0;
         if (!$is_visilab) {
             $poHintObj = (object)[
                 'is_visilab'      => 0,
@@ -3349,7 +3362,7 @@ class Po_system extends CI_Controller
     {
         $status_filter        = $this->input->get('status');
         $status_proses_filter = $this->input->get('status_proses');
-        $sales_filter         = $this->input->get('sales') ? intval($this->input->get('sales')) : null;
+        $sales_filter         = $this->parseSalesFilter($this->input->get('sales'));
         $tgl_awal             = $this->input->get('tgl_awal');
         $tgl_akhir            = $this->input->get('tgl_akhir');
         $bulan_filter         = $this->input->get('bulan');
@@ -3366,8 +3379,14 @@ class Po_system extends CI_Controller
         $data['status_kroscek']= $status_filter;
 
         if ($sales_filter) {
-            $userSales = $this->md_pengguna->getById($sales_filter);
-            $data['nama_sales'] = is_array($userSales) ? $userSales[0]->nama : ($userSales->nama ?? '-');
+            if ($sales_filter === '105_visilab') {
+                $data['nama_sales'] = 'Muhammad Tamrin Visilab';
+            } elseif ($sales_filter === '745_visilab') {
+                $data['nama_sales'] = 'Nurdiansyah Visilab';
+            } else {
+                $userSales = $this->md_pengguna->getById((int)$sales_filter);
+                $data['nama_sales'] = is_array($userSales) ? $userSales[0]->nama : ($userSales->nama ?? '-');
+            }
         } else {
             $data['nama_sales'] = 'Semua Marketing';
         }
