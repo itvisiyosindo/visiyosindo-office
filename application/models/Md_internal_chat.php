@@ -7,6 +7,7 @@ class Md_internal_chat extends CI_Model
     const IMAGE_TARGET_MAX_BYTES = 100352;   // ~98 KB (< 100 KB)
     const PDF_MAX_BYTES = 10485760;          // 10 MB untuk lampiran PDF
     const TYPING_TTL_SECONDS = 6;            // Status mengetik aktif 6 detik per ping
+    const CHAT_UI_VERSION = 2;               // Versi UI chat (2 = dukungan kartu PDF native)
 
     private $_linkCache = null;
     private $_mandatoryProjectMemberIdsCache = null;
@@ -2157,9 +2158,20 @@ class Md_internal_chat extends CI_Model
             }
         }
 
+        $nowTs = time();
         foreach ($rows as $r) {
             $mid = (int) $r->id;
             $r->sender_name = $this->formatChatDisplayName($r->sender_id ?? 0, $r->sender_name ?? '');
+            $r->image_is_expired = false;
+            $r->image_remaining_sec = null;
+            if (!empty($r->image_expires_at)) {
+                $expTs = strtotime((string) $r->image_expires_at);
+                if ($expTs !== false) {
+                    $remSec = $expTs - $nowTs;
+                    $r->image_is_expired = ($remSec <= 0);
+                    $r->image_remaining_sec = max(0, $remSec);
+                }
+            }
             if (!empty($r->reply_sender_name)) {
                 $r->reply_sender_name = $this->formatChatDisplayName(0, $r->reply_sender_name);
             }
@@ -2912,6 +2924,63 @@ class Md_internal_chat extends CI_Model
         }
         $safeExt = preg_replace('/[^a-z0-9]/', '', $ext) ?: 'jpg';
         return 'chat_foto_' . ((int) $msgId > 0 ? (int) $msgId : 'file') . '.' . $safeExt;
+    }
+
+    /**
+     * Pure helper: adaptasi pesan PDF untuk browser lama (belum refresh / ui_v < 2).
+     * Browser lama mencoba memuat image_path sebagai <img> sehingga .pdf gagal & muncul "Foto telah dihapus otomatis".
+     * Untuk browser lama, kirim sebagai Smart Card yang bisa langsung diklik buka/download tanpa perlu refresh.
+     */
+    public function adaptMessageForLegacyClient($msg, $nowTs = null)
+    {
+        if (!is_object($msg) || empty($msg->image_path) || !$this->isPdfAttachmentPath($msg->image_path)) {
+            return $msg;
+        }
+        $m = clone $msg;
+        $now = ($nowTs !== null) ? (int) $nowTs : time();
+        $isExp = $this->isImageExpired($m->image_expires_at ?? null, $now);
+        $pdfName = $this->extractAttachmentDisplayName($m->image_path, (int) ($m->id ?? 0));
+
+        $remainLabel = 'Bertahan 30 hari';
+        if (!empty($m->image_expires_at)) {
+            $expTs = strtotime((string) $m->image_expires_at);
+            if ($expTs !== false && $expTs > $now) {
+                $diff = $expTs - $now;
+                $remainLabel = ($diff >= 86400)
+                    ? ('Sisa ' . (int) ceil($diff / 86400) . ' hari')
+                    : ('Sisa ' . max(1, (int) ceil($diff / 3600)) . ' jam');
+            }
+        }
+
+        // Kosongkan image_path/image_expires_at khusus response klien lama agar tidak dirender ke <img>
+        $m->image_path = null;
+        $m->image_expires_at = null;
+        if (!$isExp && empty($m->card)) {
+            $m->card = [
+                'type'     => 'Dokumen PDF',
+                'title'    => $pdfName,
+                'subtitle' => 'Dokumen PDF (hapus otomatis > 30 hari) — klik tombol di bawah untuk membuka',
+                'status'   => $remainLabel,
+                'badge'    => 'info',
+                'url'      => 'internal_chat/download_image/' . (int) ($m->id ?? 0) . '?inline=1',
+            ];
+        } elseif ($isExp && trim((string) ($m->message ?? '')) === '') {
+            $m->message = '[Dokumen PDF telah dihapus otomatis (> 30 hari)]';
+        }
+        return $m;
+    }
+
+    public function adaptMessagesForUiVersion($rows, $uiVersion = 0)
+    {
+        if ((int) $uiVersion >= 2 || empty($rows)) {
+            return $rows;
+        }
+        $now = time();
+        $out = [];
+        foreach ($rows as $r) {
+            $out[] = $this->adaptMessageForLegacyClient($r, $now);
+        }
+        return $out;
     }
 
     public function deletePhysicalImage($relativePath)

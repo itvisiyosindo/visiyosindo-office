@@ -132,6 +132,7 @@ class Internal_chat extends CI_Controller
             'total_unread' => $totalUnread,
             'rooms'        => $rooms,
             'typing_map'   => $typingMap,
+            'ui_version'   => Md_internal_chat::CHAT_UI_VERSION,
         ]);
     }
 
@@ -210,14 +211,17 @@ class Internal_chat extends CI_Controller
         }
 
         $room = $this->md_internal_chat->getRoomById($roomId);
+        $uiVersion = (int) $this->input->get('ui_v');
+        $messagesForClient = $this->md_internal_chat->adaptMessagesForUiVersion($messages, $uiVersion);
+        $updatedForClient = $this->md_internal_chat->adaptMessagesForUiVersion($page['updated_messages'], $uiVersion);
         $nowTs = time();
         $payload = [
             'status'           => 'ok',
             'me'               => $me,
             'room'             => $room,
             'can_manage'       => ($membership->role === 'owner' || $me['is_admin']),
-            'messages'         => $messages,
-            'updated_messages' => $page['updated_messages'],
+            'messages'         => $messagesForClient,
+            'updated_messages' => $updatedForClient,
             'has_more_older'   => $page['has_more_older'],
             'has_more_newer'   => $page['has_more_newer'],
             'pinned_messages'  => $this->md_internal_chat->getRoomPinnedMessages($roomId),
@@ -226,6 +230,7 @@ class Internal_chat extends CI_Controller
             'total_unread'     => $this->md_internal_chat->getTotalUnread($me['id']),
             'server_now'       => $nowTs,
             'sync_token'       => date('Y-m-d H:i:s', $nowTs - 1),
+            'ui_version'       => Md_internal_chat::CHAT_UI_VERSION,
         ];
 
         $hasSystemMsg = false;
@@ -1384,11 +1389,17 @@ class Internal_chat extends CI_Controller
         if (!empty($res['error'])) {
             $this->_json(['status' => 'error', 'msg' => $res['error']], 403);
         }
+        $uiVersion = (int) $this->input->get('ui_v');
+        $rootMsg = is_object($res['root'])
+            ? (($uiVersion >= 2) ? $res['root'] : $this->md_internal_chat->adaptMessageForLegacyClient($res['root']))
+            : $res['root'];
+        $replies = $this->md_internal_chat->adaptMessagesForUiVersion($res['replies'], $uiVersion);
         $this->_json([
             'status'     => 'ok',
-            'root'       => $res['root'],
-            'replies'    => $res['replies'],
+            'root'       => $rootMsg,
+            'replies'    => $replies,
             'server_now' => time(),
+            'ui_version' => Md_internal_chat::CHAT_UI_VERSION,
         ]);
     }
 

@@ -2656,6 +2656,11 @@ body.icw-standalone-app #icw-panel {
             </div>
         </div>
 
+        <div id="icw-update-banner" style="display:none;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px;background:#eff6ff;border-bottom:1px solid #bfdbfe;font-size:11.5px;color:#1d4ed8;flex-shrink:0;">
+            <span><i class="fas fa-sync-alt"></i> Pembaruan fitur Chat tersedia. Muat ulang agar tampilan terbaru aktif.</span>
+            <button type="button" class="icw-btn-pri" id="icw-btn-reload-ui" style="padding:3px 10px;font-size:11px;">Muat Ulang</button>
+        </div>
+
         <div class="icw-body">
             <!-- Left Sidebar -->
             <div class="icw-sidebar">
@@ -3286,6 +3291,7 @@ body.icw-standalone-app #icw-panel {
     var BASE = (document.querySelector('base') && document.querySelector('base').href) || (window.location.origin + '/');
     if (BASE.slice(-1) !== '/') BASE += '/';
     var API = BASE + 'internal_chat/';
+    var CHAT_UI_VERSION = 2;
 
     var root = document.getElementById('icw-root');
     if (!root) return;
@@ -3754,10 +3760,24 @@ body.icw-standalone-app #icw-panel {
         return base || ('dokumen_' + (msgId || '') + '.pdf');
     }
 
+    function checkChatUiVersion(res) {
+        if (res && res.ui_version && parseInt(res.ui_version, 10) > CHAT_UI_VERSION) {
+            $('#icw-update-banner').css('display', 'flex');
+        }
+    }
+
     function renderPhotoBlock(m) {
         var isExp = false;
         var remainLabel = 'Bertahan 30 hari';
-        if (m.image_expires_at) {
+        if (typeof m.image_is_expired === 'boolean') {
+            isExp = m.image_is_expired;
+            if (!isExp && typeof m.image_remaining_sec === 'number' && m.image_remaining_sec > 0) {
+                var srvSec = m.image_remaining_sec;
+                remainLabel = srvSec >= 86400
+                    ? ('Sisa ' + Math.ceil(srvSec / 86400) + ' hari')
+                    : ('Sisa ' + Math.max(1, Math.ceil(srvSec / 3600)) + ' jam');
+            }
+        } else if (m.image_expires_at) {
             var expMs = Date.parse(String(m.image_expires_at).replace(' ', 'T'));
             var nowMs = Date.now() + (state.serverOffsetSec * 1000);
             if (!isNaN(expMs)) {
@@ -3900,6 +3920,7 @@ body.icw-standalone-app #icw-panel {
             }
             state.rooms = res.rooms || [];
             state.typingByRoom = (res.typing_map && typeof res.typing_map === 'object') ? res.typing_map : {};
+            checkChatUiVersion(res);
             updateBadge(res.total_unread);
             if (!state.globalSearchMode) {
                 renderRoomList();
@@ -4482,6 +4503,7 @@ body.icw-standalone-app #icw-panel {
             state.sharedSlashCommands = res.shared_slash_commands;
         }
         state.canManage = !!res.can_manage;
+        checkChatUiVersion(res);
         renderActiveRoomHeader(res.room);
         renderTypingIndicator();
         updateBadge(res.total_unread);
@@ -4491,7 +4513,7 @@ body.icw-standalone-app #icw-panel {
         if (!state.activeRoomId) return;
         if (!isInitial && (state.hasMoreNewer || state.pollMsgBusy)) return; // Sedang melihat window history lama / poll sebelumnya belum selesai
         var rid = state.activeRoomId;
-        var url = API + 'messages/' + rid + '?after_id=' + (isInitial ? 0 : state.lastMsgId);
+        var url = API + 'messages/' + rid + '?after_id=' + (isInitial ? 0 : state.lastMsgId) + '&ui_v=' + CHAT_UI_VERSION;
         if (!isInitial && state.syncToken) {
             url += '&sync_since=' + encodeURIComponent(state.syncToken);
         }
@@ -4586,7 +4608,7 @@ body.icw-standalone-app #icw-panel {
         var rid = state.activeRoomId;
         var $btn = $('#icw-btn-load-older');
         if ($btn.length) $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Memuat...');
-        $.getJSON(API + 'messages/' + rid + '?before_id=' + state.oldestMsgId + '&limit=50', function(res) {
+        $.getJSON(API + 'messages/' + rid + '?before_id=' + state.oldestMsgId + '&limit=50&ui_v=' + CHAT_UI_VERSION, function(res) {
             state.loadingOlder = false;
             if (!res || res.status !== 'ok' || state.activeRoomId !== rid) return;
             var older = res.messages || [];
@@ -4629,7 +4651,7 @@ body.icw-standalone-app #icw-panel {
     function loadAroundMessage(targetMsgId) {
         if (!state.activeRoomId || !targetMsgId) return;
         var rid = state.activeRoomId;
-        $.getJSON(API + 'messages/' + rid + '?around_id=' + targetMsgId + '&limit=50', function(res) {
+        $.getJSON(API + 'messages/' + rid + '?around_id=' + targetMsgId + '&limit=50&ui_v=' + CHAT_UI_VERSION, function(res) {
             if (!res || res.status !== 'ok' || state.activeRoomId !== rid) return;
             applyCommonRoomResponse(res);
             var incoming = res.messages || [];
@@ -6204,6 +6226,7 @@ body.icw-standalone-app #icw-panel {
         runInroomSearch(true);
     }
 
+    $('#icw-btn-reload-ui').on('click', function() { window.location.reload(); });
     $('#icw-btn-inroom-search').on('click', function() {
         var $bar = $('#icw-inroom-search');
         $bar.toggleClass('show');
@@ -6814,10 +6837,14 @@ body.icw-standalone-app #icw-panel {
         var copyTxt = (selectedText && selectedText.trim()) ? selectedText.trim() : getMessageCopyableText(m);
         var hasPhoto = false;
         if (m.image_path) {
-            hasPhoto = true;
-            if (m.image_expires_at) {
-                var expMs = Date.parse(String(m.image_expires_at).replace(' ', 'T'));
-                if (!isNaN(expMs) && (Date.now() + state.serverOffsetSec * 1000) >= expMs) hasPhoto = false;
+            if (typeof m.image_is_expired === 'boolean') {
+                hasPhoto = !m.image_is_expired;
+            } else {
+                hasPhoto = true;
+                if (m.image_expires_at) {
+                    var expMs = Date.parse(String(m.image_expires_at).replace(' ', 'T'));
+                    if (!isNaN(expMs) && (Date.now() + state.serverOffsetSec * 1000) >= expMs) hasPhoto = false;
+                }
             }
         }
 
@@ -7024,7 +7051,7 @@ body.icw-standalone-app #icw-panel {
         $('#icw-thread-body').html('<div style="text-align:center;color:#94a3b8;padding:24px;">Memuat thread...</div>');
         $('#icw-thread-input').val('');
         $('#icw-modal-thread').addClass('open');
-        $.getJSON(API + 'thread_messages/' + rootId, function(res) {
+        $.getJSON(API + 'thread_messages/' + rootId + '?ui_v=' + CHAT_UI_VERSION, function(res) {
             if (!res || res.status !== 'ok' || !res.root) {
                 $('#icw-thread-body').html('<div style="text-align:center;color:#ef4444;padding:20px;">Gagal memuat thread.</div>');
                 return;

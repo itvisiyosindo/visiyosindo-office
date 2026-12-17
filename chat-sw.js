@@ -1,5 +1,5 @@
 // Service Worker ringan untuk PWA Chat Internal VYM (network-first, tidak pernah cache API/POST)
-const CACHE_NAME = 'vym-chat-pwa-v1';
+const CACHE_NAME = 'vym-chat-pwa-v2';
 const STATIC_ASSETS = [
   './assets/img/chat_icon_192.png',
   './assets/img/chat_icon_512.png',

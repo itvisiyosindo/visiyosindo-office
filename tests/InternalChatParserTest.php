@@ -265,4 +265,38 @@ assert($m->parseSearchMonth('2026-12') === '2026-12', 'Valid YYYY-MM must pass')
 assert($m->parseSearchMonth('2026-00') === '', 'Month 00 must be rejected');
 assert($m->parseSearchMonth('2026-13') === '', 'Month 13 must be rejected');
 
-echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 30d Photo/PDF + Mentions/DeepLink/@semua + WA Cooldown + WA Group Mirror + SmartCard + Slash Role ACL + Ack/Reminder + Poll/Checklist + Reactions + Mandatory Bob Ariyos + Typing Indicator + Search Calendar)\n";
+// 18. Legacy client PDF adaptation (stale browser tabs never get broken <img src="...pdf">)
+$pdfMsg = (object) [
+    'id'               => 501,
+    'message'          => 'Mohon tanda tangan',
+    'image_path'       => 'uploads/internal_chat/ic_20261217_152300_abcdef123456__037_-_NCK_RSUD_Batang.pdf',
+    'image_expires_at' => date('Y-m-d H:i:s', $baseTs + 30 * 86400),
+    'card'             => null,
+];
+$legacyPdf = $m->adaptMessageForLegacyClient($pdfMsg, $baseTs);
+assert($legacyPdf->image_path === null && $legacyPdf->image_expires_at === null, 'Legacy client must not receive PDF in image_path');
+assert(is_array($legacyPdf->card) && $legacyPdf->card['title'] === '037_-_NCK_RSUD_Batang.pdf', 'Legacy client must receive clickable PDF card');
+assert($legacyPdf->card['url'] === 'internal_chat/download_image/501?inline=1', 'Legacy PDF card URL mismatch');
+assert($pdfMsg->image_path !== null, 'Original message object must not be mutated');
+
+$photoMsg = (object) [
+    'id'               => 502,
+    'message'          => '',
+    'image_path'       => 'uploads/internal_chat/ic_20261217_152300_abcdef123456.jpg',
+    'image_expires_at' => date('Y-m-d H:i:s', $baseTs + 30 * 86400),
+    'card'             => null,
+];
+$legacyPhoto = $m->adaptMessageForLegacyClient($photoMsg, $baseTs);
+assert($legacyPhoto->image_path === $photoMsg->image_path, 'Regular photo must stay untouched for legacy client');
+
+$expiredPdf = (object) [
+    'id'               => 503,
+    'message'          => '',
+    'image_path'       => 'uploads/internal_chat/ic_20261101_100000_abcdef123456__Old.pdf',
+    'image_expires_at' => date('Y-m-d H:i:s', $baseTs - 60),
+    'card'             => null,
+];
+$legacyExpPdf = $m->adaptMessageForLegacyClient($expiredPdf, $baseTs);
+assert($legacyExpPdf->card === null && strpos($legacyExpPdf->message, 'dihapus otomatis') !== false, 'Expired PDF must not get active download card');
+
+echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 30d Photo/PDF + Legacy PDF Fallback + Mentions/DeepLink/@semua + WA Cooldown + WA Group Mirror + SmartCard + Slash Role ACL + Ack/Reminder + Poll/Checklist + Reactions + Mandatory Bob Ariyos + Typing Indicator + Search Calendar)\n";
