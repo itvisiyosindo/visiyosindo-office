@@ -2421,7 +2421,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                         <button type="button" class="icw-icon-btn" id="icw-btn-slash" title="Sisipkan Smart Card (/po, /stok, /tracking, /tiket, /pelanggan, dll.)" style="font-weight:800;font-size:15px;">
                             /
                         </button>
-                        <textarea class="icw-input-msg" id="icw-input-msg" rows="1" placeholder="Tulis pesan, @tag / @semua, atau ketik / untuk Smart Card..."></textarea>
+                        <textarea class="icw-input-msg" id="icw-input-msg" rows="1" enterkeyhint="enter" placeholder="Tulis pesan, @tag / @semua, atau ketik / untuk Smart Card..."></textarea>
                         <button type="button" class="icw-send-btn" id="icw-btn-send" title="Kirim Pesan">
                             <i class="fas fa-paper-plane"></i> <span class="icw-btn-lbl-sm">Kirim</span>
                         </button>
@@ -2732,7 +2732,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                 </div>
                 <div class="icw-modal-body" id="icw-thread-body"></div>
                 <div class="icw-modal-foot" style="gap:6px;align-items:flex-end;">
-                    <textarea id="icw-thread-input" rows="1" placeholder="Tulis balasan di thread ini..." style="flex:1;padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:12.5px;resize:none;max-height:90px;outline:none;"></textarea>
+                    <textarea id="icw-thread-input" rows="1" enterkeyhint="enter" placeholder="Tulis balasan di thread ini..." style="flex:1;padding:7px 10px;border:1px solid #cbd5e1;border-radius:8px;font-size:12.5px;resize:none;max-height:90px;outline:none;"></textarea>
                     <button type="button" class="icw-btn-pri" id="icw-thread-send"><i class="fas fa-paper-plane"></i> Kirim</button>
                 </div>
             </div>
@@ -5002,7 +5002,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
 
     function closePanel() {
         state.isOpen = false;
-        document.body.classList.remove('icw-chat-open');
+        document.body.classList.remove('icw-chat-open', 'icw-chat-fullscreen');
         $('#icw-root').removeClass('icw-panel-open icw-fullscreen');
         $('#icw-panel').removeClass('open icw-max');
         $('#icw-btn-max').html('<i class="fas fa-expand-alt"></i>').attr('title', 'Full Layar');
@@ -5179,6 +5179,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         var isFull = !$('#icw-panel').hasClass('icw-max');
         $('#icw-panel').toggleClass('icw-max', isFull);
         $('#icw-root').toggleClass('icw-fullscreen', isFull);
+        document.body.classList.toggle('icw-chat-fullscreen', isFull);
         $(this)
             .html(isFull ? '<i class="fas fa-compress-alt"></i>' : '<i class="fas fa-expand-alt"></i>')
             .attr('title', isFull ? 'Keluar Full Layar (Esc)' : 'Full Layar');
@@ -5422,6 +5423,12 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         }
     });
 
+    function isMobileTouchDevice() {
+        return (window.matchMedia && window.matchMedia('(pointer: coarse)').matches)
+            || /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent || '')
+            || window.innerWidth <= 768;
+    }
+
     // Composer, @Mention & Slash Command (/po, /stok, /task, /izin)
     $('#icw-btn-send').on('click', function() { sendMessage(); });
     $('#icw-card-cancel').on('click', clearPendingCard);
@@ -5484,7 +5491,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                 return;
             }
         }
-        if (e.key === 'Enter' && !e.shiftKey) {
+        if (e.key === 'Enter' && !e.shiftKey && !isMobileTouchDevice()) {
             e.preventDefault();
             sendMessage();
         }
@@ -5861,8 +5868,11 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         openThreadModal($(this).data('msg-id'));
     });
     $('#icw-thread-send').on('click', sendThreadReply);
-    $('#icw-thread-input').on('keydown', function(e) {
-        if (e.key === 'Enter' && !e.shiftKey) {
+    $('#icw-thread-input').on('input', function() {
+        this.style.height = 'auto';
+        this.style.height = Math.min(this.scrollHeight, 90) + 'px';
+    }).on('keydown', function(e) {
+        if (e.key === 'Enter' && !e.shiftKey && !isMobileTouchDevice()) {
             e.preventDefault();
             sendThreadReply();
         }

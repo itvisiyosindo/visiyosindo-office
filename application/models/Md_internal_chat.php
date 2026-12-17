@@ -2931,6 +2931,7 @@ class Md_internal_chat extends CI_Model
                     'pesan'        => $pesan,
                     'delay'        => 15,
                     'min_start_ts' => $queueStartTs,
+                    'skip_inbox'   => true,
                 ]);
             } catch (Throwable $e) {
                 // Jangan sampai kegagalan WA menggagalkan pengiriman chat internal

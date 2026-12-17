@@ -188,9 +188,17 @@
         pointer-events: none;
     }
     body.icw-chat-open #vymToastContainer {
-        top: 62px !important;
+        left: 20px !important;
+        right: auto !important;
+        bottom: 20px !important;
+        top: auto !important;
+        flex-direction: column-reverse !important;
+    }
+    body.icw-chat-open.icw-chat-fullscreen #vymToastContainer {
+        top: 54px !important;
+        right: 14px !important;
+        left: auto !important;
         bottom: auto !important;
-        right: 16px !important;
         flex-direction: column !important;
     }
     .vym-toast-card {
@@ -762,12 +770,14 @@
                 setTimeout(pollNotifications, 400);
             });
 
-            // Batasi maksimal 4 kartu (atau 2 saat Internal Chat terbuka agar tidak menutupi chat)
-            var maxCards = document.body.classList.contains('icw-chat-open') ? 2 : 4;
+            // Batasi jumlah kartu toast agar tidak menumpuk menutupi layar
+            var isFullChat = document.body.classList.contains('icw-chat-fullscreen');
+            var maxCards = isFullChat ? 1 : (document.body.classList.contains('icw-chat-open') ? 2 : 3);
             var allCards = toastBox.querySelectorAll('.vym-toast-card');
-            if (allCards.length > maxCards) {
+            while (allCards.length > maxCards) {
                 var oldest = allCards[0];
                 if (oldest && oldest.parentNode) oldest.parentNode.removeChild(oldest);
+                allCards = toastBox.querySelectorAll('.vym-toast-card');
             }
 
             // Force reflow sinkron agar animasi slide-in selalu jalan di semua browser
@@ -799,12 +809,13 @@
         function presentVisibleToasts(newItems, allItems, isSuperAdmin) {
             if (!newItems || newItems.length === 0) return;
             var chatOpen = document.body.classList.contains('icw-chat-open');
-            var filtered = chatOpen
-                ? newItems.filter(function(it) {
-                    return String(it.keterangan || '').indexOf('Notifikasi Mention Internal Chat') === -1;
-                })
-                : newItems;
-            var toDisplay = filtered.slice(0, chatOpen ? 2 : 3).reverse();
+            var isFullChat = document.body.classList.contains('icw-chat-fullscreen');
+            // Notifikasi mention Internal Chat sudah ditangani langsung oleh widget chat & WA, jangan spam toast Office
+            var filtered = newItems.filter(function(it) {
+                return String(it.keterangan || '').indexOf('Notifikasi Mention Internal Chat') === -1;
+            });
+            var limit = isFullChat ? 1 : (chatOpen ? 2 : 3);
+            var toDisplay = filtered.slice(0, limit).reverse();
             if (toDisplay.length > 0) {
                 playNotifChime();
                 toDisplay.forEach(function(it, idx) {
