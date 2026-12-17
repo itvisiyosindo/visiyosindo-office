@@ -369,13 +369,6 @@ $bulanNames = [
 			actTanggal:   root.getAttribute('data-tanggal') || ''
 		};
 
-		var gradients = [
-			'linear-gradient(135deg,#2563eb,#0ea5e9)',
-			'linear-gradient(135deg,#7c3aed,#ec4899)',
-			'linear-gradient(135deg,#059669,#10b981)',
-			'linear-gradient(135deg,#ea580c,#f59e0b)',
-			'linear-gradient(135deg,#4f46e5,#06b6d4)'
-		];
 		var medals = { 1: '🥇', 2: '🥈', 3: '🥉' };
 
 		function esc(s) {
@@ -391,23 +384,13 @@ $bulanNames = [
 			if (n >= 1e6) return 'Rp ' + (n / 1e6).toFixed(1).replace('.', ',') + ' Jt';
 			return 'Rp ' + Math.round(n).toLocaleString('id-ID');
 		}
-		function initials(name) {
-			var parts = String(name || '').trim().split(/\s+/);
-			var out = '';
-			for (var i = 0; i < parts.length && out.length < 2; i++) {
-				if (parts[i]) out += parts[i].charAt(0).toUpperCase();
-			}
-			return out || '?';
-		}
 		function avatarHtml(row) {
-			var bg = gradients[Math.abs(parseInt(row.marketing_id, 10) || 0) % gradients.length];
-			var ini = esc(initials(row.nama));
 			if (row.foto_url) {
-				return '<div class="mpac-avatar" style="background:' + bg + ';">' +
-					'<img src="' + esc(row.foto_url) + '" alt="' + esc(row.nama) + '" onerror="this.remove();">' +
-					'<span>' + ini + '</span></div>';
+				return '<div class="mpac-avatar" style="background:#e2e8f0;color:#94a3b8;">' +
+					'<img src="' + esc(row.foto_url) + '" alt="' + esc(row.nama) + '" onerror="this.parentNode.innerHTML=\'<i class=\\\'fas fa-user\\\'></i>\';">' +
+				'</div>';
 			}
-			return '<div class="mpac-avatar" style="background:' + bg + ';">' + ini + '</div>';
+			return '<div class="mpac-avatar" style="background:#e2e8f0;color:#94a3b8;"><i class="fas fa-user"></i></div>';
 		}
 
 		function renderPodium(container, rows, mode) {
