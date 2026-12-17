@@ -123,12 +123,17 @@ $bulanLabels = [
 			<div class="col-md-3 col-sm-6 mb-2">
 				<span class="omset-filter-label">Periode</span>
 				<div class="btn-group btn-group-sm periode-btn-group w-100" role="group">
+					<button type="button" class="btn btn-outline-primary btn-periode" data-periode="harian">Harian</button>
 					<button type="button" class="btn btn-outline-primary btn-periode" data-periode="mingguan">Mingguan</button>
 					<button type="button" class="btn btn-outline-primary btn-periode active" data-periode="bulanan">Bulanan</button>
 					<button type="button" class="btn btn-outline-primary btn-periode" data-periode="tahunan">Tahunan</button>
 				</div>
 			</div>
-			<div class="col-md-1 col-sm-3 col-6 mb-2">
+			<div class="col-md-2 col-sm-4 col-6 mb-2 d-none" id="wrapTanggal">
+				<label class="omset-filter-label" for="fltTanggal">Tanggal</label>
+				<input type="date" class="form-control form-control-sm" id="fltTanggal" value="<?= date('Y-m-d') ?>">
+			</div>
+			<div class="col-md-1 col-sm-3 col-6 mb-2" id="wrapTahun">
 				<label class="omset-filter-label" for="fltTahun">Tahun</label>
 				<select class="form-control form-control-sm" id="fltTahun">
 					<?php for ($y = $tahun_sekarang + 1; $y >= 2023; $y--) : ?>
@@ -519,13 +524,24 @@ document.addEventListener('DOMContentLoaded', function () {
 	}
 
 	function syncPeriodeInputs() {
-		if (currentPeriode === 'mingguan') {
+		if (currentPeriode === 'harian') {
+			$('#wrapTanggal').removeClass('d-none');
+			$('#wrapTahun').addClass('d-none');
+			$('#wrapBulan').addClass('d-none');
+			$('#wrapMinggu').addClass('d-none');
+		} else if (currentPeriode === 'mingguan') {
+			$('#wrapTanggal').addClass('d-none');
+			$('#wrapTahun').removeClass('d-none');
 			$('#wrapBulan').removeClass('d-none');
 			$('#wrapMinggu').removeClass('d-none');
 		} else if (currentPeriode === 'bulanan') {
+			$('#wrapTanggal').addClass('d-none');
+			$('#wrapTahun').removeClass('d-none');
 			$('#wrapBulan').removeClass('d-none');
 			$('#wrapMinggu').addClass('d-none');
 		} else {
+			$('#wrapTanggal').addClass('d-none');
+			$('#wrapTahun').removeClass('d-none');
 			$('#wrapBulan').addClass('d-none');
 			$('#wrapMinggu').addClass('d-none');
 		}
@@ -544,6 +560,7 @@ document.addEventListener('DOMContentLoaded', function () {
 			tahun:          $('#fltTahun').val(),
 			bulan:          $('#fltBulan').val(),
 			minggu:         $('#fltMinggu').val(),
+			tanggal:        $('#fltTanggal').val(),
 			nilai_mode:     $('#fltNilaiMode').val(),
 			type_marketing: $('#fltType').val(),
 			kantor_unit:    $('#fltKantor').val(),
@@ -842,7 +859,7 @@ document.addEventListener('DOMContentLoaded', function () {
 		fetchOmsetData();
 	});
 
-	$('#fltTahun, #fltBulan, #fltMinggu, #fltSource, #fltNilaiMode, #fltType, #fltKantor, #fltMarketing, #fltVisilab').on('change', function () {
+	$('#fltTanggal, #fltTahun, #fltBulan, #fltMinggu, #fltSource, #fltNilaiMode, #fltType, #fltKantor, #fltMarketing, #fltVisilab').on('change', function () {
 		syncPeriodeInputs();
 		renderActiveFilterBar();
 		fetchOmsetData();

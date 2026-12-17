@@ -23,6 +23,10 @@ class Md_omset_marketing extends CI_Model
         'Lainnya',
     ];
 
+    public const ACTIVITY_POINT_PROSPECT        = 1;
+    public const ACTIVITY_POINT_PENAWARAN       = 2;
+    public const ACTIVITY_POINT_PRESENTASI_DEMO = 3;
+
     public function __construct()
     {
         parent::__construct();
@@ -196,9 +200,9 @@ class Md_omset_marketing extends CI_Model
     }
 
     /**
-     * Compute calendar date range and trend buckets for mingguan / bulanan / tahunan.
+     * Compute calendar date range and trend buckets for harian / mingguan / bulanan / tahunan.
      */
-    public function getDateRange($periode, $tahun, $bulan, $minggu)
+    public function getDateRange($periode, $tahun, $bulan, $minggu, $tanggal = null)
     {
         $tahun = max(2020, min(2100, (int) $tahun));
         $bulan = max(1, min(12, (int) $bulan));
@@ -212,6 +216,35 @@ class Md_omset_marketing extends CI_Model
             5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Ags',
             9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des',
         ];
+
+        if ($periode === 'harian') {
+            $tgl = (is_string($tanggal) && preg_match('/^\d{4}-\d{2}-\d{2}$/', trim($tanggal)))
+                ? trim($tanggal)
+                : date('Y-m-d');
+            $ts  = strtotime($tgl);
+            if ($ts === false) {
+                $tgl = date('Y-m-d');
+                $ts  = strtotime($tgl);
+            }
+            $d = (int) date('j', $ts);
+            $m = (int) date('n', $ts);
+            $y = (int) date('Y', $ts);
+            $daysInTglMonth = max(1, (int) date('t', $ts));
+            $prefix = ($tgl === date('Y-m-d')) ? 'Hari Ini — ' : '';
+
+            return [
+                'start'         => $tgl,
+                'end'           => $tgl,
+                'label'         => "{$prefix}{$d} {$bulanNames[$m]} {$y}",
+                'trend_mode'    => 'daily',
+                'buckets'       => [
+                    $tgl => ['label' => sprintf('%02d %s', $d, $bulanShort[$m]), 'value' => 0.0, 'count' => 0],
+                ],
+                'target_months' => [$m],
+                'target_factor' => round(1 / $daysInTglMonth, 4),
+                'active_week'   => 0,
+            ];
+        }
 
         $daysInMonth = (int) date('t', strtotime(sprintf('%04d-%02d-01', $tahun, $bulan)));
 
@@ -330,10 +363,11 @@ class Md_omset_marketing extends CI_Model
     public function getOmsetData(array $params)
     {
         $source        = ($params['source'] ?? 'po_masuk') === 'target_penjualan' ? 'target_penjualan' : 'po_masuk';
-        $periode       = in_array($params['periode'] ?? 'bulanan', ['mingguan', 'bulanan', 'tahunan'], true) ? $params['periode'] : 'bulanan';
+        $periode       = in_array($params['periode'] ?? 'bulanan', ['harian', 'mingguan', 'bulanan', 'tahunan'], true) ? $params['periode'] : 'bulanan';
         $tahun         = (int) ($params['tahun'] ?? date('Y'));
         $bulan         = (int) ($params['bulan'] ?? date('n'));
         $minggu        = (int) ($params['minggu'] ?? 0);
+        $tanggal       = isset($params['tanggal']) ? trim((string) $params['tanggal']) : null;
         $nilaiMode     = ($params['nilai_mode'] ?? 'dpp') === 'grand_total' ? 'grand_total' : 'dpp';
         $statusFilter  = ($params['status_filter'] ?? 'valid') === 'selesai' ? 'selesai' : 'valid';
         $typeFilter    = trim((string) ($params['type_marketing'] ?? ''));
@@ -342,9 +376,10 @@ class Md_omset_marketing extends CI_Model
         $produkSearch  = trim((string) ($params['produk'] ?? ''));
         $visilabFilter = (string) ($params['visilab_only'] ?? 'all');
 
-        $range      = $this->getDateRange($periode, $tahun, $bulan, $minggu);
+        $range      = $this->getDateRange($periode, $tahun, $bulan, $minggu, $tanggal);
+        $targetYear = ($periode === 'harian') ? (int) substr($range['start'], 0, 4) : $tahun;
         $mappingMap = $this->getMappingMap();
-        $targetMap  = $this->getTargetMap($tahun, $range['target_months'], $range['target_factor']);
+        $targetMap  = $this->getTargetMap($targetYear, $range['target_months'], $range['target_factor']);
 
         $rawRows = ($source === 'po_masuk')
             ? $this->fetchPoMasukRows($range['start'], $range['end'], $statusFilter)
@@ -489,6 +524,7 @@ class Md_omset_marketing extends CI_Model
                     'marketing_id'   => $groupUid,
                     'nama'           => $groupNama,
                     'jabatan'        => $row['jabatan'] ?: '-',
+                    'foto_url'       => $row['foto_url'] ?? '',
                     'type_marketing' => $typeMarketing,
                     'kantor_unit'    => $kantorUnit,
                     'omset'          => 0.0,
@@ -581,7 +617,7 @@ class Md_omset_marketing extends CI_Model
                 if (isset($byMarketing[$mKey])) {
                     continue;
                 }
-                $uInfo = $this->db->select('nama, jabatan, id_divisi')->get_where('pengguna', ['pengguna_id' => $tUid])->row();
+                $uInfo = $this->db->select('nama, jabatan, id_divisi, file_foto')->get_where('pengguna', ['pengguna_id' => $tUid])->row();
                 $res = $this->resolveTypeAndUnit($tUid, $uInfo ? $uInfo->jabatan : '', $uInfo ? (int) $uInfo->id_divisi : 0, $mappingMap);
                 if ($typeFilter !== '' && $res['type_marketing'] !== $typeFilter) {
                     continue;
@@ -600,6 +636,7 @@ class Md_omset_marketing extends CI_Model
                     'marketing_id'   => $norm['id'],
                     'nama'           => $norm['nama'],
                     'jabatan'        => $uInfo && $uInfo->jabatan ? $uInfo->jabatan : '-',
+                    'foto_url'       => self::buildFotoUrl($uInfo ? ($uInfo->file_foto ?? '') : ''),
                     'type_marketing' => $res['type_marketing'],
                     'kantor_unit'    => $res['kantor_unit'],
                     'omset'          => 0.0,
@@ -680,7 +717,20 @@ class Md_omset_marketing extends CI_Model
         $byProdukList    = array_values($byProduk);
 
         usort($byTypeList, function ($a, $b) { return $b['omset'] <=> $a['omset']; });
-        usort($byMarketingList, function ($a, $b) { return $b['omset'] <=> $a['omset']; });
+        usort($byMarketingList, function ($a, $b) {
+            if ($b['omset'] != $a['omset']) {
+                return $b['omset'] <=> $a['omset'];
+            }
+            if ($b['transaksi'] !== $a['transaksi']) {
+                return $b['transaksi'] <=> $a['transaksi'];
+            }
+            return strcasecmp((string) $a['nama'], (string) $b['nama']);
+        });
+        foreach ($byMarketingList as $idx => &$bmRank) {
+            $bmRank['rank']       = $idx + 1;
+            $bmRank['rank_label'] = 'RANK ' . ($idx + 1);
+        }
+        unset($bmRank);
         usort($byKantorList, function ($a, $b) { return $b['omset'] <=> $a['omset']; });
         usort($byProdukList, function ($a, $b) { return $b['omset'] <=> $a['omset']; });
         usort($transactions, function ($a, $b) { return strcmp($b['tanggal'], $a['tanggal']); });
@@ -748,7 +798,8 @@ class Md_omset_marketing extends CI_Model
             p.is_visilab,
             u.nama AS user_nama,
             u.jabatan AS user_jabatan,
-            u.id_divisi AS user_divisi
+            u.id_divisi AS user_divisi,
+            u.file_foto AS user_foto
         ", false);
         $this->db->from('po_masuk p');
         $this->db->join('pengguna u', 'u.pengguna_id = p.id_sales', 'left');
@@ -778,6 +829,7 @@ class Md_omset_marketing extends CI_Model
                 'marketing_id'        => (int) $r->id_sales,
                 'nama_marketing'      => trim((string) $namaMkt),
                 'jabatan'             => (string) ($r->user_jabatan ?? ''),
+                'foto_url'            => self::buildFotoUrl($r->user_foto ?? ''),
                 'id_divisi'           => (int) ($r->user_divisi ?? 0),
                 'is_visilab'          => (int) ($r->is_visilab ?? 0),
                 'nominal_dpp'         => $dpp,
@@ -801,7 +853,8 @@ class Md_omset_marketing extends CI_Model
             t.nilai_achievement,
             u.nama AS user_nama,
             u.jabatan AS user_jabatan,
-            u.id_divisi AS user_divisi
+            u.id_divisi AS user_divisi,
+            u.file_foto AS user_foto
         ", false);
         $this->db->from('marketing_target_penjualan t');
         $this->db->join('pengguna u', 'u.pengguna_id = t.marketing_id', 'left');
@@ -824,6 +877,7 @@ class Md_omset_marketing extends CI_Model
                 'marketing_id'        => (int) $r->marketing_id,
                 'nama_marketing'      => (string) ($r->user_nama ?? 'Marketing #' . $r->marketing_id),
                 'jabatan'             => (string) ($r->user_jabatan ?? ''),
+                'foto_url'            => self::buildFotoUrl($r->user_foto ?? ''),
                 'id_divisi'           => (int) ($r->user_divisi ?? 0),
                 'is_visilab'          => ((int) $r->marketing_id === 754) ? 1 : 0,
                 'nominal_dpp'         => $val,
@@ -883,5 +937,265 @@ class Md_omset_marketing extends CI_Model
             ];
         }
         return $grouped;
+    }
+
+    public static function buildFotoUrl($fileFoto)
+    {
+        $f = trim((string) $fileFoto);
+        if ($f === '') {
+            return '';
+        }
+        return function_exists('base_url') ? base_url('uploads/file_karyawan/foto/' . rawurlencode($f)) : ('uploads/file_karyawan/foto/' . rawurlencode($f));
+    }
+
+    /**
+     * Pure scoring function for Best Performance Activity Acquisition:
+     * New Calon Pelanggan = 1 poin, Penawaran = 2 poin, Presentasi/Demo = 3 poin.
+     */
+    public static function calculateActivityScore($prospectCount, $penawaranCount, $presentasiDemoCount)
+    {
+        $p  = max(0, (int) $prospectCount);
+        $q  = max(0, (int) $penawaranCount);
+        $pd = max(0, (int) $presentasiDemoCount);
+
+        $poinProspect   = $p * self::ACTIVITY_POINT_PROSPECT;
+        $poinPenawaran  = $q * self::ACTIVITY_POINT_PENAWARAN;
+        $poinPresentasi = $pd * self::ACTIVITY_POINT_PRESENTASI_DEMO;
+
+        return [
+            'prospect'             => $p,
+            'penawaran'            => $q,
+            'presentasi_demo'      => $pd,
+            'poin_prospect'        => $poinProspect,
+            'poin_penawaran'       => $poinPenawaran,
+            'poin_presentasi_demo' => $poinPresentasi,
+            'total_poin'           => $poinProspect + $poinPenawaran + $poinPresentasi,
+        ];
+    }
+
+    /**
+     * Pure ranking function for Activity Acquisition rows.
+     * Ties break in favor of higher Presentasi/Demo count (highest value activity).
+     */
+    public static function rankActivityRows(array $rows)
+    {
+        $totalAllPoin = 0;
+        foreach ($rows as &$r) {
+            $score = self::calculateActivityScore(
+                $r['prospect'] ?? 0,
+                $r['penawaran'] ?? 0,
+                $r['presentasi_demo'] ?? 0
+            );
+            $r = array_merge($r, $score);
+            $totalAllPoin += $score['total_poin'];
+        }
+        unset($r);
+
+        usort($rows, function ($a, $b) {
+            if ($b['total_poin'] !== $a['total_poin']) {
+                return $b['total_poin'] <=> $a['total_poin'];
+            }
+            if ($b['presentasi_demo'] !== $a['presentasi_demo']) {
+                return $b['presentasi_demo'] <=> $a['presentasi_demo'];
+            }
+            if ($b['penawaran'] !== $a['penawaran']) {
+                return $b['penawaran'] <=> $a['penawaran'];
+            }
+            if ($b['prospect'] !== $a['prospect']) {
+                return $b['prospect'] <=> $a['prospect'];
+            }
+            return strcasecmp((string) ($a['nama'] ?? ''), (string) ($b['nama'] ?? ''));
+        });
+
+        foreach ($rows as $idx => &$r) {
+            $r['rank']           = $idx + 1;
+            $r['rank_label']     = 'RANK ' . ($idx + 1);
+            $r['pct_kontribusi'] = $totalAllPoin > 0 ? round(($r['total_poin'] / $totalAllPoin) * 100, 1) : 0.0;
+        }
+        unset($r);
+
+        return $rows;
+    }
+
+    /**
+     * Best Performance Activity Acquisition (real-time):
+     * - New Calon Pelanggan (calonpelanggan): 1 poin
+     * - Penawaran / FPP (fpp): 2 poin
+     * - Presentasi & Demo (funnel progressfunnel IN (3,4) + mkt_daily_activities Demo/Presentasi): 3 poin
+     */
+    public function getActivityAcquisitionData(array $params)
+    {
+        $periode = in_array($params['periode'] ?? 'bulanan', ['harian', 'mingguan', 'bulanan', 'tahunan'], true) ? $params['periode'] : 'bulanan';
+        $tahun   = (int) ($params['tahun'] ?? date('Y'));
+        $bulan   = (int) ($params['bulan'] ?? date('n'));
+        $minggu  = (int) ($params['minggu'] ?? 0);
+        $tanggal = isset($params['tanggal']) ? trim((string) $params['tanggal']) : null;
+
+        $range   = $this->getDateRange($periode, $tahun, $bulan, $minggu, $tanggal);
+        $start   = $range['start'];
+        $end     = $range['end'];
+        $startDt = $start . ' 00:00:00';
+        $endDt   = $end . ' 23:59:59';
+
+        $agg = [];
+        $ensure = function ($uid) use (&$agg) {
+            $id = (int) $uid;
+            if ($id <= 0) {
+                return false;
+            }
+            if (!isset($agg[$id])) {
+                $agg[$id] = [
+                    'marketing_id'    => $id,
+                    'prospect'        => 0,
+                    'penawaran'       => 0,
+                    'presentasi_demo' => 0,
+                ];
+            }
+            return true;
+        };
+
+        // 1. New Calon Pelanggan (1 poin)
+        $prospectRows = $this->db->select('COALESCE(NULLIF(idmarketing, 0), pengguna_id) AS mkt_id, COUNT(*) AS cnt', false)
+            ->from('calonpelanggan')
+            ->where('deleted', 0)
+            ->where('data_created >=', $startDt)
+            ->where('data_created <=', $endDt)
+            ->group_by('COALESCE(NULLIF(idmarketing, 0), pengguna_id)', false)
+            ->get()
+            ->result();
+        foreach ($prospectRows as $r) {
+            if ($ensure($r->mkt_id)) {
+                $agg[(int) $r->mkt_id]['prospect'] += (int) $r->cnt;
+            }
+        }
+
+        // 2. Penawaran / FPP (2 poin)
+        $fppRows = $this->db->select('id_pengaju AS mkt_id, COUNT(*) AS cnt', false)
+            ->from('fpp')
+            ->where('status !=', 3)
+            ->where('created_at >=', $startDt)
+            ->where('created_at <=', $endDt)
+            ->group_by('id_pengaju')
+            ->get()
+            ->result();
+        foreach ($fppRows as $r) {
+            if ($ensure($r->mkt_id)) {
+                $agg[(int) $r->mkt_id]['penawaran'] += (int) $r->cnt;
+            }
+        }
+
+        // 3a. Presentasi (3) & Demo (4) from funnel (3 poin)
+        $funnelRows = $this->db->select('idmarketing AS mkt_id, COUNT(*) AS cnt', false)
+            ->from('funnel')
+            ->where('deleted', 0)
+            ->where_in('progressfunnel', ['3', '4'])
+            ->where('tanggal >=', $start)
+            ->where('tanggal <=', $end)
+            ->group_by('idmarketing')
+            ->get()
+            ->result();
+        foreach ($funnelRows as $r) {
+            if ($ensure($r->mkt_id)) {
+                $agg[(int) $r->mkt_id]['presentasi_demo'] += (int) $r->cnt;
+            }
+        }
+
+        // 3b. Presentasi & Demo from mkt_daily_activities if table exists (3 poin)
+        if ($this->db->table_exists('mkt_daily_activities')) {
+            $actRows = $this->db->select('activity_owner_id AS mkt_id, COUNT(*) AS cnt', false)
+                ->from('mkt_daily_activities')
+                ->where('deleted', 0)
+                ->where("LOWER(activity_type) IN ('demo', 'presentasi', 'presentation', 'product demo')", null, false)
+                ->where('actual_date >=', $start)
+                ->where('actual_date <=', $end)
+                ->group_by('activity_owner_id')
+                ->get()
+                ->result();
+            foreach ($actRows as $r) {
+                if ($ensure($r->mkt_id)) {
+                    $agg[(int) $r->mkt_id]['presentasi_demo'] += (int) $r->cnt;
+                }
+            }
+        }
+
+        // Resolve user details in a single batch query
+        $userMap = [];
+        if (!empty($agg)) {
+            $ids = array_keys($agg);
+            $uRows = $this->db->select('pengguna_id, nama, jabatan, id_divisi, file_foto')
+                ->from('pengguna')
+                ->where_in('pengguna_id', $ids)
+                ->get()
+                ->result();
+            foreach ($uRows as $u) {
+                $userMap[(int) $u->pengguna_id] = $u;
+            }
+        }
+
+        $mappingMap = $this->getMappingMap();
+        $list = [];
+        foreach ($agg as $uid => $row) {
+            $u = $userMap[$uid] ?? null;
+            $resolved = $this->resolveTypeAndUnit($uid, $u ? (string) $u->jabatan : '', $u ? (int) $u->id_divisi : 0, $mappingMap);
+            $list[] = [
+                'marketing_id'    => $uid,
+                'nama'            => ($u && trim((string) $u->nama) !== '') ? trim((string) $u->nama) : ('Marketing #' . $uid),
+                'jabatan'         => ($u && trim((string) $u->jabatan) !== '') ? trim((string) $u->jabatan) : '-',
+                'foto_url'        => self::buildFotoUrl($u ? ($u->file_foto ?? '') : ''),
+                'type_marketing'  => $resolved['type_marketing'],
+                'kantor_unit'     => $resolved['kantor_unit'],
+                'prospect'        => $row['prospect'],
+                'penawaran'       => $row['penawaran'],
+                'presentasi_demo' => $row['presentasi_demo'],
+            ];
+        }
+
+        $ranked = self::rankActivityRows($list);
+
+        $totProspect   = 0;
+        $totPenawaran  = 0;
+        $totPresentasi = 0;
+        $totPoinPros   = 0;
+        $totPoinPen    = 0;
+        $totPoinPres   = 0;
+        $totPoinAll    = 0;
+        foreach ($ranked as $r) {
+            $totProspect   += $r['prospect'];
+            $totPenawaran  += $r['penawaran'];
+            $totPresentasi += $r['presentasi_demo'];
+            $totPoinPros   += $r['poin_prospect'];
+            $totPoinPen    += $r['poin_penawaran'];
+            $totPoinPres   += $r['poin_presentasi_demo'];
+            $totPoinAll    += $r['total_poin'];
+        }
+
+        return [
+            'meta' => [
+                'periode'       => $periode,
+                'periode_label' => $range['label'],
+                'date_start'    => $start,
+                'date_end'      => $end,
+                'server_time'   => date('d M Y H:i:s') . ' WIB',
+            ],
+            'points_schema' => [
+                'prospect'        => self::ACTIVITY_POINT_PROSPECT,
+                'penawaran'       => self::ACTIVITY_POINT_PENAWARAN,
+                'presentasi_demo' => self::ACTIVITY_POINT_PRESENTASI_DEMO,
+            ],
+            'summary' => [
+                'total_prospect'             => $totProspect,
+                'total_penawaran'            => $totPenawaran,
+                'total_presentasi_demo'      => $totPresentasi,
+                'total_poin_prospect'        => $totPoinPros,
+                'total_poin_penawaran'       => $totPoinPen,
+                'total_poin_presentasi_demo' => $totPoinPres,
+                'total_poin'                 => $totPoinAll,
+                'pct_prospect'               => $totPoinAll > 0 ? round(($totPoinPros / $totPoinAll) * 100, 1) : 0.0,
+                'pct_penawaran'              => $totPoinAll > 0 ? round(($totPoinPen / $totPoinAll) * 100, 1) : 0.0,
+                'pct_presentasi_demo'        => $totPoinAll > 0 ? round(($totPoinPres / $totPoinAll) * 100, 1) : 0.0,
+                'top_performer'              => !empty($ranked) ? $ranked[0] : null,
+            ],
+            'leaderboard' => $ranked,
+        ];
     }
 }

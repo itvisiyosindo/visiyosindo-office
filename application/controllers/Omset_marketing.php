@@ -56,6 +56,7 @@ class Omset_marketing extends CI_Controller
             'tahun'          => $this->input->get('tahun', true),
             'bulan'          => $this->input->get('bulan', true),
             'minggu'         => $this->input->get('minggu', true),
+            'tanggal'        => $this->input->get('tanggal', true),
             'nilai_mode'     => $this->input->get('nilai_mode', true),
             'status_filter'  => $this->input->get('status_filter', true),
             'type_marketing' => $this->input->get('type_marketing', true),
@@ -65,7 +66,33 @@ class Omset_marketing extends CI_Controller
             'visilab_only'   => $this->input->get('visilab_only', true),
         ];
 
+        if (function_exists('session_write_close')) {
+            @session_write_close();
+        }
+
         $result = $this->md_omset->getOmsetData($params);
+        $this->output
+            ->set_content_type('application/json')
+            ->set_output(json_encode(['status' => 'success', 'data' => $result]));
+    }
+
+    public function activity_data()
+    {
+        grantAccessFor('all');
+
+        $params = [
+            'periode' => $this->input->get('periode', true),
+            'tahun'   => $this->input->get('tahun', true),
+            'bulan'   => $this->input->get('bulan', true),
+            'minggu'  => $this->input->get('minggu', true),
+            'tanggal' => $this->input->get('tanggal', true),
+        ];
+
+        if (function_exists('session_write_close')) {
+            @session_write_close();
+        }
+
+        $result = $this->md_omset->getActivityAcquisitionData($params);
         $this->output
             ->set_content_type('application/json')
             ->set_output(json_encode(['status' => 'success', 'data' => $result]));

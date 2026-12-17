@@ -4,308 +4,550 @@ defined('BASEPATH') or exit('No direct script access allowed');
 $wId    = isset($omset_widget_id) && $omset_widget_id !== '' ? $omset_widget_id : 'dashOmsetWidget';
 $wTahun = isset($omset_widget_tahun) ? (int) $omset_widget_tahun : (int) date('Y');
 $wBulan = isset($omset_widget_bulan) ? (int) $omset_widget_bulan : (int) date('n');
+$wTgl   = date('Y-m-d');
 $wFrom  = isset($omset_widget_from) ? (string) $omset_widget_from : 'home';
 $wUrl   = base_url('omset_marketing' . ($wFrom === 'home' ? '?from=home' : ''));
+$bulanNames = [
+	1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
+	5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
+	9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
+];
 ?>
 
 <style>
-	.dash-omset-widget {
-		position: relative;
-		overflow: hidden;
-		background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
-		border: 1px solid rgba(226, 232, 240, 0.95);
-		border-radius: 16px;
-		box-shadow: 0 6px 22px -4px rgba(15, 23, 42, 0.06);
-		padding: 16px 18px 14px 18px;
-		height: 100%;
-		display: flex;
-		flex-direction: column;
+	.mpac-wrap {
+		background: #ffffff;
+		border: 1px solid #e2e8f0;
+		border-radius: 18px;
+		box-shadow: 0 8px 28px -6px rgba(15, 23, 42, 0.08);
+		padding: 18px 20px 16px;
+		font-family: 'Plus Jakarta Sans', 'Poppins', -apple-system, BlinkMacSystemFont, sans-serif;
 	}
-	.dash-omset-widget::before {
-		content: "";
-		position: absolute;
-		top: 0; left: 0; right: 0; height: 3.5px;
-		background: linear-gradient(90deg, #10b981 0%, #0ea5e9 50%, #2563eb 100%);
-	}
-	.dash-omset-head {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		flex-wrap: wrap;
-		gap: 8px;
-		padding-bottom: 10px;
-		margin-bottom: 10px;
+	.mpac-topbar {
+		display: flex; align-items: center; justify-content: space-between;
+		flex-wrap: wrap; gap: 12px; padding-bottom: 14px; margin-bottom: 14px;
 		border-bottom: 1px solid #eef2f7;
 	}
-	.dash-omset-toolbar {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		flex-wrap: wrap;
-		gap: 8px;
-		margin-bottom: 10px;
-	}
-	.dash-omset-icon {
-		width: 34px; height: 34px; border-radius: 10px;
-		background: linear-gradient(135deg, #10b981 0%, #0ea5e9 100%);
+	.mpac-title-icon {
+		width: 40px; height: 40px; border-radius: 12px;
+		background: linear-gradient(135deg, #1d4ed8 0%, #0ea5e9 100%);
 		color: #fff; display: inline-flex; align-items: center; justify-content: center;
-		font-size: 14px; flex-shrink: 0;
-		box-shadow: 0 4px 12px -2px rgba(16, 185, 129, 0.4);
+		font-size: 18px; flex-shrink: 0;
+		box-shadow: 0 4px 12px rgba(29, 78, 216, 0.28);
 	}
-	.dash-omset-live {
+	.mpac-title { font-size: 16.5px; font-weight: 800; color: #0f172a; margin: 0; line-height: 1.2; }
+	.mpac-sub { font-size: 11.5px; color: #64748b; margin-top: 2px; }
+	.mpac-live {
 		display: inline-flex; align-items: center; gap: 5px;
-		font-size: 10px; font-weight: 800; letter-spacing: 0.4px;
+		font-size: 10.5px; font-weight: 800; letter-spacing: 0.3px;
 		color: #059669; background: #ecfdf5; border: 1px solid #a7f3d0;
-		padding: 2px 8px; border-radius: 999px;
+		padding: 3px 9px; border-radius: 999px;
 	}
-	.dash-omset-live-dot {
-		width: 6px; height: 6px; border-radius: 50%; background: #10b981;
-		box-shadow: 0 0 6px #10b981; animation: dashOmsetPulse 1.8s infinite;
+	.mpac-live-dark {
+		display: inline-flex; align-items: center; gap: 5px;
+		font-size: 10.5px; font-weight: 700;
+		color: #ecfdf5; background: rgba(16, 185, 129, 0.28); border: 1px solid rgba(167, 243, 208, 0.55);
+		padding: 2px 9px; border-radius: 999px;
 	}
-	@keyframes dashOmsetPulse {
+	.mpac-live-dot {
+		width: 7px; height: 7px; border-radius: 50%; background: #10b981;
+		box-shadow: 0 0 6px #10b981; animation: mpacPulse 1.7s infinite;
+	}
+	@keyframes mpacPulse {
 		0%, 100% { transform: scale(1); opacity: 1; }
-		50% { transform: scale(1.45); opacity: 0.55; }
+		50% { transform: scale(1.4); opacity: 0.5; }
 	}
-	.dash-omset-periode {
-		display: inline-flex;
-		align-items: center;
-		background: #f1f5f9;
-		border: 1px solid #e2e8f0;
-		border-radius: 8px;
-		padding: 2px;
-		gap: 2px;
+	.mpac-kpi-strip {
+		display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+		gap: 10px; margin-bottom: 16px;
 	}
-	.dash-omset-periode .omset-w-pbtn {
-		border: none;
-		background: transparent;
-		color: #475569;
-		font-size: 11px;
-		font-weight: 700;
-		padding: 4px 10px;
-		border-radius: 6px;
-		line-height: 1.2;
-		cursor: pointer;
-		transition: all 0.15s ease;
+	@media (max-width: 1199px) { .mpac-kpi-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+	@media (max-width: 575px)  { .mpac-kpi-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+	.mpac-kpi {
+		display: flex; align-items: center; gap: 10px;
+		padding: 11px 12px; border-radius: 12px; border: 1px solid #e2e8f0; background: #f8fafc;
 	}
-	.dash-omset-periode .omset-w-pbtn:hover {
-		color: #0f172a;
-		background: rgba(255, 255, 255, 0.7);
+	.mpac-kpi-ic {
+		width: 36px; height: 36px; border-radius: 10px;
+		display: inline-flex; align-items: center; justify-content: center;
+		font-size: 15px; flex-shrink: 0;
 	}
-	.dash-omset-periode .omset-w-pbtn.active {
-		background: #1d4ed8;
-		color: #fff;
-		box-shadow: 0 1px 3px rgba(29, 78, 216, 0.3);
+	.mpac-kpi-lbl { font-size: 11px; color: #64748b; font-weight: 600; line-height: 1.2; }
+	.mpac-kpi-val { font-size: 15px; font-weight: 800; color: #0f172a; line-height: 1.25; margin-top: 2px; }
+	.mpac-panel {
+		background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px;
+		overflow: hidden; height: 100%; display: flex; flex-direction: column;
+		box-shadow: 0 3px 12px rgba(15, 23, 42, 0.04);
 	}
-	.dash-omset-kpi {
-		padding: 8px 10px; border-radius: 10px; height: 100%;
+	.mpac-panel-head {
+		padding: 11px 15px; color: #fff;
+		display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
 	}
-	.dash-omset-kpi-lbl { font-size: 10.5px; font-weight: 700; }
-	.dash-omset-kpi-val { font-size: 14px; font-weight: 800; line-height: 1.25; margin: 2px 0; }
-	.dash-omset-kpi-sub { font-size: 10px; line-height: 1.2; }
-	.dash-omset-subtabs {
+	.mpac-head-sales { background: linear-gradient(135deg, #1d4ed8 0%, #2563eb 60%, #0ea5e9 100%); }
+	.mpac-head-act   { background: linear-gradient(135deg, #4f46e5 0%, #6d28d9 60%, #7c3aed 100%); }
+	.mpac-panel-title { font-size: 13.5px; font-weight: 800; letter-spacing: 0.2px; display: flex; align-items: center; gap: 7px; }
+	.mpac-panel-body { padding: 13px 15px 14px; flex: 1; display: flex; flex-direction: column; }
+	.mpac-ptabs {
+		display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px;
+		background: #f1f5f9; border: 1px solid #e2e8f0; border-radius: 9px; padding: 3px;
+		margin-bottom: 12px;
+	}
+	.mpac-ptab {
+		border: none; background: transparent; color: #475569;
+		font-size: 11.5px; font-weight: 700; padding: 5px 6px; border-radius: 7px;
+		cursor: pointer; transition: all 0.15s ease; text-align: center;
+	}
+	.mpac-ptab:hover { background: rgba(255, 255, 255, 0.75); color: #0f172a; }
+	.mpac-ptab.active-sales { background: #1d4ed8; color: #fff; box-shadow: 0 2px 6px rgba(29, 78, 216, 0.3); }
+	.mpac-ptab.active-act   { background: #5b21b6; color: #fff; box-shadow: 0 2px 6px rgba(91, 33, 182, 0.3); }
+	.mpac-subhead {
 		display: flex; align-items: center; justify-content: space-between;
-		gap: 6px; margin: 10px 0 8px; flex-wrap: wrap;
+		gap: 8px; flex-wrap: wrap; margin-bottom: 10px;
 	}
-	.dash-omset-subtabs .btn-tab {
-		font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
-		border: 1px solid #e2e8f0; background: #fff; color: #475569; cursor: pointer;
+	.mpac-podium {
+		display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 10px; align-items: end; margin-bottom: 14px;
 	}
-	.dash-omset-subtabs .btn-tab.active {
-		background: #0f172a; border-color: #0f172a; color: #fff;
+	@media (max-width: 575px) { .mpac-podium { grid-template-columns: 1fr; } }
+	.mpac-pod-card {
+		border-radius: 12px; padding: 11px 8px 10px; text-align: center;
+		border: 1px solid #e2e8f0; background: #f8fafc; position: relative;
 	}
-	.dash-omset-list { flex: 1; min-height: 120px; }
-	.dash-omset-row {
-		padding: 6px 8px; border-radius: 8px; margin-bottom: 6px;
-		background: #fff; border: 1px solid #eef2f7;
+	.mpac-pod-1 {
+		background: linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%);
+		border-color: #fcd34d; padding-top: 15px; padding-bottom: 13px;
+		box-shadow: 0 6px 16px -4px rgba(245, 158, 11, 0.25);
 	}
-	.dash-omset-bar-bg {
-		height: 5px; border-radius: 999px; background: #e2e8f0; overflow: hidden; margin-top: 4px;
+	.mpac-pod-2 { background: linear-gradient(180deg, #f8fafc 0%, #eef2ff 100%); border-color: #cbd5e1; }
+	.mpac-pod-3 { background: linear-gradient(180deg, #fff7ed 0%, #ffedd5 100%); border-color: #fdba74; }
+	.mpac-pod-rank {
+		display: inline-flex; align-items: center; justify-content: center; gap: 3px;
+		font-size: 10px; font-weight: 800; padding: 2px 8px; border-radius: 999px; margin-bottom: 6px;
 	}
-	.dash-omset-bar-fill { height: 100%; border-radius: 999px; transition: width 0.35s ease; }
-	.dash-omset-cta {
-		font-size: 11.5px; font-weight: 700; color: #2563eb; text-decoration: none;
-		padding: 3px 9px; border-radius: 8px; background: #eff6ff; border: 1px solid #bfdbfe;
-		white-space: nowrap;
+	.mpac-pod-1 .mpac-pod-rank { background: #f59e0b; color: #fff; }
+	.mpac-pod-2 .mpac-pod-rank { background: #64748b; color: #fff; }
+	.mpac-pod-3 .mpac-pod-rank { background: #ea580c; color: #fff; }
+	.mpac-avatar {
+		width: 48px; height: 48px; border-radius: 50%; margin: 0 auto 6px;
+		display: flex; align-items: center; justify-content: center;
+		font-weight: 800; font-size: 15px; color: #fff; overflow: hidden;
+		border: 2.5px solid #fff; box-shadow: 0 3px 10px rgba(15, 23, 42, 0.14);
 	}
-	.dash-omset-cta:hover { background: #2563eb; color: #fff; text-decoration: none; }
+	.mpac-pod-1 .mpac-avatar { width: 56px; height: 56px; font-size: 17px; border-color: #f59e0b; }
+	.mpac-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+	.mpac-pod-name {
+		font-size: 12px; font-weight: 700; color: #0f172a;
+		white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+	}
+	.mpac-pod-val { font-size: 13.5px; font-weight: 800; color: #1e3a8a; margin-top: 2px; }
+	.mpac-pod-1 .mpac-pod-val { font-size: 14.5px; color: #92400e; }
+	.mpac-pod-meta {
+		display: inline-block; margin-top: 4px; font-size: 10px; font-weight: 700;
+		padding: 2px 7px; border-radius: 999px; background: rgba(255, 255, 255, 0.85); color: #334155;
+		border: 1px solid rgba(148, 163, 184, 0.3);
+	}
+	.mpac-schema-bar {
+		display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 11px;
+	}
+	.mpac-schema-pill {
+		font-size: 10.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+		display: inline-flex; align-items: center; gap: 4px;
+	}
+	.mpac-table-wrap { overflow-x: auto; flex: 1; }
+	.mpac-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+	.mpac-table th {
+		background: #f8fafc; color: #475569; font-size: 10.5px; font-weight: 700;
+		text-transform: uppercase; letter-spacing: 0.3px; padding: 7px 8px;
+		border-bottom: 1px solid #e2e8f0; white-space: nowrap;
+	}
+	.mpac-table td {
+		padding: 7px 8px; border-bottom: 1px solid #f1f5f9; color: #1e293b; vertical-align: middle;
+	}
+	.mpac-table tbody tr:hover { background: #f8fafc; }
+	.mpac-rank-pill {
+		display: inline-flex; align-items: center; gap: 3px;
+		font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 999px;
+		background: #f1f5f9; color: #334155; white-space: nowrap;
+	}
+	.mpac-rank-pill.r1 { background: #fef3c7; color: #b45309; }
+	.mpac-rank-pill.r2 { background: #e2e8f0; color: #334155; }
+	.mpac-rank-pill.r3 { background: #ffedd5; color: #c2410c; }
+	.mpac-bar { height: 5px; border-radius: 999px; background: #e2e8f0; overflow: hidden; margin-top: 3px; min-width: 54px; }
+	.mpac-bar-fill { height: 100%; border-radius: 999px; transition: width 0.3s ease; }
+	.mpac-comp-bar {
+		display: flex; height: 9px; border-radius: 999px; overflow: hidden;
+		background: #e2e8f0; margin: 10px 0 6px;
+	}
+	.mpac-comp-legend {
+		display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px;
+		font-size: 11px; color: #475569;
+	}
+	.mpac-dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 4px; }
+	.mpac-footer {
+		display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap;
+		gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px dashed #e2e8f0;
+		font-size: 11px; color: #64748b;
+	}
 </style>
 
-<div class="dash-omset-widget" id="<?= htmlspecialchars($wId) ?>" data-tahun="<?= $wTahun ?>" data-bulan="<?= $wBulan ?>">
-	<div class="dash-omset-head">
-		<div class="d-flex align-items-center" style="gap: 8px; min-width: 0;">
-			<span class="dash-omset-icon"><i class="fas fa-chart-line"></i></span>
-			<div style="min-width: 0;">
-				<div class="d-flex align-items-center flex-wrap" style="gap: 6px;">
-					<span class="font-weight-bold" style="color: #0f172a; font-size: 14.5px;">Omset Marketing</span>
-					<span class="dash-omset-live"><span class="dash-omset-live-dot"></span> LIVE</span>
+<div class="mpac-wrap" id="<?= htmlspecialchars($wId) ?>"
+     data-tahun="<?= $wTahun ?>" data-bulan="<?= $wBulan ?>" data-tanggal="<?= htmlspecialchars($wTgl) ?>">
+
+	<!-- Top Header -->
+	<div class="mpac-topbar">
+		<div class="d-flex align-items-center" style="gap: 11px;">
+			<span class="mpac-title-icon"><i class="fas fa-chart-bar"></i></span>
+			<div>
+				<div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
+					<h4 class="mpac-title">Marketing Performance &amp; Achievement Center</h4>
+					<span class="mpac-live"><span class="mpac-live-dot"></span> REAL-TIME</span>
 				</div>
-				<div class="text-muted omset-w-periode-lbl text-truncate" style="font-size: 11px;">Memuat periode...</div>
+				<div class="mpac-sub">Monitoring Top Sales Achievement (PO Masuk) &amp; Best Performance Activity Acquisition Tim Marketing</div>
 			</div>
 		</div>
-		<a href="<?= $wUrl ?>" class="dash-omset-cta flex-shrink-0">
-			Detail <i class="fas fa-arrow-right" style="font-size: 10px;"></i>
-		</a>
-	</div>
-
-	<div class="dash-omset-toolbar">
-		<div class="dash-omset-periode" role="group" aria-label="Periode Omset">
-			<button type="button" class="omset-w-pbtn" data-periode="mingguan">Minggu</button>
-			<button type="button" class="omset-w-pbtn active" data-periode="bulanan">Bulan</button>
-			<button type="button" class="omset-w-pbtn" data-periode="tahunan">Tahun</button>
-		</div>
-		<div class="d-flex align-items-center" style="gap: 5px;">
-			<select class="form-control form-control-sm omset-w-source" style="height: 26px; padding: 0 8px; font-size: 11px; width: auto; border-radius: 7px;">
-				<option value="po_masuk">PO Masuk</option>
-				<option value="target_penjualan">Realisasi Target</option>
+		<div class="d-flex align-items-center flex-wrap" style="gap: 7px;">
+			<select class="form-control form-control-sm mpac-flt-bulan" style="width: auto; height: 30px; font-size: 12px; border-radius: 8px;" title="Pilih Bulan">
+				<?php foreach ($bulanNames as $mNum => $mName): ?>
+					<option value="<?= $mNum ?>" <?= $mNum === $wBulan ? 'selected' : '' ?>><?= $mName ?></option>
+				<?php endforeach; ?>
 			</select>
-			<button type="button" class="btn btn-xs btn-light border omset-w-refresh" title="Refresh realtime" style="height: 26px; padding: 0 8px; font-size: 11px; border-radius: 7px;">
-				<i class="fas fa-sync-alt"></i>
+			<select class="form-control form-control-sm mpac-flt-tahun" style="width: auto; height: 30px; font-size: 12px; border-radius: 8px;" title="Pilih Tahun">
+				<?php for ($y = $wTahun + 1; $y >= 2023; $y--): ?>
+					<option value="<?= $y ?>" <?= $y === $wTahun ? 'selected' : '' ?>><?= $y ?></option>
+				<?php endfor; ?>
+			</select>
+			<button type="button" class="btn btn-sm btn-light border mpac-btn-refresh" style="height: 30px; font-size: 12px; border-radius: 8px;" title="Refresh Data">
+				<i class="fas fa-sync-alt mr-1"></i>Refresh
 			</button>
+			<a href="<?= $wUrl ?>" class="btn btn-sm btn-primary font-weight-bold" style="height: 30px; font-size: 12px; border-radius: 8px; line-height: 1.4;">
+				Detail Omset <i class="fas fa-arrow-right ml-1" style="font-size: 10px;"></i>
+			</a>
 		</div>
 	</div>
 
-	<!-- 3 Mini KPI -->
-	<div class="row" style="margin-left: -4px; margin-right: -4px;">
-		<div class="col-4 px-1">
-			<div class="dash-omset-kpi" style="background: #f0fdf4; border: 1px solid #bbf7d0;">
-				<div class="dash-omset-kpi-lbl" style="color: #166534;">Total Omset</div>
-				<div class="dash-omset-kpi-val omset-w-total" style="color: #14532d;">Rp 0</div>
-				<div class="dash-omset-kpi-sub omset-w-grand" style="color: #4d7c0f;">Inc. PPN: Rp 0</div>
+	<!-- 5 Summary KPI Cards -->
+	<div class="mpac-kpi-strip">
+		<div class="mpac-kpi" style="background: #f0fdf4; border-color: #bbf7d0;">
+			<span class="mpac-kpi-ic" style="background: #dcfce7; color: #15803d;"><i class="fas fa-shopping-cart"></i></span>
+			<div style="min-width: 0;">
+				<div class="mpac-kpi-lbl">Total Nilai PO</div>
+				<div class="mpac-kpi-val mpac-kpi-po-val" style="color: #14532d;">Rp 0</div>
 			</div>
 		</div>
-		<div class="col-4 px-1">
-			<div class="dash-omset-kpi" style="background: #eff6ff; border: 1px solid #bfdbfe;">
-				<div class="dash-omset-kpi-lbl" style="color: #1e40af;">Target</div>
-				<div class="dash-omset-kpi-val omset-w-pct" style="color: #1e3a8a;">-</div>
-				<div class="dash-omset-kpi-sub omset-w-target" style="color: #2563eb;">Target: Rp 0</div>
+		<div class="mpac-kpi" style="background: #eff6ff; border-color: #bfdbfe;">
+			<span class="mpac-kpi-ic" style="background: #dbeafe; color: #1d4ed8;"><i class="fas fa-file-invoice"></i></span>
+			<div style="min-width: 0;">
+				<div class="mpac-kpi-lbl">Total PO</div>
+				<div class="mpac-kpi-val mpac-kpi-po-cnt" style="color: #1e3a8a;">0 Transaksi</div>
 			</div>
 		</div>
-		<div class="col-4 px-1">
-			<div class="dash-omset-kpi" style="background: #f8fafc; border: 1px solid #e2e8f0;">
-				<div class="dash-omset-kpi-lbl" style="color: #475569;">Transaksi</div>
-				<div class="dash-omset-kpi-val omset-w-trx" style="color: #0f172a;">0 PO</div>
-				<div class="dash-omset-kpi-sub omset-w-avg" style="color: #64748b;">Avg: Rp 0</div>
+		<div class="mpac-kpi" style="background: #fefce8; border-color: #fde68a;">
+			<span class="mpac-kpi-ic" style="background: #fef3c7; color: #b45309;"><i class="fas fa-user-plus"></i></span>
+			<div style="min-width: 0;">
+				<div class="mpac-kpi-lbl">New Prospect</div>
+				<div class="mpac-kpi-val mpac-kpi-prospect" style="color: #92400e;">0 Customer</div>
+			</div>
+		</div>
+		<div class="mpac-kpi" style="background: #f5f3ff; border-color: #ddd6fe;">
+			<span class="mpac-kpi-ic" style="background: #ede9fe; color: #6d28d9;"><i class="fas fa-file-alt"></i></span>
+			<div style="min-width: 0;">
+				<div class="mpac-kpi-lbl">Total Penawaran</div>
+				<div class="mpac-kpi-val mpac-kpi-penawaran" style="color: #4c1d95;">0 Penawaran</div>
+			</div>
+		</div>
+		<div class="mpac-kpi" style="background: #fdf2f8; border-color: #fbcfe8;">
+			<span class="mpac-kpi-ic" style="background: #fce7f3; color: #be185d;"><i class="fas fa-chalkboard-teacher"></i></span>
+			<div style="min-width: 0;">
+				<div class="mpac-kpi-lbl">Presentasi / Demo</div>
+				<div class="mpac-kpi-val mpac-kpi-demo" style="color: #831843;">0 Kegiatan</div>
 			</div>
 		</div>
 	</div>
 
-	<!-- Mini Tabs -->
-	<div class="dash-omset-subtabs">
-		<div class="d-flex flex-wrap" style="gap: 4px;">
-			<button type="button" class="btn-tab omset-w-tab active" data-tab="type">Type Marketing</button>
-			<button type="button" class="btn-tab omset-w-tab" data-tab="marketing">Per Marketing</button>
-			<button type="button" class="btn-tab omset-w-tab" data-tab="produk">Produk</button>
+	<!-- Two Main Panels -->
+	<div class="row">
+		<!-- LEFT: TOP SALES ACHIEVEMENT -->
+		<div class="col-xl-6 col-12 mb-3 mb-xl-0">
+			<div class="mpac-panel">
+				<div class="mpac-panel-head mpac-head-sales">
+					<div class="mpac-panel-title">
+						<i class="fas fa-trophy text-warning"></i>
+						<span>TOP SALES ACHIEVEMENT</span>
+						<small style="font-weight: 500; opacity: 0.9;">(Berdasarkan Nilai PO)</small>
+					</div>
+					<span class="mpac-live-dark"><span class="mpac-live-dot"></span> Real-time</span>
+				</div>
+				<div class="mpac-panel-body">
+					<div class="mpac-ptabs" data-panel="sales">
+						<button type="button" class="mpac-ptab" data-periode="harian">Harian</button>
+						<button type="button" class="mpac-ptab" data-periode="mingguan">Mingguan</button>
+						<button type="button" class="mpac-ptab active-sales" data-periode="bulanan">Bulanan</button>
+						<button type="button" class="mpac-ptab" data-periode="tahunan">Tahunan</button>
+					</div>
+					<div class="mpac-subhead">
+						<span class="font-weight-bold text-dark" style="font-size: 12.5px;">
+							Peringkat Marketing &mdash; <span class="mpac-sales-periode-lbl text-primary">Memuat...</span>
+						</span>
+						<input type="date" class="form-control form-control-sm mpac-sales-date d-none" value="<?= htmlspecialchars($wTgl) ?>" style="width: auto; height: 26px; font-size: 11px;">
+					</div>
+					<div class="mpac-sales-podium"></div>
+					<div class="mpac-table-wrap mpac-sales-table">
+						<div class="text-center text-muted py-4" style="font-size: 12px;">
+							<i class="fas fa-spinner fa-spin mr-1"></i> Memuat data Top Sales Achievement...
+						</div>
+					</div>
+				</div>
+			</div>
+		</div>
+
+		<!-- RIGHT: BEST PERFORMANCE ACTIVITY ACQUISITION -->
+		<div class="col-xl-6 col-12">
+			<div class="mpac-panel">
+				<div class="mpac-panel-head mpac-head-act">
+					<div class="mpac-panel-title">
+						<i class="fas fa-bolt text-warning"></i>
+						<span>BEST PERFORMANCE ACTIVITY ACQUISITION</span>
+					</div>
+					<span class="mpac-live-dark"><span class="mpac-live-dot"></span> Real-time</span>
+				</div>
+				<div class="mpac-panel-body">
+					<div class="mpac-ptabs" data-panel="activity">
+						<button type="button" class="mpac-ptab" data-periode="harian">Harian</button>
+						<button type="button" class="mpac-ptab" data-periode="mingguan">Mingguan</button>
+						<button type="button" class="mpac-ptab active-act" data-periode="bulanan">Bulanan</button>
+						<button type="button" class="mpac-ptab" data-periode="tahunan">Tahunan</button>
+					</div>
+					<div class="mpac-subhead">
+						<span class="font-weight-bold text-dark" style="font-size: 12.5px;">
+							Peringkat Aktivitas Akuisisi &mdash; <span class="mpac-act-periode-lbl" style="color: #5b21b6;">Memuat...</span>
+						</span>
+						<input type="date" class="form-control form-control-sm mpac-act-date d-none" value="<?= htmlspecialchars($wTgl) ?>" style="width: auto; height: 26px; font-size: 11px;">
+					</div>
+					<div class="mpac-schema-bar">
+						<span class="mpac-schema-pill" style="background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0;">
+							<i class="fas fa-user-plus"></i> New Prospect = 1 Poin
+						</span>
+						<span class="mpac-schema-pill" style="background: #eff6ff; color: #1d4ed8; border: 1px solid #bfdbfe;">
+							<i class="fas fa-file-alt"></i> Penawaran = 2 Poin
+						</span>
+						<span class="mpac-schema-pill" style="background: #f5f3ff; color: #6d28d9; border: 1px solid #ddd6fe;">
+							<i class="fas fa-chalkboard-teacher"></i> Presentasi / Demo = 3 Poin
+						</span>
+					</div>
+					<div class="mpac-act-podium"></div>
+					<div class="mpac-table-wrap mpac-act-table">
+						<div class="text-center text-muted py-4" style="font-size: 12px;">
+							<i class="fas fa-spinner fa-spin mr-1"></i> Memuat data Activity Acquisition...
+						</div>
+					</div>
+					<div class="mpac-act-comp mt-2"></div>
+				</div>
+			</div>
 		</div>
 	</div>
 
-	<!-- Dynamic Breakdown List -->
-	<div class="dash-omset-list omset-w-body">
-		<div class="text-center text-muted py-4" style="font-size: 12px;">
-			<i class="fas fa-spinner fa-spin mr-1"></i> Memuat data omset realtime...
-		</div>
-	</div>
-
-	<div class="d-flex justify-content-between align-items-center pt-1 mt-1" style="border-top: 1px dashed #e2e8f0; font-size: 10.5px; color: #64748b;">
-		<span class="omset-w-sync">Menunggu sinkronisasi...</span>
-		<a href="<?= $wUrl ?>" class="text-primary font-weight-bold">Buka Filter Lengkap &amp; Grafik &rarr;</a>
+	<div class="mpac-footer">
+		<span class="mpac-sync-time">Menunggu sinkronisasi realtime...</span>
+		<span>Auto-refresh setiap 60 detik &bull; <a href="<?= $wUrl ?>" class="text-primary font-weight-bold">Buka Analitik &amp; Filter Lengkap &rarr;</a></span>
 	</div>
 </div>
 
 <script>
 (function () {
-	var initWidget = function () {
+	var initMpac = function () {
 		var root = document.getElementById('<?= htmlspecialchars($wId) ?>');
 		if (!root || root.getAttribute('data-init') === '1') return;
 		root.setAttribute('data-init', '1');
 
 		var baseUrl = "<?= base_url() ?>";
-		var tahun   = parseInt(root.getAttribute('data-tahun'), 10) || (new Date()).getFullYear();
-		var bulan   = parseInt(root.getAttribute('data-bulan'), 10) || ((new Date()).getMonth() + 1);
-		var periode = 'bulanan';
-		var activeTab = 'type';
-		var lastPayload = null;
-
-		var typeColors = {
-			'Personal Marketing': '#2563eb',
-			'Digital Marketing':  '#8b5cf6',
-			'Leader':             '#f59e0b',
-			'Kantor / CRO':       '#06b6d4',
-			'Visilab':            '#10b981',
-			'After Sales':        '#ec4899',
-			'Lainnya':            '#64748b'
+		var state = {
+			salesPeriode: 'bulanan',
+			actPeriode:   'bulanan',
+			tahun:        parseInt(root.getAttribute('data-tahun'), 10) || (new Date()).getFullYear(),
+			bulan:        parseInt(root.getAttribute('data-bulan'), 10) || ((new Date()).getMonth() + 1),
+			salesTanggal: root.getAttribute('data-tanggal') || '',
+			actTanggal:   root.getAttribute('data-tanggal') || ''
 		};
 
-		function fmtCompact(val) {
-			var n = Number(val) || 0;
-			if (n >= 1e9) return 'Rp ' + (n / 1e9).toFixed(2).replace('.', ',') + ' M';
-			if (n >= 1e6) return 'Rp ' + (n / 1e6).toFixed(1).replace('.', ',') + ' Jt';
-			if (n >= 1e3) return 'Rp ' + Math.round(n / 1e3).toLocaleString('id-ID') + ' Rb';
-			return 'Rp ' + Math.round(n).toLocaleString('id-ID');
-		}
+		var gradients = [
+			'linear-gradient(135deg,#2563eb,#0ea5e9)',
+			'linear-gradient(135deg,#7c3aed,#ec4899)',
+			'linear-gradient(135deg,#059669,#10b981)',
+			'linear-gradient(135deg,#ea580c,#f59e0b)',
+			'linear-gradient(135deg,#4f46e5,#06b6d4)'
+		];
+		var medals = { 1: '🥇', 2: '🥈', 3: '🥉' };
 
 		function esc(s) {
 			return String(s == null ? '' : s)
-				.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-				.replace(/"/g, '&quot;');
+				.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+		}
+		function fmtRp(val) {
+			return 'Rp ' + Math.round(Number(val) || 0).toLocaleString('id-ID');
+		}
+		function fmtCompactRp(val) {
+			var n = Number(val) || 0;
+			if (n >= 1e9) return 'Rp ' + (n / 1e9).toFixed(2).replace('.', ',') + ' M';
+			if (n >= 1e6) return 'Rp ' + (n / 1e6).toFixed(1).replace('.', ',') + ' Jt';
+			return 'Rp ' + Math.round(n).toLocaleString('id-ID');
+		}
+		function initials(name) {
+			var parts = String(name || '').trim().split(/\s+/);
+			var out = '';
+			for (var i = 0; i < parts.length && out.length < 2; i++) {
+				if (parts[i]) out += parts[i].charAt(0).toUpperCase();
+			}
+			return out || '?';
+		}
+		function avatarHtml(row) {
+			var bg = gradients[Math.abs(parseInt(row.marketing_id, 10) || 0) % gradients.length];
+			var ini = esc(initials(row.nama));
+			if (row.foto_url) {
+				return '<div class="mpac-avatar" style="background:' + bg + ';">' +
+					'<img src="' + esc(row.foto_url) + '" alt="' + esc(row.nama) + '" onerror="this.remove();">' +
+					'<span>' + ini + '</span></div>';
+			}
+			return '<div class="mpac-avatar" style="background:' + bg + ';">' + ini + '</div>';
 		}
 
-		function renderList() {
-			var body = root.querySelector('.omset-w-body');
-			if (!lastPayload) return;
-			var rows = [];
-			if (activeTab === 'type') rows = lastPayload.by_type || [];
-			else if (activeTab === 'marketing') rows = lastPayload.by_marketing || [];
-			else rows = lastPayload.by_produk || [];
-
-			if (!rows.length) {
-				body.innerHTML = '<div class="text-center text-muted py-4" style="font-size:12px;">Belum ada data omset pada periode ini.</div>';
+		function renderPodium(container, rows, mode) {
+			if (!rows || !rows.length) {
+				container.innerHTML = '';
 				return;
 			}
-
-			var html = '';
-			rows.slice(0, 5).forEach(function (r, idx) {
-				var title = '', sub = '', val = 0, pct = 0, color = '#2563eb';
-				if (activeTab === 'type') {
-					title = r.type_marketing;
-					sub   = r.transaksi + ' PO &bull; ' + (r.pct_kontribusi || 0).toFixed(1) + '%';
-					val   = r.omset;
-					pct   = r.pct_kontribusi || 0;
-					color = typeColors[r.type_marketing] || '#64748b';
-				} else if (activeTab === 'marketing') {
-					title = '#' + (idx + 1) + ' ' + r.nama;
-					sub   = r.type_marketing + ' &bull; ' + r.transaksi + ' PO' + (r.target > 0 ? (' &bull; Target ' + r.pct_target.toFixed(0) + '%') : '');
-					val   = r.omset;
-					pct   = r.target > 0 ? Math.min(100, r.pct_target) : (r.pct_kontribusi || 0);
-					color = typeColors[r.type_marketing] || '#2563eb';
-				} else {
-					title = r.nama_produk;
-					sub   = 'Qty ' + (Number(r.qty) || 0).toLocaleString('id-ID') + ' &bull; ' + r.transaksi + ' PO';
-					val   = r.omset;
-					pct   = r.pct_kontribusi || 0;
-					color = '#0ea5e9';
+			// Visual podium order: Rank 2 (left), Rank 1 (center), Rank 3 (right)
+			var order = [1, 0, 2];
+			var html = '<div class="mpac-podium">';
+			order.forEach(function (idx) {
+				var r = rows[idx];
+				if (!r) {
+					html += '<div class="mpac-pod-card" style="opacity:0.45;"><div class="text-muted py-3" style="font-size:11px;">Belum ada data</div></div>';
+					return;
 				}
-				html += '<div class="dash-omset-row">' +
-					'<div class="d-flex justify-content-between align-items-center" style="gap:8px;">' +
-						'<div style="min-width:0;">' +
-							'<div class="font-weight-bold text-dark text-truncate" style="font-size:12px;" title="' + esc(title) + '">' + esc(title) + '</div>' +
-							'<div class="text-muted" style="font-size:10.5px;">' + sub + '</div>' +
-						'</div>' +
-						'<div class="font-weight-bold text-nowrap" style="font-size:12.5px; color:' + color + ';">' + fmtCompact(val) + '</div>' +
-					'</div>' +
-					'<div class="dash-omset-bar-bg"><div class="dash-omset-bar-fill" style="width:' + Math.min(100, Math.max(2, pct)) + '%; background:' + color + ';"></div></div>' +
+				var rank = r.rank || (idx + 1);
+				var valTxt = mode === 'sales' ? fmtCompactRp(r.omset) : (r.total_poin + ' Poin');
+				var metaTxt = mode === 'sales'
+					? (r.transaksi + ' PO &bull; ' + (Number(r.pct_kontribusi) || 0).toFixed(1) + '%')
+					: ((Number(r.pct_kontribusi) || 0).toFixed(1) + '% &bull; ' + r.presentasi_demo + ' Demo');
+				html += '<div class="mpac-pod-card mpac-pod-' + rank + '">' +
+					'<div class="mpac-pod-rank">' + (medals[rank] || '') + ' RANK ' + rank + '</div>' +
+					avatarHtml(r) +
+					'<div class="mpac-pod-name" title="' + esc(r.nama) + '">' + esc(r.nama) + '</div>' +
+					'<div class="mpac-pod-val" title="' + (mode === 'sales' ? fmtRp(r.omset) : valTxt) + '">' + valTxt + '</div>' +
+					'<div class="mpac-pod-meta">' + metaTxt + '</div>' +
 				'</div>';
 			});
-			body.innerHTML = html;
+			html += '</div>';
+			container.innerHTML = html;
 		}
 
-		function loadData() {
-			var srcSel = root.querySelector('.omset-w-source');
-			var source = srcSel ? srcSel.value : 'po_masuk';
-			var qs = 'source=' + encodeURIComponent(source) +
-				'&periode=' + encodeURIComponent(periode) +
-				'&tahun=' + encodeURIComponent(tahun) +
-				'&bulan=' + encodeURIComponent(bulan);
+		function renderSales(d) {
+			var s = d.summary || {};
+			var m = d.meta || {};
+			var list = d.by_marketing || [];
+			root.querySelector('.mpac-sales-periode-lbl').textContent = m.periode_label || '-';
+			root.querySelector('.mpac-kpi-po-val').textContent        = fmtRp(s.total_omset);
+			root.querySelector('.mpac-kpi-po-cnt').textContent        = (s.total_transaksi || 0) + ' Transaksi';
+			root.querySelector('.mpac-sync-time').textContent         = 'Update terakhir: ' + (m.server_time || '-');
 
+			renderPodium(root.querySelector('.mpac-sales-podium'), list, 'sales');
+
+			var tblWrap = root.querySelector('.mpac-sales-table');
+			if (!list.length) {
+				tblWrap.innerHTML = '<div class="text-center text-muted py-4" style="font-size:12px;">Belum ada PO masuk pada periode ini.</div>';
+				return;
+			}
+			var html = '<table class="mpac-table"><thead><tr>' +
+				'<th>Rank</th><th>Marketing</th><th class="text-right">Nilai PO</th>' +
+				'<th class="text-center">PO</th><th class="text-right">Achievement</th>' +
+				'</tr></thead><tbody>';
+			list.slice(0, 10).forEach(function (r) {
+				var rk = r.rank || 0;
+				var rCls = rk <= 3 ? ('r' + rk) : '';
+				var pct = Number(r.pct_kontribusi) || 0;
+				var tgtBadge = r.target > 0
+					? '<div style="font-size:10px;color:#059669;font-weight:700;">Target ' + (Number(r.pct_target) || 0).toFixed(0) + '%</div>'
+					: '';
+				html += '<tr>' +
+					'<td><span class="mpac-rank-pill ' + rCls + '">' + (medals[rk] ? medals[rk] + ' ' : '') + esc(r.rank_label || ('RANK ' + rk)) + '</span></td>' +
+					'<td><div class="font-weight-bold text-dark">' + esc(r.nama) + '</div><div class="text-muted" style="font-size:10.5px;">' + esc(r.type_marketing || '-') + '</div></td>' +
+					'<td class="text-right font-weight-bold text-nowrap" style="color:#1e3a8a;">' + fmtRp(r.omset) + '</td>' +
+					'<td class="text-center font-weight-bold">' + (r.transaksi || 0) + '</td>' +
+					'<td class="text-right">' +
+						'<div class="font-weight-bold" style="color:#0f172a;">' + pct.toFixed(1) + '%</div>' +
+						'<div class="mpac-bar"><div class="mpac-bar-fill" style="width:' + Math.min(100, Math.max(3, pct)) + '%;background:#2563eb;"></div></div>' +
+						tgtBadge +
+					'</td>' +
+				'</tr>';
+			});
+			html += '</tbody></table>';
+			tblWrap.innerHTML = html;
+		}
+
+		function renderActivity(d) {
+			var s = d.summary || {};
+			var m = d.meta || {};
+			var list = d.leaderboard || [];
+			root.querySelector('.mpac-act-periode-lbl').textContent = m.periode_label || '-';
+			root.querySelector('.mpac-kpi-prospect').textContent    = (s.total_prospect || 0) + ' Customer';
+			root.querySelector('.mpac-kpi-penawaran').textContent   = (s.total_penawaran || 0) + ' Penawaran';
+			root.querySelector('.mpac-kpi-demo').textContent        = (s.total_presentasi_demo || 0) + ' Kegiatan';
+
+			renderPodium(root.querySelector('.mpac-act-podium'), list, 'activity');
+
+			var tblWrap = root.querySelector('.mpac-act-table');
+			var compWrap = root.querySelector('.mpac-act-comp');
+			if (!list.length) {
+				tblWrap.innerHTML = '<div class="text-center text-muted py-4" style="font-size:12px;">Belum ada aktivitas akuisisi pada periode ini.</div>';
+				compWrap.innerHTML = '';
+				return;
+			}
+			var html = '<table class="mpac-table"><thead><tr>' +
+				'<th>Rank</th><th>Marketing</th>' +
+				'<th class="text-center">Prospect<br><small>(1 Poin)</small></th>' +
+				'<th class="text-center">Penawaran<br><small>(2 Poin)</small></th>' +
+				'<th class="text-center">Pres/Demo<br><small>(3 Poin)</small></th>' +
+				'<th class="text-right">Total Poin</th><th class="text-right">%</th>' +
+				'</tr></thead><tbody>';
+			list.slice(0, 10).forEach(function (r) {
+				var rk = r.rank || 0;
+				var rCls = rk <= 3 ? ('r' + rk) : '';
+				var pct = Number(r.pct_kontribusi) || 0;
+				html += '<tr>' +
+					'<td><span class="mpac-rank-pill ' + rCls + '">' + (medals[rk] ? medals[rk] + ' ' : '') + esc(r.rank_label || ('RANK ' + rk)) + '</span></td>' +
+					'<td><div class="font-weight-bold text-dark">' + esc(r.nama) + '</div></td>' +
+					'<td class="text-center"><strong>' + r.prospect + '</strong> <small class="text-muted">(' + r.poin_prospect + ')</small></td>' +
+					'<td class="text-center"><strong>' + r.penawaran + '</strong> <small class="text-muted">(' + r.poin_penawaran + ')</small></td>' +
+					'<td class="text-center"><strong style="color:#6d28d9;">' + r.presentasi_demo + '</strong> <small class="text-muted">(' + r.poin_presentasi_demo + ')</small></td>' +
+					'<td class="text-right font-weight-bold" style="color:#4c1d95;">' + r.total_poin + '</td>' +
+					'<td class="text-right font-weight-bold">' + pct.toFixed(1) + '%</td>' +
+				'</tr>';
+			});
+			html += '</tbody></table>';
+			tblWrap.innerHTML = html;
+
+			compWrap.innerHTML =
+				'<div class="d-flex justify-content-between align-items-center" style="font-size:11.5px;font-weight:700;color:#334155;">' +
+					'<span>Komposisi Poin Aktivitas</span>' +
+					'<span style="color:#5b21b6;">Total ' + (s.total_poin || 0) + ' Poin</span>' +
+				'</div>' +
+				'<div class="mpac-comp-bar">' +
+					'<div style="width:' + (s.pct_prospect || 0) + '%;background:#10b981;" title="New Prospect"></div>' +
+					'<div style="width:' + (s.pct_penawaran || 0) + '%;background:#2563eb;" title="Penawaran"></div>' +
+					'<div style="width:' + (s.pct_presentasi_demo || 0) + '%;background:#7c3aed;" title="Presentasi/Demo"></div>' +
+				'</div>' +
+				'<div class="mpac-comp-legend">' +
+					'<span><span class="mpac-dot" style="background:#10b981;"></span>Prospect: <strong>' + (s.total_poin_prospect || 0) + '</strong> (' + (s.pct_prospect || 0) + '%)</span>' +
+					'<span><span class="mpac-dot" style="background:#2563eb;"></span>Penawaran: <strong>' + (s.total_poin_penawaran || 0) + '</strong> (' + (s.pct_penawaran || 0) + '%)</span>' +
+					'<span><span class="mpac-dot" style="background:#7c3aed;"></span>Pres/Demo: <strong>' + (s.total_poin_presentasi_demo || 0) + '</strong> (' + (s.pct_presentasi_demo || 0) + '%)</span>' +
+				'</div>';
+		}
+
+		function loadSales() {
+			var qs = 'source=po_masuk&periode=' + encodeURIComponent(state.salesPeriode) +
+				'&tahun=' + encodeURIComponent(state.tahun) +
+				'&bulan=' + encodeURIComponent(state.bulan) +
+				(state.salesPeriode === 'harian' && state.salesTanggal ? ('&tanggal=' + encodeURIComponent(state.salesTanggal)) : '');
 			fetch(baseUrl + 'omset_marketing/data?' + qs, {
 				credentials: 'same-origin',
 				headers: { 'X-Requested-With': 'XMLHttpRequest' }
@@ -313,57 +555,90 @@ $wUrl   = base_url('omset_marketing' . ($wFrom === 'home' ? '?from=home' : ''));
 			.then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
 			.then(function (res) {
 				if (!res || res.status !== 'success' || !res.data) throw new Error('Invalid');
-				var d = res.data;
-				lastPayload = d;
-				var s = d.summary;
-				var m = d.meta;
-				root.querySelector('.omset-w-periode-lbl').textContent = m.periode_label;
-				root.querySelector('.omset-w-total').textContent       = fmtCompact(s.total_omset);
-				root.querySelector('.omset-w-grand').textContent       = 'Inc. PPN: ' + fmtCompact(s.total_grand_total);
-				root.querySelector('.omset-w-pct').textContent         = s.total_target > 0 ? (s.pct_target.toFixed(1) + '%') : '-';
-				root.querySelector('.omset-w-target').textContent      = 'Target: ' + (s.total_target > 0 ? fmtCompact(s.total_target) : 'Belum diset');
-				root.querySelector('.omset-w-trx').textContent         = s.total_transaksi + ' PO';
-				root.querySelector('.omset-w-avg').textContent         = 'Avg: ' + fmtCompact(s.avg_transaksi);
-				root.querySelector('.omset-w-sync').textContent        = 'Update: ' + m.server_time;
-				renderList();
+				renderSales(res.data);
 			})
 			.catch(function () {
-				root.querySelector('.omset-w-body').innerHTML = '<div class="text-center text-muted py-3" style="font-size:12px;">Gagal memuat data omset.</div>';
+				root.querySelector('.mpac-sales-table').innerHTML = '<div class="text-center text-muted py-3" style="font-size:12px;">Gagal memuat data Top Sales Achievement.</div>';
 			});
 		}
 
-		root.querySelectorAll('.omset-w-pbtn').forEach(function (btn) {
-			btn.addEventListener('click', function () {
-				root.querySelectorAll('.omset-w-pbtn').forEach(function (b) { b.classList.remove('active'); });
-				btn.classList.add('active');
-				periode = btn.getAttribute('data-periode');
-				loadData();
+		function loadActivity() {
+			var qs = 'periode=' + encodeURIComponent(state.actPeriode) +
+				'&tahun=' + encodeURIComponent(state.tahun) +
+				'&bulan=' + encodeURIComponent(state.bulan) +
+				(state.actPeriode === 'harian' && state.actTanggal ? ('&tanggal=' + encodeURIComponent(state.actTanggal)) : '');
+			fetch(baseUrl + 'omset_marketing/activity_data?' + qs, {
+				credentials: 'same-origin',
+				headers: { 'X-Requested-With': 'XMLHttpRequest' }
+			})
+			.then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
+			.then(function (res) {
+				if (!res || res.status !== 'success' || !res.data) throw new Error('Invalid');
+				renderActivity(res.data);
+			})
+			.catch(function () {
+				root.querySelector('.mpac-act-table').innerHTML = '<div class="text-center text-muted py-3" style="font-size:12px;">Gagal memuat data Activity Acquisition.</div>';
+			});
+		}
+
+		root.querySelectorAll('.mpac-ptabs').forEach(function (group) {
+			var panel = group.getAttribute('data-panel');
+			var activeCls = panel === 'sales' ? 'active-sales' : 'active-act';
+			group.querySelectorAll('.mpac-ptab').forEach(function (btn) {
+				btn.addEventListener('click', function () {
+					group.querySelectorAll('.mpac-ptab').forEach(function (b) { b.classList.remove(activeCls); });
+					btn.classList.add(activeCls);
+					var p = btn.getAttribute('data-periode');
+					if (panel === 'sales') {
+						state.salesPeriode = p;
+						root.querySelector('.mpac-sales-date').classList.toggle('d-none', p !== 'harian');
+						loadSales();
+					} else {
+						state.actPeriode = p;
+						root.querySelector('.mpac-act-date').classList.toggle('d-none', p !== 'harian');
+						loadActivity();
+					}
+				});
 			});
 		});
 
-		root.querySelectorAll('.omset-w-tab').forEach(function (btn) {
-			btn.addEventListener('click', function () {
-				root.querySelectorAll('.omset-w-tab').forEach(function (b) { b.classList.remove('active'); });
-				btn.classList.add('active');
-				activeTab = btn.getAttribute('data-tab');
-				renderList();
-			});
+		root.querySelector('.mpac-flt-bulan').addEventListener('change', function (e) {
+			state.bulan = parseInt(e.target.value, 10) || state.bulan;
+			loadSales();
+			loadActivity();
+		});
+		root.querySelector('.mpac-flt-tahun').addEventListener('change', function (e) {
+			state.tahun = parseInt(e.target.value, 10) || state.tahun;
+			loadSales();
+			loadActivity();
+		});
+		root.querySelector('.mpac-sales-date').addEventListener('change', function (e) {
+			state.salesTanggal = e.target.value;
+			loadSales();
+		});
+		root.querySelector('.mpac-act-date').addEventListener('change', function (e) {
+			state.actTanggal = e.target.value;
+			loadActivity();
+		});
+		root.querySelector('.mpac-btn-refresh').addEventListener('click', function () {
+			loadSales();
+			loadActivity();
 		});
 
-		var srcSel = root.querySelector('.omset-w-source');
-		if (srcSel) srcSel.addEventListener('change', loadData);
-
-		var refBtn = root.querySelector('.omset-w-refresh');
-		if (refBtn) refBtn.addEventListener('click', loadData);
-
-		loadData();
-		setInterval(loadData, 60000);
+		loadSales();
+		loadActivity();
+		setInterval(function () {
+			if (!document.hidden) {
+				loadSales();
+				loadActivity();
+			}
+		}, 60000);
 	};
 
 	if (document.readyState === 'loading') {
-		document.addEventListener('DOMContentLoaded', initWidget);
+		document.addEventListener('DOMContentLoaded', initMpac);
 	} else {
-		initWidget();
+		initMpac();
 	}
 })();
 </script>
