@@ -1381,9 +1381,21 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
     font-size: 12px;
 }
 .icw-smart-card.type-po { border-left-color: #2563eb; }
+.icw-smart-card.type-pomasuk { border-left-color: #0284c7; }
 .icw-smart-card.type-stok { border-left-color: #10b981; }
+.icw-smart-card.type-tracking { border-left-color: #0f766e; }
 .icw-smart-card.type-task { border-left-color: #8b5cf6; }
 .icw-smart-card.type-izin { border-left-color: #f59e0b; }
+.icw-smart-card.type-visilab { border-left-color: #06b6d4; }
+.icw-smart-card.type-tiket { border-left-color: #ef4444; }
+.icw-smart-card.type-training { border-left-color: #ec4899; }
+.icw-smart-card.type-it { border-left-color: #475569; }
+.icw-smart-card.type-funnel { border-left-color: #6366f1; }
+.icw-smart-card.type-pelanggan { border-left-color: #14b8a6; }
+.icw-smart-card.type-karyawan { border-left-color: #22c55e; }
+.icw-smart-card.type-kompetitor { border-left-color: #f97316; }
+.icw-smart-card.type-forecast { border-left-color: #7c3aed; }
+#icw-slash-popup { max-height: 245px; }
 .icw-card-top {
     display: flex;
     align-items: center;
@@ -1664,6 +1676,8 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
     .icw-topbar-title span { max-width: 96px; }
     .icw-qchip { font-size: 10px; padding: 4px 3px; }
     .icw-search-mode-btn .icw-btn-lbl-sm { display: none; }
+    .icw-composer { gap: 4px; padding-left: 6px; padding-right: 6px; }
+    .icw-icon-btn { width: 30px; height: 32px; font-size: 13px; }
 }
 </style>
 
@@ -1876,7 +1890,10 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                         <button type="button" class="icw-icon-btn" id="icw-btn-poll" title="Buat Mini Polling atau Checklist">
                             <i class="fas fa-poll"></i>
                         </button>
-                        <textarea class="icw-input-msg" id="icw-input-msg" rows="1" placeholder="Tulis pesan, @tag / @semua, /po /stok /task /izin..."></textarea>
+                        <button type="button" class="icw-icon-btn" id="icw-btn-slash" title="Sisipkan Smart Card (/po, /stok, /tracking, /tiket, /pelanggan, dll.)" style="font-weight:800;font-size:15px;">
+                            /
+                        </button>
+                        <textarea class="icw-input-msg" id="icw-input-msg" rows="1" placeholder="Tulis pesan, @tag / @semua, atau ketik / untuk Smart Card..."></textarea>
                         <button type="button" class="icw-send-btn" id="icw-btn-send" title="Kirim Pesan">
                             <i class="fas fa-paper-plane"></i> <span class="icw-btn-lbl-sm">Kirim</span>
                         </button>
@@ -2123,10 +2140,21 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
 
     var QUICK_EMOJIS = ['👍', '✅', '👀', '🙏', '🔥', '❤️'];
     var SLASH_DEFS = [
-        { cmd: 'po', label: '/po', desc: 'Sisipkan kartu status Purchase Order' },
-        { cmd: 'stok', label: '/stok', desc: 'Sisipkan kartu live Stok Barang Gudang' },
-        { cmd: 'task', label: '/task', desc: 'Sisipkan kartu progres Task & Proyek' },
-        { cmd: 'izin', label: '/izin', desc: 'Sisipkan kartu Tracking Dokumen Perizinan' }
+        { cmd: 'po',         label: '/po',         icon: 'fas fa-file-invoice',     desc: 'Status PO Supplier & approval TTD' },
+        { cmd: 'pomasuk',    label: '/pomasuk',    icon: 'fas fa-file-contract',    desc: 'PO Masuk Customer & status proses' },
+        { cmd: 'stok',       label: '/stok',       icon: 'fas fa-boxes',            desc: 'Live Stok Barang & siap jual gudang' },
+        { cmd: 'tracking',   label: '/tracking',   icon: 'fas fa-shipping-fast',    desc: 'Tracking PO Impor & Domestik' },
+        { cmd: 'task',       label: '/task',       icon: 'fas fa-tasks',            desc: 'Progres & deadline Task Proyek' },
+        { cmd: 'izin',       label: '/izin',       icon: 'fas fa-clipboard-check',  desc: 'Tracking Dokumen Perizinan (AKL/AKD/ISO)' },
+        { cmd: 'visilab',    label: '/visilab',    icon: 'fas fa-flask',            desc: 'Perizinan Alat & Kalibrasi Visilab' },
+        { cmd: 'tiket',      label: '/tiket',      icon: 'fas fa-ticket-alt',       desc: 'Tiket Helpdesk / Layanan Teknisi' },
+        { cmd: 'training',   label: '/training',   icon: 'fas fa-chalkboard-teacher', desc: 'Jadwal & status Training Teknisi' },
+        { cmd: 'it',         label: '/it',         icon: 'fas fa-laptop-medical',   desc: 'Tiket IT Maintenance & Aset' },
+        { cmd: 'funnel',     label: '/funnel',     icon: 'fas fa-filter',           desc: 'Marketing Funnel / Pipeline' },
+        { cmd: 'pelanggan',  label: '/pelanggan',  icon: 'fas fa-hospital',         desc: 'Info Pelanggan / Rumah Sakit & CP' },
+        { cmd: 'karyawan',   label: '/karyawan',   icon: 'fas fa-id-badge',         desc: 'Kontak, Jabatan & No. WA Karyawan' },
+        { cmd: 'kompetitor', label: '/kompetitor', icon: 'fas fa-balance-scale',    desc: 'Database Produk & Harga Kompetitor' },
+        { cmd: 'forecast',   label: '/forecast',   icon: 'fas fa-chart-line',       desc: 'Data PO Forecast & PO Supplier terkait' }
     ];
 
     function lsGet(key, fallback) {
@@ -2314,8 +2342,40 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
     function renderSmartCard(m) {
         var c = m.card;
         if (!c || !c.title) return '';
-        var typeLabels = { po: 'Purchase Order', stok: 'Stok Gudang', task: 'Task & Proyek', izin: 'Tracking Perizinan' };
-        var typeIcons = { po: 'fas fa-file-invoice', stok: 'fas fa-boxes', task: 'fas fa-tasks', izin: 'fas fa-clipboard-check' };
+        var typeLabels = {
+            po: 'PO Supplier',
+            pomasuk: 'PO Masuk',
+            stok: 'Stok Gudang',
+            tracking: 'Tracking PO',
+            task: 'Task & Proyek',
+            izin: 'Tracking Perizinan',
+            visilab: 'Visilab',
+            tiket: 'Tiket Helpdesk',
+            training: 'Training Teknisi',
+            it: 'IT Maintenance',
+            funnel: 'Marketing Funnel',
+            pelanggan: 'Pelanggan / RS',
+            karyawan: 'Kontak Karyawan',
+            kompetitor: 'Kompetitor',
+            forecast: 'PO Forecast'
+        };
+        var typeIcons = {
+            po: 'fas fa-file-invoice',
+            pomasuk: 'fas fa-file-contract',
+            stok: 'fas fa-boxes',
+            tracking: 'fas fa-shipping-fast',
+            task: 'fas fa-tasks',
+            izin: 'fas fa-clipboard-check',
+            visilab: 'fas fa-flask',
+            tiket: 'fas fa-ticket-alt',
+            training: 'fas fa-chalkboard-teacher',
+            it: 'fas fa-laptop-medical',
+            funnel: 'fas fa-filter',
+            pelanggan: 'fas fa-hospital',
+            karyawan: 'fas fa-id-badge',
+            kompetitor: 'fas fa-balance-scale',
+            forecast: 'fas fa-chart-line'
+        };
         var t = c.type || 'po';
         var metaHtml = '';
         if (Array.isArray(c.meta) && c.meta.length) {
@@ -3400,8 +3460,8 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         var html = state.slashMatches.map(function(it, idx) {
             if (it._isCmdHint) {
                 return '<div class="icw-mention-item ' + (idx === state.slashActiveIdx ? 'active' : '') + '" data-sidx="' + idx + '">' +
-                    '<span><strong>' + esc(it.label) + '</strong></span>' +
-                    '<span style="font-size:10.5px;color:#64748b;">' + esc(it.desc) + '</span>' +
+                    '<span><i class="' + esc(it.icon || 'fas fa-terminal') + '" style="width:16px;color:#2563eb;margin-right:5px;"></i><strong>' + esc(it.label) + '</strong></span>' +
+                    '<span style="font-size:10.5px;color:#64748b;text-align:right;margin-left:8px;">' + esc(it.desc) + '</span>' +
                 '</div>';
             }
             return '<div class="icw-mention-item ' + (idx === state.slashActiveIdx ? 'active' : '') + '" data-sidx="' + idx + '">' +
@@ -3420,8 +3480,8 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
         if (!el || state.editingMsg) { hideSlashPopup(); return; }
         var pos = el.selectionStart || 0;
         var before = (el.value || '').slice(0, pos);
-        // Mode 1: /po <query>, /stok <query>, /task <query>, /izin <query>
-        var cmdMatch = before.match(/(?:^|\s)\/(po|stok|task|izin)(?:\s+([^\n]{0,40}))?$/i);
+        // Mode 1: /po, /pomasuk, /stok, /tracking, /task, /izin, /visilab, /tiket, /training, /it, /funnel, /pelanggan, /karyawan, /kompetitor, /forecast
+        var cmdMatch = before.match(/(?:^|\s)\/(pomasuk|po|stok|tracking|task|izin|visilab|tiket|training|it|funnel|pelanggan|karyawan|kompetitor|forecast)(?:\s+([^\n]{0,40}))?$/i);
         if (cmdMatch && (before.slice(-1) === ' ' || typeof cmdMatch[2] === 'string')) {
             var cmd = cmdMatch[1].toLowerCase();
             var q = (cmdMatch[2] || '').trim();
@@ -3446,15 +3506,15 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
             return;
         }
         // Mode 2: Mengetik "/" atau "/p" dst -> tampilkan daftar slash command
-        var hintMatch = before.match(/(?:^|\s)\/([a-z]{0,6})$/i);
+        var hintMatch = before.match(/(?:^|\s)\/([a-z]{0,12})$/i);
         if (hintMatch) {
             var hq = (hintMatch[1] || '').toLowerCase();
             state.slashCmd = '';
             state.slashStartPos = pos - hintMatch[1].length - 1;
             state.slashMatches = SLASH_DEFS.filter(function(d) {
-                return !hq || d.cmd.indexOf(hq) === 0;
+                return !hq || d.cmd.indexOf(hq) !== -1 || d.desc.toLowerCase().indexOf(hq) !== -1;
             }).map(function(d) {
-                return { _isCmdHint: true, cmd: d.cmd, label: d.label, desc: d.desc };
+                return { _isCmdHint: true, cmd: d.cmd, label: d.label, icon: d.icon, desc: d.desc };
             });
             state.slashActiveIdx = 0;
             renderSlashPopup();
@@ -4331,6 +4391,27 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
     $('#icw-slash-popup').on('mousedown', '.icw-mention-item', function(e) {
         e.preventDefault();
         pickSlashItem(parseInt($(this).data('sidx'), 10));
+    });
+    $('#icw-btn-slash').on('click', function() {
+        if (state.editingMsg) return;
+        var el = document.getElementById('icw-input-msg');
+        if (!el) return;
+        if ($('#icw-slash-popup').hasClass('show') && !state.slashCmd) {
+            hideSlashPopup();
+            return;
+        }
+        var val = el.value || '';
+        if (val === '' || /\s$/.test(val)) {
+            el.value = val + '/';
+        } else {
+            el.value = val + ' /';
+        }
+        var endPos = el.value.length;
+        el.focus();
+        el.setSelectionRange(endPos, endPos);
+        autoResizeComposer();
+        hideMentionPopup();
+        checkSlashTrigger();
     });
     $('#icw-btn-photo').on('click', function() {
         if (state.editingMsg) return;

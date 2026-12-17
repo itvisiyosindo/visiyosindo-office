@@ -686,8 +686,29 @@ class Md_internal_chat extends CI_Model
         return $base . '/?' . $qs;
     }
 
+    public function getAllowedSlashCommands()
+    {
+        return [
+            'po',
+            'pomasuk',
+            'stok',
+            'tracking',
+            'task',
+            'izin',
+            'visilab',
+            'tiket',
+            'training',
+            'it',
+            'funnel',
+            'pelanggan',
+            'karyawan',
+            'kompetitor',
+            'forecast',
+        ];
+    }
+
     /**
-     * Pure helper: validasi & normalisasi payload Smart Card (/po, /stok, /task, /izin).
+     * Pure helper: validasi & normalisasi payload Smart Card (/po, /pomasuk, /stok, /tracking, /task, /izin, /visilab, /tiket, /training, /it, /funnel, /pelanggan, /karyawan, /kompetitor, /forecast).
      */
     public function parseCardPayload($rawCard)
     {
@@ -699,7 +720,7 @@ class Md_internal_chat extends CI_Model
             return null;
         }
         $type = strtolower(trim((string) ($data['type'] ?? '')));
-        if (!in_array($type, ['po', 'stok', 'task', 'izin'], true)) {
+        if (!in_array($type, $this->getAllowedSlashCommands(), true)) {
             return null;
         }
         $title = $this->_cut(trim((string) ($data['title'] ?? '')), 200);
@@ -3175,6 +3196,484 @@ class Md_internal_chat extends CI_Model
                     'badge'    => $st[1],
                     'meta'     => $meta,
                     'url'      => $url,
+                ];
+            }
+        } elseif ($cmd === 'pomasuk') {
+            $this->db
+                ->select('p.id_po, p.kode_masuk, p.no_po, p.tanggal_po, p.nama_customer, p.nama_sales, p.status, p.status_proses, pl.identitas_pelanggan AS master_pelanggan, (SELECT COUNT(*) FROM po_masuk_item i WHERE i.id_po = p.id_po) AS total_item', FALSE)
+                ->from('po_masuk p')
+                ->join('pelanggan pl', 'pl.id_pelanggan = p.id_pelanggan', 'left')
+                ->where('(p.deleted IS NULL OR p.deleted = 0)', null, FALSE);
+            if ($q !== '') {
+                $this->db->group_start()
+                    ->like('p.kode_masuk', $q)
+                    ->or_like('p.no_po', $q)
+                    ->or_like('p.nama_customer', $q)
+                    ->or_like('pl.identitas_pelanggan', $q)
+                    ->or_like('p.nama_sales', $q)
+                    ->group_end();
+            }
+            $rows = @$this->db->order_by('p.id_po', 'DESC')->limit(15)->get()->result();
+            foreach ((array) $rows as $r) {
+                $cust = trim((string) ($r->master_pelanggan ?: ($r->nama_customer ?: 'Customer')));
+                $code = !empty($r->no_po) ? $r->no_po : (!empty($r->kode_masuk) ? $r->kode_masuk : ('POM #' . $r->id_po));
+                $sp = strtoupper(trim((string) ($r->status_proses ?? '')));
+                $badge = 'info';
+                if (strpos($sp, 'SUDAH') !== false || strpos($sp, 'SELESAI') !== false) $badge = 'success';
+                elseif (strpos($sp, 'HOLD') !== false || strpos($sp, 'BELUM') !== false) $badge = 'warning';
+                elseif (strpos($sp, 'BATAL') !== false || strpos($sp, 'TOLAK') !== false) $badge = 'danger';
+                $url = function_exists('encrypt') ? ('po_system/detail/' . encrypt($r->id_po)) : 'po_system';
+                $meta = [
+                    ['label' => 'Customer', 'value' => $cust],
+                    ['label' => 'Item', 'value' => (int) ($r->total_item ?? 0) . ' item'],
+                ];
+                if (!empty($r->nama_sales)) $meta[] = ['label' => 'Sales', 'value' => $r->nama_sales];
+                if (!empty($r->tanggal_po)) $meta[] = ['label' => 'Tgl PO', 'value' => (string) $r->tanggal_po];
+
+                $items[] = [
+                    'type'     => 'pomasuk',
+                    'id'       => (string) $r->id_po,
+                    'code'     => (string) $code,
+                    'title'    => $cust . ' — ' . $code,
+                    'subtitle' => trim(($r->kode_masuk ?: '') . ($r->nama_sales ? ' • Sales: ' . $r->nama_sales : '')),
+                    'status'   => $sp ?: ((string) ($r->status ?: 'Aktif')),
+                    'badge'    => $badge,
+                    'meta'     => $meta,
+                    'url'      => $url,
+                ];
+            }
+        } elseif ($cmd === 'tracking') {
+            // Gabungan Tracking PO Impor & Tracking PO Domestik
+            if (@$this->db->table_exists('tracking_import')) {
+                $this->db
+                    ->select('id_import, kode_import, no_po_manufacture, nama_manufacture, negara_asal, nama_gudang_tujuan, current_stage, is_batal, tgl_estimasi_sampai_gudang')
+                    ->from('tracking_import')
+                    ->where('stat', 1);
+                if ($q !== '') {
+                    $this->db->group_start()
+                        ->like('kode_import', $q)
+                        ->or_like('no_po_manufacture', $q)
+                        ->or_like('nama_manufacture', $q)
+                        ->or_like('daftar_unit', $q)
+                        ->group_end();
+                }
+                $impRows = @$this->db->order_by('id_import', 'DESC')->limit(8)->get()->result();
+                foreach ((array) $impRows as $r) {
+                    $stg = (int) ($r->current_stage ?? 1);
+                    $isBatal = ((int) ($r->is_batal ?? 0)) === 1;
+                    $status = $isBatal ? 'Batal' : ($stg >= 9 ? 'Selesai (9/9)' : ('Impor Tahap ' . $stg . '/9'));
+                    $badge = $isBatal ? 'danger' : ($stg >= 9 ? 'success' : 'info');
+                    $url = function_exists('encrypt') ? ('tracking/detail_import/' . encrypt($r->id_import)) : 'tracking/tracking_import';
+                    $meta = [
+                        ['label' => 'No. PO', 'value' => (string) ($r->no_po_manufacture ?: '-')],
+                        ['label' => 'Gudang', 'value' => (string) ($r->nama_gudang_tujuan ?: 'Gudang Pusat')],
+                    ];
+                    if (!empty($r->negara_asal)) $meta[] = ['label' => 'Asal', 'value' => $r->negara_asal];
+                    if (!empty($r->tgl_estimasi_sampai_gudang)) $meta[] = ['label' => 'ETA Gudang', 'value' => $r->tgl_estimasi_sampai_gudang];
+                    $items[] = [
+                        'type'     => 'tracking',
+                        'id'       => 'imp_' . $r->id_import,
+                        'code'     => (string) ($r->kode_import ?: ('IMP #' . $r->id_import)),
+                        'title'    => '[Impor] ' . trim((string) $r->nama_manufacture),
+                        'subtitle' => 'PO: ' . ($r->no_po_manufacture ?: '-') . ' • ' . ($r->nama_gudang_tujuan ?: 'Gudang Pusat'),
+                        'status'   => $status,
+                        'badge'    => $badge,
+                        'meta'     => $meta,
+                        'url'      => $url,
+                    ];
+                }
+            }
+            if (@$this->db->table_exists('tracking_domestik')) {
+                $this->db
+                    ->select('id_domestik, kode_domestik, no_po_supplier, nama_supplier, nama_ekspedisi, no_resi, nama_gudang_tujuan, current_stage, is_batal')
+                    ->from('tracking_domestik')
+                    ->where('stat', 1);
+                if ($q !== '') {
+                    $this->db->group_start()
+                        ->like('kode_domestik', $q)
+                        ->or_like('no_po_supplier', $q)
+                        ->or_like('nama_supplier', $q)
+                        ->or_like('daftar_unit', $q)
+                        ->group_end();
+                }
+                $domRows = @$this->db->order_by('id_domestik', 'DESC')->limit(8)->get()->result();
+                foreach ((array) $domRows as $r) {
+                    $stg = (int) ($r->current_stage ?? 1);
+                    $isBatal = ((int) ($r->is_batal ?? 0)) === 1;
+                    $status = $isBatal ? 'Batal' : ($stg >= 5 ? 'Selesai' : ('Domestik Tahap ' . $stg));
+                    $badge = $isBatal ? 'danger' : ($stg >= 5 ? 'success' : 'warning');
+                    $url = function_exists('encrypt') ? ('tracking/detail_domestik/' . encrypt($r->id_domestik)) : 'tracking/tracking_domestik';
+                    $meta = [
+                        ['label' => 'No. PO', 'value' => (string) ($r->no_po_supplier ?: '-')],
+                        ['label' => 'Gudang', 'value' => (string) ($r->nama_gudang_tujuan ?: 'Gudang Pusat')],
+                    ];
+                    if (!empty($r->nama_ekspedisi)) $meta[] = ['label' => 'Ekspedisi', 'value' => $r->nama_ekspedisi];
+                    if (!empty($r->no_resi)) $meta[] = ['label' => 'Resi', 'value' => $r->no_resi];
+                    $items[] = [
+                        'type'     => 'tracking',
+                        'id'       => 'dom_' . $r->id_domestik,
+                        'code'     => (string) ($r->kode_domestik ?: ('DOM #' . $r->id_domestik)),
+                        'title'    => '[Domestik] ' . trim((string) $r->nama_supplier),
+                        'subtitle' => 'PO: ' . ($r->no_po_supplier ?: '-') . ' • ' . ($r->nama_gudang_tujuan ?: 'Gudang Pusat'),
+                        'status'   => $status,
+                        'badge'    => $badge,
+                        'meta'     => $meta,
+                        'url'      => $url,
+                    ];
+                }
+            }
+        } elseif ($cmd === 'tiket') {
+            $this->db
+                ->select('t.id_tiket, t.kode_tiket, t.subject, t.prioritas, t.status_tiket, t.waktu_selesai, COALESCE(p.identitas_pelanggan, t.pelanggan) AS nama_pelanggan, pr.nama AS penerima_nama', FALSE)
+                ->from('tiket t')
+                ->join('pelanggan p', 'p.id_pelanggan = t.id_pelanggan', 'left')
+                ->join('pengguna pr', 'pr.pengguna_id = t.id_penerima', 'left')
+                ->where('t.status_data', 1);
+            if ($q !== '') {
+                $this->db->group_start()
+                    ->like('t.kode_tiket', $q)
+                    ->or_like('t.subject', $q)
+                    ->or_like('t.pelanggan', $q)
+                    ->or_like('p.identitas_pelanggan', $q)
+                    ->or_like('pr.nama', $q)
+                    ->group_end();
+            }
+            $rows = @$this->db->order_by('t.id_tiket', 'DESC')->limit(15)->get()->result();
+            $stMap = [
+                1 => ['Baru', 'secondary'],
+                2 => ['Dalam Proses', 'info'],
+                3 => ['Revisi', 'warning'],
+                4 => ['Selesai', 'success'],
+                5 => ['Tidak Selesai', 'danger'],
+            ];
+            foreach ((array) $rows as $r) {
+                $st = $stMap[(int) ($r->status_tiket ?? 1)] ?? ['Aktif', 'info'];
+                $url = function_exists('encrypt') ? ('tiket/show/detail_tiket/' . encrypt($r->id_tiket)) : 'tiket';
+                $meta = [];
+                if (!empty($r->nama_pelanggan)) $meta[] = ['label' => 'Pelanggan', 'value' => $r->nama_pelanggan];
+                if (!empty($r->penerima_nama)) $meta[] = ['label' => 'Teknisi/PIC', 'value' => $r->penerima_nama];
+                if (!empty($r->prioritas)) $meta[] = ['label' => 'Prioritas', 'value' => (string) $r->prioritas];
+                if (!empty($r->waktu_selesai)) $meta[] = ['label' => 'Target', 'value' => (string) $r->waktu_selesai];
+
+                $items[] = [
+                    'type'     => 'tiket',
+                    'id'       => (string) $r->id_tiket,
+                    'code'     => (string) ($r->kode_tiket ?: ('TIKET #' . $r->id_tiket)),
+                    'title'    => (string) $r->subject,
+                    'subtitle' => trim(($r->nama_pelanggan ?: 'Internal') . ($r->penerima_nama ? ' • ' . $r->penerima_nama : '')),
+                    'status'   => $st[0],
+                    'badge'    => $st[1],
+                    'meta'     => $meta,
+                    'url'      => $url,
+                ];
+            }
+        } elseif ($cmd === 'training') {
+            $this->db
+                ->select('t.id_training, t.kode_training, t.rekanan, t.subject, t.prioritas, t.status_training, t.waktu_mulai, p.nama AS nama_teknisi')
+                ->from('training_teknisi t')
+                ->join('pengguna p', 'p.pengguna_id = t.id_teknisi', 'left')
+                ->where('t.status_data', 1);
+            if ($q !== '') {
+                $this->db->group_start()
+                    ->like('t.kode_training', $q)
+                    ->or_like('t.rekanan', $q)
+                    ->or_like('t.subject', $q)
+                    ->or_like('p.nama', $q)
+                    ->group_end();
+            }
+            $rows = @$this->db->order_by('t.id_training', 'DESC')->limit(15)->get()->result();
+            $stMap = [
+                1 => ['Baru', 'secondary'],
+                2 => ['Proses', 'info'],
+                3 => ['Revisi', 'warning'],
+                4 => ['Selesai', 'success'],
+                5 => ['Batal', 'danger'],
+            ];
+            foreach ((array) $rows as $r) {
+                $st = $stMap[(int) ($r->status_training ?? 1)] ?? ['Aktif', 'info'];
+                $meta = [];
+                if (!empty($r->rekanan)) $meta[] = ['label' => 'Rekanan/RS', 'value' => $r->rekanan];
+                if (!empty($r->nama_teknisi)) $meta[] = ['label' => 'Teknisi', 'value' => $r->nama_teknisi];
+                if (!empty($r->waktu_mulai)) $meta[] = ['label' => 'Jadwal', 'value' => (string) $r->waktu_mulai];
+                if (!empty($r->prioritas)) $meta[] = ['label' => 'Prioritas', 'value' => (string) $r->prioritas];
+
+                $items[] = [
+                    'type'     => 'training',
+                    'id'       => (string) $r->id_training,
+                    'code'     => (string) ($r->kode_training ?: ('TRN #' . $r->id_training)),
+                    'title'    => (string) $r->subject,
+                    'subtitle' => trim(($r->rekanan ?: '-') . ($r->nama_teknisi ? ' • ' . $r->nama_teknisi : '')),
+                    'status'   => $st[0],
+                    'badge'    => $st[1],
+                    'meta'     => $meta,
+                    'url'      => 'training_teknisi',
+                ];
+            }
+        } elseif ($cmd === 'it') {
+            $this->db
+                ->select('t.id_ticket, t.kode_tiket, t.subject, t.prioritas, t.status_tiket, p.nama AS pembuat, pr.nama AS penerima, a.nama AS nama_aset')
+                ->from('it_ticket t')
+                ->join('pengguna p', 'p.pengguna_id = t.id_pembuat', 'left')
+                ->join('pengguna pr', 'pr.pengguna_id = t.id_penerima', 'left')
+                ->join('aset a', 'a.id = t.id_aset', 'left');
+            if ($q !== '') {
+                $this->db->group_start()
+                    ->like('t.kode_tiket', $q)
+                    ->or_like('t.subject', $q)
+                    ->or_like('p.nama', $q)
+                    ->or_like('a.nama', $q)
+                    ->group_end();
+            }
+            $rows = @$this->db->order_by('t.id_ticket', 'DESC')->limit(15)->get()->result();
+            foreach ((array) $rows as $r) {
+                $stStr = trim((string) ($r->status_tiket ?? 'Open'));
+                $stLow = strtolower($stStr);
+                $badge = (strpos($stLow, 'selesai') !== false || strpos($stLow, 'close') !== false || strpos($stLow, 'done') !== false)
+                    ? 'success'
+                    : ((strpos($stLow, 'proses') !== false || strpos($stLow, 'progress') !== false) ? 'info' : 'warning');
+                $url = function_exists('encrypt') ? ('it_maintenance/detail_ticket/' . encrypt($r->id_ticket)) : 'it_maintenance';
+                $meta = [];
+                if (!empty($r->pembuat)) $meta[] = ['label' => 'Pelapor', 'value' => $r->pembuat];
+                if (!empty($r->penerima)) $meta[] = ['label' => 'IT PIC', 'value' => $r->penerima];
+                if (!empty($r->nama_aset)) $meta[] = ['label' => 'Aset', 'value' => $r->nama_aset];
+                if (!empty($r->prioritas)) $meta[] = ['label' => 'Prioritas', 'value' => (string) $r->prioritas];
+
+                $items[] = [
+                    'type'     => 'it',
+                    'id'       => (string) $r->id_ticket,
+                    'code'     => (string) ($r->kode_tiket ?: ('IT #' . $r->id_ticket)),
+                    'title'    => (string) $r->subject,
+                    'subtitle' => trim(($r->pembuat ?: '-') . ($r->nama_aset ? ' • ' . $r->nama_aset : '')),
+                    'status'   => $stStr ?: 'Open',
+                    'badge'    => $badge,
+                    'meta'     => $meta,
+                    'url'      => $url,
+                ];
+            }
+        } elseif ($cmd === 'funnel') {
+            $this->db
+                ->select('f.id, f.jenispekerjaan, cp.namacaloncustomer, b.nama_barang, p.nama AS pic_nama, sf.namastatus')
+                ->from('funnel f')
+                ->join('calonpelanggan cp', 'cp.id = f.idpelanggan', 'left')
+                ->join('barang b', 'b.id_barang = f.idproduct', 'left')
+                ->join('pengguna p', 'p.pengguna_id = f.pengguna_id', 'left')
+                ->join('statusfunnel sf', 'sf.id = f.idstatusfunnel', 'left')
+                ->where('f.deleted', 0);
+            if ($q !== '') {
+                $this->db->group_start()
+                    ->like('cp.namacaloncustomer', $q)
+                    ->or_like('b.nama_barang', $q)
+                    ->or_like('f.jenispekerjaan', $q)
+                    ->or_like('p.nama', $q)
+                    ->group_end();
+            }
+            $rows = @$this->db->order_by('f.id', 'DESC')->limit(15)->get()->result();
+            foreach ((array) $rows as $r) {
+                $cust = trim((string) ($r->namacaloncustomer ?: 'Calon Customer'));
+                $brg = trim((string) ($r->nama_barang ?: ''));
+                $stStr = trim((string) ($r->namastatus ?: 'Pipeline'));
+                $stLow = strtolower($stStr);
+                $badge = (strpos($stLow, 'win') !== false || strpos($stLow, 'deal') !== false || strpos($stLow, 'closing') !== false)
+                    ? 'success'
+                    : ((strpos($stLow, 'lose') !== false || strpos($stLow, 'batal') !== false) ? 'danger' : 'info');
+                $meta = [];
+                if ($brg !== '') $meta[] = ['label' => 'Produk', 'value' => $brg];
+                if (!empty($r->pic_nama)) $meta[] = ['label' => 'Marketing', 'value' => $r->pic_nama];
+                if (!empty($r->jenispekerjaan)) $meta[] = ['label' => 'Pekerjaan', 'value' => $r->jenispekerjaan];
+
+                $items[] = [
+                    'type'     => 'funnel',
+                    'id'       => (string) $r->id,
+                    'code'     => 'FNL #' . $r->id,
+                    'title'    => $cust . ($brg !== '' ? (' — ' . $brg) : ''),
+                    'subtitle' => trim(($r->jenispekerjaan ?: 'Marketing Funnel') . ($r->pic_nama ? ' • ' . $r->pic_nama : '')),
+                    'status'   => $stStr,
+                    'badge'    => $badge,
+                    'meta'     => $meta,
+                    'url'      => 'funnel',
+                ];
+            }
+        } elseif ($cmd === 'pelanggan') {
+            $this->db
+                ->select('id_pelanggan, identitas_pelanggan, kota, provinsi, cpname, kontak, tipe_bisnis, email')
+                ->from('pelanggan');
+            if ($q !== '') {
+                $this->db->group_start()
+                    ->like('identitas_pelanggan', $q)
+                    ->or_like('kota', $q)
+                    ->or_like('provinsi', $q)
+                    ->or_like('cpname', $q)
+                    ->group_end();
+            }
+            $rows = @$this->db->order_by('id_pelanggan', 'DESC')->limit(15)->get()->result();
+            foreach ((array) $rows as $r) {
+                $loc = trim(($r->kota ?: '') . ($r->provinsi ? ', ' . $r->provinsi : ''), ', ');
+                $meta = [];
+                if ($loc !== '') $meta[] = ['label' => 'Lokasi', 'value' => $loc];
+                if (!empty($r->cpname)) $meta[] = ['label' => 'CP', 'value' => $r->cpname];
+                if (!empty($r->kontak)) $meta[] = ['label' => 'Kontak', 'value' => $r->kontak];
+                if (!empty($r->tipe_bisnis)) $meta[] = ['label' => 'Tipe', 'value' => $r->tipe_bisnis];
+
+                $items[] = [
+                    'type'     => 'pelanggan',
+                    'id'       => (string) $r->id_pelanggan,
+                    'code'     => 'CUST #' . $r->id_pelanggan,
+                    'title'    => (string) $r->identitas_pelanggan,
+                    'subtitle' => $loc ?: ($r->tipe_bisnis ?: 'Pelanggan / Instansi'),
+                    'status'   => (string) ($r->tipe_bisnis ?: 'Pelanggan'),
+                    'badge'    => 'info',
+                    'meta'     => $meta,
+                    'url'      => 'pelanggan',
+                ];
+            }
+        } elseif ($cmd === 'karyawan') {
+            $this->db
+                ->select('p.pengguna_id, p.nama, p.jabatan, p.no_hp, p.email, d.nama AS nama_divisi')
+                ->from('pengguna p')
+                ->join('divisi d', 'd.id_divisi = p.id_divisi', 'left')
+                ->where('p.is_active', 1);
+            if ($q !== '') {
+                $this->db->group_start()
+                    ->like('p.nama', $q)
+                    ->or_like('p.jabatan', $q)
+                    ->or_like('d.nama', $q)
+                    ->or_like('p.no_hp', $q)
+                    ->group_end();
+            }
+            $rows = @$this->db->order_by('p.nama', 'ASC')->limit(15)->get()->result();
+            foreach ((array) $rows as $r) {
+                $meta = [];
+                if (!empty($r->jabatan)) $meta[] = ['label' => 'Jabatan', 'value' => $r->jabatan];
+                if (!empty($r->nama_divisi)) $meta[] = ['label' => 'Divisi', 'value' => $r->nama_divisi];
+                if (!empty($r->no_hp)) $meta[] = ['label' => 'No. HP / WA', 'value' => $r->no_hp];
+                if (!empty($r->email)) $meta[] = ['label' => 'Email', 'value' => $r->email];
+
+                $items[] = [
+                    'type'     => 'karyawan',
+                    'id'       => (string) $r->pengguna_id,
+                    'code'     => 'ID-' . $r->pengguna_id,
+                    'title'    => (string) $r->nama,
+                    'subtitle' => trim(($r->jabatan ?: '') . ($r->nama_divisi ? ' • ' . $r->nama_divisi : '')),
+                    'status'   => (string) ($r->nama_divisi ?: 'Aktif'),
+                    'badge'    => 'success',
+                    'meta'     => $meta,
+                    'url'      => '',
+                ];
+            }
+        } elseif ($cmd === 'visilab') {
+            if (@$this->db->table_exists('visilab_perizinan_alat')) {
+                $this->db
+                    ->select('id, nama_instansi, jenis_alat, status_perizinan, marketing_nama, tgl_jatuh_tempo, tgl_exp_kalibrasi')
+                    ->from('visilab_perizinan_alat');
+                if ($q !== '') {
+                    $this->db->group_start()
+                        ->like('nama_instansi', $q)
+                        ->or_like('jenis_alat', $q)
+                        ->or_like('status_perizinan', $q)
+                        ->or_like('marketing_nama', $q)
+                        ->group_end();
+                }
+                $rows = @$this->db->order_by('id', 'DESC')->limit(15)->get()->result();
+                foreach ((array) $rows as $r) {
+                    $stStr = trim((string) ($r->status_perizinan ?: 'Proses'));
+                    $stLow = strtolower($stStr);
+                    $badge = (strpos($stLow, 'terbit') !== false || strpos($stLow, 'selesai') !== false || strpos($stLow, 'aktif') !== false) ? 'success' : 'info';
+                    $meta = [];
+                    if (!empty($r->jenis_alat)) $meta[] = ['label' => 'Alat', 'value' => $r->jenis_alat];
+                    if (!empty($r->marketing_nama)) $meta[] = ['label' => 'Marketing', 'value' => $r->marketing_nama];
+                    if (!empty($r->tgl_jatuh_tempo)) $meta[] = ['label' => 'Jatuh Tempo', 'value' => $r->tgl_jatuh_tempo];
+                    if (!empty($r->tgl_exp_kalibrasi)) $meta[] = ['label' => 'Exp Kalibrasi', 'value' => $r->tgl_exp_kalibrasi];
+
+                    $items[] = [
+                        'type'     => 'visilab',
+                        'id'       => (string) $r->id,
+                        'code'     => 'VLAB #' . $r->id,
+                        'title'    => trim($r->nama_instansi . ' — ' . $r->jenis_alat),
+                        'subtitle' => trim(($r->jenis_alat ?: '') . ($r->marketing_nama ? ' • ' . $r->marketing_nama : '')),
+                        'status'   => $stStr,
+                        'badge'    => $badge,
+                        'meta'     => $meta,
+                        'url'      => 'perizinan_visilab',
+                    ];
+                }
+            }
+        } elseif ($cmd === 'kompetitor') {
+            if (@$this->db->table_exists('database_kompetitor')) {
+                $this->db
+                    ->select('id, nama_perusahaan, nama_produk, brand, model_tipe, kategori_alat, lokal_import, harga_ekatalog, harga_reguler')
+                    ->from('database_kompetitor')
+                    ->where('deleted', 0);
+                if ($q !== '') {
+                    $this->db->group_start()
+                        ->like('nama_perusahaan', $q)
+                        ->or_like('nama_produk', $q)
+                        ->or_like('brand', $q)
+                        ->or_like('model_tipe', $q)
+                        ->or_like('kategori_alat', $q)
+                        ->group_end();
+                }
+                $rows = @$this->db->order_by('id', 'DESC')->limit(15)->get()->result();
+                foreach ((array) $rows as $r) {
+                    $meta = [
+                        ['label' => 'Brand/Tipe', 'value' => trim(($r->brand ?: '-') . ($r->model_tipe ? ' ' . $r->model_tipe : ''))],
+                        ['label' => 'Kategori', 'value' => (string) ($r->kategori_alat ?: '-')],
+                    ];
+                    if (!empty($r->harga_ekatalog) && (float) $r->harga_ekatalog > 0) {
+                        $meta[] = ['label' => 'E-Katalog', 'value' => 'Rp ' . number_format((float) $r->harga_ekatalog, 0, ',', '.')];
+                    }
+                    if (!empty($r->harga_reguler) && (float) $r->harga_reguler > 0) {
+                        $meta[] = ['label' => 'Reguler', 'value' => 'Rp ' . number_format((float) $r->harga_reguler, 0, ',', '.')];
+                    }
+                    $items[] = [
+                        'type'     => 'kompetitor',
+                        'id'       => (string) $r->id,
+                        'code'     => (string) ($r->lokal_import ?: 'Kompetitor'),
+                        'title'    => trim($r->nama_produk . ' (' . $r->brand . ')'),
+                        'subtitle' => trim($r->nama_perusahaan . ($r->kategori_alat ? ' • ' . $r->kategori_alat : '')),
+                        'status'   => (string) ($r->lokal_import ?: 'Import'),
+                        'badge'    => ($r->lokal_import === 'Lokal') ? 'success' : 'warning',
+                        'meta'     => $meta,
+                        'url'      => 'kompetitor',
+                    ];
+                }
+            }
+        } elseif ($cmd === 'forecast') {
+            $this->db
+                ->select('f.id, f.kode, f.status, f.id_kategori, f.kode_po_supplier, f.created_at, p.nama AS pengaju, k.nama_kategori')
+                ->from('forecast f')
+                ->join('pengguna p', 'p.pengguna_id = f.id_pengaju', 'left')
+                ->join('kategori_barang k', 'k.id_kategori = f.id_kategori', 'left');
+            if ($q !== '') {
+                $this->db->group_start()
+                    ->like('f.kode', $q)
+                    ->or_like('k.nama_kategori', $q)
+                    ->or_like('p.nama', $q)
+                    ->or_like('f.kode_po_supplier', $q)
+                    ->group_end();
+            }
+            $rows = @$this->db->order_by('f.id', 'DESC')->limit(15)->get()->result();
+            foreach ((array) $rows as $r) {
+                $stStr = trim((string) ($r->status ?: 'Draft'));
+                $stLow = strtolower($stStr);
+                $badge = (strpos($stLow, 'approve') !== false || strpos($stLow, 'selesai') !== false || strpos($stLow, 'done') !== false)
+                    ? 'success'
+                    : ((strpos($stLow, 'tolak') !== false || strpos($stLow, 'reject') !== false) ? 'danger' : 'info');
+                $meta = [];
+                if (!empty($r->nama_kategori)) $meta[] = ['label' => 'Kategori', 'value' => $r->nama_kategori];
+                if (!empty($r->pengaju)) $meta[] = ['label' => 'Pengaju', 'value' => $r->pengaju];
+                if (!empty($r->kode_po_supplier)) $meta[] = ['label' => 'PO Supplier', 'value' => $r->kode_po_supplier];
+                if (!empty($r->created_at)) $meta[] = ['label' => 'Dibuat', 'value' => substr((string) $r->created_at, 0, 10)];
+
+                $items[] = [
+                    'type'     => 'forecast',
+                    'id'       => (string) $r->id,
+                    'code'     => (string) ($r->kode ?: ('FC #' . $r->id)),
+                    'title'    => 'Forecast ' . ($r->kode ?: ('#' . $r->id)) . (!empty($r->nama_kategori) ? (' — ' . $r->nama_kategori) : ''),
+                    'subtitle' => trim(($r->nama_kategori ?: 'PO Forecast') . ($r->pengaju ? ' • ' . $r->pengaju : '')),
+                    'status'   => $stStr,
+                    'badge'    => $badge,
+                    'meta'     => $meta,
+                    'url'      => 'forecast/show/detail_data/' . (int) ($r->id_kategori ?? 0) . '/' . (int) $r->id,
                 ];
             }
         }

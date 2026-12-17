@@ -91,6 +91,11 @@ assert(is_array($card) && $card['type'] === 'po' && count($card['meta']) === 1, 
 $xssCard = $m->parseCardPayload(['type' => 'stok', 'title' => 'Alat X', 'url' => 'javascript:alert(1)']);
 assert(is_array($xssCard) && $xssCard['url'] === '', 'javascript: URL must be stripped from Smart Card');
 assert($m->parseCardPayload(['type' => 'unknown', 'title' => 'Test']) === null, 'Unknown card type must return null');
+assert(count($m->getAllowedSlashCommands()) === 15, 'Expected 15 slash commands');
+foreach (['pomasuk', 'tracking', 'visilab', 'tiket', 'training', 'it', 'funnel', 'pelanggan', 'karyawan', 'kompetitor', 'forecast'] as $newCmd) {
+    $parsedNew = $m->parseCardPayload(['type' => $newCmd, 'title' => 'Sample ' . $newCmd]);
+    assert(is_array($parsedNew) && $parsedNew['type'] === $newCmd, "Slash command card $newCmd must parse");
+}
 
 // 7. Mini Polling & Checklist Payload Parser
 $poll = $m->parsePollOrChecklistPayload([
