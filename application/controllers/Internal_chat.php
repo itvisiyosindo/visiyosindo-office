@@ -322,6 +322,205 @@ class Internal_chat extends CI_Controller
         return false;
     }
 
+    private function _validatePdfFile($filePath, $origName, $maxBytes = Md_internal_chat::PDF_MAX_BYTES)
+    {
+        if (!is_file($filePath)) {
+            return ['ok' => false, 'error' => 'File PDF tidak ditemukan saat validasi.'];
+        }
+        $size = (int) @filesize($filePath);
+        if ($size <= 0 || $size > $maxBytes) {
+            return ['ok' => false, 'error' => 'Ukuran file PDF maksimal 10 MB.'];
+        }
+        $fh = @fopen($filePath, 'rb');
+        $head = $fh ? @fread($fh, 1024) : false;
+        if ($fh) {
+            @fclose($fh);
+        }
+        if ($head === false || strpos($head, '%PDF-') === false) {
+            return ['ok' => false, 'error' => 'File bukan dokumen PDF yang valid.'];
+        }
+        $extOrig = strtolower((string) pathinfo((string) $origName, PATHINFO_EXTENSION));
+        $detectedMime = '';
+        if (function_exists('finfo_open')) {
+            $fi = @finfo_open(FILEINFO_MIME_TYPE);
+            if ($fi) {
+                $detectedMime = strtolower((string) @finfo_file($fi, $filePath));
+                @finfo_close($fi);
+            }
+        }
+        $mimeAllowed = ($detectedMime === '' || in_array($detectedMime, ['application/pdf', 'application/x-pdf', 'application/octet-stream'], true));
+        if (!$mimeAllowed || ($extOrig !== 'pdf' && !in_array($detectedMime, ['application/pdf', 'application/x-pdf'], true))) {
+            return ['ok' => false, 'error' => 'Format file harus berupa dokumen PDF yang valid.'];
+        }
+        return ['ok' => true, 'size' => $size];
+    }
+
+    private function _ensureUploadDirs(&$targetDir, &$chunkDir)
+    {
+        $targetDir = FCPATH . 'uploads/internal_chat/';
+        if (!is_dir($targetDir) && !@mkdir($targetDir, 0755, true) && !is_dir($targetDir)) {
+            return false;
+        }
+        $htaccess = $targetDir . '.htaccess';
+        if (!is_file($htaccess)) {
+            @file_put_contents($htaccess, "Options -Indexes\n<FilesMatch \"\\.(php|phtml|php3|php4|php5|phar)$\">\n    Require all denied\n</FilesMatch>\n");
+        }
+        $chunkDir = $targetDir . '.chunks/';
+        if (!is_dir($chunkDir) && !@mkdir($chunkDir, 0755, true) && !is_dir($chunkDir)) {
+            return false;
+        }
+        $chunkHt = $chunkDir . '.htaccess';
+        if (!is_file($chunkHt)) {
+            @file_put_contents($chunkHt, "Require all denied\n");
+        }
+        return true;
+    }
+
+    private function _consumeStagedUpload($stagedId, $canonicalId, $roomId)
+    {
+        $stagedId = trim((string) $stagedId);
+        if (!preg_match('/^[a-f0-9]{16,40}$/', $stagedId)) {
+            return ['error' => 'Token lampiran tidak valid. Silakan unggah ulang file PDF.'];
+        }
+        $receiptPath = FCPATH . 'uploads/internal_chat/.chunks/ready_' . (int) $canonicalId . '_' . $stagedId . '.json';
+        if (!is_file($receiptPath)) {
+            return ['error' => 'Lampiran sementara sudah kedaluwarsa. Silakan unggah ulang file PDF.'];
+        }
+        $raw = @file_get_contents($receiptPath);
+        @unlink($receiptPath);
+        $data = $raw ? @json_decode($raw, true) : null;
+        if (!is_array($data) || (int) ($data['room_id'] ?? 0) !== (int) $roomId) {
+            return ['error' => 'Lampiran tidak cocok dengan room tujuan.'];
+        }
+        if ((int) ($data['created_at'] ?? 0) < (time() - 1800)) {
+            if (!empty($data['path'])) {
+                $this->md_internal_chat->deletePhysicalImage($data['path']);
+            }
+            return ['error' => 'Lampiran sementara sudah kedaluwarsa. Silakan unggah ulang.'];
+        }
+        $rel = ltrim(str_replace('\\', '/', (string) ($data['path'] ?? '')), '/');
+        if (strpos($rel, 'uploads/internal_chat/') !== 0 || !is_file(FCPATH . $rel)) {
+            return ['error' => 'File lampiran tidak ditemukan di server.'];
+        }
+        return [
+            'path'       => $rel,
+            'expires_at' => (string) ($data['expires_at'] ?? date('Y-m-d H:i:s', time() + Md_internal_chat::IMAGE_RETENTION_SECONDS)),
+        ];
+    }
+
+    public function upload_chunk()
+    {
+        $me = $this->_me();
+        $roomId = (int) $this->input->post('room_id');
+        if ($roomId <= 0 || !$this->md_internal_chat->isMember($roomId, $me['id'], !empty($me['is_admin']))) {
+            $this->_json(['status' => 'error', 'msg' => 'Anda tidak memiliki akses ke room ini.'], 403);
+        }
+
+        $uploadId = trim((string) $this->input->post('upload_id', TRUE));
+        $chunkIndex = (int) $this->input->post('chunk_index');
+        $totalChunks = (int) $this->input->post('total_chunks');
+        $origName = (string) $this->input->post('filename', TRUE);
+
+        if (!preg_match('/^[a-f0-9]{16,40}$/', $uploadId) || $totalChunks < 1 || $totalChunks > 12 || $chunkIndex < 0 || $chunkIndex >= $totalChunks) {
+            $this->_json(['status' => 'error', 'msg' => 'Parameter potongan upload tidak valid.'], 422);
+        }
+        if (empty($_FILES['chunk']) || $_FILES['chunk']['error'] !== UPLOAD_ERR_OK) {
+            $this->_json(['status' => 'error', 'msg' => 'Gagal menerima potongan file PDF. Silakan coba lagi.'], 422);
+        }
+        $chunkSize = (int) ($_FILES['chunk']['size'] ?? 0);
+        if ($chunkSize <= 0 || $chunkSize > 1572864) { // maks 1.5 MB per chunk agar selalu lolos batas 2M/4M server
+            $this->_json(['status' => 'error', 'msg' => 'Ukuran potongan file tidak valid.'], 422);
+        }
+
+        $targetDir = '';
+        $chunkDir = '';
+        if (!$this->_ensureUploadDirs($targetDir, $chunkDir)) {
+            $this->_json(['status' => 'error', 'msg' => 'Gagal menyiapkan folder penyimpanan lampiran.'], 500);
+        }
+
+        // Bersihkan potongan upload gagal/lama (> 30 menit) saat memulai upload baru
+        if ($chunkIndex === 0) {
+            $staleFiles = @glob($chunkDir . '{part_,ready_}*', GLOB_BRACE);
+            $cutoff = time() - 1800;
+            if (is_array($staleFiles)) {
+                foreach ($staleFiles as $sf) {
+                    if (is_file($sf) && (int) @filemtime($sf) < $cutoff) {
+                        @unlink($sf);
+                    }
+                }
+            }
+        }
+
+        $canonicalId = $this->md_internal_chat->getCanonicalUserId($me['id']);
+        $partPath = $chunkDir . 'part_' . $canonicalId . '_' . $uploadId . '.part';
+        if ($chunkIndex > 0 && !is_file($partPath)) {
+            $this->_json(['status' => 'error', 'msg' => 'Sesi upload potongan tidak ditemukan. Silakan ulangi.'], 422);
+        }
+
+        $currentSize = ($chunkIndex === 0) ? 0 : (int) @filesize($partPath);
+        if (($currentSize + $chunkSize) > Md_internal_chat::PDF_MAX_BYTES) {
+            @unlink($partPath);
+            $this->_json(['status' => 'error', 'msg' => 'Ukuran file PDF maksimal 10 MB.'], 422);
+        }
+
+        $in = @fopen($_FILES['chunk']['tmp_name'], 'rb');
+        $out = @fopen($partPath, $chunkIndex === 0 ? 'wb' : 'ab');
+        if (!$in || !$out) {
+            if ($in) @fclose($in);
+            if ($out) @fclose($out);
+            $this->_json(['status' => 'error', 'msg' => 'Gagal menulis potongan file di server.'], 500);
+        }
+        $copied = @stream_copy_to_stream($in, $out);
+        @fclose($in);
+        @fclose($out);
+        if ($copied === false) {
+            @unlink($partPath);
+            $this->_json(['status' => 'error', 'msg' => 'Gagal menggabungkan potongan file PDF.'], 500);
+        }
+
+        if ($chunkIndex < $totalChunks - 1) {
+            $this->_json([
+                'status'   => 'ok',
+                'done'     => false,
+                'received' => $chunkIndex + 1,
+                'total'    => $totalChunks,
+            ]);
+        }
+
+        // Potongan terakhir: validasi PDF penuh lalu pindahkan ke folder lampiran permanen (30 hari)
+        $chk = $this->_validatePdfFile($partPath, $origName);
+        if (empty($chk['ok'])) {
+            @unlink($partPath);
+            $this->_json(['status' => 'error', 'msg' => $chk['error'] ?? 'File PDF tidak valid.'], 422);
+        }
+
+        $rand = function_exists('random_bytes') ? bin2hex(random_bytes(6)) : substr(md5(uniqid('', true)), 0, 12);
+        $cleanPdf = $this->md_internal_chat->sanitizePdfDisplayName($origName);
+        $slug = preg_replace('/\.pdf$/i', '', $cleanPdf);
+        $fileName = 'ic_' . date('Ymd_His') . '_' . $rand . '__' . $slug . '.pdf';
+        $destFull = $targetDir . $fileName;
+
+        if (!@rename($partPath, $destFull)) {
+            @unlink($partPath);
+            $this->_json(['status' => 'error', 'msg' => 'Gagal menyimpan file PDF ke server.'], 500);
+        }
+
+        $expiresAt = date('Y-m-d H:i:s', time() + Md_internal_chat::IMAGE_RETENTION_SECONDS);
+        $receiptPath = $chunkDir . 'ready_' . $canonicalId . '_' . $uploadId . '.json';
+        @file_put_contents($receiptPath, json_encode([
+            'path'       => 'uploads/internal_chat/' . $fileName,
+            'room_id'    => $roomId,
+            'expires_at' => $expiresAt,
+            'created_at' => time(),
+        ]));
+
+        $this->_json([
+            'status'    => 'ok',
+            'done'      => true,
+            'staged_id' => $uploadId,
+        ]);
+    }
+
     private function _handleImageUpload()
     {
         if (empty($_FILES['image']) || empty($_FILES['image']['name']) || $_FILES['image']['error'] === UPLOAD_ERR_NO_FILE) {
@@ -329,7 +528,7 @@ class Internal_chat extends CI_Controller
         }
         if ($_FILES['image']['error'] !== UPLOAD_ERR_OK) {
             if ($_FILES['image']['error'] === UPLOAD_ERR_INI_SIZE || $_FILES['image']['error'] === UPLOAD_ERR_FORM_SIZE) {
-                return ['error' => 'Ukuran file melebihi batas upload server (maks. 10 MB untuk PDF / 5 MB untuk foto).'];
+                return ['error' => 'Ukuran file melebihi batas upload server. Silakan muat ulang halaman dan coba lagi.'];
             }
             return ['error' => 'Gagal mengunggah lampiran. Silakan coba lagi.'];
         }
@@ -338,44 +537,18 @@ class Internal_chat extends CI_Controller
         $origName = (string) ($_FILES['image']['name'] ?? '');
         $fileSize = (int) ($_FILES['image']['size'] ?? 0);
 
-        $targetDir = FCPATH . 'uploads/internal_chat/';
-        if (!is_dir($targetDir) && !@mkdir($targetDir, 0755, true) && !is_dir($targetDir)) {
+        $targetDir = '';
+        $chunkDir = '';
+        if (!$this->_ensureUploadDirs($targetDir, $chunkDir)) {
             return ['error' => 'Gagal menyiapkan folder penyimpanan lampiran.'];
-        }
-        $htaccess = $targetDir . '.htaccess';
-        if (!is_file($htaccess)) {
-            @file_put_contents($htaccess, "Options -Indexes\n<FilesMatch \"\\.(php|phtml|php3|php4|php5|phar)$\">\n    Require all denied\n</FilesMatch>\n");
         }
 
         $rand = function_exists('random_bytes') ? bin2hex(random_bytes(6)) : substr(md5(uniqid('', true)), 0, 12);
         $baseName = 'ic_' . date('Ymd_His') . '_' . $rand;
 
         // Cek apakah file adalah dokumen PDF valid (%PDF- magic header)
-        $isPdf = false;
-        $extOrig = strtolower((string) pathinfo($origName, PATHINFO_EXTENSION));
-        $fh = @fopen($tmpPath, 'rb');
-        $head = $fh ? @fread($fh, 1024) : false;
-        if ($fh) {
-            @fclose($fh);
-        }
-        if ($head !== false && strpos($head, '%PDF-') !== false) {
-            $detectedMime = '';
-            if (function_exists('finfo_open')) {
-                $fi = @finfo_open(FILEINFO_MIME_TYPE);
-                if ($fi) {
-                    $detectedMime = strtolower((string) @finfo_file($fi, $tmpPath));
-                    @finfo_close($fi);
-                }
-            }
-            if ($extOrig === 'pdf' || in_array($detectedMime, ['application/pdf', 'application/x-pdf'], true)) {
-                $isPdf = true;
-            }
-        }
-
-        if ($isPdf) {
-            if ($fileSize <= 0 || $fileSize > Md_internal_chat::PDF_MAX_BYTES) {
-                return ['error' => 'Ukuran file PDF maksimal 10 MB.'];
-            }
+        $pdfChk = $this->_validatePdfFile($tmpPath, $origName);
+        if (!empty($pdfChk['ok'])) {
             $cleanPdf = $this->md_internal_chat->sanitizePdfDisplayName($origName);
             $slug = preg_replace('/\.pdf$/i', '', $cleanPdf);
             $fileName = $baseName . '__' . $slug . '.pdf';
@@ -387,6 +560,8 @@ class Internal_chat extends CI_Controller
                 'path'       => 'uploads/internal_chat/' . $fileName,
                 'expires_at' => date('Y-m-d H:i:s', time() + Md_internal_chat::IMAGE_RETENTION_SECONDS),
             ];
+        } elseif (strtolower((string) pathinfo($origName, PATHINFO_EXTENSION)) === 'pdf') {
+            return ['error' => $pdfChk['error'] ?? 'File bukan dokumen PDF yang valid.'];
         }
 
         $maxBytes = 5 * 1024 * 1024; // 5 MB untuk foto
@@ -486,6 +661,9 @@ class Internal_chat extends CI_Controller
     {
         $me = $this->_me();
         $roomId = (int) $this->input->post('room_id');
+        if ($roomId <= 0 && empty($_POST) && !empty($_SERVER['CONTENT_LENGTH'])) {
+            $this->_json(['status' => 'error', 'msg' => 'Ukuran file melebihi batas POST server. Silakan muat ulang halaman dan coba lagi.'], 413);
+        }
         $membership = $this->md_internal_chat->isMember($roomId, $me['id'], !empty($me['is_admin']));
         if (!$membership) {
             $this->_json(['status' => 'error', 'msg' => 'Anda bukan anggota room ini.'], 403);
@@ -505,7 +683,13 @@ class Internal_chat extends CI_Controller
             }
         }
 
-        $upload = $this->_handleImageUpload();
+        $stagedId = trim((string) $this->input->post('staged_upload_id', TRUE));
+        if ($stagedId !== '') {
+            $canonicalId = $this->md_internal_chat->getCanonicalUserId($me['id']);
+            $upload = $this->_consumeStagedUpload($stagedId, $canonicalId, $roomId);
+        } else {
+            $upload = $this->_handleImageUpload();
+        }
         if (!empty($upload['error'])) {
             $this->_json(['status' => 'error', 'msg' => $upload['error']], 422);
         }
