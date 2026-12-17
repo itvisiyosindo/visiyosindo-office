@@ -899,6 +899,48 @@ body.icw-standalone-app #icw-panel {
 }
 .icw-composer-wrap.show { display: flex; }
 
+.icw-typing-bar {
+    display: none;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 12px;
+    font-size: 11.5px;
+    font-weight: 500;
+    color: #059669;
+    background: rgba(16, 185, 129, 0.08);
+    border-bottom: 1px solid rgba(16, 185, 129, 0.18);
+}
+.icw-typing-bar.show { display: flex; }
+.icw-typing-dots {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    flex-shrink: 0;
+}
+.icw-typing-dots span {
+    width: 5px;
+    height: 5px;
+    border-radius: 50%;
+    background: #10b981;
+    animation: icwTypingBounce 1.2s infinite ease-in-out;
+}
+.icw-typing-dots span:nth-child(2) { animation-delay: 0.16s; }
+.icw-typing-dots span:nth-child(3) { animation-delay: 0.32s; }
+@keyframes icwTypingBounce {
+    0%, 80%, 100% { transform: translateY(0); opacity: 0.4; }
+    40% { transform: translateY(-3px); opacity: 1; }
+}
+.icw-typing-sub {
+    color: #059669 !important;
+    font-weight: 600;
+    font-style: italic;
+}
+.icw-room-preview.is-typing {
+    color: #059669 !important;
+    font-weight: 600;
+    font-style: italic;
+}
+
 .icw-reply-bar {
     display: none;
     align-items: center;
@@ -2501,6 +2543,11 @@ body.icw-standalone-app #icw-panel {
                     <div class="icw-mention-popup" id="icw-mention-popup"></div>
                     <div class="icw-mention-popup" id="icw-slash-popup"></div>
 
+                    <div class="icw-typing-bar" id="icw-typing-bar">
+                        <span class="icw-typing-dots"><span></span><span></span><span></span></span>
+                        <span id="icw-typing-text" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis;"></span>
+                    </div>
+
                     <div class="icw-edit-bar" id="icw-edit-bar">
                         <div style="min-width:0;">
                             <div style="font-weight:700;"><i class="fas fa-pen"></i> Mengedit Pesan (maks. 1 jam)</div>
@@ -3032,6 +3079,12 @@ body.icw-standalone-app #icw-panel {
         pinnedMessages: [],
         pinnedIdx: 0,
         readStates: [],
+        typingUsers: [],
+        typingByRoom: {},
+        activeRoomSubHtml: '',
+        typingPingLastAt: 0,
+        typingPingRoomId: 0,
+        typingStopTimer: null,
         unvisitedMentionIds: [],
         allMentionIds: [],
         replyTo: null,
@@ -3552,6 +3605,7 @@ body.icw-standalone-app #icw-panel {
                 state.myLinkedIds = res.me.linked_ids.map(function(x) { return parseInt(x, 10); });
             }
             state.rooms = res.rooms || [];
+            state.typingByRoom = (res.typing_map && typeof res.typing_map === 'object') ? res.typing_map : {};
             updateBadge(res.total_unread);
             if (!state.globalSearchMode) {
                 renderRoomList();
@@ -3653,6 +3707,9 @@ body.icw-standalone-app #icw-panel {
             if (um > 0) badgesHtml += '<span class="icw-mention-badge" title="' + um + ' tag belum dibaca">@' + (um > 9 ? '9+' : um) + '</span>';
             if (u > 0) badgesHtml += '<span class="icw-unread">' + (u > 99 ? '99+' : u) + '</span>';
 
+            var typingList = (state.typingByRoom && state.typingByRoom[String(r.id)]) ? state.typingByRoom[String(r.id)] : [];
+            var typingPreview = formatTypingText(typingList);
+
             return '<div class="icw-room-item ' + (isActive ? 'active' : '') + '" data-room-id="' + r.id + '">' +
                 renderRoomAvatarHtml(r) +
                 '<div class="icw-room-meta">' +
@@ -3665,7 +3722,9 @@ body.icw-standalone-app #icw-panel {
                     '</div>' +
                     (tags ? '<div class="icw-room-tags">' + tags + '</div>' : '') +
                     '<div class="icw-room-bottom">' +
-                        '<div class="icw-room-preview">' + esc(r.last_message_preview || 'Belum ada pesan') + '</div>' +
+                        (typingPreview
+                            ? '<div class="icw-room-preview is-typing">' + esc(typingPreview) + '</div>'
+                            : '<div class="icw-room-preview">' + esc(r.last_message_preview || 'Belum ada pesan') + '</div>') +
                         '<div style="display:flex;align-items:center;gap:3px;flex-shrink:0;">' + badgesHtml + '</div>' +
                     '</div>' +
                 '</div>' +
@@ -3762,11 +3821,101 @@ body.icw-standalone-app #icw-panel {
         }
     }
 
+    function formatTypingText(names) {
+        if (!Array.isArray(names) || !names.length) return '';
+        if (names.length === 1) return names[0] + ' sedang mengetik...';
+        if (names.length === 2) return names[0] + ' dan ' + names[1] + ' sedang mengetik...';
+        return names[0] + ', ' + names[1] + ', dan ' + (names.length - 2) + ' lainnya sedang mengetik...';
+    }
+
+    function renderTypingIndicator() {
+        var names = Array.isArray(state.typingUsers) ? state.typingUsers : [];
+        var txt = formatTypingText(names);
+        var $bar = $('#icw-typing-bar');
+        if (txt) {
+            $('#icw-typing-text').text(txt);
+            $bar.addClass('show');
+            $('#icw-active-sub').html('<span class="icw-typing-sub">' + esc(txt) + '</span>');
+        } else {
+            $bar.removeClass('show');
+            $('#icw-typing-text').text('');
+            if (state.activeRoomSubHtml) {
+                $('#icw-active-sub').html(state.activeRoomSubHtml);
+            }
+        }
+        if (state.activeRoomId) {
+            var key = String(state.activeRoomId);
+            if (!state.typingByRoom || typeof state.typingByRoom !== 'object') state.typingByRoom = {};
+            var prevTxt = formatTypingText(state.typingByRoom[key] || []);
+            if (names.length) {
+                state.typingByRoom[key] = names.slice();
+            } else {
+                delete state.typingByRoom[key];
+            }
+            if (prevTxt !== txt && !state.globalSearchMode) {
+                renderRoomList();
+            }
+        }
+    }
+
+    function sendTypingPing(roomId, isTyping) {
+        roomId = parseInt(roomId || 0, 10);
+        if (!roomId) return;
+        $.ajax({
+            url: API + 'typing',
+            type: 'POST',
+            data: { room_id: roomId, is_typing: isTyping ? 1 : 0 },
+            dataType: 'json',
+            timeout: 4000
+        });
+    }
+
+    function notifyTyping(isTyping) {
+        if (isTyping) {
+            var rid = state.activeRoomId;
+            if (!rid) return;
+            var now = Date.now();
+            if (state.typingPingRoomId !== rid || (now - state.typingPingLastAt) >= 2500) {
+                state.typingPingLastAt = now;
+                state.typingPingRoomId = rid;
+                sendTypingPing(rid, true);
+            }
+            if (state.typingStopTimer) clearTimeout(state.typingStopTimer);
+            state.typingStopTimer = setTimeout(function() {
+                state.typingStopTimer = null;
+                if (state.typingPingRoomId) {
+                    var stopRid = state.typingPingRoomId;
+                    state.typingPingRoomId = 0;
+                    state.typingPingLastAt = 0;
+                    sendTypingPing(stopRid, false);
+                }
+            }, 3500);
+        } else {
+            if (state.typingStopTimer) {
+                clearTimeout(state.typingStopTimer);
+                state.typingStopTimer = null;
+            }
+            if (state.typingPingRoomId) {
+                var oldRid = state.typingPingRoomId;
+                state.typingPingRoomId = 0;
+                state.typingPingLastAt = 0;
+                sendTypingPing(oldRid, false);
+            }
+        }
+    }
+
     function selectRoom(roomId, targetMsgId) {
         roomId = parseInt(roomId, 10);
         if (!roomId) return;
+        if (state.activeRoomId && state.activeRoomId !== roomId) {
+            notifyTyping(false);
+        }
         var openedFromMentionFilter = (state.quickFilter === 'mention');
         state.activeRoomId = roomId;
+        state.typingUsers = [];
+        state.activeRoomSubHtml = '';
+        $('#icw-typing-bar').removeClass('show');
+        $('#icw-typing-text').text('');
         state.messages = [];
         state.oldestMsgId = 0;
         state.lastMsgId = 0;
@@ -3862,7 +4011,12 @@ body.icw-standalone-app #icw-panel {
                 subParts.push('<span class="icw-tag ref">' + esc(room.ref_label) + '</span>');
             }
         }
-        $('#icw-active-sub').html(subParts.join(' '));
+        state.activeRoomSubHtml = subParts.join(' ');
+        if (state.typingUsers && state.typingUsers.length) {
+            $('#icw-active-sub').html('<span class="icw-typing-sub">' + esc(formatTypingText(state.typingUsers)) + '</span>');
+        } else {
+            $('#icw-active-sub').html(state.activeRoomSubHtml);
+        }
 
         // Update mute room button icon based on state.rooms
         var roomMeta = null;
@@ -4020,6 +4174,9 @@ body.icw-standalone-app #icw-panel {
         if (Array.isArray(res.read_states)) {
             state.readStates = res.read_states;
         }
+        if (Array.isArray(res.typing_users)) {
+            state.typingUsers = res.typing_users;
+        }
         if (Array.isArray(res.allowed_slash_commands)) {
             state.allowedSlashCommands = res.allowed_slash_commands;
         }
@@ -4028,6 +4185,7 @@ body.icw-standalone-app #icw-panel {
         }
         state.canManage = !!res.can_manage;
         renderActiveRoomHeader(res.room);
+        renderTypingIndicator();
         updateBadge(res.total_unread);
     }
 
@@ -4728,6 +4886,14 @@ body.icw-standalone-app #icw-panel {
         var hasCard = !extraPollObj && !!state.pendingCard;
         if (!msg && !gUrl && !hasPhoto && !hasCard && !extraPollObj) return;
 
+        // Hentikan timer status mengetik lokal (server send_message juga langsung membersihkan)
+        if (state.typingStopTimer) {
+            clearTimeout(state.typingStopTimer);
+            state.typingStopTimer = null;
+        }
+        state.typingPingRoomId = 0;
+        state.typingPingLastAt = 0;
+
         // Kumpulkan mention_ids yang tag-nya masih ada di teks
         var mentionMap = {};
         if (!extraPollObj) {
@@ -5170,7 +5336,7 @@ body.icw-standalone-app #icw-panel {
             if (state.isOpen && state.activeRoomId && document.visibilityState !== 'hidden') {
                 fetchMessages(false);
             }
-        }, 4000);
+        }, 3000);
         state.pollRoomTimer = setInterval(function() {
             if (state.isOpen && document.visibilityState !== 'hidden') {
                 loadRooms(true);
@@ -5194,6 +5360,7 @@ body.icw-standalone-app #icw-panel {
     }
 
     function closePanel() {
+        notifyTyping(false);
         state.isOpen = false;
         document.body.classList.remove('icw-chat-open', 'icw-chat-fullscreen');
         $('#icw-root').removeClass('icw-panel-open icw-fullscreen');
@@ -5726,6 +5893,11 @@ body.icw-standalone-app #icw-panel {
         if (e.type === 'input') {
             applyListNewlineInputFallback(this, e);
             autoResizeComposer();
+            if (!state.editingMsg && ($(this).val() || '').trim().length > 0) {
+                notifyTyping(true);
+            } else {
+                notifyTyping(false);
+            }
         }
         if (e.type === 'keyup' && (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'Enter' || e.key === 'Escape')) return;
         checkMentionTrigger();

@@ -230,4 +230,19 @@ assert($m->isBobAriyosRow((object) ['pengguna_id' => 889, 'nama' => 'Direksi', '
 assert($m->isBobAriyosRow((object) ['pengguna_id' => 25, 'nama' => 'Budi Santoso', 'email' => 'budi@visiyosindo.id']) === false, 'Regular user must not match Bob Ariyos');
 assert($m->isBobAriyosRow(null) === false, 'Null row must return false');
 
-echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 30d Photo + Mentions/DeepLink/@semua + WA Cooldown + WA Group Mirror + SmartCard + Slash Role ACL + Ack/Reminder + Poll/Checklist + Reactions + Mandatory Bob Ariyos)\n";
+// 15. Ephemeral Typing Indicator pruner & self-exclusion
+$typingSample = [
+    '10' => ['name' => 'Budi Santoso', 'expires_at' => $baseTs + 5, 'updated_at' => $baseTs],
+    '20' => ['name' => 'Sari Dewi', 'expires_at' => $baseTs + 4, 'updated_at' => $baseTs + 1],
+    '30' => ['name' => 'Kadaluwarsa', 'expires_at' => $baseTs - 1, 'updated_at' => $baseTs - 7],
+    '40' => ['name' => 'Pas Habis', 'expires_at' => $baseTs, 'updated_at' => $baseTs - 6],
+];
+$prunedAll = $m->pruneTypingEntries($typingSample, $baseTs, 0);
+assert(count($prunedAll['active']) === 2, 'Only non-expired entries should remain active');
+assert($prunedAll['names'] === ['Sari Dewi', 'Budi Santoso'], 'Most recently updated typer must come first');
+$prunedSelf = $m->pruneTypingEntries($typingSample, $baseTs, 20);
+assert($prunedSelf['names'] === ['Budi Santoso'], 'Viewer own canonical ID must be excluded from visible names');
+assert(count($prunedSelf['active']) === 2, 'Active map must keep viewer entry so file write does not wipe self');
+assert($m->pruneTypingEntries(null, $baseTs, 10)['names'] === [], 'Invalid input must return empty names');
+
+echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 30d Photo + Mentions/DeepLink/@semua + WA Cooldown + WA Group Mirror + SmartCard + Slash Role ACL + Ack/Reminder + Poll/Checklist + Reactions + Mandatory Bob Ariyos + Typing Indicator)\n";

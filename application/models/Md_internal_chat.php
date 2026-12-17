@@ -5,6 +5,7 @@ class Md_internal_chat extends CI_Model
 {
     const IMAGE_RETENTION_SECONDS = 2592000; // 30 hari (30 * 86400)
     const IMAGE_TARGET_MAX_BYTES = 100352;   // ~98 KB (< 100 KB)
+    const TYPING_TTL_SECONDS = 6;            // Status mengetik aktif 6 detik per ping
 
     private $_linkCache = null;
     private $_mandatoryProjectMemberIdsCache = null;
@@ -4999,5 +5000,180 @@ class Md_internal_chat extends CI_Model
                 'last_at'        => (string) ($statRow->last_at ?? $room->last_message_at),
             ],
         ];
+    }
+
+    /**
+     * Pure helper: menyaring daftar pengetik aktif (belum kedaluwarsa & bukan viewer sendiri).
+     */
+    public function pruneTypingEntries($entries, $nowTs = null, $excludeCanonicalId = 0)
+    {
+        $now = ($nowTs !== null) ? (int) $nowTs : time();
+        $exclude = (int) $excludeCanonicalId;
+        $active = [];
+        $visible = [];
+
+        if (!is_array($entries)) {
+            return ['active' => [], 'names' => []];
+        }
+        foreach ($entries as $uidKey => $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            $uid = (int) $uidKey;
+            $exp = (int) ($row['expires_at'] ?? 0);
+            $name = trim((string) ($row['name'] ?? ''));
+            if ($uid <= 0 || $exp <= $now || $name === '') {
+                continue;
+            }
+            $active[(string) $uid] = [
+                'name'       => $name,
+                'expires_at' => $exp,
+                'updated_at' => (int) ($row['updated_at'] ?? $now),
+            ];
+            if ($exclude <= 0 || $uid !== $exclude) {
+                $visible[] = [
+                    'name'       => $name,
+                    'updated_at' => (int) ($row['updated_at'] ?? $now),
+                ];
+            }
+        }
+
+        usort($visible, function ($a, $b) {
+            if ($a['updated_at'] !== $b['updated_at']) {
+                return $b['updated_at'] <=> $a['updated_at'];
+            }
+            return strcasecmp($a['name'], $b['name']);
+        });
+
+        $names = [];
+        foreach ($visible as $v) {
+            if (!in_array($v['name'], $names, true)) {
+                $names[] = $v['name'];
+            }
+        }
+        return ['active' => $active, 'names' => $names];
+    }
+
+    private function _typingFilePath($roomId)
+    {
+        $roomId = (int) $roomId;
+        if ($roomId <= 0 || !defined('FCPATH')) {
+            return '';
+        }
+        return FCPATH . 'uploads/internal_chat/.typing/room_' . $roomId . '.json';
+    }
+
+    /**
+     * Simpan / hapus status mengetik user pada room di file ephemeral per-room (nol beban query DB).
+     * shortcut: state file lokal di disk server, upgrade ke Redis jika suatu saat multi-node web server.
+     */
+    public function setTyping($roomId, $penggunaId, $userName = '', $isTyping = true)
+    {
+        $path = $this->_typingFilePath($roomId);
+        if ($path === '') {
+            return false;
+        }
+        $canonical = $this->getCanonicalUserId($penggunaId);
+        if ($canonical <= 0) {
+            return false;
+        }
+        if (!$isTyping && !is_file($path)) {
+            return true;
+        }
+
+        $dir = dirname($path);
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
+        if (!is_dir($dir)) {
+            return false;
+        }
+
+        $fp = @fopen($path, 'c+');
+        if (!$fp) {
+            return false;
+        }
+        $shouldUnlink = false;
+        if (@flock($fp, LOCK_EX)) {
+            $raw = stream_get_contents($fp);
+            $decoded = ($raw !== false && $raw !== '') ? json_decode($raw, true) : [];
+            $now = time();
+            $pruned = $this->pruneTypingEntries(is_array($decoded) ? $decoded : [], $now, 0);
+            $active = $pruned['active'];
+
+            if ($isTyping) {
+                $displayName = $this->formatChatDisplayName($canonical, $userName);
+                if ($displayName === '') {
+                    $displayName = 'Rekan Tim';
+                }
+                $active[(string) $canonical] = [
+                    'name'       => $displayName,
+                    'expires_at' => $now + self::TYPING_TTL_SECONDS,
+                    'updated_at' => $now,
+                ];
+            } else {
+                unset($active[(string) $canonical]);
+            }
+
+            if (empty($active)) {
+                @ftruncate($fp, 0);
+                $shouldUnlink = true;
+            } else {
+                @rewind($fp);
+                @ftruncate($fp, 0);
+                @fwrite($fp, json_encode($active, JSON_UNESCAPED_UNICODE));
+                @fflush($fp);
+            }
+            @flock($fp, LOCK_UN);
+        }
+        @fclose($fp);
+        if ($shouldUnlink) {
+            @unlink($path);
+        }
+        return true;
+    }
+
+    public function clearTyping($roomId, $penggunaId)
+    {
+        return $this->setTyping($roomId, $penggunaId, '', false);
+    }
+
+    public function getTypingUsers($roomId, $viewerId)
+    {
+        $path = $this->_typingFilePath($roomId);
+        if ($path === '' || !is_file($path)) {
+            return [];
+        }
+        $raw = @file_get_contents($path);
+        if ($raw === false || $raw === '') {
+            return [];
+        }
+        $decoded = json_decode($raw, true);
+        $now = time();
+        $exclude = $this->getCanonicalUserId($viewerId);
+        $pruned = $this->pruneTypingEntries(is_array($decoded) ? $decoded : [], $now, $exclude);
+        if (empty($pruned['active'])) {
+            $mtime = (int) @filemtime($path);
+            if ($mtime > 0 && ($now - $mtime) >= self::TYPING_TTL_SECONDS) {
+                @unlink($path);
+            }
+        }
+        return $pruned['names'];
+    }
+
+    public function getTypingUsersForRooms($roomIds, $viewerId)
+    {
+        $map = [];
+        foreach ((array) $roomIds as $rid) {
+            $rid = (int) $rid;
+            if ($rid <= 0) {
+                continue;
+            }
+            $names = $this->getTypingUsers($rid, $viewerId);
+            if (!empty($names)) {
+                $map[(string) $rid] = $names;
+            }
+        }
+        return $map;
     }
 }

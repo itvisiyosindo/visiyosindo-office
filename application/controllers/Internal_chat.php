@@ -120,12 +120,18 @@ class Internal_chat extends CI_Controller
 
         $rooms = $this->md_internal_chat->getRoomsForUser($me['id'], $type, $status, $search, !empty($me['is_admin']));
         $totalUnread = $this->md_internal_chat->getTotalUnread($me['id']);
+        $roomIds = [];
+        foreach ($rooms as $rm) {
+            $roomIds[] = (int) $rm->id;
+        }
+        $typingMap = $this->md_internal_chat->getTypingUsersForRooms($roomIds, $me['id']);
 
         $this->_json([
             'status'       => 'ok',
             'me'           => $me,
             'total_unread' => $totalUnread,
             'rooms'        => $rooms,
+            'typing_map'   => $typingMap,
         ]);
     }
 
@@ -216,6 +222,7 @@ class Internal_chat extends CI_Controller
             'has_more_newer'   => $page['has_more_newer'],
             'pinned_messages'  => $this->md_internal_chat->getRoomPinnedMessages($roomId),
             'read_states'      => $this->md_internal_chat->getRoomReadStates($roomId),
+            'typing_users'     => $this->md_internal_chat->getTypingUsers($roomId, $me['id']),
             'total_unread'     => $this->md_internal_chat->getTotalUnread($me['id']),
             'server_now'       => $nowTs,
             'sync_token'       => date('Y-m-d H:i:s', $nowTs - 1),
@@ -474,6 +481,8 @@ class Internal_chat extends CI_Controller
             $this->_json(['status' => 'error', 'msg' => $res['error']], 422);
         }
 
+        $this->md_internal_chat->clearTyping($roomId, $me['id']);
+
         $responsePayload = [
             'status'     => 'ok',
             'message'    => $res['message'],
@@ -496,6 +505,22 @@ class Internal_chat extends CI_Controller
         }
 
         $this->_json($responsePayload);
+    }
+
+    public function typing()
+    {
+        $me = $this->_me();
+        $roomId = (int) $this->input->post('room_id');
+        if ($roomId <= 0) {
+            $this->_json(['status' => 'error', 'msg' => 'Room tidak valid.'], 422);
+        }
+        $membership = $this->md_internal_chat->isMember($roomId, $me['id'], !empty($me['is_admin']));
+        if (!$membership) {
+            $this->_json(['status' => 'error', 'msg' => 'Anda tidak memiliki akses ke room ini.'], 403);
+        }
+        $isTyping = ((int) $this->input->post('is_typing')) === 1;
+        $this->md_internal_chat->setTyping($roomId, $me['id'], $me['nama'], $isTyping);
+        $this->_json(['status' => 'ok']);
     }
 
     public function edit_message()
