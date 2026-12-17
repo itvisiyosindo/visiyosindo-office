@@ -2667,6 +2667,9 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
             }
             var rb = refTypeBadge(r.ref_type);
             if (rb) tags += '<span class="icw-tag ref">' + esc(rb) + '</span>';
+            if (typeof r.is_joined !== 'undefined' && parseInt(r.is_joined, 10) === 0) {
+                tags += '<span class="icw-tag" style="background:#ede9fe;color:#6d28d9;">Pantau Admin</span>';
+            }
             var u = parseInt(r.unread_count || 0, 10);
             var um = parseInt(r.unread_mention_count || 0, 10);
             var badgesHtml = '';

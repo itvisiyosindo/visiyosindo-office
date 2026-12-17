@@ -589,23 +589,38 @@ class Md_internal_chat extends CI_Model
         $this->db->db_debug = $origDebug;
     }
 
-    public function isMember($roomId, $penggunaId)
+    public function isMember($roomId, $penggunaId, $allowAdmin = false)
     {
+        $roomId = (int) $roomId;
         $linkedIds = $this->getLinkedUserIds($penggunaId);
-        if (empty($linkedIds)) {
-            return null;
+        if (!empty($linkedIds)) {
+            $row = $this->db
+                ->select('m.id, m.role')
+                ->from('internal_chat_members m')
+                ->join('internal_chat_rooms r', 'r.id = m.room_id AND r.deleted_at IS NULL', 'inner')
+                ->where('m.room_id', $roomId)
+                ->where_in('m.pengguna_id', $linkedIds)
+                ->order_by("FIELD(m.role, 'owner', 'member')", '', FALSE)
+                ->limit(1)
+                ->get()
+                ->row();
+            if ($row) {
+                $row->is_joined = true;
+                return $row;
+            }
         }
-        $row = $this->db
-            ->select('m.id, m.role')
-            ->from('internal_chat_members m')
-            ->join('internal_chat_rooms r', 'r.id = m.room_id AND r.deleted_at IS NULL', 'inner')
-            ->where('m.room_id', (int) $roomId)
-            ->where_in('m.pengguna_id', $linkedIds)
-            ->order_by("FIELD(m.role, 'owner', 'member')", '', FALSE)
-            ->limit(1)
-            ->get()
-            ->row();
-        return $row ?: null;
+        // Administrator dapat mengakses & memantau semua room aktif meski belum bergabung
+        if ($allowAdmin && $roomId > 0) {
+            $room = $this->getRoomById($roomId);
+            if ($room) {
+                return (object) [
+                    'id'        => 0,
+                    'role'      => 'owner',
+                    'is_joined' => false,
+                ];
+            }
+        }
+        return null;
     }
 
     private function _cut($str, $len)
@@ -887,7 +902,7 @@ class Md_internal_chat extends CI_Model
         return $row ? (int) $row->total_unread : 0;
     }
 
-    public function getRoomsForUser($penggunaId, $roomType = '', $status = '', $search = '')
+    public function getRoomsForUser($penggunaId, $roomType = '', $status = '', $search = '', $isAdmin = false)
     {
         $linkedIds = $this->getLinkedUserIds($penggunaId);
         if (empty($linkedIds)) {
@@ -914,32 +929,66 @@ class Md_internal_chat extends CI_Model
             $params[] = $like;
         }
 
-        $sql = "SELECT
-                    r.*,
-                    mem.my_role,
-                    mem.max_read_id AS last_read_message_id,
-                    mem.is_pinned,
-                    mem.is_muted,
-                    (SELECT COUNT(*) FROM internal_chat_members m2 WHERE m2.room_id = r.id) AS member_count,
-                    (SELECT COUNT(*) FROM internal_chat_messages msg
-                      WHERE msg.room_id = r.id
-                        AND msg.id > mem.max_read_id
-                        AND msg.sender_id NOT IN ({$ph})
-                        AND msg.is_deleted = 0) AS unread_count
-                FROM (
-                    SELECT
-                        room_id,
-                        CASE WHEN SUM(CASE WHEN role = 'owner' THEN 1 ELSE 0 END) > 0 THEN 'owner' ELSE 'member' END AS my_role,
-                        MAX(last_read_message_id) AS max_read_id,
-                        MAX(is_pinned) AS is_pinned,
-                        MAX(is_muted) AS is_muted
-                    FROM internal_chat_members
-                    WHERE pengguna_id IN ({$ph})
-                    GROUP BY room_id
-                ) mem
-                INNER JOIN internal_chat_rooms r ON r.id = mem.room_id
-                {$whereSql}
-                ORDER BY mem.is_pinned DESC, COALESCE(r.last_message_at, r.created_at) DESC, r.id DESC";
+        if ($isAdmin) {
+            // Administrator melihat seluruh room aktif meski belum join (room yang belum di-join tidak membanjiri badge unread)
+            $sql = "SELECT
+                        r.*,
+                        COALESCE(mem.my_role, 'owner') AS my_role,
+                        COALESCE(mem.max_read_id, 0) AS last_read_message_id,
+                        COALESCE(mem.is_pinned, 0) AS is_pinned,
+                        COALESCE(mem.is_muted, 0) AS is_muted,
+                        CASE WHEN mem.room_id IS NOT NULL THEN 1 ELSE 0 END AS is_joined,
+                        (SELECT COUNT(*) FROM internal_chat_members m2 WHERE m2.room_id = r.id) AS member_count,
+                        CASE WHEN mem.room_id IS NOT NULL THEN (
+                            SELECT COUNT(*) FROM internal_chat_messages msg
+                             WHERE msg.room_id = r.id
+                               AND msg.id > mem.max_read_id
+                               AND msg.sender_id NOT IN ({$ph})
+                               AND msg.is_deleted = 0
+                        ) ELSE 0 END AS unread_count
+                    FROM internal_chat_rooms r
+                    LEFT JOIN (
+                        SELECT
+                            room_id,
+                            CASE WHEN SUM(CASE WHEN role = 'owner' THEN 1 ELSE 0 END) > 0 THEN 'owner' ELSE 'member' END AS my_role,
+                            MAX(last_read_message_id) AS max_read_id,
+                            MAX(is_pinned) AS is_pinned,
+                            MAX(is_muted) AS is_muted
+                        FROM internal_chat_members
+                        WHERE pengguna_id IN ({$ph})
+                        GROUP BY room_id
+                    ) mem ON mem.room_id = r.id
+                    {$whereSql}
+                    ORDER BY COALESCE(mem.is_pinned, 0) DESC, COALESCE(r.last_message_at, r.created_at) DESC, r.id DESC";
+        } else {
+            $sql = "SELECT
+                        r.*,
+                        mem.my_role,
+                        mem.max_read_id AS last_read_message_id,
+                        mem.is_pinned,
+                        mem.is_muted,
+                        1 AS is_joined,
+                        (SELECT COUNT(*) FROM internal_chat_members m2 WHERE m2.room_id = r.id) AS member_count,
+                        (SELECT COUNT(*) FROM internal_chat_messages msg
+                          WHERE msg.room_id = r.id
+                            AND msg.id > mem.max_read_id
+                            AND msg.sender_id NOT IN ({$ph})
+                            AND msg.is_deleted = 0) AS unread_count
+                    FROM (
+                        SELECT
+                            room_id,
+                            CASE WHEN SUM(CASE WHEN role = 'owner' THEN 1 ELSE 0 END) > 0 THEN 'owner' ELSE 'member' END AS my_role,
+                            MAX(last_read_message_id) AS max_read_id,
+                            MAX(is_pinned) AS is_pinned,
+                            MAX(is_muted) AS is_muted
+                        FROM internal_chat_members
+                        WHERE pengguna_id IN ({$ph})
+                        GROUP BY room_id
+                    ) mem
+                    INNER JOIN internal_chat_rooms r ON r.id = mem.room_id
+                    {$whereSql}
+                    ORDER BY mem.is_pinned DESC, COALESCE(r.last_message_at, r.created_at) DESC, r.id DESC";
+        }
 
         $rooms = $this->db->query($sql, $params)->result();
         if (empty($rooms)) {
@@ -975,6 +1024,7 @@ class Md_internal_chat extends CI_Model
 
         foreach ($rooms as $r) {
             $rid = (int) $r->id;
+            $r->is_joined = (int) ($r->is_joined ?? 1);
             $r->is_pinned = (int) ($r->is_pinned ?? 0);
             $r->is_muted = (int) ($r->is_muted ?? 0);
             $r->unread_mention_count = (int) ($mentionCounts[$rid] ?? 0);
@@ -1162,10 +1212,22 @@ class Md_internal_chat extends CI_Model
             ->result();
     }
 
-    public function findExistingRoomByRef($refType, $refId, $penggunaId)
+    public function findExistingRoomByRef($refType, $refId, $penggunaId, $isAdmin = false)
     {
         if (empty($refType) || $refType === 'manual' || empty($refId)) {
             return null;
+        }
+        if ($isAdmin) {
+            return $this->db
+                ->select('r.id, r.title, r.status')
+                ->from('internal_chat_rooms r')
+                ->where('r.ref_type', $refType)
+                ->where('r.ref_id', (string) $refId)
+                ->where('r.deleted_at IS NULL', null, FALSE)
+                ->order_by('r.id', 'DESC')
+                ->limit(1)
+                ->get()
+                ->row();
         }
         $linkedIds = $this->getLinkedUserIds($penggunaId);
         if (empty($linkedIds)) {
@@ -2564,7 +2626,7 @@ class Md_internal_chat extends CI_Model
     /**
      * Toggle reaksi emoji cepat pada pesan dan update updated_at agar live sync ke semua anggota.
      */
-    public function toggleReaction($msgId, $actorId, $emoji)
+    public function toggleReaction($msgId, $actorId, $emoji, $isAdmin = false)
     {
         $emoji = trim((string) $emoji);
         if (!in_array($emoji, $this->getAllowedReactions(), true)) {
@@ -2574,7 +2636,7 @@ class Md_internal_chat extends CI_Model
         if (!$msg || (int) ($msg->is_deleted ?? 0) === 1 || (int) ($msg->is_system ?? 0) === 1) {
             return ['error' => 'Pesan tidak valid untuk diberi reaksi.'];
         }
-        if (!$this->isMember((int) $msg->room_id, $actorId)) {
+        if (!$this->isMember((int) $msg->room_id, $actorId, $isAdmin)) {
             return ['error' => 'Anda bukan anggota room ini.'];
         }
 
@@ -2611,13 +2673,13 @@ class Md_internal_chat extends CI_Model
     /**
      * Toggle pin pesan penting pada room.
      */
-    public function togglePinMessage($msgId, $actorId)
+    public function togglePinMessage($msgId, $actorId, $isAdmin = false)
     {
         $msg = $this->getMessageById($msgId);
         if (!$msg || (int) ($msg->is_deleted ?? 0) === 1 || (int) ($msg->is_system ?? 0) === 1) {
             return ['error' => 'Pesan ini tidak dapat disematkan.'];
         }
-        if (!$this->isMember((int) $msg->room_id, $actorId)) {
+        if (!$this->isMember((int) $msg->room_id, $actorId, $isAdmin)) {
             return ['error' => 'Anda bukan anggota room ini.'];
         }
 
@@ -2641,13 +2703,13 @@ class Md_internal_chat extends CI_Model
     /**
      * Voting pada Mini Polling di dalam room.
      */
-    public function votePoll($msgId, $actorId, $optionId)
+    public function votePoll($msgId, $actorId, $optionId, $isAdmin = false)
     {
         $msg = $this->getMessageById($msgId);
         if (!$msg || (int) ($msg->is_deleted ?? 0) === 1 || empty($msg->poll_json)) {
             return ['error' => 'Polling tidak ditemukan.'];
         }
-        if (!$this->isMember((int) $msg->room_id, $actorId)) {
+        if (!$this->isMember((int) $msg->room_id, $actorId, $isAdmin)) {
             return ['error' => 'Anda bukan anggota room ini.'];
         }
 
@@ -2708,13 +2770,13 @@ class Md_internal_chat extends CI_Model
     /**
      * Centang / batal centang item pada Checklist di dalam room.
      */
-    public function toggleChecklistItem($msgId, $actorId, $actorName, $itemId)
+    public function toggleChecklistItem($msgId, $actorId, $actorName, $itemId, $isAdmin = false)
     {
         $msg = $this->getMessageById($msgId);
         if (!$msg || (int) ($msg->is_deleted ?? 0) === 1 || empty($msg->poll_json)) {
             return ['error' => 'Checklist tidak ditemukan.'];
         }
-        if (!$this->isMember((int) $msg->room_id, $actorId)) {
+        if (!$this->isMember((int) $msg->room_id, $actorId, $isAdmin)) {
             return ['error' => 'Anda bukan anggota room ini.'];
         }
 
@@ -2755,7 +2817,7 @@ class Md_internal_chat extends CI_Model
     /**
      * Tambah item baru pada Checklist yang sudah ada di room.
      */
-    public function addChecklistItem($msgId, $actorId, $text)
+    public function addChecklistItem($msgId, $actorId, $text, $isAdmin = false)
     {
         $text = mb_substr(trim((string) $text), 0, 180);
         if ($text === '') {
@@ -2765,7 +2827,7 @@ class Md_internal_chat extends CI_Model
         if (!$msg || (int) ($msg->is_deleted ?? 0) === 1 || empty($msg->poll_json)) {
             return ['error' => 'Checklist tidak ditemukan.'];
         }
-        if (!$this->isMember((int) $msg->room_id, $actorId)) {
+        if (!$this->isMember((int) $msg->room_id, $actorId, $isAdmin)) {
             return ['error' => 'Anda bukan anggota room ini.'];
         }
 
@@ -2804,23 +2866,32 @@ class Md_internal_chat extends CI_Model
     /**
      * Pencarian isi pesan di dalam satu room (In-Room Search) atau lintas semua room user (Global Search).
      */
-    public function searchMessages($penggunaId, $q, $roomId = 0, $limit = 40)
+    public function searchMessages($penggunaId, $q, $roomId = 0, $limit = 40, $isAdmin = false)
     {
         $q = trim((string) $q);
         if ($this->_len($q) < 2) {
             return [];
         }
         $linkedIds = $this->getLinkedUserIds($penggunaId);
-        if (empty($linkedIds)) {
+        if (!$isAdmin && empty($linkedIds)) {
             return [];
         }
 
         $roomId = (int) $roomId;
         $limit = max(1, min(60, (int) $limit));
-        $ph = implode(',', array_fill(0, count($linkedIds), '?'));
         $like = '%' . $q . '%';
 
-        $params = $linkedIds;
+        $params = [];
+        $memberJoinSql = '';
+        if (!$isAdmin) {
+            $ph = implode(',', array_fill(0, count($linkedIds), '?'));
+            $params = $linkedIds;
+            $memberJoinSql = "INNER JOIN (
+                    SELECT DISTINCT room_id
+                    FROM internal_chat_members
+                    WHERE pengguna_id IN ({$ph})
+                ) mem ON mem.room_id = m.room_id";
+        }
         $roomSql = '';
         if ($roomId > 0) {
             $roomSql = 'AND m.room_id = ?';
@@ -2843,11 +2914,7 @@ class Md_internal_chat extends CI_Model
                     m.poll_json,
                     m.created_at
                 FROM internal_chat_messages m
-                INNER JOIN (
-                    SELECT DISTINCT room_id
-                    FROM internal_chat_members
-                    WHERE pengguna_id IN ({$ph})
-                ) mem ON mem.room_id = m.room_id
+                {$memberJoinSql}
                 INNER JOIN internal_chat_rooms r ON r.id = m.room_id AND r.deleted_at IS NULL
                 LEFT JOIN pengguna p ON p.pengguna_id = m.sender_id
                 WHERE m.is_deleted = 0

@@ -106,7 +106,7 @@ class Internal_chat extends CI_Controller
         $status = trim((string) $this->input->get('status', TRUE));
         $search = trim((string) $this->input->get('q', TRUE));
 
-        $rooms = $this->md_internal_chat->getRoomsForUser($me['id'], $type, $status, $search);
+        $rooms = $this->md_internal_chat->getRoomsForUser($me['id'], $type, $status, $search, !empty($me['is_admin']));
         $totalUnread = $this->md_internal_chat->getTotalUnread($me['id']);
 
         $this->_json([
@@ -121,7 +121,7 @@ class Internal_chat extends CI_Controller
     {
         $me = $this->_me();
         $roomId = (int) $roomId;
-        $membership = $this->md_internal_chat->isMember($roomId, $me['id']);
+        $membership = $this->md_internal_chat->isMember($roomId, $me['id'], !empty($me['is_admin']));
         if (!$membership) {
             $this->_json(['status' => 'error', 'msg' => 'Anda tidak memiliki akses ke room ini.'], 403);
         }
@@ -145,7 +145,7 @@ class Internal_chat extends CI_Controller
     {
         $me = $this->_me();
         $roomId = (int) $roomId;
-        $membership = $this->md_internal_chat->isMember($roomId, $me['id']);
+        $membership = $this->md_internal_chat->isMember($roomId, $me['id'], !empty($me['is_admin']));
         if (!$membership) {
             $this->_json(['status' => 'error', 'msg' => 'Anda tidak memiliki akses ke room ini.'], 403);
         }
@@ -279,7 +279,7 @@ class Internal_chat extends CI_Controller
     {
         $me = $this->_me();
         $roomId = (int) $this->input->post('room_id');
-        $membership = $this->md_internal_chat->isMember($roomId, $me['id']);
+        $membership = $this->md_internal_chat->isMember($roomId, $me['id'], !empty($me['is_admin']));
         if (!$membership) {
             $this->_json(['status' => 'error', 'msg' => 'Anda bukan anggota room ini.'], 403);
         }
@@ -380,7 +380,7 @@ class Internal_chat extends CI_Controller
             $this->_json(['status' => 'error', 'msg' => 'Pesan sumber tidak valid untuk diteruskan.'], 404);
         }
 
-        if (!$this->md_internal_chat->isMember((int) $sourceMsg->room_id, $me['id'])) {
+        if (!$this->md_internal_chat->isMember((int) $sourceMsg->room_id, $me['id'], !empty($me['is_admin']))) {
             $this->_json(['status' => 'error', 'msg' => 'Anda tidak memiliki akses ke pesan asal.'], 403);
         }
 
@@ -390,7 +390,7 @@ class Internal_chat extends CI_Controller
             if ($tid <= 0) {
                 continue;
             }
-            if (!$this->md_internal_chat->isMember($tid, $me['id'])) {
+            if (!$this->md_internal_chat->isMember($tid, $me['id'], !empty($me['is_admin']))) {
                 continue;
             }
             $fwdImagePath = '';
@@ -458,7 +458,7 @@ class Internal_chat extends CI_Controller
 
         $forceCreate = (int) $this->input->post('force_create');
         if ($forceCreate !== 1 && $refType !== '' && $refType !== 'manual' && $refId !== '') {
-            $existing = $this->md_internal_chat->findExistingRoomByRef($refType, $refId, $me['id']);
+            $existing = $this->md_internal_chat->findExistingRoomByRef($refType, $refId, $me['id'], !empty($me['is_admin']));
             if ($existing) {
                 $this->_json([
                     'status'        => 'exists',
@@ -494,7 +494,7 @@ class Internal_chat extends CI_Controller
     {
         $me = $this->_me();
         $roomId = (int) $this->input->post('room_id');
-        $membership = $this->md_internal_chat->isMember($roomId, $me['id']);
+        $membership = $this->md_internal_chat->isMember($roomId, $me['id'], !empty($me['is_admin']));
         if (!$membership || ($membership->role !== 'owner' && !$me['is_admin'])) {
             $this->_json(['status' => 'error', 'msg' => 'Hanya pembuat room atau Admin yang dapat mengubah nama room.'], 403);
         }
@@ -519,7 +519,7 @@ class Internal_chat extends CI_Controller
     {
         $me = $this->_me();
         $roomId = (int) $this->input->post('room_id');
-        $membership = $this->md_internal_chat->isMember($roomId, $me['id']);
+        $membership = $this->md_internal_chat->isMember($roomId, $me['id'], !empty($me['is_admin']));
         if (!$membership || ($membership->role !== 'owner' && !$me['is_admin'])) {
             $this->_json(['status' => 'error', 'msg' => 'Hanya pembuat room atau Admin yang dapat menghapus grup.'], 403);
         }
@@ -537,7 +537,7 @@ class Internal_chat extends CI_Controller
         $roomId = (int) $this->input->post('room_id');
         $status = trim((string) $this->input->post('status', TRUE));
 
-        $membership = $this->md_internal_chat->isMember($roomId, $me['id']);
+        $membership = $this->md_internal_chat->isMember($roomId, $me['id'], !empty($me['is_admin']));
         if (!$membership) {
             $this->_json(['status' => 'error', 'msg' => 'Anda tidak memiliki akses ke room ini.'], 403);
         }
@@ -558,7 +558,7 @@ class Internal_chat extends CI_Controller
     {
         $me = $this->_me();
         $roomId = (int) $this->input->post('room_id');
-        $membership = $this->md_internal_chat->isMember($roomId, $me['id']);
+        $membership = $this->md_internal_chat->isMember($roomId, $me['id'], !empty($me['is_admin']));
         if (!$membership) {
             $this->_json(['status' => 'error', 'msg' => 'Anda tidak memiliki akses ke room ini.'], 403);
         }
@@ -581,7 +581,7 @@ class Internal_chat extends CI_Controller
         $roomId = (int) $this->input->post('room_id');
         $targetId = (int) $this->input->post('pengguna_id');
 
-        $membership = $this->md_internal_chat->isMember($roomId, $me['id']);
+        $membership = $this->md_internal_chat->isMember($roomId, $me['id'], !empty($me['is_admin']));
         if (!$membership || ($membership->role !== 'owner' && !$me['is_admin'])) {
             $this->_json(['status' => 'error', 'msg' => 'Hanya pembuat room atau Admin yang dapat mengeluarkan anggota.'], 403);
         }
@@ -668,7 +668,7 @@ class Internal_chat extends CI_Controller
         $me = $this->_me();
         $refType = trim((string) $this->input->get('ref_type', TRUE));
         $refId = trim((string) $this->input->get('ref_id', TRUE));
-        $existing = $this->md_internal_chat->findExistingRoomByRef($refType, $refId, $me['id']);
+        $existing = $this->md_internal_chat->findExistingRoomByRef($refType, $refId, $me['id'], !empty($me['is_admin']));
         $this->_json([
             'status' => 'ok',
             'room'   => $existing,
@@ -680,7 +680,7 @@ class Internal_chat extends CI_Controller
         $me = $this->_me();
         $msgId = (int) $this->input->post('message_id');
         $emoji = trim((string) $this->input->post('emoji', FALSE));
-        $res = $this->md_internal_chat->toggleReaction($msgId, $me['id'], $emoji);
+        $res = $this->md_internal_chat->toggleReaction($msgId, $me['id'], $emoji, !empty($me['is_admin']));
         if (!empty($res['error'])) {
             $this->_json(['status' => 'error', 'msg' => $res['error']], 422);
         }
@@ -694,7 +694,7 @@ class Internal_chat extends CI_Controller
     {
         $me = $this->_me();
         $msgId = (int) $this->input->post('message_id');
-        $res = $this->md_internal_chat->togglePinMessage($msgId, $me['id']);
+        $res = $this->md_internal_chat->togglePinMessage($msgId, $me['id'], !empty($me['is_admin']));
         if (!empty($res['error'])) {
             $this->_json(['status' => 'error', 'msg' => $res['error']], 422);
         }
@@ -711,7 +711,7 @@ class Internal_chat extends CI_Controller
         $me = $this->_me();
         $roomId = (int) $this->input->post('room_id');
         if (!$this->md_internal_chat->isMember($roomId, $me['id'])) {
-            $this->_json(['status' => 'error', 'msg' => 'Anda bukan anggota room ini.'], 403);
+            $this->_json(['status' => 'error', 'msg' => 'Gabung ke room terlebih dahulu untuk menyematkan room ini.'], 422);
         }
         $res = $this->md_internal_chat->togglePinRoom($roomId, $me['id']);
         if (!empty($res['error'])) {
@@ -728,7 +728,7 @@ class Internal_chat extends CI_Controller
         $me = $this->_me();
         $roomId = (int) $this->input->post('room_id');
         if (!$this->md_internal_chat->isMember($roomId, $me['id'])) {
-            $this->_json(['status' => 'error', 'msg' => 'Anda bukan anggota room ini.'], 403);
+            $this->_json(['status' => 'error', 'msg' => 'Gabung ke room terlebih dahulu untuk mengatur notifikasi room ini.'], 422);
         }
         $res = $this->md_internal_chat->toggleMuteRoom($roomId, $me['id']);
         if (!empty($res['error'])) {
@@ -745,7 +745,7 @@ class Internal_chat extends CI_Controller
         $me = $this->_me();
         $msgId = (int) $this->input->post('message_id');
         $optionId = (int) $this->input->post('option_id');
-        $res = $this->md_internal_chat->votePoll($msgId, $me['id'], $optionId);
+        $res = $this->md_internal_chat->votePoll($msgId, $me['id'], $optionId, !empty($me['is_admin']));
         if (!empty($res['error'])) {
             $this->_json(['status' => 'error', 'msg' => $res['error']], 422);
         }
@@ -760,7 +760,7 @@ class Internal_chat extends CI_Controller
         $me = $this->_me();
         $msgId = (int) $this->input->post('message_id');
         $itemId = (int) $this->input->post('item_id');
-        $res = $this->md_internal_chat->toggleChecklistItem($msgId, $me['id'], $me['nama'], $itemId);
+        $res = $this->md_internal_chat->toggleChecklistItem($msgId, $me['id'], $me['nama'], $itemId, !empty($me['is_admin']));
         if (!empty($res['error'])) {
             $this->_json(['status' => 'error', 'msg' => $res['error']], 422);
         }
@@ -775,7 +775,7 @@ class Internal_chat extends CI_Controller
         $me = $this->_me();
         $msgId = (int) $this->input->post('message_id');
         $text = trim((string) $this->input->post('text', FALSE));
-        $res = $this->md_internal_chat->addChecklistItem($msgId, $me['id'], $text);
+        $res = $this->md_internal_chat->addChecklistItem($msgId, $me['id'], $text, !empty($me['is_admin']));
         if (!empty($res['error'])) {
             $this->_json(['status' => 'error', 'msg' => $res['error']], 422);
         }
@@ -790,10 +790,10 @@ class Internal_chat extends CI_Controller
         $me = $this->_me();
         $q = trim((string) $this->input->get('q', TRUE));
         $roomId = (int) $this->input->get('room_id');
-        if ($roomId > 0 && !$this->md_internal_chat->isMember($roomId, $me['id'])) {
+        if ($roomId > 0 && !$this->md_internal_chat->isMember($roomId, $me['id'], !empty($me['is_admin']))) {
             $this->_json(['status' => 'error', 'msg' => 'Anda bukan anggota room ini.'], 403);
         }
-        $items = $this->md_internal_chat->searchMessages($me['id'], $q, $roomId, 40);
+        $items = $this->md_internal_chat->searchMessages($me['id'], $q, $roomId, 40, !empty($me['is_admin']));
         $this->_json([
             'status' => 'ok',
             'items'  => $items,
