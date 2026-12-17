@@ -3663,12 +3663,85 @@ class Md_internal_chat extends CI_Model
     }
 
     /**
-     * Pencarian isi pesan di dalam satu room (In-Room Search) atau lintas semua room user (Global Search).
+     * Pure helper: validasi tanggal pencarian format YYYY-MM-DD (mengembalikan '' jika tidak valid).
      */
-    public function searchMessages($penggunaId, $q, $roomId = 0, $limit = 40, $isAdmin = false)
+    public function parseSearchDate($dateStr)
+    {
+        $dateStr = trim((string) $dateStr);
+        if (!preg_match('/^(\d{4})-(\d{2})-(\d{2})$/', $dateStr, $m)) {
+            return '';
+        }
+        $y = (int) $m[1];
+        $mo = (int) $m[2];
+        $d = (int) $m[3];
+        if ($y < 2000 || $y > 2100 || !checkdate($mo, $d, $y)) {
+            return '';
+        }
+        return sprintf('%04d-%02d-%02d', $y, $mo, $d);
+    }
+
+    /**
+     * Pure helper: validasi bulan kalender format YYYY-MM (mengembalikan '' jika tidak valid).
+     */
+    public function parseSearchMonth($monthStr)
+    {
+        $monthStr = trim((string) $monthStr);
+        if (!preg_match('/^(\d{4})-(\d{2})$/', $monthStr, $m)) {
+            return '';
+        }
+        $y = (int) $m[1];
+        $mo = (int) $m[2];
+        if ($y < 2000 || $y > 2100 || $mo < 1 || $mo > 12) {
+            return '';
+        }
+        return sprintf('%04d-%02d', $y, $mo);
+    }
+
+    /**
+     * Daftar tanggal (1..31) dalam 1 bulan tertentu yang memiliki pesan di room ini (untuk titik penanda kalender).
+     */
+    public function getRoomMessageDaysInMonth($roomId, $monthStr)
+    {
+        $roomId = (int) $roomId;
+        $validMonth = $this->parseSearchMonth($monthStr);
+        if ($roomId <= 0 || $validMonth === '') {
+            return [];
+        }
+        $start = $validMonth . '-01 00:00:00';
+        $end = date('Y-m-01 00:00:00', strtotime($start . ' +1 month'));
+
+        $rows = $this->db->query(
+            "SELECT DISTINCT DAY(created_at) AS day_num
+             FROM internal_chat_messages
+             WHERE room_id = ?
+               AND is_deleted = 0
+               AND is_system = 0
+               AND created_at >= ?
+               AND created_at < ?
+             ORDER BY day_num ASC",
+            [$roomId, $start, $end]
+        )->result();
+
+        $days = [];
+        foreach ((array) $rows as $r) {
+            $d = (int) ($r->day_num ?? 0);
+            if ($d >= 1 && $d <= 31) {
+                $days[] = $d;
+            }
+        }
+        return $days;
+    }
+
+    /**
+     * Pencarian isi pesan di dalam satu room (In-Room Search) atau lintas semua room user (Global Search).
+     * Mendukung pencarian kata kunci, filter tanggal (YYYY-MM-DD), atau kombinasi keduanya.
+     */
+    public function searchMessages($penggunaId, $q, $roomId = 0, $limit = 40, $isAdmin = false, $date = '')
     {
         $q = trim((string) $q);
-        if ($this->_len($q) < 2) {
+        $validDate = $this->parseSearchDate($date);
+        $hasKeyword = ($this->_len($q) >= 2);
+        if (!$hasKeyword && $validDate === '') {
             return [];
         }
         $linkedIds = $this->getLinkedUserIds($penggunaId);
@@ -3678,7 +3751,6 @@ class Md_internal_chat extends CI_Model
 
         $roomId = (int) $roomId;
         $limit = max(1, min(60, (int) $limit));
-        $like = '%' . $q . '%';
 
         $params = [];
         $memberJoinSql = '';
@@ -3696,10 +3768,32 @@ class Md_internal_chat extends CI_Model
             $roomSql = 'AND m.room_id = ?';
             $params[] = $roomId;
         }
-        $params[] = $like;
-        $params[] = $like;
-        $params[] = $like;
-        $params[] = $like;
+        $dateSql = '';
+        if ($validDate !== '') {
+            $dayStart = $validDate . ' 00:00:00';
+            $dayEnd = date('Y-m-d 00:00:00', strtotime($dayStart . ' +1 day'));
+            $dateSql = 'AND m.created_at >= ? AND m.created_at < ?';
+            $params[] = $dayStart;
+            $params[] = $dayEnd;
+        }
+        $keywordSql = '';
+        if ($hasKeyword) {
+            $like = '%' . $q . '%';
+            $keywordSql = "AND (
+                      m.message LIKE ?
+                      OR m.gdrive_title LIKE ?
+                      OR m.card_json LIKE ?
+                      OR m.poll_json LIKE ?
+                      OR m.image_path LIKE ?
+                  )";
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
+            $params[] = $like;
+        }
+        // Saat loncat ke tanggal tertentu tanpa kata kunci, urutkan kronologis (awal hari di paling atas) seperti WhatsApp
+        $orderSql = (!$hasKeyword && $validDate !== '') ? 'ORDER BY m.id ASC' : 'ORDER BY m.id DESC';
 
         $sql = "SELECT
                     m.id,
@@ -3709,6 +3803,7 @@ class Md_internal_chat extends CI_Model
                     COALESCE(p.nama, CASE WHEN m.sender_id = 0 THEN 'Sistem Office' ELSE NULL END) AS sender_name,
                     m.message,
                     m.gdrive_title,
+                    m.image_path,
                     m.card_json,
                     m.poll_json,
                     m.created_at
@@ -3719,13 +3814,9 @@ class Md_internal_chat extends CI_Model
                 WHERE m.is_deleted = 0
                   AND m.is_system = 0
                   {$roomSql}
-                  AND (
-                      m.message LIKE ?
-                      OR m.gdrive_title LIKE ?
-                      OR m.card_json LIKE ?
-                      OR m.poll_json LIKE ?
-                  )
-                ORDER BY m.id DESC
+                  {$dateSql}
+                  {$keywordSql}
+                {$orderSql}
                 LIMIT {$limit}";
 
         $rows = $this->db->query($sql, $params)->result();
@@ -3740,6 +3831,10 @@ class Md_internal_chat extends CI_Model
                 $snippet = ($pl['kind'] ?? '') === 'checklist'
                     ? ('[Checklist] ' . ($pl['title'] ?? ''))
                     : ('[Polling] ' . ($pl['question'] ?? ''));
+            } elseif ($snippet === '' && !empty($r->image_path)) {
+                $snippet = $this->isPdfAttachmentPath($r->image_path)
+                    ? ('[PDF] ' . $this->extractAttachmentDisplayName($r->image_path, (int) $r->id))
+                    : '[Foto]';
             } elseif ($snippet === '' && !empty($r->gdrive_title)) {
                 $snippet = '[GDrive] ' . $r->gdrive_title;
             }

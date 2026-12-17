@@ -255,4 +255,14 @@ assert($m->extractAttachmentDisplayName('uploads/internal_chat/ic_20261217_15000
 assert($m->extractAttachmentDisplayName('uploads/internal_chat/ic_20261217_150000_abcdef123456.pdf', 99) === 'chat_dokumen_99.pdf', 'Legacy PDF path must fall back to chat_dokumen_<id>.pdf');
 assert($m->extractAttachmentDisplayName('uploads/internal_chat/ic_20261217_150000_abcdef123456.jpg', 99) === 'chat_foto_99.jpg', 'Photo path must produce chat_foto_<id>.jpg');
 
-echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 30d Photo/PDF + Mentions/DeepLink/@semua + WA Cooldown + WA Group Mirror + SmartCard + Slash Role ACL + Ack/Reminder + Poll/Checklist + Reactions + Mandatory Bob Ariyos + Typing Indicator)\n";
+// 17. Search Calendar Date & Month Validators
+assert($m->parseSearchDate('2026-12-17') === '2026-12-17', 'Valid YYYY-MM-DD must pass');
+assert($m->parseSearchDate('2026-02-29') === '', 'Non-leap Feb 29 must be rejected');
+assert($m->parseSearchDate('2024-02-29') === '2024-02-29', 'Leap Feb 29 must pass');
+assert($m->parseSearchDate('2026-13-01') === '', 'Invalid month 13 must be rejected');
+assert($m->parseSearchDate('invalid') === '', 'Garbage date must be rejected');
+assert($m->parseSearchMonth('2026-12') === '2026-12', 'Valid YYYY-MM must pass');
+assert($m->parseSearchMonth('2026-00') === '', 'Month 00 must be rejected');
+assert($m->parseSearchMonth('2026-13') === '', 'Month 13 must be rejected');
+
+echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 30d Photo/PDF + Mentions/DeepLink/@semua + WA Cooldown + WA Group Mirror + SmartCard + Slash Role ACL + Ack/Reminder + Poll/Checklist + Reactions + Mandatory Bob Ariyos + Typing Indicator + Search Calendar)\n";

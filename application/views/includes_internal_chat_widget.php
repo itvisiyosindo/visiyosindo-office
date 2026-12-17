@@ -1419,6 +1419,175 @@ body.icw-standalone-app #icw-panel {
     font-size: 11.5px;
 }
 .icw-inroom-res-item:hover { background: #eff6ff; }
+.icw-inroom-row {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+}
+.icw-inroom-cal-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #334155;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex-shrink: 0;
+    font-size: 13.5px;
+    position: relative;
+}
+.icw-inroom-cal-btn:hover { background: #eff6ff; color: #1d4ed8; border-color: #93c5fd; }
+.icw-inroom-cal-btn.active { background: #2563eb; color: #ffffff; border-color: #2563eb; }
+.icw-inroom-date-chip {
+    display: none;
+    align-items: center;
+    gap: 5px;
+    margin-top: 5px;
+    align-self: flex-start;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: #eff6ff;
+    border: 1px solid #bfdbfe;
+    color: #1d4ed8;
+    font-size: 11px;
+    font-weight: 600;
+}
+.icw-inroom-date-chip.show { display: inline-flex; }
+.icw-inroom-date-chip button {
+    border: none;
+    background: transparent;
+    color: #1d4ed8;
+    cursor: pointer;
+    padding: 0 2px;
+    font-size: 11px;
+    line-height: 1;
+}
+.icw-cal-pop {
+    display: none;
+    position: absolute;
+    top: 42px;
+    left: 12px;
+    width: 268px;
+    max-width: calc(100% - 24px);
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 12px;
+    box-shadow: 0 12px 30px rgba(15, 23, 42, 0.22);
+    padding: 10px 12px 10px;
+    z-index: 65;
+    user-select: none;
+}
+.icw-cal-pop.open { display: block; }
+.icw-cal-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+}
+.icw-cal-month {
+    font-size: 13px;
+    font-weight: 700;
+    color: #0f172a;
+}
+.icw-cal-nav {
+    display: flex;
+    gap: 4px;
+}
+.icw-cal-nav button {
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    border: 1px solid #e2e8f0;
+    background: #f8fafc;
+    color: #334155;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+}
+.icw-cal-nav button:hover:not(:disabled) { background: #eff6ff; color: #1d4ed8; border-color: #93c5fd; }
+.icw-cal-nav button:disabled { opacity: 0.35; cursor: not-allowed; }
+.icw-cal-wds {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    text-align: center;
+    font-size: 10.5px;
+    font-weight: 600;
+    color: #64748b;
+    margin-bottom: 4px;
+}
+.icw-cal-grid {
+    display: grid;
+    grid-template-columns: repeat(7, 1fr);
+    gap: 2px;
+}
+.icw-cal-day {
+    height: 32px;
+    border: none;
+    background: transparent;
+    border-radius: 50%;
+    font-size: 12px;
+    font-weight: 600;
+    color: #0f172a;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    padding: 0;
+}
+.icw-cal-day:hover:not(:disabled) { background: #eff6ff; color: #1d4ed8; }
+.icw-cal-day.other,
+.icw-cal-day.future {
+    color: #cbd5e1;
+    font-weight: 400;
+    cursor: default;
+}
+.icw-cal-day.today {
+    background: #0f172a;
+    color: #ffffff;
+}
+.icw-cal-day.selected {
+    background: #2563eb;
+    color: #ffffff;
+}
+.icw-cal-day.has-msg::after {
+    content: '';
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: #10b981;
+    position: absolute;
+    bottom: 3px;
+}
+.icw-cal-day.today.has-msg::after,
+.icw-cal-day.selected.has-msg::after {
+    background: #ffffff;
+}
+.icw-cal-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-top: 8px;
+    padding-top: 7px;
+    border-top: 1px solid #f1f5f9;
+    font-size: 10.5px;
+}
+.icw-cal-foot-btn {
+    border: none;
+    background: transparent;
+    color: #2563eb;
+    font-weight: 600;
+    cursor: pointer;
+    padding: 2px 4px;
+    font-size: 11px;
+}
+.icw-cal-foot-btn:hover { text-decoration: underline; }
 
 /* Load Older History Bar */
 .icw-load-older-bar {
@@ -2565,9 +2734,37 @@ body.icw-standalone-app #icw-panel {
                 </div>
 
                 <div class="icw-inroom-search" id="icw-inroom-search">
-                    <div style="display:flex;gap:5px;align-items:center;">
-                        <input type="text" class="icw-search-input" id="icw-inroom-search-input" placeholder="Ketik kata kunci untuk mencari di room ini (min. 2 huruf)...">
+                    <div class="icw-inroom-row">
+                        <button type="button" class="icw-inroom-cal-btn" id="icw-inroom-cal-btn" title="Cari berdasarkan Tanggal (Kalender)">
+                            <i class="far fa-calendar-alt"></i>
+                        </button>
+                        <input type="text" class="icw-search-input" id="icw-inroom-search-input" placeholder="Cari pesan di room ini atau pilih tanggal di kalender...">
                         <button type="button" class="icw-act-btn" id="icw-inroom-search-close" title="Tutup Pencarian"><i class="fas fa-times"></i></button>
+                    </div>
+                    <div class="icw-inroom-date-chip" id="icw-inroom-date-chip">
+                        <i class="far fa-calendar-check"></i>
+                        <span id="icw-inroom-date-label"></span>
+                        <button type="button" id="icw-inroom-date-clear" title="Hapus Filter Tanggal"><i class="fas fa-times"></i></button>
+                    </div>
+                    <div class="icw-cal-pop" id="icw-inroom-cal-pop">
+                        <div class="icw-cal-head">
+                            <span class="icw-cal-month" id="icw-cal-month-label"></span>
+                            <div class="icw-cal-nav">
+                                <button type="button" id="icw-cal-prev" title="Bulan Sebelumnya"><i class="fas fa-chevron-left"></i></button>
+                                <button type="button" id="icw-cal-next" title="Bulan Berikutnya"><i class="fas fa-chevron-right"></i></button>
+                            </div>
+                        </div>
+                        <div class="icw-cal-wds">
+                            <span>Min</span><span>Sen</span><span>Sel</span><span>Rab</span><span>Kam</span><span>Jum</span><span>Sab</span>
+                        </div>
+                        <div class="icw-cal-grid" id="icw-cal-grid"></div>
+                        <div class="icw-cal-foot">
+                            <span style="color:#64748b;display:inline-flex;align-items:center;gap:4px;"><span style="width:6px;height:6px;border-radius:50%;background:#10b981;display:inline-block;"></span> Ada chat</span>
+                            <div style="display:flex;gap:8px;">
+                                <button type="button" class="icw-cal-foot-btn" id="icw-cal-clear" style="display:none;color:#dc2626;">Reset</button>
+                                <button type="button" class="icw-cal-foot-btn" id="icw-cal-today">Hari Ini</button>
+                            </div>
+                        </div>
                     </div>
                     <div class="icw-inroom-results" id="icw-inroom-results"></div>
                 </div>
@@ -4040,7 +4237,11 @@ body.icw-standalone-app #icw-panel {
         closeDrawer();
         $('#icw-inroom-search').removeClass('show');
         $('#icw-inroom-search-input').val('');
+        $('#icw-inroom-cal-pop').removeClass('open');
+        $('#icw-inroom-cal-btn').removeClass('active');
+        $('#icw-inroom-date-chip').removeClass('show');
         $('#icw-inroom-results').removeClass('show').empty();
+        if (typeof resetInroomSearchDate === 'function') resetInroomSearchDate();
         $('#icw-pinned-bar').removeClass('show');
         $('#icw-pinned-dropdown').removeClass('open');
         updateMentionJumpButton();
@@ -5875,8 +6076,134 @@ body.icw-standalone-app #icw-panel {
         if (mid) jumpToMessage(mid);
     });
 
-    // In-Room Search
+    // In-Room Search + Calendar Date Picker (ala WhatsApp Web)
     var inroomSearchTimer = null;
+    var inroomSearchDate = '';
+    var calViewYear = new Date().getFullYear();
+    var calViewMonth = new Date().getMonth(); // 0..11
+    var calActiveDaysCache = {}; // key: roomId_YYYY-MM -> { dayNum: true }
+    var CAL_MONTH_NAMES = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    var CAL_MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+
+    function pad2(n) { return n < 10 ? ('0' + n) : String(n); }
+    function getTodayIso() {
+        var now = new Date(Date.now() + (state.serverOffsetSec * 1000));
+        return now.getFullYear() + '-' + pad2(now.getMonth() + 1) + '-' + pad2(now.getDate());
+    }
+    function formatDateIdShort(iso) {
+        if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+        var p = iso.split('-');
+        return parseInt(p[2], 10) + ' ' + CAL_MONTH_SHORT[parseInt(p[1], 10) - 1] + ' ' + p[0];
+    }
+    function resetInroomSearchDate() {
+        inroomSearchDate = '';
+        $('#icw-inroom-date-chip').removeClass('show');
+        $('#icw-inroom-date-label').text('');
+        $('#icw-inroom-cal-btn').removeClass('active');
+        $('#icw-inroom-cal-pop').removeClass('open');
+        $('#icw-cal-clear').hide();
+    }
+    function renderSearchCalendar() {
+        var todayIso = getTodayIso();
+        var todayParts = todayIso.split('-');
+        var todayY = parseInt(todayParts[0], 10);
+        var todayM = parseInt(todayParts[1], 10) - 1;
+        var monthKey = calViewYear + '-' + pad2(calViewMonth + 1);
+        var cacheKey = state.activeRoomId + '_' + monthKey;
+        var activeDays = calActiveDaysCache[cacheKey] || {};
+
+        $('#icw-cal-month-label').text(CAL_MONTH_NAMES[calViewMonth] + ' ' + calViewYear);
+        var atCurrentMonth = (calViewYear > todayY) || (calViewYear === todayY && calViewMonth >= todayM);
+        $('#icw-cal-next').prop('disabled', atCurrentMonth);
+        $('#icw-cal-clear').toggle(!!inroomSearchDate);
+
+        var firstDow = new Date(calViewYear, calViewMonth, 1).getDay(); // 0=Sun..6=Sat
+        var daysInMonth = new Date(calViewYear, calViewMonth + 1, 0).getDate();
+        var daysInPrev = new Date(calViewYear, calViewMonth, 0).getDate();
+
+        var cells = [];
+        for (var p = firstDow - 1; p >= 0; p--) {
+            cells.push('<button type="button" class="icw-cal-day other" disabled>' + (daysInPrev - p) + '</button>');
+        }
+        for (var d = 1; d <= daysInMonth; d++) {
+            var iso = monthKey + '-' + pad2(d);
+            var isFuture = iso > todayIso;
+            var cls = ['icw-cal-day'];
+            if (isFuture) cls.push('future');
+            if (iso === todayIso) cls.push('today');
+            if (iso === inroomSearchDate) cls.push('selected');
+            if (activeDays[d]) cls.push('has-msg');
+            cells.push('<button type="button" class="' + cls.join(' ') + '" data-iso="' + iso + '"' + (isFuture ? ' disabled' : '') + '>' + d + '</button>');
+        }
+        var rem = cells.length % 7;
+        if (rem !== 0) {
+            for (var nx = 1; nx <= (7 - rem); nx++) {
+                cells.push('<button type="button" class="icw-cal-day other" disabled>' + nx + '</button>');
+            }
+        }
+        $('#icw-cal-grid').html(cells.join(''));
+    }
+    function loadCalendarActiveDays() {
+        if (!state.activeRoomId) return;
+        var monthKey = calViewYear + '-' + pad2(calViewMonth + 1);
+        var cacheKey = state.activeRoomId + '_' + monthKey;
+        var rid = state.activeRoomId;
+        $.getJSON(API + 'message_dates?room_id=' + rid + '&month=' + encodeURIComponent(monthKey), function(res) {
+            if (!res || res.status !== 'ok') return;
+            var map = {};
+            (res.days || []).forEach(function(dayNum) { map[parseInt(dayNum, 10)] = true; });
+            calActiveDaysCache[cacheKey] = map;
+            if (state.activeRoomId === rid && $('#icw-inroom-cal-pop').hasClass('open')) {
+                renderSearchCalendar();
+            }
+        });
+    }
+    function runInroomSearch(autoJumpFirst) {
+        if (!state.activeRoomId) return;
+        var q = ($('#icw-inroom-search-input').val() || '').trim();
+        var d = inroomSearchDate;
+        if (q.length < 2 && !d) {
+            $('#icw-inroom-results').removeClass('show').empty();
+            return;
+        }
+        var url = API + 'search_messages?room_id=' + state.activeRoomId;
+        if (q.length >= 2) url += '&q=' + encodeURIComponent(q);
+        if (d) url += '&date=' + encodeURIComponent(d);
+        $('#icw-inroom-results').html('<div style="padding:8px;color:#94a3b8;font-size:11.5px;">Mencari...</div>').addClass('show');
+        $.getJSON(url, function(res) {
+            var items = (res && res.items) ? res.items : [];
+            if (!items.length) {
+                var emptyMsg = d
+                    ? ('Tidak ada pesan' + (q.length >= 2 ? (' yang cocok dengan "' + esc(q) + '"') : '') + ' pada ' + esc(formatDateIdShort(d)) + '.')
+                    : 'Tidak ada pesan yang cocok.';
+                $('#icw-inroom-results').html('<div style="padding:8px;color:#94a3b8;font-size:11.5px;">' + emptyMsg + '</div>').addClass('show');
+                return;
+            }
+            var hdr = d
+                ? '<div style="padding:5px 9px;background:#eff6ff;border-bottom:1px solid #dbeafe;font-size:10.5px;font-weight:700;color:#1d4ed8;">' + items.length + ' pesan pada ' + esc(formatDateIdShort(d)) + ' — klik untuk loncat</div>'
+                : '';
+            var html = hdr + items.map(function(it) {
+                return '<div class="icw-inroom-res-item" data-msg-id="' + it.id + '">' +
+                    '<div style="display:flex;justify-content:space-between;gap:6px;"><strong>' + esc(it.sender_name) + '</strong><span style="font-size:10px;color:#64748b;">' + esc(fmtTime(it.created_at)) + '</span></div>' +
+                    '<div style="color:#334155;">' + esc(it.snippet) + '</div>' +
+                '</div>';
+            }).join('');
+            $('#icw-inroom-results').html(html).addClass('show');
+            if (autoJumpFirst && d && q.length < 2 && items[0] && items[0].id) {
+                jumpToMessage(parseInt(items[0].id, 10));
+            }
+        });
+    }
+    function pickInroomSearchDate(iso) {
+        if (!iso) return;
+        inroomSearchDate = iso;
+        $('#icw-inroom-date-label').text(formatDateIdShort(iso));
+        $('#icw-inroom-date-chip').addClass('show');
+        $('#icw-inroom-cal-btn').addClass('active');
+        $('#icw-inroom-cal-pop').removeClass('open');
+        runInroomSearch(true);
+    }
+
     $('#icw-btn-inroom-search').on('click', function() {
         var $bar = $('#icw-inroom-search');
         $bar.toggleClass('show');
@@ -5884,38 +6211,68 @@ body.icw-standalone-app #icw-panel {
             $('#icw-inroom-search-input').focus();
         } else {
             $('#icw-inroom-search-input').val('');
+            resetInroomSearchDate();
             $('#icw-inroom-results').removeClass('show').empty();
         }
     });
     $('#icw-inroom-search-close').on('click', function() {
         $('#icw-inroom-search').removeClass('show');
         $('#icw-inroom-search-input').val('');
+        resetInroomSearchDate();
         $('#icw-inroom-results').removeClass('show').empty();
     });
-    $('#icw-inroom-search-input').on('input', function() {
-        var q = ($(this).val() || '').trim();
-        clearTimeout(inroomSearchTimer);
-        if (q.length < 2) {
-            $('#icw-inroom-results').removeClass('show').empty();
+    $('#icw-inroom-cal-btn').on('click', function(e) {
+        e.stopPropagation();
+        var $pop = $('#icw-inroom-cal-pop');
+        if ($pop.hasClass('open')) {
+            $pop.removeClass('open');
             return;
         }
+        var refIso = inroomSearchDate || getTodayIso();
+        var parts = refIso.split('-');
+        calViewYear = parseInt(parts[0], 10);
+        calViewMonth = parseInt(parts[1], 10) - 1;
+        renderSearchCalendar();
+        $pop.addClass('open');
+        loadCalendarActiveDays();
+    });
+    $('#icw-cal-prev').on('click', function(e) {
+        e.stopPropagation();
+        calViewMonth--;
+        if (calViewMonth < 0) { calViewMonth = 11; calViewYear--; }
+        renderSearchCalendar();
+        loadCalendarActiveDays();
+    });
+    $('#icw-cal-next').on('click', function(e) {
+        e.stopPropagation();
+        if ($(this).prop('disabled')) return;
+        calViewMonth++;
+        if (calViewMonth > 11) { calViewMonth = 0; calViewYear++; }
+        renderSearchCalendar();
+        loadCalendarActiveDays();
+    });
+    $('#icw-cal-grid').on('click', '.icw-cal-day:not(:disabled)', function(e) {
+        e.stopPropagation();
+        pickInroomSearchDate($(this).attr('data-iso'));
+    });
+    $('#icw-cal-today').on('click', function(e) {
+        e.stopPropagation();
+        pickInroomSearchDate(getTodayIso());
+    });
+    $('#icw-cal-clear, #icw-inroom-date-clear').on('click', function(e) {
+        e.stopPropagation();
+        resetInroomSearchDate();
+        runInroomSearch(false);
+    });
+    $(document).on('click', function(e) {
+        if ($('#icw-inroom-cal-pop').hasClass('open') && !$(e.target).closest('#icw-inroom-cal-pop, #icw-inroom-cal-btn').length) {
+            $('#icw-inroom-cal-pop').removeClass('open');
+        }
+    });
+    $('#icw-inroom-search-input').on('input', function() {
+        clearTimeout(inroomSearchTimer);
         inroomSearchTimer = setTimeout(function() {
-            if (!state.activeRoomId) return;
-            $('#icw-inroom-results').html('<div style="padding:8px;color:#94a3b8;font-size:11.5px;">Mencari...</div>').addClass('show');
-            $.getJSON(API + 'search_messages?room_id=' + state.activeRoomId + '&q=' + encodeURIComponent(q), function(res) {
-                var items = (res && res.items) ? res.items : [];
-                if (!items.length) {
-                    $('#icw-inroom-results').html('<div style="padding:8px;color:#94a3b8;font-size:11.5px;">Tidak ada pesan yang cocok.</div>').addClass('show');
-                    return;
-                }
-                var html = items.map(function(it) {
-                    return '<div class="icw-inroom-res-item" data-msg-id="' + it.id + '">' +
-                        '<div style="display:flex;justify-content:space-between;gap:6px;"><strong>' + esc(it.sender_name) + '</strong><span style="font-size:10px;color:#64748b;">' + esc(fmtTime(it.created_at)) + '</span></div>' +
-                        '<div style="color:#334155;">' + esc(it.snippet) + '</div>' +
-                    '</div>';
-                }).join('');
-                $('#icw-inroom-results').html(html).addClass('show');
-            });
+            runInroomSearch(false);
         }, 240);
     });
     $('#icw-inroom-results').on('click', '.icw-inroom-res-item', function() {

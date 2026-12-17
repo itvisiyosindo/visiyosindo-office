@@ -1302,14 +1302,38 @@ class Internal_chat extends CI_Controller
     {
         $me = $this->_me();
         $q = trim((string) $this->input->get('q', TRUE));
+        $date = trim((string) $this->input->get('date', TRUE));
         $roomId = (int) $this->input->get('room_id');
         if ($roomId > 0 && !$this->md_internal_chat->isMember($roomId, $me['id'], !empty($me['is_admin']))) {
             $this->_json(['status' => 'error', 'msg' => 'Anda bukan anggota room ini.'], 403);
         }
-        $items = $this->md_internal_chat->searchMessages($me['id'], $q, $roomId, 40, !empty($me['is_admin']));
+        $items = $this->md_internal_chat->searchMessages($me['id'], $q, $roomId, 60, !empty($me['is_admin']), $date);
         $this->_json([
             'status' => 'ok',
+            'date'   => $this->md_internal_chat->parseSearchDate($date),
             'items'  => $items,
+        ]);
+    }
+
+    public function message_dates()
+    {
+        $me = $this->_me();
+        $roomId = (int) $this->input->get('room_id');
+        $month = trim((string) $this->input->get('month', TRUE));
+        if ($month === '') {
+            $month = date('Y-m');
+        }
+        if ($roomId <= 0 || !$this->md_internal_chat->isMember($roomId, $me['id'], !empty($me['is_admin']))) {
+            $this->_json(['status' => 'error', 'msg' => 'Anda bukan anggota room ini.'], 403);
+        }
+        $validMonth = $this->md_internal_chat->parseSearchMonth($month);
+        if ($validMonth === '') {
+            $this->_json(['status' => 'error', 'msg' => 'Format bulan tidak valid.'], 422);
+        }
+        $this->_json([
+            'status' => 'ok',
+            'month'  => $validMonth,
+            'days'   => $this->md_internal_chat->getRoomMessageDaysInMonth($roomId, $validMonth),
         ]);
     }
 
