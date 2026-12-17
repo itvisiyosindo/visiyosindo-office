@@ -2240,13 +2240,13 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
             <!-- Left Sidebar -->
             <div class="icw-sidebar">
                 <div class="icw-tabs">
-                    <button type="button" class="icw-tab active" data-tab="project">
-                        <i class="fas fa-briefcase"></i> Case / Project
-                        <span class="icw-tab-badge" id="icw-tab-badge-project">0</span>
-                    </button>
-                    <button type="button" class="icw-tab" data-tab="division">
+                    <button type="button" class="icw-tab active" data-tab="division">
                         <i class="fas fa-building"></i> Divisi
                         <span class="icw-tab-badge" id="icw-tab-badge-division">0</span>
+                    </button>
+                    <button type="button" class="icw-tab" data-tab="project">
+                        <i class="fas fa-briefcase"></i> Case / Project
+                        <span class="icw-tab-badge" id="icw-tab-badge-project">0</span>
                     </button>
                 </div>
                 <div class="icw-sidebar-tools">
@@ -2858,7 +2858,7 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
 
     var state = {
         isOpen: false,
-        activeTab: 'project',
+        activeTab: 'division',
         userPickedTab: false,
         statusFilter: 'ongoing',
         quickFilter: 'all',
@@ -3365,17 +3365,6 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
                 state.myLinkedIds = res.me.linked_ids.map(function(x) { return parseInt(x, 10); });
             }
             state.rooms = res.rooms || [];
-            if (!state.userPickedTab && state.activeTab === 'project' && state.quickFilter === 'all' && !state.activeRoomId) {
-                var hasProj = state.rooms.some(function(r) {
-                    return r.room_type === 'project' && (!state.statusFilter || r.status === state.statusFilter);
-                });
-                var hasDiv = state.rooms.some(function(r) { return r.room_type === 'division'; });
-                if (!hasProj && hasDiv) {
-                    state.activeTab = 'division';
-                    $('.icw-sidebar .icw-tab').removeClass('active');
-                    $('.icw-sidebar .icw-tab[data-tab="division"]').addClass('active');
-                }
-            }
             updateBadge(res.total_unread);
             if (!state.globalSearchMode) {
                 renderRoomList();
