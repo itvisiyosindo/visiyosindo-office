@@ -1,5 +1,5 @@
 // Service Worker ringan untuk PWA Chat Internal VYM (network-first, tidak pernah cache API/POST)
-const CACHE_NAME = 'vym-chat-pwa-v2';
+const CACHE_NAME = 'vym-chat-pwa-v3';
 const STATIC_ASSETS = [
   './assets/img/chat_icon_192.png',
   './assets/img/chat_icon_512.png',
@@ -70,4 +70,75 @@ self.addEventListener('fetch', function (event) {
       })
     );
   }
+});
+
+// Klik notifikasi & Balas Langsung dari Notifikasi (Inline Reply ala WhatsApp)
+self.addEventListener('notificationclick', function (event) {
+  var notif = event.notification;
+  var data = (notif && notif.data) ? notif.data : {};
+  var roomId = parseInt(data.room_id || 0, 10);
+  var msgId = parseInt(data.msg_id || 0, 10);
+  var roomType = data.room_type || '';
+  var targetUrl = data.url || (self.registration.scope + 'app' + (roomId ? ('?chat_room=' + roomId + (msgId ? ('&chat_msg=' + msgId) : '')) : ''));
+  if (notif) notif.close();
+
+  // Mode Balas Langsung dari Notifikasi (Android Chrome/PWA & Desktop Chrome/Edge)
+  if (event.action === 'reply' && event.reply && String(event.reply).trim() && roomId > 0) {
+    var replyText = String(event.reply).trim();
+    var fd = new FormData();
+    fd.append('room_id', String(roomId));
+    fd.append('message', replyText);
+    if (msgId > 0) fd.append('reply_to_id', String(msgId));
+
+    var sendUrl = new URL('./internal_chat/send_message', self.location.href).href;
+    event.waitUntil(
+      fetch(sendUrl, {
+        method: 'POST',
+        credentials: 'include',
+        body: fd
+      }).then(function (resp) {
+        return resp.json().catch(function () { return null; });
+      }).then(function (res) {
+        if (res && res.status === 'ok') {
+          return self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (clients) {
+            clients.forEach(function (c) {
+              try { c.postMessage({ type: 'icw-refresh-room', room_id: roomId }); } catch (e) {}
+            });
+          });
+        }
+        return self.registration.showNotification('Gagal membalas chat', {
+          body: (res && res.msg) ? res.msg : 'Sesi login habis atau koneksi terputus. Klik untuk membuka chat.',
+          icon: new URL('./assets/img/chat_icon_192.png', self.location.href).href,
+          data: { room_id: roomId, msg_id: msgId, room_type: roomType, url: targetUrl }
+        });
+      }).catch(function () {
+        return self.registration.showNotification('Gagal membalas chat', {
+          body: 'Koneksi terputus. Klik untuk membuka chat.',
+          icon: new URL('./assets/img/chat_icon_192.png', self.location.href).href,
+          data: { room_id: roomId, msg_id: msgId, room_type: roomType, url: targetUrl }
+        });
+      })
+    );
+    return;
+  }
+
+  // Klik notifikasi / tombol Buka Chat -> fokuskan jendela chat atau buka tab baru
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (clients) {
+      for (var i = 0; i < clients.length; i++) {
+        var c = clients[i];
+        if (c.url && c.url.indexOf('/internal_chat/app') !== -1) {
+          try { c.postMessage({ type: 'icw-open-room', room_id: roomId, msg_id: msgId, room_type: roomType }); } catch (e) {}
+          return c.focus();
+        }
+      }
+      if (clients.length > 0) {
+        try { clients[0].postMessage({ type: 'icw-open-room', room_id: roomId, msg_id: msgId, room_type: roomType }); } catch (e) {}
+        return clients[0].focus();
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+    })
+  );
 });

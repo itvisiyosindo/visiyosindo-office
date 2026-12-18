@@ -753,8 +753,13 @@ body.icw-standalone-app #icw-panel {
     flex-shrink: 0;
 }
 .icw-photo-wrap {
-    margin-top: 6px;
+    margin-top: 2px;
     max-width: 280px;
+}
+.icw-photo-wrap + .icw-msg-text,
+.icw-pdf-card + .icw-msg-text,
+.icw-photo-expired + .icw-msg-text {
+    margin-top: 6px;
 }
 .icw-photo-img {
     display: block;
@@ -2005,9 +2010,12 @@ body.icw-standalone-app #icw-panel {
     .icw-top-btn .icw-btn-lbl-sm { display: none; }
     #icw-btn-max { display: none !important; }
 
-    .icw-sidebar { width: 100%; border-right: none; }
-    #icw-panel.icw-mobile-chat .icw-sidebar { display: none; }
-    #icw-panel:not(.icw-mobile-chat) .icw-main { display: none; }
+    body.icw-standalone-app #icw-panel .icw-sidebar,
+    #icw-panel.icw-max .icw-sidebar,
+    #icw-panel .icw-sidebar { width: 100% !important; max-width: 100% !important; border-right: none !important; }
+    #icw-panel.icw-mobile-chat .icw-sidebar { display: none !important; }
+    #icw-panel:not(.icw-mobile-chat) .icw-main { display: none !important; }
+    #icw-panel.icw-mobile-chat .icw-main { display: flex !important; width: 100% !important; }
 
     .icw-room-item { padding: 11px 10px; }
     .icw-pin-room-btn { opacity: 0.7; }
@@ -3515,20 +3523,58 @@ body.icw-standalone-app #icw-panel {
         playNotifSound(!!notif.is_mention);
 
         if ('Notification' in window && Notification.permission === 'granted') {
-            try {
-                var title = (notif.is_mention ? '[@Tag Anda] ' : '') + (notif.room_title || 'Internal Chat');
-                var body = (notif.sender_name || 'Rekan') + ': ' + (notif.preview || 'Pesan baru');
-                var n = new Notification(title, {
-                    body: body,
-                    tag: 'icw-room-' + notif.room_id,
-                    renotify: true
-                });
-                n.onclick = function() {
-                    try { window.focus(); } catch (e) {}
-                    openRoomAtMessage(parseInt(notif.room_id, 10), mid, notif.room_type);
-                    n.close();
-                };
-            } catch (e) {}
+            var title = (notif.is_mention ? '[@Tag Anda] ' : '') + (notif.room_title || 'Internal Chat');
+            var body = (notif.sender_name || 'Rekan') + ': ' + (notif.preview || 'Pesan baru');
+            var targetUrl = BASE + 'internal_chat/app?chat_room=' + encodeURIComponent(notif.room_id) + '&chat_msg=' + encodeURIComponent(mid);
+            var fallbackNative = function() {
+                try {
+                    var n = new Notification(title, {
+                        body: body,
+                        icon: BASE + 'assets/img/chat_icon_192.png',
+                        tag: 'icw-room-' + notif.room_id,
+                        renotify: true
+                    });
+                    n.onclick = function() {
+                        try { window.focus(); } catch (e) {}
+                        openRoomAtMessage(parseInt(notif.room_id, 10), mid, notif.room_type);
+                        n.close();
+                    };
+                } catch (e) {}
+            };
+
+            if ('serviceWorker' in navigator && navigator.serviceWorker.getRegistration) {
+                navigator.serviceWorker.getRegistration(BASE + 'internal_chat/').then(function(reg) {
+                    if (!reg) return navigator.serviceWorker.getRegistration();
+                    return reg;
+                }).then(function(reg) {
+                    if (reg && reg.showNotification) {
+                        var opts = {
+                            body: body,
+                            icon: BASE + 'assets/img/chat_icon_192.png',
+                            badge: BASE + 'assets/img/chat_icon_192.png',
+                            tag: 'icw-room-' + notif.room_id,
+                            renotify: true,
+                            data: {
+                                room_id: parseInt(notif.room_id, 10),
+                                msg_id: mid,
+                                room_type: notif.room_type || '',
+                                url: targetUrl
+                            },
+                            actions: [
+                                { action: 'reply', type: 'text', title: 'Balas', placeholder: 'Tulis balasan...' },
+                                { action: 'open', title: 'Buka Chat' }
+                            ]
+                        };
+                        return reg.showNotification(title, opts).catch(function() {
+                            delete opts.actions;
+                            return reg.showNotification(title, opts).catch(fallbackNative);
+                        });
+                    }
+                    fallbackNative();
+                }).catch(fallbackNative);
+            } else {
+                fallbackNative();
+            }
         }
     }
 
@@ -4540,8 +4586,8 @@ body.icw-standalone-app #icw-panel {
                     decisionHtml +
                     fwdHtml +
                     replyHtml +
-                    textHtml +
                     photoHtml +
+                    textHtml +
                     driveHtml +
                     cardHtml +
                     pollHtml +
@@ -6158,7 +6204,9 @@ body.icw-standalone-app #icw-panel {
         }
     });
     $('#icw-btn-back-list').on('click', function() {
+        notifyTyping(false);
         $('#icw-panel').removeClass('icw-mobile-chat');
+        renderRoomList();
     });
 
     // Tabs & Filters
@@ -6538,6 +6586,22 @@ body.icw-standalone-app #icw-panel {
     });
     window.addEventListener('focus', resumeRealtimeSync);
     window.addEventListener('online', resumeRealtimeSync);
+
+    // Terima pesan dari Service Worker (klik notifikasi / selesai inline reply)
+    if ('serviceWorker' in navigator && navigator.serviceWorker.addEventListener) {
+        navigator.serviceWorker.addEventListener('message', function(ev) {
+            var d = ev && ev.data;
+            if (!d || !d.type) return;
+            if (d.type === 'icw-open-room' && d.room_id) {
+                openRoomAtMessage(parseInt(d.room_id, 10), parseInt(d.msg_id || 0, 10), d.room_type || '');
+            } else if (d.type === 'icw-refresh-room') {
+                loadRooms(true);
+                if (state.activeRoomId && parseInt(d.room_id || 0, 10) === state.activeRoomId && !state.hasMoreNewer) {
+                    fetchMessages(false);
+                }
+            }
+        });
+    }
     $('#icw-messages').on('click', '#icw-btn-load-older', loadOlderMessages);
     $('#icw-btn-jump-bottom').on('click', function() {
         if (state.hasMoreNewer) {
