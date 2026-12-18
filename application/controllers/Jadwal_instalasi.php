@@ -133,35 +133,45 @@ class Jadwal_instalasi extends CI_Controller
     }
 
     /**
-     * Kirim notifikasi persetujuan Pak Rangga ke Grup Accounting ("Finance & Accounting PT. VYM") di Chat Office.
+     * Kirim notifikasi persetujuan Pak Rangga ke Grup Teknisi ("TEKNISI MEDIKAL PT. VYM") di Chat Office & WhatsApp Group.
      */
-    private function notifyAccountingGroupChat($message, $senderId = null)
+    private function notifyTeknisiGroup($message, $senderId = null)
     {
         try {
             $this->Md_internal_chat->ensureTablesExist();
-            if (!$this->db->table_exists('internal_chat_rooms')) {
-                return;
-            }
-            $actorId = (int) ($senderId ?: sessPenggunaId());
-            if ($actorId <= 0) {
-                return;
-            }
-            $actorName = function_exists('sessNama') && sessNama() ? (string) sessNama() : ('User #' . $actorId);
-            $room = $this->db->select('id')
-                ->from('internal_chat_rooms')
-                ->group_start()
-                    ->where('ref_id', 'wa_finance_accounting')
-                    ->or_like('title', 'Finance & Accounting')
-                ->group_end()
-                ->limit(1)
-                ->get()
-                ->row();
-            if ($room && (int) $room->id > 0) {
-                $chatText = "[Persetujuan Tiket & Akomodasi Instalasi]\n" . $message . "\nBuka: https://office.visiyosindo.id/jadwal_instalasi";
-                $this->Md_internal_chat->sendMessage((int) $room->id, $actorId, $actorName, ['message' => $chatText], true);
+            if ($this->db->table_exists('internal_chat_rooms')) {
+                $actorId = (int) ($senderId ?: sessPenggunaId());
+                if ($actorId > 0) {
+                    $actorName = function_exists('sessNama') && sessNama() ? (string) sessNama() : ('User #' . $actorId);
+                    $room = $this->db->select('id')
+                        ->from('internal_chat_rooms')
+                        ->group_start()
+                            ->where('ref_id', 'wa_teknisi_vym')
+                            ->or_like('title', 'TEKNISI MEDIKAL')
+                        ->group_end()
+                        ->limit(1)
+                        ->get()
+                        ->row();
+                    if ($room && (int) $room->id > 0) {
+                        $chatText = "[Persetujuan Tiket & Akomodasi Instalasi]\n" . $message . "\nBuka: https://office.visiyosindo.id/jadwal_instalasi";
+                        $this->Md_internal_chat->sendMessage((int) $room->id, $actorId, $actorName, ['message' => $chatText], true);
+                    }
+                }
             }
         } catch (\Throwable $e) {
-            log_message('error', '[JADWAL_INSTALASI ACC GROUP CHAT] ' . $e->getMessage());
+            log_message('error', '[JADWAL_INSTALASI TEKNISI GROUP CHAT] ' . $e->getMessage());
+        }
+
+        if (function_exists('sendWaGroup') && function_exists('hostWa')) {
+            try {
+                sendWaGroup([
+                    'devId' => hostWa('2'),
+                    'penerima' => 'TEKNISI MEDIKAL PT. VYM',
+                    'pesan' => "*Persetujuan Tiket & Akomodasi Instalasi*\n\n" . $message . "\n\nBuka: https://office.visiyosindo.id/jadwal_instalasi",
+                ]);
+            } catch (\Throwable $e) {
+                log_message('error', '[JADWAL_INSTALASI TEKNISI GROUP WA] ' . $e->getMessage());
+            }
         }
     }
 
@@ -957,7 +967,7 @@ class Jadwal_instalasi extends CI_Controller
         $tgl = $row->tanggal_mulai ? date('d/m/Y', strtotime($row->tanggal_mulai)) : '-';
         if ($decision === 'approve') {
             $msg = 'Saya menyetujui pemesanan tiket & akomodasi ' . $row->kode_jadwal . ' (' . $row->nama_customer . ' - ' . ($row->kota ?: '-') . ', tgl ' . $tgl . ', Teknisi: ' . ($row->teknisi_nama ?: '-') . ') — Jadwal terpilih: "' . ($row->pilihan_pic_text ?: '-') . '" | Total: Rp ' . number_format($nominal, 0, ',', '.') . ($catatan ? ' | Catatan: ' . $catatan : '') . '. Silakan Bu Mulya lanjutkan pemesanannya.';
-            $this->notifyAccountingGroupChat($msg, $roles['uid']);
+            $this->notifyTeknisiGroup($msg, $roles['uid']);
         } else {
             $msg = 'Pemesanan Tiket & Hotel ' . $row->kode_jadwal . ' (' . $row->nama_customer . ') DITOLAK/REVISI oleh Head of Accounting: ' . $catatan;
         }
@@ -969,7 +979,7 @@ class Jadwal_instalasi extends CI_Controller
         }
         $this->notifyChatOffice($msg, [$row->teknisi_id, $picId], $roles['uid']);
 
-        $this->jsonOut(['status' => true, 'message' => $decision === 'approve' ? 'Persetujuan pemesanan tersimpan & notifikasi dikirim ke Grup Accounting (Bu Mulya dapat langsung memesan tiket/hotel).' : 'Pengajuan dikembalikan untuk revisi.']);
+        $this->jsonOut(['status' => true, 'message' => $decision === 'approve' ? 'Persetujuan pemesanan tersimpan & notifikasi dikirim ke Grup Teknisi (Bu Mulya dapat langsung memesan tiket/hotel).' : 'Pengajuan dikembalikan untuk revisi.']);
     }
 
     /**

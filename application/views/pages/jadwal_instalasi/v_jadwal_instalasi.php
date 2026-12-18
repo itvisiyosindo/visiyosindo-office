@@ -815,7 +815,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     + stepBadge(1, '4.2 Bu Mulya Kirim Opsi & GDrive')
                     + stepBadge(2, '4.3 PIC Pilih Jadwal')
                     + stepBadge(3, '4.4 Bu Mulya Ajukan ke Pak Rangga')
-                    + stepBadge(4, '4.5 Pak Rangga Setujui (Grup Acc)')
+                    + stepBadge(4, '4.5 Pak Rangga Setujui (Grup Teknisi)')
                     + stepBadge(5, '4.6 Bu Mulya Kirim E-Tiket & Voucher')
                     + '</div>';
 
@@ -904,7 +904,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         + '</div></form>';
                 } else if (stage === 'menunggu_rangga' && ROLES.is_head_accounting) {
                     h += '<form id="formApproveBiaya" class="border border-success rounded bg-white p-2">'
-                        + '<small class="font-weight-bold text-success d-block mb-2">4.5 Review &amp; Persetujuan Pak Rangga (Notifikasi Otomatis ke Grup Accounting)</small>'
+                        + '<small class="font-weight-bold text-success d-block mb-2">4.5 Review &amp; Persetujuan Pak Rangga (Notifikasi Otomatis ke Grup Teknisi)</small>'
                         + '<div class="form-row align-items-end">'
                         + '<div class="col-md-7"><input type="text" name="catatan" class="form-control form-control-sm" placeholder="Catatan persetujuan / alasan revisi (wajib jika tolak)"></div>'
                         + '<div class="col-md-5 text-right">'
