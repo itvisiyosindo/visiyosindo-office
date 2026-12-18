@@ -28,11 +28,9 @@
     #modalFormJadwal .select2-container { width:100% !important; }
     .ji-total-box { background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; padding:8px 12px; font-weight:700; color:#1e40af; }
     #modalFormJadwal, #modalDetail, #modalApiConfig { overflow-y:auto !important; }
-    #modalFormJadwal .modal-dialog, #modalDetail .modal-dialog { margin:1rem auto; max-height:calc(100vh - 2rem); }
-    #modalFormJadwal .modal-content, #modalDetail .modal-content { max-height:calc(100vh - 2rem); display:flex; flex-direction:column; }
-    #modalFormJadwal .modal-header, #modalFormJadwal .modal-footer,
-    #modalDetail .modal-header, #modalDetail .modal-footer { flex-shrink:0; }
-    #modalFormJadwal .modal-body, #modalDetail .modal-body { overflow-y:auto !important; flex:1 1 auto; -webkit-overflow-scrolling:touch; }
+    #modalFormJadwal .modal-dialog, #modalDetail .modal-dialog { margin:0.75rem auto; }
+    #modalFormJadwal .modal-content, #modalDetail .modal-content { overflow:hidden; }
+    #modalFormJadwal .modal-body, #modalDetail .modal-body { max-height:calc(100vh - 170px) !important; overflow-y:auto !important; padding-bottom:24px !important; -webkit-overflow-scrolling:touch; }
 </style>
 
 <header class="page-header">
@@ -320,8 +318,12 @@
                 <div class="ji-step-box">
                     <h6>
                         <span><i class="fas fa-route text-primary mr-1"></i> Rekomendasi Teknisi (Efisiensi Dana &amp; Waktu)</span>
-                        <button type="button" class="btn btn-xs btn-outline-primary" id="btnRefreshRec">Hitung Ulang</button>
+                        <div>
+                            <button type="button" class="btn btn-xs btn-outline-info mr-1" id="btnCheckLiveHotelRec"><i class="fas fa-hotel mr-1"></i>Hotel Live</button>
+                            <button type="button" class="btn btn-xs btn-outline-primary" id="btnRefreshRec">Hitung Ulang</button>
+                        </div>
                     </h6>
+                    <div id="recLiveHotelBox" class="mb-2" style="display:none;"></div>
                     <div class="table-responsive">
                         <table class="table table-bordered table-sm mb-0 ji-rec-table" id="tblRekomendasi">
                             <thead class="thead-light">
@@ -542,6 +544,7 @@ document.addEventListener('DOMContentLoaded', function() {
         var excludeId = $('#f_id').val();
         if (!kota && !prov && !tgl1) return;
 
+        $('#recLiveHotelBox').hide().empty();
         $('#tblRekomendasi tbody').html('<tr><td colspan="6" class="text-center text-muted">Menghitung rekomendasi...</td></tr>');
         $.getJSON(BASE + 'jadwal_instalasi/recommend_teknisi', {
             kota: kota, provinsi: prov, tanggal_mulai: tgl1, tanggal_selesai: tgl2, exclude_id: excludeId
@@ -560,7 +563,10 @@ document.addEventListener('DOMContentLoaded', function() {
             var html = '';
             var conflictMap = {};
             res.data.forEach(function(r) {
-                var nonTransport = Math.max(0, Number(r.estimasi_biaya || 0) - Number(r.biaya_transport || 0));
+                var transportVal = Number(r.biaya_transport || 0);
+                var hotelVal = Number(r.biaya_hotel || 0);
+                var hotelMalam = Number(r.hotel_malam || 0);
+                var sopTetap = Math.max(0, Number(r.estimasi_biaya || 0) - transportVal - hotelVal);
                 var recBadge = r.is_recommended ? ' <span class="badge badge-success badge-rec">Paling Efisien</span>' : '';
                 var st = r.tersedia
                     ? '<span class="badge badge-success">Tersedia</span>'
@@ -580,11 +586,11 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
 
                 var rowCls = !r.tersedia ? 'table-danger' : (r.is_recommended ? 'table-success' : '');
-                html += '<tr class="' + rowCls + '" data-tersedia="' + (r.tersedia ? 1 : 0) + '" data-non-transport="' + nonTransport + '" data-total="' + Number(r.estimasi_biaya || 0) + '" data-teknisi-id="' + r.teknisi_id + '">'
+                html += '<tr class="' + rowCls + '" data-tersedia="' + (r.tersedia ? 1 : 0) + '" data-transport="' + transportVal + '" data-transport-label="' + esc('Transport: ' + fmtRp(transportVal) + ' · ' + (r.sumber_estimasi || 'Estimasi Jarak')) + '" data-hotel="' + hotelVal + '" data-hotel-malam="' + hotelMalam + '" data-hotel-label="' + (hotelMalam > 0 ? esc('Hotel ' + hotelMalam + ' mlm: ' + fmtRp(hotelVal)) : '') + '" data-sop-tetap="' + sopTetap + '" data-total="' + Number(r.estimasi_biaya || 0) + '" data-teknisi-id="' + r.teknisi_id + '" data-is-live="0">'
                     + '<td class="rec-name-cell"><strong>' + esc(r.nama) + '</strong>' + recBadge + '</td>'
                     + '<td>' + esc(r.lokasi_terakhir) + '<br><small class="text-muted">' + esc(r.lokasi_sumber) + '</small></td>'
                     + '<td>~' + r.jarak_km + ' km<br><small>' + esc(r.moda) + ' (~' + r.jam_tempuh + ' jam)</small></td>'
-                    + '<td class="rec-cost-cell"><strong>' + fmtRp(r.estimasi_biaya) + '</strong><br><small class="text-muted">Transport: ' + fmtRp(r.biaya_transport) + ' · ' + esc(r.sumber_estimasi || 'Estimasi Jarak') + '</small></td>'
+                    + '<td class="rec-cost-cell"><strong>' + fmtRp(r.estimasi_biaya) + '</strong><br><small class="text-muted">Transport: ' + fmtRp(transportVal) + (hotelMalam > 0 ? ' · Hotel ' + hotelMalam + ' mlm: ' + fmtRp(hotelVal) : '') + ' · ' + esc(r.sumber_estimasi || 'Estimasi Jarak') + '</small></td>'
                     + '<td>' + st + '</td>'
                     + '<td>' + btn + '</td>'
                     + '</tr>';
@@ -947,6 +953,125 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
+    function renderRecRowCost(tr) {
+        var trVal = Number(tr.attr('data-transport') || 0);
+        var htVal = Number(tr.attr('data-hotel') || 0);
+        var sopVal = Number(tr.attr('data-sop-tetap') || 0);
+        var newTotal = trVal + htVal + sopVal;
+        var techId = String(tr.attr('data-teknisi-id') || '');
+        var isLive = Number(tr.attr('data-is-live') || 0) === 1;
+        var trLbl = tr.attr('data-transport-label') || ('Transport: ' + fmtRp(trVal));
+        var htLbl = tr.attr('data-hotel-label') || '';
+
+        tr.attr('data-total', newTotal);
+        tr.find('.btnPickTeknisi').data('biaya', newTotal).attr('data-biaya', newTotal);
+        tr.find('.rec-cost-cell').html(
+            '<strong class="' + (isLive ? 'text-primary' : '') + '">' + fmtRp(newTotal) + '</strong>'
+            + (isLive ? ' <span class="badge badge-info">Live</span>' : '')
+            + '<br><small class="text-muted">' + esc(trLbl)
+            + (htLbl ? '<br>' + esc(htLbl) : '')
+            + (sopVal > 0 ? '<br>SOP Lain: ' + fmtRp(sopVal) : '')
+            + '</small>'
+        );
+        if ($('#f_teknisi_id').val() === techId) {
+            $('#f_estimasi_biaya').val(newTotal);
+        }
+    }
+
+    function updateRecBestHighlight() {
+        var bestRow = null;
+        var minTotal = Infinity;
+        $('#tblRekomendasi tbody tr').each(function() {
+            var tr = $(this);
+            if (Number(tr.attr('data-tersedia')) !== 1) return;
+            tr.removeClass('table-success');
+            tr.find('.badge-rec').remove();
+            var t = Number(tr.attr('data-total') || Infinity);
+            if (t < minTotal) {
+                minTotal = t;
+                bestRow = tr;
+            }
+        });
+        if (bestRow) {
+            bestRow.addClass('table-success');
+            bestRow.find('.rec-name-cell').append(' <span class="badge badge-success badge-rec">Paling Efisien</span>');
+        }
+    }
+
+    $(document).on('click', '#btnCheckLiveHotelRec', function() {
+        var kota = $('#f_kota').val();
+        var prov = $('#f_provinsi').val();
+        var ci = $('#f_tanggal_mulai').val();
+        var co = $('#f_tanggal_selesai').val();
+        if (!kota && !prov) {
+            notify('warning', 'Kota Tujuan Kosong', 'Isi Kota Tujuan terlebih dahulu untuk cek harga hotel live.');
+            return;
+        }
+        var btn = $(this);
+        btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin mr-1"></i>Cek Hotel...');
+        $('#recLiveHotelBox').show().html('<small class="text-muted"><i class="fas fa-spinner fa-spin mr-1"></i>Menarik harga hotel live di ' + esc(kota || prov) + '...</small>');
+        $.getJSON(BASE + 'jadwal_instalasi/live_hotels', {
+            kota: kota, provinsi: prov, checkin: ci, checkout: co
+        }, function(res) {
+            btn.prop('disabled', false).html('<i class="fas fa-hotel mr-1"></i>Hotel Live');
+            if (!res.ok || !(res.items && res.items.length)) {
+                $('#recLiveHotelBox').html('<div class="alert alert-warning py-1 px-2 small mb-0">' + esc(res.message || 'Tidak ditemukan hotel live untuk kota ini.') + '</div>');
+                return;
+            }
+            if (typeof res.used_month !== 'undefined') {
+                $('#txtSerpUsed').text(res.used_month);
+                $('#badgeApiStatus').text('Aktif · ' + res.used_month + '/250');
+            }
+            var applyHotelToTable = function(hotelItem) {
+                $('#tblRekomendasi tbody tr').each(function() {
+                    var tr = $(this);
+                    var malam = Number(tr.attr('data-hotel-malam') || 0);
+                    if (malam > 0) {
+                        var hTotal = Number(hotelItem.price_per_night || 0) * malam;
+                        tr.attr('data-hotel', hTotal);
+                        tr.attr('data-hotel-label', 'Hotel Live (' + hotelItem.name + '): ' + fmtRp(hotelItem.price_per_night) + ' × ' + malam + ' mlm');
+                        tr.attr('data-is-live', '1');
+                        renderRecRowCost(tr);
+                    }
+                });
+                updateRecBestHighlight();
+            };
+
+            var items = res.items.slice(0, 3);
+            applyHotelToTable(items[0]);
+            var h = '<div class="border rounded p-2 bg-white small"><div class="mb-1"><strong><i class="fas fa-hotel text-info mr-1"></i>Hotel Live di ' + esc(res.city) + '</strong> ' + (res.cached ? '<span class="badge badge-light">Cache 24j</span>' : '<span class="badge badge-info">Live</span>') + ' <span class="text-muted">(otomatis dipakai ke estimasi)</span></div>';
+            items.forEach(function(it, idx) {
+                h += '<div class="d-flex justify-content-between align-items-center py-1' + (idx > 0 ? ' border-top' : '') + '">'
+                    + '<span>' + esc(it.name) + ' <small class="text-muted">(★' + esc(it.rating) + ')</small></span>'
+                    + '<span><strong class="text-primary mr-2">' + fmtRp(it.price_per_night) + '/mlm</strong>'
+                    + '<button type="button" class="btn btn-xs btn-outline-info btnApplyRecHotel" data-name="' + esc(it.name) + '" data-night="' + it.price_per_night + '">Pakai</button></span>'
+                    + '</div>';
+            });
+            h += '</div>';
+            $('#recLiveHotelBox').html(h);
+        }).fail(function(xhr) {
+            btn.prop('disabled', false).html('<i class="fas fa-hotel mr-1"></i>Hotel Live');
+            var r = xhr.responseJSON;
+            $('#recLiveHotelBox').html('<div class="alert alert-warning py-1 px-2 small mb-0">' + esc(r && r.message ? r.message : 'Gagal menarik harga hotel live.') + '</div>');
+        });
+    });
+
+    $(document).on('click', '.btnApplyRecHotel', function() {
+        var name = $(this).data('name');
+        var perNight = Number($(this).data('night') || 0);
+        $('#tblRekomendasi tbody tr').each(function() {
+            var tr = $(this);
+            var malam = Number(tr.attr('data-hotel-malam') || 0);
+            if (malam > 0) {
+                tr.attr('data-hotel', perNight * malam);
+                tr.attr('data-hotel-label', 'Hotel Live (' + name + '): ' + fmtRp(perNight) + ' × ' + malam + ' mlm');
+                tr.attr('data-is-live', '1');
+                renderRecRowCost(tr);
+            }
+        });
+        updateRecBestHighlight();
+    });
+
     $(document).on('click', '.btnCheckLiveRec', function() {
         var btn = $(this);
         var row = btn.closest('tr');
@@ -968,41 +1093,11 @@ document.addEventListener('DOMContentLoaded', function() {
                 $('#badgeApiStatus').text('Aktif · ' + res.used_month + '/250');
             }
             var best = res.items[0];
-            var nonTransport = Number(row.attr('data-non-transport') || 0);
-            var newTotal = nonTransport + Number(best.price || 0);
-            var techId = String(row.attr('data-teknisi-id') || '');
-
-            row.attr('data-total', newTotal);
-            row.find('.btnPickTeknisi').data('biaya', newTotal).attr('data-biaya', newTotal);
-            row.find('.rec-cost-cell').html(
-                '<strong class="text-primary">' + fmtRp(newTotal) + '</strong> <span class="badge badge-info">Live</span>'
-                + '<br><small class="text-muted">Pesawat ' + esc(res.origin + '→' + res.destination) + ': <strong>' + fmtRp(best.price) + '</strong> (' + esc(best.airline) + ')'
-                + (nonTransport > 0 ? ' + SOP: ' + fmtRp(nonTransport) : '') + '</small>'
-            );
-
-            if ($('#f_teknisi_id').val() === techId) {
-                $('#f_estimasi_biaya').val(newTotal);
-            }
-
-            // Perbarui sorotan "Paling Efisien" berdasarkan total terbaru
-            var bestRow = null;
-            var minTotal = Infinity;
-            $('#tblRekomendasi tbody tr').each(function() {
-                var tr = $(this);
-                tr.removeClass('table-success');
-                tr.find('.badge-rec').remove();
-                if (Number(tr.attr('data-tersedia')) === 1) {
-                    var t = Number(tr.attr('data-total') || Infinity);
-                    if (t < minTotal) {
-                        minTotal = t;
-                        bestRow = tr;
-                    }
-                }
-            });
-            if (bestRow) {
-                bestRow.addClass('table-success');
-                bestRow.find('.rec-name-cell').append(' <span class="badge badge-success badge-rec">Paling Efisien</span>');
-            }
+            row.attr('data-transport', Number(best.price || 0));
+            row.attr('data-transport-label', 'Pesawat Live ' + res.origin + '→' + res.destination + ': ' + fmtRp(best.price) + ' (' + best.airline + ')');
+            row.attr('data-is-live', '1');
+            renderRecRowCost(row);
+            updateRecBestHighlight();
         }).fail(function(xhr) {
             btn.prop('disabled', false).html('<i class="fas fa-plane"></i> Live');
             var r = xhr.responseJSON;

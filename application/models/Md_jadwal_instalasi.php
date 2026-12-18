@@ -1113,6 +1113,8 @@ class Md_jadwal_instalasi extends CI_Model
                 'moda' => $est['moda'],
                 'jam_tempuh' => $est['jam_tempuh'],
                 'biaya_transport' => $est['biaya_transport'],
+                'biaya_hotel' => (int) ($est['sop_rincian']['hotel_nominal'] ?? 0),
+                'hotel_malam' => (int) ($est['sop_rincian']['hotel_malam'] ?? 0),
                 'estimasi_biaya' => $est['estimasi_biaya'],
                 'perlu_pesawat' => $est['perlu_pesawat'],
                 'perlu_hotel' => $est['perlu_hotel'],
