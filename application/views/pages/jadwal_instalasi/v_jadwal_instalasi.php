@@ -530,7 +530,8 @@ document.addEventListener('DOMContentLoaded', function() {
             }
             var html = '';
             res.data.forEach(function(r) {
-                var recBadge = r.is_recommended ? ' <span class="badge badge-success">Paling Efisien</span>' : '';
+                var nonTransport = Math.max(0, Number(r.estimasi_biaya || 0) - Number(r.biaya_transport || 0));
+                var recBadge = r.is_recommended ? ' <span class="badge badge-success badge-rec">Paling Efisien</span>' : '';
                 var st = r.tersedia
                     ? '<span class="badge badge-success">Tersedia</span>'
                     : '<span class="badge badge-danger" title="' + esc(r.conflict_info) + '">Bentrok</span>';
@@ -538,8 +539,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     ? '<button type="button" class="btn btn-xs btn-primary btnPickTeknisi mr-1" data-id="' + r.teknisi_id + '" data-biaya="' + r.estimasi_biaya + '">Pilih</button>'
                       + (r.perlu_pesawat == 1 ? '<button type="button" class="btn btn-xs btn-outline-info btnCheckLiveRec" data-origin="' + esc(r.lokasi_terakhir) + '" data-id="' + r.teknisi_id + '" title="Cek harga pesawat live dari ' + esc(r.lokasi_terakhir) + '"><i class="fas fa-plane"></i> Live</button>' : '')
                     : '-';
-                html += '<tr class="' + (r.is_recommended ? 'table-success' : '') + '">'
-                    + '<td><strong>' + esc(r.nama) + '</strong>' + recBadge + '</td>'
+                html += '<tr class="' + (r.is_recommended ? 'table-success' : '') + '" data-tersedia="' + (r.tersedia ? 1 : 0) + '" data-non-transport="' + nonTransport + '" data-total="' + Number(r.estimasi_biaya || 0) + '" data-teknisi-id="' + r.teknisi_id + '">'
+                    + '<td class="rec-name-cell"><strong>' + esc(r.nama) + '</strong>' + recBadge + '</td>'
                     + '<td>' + esc(r.lokasi_terakhir) + '<br><small class="text-muted">' + esc(r.lokasi_sumber) + '</small></td>'
                     + '<td>~' + r.jarak_km + ' km<br><small>' + esc(r.moda) + ' (~' + r.jam_tempuh + ' jam)</small></td>'
                     + '<td class="rec-cost-cell"><strong>' + fmtRp(r.estimasi_biaya) + '</strong><br><small class="text-muted">Transport: ' + fmtRp(r.biaya_transport) + ' · ' + esc(r.sumber_estimasi || 'Estimasi Jarak') + '</small></td>'
@@ -897,7 +898,41 @@ document.addEventListener('DOMContentLoaded', function() {
                 $('#badgeApiStatus').text('Aktif · ' + res.used_month + '/250');
             }
             var best = res.items[0];
-            row.find('.rec-cost-cell').append('<div class="text-primary small mt-1"><strong>Live ' + esc(res.origin + '→' + res.destination) + ': ' + fmtRp(best.price) + '</strong> (' + esc(best.airline) + ')</div>');
+            var nonTransport = Number(row.attr('data-non-transport') || 0);
+            var newTotal = nonTransport + Number(best.price || 0);
+            var techId = String(row.attr('data-teknisi-id') || '');
+
+            row.attr('data-total', newTotal);
+            row.find('.btnPickTeknisi').data('biaya', newTotal).attr('data-biaya', newTotal);
+            row.find('.rec-cost-cell').html(
+                '<strong class="text-primary">' + fmtRp(newTotal) + '</strong> <span class="badge badge-info">Live</span>'
+                + '<br><small class="text-muted">Pesawat ' + esc(res.origin + '→' + res.destination) + ': <strong>' + fmtRp(best.price) + '</strong> (' + esc(best.airline) + ')'
+                + (nonTransport > 0 ? ' + SOP: ' + fmtRp(nonTransport) : '') + '</small>'
+            );
+
+            if ($('#f_teknisi_id').val() === techId) {
+                $('#f_estimasi_biaya').val(newTotal);
+            }
+
+            // Perbarui sorotan "Paling Efisien" berdasarkan total terbaru
+            var bestRow = null;
+            var minTotal = Infinity;
+            $('#tblRekomendasi tbody tr').each(function() {
+                var tr = $(this);
+                tr.removeClass('table-success');
+                tr.find('.badge-rec').remove();
+                if (Number(tr.attr('data-tersedia')) === 1) {
+                    var t = Number(tr.attr('data-total') || Infinity);
+                    if (t < minTotal) {
+                        minTotal = t;
+                        bestRow = tr;
+                    }
+                }
+            });
+            if (bestRow) {
+                bestRow.addClass('table-success');
+                bestRow.find('.rec-name-cell').append(' <span class="badge badge-success badge-rec">Paling Efisien</span>');
+            }
         }).fail(function(xhr) {
             btn.prop('disabled', false).html('<i class="fas fa-plane"></i> Live');
             var r = xhr.responseJSON;
