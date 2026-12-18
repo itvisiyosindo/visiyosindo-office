@@ -989,7 +989,7 @@ class Md_internal_chat extends CI_Model
         if ((int) $msgId > 0) {
             $qs .= '&chat_msg=' . (int) $msgId;
         }
-        return $base . '/?' . $qs;
+        return $base . '/internal_chat/app?' . $qs;
     }
 
     public function getAllowedSlashCommands()

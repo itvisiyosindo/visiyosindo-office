@@ -91,8 +91,8 @@ assert($m->isImageExpired(null, $baseTs) === false, 'Null expiry must return fal
 assert($m->doesMentionMatch('[771, 10]', [58, 771]) === true, 'Should match linked canonical ID');
 assert($m->doesMentionMatch('[10, 20]', [58, 771]) === false, 'Should not match absent ID');
 assert($m->doesMentionMatch('', [771]) === false, 'Empty mention JSON must be false');
-assert($m->buildMentionDeepLink(12, 345) === 'https://office.visiyosindo.id/?chat_room=12&chat_msg=345', 'Deep link with msg mismatch');
-assert($m->buildMentionDeepLink(12, 0) === 'https://office.visiyosindo.id/?chat_room=12', 'Deep link without msg mismatch');
+assert($m->buildMentionDeepLink(12, 345) === 'https://office.visiyosindo.id/internal_chat/app?chat_room=12&chat_msg=345', 'Deep link with msg mismatch');
+assert($m->buildMentionDeepLink(12, 0) === 'https://office.visiyosindo.id/internal_chat/app?chat_room=12', 'Deep link without msg mismatch');
 
 // 6. Smart Card Payload Parser (/po, /stok, /task, /izin)
 $card = $m->parseCardPayload([

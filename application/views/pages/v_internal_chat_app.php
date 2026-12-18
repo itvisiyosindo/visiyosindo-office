@@ -34,9 +34,9 @@
         var BASE = (document.querySelector('base') && document.querySelector('base').href) || (window.location.origin + '/');
         if (BASE.slice(-1) !== '/') BASE += '/';
 
-        // Daftarkan Service Worker agar memenuhi syarat Install App (PWA)
+        // Daftarkan Service Worker khusus scope /internal_chat/ agar link Office/Helpdesk tetap buka di browser
         if ('serviceWorker' in navigator) {
-            navigator.serviceWorker.register(BASE + 'chat-sw.js', { scope: BASE }).catch(function() {});
+            navigator.serviceWorker.register(BASE + 'chat-sw.js', { scope: BASE + 'internal_chat/' }).catch(function() {});
         }
 
         var deferredPrompt = null;
