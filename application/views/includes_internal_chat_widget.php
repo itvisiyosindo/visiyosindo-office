@@ -3765,8 +3765,8 @@ body.icw-standalone-app #icw-panel {
         linkPlaceholders.forEach(function(anchor, idx) {
             safe = safe.replace('@@ICWLINK' + idx + '@@', anchor);
         });
-        // Format daftar bullet (- / * / •) & bernomor (1. / 1)) rapi seperti WhatsApp
-        if (/(?:^|\n)[ \t]*(?:[-*•]|\d+[.)])[ \t]+\S/.test(safe)) {
+        // Format daftar bullet (- / * / •) & bernomor (1. / 1) / 1 ) rapi seperti WhatsApp
+        if (/(?:^|\n)[ \t]*(?:[-*•]|\d{1,2}[.)]?)[ \t]+\S/.test(safe)) {
             var lines = safe.split('\n');
             var out = [];
             var listBuf = [];
@@ -3779,9 +3779,17 @@ body.icw-standalone-app #icw-panel {
                 var ln = lines[li];
                 var bm = ln.match(/^([ \t]*)([-*•])[ \t]+(.+)$/);
                 var nm = !bm ? ln.match(/^([ \t]*)(\d+[.)])[ \t]+(.+)$/) : null;
-                if (bm || nm) {
-                    var mark = bm ? '•' : nm[2];
-                    var body = bm ? bm[3] : nm[3];
+                var bareNm = (!bm && !nm) ? ln.match(/^([ \t]*)(\d{1,2})[ \t]+(.+)$/) : null;
+                // Angka tanpa titik ("1 teks") hanya dianggap list jika berurutan dengan baris sebelum/sesudahnya
+                if (bareNm) {
+                    var prevIsList = listBuf.length > 0;
+                    var nextLn = (li + 1 < lines.length) ? lines[li + 1] : '';
+                    var nextIsNum = /^[ \t]*\d{1,2}[.)]?[ \t]+\S/.test(nextLn);
+                    if (!prevIsList && !nextIsNum) bareNm = null;
+                }
+                if (bm || nm || bareNm) {
+                    var mark = bm ? '•' : (nm ? nm[2] : (bareNm[2] + '.'));
+                    var body = bm ? bm[3] : (nm ? nm[3] : bareNm[3]);
                     listBuf.push('<div class="icw-li"><span class="icw-li-m">' + mark + '</span><span class="icw-li-b">' + body + '</span></div>');
                 } else {
                     flushList();
@@ -6584,7 +6592,7 @@ body.icw-standalone-app #icw-panel {
         }
         var oe = (e && e.originalEvent) ? e.originalEvent : e;
         var it = oe ? (oe.inputType || '') : '';
-        var isNewlineInput = (it === 'insertLineBreak')
+        var isNewlineInput = (it === 'insertLineBreak' || it === 'insertParagraph')
             || ((it === 'insertText' || it === '') && (!oe || oe.data === '\n' || oe.data === null || oe.data === undefined));
         var pos = el.selectionStart;
         if (!isNewlineInput || pos < 1 || val.charAt(pos - 1) !== '\n') {
