@@ -718,6 +718,58 @@ class Jadwal_instalasi extends CI_Controller
         $this->jsonOut(['status' => true, 'message' => 'Approval final biaya dinas (' . $statusTxt . ') berhasil disimpan.']);
     }
 
+    public function cancel($id)
+    {
+        grantAccessFor('all');
+        $roles = $this->getRoleFlags();
+        $row = $this->Md_jadwal_instalasi->getById($id);
+        if (!$row) {
+            return $this->jsonOut(['status' => false, 'message' => 'Data tidak ditemukan'], 404);
+        }
+        if ($row->status === 'selesai' || $row->status === 'batal') {
+            return $this->jsonOut(['status' => false, 'message' => 'Jadwal yang sudah selesai atau dibatalkan tidak dapat dibatalkan lagi.'], 422);
+        }
+
+        $canCancel = $roles['is_admin'] || $roles['is_teknisi'] || $roles['is_head_tech'] || $roles['is_head_accounting']
+            || ((int) $row->is_locked === 0 && $roles['is_visilab_cro']);
+        if (!$canCancel) {
+            return $this->jsonOut(['status' => false, 'message' => 'Anda tidak memiliki izin untuk membatalkan jadwal ini.'], 403);
+        }
+
+        $alasan = trim((string) $this->input->post('alasan'));
+        if ($alasan === '') {
+            return $this->jsonOut(['status' => false, 'message' => 'Alasan pembatalan wajib diisi.'], 422);
+        }
+
+        $namaUser = function_exists('sessNama') ? (string) sessNama() : ('User #' . $roles['uid']);
+        $logLine = '[DIBATALKAN oleh ' . $namaUser . ' pada ' . date('d/m/Y H:i') . ': ' . $alasan . ']';
+        $catatanBaru = trim(($row->catatan ? $row->catatan . "\n" : '') . $logLine);
+
+        $this->Md_jadwal_instalasi->update($id, [
+            'status' => 'batal',
+            'is_locked' => 0,
+            'catatan' => $catatanBaru,
+            'updated_by' => $roles['uid'],
+        ]);
+
+        // Bebaskan slot pada kalender visilab_jadwal jika sebelumnya sudah tersinkron
+        if (!empty($row->visilab_jadwal_id) && $this->db->table_exists('visilab_jadwal')) {
+            $this->db->where('id', (int) $row->visilab_jadwal_id)->delete('visilab_jadwal');
+            $this->Md_jadwal_instalasi->update($id, ['visilab_jadwal_id' => null]);
+        }
+
+        $msg = 'Jadwal Instalasi ' . $row->kode_jadwal . ' (' . $row->nama_customer . ') DIBATALKAN: ' . $alasan;
+        if ($row->teknisi_id) {
+            $this->Md_notifikasi->pushInboxNotif($row->teknisi_id, $msg, 'jadwal_instalasi', $roles['uid']);
+        }
+        if ((int) $row->is_locked === 1) {
+            $this->notifyRole('ga', $msg, $roles['uid']);
+            $this->notifyRole('accounting', $msg, $roles['uid']);
+        }
+
+        $this->jsonOut(['status' => true, 'message' => 'Jadwal instalasi berhasil dibatalkan dan slot teknisi telah dikosongkan.']);
+    }
+
     public function upload_dokumentasi($id)
     {
         grantAccessFor('all');

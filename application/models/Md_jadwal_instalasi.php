@@ -500,7 +500,7 @@ class Md_jadwal_instalasi extends CI_Model
             ->where('j.tanggal_mulai IS NOT NULL', null, false)
             ->where('j.status !=', 'batal')
             ->where('j.tanggal_mulai <=', $end)
-            ->where('COALESCE(j.tanggal_selesai, j.tanggal_mulai) >=', $start, false)
+            ->where('COALESCE(j.tanggal_selesai, j.tanggal_mulai) >= ' . $this->db->escape($start), null, false)
             ->order_by('j.tanggal_mulai', 'ASC')
             ->get()
             ->result();
@@ -531,37 +531,47 @@ class Md_jadwal_instalasi extends CI_Model
         }
         $endDate = !empty($endDate) ? $endDate : $startDate;
 
-        // 1. Cek di jadwal_instalasi_unit
+        // 1. Cek di jadwal_instalasi_unit (1 hari hanya boleh 1 tempat untuk 1 orang)
         $this->db->select('id, kode_jadwal, nama_customer, tanggal_mulai, tanggal_selesai')
             ->from($this->table)
             ->where('teknisi_id', $teknisiId)
             ->where('status !=', 'batal')
             ->where('tanggal_mulai IS NOT NULL', null, false)
-            ->where('tanggal_mulai <=', $endDate)
-            ->where('COALESCE(tanggal_selesai, tanggal_mulai) >=', $startDate, false);
+            ->where('tanggal_mulai <= ' . $this->db->escape($endDate), null, false)
+            ->where('COALESCE(tanggal_selesai, tanggal_mulai) >= ' . $this->db->escape($startDate), null, false);
         if ($excludeId) {
             $this->db->where('id !=', (int) $excludeId);
         }
         $c1 = $this->db->get()->row();
         if ($c1) {
+            $tglInfo = $c1->tanggal_mulai . ($c1->tanggal_selesai && $c1->tanggal_selesai !== $c1->tanggal_mulai ? ' s/d ' . $c1->tanggal_selesai : '');
             return [
                 'source' => 'Jadwal Instalasi',
-                'label' => $c1->kode_jadwal . ' - ' . $c1->nama_customer . ' (' . $c1->tanggal_mulai . ')'
+                'label' => $c1->kode_jadwal . ' - ' . $c1->nama_customer . ' (' . $tglInfo . ')'
             ];
         }
 
-        // 2. Cek di visilab_jadwal (integrasi kalender Visilab)
+        // 2. Cek di visilab_jadwal (baik sebagai teknisi maupun penguji, integrasi kalender Visilab)
         if ($this->db->table_exists('visilab_jadwal')) {
             $fields = $this->db->list_fields('visilab_jadwal');
             $hasRange = in_array('tanggal_mulai', $fields, true);
+            $hasPenguji = in_array('penguji_id', $fields, true);
             $startCol = $hasRange ? 'COALESCE(tanggal_mulai, tanggal)' : 'tanggal';
             $endCol = (in_array('tanggal_selesai', $fields, true) && $hasRange)
                 ? 'COALESCE(tanggal_selesai, tanggal_mulai, tanggal)'
                 : $startCol;
 
             $this->db->select('id, jenis_jadwal, lokasi_alamat')
-                ->from('visilab_jadwal')
-                ->where('teknisi_id', $teknisiId)
+                ->from('visilab_jadwal');
+            if ($hasPenguji) {
+                $this->db->group_start()
+                    ->where('teknisi_id', $teknisiId)
+                    ->or_where('penguji_id', $teknisiId)
+                    ->group_end();
+            } else {
+                $this->db->where('teknisi_id', $teknisiId);
+            }
+            $this->db->where("$startCol IS NOT NULL", null, false)
                 ->where("$startCol <= " . $this->db->escape($endDate), null, false)
                 ->where("$endCol >= " . $this->db->escape($startDate), null, false);
             if ($excludeVisilabId) {
@@ -628,8 +638,8 @@ class Md_jadwal_instalasi extends CI_Model
             ->where('teknisi_id', $teknisiId)
             ->where('status !=', 'batal')
             ->where('tanggal_mulai IS NOT NULL', null, false)
-            ->where('COALESCE(tanggal_selesai, tanggal_mulai) <=', $beforeDate, false)
-            ->where('COALESCE(tanggal_selesai, tanggal_mulai) >=', $windowStart, false);
+            ->where('COALESCE(tanggal_selesai, tanggal_mulai) <= ' . $this->db->escape($beforeDate), null, false)
+            ->where('COALESCE(tanggal_selesai, tanggal_mulai) >= ' . $this->db->escape($windowStart), null, false);
         if ($excludeId) {
             $this->db->where('id !=', (int) $excludeId);
         }

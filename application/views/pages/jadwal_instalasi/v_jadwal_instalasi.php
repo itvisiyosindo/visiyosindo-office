@@ -103,6 +103,7 @@
                             <option value="rencana">Rencana</option>
                             <option value="terkunci">Terkunci</option>
                             <option value="selesai">Selesai</option>
+                            <option value="batal">Batal</option>
                         </select>
                     </div>
                     <div class="col-md-3 mb-2">
@@ -295,7 +296,7 @@
                         <select name="teknisi_id" id="f_teknisi_id" class="form-control form-control-sm">
                             <option value="">-- Pilih Teknisi --</option>
                             <?php foreach ($teknisi_list as $t): ?>
-                                <option value="<?= (int) $t->pengguna_id ?>"><?= htmlspecialchars($t->nama) ?></option>
+                                <option value="<?= (int) $t->pengguna_id ?>" data-nama="<?= htmlspecialchars($t->nama) ?>"><?= htmlspecialchars($t->nama) ?></option>
                             <?php endforeach; ?>
                         </select>
                     </div>
@@ -534,18 +535,37 @@ document.addEventListener('DOMContentLoaded', function() {
                 $('#tblRekomendasi tbody').html('<tr><td colspan="6" class="text-center text-muted">Belum ada data teknisi aktif.</td></tr>');
                 return;
             }
+            // Reset dropdown teknisi terlebih dahulu sebelum menerapkan status bentrok
+            $('#f_teknisi_id option').each(function() {
+                var o = $(this);
+                if (!o.val()) return;
+                o.prop('disabled', false).text(o.data('nama') || o.text().replace(/\s*\(BENTROK.*\)$/i, ''));
+            });
+
             var html = '';
+            var conflictMap = {};
             res.data.forEach(function(r) {
                 var nonTransport = Math.max(0, Number(r.estimasi_biaya || 0) - Number(r.biaya_transport || 0));
                 var recBadge = r.is_recommended ? ' <span class="badge badge-success badge-rec">Paling Efisien</span>' : '';
                 var st = r.tersedia
                     ? '<span class="badge badge-success">Tersedia</span>'
-                    : '<span class="badge badge-danger" title="' + esc(r.conflict_info) + '">Bentrok</span>';
+                    : '<span class="badge badge-danger">Bentrok</span><br><small class="text-danger">' + esc(r.conflict_info || 'Sudah ada jadwal di tanggal ini') + '</small>';
                 var btn = r.tersedia
                     ? '<button type="button" class="btn btn-xs btn-primary btnPickTeknisi mr-1" data-id="' + r.teknisi_id + '" data-biaya="' + r.estimasi_biaya + '">Pilih</button>'
                       + (r.perlu_pesawat == 1 ? '<button type="button" class="btn btn-xs btn-outline-info btnCheckLiveRec" data-origin="' + esc(r.lokasi_terakhir) + '" data-id="' + r.teknisi_id + '" title="Cek harga pesawat live dari ' + esc(r.lokasi_terakhir) + '"><i class="fas fa-plane"></i> Live</button>' : '')
-                    : '-';
-                html += '<tr class="' + (r.is_recommended ? 'table-success' : '') + '" data-tersedia="' + (r.tersedia ? 1 : 0) + '" data-non-transport="' + nonTransport + '" data-total="' + Number(r.estimasi_biaya || 0) + '" data-teknisi-id="' + r.teknisi_id + '">'
+                    : '<button type="button" class="btn btn-xs btn-secondary" disabled title="Tidak dapat dipilih karena jadwal bentrok">Bentrok</button>';
+
+                if (!r.tersedia) {
+                    conflictMap[String(r.teknisi_id)] = r.conflict_info || 'Bentrok jadwal';
+                    var opt = $('#f_teknisi_id option[value="' + r.teknisi_id + '"]');
+                    if (opt.length) {
+                        var baseNama = opt.data('nama') || r.nama;
+                        opt.prop('disabled', true).text(baseNama + ' (BENTROK - sudah ada jadwal)');
+                    }
+                }
+
+                var rowCls = !r.tersedia ? 'table-danger' : (r.is_recommended ? 'table-success' : '');
+                html += '<tr class="' + rowCls + '" data-tersedia="' + (r.tersedia ? 1 : 0) + '" data-non-transport="' + nonTransport + '" data-total="' + Number(r.estimasi_biaya || 0) + '" data-teknisi-id="' + r.teknisi_id + '">'
                     + '<td class="rec-name-cell"><strong>' + esc(r.nama) + '</strong>' + recBadge + '</td>'
                     + '<td>' + esc(r.lokasi_terakhir) + '<br><small class="text-muted">' + esc(r.lokasi_sumber) + '</small></td>'
                     + '<td>~' + r.jarak_km + ' km<br><small>' + esc(r.moda) + ' (~' + r.jam_tempuh + ' jam)</small></td>'
@@ -555,6 +575,14 @@ document.addEventListener('DOMContentLoaded', function() {
                     + '</tr>';
             });
             $('#tblRekomendasi tbody').html(html);
+
+            // Jika teknisi yang sedang dipilih ternyata bentrok di tanggal ini, kosongkan pilihan otomatis
+            var curTech = String($('#f_teknisi_id').val() || '');
+            if (curTech && conflictMap[curTech]) {
+                $('#f_teknisi_id').val('');
+                $('#f_estimasi_biaya').val('');
+                notify('warning', 'Jadwal Bentrok', 'Teknisi yang dipilih sudah memiliki jadwal di tanggal tersebut (' + conflictMap[curTech] + '). Silakan pilih teknisi lain yang tersedia atau ganti tanggal.');
+            }
         });
     }
 
@@ -603,7 +631,8 @@ document.addEventListener('DOMContentLoaded', function() {
             var s4 = d.akomodasi_status === 'disetujui' ? 'done' : (d.akomodasi_status === 'ditolak' ? 'rejected' : (d.is_locked == 1 ? 'active' : ''));
             var s5 = d.status === 'selesai' ? 'done' : '';
 
-            var canEdit = (d.is_locked == 1) ? (ROLES.is_teknisi || ROLES.is_admin) : (ROLES.is_visilab_cro || ROLES.is_teknisi);
+            var canEdit = (d.status !== 'batal' && d.status !== 'selesai') && ((d.is_locked == 1) ? (ROLES.is_teknisi || ROLES.is_admin) : (ROLES.is_visilab_cro || ROLES.is_teknisi));
+            var canCancel = (d.status !== 'batal' && d.status !== 'selesai') && (ROLES.is_admin || ROLES.is_teknisi || ROLES.is_head_tech || ROLES.is_head_accounting || (d.is_locked == 0 && ROLES.is_visilab_cro));
             var h = '<div class="ji-stepper">'
                 + '<div class="step-pill ' + s1 + '">1. Rencana Jadwal</div>'
                 + '<div class="step-pill ' + s2 + '">2. Verif &amp; Lock</div>'
@@ -615,9 +644,10 @@ document.addEventListener('DOMContentLoaded', function() {
             h += '<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap">'
                 + '<div>' + statusBadge(d.status)
                 + (d.is_locked == 1 ? ' <span class="badge badge-dark"><i class="fas fa-lock mr-1"></i>TERKUNCI (Hanya Teknisi dapat ubah)</span>' : '')
-                + '</div>'
-                + (canEdit ? '<button type="button" class="btn btn-xs btn-outline-primary" id="btnEditFromDetail"><i class="fas fa-edit mr-1"></i>Ubah Jadwal</button>' : '')
-                + '</div>';
+                + '</div><div>'
+                + (canEdit ? '<button type="button" class="btn btn-xs btn-outline-primary mr-1" id="btnEditFromDetail"><i class="fas fa-edit mr-1"></i>Ubah Jadwal</button>' : '')
+                + (canCancel ? '<button type="button" class="btn btn-xs btn-outline-danger btnCancelJadwal" data-id="' + d.id + '" data-kode="' + esc(d.kode_jadwal) + '"><i class="fas fa-ban mr-1"></i>Batalkan</button>' : '')
+                + '</div></div>';
 
             h += '<table class="table table-sm table-bordered mb-3">'
                 + '<tr><th width="22%">Jenis / No PO</th><td width="28%">' + esc(d.jenis_po) + ' / ' + esc(d.no_po || '-') + '</td>'
@@ -800,7 +830,11 @@ document.addEventListener('DOMContentLoaded', function() {
                     + '<td>' + statusBadge(r.status) + (r.is_locked == 1 ? ' <i class="fas fa-lock text-dark" title="Terkunci"></i>' : '') + '</td>'
                     + '<td>' + statusBadge(r.surat_dinas_status) + (r.surat_dinas_nomor ? '<br><small>' + esc(r.surat_dinas_nomor) + '</small>' : '') + '</td>'
                     + '<td>' + accHtml + '</td>'
-                    + '<td><button type="button" class="btn btn-xs btn-info btnDetail" data-id="' + r.id + '">Detail &amp; SOP</button></td>'
+                    + '<td class="text-nowrap"><button type="button" class="btn btn-xs btn-info btnDetail mr-1" data-id="' + r.id + '">Detail &amp; SOP</button>'
+                    + ((r.status !== 'selesai' && r.status !== 'batal' && (ROLES.is_admin || ROLES.is_teknisi || ROLES.is_head_tech || ROLES.is_head_accounting || (r.is_locked == 0 && ROLES.is_visilab_cro)))
+                        ? '<button type="button" class="btn btn-xs btn-outline-danger btnCancelJadwal" data-id="' + r.id + '" data-kode="' + esc(r.kode_jadwal) + '"><i class="fas fa-ban"></i> Batalkan</button>'
+                        : '')
+                    + '</td>'
                     + '</tr>';
             });
             $('#tblDaftar tbody').html(html || '<tr><td colspan="8" class="text-center text-muted">Belum ada data jadwal instalasi.</td></tr>');
@@ -823,7 +857,8 @@ document.addEventListener('DOMContentLoaded', function() {
                     + '<td>' + esc(r.tanggal_mulai || '-') + '<br><small>' + esc(r.teknisi_nama || '-') + '</small></td>'
                     + '<td><strong>' + fmtRp(r.estimasi_biaya) + '</strong></td>'
                     + '<td>' + tasks + '</td>'
-                    + '<td><button type="button" class="btn btn-xs btn-primary btnDetail" data-id="' + r.id + '"><i class="fas fa-check mr-1"></i>Proses</button></td>'
+                    + '<td class="text-nowrap"><button type="button" class="btn btn-xs btn-primary btnDetail mr-1" data-id="' + r.id + '"><i class="fas fa-check mr-1"></i>Proses</button>'
+                    + '<button type="button" class="btn btn-xs btn-danger btnCancelJadwal" data-id="' + r.id + '" data-kode="' + esc(r.kode_jadwal) + '"><i class="fas fa-ban mr-1"></i>Batalkan</button></td>'
                     + '</tr>';
             });
             $('#tblApproval tbody').html(html || '<tr><td colspan="5" class="text-center text-muted">Tidak ada antrean approval yang menunggu tindakan Anda.</td></tr>');
@@ -1072,6 +1107,11 @@ document.addEventListener('DOMContentLoaded', function() {
 
     $('#formJadwal').on('submit', function(e) {
         e.preventDefault();
+        var selOpt = $('#f_teknisi_id option:selected');
+        if (selOpt.length && selOpt.prop('disabled')) {
+            notify('error', 'Jadwal Bentrok', 'Teknisi yang dipilih berstatus BENTROK di tanggal tersebut. 1 hari hanya boleh 1 tempat untuk 1 orang.');
+            return;
+        }
         $.post(BASE + 'jadwal_instalasi/save', $(this).serialize(), function(res) {
             if (res.status) {
                 notify('success', 'Berhasil', res.message);
@@ -1087,6 +1127,46 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     $(document).on('click', '.btnDetail', function() { openDetailModal($(this).data('id')); });
+    $(document).on('click', '.btnCancelJadwal', function() {
+        var id = $(this).data('id');
+        var kode = $(this).data('kode') || ('#' + id);
+        var doCancel = function(alasan) {
+            if (!alasan || !String(alasan).trim()) {
+                notify('warning', 'Alasan Wajib', 'Masukkan alasan pembatalan terlebih dahulu.');
+                return;
+            }
+            $.post(BASE + 'jadwal_instalasi/cancel/' + id, { alasan: alasan }, function(res) {
+                notify(res.status ? 'success' : 'error', res.status ? 'Dibatalkan' : 'Gagal', res.message);
+                if (res.status) {
+                    $('#modalDetail').modal('hide');
+                    refreshAll();
+                }
+            }, 'json').fail(function(xhr) {
+                var r = xhr.responseJSON;
+                notify('error', 'Gagal', r && r.message ? r.message : 'Gagal membatalkan jadwal.');
+            });
+        };
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({
+                title: 'Batalkan Jadwal ' + kode + '?',
+                text: 'Slot teknisi pada tanggal tersebut akan langsung dikosongkan.',
+                input: 'text',
+                inputPlaceholder: 'Tulis alasan pembatalan...',
+                icon: 'warning',
+                showCancelButton: true,
+                confirmButtonColor: '#dc2626',
+                confirmButtonText: 'Ya, Batalkan',
+                cancelButtonText: 'Tutup'
+            }).then(function(result) {
+                if (result.isConfirmed || result.value) {
+                    doCancel(result.value);
+                }
+            });
+        } else {
+            var reason = prompt('Alasan pembatalan jadwal ' + kode + ':');
+            if (reason !== null) doCancel(reason);
+        }
+    });
     $(document).on('click', '#btnEditFromDetail', function() {
         if (!currentDetail) return;
         $('#modalDetail').modal('hide');
