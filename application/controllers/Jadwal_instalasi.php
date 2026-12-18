@@ -13,6 +13,7 @@ class Jadwal_instalasi extends CI_Controller
         $this->load->model('Md_jadwal_instalasi');
         $this->load->model('Md_visilab_personil');
         $this->load->model('Md_notifikasi');
+        $this->load->model('Md_internal_chat');
         $this->load->helper(['url', 'form', 'whatsapp_helper']);
         $this->Md_jadwal_instalasi->ensureTable();
     }
@@ -62,6 +63,72 @@ class Jadwal_instalasi extends CI_Controller
         $ids = $this->Md_jadwal_instalasi->getRecipientIdsByRole($role);
         foreach ($ids as $rid) {
             $this->notifyUser($rid, $message, $senderId);
+        }
+    }
+
+    /**
+     * Kirim notifikasi ke Chat Office (widget Internal Chat) dalam room "Koordinasi Jadwal Instalasi Unit".
+     */
+    private function notifyChatOffice($message, $extraMemberIds = [], $senderId = null)
+    {
+        try {
+            $this->Md_internal_chat->ensureTablesExist();
+            if (!$this->db->table_exists('internal_chat_rooms')) {
+                return;
+            }
+            $actorId = (int) ($senderId ?: sessPenggunaId());
+            if ($actorId <= 0) {
+                return;
+            }
+            $actorName = function_exists('sessNama') && sessNama() ? (string) sessNama() : ('User #' . $actorId);
+
+            $allMembers = array_merge(
+                [$actorId],
+                (array) $extraMemberIds,
+                $this->Md_jadwal_instalasi->getRecipientIdsByRole('visilab'),
+                $this->Md_jadwal_instalasi->getRecipientIdsByRole('ga'),
+                $this->Md_jadwal_instalasi->getRecipientIdsByRole('accounting'),
+                $this->Md_jadwal_instalasi->getRecipientIdsByRole('head_tech'),
+                $this->Md_jadwal_instalasi->getRecipientIdsByRole('head_accounting')
+            );
+            foreach ($this->Md_visilab_personil->getActiveByRole('teknisi') as $t) {
+                $allMembers[] = (int) $t->pengguna_id;
+            }
+            $allMembers = array_values(array_unique(array_filter(array_map('intval', $allMembers))));
+
+            $room = $this->db->get_where('internal_chat_rooms', [
+                'ref_type' => 'jadwal_instalasi',
+                'ref_id' => 'global',
+            ])->row();
+
+            if ($room) {
+                $roomId = (int) $room->id;
+                $now = date('Y-m-d H:i:s');
+                $expanded = $this->Md_internal_chat->expandLinkedUserIds($allMembers);
+                foreach ($expanded as $mid) {
+                    $this->db->query(
+                        "INSERT IGNORE INTO internal_chat_members (room_id, pengguna_id, role, joined_at) VALUES (?, ?, 'member', ?)",
+                        [$roomId, (int) $mid, $now]
+                    );
+                }
+            } else {
+                $roomId = (int) $this->Md_internal_chat->createRoom([
+                    'room_type' => 'project',
+                    'title' => 'Koordinasi Jadwal Instalasi Unit',
+                    'description' => 'Notifikasi & koordinasi otomatis penjadwalan instalasi, surat dinas, hotel, pesawat, dan biaya dinas.',
+                    'ref_type' => 'jadwal_instalasi',
+                    'ref_id' => 'global',
+                    'ref_label' => 'Jadwal Instalasi Unit',
+                    'ref_url' => 'jadwal_instalasi',
+                ], $allMembers, $actorId, $actorName);
+            }
+
+            if ($roomId > 0) {
+                $chatText = "[Jadwal Instalasi Unit]\n" . $message . "\nBuka: https://office.visiyosindo.id/jadwal_instalasi";
+                $this->Md_internal_chat->sendMessage($roomId, $actorId, $actorName, ['message' => $chatText], true);
+            }
+        } catch (\Throwable $e) {
+            log_message('error', '[JADWAL_INSTALASI CHAT] ' . $e->getMessage());
         }
     }
 
@@ -378,11 +445,9 @@ class Jadwal_instalasi extends CI_Controller
         }
 
         if ($teknisiId && $tanggalMulai) {
-            $this->notifyUser(
-                $teknisiId,
-                'Rencana Jadwal Instalasi ' . $saved->kode_jadwal . ' (' . $saved->nama_customer . ' - ' . ($saved->kota ?: '-') . ') tgl ' . date('d/m/Y', strtotime($tanggalMulai)),
-                $roles['uid']
-            );
+            $planMsg = 'Rencana Jadwal Instalasi ' . $saved->kode_jadwal . ' (' . $saved->nama_customer . ' - ' . ($saved->kota ?: '-') . ') tgl ' . date('d/m/Y', strtotime($tanggalMulai)) . ' | Teknisi: ' . ($saved->teknisi_nama ?: '-');
+            $this->notifyUser($teknisiId, $planMsg, $roles['uid']);
+            $this->notifyChatOffice($planMsg, [$teknisiId], $roles['uid']);
         }
 
         $this->jsonOut(['status' => true, 'message' => 'Jadwal instalasi berhasil disimpan.', 'data' => $saved]);
@@ -468,6 +533,7 @@ class Jadwal_instalasi extends CI_Controller
             if ($updated->teknisi_id) {
                 $this->notifyUser($updated->teknisi_id, 'Jadwal Instalasi ' . $updated->kode_jadwal . ' (' . $updated->nama_customer . ') tgl ' . date('d/m/Y', strtotime($updated->tanggal_mulai)) . ' telah TERKUNCI setelah verifikasi.', $roles['uid']);
             }
+            $this->notifyChatOffice('Jadwal ' . $updated->kode_jadwal . ' (' . $updated->nama_customer . ') tgl ' . date('d/m/Y', strtotime($updated->tanggal_mulai)) . ' telah TERVERIFIKASI & TERKUNCI. Siap pengajuan Surat Dinas (GA) & Akomodasi (Accounting).', [$updated->teknisi_id], $roles['uid']);
         } else {
             // Ingatkan pihak lainnya yang belum memverifikasi
             if ($side === 'visilab' && $updated->teknisi_id) {
@@ -556,6 +622,7 @@ class Jadwal_instalasi extends CI_Controller
         $this->notifyRole('head_tech', 'Mohon Approval Pengajuan Dinas Instalasi ' . $summary, $roles['uid']);
         $this->notifyRole('ga', 'Pengajuan Surat Dinas Instalasi ' . $summary . ($perluPesawat ? ' [+Pesawat]' : '') . ($perluHotel ? ' [+Hotel]' : ''), $roles['uid']);
         $this->notifyRole('accounting', 'Pengajuan Biaya Dinas, Hotel & Pesawat ' . $summary . ' - Mohon verifikasi akomodasi', $roles['uid']);
+        $this->notifyChatOffice('Pengajuan Dinas & Biaya SOP ' . $summary . ($perluPesawat ? ' [+Pesawat]' : '') . ($perluHotel ? ' [+Hotel]' : '') . ' menunggu approval Atasan, GA & Accounting.', [$row->teknisi_id], $roles['uid']);
 
         $this->jsonOut(['status' => true, 'message' => 'Pengajuan Dinas, Biaya Dinas, Hotel & Pesawat berhasil dikirim untuk approval sesuai SOP.']);
     }
@@ -594,8 +661,10 @@ class Jadwal_instalasi extends CI_Controller
 
         if ($decision === 'approve') {
             $this->notifyRole('ga', 'Pengajuan Dinas ' . $row->kode_jadwal . ' telah DISETUJUI Atasan. Mohon terbitkan Surat Dinas.', $roles['uid']);
+            $this->notifyChatOffice('Pengajuan Dinas ' . $row->kode_jadwal . ' (' . $row->nama_customer . ') DISETUJUI Atasan. Mohon GA menerbitkan Surat Dinas.', [$row->teknisi_id], $roles['uid']);
         } elseif ($row->created_by) {
             $this->notifyUser($row->created_by, 'Pengajuan Dinas ' . $row->kode_jadwal . ' DITOLAK/REVISI: ' . $catatan, $roles['uid']);
+            $this->notifyChatOffice('Pengajuan Dinas ' . $row->kode_jadwal . ' (' . $row->nama_customer . ') DITOLAK/REVISI: ' . $catatan, [$row->created_by], $roles['uid']);
         }
 
         $this->jsonOut(['status' => true, 'message' => $decision === 'approve' ? 'Pengajuan dinas disetujui. GA dinotifikasi untuk penerbitan surat dinas.' : 'Pengajuan dinas ditolak / dikembalikan untuk revisi.']);
@@ -639,6 +708,7 @@ class Jadwal_instalasi extends CI_Controller
             if ($row->created_by) {
                 $this->notifyUser($row->created_by, $gaMsg, $roles['uid']);
             }
+            $this->notifyChatOffice($gaMsg, [$row->teknisi_id, $row->created_by], $roles['uid']);
         }
 
         $this->jsonOut(['status' => true, 'message' => 'Status surat dinas GA berhasil diperbarui.']);
@@ -697,7 +767,9 @@ class Jadwal_instalasi extends CI_Controller
         $this->Md_jadwal_instalasi->update($id, $update);
 
         if ($nextAccStatus === 'verifikasi_acc') {
-            $this->notifyRole('head_accounting', 'Mohon Approval Final Biaya Dinas ' . $row->kode_jadwal . ' (' . $row->nama_customer . ') sebesar Rp ' . number_format($calc['total'], 0, ',', '.'), $roles['uid']);
+            $accMsg = 'Accounting telah memverifikasi akomodasi & biaya ' . $row->kode_jadwal . ' (' . $row->nama_customer . ') sebesar Rp ' . number_format($calc['total'], 0, ',', '.') . '. Mohon Approval Final Head of Accounting.';
+            $this->notifyRole('head_accounting', $accMsg, $roles['uid']);
+            $this->notifyChatOffice($accMsg, [$row->teknisi_id], $roles['uid']);
         }
 
         $this->jsonOut(['status' => true, 'message' => 'Verifikasi akomodasi & pembiayaan berhasil disimpan. Diteruskan ke Head of Accounting untuk approval final.']);
@@ -761,6 +833,7 @@ class Jadwal_instalasi extends CI_Controller
         if ($row->created_by) {
             $this->notifyUser($row->created_by, $msg, $roles['uid']);
         }
+        $this->notifyChatOffice($msg, [$row->teknisi_id, $row->created_by], $roles['uid']);
 
         $this->jsonOut(['status' => true, 'message' => 'Approval final biaya dinas (' . $statusTxt . ') berhasil disimpan.']);
     }
@@ -813,6 +886,7 @@ class Jadwal_instalasi extends CI_Controller
             $this->notifyRole('ga', $msg, $roles['uid']);
             $this->notifyRole('accounting', $msg, $roles['uid']);
         }
+        $this->notifyChatOffice($msg, [$row->teknisi_id], $roles['uid']);
 
         $this->jsonOut(['status' => true, 'message' => 'Jadwal instalasi berhasil dibatalkan dan slot teknisi telah dikosongkan.']);
     }
@@ -862,6 +936,7 @@ class Jadwal_instalasi extends CI_Controller
                 $this->notifyUser($updated->created_by, $doneMsg, $roles['uid']);
             }
             $this->notifyRole('accounting', $doneMsg, $roles['uid']);
+            $this->notifyChatOffice($doneMsg, [$updated->teknisi_id, $updated->created_by], $roles['uid']);
         }
 
         $this->jsonOut(['status' => true, 'message' => 'Dokumentasi instalasi berhasil diunggah.', 'data' => $updated]);
