@@ -198,6 +198,14 @@ class Md_jadwal_instalasi extends CI_Model
                 `biaya_approved_by` INT(11) DEFAULT NULL,
                 `biaya_approved_at` DATETIME DEFAULT NULL,
                 `biaya_approval_catatan` TEXT DEFAULT NULL,
+                `notif_berangkat_sent_at` DATETIME DEFAULT NULL,
+                `ceklis_toolkit` TINYINT(1) NOT NULL DEFAULT 0,
+                `ceklis_dokumen` TINYINT(1) NOT NULL DEFAULT 0,
+                `ceklis_bast` TINYINT(1) NOT NULL DEFAULT 0,
+                `ceklis_kondisi_prima` TINYINT(1) NOT NULL DEFAULT 0,
+                `ceklis_catatan` TEXT DEFAULT NULL,
+                `ceklis_filled_by` INT(11) DEFAULT NULL,
+                `ceklis_filled_at` DATETIME DEFAULT NULL,
                 `dokumentasi` VARCHAR(255) DEFAULT NULL,
                 `status` VARCHAR(32) NOT NULL DEFAULT 'draft',
                 `created_by` INT(11) DEFAULT NULL,
@@ -249,6 +257,14 @@ class Md_jadwal_instalasi extends CI_Model
                 'biaya_approved_by' => 'INT(11) DEFAULT NULL',
                 'biaya_approved_at' => 'DATETIME DEFAULT NULL',
                 'biaya_approval_catatan' => 'TEXT DEFAULT NULL',
+                'notif_berangkat_sent_at' => 'DATETIME DEFAULT NULL',
+                'ceklis_toolkit' => 'TINYINT(1) NOT NULL DEFAULT 0',
+                'ceklis_dokumen' => 'TINYINT(1) NOT NULL DEFAULT 0',
+                'ceklis_bast' => 'TINYINT(1) NOT NULL DEFAULT 0',
+                'ceklis_kondisi_prima' => 'TINYINT(1) NOT NULL DEFAULT 0',
+                'ceklis_catatan' => 'TEXT DEFAULT NULL',
+                'ceklis_filled_by' => 'INT(11) DEFAULT NULL',
+                'ceklis_filled_at' => 'DATETIME DEFAULT NULL',
             ];
             foreach ($addCols as $col => $def) {
                 if (!isset($existingCols[$col])) {
@@ -400,7 +416,8 @@ class Md_jadwal_instalasi extends CI_Model
             . 'pv.nama as verif_visilab_nama, pt.nama as verif_teknisi_nama, '
             . 'pc.nama as created_by_nama, '
             . 'psd.nama as surat_dinas_approved_nama, pga.nama as surat_dinas_ga_nama, '
-            . 'pa.nama as akomodasi_verified_nama, pba.nama as biaya_approved_nama'
+            . 'pa.nama as akomodasi_verified_nama, pba.nama as biaya_approved_nama, '
+            . 'pck.nama as ceklis_filled_nama'
         )
             ->from($this->table . ' j')
             ->join('pengguna p', 'p.pengguna_id = j.teknisi_id', 'left')
@@ -411,6 +428,7 @@ class Md_jadwal_instalasi extends CI_Model
             ->join('pengguna pga', 'pga.pengguna_id = j.surat_dinas_ga_by', 'left')
             ->join('pengguna pa', 'pa.pengguna_id = j.akomodasi_verified_by', 'left')
             ->join('pengguna pba', 'pba.pengguna_id = j.biaya_approved_by', 'left')
+            ->join('pengguna pck', 'pck.pengguna_id = j.ceklis_filled_by', 'left')
             ->where('j.id', (int) $id)
             ->get()
             ->row();
@@ -479,6 +497,10 @@ class Md_jadwal_instalasi extends CI_Model
             }
             if ((int) $r->is_locked === 1 && $r->akomodasi_status === 'verifikasi_acc' && !empty($roles['is_head_accounting'])) {
                 $tasks[] = 'Approval Final Biaya Dinas (Head of Accounting)';
+            }
+            if ((int) $r->is_locked === 1 && empty($r->ceklis_filled_at)
+                && ((!empty($roles['is_teknisi']) && (int) $r->teknisi_id === (int) ($roles['uid'] ?? 0)) || !empty($roles['is_admin']))) {
+                $tasks[] = 'Isi Ceklis Kesiapan Pra-Berangkat (Teknisi)';
             }
             if (!empty($tasks)) {
                 $r->pending_tasks = $tasks;

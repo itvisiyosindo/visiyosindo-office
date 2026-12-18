@@ -409,6 +409,7 @@ document.addEventListener('DOMContentLoaded', function() {
     var FORM_URL = <?= json_encode($form_customer_url) ?>;
     var MIN_H3 = <?= json_encode($min_date_h3) ?>;
     var ROLES = <?= json_encode([
+        'uid' => (int) $roles['uid'],
         'is_admin' => $roles['is_admin'],
         'is_visilab_cro' => $roles['is_visilab_cro'],
         'is_teknisi' => $roles['is_teknisi'],
@@ -650,16 +651,18 @@ document.addEventListener('DOMContentLoaded', function() {
             var s2 = d.is_locked == 1 ? 'done' : (s1 === 'done' ? 'active' : '');
             var s3 = d.surat_dinas_status === 'selesai' ? 'done' : (d.surat_dinas_status === 'ditolak' ? 'rejected' : (d.is_locked == 1 ? 'active' : ''));
             var s4 = d.akomodasi_status === 'disetujui' ? 'done' : (d.akomodasi_status === 'ditolak' ? 'rejected' : (d.is_locked == 1 ? 'active' : ''));
-            var s5 = d.status === 'selesai' ? 'done' : '';
+            var s5 = d.ceklis_filled_at ? 'done' : (d.is_locked == 1 ? 'active' : '');
+            var s6 = d.status === 'selesai' ? 'done' : '';
 
             var canEdit = (d.status !== 'batal' && d.status !== 'selesai') && ((d.is_locked == 1) ? (ROLES.is_teknisi || ROLES.is_admin) : (ROLES.is_visilab_cro || ROLES.is_teknisi));
             var canCancel = (d.status !== 'batal' && d.status !== 'selesai') && (ROLES.is_admin || ROLES.is_teknisi || ROLES.is_head_tech || ROLES.is_head_accounting || (d.is_locked == 0 && ROLES.is_visilab_cro));
             var h = '<div class="ji-stepper">'
                 + '<div class="step-pill ' + s1 + '">1. Rencana Jadwal</div>'
                 + '<div class="step-pill ' + s2 + '">2. Verif &amp; Lock</div>'
-                + '<div class="step-pill ' + s3 + '">3. Approval &amp; Surat Dinas</div>'
-                + '<div class="step-pill ' + s4 + '">4. Hotel, Pesawat &amp; Biaya</div>'
-                + '<div class="step-pill ' + s5 + '">5. Dokumentasi &amp; Selesai</div>'
+                + '<div class="step-pill ' + s3 + '">3. Surat Dinas</div>'
+                + '<div class="step-pill ' + s4 + '">4. Hotel &amp; Biaya</div>'
+                + '<div class="step-pill ' + s5 + '">5. Ceklis Berangkat</div>'
+                + '<div class="step-pill ' + s6 + '">6. Dokumentasi</div>'
                 + '</div>';
 
             h += '<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap">'
@@ -817,10 +820,48 @@ document.addEventListener('DOMContentLoaded', function() {
                         + '<button type="button" class="btn btn-sm btn-danger btnDecideBiaya" data-decision="reject"><i class="fas fa-times mr-1"></i>Tolak / Revisi</button>'
                         + '</div></form></div>';
                 }
+
+                // 6. Notifikasi Tugas & Form Ceklis Kesiapan Pra-Keberangkatan Teknisi
+                var canSendTaskNotif = ROLES.is_admin || ROLES.is_visilab_cro || ROLES.is_ga || ROLES.is_head_tech;
+                var canFillCeklis = ROLES.is_admin || (ROLES.is_teknisi && Number(ROLES.uid) === Number(d.teknisi_id));
+                h += '<div class="ji-step-box ' + (d.ceklis_filled_at ? 'border-success' : 'border-warning') + '">'
+                    + '<h6><span>6. Notifikasi Tugas &amp; Ceklis Kesiapan Pra-Keberangkatan Teknisi</span>'
+                    + '<span>' + (d.ceklis_filled_at ? badge('SIAP BERANGKAT', 'success') : badge('BELUM CEKLIS', 'warning'))
+                    + (canSendTaskNotif && d.status !== 'selesai' && d.status !== 'batal' ? ' <button type="button" class="btn btn-xs btn-outline-primary ml-1" id="btnKirimNotifTugas"><i class="fas fa-bell mr-1"></i>Kirim Notif Tugas</button>' : '')
+                    + '</span></h6>';
+                if (d.notif_berangkat_sent_at) {
+                    h += '<p class="small text-muted mb-2"><i class="fas fa-paper-plane mr-1"></i>Notifikasi tugas terakhir dikirim ke teknisi: <strong>' + esc(d.notif_berangkat_sent_at) + '</strong></p>';
+                }
+                if (d.ceklis_filled_at) {
+                    h += '<div class="row small text-success mb-1">'
+                        + '<div class="col-md-6"><i class="fas fa-check-circle mr-1"></i>Toolkit &amp; peralatan instalasi lengkap</div>'
+                        + '<div class="col-md-6"><i class="fas fa-check-circle mr-1"></i>Dokumen kebutuhan instalasi siap</div>'
+                        + '<div class="col-md-6"><i class="fas fa-check-circle mr-1"></i>Dokumen BAST sudah disiapkan</div>'
+                        + '<div class="col-md-6"><i class="fas fa-check-circle mr-1"></i>Teknisi dalam kondisi sehat &amp; prima</div>'
+                        + '</div>'
+                        + '<small class="text-muted">Dikonfirmasi oleh <strong>' + esc(d.ceklis_filled_nama || d.teknisi_nama || '-') + '</strong> pada ' + esc(d.ceklis_filled_at)
+                        + (d.ceklis_catatan ? ' · Catatan: <em>' + esc(d.ceklis_catatan) + '</em>' : '') + '</small>';
+                } else if (canFillCeklis && d.status !== 'batal') {
+                    h += '<form id="formCeklisBerangkat">'
+                        + '<p class="small text-muted mb-2">Sebelum berangkat bertugas, pastikan seluruh item berikut telah siap:</p>'
+                        + '<div class="row small mb-2">'
+                        + '<div class="col-md-6 mb-1"><div class="form-check"><input type="checkbox" class="form-check-input" id="ck_toolkit" name="ceklis_toolkit" value="1" required><label class="form-check-label font-weight-bold" for="ck_toolkit">Toolkit &amp; peralatan instalasi sudah siap</label></div></div>'
+                        + '<div class="col-md-6 mb-1"><div class="form-check"><input type="checkbox" class="form-check-input" id="ck_dokumen" name="ceklis_dokumen" value="1" required><label class="form-check-label font-weight-bold" for="ck_dokumen">Dokumen kebutuhan instalasi sudah lengkap</label></div></div>'
+                        + '<div class="col-md-6 mb-1"><div class="form-check"><input type="checkbox" class="form-check-input" id="ck_bast" name="ceklis_bast" value="1" required><label class="form-check-label font-weight-bold" for="ck_bast">Dokumen BAST sudah disiapkan</label></div></div>'
+                        + '<div class="col-md-6 mb-1"><div class="form-check"><input type="checkbox" class="form-check-input" id="ck_prima" name="ceklis_kondisi_prima" value="1" required><label class="form-check-label font-weight-bold" for="ck_prima">Saya dalam kondisi sehat &amp; prima untuk bertugas</label></div></div>'
+                        + '</div>'
+                        + '<div class="form-row align-items-center">'
+                        + '<div class="col-md-8"><input type="text" name="ceklis_catatan" class="form-control form-control-sm" placeholder="Catatan kesiapan / alat tambahan (opsional)"></div>'
+                        + '<div class="col-md-4"><button type="submit" class="btn btn-sm btn-success btn-block"><i class="fas fa-clipboard-check mr-1"></i>Konfirmasi Siap Berangkat</button></div>'
+                        + '</div></form>';
+                } else {
+                    h += '<p class="small text-muted mb-0">Menunggu Teknisi (<strong>' + esc(d.teknisi_nama || '-') + '</strong>) mengisi Form Ceklis Kesiapan Pra-Keberangkatan (Toolkit, Dokumen Instalasi, BAST, dan Kondisi Prima).</p>';
+                }
+                h += '</div>';
             }
 
-            // 6. Dokumentasi Instalasi
-            h += '<div class="ji-step-box mb-0"><h6><span>6. Dokumentasi Instalasi &amp; Penyelesaian</span>' + (d.dokumentasi ? badge('TERUNGGAH', 'success') : badge('BELUM ADA', 'secondary')) + '</h6>'
+            // 7. Dokumentasi Instalasi
+            h += '<div class="ji-step-box mb-0"><h6><span>7. Dokumentasi Instalasi &amp; Penyelesaian</span>' + (d.dokumentasi ? badge('TERUNGGAH', 'success') : badge('BELUM ADA', 'secondary')) + '</h6>'
                 + (d.dokumentasi ? '<p class="small mb-2"><a href="' + BASE + esc(d.dokumentasi) + '" target="_blank" class="btn btn-xs btn-outline-success"><i class="fas fa-file mr-1"></i>Lihat Dokumentasi</a></p>' : '')
                 + '<form id="formDokumentasi" enctype="multipart/form-data" class="form-row align-items-center">'
                 + '<div class="col-md-6"><input type="file" name="dokumentasi" class="form-control-file form-control-sm" accept=".jpg,.jpeg,.png,.pdf" required></div>'
@@ -848,7 +889,11 @@ document.addEventListener('DOMContentLoaded', function() {
                     + '<td>' + esc(r.nama_customer) + '<br><small class="text-muted">' + esc(r.kota || '-') + '</small></td>'
                     + '<td>' + esc(r.unit_instalasi) + '</td>'
                     + '<td>' + esc(r.tanggal_mulai || '-') + '<br><small>' + esc(r.teknisi_nama || '-') + '</small></td>'
-                    + '<td>' + statusBadge(r.status) + (r.is_locked == 1 ? ' <i class="fas fa-lock text-dark" title="Terkunci"></i>' : '') + '</td>'
+                    + '<td>' + statusBadge(r.status) + (r.is_locked == 1 ? ' <i class="fas fa-lock text-dark" title="Terkunci"></i>' : '')
+                    + (r.is_locked == 1 && r.status !== 'selesai' && r.status !== 'batal'
+                        ? '<br>' + (r.ceklis_filled_at ? badge('Siap Berangkat', 'success') : badge('Belum Ceklis', 'warning'))
+                        : '')
+                    + '</td>'
                     + '<td>' + statusBadge(r.surat_dinas_status) + (r.surat_dinas_nomor ? '<br><small>' + esc(r.surat_dinas_nomor) + '</small>' : '') + '</td>'
                     + '<td>' + accHtml + '</td>'
                     + '<td class="text-nowrap"><button type="button" class="btn btn-xs btn-info btnDetail mr-1" data-id="' + r.id + '">Detail &amp; SOP</button>'
@@ -1416,6 +1461,39 @@ document.addEventListener('DOMContentLoaded', function() {
         }, 'json').fail(function(xhr) {
             var r = xhr.responseJSON;
             notify('error', 'Gagal', r && r.message ? r.message : 'Gagal memproses approval biaya.');
+        });
+    });
+
+    $(document).on('click', '#btnKirimNotifTugas', function() {
+        if (!currentDetail) return;
+        var btn = $(this);
+        btn.prop('disabled', true);
+        $.post(BASE + 'jadwal_instalasi/kirim_notif_tugas/' + currentDetail.id, {}, function(res) {
+            btn.prop('disabled', false);
+            notify(res.status ? 'success' : 'error', res.status ? 'Notifikasi Terkirim' : 'Gagal', res.message);
+            if (res.status) openDetailModal(currentDetail.id);
+        }, 'json').fail(function(xhr) {
+            btn.prop('disabled', false);
+            var r = xhr.responseJSON;
+            notify('error', 'Gagal', r && r.message ? r.message : 'Gagal mengirim notifikasi tugas.');
+        });
+    });
+
+    $(document).on('submit', '#formCeklisBerangkat', function(e) {
+        e.preventDefault();
+        if (!$('#ck_toolkit').is(':checked') || !$('#ck_dokumen').is(':checked') || !$('#ck_bast').is(':checked') || !$('#ck_prima').is(':checked')) {
+            notify('warning', 'Ceklis Belum Lengkap', 'Pastikan keempat item (Toolkit, Dokumen Instalasi, BAST, dan Kondisi Prima) sudah dicentang.');
+            return;
+        }
+        $.post(BASE + 'jadwal_instalasi/submit_ceklis/' + currentDetail.id, $(this).serialize(), function(res) {
+            notify(res.status ? 'success' : 'error', res.status ? 'Siap Berangkat!' : 'Gagal', res.message);
+            if (res.status) {
+                openDetailModal(currentDetail.id);
+                refreshAll();
+            }
+        }, 'json').fail(function(xhr) {
+            var r = xhr.responseJSON;
+            notify('error', 'Gagal', r && r.message ? r.message : 'Gagal menyimpan form ceklis.');
         });
     });
 

@@ -80,6 +80,16 @@ CREATE TABLE IF NOT EXISTS `jadwal_instalasi_unit` (
   `biaya_approved_at` DATETIME DEFAULT NULL,
   `biaya_approval_catatan` TEXT DEFAULT NULL,
 
+  -- Pra-Keberangkatan Teknisi (Notifikasi Tugas & Form Ceklis Kesiapan)
+  `notif_berangkat_sent_at` DATETIME DEFAULT NULL,
+  `ceklis_toolkit` TINYINT(1) NOT NULL DEFAULT 0,
+  `ceklis_dokumen` TINYINT(1) NOT NULL DEFAULT 0,
+  `ceklis_bast` TINYINT(1) NOT NULL DEFAULT 0,
+  `ceklis_kondisi_prima` TINYINT(1) NOT NULL DEFAULT 0,
+  `ceklis_catatan` TEXT DEFAULT NULL,
+  `ceklis_filled_by` INT(11) DEFAULT NULL,
+  `ceklis_filled_at` DATETIME DEFAULT NULL,
+
   -- Output / Dokumentasi
   `dokumentasi` VARCHAR(255) DEFAULT NULL,
   `status` ENUM('draft', 'rencana', 'terkunci', 'selesai', 'batal') NOT NULL DEFAULT 'draft',

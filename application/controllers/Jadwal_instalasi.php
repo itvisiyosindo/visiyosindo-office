@@ -704,6 +704,7 @@ class Jadwal_instalasi extends CI_Controller
             $gaMsg = 'Surat Dinas ' . $row->kode_jadwal . ' (' . $row->nama_customer . ') telah TERBIT (No: ' . ($nomor ?: '-') . ').';
             if ($row->teknisi_id) {
                 $this->notifyUser($row->teknisi_id, $gaMsg, $roles['uid']);
+                $this->sendPreDepartureTaskNotif($row, $roles['uid']);
             }
             if ($row->created_by) {
                 $this->notifyUser($row->created_by, $gaMsg, $roles['uid']);
@@ -829,6 +830,9 @@ class Jadwal_instalasi extends CI_Controller
         $this->notifyRole('accounting', $msg, $roles['uid']);
         if ($row->teknisi_id) {
             $this->notifyUser($row->teknisi_id, $msg, $roles['uid']);
+            if ($decision === 'approve' && empty($row->ceklis_filled_at)) {
+                $this->sendPreDepartureTaskNotif($row, $roles['uid']);
+            }
         }
         if ($row->created_by) {
             $this->notifyUser($row->created_by, $msg, $roles['uid']);
@@ -836,6 +840,91 @@ class Jadwal_instalasi extends CI_Controller
         $this->notifyChatOffice($msg, [$row->teknisi_id, $row->created_by], $roles['uid']);
 
         $this->jsonOut(['status' => true, 'message' => 'Approval final biaya dinas (' . $statusTxt . ') berhasil disimpan.']);
+    }
+
+    private function sendPreDepartureTaskNotif($row, $senderId)
+    {
+        if (!$row || empty($row->teknisi_id)) {
+            return;
+        }
+        $tgl = $row->tanggal_mulai ? date('d/m/Y', strtotime($row->tanggal_mulai)) : '-';
+        $msg = 'TUGAS PRA-KEBERANGKATAN ' . $row->kode_jadwal . ' (' . $row->nama_customer . ' - ' . ($row->kota ?: '-') . ', tgl ' . $tgl . ', Unit: ' . $row->unit_instalasi . '). Sebelum berangkat, wajib isi Form Ceklis Kesiapan di sistem (Toolkit, Dokumen Instalasi, BAST, dan Kondisi Prima).';
+        $this->Md_jadwal_instalasi->update($row->id, ['notif_berangkat_sent_at' => date('Y-m-d H:i:s')]);
+        $this->notifyUser($row->teknisi_id, $msg, $senderId);
+        $this->notifyChatOffice($msg, [$row->teknisi_id], $senderId);
+    }
+
+    /**
+     * Kirim / ingatkan ulang notifikasi tugas pra-keberangkatan ke Teknisi.
+     */
+    public function kirim_notif_tugas($id)
+    {
+        grantAccessFor('all');
+        $roles = $this->getRoleFlags();
+        if (!$roles['is_admin'] && !$roles['is_visilab_cro'] && !$roles['is_ga'] && !$roles['is_head_tech']) {
+            return $this->jsonOut(['status' => false, 'message' => 'Anda tidak memiliki izin mengirim notifikasi tugas.'], 403);
+        }
+        $row = $this->Md_jadwal_instalasi->getById($id);
+        if (!$row || empty($row->teknisi_id)) {
+            return $this->jsonOut(['status' => false, 'message' => 'Data jadwal atau teknisi belum ditentukan.'], 422);
+        }
+        $this->sendPreDepartureTaskNotif($row, $roles['uid']);
+        $this->jsonOut(['status' => true, 'message' => 'Notifikasi tugas pra-keberangkatan berhasil dikirim ke ' . ($row->teknisi_nama ?: 'Teknisi') . ' (WA, Chat Office & Inbox).']);
+    }
+
+    /**
+     * Pengisian Form Ceklis Kesiapan Pra-Keberangkatan oleh Teknisi.
+     */
+    public function submit_ceklis($id)
+    {
+        grantAccessFor('all');
+        $roles = $this->getRoleFlags();
+        $row = $this->Md_jadwal_instalasi->getById($id);
+        if (!$row) {
+            return $this->jsonOut(['status' => false, 'message' => 'Data tidak ditemukan'], 404);
+        }
+        if ((int) $row->is_locked !== 1) {
+            return $this->jsonOut(['status' => false, 'message' => 'Form ceklis pra-keberangkatan hanya dapat diisi setelah jadwal terkunci.'], 422);
+        }
+        $isAssignedTech = $roles['is_teknisi'] && ((int) $row->teknisi_id === (int) $roles['uid']);
+        if (!$isAssignedTech && !$roles['is_admin']) {
+            return $this->jsonOut(['status' => false, 'message' => 'Form ceklis pra-keberangkatan wajib diisi oleh Teknisi yang ditugaskan (' . ($row->teknisi_nama ?: '-') . ').'], 403);
+        }
+
+        $toolkit = (int) $this->input->post('ceklis_toolkit') ? 1 : 0;
+        $dokumen = (int) $this->input->post('ceklis_dokumen') ? 1 : 0;
+        $bast = (int) $this->input->post('ceklis_bast') ? 1 : 0;
+        $prima = (int) $this->input->post('ceklis_kondisi_prima') ? 1 : 0;
+
+        if (!$toolkit || !$dokumen || !$bast || !$prima) {
+            return $this->jsonOut([
+                'status' => false,
+                'message' => 'Keempat item wajib dipastikan & dicentang (Toolkit, Dokumen Kebutuhan Instalasi, BAST, dan Kondisi Prima) sebelum keberangkatan.'
+            ], 422);
+        }
+
+        $catatan = trim((string) $this->input->post('ceklis_catatan')) ?: null;
+        $this->Md_jadwal_instalasi->update($id, [
+            'ceklis_toolkit' => 1,
+            'ceklis_dokumen' => 1,
+            'ceklis_bast' => 1,
+            'ceklis_kondisi_prima' => 1,
+            'ceklis_catatan' => $catatan,
+            'ceklis_filled_by' => $roles['uid'],
+            'ceklis_filled_at' => date('Y-m-d H:i:s'),
+            'updated_by' => $roles['uid'],
+        ]);
+
+        $namaTeknisi = $row->teknisi_nama ?: (function_exists('sessNama') ? sessNama() : 'Teknisi');
+        $readyMsg = 'SIAP BERANGKAT — ' . $namaTeknisi . ' telah melengkapi Ceklis Pra-Keberangkatan ' . $row->kode_jadwal . ' (' . $row->nama_customer . '): Toolkit, Dokumen Instalasi, BAST & Kondisi Prima OK.' . ($catatan ? ' Catatan: ' . $catatan : '');
+        $this->notifyRole('head_tech', $readyMsg, $roles['uid']);
+        $this->notifyRole('ga', $readyMsg, $roles['uid']);
+        if ($row->created_by) {
+            $this->notifyUser($row->created_by, $readyMsg, $roles['uid']);
+        }
+        $this->notifyChatOffice($readyMsg, [$row->teknisi_id, $row->created_by], $roles['uid']);
+
+        $this->jsonOut(['status' => true, 'message' => 'Ceklis kesiapan pra-keberangkatan tersimpan. Status: SIAP BERANGKAT!']);
     }
 
     public function cancel($id)
@@ -963,7 +1052,7 @@ class Jadwal_instalasi extends CI_Controller
             'No', 'Kode', 'Jenis PO', 'No PO', 'Tanggal Mulai', 'Tanggal Selesai', 'Hari Dinas',
             'Teknisi', 'Nama Customer', 'Alamat Customer', 'Kota/Provinsi', 'Unit Instalasi',
             'Status Jadwal', 'Status Surat Dinas', 'No Surat Dinas', 'Pesawat', 'Hotel',
-            'Status Biaya Dinas', 'Total Biaya Dinas (Rp)', 'Dokumentasi'
+            'Status Biaya Dinas', 'Total Biaya Dinas (Rp)', 'Ceklis Pra-Berangkat', 'Dokumentasi'
         ];
         $col = 'A';
         foreach ($headers as $h) {
@@ -996,11 +1085,12 @@ class Jadwal_instalasi extends CI_Controller
             $sheet->setCellValue('Q' . $rNum, $hotelInfo);
             $sheet->setCellValue('R' . $rNum, strtoupper($r->akomodasi_status));
             $sheet->setCellValue('S' . $rNum, (float) ($r->estimasi_biaya ?: 0));
-            $sheet->setCellValue('T' . $rNum, $r->dokumentasi ? base_url($r->dokumentasi) : 'Belum ada');
+            $sheet->setCellValue('T' . $rNum, !empty($r->ceklis_filled_at) ? ('SIAP BERANGKAT (' . $r->ceklis_filled_at . ')') : 'BELUM DIISI');
+            $sheet->setCellValue('U' . $rNum, $r->dokumentasi ? base_url($r->dokumentasi) : 'Belum ada');
             $rNum++;
         }
 
-        foreach (range('A', 'T') as $c) {
+        foreach (range('A', 'U') as $c) {
             $sheet->getColumnDimension($c)->setAutoSize(true);
         }
 
