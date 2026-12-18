@@ -2583,6 +2583,7 @@ class Absensi extends CI_Controller
         $id_absensi = (int)$this->input->post('id_absensi', TRUE);
         $role       = strtolower(trim((string)$this->input->post('role', TRUE)));
         $decision   = (int)$this->input->post('decision', TRUE);
+        $catatan    = trim((string)$this->input->post('catatan', TRUE));
 
         if ($id_absensi <= 0 || !in_array($decision, [1, 2], true)) {
             ajaxReturnDie('error', 'Parameter tidak valid.');
@@ -2610,7 +2611,7 @@ class Absensi extends CI_Controller
         addLog('ACC Absen Luar Radius', "{$aksiLbl} ({$roleLbl}) absensi {$row->type_absen} luar radius milik {$empName} (ID Absensi: {$id_absensi})");
 
         if ($res['approval'] === 'terima' || $res['approval'] === 'tolak') {
-            $this->_notifWaLuarRadiusResult($row, $emp, $res['approval'], $roleLbl);
+            $this->_notifWaLuarRadiusResult($row, $emp, $res['approval'], $roleLbl, $catatan);
         }
 
         $msgStatus = $decision === 1 ? 'disetujui' : 'ditolak';
@@ -2693,7 +2694,7 @@ class Absensi extends CI_Controller
     /**
      * Kirim notifikasi WhatsApp hasil akhir ACC absen luar radius ke karyawan bersangkutan.
      */
-    private function _notifWaLuarRadiusResult($row, $emp, $finalApproval, $lastActor)
+    private function _notifWaLuarRadiusResult($row, $emp, $finalApproval, $lastActor, $catatan = '')
     {
         try {
             if (empty($emp) || empty($emp[0]->no_hp)) {
@@ -2708,8 +2709,11 @@ class Absensi extends CI_Controller
 
             $pesan = "*Informasi Status Absen Luar Radius*%0A%0A"
                 . "Halo *{$empName}*,%0A"
-                . "Pengajuan absensi luar radius Anda pada tanggal *{$tgl} ({$jam} WIB)* untuk Absen *{$tipe}* telah *{$statusLbl}*.%0A%0A"
-                . "Terima kasih.";
+                . "Pengajuan absensi luar radius Anda pada tanggal *{$tgl} ({$jam} WIB)* untuk Absen *{$tipe}* telah *{$statusLbl}*.%0A";
+            if ($catatan !== '') {
+                $pesan .= "%0A*Catatan GA:* " . rawurlencode($catatan) . "%0A";
+            }
+            $pesan .= "%0ATerima kasih.";
 
             sendWa([
                 'devId'    => hostWa('3'),
