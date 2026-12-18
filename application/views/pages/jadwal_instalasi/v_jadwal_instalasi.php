@@ -37,7 +37,7 @@
                 <button type="button" class="btn btn-outline-secondary btn-sm mr-1" id="btnSettingApi">
                     <i class="fas fa-key mr-1"></i> API Harga Live
                     <span class="badge badge-<?= !empty($has_serpapi_key) ? 'success' : 'warning' ?> ml-1" id="badgeApiStatus">
-                        <?= !empty($has_serpapi_key) ? ('Aktif · ' . (int) $serpapi_used_month . '/100') : 'Belum Set' ?>
+                        <?= !empty($has_serpapi_key) ? ('Aktif · ' . (int) $serpapi_used_month . '/250') : 'Belum Set' ?>
                     </span>
                 </button>
             <?php endif; ?>
@@ -346,12 +346,12 @@
             <div class="modal-body">
                 <div class="alert alert-info py-2 small">
                     <strong>1. Rute &amp; Jarak Darat (OSRM):</strong> Sudah aktif otomatis 100% gratis tanpa API Key.<br>
-                    <strong>2. Harga Pesawat &amp; Hotel Live (SerpAPI):</strong> Gratis 100 cek/bulan di <a href="https://serpapi.com/" target="_blank">serpapi.com</a>. Hasil otomatis di-cache 24 jam agar hemat kuota.
+                    <strong>2. Harga Pesawat &amp; Hotel Live (SerpAPI):</strong> Gratis 250 cek/bulan di <a href="https://serpapi.com/" target="_blank">serpapi.com</a>. Hasil otomatis di-cache 24 jam agar hemat kuota.
                 </div>
                 <div class="form-group mb-1">
                     <label class="small font-weight-bold">SerpAPI Key</label>
                     <input type="text" name="serpapi_key" id="f_serpapi_key" class="form-control form-control-sm" placeholder="Tempel API Key dari dashboard serpapi.com">
-                    <small class="text-muted">Kosongkan lalu Simpan jika ingin menonaktifkan. Pemakaian bulan ini: <strong id="txtSerpUsed"><?= (int) $serpapi_used_month ?></strong> / 100.</small>
+                    <small class="text-muted">Kosongkan lalu Simpan jika ingin menonaktifkan. Pemakaian bulan ini: <strong id="txtSerpUsed"><?= (int) $serpapi_used_month ?></strong> / 250.</small>
                 </div>
             </div>
             <div class="modal-footer">
@@ -866,7 +866,7 @@ document.addEventListener('DOMContentLoaded', function() {
             if (res.status) {
                 $('#badgeApiStatus').removeClass('badge-success badge-warning')
                     .addClass(res.has_key ? 'badge-success' : 'badge-warning')
-                    .text(res.has_key ? ('Aktif · ' + $('#txtSerpUsed').text() + '/100') : 'Belum Set');
+                    .text(res.has_key ? ('Aktif · ' + $('#txtSerpUsed').text() + '/250') : 'Belum Set');
                 $('#modalApiConfig').modal('hide');
             }
         }, 'json').fail(function(xhr) {
@@ -890,7 +890,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
             if (typeof res.used_month !== 'undefined') {
                 $('#txtSerpUsed').text(res.used_month);
-                $('#badgeApiStatus').text('Aktif · ' + res.used_month + '/100');
+                $('#badgeApiStatus').text('Aktif · ' + res.used_month + '/250');
             }
             var items = res.items || [];
             if (!items.length) {
@@ -934,7 +934,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
             if (typeof res.used_month !== 'undefined') {
                 $('#txtSerpUsed').text(res.used_month);
-                $('#badgeApiStatus').text('Aktif · ' + res.used_month + '/100');
+                $('#badgeApiStatus').text('Aktif · ' + res.used_month + '/250');
             }
             var items = res.items || [];
             if (!items.length) {
