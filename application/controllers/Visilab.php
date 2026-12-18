@@ -2343,6 +2343,7 @@ class Visilab extends CI_Controller
     $data['tgl_kalibrasi']       = $this->input->post('tgl_kalibrasi');
     $data['tgl_masa_kalibrasi']       = $this->input->post('tgl_masa_kalibrasi');
     $data['tempat_kalibrasi']       = $this->input->post('tempat_kalibrasi');
+    $data['link_drive']             = $this->normalizeDriveLink($this->input->post('link_drive', TRUE));
     //checkEmptyForm($data);
 
     $this->md_visilab->addAlat($data);
@@ -2399,6 +2400,7 @@ class Visilab extends CI_Controller
     $data['tgl_kalibrasi']       = $this->input->post('tgl_kalibrasi');
     $data['tgl_masa_kalibrasi']       = $this->input->post('tgl_masa_kalibrasi');
     $data['tempat_kalibrasi']       = $this->input->post('tempat_kalibrasi');
+    $data['link_drive']             = $this->normalizeDriveLink($this->input->post('link_drive', TRUE));
     //checkEmptyForm($data);
     $this->md_visilab->updateAlat(['id' => $id], $data);
 
@@ -2427,6 +2429,11 @@ class Visilab extends CI_Controller
                 </div>';
 
 
+      $link_drive = $this->normalizeDriveLink(isset($row->link_drive) ? $row->link_drive : '');
+      $btn_drive  = $link_drive
+        ? '<a href="' . htmlspecialchars($link_drive, ENT_QUOTES, 'UTF-8') . '" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-info" title="Buka Link Drive"><i class="fas fa-external-link-alt"></i> Buka</a>'
+        : '-';
+
       $th = array();
       $th[] = ++$start . '.';
       $th[] = $row->nama;
@@ -2434,12 +2441,25 @@ class Visilab extends CI_Controller
       $th[] = !empty($row->tgl_kalibrasi) ? $row->tgl_kalibrasi : '-';
       $th[] = !empty($row->tgl_masa_kalibrasi) ? $row->tgl_masa_kalibrasi : '-';
       $th[] = !empty($row->tempat_kalibrasi) ? $row->tempat_kalibrasi : '-';
+      $th[] = $btn_drive;
       $th[] = $li_btn;
       $data[] = $th;
     }
     $dt['data'] = $data;
     echo json_encode($dt);
     die;
+  }
+
+  private function normalizeDriveLink($url)
+  {
+    $url = trim((string) $url);
+    if ($url === '') {
+      return null;
+    }
+    if (!preg_match('#^https?://#i', $url)) {
+      $url = 'https://' . ltrim($url, '/');
+    }
+    return filter_var($url, FILTER_VALIDATE_URL) ? $url : null;
   }
 
 

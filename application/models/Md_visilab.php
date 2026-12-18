@@ -185,6 +185,7 @@ class Md_visilab extends CI_Model {
             b.tgl_kalibrasi,
             b.tgl_masa_kalibrasi,
             b.tempat_kalibrasi,
+            b.link_drive,
             b.status,
             b.created_at
 
