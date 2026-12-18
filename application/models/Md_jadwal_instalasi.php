@@ -6,7 +6,7 @@ class Md_jadwal_instalasi extends CI_Model
     protected $table = 'jadwal_instalasi_unit';
 
     const FORM_CUSTOMER_URL = 'https://docs.google.com/forms/d/1hbzLy6yq-XnAHJooouzI6UFErwuPH6w292XNhK1aKjM/viewform?edit_requested=true';
-    const SCHEMA_VERSION = '20261218_v6';
+    const SCHEMA_VERSION = '20261218_v7';
     const TARIF_UANG_SAKU = 110000;
     const TARIF_HOTEL_MALAM = 300000;
     const TARIF_BAGASI = 500000;
@@ -218,16 +218,16 @@ class Md_jadwal_instalasi extends CI_Model
                 `pic_request_by` INT(11) DEFAULT NULL,
                 `pic_request_at` DATETIME DEFAULT NULL,
                 `opsi_acc_text` TEXT DEFAULT NULL,
-                `opsi_acc_gdrive` VARCHAR(500) DEFAULT NULL,
+                `opsi_acc_gdrive` TEXT DEFAULT NULL,
                 `opsi_acc_by` INT(11) DEFAULT NULL,
                 `opsi_acc_at` DATETIME DEFAULT NULL,
                 `pilihan_pic_text` TEXT DEFAULT NULL,
                 `pilihan_pic_by` INT(11) DEFAULT NULL,
                 `pilihan_pic_at` DATETIME DEFAULT NULL,
                 `pengajuan_acc_nominal` DECIMAL(14,2) NOT NULL DEFAULT 0,
-                `pengajuan_acc_gdrive` VARCHAR(500) DEFAULT NULL,
-                `pesawat_tiket_gdrive` VARCHAR(500) DEFAULT NULL,
-                `hotel_voucher_gdrive` VARCHAR(500) DEFAULT NULL,
+                `pengajuan_acc_gdrive` TEXT DEFAULT NULL,
+                `pesawat_tiket_gdrive` TEXT DEFAULT NULL,
+                `hotel_voucher_gdrive` TEXT DEFAULT NULL,
                 `tiket_terbit_by` INT(11) DEFAULT NULL,
                 `tiket_terbit_at` DATETIME DEFAULT NULL,
                 `notif_berangkat_sent_at` DATETIME DEFAULT NULL,
@@ -306,16 +306,16 @@ class Md_jadwal_instalasi extends CI_Model
                 'pic_request_by' => 'INT(11) DEFAULT NULL',
                 'pic_request_at' => 'DATETIME DEFAULT NULL',
                 'opsi_acc_text' => 'TEXT DEFAULT NULL',
-                'opsi_acc_gdrive' => 'VARCHAR(500) DEFAULT NULL',
+                'opsi_acc_gdrive' => 'TEXT DEFAULT NULL',
                 'opsi_acc_by' => 'INT(11) DEFAULT NULL',
                 'opsi_acc_at' => 'DATETIME DEFAULT NULL',
                 'pilihan_pic_text' => 'TEXT DEFAULT NULL',
                 'pilihan_pic_by' => 'INT(11) DEFAULT NULL',
                 'pilihan_pic_at' => 'DATETIME DEFAULT NULL',
                 'pengajuan_acc_nominal' => 'DECIMAL(14,2) NOT NULL DEFAULT 0',
-                'pengajuan_acc_gdrive' => 'VARCHAR(500) DEFAULT NULL',
-                'pesawat_tiket_gdrive' => 'VARCHAR(500) DEFAULT NULL',
-                'hotel_voucher_gdrive' => 'VARCHAR(500) DEFAULT NULL',
+                'pengajuan_acc_gdrive' => 'TEXT DEFAULT NULL',
+                'pesawat_tiket_gdrive' => 'TEXT DEFAULT NULL',
+                'hotel_voucher_gdrive' => 'TEXT DEFAULT NULL',
                 'tiket_terbit_by' => 'INT(11) DEFAULT NULL',
                 'tiket_terbit_at' => 'DATETIME DEFAULT NULL',
             ];
@@ -327,6 +327,11 @@ class Md_jadwal_instalasi extends CI_Model
             // Pastikan kolom status menampung status SOP baru (ubah dari ENUM lama ke VARCHAR(32))
             @$this->db->query("ALTER TABLE `{$this->table}` MODIFY COLUMN `surat_dinas_status` VARCHAR(32) NOT NULL DEFAULT 'belum'");
             @$this->db->query("ALTER TABLE `{$this->table}` MODIFY COLUMN `akomodasi_status` VARCHAR(32) NOT NULL DEFAULT 'belum'");
+            // Ubah kolom link dari VARCHAR(500) ke TEXT agar menampung banyak link opsi/e-tiket/voucher dari berbagai sumber
+            @$this->db->query("ALTER TABLE `{$this->table}` MODIFY COLUMN `opsi_acc_gdrive` TEXT DEFAULT NULL");
+            @$this->db->query("ALTER TABLE `{$this->table}` MODIFY COLUMN `pengajuan_acc_gdrive` TEXT DEFAULT NULL");
+            @$this->db->query("ALTER TABLE `{$this->table}` MODIFY COLUMN `pesawat_tiket_gdrive` TEXT DEFAULT NULL");
+            @$this->db->query("ALTER TABLE `{$this->table}` MODIFY COLUMN `hotel_voucher_gdrive` TEXT DEFAULT NULL");
         }
 
         if (!$this->db->table_exists('jadwal_instalasi_config')) {

@@ -743,6 +743,111 @@ class Jadwal_instalasi extends CI_Controller
     }
 
     /**
+     * Validasi & normalisasi URL (terima link dari sumber mana saja: Traveloka, Tiket.com, Trip, GDrive, dll; tolak skema non-http/https).
+     */
+    private function normalizeLinkUrl($raw)
+    {
+        $url = trim((string) $raw);
+        if ($url === '') {
+            return null;
+        }
+        // Tolak skema berbahaya seperti javascript:, data:, vbscript:
+        if (preg_match('/^[a-z][a-z0-9+\-.]*:/i', $url) && !preg_match('/^https?:\/\//i', $url)) {
+            return false;
+        }
+        if (!preg_match('/^https?:\/\//i', $url)) {
+            // Izinkan input domain langsung seperti traveloka.com/... atau drive.google.com/...
+            if (!preg_match('/^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i', $url)) {
+                return false;
+            }
+            $url = 'https://' . $url;
+        }
+        $parts = @parse_url($url);
+        if (!$parts || empty($parts['scheme']) || empty($parts['host'])) {
+            return false;
+        }
+        $scheme = strtolower($parts['scheme']);
+        if (!in_array($scheme, ['http', 'https'], true)) {
+            return false;
+        }
+        if (preg_match('/\s/', $url)) {
+            return false;
+        }
+        return $url;
+    }
+
+    /**
+     * Kumpulkan multi-link dari array POST (url[] + label[]) atau fallback teks 1 link per baris.
+     */
+    private function collectLinksInput($urlsPost, $labelsPost = [], $rawFallback = '')
+    {
+        $items = [];
+        $invalid = [];
+        $seen = [];
+
+        $addOne = function ($rawUrl, $rawLabel = '') use (&$items, &$invalid, &$seen) {
+            $rawUrl = trim((string) $rawUrl);
+            if ($rawUrl === '') {
+                return;
+            }
+            // Jika user menempel beberapa URL sekaligus dipisah baris dalam satu kotak, pecah otomatis
+            $lines = preg_split('/\r\n|\r|\n/', $rawUrl);
+            foreach ($lines as $idx => $line) {
+                $line = trim($line);
+                if ($line === '') {
+                    continue;
+                }
+                $norm = $this->normalizeLinkUrl($line);
+                if ($norm === false) {
+                    $invalid[] = $line;
+                    continue;
+                }
+                if ($norm === null || isset($seen[$norm])) {
+                    continue;
+                }
+                $seen[$norm] = true;
+                $label = ($idx === 0) ? trim((string) $rawLabel) : '';
+                if (strlen($label) > 120) {
+                    $label = substr($label, 0, 120);
+                }
+                $items[] = ['label' => $label, 'url' => $norm];
+            }
+        };
+
+        if (is_array($urlsPost)) {
+            $labelsArr = is_array($labelsPost) ? $labelsPost : [];
+            foreach ($urlsPost as $i => $u) {
+                $addOne($u, $labelsArr[$i] ?? '');
+            }
+        }
+        if (empty($items) && empty($invalid) && trim((string) $rawFallback) !== '') {
+            $addOne($rawFallback, '');
+        }
+
+        return ['items' => $items, 'invalid' => $invalid];
+    }
+
+    private function encodeLinksStorage(array $items)
+    {
+        if (empty($items)) {
+            return null;
+        }
+        return json_encode(array_values($items), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    private function formatLinksForNotif(array $items)
+    {
+        $parts = [];
+        foreach ($items as $idx => $it) {
+            $lbl = trim((string) ($it['label'] ?? ''));
+            $url = (string) ($it['url'] ?? '');
+            if ($url === '') continue;
+            $parts[] = ($lbl !== '' ? ($lbl . ': ') : (count($items) > 1 ? (($idx + 1) . '. ') : '')) . $url;
+        }
+        return implode(' | ', $parts);
+    }
+
+    /**
      * LANGKAH 1 (PIC -> Bu Mulya): PIC meminta opsi tiket transportasi (Pesawat/Travel/Bus) &/atau Hotel ke Accounting.
      */
     public function minta_opsi_akomodasi($id)
@@ -783,7 +888,7 @@ class Jadwal_instalasi extends CI_Controller
 
         $kebutuhan = trim(($perluPesawat ? $moda : '') . ($perluPesawat && $perluHotel ? ' + ' : '') . ($perluHotel ? 'Hotel (' . $hotelMalam . ' mlm)' : '')) ?: $moda;
         $tgl = $row->tanggal_mulai ? date('d/m/Y', strtotime($row->tanggal_mulai)) : '-';
-        $msg = 'Permintaan Opsi Tiket/Hotel ' . $row->kode_jadwal . ' (' . $row->nama_customer . ' - ' . ($row->kota ?: '-') . ', tgl ' . $tgl . ', Teknisi: ' . ($row->teknisi_nama ?: '-') . '). Kebutuhan: ' . $kebutuhan . ($catatan ? ' | Catatan PIC: ' . $catatan : '') . '. Mohon Bu Mulya / Accounting carikan opsi jadwal & lampirkan link GDrive screenshot.';
+        $msg = 'Permintaan Opsi Tiket/Hotel ' . $row->kode_jadwal . ' (' . $row->nama_customer . ' - ' . ($row->kota ?: '-') . ', tgl ' . $tgl . ', Teknisi: ' . ($row->teknisi_nama ?: '-') . '). Kebutuhan: ' . $kebutuhan . ($catatan ? ' | Catatan PIC: ' . $catatan : '') . '. Mohon Bu Mulya carikan opsi jadwal & lampirkan link opsi (Traveloka/Tiket.com/Trip/GDrive/dll).';
         $this->notifyRole('accounting', $msg, $roles['uid']);
         $this->notifyDivisionRoom('wa_finance_accounting', $msg, $roles['uid']);
 
@@ -791,7 +896,7 @@ class Jadwal_instalasi extends CI_Controller
     }
 
     /**
-     * LANGKAH 2 (Bu Mulya -> PIC): Bu Mulya menginput daftar opsi jadwal tiket/hotel + Link GDrive screenshot (Traveloka/Tiket.com/Trip).
+     * LANGKAH 2 (Bu Mulya -> PIC): Bu Mulya menginput daftar opsi jadwal tiket/hotel + multi-link opsi (Traveloka/Tiket.com/Trip/GDrive/dll).
      */
     public function input_opsi_accounting($id)
     {
@@ -806,21 +911,30 @@ class Jadwal_instalasi extends CI_Controller
         }
 
         $opsiText = trim((string) $this->input->post('opsi_acc_text'));
-        $opsiGdrive = trim((string) $this->input->post('opsi_acc_gdrive')) ?: null;
-        if ($opsiText === '' && !$opsiGdrive) {
-            return $this->jsonOut(['status' => false, 'message' => 'Isi daftar opsi jadwal atau tempel Link GDrive screenshot opsi terlebih dahulu.'], 422);
+        $parsedLinks = $this->collectLinksInput(
+            $this->input->post('opsi_links_url'),
+            $this->input->post('opsi_links_label'),
+            (string) $this->input->post('opsi_acc_gdrive')
+        );
+        if (!empty($parsedLinks['invalid'])) {
+            return $this->jsonOut(['status' => false, 'message' => 'Format link tidak valid (gunakan URL http/https yang benar): ' . $parsedLinks['invalid'][0]], 422);
+        }
+        $opsiLinksJson = $this->encodeLinksStorage($parsedLinks['items']);
+        if ($opsiText === '' && !$opsiLinksJson) {
+            return $this->jsonOut(['status' => false, 'message' => 'Isi daftar opsi jadwal atau tambahkan minimal satu link opsi terlebih dahulu.'], 422);
         }
 
         $this->Md_jadwal_instalasi->update($id, [
             'opsi_acc_text' => $opsiText ?: null,
-            'opsi_acc_gdrive' => $opsiGdrive,
+            'opsi_acc_gdrive' => $opsiLinksJson,
             'opsi_acc_by' => $roles['uid'],
             'opsi_acc_at' => date('Y-m-d H:i:s'),
             'akomodasi_stage' => 'opsi_tersedia',
             'updated_by' => $roles['uid'],
         ]);
 
-        $msg = 'Opsi Tiket & Hotel Tersedia untuk ' . $row->kode_jadwal . ' (' . $row->nama_customer . '). ' . ($opsiGdrive ? 'Link GDrive Opsi: ' . $opsiGdrive . ' | ' : '') . 'Mohon PIC memilih jadwal/jam yang diinginkan di sistem Office.';
+        $linksText = $this->formatLinksForNotif($parsedLinks['items']);
+        $msg = 'Opsi Tiket & Hotel Tersedia untuk ' . $row->kode_jadwal . ' (' . $row->nama_customer . '). ' . ($linksText !== '' ? 'Link Opsi: ' . $linksText . ' | ' : '') . 'Mohon PIC memilih jadwal/jam yang diinginkan di sistem Office.';
         $picId = $row->pic_request_by ?: $row->created_by;
         if ($picId) {
             $this->notifyUser($picId, $msg, $roles['uid']);
@@ -828,7 +942,7 @@ class Jadwal_instalasi extends CI_Controller
         $this->notifyRole('visilab', $msg, $roles['uid']);
         $this->notifyDivisionRoom('wa_visilab', $msg, $roles['uid']);
 
-        $this->jsonOut(['status' => true, 'message' => 'Opsi jadwal & link GDrive berhasil dikirim ke PIC untuk dipilih.']);
+        $this->jsonOut(['status' => true, 'message' => 'Opsi jadwal & ' . count($parsedLinks['items']) . ' link berhasil dikirim ke PIC untuk dipilih.']);
     }
 
     /**
@@ -861,7 +975,7 @@ class Jadwal_instalasi extends CI_Controller
             'updated_by' => $roles['uid'],
         ]);
 
-        $msg = 'PIC telah memilih jadwal tiket/hotel untuk ' . $row->kode_jadwal . ' (' . $row->nama_customer . '): "' . $pilihan . '". Silakan Bu Mulya langsung proses pemesanan & lampirkan link GDrive E-Tiket/Voucher.';
+        $msg = 'PIC telah memilih jadwal tiket/hotel untuk ' . $row->kode_jadwal . ' (' . $row->nama_customer . '): "' . $pilihan . '". Silakan Bu Mulya langsung proses pemesanan & lampirkan link E-Tiket/Voucher.';
         $this->notifyRole('accounting', $msg, $roles['uid']);
         $this->notifyDivisionRoom('wa_finance_accounting', $msg, $roles['uid']);
 
@@ -992,7 +1106,7 @@ class Jadwal_instalasi extends CI_Controller
     }
 
     /**
-     * LANGKAH 6 (Bu Mulya -> PIC & Teknisi): Setelah memesan tiket/hotel, Bu Mulya melampirkan Link GDrive E-Tiket & Voucher Hotel.
+     * LANGKAH 6 (Bu Mulya -> PIC & Teknisi): Setelah memesan tiket/hotel, Bu Mulya melampirkan link E-Tiket & Voucher Hotel (bisa multi-link dari sumber mana saja).
      */
     public function terbitkan_tiket_voucher($id)
     {
@@ -1006,16 +1120,31 @@ class Jadwal_instalasi extends CI_Controller
             return $this->jsonOut(['status' => false, 'message' => 'Data tidak ditemukan'], 404);
         }
 
-        $tiketGdrive = trim((string) $this->input->post('pesawat_tiket_gdrive')) ?: null;
+        $parsedTiket = $this->collectLinksInput(
+            $this->input->post('pesawat_links_url'),
+            $this->input->post('pesawat_links_label'),
+            (string) $this->input->post('pesawat_tiket_gdrive')
+        );
+        $parsedHotel = $this->collectLinksInput(
+            $this->input->post('hotel_links_url'),
+            $this->input->post('hotel_links_label'),
+            (string) $this->input->post('hotel_voucher_gdrive')
+        );
+        $allInvalid = array_merge($parsedTiket['invalid'], $parsedHotel['invalid']);
+        if (!empty($allInvalid)) {
+            return $this->jsonOut(['status' => false, 'message' => 'Format link tidak valid (gunakan URL http/https yang benar): ' . $allInvalid[0]], 422);
+        }
+
+        $tiketGdrive = $this->encodeLinksStorage($parsedTiket['items']);
         $tiketKode = trim((string) $this->input->post('pesawat_kode_booking')) ?: null;
-        $hotelGdrive = trim((string) $this->input->post('hotel_voucher_gdrive')) ?: null;
+        $hotelGdrive = $this->encodeLinksStorage($parsedHotel['items']);
         $hotelKode = trim((string) $this->input->post('hotel_kode_booking')) ?: null;
         $pesawatNom = $this->input->post('pesawat_nominal') !== null && $this->input->post('pesawat_nominal') !== '' ? max(0, (float) $this->input->post('pesawat_nominal')) : (float) $row->pesawat_nominal;
         $hotelNom = $this->input->post('hotel_nominal') !== null && $this->input->post('hotel_nominal') !== '' ? max(0, (float) $this->input->post('hotel_nominal')) : (float) $row->hotel_nominal;
         $hotelNama = trim((string) $this->input->post('hotel_nama')) ?: $row->hotel_nama;
 
         if (!$tiketGdrive && !$hotelGdrive && !$tiketKode && !$hotelKode) {
-            return $this->jsonOut(['status' => false, 'message' => 'Masukkan minimal satu Link GDrive E-Tiket / Voucher Hotel atau Kode Booking.'], 422);
+            return $this->jsonOut(['status' => false, 'message' => 'Masukkan minimal satu Link E-Tiket / Voucher Hotel atau Kode Booking.'], 422);
         }
 
         $realTotal = $pesawatNom + $hotelNom + (float) ($row->biaya_darat ?: 0);
@@ -1042,8 +1171,10 @@ class Jadwal_instalasi extends CI_Controller
         $this->Md_jadwal_instalasi->update($id, $update);
 
         $links = [];
-        if ($tiketGdrive) $links[] = 'E-Tiket: ' . $tiketGdrive . ($tiketKode ? ' (Booking: ' . $tiketKode . ')' : '');
-        if ($hotelGdrive) $links[] = 'Voucher Hotel: ' . $hotelGdrive . ($hotelKode ? ' (Booking: ' . $hotelKode . ')' : '');
+        $tiketLinksText = $this->formatLinksForNotif($parsedTiket['items']);
+        $hotelLinksText = $this->formatLinksForNotif($parsedHotel['items']);
+        if ($tiketLinksText !== '') $links[] = 'E-Tiket: ' . $tiketLinksText . ($tiketKode ? ' (Booking: ' . $tiketKode . ')' : '');
+        if ($hotelLinksText !== '') $links[] = 'Voucher Hotel: ' . $hotelLinksText . ($hotelKode ? ' (Booking: ' . $hotelKode . ')' : '');
         $msg = 'E-Tiket & Voucher Hotel TERBIT untuk ' . $row->kode_jadwal . ' (' . $row->nama_customer . ' - ' . ($row->kota ?: '-') . ', Teknisi: ' . ($row->teknisi_nama ?: '-') . '). ' . implode(' | ', $links) . '.';
 
         $picId = $row->pic_request_by ?: $row->created_by;
@@ -1058,7 +1189,7 @@ class Jadwal_instalasi extends CI_Controller
         }
         $this->notifyTeknisiGroup($msg, $roles['uid']);
 
-        $this->jsonOut(['status' => true, 'message' => 'Link GDrive E-Tiket & Voucher Hotel berhasil dikirim ke PIC, Teknisi, & Grup Teknisi.']);
+        $this->jsonOut(['status' => true, 'message' => 'Link E-Tiket & Voucher Hotel berhasil dikirim ke PIC, Teknisi, & Grup Teknisi.']);
     }
 
     private function sendPreDepartureTaskNotif($row, $senderId)

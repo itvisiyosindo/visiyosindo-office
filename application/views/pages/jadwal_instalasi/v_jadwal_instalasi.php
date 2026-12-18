@@ -506,6 +506,96 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
+    function safeHref(raw) {
+        var u = String(raw || '').trim();
+        if (!u) return '';
+        if (!/^https?:\/\//i.test(u)) {
+            if (/^[a-z0-9.-]+\.[a-z]{2,}(\/.*)?$/i.test(u)) u = 'https://' + u;
+            else return '';
+        }
+        return /^https?:\/\/[^\s]+$/i.test(u) ? u : '';
+    }
+
+    function detectLinkSource(url) {
+        try {
+            var host = new URL(url).hostname.replace(/^www\./i, '').toLowerCase();
+            if (host.indexOf('drive.google.com') !== -1) return 'Google Drive';
+            if (host.indexOf('traveloka') !== -1) return 'Traveloka';
+            if (host.indexOf('tiket.com') !== -1) return 'Tiket.com';
+            if (host.indexOf('trip.com') !== -1) return 'Trip.com';
+            if (host.indexOf('agoda') !== -1) return 'Agoda';
+            if (host.indexOf('booking.com') !== -1) return 'Booking.com';
+            if (host.indexOf('google.com') !== -1 && url.indexOf('/travel') !== -1) return 'Google Travel';
+            return host || 'Link';
+        } catch (e) {
+            return 'Link';
+        }
+    }
+
+    function parseLinksField(raw) {
+        if (!raw) return [];
+        var list = [];
+        if (typeof raw === 'string') {
+            var trimmed = raw.trim();
+            if (!trimmed) return [];
+            if (trimmed.charAt(0) === '[') {
+                try {
+                    var arr = JSON.parse(trimmed);
+                    if (Array.isArray(arr)) {
+                        arr.forEach(function(it) {
+                            if (typeof it === 'string') {
+                                var h = safeHref(it);
+                                if (h) list.push({ label: '', url: h });
+                            } else if (it && it.url) {
+                                var h2 = safeHref(it.url);
+                                if (h2) list.push({ label: String(it.label || '').trim(), url: h2 });
+                            }
+                        });
+                        return list;
+                    }
+                } catch (e) {}
+            }
+            trimmed.split(/\r?\n/).forEach(function(line) {
+                var h = safeHref(line);
+                if (h) list.push({ label: '', url: h });
+            });
+        }
+        return list;
+    }
+
+    function renderLinkBadges(raw, prefixLabel, cls, icon) {
+        var items = parseLinksField(raw);
+        if (!items.length) return '';
+        return items.map(function(it, idx) {
+            var src = detectLinkSource(it.url);
+            var text = it.label ? (it.label + ' (' + src + ')') : (prefixLabel ? (prefixLabel + (items.length > 1 ? ' #' + (idx + 1) : '') + ' · ' + src) : (src + (items.length > 1 ? ' #' + (idx + 1) : '')));
+            return '<a href="' + esc(it.url) + '" target="_blank" rel="noopener noreferrer" class="' + (cls || 'badge badge-info') + ' mr-1 mb-1" title="' + esc(it.url) + '"><i class="' + (icon || 'fas fa-external-link-alt') + ' mr-1"></i>' + esc(text) + '</a>';
+        }).join('');
+    }
+
+    function renderLinkRowHtml(prefix, label, url, labelPh, urlPh) {
+        return '<div class="input-group input-group-sm mb-1 ji-link-row">'
+            + '<input type="text" name="' + prefix + '_label[]" class="form-control" style="max-width:34%" value="' + esc(label || '') + '" placeholder="' + esc(labelPh || 'Label opsi (opsional)') + '">'
+            + '<input type="text" name="' + prefix + '_url[]" class="form-control" value="' + esc(url || '') + '" placeholder="' + esc(urlPh || 'https://traveloka.com/... / tiket.com / gdrive / dll') + '">'
+            + '<div class="input-group-append"><button type="button" class="btn btn-outline-danger btn-remove-link-row" title="Hapus link">&times;</button></div>'
+            + '</div>';
+    }
+
+    function renderLinkListEditor(prefix, rawVal, titleLabel, labelPh, urlPh) {
+        var items = parseLinksField(rawVal);
+        if (!items.length) items = [{ label: '', url: '' }];
+        var rowsHtml = items.map(function(it) {
+            return renderLinkRowHtml(prefix, it.label, it.url, labelPh, urlPh);
+        }).join('');
+        return '<div class="ji-link-list-wrap" data-prefix="' + esc(prefix) + '" data-label-ph="' + esc(labelPh || 'Label (opsional)') + '" data-url-ph="' + esc(urlPh || 'https://...') + '">'
+            + '<div class="d-flex justify-content-between align-items-center mb-1">'
+            + '<label class="small mb-0">' + titleLabel + '</label>'
+            + '<button type="button" class="btn btn-xs btn-outline-primary btn-add-link-row"><i class="fas fa-plus mr-1"></i>Tambah Link</button>'
+            + '</div>'
+            + '<div class="ji-link-rows">' + rowsHtml + '</div>'
+            + '</div>';
+    }
+
     function badge(text, color) {
         return '<span class="badge badge-' + (color || 'secondary') + '">' + esc(text) + '</span>';
     }
@@ -850,7 +940,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     + '</div>'
                     + '<div class="mb-2">'
                     + stepBadge(0, '4.1 PIC Minta Opsi')
-                    + stepBadge(1, '4.2 Bu Mulya Kirim Opsi & GDrive')
+                    + stepBadge(1, '4.2 Bu Mulya Kirim Opsi & Link')
                     + stepBadge(2, '4.3 PIC Pilih Jadwal')
                     + stepBadge(3, '4.4 Bu Mulya Pesan & Kirim E-Tiket/Voucher')
                     + '</div>';
@@ -862,26 +952,29 @@ document.addEventListener('DOMContentLoaded', function() {
                         + (d.perlu_hotel == 1 ? ' + Hotel (' + (d.hotel_malam || 1) + ' mlm, ' + esc(d.hotel_checkin || '-') + ' s/d ' + esc(d.hotel_checkout || '-') + ')' : '')
                         + (d.pic_request_catatan ? ' — <em>' + esc(d.pic_request_catatan) + '</em>' : '') + '</li>';
                     if (d.opsi_acc_at) {
+                        var opsiLinksHtml = renderLinkBadges(d.opsi_acc_gdrive, '', 'badge badge-info', 'fas fa-external-link-alt');
                         h += '<li><strong>Opsi dari Bu Mulya (' + esc(d.opsi_acc_nama || '-') + '):</strong> ' + esc(d.opsi_acc_text || '-')
-                            + (d.opsi_acc_gdrive ? ' · <a href="' + esc(d.opsi_acc_gdrive) + '" target="_blank" class="badge badge-info"><i class="fab fa-google-drive mr-1"></i>Lihat GDrive Screenshot Opsi</a>' : '') + '</li>';
+                            + (opsiLinksHtml ? '<div class="mt-1">' + opsiLinksHtml + '</div>' : '') + '</li>';
                     }
                     if (d.pilihan_pic_at) {
                         h += '<li><strong>Pilihan Jadwal PIC (' + esc(d.pilihan_pic_nama || '-') + '):</strong> <strong class="text-primary">' + esc(d.pilihan_pic_text || '-') + '</strong></li>';
                     }
                     if (Number(d.pengajuan_acc_nominal || 0) > 0) {
+                        var pengLinksHtml = renderLinkBadges(d.pengajuan_acc_gdrive, 'Lampiran', 'badge badge-light border', 'fas fa-link');
                         h += '<li><strong>Pengajuan ke Pak Rangga:</strong> Transport ' + fmtRp(Number(d.pesawat_nominal || 0) + Number(d.biaya_darat || 0))
                             + (d.perlu_hotel == 1 ? ' + Hotel (' + esc(d.hotel_nama || '-') + ') ' + fmtRp(d.hotel_nominal) : '')
                             + ' = <strong>' + fmtRp(d.pengajuan_acc_nominal) + '</strong>'
-                            + (d.pengajuan_acc_gdrive ? ' · <a href="' + esc(d.pengajuan_acc_gdrive) + '" target="_blank">[GDrive]</a>' : '') + '</li>';
+                            + (pengLinksHtml ? ' ' + pengLinksHtml : '') + '</li>';
                     }
                     if (d.biaya_approved_at) {
                         h += '<li><strong>Keputusan Pak Rangga (' + esc(d.biaya_approved_nama || '-') + '):</strong> ' + statusBadge(d.akomodasi_status)
                             + (d.biaya_approval_catatan ? ' — <em>' + esc(d.biaya_approval_catatan) + '</em>' : '') + '</li>';
                     }
                     if (d.tiket_terbit_at) {
+                        var tiketBadges = renderLinkBadges(d.pesawat_tiket_gdrive, 'E-Tiket' + (d.pesawat_kode_booking ? ' (' + d.pesawat_kode_booking + ')' : ''), 'btn btn-xs btn-success', 'fas fa-plane');
+                        var hotelBadges = renderLinkBadges(d.hotel_voucher_gdrive, 'Voucher Hotel' + (d.hotel_kode_booking ? ' (' + d.hotel_kode_booking + ')' : ''), 'btn btn-xs btn-success', 'fas fa-hotel');
                         h += '<li class="text-success"><strong>E-Tiket &amp; Voucher Terbit (' + esc(d.tiket_terbit_at) + '):</strong> '
-                            + (d.pesawat_tiket_gdrive ? '<a href="' + esc(d.pesawat_tiket_gdrive) + '" target="_blank" class="btn btn-xs btn-success mr-1"><i class="fas fa-plane mr-1"></i>Link GDrive E-Tiket' + (d.pesawat_kode_booking ? ' (' + esc(d.pesawat_kode_booking) + ')' : '') + '</a>' : '')
-                            + (d.hotel_voucher_gdrive ? '<a href="' + esc(d.hotel_voucher_gdrive) + '" target="_blank" class="btn btn-xs btn-success"><i class="fas fa-hotel mr-1"></i>Link GDrive Voucher Hotel' + (d.hotel_kode_booking ? ' (' + esc(d.hotel_kode_booking) + ')' : '') + '</a>' : '')
+                            + (tiketBadges || hotelBadges ? '<div class="mt-1">' + tiketBadges + hotelBadges + '</div>' : (d.pesawat_kode_booking || d.hotel_kode_booking ? 'Kode Booking: ' + esc([d.pesawat_kode_booking, d.hotel_kode_booking].filter(Boolean).join(' / ')) : '-'))
                             + '</li>';
                     }
                     h += '</ul></div>';
@@ -906,7 +999,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 } else if (stage === 'minta_opsi' && ROLES.is_accounting) {
                     h += '<form id="formInputOpsiAcc" class="border rounded bg-white p-2">'
                         + '<div class="d-flex justify-content-between align-items-center mb-2 flex-wrap">'
-                        + '<small class="font-weight-bold text-primary">4.2 Bu Mulya Input Opsi Jadwal &amp; Link GDrive Screenshot (Traveloka/Tiket.com/Trip)</small>'
+                        + '<small class="font-weight-bold text-primary">4.2 Bu Mulya Input Opsi Jadwal &amp; Link Opsi (Traveloka / Tiket.com / Trip / Agoda / GDrive / dll)</small>'
                         + '<div><button type="button" class="btn btn-xs btn-outline-primary mr-1" id="btnFetchFlights"><i class="fas fa-plane mr-1"></i>Cek Pesawat Live</button>'
                         + '<button type="button" class="btn btn-xs btn-outline-info mr-1" id="btnFetchHotels"><i class="fas fa-hotel mr-1"></i>Cek Hotel Live</button>'
                         + '<a href="' + flightUrl + '" target="_blank" class="btn btn-xs btn-outline-secondary mr-1">Google Flights</a>'
@@ -914,10 +1007,11 @@ document.addEventListener('DOMContentLoaded', function() {
                         + '<div id="liveFlightsResult" class="mb-2"></div><div id="liveHotelsResult" class="mb-2"></div>'
                         + '<div class="form-group mb-2"><label class="small">Daftar Opsi Jadwal Tiket &amp; Hotel (misal: Opsi 1 Lion 07.00, Opsi 2 Citilink 10.30, Hotel X)</label>'
                         + '<textarea name="opsi_acc_text" id="acc_opsi_text" rows="2" class="form-control form-control-sm" placeholder="Tulis beberapa pilihan jam/maskapai/travel & hotel...">' + esc(d.opsi_acc_text || '') + '</textarea></div>'
-                        + '<div class="form-row align-items-end">'
-                        + '<div class="col-md-8"><label class="small">Link GDrive Screenshot Opsi (Traveloka / Tiket.com / Trip)</label><input type="text" name="opsi_acc_gdrive" class="form-control form-control-sm" value="' + esc(d.opsi_acc_gdrive || '') + '" placeholder="https://drive.google.com/..."></div>'
-                        + '<div class="col-md-4"><button type="submit" class="btn btn-sm btn-primary btn-block"><i class="fas fa-share mr-1"></i>Kirim Opsi ke PIC</button></div>'
-                        + '</div></form>';
+                        + '<div class="form-group mb-2">'
+                        + renderLinkListEditor('opsi_links', d.opsi_acc_gdrive, 'Daftar Link Opsi <span class="text-muted">(bisa tambah banyak link — Traveloka, Tiket.com, Trip, Agoda, Google Drive, dll)</span>', 'Label (mis: Lion 07.00 / Hotel X)', 'https://traveloka.com/... atau link lain')
+                        + '</div>'
+                        + '<div class="text-right"><button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-share mr-1"></i>Kirim Opsi ke PIC</button></div>'
+                        + '</form>';
                 } else if ((stage === 'opsi_tersedia' || stage === 'ditolak') && isPic) {
                     h += '<form id="formPilihOpsiPic" class="border rounded bg-white p-2">'
                         + '<small class="font-weight-bold text-primary d-block mb-2">4.3 PIC Memilih Jadwal Tiket &amp; Hotel dari Opsi Bu Mulya</small>'
@@ -927,15 +1021,21 @@ document.addEventListener('DOMContentLoaded', function() {
                         + '</div></form>';
                 } else if ((stage === 'dipilih_pic' || stage === 'menunggu_rangga' || stage === 'disetujui_rangga') && ROLES.is_accounting) {
                     h += '<form id="formTerbitkanTiket" class="border border-primary rounded bg-white p-2">'
-                        + '<small class="font-weight-bold text-primary d-block mb-2">4.4 Bu Mulya Pesan Tiket/Hotel &amp; Lampirkan Link GDrive E-Tiket + Voucher Hotel (Langsung Terkirim ke PIC, Teknisi &amp; Grup Teknisi)</small>'
+                        + '<small class="font-weight-bold text-primary d-block mb-2">4.4 Bu Mulya Pesan Tiket/Hotel &amp; Lampirkan Link E-Tiket + Voucher Hotel (Bisa Multi-Link dari Sumber Mana Saja)</small>'
+                        + '<div class="form-group mb-2">'
+                        + renderLinkListEditor('pesawat_links', d.pesawat_tiket_gdrive, 'Link E-Tiket Pesawat/Travel <span class="text-muted">(bisa lebih dari 1 link, mis. berangkat &amp; pulang)</span>', 'Label (mis: Berangkat / Pulang)', 'https://... (GDrive / Traveloka / Tiket.com / dll)')
+                        + '</div>'
                         + '<div class="form-row">'
-                        + '<div class="form-group col-md-4 mb-2"><label class="small">Link GDrive E-Tiket Pesawat/Travel</label><input type="text" name="pesawat_tiket_gdrive" class="form-control form-control-sm" value="' + esc(d.pesawat_tiket_gdrive || '') + '" placeholder="https://drive.google.com/..."></div>'
-                        + '<div class="form-group col-md-4 mb-2"><label class="small">Kode Booking Tiket</label><input type="text" name="pesawat_kode_booking" class="form-control form-control-sm" value="' + esc(d.pesawat_kode_booking || '') + '" placeholder="Kode booking / PNR"></div>'
-                        + '<div class="form-group col-md-4 mb-2"><label class="small">Nominal Tiket Real (Rp)</label><input type="number" min="0" name="pesawat_nominal" class="form-control form-control-sm" value="' + Number(d.pesawat_nominal || 0) + '"></div>'
-                        + '<div class="form-group col-md-4 mb-2"><label class="small">Link GDrive Voucher Hotel</label><input type="text" name="hotel_voucher_gdrive" class="form-control form-control-sm" value="' + esc(d.hotel_voucher_gdrive || '') + '" placeholder="https://drive.google.com/..."></div>'
-                        + '<div class="form-group col-md-3 mb-2"><label class="small">Nama Hotel</label><input type="text" name="hotel_nama" class="form-control form-control-sm" value="' + esc(d.hotel_nama || '') + '" placeholder="Nama hotel"></div>'
-                        + '<div class="form-group col-md-2 mb-2"><label class="small">Kode Voucher</label><input type="text" name="hotel_kode_booking" class="form-control form-control-sm" value="' + esc(d.hotel_kode_booking || '') + '" placeholder="Kode"></div>'
-                        + '<div class="form-group col-md-3 mb-2"><label class="small">Nominal Hotel Real (Rp)</label><input type="number" min="0" name="hotel_nominal" class="form-control form-control-sm" value="' + Number(d.hotel_nominal || 0) + '"></div>'
+                        + '<div class="form-group col-md-6 mb-2"><label class="small">Kode Booking Tiket</label><input type="text" name="pesawat_kode_booking" class="form-control form-control-sm" value="' + esc(d.pesawat_kode_booking || '') + '" placeholder="Kode booking / PNR"></div>'
+                        + '<div class="form-group col-md-6 mb-2"><label class="small">Nominal Tiket Real (Rp)</label><input type="number" min="0" name="pesawat_nominal" class="form-control form-control-sm" value="' + Number(d.pesawat_nominal || 0) + '"></div>'
+                        + '</div>'
+                        + '<div class="form-group mb-2">'
+                        + renderLinkListEditor('hotel_links', d.hotel_voucher_gdrive, 'Link Voucher Hotel <span class="text-muted">(bisa lebih dari 1 link)</span>', 'Label (mis: Voucher Hotel)', 'https://... (GDrive / Traveloka / Agoda / dll)')
+                        + '</div>'
+                        + '<div class="form-row">'
+                        + '<div class="form-group col-md-5 mb-2"><label class="small">Nama Hotel</label><input type="text" name="hotel_nama" class="form-control form-control-sm" value="' + esc(d.hotel_nama || '') + '" placeholder="Nama hotel"></div>'
+                        + '<div class="form-group col-md-3 mb-2"><label class="small">Kode Voucher</label><input type="text" name="hotel_kode_booking" class="form-control form-control-sm" value="' + esc(d.hotel_kode_booking || '') + '" placeholder="Kode"></div>'
+                        + '<div class="form-group col-md-4 mb-2"><label class="small">Nominal Hotel Real (Rp)</label><input type="number" min="0" name="hotel_nominal" class="form-control form-control-sm" value="' + Number(d.hotel_nominal || 0) + '"></div>'
                         + '</div><button type="submit" class="btn btn-sm btn-success"><i class="fas fa-ticket-alt mr-1"></i>Kirim E-Tiket &amp; Voucher ke PIC, Teknisi &amp; Grup Teknisi</button></form>';
                 }
                 h += '</div>';
@@ -1605,6 +1705,23 @@ document.addEventListener('DOMContentLoaded', function() {
             var r = xhr.responseJSON;
             notify('error', 'Gagal', r && r.message ? r.message : 'Gagal mengirim permintaan ke Bu Mulya.');
         });
+    });
+
+    $(document).on('click', '.btn-add-link-row', function() {
+        var wrap = $(this).closest('.ji-link-list-wrap');
+        var row = $(renderLinkRowHtml(wrap.data('prefix'), '', '', wrap.data('label-ph'), wrap.data('url-ph')));
+        wrap.find('.ji-link-rows').append(row);
+        row.find('input[name$="_url[]"]').focus();
+    });
+
+    $(document).on('click', '.btn-remove-link-row', function() {
+        var rowsWrap = $(this).closest('.ji-link-rows');
+        var row = $(this).closest('.ji-link-row');
+        if (rowsWrap.find('.ji-link-row').length > 1) {
+            row.remove();
+        } else {
+            row.find('input').val('');
+        }
     });
 
     $(document).on('submit', '#formInputOpsiAcc', function(e) {
