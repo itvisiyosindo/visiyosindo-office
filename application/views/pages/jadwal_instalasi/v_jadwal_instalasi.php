@@ -921,7 +921,9 @@ document.addEventListener('DOMContentLoaded', function() {
                     + '</form></div>';
 
                 // 4. PEMESANAN AKOMODASI (HOTEL) & TRANSPORTASI (PESAWAT / TRAVEL / BUS) — NON-LUMPSUM
-                var isPic = ROLES.is_admin || ROLES.is_visilab_cro || (Number(ROLES.uid) === Number(d.created_by)) || (Number(ROLES.uid) === Number(d.pic_request_by));
+                var isPoMesin = String(d.jenis_po || '').toLowerCase() === 'po mesin';
+                var picRoleLabel = isPoMesin ? 'Head of Technician' : 'Admin Visilab';
+                var isPic = ROLES.is_admin || (isPoMesin ? ROLES.is_head_tech : ROLES.is_visilab_cro);
                 var qKota = encodeURIComponent(d.kota || d.provinsi || 'Indonesia');
                 var flightUrl = 'https://www.google.com/travel/flights?q=' + encodeURIComponent('Flights to ' + (d.kota || d.provinsi || '') + (d.tanggal_mulai ? ' on ' + d.tanggal_mulai : ''));
                 var hotelUrl = 'https://www.google.com/travel/hotels/' + qKota + '?q=hotel+' + qKota;
@@ -934,14 +936,14 @@ document.addEventListener('DOMContentLoaded', function() {
                 };
 
                 h += '<div class="ji-step-box border-info">'
-                    + '<h6><span>4. Pemesanan Tiket Transportasi &amp; Hotel (PIC &#8644; Bu Mulya &#8644; Pak Rangga)</span>' + statusBadge(stage) + '</h6>'
+                    + '<h6><span>4. Pemesanan Tiket Transportasi &amp; Hotel (' + picRoleLabel + ' &#8644; Bu Mulya &#8644; Pak Rangga)</span>' + statusBadge(stage) + '</h6>'
                     + '<div class="alert alert-light border py-1 px-2 small mb-2">'
-                    + '<i class="fas fa-info-circle text-info mr-1"></i><strong>Anti-Double:</strong> Alur ini khusus pemesanan <strong>Transportasi (Pesawat/Travel/Bus)</strong> &amp; <strong>Akomodasi (Hotel/Penginapan)</strong>. Untuk <strong>Lumpsum</strong> (uang makan, uang saku, uang pulsa) &amp; klaim transport pribadi teknisi, tetap ajukan di menu <a href="' + BASE + 'surat" target="_blank" class="font-weight-bold">Pembiayaan Dinas</a>.'
+                    + '<i class="fas fa-info-circle text-info mr-1"></i><strong>PIC Tiket &amp; Hotel:</strong> <strong>' + picRoleLabel + '</strong> (' + (isPoMesin ? 'PO Mesin / Instalasi' : esc(d.jenis_po || 'Ukes & Upar')) + '). Alur ini khusus <strong>Transportasi</strong> &amp; <strong>Hotel</strong>; untuk <strong>Lumpsum</strong> tetap di menu <a href="' + BASE + 'surat" target="_blank" class="font-weight-bold">Pembiayaan Dinas</a>.'
                     + '</div>'
                     + '<div class="mb-2">'
-                    + stepBadge(0, '4.1 PIC Minta Opsi')
+                    + stepBadge(0, '4.1 ' + picRoleLabel + ' Minta Opsi')
                     + stepBadge(1, '4.2 Bu Mulya Kirim Opsi & Link')
-                    + stepBadge(2, '4.3 PIC Pilih Jadwal')
+                    + stepBadge(2, '4.3 ' + picRoleLabel + ' Pilih Jadwal')
                     + stepBadge(3, '4.4 Ajukan ke Pak Rangga')
                     + stepBadge(4, '4.5 Persetujuan Pak Rangga')
                     + stepBadge(5, '4.6 Bu Mulya Kirim E-Tiket/Voucher')
@@ -983,21 +985,25 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
 
                 // Form Aksi sesuai tahap aktif
-                if (stage === 'belum' && isPic) {
-                    h += '<form id="formMintaOpsi" class="border rounded bg-white p-2">'
-                        + '<small class="font-weight-bold text-primary d-block mb-2">4.1 PIC Minta Carikan Opsi Tiket &amp; Hotel ke Bu Mulya (Accounting)</small>'
-                        + '<div class="form-row">'
-                        + '<div class="form-group col-md-3 mb-2"><label class="small">Moda Transportasi</label><select name="moda_transport" id="mo_moda" class="form-control form-control-sm">'
-                        + '<option value="Pesawat">Pesawat</option><option value="Travel / Bus">Travel / Bus</option><option value="Kereta">Kereta</option><option value="Tidak Perlu">Tidak Perlu</option></select></div>'
-                        + '<div class="form-group col-md-2 mb-2 pt-4"><div class="form-check"><input type="checkbox" class="form-check-input" id="mo_pesawat" name="perlu_pesawat" value="1" checked><label class="form-check-label small font-weight-bold" for="mo_pesawat">Pesan Tiket</label></div></div>'
-                        + '<div class="form-group col-md-2 mb-2 pt-4"><div class="form-check"><input type="checkbox" class="form-check-input" id="mo_hotel" name="perlu_hotel" value="1"' + (malamDef > 0 ? ' checked' : '') + '><label class="form-check-label small font-weight-bold" for="mo_hotel">Pesan Hotel</label></div></div>'
-                        + '<div class="form-group col-md-2 mb-2"><label class="small">Check-in</label><input type="date" name="hotel_checkin" class="form-control form-control-sm" value="' + esc(d.tanggal_mulai || '') + '"></div>'
-                        + '<div class="form-group col-md-2 mb-2"><label class="small">Check-out</label><input type="date" name="hotel_checkout" class="form-control form-control-sm" value="' + esc(d.tanggal_selesai || '') + '"></div>'
-                        + '<div class="form-group col-md-1 mb-2"><label class="small">Mlm</label><input type="number" min="1" name="hotel_malam" class="form-control form-control-sm" value="' + malamDef + '"></div>'
-                        + '</div><div class="form-row align-items-end">'
-                        + '<div class="col-md-8"><input type="text" name="pic_request_catatan" class="form-control form-control-sm" placeholder="Catatan untuk Bu Mulya (preferensi jam berangkat, dekat lokasi customer, dll)"></div>'
-                        + '<div class="col-md-4"><button type="submit" class="btn btn-sm btn-primary btn-block"><i class="fas fa-paper-plane mr-1"></i>Minta Opsi ke Bu Mulya</button></div>'
-                        + '</div></form>';
+                if (stage === 'belum') {
+                    if (isPic) {
+                        h += '<form id="formMintaOpsi" class="border rounded bg-white p-2">'
+                            + '<small class="font-weight-bold text-primary d-block mb-2">4.1 ' + picRoleLabel + ' Minta Carikan Opsi Tiket &amp; Hotel ke Bu Mulya</small>'
+                            + '<div class="form-row">'
+                            + '<div class="form-group col-md-3 mb-2"><label class="small">Moda Transportasi</label><select name="moda_transport" id="mo_moda" class="form-control form-control-sm">'
+                            + '<option value="Pesawat">Pesawat</option><option value="Travel / Bus">Travel / Bus</option><option value="Kereta">Kereta</option><option value="Tidak Perlu">Tidak Perlu</option></select></div>'
+                            + '<div class="form-group col-md-2 mb-2 pt-4"><div class="form-check"><input type="checkbox" class="form-check-input" id="mo_pesawat" name="perlu_pesawat" value="1" checked><label class="form-check-label small font-weight-bold" for="mo_pesawat">Pesan Tiket</label></div></div>'
+                            + '<div class="form-group col-md-2 mb-2 pt-4"><div class="form-check"><input type="checkbox" class="form-check-input" id="mo_hotel" name="perlu_hotel" value="1"' + (malamDef > 0 ? ' checked' : '') + '><label class="form-check-label small font-weight-bold" for="mo_hotel">Pesan Hotel</label></div></div>'
+                            + '<div class="form-group col-md-2 mb-2"><label class="small">Check-in</label><input type="date" name="hotel_checkin" class="form-control form-control-sm" value="' + esc(d.tanggal_mulai || '') + '"></div>'
+                            + '<div class="form-group col-md-2 mb-2"><label class="small">Check-out</label><input type="date" name="hotel_checkout" class="form-control form-control-sm" value="' + esc(d.tanggal_selesai || '') + '"></div>'
+                            + '<div class="form-group col-md-1 mb-2"><label class="small">Mlm</label><input type="number" min="1" name="hotel_malam" class="form-control form-control-sm" value="' + malamDef + '"></div>'
+                            + '</div><div class="form-row align-items-end">'
+                            + '<div class="col-md-8"><input type="text" name="pic_request_catatan" class="form-control form-control-sm" placeholder="Catatan untuk Bu Mulya (preferensi jam berangkat, dekat lokasi customer, dll)"></div>'
+                            + '<div class="col-md-4"><button type="submit" class="btn btn-sm btn-primary btn-block"><i class="fas fa-paper-plane mr-1"></i>Minta Opsi ke Bu Mulya</button></div>'
+                            + '</div></form>';
+                    } else {
+                        h += '<div class="alert alert-light border py-2 px-3 small text-muted mb-0"><i class="fas fa-user-shield mr-1"></i>Permintaan opsi tiket &amp; hotel dilakukan oleh <strong>' + picRoleLabel + '</strong>.</div>';
+                    }
                 } else if (stage === 'minta_opsi' && ROLES.is_accounting) {
                     h += '<form id="formInputOpsiAcc" class="border rounded bg-white p-2">'
                         + '<div class="d-flex justify-content-between align-items-center mb-2 flex-wrap">'
@@ -1014,13 +1020,17 @@ document.addEventListener('DOMContentLoaded', function() {
                         + '</div>'
                         + '<div class="text-right"><button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-share mr-1"></i>Kirim Opsi ke PIC</button></div>'
                         + '</form>';
-                } else if (stage === 'opsi_tersedia' && isPic) {
-                    h += '<form id="formPilihOpsiPic" class="border rounded bg-white p-2">'
-                        + '<small class="font-weight-bold text-primary d-block mb-2">4.3 PIC Memilih Jadwal Tiket &amp; Hotel dari Opsi Bu Mulya</small>'
-                        + '<div class="form-row align-items-end">'
-                        + '<div class="col-md-8"><input type="text" name="pilihan_pic_text" class="form-control form-control-sm" value="' + esc(d.pilihan_pic_text || '') + '" placeholder="Contoh: Pilih Lion Air tgl 24 jam 07.00 + Hotel Swiss-Belhotel" required></div>'
-                        + '<div class="col-md-4"><button type="submit" class="btn btn-sm btn-success btn-block"><i class="fas fa-check mr-1"></i>Konfirmasi Pilihan</button></div>'
-                        + '</div></form>';
+                } else if (stage === 'opsi_tersedia') {
+                    if (isPic) {
+                        h += '<form id="formPilihOpsiPic" class="border rounded bg-white p-2">'
+                            + '<small class="font-weight-bold text-primary d-block mb-2">4.3 ' + picRoleLabel + ' Memilih Jadwal Tiket &amp; Hotel dari Opsi Bu Mulya</small>'
+                            + '<div class="form-row align-items-end">'
+                            + '<div class="col-md-8"><input type="text" name="pilihan_pic_text" class="form-control form-control-sm" value="' + esc(d.pilihan_pic_text || '') + '" placeholder="Contoh: Pilih Lion Air tgl 24 jam 07.00 + Hotel Swiss-Belhotel" required></div>'
+                            + '<div class="col-md-4"><button type="submit" class="btn btn-sm btn-success btn-block"><i class="fas fa-check mr-1"></i>Konfirmasi Pilihan</button></div>'
+                            + '</div></form>';
+                    } else {
+                        h += '<div class="alert alert-info py-2 px-3 small mb-0"><i class="fas fa-hourglass-half mr-1"></i>Menunggu <strong>' + picRoleLabel + '</strong> memilih opsi jadwal tiket &amp; hotel.</div>';
+                    }
                 } else if ((stage === 'dipilih_pic' || stage === 'ditolak') && ROLES.is_accounting) {
                     h += '<form id="formAjukanRangga" class="border border-warning rounded bg-white p-2">'
                         + '<small class="font-weight-bold text-primary d-block mb-2">4.4 Bu Mulya Input Nominal &amp; Ajukan Persetujuan Pemesanan ke Pak Rangga (Head of Accounting)</small>'

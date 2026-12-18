@@ -676,8 +676,13 @@ class Md_jadwal_instalasi extends CI_Model
             if ((int) $r->is_locked === 1 && $stage === 'minta_opsi' && !empty($roles['is_accounting'])) {
                 $tasks[] = 'Carikan Opsi Tiket/Hotel & Link Opsi (Bu Mulya)';
             }
-            if ((int) $r->is_locked === 1 && $stage === 'opsi_tersedia' && (!empty($roles['is_visilab_cro']) || (int) $r->created_by === (int) ($roles['uid'] ?? 0) || !empty($roles['is_admin']))) {
-                $tasks[] = 'Pilih Opsi Jadwal Tiket/Hotel (CRO / Admin Visilab)';
+            if ((int) $r->is_locked === 1 && $stage === 'opsi_tersedia') {
+                $isPoMesin = (strcasecmp(trim((string) ($r->jenis_po ?? '')), 'PO Mesin') === 0);
+                if ($isPoMesin && (!empty($roles['is_head_tech']) || !empty($roles['is_admin']))) {
+                    $tasks[] = 'Pilih Opsi Jadwal Tiket/Hotel (Head of Technician)';
+                } elseif (!$isPoMesin && (!empty($roles['is_visilab_cro']) || !empty($roles['is_admin']))) {
+                    $tasks[] = 'Pilih Opsi Jadwal Tiket/Hotel (Admin Visilab)';
+                }
             }
             if ((int) $r->is_locked === 1 && in_array($stage, ['dipilih_pic', 'ditolak'], true) && !empty($roles['is_accounting'])) {
                 $tasks[] = 'Ajukan Nominal & Persetujuan Pemesanan ke Pak Rangga (Bu Mulya)';
@@ -1406,6 +1411,12 @@ class Md_jadwal_instalasi extends CI_Model
             $this->db->group_start()
                 ->like('jabatan', 'accounting')
                 ->or_like('jabatan', 'finance')
+                ->or_where_in('pengguna_id', $ids)
+                ->group_end();
+        } elseif ($role === 'head_tech' && isset($fields['jabatan'])) {
+            $this->db->group_start()
+                ->like('jabatan', 'head of tech')
+                ->or_like('jabatan', 'head tech')
                 ->or_where_in('pengguna_id', $ids)
                 ->group_end();
         } elseif (!empty($ids)) {

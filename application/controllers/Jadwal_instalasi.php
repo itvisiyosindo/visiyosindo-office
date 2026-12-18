@@ -249,7 +249,7 @@ class Jadwal_instalasi extends CI_Controller
             'is_admin' => $isAdmin,
             'is_visilab_cro' => $isVisilab,
             'is_teknisi' => $isTeknisi,
-            'is_head_tech' => $isAdmin || $uid === 755 || $isKepalaDivisi || $isEksekutif,
+            'is_head_tech' => $isAdmin || $uid === 755 || $isKepalaDivisi || $isEksekutif || strpos($jabatan, 'head of tech') !== false || strpos($jabatan, 'head tech') !== false,
             'is_ga' => $isAdmin || $isGA,
             'is_accounting' => $isAdmin || $isAccounting,
             'is_head_accounting' => $isAdmin || in_array($uid, [106, 107], true) || $isEksekutif,
@@ -688,6 +688,9 @@ class Jadwal_instalasi extends CI_Controller
                 $this->notifyUser($updated->teknisi_id, 'Jadwal Instalasi ' . $updated->kode_jadwal . ' (' . $updated->nama_customer . ') tgl ' . date('d/m/Y', strtotime($updated->tanggal_mulai)) . ' telah TERKUNCI setelah verifikasi.', $roles['uid']);
             }
             $lockMsg = 'Jadwal ' . $updated->kode_jadwal . ' (' . $updated->nama_customer . ') tgl ' . date('d/m/Y', strtotime($updated->tanggal_mulai)) . ' telah TERVERIFIKASI & TERKUNCI. Silakan tarik Surat Dinas & ajukan opsi tiket/hotel ke Bu Mulya.';
+            if ($this->isPoInstalasi($updated)) {
+                $this->notifyRole('head_tech', $lockMsg, $roles['uid']);
+            }
             $this->notifyDivisionRoom('wa_teknisi_vym', $lockMsg, $roles['uid']);
             $this->notifyDivisionRoom('wa_visilab', $lockMsg, $roles['uid']);
         } else {
@@ -848,7 +851,24 @@ class Jadwal_instalasi extends CI_Controller
     }
 
     /**
-     * LANGKAH 1 (PIC -> Bu Mulya): PIC meminta opsi tiket transportasi (Pesawat/Travel/Bus) &/atau Hotel ke Accounting.
+     * PO Mesin = sekalian instalasi -> PIC tiket/hotel adalah Head of Technician.
+     * PO Ukes & Upar / PO Kalibrasi = Ukes & Upar only -> PIC tiket/hotel adalah Admin Visilab.
+     */
+    private function isPoInstalasi($row)
+    {
+        return strcasecmp(trim((string) ($row->jenis_po ?? '')), 'PO Mesin') === 0;
+    }
+
+    private function canActAkomodasiPic($row, $roles)
+    {
+        if (!empty($roles['is_admin'])) {
+            return true;
+        }
+        return $this->isPoInstalasi($row) ? !empty($roles['is_head_tech']) : !empty($roles['is_visilab_cro']);
+    }
+
+    /**
+     * LANGKAH 1 (PIC -> Bu Mulya): Head of Technician (PO Mesin) atau Admin Visilab (PO Ukes & Upar / Kalibrasi) meminta opsi tiket & hotel.
      */
     public function minta_opsi_akomodasi($id)
     {
@@ -857,6 +877,10 @@ class Jadwal_instalasi extends CI_Controller
         $row = $this->Md_jadwal_instalasi->getById($id);
         if (!$row || (int) $row->is_locked !== 1) {
             return $this->jsonOut(['status' => false, 'message' => 'Permintaan tiket & hotel hanya dapat diajukan setelah jadwal terkunci.'], 422);
+        }
+        if (!$this->canActAkomodasiPic($row, $roles)) {
+            $ownerLabel = $this->isPoInstalasi($row) ? 'Head of Technician (untuk PO Mesin / Instalasi)' : 'Admin Visilab (untuk PO Ukes & Upar / Kalibrasi)';
+            return $this->jsonOut(['status' => false, 'message' => 'Permintaan opsi tiket & hotel hanya dapat dilakukan oleh ' . $ownerLabel . '.'], 403);
         }
 
         $moda = trim((string) $this->input->post('moda_transport')) ?: 'Pesawat';
@@ -934,15 +958,22 @@ class Jadwal_instalasi extends CI_Controller
         ]);
 
         $linksText = $this->formatLinksForNotif($parsedLinks['items']);
-        $msg = 'Opsi Tiket & Hotel Tersedia untuk ' . $row->kode_jadwal . ' (' . $row->nama_customer . '). ' . ($linksText !== '' ? 'Link Opsi: ' . $linksText . ' | ' : '') . 'Mohon PIC memilih jadwal/jam yang diinginkan di sistem Office.';
+        $isInstalasi = $this->isPoInstalasi($row);
+        $picLabel = $isInstalasi ? 'Head of Technician' : 'Admin Visilab';
+        $msg = 'Opsi Tiket & Hotel Tersedia untuk ' . $row->kode_jadwal . ' (' . $row->nama_customer . '). ' . ($linksText !== '' ? 'Link Opsi: ' . $linksText . ' | ' : '') . 'Mohon ' . $picLabel . ' memilih jadwal/jam yang diinginkan di sistem Office.';
         $picId = $row->pic_request_by ?: $row->created_by;
         if ($picId) {
             $this->notifyUser($picId, $msg, $roles['uid']);
         }
-        $this->notifyRole('visilab', $msg, $roles['uid']);
-        $this->notifyDivisionRoom('wa_visilab', $msg, $roles['uid']);
+        if ($isInstalasi) {
+            $this->notifyRole('head_tech', $msg, $roles['uid']);
+            $this->notifyDivisionRoom('wa_teknisi_vym', $msg, $roles['uid']);
+        } else {
+            $this->notifyRole('visilab', $msg, $roles['uid']);
+            $this->notifyDivisionRoom('wa_visilab', $msg, $roles['uid']);
+        }
 
-        $this->jsonOut(['status' => true, 'message' => 'Opsi jadwal & ' . count($parsedLinks['items']) . ' link berhasil dikirim ke PIC untuk dipilih.']);
+        $this->jsonOut(['status' => true, 'message' => 'Opsi jadwal & ' . count($parsedLinks['items']) . ' link berhasil dikirim ke ' . $picLabel . ' untuk dipilih.']);
     }
 
     /**
@@ -956,9 +987,9 @@ class Jadwal_instalasi extends CI_Controller
         if (!$row) {
             return $this->jsonOut(['status' => false, 'message' => 'Data tidak ditemukan'], 404);
         }
-        $isPic = $roles['is_admin'] || $roles['is_visilab_cro'] || ((int) $row->created_by === $roles['uid']) || ((int) $row->pic_request_by === $roles['uid']);
-        if (!$isPic) {
-            return $this->jsonOut(['status' => false, 'message' => 'Hanya PIC / Admin Visilab yang dapat memilih opsi jadwal.'], 403);
+        if (!$this->canActAkomodasiPic($row, $roles)) {
+            $ownerLabel = $this->isPoInstalasi($row) ? 'Head of Technician (untuk PO Mesin / Instalasi)' : 'Admin Visilab (untuk PO Ukes & Upar / Kalibrasi)';
+            return $this->jsonOut(['status' => false, 'message' => 'Pemilihan jadwal tiket & hotel hanya dapat dilakukan oleh ' . $ownerLabel . '.'], 403);
         }
 
         $pilihan = trim((string) $this->input->post('pilihan_pic_text'));
