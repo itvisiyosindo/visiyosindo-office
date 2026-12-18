@@ -52,13 +52,14 @@ class Tiket extends CI_Controller
         return $cached;
     }
 
-    private function _myTiketPenerimaIds()
+    private function _myTiketPenerimaWhere()
     {
         $selfId = (int)sessPenggunaId();
         if (isYuliannisa()) {
-            return array_values(array_unique([$selfId, 770, $this->_resolveYuliannisaId()]));
+            $ids = implode(',', array_values(array_unique([$selfId, 770, $this->_resolveYuliannisaId()])));
+            return "(t.id_penerima IN ({$ids}) OR ((t.id_pembuat IN ({$ids}) OR t.id_visilab = 2) AND t.status_tiket = 1 AND NOT EXISTS (SELECT 1 FROM tiket_update tu WHERE tu.id_tiket = t.id_tiket AND tu.status = '7')))";
         }
-        return $selfId;
+        return null;
     }
 
     public function index()
@@ -409,10 +410,11 @@ class Tiket extends CI_Controller
             $page_data['page_title']        = 'Data Tiket';
             $page_data['page_desc']         = 'Management Tiket Permasalahan';
             $page_data['kategori']          = $this->md_kategori_tiket->getByWhere(['t.is_active' => 1, 't.status' => 1]);
-            $penerimaFilter                 = $this->_myTiketPenerimaIds();
-            $page_data['list_kode']         = $this->md_tiket->getByWhere(['t.id_penerima' => $penerimaFilter, 't.status_visit !=' => 2, 't.status_tiket !=' => 4]);
-            $page_data['list_kode_biaya']   = $this->md_tiket->getByWhere(['t.id_penerima' => $penerimaFilter, 't.status_visit' => 2, 't.status_tiket !=' => 4, 't.status_surat_dinas' => 2, 'p.kota !=' => 'Pekanbaru']);
-            $page_data['list_kode_akhir']   = $this->md_tiket->getByWhere(['t.id_penerima' => $penerimaFilter, 't.status_tiket !=' => 4, 't.status_data' => 1]);
+            $rawPenerima                    = $this->_myTiketPenerimaWhere();
+            $basePenerima                   = $rawPenerima ? ['_raw_penerima' => $rawPenerima] : ['t.id_penerima' => sessPenggunaId()];
+            $page_data['list_kode']         = $this->md_tiket->getByWhere(array_merge($basePenerima, ['t.status_visit !=' => 2, 't.status_tiket !=' => 4]));
+            $page_data['list_kode_biaya']   = $this->md_tiket->getByWhere(array_merge($basePenerima, ['t.status_visit' => 2, 't.status_tiket !=' => 4, 't.status_surat_dinas' => 2, 'p.kota !=' => 'Pekanbaru']));
+            $page_data['list_kode_akhir']   = $this->md_tiket->getByWhere(array_merge($basePenerima, ['t.status_tiket !=' => 4, 't.status_data' => 1]));
             $page_data['list_pb_awal']      = $this->md_surat_list->getPbTiket(sessPenggunaId(), "pengajuan");
             $page_data['list_pb_akhir']        = $this->md_surat_list->getPbTiket(sessPenggunaId(), "laporan");
             if (isEksetkutif() || sessPenggunaId() == '755' || sessPenggunaId() == '754' || sessPenggunaId() == '770' || isYuliannisa()) {
@@ -1021,7 +1023,8 @@ class Tiket extends CI_Controller
             }
         } else if ($param == 'my_tiket') {
 
-            $id_pengguna = $this->_myTiketPenerimaIds();
+            $rawPenerima = $this->_myTiketPenerimaWhere();
+            $id_pengguna = $rawPenerima ? ['raw' => $rawPenerima] : sessPenggunaId();
 
             $dt    = $this->md_tiket->getTiketPenerima($id_pengguna);
             $start = $this->input->post('start');

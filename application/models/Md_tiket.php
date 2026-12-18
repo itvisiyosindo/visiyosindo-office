@@ -86,7 +86,10 @@ class Md_tiket extends CI_Model
             ->join('pengguna p1', 't.id_pembuat=p1.pengguna_id', 'left')
             ->join('pengguna p2', 't.id_penerima=p2.pengguna_id', 'left')
             ->join('pelanggan p', 't.id_pelanggan=p.id_pelanggan', 'left');
-        if (isset($where['t.id_penerima']) && is_array($where['t.id_penerima'])) {
+        if (isset($where['_raw_penerima'])) {
+            $this->db->where($where['_raw_penerima'], NULL, FALSE);
+            unset($where['_raw_penerima']);
+        } elseif (isset($where['t.id_penerima']) && is_array($where['t.id_penerima'])) {
             $this->db->where_in('t.id_penerima', array_map('intval', $where['t.id_penerima']));
             unset($where['t.id_penerima']);
         }
@@ -243,7 +246,9 @@ class Md_tiket extends CI_Model
             ->join('pelanggan pel', 't.id_pelanggan=pel.id_pelanggan', 'left')
             ->where('t.status_data = 1');
 
-        if (is_array($id)) {
+        if (is_array($id) && isset($id['raw'])) {
+            $this->datatables->where($id['raw'], NULL, FALSE);
+        } elseif (is_array($id)) {
             $ids = implode(',', array_map('intval', $id));
             $this->datatables->where('t.id_penerima IN (' . $ids . ')', NULL, FALSE);
         } else {
