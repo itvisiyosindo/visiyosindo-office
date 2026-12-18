@@ -186,7 +186,7 @@ class Jadwal_instalasi extends CI_Controller
         };
 
         // Untuk role Accounting, WA personal difokuskan ke PIC pemesanan (Bu Mulya 777/714) agar tidak broadcast 14x berurutan;
-        // seluruh tim Accounting tetap menerima Inbox + pesan di Grup Divisi Finance & Accounting.
+        // notifikasi grup Chat Office diarahkan ke Grup Divisi TEKNISI MEDIKAL PT. VYM (wa_teknisi_vym).
         $waPrimaryByRole = [
             'accounting' => [777, 714],
             'head_accounting' => [106, 107],
@@ -890,7 +890,7 @@ class Jadwal_instalasi extends CI_Controller
         $tgl = $row->tanggal_mulai ? date('d/m/Y', strtotime($row->tanggal_mulai)) : '-';
         $msg = 'Permintaan Opsi Tiket/Hotel ' . $row->kode_jadwal . ' (' . $row->nama_customer . ' - ' . ($row->kota ?: '-') . ', tgl ' . $tgl . ', Teknisi: ' . ($row->teknisi_nama ?: '-') . '). Kebutuhan: ' . $kebutuhan . ($catatan ? ' | Catatan PIC: ' . $catatan : '') . '. Mohon Bu Mulya carikan opsi jadwal & lampirkan link opsi (Traveloka/Tiket.com/Trip/GDrive/dll).';
         $this->notifyRole('accounting', $msg, $roles['uid']);
-        $this->notifyDivisionRoom('wa_finance_accounting', $msg, $roles['uid']);
+        $this->notifyDivisionRoom('wa_teknisi_vym', $msg, $roles['uid']);
 
         $this->jsonOut(['status' => true, 'message' => 'Permintaan opsi tiket & hotel berhasil dikirim ke Bu Mulya / Staff Accounting.']);
     }
@@ -977,7 +977,7 @@ class Jadwal_instalasi extends CI_Controller
 
         $msg = 'PIC telah memilih jadwal tiket/hotel untuk ' . $row->kode_jadwal . ' (' . $row->nama_customer . '): "' . $pilihan . '". Silakan Bu Mulya langsung proses pemesanan & lampirkan link E-Tiket/Voucher.';
         $this->notifyRole('accounting', $msg, $roles['uid']);
-        $this->notifyDivisionRoom('wa_finance_accounting', $msg, $roles['uid']);
+        $this->notifyDivisionRoom('wa_teknisi_vym', $msg, $roles['uid']);
 
         $this->jsonOut(['status' => true, 'message' => 'Pilihan jadwal PIC tersimpan & diteruskan ke Bu Mulya untuk langsung dipesankan.']);
     }
@@ -1027,7 +1027,7 @@ class Jadwal_instalasi extends CI_Controller
 
         $msg = 'Mohon Persetujuan Pemesanan Tiket & Hotel ' . $row->kode_jadwal . ' (' . $row->nama_customer . ', Teknisi: ' . ($row->teknisi_nama ?: '-') . ') — Pilihan PIC: "' . ($row->pilihan_pic_text ?: '-') . '" | Total Akomodasi & Transport: Rp ' . number_format($total, 0, ',', '.') . ($gdrive ? ' | GDrive: ' . $gdrive : '');
         $this->notifyRole('head_accounting', $msg, $roles['uid']);
-        $this->notifyDivisionRoom('wa_finance_accounting', $msg, $roles['uid']);
+        $this->notifyDivisionRoom('wa_teknisi_vym', $msg, $roles['uid']);
 
         $this->jsonOut(['status' => true, 'message' => 'Pengajuan persetujuan pemesanan berhasil dikirim ke Pak Rangga (Head of Accounting).']);
     }
