@@ -207,8 +207,8 @@ class Lta_pengajuan extends CI_Controller
         $nominal_udara = $this->toIntNumber($this->input->post('nominal_udara', true));
         $nominal_darat = $this->toIntNumber($this->input->post('nominal_darat', true));
         $hari_dinas = (int) $this->input->post('hari_dinas', true);
-        $link_lampiran_udara = trim((string) $this->input->post('link_lampiran_udara', true));
-        $link_lampiran_darat = trim((string) $this->input->post('link_lampiran_darat', true));
+        $link_lampiran_udara = trim((string) $this->input->post('link_lampiran_udara', false));
+        $link_lampiran_darat = trim((string) $this->input->post('link_lampiran_darat', false));
         $catatan_pengaju = trim((string) $this->input->post('catatan_pengaju', true));
         $customer_id = $this->input->post('customer_id', true) ?: null;
         $customer_name = trim((string) $this->input->post('customer_name', true));
@@ -340,8 +340,8 @@ class Lta_pengajuan extends CI_Controller
         $customer_name = trim((string) $this->input->post('customer_name', true));
         $customer_address = trim((string) $this->input->post('customer_address', true));
         $teknisi_id = $this->input->post('teknisi_id', true) ?: null;
-        $link_lampiran_udara = trim((string) $this->input->post('link_lampiran_udara', true));
-        $link_lampiran_darat = trim((string) $this->input->post('link_lampiran_darat', true));
+        $link_lampiran_udara = trim((string) $this->input->post('link_lampiran_udara', false));
+        $link_lampiran_darat = trim((string) $this->input->post('link_lampiran_darat', false));
         $catatan_approver = trim((string) $this->input->post('catatan_approver', true));
 
         // Get breakdown values from form (allow approver to adjust)
@@ -572,7 +572,12 @@ class Lta_pengajuan extends CI_Controller
             return true;
         }
 
-        return filter_var($url, FILTER_VALIDATE_URL) !== false;
+        if (filter_var($url, FILTER_VALIDATE_URL) === false) {
+            return false;
+        }
+
+        $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
+        return in_array($scheme, ['http', 'https'], true);
     }
 
     private function toIntNumber($value)
