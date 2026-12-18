@@ -1960,6 +1960,12 @@ body.icw-standalone-app #icw-panel {
 .icw-drop-overlay.show { display: flex; }
 
 .icw-mobile-only { display: none; }
+#icw-panel.icw-is-mobile .icw-mobile-only { display: inline-flex; }
+#icw-panel.icw-is-mobile .icw-sidebar { width: 100% !important; max-width: 100% !important; border-right: none !important; }
+#icw-panel.icw-is-mobile.icw-mobile-chat .icw-sidebar { display: none !important; }
+#icw-panel.icw-is-mobile:not(.icw-mobile-chat) .icw-main { display: none !important; }
+#icw-panel.icw-is-mobile.icw-mobile-chat .icw-main { display: flex !important; width: 100% !important; }
+#icw-panel.icw-is-mobile #icw-btn-max { display: none !important; }
 
 @media (max-width: 768px) {
     .icw-mobile-only { display: inline-flex; }
@@ -6203,6 +6209,13 @@ body.icw-standalone-app #icw-panel {
             $('#icw-btn-max').trigger('click');
         }
     });
+    function syncMobileLayoutClass() {
+        var isMob = isMobileTouchDevice() || window.innerWidth <= 820;
+        $('#icw-panel').toggleClass('icw-is-mobile', isMob);
+    }
+    syncMobileLayoutClass();
+    window.addEventListener('resize', syncMobileLayoutClass);
+
     $('#icw-btn-back-list').on('click', function() {
         notifyTyping(false);
         $('#icw-panel').removeClass('icw-mobile-chat');
