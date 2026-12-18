@@ -22,6 +22,8 @@
             width: 100%;
             height: 100%;
             overflow: hidden;
+            overscroll-behavior: none;
+            -webkit-tap-highlight-color: transparent;
             background: #0f172a;
         }
     </style>

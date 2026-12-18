@@ -1960,15 +1960,169 @@ body.icw-standalone-app #icw-panel {
 .icw-drop-overlay.show { display: flex; }
 
 .icw-mobile-only { display: none; }
+.icw-mobile-more-menu {
+    display: none;
+    position: absolute;
+    top: calc(48px + env(safe-area-inset-top, 0px));
+    right: 10px;
+    width: 220px;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 12px;
+    box-shadow: 0 12px 32px rgba(15, 23, 42, 0.25);
+    padding: 6px;
+    z-index: 80;
+    color: #0f172a;
+}
+.icw-mobile-more-menu.open { display: block; }
+.icw-mm-item {
+    width: 100%;
+    border: none;
+    background: transparent;
+    color: #1e293b;
+    padding: 9px 10px;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 500;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-align: left;
+    text-decoration: none;
+    cursor: pointer;
+}
+.icw-mm-item:hover, .icw-mm-item:active { background: #f1f5f9; color: #0f172a; text-decoration: none; }
+.icw-mm-item i { width: 18px; text-align: center; color: #475569; font-size: 14px; }
+.icw-mm-font-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 7px 10px;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #334155;
+    border-top: 1px solid #f1f5f9;
+    border-bottom: 1px solid #f1f5f9;
+    margin: 4px 0;
+}
+.icw-mm-font-btns {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+}
+.icw-mm-font-btns button {
+    border: 1px solid #cbd5e1;
+    background: #f8fafc;
+    color: #0f172a;
+    border-radius: 6px;
+    padding: 3px 8px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.icw-attach-tray {
+    display: none;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    padding: 12px 14px;
+    background: #f8fafc;
+    border-top: 1px solid #e2e8f0;
+}
+.icw-attach-tray.open { display: grid; }
+.icw-attach-tile {
+    border: none;
+    background: transparent;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    cursor: pointer;
+    padding: 4px 2px;
+    color: #334155;
+    font-size: 11px;
+    font-weight: 600;
+}
+.icw-attach-ico {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #ffffff;
+    font-size: 17px;
+    box-shadow: 0 3px 10px rgba(15, 23, 42, 0.14);
+}
+
 #icw-panel.icw-is-mobile .icw-mobile-only { display: inline-flex; }
+#icw-panel.icw-is-mobile .icw-desktop-tool { display: none !important; }
 #icw-panel.icw-is-mobile .icw-sidebar { width: 100% !important; max-width: 100% !important; border-right: none !important; }
+#icw-panel.icw-is-mobile.icw-mobile-chat .icw-topbar { display: none !important; }
 #icw-panel.icw-is-mobile.icw-mobile-chat .icw-sidebar { display: none !important; }
 #icw-panel.icw-is-mobile:not(.icw-mobile-chat) .icw-main { display: none !important; }
 #icw-panel.icw-is-mobile.icw-mobile-chat .icw-main { display: flex !important; width: 100% !important; }
 #icw-panel.icw-is-mobile #icw-btn-max { display: none !important; }
+#icw-panel.icw-is-mobile .icw-topbar {
+    padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px;
+}
+#icw-panel.icw-is-mobile .icw-chat-header {
+    padding: calc(8px + env(safe-area-inset-top, 0px)) 10px 8px;
+}
+#icw-panel.icw-is-mobile .icw-composer {
+    padding: 7px 8px calc(8px + env(safe-area-inset-bottom, 0px));
+    gap: 6px;
+    align-items: flex-end;
+}
+#icw-panel.icw-is-mobile .icw-input-msg {
+    border-radius: 20px;
+    padding: 8px 13px;
+    font-size: 15px;
+    min-height: 38px;
+}
+#icw-panel.icw-is-mobile .icw-send-btn {
+    width: 38px;
+    height: 38px;
+    padding: 0;
+    border-radius: 50%;
+    justify-content: center;
+    flex-shrink: 0;
+}
+#icw-panel.icw-is-mobile .icw-send-btn .icw-btn-lbl-sm,
+#icw-panel.icw-is-mobile .icw-top-btn .icw-btn-lbl-sm,
+#icw-panel.icw-is-mobile .icw-hdr-btn .icw-btn-lbl-sm { display: none; }
+#icw-panel.icw-is-mobile #icw-btn-attach-mobile {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    font-size: 16px;
+    flex-shrink: 0;
+}
+#icw-panel.icw-is-mobile .icw-pdf-card,
+#icw-panel.icw-is-mobile .icw-photo-wrap,
+#icw-panel.icw-is-mobile .icw-smart-card,
+#icw-panel.icw-is-mobile .icw-poll-card,
+#icw-panel.icw-is-mobile .icw-gdrive-card {
+    max-width: 100%;
+    min-width: 0;
+}
+#icw-panel.icw-is-mobile .icw-photo-bar-left,
+#icw-panel.icw-is-mobile .icw-reply-bar > div,
+#icw-panel.icw-is-mobile .icw-edit-bar > div,
+#icw-panel.icw-is-mobile .icw-card-bar > div {
+    min-width: 0;
+    flex: 1;
+}
+#icw-panel.icw-is-mobile #icw-photo-bar-name,
+#icw-panel.icw-is-mobile #icw-reply-bar-text,
+#icw-panel.icw-is-mobile #icw-edit-bar-text,
+#icw-panel.icw-is-mobile #icw-card-bar-sub {
+    max-width: 100% !important;
+}
 
 @media (max-width: 768px) {
     .icw-mobile-only { display: inline-flex; }
+    .icw-desktop-tool { display: none !important; }
+    #icw-panel.icw-mobile-chat .icw-topbar { display: none !important; }
     #icw-root { right: 12px; bottom: 14px; }
     #icw-root.icw-panel-open {
         inset: 0;
@@ -2682,15 +2836,15 @@ body.icw-standalone-app #icw-panel {
                 <button type="button" class="icw-top-btn icw-btn-primary" id="icw-btn-open-case" title="Open Case / Project Room Baru">
                     <i class="fas fa-plus"></i> <span class="icw-btn-lbl-sm">Open Case</span>
                 </button>
-                <button type="button" class="icw-top-btn" id="icw-btn-open-div" title="Buat Grup Divisi Baru">
+                <button type="button" class="icw-top-btn icw-desktop-tool" id="icw-btn-open-div" title="Buat Grup Divisi Baru">
                     <i class="fas fa-users"></i> <span class="icw-btn-lbl-sm">+ Divisi</span>
                 </button>
                 <?php if ($icwIsAdmin): ?>
-                <button type="button" class="icw-top-btn" id="icw-btn-links" title="Tautkan Akun Jabatan & Pribadi">
+                <button type="button" class="icw-top-btn icw-desktop-tool" id="icw-btn-links" title="Tautkan Akun Jabatan & Pribadi">
                     <i class="fas fa-link"></i> <span class="icw-btn-lbl-sm">Akun</span>
                 </button>
                 <?php endif; ?>
-                <div class="icw-font-ctrl" title="Atur ukuran huruf chat">
+                <div class="icw-font-ctrl icw-desktop-tool" title="Atur ukuran huruf chat">
                     <button type="button" class="icw-font-btn" id="icw-btn-font-dec" title="Perkecil huruf">A-</button>
                     <button type="button" class="icw-font-val" id="icw-btn-font-reset" title="Klik untuk reset ke normal (13px)">13</button>
                     <button type="button" class="icw-font-btn" id="icw-btn-font-inc" title="Perbesar huruf">A+</button>
@@ -2698,21 +2852,24 @@ body.icw-standalone-app #icw-panel {
                 <button type="button" class="icw-top-btn" id="icw-btn-starred" title="Pesan Berbintang Saya">
                     <i class="fas fa-star" style="color:#fbbf24;"></i>
                 </button>
-                <button type="button" class="icw-top-btn" id="icw-btn-theme" title="Atur Warna Chat &amp; Background">
+                <button type="button" class="icw-top-btn icw-desktop-tool" id="icw-btn-theme" title="Atur Warna Chat &amp; Background">
                     <i class="fas fa-palette"></i>
                 </button>
-                <button type="button" class="icw-top-btn" id="icw-btn-notif" title="Notifikasi Desktop & Suara">
+                <button type="button" class="icw-top-btn icw-desktop-tool" id="icw-btn-notif" title="Notifikasi Desktop & Suara">
                     <i class="fas fa-bell"></i>
                 </button>
-                <a href="<?= base_url('internal_chat/app') ?>" target="_blank" class="icw-top-btn" id="icw-btn-open-app" title="Buka / Download Aplikasi Chat (PWA)" style="text-decoration:none;">
+                <a href="<?= base_url('internal_chat/app') ?>" target="_blank" class="icw-top-btn icw-desktop-tool" id="icw-btn-open-app" title="Buka / Download Aplikasi Chat (PWA)" style="text-decoration:none;">
                     <i class="fas fa-download"></i>
                 </a>
                 <button type="button" class="icw-top-btn icw-standalone-only" id="icw-btn-install-pwa" title="Install Chat VYM ke HP / Laptop" style="background:#059669;border-color:#10b981;">
                     <i class="fas fa-download"></i> <span class="icw-btn-lbl-sm">Install App</span>
                 </button>
-                <a href="<?= base_url('dashboard') ?>" class="icw-top-btn icw-standalone-only" id="icw-btn-back-office" title="Buka Dashboard Office" style="text-decoration:none;">
+                <a href="<?= base_url('dashboard') ?>" class="icw-top-btn icw-standalone-only icw-desktop-tool" id="icw-btn-back-office" title="Buka Dashboard Office" style="text-decoration:none;">
                     <i class="fas fa-th-large"></i> <span class="icw-btn-lbl-sm">Office</span>
                 </a>
+                <button type="button" class="icw-top-btn icw-mobile-only" id="icw-mobile-more-btn" title="Menu Lainnya">
+                    <i class="fas fa-ellipsis-v"></i>
+                </button>
                 <button type="button" class="icw-top-btn" id="icw-btn-max" title="Full Layar">
                     <i class="fas fa-expand-alt"></i>
                 </button>
@@ -2720,6 +2877,25 @@ body.icw-standalone-app #icw-panel {
                     <i class="fas fa-minus"></i>
                 </button>
             </div>
+        </div>
+
+        <!-- Dropdown Menu Mobile (⋮) agar topbar HP selalu rapi -->
+        <div class="icw-mobile-more-menu" id="icw-mobile-more-menu">
+            <button type="button" class="icw-mm-item" data-mm-act="new-div"><i class="fas fa-users"></i><span>Buat Grup Divisi</span></button>
+            <?php if ($icwIsAdmin): ?>
+            <button type="button" class="icw-mm-item" data-mm-act="links"><i class="fas fa-link"></i><span>Tautkan Akun</span></button>
+            <?php endif; ?>
+            <div class="icw-mm-font-row">
+                <span><i class="fas fa-text-height" style="width:18px;text-align:center;color:#475569;margin-right:8px;"></i>Huruf</span>
+                <div class="icw-mm-font-btns">
+                    <button type="button" data-mm-act="font-dec">A-</button>
+                    <button type="button" data-mm-act="font-reset" id="icw-mm-font-val">13</button>
+                    <button type="button" data-mm-act="font-inc">A+</button>
+                </div>
+            </div>
+            <button type="button" class="icw-mm-item" data-mm-act="theme"><i class="fas fa-palette"></i><span>Warna &amp; Gaya Chat</span></button>
+            <button type="button" class="icw-mm-item" data-mm-act="notif"><i class="fas fa-bell"></i><span id="icw-mm-notif-lbl">Notifikasi &amp; Suara</span></button>
+            <a href="<?= base_url('dashboard') ?>" class="icw-mm-item icw-standalone-only"><i class="fas fa-th-large"></i><span>Buka Office VYM</span></a>
         </div>
 
         <div id="icw-update-banner" style="display:none;align-items:center;justify-content:space-between;gap:8px;padding:6px 12px;background:#eff6ff;border-bottom:1px solid #bfdbfe;font-size:11.5px;color:#1d4ed8;flex-shrink:0;">
@@ -2929,25 +3105,56 @@ body.icw-standalone-app #icw-panel {
                         <button type="button" class="icw-act-btn" id="icw-ack-cancel" title="Nonaktifkan Konfirmasi Wajib"><i class="fas fa-times"></i></button>
                     </div>
 
+                    <!-- Mobile Attachment Grid (+ ala WhatsApp) -->
+                    <div class="icw-attach-tray" id="icw-attach-tray">
+                        <button type="button" class="icw-attach-tile" data-attach-act="photo">
+                            <span class="icw-attach-ico" style="background:#2563eb;"><i class="fas fa-image"></i></span>
+                            <span>Foto</span>
+                        </button>
+                        <button type="button" class="icw-attach-tile" data-attach-act="pdf">
+                            <span class="icw-attach-ico" style="background:#dc2626;"><i class="fas fa-file-pdf"></i></span>
+                            <span>Dokumen PDF</span>
+                        </button>
+                        <button type="button" class="icw-attach-tile" data-attach-act="gdrive">
+                            <span class="icw-attach-ico" style="background:#16a34a;"><i class="fab fa-google-drive"></i></span>
+                            <span>Google Drive</span>
+                        </button>
+                        <button type="button" class="icw-attach-tile" data-attach-act="poll">
+                            <span class="icw-attach-ico" style="background:#7c3aed;"><i class="fas fa-poll"></i></span>
+                            <span>Polling / List</span>
+                        </button>
+                        <button type="button" class="icw-attach-tile" data-attach-act="ack">
+                            <span class="icw-attach-ico" style="background:#0d9488;"><i class="fas fa-user-check"></i></span>
+                            <span>Konfirmasi</span>
+                        </button>
+                        <button type="button" class="icw-attach-tile" data-attach-act="slash">
+                            <span class="icw-attach-ico" style="background:#d97706;font-weight:800;font-size:19px;">/</span>
+                            <span>Smart Card</span>
+                        </button>
+                    </div>
+
                     <div class="icw-composer">
                         <input type="file" id="icw-photo-input" accept="image/jpeg,image/png,image/gif,image/webp,application/pdf,.pdf" style="display:none;">
                         <input type="file" id="icw-pdf-input" accept="application/pdf,.pdf" style="display:none;">
-                        <button type="button" class="icw-icon-btn" id="icw-btn-photo" title="Kirim Foto (Klik, Drag & Drop, atau Ctrl+V — kompres otomatis)">
+                        <button type="button" class="icw-icon-btn icw-mobile-only" id="icw-btn-attach-mobile" title="Lampirkan Foto, PDF, Drive, Polling, atau Smart Card">
+                            <i class="fas fa-plus"></i>
+                        </button>
+                        <button type="button" class="icw-icon-btn icw-desktop-tool" id="icw-btn-photo" title="Kirim Foto (Klik, Drag & Drop, atau Ctrl+V — kompres otomatis)">
                             <i class="fas fa-image"></i>
                         </button>
-                        <button type="button" class="icw-icon-btn" id="icw-btn-pdf" title="Kirim Dokumen PDF (maks. 10 MB — bertahan 30 hari)">
+                        <button type="button" class="icw-icon-btn icw-desktop-tool" id="icw-btn-pdf" title="Kirim Dokumen PDF (maks. 10 MB — bertahan 30 hari)">
                             <i class="fas fa-file-pdf"></i>
                         </button>
-                        <button type="button" class="icw-icon-btn" id="icw-btn-gdrive" title="Lampirkan Link Google Drive">
+                        <button type="button" class="icw-icon-btn icw-desktop-tool" id="icw-btn-gdrive" title="Lampirkan Link Google Drive">
                             <i class="fab fa-google-drive"></i>
                         </button>
-                        <button type="button" class="icw-icon-btn" id="icw-btn-poll" title="Buat Mini Polling atau Checklist">
+                        <button type="button" class="icw-icon-btn icw-desktop-tool" id="icw-btn-poll" title="Buat Mini Polling atau Checklist">
                             <i class="fas fa-poll"></i>
                         </button>
-                        <button type="button" class="icw-icon-btn" id="icw-btn-ack-toggle" title="Minta Konfirmasi Anggota (Paham / Setuju / Butuh Diskusi)">
+                        <button type="button" class="icw-icon-btn icw-desktop-tool" id="icw-btn-ack-toggle" title="Minta Konfirmasi Anggota (Paham / Setuju / Butuh Diskusi)">
                             <i class="fas fa-user-check"></i>
                         </button>
-                        <button type="button" class="icw-icon-btn" id="icw-btn-slash" title="Sisipkan Smart Card (/po, /stok, /tracking, /tiket, /pelanggan, dll.)" style="font-weight:800;font-size:15px;">
+                        <button type="button" class="icw-icon-btn icw-desktop-tool" id="icw-btn-slash" title="Sisipkan Smart Card (/po, /stok, /tracking, /tiket, /pelanggan, dll.)" style="font-weight:800;font-size:15px;">
                             /
                         </button>
                         <textarea class="icw-input-msg" id="icw-input-msg" rows="1" enterkeyhint="enter" placeholder="Tulis pesan, @tag / @semua, atau ketik / untuk Smart Card..."></textarea>
@@ -3510,8 +3717,10 @@ body.icw-standalone-app #icw-panel {
         var $b = $('#icw-btn-notif');
         if (state.notifEnabled) {
             $b.html('<i class="fas fa-bell"></i>').attr('title', 'Notifikasi Desktop & Suara: AKTIF (klik untuk matikan)').css('background', 'rgba(16,185,129,0.28)');
+            $('#icw-mm-notif-lbl').text('Notifikasi: AKTIF');
         } else {
             $b.html('<i class="fas fa-bell-slash"></i>').attr('title', 'Notifikasi Desktop & Suara: NONAKTIF (klik untuk aktifkan)').css('background', 'rgba(255,255,255,0.14)');
+            $('#icw-mm-notif-lbl').text('Notifikasi: NONAKTIF');
         }
     }
 
@@ -4394,6 +4603,9 @@ body.icw-standalone-app #icw-panel {
         hideMentionPopup();
         hideSlashPopup();
         closeDrawer();
+        $('#icw-mobile-more-menu').removeClass('open');
+        $('#icw-attach-tray').removeClass('open');
+        $('#icw-btn-attach-mobile').removeClass('active');
         $('#icw-inroom-search').removeClass('show');
         $('#icw-inroom-search-input').val('');
         $('#icw-inroom-cal-pop').removeClass('open');
@@ -6039,6 +6251,7 @@ body.icw-standalone-app #icw-panel {
             panelEl.style.setProperty('--icw-fs', fs + 'px');
         }
         $('#icw-btn-font-reset').text(fs).attr('title', 'Ukuran huruf ' + fs + 'px (klik untuk reset ke 13px)');
+        $('#icw-mm-font-val').text(fs);
         $('#icw-btn-font-dec').prop('disabled', fs <= 10);
         $('#icw-btn-font-inc').prop('disabled', fs >= 22);
     }
@@ -6212,12 +6425,67 @@ body.icw-standalone-app #icw-panel {
     function syncMobileLayoutClass() {
         var isMob = isMobileTouchDevice() || window.innerWidth <= 820;
         $('#icw-panel').toggleClass('icw-is-mobile', isMob);
+        if (!isMob) {
+            $('#icw-mobile-more-menu').removeClass('open');
+            $('#icw-attach-tray').removeClass('open');
+        }
     }
     syncMobileLayoutClass();
     window.addEventListener('resize', syncMobileLayoutClass);
 
+    // Mobile Topbar More Menu (⋮) & Mobile Attachment Tray (+)
+    $('#icw-mobile-more-btn').on('click', function(e) {
+        e.stopPropagation();
+        $('#icw-mobile-more-menu').toggleClass('open');
+    });
+    $('#icw-mobile-more-menu').on('click', '[data-mm-act]', function(e) {
+        e.stopPropagation();
+        var act = $(this).data('mm-act');
+        if (act === 'font-dec') { $('#icw-btn-font-dec').trigger('click'); return; }
+        if (act === 'font-inc') { $('#icw-btn-font-inc').trigger('click'); return; }
+        if (act === 'font-reset') { $('#icw-btn-font-reset').trigger('click'); return; }
+        $('#icw-mobile-more-menu').removeClass('open');
+        if (act === 'new-div') { $('#icw-btn-open-div').trigger('click'); }
+        else if (act === 'links') { $('#icw-btn-links').trigger('click'); }
+        else if (act === 'theme') { $('#icw-btn-theme').trigger('click'); }
+        else if (act === 'notif') { $('#icw-btn-notif').trigger('click'); }
+    });
+    $('#icw-btn-attach-mobile').on('click', function(e) {
+        e.stopPropagation();
+        var $tray = $('#icw-attach-tray');
+        $tray.toggleClass('open');
+        $(this).toggleClass('active', $tray.hasClass('open'));
+    });
+    $('#icw-attach-tray').on('click', '[data-attach-act]', function(e) {
+        e.stopPropagation();
+        var act = $(this).data('attach-act');
+        $('#icw-attach-tray').removeClass('open');
+        $('#icw-btn-attach-mobile').removeClass('active');
+        if (act === 'photo') { $('#icw-btn-photo').trigger('click'); }
+        else if (act === 'pdf') { $('#icw-btn-pdf').trigger('click'); }
+        else if (act === 'gdrive') { $('#icw-btn-gdrive').trigger('click'); }
+        else if (act === 'poll') { $('#icw-btn-poll').trigger('click'); }
+        else if (act === 'ack') { $('#icw-btn-ack-toggle').trigger('click'); }
+        else if (act === 'slash') { $('#icw-btn-slash').trigger('click'); }
+    });
+    $('#icw-input-msg').on('focus', function() {
+        $('#icw-attach-tray').removeClass('open');
+        $('#icw-btn-attach-mobile').removeClass('active');
+    });
+    $(document).on('click', function(e) {
+        if ($('#icw-mobile-more-menu').hasClass('open') && !$(e.target).closest('#icw-mobile-more-menu, #icw-mobile-more-btn').length) {
+            $('#icw-mobile-more-menu').removeClass('open');
+        }
+        if ($('#icw-attach-tray').hasClass('open') && !$(e.target).closest('#icw-attach-tray, #icw-btn-attach-mobile').length) {
+            $('#icw-attach-tray').removeClass('open');
+            $('#icw-btn-attach-mobile').removeClass('active');
+        }
+    });
+
     $('#icw-btn-back-list').on('click', function() {
         notifyTyping(false);
+        $('#icw-attach-tray').removeClass('open');
+        $('#icw-btn-attach-mobile').removeClass('active');
         $('#icw-panel').removeClass('icw-mobile-chat');
         renderRoomList();
     });
@@ -7629,6 +7897,9 @@ body.icw-standalone-app #icw-panel {
         var mid = parseInt($(this).data('msg-id'), 10);
         if (!mid) return;
         closeDrawer();
+        $('#icw-mobile-more-menu').removeClass('open');
+        $('#icw-attach-tray').removeClass('open');
+        $('#icw-btn-attach-mobile').removeClass('active');
         jumpToMessage(mid);
     });
 
@@ -7882,6 +8153,9 @@ body.icw-standalone-app #icw-panel {
         $.post(API + 'delete_room', { room_id: state.activeRoomId }, function(res) {
             if (res && res.status === 'ok') {
                 closeDrawer();
+        $('#icw-mobile-more-menu').removeClass('open');
+        $('#icw-attach-tray').removeClass('open');
+        $('#icw-btn-attach-mobile').removeClass('active');
                 state.activeRoomId = 0;
                 state.activeRoom = null;
                 state.messages = [];
