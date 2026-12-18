@@ -336,12 +336,16 @@ document.addEventListener('DOMContentLoaded', function() {
 			title: 'Konfirmasi General Affair',
 			text: 'Anda yakin ingin ' + decLbl + ' pengajuan absen luar radius ini?',
 			icon: decision == 1 ? 'question' : 'warning',
+			input: 'textarea',
+			inputLabel: 'Catatan / Note (Opsional)',
+			inputPlaceholder: 'Tuliskan catatan untuk karyawan (akan dikirim ke WA)...',
 			showCancelButton: true,
 			confirmButtonText: decision == 1 ? 'Ya, Setujui (ACC)' : 'Ya, Tolak',
 			cancelButtonText: 'Batal',
 			confirmButtonColor: decision == 1 ? '#10b981' : '#ef4444'
 		}).then(function(res) {
-			if (!res.value) return;
+			if (res.dismiss || res.value === undefined) return;
+			var catatan = (res.value || '').trim();
 
 			$.ajax({
 				url: '<?= base_url("absensi/acc_luar_radius") ?>',
@@ -351,6 +355,7 @@ document.addEventListener('DOMContentLoaded', function() {
 					id_absensi: idAbsensi,
 					role: 'ga',
 					decision: decision,
+					catatan: catatan,
 					csrf_token: typeof token !== 'undefined' ? token : ''
 				},
 				success: function(resp) {
