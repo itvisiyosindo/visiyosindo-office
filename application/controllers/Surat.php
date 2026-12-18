@@ -2473,6 +2473,7 @@ class Surat extends CI_Controller
 				$page_data['pengguna']		= $this->md_pengguna->getById(sessPenggunaId()); //error
 				$page_data['data_sd']	 	= $this->md_surat_list->getSDById($param3);
 				$page_data['masternotifikasi'] = $this->md_surat_list->getmasternotifikasi(9);
+				$page_data['can_upload_doc'] = $this->_can_upload_doc_sd();
 				// var_dump($page_data['detail_pbok']);
 				// die;  
 				$page_data['page_name']     = 'surat/v_detail_sd';
@@ -2493,6 +2494,7 @@ class Surat extends CI_Controller
 				$page_data['switch']      	= $this->id_navbar();
 				$page_data['pengguna']		= $this->md_pengguna->getById(sessPenggunaId()); //error
 				$page_data['data_sdt']	 	= $this->md_surat_list->getSdtById($param3);
+				$page_data['can_upload_doc'] = $this->_can_upload_doc_sd();
 				// var_dump($page_data['detail_pbok']);
 				// die;  
 				$page_data['page_name']     = 'surat/v_detail_sd_teknisi';
@@ -11837,5 +11839,63 @@ class Surat extends CI_Controller
 		];
 
 		$this->load->view('pages/v_print/print_ppa_menjabat', $data);
+	}
+
+	private function _can_upload_doc_sd()
+	{
+		// shortcut: hardcoded user IDs mengikuti pola akses lampiran di v_detail_sd, ganti ke role/permission jika user bertambah
+		return isAdmin() || isGa() || in_array((string)sessPenggunaId(), ['33', '54', '58', (string)GA_USER_ID]);
+	}
+
+	public function simpan_dokumen_sd()
+	{
+		header('Content-Type: application/json');
+		if (!$this->_can_upload_doc_sd()) {
+			echo json_encode(['status' => 'error', 'msg' => 'Anda tidak memiliki akses untuk mengubah dokumen surat dinas.']);
+			return;
+		}
+
+		$jenis   = $this->input->post('jenis', true);
+		$id      = (int) decrypt($this->input->post('id_sd'));
+		$link    = trim((string) $this->input->post('link_dokumen_acc', true));
+		$catatan = trim((string) $this->input->post('link_dokumen_catatan', true));
+
+		$table = ($jenis === 'sd_teknisi') ? 'surat_pdt_dinas' : (($jenis === 'sd') ? 'surat_pd_dinas' : '');
+		if ($table === '' || $id <= 0) {
+			echo json_encode(['status' => 'error', 'msg' => 'Parameter surat dinas tidak valid.']);
+			return;
+		}
+
+		if (!$this->db->field_exists('link_dokumen_acc', $table)) {
+			echo json_encode(['status' => 'error', 'msg' => 'Kolom dokumen belum tersedia. Jalankan sql_dokumen_surat_dinas.sql terlebih dahulu.']);
+			return;
+		}
+
+		if ($link !== '' && !preg_match('/^https?:\/\/.+/i', $link)) {
+			echo json_encode(['status' => 'error', 'msg' => 'Format link harus diawali http:// atau https://']);
+			return;
+		}
+
+		$row = $this->db->select('id, ttd_3')->where('id', $id)->get($table)->row();
+		if (!$row) {
+			echo json_encode(['status' => 'error', 'msg' => 'Data surat dinas tidak ditemukan.']);
+			return;
+		}
+		if ((string) $row->ttd_3 !== '1') {
+			echo json_encode(['status' => 'error', 'msg' => 'Dokumen hanya dapat diisi setelah surat dinas di-ACC.']);
+			return;
+		}
+
+		$user = $this->md_pengguna->getById(sessPenggunaId());
+		$updater = !empty($user[0]->nama) ? $user[0]->nama : ('User #' . sessPenggunaId());
+
+		$this->db->where('id', $id)->update($table, [
+			'link_dokumen_acc'        => $link !== '' ? $link : null,
+			'link_dokumen_catatan'    => $catatan !== '' ? mb_substr($catatan, 0, 255) : null,
+			'link_dokumen_updated_by' => $updater,
+			'link_dokumen_updated_at' => date('Y-m-d H:i:s'),
+		]);
+
+		echo json_encode(['status' => 'success', 'msg' => 'Link dokumen surat dinas berhasil disimpan.']);
 	}
 }

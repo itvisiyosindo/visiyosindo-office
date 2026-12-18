@@ -203,6 +203,11 @@
 	<button type="button" onclick="goBack()" class="btn btn-secondary btn-clear-form float-right" style="margin-top:12px;" data-dismiss="modal">Kembali</button>
 	<br>
 </div>
+<?php $this->load->view('pages/surat/partials/_dokumen_sd_card', [
+	'sd_row' => $data_sdt[0],
+	'sd_jenis' => 'sd_teknisi',
+	'can_upload_doc' => !empty($can_upload_doc)
+]); ?>
         </div>
 		<br>
     </div>

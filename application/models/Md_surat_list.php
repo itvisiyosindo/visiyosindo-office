@@ -2415,6 +2415,9 @@ class md_surat_list extends CI_Model
 
 	function getSDById($id)
 	{
+		$doc_cols = $this->db->field_exists('link_dokumen_acc', 'surat_pd_dinas')
+			? ', sd.link_dokumen_acc as link_dokumen_acc, sd.link_dokumen_catatan as link_dokumen_catatan, sd.link_dokumen_updated_by as link_dokumen_updated_by, sd.link_dokumen_updated_at as link_dokumen_updated_at'
+			: '';
 		$this->db->select('
                 sd.id as id,
 				sd.kode as kode,
@@ -2437,7 +2440,7 @@ class md_surat_list extends CI_Model
 				p.short_name as nama_ttd,
 				p.jabatan as jabatan,
 				p.nik as nik,
-				sKat.kat_surat as kategori
+				sKat.kat_surat as kategori' . $doc_cols . '
             ')
 			->from('surat_list s')
 			->join('surat_pd_dinas sd', 's.id_srt=sd.id')
@@ -2543,6 +2546,9 @@ class md_surat_list extends CI_Model
 
 	function getSdtById($id)
 	{
+		$doc_cols = $this->db->field_exists('link_dokumen_acc', 'surat_pdt_dinas')
+			? ', sd.link_dokumen_acc as link_dokumen_acc, sd.link_dokumen_catatan as link_dokumen_catatan, sd.link_dokumen_updated_by as link_dokumen_updated_by, sd.link_dokumen_updated_at as link_dokumen_updated_at'
+			: '';
 		$this->db->select('
                 sd.id as id,
 				sd.kode as kode,
@@ -2563,7 +2569,7 @@ class md_surat_list extends CI_Model
 				p.short_name as nama_ttd,
 				p.jabatan as jabatan,
 				p.nik as nik,
-				sKat.kat_surat as kategori
+				sKat.kat_surat as kategori' . $doc_cols . '
             ')
 			->from('surat_list s')
 			->join('surat_pdt_dinas sd', 's.id_srt=sd.id')
