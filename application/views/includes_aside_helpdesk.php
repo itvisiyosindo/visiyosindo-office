@@ -702,7 +702,7 @@
 						</ul>
 					</li>
 
-					<li class="nav-parent <?= $this->uri->segment(1) == 'tiket' ? 'nav-active nav-expanded' : ''; ?>">
+					<li class="nav-parent <?= in_array($this->uri->segment(1), ['tiket', 'jadwal_instalasi']) ? 'nav-active nav-expanded' : ''; ?>">
 						<a class="nav-link" href="#">
 							<i class="fas fa-ticket-alt" aria-hidden="true"></i>
 							<span>Job Tiket</span>
@@ -762,6 +762,12 @@
 									</a>
 								</li>
 							<?php } ?>
+
+							<li class="<?= $this->uri->segment(1) == 'jadwal_instalasi' ? 'nav-active' : '' ?>">
+								<a class="nav-link" href="<?= base_url('jadwal_instalasi') ?>">
+									Jadwal Instalasi Unit
+								</a>
+							</li>
 						</ul>
 					</li>
 
@@ -850,14 +856,6 @@
 						<a class="nav-link" href="<?= base_url('asset_passport?nav=helpdesk') ?>">
 							<i class="fas fa-qrcode" aria-hidden="true"></i>
 							<span>QR Asset Passport</span>
-						</a>
-					</li>
-
-					<!-- Menu Jadwal Instalasi Unit (REQ-IT-202612-004) -->
-					<li class="<?= $this->uri->segment(1) == 'jadwal_instalasi' ? 'nav-active' : '' ?>">
-						<a class="nav-link" href="<?= base_url('jadwal_instalasi') ?>">
-							<i class="fas fa-calendar-check" aria-hidden="true"></i>
-							<span>Jadwal Instalasi Unit</span>
 						</a>
 					</li>
 
