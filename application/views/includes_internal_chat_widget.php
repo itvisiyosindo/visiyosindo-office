@@ -2820,17 +2820,17 @@ body.icw-standalone-app #icw-panel {
     padding: calc(12px + env(safe-area-inset-top, 0px)) 14px 12px;
 }
 #icw-panel.icw-is-mobile .icw-topbar-title {
-    font-size: 17px;
+    font-size: 18px;
     font-weight: 700;
 }
 #icw-panel.icw-is-mobile .icw-topbar-title span {
     max-width: none;
 }
 #icw-panel.icw-is-mobile .icw-top-btn {
-    width: 36px;
-    height: 36px;
+    width: 38px;
+    height: 38px;
     padding: 0;
-    font-size: 15px;
+    font-size: 16px;
     border-radius: 10px;
     justify-content: center;
 }
@@ -2843,105 +2843,122 @@ body.icw-standalone-app #icw-panel {
     padding: 4px 10px 0;
 }
 #icw-panel.icw-is-mobile .icw-tab {
-    padding: 12px 8px;
-    font-size: 14px;
+    padding: 13px 8px;
+    font-size: 15px;
     gap: 6px;
 }
 #icw-panel.icw-is-mobile .icw-tab-badge {
-    font-size: 11px;
-    padding: 2px 6px;
+    font-size: 12px;
+    padding: 2px 7px;
 }
 #icw-panel.icw-is-mobile .icw-sidebar-tools {
     padding: 10px 12px;
 }
 #icw-panel.icw-is-mobile .icw-search-input {
-    font-size: 14.5px;
-    padding: 9px 13px;
-    border-radius: 20px;
+    font-size: 15.5px;
+    padding: 10px 14px;
+    border-radius: 22px;
 }
 #icw-panel.icw-is-mobile .icw-search-mode-btn {
-    padding: 8px 12px;
-    font-size: 13px;
-    border-radius: 20px;
+    padding: 9px 13px;
+    font-size: 13.5px;
+    border-radius: 22px;
 }
 #icw-panel.icw-is-mobile .icw-quick-filters,
 #icw-panel.icw-is-mobile .icw-status-pills {
-    margin-top: 8px;
+    margin-top: 9px;
     gap: 6px;
 }
 #icw-panel.icw-is-mobile .icw-qchip,
 #icw-panel.icw-is-mobile .icw-pill {
-    font-size: 12.5px;
-    padding: 6px 10px;
+    font-size: 13px;
+    padding: 7px 11px;
     border-radius: 999px;
 }
 #icw-panel.icw-is-mobile .icw-room-list {
     padding: 0;
 }
 #icw-panel.icw-is-mobile .icw-room-item {
-    padding: 13px 14px;
-    gap: 13px;
+    padding: 14px 15px;
+    gap: 14px;
     align-items: center;
     border-radius: 0;
     margin-bottom: 0;
-    border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+    border-bottom: 1px solid rgba(148, 163, 184, 0.24);
 }
 #icw-panel.icw-is-mobile .icw-room-item .icw-avatar {
-    width: 48px;
-    height: 48px;
+    width: 52px;
+    height: 52px;
     border-radius: 50%;
-    font-size: 17px;
+    font-size: 18px;
 }
 #icw-panel.icw-is-mobile .icw-room-name {
-    font-size: max(15.5px, calc(var(--icw-fs, 13px) + 2px));
+    font-size: 16.5px !important;
     font-weight: 600;
     line-height: 1.3;
 }
 #icw-panel.icw-is-mobile .icw-room-preview {
-    font-size: max(13.5px, var(--icw-fs, 13px));
+    font-size: 14px !important;
     line-height: 1.35;
 }
 #icw-panel.icw-is-mobile .icw-room-time {
-    font-size: 12px;
+    font-size: 12.5px;
 }
 #icw-panel.icw-is-mobile .icw-room-bottom {
     margin-top: 4px;
 }
 #icw-panel.icw-is-mobile .icw-unread {
-    min-width: 22px;
-    height: 22px;
-    line-height: 22px;
-    font-size: 11.5px;
-    padding: 0 6px;
+    min-width: 24px;
+    height: 24px;
+    line-height: 24px;
+    font-size: 12px;
+    padding: 0 7px;
 }
 #icw-panel.icw-is-mobile .icw-tag {
-    font-size: 11px;
+    font-size: 11.5px;
     padding: 2px 7px;
 }
 #icw-panel.icw-is-mobile .icw-pin-room-btn:not(.pinned) {
     display: none;
 }
 #icw-panel.icw-is-mobile .icw-avatar.icw-avatar-hdr {
-    width: 38px;
-    height: 38px;
+    width: 40px;
+    height: 40px;
     border-radius: 50%;
-    font-size: 14px;
+    font-size: 15px;
 }
 #icw-panel.icw-is-mobile .icw-chat-title {
-    font-size: max(15.5px, calc(var(--icw-fs, 13px) + 2px));
+    font-size: 16.5px !important;
 }
 #icw-panel.icw-is-mobile .icw-chat-sub {
-    font-size: 12px;
+    font-size: 12.5px;
 }
 #icw-panel.icw-is-mobile .icw-msg-text {
-    font-size: max(14.5px, calc(var(--icw-fs, 13px) + 1.5px));
+    font-size: 15.5px !important;
     line-height: 1.45;
 }
 #icw-panel.icw-is-mobile .icw-msg-sender {
-    font-size: 12.5px;
+    font-size: 13px !important;
 }
 #icw-panel.icw-is-mobile .icw-msg-time {
-    font-size: 11px;
+    font-size: 11.5px;
+}
+
+@media (max-width: 768px) {
+    #icw-panel .icw-topbar-title { font-size: 18px; }
+    #icw-panel .icw-tab { padding: 13px 8px; font-size: 15px; }
+    #icw-panel .icw-search-input { font-size: 15.5px; padding: 10px 14px; border-radius: 22px; }
+    #icw-panel .icw-qchip,
+    #icw-panel .icw-pill { font-size: 13px; padding: 7px 11px; }
+    #icw-panel .icw-room-list { padding: 0; }
+    #icw-panel .icw-room-item { padding: 14px 15px; gap: 14px; align-items: center; border-radius: 0; margin-bottom: 0; border-bottom: 1px solid rgba(148, 163, 184, 0.24); }
+    #icw-panel .icw-room-item .icw-avatar { width: 52px; height: 52px; border-radius: 50%; font-size: 18px; }
+    #icw-panel .icw-room-name { font-size: 16.5px !important; font-weight: 600; line-height: 1.3; }
+    #icw-panel .icw-room-preview { font-size: 14px !important; line-height: 1.35; }
+    #icw-panel .icw-room-time { font-size: 12.5px; }
+    #icw-panel .icw-unread { min-width: 24px; height: 24px; line-height: 24px; font-size: 12px; padding: 0 7px; }
+    #icw-panel .icw-chat-title { font-size: 16.5px !important; }
+    #icw-panel .icw-msg-text { font-size: 15.5px !important; line-height: 1.45; }
 }
 </style>
 
