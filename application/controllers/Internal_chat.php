@@ -123,6 +123,7 @@ class Internal_chat extends CI_Controller
 
         $rooms = $this->md_internal_chat->getRoomsForUser($me['id'], $type, $status, $search, !empty($me['is_admin']));
         $totalUnread = $this->md_internal_chat->getTotalUnread($me['id']);
+        $latestNotif = $this->md_internal_chat->getLatestUnreadNotification($me['id']);
         $roomIds = [];
         foreach ($rooms as $rm) {
             $roomIds[] = (int) $rm->id;
@@ -133,6 +134,7 @@ class Internal_chat extends CI_Controller
             'status'       => 'ok',
             'me'           => $me,
             'total_unread' => $totalUnread,
+            'latest_notif' => $latestNotif,
             'rooms'        => $rooms,
             'typing_map'   => $typingMap,
             'ui_version'   => Md_internal_chat::CHAT_UI_VERSION,

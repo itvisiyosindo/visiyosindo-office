@@ -3091,6 +3091,14 @@ body.icw-standalone-app #icw-panel {
             <button type="button" class="icw-btn-pri" id="icw-btn-reload-ui" style="padding:3px 10px;font-size:11px;">Muat Ulang</button>
         </div>
 
+        <div id="icw-notif-perm-bar" style="display:none;align-items:center;justify-content:space-between;gap:8px;padding:7px 12px;background:#ecfdf5;border-bottom:1px solid #a7f3d0;font-size:12px;color:#065f46;flex-shrink:0;">
+            <span style="min-width:0;"><i class="fas fa-bell" style="margin-right:4px;"></i> Aktifkan notifikasi agar pesan baru muncul di atas &amp; bisa dibalas langsung.</span>
+            <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+                <button type="button" class="icw-btn-pri" id="icw-btn-enable-notif" style="background:#059669;border-color:#059669;padding:4px 10px;font-size:11.5px;">Aktifkan</button>
+                <button type="button" class="icw-act-btn" id="icw-btn-dismiss-notif" title="Nanti saja"><i class="fas fa-times"></i></button>
+            </div>
+        </div>
+
         <div class="icw-body">
             <!-- Left Sidebar -->
             <div class="icw-sidebar">
@@ -3901,15 +3909,53 @@ body.icw-standalone-app #icw-panel {
         } catch (e) {}
     }
 
+    function refreshNotifPermBanner() {
+        var $bar = $('#icw-notif-perm-bar');
+        if (!$bar.length) return;
+        var canAsk = ('Notification' in window) && Notification.permission === 'default' && state.notifEnabled && lsGet('icw_notif_perm_dismissed', '0') !== '1';
+        $bar.css('display', canAsk ? 'flex' : 'none');
+    }
+
+    function requestBrowserNotifPermission(showConfirm) {
+        if (!('Notification' in window)) return;
+        var handled = false;
+        var onResult = function(perm) {
+            if (handled) return;
+            handled = true;
+            refreshNotifPermBanner();
+            updateNotifButtonUI();
+            if (perm === 'granted' && showConfirm) {
+                showDesktopNotification({
+                    id: state.lastNotifiedMsgId + 1,
+                    room_id: -1,
+                    room_title: 'Chat Internal VYM',
+                    sender_name: 'Notifikasi Aktif',
+                    preview: 'Pesan baru akan muncul di atas & bisa dibalas langsung.'
+                });
+            }
+        };
+        try {
+            var p = Notification.requestPermission(onResult);
+            if (p && typeof p.then === 'function') {
+                p.then(onResult);
+            }
+        } catch (e) {}
+    }
+
     function updateNotifButtonUI() {
         var $b = $('#icw-btn-notif');
-        if (state.notifEnabled) {
-            $b.html('<i class="fas fa-bell"></i>').attr('title', 'Notifikasi Desktop & Suara: AKTIF (klik untuk matikan)').css('background', 'rgba(16,185,129,0.28)');
+        var perm = ('Notification' in window) ? Notification.permission : 'unsupported';
+        if (state.notifEnabled && perm === 'granted') {
+            $b.html('<i class="fas fa-bell"></i>').attr('title', 'Notifikasi & Suara: AKTIF (klik untuk matikan)').css('background', 'rgba(16,185,129,0.28)');
             $('#icw-mm-notif-lbl').text('Notifikasi: AKTIF');
+        } else if (state.notifEnabled && perm === 'default') {
+            $b.html('<i class="fas fa-bell"></i>').attr('title', 'Klik untuk mengizinkan Notifikasi HP / Desktop').css('background', 'rgba(245,158,11,0.35)');
+            $('#icw-mm-notif-lbl').text('Izinkan Notifikasi...');
         } else {
-            $b.html('<i class="fas fa-bell-slash"></i>').attr('title', 'Notifikasi Desktop & Suara: NONAKTIF (klik untuk aktifkan)').css('background', 'rgba(255,255,255,0.14)');
-            $('#icw-mm-notif-lbl').text('Notifikasi: NONAKTIF');
+            $b.html('<i class="fas fa-bell-slash"></i>').attr('title', perm === 'denied' ? 'Notifikasi diblokir di pengaturan browser/HP' : 'Notifikasi: NONAKTIF (klik untuk aktifkan)').css('background', 'rgba(255,255,255,0.14)');
+            $('#icw-mm-notif-lbl').text(perm === 'denied' ? 'Notifikasi: DIBLOKIR' : 'Notifikasi: NONAKTIF');
         }
+        refreshNotifPermBanner();
     }
 
     function showDesktopNotification(notif) {
@@ -4414,6 +4460,17 @@ body.icw-standalone-app #icw-panel {
         } else {
             $b.text('0').removeClass('show');
         }
+        // Angka notif di ikon aplikasi PWA (Android, Windows, macOS, iOS 16.4+)
+        try {
+            if (n > 0 && typeof navigator.setAppBadge === 'function') {
+                navigator.setAppBadge(n).catch(function() {});
+            } else if (n <= 0 && typeof navigator.clearAppBadge === 'function') {
+                navigator.clearAppBadge().catch(function() {});
+            }
+        } catch (e) {}
+        if (document.body.classList.contains('icw-standalone-app')) {
+            document.title = (n > 0 ? ('(' + (n > 99 ? '99+' : n) + ') ') : '') + 'Chat Internal VYM';
+        }
     }
 
     function fetchUnreadBadge() {
@@ -4422,6 +4479,7 @@ body.icw-standalone-app #icw-panel {
         state.pollBadgeBusy = true;
         $.ajax({
             url: API + 'unread_count',
+            cache: false,
             dataType: 'json',
             timeout: 10000
         }).done(function(res) {
@@ -4456,6 +4514,9 @@ body.icw-standalone-app #icw-panel {
             state.typingByRoom = (res.typing_map && typeof res.typing_map === 'object') ? res.typing_map : {};
             checkChatUiVersion(res);
             updateBadge(res.total_unread);
+            if (res.latest_notif) {
+                showDesktopNotification(res.latest_notif);
+            }
             if (!state.globalSearchMode) {
                 renderRoomList();
             }
@@ -6800,16 +6861,37 @@ body.icw-standalone-app #icw-panel {
         openRoomAtMessage(rid, mid, rt);
     });
 
-    // Topbar Notification Toggle (Desktop Browser + Suara)
+    // Topbar Notification Toggle (Desktop/HP Browser + Suara + Izin Notifikasi)
     updateNotifButtonUI();
+    $('#icw-btn-enable-notif').on('click', function() {
+        state.notifEnabled = true;
+        lsSet('icw_notif_enabled', '1');
+        lsSet('icw_notif_perm_dismissed', '0');
+        playNotifSound(false);
+        requestBrowserNotifPermission(true);
+    });
+    $('#icw-btn-dismiss-notif').on('click', function() {
+        lsSet('icw_notif_perm_dismissed', '1');
+        $('#icw-notif-perm-bar').hide();
+    });
     $('#icw-btn-notif').on('click', function() {
+        var perm = ('Notification' in window) ? Notification.permission : 'unsupported';
+        if (state.notifEnabled && perm === 'default') {
+            playNotifSound(false);
+            requestBrowserNotifPermission(true);
+            return;
+        }
+        if (perm === 'denied') {
+            alert('Notifikasi sedang diblokir oleh browser/HP Anda. Aktifkan izin notifikasi untuk office.visiyosindo.id di Pengaturan Situs browser / Pengaturan Aplikasi HP.');
+            return;
+        }
         state.notifEnabled = !state.notifEnabled;
         lsSet('icw_notif_enabled', state.notifEnabled ? '1' : '0');
         updateNotifButtonUI();
         if (state.notifEnabled) {
             playNotifSound(false);
-            if ('Notification' in window && Notification.permission === 'default') {
-                try { Notification.requestPermission(); } catch (e) {}
+            if (perm === 'default') {
+                requestBrowserNotifPermission(true);
             }
         }
     });
