@@ -535,13 +535,14 @@ document.addEventListener('DOMContentLoaded', function() {
                     ? '<span class="badge badge-success">Tersedia</span>'
                     : '<span class="badge badge-danger" title="' + esc(r.conflict_info) + '">Bentrok</span>';
                 var btn = r.tersedia
-                    ? '<button type="button" class="btn btn-xs btn-primary btnPickTeknisi" data-id="' + r.teknisi_id + '" data-biaya="' + r.estimasi_biaya + '">Pilih</button>'
+                    ? '<button type="button" class="btn btn-xs btn-primary btnPickTeknisi mr-1" data-id="' + r.teknisi_id + '" data-biaya="' + r.estimasi_biaya + '">Pilih</button>'
+                      + (r.perlu_pesawat == 1 ? '<button type="button" class="btn btn-xs btn-outline-info btnCheckLiveRec" data-origin="' + esc(r.lokasi_terakhir) + '" data-id="' + r.teknisi_id + '" title="Cek harga pesawat live dari ' + esc(r.lokasi_terakhir) + '"><i class="fas fa-plane"></i> Live</button>' : '')
                     : '-';
                 html += '<tr class="' + (r.is_recommended ? 'table-success' : '') + '">'
                     + '<td><strong>' + esc(r.nama) + '</strong>' + recBadge + '</td>'
                     + '<td>' + esc(r.lokasi_terakhir) + '<br><small class="text-muted">' + esc(r.lokasi_sumber) + '</small></td>'
                     + '<td>~' + r.jarak_km + ' km<br><small>' + esc(r.moda) + ' (~' + r.jam_tempuh + ' jam)</small></td>'
-                    + '<td><strong>' + fmtRp(r.estimasi_biaya) + '</strong><br><small class="text-muted">Transport: ' + fmtRp(r.biaya_transport) + ' · ' + esc(r.sumber_estimasi || 'Estimasi Jarak') + '</small></td>'
+                    + '<td class="rec-cost-cell"><strong>' + fmtRp(r.estimasi_biaya) + '</strong><br><small class="text-muted">Transport: ' + fmtRp(r.biaya_transport) + ' · ' + esc(r.sumber_estimasi || 'Estimasi Jarak') + '</small></td>'
                     + '<td>' + st + '</td>'
                     + '<td>' + btn + '</td>'
                     + '</tr>';
@@ -673,7 +674,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         + '<div class="col-md-3"><input type="number" min="0" name="biaya_lain" id="sd_lain" class="form-control form-control-sm sop-calc" value="' + Number(d.biaya_lain || 0) + '" placeholder="Biaya Lain-lain (Rp)"></div>'
                         + '</div>'
                         + '<div id="boxPesawat" class="border rounded p-2 mb-2 bg-white" style="' + (d.perlu_pesawat == 1 ? '' : 'display:none;') + '">'
-                        + '<div class="d-flex justify-content-between align-items-center mb-1 flex-wrap"><small class="font-weight-bold text-primary"><i class="fas fa-plane mr-1"></i>Detail Pengajuan Pesawat</small>'
+                        + '<div class="d-flex justify-content-between align-items-center mb-1 flex-wrap"><small class="font-weight-bold text-primary"><i class="fas fa-plane mr-1"></i>Detail Pengajuan Pesawat (Asal: ' + esc(d.teknisi_lokasi_asal || 'Jakarta') + ')</small>'
                         + '<div><button type="button" class="btn btn-xs btn-primary mr-1" id="btnFetchFlights"><i class="fas fa-sync-alt mr-1"></i>Tarik Harga Live (SerpAPI)</button>'
                         + '<a href="' + flightUrl + '" target="_blank" class="btn btn-xs btn-outline-info"><i class="fas fa-external-link-alt mr-1"></i>Google Flights</a></div></div>'
                         + '<div class="form-row">'
@@ -875,11 +876,40 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
+    $(document).on('click', '.btnCheckLiveRec', function() {
+        var btn = $(this);
+        var row = btn.closest('tr');
+        var origin = btn.data('origin') || 'Jakarta';
+        var kota = $('#f_kota').val();
+        var prov = $('#f_provinsi').val();
+        var tgl = $('#f_tanggal_mulai').val();
+        btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i>');
+        $.getJSON(BASE + 'jadwal_instalasi/live_flights', {
+            origin: origin, kota: kota, provinsi: prov, tanggal: tgl
+        }, function(res) {
+            btn.prop('disabled', false).html('<i class="fas fa-plane"></i> Live');
+            if (!res.ok || !(res.items && res.items.length)) {
+                notify('warning', 'Cek Harga Live', res.message || 'Tidak ditemukan penerbangan untuk rute ini.');
+                return;
+            }
+            if (typeof res.used_month !== 'undefined') {
+                $('#txtSerpUsed').text(res.used_month);
+                $('#badgeApiStatus').text('Aktif · ' + res.used_month + '/250');
+            }
+            var best = res.items[0];
+            row.find('.rec-cost-cell').append('<div class="text-primary small mt-1"><strong>Live ' + esc(res.origin + '→' + res.destination) + ': ' + fmtRp(best.price) + '</strong> (' + esc(best.airline) + ')</div>');
+        }).fail(function(xhr) {
+            btn.prop('disabled', false).html('<i class="fas fa-plane"></i> Live');
+            var r = xhr.responseJSON;
+            notify('warning', 'Cek Harga Live', r && r.message ? r.message : 'Gagal menarik harga pesawat live.');
+        });
+    });
+
     $(document).on('click', '#btnFetchFlights', function() {
         if (!currentDetail) return;
         $('#liveFlightsResult').html('<small class="text-muted"><i class="fas fa-spinner fa-spin mr-1"></i>Menarik harga tiket live...</small>');
         $.getJSON(BASE + 'jadwal_instalasi/live_flights', {
-            origin: 'Jakarta',
+            origin: currentDetail.teknisi_lokasi_asal || 'Jakarta',
             kota: currentDetail.kota || '',
             provinsi: currentDetail.provinsi || '',
             tanggal: currentDetail.tanggal_mulai || ''

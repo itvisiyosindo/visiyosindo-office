@@ -192,6 +192,11 @@ class Jadwal_instalasi extends CI_Controller
         if (!$row) {
             return $this->jsonOut(['status' => false, 'message' => 'Data tidak ditemukan'], 404);
         }
+        $lastLoc = ($row->teknisi_id && $row->tanggal_mulai)
+            ? $this->Md_jadwal_instalasi->getTeknisiLastLocation($row->teknisi_id, $row->tanggal_mulai, $row->id)
+            : ['kota' => 'Jakarta', 'provinsi' => 'DKI Jakarta', 'sumber' => 'Basecamp / Kantor Pusat'];
+        $row->teknisi_lokasi_asal = $lastLoc['kota'] ?: 'Jakarta';
+        $row->teknisi_lokasi_sumber = $lastLoc['sumber'] ?: 'Basecamp / Kantor Pusat';
         $this->jsonOut(['status' => true, 'data' => $row]);
     }
 
