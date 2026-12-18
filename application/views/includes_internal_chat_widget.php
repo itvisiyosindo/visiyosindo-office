@@ -2887,61 +2887,104 @@ body.icw-standalone-app #icw-panel {
     border-bottom: 1px solid rgba(148, 163, 184, 0.24);
 }
 #icw-panel.icw-is-mobile .icw-room-item .icw-avatar {
-    width: 52px;
-    height: 52px;
+    width: 46px;
+    height: 46px;
     border-radius: 50%;
-    font-size: 18px;
+    font-size: 16px;
 }
 #icw-panel.icw-is-mobile .icw-room-name {
-    font-size: 16.5px !important;
+    font-size: 15.5px !important;
     font-weight: 600;
     line-height: 1.3;
 }
 #icw-panel.icw-is-mobile .icw-room-preview {
-    font-size: 14px !important;
+    font-size: 13.5px !important;
     line-height: 1.35;
 }
 #icw-panel.icw-is-mobile .icw-room-time {
-    font-size: 12.5px;
+    font-size: 12px;
 }
 #icw-panel.icw-is-mobile .icw-room-bottom {
-    margin-top: 4px;
+    margin-top: 3px;
 }
 #icw-panel.icw-is-mobile .icw-unread {
-    min-width: 24px;
-    height: 24px;
-    line-height: 24px;
-    font-size: 12px;
-    padding: 0 7px;
+    min-width: 22px;
+    height: 22px;
+    line-height: 22px;
+    font-size: 11.5px;
+    padding: 0 6px;
 }
 #icw-panel.icw-is-mobile .icw-tag {
-    font-size: 11.5px;
+    font-size: 11px;
     padding: 2px 7px;
 }
 #icw-panel.icw-is-mobile .icw-pin-room-btn:not(.pinned) {
     display: none;
 }
 #icw-panel.icw-is-mobile .icw-avatar.icw-avatar-hdr {
-    width: 40px;
-    height: 40px;
+    width: 38px;
+    height: 38px;
     border-radius: 50%;
-    font-size: 15px;
+    font-size: 14px;
 }
 #icw-panel.icw-is-mobile .icw-chat-title {
-    font-size: 16.5px !important;
+    font-size: 15.5px !important;
 }
 #icw-panel.icw-is-mobile .icw-chat-sub {
-    font-size: 12.5px;
+    font-size: 12px;
+}
+#icw-panel.icw-is-mobile .icw-msg-row {
+    max-width: 88%;
+}
+#icw-panel.icw-is-mobile .icw-bubble-wrap {
+    flex-direction: column !important;
+    align-items: flex-start;
+    gap: 4px;
+}
+#icw-panel.icw-is-mobile .icw-msg-row.mine .icw-bubble-wrap {
+    align-items: flex-end;
+}
+#icw-panel.icw-is-mobile .icw-msg-actions {
+    display: none;
+    background: #ffffff;
+    border: 1px solid #cbd5e1;
+    border-radius: 999px;
+    padding: 3px 6px;
+    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
+    opacity: 1;
+    pointer-events: auto;
+}
+#icw-panel.icw-is-mobile .icw-msg-row.icw-actions-open .icw-msg-actions {
+    display: flex;
 }
 #icw-panel.icw-is-mobile .icw-msg-text {
-    font-size: 15.5px !important;
+    font-size: 14.5px !important;
     line-height: 1.45;
 }
 #icw-panel.icw-is-mobile .icw-msg-sender {
-    font-size: 13px !important;
+    font-size: 12.5px !important;
 }
 #icw-panel.icw-is-mobile .icw-msg-time {
-    font-size: 11.5px;
+    font-size: 11px;
+}
+#icw-panel.icw-is-mobile .icw-drawer {
+    width: 100% !important;
+    max-width: 100% !important;
+    border-left: none !important;
+}
+#icw-panel.icw-is-mobile .icw-overlay {
+    padding: 10px;
+}
+#icw-panel.icw-is-mobile .icw-modal,
+#icw-panel.icw-is-mobile .icw-modal.icw-modal-lg {
+    max-width: 100%;
+    max-height: 92%;
+    border-radius: 12px;
+}
+#icw-root.icw-desktop-site-fix {
+    right: auto !important;
+    bottom: auto !important;
+    transform-origin: 0 0 !important;
 }
 
 @media (max-width: 768px) {
@@ -6372,6 +6415,7 @@ body.icw-standalone-app #icw-panel {
         $('#icw-root').addClass('icw-panel-open');
         $('#icw-launcher').hide();
         $('#icw-panel').addClass('open');
+        if (typeof syncMobileLayoutClass === 'function') syncMobileLayoutClass();
         loadRooms(false);
         startOpenPolling();
     }
@@ -6384,6 +6428,7 @@ body.icw-standalone-app #icw-panel {
         $('#icw-panel').removeClass('open icw-max');
         $('#icw-btn-max').html('<i class="fas fa-expand-alt"></i>').attr('title', 'Full Layar');
         $('#icw-launcher').show();
+        if (typeof syncMobileLayoutClass === 'function') syncMobileLayoutClass();
         stopOpenPolling();
     }
 
@@ -6567,16 +6612,58 @@ body.icw-standalone-app #icw-panel {
             $('#icw-btn-max').trigger('click');
         }
     });
+    var mobileScaleFactor = 1;
     function syncMobileLayoutClass() {
         var isMob = isMobileTouchDevice() || window.innerWidth <= 820;
-        $('#icw-panel').toggleClass('icw-is-mobile', isMob);
+        var $panel = $('#icw-panel');
+        var $root = $('#icw-root');
+        $panel.toggleClass('icw-is-mobile', isMob);
         if (!isMob) {
             $('#icw-mobile-more-menu').removeClass('open');
             $('#icw-attach-tray').removeClass('open');
         }
+
+        // Auto-koreksi bila Chrome HP mengaktifkan mode "Situs Desktop" (memaksa viewport 980px sehingga semua elemen jadi super kecil)
+        var sw = window.screen ? Math.min(window.screen.width || 0, window.screen.height || 0) : 0;
+        var dpr = window.devicePixelRatio || 1;
+        if (sw > 540 && dpr > 1.5) sw = Math.round(sw / dpr);
+        var isStandalone = document.body.classList.contains('icw-standalone-app');
+        var panelVisible = isStandalone || state.isOpen;
+        var isTouchPhone = isMob && sw >= 300 && sw <= 540;
+        var vw = window.innerWidth || document.documentElement.clientWidth || 0;
+        var vh = window.innerHeight || document.documentElement.clientHeight || 0;
+
+        if (isTouchPhone && panelVisible && vw > Math.round(sw * 1.35)) {
+            var targetW = Math.min(430, Math.max(360, sw));
+            var scale = vw / targetW;
+            var targetH = Math.ceil(vh / scale);
+            mobileScaleFactor = scale;
+            $root.addClass('icw-desktop-site-fix').css({
+                width: targetW + 'px',
+                height: targetH + 'px',
+                transform: 'scale(' + scale.toFixed(4) + ')'
+            });
+            $panel.css({
+                width: '100%',
+                height: '100%',
+                maxWidth: '100%',
+                maxHeight: '100%',
+                borderRadius: '0',
+                border: 'none'
+            });
+        } else {
+            mobileScaleFactor = 1;
+            if ($root.hasClass('icw-desktop-site-fix')) {
+                $root.removeClass('icw-desktop-site-fix').css({ width: '', height: '', transform: '' });
+                $panel.css({ width: '', height: '', maxWidth: '', maxHeight: '', borderRadius: '', border: '' });
+            }
+        }
     }
     syncMobileLayoutClass();
     window.addEventListener('resize', syncMobileLayoutClass);
+    if (window.visualViewport) {
+        window.visualViewport.addEventListener('resize', syncMobileLayoutClass);
+    }
 
     // Mobile Topbar More Menu (⋮) & Mobile Attachment Tray (+)
     $('#icw-mobile-more-btn').on('click', function(e) {
@@ -7606,10 +7693,11 @@ body.icw-standalone-app #icw-panel {
 
         var mw = $menu.outerWidth() || 240;
         var mh = $menu.outerHeight() || 320;
-        var vw = window.innerWidth;
-        var vh = window.innerHeight;
-        var x = clientX;
-        var y = clientY;
+        var zScale = (mobileScaleFactor && mobileScaleFactor > 1) ? mobileScaleFactor : 1;
+        var vw = window.innerWidth / zScale;
+        var vh = window.innerHeight / zScale;
+        var x = clientX / zScale;
+        var y = clientY / zScale;
         if (x + mw > vw - 10) {
             x = Math.max(10, vw - mw - 10);
             $menu.addClass('align-right');
