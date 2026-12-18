@@ -4,6 +4,8 @@ if ($icwUserId <= 0) {
     return;
 }
 $icwIsAdmin = isAdmin() ? 1 : 0;
+$icwSessionNameNorm = strtolower(preg_replace('/\s+/', '', (string) $this->session->userdata('nama')));
+$icwCanPurge = ($icwIsAdmin === 1 || $icwUserId === 1 || strpos($icwSessionNameNorm, 'dimaschandra') !== false) ? 1 : 0;
 ?>
 <style>
 #icw-root {
@@ -3005,7 +3007,7 @@ body.icw-standalone-app #icw-panel {
 }
 </style>
 
-<div id="icw-root" data-user-id="<?= $icwUserId ?>" data-is-admin="<?= $icwIsAdmin ?>">
+<div id="icw-root" data-user-id="<?= $icwUserId ?>" data-is-admin="<?= $icwIsAdmin ?>" data-can-purge="<?= $icwCanPurge ?>">
     <!-- Collapsed Floating Button -->
     <button type="button" id="icw-launcher" title="Buka Internal Chat">
         <i class="fas fa-comments"></i>
@@ -3784,6 +3786,7 @@ body.icw-standalone-app #icw-panel {
     if (!root) return;
     var MY_ID = parseInt(root.getAttribute('data-user-id') || '0', 10);
     var IS_ADMIN = root.getAttribute('data-is-admin') === '1';
+    var CAN_PURGE = root.getAttribute('data-can-purge') === '1';
 
     var QUICK_EMOJIS = ['👍', '✅', '👀', '🙏', '🔥', '❤️'];
     var SLASH_DEFS = [
@@ -4510,6 +4513,9 @@ body.icw-standalone-app #icw-panel {
             if (res.me && Array.isArray(res.me.linked_ids) && res.me.linked_ids.length) {
                 state.myLinkedIds = res.me.linked_ids.map(function(x) { return parseInt(x, 10); });
             }
+            if (res.me && typeof res.me.can_purge_messages === 'boolean') {
+                CAN_PURGE = res.me.can_purge_messages;
+            }
             state.rooms = res.rooms || [];
             state.typingByRoom = (res.typing_map && typeof res.typing_map === 'object') ? res.typing_map : {};
             checkChatUiVersion(res);
@@ -4988,6 +4994,9 @@ body.icw-standalone-app #icw-panel {
         var isDeleted = parseInt(m.is_deleted || 0, 10) === 1;
 
         if (isDeleted) {
+            var purgeDelBtn = CAN_PURGE
+                ? '<div class="icw-msg-actions"><button type="button" class="icw-act-btn icw-do-purge" data-msg-id="' + m.id + '" title="Hapus Tanpa Jejak" style="color:#dc2626;"><i class="fas fa-eraser"></i></button></div>'
+                : '';
             return '<div class="icw-msg-row ' + (isMine ? 'mine' : 'other') + '" id="icw-msg-' + m.id + '" data-msg-id="' + m.id + '">' +
                 (!isMine ? '<div class="icw-msg-sender">' + esc(m.sender_name || 'User') + '</div>' : '') +
                 '<div class="icw-bubble-wrap">' +
@@ -4995,6 +5004,7 @@ body.icw-standalone-app #icw-panel {
                         '<div class="icw-deleted-msg"><i class="fas fa-ban"></i> Pesan ini telah dihapus</div>' +
                         '<div class="icw-msg-time">' + esc(fmtTime(m.created_at)) + '</div>' +
                     '</div>' +
+                    purgeDelBtn +
                 '</div>' +
             '</div>';
         }
@@ -5040,6 +5050,9 @@ body.icw-standalone-app #icw-panel {
             ? '<button type="button" class="icw-act-btn icw-do-edit" data-msg-id="' + m.id + '" title="Edit (maks. 1 jam)"><i class="fas fa-pen"></i></button>' +
               '<button type="button" class="icw-act-btn icw-do-delete" data-msg-id="' + m.id + '" title="Hapus (maks. 1 jam)"><i class="fas fa-trash"></i></button>'
             : '';
+        if (CAN_PURGE && !isOptimistic) {
+            modBtns += '<button type="button" class="icw-act-btn icw-do-purge" data-msg-id="' + m.id + '" title="Hapus Tanpa Jejak" style="color:#dc2626;"><i class="fas fa-eraser"></i></button>';
+        }
 
         var isBot = parseInt(m.sender_id || 0, 10) === 0;
         var senderLabelHtml = isBot
@@ -5081,6 +5094,9 @@ body.icw-standalone-app #icw-panel {
     function applyCommonRoomResponse(res) {
         if (res.me && Array.isArray(res.me.linked_ids) && res.me.linked_ids.length) {
             state.myLinkedIds = res.me.linked_ids.map(function(x) { return parseInt(x, 10); });
+        }
+        if (res.me && typeof res.me.can_purge_messages === 'boolean') {
+            CAN_PURGE = res.me.can_purge_messages;
         }
         if (res.server_now) {
             state.serverOffsetSec = parseInt(res.server_now, 10) - Math.floor(Date.now() / 1000);
@@ -5196,6 +5212,11 @@ body.icw-standalone-app #icw-panel {
                 updated.forEach(function(um) {
                     replaceLocalMessage(um);
                 });
+                // Live sync pesan yang dihapus permanen tanpa jejak (Dimas / Admin)
+                var purgedIds = Array.isArray(res.purged_ids) ? res.purged_ids : [];
+                if (purgedIds.length) {
+                    purgedIds.forEach(function(pid) { removeLocalMessage(pid); });
+                }
 
                 if (incoming.length) {
                     if (state.messages.length === 0) $box.empty();
@@ -5381,6 +5402,37 @@ body.icw-standalone-app #icw-panel {
         if ($el.length) {
             $el.replaceWith(renderMessageItem(updatedMsg));
         }
+    }
+
+    function removeLocalMessage(msgId) {
+        var idNum = parseInt(msgId, 10);
+        if (!idNum) return;
+        state.messages = (state.messages || []).filter(function(item) {
+            return parseInt(item.id, 10) !== idNum;
+        });
+        $('#icw-msg-' + idNum).remove();
+    }
+
+    function purgeMessage(msg) {
+        if (!CAN_PURGE || !msg || !msg.id) return;
+        if (!confirm('Hapus permanen pesan ini TANPA JEJAK?\nPesan akan langsung lenyap sepenuhnya bagi semua orang dan tidak bisa dikembalikan.')) return;
+        var mid = parseInt(msg.id, 10);
+        $.post(API + 'purge_message', { message_id: mid }, function(res) {
+            if (!res || res.status !== 'ok') {
+                alert((res && res.msg) || 'Gagal menghapus pesan tanpa jejak.');
+                return;
+            }
+            if (state.editingMsg && parseInt(state.editingMsg.id, 10) === mid) {
+                cancelEdit();
+                $('#icw-input-msg').val('');
+            }
+            var ids = Array.isArray(res.purged_ids) && res.purged_ids.length ? res.purged_ids : [mid];
+            ids.forEach(removeLocalMessage);
+            showCopyToast('Pesan dihapus tanpa jejak');
+            loadRooms(true);
+        }, 'json').fail(function(xhr) {
+            alert((xhr.responseJSON && xhr.responseJSON.msg) || 'Gagal menghapus pesan tanpa jejak.');
+        });
     }
 
     function deleteMessage(msg) {
@@ -7715,7 +7767,30 @@ body.icw-standalone-app #icw-panel {
     }
     function openMessageContextMenu(msgId, clientX, clientY, selectedText) {
         var m = findMessage(msgId);
-        if (!m || parseInt(m.is_deleted || 0, 10) === 1 || parseInt(m.is_system || 0, 10) === 1) return;
+        if (!m) return;
+        var isDeletedMsg = parseInt(m.is_deleted || 0, 10) === 1;
+        var isSysMsg = parseInt(m.is_system || 0, 10) === 1;
+        if (isSysMsg) return;
+        if (isDeletedMsg && !CAN_PURGE) return;
+        if (isDeletedMsg && CAN_PURGE) {
+            var $delMenu = $('#icw-ctx-menu');
+            $delMenu.data('copy-text', '');
+            $delMenu.html('<div class="icw-ctx-card"><button type="button" class="icw-ctx-item danger" data-ctx-act="purge" data-msg-id="' + m.id + '"><i class="fas fa-eraser"></i><span>Hapus Tanpa Jejak</span></button></div>')
+                .removeClass('align-right')
+                .css({ left: '-9999px', top: '-9999px' })
+                .addClass('open');
+            var dmw = $delMenu.outerWidth() || 220;
+            var dmh = $delMenu.outerHeight() || 60;
+            var dz = (mobileScaleFactor && mobileScaleFactor > 1) ? mobileScaleFactor : 1;
+            var dvw = window.innerWidth / dz;
+            var dvh = window.innerHeight / dz;
+            var dx = clientX / dz;
+            var dy = clientY / dz;
+            if (dx + dmw > dvw - 10) dx = Math.max(10, dvw - dmw - 10);
+            if (dy + dmh > dvh - 10) dy = Math.max(10, dvh - dmh - 10);
+            $delMenu.css({ left: Math.max(10, dx) + 'px', top: Math.max(10, dy) + 'px' });
+            return;
+        }
         var isMine = isMySender(m.sender_id);
         var canMod = canModifyMsg(m);
         var isPinned = parseInt(m.is_pinned || 0, 10) === 1;
@@ -7760,10 +7835,15 @@ body.icw-standalone-app #icw-panel {
         if (!isMine) {
             items.push('<button type="button" class="icw-ctx-item" data-ctx-act="info" data-msg-id="' + m.id + '"><i class="fas fa-info-circle"></i><span>Info Dibaca</span></button>');
         }
-        if (canMod) {
+        if (canMod || CAN_PURGE) {
             items.push('<div class="icw-ctx-sep"></div>');
-            items.push('<button type="button" class="icw-ctx-item" data-ctx-act="edit" data-msg-id="' + m.id + '"><i class="fas fa-pen"></i><span>Edit</span></button>');
-            items.push('<button type="button" class="icw-ctx-item danger" data-ctx-act="delete" data-msg-id="' + m.id + '"><i class="fas fa-trash-alt"></i><span>Hapus</span></button>');
+            if (canMod) {
+                items.push('<button type="button" class="icw-ctx-item" data-ctx-act="edit" data-msg-id="' + m.id + '"><i class="fas fa-pen"></i><span>Edit</span></button>');
+                items.push('<button type="button" class="icw-ctx-item danger" data-ctx-act="delete" data-msg-id="' + m.id + '"><i class="fas fa-trash-alt"></i><span>Hapus</span></button>');
+            }
+            if (CAN_PURGE) {
+                items.push('<button type="button" class="icw-ctx-item danger" data-ctx-act="purge" data-msg-id="' + m.id + '"><i class="fas fa-eraser"></i><span>Hapus Tanpa Jejak</span></button>');
+            }
         }
 
         var $menu = $('#icw-ctx-menu');
@@ -7861,6 +7941,7 @@ body.icw-standalone-app #icw-panel {
         else if (act === 'remind') { $('#icw-msg-' + msgId + ' .icw-do-remind').trigger('click'); }
         else if (act === 'edit') { $('#icw-msg-' + msgId + ' .icw-do-edit').trigger('click'); }
         else if (act === 'delete') { $('#icw-msg-' + msgId + ' .icw-do-delete').trigger('click'); }
+        else if (act === 'purge') { purgeMessage(m); }
     });
     $(document).on('click', function(e) {
         if (!$(e.target).closest('#icw-ctx-menu').length) closeContextMenu();
@@ -8256,6 +8337,9 @@ body.icw-standalone-app #icw-panel {
     });
     $('#icw-messages').on('click', '.icw-do-delete', function() {
         deleteMessage(findMessage($(this).data('msg-id')));
+    });
+    $('#icw-messages').on('click', '.icw-do-purge', function() {
+        purgeMessage(findMessage($(this).data('msg-id')));
     });
     $('#icw-messages').on('click', '.icw-reply-quote', function() {
         var jumpId = $(this).data('jump-id');

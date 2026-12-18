@@ -2892,6 +2892,266 @@ class Md_internal_chat extends CI_Model
         return ['message' => !empty($rows) ? $rows[0] : null];
     }
 
+    /**
+     * Pure helper: cek apakah akun termasuk Dimas Chandra Winata atau Administrator (boleh hapus pesan tanpa jejak).
+     */
+    public function canPurgeMessagesRow($userRow, $isAdmin = false)
+    {
+        if ($isAdmin) {
+            return true;
+        }
+        if (is_array($userRow)) {
+            $userRow = (object) $userRow;
+        }
+        if (!is_object($userRow)) {
+            return false;
+        }
+        $uid = (int) ($userRow->pengguna_id ?? 0);
+        if ($uid === 1) {
+            return true;
+        }
+        if (strcasecmp(trim((string) ($userRow->level ?? '')), 'Administrator') === 0) {
+            return true;
+        }
+        $normNama = strtolower(preg_replace('/\s+/', '', (string) ($userRow->nama ?? '')));
+        return $normNama !== '' && strpos($normNama, 'dimaschandra') !== false;
+    }
+
+    /**
+     * Cek apakah user (atau salah satu akun tertautnya) adalah Dimas Chandra Winata / Administrator.
+     */
+    public function canUserPurgeMessages($penggunaId, $isAdmin = false)
+    {
+        if ($isAdmin) {
+            return true;
+        }
+        $linkedIds = $this->getLinkedUserIds($penggunaId);
+        if (empty($linkedIds)) {
+            return false;
+        }
+        if (in_array(1, $linkedIds, true)) {
+            return true;
+        }
+        $rows = $this->db
+            ->select('pengguna_id, nama, level')
+            ->from('pengguna')
+            ->where_in('pengguna_id', $linkedIds)
+            ->get()
+            ->result();
+        foreach ((array) $rows as $r) {
+            if ($this->canPurgeMessagesRow($r, false)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private function _purgedFilePath($roomId)
+    {
+        $roomId = (int) $roomId;
+        if ($roomId <= 0 || !defined('FCPATH')) {
+            return '';
+        }
+        return FCPATH . 'uploads/internal_chat/.typing/purged_' . $roomId . '.json';
+    }
+
+    private function _recordPurgedMessageIds($roomId, $ids)
+    {
+        $path = $this->_purgedFilePath($roomId);
+        if ($path === '' || empty($ids)) {
+            return;
+        }
+        $dir = dirname($path);
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0755, true);
+        }
+        if (!is_dir($dir)) {
+            return;
+        }
+        $now = time();
+        $fp = @fopen($path, 'c+');
+        if (!$fp) {
+            return;
+        }
+        if (@flock($fp, LOCK_EX)) {
+            $raw = stream_get_contents($fp);
+            $decoded = ($raw !== false && $raw !== '') ? json_decode($raw, true) : [];
+            $active = [];
+            if (is_array($decoded)) {
+                foreach ($decoded as $mid => $exp) {
+                    if ((int) $exp > $now) {
+                        $active[(string) (int) $mid] = (int) $exp;
+                    }
+                }
+            }
+            foreach ((array) $ids as $id) {
+                $id = (int) $id;
+                if ($id > 0) {
+                    $active[(string) $id] = $now + 120; // simpan 2 menit agar semua tab aktif ikut hapus live
+                }
+            }
+            @rewind($fp);
+            @ftruncate($fp, 0);
+            @fwrite($fp, json_encode($active));
+            @fflush($fp);
+            @flock($fp, LOCK_UN);
+        }
+        @fclose($fp);
+    }
+
+    public function getRecentPurgedMessageIds($roomId)
+    {
+        $path = $this->_purgedFilePath($roomId);
+        if ($path === '' || !is_file($path)) {
+            return [];
+        }
+        $raw = @file_get_contents($path);
+        if ($raw === false || $raw === '') {
+            return [];
+        }
+        $decoded = json_decode($raw, true);
+        if (!is_array($decoded)) {
+            return [];
+        }
+        $now = time();
+        $ids = [];
+        foreach ($decoded as $mid => $exp) {
+            if ((int) $exp > $now && (int) $mid > 0) {
+                $ids[] = (int) $mid;
+            }
+        }
+        if (empty($ids)) {
+            $mtime = (int) @filemtime($path);
+            if ($mtime > 0 && ($now - $mtime) >= 120) {
+                @unlink($path);
+            }
+        }
+        return $ids;
+    }
+
+    /**
+     * Hapus pesan permanen TANPA JEJAK (khusus Dimas Chandra Winata & Administrator):
+     * - Menghapus baris pesan (beserta balasan thread, reaksi, vote, bintang, pengingat, & file lampiran)
+     * - Tidak meninggalkan label "Pesan telah dihapus"
+     * - Mengembalikan preview room ke pesan terakhir yang masih ada
+     */
+    public function purgeMessage($msgId, $actorId, $isAdmin = false)
+    {
+        if (!$this->canUserPurgeMessages($actorId, $isAdmin)) {
+            return ['error' => 'Hanya Dimas Chandra Winata dan Administrator yang dapat menghapus pesan tanpa jejak.'];
+        }
+        $msgId = (int) $msgId;
+        $msg = $this->getMessageById($msgId);
+        if (!$msg) {
+            return ['error' => 'Pesan tidak ditemukan.'];
+        }
+        $roomId = (int) $msg->room_id;
+
+        // Kumpulkan ID pesan target + seluruh balasan thread di bawahnya (bila ada)
+        $allIds = [$msgId];
+        $imagePaths = [];
+        if (!empty($msg->image_path)) {
+            $imagePaths[] = $msg->image_path;
+        }
+        $threadChildren = $this->db
+            ->select('id, image_path')
+            ->from('internal_chat_messages')
+            ->where('thread_root_id', $msgId)
+            ->get()
+            ->result();
+        foreach ((array) $threadChildren as $tc) {
+            $allIds[] = (int) $tc->id;
+            if (!empty($tc->image_path)) {
+                $imagePaths[] = $tc->image_path;
+            }
+        }
+
+        // Hapus file fisik lampiran (foto / PDF)
+        foreach ($imagePaths as $ip) {
+            $this->deletePhysicalImage($ip);
+        }
+
+        $origDebug = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+
+        // Bersihkan seluruh tabel turunan
+        @$this->db->where_in('message_id', $allIds)->delete('internal_chat_reactions');
+        @$this->db->where_in('message_id', $allIds)->delete('internal_chat_poll_votes');
+        @$this->db->where_in('message_id', $allIds)->delete('internal_chat_acknowledges');
+        @$this->db->where_in('message_id', $allIds)->delete('internal_chat_reminders');
+        @$this->db->where_in('message_id', $allIds)->delete('internal_chat_stars');
+
+        // Lepas referensi quote dari pesan lain yang pernah membalas pesan ini agar tidak ada jejak "Pesan telah dihapus"
+        @$this->db->where_in('reply_to_id', $allIds)->update('internal_chat_messages', ['reply_to_id' => null]);
+
+        // Hapus permanen dari tabel pesan
+        @$this->db->where_in('id', $allIds)->delete('internal_chat_messages');
+
+        // Hitung ulang preview & waktu pesan terakhir room dari pesan tersisa
+        $prev = @$this->db
+            ->select("m.id, m.sender_id, m.message, m.gdrive_title, m.image_path, m.card_json, m.poll_json, m.is_system, m.is_deleted, m.created_at, COALESCE(p.nama, CASE WHEN m.sender_id = 0 THEN 'Sistem Office' ELSE NULL END) AS sender_name", FALSE)
+            ->from('internal_chat_messages m')
+            ->join('pengguna p', 'p.pengguna_id = m.sender_id', 'left')
+            ->where('m.room_id', $roomId)
+            ->where('m.thread_root_id IS NULL', null, FALSE)
+            ->order_by('m.id', 'DESC')
+            ->limit(1)
+            ->get()
+            ->row();
+
+        if ($prev) {
+            if ((int) ($prev->is_deleted ?? 0) === 1) {
+                $preview = 'Pesan telah dihapus';
+            } elseif ((int) ($prev->is_system ?? 0) === 1) {
+                $preview = $this->_cut(preg_replace('/\s+/', ' ', (string) ($prev->message ?? '')), 250);
+            } else {
+                $pSender = $this->formatChatDisplayName($prev->sender_id ?? 0, $prev->sender_name ?: 'Pengguna');
+                $pBody = trim((string) ($prev->message ?? ''));
+                if ($pBody === '') {
+                    if (!empty($prev->poll_json)) {
+                        $pl = @json_decode($prev->poll_json, true);
+                        $pBody = ($pl['kind'] ?? '') === 'checklist'
+                            ? ('[Checklist] ' . ($pl['title'] ?? ''))
+                            : ('[Polling] ' . ($pl['question'] ?? ''));
+                    } elseif (!empty($prev->card_json)) {
+                        $c = @json_decode($prev->card_json, true);
+                        $pBody = '[' . strtoupper($c['type'] ?? 'Card') . '] ' . ($c['title'] ?? '');
+                    } elseif (!empty($prev->image_path)) {
+                        $pBody = $this->isPdfAttachmentPath($prev->image_path)
+                            ? ('[PDF] ' . $this->extractAttachmentDisplayName($prev->image_path, (int) $prev->id))
+                            : '[Foto]';
+                    } elseif (!empty($prev->gdrive_title)) {
+                        $pBody = '[GDrive] ' . $prev->gdrive_title;
+                    } else {
+                        $pBody = '[Lampiran]';
+                    }
+                }
+                $preview = $this->_cut($pSender . ': ' . preg_replace('/\s+/', ' ', $pBody), 250);
+            }
+            @$this->db->where('id', $roomId)->update('internal_chat_rooms', [
+                'last_message_at'      => $prev->created_at,
+                'last_message_preview' => $preview,
+                'updated_at'           => date('Y-m-d H:i:s'),
+            ]);
+        } else {
+            @$this->db->where('id', $roomId)->update('internal_chat_rooms', [
+                'last_message_preview' => 'Belum ada pesan',
+                'updated_at'           => date('Y-m-d H:i:s'),
+            ]);
+        }
+
+        $this->db->db_debug = $origDebug;
+
+        // Catat sementara agar user lain yang sedang membuka room langsung menghapus bubble ini secara live
+        $this->_recordPurgedMessageIds($roomId, $allIds);
+
+        return [
+            'purged_id'  => $msgId,
+            'purged_ids' => $allIds,
+            'room_id'    => $roomId,
+        ];
+    }
+
     public function deleteMessage($msgId, $actorId)
     {
         $msg = $this->getMessageById($msgId);

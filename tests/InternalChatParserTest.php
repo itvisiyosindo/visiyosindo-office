@@ -305,4 +305,11 @@ assert($m->extractSearchTerms('  kas   BANK  kas  ') === ['kas', 'BANK'], 'Dupli
 assert(count($m->extractSearchTerms('a b c d e f g h', 6)) === 6, 'Tokens must be capped at maxTerms');
 assert($m->extractSearchTerms('   ') === [], 'Blank query must return empty array');
 
-echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 30d Photo/PDF + Legacy PDF Fallback + Mentions/DeepLink/@semua + WA Cooldown + WA Group Mirror + SmartCard + Slash Role ACL + Ack/Reminder + Poll/Checklist + Reactions + Mandatory Bob Ariyos + Typing Indicator + Search Calendar & Multi-Word)\n";
+// 20. Purge Without Trace privilege check (Dimas Chandra Winata & Administrator only)
+assert($m->canPurgeMessagesRow((object) ['pengguna_id' => 1, 'nama' => 'Administrator', 'level' => 'Administrator'], false) === true, 'Admin ID 1 must be allowed to purge');
+assert($m->canPurgeMessagesRow((object) ['pengguna_id' => 777, 'nama' => 'Dimas Chandra Winata', 'level' => 'User'], false) === true, 'Dimas Chandra Winata must be allowed to purge');
+assert($m->canPurgeMessagesRow((object) ['pengguna_id' => 99, 'nama' => 'Other User', 'level' => 'User'], true) === true, 'Session admin flag must allow purge');
+assert($m->canPurgeMessagesRow((object) ['pengguna_id' => 54, 'nama' => 'Bob Ariyos', 'level' => 'Direktur'], false) === false, 'Non-admin non-Dimas user must not be allowed to purge');
+assert($m->canPurgeMessagesRow((object) ['pengguna_id' => 25, 'nama' => 'Budi Santoso', 'level' => 'User'], false) === false, 'Regular staff must not be allowed to purge');
+
+echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 30d Photo/PDF + Legacy PDF Fallback + Mentions/DeepLink/@semua + WA Cooldown + WA Group Mirror + SmartCard + Slash Role ACL + Ack/Reminder + Poll/Checklist + Reactions + Mandatory Bob Ariyos + Typing Indicator + Search Calendar & Multi-Word + Purge Without Trace)\n";

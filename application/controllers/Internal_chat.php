@@ -31,12 +31,14 @@ class Internal_chat extends CI_Controller
         $linkedIds = $this->md_internal_chat->getLinkedUserIds($id);
         $isSessionAdmin = isAdmin();
         $isAdmin = $isSessionAdmin || $this->md_internal_chat->hasAdminInLinkedIds($linkedIds);
+        $canPurge = $this->md_internal_chat->canUserPurgeMessages($id, $isAdmin);
         return [
-            'id'               => $id,
-            'linked_ids'       => $linkedIds,
-            'nama'             => $nama,
-            'is_admin'         => $isAdmin,
-            'is_session_admin' => $isSessionAdmin,
+            'id'                 => $id,
+            'linked_ids'         => $linkedIds,
+            'nama'               => $nama,
+            'is_admin'           => $isAdmin,
+            'is_session_admin'   => $isSessionAdmin,
+            'can_purge_messages' => $canPurge,
         ];
     }
 
@@ -236,6 +238,7 @@ class Internal_chat extends CI_Controller
             'can_manage'       => ($membership->role === 'owner' || $me['is_admin']),
             'messages'         => $messagesForClient,
             'updated_messages' => $updatedForClient,
+            'purged_ids'       => $this->md_internal_chat->getRecentPurgedMessageIds($roomId),
             'has_more_older'   => $page['has_more_older'],
             'has_more_newer'   => $page['has_more_newer'],
             'pinned_messages'  => $this->md_internal_chat->getRoomPinnedMessages($roomId),
@@ -811,6 +814,25 @@ class Internal_chat extends CI_Controller
         $this->_json([
             'status'  => 'ok',
             'message' => $res['message'],
+        ]);
+    }
+
+    public function purge_message()
+    {
+        $me = $this->_me();
+        if (empty($me['can_purge_messages'])) {
+            $this->_json(['status' => 'error', 'msg' => 'Hanya Dimas Chandra Winata dan Administrator yang dapat menghapus pesan tanpa jejak.'], 403);
+        }
+        $msgId = (int) $this->input->post('message_id');
+        $res = $this->md_internal_chat->purgeMessage($msgId, $me['id'], !empty($me['is_admin']));
+        if (!empty($res['error'])) {
+            $this->_json(['status' => 'error', 'msg' => $res['error']], 422);
+        }
+        $this->_json([
+            'status'     => 'ok',
+            'purged_id'  => $res['purged_id'],
+            'purged_ids' => $res['purged_ids'],
+            'room_id'    => $res['room_id'],
         ]);
     }
 
