@@ -551,11 +551,13 @@
         margin-bottom: 6px;
     }
 
-    .form-group-modern .form-control {
+    .form-group-modern .form-control,
+    .form-group-modern .form-control[readonly] {
         padding: 10px 14px;
         border: 1.5px solid #e2e8f0;
         border-radius: 10px;
         font-size: 13px;
+        background-color: #ffffff;
         transition: all 0.2s ease;
     }
 
@@ -867,13 +869,13 @@
                         <div class="col-md-6">
                             <div class="form-group-modern">
                                 <label><i class="fas fa-envelope-open-text text-primary"></i> Email Kantor</label>
-                                <input type="email" class="form-control" id="email_kantor" name="email_kantor" placeholder="contoh: nama@visiyosindo.id">
+                                <input type="email" class="form-control" id="email_kantor" name="email_kantor" placeholder="contoh: nama@visiyosindo.id" autocomplete="off" readonly onfocus="this.removeAttribute('readonly');" onpointerdown="this.removeAttribute('readonly');">
                             </div>
                         </div>
                         <div class="col-md-6">
                             <div class="form-group-modern">
                                 <label><i class="fas fa-key text-warning"></i> Password Email Kantor</label>
-                                <input type="text" class="form-control" id="password_email_kantor" name="password_email_kantor" placeholder="Password email kantor">
+                                <input type="text" class="form-control" id="password_email_kantor" name="password_email_kantor" placeholder="Password email kantor" autocomplete="off">
                             </div>
                         </div>
                     </div>
@@ -910,10 +912,10 @@
                         <label>Password <span class="text-danger">*</span></label>
                         <div class="row">
                             <div class="col-md-6">
-                                <input class="form-control" type="password" placeholder="Password" name="password" id="password" required>
+                                <input class="form-control" type="password" placeholder="Password" name="password" id="password" autocomplete="new-password" required>
                             </div>
                             <div class="col-md-6">
-                                <input class="form-control" type="password" placeholder="Konfirmasi Password" name="rpassword" id="rpassword" required>
+                                <input class="form-control" type="password" placeholder="Konfirmasi Password" name="rpassword" id="rpassword" autocomplete="new-password" required>
                             </div>
                         </div>
                     </div>

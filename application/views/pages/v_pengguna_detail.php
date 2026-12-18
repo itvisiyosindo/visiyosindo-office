@@ -566,7 +566,8 @@
         color: #64748b;
     }
 
-    .form-group-modern .form-control {
+    .form-group-modern .form-control,
+    .form-group-modern .form-control[readonly] {
         border: 1.5px solid #cbd5e1;
         border-radius: 10px;
         padding: 9px 13px;
@@ -1829,7 +1830,7 @@
                                 <div class="form-group-modern mb-md-0">
                                     <label><i class="fas fa-envelope-open-text text-primary"></i> Email Kantor</label>
                                     <div class="input-group">
-                                        <input class="form-control" type="email" id="input_email_kantor_form" name="email_kantor" value="<?= htmlspecialchars($valEmailKantor) ?>" placeholder="contoh: nama@visiyosindo.id">
+                                        <input class="form-control" type="email" id="input_email_kantor_form" name="email_kantor" value="<?= htmlspecialchars($valEmailKantor) ?>" placeholder="contoh: nama@visiyosindo.id" autocomplete="off" readonly onfocus="this.removeAttribute('readonly');" onpointerdown="this.removeAttribute('readonly');">
                                         <div class="input-group-append">
                                             <button class="btn" type="button" onclick="copyTextValue('#input_email_kantor_form', 'Email Kantor')" title="Salin Email Kantor">
                                                 <i class="fas fa-copy"></i>
@@ -1842,7 +1843,7 @@
                                 <div class="form-group-modern mb-md-0">
                                     <label><i class="fas fa-key text-warning"></i> Password Email Kantor</label>
                                     <div class="input-group">
-                                        <input class="form-control" type="password" id="input_pass_email_kantor_form" name="password_email_kantor" value="<?= $canEditAtasanProfil ? htmlspecialchars($valPassEmailKantor) : '' ?>" placeholder="Masukkan password email kantor">
+                                        <input class="form-control" type="password" id="input_pass_email_kantor_form" name="password_email_kantor" value="<?= $canEditAtasanProfil ? htmlspecialchars($valPassEmailKantor) : '' ?>" placeholder="Masukkan password email kantor" autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly');" onpointerdown="this.removeAttribute('readonly');">
                                         <div class="input-group-append">
                                             <button class="btn" type="button" onclick="togglePassInput('#input_pass_email_kantor_form', '#iconPassForm')" title="Lihat / Sembunyikan Password">
                                                 <i class="fas fa-eye" id="iconPassForm"></i>
@@ -3107,6 +3108,14 @@ function copyTextValue(inputSelector, labelName) {
     }
 }
 
+// Cegah autofill browser menyuntikkan kredensial login tersimpan ke modal email kantor
+$(document).on('show.bs.modal', '#modalEmailKantorProfil', function() {
+    $('#modal_input_email_kantor, #modal_input_pass_email_kantor').each(function() {
+        this.value = this.defaultValue;
+        this.setAttribute('readonly', 'readonly');
+    });
+});
+
 $(document).on('submit', '#formEmailKantorProfil', function(e) {
     e.preventDefault();
     var $btn = $('#btnSimpanEmailKantorProfil');
@@ -3244,12 +3253,12 @@ $(document).on('submit', '#formPilihAtasanProfil', function(e) {
                     </p>
                     <div class="form-group-modern">
                         <label><i class="fas fa-envelope text-primary"></i> Alamat Email Kantor</label>
-                        <input type="email" id="modal_input_email_kantor" name="email_kantor" class="form-control" value="<?= htmlspecialchars($valEmailKantor) ?>" placeholder="contoh: nama@visiyosindo.id">
+                        <input type="email" id="modal_input_email_kantor" name="email_kantor" class="form-control" value="<?= htmlspecialchars($valEmailKantor) ?>" placeholder="contoh: nama@visiyosindo.id" autocomplete="off" readonly onfocus="this.removeAttribute('readonly');" onpointerdown="this.removeAttribute('readonly');">
                     </div>
                     <div class="form-group-modern mb-0">
                         <label><i class="fas fa-key text-warning"></i> Password Email Kantor</label>
                         <div class="input-group">
-                            <input type="password" id="modal_input_pass_email_kantor" name="password_email_kantor" class="form-control" value="<?= $canEditAtasanProfil ? htmlspecialchars($valPassEmailKantor) : '' ?>" placeholder="Masukkan password email kantor">
+                            <input type="password" id="modal_input_pass_email_kantor" name="password_email_kantor" class="form-control" value="<?= $canEditAtasanProfil ? htmlspecialchars($valPassEmailKantor) : '' ?>" placeholder="Masukkan password email kantor" autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly');" onpointerdown="this.removeAttribute('readonly');">
                             <div class="input-group-append">
                                 <button class="btn" type="button" onclick="togglePassInput('#modal_input_pass_email_kantor', '#iconPassModal')" title="Lihat / Sembunyikan Password">
                                     <i class="fas fa-eye" id="iconPassModal"></i>
