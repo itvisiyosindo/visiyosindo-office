@@ -89,8 +89,8 @@ $icwIsAdmin = isAdmin() ? 1 : 0;
 #icw-panel.icw-max .icw-sidebar {
     width: 310px;
 }
-.icw-standalone-only { display: none !important; }
-body.icw-standalone-app .icw-standalone-only { display: inline-flex !important; }
+.icw-standalone-only { display: none; }
+body.icw-standalone-app .icw-standalone-only { display: inline-flex; }
 body.icw-standalone-app #icw-launcher,
 body.icw-standalone-app #icw-btn-open-app,
 body.icw-standalone-app #icw-btn-max,
@@ -104,11 +104,10 @@ body.icw-standalone-app #icw-root {
 }
 body.icw-standalone-app #icw-panel {
     display: flex !important;
-    width: 100vw;
-    height: 100vh;
-    height: 100dvh;
-    max-width: 100vw;
-    max-height: 100dvh;
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
     border-radius: 0;
     border: none;
     box-shadow: none;
@@ -2815,6 +2814,135 @@ body.icw-standalone-app #icw-panel {
 #icw-panel .icw-msg-sender,
 #icw-panel .icw-reply-quote-sender,
 #icw-panel .icw-sys-msg { font-size: calc(var(--icw-fs, 13px) - 2px); }
+
+/* Skala & Proporsi Mobile (Smartphone / PWA) ala WhatsApp — ditaruh terakhir agar tidak tertimpa */
+#icw-panel.icw-is-mobile .icw-topbar {
+    padding: calc(12px + env(safe-area-inset-top, 0px)) 14px 12px;
+}
+#icw-panel.icw-is-mobile .icw-topbar-title {
+    font-size: 17px;
+    font-weight: 700;
+}
+#icw-panel.icw-is-mobile .icw-topbar-title span {
+    max-width: none;
+}
+#icw-panel.icw-is-mobile .icw-top-btn {
+    width: 36px;
+    height: 36px;
+    padding: 0;
+    font-size: 15px;
+    border-radius: 10px;
+    justify-content: center;
+}
+#icw-panel.icw-is-mobile .icw-sidebar {
+    flex: 1 1 auto;
+    height: 100%;
+    min-height: 0;
+}
+#icw-panel.icw-is-mobile .icw-tabs {
+    padding: 4px 10px 0;
+}
+#icw-panel.icw-is-mobile .icw-tab {
+    padding: 12px 8px;
+    font-size: 14px;
+    gap: 6px;
+}
+#icw-panel.icw-is-mobile .icw-tab-badge {
+    font-size: 11px;
+    padding: 2px 6px;
+}
+#icw-panel.icw-is-mobile .icw-sidebar-tools {
+    padding: 10px 12px;
+}
+#icw-panel.icw-is-mobile .icw-search-input {
+    font-size: 14.5px;
+    padding: 9px 13px;
+    border-radius: 20px;
+}
+#icw-panel.icw-is-mobile .icw-search-mode-btn {
+    padding: 8px 12px;
+    font-size: 13px;
+    border-radius: 20px;
+}
+#icw-panel.icw-is-mobile .icw-quick-filters,
+#icw-panel.icw-is-mobile .icw-status-pills {
+    margin-top: 8px;
+    gap: 6px;
+}
+#icw-panel.icw-is-mobile .icw-qchip,
+#icw-panel.icw-is-mobile .icw-pill {
+    font-size: 12.5px;
+    padding: 6px 10px;
+    border-radius: 999px;
+}
+#icw-panel.icw-is-mobile .icw-room-list {
+    padding: 0;
+}
+#icw-panel.icw-is-mobile .icw-room-item {
+    padding: 13px 14px;
+    gap: 13px;
+    align-items: center;
+    border-radius: 0;
+    margin-bottom: 0;
+    border-bottom: 1px solid rgba(148, 163, 184, 0.22);
+}
+#icw-panel.icw-is-mobile .icw-room-item .icw-avatar {
+    width: 48px;
+    height: 48px;
+    border-radius: 50%;
+    font-size: 17px;
+}
+#icw-panel.icw-is-mobile .icw-room-name {
+    font-size: max(15.5px, calc(var(--icw-fs, 13px) + 2px));
+    font-weight: 600;
+    line-height: 1.3;
+}
+#icw-panel.icw-is-mobile .icw-room-preview {
+    font-size: max(13.5px, var(--icw-fs, 13px));
+    line-height: 1.35;
+}
+#icw-panel.icw-is-mobile .icw-room-time {
+    font-size: 12px;
+}
+#icw-panel.icw-is-mobile .icw-room-bottom {
+    margin-top: 4px;
+}
+#icw-panel.icw-is-mobile .icw-unread {
+    min-width: 22px;
+    height: 22px;
+    line-height: 22px;
+    font-size: 11.5px;
+    padding: 0 6px;
+}
+#icw-panel.icw-is-mobile .icw-tag {
+    font-size: 11px;
+    padding: 2px 7px;
+}
+#icw-panel.icw-is-mobile .icw-pin-room-btn:not(.pinned) {
+    display: none;
+}
+#icw-panel.icw-is-mobile .icw-avatar.icw-avatar-hdr {
+    width: 38px;
+    height: 38px;
+    border-radius: 50%;
+    font-size: 14px;
+}
+#icw-panel.icw-is-mobile .icw-chat-title {
+    font-size: max(15.5px, calc(var(--icw-fs, 13px) + 2px));
+}
+#icw-panel.icw-is-mobile .icw-chat-sub {
+    font-size: 12px;
+}
+#icw-panel.icw-is-mobile .icw-msg-text {
+    font-size: max(14.5px, calc(var(--icw-fs, 13px) + 1.5px));
+    line-height: 1.45;
+}
+#icw-panel.icw-is-mobile .icw-msg-sender {
+    font-size: 12.5px;
+}
+#icw-panel.icw-is-mobile .icw-msg-time {
+    font-size: 11px;
+}
 </style>
 
 <div id="icw-root" data-user-id="<?= $icwUserId ?>" data-is-admin="<?= $icwIsAdmin ?>">
