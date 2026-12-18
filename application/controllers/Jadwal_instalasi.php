@@ -27,6 +27,19 @@ class Jadwal_instalasi extends CI_Controller
         }
     }
 
+    private function safeJsonEncode($payload)
+    {
+        $flags = JSON_UNESCAPED_UNICODE;
+        if (defined('JSON_INVALID_UTF8_SUBSTITUTE')) {
+            $flags |= JSON_INVALID_UTF8_SUBSTITUTE;
+        }
+        $json = json_encode($payload, $flags);
+        if ($json === false) {
+            $json = json_encode(['status' => false, 'message' => 'Gagal memformat response JSON.']);
+        }
+        return $json;
+    }
+
     /**
      * Kirim JSON dengan header anti-cache. Jika ada antrean notifikasi WA/Chat,
      * response langsung dikirim & koneksi HTTP ditutup dulu agar UI instan (<150ms),
@@ -34,6 +47,7 @@ class Jadwal_instalasi extends CI_Controller
      */
     private function jsonOut($payload, $status = 200)
     {
+        $json = $this->safeJsonEncode($payload);
         if (empty($this->pendingNotifs)) {
             $this->output
                 ->set_status_header($status)
@@ -41,7 +55,7 @@ class Jadwal_instalasi extends CI_Controller
                 ->set_header('Pragma: no-cache')
                 ->set_header('Expires: 0')
                 ->set_content_type('application/json', 'utf-8')
-                ->set_output(json_encode($payload, JSON_UNESCAPED_UNICODE));
+                ->set_output($json);
             return;
         }
 
@@ -51,7 +65,6 @@ class Jadwal_instalasi extends CI_Controller
 
         @ignore_user_abort(true);
         @ini_set('zlib.output_compression', '0');
-        $json = json_encode($payload, JSON_UNESCAPED_UNICODE);
         while (ob_get_level() > 0) {
             @ob_end_clean();
         }
@@ -284,7 +297,9 @@ class Jadwal_instalasi extends CI_Controller
         grantAccessFor('all');
         $this->releaseSession();
         $year = (int) ($this->input->get('year') ?: date('Y'));
-        $events = $this->Md_jadwal_instalasi->getCalendarEvents($year);
+        $rangeStart = trim((string) $this->input->get('start'));
+        $rangeEnd = trim((string) $this->input->get('end'));
+        $events = $this->Md_jadwal_instalasi->getCalendarEvents($year, $rangeStart ?: null, $rangeEnd ?: null);
 
         $out = [];
         foreach ($events as $e) {
@@ -566,6 +581,13 @@ class Jadwal_instalasi extends CI_Controller
             }
             $data['created_by'] = $roles['uid'];
             $savedId = $this->Md_jadwal_instalasi->insert($data);
+            if ($savedId <= 0) {
+                $dbErr = $this->db->error();
+                return $this->jsonOut([
+                    'status' => false,
+                    'message' => 'Gagal menyimpan ke database: ' . (!empty($dbErr['message']) ? $dbErr['message'] : 'Silakan coba lagi.')
+                ], 500);
+            }
         }
 
         $saved = $this->Md_jadwal_instalasi->getById($savedId);
@@ -574,12 +596,16 @@ class Jadwal_instalasi extends CI_Controller
         }
 
         if ($teknisiId && $tanggalMulai) {
-            $planMsg = 'Rencana Jadwal Instalasi ' . $saved->kode_jadwal . ' (' . $saved->nama_customer . ' - ' . ($saved->kota ?: '-') . ') tgl ' . date('d/m/Y', strtotime($tanggalMulai)) . ' | Teknisi: ' . ($saved->teknisi_nama ?: '-');
+            $kodeSaved = $saved ? $saved->kode_jadwal : ($data['kode_jadwal'] ?? ('#' . $savedId));
+            $custSaved = $saved ? $saved->nama_customer : $namaCustomer;
+            $kotaSaved = $saved ? ($saved->kota ?: '-') : ($data['kota'] ?: '-');
+            $tekSaved = $saved ? ($saved->teknisi_nama ?: '-') : '-';
+            $planMsg = 'Rencana Jadwal Instalasi ' . $kodeSaved . ' (' . $custSaved . ' - ' . $kotaSaved . ') tgl ' . date('d/m/Y', strtotime($tanggalMulai)) . ' | Teknisi: ' . $tekSaved;
             $this->notifyUser($teknisiId, $planMsg, $roles['uid']);
             $this->notifyDivisionRoom('wa_teknisi_vym', $planMsg, $roles['uid']);
         }
 
-        $this->jsonOut(['status' => true, 'message' => 'Jadwal instalasi berhasil disimpan.', 'data' => $saved]);
+        $this->jsonOut(['status' => true, 'message' => 'Jadwal instalasi berhasil disimpan.', 'data' => $saved ?: array_merge(['id' => $savedId], $data)]);
     }
 
     public function mark_form_sent($id)

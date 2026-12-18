@@ -6,7 +6,7 @@ class Md_jadwal_instalasi extends CI_Model
     protected $table = 'jadwal_instalasi_unit';
 
     const FORM_CUSTOMER_URL = 'https://docs.google.com/forms/d/1hbzLy6yq-XnAHJooouzI6UFErwuPH6w292XNhK1aKjM/viewform?edit_requested=true';
-    const SCHEMA_VERSION = '20261218_v5';
+    const SCHEMA_VERSION = '20261218_v6';
     const TARIF_UANG_SAKU = 110000;
     const TARIF_HOTEL_MALAM = 300000;
     const TARIF_BAGASI = 500000;
@@ -351,14 +351,26 @@ class Md_jadwal_instalasi extends CI_Model
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         }
 
-        // Tandai schema sudah up-to-date agar request berikutnya memakai fast-path
-        @$this->db->query(
-            "INSERT INTO `jadwal_instalasi_config` (`config_key`, `config_value`, `updated_at`) VALUES ('schema_version', ?, NOW())
-             ON DUPLICATE KEY UPDATE `config_value` = VALUES(`config_value`), `updated_at` = NOW()",
-            [self::SCHEMA_VERSION]
-        );
+        // Tandai schema up-to-date HANYA jika kolom-kolom kunci benar-benar sudah ada di tabel
+        $afterCols = $this->db->table_exists($this->table) ? array_flip($this->db->list_fields($this->table)) : [];
+        if (isset($afterCols['id_tiket'], $afterCols['surat_dinas_id'], $afterCols['akomodasi_stage'], $afterCols['ceklis_filled_at'])) {
+            @$this->db->query(
+                "INSERT INTO `jadwal_instalasi_config` (`config_key`, `config_value`, `updated_at`) VALUES ('schema_version', ?, NOW())
+                 ON DUPLICATE KEY UPDATE `config_value` = VALUES(`config_value`), `updated_at` = NOW()",
+                [self::SCHEMA_VERSION]
+            );
+        }
 
         $this->db->db_debug = $origDebug;
+    }
+
+    private function sanitizeFields($data)
+    {
+        static $cachedFields = null;
+        if ($cachedFields === null) {
+            $cachedFields = array_flip($this->db->list_fields($this->table));
+        }
+        return array_intersect_key($data, $cachedFields);
     }
 
     /**
@@ -488,16 +500,31 @@ class Md_jadwal_instalasi extends CI_Model
         $this->ensureTable();
         $hasTiket = $this->db->table_exists('tiket');
         $hasSd = $this->db->table_exists('surat_pd_dinas');
-        $tiketSelect = $hasTiket
-            ? ', t.kode_tiket as tiket_kode_ref, t.status_surat_dinas as tiket_status_surat_dinas, t.file_surat_dinas as tiket_file_surat_dinas'
-            : '';
-        $sdSelect = $hasSd
-            ? ', sd.kode as sd_ref_kode, sd.perihal as sd_ref_perihal, sd.lokasi_dinas as sd_ref_lokasi, sd.tgl_dinas as sd_ref_tgl_mulai, sd.tgl_dinas_akhir as sd_ref_tgl_akhir, sd.lampiran as sd_ref_lampiran, sd.nama_karyawan as sd_ref_karyawan'
-            : '';
+        $tiketSelect = '';
+        if ($hasTiket) {
+            $tf = array_flip($this->db->list_fields('tiket'));
+            if (isset($tf['kode_tiket'])) $tiketSelect .= ', t.kode_tiket as tiket_kode_ref';
+            if (isset($tf['status_surat_dinas'])) $tiketSelect .= ', t.status_surat_dinas as tiket_status_surat_dinas';
+            if (isset($tf['file_surat_dinas'])) $tiketSelect .= ', t.file_surat_dinas as tiket_file_surat_dinas';
+        }
+        $sdSelect = '';
+        if ($hasSd) {
+            $sf = array_flip($this->db->list_fields('surat_pd_dinas'));
+            if (isset($sf['kode'])) $sdSelect .= ', sd.kode as sd_ref_kode';
+            if (isset($sf['perihal'])) $sdSelect .= ', sd.perihal as sd_ref_perihal';
+            if (isset($sf['lokasi_dinas'])) $sdSelect .= ', sd.lokasi_dinas as sd_ref_lokasi';
+            if (isset($sf['tgl_dinas'])) $sdSelect .= ', sd.tgl_dinas as sd_ref_tgl_mulai';
+            if (isset($sf['tgl_dinas_akhir'])) $sdSelect .= ', sd.tgl_dinas_akhir as sd_ref_tgl_akhir';
+            if (isset($sf['lampiran'])) $sdSelect .= ', sd.lampiran as sd_ref_lampiran';
+            if (isset($sf['nama_karyawan'])) $sdSelect .= ', sd.nama_karyawan as sd_ref_karyawan';
+        }
+
+        $pFields = $this->db->table_exists('pengguna') ? array_flip($this->db->list_fields('pengguna')) : [];
+        $hpSelect = isset($pFields['no_hp']) ? ', p.no_hp as teknisi_hp' : '';
 
         $this->db->select(
             'j.*, '
-            . 'p.nama as teknisi_nama, p.no_hp as teknisi_hp, '
+            . 'p.nama as teknisi_nama' . $hpSelect . ', '
             . 'pv.nama as verif_visilab_nama, pt.nama as verif_teknisi_nama, '
             . 'pc.nama as created_by_nama, '
             . 'psd.nama as surat_dinas_approved_nama, pga.nama as surat_dinas_ga_nama, '
@@ -662,12 +689,12 @@ class Md_jadwal_instalasi extends CI_Model
         return $queue;
     }
 
-    public function getCalendarEvents($year)
+    public function getCalendarEvents($year, $rangeStart = null, $rangeEnd = null)
     {
         $this->ensureTable();
         $y = (int) $year;
-        $start = "$y-01-01";
-        $end = "$y-12-31";
+        $start = ($rangeStart && preg_match('/^\d{4}-\d{2}-\d{2}$/', $rangeStart)) ? $rangeStart : "$y-01-01";
+        $end = ($rangeEnd && preg_match('/^\d{4}-\d{2}-\d{2}$/', $rangeEnd)) ? $rangeEnd : "$y-12-31";
         return $this->db->select('j.*, p.nama as teknisi_nama')
             ->from($this->table . ' j')
             ->join('pengguna p', 'p.pengguna_id = j.teknisi_id', 'left')
@@ -683,14 +710,24 @@ class Md_jadwal_instalasi extends CI_Model
     public function insert($data)
     {
         $this->ensureTable();
-        $this->db->insert($this->table, $data);
-        return $this->db->insert_id();
+        $clean = $this->sanitizeFields($data);
+        $ok = $this->db->insert($this->table, $clean);
+        if (!$ok) {
+            $err = $this->db->error();
+            log_message('error', '[JADWAL_INSTALASI INSERT ERROR] ' . json_encode($err));
+            return 0;
+        }
+        return (int) $this->db->insert_id();
     }
 
     public function update($id, $data)
     {
         $this->ensureTable();
-        return $this->db->where('id', (int) $id)->update($this->table, $data);
+        $clean = $this->sanitizeFields($data);
+        if (empty($clean)) {
+            return true;
+        }
+        return $this->db->where('id', (int) $id)->update($this->table, $clean);
     }
 
     /**

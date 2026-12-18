@@ -560,7 +560,11 @@ document.addEventListener('DOMContentLoaded', function() {
             headerToolbar: { left: 'prev,next today', center: 'title', right: 'dayGridMonth,dayGridWeek,listMonth' },
             events: function(info, successCb, failureCb) {
                 var mid = new Date((info.start.getTime() + info.end.getTime()) / 2);
-                apiGet(BASE + 'jadwal_instalasi/get_events', { year: mid.getFullYear() }, successCb, failureCb);
+                apiGet(BASE + 'jadwal_instalasi/get_events', {
+                    year: mid.getFullYear(),
+                    start: info.startStr ? info.startStr.slice(0, 10) : '',
+                    end: info.endStr ? info.endStr.slice(0, 10) : ''
+                }, successCb, failureCb);
             },
             dateClick: function(info) {
                 if (!ROLES.is_visilab_cro && !ROLES.is_teknisi) return;
@@ -1468,6 +1472,14 @@ document.addEventListener('DOMContentLoaded', function() {
             if (res.status) {
                 notify('success', 'Berhasil', res.message);
                 $('#modalFormJadwal').modal('hide');
+                var savedTgl = res.data && res.data.tanggal_mulai ? res.data.tanggal_mulai : '';
+                if (!savedTgl) {
+                    // Jika status Draft (belum ada tanggal), langsung arahkan ke tab Daftar & Proses agar data langsung terlihat
+                    $('#linkTabDaftar').tab('show');
+                    loadDaftar();
+                } else if (calendar && $('#tabKalender').hasClass('active')) {
+                    calendar.gotoDate(savedTgl);
+                }
                 refreshAll();
             } else {
                 notify('error', 'Gagal', res.message);
