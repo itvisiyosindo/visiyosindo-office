@@ -13,7 +13,7 @@ class Jadwal_instalasi extends CI_Controller
         $this->load->model('Md_jadwal_instalasi');
         $this->load->model('Md_visilab_personil');
         $this->load->model('Md_notifikasi');
-        $this->load->helper(['url', 'form']);
+        $this->load->helper(['url', 'form', 'whatsapp_helper']);
         $this->Md_jadwal_instalasi->ensureTable();
     }
 
@@ -25,14 +25,43 @@ class Jadwal_instalasi extends CI_Controller
             ->set_output(json_encode($payload));
     }
 
+    /**
+     * Kirim notifikasi ganda: Inbox Office (notifikasipengguna) + WhatsApp (sendWa).
+     */
+    private function notifyUser($userId, $message, $senderId)
+    {
+        $uid = (int) $userId;
+        if ($uid <= 0 || $uid === (int) $senderId) {
+            return;
+        }
+        $this->Md_notifikasi->pushInboxNotif($uid, $message, 'jadwal_instalasi', $senderId);
+
+        if (function_exists('sendWa') && function_exists('hostWa')) {
+            try {
+                $contact = $this->Md_jadwal_instalasi->getUserContactById($uid);
+                if ($contact && !empty($contact['phone'])) {
+                    $waMsg = "*Notifikasi Jadwal Instalasi Unit*\n\n"
+                        . "Halo " . ($contact['nama'] ?: 'Bapak/Ibu') . ",\n"
+                        . $message . "\n\n"
+                        . "Detail & proses: https://office.visiyosindo.id/jadwal_instalasi";
+                    sendWa([
+                        'devId' => hostWa('2'),
+                        'penerima' => $contact['phone'],
+                        'idPenerima1' => $uid,
+                        'pesan' => $waMsg,
+                    ]);
+                }
+            } catch (\Throwable $e) {
+                log_message('error', '[JADWAL_INSTALASI WA] ' . $e->getMessage());
+            }
+        }
+    }
+
     private function notifyRole($role, $message, $senderId)
     {
         $ids = $this->Md_jadwal_instalasi->getRecipientIdsByRole($role);
         foreach ($ids as $rid) {
-            if ((int) $rid === (int) $senderId) {
-                continue;
-            }
-            $this->Md_notifikasi->pushInboxNotif($rid, $message, 'jadwal_instalasi', $senderId);
+            $this->notifyUser($rid, $message, $senderId);
         }
     }
 
@@ -349,10 +378,9 @@ class Jadwal_instalasi extends CI_Controller
         }
 
         if ($teknisiId && $tanggalMulai) {
-            $this->Md_notifikasi->pushInboxNotif(
+            $this->notifyUser(
                 $teknisiId,
-                'Rencana Jadwal Instalasi ' . $saved->kode_jadwal . ' (' . $saved->nama_customer . ') tgl ' . date('d/m/Y', strtotime($tanggalMulai)),
-                'jadwal_instalasi',
+                'Rencana Jadwal Instalasi ' . $saved->kode_jadwal . ' (' . $saved->nama_customer . ' - ' . ($saved->kota ?: '-') . ') tgl ' . date('d/m/Y', strtotime($tanggalMulai)),
                 $roles['uid']
             );
         }
@@ -437,6 +465,16 @@ class Jadwal_instalasi extends CI_Controller
 
             $this->notifyRole('ga', 'Jadwal Instalasi Terkunci ' . $updated->kode_jadwal . ' (' . $updated->nama_customer . ') - Siap pengajuan Surat Dinas teknisi', $roles['uid']);
             $this->notifyRole('accounting', 'Jadwal Instalasi Terkunci ' . $updated->kode_jadwal . ' (' . $updated->nama_customer . ') - Mohon koordinasi akomodasi & pembiayaan', $roles['uid']);
+            if ($updated->teknisi_id) {
+                $this->notifyUser($updated->teknisi_id, 'Jadwal Instalasi ' . $updated->kode_jadwal . ' (' . $updated->nama_customer . ') tgl ' . date('d/m/Y', strtotime($updated->tanggal_mulai)) . ' telah TERKUNCI setelah verifikasi.', $roles['uid']);
+            }
+        } else {
+            // Ingatkan pihak lainnya yang belum memverifikasi
+            if ($side === 'visilab' && $updated->teknisi_id) {
+                $this->notifyUser($updated->teknisi_id, 'Admin Visilab telah memverifikasi ' . $updated->kode_jadwal . ' (' . $updated->nama_customer . '). Mohon verifikasi dari sisi Teknisi agar jadwal terkunci.', $roles['uid']);
+            } elseif ($side === 'teknisi') {
+                $this->notifyRole('visilab', 'Teknisi telah memverifikasi ' . $updated->kode_jadwal . ' (' . $updated->nama_customer . '). Mohon verifikasi dari sisi Admin Visilab agar jadwal terkunci.', $roles['uid']);
+            }
         }
 
         $msg = $justLocked
@@ -557,7 +595,7 @@ class Jadwal_instalasi extends CI_Controller
         if ($decision === 'approve') {
             $this->notifyRole('ga', 'Pengajuan Dinas ' . $row->kode_jadwal . ' telah DISETUJUI Atasan. Mohon terbitkan Surat Dinas.', $roles['uid']);
         } elseif ($row->created_by) {
-            $this->Md_notifikasi->pushInboxNotif($row->created_by, 'Pengajuan Dinas ' . $row->kode_jadwal . ' DITOLAK/REVISI: ' . $catatan, 'jadwal_instalasi', $roles['uid']);
+            $this->notifyUser($row->created_by, 'Pengajuan Dinas ' . $row->kode_jadwal . ' DITOLAK/REVISI: ' . $catatan, $roles['uid']);
         }
 
         $this->jsonOut(['status' => true, 'message' => $decision === 'approve' ? 'Pengajuan dinas disetujui. GA dinotifikasi untuk penerbitan surat dinas.' : 'Pengajuan dinas ditolak / dikembalikan untuk revisi.']);
@@ -593,8 +631,14 @@ class Jadwal_instalasi extends CI_Controller
             'updated_by' => $roles['uid'],
         ]);
 
-        if ($status === 'selesai' && $row->teknisi_id) {
-            $this->Md_notifikasi->pushInboxNotif($row->teknisi_id, 'Surat Dinas ' . $row->kode_jadwal . ' telah TERBIT (No: ' . ($nomor ?: '-') . ').', 'jadwal_instalasi', $roles['uid']);
+        if ($status === 'selesai') {
+            $gaMsg = 'Surat Dinas ' . $row->kode_jadwal . ' (' . $row->nama_customer . ') telah TERBIT (No: ' . ($nomor ?: '-') . ').';
+            if ($row->teknisi_id) {
+                $this->notifyUser($row->teknisi_id, $gaMsg, $roles['uid']);
+            }
+            if ($row->created_by) {
+                $this->notifyUser($row->created_by, $gaMsg, $roles['uid']);
+            }
         }
 
         $this->jsonOut(['status' => true, 'message' => 'Status surat dinas GA berhasil diperbarui.']);
@@ -712,7 +756,10 @@ class Jadwal_instalasi extends CI_Controller
         $msg = 'Biaya Dinas, Hotel & Pesawat ' . $row->kode_jadwal . ' (' . $row->nama_customer . ') ' . $statusTxt . ($catatan ? ': ' . $catatan : '');
         $this->notifyRole('accounting', $msg, $roles['uid']);
         if ($row->teknisi_id) {
-            $this->Md_notifikasi->pushInboxNotif($row->teknisi_id, $msg, 'jadwal_instalasi', $roles['uid']);
+            $this->notifyUser($row->teknisi_id, $msg, $roles['uid']);
+        }
+        if ($row->created_by) {
+            $this->notifyUser($row->created_by, $msg, $roles['uid']);
         }
 
         $this->jsonOut(['status' => true, 'message' => 'Approval final biaya dinas (' . $statusTxt . ') berhasil disimpan.']);
@@ -760,7 +807,7 @@ class Jadwal_instalasi extends CI_Controller
 
         $msg = 'Jadwal Instalasi ' . $row->kode_jadwal . ' (' . $row->nama_customer . ') DIBATALKAN: ' . $alasan;
         if ($row->teknisi_id) {
-            $this->Md_notifikasi->pushInboxNotif($row->teknisi_id, $msg, 'jadwal_instalasi', $roles['uid']);
+            $this->notifyUser($row->teknisi_id, $msg, $roles['uid']);
         }
         if ((int) $row->is_locked === 1) {
             $this->notifyRole('ga', $msg, $roles['uid']);
@@ -808,6 +855,13 @@ class Jadwal_instalasi extends CI_Controller
         $updated = $this->Md_jadwal_instalasi->getById($id);
         if ($updated && (int) $updated->is_locked === 1) {
             $this->Md_jadwal_instalasi->syncToVisilabJadwal($updated);
+        }
+        if ($updated && $updated->status === 'selesai') {
+            $doneMsg = 'Instalasi ' . $updated->kode_jadwal . ' (' . $updated->nama_customer . ') SELESAI & dokumentasi telah diunggah.';
+            if ($updated->created_by) {
+                $this->notifyUser($updated->created_by, $doneMsg, $roles['uid']);
+            }
+            $this->notifyRole('accounting', $doneMsg, $roles['uid']);
         }
 
         $this->jsonOut(['status' => true, 'message' => 'Dokumentasi instalasi berhasil diunggah.', 'data' => $updated]);

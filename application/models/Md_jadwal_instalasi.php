@@ -1197,4 +1197,49 @@ class Md_jadwal_instalasi extends CI_Model
         }
         return array_values(array_unique(array_filter($ids)));
     }
+
+    /**
+     * Ambil nama & nomor WA aktif dari tabel pengguna secara aman.
+     */
+    public function getUserContactById($userId)
+    {
+        $uid = (int) $userId;
+        if ($uid <= 0 || !$this->db->table_exists('pengguna')) {
+            return null;
+        }
+        $fields = array_flip($this->db->list_fields('pengguna'));
+        $cols = ['pengguna_id', 'nama'];
+        foreach (['no_hp', 'nohp', 'hp', 'nowhatsapp', 'no_hp_kantor'] as $c) {
+            if (isset($fields[$c])) {
+                $cols[] = $c;
+            }
+        }
+        $row = $this->db->select(implode(', ', $cols))
+            ->from('pengguna')
+            ->where('pengguna_id', $uid)
+            ->limit(1)
+            ->get()
+            ->row();
+        if (!$row) {
+            return null;
+        }
+        $phone = '';
+        foreach (['no_hp', 'nohp', 'hp', 'nowhatsapp', 'no_hp_kantor'] as $c) {
+            if (!empty($row->{$c})) {
+                $phone = (string) $row->{$c};
+                break;
+            }
+        }
+        $digits = preg_replace('/[^0-9]/', '', $phone);
+        if (strpos($digits, '0') === 0) {
+            $digits = '62' . substr($digits, 1);
+        } elseif (strpos($digits, '8') === 0) {
+            $digits = '62' . $digits;
+        }
+        return [
+            'pengguna_id' => $uid,
+            'nama' => (string) ($row->nama ?? ''),
+            'phone' => $digits,
+        ];
+    }
 }
