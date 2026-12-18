@@ -135,6 +135,8 @@ class Md_jadwal_instalasi extends CI_Model
             $sql = "CREATE TABLE IF NOT EXISTS `{$this->table}` (
                 `id` INT(11) NOT NULL AUTO_INCREMENT,
                 `kode_jadwal` VARCHAR(32) NOT NULL,
+                `id_tiket` INT(11) DEFAULT NULL,
+                `kode_tiket` VARCHAR(64) DEFAULT NULL,
                 `jenis_po` ENUM('PO Mesin','PO Ukes & Upar','PO Kalibrasi') NOT NULL DEFAULT 'PO Mesin',
                 `no_po` VARCHAR(100) DEFAULT NULL,
                 `id_pelanggan` INT(11) DEFAULT NULL,
@@ -198,6 +200,24 @@ class Md_jadwal_instalasi extends CI_Model
                 `biaya_approved_by` INT(11) DEFAULT NULL,
                 `biaya_approved_at` DATETIME DEFAULT NULL,
                 `biaya_approval_catatan` TEXT DEFAULT NULL,
+                `moda_transport` VARCHAR(64) DEFAULT NULL,
+                `akomodasi_stage` VARCHAR(32) NOT NULL DEFAULT 'belum',
+                `pic_request_catatan` TEXT DEFAULT NULL,
+                `pic_request_by` INT(11) DEFAULT NULL,
+                `pic_request_at` DATETIME DEFAULT NULL,
+                `opsi_acc_text` TEXT DEFAULT NULL,
+                `opsi_acc_gdrive` VARCHAR(500) DEFAULT NULL,
+                `opsi_acc_by` INT(11) DEFAULT NULL,
+                `opsi_acc_at` DATETIME DEFAULT NULL,
+                `pilihan_pic_text` TEXT DEFAULT NULL,
+                `pilihan_pic_by` INT(11) DEFAULT NULL,
+                `pilihan_pic_at` DATETIME DEFAULT NULL,
+                `pengajuan_acc_nominal` DECIMAL(14,2) NOT NULL DEFAULT 0,
+                `pengajuan_acc_gdrive` VARCHAR(500) DEFAULT NULL,
+                `pesawat_tiket_gdrive` VARCHAR(500) DEFAULT NULL,
+                `hotel_voucher_gdrive` VARCHAR(500) DEFAULT NULL,
+                `tiket_terbit_by` INT(11) DEFAULT NULL,
+                `tiket_terbit_at` DATETIME DEFAULT NULL,
                 `notif_berangkat_sent_at` DATETIME DEFAULT NULL,
                 `ceklis_toolkit` TINYINT(1) NOT NULL DEFAULT 0,
                 `ceklis_dokumen` TINYINT(1) NOT NULL DEFAULT 0,
@@ -224,6 +244,8 @@ class Md_jadwal_instalasi extends CI_Model
             // Upgrade otomatis jika tabel sudah dibuat dari versi sebelumnya
             $existingCols = array_flip($this->db->list_fields($this->table));
             $addCols = [
+                'id_tiket' => 'INT(11) DEFAULT NULL',
+                'kode_tiket' => 'VARCHAR(64) DEFAULT NULL',
                 'form_customer_catatan' => 'TEXT DEFAULT NULL',
                 'surat_dinas_approved_by' => 'INT(11) DEFAULT NULL',
                 'surat_dinas_approved_at' => 'DATETIME DEFAULT NULL',
@@ -265,6 +287,24 @@ class Md_jadwal_instalasi extends CI_Model
                 'ceklis_catatan' => 'TEXT DEFAULT NULL',
                 'ceklis_filled_by' => 'INT(11) DEFAULT NULL',
                 'ceklis_filled_at' => 'DATETIME DEFAULT NULL',
+                'moda_transport' => 'VARCHAR(64) DEFAULT NULL',
+                'akomodasi_stage' => "VARCHAR(32) NOT NULL DEFAULT 'belum'",
+                'pic_request_catatan' => 'TEXT DEFAULT NULL',
+                'pic_request_by' => 'INT(11) DEFAULT NULL',
+                'pic_request_at' => 'DATETIME DEFAULT NULL',
+                'opsi_acc_text' => 'TEXT DEFAULT NULL',
+                'opsi_acc_gdrive' => 'VARCHAR(500) DEFAULT NULL',
+                'opsi_acc_by' => 'INT(11) DEFAULT NULL',
+                'opsi_acc_at' => 'DATETIME DEFAULT NULL',
+                'pilihan_pic_text' => 'TEXT DEFAULT NULL',
+                'pilihan_pic_by' => 'INT(11) DEFAULT NULL',
+                'pilihan_pic_at' => 'DATETIME DEFAULT NULL',
+                'pengajuan_acc_nominal' => 'DECIMAL(14,2) NOT NULL DEFAULT 0',
+                'pengajuan_acc_gdrive' => 'VARCHAR(500) DEFAULT NULL',
+                'pesawat_tiket_gdrive' => 'VARCHAR(500) DEFAULT NULL',
+                'hotel_voucher_gdrive' => 'VARCHAR(500) DEFAULT NULL',
+                'tiket_terbit_by' => 'INT(11) DEFAULT NULL',
+                'tiket_terbit_at' => 'DATETIME DEFAULT NULL',
             ];
             foreach ($addCols as $col => $def) {
                 if (!isset($existingCols[$col])) {
@@ -410,14 +450,22 @@ class Md_jadwal_instalasi extends CI_Model
     public function getById($id)
     {
         $this->ensureTable();
-        return $this->db->select(
+        $hasTiket = $this->db->table_exists('tiket');
+        $tiketSelect = $hasTiket
+            ? ', t.kode_tiket as tiket_kode_ref, t.status_surat_dinas as tiket_status_surat_dinas, t.file_surat_dinas as tiket_file_surat_dinas'
+            : '';
+
+        $this->db->select(
             'j.*, '
             . 'p.nama as teknisi_nama, p.no_hp as teknisi_hp, '
             . 'pv.nama as verif_visilab_nama, pt.nama as verif_teknisi_nama, '
             . 'pc.nama as created_by_nama, '
             . 'psd.nama as surat_dinas_approved_nama, pga.nama as surat_dinas_ga_nama, '
             . 'pa.nama as akomodasi_verified_nama, pba.nama as biaya_approved_nama, '
-            . 'pck.nama as ceklis_filled_nama'
+            . 'pck.nama as ceklis_filled_nama, '
+            . 'ppr.nama as pic_request_nama, poa.nama as opsi_acc_nama, '
+            . 'ppp.nama as pilihan_pic_nama, ptt.nama as tiket_terbit_nama'
+            . $tiketSelect
         )
             ->from($this->table . ' j')
             ->join('pengguna p', 'p.pengguna_id = j.teknisi_id', 'left')
@@ -429,9 +477,47 @@ class Md_jadwal_instalasi extends CI_Model
             ->join('pengguna pa', 'pa.pengguna_id = j.akomodasi_verified_by', 'left')
             ->join('pengguna pba', 'pba.pengguna_id = j.biaya_approved_by', 'left')
             ->join('pengguna pck', 'pck.pengguna_id = j.ceklis_filled_by', 'left')
-            ->where('j.id', (int) $id)
-            ->get()
-            ->row();
+            ->join('pengguna ppr', 'ppr.pengguna_id = j.pic_request_by', 'left')
+            ->join('pengguna poa', 'poa.pengguna_id = j.opsi_acc_by', 'left')
+            ->join('pengguna ppp', 'ppp.pengguna_id = j.pilihan_pic_by', 'left')
+            ->join('pengguna ptt', 'ptt.pengguna_id = j.tiket_terbit_by', 'left');
+        if ($hasTiket) {
+            $this->db->join('tiket t', 't.id_tiket = j.id_tiket', 'left');
+        }
+        return $this->db->where('j.id', (int) $id)->get()->row();
+    }
+
+    /**
+     * Ambil daftar Job Tiket aktif untuk ditautkan agar tidak double input dengan Ticketing.
+     */
+    public function getActiveTikets($limit = 150)
+    {
+        if (!$this->db->table_exists('tiket')) {
+            return [];
+        }
+        $tFields = array_flip($this->db->list_fields('tiket'));
+        $pFields = $this->db->table_exists('pelanggan') ? array_flip($this->db->list_fields('pelanggan')) : [];
+
+        $sel = 't.id_tiket, t.kode_tiket, t.subject, t.id_pelanggan, t.id_penerima, t.status_surat_dinas, t.file_surat_dinas';
+        if (isset($tFields['pelanggan'])) {
+            $sel .= ', COALESCE(pel.identitas_pelanggan, t.pelanggan) as nama_pelanggan';
+        } else {
+            $sel .= ', pel.identitas_pelanggan as nama_pelanggan';
+        }
+        if (isset($pFields['alamat'])) $sel .= ', pel.alamat as pelanggan_alamat';
+        if (isset($pFields['kota'])) $sel .= ', pel.kota as pelanggan_kota';
+        if (isset($pFields['provinsi'])) $sel .= ', pel.provinsi as pelanggan_provinsi';
+
+        $this->db->select($sel, false)
+            ->from('tiket t')
+            ->join('pelanggan pel', 'pel.id_pelanggan = t.id_pelanggan', 'left');
+        if (isset($tFields['status_data'])) {
+            $this->db->where('t.status_data', 1);
+        }
+        if (isset($tFields['status_tiket'])) {
+            $this->db->where('t.status_tiket !=', 4);
+        }
+        return $this->db->order_by('t.id_tiket', 'DESC')->limit((int) $limit)->get()->result();
     }
 
     public function getList($filters = [])
@@ -492,11 +578,23 @@ class Md_jadwal_instalasi extends CI_Model
             if ((int) $r->is_locked === 1 && in_array($r->surat_dinas_status, ['disetujui_atasan', 'diproses'], true) && !empty($roles['is_ga'])) {
                 $tasks[] = 'Penerbitan Surat Dinas (GA)';
             }
-            if ((int) $r->is_locked === 1 && $r->akomodasi_status === 'menunggu' && !empty($roles['is_accounting'])) {
-                $tasks[] = 'Verifikasi Akomodasi Hotel/Pesawat & Biaya (Accounting)';
+
+            // Alur 6 langkah pemesanan Akomodasi & Transportasi (Non-Lumpsum: PIC <-> Bu Mulya <-> Pak Rangga)
+            $stage = !empty($r->akomodasi_stage) ? $r->akomodasi_stage : 'belum';
+            if ((int) $r->is_locked === 1 && $stage === 'minta_opsi' && !empty($roles['is_accounting'])) {
+                $tasks[] = 'Carikan Opsi Tiket/Hotel & Link GDrive (Bu Mulya / Accounting)';
             }
-            if ((int) $r->is_locked === 1 && $r->akomodasi_status === 'verifikasi_acc' && !empty($roles['is_head_accounting'])) {
-                $tasks[] = 'Approval Final Biaya Dinas (Head of Accounting)';
+            if ((int) $r->is_locked === 1 && $stage === 'opsi_tersedia' && (!empty($roles['is_visilab_cro']) || (int) $r->created_by === (int) ($roles['uid'] ?? 0) || !empty($roles['is_admin']))) {
+                $tasks[] = 'Pilih Opsi Jadwal Tiket/Hotel (PIC)';
+            }
+            if ((int) $r->is_locked === 1 && in_array($stage, ['dipilih_pic', 'ditolak'], true) && !empty($roles['is_accounting'])) {
+                $tasks[] = 'Ajukan Persetujuan Pemesanan ke Pak Rangga (Bu Mulya / Accounting)';
+            }
+            if ((int) $r->is_locked === 1 && $stage === 'menunggu_rangga' && !empty($roles['is_head_accounting'])) {
+                $tasks[] = 'Review & Setujui Pemesanan Tiket/Hotel (Pak Rangga)';
+            }
+            if ((int) $r->is_locked === 1 && $stage === 'disetujui_rangga' && !empty($roles['is_accounting'])) {
+                $tasks[] = 'Pesan Tiket/Hotel & Lampirkan Link GDrive E-Tiket/Voucher (Bu Mulya)';
             }
             if ((int) $r->is_locked === 1 && empty($r->ceklis_filled_at)
                 && ((!empty($roles['is_teknisi']) && (int) $r->teknisi_id === (int) ($roles['uid'] ?? 0)) || !empty($roles['is_admin']))) {

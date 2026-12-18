@@ -132,6 +132,39 @@ class Jadwal_instalasi extends CI_Controller
         }
     }
 
+    /**
+     * Kirim notifikasi persetujuan Pak Rangga ke Grup Accounting ("Finance & Accounting PT. VYM") di Chat Office.
+     */
+    private function notifyAccountingGroupChat($message, $senderId = null)
+    {
+        try {
+            $this->Md_internal_chat->ensureTablesExist();
+            if (!$this->db->table_exists('internal_chat_rooms')) {
+                return;
+            }
+            $actorId = (int) ($senderId ?: sessPenggunaId());
+            if ($actorId <= 0) {
+                return;
+            }
+            $actorName = function_exists('sessNama') && sessNama() ? (string) sessNama() : ('User #' . $actorId);
+            $room = $this->db->select('id')
+                ->from('internal_chat_rooms')
+                ->group_start()
+                    ->where('ref_id', 'wa_finance_accounting')
+                    ->or_like('title', 'Finance & Accounting')
+                ->group_end()
+                ->limit(1)
+                ->get()
+                ->row();
+            if ($room && (int) $room->id > 0) {
+                $chatText = "[Persetujuan Tiket & Akomodasi Instalasi]\n" . $message . "\nBuka: https://office.visiyosindo.id/jadwal_instalasi";
+                $this->Md_internal_chat->sendMessage((int) $room->id, $actorId, $actorName, ['message' => $chatText], true);
+            }
+        } catch (\Throwable $e) {
+            log_message('error', '[JADWAL_INSTALASI ACC GROUP CHAT] ' . $e->getMessage());
+        }
+    }
+
     private function getRoleFlags()
     {
         $uid = (int) sessPenggunaId();
@@ -188,10 +221,11 @@ class Jadwal_instalasi extends CI_Controller
         $page_data['switch'] = 'helpdesk';
         $page_data['page_name'] = 'jadwal_instalasi/v_jadwal_instalasi';
         $page_data['page_title'] = 'Jadwal Instalasi Unit';
-        $page_data['page_desc'] = 'Penjadwalan Instalasi, Rekomendasi Teknisi, & Approval SOP Dinas / Hotel / Pesawat / Biaya';
+        $page_data['page_desc'] = 'Penjadwalan Instalasi Terintegrasi Ticketing, Rekomendasi Efisiensi, & Pemesanan Tiket/Hotel Tersistem';
         $page_data['roles'] = $roles;
         $page_data['teknisi_list'] = $roles['teknisi_list'];
         $page_data['pelanggan_list'] = $pelangganList;
+        $page_data['tiket_list'] = $this->Md_jadwal_instalasi->getActiveTikets(150);
         $page_data['form_customer_url'] = Md_jadwal_instalasi::FORM_CUSTOMER_URL;
         $page_data['min_date_h3'] = date('Y-m-d', strtotime('+3 days'));
         $page_data['approval_count'] = count($this->Md_jadwal_instalasi->getApprovalQueue($roles));
@@ -408,7 +442,26 @@ class Jadwal_instalasi extends CI_Controller
         }
 
         $hariDinas = Md_jadwal_instalasi::countHariDinas($tanggalMulai, $tanggalSelesai);
+        $idTiket = (int) $this->input->post('id_tiket') ?: null;
+        $kodeTiket = trim((string) $this->input->post('kode_tiket')) ?: null;
+
+        // Jika ditautkan ke Job Tiket yang sudah punya Surat Dinas terbit dari GA, sinkron otomatis agar tidak double
+        $tiketSuratDone = false;
+        $tiketSuratFile = null;
+        if ($idTiket && $this->db->table_exists('tiket')) {
+            $tRow = $this->db->select('kode_tiket, status_surat_dinas, file_surat_dinas')->get_where('tiket', ['id_tiket' => $idTiket])->row();
+            if ($tRow) {
+                if (!$kodeTiket) $kodeTiket = $tRow->kode_tiket;
+                if ((int) $tRow->status_surat_dinas === 2 || !empty($tRow->file_surat_dinas)) {
+                    $tiketSuratDone = true;
+                    $tiketSuratFile = $tRow->file_surat_dinas ?: null;
+                }
+            }
+        }
+
         $data = [
+            'id_tiket' => $idTiket,
+            'kode_tiket' => $kodeTiket,
             'jenis_po' => in_array($jenisPo, ['PO Mesin', 'PO Ukes & Upar', 'PO Kalibrasi'], true) ? $jenisPo : 'PO Mesin',
             'no_po' => trim((string) $this->input->post('no_po')) ?: null,
             'id_pelanggan' => (int) $this->input->post('id_pelanggan') ?: null,
@@ -430,11 +483,19 @@ class Jadwal_instalasi extends CI_Controller
             if ((int) $existing->is_locked === 0) {
                 $data['status'] = ($tanggalMulai && $teknisiId) ? 'rencana' : 'draft';
             }
+            if ($tiketSuratDone && $existing->surat_dinas_status === 'belum') {
+                $data['surat_dinas_status'] = 'selesai';
+                if ($tiketSuratFile) $data['surat_dinas_file'] = $tiketSuratFile;
+            }
             $this->Md_jadwal_instalasi->update($existing->id, $data);
             $savedId = $existing->id;
         } else {
             $data['kode_jadwal'] = $this->Md_jadwal_instalasi->generateKode();
             $data['status'] = ($tanggalMulai && $teknisiId) ? 'rencana' : 'draft';
+            if ($tiketSuratDone) {
+                $data['surat_dinas_status'] = 'selesai';
+                if ($tiketSuratFile) $data['surat_dinas_file'] = $tiketSuratFile;
+            }
             $data['created_by'] = $roles['uid'];
             $savedId = $this->Md_jadwal_instalasi->insert($data);
         }
@@ -551,7 +612,8 @@ class Jadwal_instalasi extends CI_Controller
     }
 
     /**
-     * Pengajuan terpadu sesuai SOP: Surat Dinas, Biaya Dinas (SOP LTA), Hotel, & Pesawat.
+     * Pengajuan Surat Dinas (GA) jika belum diterbitkan lewat modul Job Tiket.
+     * Lumpsum (uang makan/saku/pulsa) tidak diajukan di sini melainkan tetap di menu Pembiayaan Dinas (/surat).
      */
     public function ajukan_dinas($id)
     {
@@ -559,72 +621,27 @@ class Jadwal_instalasi extends CI_Controller
         $roles = $this->getRoleFlags();
         $row = $this->Md_jadwal_instalasi->getById($id);
         if (!$row || (int) $row->is_locked !== 1) {
-            return $this->jsonOut(['status' => false, 'message' => 'Pengajuan dinas, hotel, pesawat & biaya hanya tersedia setelah jadwal terkunci.'], 422);
+            return $this->jsonOut(['status' => false, 'message' => 'Pengajuan surat dinas hanya tersedia setelah jadwal terkunci.'], 422);
         }
 
         $hariDinas = max(1, (int) ($this->input->post('hari_dinas') ?: Md_jadwal_instalasi::countHariDinas($row->tanggal_mulai, $row->tanggal_selesai)));
-        $perluPesawat = (int) $this->input->post('perlu_pesawat') ? 1 : 0;
-        $perluHotel = (int) $this->input->post('perlu_hotel') ? 1 : 0;
-        $perluBagasi = (int) $this->input->post('perlu_bagasi') ? 1 : 0;
+        $catatan = trim((string) $this->input->post('catatan')) ?: null;
 
-        $calc = Md_jadwal_instalasi::calculateSopBiayaDinas([
+        $this->Md_jadwal_instalasi->update($id, [
             'hari_dinas' => $hariDinas,
-            'perlu_pesawat' => $perluPesawat,
-            'pesawat_nominal' => $this->input->post('pesawat_nominal'),
-            'perlu_hotel' => $perluHotel,
-            'hotel_malam' => $this->input->post('hotel_malam'),
-            'hotel_nominal' => $this->input->post('hotel_nominal'),
-            'perlu_bagasi' => $perluBagasi,
-            'biaya_darat' => $this->input->post('biaya_darat'),
-            'biaya_bagasi' => $this->input->post('biaya_bagasi'),
-            'biaya_uang_saku' => $this->input->post('biaya_uang_saku'),
-            'biaya_pulsa' => $this->input->post('biaya_pulsa'),
-            'biaya_transport_lokasi' => $this->input->post('biaya_transport_lokasi'),
-            'biaya_lain' => $this->input->post('biaya_lain'),
-        ]);
-
-        $update = [
             'surat_dinas_status' => 'diajukan',
             'surat_dinas_diajukan_by' => $roles['uid'],
             'surat_dinas_diajukan_at' => date('Y-m-d H:i:s'),
-            'surat_dinas_catatan_approval' => null,
-
-            'perlu_pesawat' => $perluPesawat,
-            'opsi_jadwal_pesawat' => $perluPesawat ? (trim((string) $this->input->post('opsi_jadwal_pesawat')) ?: null) : null,
-            'pesawat_nominal' => $calc['pesawat_nominal'],
-            'pesawat_lampiran' => $perluPesawat ? (trim((string) $this->input->post('pesawat_lampiran')) ?: null) : null,
-            'pesawat_status' => $perluPesawat ? 'diajukan' : 'tidak_perlu',
-
-            'perlu_hotel' => $perluHotel,
-            'hotel_nama' => $perluHotel ? (trim((string) $this->input->post('hotel_nama')) ?: null) : null,
-            'hotel_checkin' => $perluHotel ? (trim((string) $this->input->post('hotel_checkin')) ?: $row->tanggal_mulai) : null,
-            'hotel_checkout' => $perluHotel ? (trim((string) $this->input->post('hotel_checkout')) ?: $row->tanggal_selesai) : null,
-            'hotel_malam' => $calc['hotel_malam'],
-            'hotel_nominal' => $calc['hotel_nominal'],
-            'hotel_status' => $perluHotel ? 'diajukan' : 'tidak_perlu',
-
-            'hari_dinas' => $calc['hari_dinas'],
-            'biaya_darat' => $calc['biaya_darat'],
-            'biaya_bagasi' => $calc['biaya_bagasi'],
-            'biaya_uang_saku' => $calc['biaya_uang_saku'],
-            'biaya_pulsa' => $calc['biaya_pulsa'],
-            'biaya_transport_lokasi' => $calc['biaya_transport_lokasi'],
-            'biaya_lain' => $calc['biaya_lain'],
-            'estimasi_biaya' => $calc['total'],
-            'akomodasi_status' => 'menunggu',
-            'akomodasi_catatan' => trim((string) $this->input->post('akomodasi_catatan')) ?: $row->akomodasi_catatan,
+            'surat_dinas_catatan_approval' => $catatan,
             'updated_by' => $roles['uid'],
-        ];
+        ]);
 
-        $this->Md_jadwal_instalasi->update($id, $update);
+        $summary = $row->kode_jadwal . ($row->kode_tiket ? ' / ' . $row->kode_tiket : '') . ' (' . $row->nama_customer . ' - ' . ($row->kota ?: '-') . ', ' . $hariDinas . ' hari)';
+        $this->notifyRole('head_tech', 'Mohon Approval Pengajuan Surat Dinas ' . $summary, $roles['uid']);
+        $this->notifyRole('ga', 'Pengajuan Surat Dinas ' . $summary . ' (menunggu approval Head of Technician)', $roles['uid']);
+        $this->notifyChatOffice('Pengajuan Surat Dinas ' . $summary . ' diajukan ke Head of Technician & GA.', [$row->teknisi_id], $roles['uid']);
 
-        $summary = $row->kode_jadwal . ' (' . $row->nama_customer . ') - Total Est: Rp ' . number_format($calc['total'], 0, ',', '.');
-        $this->notifyRole('head_tech', 'Mohon Approval Pengajuan Dinas Instalasi ' . $summary, $roles['uid']);
-        $this->notifyRole('ga', 'Pengajuan Surat Dinas Instalasi ' . $summary . ($perluPesawat ? ' [+Pesawat]' : '') . ($perluHotel ? ' [+Hotel]' : ''), $roles['uid']);
-        $this->notifyRole('accounting', 'Pengajuan Biaya Dinas, Hotel & Pesawat ' . $summary . ' - Mohon verifikasi akomodasi', $roles['uid']);
-        $this->notifyChatOffice('Pengajuan Dinas & Biaya SOP ' . $summary . ($perluPesawat ? ' [+Pesawat]' : '') . ($perluHotel ? ' [+Hotel]' : '') . ' menunggu approval Atasan, GA & Accounting.', [$row->teknisi_id], $roles['uid']);
-
-        $this->jsonOut(['status' => true, 'message' => 'Pengajuan Dinas, Biaya Dinas, Hotel & Pesawat berhasil dikirim untuk approval sesuai SOP.']);
+        $this->jsonOut(['status' => true, 'message' => 'Pengajuan Surat Dinas berhasil dikirim ke Head of Technician & GA.']);
     }
 
     /**
@@ -701,10 +718,9 @@ class Jadwal_instalasi extends CI_Controller
         ]);
 
         if ($status === 'selesai') {
-            $gaMsg = 'Surat Dinas ' . $row->kode_jadwal . ' (' . $row->nama_customer . ') telah TERBIT (No: ' . ($nomor ?: '-') . ').';
+            $gaMsg = 'Surat Dinas ' . $row->kode_jadwal . ' (' . $row->nama_customer . ') telah TERBIT (No: ' . ($nomor ?: '-') . '). PIC kini dapat mengajukan permintaan opsi tiket & hotel ke Bu Mulya (Accounting).';
             if ($row->teknisi_id) {
                 $this->notifyUser($row->teknisi_id, $gaMsg, $roles['uid']);
-                $this->sendPreDepartureTaskNotif($row, $roles['uid']);
             }
             if ($row->created_by) {
                 $this->notifyUser($row->created_by, $gaMsg, $roles['uid']);
@@ -716,75 +732,190 @@ class Jadwal_instalasi extends CI_Controller
     }
 
     /**
-     * Verifikasi Akomodasi (Hotel & Pesawat) & Rincian Biaya oleh Staff Accounting -> diteruskan ke Head of Accounting.
+     * LANGKAH 1 (PIC -> Bu Mulya): PIC meminta opsi tiket transportasi (Pesawat/Travel/Bus) &/atau Hotel ke Accounting.
      */
-    public function verify_akomodasi($id)
+    public function minta_opsi_akomodasi($id)
+    {
+        grantAccessFor('all');
+        $roles = $this->getRoleFlags();
+        $row = $this->Md_jadwal_instalasi->getById($id);
+        if (!$row || (int) $row->is_locked !== 1) {
+            return $this->jsonOut(['status' => false, 'message' => 'Permintaan tiket & hotel hanya dapat diajukan setelah jadwal terkunci.'], 422);
+        }
+
+        $moda = trim((string) $this->input->post('moda_transport')) ?: 'Pesawat';
+        $perluPesawat = (int) $this->input->post('perlu_pesawat') ? 1 : 0;
+        $perluHotel = (int) $this->input->post('perlu_hotel') ? 1 : 0;
+        $catatan = trim((string) $this->input->post('pic_request_catatan')) ?: null;
+
+        if (!$perluPesawat && !$perluHotel && $moda === 'Tidak Perlu') {
+            return $this->jsonOut(['status' => false, 'message' => 'Pilih minimal satu kebutuhan transportasi (Pesawat/Travel/Bus) atau Hotel.'], 422);
+        }
+
+        $hotelMalam = $perluHotel ? max(1, (int) ($this->input->post('hotel_malam') ?: max((int) ($row->hari_dinas ?: 1) - 1, 1))) : 0;
+        $this->Md_jadwal_instalasi->update($id, [
+            'moda_transport' => $moda,
+            'perlu_pesawat' => $perluPesawat,
+            'pesawat_status' => $perluPesawat ? 'diajukan' : 'tidak_perlu',
+            'perlu_hotel' => $perluHotel,
+            'hotel_checkin' => $perluHotel ? (trim((string) $this->input->post('hotel_checkin')) ?: $row->tanggal_mulai) : null,
+            'hotel_checkout' => $perluHotel ? (trim((string) $this->input->post('hotel_checkout')) ?: $row->tanggal_selesai) : null,
+            'hotel_malam' => $hotelMalam,
+            'hotel_status' => $perluHotel ? 'diajukan' : 'tidak_perlu',
+            'pic_request_catatan' => $catatan,
+            'pic_request_by' => $roles['uid'],
+            'pic_request_at' => date('Y-m-d H:i:s'),
+            'akomodasi_stage' => 'minta_opsi',
+            'akomodasi_status' => 'menunggu',
+            'updated_by' => $roles['uid'],
+        ]);
+
+        $kebutuhan = trim(($perluPesawat ? $moda : '') . ($perluPesawat && $perluHotel ? ' + ' : '') . ($perluHotel ? 'Hotel (' . $hotelMalam . ' mlm)' : '')) ?: $moda;
+        $tgl = $row->tanggal_mulai ? date('d/m/Y', strtotime($row->tanggal_mulai)) : '-';
+        $msg = 'Permintaan Opsi Tiket/Hotel ' . $row->kode_jadwal . ' (' . $row->nama_customer . ' - ' . ($row->kota ?: '-') . ', tgl ' . $tgl . ', Teknisi: ' . ($row->teknisi_nama ?: '-') . '). Kebutuhan: ' . $kebutuhan . ($catatan ? ' | Catatan PIC: ' . $catatan : '') . '. Mohon Bu Mulya / Accounting carikan opsi jadwal & lampirkan link GDrive screenshot.';
+        $this->notifyRole('accounting', $msg, $roles['uid']);
+        $this->notifyChatOffice($msg, [$row->teknisi_id], $roles['uid']);
+
+        $this->jsonOut(['status' => true, 'message' => 'Permintaan opsi tiket & hotel berhasil dikirim ke Bu Mulya / Staff Accounting.']);
+    }
+
+    /**
+     * LANGKAH 2 (Bu Mulya -> PIC): Bu Mulya menginput daftar opsi jadwal tiket/hotel + Link GDrive screenshot (Traveloka/Tiket.com/Trip).
+     */
+    public function input_opsi_accounting($id)
     {
         grantAccessFor('all');
         $roles = $this->getRoleFlags();
         if (!$roles['is_accounting']) {
-            return $this->jsonOut(['status' => false, 'message' => 'Hanya Staff Accounting yang dapat memverifikasi akomodasi & pembiayaan.'], 403);
+            return $this->jsonOut(['status' => false, 'message' => 'Hanya Staff Accounting (Bu Mulya) yang dapat menginput opsi jadwal tiket/hotel.'], 403);
         }
         $row = $this->Md_jadwal_instalasi->getById($id);
         if (!$row) {
             return $this->jsonOut(['status' => false, 'message' => 'Data tidak ditemukan'], 404);
         }
 
-        $calc = Md_jadwal_instalasi::calculateSopBiayaDinas([
-            'hari_dinas' => $row->hari_dinas ?: 1,
-            'perlu_pesawat' => $row->perlu_pesawat,
-            'pesawat_nominal' => $this->input->post('pesawat_nominal') !== null ? $this->input->post('pesawat_nominal') : $row->pesawat_nominal,
-            'perlu_hotel' => $row->perlu_hotel,
-            'hotel_malam' => $row->hotel_malam,
-            'hotel_nominal' => $this->input->post('hotel_nominal') !== null ? $this->input->post('hotel_nominal') : $row->hotel_nominal,
-            'biaya_darat' => $this->input->post('biaya_darat') !== null ? $this->input->post('biaya_darat') : $row->biaya_darat,
-            'biaya_bagasi' => $row->biaya_bagasi,
-            'biaya_uang_saku' => $row->biaya_uang_saku,
-            'biaya_pulsa' => $row->biaya_pulsa,
-            'biaya_transport_lokasi' => $row->biaya_transport_lokasi,
-            'biaya_lain' => $this->input->post('biaya_lain') !== null ? $this->input->post('biaya_lain') : $row->biaya_lain,
-        ]);
-
-        $pesawatKode = trim((string) $this->input->post('pesawat_kode_booking')) ?: $row->pesawat_kode_booking;
-        $hotelKode = trim((string) $this->input->post('hotel_kode_booking')) ?: $row->hotel_kode_booking;
-        $nextAccStatus = ($row->akomodasi_status === 'disetujui') ? 'disetujui' : 'verifikasi_acc';
-
-        $update = [
-            'pesawat_nominal' => $calc['pesawat_nominal'],
-            'pesawat_kode_booking' => $pesawatKode,
-            'pesawat_status' => $row->perlu_pesawat ? ($pesawatKode ? 'booked' : $row->pesawat_status) : 'tidak_perlu',
-            'hotel_nominal' => $calc['hotel_nominal'],
-            'hotel_kode_booking' => $hotelKode,
-            'hotel_status' => $row->perlu_hotel ? ($hotelKode ? 'booked' : $row->hotel_status) : 'tidak_perlu',
-            'biaya_darat' => $calc['biaya_darat'],
-            'biaya_lain' => $calc['biaya_lain'],
-            'estimasi_biaya' => $calc['total'],
-            'akomodasi_status' => $nextAccStatus,
-            'akomodasi_catatan' => trim((string) $this->input->post('akomodasi_catatan')) ?: $row->akomodasi_catatan,
-            'akomodasi_verified_by' => $roles['uid'],
-            'akomodasi_verified_at' => date('Y-m-d H:i:s'),
-            'updated_by' => $roles['uid'],
-        ];
-        $this->Md_jadwal_instalasi->update($id, $update);
-
-        if ($nextAccStatus === 'verifikasi_acc') {
-            $accMsg = 'Accounting telah memverifikasi akomodasi & biaya ' . $row->kode_jadwal . ' (' . $row->nama_customer . ') sebesar Rp ' . number_format($calc['total'], 0, ',', '.') . '. Mohon Approval Final Head of Accounting.';
-            $this->notifyRole('head_accounting', $accMsg, $roles['uid']);
-            $this->notifyChatOffice($accMsg, [$row->teknisi_id], $roles['uid']);
+        $opsiText = trim((string) $this->input->post('opsi_acc_text'));
+        $opsiGdrive = trim((string) $this->input->post('opsi_acc_gdrive')) ?: null;
+        if ($opsiText === '' && !$opsiGdrive) {
+            return $this->jsonOut(['status' => false, 'message' => 'Isi daftar opsi jadwal atau tempel Link GDrive screenshot opsi terlebih dahulu.'], 422);
         }
 
-        $this->jsonOut(['status' => true, 'message' => 'Verifikasi akomodasi & pembiayaan berhasil disimpan. Diteruskan ke Head of Accounting untuk approval final.']);
+        $this->Md_jadwal_instalasi->update($id, [
+            'opsi_acc_text' => $opsiText ?: null,
+            'opsi_acc_gdrive' => $opsiGdrive,
+            'opsi_acc_by' => $roles['uid'],
+            'opsi_acc_at' => date('Y-m-d H:i:s'),
+            'akomodasi_stage' => 'opsi_tersedia',
+            'updated_by' => $roles['uid'],
+        ]);
+
+        $msg = 'Opsi Tiket & Hotel Tersedia untuk ' . $row->kode_jadwal . ' (' . $row->nama_customer . '). ' . ($opsiGdrive ? 'Link GDrive Opsi: ' . $opsiGdrive . ' | ' : '') . 'Mohon PIC memilih jadwal/jam yang diinginkan di sistem Office.';
+        $picId = $row->pic_request_by ?: $row->created_by;
+        if ($picId) {
+            $this->notifyUser($picId, $msg, $roles['uid']);
+        }
+        $this->notifyRole('visilab', $msg, $roles['uid']);
+        $this->notifyChatOffice($msg, [$picId, $row->teknisi_id], $roles['uid']);
+
+        $this->jsonOut(['status' => true, 'message' => 'Opsi jadwal & link GDrive berhasil dikirim ke PIC untuk dipilih.']);
     }
 
     /**
-     * Approval Final Biaya Dinas, Hotel & Pesawat oleh Head of Accounting & Tax / Eksekutif.
+     * LANGKAH 3 (PIC -> Bu Mulya): PIC menentukan jadwal/jam tiket & hotel yang dipilih.
+     */
+    public function pilih_opsi_pic($id)
+    {
+        grantAccessFor('all');
+        $roles = $this->getRoleFlags();
+        $row = $this->Md_jadwal_instalasi->getById($id);
+        if (!$row) {
+            return $this->jsonOut(['status' => false, 'message' => 'Data tidak ditemukan'], 404);
+        }
+        $isPic = $roles['is_admin'] || $roles['is_visilab_cro'] || ((int) $row->created_by === $roles['uid']) || ((int) $row->pic_request_by === $roles['uid']);
+        if (!$isPic) {
+            return $this->jsonOut(['status' => false, 'message' => 'Hanya PIC / Admin Visilab yang dapat memilih opsi jadwal.'], 403);
+        }
+
+        $pilihan = trim((string) $this->input->post('pilihan_pic_text'));
+        if ($pilihan === '') {
+            return $this->jsonOut(['status' => false, 'message' => 'Tuliskan pilihan jadwal/jam tiket & hotel yang dipilih.'], 422);
+        }
+
+        $this->Md_jadwal_instalasi->update($id, [
+            'pilihan_pic_text' => $pilihan,
+            'opsi_jadwal_pesawat' => $pilihan,
+            'pilihan_pic_by' => $roles['uid'],
+            'pilihan_pic_at' => date('Y-m-d H:i:s'),
+            'akomodasi_stage' => 'dipilih_pic',
+            'updated_by' => $roles['uid'],
+        ]);
+
+        $msg = 'PIC telah memilih jadwal tiket/hotel untuk ' . $row->kode_jadwal . ' (' . $row->nama_customer . '): "' . $pilihan . '". Mohon Bu Mulya / Accounting lanjut ajukan persetujuan pemesanan ke Pak Rangga.';
+        $this->notifyRole('accounting', $msg, $roles['uid']);
+        $this->notifyChatOffice($msg, [$row->teknisi_id], $roles['uid']);
+
+        $this->jsonOut(['status' => true, 'message' => 'Pilihan jadwal PIC tersimpan dan diteruskan ke Bu Mulya / Accounting.']);
+    }
+
+    /**
+     * LANGKAH 4 (Bu Mulya -> Pak Rangga): Bu Mulya input nominal final transportasi & hotel, lalu ajukan persetujuan ke Pak Rangga.
+     */
+    public function ajukan_ke_rangga($id)
+    {
+        grantAccessFor('all');
+        $roles = $this->getRoleFlags();
+        if (!$roles['is_accounting']) {
+            return $this->jsonOut(['status' => false, 'message' => 'Hanya Staff Accounting (Bu Mulya) yang dapat mengajukan persetujuan pemesanan ke Pak Rangga.'], 403);
+        }
+        $row = $this->Md_jadwal_instalasi->getById($id);
+        if (!$row) {
+            return $this->jsonOut(['status' => false, 'message' => 'Data tidak ditemukan'], 404);
+        }
+
+        $pesawatNom = max(0, (float) $this->input->post('pesawat_nominal'));
+        $daratNom = max(0, (float) $this->input->post('biaya_darat'));
+        $hotelNom = max(0, (float) $this->input->post('hotel_nominal'));
+        $hotelNama = trim((string) $this->input->post('hotel_nama')) ?: $row->hotel_nama;
+        $total = $pesawatNom + $daratNom + $hotelNom;
+        if ($total <= 0) {
+            return $this->jsonOut(['status' => false, 'message' => 'Masukkan nominal tiket transportasi atau hotel terlebih dahulu (lebih dari Rp 0).'], 422);
+        }
+
+        $gdrive = trim((string) $this->input->post('pengajuan_acc_gdrive')) ?: $row->opsi_acc_gdrive;
+        $catatan = trim((string) $this->input->post('akomodasi_catatan')) ?: null;
+
+        $this->Md_jadwal_instalasi->update($id, [
+            'pesawat_nominal' => $pesawatNom,
+            'biaya_darat' => $daratNom,
+            'hotel_nama' => $hotelNama,
+            'hotel_nominal' => $hotelNom,
+            'pengajuan_acc_nominal' => $total,
+            'estimasi_biaya' => $total,
+            'pengajuan_acc_gdrive' => $gdrive,
+            'akomodasi_catatan' => $catatan,
+            'akomodasi_verified_by' => $roles['uid'],
+            'akomodasi_verified_at' => date('Y-m-d H:i:s'),
+            'akomodasi_stage' => 'menunggu_rangga',
+            'akomodasi_status' => 'verifikasi_acc',
+            'updated_by' => $roles['uid'],
+        ]);
+
+        $msg = 'Mohon Persetujuan Pemesanan Tiket & Hotel ' . $row->kode_jadwal . ' (' . $row->nama_customer . ', Teknisi: ' . ($row->teknisi_nama ?: '-') . ') — Pilihan PIC: "' . ($row->pilihan_pic_text ?: '-') . '" | Total Akomodasi & Transport: Rp ' . number_format($total, 0, ',', '.') . ($gdrive ? ' | GDrive: ' . $gdrive : '');
+        $this->notifyRole('head_accounting', $msg, $roles['uid']);
+        $this->notifyChatOffice($msg, [$row->teknisi_id], $roles['uid']);
+
+        $this->jsonOut(['status' => true, 'message' => 'Pengajuan persetujuan pemesanan berhasil dikirim ke Pak Rangga (Head of Accounting).']);
+    }
+
+    /**
+     * LANGKAH 5 (Pak Rangga -> Grup Accounting & Bu Mulya): Review & Setujui/Tolak Pemesanan Tiket & Hotel.
      */
     public function approve_biaya($id)
     {
         grantAccessFor('all');
         $roles = $this->getRoleFlags();
         if (!$roles['is_head_accounting']) {
-            return $this->jsonOut(['status' => false, 'message' => 'Hanya Head of Accounting & Tax / Eksekutif yang berwenang menyetujui final biaya dinas.'], 403);
+            return $this->jsonOut(['status' => false, 'message' => 'Hanya Head of Accounting & Tax (Pak Rangga) / Eksekutif yang berwenang menyetujui pemesanan tiket & hotel.'], 403);
         }
         $row = $this->Md_jadwal_instalasi->getById($id);
         if (!$row) {
@@ -802,6 +933,7 @@ class Jadwal_instalasi extends CI_Controller
 
         $now = date('Y-m-d H:i:s');
         $update = [
+            'akomodasi_stage' => $decision === 'approve' ? 'disetujui_rangga' : 'ditolak',
             'akomodasi_status' => $decision === 'approve' ? 'disetujui' : 'ditolak',
             'biaya_approved_by' => $roles['uid'],
             'biaya_approved_at' => $now,
@@ -809,37 +941,94 @@ class Jadwal_instalasi extends CI_Controller
             'updated_by' => $roles['uid'],
         ];
         if ($row->perlu_pesawat) {
-            $update['pesawat_status'] = $decision === 'approve'
-                ? ($row->pesawat_kode_booking ? 'booked' : 'disetujui')
-                : 'ditolak';
+            $update['pesawat_status'] = $decision === 'approve' ? 'disetujui' : 'ditolak';
             $update['pesawat_approved_by'] = $roles['uid'];
             $update['pesawat_approved_at'] = $now;
         }
         if ($row->perlu_hotel) {
-            $update['hotel_status'] = $decision === 'approve'
-                ? ($row->hotel_kode_booking ? 'booked' : 'disetujui')
-                : 'ditolak';
+            $update['hotel_status'] = $decision === 'approve' ? 'disetujui' : 'ditolak';
             $update['hotel_approved_by'] = $roles['uid'];
             $update['hotel_approved_at'] = $now;
         }
 
         $this->Md_jadwal_instalasi->update($id, $update);
 
-        $statusTxt = $decision === 'approve' ? 'DISETUJUI' : 'DITOLAK/REVISI';
-        $msg = 'Biaya Dinas, Hotel & Pesawat ' . $row->kode_jadwal . ' (' . $row->nama_customer . ') ' . $statusTxt . ($catatan ? ': ' . $catatan : '');
+        $nominal = (float) ($row->pengajuan_acc_nominal ?: $row->estimasi_biaya ?: 0);
+        $tgl = $row->tanggal_mulai ? date('d/m/Y', strtotime($row->tanggal_mulai)) : '-';
+        if ($decision === 'approve') {
+            $msg = 'Saya menyetujui pemesanan tiket & akomodasi ' . $row->kode_jadwal . ' (' . $row->nama_customer . ' - ' . ($row->kota ?: '-') . ', tgl ' . $tgl . ', Teknisi: ' . ($row->teknisi_nama ?: '-') . ') — Jadwal terpilih: "' . ($row->pilihan_pic_text ?: '-') . '" | Total: Rp ' . number_format($nominal, 0, ',', '.') . ($catatan ? ' | Catatan: ' . $catatan : '') . '. Silakan Bu Mulya lanjutkan pemesanannya.';
+            $this->notifyAccountingGroupChat($msg, $roles['uid']);
+        } else {
+            $msg = 'Pemesanan Tiket & Hotel ' . $row->kode_jadwal . ' (' . $row->nama_customer . ') DITOLAK/REVISI oleh Head of Accounting: ' . $catatan;
+        }
+
         $this->notifyRole('accounting', $msg, $roles['uid']);
+        $picId = $row->pic_request_by ?: $row->created_by;
+        if ($picId) {
+            $this->notifyUser($picId, $msg, $roles['uid']);
+        }
+        $this->notifyChatOffice($msg, [$row->teknisi_id, $picId], $roles['uid']);
+
+        $this->jsonOut(['status' => true, 'message' => $decision === 'approve' ? 'Persetujuan pemesanan tersimpan & notifikasi dikirim ke Grup Accounting (Bu Mulya dapat langsung memesan tiket/hotel).' : 'Pengajuan dikembalikan untuk revisi.']);
+    }
+
+    /**
+     * LANGKAH 6 (Bu Mulya -> PIC & Teknisi): Setelah memesan tiket/hotel, Bu Mulya melampirkan Link GDrive E-Tiket & Voucher Hotel.
+     */
+    public function terbitkan_tiket_voucher($id)
+    {
+        grantAccessFor('all');
+        $roles = $this->getRoleFlags();
+        if (!$roles['is_accounting']) {
+            return $this->jsonOut(['status' => false, 'message' => 'Hanya Staff Accounting (Bu Mulya) yang dapat melampirkan E-Tiket & Voucher Hotel.'], 403);
+        }
+        $row = $this->Md_jadwal_instalasi->getById($id);
+        if (!$row) {
+            return $this->jsonOut(['status' => false, 'message' => 'Data tidak ditemukan'], 404);
+        }
+
+        $tiketGdrive = trim((string) $this->input->post('pesawat_tiket_gdrive')) ?: null;
+        $tiketKode = trim((string) $this->input->post('pesawat_kode_booking')) ?: null;
+        $hotelGdrive = trim((string) $this->input->post('hotel_voucher_gdrive')) ?: null;
+        $hotelKode = trim((string) $this->input->post('hotel_kode_booking')) ?: null;
+
+        if (!$tiketGdrive && !$hotelGdrive && !$tiketKode && !$hotelKode) {
+            return $this->jsonOut(['status' => false, 'message' => 'Masukkan minimal satu Link GDrive E-Tiket / Voucher Hotel atau Kode Booking.'], 422);
+        }
+
+        $update = [
+            'pesawat_tiket_gdrive' => $tiketGdrive,
+            'pesawat_kode_booking' => $tiketKode,
+            'pesawat_status' => $row->perlu_pesawat ? 'booked' : $row->pesawat_status,
+            'hotel_voucher_gdrive' => $hotelGdrive,
+            'hotel_kode_booking' => $hotelKode,
+            'hotel_status' => $row->perlu_hotel ? 'booked' : $row->hotel_status,
+            'akomodasi_stage' => 'tiket_terbit',
+            'akomodasi_status' => 'disetujui',
+            'tiket_terbit_by' => $roles['uid'],
+            'tiket_terbit_at' => date('Y-m-d H:i:s'),
+            'updated_by' => $roles['uid'],
+        ];
+        $this->Md_jadwal_instalasi->update($id, $update);
+
+        $links = [];
+        if ($tiketGdrive) $links[] = 'E-Tiket: ' . $tiketGdrive . ($tiketKode ? ' (Booking: ' . $tiketKode . ')' : '');
+        if ($hotelGdrive) $links[] = 'Voucher Hotel: ' . $hotelGdrive . ($hotelKode ? ' (Booking: ' . $hotelKode . ')' : '');
+        $msg = 'E-Tiket & Voucher Hotel TERBIT untuk ' . $row->kode_jadwal . ' (' . $row->nama_customer . ' - ' . ($row->kota ?: '-') . '). ' . implode(' | ', $links) . '. Silakan PIC teruskan ke Teknisi.';
+
+        $picId = $row->pic_request_by ?: $row->created_by;
+        if ($picId) {
+            $this->notifyUser($picId, $msg, $roles['uid']);
+        }
         if ($row->teknisi_id) {
             $this->notifyUser($row->teknisi_id, $msg, $roles['uid']);
-            if ($decision === 'approve' && empty($row->ceklis_filled_at)) {
+            if (empty($row->ceklis_filled_at)) {
                 $this->sendPreDepartureTaskNotif($row, $roles['uid']);
             }
         }
-        if ($row->created_by) {
-            $this->notifyUser($row->created_by, $msg, $roles['uid']);
-        }
-        $this->notifyChatOffice($msg, [$row->teknisi_id, $row->created_by], $roles['uid']);
+        $this->notifyChatOffice($msg, [$picId, $row->teknisi_id], $roles['uid']);
 
-        $this->jsonOut(['status' => true, 'message' => 'Approval final biaya dinas (' . $statusTxt . ') berhasil disimpan.']);
+        $this->jsonOut(['status' => true, 'message' => 'Link GDrive E-Tiket & Voucher Hotel berhasil dikirim ke PIC & Teknisi.']);
     }
 
     private function sendPreDepartureTaskNotif($row, $senderId)

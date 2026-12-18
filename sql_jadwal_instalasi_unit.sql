@@ -4,6 +4,8 @@
 CREATE TABLE IF NOT EXISTS `jadwal_instalasi_unit` (
   `id` INT(11) NOT NULL AUTO_INCREMENT,
   `kode_jadwal` VARCHAR(32) NOT NULL,
+  `id_tiket` INT(11) DEFAULT NULL,
+  `kode_tiket` VARCHAR(64) DEFAULT NULL,
   `jenis_po` ENUM('PO Mesin', 'PO Ukes & Upar', 'PO Kalibrasi') NOT NULL DEFAULT 'PO Mesin',
   `no_po` VARCHAR(100) DEFAULT NULL,
   `id_pelanggan` INT(11) DEFAULT NULL,
@@ -79,6 +81,26 @@ CREATE TABLE IF NOT EXISTS `jadwal_instalasi_unit` (
   `biaya_approved_by` INT(11) DEFAULT NULL,
   `biaya_approved_at` DATETIME DEFAULT NULL,
   `biaya_approval_catatan` TEXT DEFAULT NULL,
+
+  -- Alur Pemesanan Akomodasi & Transportasi (Non-Lumpsum: PIC <-> Bu Mulya <-> Pak Rangga)
+  `moda_transport` VARCHAR(64) DEFAULT NULL,
+  `akomodasi_stage` VARCHAR(32) NOT NULL DEFAULT 'belum',
+  `pic_request_catatan` TEXT DEFAULT NULL,
+  `pic_request_by` INT(11) DEFAULT NULL,
+  `pic_request_at` DATETIME DEFAULT NULL,
+  `opsi_acc_text` TEXT DEFAULT NULL,
+  `opsi_acc_gdrive` VARCHAR(500) DEFAULT NULL,
+  `opsi_acc_by` INT(11) DEFAULT NULL,
+  `opsi_acc_at` DATETIME DEFAULT NULL,
+  `pilihan_pic_text` TEXT DEFAULT NULL,
+  `pilihan_pic_by` INT(11) DEFAULT NULL,
+  `pilihan_pic_at` DATETIME DEFAULT NULL,
+  `pengajuan_acc_nominal` DECIMAL(14,2) NOT NULL DEFAULT 0,
+  `pengajuan_acc_gdrive` VARCHAR(500) DEFAULT NULL,
+  `pesawat_tiket_gdrive` VARCHAR(500) DEFAULT NULL,
+  `hotel_voucher_gdrive` VARCHAR(500) DEFAULT NULL,
+  `tiket_terbit_by` INT(11) DEFAULT NULL,
+  `tiket_terbit_at` DATETIME DEFAULT NULL,
 
   -- Pra-Keberangkatan Teknisi (Notifikasi Tugas & Form Ceklis Kesiapan)
   `notif_berangkat_sent_at` DATETIME DEFAULT NULL,

@@ -236,6 +236,28 @@
             </div>
             <div class="modal-body">
                 <input type="hidden" name="id" id="f_id">
+                <input type="hidden" name="kode_tiket" id="f_kode_tiket">
+                <div class="form-row">
+                    <div class="form-group col-md-12">
+                        <label><i class="fas fa-ticket-alt text-primary mr-1"></i>Tautkan Job Tiket <small class="text-muted">(Opsional — menarik otomatis customer, teknisi &amp; status Surat Dinas GA agar tidak double)</small></label>
+                        <select name="id_tiket" id="f_id_tiket" class="form-control form-control-sm">
+                            <option value="">-- Tidak ditautkan / pilih Job Tiket aktif --</option>
+                            <?php foreach (($tiket_list ?? []) as $tk): ?>
+                                <option value="<?= (int) $tk->id_tiket ?>"
+                                    data-kode="<?= htmlspecialchars((string) $tk->kode_tiket) ?>"
+                                    data-pelanggan-id="<?= (int) ($tk->id_pelanggan ?? 0) ?>"
+                                    data-nama="<?= htmlspecialchars((string) ($tk->nama_pelanggan ?? '')) ?>"
+                                    data-alamat="<?= htmlspecialchars((string) ($tk->pelanggan_alamat ?? '')) ?>"
+                                    data-kota="<?= htmlspecialchars((string) ($tk->pelanggan_kota ?? '')) ?>"
+                                    data-provinsi="<?= htmlspecialchars((string) ($tk->pelanggan_provinsi ?? '')) ?>"
+                                    data-teknisi="<?= (int) ($tk->id_penerima ?? 0) ?>"
+                                    data-unit="<?= htmlspecialchars((string) ($tk->subject ?? '')) ?>">
+                                    <?= htmlspecialchars($tk->kode_tiket . ' — ' . ($tk->nama_pelanggan ?: '-') . ' (' . substr((string) $tk->subject, 0, 45) . ')') ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                </div>
                 <div class="form-row">
                     <div class="form-group col-md-4">
                         <label>Jenis PO *</label>
@@ -331,7 +353,7 @@
                                     <th>Teknisi</th>
                                     <th>Posisi Terakhir</th>
                                     <th>Jarak &amp; Moda</th>
-                                    <th>Est. Total SOP</th>
+                                    <th>Est. Budget Awal</th>
                                     <th>Status</th>
                                     <th></th>
                                 </tr>
@@ -454,7 +476,13 @@ document.addEventListener('DOMContentLoaded', function() {
             belum:['BELUM','secondary'], diajukan:['DIAJUKAN','warning'], disetujui_atasan:['DISETUJUI ATASAN','info'],
             diproses:['DIPROSES GA','info'], menunggu:['MENUNGGU ACC','warning'], verifikasi_acc:['MENUNGGU HEAD ACC','info'],
             disetujui:['DISETUJUI','success'], booked:['BOOKED','success'], ditolak:['DITOLAK / REVISI','danger'],
-            tidak_perlu:['TIDAK PERLU','light']
+            tidak_perlu:['TIDAK PERLU','light'],
+            minta_opsi:['MINTA OPSI (BU MULYA)','warning'],
+            opsi_tersedia:['PILIH JADWAL (PIC)','info'],
+            dipilih_pic:['SIAP AJUKAN KE PAK RANGGA','primary'],
+            menunggu_rangga:['MENUNGGU PAK RANGGA','warning'],
+            disetujui_rangga:['DISETUJUI PAK RANGGA','success'],
+            tiket_terbit:['E-TIKET & VOUCHER TERBIT','success']
         };
         var item = map[st] || [String(st || '-').toUpperCase(), 'secondary'];
         return badge(item[0], item[1]);
@@ -465,6 +493,14 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#f_id_pelanggan').select2({
                 dropdownParent: $('#modalFormJadwal'),
                 placeholder: '-- Cari customer atau ketik manual --',
+                allowClear: true,
+                width: '100%'
+            });
+        }
+        if ($.fn.select2 && !$('#f_id_tiket').data('select2')) {
+            $('#f_id_tiket').select2({
+                dropdownParent: $('#modalFormJadwal'),
+                placeholder: '-- Pilih Job Tiket aktif (opsional) --',
                 allowClear: true,
                 width: '100%'
             });
@@ -511,6 +547,8 @@ document.addEventListener('DOMContentLoaded', function() {
         prefill = prefill || {};
         $('#formJadwal')[0].reset();
         $('#f_id').val(prefill.id || '');
+        $('#f_kode_tiket').val(prefill.kode_tiket || '');
+        $('#f_id_tiket').val(prefill.id_tiket || '').trigger('change.select2');
         $('#modalFormTitle').text(prefill.id ? 'Ubah Jadwal Instalasi (' + (prefill.kode_jadwal || '') + ')' : 'Input Jadwal Instalasi Unit');
         if (prefill.jenis_po) $('#f_jenis_po').val(prefill.jenis_po);
         if (prefill.no_po) $('#f_no_po').val(prefill.no_po);
@@ -649,24 +687,28 @@ document.addEventListener('DOMContentLoaded', function() {
             // Stepper status visual
             var s1 = d.tanggal_mulai && d.teknisi_id ? 'done' : 'active';
             var s2 = d.is_locked == 1 ? 'done' : (s1 === 'done' ? 'active' : '');
-            var s3 = d.surat_dinas_status === 'selesai' ? 'done' : (d.surat_dinas_status === 'ditolak' ? 'rejected' : (d.is_locked == 1 ? 'active' : ''));
-            var s4 = d.akomodasi_status === 'disetujui' ? 'done' : (d.akomodasi_status === 'ditolak' ? 'rejected' : (d.is_locked == 1 ? 'active' : ''));
+            var tiketSdDone = (Number(d.tiket_status_surat_dinas) === 2 || Boolean(d.tiket_file_surat_dinas));
+            var sdDone = (d.surat_dinas_status === 'selesai' || tiketSdDone);
+            var s3 = sdDone ? 'done' : (d.surat_dinas_status === 'ditolak' ? 'rejected' : (d.is_locked == 1 ? 'active' : ''));
+            var stage = d.akomodasi_stage || 'belum';
+            var s4 = stage === 'tiket_terbit' ? 'done' : (stage === 'ditolak' ? 'rejected' : (d.is_locked == 1 ? 'active' : ''));
             var s5 = d.ceklis_filled_at ? 'done' : (d.is_locked == 1 ? 'active' : '');
             var s6 = d.status === 'selesai' ? 'done' : '';
 
             var canEdit = (d.status !== 'batal' && d.status !== 'selesai') && ((d.is_locked == 1) ? (ROLES.is_teknisi || ROLES.is_admin) : (ROLES.is_visilab_cro || ROLES.is_teknisi));
             var canCancel = (d.status !== 'batal' && d.status !== 'selesai') && (ROLES.is_admin || ROLES.is_teknisi || ROLES.is_head_tech || ROLES.is_head_accounting || (d.is_locked == 0 && ROLES.is_visilab_cro));
             var h = '<div class="ji-stepper">'
-                + '<div class="step-pill ' + s1 + '">1. Rencana Jadwal</div>'
+                + '<div class="step-pill ' + s1 + '">1. Rencana &amp; Tiket</div>'
                 + '<div class="step-pill ' + s2 + '">2. Verif &amp; Lock</div>'
-                + '<div class="step-pill ' + s3 + '">3. Surat Dinas</div>'
-                + '<div class="step-pill ' + s4 + '">4. Hotel &amp; Biaya</div>'
+                + '<div class="step-pill ' + s3 + '">3. Surat Dinas (GA)</div>'
+                + '<div class="step-pill ' + s4 + '">4. Tiket &amp; Hotel</div>'
                 + '<div class="step-pill ' + s5 + '">5. Ceklis Berangkat</div>'
                 + '<div class="step-pill ' + s6 + '">6. Dokumentasi</div>'
                 + '</div>';
 
             h += '<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap">'
                 + '<div>' + statusBadge(d.status)
+                + (d.kode_tiket ? ' <a href="' + BASE + 'tiket" target="_blank" class="badge badge-info"><i class="fas fa-ticket-alt mr-1"></i>' + esc(d.kode_tiket) + '</a>' : '')
                 + (d.is_locked == 1 ? ' <span class="badge badge-dark"><i class="fas fa-lock mr-1"></i>TERKUNCI (Hanya Teknisi dapat ubah)</span>' : '')
                 + '</div><div>'
                 + (canEdit ? '<button type="button" class="btn btn-xs btn-outline-primary mr-1" id="btnEditFromDetail"><i class="fas fa-edit mr-1"></i>Ubah Jadwal</button>' : '')
@@ -707,125 +749,185 @@ document.addEventListener('DOMContentLoaded', function() {
             if (d.is_locked == 1) {
                 var hariDef = parseInt(d.hari_dinas, 10) || 1;
                 var malamDef = parseInt(d.hotel_malam, 10) || Math.max(hariDef - 1, 1);
-                var canSubmitDinas = (d.surat_dinas_status === 'belum' || d.surat_dinas_status === 'ditolak' || d.akomodasi_status === 'ditolak');
+                // 3. SURAT DINAS (GA) — otomatis tarik dari Job Tiket jika sudah terbit agar tidak double
+                var sdFileUrl = d.surat_dinas_file || d.tiket_file_surat_dinas || '';
+                h += '<div class="ji-step-box ' + (sdDone ? 'border-success' : '') + '">'
+                    + '<h6><span>3. Surat Dinas (General Affair)</span>'
+                    + '<span>' + (tiketSdDone ? badge('TERBIT DARI JOB TIKET', 'success') : statusBadge(d.surat_dinas_status))
+                    + ' <a href="' + BASE + 'surat/show/list/sd" target="_blank" class="btn btn-xs btn-outline-secondary ml-1">Menu Surat Dinas</a></span></h6>';
 
-                h += '<div class="ji-step-box"><h6><span>3. Pengajuan Dinas, Hotel, Pesawat &amp; Rincian Biaya (SOP LTA)</span>' + statusBadge(d.surat_dinas_status) + '</h6>';
-                if (canSubmitDinas) {
-                    var defSaku = Number(d.biaya_uang_saku) > 0 ? Number(d.biaya_uang_saku) : (hariDef * 110000);
-                    var defPulsa = Number(d.biaya_pulsa) > 0 ? Number(d.biaya_pulsa) : 20000;
-                    var defTlok = Number(d.biaya_transport_lokasi) > 0 ? Number(d.biaya_transport_lokasi) : 100000;
-                    var defHotelNom = Number(d.hotel_nominal) > 0 ? Number(d.hotel_nominal) : (malamDef * 300000);
-                    var hasBagasi = Number(d.biaya_bagasi) > 0;
-                    var qKota = encodeURIComponent(d.kota || d.provinsi || 'Indonesia');
-                    var flightUrl = 'https://www.google.com/travel/flights?q=' + encodeURIComponent('Flights to ' + (d.kota || d.provinsi || '') + (d.tanggal_mulai ? ' on ' + d.tanggal_mulai : ''));
-                    var hotelUrl = 'https://www.google.com/travel/hotels/' + qKota + (d.tanggal_mulai ? '?q=hotel+' + qKota : '');
-
-                    h += '<form id="formAjukanDinas">'
-                        + '<div class="form-row">'
-                        + '<div class="form-group col-md-2"><label class="small">Hari Dinas</label><input type="number" min="1" name="hari_dinas" id="sd_hari" class="form-control form-control-sm sop-calc" value="' + hariDef + '"></div>'
-                        + '<div class="form-group col-md-3"><label class="small">Transport Darat (Rp)</label><input type="number" min="0" name="biaya_darat" id="sd_darat" class="form-control form-control-sm sop-calc" value="' + Number(d.biaya_darat || 0) + '"></div>'
-                        + '<div class="form-group col-md-3"><label class="small">Uang Saku &amp; Makan (110rb/hr)</label><input type="number" min="0" name="biaya_uang_saku" id="sd_saku" class="form-control form-control-sm sop-calc" value="' + defSaku + '"></div>'
-                        + '<div class="form-group col-md-2"><label class="small">Pulsa (20rb)</label><input type="number" min="0" name="biaya_pulsa" id="sd_pulsa" class="form-control form-control-sm sop-calc" value="' + defPulsa + '"></div>'
-                        + '<div class="form-group col-md-2"><label class="small">Transp. Lokal</label><input type="number" min="0" name="biaya_transport_lokasi" id="sd_tlok" class="form-control form-control-sm sop-calc" value="' + defTlok + '"></div>'
-                        + '</div>'
-                        + '<div class="form-row align-items-center mb-2">'
-                        + '<div class="col-md-3"><div class="form-check"><input type="checkbox" class="form-check-input sop-calc" id="sd_pesawat" name="perlu_pesawat" value="1"' + (d.perlu_pesawat == 1 ? ' checked' : '') + '><label class="form-check-label font-weight-bold small" for="sd_pesawat">Perlu Tiket Pesawat</label></div></div>'
-                        + '<div class="col-md-3"><div class="form-check"><input type="checkbox" class="form-check-input sop-calc" id="sd_hotel" name="perlu_hotel" value="1"' + (d.perlu_hotel == 1 ? ' checked' : '') + '><label class="form-check-label font-weight-bold small" for="sd_hotel">Perlu Hotel (300rb/mlm)</label></div></div>'
-                        + '<div class="col-md-3"><div class="input-group input-group-sm"><div class="input-group-prepend"><div class="input-group-text"><input type="checkbox" class="sop-calc mr-1" id="sd_perlu_bagasi" name="perlu_bagasi" value="1"' + (hasBagasi ? ' checked' : '') + '><label class="mb-0 small" for="sd_perlu_bagasi">Bagasi</label></div></div><input type="number" min="0" name="biaya_bagasi" id="sd_bagasi" class="form-control form-control-sm sop-calc" value="' + Number(d.biaya_bagasi || 0) + '" placeholder="Nominal Bagasi"' + (hasBagasi ? '' : ' disabled') + '></div></div>'
-                        + '<div class="col-md-3"><input type="number" min="0" name="biaya_lain" id="sd_lain" class="form-control form-control-sm sop-calc" value="' + Number(d.biaya_lain || 0) + '" placeholder="Biaya Lain-lain (Rp)"></div>'
-                        + '</div>'
-                        + '<div id="boxPesawat" class="border rounded p-2 mb-2 bg-white" style="' + (d.perlu_pesawat == 1 ? '' : 'display:none;') + '">'
-                        + '<div class="d-flex justify-content-between align-items-center mb-1 flex-wrap"><small class="font-weight-bold text-primary"><i class="fas fa-plane mr-1"></i>Detail Pengajuan Pesawat (Asal: ' + esc(d.teknisi_lokasi_asal || 'Jakarta') + ')</small>'
-                        + '<div><button type="button" class="btn btn-xs btn-primary mr-1" id="btnFetchFlights"><i class="fas fa-sync-alt mr-1"></i>Tarik Harga Live (SerpAPI)</button>'
-                        + '<a href="' + flightUrl + '" target="_blank" class="btn btn-xs btn-outline-info"><i class="fas fa-external-link-alt mr-1"></i>Google Flights</a></div></div>'
-                        + '<div class="form-row">'
-                        + '<div class="col-md-5"><input type="text" name="opsi_jadwal_pesawat" id="sd_opsi_pesawat" class="form-control form-control-sm" value="' + esc(d.opsi_jadwal_pesawat || '') + '" placeholder="Opsi jadwal pesawat (maskapai, rute, jam)"></div>'
-                        + '<div class="col-md-3"><input type="number" min="0" name="pesawat_nominal" id="sd_pesawat_nominal" class="form-control form-control-sm sop-calc" value="' + Number(d.pesawat_nominal || 0) + '" placeholder="Harga Tiket Real (Rp)"></div>'
-                        + '<div class="col-md-4"><input type="text" name="pesawat_lampiran" class="form-control form-control-sm" value="' + esc(d.pesawat_lampiran || '') + '" placeholder="Link screenshot harga tiket (opsional)"></div>'
-                        + '</div><div id="liveFlightsResult" class="mt-2"></div></div>'
-                        + '<div id="boxHotel" class="border rounded p-2 mb-2 bg-white" style="' + (d.perlu_hotel == 1 ? '' : 'display:none;') + '">'
-                        + '<div class="d-flex justify-content-between align-items-center mb-1 flex-wrap"><small class="font-weight-bold text-primary"><i class="fas fa-hotel mr-1"></i>Detail Pengajuan Hotel / Penginapan</small>'
-                        + '<div><button type="button" class="btn btn-xs btn-primary mr-1" id="btnFetchHotels"><i class="fas fa-sync-alt mr-1"></i>Tarik Harga Live (SerpAPI)</button>'
-                        + '<a href="' + hotelUrl + '" target="_blank" class="btn btn-xs btn-outline-info"><i class="fas fa-external-link-alt mr-1"></i>Google Hotels</a></div></div>'
-                        + '<div class="form-row">'
-                        + '<div class="col-md-4"><input type="text" name="hotel_nama" id="sd_hotel_nama" class="form-control form-control-sm" value="' + esc(d.hotel_nama || '') + '" placeholder="Rekomendasi nama hotel"></div>'
-                        + '<div class="col-md-2"><input type="date" name="hotel_checkin" id="sd_hotel_ci" class="form-control form-control-sm" value="' + esc(d.hotel_checkin || d.tanggal_mulai || '') + '"></div>'
-                        + '<div class="col-md-2"><input type="date" name="hotel_checkout" id="sd_hotel_co" class="form-control form-control-sm" value="' + esc(d.hotel_checkout || d.tanggal_selesai || '') + '"></div>'
-                        + '<div class="col-md-1"><input type="number" min="1" name="hotel_malam" id="sd_hotel_malam" class="form-control form-control-sm sop-calc" value="' + malamDef + '" title="Malam"></div>'
-                        + '<div class="col-md-3"><input type="number" min="0" name="hotel_nominal" id="sd_hotel_nominal" class="form-control form-control-sm sop-calc" value="' + defHotelNom + '" placeholder="Harga Hotel (Rp)"></div>'
-                        + '</div><div id="liveHotelsResult" class="mt-2"></div></div>'
-                        + '<div class="d-flex justify-content-between align-items-center mt-2">'
-                        + '<div class="ji-total-box">Total Estimasi Biaya Dinas: <span id="sd_total_preview">' + fmtRp(d.estimasi_biaya) + '</span></div>'
-                        + '<button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-paper-plane mr-1"></i> Ajukan Dinas &amp; Biaya sesuai SOP</button>'
-                        + '</div></form>';
+                if (sdDone) {
+                    h += '<p class="small mb-1 text-success"><strong><i class="fas fa-check-circle mr-1"></i>Surat Dinas telah terbit.</strong>'
+                        + (d.surat_dinas_nomor ? ' No: <strong>' + esc(d.surat_dinas_nomor) + '</strong>' : '')
+                        + (sdFileUrl ? ' · <a href="' + esc(sdFileUrl) + '" target="_blank" class="btn btn-xs btn-outline-success">Buka File Surat Dinas</a>' : '')
+                        + '</p>';
+                } else if (d.surat_dinas_status === 'belum' || d.surat_dinas_status === 'ditolak') {
+                    h += (d.surat_dinas_status === 'ditolak' && d.surat_dinas_catatan_approval ? '<div class="alert alert-danger py-1 px-2 small">Catatan Revisi Atasan: ' + esc(d.surat_dinas_catatan_approval) + '</div>' : '')
+                        + '<form id="formAjukanDinas" class="form-row align-items-end">'
+                        + '<div class="col-md-2"><label class="small">Hari Dinas</label><input type="number" min="1" name="hari_dinas" class="form-control form-control-sm" value="' + hariDef + '"></div>'
+                        + '<div class="col-md-7"><label class="small">Catatan Keperluan Surat Dinas</label><input type="text" name="catatan" class="form-control form-control-sm" placeholder="Opsional (atau tautkan Job Tiket jika sudah diajukan lewat Ticketing)"></div>'
+                        + '<div class="col-md-3"><button type="submit" class="btn btn-sm btn-primary btn-block"><i class="fas fa-file-signature mr-1"></i>Ajukan Surat Dinas</button></div>'
+                        + '</form>';
                 } else {
-                    h += '<div class="row small">'
-                        + '<div class="col-md-6"><strong>Rincian Biaya Dinas (' + hariDef + ' hari):</strong><ul class="mb-1 pl-3">'
-                        + '<li>Pesawat: ' + (d.perlu_pesawat == 1 ? fmtRp(d.pesawat_nominal) + ' ' + statusBadge(d.pesawat_status) + (d.opsi_jadwal_pesawat ? ' — ' + esc(d.opsi_jadwal_pesawat) : '') + (d.pesawat_kode_booking ? ' [Booking: <strong>' + esc(d.pesawat_kode_booking) + '</strong>]' : '') : 'Tidak perlu') + '</li>'
-                        + '<li>Hotel: ' + (d.perlu_hotel == 1 ? fmtRp(d.hotel_nominal) + ' (' + (d.hotel_malam || 1) + ' mlm, ' + esc(d.hotel_nama || '-') + ') ' + statusBadge(d.hotel_status) + (d.hotel_kode_booking ? ' [Booking: <strong>' + esc(d.hotel_kode_booking) + '</strong>]' : '') : 'Tidak perlu') + '</li>'
-                        + '<li>Darat: ' + fmtRp(d.biaya_darat) + ' | Bagasi: ' + fmtRp(d.biaya_bagasi) + ' | Saku &amp; Makan: ' + fmtRp(d.biaya_uang_saku) + '</li>'
-                        + '<li>Pulsa: ' + fmtRp(d.biaya_pulsa) + ' | Transp. Lokal: ' + fmtRp(d.biaya_transport_lokasi) + ' | Lain: ' + fmtRp(d.biaya_lain) + '</li>'
-                        + '</ul><div class="ji-total-box py-1 px-2 d-inline-block">Total Biaya Dinas: ' + fmtRp(d.estimasi_biaya) + '</div></div>'
-                        + '<div class="col-md-6"><strong>Status Approval Tersistem:</strong><ul class="mb-1 pl-3">'
-                        + '<li>Approval Dinas (Atasan/Head Tech): ' + (d.surat_dinas_approved_at ? esc(d.surat_dinas_approved_nama || '-') + ' (' + esc(d.surat_dinas_approved_at) + ')' : 'Menunggu') + (d.surat_dinas_catatan_approval ? '<br><em>Catatan: ' + esc(d.surat_dinas_catatan_approval) + '</em>' : '') + '</li>'
-                        + '<li>Surat Dinas (GA): ' + statusBadge(d.surat_dinas_status) + (d.surat_dinas_nomor ? ' No: <strong>' + esc(d.surat_dinas_nomor) + '</strong>' : '') + (d.surat_dinas_file ? ' <a href="' + esc(d.surat_dinas_file) + '" target="_blank">[File]</a>' : '') + '</li>'
-                        + '<li>Verifikasi Accounting: ' + (d.akomodasi_verified_at ? esc(d.akomodasi_verified_nama || '-') + ' (' + esc(d.akomodasi_verified_at) + ')' : 'Menunggu') + (d.akomodasi_catatan ? '<br><em>Catatan: ' + esc(d.akomodasi_catatan) + '</em>' : '') + '</li>'
-                        + '<li>Approval Final Biaya (Head of Accounting): ' + statusBadge(d.akomodasi_status) + (d.biaya_approved_at ? ' oleh ' + esc(d.biaya_approved_nama || '-') : '') + (d.biaya_approval_catatan ? '<br><em>Catatan: ' + esc(d.biaya_approval_catatan) + '</em>' : '') + '</li>'
-                        + '</ul></div></div>';
+                    h += '<p class="small mb-2">Status: ' + statusBadge(d.surat_dinas_status)
+                        + (d.surat_dinas_approved_at ? ' · Disetujui Atasan: ' + esc(d.surat_dinas_approved_nama || '-') : '') + '</p>';
                 }
-                h += '</div>';
 
-                // 4. Panel Aksi Approval Atasan & GA (Surat Dinas)
                 if (d.surat_dinas_status === 'diajukan' && ROLES.is_head_tech) {
-                    h += '<div class="ji-step-box border-primary"><h6><span>4A. Approval Pengajuan Dinas (Head of Technician / Atasan)</span>' + badge('BUTUH APPROVAL', 'warning') + '</h6>'
-                        + '<form id="formApproveDinas" class="form-row align-items-end">'
-                        + '<div class="col-md-7"><input type="text" name="catatan" class="form-control form-control-sm" placeholder="Catatan persetujuan / alasan revisi (wajib jika tolak)"></div>'
+                    h += '<form id="formApproveDinas" class="form-row align-items-end mt-2 pt-2 border-top">'
+                        + '<div class="col-md-7"><input type="text" name="catatan" class="form-control form-control-sm" placeholder="Catatan approval Head of Technician / alasan revisi"></div>'
                         + '<div class="col-md-5 text-right">'
-                        + '<button type="button" class="btn btn-sm btn-success mr-1 btnDecideDinas" data-decision="approve"><i class="fas fa-check mr-1"></i>Setujui Dinas</button>'
-                        + '<button type="button" class="btn btn-sm btn-danger btnDecideDinas" data-decision="reject"><i class="fas fa-times mr-1"></i>Tolak / Revisi</button>'
-                        + '</div></form></div>';
+                        + '<button type="button" class="btn btn-xs btn-success mr-1 btnDecideDinas" data-decision="approve"><i class="fas fa-check mr-1"></i>Setujui Dinas</button>'
+                        + '<button type="button" class="btn btn-xs btn-danger btnDecideDinas" data-decision="reject"><i class="fas fa-times mr-1"></i>Tolak</button>'
+                        + '</div></form>';
                 }
-
                 if (['disetujui_atasan', 'diproses', 'selesai'].indexOf(d.surat_dinas_status) >= 0 && ROLES.is_ga) {
-                    h += '<div class="ji-step-box"><h6><span>4B. Penerbitan Surat Dinas (General Affair)</span>' + statusBadge(d.surat_dinas_status) + '</h6>'
-                        + '<form id="formUpdateGA" class="form-row align-items-end">'
+                    h += '<form id="formUpdateGA" class="form-row align-items-end mt-2 pt-2 border-top">'
                         + '<div class="col-md-3"><label class="small">Status GA</label><select name="surat_dinas_status" class="form-control form-control-sm">'
                         + '<option value="diproses"' + (d.surat_dinas_status === 'diproses' ? ' selected' : '') + '>Diproses</option>'
                         + '<option value="selesai"' + (d.surat_dinas_status === 'selesai' ? ' selected' : '') + '>Selesai / Terbit</option></select></div>'
-                        + '<div class="col-md-3"><label class="small">No. Surat Dinas</label><input type="text" name="surat_dinas_nomor" class="form-control form-control-sm" value="' + esc(d.surat_dinas_nomor || '') + '" placeholder="Nomor surat"></div>'
-                        + '<div class="col-md-4"><label class="small">Link File Surat Dinas</label><input type="text" name="surat_dinas_file" class="form-control form-control-sm" value="' + esc(d.surat_dinas_file || '') + '" placeholder="Link Google Drive / PDF"></div>'
-                        + '<div class="col-md-2"><button type="submit" class="btn btn-sm btn-success btn-block">Simpan GA</button></div></form></div>';
+                        + '<div class="col-md-3"><label class="small">No. Surat Dinas</label><input type="text" name="surat_dinas_nomor" class="form-control form-control-sm" value="' + esc(d.surat_dinas_nomor || '') + '"></div>'
+                        + '<div class="col-md-4"><label class="small">Link GDrive Surat Dinas</label><input type="text" name="surat_dinas_file" class="form-control form-control-sm" value="' + esc(d.surat_dinas_file || '') + '" placeholder="Link Google Drive"></div>'
+                        + '<div class="col-md-2"><button type="submit" class="btn btn-sm btn-success btn-block">Simpan GA</button></div></form>';
+                }
+                h += '</div>';
+
+                // 4. PEMESANAN AKOMODASI (HOTEL) & TRANSPORTASI (PESAWAT / TRAVEL / BUS) — NON-LUMPSUM
+                var isPic = ROLES.is_admin || ROLES.is_visilab_cro || (Number(ROLES.uid) === Number(d.created_by)) || (Number(ROLES.uid) === Number(d.pic_request_by));
+                var qKota = encodeURIComponent(d.kota || d.provinsi || 'Indonesia');
+                var flightUrl = 'https://www.google.com/travel/flights?q=' + encodeURIComponent('Flights to ' + (d.kota || d.provinsi || '') + (d.tanggal_mulai ? ' on ' + d.tanggal_mulai : ''));
+                var hotelUrl = 'https://www.google.com/travel/hotels/' + qKota + '?q=hotel+' + qKota;
+
+                var stageOrder = ['minta_opsi', 'opsi_tersedia', 'dipilih_pic', 'menunggu_rangga', 'disetujui_rangga', 'tiket_terbit'];
+                var curIdx = stageOrder.indexOf(stage);
+                var stepBadge = function(idx, label) {
+                    var cls = (stage === 'ditolak' && idx === 3) ? 'badge-danger' : (curIdx > idx ? 'badge-success' : (curIdx === idx ? 'badge-primary' : 'badge-light text-muted'));
+                    return '<span class="badge ' + cls + ' mr-1 mb-1">' + label + '</span>';
+                };
+
+                h += '<div class="ji-step-box border-info">'
+                    + '<h6><span>4. Pemesanan Tiket Transportasi &amp; Hotel (PIC &#8644; Bu Mulya &#8644; Pak Rangga)</span>' + statusBadge(stage) + '</h6>'
+                    + '<div class="alert alert-light border py-1 px-2 small mb-2">'
+                    + '<i class="fas fa-info-circle text-info mr-1"></i><strong>Anti-Double:</strong> Alur ini khusus pemesanan <strong>Transportasi (Pesawat/Travel/Bus)</strong> &amp; <strong>Akomodasi (Hotel/Penginapan)</strong>. Untuk <strong>Lumpsum</strong> (uang makan, uang saku, uang pulsa) &amp; klaim transport pribadi teknisi, tetap ajukan di menu <a href="' + BASE + 'surat" target="_blank" class="font-weight-bold">Pembiayaan Dinas</a>.'
+                    + '</div>'
+                    + '<div class="mb-2">'
+                    + stepBadge(0, '4.1 PIC Minta Opsi')
+                    + stepBadge(1, '4.2 Bu Mulya Kirim Opsi & GDrive')
+                    + stepBadge(2, '4.3 PIC Pilih Jadwal')
+                    + stepBadge(3, '4.4 Bu Mulya Ajukan ke Pak Rangga')
+                    + stepBadge(4, '4.5 Pak Rangga Setujui (Grup Acc)')
+                    + stepBadge(5, '4.6 Bu Mulya Kirim E-Tiket & Voucher')
+                    + '</div>';
+
+                // Ringkasan progres yang sudah tercatat
+                if (stage !== 'belum') {
+                    h += '<div class="border rounded bg-white p-2 mb-2 small"><ul class="mb-0 pl-3">'
+                        + '<li><strong>Permintaan PIC (' + esc(d.pic_request_nama || '-') + '):</strong> Moda ' + esc(d.moda_transport || '-')
+                        + (d.perlu_hotel == 1 ? ' + Hotel (' + (d.hotel_malam || 1) + ' mlm, ' + esc(d.hotel_checkin || '-') + ' s/d ' + esc(d.hotel_checkout || '-') + ')' : '')
+                        + (d.pic_request_catatan ? ' — <em>' + esc(d.pic_request_catatan) + '</em>' : '') + '</li>';
+                    if (d.opsi_acc_at) {
+                        h += '<li><strong>Opsi dari Bu Mulya (' + esc(d.opsi_acc_nama || '-') + '):</strong> ' + esc(d.opsi_acc_text || '-')
+                            + (d.opsi_acc_gdrive ? ' · <a href="' + esc(d.opsi_acc_gdrive) + '" target="_blank" class="badge badge-info"><i class="fab fa-google-drive mr-1"></i>Lihat GDrive Screenshot Opsi</a>' : '') + '</li>';
+                    }
+                    if (d.pilihan_pic_at) {
+                        h += '<li><strong>Pilihan Jadwal PIC (' + esc(d.pilihan_pic_nama || '-') + '):</strong> <strong class="text-primary">' + esc(d.pilihan_pic_text || '-') + '</strong></li>';
+                    }
+                    if (Number(d.pengajuan_acc_nominal || 0) > 0) {
+                        h += '<li><strong>Pengajuan ke Pak Rangga:</strong> Transport ' + fmtRp(Number(d.pesawat_nominal || 0) + Number(d.biaya_darat || 0))
+                            + (d.perlu_hotel == 1 ? ' + Hotel (' + esc(d.hotel_nama || '-') + ') ' + fmtRp(d.hotel_nominal) : '')
+                            + ' = <strong>' + fmtRp(d.pengajuan_acc_nominal) + '</strong>'
+                            + (d.pengajuan_acc_gdrive ? ' · <a href="' + esc(d.pengajuan_acc_gdrive) + '" target="_blank">[GDrive]</a>' : '') + '</li>';
+                    }
+                    if (d.biaya_approved_at) {
+                        h += '<li><strong>Keputusan Pak Rangga (' + esc(d.biaya_approved_nama || '-') + '):</strong> ' + statusBadge(d.akomodasi_status)
+                            + (d.biaya_approval_catatan ? ' — <em>' + esc(d.biaya_approval_catatan) + '</em>' : '') + '</li>';
+                    }
+                    if (d.tiket_terbit_at) {
+                        h += '<li class="text-success"><strong>E-Tiket &amp; Voucher Terbit (' + esc(d.tiket_terbit_at) + '):</strong> '
+                            + (d.pesawat_tiket_gdrive ? '<a href="' + esc(d.pesawat_tiket_gdrive) + '" target="_blank" class="btn btn-xs btn-success mr-1"><i class="fas fa-plane mr-1"></i>Link GDrive E-Tiket' + (d.pesawat_kode_booking ? ' (' + esc(d.pesawat_kode_booking) + ')' : '') + '</a>' : '')
+                            + (d.hotel_voucher_gdrive ? '<a href="' + esc(d.hotel_voucher_gdrive) + '" target="_blank" class="btn btn-xs btn-success"><i class="fas fa-hotel mr-1"></i>Link GDrive Voucher Hotel' + (d.hotel_kode_booking ? ' (' + esc(d.hotel_kode_booking) + ')' : '') + '</a>' : '')
+                            + '</li>';
+                    }
+                    h += '</ul></div>';
                 }
 
-                // 5. Panel Verifikasi Accounting & Approval Final Head of Accounting
-                if (d.surat_dinas_status !== 'belum' && ROLES.is_accounting) {
-                    h += '<div class="ji-step-box"><h6><span>5A. Verifikasi &amp; Booking Hotel/Pesawat (Staff Accounting)</span>' + statusBadge(d.akomodasi_status) + '</h6>'
-                        + '<form id="formVerifyAcc">'
+                // Form Aksi sesuai tahap aktif
+                if (stage === 'belum' && isPic) {
+                    h += '<form id="formMintaOpsi" class="border rounded bg-white p-2">'
+                        + '<small class="font-weight-bold text-primary d-block mb-2">4.1 PIC Minta Carikan Opsi Tiket &amp; Hotel ke Bu Mulya (Accounting)</small>'
                         + '<div class="form-row">'
-                        + (d.perlu_pesawat == 1 ? '<div class="form-group col-md-3"><label class="small">Nominal Pesawat Final</label><input type="number" name="pesawat_nominal" class="form-control form-control-sm" value="' + Number(d.pesawat_nominal || 0) + '"></div><div class="form-group col-md-3"><label class="small">Kode Booking Pesawat</label><input type="text" name="pesawat_kode_booking" class="form-control form-control-sm" value="' + esc(d.pesawat_kode_booking || '') + '" placeholder="Kode booking / PNR"></div>' : '')
-                        + (d.perlu_hotel == 1 ? '<div class="form-group col-md-3"><label class="small">Nominal Hotel Final</label><input type="number" name="hotel_nominal" class="form-control form-control-sm" value="' + Number(d.hotel_nominal || 0) + '"></div><div class="form-group col-md-3"><label class="small">Kode Booking Hotel</label><input type="text" name="hotel_kode_booking" class="form-control form-control-sm" value="' + esc(d.hotel_kode_booking || '') + '" placeholder="Voucher / booking"></div>' : '')
+                        + '<div class="form-group col-md-3 mb-2"><label class="small">Moda Transportasi</label><select name="moda_transport" id="mo_moda" class="form-control form-control-sm">'
+                        + '<option value="Pesawat">Pesawat</option><option value="Travel / Bus">Travel / Bus</option><option value="Kereta">Kereta</option><option value="Tidak Perlu">Tidak Perlu</option></select></div>'
+                        + '<div class="form-group col-md-2 mb-2 pt-4"><div class="form-check"><input type="checkbox" class="form-check-input" id="mo_pesawat" name="perlu_pesawat" value="1" checked><label class="form-check-label small font-weight-bold" for="mo_pesawat">Pesan Tiket</label></div></div>'
+                        + '<div class="form-group col-md-2 mb-2 pt-4"><div class="form-check"><input type="checkbox" class="form-check-input" id="mo_hotel" name="perlu_hotel" value="1"' + (malamDef > 0 ? ' checked' : '') + '><label class="form-check-label small font-weight-bold" for="mo_hotel">Pesan Hotel</label></div></div>'
+                        + '<div class="form-group col-md-2 mb-2"><label class="small">Check-in</label><input type="date" name="hotel_checkin" class="form-control form-control-sm" value="' + esc(d.tanggal_mulai || '') + '"></div>'
+                        + '<div class="form-group col-md-2 mb-2"><label class="small">Check-out</label><input type="date" name="hotel_checkout" class="form-control form-control-sm" value="' + esc(d.tanggal_selesai || '') + '"></div>'
+                        + '<div class="form-group col-md-1 mb-2"><label class="small">Mlm</label><input type="number" min="1" name="hotel_malam" class="form-control form-control-sm" value="' + malamDef + '"></div>'
                         + '</div><div class="form-row align-items-end">'
-                        + '<div class="col-md-3"><label class="small">Biaya Darat Final</label><input type="number" name="biaya_darat" class="form-control form-control-sm" value="' + Number(d.biaya_darat || 0) + '"></div>'
-                        + '<div class="col-md-6"><label class="small">Catatan Verifikasi Accounting</label><input type="text" name="akomodasi_catatan" class="form-control form-control-sm" value="' + esc(d.akomodasi_catatan || '') + '" placeholder="Info pemesanan tiket/hotel/reimburse"></div>'
-                        + '<div class="col-md-3"><button type="submit" class="btn btn-sm btn-primary btn-block"><i class="fas fa-check mr-1"></i>Verifikasi &amp; Kirim Approval</button></div>'
-                        + '</div></form></div>';
-                }
-
-                if (d.akomodasi_status === 'verifikasi_acc' && ROLES.is_head_accounting) {
-                    h += '<div class="ji-step-box border-success"><h6><span>5B. Approval Final Biaya Dinas, Hotel &amp; Pesawat (Head of Accounting &amp; Tax)</span>' + badge('BUTUH APPROVAL FINAL', 'warning') + '</h6>'
-                        + '<form id="formApproveBiaya" class="form-row align-items-end">'
-                        + '<div class="col-md-7"><input type="text" name="catatan" class="form-control form-control-sm" placeholder="Catatan approval / alasan penolakan (wajib jika tolak)"></div>'
+                        + '<div class="col-md-8"><input type="text" name="pic_request_catatan" class="form-control form-control-sm" placeholder="Catatan untuk Bu Mulya (preferensi jam berangkat, dekat lokasi customer, dll)"></div>'
+                        + '<div class="col-md-4"><button type="submit" class="btn btn-sm btn-primary btn-block"><i class="fas fa-paper-plane mr-1"></i>Minta Opsi ke Bu Mulya</button></div>'
+                        + '</div></form>';
+                } else if (stage === 'minta_opsi' && ROLES.is_accounting) {
+                    h += '<form id="formInputOpsiAcc" class="border rounded bg-white p-2">'
+                        + '<div class="d-flex justify-content-between align-items-center mb-2 flex-wrap">'
+                        + '<small class="font-weight-bold text-primary">4.2 Bu Mulya Input Opsi Jadwal &amp; Link GDrive Screenshot (Traveloka/Tiket.com/Trip)</small>'
+                        + '<div><button type="button" class="btn btn-xs btn-outline-primary mr-1" id="btnFetchFlights"><i class="fas fa-plane mr-1"></i>Cek Pesawat Live</button>'
+                        + '<button type="button" class="btn btn-xs btn-outline-info mr-1" id="btnFetchHotels"><i class="fas fa-hotel mr-1"></i>Cek Hotel Live</button>'
+                        + '<a href="' + flightUrl + '" target="_blank" class="btn btn-xs btn-outline-secondary mr-1">Google Flights</a>'
+                        + '<a href="' + hotelUrl + '" target="_blank" class="btn btn-xs btn-outline-secondary">Google Hotels</a></div></div>'
+                        + '<div id="liveFlightsResult" class="mb-2"></div><div id="liveHotelsResult" class="mb-2"></div>'
+                        + '<div class="form-group mb-2"><label class="small">Daftar Opsi Jadwal Tiket &amp; Hotel (misal: Opsi 1 Lion 07.00, Opsi 2 Citilink 10.30, Hotel X)</label>'
+                        + '<textarea name="opsi_acc_text" id="acc_opsi_text" rows="2" class="form-control form-control-sm" placeholder="Tulis beberapa pilihan jam/maskapai/travel & hotel...">' + esc(d.opsi_acc_text || '') + '</textarea></div>'
+                        + '<div class="form-row align-items-end">'
+                        + '<div class="col-md-8"><label class="small">Link GDrive Screenshot Opsi (Traveloka / Tiket.com / Trip)</label><input type="text" name="opsi_acc_gdrive" class="form-control form-control-sm" value="' + esc(d.opsi_acc_gdrive || '') + '" placeholder="https://drive.google.com/..."></div>'
+                        + '<div class="col-md-4"><button type="submit" class="btn btn-sm btn-primary btn-block"><i class="fas fa-share mr-1"></i>Kirim Opsi ke PIC</button></div>'
+                        + '</div></form>';
+                } else if (stage === 'opsi_tersedia' && isPic) {
+                    h += '<form id="formPilihOpsiPic" class="border rounded bg-white p-2">'
+                        + '<small class="font-weight-bold text-primary d-block mb-2">4.3 PIC Memilih Jadwal Tiket &amp; Hotel dari Opsi Bu Mulya</small>'
+                        + '<div class="form-row align-items-end">'
+                        + '<div class="col-md-8"><input type="text" name="pilihan_pic_text" class="form-control form-control-sm" value="' + esc(d.pilihan_pic_text || '') + '" placeholder="Contoh: Pilih Lion Air tgl 24 jam 07.00 + Hotel Swiss-Belhotel" required></div>'
+                        + '<div class="col-md-4"><button type="submit" class="btn btn-sm btn-success btn-block"><i class="fas fa-check mr-1"></i>Konfirmasi Pilihan ke Bu Mulya</button></div>'
+                        + '</div></form>';
+                } else if ((stage === 'dipilih_pic' || stage === 'ditolak') && ROLES.is_accounting) {
+                    h += '<form id="formAjukanRangga" class="border rounded bg-white p-2">'
+                        + '<small class="font-weight-bold text-primary d-block mb-2">4.4 Bu Mulya Ajukan Persetujuan Pemesanan ke Pak Rangga (Head of Accounting)</small>'
+                        + '<div class="form-row">'
+                        + '<div class="form-group col-md-3 mb-2"><label class="small">Nominal Pesawat (Rp)</label><input type="number" min="0" name="pesawat_nominal" class="form-control form-control-sm" value="' + Number(d.pesawat_nominal || 0) + '"></div>'
+                        + '<div class="form-group col-md-3 mb-2"><label class="small">Travel / Bus / Darat (Rp)</label><input type="number" min="0" name="biaya_darat" class="form-control form-control-sm" value="' + Number(d.biaya_darat || 0) + '"></div>'
+                        + '<div class="form-group col-md-3 mb-2"><label class="small">Nama Hotel</label><input type="text" name="hotel_nama" class="form-control form-control-sm" value="' + esc(d.hotel_nama || '') + '" placeholder="Nama hotel"></div>'
+                        + '<div class="form-group col-md-3 mb-2"><label class="small">Nominal Hotel Total (Rp)</label><input type="number" min="0" name="hotel_nominal" class="form-control form-control-sm" value="' + Number(d.hotel_nominal || 0) + '"></div>'
+                        + '</div><div class="form-row align-items-end">'
+                        + '<div class="col-md-4"><label class="small">Link GDrive Detail Pesanan</label><input type="text" name="pengajuan_acc_gdrive" class="form-control form-control-sm" value="' + esc(d.pengajuan_acc_gdrive || d.opsi_acc_gdrive || '') + '" placeholder="https://drive.google.com/..."></div>'
+                        + '<div class="col-md-4"><label class="small">Catatan untuk Pak Rangga</label><input type="text" name="akomodasi_catatan" class="form-control form-control-sm" value="' + esc(d.akomodasi_catatan || '') + '" placeholder="Catatan singkat"></div>'
+                        + '<div class="col-md-4"><button type="submit" class="btn btn-sm btn-primary btn-block"><i class="fas fa-paper-plane mr-1"></i>Ajukan Persetujuan ke Pak Rangga</button></div>'
+                        + '</div></form>';
+                } else if (stage === 'menunggu_rangga' && ROLES.is_head_accounting) {
+                    h += '<form id="formApproveBiaya" class="border border-success rounded bg-white p-2">'
+                        + '<small class="font-weight-bold text-success d-block mb-2">4.5 Review &amp; Persetujuan Pak Rangga (Notifikasi Otomatis ke Grup Accounting)</small>'
+                        + '<div class="form-row align-items-end">'
+                        + '<div class="col-md-7"><input type="text" name="catatan" class="form-control form-control-sm" placeholder="Catatan persetujuan / alasan revisi (wajib jika tolak)"></div>'
                         + '<div class="col-md-5 text-right">'
-                        + '<button type="button" class="btn btn-sm btn-success mr-1 btnDecideBiaya" data-decision="approve"><i class="fas fa-check-double mr-1"></i>Setujui Biaya Final</button>'
+                        + '<button type="button" class="btn btn-sm btn-success mr-1 btnDecideBiaya" data-decision="approve"><i class="fas fa-check-double mr-1"></i>Setujui Pemesanan</button>'
                         + '<button type="button" class="btn btn-sm btn-danger btnDecideBiaya" data-decision="reject"><i class="fas fa-times mr-1"></i>Tolak / Revisi</button>'
-                        + '</div></form></div>';
+                        + '</div></div></form>';
+                } else if (stage === 'disetujui_rangga' && ROLES.is_accounting) {
+                    h += '<form id="formTerbitkanTiket" class="border border-primary rounded bg-white p-2">'
+                        + '<small class="font-weight-bold text-primary d-block mb-2">4.6 Bu Mulya Lampirkan Link GDrive E-Tiket &amp; Voucher Hotel (Terkirim ke PIC &amp; Teknisi)</small>'
+                        + '<div class="form-row">'
+                        + '<div class="form-group col-md-6 mb-2"><label class="small">Link GDrive E-Tiket Pesawat/Travel</label><input type="text" name="pesawat_tiket_gdrive" class="form-control form-control-sm" value="' + esc(d.pesawat_tiket_gdrive || '') + '" placeholder="https://drive.google.com/..."></div>'
+                        + '<div class="form-group col-md-6 mb-2"><label class="small">Kode Booking Tiket</label><input type="text" name="pesawat_kode_booking" class="form-control form-control-sm" value="' + esc(d.pesawat_kode_booking || '') + '" placeholder="Kode booking / PNR"></div>'
+                        + '<div class="form-group col-md-6 mb-2"><label class="small">Link GDrive Voucher Hotel</label><input type="text" name="hotel_voucher_gdrive" class="form-control form-control-sm" value="' + esc(d.hotel_voucher_gdrive || '') + '" placeholder="https://drive.google.com/..."></div>'
+                        + '<div class="form-group col-md-6 mb-2"><label class="small">Kode Booking Hotel</label><input type="text" name="hotel_kode_booking" class="form-control form-control-sm" value="' + esc(d.hotel_kode_booking || '') + '" placeholder="Kode voucher hotel"></div>'
+                        + '</div><button type="submit" class="btn btn-sm btn-success"><i class="fas fa-ticket-alt mr-1"></i>Kirim E-Tiket &amp; Voucher ke PIC &amp; Teknisi</button></form>';
                 }
+                h += '</div>';
 
-                // 6. Notifikasi Tugas & Form Ceklis Kesiapan Pra-Keberangkatan Teknisi
+                // 5. Notifikasi Tugas & Form Ceklis Kesiapan Pra-Keberangkatan Teknisi
                 var canSendTaskNotif = ROLES.is_admin || ROLES.is_visilab_cro || ROLES.is_ga || ROLES.is_head_tech;
                 var canFillCeklis = ROLES.is_admin || (ROLES.is_teknisi && Number(ROLES.uid) === Number(d.teknisi_id));
                 h += '<div class="ji-step-box ' + (d.ceklis_filled_at ? 'border-success' : 'border-warning') + '">'
-                    + '<h6><span>6. Notifikasi Tugas &amp; Ceklis Kesiapan Pra-Keberangkatan Teknisi</span>'
+                    + '<h6><span>5. Notifikasi Tugas &amp; Ceklis Kesiapan Pra-Keberangkatan Teknisi</span>'
                     + '<span>' + (d.ceklis_filled_at ? badge('SIAP BERANGKAT', 'success') : badge('BELUM CEKLIS', 'warning'))
                     + (canSendTaskNotif && d.status !== 'selesai' && d.status !== 'batal' ? ' <button type="button" class="btn btn-xs btn-outline-primary ml-1" id="btnKirimNotifTugas"><i class="fas fa-bell mr-1"></i>Kirim Notif Tugas</button>' : '')
                     + '</span></h6>';
@@ -860,8 +962,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 h += '</div>';
             }
 
-            // 7. Dokumentasi Instalasi
-            h += '<div class="ji-step-box mb-0"><h6><span>7. Dokumentasi Instalasi &amp; Penyelesaian</span>' + (d.dokumentasi ? badge('TERUNGGAH', 'success') : badge('BELUM ADA', 'secondary')) + '</h6>'
+            // 6. Dokumentasi Instalasi
+            h += '<div class="ji-step-box mb-0"><h6><span>6. Dokumentasi Instalasi &amp; Penyelesaian</span>' + (d.dokumentasi ? badge('TERUNGGAH', 'success') : badge('BELUM ADA', 'secondary')) + '</h6>'
                 + (d.dokumentasi ? '<p class="small mb-2"><a href="' + BASE + esc(d.dokumentasi) + '" target="_blank" class="btn btn-xs btn-outline-success"><i class="fas fa-file mr-1"></i>Lihat Dokumentasi</a></p>' : '')
                 + '<form id="formDokumentasi" enctype="multipart/form-data" class="form-row align-items-center">'
                 + '<div class="col-md-6"><input type="file" name="dokumentasi" class="form-control-file form-control-sm" accept=".jpg,.jpeg,.png,.pdf" required></div>'
@@ -870,7 +972,6 @@ document.addEventListener('DOMContentLoaded', function() {
                 + '</form></div>';
 
             $('#detailBody').html(h);
-            if ($('#formAjukanDinas').length) recalcSopModal();
         });
     }
 
@@ -881,11 +982,12 @@ document.addEventListener('DOMContentLoaded', function() {
         }, function(res) {
             var html = '';
             (res.data || []).forEach(function(r) {
-                var accHtml = statusBadge(r.akomodasi_status) + '<br><small>' + fmtRp(r.estimasi_biaya) + '</small>';
-                if (r.perlu_pesawat == 1) accHtml += ' <span class="badge badge-info" title="Pesawat"><i class="fas fa-plane"></i></span>';
+                var accStage = r.akomodasi_stage && r.akomodasi_stage !== 'belum' ? r.akomodasi_stage : r.akomodasi_status;
+                var accHtml = statusBadge(accStage) + '<br><small>' + fmtRp(r.pengajuan_acc_nominal > 0 ? r.pengajuan_acc_nominal : r.estimasi_biaya) + '</small>';
+                if (r.perlu_pesawat == 1) accHtml += ' <span class="badge badge-info" title="Transport"><i class="fas fa-plane"></i></span>';
                 if (r.perlu_hotel == 1) accHtml += ' <span class="badge badge-info" title="Hotel"><i class="fas fa-hotel"></i></span>';
                 html += '<tr>'
-                    + '<td><strong>' + esc(r.kode_jadwal) + '</strong><br><small>' + esc(r.jenis_po) + (r.no_po ? ' (' + esc(r.no_po) + ')' : '') + '</small></td>'
+                    + '<td><strong>' + esc(r.kode_jadwal) + '</strong>' + (r.kode_tiket ? '<br><span class="badge badge-light">' + esc(r.kode_tiket) + '</span>' : '') + '<br><small>' + esc(r.jenis_po) + (r.no_po ? ' (' + esc(r.no_po) + ')' : '') + '</small></td>'
                     + '<td>' + esc(r.nama_customer) + '<br><small class="text-muted">' + esc(r.kota || '-') + '</small></td>'
                     + '<td>' + esc(r.unit_instalasi) + '</td>'
                     + '<td>' + esc(r.tanggal_mulai || '-') + '<br><small>' + esc(r.teknisi_nama || '-') + '</small></td>'
@@ -1189,9 +1291,19 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     $(document).on('click', '.btnPickFlight', function() {
-        $('#sd_opsi_pesawat').val($(this).data('label'));
-        $('#sd_pesawat_nominal').val($(this).data('price'));
-        recalcSopModal();
+        var lbl = $(this).data('label') + ' (' + fmtRp($(this).data('price')) + ')';
+        var ta = $('#acc_opsi_text');
+        if (ta.length) {
+            ta.val((ta.val() ? ta.val() + '\n' : '') + 'Pesawat: ' + lbl);
+        }
+    });
+
+    $(document).on('click', '.btnPickHotel', function() {
+        var lbl = $(this).data('name') + ' (' + fmtRp($(this).data('night')) + '/mlm)';
+        var ta = $('#acc_opsi_text');
+        if (ta.length) {
+            ta.val((ta.val() ? ta.val() + '\n' : '') + 'Hotel: ' + lbl);
+        }
     });
 
     $(document).on('click', '#btnFetchHotels', function() {
@@ -1232,13 +1344,6 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
-    $(document).on('click', '.btnPickHotel', function() {
-        var malam = Math.max(1, parseInt($('#sd_hotel_malam').val(), 10) || 1);
-        var perNight = Number($(this).data('night') || 0);
-        $('#sd_hotel_nama').val($(this).data('name'));
-        $('#sd_hotel_nominal').val(perNight * malam);
-        recalcSopModal();
-    });
     $('#linkTabKalender').on('shown.bs.tab', function() {
         setTimeout(function() {
             if (calendar) {
@@ -1258,6 +1363,24 @@ document.addEventListener('DOMContentLoaded', function() {
     $('#btnExportRekap').on('click', function() {
         window.location.href = BASE + 'jadwal_instalasi/export_rekap?month=' + $('#rekapMonth').val()
             + '&year=' + $('#rekapYear').val() + '&teknisi_id=' + $('#rekapTeknisi').val();
+    });
+
+    $('#f_id_tiket').on('change', function() {
+        var opt = $(this).find(':selected');
+        if (opt.val()) {
+            $('#f_kode_tiket').val(opt.data('kode') || '');
+            var pid = opt.data('pelanggan-id');
+            if (pid) $('#f_id_pelanggan').val(pid).trigger('change.select2');
+            if (opt.data('nama')) $('#f_nama_customer').val(opt.data('nama'));
+            if (opt.data('alamat')) $('#f_alamat_customer').val(opt.data('alamat'));
+            if (opt.data('kota')) $('#f_kota').val(opt.data('kota'));
+            if (opt.data('provinsi')) $('#f_provinsi').val(opt.data('provinsi'));
+            if (opt.data('unit') && !$('#f_unit_instalasi').val()) $('#f_unit_instalasi').val(opt.data('unit'));
+            if (opt.data('teknisi')) $('#f_teknisi_id').val(opt.data('teknisi'));
+            loadRecommendations();
+        } else {
+            $('#f_kode_tiket').val('');
+        }
     });
 
     $('#f_id_pelanggan').on('change', function() {
@@ -1433,15 +1556,58 @@ document.addEventListener('DOMContentLoaded', function() {
         }, 'json');
     });
 
-    $(document).on('submit', '#formVerifyAcc', function(e) {
+    $(document).on('submit', '#formMintaOpsi', function(e) {
         e.preventDefault();
-        $.post(BASE + 'jadwal_instalasi/verify_akomodasi/' + currentDetail.id, $(this).serialize(), function(res) {
-            notify(res.status ? 'success' : 'error', res.status ? 'Berhasil' : 'Gagal', res.message);
-            openDetailModal(currentDetail.id);
-            refreshAll();
+        $.post(BASE + 'jadwal_instalasi/minta_opsi_akomodasi/' + currentDetail.id, $(this).serialize(), function(res) {
+            notify(res.status ? 'success' : 'error', res.status ? 'Permintaan Terkirim' : 'Gagal', res.message);
+            if (res.status) { openDetailModal(currentDetail.id); refreshAll(); }
         }, 'json').fail(function(xhr) {
             var r = xhr.responseJSON;
-            notify('error', 'Gagal', r && r.message ? r.message : 'Gagal menyimpan verifikasi Accounting.');
+            notify('error', 'Gagal', r && r.message ? r.message : 'Gagal mengirim permintaan ke Bu Mulya.');
+        });
+    });
+
+    $(document).on('submit', '#formInputOpsiAcc', function(e) {
+        e.preventDefault();
+        $.post(BASE + 'jadwal_instalasi/input_opsi_accounting/' + currentDetail.id, $(this).serialize(), function(res) {
+            notify(res.status ? 'success' : 'error', res.status ? 'Opsi Terkirim ke PIC' : 'Gagal', res.message);
+            if (res.status) { openDetailModal(currentDetail.id); refreshAll(); }
+        }, 'json').fail(function(xhr) {
+            var r = xhr.responseJSON;
+            notify('error', 'Gagal', r && r.message ? r.message : 'Gagal mengirim opsi ke PIC.');
+        });
+    });
+
+    $(document).on('submit', '#formPilihOpsiPic', function(e) {
+        e.preventDefault();
+        $.post(BASE + 'jadwal_instalasi/pilih_opsi_pic/' + currentDetail.id, $(this).serialize(), function(res) {
+            notify(res.status ? 'success' : 'error', res.status ? 'Pilihan Tersimpan' : 'Gagal', res.message);
+            if (res.status) { openDetailModal(currentDetail.id); refreshAll(); }
+        }, 'json').fail(function(xhr) {
+            var r = xhr.responseJSON;
+            notify('error', 'Gagal', r && r.message ? r.message : 'Gagal menyimpan pilihan PIC.');
+        });
+    });
+
+    $(document).on('submit', '#formAjukanRangga', function(e) {
+        e.preventDefault();
+        $.post(BASE + 'jadwal_instalasi/ajukan_ke_rangga/' + currentDetail.id, $(this).serialize(), function(res) {
+            notify(res.status ? 'success' : 'error', res.status ? 'Diajukan ke Pak Rangga' : 'Gagal', res.message);
+            if (res.status) { openDetailModal(currentDetail.id); refreshAll(); }
+        }, 'json').fail(function(xhr) {
+            var r = xhr.responseJSON;
+            notify('error', 'Gagal', r && r.message ? r.message : 'Gagal mengajukan persetujuan ke Pak Rangga.');
+        });
+    });
+
+    $(document).on('submit', '#formTerbitkanTiket', function(e) {
+        e.preventDefault();
+        $.post(BASE + 'jadwal_instalasi/terbitkan_tiket_voucher/' + currentDetail.id, $(this).serialize(), function(res) {
+            notify(res.status ? 'success' : 'error', res.status ? 'E-Tiket & Voucher Terkirim' : 'Gagal', res.message);
+            if (res.status) { openDetailModal(currentDetail.id); refreshAll(); }
+        }, 'json').fail(function(xhr) {
+            var r = xhr.responseJSON;
+            notify('error', 'Gagal', r && r.message ? r.message : 'Gagal mengirim E-Tiket & Voucher.');
         });
     });
 
