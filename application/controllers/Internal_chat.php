@@ -46,6 +46,9 @@ class Internal_chat extends CI_Controller
         $this->output
             ->set_status_header($statusCode)
             ->set_content_type('application/json', 'utf-8')
+            ->set_header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0')
+            ->set_header('Pragma: no-cache')
+            ->set_header('Expires: 0')
             ->set_header('Content-Length: ' . strlen($json))
             ->set_output($json)
             ->_display();

@@ -3461,7 +3461,9 @@ body.icw-standalone-app #icw-panel {
         pollBadgeTimer: null,
         isSending: false,
         pollMsgBusy: false,
+        pollMsgBusySince: 0,
         pollRoomBusy: false,
+        pollRoomBusySince: 0,
         pollBadgeBusy: false
     };
 
@@ -3985,10 +3987,15 @@ body.icw-standalone-app #icw-panel {
     }
 
     function loadRooms(silent, cb) {
-        if (silent && state.pollRoomBusy) return;
+        if (silent && state.pollRoomBusy) {
+            if (state.pollRoomBusySince && (Date.now() - state.pollRoomBusySince) < 15000) return;
+            state.pollRoomBusy = false;
+        }
         state.pollRoomBusy = true;
+        state.pollRoomBusySince = Date.now();
         $.ajax({
             url: API + 'rooms',
+            cache: false,
             dataType: 'json',
             timeout: 12000
         }).done(function(res) {
@@ -4011,6 +4018,7 @@ body.icw-standalone-app #icw-panel {
             }
         }).always(function() {
             state.pollRoomBusy = false;
+            state.pollRoomBusySince = 0;
         });
     }
 
@@ -4595,15 +4603,22 @@ body.icw-standalone-app #icw-panel {
 
     function fetchMessages(isInitial, seedAllMentionsFallback) {
         if (!state.activeRoomId) return;
-        if (!isInitial && (state.hasMoreNewer || state.pollMsgBusy)) return; // Sedang melihat window history lama / poll sebelumnya belum selesai
+        if (!isInitial && state.hasMoreNewer) return; // Sedang melihat window history lama
+        if (!isInitial && state.pollMsgBusy) {
+            // Safeguard: bila request sebelumnya menggantung > 15 detik (mis. habis sleep), lepas lock otomatis
+            if (state.pollMsgBusySince && (Date.now() - state.pollMsgBusySince) < 15000) return;
+            state.pollMsgBusy = false;
+        }
         var rid = state.activeRoomId;
         var url = API + 'messages/' + rid + '?after_id=' + (isInitial ? 0 : state.lastMsgId) + '&ui_v=' + CHAT_UI_VERSION;
         if (!isInitial && state.syncToken) {
             url += '&sync_since=' + encodeURIComponent(state.syncToken);
         }
         state.pollMsgBusy = true;
+        state.pollMsgBusySince = Date.now();
         $.ajax({
             url: url,
+            cache: false,
             dataType: 'json',
             timeout: 12000
         }).done(function(res) {
@@ -4699,6 +4714,7 @@ body.icw-standalone-app #icw-panel {
             }
         }).always(function() {
             state.pollMsgBusy = false;
+            state.pollMsgBusySince = 0;
         });
     }
 
@@ -6495,13 +6511,33 @@ body.icw-standalone-app #icw-panel {
         if (mid) jumpToMessage(mid);
     });
 
-    // Infinite Scroll Up (Unlimited History) + Scroll Bottom + Floating @ Tag Jump
+    // Infinite Scroll Up (Unlimited History) + Auto-Resume Latest + Scroll Bottom + Floating @ Tag Jump
     $('#icw-messages').on('scroll', function() {
         if (this.scrollTop < 75 && state.hasMoreOlder && !state.loadingOlder) {
             loadOlderMessages();
         }
+        var distBottom = this.scrollHeight - this.scrollTop - this.clientHeight;
+        if (state.hasMoreNewer && distBottom < 40 && !state.pollMsgBusy) {
+            fetchMessages(true);
+        }
         updateScrollBottomButton();
     });
+
+    // Langsung sinkronkan saat tab kembali aktif / koneksi pulih (habis sleep/pindah tab)
+    function resumeRealtimeSync() {
+        if (!state.isOpen || document.visibilityState === 'hidden') return;
+        state.pollMsgBusy = false;
+        state.pollRoomBusy = false;
+        loadRooms(true);
+        if (state.activeRoomId && !state.hasMoreNewer) {
+            fetchMessages(false);
+        }
+    }
+    document.addEventListener('visibilitychange', function() {
+        if (document.visibilityState === 'visible') resumeRealtimeSync();
+    });
+    window.addEventListener('focus', resumeRealtimeSync);
+    window.addEventListener('online', resumeRealtimeSync);
     $('#icw-messages').on('click', '#icw-btn-load-older', loadOlderMessages);
     $('#icw-btn-jump-bottom').on('click', function() {
         if (state.hasMoreNewer) {
