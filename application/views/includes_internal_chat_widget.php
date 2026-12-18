@@ -1594,6 +1594,31 @@ body.icw-standalone-app #icw-panel {
     align-self: center;
     margin-bottom: 4px;
 }
+.icw-unread-divider {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    margin: 8px 0 6px;
+    width: 100%;
+}
+.icw-unread-divider::before,
+.icw-unread-divider::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: rgba(37, 99, 235, 0.25);
+}
+.icw-unread-divider span {
+    background: #eff6ff;
+    color: #1d4ed8;
+    border: 1px solid #bfdbfe;
+    border-radius: 999px;
+    padding: 3px 12px;
+    font-size: 11px;
+    font-weight: 700;
+    white-space: nowrap;
+}
 .icw-load-older-btn {
     border: 1px solid #cbd5e1;
     background: #fff;
@@ -4533,18 +4558,34 @@ body.icw-standalone-app #icw-panel {
             if (isInitial) {
                 state.messages = incoming;
                 state.hasMoreOlder = !!res.has_more_older;
-                state.hasMoreNewer = false;
+                state.hasMoreNewer = !!res.has_more_newer;
                 if (!incoming.length) {
                     $box.html('<div class="icw-sys-msg">Belum ada pesan. Mulai percakapan sekarang.</div>');
                     state.oldestMsgId = 0;
                     state.lastMsgId = 0;
+                    $box.scrollTop($box[0].scrollHeight);
                 } else {
                     $box.html(incoming.map(renderMessageItem).join(''));
                     state.oldestMsgId = parseInt(incoming[0].id, 10);
                     state.lastMsgId = parseInt(incoming[incoming.length - 1].id, 10);
                     renderLoadOlderBar();
+
+                    var firstUnreadId = parseInt(res.first_unread_id || 0, 10);
+                    var unreadBefore = parseInt(res.unread_count_before_open || 0, 10);
+                    var $firstUnreadEl = firstUnreadId > 0 ? $('#icw-msg-' + firstUnreadId) : $();
+                    if ($firstUnreadEl.length) {
+                        var divLabel = (unreadBefore > 0 ? unreadBefore : 1) + ' pesan belum dibaca';
+                        $firstUnreadEl.before('<div class="icw-unread-divider" id="icw-unread-divider"><span>' + esc(divLabel) + '</span></div>');
+                        var divEl = document.getElementById('icw-unread-divider');
+                        if (divEl) {
+                            $box.scrollTop(Math.max(0, divEl.offsetTop - 12));
+                        } else {
+                            $box.scrollTop(Math.max(0, $firstUnreadEl[0].offsetTop - 12));
+                        }
+                    } else {
+                        $box.scrollTop($box[0].scrollHeight);
+                    }
                 }
-                $box.scrollTop($box[0].scrollHeight);
 
                 state.allMentionIds = Array.isArray(res.all_mention_ids) ? res.all_mention_ids.map(function(x) { return parseInt(x, 10); }) : [];
                 var unreadM = Array.isArray(res.unread_mention_ids) ? res.unread_mention_ids.map(function(x) { return parseInt(x, 10); }) : [];

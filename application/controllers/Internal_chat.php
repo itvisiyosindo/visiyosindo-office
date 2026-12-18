@@ -185,15 +185,24 @@ class Internal_chat extends CI_Controller
             $this->md_internal_chat->cleanupExpiredImages();
         }
 
-        // Ambil posisi baca lama SEBELUM markAsRead agar tahu pesan @mention mana yang belum dibaca
+        // Ambil posisi baca lama SEBELUM markAsRead agar tahu pesan @mention & posisi awal belum dibaca
         $prevReadId = ($isInitial || $aroundId > 0)
             ? $this->md_internal_chat->getUserPreviousLastReadId($roomId, $me['id'])
             : 0;
+        $unreadStart = $isInitial
+            ? $this->md_internal_chat->getUnreadStartInfo($roomId, $me['id'], $prevReadId)
+            : ['first_unread_id' => 0, 'unread_count' => 0];
+
+        // Jika pesan belum dibaca banyak (> 35), muat window di sekitar pesan belum dibaca pertama seperti WhatsApp
+        $effectiveAroundId = $aroundId;
+        if ($isInitial && $unreadStart['first_unread_id'] > 0 && $unreadStart['unread_count'] > 35) {
+            $effectiveAroundId = $unreadStart['first_unread_id'];
+        }
 
         $page = $this->md_internal_chat->getMessagesPage($roomId, $me['id'], [
             'after_id'   => $afterId,
             'before_id'  => $beforeId,
-            'around_id'  => $aroundId,
+            'around_id'  => $effectiveAroundId,
             'sync_since' => $syncSince,
             'limit'      => $limit,
         ]);
@@ -247,6 +256,10 @@ class Internal_chat extends CI_Controller
             $payload['members'] = $this->md_internal_chat->getRoomMembers($roomId);
             $payload['unread_mention_ids'] = $this->md_internal_chat->getRoomMentionMessageIds($roomId, $me['id'], $prevReadId);
             $payload['all_mention_ids'] = $this->md_internal_chat->getRoomMentionMessageIds($roomId, $me['id'], 0);
+            if ($isInitial) {
+                $payload['first_unread_id'] = (int) $unreadStart['first_unread_id'];
+                $payload['unread_count_before_open'] = (int) $unreadStart['unread_count'];
+            }
         } elseif ($afterId > 0) {
             $newMentions = [];
             foreach ($messages as $m) {

@@ -2407,6 +2407,43 @@ class Md_internal_chat extends CI_Model
         return $out;
     }
 
+    /**
+     * Ambil ID pesan belum dibaca pertama & jumlah pesan belum dibaca pada room (sebelum markAsRead),
+     * agar saat room dibuka chat otomatis scroll ke pesan belum dibaca pertama seperti WhatsApp.
+     */
+    public function getUnreadStartInfo($roomId, $penggunaId, $prevReadId)
+    {
+        $roomId = (int) $roomId;
+        $prevReadId = (int) $prevReadId;
+        if ($roomId <= 0 || $prevReadId <= 0) {
+            return ['first_unread_id' => 0, 'unread_count' => 0];
+        }
+        $linkedIds = $this->getLinkedUserIds($penggunaId);
+        $params = [$roomId, $prevReadId];
+        $senderSql = '';
+        if (!empty($linkedIds)) {
+            $ph = implode(',', array_fill(0, count($linkedIds), '?'));
+            $senderSql = "AND sender_id NOT IN ({$ph})";
+            $params = array_merge($params, $linkedIds);
+        }
+        $row = $this->db->query(
+            "SELECT MIN(id) AS first_unread_id, COUNT(*) AS unread_count
+             FROM internal_chat_messages
+             WHERE room_id = ?
+               AND thread_root_id IS NULL
+               AND is_deleted = 0
+               AND is_system = 0
+               AND id > ?
+               {$senderSql}",
+            $params
+        )->row();
+
+        return [
+            'first_unread_id' => (int) ($row->first_unread_id ?? 0),
+            'unread_count'    => (int) ($row->unread_count ?? 0),
+        ];
+    }
+
     public function getUserPreviousLastReadId($roomId, $penggunaId)
     {
         $linkedIds = $this->getLinkedUserIds($penggunaId);
