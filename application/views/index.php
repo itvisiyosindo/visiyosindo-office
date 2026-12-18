@@ -88,6 +88,7 @@
 			<?php include 'includes_js.php'; ?>
 			<?php if (!$isAccEmbed && function_exists('sessPenggunaId') && sessPenggunaId()): ?>
 				<?php include 'includes_internal_chat_widget.php'; ?>
+				<?php include 'includes_ai_assistant_widget.php'; ?>
 			<?php endif; ?>
 			<?php if ($isAccEmbed): ?>
 			<script>
