@@ -15,6 +15,12 @@
     .ji-stepper .step-pill.rejected { background:#fee2e2; color:#991b1b; border:1px solid #fca5a5; }
     #modalFormJadwal .select2-container { width:100% !important; }
     .ji-total-box { background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; padding:8px 12px; font-weight:700; color:#1e40af; }
+    #modalFormJadwal, #modalDetail, #modalApiConfig { overflow-y:auto !important; }
+    #modalFormJadwal .modal-dialog, #modalDetail .modal-dialog { margin:1rem auto; max-height:calc(100vh - 2rem); }
+    #modalFormJadwal .modal-content, #modalDetail .modal-content { max-height:calc(100vh - 2rem); display:flex; flex-direction:column; }
+    #modalFormJadwal .modal-header, #modalFormJadwal .modal-footer,
+    #modalDetail .modal-header, #modalDetail .modal-footer { flex-shrink:0; }
+    #modalFormJadwal .modal-body, #modalDetail .modal-body { overflow-y:auto !important; flex:1 1 auto; -webkit-overflow-scrolling:touch; }
 </style>
 
 <header class="page-header">
@@ -856,7 +862,13 @@ document.addEventListener('DOMContentLoaded', function() {
         loadRekap();
     }
 
-    // Init
+    // Init: pindahkan modal ke body agar scroll tidak terhalang layout parent
+    $('#modalFormJadwal, #modalDetail, #modalApiConfig').appendTo('body');
+    $(document).on('hidden.bs.modal', '.modal', function() {
+        if ($('.modal.show').length) {
+            $('body').addClass('modal-open');
+        }
+    });
     initCalendar();
 
     $('#btnTambahJadwal').on('click', function() { openFormModal({}); });
