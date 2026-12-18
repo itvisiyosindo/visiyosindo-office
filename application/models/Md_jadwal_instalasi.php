@@ -12,6 +12,37 @@ class Md_jadwal_instalasi extends CI_Model
     const TARIF_PULSA = 20000;
     const TARIF_TRANSPORT_LOKASI = 100000;
 
+    // Mapping kota/provinsi Indonesia -> kode bandara IATA untuk SerpAPI Google Flights
+    protected static $airportCodes = [
+        'jakarta' => 'CGK', 'dki jakarta' => 'CGK', 'bogor' => 'CGK', 'depok' => 'CGK', 'tangerang' => 'CGK', 'bekasi' => 'CGK', 'banten' => 'CGK', 'serang' => 'CGK',
+        'bandung' => 'CGK', 'jawa barat' => 'CGK', 'cirebon' => 'KJT', 'tasikmalaya' => 'CGK',
+        'semarang' => 'SRG', 'jawa tengah' => 'SRG', 'solo' => 'SOC', 'surakarta' => 'SOC',
+        'yogyakarta' => 'YIA', 'jogja' => 'YIA', 'di yogyakarta' => 'YIA', 'sleman' => 'YIA', 'bantul' => 'YIA',
+        'surabaya' => 'SUB', 'jawa timur' => 'SUB', 'sidoarjo' => 'SUB', 'malang' => 'MLG',
+        'bandar lampung' => 'TKG', 'lampung' => 'TKG',
+        'palembang' => 'PLM', 'sumatera selatan' => 'PLM',
+        'jambi' => 'DJB', 'bengkulu' => 'BKS',
+        'pekanbaru' => 'PKU', 'riau' => 'PKU',
+        'batam' => 'BTH', 'kepulauan riau' => 'BTH',
+        'padang' => 'PDG', 'sumatera barat' => 'PDG',
+        'medan' => 'KNO', 'sumatera utara' => 'KNO',
+        'banda aceh' => 'BTJ', 'aceh' => 'BTJ',
+        'denpasar' => 'DPS', 'bali' => 'DPS',
+        'mataram' => 'LOP', 'nusa tenggara barat' => 'LOP',
+        'kupang' => 'KOE', 'nusa tenggara timur' => 'KOE',
+        'pontianak' => 'PNK', 'kalimantan barat' => 'PNK',
+        'palangkaraya' => 'PKY', 'kalimantan tengah' => 'PKY',
+        'banjarmasin' => 'BDJ', 'kalimantan selatan' => 'BDJ',
+        'balikpapan' => 'BPN', 'kalimantan timur' => 'BPN', 'samarinda' => 'AAP',
+        'makassar' => 'UPG', 'sulawesi selatan' => 'UPG',
+        'palu' => 'PLW', 'sulawesi tengah' => 'PLW',
+        'kendari' => 'KDI', 'sulawesi tenggara' => 'KDI',
+        'manado' => 'MDC', 'sulawesi utara' => 'MDC',
+        'gorontalo' => 'GTO',
+        'ambon' => 'AMQ', 'maluku' => 'AMQ',
+        'jayapura' => 'DJJ', 'papua' => 'DJJ',
+    ];
+
     // Koordinat kota/provinsi utama Indonesia (lat, lon) untuk estimasi jarak & efisiensi biaya.
     // shortcut: estimasi jarak lurus (Haversine) + tarif indikatif, upgrade ke API rute/tiket jika butuh harga real-time.
     protected static $cityCoords = [
@@ -227,6 +258,28 @@ class Md_jadwal_instalasi extends CI_Model
             // Pastikan kolom status menampung status SOP baru (ubah dari ENUM lama ke VARCHAR(32))
             @$this->db->query("ALTER TABLE `{$this->table}` MODIFY COLUMN `surat_dinas_status` VARCHAR(32) NOT NULL DEFAULT 'belum'");
             @$this->db->query("ALTER TABLE `{$this->table}` MODIFY COLUMN `akomodasi_status` VARCHAR(32) NOT NULL DEFAULT 'belum'");
+        }
+
+        if (!$this->db->table_exists('jadwal_instalasi_config')) {
+            @$this->db->query("CREATE TABLE IF NOT EXISTS `jadwal_instalasi_config` (
+                `config_key` VARCHAR(64) NOT NULL,
+                `config_value` TEXT DEFAULT NULL,
+                `updated_by` INT(11) DEFAULT NULL,
+                `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (`config_key`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+        }
+        if (!$this->db->table_exists('jadwal_instalasi_price_cache')) {
+            @$this->db->query("CREATE TABLE IF NOT EXISTS `jadwal_instalasi_price_cache` (
+                `cache_key` VARCHAR(128) NOT NULL,
+                `provider` VARCHAR(24) NOT NULL DEFAULT 'serpapi',
+                `payload` MEDIUMTEXT NOT NULL,
+                `expires_at` DATETIME NOT NULL,
+                `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (`cache_key`),
+                KEY `idx_provider_created` (`provider`, `created_at`),
+                KEY `idx_expires` (`expires_at`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         }
 
         $this->db->db_debug = $origDebug;
@@ -688,36 +741,301 @@ class Md_jadwal_instalasi extends CI_Model
         return null;
     }
 
+    public static function resolveAirportCode($kota, $provinsi = '')
+    {
+        $tries = [strtolower(trim((string) $kota)), strtolower(trim((string) $provinsi))];
+        foreach ($tries as $raw) {
+            if ($raw === '') continue;
+            $clean = trim(preg_replace('/^(kota|kabupaten|kab\.?|adm\.?)\s+/i', '', $raw));
+            if (isset(self::$airportCodes[$clean])) {
+                return self::$airportCodes[$clean];
+            }
+            foreach (self::$airportCodes as $key => $iata) {
+                if (strpos($clean, $key) !== false || strpos($key, $clean) !== false) {
+                    return $iata;
+                }
+            }
+        }
+        return 'CGK';
+    }
+
+    protected function httpGetJson($url, $timeoutSec = 4)
+    {
+        if (function_exists('curl_init')) {
+            $ch = curl_init($url);
+            curl_setopt_array($ch, [
+                CURLOPT_RETURNTRANSFER => true,
+                CURLOPT_FOLLOWLOCATION => true,
+                CURLOPT_TIMEOUT => $timeoutSec,
+                CURLOPT_CONNECTTIMEOUT => min(3, $timeoutSec),
+                CURLOPT_SSL_VERIFYPEER => false,
+                CURLOPT_USERAGENT => 'VisiyosindoOffice/1.0',
+            ]);
+            $body = curl_exec($ch);
+            $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+            if ($body !== false && $code >= 200 && $code < 300) {
+                return json_decode($body, true);
+            }
+            return null;
+        }
+        $ctx = stream_context_create(['http' => ['timeout' => $timeoutSec, 'header' => "User-Agent: VisiyosindoOffice/1.0\r\n"]]);
+        $body = @file_get_contents($url, false, $ctx);
+        return $body ? json_decode($body, true) : null;
+    }
+
+    public function getConfig($key, $default = '')
+    {
+        $this->ensureTable();
+        $row = $this->db->get_where('jadwal_instalasi_config', ['config_key' => $key])->row();
+        if ($row && $row->config_value !== null && $row->config_value !== '') {
+            return (string) $row->config_value;
+        }
+        if ($key === 'serpapi_key') {
+            if (defined('SERPAPI_KEY') && SERPAPI_KEY) return (string) SERPAPI_KEY;
+            $env = getenv('SERPAPI_KEY');
+            if ($env) return (string) $env;
+        }
+        return $default;
+    }
+
+    public function setConfig($key, $value, $userId = null)
+    {
+        $this->ensureTable();
+        $exists = $this->db->get_where('jadwal_instalasi_config', ['config_key' => $key])->row();
+        $data = [
+            'config_value' => trim((string) $value),
+            'updated_by' => $userId ? (int) $userId : null,
+            'updated_at' => date('Y-m-d H:i:s'),
+        ];
+        if ($exists) {
+            return $this->db->where('config_key', $key)->update('jadwal_instalasi_config', $data);
+        }
+        $data['config_key'] = $key;
+        return $this->db->insert('jadwal_instalasi_config', $data);
+    }
+
+    protected function cacheGet($cacheKey)
+    {
+        $this->ensureTable();
+        $row = $this->db->where('cache_key', $cacheKey)
+            ->where('expires_at >=', date('Y-m-d H:i:s'))
+            ->get('jadwal_instalasi_price_cache')
+            ->row();
+        if (!$row) return null;
+        $decoded = json_decode($row->payload, true);
+        return is_array($decoded) ? $decoded : null;
+    }
+
+    protected function cacheSet($cacheKey, $provider, $data, $ttlSeconds)
+    {
+        $this->ensureTable();
+        $now = date('Y-m-d H:i:s');
+        $exp = date('Y-m-d H:i:s', time() + (int) $ttlSeconds);
+        $payload = json_encode($data);
+        $this->db->query(
+            "INSERT INTO `jadwal_instalasi_price_cache` (`cache_key`, `provider`, `payload`, `expires_at`, `created_at`)
+             VALUES (?, ?, ?, ?, ?)
+             ON DUPLICATE KEY UPDATE `payload` = VALUES(`payload`), `expires_at` = VALUES(`expires_at`), `created_at` = VALUES(`created_at`)",
+            [$cacheKey, $provider, $payload, $exp, $now]
+        );
+    }
+
+    public function countSerpApiUsedThisMonth()
+    {
+        $this->ensureTable();
+        $start = date('Y-m-01 00:00:00');
+        return (int) $this->db->where('provider', 'serpapi')
+            ->where('created_at >=', $start)
+            ->count_all_results('jadwal_instalasi_price_cache');
+    }
+
+    /**
+     * Ambil jarak & waktu tempuh jalan raya asli via OSRM (100% gratis tanpa API key, cache 30 hari).
+     * Fallback null jika gagal / beda pulau sehingga otomatis pakai Haversine.
+     */
+    public function getOsrmDrivingRoute($lat1, $lon1, $lat2, $lon2)
+    {
+        $straightKm = self::haversineKm($lat1, $lon1, $lat2, $lon2);
+        if ($straightKm < 5 || $straightKm > 1200) {
+            return null;
+        }
+        $key = sprintf('osrm:%.3f,%.3f:%.3f,%.3f', $lat1, $lon1, $lat2, $lon2);
+        $cached = $this->cacheGet($key);
+        if ($cached !== null) {
+            return $cached;
+        }
+        $url = sprintf(
+            'https://router.project-osrm.org/route/v1/driving/%.5f,%.5f;%.5f,%.5f?overview=false',
+            $lon1, $lat1, $lon2, $lat2
+        );
+        $res = $this->httpGetJson($url, 3);
+        if (!empty($res['routes'][0]['distance']) && !empty($res['routes'][0]['duration'])) {
+            $roadKm = (int) round($res['routes'][0]['distance'] / 1000);
+            $roadHours = round($res['routes'][0]['duration'] / 3600, 1);
+            // Validasi wajar: rute darat tidak lebih dari 2.5x jarak lurus (hindari rute aneh lintas laut)
+            if ($roadKm >= $straightKm * 0.9 && $roadKm <= $straightKm * 2.5) {
+                $val = ['distance_km' => $roadKm, 'duration_hours' => $roadHours];
+                $this->cacheSet($key, 'osrm', $val, 86400 * 30);
+                return $val;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Tarik harga tiket pesawat live dari SerpAPI (Google Flights, IDR, cache 24 jam).
+     */
+    public function fetchLiveFlights($originKota, $destKota, $destProvinsi, $outboundDate)
+    {
+        $apiKey = $this->getConfig('serpapi_key');
+        if ($apiKey === '') {
+            return ['ok' => false, 'need_key' => true, 'message' => 'API Key SerpAPI belum diatur. Silakan atur di tombol Setting API.'];
+        }
+        $dep = self::resolveAirportCode($originKota);
+        $arr = self::resolveAirportCode($destKota, $destProvinsi);
+        if ($dep === $arr) {
+            return ['ok' => false, 'message' => "Bandara asal ($dep) dan tujuan ($arr) sama — gunakan transportasi darat."];
+        }
+        $date = $outboundDate ?: date('Y-m-d', strtotime('+3 days'));
+        $cacheKey = 'serp_flt:' . $dep . ':' . $arr . ':' . $date;
+        $cached = $this->cacheGet($cacheKey);
+        if ($cached !== null) {
+            return ['ok' => true, 'cached' => true, 'origin' => $dep, 'destination' => $arr, 'date' => $date, 'items' => $cached, 'used_month' => $this->countSerpApiUsedThisMonth()];
+        }
+
+        $url = 'https://serpapi.com/search.json?' . http_build_query([
+            'engine' => 'google_flights',
+            'departure_id' => $dep,
+            'arrival_id' => $arr,
+            'outbound_date' => $date,
+            'type' => '2', // One-way
+            'currency' => 'IDR',
+            'hl' => 'id',
+            'gl' => 'id',
+            'api_key' => $apiKey,
+        ]);
+        $res = $this->httpGetJson($url, 10);
+        if (!$res || !empty($res['error'])) {
+            return ['ok' => false, 'message' => 'SerpAPI error: ' . ($res['error'] ?? 'Tidak dapat menghubungi SerpAPI.')];
+        }
+
+        $raw = array_merge($res['best_flights'] ?? [], $res['other_flights'] ?? []);
+        $items = [];
+        foreach (array_slice($raw, 0, 5) as $f) {
+            $seg = $f['flights'][0] ?? [];
+            $lastSeg = !empty($f['flights']) ? end($f['flights']) : [];
+            $airline = $seg['airline'] ?? 'Maskapai';
+            $depTime = $seg['departure_airport']['time'] ?? '';
+            $arrTime = $lastSeg['arrival_airport']['time'] ?? '';
+            $price = isset($f['price']) ? (int) $f['price'] : 0;
+            if ($price <= 0) continue;
+            $items[] = [
+                'airline' => $airline,
+                'flight_no' => $seg['flight_number'] ?? '',
+                'route' => $dep . ' → ' . $arr,
+                'time' => trim($depTime . ($arrTime ? ' - ' . $arrTime : '')),
+                'duration_min' => (int) ($f['total_duration'] ?? 0),
+                'price' => $price,
+                'label' => $airline . ' (' . ($seg['flight_number'] ?? $dep . '-' . $arr) . ') ' . trim($depTime . ($arrTime ? ' - ' . $arrTime : '')),
+            ];
+        }
+
+        $this->cacheSet($cacheKey, 'serpapi', $items, 86400);
+        return ['ok' => true, 'cached' => false, 'origin' => $dep, 'destination' => $arr, 'date' => $date, 'items' => $items, 'used_month' => $this->countSerpApiUsedThisMonth()];
+    }
+
+    /**
+     * Tarik harga hotel live dari SerpAPI (Google Hotels, IDR, cache 24 jam).
+     */
+    public function fetchLiveHotels($destKota, $destProvinsi, $checkin, $checkout)
+    {
+        $apiKey = $this->getConfig('serpapi_key');
+        if ($apiKey === '') {
+            return ['ok' => false, 'need_key' => true, 'message' => 'API Key SerpAPI belum diatur. Silakan atur di tombol Setting API.'];
+        }
+        $city = trim((string) ($destKota ?: $destProvinsi));
+        if ($city === '') {
+            return ['ok' => false, 'message' => 'Kota tujuan belum diisi.'];
+        }
+        $ci = $checkin ?: date('Y-m-d', strtotime('+3 days'));
+        $co = ($checkout && $checkout > $ci) ? $checkout : date('Y-m-d', strtotime($ci . ' +1 day'));
+        $cacheKey = 'serp_htl:' . strtolower(preg_replace('/\s+/', '_', $city)) . ':' . $ci . ':' . $co;
+        $cached = $this->cacheGet($cacheKey);
+        if ($cached !== null) {
+            return ['ok' => true, 'cached' => true, 'city' => $city, 'checkin' => $ci, 'checkout' => $co, 'items' => $cached, 'used_month' => $this->countSerpApiUsedThisMonth()];
+        }
+
+        $url = 'https://serpapi.com/search.json?' . http_build_query([
+            'engine' => 'google_hotels',
+            'q' => 'Hotel ' . $city,
+            'check_in_date' => $ci,
+            'check_out_date' => $co,
+            'adults' => 1,
+            'currency' => 'IDR',
+            'hl' => 'id',
+            'gl' => 'id',
+            'sort_by' => 3, // Lowest price
+            'api_key' => $apiKey,
+        ]);
+        $res = $this->httpGetJson($url, 10);
+        if (!$res || !empty($res['error'])) {
+            return ['ok' => false, 'message' => 'SerpAPI error: ' . ($res['error'] ?? 'Tidak dapat menghubungi SerpAPI.')];
+        }
+
+        $items = [];
+        foreach (array_slice($res['properties'] ?? [], 0, 6) as $h) {
+            $perNight = (int) ($h['rate_per_night']['extracted_lowest'] ?? 0);
+            $totalRate = (int) ($h['total_rate']['extracted_lowest'] ?? 0);
+            if ($perNight <= 0 && $totalRate <= 0) continue;
+            $items[] = [
+                'name' => $h['name'] ?? 'Hotel',
+                'rating' => $h['overall_rating'] ?? '-',
+                'hotel_class' => $h['hotel_class'] ?? '',
+                'price_per_night' => $perNight ?: $totalRate,
+                'total_price' => $totalRate ?: $perNight,
+            ];
+        }
+
+        $this->cacheSet($cacheKey, 'serpapi', $items, 86400);
+        return ['ok' => true, 'cached' => false, 'city' => $city, 'checkin' => $ci, 'checkout' => $co, 'items' => $items, 'used_month' => $this->countSerpApiUsedThisMonth()];
+    }
+
     /**
      * Estimasi moda, waktu tempuh, dan biaya perjalanan + komponen SOP (hotel 300rb, uang saku 110rb, pulsa 20rb).
+     * Jika $osrmRoute tersedia, menggunakan jarak jalan raya & jam tempuh real dari OSRM.
      */
-    public static function estimateTravel($distanceKm, $hariDinas = 1, $historical = null)
+    public static function estimateTravel($distanceKm, $hariDinas = 1, $historical = null, $osrmRoute = null)
     {
         $hari = max(1, (int) $hariDinas);
-        $perluHotel = $distanceKm > 80 ? 1 : 0;
+        $useOsrm = is_array($osrmRoute) && !empty($osrmRoute['distance_km']) && $distanceKm <= 650;
+        $effectiveKm = $useOsrm ? (int) $osrmRoute['distance_km'] : (int) $distanceKm;
+        $perluHotel = $effectiveKm > 80 ? 1 : 0;
         $hotelMalam = $perluHotel ? max($hari - 1, 1) : 0;
-        $sumberEstimasi = 'Estimasi Jarak';
+        $sumberEstimasi = $useOsrm ? 'OSRM Jalan Raya' : 'Estimasi Jarak';
 
-        if ($distanceKm <= 40) {
+        if ($effectiveKm <= 40) {
             $moda = 'Transport Lokal';
-            $jam = max(1, round($distanceKm / 25, 1));
+            $jam = $useOsrm ? (float) $osrmRoute['duration_hours'] : max(1, round($effectiveKm / 25, 1));
             $transport = 150000;
             $perluPesawat = 0;
         } elseif ($distanceKm <= 550) {
             $moda = 'Darat / Kereta';
-            $jam = round(($distanceKm * 1.25) / 65, 1);
-            $transport = (int) (round((150000 + ($distanceKm * 1200)) / 10000) * 10000);
+            $jam = $useOsrm ? (float) $osrmRoute['duration_hours'] : round(($effectiveKm * 1.25) / 65, 1);
+            $transport = (int) (round((150000 + ($effectiveKm * 1000)) / 10000) * 10000);
             $perluPesawat = 0;
         } else {
             $moda = 'Pesawat';
             $jam = round(2.5 + ($distanceKm / 700), 1);
             $transport = (int) (round((1100000 + ($distanceKm * 850)) / 50000) * 50000);
             $perluPesawat = 1;
+            $effectiveKm = (int) $distanceKm;
+            $sumberEstimasi = 'Estimasi Udara';
         }
 
         // Jika sudah ada histori real yang disetujui untuk kota tujuan & berangkat dari Basecamp/jarak jauh, pakai rata-rata real
         $hotelTarifMalam = self::TARIF_HOTEL_MALAM;
-        if (is_array($historical) && !empty($historical['avg_transport']) && $distanceKm > 80) {
+        if (is_array($historical) && !empty($historical['avg_transport']) && $effectiveKm > 80) {
             $transport = (int) $historical['avg_transport'];
             if (!empty($historical['avg_hotel_malam'])) {
                 $hotelTarifMalam = (int) $historical['avg_hotel_malam'];
@@ -737,6 +1055,7 @@ class Md_jadwal_instalasi extends CI_Model
         ]);
 
         return [
+            'distance_km' => $effectiveKm,
             'moda' => $moda,
             'jam_tempuh' => $jam,
             'biaya_transport' => $transport,
@@ -749,7 +1068,7 @@ class Md_jadwal_instalasi extends CI_Model
     }
 
     /**
-     * Rekomendasi teknisi berdasarkan ketersediaan, lokasi terakhir, jarak, dan total estimasi biaya SOP.
+     * Rekomendasi teknisi berdasarkan ketersediaan, lokasi terakhir, jarak jalan raya OSRM, dan total estimasi biaya SOP.
      */
     public function recommendTeknisi($teknisiList, $targetKota, $targetProvinsi, $startDate, $endDate = null, $excludeId = null)
     {
@@ -766,10 +1085,11 @@ class Md_jadwal_instalasi extends CI_Model
             ];
 
             $fromCoords = self::resolveCoords($lastLoc['kota'], $lastLoc['provinsi']);
-            $distanceKm = self::haversineKm($fromCoords[0], $fromCoords[1], $targetCoords[0], $targetCoords[1]);
+            $straightKm = self::haversineKm($fromCoords[0], $fromCoords[1], $targetCoords[0], $targetCoords[1]);
+            $osrmRoute = ($straightKm <= 650) ? $this->getOsrmDrivingRoute($fromCoords[0], $fromCoords[1], $targetCoords[0], $targetCoords[1]) : null;
             // Hanya pakai histori rata-rata kota jika teknisi berangkat dari Basecamp Jakarta agar perbandingan antar kota tetap akurat
             $useHist = (stripos((string) $lastLoc['kota'], 'jakarta') !== false) ? $historical : null;
-            $est = self::estimateTravel($distanceKm, $hariDinas, $useHist);
+            $est = self::estimateTravel($straightKm, $hariDinas, $useHist, $osrmRoute);
 
             $results[] = [
                 'teknisi_id' => $tid,
@@ -779,7 +1099,7 @@ class Md_jadwal_instalasi extends CI_Model
                 'lokasi_terakhir' => $lastLoc['kota'],
                 'lokasi_sumber' => $lastLoc['sumber'],
                 'lokasi_tanggal' => $lastLoc['tanggal'],
-                'jarak_km' => $distanceKm,
+                'jarak_km' => $est['distance_km'],
                 'moda' => $est['moda'],
                 'jam_tempuh' => $est['jam_tempuh'],
                 'biaya_transport' => $est['biaya_transport'],

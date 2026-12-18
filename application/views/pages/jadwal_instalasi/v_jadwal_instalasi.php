@@ -33,6 +33,14 @@
             <small class="text-muted">PO Mesin / PO Ukes &amp; Upar / PO Kalibrasi — Pengajuan maksimal H-3, approval dinas, hotel, pesawat &amp; biaya tersistem.</small>
         </div>
         <div class="mt-2 mt-md-0">
+            <?php if ($roles['is_admin'] || $roles['is_head_accounting']): ?>
+                <button type="button" class="btn btn-outline-secondary btn-sm mr-1" id="btnSettingApi">
+                    <i class="fas fa-key mr-1"></i> API Harga Live
+                    <span class="badge badge-<?= !empty($has_serpapi_key) ? 'success' : 'warning' ?> ml-1" id="badgeApiStatus">
+                        <?= !empty($has_serpapi_key) ? ('Aktif · ' . (int) $serpapi_used_month . '/100') : 'Belum Set' ?>
+                    </span>
+                </button>
+            <?php endif; ?>
             <?php if ($roles['is_visilab_cro'] || $roles['is_teknisi']): ?>
                 <button type="button" class="btn btn-primary btn-sm" id="btnTambahJadwal">
                     <i class="fas fa-plus mr-1"></i> Input PO / Jadwal Baru
@@ -322,6 +330,33 @@
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Tutup</button>
                 <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-save mr-1"></i> Simpan Jadwal</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- MODAL SETTING SERPAPI -->
+<div class="modal fade" id="modalApiConfig" tabindex="-1" role="dialog">
+    <div class="modal-dialog" role="document">
+        <form id="formApiConfig" class="modal-content">
+            <div class="modal-header bg-dark text-white py-2 px-3">
+                <h5 class="modal-title mb-0"><i class="fas fa-key mr-1"></i> Pengaturan API Harga Live (SerpAPI)</h5>
+                <button type="button" class="close text-white" data-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-info py-2 small">
+                    <strong>1. Rute &amp; Jarak Darat (OSRM):</strong> Sudah aktif otomatis 100% gratis tanpa API Key.<br>
+                    <strong>2. Harga Pesawat &amp; Hotel Live (SerpAPI):</strong> Gratis 100 cek/bulan di <a href="https://serpapi.com/" target="_blank">serpapi.com</a>. Hasil otomatis di-cache 24 jam agar hemat kuota.
+                </div>
+                <div class="form-group mb-1">
+                    <label class="small font-weight-bold">SerpAPI Key</label>
+                    <input type="text" name="serpapi_key" id="f_serpapi_key" class="form-control form-control-sm" placeholder="Tempel API Key dari dashboard serpapi.com">
+                    <small class="text-muted">Kosongkan lalu Simpan jika ingin menonaktifkan. Pemakaian bulan ini: <strong id="txtSerpUsed"><?= (int) $serpapi_used_month ?></strong> / 100.</small>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Tutup</button>
+                <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-save mr-1"></i> Simpan API Key</button>
             </div>
         </form>
     </div>
@@ -638,21 +673,25 @@ document.addEventListener('DOMContentLoaded', function() {
                         + '<div class="col-md-3"><input type="number" min="0" name="biaya_lain" id="sd_lain" class="form-control form-control-sm sop-calc" value="' + Number(d.biaya_lain || 0) + '" placeholder="Biaya Lain-lain (Rp)"></div>'
                         + '</div>'
                         + '<div id="boxPesawat" class="border rounded p-2 mb-2 bg-white" style="' + (d.perlu_pesawat == 1 ? '' : 'display:none;') + '">'
-                        + '<div class="d-flex justify-content-between align-items-center mb-1"><small class="font-weight-bold text-primary"><i class="fas fa-plane mr-1"></i>Detail Pengajuan Pesawat</small><a href="' + flightUrl + '" target="_blank" class="btn btn-xs btn-outline-info"><i class="fas fa-external-link-alt mr-1"></i>Cek Harga Tiket Live</a></div>'
+                        + '<div class="d-flex justify-content-between align-items-center mb-1 flex-wrap"><small class="font-weight-bold text-primary"><i class="fas fa-plane mr-1"></i>Detail Pengajuan Pesawat</small>'
+                        + '<div><button type="button" class="btn btn-xs btn-primary mr-1" id="btnFetchFlights"><i class="fas fa-sync-alt mr-1"></i>Tarik Harga Live (SerpAPI)</button>'
+                        + '<a href="' + flightUrl + '" target="_blank" class="btn btn-xs btn-outline-info"><i class="fas fa-external-link-alt mr-1"></i>Google Flights</a></div></div>'
                         + '<div class="form-row">'
-                        + '<div class="col-md-5"><input type="text" name="opsi_jadwal_pesawat" class="form-control form-control-sm" value="' + esc(d.opsi_jadwal_pesawat || '') + '" placeholder="Opsi jadwal pesawat (maskapai, rute, jam)"></div>'
+                        + '<div class="col-md-5"><input type="text" name="opsi_jadwal_pesawat" id="sd_opsi_pesawat" class="form-control form-control-sm" value="' + esc(d.opsi_jadwal_pesawat || '') + '" placeholder="Opsi jadwal pesawat (maskapai, rute, jam)"></div>'
                         + '<div class="col-md-3"><input type="number" min="0" name="pesawat_nominal" id="sd_pesawat_nominal" class="form-control form-control-sm sop-calc" value="' + Number(d.pesawat_nominal || 0) + '" placeholder="Harga Tiket Real (Rp)"></div>'
                         + '<div class="col-md-4"><input type="text" name="pesawat_lampiran" class="form-control form-control-sm" value="' + esc(d.pesawat_lampiran || '') + '" placeholder="Link screenshot harga tiket (opsional)"></div>'
-                        + '</div></div>'
+                        + '</div><div id="liveFlightsResult" class="mt-2"></div></div>'
                         + '<div id="boxHotel" class="border rounded p-2 mb-2 bg-white" style="' + (d.perlu_hotel == 1 ? '' : 'display:none;') + '">'
-                        + '<div class="d-flex justify-content-between align-items-center mb-1"><small class="font-weight-bold text-primary"><i class="fas fa-hotel mr-1"></i>Detail Pengajuan Hotel / Penginapan</small><a href="' + hotelUrl + '" target="_blank" class="btn btn-xs btn-outline-info"><i class="fas fa-external-link-alt mr-1"></i>Cek Harga Hotel Live</a></div>'
+                        + '<div class="d-flex justify-content-between align-items-center mb-1 flex-wrap"><small class="font-weight-bold text-primary"><i class="fas fa-hotel mr-1"></i>Detail Pengajuan Hotel / Penginapan</small>'
+                        + '<div><button type="button" class="btn btn-xs btn-primary mr-1" id="btnFetchHotels"><i class="fas fa-sync-alt mr-1"></i>Tarik Harga Live (SerpAPI)</button>'
+                        + '<a href="' + hotelUrl + '" target="_blank" class="btn btn-xs btn-outline-info"><i class="fas fa-external-link-alt mr-1"></i>Google Hotels</a></div></div>'
                         + '<div class="form-row">'
-                        + '<div class="col-md-4"><input type="text" name="hotel_nama" class="form-control form-control-sm" value="' + esc(d.hotel_nama || '') + '" placeholder="Rekomendasi nama hotel"></div>'
-                        + '<div class="col-md-2"><input type="date" name="hotel_checkin" class="form-control form-control-sm" value="' + esc(d.hotel_checkin || d.tanggal_mulai || '') + '"></div>'
-                        + '<div class="col-md-2"><input type="date" name="hotel_checkout" class="form-control form-control-sm" value="' + esc(d.hotel_checkout || d.tanggal_selesai || '') + '"></div>'
+                        + '<div class="col-md-4"><input type="text" name="hotel_nama" id="sd_hotel_nama" class="form-control form-control-sm" value="' + esc(d.hotel_nama || '') + '" placeholder="Rekomendasi nama hotel"></div>'
+                        + '<div class="col-md-2"><input type="date" name="hotel_checkin" id="sd_hotel_ci" class="form-control form-control-sm" value="' + esc(d.hotel_checkin || d.tanggal_mulai || '') + '"></div>'
+                        + '<div class="col-md-2"><input type="date" name="hotel_checkout" id="sd_hotel_co" class="form-control form-control-sm" value="' + esc(d.hotel_checkout || d.tanggal_selesai || '') + '"></div>'
                         + '<div class="col-md-1"><input type="number" min="1" name="hotel_malam" id="sd_hotel_malam" class="form-control form-control-sm sop-calc" value="' + malamDef + '" title="Malam"></div>'
                         + '<div class="col-md-3"><input type="number" min="0" name="hotel_nominal" id="sd_hotel_nominal" class="form-control form-control-sm sop-calc" value="' + defHotelNom + '" placeholder="Harga Hotel (Rp)"></div>'
-                        + '</div></div>'
+                        + '</div><div id="liveHotelsResult" class="mt-2"></div></div>'
                         + '<div class="d-flex justify-content-between align-items-center mt-2">'
                         + '<div class="ji-total-box">Total Estimasi Biaya Dinas: <span id="sd_total_preview">' + fmtRp(d.estimasi_biaya) + '</span></div>'
                         + '<button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-paper-plane mr-1"></i> Ajukan Dinas &amp; Biaya sesuai SOP</button>'
@@ -819,6 +858,112 @@ document.addEventListener('DOMContentLoaded', function() {
     initCalendar();
 
     $('#btnTambahJadwal').on('click', function() { openFormModal({}); });
+    $('#btnSettingApi').on('click', function() { $('#modalApiConfig').modal('show'); });
+    $('#formApiConfig').on('submit', function(e) {
+        e.preventDefault();
+        $.post(BASE + 'jadwal_instalasi/save_api_config', $(this).serialize(), function(res) {
+            notify(res.status ? 'success' : 'error', res.status ? 'Tersimpan' : 'Gagal', res.message);
+            if (res.status) {
+                $('#badgeApiStatus').removeClass('badge-success badge-warning')
+                    .addClass(res.has_key ? 'badge-success' : 'badge-warning')
+                    .text(res.has_key ? ('Aktif · ' + $('#txtSerpUsed').text() + '/100') : 'Belum Set');
+                $('#modalApiConfig').modal('hide');
+            }
+        }, 'json').fail(function(xhr) {
+            var r = xhr.responseJSON;
+            notify('error', 'Gagal', r && r.message ? r.message : 'Gagal menyimpan API Key.');
+        });
+    });
+
+    $(document).on('click', '#btnFetchFlights', function() {
+        if (!currentDetail) return;
+        $('#liveFlightsResult').html('<small class="text-muted"><i class="fas fa-spinner fa-spin mr-1"></i>Menarik harga tiket live...</small>');
+        $.getJSON(BASE + 'jadwal_instalasi/live_flights', {
+            origin: 'Jakarta',
+            kota: currentDetail.kota || '',
+            provinsi: currentDetail.provinsi || '',
+            tanggal: currentDetail.tanggal_mulai || ''
+        }, function(res) {
+            if (!res.ok) {
+                $('#liveFlightsResult').html('<div class="alert alert-warning py-1 px-2 small mb-0">' + esc(res.message) + '</div>');
+                return;
+            }
+            if (typeof res.used_month !== 'undefined') {
+                $('#txtSerpUsed').text(res.used_month);
+                $('#badgeApiStatus').text('Aktif · ' + res.used_month + '/100');
+            }
+            var items = res.items || [];
+            if (!items.length) {
+                $('#liveFlightsResult').html('<small class="text-muted">Tidak ada jadwal pesawat ditemukan untuk rute ' + esc(res.origin + ' → ' + res.destination) + '.</small>');
+                return;
+            }
+            var html = '<small class="text-muted d-block mb-1">Rute <strong>' + esc(res.origin + ' → ' + res.destination) + '</strong> (' + esc(res.date) + ') ' + (res.cached ? '<span class="badge badge-light">Cache 24j</span>' : '<span class="badge badge-info">Live</span>') + '</small><div class="list-group list-group-flush">';
+            items.forEach(function(it) {
+                html += '<div class="list-group-item py-1 px-2 d-flex justify-content-between align-items-center small">'
+                    + '<div><strong>' + esc(it.airline) + '</strong> ' + esc(it.flight_no) + ' · ' + esc(it.time) + '</div>'
+                    + '<div><strong class="text-primary mr-2">' + fmtRp(it.price) + '</strong>'
+                    + '<button type="button" class="btn btn-xs btn-outline-primary btnPickFlight" data-label="' + esc(it.label) + '" data-price="' + it.price + '">Pakai</button></div>'
+                    + '</div>';
+            });
+            html += '</div>';
+            $('#liveFlightsResult').html(html);
+        }).fail(function(xhr) {
+            var r = xhr.responseJSON;
+            $('#liveFlightsResult').html('<div class="alert alert-warning py-1 px-2 small mb-0">' + esc(r && r.message ? r.message : 'Gagal mengambil data pesawat.') + '</div>');
+        });
+    });
+
+    $(document).on('click', '.btnPickFlight', function() {
+        $('#sd_opsi_pesawat').val($(this).data('label'));
+        $('#sd_pesawat_nominal').val($(this).data('price'));
+        recalcSopModal();
+    });
+
+    $(document).on('click', '#btnFetchHotels', function() {
+        if (!currentDetail) return;
+        $('#liveHotelsResult').html('<small class="text-muted"><i class="fas fa-spinner fa-spin mr-1"></i>Menarik harga hotel live...</small>');
+        $.getJSON(BASE + 'jadwal_instalasi/live_hotels', {
+            kota: currentDetail.kota || '',
+            provinsi: currentDetail.provinsi || '',
+            checkin: $('#sd_hotel_ci').val() || currentDetail.tanggal_mulai || '',
+            checkout: $('#sd_hotel_co').val() || currentDetail.tanggal_selesai || ''
+        }, function(res) {
+            if (!res.ok) {
+                $('#liveHotelsResult').html('<div class="alert alert-warning py-1 px-2 small mb-0">' + esc(res.message) + '</div>');
+                return;
+            }
+            if (typeof res.used_month !== 'undefined') {
+                $('#txtSerpUsed').text(res.used_month);
+                $('#badgeApiStatus').text('Aktif · ' + res.used_month + '/100');
+            }
+            var items = res.items || [];
+            if (!items.length) {
+                $('#liveHotelsResult').html('<small class="text-muted">Tidak ada hotel ditemukan di ' + esc(res.city) + '.</small>');
+                return;
+            }
+            var html = '<small class="text-muted d-block mb-1">Hotel di <strong>' + esc(res.city) + '</strong> (' + esc(res.checkin + ' s/d ' + res.checkout) + ') ' + (res.cached ? '<span class="badge badge-light">Cache 24j</span>' : '<span class="badge badge-info">Live</span>') + '</small><div class="list-group list-group-flush">';
+            items.forEach(function(it) {
+                html += '<div class="list-group-item py-1 px-2 d-flex justify-content-between align-items-center small">'
+                    + '<div><strong>' + esc(it.name) + '</strong> <small class="text-muted">(' + esc(it.hotel_class || 'Hotel') + ' · ★' + esc(it.rating) + ')</small></div>'
+                    + '<div><strong class="text-primary mr-2">' + fmtRp(it.price_per_night) + '/mlm</strong>'
+                    + '<button type="button" class="btn btn-xs btn-outline-primary btnPickHotel" data-name="' + esc(it.name) + '" data-night="' + it.price_per_night + '" data-total="' + it.total_price + '">Pakai</button></div>'
+                    + '</div>';
+            });
+            html += '</div>';
+            $('#liveHotelsResult').html(html);
+        }).fail(function(xhr) {
+            var r = xhr.responseJSON;
+            $('#liveHotelsResult').html('<div class="alert alert-warning py-1 px-2 small mb-0">' + esc(r && r.message ? r.message : 'Gagal mengambil data hotel.') + '</div>');
+        });
+    });
+
+    $(document).on('click', '.btnPickHotel', function() {
+        var malam = Math.max(1, parseInt($('#sd_hotel_malam').val(), 10) || 1);
+        var perNight = Number($(this).data('night') || 0);
+        $('#sd_hotel_nama').val($(this).data('name'));
+        $('#sd_hotel_nominal').val(perNight * malam);
+        recalcSopModal();
+    });
     $('#linkTabDaftar').on('shown.bs.tab', loadDaftar);
     $('#linkTabApproval').on('shown.bs.tab', loadApprovalQueue);
     $('#linkTabRekap').on('shown.bs.tab', loadRekap);

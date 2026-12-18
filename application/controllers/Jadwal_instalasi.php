@@ -99,6 +99,8 @@ class Jadwal_instalasi extends CI_Controller
         $page_data['form_customer_url'] = Md_jadwal_instalasi::FORM_CUSTOMER_URL;
         $page_data['min_date_h3'] = date('Y-m-d', strtotime('+3 days'));
         $page_data['approval_count'] = count($this->Md_jadwal_instalasi->getApprovalQueue($roles));
+        $page_data['has_serpapi_key'] = $this->Md_jadwal_instalasi->getConfig('serpapi_key') !== '';
+        $page_data['serpapi_used_month'] = $this->Md_jadwal_instalasi->countSerpApiUsedThisMonth();
 
         $this->load->view('index', $page_data);
     }
@@ -205,6 +207,44 @@ class Jadwal_instalasi extends CI_Controller
         $teknisiList = $this->Md_visilab_personil->getActiveByRole('teknisi');
         $recs = $this->Md_jadwal_instalasi->recommendTeknisi($teknisiList, $kota, $provinsi, $start, $end, $excludeId);
         $this->jsonOut(['status' => true, 'data' => $recs]);
+    }
+
+    public function save_api_config()
+    {
+        grantAccessFor('all');
+        $roles = $this->getRoleFlags();
+        if (!$roles['is_admin'] && !$roles['is_head_accounting']) {
+            return $this->jsonOut(['status' => false, 'message' => 'Hanya Administrator / Head of Accounting yang dapat mengatur API Key.'], 403);
+        }
+        $key = trim((string) $this->input->post('serpapi_key'));
+        $this->Md_jadwal_instalasi->setConfig('serpapi_key', $key, $roles['uid']);
+        $this->jsonOut([
+            'status' => true,
+            'message' => $key !== '' ? 'API Key SerpAPI berhasil disimpan.' : 'API Key SerpAPI dihapus.',
+            'has_key' => $key !== '',
+        ]);
+    }
+
+    public function live_flights()
+    {
+        grantAccessFor('all');
+        $origin = trim((string) $this->input->get('origin')) ?: 'Jakarta';
+        $destKota = trim((string) $this->input->get('kota'));
+        $destProv = trim((string) $this->input->get('provinsi'));
+        $date = trim((string) $this->input->get('tanggal'));
+        $res = $this->Md_jadwal_instalasi->fetchLiveFlights($origin, $destKota, $destProv, $date);
+        $this->jsonOut($res, !empty($res['ok']) ? 200 : 422);
+    }
+
+    public function live_hotels()
+    {
+        grantAccessFor('all');
+        $destKota = trim((string) $this->input->get('kota'));
+        $destProv = trim((string) $this->input->get('provinsi'));
+        $checkin = trim((string) $this->input->get('checkin'));
+        $checkout = trim((string) $this->input->get('checkout'));
+        $res = $this->Md_jadwal_instalasi->fetchLiveHotels($destKota, $destProv, $checkin, $checkout);
+        $this->jsonOut($res, !empty($res['ok']) ? 200 : 422);
     }
 
     public function save()

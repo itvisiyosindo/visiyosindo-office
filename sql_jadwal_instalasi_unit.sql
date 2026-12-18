@@ -95,3 +95,22 @@ CREATE TABLE IF NOT EXISTS `jadwal_instalasi_unit` (
   KEY `idx_status` (`status`),
   KEY `idx_visilab_jadwal` (`visilab_jadwal_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `jadwal_instalasi_config` (
+  `config_key` VARCHAR(64) NOT NULL,
+  `config_value` TEXT DEFAULT NULL,
+  `updated_by` INT(11) DEFAULT NULL,
+  `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  PRIMARY KEY (`config_key`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `jadwal_instalasi_price_cache` (
+  `cache_key` VARCHAR(128) NOT NULL,
+  `provider` VARCHAR(24) NOT NULL DEFAULT 'serpapi',
+  `payload` MEDIUMTEXT NOT NULL,
+  `expires_at` DATETIME NOT NULL,
+  `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (`cache_key`),
+  KEY `idx_provider_created` (`provider`, `created_at`),
+  KEY `idx_expires` (`expires_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
