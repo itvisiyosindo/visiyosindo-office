@@ -6,6 +6,11 @@ class Md_jadwal_instalasi extends CI_Model
     protected $table = 'jadwal_instalasi_unit';
 
     const FORM_CUSTOMER_URL = 'https://docs.google.com/forms/d/1hbzLy6yq-XnAHJooouzI6UFErwuPH6w292XNhK1aKjM/viewform?edit_requested=true';
+    const TARIF_UANG_SAKU = 110000;
+    const TARIF_HOTEL_MALAM = 300000;
+    const TARIF_BAGASI = 500000;
+    const TARIF_PULSA = 20000;
+    const TARIF_TRANSPORT_LOKASI = 100000;
 
     // Koordinat kota/provinsi utama Indonesia (lat, lon) untuk estimasi jarak & efisiensi biaya.
     // shortcut: estimasi jarak lurus (Haversine) + tarif indikatif, upgrade ke API rute/tiket jika butuh harga real-time.
@@ -275,10 +280,10 @@ class Md_jadwal_instalasi extends CI_Model
     }
 
     /**
-     * Hitung Rincian Biaya Dinas sesuai SOP LTA perusahaan:
-     * - Uang Saku & Makan: Rp 115.000 / hari
-     * - Hotel / Penginapan: default Rp 500.000 / malam (jika perlu hotel)
-     * - Bagasi: Rp 500.000 (jika perlu pesawat)
+     * Hitung Rincian Biaya Dinas sesuai SOP:
+     * - Uang Saku & Makan: Rp 110.000 / hari
+     * - Hotel / Penginapan: Rp 300.000 / malam (jika perlu hotel)
+     * - Bagasi: Rp 500.000 (opsional via checkbox perlu_bagasi)
      * - Pulsa: Rp 20.000, Transport Lokal: Rp 100.000
      */
     public static function calculateSopBiayaDinas($input)
@@ -286,24 +291,31 @@ class Md_jadwal_instalasi extends CI_Model
         $hari = max(1, (int) ($input['hari_dinas'] ?? 1));
         $perluPesawat = !empty($input['perlu_pesawat']) ? 1 : 0;
         $perluHotel = !empty($input['perlu_hotel']) ? 1 : 0;
+        $hasBagasiFlag = array_key_exists('perlu_bagasi', $input);
+        $perluBagasi = $hasBagasiFlag ? (!empty($input['perlu_bagasi']) ? 1 : 0) : ((float) ($input['biaya_bagasi'] ?? 0) > 0 ? 1 : 0);
 
         $pesawat = $perluPesawat ? max(0, (float) ($input['pesawat_nominal'] ?? 0)) : 0;
         $darat = max(0, (float) ($input['biaya_darat'] ?? 0));
         $hotelMalam = $perluHotel ? max(1, (int) ($input['hotel_malam'] ?? max($hari - 1, 1))) : 0;
-        $hotel = $perluHotel ? max(0, (float) ($input['hotel_nominal'] ?? ($hotelMalam * 500000))) : 0;
+        $hotel = $perluHotel ? max(0, (float) ($input['hotel_nominal'] ?? ($hotelMalam * self::TARIF_HOTEL_MALAM))) : 0;
 
-        $bagasi = isset($input['biaya_bagasi']) && $input['biaya_bagasi'] !== ''
-            ? max(0, (float) $input['biaya_bagasi'])
-            : ($perluPesawat ? 500000 : 0);
+        if ($perluBagasi) {
+            $bagasi = isset($input['biaya_bagasi']) && $input['biaya_bagasi'] !== '' && (float) $input['biaya_bagasi'] > 0
+                ? (float) $input['biaya_bagasi']
+                : self::TARIF_BAGASI;
+        } else {
+            $bagasi = 0;
+        }
+
         $uangSaku = isset($input['biaya_uang_saku']) && $input['biaya_uang_saku'] !== ''
             ? max(0, (float) $input['biaya_uang_saku'])
-            : ($hari * 115000);
+            : ($hari * self::TARIF_UANG_SAKU);
         $pulsa = isset($input['biaya_pulsa']) && $input['biaya_pulsa'] !== ''
             ? max(0, (float) $input['biaya_pulsa'])
-            : 20000;
+            : self::TARIF_PULSA;
         $transportLokasi = isset($input['biaya_transport_lokasi']) && $input['biaya_transport_lokasi'] !== ''
             ? max(0, (float) $input['biaya_transport_lokasi'])
-            : 100000;
+            : self::TARIF_TRANSPORT_LOKASI;
         $lain = max(0, (float) ($input['biaya_lain'] ?? 0));
 
         $total = $pesawat + $darat + $hotel + $bagasi + $uangSaku + $pulsa + $transportLokasi + $lain;
@@ -315,6 +327,7 @@ class Md_jadwal_instalasi extends CI_Model
             'perlu_hotel' => $perluHotel,
             'hotel_malam' => $hotelMalam,
             'hotel_nominal' => $hotel,
+            'perlu_bagasi' => $perluBagasi,
             'biaya_darat' => $darat,
             'biaya_bagasi' => $bagasi,
             'biaya_uang_saku' => $uangSaku,
@@ -649,13 +662,41 @@ class Md_jadwal_instalasi extends CI_Model
     }
 
     /**
-     * Estimasi moda, waktu tempuh, dan biaya perjalanan + komponen SOP LTA (hotel & uang saku).
+     * Ambil rata-rata biaya transport & hotel real dari jadwal yang sudah disetujui untuk kota tujuan yang sama.
      */
-    public static function estimateTravel($distanceKm, $hariDinas = 1)
+    public function getHistoricalCityAvg($targetKota)
+    {
+        $kota = trim((string) $targetKota);
+        if ($kota === '') {
+            return null;
+        }
+        $this->ensureTable();
+        $row = $this->db->select('COUNT(*) as cnt, AVG(pesawat_nominal + biaya_darat) as avg_transport, AVG(CASE WHEN perlu_hotel = 1 AND hotel_malam > 0 THEN hotel_nominal / hotel_malam ELSE NULL END) as avg_hotel_malam', false)
+            ->from($this->table)
+            ->where('akomodasi_status', 'disetujui')
+            ->like('kota', $kota)
+            ->where('(pesawat_nominal + biaya_darat) > 0', null, false)
+            ->get()
+            ->row();
+        if ($row && (int) $row->cnt > 0 && (float) $row->avg_transport > 0) {
+            return [
+                'count' => (int) $row->cnt,
+                'avg_transport' => (int) round((float) $row->avg_transport),
+                'avg_hotel_malam' => $row->avg_hotel_malam ? (int) round((float) $row->avg_hotel_malam) : null,
+            ];
+        }
+        return null;
+    }
+
+    /**
+     * Estimasi moda, waktu tempuh, dan biaya perjalanan + komponen SOP (hotel 300rb, uang saku 110rb, pulsa 20rb).
+     */
+    public static function estimateTravel($distanceKm, $hariDinas = 1, $historical = null)
     {
         $hari = max(1, (int) $hariDinas);
         $perluHotel = $distanceKm > 80 ? 1 : 0;
         $hotelMalam = $perluHotel ? max($hari - 1, 1) : 0;
+        $sumberEstimasi = 'Estimasi Jarak';
 
         if ($distanceKm <= 40) {
             $moda = 'Transport Lokal';
@@ -674,6 +715,16 @@ class Md_jadwal_instalasi extends CI_Model
             $perluPesawat = 1;
         }
 
+        // Jika sudah ada histori real yang disetujui untuk kota tujuan & berangkat dari Basecamp/jarak jauh, pakai rata-rata real
+        $hotelTarifMalam = self::TARIF_HOTEL_MALAM;
+        if (is_array($historical) && !empty($historical['avg_transport']) && $distanceKm > 80) {
+            $transport = (int) $historical['avg_transport'];
+            if (!empty($historical['avg_hotel_malam'])) {
+                $hotelTarifMalam = (int) $historical['avg_hotel_malam'];
+            }
+            $sumberEstimasi = 'Historis Real (' . $historical['count'] . 'x)';
+        }
+
         $sop = self::calculateSopBiayaDinas([
             'hari_dinas' => $hari,
             'perlu_pesawat' => $perluPesawat,
@@ -681,6 +732,8 @@ class Md_jadwal_instalasi extends CI_Model
             'biaya_darat' => $perluPesawat ? 0 : $transport,
             'perlu_hotel' => $perluHotel,
             'hotel_malam' => $hotelMalam,
+            'hotel_nominal' => $perluHotel ? ($hotelMalam * $hotelTarifMalam) : 0,
+            'perlu_bagasi' => 0,
         ]);
 
         return [
@@ -690,6 +743,7 @@ class Md_jadwal_instalasi extends CI_Model
             'estimasi_biaya' => (int) $sop['total'],
             'perlu_pesawat' => $perluPesawat,
             'perlu_hotel' => $perluHotel,
+            'sumber_estimasi' => $sumberEstimasi,
             'sop_rincian' => $sop,
         ];
     }
@@ -701,6 +755,7 @@ class Md_jadwal_instalasi extends CI_Model
     {
         $targetCoords = self::resolveCoords($targetKota, $targetProvinsi);
         $hariDinas = self::countHariDinas($startDate, $endDate);
+        $historical = $this->getHistoricalCityAvg($targetKota);
         $results = [];
 
         foreach ($teknisiList as $t) {
@@ -712,7 +767,9 @@ class Md_jadwal_instalasi extends CI_Model
 
             $fromCoords = self::resolveCoords($lastLoc['kota'], $lastLoc['provinsi']);
             $distanceKm = self::haversineKm($fromCoords[0], $fromCoords[1], $targetCoords[0], $targetCoords[1]);
-            $est = self::estimateTravel($distanceKm, $hariDinas);
+            // Hanya pakai histori rata-rata kota jika teknisi berangkat dari Basecamp Jakarta agar perbandingan antar kota tetap akurat
+            $useHist = (stripos((string) $lastLoc['kota'], 'jakarta') !== false) ? $historical : null;
+            $est = self::estimateTravel($distanceKm, $hariDinas, $useHist);
 
             $results[] = [
                 'teknisi_id' => $tid,
@@ -729,6 +786,7 @@ class Md_jadwal_instalasi extends CI_Model
                 'estimasi_biaya' => $est['estimasi_biaya'],
                 'perlu_pesawat' => $est['perlu_pesawat'],
                 'perlu_hotel' => $est['perlu_hotel'],
+                'sumber_estimasi' => $est['sumber_estimasi'],
                 'is_recommended' => false
             ];
         }

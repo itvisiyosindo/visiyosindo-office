@@ -416,6 +416,7 @@ class Jadwal_instalasi extends CI_Controller
         $hariDinas = max(1, (int) ($this->input->post('hari_dinas') ?: Md_jadwal_instalasi::countHariDinas($row->tanggal_mulai, $row->tanggal_selesai)));
         $perluPesawat = (int) $this->input->post('perlu_pesawat') ? 1 : 0;
         $perluHotel = (int) $this->input->post('perlu_hotel') ? 1 : 0;
+        $perluBagasi = (int) $this->input->post('perlu_bagasi') ? 1 : 0;
 
         $calc = Md_jadwal_instalasi::calculateSopBiayaDinas([
             'hari_dinas' => $hariDinas,
@@ -424,6 +425,7 @@ class Jadwal_instalasi extends CI_Controller
             'perlu_hotel' => $perluHotel,
             'hotel_malam' => $this->input->post('hotel_malam'),
             'hotel_nominal' => $this->input->post('hotel_nominal'),
+            'perlu_bagasi' => $perluBagasi,
             'biaya_darat' => $this->input->post('biaya_darat'),
             'biaya_bagasi' => $this->input->post('biaya_bagasi'),
             'biaya_uang_saku' => $this->input->post('biaya_uang_saku'),

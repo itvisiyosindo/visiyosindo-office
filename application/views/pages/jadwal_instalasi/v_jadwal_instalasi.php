@@ -506,7 +506,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     + '<td><strong>' + esc(r.nama) + '</strong>' + recBadge + '</td>'
                     + '<td>' + esc(r.lokasi_terakhir) + '<br><small class="text-muted">' + esc(r.lokasi_sumber) + '</small></td>'
                     + '<td>~' + r.jarak_km + ' km<br><small>' + esc(r.moda) + ' (~' + r.jam_tempuh + ' jam)</small></td>'
-                    + '<td><strong>' + fmtRp(r.estimasi_biaya) + '</strong><br><small class="text-muted">Transport: ' + fmtRp(r.biaya_transport) + '</small></td>'
+                    + '<td><strong>' + fmtRp(r.estimasi_biaya) + '</strong><br><small class="text-muted">Transport: ' + fmtRp(r.biaya_transport) + ' · ' + esc(r.sumber_estimasi || 'Estimasi Jarak') + '</small></td>'
                     + '<td>' + st + '</td>'
                     + '<td>' + btn + '</td>'
                     + '</tr>';
@@ -516,16 +516,22 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function recalcSopModal() {
-        var hari = Math.max(1, parseInt($('#sd_hari').val(), 10) || 1);
         var perluPesawat = $('#sd_pesawat').is(':checked');
         var perluHotel = $('#sd_hotel').is(':checked');
+        var perluBagasi = $('#sd_perlu_bagasi').is(':checked');
         $('#boxPesawat').toggle(perluPesawat);
         $('#boxHotel').toggle(perluHotel);
+        $('#sd_bagasi').prop('disabled', !perluBagasi);
+        if (!perluBagasi) {
+            $('#sd_bagasi').val(0);
+        } else if (!(parseFloat($('#sd_bagasi').val()) > 0)) {
+            $('#sd_bagasi').val(500000);
+        }
 
         var pNom = perluPesawat ? (parseFloat($('#sd_pesawat_nominal').val()) || 0) : 0;
         var hNom = perluHotel ? (parseFloat($('#sd_hotel_nominal').val()) || 0) : 0;
         var darat = parseFloat($('#sd_darat').val()) || 0;
-        var bagasi = parseFloat($('#sd_bagasi').val()) || 0;
+        var bagasi = perluBagasi ? (parseFloat($('#sd_bagasi').val()) || 0) : 0;
         var saku = parseFloat($('#sd_saku').val()) || 0;
         var pulsa = parseFloat($('#sd_pulsa').val()) || 0;
         var tlok = parseFloat($('#sd_tlok').val()) || 0;
@@ -608,39 +614,44 @@ document.addEventListener('DOMContentLoaded', function() {
 
                 h += '<div class="ji-step-box"><h6><span>3. Pengajuan Dinas, Hotel, Pesawat &amp; Rincian Biaya (SOP LTA)</span>' + statusBadge(d.surat_dinas_status) + '</h6>';
                 if (canSubmitDinas) {
-                    var defSaku = Number(d.biaya_uang_saku) > 0 ? Number(d.biaya_uang_saku) : (hariDef * 115000);
+                    var defSaku = Number(d.biaya_uang_saku) > 0 ? Number(d.biaya_uang_saku) : (hariDef * 110000);
                     var defPulsa = Number(d.biaya_pulsa) > 0 ? Number(d.biaya_pulsa) : 20000;
                     var defTlok = Number(d.biaya_transport_lokasi) > 0 ? Number(d.biaya_transport_lokasi) : 100000;
-                    var defHotelNom = Number(d.hotel_nominal) > 0 ? Number(d.hotel_nominal) : (malamDef * 500000);
+                    var defHotelNom = Number(d.hotel_nominal) > 0 ? Number(d.hotel_nominal) : (malamDef * 300000);
+                    var hasBagasi = Number(d.biaya_bagasi) > 0;
+                    var qKota = encodeURIComponent(d.kota || d.provinsi || 'Indonesia');
+                    var flightUrl = 'https://www.google.com/travel/flights?q=' + encodeURIComponent('Flights to ' + (d.kota || d.provinsi || '') + (d.tanggal_mulai ? ' on ' + d.tanggal_mulai : ''));
+                    var hotelUrl = 'https://www.google.com/travel/hotels/' + qKota + (d.tanggal_mulai ? '?q=hotel+' + qKota : '');
+
                     h += '<form id="formAjukanDinas">'
                         + '<div class="form-row">'
                         + '<div class="form-group col-md-2"><label class="small">Hari Dinas</label><input type="number" min="1" name="hari_dinas" id="sd_hari" class="form-control form-control-sm sop-calc" value="' + hariDef + '"></div>'
                         + '<div class="form-group col-md-3"><label class="small">Transport Darat (Rp)</label><input type="number" min="0" name="biaya_darat" id="sd_darat" class="form-control form-control-sm sop-calc" value="' + Number(d.biaya_darat || 0) + '"></div>'
-                        + '<div class="form-group col-md-3"><label class="small">Uang Saku &amp; Makan (Rp)</label><input type="number" min="0" name="biaya_uang_saku" id="sd_saku" class="form-control form-control-sm sop-calc" value="' + defSaku + '"></div>'
-                        + '<div class="form-group col-md-2"><label class="small">Pulsa (Rp)</label><input type="number" min="0" name="biaya_pulsa" id="sd_pulsa" class="form-control form-control-sm sop-calc" value="' + defPulsa + '"></div>'
+                        + '<div class="form-group col-md-3"><label class="small">Uang Saku &amp; Makan (110rb/hr)</label><input type="number" min="0" name="biaya_uang_saku" id="sd_saku" class="form-control form-control-sm sop-calc" value="' + defSaku + '"></div>'
+                        + '<div class="form-group col-md-2"><label class="small">Pulsa (20rb)</label><input type="number" min="0" name="biaya_pulsa" id="sd_pulsa" class="form-control form-control-sm sop-calc" value="' + defPulsa + '"></div>'
                         + '<div class="form-group col-md-2"><label class="small">Transp. Lokal</label><input type="number" min="0" name="biaya_transport_lokasi" id="sd_tlok" class="form-control form-control-sm sop-calc" value="' + defTlok + '"></div>'
                         + '</div>'
                         + '<div class="form-row align-items-center mb-2">'
                         + '<div class="col-md-3"><div class="form-check"><input type="checkbox" class="form-check-input sop-calc" id="sd_pesawat" name="perlu_pesawat" value="1"' + (d.perlu_pesawat == 1 ? ' checked' : '') + '><label class="form-check-label font-weight-bold small" for="sd_pesawat">Perlu Tiket Pesawat</label></div></div>'
-                        + '<div class="col-md-3"><div class="form-check"><input type="checkbox" class="form-check-input sop-calc" id="sd_hotel" name="perlu_hotel" value="1"' + (d.perlu_hotel == 1 ? ' checked' : '') + '><label class="form-check-label font-weight-bold small" for="sd_hotel">Perlu Hotel / Penginapan</label></div></div>'
-                        + '<div class="col-md-3"><input type="number" min="0" name="biaya_bagasi" id="sd_bagasi" class="form-control form-control-sm sop-calc" value="' + Number(d.biaya_bagasi || 0) + '" placeholder="Biaya Bagasi (Rp)"></div>'
+                        + '<div class="col-md-3"><div class="form-check"><input type="checkbox" class="form-check-input sop-calc" id="sd_hotel" name="perlu_hotel" value="1"' + (d.perlu_hotel == 1 ? ' checked' : '') + '><label class="form-check-label font-weight-bold small" for="sd_hotel">Perlu Hotel (300rb/mlm)</label></div></div>'
+                        + '<div class="col-md-3"><div class="input-group input-group-sm"><div class="input-group-prepend"><div class="input-group-text"><input type="checkbox" class="sop-calc mr-1" id="sd_perlu_bagasi" name="perlu_bagasi" value="1"' + (hasBagasi ? ' checked' : '') + '><label class="mb-0 small" for="sd_perlu_bagasi">Bagasi</label></div></div><input type="number" min="0" name="biaya_bagasi" id="sd_bagasi" class="form-control form-control-sm sop-calc" value="' + Number(d.biaya_bagasi || 0) + '" placeholder="Nominal Bagasi"' + (hasBagasi ? '' : ' disabled') + '></div></div>'
                         + '<div class="col-md-3"><input type="number" min="0" name="biaya_lain" id="sd_lain" class="form-control form-control-sm sop-calc" value="' + Number(d.biaya_lain || 0) + '" placeholder="Biaya Lain-lain (Rp)"></div>'
                         + '</div>'
                         + '<div id="boxPesawat" class="border rounded p-2 mb-2 bg-white" style="' + (d.perlu_pesawat == 1 ? '' : 'display:none;') + '">'
-                        + '<small class="font-weight-bold text-primary d-block mb-1"><i class="fas fa-plane mr-1"></i>Detail Pengajuan Pesawat</small>'
+                        + '<div class="d-flex justify-content-between align-items-center mb-1"><small class="font-weight-bold text-primary"><i class="fas fa-plane mr-1"></i>Detail Pengajuan Pesawat</small><a href="' + flightUrl + '" target="_blank" class="btn btn-xs btn-outline-info"><i class="fas fa-external-link-alt mr-1"></i>Cek Harga Tiket Live</a></div>'
                         + '<div class="form-row">'
                         + '<div class="col-md-5"><input type="text" name="opsi_jadwal_pesawat" class="form-control form-control-sm" value="' + esc(d.opsi_jadwal_pesawat || '') + '" placeholder="Opsi jadwal pesawat (maskapai, rute, jam)"></div>'
-                        + '<div class="col-md-3"><input type="number" min="0" name="pesawat_nominal" id="sd_pesawat_nominal" class="form-control form-control-sm sop-calc" value="' + Number(d.pesawat_nominal || 0) + '" placeholder="Estimasi Tiket (Rp)"></div>'
+                        + '<div class="col-md-3"><input type="number" min="0" name="pesawat_nominal" id="sd_pesawat_nominal" class="form-control form-control-sm sop-calc" value="' + Number(d.pesawat_nominal || 0) + '" placeholder="Harga Tiket Real (Rp)"></div>'
                         + '<div class="col-md-4"><input type="text" name="pesawat_lampiran" class="form-control form-control-sm" value="' + esc(d.pesawat_lampiran || '') + '" placeholder="Link screenshot harga tiket (opsional)"></div>'
                         + '</div></div>'
                         + '<div id="boxHotel" class="border rounded p-2 mb-2 bg-white" style="' + (d.perlu_hotel == 1 ? '' : 'display:none;') + '">'
-                        + '<small class="font-weight-bold text-primary d-block mb-1"><i class="fas fa-hotel mr-1"></i>Detail Pengajuan Hotel / Penginapan</small>'
+                        + '<div class="d-flex justify-content-between align-items-center mb-1"><small class="font-weight-bold text-primary"><i class="fas fa-hotel mr-1"></i>Detail Pengajuan Hotel / Penginapan</small><a href="' + hotelUrl + '" target="_blank" class="btn btn-xs btn-outline-info"><i class="fas fa-external-link-alt mr-1"></i>Cek Harga Hotel Live</a></div>'
                         + '<div class="form-row">'
                         + '<div class="col-md-4"><input type="text" name="hotel_nama" class="form-control form-control-sm" value="' + esc(d.hotel_nama || '') + '" placeholder="Rekomendasi nama hotel"></div>'
                         + '<div class="col-md-2"><input type="date" name="hotel_checkin" class="form-control form-control-sm" value="' + esc(d.hotel_checkin || d.tanggal_mulai || '') + '"></div>'
                         + '<div class="col-md-2"><input type="date" name="hotel_checkout" class="form-control form-control-sm" value="' + esc(d.hotel_checkout || d.tanggal_selesai || '') + '"></div>'
-                        + '<div class="col-md-1"><input type="number" min="1" name="hotel_malam" class="form-control form-control-sm" value="' + malamDef + '" title="Malam"></div>'
-                        + '<div class="col-md-3"><input type="number" min="0" name="hotel_nominal" id="sd_hotel_nominal" class="form-control form-control-sm sop-calc" value="' + defHotelNom + '" placeholder="Estimasi Hotel (Rp)"></div>'
+                        + '<div class="col-md-1"><input type="number" min="1" name="hotel_malam" id="sd_hotel_malam" class="form-control form-control-sm sop-calc" value="' + malamDef + '" title="Malam"></div>'
+                        + '<div class="col-md-3"><input type="number" min="0" name="hotel_nominal" id="sd_hotel_nominal" class="form-control form-control-sm sop-calc" value="' + defHotelNom + '" placeholder="Harga Hotel (Rp)"></div>'
                         + '</div></div>'
                         + '<div class="d-flex justify-content-between align-items-center mt-2">'
                         + '<div class="ji-total-box">Total Estimasi Biaya Dinas: <span id="sd_total_preview">' + fmtRp(d.estimasi_biaya) + '</span></div>'
@@ -892,12 +903,14 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     $(document).on('input change', '.sop-calc', function() {
-        if ($(this).attr('id') === 'sd_pesawat') {
-            $('#sd_bagasi').val($(this).is(':checked') ? 500000 : 0);
-        }
-        if ($(this).attr('id') === 'sd_hari') {
+        var id = $(this).attr('id');
+        if (id === 'sd_hari') {
             var h = Math.max(1, parseInt($(this).val(), 10) || 1);
-            $('#sd_saku').val(h * 115000);
+            $('#sd_saku').val(h * 110000);
+        }
+        if (id === 'sd_hotel_malam') {
+            var m = Math.max(1, parseInt($(this).val(), 10) || 1);
+            $('#sd_hotel_nominal').val(m * 300000);
         }
         recalcSopModal();
     });
