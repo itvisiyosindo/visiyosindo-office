@@ -853,6 +853,14 @@
 						</a>
 					</li>
 
+					<!-- Menu Jadwal Instalasi Unit (REQ-IT-202612-004) -->
+					<li class="<?= $this->uri->segment(1) == 'jadwal_instalasi' ? 'nav-active' : '' ?>">
+						<a class="nav-link" href="<?= base_url('jadwal_instalasi') ?>">
+							<i class="fas fa-calendar-check" aria-hidden="true"></i>
+							<span>Jadwal Instalasi Unit</span>
+						</a>
+					</li>
+
 					<!-- Menu Maintenance Aset IT -->
 					<?php
 					$isITStaff = isAdmin() || isCRO() || isGa() || sessPenggunaId() == '778' || sessPenggunaId() == '755' || sessPenggunaId() == '769' || sessPenggunaId() == '107';
