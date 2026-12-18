@@ -109,7 +109,7 @@ class Ai_assistant extends CI_Controller
         $payload = [
             'contents' => [[
                 'parts' => [[
-                    'text' => "Kamu adalah VYM Assistant, asisten kerja internal PT Visi Yosindo Medikal. Jawablah dengan ramah, singkat, dan profesional dalam Bahasa Indonesia untuk karyawan bernama {$nama}. Pertanyaan: {$question}"
+                    'text' => "Kamu adalah VISION, asisten kerja AI internal PT Visi Yosindo Medikal. Jawablah dengan ramah, singkat, dan profesional dalam Bahasa Indonesia untuk karyawan bernama {$nama}. Pertanyaan: {$question}"
                 ]]
             ]],
             'generationConfig' => [

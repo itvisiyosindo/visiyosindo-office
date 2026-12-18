@@ -65,7 +65,7 @@
   }
 </style>
 
-<div class="ai-avatar-launcher" onclick="toggleVymAiChat()" title="VYM Assistant">
+<div class="ai-avatar-launcher" onclick="toggleVymAiChat()" title="VISION — Asisten Kerja Office">
   <div class="ai-avatar-circle">
     <i class="fas fa-robot"></i>
     <span class="ai-status-dot"></span>
@@ -75,8 +75,8 @@
 <div class="ai-chat-panel" id="vymAiChatPanel">
   <div class="ai-chat-header">
     <div>
-      <div style="font-size:13.5px; font-weight:700;"><i class="fas fa-robot mr-1"></i> VYM Assistant</div>
-      <div style="font-size:10.5px; opacity:0.85;">Pendamping Kerja Office</div>
+      <div style="font-size:13.5px; font-weight:700;"><i class="fas fa-robot mr-1"></i> VISION</div>
+      <div style="font-size:10.5px; opacity:0.85;">Asisten Kerja Cerdas VYM</div>
     </div>
     <button type="button" onclick="toggleVymAiChat()" style="background:none;border:none;color:#fff;font-size:16px;cursor:pointer;"><i class="fas fa-times"></i></button>
   </div>
