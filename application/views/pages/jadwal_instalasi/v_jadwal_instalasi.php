@@ -45,8 +45,8 @@
 <section class="card ji-card">
     <header class="card-header d-flex justify-content-between align-items-center flex-wrap">
         <div>
-            <h2 class="card-title mb-0">Koordinasi Jadwal Instalasi &amp; SOP Dinas</h2>
-            <small class="text-muted">PO Mesin / PO Ukes &amp; Upar / PO Kalibrasi — Pengajuan maksimal H-3, approval dinas, hotel, pesawat &amp; biaya tersistem.</small>
+            <h2 class="card-title mb-0">Koordinasi Jadwal Instalasi &amp; SOP Dinas <span class="badge badge-success ml-1" id="jiLivePill" style="font-size:10px;vertical-align:middle;" title="Sinkronisasi otomatis setiap 10 detik">&#9679; Realtime</span></h2>
+            <small class="text-muted">PO Mesin / PO Ukes &amp; Upar / PO Kalibrasi — Pengajuan maksimal H-3, penjadwalan, tiket/hotel &amp; ceklis tersistem.</small>
         </div>
         <div class="mt-2 mt-md-0">
             <?php if ($roles['is_admin'] || $roles['is_head_accounting']): ?>
@@ -453,7 +453,38 @@ document.addEventListener('DOMContentLoaded', function() {
 
     var calendar = null;
     var calendarDirty = false;
+    var daftarDirty = true;
+    var approvalDirty = true;
+    var rekapDirty = true;
     var currentDetail = null;
+    var recTimer = null;
+    var recXhr = null;
+    var lastSyncSig = null;
+
+    function apiGet(url, data, doneCb, failCb) {
+        if (typeof data === 'function') { failCb = doneCb; doneCb = data; data = {}; }
+        return $.ajax({
+            url: url,
+            type: 'GET',
+            data: data || {},
+            dataType: 'json',
+            cache: false
+        }).done(doneCb).fail(failCb || function() {});
+    }
+
+    function setFormBusy(formEl, busy) {
+        var btns = $(formEl).find('button[type=submit]');
+        btns.each(function() {
+            var b = $(this);
+            if (busy) {
+                if (!b.data('orig-html')) b.data('orig-html', b.html());
+                b.prop('disabled', true).html('<i class="fas fa-spinner fa-spin mr-1"></i>Menyimpan...');
+            } else {
+                b.prop('disabled', false);
+                if (b.data('orig-html')) b.html(b.data('orig-html'));
+            }
+        });
+    }
 
     function notify(type, title, text) {
         if (typeof Swal !== 'undefined') {
@@ -529,9 +560,7 @@ document.addEventListener('DOMContentLoaded', function() {
             headerToolbar: { left: 'prev,next today', center: 'title', right: 'dayGridMonth,dayGridWeek,listMonth' },
             events: function(info, successCb, failureCb) {
                 var mid = new Date((info.start.getTime() + info.end.getTime()) / 2);
-                $.getJSON(BASE + 'jadwal_instalasi/get_events?year=' + mid.getFullYear())
-                    .done(successCb)
-                    .fail(failureCb);
+                apiGet(BASE + 'jadwal_instalasi/get_events', { year: mid.getFullYear() }, successCb, failureCb);
             },
             dateClick: function(info) {
                 if (!ROLES.is_visilab_cro && !ROLES.is_teknisi) return;
@@ -585,19 +614,24 @@ document.addEventListener('DOMContentLoaded', function() {
         loadRecommendations();
     }
 
-    function loadRecommendations() {
-        var kota = $('#f_kota').val();
-        var prov = $('#f_provinsi').val();
-        var tgl1 = $('#f_tanggal_mulai').val();
-        var tgl2 = $('#f_tanggal_selesai').val() || tgl1;
-        var excludeId = $('#f_id').val();
-        if (!kota && !prov && !tgl1) return;
+    function loadRecommendations(immediate) {
+        clearTimeout(recTimer);
+        var run = function() {
+            var kota = $('#f_kota').val();
+            var prov = $('#f_provinsi').val();
+            var tgl1 = $('#f_tanggal_mulai').val();
+            var tgl2 = $('#f_tanggal_selesai').val() || tgl1;
+            var excludeId = $('#f_id').val();
+            if (!kota && !prov && !tgl1) return;
 
-        $('#recLiveHotelBox').hide().empty();
-        $('#tblRekomendasi tbody').html('<tr><td colspan="6" class="text-center text-muted">Menghitung rekomendasi...</td></tr>');
-        $.getJSON(BASE + 'jadwal_instalasi/recommend_teknisi', {
-            kota: kota, provinsi: prov, tanggal_mulai: tgl1, tanggal_selesai: tgl2, exclude_id: excludeId
-        }, function(res) {
+            if (recXhr && recXhr.readyState !== 4) {
+                recXhr.abort();
+            }
+            $('#recLiveHotelBox').hide().empty();
+            $('#tblRekomendasi tbody').html('<tr><td colspan="6" class="text-center text-muted"><i class="fas fa-spinner fa-spin mr-1"></i>Menghitung rekomendasi...</td></tr>');
+            recXhr = apiGet(BASE + 'jadwal_instalasi/recommend_teknisi', {
+                kota: kota, provinsi: prov, tanggal_mulai: tgl1, tanggal_selesai: tgl2, exclude_id: excludeId
+            }, function(res) {
             if (!res.status || !res.data || !res.data.length) {
                 $('#tblRekomendasi tbody').html('<tr><td colspan="6" class="text-center text-muted">Belum ada data teknisi aktif.</td></tr>');
                 return;
@@ -653,7 +687,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 $('#f_estimasi_biaya').val('');
                 notify('warning', 'Jadwal Bentrok', 'Teknisi yang dipilih sudah memiliki jadwal di tanggal tersebut (' + conflictMap[curTech] + '). Silakan pilih teknisi lain yang tersedia atau ganti tanggal.');
             }
-        });
+            });
+        };
+        if (immediate) { run(); } else { recTimer = setTimeout(run, 250); }
     }
 
     function recalcSopModal() {
@@ -682,10 +718,12 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#sd_total_preview').text(fmtRp(total));
     }
 
-    function openDetailModal(id) {
-        $('#modalDetail').modal('show');
-        $('#detailBody').html('<div class="text-center py-4 text-muted">Memuat detail...</div>');
-        $.getJSON(BASE + 'jadwal_instalasi/detail/' + id, function(res) {
+    function openDetailModal(id, silent) {
+        if (!silent) {
+            $('#modalDetail').modal('show');
+            $('#detailBody').html('<div class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin mr-1"></i>Memuat detail...</div>');
+        }
+        apiGet(BASE + 'jadwal_instalasi/detail/' + id, {}, function(res) {
             if (!res.status) {
                 $('#detailBody').html('<div class="alert alert-danger">' + esc(res.message) + '</div>');
                 return;
@@ -951,7 +989,8 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function loadDaftar() {
-        $.getJSON(BASE + 'jadwal_instalasi/list_json', {
+        daftarDirty = false;
+        apiGet(BASE + 'jadwal_instalasi/list_json', {
             status: $('#filterStatus').val(),
             teknisi_id: $('#filterTeknisi').val()
         }, function(res) {
@@ -985,7 +1024,8 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function loadApprovalQueue() {
-        $.getJSON(BASE + 'jadwal_instalasi/approval_queue', function(res) {
+        approvalDirty = false;
+        apiGet(BASE + 'jadwal_instalasi/approval_queue', {}, function(res) {
             var rows = res.data || [];
             if (rows.length > 0) {
                 $('#badgeApprovalCount').text(rows.length).show();
@@ -1009,7 +1049,8 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function loadRekap() {
-        $.getJSON(BASE + 'jadwal_instalasi/list_json', {
+        rekapDirty = false;
+        apiGet(BASE + 'jadwal_instalasi/list_json', {
             month: $('#rekapMonth').val(),
             year: $('#rekapYear').val(),
             teknisi_id: $('#rekapTeknisi').val()
@@ -1043,9 +1084,40 @@ document.addEventListener('DOMContentLoaded', function() {
                 calendarDirty = true;
             }
         }
-        loadDaftar();
-        loadApprovalQueue();
-        loadRekap();
+        if ($('#tabDaftar').hasClass('active')) { loadDaftar(); } else { daftarDirty = true; }
+        if ($('#tabApproval').hasClass('active')) { loadApprovalQueue(); } else { approvalDirty = true; }
+        if ($('#tabRekap').hasClass('active')) { loadRekap(); } else { rekapDirty = true; }
+        pollSyncState(true);
+    }
+
+    function pollSyncState(badgeOnly) {
+        if (document.visibilityState === 'hidden') return;
+        apiGet(BASE + 'jadwal_instalasi/sync_state', {}, function(res) {
+            if (!res || !res.status) return;
+            var cnt = Number(res.approval_count || 0);
+            if (cnt > 0) { $('#badgeApprovalCount').text(cnt).show(); } else { $('#badgeApprovalCount').hide(); }
+            if (lastSyncSig === null) {
+                lastSyncSig = res.signature;
+                return;
+            }
+            if (!badgeOnly && res.signature !== lastSyncSig) {
+                lastSyncSig = res.signature;
+                if (calendar && $('#tabKalender').hasClass('active')) { calendar.refetchEvents(); } else { calendarDirty = true; }
+                if ($('#tabDaftar').hasClass('active')) { loadDaftar(); } else { daftarDirty = true; }
+                if ($('#tabApproval').hasClass('active')) { loadApprovalQueue(); } else { approvalDirty = true; }
+                if ($('#tabRekap').hasClass('active')) { loadRekap(); } else { rekapDirty = true; }
+                // Jika modal detail terbuka dan user tidak sedang mengetik di dalam form, perbarui otomatis
+                if ($('#modalDetail').hasClass('show') && currentDetail && currentDetail.id) {
+                    var focused = document.activeElement;
+                    var typingInDetail = focused && $('#modalDetail').has(focused).length && /^(INPUT|TEXTAREA|SELECT)$/.test(focused.tagName);
+                    if (!typingInDetail) {
+                        openDetailModal(currentDetail.id, true);
+                    }
+                }
+            } else if (badgeOnly) {
+                lastSyncSig = res.signature;
+            }
+        });
     }
 
     // Init: pindahkan modal ke body agar scroll tidak terhalang layout parent
@@ -1056,6 +1128,11 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
     initCalendar();
+    pollSyncState(true);
+    setInterval(function() { pollSyncState(false); }, 10000);
+    document.addEventListener('visibilitychange', function() {
+        if (document.visibilityState === 'visible') pollSyncState(false);
+    });
 
     $('#btnTambahJadwal').on('click', function() { openFormModal({}); });
     $('#btnSettingApi').on('click', function() { $('#modalApiConfig').modal('show'); });
@@ -1379,12 +1456,15 @@ document.addEventListener('DOMContentLoaded', function() {
 
     $('#formJadwal').on('submit', function(e) {
         e.preventDefault();
+        var form = this;
         var selOpt = $('#f_teknisi_id option:selected');
         if (selOpt.length && selOpt.prop('disabled')) {
             notify('error', 'Jadwal Bentrok', 'Teknisi yang dipilih berstatus BENTROK di tanggal tersebut. 1 hari hanya boleh 1 tempat untuk 1 orang.');
             return;
         }
-        $.post(BASE + 'jadwal_instalasi/save', $(this).serialize(), function(res) {
+        setFormBusy(form, true);
+        $.post(BASE + 'jadwal_instalasi/save', $(form).serialize(), function(res) {
+            setFormBusy(form, false);
             if (res.status) {
                 notify('success', 'Berhasil', res.message);
                 $('#modalFormJadwal').modal('hide');
@@ -1393,6 +1473,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 notify('error', 'Gagal', res.message);
             }
         }, 'json').fail(function(xhr) {
+            setFormBusy(form, false);
             var r = xhr.responseJSON;
             notify('error', 'Gagal', r && r.message ? r.message : 'Gagal menyimpan jadwal.');
         });
@@ -1502,10 +1583,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
     $(document).on('submit', '#formMintaOpsi', function(e) {
         e.preventDefault();
-        $.post(BASE + 'jadwal_instalasi/minta_opsi_akomodasi/' + currentDetail.id, $(this).serialize(), function(res) {
+        var f = this; setFormBusy(f, true);
+        $.post(BASE + 'jadwal_instalasi/minta_opsi_akomodasi/' + currentDetail.id, $(f).serialize(), function(res) {
+            setFormBusy(f, false);
             notify(res.status ? 'success' : 'error', res.status ? 'Permintaan Terkirim' : 'Gagal', res.message);
             if (res.status) { openDetailModal(currentDetail.id); refreshAll(); }
         }, 'json').fail(function(xhr) {
+            setFormBusy(f, false);
             var r = xhr.responseJSON;
             notify('error', 'Gagal', r && r.message ? r.message : 'Gagal mengirim permintaan ke Bu Mulya.');
         });
@@ -1513,10 +1597,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
     $(document).on('submit', '#formInputOpsiAcc', function(e) {
         e.preventDefault();
-        $.post(BASE + 'jadwal_instalasi/input_opsi_accounting/' + currentDetail.id, $(this).serialize(), function(res) {
+        var f = this; setFormBusy(f, true);
+        $.post(BASE + 'jadwal_instalasi/input_opsi_accounting/' + currentDetail.id, $(f).serialize(), function(res) {
+            setFormBusy(f, false);
             notify(res.status ? 'success' : 'error', res.status ? 'Opsi Terkirim ke PIC' : 'Gagal', res.message);
             if (res.status) { openDetailModal(currentDetail.id); refreshAll(); }
         }, 'json').fail(function(xhr) {
+            setFormBusy(f, false);
             var r = xhr.responseJSON;
             notify('error', 'Gagal', r && r.message ? r.message : 'Gagal mengirim opsi ke PIC.');
         });
@@ -1524,10 +1611,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
     $(document).on('submit', '#formPilihOpsiPic', function(e) {
         e.preventDefault();
-        $.post(BASE + 'jadwal_instalasi/pilih_opsi_pic/' + currentDetail.id, $(this).serialize(), function(res) {
+        var f = this; setFormBusy(f, true);
+        $.post(BASE + 'jadwal_instalasi/pilih_opsi_pic/' + currentDetail.id, $(f).serialize(), function(res) {
+            setFormBusy(f, false);
             notify(res.status ? 'success' : 'error', res.status ? 'Pilihan Tersimpan' : 'Gagal', res.message);
             if (res.status) { openDetailModal(currentDetail.id); refreshAll(); }
         }, 'json').fail(function(xhr) {
+            setFormBusy(f, false);
             var r = xhr.responseJSON;
             notify('error', 'Gagal', r && r.message ? r.message : 'Gagal menyimpan pilihan PIC.');
         });
@@ -1535,10 +1625,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
     $(document).on('submit', '#formAjukanRangga', function(e) {
         e.preventDefault();
-        $.post(BASE + 'jadwal_instalasi/ajukan_ke_rangga/' + currentDetail.id, $(this).serialize(), function(res) {
+        var f = this; setFormBusy(f, true);
+        $.post(BASE + 'jadwal_instalasi/ajukan_ke_rangga/' + currentDetail.id, $(f).serialize(), function(res) {
+            setFormBusy(f, false);
             notify(res.status ? 'success' : 'error', res.status ? 'Diajukan ke Pak Rangga' : 'Gagal', res.message);
             if (res.status) { openDetailModal(currentDetail.id); refreshAll(); }
         }, 'json').fail(function(xhr) {
+            setFormBusy(f, false);
             var r = xhr.responseJSON;
             notify('error', 'Gagal', r && r.message ? r.message : 'Gagal mengajukan persetujuan ke Pak Rangga.');
         });
@@ -1546,10 +1639,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
     $(document).on('submit', '#formTerbitkanTiket', function(e) {
         e.preventDefault();
-        $.post(BASE + 'jadwal_instalasi/terbitkan_tiket_voucher/' + currentDetail.id, $(this).serialize(), function(res) {
+        var f = this; setFormBusy(f, true);
+        $.post(BASE + 'jadwal_instalasi/terbitkan_tiket_voucher/' + currentDetail.id, $(f).serialize(), function(res) {
+            setFormBusy(f, false);
             notify(res.status ? 'success' : 'error', res.status ? 'E-Tiket & Voucher Terkirim' : 'Gagal', res.message);
             if (res.status) { openDetailModal(currentDetail.id); refreshAll(); }
         }, 'json').fail(function(xhr) {
+            setFormBusy(f, false);
             var r = xhr.responseJSON;
             notify('error', 'Gagal', r && r.message ? r.message : 'Gagal mengirim E-Tiket & Voucher.');
         });

@@ -6,6 +6,8 @@ use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
 
 class Jadwal_instalasi extends CI_Controller
 {
+    private $pendingNotifs = [];
+
     public function __construct()
     {
         parent::__construct();
@@ -18,102 +20,193 @@ class Jadwal_instalasi extends CI_Controller
         $this->Md_jadwal_instalasi->ensureTable();
     }
 
-    private function jsonOut($payload, $status = 200)
+    private function releaseSession()
     {
-        $this->output
-            ->set_status_header($status)
-            ->set_content_type('application/json', 'utf-8')
-            ->set_output(json_encode($payload));
+        if (session_status() === PHP_SESSION_ACTIVE) {
+            @session_write_close();
+        }
     }
 
     /**
-     * Kirim notifikasi ganda: Inbox Office (notifikasipengguna) + WhatsApp (sendWa).
+     * Kirim JSON dengan header anti-cache. Jika ada antrean notifikasi WA/Chat,
+     * response langsung dikirim & koneksi HTTP ditutup dulu agar UI instan (<150ms),
+     * lalu notifikasi dijalankan di background (fastcgi/litespeed_finish_request).
      */
+    private function jsonOut($payload, $status = 200)
+    {
+        if (empty($this->pendingNotifs)) {
+            $this->output
+                ->set_status_header($status)
+                ->set_header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0')
+                ->set_header('Pragma: no-cache')
+                ->set_header('Expires: 0')
+                ->set_content_type('application/json', 'utf-8')
+                ->set_output(json_encode($payload, JSON_UNESCAPED_UNICODE));
+            return;
+        }
+
+        $actorName = function_exists('sessNama') && sessNama() ? (string) sessNama() : '';
+        $actorId = function_exists('sessPenggunaId') ? (int) sessPenggunaId() : 0;
+        $this->releaseSession();
+
+        @ignore_user_abort(true);
+        @ini_set('zlib.output_compression', '0');
+        $json = json_encode($payload, JSON_UNESCAPED_UNICODE);
+        while (ob_get_level() > 0) {
+            @ob_end_clean();
+        }
+        http_response_code((int) $status);
+        header('Content-Type: application/json; charset=utf-8');
+        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+        header('Pragma: no-cache');
+        header('Expires: 0');
+        header('Content-Encoding: none');
+        header('Content-Length: ' . strlen($json));
+        header('Connection: close');
+        echo $json;
+        @flush();
+
+        if (function_exists('fastcgi_finish_request')) {
+            @fastcgi_finish_request();
+        } elseif (function_exists('litespeed_finish_request')) {
+            @litespeed_finish_request();
+        }
+
+        $this->flushPendingNotifs($actorId, $actorName);
+        exit;
+    }
+
     private function notifyUser($userId, $message, $senderId)
     {
         $uid = (int) $userId;
         if ($uid <= 0 || $uid === (int) $senderId) {
             return;
         }
-        $this->Md_notifikasi->pushInboxNotif($uid, $message, 'jadwal_instalasi', $senderId);
-
-        if (function_exists('sendWa') && function_exists('hostWa')) {
-            try {
-                $contact = $this->Md_jadwal_instalasi->getUserContactById($uid);
-                if ($contact && !empty($contact['phone'])) {
-                    $waMsg = "*Notifikasi Jadwal Instalasi Unit*\n\n"
-                        . "Halo " . ($contact['nama'] ?: 'Bapak/Ibu') . ",\n"
-                        . $message . "\n\n"
-                        . "Detail & proses: https://office.visiyosindo.id/jadwal_instalasi";
-                    sendWa([
-                        'devId' => hostWa('2'),
-                        'penerima' => $contact['phone'],
-                        'idPenerima1' => $uid,
-                        'pesan' => $waMsg,
-                    ]);
-                }
-            } catch (\Throwable $e) {
-                log_message('error', '[JADWAL_INSTALASI WA] ' . $e->getMessage());
-            }
-        }
+        $this->pendingNotifs[] = ['type' => 'user', 'uid' => $uid, 'msg' => $message, 'sender' => (int) $senderId];
     }
 
     private function notifyRole($role, $message, $senderId)
     {
-        $ids = $this->Md_jadwal_instalasi->getRecipientIdsByRole($role);
-        foreach ($ids as $rid) {
-            $this->notifyUser($rid, $message, $senderId);
-        }
+        $this->pendingNotifs[] = ['type' => 'role', 'role' => $role, 'msg' => $message, 'sender' => (int) $senderId];
     }
 
-    /**
-     * Kirim notifikasi ke Grup Divisi di Chat Office (room_type = 'division' via wa_group_key) — BUKAN ke Grup Case (project).
-     */
     private function notifyDivisionRoom($waGroupKey, $message, $senderId = null)
     {
-        try {
-            $this->Md_internal_chat->ensureTablesExist();
-            if (!$this->db->table_exists('internal_chat_rooms')) {
-                return;
-            }
-            $actorId = (int) ($senderId ?: sessPenggunaId());
-            if ($actorId <= 0) {
-                return;
-            }
-            $actorName = function_exists('sessNama') && sessNama() ? (string) sessNama() : ('User #' . $actorId);
-            $room = $this->db->select('id')
-                ->from('internal_chat_rooms')
-                ->where('room_type', 'division')
-                ->where('wa_group_key', $waGroupKey)
-                ->where('deleted_at IS NULL', null, false)
-                ->limit(1)
-                ->get()
-                ->row();
-            if ($room && (int) $room->id > 0) {
-                $chatText = "[Jadwal Instalasi Unit]\n" . $message . "\nBuka: https://office.visiyosindo.id/jadwal_instalasi";
-                $this->Md_internal_chat->sendMessage((int) $room->id, $actorId, $actorName, ['message' => $chatText], true);
-            }
-        } catch (\Throwable $e) {
-            log_message('error', '[JADWAL_INSTALASI DIV ROOM CHAT] ' . $e->getMessage());
-        }
+        $this->pendingNotifs[] = ['type' => 'division', 'key' => $waGroupKey, 'msg' => $message, 'sender' => (int) ($senderId ?: sessPenggunaId())];
     }
 
-    /**
-     * Kirim notifikasi ke Grup Divisi Teknisi ("TEKNISI MEDIKAL PT. VYM") di Chat Office & WhatsApp Group.
-     */
     private function notifyTeknisiGroup($message, $senderId = null)
     {
-        $this->notifyDivisionRoom('wa_teknisi_vym', $message, $senderId);
+        $this->pendingNotifs[] = ['type' => 'teknisi_group', 'msg' => $message, 'sender' => (int) ($senderId ?: sessPenggunaId())];
+    }
 
-        if (function_exists('sendWaGroup') && function_exists('hostWa')) {
+    private function flushPendingNotifs($fallbackActorId = 0, $fallbackActorName = '')
+    {
+        $queue = $this->pendingNotifs;
+        $this->pendingNotifs = [];
+        if (empty($queue)) {
+            return;
+        }
+
+        $sentWaUsers = [];
+        $sentDivMsgs = [];
+
+        $dispatchUser = function ($uid, $message, $senderId, $sendPersonalWa = true) use (&$sentWaUsers) {
+            $uid = (int) $uid;
+            if ($uid <= 0 || $uid === (int) $senderId) {
+                return;
+            }
+            $this->Md_notifikasi->pushInboxNotif($uid, $message, 'jadwal_instalasi', $senderId);
+            if ($sendPersonalWa && function_exists('sendWa') && function_exists('hostWa')) {
+                $dedupKey = $uid . '|' . md5($message);
+                if (isset($sentWaUsers[$dedupKey])) {
+                    return;
+                }
+                $sentWaUsers[$dedupKey] = true;
+                try {
+                    $contact = $this->Md_jadwal_instalasi->getUserContactById($uid);
+                    if ($contact && !empty($contact['phone'])) {
+                        $waMsg = "*Notifikasi Jadwal Instalasi Unit*\n\n"
+                            . "Halo " . ($contact['nama'] ?: 'Bapak/Ibu') . ",\n"
+                            . $message . "\n\n"
+                            . "Detail & proses: https://office.visiyosindo.id/jadwal_instalasi";
+                        sendWa([
+                            'devId' => hostWa('2'),
+                            'penerima' => $contact['phone'],
+                            'idPenerima1' => $uid,
+                            'pesan' => $waMsg,
+                        ]);
+                    }
+                } catch (\Throwable $e) {
+                    log_message('error', '[JADWAL_INSTALASI WA] ' . $e->getMessage());
+                }
+            }
+        };
+
+        $dispatchDivision = function ($waGroupKey, $message, $senderId) use (&$sentDivMsgs, $fallbackActorId, $fallbackActorName) {
+            $dedupKey = $waGroupKey . '|' . md5($message);
+            if (isset($sentDivMsgs[$dedupKey])) {
+                return;
+            }
+            $sentDivMsgs[$dedupKey] = true;
             try {
-                sendWaGroup([
-                    'devId' => hostWa('2'),
-                    'penerima' => 'TEKNISI MEDIKAL PT. VYM',
-                    'pesan' => "*Jadwal Instalasi Unit*\n\n" . $message . "\n\nBuka: https://office.visiyosindo.id/jadwal_instalasi",
-                ]);
+                if (!$this->db->table_exists('internal_chat_rooms')) {
+                    return;
+                }
+                $actorId = (int) ($senderId ?: $fallbackActorId);
+                if ($actorId <= 0) {
+                    return;
+                }
+                $actorName = $fallbackActorName ?: ('User #' . $actorId);
+                $room = $this->db->select('id')
+                    ->from('internal_chat_rooms')
+                    ->where('room_type', 'division')
+                    ->where('wa_group_key', $waGroupKey)
+                    ->where('deleted_at IS NULL', null, false)
+                    ->limit(1)
+                    ->get()
+                    ->row();
+                if ($room && (int) $room->id > 0) {
+                    $chatText = "[Jadwal Instalasi Unit]\n" . $message . "\nBuka: https://office.visiyosindo.id/jadwal_instalasi";
+                    $this->Md_internal_chat->sendMessage((int) $room->id, $actorId, $actorName, ['message' => $chatText], true);
+                }
             } catch (\Throwable $e) {
-                log_message('error', '[JADWAL_INSTALASI TEKNISI GROUP WA] ' . $e->getMessage());
+                log_message('error', '[JADWAL_INSTALASI DIV ROOM CHAT] ' . $e->getMessage());
+            }
+        };
+
+        // Untuk role Accounting, WA personal difokuskan ke PIC pemesanan (Bu Mulya 777/714) agar tidak broadcast 14x berurutan;
+        // seluruh tim Accounting tetap menerima Inbox + pesan di Grup Divisi Finance & Accounting.
+        $waPrimaryByRole = [
+            'accounting' => [777, 714],
+            'head_accounting' => [106, 107],
+        ];
+
+        foreach ($queue as $item) {
+            if ($item['type'] === 'user') {
+                $dispatchUser($item['uid'], $item['msg'], $item['sender'], true);
+            } elseif ($item['type'] === 'role') {
+                $ids = $this->Md_jadwal_instalasi->getRecipientIdsByRole($item['role']);
+                $primaryWa = $waPrimaryByRole[$item['role']] ?? null;
+                foreach ($ids as $rid) {
+                    $doWa = ($primaryWa === null) || in_array((int) $rid, $primaryWa, true);
+                    $dispatchUser($rid, $item['msg'], $item['sender'], $doWa);
+                }
+            } elseif ($item['type'] === 'division') {
+                $dispatchDivision($item['key'], $item['msg'], $item['sender']);
+            } elseif ($item['type'] === 'teknisi_group') {
+                $dispatchDivision('wa_teknisi_vym', $item['msg'], $item['sender']);
+                if (function_exists('sendWaGroup') && function_exists('hostWa')) {
+                    try {
+                        sendWaGroup([
+                            'devId' => hostWa('2'),
+                            'penerima' => 'TEKNISI MEDIKAL PT. VYM',
+                            'pesan' => "*Jadwal Instalasi Unit*\n\n" . $item['msg'] . "\n\nBuka: https://office.visiyosindo.id/jadwal_instalasi",
+                        ]);
+                    } catch (\Throwable $e) {
+                        log_message('error', '[JADWAL_INSTALASI TEKNISI GROUP WA] ' . $e->getMessage());
+                    }
+                }
             }
         }
     }
@@ -192,6 +285,7 @@ class Jadwal_instalasi extends CI_Controller
     public function get_events()
     {
         grantAccessFor('all');
+        $this->releaseSession();
         $year = (int) ($this->input->get('year') ?: date('Y'));
         $events = $this->Md_jadwal_instalasi->getCalendarEvents($year);
 
@@ -251,6 +345,7 @@ class Jadwal_instalasi extends CI_Controller
     public function list_json()
     {
         grantAccessFor('all');
+        $this->releaseSession();
         $filters = [
             'status' => $this->input->get('status'),
             'teknisi_id' => $this->input->get('teknisi_id'),
@@ -265,13 +360,32 @@ class Jadwal_instalasi extends CI_Controller
     {
         grantAccessFor('all');
         $roles = $this->getRoleFlags();
+        $this->releaseSession();
         $rows = $this->Md_jadwal_instalasi->getApprovalQueue($roles);
         $this->jsonOut(['status' => true, 'data' => $rows]);
+    }
+
+    /**
+     * Endpoint ringan (<2ms) untuk polling realtime otomatis di browser agar tidak perlu refresh manual.
+     */
+    public function sync_state()
+    {
+        grantAccessFor('all');
+        $roles = $this->getRoleFlags();
+        $this->releaseSession();
+        $sig = $this->Md_jadwal_instalasi->getSyncSignature();
+        $approvalCount = count($this->Md_jadwal_instalasi->getApprovalQueue($roles));
+        $this->jsonOut([
+            'status' => true,
+            'signature' => $sig['total'] . '|' . $sig['last_mod'],
+            'approval_count' => $approvalCount,
+        ]);
     }
 
     public function detail($id)
     {
         grantAccessFor('all');
+        $this->releaseSession();
         $row = $this->Md_jadwal_instalasi->getById($id);
         if (!$row) {
             return $this->jsonOut(['status' => false, 'message' => 'Data tidak ditemukan'], 404);
@@ -287,6 +401,7 @@ class Jadwal_instalasi extends CI_Controller
     public function recommend_teknisi()
     {
         grantAccessFor('all');
+        $this->releaseSession();
         $kota = trim((string) $this->input->get('kota'));
         $provinsi = trim((string) $this->input->get('provinsi'));
         $start = trim((string) $this->input->get('tanggal_mulai'));
@@ -317,6 +432,7 @@ class Jadwal_instalasi extends CI_Controller
     public function live_flights()
     {
         grantAccessFor('all');
+        $this->releaseSession();
         $origin = trim((string) $this->input->get('origin')) ?: 'Jakarta';
         $destKota = trim((string) $this->input->get('kota'));
         $destProv = trim((string) $this->input->get('provinsi'));
@@ -328,6 +444,7 @@ class Jadwal_instalasi extends CI_Controller
     public function live_hotels()
     {
         grantAccessFor('all');
+        $this->releaseSession();
         $destKota = trim((string) $this->input->get('kota'));
         $destProv = trim((string) $this->input->get('provinsi'));
         $checkin = trim((string) $this->input->get('checkin'));

@@ -6,6 +6,7 @@ class Md_jadwal_instalasi extends CI_Model
     protected $table = 'jadwal_instalasi_unit';
 
     const FORM_CUSTOMER_URL = 'https://docs.google.com/forms/d/1hbzLy6yq-XnAHJooouzI6UFErwuPH6w292XNhK1aKjM/viewform?edit_requested=true';
+    const SCHEMA_VERSION = '20261218_v5';
     const TARIF_UANG_SAKU = 110000;
     const TARIF_HOTEL_MALAM = 300000;
     const TARIF_BAGASI = 500000;
@@ -118,7 +119,8 @@ class Md_jadwal_instalasi extends CI_Model
     ];
 
     /**
-     * Buat tabel jika belum ada, dan tambahkan kolom SOP baru jika tabel versi awal sudah terpasang.
+     * Cek versi schema sekali saja (1 PK lookup ~0.1ms). Hanya menjalankan CREATE/ALTER TABLE saat versi schema berubah,
+     * sehingga tidak pernah menyebabkan MySQL Metadata Lock (MDL) di setiap request AJAX.
      */
     public function ensureTable()
     {
@@ -130,6 +132,15 @@ class Md_jadwal_instalasi extends CI_Model
 
         $origDebug = $this->db->db_debug;
         $this->db->db_debug = FALSE;
+
+        // Fast-path: jika versi schema sudah terbaru di tabel config, langsung keluar tanpa SHOW/ALTER TABLE
+        $verRow = @$this->db->query(
+            "SELECT `config_value` FROM `jadwal_instalasi_config` WHERE `config_key` = 'schema_version' LIMIT 1"
+        );
+        if ($verRow && $verRow->num_rows() > 0 && $verRow->row()->config_value === self::SCHEMA_VERSION) {
+            $this->db->db_debug = $origDebug;
+            return;
+        }
 
         if (!$this->db->table_exists($this->table)) {
             $sql = "CREATE TABLE IF NOT EXISTS `{$this->table}` (
@@ -340,7 +351,30 @@ class Md_jadwal_instalasi extends CI_Model
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
         }
 
+        // Tandai schema sudah up-to-date agar request berikutnya memakai fast-path
+        @$this->db->query(
+            "INSERT INTO `jadwal_instalasi_config` (`config_key`, `config_value`, `updated_at`) VALUES ('schema_version', ?, NOW())
+             ON DUPLICATE KEY UPDATE `config_value` = VALUES(`config_value`), `updated_at` = NOW()",
+            [self::SCHEMA_VERSION]
+        );
+
         $this->db->db_debug = $origDebug;
+    }
+
+    /**
+     * Ringkasan ringan (<2ms) untuk realtime auto-sync di browser tanpa perlu refresh F5.
+     */
+    public function getSyncSignature()
+    {
+        $this->ensureTable();
+        $row = $this->db->select('COUNT(*) as total, COALESCE(MAX(COALESCE(updated_at, created_at)), "") as last_mod', false)
+            ->from($this->table)
+            ->get()
+            ->row();
+        return [
+            'total' => $row ? (int) $row->total : 0,
+            'last_mod' => $row ? (string) $row->last_mod : '',
+        ];
     }
 
     public function generateKode()
@@ -1002,7 +1036,7 @@ class Md_jadwal_instalasi extends CI_Model
 
     /**
      * Ambil jarak & waktu tempuh jalan raya asli via OSRM (100% gratis tanpa API key, cache 30 hari).
-     * Fallback null jika gagal / beda pulau sehingga otomatis pakai Haversine.
+     * Gagal/timeout juga di-cache 6 jam agar form tidak pernah hang berulang-ulang jika OSRM lambat/diblokir.
      */
     public function getOsrmDrivingRoute($lat1, $lon1, $lat2, $lon2)
     {
@@ -1013,23 +1047,24 @@ class Md_jadwal_instalasi extends CI_Model
         $key = sprintf('osrm:%.3f,%.3f:%.3f,%.3f', $lat1, $lon1, $lat2, $lon2);
         $cached = $this->cacheGet($key);
         if ($cached !== null) {
-            return $cached;
+            return !empty($cached['failed']) ? null : $cached;
         }
         $url = sprintf(
             'https://router.project-osrm.org/route/v1/driving/%.5f,%.5f;%.5f,%.5f?overview=false',
             $lon1, $lat1, $lon2, $lat2
         );
-        $res = $this->httpGetJson($url, 3);
+        $res = $this->httpGetJson($url, 2);
         if (!empty($res['routes'][0]['distance']) && !empty($res['routes'][0]['duration'])) {
             $roadKm = (int) round($res['routes'][0]['distance'] / 1000);
             $roadHours = round($res['routes'][0]['duration'] / 3600, 1);
-            // Validasi wajar: rute darat tidak lebih dari 2.5x jarak lurus (hindari rute aneh lintas laut)
             if ($roadKm >= $straightKm * 0.9 && $roadKm <= $straightKm * 2.5) {
                 $val = ['distance_km' => $roadKm, 'duration_hours' => $roadHours];
                 $this->cacheSet($key, 'osrm', $val, 86400 * 30);
                 return $val;
             }
         }
+        // Cache kegagalan 6 jam supaya tidak terus-menerus menunggu timeout
+        $this->cacheSet($key, 'osrm', ['failed' => 1], 21600);
         return null;
     }
 
