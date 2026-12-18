@@ -2344,6 +2344,7 @@ class Visilab extends CI_Controller
     $data['tgl_masa_kalibrasi']       = $this->input->post('tgl_masa_kalibrasi');
     $data['tempat_kalibrasi']       = $this->input->post('tempat_kalibrasi');
     $data['link_drive']             = $this->normalizeDriveLink($this->input->post('link_drive', TRUE));
+    $data['link_foto']              = $this->normalizeDriveLink($this->input->post('link_foto', TRUE));
     //checkEmptyForm($data);
 
     $this->md_visilab->addAlat($data);
@@ -2401,6 +2402,7 @@ class Visilab extends CI_Controller
     $data['tgl_masa_kalibrasi']       = $this->input->post('tgl_masa_kalibrasi');
     $data['tempat_kalibrasi']       = $this->input->post('tempat_kalibrasi');
     $data['link_drive']             = $this->normalizeDriveLink($this->input->post('link_drive', TRUE));
+    $data['link_foto']              = $this->normalizeDriveLink($this->input->post('link_foto', TRUE));
     //checkEmptyForm($data);
     $this->md_visilab->updateAlat(['id' => $id], $data);
 
@@ -2433,6 +2435,10 @@ class Visilab extends CI_Controller
       $btn_drive  = $link_drive
         ? '<a href="' . htmlspecialchars($link_drive, ENT_QUOTES, 'UTF-8') . '" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-info" title="Buka Link Drive"><i class="fas fa-external-link-alt"></i> Buka</a>'
         : '-';
+      $link_foto  = $this->normalizeDriveLink(isset($row->link_foto) ? $row->link_foto : '');
+      $btn_foto   = $link_foto
+        ? '<a href="' . htmlspecialchars($link_foto, ENT_QUOTES, 'UTF-8') . '" target="_blank" rel="noopener noreferrer" class="btn btn-sm btn-success" title="Buka Link Foto"><i class="fas fa-image"></i> Buka</a>'
+        : '-';
 
       $th = array();
       $th[] = ++$start . '.';
@@ -2442,6 +2448,7 @@ class Visilab extends CI_Controller
       $th[] = !empty($row->tgl_masa_kalibrasi) ? $row->tgl_masa_kalibrasi : '-';
       $th[] = !empty($row->tempat_kalibrasi) ? $row->tempat_kalibrasi : '-';
       $th[] = $btn_drive;
+      $th[] = $btn_foto;
       $th[] = $li_btn;
       $data[] = $th;
     }

@@ -25,6 +25,7 @@
 							<th> Masa Berlaku Kalibrasi</th>
 							<th> Tempat Kalibrasi</th>
 							<th> Link Drive</th>
+							<th> Link Foto</th>
               <th> Aksi </th>
 						</tr>
 					</thead>
@@ -78,6 +79,10 @@
 						<label for="link_drive" class="form-control-label">Link Drive :</label>
 						<input type="text" class="form-control" id="link_drive" name="link_drive" placeholder="https://drive.google.com/...">
 					</div>
+					<div class="form-group">
+						<label for="link_foto" class="form-control-label">Link Foto :</label>
+						<input type="text" class="form-control" id="link_foto" name="link_foto" placeholder="https://drive.google.com/...">
+					</div>
                 <div id="danger-alert">Jika Data Tidak Ada, Kosongkan Saja </div>
 				</div>
 			</div>
@@ -109,7 +114,7 @@
 				}
 			},
 			columnDefs: [{
-				targets: [0, 1, 2, 3, 4, 5, 6, 7],
+				targets: [0, 1, 2, 3, 4, 5, 6, 7, 8],
 				className: 'text-center'
 			}]
 		})
@@ -138,6 +143,7 @@
 					$('#main-modal #tgl_masa_kalibrasi').val(data[0].tgl_masa_kalibrasi)
 					$('#main-modal #tempat_kalibrasi').val(data[0].tempat_kalibrasi)
 					$('#main-modal #link_drive').val(data[0].link_drive)
+					$('#main-modal #link_foto').val(data[0].link_foto)
 				})
 		})
 
