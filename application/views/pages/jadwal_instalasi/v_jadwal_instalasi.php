@@ -479,9 +479,9 @@ document.addEventListener('DOMContentLoaded', function() {
             tidak_perlu:['TIDAK PERLU','light'],
             minta_opsi:['MINTA OPSI (BU MULYA)','warning'],
             opsi_tersedia:['PILIH JADWAL (PIC)','info'],
-            dipilih_pic:['MENUNGGU PAK RANGGA','warning'],
-            menunggu_rangga:['MENUNGGU PAK RANGGA','warning'],
-            disetujui_rangga:['DISETUJUI PAK RANGGA','success'],
+            dipilih_pic:['SIAP DIPESAN (BU MULYA)','primary'],
+            menunggu_rangga:['SIAP DIPESAN (BU MULYA)','primary'],
+            disetujui_rangga:['SIAP DIPESAN (BU MULYA)','primary'],
             tiket_terbit:['E-TIKET & VOUCHER TERBIT','success']
         };
         var item = map[st] || [String(st || '-').toUpperCase(), 'secondary'];
@@ -798,24 +798,23 @@ document.addEventListener('DOMContentLoaded', function() {
                 var flightUrl = 'https://www.google.com/travel/flights?q=' + encodeURIComponent('Flights to ' + (d.kota || d.provinsi || '') + (d.tanggal_mulai ? ' on ' + d.tanggal_mulai : ''));
                 var hotelUrl = 'https://www.google.com/travel/hotels/' + qKota + '?q=hotel+' + qKota;
 
-                var stageOrder = ['minta_opsi', 'opsi_tersedia', 'dipilih_pic', 'disetujui_rangga', 'tiket_terbit'];
-                var curIdx = stage === 'menunggu_rangga' ? 2 : stageOrder.indexOf(stage);
+                var stageOrder = ['minta_opsi', 'opsi_tersedia', 'dipilih_pic', 'tiket_terbit'];
+                var curIdx = (stage === 'menunggu_rangga' || stage === 'disetujui_rangga') ? 2 : stageOrder.indexOf(stage);
                 var stepBadge = function(idx, label) {
                     var cls = (stage === 'ditolak' && idx === 2) ? 'badge-danger' : (curIdx > idx ? 'badge-success' : (curIdx === idx ? 'badge-primary' : 'badge-light text-muted'));
                     return '<span class="badge ' + cls + ' mr-1 mb-1">' + label + '</span>';
                 };
 
                 h += '<div class="ji-step-box border-info">'
-                    + '<h6><span>4. Pemesanan Tiket Transportasi &amp; Hotel (PIC &#8644; Bu Mulya &#8644; Pak Rangga)</span>' + statusBadge(stage) + '</h6>'
+                    + '<h6><span>4. Pemesanan Tiket Transportasi &amp; Hotel (PIC &#8644; Bu Mulya)</span>' + statusBadge(stage) + '</h6>'
                     + '<div class="alert alert-light border py-1 px-2 small mb-2">'
                     + '<i class="fas fa-info-circle text-info mr-1"></i><strong>Anti-Double:</strong> Alur ini khusus pemesanan <strong>Transportasi (Pesawat/Travel/Bus)</strong> &amp; <strong>Akomodasi (Hotel/Penginapan)</strong>. Untuk <strong>Lumpsum</strong> (uang makan, uang saku, uang pulsa) &amp; klaim transport pribadi teknisi, tetap ajukan di menu <a href="' + BASE + 'surat" target="_blank" class="font-weight-bold">Pembiayaan Dinas</a>.'
                     + '</div>'
                     + '<div class="mb-2">'
                     + stepBadge(0, '4.1 PIC Minta Opsi')
                     + stepBadge(1, '4.2 Bu Mulya Kirim Opsi & GDrive')
-                    + stepBadge(2, '4.3 PIC Pilih Jadwal → Pak Rangga Setujui (Grup Teknisi)')
-                    + stepBadge(3, '4.4 Bu Mulya Pesan Tiket/Hotel')
-                    + stepBadge(4, '4.5 E-Tiket & Voucher Terkirim')
+                    + stepBadge(2, '4.3 PIC Pilih Jadwal')
+                    + stepBadge(3, '4.4 Bu Mulya Pesan & Kirim E-Tiket/Voucher')
                     + '</div>';
 
                 // Ringkasan progres yang sudah tercatat
@@ -888,19 +887,9 @@ document.addEventListener('DOMContentLoaded', function() {
                         + '<div class="col-md-8"><input type="text" name="pilihan_pic_text" class="form-control form-control-sm" value="' + esc(d.pilihan_pic_text || '') + '" placeholder="Contoh: Pilih Lion Air tgl 24 jam 07.00 + Hotel Swiss-Belhotel" required></div>'
                         + '<div class="col-md-4"><button type="submit" class="btn btn-sm btn-success btn-block"><i class="fas fa-check mr-1"></i>Konfirmasi Pilihan</button></div>'
                         + '</div></form>';
-                } else if ((stage === 'dipilih_pic' || stage === 'menunggu_rangga') && ROLES.is_head_accounting) {
-                    h += '<form id="formApproveBiaya" class="border border-success rounded bg-white p-2">'
-                        + '<small class="font-weight-bold text-success d-block mb-2">4.4 Review &amp; Persetujuan Pak Rangga (Konfirmasi langsung dengan Bu Mulya → Notif Otomatis ke Grup Teknisi)</small>'
-                        + '<div class="form-row align-items-end">'
-                        + '<div class="col-md-3"><label class="small">Nominal Total (Rp, opsional)</label><input type="number" min="0" name="pengajuan_acc_nominal" class="form-control form-control-sm" value="' + Number(d.pengajuan_acc_nominal || d.estimasi_biaya || 0) + '" placeholder="Total tiket + hotel"></div>'
-                        + '<div class="col-md-5"><label class="small">Catatan Persetujuan / Alasan Revisi</label><input type="text" name="catatan" class="form-control form-control-sm" placeholder="Catatan (wajib jika tolak)"></div>'
-                        + '<div class="col-md-4 text-right">'
-                        + '<button type="button" class="btn btn-sm btn-success mr-1 btnDecideBiaya" data-decision="approve"><i class="fas fa-check-double mr-1"></i>Setujui Pemesanan</button>'
-                        + '<button type="button" class="btn btn-sm btn-danger btnDecideBiaya" data-decision="reject"><i class="fas fa-times mr-1"></i>Tolak</button>'
-                        + '</div></div></form>';
-                } else if (stage === 'disetujui_rangga' && ROLES.is_accounting) {
+                } else if ((stage === 'dipilih_pic' || stage === 'menunggu_rangga' || stage === 'disetujui_rangga') && ROLES.is_accounting) {
                     h += '<form id="formTerbitkanTiket" class="border border-primary rounded bg-white p-2">'
-                        + '<small class="font-weight-bold text-primary d-block mb-2">4.5 Bu Mulya Pesan Tiket/Hotel &amp; Lampirkan Link GDrive E-Tiket + Voucher Hotel (Terkirim ke PIC &amp; Teknisi)</small>'
+                        + '<small class="font-weight-bold text-primary d-block mb-2">4.4 Bu Mulya Pesan Tiket/Hotel &amp; Lampirkan Link GDrive E-Tiket + Voucher Hotel (Langsung Terkirim ke PIC, Teknisi &amp; Grup Teknisi)</small>'
                         + '<div class="form-row">'
                         + '<div class="form-group col-md-4 mb-2"><label class="small">Link GDrive E-Tiket Pesawat/Travel</label><input type="text" name="pesawat_tiket_gdrive" class="form-control form-control-sm" value="' + esc(d.pesawat_tiket_gdrive || '') + '" placeholder="https://drive.google.com/..."></div>'
                         + '<div class="form-group col-md-4 mb-2"><label class="small">Kode Booking Tiket</label><input type="text" name="pesawat_kode_booking" class="form-control form-control-sm" value="' + esc(d.pesawat_kode_booking || '') + '" placeholder="Kode booking / PNR"></div>'
@@ -909,7 +898,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         + '<div class="form-group col-md-3 mb-2"><label class="small">Nama Hotel</label><input type="text" name="hotel_nama" class="form-control form-control-sm" value="' + esc(d.hotel_nama || '') + '" placeholder="Nama hotel"></div>'
                         + '<div class="form-group col-md-2 mb-2"><label class="small">Kode Voucher</label><input type="text" name="hotel_kode_booking" class="form-control form-control-sm" value="' + esc(d.hotel_kode_booking || '') + '" placeholder="Kode"></div>'
                         + '<div class="form-group col-md-3 mb-2"><label class="small">Nominal Hotel Real (Rp)</label><input type="number" min="0" name="hotel_nominal" class="form-control form-control-sm" value="' + Number(d.hotel_nominal || 0) + '"></div>'
-                        + '</div><button type="submit" class="btn btn-sm btn-success"><i class="fas fa-ticket-alt mr-1"></i>Kirim E-Tiket &amp; Voucher ke PIC &amp; Teknisi</button></form>';
+                        + '</div><button type="submit" class="btn btn-sm btn-success"><i class="fas fa-ticket-alt mr-1"></i>Kirim E-Tiket &amp; Voucher ke PIC, Teknisi &amp; Grup Teknisi</button></form>';
                 }
                 h += '</div>';
 

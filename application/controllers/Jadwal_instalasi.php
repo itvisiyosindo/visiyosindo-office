@@ -860,12 +860,11 @@ class Jadwal_instalasi extends CI_Controller
             'updated_by' => $roles['uid'],
         ]);
 
-        $msg = 'PIC telah memilih jadwal tiket/hotel untuk ' . $row->kode_jadwal . ' (' . $row->nama_customer . '): "' . $pilihan . '". Siap dikonfirmasi Bu Mulya & disetujui Pak Rangga.';
+        $msg = 'PIC telah memilih jadwal tiket/hotel untuk ' . $row->kode_jadwal . ' (' . $row->nama_customer . '): "' . $pilihan . '". Silakan Bu Mulya langsung proses pemesanan & lampirkan link GDrive E-Tiket/Voucher.';
         $this->notifyRole('accounting', $msg, $roles['uid']);
-        $this->notifyRole('head_accounting', $msg, $roles['uid']);
         $this->notifyChatOffice($msg, [$row->teknisi_id], $roles['uid']);
 
-        $this->jsonOut(['status' => true, 'message' => 'Pilihan jadwal PIC tersimpan. Bu Mulya & Pak Rangga dinotifikasi untuk persetujuan pemesanan.']);
+        $this->jsonOut(['status' => true, 'message' => 'Pilihan jadwal PIC tersimpan & diteruskan ke Bu Mulya untuk langsung dipesankan.']);
     }
 
     /**
@@ -1045,7 +1044,7 @@ class Jadwal_instalasi extends CI_Controller
         $links = [];
         if ($tiketGdrive) $links[] = 'E-Tiket: ' . $tiketGdrive . ($tiketKode ? ' (Booking: ' . $tiketKode . ')' : '');
         if ($hotelGdrive) $links[] = 'Voucher Hotel: ' . $hotelGdrive . ($hotelKode ? ' (Booking: ' . $hotelKode . ')' : '');
-        $msg = 'E-Tiket & Voucher Hotel TERBIT untuk ' . $row->kode_jadwal . ' (' . $row->nama_customer . ' - ' . ($row->kota ?: '-') . '). ' . implode(' | ', $links) . '. Silakan PIC teruskan ke Teknisi.';
+        $msg = 'E-Tiket & Voucher Hotel TERBIT untuk ' . $row->kode_jadwal . ' (' . $row->nama_customer . ' - ' . ($row->kota ?: '-') . ', Teknisi: ' . ($row->teknisi_nama ?: '-') . '). ' . implode(' | ', $links) . '.';
 
         $picId = $row->pic_request_by ?: $row->created_by;
         if ($picId) {
@@ -1057,9 +1056,10 @@ class Jadwal_instalasi extends CI_Controller
                 $this->sendPreDepartureTaskNotif($row, $roles['uid']);
             }
         }
+        $this->notifyTeknisiGroup($msg, $roles['uid']);
         $this->notifyChatOffice($msg, [$picId, $row->teknisi_id], $roles['uid']);
 
-        $this->jsonOut(['status' => true, 'message' => 'Link GDrive E-Tiket & Voucher Hotel berhasil dikirim ke PIC & Teknisi.']);
+        $this->jsonOut(['status' => true, 'message' => 'Link GDrive E-Tiket & Voucher Hotel berhasil dikirim ke PIC, Teknisi, & Grup Teknisi.']);
     }
 
     private function sendPreDepartureTaskNotif($row, $senderId)
