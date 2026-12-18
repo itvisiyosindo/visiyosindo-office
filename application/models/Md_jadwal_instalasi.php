@@ -579,18 +579,15 @@ class Md_jadwal_instalasi extends CI_Model
                 $tasks[] = 'Penerbitan Surat Dinas (GA)';
             }
 
-            // Alur 6 langkah pemesanan Akomodasi & Transportasi (Non-Lumpsum: PIC <-> Bu Mulya <-> Pak Rangga)
+            // Alur 5 langkah pemesanan Akomodasi & Transportasi (PIC <-> Bu Mulya <-> Pak Rangga)
             $stage = !empty($r->akomodasi_stage) ? $r->akomodasi_stage : 'belum';
             if ((int) $r->is_locked === 1 && $stage === 'minta_opsi' && !empty($roles['is_accounting'])) {
                 $tasks[] = 'Carikan Opsi Tiket/Hotel & Link GDrive (Bu Mulya / Accounting)';
             }
-            if ((int) $r->is_locked === 1 && $stage === 'opsi_tersedia' && (!empty($roles['is_visilab_cro']) || (int) $r->created_by === (int) ($roles['uid'] ?? 0) || !empty($roles['is_admin']))) {
+            if ((int) $r->is_locked === 1 && in_array($stage, ['opsi_tersedia', 'ditolak'], true) && (!empty($roles['is_visilab_cro']) || (int) $r->created_by === (int) ($roles['uid'] ?? 0) || !empty($roles['is_admin']))) {
                 $tasks[] = 'Pilih Opsi Jadwal Tiket/Hotel (PIC)';
             }
-            if ((int) $r->is_locked === 1 && in_array($stage, ['dipilih_pic', 'ditolak'], true) && !empty($roles['is_accounting'])) {
-                $tasks[] = 'Ajukan Persetujuan Pemesanan ke Pak Rangga (Bu Mulya / Accounting)';
-            }
-            if ((int) $r->is_locked === 1 && $stage === 'menunggu_rangga' && !empty($roles['is_head_accounting'])) {
+            if ((int) $r->is_locked === 1 && in_array($stage, ['dipilih_pic', 'menunggu_rangga'], true) && !empty($roles['is_head_accounting'])) {
                 $tasks[] = 'Review & Setujui Pemesanan Tiket/Hotel (Pak Rangga)';
             }
             if ((int) $r->is_locked === 1 && $stage === 'disetujui_rangga' && !empty($roles['is_accounting'])) {

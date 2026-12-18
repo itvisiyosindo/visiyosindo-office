@@ -860,11 +860,12 @@ class Jadwal_instalasi extends CI_Controller
             'updated_by' => $roles['uid'],
         ]);
 
-        $msg = 'PIC telah memilih jadwal tiket/hotel untuk ' . $row->kode_jadwal . ' (' . $row->nama_customer . '): "' . $pilihan . '". Mohon Bu Mulya / Accounting lanjut ajukan persetujuan pemesanan ke Pak Rangga.';
+        $msg = 'PIC telah memilih jadwal tiket/hotel untuk ' . $row->kode_jadwal . ' (' . $row->nama_customer . '): "' . $pilihan . '". Siap dikonfirmasi Bu Mulya & disetujui Pak Rangga.';
         $this->notifyRole('accounting', $msg, $roles['uid']);
+        $this->notifyRole('head_accounting', $msg, $roles['uid']);
         $this->notifyChatOffice($msg, [$row->teknisi_id], $roles['uid']);
 
-        $this->jsonOut(['status' => true, 'message' => 'Pilihan jadwal PIC tersimpan dan diteruskan ke Bu Mulya / Accounting.']);
+        $this->jsonOut(['status' => true, 'message' => 'Pilihan jadwal PIC tersimpan. Bu Mulya & Pak Rangga dinotifikasi untuk persetujuan pemesanan.']);
     }
 
     /**
@@ -942,14 +943,23 @@ class Jadwal_instalasi extends CI_Controller
         }
 
         $now = date('Y-m-d H:i:s');
+        $postNominal = $this->input->post('pengajuan_acc_nominal');
+        $nominalFinal = ($postNominal !== null && $postNominal !== '' && (float) $postNominal > 0)
+            ? (float) $postNominal
+            : (float) ($row->pengajuan_acc_nominal ?: $row->estimasi_biaya ?: 0);
+
         $update = [
             'akomodasi_stage' => $decision === 'approve' ? 'disetujui_rangga' : 'ditolak',
             'akomodasi_status' => $decision === 'approve' ? 'disetujui' : 'ditolak',
+            'pengajuan_acc_nominal' => $nominalFinal,
             'biaya_approved_by' => $roles['uid'],
             'biaya_approved_at' => $now,
             'biaya_approval_catatan' => $catatan,
             'updated_by' => $roles['uid'],
         ];
+        if ($nominalFinal > 0) {
+            $update['estimasi_biaya'] = $nominalFinal;
+        }
         if ($row->perlu_pesawat) {
             $update['pesawat_status'] = $decision === 'approve' ? 'disetujui' : 'ditolak';
             $update['pesawat_approved_by'] = $roles['uid'];
@@ -963,7 +973,7 @@ class Jadwal_instalasi extends CI_Controller
 
         $this->Md_jadwal_instalasi->update($id, $update);
 
-        $nominal = (float) ($row->pengajuan_acc_nominal ?: $row->estimasi_biaya ?: 0);
+        $nominal = $nominalFinal;
         $tgl = $row->tanggal_mulai ? date('d/m/Y', strtotime($row->tanggal_mulai)) : '-';
         if ($decision === 'approve') {
             $msg = 'Saya menyetujui pemesanan tiket & akomodasi ' . $row->kode_jadwal . ' (' . $row->nama_customer . ' - ' . ($row->kota ?: '-') . ', tgl ' . $tgl . ', Teknisi: ' . ($row->teknisi_nama ?: '-') . ') — Jadwal terpilih: "' . ($row->pilihan_pic_text ?: '-') . '" | Total: Rp ' . number_format($nominal, 0, ',', '.') . ($catatan ? ' | Catatan: ' . $catatan : '') . '. Silakan Bu Mulya lanjutkan pemesanannya.';
@@ -1001,15 +1011,22 @@ class Jadwal_instalasi extends CI_Controller
         $tiketKode = trim((string) $this->input->post('pesawat_kode_booking')) ?: null;
         $hotelGdrive = trim((string) $this->input->post('hotel_voucher_gdrive')) ?: null;
         $hotelKode = trim((string) $this->input->post('hotel_kode_booking')) ?: null;
+        $pesawatNom = $this->input->post('pesawat_nominal') !== null && $this->input->post('pesawat_nominal') !== '' ? max(0, (float) $this->input->post('pesawat_nominal')) : (float) $row->pesawat_nominal;
+        $hotelNom = $this->input->post('hotel_nominal') !== null && $this->input->post('hotel_nominal') !== '' ? max(0, (float) $this->input->post('hotel_nominal')) : (float) $row->hotel_nominal;
+        $hotelNama = trim((string) $this->input->post('hotel_nama')) ?: $row->hotel_nama;
 
         if (!$tiketGdrive && !$hotelGdrive && !$tiketKode && !$hotelKode) {
             return $this->jsonOut(['status' => false, 'message' => 'Masukkan minimal satu Link GDrive E-Tiket / Voucher Hotel atau Kode Booking.'], 422);
         }
 
+        $realTotal = $pesawatNom + $hotelNom + (float) ($row->biaya_darat ?: 0);
         $update = [
+            'pesawat_nominal' => $pesawatNom,
             'pesawat_tiket_gdrive' => $tiketGdrive,
             'pesawat_kode_booking' => $tiketKode,
             'pesawat_status' => $row->perlu_pesawat ? 'booked' : $row->pesawat_status,
+            'hotel_nama' => $hotelNama,
+            'hotel_nominal' => $hotelNom,
             'hotel_voucher_gdrive' => $hotelGdrive,
             'hotel_kode_booking' => $hotelKode,
             'hotel_status' => $row->perlu_hotel ? 'booked' : $row->hotel_status,
@@ -1019,6 +1036,10 @@ class Jadwal_instalasi extends CI_Controller
             'tiket_terbit_at' => date('Y-m-d H:i:s'),
             'updated_by' => $roles['uid'],
         ];
+        if ($realTotal > 0) {
+            $update['pengajuan_acc_nominal'] = $realTotal;
+            $update['estimasi_biaya'] = $realTotal;
+        }
         $this->Md_jadwal_instalasi->update($id, $update);
 
         $links = [];
