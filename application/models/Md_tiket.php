@@ -85,8 +85,12 @@ class Md_tiket extends CI_Model
             ->join('topik_tiket tt', 't.id_topik=tt.id_topik', 'left')
             ->join('pengguna p1', 't.id_pembuat=p1.pengguna_id', 'left')
             ->join('pengguna p2', 't.id_penerima=p2.pengguna_id', 'left')
-            ->join('pelanggan p', 't.id_pelanggan=p.id_pelanggan', 'left')
-            ->where($where)
+            ->join('pelanggan p', 't.id_pelanggan=p.id_pelanggan', 'left');
+        if (isset($where['t.id_penerima']) && is_array($where['t.id_penerima'])) {
+            $this->db->where_in('t.id_penerima', array_map('intval', $where['t.id_penerima']));
+            unset($where['t.id_penerima']);
+        }
+        $this->db->where($where)
             ->order_by('t.created_at', 'DESC');
         return $this->db->get()->result();
     }
@@ -213,7 +217,7 @@ class Md_tiket extends CI_Model
     function getTiketPenerima($id)
     {
         $this->db->order_by('t.created_at', 'DESC');
-        return $this->datatables
+        $this->datatables
             ->select('
                 t.id_tiket,
 				t.kode_tiket,
@@ -237,9 +241,16 @@ class Md_tiket extends CI_Model
             ->join('topik_tiket tt', 't.id_topik=tt.id_topik')
             ->join('pengguna p', 't.id_pembuat=p.pengguna_id')
             ->join('pelanggan pel', 't.id_pelanggan=pel.id_pelanggan', 'left')
-            ->where('t.status_data = 1')
-            ->where('t.id_penerima', $id)
-            ->generate();
+            ->where('t.status_data = 1');
+
+        if (is_array($id)) {
+            $ids = implode(',', array_map('intval', $id));
+            $this->datatables->where('t.id_penerima IN (' . $ids . ')', NULL, FALSE);
+        } else {
+            $this->datatables->where('t.id_penerima', $id);
+        }
+
+        return $this->datatables->generate();
     }
 
     function getTiketGA()

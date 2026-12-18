@@ -30,6 +30,37 @@ class Tiket extends CI_Controller
         return $id_navbar;
     }
 
+    private function _resolveYuliannisaId()
+    {
+        static $cached = null;
+        if ($cached !== null) {
+            return $cached;
+        }
+        $row = $this->db->select('pengguna_id')
+            ->from('pengguna')
+            ->where('status', 1)
+            ->where('is_active', 1)
+            ->group_start()
+                ->like('nama', 'Yuliannisa')
+                ->or_like('email', 'yuliannisa')
+            ->group_end()
+            ->order_by('pengguna_id', 'DESC')
+            ->limit(1)
+            ->get()
+            ->row();
+        $cached = $row ? (int)$row->pengguna_id : 770;
+        return $cached;
+    }
+
+    private function _myTiketPenerimaIds()
+    {
+        $selfId = (int)sessPenggunaId();
+        if (isYuliannisa()) {
+            return array_values(array_unique([$selfId, 770, $this->_resolveYuliannisaId()]));
+        }
+        return $selfId;
+    }
+
     public function index()
     {
         grantAccessFor('all');
@@ -220,7 +251,7 @@ class Tiket extends CI_Controller
             //1(non Visilab) ke arifa
             $id_visilab                 = $this->input->post('id_visilab', TRUE) ?: '1';
             $data['id_visilab']            = (int)$id_visilab;
-            $data['id_penerima']           = ($id_visilab == 2) ? 770 : 755; // 2 (Visilab) ke Yuliannisa, 1 ke Arifa
+            $data['id_penerima']           = ($id_visilab == 2) ? $this->_resolveYuliannisaId() : 755; // 2 (Visilab) ke Yuliannisa, 1 ke Arifa
 
             $this->md_tiket->addTiket($data);
             $newTiketId = (int)$this->db->insert_id();
@@ -378,9 +409,10 @@ class Tiket extends CI_Controller
             $page_data['page_title']        = 'Data Tiket';
             $page_data['page_desc']         = 'Management Tiket Permasalahan';
             $page_data['kategori']          = $this->md_kategori_tiket->getByWhere(['t.is_active' => 1, 't.status' => 1]);
-            $page_data['list_kode']         = $this->md_tiket->getByWhere(['t.id_penerima' => sessPenggunaId(), 't.status_visit !=' => 2, 't.status_tiket !=' => 4]);
-            $page_data['list_kode_biaya']   = $this->md_tiket->getByWhere(['t.id_penerima' => sessPenggunaId(), 't.status_visit' => 2, 't.status_tiket !=' => 4, 't.status_surat_dinas' => 2, 'p.kota !=' => 'Pekanbaru']);
-            $page_data['list_kode_akhir']   = $this->md_tiket->getByWhere(['t.id_penerima' => sessPenggunaId(), 't.status_tiket !=' => 4, 't.status_data' => 1]);
+            $penerimaFilter                 = $this->_myTiketPenerimaIds();
+            $page_data['list_kode']         = $this->md_tiket->getByWhere(['t.id_penerima' => $penerimaFilter, 't.status_visit !=' => 2, 't.status_tiket !=' => 4]);
+            $page_data['list_kode_biaya']   = $this->md_tiket->getByWhere(['t.id_penerima' => $penerimaFilter, 't.status_visit' => 2, 't.status_tiket !=' => 4, 't.status_surat_dinas' => 2, 'p.kota !=' => 'Pekanbaru']);
+            $page_data['list_kode_akhir']   = $this->md_tiket->getByWhere(['t.id_penerima' => $penerimaFilter, 't.status_tiket !=' => 4, 't.status_data' => 1]);
             $page_data['list_pb_awal']      = $this->md_surat_list->getPbTiket(sessPenggunaId(), "pengajuan");
             $page_data['list_pb_akhir']        = $this->md_surat_list->getPbTiket(sessPenggunaId(), "laporan");
             if (isEksetkutif() || sessPenggunaId() == '755' || sessPenggunaId() == '754' || sessPenggunaId() == '770' || isYuliannisa()) {
@@ -989,7 +1021,7 @@ class Tiket extends CI_Controller
             }
         } else if ($param == 'my_tiket') {
 
-            $id_pengguna = sessPenggunaId();
+            $id_pengguna = $this->_myTiketPenerimaIds();
 
             $dt    = $this->md_tiket->getTiketPenerima($id_pengguna);
             $start = $this->input->post('start');
@@ -1584,9 +1616,10 @@ class Tiket extends CI_Controller
                 $th[] = $row->identitas_pelanggan;
                 $th[] = $row->subject;
                 $th[] = date('d-m-Y', strtotime($row->waktu_mulai)); // Tanggal Berangkat
+                $yuliannisaId = $this->_resolveYuliannisaId();
                 $isBelumDispatch = ((int)$row->status_tiket === 1)
                     && empty($dispatchedMap[(int)$row->id_tiket])
-                    && in_array((int)$row->id_penerima, array(770, 755, 751, 780), true);
+                    && in_array((int)$row->id_penerima, array(770, $yuliannisaId, 755, 751, 780), true);
                 $th[] = $isBelumDispatch
                     ? '<span class="badge badge-secondary">Belum Di-dispatch</span>'
                     : $row->nama_penerima; // Teknisi
