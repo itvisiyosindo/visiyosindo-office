@@ -116,7 +116,8 @@ class Jadwal_instalasi extends CI_Controller
             if ($uid <= 0 || $uid === (int) $senderId) {
                 return;
             }
-            $this->Md_notifikasi->pushInboxNotif($uid, $message, 'jadwal_instalasi', $senderId);
+            // senderId = 0 agar di Inbox Office tampil atas nama Sistem Office (bukan nama akun yang klik)
+            $this->Md_notifikasi->pushInboxNotif($uid, $message, 'jadwal_instalasi', 0);
             if ($sendPersonalWa && function_exists('sendWa') && function_exists('hostWa')) {
                 $dedupKey = $uid . '|' . md5($message);
                 if (isset($sentWaUsers[$dedupKey])) {
@@ -143,7 +144,7 @@ class Jadwal_instalasi extends CI_Controller
             }
         };
 
-        $dispatchDivision = function ($waGroupKey, $message, $senderId) use (&$sentDivMsgs, $fallbackActorId, $fallbackActorName) {
+        $dispatchDivision = function ($waGroupKey, $message, $senderId) use (&$sentDivMsgs) {
             $dedupKey = $waGroupKey . '|' . md5($message);
             if (isset($sentDivMsgs[$dedupKey])) {
                 return;
@@ -153,11 +154,6 @@ class Jadwal_instalasi extends CI_Controller
                 if (!$this->db->table_exists('internal_chat_rooms')) {
                     return;
                 }
-                $actorId = (int) ($senderId ?: $fallbackActorId);
-                if ($actorId <= 0) {
-                    return;
-                }
-                $actorName = $fallbackActorName ?: ('User #' . $actorId);
                 $room = $this->db->select('id')
                     ->from('internal_chat_rooms')
                     ->where('room_type', 'division')
@@ -168,7 +164,8 @@ class Jadwal_instalasi extends CI_Controller
                     ->row();
                 if ($room && (int) $room->id > 0) {
                     $chatText = "[Jadwal Instalasi Unit]\n" . $message . "\nBuka: https://office.visiyosindo.id/jadwal_instalasi";
-                    $this->Md_internal_chat->sendMessage((int) $room->id, $actorId, $actorName, ['message' => $chatText], true);
+                    // sender_id = 0 -> tampil sebagai "Sistem Office" di Chat Office (bukan nama user)
+                    $this->Md_internal_chat->sendMessage((int) $room->id, 0, 'Sistem Office', ['message' => $chatText], true);
                 }
             } catch (\Throwable $e) {
                 log_message('error', '[JADWAL_INSTALASI DIV ROOM CHAT] ' . $e->getMessage());
