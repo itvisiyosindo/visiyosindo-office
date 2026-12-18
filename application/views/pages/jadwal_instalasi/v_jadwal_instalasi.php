@@ -1,10 +1,22 @@
 <link href="https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/main.min.css" rel="stylesheet" />
 <style>
     .ji-card { background:#fff; border:1px solid #e2e8f0; border-radius:12px; box-shadow:0 1px 3px rgba(0,0,0,0.06); }
+    #jiTabs .nav-link { color:#334155 !important; font-weight:600; background:#f8fafc; border-color:#e2e8f0; margin-right:4px; }
+    #jiTabs .nav-link:hover { color:#0f172a !important; background:#f1f5f9; }
+    #jiTabs .nav-link.active { color:#1d4ed8 !important; background:#fff !important; border-color:#cbd5e1 #cbd5e1 #fff !important; border-top:2px solid #2563eb !important; }
     .ji-badge-legend span { display:inline-block; margin-right:12px; font-size:12px; color:#334155; }
     .ji-dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:5px; vertical-align:middle; }
-    #jiCalendar { min-height:520px; }
-    #jiCalendar .fc-event { cursor:pointer; font-size:12px; padding:1px 4px; }
+    #jiCalendar { min-height:540px; width:100%; }
+    #jiCalendar .fc-scrollgrid,
+    #jiCalendar .fc-col-header,
+    #jiCalendar .fc-daygrid-body,
+    #jiCalendar .fc-daygrid-body table { width:100% !important; }
+    #jiCalendar .fc-toolbar-title { font-size:1.25rem; font-weight:700; color:#1e293b; }
+    #jiCalendar .fc-col-header-cell { background:#f8fafc; padding:8px 0; font-weight:700; color:#334155; }
+    #jiCalendar .fc-daygrid-day:hover { background:#f8fafc; cursor:pointer; }
+    #jiCalendar .fc-day-today { background:#eff6ff !important; }
+    #jiCalendar .fc-event { cursor:pointer; font-size:11.5px; padding:2px 5px; border-radius:4px; border:none !important; margin-bottom:2px; }
+    #jiCalendar .fc-event-title { font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .ji-rec-table th, .ji-rec-table td { font-size:12px; vertical-align:middle !important; padding:6px 8px !important; }
     .ji-step-box { border:1px solid #e2e8f0; border-radius:8px; padding:14px; margin-bottom:14px; background:#f8fafc; }
     .ji-step-box h6 { font-weight:700; color:#1e293b; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; }
@@ -58,7 +70,7 @@
     <div class="card-body">
         <ul class="nav nav-tabs mb-3" id="jiTabs" role="tablist">
             <li class="nav-item">
-                <a class="nav-link active" data-toggle="tab" href="#tabKalender" role="tab">
+                <a class="nav-link active" data-toggle="tab" href="#tabKalender" role="tab" id="linkTabKalender">
                     <i class="fas fa-calendar-alt mr-1"></i> Kalender Jadwal
                 </a>
             </li>
@@ -405,6 +417,7 @@ document.addEventListener('DOMContentLoaded', function() {
     ]) ?>;
 
     var calendar = null;
+    var calendarDirty = false;
     var currentDetail = null;
 
     function notify(type, title, text) {
@@ -462,6 +475,8 @@ document.addEventListener('DOMContentLoaded', function() {
             initialView: 'dayGridMonth',
             locale: 'id',
             height: 'auto',
+            dayMaxEvents: 3,
+            fixedWeekCount: false,
             headerToolbar: { left: 'prev,next today', center: 'title', right: 'dayGridMonth,dayGridWeek,listMonth' },
             events: function(info, successCb, failureCb) {
                 var mid = new Date((info.start.getTime() + info.end.getTime()) / 2);
@@ -891,7 +906,15 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function refreshAll() {
-        if (calendar) calendar.refetchEvents();
+        if (calendar) {
+            if ($('#tabKalender').hasClass('active')) {
+                calendar.refetchEvents();
+                calendar.updateSize();
+                calendarDirty = false;
+            } else {
+                calendarDirty = true;
+            }
+        }
         loadDaftar();
         loadApprovalQueue();
         loadRekap();
@@ -1075,6 +1098,17 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#sd_hotel_nama').val($(this).data('name'));
         $('#sd_hotel_nominal').val(perNight * malam);
         recalcSopModal();
+    });
+    $('#linkTabKalender').on('shown.bs.tab', function() {
+        setTimeout(function() {
+            if (calendar) {
+                calendar.updateSize();
+                if (calendarDirty) {
+                    calendar.refetchEvents();
+                    calendarDirty = false;
+                }
+            }
+        }, 30);
     });
     $('#linkTabDaftar').on('shown.bs.tab', loadDaftar);
     $('#linkTabApproval').on('shown.bs.tab', loadApprovalQueue);
