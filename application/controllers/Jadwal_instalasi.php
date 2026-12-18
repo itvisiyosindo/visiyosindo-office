@@ -975,11 +975,11 @@ class Jadwal_instalasi extends CI_Controller
             'updated_by' => $roles['uid'],
         ]);
 
-        $msg = 'PIC telah memilih jadwal tiket/hotel untuk ' . $row->kode_jadwal . ' (' . $row->nama_customer . '): "' . $pilihan . '". Silakan Bu Mulya langsung proses pemesanan & lampirkan link E-Tiket/Voucher.';
+        $msg = 'PIC telah memilih jadwal tiket/hotel untuk ' . $row->kode_jadwal . ' (' . $row->nama_customer . '): "' . $pilihan . '". Silakan Bu Mulya input nominal & ajukan persetujuan pemesanan ke Pak Rangga (Head of Accounting).';
         $this->notifyRole('accounting', $msg, $roles['uid']);
         $this->notifyDivisionRoom('wa_teknisi_vym', $msg, $roles['uid']);
 
-        $this->jsonOut(['status' => true, 'message' => 'Pilihan jadwal PIC tersimpan & diteruskan ke Bu Mulya untuk langsung dipesankan.']);
+        $this->jsonOut(['status' => true, 'message' => 'Pilihan jadwal PIC tersimpan & diteruskan ke Bu Mulya untuk diajukan ke Pak Rangga.']);
     }
 
     /**
@@ -1025,7 +1025,12 @@ class Jadwal_instalasi extends CI_Controller
             'updated_by' => $roles['uid'],
         ]);
 
-        $msg = 'Mohon Persetujuan Pemesanan Tiket & Hotel ' . $row->kode_jadwal . ' (' . $row->nama_customer . ', Teknisi: ' . ($row->teknisi_nama ?: '-') . ') — Pilihan PIC: "' . ($row->pilihan_pic_text ?: '-') . '" | Total Akomodasi & Transport: Rp ' . number_format($total, 0, ',', '.') . ($gdrive ? ' | GDrive: ' . $gdrive : '');
+        $gdriveNotif = '';
+        if ($gdrive) {
+            $dec = json_decode((string) $gdrive, true);
+            $gdriveNotif = is_array($dec) ? $this->formatLinksForNotif($dec) : (string) $gdrive;
+        }
+        $msg = 'Mohon Persetujuan Pemesanan Tiket & Hotel ' . $row->kode_jadwal . ' (' . $row->nama_customer . ', Teknisi: ' . ($row->teknisi_nama ?: '-') . ') — Pilihan PIC: "' . ($row->pilihan_pic_text ?: '-') . '" | Total Akomodasi & Transport: Rp ' . number_format($total, 0, ',', '.') . ($gdriveNotif !== '' ? ' | Link: ' . $gdriveNotif : '');
         $this->notifyRole('head_accounting', $msg, $roles['uid']);
         $this->notifyDivisionRoom('wa_teknisi_vym', $msg, $roles['uid']);
 
@@ -1118,6 +1123,9 @@ class Jadwal_instalasi extends CI_Controller
         $row = $this->Md_jadwal_instalasi->getById($id);
         if (!$row) {
             return $this->jsonOut(['status' => false, 'message' => 'Data tidak ditemukan'], 404);
+        }
+        if (!$roles['is_admin'] && !in_array($row->akomodasi_stage, ['disetujui_rangga', 'tiket_terbit'], true)) {
+            return $this->jsonOut(['status' => false, 'message' => 'Pemesanan tiket & hotel harus disetujui Pak Rangga (Head of Accounting) terlebih dahulu.'], 422);
         }
 
         $parsedTiket = $this->collectLinksInput(
