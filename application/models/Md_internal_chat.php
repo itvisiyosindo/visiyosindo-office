@@ -27,7 +27,7 @@ class Md_internal_chat extends CI_Model
         $checked = true;
 
         // Hindari 20+ query DDL/SHOW COLUMNS di setiap request AJAX dengan file stamp versi skema
-        $stampFile = defined('FCPATH') ? (FCPATH . 'uploads/internal_chat/.schema_v20261218') : '';
+        $stampFile = defined('FCPATH') ? (FCPATH . 'uploads/internal_chat/.schema_v20261219') : '';
         if ($stampFile !== '' && is_file($stampFile)) {
             return;
         }
@@ -221,6 +221,18 @@ class Md_internal_chat extends CI_Model
             PRIMARY KEY (`id`),
             KEY `idx_rem_due` (`status`, `remind_at`),
             KEY `idx_rem_room` (`room_id`, `status`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
+
+        @$this->db->query("CREATE TABLE IF NOT EXISTS `internal_chat_stars` (
+            `id` INT(11) NOT NULL AUTO_INCREMENT,
+            `message_id` INT(11) NOT NULL,
+            `room_id` INT(11) NOT NULL,
+            `pengguna_id` INT(11) NOT NULL,
+            `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (`id`),
+            UNIQUE KEY `uq_star_msg_user` (`message_id`, `pengguna_id`),
+            KEY `idx_star_user_created` (`pengguna_id`, `created_at`),
+            KEY `idx_star_room_user` (`room_id`, `pengguna_id`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
 
         @$this->db->query("CREATE TABLE IF NOT EXISTS `internal_chat_account_links` (
@@ -2158,10 +2170,29 @@ class Md_internal_chat extends CI_Model
             }
         }
 
+        // Batch load pesan berbintang (per-user, mengikuti akun tertaut)
+        $starredByMsg = [];
+        if (!empty($msgIds) && !empty($viewerLinked)) {
+            $origDebug = $this->db->db_debug;
+            $this->db->db_debug = FALSE;
+            $sRows = @$this->db
+                ->select('message_id')
+                ->from('internal_chat_stars')
+                ->where_in('message_id', $msgIds)
+                ->where_in('pengguna_id', $viewerLinked)
+                ->get()
+                ->result();
+            $this->db->db_debug = $origDebug;
+            foreach ((array) $sRows as $sr) {
+                $starredByMsg[(int) $sr->message_id] = true;
+            }
+        }
+
         $nowTs = time();
         foreach ($rows as $r) {
             $mid = (int) $r->id;
             $r->sender_name = $this->formatChatDisplayName($r->sender_id ?? 0, $r->sender_name ?? '');
+            $r->is_starred = !empty($starredByMsg[$mid]);
             $r->image_is_expired = false;
             $r->image_remaining_sec = null;
             if (!empty($r->image_expires_at)) {
@@ -5422,6 +5453,138 @@ class Md_internal_chat extends CI_Model
             }
         }
         return $pruned['names'];
+    }
+
+    /**
+     * Toggle pesan berbintang (personal per-user, mengikuti akun tertaut) seperti WhatsApp.
+     */
+    public function toggleStar($msgId, $penggunaId, $isAdmin = false)
+    {
+        $msgId = (int) $msgId;
+        $msg = $this->getMessageById($msgId);
+        if (!$msg || (int) ($msg->is_deleted ?? 0) === 1 || (int) ($msg->is_system ?? 0) === 1) {
+            return ['error' => 'Pesan tidak valid untuk diberi bintang.'];
+        }
+        $roomId = (int) $msg->room_id;
+        if (!$this->isMember($roomId, $penggunaId, $isAdmin)) {
+            return ['error' => 'Anda bukan anggota room ini.'];
+        }
+        $canonical = $this->getCanonicalUserId($penggunaId);
+        $linkedIds = $this->getLinkedUserIds($canonical);
+
+        $existing = $this->db
+            ->select('id')
+            ->from('internal_chat_stars')
+            ->where('message_id', $msgId)
+            ->where_in('pengguna_id', $linkedIds)
+            ->limit(1)
+            ->get()
+            ->row();
+
+        if ($existing) {
+            $this->db
+                ->where('message_id', $msgId)
+                ->where_in('pengguna_id', $linkedIds)
+                ->delete('internal_chat_stars');
+            $starred = false;
+        } else {
+            @$this->db->query(
+                "INSERT IGNORE INTO internal_chat_stars (message_id, room_id, pengguna_id, created_at) VALUES (?, ?, ?, ?)",
+                [$msgId, $roomId, $canonical, date('Y-m-d H:i:s')]
+            );
+            $starred = true;
+        }
+
+        return [
+            'starred' => $starred,
+            'message' => $this->getEnrichedMessageById($msgId, $penggunaId),
+        ];
+    }
+
+    /**
+     * Daftar pesan berbintang milik user (bisa lintas semua room atau difilter 1 room).
+     */
+    public function getStarredMessages($penggunaId, $roomId = 0, $limit = 60, $isAdmin = false)
+    {
+        $linkedIds = $this->getLinkedUserIds($penggunaId);
+        if (empty($linkedIds)) {
+            return [];
+        }
+        $roomId = (int) $roomId;
+        $limit = max(1, min(100, (int) $limit));
+
+        $ph = implode(',', array_fill(0, count($linkedIds), '?'));
+        $params = $linkedIds;
+        $roomSql = '';
+        if ($roomId > 0) {
+            $roomSql = 'AND s.room_id = ?';
+            $params[] = $roomId;
+        }
+        $memberJoinSql = '';
+        if (!$isAdmin) {
+            $memberJoinSql = "INNER JOIN (
+                    SELECT DISTINCT room_id
+                    FROM internal_chat_members
+                    WHERE pengguna_id IN ({$ph})
+                ) mem ON mem.room_id = m.room_id";
+            $params = array_merge($params, $linkedIds);
+        }
+
+        $sql = "SELECT
+                    m.id,
+                    m.room_id,
+                    r.title AS room_title,
+                    r.room_type,
+                    COALESCE(p.nama, CASE WHEN m.sender_id = 0 THEN 'Sistem Office' ELSE NULL END) AS sender_name,
+                    m.message,
+                    m.gdrive_title,
+                    m.image_path,
+                    m.card_json,
+                    m.poll_json,
+                    m.created_at,
+                    MAX(s.created_at) AS starred_at
+                FROM internal_chat_stars s
+                INNER JOIN internal_chat_messages m ON m.id = s.message_id AND m.is_deleted = 0 AND m.is_system = 0
+                INNER JOIN internal_chat_rooms r ON r.id = m.room_id AND r.deleted_at IS NULL
+                {$memberJoinSql}
+                LEFT JOIN pengguna p ON p.pengguna_id = m.sender_id
+                WHERE s.pengguna_id IN ({$ph})
+                  {$roomSql}
+                GROUP BY m.id
+                ORDER BY starred_at DESC
+                LIMIT {$limit}";
+
+        $rows = $this->db->query($sql, $params)->result();
+        $out = [];
+        foreach ((array) $rows as $r) {
+            $snippet = trim((string) ($r->message ?? ''));
+            if ($snippet === '' && !empty($r->card_json)) {
+                $c = @json_decode($r->card_json, true);
+                $snippet = '[' . strtoupper($c['type'] ?? 'Card') . '] ' . ($c['title'] ?? '');
+            } elseif ($snippet === '' && !empty($r->poll_json)) {
+                $pl = @json_decode($r->poll_json, true);
+                $snippet = ($pl['kind'] ?? '') === 'checklist'
+                    ? ('[Checklist] ' . ($pl['title'] ?? ''))
+                    : ('[Polling] ' . ($pl['question'] ?? ''));
+            } elseif ($snippet === '' && !empty($r->image_path)) {
+                $snippet = $this->isPdfAttachmentPath($r->image_path)
+                    ? ('[PDF] ' . $this->extractAttachmentDisplayName($r->image_path, (int) $r->id))
+                    : '[Foto]';
+            } elseif ($snippet === '' && !empty($r->gdrive_title)) {
+                $snippet = '[GDrive] ' . $r->gdrive_title;
+            }
+            $out[] = [
+                'id'          => (int) $r->id,
+                'room_id'     => (int) $r->room_id,
+                'room_title'  => (string) $r->room_title,
+                'room_type'   => (string) $r->room_type,
+                'sender_name' => $this->formatChatDisplayName(0, $r->sender_name ?: 'Pengguna'),
+                'snippet'     => $this->_cut(preg_replace('/\s+/', ' ', $snippet), 160),
+                'created_at'  => $r->created_at,
+                'starred_at'  => $r->starred_at,
+            ];
+        }
+        return $out;
     }
 
     public function getTypingUsersForRooms($roomIds, $viewerId)

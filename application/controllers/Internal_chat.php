@@ -1316,6 +1316,35 @@ class Internal_chat extends CI_Controller
         ]);
     }
 
+    public function toggle_star()
+    {
+        $me = $this->_me();
+        $msgId = (int) $this->input->post('message_id');
+        $res = $this->md_internal_chat->toggleStar($msgId, $me['id'], !empty($me['is_admin']));
+        if (!empty($res['error'])) {
+            $this->_json(['status' => 'error', 'msg' => $res['error']], 422);
+        }
+        $this->_json([
+            'status'  => 'ok',
+            'starred' => !empty($res['starred']),
+            'message' => $res['message'],
+        ]);
+    }
+
+    public function starred_messages()
+    {
+        $me = $this->_me();
+        $roomId = (int) $this->input->get('room_id');
+        if ($roomId > 0 && !$this->md_internal_chat->isMember($roomId, $me['id'], !empty($me['is_admin']))) {
+            $this->_json(['status' => 'error', 'msg' => 'Anda bukan anggota room ini.'], 403);
+        }
+        $items = $this->md_internal_chat->getStarredMessages($me['id'], $roomId, 60, !empty($me['is_admin']));
+        $this->_json([
+            'status' => 'ok',
+            'items'  => $items,
+        ]);
+    }
+
     public function search_messages()
     {
         $me = $this->_me();

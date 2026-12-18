@@ -1753,6 +1753,21 @@ body.icw-standalone-app #icw-panel {
     margin-right: 4px;
     font-size: 10px;
 }
+.icw-star-tag {
+    color: #f59e0b;
+    margin-right: 4px;
+    font-size: 10px;
+}
+.icw-starred-item {
+    padding: 9px 10px;
+    border: 1px solid #e2e8f0;
+    border-left: 3px solid #f59e0b;
+    border-radius: 9px;
+    background: #fffbeb;
+    margin-bottom: 8px;
+    cursor: pointer;
+}
+.icw-starred-item:hover { background: #fef3c7; }
 
 /* Smart Card (/po, /stok, /task, /izin) */
 .icw-smart-card {
@@ -2657,6 +2672,9 @@ body.icw-standalone-app #icw-panel {
                     <button type="button" class="icw-font-val" id="icw-btn-font-reset" title="Klik untuk reset ke normal (13px)">13</button>
                     <button type="button" class="icw-font-btn" id="icw-btn-font-inc" title="Perbesar huruf">A+</button>
                 </div>
+                <button type="button" class="icw-top-btn" id="icw-btn-starred" title="Pesan Berbintang Saya">
+                    <i class="fas fa-star" style="color:#fbbf24;"></i>
+                </button>
                 <button type="button" class="icw-top-btn" id="icw-btn-theme" title="Atur Warna Chat &amp; Background">
                     <i class="fas fa-palette"></i>
                 </button>
@@ -3047,6 +3065,24 @@ body.icw-standalone-app #icw-panel {
                     <div style="font-size:11px;font-weight:700;color:#64748b;margin-bottom:6px;">DAFTAR AKUN TERTAUT</div>
                     <div id="icw-link-list" style="max-height:190px;overflow-y:auto;"></div>
                 </div>
+                <div class="icw-modal-foot">
+                    <button type="button" class="icw-btn-sec icw-close-overlay">Tutup</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Modal: Pesan Berbintang -->
+        <div class="icw-overlay" id="icw-modal-starred">
+            <div class="icw-modal" style="max-width:480px;height:78%;">
+                <div class="icw-modal-head">
+                    <span><i class="fas fa-star" style="color:#f59e0b;"></i> Pesan Berbintang</span>
+                    <button type="button" class="icw-act-btn icw-close-overlay"><i class="fas fa-times"></i></button>
+                </div>
+                <div style="display:flex;gap:6px;padding:8px 14px;border-bottom:1px solid #e2e8f0;background:#f8fafc;">
+                    <button type="button" class="icw-btn-pri icw-starred-tab" data-scope="all" style="font-size:11.5px;padding:4px 10px;">Semua Room</button>
+                    <button type="button" class="icw-btn-sec icw-starred-tab" data-scope="room" id="icw-starred-tab-room" style="font-size:11.5px;padding:4px 10px;">Room Ini</button>
+                </div>
+                <div class="icw-modal-body" id="icw-starred-list" style="overflow-y:auto;"></div>
                 <div class="icw-modal-foot">
                     <button type="button" class="icw-btn-sec icw-close-overlay">Tutup</button>
                 </div>
@@ -4454,6 +4490,8 @@ body.icw-standalone-app #icw-panel {
               '</button>'
             : '';
         var pinTagHtml = parseInt(m.is_pinned || 0, 10) === 1 ? '<span class="icw-pin-tag" title="Pesan disematkan"><i class="fas fa-thumbtack"></i></span>' : '';
+        var isStarred = !!m.is_starred;
+        var starTagHtml = isStarred ? '<span class="icw-star-tag" title="Pesan berbintang"><i class="fas fa-star"></i></span>' : '';
         var editedHtml = m.edited_at ? '<span class="icw-edited-tag">diedit</span>' : '';
         var readHtml = renderReadReceiptHtml(m);
         var canMod = canModifyMsg(m);
@@ -4480,12 +4518,13 @@ body.icw-standalone-app #icw-panel {
                     cardHtml +
                     pollHtml +
                     ackHtml +
-                    '<div class="icw-msg-time">' + pinTagHtml + editedHtml + esc(fmtTime(m.created_at)) + readHtml + '</div>' +
+                    '<div class="icw-msg-time">' + starTagHtml + pinTagHtml + editedHtml + esc(fmtTime(m.created_at)) + readHtml + '</div>' +
                 '</div>' +
                 '<div class="icw-msg-actions">' +
                     '<button type="button" class="icw-act-btn icw-open-rx-picker" data-msg-id="' + m.id + '" title="Reaksi Cepat"><i class="far fa-smile"></i></button>' +
                     '<button type="button" class="icw-act-btn icw-do-reply" data-msg-id="' + m.id + '" title="Balas"><i class="fas fa-reply"></i></button>' +
                     '<button type="button" class="icw-act-btn icw-do-thread" data-msg-id="' + m.id + '" title="Diskusi Berutas (Thread)"><i class="fas fa-comments"></i></button>' +
+                    '<button type="button" class="icw-act-btn icw-do-star" data-msg-id="' + m.id + '" title="' + (isStarred ? 'Hapus Bintang' : 'Beri Bintang') + '" style="' + (isStarred ? 'color:#f59e0b;border-color:#fcd34d;background:#fffbeb;' : '') + '"><i class="' + (isStarred ? 'fas' : 'far') + ' fa-star"></i></button>' +
                     '<button type="button" class="icw-act-btn icw-do-decision" data-msg-id="' + m.id + '" title="' + (isDecision ? 'Lepas Tanda Keputusan' : 'Tandai Keputusan Final') + '" style="' + (isDecision ? 'background:#16a34a;color:#fff;border-color:#16a34a;' : '') + '"><i class="fas fa-gavel"></i></button>' +
                     '<button type="button" class="icw-act-btn icw-do-remind" data-msg-id="' + m.id + '" title="Jadwalkan Pengingat Follow-Up"><i class="far fa-bell"></i></button>' +
                     '<button type="button" class="icw-act-btn icw-do-pin" data-msg-id="' + m.id + '" title="' + (parseInt(m.is_pinned || 0, 10) === 1 ? 'Lepas Pin' : 'Sematkan Pesan') + '"><i class="fas fa-thumbtack"></i></button>' +
@@ -6909,6 +6948,7 @@ body.icw-standalone-app #icw-panel {
         }
         items.push('<button type="button" class="icw-ctx-item" data-ctx-act="forward" data-msg-id="' + m.id + '"><i class="fas fa-share"></i><span>Teruskan</span></button>');
         items.push('<button type="button" class="icw-ctx-item" data-ctx-act="pin" data-msg-id="' + m.id + '"><i class="fas fa-thumbtack"></i><span>' + (isPinned ? 'Lepas Pin' : 'Sematkan') + '</span></button>');
+        items.push('<button type="button" class="icw-ctx-item" data-ctx-act="star" data-msg-id="' + m.id + '"><i class="' + (m.is_starred ? 'fas' : 'far') + ' fa-star" style="' + (m.is_starred ? 'color:#fbbf24;' : '') + '"></i><span>' + (m.is_starred ? 'Hapus Bintang' : 'Beri Bintang') + '</span></button>');
         items.push('<button type="button" class="icw-ctx-item" data-ctx-act="decision" data-msg-id="' + m.id + '"><i class="fas fa-gavel"></i><span>' + (isDecision ? 'Lepas Keputusan' : 'Keputusan Final') + '</span></button>');
         items.push('<button type="button" class="icw-ctx-item" data-ctx-act="remind" data-msg-id="' + m.id + '"><i class="far fa-bell"></i><span>Ingatkan Follow-Up</span></button>');
         if (!isMine) {
@@ -7009,6 +7049,7 @@ body.icw-standalone-app #icw-panel {
         else if (act === 'copy') { copyTextToClipboard(copyTxt); }
         else if (act === 'forward') { openForwardModal(m); }
         else if (act === 'pin') { $('#icw-msg-' + msgId + ' .icw-do-pin').trigger('click'); }
+        else if (act === 'star') { toggleStarMessage(msgId); }
         else if (act === 'decision') { $('#icw-msg-' + msgId + ' .icw-do-decision').trigger('click'); }
         else if (act === 'remind') { $('#icw-msg-' + msgId + ' .icw-do-remind').trigger('click'); }
         else if (act === 'edit') { $('#icw-msg-' + msgId + ' .icw-do-edit').trigger('click'); }
@@ -7021,6 +7062,79 @@ body.icw-standalone-app #icw-panel {
         if (e.key === 'Escape' && $('#icw-ctx-menu').hasClass('open')) closeContextMenu();
     });
     $('#icw-messages').on('scroll', closeContextMenu);
+    function toggleStarMessage(msgId, onDone) {
+        msgId = parseInt(msgId || 0, 10);
+        if (!msgId) return;
+        $.post(API + 'toggle_star', { message_id: msgId }, function(res) {
+            if (res && res.status === 'ok') {
+                if (res.message) replaceLocalMessage(res.message);
+                showCopyToast(res.starred ? 'Pesan diberi bintang' : 'Bintang dihapus');
+                if (typeof onDone === 'function') onDone(res);
+            }
+        }, 'json');
+    }
+
+    var starredScope = 'all';
+    function loadStarredMessages(scope) {
+        starredScope = (scope === 'room' && state.activeRoomId) ? 'room' : 'all';
+        $('.icw-starred-tab').removeClass('icw-btn-pri').addClass('icw-btn-sec');
+        $('.icw-starred-tab[data-scope="' + starredScope + '"]').removeClass('icw-btn-sec').addClass('icw-btn-pri');
+        $('#icw-starred-tab-room').toggle(!!state.activeRoomId);
+        var $list = $('#icw-starred-list');
+        $list.html('<div style="text-align:center;color:#94a3b8;padding:24px 8px;font-size:12px;"><i class="fas fa-spinner fa-spin"></i> Memuat pesan berbintang...</div>');
+        var url = API + 'starred_messages' + (starredScope === 'room' ? ('?room_id=' + state.activeRoomId) : '');
+        $.getJSON(url, function(res) {
+            var items = (res && res.items) ? res.items : [];
+            if (!items.length) {
+                $list.html('<div style="text-align:center;color:#94a3b8;padding:28px 12px;font-size:12px;"><i class="far fa-star" style="font-size:24px;display:block;margin-bottom:8px;color:#cbd5e1;"></i>Belum ada pesan berbintang.<br><span style="font-size:11px;">Klik kanan pada pesan lalu pilih <strong>Beri Bintang</strong> untuk menyimpannya di sini.</span></div>');
+                return;
+            }
+            var html = items.map(function(it) {
+                return '<div class="icw-starred-item" data-room-id="' + it.room_id + '" data-msg-id="' + it.id + '" data-room-type="' + esc(it.room_type) + '">' +
+                    '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:3px;">' +
+                        '<div style="font-size:11px;font-weight:700;color:#b45309;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' +
+                            '<i class="fas fa-star" style="color:#f59e0b;margin-right:4px;"></i>' + esc(it.room_title) +
+                        '</div>' +
+                        '<div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">' +
+                            '<span style="font-size:10px;color:#64748b;">' + esc(fmtTime(it.created_at)) + '</span>' +
+                            '<button type="button" class="icw-act-btn icw-unstar-item" data-msg-id="' + it.id + '" title="Hapus Bintang" style="width:20px;height:20px;font-size:10px;"><i class="fas fa-times"></i></button>' +
+                        '</div>' +
+                    '</div>' +
+                    '<div style="font-size:12px;color:#0f172a;word-break:break-word;"><strong>' + esc(it.sender_name) + ':</strong> ' + esc(it.snippet || '[Lampiran]') + '</div>' +
+                '</div>';
+            }).join('');
+            $list.html(html);
+        });
+    }
+
+    $('#icw-messages').on('click', '.icw-do-star', function() {
+        toggleStarMessage($(this).data('msg-id'));
+    });
+    $('#icw-btn-starred').on('click', function() {
+        $('#icw-modal-starred').addClass('open');
+        loadStarredMessages('all');
+    });
+    $('.icw-starred-tab').on('click', function() {
+        loadStarredMessages($(this).data('scope'));
+    });
+    $('#icw-starred-list').on('click', '.icw-unstar-item', function(e) {
+        e.stopPropagation();
+        var mid = parseInt($(this).data('msg-id'), 10);
+        toggleStarMessage(mid, function() {
+            loadStarredMessages(starredScope);
+        });
+    }).on('click', '.icw-starred-item', function() {
+        var rid = parseInt($(this).data('room-id'), 10);
+        var mid = parseInt($(this).data('msg-id'), 10);
+        var rtype = $(this).data('room-type') || '';
+        $('#icw-modal-starred').removeClass('open');
+        if (rid === state.activeRoomId) {
+            jumpToMessage(mid);
+        } else {
+            openRoomAtMessage(rid, mid, rtype);
+        }
+    });
+
     $('#icw-messages').on('click', '.icw-do-vote', function() {
         var msgId = parseInt($(this).data('msg-id'), 10);
         var optId = parseInt($(this).data('opt-id'), 10);
