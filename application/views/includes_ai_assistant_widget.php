@@ -63,20 +63,61 @@
   .ai-send-btn {
     width: 34px; height: 34px; border-radius: 50%; border: none; background: #2563eb; color: #fff; cursor: pointer;
   }
+  @keyframes vyraBlink {
+    0%, 92%, 100% { transform: scaleY(1); }
+    96% { transform: scaleY(0.1); }
+  }
+  .vyra-eye { transform-origin: center; animation: vyraBlink 4s infinite; }
 </style>
 
-<div class="ai-avatar-launcher" onclick="toggleVymAiChat()" title="VISION — Asisten Kerja Office">
-  <div class="ai-avatar-circle">
-    <i class="fas fa-robot"></i>
+<div class="ai-avatar-launcher" onclick="toggleVymAiChat()" title="VYRA — Asisten Kerja Cerdas VYM">
+  <div class="ai-avatar-circle" style="padding:0; overflow:hidden;">
+    <svg viewBox="0 0 64 64" width="54" height="54" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <linearGradient id="vyraBg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#3b82f6"/>
+          <stop offset="100%" stop-color="#1e3a8a"/>
+        </linearGradient>
+      </defs>
+      <circle cx="32" cy="32" r="32" fill="url(#vyraBg)"/>
+      <!-- Hair back -->
+      <path d="M16 32 C16 16, 48 16, 48 32 L48 44 C48 46, 16 46, 16 44 Z" fill="#0f172a"/>
+      <!-- Shoulders / Collar -->
+      <path d="M14 60 C14 48, 50 48, 50 60 Z" fill="#ffffff"/>
+      <path d="M26 50 L32 58 L38 50 Z" fill="#2563eb"/>
+      <!-- Face -->
+      <circle cx="32" cy="31" r="13" fill="#fde6d8"/>
+      <!-- Hair bangs -->
+      <path d="M19 29 C20 18, 44 18, 45 29 C40 23, 24 23, 19 29 Z" fill="#1e293b"/>
+      <!-- Headset -->
+      <path d="M17 31 C17 17, 47 17, 47 31" fill="none" stroke="#60a5fa" stroke-width="2.5"/>
+      <rect x="14" y="27" width="4" height="9" rx="2" fill="#38bdf8"/>
+      <rect x="46" y="27" width="4" height="9" rx="2" fill="#38bdf8"/>
+      <!-- Eyes & Smile -->
+      <circle class="vyra-eye" cx="27" cy="31" r="1.8" fill="#0f172a"/>
+      <circle class="vyra-eye" cx="37" cy="31" r="1.8" fill="#0f172a"/>
+      <path d="M28 36 Q32 39.5 36 36" fill="none" stroke="#b45309" stroke-width="1.6" stroke-linecap="round"/>
+    </svg>
     <span class="ai-status-dot"></span>
   </div>
 </div>
 
 <div class="ai-chat-panel" id="vymAiChatPanel">
   <div class="ai-chat-header">
-    <div>
-      <div style="font-size:13.5px; font-weight:700;"><i class="fas fa-robot mr-1"></i> VISION</div>
-      <div style="font-size:10.5px; opacity:0.85;">Asisten Kerja Cerdas VYM</div>
+    <div style="display:flex;align-items:center;gap:10px;">
+      <svg viewBox="0 0 64 64" width="34" height="34" xmlns="http://www.w3.org/2000/svg" style="border-radius:50%;border:1.5px solid rgba(255,255,255,0.6);">
+        <circle cx="32" cy="32" r="32" fill="#1e40af"/>
+        <path d="M14 60 C14 48, 50 48, 50 60 Z" fill="#ffffff"/>
+        <circle cx="32" cy="31" r="13" fill="#fde6d8"/>
+        <path d="M19 29 C20 18, 44 18, 45 29 C40 23, 24 23, 19 29 Z" fill="#1e293b"/>
+        <circle cx="27" cy="31" r="1.8" fill="#0f172a"/>
+        <circle cx="37" cy="31" r="1.8" fill="#0f172a"/>
+        <path d="M28 36 Q32 39.5 36 36" fill="none" stroke="#b45309" stroke-width="1.6" stroke-linecap="round"/>
+      </svg>
+      <div>
+        <div style="font-size:13.5px; font-weight:700;">VYRA</div>
+        <div style="font-size:10.5px; opacity:0.85;">Visi Yosindo Responsive Assistant</div>
+      </div>
     </div>
     <button type="button" onclick="toggleVymAiChat()" style="background:none;border:none;color:#fff;font-size:16px;cursor:pointer;"><i class="fas fa-times"></i></button>
   </div>
