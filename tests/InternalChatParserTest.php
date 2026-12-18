@@ -299,4 +299,10 @@ $expiredPdf = (object) [
 $legacyExpPdf = $m->adaptMessageForLegacyClient($expiredPdf, $baseTs);
 assert($legacyExpPdf->card === null && strpos($legacyExpPdf->message, 'dihapus otomatis') !== false, 'Expired PDF must not get active download card');
 
-echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 30d Photo/PDF + Legacy PDF Fallback + Mentions/DeepLink/@semua + WA Cooldown + WA Group Mirror + SmartCard + Slash Role ACL + Ack/Reminder + Poll/Checklist + Reactions + Mandatory Bob Ariyos + Typing Indicator + Search Calendar)\n";
+// 19. Multi-word Search Tokenizer (WhatsApp-style "kas bank" matches "kas / bank")
+assert($m->extractSearchTerms('kas bank') === ['kas', 'bank'], 'Multi-word query must split into tokens');
+assert($m->extractSearchTerms('  kas   BANK  kas  ') === ['kas', 'BANK'], 'Duplicate case-insensitive tokens must dedupe');
+assert(count($m->extractSearchTerms('a b c d e f g h', 6)) === 6, 'Tokens must be capped at maxTerms');
+assert($m->extractSearchTerms('   ') === [], 'Blank query must return empty array');
+
+echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 30d Photo/PDF + Legacy PDF Fallback + Mentions/DeepLink/@semua + WA Cooldown + WA Group Mirror + SmartCard + Slash Role ACL + Ack/Reminder + Poll/Checklist + Reactions + Mandatory Bob Ariyos + Typing Indicator + Search Calendar & Multi-Word)\n";

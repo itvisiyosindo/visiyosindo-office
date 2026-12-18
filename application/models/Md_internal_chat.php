@@ -3881,14 +3881,47 @@ class Md_internal_chat extends CI_Model
     }
 
     /**
+     * Pure helper: memecah query pencarian menjadi kata-kata unik (maks. 6 kata) agar pencarian
+     * seperti "kas bank" cocok dengan "kas / bank" atau "bank ... kas" seperti di WhatsApp.
+     */
+    public function extractSearchTerms($q, $maxTerms = 6)
+    {
+        $q = trim((string) $q);
+        if ($q === '') {
+            return [];
+        }
+        $parts = preg_split('/\s+/', $q);
+        $terms = [];
+        $seen = [];
+        foreach ((array) $parts as $p) {
+            $p = trim((string) $p);
+            if ($p === '') {
+                continue;
+            }
+            $key = strtolower($p);
+            if (isset($seen[$key])) {
+                continue;
+            }
+            $seen[$key] = true;
+            $terms[] = $p;
+            if (count($terms) >= max(1, (int) $maxTerms)) {
+                break;
+            }
+        }
+        return $terms;
+    }
+
+    /**
      * Pencarian isi pesan di dalam satu room (In-Room Search) atau lintas semua room user (Global Search).
-     * Mendukung pencarian kata kunci, filter tanggal (YYYY-MM-DD), atau kombinasi keduanya.
+     * Mendukung pencarian multi-kata (semua kata harus ada di dalam pesan, tidak harus berurutan persis),
+     * filter tanggal (YYYY-MM-DD), atau kombinasi keduanya.
      */
     public function searchMessages($penggunaId, $q, $roomId = 0, $limit = 40, $isAdmin = false, $date = '')
     {
         $q = trim((string) $q);
         $validDate = $this->parseSearchDate($date);
-        $hasKeyword = ($this->_len($q) >= 2);
+        $terms = ($this->_len($q) >= 2) ? $this->extractSearchTerms($q, 6) : [];
+        $hasKeyword = !empty($terms);
         if (!$hasKeyword && $validDate === '') {
             return [];
         }
@@ -3926,19 +3959,23 @@ class Md_internal_chat extends CI_Model
         }
         $keywordSql = '';
         if ($hasKeyword) {
-            $like = '%' . $q . '%';
-            $keywordSql = "AND (
+            $termClauses = [];
+            foreach ($terms as $term) {
+                $like = '%' . $term . '%';
+                $termClauses[] = "(
                       m.message LIKE ?
                       OR m.gdrive_title LIKE ?
                       OR m.card_json LIKE ?
                       OR m.poll_json LIKE ?
                       OR m.image_path LIKE ?
                   )";
-            $params[] = $like;
-            $params[] = $like;
-            $params[] = $like;
-            $params[] = $like;
-            $params[] = $like;
+                $params[] = $like;
+                $params[] = $like;
+                $params[] = $like;
+                $params[] = $like;
+                $params[] = $like;
+            }
+            $keywordSql = 'AND ' . implode(' AND ', $termClauses);
         }
         // Saat loncat ke tanggal tertentu tanpa kata kunci, urutkan kronologis (awal hari di paling atas) seperti WhatsApp
         $orderSql = (!$hasKeyword && $validDate !== '') ? 'ORDER BY m.id ASC' : 'ORDER BY m.id DESC';

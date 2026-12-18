@@ -1421,6 +1421,13 @@ body.icw-standalone-app #icw-panel {
     font-size: 11.5px;
 }
 .icw-inroom-res-item:hover { background: #eff6ff; }
+.icw-search-hl {
+    background: #dcfce7;
+    color: #15803d;
+    font-weight: 700;
+    padding: 0 2px;
+    border-radius: 3px;
+}
 .icw-inroom-row {
     display: flex;
     gap: 6px;
@@ -4140,7 +4147,7 @@ body.icw-standalone-app #icw-panel {
                         '<strong style="font-size:11.5px;color:#1d4ed8;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">' + esc(it.room_title) + '</strong>' +
                         '<span style="font-size:10px;color:#64748b;flex-shrink:0;">' + esc(fmtTime(it.created_at)) + '</span>' +
                     '</div>' +
-                    '<div style="font-size:11px;color:#334155;"><strong>' + esc(it.sender_name) + ':</strong> ' + esc(it.snippet) + '</div>' +
+                    '<div style="font-size:11px;color:#334155;"><strong>' + esc(it.sender_name) + ':</strong> ' + highlightSearchSnippet(it.snippet, q) + '</div>' +
                 '</div>';
             }).join('');
             $list.html(html);
@@ -6349,6 +6356,21 @@ body.icw-standalone-app #icw-panel {
             }
         });
     }
+    function highlightSearchSnippet(text, query) {
+        var safe = esc(text || '');
+        var q = String(query || '').trim();
+        if (!q || !safe) return safe;
+        var parts = q.split(/\s+/).filter(function(w) { return w.length >= 1; }).slice(0, 6);
+        if (!parts.length) return safe;
+        parts.sort(function(a, b) { return b.length - a.length; });
+        var reSrc = parts.map(function(w) { return w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }).join('|');
+        try {
+            return safe.replace(new RegExp('(' + reSrc + ')', 'gi'), '<mark class="icw-search-hl">$1</mark>');
+        } catch (e) {
+            return safe;
+        }
+    }
+
     function runInroomSearch(autoJumpFirst) {
         if (!state.activeRoomId) return;
         var q = ($('#icw-inroom-search-input').val() || '').trim();
@@ -6376,7 +6398,7 @@ body.icw-standalone-app #icw-panel {
             var html = hdr + items.map(function(it) {
                 return '<div class="icw-inroom-res-item" data-msg-id="' + it.id + '">' +
                     '<div style="display:flex;justify-content:space-between;gap:6px;"><strong>' + esc(it.sender_name) + '</strong><span style="font-size:10px;color:#64748b;">' + esc(fmtTime(it.created_at)) + '</span></div>' +
-                    '<div style="color:#334155;">' + esc(it.snippet) + '</div>' +
+                    '<div style="color:#334155;">' + highlightSearchSnippet(it.snippet, q) + '</div>' +
                 '</div>';
             }).join('');
             $('#icw-inroom-results').html(html).addClass('show');
