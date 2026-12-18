@@ -677,6 +677,8 @@ body.icw-standalone-app #icw-panel {
     margin-top: 3px;
     text-align: right;
 }
+.icw-msg-row.icw-msg-sending .icw-bubble { opacity: 0.78; }
+.icw-msg-row.icw-msg-sending .icw-msg-actions { display: none !important; }
 
 /* @Mention Autocomplete Popup */
 .icw-composer-wrap {
@@ -4493,8 +4495,11 @@ body.icw-standalone-app #icw-panel {
         var isStarred = !!m.is_starred;
         var starTagHtml = isStarred ? '<span class="icw-star-tag" title="Pesan berbintang"><i class="fas fa-star"></i></span>' : '';
         var editedHtml = m.edited_at ? '<span class="icw-edited-tag">diedit</span>' : '';
-        var readHtml = renderReadReceiptHtml(m);
-        var canMod = canModifyMsg(m);
+        var isOptimistic = !!m._optimistic;
+        var readHtml = isOptimistic
+            ? '<span class="icw-read-receipt" title="Mengirim..."><i class="far fa-clock"></i></span>'
+            : renderReadReceiptHtml(m);
+        var canMod = !isOptimistic && canModifyMsg(m);
         var modBtns = canMod
             ? '<button type="button" class="icw-act-btn icw-do-edit" data-msg-id="' + m.id + '" title="Edit (maks. 1 jam)"><i class="fas fa-pen"></i></button>' +
               '<button type="button" class="icw-act-btn icw-do-delete" data-msg-id="' + m.id + '" title="Hapus (maks. 1 jam)"><i class="fas fa-trash"></i></button>'
@@ -4505,7 +4510,7 @@ body.icw-standalone-app #icw-panel {
             ? '<div class="icw-msg-sender" style="color:#1d4ed8;"><i class="fas fa-robot" style="margin-right:4px;"></i>' + esc(m.sender_name || 'Sistem Office') + ' <span class="icw-tag" style="background:#dbeafe;color:#1d4ed8;margin-left:3px;">Notif Otomatis</span></div>'
             : (!isMine ? '<div class="icw-msg-sender">' + esc(m.sender_name || 'User') + '</div>' : '');
 
-        return '<div class="icw-msg-row ' + (isMine ? 'mine' : 'other') + (isBot ? ' icw-bot-msg' : '') + (isDecision ? ' icw-is-decision' : '') + '" id="icw-msg-' + m.id + '" data-msg-id="' + m.id + '">' +
+        return '<div class="icw-msg-row ' + (isMine ? 'mine' : 'other') + (isBot ? ' icw-bot-msg' : '') + (isDecision ? ' icw-is-decision' : '') + (isOptimistic ? ' icw-msg-sending' : '') + '" id="icw-msg-' + m.id + '" data-msg-id="' + m.id + '">' +
             senderLabelHtml +
             '<div class="icw-bubble-wrap">' +
                 '<div class="icw-bubble">' +
@@ -5338,10 +5343,62 @@ body.icw-standalone-app #icw-panel {
         var mentionIds = Object.keys(mentionMap);
         var isMentionAll = !extraPollObj && (state.pendingMentionAll || /(?:^|[\s(])@(?:semua|all)(?=$|[\s.,!?:;)])/i.test(msg));
 
-        state.isSending = true;
         var targetRid = state.activeRoomId;
         var $btn = $('#icw-btn-send');
-        $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> <span class="icw-btn-lbl-sm">Kirim...</span>');
+        var replySnapshot = (!extraPollObj && state.replyTo) ? state.replyTo : null;
+        var cardSnapshot = hasCard ? state.pendingCard : null;
+        var requireAckSnapshot = !extraPollObj && !!state.pendingRequireAck;
+        var useOptimistic = !extraPollObj && !hasPhoto;
+        var tempId = '';
+
+        if (useOptimistic) {
+            // Instant Optimistic UI: langsung tampilkan bubble & kosongkan kolom ketik tanpa tunggu round-trip server
+            tempId = 'tmp_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6);
+            var nowD = new Date(Date.now() + (state.serverOffsetSec * 1000));
+            var nowSql = nowD.getFullYear() + '-' + pad2(nowD.getMonth() + 1) + '-' + pad2(nowD.getDate()) + ' ' + pad2(nowD.getHours()) + ':' + pad2(nowD.getMinutes()) + ':' + pad2(nowD.getSeconds());
+            var tempMsg = {
+                id: tempId,
+                room_id: targetRid,
+                sender_id: MY_ID,
+                sender_name: 'Anda',
+                message: msg,
+                gdrive_url: gUrl || null,
+                gdrive_title: gTitle || null,
+                reply_to_id: replySnapshot ? replySnapshot.id : null,
+                reply_sender_name: replySnapshot ? replySnapshot.sender_name : null,
+                reply_message: replySnapshot ? (replySnapshot.message || replySnapshot.gdrive_title || '[Lampiran]') : null,
+                card: cardSnapshot,
+                created_at: nowSql,
+                _optimistic: true
+            };
+            $('#icw-input-msg').val('');
+            autoResizeComposer();
+            clearPendingGdrive();
+            clearPendingCard();
+            clearPendingAck();
+            state.pendingMentions = [];
+            state.pendingMentionAll = false;
+            hideMentionPopup();
+            hideSlashPopup();
+            cancelReply();
+
+            if (!state.hasMoreNewer && state.activeRoomId === targetRid) {
+                var $tbox = $('#icw-messages');
+                if (state.messages.length === 0) $tbox.empty();
+                $tbox.append(renderMessageItem(tempMsg));
+                $tbox.scrollTop($tbox[0].scrollHeight);
+            }
+            state.rooms.forEach(function(r) {
+                if (parseInt(r.id, 10) === targetRid) {
+                    r.last_message_at = nowSql;
+                    r.last_message_preview = 'Anda: ' + (msg || '[Lampiran]');
+                }
+            });
+            renderRoomList();
+        } else {
+            state.isSending = true;
+            $btn.prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> <span class="icw-btn-lbl-sm">Kirim...</span>');
+        }
 
         var submitFinalMessage = function(stagedUploadId) {
             var fd = new FormData();
@@ -5349,11 +5406,11 @@ body.icw-standalone-app #icw-panel {
             fd.append('message', msg);
             fd.append('gdrive_url', gUrl);
             fd.append('gdrive_title', gTitle);
-            fd.append('reply_to_id', (!extraPollObj && state.replyTo) ? String(state.replyTo.id) : '');
+            fd.append('reply_to_id', replySnapshot ? String(replySnapshot.id) : '');
             if (isMentionAll) {
                 fd.append('mention_all', '1');
             }
-            if (!extraPollObj && state.pendingRequireAck) {
+            if (requireAckSnapshot) {
                 fd.append('require_ack', '1');
             }
             mentionIds.forEach(function(mid) { fd.append('mention_ids[]', mid); });
@@ -5362,8 +5419,8 @@ body.icw-standalone-app #icw-panel {
             } else if (hasPhoto) {
                 fd.append('image', state.pendingPhotoFile, state.pendingPhotoFile.name || 'paste.jpg');
             }
-            if (hasCard) {
-                fd.append('card_json', JSON.stringify(state.pendingCard));
+            if (cardSnapshot) {
+                fd.append('card_json', JSON.stringify(cardSnapshot));
             }
             if (extraPollObj) {
                 fd.append('poll_json', JSON.stringify(extraPollObj));
@@ -5379,10 +5436,17 @@ body.icw-standalone-app #icw-panel {
                 timeout: 30000
             }).done(function(res) {
                 if (!res || res.status !== 'ok') {
+                    if (tempId) {
+                        $('#icw-msg-' + tempId).remove();
+                        if (msg && !$('#icw-input-msg').val()) {
+                            $('#icw-input-msg').val(msg);
+                            autoResizeComposer();
+                        }
+                    }
                     alert((res && res.msg) || 'Gagal mengirim pesan.');
                     return;
                 }
-                if (!extraPollObj) {
+                if (!extraPollObj && !useOptimistic) {
                     $('#icw-input-msg').val('');
                     autoResizeComposer();
                     clearPendingGdrive();
@@ -5400,13 +5464,21 @@ body.icw-standalone-app #icw-panel {
                     state.serverOffsetSec = parseInt(res.server_now, 10) - Math.floor(Date.now() / 1000);
                 }
                 if (state.hasMoreNewer) {
+                    if (tempId) $('#icw-msg-' + tempId).remove();
                     fetchMessages(true);
                 } else if (res.message && state.activeRoomId === targetRid) {
                     var $box = $('#icw-messages');
-                    if (state.messages.length === 0) $box.empty();
+                    var $tmpEl = tempId ? $('#icw-msg-' + tempId) : $();
+                    if (state.messages.length === 0 && !$tmpEl.length) $box.empty();
                     if ($('#icw-msg-' + res.message.id).length === 0) {
                         state.messages.push(res.message);
-                        $box.append(renderMessageItem(res.message));
+                        if ($tmpEl.length) {
+                            $tmpEl.replaceWith(renderMessageItem(res.message));
+                        } else {
+                            $box.append(renderMessageItem(res.message));
+                        }
+                    } else if ($tmpEl.length) {
+                        $tmpEl.remove();
                     }
                     state.lastMsgId = Math.max(state.lastMsgId, parseInt(res.message.id, 10));
                     if (state.oldestMsgId === 0) state.oldestMsgId = parseInt(res.message.id, 10);
@@ -5423,12 +5495,21 @@ body.icw-standalone-app #icw-panel {
                     renderRoomList();
                 }
             }).fail(function(xhr, textStatus) {
+                if (tempId) {
+                    $('#icw-msg-' + tempId).remove();
+                    if (msg && !$('#icw-input-msg').val()) {
+                        $('#icw-input-msg').val(msg);
+                        autoResizeComposer();
+                    }
+                }
                 var m = (xhr.responseJSON && xhr.responseJSON.msg)
                     || (textStatus === 'timeout' ? 'Koneksi lambat (timeout). Cek apakah pesan sudah terkirim atau coba lagi.' : 'Gagal mengirim pesan.');
                 alert(m);
             }).always(function() {
-                state.isSending = false;
-                $btn.prop('disabled', false).html('<i class="fas fa-paper-plane"></i> <span class="icw-btn-lbl-sm">Kirim</span>');
+                if (!useOptimistic) {
+                    state.isSending = false;
+                    $btn.prop('disabled', false).html('<i class="fas fa-paper-plane"></i> <span class="icw-btn-lbl-sm">Kirim</span>');
+                }
             });
         };
 
