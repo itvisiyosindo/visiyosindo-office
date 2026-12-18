@@ -81,6 +81,9 @@ class Md_jadwal_instalasi extends CI_Model
         'papua' => [-2.5916, 140.6690],
     ];
 
+    /**
+     * Buat tabel jika belum ada, dan tambahkan kolom SOP baru jika tabel versi awal sudah terpasang.
+     */
     public function ensureTable()
     {
         static $checked = false;
@@ -88,16 +91,140 @@ class Md_jadwal_instalasi extends CI_Model
             return;
         }
         $checked = true;
-        if ($this->db->table_exists($this->table)) {
-            return;
-        }
-        $sqlPath = FCPATH . 'sql_jadwal_instalasi_unit.sql';
-        if (file_exists($sqlPath)) {
-            $sql = file_get_contents($sqlPath);
-            if ($sql) {
-                $this->db->query($sql);
+
+        $origDebug = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+
+        if (!$this->db->table_exists($this->table)) {
+            $sql = "CREATE TABLE IF NOT EXISTS `{$this->table}` (
+                `id` INT(11) NOT NULL AUTO_INCREMENT,
+                `kode_jadwal` VARCHAR(32) NOT NULL,
+                `jenis_po` ENUM('PO Mesin','PO Ukes & Upar','PO Kalibrasi') NOT NULL DEFAULT 'PO Mesin',
+                `no_po` VARCHAR(100) DEFAULT NULL,
+                `id_pelanggan` INT(11) DEFAULT NULL,
+                `nama_customer` VARCHAR(200) NOT NULL,
+                `alamat_customer` TEXT DEFAULT NULL,
+                `provinsi` VARCHAR(100) DEFAULT NULL,
+                `kota` VARCHAR(100) DEFAULT NULL,
+                `unit_instalasi` VARCHAR(255) NOT NULL,
+                `catatan` TEXT DEFAULT NULL,
+                `tanggal_mulai` DATE DEFAULT NULL,
+                `tanggal_selesai` DATE DEFAULT NULL,
+                `teknisi_id` INT(11) DEFAULT NULL,
+                `visilab_jadwal_id` INT(11) DEFAULT NULL,
+                `form_customer_sent_at` DATETIME DEFAULT NULL,
+                `form_customer_catatan` TEXT DEFAULT NULL,
+                `verif_visilab_by` INT(11) DEFAULT NULL,
+                `verif_visilab_at` DATETIME DEFAULT NULL,
+                `verif_teknisi_by` INT(11) DEFAULT NULL,
+                `verif_teknisi_at` DATETIME DEFAULT NULL,
+                `is_locked` TINYINT(1) NOT NULL DEFAULT 0,
+                `surat_dinas_status` VARCHAR(32) NOT NULL DEFAULT 'belum',
+                `surat_dinas_diajukan_by` INT(11) DEFAULT NULL,
+                `surat_dinas_diajukan_at` DATETIME DEFAULT NULL,
+                `surat_dinas_approved_by` INT(11) DEFAULT NULL,
+                `surat_dinas_approved_at` DATETIME DEFAULT NULL,
+                `surat_dinas_catatan_approval` TEXT DEFAULT NULL,
+                `surat_dinas_nomor` VARCHAR(100) DEFAULT NULL,
+                `surat_dinas_file` VARCHAR(255) DEFAULT NULL,
+                `surat_dinas_ga_by` INT(11) DEFAULT NULL,
+                `surat_dinas_ga_at` DATETIME DEFAULT NULL,
+                `perlu_pesawat` TINYINT(1) NOT NULL DEFAULT 0,
+                `opsi_jadwal_pesawat` TEXT DEFAULT NULL,
+                `pesawat_nominal` DECIMAL(14,2) NOT NULL DEFAULT 0,
+                `pesawat_lampiran` VARCHAR(255) DEFAULT NULL,
+                `pesawat_status` VARCHAR(32) NOT NULL DEFAULT 'tidak_perlu',
+                `pesawat_kode_booking` VARCHAR(120) DEFAULT NULL,
+                `pesawat_approved_by` INT(11) DEFAULT NULL,
+                `pesawat_approved_at` DATETIME DEFAULT NULL,
+                `perlu_hotel` TINYINT(1) NOT NULL DEFAULT 0,
+                `hotel_nama` VARCHAR(200) DEFAULT NULL,
+                `hotel_checkin` DATE DEFAULT NULL,
+                `hotel_checkout` DATE DEFAULT NULL,
+                `hotel_malam` INT(11) NOT NULL DEFAULT 0,
+                `hotel_nominal` DECIMAL(14,2) NOT NULL DEFAULT 0,
+                `hotel_status` VARCHAR(32) NOT NULL DEFAULT 'tidak_perlu',
+                `hotel_kode_booking` VARCHAR(120) DEFAULT NULL,
+                `hotel_approved_by` INT(11) DEFAULT NULL,
+                `hotel_approved_at` DATETIME DEFAULT NULL,
+                `hari_dinas` INT(11) NOT NULL DEFAULT 1,
+                `biaya_darat` DECIMAL(14,2) NOT NULL DEFAULT 0,
+                `biaya_bagasi` DECIMAL(14,2) NOT NULL DEFAULT 0,
+                `biaya_uang_saku` DECIMAL(14,2) NOT NULL DEFAULT 0,
+                `biaya_pulsa` DECIMAL(14,2) NOT NULL DEFAULT 0,
+                `biaya_transport_lokasi` DECIMAL(14,2) NOT NULL DEFAULT 0,
+                `biaya_lain` DECIMAL(14,2) NOT NULL DEFAULT 0,
+                `estimasi_biaya` DECIMAL(14,2) DEFAULT NULL,
+                `akomodasi_status` VARCHAR(32) NOT NULL DEFAULT 'belum',
+                `akomodasi_catatan` TEXT DEFAULT NULL,
+                `akomodasi_verified_by` INT(11) DEFAULT NULL,
+                `akomodasi_verified_at` DATETIME DEFAULT NULL,
+                `biaya_approved_by` INT(11) DEFAULT NULL,
+                `biaya_approved_at` DATETIME DEFAULT NULL,
+                `biaya_approval_catatan` TEXT DEFAULT NULL,
+                `dokumentasi` VARCHAR(255) DEFAULT NULL,
+                `status` VARCHAR(32) NOT NULL DEFAULT 'draft',
+                `created_by` INT(11) DEFAULT NULL,
+                `created_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                `updated_by` INT(11) DEFAULT NULL,
+                `updated_at` DATETIME DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`),
+                UNIQUE KEY `uniq_kode_jadwal` (`kode_jadwal`),
+                KEY `idx_tanggal` (`tanggal_mulai`, `tanggal_selesai`),
+                KEY `idx_teknisi` (`teknisi_id`),
+                KEY `idx_status` (`status`),
+                KEY `idx_visilab_jadwal` (`visilab_jadwal_id`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
+            @$this->db->query($sql);
+        } else {
+            // Upgrade otomatis jika tabel sudah dibuat dari versi sebelumnya
+            $existingCols = array_flip($this->db->list_fields($this->table));
+            $addCols = [
+                'form_customer_catatan' => 'TEXT DEFAULT NULL',
+                'surat_dinas_approved_by' => 'INT(11) DEFAULT NULL',
+                'surat_dinas_approved_at' => 'DATETIME DEFAULT NULL',
+                'surat_dinas_catatan_approval' => 'TEXT DEFAULT NULL',
+                'surat_dinas_file' => 'VARCHAR(255) DEFAULT NULL',
+                'surat_dinas_ga_by' => 'INT(11) DEFAULT NULL',
+                'surat_dinas_ga_at' => 'DATETIME DEFAULT NULL',
+                'pesawat_nominal' => 'DECIMAL(14,2) NOT NULL DEFAULT 0',
+                'pesawat_lampiran' => 'VARCHAR(255) DEFAULT NULL',
+                'pesawat_status' => "VARCHAR(32) NOT NULL DEFAULT 'tidak_perlu'",
+                'pesawat_kode_booking' => 'VARCHAR(120) DEFAULT NULL',
+                'pesawat_approved_by' => 'INT(11) DEFAULT NULL',
+                'pesawat_approved_at' => 'DATETIME DEFAULT NULL',
+                'perlu_hotel' => 'TINYINT(1) NOT NULL DEFAULT 0',
+                'hotel_nama' => 'VARCHAR(200) DEFAULT NULL',
+                'hotel_checkin' => 'DATE DEFAULT NULL',
+                'hotel_checkout' => 'DATE DEFAULT NULL',
+                'hotel_malam' => 'INT(11) NOT NULL DEFAULT 0',
+                'hotel_nominal' => 'DECIMAL(14,2) NOT NULL DEFAULT 0',
+                'hotel_status' => "VARCHAR(32) NOT NULL DEFAULT 'tidak_perlu'",
+                'hotel_kode_booking' => 'VARCHAR(120) DEFAULT NULL',
+                'hotel_approved_by' => 'INT(11) DEFAULT NULL',
+                'hotel_approved_at' => 'DATETIME DEFAULT NULL',
+                'hari_dinas' => 'INT(11) NOT NULL DEFAULT 1',
+                'biaya_darat' => 'DECIMAL(14,2) NOT NULL DEFAULT 0',
+                'biaya_bagasi' => 'DECIMAL(14,2) NOT NULL DEFAULT 0',
+                'biaya_uang_saku' => 'DECIMAL(14,2) NOT NULL DEFAULT 0',
+                'biaya_pulsa' => 'DECIMAL(14,2) NOT NULL DEFAULT 0',
+                'biaya_transport_lokasi' => 'DECIMAL(14,2) NOT NULL DEFAULT 0',
+                'biaya_lain' => 'DECIMAL(14,2) NOT NULL DEFAULT 0',
+                'biaya_approved_by' => 'INT(11) DEFAULT NULL',
+                'biaya_approved_at' => 'DATETIME DEFAULT NULL',
+                'biaya_approval_catatan' => 'TEXT DEFAULT NULL',
+            ];
+            foreach ($addCols as $col => $def) {
+                if (!isset($existingCols[$col])) {
+                    @$this->db->query("ALTER TABLE `{$this->table}` ADD COLUMN `{$col}` {$def}");
+                }
             }
+            // Pastikan kolom status menampung status SOP baru (ubah dari ENUM lama ke VARCHAR(32))
+            @$this->db->query("ALTER TABLE `{$this->table}` MODIFY COLUMN `surat_dinas_status` VARCHAR(32) NOT NULL DEFAULT 'belum'");
+            @$this->db->query("ALTER TABLE `{$this->table}` MODIFY COLUMN `akomodasi_status` VARCHAR(32) NOT NULL DEFAULT 'belum'");
         }
+
+        $this->db->db_debug = $origDebug;
     }
 
     public function generateKode()
@@ -131,16 +258,93 @@ class Md_jadwal_instalasi extends CI_Model
         return $target !== false && $target >= $minDate;
     }
 
+    /**
+     * Hitung jumlah hari dinas inklusif (minimal 1 hari).
+     */
+    public static function countHariDinas($startDate, $endDate = null)
+    {
+        if (empty($startDate)) {
+            return 1;
+        }
+        $s = strtotime($startDate);
+        $e = !empty($endDate) ? strtotime($endDate) : $s;
+        if ($s === false || $e === false || $e < $s) {
+            return 1;
+        }
+        return max(1, (int) round(($e - $s) / 86400) + 1);
+    }
+
+    /**
+     * Hitung Rincian Biaya Dinas sesuai SOP LTA perusahaan:
+     * - Uang Saku & Makan: Rp 115.000 / hari
+     * - Hotel / Penginapan: default Rp 500.000 / malam (jika perlu hotel)
+     * - Bagasi: Rp 500.000 (jika perlu pesawat)
+     * - Pulsa: Rp 20.000, Transport Lokal: Rp 100.000
+     */
+    public static function calculateSopBiayaDinas($input)
+    {
+        $hari = max(1, (int) ($input['hari_dinas'] ?? 1));
+        $perluPesawat = !empty($input['perlu_pesawat']) ? 1 : 0;
+        $perluHotel = !empty($input['perlu_hotel']) ? 1 : 0;
+
+        $pesawat = $perluPesawat ? max(0, (float) ($input['pesawat_nominal'] ?? 0)) : 0;
+        $darat = max(0, (float) ($input['biaya_darat'] ?? 0));
+        $hotelMalam = $perluHotel ? max(1, (int) ($input['hotel_malam'] ?? max($hari - 1, 1))) : 0;
+        $hotel = $perluHotel ? max(0, (float) ($input['hotel_nominal'] ?? ($hotelMalam * 500000))) : 0;
+
+        $bagasi = isset($input['biaya_bagasi']) && $input['biaya_bagasi'] !== ''
+            ? max(0, (float) $input['biaya_bagasi'])
+            : ($perluPesawat ? 500000 : 0);
+        $uangSaku = isset($input['biaya_uang_saku']) && $input['biaya_uang_saku'] !== ''
+            ? max(0, (float) $input['biaya_uang_saku'])
+            : ($hari * 115000);
+        $pulsa = isset($input['biaya_pulsa']) && $input['biaya_pulsa'] !== ''
+            ? max(0, (float) $input['biaya_pulsa'])
+            : 20000;
+        $transportLokasi = isset($input['biaya_transport_lokasi']) && $input['biaya_transport_lokasi'] !== ''
+            ? max(0, (float) $input['biaya_transport_lokasi'])
+            : 100000;
+        $lain = max(0, (float) ($input['biaya_lain'] ?? 0));
+
+        $total = $pesawat + $darat + $hotel + $bagasi + $uangSaku + $pulsa + $transportLokasi + $lain;
+
+        return [
+            'hari_dinas' => $hari,
+            'perlu_pesawat' => $perluPesawat,
+            'pesawat_nominal' => $pesawat,
+            'perlu_hotel' => $perluHotel,
+            'hotel_malam' => $hotelMalam,
+            'hotel_nominal' => $hotel,
+            'biaya_darat' => $darat,
+            'biaya_bagasi' => $bagasi,
+            'biaya_uang_saku' => $uangSaku,
+            'biaya_pulsa' => $pulsa,
+            'biaya_transport_lokasi' => $transportLokasi,
+            'biaya_lain' => $lain,
+            'total' => $total,
+        ];
+    }
+
     public function getById($id)
     {
         $this->ensureTable();
-        return $this->db->select('j.*, p.nama as teknisi_nama, pv.nama as verif_visilab_nama, pt.nama as verif_teknisi_nama, pc.nama as created_by_nama, pa.nama as akomodasi_verified_nama')
+        return $this->db->select(
+            'j.*, '
+            . 'p.nama as teknisi_nama, p.no_hp as teknisi_hp, '
+            . 'pv.nama as verif_visilab_nama, pt.nama as verif_teknisi_nama, '
+            . 'pc.nama as created_by_nama, '
+            . 'psd.nama as surat_dinas_approved_nama, pga.nama as surat_dinas_ga_nama, '
+            . 'pa.nama as akomodasi_verified_nama, pba.nama as biaya_approved_nama'
+        )
             ->from($this->table . ' j')
             ->join('pengguna p', 'p.pengguna_id = j.teknisi_id', 'left')
             ->join('pengguna pv', 'pv.pengguna_id = j.verif_visilab_by', 'left')
             ->join('pengguna pt', 'pt.pengguna_id = j.verif_teknisi_by', 'left')
             ->join('pengguna pc', 'pc.pengguna_id = j.created_by', 'left')
+            ->join('pengguna psd', 'psd.pengguna_id = j.surat_dinas_approved_by', 'left')
+            ->join('pengguna pga', 'pga.pengguna_id = j.surat_dinas_ga_by', 'left')
             ->join('pengguna pa', 'pa.pengguna_id = j.akomodasi_verified_by', 'left')
+            ->join('pengguna pba', 'pba.pengguna_id = j.biaya_approved_by', 'left')
             ->where('j.id', (int) $id)
             ->get()
             ->row();
@@ -173,6 +377,49 @@ class Md_jadwal_instalasi extends CI_Model
         $this->db->order_by('COALESCE(j.tanggal_mulai, DATE(j.created_at))', 'DESC', false);
         $this->db->order_by('j.id', 'DESC');
         return $this->db->get()->result();
+    }
+
+    /**
+     * Ambil daftar jadwal yang sedang membutuhkan tindakan/approval dari user saat ini.
+     */
+    public function getApprovalQueue($roles)
+    {
+        $this->ensureTable();
+        $all = $this->db->select('j.*, p.nama as teknisi_nama')
+            ->from($this->table . ' j')
+            ->join('pengguna p', 'p.pengguna_id = j.teknisi_id', 'left')
+            ->where_not_in('j.status', ['selesai', 'batal'])
+            ->order_by('COALESCE(j.tanggal_mulai, DATE(j.created_at))', 'ASC', false)
+            ->get()
+            ->result();
+
+        $queue = [];
+        foreach ($all as $r) {
+            $tasks = [];
+            if ($r->status === 'rencana' && !$r->verif_visilab_at && !empty($roles['is_visilab_cro'])) {
+                $tasks[] = 'Verifikasi Kelayakan (Admin Visilab)';
+            }
+            if ($r->status === 'rencana' && !$r->verif_teknisi_at && (!empty($roles['is_teknisi']) || !empty($roles['is_admin']))) {
+                $tasks[] = 'Verifikasi Kelayakan (Teknisi)';
+            }
+            if ((int) $r->is_locked === 1 && $r->surat_dinas_status === 'diajukan' && !empty($roles['is_head_tech'])) {
+                $tasks[] = 'Approval Pengajuan Dinas (Head of Technician)';
+            }
+            if ((int) $r->is_locked === 1 && in_array($r->surat_dinas_status, ['disetujui_atasan', 'diproses'], true) && !empty($roles['is_ga'])) {
+                $tasks[] = 'Penerbitan Surat Dinas (GA)';
+            }
+            if ((int) $r->is_locked === 1 && $r->akomodasi_status === 'menunggu' && !empty($roles['is_accounting'])) {
+                $tasks[] = 'Verifikasi Akomodasi Hotel/Pesawat & Biaya (Accounting)';
+            }
+            if ((int) $r->is_locked === 1 && $r->akomodasi_status === 'verifikasi_acc' && !empty($roles['is_head_accounting'])) {
+                $tasks[] = 'Approval Final Biaya Dinas (Head of Accounting)';
+            }
+            if (!empty($tasks)) {
+                $r->pending_tasks = $tasks;
+                $queue[] = $r;
+            }
+        }
+        return $queue;
     }
 
     public function getCalendarEvents($year)
@@ -285,7 +532,7 @@ class Md_jadwal_instalasi extends CI_Model
             'tanggal' => $row->tanggal_mulai,
             'tanggal_mulai' => $row->tanggal_mulai,
             'tanggal_selesai' => $row->tanggal_selesai ?: $row->tanggal_mulai,
-            'status' => $row->status === 'selesai' ? 'selesai' : 'terjadwal',
+            'status' => $row->status === 'selesai' ? 'Selesai' : 'On Proses',
         ], $fields);
 
         if (!empty($row->visilab_jadwal_id)) {
@@ -310,7 +557,6 @@ class Md_jadwal_instalasi extends CI_Model
         $windowStart = date('Y-m-d', strtotime($beforeDate . ' -14 days'));
         $candidates = [];
 
-        // Dari jadwal_instalasi_unit
         $this->db->select('kota, provinsi, nama_customer, COALESCE(tanggal_selesai, tanggal_mulai) as tgl_akhir', false)
             ->from($this->table)
             ->where('teknisi_id', $teknisiId)
@@ -331,7 +577,6 @@ class Md_jadwal_instalasi extends CI_Model
             ];
         }
 
-        // Dari visilab_jadwal
         if ($this->db->table_exists('visilab_jadwal')) {
             $fields = $this->db->list_fields('visilab_jadwal');
             if (in_array('kab_kota', $fields, true) || in_array('provinsi', $fields, true)) {
@@ -404,44 +649,58 @@ class Md_jadwal_instalasi extends CI_Model
     }
 
     /**
-     * Estimasi moda, waktu tempuh, dan biaya perjalanan berdasarkan jarak (km).
+     * Estimasi moda, waktu tempuh, dan biaya perjalanan + komponen SOP LTA (hotel & uang saku).
      */
-    public static function estimateTravel($distanceKm)
+    public static function estimateTravel($distanceKm, $hariDinas = 1)
     {
+        $hari = max(1, (int) $hariDinas);
+        $perluHotel = $distanceKm > 80 ? 1 : 0;
+        $hotelMalam = $perluHotel ? max($hari - 1, 1) : 0;
+
         if ($distanceKm <= 40) {
-            return [
-                'moda' => 'Transport Lokal',
-                'jam_tempuh' => max(1, round($distanceKm / 25, 1)),
-                'estimasi_biaya' => 150000,
-                'perlu_pesawat' => 0
-            ];
+            $moda = 'Transport Lokal';
+            $jam = max(1, round($distanceKm / 25, 1));
+            $transport = 150000;
+            $perluPesawat = 0;
+        } elseif ($distanceKm <= 550) {
+            $moda = 'Darat / Kereta';
+            $jam = round(($distanceKm * 1.25) / 65, 1);
+            $transport = (int) (round((150000 + ($distanceKm * 1200)) / 10000) * 10000);
+            $perluPesawat = 0;
+        } else {
+            $moda = 'Pesawat';
+            $jam = round(2.5 + ($distanceKm / 700), 1);
+            $transport = (int) (round((1100000 + ($distanceKm * 850)) / 50000) * 50000);
+            $perluPesawat = 1;
         }
-        if ($distanceKm <= 550) {
-            // Darat / Kereta (estimasi ~Rp 1.200/km + operasional)
-            $biaya = round((150000 + ($distanceKm * 1200)) / 10000) * 10000;
-            return [
-                'moda' => 'Darat / Kereta',
-                'jam_tempuh' => round(($distanceKm * 1.25) / 65, 1),
-                'estimasi_biaya' => (int) $biaya,
-                'perlu_pesawat' => 0
-            ];
-        }
-        // Pesawat (estimasi tiket PP/sekali jalan + transport bandara)
-        $biaya = round((1100000 + ($distanceKm * 850)) / 50000) * 50000;
+
+        $sop = self::calculateSopBiayaDinas([
+            'hari_dinas' => $hari,
+            'perlu_pesawat' => $perluPesawat,
+            'pesawat_nominal' => $perluPesawat ? $transport : 0,
+            'biaya_darat' => $perluPesawat ? 0 : $transport,
+            'perlu_hotel' => $perluHotel,
+            'hotel_malam' => $hotelMalam,
+        ]);
+
         return [
-            'moda' => 'Pesawat',
-            'jam_tempuh' => round(2.5 + ($distanceKm / 700), 1),
-            'estimasi_biaya' => (int) $biaya,
-            'perlu_pesawat' => 1
+            'moda' => $moda,
+            'jam_tempuh' => $jam,
+            'biaya_transport' => $transport,
+            'estimasi_biaya' => (int) $sop['total'],
+            'perlu_pesawat' => $perluPesawat,
+            'perlu_hotel' => $perluHotel,
+            'sop_rincian' => $sop,
         ];
     }
 
     /**
-     * Rekomendasi teknisi berdasarkan ketersediaan, lokasi terakhir, jarak, dan estimasi biaya.
+     * Rekomendasi teknisi berdasarkan ketersediaan, lokasi terakhir, jarak, dan total estimasi biaya SOP.
      */
     public function recommendTeknisi($teknisiList, $targetKota, $targetProvinsi, $startDate, $endDate = null, $excludeId = null)
     {
         $targetCoords = self::resolveCoords($targetKota, $targetProvinsi);
+        $hariDinas = self::countHariDinas($startDate, $endDate);
         $results = [];
 
         foreach ($teknisiList as $t) {
@@ -453,7 +712,7 @@ class Md_jadwal_instalasi extends CI_Model
 
             $fromCoords = self::resolveCoords($lastLoc['kota'], $lastLoc['provinsi']);
             $distanceKm = self::haversineKm($fromCoords[0], $fromCoords[1], $targetCoords[0], $targetCoords[1]);
-            $est = self::estimateTravel($distanceKm);
+            $est = self::estimateTravel($distanceKm, $hariDinas);
 
             $results[] = [
                 'teknisi_id' => $tid,
@@ -466,8 +725,10 @@ class Md_jadwal_instalasi extends CI_Model
                 'jarak_km' => $distanceKm,
                 'moda' => $est['moda'],
                 'jam_tempuh' => $est['jam_tempuh'],
+                'biaya_transport' => $est['biaya_transport'],
                 'estimasi_biaya' => $est['estimasi_biaya'],
                 'perlu_pesawat' => $est['perlu_pesawat'],
+                'perlu_hotel' => $est['perlu_hotel'],
                 'is_recommended' => false
             ];
         }
@@ -494,21 +755,58 @@ class Md_jadwal_instalasi extends CI_Model
     }
 
     /**
-     * Ambil daftar pengguna_id berdasarkan divisi/role untuk pengiriman notifikasi.
+     * Ambil pengguna_id penerima notifikasi sesuai struktur kolom pengguna yang sebenarnya.
      */
-    public function getRecipientIdsByKeyword($keywords)
+    public function getRecipientIdsByRole($role)
     {
+        $staticMap = [
+            'ga' => [58, 771, 69, 744],
+            'accounting' => [54, 110, 79, 106, 107, 714, 764, 777, 87, 23, 64, 29, 70, 81],
+            'head_accounting' => [106, 107],
+            'head_tech' => [755],
+            'visilab' => [33, 72, 74, 725, 754],
+        ];
+        $ids = $staticMap[$role] ?? [];
+
         if (!$this->db->table_exists('pengguna')) {
-            return [];
+            return $ids;
         }
-        $this->db->select('pengguna_id')->from('pengguna')->where('status', 1);
-        $this->db->group_start();
-        foreach ((array) $keywords as $kw) {
-            $this->db->or_like('level', $kw);
-            $this->db->or_like('divisi', $kw);
+        $fields = array_flip($this->db->list_fields('pengguna'));
+        if (!isset($fields['pengguna_id'])) {
+            return $ids;
         }
-        $this->db->group_end();
-        $rows = $this->db->get()->result();
-        return array_map(function ($r) { return (int) $r->pengguna_id; }, $rows);
+
+        $origDebug = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
+
+        $this->db->select('pengguna_id')->from('pengguna');
+        if (isset($fields['is_active'])) {
+            $this->db->where('is_active', 1);
+        }
+
+        if ($role === 'ga' && isset($fields['jabatan'])) {
+            $this->db->group_start()
+                ->like('jabatan', 'general affair')
+                ->or_where_in('pengguna_id', $ids)
+                ->group_end();
+        } elseif ($role === 'accounting' && isset($fields['jabatan'])) {
+            $this->db->group_start()
+                ->like('jabatan', 'accounting')
+                ->or_like('jabatan', 'finance')
+                ->or_where_in('pengguna_id', $ids)
+                ->group_end();
+        } elseif (!empty($ids)) {
+            $this->db->where_in('pengguna_id', $ids);
+        }
+
+        $rows = @$this->db->get()->result();
+        $this->db->db_debug = $origDebug;
+
+        if (is_array($rows)) {
+            foreach ($rows as $r) {
+                $ids[] = (int) $r->pengguna_id;
+            }
+        }
+        return array_values(array_unique(array_filter($ids)));
     }
 }

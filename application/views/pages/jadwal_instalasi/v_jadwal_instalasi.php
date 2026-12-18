@@ -1,17 +1,36 @@
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.css">
+<link href="https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/main.min.css" rel="stylesheet" />
 <style>
-    .ji-badge-legend span { display:inline-block; margin-right:10px; font-size:12px; }
-    .ji-dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:4px; }
+    .ji-card { background:#fff; border:1px solid #e2e8f0; border-radius:12px; box-shadow:0 1px 3px rgba(0,0,0,0.06); }
+    .ji-badge-legend span { display:inline-block; margin-right:12px; font-size:12px; color:#334155; }
+    .ji-dot { display:inline-block; width:10px; height:10px; border-radius:50%; margin-right:5px; vertical-align:middle; }
+    #jiCalendar { min-height:520px; }
+    #jiCalendar .fc-event { cursor:pointer; font-size:12px; padding:1px 4px; }
     .ji-rec-table th, .ji-rec-table td { font-size:12px; vertical-align:middle !important; padding:6px 8px !important; }
-    .ji-step-box { border:1px solid #e5e7eb; border-radius:6px; padding:12px; margin-bottom:12px; background:#fafafa; }
-    .ji-step-box h6 { font-weight:700; margin-bottom:8px; }
+    .ji-step-box { border:1px solid #e2e8f0; border-radius:8px; padding:14px; margin-bottom:14px; background:#f8fafc; }
+    .ji-step-box h6 { font-weight:700; color:#1e293b; margin-bottom:10px; display:flex; justify-content:space-between; align-items:center; }
+    .ji-stepper { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px; }
+    .ji-stepper .step-pill { flex:1; min-width:110px; text-align:center; font-size:11px; font-weight:600; padding:6px 8px; border-radius:6px; background:#e2e8f0; color:#475569; }
+    .ji-stepper .step-pill.done { background:#dcfce7; color:#166534; border:1px solid #86efac; }
+    .ji-stepper .step-pill.active { background:#dbeafe; color:#1d4ed8; border:1px solid #93c5fd; }
+    .ji-stepper .step-pill.rejected { background:#fee2e2; color:#991b1b; border:1px solid #fca5a5; }
+    #modalFormJadwal .select2-container { width:100% !important; }
+    .ji-total-box { background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; padding:8px 12px; font-weight:700; color:#1e40af; }
 </style>
 
-<section class="card">
+<header class="page-header">
+    <h2><i class="fas fa-calendar-check mr-2"></i><?= htmlspecialchars($page_title) ?></h2>
+    <div class="right-wrapper text-left">
+        <ol class="breadcrumbs">
+            <li><span><?= htmlspecialchars($page_desc) ?></span></li>
+        </ol>
+    </div>
+</header>
+
+<section class="card ji-card">
     <header class="card-header d-flex justify-content-between align-items-center flex-wrap">
         <div>
-            <h2 class="card-title mb-0"><i class="fas fa-calendar-check mr-2"></i>Jadwal Instalasi Unit</h2>
-            <small class="text-muted">Penjadwalan PO Mesin / PO Ukes &amp; Upar / PO Kalibrasi — Pengajuan maksimal H-3</small>
+            <h2 class="card-title mb-0">Koordinasi Jadwal Instalasi &amp; SOP Dinas</h2>
+            <small class="text-muted">PO Mesin / PO Ukes &amp; Upar / PO Kalibrasi — Pengajuan maksimal H-3, approval dinas, hotel, pesawat &amp; biaya tersistem.</small>
         </div>
         <div class="mt-2 mt-md-0">
             <?php if ($roles['is_visilab_cro'] || $roles['is_teknisi']): ?>
@@ -35,6 +54,12 @@
                 </a>
             </li>
             <li class="nav-item">
+                <a class="nav-link" data-toggle="tab" href="#tabApproval" role="tab" id="linkTabApproval">
+                    <i class="fas fa-check-double mr-1"></i> Antrean Approval
+                    <span class="badge badge-danger ml-1" id="badgeApprovalCount" style="<?= $approval_count > 0 ? '' : 'display:none;' ?>"><?= (int) $approval_count ?></span>
+                </a>
+            </li>
+            <li class="nav-item">
                 <a class="nav-link" data-toggle="tab" href="#tabRekap" role="tab" id="linkTabRekap">
                     <i class="fas fa-file-excel mr-1"></i> Rekap Bulanan
                 </a>
@@ -44,12 +69,12 @@
         <div class="tab-content">
             <!-- TAB 1: KALENDER -->
             <div class="tab-pane fade show active" id="tabKalender" role="tabpanel">
-                <div class="ji-badge-legend mb-2">
-                    <span><i class="ji-dot" style="background:#ffc107"></i>Rencana</span>
-                    <span><i class="ji-dot" style="background:#007bff"></i>Terkunci (Verified)</span>
-                    <span><i class="ji-dot" style="background:#28a745"></i>Selesai</span>
-                    <span><i class="ji-dot" style="background:#6f42c1"></i>Jadwal Visilab Lain (Slot Terpakai)</span>
-                    <span class="text-muted ml-2"><i class="fas fa-info-circle"></i> Klik tanggal kosong (min. <?= date('d/m/Y', strtotime($min_date_h3)) ?>) untuk menjadwalkan.</span>
+                <div class="ji-badge-legend mb-3">
+                    <span><i class="ji-dot" style="background:#f59e0b"></i>Rencana</span>
+                    <span><i class="ji-dot" style="background:#2563eb"></i>Terkunci (Verified)</span>
+                    <span><i class="ji-dot" style="background:#16a34a"></i>Selesai</span>
+                    <span><i class="ji-dot" style="background:#7c3aed"></i>Jadwal Visilab Lain (Slot Terpakai)</span>
+                    <span class="text-muted"><i class="fas fa-info-circle"></i> Klik tanggal kosong (min. <?= date('d/m/Y', strtotime($min_date_h3)) ?>) untuk menjadwalkan.</span>
                 </div>
                 <div id="jiCalendar"></div>
             </div>
@@ -75,19 +100,20 @@
                         </select>
                     </div>
                     <div class="col-md-2 mb-2">
-                        <button type="button" class="btn btn-sm btn-secondary" id="btnFilterDaftar">Filter</button>
+                        <button type="button" class="btn btn-sm btn-secondary" id="btnFilterDaftar"><i class="fas fa-filter mr-1"></i>Filter</button>
                     </div>
                 </div>
                 <div class="table-responsive">
-                    <table class="table table-bordered table-striped table-sm" id="tblDaftar">
+                    <table class="table table-bordered table-hover table-sm" id="tblDaftar">
                         <thead class="thead-light">
                             <tr>
                                 <th>Kode &amp; PO</th>
                                 <th>Customer &amp; Lokasi</th>
                                 <th>Unit</th>
                                 <th>Tanggal &amp; Teknisi</th>
-                                <th>Status</th>
-                                <th>GA / Accounting</th>
+                                <th>Status Jadwal</th>
+                                <th>Dinas (GA)</th>
+                                <th>Biaya / Hotel / Pesawat</th>
                                 <th>Aksi</th>
                             </tr>
                         </thead>
@@ -96,7 +122,28 @@
                 </div>
             </div>
 
-            <!-- TAB 3: REKAP BULANAN -->
+            <!-- TAB 3: ANTREAN APPROVAL -->
+            <div class="tab-pane fade" id="tabApproval" role="tabpanel">
+                <div class="alert alert-info py-2 small">
+                    Menampilkan jadwal yang menunggu verifikasi / approval sesuai peran Anda (Visilab, Teknisi, Head of Technician, GA, Staff Accounting, atau Head of Accounting &amp; Tax).
+                </div>
+                <div class="table-responsive">
+                    <table class="table table-bordered table-hover table-sm" id="tblApproval">
+                        <thead class="thead-light">
+                            <tr>
+                                <th>Kode &amp; Customer</th>
+                                <th>Tanggal &amp; Teknisi</th>
+                                <th>Est. Biaya Dinas</th>
+                                <th>Tugas Menunggu Tindakan Anda</th>
+                                <th>Aksi</th>
+                            </tr>
+                        </thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- TAB 4: REKAP BULANAN -->
             <div class="tab-pane fade" id="tabRekap" role="tabpanel">
                 <div class="form-row align-items-end mb-3">
                     <div class="col-md-2 mb-2">
@@ -141,6 +188,7 @@
                                 <th>Nama Customer</th>
                                 <th>Alamat Customer</th>
                                 <th>Unit Instalasi</th>
+                                <th>Biaya Dinas</th>
                                 <th>Status</th>
                                 <th>Dokumentasi</th>
                             </tr>
@@ -157,9 +205,9 @@
 <div class="modal fade" id="modalFormJadwal" tabindex="-1" role="dialog">
     <div class="modal-dialog modal-lg" role="document">
         <form id="formJadwal" class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title" id="modalFormTitle">Input Jadwal Instalasi Unit</h5>
-                <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+            <div class="modal-header bg-dark text-white py-2 px-3">
+                <h5 class="modal-title mb-0" id="modalFormTitle">Input Jadwal Instalasi Unit</h5>
+                <button type="button" class="close text-white" data-dismiss="modal"><span>&times;</span></button>
             </div>
             <div class="modal-body">
                 <input type="hidden" name="id" id="f_id">
@@ -186,13 +234,13 @@
                     <div class="form-group col-md-6">
                         <label>Pilih Customer (Master)</label>
                         <select name="id_pelanggan" id="f_id_pelanggan" class="form-control form-control-sm">
-                            <option value="">-- Pilih atau ketik manual di kanan --</option>
+                            <option value="">-- Cari customer atau ketik manual --</option>
                             <?php foreach ($pelanggan_list as $p): ?>
                                 <option value="<?= (int) $p->id_pelanggan ?>"
                                     data-nama="<?= htmlspecialchars($p->identitas_pelanggan) ?>"
-                                    data-alamat="<?= htmlspecialchars((string) $p->alamat) ?>"
-                                    data-kota="<?= htmlspecialchars((string) $p->kota) ?>"
-                                    data-provinsi="<?= htmlspecialchars((string) $p->provinsi) ?>">
+                                    data-alamat="<?= htmlspecialchars(isset($p->alamat) ? (string) $p->alamat : '') ?>"
+                                    data-kota="<?= htmlspecialchars(isset($p->kota) ? (string) $p->kota : '') ?>"
+                                    data-provinsi="<?= htmlspecialchars(isset($p->provinsi) ? (string) $p->provinsi : '') ?>">
                                     <?= htmlspecialchars($p->identitas_pelanggan) ?>
                                 </option>
                             <?php endforeach; ?>
@@ -243,10 +291,10 @@
 
                 <!-- PANEL REKOMENDASI TEKNISI (EFISIENSI BIAYA & WAKTU) -->
                 <div class="ji-step-box">
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <h6 class="mb-0"><i class="fas fa-route text-primary mr-1"></i> Rekomendasi Teknisi (Efisiensi Dana &amp; Waktu)</h6>
+                    <h6>
+                        <span><i class="fas fa-route text-primary mr-1"></i> Rekomendasi Teknisi (Efisiensi Dana &amp; Waktu)</span>
                         <button type="button" class="btn btn-xs btn-outline-primary" id="btnRefreshRec">Hitung Ulang</button>
-                    </div>
+                    </h6>
                     <div class="table-responsive">
                         <table class="table table-bordered table-sm mb-0 ji-rec-table" id="tblRekomendasi">
                             <thead class="thead-light">
@@ -254,13 +302,13 @@
                                     <th>Teknisi</th>
                                     <th>Posisi Terakhir</th>
                                     <th>Jarak &amp; Moda</th>
-                                    <th>Est. Biaya</th>
+                                    <th>Est. Total SOP</th>
                                     <th>Status</th>
                                     <th></th>
                                 </tr>
                             </thead>
                             <tbody>
-                                <tr><td colspan="6" class="text-center text-muted">Isi Kota Tujuan &amp; Tanggal untuk melihat rekomendasi teknisi paling efisien.</td></tr>
+                                <tr><td colspan="6" class="text-center text-muted">Isi Kota Tujuan &amp; Tanggal untuk membandingkan teknisi paling efisien.</td></tr>
                             </tbody>
                         </table>
                     </div>
@@ -279,13 +327,13 @@
     </div>
 </div>
 
-<!-- MODAL DETAIL & WORKFLOW -->
+<!-- MODAL DETAIL & SOP WORKFLOW -->
 <div class="modal fade" id="modalDetail" tabindex="-1" role="dialog">
-    <div class="modal-dialog modal-lg" role="document">
+    <div class="modal-dialog modal-xl" role="document">
         <div class="modal-content">
-            <div class="modal-header">
-                <h5 class="modal-title" id="d_title">Detail Jadwal Instalasi</h5>
-                <button type="button" class="close" data-dismiss="modal"><span>&times;</span></button>
+            <div class="modal-header bg-dark text-white py-2 px-3">
+                <h5 class="modal-title mb-0" id="d_title">Detail Jadwal Instalasi &amp; SOP</h5>
+                <button type="button" class="close text-white" data-dismiss="modal"><span>&times;</span></button>
             </div>
             <div class="modal-body" id="detailBody">
                 <div class="text-center py-4 text-muted">Memuat...</div>
@@ -297,9 +345,10 @@
     </div>
 </div>
 
-<script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/main.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/fullcalendar@5.11.3/locales/id.js"></script>
 <script>
-(function() {
+document.addEventListener('DOMContentLoaded', function() {
     var BASE = '<?= rtrim(base_url(), '/') ?>/';
     var FORM_URL = <?= json_encode($form_customer_url) ?>;
     var MIN_H3 = <?= json_encode($min_date_h3) ?>;
@@ -307,16 +356,27 @@
         'is_admin' => $roles['is_admin'],
         'is_visilab_cro' => $roles['is_visilab_cro'],
         'is_teknisi' => $roles['is_teknisi'],
+        'is_head_tech' => $roles['is_head_tech'],
         'is_ga' => $roles['is_ga'],
         'is_accounting' => $roles['is_accounting'],
+        'is_head_accounting' => $roles['is_head_accounting'],
     ]) ?>;
 
     var calendar = null;
     var currentDetail = null;
 
+    function notify(type, title, text) {
+        if (typeof Swal !== 'undefined') {
+            Swal.fire({ icon: type, title: title, text: text, confirmButtonColor: '#2563eb' });
+        } else {
+            alert((title ? title + ': ' : '') + (text || ''));
+        }
+    }
+
     function fmtRp(n) {
-        if (!n) return '-';
-        return 'Rp ' + Number(n).toLocaleString('id-ID');
+        var v = Number(n || 0);
+        if (!v) return 'Rp 0';
+        return 'Rp ' + Math.round(v).toLocaleString('id-ID');
     }
 
     function esc(s) {
@@ -325,9 +385,32 @@
         });
     }
 
+    function badge(text, color) {
+        return '<span class="badge badge-' + (color || 'secondary') + '">' + esc(text) + '</span>';
+    }
+
     function statusBadge(st) {
-        var map = { draft:'secondary', rencana:'warning', terkunci:'primary', selesai:'success', batal:'danger' };
-        return '<span class="badge badge-' + (map[st] || 'secondary') + '">' + esc((st || '').toUpperCase()) + '</span>';
+        var map = {
+            draft:['DRAFT','secondary'], rencana:['RENCANA','warning'], terkunci:['TERKUNCI','primary'],
+            selesai:['SELESAI','success'], batal:['BATAL','danger'],
+            belum:['BELUM','secondary'], diajukan:['DIAJUKAN','warning'], disetujui_atasan:['DISETUJUI ATASAN','info'],
+            diproses:['DIPROSES GA','info'], menunggu:['MENUNGGU ACC','warning'], verifikasi_acc:['MENUNGGU HEAD ACC','info'],
+            disetujui:['DISETUJUI','success'], booked:['BOOKED','success'], ditolak:['DITOLAK / REVISI','danger'],
+            tidak_perlu:['TIDAK PERLU','light']
+        };
+        var item = map[st] || [String(st || '-').toUpperCase(), 'secondary'];
+        return badge(item[0], item[1]);
+    }
+
+    function initSelect2() {
+        if ($.fn.select2 && !$('#f_id_pelanggan').data('select2')) {
+            $('#f_id_pelanggan').select2({
+                dropdownParent: $('#modalFormJadwal'),
+                placeholder: '-- Cari customer atau ketik manual --',
+                allowClear: true,
+                width: '100%'
+            });
+        }
     }
 
     function initCalendar() {
@@ -336,16 +419,18 @@
         calendar = new FullCalendar.Calendar(el, {
             initialView: 'dayGridMonth',
             locale: 'id',
-            height: 600,
-            headerToolbar: { left: 'prev,next today', center: 'title', right: 'dayGridMonth,listMonth' },
+            height: 'auto',
+            headerToolbar: { left: 'prev,next today', center: 'title', right: 'dayGridMonth,dayGridWeek,listMonth' },
             events: function(info, successCb, failureCb) {
-                var year = info.start.getFullYear();
-                $.getJSON(BASE + 'jadwal_instalasi/get_events?year=' + year, successCb).fail(failureCb);
+                var mid = new Date((info.start.getTime() + info.end.getTime()) / 2);
+                $.getJSON(BASE + 'jadwal_instalasi/get_events?year=' + mid.getFullYear())
+                    .done(successCb)
+                    .fail(failureCb);
             },
             dateClick: function(info) {
                 if (!ROLES.is_visilab_cro && !ROLES.is_teknisi) return;
                 if (info.dateStr < MIN_H3) {
-                    alert('Pengajuan jadwal instalasi maksimal H-3 hari (minimal tanggal ' + MIN_H3 + ').');
+                    notify('warning', 'Batas H-3', 'Pengajuan jadwal instalasi maksimal H-3 hari (minimal tanggal ' + MIN_H3 + ').');
                     return;
                 }
                 openFormModal({ tanggal_mulai: info.dateStr, tanggal_selesai: info.dateStr });
@@ -355,7 +440,7 @@
                 if (props.source === 'instalasi' && props.record_id) {
                     openDetailModal(props.record_id);
                 } else {
-                    alert('Slot terpakai dari Kalender Visilab: ' + info.event.title);
+                    notify('info', 'Slot Kalender Visilab', 'Slot terpakai oleh: ' + info.event.title);
                 }
             }
         });
@@ -369,7 +454,7 @@
         $('#modalFormTitle').text(prefill.id ? 'Ubah Jadwal Instalasi (' + (prefill.kode_jadwal || '') + ')' : 'Input Jadwal Instalasi Unit');
         if (prefill.jenis_po) $('#f_jenis_po').val(prefill.jenis_po);
         if (prefill.no_po) $('#f_no_po').val(prefill.no_po);
-        if (prefill.id_pelanggan) $('#f_id_pelanggan').val(prefill.id_pelanggan);
+        $('#f_id_pelanggan').val(prefill.id_pelanggan || '').trigger('change.select2');
         if (prefill.nama_customer) $('#f_nama_customer').val(prefill.nama_customer);
         if (prefill.alamat_customer) $('#f_alamat_customer').val(prefill.alamat_customer);
         if (prefill.kota) $('#f_kota').val(prefill.kota);
@@ -381,7 +466,6 @@
         if (prefill.estimasi_biaya) $('#f_estimasi_biaya').val(prefill.estimasi_biaya);
         if (prefill.catatan) $('#f_catatan').val(prefill.catatan);
 
-        // Jika sudah terkunci & diedit oleh teknisi, hilangkan batas min H-3 agar teknisi fleksibel reschedule
         if (prefill.is_locked == 1) {
             $('#f_tanggal_mulai, #f_tanggal_selesai').removeAttr('min');
         } else {
@@ -389,6 +473,7 @@
         }
 
         $('#modalFormJadwal').modal('show');
+        initSelect2();
         loadRecommendations();
     }
 
@@ -410,7 +495,7 @@
             }
             var html = '';
             res.data.forEach(function(r) {
-                var badge = r.is_recommended ? ' <span class="badge badge-success">Paling Efisien</span>' : '';
+                var recBadge = r.is_recommended ? ' <span class="badge badge-success">Paling Efisien</span>' : '';
                 var st = r.tersedia
                     ? '<span class="badge badge-success">Tersedia</span>'
                     : '<span class="badge badge-danger" title="' + esc(r.conflict_info) + '">Bentrok</span>';
@@ -418,16 +503,36 @@
                     ? '<button type="button" class="btn btn-xs btn-primary btnPickTeknisi" data-id="' + r.teknisi_id + '" data-biaya="' + r.estimasi_biaya + '">Pilih</button>'
                     : '-';
                 html += '<tr class="' + (r.is_recommended ? 'table-success' : '') + '">'
-                    + '<td><strong>' + esc(r.nama) + '</strong>' + badge + '</td>'
+                    + '<td><strong>' + esc(r.nama) + '</strong>' + recBadge + '</td>'
                     + '<td>' + esc(r.lokasi_terakhir) + '<br><small class="text-muted">' + esc(r.lokasi_sumber) + '</small></td>'
                     + '<td>~' + r.jarak_km + ' km<br><small>' + esc(r.moda) + ' (~' + r.jam_tempuh + ' jam)</small></td>'
-                    + '<td><strong>' + fmtRp(r.estimasi_biaya) + '</strong></td>'
+                    + '<td><strong>' + fmtRp(r.estimasi_biaya) + '</strong><br><small class="text-muted">Transport: ' + fmtRp(r.biaya_transport) + '</small></td>'
                     + '<td>' + st + '</td>'
                     + '<td>' + btn + '</td>'
                     + '</tr>';
             });
             $('#tblRekomendasi tbody').html(html);
         });
+    }
+
+    function recalcSopModal() {
+        var hari = Math.max(1, parseInt($('#sd_hari').val(), 10) || 1);
+        var perluPesawat = $('#sd_pesawat').is(':checked');
+        var perluHotel = $('#sd_hotel').is(':checked');
+        $('#boxPesawat').toggle(perluPesawat);
+        $('#boxHotel').toggle(perluHotel);
+
+        var pNom = perluPesawat ? (parseFloat($('#sd_pesawat_nominal').val()) || 0) : 0;
+        var hNom = perluHotel ? (parseFloat($('#sd_hotel_nominal').val()) || 0) : 0;
+        var darat = parseFloat($('#sd_darat').val()) || 0;
+        var bagasi = parseFloat($('#sd_bagasi').val()) || 0;
+        var saku = parseFloat($('#sd_saku').val()) || 0;
+        var pulsa = parseFloat($('#sd_pulsa').val()) || 0;
+        var tlok = parseFloat($('#sd_tlok').val()) || 0;
+        var lain = parseFloat($('#sd_lain').val()) || 0;
+
+        var total = pNom + hNom + darat + bagasi + saku + pulsa + tlok + lain;
+        $('#sd_total_preview').text(fmtRp(total));
     }
 
     function openDetailModal(id) {
@@ -442,88 +547,180 @@
             currentDetail = d;
             $('#d_title').text(d.kode_jadwal + ' — ' + d.nama_customer);
 
+            // Stepper status visual
+            var s1 = d.tanggal_mulai && d.teknisi_id ? 'done' : 'active';
+            var s2 = d.is_locked == 1 ? 'done' : (s1 === 'done' ? 'active' : '');
+            var s3 = d.surat_dinas_status === 'selesai' ? 'done' : (d.surat_dinas_status === 'ditolak' ? 'rejected' : (d.is_locked == 1 ? 'active' : ''));
+            var s4 = d.akomodasi_status === 'disetujui' ? 'done' : (d.akomodasi_status === 'ditolak' ? 'rejected' : (d.is_locked == 1 ? 'active' : ''));
+            var s5 = d.status === 'selesai' ? 'done' : '';
+
             var canEdit = (d.is_locked == 1) ? (ROLES.is_teknisi || ROLES.is_admin) : (ROLES.is_visilab_cro || ROLES.is_teknisi);
-            var h = '<div class="d-flex justify-content-between align-items-center mb-3">'
+            var h = '<div class="ji-stepper">'
+                + '<div class="step-pill ' + s1 + '">1. Rencana Jadwal</div>'
+                + '<div class="step-pill ' + s2 + '">2. Verif &amp; Lock</div>'
+                + '<div class="step-pill ' + s3 + '">3. Approval &amp; Surat Dinas</div>'
+                + '<div class="step-pill ' + s4 + '">4. Hotel, Pesawat &amp; Biaya</div>'
+                + '<div class="step-pill ' + s5 + '">5. Dokumentasi &amp; Selesai</div>'
+                + '</div>';
+
+            h += '<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap">'
                 + '<div>' + statusBadge(d.status)
-                + (d.is_locked == 1 ? ' <span class="badge badge-dark"><i class="fas fa-lock mr-1"></i>TERKUNCI (Hanya Teknisi bisa ubah)</span>' : '')
+                + (d.is_locked == 1 ? ' <span class="badge badge-dark"><i class="fas fa-lock mr-1"></i>TERKUNCI (Hanya Teknisi dapat ubah)</span>' : '')
                 + '</div>'
                 + (canEdit ? '<button type="button" class="btn btn-xs btn-outline-primary" id="btnEditFromDetail"><i class="fas fa-edit mr-1"></i>Ubah Jadwal</button>' : '')
                 + '</div>';
 
             h += '<table class="table table-sm table-bordered mb-3">'
-                + '<tr><th width="25%">Jenis / No PO</th><td>' + esc(d.jenis_po) + ' / ' + esc(d.no_po || '-') + '</td></tr>'
-                + '<tr><th>Customer &amp; Alamat</th><td><strong>' + esc(d.nama_customer) + '</strong><br>' + esc(d.alamat_customer || '-') + ' (' + esc(d.kota || '-') + ', ' + esc(d.provinsi || '-') + ')</td></tr>'
-                + '<tr><th>Unit Instalasi</th><td>' + esc(d.unit_instalasi) + '</td></tr>'
-                + '<tr><th>Tanggal &amp; Teknisi</th><td>' + esc(d.tanggal_mulai || 'Belum dijadwalkan') + (d.tanggal_selesai && d.tanggal_selesai !== d.tanggal_mulai ? ' s/d ' + esc(d.tanggal_selesai) : '') + ' — <strong>' + esc(d.teknisi_nama || 'Belum dipilih') + '</strong></td></tr>'
-                + '<tr><th>Estimasi Biaya</th><td>' + fmtRp(d.estimasi_biaya) + '</td></tr>'
+                + '<tr><th width="22%">Jenis / No PO</th><td width="28%">' + esc(d.jenis_po) + ' / ' + esc(d.no_po || '-') + '</td>'
+                + '<th width="22%">Tanggal &amp; Durasi</th><td>' + esc(d.tanggal_mulai || '-') + (d.tanggal_selesai && d.tanggal_selesai !== d.tanggal_mulai ? ' s/d ' + esc(d.tanggal_selesai) : '') + ' (' + (d.hari_dinas || 1) + ' hari)</td></tr>'
+                + '<tr><th>Customer &amp; Alamat</th><td><strong>' + esc(d.nama_customer) + '</strong><br><small>' + esc(d.alamat_customer || '-') + ' (' + esc(d.kota || '-') + ', ' + esc(d.provinsi || '-') + ')</small></td>'
+                + '<th>Teknisi &amp; Unit</th><td><strong>' + esc(d.teknisi_nama || 'Belum dipilih') + '</strong><br><small>Unit: ' + esc(d.unit_instalasi) + '</small></td></tr>'
                 + '</table>';
 
-            // 1. Form Customer
-            h += '<div class="ji-step-box"><h6>1. Form Kelayakan Customer</h6>'
-                + '<div class="d-flex flex-wrap align-items-center">'
-                + '<button type="button" class="btn btn-xs btn-outline-info mr-2" id="btnCopyForm"><i class="fas fa-copy mr-1"></i>Salin Link Google Form</button>'
-                + '<a href="' + FORM_URL + '" target="_blank" class="btn btn-xs btn-outline-secondary mr-2">Buka Form</a>'
-                + '<small class="text-muted">' + (d.form_customer_sent_at ? 'Dikirim: ' + esc(d.form_customer_sent_at) : 'Belum ditandai terkirim') + '</small>'
-                + '</div></div>';
+            // 1. Form Kelayakan Customer
+            var waText = encodeURIComponent('Halo Bapak/Ibu ' + d.nama_customer + ', mohon kesediaannya mengisi form kelayakan instalasi unit ' + d.unit_instalasi + ' melalui tautan berikut: ' + FORM_URL);
+            h += '<div class="ji-step-box"><h6><span>1. Form Kelayakan Customer</span>' + (d.form_customer_sent_at ? badge('TERKIRIM', 'success') : badge('BELUM DIKIRIM', 'warning')) + '</h6>'
+                + '<div class="d-flex flex-wrap align-items-center mb-2">'
+                + '<button type="button" class="btn btn-xs btn-outline-info mr-2 mb-1" id="btnCopyForm"><i class="fas fa-copy mr-1"></i>Salin Link Google Form</button>'
+                + '<a href="' + FORM_URL + '" target="_blank" class="btn btn-xs btn-outline-secondary mr-2 mb-1">Buka Form</a>'
+                + '<a href="https://wa.me/?text=' + waText + '" target="_blank" class="btn btn-xs btn-success mr-2 mb-1"><i class="fab fa-whatsapp mr-1"></i>Kirim via WA</a>'
+                + '<small class="text-muted">' + (d.form_customer_sent_at ? 'Tercatat: ' + esc(d.form_customer_sent_at) : '') + '</small>'
+                + '</div>'
+                + '<form id="formCatCustomer" class="form-row">'
+                + '<div class="col-md-9"><input type="text" name="form_customer_catatan" class="form-control form-control-sm" value="' + esc(d.form_customer_catatan || '') + '" placeholder="Catatan hasil pengecekan form customer (kesiapan ruangan/listrik/dll)"></div>'
+                + '<div class="col-md-3"><button type="submit" class="btn btn-xs btn-outline-primary btn-block">Simpan Catatan Form</button></div>'
+                + '</form></div>';
 
-            // 2. Verifikasi Ganda (Visilab + Teknisi)
-            h += '<div class="ji-step-box"><h6>2. Verifikasi Kelayakan (Visilab &amp; Teknisi)</h6><div class="row">'
-                + '<div class="col-md-6">Admin Visilab: ' + (d.verif_visilab_at ? '<span class="text-success font-weight-bold">Terverifikasi</span> (' + esc(d.verif_visilab_nama || '') + ')' : '<span class="text-warning">Belum</span>')
+            // 2. Verifikasi Ganda (Admin Visilab + Teknisi)
+            h += '<div class="ji-step-box"><h6><span>2. Verifikasi Kelayakan (Admin Visilab &amp; Teknisi)</span>' + (d.is_locked == 1 ? badge('TERKUNCI', 'primary') : badge('MENUNGGU VERIFIKASI', 'warning')) + '</h6><div class="row">'
+                + '<div class="col-md-6 mb-1">Admin Visilab: ' + (d.verif_visilab_at ? '<span class="text-success font-weight-bold">Layak</span> (' + esc(d.verif_visilab_nama || '') + ')' : '<span class="text-warning">Belum</span>')
                 + (!d.verif_visilab_at && ROLES.is_visilab_cro ? ' <button type="button" class="btn btn-xs btn-success ml-2 btnVerify" data-side="visilab">Verifikasi Visilab</button>' : '')
                 + '</div>'
-                + '<div class="col-md-6">Teknisi: ' + (d.verif_teknisi_at ? '<span class="text-success font-weight-bold">Terverifikasi</span> (' + esc(d.verif_teknisi_nama || '') + ')' : '<span class="text-warning">Belum</span>')
+                + '<div class="col-md-6 mb-1">Teknisi: ' + (d.verif_teknisi_at ? '<span class="text-success font-weight-bold">Layak</span> (' + esc(d.verif_teknisi_nama || '') + ')' : '<span class="text-warning">Belum</span>')
                 + (!d.verif_teknisi_at && (ROLES.is_teknisi || ROLES.is_admin) ? ' <button type="button" class="btn btn-xs btn-success ml-2 btnVerify" data-side="teknisi">Verifikasi Teknisi</button>' : '')
                 + '</div></div></div>';
 
-            // 3. GA (Surat Dinas & Opsi Pesawat) + Accounting (Akomodasi)
+            // 3, 4, 5: Pengajuan & Approval SOP Dinas, Hotel, Pesawat, Biaya (Aktif setelah terkunci)
             if (d.is_locked == 1) {
-                h += '<div class="ji-step-box"><h6>3. Pengajuan Surat Dinas (GA) &amp; Opsi Pesawat</h6>'
-                    + '<p class="small mb-2">Status Surat Dinas: <strong>' + esc(d.surat_dinas_status.toUpperCase()) + '</strong>'
-                    + (d.surat_dinas_nomor ? ' | No: ' + esc(d.surat_dinas_nomor) : '')
-                    + (d.perlu_pesawat == 1 ? ' | <span class="badge badge-info">Perlu Pesawat</span> ' + esc(d.opsi_jadwal_pesawat || '') : '') + '</p>';
-                if (d.surat_dinas_status === 'belum') {
-                    h += '<form id="formSuratDinas" class="form-row align-items-end">'
-                        + '<div class="col-md-3"><div class="form-check"><input type="checkbox" class="form-check-input" id="sd_pesawat" name="perlu_pesawat" value="1"><label class="form-check-label small" for="sd_pesawat">Perlu Pesawat</label></div></div>'
-                        + '<div class="col-md-6"><input type="text" name="opsi_jadwal_pesawat" class="form-control form-control-sm" placeholder="Opsi jadwal pesawat (maskapai/jam)"></div>'
-                        + '<div class="col-md-3"><button type="submit" class="btn btn-xs btn-primary btn-block">Ajukan ke GA</button></div>'
-                        + '</form>';
-                } else if (ROLES.is_ga) {
-                    h += '<form id="formUpdateGA" class="form-row align-items-end">'
-                        + '<div class="col-md-4"><select name="surat_dinas_status" class="form-control form-control-sm">'
-                        + '<option value="diajukan"' + (d.surat_dinas_status==='diajukan'?' selected':'') + '>Diajukan</option>'
-                        + '<option value="diproses"' + (d.surat_dinas_status==='diproses'?' selected':'') + '>Diproses</option>'
-                        + '<option value="selesai"' + (d.surat_dinas_status==='selesai'?' selected':'') + '>Selesai</option></select></div>'
-                        + '<div class="col-md-5"><input type="text" name="surat_dinas_nomor" class="form-control form-control-sm" value="' + esc(d.surat_dinas_nomor || '') + '" placeholder="Nomor Surat Dinas"></div>'
-                        + '<div class="col-md-3"><button type="submit" class="btn btn-xs btn-success btn-block">Update GA</button></div></form>';
+                var hariDef = parseInt(d.hari_dinas, 10) || 1;
+                var malamDef = parseInt(d.hotel_malam, 10) || Math.max(hariDef - 1, 1);
+                var canSubmitDinas = (d.surat_dinas_status === 'belum' || d.surat_dinas_status === 'ditolak' || d.akomodasi_status === 'ditolak');
+
+                h += '<div class="ji-step-box"><h6><span>3. Pengajuan Dinas, Hotel, Pesawat &amp; Rincian Biaya (SOP LTA)</span>' + statusBadge(d.surat_dinas_status) + '</h6>';
+                if (canSubmitDinas) {
+                    var defSaku = Number(d.biaya_uang_saku) > 0 ? Number(d.biaya_uang_saku) : (hariDef * 115000);
+                    var defPulsa = Number(d.biaya_pulsa) > 0 ? Number(d.biaya_pulsa) : 20000;
+                    var defTlok = Number(d.biaya_transport_lokasi) > 0 ? Number(d.biaya_transport_lokasi) : 100000;
+                    var defHotelNom = Number(d.hotel_nominal) > 0 ? Number(d.hotel_nominal) : (malamDef * 500000);
+                    h += '<form id="formAjukanDinas">'
+                        + '<div class="form-row">'
+                        + '<div class="form-group col-md-2"><label class="small">Hari Dinas</label><input type="number" min="1" name="hari_dinas" id="sd_hari" class="form-control form-control-sm sop-calc" value="' + hariDef + '"></div>'
+                        + '<div class="form-group col-md-3"><label class="small">Transport Darat (Rp)</label><input type="number" min="0" name="biaya_darat" id="sd_darat" class="form-control form-control-sm sop-calc" value="' + Number(d.biaya_darat || 0) + '"></div>'
+                        + '<div class="form-group col-md-3"><label class="small">Uang Saku &amp; Makan (Rp)</label><input type="number" min="0" name="biaya_uang_saku" id="sd_saku" class="form-control form-control-sm sop-calc" value="' + defSaku + '"></div>'
+                        + '<div class="form-group col-md-2"><label class="small">Pulsa (Rp)</label><input type="number" min="0" name="biaya_pulsa" id="sd_pulsa" class="form-control form-control-sm sop-calc" value="' + defPulsa + '"></div>'
+                        + '<div class="form-group col-md-2"><label class="small">Transp. Lokal</label><input type="number" min="0" name="biaya_transport_lokasi" id="sd_tlok" class="form-control form-control-sm sop-calc" value="' + defTlok + '"></div>'
+                        + '</div>'
+                        + '<div class="form-row align-items-center mb-2">'
+                        + '<div class="col-md-3"><div class="form-check"><input type="checkbox" class="form-check-input sop-calc" id="sd_pesawat" name="perlu_pesawat" value="1"' + (d.perlu_pesawat == 1 ? ' checked' : '') + '><label class="form-check-label font-weight-bold small" for="sd_pesawat">Perlu Tiket Pesawat</label></div></div>'
+                        + '<div class="col-md-3"><div class="form-check"><input type="checkbox" class="form-check-input sop-calc" id="sd_hotel" name="perlu_hotel" value="1"' + (d.perlu_hotel == 1 ? ' checked' : '') + '><label class="form-check-label font-weight-bold small" for="sd_hotel">Perlu Hotel / Penginapan</label></div></div>'
+                        + '<div class="col-md-3"><input type="number" min="0" name="biaya_bagasi" id="sd_bagasi" class="form-control form-control-sm sop-calc" value="' + Number(d.biaya_bagasi || 0) + '" placeholder="Biaya Bagasi (Rp)"></div>'
+                        + '<div class="col-md-3"><input type="number" min="0" name="biaya_lain" id="sd_lain" class="form-control form-control-sm sop-calc" value="' + Number(d.biaya_lain || 0) + '" placeholder="Biaya Lain-lain (Rp)"></div>'
+                        + '</div>'
+                        + '<div id="boxPesawat" class="border rounded p-2 mb-2 bg-white" style="' + (d.perlu_pesawat == 1 ? '' : 'display:none;') + '">'
+                        + '<small class="font-weight-bold text-primary d-block mb-1"><i class="fas fa-plane mr-1"></i>Detail Pengajuan Pesawat</small>'
+                        + '<div class="form-row">'
+                        + '<div class="col-md-5"><input type="text" name="opsi_jadwal_pesawat" class="form-control form-control-sm" value="' + esc(d.opsi_jadwal_pesawat || '') + '" placeholder="Opsi jadwal pesawat (maskapai, rute, jam)"></div>'
+                        + '<div class="col-md-3"><input type="number" min="0" name="pesawat_nominal" id="sd_pesawat_nominal" class="form-control form-control-sm sop-calc" value="' + Number(d.pesawat_nominal || 0) + '" placeholder="Estimasi Tiket (Rp)"></div>'
+                        + '<div class="col-md-4"><input type="text" name="pesawat_lampiran" class="form-control form-control-sm" value="' + esc(d.pesawat_lampiran || '') + '" placeholder="Link screenshot harga tiket (opsional)"></div>'
+                        + '</div></div>'
+                        + '<div id="boxHotel" class="border rounded p-2 mb-2 bg-white" style="' + (d.perlu_hotel == 1 ? '' : 'display:none;') + '">'
+                        + '<small class="font-weight-bold text-primary d-block mb-1"><i class="fas fa-hotel mr-1"></i>Detail Pengajuan Hotel / Penginapan</small>'
+                        + '<div class="form-row">'
+                        + '<div class="col-md-4"><input type="text" name="hotel_nama" class="form-control form-control-sm" value="' + esc(d.hotel_nama || '') + '" placeholder="Rekomendasi nama hotel"></div>'
+                        + '<div class="col-md-2"><input type="date" name="hotel_checkin" class="form-control form-control-sm" value="' + esc(d.hotel_checkin || d.tanggal_mulai || '') + '"></div>'
+                        + '<div class="col-md-2"><input type="date" name="hotel_checkout" class="form-control form-control-sm" value="' + esc(d.hotel_checkout || d.tanggal_selesai || '') + '"></div>'
+                        + '<div class="col-md-1"><input type="number" min="1" name="hotel_malam" class="form-control form-control-sm" value="' + malamDef + '" title="Malam"></div>'
+                        + '<div class="col-md-3"><input type="number" min="0" name="hotel_nominal" id="sd_hotel_nominal" class="form-control form-control-sm sop-calc" value="' + defHotelNom + '" placeholder="Estimasi Hotel (Rp)"></div>'
+                        + '</div></div>'
+                        + '<div class="d-flex justify-content-between align-items-center mt-2">'
+                        + '<div class="ji-total-box">Total Estimasi Biaya Dinas: <span id="sd_total_preview">' + fmtRp(d.estimasi_biaya) + '</span></div>'
+                        + '<button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-paper-plane mr-1"></i> Ajukan Dinas &amp; Biaya sesuai SOP</button>'
+                        + '</div></form>';
+                } else {
+                    h += '<div class="row small">'
+                        + '<div class="col-md-6"><strong>Rincian Biaya Dinas (' + hariDef + ' hari):</strong><ul class="mb-1 pl-3">'
+                        + '<li>Pesawat: ' + (d.perlu_pesawat == 1 ? fmtRp(d.pesawat_nominal) + ' ' + statusBadge(d.pesawat_status) + (d.opsi_jadwal_pesawat ? ' — ' + esc(d.opsi_jadwal_pesawat) : '') + (d.pesawat_kode_booking ? ' [Booking: <strong>' + esc(d.pesawat_kode_booking) + '</strong>]' : '') : 'Tidak perlu') + '</li>'
+                        + '<li>Hotel: ' + (d.perlu_hotel == 1 ? fmtRp(d.hotel_nominal) + ' (' + (d.hotel_malam || 1) + ' mlm, ' + esc(d.hotel_nama || '-') + ') ' + statusBadge(d.hotel_status) + (d.hotel_kode_booking ? ' [Booking: <strong>' + esc(d.hotel_kode_booking) + '</strong>]' : '') : 'Tidak perlu') + '</li>'
+                        + '<li>Darat: ' + fmtRp(d.biaya_darat) + ' | Bagasi: ' + fmtRp(d.biaya_bagasi) + ' | Saku &amp; Makan: ' + fmtRp(d.biaya_uang_saku) + '</li>'
+                        + '<li>Pulsa: ' + fmtRp(d.biaya_pulsa) + ' | Transp. Lokal: ' + fmtRp(d.biaya_transport_lokasi) + ' | Lain: ' + fmtRp(d.biaya_lain) + '</li>'
+                        + '</ul><div class="ji-total-box py-1 px-2 d-inline-block">Total Biaya Dinas: ' + fmtRp(d.estimasi_biaya) + '</div></div>'
+                        + '<div class="col-md-6"><strong>Status Approval Tersistem:</strong><ul class="mb-1 pl-3">'
+                        + '<li>Approval Dinas (Atasan/Head Tech): ' + (d.surat_dinas_approved_at ? esc(d.surat_dinas_approved_nama || '-') + ' (' + esc(d.surat_dinas_approved_at) + ')' : 'Menunggu') + (d.surat_dinas_catatan_approval ? '<br><em>Catatan: ' + esc(d.surat_dinas_catatan_approval) + '</em>' : '') + '</li>'
+                        + '<li>Surat Dinas (GA): ' + statusBadge(d.surat_dinas_status) + (d.surat_dinas_nomor ? ' No: <strong>' + esc(d.surat_dinas_nomor) + '</strong>' : '') + (d.surat_dinas_file ? ' <a href="' + esc(d.surat_dinas_file) + '" target="_blank">[File]</a>' : '') + '</li>'
+                        + '<li>Verifikasi Accounting: ' + (d.akomodasi_verified_at ? esc(d.akomodasi_verified_nama || '-') + ' (' + esc(d.akomodasi_verified_at) + ')' : 'Menunggu') + (d.akomodasi_catatan ? '<br><em>Catatan: ' + esc(d.akomodasi_catatan) + '</em>' : '') + '</li>'
+                        + '<li>Approval Final Biaya (Head of Accounting): ' + statusBadge(d.akomodasi_status) + (d.biaya_approved_at ? ' oleh ' + esc(d.biaya_approved_nama || '-') : '') + (d.biaya_approval_catatan ? '<br><em>Catatan: ' + esc(d.biaya_approval_catatan) + '</em>' : '') + '</li>'
+                        + '</ul></div></div>';
                 }
                 h += '</div>';
 
-                h += '<div class="ji-step-box"><h6>4. Akomodasi &amp; Verifikasi Pembiayaan (Accounting)</h6>'
-                    + '<p class="small mb-2">Status: <strong>' + esc(d.akomodasi_status.toUpperCase()) + '</strong> | Estimasi: ' + fmtRp(d.estimasi_biaya)
-                    + (d.akomodasi_catatan ? '<br>Catatan: ' + esc(d.akomodasi_catatan) : '') + '</p>';
-                if (ROLES.is_accounting) {
-                    h += '<form id="formUpdateAcc" class="form-row align-items-end">'
-                        + '<div class="col-md-3"><select name="akomodasi_status" class="form-control form-control-sm">'
-                        + '<option value="menunggu"' + (d.akomodasi_status==='menunggu'?' selected':'') + '>Menunggu</option>'
-                        + '<option value="diproses"' + (d.akomodasi_status==='diproses'?' selected':'') + '>Diproses</option>'
-                        + '<option value="disetujui"' + (d.akomodasi_status==='disetujui'?' selected':'') + '>Disetujui</option></select></div>'
-                        + '<div class="col-md-3"><input type="number" name="estimasi_biaya" class="form-control form-control-sm" value="' + esc(d.estimasi_biaya || '') + '" placeholder="Biaya (Rp)"></div>'
-                        + '<div class="col-md-4"><input type="text" name="akomodasi_catatan" class="form-control form-control-sm" value="' + esc(d.akomodasi_catatan || '') + '" placeholder="Catatan akomodasi/tiket"></div>'
-                        + '<div class="col-md-2"><button type="submit" class="btn btn-xs btn-success btn-block">Simpan</button></div></form>';
+                // 4. Panel Aksi Approval Atasan & GA (Surat Dinas)
+                if (d.surat_dinas_status === 'diajukan' && ROLES.is_head_tech) {
+                    h += '<div class="ji-step-box border-primary"><h6><span>4A. Approval Pengajuan Dinas (Head of Technician / Atasan)</span>' + badge('BUTUH APPROVAL', 'warning') + '</h6>'
+                        + '<form id="formApproveDinas" class="form-row align-items-end">'
+                        + '<div class="col-md-7"><input type="text" name="catatan" class="form-control form-control-sm" placeholder="Catatan persetujuan / alasan revisi (wajib jika tolak)"></div>'
+                        + '<div class="col-md-5 text-right">'
+                        + '<button type="button" class="btn btn-sm btn-success mr-1 btnDecideDinas" data-decision="approve"><i class="fas fa-check mr-1"></i>Setujui Dinas</button>'
+                        + '<button type="button" class="btn btn-sm btn-danger btnDecideDinas" data-decision="reject"><i class="fas fa-times mr-1"></i>Tolak / Revisi</button>'
+                        + '</div></form></div>';
                 }
-                h += '</div>';
+
+                if (['disetujui_atasan', 'diproses', 'selesai'].indexOf(d.surat_dinas_status) >= 0 && ROLES.is_ga) {
+                    h += '<div class="ji-step-box"><h6><span>4B. Penerbitan Surat Dinas (General Affair)</span>' + statusBadge(d.surat_dinas_status) + '</h6>'
+                        + '<form id="formUpdateGA" class="form-row align-items-end">'
+                        + '<div class="col-md-3"><label class="small">Status GA</label><select name="surat_dinas_status" class="form-control form-control-sm">'
+                        + '<option value="diproses"' + (d.surat_dinas_status === 'diproses' ? ' selected' : '') + '>Diproses</option>'
+                        + '<option value="selesai"' + (d.surat_dinas_status === 'selesai' ? ' selected' : '') + '>Selesai / Terbit</option></select></div>'
+                        + '<div class="col-md-3"><label class="small">No. Surat Dinas</label><input type="text" name="surat_dinas_nomor" class="form-control form-control-sm" value="' + esc(d.surat_dinas_nomor || '') + '" placeholder="Nomor surat"></div>'
+                        + '<div class="col-md-4"><label class="small">Link File Surat Dinas</label><input type="text" name="surat_dinas_file" class="form-control form-control-sm" value="' + esc(d.surat_dinas_file || '') + '" placeholder="Link Google Drive / PDF"></div>'
+                        + '<div class="col-md-2"><button type="submit" class="btn btn-sm btn-success btn-block">Simpan GA</button></div></form></div>';
+                }
+
+                // 5. Panel Verifikasi Accounting & Approval Final Head of Accounting
+                if (d.surat_dinas_status !== 'belum' && ROLES.is_accounting) {
+                    h += '<div class="ji-step-box"><h6><span>5A. Verifikasi &amp; Booking Hotel/Pesawat (Staff Accounting)</span>' + statusBadge(d.akomodasi_status) + '</h6>'
+                        + '<form id="formVerifyAcc">'
+                        + '<div class="form-row">'
+                        + (d.perlu_pesawat == 1 ? '<div class="form-group col-md-3"><label class="small">Nominal Pesawat Final</label><input type="number" name="pesawat_nominal" class="form-control form-control-sm" value="' + Number(d.pesawat_nominal || 0) + '"></div><div class="form-group col-md-3"><label class="small">Kode Booking Pesawat</label><input type="text" name="pesawat_kode_booking" class="form-control form-control-sm" value="' + esc(d.pesawat_kode_booking || '') + '" placeholder="Kode booking / PNR"></div>' : '')
+                        + (d.perlu_hotel == 1 ? '<div class="form-group col-md-3"><label class="small">Nominal Hotel Final</label><input type="number" name="hotel_nominal" class="form-control form-control-sm" value="' + Number(d.hotel_nominal || 0) + '"></div><div class="form-group col-md-3"><label class="small">Kode Booking Hotel</label><input type="text" name="hotel_kode_booking" class="form-control form-control-sm" value="' + esc(d.hotel_kode_booking || '') + '" placeholder="Voucher / booking"></div>' : '')
+                        + '</div><div class="form-row align-items-end">'
+                        + '<div class="col-md-3"><label class="small">Biaya Darat Final</label><input type="number" name="biaya_darat" class="form-control form-control-sm" value="' + Number(d.biaya_darat || 0) + '"></div>'
+                        + '<div class="col-md-6"><label class="small">Catatan Verifikasi Accounting</label><input type="text" name="akomodasi_catatan" class="form-control form-control-sm" value="' + esc(d.akomodasi_catatan || '') + '" placeholder="Info pemesanan tiket/hotel/reimburse"></div>'
+                        + '<div class="col-md-3"><button type="submit" class="btn btn-sm btn-primary btn-block"><i class="fas fa-check mr-1"></i>Verifikasi &amp; Kirim Approval</button></div>'
+                        + '</div></form></div>';
+                }
+
+                if (d.akomodasi_status === 'verifikasi_acc' && ROLES.is_head_accounting) {
+                    h += '<div class="ji-step-box border-success"><h6><span>5B. Approval Final Biaya Dinas, Hotel &amp; Pesawat (Head of Accounting &amp; Tax)</span>' + badge('BUTUH APPROVAL FINAL', 'warning') + '</h6>'
+                        + '<form id="formApproveBiaya" class="form-row align-items-end">'
+                        + '<div class="col-md-7"><input type="text" name="catatan" class="form-control form-control-sm" placeholder="Catatan approval / alasan penolakan (wajib jika tolak)"></div>'
+                        + '<div class="col-md-5 text-right">'
+                        + '<button type="button" class="btn btn-sm btn-success mr-1 btnDecideBiaya" data-decision="approve"><i class="fas fa-check-double mr-1"></i>Setujui Biaya Final</button>'
+                        + '<button type="button" class="btn btn-sm btn-danger btnDecideBiaya" data-decision="reject"><i class="fas fa-times mr-1"></i>Tolak / Revisi</button>'
+                        + '</div></form></div>';
+                }
             }
 
-            // 5. Dokumentasi
-            h += '<div class="ji-step-box mb-0"><h6>5. Dokumentasi Instalasi</h6>'
-                + (d.dokumentasi ? '<p class="small mb-2"><a href="' + BASE + esc(d.dokumentasi) + '" target="_blank" class="btn btn-xs btn-outline-success"><i class="fas fa-file mr-1"></i>Lihat Dokumentasi</a></p>' : '<p class="small text-muted mb-2">Belum ada dokumentasi.</p>')
+            // 6. Dokumentasi Instalasi
+            h += '<div class="ji-step-box mb-0"><h6><span>6. Dokumentasi Instalasi &amp; Penyelesaian</span>' + (d.dokumentasi ? badge('TERUNGGAH', 'success') : badge('BELUM ADA', 'secondary')) + '</h6>'
+                + (d.dokumentasi ? '<p class="small mb-2"><a href="' + BASE + esc(d.dokumentasi) + '" target="_blank" class="btn btn-xs btn-outline-success"><i class="fas fa-file mr-1"></i>Lihat Dokumentasi</a></p>' : '')
                 + '<form id="formDokumentasi" enctype="multipart/form-data" class="form-row align-items-center">'
                 + '<div class="col-md-6"><input type="file" name="dokumentasi" class="form-control-file form-control-sm" accept=".jpg,.jpeg,.png,.pdf" required></div>'
                 + '<div class="col-md-3"><div class="form-check"><input type="checkbox" class="form-check-input" id="chkSelesai" name="tandai_selesai" value="1" checked><label class="form-check-label small" for="chkSelesai">Tandai Selesai</label></div></div>'
-                + '<div class="col-md-3"><button type="submit" class="btn btn-xs btn-primary btn-block">Upload</button></div>'
+                + '<div class="col-md-3"><button type="submit" class="btn btn-sm btn-primary btn-block">Upload Dokumentasi</button></div>'
                 + '</form></div>';
 
             $('#detailBody').html(h);
+            if ($('#formAjukanDinas').length) recalcSopModal();
         });
     }
 
@@ -534,17 +731,44 @@
         }, function(res) {
             var html = '';
             (res.data || []).forEach(function(r) {
+                var accHtml = statusBadge(r.akomodasi_status) + '<br><small>' + fmtRp(r.estimasi_biaya) + '</small>';
+                if (r.perlu_pesawat == 1) accHtml += ' <span class="badge badge-info" title="Pesawat"><i class="fas fa-plane"></i></span>';
+                if (r.perlu_hotel == 1) accHtml += ' <span class="badge badge-info" title="Hotel"><i class="fas fa-hotel"></i></span>';
                 html += '<tr>'
                     + '<td><strong>' + esc(r.kode_jadwal) + '</strong><br><small>' + esc(r.jenis_po) + (r.no_po ? ' (' + esc(r.no_po) + ')' : '') + '</small></td>'
                     + '<td>' + esc(r.nama_customer) + '<br><small class="text-muted">' + esc(r.kota || '-') + '</small></td>'
                     + '<td>' + esc(r.unit_instalasi) + '</td>'
                     + '<td>' + esc(r.tanggal_mulai || '-') + '<br><small>' + esc(r.teknisi_nama || '-') + '</small></td>'
                     + '<td>' + statusBadge(r.status) + (r.is_locked == 1 ? ' <i class="fas fa-lock text-dark" title="Terkunci"></i>' : '') + '</td>'
-                    + '<td><small>GA: ' + esc(r.surat_dinas_status) + '<br>Acc: ' + esc(r.akomodasi_status) + '</small></td>'
-                    + '<td><button type="button" class="btn btn-xs btn-info btnDetail" data-id="' + r.id + '">Detail</button></td>'
+                    + '<td>' + statusBadge(r.surat_dinas_status) + (r.surat_dinas_nomor ? '<br><small>' + esc(r.surat_dinas_nomor) + '</small>' : '') + '</td>'
+                    + '<td>' + accHtml + '</td>'
+                    + '<td><button type="button" class="btn btn-xs btn-info btnDetail" data-id="' + r.id + '">Detail &amp; SOP</button></td>'
                     + '</tr>';
             });
-            $('#tblDaftar tbody').html(html || '<tr><td colspan="7" class="text-center text-muted">Belum ada data.</td></tr>');
+            $('#tblDaftar tbody').html(html || '<tr><td colspan="8" class="text-center text-muted">Belum ada data jadwal instalasi.</td></tr>');
+        });
+    }
+
+    function loadApprovalQueue() {
+        $.getJSON(BASE + 'jadwal_instalasi/approval_queue', function(res) {
+            var rows = res.data || [];
+            if (rows.length > 0) {
+                $('#badgeApprovalCount').text(rows.length).show();
+            } else {
+                $('#badgeApprovalCount').hide();
+            }
+            var html = '';
+            rows.forEach(function(r) {
+                var tasks = (r.pending_tasks || []).map(function(t) { return '<span class="badge badge-warning mr-1">' + esc(t) + '</span>'; }).join(' ');
+                html += '<tr>'
+                    + '<td><strong>' + esc(r.kode_jadwal) + '</strong><br>' + esc(r.nama_customer) + ' (' + esc(r.kota || '-') + ')</td>'
+                    + '<td>' + esc(r.tanggal_mulai || '-') + '<br><small>' + esc(r.teknisi_nama || '-') + '</small></td>'
+                    + '<td><strong>' + fmtRp(r.estimasi_biaya) + '</strong></td>'
+                    + '<td>' + tasks + '</td>'
+                    + '<td><button type="button" class="btn btn-xs btn-primary btnDetail" data-id="' + r.id + '"><i class="fas fa-check mr-1"></i>Proses</button></td>'
+                    + '</tr>';
+            });
+            $('#tblApproval tbody').html(html || '<tr><td colspan="5" class="text-center text-muted">Tidak ada antrean approval yang menunggu tindakan Anda.</td></tr>');
         });
     }
 
@@ -556,7 +780,7 @@
         }, function(res) {
             var html = '';
             (res.data || []).forEach(function(r, i) {
-                var dok = r.dokumentasi ? '<a href="' + BASE + esc(r.dokumentasi) + '" target="_blank">Lihat</a>' : '<span class="text-muted">-</span>';
+                var dok = r.dokumentasi ? '<a href="' + BASE + esc(r.dokumentasi) + '" target="_blank" class="btn btn-xs btn-outline-success">Lihat</a>' : '<span class="text-muted">-</span>';
                 html += '<tr>'
                     + '<td>' + (i + 1) + '</td>'
                     + '<td>' + esc(r.tanggal_mulai || '-') + '</td>'
@@ -564,140 +788,209 @@
                     + '<td>' + esc(r.nama_customer) + '</td>'
                     + '<td>' + esc(r.alamat_customer || '-') + '</td>'
                     + '<td>' + esc(r.unit_instalasi) + '</td>'
+                    + '<td>' + fmtRp(r.estimasi_biaya) + '<br>' + statusBadge(r.akomodasi_status) + '</td>'
                     + '<td>' + statusBadge(r.status) + '</td>'
                     + '<td>' + dok + '</td>'
                     + '</tr>';
             });
-            $('#tblRekap tbody').html(html || '<tr><td colspan="8" class="text-center text-muted">Tidak ada data pada bulan ini.</td></tr>');
+            $('#tblRekap tbody').html(html || '<tr><td colspan="9" class="text-center text-muted">Tidak ada data pada bulan ini.</td></tr>');
         });
     }
 
     function refreshAll() {
         if (calendar) calendar.refetchEvents();
         loadDaftar();
+        loadApprovalQueue();
         loadRekap();
     }
 
-    $(function() {
-        initCalendar();
+    // Init
+    initCalendar();
 
-        $('#btnTambahJadwal').on('click', function() { openFormModal({}); });
-        $('#linkTabDaftar').on('shown.bs.tab', loadDaftar);
-        $('#linkTabRekap').on('shown.bs.tab', loadRekap);
-        $('#btnFilterDaftar').on('click', loadDaftar);
-        $('#btnLoadRekap').on('click', loadRekap);
-        $('#btnExportRekap').on('click', function() {
-            window.location.href = BASE + 'jadwal_instalasi/export_rekap?month=' + $('#rekapMonth').val()
-                + '&year=' + $('#rekapYear').val() + '&teknisi_id=' + $('#rekapTeknisi').val();
-        });
+    $('#btnTambahJadwal').on('click', function() { openFormModal({}); });
+    $('#linkTabDaftar').on('shown.bs.tab', loadDaftar);
+    $('#linkTabApproval').on('shown.bs.tab', loadApprovalQueue);
+    $('#linkTabRekap').on('shown.bs.tab', loadRekap);
+    $('#btnFilterDaftar').on('click', loadDaftar);
+    $('#btnLoadRekap').on('click', loadRekap);
+    $('#btnExportRekap').on('click', function() {
+        window.location.href = BASE + 'jadwal_instalasi/export_rekap?month=' + $('#rekapMonth').val()
+            + '&year=' + $('#rekapYear').val() + '&teknisi_id=' + $('#rekapTeknisi').val();
+    });
 
-        $('#f_id_pelanggan').on('change', function() {
-            var opt = $(this).find(':selected');
-            if (opt.val()) {
-                $('#f_nama_customer').val(opt.data('nama') || '');
-                $('#f_alamat_customer').val(opt.data('alamat') || '');
-                $('#f_kota').val(opt.data('kota') || '');
-                $('#f_provinsi').val(opt.data('provinsi') || '');
-                loadRecommendations();
+    $('#f_id_pelanggan').on('change', function() {
+        var opt = $(this).find(':selected');
+        if (opt.val()) {
+            $('#f_nama_customer').val(opt.data('nama') || '');
+            $('#f_alamat_customer').val(opt.data('alamat') || '');
+            $('#f_kota').val(opt.data('kota') || '');
+            $('#f_provinsi').val(opt.data('provinsi') || '');
+            loadRecommendations();
+        }
+    });
+
+    $('#f_kota, #f_provinsi, #f_tanggal_mulai, #f_tanggal_selesai').on('change', loadRecommendations);
+    $('#btnRefreshRec').on('click', loadRecommendations);
+
+    $(document).on('click', '.btnPickTeknisi', function() {
+        $('#f_teknisi_id').val($(this).data('id'));
+        $('#f_estimasi_biaya').val($(this).data('biaya'));
+    });
+
+    $('#formJadwal').on('submit', function(e) {
+        e.preventDefault();
+        $.post(BASE + 'jadwal_instalasi/save', $(this).serialize(), function(res) {
+            if (res.status) {
+                notify('success', 'Berhasil', res.message);
+                $('#modalFormJadwal').modal('hide');
+                refreshAll();
+            } else {
+                notify('error', 'Gagal', res.message);
             }
-        });
-
-        $('#f_kota, #f_provinsi, #f_tanggal_mulai, #f_tanggal_selesai').on('change', loadRecommendations);
-        $('#btnRefreshRec').on('click', loadRecommendations);
-
-        $(document).on('click', '.btnPickTeknisi', function() {
-            $('#f_teknisi_id').val($(this).data('id'));
-            $('#f_estimasi_biaya').val($(this).data('biaya'));
-        });
-
-        $('#formJadwal').on('submit', function(e) {
-            e.preventDefault();
-            $.post(BASE + 'jadwal_instalasi/save', $(this).serialize(), function(res) {
-                alert(res.message);
-                if (res.status) {
-                    $('#modalFormJadwal').modal('hide');
-                    refreshAll();
-                }
-            }, 'json').fail(function(xhr) {
-                var r = xhr.responseJSON;
-                alert(r && r.message ? r.message : 'Gagal menyimpan jadwal.');
-            });
-        });
-
-        $(document).on('click', '.btnDetail', function() { openDetailModal($(this).data('id')); });
-        $(document).on('click', '#btnEditFromDetail', function() {
-            if (!currentDetail) return;
-            $('#modalDetail').modal('hide');
-            openFormModal(currentDetail);
-        });
-
-        $(document).on('click', '#btnCopyForm', function() {
-            if (navigator.clipboard) navigator.clipboard.writeText(FORM_URL);
-            $.post(BASE + 'jadwal_instalasi/mark_form_sent/' + currentDetail.id, {}, function() {
-                alert('Link Google Form disalin ke clipboard:\n' + FORM_URL);
-                openDetailModal(currentDetail.id);
-            }, 'json');
-        });
-
-        $(document).on('click', '.btnVerify', function() {
-            var side = $(this).data('side');
-            if (!confirm('Yakin verifikasi kelayakan instalasi ini?')) return;
-            $.post(BASE + 'jadwal_instalasi/verify/' + currentDetail.id, { side: side }, function(res) {
-                alert(res.message);
-                if (res.status) {
-                    openDetailModal(currentDetail.id);
-                    refreshAll();
-                }
-            }, 'json').fail(function(xhr) {
-                var r = xhr.responseJSON;
-                alert(r && r.message ? r.message : 'Gagal verifikasi.');
-            });
-        });
-
-        $(document).on('submit', '#formSuratDinas', function(e) {
-            e.preventDefault();
-            $.post(BASE + 'jadwal_instalasi/ajukan_surat_dinas/' + currentDetail.id, $(this).serialize(), function(res) {
-                alert(res.message);
-                openDetailModal(currentDetail.id);
-                refreshAll();
-            }, 'json');
-        });
-
-        $(document).on('submit', '#formUpdateGA', function(e) {
-            e.preventDefault();
-            $.post(BASE + 'jadwal_instalasi/update_ga/' + currentDetail.id, $(this).serialize(), function(res) {
-                alert(res.message);
-                openDetailModal(currentDetail.id);
-                refreshAll();
-            }, 'json');
-        });
-
-        $(document).on('submit', '#formUpdateAcc', function(e) {
-            e.preventDefault();
-            $.post(BASE + 'jadwal_instalasi/update_accounting/' + currentDetail.id, $(this).serialize(), function(res) {
-                alert(res.message);
-                openDetailModal(currentDetail.id);
-                refreshAll();
-            }, 'json');
-        });
-
-        $(document).on('submit', '#formDokumentasi', function(e) {
-            e.preventDefault();
-            var fd = new FormData(this);
-            $.ajax({
-                url: BASE + 'jadwal_instalasi/upload_dokumentasi/' + currentDetail.id,
-                type: 'POST', data: fd, processData: false, contentType: false, dataType: 'json',
-                success: function(res) {
-                    alert(res.message);
-                    openDetailModal(currentDetail.id);
-                    refreshAll();
-                },
-                error: function(xhr) {
-                    var r = xhr.responseJSON;
-                    alert(r && r.message ? r.message : 'Gagal mengunggah dokumentasi.');
-                }
-            });
+        }, 'json').fail(function(xhr) {
+            var r = xhr.responseJSON;
+            notify('error', 'Gagal', r && r.message ? r.message : 'Gagal menyimpan jadwal.');
         });
     });
-})();
+
+    $(document).on('click', '.btnDetail', function() { openDetailModal($(this).data('id')); });
+    $(document).on('click', '#btnEditFromDetail', function() {
+        if (!currentDetail) return;
+        $('#modalDetail').modal('hide');
+        openFormModal(currentDetail);
+    });
+
+    $(document).on('click', '#btnCopyForm', function() {
+        if (navigator.clipboard) navigator.clipboard.writeText(FORM_URL);
+        $.post(BASE + 'jadwal_instalasi/mark_form_sent/' + currentDetail.id, {}, function() {
+            notify('success', 'Link Disalin', 'Link Google Form telah disalin ke clipboard dan dicatat terkirim.');
+            openDetailModal(currentDetail.id);
+        }, 'json');
+    });
+
+    $(document).on('submit', '#formCatCustomer', function(e) {
+        e.preventDefault();
+        $.post(BASE + 'jadwal_instalasi/mark_form_sent/' + currentDetail.id, $(this).serialize(), function(res) {
+            notify('success', 'Tersimpan', res.message);
+            openDetailModal(currentDetail.id);
+        }, 'json');
+    });
+
+    $(document).on('click', '.btnVerify', function() {
+        var side = $(this).data('side');
+        if (!confirm('Konfirmasi bahwa form customer sudah diperiksa dan LAYAK untuk instalasi?')) return;
+        $.post(BASE + 'jadwal_instalasi/verify/' + currentDetail.id, { side: side }, function(res) {
+            notify(res.status ? 'success' : 'error', res.status ? 'Berhasil' : 'Gagal', res.message);
+            if (res.status) {
+                openDetailModal(currentDetail.id);
+                refreshAll();
+            }
+        }, 'json').fail(function(xhr) {
+            var r = xhr.responseJSON;
+            notify('error', 'Gagal', r && r.message ? r.message : 'Gagal memverifikasi.');
+        });
+    });
+
+    $(document).on('input change', '.sop-calc', function() {
+        if ($(this).attr('id') === 'sd_pesawat') {
+            $('#sd_bagasi').val($(this).is(':checked') ? 500000 : 0);
+        }
+        if ($(this).attr('id') === 'sd_hari') {
+            var h = Math.max(1, parseInt($(this).val(), 10) || 1);
+            $('#sd_saku').val(h * 115000);
+        }
+        recalcSopModal();
+    });
+
+    $(document).on('submit', '#formAjukanDinas', function(e) {
+        e.preventDefault();
+        $.post(BASE + 'jadwal_instalasi/ajukan_dinas/' + currentDetail.id, $(this).serialize(), function(res) {
+            notify(res.status ? 'success' : 'error', res.status ? 'Pengajuan Terkirim' : 'Gagal', res.message);
+            if (res.status) {
+                openDetailModal(currentDetail.id);
+                refreshAll();
+            }
+        }, 'json').fail(function(xhr) {
+            var r = xhr.responseJSON;
+            notify('error', 'Gagal', r && r.message ? r.message : 'Gagal mengirim pengajuan dinas.');
+        });
+    });
+
+    $(document).on('click', '.btnDecideDinas', function() {
+        var decision = $(this).data('decision');
+        var catatan = $('#formApproveDinas input[name=catatan]').val();
+        if (decision === 'reject' && !catatan) {
+            notify('warning', 'Catatan Wajib', 'Isi alasan penolakan/revisi terlebih dahulu.');
+            return;
+        }
+        $.post(BASE + 'jadwal_instalasi/approve_dinas/' + currentDetail.id, { decision: decision, catatan: catatan }, function(res) {
+            notify(res.status ? 'success' : 'error', res.status ? 'Berhasil' : 'Gagal', res.message);
+            if (res.status) {
+                openDetailModal(currentDetail.id);
+                refreshAll();
+            }
+        }, 'json').fail(function(xhr) {
+            var r = xhr.responseJSON;
+            notify('error', 'Gagal', r && r.message ? r.message : 'Gagal memproses approval dinas.');
+        });
+    });
+
+    $(document).on('submit', '#formUpdateGA', function(e) {
+        e.preventDefault();
+        $.post(BASE + 'jadwal_instalasi/update_ga/' + currentDetail.id, $(this).serialize(), function(res) {
+            notify(res.status ? 'success' : 'error', res.status ? 'Berhasil' : 'Gagal', res.message);
+            openDetailModal(currentDetail.id);
+            refreshAll();
+        }, 'json');
+    });
+
+    $(document).on('submit', '#formVerifyAcc', function(e) {
+        e.preventDefault();
+        $.post(BASE + 'jadwal_instalasi/verify_akomodasi/' + currentDetail.id, $(this).serialize(), function(res) {
+            notify(res.status ? 'success' : 'error', res.status ? 'Berhasil' : 'Gagal', res.message);
+            openDetailModal(currentDetail.id);
+            refreshAll();
+        }, 'json').fail(function(xhr) {
+            var r = xhr.responseJSON;
+            notify('error', 'Gagal', r && r.message ? r.message : 'Gagal menyimpan verifikasi Accounting.');
+        });
+    });
+
+    $(document).on('click', '.btnDecideBiaya', function() {
+        var decision = $(this).data('decision');
+        var catatan = $('#formApproveBiaya input[name=catatan]').val();
+        if (decision === 'reject' && !catatan) {
+            notify('warning', 'Catatan Wajib', 'Isi alasan penolakan/revisi terlebih dahulu.');
+            return;
+        }
+        $.post(BASE + 'jadwal_instalasi/approve_biaya/' + currentDetail.id, { decision: decision, catatan: catatan }, function(res) {
+            notify(res.status ? 'success' : 'error', res.status ? 'Berhasil' : 'Gagal', res.message);
+            if (res.status) {
+                openDetailModal(currentDetail.id);
+                refreshAll();
+            }
+        }, 'json').fail(function(xhr) {
+            var r = xhr.responseJSON;
+            notify('error', 'Gagal', r && r.message ? r.message : 'Gagal memproses approval biaya.');
+        });
+    });
+
+    $(document).on('submit', '#formDokumentasi', function(e) {
+        e.preventDefault();
+        var fd = new FormData(this);
+        $.ajax({
+            url: BASE + 'jadwal_instalasi/upload_dokumentasi/' + currentDetail.id,
+            type: 'POST', data: fd, processData: false, contentType: false, dataType: 'json',
+            success: function(res) {
+                notify('success', 'Berhasil', res.message);
+                openDetailModal(currentDetail.id);
+                refreshAll();
+            },
+            error: function(xhr) {
+                var r = xhr.responseJSON;
+                notify('error', 'Gagal', r && r.message ? r.message : 'Gagal mengunggah dokumentasi.');
+            }
+        });
+    });
+});
 </script>

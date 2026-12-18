@@ -1,4 +1,4 @@
--- Migration: Fitur Jadwal Instalasi Unit (REQ-IT-202612-004)
+-- Migration: Fitur Jadwal Instalasi Unit & SOP Dinas/Biaya/Hotel/Pesawat (REQ-IT-202612-004)
 -- Tanggal: 2026-12-18
 
 CREATE TABLE IF NOT EXISTS `jadwal_instalasi_unit` (
@@ -22,26 +22,63 @@ CREATE TABLE IF NOT EXISTS `jadwal_instalasi_unit` (
 
   -- Form Customer & Verifikasi Ganda (Visilab + Teknisi)
   `form_customer_sent_at` DATETIME DEFAULT NULL,
+  `form_customer_catatan` TEXT DEFAULT NULL,
   `verif_visilab_by` INT(11) DEFAULT NULL,
   `verif_visilab_at` DATETIME DEFAULT NULL,
   `verif_teknisi_by` INT(11) DEFAULT NULL,
   `verif_teknisi_at` DATETIME DEFAULT NULL,
   `is_locked` TINYINT(1) NOT NULL DEFAULT 0,
 
-  -- Pengajuan Surat Dinas (GA) & Opsi Pesawat
-  `surat_dinas_status` ENUM('belum', 'diajukan', 'diproses', 'selesai') NOT NULL DEFAULT 'belum',
+  -- Pengajuan Dinas & Approval Atasan/GA (Surat Dinas)
+  `surat_dinas_status` ENUM('belum', 'diajukan', 'disetujui_atasan', 'diproses', 'selesai', 'ditolak') NOT NULL DEFAULT 'belum',
   `surat_dinas_diajukan_by` INT(11) DEFAULT NULL,
   `surat_dinas_diajukan_at` DATETIME DEFAULT NULL,
+  `surat_dinas_approved_by` INT(11) DEFAULT NULL,
+  `surat_dinas_approved_at` DATETIME DEFAULT NULL,
+  `surat_dinas_catatan_approval` TEXT DEFAULT NULL,
   `surat_dinas_nomor` VARCHAR(100) DEFAULT NULL,
+  `surat_dinas_file` VARCHAR(255) DEFAULT NULL,
+  `surat_dinas_ga_by` INT(11) DEFAULT NULL,
+  `surat_dinas_ga_at` DATETIME DEFAULT NULL,
+
+  -- Pengajuan & Booking Pesawat
   `perlu_pesawat` TINYINT(1) NOT NULL DEFAULT 0,
   `opsi_jadwal_pesawat` TEXT DEFAULT NULL,
+  `pesawat_nominal` DECIMAL(14,2) NOT NULL DEFAULT 0,
+  `pesawat_lampiran` VARCHAR(255) DEFAULT NULL,
+  `pesawat_status` ENUM('tidak_perlu', 'diajukan', 'disetujui', 'booked', 'ditolak') NOT NULL DEFAULT 'tidak_perlu',
+  `pesawat_kode_booking` VARCHAR(120) DEFAULT NULL,
+  `pesawat_approved_by` INT(11) DEFAULT NULL,
+  `pesawat_approved_at` DATETIME DEFAULT NULL,
 
-  -- Akomodasi & Pembiayaan (Accounting)
-  `akomodasi_status` ENUM('belum', 'menunggu', 'diproses', 'disetujui') NOT NULL DEFAULT 'belum',
+  -- Pengajuan & Booking Hotel / Penginapan
+  `perlu_hotel` TINYINT(1) NOT NULL DEFAULT 0,
+  `hotel_nama` VARCHAR(200) DEFAULT NULL,
+  `hotel_checkin` DATE DEFAULT NULL,
+  `hotel_checkout` DATE DEFAULT NULL,
+  `hotel_malam` INT(11) NOT NULL DEFAULT 0,
+  `hotel_nominal` DECIMAL(14,2) NOT NULL DEFAULT 0,
+  `hotel_status` ENUM('tidak_perlu', 'diajukan', 'disetujui', 'booked', 'ditolak') NOT NULL DEFAULT 'tidak_perlu',
+  `hotel_kode_booking` VARCHAR(120) DEFAULT NULL,
+  `hotel_approved_by` INT(11) DEFAULT NULL,
+  `hotel_approved_at` DATETIME DEFAULT NULL,
+
+  -- Rincian Biaya Dinas (SOP LTA) & Approval Accounting / Head of Accounting
+  `hari_dinas` INT(11) NOT NULL DEFAULT 1,
+  `biaya_darat` DECIMAL(14,2) NOT NULL DEFAULT 0,
+  `biaya_bagasi` DECIMAL(14,2) NOT NULL DEFAULT 0,
+  `biaya_uang_saku` DECIMAL(14,2) NOT NULL DEFAULT 0,
+  `biaya_pulsa` DECIMAL(14,2) NOT NULL DEFAULT 0,
+  `biaya_transport_lokasi` DECIMAL(14,2) NOT NULL DEFAULT 0,
+  `biaya_lain` DECIMAL(14,2) NOT NULL DEFAULT 0,
   `estimasi_biaya` DECIMAL(14,2) DEFAULT NULL,
+  `akomodasi_status` ENUM('belum', 'menunggu', 'verifikasi_acc', 'disetujui', 'ditolak') NOT NULL DEFAULT 'belum',
   `akomodasi_catatan` TEXT DEFAULT NULL,
   `akomodasi_verified_by` INT(11) DEFAULT NULL,
   `akomodasi_verified_at` DATETIME DEFAULT NULL,
+  `biaya_approved_by` INT(11) DEFAULT NULL,
+  `biaya_approved_at` DATETIME DEFAULT NULL,
+  `biaya_approval_catatan` TEXT DEFAULT NULL,
 
   -- Output / Dokumentasi
   `dokumentasi` VARCHAR(255) DEFAULT NULL,
