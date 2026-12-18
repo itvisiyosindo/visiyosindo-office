@@ -157,6 +157,7 @@ class Md_jadwal_instalasi extends CI_Model
                 `verif_teknisi_by` INT(11) DEFAULT NULL,
                 `verif_teknisi_at` DATETIME DEFAULT NULL,
                 `is_locked` TINYINT(1) NOT NULL DEFAULT 0,
+                `surat_dinas_id` INT(11) DEFAULT NULL,
                 `surat_dinas_status` VARCHAR(32) NOT NULL DEFAULT 'belum',
                 `surat_dinas_diajukan_by` INT(11) DEFAULT NULL,
                 `surat_dinas_diajukan_at` DATETIME DEFAULT NULL,
@@ -246,6 +247,7 @@ class Md_jadwal_instalasi extends CI_Model
             $addCols = [
                 'id_tiket' => 'INT(11) DEFAULT NULL',
                 'kode_tiket' => 'VARCHAR(64) DEFAULT NULL',
+                'surat_dinas_id' => 'INT(11) DEFAULT NULL',
                 'form_customer_catatan' => 'TEXT DEFAULT NULL',
                 'surat_dinas_approved_by' => 'INT(11) DEFAULT NULL',
                 'surat_dinas_approved_at' => 'DATETIME DEFAULT NULL',
@@ -451,8 +453,12 @@ class Md_jadwal_instalasi extends CI_Model
     {
         $this->ensureTable();
         $hasTiket = $this->db->table_exists('tiket');
+        $hasSd = $this->db->table_exists('surat_pd_dinas');
         $tiketSelect = $hasTiket
             ? ', t.kode_tiket as tiket_kode_ref, t.status_surat_dinas as tiket_status_surat_dinas, t.file_surat_dinas as tiket_file_surat_dinas'
+            : '';
+        $sdSelect = $hasSd
+            ? ', sd.kode as sd_ref_kode, sd.perihal as sd_ref_perihal, sd.lokasi_dinas as sd_ref_lokasi, sd.tgl_dinas as sd_ref_tgl_mulai, sd.tgl_dinas_akhir as sd_ref_tgl_akhir, sd.lampiran as sd_ref_lampiran, sd.nama_karyawan as sd_ref_karyawan'
             : '';
 
         $this->db->select(
@@ -465,7 +471,7 @@ class Md_jadwal_instalasi extends CI_Model
             . 'pck.nama as ceklis_filled_nama, '
             . 'ppr.nama as pic_request_nama, poa.nama as opsi_acc_nama, '
             . 'ppp.nama as pilihan_pic_nama, ptt.nama as tiket_terbit_nama'
-            . $tiketSelect
+            . $tiketSelect . $sdSelect
         )
             ->from($this->table . ' j')
             ->join('pengguna p', 'p.pengguna_id = j.teknisi_id', 'left')
@@ -484,7 +490,33 @@ class Md_jadwal_instalasi extends CI_Model
         if ($hasTiket) {
             $this->db->join('tiket t', 't.id_tiket = j.id_tiket', 'left');
         }
+        if ($hasSd) {
+            $this->db->join('surat_pd_dinas sd', 'sd.id = j.surat_dinas_id', 'left');
+        }
         return $this->db->where('j.id', (int) $id)->get()->row();
+    }
+
+    /**
+     * Tarik daftar Surat Dinas dari tabel modul eksisting (surat_pd_dinas) agar tidak ada pengajuan double.
+     */
+    public function getSuratDinasList($limit = 150)
+    {
+        if (!$this->db->table_exists('surat_pd_dinas')) {
+            return [];
+        }
+        $fields = array_flip($this->db->list_fields('surat_pd_dinas'));
+        $cols = ['sd.id'];
+        foreach (['kode', 'perihal', 'lokasi_dinas', 'tgl_dinas', 'tgl_dinas_akhir', 'lampiran', 'nama_karyawan', 'id_pengguna'] as $c) {
+            if (isset($fields[$c])) {
+                $cols[] = 'sd.' . $c;
+            }
+        }
+        $this->db->select(implode(', ', $cols) . ', p.nama as pengaju_nama', false)
+            ->from('surat_pd_dinas sd')
+            ->join('pengguna p', 'p.pengguna_id = sd.id_pengguna', 'left')
+            ->order_by('sd.id', 'DESC')
+            ->limit((int) $limit);
+        return $this->db->get()->result();
     }
 
     /**
@@ -571,12 +603,6 @@ class Md_jadwal_instalasi extends CI_Model
             }
             if ($r->status === 'rencana' && !$r->verif_teknisi_at && (!empty($roles['is_teknisi']) || !empty($roles['is_admin']))) {
                 $tasks[] = 'Verifikasi Kelayakan (Teknisi)';
-            }
-            if ((int) $r->is_locked === 1 && $r->surat_dinas_status === 'diajukan' && !empty($roles['is_head_tech'])) {
-                $tasks[] = 'Approval Pengajuan Dinas (Head of Technician)';
-            }
-            if ((int) $r->is_locked === 1 && in_array($r->surat_dinas_status, ['disetujui_atasan', 'diproses'], true) && !empty($roles['is_ga'])) {
-                $tasks[] = 'Penerbitan Surat Dinas (GA)';
             }
 
             // Alur 4 langkah pemesanan Akomodasi & Transportasi (PIC <-> Bu Mulya, tanpa gate approval Pak Rangga)

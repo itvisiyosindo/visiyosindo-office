@@ -31,7 +31,8 @@ CREATE TABLE IF NOT EXISTS `jadwal_instalasi_unit` (
   `verif_teknisi_at` DATETIME DEFAULT NULL,
   `is_locked` TINYINT(1) NOT NULL DEFAULT 0,
 
-  -- Pengajuan Dinas & Approval Atasan/GA (Surat Dinas)
+  -- Tarik / Tautkan Surat Dinas dari Modul Surat Dinas (surat_pd_dinas) atau Job Tiket
+  `surat_dinas_id` INT(11) DEFAULT NULL,
   `surat_dinas_status` ENUM('belum', 'diajukan', 'disetujui_atasan', 'diproses', 'selesai', 'ditolak') NOT NULL DEFAULT 'belum',
   `surat_dinas_diajukan_by` INT(11) DEFAULT NULL,
   `surat_dinas_diajukan_at` DATETIME DEFAULT NULL,

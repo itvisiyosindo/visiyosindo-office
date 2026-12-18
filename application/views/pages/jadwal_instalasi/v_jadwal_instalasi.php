@@ -430,6 +430,16 @@ document.addEventListener('DOMContentLoaded', function() {
     var BASE = '<?= rtrim(base_url(), '/') ?>/';
     var FORM_URL = <?= json_encode($form_customer_url) ?>;
     var MIN_H3 = <?= json_encode($min_date_h3) ?>;
+    var SURAT_DINAS_LIST = <?= json_encode(array_map(function($sd) {
+        return [
+            'id' => (int) $sd->id,
+            'kode' => (string) ($sd->kode ?? ('SD#' . $sd->id)),
+            'pengaju' => (string) ($sd->nama_karyawan ?? ($sd->pengaju_nama ?? '-')),
+            'lokasi' => (string) ($sd->lokasi_dinas ?? '-'),
+            'tgl' => (string) ($sd->tgl_dinas ?? ''),
+            'perihal' => (string) ($sd->perihal ?? ''),
+        ];
+    }, $surat_dinas_list ?? [])) ?>;
     var ROLES = <?= json_encode([
         'uid' => (int) $roles['uid'],
         'is_admin' => $roles['is_admin'],
@@ -749,48 +759,34 @@ document.addEventListener('DOMContentLoaded', function() {
             if (d.is_locked == 1) {
                 var hariDef = parseInt(d.hari_dinas, 10) || 1;
                 var malamDef = parseInt(d.hotel_malam, 10) || Math.max(hariDef - 1, 1);
-                // 3. SURAT DINAS (GA) — otomatis tarik dari Job Tiket jika sudah terbit agar tidak double
-                var sdFileUrl = d.surat_dinas_file || d.tiket_file_surat_dinas || '';
-                h += '<div class="ji-step-box ' + (sdDone ? 'border-success' : '') + '">'
-                    + '<h6><span>3. Surat Dinas (General Affair)</span>'
-                    + '<span>' + (tiketSdDone ? badge('TERBIT DARI JOB TIKET', 'success') : statusBadge(d.surat_dinas_status))
-                    + ' <a href="' + BASE + 'surat/show/list/sd" target="_blank" class="btn btn-xs btn-outline-secondary ml-1">Menu Surat Dinas</a></span></h6>';
+                // 3. TARIK SURAT DINAS (dari modul Surat Dinas Office / Job Tiket — tidak mengajukan double)
+                var sdFileUrl = d.surat_dinas_file || d.sd_ref_lampiran || d.tiket_file_surat_dinas || '';
+                var sdLinked = Boolean(d.surat_dinas_id) || sdDone;
+                h += '<div class="ji-step-box ' + (sdLinked ? 'border-success' : '') + '">'
+                    + '<h6><span>3. Surat Dinas (Tarik dari Modul Surat Dinas / Job Tiket)</span>'
+                    + '<span>' + (tiketSdDone ? badge('TERTARIK DARI JOB TIKET', 'success') : (sdLinked ? badge('SURAT DINAS TERTAUT', 'success') : badge('BELUM DITARIK', 'secondary')))
+                    + ' <a href="' + BASE + 'surat/show/list/sd" target="_blank" class="btn btn-xs btn-outline-secondary ml-1">Buka Menu Surat Dinas</a></span></h6>';
 
-                if (sdDone) {
-                    h += '<p class="small mb-1 text-success"><strong><i class="fas fa-check-circle mr-1"></i>Surat Dinas telah terbit.</strong>'
-                        + (d.surat_dinas_nomor ? ' No: <strong>' + esc(d.surat_dinas_nomor) + '</strong>' : '')
-                        + (sdFileUrl ? ' · <a href="' + esc(sdFileUrl) + '" target="_blank" class="btn btn-xs btn-outline-success">Buka File Surat Dinas</a>' : '')
+                if (sdLinked) {
+                    h += '<p class="small mb-2 text-success"><strong><i class="fas fa-link mr-1"></i>Surat Dinas sudah ditautkan:</strong> '
+                        + '<strong>' + esc(d.sd_ref_kode || d.surat_dinas_nomor || '-') + '</strong>'
+                        + (d.sd_ref_karyawan ? ' · ' + esc(d.sd_ref_karyawan) : '')
+                        + (d.sd_ref_lokasi ? ' · ' + esc(d.sd_ref_lokasi) : '')
+                        + (d.sd_ref_tgl_mulai ? ' (' + esc(d.sd_ref_tgl_mulai) + (d.sd_ref_tgl_akhir ? ' s/d ' + esc(d.sd_ref_tgl_akhir) : '') + ')' : '')
+                        + (sdFileUrl ? ' · <a href="' + esc(sdFileUrl) + '" target="_blank" class="btn btn-xs btn-outline-success">Buka Lampiran</a>' : '')
                         + '</p>';
-                } else if (d.surat_dinas_status === 'belum' || d.surat_dinas_status === 'ditolak') {
-                    h += (d.surat_dinas_status === 'ditolak' && d.surat_dinas_catatan_approval ? '<div class="alert alert-danger py-1 px-2 small">Catatan Revisi Atasan: ' + esc(d.surat_dinas_catatan_approval) + '</div>' : '')
-                        + '<form id="formAjukanDinas" class="form-row align-items-end">'
-                        + '<div class="col-md-2"><label class="small">Hari Dinas</label><input type="number" min="1" name="hari_dinas" class="form-control form-control-sm" value="' + hariDef + '"></div>'
-                        + '<div class="col-md-7"><label class="small">Catatan Keperluan Surat Dinas</label><input type="text" name="catatan" class="form-control form-control-sm" placeholder="Opsional (atau tautkan Job Tiket jika sudah diajukan lewat Ticketing)"></div>'
-                        + '<div class="col-md-3"><button type="submit" class="btn btn-sm btn-primary btn-block"><i class="fas fa-file-signature mr-1"></i>Ajukan Surat Dinas</button></div>'
-                        + '</form>';
-                } else {
-                    h += '<p class="small mb-2">Status: ' + statusBadge(d.surat_dinas_status)
-                        + (d.surat_dinas_approved_at ? ' · Disetujui Atasan: ' + esc(d.surat_dinas_approved_nama || '-') : '') + '</p>';
                 }
 
-                if (d.surat_dinas_status === 'diajukan' && ROLES.is_head_tech) {
-                    h += '<form id="formApproveDinas" class="form-row align-items-end mt-2 pt-2 border-top">'
-                        + '<div class="col-md-7"><input type="text" name="catatan" class="form-control form-control-sm" placeholder="Catatan approval Head of Technician / alasan revisi"></div>'
-                        + '<div class="col-md-5 text-right">'
-                        + '<button type="button" class="btn btn-xs btn-success mr-1 btnDecideDinas" data-decision="approve"><i class="fas fa-check mr-1"></i>Setujui Dinas</button>'
-                        + '<button type="button" class="btn btn-xs btn-danger btnDecideDinas" data-decision="reject"><i class="fas fa-times mr-1"></i>Tolak</button>'
-                        + '</div></form>';
-                }
-                if (['disetujui_atasan', 'diproses', 'selesai'].indexOf(d.surat_dinas_status) >= 0 && ROLES.is_ga) {
-                    h += '<form id="formUpdateGA" class="form-row align-items-end mt-2 pt-2 border-top">'
-                        + '<div class="col-md-3"><label class="small">Status GA</label><select name="surat_dinas_status" class="form-control form-control-sm">'
-                        + '<option value="diproses"' + (d.surat_dinas_status === 'diproses' ? ' selected' : '') + '>Diproses</option>'
-                        + '<option value="selesai"' + (d.surat_dinas_status === 'selesai' ? ' selected' : '') + '>Selesai / Terbit</option></select></div>'
-                        + '<div class="col-md-3"><label class="small">No. Surat Dinas</label><input type="text" name="surat_dinas_nomor" class="form-control form-control-sm" value="' + esc(d.surat_dinas_nomor || '') + '"></div>'
-                        + '<div class="col-md-4"><label class="small">Link GDrive Surat Dinas</label><input type="text" name="surat_dinas_file" class="form-control form-control-sm" value="' + esc(d.surat_dinas_file || '') + '" placeholder="Link Google Drive"></div>'
-                        + '<div class="col-md-2"><button type="submit" class="btn btn-sm btn-success btn-block">Simpan GA</button></div></form>';
-                }
-                h += '</div>';
+                // Form Tarik / Ganti Surat Dinas dari tabel surat_pd_dinas Office
+                var sdOpts = '<option value="">-- Pilih &amp; Tarik Surat Dinas dari Office --</option>';
+                (SURAT_DINAS_LIST || []).forEach(function(sd) {
+                    var sel = (Number(d.surat_dinas_id) === Number(sd.id)) ? ' selected' : '';
+                    sdOpts += '<option value="' + sd.id + '"' + sel + '>' + esc(sd.kode + ' — ' + sd.pengaju + ' — ' + sd.lokasi + (sd.tgl ? ' (' + sd.tgl + ')' : '')) + '</option>';
+                });
+                h += '<form id="formTarikSuratDinas" class="form-row align-items-end">'
+                    + '<div class="col-md-9"><select name="surat_dinas_id" class="form-control form-control-sm" required>' + sdOpts + '</select></div>'
+                    + '<div class="col-md-3"><button type="submit" class="btn btn-sm btn-outline-primary btn-block"><i class="fas fa-download mr-1"></i>' + (sdLinked ? 'Ganti Surat Dinas' : 'Tarik Surat Dinas') + '</button></div>'
+                    + '</form></div>';
 
                 // 4. PEMESANAN AKOMODASI (HOTEL) & TRANSPORTASI (PESAWAT / TRAVEL / BUS) — NON-LUMPSUM
                 var isPic = ROLES.is_admin || ROLES.is_visilab_cro || (Number(ROLES.uid) === Number(d.created_by)) || (Number(ROLES.uid) === Number(d.pic_request_by));
@@ -1493,46 +1489,15 @@ document.addEventListener('DOMContentLoaded', function() {
         recalcSopModal();
     });
 
-    $(document).on('submit', '#formAjukanDinas', function(e) {
+    $(document).on('submit', '#formTarikSuratDinas', function(e) {
         e.preventDefault();
-        $.post(BASE + 'jadwal_instalasi/ajukan_dinas/' + currentDetail.id, $(this).serialize(), function(res) {
-            notify(res.status ? 'success' : 'error', res.status ? 'Pengajuan Terkirim' : 'Gagal', res.message);
-            if (res.status) {
-                openDetailModal(currentDetail.id);
-                refreshAll();
-            }
+        $.post(BASE + 'jadwal_instalasi/tarik_surat_dinas/' + currentDetail.id, $(this).serialize(), function(res) {
+            notify(res.status ? 'success' : 'error', res.status ? 'Surat Dinas Tertaut' : 'Gagal', res.message);
+            if (res.status) { openDetailModal(currentDetail.id); refreshAll(); }
         }, 'json').fail(function(xhr) {
             var r = xhr.responseJSON;
-            notify('error', 'Gagal', r && r.message ? r.message : 'Gagal mengirim pengajuan dinas.');
+            notify('error', 'Gagal', r && r.message ? r.message : 'Gagal menarik data Surat Dinas.');
         });
-    });
-
-    $(document).on('click', '.btnDecideDinas', function() {
-        var decision = $(this).data('decision');
-        var catatan = $('#formApproveDinas input[name=catatan]').val();
-        if (decision === 'reject' && !catatan) {
-            notify('warning', 'Catatan Wajib', 'Isi alasan penolakan/revisi terlebih dahulu.');
-            return;
-        }
-        $.post(BASE + 'jadwal_instalasi/approve_dinas/' + currentDetail.id, { decision: decision, catatan: catatan }, function(res) {
-            notify(res.status ? 'success' : 'error', res.status ? 'Berhasil' : 'Gagal', res.message);
-            if (res.status) {
-                openDetailModal(currentDetail.id);
-                refreshAll();
-            }
-        }, 'json').fail(function(xhr) {
-            var r = xhr.responseJSON;
-            notify('error', 'Gagal', r && r.message ? r.message : 'Gagal memproses approval dinas.');
-        });
-    });
-
-    $(document).on('submit', '#formUpdateGA', function(e) {
-        e.preventDefault();
-        $.post(BASE + 'jadwal_instalasi/update_ga/' + currentDetail.id, $(this).serialize(), function(res) {
-            notify(res.status ? 'success' : 'error', res.status ? 'Berhasil' : 'Gagal', res.message);
-            openDetailModal(currentDetail.id);
-            refreshAll();
-        }, 'json');
     });
 
     $(document).on('submit', '#formMintaOpsi', function(e) {
