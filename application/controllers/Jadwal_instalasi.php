@@ -1006,7 +1006,15 @@ class Jadwal_instalasi extends CI_Controller
             return $this->jsonOut(['status' => false, 'message' => 'Masukkan nominal tiket transportasi atau hotel terlebih dahulu (lebih dari Rp 0).'], 422);
         }
 
-        $gdrive = trim((string) $this->input->post('pengajuan_acc_gdrive')) ?: $row->opsi_acc_gdrive;
+        $parsedLampiran = $this->collectLinksInput(
+            $this->input->post('pengajuan_links_url'),
+            $this->input->post('pengajuan_links_label'),
+            (string) $this->input->post('pengajuan_acc_gdrive')
+        );
+        if (!empty($parsedLampiran['invalid'])) {
+            return $this->jsonOut(['status' => false, 'message' => 'Format link lampiran tidak valid (gunakan URL http/https yang benar): ' . $parsedLampiran['invalid'][0]], 422);
+        }
+        $gdrive = !empty($parsedLampiran['items']) ? $this->encodeLinksStorage($parsedLampiran['items']) : $row->opsi_acc_gdrive;
         $catatan = trim((string) $this->input->post('akomodasi_catatan')) ?: null;
 
         $this->Md_jadwal_instalasi->update($id, [

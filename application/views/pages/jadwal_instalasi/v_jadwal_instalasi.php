@@ -1029,7 +1029,11 @@ document.addEventListener('DOMContentLoaded', function() {
                         + '<div class="form-group col-md-3 mb-2"><label class="small">Transport Darat/Lain (Rp)</label><input type="number" min="0" name="biaya_darat" class="form-control form-control-sm" value="' + Number(d.biaya_darat || 0) + '"></div>'
                         + '<div class="form-group col-md-3 mb-2"><label class="small">Nama Hotel</label><input type="text" name="hotel_nama" class="form-control form-control-sm" value="' + esc(d.hotel_nama || '') + '" placeholder="Nama hotel"></div>'
                         + '<div class="form-group col-md-3 mb-2"><label class="small">Nominal Hotel (Rp)</label><input type="number" min="0" name="hotel_nominal" class="form-control form-control-sm" value="' + Number(d.hotel_nominal || 0) + '"></div>'
-                        + '</div><div class="form-row align-items-end">'
+                        + '</div>'
+                        + '<div class="form-group mb-2">'
+                        + renderLinkListEditor('pengajuan_links', d.pengajuan_acc_gdrive, 'Link Lampiran untuk Pak Rangga <span class="text-muted">(opsional, bisa lebih dari 1 link — Traveloka, Tiket.com, GDrive, dll)</span>', 'Label (mis: Harga Tiket / Hotel)', 'https://... (GDrive / Traveloka / Tiket.com / dll)')
+                        + '</div>'
+                        + '<div class="form-row align-items-end">'
                         + '<div class="col-md-8"><input type="text" name="akomodasi_catatan" class="form-control form-control-sm" value="' + esc(d.akomodasi_catatan || '') + '" placeholder="Catatan pengajuan untuk Pak Rangga (opsional)"></div>'
                         + '<div class="col-md-4"><button type="submit" class="btn btn-sm btn-warning btn-block font-weight-bold"><i class="fas fa-paper-plane mr-1"></i>Ajukan ke Pak Rangga</button></div>'
                         + '</div></form>';
