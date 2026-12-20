@@ -246,4 +246,27 @@ function vymAiSend() {
     }
   });
 }
+
+// Pengingat Makan Siang jam 12.00 WIB (sekali per hari per browser)
+(function() {
+  function checkLunchReminder() {
+    var now = new Date();
+    var wibStr = now.toLocaleString('en-US', { timeZone: 'Asia/Jakarta', hour12: false });
+    var parts = wibStr.split(', ')[1].split(':');
+    var hour = parseInt(parts[0], 10);
+    var todayKey = 'vision_lunch_' + now.toLocaleDateString('en-CA', { timeZone: 'Asia/Jakarta' });
+
+    if (hour === 12 && !localStorage.getItem(todayKey)) {
+      localStorage.setItem(todayKey, '1');
+      if (typeof window.playVisionAnim === 'function') window.playVisionAnim();
+      var panel = document.getElementById('vymAiChatPanel');
+      if (!panel.classList.contains('open')) toggleVymAiChat();
+      var box = document.getElementById('vymAiMessages');
+      box.innerHTML += '<div class="ai-msg bot">Hai <strong><?= htmlspecialchars(sessNama()) ?></strong>! 🍱 Udah jam <strong>12.00 WIB</strong> nih, jangan lupa makan siang ya supaya tetap semangat kerja sampai pulang nanti! 💪</div>';
+      box.scrollTop = box.scrollHeight;
+    }
+  }
+  checkLunchReminder();
+  setInterval(checkLunchReminder, 30000);
+})();
 </script>
