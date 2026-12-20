@@ -8,7 +8,7 @@
 </script>
 <style>
   .ai-avatar-launcher {
-    position: fixed; bottom: 20px; right: 92px;
+    position: fixed; bottom: 20px; left: 20px;
     cursor: grab; z-index: 9990; user-select: none;
   }
   .ai-avatar-launcher.dragging { cursor: grabbing; }
