@@ -1,125 +1,70 @@
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
 <style>
   .ai-avatar-launcher {
-    position: fixed;
-    bottom: 24px;
-    right: 96px;
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    cursor: pointer;
-    z-index: 9990;
+    position: fixed; bottom: 20px; right: 92px;
+    cursor: grab; z-index: 9990; user-select: none;
   }
-  .ai-avatar-circle {
-    width: 54px;
-    height: 54px;
-    border-radius: 50%;
-    background: linear-gradient(135deg, #2563eb 0%, #1e3a8a 100%);
-    color: #fff;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-size: 22px;
-    box-shadow: 0 8px 20px rgba(37, 99, 235, 0.35);
-    border: 2.5px solid #ffffff;
-    position: relative;
-    transition: transform 0.2s;
-  }
-  .ai-avatar-circle:hover { transform: scale(1.06); }
-  .ai-status-dot {
-    width: 12px; height: 12px; background: #10b981; border: 2px solid #fff;
-    border-radius: 50%; position: absolute; bottom: 1px; right: 1px;
-  }
+  .ai-avatar-launcher.dragging { cursor: grabbing; }
   .ai-chat-panel {
-    position: fixed; bottom: 90px; right: 96px; width: 350px; max-width: calc(100vw - 32px);
-    height: 460px; max-height: calc(100vh - 120px); background: #ffffff; border-radius: 16px;
+    position: fixed; bottom: 90px; right: 92px; width: 300px; max-width: calc(100vw - 24px);
+    height: 370px; max-height: calc(100vh - 100px); background: #ffffff; border-radius: 16px;
     box-shadow: 0 18px 45px rgba(15, 23, 42, 0.22); border: 1px solid #e2e8f0;
     display: none; flex-direction: column; overflow: hidden; z-index: 9991;
   }
   .ai-chat-panel.open { display: flex; }
   .ai-chat-header {
     background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);
-    color: #fff; padding: 12px 16px; display: flex; justify-content: space-between; align-items: center;
+    color: #fff; padding: 10px 14px; display: flex; justify-content: space-between; align-items: center;
   }
   .ai-chat-messages {
-    flex: 1; padding: 12px; overflow-y: auto; background: #f8fafc;
+    flex: 1; padding: 10px; overflow-y: auto; background: #f8fafc;
     display: flex; flex-direction: column; gap: 8px;
   }
-  .ai-msg { max-width: 85%; padding: 9px 12px; border-radius: 12px; font-size: 12.5px; line-height: 1.45; }
+  .ai-msg { max-width: 86%; padding: 8px 11px; border-radius: 12px; font-size: 12px; line-height: 1.45; }
   .ai-msg.bot { align-self: flex-start; background: #fff; border: 1px solid #e2e8f0; color: #0f172a; }
   .ai-msg.user { align-self: flex-end; background: #2563eb; color: #fff; }
   .ai-quick-actions {
-    padding: 8px 10px; background: #fff; border-top: 1px solid #e2e8f0;
+    padding: 6px 10px; background: #fff; border-top: 1px solid #e2e8f0;
     display: flex; gap: 5px; flex-wrap: wrap;
   }
   .ai-quick-chip {
     background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 12px;
-    padding: 3px 9px; font-size: 11px; font-weight: 600; color: #334155; cursor: pointer;
+    padding: 3px 8px; font-size: 10.5px; font-weight: 600; color: #334155; cursor: pointer;
   }
   .ai-quick-chip:hover { background: #2563eb; color: #fff; border-color: #2563eb; }
   .ai-chat-input-wrap { padding: 8px 10px; background: #fff; border-top: 1px solid #e2e8f0; display: flex; gap: 6px; }
   .ai-chat-input {
-    flex: 1; border: 1px solid #cbd5e1; border-radius: 18px; padding: 7px 12px; font-size: 12.5px; outline: none;
+    flex: 1; border: 1px solid #cbd5e1; border-radius: 18px; padding: 6px 12px; font-size: 12px; outline: none;
   }
   .ai-send-btn {
-    width: 34px; height: 34px; border-radius: 50%; border: none; background: #2563eb; color: #fff; cursor: pointer;
+    width: 32px; height: 32px; border-radius: 50%; border: none; background: #2563eb; color: #fff; cursor: pointer;
   }
-  @keyframes vyraBlink {
-    0%, 92%, 100% { transform: scaleY(1); }
-    96% { transform: scaleY(0.1); }
-  }
-  .vyra-eye { transform-origin: center; animation: vyraBlink 4s infinite; }
 </style>
 
-<div class="ai-avatar-launcher" onclick="toggleVymAiChat()" title="VYRA — Asisten Kerja Cerdas VYM">
-  <div class="ai-avatar-circle" style="padding:0; overflow:hidden;">
-    <svg viewBox="0 0 64 64" width="54" height="54" xmlns="http://www.w3.org/2000/svg">
-      <defs>
-        <linearGradient id="vyraBg" x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0%" stop-color="#3b82f6"/>
-          <stop offset="100%" stop-color="#1e3a8a"/>
-        </linearGradient>
-      </defs>
-      <circle cx="32" cy="32" r="32" fill="url(#vyraBg)"/>
-      <!-- Hair back -->
-      <path d="M16 32 C16 16, 48 16, 48 32 L48 44 C48 46, 16 46, 16 44 Z" fill="#0f172a"/>
-      <!-- Shoulders / Collar -->
-      <path d="M14 60 C14 48, 50 48, 50 60 Z" fill="#ffffff"/>
-      <path d="M26 50 L32 58 L38 50 Z" fill="#2563eb"/>
-      <!-- Face -->
-      <circle cx="32" cy="31" r="13" fill="#fde6d8"/>
-      <!-- Hair bangs -->
-      <path d="M19 29 C20 18, 44 18, 45 29 C40 23, 24 23, 19 29 Z" fill="#1e293b"/>
-      <!-- Headset -->
-      <path d="M17 31 C17 17, 47 17, 47 31" fill="none" stroke="#60a5fa" stroke-width="2.5"/>
-      <rect x="14" y="27" width="4" height="9" rx="2" fill="#38bdf8"/>
-      <rect x="46" y="27" width="4" height="9" rx="2" fill="#38bdf8"/>
-      <!-- Eyes & Smile -->
-      <circle class="vyra-eye" cx="27" cy="31" r="1.8" fill="#0f172a"/>
-      <circle class="vyra-eye" cx="37" cy="31" r="1.8" fill="#0f172a"/>
-      <path d="M28 36 Q32 39.5 36 36" fill="none" stroke="#b45309" stroke-width="1.6" stroke-linecap="round"/>
-    </svg>
-    <span class="ai-status-dot"></span>
-  </div>
+<div class="ai-avatar-launcher" id="visionLauncher" title="VISION — Asisten Kerja Cerdas VYM">
+  <div id="vision3dCanvas" style="position:relative; width:125px; height:125px;"></div>
 </div>
 
 <div class="ai-chat-panel" id="vymAiChatPanel">
   <div class="ai-chat-header">
-    <div style="display:flex;align-items:center;gap:10px;">
-      <svg viewBox="0 0 64 64" width="34" height="34" xmlns="http://www.w3.org/2000/svg" style="border-radius:50%;border:1.5px solid rgba(255,255,255,0.6);">
-        <circle cx="32" cy="32" r="32" fill="#1e40af"/>
-        <path d="M14 60 C14 48, 50 48, 50 60 Z" fill="#ffffff"/>
-        <circle cx="32" cy="31" r="13" fill="#fde6d8"/>
-        <path d="M19 29 C20 18, 44 18, 45 29 C40 23, 24 23, 19 29 Z" fill="#1e293b"/>
-        <circle cx="27" cy="31" r="1.8" fill="#0f172a"/>
-        <circle cx="37" cy="31" r="1.8" fill="#0f172a"/>
-        <path d="M28 36 Q32 39.5 36 36" fill="none" stroke="#b45309" stroke-width="1.6" stroke-linecap="round"/>
-      </svg>
+    <div style="display:flex; align-items:center; gap:9px;">
+      <img id="visionHeaderPortrait" src="" alt="VISION" style="width:34px; height:34px; border-radius:50%; border:1.5px solid rgba(255,255,255,0.7); background:rgba(255,255,255,0.15); object-fit:cover;">
       <div>
-        <div style="font-size:13.5px; font-weight:700;">VYRA</div>
-        <div style="font-size:10.5px; opacity:0.85;">Visi Yosindo Responsive Assistant</div>
+        <div style="font-size:13px; font-weight:700;">VISION</div>
+        <div style="font-size:10px; opacity:0.85;">Asisten Kerja Cerdas VYM</div>
       </div>
     </div>
-    <button type="button" onclick="toggleVymAiChat()" style="background:none;border:none;color:#fff;font-size:16px;cursor:pointer;"><i class="fas fa-times"></i></button>
+    <button type="button" onclick="toggleVymAiChat()" style="background:none;border:none;color:#fff;font-size:15px;cursor:pointer;"><i class="fas fa-times"></i></button>
+  </div>
+  <div style="background:#fffbeb; color:#92400e; font-size:10.5px; padding:5px 10px; border-bottom:1px solid #fde68a; text-align:center; font-weight:600;">
+    <i class="fas fa-tools"></i> Note: VISION masih dalam pengembangan oleh tim IT
   </div>
   <div class="ai-chat-messages" id="vymAiMessages">
     <div class="ai-msg bot">Halo <strong><?= htmlspecialchars(sessNama()) ?></strong>! Ada yang bisa saya bantu hari ini?</div>
@@ -136,14 +81,145 @@
   </div>
 </div>
 
-<script>
-function toggleVymAiChat() {
-  document.getElementById('vymAiChatPanel').classList.toggle('open');
+<script type="module">
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+const container = document.getElementById('vision3dCanvas');
+if (container) {
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+  const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
+  renderer.setSize(125, 125);
+  renderer.setPixelRatio(window.devicePixelRatio);
+  container.appendChild(renderer.domElement);
+
+  scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1.8));
+  const dir = new THREE.DirectionalLight(0xffffff, 2.0);
+  dir.position.set(3, 5, 4);
+  scene.add(dir);
+
+  let mixer = null, actions = [], modelRef = null, baseY = 0, waveTime = 0;
+  const clock = new THREE.Clock();
+
+  function playAllOnce() {
+    waveTime = 1.6;
+    actions.forEach((act) => {
+      act.reset();
+      act.setLoop(THREE.LoopOnce, 1);
+      act.play();
+    });
+  }
+
+  new GLTFLoader().load('<?= base_url("assets/img/VYRA.glb") ?>', (gltf) => {
+    const model = gltf.scene;
+    const box = new THREE.Box3().setFromObject(model);
+    const size = box.getSize(new THREE.Vector3()).length();
+    const center = box.getCenter(new THREE.Vector3());
+    model.position.sub(center);
+    baseY = model.position.y;
+    modelRef = model;
+    scene.add(model);
+    camera.position.set(0, 0.2, size * 1.35);
+    camera.lookAt(0, 0, 0);
+
+    if (gltf.animations && gltf.animations.length > 0) {
+      mixer = new THREE.AnimationMixer(model);
+      actions = gltf.animations.map((clip) => mixer.clipAction(clip));
+      window.playVisionAnim = playAllOnce;
+    }
+
+    renderer.render(scene, camera);
+    const portraitImg = document.getElementById('visionHeaderPortrait');
+    if (portraitImg) portraitImg.src = renderer.domElement.toDataURL('image/png');
+  });
+
+  function animate() {
+    requestAnimationFrame(animate);
+    const delta = clock.getDelta();
+    if (mixer) mixer.update(delta);
+    if (modelRef) {
+      if (waveTime > 0) {
+        waveTime = Math.max(0, waveTime - delta);
+        const p = (1.6 - waveTime) * 10;
+        modelRef.rotation.z = Math.sin(p) * 0.16;
+        modelRef.rotation.y = Math.sin(p * 0.5) * 0.22;
+        modelRef.position.y = baseY + Math.abs(Math.sin(p * 0.5)) * 0.08;
+      } else {
+        modelRef.rotation.z *= 0.85;
+        modelRef.rotation.y *= 0.85;
+        modelRef.position.y = baseY + Math.sin(clock.elapsedTime * 2.2) * 0.04;
+      }
+    }
+    renderer.render(scene, camera);
+  }
+  animate();
 }
+</script>
+
+<script>
+(function() {
+  var launcher = document.getElementById('visionLauncher');
+  var isDragging = false, hasMoved = false, startX, startY, origLeft, origTop;
+
+  launcher.addEventListener('mousedown', function(e) {
+    isDragging = true;
+    hasMoved = false;
+    launcher.classList.add('dragging');
+    var rect = launcher.getBoundingClientRect();
+    launcher.style.left = rect.left + 'px';
+    launcher.style.top = rect.top + 'px';
+    launcher.style.right = 'auto';
+    launcher.style.bottom = 'auto';
+    startX = e.clientX;
+    startY = e.clientY;
+    origLeft = rect.left;
+    origTop = rect.top;
+  });
+
+  document.addEventListener('mousemove', function(e) {
+    if (!isDragging) return;
+    var dx = e.clientX - startX;
+    var dy = e.clientY - startY;
+    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) hasMoved = true;
+    launcher.style.left = Math.max(10, Math.min(window.innerWidth - 130, origLeft + dx)) + 'px';
+    launcher.style.top = Math.max(10, Math.min(window.innerHeight - 130, origTop + dy)) + 'px';
+  });
+
+  document.addEventListener('mouseup', function() {
+    if (!isDragging) return;
+    isDragging = false;
+    launcher.classList.remove('dragging');
+    if (!hasMoved) {
+      if (typeof window.playVisionAnim === 'function') window.playVisionAnim();
+      toggleVymAiChat();
+    }
+  });
+})();
+
+function toggleVymAiChat() {
+  var panel = document.getElementById('vymAiChatPanel');
+  var isOpen = panel.classList.toggle('open');
+  if (isOpen) {
+    var rect = document.getElementById('visionLauncher').getBoundingClientRect();
+    var pw = 300, ph = 370;
+    var left = rect.left - pw - 12;
+    if (left < 12) left = rect.right + 12;
+    if (left + pw > window.innerWidth - 12) left = window.innerWidth - pw - 12;
+    var top = rect.top + (rect.height / 2) - (ph / 2);
+    top = Math.max(12, Math.min(window.innerHeight - ph - 12, top));
+    panel.style.left = left + 'px';
+    panel.style.top = top + 'px';
+    panel.style.right = 'auto';
+    panel.style.bottom = 'auto';
+  }
+}
+
 function vymAiQuick(txt) {
   document.getElementById('vymAiInput').value = txt;
   vymAiSend();
 }
+
 function vymAiSend() {
   var inp = document.getElementById('vymAiInput');
   var q = inp.value.trim();

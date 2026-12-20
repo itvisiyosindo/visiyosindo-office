@@ -24,8 +24,26 @@ class Ai_assistant extends CI_Controller
 
         $ql = mb_strtolower($q, 'UTF-8');
 
-        // 1. Cek Lokal (0 Token): Sisa Cuti Tahunan
+        // 0. Sapaan & Identitas VISION (0 Token)
+        if (preg_match('/\b(halo|hai|hi|hello|pagi|siang|sore|malam|assalamualaikum)\b/i', $ql)) {
+            $this->_json('local', "Halo <strong>{$nama}</strong>! Saya <strong>VISION</strong>, asisten kerja cerdas Anda di PT Visi Yosindo Medikal. Ada yang bisa saya bantu hari ini?");
+            return;
+        }
+        if (strpos($ql, 'siapa') !== false || strpos($ql, 'nama kamu') !== false || strpos($ql, 'kamu ini apa') !== false || strpos($ql, 'bisa apa') !== false) {
+            $this->_json('local', "Saya <strong>VISION</strong>, asisten kerja digital PT Visi Yosindo Medikal. Saya bisa membantu cek <em>sisa cuti</em>, <em>status CAPA</em>, <em>cara ajukan izin</em>, <em>info absen luar radius</em>, <em>job tiket</em>, hingga kontak PIC HRD/GA/IT.");
+            return;
+        }
+        if (preg_match('/\b(makasih|terima kasih|thanks|thank you|oke|ok|siap)\b/i', $ql)) {
+            $this->_json('local', "Sama-sama, <strong>{$nama}</strong>! Semangat bekerja ya. Kalau butuh bantuan lagi, klik saya saja.");
+            return;
+        }
+
+        // 1. Sisa Cuti & Kuota Cuti (0 Token)
         if (strpos($ql, 'cuti') !== false) {
+            if (strpos($ql, 'ditolak') !== false || strpos($ql, 'kuota') !== false || strpos($ql, 'penuh') !== false) {
+                $this->_json('local', "Aturan cuti tahunan: maksimal <strong>2 orang per hari</strong> dan harus berasal dari <strong>divisi yang berbeda</strong>. Jika tanggal yang dipilih sudah penuh atau ada rekan satu divisi yang cuti di tanggal tersebut, pengajuan otomatis ditolak sistem.");
+                return;
+            }
             $pemerintah = 8;
             $sisaBase   = 12 - $pemerintah;
             $totalCuti  = (int)$this->md_dashboard->countCutiTahunan($userId);
@@ -45,7 +63,33 @@ class Ai_assistant extends CI_Controller
             return;
         }
 
-        // 2. Cek Lokal (0 Token): Status CAPA & Audit
+        // 2. Backup Pekerjaan & Persetujuan Atasan (0 Token)
+        if (strpos($ql, 'backup') !== false || strpos($ql, 'atasan') !== false || strpos($ql, 'mengetahui') !== false) {
+            $this->_json('local', "Saat mengajukan Izin/Cuti, Anda wajib memilih <strong>Karyawan Backup</strong> dan <strong>Atasan (Mengetahui)</strong>. Notifikasi otomatis masuk ke inbox mereka, dan mereka dapat menyetujui melalui menu <em>Helpdesk → Surat - Menyurat → Daftar Persetujuan</em>.");
+            return;
+        }
+
+        // 3. Cara Ajukan Izin (0 Token)
+        if (strpos($ql, 'izin') !== false) {
+            $this->_json('local', "Untuk mengajukan izin:<br>1. Buka <em>Helpdesk → Surat - Menyurat → Daftar Pengajuan</em>.<br>2. Pilih <strong>Izin Pada Jam Kerja</strong> atau <strong>Izin Meninggalkan Pekerjaan</strong>.<br>3. Isi alasan, pilih <strong>Karyawan Backup</strong> &amp; <strong>Atasan (Mengetahui)</strong>, lalu klik Ajukan.");
+            return;
+        }
+
+        // 4. Absen Luar Radius & Absensi (0 Token)
+        if (strpos($ql, 'radius') !== false) {
+            $this->_json('local', "Jika absen di luar radius kantor cabang, wajib mengisi <strong>alasan luar radius</strong> (min. 5 karakter). Pengajuan akan diverifikasi oleh <strong>General Affair (GA)</strong> dan hasilnya beserta catatan GA dikirim ke WhatsApp Anda.");
+            return;
+        }
+        if (strpos($ql, 'absen') !== false || strpos($ql, 'telat') !== false || strpos($ql, 'dinas') !== false) {
+            $this->_json('local', "Untuk absensi harian gunakan menu <em>Absensi</em> sesuai lokasi (Kantor/Dinas). Jika dinas luar kota atau di luar jangkauan kantor, pastikan memilih opsi yang sesuai atau isi alasan luar radius dengan jelas.");
+            return;
+        }
+
+        // 5. Audit, CAPA, 5-Why & Validasi Temuan (0 Token)
+        if (strpos($ql, '5-why') !== false || strpos($ql, '5 why') !== false || strpos($ql, 'validasi') !== false) {
+            $this->_json('local', "Di menu <em>Validasi Temuan</em>:<br>• <strong>5-Why:</strong> Jelaskan akar penyebab masalah terjadi.<br>• <strong>Koreksi:</strong> Perbaikan langsung saat ini.<br>• <strong>Pencegahan:</strong> Langkah agar tidak terulang.<br>• Pastikan link Google Drive diset <em>Anyone with the link can view</em> (batas waktu 14 hari kalender).");
+            return;
+        }
         if (strpos($ql, 'capa') !== false || strpos($ql, 'audit') !== false || strpos($ql, 'temuan') !== false) {
             $year = (int)date('Y');
             $all  = $this->md_audit_system->getAllCapaList($year, 'all', null);
@@ -58,29 +102,38 @@ class Ai_assistant extends CI_Controller
                 if (($m['status_capa'] ?? 'OPEN') === 'CLOSED') $closed++;
                 else $open++;
             }
-            $msg = "Rekap CAPA Anda tahun {$year}: <strong>{$open} OPEN</strong>, <strong>{$closed} CLOSED</strong>.<br><small class='text-muted'>Cek detail di menu <em>Kepegawaian → Audit → Lembar CAPA & NCR</em>.</small>";
-            $this->_json('local', $msg);
+            $this->_json('local', "Rekap CAPA Anda tahun {$year}: <strong>{$open} OPEN</strong>, <strong>{$closed} CLOSED</strong>.<br><small class='text-muted'>Cek detail di menu <em>Kepegawaian → Audit → Lembar CAPA & NCR</em>.</small>");
             return;
         }
 
-        // 3. Cek Lokal (0 Token): Cara Ajukan Izin
-        if (strpos($ql, 'izin') !== false) {
-            $msg = "Untuk mengajukan izin:<br>1. Buka <em>Helpdesk → Surat - Menyurat → Daftar Pengajuan</em>.<br>2. Pilih <strong>Izin Pada Jam Kerja</strong> atau <strong>Izin Meninggalkan Pekerjaan</strong>.<br>3. Isi alasan, pilih <strong>Karyawan Backup</strong> &amp; <strong>Atasan (Mengetahui)</strong>, lalu klik Ajukan.";
-            $this->_json('local', $msg);
+        // 6. Helpdesk & Tiket (0 Token)
+        if (strpos($ql, 'tiket') !== false || strpos($ql, 'helpdesk') !== false) {
+            $this->_json('local', "Untuk membuat atau memantau kendala IT/GA, buka menu <em>Helpdesk → Job Tiket → Tiket Saya</em>.");
             return;
         }
 
-        // 4. Cek Lokal (0 Token): Absen Luar Radius
-        if (strpos($ql, 'radius') !== false) {
-            $msg = "Jika Anda absen di luar radius kantor cabang, wajib mengisi <strong>alasan luar radius</strong> (min. 5 karakter). Pengajuan akan diverifikasi oleh <strong>General Affair (GA)</strong> dan hasilnya dikirim ke WhatsApp Anda.";
-            $this->_json('local', $msg);
+        // 7. Slip Gaji & Tunjangan (0 Token)
+        if (strpos($ql, 'gaji') !== false || strpos($ql, 'slip') !== false || strpos($ql, 'tunjangan') !== false) {
+            $this->_json('local', "Informasi slip gaji dan tunjangan dapat dilihat di menu <em>Kepegawaian → Salary / Slip Gaji</em>. Jika ada ketidaksesuaian data, silakan hubungi HRD atau General Affair.");
             return;
         }
 
-        // 5. Mode AI (Gemini 2.5 Flash) dengan Rate Limit Harian per User
+        // 8. Profil, Password & TTD Digital (0 Token)
+        if (strpos($ql, 'password') !== false || strpos($ql, 'profil') !== false || strpos($ql, 'ttd') !== false || strpos($ql, 'tanda tangan') !== false) {
+            $this->_json('local', "Untuk mengubah password atau melengkapi profil/tanda tangan digital, klik nama Anda di pojok kanan atas → <em>Profil Saya</em>, atau hubungi Tim IT/HRD.");
+            return;
+        }
+
+        // 9. PIC HRD / GA / IT (0 Token)
+        if (strpos($ql, 'pic') !== false || strpos($ql, 'hubungi') !== false || strpos($ql, 'hrd') !== false || strpos($ql, 'ga') !== false) {
+            $this->_json('local', "Kontak internal:<br>• <strong>HR &amp; Legal:</strong> Dian Melati Amelia<br>• <strong>General Affair (GA):</strong> Novemby Ardiansyah P.L.<br>• <strong>IT Support:</strong> Dimas Chandra Winata");
+            return;
+        }
+
+        // 10. Mode AI (Gemini 2.5 Flash) dengan Rate Limit Harian per User
         $apiKey = getenv('GEMINI_API_KEY') ?: ($_ENV['GEMINI_API_KEY'] ?? '');
         if ($apiKey === '') {
-            $this->_json('local', "Maaf <strong>{$nama}</strong>, pertanyaan tersebut belum ada di panduan cepat lokal. Anda dapat menanyakan seputar <em>sisa cuti</em>, <em>status CAPA</em>, <em>cara izin</em>, atau <em>absen luar radius</em>.");
+            $this->_json('local', "Maaf <strong>{$nama}</strong>, pertanyaan tersebut belum ada di panduan cepat lokal. Anda bisa menanyakan seputar <em>sisa cuti</em>, <em>cara izin</em>, <em>backup/atasan</em>, <em>absen luar radius</em>, <em>status CAPA</em>, <em>5-Why</em>, <em>tiket</em>, atau <em>slip gaji</em>.");
             return;
         }
 
@@ -98,7 +151,7 @@ class Ai_assistant extends CI_Controller
             return;
         }
 
-        $this->_json('local', 'Asisten AI sedang sibuk. Silakan coba beberapa saat lagi.');
+        $this->_json('local', 'VISION sedang sibuk. Silakan coba beberapa saat lagi.');
     }
 
     private function _callGemini($apiKey, $nama, $question)
@@ -109,7 +162,7 @@ class Ai_assistant extends CI_Controller
         $payload = [
             'contents' => [[
                 'parts' => [[
-                    'text' => "Kamu adalah VYRA (Visi Yosindo Responsive Assistant), asisten kerja AI internal PT Visi Yosindo Medikal. Jawablah dengan ramah, singkat, dan profesional dalam Bahasa Indonesia untuk karyawan bernama {$nama}. Pertanyaan: {$question}"
+                    'text' => "Kamu adalah VISION, asisten kerja AI internal PT Visi Yosindo Medikal. Jawablah dengan ramah, singkat, dan profesional dalam Bahasa Indonesia untuk karyawan bernama {$nama}. Pertanyaan: {$question}"
                 ]]
             ]],
             'generationConfig' => [
