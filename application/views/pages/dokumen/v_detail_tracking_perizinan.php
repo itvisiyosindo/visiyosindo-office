@@ -16,6 +16,14 @@ $kontrolBadge = [
     'perlu_revisi' => ['label' => 'Perlu Revisi', 'cls' => 'badge-warning'],
     'disetujui'    => ['label' => 'Disetujui / OK', 'cls' => 'badge-success'],
 ];
+
+$reqStatusBadge = [
+    'diminta'    => ['label' => 'Menunggu Internal', 'cls' => 'badge-warning'],
+    'proses'     => ['label' => 'Sedang Diproses',   'cls' => 'badge-info'],
+    'diserahkan' => ['label' => 'Sudah Diserahkan',  'cls' => 'badge-primary'],
+    'revisi'     => ['label' => 'Perlu Revisi',      'cls' => 'badge-danger'],
+    'diterima'   => ['label' => 'Diterima / OK',     'cls' => 'badge-success'],
+];
 ?>
 
 <style>
@@ -114,6 +122,14 @@ $kontrolBadge = [
         </a>
     </li>
     <li class="nav-item">
+        <a class="nav-link font-weight-bold" id="tab-permintaan-link" data-toggle="tab" href="#pane-permintaan" role="tab">
+            <i class="fas fa-paper-plane mr-1"></i> Permintaan Internal (<?= count($permintaan_list) ?>)
+            <?php if (!empty($permintaan_summary['open'])): ?>
+                <span class="badge badge-warning ml-1"><?= (int) $permintaan_summary['open'] ?></span>
+            <?php endif; ?>
+        </a>
+    </li>
+    <li class="nav-item">
         <a class="nav-link font-weight-bold" id="tab-histori-link" data-toggle="tab" href="#pane-histori" role="tab">
             <i class="fas fa-history mr-1"></i> Histori Proses (<?= count($histori_list) ?>)
         </a>
@@ -177,7 +193,24 @@ $kontrolBadge = [
                                         <?php else: ?>
                                             <span class="badge badge-light border">Standar</span>
                                         <?php endif; ?>
+                                        <?php if ((int) ($d->total_req_internal ?? 0) > 0): ?>
+                                            <span class="badge badge-info" title="Ada permintaan dokumen ke pihak internal"><?= (int) $d->total_req_internal ?> Req Internal</span>
+                                        <?php endif; ?>
                                     </div>
+                                    <?php
+                                    $docPetunjuk = trim((string) ($d->petunjuk ?? ''));
+                                    $docPetMasterId = (int) ($d->petunjuk_master_id ?? 0);
+                                    if ($docPetunjuk !== '' || ($can_manage && $docPetMasterId > 0)):
+                                    ?>
+                                        <div class="mb-1">
+                                            <button type="button" class="btn btn-xs <?= $docPetunjuk !== '' ? 'btn-outline-info' : 'btn-outline-secondary' ?> btn-show-petunjuk-detail"
+                                                data-master-id="<?= $docPetMasterId ?>"
+                                                data-nama="<?= htmlspecialchars($d->nama_dokumen, ENT_QUOTES, 'UTF-8') ?>"
+                                                data-petunjuk="<?= htmlspecialchars($docPetunjuk, ENT_QUOTES, 'UTF-8') ?>">
+                                                <i class="fas fa-book-open"></i> <?= $docPetunjuk !== '' ? 'Petunjuk / Pedoman' : '+ Isi Petunjuk' ?>
+                                            </button>
+                                        </div>
+                                    <?php endif; ?>
                                     <div class="form-row">
                                         <div class="col-7 mb-1">
                                             <input type="text" class="form-control tp-inline-input fld-instansi" value="<?= htmlspecialchars((string) $d->instansi_penerbit, ENT_QUOTES, 'UTF-8') ?>" placeholder="Instansi penerbit (opsional)" <?= $can_manage ? '' : 'readonly' ?>>
@@ -227,6 +260,13 @@ $kontrolBadge = [
                                         <button type="button" class="btn btn-xs btn-primary btn-block btn-save-dok mb-1">
                                             <i class="fas fa-save"></i> Simpan
                                         </button>
+                                        <button type="button" class="btn btn-xs btn-outline-info btn-block btn-minta-internal-row mb-1"
+                                            data-dok-id="<?= (int) $d->id ?>"
+                                            data-nama="<?= htmlspecialchars($d->nama_dokumen, ENT_QUOTES, 'UTF-8') ?>"
+                                            data-petunjuk="<?= htmlspecialchars((string) ($d->petunjuk ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+                                            title="Minta dokumen ini ke pihak internal (Teknisi / Applicant / dll)">
+                                            <i class="fas fa-paper-plane"></i> Minta Internal
+                                        </button>
                                         <button type="button" class="btn btn-xs btn-outline-danger btn-block btn-del-dok" title="Hapus baris dokumen">
                                             <i class="fas fa-trash"></i>
                                         </button>
@@ -238,6 +278,143 @@ $kontrolBadge = [
                 </tbody>
             </table>
         </div>
+    </div>
+
+    <!-- TAB 1B: PERMINTAAN DOKUMEN KE PIHAK INTERNAL -->
+    <div class="tab-pane fade" id="pane-permintaan" role="tabpanel">
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-3" style="gap:8px;">
+            <div class="small text-muted">
+                Kelola permintaan dokumen dari <strong>Tim Regulatory</strong> ke pihak internal perusahaan (Teknisi, Applicant, dll). Pihak internal dapat menginput link dokumen, melihat petunjuk/pedoman dokumen, serta mengisi catatan hasil diskusi.
+            </div>
+            <?php if ($can_manage): ?>
+                <button type="button" class="btn btn-sm btn-primary font-weight-bold" id="btnTambahPermintaanInternal">
+                    <i class="fas fa-paper-plane mr-1"></i> Minta Dokumen ke Pihak Internal
+                </button>
+            <?php endif; ?>
+        </div>
+
+        <?php if (empty($permintaan_list)): ?>
+            <div class="alert alert-light border text-center text-muted mb-0">
+                Belum ada permintaan dokumen ke pihak internal untuk perizinan ini.
+                <?php if ($can_manage): ?>
+                    Klik <strong>Minta Dokumen ke Pihak Internal</strong> atau tombol <strong>Minta Internal</strong> pada baris Checklist Dokumen.
+                <?php endif; ?>
+            </div>
+        <?php else: ?>
+            <div class="table-responsive">
+                <table class="table table-bordered table-hover table-sm mb-0">
+                    <thead class="thead-light">
+                        <tr>
+                            <th style="width:36px;" class="text-center">No</th>
+                            <th style="min-width:185px;">Dokumen &amp; Petunjuk</th>
+                            <th style="min-width:155px;">Pihak Internal &amp; Target</th>
+                            <th style="min-width:165px;">Link Dokumen (Internal)</th>
+                            <th style="min-width:260px;">Catatan Hasil Diskusi (Regulatory &amp; Internal)</th>
+                            <th style="width:125px;" class="text-center">Status</th>
+                            <th style="width:130px;" class="text-center">Aksi</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <?php foreach ($permintaan_list as $rIdx => $rq):
+                            $rb = $reqStatusBadge[$rq->status_permintaan] ?? $reqStatusBadge['diminta'];
+                            $isTargetUser = ((int) $rq->target_pengguna_id === (int) $current_user_id);
+                            $canRespond = ($isTargetUser || $can_manage);
+                            $rqPet = trim((string) ($rq->petunjuk ?? ''));
+                        ?>
+                            <tr class="<?= $isTargetUser ? 'table-warning' : '' ?>">
+                                <td class="text-center align-top"><?= $rIdx + 1 ?></td>
+                                <td class="align-top">
+                                    <div class="font-weight-bold text-dark"><?= htmlspecialchars($rq->nama_dokumen, ENT_QUOTES, 'UTF-8') ?></div>
+                                    <div class="small text-muted">Diminta oleh: <?= htmlspecialchars((string) ($rq->requested_by_nama ?: 'Regulatory'), ENT_QUOTES, 'UTF-8') ?></div>
+                                    <?php if ($rqPet !== ''): ?>
+                                        <div class="mt-1">
+                                            <button type="button" class="btn btn-xs btn-outline-info btn-show-petunjuk-detail"
+                                                data-master-id="<?= (int) ($rq->id_master_dokumen ?? 0) ?>"
+                                                data-nama="<?= htmlspecialchars($rq->nama_dokumen, ENT_QUOTES, 'UTF-8') ?>"
+                                                data-petunjuk="<?= htmlspecialchars($rqPet, ENT_QUOTES, 'UTF-8') ?>">
+                                                <i class="fas fa-book-open"></i> Lihat Petunjuk Dokumen
+                                            </button>
+                                        </div>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="align-top">
+                                    <div class="font-weight-bold text-dark">
+                                        <?= htmlspecialchars((string) ($rq->target_nama ?: '-'), ENT_QUOTES, 'UTF-8') ?>
+                                        <?php if ($isTargetUser): ?>
+                                            <span class="badge badge-primary">Anda</span>
+                                        <?php endif; ?>
+                                    </div>
+                                    <?php if (!empty($rq->target_jabatan)): ?>
+                                        <div class="small text-muted"><?= htmlspecialchars($rq->target_jabatan, ENT_QUOTES, 'UTF-8') ?></div>
+                                    <?php endif; ?>
+                                    <?php if (!empty($rq->tgl_target)): ?>
+                                        <div class="small text-danger mt-1"><i class="far fa-calendar-alt"></i> Target: <?= date('d-M-Y', strtotime($rq->tgl_target)) ?></div>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="align-top small">
+                                    <?php if (!empty($rq->link_dokumen)): ?>
+                                        <a href="<?= htmlspecialchars($rq->link_dokumen, ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener" class="btn btn-xs btn-outline-success mb-1">
+                                            <i class="fas fa-external-link-alt mr-1"></i> Buka Link Dokumen
+                                        </a>
+                                        <div class="text-muted text-truncate" style="max-width:170px;" title="<?= htmlspecialchars($rq->link_dokumen, ENT_QUOTES, 'UTF-8') ?>">
+                                            <?= htmlspecialchars($rq->link_dokumen, ENT_QUOTES, 'UTF-8') ?>
+                                        </div>
+                                        <?php if (!empty($rq->responded_at)): ?>
+                                            <div class="text-muted" style="font-size:0.74rem;">Diinput: <?= date('d-M-Y H:i', strtotime($rq->responded_at)) ?></div>
+                                        <?php endif; ?>
+                                    <?php else: ?>
+                                        <span class="text-muted font-italic">Belum ada link dokumen</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="align-top small">
+                                    <div class="mb-1">
+                                        <span class="badge badge-primary">Catatan Regulatory</span>
+                                        <div class="text-dark mt-1"><?= !empty($rq->catatan_regulatory) ? nl2br(htmlspecialchars($rq->catatan_regulatory, ENT_QUOTES, 'UTF-8')) : '<span class="text-muted">-</span>' ?></div>
+                                    </div>
+                                    <div class="mb-1 pt-1 border-top">
+                                        <span class="badge badge-info">Catatan Pihak Internal</span>
+                                        <div class="text-dark mt-1"><?= !empty($rq->catatan_internal) ? nl2br(htmlspecialchars($rq->catatan_internal, ENT_QUOTES, 'UTF-8')) : '<span class="text-muted">-</span>' ?></div>
+                                    </div>
+                                    <?php if (!empty($rq->catatan_diskusi)): ?>
+                                        <div class="pt-1 border-top">
+                                            <span class="badge badge-secondary">Hasil Diskusi</span>
+                                            <div class="text-dark mt-1"><?= nl2br(htmlspecialchars($rq->catatan_diskusi, ENT_QUOTES, 'UTF-8')) ?></div>
+                                        </div>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="text-center align-top">
+                                    <span class="badge <?= $rb['cls'] ?>"><?= $rb['label'] ?></span>
+                                </td>
+                                <td class="text-center align-top">
+                                    <?php if ($canRespond): ?>
+                                        <button type="button" class="btn btn-xs btn-success btn-block btn-respon-internal mb-1"
+                                            data-json='<?= htmlspecialchars(json_encode($rq), ENT_QUOTES, 'UTF-8') ?>'>
+                                            <i class="fas fa-link"></i> <?= !empty($rq->link_dokumen) ? 'Update Link' : 'Input Link' ?>
+                                        </button>
+                                    <?php endif; ?>
+                                    <?php if ($can_manage): ?>
+                                        <button type="button" class="btn btn-xs btn-outline-primary btn-block btn-review-internal mb-1"
+                                            data-json='<?= htmlspecialchars(json_encode($rq), ENT_QUOTES, 'UTF-8') ?>'>
+                                            <i class="fas fa-check-double"></i> Review
+                                        </button>
+                                        <div class="btn-group btn-group-sm d-flex">
+                                            <button type="button" class="btn btn-xs btn-outline-secondary flex-fill btn-edit-req-internal"
+                                                data-json='<?= htmlspecialchars(json_encode($rq), ENT_QUOTES, 'UTF-8') ?>' title="Edit Permintaan">
+                                                <i class="fas fa-edit"></i>
+                                            </button>
+                                            <button type="button" class="btn btn-xs btn-outline-danger flex-fill btn-del-req-internal"
+                                                data-id="<?= (int) $rq->id ?>" title="Hapus Permintaan">
+                                                <i class="fas fa-trash"></i>
+                                            </button>
+                                        </div>
+                                    <?php endif; ?>
+                                </td>
+                            </tr>
+                        <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif; ?>
     </div>
 
     <!-- TAB 2: HISTORI PROSES PERIZINAN -->
@@ -419,12 +596,19 @@ $kontrolBadge = [
                 </thead>
                 <tbody>
                     <?php foreach ($notif_logs as $lg):
-                        $isSkLog = (strpos((string) $lg->milestone, 'SURAT_KONTROL:') === 0);
+                        $isSkLog  = (strpos((string) $lg->milestone, 'SURAT_KONTROL:') === 0);
+                        $isReqLog = (strpos((string) $lg->milestone, 'PERMINTAAN_INTERNAL:') === 0);
                     ?>
                         <tr>
                             <td><?= htmlspecialchars($lg->created_at, ENT_QUOTES, 'UTF-8') ?></td>
                             <td>
-                                <?= $isSkLog ? '<span class="badge badge-info">Surat Kontrol</span>' : '<span class="badge badge-primary">Checklist Dokumen</span>' ?>
+                                <?php if ($isSkLog): ?>
+                                    <span class="badge badge-info">Surat Kontrol</span>
+                                <?php elseif ($isReqLog): ?>
+                                    <span class="badge badge-warning">Permintaan Internal</span>
+                                <?php else: ?>
+                                    <span class="badge badge-primary">Checklist Dokumen</span>
+                                <?php endif; ?>
                             </td>
                             <td><?= htmlspecialchars($lg->target, ENT_QUOTES, 'UTF-8') ?></td>
                             <td><?= htmlspecialchars((string) $lg->pesan_ringkas, ENT_QUOTES, 'UTF-8') ?></td>
@@ -661,14 +845,211 @@ $kontrolBadge = [
                     </div>
                 </div>
             </div>
-            <div class="modal-footer">
+                <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
                 <button type="submit" class="btn btn-primary font-weight-bold"><i class="fas fa-save mr-1"></i> Simpan Histori</button>
             </div>
         </form>
     </div>
 </div>
+
+<!-- MODAL TAMBAH / EDIT PERMINTAAN DOKUMEN KE PIHAK INTERNAL (REGULATORY) -->
+<div class="modal fade" id="modalPermintaanInternal" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-lg" role="document">
+        <form id="formPermintaanInternal" class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title" id="titleModalReqInternal"><i class="fas fa-paper-plane mr-1"></i> Minta Dokumen ke Pihak Internal</h5>
+                <button type="button" class="close text-white" data-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" name="id_tracking" value="<?= $idTrackingEnc ?>">
+                <input type="hidden" name="id_request" id="req_id" value="0">
+                <div class="form-group">
+                    <label class="font-weight-bold">1. Pilih dari Checklist Dokumen (Opsional)</label>
+                    <select name="id_tracking_dokumen" id="req_id_dok" class="form-control">
+                        <option value="0">-- Atau ketik nama dokumen manual di bawah --</option>
+                        <?php foreach ($dokumen_list as $d): ?>
+                            <option value="<?= (int) $d->id ?>" data-nama="<?= htmlspecialchars($d->nama_dokumen, ENT_QUOTES, 'UTF-8') ?>" data-petunjuk="<?= htmlspecialchars((string) ($d->petunjuk ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                                <?= htmlspecialchars($d->nama_dokumen, ENT_QUOTES, 'UTF-8') ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="font-weight-bold">2. Nama Dokumen yang Diminta <span class="text-danger">*</span></label>
+                    <input type="text" name="nama_dokumen" id="req_nama_dok" class="form-control" placeholder="Contoh: Dokumen Proteksi / Laporan Instalasi / Foto Alat" required>
+                </div>
+                <div id="reqPetunjukPreviewWrap" class="alert alert-info py-2 px-3 small d-none">
+                    <div class="font-weight-bold mb-1"><i class="fas fa-book-open mr-1"></i> Petunjuk / Pedoman Dokumen (Otomatis dari Master):</div>
+                    <div id="reqPetunjukPreviewText" style="white-space:pre-line;"></div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group col-md-8">
+                        <label class="font-weight-bold">3. Pihak Internal yang Diminta (Teknisi / Applicant / dll) <span class="text-danger">*</span></label>
+                        <select name="target_pengguna_id" id="req_target_user" class="form-control" style="width:100%;" required>
+                            <option value="">-- Pilih Karyawan / Pihak Internal --</option>
+                            <?php foreach ($internal_users as $iu):
+                                $lblRole = trim(($iu->jabatan ?: '') . (!empty($iu->nama_divisi) ? ' — ' . $iu->nama_divisi : ''));
+                            ?>
+                                <option value="<?= (int) $iu->pengguna_id ?>">
+                                    <?= htmlspecialchars($iu->nama . ($lblRole !== '' ? (' (' . $lblRole . ')') : ''), ENT_QUOTES, 'UTF-8') ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="form-group col-md-4">
+                        <label class="font-weight-bold">Target Tanggal (Opsional)</label>
+                        <input type="date" name="tgl_target" id="req_tgl_target" class="form-control">
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="font-weight-bold">4. Catatan Permintaan dari Regulatory <span class="text-danger">*</span></label>
+                    <textarea name="catatan_regulatory" id="req_catatan_reg" class="form-control" rows="3" placeholder="Jelaskan detail permintaan dokumen, spesifikasi yang dibutuhkan, format file, dll..." required></textarea>
+                </div>
+                <div class="form-group">
+                    <label class="font-weight-bold">5. Catatan Hasil Diskusi (Opsional)</label>
+                    <textarea name="catatan_diskusi" id="req_catatan_diskusi" class="form-control" rows="2" placeholder="Catatan hasil diskusi antara Regulatory dan pihak internal..."></textarea>
+                </div>
+                <div class="custom-control custom-checkbox">
+                    <input type="checkbox" class="custom-control-input" id="req_kirim_wa" name="kirim_wa" value="1" checked>
+                    <label class="custom-control-label small" for="req_kirim_wa">Kirim notifikasi WhatsApp &amp; Inbox ke pihak internal yang dipilih</label>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
+                <button type="submit" class="btn btn-primary font-weight-bold"><i class="fas fa-paper-plane mr-1"></i> Simpan &amp; Kirim Permintaan</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- MODAL REVIEW PERMINTAAN INTERNAL (REGULATORY) -->
+<div class="modal fade" id="modalReviewInternal" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-lg" role="document">
+        <form id="formReviewInternal" class="modal-content">
+            <div class="modal-header bg-dark text-white">
+                <h5 class="modal-title"><i class="fas fa-check-double mr-1"></i> Review Dokumen dari Pihak Internal</h5>
+                <button type="button" class="close text-white" data-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" name="id_request" id="rev_id" value="0">
+                <div class="p-2 rounded bg-light border mb-3 small">
+                    <div><strong>Dokumen:</strong> <span id="rev_nama_dok">-</span></div>
+                    <div><strong>Pihak Internal:</strong> <span id="rev_target_nama">-</span></div>
+                    <div class="mt-1"><strong>Link dari Pihak Internal:</strong> <span id="rev_link_preview">-</span></div>
+                    <div class="mt-1"><strong>Catatan Pihak Internal:</strong> <div id="rev_catatan_internal" class="text-dark" style="white-space:pre-line;">-</div></div>
+                </div>
+                <div class="form-group">
+                    <label class="font-weight-bold">Status Permintaan</label>
+                    <select name="status_permintaan" id="rev_status" class="form-control">
+                        <option value="diterima">Diterima / OK</option>
+                        <option value="revisi">Perlu Revisi (Kirim Notif WA ke Internal)</option>
+                        <option value="diserahkan">Sudah Diserahkan (Menunggu Review)</option>
+                        <option value="proses">Sedang Diproses</option>
+                        <option value="diminta">Menunggu Internal</option>
+                    </select>
+                </div>
+                <div class="form-group">
+                    <label class="font-weight-bold">Catatan Regulatory (Detail Permintaan / Revisi)</label>
+                    <textarea name="catatan_regulatory" id="rev_catatan_reg" class="form-control" rows="3"></textarea>
+                </div>
+                <div class="form-group">
+                    <label class="font-weight-bold">Catatan Hasil Diskusi</label>
+                    <textarea name="catatan_diskusi" id="rev_catatan_diskusi" class="form-control" rows="2"></textarea>
+                </div>
+                <div class="custom-control custom-checkbox" id="revSyncWrap">
+                    <input type="checkbox" class="custom-control-input" id="rev_sync_checklist" name="sync_checklist" value="1" checked>
+                    <label class="custom-control-label small font-weight-bold text-success" for="rev_sync_checklist">
+                        Jika Diterima / OK, otomatis salin Link Dokumen ini ke Checklist Dokumen &amp; tandai Lengkap
+                    </label>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
+                <button type="submit" class="btn btn-dark font-weight-bold"><i class="fas fa-save mr-1"></i> Simpan Review</button>
+            </div>
+        </form>
+    </div>
+</div>
 <?php endif; ?>
+
+<!-- MODAL RESPON PIHAK INTERNAL (INPUT LINK DOKUMEN & CATATAN) -->
+<div class="modal fade" id="modalResponInternal" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-lg" role="document">
+        <form id="formResponInternal" class="modal-content">
+            <div class="modal-header bg-success text-white">
+                <h5 class="modal-title"><i class="fas fa-link mr-1"></i> Input Link Dokumen &amp; Catatan Pihak Internal</h5>
+                <button type="button" class="close text-white" data-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" name="id_request" id="resp_id" value="0">
+                <div class="p-2 rounded bg-light border mb-3 small">
+                    <div><strong>Dokumen Diminta:</strong> <span id="resp_nama_dok" class="font-weight-bold text-dark">-</span></div>
+                    <div><strong>Diminta Oleh (Regulatory):</strong> <span id="resp_req_by">-</span></div>
+                    <div class="mt-2 pt-2 border-top">
+                        <strong>Catatan Permintaan dari Regulatory:</strong>
+                        <div id="resp_catatan_reg" class="text-dark mt-1" style="white-space:pre-line;">-</div>
+                    </div>
+                </div>
+                <div id="respPetunjukBox" class="alert alert-info py-2 px-3 small d-none">
+                    <div class="font-weight-bold mb-1"><i class="fas fa-book-open mr-1"></i> Petunjuk / Pedoman Detail Dokumen (Acuan dari Regulatory):</div>
+                    <div id="respPetunjukText" style="white-space:pre-line;"></div>
+                </div>
+                <div class="form-group">
+                    <label class="font-weight-bold">Link Dokumen yang Diminta (Google Drive / URL) <span class="text-danger">*</span></label>
+                    <input type="url" name="link_dokumen" id="resp_link_dok" class="form-control" placeholder="https://drive.google.com/...">
+                    <small class="form-text text-muted">Masukkan link folder/file dokumen yang telah disiapkan.</small>
+                </div>
+                <div class="form-group">
+                    <label class="font-weight-bold">Catatan dari Pihak Internal (Atas Dokumen yang Diberikan)</label>
+                    <textarea name="catatan_internal" id="resp_catatan_internal" class="form-control" rows="3" placeholder="Jelaskan keterangan dokumen yang diberikan, versi, atau kendala jika ada..."></textarea>
+                </div>
+                <div class="form-group mb-0">
+                    <label class="font-weight-bold">Catatan Hasil Diskusi (Opsional)</label>
+                    <textarea name="catatan_diskusi" id="resp_catatan_diskusi" class="form-control" rows="2" placeholder="Catatan hasil diskusi bersama Tim Regulatory..."></textarea>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
+                <button type="submit" class="btn btn-success font-weight-bold"><i class="fas fa-paper-plane mr-1"></i> Simpan &amp; Serahkan ke Regulatory</button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- MODAL PETUNJUK / PEDOMAN DOKUMEN -->
+<div class="modal fade" id="modalPetunjukDokDetail" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-lg" role="document">
+        <form id="formPetunjukDokDetail" class="modal-content">
+            <div class="modal-header bg-info text-white">
+                <h5 class="modal-title"><i class="fas fa-book-open mr-1"></i> Petunjuk / Pedoman Dokumen</h5>
+                <button type="button" class="close text-white" data-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" name="id" id="petdet_master_id" value="0">
+                <div class="small text-muted">Nama Dokumen Perizinan:</div>
+                <h6 class="font-weight-bold text-dark mb-2" id="petdet_nama">-</h6>
+                <hr class="my-2">
+                <div id="petdet_readonly_wrap">
+                    <div class="p-3 rounded bg-light border" style="white-space:pre-line;" id="petdet_readonly_text"></div>
+                </div>
+                <?php if ($can_manage): ?>
+                    <div id="petdet_edit_wrap" class="d-none">
+                        <label class="font-weight-bold">Edit Petunjuk / Pedoman Detail (Acuan di Master Dokumen)</label>
+                        <textarea name="petunjuk" id="petdet_textarea" class="form-control" rows="7" placeholder="Tuliskan pedoman detail apa saja yang harus ada dalam dokumen ini..."></textarea>
+                        <small class="form-text text-muted">Perubahan akan langsung tersimpan di database Master Dokumen Perizinan.</small>
+                    </div>
+                <?php endif; ?>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Tutup</button>
+                <?php if ($can_manage): ?>
+                    <button type="submit" class="btn btn-info text-white font-weight-bold d-none" id="btnSavePetunjukDetail"><i class="fas fa-save mr-1"></i> Simpan Petunjuk</button>
+                <?php endif; ?>
+            </div>
+        </form>
+    </div>
+</div>
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
@@ -954,6 +1335,227 @@ document.addEventListener('DOMContentLoaded', function () {
             $.post('<?= base_url("tracking_perizinan/delete_surat_kontrol") ?>', { id_tracking: idTrackingEnc, id_kontrol: idKontrol }, function (res) {
                 if (res.status === 'success') window.location.reload();
                 else Swal.fire('Gagal', res.message, 'error');
+            }, 'json');
+        });
+    });
+
+    // =========================================================================
+    // PETUNJUK / PEDOMAN DOKUMEN & PERMINTAAN DOKUMEN KE PIHAK INTERNAL
+    // =========================================================================
+
+    if (window.location.hash && $('#tpDetailTabs a[href="' + window.location.hash + '"]').length) {
+        $('#tpDetailTabs a[href="' + window.location.hash + '"]').tab('show');
+    }
+
+    $(document).on('click', '.btn-show-petunjuk-detail', function () {
+        var masterId = parseInt($(this).data('master-id') || 0, 10);
+        var nama = $(this).data('nama') || '';
+        var petunjuk = $(this).data('petunjuk') || '';
+        $('#petdet_master_id').val(masterId);
+        $('#petdet_nama').text(nama);
+        if (masterId > 0 && $('#petdet_edit_wrap').length) {
+            $('#petdet_readonly_wrap').addClass('d-none');
+            $('#petdet_edit_wrap').removeClass('d-none');
+            $('#btnSavePetunjukDetail').removeClass('d-none');
+            $('#petdet_textarea').val(petunjuk);
+        } else {
+            $('#petdet_readonly_wrap').removeClass('d-none');
+            $('#petdet_edit_wrap').addClass('d-none');
+            $('#btnSavePetunjukDetail').addClass('d-none');
+            $('#petdet_readonly_text').text(petunjuk || 'Belum ada petunjuk/pedoman untuk dokumen ini.');
+        }
+        $('#modalPetunjukDokDetail').modal('show');
+    });
+
+    $('#formPetunjukDokDetail').on('submit', function (e) {
+        e.preventDefault();
+        $.post('<?= base_url("tracking_perizinan/save_master_petunjuk") ?>', $(this).serialize(), function (res) {
+            if (res.status === 'success') window.location.reload();
+            else Swal.fire('Gagal', res.message || 'Gagal menyimpan petunjuk.', 'error');
+        }, 'json');
+    });
+
+    if ($.fn.select2 && $('#req_target_user').length) {
+        $('#req_target_user').select2({
+            theme: 'bootstrap',
+            width: '100%',
+            dropdownParent: $('#modalPermintaanInternal'),
+            placeholder: '-- Pilih Karyawan / Pihak Internal --'
+        });
+    }
+
+    function updateReqPetunjukPreview(pet) {
+        var txt = $.trim(pet || '');
+        if (txt !== '') {
+            $('#reqPetunjukPreviewText').text(txt);
+            $('#reqPetunjukPreviewWrap').removeClass('d-none');
+        } else {
+            $('#reqPetunjukPreviewText').text('');
+            $('#reqPetunjukPreviewWrap').addClass('d-none');
+        }
+    }
+
+    $('#req_id_dok').on('change', function () {
+        var $opt = $(this).find(':selected');
+        var nama = $opt.data('nama') || '';
+        var pet = $opt.data('petunjuk') || '';
+        if (nama) {
+            $('#req_nama_dok').val(nama);
+        }
+        updateReqPetunjukPreview(pet);
+    });
+
+    $('#btnTambahPermintaanInternal').on('click', function () {
+        $('#titleModalReqInternal').html('<i class="fas fa-paper-plane mr-1"></i> Minta Dokumen ke Pihak Internal');
+        $('#req_id').val(0);
+        $('#req_id_dok').val('0');
+        $('#req_nama_dok, #req_tgl_target, #req_catatan_reg, #req_catatan_diskusi').val('');
+        $('#req_target_user').val('').trigger('change');
+        $('#req_kirim_wa').prop('checked', true);
+        updateReqPetunjukPreview('');
+        $('#modalPermintaanInternal').modal('show');
+    });
+
+    $(document).on('click', '.btn-minta-internal-row', function () {
+        var dokId = $(this).data('dok-id') || 0;
+        var nama = $(this).data('nama') || '';
+        var pet = $(this).data('petunjuk') || '';
+        $('#titleModalReqInternal').html('<i class="fas fa-paper-plane mr-1"></i> Minta Dokumen ke Pihak Internal');
+        $('#req_id').val(0);
+        $('#req_id_dok').val(String(dokId));
+        $('#req_nama_dok').val(nama);
+        $('#req_tgl_target, #req_catatan_reg, #req_catatan_diskusi').val('');
+        $('#req_target_user').val('').trigger('change');
+        $('#req_kirim_wa').prop('checked', true);
+        updateReqPetunjukPreview(pet);
+        $('#modalPermintaanInternal').modal('show');
+    });
+
+    $(document).on('click', '.btn-edit-req-internal', function () {
+        var d = $(this).data('json');
+        $('#titleModalReqInternal').html('<i class="fas fa-edit mr-1"></i> Edit Permintaan Dokumen Internal');
+        $('#req_id').val(d.id || 0);
+        $('#req_id_dok').val(String(d.id_tracking_dokumen || 0));
+        $('#req_nama_dok').val(d.nama_dokumen || '');
+        $('#req_target_user').val(String(d.target_pengguna_id || '')).trigger('change');
+        $('#req_tgl_target').val(d.tgl_target || '');
+        $('#req_catatan_reg').val(d.catatan_regulatory || '');
+        $('#req_catatan_diskusi').val(d.catatan_diskusi || '');
+        $('#req_kirim_wa').prop('checked', false);
+        updateReqPetunjukPreview(d.petunjuk || '');
+        $('#modalPermintaanInternal').modal('show');
+    });
+
+    $('#formPermintaanInternal').on('submit', function (e) {
+        e.preventDefault();
+        var $btn = $(this).find('button[type="submit"]').prop('disabled', true);
+        $.post('<?= base_url("tracking_perizinan/save_permintaan_internal") ?>', $(this).serialize(), function (res) {
+            if (res.status === 'success') {
+                window.location.hash = '#pane-permintaan';
+                window.location.reload();
+            } else {
+                $btn.prop('disabled', false);
+                Swal.fire('Gagal', res.message || 'Gagal menyimpan permintaan.', 'error');
+            }
+        }, 'json').fail(function () {
+            $btn.prop('disabled', false);
+            Swal.fire('Error', 'Koneksi ke server gagal.', 'error');
+        });
+    });
+
+    $(document).on('click', '.btn-respon-internal', function () {
+        var d = $(this).data('json');
+        $('#resp_id').val(d.id || 0);
+        $('#resp_nama_dok').text(d.nama_dokumen || '-');
+        $('#resp_req_by').text(d.requested_by_nama || 'Tim Regulatory');
+        $('#resp_catatan_reg').text(d.catatan_regulatory || '-');
+        $('#resp_link_dok').val(d.link_dokumen || '');
+        $('#resp_catatan_internal').val(d.catatan_internal || '');
+        $('#resp_catatan_diskusi').val(d.catatan_diskusi || '');
+        if (d.petunjuk && $.trim(d.petunjuk) !== '') {
+            $('#respPetunjukText').text(d.petunjuk);
+            $('#respPetunjukBox').removeClass('d-none');
+        } else {
+            $('#respPetunjukBox').addClass('d-none');
+        }
+        $('#modalResponInternal').modal('show');
+    });
+
+    $('#formResponInternal').on('submit', function (e) {
+        e.preventDefault();
+        var $btn = $(this).find('button[type="submit"]').prop('disabled', true);
+        $.post('<?= base_url("tracking_perizinan/respon_permintaan_internal") ?>', $(this).serialize(), function (res) {
+            if (res.status === 'success') {
+                window.location.hash = '#pane-permintaan';
+                window.location.reload();
+            } else {
+                $btn.prop('disabled', false);
+                Swal.fire('Gagal', res.message || 'Gagal menyimpan respon.', 'error');
+            }
+        }, 'json').fail(function () {
+            $btn.prop('disabled', false);
+            Swal.fire('Error', 'Koneksi ke server gagal.', 'error');
+        });
+    });
+
+    $(document).on('click', '.btn-review-internal', function () {
+        var d = $(this).data('json');
+        $('#rev_id').val(d.id || 0);
+        $('#rev_nama_dok').text(d.nama_dokumen || '-');
+        $('#rev_target_nama').text((d.target_nama || '-') + (d.target_jabatan ? (' (' + d.target_jabatan + ')') : ''));
+        if (d.link_dokumen) {
+            $('#rev_link_preview').html($('<a target="_blank" rel="noopener"></a>').attr('href', d.link_dokumen).text(d.link_dokumen));
+        } else {
+            $('#rev_link_preview').text('Belum diinput oleh pihak internal');
+        }
+        $('#rev_catatan_internal').text(d.catatan_internal || '-');
+        $('#rev_status').val(d.status_permintaan === 'diserahkan' ? 'diterima' : (d.status_permintaan || 'diterima'));
+        $('#rev_catatan_reg').val(d.catatan_regulatory || '');
+        $('#rev_catatan_diskusi').val(d.catatan_diskusi || '');
+        if (parseInt(d.id_tracking_dokumen || 0, 10) > 0 && d.link_dokumen) {
+            $('#revSyncWrap').removeClass('d-none');
+            $('#rev_sync_checklist').prop('checked', true);
+        } else {
+            $('#revSyncWrap').addClass('d-none');
+            $('#rev_sync_checklist').prop('checked', false);
+        }
+        $('#modalReviewInternal').modal('show');
+    });
+
+    $('#formReviewInternal').on('submit', function (e) {
+        e.preventDefault();
+        var $btn = $(this).find('button[type="submit"]').prop('disabled', true);
+        $.post('<?= base_url("tracking_perizinan/review_permintaan_internal") ?>', $(this).serialize(), function (res) {
+            if (res.status === 'success') {
+                window.location.hash = '#pane-permintaan';
+                window.location.reload();
+            } else {
+                $btn.prop('disabled', false);
+                Swal.fire('Gagal', res.message || 'Gagal menyimpan review.', 'error');
+            }
+        }, 'json').fail(function () {
+            $btn.prop('disabled', false);
+            Swal.fire('Error', 'Koneksi ke server gagal.', 'error');
+        });
+    });
+
+    $(document).on('click', '.btn-del-req-internal', function () {
+        var idReq = $(this).data('id');
+        Swal.fire({
+            title: 'Hapus permintaan dokumen internal ini?',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonText: 'Ya, Hapus',
+            cancelButtonText: 'Batal'
+        }).then(function (r) {
+            if (!r.isConfirmed) return;
+            $.post('<?= base_url("tracking_perizinan/delete_permintaan_internal") ?>', { id_tracking: idTrackingEnc, id_request: idReq }, function (res) {
+                if (res.status === 'success') {
+                    window.location.hash = '#pane-permintaan';
+                    window.location.reload();
+                } else {
+                    Swal.fire('Gagal', res.message || 'Gagal menghapus.', 'error');
+                }
             }, 'json');
         });
     });

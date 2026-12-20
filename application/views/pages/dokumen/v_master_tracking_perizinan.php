@@ -140,8 +140,9 @@ foreach ($jenis_list as $j) {
                             <tr>
                                 <th style="width:45px;" class="text-center">No</th>
                                 <th>Nama Dokumen Standar</th>
-                                <th style="width:200px;">Keterangan Default</th>
-                                <th style="width:80px;" class="text-center">Wajib</th>
+                                <th style="width:170px;">Keterangan Default</th>
+                                <th style="min-width:210px;">Petunjuk / Pedoman Dokumen</th>
+                                <th style="width:75px;" class="text-center">Wajib</th>
                                 <?php if ($can_manage): ?>
                                     <th style="width:95px;" class="text-center">Aksi</th>
                                 <?php endif; ?>
@@ -150,16 +151,41 @@ foreach ($jenis_list as $j) {
                         <tbody>
                             <?php if (empty($master_docs)): ?>
                                 <tr>
-                                    <td colspan="<?= $can_manage ? 5 : 4 ?>" class="text-center text-muted py-4">
+                                    <td colspan="<?= $can_manage ? 6 : 5 ?>" class="text-center text-muted py-4">
                                         Belum ada dokumen standar untuk jenis perizinan ini. Klik <strong>Tambah Banyak (Paste)</strong> atau <strong>Tambah 1 Dokumen</strong> untuk mengisi daftar dari Pak Afil.
                                     </td>
                                 </tr>
                             <?php else: ?>
-                                <?php foreach ($master_docs as $idx => $md): ?>
+                                <?php foreach ($master_docs as $idx => $md):
+                                    $petText = trim((string) ($md->petunjuk ?? ''));
+                                ?>
                                     <tr>
                                         <td class="text-center"><?= $idx + 1 ?></td>
                                         <td class="font-weight-bold"><?= htmlspecialchars($md->nama_dokumen, ENT_QUOTES, 'UTF-8') ?></td>
                                         <td class="small text-muted"><?= htmlspecialchars((string) ($md->keterangan_default ?: '-'), ENT_QUOTES, 'UTF-8') ?></td>
+                                        <td class="small">
+                                            <?php if ($petText !== ''): ?>
+                                                <div class="text-dark mb-1"><?= nl2br(htmlspecialchars(mb_strimwidth($petText, 0, 140, '...'), ENT_QUOTES, 'UTF-8')) ?></div>
+                                                <button type="button" class="btn btn-xs btn-outline-info btn-view-petunjuk"
+                                                    data-id="<?= (int) $md->id ?>"
+                                                    data-nama="<?= htmlspecialchars($md->nama_dokumen, ENT_QUOTES, 'UTF-8') ?>"
+                                                    data-petunjuk="<?= htmlspecialchars($petText, ENT_QUOTES, 'UTF-8') ?>">
+                                                    <i class="fas fa-book-open"></i> <?= $can_manage ? 'Lihat / Edit Petunjuk' : 'Lihat Lengkap' ?>
+                                                </button>
+                                            <?php else: ?>
+                                                <span class="text-muted">Belum ada petunjuk</span>
+                                                <?php if ($can_manage): ?>
+                                                    <div class="mt-1">
+                                                        <button type="button" class="btn btn-xs btn-outline-secondary btn-view-petunjuk"
+                                                            data-id="<?= (int) $md->id ?>"
+                                                            data-nama="<?= htmlspecialchars($md->nama_dokumen, ENT_QUOTES, 'UTF-8') ?>"
+                                                            data-petunjuk="">
+                                                            <i class="fas fa-plus"></i> Isi Petunjuk
+                                                        </button>
+                                                    </div>
+                                                <?php endif; ?>
+                                            <?php endif; ?>
+                                        </td>
                                         <td class="text-center">
                                             <?= !empty($md->wajib) ? '<span class="badge badge-success">Wajib</span>' : '<span class="badge badge-light border">Opsional</span>' ?>
                                         </td>
@@ -246,7 +272,7 @@ foreach ($jenis_list as $j) {
 
 <!-- MODAL 1 MASTER DOKUMEN -->
 <div class="modal fade" id="modalMasterDok" tabindex="-1" role="dialog">
-    <div class="modal-dialog" role="document">
+    <div class="modal-dialog modal-lg" role="document">
         <form id="formMasterDok" class="modal-content">
             <div class="modal-header bg-primary text-white">
                 <h5 class="modal-title" id="titleModalMDok">Tambah Dokumen Standar</h5>
@@ -268,6 +294,11 @@ foreach ($jenis_list as $j) {
                 <div class="form-group">
                     <label>Keterangan Default (Opsional)</label>
                     <input type="text" name="keterangan_default" id="md_ket" class="form-control" placeholder="Catatan panduan singkat">
+                </div>
+                <div class="form-group">
+                    <label class="font-weight-bold"><i class="fas fa-book-open text-info mr-1"></i> Petunjuk / Pedoman Detail Dokumen (Acuan)</label>
+                    <textarea name="petunjuk" id="md_petunjuk" class="form-control" rows="5" placeholder="Tuliskan petunjuk / pedoman detail apa saja yang harus ada dalam dokumen ini sebagai acuan Regulatory maupun pihak internal (misal: komponen isi Dokumen Proteksi, format wajib, tanda tangan, dll)..."></textarea>
+                    <small class="form-text text-muted">Petunjuk ini akan tampil otomatis sebagai acuan di Checklist Tracking dan di Permintaan Dokumen Internal.</small>
                 </div>
                 <div class="form-row">
                     <div class="form-group col-6 mb-0">
@@ -316,6 +347,41 @@ foreach ($jenis_list as $j) {
 </div>
 <?php endif; ?>
 
+<!-- MODAL LIHAT / EDIT PETUNJUK DOKUMEN -->
+<div class="modal fade" id="modalPetunjukDok" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-lg" role="document">
+        <form id="formPetunjukDok" class="modal-content">
+            <div class="modal-header bg-info text-white">
+                <h5 class="modal-title"><i class="fas fa-book-open mr-1"></i> Petunjuk / Pedoman Dokumen</h5>
+                <button type="button" class="close text-white" data-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" name="id" id="pet_md_id" value="0">
+                <div class="mb-2">
+                    <div class="small text-muted">Nama Dokumen Perizinan:</div>
+                    <h6 class="font-weight-bold text-dark mb-0" id="pet_md_nama">-</h6>
+                </div>
+                <hr class="my-2">
+                <?php if ($can_manage): ?>
+                    <div class="form-group mb-0">
+                        <label class="font-weight-bold">Petunjuk / Pedoman Detail (Acuan Isi Dokumen)</label>
+                        <textarea name="petunjuk" id="pet_md_text" class="form-control" rows="8" placeholder="Tuliskan detail isi, kelengkapan, format, atau ketentuan yang harus ada pada dokumen ini..."></textarea>
+                        <small class="form-text text-muted">Dapat diupdate kapan saja oleh Tim Regulatory sebagai acuan bersama.</small>
+                    </div>
+                <?php else: ?>
+                    <div class="p-3 rounded bg-light border" style="white-space:pre-line;" id="pet_md_readonly"></div>
+                <?php endif; ?>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-dismiss="modal">Tutup</button>
+                <?php if ($can_manage): ?>
+                    <button type="submit" class="btn btn-info text-white font-weight-bold"><i class="fas fa-save mr-1"></i> Simpan Petunjuk</button>
+                <?php endif; ?>
+            </div>
+        </form>
+    </div>
+</div>
+
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     function bindAjaxForm(selector, url) {
@@ -332,6 +398,21 @@ document.addEventListener('DOMContentLoaded', function () {
     bindAjaxForm('#formJenis', '<?= base_url("tracking_perizinan/save_jenis") ?>');
     bindAjaxForm('#formMasterDok', '<?= base_url("tracking_perizinan/save_master_dokumen") ?>');
     bindAjaxForm('#formBulkDok', '<?= base_url("tracking_perizinan/bulk_master_dokumen") ?>');
+    bindAjaxForm('#formPetunjukDok', '<?= base_url("tracking_perizinan/save_master_petunjuk") ?>');
+
+    $(document).on('click', '.btn-view-petunjuk', function () {
+        var id = $(this).data('id');
+        var nama = $(this).data('nama') || '';
+        var petunjuk = $(this).data('petunjuk') || '';
+        $('#pet_md_id').val(id || 0);
+        $('#pet_md_nama').text(nama);
+        if ($('#pet_md_text').length) {
+            $('#pet_md_text').val(petunjuk);
+        } else {
+            $('#pet_md_readonly').text(petunjuk || 'Belum ada petunjuk/pedoman untuk dokumen ini.');
+        }
+        $('#modalPetunjukDok').modal('show');
+    });
 
     $('#btnTambahInstansi').on('click', function () {
         $('#titleModalInstansi').text('Tambah Instansi Perizinan');
@@ -419,6 +500,7 @@ document.addEventListener('DOMContentLoaded', function () {
         $('#md_id').val(0);
         $('#md_nama').val('').trigger('change');
         $('#md_ket').val('');
+        $('#md_petunjuk').val('');
         $('#md_urutan').val(0);
         $('#md_wajib').val('1');
         $('#modalMasterDok').modal('show');
@@ -434,6 +516,7 @@ document.addEventListener('DOMContentLoaded', function () {
         }
         $('#md_nama').val(val).trigger('change');
         $('#md_ket').val(d.keterangan_default || '');
+        $('#md_petunjuk').val(d.petunjuk || '');
         $('#md_urutan').val(d.urutan || 0);
         $('#md_wajib').val(d.wajib ? '1' : '0');
         $('#modalMasterDok').modal('show');

@@ -70,6 +70,9 @@ $statusBadge = [
         <?php endforeach; ?>
     </div>
     <div class="d-flex flex-wrap align-items-center" style="gap:6px;">
+        <a href="<?= base_url('tracking_perizinan/permintaan_internal') ?>" class="btn btn-outline-info btn-sm">
+            <i class="fas fa-paper-plane mr-1"></i> Permintaan Internal
+        </a>
         <a href="<?= base_url('tracking_perizinan/master') ?>" class="btn btn-outline-secondary btn-sm">
             <i class="fas fa-database mr-1"></i> Master Dokumen
         </a>
@@ -209,6 +212,11 @@ $statusBadge = [
                                     <div class="mt-1">
                                         <span class="badge badge-light border"><?= (int) ($row->total_histori ?? 0) ?> histori</span>
                                         <span class="badge badge-light border"><?= (int) $row->total_surat_kontrol ?> kontrol</span>
+                                        <?php if ((int) ($row->total_permintaan_internal ?? 0) > 0): ?>
+                                            <span class="badge <?= (int) ($row->open_permintaan_internal ?? 0) > 0 ? 'badge-warning' : 'badge-success' ?>">
+                                                <?= (int) $row->total_permintaan_internal ?> req internal
+                                            </span>
+                                        <?php endif; ?>
                                     </div>
                                 </td>
                                 <td class="text-center">

@@ -118,12 +118,14 @@
 						"dokumen/v_detail_tracking_perizinan",
 						"dokumen/v_master_tracking_perizinan",
 						"dokumen/v_reminder_akl",
+						"dokumen/v_permintaan_internal_perizinan",
 					];
 					$tpInstansiMenu = [
 						(object) ['kode' => 'kemenkes', 'nama' => 'Kemenkes'],
 						(object) ['kode' => 'bapeten',  'nama' => 'BAPETEN'],
 						(object) ['kode' => 'kemendag', 'nama' => 'Kemendag'],
 					];
+					$tpMyOpenReqCount = 0;
 					$CI =& get_instance();
 					if (isset($CI->db) && !empty($CI->db->conn_id)) {
 						$origDbDebug = $CI->db->db_debug;
@@ -134,6 +136,15 @@
 							if (!empty($rowsTpIns)) {
 								$tpInstansiMenu = $rowsTpIns;
 							}
+						}
+						$chkTpReqTbl = @$CI->db->query("SHOW TABLES LIKE 'tp_permintaan_internal'");
+						if ($chkTpReqTbl && $chkTpReqTbl->num_rows() > 0 && function_exists('sessPenggunaId') && (int) sessPenggunaId() > 0) {
+							$tpMyOpenReqCount = (int) $CI->db->from('tp_permintaan_internal r')
+								->join('tp_tracking t', 't.id = r.id_tracking AND t.is_deleted = 0', 'inner')
+								->where('r.target_pengguna_id', (int) sessPenggunaId())
+								->where('r.is_deleted', 0)
+								->where_in('r.status_permintaan', ['diminta', 'proses', 'revisi'])
+								->count_all_results();
 						}
 						$CI->db->db_debug = $origDbDebug;
 					}
@@ -151,6 +162,14 @@
 									</a>
 								</li>
 							<?php endforeach; ?>
+							<li class="<?= ($page_name == "dokumen/v_permintaan_internal_perizinan") ? "nav-active" : "" ?>">
+								<a class="nav-link" href="<?= base_url("tracking_perizinan/permintaan_internal") ?>">
+									Permintaan Internal
+									<?php if ($tpMyOpenReqCount > 0): ?>
+										<span class="badge badge-warning ml-1"><?= $tpMyOpenReqCount ?></span>
+									<?php endif; ?>
+								</a>
+							</li>
 							<li class="<?= ($page_name == "dokumen/v_master_tracking_perizinan") ? "nav-active" : "" ?>">
 								<a class="nav-link" href="<?= base_url("tracking_perizinan/master") ?>">
 									Master Dokumen

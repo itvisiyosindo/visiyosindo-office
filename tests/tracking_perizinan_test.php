@@ -184,7 +184,58 @@ assertEq($merged[2]->nama_dokumen, 'Data Administrasi', 'merged sorted #3');
 assertEq(isset($model->db), false, 'CI3 model isset($this->db) is false');
 assertEq(in_array('tp_instansi', $fakeDb->created, true), true, 'ensureTables created tp_instansi via __get');
 assertEq(in_array('tp_tracking_histori', $fakeDb->created, true), true, 'ensureTables created tp_tracking_histori');
-assertEq(count($fakeDb->created), 9, 'ensureTables created all 9 tables');
+assertEq(in_array('tp_permintaan_internal', $fakeDb->created, true), true, 'ensureTables created tp_permintaan_internal');
+assertEq(count($fakeDb->created), 10, 'ensureTables created all 10 tables');
 assertEq(in_array('tp_instansi', $fakeDb->inserted, true), true, 'initial master seeded');
+
+// 8. summarizePermintaanInternal
+$reqList = [
+    (object) ['status_permintaan' => 'diminta'],
+    (object) ['status_permintaan' => 'proses'],
+    (object) ['status_permintaan' => 'diserahkan'],
+    (object) ['status_permintaan' => 'revisi'],
+    (object) ['status_permintaan' => 'diterima'],
+];
+$reqSum = Md_tracking_perizinan::summarizePermintaanInternal($reqList);
+assertEq($reqSum['total'], 5, 'req summary total');
+assertEq($reqSum['menunggu'], 2, 'req summary menunggu');
+assertEq($reqSum['diserahkan'], 1, 'req summary diserahkan');
+assertEq($reqSum['revisi'], 1, 'req summary revisi');
+assertEq($reqSum['diterima'], 1, 'req summary diterima');
+assertEq($reqSum['open'], 3, 'req summary open');
+
+// 9. buildPermintaanInternalWaMessage & buildResponInternalWaMessage
+$reqObj = (object) [
+    'nama_dokumen'       => 'Dokumen Proteksi',
+    'target_nama'        => 'Budi Teknisi',
+    'requested_by_nama'  => 'Afil Regulatory',
+    'tgl_target'         => '2026-12-25',
+    'catatan_regulatory' => 'Mohon lampirkan hasil uji paparan radiasi dan denah ruangan',
+    'catatan_internal'   => 'Sudah diupload lengkap dengan foto ruangan',
+    'catatan_diskusi'    => 'Disepakati format PDF bertanda tangan',
+    'link_dokumen'       => 'https://drive.google.com/file/d/proteksi123',
+    'status_permintaan'  => 'diminta',
+];
+$reqWa = Md_tracking_perizinan::buildPermintaanInternalWaMessage(
+    $tracking,
+    $reqObj,
+    'https://office.visiyosindo.id/tracking_perizinan/detail/abc#pane-permintaan',
+    'Wajib memuat: 1. Denah proteksi radiasi, 2. Hasil uji kebocoran'
+);
+assertEq(strpos($reqWa, 'PERMINTAAN DOKUMEN PERIZINAN KE PIHAK INTERNAL') !== false, true, 'req wa header');
+assertEq(strpos($reqWa, 'Dokumen Proteksi') !== false, true, 'req wa doc name');
+assertEq(strpos($reqWa, 'Budi Teknisi') !== false, true, 'req wa target name');
+assertEq(strpos($reqWa, 'Denah proteksi radiasi') !== false, true, 'req wa includes petunjuk');
+assertEq(strpos($reqWa, 'Catatan Hasil Diskusi') !== false, true, 'req wa includes diskusi');
+
+$reqObjRevisi = clone $reqObj;
+$reqObjRevisi->status_permintaan = 'revisi';
+$revWa = Md_tracking_perizinan::buildPermintaanInternalWaMessage($tracking, $reqObjRevisi, 'https://office.visiyosindo.id/tracking_perizinan/detail/abc#pane-permintaan');
+assertEq(strpos($revWa, 'REVISI PERMINTAAN DOKUMEN PERIZINAN') !== false, true, 'rev wa header');
+
+$respWa = Md_tracking_perizinan::buildResponInternalWaMessage($tracking, $reqObj, 'https://office.visiyosindo.id/tracking_perizinan/detail/abc#pane-permintaan');
+assertEq(strpos($respWa, 'DOKUMEN INTERNAL TELAH DISERAHKAN') !== false, true, 'resp wa header');
+assertEq(strpos($respWa, 'https://drive.google.com/file/d/proteksi123') !== false, true, 'resp wa includes link');
+assertEq(strpos($respWa, 'Sudah diupload lengkap dengan foto ruangan') !== false, true, 'resp wa includes catatan internal');
 
 echo "ALL TRACKING PERIZINAN TESTS PASSED\n";

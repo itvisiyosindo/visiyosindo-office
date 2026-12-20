@@ -147,9 +147,11 @@ class Tracking_perizinan extends CI_Controller
         $dokumenList      = $this->md_tp->getTrackingDokumen($id);
         $historiList      = $this->md_tp->getHistoriByTracking($id);
         $suratKontrolList = $this->md_tp->getSuratKontrolByTracking($id);
+        $permintaanList   = $this->md_tp->getPermintaanInternalByTracking($id);
         $notifLogs        = $this->md_tp->getRecentNotifLogs('TRACKING_MANUAL', $id, 20);
         $masterSuggest    = $this->md_tp->getAllDistinctMasterDokumenNames();
         $summary          = Md_tracking_perizinan::summarizeDocuments($dokumenList);
+        $canManage        = $this->_canManage();
 
         $page_data['switch']             = $this->id_navbar();
         $page_data['page_name']          = 'dokumen/v_detail_tracking_perizinan';
@@ -160,11 +162,15 @@ class Tracking_perizinan extends CI_Controller
         $page_data['dokumen_list']       = $dokumenList;
         $page_data['histori_list']       = $historiList;
         $page_data['surat_kontrol_list'] = $suratKontrolList;
+        $page_data['permintaan_list']    = $permintaanList;
+        $page_data['permintaan_summary'] = Md_tracking_perizinan::summarizePermintaanInternal($permintaanList);
+        $page_data['internal_users']     = $canManage ? $this->md_tp->getActiveInternalUsers() : [];
         $page_data['notif_logs']         = $notifLogs;
         $page_data['master_suggest']     = $masterSuggest;
         $page_data['summary']            = $summary;
-        $page_data['can_manage']         = $this->_canManage();
+        $page_data['can_manage']         = $canManage;
         $page_data['current_user']       = $this->_currentUserName();
+        $page_data['current_user_id']    = (int) sessPenggunaId();
         $page_data['wa_group_target']    = self::WA_GROUP_IZIN;
 
         $this->load->view('index', $page_data);
@@ -473,6 +479,288 @@ class Tracking_perizinan extends CI_Controller
     }
 
     // =========================================================================
+    // PERMINTAAN DOKUMEN KE PIHAK INTERNAL PERUSAHAAN
+    // =========================================================================
+
+    public function permintaan_internal()
+    {
+        grantAccessFor('all');
+        if (!$this->_checkSchemaOrShowError()) {
+            return;
+        }
+
+        $myId      = (int) sessPenggunaId();
+        $canManage = $this->_canManage();
+
+        $defaultScope = $canManage ? 'all' : 'mine';
+        $scope        = trim((string) $this->input->get('scope', true));
+        if (!in_array($scope, ['mine', 'all'], true)) {
+            $scope = $defaultScope;
+        }
+        $filterStatus = trim((string) $this->input->get('status', true));
+
+        $filters = [];
+        if ($scope === 'mine') {
+            $filters['target_pengguna_id'] = $myId;
+        }
+        if ($filterStatus !== '') {
+            $filters['status'] = $filterStatus;
+        }
+
+        $requests = $this->md_tp->getPermintaanInternalList($filters);
+        $summary  = Md_tracking_perizinan::summarizePermintaanInternal($requests);
+
+        $page_data['switch']          = $this->id_navbar();
+        $page_data['page_name']       = 'dokumen/v_permintaan_internal_perizinan';
+        $page_data['page_title']      = 'Permintaan Dokumen Perizinan (Internal)';
+        $page_data['page_desc']       = 'Permintaan Dokumen dari Tim Regulatory ke Pihak Internal Perusahaan (Teknisi, Applicant, dll)';
+        $page_data['instansi_aktif']  = 'permintaan_internal';
+        $page_data['requests']        = $requests;
+        $page_data['summary']         = $summary;
+        $page_data['scope']           = $scope;
+        $page_data['filter_status']   = $filterStatus;
+        $page_data['can_manage']      = $canManage;
+        $page_data['current_user']    = $this->_currentUserName();
+        $page_data['current_user_id'] = $myId;
+
+        $this->load->view('index', $page_data);
+    }
+
+    public function save_permintaan_internal()
+    {
+        grantAccessFor('all');
+        $this->_requireManage();
+
+        $idTracking    = (int) decrypt($this->input->post('id_tracking', true));
+        $idReq         = (int) $this->input->post('id_request', true);
+        $idTrackingDok = (int) $this->input->post('id_tracking_dokumen', true);
+        $namaDok       = trim((string) $this->input->post('nama_dokumen', true));
+        $targetUserId  = (int) $this->input->post('target_pengguna_id', true);
+        $catatanReg    = trim((string) $this->input->post('catatan_regulatory', true));
+        $kirimWa       = (int) $this->input->post('kirim_wa', true);
+
+        if ($idTracking <= 0 || $targetUserId <= 0) {
+            ajaxReturnDie('error', 'Tracking perizinan dan pihak internal tujuan wajib dipilih.');
+        }
+        if ($idTrackingDok <= 0 && $namaDok === '') {
+            ajaxReturnDie('error', 'Pilih dokumen dari checklist atau isi nama dokumen yang diminta.');
+        }
+
+        $tracking = $this->md_tp->getTrackingById($idTracking);
+        if (!$tracking) {
+            ajaxReturnDie('error', 'Data Tracking Perizinan tidak ditemukan.');
+        }
+
+        $savedId = $this->md_tp->savePermintaanInternal($idTracking, [
+            'id_tracking_dokumen' => $idTrackingDok,
+            'nama_dokumen'        => $namaDok,
+            'target_pengguna_id'  => $targetUserId,
+            'tgl_target'          => $this->input->post('tgl_target', true),
+            'catatan_regulatory'  => $catatanReg,
+            'catatan_diskusi'     => $this->input->post('catatan_diskusi', true),
+            'requested_by_nama'   => $this->_currentUserName(),
+        ], sessPenggunaId(), $idReq);
+
+        $reqRow = $this->md_tp->getPermintaanInternalById($savedId);
+
+        if (($idReq <= 0 || $kirimWa === 1) && $reqRow) {
+            $this->_notifyInternalTargetWa($tracking, $reqRow);
+        }
+
+        if (function_exists('addlog')) {
+            addlog(
+                'Permintaan Dokumen Internal',
+                ($idReq > 0 ? 'Update' : 'Buat') . ' permintaan dokumen "' . ($reqRow->nama_dokumen ?? $namaDok) . '" ke ' . ($reqRow->target_nama ?? ('User #' . $targetUserId)) . ' (' . $tracking->kode_tracking . ')'
+            );
+        }
+
+        ajaxReturnDie('success', ($idReq > 0 ? 'Permintaan dokumen internal berhasil diperbarui.' : 'Permintaan dokumen ke pihak internal berhasil dibuat & notifikasi dikirim.'), 'reload');
+    }
+
+    public function respon_permintaan_internal()
+    {
+        grantAccessFor('all');
+
+        $idReq = (int) $this->input->post('id_request', true);
+        $req   = $idReq > 0 ? $this->md_tp->getPermintaanInternalById($idReq) : null;
+        if (!$req) {
+            ajaxReturnDie('error', 'Data permintaan dokumen internal tidak ditemukan.');
+        }
+
+        $myId = (int) sessPenggunaId();
+        if ((int) $req->target_pengguna_id !== $myId && !$this->_canManage()) {
+            ajaxReturnDie('error', 'Akses ditolak: Hanya pihak internal yang ditunjuk atau Tim Regulatory yang dapat mengisi respon permintaan ini.');
+        }
+
+        $linkDok     = trim((string) $this->input->post('link_dokumen', true));
+        $catInternal = trim((string) $this->input->post('catatan_internal', true));
+        $catDiskusi  = trim((string) $this->input->post('catatan_diskusi', true));
+        $statusReq   = trim((string) $this->input->post('status_permintaan', true));
+
+        if ($linkDok === '' && $catInternal === '') {
+            ajaxReturnDie('error', 'Minimal isi Link Dokumen atau Catatan dari Pihak Internal.');
+        }
+
+        $this->md_tp->submitResponInternal($idReq, [
+            'link_dokumen'      => $linkDok,
+            'catatan_internal'  => $catInternal,
+            'catatan_diskusi'   => $catDiskusi,
+            'status_permintaan' => $statusReq,
+        ], $myId);
+
+        $updatedReq = $this->md_tp->getPermintaanInternalById($idReq);
+        $tracking   = $this->md_tp->getTrackingById((int) $req->id_tracking);
+
+        // Kirim notifikasi WA + Inbox balik ke pemohon (Regulatory) jika yang merespon bukan pemohon itu sendiri
+        if ($updatedReq && $tracking && !empty($updatedReq->requested_by) && (int) $updatedReq->requested_by !== $myId) {
+            $this->_notifyRegulatoryResponWa($tracking, $updatedReq);
+        }
+
+        if (function_exists('addlog')) {
+            addlog('Respon Dokumen Internal', 'Input link/catatan dokumen "' . $req->nama_dokumen . '" oleh ' . $this->_currentUserName());
+        }
+
+        ajaxReturnDie('success', 'Link dokumen dan catatan berhasil disimpan.', 'reload');
+    }
+
+    public function review_permintaan_internal()
+    {
+        grantAccessFor('all');
+        $this->_requireManage();
+
+        $idReq          = (int) $this->input->post('id_request', true);
+        $status         = trim((string) $this->input->post('status_permintaan', true));
+        $catRegulatory  = (string) $this->input->post('catatan_regulatory', true);
+        $catDiskusi     = (string) $this->input->post('catatan_diskusi', true);
+        $syncChecklist  = (int) $this->input->post('sync_checklist', true) === 1;
+
+        $req = $idReq > 0 ? $this->md_tp->getPermintaanInternalById($idReq) : null;
+        if (!$req) {
+            ajaxReturnDie('error', 'Data permintaan dokumen internal tidak ditemukan.');
+        }
+
+        $ok = $this->md_tp->reviewPermintaanInternal(
+            $idReq,
+            $status,
+            $catRegulatory,
+            $catDiskusi,
+            $syncChecklist,
+            sessPenggunaId()
+        );
+        if (!$ok) {
+            ajaxReturnDie('error', 'Status review tidak valid.');
+        }
+
+        $updatedReq = $this->md_tp->getPermintaanInternalById($idReq);
+        $tracking   = $this->md_tp->getTrackingById((int) $req->id_tracking);
+
+        // Jika status diubah menjadi revisi, kirim WA notifikasi ke pihak internal terkait
+        if ($status === 'revisi' && $updatedReq && $tracking) {
+            $this->_notifyInternalTargetWa($tracking, $updatedReq);
+        }
+
+        if (function_exists('addlog')) {
+            addlog('Review Dokumen Internal', 'Review permintaan #' . $idReq . ' (' . $req->nama_dokumen . ') -> ' . $status);
+        }
+
+        ajaxReturnDie('success', 'Status review permintaan dokumen berhasil diperbarui.', 'reload');
+    }
+
+    public function delete_permintaan_internal()
+    {
+        grantAccessFor('all');
+        $this->_requireManage();
+
+        $idReq      = (int) $this->input->post('id_request', true);
+        $idTracking = $this->input->post('id_tracking', true) ? (int) decrypt($this->input->post('id_tracking', true)) : 0;
+        if ($idReq <= 0) {
+            ajaxReturnDie('error', 'ID permintaan dokumen tidak valid.');
+        }
+        $this->md_tp->deletePermintaanInternal($idReq, $idTracking);
+        ajaxReturnDie('success', 'Permintaan dokumen internal berhasil dihapus.', 'reload');
+    }
+
+    private function _notifyInternalTargetWa($tracking, $req)
+    {
+        $targetUser = $this->md_tp->getUserByIdWithDivisi((int) $req->target_pengguna_id);
+        if (!$targetUser) {
+            return false;
+        }
+        $phone = preg_replace('/[^0-9]/', '', (string) ($targetUser->no_hp ?? ''));
+        if ($phone === '') {
+            return false;
+        }
+
+        $detailUrl = 'https://office.visiyosindo.id/tracking_perizinan/detail/' . encrypt($tracking->id) . '#pane-permintaan';
+        $pesan     = Md_tracking_perizinan::buildPermintaanInternalWaMessage($tracking, $req, $detailUrl, (string) ($req->petunjuk ?? ''));
+
+        $ok = false;
+        if (function_exists('sendWa')) {
+            $ok = (bool) @sendWa([
+                'devId'        => function_exists('hostWa') ? hostWa('2') : '',
+                'penerima'     => $phone,
+                'idPenerima'   => (int) $targetUser->pengguna_id,
+                'namaPenerima' => $targetUser->nama,
+                'pesan'        => $pesan,
+                'inbox_title'  => 'Permintaan Dokumen Perizinan: ' . $req->nama_dokumen,
+                'inbox_link'   => 'tracking_perizinan/permintaan_internal?scope=mine',
+            ]);
+        }
+
+        $this->md_tp->logNotif([
+            'tipe'          => 'TRACKING_MANUAL',
+            'ref_id'        => (int) $tracking->id,
+            'milestone'     => 'PERMINTAAN_INTERNAL:' . (int) $req->id,
+            'target'        => 'Internal: ' . $targetUser->nama . ' (' . $phone . ')',
+            'status_kirim'  => $ok ? 'SENT' : 'QUEUED_OR_FAILED',
+            'pesan_ringkas' => '[' . strtoupper((string) $req->status_permintaan) . '] ' . $req->nama_dokumen . ' -> ' . $targetUser->nama,
+            'created_by'    => (int) sessPenggunaId(),
+        ]);
+
+        return $ok;
+    }
+
+    private function _notifyRegulatoryResponWa($tracking, $req)
+    {
+        $regUser = $this->md_tp->getUserByIdWithDivisi((int) $req->requested_by);
+        if (!$regUser) {
+            return false;
+        }
+        $phone = preg_replace('/[^0-9]/', '', (string) ($regUser->no_hp ?? ''));
+        if ($phone === '') {
+            return false;
+        }
+
+        $detailUrl = 'https://office.visiyosindo.id/tracking_perizinan/detail/' . encrypt($tracking->id) . '#pane-permintaan';
+        $pesan     = Md_tracking_perizinan::buildResponInternalWaMessage($tracking, $req, $detailUrl);
+
+        $ok = false;
+        if (function_exists('sendWa')) {
+            $ok = (bool) @sendWa([
+                'devId'        => function_exists('hostWa') ? hostWa('2') : '',
+                'penerima'     => $phone,
+                'idPenerima'   => (int) $regUser->pengguna_id,
+                'namaPenerima' => $regUser->nama,
+                'pesan'        => $pesan,
+                'inbox_title'  => 'Dokumen Internal Diserahkan: ' . $req->nama_dokumen,
+                'inbox_link'   => 'tracking_perizinan/detail/' . encrypt($tracking->id),
+            ]);
+        }
+
+        $this->md_tp->logNotif([
+            'tipe'          => 'TRACKING_MANUAL',
+            'ref_id'        => (int) $tracking->id,
+            'milestone'     => 'PERMINTAAN_INTERNAL:' . (int) $req->id,
+            'target'        => 'Regulatory: ' . $regUser->nama . ' (' . $phone . ')',
+            'status_kirim'  => $ok ? 'SENT' : 'QUEUED_OR_FAILED',
+            'pesan_ringkas' => '[RESPON INTERNAL] ' . $req->nama_dokumen . ' oleh ' . ($req->target_nama ?: 'Internal'),
+            'created_by'    => (int) sessPenggunaId(),
+        ]);
+
+        return $ok;
+    }
+
+    // =========================================================================
     // NOTIFIKASI WA MANUAL (KESELURUHAN STATUS DOKUMEN)
     // =========================================================================
 
@@ -633,9 +921,32 @@ class Tracking_perizinan extends CI_Controller
             $this->input->post('keterangan_default', true),
             (int) $this->input->post('wajib', true),
             (int) $this->input->post('urutan', true),
-            (int) $this->input->post('id', true)
+            (int) $this->input->post('id', true),
+            $this->input->post('petunjuk', true)
         );
         ajaxReturnDie('success', 'Dokumen standar berhasil disimpan.', 'reload');
+    }
+
+    public function save_master_petunjuk()
+    {
+        grantAccessFor('all');
+        $this->_requireManage();
+
+        $idMaster = (int) $this->input->post('id', true);
+        if ($idMaster <= 0) {
+            ajaxReturnDie('error', 'ID master dokumen tidak valid.');
+        }
+        $md = $this->md_tp->getMasterDokumenById($idMaster);
+        if (!$md) {
+            ajaxReturnDie('error', 'Data master dokumen tidak ditemukan.');
+        }
+
+        $petunjuk = (string) $this->input->post('petunjuk', true);
+        $this->md_tp->updateMasterDokumenPetunjuk($idMaster, $petunjuk);
+        if (function_exists('addlog')) {
+            addlog('Master Dokumen Perizinan', 'Update petunjuk/pedoman dokumen: ' . $md->nama_dokumen);
+        }
+        ajaxReturnDie('success', 'Petunjuk / pedoman dokumen berhasil diperbarui.', 'reload');
     }
 
     public function bulk_master_dokumen()

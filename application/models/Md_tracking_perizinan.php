@@ -102,6 +102,7 @@ class Md_tracking_perizinan extends CI_Model
                 `id_jenis` INT(11) UNSIGNED NOT NULL,
                 `nama_dokumen` VARCHAR(255) NOT NULL,
                 `keterangan_default` VARCHAR(255) NULL DEFAULT NULL,
+                `petunjuk` TEXT NULL,
                 `wajib` TINYINT(1) NOT NULL DEFAULT 1,
                 `urutan` INT(11) NOT NULL DEFAULT 0,
                 `is_active` TINYINT(1) NOT NULL DEFAULT 1,
@@ -211,11 +212,49 @@ class Md_tracking_perizinan extends CI_Model
                 `updated_at` DATETIME NULL DEFAULT NULL,
                 PRIMARY KEY (`config_key`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;",
+
+            'tp_permintaan_internal' => "CREATE TABLE IF NOT EXISTS `tp_permintaan_internal` (
+                `id` INT(11) UNSIGNED NOT NULL AUTO_INCREMENT,
+                `id_tracking` INT(11) UNSIGNED NOT NULL,
+                `id_tracking_dokumen` INT(11) UNSIGNED NULL DEFAULT NULL,
+                `id_master_dokumen` INT(11) UNSIGNED NULL DEFAULT NULL,
+                `nama_dokumen` VARCHAR(255) NOT NULL,
+                `requested_by` INT(11) NULL DEFAULT NULL,
+                `requested_by_nama` VARCHAR(150) NULL DEFAULT NULL,
+                `target_pengguna_id` INT(11) NOT NULL,
+                `target_nama` VARCHAR(150) NULL DEFAULT NULL,
+                `target_jabatan` VARCHAR(150) NULL DEFAULT NULL,
+                `tgl_target` DATE NULL DEFAULT NULL,
+                `catatan_regulatory` TEXT NULL,
+                `link_dokumen` VARCHAR(500) NULL DEFAULT NULL,
+                `catatan_internal` TEXT NULL,
+                `catatan_diskusi` TEXT NULL,
+                `status_permintaan` ENUM('diminta','proses','diserahkan','revisi','diterima') NOT NULL DEFAULT 'diminta',
+                `responded_by` INT(11) NULL DEFAULT NULL,
+                `responded_at` DATETIME NULL DEFAULT NULL,
+                `reviewed_by` INT(11) NULL DEFAULT NULL,
+                `reviewed_at` DATETIME NULL DEFAULT NULL,
+                `created_at` DATETIME NULL DEFAULT NULL,
+                `updated_at` DATETIME NULL DEFAULT NULL,
+                `is_deleted` TINYINT(1) NOT NULL DEFAULT 0,
+                PRIMARY KEY (`id`),
+                KEY `idx_tp_req_tracking` (`id_tracking`, `is_deleted`),
+                KEY `idx_tp_req_target` (`target_pengguna_id`, `status_permintaan`, `is_deleted`),
+                KEY `idx_tp_req_dok` (`id_tracking_dokumen`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;",
         ];
 
         foreach ($ddls as $tbl => $sql) {
             if (!$this->_tableExists($tbl)) {
                 $this->_runCreate($sql);
+            }
+        }
+
+        // Auto-migrasi kolom petunjuk pada tp_master_dokumen
+        if ($this->_tableExists('tp_master_dokumen')) {
+            $qPet = @$db->query("SHOW COLUMNS FROM `tp_master_dokumen` LIKE 'petunjuk'");
+            if (!is_object($qPet) || !method_exists($qPet, 'num_rows') || $qPet->num_rows() === 0) {
+                @$db->query("ALTER TABLE `tp_master_dokumen` ADD COLUMN `petunjuk` TEXT NULL AFTER `keterangan_default`");
             }
         }
 
@@ -663,6 +702,133 @@ class Md_tracking_perizinan extends CI_Model
         return implode("\n", $lines);
     }
 
+    /**
+     * Ringkasan status permintaan dokumen internal.
+     */
+    public static function summarizePermintaanInternal(array $requests)
+    {
+        $total = count($requests);
+        $menunggu = 0;
+        $diserahkan = 0;
+        $revisi = 0;
+        $diterima = 0;
+
+        foreach ($requests as $r) {
+            $st = is_array($r) ? ($r['status_permintaan'] ?? 'diminta') : ($r->status_permintaan ?? 'diminta');
+            if ($st === 'diterima') {
+                $diterima++;
+            } elseif ($st === 'diserahkan') {
+                $diserahkan++;
+            } elseif ($st === 'revisi') {
+                $revisi++;
+            } else {
+                $menunggu++;
+            }
+        }
+
+        return [
+            'total'      => $total,
+            'menunggu'   => $menunggu,
+            'diserahkan' => $diserahkan,
+            'revisi'     => $revisi,
+            'diterima'   => $diterima,
+            'open'       => $menunggu + $revisi,
+        ];
+    }
+
+    /**
+     * Susun pesan WA permintaan dokumen dari Regulatory ke pihak internal perusahaan.
+     */
+    public static function buildPermintaanInternalWaMessage($tracking, $req, $detailUrl, $petunjuk = '')
+    {
+        $isRevisi = (($req->status_permintaan ?? 'diminta') === 'revisi');
+        $header   = $isRevisi
+            ? '*REVISI PERMINTAAN DOKUMEN PERIZINAN (INTERNAL)*'
+            : '*PERMINTAAN DOKUMEN PERIZINAN KE PIHAK INTERNAL*';
+
+        $targetNama = trim((string) ($req->target_nama ?? 'Rekan Internal'));
+        $reqBy      = trim((string) ($req->requested_by_nama ?? 'Tim Regulatory'));
+
+        $lines = [
+            $header,
+            '',
+            'Halo *' . $targetNama . '*,',
+            ($isRevisi
+                ? 'Tim Regulatory meminta revisi/kelengkapan ulang atas dokumen perizinan berikut:'
+                : 'Tim Regulatory meminta bantuan penyediaan dokumen perizinan berikut:'),
+            '',
+            '• Kode Tracking : ' . ($tracking->kode_tracking ?? '-'),
+            '• Instansi / Jenis : ' . ($tracking->nama_instansi ?? '-') . ' — *' . ($tracking->nama_jenis ?? '-') . '*',
+            '• Produk / Perizinan : *' . ($tracking->nama_produk ?? '-') . '*',
+            '• Nama Dokumen : *' . ($req->nama_dokumen ?? '-') . '*',
+            '• Diminta Oleh : ' . $reqBy,
+        ];
+
+        if (!empty($req->tgl_target)) {
+            $lines[] = '• Target Tanggal : *' . date('d-M-Y', strtotime((string) $req->tgl_target)) . '*';
+        }
+
+        if (!empty($req->catatan_regulatory)) {
+            $lines[] = '';
+            $lines[] = '*Catatan Permintaan dari Regulatory:*';
+            $lines[] = trim((string) $req->catatan_regulatory);
+        }
+
+        if (!empty($req->catatan_diskusi)) {
+            $lines[] = '';
+            $lines[] = '*Catatan Hasil Diskusi:*';
+            $lines[] = trim((string) $req->catatan_diskusi);
+        }
+
+        $petTrim = trim((string) $petunjuk);
+        if ($petTrim !== '') {
+            $snippet = mb_strlen($petTrim) > 450 ? (mb_substr($petTrim, 0, 447) . '...') : $petTrim;
+            $lines[] = '';
+            $lines[] = '*Petunjuk / Pedoman Dokumen (Acuan):*';
+            $lines[] = $snippet;
+        }
+
+        $lines[] = '';
+        $lines[] = 'Silakan input link dokumen dan catatan melalui portal berikut:';
+        $lines[] = $detailUrl;
+
+        return implode("\n", $lines);
+    }
+
+    /**
+     * Susun pesan WA notifikasi balik dari pihak internal ke Regulatory saat link dokumen sudah diinput.
+     */
+    public static function buildResponInternalWaMessage($tracking, $req, $detailUrl)
+    {
+        $targetNama = trim((string) ($req->target_nama ?? 'Pihak Internal'));
+        $lines = [
+            '*DOKUMEN INTERNAL TELAH DISERAHKAN*',
+            '',
+            'Pihak internal (*' . $targetNama . '*) telah menginput link dokumen yang diminta:',
+            '',
+            '• Kode Tracking : ' . ($tracking->kode_tracking ?? '-'),
+            '• Produk / Perizinan : *' . ($tracking->nama_produk ?? '-') . '*',
+            '• Nama Dokumen : *' . ($req->nama_dokumen ?? '-') . '*',
+        ];
+        if (!empty($req->link_dokumen)) {
+            $lines[] = '• Link Dokumen : ' . trim((string) $req->link_dokumen);
+        }
+        if (!empty($req->catatan_internal)) {
+            $lines[] = '';
+            $lines[] = '*Catatan dari Pihak Internal:*';
+            $lines[] = trim((string) $req->catatan_internal);
+        }
+        if (!empty($req->catatan_diskusi)) {
+            $lines[] = '';
+            $lines[] = '*Catatan Hasil Diskusi:*';
+            $lines[] = trim((string) $req->catatan_diskusi);
+        }
+        $lines[] = '';
+        $lines[] = 'Silakan review dan verifikasi di: ' . $detailUrl;
+
+        return implode("\n", $lines);
+    }
+
     // -------------------------------------------------------------------------
     // MASTER DATA (INSTANSI, JENIS PERIZINAN, MASTER DOKUMEN)
     // -------------------------------------------------------------------------
@@ -821,12 +987,13 @@ class Md_tracking_perizinan extends CI_Model
         return self::mergeUniqueDocNames($fromMaster, $fromTracking);
     }
 
-    public function saveMasterDokumen($idJenis, $namaDokumen, $keteranganDefault = '', $wajib = 1, $urutan = 0, $id = 0)
+    public function saveMasterDokumen($idJenis, $namaDokumen, $keteranganDefault = '', $wajib = 1, $urutan = 0, $id = 0, $petunjuk = '')
     {
         $payload = [
             'id_jenis'           => (int) $idJenis,
             'nama_dokumen'       => trim((string) $namaDokumen),
             'keterangan_default' => trim((string) $keteranganDefault) ?: null,
+            'petunjuk'           => trim((string) $petunjuk) ?: null,
             'wajib'              => $wajib ? 1 : 0,
         ];
         if ($id > 0) {
@@ -842,6 +1009,43 @@ class Md_tracking_perizinan extends CI_Model
         $payload['created_at'] = date('Y-m-d H:i:s');
         $this->db->insert('tp_master_dokumen', $payload);
         return (int) $this->db->insert_id();
+    }
+
+    public function updateMasterDokumenPetunjuk($idMaster, $petunjuk)
+    {
+        return $this->db->where('id', (int) $idMaster)->update('tp_master_dokumen', [
+            'petunjuk' => trim((string) $petunjuk) ?: null,
+        ]);
+    }
+
+    public function getMasterDokumenById($id)
+    {
+        return $this->db->get_where('tp_master_dokumen', ['id' => (int) $id])->row();
+    }
+
+    /**
+     * Peta petunjuk berdasarkan nama dokumen (case-insensitive) untuk fallback lookup.
+     */
+    public function getPetunjukMapByNames(array $names = [])
+    {
+        $this->db->select('id, nama_dokumen, petunjuk')
+            ->from('tp_master_dokumen')
+            ->where('is_active', 1)
+            ->where('petunjuk IS NOT NULL', null, false)
+            ->where("TRIM(petunjuk) != ''", null, false);
+        $rows = $this->db->order_by('id', 'DESC')->get()->result();
+
+        $map = [];
+        foreach ($rows as $r) {
+            $key = strtolower(preg_replace('/\s+/', ' ', trim((string) $r->nama_dokumen)));
+            if ($key !== '' && !isset($map[$key])) {
+                $map[$key] = [
+                    'id'       => (int) $r->id,
+                    'petunjuk' => (string) $r->petunjuk,
+                ];
+            }
+        }
+        return $map;
     }
 
     public function deleteMasterDokumen($id)
@@ -879,6 +1083,8 @@ class Md_tracking_perizinan extends CI_Model
             (SELECT COUNT(*) FROM tp_tracking_dokumen d WHERE d.id_tracking = t.id AND d.verifikasi_status = "ok") AS total_verif_ok,
             (SELECT COUNT(*) FROM tp_surat_kontrol s WHERE s.id_tracking = t.id AND s.is_deleted = 0) AS total_surat_kontrol,
             (SELECT COUNT(*) FROM tp_tracking_histori h WHERE h.id_tracking = t.id AND h.is_deleted = 0) AS total_histori,
+            (SELECT COUNT(*) FROM tp_permintaan_internal r WHERE r.id_tracking = t.id AND r.is_deleted = 0) AS total_permintaan_internal,
+            (SELECT COUNT(*) FROM tp_permintaan_internal r WHERE r.id_tracking = t.id AND r.is_deleted = 0 AND r.status_permintaan IN ("diminta","proses","revisi")) AS open_permintaan_internal,
             (SELECT h.tahap FROM tp_tracking_histori h WHERE h.id_tracking = t.id AND h.is_deleted = 0 ORDER BY h.tgl_proses DESC, h.id DESC LIMIT 1) AS last_tahap,
             (SELECT h.tgl_proses FROM tp_tracking_histori h WHERE h.id_tracking = t.id AND h.is_deleted = 0 ORDER BY h.tgl_proses DESC, h.id DESC LIMIT 1) AS last_tgl_proses')
             ->from('tp_tracking t')
@@ -981,13 +1187,37 @@ class Md_tracking_perizinan extends CI_Model
 
     public function getTrackingDokumen($idTracking)
     {
-        return $this->db->from('tp_tracking_dokumen')
-            ->where('id_tracking', (int) $idTracking)
-            ->order_by('is_tambahan', 'ASC')
-            ->order_by('urutan', 'ASC')
-            ->order_by('id', 'ASC')
+        $rows = $this->db->select('d.*, m.petunjuk AS master_petunjuk,
+                (SELECT COUNT(*) FROM tp_permintaan_internal r WHERE r.id_tracking_dokumen = d.id AND r.is_deleted = 0) AS total_req_internal')
+            ->from('tp_tracking_dokumen d')
+            ->join('tp_master_dokumen m', 'm.id = d.id_master_dokumen', 'left')
+            ->where('d.id_tracking', (int) $idTracking)
+            ->order_by('d.is_tambahan', 'ASC')
+            ->order_by('d.urutan', 'ASC')
+            ->order_by('d.id', 'ASC')
             ->get()
             ->result();
+
+        if (!empty($rows)) {
+            $petMap = $this->getPetunjukMapByNames();
+            foreach ($rows as $row) {
+                $pet = trim((string) ($row->master_petunjuk ?? ''));
+                $petMasterId = (int) ($row->id_master_dokumen ?? 0);
+                if ($pet === '') {
+                    $key = strtolower(preg_replace('/\s+/', ' ', trim((string) $row->nama_dokumen)));
+                    if (isset($petMap[$key])) {
+                        $pet = $petMap[$key]['petunjuk'];
+                        if ($petMasterId <= 0) {
+                            $petMasterId = $petMap[$key]['id'];
+                        }
+                    }
+                }
+                $row->petunjuk = $pet !== '' ? $pet : null;
+                $row->petunjuk_master_id = $petMasterId;
+            }
+        }
+
+        return $rows;
     }
 
     public function updateTrackingDokumen($idDok, $idTracking, array $data, $userId)
@@ -1162,6 +1392,277 @@ class Md_tracking_perizinan extends CI_Model
         return $this->db->where('id', (int) $idHistori)
             ->where('id_tracking', (int) $idTracking)
             ->update('tp_tracking_histori', ['is_deleted' => 1, 'updated_at' => date('Y-m-d H:i:s')]);
+    }
+
+    // -------------------------------------------------------------------------
+    // PERMINTAAN DOKUMEN KE PIHAK INTERNAL PERUSAHAAN
+    // -------------------------------------------------------------------------
+
+    public function getActiveInternalUsers()
+    {
+        return $this->db->select('p.pengguna_id, p.nama, p.jabatan, p.no_hp, d.nama AS nama_divisi')
+            ->from('pengguna p')
+            ->join('divisi d', 'd.id_divisi = p.id_divisi', 'left')
+            ->where('p.status', 1)
+            ->order_by('p.nama', 'ASC')
+            ->get()
+            ->result();
+    }
+
+    public function getUserByIdWithDivisi($penggunaId)
+    {
+        if ((int) $penggunaId <= 0) {
+            return null;
+        }
+        return $this->db->select('p.pengguna_id, p.nama, p.jabatan, p.no_hp, d.nama AS nama_divisi')
+            ->from('pengguna p')
+            ->join('divisi d', 'd.id_divisi = p.id_divisi', 'left')
+            ->where('p.pengguna_id', (int) $penggunaId)
+            ->get()
+            ->row();
+    }
+
+    private function _enrichRequestsWithPetunjuk(array $rows)
+    {
+        if (empty($rows)) {
+            return $rows;
+        }
+        $petMap = $this->getPetunjukMapByNames();
+        foreach ($rows as $row) {
+            $pet = trim((string) ($row->master_petunjuk ?? ''));
+            if ($pet === '') {
+                $key = strtolower(preg_replace('/\s+/', ' ', trim((string) ($row->nama_dokumen ?? ''))));
+                if (isset($petMap[$key])) {
+                    $pet = $petMap[$key]['petunjuk'];
+                }
+            }
+            $row->petunjuk = $pet !== '' ? $pet : null;
+        }
+        return $rows;
+    }
+
+    public function getPermintaanInternalByTracking($idTracking)
+    {
+        $rows = $this->db->select('r.*, m.petunjuk AS master_petunjuk')
+            ->from('tp_permintaan_internal r')
+            ->join('tp_master_dokumen m', 'm.id = r.id_master_dokumen', 'left')
+            ->where('r.id_tracking', (int) $idTracking)
+            ->where('r.is_deleted', 0)
+            ->order_by('r.id', 'DESC')
+            ->get()
+            ->result();
+
+        return $this->_enrichRequestsWithPetunjuk($rows);
+    }
+
+    public function getPermintaanInternalList(array $filters = [])
+    {
+        $this->db->select('r.*, t.kode_tracking, t.nama_produk, t.id_instansi, i.nama AS nama_instansi, i.kode AS kode_instansi, j.nama AS nama_jenis, m.petunjuk AS master_petunjuk')
+            ->from('tp_permintaan_internal r')
+            ->join('tp_tracking t', 't.id = r.id_tracking AND t.is_deleted = 0', 'inner')
+            ->join('tp_instansi i', 'i.id = t.id_instansi', 'inner')
+            ->join('tp_jenis_perizinan j', 'j.id = t.id_jenis', 'inner')
+            ->join('tp_master_dokumen m', 'm.id = r.id_master_dokumen', 'left')
+            ->where('r.is_deleted', 0);
+
+        if (!empty($filters['target_pengguna_id'])) {
+            $this->db->where('r.target_pengguna_id', (int) $filters['target_pengguna_id']);
+        }
+        if (!empty($filters['id_tracking'])) {
+            $this->db->where('r.id_tracking', (int) $filters['id_tracking']);
+        }
+        if (!empty($filters['status']) && in_array($filters['status'], ['diminta', 'proses', 'diserahkan', 'revisi', 'diterima'], true)) {
+            $this->db->where('r.status_permintaan', $filters['status']);
+        }
+
+        $rows = $this->db->order_by('r.id', 'DESC')->get()->result();
+        return $this->_enrichRequestsWithPetunjuk($rows);
+    }
+
+    public function getPermintaanInternalById($idReq)
+    {
+        $row = $this->db->select('r.*, t.kode_tracking, t.nama_produk, i.nama AS nama_instansi, i.kode AS kode_instansi, j.nama AS nama_jenis, m.petunjuk AS master_petunjuk')
+            ->from('tp_permintaan_internal r')
+            ->join('tp_tracking t', 't.id = r.id_tracking AND t.is_deleted = 0', 'inner')
+            ->join('tp_instansi i', 'i.id = t.id_instansi', 'inner')
+            ->join('tp_jenis_perizinan j', 'j.id = t.id_jenis', 'inner')
+            ->join('tp_master_dokumen m', 'm.id = r.id_master_dokumen', 'left')
+            ->where('r.id', (int) $idReq)
+            ->where('r.is_deleted', 0)
+            ->get()
+            ->row();
+
+        if ($row) {
+            $arr = $this->_enrichRequestsWithPetunjuk([$row]);
+            return $arr[0];
+        }
+        return null;
+    }
+
+    public function countOpenPermintaanForUser($penggunaId)
+    {
+        if ((int) $penggunaId <= 0) {
+            return 0;
+        }
+        return (int) $this->db->from('tp_permintaan_internal r')
+            ->join('tp_tracking t', 't.id = r.id_tracking AND t.is_deleted = 0', 'inner')
+            ->where('r.target_pengguna_id', (int) $penggunaId)
+            ->where('r.is_deleted', 0)
+            ->where_in('r.status_permintaan', ['diminta', 'proses', 'revisi'])
+            ->count_all_results();
+    }
+
+    public function savePermintaanInternal($idTracking, array $data, $userId, $idReq = 0)
+    {
+        $now = date('Y-m-d H:i:s');
+        $tglTarget = trim((string) ($data['tgl_target'] ?? ''));
+        if ($tglTarget === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $tglTarget)) {
+            $tglTarget = null;
+        }
+
+        $idTrackingDok = !empty($data['id_tracking_dokumen']) ? (int) $data['id_tracking_dokumen'] : null;
+        $idMasterDok   = !empty($data['id_master_dokumen']) ? (int) $data['id_master_dokumen'] : null;
+        $namaDokumen   = trim((string) ($data['nama_dokumen'] ?? ''));
+
+        // Jika terkait dokumen checklist, ambil nama & id_master_dokumen otomatis
+        if ($idTrackingDok > 0) {
+            $td = $this->db->get_where('tp_tracking_dokumen', [
+                'id'          => $idTrackingDok,
+                'id_tracking' => (int) $idTracking,
+            ])->row();
+            if ($td) {
+                if ($namaDokumen === '') {
+                    $namaDokumen = (string) $td->nama_dokumen;
+                }
+                if (!$idMasterDok && !empty($td->id_master_dokumen)) {
+                    $idMasterDok = (int) $td->id_master_dokumen;
+                }
+            }
+        }
+
+        $targetUserId  = (int) ($data['target_pengguna_id'] ?? 0);
+        $targetUser    = $this->getUserByIdWithDivisi($targetUserId);
+        $targetNama    = $targetUser ? trim((string) $targetUser->nama) : trim((string) ($data['target_nama'] ?? ''));
+        $targetJabatan = $targetUser
+            ? trim((string) ($targetUser->jabatan ?: $targetUser->nama_divisi ?: ''))
+            : trim((string) ($data['target_jabatan'] ?? ''));
+
+        $validStatus = ['diminta', 'proses', 'diserahkan', 'revisi', 'diterima'];
+        $statusReq   = in_array($data['status_permintaan'] ?? '', $validStatus, true)
+            ? $data['status_permintaan']
+            : 'diminta';
+
+        $payload = [
+            'id_tracking_dokumen' => $idTrackingDok ?: null,
+            'id_master_dokumen'   => $idMasterDok ?: null,
+            'nama_dokumen'        => $namaDokumen,
+            'target_pengguna_id'  => $targetUserId,
+            'target_nama'         => $targetNama ?: null,
+            'target_jabatan'      => $targetJabatan ?: null,
+            'tgl_target'          => $tglTarget,
+            'catatan_regulatory'  => trim((string) ($data['catatan_regulatory'] ?? '')) ?: null,
+            'catatan_diskusi'     => trim((string) ($data['catatan_diskusi'] ?? '')) ?: null,
+            'updated_at'          => $now,
+        ];
+
+        if ($idReq > 0) {
+            if (!empty($data['status_permintaan']) && in_array($data['status_permintaan'], $validStatus, true)) {
+                $payload['status_permintaan'] = $data['status_permintaan'];
+            }
+            if (array_key_exists('link_dokumen', $data)) {
+                $payload['link_dokumen'] = trim((string) $data['link_dokumen']) ?: null;
+            }
+            if (array_key_exists('catatan_internal', $data)) {
+                $payload['catatan_internal'] = trim((string) $data['catatan_internal']) ?: null;
+            }
+            $this->db->where('id', (int) $idReq)
+                ->where('id_tracking', (int) $idTracking)
+                ->update('tp_permintaan_internal', $payload);
+            return (int) $idReq;
+        }
+
+        $payload['id_tracking']       = (int) $idTracking;
+        $payload['requested_by']      = (int) $userId;
+        $payload['requested_by_nama'] = trim((string) ($data['requested_by_nama'] ?? '')) ?: null;
+        $payload['status_permintaan'] = $statusReq;
+        $payload['created_at']        = $now;
+        $payload['is_deleted']        = 0;
+
+        $this->db->insert('tp_permintaan_internal', $payload);
+        return (int) $this->db->insert_id();
+    }
+
+    public function submitResponInternal($idReq, array $data, $userId)
+    {
+        $now  = date('Y-m-d H:i:s');
+        $link = trim((string) ($data['link_dokumen'] ?? ''));
+
+        $payload = [
+            'link_dokumen'     => $link !== '' ? $link : null,
+            'catatan_internal' => trim((string) ($data['catatan_internal'] ?? '')) ?: null,
+            'catatan_diskusi'  => trim((string) ($data['catatan_diskusi'] ?? '')) ?: null,
+            'responded_by'     => (int) $userId,
+            'responded_at'     => $now,
+            'updated_at'       => $now,
+        ];
+
+        $reqStatus = trim((string) ($data['status_permintaan'] ?? ''));
+        if (in_array($reqStatus, ['proses', 'diserahkan'], true)) {
+            $payload['status_permintaan'] = $reqStatus;
+        } else {
+            $payload['status_permintaan'] = $link !== '' ? 'diserahkan' : 'proses';
+        }
+
+        return $this->db->where('id', (int) $idReq)
+            ->where('is_deleted', 0)
+            ->update('tp_permintaan_internal', $payload);
+    }
+
+    public function reviewPermintaanInternal($idReq, $status, $catatanRegulatory, $catatanDiskusi, $syncToChecklist, $userId)
+    {
+        $valid = ['diminta', 'proses', 'diserahkan', 'revisi', 'diterima'];
+        if (!in_array($status, $valid, true)) {
+            return false;
+        }
+        $req = $this->getPermintaanInternalById($idReq);
+        if (!$req) {
+            return false;
+        }
+        $now = date('Y-m-d H:i:s');
+        $this->db->where('id', (int) $idReq)->update('tp_permintaan_internal', [
+            'status_permintaan'  => $status,
+            'catatan_regulatory' => trim((string) $catatanRegulatory) ?: null,
+            'catatan_diskusi'    => trim((string) $catatanDiskusi) ?: null,
+            'reviewed_by'        => (int) $userId,
+            'reviewed_at'        => $now,
+            'updated_at'         => $now,
+        ]);
+
+        // Jika diterima & opsi sinkronkan ke checklist aktif & punya link_dokumen + id_tracking_dokumen
+        if ($status === 'diterima' && $syncToChecklist && !empty($req->id_tracking_dokumen) && !empty($req->link_dokumen)) {
+            $this->db->where('id', (int) $req->id_tracking_dokumen)
+                ->where('id_tracking', (int) $req->id_tracking)
+                ->update('tp_tracking_dokumen', [
+                    'link_dokumen'   => $req->link_dokumen,
+                    'status_dokumen' => 'lengkap',
+                    'updated_by'     => (int) $userId,
+                    'updated_at'     => $now,
+                ]);
+        }
+
+        return true;
+    }
+
+    public function deletePermintaanInternal($idReq, $idTracking = 0)
+    {
+        $this->db->where('id', (int) $idReq);
+        if ((int) $idTracking > 0) {
+            $this->db->where('id_tracking', (int) $idTracking);
+        }
+        return $this->db->update('tp_permintaan_internal', [
+            'is_deleted' => 1,
+            'updated_at' => date('Y-m-d H:i:s'),
+        ]);
     }
 
     // -------------------------------------------------------------------------
