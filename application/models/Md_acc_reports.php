@@ -221,6 +221,13 @@ class Md_acc_reports extends CI_Model
             'closing_cash'     => $close,
             'computed_closing' => $computed,
             'is_reconciled'    => abs($computed - $close) <= 0.01,
+            // Aliases used by Accurate Online style catalog preview & Excel export
+            'kas_operasi'      => $net['operasi'],
+            'kas_investasi'    => $net['investasi'],
+            'kas_pendanaan'    => $net['pendanaan'],
+            'kenaikan_kas'     => $netChg,
+            'saldo_awal_kas'   => $open,
+            'saldo_akhir_kas'  => $close,
         ];
     }
 

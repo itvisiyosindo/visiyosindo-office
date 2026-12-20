@@ -303,42 +303,141 @@ class Acc_kas_bank extends CI_Controller
             fclose($fh);
         }
 
-        $parsed = [];
-        foreach ($rawRows as $idx => $r) {
-            if ($idx === 0 && !is_numeric(substr(trim((string) ($r[0] ?? '')), 0, 1))) {
-                continue; // header row
-            }
-            $rawDate = trim((string) ($r[0] ?? ''));
-            $uraian  = trim((string) ($r[1] ?? ''));
-            if ($rawDate === '' || $uraian === '') {
-                continue;
-            }
-            $ts = strtotime(str_replace('/', '-', $rawDate));
-            if (!$ts) {
-                continue;
-            }
-            $dr = $this->_parseNominal($r[3] ?? 0);
-            $cr = $this->_parseNominal($r[4] ?? 0);
-            $sb = isset($r[5]) && $r[5] !== '' ? $this->_parseNominal($r[5]) : null;
-            if ($dr <= 0 && $cr <= 0) {
-                continue;
-            }
-            $parsed[] = [
-                'tgl_mutasi'  => date('Y-m-d', $ts),
-                'uraian'      => $uraian,
-                'no_ref'      => trim((string) ($r[2] ?? '')),
-                'debit_bank'  => $dr,
-                'kredit_bank' => $cr,
-                'saldo_bank'  => $sb,
-            ];
-        }
+        $bankFormat = strtoupper(trim((string) $this->input->post('bank_format', true))) ?: 'AUTO';
+        $parsed     = $this->_parseSmartlinkRows($rawRows, $bankFormat, $tahun);
 
         $res = $this->md_acc_cashbank->importBankStatementRows($idRek, $bulan, $tahun, $parsed, $saldoAkhir);
         if (!$res['ok']) {
             ajaxReturnDie('error', $res['error']);
         }
-        addlog('Import Mutasi Bank', 'Import ' . $res['imported'] . ' mutasi rekening #' . $idRek);
-        ajaxReturnDie('success', $res['imported'] . ' baris mutasi rekening koran berhasil diimpor.', $res);
+        addlog('Import Mutasi Bank', 'SmartLink (' . $bankFormat . ') import ' . $res['imported'] . ' mutasi rekening #' . $idRek);
+        ajaxReturnDie('success', $res['imported'] . ' baris mutasi rekening koran (' . $bankFormat . ') berhasil diimpor.', $res);
+    }
+
+    /**
+     * SmartLink e-Banking Parser: supports KlikBCA/MyBCA, Mandiri MCM/Livin, BNI Direct, BRI IBBIZ/Qlola, CIMB & Template VYM.
+     */
+    private function _parseSmartlinkRows(array $rawRows, $bankFormat = 'AUTO', $defaultYear = null)
+    {
+        $yr     = (int) ($defaultYear ?: date('Y'));
+        $parsed = [];
+        $fmt    = $bankFormat;
+
+        // Auto-detect bank statement format from header rows
+        if ($fmt === 'AUTO') {
+            $sampleText = '';
+            foreach (array_slice($rawRows, 0, 10) as $rr) {
+                $sampleText .= ' ' . strtolower(implode(' ', array_map('strval', (array) $rr)));
+            }
+            if (strpos($sampleText, 'cabang') !== false && strpos($sampleText, 'jumlah') !== false && strpos($sampleText, 'saldo') !== false) {
+                $fmt = 'BCA';
+            } elseif (strpos($sampleText, 'account no') !== false || strpos($sampleText, 'posting date') !== false || strpos($sampleText, 'mandiri') !== false) {
+                $fmt = 'MANDIRI';
+            } elseif (strpos($sampleText, 'post date') !== false && strpos($sampleText, 'journal no') !== false) {
+                $fmt = 'BNI';
+            } elseif (strpos($sampleText, 'tgl_tran') !== false || strpos($sampleText, 'debet') !== false && strpos($sampleText, 'teller') !== false) {
+                $fmt = 'BRI';
+            } elseif (strpos($sampleText, 'cimb') !== false || strpos($sampleText, 'value date') !== false) {
+                $fmt = 'CIMB';
+            } else {
+                $fmt = 'TEMPLATE';
+            }
+        }
+
+        $parseDateFlex = function ($raw) use ($yr) {
+            $s = trim(str_replace(["'", '"'], '', (string) $raw));
+            if ($s === '' || strtolower($s) === 'pend') {
+                return null;
+            }
+            // dd/mm format (KlikBCA without year)
+            if (preg_match('/^(\d{1,2})[\/\-](\d{1,2})$/', $s, $m)) {
+                return sprintf('%04d-%02d-%02d', $yr, (int) $m[2], (int) $m[1]);
+            }
+            // dd/mm/yyyy or dd-mm-yyyy
+            if (preg_match('/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{2,4})/', $s, $m)) {
+                $y = (int) $m[3];
+                if ($y < 100) $y += 2000;
+                return sprintf('%04d-%02d-%02d', $y, (int) $m[2], (int) $m[1]);
+            }
+            $ts = strtotime(str_replace('/', '-', $s));
+            return $ts ? date('Y-m-d', $ts) : null;
+        };
+
+        foreach ($rawRows as $idx => $r) {
+            $r = array_values((array) $r);
+            $c0 = trim((string) ($r[0] ?? ''));
+            if ($c0 === '' || stripos($c0, 'tanggal') !== false || stripos($c0, 'date') !== false || stripos($c0, 'no. rekening') !== false || stripos($c0, 'account') !== false) {
+                continue;
+            }
+
+            $tgl = null; $uraian = ''; $noRef = ''; $dr = 0.0; $cr = 0.0; $sb = null;
+
+            if ($fmt === 'BCA') {
+                // BCA CSV: [0]=Tanggal (dd/mm), [1]=Keterangan, [2]=Cabang, [3]=Jumlah ("15,000,000.00 CR" or DB), [4]=Saldo
+                $tgl    = $parseDateFlex($r[0] ?? '');
+                $uraian = trim((string) ($r[1] ?? ''));
+                $noRef  = trim((string) ($r[2] ?? ''));
+                $amtStr = strtoupper(trim((string) ($r[3] ?? '')));
+                $amtVal = $this->_parseNominal(preg_replace('/(DB|CR|DEBIT|CREDIT)/i', '', $amtStr));
+                if (strpos($amtStr, 'CR') !== false) {
+                    $cr = $amtVal;
+                } elseif (strpos($amtStr, 'DB') !== false) {
+                    $dr = $amtVal;
+                } else {
+                    // BCA 6-col variant: [3]=DB, [4]=CR, [5]=Saldo
+                    $dr = $this->_parseNominal($r[3] ?? 0);
+                    $cr = $this->_parseNominal($r[4] ?? 0);
+                }
+                $sb = isset($r[4]) && strpos($amtStr, 'CR') !== false || strpos($amtStr, 'DB') !== false
+                    ? $this->_parseNominal($r[4] ?? 0)
+                    : (isset($r[5]) && $r[5] !== '' ? $this->_parseNominal($r[5]) : null);
+            } elseif ($fmt === 'MANDIRI') {
+                // Mandiri MCM/Livin: [0]=AccountNo or Date, [1]=Date or Remark, ... handle both 6+ cols
+                if ($parseDateFlex($r[0] ?? '')) {
+                    $tgl    = $parseDateFlex($r[0] ?? '');
+                    $uraian = trim((string) ($r[2] ?? ($r[1] ?? '')));
+                    $noRef  = trim((string) ($r[1] ?? ''));
+                    $dr     = $this->_parseNominal($r[3] ?? 0);
+                    $cr     = $this->_parseNominal($r[4] ?? 0);
+                    $sb     = isset($r[5]) && $r[5] !== '' ? $this->_parseNominal($r[5]) : null;
+                } else {
+                    $tgl    = $parseDateFlex($r[1] ?? ($r[2] ?? ''));
+                    $noRef  = trim((string) ($r[3] ?? ''));
+                    $uraian = trim((string) ($r[4] ?? ($r[3] ?? '')));
+                    $dr     = $this->_parseNominal($r[5] ?? 0);
+                    $cr     = $this->_parseNominal($r[6] ?? 0);
+                    $sb     = isset($r[7]) && $r[7] !== '' ? $this->_parseNominal($r[7]) : null;
+                }
+            } elseif (in_array($fmt, ['BNI', 'BRI', 'CIMB'], true)) {
+                $tgl    = $parseDateFlex($r[0] ?? ($r[1] ?? ''));
+                $uraian = trim((string) ($r[2] ?? ($r[1] ?? '')));
+                $noRef  = trim((string) ($r[1] ?? ''));
+                $dr     = $this->_parseNominal($r[3] ?? 0);
+                $cr     = $this->_parseNominal($r[4] ?? 0);
+                $sb     = isset($r[5]) && $r[5] !== '' ? $this->_parseNominal($r[5]) : null;
+            } else {
+                // Standard VYM Template: [0]=Tanggal, [1]=Uraian, [2]=No Ref, [3]=Debit, [4]=Kredit, [5]=Saldo
+                $tgl    = $parseDateFlex($r[0] ?? '');
+                $uraian = trim((string) ($r[1] ?? ''));
+                $noRef  = trim((string) ($r[2] ?? ''));
+                $dr     = $this->_parseNominal($r[3] ?? 0);
+                $cr     = $this->_parseNominal($r[4] ?? 0);
+                $sb     = isset($r[5]) && $r[5] !== '' ? $this->_parseNominal($r[5]) : null;
+            }
+
+            if (!$tgl || $uraian === '' || ($dr <= 0 && $cr <= 0)) {
+                continue;
+            }
+            $parsed[] = [
+                'tgl_mutasi'  => $tgl,
+                'uraian'      => $uraian,
+                'no_ref'      => $noRef,
+                'debit_bank'  => $dr,
+                'kredit_bank' => $cr,
+                'saldo_bank'  => $sb,
+            ];
+        }
+        return $parsed;
     }
 
     public function ajax_auto_match()

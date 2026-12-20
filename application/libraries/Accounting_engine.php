@@ -195,6 +195,8 @@ class Accounting_engine
                 'id_kontak'     => isset($line['id_kontak']) ? (int) $line['id_kontak'] : null,
                 'id_gudang'     => isset($line['id_gudang']) ? (int) $line['id_gudang'] : null,
                 'id_divisi'     => isset($line['id_divisi']) ? (int) $line['id_divisi'] : null,
+                'id_departemen' => isset($line['id_departemen']) && (int) $line['id_departemen'] > 0 ? (int) $line['id_departemen'] : null,
+                'id_proyek'     => isset($line['id_proyek']) && (int) $line['id_proyek'] > 0 ? (int) $line['id_proyek'] : null,
             ];
         }
 
@@ -257,7 +259,9 @@ class Accounting_engine
 
         $curr         = strtoupper(trim((string) ($header['currency_code'] ?? 'IDR'))) ?: 'IDR';
         $kurs         = isset($header['kurs']) ? (float) $header['kurs'] : $this->getKurs($curr, $tgl);
-        $headerDivisi = !empty($header['id_divisi']) ? (int) $header['id_divisi'] : null;
+        $headerDivisi     = !empty($header['id_divisi']) ? (int) $header['id_divisi'] : null;
+        $headerDepartemen = !empty($header['id_departemen']) ? (int) $header['id_departemen'] : null;
+        $headerProyek     = !empty($header['id_proyek']) ? (int) $header['id_proyek'] : null;
 
         $headerInsert = [
             'no_jurnal'        => $noJurnal,
@@ -284,17 +288,39 @@ class Accounting_engine
         if ($headerDivisi !== null && $db->field_exists('id_divisi', 'acc_jurnal_header')) {
             $headerInsert['id_divisi'] = $headerDivisi;
         }
+        if ($headerDepartemen !== null && $db->field_exists('id_departemen', 'acc_jurnal_header')) {
+            $headerInsert['id_departemen'] = $headerDepartemen;
+        }
+        if ($headerProyek !== null && $db->field_exists('id_proyek', 'acc_jurnal_header')) {
+            $headerInsert['id_proyek'] = $headerProyek;
+        }
 
         $db->insert('acc_jurnal_header', $headerInsert);
         $idJurnal = (int) $db->insert_id();
 
+        $hasDetDept = $db->field_exists('id_departemen', 'acc_jurnal_detail');
+        $hasDetProy = $db->field_exists('id_proyek', 'acc_jurnal_detail');
         $detailRows = [];
         foreach ($validation['normalized'] as $nl) {
             $nl['id_jurnal'] = $idJurnal;
             if (empty($nl['id_divisi']) && $headerDivisi !== null) {
                 $nl['id_divisi'] = $headerDivisi;
             }
-            $detailRows[]    = $nl;
+            if ($hasDetDept) {
+                if (empty($nl['id_departemen']) && $headerDepartemen !== null) {
+                    $nl['id_departemen'] = $headerDepartemen;
+                }
+            } else {
+                unset($nl['id_departemen']);
+            }
+            if ($hasDetProy) {
+                if (empty($nl['id_proyek']) && $headerProyek !== null) {
+                    $nl['id_proyek'] = $headerProyek;
+                }
+            } else {
+                unset($nl['id_proyek']);
+            }
+            $detailRows[] = $nl;
         }
         $db->insert_batch('acc_jurnal_detail', $detailRows);
 

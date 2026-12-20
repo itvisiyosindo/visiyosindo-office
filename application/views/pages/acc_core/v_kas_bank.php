@@ -182,10 +182,19 @@
                 <!-- Upload Statement & Finalize -->
                 <div class="row mb-3">
                     <div class="col-md-7">
-                        <form id="formImportMutasi" enctype="multipart/form-data" class="d-flex align-items-center p-2 border rounded bg-white">
-                            <input type="file" name="file_mutasi" class="form-control-file" accept=".csv,.xlsx,.xls" required>
-                            <input type="number" step="0.01" name="saldo_akhir_rekening_koran" id="rek_saldo_akhir" class="form-control form-control-sm mx-2" style="max-width:170px;" placeholder="Saldo Akhir Bank">
-                            <button type="submit" class="btn btn-sm btn-danger text-nowrap"><i class="fas fa-upload"></i> Import Mutasi</button>
+                        <form id="formImportMutasi" enctype="multipart/form-data" class="d-flex align-items-center p-2 border rounded bg-white flex-wrap" style="gap:6px;">
+                            <select name="bank_format" class="form-control form-control-sm" style="max-width:165px;" title="SmartLink e-Banking Parser">
+                                <option value="AUTO">SmartLink: Auto-Detect</option>
+                                <option value="BCA">KlikBCA / MyBCA</option>
+                                <option value="MANDIRI">Mandiri MCM / Livin</option>
+                                <option value="BNI">BNI Direct</option>
+                                <option value="BRI">BRI IBBIZ / Qlola</option>
+                                <option value="CIMB">CIMB BizChannel</option>
+                                <option value="TEMPLATE">Template Standar VYM</option>
+                            </select>
+                            <input type="file" name="file_mutasi" class="form-control-file" style="max-width:210px;" accept=".csv,.xlsx,.xls" required>
+                            <input type="number" step="0.01" name="saldo_akhir_rekening_koran" id="rek_saldo_akhir" class="form-control form-control-sm" style="max-width:155px;" placeholder="Saldo Akhir Bank">
+                            <button type="submit" class="btn btn-sm btn-danger text-nowrap"><i class="fas fa-upload"></i> SmartLink Import</button>
                         </form>
                     </div>
                     <div class="col-md-5 d-flex align-items-center justify-content-end">

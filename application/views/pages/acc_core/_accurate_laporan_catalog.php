@@ -6,6 +6,8 @@ $divisiJson     = json_encode(array_map(function ($dv) {
 $kategoriJson   = json_encode(array_map(function ($kt) {
     return ['id' => (int) $kt->id_kategori, 'nama' => (string) $kt->nama_kategori];
 }, $kategori_list ?? []), JSON_UNESCAPED_UNICODE);
+$catalogDefsJson = json_encode($catalog_defs ?? [], JSON_UNESCAPED_UNICODE);
+$memorizeJson    = json_encode($memorize_list ?? [], JSON_UNESCAPED_UNICODE);
 ?>
 
 <style>
@@ -18,6 +20,15 @@ $kategoriJson   = json_encode(array_map(function ($kt) {
 .aol-cat-item.active { background: #1e3a5f; color: #fff; font-weight: 600; box-shadow: 0 2px 6px rgba(30, 58, 95, .25); }
 .aol-cat-item i { width: 18px; text-align: center; font-size: 13px; opacity: .85; }
 .aol-cat-item.active i { opacity: 1; }
+.aol-cat-count { margin-left: auto; font-size: 10.5px; font-weight: 600; padding: 1px 6px; border-radius: 10px; background: #e2e8f0; color: #475569; }
+.aol-cat-item.active .aol-cat-count { background: rgba(255,255,255,.22); color: #fff; }
+.aol-card { position: relative; }
+.aol-mem-del { position: absolute; top: 6px; right: 6px; border: none; background: transparent; color: #94a3b8; font-size: 14px; line-height: 1; padding: 2px 6px; border-radius: 4px; cursor: pointer; }
+.aol-mem-del:hover { color: #dc2626; background: #fee2e2; }
+.aol-gen-sec td { background: #f8fafc; font-weight: 700; color: #0f172a; text-transform: uppercase; font-size: 11px; }
+.aol-gen-sub td { background: #f1f5f9; font-weight: 700; color: #0f172a; border-top: 1.2px solid #475569; }
+.aol-gen-tot td { background: #e2e8f0; font-weight: 700; color: #0f172a; border-top: 1.5px solid #0f172a; border-bottom: 3px double #0f172a; }
+.aol-badge-pill { display: inline-block; padding: 1px 6px; border-radius: 3px; font-size: 10px; font-weight: 600; background: #eff6ff; color: #1e40af; white-space: nowrap; }
 .aol-content { flex: 1; display: flex; flex-direction: column; background: #fff; min-width: 0; }
 .aol-content-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 20px; border-bottom: 1px solid #e5e7eb; flex-wrap: wrap; }
 .aol-content-title { font-size: 18px; font-weight: 600; color: #1f2937; margin: 0; }
@@ -102,22 +113,22 @@ $kategoriJson   = json_encode(array_map(function ($kt) {
 <div id="viewAccurateCatalog" class="aol-wrap mb-3">
     <div class="aol-layout">
         <div class="aol-sidebar" id="aolSidebar">
-            <button type="button" class="aol-cat-item active" data-cat="memorize"><i class="fas fa-bookmark"></i> Memorize</button>
-            <button type="button" class="aol-cat-item" data-cat="keuangan"><i class="fas fa-balance-scale"></i> Keuangan</button>
-            <button type="button" class="aol-cat-item" data-cat="pusat_laba"><i class="fas fa-sitemap"></i> Pusat Laba &amp; Biaya</button>
-            <button type="button" class="aol-cat-item" data-cat="buku_besar"><i class="fas fa-book"></i> Buku Besar</button>
-            <button type="button" class="aol-cat-item" data-cat="kas_bank"><i class="fas fa-university"></i> Kas &amp; Bank</button>
-            <button type="button" class="aol-cat-item" data-cat="piutang"><i class="fas fa-hand-holding-usd"></i> Piutang</button>
-            <button type="button" class="aol-cat-item" data-cat="penjualan"><i class="fas fa-shopping-cart"></i> Penjualan</button>
-            <button type="button" class="aol-cat-item" data-cat="tenaga_penjual"><i class="fas fa-user-tie"></i> Tenaga Penjual</button>
-            <button type="button" class="aol-cat-item" data-cat="utang"><i class="fas fa-file-invoice-dollar"></i> Utang</button>
-            <button type="button" class="aol-cat-item" data-cat="pembelian"><i class="fas fa-shopping-bag"></i> Pembelian</button>
-            <button type="button" class="aol-cat-item" data-cat="persediaan"><i class="fas fa-boxes"></i> Persediaan</button>
-            <button type="button" class="aol-cat-item" data-cat="gudang"><i class="fas fa-warehouse"></i> Gudang</button>
-            <button type="button" class="aol-cat-item" data-cat="pekerjaan"><i class="fas fa-tools"></i> Pekerjaan Pesanan</button>
-            <button type="button" class="aol-cat-item" data-cat="manufaktur"><i class="fas fa-industry"></i> Manufaktur</button>
-            <button type="button" class="aol-cat-item" data-cat="aset_tetap"><i class="fas fa-building"></i> Aset Tetap</button>
-            <button type="button" class="aol-cat-item" data-cat="pajak"><i class="fas fa-percent"></i> Pajak</button>
+            <button type="button" class="aol-cat-item active" data-cat="memorize"><i class="fas fa-bookmark"></i> <span>Memorize</span><span class="aol-cat-count" data-cnt-cat="memorize">0</span></button>
+            <button type="button" class="aol-cat-item" data-cat="keuangan"><i class="fas fa-balance-scale"></i> <span>Keuangan</span><span class="aol-cat-count" data-cnt-cat="keuangan">0</span></button>
+            <button type="button" class="aol-cat-item" data-cat="pusat_laba"><i class="fas fa-sitemap"></i> <span>Pusat Laba &amp; Biaya</span><span class="aol-cat-count" data-cnt-cat="pusat_laba">0</span></button>
+            <button type="button" class="aol-cat-item" data-cat="buku_besar"><i class="fas fa-book"></i> <span>Buku Besar</span><span class="aol-cat-count" data-cnt-cat="buku_besar">0</span></button>
+            <button type="button" class="aol-cat-item" data-cat="kas_bank"><i class="fas fa-university"></i> <span>Kas &amp; Bank</span><span class="aol-cat-count" data-cnt-cat="kas_bank">0</span></button>
+            <button type="button" class="aol-cat-item" data-cat="piutang"><i class="fas fa-hand-holding-usd"></i> <span>Piutang</span><span class="aol-cat-count" data-cnt-cat="piutang">0</span></button>
+            <button type="button" class="aol-cat-item" data-cat="penjualan"><i class="fas fa-shopping-cart"></i> <span>Penjualan</span><span class="aol-cat-count" data-cnt-cat="penjualan">0</span></button>
+            <button type="button" class="aol-cat-item" data-cat="tenaga_penjual"><i class="fas fa-user-tie"></i> <span>Tenaga Penjual</span><span class="aol-cat-count" data-cnt-cat="tenaga_penjual">0</span></button>
+            <button type="button" class="aol-cat-item" data-cat="utang"><i class="fas fa-file-invoice-dollar"></i> <span>Utang</span><span class="aol-cat-count" data-cnt-cat="utang">0</span></button>
+            <button type="button" class="aol-cat-item" data-cat="pembelian"><i class="fas fa-shopping-bag"></i> <span>Pembelian</span><span class="aol-cat-count" data-cnt-cat="pembelian">0</span></button>
+            <button type="button" class="aol-cat-item" data-cat="persediaan"><i class="fas fa-boxes"></i> <span>Persediaan</span><span class="aol-cat-count" data-cnt-cat="persediaan">0</span></button>
+            <button type="button" class="aol-cat-item" data-cat="gudang"><i class="fas fa-warehouse"></i> <span>Gudang</span><span class="aol-cat-count" data-cnt-cat="gudang">0</span></button>
+            <button type="button" class="aol-cat-item" data-cat="pekerjaan"><i class="fas fa-tools"></i> <span>Pekerjaan Pesanan</span><span class="aol-cat-count" data-cnt-cat="pekerjaan">0</span></button>
+            <button type="button" class="aol-cat-item" data-cat="manufaktur"><i class="fas fa-industry"></i> <span>Manufaktur</span><span class="aol-cat-count" data-cnt-cat="manufaktur">0</span></button>
+            <button type="button" class="aol-cat-item" data-cat="aset_tetap"><i class="fas fa-building"></i> <span>Aset Tetap</span><span class="aol-cat-count" data-cnt-cat="aset_tetap">0</span></button>
+            <button type="button" class="aol-cat-item" data-cat="pajak"><i class="fas fa-percent"></i> <span>Pajak</span><span class="aol-cat-count" data-cnt-cat="pajak">0</span></button>
         </div>
 
         <div class="aol-content">
@@ -146,6 +157,7 @@ $kategoriJson   = json_encode(array_map(function ($kt) {
             <button type="button" class="aol-tb-btn" id="btnAolRefresh" title="Muat Ulang"><i class="fas fa-sync-alt"></i></button>
             <button type="button" class="aol-tb-btn" id="btnAolPrint" title="Cetak A4 / PDF"><i class="fas fa-print"></i> Cetak</button>
             <button type="button" class="aol-tb-btn" id="btnAolExcel" title="Export Excel"><i class="fas fa-file-excel text-success"></i> Excel</button>
+            <button type="button" class="aol-tb-btn" id="btnAolMemorize" title="Simpan ke Daftar Memorize"><i class="fas fa-bookmark text-warning"></i> Simpan Memorize</button>
             <button type="button" class="aol-tb-btn" id="btnAolZoomOut" title="Perkecil"><i class="fas fa-search-minus"></i></button>
             <button type="button" class="aol-tb-btn" id="btnAolZoomIn" title="Perbesar"><i class="fas fa-search-plus"></i></button>
         </div>
@@ -195,7 +207,7 @@ $kategoriJson   = json_encode(array_map(function ($kt) {
                         </div>
                     </div>
 
-                    <!-- Kategori Barang (Khusus Nilai Persediaan) -->
+                    <!-- Kategori Barang (Persediaan) -->
                     <div id="paramKategoriWrap" style="display:none;">
                         <div class="aol-sec-label">Kategori Barang</div>
                         <div class="form-group row align-items-center mb-3">
@@ -205,6 +217,22 @@ $kategoriJson   = json_encode(array_map(function ($kt) {
                                     <option value="0">[Semua Kategori]</option>
                                     <?php foreach (($kategori_list ?? []) as $kt): ?>
                                         <option value="<?= (int) $kt->id_kategori ?>"><?= htmlspecialchars((string) $kt->nama_kategori) ?></option>
+                                    <?php endforeach; ?>
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Gudang (Persediaan & Gudang) -->
+                    <div id="paramGudangWrap" style="display:none;">
+                        <div class="aol-sec-label">Gudang</div>
+                        <div class="form-group row align-items-center mb-3">
+                            <label class="col-sm-3 col-form-label col-form-label-sm">Gudang</label>
+                            <div class="col-sm-9">
+                                <select id="paramGudang" class="form-control form-control-sm">
+                                    <option value="0">[Semua Gudang]</option>
+                                    <?php foreach (($gudang_list ?? []) as $gd): ?>
+                                        <option value="<?= (int) $gd->id_gudang ?>"><?= htmlspecialchars((string) $gd->nama_gudang) ?></option>
                                     <?php endforeach; ?>
                                 </select>
                             </div>
@@ -273,6 +301,8 @@ document.addEventListener('DOMContentLoaded', function() {
     var baseUrl = '<?= base_url() ?>';
     var companyName = <?= json_encode($accCompanyName, JSON_UNESCAPED_UNICODE) ?>;
     var divisiMaster = <?= $divisiJson ?: '[]' ?>;
+    var CATALOG_DEFS = <?= $catalogDefsJson ?: '[]' ?>;
+    var memorizeList = <?= $memorizeJson ?: '[]' ?>;
 
     function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
     function fmtNum(v, dec) {
@@ -300,72 +330,69 @@ document.addEventListener('DOMContentLoaded', function() {
         return d.getDate() + ' ' + bln[d.getMonth()] + ' ' + d.getFullYear() + ' - ' + hh + ':' + mm;
     }
 
-    // Master Katalog Laporan Accurate Style
-    var CATALOG = [
-        // MEMORIZE (persis PDF Hal. 2 + Neraca Skontro)
-        { id: 'laba_rugi_standar', cat: 'memorize', sub: 'Keuangan', title: 'Laba/Rugi (Standar)', desc: 'Menampilkan laporan laba rugi untuk periode yg dipilih', icon: 'fas fa-file-alt', icCls: 'aol-ic-blue', action: 'modal', ready: true },
-        { id: 'neraca_skontro', cat: 'memorize', sub: 'Keuangan', title: 'Neraca (Induk Skontro)', desc: 'Menampilkan laporan neraca secara horizontal (Aset di kiri, Liabilitas & Ekuitas di kanan)', icon: 'fas fa-columns', icCls: 'aol-ic-green', action: 'modal', ready: true },
-        { id: 'grafik_penjualan', cat: 'memorize', sub: 'Penjualan', title: 'Grafik Penjualan Bulanan', desc: 'Menampilkan grafik batang penjualan per bulan pada periode yg dipilih', icon: 'fas fa-chart-bar', icCls: 'aol-ic-orange', action: 'modal', ready: true },
-        { id: 'nilai_persediaan', cat: 'memorize', sub: 'Persediaan', title: 'Nilai Persediaan', desc: 'Laporan yang berisi perubahan nilai stok dan biaya barang dalam kurun periode tertentu', icon: 'fas fa-table', icCls: 'aol-ic-purple', action: 'modal', ready: true },
-
-        // KEUANGAN
-        { id: 'laba_rugi_standar', cat: 'keuangan', sub: 'Laporan Keuangan Utama', title: 'Laba/Rugi (Standar)', desc: 'Laporan laba/rugi standar dengan opsi hierarki akun induk, anak, dan multi-cabang', icon: 'fas fa-file-alt', icCls: 'aol-ic-blue', action: 'modal', ready: true },
-        { id: 'neraca_skontro', cat: 'keuangan', sub: 'Laporan Keuangan Utama', title: 'Neraca (Induk Skontro)', desc: 'Menampilkan laporan neraca secara horizontal (Aset vs Liabilitas & Ekuitas)', icon: 'fas fa-columns', icCls: 'aol-ic-green', action: 'modal', ready: true },
-        { id: 'arus_kas_tak_langsung', cat: 'keuangan', sub: 'Laporan Keuangan Utama', title: 'Arus Kas (Metode Tak Langsung)', desc: 'Ringkasan arus kas dari aktivitas operasi, investasi, dan pendanaan siap cetak A4', icon: 'fas fa-water', icCls: 'aol-ic-teal', action: 'modal', ready: true },
-        { id: 'tab-lr12', cat: 'keuangan', sub: 'Laporan Keuangan Utama', title: 'Laba/Rugi Perbandingan 12 Bulan', desc: 'Komparasi pendapatan, HPP, beban, dan laba bersih Januari s/d Desember', icon: 'fas fa-calendar-alt', icCls: 'aol-ic-blue', action: 'classic_tab' },
-        { id: 'tab-neraca', cat: 'keuangan', sub: 'Laporan Keuangan Utama', title: 'Neraca (Standar & Perbandingan)', desc: 'Laporan posisi keuangan (Aset, Liabilitas, Ekuitas) lengkap dengan Balance Check', icon: 'fas fa-balance-scale', icCls: 'aol-ic-green', action: 'classic_tab' },
-        { id: 'tab-ekuitas', cat: 'keuangan', sub: 'Laporan Keuangan Utama', title: 'Perubahan Ekuitas', desc: 'Mutasi saldo modal awal, setoran/penarikan, dan laba tahun berjalan', icon: 'fas fa-landmark', icCls: 'aol-ic-purple', action: 'classic_tab' },
-        { id: 'tab-rasio', cat: 'keuangan', sub: 'Analisa & Audit', title: 'Rasio & Kesehatan Keuangan', desc: 'Rasio likuiditas, profitabilitas, dan indikator kesehatan keuangan', icon: 'fas fa-heartbeat', icCls: 'aol-ic-red', action: 'classic_tab' },
-        { id: 'tab-audit', cat: 'keuangan', sub: 'Analisa & Audit', title: 'Audit & Pre-Closing Health Check', desc: 'Pemeriksaan otomatis keseimbangan jurnal dan kesiapan tutup buku', icon: 'fas fa-shield-alt', icCls: 'aol-ic-orange', action: 'classic_tab' },
-
-        // PUSAT LABA & BIAYA
-        { id: 'laba_rugi_cabang', cat: 'pusat_laba', sub: 'Per Cabang / Divisi', title: 'Laba/Rugi per Cabang / Divisi (Perbandingan)', desc: 'Matriks perbandingan Laba/Rugi seluruh cabang & divisi PT. VYM berdampingan', icon: 'fas fa-sitemap', icCls: 'aol-ic-blue', action: 'modal', ready: true },
-        { id: 'laba_rugi_standar', cat: 'pusat_laba', sub: 'Per Cabang / Divisi', title: 'Laba/Rugi (Filter Cabang)', desc: 'Filter laporan Laba/Rugi untuk satu atau beberapa cabang/divisi secara bersamaan', icon: 'fas fa-filter', icCls: 'aol-ic-teal', action: 'modal', ready: true },
-
-        // BUKU BESAR
-        { id: 'neraca_percobaan', cat: 'buku_besar', sub: 'Buku Besar & Jurnal', title: 'Neraca Percobaan (Trial Balance)', desc: 'Saldo Awal, Mutasi, dan Saldo Akhir Debit/Kredit seluruh akun COA', icon: 'fas fa-balance-scale-right', icCls: 'aol-ic-blue', action: 'modal', ready: true },
-        { id: 'rincian_buku_besar', cat: 'buku_besar', sub: 'Buku Besar & Jurnal', title: 'Rincian Buku Besar', desc: 'Mutasi lengkap setiap transaksi per akun beserta saldo berjalan (running balance)', icon: 'fas fa-book-open', icCls: 'aol-ic-teal', action: 'modal', ready: true },
-        { id: 'link_jv', cat: 'buku_besar', sub: 'Buku Besar & Jurnal', title: 'Daftar Jurnal Umum', desc: 'Daftar seluruh jurnal umum & jurnal otomatis dari transaksi', icon: 'fas fa-list-alt', icCls: 'aol-ic-green', action: 'url', url: baseUrl + 'acc_jurnal' },
-        { id: 'link_coa', cat: 'buku_besar', sub: 'Master Akun', title: 'Daftar Akun Perkiraan (COA)', desc: 'Struktur seluruh akun perkiraan standar Accurate', icon: 'fas fa-stream', icCls: 'aol-ic-purple', action: 'url', url: baseUrl + 'acc_coa' },
-
-        // KAS & BANK
-        { id: 'rekening_koran', cat: 'kas_bank', sub: 'Kas & Bank', title: 'Rekening Koran / Histori Bank', desc: 'Mutasi saldo awal, masuk, keluar, dan saldo berjalan seluruh akun Kas & Bank', icon: 'fas fa-university', icCls: 'aol-ic-green', action: 'modal', ready: true },
-        { id: 'link_kb', cat: 'kas_bank', sub: 'Kas & Bank', title: 'Transaksi & Rekonsiliasi Kas/Bank', desc: 'Riwayat penerimaan, pengeluaran, transfer, dan rekonsiliasi bank', icon: 'fas fa-exchange-alt', icCls: 'aol-ic-teal', action: 'url', url: baseUrl + 'acc_kas_bank' },
-
-        // PIUTANG
-        { id: 'link_ar', cat: 'piutang', sub: 'Piutang Usaha', title: 'Umur Piutang & Faktur Belum Lunas', desc: 'Monitoring saldo piutang pelanggan, jatuh tempo, dan penerimaan', icon: 'fas fa-hand-holding-usd', icCls: 'aol-ic-orange', action: 'url', url: baseUrl + 'acc_piutang' },
-
-        // PENJUALAN
-        { id: 'grafik_penjualan', cat: 'penjualan', sub: 'Grafik & Analisa Penjualan', title: 'Grafik Penjualan Bulanan', desc: 'Grafik batang total penjualan per bulan pada periode yg dipilih', icon: 'fas fa-chart-bar', icCls: 'aol-ic-orange', action: 'modal', ready: true },
-        { id: 'penjualan_pelanggan', cat: 'penjualan', sub: 'Grafik & Analisa Penjualan', title: 'Penjualan per Pelanggan', desc: 'Rekap jumlah faktur, DPP, PPN, total penjualan, terbayar & piutang per pelanggan', icon: 'fas fa-users', icCls: 'aol-ic-blue', action: 'modal', ready: true },
-        { id: 'penjualan_barang', cat: 'penjualan', sub: 'Grafik & Analisa Penjualan', title: 'Penjualan & Laba Kotor per Barang', desc: 'Analisa qty terjual, omset, HPP, laba kotor, dan persentase margin per produk', icon: 'fas fa-boxes', icCls: 'aol-ic-purple', action: 'modal', ready: true },
-        { id: 'link_inv', cat: 'penjualan', sub: 'Faktur & Retur', title: 'Daftar Faktur Penjualan', desc: 'Daftar seluruh invoice penjualan dan cetak faktur/kwitansi', icon: 'fas fa-file-invoice', icCls: 'aol-ic-green', action: 'url', url: baseUrl + 'acc_penjualan' },
-
-        // TENAGA PENJUAL
-        { id: 'penjualan_sales', cat: 'tenaga_penjual', sub: 'Performa Sales / Marketing', title: 'Penjualan per Tenaga Penjual', desc: 'Rekap jumlah faktur, DPP, PPN, omset, dan piutang per tenaga penjual/sales', icon: 'fas fa-user-tie', icCls: 'aol-ic-blue', action: 'modal', ready: true },
-
-        // UTANG
-        { id: 'link_ap', cat: 'utang', sub: 'Utang Usaha', title: 'Umur Utang & Tagihan Belum Lunas', desc: 'Monitoring saldo utang pemasok, jatuh tempo, dan pembayaran', icon: 'fas fa-file-invoice-dollar', icCls: 'aol-ic-red', action: 'url', url: baseUrl + 'acc_hutang' },
-
-        // PEMBELIAN
-        { id: 'link_pb', cat: 'pembelian', sub: 'Pembelian & Landed Cost', title: 'Daftar Faktur Pembelian', desc: 'Daftar faktur pembelian lokal & impor', icon: 'fas fa-shopping-bag', icCls: 'aol-ic-teal', action: 'url', url: baseUrl + 'acc_pembelian' },
-        { id: 'link_lc', cat: 'pembelian', sub: 'Pembelian & Landed Cost', title: 'Alokasi Landed Cost Impor', desc: 'Rincian biaya freight, bea masuk, dan alokasi ke harga pokok', icon: 'fas fa-ship', icCls: 'aol-ic-purple', action: 'url', url: baseUrl + 'acc_landed_cost' },
-
-        // PERSEDIAAN
-        { id: 'nilai_persediaan', cat: 'persediaan', sub: 'Valuasi & Mutasi Stok', title: 'Nilai Persediaan', desc: 'Laporan perubahan nilai stok & biaya barang (Saldo Awal, Masuk, Keluar, Saldo Akhir)', icon: 'fas fa-table', icCls: 'aol-ic-purple', action: 'modal', ready: true },
-        { id: 'link_stok', cat: 'persediaan', sub: 'Valuasi & Mutasi Stok', title: 'Kartu Stok & Layer HPP', desc: 'Rincian kartu stok per barang, batch, dan layer FIFO/Average', icon: 'fas fa-boxes', icCls: 'aol-ic-blue', action: 'url', url: baseUrl + 'acc_persediaan' },
-
-        // GUDANG
-        { id: 'nilai_persediaan', cat: 'gudang', sub: 'Persediaan Gudang', title: 'Nilai Persediaan per Periode', desc: 'Pergerakan kuantitas dan nilai stok barang', icon: 'fas fa-warehouse', icCls: 'aol-ic-purple', action: 'modal', ready: true },
-
-        // ASET TETAP
-        { id: 'link_aset', cat: 'aset_tetap', sub: 'Aset Tetap & Penyusutan', title: 'Daftar Aset Tetap & Penyusutan', desc: 'Nilai perolehan, akumulasi penyusutan, dan nilai buku aset tetap', icon: 'fas fa-building', icCls: 'aol-ic-teal', action: 'url', url: baseUrl + 'acc_aset_penyusutan' },
-
-        // PAJAK
-        { id: 'tab-realppn', cat: 'pajak', sub: 'PPN & Rekonsiliasi Fiskal', title: 'Real Omset, Real PPN & Cost Fiskal', desc: 'Rekonsiliasi omset PPN/Non-PPN, PPN Net, dan pemisahan biaya fiskal', icon: 'fas fa-receipt', icCls: 'aol-ic-red', action: 'classic_tab' },
-        { id: 'link_spt', cat: 'pajak', sub: 'PPN & Rekonsiliasi Fiskal', title: 'SPT Masa PPN', desc: 'Rekap Pajak Keluaran vs Pajak Masukan per masa pajak', icon: 'fas fa-file-contract', icCls: 'aol-ic-blue', action: 'url', url: baseUrl + 'acc_spt_ppn' },
-        { id: 'link_pph', cat: 'pajak', sub: 'PPh', title: 'Daftar Potong/Pungut PPh', desc: 'Rekap transaksi PPh 21, 22, 23, dan 4(2)', icon: 'fas fa-percent', icCls: 'aol-ic-orange', action: 'url', url: baseUrl + 'acc_pph' }
+    // Master Katalog Laporan Accurate Style (16 Kategori Lengkap + Dynamic Memorize)
+    var DEFAULT_MEMORIZE = [
+        { id: 'laba_rugi_standar', cat: 'memorize', sub: 'Laporan Utama (Default)', title: 'Laba/Rugi (Standar)', desc: 'Menampilkan laporan laba rugi untuk periode yg dipilih', icon: 'fas fa-file-alt', icCls: 'aol-ic-blue', action: 'modal', ready: true },
+        { id: 'neraca_skontro', cat: 'memorize', sub: 'Laporan Utama (Default)', title: 'Neraca (Induk Skontro)', desc: 'Menampilkan laporan neraca secara horizontal (Aset di kiri, Liabilitas & Ekuitas di kanan)', icon: 'fas fa-columns', icCls: 'aol-ic-green', action: 'modal', ready: true },
+        { id: 'grafik_penjualan', cat: 'memorize', sub: 'Laporan Utama (Default)', title: 'Grafik Penjualan Bulanan', desc: 'Menampilkan grafik batang penjualan per bulan pada periode yg dipilih', icon: 'fas fa-chart-bar', icCls: 'aol-ic-orange', action: 'modal', ready: true },
+        { id: 'nilai_persediaan', cat: 'memorize', sub: 'Laporan Utama (Default)', title: 'Nilai Persediaan', desc: 'Laporan yang berisi perubahan nilai stok dan biaya barang dalam kurun periode tertentu', icon: 'fas fa-table', icCls: 'aol-ic-purple', action: 'modal', ready: true }
     ];
+
+    var CATALOG = CATALOG_DEFS.map(function(d) {
+        return {
+            id: d.id,
+            cat: d.cat,
+            sub: d.sub || 'Umum',
+            title: d.title,
+            desc: d.desc || '',
+            icon: d.icon || 'fas fa-file-alt',
+            icCls: 'aol-ic-' + (d.ic || 'blue'),
+            mode: d.mode || 'generic',
+            date_mode: d.date_mode || 'range',
+            action: 'modal',
+            ready: true
+        };
+    });
+
+    function findCatalogDef(repId) {
+        return CATALOG.find(function(x) { return x.id === repId; }) || null;
+    }
+
+    function getMemorizeCards() {
+        var out = DEFAULT_MEMORIZE.slice();
+        (memorizeList || []).forEach(function(m) {
+            var baseDef = findCatalogDef(m.report_id) || {};
+            var parsedParams = null;
+            try { parsedParams = m.params_json ? JSON.parse(m.params_json) : null; } catch (e) { parsedParams = null; }
+            out.push({
+                id: m.report_id,
+                cat: 'memorize',
+                sub: 'Memorize Tersimpan',
+                title: m.judul_custom,
+                desc: m.deskripsi || baseDef.desc || 'Shortcut laporan tersimpan',
+                icon: baseDef.icon || 'fas fa-bookmark',
+                icCls: baseDef.icCls || 'aol-ic-blue',
+                mode: baseDef.mode || 'generic',
+                date_mode: baseDef.date_mode || 'range',
+                action: 'modal',
+                ready: true,
+                mem_id: Number(m.id || 0),
+                saved_params: parsedParams
+            });
+        });
+        return out;
+    }
+
+    function updateCatCounts() {
+        var counts = { memorize: getMemorizeCards().length };
+        CATALOG.forEach(function(c) {
+            counts[c.cat] = (counts[c.cat] || 0) + 1;
+        });
+        $('[data-cnt-cat]').each(function() {
+            var k = $(this).data('cnt-cat');
+            $(this).text(counts[k] || 0);
+        });
+    }
 
     var CAT_TITLES = {
         memorize: 'Memorize', keuangan: 'Keuangan', pusat_laba: 'Pusat Laba & Biaya',
@@ -382,29 +409,30 @@ document.addEventListener('DOMContentLoaded', function() {
     var currentInvPage = 1;
 
     function renderCatalog() {
+        updateCatCounts();
         var kw = ($('#aolSearchInput').val() || '').trim().toLowerCase();
-        var list = CATALOG.filter(function(item) {
-            if (kw !== '') {
-                return item.title.toLowerCase().indexOf(kw) !== -1 || item.desc.toLowerCase().indexOf(kw) !== -1 || item.sub.toLowerCase().indexOf(kw) !== -1;
-            }
-            return item.cat === activeCat;
-        });
-
-        // Deduplicate by title when searching globally
+        var list = [];
         if (kw !== '') {
+            list = CATALOG.filter(function(item) {
+                return item.title.toLowerCase().indexOf(kw) !== -1 || item.desc.toLowerCase().indexOf(kw) !== -1 || item.sub.toLowerCase().indexOf(kw) !== -1 || (CAT_TITLES[item.cat] || '').toLowerCase().indexOf(kw) !== -1;
+            });
             var seen = {};
             list = list.filter(function(it) {
-                if (seen[it.title]) return false;
-                seen[it.title] = true;
+                if (seen[it.id]) return false;
+                seen[it.id] = true;
                 return true;
             });
-            $('#aolCatTitle').text('Hasil Pencarian: "' + $('#aolSearchInput').val().trim() + '"');
+            $('#aolCatTitle').text('Hasil Pencarian (' + list.length + '): "' + $('#aolSearchInput').val().trim() + '"');
+        } else if (activeCat === 'memorize') {
+            list = getMemorizeCards();
+            $('#aolCatTitle').text('Memorize (' + list.length + ')');
         } else {
-            $('#aolCatTitle').text(CAT_TITLES[activeCat] || activeCat);
+            list = CATALOG.filter(function(item) { return item.cat === activeCat; });
+            $('#aolCatTitle').text((CAT_TITLES[activeCat] || activeCat) + ' (' + list.length + ' Laporan)');
         }
 
         if (!list.length) {
-            $('#aolCatalogBody').html('<div class="text-center text-muted py-5"><i class="fas fa-folder-open fa-2x mb-2" style="opacity:.35;"></i><div>Belum ada laporan pada kategori ini. Kirim contoh laporan Accurate untuk kategori ini agar segera ditambahkan.</div></div>');
+            $('#aolCatalogBody').html('<div class="text-center text-muted py-5"><i class="fas fa-folder-open fa-2x mb-2" style="opacity:.35;"></i><div>Tidak ada laporan yang cocok dengan pencarian Anda.</div></div>');
             return;
         }
 
@@ -418,10 +446,13 @@ document.addEventListener('DOMContentLoaded', function() {
         Object.keys(groups).forEach(function(gName) {
             html += '<div class="aol-group-title">' + esc(gName) + '</div><div class="aol-grid">';
             groups[gName].forEach(function(it) {
-                var badge = it.ready ? '<span class="aol-badge-ready">Accurate Style</span>' : '';
-                html += '<div class="aol-card" data-rep-id="' + esc(it.id) + '" data-action="' + esc(it.action) + '" data-url="' + esc(it.url || '') + '">' +
+                var badge = it.mem_id ? '<span class="aol-badge-ready" style="background:#fef3c7;color:#92400e;">Memorize</span>' : (it.ready ? '<span class="aol-badge-ready">Siap Cetak</span>' : '');
+                var delBtn = it.mem_id ? '<button type="button" class="aol-mem-del" data-del-mem="' + it.mem_id + '" title="Hapus dari Memorize">&times;</button>' : '';
+                var paramsAttr = it.saved_params ? ' data-saved-params="' + esc(JSON.stringify(it.saved_params)) + '"' : '';
+                html += '<div class="aol-card" data-rep-id="' + esc(it.id) + '" data-action="' + esc(it.action) + '" data-url="' + esc(it.url || '') + '"' + paramsAttr + '>' +
+                    delBtn +
                     '<div class="aol-card-icon ' + esc(it.icCls) + '"><i class="' + esc(it.icon) + '"></i></div>' +
-                    '<div><div class="aol-card-title">' + esc(it.title) + badge + '</div><div class="aol-card-desc">' + esc(it.desc) + '</div></div>' +
+                    '<div style="padding-right:' + (it.mem_id ? '18px' : '0') + ';"><div class="aol-card-title">' + esc(it.title) + badge + '</div><div class="aol-card-desc">' + esc(it.desc) + '</div></div>' +
                     '</div>';
             });
             html += '</div>';
@@ -469,23 +500,25 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#ptabKolom').toggle(t === 'kolom');
     });
 
-    function openParamModal(repId) {
+    function openParamModal(repId, savedParams) {
         currentReportId = repId;
-        var titles = {
-            laba_rugi_standar: 'Parameter Laporan — Laba/Rugi (Standar)',
-            laba_rugi_cabang: 'Parameter Laporan — Laba/Rugi per Cabang / Divisi',
-            neraca_skontro: 'Parameter Laporan — Neraca (Induk Skontro)',
-            arus_kas_tak_langsung: 'Parameter Laporan — Arus Kas (Tak Langsung)',
-            neraca_percobaan: 'Parameter Laporan — Neraca Percobaan (Trial Balance)',
-            rincian_buku_besar: 'Parameter Laporan — Rincian Buku Besar',
-            rekening_koran: 'Parameter Laporan — Rekening Koran / Histori Bank',
-            grafik_penjualan: 'Parameter Laporan — Grafik Penjualan Bulanan',
-            penjualan_pelanggan: 'Parameter Laporan — Penjualan per Pelanggan',
-            penjualan_barang: 'Parameter Laporan — Penjualan & Laba Kotor per Barang',
-            penjualan_sales: 'Parameter Laporan — Penjualan per Tenaga Penjual',
-            nilai_persediaan: 'Parameter Laporan — Nilai Persediaan'
-        };
-        $('#paramModalTitle').text(titles[repId] || 'Parameter Laporan');
+        var def = findCatalogDef(repId);
+        $('#paramModalTitle').text('Parameter Laporan — ' + (def ? def.title : repId));
+
+        if (savedParams && typeof savedParams === 'object') {
+            if (savedParams.tgl_dari) $('#paramDari').val(savedParams.tgl_dari);
+            if (savedParams.tgl_sampai) $('#paramSampai').val(savedParams.tgl_sampai);
+            if (savedParams.as_of) $('#paramAsOf').val(savedParams.as_of);
+            if (savedParams.id_kategori !== undefined) $('#paramKategori').val(savedParams.id_kategori);
+            if (savedParams.id_gudang !== undefined) $('#paramGudang').val(savedParams.id_gudang);
+            if (typeof savedParams.divisi_ids === 'string') {
+                selectedDivisis = savedParams.divisi_ids ? savedParams.divisi_ids.split(',').map(function(v){ return parseInt(v, 10); }).filter(function(v){ return v > 0; }) : [];
+            }
+            if (savedParams.include_zero !== undefined) {
+                $('#chkIncludeZero').prop('checked', savedParams.include_zero === '1' || savedParams.include_zero === true);
+                $('#chkInvIncludeZero').prop('checked', savedParams.include_zero === '1' || savedParams.include_zero === true);
+            }
+        }
 
         // Reset modal tabs to Umum
         $('.aol-param-tab').removeClass('active').first().addClass('active');
@@ -493,19 +526,24 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#ptabKolom').hide();
 
         // Contextual fields per report
-        var isLr  = (repId === 'laba_rugi_standar');
-        var isNs  = (repId === 'neraca_skontro');
-        var isInv = (repId === 'nilai_persediaan');
-        var isGr  = (repId === 'grafik_penjualan');
+        var isLr   = (repId === 'laba_rugi_standar');
+        var isNs   = (repId === 'neraca_skontro');
+        var isInv  = (repId === 'nilai_persediaan');
+        var isGr   = (repId === 'grafik_penjualan');
+        var isAsOf = isNs || (def && def.date_mode === 'as_of');
+        var showKat = isInv || (def && def.cat === 'persediaan');
+        var showGdg = !!(def && (def.cat === 'persediaan' || def.cat === 'gudang'));
+        var showCab = isLr || isGr || !!(def && (def.cat === 'keuangan' || def.cat === 'pusat_laba' || def.cat === 'pajak'));
 
-        if (isGr && $('#paramDari').val() === '<?= htmlspecialchars($default_dari) ?>') {
+        if (isGr && !savedParams && $('#paramDari').val() === '<?= htmlspecialchars($default_dari) ?>') {
             $('#paramDari').val('<?= date('Y-01-01') ?>');
         }
-        $('#paramRangeDateWrap').toggle(!isNs);
-        $('#paramSingleDateWrap').toggle(isNs);
-        $('#paramKategoriWrap').toggle(isInv);
-        $('#paramCabangWrap').toggle(isLr || isGr);
-        $('#paramLrChecks').toggle(isLr || isNs || repId === 'neraca_percobaan');
+        $('#paramRangeDateWrap').toggle(!isAsOf);
+        $('#paramSingleDateWrap').toggle(isAsOf);
+        $('#paramKategoriWrap').toggle(showKat);
+        $('#paramGudangWrap').toggle(showGdg);
+        $('#paramCabangWrap').toggle(showCab);
+        $('#paramLrChecks').toggle(isLr || isNs || repId === 'neraca_percobaan' || repId === 'ringkasan_buku_besar');
         $('#paramInvChecks').toggle(isInv);
         $('#kolomLrWrap').toggle(isLr || isNs || isGr);
         $('#kolomInvWrap').toggle(isInv);
@@ -535,20 +573,24 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#aolPaper').css({ transform: 'scale(1)', 'max-width': '960px' });
     }
 
-    function buildQueryString() {
-        var q = {
+    function getCurrentParamsObj() {
+        return {
             tgl_dari: $('#paramDari').val(),
             tgl_sampai: $('#paramSampai').val(),
             as_of: $('#paramAsOf').val(),
             divisi_ids: selectedDivisis.join(','),
             id_kategori: $('#paramKategori').val() || 0,
+            id_gudang: $('#paramGudang').val() || 0,
             only_total: $('#chkOnlyTotal').is(':checked') ? '1' : '0',
             show_parent: $('#chkShowParent').is(':checked') ? '1' : '0',
             show_child: $('#chkShowChild').is(':checked') ? '1' : '0',
             include_zero: (currentReportId === 'nilai_persediaan' ? $('#chkInvIncludeZero').is(':checked') : $('#chkIncludeZero').is(':checked')) ? '1' : '0',
             show_parent_balance: $('#chkShowParentBal').is(':checked') ? '1' : '0'
         };
-        return $.param(q);
+    }
+
+    function buildQueryString() {
+        return $.param(getCurrentParamsObj());
     }
 
     function runAccurateReport(pageOverride) {
@@ -619,7 +661,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
                 renderPaperNilaiPersediaan(res.data);
             });
-        } else {
+        } else if (['laba_rugi_cabang', 'neraca_percobaan', 'rincian_buku_besar', 'rekening_koran', 'penjualan_pelanggan', 'penjualan_barang', 'penjualan_sales'].indexOf(currentReportId) !== -1) {
             $.getJSON(baseUrl + 'acc_laporan/ajax_accurate_extra', {
                 report: currentReportId,
                 tgl_dari: dari,
@@ -632,7 +674,92 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
                 renderPaperExtra(currentReportId, res.data);
             });
+        } else {
+            var pObj = getCurrentParamsObj();
+            pObj.report = currentReportId;
+            $.getJSON(baseUrl + 'acc_laporan/ajax_catalog_report', pObj, function(res) {
+                if (!res || res.status !== 'success') {
+                    $('#aolPaper').html('<div class="alert alert-danger">' + esc((res && res.msg) || 'Gagal memuat laporan.') + '</div>');
+                    return;
+                }
+                renderPaperGeneric(res.data);
+            }).fail(function() {
+                $('#aolPaper').html('<div class="alert alert-danger">Terjadi kesalahan saat menghubungi server laporan.</div>');
+            });
         }
+    }
+
+    function renderPaperGeneric(d) {
+        var cols = d.columns || [];
+        var rows = d.rows || [];
+        var totals = d.totals || {};
+        var isPortrait = (d.orientation === 'portrait');
+        $('#aolPaper').css('max-width', isPortrait ? '960px' : '1160px');
+
+        function fmtCell(val, type) {
+            if (val === null || val === undefined || val === '') return '';
+            if (type === 'num') return fmtNum(val);
+            if (type === 'qty') return fmtQty(val);
+            if (type === 'pct') return fmtNum(val) + '%';
+            if (type === 'date') return esc(fmtDateIndo(val));
+            if (type === 'badge') return '<span class="aol-badge-pill">' + esc(val) + '</span>';
+            return esc(val);
+        }
+
+        var th = '';
+        cols.forEach(function(c) {
+            var isNum = (c.type === 'num' || c.type === 'qty' || c.type === 'pct');
+            th += '<th' + (isNum ? ' class="num" style="text-align:right;"' : ' style="text-align:left;"') + '>' + esc(c.label || c.key) + '</th>';
+        });
+
+        var tb = '';
+        if (!rows.length) {
+            tb = '<tr><td colspan="' + Math.max(cols.length, 1) + '" class="text-center text-muted py-4">Tidak ada data transaksi untuk periode &amp; filter yang dipilih.</td></tr>';
+        } else {
+            rows.forEach(function(r) {
+                var rt = r._row_type || 'data';
+                if (rt === 'section') {
+                    var secLbl = '';
+                    for (var i = 0; i < cols.length; i++) {
+                        if (r[cols[i].key]) { secLbl = r[cols[i].key]; break; }
+                    }
+                    tb += '<tr class="aol-gen-sec"><td colspan="' + Math.max(cols.length, 1) + '">' + esc(secLbl) + '</td></tr>';
+                    return;
+                }
+                var cls = rt === 'subtotal' ? 'aol-gen-sub' : (rt === 'total' ? 'aol-gen-tot' : '');
+                var drillAttr = '';
+                if (Number(r._id_coa || 0) > 0) {
+                    cls += ' acc-drill-row';
+                    drillAttr = ' data-id-coa="' + Number(r._id_coa) + '" data-kode="' + esc(r.kode || r.kode_akun || '') + '" data-nama="' + esc(r.nama || r.nama_akun || '') + '" title="Klik untuk Drill-Down ke Buku Besar"';
+                }
+                tb += '<tr' + (cls ? ' class="' + cls.trim() + '"' : '') + drillAttr + '>';
+                cols.forEach(function(c) {
+                    var isNum = (c.type === 'num' || c.type === 'qty' || c.type === 'pct');
+                    tb += '<td' + (isNum ? ' class="num"' : '') + '>' + fmtCell(r[c.key], c.type || 'text') + '</td>';
+                });
+                tb += '</tr>';
+            });
+        }
+
+        if (totals && typeof totals === 'object' && Object.keys(totals).length > 0) {
+            tb += '<tr class="aol-gen-tot">';
+            cols.forEach(function(c) {
+                var isNum = (c.type === 'num' || c.type === 'qty' || c.type === 'pct');
+                var hasV = (totals[c.key] !== undefined && totals[c.key] !== null && totals[c.key] !== '');
+                tb += '<td' + (isNum ? ' class="num"' : '') + '>' + (hasV ? fmtCell(totals[c.key], c.type || 'text') : '') + '</td>';
+            });
+            tb += '</tr>';
+        }
+
+        var html = '<div class="aol-paper-head">' +
+            '<div class="aol-paper-company">' + esc(companyName) + '</div>' +
+            '<div class="aol-paper-title">' + esc(d.title || 'Laporan') + '</div>' +
+            '<div class="aol-paper-period">' + esc(d.period_label || '') + '</div>' +
+            '</div>' +
+            '<div class="aol-paper-meta">' + esc(d.meta || 'Mata Uang : Indonesian Rupiah') + ' &nbsp;|&nbsp; Total Baris : ' + rows.length + '</div>' +
+            '<div style="overflow-x:auto;"><table class="aol-inv-table"><thead><tr>' + th + '</tr></thead><tbody>' + tb + '</tbody></table></div>' +
+            '<div class="aol-paper-footer"><span>Tercetak pada ' + esc(nowStampIndo()) + '</span><span>Visi Accounting System Report</span><span>Halaman 1 dari 1</span></div>';
+        $('#aolPaper').html(html);
     }
 
     function renderPaperExtra(repId, d) {
@@ -991,17 +1118,59 @@ document.addEventListener('DOMContentLoaded', function() {
 
     $('#aolSearchInput').on('input', renderCatalog);
 
+    $('#aolCatalogBody').on('click', '.aol-mem-del', function(e) {
+        e.stopPropagation();
+        var memId = parseInt($(this).data('del-mem'), 10);
+        if (!memId || !confirm('Hapus shortcut laporan ini dari Memorize?')) return;
+        $.post(baseUrl + 'acc_laporan/ajax_memorize_delete/' + memId, function(res) {
+            if (res && res.status === 'success') {
+                memorizeList = res.data || [];
+                renderCatalog();
+            } else {
+                alert((res && res.msg) || 'Gagal menghapus Memorize.');
+            }
+        }, 'json');
+    });
+
     $('#aolCatalogBody').on('click', '.aol-card', function() {
         var action = $(this).data('action');
         var repId  = $(this).data('rep-id');
         var url    = $(this).data('url');
+        var rawParams = $(this).attr('data-saved-params');
+        var savedParams = null;
+        if (rawParams) {
+            try { savedParams = JSON.parse(rawParams); } catch (e) { savedParams = null; }
+        }
         if (action === 'modal') {
-            openParamModal(repId);
+            openParamModal(repId, savedParams);
         } else if (action === 'classic_tab') {
             showClassicMode(repId);
         } else if (action === 'url' && url) {
             window.location.href = url;
         }
+    });
+
+    $('#btnAolMemorize').on('click', function() {
+        if (!currentReportId) return;
+        var def = findCatalogDef(currentReportId);
+        var defaultTitle = def ? def.title : currentReportId;
+        var judul = prompt('Simpan laporan ini ke Memorize dengan nama:', defaultTitle);
+        if (!judul || !judul.trim()) return;
+        $.post(baseUrl + 'acc_laporan/ajax_memorize_save', {
+            report_id: currentReportId,
+            judul_custom: judul.trim(),
+            kategori: def ? def.cat : 'keuangan',
+            deskripsi: def ? def.desc : 'Laporan tersimpan',
+            params_json: JSON.stringify(getCurrentParamsObj())
+        }, function(res) {
+            if (res && res.status === 'success') {
+                memorizeList = (res.data && res.data.list) ? res.data.list : memorizeList;
+                updateCatCounts();
+                alert('Berhasil disimpan ke tab Memorize!');
+            } else {
+                alert((res && res.msg) || 'Gagal menyimpan Memorize.');
+            }
+        }, 'json');
     });
 
     $('#btnParamTampilkan').on('click', function() {
@@ -1020,7 +1189,6 @@ document.addEventListener('DOMContentLoaded', function() {
         laba_rugi_standar: 'laba_rugi',
         laba_rugi_cabang: 'laba_rugi_cabang',
         neraca_skontro: 'neraca_skontro',
-        arus_kas_tak_langsung: 'arus_kas',
         neraca_percobaan: 'neraca_percobaan',
         rincian_buku_besar: 'rincian_buku_besar',
         rekening_koran: 'rekening_koran',
@@ -1032,13 +1200,13 @@ document.addEventListener('DOMContentLoaded', function() {
     };
 
     $('#btnAolPrint').on('click', function() {
-        var tp = reportTypeMap[currentReportId] || 'laba_rugi';
-        window.open(baseUrl + 'acc_laporan/print_report?type=' + tp + '&' + buildQueryString(), '_blank');
+        var tp = reportTypeMap[currentReportId] || currentReportId || 'laba_rugi';
+        window.open(baseUrl + 'acc_laporan/print_report?type=' + encodeURIComponent(tp) + '&' + buildQueryString(), '_blank');
     });
 
     $('#btnAolExcel').on('click', function() {
-        var tp = reportTypeMap[currentReportId] || 'laba_rugi';
-        window.location.href = baseUrl + 'acc_laporan/export_excel?type=' + tp + '&' + buildQueryString();
+        var tp = reportTypeMap[currentReportId] || currentReportId || 'laba_rugi';
+        window.location.href = baseUrl + 'acc_laporan/export_excel?type=' + encodeURIComponent(tp) + '&' + buildQueryString();
     });
 
     $('#btnSwitchClassic').on('click', function() { showClassicMode('tab-lr'); });

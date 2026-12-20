@@ -1,7 +1,8 @@
 <?php
 $companyName = !empty($pengaturan->nama_perusahaan) ? (string) $pengaturan->nama_perusahaan : 'PT. Visi Yosindo Medika';
 $typeKey     = strtolower((string) ($type ?? 'laba_rugi'));
-$isLandscape = in_array($typeKey, ['neraca_skontro', 'nilai_persediaan', 'laba_rugi_cabang', 'neraca_percobaan', 'rincian_buku_besar', 'rekening_koran'], true);
+$isLandscape = in_array($typeKey, ['neraca_skontro', 'nilai_persediaan', 'laba_rugi_cabang', 'neraca_percobaan', 'rincian_buku_besar', 'rekening_koran'], true)
+    || ($typeKey === 'generic_catalog' && (($report['orientation'] ?? 'landscape') === 'landscape'));
 
 $fmtDateIndo = function ($ymd) {
     if (!$ymd) return '-';
@@ -29,7 +30,9 @@ $titleMap = [
     'penjualan_barang'    => 'Penjualan & Laba Kotor per Barang',
     'penjualan_sales'     => 'Penjualan per Tenaga Penjual',
 ];
-$reportTitle = $titleMap[$typeKey] ?? ('Laporan ' . ucwords(str_replace('_', ' ', $typeKey)));
+$reportTitle = ($typeKey === 'generic_catalog' && !empty($report['title']))
+    ? (string) $report['title']
+    : ($titleMap[$typeKey] ?? ('Laporan ' . ucwords(str_replace('_', ' ', $typeKey))));
 ?>
 <!DOCTYPE html>
 <html lang="id">
@@ -151,7 +154,9 @@ $reportTitle = $titleMap[$typeKey] ?? ('Laporan ' . ucwords(str_replace('_', ' '
         <div class="aol-company"><?= htmlspecialchars($companyName) ?></div>
         <div class="aol-title"><?= htmlspecialchars($reportTitle) ?></div>
         <div class="aol-period">
-            <?php if (in_array($typeKey, ['neraca', 'neraca_skontro'], true)): ?>
+            <?php if ($typeKey === 'generic_catalog' && !empty($report['period_label'])): ?>
+                <?= htmlspecialchars((string) $report['period_label']) ?>
+            <?php elseif (in_array($typeKey, ['neraca', 'neraca_skontro'], true)): ?>
                 Per Tgl. <?= htmlspecialchars($fmtDateIndo($report['as_of'] ?? $tgl_sampai)) ?>
             <?php elseif ($typeKey === 'ekuitas'): ?>
                 Tahun <?= (int) ($report['tahun'] ?? $tahun) ?>
@@ -473,6 +478,81 @@ $reportTitle = $titleMap[$typeKey] ?? ('Laporan ' . ucwords(str_replace('_', ' '
                 </tbody>
             </table>
         <?php endif; ?>
+
+    <?php elseif ($typeKey === 'generic_catalog'): ?>
+        <?php
+            $cols   = $report['columns'] ?? [];
+            $rows   = $report['rows'] ?? [];
+            $totals = $report['totals'] ?? [];
+            $colCnt = max(count($cols), 1);
+            $fmtCell = function ($val, $ctype) use ($fmtDateIndo) {
+                if ($val === null || $val === '') return '';
+                if ($ctype === 'num') return number_format((float) $val, 2, ',', '.');
+                if ($ctype === 'qty') {
+                    $f = (float) $val;
+                    return abs($f - round($f)) < 0.0001 ? number_format(round($f), 0, ',', '.') : number_format($f, 2, ',', '.');
+                }
+                if ($ctype === 'pct') return number_format((float) $val, 2, ',', '.') . '%';
+                if ($ctype === 'date') return htmlspecialchars($fmtDateIndo((string) $val));
+                return htmlspecialchars((string) $val);
+            };
+        ?>
+        <div class="aol-meta"><?= htmlspecialchars((string) ($report['meta'] ?? 'Mata Uang : Indonesian Rupiah')) ?></div>
+        <table class="grid-table">
+            <thead>
+                <tr>
+                    <?php foreach ($cols as $c):
+                        $isNum = in_array($c['type'] ?? 'text', ['num', 'qty', 'pct'], true);
+                    ?>
+                        <th class="<?= $isNum ? 'num' : '' ?>" style="<?= $isNum ? '' : 'text-align:left;' ?>"><?= htmlspecialchars((string) ($c['label'] ?? $c['key'] ?? '')) ?></th>
+                    <?php endforeach; ?>
+                </tr>
+            </thead>
+            <tbody>
+                <?php if (empty($rows)): ?>
+                    <tr><td colspan="<?= $colCnt ?>" style="text-align:center;color:#64748b;padding:16px;">Tidak ada data pada periode &amp; filter yang dipilih.</td></tr>
+                <?php else: ?>
+                    <?php foreach ($rows as $r):
+                        $rt = $r['_row_type'] ?? 'data';
+                        $trCls = $rt === 'section' ? 'sec' : (($rt === 'subtotal' || $rt === 'total') ? 'tot' : '');
+                    ?>
+                        <tr class="<?= $trCls ?>">
+                            <?php if ($rt === 'section'): ?>
+                                <?php
+                                    $secLabel = '';
+                                    foreach ($cols as $c) {
+                                        $k = $c['key'] ?? '';
+                                        if (!empty($r[$k])) { $secLabel = (string) $r[$k]; break; }
+                                    }
+                                ?>
+                                <td colspan="<?= $colCnt ?>"><?= htmlspecialchars($secLabel) ?></td>
+                            <?php else: ?>
+                                <?php foreach ($cols as $c):
+                                    $k = $c['key'] ?? '';
+                                    $ct = $c['type'] ?? 'text';
+                                    $isNum = in_array($ct, ['num', 'qty', 'pct'], true);
+                                    $val = $r[$k] ?? '';
+                                ?>
+                                    <td class="<?= $isNum ? 'num' : '' ?>"><?= $fmtCell($val, $ct) ?></td>
+                                <?php endforeach; ?>
+                            <?php endif; ?>
+                        </tr>
+                    <?php endforeach; ?>
+                <?php endif; ?>
+                <?php if (!empty($totals) && is_array($totals)): ?>
+                    <tr class="tot">
+                        <?php foreach ($cols as $c):
+                            $k = $c['key'] ?? '';
+                            $ct = $c['type'] ?? 'text';
+                            $isNum = in_array($ct, ['num', 'qty', 'pct'], true);
+                            $val = $totals[$k] ?? '';
+                        ?>
+                            <td class="<?= $isNum ? 'num' : '' ?>"><?= $val !== '' ? $fmtCell($val, $ct) : '' ?></td>
+                        <?php endforeach; ?>
+                    </tr>
+                <?php endif; ?>
+            </tbody>
+        </table>
 
     <?php else: ?>
         <?php

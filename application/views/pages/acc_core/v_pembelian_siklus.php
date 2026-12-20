@@ -1,0 +1,175 @@
+<?php include __DIR__ . '/_acc_header_assets.php'; ?>
+<header class="page-header"><h2><i class="fas fa-shopping-bag"></i>&nbsp;&nbsp;<?= $page_title ?></h2></header>
+<div class="acc-page-wrap">
+    <div class="acc-topbar">
+        <div class="acc-topbar-title-group">
+            <div class="acc-topbar-icon"><i class="fas fa-shopping-bag"></i></div>
+            <div>
+                <h3 class="acc-topbar-title">Siklus Pembelian Lengkap (Accurate Online)</h3>
+                <div class="acc-topbar-sub">Pembelian &raquo; Permintaan (PR), Pesanan (PO + Sync Office), Penerimaan Barang (GRN + Jurnal), Harga &amp; Klaim Pemasok</div>
+            </div>
+        </div>
+        <div class="acc-topbar-actions">
+            <a href="<?= base_url('acc_pembelian') ?>" class="btn-acc-outline"><i class="fas fa-file-invoice"></i> Faktur Pembelian</a>
+            <button type="button" class="btn-acc-primary" id="btnAddPurchCycle"><i class="fas fa-plus"></i> Data Baru</button>
+        </div>
+    </div>
+
+    <div class="acc-card">
+        <div class="acc-tabs" id="pcTabs">
+            <button type="button" class="acc-tab-btn <?= $active_tab==='permintaan'?'active':'' ?>" data-tab="permintaan"><i class="fas fa-clipboard-check"></i> Permintaan Beli (PR)</button>
+            <button type="button" class="acc-tab-btn <?= $active_tab==='pesanan'?'active':'' ?>" data-tab="pesanan"><i class="fas fa-file-contract"></i> Pesanan Pembelian (PO)</button>
+            <button type="button" class="acc-tab-btn <?= $active_tab==='penerimaan'?'active':'' ?>" data-tab="penerimaan"><i class="fas fa-dolly"></i> Penerimaan Barang (GRN)</button>
+            <button type="button" class="acc-tab-btn <?= $active_tab==='harga_pemasok'?'active':'' ?>" data-tab="harga_pemasok"><i class="fas fa-tag"></i> Harga Pemasok</button>
+            <button type="button" class="acc-tab-btn <?= $active_tab==='klaim'?'active':'' ?>" data-tab="klaim"><i class="fas fa-exclamation-triangle"></i> Klaim Pemasok</button>
+        </div>
+        <div class="acc-filter-bar">
+            <input type="date" id="pcDari" class="form-control" style="width:140px;" value="<?= htmlspecialchars($default_dari) ?>">
+            <input type="date" id="pcSampai" class="form-control" style="width:140px;" value="<?= htmlspecialchars($default_sampai) ?>">
+            <button type="button" class="btn-acc-navy" id="btnPcFilter"><i class="fas fa-search"></i> Tampilkan</button>
+        </div>
+        <div class="acc-card-body">
+            <div class="acc-table-wrap"><table class="acc-table"><thead id="theadPc"></thead><tbody id="tbodyPc"></tbody></table></div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal PR / PO -->
+<div class="modal fade" id="modalPrPo" tabindex="-1"><div class="modal-dialog modal-xl"><div class="modal-content">
+    <div class="modal-header acc-modal-header"><h5 class="modal-title" id="mdlPrPoTitle">Dokumen Pembelian</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>
+    <form id="formPrPo"><div class="modal-body">
+        <div class="form-row" id="prPoHeadFields"></div>
+        <div class="d-flex justify-content-between mb-2"><strong class="small">Daftar Item</strong><button type="button" class="btn btn-xs btn-outline-primary" id="btnAddPrPoLine"><i class="fas fa-plus"></i> Tambah Baris</button></div>
+        <table class="acc-table border rounded"><thead><tr><th>Barang / Uraian</th><th style="width:90px;">Qty</th><th style="width:90px;">Satuan</th><th class="text-right" style="width:160px;">Harga</th><th></th></tr></thead><tbody id="tbodyPrPoLines"></tbody></table>
+    </div><div class="modal-footer bg-light"><button type="submit" class="btn-acc-primary btn-sm"><i class="fas fa-save"></i> Simpan</button></div></form>
+</div></div></div>
+
+<!-- Modal Harga Pemasok -->
+<div class="modal fade" id="modalHpSup" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+    <div class="modal-header acc-modal-header"><h5 class="modal-title">Harga Pemasok (Vendor Price List)</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>
+    <form id="formHpSup"><div class="modal-body">
+        <div class="form-group"><label class="acc-form-label">Nama Pemasok *</label><input class="form-control" name="nama_pemasok" list="dlSuppliers" required></div>
+        <div class="form-group"><label class="acc-form-label">Barang *</label><select class="form-control" name="id_barang" required><option value="">-- Pilih --</option><?php foreach ($barang_list as $b): ?><option value="<?= (int) $b->id_barang ?>"><?= htmlspecialchars($b->kode_barang . ' - ' . $b->nama_barang) ?></option><?php endforeach; ?></select></div>
+        <div class="form-row"><div class="form-group col-4"><label class="acc-form-label">Mata Uang</label><select class="form-control" name="currency_code"><?php foreach ($currencies as $cu): ?><option value="<?= htmlspecialchars($cu->kode) ?>"><?= htmlspecialchars($cu->kode) ?></option><?php endforeach; ?></select></div>
+        <div class="form-group col-5"><label class="acc-form-label">Harga Beli *</label><input type="number" step="0.01" class="form-control" name="harga_beli" required></div>
+        <div class="form-group col-3"><label class="acc-form-label">Lead Time (hr)</label><input type="number" class="form-control" name="lead_time_hari" value="7"></div></div>
+        <div class="form-group mb-0"><label class="acc-form-label">Catatan</label><input class="form-control" name="catatan"></div>
+    </div><div class="modal-footer bg-light"><button type="submit" class="btn-acc-primary btn-sm">Simpan Harga</button></div></form>
+</div></div></div>
+
+<!-- Modal Klaim Pemasok -->
+<div class="modal fade" id="modalKlV" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+    <div class="modal-header acc-modal-header"><h5 class="modal-title">Klaim Pemasok (Vendor Claim)</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>
+    <form id="formKlV"><div class="modal-body">
+        <div class="form-group"><label class="acc-form-label">Nama Pemasok / Principal *</label><input class="form-control" name="nama_pemasok" list="dlSuppliers" required></div>
+        <div class="form-row"><div class="form-group col-6"><label class="acc-form-label">Tgl Klaim</label><input type="date" class="form-control" name="tgl_klaim" value="<?= date('Y-m-d') ?>"></div>
+        <div class="form-group col-6"><label class="acc-form-label">Status</label><select class="form-control" name="status"><option value="DIKIRIM">DIKIRIM</option><option value="DIPROSES">DIPROSES</option><option value="DIGANTI">DIGANTI</option><option value="SELESAI">SELESAI</option></select></div></div>
+        <div class="form-group"><label class="acc-form-label">Nama Barang *</label><input class="form-control" name="nama_barang" required></div>
+        <div class="form-row"><div class="form-group col-4"><label class="acc-form-label">Qty</label><input type="number" class="form-control" name="qty" value="1"></div>
+        <div class="form-group col-8"><label class="acc-form-label">No. Seri / Ref Faktur</label><input class="form-control" name="no_seri"></div></div>
+        <div class="form-group mb-0"><label class="acc-form-label">Alasan Klaim</label><input class="form-control" name="alasan" placeholder="Unit rusak / cacat pabrik"></div>
+    </div><div class="modal-footer bg-light"><button type="submit" class="btn-acc-primary btn-sm">Simpan Klaim</button></div></form>
+</div></div></div>
+
+<datalist id="dlSuppliers"><?php foreach ($suppliers as $sp): ?><option value="<?= htmlspecialchars((string) ($sp->nama ?? '')) ?>"><?php endforeach; ?></datalist>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    var baseUrl = '<?= base_url() ?>', activeTab = '<?= htmlspecialchars($active_tab) ?>', prPoMode = 'PR';
+    var barangs = <?= json_encode(array_map(function($b){ return ['id'=>(int)$b->id_barang,'nama'=>$b->nama_barang,'kode'=>$b->kode_barang,'sat'=>$b->nama_satuan?:'Unit','cost'=>(float)($b->harga_beli_terakhir?:$b->avg_cost_idr?:0)]; }, $barang_list)) ?>;
+    var gudangs = <?= json_encode(array_map(function($g){ return ['id'=>(int)$g->id_gudang,'nama'=>$g->nama_gudang]; }, $gudang_list)) ?>;
+    function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+    function fmtNum(v) { return Number(v || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+
+    function addLine() {
+        var bOpt = '<option value="">-- Pilih Barang --</option>';
+        barangs.forEach(function(b){ bOpt += '<option value="'+b.id+'" data-nama="'+esc(b.nama)+'" data-sat="'+esc(b.sat)+'" data-cost="'+b.cost+'">'+esc(b.kode+' - '+b.nama)+'</option>'; });
+        $('#tbodyPrPoLines').append('<tr><td><select class="form-control form-control-sm pp-brg mb-1" name="line_id_barang[]">'+bOpt+'</select><input class="form-control form-control-sm pp-nm" name="line_nama_item[]" placeholder="Uraian barang" required></td><td><input type="number" step="0.01" class="form-control form-control-sm text-right" name="line_qty[]" value="1"></td><td><input class="form-control form-control-sm pp-sat" name="line_satuan[]" value="Unit"></td><td><input type="number" step="0.01" class="form-control form-control-sm text-right pp-hrg" name="line_harga[]" value="0"></td><td><button type="button" class="btn btn-sm btn-outline-danger btn-rm-pp">&times;</button></td></tr>');
+    }
+    $(document).on('change', '.pp-brg', function(){
+        var op = $(this).find(':selected'), $tr = $(this).closest('tr');
+        if (op.data('nama')) $tr.find('.pp-nm').val(op.data('nama'));
+        if (op.data('sat')) $tr.find('.pp-sat').val(op.data('sat'));
+        if (op.data('cost')) $tr.find('.pp-hrg').val(op.data('cost'));
+    });
+
+    function loadTab(tab) {
+        activeTab = tab;
+        $('#pcTabs .acc-tab-btn').removeClass('active').filter('[data-tab="'+tab+'"]').addClass('active');
+        $('#btnAddPurchCycle').toggle(tab !== 'penerimaan');
+        $.getJSON(baseUrl + 'acc_pembelian_siklus/ajax_data', { tab: tab, tgl_dari: $('#pcDari').val(), tgl_sampai: $('#pcSampai').val() }, function(res) {
+            var d = (res && res.data) ? res.data : [], th = '', tb = '';
+            if (tab === 'permintaan') {
+                th = '<tr><th>No. PR</th><th>Tanggal</th><th>Dibutuhkan</th><th>Pemohon</th><th>Gudang</th><th class="text-center">Item</th><th class="text-right">Estimasi</th><th>Status</th></tr>';
+                d.forEach(function(r){ tb += '<tr><td class="acc-code font-weight-bold">'+esc(r.no_pr)+'</td><td>'+esc(r.tgl_pr)+'</td><td>'+esc(r.tgl_dibutuhkan||'-')+'</td><td>'+esc(r.pemohon||'-')+'</td><td>'+esc(r.nama_gudang||'-')+'</td><td class="text-center">'+r.jml_item+'</td><td class="acc-num">Rp '+fmtNum(r.est_total)+'</td><td><span class="acc-badge acc-badge-open">'+esc(r.status)+'</span></td></tr>'; });
+            } else if (tab === 'pesanan') {
+                th = '<tr><th>Sumber</th><th>No. PO</th><th>Tanggal</th><th>Pemasok</th><th>Valuta</th><th class="text-right">Total (IDR)</th><th>Status</th><th class="text-center">Proses</th></tr>';
+                d.forEach(function(r){ tb += '<tr><td><span class="badge '+(r.sumber==='ACC'?'badge-primary':'badge-secondary')+'">'+esc(r.sumber)+'</span></td><td class="acc-code font-weight-bold">'+esc(r.no_po)+'</td><td>'+esc(r.tgl_po||'-')+'</td><td>'+esc(r.nama_pemasok||'-')+'</td><td>'+esc(r.currency_code||'IDR')+'</td><td class="acc-num font-weight-bold">Rp '+fmtNum(r.grand_total_idr)+'</td><td><span class="acc-badge acc-badge-open">'+esc(r.status)+'</span></td><td class="text-center"><a href="'+baseUrl+'acc_pembelian" class="btn btn-xs btn-success">Buat Faktur</a></td></tr>'; });
+            } else if (tab === 'penerimaan') {
+                th = '<tr><th>No. Terima (GRN)</th><th>Tgl Masuk</th><th>No. PO</th><th>Pemasok</th><th>Gudang</th><th>Jurnal Hutang Belum Ditagih</th><th>Status Faktur</th></tr>';
+                d.forEach(function(r){
+                    var jrn = r.no_jurnal ? '<span class="acc-badge acc-badge-open">'+esc(r.no_jurnal)+' (Rp '+fmtNum(r.total_nilai_idr)+')</span>' : '<button class="btn btn-xs btn-primary btn-post-grn" data-id="'+r.id_penerimaan_barang+'"><i class="fas fa-book mr-1"></i>Posting Jurnal GRN</button>';
+                    var bill = r.no_bill ? '<span class="badge badge-success">'+esc(r.no_bill)+'</span>' : '<a href="'+baseUrl+'acc_pembelian" class="btn btn-xs btn-outline-success">Buat Faktur Beli</a>';
+                    tb += '<tr><td class="acc-code font-weight-bold">'+esc(r.no_terima)+'</td><td>'+esc(r.tgl_masuk||'-')+'</td><td>'+esc(r.no_po||'-')+'</td><td>'+esc(r.nama_pemasok||'-')+'</td><td>'+esc(r.nama_gudang||'-')+'</td><td>'+jrn+'</td><td>'+bill+'</td></tr>';
+                });
+            } else if (tab === 'harga_pemasok') {
+                th = '<tr><th>Pemasok</th><th>Barang</th><th>Valuta</th><th class="text-right">Harga Beli</th><th class="text-center">Lead Time</th><th>Tgl Berlaku</th><th>Catatan</th></tr>';
+                d.forEach(function(r){ tb += '<tr><td class="font-weight-semibold">'+esc(r.nama_pemasok)+'</td><td>'+esc((r.kode_barang||'')+' - '+(r.nama_barang||''))+'</td><td>'+esc(r.currency_code)+'</td><td class="acc-num font-weight-bold">'+fmtNum(r.harga_beli)+'</td><td class="text-center">'+r.lead_time_hari+' hr</td><td>'+esc(r.tgl_berlaku)+'</td><td>'+esc(r.catatan||'-')+'</td></tr>'; });
+            } else if (tab === 'klaim') {
+                th = '<tr><th>No. Klaim</th><th>Tanggal</th><th>Pemasok</th><th>Barang / SN</th><th class="text-center">Qty</th><th>Alasan</th><th>Status</th></tr>';
+                d.forEach(function(r){ tb += '<tr><td class="acc-code font-weight-bold">'+esc(r.no_klaim)+'</td><td>'+esc(r.tgl_klaim)+'</td><td>'+esc(r.nama_pemasok)+'</td><td>'+esc(r.nama_barang)+(r.no_seri?' <small class="text-muted">'+esc(r.no_seri)+'</small>':'')+'</td><td class="text-center">'+r.qty+'</td><td>'+esc(r.alasan||'-')+'</td><td><span class="acc-badge acc-badge-open">'+esc(r.status)+'</span></td></tr>'; });
+            }
+            $('#theadPc').html(th);
+            $('#tbodyPc').html(tb || '<tr><td colspan="8" class="text-center py-4 text-muted">Belum ada data pada tab ini.</td></tr>');
+        });
+    }
+
+    $('#pcTabs').on('click', '.acc-tab-btn', function(){ loadTab($(this).data('tab')); });
+    $('#btnPcFilter').on('click', function(){ loadTab(activeTab); });
+    $('#btnAddPurchCycle').on('click', function(){
+        if (activeTab === 'permintaan' || activeTab === 'pesanan') {
+            prPoMode = activeTab === 'permintaan' ? 'PR' : 'PO';
+            $('#mdlPrPoTitle').text(prPoMode === 'PR' ? 'Permintaan Pembelian Baru (PR)' : 'Pesanan Pembelian Baru (PO)');
+            if (prPoMode === 'PR') {
+                var gOpt = '<option value="">-- Pilih Gudang --</option>'; gudangs.forEach(function(g){ gOpt += '<option value="'+g.id+'">'+esc(g.nama)+'</option>'; });
+                $('#prPoHeadFields').html('<div class="form-group col-md-3"><label class="acc-form-label">Tgl PR</label><input type="date" class="form-control" name="tgl_pr" value="<?= date('Y-m-d') ?>"></div><div class="form-group col-md-3"><label class="acc-form-label">Tgl Dibutuhkan</label><input type="date" class="form-control" name="tgl_dibutuhkan" value="<?= date('Y-m-d', strtotime('+7 days')) ?>"></div><div class="form-group col-md-3"><label class="acc-form-label">Pemohon</label><input class="form-control" name="pemohon" value="<?= htmlspecialchars((string) ($this->session->userdata('nama') ?: 'Gudang')) ?>"></div><div class="form-group col-md-3"><label class="acc-form-label">Gudang</label><select class="form-control" name="id_gudang">'+gOpt+'</select></div>');
+            } else {
+                $('#prPoHeadFields').html('<div class="form-group col-md-4"><label class="acc-form-label">Pemasok *</label><input class="form-control" name="nama_pemasok" list="dlSuppliers" required></div><div class="form-group col-md-2"><label class="acc-form-label">Tgl PO</label><input type="date" class="form-control" name="tgl_po" value="<?= date('Y-m-d') ?>"></div><div class="form-group col-md-2"><label class="acc-form-label">Valuta</label><select class="form-control" name="currency_code"><option value="IDR">IDR</option><option value="USD">USD</option><option value="EUR">EUR</option><option value="SGD">SGD</option></select></div><div class="form-group col-md-2"><label class="acc-form-label">Kurs</label><input type="number" step="0.01" class="form-control" name="kurs" value="1"></div><div class="form-group col-md-2 d-flex align-items-end"><label class="mb-2"><input type="checkbox" name="kena_ppn" value="1" checked> PPN 11%</label></div>');
+            }
+            $('#tbodyPrPoLines').empty(); addLine(); $('#modalPrPo').modal('show');
+        } else if (activeTab === 'harga_pemasok') { $('#formHpSup')[0].reset(); $('#modalHpSup').modal('show'); }
+        else if (activeTab === 'klaim') { $('#formKlV')[0].reset(); $('#modalKlV').modal('show'); }
+    });
+    $('#btnAddPrPoLine').on('click', addLine);
+    $(document).on('click', '.btn-rm-pp', function(){ if ($('#tbodyPrPoLines tr').length > 1) $(this).closest('tr').remove(); });
+    $('#formPrPo').on('submit', function(e){
+        e.preventDefault();
+        var ep = prPoMode === 'PR' ? 'acc_pembelian_siklus/ajax_save_pr' : 'acc_pembelian_siklus/ajax_save_po';
+        $.post(baseUrl + ep, $(this).serialize(), function(res){
+            if (res.status === 'success') { $('#modalPrPo').modal('hide'); Swal.fire('Tersimpan', res.msg, 'success'); loadTab(activeTab); }
+            else Swal.fire('Gagal', res.msg, 'error');
+        }, 'json');
+    });
+    $(document).on('click', '.btn-post-grn', function(){
+        $.post(baseUrl + 'acc_pembelian_siklus/ajax_post_grn/' + $(this).data('id'), {}, function(res){
+            if (res.status === 'success') { Swal.fire('Diposting', res.msg, 'success'); loadTab('penerimaan'); }
+            else Swal.fire('Gagal', res.msg, 'error');
+        }, 'json');
+    });
+    $('#formHpSup').on('submit', function(e){
+        e.preventDefault();
+        $.post(baseUrl + 'acc_pembelian_siklus/ajax_save_harga_pemasok', $(this).serialize(), function(res){
+            if (res.status === 'success') { $('#modalHpSup').modal('hide'); Swal.fire('Tersimpan', res.msg, 'success'); loadTab('harga_pemasok'); }
+            else Swal.fire('Gagal', res.msg, 'error');
+        }, 'json');
+    });
+    $('#formKlV').on('submit', function(e){
+        e.preventDefault();
+        $.post(baseUrl + 'acc_pembelian_siklus/ajax_save_klaim', $(this).serialize(), function(res){
+            if (res.status === 'success') { $('#modalKlV').modal('hide'); Swal.fire('Tersimpan', res.msg, 'success'); loadTab('klaim'); }
+            else Swal.fire('Gagal', res.msg, 'error');
+        }, 'json');
+    });
+    loadTab(activeTab);
+});
+</script>

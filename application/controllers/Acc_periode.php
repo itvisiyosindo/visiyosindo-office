@@ -93,13 +93,15 @@ class Acc_periode extends CI_Controller
     /**
      * Proses Akhir Bulan (Accurate Online Style):
      * 1) Jalankan Penyusutan Aset Tetap Bulanan otomatis (jika ada aset yang belum disusutkan)
-     * 2) Opsional: tutup status periode menjadi CLOSED
+     * 2) Jalankan Revaluasi Kurs Valas Akhir Bulan otomatis (jika ada saldo valas & belum direvaluasi)
+     * 3) Opsional: tutup status periode menjadi CLOSED
      */
     public function ajax_proses_akhir_bulan()
     {
         $this->_requireAjaxAccess();
         $id          = (int) $this->input->post('id', true);
         $closePeriod = $this->input->post('close_period', true) === '1';
+        $runReval    = $this->input->post('run_reval', true) !== '0';
         $catatan     = trim((string) $this->input->post('catatan', true));
 
         $periode = $this->md_acc_core->getPeriodeById($id);
@@ -127,14 +129,40 @@ class Acc_periode extends CI_Controller
             }
         }
 
+        // Step 2: Optional FX Revaluation (Accurate Online Period End)
+        $fxRes = null;
+        $fxMsg = '';
+        if ($runReval) {
+            $alreadyFx = $this->db->where('tahun', (int) $periode->tahun)
+                ->where('bulan', (int) $periode->bulan)
+                ->where('status', 'POSTED')
+                ->count_all_results('acc_revaluasi_kurs');
+            if ($alreadyFx > 0) {
+                $fxMsg = ' Revaluasi kurs: sudah diposting sebelumnya.';
+            } else {
+                $fxRes = $this->md_acc_closing->postFxRevaluation((int) $periode->tahun, (int) $periode->bulan, [], true, (int) sessPenggunaId(), $this->acc_engine);
+                if (!empty($fxRes['ok'])) {
+                    $fxMsg = ' Revaluasi kurs diposting (Net Selisih: Rp ' . number_format((float) ($fxRes['net_selisih'] ?? 0), 2, ',', '.') . ', Jurnal: ' . ($fxRes['no_jurnal'] ?? '-') . ').';
+                } else {
+                    $fxErr = (string) ($fxRes['error'] ?? '');
+                    if (stripos($fxErr, 'tidak ada') !== false) {
+                        $fxMsg = ' Revaluasi kurs: tidak ada selisih kurs valas.';
+                    } else {
+                        $fxMsg = ' Revaluasi kurs dilewati (' . $fxErr . ').';
+                    }
+                }
+            }
+        }
+
         if ($closePeriod) {
-            $note = $catatan !== '' ? $catatan : ('Proses Akhir Bulan: ' . $depMsg);
+            $note = $catatan !== '' ? $catatan : ('Proses Akhir Bulan: ' . $depMsg . $fxMsg);
             $this->md_acc_core->updatePeriodeStatus($id, 'CLOSED', (int) sessPenggunaId(), $note);
         }
 
-        addlog('Proses Akhir Bulan', $periode->nama_periode . ' — ' . $depMsg . ($closePeriod ? ' [CLOSED]' : ' [OPEN]'));
-        ajaxReturnDie('success', 'Proses Akhir Bulan ' . $periode->nama_periode . ' selesai. ' . $depMsg . ($closePeriod ? ' Periode kini berstatus CLOSED.' : ''), [
+        addlog('Proses Akhir Bulan', $periode->nama_periode . ' — ' . $depMsg . $fxMsg . ($closePeriod ? ' [CLOSED]' : ' [OPEN]'));
+        ajaxReturnDie('success', 'Proses Akhir Bulan ' . $periode->nama_periode . ' selesai. ' . $depMsg . $fxMsg . ($closePeriod ? ' Periode kini berstatus CLOSED.' : ''), [
             'depreciation' => $depRes,
+            'revaluation'  => $fxRes,
             'closed'       => $closePeriod,
         ]);
     }
