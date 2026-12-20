@@ -13,8 +13,8 @@
   }
   .ai-avatar-launcher.dragging { cursor: grabbing; }
   .ai-chat-panel {
-    position: fixed; bottom: 90px; right: 92px; width: 300px; max-width: calc(100vw - 24px);
-    height: 370px; max-height: calc(100vh - 100px); background: #ffffff; border-radius: 16px;
+    position: fixed; bottom: 90px; right: 92px; width: 340px; max-width: calc(100vw - 24px);
+    height: 430px; max-height: calc(100vh - 100px); background: #ffffff; border-radius: 16px;
     box-shadow: 0 18px 45px rgba(15, 23, 42, 0.22); border: 1px solid #e2e8f0;
     display: none; flex-direction: column; overflow: hidden; z-index: 9991;
   }
@@ -202,7 +202,7 @@ function toggleVymAiChat() {
   var isOpen = panel.classList.toggle('open');
   if (isOpen) {
     var rect = document.getElementById('visionLauncher').getBoundingClientRect();
-    var pw = 300, ph = 370;
+    var pw = 340, ph = 430;
     var left = rect.left - pw - 12;
     if (left < 12) left = rect.right + 12;
     if (left + pw > window.innerWidth - 12) left = window.innerWidth - pw - 12;
