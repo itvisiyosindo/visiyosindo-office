@@ -130,6 +130,37 @@ class Ai_assistant extends CI_Controller
             return;
         }
 
+        // 9.5. Obrolan Santai & Pertanyaan Umum di Luar Pekerjaan (0 Token)
+        if (preg_match('/\b(jam berapa|tanggal berapa|hari apa|sekarang)\b/i', $ql)) {
+            $this->_json('local', "Sekarang hari <strong>" . date('l, d-m-Y') . "</strong> pukul <strong>" . date('H:i') . " WIB</strong> ya, {$nama}! ⏰");
+            return;
+        }
+        if (preg_match('/\b(lapar|laper|makan|kopi|ngopi|teh|haus|minum)\b/i', $ql)) {
+            $this->_json('local', "Wah, jangan sampai telat makan atau minum ya {$nama}! 🍱☕ Biar fokus dan energi tetap full sampai sore!");
+            return;
+        }
+        if (preg_match('/\b(capek|lelah|ngantuk|jenuh|bosan|burnout|pusing|stres)\b/i', $ql)) {
+            $this->_json('local', "Istirahat sebentar yuk {$nama}, tarik napas dalam, minum air putih, atau stretching 2 menit dulu. Semangat, kamu hebat! 💪😊");
+            return;
+        }
+        if (preg_match('/\b(joke|lucu|ngakak|hibur|bercanda|pantun)\b/i', $ql)) {
+            $jokes = [
+                "Kenapa komputer nggak pernah masuk angin? Karena dia punya Windows tapi selalu ditutup! 😄",
+                "Ikan apa yang paling sabar? Ikan yang nungguin jam pulang kerja! 🐟⏰",
+                "Kerjaan boleh numpuk, tapi senyum jangan sampai luntur ya {$nama}! ✨"
+            ];
+            $this->_json('local', $jokes[array_rand($jokes)]);
+            return;
+        }
+        if (preg_match('/\b(libur|weekend|sabtu|minggu|pulang|gajian)\b/i', $ql)) {
+            $this->_json('local', "Haha, sabar ya {$nama}! Fokus selesaikan target hari ini dulu, nanti waktu libur/pulangnya pasti terasa lebih lega! 🎉");
+            return;
+        }
+        if (preg_match('/\b(cuaca|hujan|panas|mendung)\b/i', $ql)) {
+            $this->_json('local', "Apapun cuacanya di luar sana, pastikan tetap jaga kesehatan ya {$nama}! Kalau hujan, hati-hati di jalan nanti. ☔");
+            return;
+        }
+
         // 10. Mode AI (Gemini 2.5 Flash) dengan Rate Limit Harian per User
         $apiKey = getenv('GEMINI_API_KEY') ?: ($_ENV['GEMINI_API_KEY'] ?? '');
         if ($apiKey === '') {
@@ -162,7 +193,7 @@ class Ai_assistant extends CI_Controller
         $payload = [
             'contents' => [[
                 'parts' => [[
-                    'text' => "Kamu adalah VISION, asisten kerja AI internal PT Visi Yosindo Medikal. Jawablah dengan gaya bahasa yang santai, ramah, asik, dan bersahabat (seperti rekan kerja yang suportif, tidak kaku) dalam Bahasa Indonesia untuk karyawan bernama {$nama}. Pertanyaan: {$question}"
+                    'text' => "Kamu adalah VISION, asisten virtual yang cerdas, santai, ramah, dan asik di PT Visi Yosindo Medikal. Kamu bisa menjawab pertanyaan pekerjaan maupun pertanyaan umum/santai di luar pekerjaan (pengetahuan umum, tips, motivasi, teknologi, obrolan ringan) dengan Bahasa Indonesia yang hangat dan ringkas untuk karyawan bernama {$nama}. Pertanyaan: {$question}"
                 ]]
             ]],
             'generationConfig' => [
