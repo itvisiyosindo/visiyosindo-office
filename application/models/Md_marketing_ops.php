@@ -187,6 +187,8 @@ class Md_marketing_ops extends CI_Model
             if ($submitNow) {
                 $payload['status'] = 'Submitted';
                 $payload['submitted_at'] = date('Y-m-d H:i:s');
+            } else {
+                $payload['status'] = $existing->status;
             }
             $this->db->where('id', $id)->update('mkt_weekly_plans', $payload);
             $planId = $id;
@@ -713,6 +715,12 @@ class Md_marketing_ops extends CI_Model
         if (!empty($filters['prospect_id'])) {
             $this->db->where('o.prospect_id', (int)$filters['prospect_id']);
         }
+        if (!empty($filters['opportunity_id'])) {
+            $this->db->where('o.id', (int)$filters['opportunity_id']);
+        }
+        if (!empty($filters['provinsi'])) {
+            $this->db->where('c.provinsi', (string)$filters['provinsi']);
+        }
         if (!empty($filters['funnel_status'])) {
             if ($filters['funnel_status'] === 'ACTIVE') {
                 $this->db->where_in('o.funnel_status', Marketing_kpi_engine::ACTIVE_FUNNEL_STATUSES);
@@ -728,6 +736,20 @@ class Md_marketing_ops extends CI_Model
         }
         if (!empty($filters['closing_validation_status'])) {
             $this->db->where('o.closing_validation_status', $filters['closing_validation_status']);
+        }
+        // Filter level produk/kategori/brand pada Opportunity Product Lines (Spec D4, F, H12)
+        if (!empty($filters['kategori']) || !empty($filters['brand']) || !empty($filters['id_barang'])) {
+            $subConds = ['lf.opportunity_id = o.id', 'lf.deleted = 0'];
+            if (!empty($filters['kategori'])) {
+                $subConds[] = 'lf.kategori = ' . $this->db->escape((string)$filters['kategori']);
+            }
+            if (!empty($filters['brand'])) {
+                $subConds[] = 'lf.brand = ' . $this->db->escape((string)$filters['brand']);
+            }
+            if (!empty($filters['id_barang'])) {
+                $subConds[] = 'lf.id_barang = ' . (int)$filters['id_barang'];
+            }
+            $this->db->where('EXISTS (SELECT 1 FROM mkt_opportunity_lines lf WHERE ' . implode(' AND ', $subConds) . ')', null, false);
         }
 
         $rows = $this->db->order_by('o.id', 'DESC')->get()->result_array();
@@ -1113,8 +1135,12 @@ class Md_marketing_ops extends CI_Model
             'lead_time_days'          => (isset($data['lead_time_days']) && $data['lead_time_days'] !== '') ? max(0, (int)$data['lead_time_days']) : null,
             'catatan_kesiapan'        => trim((string)($data['catatan_kesiapan'] ?? '')),
             'last_confirmation_date'  => !empty($data['last_confirmation_date']) ? $data['last_confirmation_date'] : date('Y-m-d'),
+            'last_activity_id'        => !empty($data['last_activity_id']) ? (int)$data['last_activity_id'] : null,
             'updated_by'              => $userId,
         ];
+        if (!empty($data['evidence_path'])) {
+            $payload['evidence_path'] = (string)$data['evidence_path'];
+        }
 
         if ($lineId > 0) {
             $old = $this->db->get_where('mkt_opportunity_lines', ['id' => $lineId, 'opportunity_id' => $oppId, 'deleted' => 0])->row();
@@ -1563,7 +1589,11 @@ class Md_marketing_ops extends CI_Model
         $tableFields = $this->db->list_fields('pelangganan');
         $insertData  = !empty($tableFields) ? array_intersect_key($candidate, array_flip($tableFields)) : $candidate;
         $this->db->insert('pelangganan', $insertData);
-        return (int)$this->db->insert_id();
+        $newCustId = (int)$this->db->insert_id();
+        if ($this->db->field_exists('lifecycle_status', 'calonpelanggan')) {
+            $this->db->where('id', $prospectId)->update('calonpelanggan', ['lifecycle_status' => 'Customer']);
+        }
+        return $newCustId;
     }
 
     /**

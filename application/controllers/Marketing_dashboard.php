@@ -31,8 +31,14 @@ class Marketing_dashboard extends CI_Controller
             'tahun'                   => (int)($this->input->get('tahun') ?: date('Y')),
             'bulan'                   => (int)($this->input->get('bulan') ?: date('n')),
             'marketing_id'            => $isManager ? ($mktInput > 0 ? $mktInput : null) : $uid,
+            'prospect_id'             => (int)$this->input->get('prospect_id') ?: null,
+            'opportunity_id'          => (int)$this->input->get('opportunity_id') ?: null,
+            'provinsi'                => trim((string)$this->input->get('provinsi', true)),
             'funnel_status'           => trim((string)$this->input->get('funnel_status', true)),
             'kategori'                => trim((string)$this->input->get('kategori', true)),
+            'brand'                   => trim((string)$this->input->get('brand', true)),
+            'id_barang'               => (int)$this->input->get('id_barang') ?: null,
+            'closing_month'           => trim((string)$this->input->get('closing_month', true)),
             'target_order_month'      => trim((string)$this->input->get('target_order_month', true)),
             'expected_delivery_month' => trim((string)$this->input->get('expected_delivery_month', true)),
         ];
@@ -42,17 +48,23 @@ class Marketing_dashboard extends CI_Controller
     {
         grantAccessFor('all');
 
-        $filters = $this->_resolveFilters();
-        $payload = $this->mkt_ana->buildDashboardPayload($filters);
+        $filters   = $this->_resolveFilters();
+        $payload   = $this->mkt_ana->buildDashboardPayload($filters);
+        $isManager = $this->mkt_sys->isMarketingManagerOrAdmin();
 
-        $page_data['switch']           = 'marketing';
-        $page_data['page_name']        = 'marketing_v2/v_dashboard';
-        $page_data['page_title']       = 'Dashboard & KPI Marketing Terintegrasi';
-        $page_data['page_desc']        = 'Funnel, Pipeline, Demand Forecast, Omzet Invoice Accounting & KPI Marketing (Spec E, F, L, M)';
-        $page_data['dashboard']        = $payload;
-        $page_data['is_manager']       = $this->mkt_sys->isMarketingManagerOrAdmin();
-        $page_data['marketing_users']  = $this->mkt_sys->getMarketingUsers();
-        $page_data['categories']       = $this->mkt_ana->getAvailableCategories();
+        $page_data['switch']              = 'marketing';
+        $page_data['page_name']           = 'marketing_v2/v_dashboard';
+        $page_data['page_title']          = 'Dashboard & KPI Marketing Terintegrasi';
+        $page_data['page_desc']           = 'Funnel, Pipeline, Demand Forecast, Omzet Invoice Accounting & KPI Marketing (Spec E, F, L, M)';
+        $page_data['dashboard']           = $payload;
+        $page_data['is_manager']          = $isManager;
+        $page_data['marketing_users']     = $this->mkt_sys->getMarketingUsers();
+        $page_data['prospects']           = $this->mkt_sys->getProspectList();
+        $page_data['opportunity_options'] = $this->mkt_ana->getOpportunityOptions($isManager ? null : (int)sessPenggunaId());
+        $page_data['provinces']           = $this->mkt_ana->getAvailableProvinces();
+        $page_data['categories']          = $this->mkt_ana->getAvailableCategories();
+        $page_data['brands']              = $this->mkt_ana->getAvailableBrands();
+        $page_data['products']            = $this->mkt_sys->getProductCatalog();
 
         $this->load->view('index', $page_data);
     }
@@ -119,7 +131,7 @@ class Marketing_dashboard extends CI_Controller
         $s3 = $spreadsheet->createSheet();
         $s3->setTitle('Demand Forecast');
         $s3->fromArray([
-            ['Produk', 'Kategori', 'UoM', 'Gross Demand Qty', 'Weighted Demand Qty', 'Gross Value', 'Weighted Value', 'Stok Tersedia (Read-Only)', 'Kebutuhan Pengadaan'],
+            ['Produk', 'Kategori', 'UoM', 'Gross Demand Qty', 'Weighted Demand Qty', 'Gross Value', 'Weighted Value', 'Stok Tersedia (Read-Only)', 'Stok Terikat', 'Kebutuhan Pengadaan'],
         ], null, 'A1');
         $r = 2;
         foreach ($payload['demand_forecast']['by_product'] as $bp) {
@@ -132,6 +144,7 @@ class Marketing_dashboard extends CI_Controller
                 $bp['gross_value'],
                 $bp['weighted_value'],
                 $bp['available_stock'] !== null ? $bp['available_stock'] : 'N/A',
+                $bp['committed_stock'] !== null ? $bp['committed_stock'] : 'N/A',
                 $bp['procurement_need'] !== null ? $bp['procurement_need'] : 'N/A',
             ]], null, 'A' . $r++);
         }
@@ -151,6 +164,28 @@ class Marketing_dashboard extends CI_Controller
             }
             $line[] = (float)$pmRow['total'];
             $s4->fromArray([$line], null, 'A' . $r++);
+        }
+
+        // Sheet 5: Forecast vs Actual (Spec L7 & L9.7)
+        $s5 = $spreadsheet->createSheet();
+        $s5->setTitle('Forecast vs Actual');
+        $s5->fromArray([
+            ['Bulan', 'Forecast Gross Qty', 'Forecast Weighted Value', 'Confirmed Qty Aktual', 'Confirmed Value Aktual', 'Delivered Qty', 'Omzet Invoice Aktual', 'Selisih Qty', 'Selisih Nilai vs Weighted', 'Ketepatan Waktu (%)'],
+        ], null, 'A1');
+        $r = 2;
+        foreach (($payload['demand_forecast']['forecast_vs_actual'] ?? []) as $fa) {
+            $s5->fromArray([[
+                $fa['month'],
+                $fa['snap_gross_qty'],
+                $fa['snap_weighted_value'],
+                $fa['actual_confirmed_qty'],
+                $fa['actual_confirmed_value'],
+                $fa['actual_delivered_qty'],
+                $fa['actual_invoice_revenue'],
+                $fa['variance_qty'],
+                $fa['variance_value'],
+                $fa['ontime_rate_pct'] !== null ? $fa['ontime_rate_pct'] : '-',
+            ]], null, 'A' . $r++);
         }
 
         $filename = sprintf('Rekap_Sistem_Marketing_%04d_%02d.xlsx', $filters['tahun'], $filters['bulan']);

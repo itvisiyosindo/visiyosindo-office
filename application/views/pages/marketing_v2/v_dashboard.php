@@ -28,66 +28,116 @@ $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null
 <!-- FILTER BAR SERAGAM (SPEC F & L7) -->
 <div class="card mb-3">
     <div class="card-body py-3">
-        <form method="get" class="form-row align-items-end">
-            <div class="col-md-1">
-                <label class="small font-weight-bold mb-1">Tahun</label>
-                <select name="tahun" class="form-control form-control-sm">
-                    <?php for ($y = (int)date('Y') - 1; $y <= (int)date('Y') + 2; $y++): ?>
-                        <option value="<?= $y ?>" <?= $y === (int)$f['tahun'] ? 'selected' : '' ?>><?= $y ?></option>
-                    <?php endfor; ?>
-                </select>
+        <form method="get">
+            <div class="form-row align-items-end">
+                <div class="col-md-1 mb-2">
+                    <label class="small font-weight-bold mb-1">Tahun</label>
+                    <select name="tahun" class="form-control form-control-sm">
+                        <?php for ($y = (int)date('Y') - 1; $y <= (int)date('Y') + 2; $y++): ?>
+                            <option value="<?= $y ?>" <?= $y === (int)$f['tahun'] ? 'selected' : '' ?>><?= $y ?></option>
+                        <?php endfor; ?>
+                    </select>
+                </div>
+                <div class="col-md-2 mb-2">
+                    <label class="small font-weight-bold mb-1">Bulan</label>
+                    <select name="bulan" class="form-control form-control-sm">
+                        <?php for ($m = 1; $m <= 12; $m++): ?>
+                            <option value="<?= $m ?>" <?= $m === (int)$f['bulan'] ? 'selected' : '' ?>><?= date('F', mktime(0, 0, 0, $m, 1)) ?></option>
+                        <?php endfor; ?>
+                    </select>
+                </div>
+                <?php if ($is_manager): ?>
+                <div class="col-md-2 mb-2">
+                    <label class="small font-weight-bold mb-1">Marketing</label>
+                    <select name="marketing_id" class="form-control form-control-sm">
+                        <option value="">Semua Marketing</option>
+                        <?php foreach ($marketing_users as $mu): ?>
+                            <option value="<?= (int)$mu['pengguna_id'] ?>" <?= (int)$f['marketing_id'] === (int)$mu['pengguna_id'] ? 'selected' : '' ?>><?= htmlspecialchars($mu['nama']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <?php endif; ?>
+                <div class="col-md-2 mb-2">
+                    <label class="small font-weight-bold mb-1">Status Funnel</label>
+                    <select name="funnel_status" class="form-control form-control-sm">
+                        <option value="">Semua Status</option>
+                        <option value="ACTIVE" <?= $f['funnel_status'] === 'ACTIVE' ? 'selected' : '' ?>>Aktif (COOL/WARM/HOT)</option>
+                        <option value="COOL" <?= $f['funnel_status'] === 'COOL' ? 'selected' : '' ?>>COOL</option>
+                        <option value="WARM" <?= $f['funnel_status'] === 'WARM' ? 'selected' : '' ?>>WARM</option>
+                        <option value="HOT" <?= $f['funnel_status'] === 'HOT' ? 'selected' : '' ?>>HOT</option>
+                        <option value="CLOSED-WON" <?= $f['funnel_status'] === 'CLOSED-WON' ? 'selected' : '' ?>>CLOSED-WON</option>
+                        <option value="CLOSED-LOST" <?= $f['funnel_status'] === 'CLOSED-LOST' ? 'selected' : '' ?>>CLOSED-LOST</option>
+                    </select>
+                </div>
+                <div class="col-md-2 mb-2">
+                    <label class="small font-weight-bold mb-1">Wilayah / Provinsi</label>
+                    <select name="provinsi" class="form-control form-control-sm">
+                        <option value="">Semua Wilayah</option>
+                        <?php foreach (($provinces ?? []) as $pv): ?>
+                            <option value="<?= htmlspecialchars($pv['kode']) ?>" <?= ($f['provinsi'] ?? '') === $pv['kode'] ? 'selected' : '' ?>><?= htmlspecialchars($pv['nama']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-md-3 mb-2">
+                    <label class="small font-weight-bold mb-1">Prospect / Customer</label>
+                    <select name="prospect_id" class="form-control form-control-sm">
+                        <option value="">Semua Prospect / Customer</option>
+                        <?php foreach (($prospects ?? []) as $pr): ?>
+                            <option value="<?= (int)$pr['id'] ?>" <?= (int)($f['prospect_id'] ?? 0) === (int)$pr['id'] ? 'selected' : '' ?>><?= htmlspecialchars($pr['namacaloncustomer']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
             </div>
-            <div class="col-md-2">
-                <label class="small font-weight-bold mb-1">Bulan</label>
-                <select name="bulan" class="form-control form-control-sm">
-                    <?php for ($m = 1; $m <= 12; $m++): ?>
-                        <option value="<?= $m ?>" <?= $m === (int)$f['bulan'] ? 'selected' : '' ?>><?= date('F', mktime(0, 0, 0, $m, 1)) ?></option>
-                    <?php endfor; ?>
-                </select>
-            </div>
-            <?php if ($is_manager): ?>
-            <div class="col-md-2">
-                <label class="small font-weight-bold mb-1">Marketing</label>
-                <select name="marketing_id" class="form-control form-control-sm">
-                    <option value="">Semua Marketing</option>
-                    <?php foreach ($marketing_users as $mu): ?>
-                        <option value="<?= (int)$mu['pengguna_id'] ?>" <?= (int)$f['marketing_id'] === (int)$mu['pengguna_id'] ? 'selected' : '' ?>><?= htmlspecialchars($mu['nama']) ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-            <?php endif; ?>
-            <div class="col-md-2">
-                <label class="small font-weight-bold mb-1">Status Funnel</label>
-                <select name="funnel_status" class="form-control form-control-sm">
-                    <option value="">Semua Status</option>
-                    <option value="ACTIVE" <?= $f['funnel_status'] === 'ACTIVE' ? 'selected' : '' ?>>Aktif (COOL/WARM/HOT)</option>
-                    <option value="COOL" <?= $f['funnel_status'] === 'COOL' ? 'selected' : '' ?>>COOL</option>
-                    <option value="WARM" <?= $f['funnel_status'] === 'WARM' ? 'selected' : '' ?>>WARM</option>
-                    <option value="HOT" <?= $f['funnel_status'] === 'HOT' ? 'selected' : '' ?>>HOT</option>
-                    <option value="CLOSED-WON" <?= $f['funnel_status'] === 'CLOSED-WON' ? 'selected' : '' ?>>CLOSED-WON</option>
-                    <option value="CLOSED-LOST" <?= $f['funnel_status'] === 'CLOSED-LOST' ? 'selected' : '' ?>>CLOSED-LOST</option>
-                </select>
-            </div>
-            <div class="col-md-2">
-                <label class="small font-weight-bold mb-1">Kategori Produk</label>
-                <select name="kategori" class="form-control form-control-sm">
-                    <option value="">Semua Kategori</option>
-                    <?php foreach ($categories as $cat): ?>
-                        <option value="<?= htmlspecialchars($cat) ?>" <?= $f['kategori'] === $cat ? 'selected' : '' ?>><?= htmlspecialchars($cat) ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-            <div class="col-md-2">
-                <label class="small font-weight-bold mb-1">Target Order Month</label>
-                <input type="month" name="target_order_month" class="form-control form-control-sm" value="<?= htmlspecialchars($f['target_order_month']) ?>">
-            </div>
-            <div class="col-md-2">
-                <label class="small font-weight-bold mb-1">Exp. Delivery Month</label>
-                <input type="month" name="expected_delivery_month" class="form-control form-control-sm" value="<?= htmlspecialchars($f['expected_delivery_month']) ?>">
-            </div>
-            <div class="col-md-3 d-flex flex-wrap mt-2 mt-md-0" style="gap: 6px;">
-                <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-filter mr-1"></i> Terapkan</button>
-                <a href="<?= base_url('marketing_dashboard/export_excel?' . $exportQs) ?>" class="btn btn-sm btn-success"><i class="fas fa-file-excel mr-1"></i> Export Excel</a>
+            <div class="form-row align-items-end">
+                <div class="col-md-2 mb-1">
+                    <label class="small font-weight-bold mb-1">Opportunity</label>
+                    <select name="opportunity_id" class="form-control form-control-sm">
+                        <option value="">Semua Opportunity</option>
+                        <?php foreach (($opportunity_options ?? []) as $oo): ?>
+                            <option value="<?= (int)$oo['id'] ?>" <?= (int)($f['opportunity_id'] ?? 0) === (int)$oo['id'] ? 'selected' : '' ?>><?= htmlspecialchars($oo['opportunity_code'] . ' — ' . mb_strimwidth((string)$oo['title'], 0, 28, '..')) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-md-2 mb-1">
+                    <label class="small font-weight-bold mb-1">Kategori Produk</label>
+                    <select name="kategori" class="form-control form-control-sm">
+                        <option value="">Semua Kategori</option>
+                        <?php foreach ($categories as $cat): ?>
+                            <option value="<?= htmlspecialchars($cat) ?>" <?= $f['kategori'] === $cat ? 'selected' : '' ?>><?= htmlspecialchars($cat) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-md-1 mb-1">
+                    <label class="small font-weight-bold mb-1">Brand</label>
+                    <select name="brand" class="form-control form-control-sm">
+                        <option value="">Semua</option>
+                        <?php foreach (($brands ?? []) as $br): ?>
+                            <option value="<?= htmlspecialchars($br) ?>" <?= ($f['brand'] ?? '') === $br ? 'selected' : '' ?>><?= htmlspecialchars($br) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-md-2 mb-1">
+                    <label class="small font-weight-bold mb-1">Produk / SKU</label>
+                    <select name="id_barang" class="form-control form-control-sm">
+                        <option value="">Semua Produk</option>
+                        <?php foreach (($products ?? []) as $prd): ?>
+                            <option value="<?= (int)$prd['id_barang'] ?>" <?= (int)($f['id_barang'] ?? 0) === (int)$prd['id_barang'] ? 'selected' : '' ?>><?= htmlspecialchars($prd['nama_barang']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-md-2 mb-1">
+                    <label class="small font-weight-bold mb-1">Target Order Month</label>
+                    <input type="month" name="target_order_month" class="form-control form-control-sm" value="<?= htmlspecialchars($f['target_order_month']) ?>">
+                </div>
+                <div class="col-md-1 mb-1">
+                    <label class="small font-weight-bold mb-1">Exp. Delivery</label>
+                    <input type="month" name="expected_delivery_month" class="form-control form-control-sm" value="<?= htmlspecialchars($f['expected_delivery_month']) ?>">
+                </div>
+                <div class="col-md-2 d-flex flex-wrap mb-1" style="gap: 5px;">
+                    <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-filter mr-1"></i> Terapkan</button>
+                    <a href="<?= base_url('marketing_dashboard') ?>" class="btn btn-sm btn-outline-secondary" title="Reset Filter"><i class="fas fa-undo"></i></a>
+                    <a href="<?= base_url('marketing_dashboard/export_excel?' . $exportQs) ?>" class="btn btn-sm btn-success" title="Export Excel 5 Sheet"><i class="fas fa-file-excel"></i></a>
+                </div>
             </div>
         </form>
     </div>
@@ -104,7 +154,10 @@ $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null
                 </div>
                 <span class="mkt-stat-icon mkt-ic-blue"><i class="fas fa-funnel-dollar"></i></span>
             </div>
-            <div class="mkt-stat-sub"><strong class="text-primary">Weighted: Rp <?= rupiah($pm['weighted_pipeline']) ?: '0' ?></strong> • <?= (int)$pm['active_count'] ?> Opp aktif</div>
+            <div class="mkt-stat-sub">
+                <strong class="text-primary">Weighted: Rp <?= rupiah($pm['weighted_pipeline']) ?: '0' ?></strong> • <?= (int)$pm['active_count'] ?> Opp aktif<br>
+                <small class="text-muted">Potential Closing <?= htmlspecialchars($f['selected_ym']) ?>: Gross Rp <?= rupiah($pm['gross_potential_closing']) ?: '0' ?> / Weighted Rp <?= rupiah($pm['weighted_potential_closing']) ?: '0' ?></small>
+            </div>
         </div>
     </div>
     <div class="col-md-3 mb-2">
@@ -193,6 +246,38 @@ $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null
                 </div>
             </div>
 
+            <h6 class="font-weight-bold">2b. Rincian Pipeline &amp; Forecast Bulanan per Status Funnel (COOL / WARM / HOT — Spec D4)</h6>
+            <div class="table-responsive mb-4">
+                <table class="table table-sm table-bordered table-striped">
+                    <thead class="thead-light">
+                        <tr>
+                            <th>Bulan Closing</th>
+                            <th class="text-center">Jml Opp</th>
+                            <th class="text-right">COOL</th>
+                            <th class="text-right">WARM</th>
+                            <th class="text-right">HOT</th>
+                            <th class="text-right">Gross Pipeline</th>
+                            <th class="text-right">Weighted Pipeline (Estimasi)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    <?php if (empty($pm['by_month'])): ?>
+                        <tr><td colspan="7" class="text-center text-muted py-2">Belum ada Opportunity aktif dengan Expected Closing Month.</td></tr>
+                    <?php else: foreach ($pm['by_month'] as $bm): ?>
+                        <tr class="<?= $bm['month'] === $f['selected_ym'] ? 'table-primary' : '' ?>">
+                            <td class="font-weight-bold"><?= htmlspecialchars($bm['month']) ?></td>
+                            <td class="text-center"><?= (int)$bm['count'] ?></td>
+                            <td class="text-right">Rp <?= rupiah($bm['cool'] ?? 0) ?: '0' ?></td>
+                            <td class="text-right">Rp <?= rupiah($bm['warm'] ?? 0) ?: '0' ?></td>
+                            <td class="text-right">Rp <?= rupiah($bm['hot'] ?? 0) ?: '0' ?></td>
+                            <td class="text-right font-weight-bold">Rp <?= rupiah($bm['gross']) ?: '0' ?></td>
+                            <td class="text-right font-weight-bold text-primary">Rp <?= rupiah($bm['weighted']) ?: '0' ?></td>
+                        </tr>
+                    <?php endforeach; endif; ?>
+                    </tbody>
+                </table>
+            </div>
+
             <h6 class="font-weight-bold">3. Marketing Contribution (Pipeline vs Closing vs New Customer vs Omzet Invoice)</h6>
             <div class="table-responsive">
                 <table class="table table-sm table-bordered table-striped">
@@ -241,14 +326,15 @@ $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null
                             <th class="text-right">Weighted Qty</th>
                             <th class="text-right">Gross Value</th>
                             <th class="text-right">Weighted Value</th>
-                            <th class="text-right">Stok Read-Only</th>
+                            <th class="text-right">Stok Tersedia</th>
+                            <th class="text-right">Stok Terikat</th>
                             <th class="text-right">Indikasi Pengadaan</th>
                             <th>Risiko Lead Time / Stok</th>
                         </tr>
                     </thead>
                     <tbody>
                     <?php if (empty($df['by_product'])): ?>
-                        <tr><td colspan="9" class="text-center text-muted py-3">Belum ada open Opportunity Product Line.</td></tr>
+                        <tr><td colspan="10" class="text-center text-muted py-3">Belum ada open Opportunity Product Line.</td></tr>
                     <?php else: foreach ($df['by_product'] as $bp): ?>
                         <tr>
                             <td class="font-weight-bold"><?= htmlspecialchars($bp['nama_produk']) ?></td>
@@ -258,6 +344,7 @@ $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null
                             <td class="text-right text-nowrap">Rp <?= rupiah($bp['gross_value']) ?: '0' ?></td>
                             <td class="text-right text-nowrap">Rp <?= rupiah($bp['weighted_value']) ?: '0' ?></td>
                             <td class="text-right"><?= $bp['available_stock'] !== null ? number_format((float)$bp['available_stock'], 0) : '<span class="text-muted">N/A</span>' ?></td>
+                            <td class="text-right"><?= $bp['committed_stock'] !== null ? number_format((float)$bp['committed_stock'], 0) : '<span class="text-muted">-</span>' ?></td>
                             <td class="text-right"><?= $bp['procurement_need'] !== null ? number_format((float)$bp['procurement_need'], 0) : '-' ?></td>
                             <td>
                                 <?php if ($bp['has_stock_risk']): ?><span class="badge badge-danger">Stok Kurang</span><?php endif; ?>
@@ -310,7 +397,7 @@ $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null
             </div>
 
             <div class="row">
-                <div class="col-md-6">
+                <div class="col-md-5 mb-3">
                     <h6 class="font-weight-bold text-success">Confirmed Orders (CLOSED-WON Tervalidasi — Terpisah dari Open Forecast)</h6>
                     <table class="table table-sm table-bordered">
                         <thead class="thead-light"><tr><th>Produk</th><th class="text-right">Confirmed Qty</th><th class="text-right">Nilai Confirmed</th></tr></thead>
@@ -327,23 +414,52 @@ $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null
                         </tbody>
                     </table>
                 </div>
-                <div class="col-md-6">
-                    <h6 class="font-weight-bold">Forecast Snapshot History (Akurasi Antar-Bulan — Spec L7)</h6>
-                    <table class="table table-sm table-bordered">
-                        <thead class="thead-light"><tr><th>Snapshot Month</th><th class="text-center">Opp</th><th class="text-right">Gross Qty</th><th class="text-right">Weighted Value</th></tr></thead>
-                        <tbody>
-                        <?php if (empty($df['forecast_vs_actual'])): ?>
-                            <tr><td colspan="4" class="text-center text-muted">Belum ada snapshot forecast.</td></tr>
-                        <?php else: foreach ($df['forecast_vs_actual'] as $sn): ?>
-                            <tr>
-                                <td><strong><?= htmlspecialchars($sn['snapshot_month']) ?></strong></td>
-                                <td class="text-center"><?= (int)$sn['opp_count'] ?></td>
-                                <td class="text-right"><?= number_format((float)$sn['snap_gross_qty'], 2) ?></td>
-                                <td class="text-right">Rp <?= rupiah($sn['snap_weighted_value']) ?: '0' ?></td>
-                            </tr>
-                        <?php endforeach; endif; ?>
-                        </tbody>
-                    </table>
+                <div class="col-md-7 mb-3">
+                    <h6 class="font-weight-bold">Forecast vs Actual &amp; Akurasi (Spec L7 &amp; UAT L9.7)</h6>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered">
+                            <thead class="thead-light">
+                                <tr>
+                                    <th>Bulan</th>
+                                    <th class="text-right">Forecast Awal<br><small>(Qty / W.Val)</small></th>
+                                    <th class="text-right">Confirmed Aktual<br><small>(Qty / Nilai)</small></th>
+                                    <th class="text-right">Delivered<br><small>(Qty)</small></th>
+                                    <th class="text-right">Omzet Invoice<br><small>(Accounting)</small></th>
+                                    <th class="text-right">Selisih<br><small>(Qty / Nilai)</small></th>
+                                    <th class="text-center">Tepat Waktu</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                            <?php if (empty($df['forecast_vs_actual'])): ?>
+                                <tr><td colspan="7" class="text-center text-muted">Belum ada data forecast/aktual pada tahun ini.</td></tr>
+                            <?php else: foreach ($df['forecast_vs_actual'] as $sn):
+                                $vq = (float)($sn['variance_qty'] ?? 0);
+                                $vv = (float)($sn['variance_value'] ?? 0);
+                            ?>
+                                <tr>
+                                    <td class="text-nowrap"><strong><?= htmlspecialchars($sn['month']) ?></strong></td>
+                                    <td class="text-right text-nowrap">
+                                        <?= number_format((float)$sn['snap_gross_qty'], 1) ?> u<br>
+                                        <small class="text-muted">Rp <?= rupiah($sn['snap_weighted_value']) ?: '0' ?></small>
+                                    </td>
+                                    <td class="text-right text-nowrap">
+                                        <strong class="text-success"><?= number_format((float)$sn['actual_confirmed_qty'], 1) ?> u</strong><br>
+                                        <small>Rp <?= rupiah($sn['actual_confirmed_value']) ?: '0' ?></small>
+                                    </td>
+                                    <td class="text-right text-nowrap"><?= number_format((float)$sn['actual_delivered_qty'], 1) ?> u</td>
+                                    <td class="text-right text-nowrap text-success font-weight-bold">Rp <?= rupiah($sn['actual_invoice_revenue']) ?: '0' ?></td>
+                                    <td class="text-right text-nowrap">
+                                        <span class="<?= $vq >= 0 ? 'text-success' : 'text-danger' ?>"><?= ($vq >= 0 ? '+' : '') . number_format($vq, 1) ?> u</span><br>
+                                        <small class="<?= $vv >= 0 ? 'text-success' : 'text-danger' ?>"><?= ($vv >= 0 ? '+' : '-') . 'Rp ' . (rupiah(abs($vv)) ?: '0') ?></small>
+                                    </td>
+                                    <td class="text-center">
+                                        <?= $sn['ontime_rate_pct'] !== null ? ('<span class="badge badge-info">' . number_format((float)$sn['ontime_rate_pct'], 0) . '%</span>') : '<span class="text-muted">-</span>' ?>
+                                    </td>
+                                </tr>
+                            <?php endforeach; endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         </div>

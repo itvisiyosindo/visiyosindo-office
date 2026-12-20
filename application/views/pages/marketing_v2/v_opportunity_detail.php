@@ -129,8 +129,17 @@ $isClosedWon = ($opp['funnel_status'] === 'CLOSED-WON' && $opp['closing_validati
                     ?>
                         <tr>
                             <td>
-                                <strong><?= htmlspecialchars($ln['nama_produk']) ?></strong><br>
+                                <strong><?= htmlspecialchars($ln['nama_produk']) ?></strong>
+                                <?php if (!empty($ln['brand'])): ?>
+                                    <span class="badge badge-light border ml-1"><?= htmlspecialchars($ln['brand']) ?></span>
+                                <?php endif; ?><br>
                                 <small class="text-muted"><?= htmlspecialchars($ln['kategori'] ?: '-') ?> • <?= htmlspecialchars($ln['alasan_order'] ?: '-') ?></small>
+                                <?php if (!empty($ln['catatan_kesiapan'])): ?>
+                                    <br><small class="text-info"><i class="fas fa-info-circle"></i> <?= htmlspecialchars(mb_strimwidth((string)$ln['catatan_kesiapan'], 0, 70, '...')) ?></small>
+                                <?php endif; ?>
+                                <?php if (!empty($ln['evidence_path'])): ?>
+                                    <br><a href="<?= base_url($ln['evidence_path']) ?>" target="_blank" class="badge badge-outline-primary"><i class="fas fa-paperclip"></i> Evidence</a>
+                                <?php endif; ?>
                             </td>
                             <td class="text-right text-nowrap">
                                 <strong><?= number_format((float)$ln['rencana_qty'], 2) ?></strong> <?= htmlspecialchars($ln['uom']) ?>
@@ -156,7 +165,10 @@ $isClosedWon = ($opp['funnel_status'] === 'CLOSED-WON' && $opp['closing_validati
                                 <?= $ln['lead_time_days'] !== null ? '<br><small class="text-muted">LT: ' . (int)$ln['lead_time_days'] . ' hr</small>' : '' ?>
                             </td>
                             <td>
-                                <span class="badge badge-light border"><?= htmlspecialchars($ln['budget_status']) ?></span><br>
+                                <span class="badge badge-light border"><?= htmlspecialchars($ln['budget_status']) ?></span>
+                                <?php if (!empty($ln['sumber_anggaran'])): ?>
+                                    <br><small class="text-dark">Sumber: <?= htmlspecialchars($ln['sumber_anggaran']) ?></small>
+                                <?php endif; ?><br>
                                 <small class="text-muted"><?= htmlspecialchars($ln['proses_pengadaan'] ?: '-') ?></small>
                             </td>
                             <td>
@@ -196,7 +208,7 @@ $isClosedWon = ($opp['funnel_status'] === 'CLOSED-WON' && $opp['closing_validati
             <div class="d-flex justify-content-between align-items-center mb-2">
                 <small class="text-muted">Hubungkan SPH yang sudah ada atau catat Quotation beserta histori revisi.</small>
                 <?php if ($is_owner_or_mgr): ?>
-                    <button type="button" class="btn btn-sm btn-primary" data-toggle="modal" data-target="#modalQuotation"><i class="fas fa-plus mr-1"></i> Catat / Tautkan Quotation</button>
+                    <button type="button" class="btn btn-sm btn-primary" id="btnNewQuotation"><i class="fas fa-plus mr-1"></i> Catat / Tautkan Quotation</button>
                 <?php endif; ?>
             </div>
             <div class="table-responsive">
@@ -231,11 +243,14 @@ $isClosedWon = ($opp['funnel_status'] === 'CLOSED-WON' && $opp['closing_validati
                             <td><span class="badge badge-primary"><?= htmlspecialchars($q['status']) ?></span></td>
                             <td class="text-nowrap">
                                 <?php if ($is_owner_or_mgr): ?>
-                                    <select class="form-control form-control-sm d-inline-block sel-qt-status" data-id="<?= (int)$q['id'] ?>" style="width: 115px;">
+                                    <select class="form-control form-control-sm d-inline-block sel-qt-status" data-id="<?= (int)$q['id'] ?>" style="width: 110px;">
                                         <?php foreach (['Draft', 'Sent', 'Revised', 'Won', 'Lost', 'Expired'] as $qs): ?>
                                             <option value="<?= $qs ?>" <?= $q['status'] === $qs ? 'selected' : '' ?>><?= $qs ?></option>
                                         <?php endforeach; ?>
                                     </select>
+                                    <button type="button" class="btn btn-xs btn-outline-info btn-revise-qt ml-1"
+                                        data-qt='<?= htmlspecialchars(json_encode($q), ENT_QUOTES, 'UTF-8') ?>'
+                                        title="Buat Revisi Baru (Spec D6)"><i class="fas fa-code-branch"></i> Revisi</button>
                                 <?php endif; ?>
                             </td>
                         </tr>
@@ -398,7 +413,7 @@ $isClosedWon = ($opp['funnel_status'] === 'CLOSED-WON' && $opp['closing_validati
 <div class="modal fade" id="modalLine" tabindex="-1">
     <div class="modal-dialog modal-lg">
         <div class="modal-content">
-            <form id="formLine">
+            <form id="formLine" enctype="multipart/form-data">
                 <input type="hidden" name="opportunity_id" value="<?= (int)$opp['id'] ?>">
                 <input type="hidden" name="id" id="lnId">
                 <div class="modal-header bg-success text-white">
@@ -407,7 +422,7 @@ $isClosedWon = ($opp['funnel_status'] === 'CLOSED-WON' && $opp['closing_validati
                 </div>
                 <div class="modal-body">
                     <div class="row">
-                        <div class="col-md-6">
+                        <div class="col-md-5">
                             <div class="form-group">
                                 <label class="font-weight-bold">Produk Master</label>
                                 <select name="id_barang" id="lnBarang" class="form-control">
@@ -418,10 +433,16 @@ $isClosedWon = ($opp['funnel_status'] === 'CLOSED-WON' && $opp['closing_validati
                                 </select>
                             </div>
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-md-4">
                             <div class="form-group">
                                 <label class="font-weight-bold">Nama Produk <span class="text-danger">*</span></label>
                                 <input type="text" name="nama_produk" id="lnNama" class="form-control" required>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="form-group">
+                                <label class="font-weight-bold">Brand / Merk</label>
+                                <input type="text" name="brand" id="lnBrand" class="form-control" placeholder="Misal: Mindray / GE">
                             </div>
                         </div>
                     </div>
@@ -446,22 +467,28 @@ $isClosedWon = ($opp['funnel_status'] === 'CLOSED-WON' && $opp['closing_validati
                         </div>
                     </div>
                     <div class="row">
-                        <div class="col-md-4">
+                        <div class="col-md-3">
                             <div class="form-group">
                                 <label class="font-weight-bold">Target Order Date</label>
                                 <input type="date" name="target_order_date" id="lnOrderDate" class="form-control">
                             </div>
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-3">
                             <div class="form-group">
                                 <label class="font-weight-bold">Expected Delivery Date</label>
                                 <input type="date" name="expected_delivery_date" id="lnDeliveryDate" class="form-control">
                             </div>
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-3">
                             <div class="form-group">
-                                <label class="font-weight-bold">Lead Time Pengadaan (Hari)</label>
+                                <label class="font-weight-bold">Lead Time (Hari)</label>
                                 <input type="number" min="0" name="lead_time_days" id="lnLeadTime" class="form-control" placeholder="Misal: 45">
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="form-group">
+                                <label class="font-weight-bold">Tgl Konfirmasi Terakhir</label>
+                                <input type="date" name="last_confirmation_date" id="lnLastConf" class="form-control" value="<?= date('Y-m-d') ?>">
                             </div>
                         </div>
                     </div>
@@ -504,7 +531,13 @@ $isClosedWon = ($opp['funnel_status'] === 'CLOSED-WON' && $opp['closing_validati
                         </div>
                     </div>
                     <div class="row">
-                        <div class="col-md-6">
+                        <div class="col-md-4">
+                            <div class="form-group">
+                                <label class="font-weight-bold">Sumber Anggaran</label>
+                                <input type="text" name="sumber_anggaran" id="lnSumberAnggaran" class="form-control" placeholder="Misal: APBD / DAK / BLUD / Internal RS">
+                            </div>
+                        </div>
+                        <div class="col-md-4">
                             <div class="form-group">
                                 <label class="font-weight-bold">Proses Pengadaan</label>
                                 <select name="proses_pengadaan" id="lnPengadaan" class="form-control">
@@ -515,12 +548,35 @@ $isClosedWon = ($opp['funnel_status'] === 'CLOSED-WON' && $opp['closing_validati
                                 </select>
                             </div>
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-md-4">
                             <div class="form-group">
-                                <label class="font-weight-bold">Catatan Perubahan / Kesiapan</label>
-                                <input type="text" name="reason" id="lnReason" class="form-control" placeholder="Alasan perubahan qty/jadwal atau catatan ruangan/listrik">
+                                <label class="font-weight-bold">Activity ID Terkait</label>
+                                <select name="last_activity_id" id="lnLastAct" class="form-control">
+                                    <option value="">-- Opsional --</option>
+                                    <?php foreach ($activities as $ac): ?>
+                                        <option value="<?= (int)$ac['id'] ?>"><?= htmlspecialchars($ac['activity_code'] . ' (' . $ac['actual_date'] . ')') ?></option>
+                                    <?php endforeach; ?>
+                                </select>
                             </div>
                         </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label class="font-weight-bold">Catatan Kesiapan (Ruangan / Listrik / Perizinan)</label>
+                                <input type="text" name="catatan_kesiapan" id="lnCatatanKesiapan" class="form-control" placeholder="Misal: Ruangan radiologi siap, perizinan BAPETEN proses">
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label class="font-weight-bold">Alasan Perubahan (Audit Log)</label>
+                                <input type="text" name="reason" id="lnReason" class="form-control" placeholder="Alasan perubahan qty/harga/jadwal (bila edit)">
+                            </div>
+                        </div>
+                    </div>
+                    <div class="form-group mb-0">
+                        <label class="font-weight-bold">Lampiran Evidence Kebutuhan (Opsional)</label>
+                        <input type="file" name="line_evidence" class="form-control-file">
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -565,11 +621,13 @@ $isClosedWon = ($opp['funnel_status'] === 'CLOSED-WON' && $opp['closing_validati
         <div class="modal-content">
             <form id="formQuotation">
                 <input type="hidden" name="opportunity_id" value="<?= (int)$opp['id'] ?>">
+                <input type="hidden" name="parent_quotation_id" id="qtParentId" value="">
                 <div class="modal-header bg-primary text-white">
-                    <h5 class="modal-title">Catat / Tautkan Quotation (SPH)</h5>
+                    <h5 class="modal-title" id="modalQuotationTitle">Catat / Tautkan Quotation (SPH)</h5>
                     <button type="button" class="close text-white" data-dismiss="modal">&times;</button>
                 </div>
                 <div class="modal-body">
+                    <div class="alert alert-info py-2 small d-none" id="qtRevInfo"></div>
                     <div class="form-group">
                         <label class="font-weight-bold">Tautkan SPH Eksisting (Opsional)</label>
                         <select name="sph_id" id="qtSph" class="form-control">
@@ -701,13 +759,28 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     postReload('#formFunnel', '<?= base_url('marketing_pipeline/update_funnel') ?>');
     postReload('#formShiftClosing', '<?= base_url('marketing_pipeline/shift_closing') ?>');
-    postReload('#formLine', '<?= base_url('marketing_pipeline/save_line') ?>');
     postReload('#formSchedule', '<?= base_url('marketing_pipeline/save_schedules') ?>');
     postReload('#formQuotation', '<?= base_url('marketing_pipeline/save_quotation') ?>');
+
+    $('#formLine').on('submit', function(e) {
+        e.preventDefault();
+        $.ajax({
+            url: '<?= base_url('marketing_pipeline/save_line') ?>',
+            type: 'POST',
+            data: new FormData(this),
+            processData: false,
+            contentType: false,
+            dataType: 'json',
+            success: function(res) {
+                Swal.fire(res.status === 'success' ? 'Berhasil' : 'Gagal', res.message, res.status === 'success' ? 'success' : 'error').then(() => { if (res.status === 'success') location.reload(); });
+            }
+        });
+    });
 
     $('#btnAddLine').on('click', function() {
         $('#formLine')[0].reset();
         $('#lnId').val('');
+        $('#lnLastConf').val('<?= date('Y-m-d') ?>');
         $('#modalLine').modal('show');
     });
 
@@ -724,16 +797,21 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#lnId').val(ln.id);
         $('#lnBarang').val(ln.id_barang || '');
         $('#lnNama').val(ln.nama_produk);
+        $('#lnBrand').val(ln.brand || '');
         $('#lnQty').val(ln.rencana_qty);
         $('#lnUom').val(ln.uom || 'unit');
         $('#lnPrice').val(ln.est_unit_price);
         $('#lnOrderDate').val(ln.target_order_date || '');
         $('#lnDeliveryDate').val(ln.expected_delivery_date || '');
         $('#lnLeadTime').val(ln.lead_time_days !== null ? ln.lead_time_days : '');
+        $('#lnLastConf').val(ln.last_confirmation_date || '<?= date('Y-m-d') ?>');
         $('#lnAlasan').val(ln.alasan_order || 'Pembelian Baru');
         $('#lnStatusKeb').val(ln.status_kebutuhan || 'Belum Terkonfirmasi');
         $('#lnBudget').val(ln.budget_status || 'Belum Diketahui');
+        $('#lnSumberAnggaran').val(ln.sumber_anggaran || '');
         $('#lnPengadaan').val(ln.proses_pengadaan || 'Swasta/Direct Purchase');
+        $('#lnLastAct').val(ln.last_activity_id || '');
+        $('#lnCatatanKesiapan').val(ln.catatan_kesiapan || '');
         $('#lnReason').val('');
         $('#modalLine').modal('show');
     });
@@ -777,6 +855,30 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#modalSchedule').modal('show');
     });
     $('#btnAddSchRow').on('click', () => appendSchRow('', '', 'Planned', ''));
+
+    $('#btnNewQuotation').on('click', function() {
+        $('#formQuotation')[0].reset();
+        $('#qtParentId').val('');
+        $('#modalQuotationTitle').text('Catat / Tautkan Quotation (SPH)');
+        $('#qtRevInfo').addClass('d-none').text('');
+        $('#modalQuotation').modal('show');
+    });
+
+    $(document).on('click', '.btn-revise-qt', function() {
+        const q = $(this).data('qt');
+        $('#formQuotation')[0].reset();
+        $('#qtParentId').val(q.id || '');
+        $('#modalQuotationTitle').text('Buat Revisi Quotation ' + (q.quotation_no || ''));
+        $('#qtRevInfo').removeClass('d-none').html('Membuat <strong>Rev ' + ((parseInt(q.revision_no || 1) + 1)) + '</strong> dari <code>' + escHtml(q.quotation_code) + '</code>. Versi sebelumnya akan otomatis ditandai <strong>Revised</strong>.');
+        $('#qtSph').val(q.sph_id || '');
+        $('#qtNo').val(q.quotation_no || '');
+        $('#qtDate').val('<?= date('Y-m-d') ?>');
+        $('#formQuotation [name="subtotal"]').val(q.subtotal || 0);
+        $('#formQuotation [name="discount"]').val(q.discount || 0);
+        $('#formQuotation [name="status"]').val('Sent');
+        $('#formQuotation [name="notes"]').val('');
+        $('#modalQuotation').modal('show');
+    });
 
     $('#qtSph').on('change', function() {
         const o = $(this).find(':selected');

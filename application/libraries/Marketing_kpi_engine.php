@@ -56,9 +56,25 @@ class Marketing_kpi_engine
 
             if ($month !== '') {
                 if (!isset($byMonth[$month])) {
-                    $byMonth[$month] = ['month' => $month, 'count' => 0, 'gross' => 0.0, 'weighted' => 0.0];
+                    $byMonth[$month] = [
+                        'month'      => $month,
+                        'count'      => 0,
+                        'cool'       => 0.0,
+                        'warm'       => 0.0,
+                        'hot'        => 0.0,
+                        'cool_count' => 0,
+                        'warm_count' => 0,
+                        'hot_count'  => 0,
+                        'gross'      => 0.0,
+                        'weighted'   => 0.0,
+                    ];
                 }
                 $byMonth[$month]['count']++;
+                $stLower = strtolower($status);
+                if (isset($byMonth[$month][$stLower])) {
+                    $byMonth[$month][$stLower] = round($byMonth[$month][$stLower] + $val, 2);
+                    $byMonth[$month][$stLower . '_count']++;
+                }
                 $byMonth[$month]['gross']    = round($byMonth[$month]['gross'] + $val, 2);
                 $byMonth[$month]['weighted'] = round($byMonth[$month]['weighted'] + $wVal, 2);
 
@@ -512,5 +528,220 @@ class Marketing_kpi_engine
             return 'Need Improvement';
         }
         return 'Poor';
+    }
+
+    /**
+     * Spec M5, M6, M8.3, M8.4, M8.5:
+     * Alokasi net omzet invoice POSTED (setelah retur/credit note/diskon/pajak sesuai pembukuan)
+     * secara proporsional ke kategori produk berdasarkan line item, dengan anti-duplikasi Invoice ID
+     * sehingga total pivot selalu sama persis dengan total omzet invoice valid.
+     */
+    public static function allocateInvoicePivot(array $invoices, array $lineItems): array
+    {
+        $uniqueInvoices = [];
+        foreach ($invoices as $inv) {
+            $invId = (int)($inv['id_invoice'] ?? 0);
+            if ($invId <= 0 || isset($uniqueInvoices[$invId])) {
+                continue; // Anti-duplikasi berdasarkan Invoice ID (Spec M6 / M8.4)
+            }
+            $uniqueInvoices[$invId] = [
+                'id_invoice'     => $invId,
+                'group_id'       => (int)($inv['group_id'] ?? 0),
+                'nama_marketing' => (string)($inv['nama_marketing'] ?? 'Tanpa Kategori Marketing'),
+                'net_omzet'      => max(0.0, round((float)($inv['net_omzet'] ?? 0), 2)),
+            ];
+        }
+
+        $linesByInv = [];
+        foreach ($lineItems as $ln) {
+            $invId = (int)($ln['id_invoice'] ?? 0);
+            if ($invId <= 0 || !isset($uniqueInvoices[$invId])) {
+                continue;
+            }
+            $cat = trim((string)($ln['nama_kategori'] ?? '')) ?: 'Lainnya';
+            $raw = max(0.0, (float)($ln['line_omzet'] ?? 0));
+            $qty = max(0.0, (float)($ln['qty'] ?? 0));
+            if (!isset($linesByInv[$invId][$cat])) {
+                $linesByInv[$invId][$cat] = ['raw' => 0.0, 'qty' => 0.0];
+            }
+            $linesByInv[$invId][$cat]['raw'] += $raw;
+            $linesByInv[$invId][$cat]['qty'] += $qty;
+        }
+
+        $categoriesSet = [];
+        $byCategory    = [];
+        $pivotMatrix   = [];
+        $grandTotal    = 0.0;
+
+        foreach ($uniqueInvoices as $invId => $inv) {
+            $net = $inv['net_omzet'];
+            $gid = $inv['group_id'];
+            $mkt = $inv['nama_marketing'];
+            $grandTotal = round($grandTotal + $net, 2);
+
+            $invCats = $linesByInv[$invId] ?? [];
+            $sumRaw  = 0.0;
+            foreach ($invCats as $cInfo) {
+                $sumRaw += $cInfo['raw'];
+            }
+
+            $allocs = [];
+            if (empty($invCats) || $sumRaw <= 0.0) {
+                $allocs['Lainnya'] = ['val' => $net, 'qty' => 0.0];
+            } else {
+                $allocatedSum = 0.0;
+                $largestCat   = null;
+                $largestRaw   = -1.0;
+                foreach ($invCats as $cat => $cInfo) {
+                    $portion = round($net * ($cInfo['raw'] / $sumRaw), 2);
+                    $allocs[$cat] = ['val' => $portion, 'qty' => $cInfo['qty']];
+                    $allocatedSum = round($allocatedSum + $portion, 2);
+                    if ($cInfo['raw'] > $largestRaw) {
+                        $largestRaw = $cInfo['raw'];
+                        $largestCat = $cat;
+                    }
+                }
+                // Serap selisih pembulatan 0.01 agar total baris kategori === net_omzet invoice persis (Spec M5)
+                $residual = round($net - $allocatedSum, 2);
+                if ($largestCat !== null && abs($residual) >= 0.005) {
+                    $allocs[$largestCat]['val'] = round($allocs[$largestCat]['val'] + $residual, 2);
+                }
+            }
+
+            if (!isset($pivotMatrix[$gid])) {
+                $pivotMatrix[$gid] = [
+                    'marketing_id'   => $gid,
+                    'nama_marketing' => $mkt,
+                    'categories'     => [],
+                    'total'          => 0.0,
+                ];
+            }
+
+            foreach ($allocs as $cat => $aInfo) {
+                $categoriesSet[$cat] = true;
+                if (!isset($byCategory[$cat])) {
+                    $byCategory[$cat] = ['kategori' => $cat, 'omzet' => 0.0, 'qty' => 0.0];
+                }
+                $byCategory[$cat]['omzet'] = round($byCategory[$cat]['omzet'] + $aInfo['val'], 2);
+                $byCategory[$cat]['qty']   = round($byCategory[$cat]['qty'] + $aInfo['qty'], 2);
+
+                if (!isset($pivotMatrix[$gid]['categories'][$cat])) {
+                    $pivotMatrix[$gid]['categories'][$cat] = 0.0;
+                }
+                $pivotMatrix[$gid]['categories'][$cat] = round($pivotMatrix[$gid]['categories'][$cat] + $aInfo['val'], 2);
+                $pivotMatrix[$gid]['total']            = round($pivotMatrix[$gid]['total'] + $aInfo['val'], 2);
+            }
+        }
+
+        $categoryNames = array_keys($categoriesSet);
+        sort($categoryNames);
+        usort($pivotMatrix, function ($a, $b) {
+            return $b['total'] <=> $a['total'];
+        });
+
+        return [
+            'grand_total'      => $grandTotal,
+            'invoice_count'    => count($uniqueInvoices),
+            'by_category'      => array_values($byCategory),
+            'pivot_categories' => $categoryNames,
+            'pivot_matrix'     => array_values($pivotMatrix),
+        ];
+    }
+
+    /**
+     * Spec L7 & UAT L9.7: Perbandingan Forecast (snapshot awal/terakhir) vs Order Aktual (Confirmed CLOSED-WON),
+     * Delivery Aktual, dan Omzet Invoice Aktual beserta selisih kuantitas, nilai, dan ketepatan waktu.
+     */
+    public static function computeForecastVsActual(
+        array $snapshots,
+        array $confirmedOrders,
+        array $actualDeliveries,
+        array $actualInvoicesByMonth
+    ): array {
+        $months = [];
+        $ensureMonth = function (string $ym) use (&$months): void {
+            if ($ym === '' || !preg_match('/^\d{4}-\d{2}$/', $ym)) {
+                return;
+            }
+            if (!isset($months[$ym])) {
+                $months[$ym] = [
+                    'month'                   => $ym,
+                    'opp_count'               => 0,
+                    'snap_gross_qty'          => 0.0,
+                    'snap_weighted_qty'       => 0.0,
+                    'snap_gross_value'        => 0.0,
+                    'snap_weighted_value'     => 0.0,
+                    'actual_confirmed_qty'    => 0.0,
+                    'actual_confirmed_value'  => 0.0,
+                    'actual_delivered_qty'    => 0.0,
+                    'actual_invoice_revenue'  => 0.0,
+                    'timely_closed_count'     => 0,
+                    'total_closed_count'      => 0,
+                ];
+            }
+        };
+
+        foreach ($snapshots as $sn) {
+            $ym = trim((string)($sn['month'] ?? $sn['snapshot_month'] ?? ''));
+            $ensureMonth($ym);
+            if (!isset($months[$ym])) {
+                continue;
+            }
+            $months[$ym]['opp_count']           += (int)($sn['opp_count'] ?? 0);
+            $months[$ym]['snap_gross_qty']       = round($months[$ym]['snap_gross_qty'] + (float)($sn['snap_gross_qty'] ?? 0), 2);
+            $months[$ym]['snap_weighted_qty']    = round($months[$ym]['snap_weighted_qty'] + (float)($sn['snap_weighted_qty'] ?? 0), 2);
+            $months[$ym]['snap_gross_value']     = round($months[$ym]['snap_gross_value'] + (float)($sn['snap_gross_value'] ?? 0), 2);
+            $months[$ym]['snap_weighted_value']  = round($months[$ym]['snap_weighted_value'] + (float)($sn['snap_weighted_value'] ?? 0), 2);
+        }
+
+        foreach ($confirmedOrders as $co) {
+            $ym = trim((string)($co['closing_month'] ?? ''));
+            $ensureMonth($ym);
+            if (!isset($months[$ym])) {
+                continue;
+            }
+            $months[$ym]['actual_confirmed_qty']   = round($months[$ym]['actual_confirmed_qty'] + (float)($co['confirmed_qty'] ?? 0), 2);
+            $months[$ym]['actual_confirmed_value'] = round($months[$ym]['actual_confirmed_value'] + (float)($co['confirmed_value'] ?? 0), 2);
+            $months[$ym]['total_closed_count']++;
+            $initialMonth = trim((string)($co['initial_forecast_month'] ?? ''));
+            if ($initialMonth === '' || $ym <= $initialMonth) {
+                $months[$ym]['timely_closed_count']++;
+            }
+        }
+
+        foreach ($actualDeliveries as $dl) {
+            $ym = trim((string)($dl['delivery_month'] ?? ''));
+            $ensureMonth($ym);
+            if (!isset($months[$ym])) {
+                continue;
+            }
+            $months[$ym]['actual_delivered_qty'] = round($months[$ym]['actual_delivered_qty'] + (float)($dl['delivered_qty'] ?? 0), 2);
+        }
+
+        foreach ($actualInvoicesByMonth as $ym => $rev) {
+            $ymStr = is_array($rev) ? trim((string)($rev['month'] ?? '')) : trim((string)$ym);
+            $val   = is_array($rev) ? (float)($rev['omzet'] ?? 0) : (float)$rev;
+            $ensureMonth($ymStr);
+            if (!isset($months[$ymStr])) {
+                continue;
+            }
+            $months[$ymStr]['actual_invoice_revenue'] = round($months[$ymStr]['actual_invoice_revenue'] + $val, 2);
+        }
+
+        ksort($months);
+        $out = [];
+        foreach ($months as $ym => $row) {
+            $row['variance_qty']          = round($row['actual_confirmed_qty'] - $row['snap_gross_qty'], 2);
+            $row['variance_value']        = round($row['actual_confirmed_value'] - $row['snap_weighted_value'], 2);
+            $row['revenue_vs_forecast']   = round($row['actual_invoice_revenue'] - $row['snap_weighted_value'], 2);
+            $row['qty_accuracy_pct']      = $row['snap_gross_qty'] > 0
+                ? round(($row['actual_confirmed_qty'] / $row['snap_gross_qty']) * 100.0, 2)
+                : null;
+            $row['ontime_rate_pct']       = $row['total_closed_count'] > 0
+                ? round(($row['timely_closed_count'] / $row['total_closed_count']) * 100.0, 2)
+                : null;
+            $out[] = $row;
+        }
+        return $out;
     }
 }

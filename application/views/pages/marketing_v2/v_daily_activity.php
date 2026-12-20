@@ -139,13 +139,23 @@ $preselectedPlanId = (int)$this->input->get('plan_id');
                             <?php if (!empty($a['verifier_nama'])): ?>
                                 <br><small class="text-muted"><?= htmlspecialchars($a['verifier_nama']) ?></small>
                             <?php endif; ?>
+                            <?php if (!empty($a['verification_notes'])): ?>
+                                <br><small class="text-info"><?= htmlspecialchars(mb_strimwidth((string)$a['verification_notes'], 0, 50, '...')) ?></small>
+                            <?php endif; ?>
                         </td>
                         <td class="text-nowrap">
+                            <?php
+                            $canEditAct = in_array($a['verification_status'], ['Submitted', 'Revision Required'], true)
+                                && ((int)$a['activity_owner_id'] === (int)sessPenggunaId() || $is_manager);
+                            ?>
+                            <?php if ($canEditAct): ?>
+                                <button type="button" class="btn btn-xs btn-outline-info btn-edit-act" data-act='<?= htmlspecialchars(json_encode($a), ENT_QUOTES, 'UTF-8') ?>' title="Edit / Perbaiki Daily Activity"><i class="fas fa-edit"></i></button>
+                            <?php endif; ?>
                             <?php if ($can_verify && in_array($a['verification_status'], ['Submitted', 'Revision Required'], true)): ?>
                                 <button type="button" class="btn btn-xs btn-success btn-verify-act" data-id="<?= (int)$a['id'] ?>" data-code="<?= htmlspecialchars($a['activity_code']) ?>" data-decision="Verified" title="Verify (Sah masuk KPI)"><i class="fas fa-check"></i></button>
                                 <button type="button" class="btn btn-xs btn-info btn-verify-act" data-id="<?= (int)$a['id'] ?>" data-code="<?= htmlspecialchars($a['activity_code']) ?>" data-decision="Revision Required" title="Minta Perbaikan"><i class="fas fa-undo"></i></button>
                                 <button type="button" class="btn btn-xs btn-danger btn-verify-act" data-id="<?= (int)$a['id'] ?>" data-code="<?= htmlspecialchars($a['activity_code']) ?>" data-decision="Rejected" title="Tolak"><i class="fas fa-times"></i></button>
-                            <?php else: ?>
+                            <?php elseif (!$canEditAct): ?>
                                 <span class="text-muted small">-</span>
                             <?php endif; ?>
                         </td>
@@ -162,8 +172,9 @@ $preselectedPlanId = (int)$this->input->get('plan_id');
     <div class="modal-dialog modal-lg">
         <div class="modal-content">
             <form id="formActivity" enctype="multipart/form-data">
+                <input type="hidden" name="id" id="actId" value="">
                 <div class="modal-header bg-success text-white">
-                    <h5 class="modal-title"><i class="fas fa-clipboard-list mr-1"></i> Catat Daily Activity Aktual</h5>
+                    <h5 class="modal-title" id="modalActivityTitle"><i class="fas fa-clipboard-list mr-1"></i> Catat Daily Activity Aktual</h5>
                     <button type="button" class="close text-white" data-dismiss="modal">&times;</button>
                 </div>
                 <div class="modal-body">
@@ -358,30 +369,78 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
+    let isEditingAct = false;
     function openActivityModal() {
+        isEditingAct = false;
+        $('#formActivity')[0].reset();
+        $('#actId').val('');
+        $('#modalActivityTitle').html('<i class="fas fa-clipboard-list mr-1"></i> Catat Daily Activity Aktual');
+        $('#actPlan option[data-temp="1"]').remove();
         $('#modalActivity').modal('show');
         if ($.fn.select2) {
-            $('.select2-act').select2({ dropdownParent: $('#modalActivity'), width: '100%' });
+            $('.select2-act').select2({ dropdownParent: $('#modalActivity'), width: '100%' }).trigger('change.select2');
         }
         $('#actPlan').trigger('change');
     }
 
     $('#btnNewActivity').on('click', openActivityModal);
 
+    $(document).on('click', '.btn-edit-act', function() {
+        const a = $(this).data('act');
+        isEditingAct = true;
+        $('#formActivity')[0].reset();
+        $('#actPlan option[data-temp="1"]').remove();
+        $('#actId').val(a.id || '');
+        $('#modalActivityTitle').html('<i class="fas fa-edit mr-1"></i> Edit / Perbaiki Daily Activity ' + escHtml(a.activity_code || ''));
+        if (a.plan_id) {
+            if ($('#actPlan option[value="' + parseInt(a.plan_id) + '"]').length === 0) {
+                $('#actPlan').append(`<option value="${parseInt(a.plan_id)}" data-temp="1">${escHtml((a.plan_code || ('Plan #' + a.plan_id)) + ' | ' + (a.planned_date || '') + ' | ' + (a.prospect_nama || ''))}</option>`);
+            }
+            $('#actPlan').val(a.plan_id);
+        } else {
+            $('#actPlan').val('');
+        }
+        $('#actCategory').val(a.execution_category || 'Planned');
+        $('#actDate').val(a.actual_date || '');
+        $('#actProspect').val(a.prospect_id || '');
+        $('#actType').val(a.activity_type || 'Visit');
+        $('#actProduk').val(a.produk_topik || '');
+        $('#formActivity [name="actual_pic_name"]').val(a.actual_pic_name || '');
+        $('#formActivity [name="activity_owner_id"]').val(a.activity_owner_id || '');
+        $('#formActivity [name="followup_owner_id"]').val(a.followup_owner_id || '');
+        $('#formActivity [name="is_actual_contact"]').val(String(a.is_actual_contact !== undefined ? a.is_actual_contact : '1'));
+        $('#formActivity [name="result_summary"]').val(a.result_summary || '');
+        $('#formActivity [name="next_action"]').val(a.next_action || '');
+        $('#formActivity [name="next_followup_date"]').val(a.next_followup_date || '');
+        $('#formActivity [name="evidence_notes"]').val(a.evidence_notes || '');
+        $('#modalActivity').modal('show');
+        if ($.fn.select2) {
+            $('.select2-act').select2({ dropdownParent: $('#modalActivity'), width: '100%' }).trigger('change.select2');
+        }
+        if (a.prospect_id) {
+            loadProspectRelations(a.prospect_id, a.actual_pic_id, a.opportunity_id);
+        }
+        setTimeout(() => { isEditingAct = false; }, 100);
+    });
+
     $('#actPlan').on('change', function() {
+        if (isEditingAct) return;
         const opt = $(this).find(':selected');
         if ($(this).val()) {
             $('#actCategory').val('Planned');
-            $('#actProspect').val(opt.data('prospect')).trigger('change');
-            $('#actType').val(opt.data('type'));
-            $('#actProduk').val(opt.data('produk'));
-            loadProspectRelations(opt.data('prospect'), opt.data('pic'), opt.data('opp'));
+            if (opt.data('prospect')) {
+                $('#actProspect').val(opt.data('prospect')).trigger('change.select2');
+                $('#actType').val(opt.data('type'));
+                $('#actProduk').val(opt.data('produk'));
+                loadProspectRelations(opt.data('prospect'), opt.data('pic'), opt.data('opp'));
+            }
         } else {
             $('#actCategory').val('Unplanned');
         }
     });
 
     $('#actProspect').on('change', function() {
+        if (isEditingAct) return;
         if (!$('#actPlan').val()) {
             loadProspectRelations($(this).val(), null, null);
         }

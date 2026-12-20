@@ -895,6 +895,28 @@ document.addEventListener('DOMContentLoaded', function() {
 							<option value="D">D</option>
 						</select>
 					</div>
+					<div class="form-group">
+						<label for="sumber_prospek" class="form-control-label">Sumber Prospek :</label>
+						<select class="form-control" id="sumber_prospek" name="sumber_prospek">
+							<option value="">- Pilih Sumber Prospek (Opsional) -</option>
+							<option value="Canvassing">Canvassing</option>
+							<option value="Referral">Referral</option>
+							<option value="Inbound / Digital">Inbound / Digital</option>
+							<option value="Event / Pameran">Event / Pameran</option>
+							<option value="Tender / E-Katalog">Tender / E-Katalog</option>
+							<option value="Repeat / Existing">Repeat / Existing</option>
+							<option value="Lainnya">Lainnya</option>
+						</select>
+					</div>
+					<div class="form-group">
+						<label for="lifecycle_status" class="form-control-label">Lifecycle Status :</label>
+						<select class="form-control" id="lifecycle_status" name="lifecycle_status">
+							<option value="Prospect" selected>Prospect</option>
+							<option value="Qualified">Qualified</option>
+							<option value="Customer">Customer</option>
+							<option value="Inactive">Inactive</option>
+						</select>
+					</div>
 					<div class="form-group" id='dpihakketiga'>
 						<label for="namapihakketiga" class="form-control-label">Nama Pihak Ketiga :</label>
 						<input type="text" class="form-control" id="namapihakketiga" name="namapihakketiga">
@@ -1013,6 +1035,28 @@ document.addEventListener('DOMContentLoaded', function() {
 							<option value="B">B</option>
 							<option value="C">C</option>
 							<option value="D">D</option>
+						</select>
+					</div>
+					<div class="form-group">
+						<label for="sumber_prospek" class="form-control-label">Sumber Prospek :</label>
+						<select class="form-control" id="sumber_prospek" name="sumber_prospek">
+							<option value="">- Pilih Sumber Prospek -</option>
+							<option value="Canvassing">Canvassing</option>
+							<option value="Referral">Referral</option>
+							<option value="Inbound / Digital">Inbound / Digital</option>
+							<option value="Event / Pameran">Event / Pameran</option>
+							<option value="Tender / E-Katalog">Tender / E-Katalog</option>
+							<option value="Repeat / Existing">Repeat / Existing</option>
+							<option value="Lainnya">Lainnya</option>
+						</select>
+					</div>
+					<div class="form-group">
+						<label for="lifecycle_status" class="form-control-label">Lifecycle Status :</label>
+						<select class="form-control" id="lifecycle_status" name="lifecycle_status">
+							<option value="Prospect">Prospect</option>
+							<option value="Qualified">Qualified</option>
+							<option value="Customer">Customer</option>
+							<option value="Inactive">Inactive</option>
 						</select>
 					</div>
 					<div class="form-group">
@@ -1416,6 +1460,8 @@ document.addEventListener('DOMContentLoaded', function() {
 								$('#main-modal-calonedit #namacaloncustomer').val(result['namacaloncustomer']);
 								$('#main-modal-calonedit #tipecustomer').val(result['tipecustomer']);
 								$('#main-modal-calonedit #kelascustomer').val(result['kelascustomer']);
+								$('#main-modal-calonedit #sumber_prospek').val(result['sumber_prospek'] || '');
+								$('#main-modal-calonedit #lifecycle_status').val(result['lifecycle_status'] || 'Prospect');
 								$('#main-modal-calonedit #provinsi').val(result['id_prov']);
 								var url = "<?php echo site_url('calonpelanggan/add_ajax_kota2'); ?>/" + result['id_prov'] + "/" + result['id_kota'];
 								$('#main-modal-calonedit #kota').load(url);
@@ -1468,6 +1514,8 @@ document.addEventListener('DOMContentLoaded', function() {
 							namacaloncustomer: $('#main-modal-calonedit #namacaloncustomer').val(),
 							kelascustomer: $('#main-modal-calonedit #kelascustomer').val(),
 							tipecustomer: $('#main-modal-calonedit #tipecustomer').val(),
+							sumber_prospek: $('#main-modal-calonedit #sumber_prospek').val(),
+							lifecycle_status: $('#main-modal-calonedit #lifecycle_status').val(),
 							provinsi: $('#main-modal-calonedit #provinsi').val(),
 							kota: $('#main-modal-calonedit #kota').val(),
 							alamatcaloncustomer: $('#main-modal-calonedit #alamatcaloncustomer').val(),

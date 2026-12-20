@@ -149,7 +149,8 @@ $pendingTransfers = array_filter($transfers, function ($t) { return $t['status']
                                 <?php endif; ?>
                             </td>
                             <td class="text-nowrap">
-                                <?php if (in_array($pl['status'], ['Draft', 'Revision'], true)): ?>
+                                <?php if (in_array($pl['status'], ['Draft', 'Revision'], true) && ((int)$pl['marketing_id'] === (int)sessPenggunaId() || $is_manager)): ?>
+                                    <button type="button" class="btn btn-xs btn-outline-info btn-edit-plan" data-plan='<?= htmlspecialchars(json_encode($pl), ENT_QUOTES, 'UTF-8') ?>' title="Edit / Perbaiki Weekly Plan"><i class="fas fa-edit"></i></button>
                                     <button type="button" class="btn btn-xs btn-warning btn-submit-plan" data-id="<?= (int)$pl['id'] ?>" title="Kirim ke GM"><i class="fas fa-paper-plane"></i></button>
                                 <?php endif; ?>
                                 <?php if ($can_approve && $pl['status'] === 'Submitted'): ?>
@@ -225,8 +226,9 @@ $pendingTransfers = array_filter($transfers, function ($t) { return $t['status']
     <div class="modal-dialog modal-lg">
         <div class="modal-content">
             <form id="formPlan">
+                <input type="hidden" name="id" id="planId" value="">
                 <div class="modal-header bg-primary text-white">
-                    <h5 class="modal-title"><i class="fas fa-calendar-plus mr-1"></i> Buat Weekly Plan Marketing</h5>
+                    <h5 class="modal-title" id="modalPlanTitle"><i class="fas fa-calendar-plus mr-1"></i> Buat Weekly Plan Marketing</h5>
                     <button type="button" class="close text-white" data-dismiss="modal">&times;</button>
                 </div>
                 <div class="modal-body">
@@ -389,11 +391,50 @@ document.addEventListener('DOMContentLoaded', function() {
 
     $('#btnNewPlan').on('click', function() {
         $('#formPlan')[0].reset();
+        $('#planId').val('');
+        $('#modalPlanTitle').html('<i class="fas fa-calendar-plus mr-1"></i> Buat Weekly Plan Marketing');
+        $('#planPic').html('<option value="">-- Pilih Prospect dulu --</option>');
+        $('#planOpportunity').html('<option value="">-- Belum/Tanpa Opportunity Spesifik --</option>');
         $('#transferWarn').addClass('d-none');
         $('#transferReasonWrap').addClass('d-none');
         $('#modalPlan').modal('show');
         if ($.fn.select2) {
-            $('.select2-modal').select2({ dropdownParent: $('#modalPlan'), width: '100%' });
+            $('.select2-modal').select2({ dropdownParent: $('#modalPlan'), width: '100%' }).trigger('change.select2');
+        }
+    });
+
+    function loadPlanOpportunities(prospectId, selectedOpp) {
+        $('#planOpportunity').html('<option value="">Memuat Opportunity...</option>');
+        $.getJSON('<?= base_url('marketing_plan/get_opportunities_by_prospect/') ?>' + prospectId, function(res) {
+            let html = '<option value="">-- Belum/Tanpa Opportunity Spesifik --</option>';
+            (res.data || []).forEach(function(o) {
+                const sel = (selectedOpp && parseInt(selectedOpp) === parseInt(o.id)) ? 'selected' : '';
+                html += `<option value="${parseInt(o.id)}" data-owner="${parseInt(o.marketing_owner_id)}" ${sel}>${escHtml(o.opportunity_code)} - ${escHtml(o.title)} [${escHtml(o.funnel_status)}] (Owner: ${escHtml(o.owner_nama || '-')})</option>`;
+            });
+            $('#planOpportunity').html(html).trigger('change');
+        });
+    }
+
+    $(document).on('click', '.btn-edit-plan', function() {
+        const pl = $(this).data('plan');
+        $('#formPlan')[0].reset();
+        $('#planId').val(pl.id || '');
+        $('#modalPlanTitle').html('<i class="fas fa-edit mr-1"></i> Edit / Perbaiki Weekly Plan ' + escHtml(pl.plan_code || ''));
+        $('#planProspect').val(pl.prospect_id || '');
+        $('#formPlan [name="planned_date"]').val(pl.planned_date || '');
+        $('#formPlan [name="planned_time"]').val(pl.planned_time ? String(pl.planned_time).substring(0, 5) : '');
+        $('#formPlan [name="activity_type"]').val(pl.activity_type || 'Visit');
+        $('#planBarang').val(pl.id_barang || '');
+        $('#planProdukTopik').val(pl.produk_topik || '');
+        $('#formPlan [name="objective"]').val(pl.objective || '');
+        $('#formPlan [name="expected_output"]').val(pl.expected_output || '');
+        $('#modalPlan').modal('show');
+        if ($.fn.select2) {
+            $('.select2-modal').select2({ dropdownParent: $('#modalPlan'), width: '100%' }).trigger('change.select2');
+        }
+        if (pl.prospect_id) {
+            loadPics(pl.prospect_id, '#planPic', pl.pic_id);
+            loadPlanOpportunities(pl.prospect_id, pl.opportunity_id);
         }
     });
 
@@ -420,14 +461,7 @@ document.addEventListener('DOMContentLoaded', function() {
         const pid = $(this).val();
         if (!pid) return;
         loadPics(pid, '#planPic', null);
-        $('#planOpportunity').html('<option value="">Memuat Opportunity...</option>');
-        $.getJSON('<?= base_url('marketing_plan/get_opportunities_by_prospect/') ?>' + pid, function(res) {
-            let html = '<option value="">-- Belum/Tanpa Opportunity Spesifik --</option>';
-            (res.data || []).forEach(function(o) {
-                html += `<option value="${parseInt(o.id)}" data-owner="${parseInt(o.marketing_owner_id)}">${escHtml(o.opportunity_code)} - ${escHtml(o.title)} [${escHtml(o.funnel_status)}] (Owner: ${escHtml(o.owner_nama || '-')})</option>`;
-            });
-            $('#planOpportunity').html(html);
-        });
+        loadPlanOpportunities(pid, null);
     });
 
     $('#planOpportunity').on('change', function() {

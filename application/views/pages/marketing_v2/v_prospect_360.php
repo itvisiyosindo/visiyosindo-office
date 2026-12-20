@@ -20,8 +20,10 @@ $acts = $data360['activities'];
                     <code>Prospect ID #<?= (int)$pr['id'] ?> (<?= htmlspecialchars($pr['kodecaloncustomer'] ?: '-') ?>)</code>
                     <?php if ($cust): ?>
                         <span class="badge badge-success ml-2">Customer ID #<?= (int)$cust['id'] ?> (<?= htmlspecialchars($cust['kodecustomer']) ?>)</span>
-                    <?php else: ?>
-                        <span class="badge badge-info ml-2">Lifecycle: Prospect</span>
+                    <?php endif; ?>
+                    <span class="badge badge-info ml-1">Lifecycle: <?= htmlspecialchars(!empty($pr['lifecycle_status']) ? $pr['lifecycle_status'] : ($cust ? 'Customer' : 'Prospect')) ?></span>
+                    <?php if (!empty($pr['sumber_prospek'])): ?>
+                        <span class="badge badge-light border ml-1">Sumber: <?= htmlspecialchars($pr['sumber_prospek']) ?></span>
                     <?php endif; ?>
                 </div>
                 <h4 class="font-weight-bold mb-1"><?= htmlspecialchars($pr['namacaloncustomer']) ?></h4>

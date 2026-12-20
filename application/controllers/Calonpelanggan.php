@@ -19,6 +19,7 @@ class calonpelanggan extends CI_Controller
         $this->load->model('md_pelangganan');
         $this->load->model('md_pengguna');
         $this->load->model('md_prov_kota');
+        $this->load->model('Md_marketing_system', 'mkt_sys');
         $this->load->helper('encrypt_helper');
     }
 
@@ -292,6 +293,13 @@ class calonpelanggan extends CI_Controller
         $data['alamatcaloncustomer'] = $alamatCalon;
         $data['email']    = $this->input->post('email');
         $data['website'] = $this->input->post('website');
+        if ($this->db->field_exists('sumber_prospek', 'calonpelanggan')) {
+            $data['sumber_prospek'] = trim((string)$this->input->post('sumber_prospek')) ?: null;
+        }
+        if ($this->db->field_exists('lifecycle_status', 'calonpelanggan')) {
+            $lc = trim((string)$this->input->post('lifecycle_status'));
+            $data['lifecycle_status'] = in_array($lc, ['Prospect', 'Qualified', 'Customer', 'Inactive'], true) ? $lc : 'Prospect';
+        }
 
         $marketingPost = $this->input->post('namamarketing');
         $marketingId = (!empty($marketingPost) && is_numeric($marketingPost)) ? $marketingPost : sessPenggunaId();
@@ -452,6 +460,15 @@ class calonpelanggan extends CI_Controller
         $data['alamatcaloncustomer'] = $this->input->post('alamatcaloncustomer');
         $data['email']    = $this->input->post('email');
         $data['website'] = $this->input->post('website');
+        if ($this->db->field_exists('sumber_prospek', 'calonpelanggan')) {
+            $data['sumber_prospek'] = trim((string)$this->input->post('sumber_prospek')) ?: null;
+        }
+        if ($this->db->field_exists('lifecycle_status', 'calonpelanggan')) {
+            $lc = trim((string)$this->input->post('lifecycle_status'));
+            if (in_array($lc, ['Prospect', 'Qualified', 'Customer', 'Inactive'], true)) {
+                $data['lifecycle_status'] = $lc;
+            }
+        }
         if (sessPenggunaId() != '33') {
             $data['pengguna_id'] = sessPenggunaId();
         }

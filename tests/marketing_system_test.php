@@ -45,6 +45,9 @@ assertEq($pipe['gross_pipeline'], 2000000000.0, 'Spec K5: Gross Total Pipeline =
 assertEq($pipe['weighted_pipeline'], 955000000.0, 'Spec K5: Weighted Pipeline = Rp 955.000.000');
 assertEq($pipe['gross_potential_closing'], 1350000000.0, 'Spec K5/H9/H10: Maret Gross Potential = Rp 1.350.000.000 (CLOSED-WON/LOST excluded)');
 assertEq($pipe['weighted_potential_closing'], 810000000.0, 'Spec K5: Maret Weighted Potential = Rp 810.000.000');
+assertEq($pipe['by_month'][0]['hot'], 1350000000.0, 'Gambar 1 Box 4: Maret HOT breakdown = Rp 1.350.000.000');
+assertEq($pipe['by_month'][1]['warm'], 400000000.0, 'Gambar 1 Box 4: April WARM breakdown = Rp 400.000.000');
+assertEq($pipe['by_month'][2]['cool'], 250000000.0, 'Gambar 1 Box 4: Mei COOL breakdown = Rp 250.000.000');
 
 // -----------------------------------------------------------------------------
 // 2. Spec L4 / L5 / L9: Demand Forecast, Order vs Delivery Month, Delivery Guard & Confirmed Orders
@@ -178,6 +181,53 @@ assertEq(Md_marketing_system::normalizeWaPhone('0812-3456-7890'), '6281234567890
 assertEq(Md_marketing_system::normalizeWaPhone('+62 813 7896 9997'), '6281378969997', 'WA Phone: +62 formatted cleanly');
 assertEq(Md_marketing_system::normalizeWaPhone('81234567890'), '6281234567890', 'WA Phone: 8xx prefixed with 62');
 assertEq(Md_marketing_system::normalizeWaPhone('12345'), '', 'WA Phone: too short rejected');
+
+// -----------------------------------------------------------------------------
+// 5. Spec M5 / M6 / M8.3 / M8.4 / M8.5: Invoice Pivot Reconciliation & Deduplication
+// -----------------------------------------------------------------------------
+$pivotRes = Marketing_kpi_engine::allocateInvoicePivot([
+    // Invoice #101 multi-kategori dengan retur Rp 200jt (raw lines = 1.000jt, net invoice = 800jt -> alokasi proporsional 80%)
+    ['id_invoice' => 101, 'group_id' => 105, 'nama_marketing' => 'Marketing A', 'net_omzet' => 800000000],
+    // Duplikat Invoice #101 -> wajib ditolak (Spec M8.4)
+    ['id_invoice' => 101, 'group_id' => 105, 'nama_marketing' => 'Marketing A', 'net_omzet' => 800000000],
+    // Invoice #102 tanpa line item -> masuk kategori Lainnya agar total pivot == total invoice
+    ['id_invoice' => 102, 'group_id' => 745, 'nama_marketing' => 'Marketing B', 'net_omzet' => 150000000],
+], [
+    ['id_invoice' => 101, 'nama_kategori' => 'Mobile X-Ray', 'line_omzet' => 750000000, 'qty' => 1],
+    ['id_invoice' => 101, 'nama_kategori' => 'USG',          'line_omzet' => 250000000, 'qty' => 1],
+]);
+assertEq($pivotRes['invoice_count'], 2, 'Spec M8.4: Duplicate Invoice ID rejected (count = 2)');
+assertEq($pivotRes['grand_total'], 950000000.0, 'Spec M5/M8.5: Pivot grand total reconciles exactly to net invoice omzet after retur');
+$mktARow = $pivotRes['pivot_matrix'][0];
+assertEq($mktARow['categories']['Mobile X-Ray'], 600000000.0, 'Spec M8.3/M8.5: Mobile X-Ray gets 75% of net 800jt = 600jt');
+assertEq($mktARow['categories']['USG'], 200000000.0, 'Spec M8.3/M8.5: USG gets 25% of net 800jt = 200jt');
+assertEq($mktARow['total'], 800000000.0, 'Spec M5: Marketing A row sum matches net invoice exactly');
+
+// -----------------------------------------------------------------------------
+// 6. Spec L7 / UAT L9.7: Forecast vs Actual Variance & On-Time Closing Rate
+// -----------------------------------------------------------------------------
+$fva = Marketing_kpi_engine::computeForecastVsActual(
+    [
+        ['month' => '2027-05', 'opp_count' => 2, 'snap_gross_qty' => 5, 'snap_weighted_qty' => 2.5, 'snap_gross_value' => 3000000000, 'snap_weighted_value' => 1500000000],
+    ],
+    [
+        ['closing_month' => '2027-05', 'confirmed_qty' => 3, 'confirmed_value' => 1800000000, 'initial_forecast_month' => '2027-05'], // on-time
+        ['closing_month' => '2027-05', 'confirmed_qty' => 1, 'confirmed_value' => 200000000,  'initial_forecast_month' => '2027-04'], // delayed 1 month
+    ],
+    [
+        ['delivery_month' => '2027-05', 'delivered_qty' => 2],
+    ],
+    [
+        ['month' => '2027-05', 'omzet' => 1200000000],
+    ]
+);
+assertEq(count($fva), 1, 'Spec L9.7: Forecast vs Actual aggregates single month bucket');
+assertEq($fva[0]['actual_confirmed_qty'], 4.0, 'Spec L9.7: Actual confirmed qty = 4');
+assertEq($fva[0]['variance_qty'], -1.0, 'Spec L9.7: Variance qty = 4 - 5 = -1');
+assertEq($fva[0]['variance_value'], 500000000.0, 'Spec L9.7: Variance value = 2.0M - 1.5M = +500jt');
+assertEq($fva[0]['actual_delivered_qty'], 2.0, 'Spec L7: Actual delivered qty = 2');
+assertEq($fva[0]['actual_invoice_revenue'], 1200000000.0, 'Spec L7: Actual invoice revenue = 1.2M');
+assertEq($fva[0]['ontime_rate_pct'], 50.0, 'Spec L9.7: 1 of 2 closed on time => 50%');
 
 echo "\nTotal Passed: {$passed}, Failed: {$failed}\n";
 exit($failed > 0 ? 1 : 0);

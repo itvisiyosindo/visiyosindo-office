@@ -21,19 +21,30 @@ class Marketing_pipeline extends CI_Controller
     public function index()
     {
         grantAccessFor('all');
+        $this->load->model('Md_marketing_analytics', 'mkt_ana');
 
-        $uid       = (int)sessPenggunaId();
-        $isManager = $this->mkt_sys->isMarketingManagerOrAdmin();
-        $status    = trim((string)$this->input->get('funnel_status', true));
-        $month     = trim((string)$this->input->get('closing_month', true));
-        $mktFilter = $isManager ? (int)$this->input->get('marketing_id') : $uid;
-        $valStatus = trim((string)$this->input->get('closing_validation_status', true));
+        $uid        = (int)sessPenggunaId();
+        $isManager  = $this->mkt_sys->isMarketingManagerOrAdmin();
+        $status     = trim((string)$this->input->get('funnel_status', true));
+        $month      = trim((string)$this->input->get('closing_month', true));
+        $mktFilter  = $isManager ? (int)$this->input->get('marketing_id') : $uid;
+        $valStatus  = trim((string)$this->input->get('closing_validation_status', true));
+        $prospectId = (int)$this->input->get('prospect_id') ?: null;
+        $provinsi   = trim((string)$this->input->get('provinsi', true));
+        $kategori   = trim((string)$this->input->get('kategori', true));
+        $brand      = trim((string)$this->input->get('brand', true));
+        $idBarang   = (int)$this->input->get('id_barang') ?: null;
 
         $filters = [
             'marketing_id'              => $mktFilter > 0 ? $mktFilter : null,
+            'prospect_id'               => $prospectId,
+            'provinsi'                  => $provinsi !== '' ? $provinsi : null,
             'funnel_status'             => $status !== '' ? $status : null,
             'closing_month'             => $month !== '' ? $month : null,
             'closing_validation_status' => $valStatus !== '' ? $valStatus : null,
+            'kategori'                  => $kategori !== '' ? $kategori : null,
+            'brand'                     => $brand !== '' ? $brand : null,
+            'id_barang'                 => $idBarang,
         ];
 
         $opportunities = $this->mkt_ops->getOpportunities($filters);
@@ -51,9 +62,17 @@ class Marketing_pipeline extends CI_Controller
         $page_data['status_filter']     = $status;
         $page_data['month_filter']      = $month;
         $page_data['marketing_filter']  = $mktFilter;
+        $page_data['prospect_filter']   = $prospectId;
+        $page_data['provinsi_filter']   = $provinsi;
+        $page_data['kategori_filter']   = $kategori;
+        $page_data['brand_filter']      = $brand;
+        $page_data['barang_filter']     = $idBarang;
         $page_data['prospects']         = $this->mkt_sys->getProspectList();
         $page_data['products']          = $this->mkt_sys->getProductCatalog();
         $page_data['marketing_users']   = $this->mkt_sys->getMarketingUsers();
+        $page_data['provinces']         = $this->mkt_ana->getAvailableProvinces();
+        $page_data['categories']        = $this->mkt_ana->getAvailableCategories();
+        $page_data['brands']            = $this->mkt_ana->getAvailableBrands();
 
         $this->load->view('index', $page_data);
     }
@@ -209,6 +228,31 @@ class Marketing_pipeline extends CI_Controller
             return;
         }
         $post = $this->input->post(null, true);
+        if (!empty($_FILES['line_evidence']['name'])) {
+            if (!isset($_FILES['line_evidence']['error']) || (int)$_FILES['line_evidence']['error'] !== UPLOAD_ERR_OK) {
+                $this->_json(['status' => 'error', 'message' => 'Gagal mengunggah lampiran kebutuhan produk (maks 10 MB).']);
+                return;
+            }
+            $dir = FCPATH . 'uploads/marketing_lines/';
+            if (!is_dir($dir)) {
+                @mkdir($dir, 0755, true);
+            }
+            $ext = strtolower(pathinfo($_FILES['line_evidence']['name'], PATHINFO_EXTENSION));
+            if (!in_array($ext, ['pdf', 'jpg', 'jpeg', 'png', 'doc', 'docx', 'xls', 'xlsx'], true)) {
+                $this->_json(['status' => 'error', 'message' => 'Format lampiran tidak didukung (pdf, jpg, png, doc/x, xls/x).']);
+                return;
+            }
+            if ((int)$_FILES['line_evidence']['size'] > 10 * 1024 * 1024) {
+                $this->_json(['status' => 'error', 'message' => 'Ukuran file lampiran maksimal 10 MB.']);
+                return;
+            }
+            $fname = 'line_' . $oppId . '_' . date('Ymd_His') . '_' . bin2hex(random_bytes(3)) . '.' . $ext;
+            if (!move_uploaded_file($_FILES['line_evidence']['tmp_name'], $dir . $fname)) {
+                $this->_json(['status' => 'error', 'message' => 'Gagal menyimpan file lampiran ke server.']);
+                return;
+            }
+            $post['evidence_path'] = 'uploads/marketing_lines/' . $fname;
+        }
         $res  = $this->mkt_ops->saveOpportunityLine($oppId, $post, (string)($post['reason'] ?? ''), $uid, true);
         $this->_json($res);
     }

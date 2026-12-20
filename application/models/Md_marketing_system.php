@@ -374,6 +374,8 @@ class Md_marketing_system extends CI_Model
         // Safe column additions on legacy tables with strict sql_mode fallback
         $this->_ensureLegacyColumn($db, 'calonpelangganpic', 'is_active', 'TINYINT(1) NOT NULL DEFAULT 1');
         $this->_ensureLegacyColumn($db, 'sph_penawaran', 'opportunity_id', 'INT(11) NULL DEFAULT NULL');
+        $this->_ensureLegacyColumn($db, 'calonpelanggan', 'sumber_prospek', 'VARCHAR(60) NULL DEFAULT NULL');
+        $this->_ensureLegacyColumn($db, 'calonpelanggan', 'lifecycle_status', "VARCHAR(30) NOT NULL DEFAULT 'Prospect'");
 
         $db->db_debug = $origDebug;
         return true;
@@ -811,10 +813,51 @@ class Md_marketing_system extends CI_Model
             $items[(int)$r->id_barang] = [
                 'id_barang'       => (int)$r->id_barang,
                 'available_stock' => round((float)$r->available_stock, 2),
+                'committed_stock' => 0.0,
+                'free_stock'      => round((float)$r->available_stock, 2),
                 'last_stock_in'   => $r->last_stock_in ?: null,
             ];
             if (!empty($r->last_stock_in) && ($latestTs === null || $r->last_stock_in > $latestTs)) {
                 $latestTs = $r->last_stock_in;
+            }
+        }
+
+        // Hitung stok terikat (committed stock) dari Confirmed Orders CLOSED-WON tervalidasi yang belum terkirim penuh (Spec L7)
+        if ($this->db->table_exists('mkt_opportunity_lines') && $this->db->table_exists('mkt_opportunities')) {
+            $this->db->select("
+                l.id_barang,
+                COALESCE(SUM(GREATEST(0, COALESCE(l.confirmed_qty, 0) - COALESCE((
+                    SELECT SUM(ds.qty) FROM mkt_delivery_schedules ds
+                    WHERE ds.opportunity_line_id = l.id AND ds.status = 'Delivered'
+                ), 0))), 0) AS committed_qty
+            ", false)
+                ->from('mkt_opportunity_lines l')
+                ->join('mkt_opportunities o', 'o.id = l.opportunity_id', 'inner')
+                ->where('l.deleted', 0)
+                ->where('o.deleted', 0)
+                ->where('o.funnel_status', 'CLOSED-WON')
+                ->where('o.closing_validation_status', 'VALIDATED')
+                ->where('l.id_barang IS NOT NULL', null, false);
+            if (!empty($cleanIds)) {
+                $this->db->where_in('l.id_barang', $cleanIds);
+            }
+            $this->db->group_by('l.id_barang');
+            $commRows = $this->db->get()->result();
+            foreach ($commRows as $cr) {
+                $bid = (int)$cr->id_barang;
+                $commQty = round((float)$cr->committed_qty, 2);
+                if (!isset($items[$bid])) {
+                    $items[$bid] = [
+                        'id_barang'       => $bid,
+                        'available_stock' => 0.0,
+                        'committed_stock' => $commQty,
+                        'free_stock'      => 0.0,
+                        'last_stock_in'   => null,
+                    ];
+                } else {
+                    $items[$bid]['committed_stock'] = $commQty;
+                    $items[$bid]['free_stock']      = max(0.0, round($items[$bid]['available_stock'] - $commQty, 2));
+                }
             }
         }
 

@@ -161,6 +161,13 @@ class Md_calonpelanggan extends CI_Model
     function getAllCalonPelangganById($id)
     {
         $where = array('calonpelanggan.id' => $id);
+        $extraSelect = '';
+        if ($this->db->field_exists('sumber_prospek', 'calonpelanggan')) {
+            $extraSelect .= ', calonpelanggan.sumber_prospek';
+        }
+        if ($this->db->field_exists('lifecycle_status', 'calonpelanggan')) {
+            $extraSelect .= ', calonpelanggan.lifecycle_status';
+        }
         return $this->db
             ->select('
 				calonpelanggan.id,
@@ -179,7 +186,7 @@ class Md_calonpelanggan extends CI_Model
                 calonpelanggan.alamatcaloncustomer,
                 calonpelanggan.email,
                 calonpelanggan.website,
-                calonpelanggan.data_created
+                calonpelanggan.data_created' . $extraSelect . '
             ')
             ->join('pengguna', 'pengguna.pengguna_id = calonpelanggan.pengguna_id', 'left')
             ->join('provinsi', 'calonpelanggan.provinsi = provinsi.kode', 'left')

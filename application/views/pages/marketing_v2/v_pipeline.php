@@ -80,38 +80,88 @@ $pendingClosing = count(array_filter($opportunities, function ($o) { return ($o[
 
 <div class="card mb-3">
     <div class="card-body py-3">
-        <form method="get" class="form-row align-items-end">
-            <div class="col-md-2">
-                <label class="small font-weight-bold mb-1">Status Funnel</label>
-                <select name="funnel_status" class="form-control form-control-sm">
-                    <option value="">Semua Status</option>
-                    <option value="ACTIVE" <?= $status_filter === 'ACTIVE' ? 'selected' : '' ?>>Aktif (COOL+WARM+HOT)</option>
-                    <?php foreach (array_keys($funnelBadges) as $st): ?>
-                        <option value="<?= $st ?>" <?= $status_filter === $st ? 'selected' : '' ?>><?= $st ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-            <div class="col-md-2">
-                <label class="small font-weight-bold mb-1">Expected Closing</label>
-                <input type="month" name="closing_month" class="form-control form-control-sm" value="<?= htmlspecialchars($month_filter) ?>">
-            </div>
-            <?php if ($is_manager): ?>
-            <div class="col-md-3">
-                <label class="small font-weight-bold mb-1">Marketing Owner</label>
-                <select name="marketing_id" class="form-control form-control-sm">
-                    <option value="0">Semua Marketing</option>
-                    <?php foreach ($marketing_users as $mu): ?>
-                        <option value="<?= (int)$mu['pengguna_id'] ?>" <?= (int)$marketing_filter === (int)$mu['pengguna_id'] ? 'selected' : '' ?>><?= htmlspecialchars($mu['nama']) ?></option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-            <?php endif; ?>
-            <div class="col-md-5 d-flex flex-wrap" style="gap: 6px;">
-                <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-filter mr-1"></i> Filter</button>
-                <button type="button" class="btn btn-sm btn-success" id="btnNewOpp"><i class="fas fa-plus mr-1"></i> Buat Opportunity</button>
+        <form method="get">
+            <div class="form-row align-items-end">
+                <div class="col-md-2 mb-2">
+                    <label class="small font-weight-bold mb-1">Status Funnel</label>
+                    <select name="funnel_status" class="form-control form-control-sm">
+                        <option value="">Semua Status</option>
+                        <option value="ACTIVE" <?= $status_filter === 'ACTIVE' ? 'selected' : '' ?>>Aktif (COOL+WARM+HOT)</option>
+                        <?php foreach (array_keys($funnelBadges) as $st): ?>
+                            <option value="<?= $st ?>" <?= $status_filter === $st ? 'selected' : '' ?>><?= $st ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-md-2 mb-2">
+                    <label class="small font-weight-bold mb-1">Expected Closing</label>
+                    <input type="month" name="closing_month" class="form-control form-control-sm" value="<?= htmlspecialchars($month_filter) ?>">
+                </div>
                 <?php if ($is_manager): ?>
-                    <button type="button" class="btn btn-sm btn-outline-secondary" id="btnImportLegacy" title="Impor prospek aktif dari tabel Target Penjualan lama"><i class="fas fa-file-import mr-1"></i> Impor Target Lama</button>
+                <div class="col-md-2 mb-2">
+                    <label class="small font-weight-bold mb-1">Marketing Owner</label>
+                    <select name="marketing_id" class="form-control form-control-sm">
+                        <option value="0">Semua Marketing</option>
+                        <?php foreach ($marketing_users as $mu): ?>
+                            <option value="<?= (int)$mu['pengguna_id'] ?>" <?= (int)$marketing_filter === (int)$mu['pengguna_id'] ? 'selected' : '' ?>><?= htmlspecialchars($mu['nama']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
                 <?php endif; ?>
+                <div class="col-md-3 mb-2">
+                    <label class="small font-weight-bold mb-1">Prospect / Institusi</label>
+                    <select name="prospect_id" class="form-control form-control-sm">
+                        <option value="">Semua Prospect</option>
+                        <?php foreach ($prospects as $pr): ?>
+                            <option value="<?= (int)$pr['id'] ?>" <?= (int)($prospect_filter ?? 0) === (int)$pr['id'] ? 'selected' : '' ?>><?= htmlspecialchars($pr['namacaloncustomer']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-md-3 mb-2">
+                    <label class="small font-weight-bold mb-1">Wilayah / Provinsi</label>
+                    <select name="provinsi" class="form-control form-control-sm">
+                        <option value="">Semua Wilayah</option>
+                        <?php foreach (($provinces ?? []) as $pv): ?>
+                            <option value="<?= htmlspecialchars($pv['kode']) ?>" <?= ($provinsi_filter ?? '') === $pv['kode'] ? 'selected' : '' ?>><?= htmlspecialchars($pv['nama']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            </div>
+            <div class="form-row align-items-end">
+                <div class="col-md-2 mb-1">
+                    <label class="small font-weight-bold mb-1">Kategori Produk</label>
+                    <select name="kategori" class="form-control form-control-sm">
+                        <option value="">Semua Kategori</option>
+                        <?php foreach (($categories ?? []) as $cat): ?>
+                            <option value="<?= htmlspecialchars($cat) ?>" <?= ($kategori_filter ?? '') === $cat ? 'selected' : '' ?>><?= htmlspecialchars($cat) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-md-2 mb-1">
+                    <label class="small font-weight-bold mb-1">Brand</label>
+                    <select name="brand" class="form-control form-control-sm">
+                        <option value="">Semua Brand</option>
+                        <?php foreach (($brands ?? []) as $br): ?>
+                            <option value="<?= htmlspecialchars($br) ?>" <?= ($brand_filter ?? '') === $br ? 'selected' : '' ?>><?= htmlspecialchars($br) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-md-3 mb-1">
+                    <label class="small font-weight-bold mb-1">Produk / SKU</label>
+                    <select name="id_barang" class="form-control form-control-sm">
+                        <option value="">Semua Produk</option>
+                        <?php foreach ($products as $p): ?>
+                            <option value="<?= (int)$p['id_barang'] ?>" <?= (int)($barang_filter ?? 0) === (int)$p['id_barang'] ? 'selected' : '' ?>><?= htmlspecialchars($p['nama_barang']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-md-5 d-flex flex-wrap mb-1" style="gap: 6px;">
+                    <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-filter mr-1"></i> Filter</button>
+                    <a href="<?= base_url('marketing_pipeline') ?>" class="btn btn-sm btn-outline-secondary" title="Reset Filter"><i class="fas fa-undo"></i></a>
+                    <button type="button" class="btn btn-sm btn-success" id="btnNewOpp"><i class="fas fa-plus mr-1"></i> Buat Opportunity</button>
+                    <?php if ($is_manager): ?>
+                        <button type="button" class="btn btn-sm btn-outline-secondary" id="btnImportLegacy" title="Impor prospek aktif dari tabel Target Penjualan lama"><i class="fas fa-file-import mr-1"></i> Impor Target Lama</button>
+                    <?php endif; ?>
+                </div>
             </div>
         </form>
     </div>

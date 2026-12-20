@@ -26,16 +26,29 @@ class Md_marketing_analytics extends CI_Model
         $tahun        = (int)($filters['tahun'] ?: date('Y'));
         $bulan        = (int)($filters['bulan'] ?: date('n'));
         $marketingId  = !empty($filters['marketing_id']) ? (int)$filters['marketing_id'] : null;
+        $prospectId   = !empty($filters['prospect_id']) ? (int)$filters['prospect_id'] : null;
+        $oppId        = !empty($filters['opportunity_id']) ? (int)$filters['opportunity_id'] : null;
+        $provinsi     = trim((string)($filters['provinsi'] ?? ''));
         $funnelStatus = trim((string)($filters['funnel_status'] ?? ''));
         $kategori     = trim((string)($filters['kategori'] ?? ''));
+        $brand        = trim((string)($filters['brand'] ?? ''));
+        $idBarang     = !empty($filters['id_barang']) ? (int)$filters['id_barang'] : null;
+        $closingMonth = trim((string)($filters['closing_month'] ?? ''));
         $orderMonth   = trim((string)($filters['target_order_month'] ?? ''));
         $delivMonth   = trim((string)($filters['expected_delivery_month'] ?? ''));
-        $selectedYm   = sprintf('%04d-%02d', $tahun, $bulan);
+        $selectedYm   = $closingMonth !== '' ? $closingMonth : sprintf('%04d-%02d', $tahun, $bulan);
 
-        // 1. Opportunities & Pipeline (Spec D4 & F)
+        // 1. Opportunities & Pipeline (Spec D4, F & H12 — seluruh filter konsisten diterapkan)
         $opps = $this->mkt_ops->getOpportunities([
-            'marketing_id'  => $marketingId,
-            'funnel_status' => $funnelStatus !== '' ? $funnelStatus : null,
+            'marketing_id'   => $marketingId,
+            'prospect_id'    => $prospectId,
+            'opportunity_id' => $oppId,
+            'provinsi'       => $provinsi !== '' ? $provinsi : null,
+            'funnel_status'  => $funnelStatus !== '' ? $funnelStatus : null,
+            'kategori'       => $kategori !== '' ? $kategori : null,
+            'brand'          => $brand !== '' ? $brand : null,
+            'id_barang'      => $idBarang,
+            'closing_month'  => $closingMonth !== '' ? $closingMonth : null,
         ]);
         $pipelineMetrics = Marketing_kpi_engine::computePipelineMetrics($opps, $selectedYm);
 
@@ -47,8 +60,13 @@ class Md_marketing_analytics extends CI_Model
         // 3. Demand Forecast & Stock Readiness (Spec L7 & L8)
         $demandData = $this->getDemandForecastReport([
             'marketing_id'            => $marketingId,
+            'prospect_id'             => $prospectId,
+            'opportunity_id'          => $oppId,
+            'provinsi'                => $provinsi,
             'funnel_status'           => $funnelStatus,
             'kategori'                => $kategori,
+            'brand'                   => $brand,
+            'id_barang'               => $idBarang,
             'target_order_month'      => $orderMonth,
             'expected_delivery_month' => $delivMonth,
             'tahun'                   => $tahun,
@@ -56,11 +74,11 @@ class Md_marketing_analytics extends CI_Model
 
         // 4. Target vs Revenue (Sumber tunggal Invoice POSTED Accounting — Spec D5 & M)
         $invoiceSummary = $this->Md_marketing_target->get_omzet_invoice_summary($tahun, $bulan, $marketingId);
-        // Hitung forecast sisa tahun (bulan > bulan terpilih pada tahun yang sama)
+        // Hitung forecast sisa tahun (bulan >= bulan terpilih pada tahun yang sama)
         $remainingWeightedForecast = 0.0;
         $remainingGrossForecast    = 0.0;
         foreach ($pipelineMetrics['by_month'] as $bm) {
-            if (substr($bm['month'], 0, 4) === (string)$tahun && $bm['month'] >= $selectedYm) {
+            if (substr($bm['month'], 0, 4) === (string)$tahun && $bm['month'] >= sprintf('%04d-%02d', $tahun, $bulan)) {
                 $remainingGrossForecast    += (float)$bm['gross'];
                 $remainingWeightedForecast += (float)$bm['weighted'];
             }
@@ -74,6 +92,7 @@ class Md_marketing_analytics extends CI_Model
             'tahun'        => $tahun,
             'bulan'        => $bulan,
             'marketing_id' => $marketingId,
+            'prospect_id'  => $prospectId,
         ]);
         $planSummary = ['Draft' => 0, 'Submitted' => 0, 'Approved' => 0, 'Revision' => 0, 'Rejected' => 0, 'Cancelled' => 0, 'Realized' => 0];
         foreach ($plans as $pl) {
@@ -87,9 +106,10 @@ class Md_marketing_analytics extends CI_Model
         }
 
         $activities = $this->mkt_ops->getDailyActivities([
-            'tahun'        => $tahun,
-            'bulan'        => $bulan,
-            'marketing_id' => $marketingId,
+            'tahun'          => $tahun,
+            'bulan'          => $bulan,
+            'marketing_id'   => $marketingId,
+            'opportunity_id' => $oppId,
         ]);
         $actSummary = ['Submitted' => 0, 'Verified' => 0, 'Revision Required' => 0, 'Rejected' => 0, 'Planned' => 0, 'Unplanned' => 0];
         foreach ($activities as $ac) {
@@ -117,8 +137,14 @@ class Md_marketing_analytics extends CI_Model
                 'bulan'                   => $bulan,
                 'selected_ym'             => $selectedYm,
                 'marketing_id'            => $marketingId,
+                'prospect_id'             => $prospectId,
+                'opportunity_id'          => $oppId,
+                'provinsi'                => $provinsi,
                 'funnel_status'           => $funnelStatus,
                 'kategori'                => $kategori,
+                'brand'                   => $brand,
+                'id_barang'               => $idBarang,
+                'closing_month'           => $closingMonth,
                 'target_order_month'      => $orderMonth,
                 'expected_delivery_month' => $delivMonth,
             ],
@@ -161,6 +187,15 @@ class Md_marketing_analytics extends CI_Model
             $mIds = in_array($mid, [54, 72, 77], true) ? [54, 72, 77] : [$mid];
             $this->db->where_in('o.marketing_owner_id', $mIds);
         }
+        if (!empty($filters['prospect_id'])) {
+            $this->db->where('o.prospect_id', (int)$filters['prospect_id']);
+        }
+        if (!empty($filters['opportunity_id'])) {
+            $this->db->where('o.id', (int)$filters['opportunity_id']);
+        }
+        if (!empty($filters['provinsi'])) {
+            $this->db->where('c.provinsi', (string)$filters['provinsi']);
+        }
         if (!empty($filters['funnel_status'])) {
             if ($filters['funnel_status'] === 'ACTIVE') {
                 $this->db->where_in('o.funnel_status', Marketing_kpi_engine::ACTIVE_FUNNEL_STATUSES);
@@ -170,6 +205,12 @@ class Md_marketing_analytics extends CI_Model
         }
         if (!empty($filters['kategori'])) {
             $this->db->where('l.kategori', $filters['kategori']);
+        }
+        if (!empty($filters['brand'])) {
+            $this->db->where('l.brand', $filters['brand']);
+        }
+        if (!empty($filters['id_barang'])) {
+            $this->db->where('l.id_barang', (int)$filters['id_barang']);
         }
         $lines = $this->db->get()->result_array();
 
@@ -220,8 +261,10 @@ class Md_marketing_analytics extends CI_Model
         foreach ($computed['by_product'] as &$bp) {
             $bid = $bp['id_barang'];
             $pk  = $bid ? 'b_' . $bid : 'n_' . strtolower(trim($bp['nama_produk']));
-            $avail = ($bid && isset($stockInfo['items'][$bid])) ? (float)$stockInfo['items'][$bid]['available_stock'] : null;
-            $shortage = ($avail !== null) ? max(0.0, round($bp['gross_qty'] - $avail, 2)) : null;
+            $avail    = ($bid && isset($stockInfo['items'][$bid])) ? (float)$stockInfo['items'][$bid]['available_stock'] : null;
+            $comm     = ($bid && isset($stockInfo['items'][$bid])) ? (float)($stockInfo['items'][$bid]['committed_stock'] ?? 0) : null;
+            $free     = ($avail !== null) ? max(0.0, round($avail - (float)$comm, 2)) : null;
+            $shortage = ($free !== null) ? max(0.0, round($bp['gross_qty'] - $free, 2)) : null;
 
             $ltDays   = $maxLeadTimeByProd[$pk] ?? null;
             $earlDel  = $earliestDeliveryByProd[$pk] ?? null;
@@ -234,6 +277,8 @@ class Md_marketing_analytics extends CI_Model
             }
 
             $bp['available_stock']   = $avail;
+            $bp['committed_stock']   = $comm;
+            $bp['free_stock']        = $free;
             $bp['procurement_need']  = $shortage;
             $bp['lead_time_days']    = $ltDays;
             $bp['earliest_delivery'] = $earlDel;
@@ -242,10 +287,16 @@ class Md_marketing_analytics extends CI_Model
         }
         unset($bp);
 
-        // Forecast vs Actual (Snapshot pertama per bulan vs kondisi aktual — Spec L7/L9.7)
+        // Forecast vs Actual (Snapshot awal per bulan vs Confirmed Order Aktual, Delivery Aktual & Omzet Invoice Aktual — Spec L7 & UAT L9.7)
         $tahun = (int)($filters['tahun'] ?? date('Y'));
+        $mIdsFilter = null;
+        if (!empty($filters['marketing_id'])) {
+            $mid = (int)$filters['marketing_id'];
+            $mIdsFilter = in_array($mid, [54, 72, 77], true) ? [54, 72, 77] : [$mid];
+        }
+
         $snapQ = $this->db->select('
-            s.snapshot_month,
+            s.snapshot_month AS month,
             COUNT(DISTINCT s.opportunity_id) AS opp_count,
             COALESCE(SUM(s.rencana_qty), 0) AS snap_gross_qty,
             COALESCE(SUM(s.weighted_qty), 0) AS snap_weighted_qty,
@@ -255,15 +306,80 @@ class Md_marketing_analytics extends CI_Model
             ->from('mkt_forecast_snapshots s')
             ->where('LEFT(s.snapshot_month, 4) =', (string)$tahun)
             ->where('s.id IN (SELECT MIN(id) FROM mkt_forecast_snapshots GROUP BY snapshot_month, opportunity_id, COALESCE(opportunity_line_id, 0))', null, false);
-        if (!empty($filters['marketing_id'])) {
-            $mid  = (int)$filters['marketing_id'];
-            $mIds = in_array($mid, [54, 72, 77], true) ? [54, 72, 77] : [$mid];
-            $snapQ->where_in('s.marketing_owner_id', $mIds);
+        if ($mIdsFilter !== null) {
+            $snapQ->where_in('s.marketing_owner_id', $mIdsFilter);
+        }
+        if (!empty($filters['prospect_id'])) {
+            $snapQ->where('s.prospect_id', (int)$filters['prospect_id']);
+        }
+        if (!empty($filters['opportunity_id'])) {
+            $snapQ->where('s.opportunity_id', (int)$filters['opportunity_id']);
+        }
+        if (!empty($filters['id_barang'])) {
+            $snapQ->where('s.id_barang', (int)$filters['id_barang']);
         }
         $snapRows = $snapQ->group_by('s.snapshot_month')
             ->order_by('s.snapshot_month', 'ASC')
             ->get()
             ->result_array();
+
+        // Confirmed Orders aktual (CLOSED-WON tervalidasi pada tahun terpilih + bulan forecast awal untuk ketepatan waktu)
+        $confQ = $this->db->select("
+            o.id,
+            LEFT(COALESCE(o.closing_date, o.closing_validated_at), 7) AS closing_month,
+            COALESCE((SELECT SUM(CASE WHEN l.confirmed_qty > 0 THEN l.confirmed_qty ELSE l.rencana_qty END) FROM mkt_opportunity_lines l WHERE l.opportunity_id = o.id AND l.deleted = 0), 0) AS confirmed_qty,
+            COALESCE(NULLIF(o.closing_validated_value, 0), o.opportunity_value, 0) AS confirmed_value,
+            (SELECT s0.expected_closing_month FROM mkt_forecast_snapshots s0 WHERE s0.opportunity_id = o.id ORDER BY s0.id ASC LIMIT 1) AS initial_forecast_month
+        ", false)
+            ->from('mkt_opportunities o')
+            ->where(['o.deleted' => 0, 'o.funnel_status' => 'CLOSED-WON', 'o.closing_validation_status' => 'VALIDATED'])
+            ->where("LEFT(COALESCE(o.closing_date, o.closing_validated_at), 4) =", (string)$tahun);
+        if ($mIdsFilter !== null) {
+            $confQ->where_in('o.marketing_owner_id', $mIdsFilter);
+        }
+        if (!empty($filters['prospect_id'])) {
+            $confQ->where('o.prospect_id', (int)$filters['prospect_id']);
+        }
+        if (!empty($filters['opportunity_id'])) {
+            $confQ->where('o.id', (int)$filters['opportunity_id']);
+        }
+        $confirmedRows = $confQ->get()->result_array();
+
+        // Delivery aktual (mkt_delivery_schedules berstatus Delivered)
+        $delivQ = $this->db->select('ds.delivery_month, COALESCE(SUM(ds.qty), 0) AS delivered_qty', false)
+            ->from('mkt_delivery_schedules ds')
+            ->join('mkt_opportunities o', 'o.id = ds.opportunity_id', 'inner')
+            ->where(['ds.status' => 'Delivered', 'o.deleted' => 0])
+            ->where('LEFT(ds.delivery_month, 4) =', (string)$tahun);
+        if ($mIdsFilter !== null) {
+            $delivQ->where_in('o.marketing_owner_id', $mIdsFilter);
+        }
+        if (!empty($filters['opportunity_id'])) {
+            $delivQ->where('o.id', (int)$filters['opportunity_id']);
+        }
+        $deliveredRows = $delivQ->group_by('ds.delivery_month')->get()->result_array();
+
+        // Omzet Invoice aktual (Accounting POSTED, non-PROFORMA, dikurangi retur) per bulan pada tahun terpilih
+        $safeLegacy = "CASE WHEN REPLACE(REPLACE(TRIM(COALESCE(i.total_keseluruhan, '')), '.', ''), ',', '') REGEXP '^[0-9]+$' "
+            . "THEN CAST(REPLACE(REPLACE(TRIM(i.total_keseluruhan), '.', ''), ',', '') AS DECIMAL(18,2)) ELSE 0 END";
+        $netExpr = "GREATEST(0, (CASE WHEN i.grand_total_dec > 0 THEN i.grand_total_dec ELSE {$safeLegacy} END) - COALESCE(i.total_retur_dec, 0)) * COALESCE(NULLIF(i.kurs, 0), 1)";
+        $invQ = $this->db->select("DATE_FORMAT(i.tgl_invoice, '%Y-%m') AS month, COALESCE(SUM({$netExpr}), 0) AS omzet", false)
+            ->from('invoice i')
+            ->where('i.status', 1)
+            ->where('i.status_posting', 'POSTED')
+            ->where("(i.jenis_faktur IS NULL OR i.jenis_faktur <> 'PROFORMA')", null, false)
+            ->where('YEAR(i.tgl_invoice)', $tahun);
+        if ($mIdsFilter !== null) {
+            $invQ->where_in('i.id_marketing', $mIdsFilter);
+        }
+        $invMonthRows = $invQ->group_by("DATE_FORMAT(i.tgl_invoice, '%Y-%m')")->get()->result_array();
+
+        $forecastVsActual = Marketing_kpi_engine::computeForecastVsActual(
+            $snapRows,
+            $confirmedRows,
+            $deliveredRows,
+            $invMonthRows
+        );
 
         return [
             'totals'               => $computed['totals'],
@@ -276,7 +392,7 @@ class Md_marketing_analytics extends CI_Model
                 'latest_stock_movement' => $stockInfo['latest_stock_movement'] ?? null,
                 'status'                => $stockInfo['status'],
             ],
-            'forecast_vs_actual'   => $snapRows,
+            'forecast_vs_actual'   => $forecastVsActual,
         ];
     }
 
@@ -589,5 +705,40 @@ class Md_marketing_analytics extends CI_Model
             ->order_by('kategori', 'ASC')
             ->get()->result_array();
         return array_column($rows, 'kategori');
+    }
+
+    public function getAvailableBrands(): array
+    {
+        $rows = $this->db->select('DISTINCT brand', false)
+            ->from('mkt_opportunity_lines')
+            ->where('deleted', 0)
+            ->where("brand IS NOT NULL AND brand <> ''", null, false)
+            ->order_by('brand', 'ASC')
+            ->get()->result_array();
+        return array_column($rows, 'brand');
+    }
+
+    public function getAvailableProvinces(): array
+    {
+        if (!$this->db->table_exists('provinsi')) {
+            return [];
+        }
+        return $this->db->select('kode, nama')
+            ->from('provinsi')
+            ->order_by('nama', 'ASC')
+            ->get()->result_array();
+    }
+
+    public function getOpportunityOptions(?int $marketingId = null): array
+    {
+        $this->db->select('o.id, o.opportunity_code, o.title, c.namacaloncustomer AS prospect_nama')
+            ->from('mkt_opportunities o')
+            ->join('calonpelanggan c', 'c.id = o.prospect_id', 'left')
+            ->where('o.deleted', 0);
+        if ($marketingId !== null && $marketingId > 0) {
+            $mIds = in_array($marketingId, [54, 72, 77], true) ? [54, 72, 77] : [$marketingId];
+            $this->db->where_in('o.marketing_owner_id', $mIds);
+        }
+        return $this->db->order_by('o.id', 'DESC')->limit(200)->get()->result_array();
     }
 }

@@ -451,7 +451,7 @@ class Md_marketing_target extends CI_Model
             $filter_ids = in_array($mid, [54, 72, 77], true) ? [54, 72, 77] : [$mid];
         }
 
-        // 1. Target Bulanan & Tahunan dari marketing_target_bulanan
+        // 1. Target Bulanan & Tahunan: utamakan marketing_target_bulanan, fallback ke mkt_kpi_targets (Spec D5 & I)
         $this->db->select_sum('target_nominal');
         $this->db->where('tahun', $tahun);
         $this->db->where('bulan', $bulan);
@@ -468,6 +468,31 @@ class Md_marketing_target extends CI_Model
         }
         $t_thn = $this->db->get('marketing_target_bulanan')->row();
         $target_tahunan = ($t_thn && $t_thn->target_nominal) ? (float)$t_thn->target_nominal : 0.0;
+
+        if (($target_bulanan <= 0.0 || $target_tahunan <= 0.0) && $this->db->table_exists('mkt_kpi_targets')) {
+            $multiplier = 1;
+            if ($filter_ids === NULL) {
+                $this->load->model('md_pengguna');
+                $mktUsersList = $this->md_pengguna->getPenggunaMarketing();
+                $multiplier   = max(1, count($mktUsersList));
+            }
+            if ($target_bulanan <= 0.0) {
+                $kbRow = $this->db->select('target_omzet')
+                    ->where(['tahun' => $tahun, 'bulan' => $bulan, 'marketing_id' => 0])
+                    ->get('mkt_kpi_targets')->row();
+                if ($kbRow && (float)$kbRow->target_omzet > 0) {
+                    $target_bulanan = round((float)$kbRow->target_omzet * $multiplier, 2);
+                }
+            }
+            if ($target_tahunan <= 0.0) {
+                $ktRow = $this->db->select_sum('target_omzet')
+                    ->where(['tahun' => $tahun, 'marketing_id' => 0])
+                    ->get('mkt_kpi_targets')->row();
+                if ($ktRow && (float)$ktRow->target_omzet > 0) {
+                    $target_tahunan = round((float)$ktRow->target_omzet * $multiplier, 2);
+                }
+            }
+        }
 
         $working_days  = $this->_count_working_days($tahun, $bulan);
         $target_harian = ($target_bulanan > 0) ? round($target_bulanan / $working_days, 2) : 0.0;
@@ -569,55 +594,50 @@ class Md_marketing_target extends CI_Model
             return $b['omzet'] <=> $a['omzet'];
         });
 
-        // 6. Pivot Silang Marketing x Kategori Produk dari line item invoice (Spec M5)
-        $lineExpr = "GREATEST(0, COALESCE(NULLIF(dbi.harga_total, 0), (COALESCE(dbi.qty, 0) * COALESCE(dbi.harga, 0)) - COALESCE(dbi.discount, 0))) * COALESCE(NULLIF(i.kurs, 0), 1)";
-        $this->db->select("i.id_marketing, p.nama AS nama_marketing, COALESCE(kb.nama_kategori, 'Lainnya') AS nama_kategori, COALESCE(SUM({$lineExpr}), 0) AS line_omzet, COALESCE(SUM(dbi.qty), 0) AS total_qty", FALSE);
-        $this->db->from('detail_barang_invoice dbi');
-        $this->db->join('invoice i', 'i.id_invoice = dbi.id_invoice', 'inner');
+        // 6. Pivot Silang Marketing x Kategori Produk direkonsiliasi penuh terhadap net omzet invoice (Spec M5, M6 & M8.3-M8.5)
+        $this->db->select("i.id_invoice, i.id_marketing, p.nama AS nama_marketing, ({$netExpr}) AS net_omzet", FALSE);
+        $this->db->from('invoice i');
         $this->db->join('pengguna p', 'p.pengguna_id = i.id_marketing', 'left');
-        $this->db->join('barang b', 'b.id_barang = dbi.id_barang', 'left');
-        $this->db->join('kategori_barang kb', 'kb.id_kategori = b.id_kategori', 'left');
-        $this->db->where('dbi.status', 1);
         $this->_apply_valid_invoice_filter();
         $this->db->where('i.tgl_invoice >=', $first_day);
         $this->db->where('i.tgl_invoice <=', $last_day);
         if ($filter_ids !== NULL) {
             $this->db->where_in('i.id_marketing', $filter_ids);
         }
-        $this->db->group_by('i.id_marketing, p.nama, kb.nama_kategori');
-        $pivot_rows = $this->db->get()->result();
+        $validInvRows = $this->db->get()->result();
 
-        $pivot_categories = [];
-        $pivot_matrix = [];
-        $by_category = [];
-        foreach ($pivot_rows as $pr) {
-            $grp = $this->_normalize_marketing_group($pr->id_marketing, $pr->nama_marketing);
-            $gid = $grp['id'];
-            $cat = $pr->nama_kategori ?: 'Lainnya';
-            $val = (float)$pr->line_omzet;
-
-            $pivot_categories[$cat] = true;
-            if (!isset($by_category[$cat])) {
-                $by_category[$cat] = ['kategori' => $cat, 'omzet' => 0.0, 'qty' => 0.0];
-            }
-            $by_category[$cat]['omzet'] = round($by_category[$cat]['omzet'] + $val, 2);
-            $by_category[$cat]['qty'] += (float)$pr->total_qty;
-
-            if (!isset($pivot_matrix[$gid])) {
-                $pivot_matrix[$gid] = [
-                    'nama_marketing' => $grp['nama'],
-                    'categories'     => [],
-                    'total'          => 0.0,
-                ];
-            }
-            if (!isset($pivot_matrix[$gid]['categories'][$cat])) {
-                $pivot_matrix[$gid]['categories'][$cat] = 0.0;
-            }
-            $pivot_matrix[$gid]['categories'][$cat] = round($pivot_matrix[$gid]['categories'][$cat] + $val, 2);
-            $pivot_matrix[$gid]['total'] = round($pivot_matrix[$gid]['total'] + $val, 2);
+        $invListForPivot = [];
+        $validInvIds     = [];
+        foreach ($validInvRows as $vr) {
+            $grp = $this->_normalize_marketing_group($vr->id_marketing, $vr->nama_marketing);
+            $invListForPivot[] = [
+                'id_invoice'     => (int)$vr->id_invoice,
+                'group_id'       => $grp['id'],
+                'nama_marketing' => $grp['nama'],
+                'net_omzet'      => (float)$vr->net_omzet,
+            ];
+            $validInvIds[] = (int)$vr->id_invoice;
         }
-        $category_names = array_keys($pivot_categories);
-        sort($category_names);
+
+        $lineItemsForPivot = [];
+        if (!empty($validInvIds)) {
+            $lineExpr = "GREATEST(0, COALESCE(NULLIF(dbi.harga_total, 0), (COALESCE(dbi.qty, 0) * COALESCE(dbi.harga, 0)) - COALESCE(dbi.discount, 0))) * COALESCE(NULLIF(i.kurs, 0), 1)";
+            $this->db->select("dbi.id_invoice, COALESCE(kb.nama_kategori, 'Lainnya') AS nama_kategori, COALESCE(SUM({$lineExpr}), 0) AS line_omzet, COALESCE(SUM(dbi.qty), 0) AS qty", FALSE);
+            $this->db->from('detail_barang_invoice dbi');
+            $this->db->join('invoice i', 'i.id_invoice = dbi.id_invoice', 'inner');
+            $this->db->join('barang b', 'b.id_barang = dbi.id_barang', 'left');
+            $this->db->join('kategori_barang kb', 'kb.id_kategori = b.id_kategori', 'left');
+            $this->db->where('dbi.status', 1);
+            $this->db->where_in('dbi.id_invoice', $validInvIds);
+            $this->db->group_by('dbi.id_invoice, kb.nama_kategori');
+            $lineItemsForPivot = $this->db->get()->result_array();
+        }
+
+        $this->load->library('Marketing_kpi_engine');
+        $pivotRes       = Marketing_kpi_engine::allocateInvoicePivot($invListForPivot, $lineItemsForPivot);
+        $by_category    = $pivotRes['by_category'];
+        $category_names = $pivotRes['pivot_categories'];
+        $pivot_matrix   = $pivotRes['pivot_matrix'];
 
         $ach_harian_pct  = ($target_harian > 0) ? round(($omzet_harian / $target_harian) * 100, 2) : 0.0;
         $ach_bulanan_pct = ($target_bulanan > 0) ? round(($omzet_bulanan / $target_bulanan) * 100, 2) : 0.0;
