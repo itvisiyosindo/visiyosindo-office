@@ -67,7 +67,7 @@
     <i class="fas fa-tools"></i> Note: VISION masih dalam pengembangan oleh tim IT
   </div>
   <div class="ai-chat-messages" id="vymAiMessages">
-    <div class="ai-msg bot">Halo <strong><?= htmlspecialchars(sessNama()) ?></strong>! Ada yang bisa saya bantu hari ini?</div>
+    <div class="ai-msg bot">Hai <strong><?= htmlspecialchars(sessNama()) ?></strong>! 👋 Aku <strong>VISION</strong>. Ada yang bisa aku bantu hari ini?</div>
   </div>
   <div class="ai-quick-actions">
     <button type="button" class="ai-quick-chip" onclick="vymAiQuick('Sisa cuti saya?')">Sisa cuti?</button>
