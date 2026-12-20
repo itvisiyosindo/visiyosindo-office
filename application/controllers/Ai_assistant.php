@@ -133,7 +133,7 @@ class Ai_assistant extends CI_Controller
         // 10. Mode AI (Gemini 2.5 Flash) dengan Rate Limit Harian per User
         $apiKey = getenv('GEMINI_API_KEY') ?: ($_ENV['GEMINI_API_KEY'] ?? '');
         if ($apiKey === '') {
-            $this->_json('local', "Waduh, aku belum ngerti maksudnya nih <strong>{$nama}</strong> 😅 Coba tanya seputar <em>sisa cuti</em>, <em>cara izin</em>, <em>backup/atasan</em>, <em>absen luar radius</em>, <em>status CAPA</em>, <em>5-Why</em>, <em>tiket</em>, atau <em>slip gaji</em> ya!");
+            $this->_json('local', 'aduh maaf ya, aku belum ngerti maksud kamu, karna aku masih belajar dan dilatih oleh tim IT VYM');
             return;
         }
 
