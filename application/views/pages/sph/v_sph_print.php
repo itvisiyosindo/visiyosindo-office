@@ -80,7 +80,8 @@
     }
 
     .data-table th {
-        background-color: #B8CCE4;
+        background-color: #104AA2;
+        color: #FFFFFF;
         border: 1px solid #000;
         padding: 8px 5px;
         text-align: center;
@@ -122,7 +123,18 @@
         border-top: none;
         text-align: center;
         padding: 8px;
-        margin-bottom: 20px;
+        margin-bottom: 12px;
+    }
+
+    /* ========== BANNER WEBSITE ========== */
+    .website-banner {
+        margin-bottom: 16px;
+        text-align: center;
+    }
+
+    .website-banner img {
+        width: 100%;
+        display: block;
     }
 
     .pembayaran-box .title {
@@ -444,6 +456,16 @@
             <?php endif; ?>
         </div>
     </div>
+
+    <!-- Keterangan Website -->
+    <?php $websiteBanner = img_to_base64('assets/img/sph_banner_website.jpg'); ?>
+    <?php if (!empty($websiteBanner)): ?>
+        <div class="website-banner">
+            <a href="https://www.visiyosindo.com" style="text-decoration: none; border: 0;">
+                <img src="<?= $websiteBanner ?>" alt="Jelajahi produk dan informasi terbaru kami di www.visiyosindo.com">
+            </a>
+        </div>
+    <?php endif; ?>
 
     <!-- Keterangan -->
     <?php
