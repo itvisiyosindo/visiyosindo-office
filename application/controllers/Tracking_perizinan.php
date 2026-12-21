@@ -349,10 +349,22 @@ class Tracking_perizinan extends CI_Controller
         $idTracking     = (int) decrypt($this->input->post('id_tracking', true));
         $idKontrol      = (int) $this->input->post('id_kontrol', true);
         $tglKunjungan   = trim((string) $this->input->post('tgl_kunjungan', true));
+        $tindakLanjut   = trim((string) $this->input->post('tindak_lanjut', true));
         $hasilKunjungan = trim((string) $this->input->post('hasil_kunjungan', true));
 
+        $dokNama  = $this->input->post('dok_nama', true);
+        $dokLink  = $this->input->post('dok_link', true);
+        $dokHasil = $this->input->post('dok_hasil', true);
+        $daftarDokJson = is_array($dokNama)
+            ? Md_tracking_perizinan::encodeKontrolDokumen($dokNama, is_array($dokLink) ? $dokLink : [], is_array($dokHasil) ? $dokHasil : [])
+            : null;
+
+        if ($hasilKunjungan === '') {
+            $hasilKunjungan = $tindakLanjut !== '' ? $tindakLanjut : ($daftarDokJson ? 'Lihat daftar dokumen yang dikonsultasikan.' : '');
+        }
+
         if ($idTracking <= 0 || $tglKunjungan === '' || $hasilKunjungan === '') {
-            ajaxReturnDie('error', 'Tanggal kunjungan dan hasil kunjungan wajib diisi.');
+            ajaxReturnDie('error', 'Tanggal konsultasi dan catatan tindak lanjut / daftar dokumen wajib diisi.');
         }
 
         $tracking = $this->md_tp->getTrackingById($idTracking);
@@ -372,14 +384,18 @@ class Tracking_perizinan extends CI_Controller
 
         $this->md_tp->saveSuratKontrol($idTracking, [
             'no_surat_kontrol'   => $this->input->post('no_surat_kontrol', true),
+            'revisi'             => $this->input->post('revisi', true) ?: 'Rev. 00',
             'tgl_kunjungan'      => $tglKunjungan,
+            'waktu_konsultasi'   => $this->input->post('waktu_konsultasi', true),
             'nama_produk'        => $this->input->post('nama_produk', true) ?: $tracking->nama_produk,
             'lokasi_tujuan'      => $this->input->post('lokasi_tujuan', true) ?: $defaultLokasi,
+            'unit_konsultasi'    => $this->input->post('unit_konsultasi', true),
             'petugas_regulatory' => $this->input->post('petugas_regulatory', true) ?: $this->_currentUserName(),
             'pic_instansi'       => $this->input->post('pic_instansi', true),
             'detail_data'        => $this->input->post('detail_data', true),
+            'daftar_dokumen'     => $daftarDokJson,
             'hasil_kunjungan'    => $hasilKunjungan,
-            'tindak_lanjut'      => $this->input->post('tindak_lanjut', true),
+            'tindak_lanjut'      => $tindakLanjut,
             'status_kontrol'     => $this->input->post('status_kontrol', true),
             'link_dokumen'       => $linkDokumenVal,
         ], sessPenggunaId(), $idKontrol);
@@ -423,9 +439,10 @@ class Tracking_perizinan extends CI_Controller
 
         $data['tracking']     = $tracking;
         $data['sk']           = $sk;
+        $data['sk_dokumen']   = Md_tracking_perizinan::parseKontrolDokumen($sk->daftar_dokumen ?? '');
         $data['dokumen_list'] = $this->md_tp->getTrackingDokumen($idTracking);
         $data['sk_links']     = Md_tracking_perizinan::parseLinks($sk->link_dokumen ?? '');
-        $data['signer_reg']   = $this->md_tp->resolveSignerProfile((string) ($sk->petugas_regulatory ?? ''), (int) ($sk->created_by ?? 0), 'Regulatory');
+        $data['signer_reg']   = $this->md_tp->resolveSignerProfile((string) ($sk->petugas_regulatory ?? ''), (int) ($sk->created_by ?? 0), 'Regulatory Affairs');
         $data['signer_afyl']  = $this->md_tp->getPakAfylSigner();
 
         $this->load->view('pages/v_print/print_surat_kontrol', $data);

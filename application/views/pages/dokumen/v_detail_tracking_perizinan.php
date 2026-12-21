@@ -517,31 +517,49 @@ $reqStatusBadge = [
                         <?php foreach ($surat_kontrol_list as $sk):
                             $kb = $kontrolBadge[$sk->status_kontrol] ?? $kontrolBadge['selesai'];
                             $skLinks = Md_tracking_perizinan::parseLinks($sk->link_dokumen ?? '');
+                            $skDokList = Md_tracking_perizinan::parseKontrolDokumen($sk->daftar_dokumen ?? '');
                             $skJson = clone $sk;
                             $skJson->parsed_links = $skLinks;
+                            $skJson->parsed_dokumen = $skDokList;
                         ?>
                             <tr>
                                 <td>
                                     <strong><?= date('d-M-Y', strtotime($sk->tgl_kunjungan)) ?></strong>
+                                    <?php if (!empty($sk->waktu_konsultasi)): ?>
+                                        <div class="small text-dark"><?= htmlspecialchars($sk->waktu_konsultasi, ENT_QUOTES, 'UTF-8') ?></div>
+                                    <?php endif; ?>
                                     <div class="small text-muted"><?= htmlspecialchars($sk->lokasi_tujuan ?: $defaultLokasiSk, ENT_QUOTES, 'UTF-8') ?></div>
                                 </td>
                                 <td>
                                     <div class="font-weight-bold"><?= htmlspecialchars($sk->no_surat_kontrol ?: '-', ENT_QUOTES, 'UTF-8') ?></div>
-                                    <div class="small">Reg: <?= htmlspecialchars($sk->petugas_regulatory ?: '-', ENT_QUOTES, 'UTF-8') ?></div>
+                                    <?php if (!empty($sk->revisi)): ?>
+                                        <div class="small text-muted"><?= htmlspecialchars($sk->revisi, ENT_QUOTES, 'UTF-8') ?></div>
+                                    <?php endif; ?>
+                                    <div class="small">Perwakilan: <?= htmlspecialchars($sk->petugas_regulatory ?: '-', ENT_QUOTES, 'UTF-8') ?></div>
                                     <?php if (!empty($sk->pic_instansi)): ?>
-                                        <div class="small text-muted">PIC <?= htmlspecialchars($tracking->nama_instansi, ENT_QUOTES, 'UTF-8') ?>: <?= htmlspecialchars($sk->pic_instansi, ENT_QUOTES, 'UTF-8') ?></div>
+                                        <div class="small text-muted">Evaluator <?= htmlspecialchars($tracking->nama_instansi, ENT_QUOTES, 'UTF-8') ?>: <?= htmlspecialchars($sk->pic_instansi, ENT_QUOTES, 'UTF-8') ?></div>
                                     <?php endif; ?>
                                 </td>
                                 <td class="small">
                                     <?php if (!empty($sk->nama_produk)): ?>
                                         <div class="font-weight-bold mb-1"><?= htmlspecialchars($sk->nama_produk, ENT_QUOTES, 'UTF-8') ?></div>
                                     <?php endif; ?>
-                                    <?= $sk->detail_data ? nl2br(htmlspecialchars($sk->detail_data, ENT_QUOTES, 'UTF-8')) : '<span class="text-muted">-</span>' ?>
+                                    <?php if (!empty($sk->unit_konsultasi)): ?>
+                                        <div class="text-info mb-1"><strong>Unit:</strong> <?= htmlspecialchars($sk->unit_konsultasi, ENT_QUOTES, 'UTF-8') ?></div>
+                                    <?php endif; ?>
+                                    <?php if (!empty($skDokList)): ?>
+                                        <div><span class="badge badge-light border"><?= count($skDokList) ?> dokumen dikonsultasikan</span></div>
+                                    <?php elseif (!empty($sk->detail_data)): ?>
+                                        <?= nl2br(htmlspecialchars($sk->detail_data, ENT_QUOTES, 'UTF-8')) ?>
+                                    <?php else: ?>
+                                        <span class="text-muted">-</span>
+                                    <?php endif; ?>
                                 </td>
                                 <td class="small">
-                                    <div><strong>Hasil:</strong><br><?= nl2br(htmlspecialchars($sk->hasil_kunjungan, ENT_QUOTES, 'UTF-8')) ?></div>
                                     <?php if (!empty($sk->tindak_lanjut)): ?>
-                                        <div class="mt-1 text-primary"><strong>Tindak Lanjut:</strong><br><?= nl2br(htmlspecialchars($sk->tindak_lanjut, ENT_QUOTES, 'UTF-8')) ?></div>
+                                        <div><strong>Catatan / Tindak Lanjut:</strong><br><?= nl2br(htmlspecialchars($sk->tindak_lanjut, ENT_QUOTES, 'UTF-8')) ?></div>
+                                    <?php else: ?>
+                                        <div><strong>Hasil:</strong><br><?= nl2br(htmlspecialchars($sk->hasil_kunjungan, ENT_QUOTES, 'UTF-8')) ?></div>
                                     <?php endif; ?>
                                 </td>
                                 <td class="text-center">
@@ -721,7 +739,7 @@ $reqStatusBadge = [
 
 <!-- MODAL SURAT KONTROL -->
 <div class="modal fade" id="modalSuratKontrol" tabindex="-1" role="dialog">
-    <div class="modal-dialog modal-lg" role="document">
+    <div class="modal-dialog modal-xl" role="document">
         <form id="formSuratKontrol" class="modal-content">
             <div class="modal-header bg-primary text-white">
                 <h5 class="modal-title" id="titleModalKontrol">Tambah Surat Kontrol — <?= htmlspecialchars($tracking->nama_instansi, ENT_QUOTES, 'UTF-8') ?> (<?= htmlspecialchars($tracking->nama_jenis, ENT_QUOTES, 'UTF-8') ?>)</h5>
@@ -730,65 +748,103 @@ $reqStatusBadge = [
             <div class="modal-body">
                 <input type="hidden" name="id_tracking" value="<?= $idTrackingEnc ?>">
                 <input type="hidden" name="id_kontrol" id="sk_id_kontrol" value="0">
+
                 <div class="form-row">
-                    <div class="form-group col-md-4">
-                        <label class="font-weight-bold">No. Surat Kontrol</label>
-                        <input type="text" name="no_surat_kontrol" id="sk_no" class="form-control" placeholder="Nomor surat kontrol / tiket">
+                    <div class="form-group col-md-5">
+                        <label class="font-weight-bold">Nomor Dokumen</label>
+                        <input type="text" name="no_surat_kontrol" id="sk_no" class="form-control" placeholder="Contoh: 001-LKK-REG/VYM/RA/XII/2026">
+                    </div>
+                    <div class="form-group col-md-3">
+                        <label class="font-weight-bold">Revisi</label>
+                        <input type="text" name="revisi" id="sk_revisi" class="form-control" value="Rev. 00" placeholder="Rev. 00">
                     </div>
                     <div class="form-group col-md-4">
-                        <label class="font-weight-bold">Tanggal Kunjungan <span class="text-danger">*</span></label>
-                        <input type="date" name="tgl_kunjungan" id="sk_tgl" class="form-control" value="<?= date('Y-m-d') ?>" required>
-                    </div>
-                    <div class="form-group col-md-4">
-                        <label class="font-weight-bold">Status Kontrol</label>
+                        <label class="font-weight-bold">Status Hasil Konsultasi</label>
                         <select name="status_kontrol" id="sk_status" class="form-control">
-                            <?php foreach ($kontrolBadge as $k => $v): ?>
-                                <option value="<?= $k ?>"><?= $v['label'] ?></option>
-                            <?php endforeach; ?>
+                            <option value="disetujui">Disetujui / Approved</option>
+                            <option value="perlu_revisi">Perlu Perbaikan / Catatan Tambahan</option>
+                            <option value="selesai">Selesai</option>
+                            <option value="terjadwal">Terjadwal</option>
                         </select>
                     </div>
                 </div>
+
+                <hr class="my-2">
+                <h6 class="font-weight-bold text-primary mb-2">I. Identitas Pelaksanaan Konsultasi</h6>
                 <div class="form-row">
-                    <div class="form-group col-md-6">
-                        <label class="font-weight-bold">Produk Terkait</label>
-                        <input type="text" name="nama_produk" id="sk_produk" class="form-control" value="<?= htmlspecialchars($tracking->nama_produk, ENT_QUOTES, 'UTF-8') ?>">
+                    <div class="form-group col-md-3">
+                        <label class="font-weight-bold">Tanggal Konsultasi <span class="text-danger">*</span></label>
+                        <input type="date" name="tgl_kunjungan" id="sk_tgl" class="form-control" value="<?= date('Y-m-d') ?>" required>
+                    </div>
+                    <div class="form-group col-md-3">
+                        <label class="font-weight-bold">Waktu Konsultasi</label>
+                        <input type="text" name="waktu_konsultasi" id="sk_waktu" class="form-control" placeholder="Contoh: 10.17 WIB">
                     </div>
                     <div class="form-group col-md-6">
-                        <label class="font-weight-bold">Lokasi / Tujuan Kunjungan</label>
-                        <input type="text" name="lokasi_tujuan" id="sk_lokasi" class="form-control" value="<?= htmlspecialchars($defaultLokasiSk, ENT_QUOTES, 'UTF-8') ?>">
+                        <label class="font-weight-bold">Lokasi Konsultasi</label>
+                        <input type="text" name="lokasi_tujuan" id="sk_lokasi" class="form-control" value="<?= htmlspecialchars($defaultLokasiSk, ENT_QUOTES, 'UTF-8') ?>" placeholder="Contoh: Lantai 1, Gedung Adhyatama">
                     </div>
                 </div>
                 <div class="form-row">
-                    <div class="form-group col-md-6">
-                        <label class="font-weight-bold">Petugas Regulatory</label>
-                        <input type="text" name="petugas_regulatory" id="sk_petugas" class="form-control" value="<?= htmlspecialchars($current_user, ENT_QUOTES, 'UTF-8') ?>">
+                    <div class="form-group col-md-4">
+                        <label class="font-weight-bold">Subdit / Kelas / Unit Konsultasi</label>
+                        <input type="text" name="unit_konsultasi" id="sk_unit" class="form-control" placeholder="Contoh: Alkes Kelas A">
                     </div>
-                    <div class="form-group col-md-6">
-                        <label class="font-weight-bold">PIC / Evaluator <?= htmlspecialchars($tracking->nama_instansi, ENT_QUOTES, 'UTF-8') ?></label>
-                        <input type="text" name="pic_instansi" id="sk_pic" class="form-control" placeholder="Nama petugas / bagian di <?= htmlspecialchars($tracking->nama_instansi, ENT_QUOTES, 'UTF-8') ?>">
+                    <div class="form-group col-md-4">
+                        <label class="font-weight-bold">Nama Petugas / Evaluator <?= htmlspecialchars($tracking->nama_instansi, ENT_QUOTES, 'UTF-8') ?></label>
+                        <input type="text" name="pic_instansi" id="sk_pic" class="form-control" placeholder="Contoh: Mba Lisa">
+                    </div>
+                    <div class="form-group col-md-4">
+                        <label class="font-weight-bold">Perwakilan Perusahaan</label>
+                        <input type="text" name="petugas_regulatory" id="sk_petugas" class="form-control" value="<?= htmlspecialchars($current_user, ENT_QUOTES, 'UTF-8') ?>" placeholder="Contoh: Afyl — Regulatory Affairs">
                     </div>
                 </div>
                 <div class="form-group">
-                    <label class="font-weight-bold">Data Detail Pengajuan / Unit &amp; Agenda Konsultasi</label>
-                    <textarea name="detail_data" id="sk_detail" class="form-control" rows="3" placeholder="Data detail produk, subdit/unit konsultasi, nomor berkas, atau poin yang dikonsultasikan..."></textarea>
+                    <label class="font-weight-bold">Nama Produk</label>
+                    <input type="text" name="nama_produk" id="sk_produk" class="form-control" value="<?= htmlspecialchars($tracking->nama_produk, ENT_QUOTES, 'UTF-8') ?>">
                 </div>
-                <div class="form-group">
-                    <label class="font-weight-bold">Hasil Kunjungan / Konsultasi (<?= htmlspecialchars($tracking->nama_instansi, ENT_QUOTES, 'UTF-8') ?>) <span class="text-danger">*</span></label>
-                    <textarea name="hasil_kunjungan" id="sk_hasil" class="form-control" rows="3" placeholder="Ringkasan hasil kunjungan / arahan evaluator <?= htmlspecialchars($tracking->nama_instansi, ENT_QUOTES, 'UTF-8') ?>..." required></textarea>
+
+                <hr class="my-2">
+                <div class="d-flex flex-wrap justify-content-between align-items-center mb-2" style="gap:6px;">
+                    <h6 class="font-weight-bold text-primary mb-0">II. Daftar Dokumen yang Dikonsultasikan</h6>
+                    <div>
+                        <button type="button" class="btn btn-xs btn-outline-info font-weight-bold mr-1" id="btnLoadSkDokFromChecklist">
+                            <i class="fas fa-download"></i> Muat dari Checklist Dokumen
+                        </button>
+                        <button type="button" class="btn btn-xs btn-outline-success font-weight-bold" id="btnAddSkDokRow">
+                            <i class="fas fa-plus"></i> Tambah Baris Dokumen
+                        </button>
+                    </div>
                 </div>
+                <div class="table-responsive mb-3">
+                    <table class="table table-bordered table-sm mb-0">
+                        <thead class="thead-light">
+                            <tr>
+                                <th style="width:28%;">Nama Dokumen</th>
+                                <th style="width:32%;">Link Dokumen (URL)</th>
+                                <th>Hasil Konsultasi / Catatan Evaluator</th>
+                                <th style="width:42px;" class="text-center">#</th>
+                            </tr>
+                        </thead>
+                        <tbody id="skDokTableBody"></tbody>
+                    </table>
+                </div>
+
+                <hr class="my-2">
+                <h6 class="font-weight-bold text-primary mb-2">III. Status Akhir &amp; Keterangan Tindak Lanjut</h6>
                 <div class="form-group">
-                    <label class="font-weight-bold">Tindak Lanjut (Opsional)</label>
-                    <textarea name="tindak_lanjut" id="sk_tindak" class="form-control" rows="2" placeholder="Dokumen tambahan / revisi yang harus disiapkan..."></textarea>
+                    <label class="font-weight-bold">Catatan Tambahan / Rencana Tindak Lanjut <span class="text-danger">*</span></label>
+                    <textarea name="tindak_lanjut" id="sk_tindak" class="form-control" rows="3" placeholder="Contoh: Dokumen perizinan sudah sesuai dan dapat dilanjutkan unggah di sistem..." required></textarea>
+                    <input type="hidden" name="hasil_kunjungan" id="sk_hasil" value="">
                 </div>
                 <div class="form-group mb-0">
                     <div class="d-flex justify-content-between align-items-center mb-1">
-                        <label class="font-weight-bold mb-0"><i class="fab fa-google-drive text-primary mr-1"></i> Link Drive Surat Kontrol (Bisa Lebih dari 1)</label>
-                        <button type="button" class="btn btn-xs btn-outline-success font-weight-bold" id="btnAddSkLinkRow">
-                            <i class="fas fa-plus"></i> Tambah Link Drive
+                        <label class="font-weight-bold mb-0"><i class="fab fa-google-drive text-primary mr-1"></i> Link Drive Lampiran Tambahan (Opsional)</label>
+                        <button type="button" class="btn btn-xs btn-outline-secondary font-weight-bold" id="btnAddSkLinkRow">
+                            <i class="fas fa-plus"></i> Tambah Link Lampiran
                         </button>
                     </div>
                     <div id="skLinksContainer"></div>
-                    <small class="form-text text-muted">Tambahkan link Google Drive surat kontrol / bukti kunjungan sebanyak yang dibutuhkan.</small>
                 </div>
             </div>
             <div class="modal-footer">
@@ -1202,18 +1258,61 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 
+    // Helper baris dinamis tabel II. Daftar Dokumen yang Dikonsultasikan
+    var checklistDocsForSk = <?= json_encode(array_map(function ($d) {
+        return [
+            'nama'  => (string) ($d->nama_dokumen ?? ''),
+            'link'  => (string) ($d->link_dokumen ?? ''),
+            'hasil' => (string) ($d->catatan ?? ''),
+        ];
+    }, $dokumen_list), JSON_UNESCAPED_UNICODE) ?>;
+
+    function renderSkDokRow(nama, link, hasil) {
+        var $tr = $('<tr class="sk-dok-row"></tr>');
+        $tr.append($('<td></td>').append($('<input type="text" name="dok_nama[]" class="form-control form-control-sm" placeholder="Nama dokumen">').val(nama || '')));
+        $tr.append($('<td></td>').append($('<input type="text" name="dok_link[]" class="form-control form-control-sm" placeholder="https://drive.google.com/...">').val(link || '')));
+        $tr.append($('<td></td>').append($('<input type="text" name="dok_hasil[]" class="form-control form-control-sm" placeholder="Sudah sesuai / catatan evaluator">').val(hasil || '')));
+        $tr.append($('<td class="text-center"></td>').append($('<button type="button" class="btn btn-xs btn-outline-danger btn-remove-sk-dok" title="Hapus baris"><i class="fas fa-times"></i></button>')));
+        $('#skDokTableBody').append($tr);
+    }
+
+    $('#btnAddSkDokRow').on('click', function () {
+        renderSkDokRow('', '', '');
+    });
+
+    $('#btnLoadSkDokFromChecklist').on('click', function () {
+        if (!Array.isArray(checklistDocsForSk) || checklistDocsForSk.length === 0) {
+            Swal.fire('Info', 'Checklist dokumen masih kosong.', 'info');
+            return;
+        }
+        $('#skDokTableBody').empty();
+        checklistDocsForSk.forEach(function (d) {
+            renderSkDokRow(d.nama, d.link, d.hasil || 'Sudah sesuai');
+        });
+    });
+
+    $(document).on('click', '.btn-remove-sk-dok', function () {
+        $(this).closest('tr.sk-dok-row').remove();
+        if ($('#skDokTableBody tr.sk-dok-row').length === 0) {
+            renderSkDokRow('', '', '');
+        }
+    });
+
     // Surat Kontrol: Tambah & Edit
     var defaultSkLokasi = <?= json_encode($defaultLokasiSk) ?>;
     var skInstansiLabel = <?= json_encode($tracking->nama_instansi . ' (' . $tracking->nama_jenis . ')') ?>;
     $('#btnTambahSuratKontrol').on('click', function () {
         $('#titleModalKontrol').text('Tambah Surat Kontrol — ' + skInstansiLabel);
         $('#sk_id_kontrol').val(0);
-        $('#sk_no, #sk_pic, #sk_detail, #sk_hasil, #sk_tindak').val('');
+        $('#sk_no, #sk_waktu, #sk_unit, #sk_pic, #sk_hasil, #sk_tindak').val('');
+        $('#sk_revisi').val('Rev. 00');
         $('#sk_tgl').val('<?= date("Y-m-d") ?>');
         $('#sk_produk').val('<?= htmlspecialchars($tracking->nama_produk, ENT_QUOTES, 'UTF-8') ?>');
         $('#sk_lokasi').val(defaultSkLokasi);
         $('#sk_petugas').val('<?= htmlspecialchars($current_user, ENT_QUOTES, 'UTF-8') ?>');
-        $('#sk_status').val('selesai');
+        $('#sk_status').val('disetujui');
+        $('#skDokTableBody').empty();
+        renderSkDokRow('', '', '');
         $('#skLinksContainer').empty();
         renderSkLinkRow('', '');
         $('#modalSuratKontrol').modal('show');
@@ -1224,15 +1323,24 @@ document.addEventListener('DOMContentLoaded', function () {
         $('#titleModalKontrol').text('Edit Surat Kontrol — ' + skInstansiLabel);
         $('#sk_id_kontrol').val(d.id || 0);
         $('#sk_no').val(d.no_surat_kontrol || '');
+        $('#sk_revisi').val(d.revisi || 'Rev. 00');
         $('#sk_tgl').val(d.tgl_kunjungan || '');
-        $('#sk_status').val(d.status_kontrol || 'selesai');
+        $('#sk_waktu').val(d.waktu_konsultasi || '');
+        $('#sk_status').val(d.status_kontrol || 'disetujui');
         $('#sk_produk').val(d.nama_produk || '');
         $('#sk_lokasi').val(d.lokasi_tujuan || defaultSkLokasi);
+        $('#sk_unit').val(d.unit_konsultasi || '');
         $('#sk_petugas').val(d.petugas_regulatory || '');
         $('#sk_pic').val(d.pic_instansi || '');
-        $('#sk_detail').val(d.detail_data || '');
         $('#sk_hasil').val(d.hasil_kunjungan || '');
-        $('#sk_tindak').val(d.tindak_lanjut || '');
+        $('#sk_tindak').val(d.tindak_lanjut || d.hasil_kunjungan || '');
+        $('#skDokTableBody').empty();
+        var doks = Array.isArray(d.parsed_dokumen) ? d.parsed_dokumen : [];
+        if (doks.length > 0) {
+            doks.forEach(function (dk) { renderSkDokRow(dk.nama || '', dk.link || '', dk.hasil || ''); });
+        } else {
+            renderSkDokRow('', '', '');
+        }
         $('#skLinksContainer').empty();
         var links = Array.isArray(d.parsed_links) ? d.parsed_links : [];
         if (links.length > 0) {
@@ -1245,6 +1353,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     $('#formSuratKontrol').on('submit', function (e) {
         e.preventDefault();
+        $('#sk_hasil').val($('#sk_tindak').val());
         $.post('<?= base_url("tracking_perizinan/save_surat_kontrol") ?>', $(this).serialize(), function (res) {
             if (res.status === 'success') window.location.reload();
             else Swal.fire('Gagal', res.message, 'error');

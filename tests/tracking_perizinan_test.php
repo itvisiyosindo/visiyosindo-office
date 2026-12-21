@@ -159,6 +159,17 @@ assertEq(strpos($skMsgBap, 'SURAT KONTROL BAPETEN (KTUN)') !== false, true, 'sk 
 assertEq(strpos($skMsgBap, 'PIC / Evaluator BAPETEN') !== false, true, 'sk wa pic dynamic bapeten');
 assertEq(stripos($skMsgBap, 'kemenkes') === false, true, 'sk wa bapeten has no hardcoded kemenkes');
 
+// 5c. encodeKontrolDokumen & parseKontrolDokumen
+$dokEnc = Md_tracking_perizinan::encodeKontrolDokumen(
+    ['FSC + Equivalency Product', '', 'MSDS'],
+    ['https://drive.google.com/file/fsc', '', 'https://drive.google.com/file/msds'],
+    ['Sudah sesuai', '', 'Sudah Sesuai']
+);
+$dokParsed = Md_tracking_perizinan::parseKontrolDokumen($dokEnc);
+assertEq(count($dokParsed), 2, 'kontrol dok count');
+assertEq($dokParsed[0]['nama'], 'FSC + Equivalency Product', 'kontrol dok #1 nama');
+assertEq($dokParsed[1]['hasil'], 'Sudah Sesuai', 'kontrol dok #2 hasil');
+
 // 6. Regression: CI3 CI_Model resolves $this->db via __get() (isset($this->db) === false)
 class FakeDbResult {
     private $rows;

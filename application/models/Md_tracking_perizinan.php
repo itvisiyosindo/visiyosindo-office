@@ -156,12 +156,16 @@ class Md_tracking_perizinan extends CI_Model
                 `id` INT(11) UNSIGNED NOT NULL AUTO_INCREMENT,
                 `id_tracking` INT(11) UNSIGNED NOT NULL,
                 `no_surat_kontrol` VARCHAR(120) NULL DEFAULT NULL,
+                `revisi` VARCHAR(40) NULL DEFAULT 'Rev. 00',
                 `tgl_kunjungan` DATE NOT NULL,
+                `waktu_konsultasi` VARCHAR(50) NULL DEFAULT NULL,
                 `nama_produk` VARCHAR(255) NULL DEFAULT NULL,
                 `lokasi_tujuan` VARCHAR(150) NOT NULL DEFAULT 'Kemenkes RI',
+                `unit_konsultasi` VARCHAR(180) NULL DEFAULT NULL,
                 `petugas_regulatory` VARCHAR(150) NULL DEFAULT NULL,
                 `pic_instansi` VARCHAR(150) NULL DEFAULT NULL,
                 `detail_data` TEXT NULL,
+                `daftar_dokumen` LONGTEXT NULL,
                 `hasil_kunjungan` TEXT NOT NULL,
                 `tindak_lanjut` TEXT NULL,
                 `status_kontrol` ENUM('terjadwal','selesai','perlu_revisi','disetujui') NOT NULL DEFAULT 'selesai',
@@ -258,12 +262,24 @@ class Md_tracking_perizinan extends CI_Model
             }
         }
 
-        // Upgrade kolom link_dokumen pada tp_surat_kontrol agar muat banyak link Drive (JSON)
+        // Upgrade kolom link_dokumen & tambah kolom Lembar Kontrol Konsultasi pada tp_surat_kontrol
         if ($this->_tableExists('tp_surat_kontrol')) {
             $qCol = @$db->query("SHOW COLUMNS FROM `tp_surat_kontrol` LIKE 'link_dokumen'");
             $col  = (is_object($qCol) && method_exists($qCol, 'row')) ? $qCol->row() : null;
             if ($col && stripos((string) ($col->Type ?? ''), 'varchar') !== false) {
                 @$db->query("ALTER TABLE `tp_surat_kontrol` MODIFY COLUMN `link_dokumen` TEXT NULL");
+            }
+            $skNewCols = [
+                'revisi'           => "ALTER TABLE `tp_surat_kontrol` ADD COLUMN `revisi` VARCHAR(40) NULL DEFAULT 'Rev. 00' AFTER `no_surat_kontrol`",
+                'waktu_konsultasi' => "ALTER TABLE `tp_surat_kontrol` ADD COLUMN `waktu_konsultasi` VARCHAR(50) NULL DEFAULT NULL AFTER `tgl_kunjungan`",
+                'unit_konsultasi'  => "ALTER TABLE `tp_surat_kontrol` ADD COLUMN `unit_konsultasi` VARCHAR(180) NULL DEFAULT NULL AFTER `lokasi_tujuan`",
+                'daftar_dokumen'   => "ALTER TABLE `tp_surat_kontrol` ADD COLUMN `daftar_dokumen` LONGTEXT NULL AFTER `detail_data`",
+            ];
+            foreach ($skNewCols as $colName => $alterSql) {
+                $qC = @$db->query("SHOW COLUMNS FROM `tp_surat_kontrol` LIKE " . $db->escape($colName));
+                if (!is_object($qC) || !method_exists($qC, 'num_rows') || $qC->num_rows() === 0) {
+                    @$db->query($alterSql);
+                }
             }
         }
 
@@ -598,6 +614,63 @@ class Md_tracking_perizinan extends CI_Model
     }
 
     /**
+     * Parse kolom daftar_dokumen (JSON array of ['nama', 'link', 'hasil']) pada Surat Kontrol.
+     */
+    public static function parseKontrolDokumen($raw)
+    {
+        $raw = trim((string) $raw);
+        if ($raw === '' || $raw[0] !== '[') {
+            return [];
+        }
+        $decoded = json_decode($raw, true);
+        if (!is_array($decoded)) {
+            return [];
+        }
+        $out = [];
+        foreach ($decoded as $item) {
+            if (!is_array($item)) {
+                continue;
+            }
+            $nama  = trim((string) ($item['nama'] ?? ''));
+            $link  = trim((string) ($item['link'] ?? ''));
+            $hasil = trim((string) ($item['hasil'] ?? ''));
+            if ($nama === '' && $link === '' && $hasil === '') {
+                continue;
+            }
+            $out[] = ['nama' => $nama, 'link' => $link, 'hasil' => $hasil];
+        }
+        return $out;
+    }
+
+    /**
+     * Encode input array daftar dokumen yang dikonsultasikan menjadi JSON (atau null jika kosong).
+     */
+    public static function encodeKontrolDokumen($names, $links = [], $hasils = [])
+    {
+        if (!is_array($names)) {
+            return null;
+        }
+        $items = [];
+        foreach ($names as $idx => $rawNama) {
+            $nama  = trim((string) $rawNama);
+            $link  = is_array($links) ? trim((string) ($links[$idx] ?? '')) : '';
+            $hasil = is_array($hasils) ? trim((string) ($hasils[$idx] ?? '')) : '';
+            if ($nama === '' && $link === '' && $hasil === '') {
+                continue;
+            }
+            $items[] = [
+                'nama'  => $nama !== '' ? $nama : '-',
+                'link'  => $link,
+                'hasil' => $hasil,
+            ];
+        }
+        if (empty($items)) {
+            return null;
+        }
+        return json_encode($items, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+    }
+
+    /**
      * Susun pesan WA Surat Kontrol (dinamis sesuai instansi & jenis perizinan, dikirim manual ke grup izin).
      */
     public static function buildSuratKontrolWaMessage($tracking, $sk, $senderName, $detailUrl)
@@ -625,13 +698,32 @@ class Md_tracking_perizinan extends CI_Model
         if (!empty($sk->no_surat_kontrol)) {
             $lines[] = '• No. Surat Kontrol : ' . $sk->no_surat_kontrol;
         }
-        $lines[] = '• Tanggal Kunjungan : *' . $tgl . '*';
+        $lines[] = '• Tanggal Kunjungan : *' . $tgl . '*' . (!empty($sk->waktu_konsultasi) ? (' (' . trim((string) $sk->waktu_konsultasi) . ')') : '');
         $lines[] = '• Tujuan : ' . (!empty($sk->lokasi_tujuan) ? $sk->lokasi_tujuan : $tujuanDefault);
+        if (!empty($sk->unit_konsultasi)) {
+            $lines[] = '• Subdit / Unit Konsultasi : ' . trim((string) $sk->unit_konsultasi);
+        }
         $lines[] = '• Petugas Regulatory : ' . (!empty($sk->petugas_regulatory) ? $sk->petugas_regulatory : '-');
         if (!empty($sk->pic_instansi)) {
             $lines[] = '• PIC / Evaluator ' . $instansi . ' : ' . $sk->pic_instansi;
         }
         $lines[] = '• Status Kontrol : *' . $st . '*';
+
+        $dokKonsul = self::parseKontrolDokumen($sk->daftar_dokumen ?? '');
+        if (!empty($dokKonsul)) {
+            $lines[] = '';
+            $lines[] = '*Daftar Dokumen Dikonsultasikan:*';
+            foreach ($dokKonsul as $i => $dk) {
+                $line = ($i + 1) . '. ' . $dk['nama'];
+                if ($dk['hasil'] !== '') {
+                    $line .= ' — ' . $dk['hasil'];
+                }
+                if ($dk['link'] !== '') {
+                    $line .= "\n   Link: " . $dk['link'];
+                }
+                $lines[] = $line;
+            }
+        }
 
         if (!empty($sk->detail_data)) {
             $lines[] = '';
@@ -1304,12 +1396,16 @@ class Md_tracking_perizinan extends CI_Model
         $now = date('Y-m-d H:i:s');
         $payload = [
             'no_surat_kontrol'   => trim((string) ($data['no_surat_kontrol'] ?? '')) ?: null,
+            'revisi'             => trim((string) ($data['revisi'] ?? '')) ?: 'Rev. 00',
             'tgl_kunjungan'      => trim((string) $data['tgl_kunjungan']),
+            'waktu_konsultasi'   => trim((string) ($data['waktu_konsultasi'] ?? '')) ?: null,
             'nama_produk'        => trim((string) ($data['nama_produk'] ?? '')) ?: null,
             'lokasi_tujuan'      => trim((string) ($data['lokasi_tujuan'] ?? '')) ?: null,
+            'unit_konsultasi'    => trim((string) ($data['unit_konsultasi'] ?? '')) ?: null,
             'petugas_regulatory' => trim((string) ($data['petugas_regulatory'] ?? '')) ?: null,
             'pic_instansi'       => trim((string) ($data['pic_instansi'] ?? '')) ?: null,
             'detail_data'        => trim((string) ($data['detail_data'] ?? '')) ?: null,
+            'daftar_dokumen'     => trim((string) ($data['daftar_dokumen'] ?? '')) ?: null,
             'hasil_kunjungan'    => trim((string) $data['hasil_kunjungan']),
             'tindak_lanjut'      => trim((string) ($data['tindak_lanjut'] ?? '')) ?: null,
             'status_kontrol'     => in_array($data['status_kontrol'] ?? 'selesai', $validStatus, true) ? $data['status_kontrol'] : 'selesai',
