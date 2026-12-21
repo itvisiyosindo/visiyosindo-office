@@ -376,13 +376,18 @@ class Tracking_perizinan extends CI_Controller
         $linkLabels = $this->input->post('link_labels', true);
         if (is_array($linkUrls)) {
             $linkDokumenVal = Md_tracking_perizinan::encodeLinks($linkUrls, is_array($linkLabels) ? $linkLabels : []);
-        } else {
+        } elseif ($this->input->post('link_dokumen', true) !== null) {
             $linkDokumenVal = trim((string) $this->input->post('link_dokumen', true)) ?: null;
+        } elseif ($idKontrol > 0) {
+            $existingSk = $this->md_tp->getSuratKontrolById($idKontrol, $idTracking);
+            $linkDokumenVal = $existingSk ? $existingSk->link_dokumen : null;
+        } else {
+            $linkDokumenVal = null;
         }
 
         $defaultLokasi = !empty($tracking->nama_instansi_lengkap) ? $tracking->nama_instansi_lengkap : $tracking->nama_instansi;
 
-        $this->md_tp->saveSuratKontrol($idTracking, [
+        $savedId = $this->md_tp->saveSuratKontrol($idTracking, [
             'no_surat_kontrol'   => $this->input->post('no_surat_kontrol', true),
             'revisi'             => $this->input->post('revisi', true) ?: 'Rev. 00',
             'tgl_kunjungan'      => $tglKunjungan,
@@ -403,7 +408,84 @@ class Tracking_perizinan extends CI_Controller
         if (function_exists('addlog')) {
             addlog('Surat Kontrol', ($idKontrol > 0 ? 'Update' : 'Tambah') . ' surat kontrol (' . $tracking->nama_instansi . ') untuk ' . $tracking->kode_tracking);
         }
-        ajaxReturnDie('success', 'Data Surat Kontrol berhasil disimpan.', 'reload');
+        $idTrackingEnc = encrypt($idTracking);
+        ajaxReturnDie('success', 'Data Surat Kontrol berhasil disimpan.', [
+            'id_kontrol' => (int) $savedId,
+            'detail_url' => base_url('tracking_perizinan/detail_surat_kontrol/' . $idTrackingEnc . '/' . (int) $savedId),
+            'print_url'  => base_url('tracking_perizinan/print_surat_kontrol/' . $idTrackingEnc . '/' . (int) $savedId),
+        ]);
+    }
+
+    public function form_surat_kontrol($idTrackingEnc = null, $idKontrol = 0)
+    {
+        grantAccessFor('all');
+        if (!$this->_checkSchemaOrShowError()) {
+            return;
+        }
+        if (!$this->_canManage()) {
+            $this->session->set_flashdata('error_message', 'Akses ditolak: Hanya Tim Regulatory, Legal, atau Administrator yang dapat membuat/mengedit Surat Kontrol.');
+            redirect('tracking_perizinan/detail/' . $idTrackingEnc . '#pane-kontrol');
+            return;
+        }
+        $this->_renderSuratKontrolPage($idTrackingEnc, (int) $idKontrol, 'edit');
+    }
+
+    public function detail_surat_kontrol($idTrackingEnc = null, $idKontrol = 0)
+    {
+        grantAccessFor('all');
+        if (!$this->_checkSchemaOrShowError()) {
+            return;
+        }
+        if ((int) $idKontrol <= 0) {
+            redirect('tracking_perizinan/detail/' . $idTrackingEnc . '#pane-kontrol');
+            return;
+        }
+        $this->_renderSuratKontrolPage($idTrackingEnc, (int) $idKontrol, 'view');
+    }
+
+    private function _renderSuratKontrolPage($idTrackingEnc, $idKontrol, $mode)
+    {
+        $idTracking = $idTrackingEnc ? (int) decrypt($idTrackingEnc) : 0;
+        $tracking   = $idTracking > 0 ? $this->md_tp->getTrackingById($idTracking) : null;
+        if (!$tracking) {
+            $this->session->set_flashdata('error_message', 'Data Tracking Perizinan tidak ditemukan.');
+            redirect('tracking_perizinan');
+            return;
+        }
+
+        $sk = null;
+        if ($idKontrol > 0) {
+            $sk = $this->md_tp->getSuratKontrolById($idKontrol, $idTracking);
+            if (!$sk) {
+                $this->session->set_flashdata('error_message', 'Data Surat Kontrol tidak ditemukan.');
+                redirect('tracking_perizinan/detail/' . encrypt($idTracking) . '#pane-kontrol');
+                return;
+            }
+        }
+
+        $dokumenList = $this->md_tp->getTrackingDokumen($idTracking);
+        $currentUser = $this->_currentUserName();
+        $petugasHint = $sk ? (string) ($sk->petugas_regulatory ?? '') : $currentUser;
+        $fallbackUid = $sk ? (int) ($sk->created_by ?? 0) : (int) sessPenggunaId();
+
+        $page_data['switch']          = $this->id_navbar();
+        $page_data['page_name']       = 'dokumen/v_surat_kontrol_form';
+        $page_data['page_title']      = ($mode === 'view' ? 'Detail' : ($sk ? 'Edit' : 'Buat')) . ' Surat Kontrol — ' . $tracking->nama_instansi;
+        $page_data['page_desc']       = $tracking->kode_tracking . ' — ' . $tracking->nama_produk . ' (' . $tracking->nama_jenis . ')';
+        $page_data['instansi_aktif']  = $tracking->kode_instansi;
+        $page_data['mode']            = $mode;
+        $page_data['tracking']        = $tracking;
+        $page_data['sk']              = $sk;
+        $page_data['sk_dokumen']      = $sk ? Md_tracking_perizinan::parseKontrolDokumen($sk->daftar_dokumen ?? '') : [];
+        $page_data['sk_links']        = $sk ? Md_tracking_perizinan::parseLinks($sk->link_dokumen ?? '') : [];
+        $page_data['dokumen_list']    = $dokumenList;
+        $page_data['signer_reg']      = $this->md_tp->resolveSignerProfile($petugasHint, $fallbackUid, 'Regulatory Affairs');
+        $page_data['signer_afyl']     = $this->md_tp->getPakAfylSigner();
+        $page_data['can_manage']      = $this->_canManage();
+        $page_data['current_user']    = $currentUser;
+        $page_data['wa_group_target'] = self::WA_GROUP_IZIN;
+
+        $this->load->view('index', $page_data);
     }
 
     public function delete_surat_kontrol()

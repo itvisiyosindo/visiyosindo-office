@@ -116,6 +116,7 @@
 					$tpPages = [
 						"dokumen/v_tracking_perizinan",
 						"dokumen/v_detail_tracking_perizinan",
+						"dokumen/v_surat_kontrol_form",
 						"dokumen/v_master_tracking_perizinan",
 						"dokumen/v_reminder_akl",
 						"dokumen/v_permintaan_internal_perizinan",

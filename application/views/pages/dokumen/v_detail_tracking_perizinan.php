@@ -490,9 +490,9 @@ $reqStatusBadge = [
                 Catat data detail dan hasil kunjungan / konsultasi ke <strong><?= htmlspecialchars($tracking->nama_instansi, ENT_QUOTES, 'UTF-8') ?></strong> (<?= htmlspecialchars($tracking->nama_jenis, ENT_QUOTES, 'UTF-8') ?>) atas perizinan produk <strong><?= htmlspecialchars($tracking->nama_produk, ENT_QUOTES, 'UTF-8') ?></strong>.
             </div>
             <?php if ($can_manage): ?>
-                <button type="button" class="btn btn-sm btn-primary font-weight-bold" id="btnTambahSuratKontrol">
-                    <i class="fas fa-plus mr-1"></i> Tambah Surat Kontrol
-                </button>
+                <a href="<?= base_url('tracking_perizinan/form_surat_kontrol/' . $idTrackingEnc) ?>" class="btn btn-sm btn-primary font-weight-bold">
+                    <i class="fas fa-plus mr-1"></i> Buat Surat Kontrol
+                </a>
             <?php endif; ?>
         </div>
 
@@ -518,9 +518,6 @@ $reqStatusBadge = [
                             $kb = $kontrolBadge[$sk->status_kontrol] ?? $kontrolBadge['selesai'];
                             $skLinks = Md_tracking_perizinan::parseLinks($sk->link_dokumen ?? '');
                             $skDokList = Md_tracking_perizinan::parseKontrolDokumen($sk->daftar_dokumen ?? '');
-                            $skJson = clone $sk;
-                            $skJson->parsed_links = $skLinks;
-                            $skJson->parsed_dokumen = $skDokList;
                         ?>
                             <tr>
                                 <td>
@@ -575,6 +572,9 @@ $reqStatusBadge = [
                                     <?php endif; ?>
                                 </td>
                                 <td class="text-center">
+                                    <a href="<?= base_url('tracking_perizinan/detail_surat_kontrol/' . $idTrackingEnc . '/' . (int) $sk->id) ?>" class="btn btn-xs btn-info mb-1" title="Lihat Lembar Surat Kontrol">
+                                        <i class="fas fa-eye"></i> Lihat
+                                    </a>
                                     <a href="<?= base_url('tracking_perizinan/print_surat_kontrol/' . $idTrackingEnc . '/' . (int) $sk->id) ?>" target="_blank" rel="noopener" class="btn btn-xs btn-secondary mb-1" title="Cetak Surat Kontrol (Format BA + TTD Pak Afyl)">
                                         <i class="fas fa-print"></i> Cetak
                                     </a>
@@ -582,10 +582,9 @@ $reqStatusBadge = [
                                         <button type="button" class="btn btn-xs btn-success btn-wa-kontrol mb-1" data-id="<?= (int) $sk->id ?>" title="Kirim Notif WA Surat Kontrol ke Grup Izin">
                                             <i class="fab fa-whatsapp"></i> WA
                                         </button>
-                                        <button type="button" class="btn btn-xs btn-outline-primary btn-edit-kontrol mb-1"
-                                            data-json='<?= htmlspecialchars(json_encode($skJson), ENT_QUOTES, 'UTF-8') ?>' title="Edit">
+                                        <a href="<?= base_url('tracking_perizinan/form_surat_kontrol/' . $idTrackingEnc . '/' . (int) $sk->id) ?>" class="btn btn-xs btn-outline-primary mb-1" title="Edit">
                                             <i class="fas fa-edit"></i>
-                                        </button>
+                                        </a>
                                         <button type="button" class="btn btn-xs btn-outline-danger btn-del-kontrol mb-1" data-id="<?= (int) $sk->id ?>" title="Hapus">
                                             <i class="fas fa-trash"></i>
                                         </button>
@@ -732,124 +731,6 @@ $reqStatusBadge = [
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
                 <button type="submit" class="btn btn-info text-white">Tambahkan</button>
-            </div>
-        </form>
-    </div>
-</div>
-
-<!-- MODAL SURAT KONTROL -->
-<div class="modal fade" id="modalSuratKontrol" tabindex="-1" role="dialog">
-    <div class="modal-dialog modal-xl" role="document">
-        <form id="formSuratKontrol" class="modal-content">
-            <div class="modal-header bg-primary text-white">
-                <h5 class="modal-title" id="titleModalKontrol">Tambah Surat Kontrol — <?= htmlspecialchars($tracking->nama_instansi, ENT_QUOTES, 'UTF-8') ?> (<?= htmlspecialchars($tracking->nama_jenis, ENT_QUOTES, 'UTF-8') ?>)</h5>
-                <button type="button" class="close text-white" data-dismiss="modal"><span>&times;</span></button>
-            </div>
-            <div class="modal-body">
-                <input type="hidden" name="id_tracking" value="<?= $idTrackingEnc ?>">
-                <input type="hidden" name="id_kontrol" id="sk_id_kontrol" value="0">
-
-                <div class="form-row">
-                    <div class="form-group col-md-5">
-                        <label class="font-weight-bold">Nomor Dokumen</label>
-                        <input type="text" name="no_surat_kontrol" id="sk_no" class="form-control" placeholder="Contoh: 001-LKK-REG/VYM/RA/XII/2026">
-                    </div>
-                    <div class="form-group col-md-3">
-                        <label class="font-weight-bold">Revisi</label>
-                        <input type="text" name="revisi" id="sk_revisi" class="form-control" value="Rev. 00" placeholder="Rev. 00">
-                    </div>
-                    <div class="form-group col-md-4">
-                        <label class="font-weight-bold">Status Hasil Konsultasi</label>
-                        <select name="status_kontrol" id="sk_status" class="form-control">
-                            <option value="disetujui">Disetujui / Approved</option>
-                            <option value="perlu_revisi">Perlu Perbaikan / Catatan Tambahan</option>
-                            <option value="selesai">Selesai</option>
-                            <option value="terjadwal">Terjadwal</option>
-                        </select>
-                    </div>
-                </div>
-
-                <hr class="my-2">
-                <h6 class="font-weight-bold text-primary mb-2">I. Identitas Pelaksanaan Konsultasi</h6>
-                <div class="form-row">
-                    <div class="form-group col-md-3">
-                        <label class="font-weight-bold">Tanggal Konsultasi <span class="text-danger">*</span></label>
-                        <input type="date" name="tgl_kunjungan" id="sk_tgl" class="form-control" value="<?= date('Y-m-d') ?>" required>
-                    </div>
-                    <div class="form-group col-md-3">
-                        <label class="font-weight-bold">Waktu Konsultasi</label>
-                        <input type="text" name="waktu_konsultasi" id="sk_waktu" class="form-control" placeholder="Contoh: 10.17 WIB">
-                    </div>
-                    <div class="form-group col-md-6">
-                        <label class="font-weight-bold">Lokasi Konsultasi</label>
-                        <input type="text" name="lokasi_tujuan" id="sk_lokasi" class="form-control" value="<?= htmlspecialchars($defaultLokasiSk, ENT_QUOTES, 'UTF-8') ?>" placeholder="Contoh: Lantai 1, Gedung Adhyatama">
-                    </div>
-                </div>
-                <div class="form-row">
-                    <div class="form-group col-md-4">
-                        <label class="font-weight-bold">Subdit / Kelas / Unit Konsultasi</label>
-                        <input type="text" name="unit_konsultasi" id="sk_unit" class="form-control" placeholder="Contoh: Alkes Kelas A">
-                    </div>
-                    <div class="form-group col-md-4">
-                        <label class="font-weight-bold">Nama Petugas / Evaluator <?= htmlspecialchars($tracking->nama_instansi, ENT_QUOTES, 'UTF-8') ?></label>
-                        <input type="text" name="pic_instansi" id="sk_pic" class="form-control" placeholder="Contoh: Mba Lisa">
-                    </div>
-                    <div class="form-group col-md-4">
-                        <label class="font-weight-bold">Perwakilan Perusahaan</label>
-                        <input type="text" name="petugas_regulatory" id="sk_petugas" class="form-control" value="<?= htmlspecialchars($current_user, ENT_QUOTES, 'UTF-8') ?>" placeholder="Contoh: Afyl — Regulatory Affairs">
-                    </div>
-                </div>
-                <div class="form-group">
-                    <label class="font-weight-bold">Nama Produk</label>
-                    <input type="text" name="nama_produk" id="sk_produk" class="form-control" value="<?= htmlspecialchars($tracking->nama_produk, ENT_QUOTES, 'UTF-8') ?>">
-                </div>
-
-                <hr class="my-2">
-                <div class="d-flex flex-wrap justify-content-between align-items-center mb-2" style="gap:6px;">
-                    <h6 class="font-weight-bold text-primary mb-0">II. Daftar Dokumen yang Dikonsultasikan</h6>
-                    <div>
-                        <button type="button" class="btn btn-xs btn-outline-info font-weight-bold mr-1" id="btnLoadSkDokFromChecklist">
-                            <i class="fas fa-download"></i> Muat dari Checklist Dokumen
-                        </button>
-                        <button type="button" class="btn btn-xs btn-outline-success font-weight-bold" id="btnAddSkDokRow">
-                            <i class="fas fa-plus"></i> Tambah Baris Dokumen
-                        </button>
-                    </div>
-                </div>
-                <div class="table-responsive mb-3">
-                    <table class="table table-bordered table-sm mb-0">
-                        <thead class="thead-light">
-                            <tr>
-                                <th style="width:28%;">Nama Dokumen</th>
-                                <th style="width:32%;">Link Dokumen (URL)</th>
-                                <th>Hasil Konsultasi / Catatan Evaluator</th>
-                                <th style="width:42px;" class="text-center">#</th>
-                            </tr>
-                        </thead>
-                        <tbody id="skDokTableBody"></tbody>
-                    </table>
-                </div>
-
-                <hr class="my-2">
-                <h6 class="font-weight-bold text-primary mb-2">III. Status Akhir &amp; Keterangan Tindak Lanjut</h6>
-                <div class="form-group">
-                    <label class="font-weight-bold">Catatan Tambahan / Rencana Tindak Lanjut <span class="text-danger">*</span></label>
-                    <textarea name="tindak_lanjut" id="sk_tindak" class="form-control" rows="3" placeholder="Contoh: Dokumen perizinan sudah sesuai dan dapat dilanjutkan unggah di sistem..." required></textarea>
-                    <input type="hidden" name="hasil_kunjungan" id="sk_hasil" value="">
-                </div>
-                <div class="form-group mb-0">
-                    <div class="d-flex justify-content-between align-items-center mb-1">
-                        <label class="font-weight-bold mb-0"><i class="fab fa-google-drive text-primary mr-1"></i> Link Drive Lampiran Tambahan (Opsional)</label>
-                        <button type="button" class="btn btn-xs btn-outline-secondary font-weight-bold" id="btnAddSkLinkRow">
-                            <i class="fas fa-plus"></i> Tambah Link Lampiran
-                        </button>
-                    </div>
-                    <div id="skLinksContainer"></div>
-                </div>
-            </div>
-            <div class="modal-footer">
-                <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
-                <button type="submit" class="btn btn-primary font-weight-bold"><i class="fas fa-save mr-1"></i> Simpan Surat Kontrol</button>
             </div>
         </form>
     </div>
@@ -1113,6 +994,13 @@ $reqStatusBadge = [
 document.addEventListener('DOMContentLoaded', function () {
     var idTrackingEnc = '<?= $idTrackingEnc ?>';
 
+    if (window.location.hash) {
+        var $hashTab = $('#tpDetailTabs a[href="' + window.location.hash + '"]');
+        if ($hashTab.length) {
+            $hashTab.tab('show');
+        }
+    }
+
     // Simpan 1 baris checklist dokumen
     $(document).on('click', '.btn-save-dok', function () {
         var $tr = $(this).closest('tr');
@@ -1231,136 +1119,8 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     });
 
-    // Helper baris dinamis multi-link Drive Surat Kontrol
-    function renderSkLinkRow(label, url) {
-        var $row = $('<div class="form-row align-items-center mb-2 sk-link-row"></div>');
-        var $colLbl = $('<div class="col-md-4 mb-1 mb-md-0"></div>').append(
-            $('<input type="text" name="link_labels[]" class="form-control form-control-sm" placeholder="Keterangan (mis. Scan Surat Kontrol)">').val(label || '')
-        );
-        var $colUrl = $('<div class="col-md-7 mb-1 mb-md-0"></div>').append(
-            $('<input type="url" name="link_urls[]" class="form-control form-control-sm" placeholder="https://drive.google.com/...">').val(url || '')
-        );
-        var $colDel = $('<div class="col-md-1 text-right"></div>').append(
-            $('<button type="button" class="btn btn-xs btn-outline-danger btn-remove-sk-link" title="Hapus baris link"><i class="fas fa-times"></i></button>')
-        );
-        $row.append($colLbl, $colUrl, $colDel);
-        $('#skLinksContainer').append($row);
-    }
-
-    $('#btnAddSkLinkRow').on('click', function () {
-        renderSkLinkRow('', '');
-    });
-
-    $(document).on('click', '.btn-remove-sk-link', function () {
-        $(this).closest('.sk-link-row').remove();
-        if ($('#skLinksContainer .sk-link-row').length === 0) {
-            renderSkLinkRow('', '');
-        }
-    });
-
-    // Helper baris dinamis tabel II. Daftar Dokumen yang Dikonsultasikan
-    var checklistDocsForSk = <?= json_encode(array_map(function ($d) {
-        return [
-            'nama'  => (string) ($d->nama_dokumen ?? ''),
-            'link'  => (string) ($d->link_dokumen ?? ''),
-            'hasil' => (string) ($d->catatan ?? ''),
-        ];
-    }, $dokumen_list), JSON_UNESCAPED_UNICODE) ?>;
-
-    function renderSkDokRow(nama, link, hasil) {
-        var $tr = $('<tr class="sk-dok-row"></tr>');
-        $tr.append($('<td></td>').append($('<input type="text" name="dok_nama[]" class="form-control form-control-sm" placeholder="Nama dokumen">').val(nama || '')));
-        $tr.append($('<td></td>').append($('<input type="text" name="dok_link[]" class="form-control form-control-sm" placeholder="https://drive.google.com/...">').val(link || '')));
-        $tr.append($('<td></td>').append($('<input type="text" name="dok_hasil[]" class="form-control form-control-sm" placeholder="Sudah sesuai / catatan evaluator">').val(hasil || '')));
-        $tr.append($('<td class="text-center"></td>').append($('<button type="button" class="btn btn-xs btn-outline-danger btn-remove-sk-dok" title="Hapus baris"><i class="fas fa-times"></i></button>')));
-        $('#skDokTableBody').append($tr);
-    }
-
-    $('#btnAddSkDokRow').on('click', function () {
-        renderSkDokRow('', '', '');
-    });
-
-    $('#btnLoadSkDokFromChecklist').on('click', function () {
-        if (!Array.isArray(checklistDocsForSk) || checklistDocsForSk.length === 0) {
-            Swal.fire('Info', 'Checklist dokumen masih kosong.', 'info');
-            return;
-        }
-        $('#skDokTableBody').empty();
-        checklistDocsForSk.forEach(function (d) {
-            renderSkDokRow(d.nama, d.link, d.hasil || 'Sudah sesuai');
-        });
-    });
-
-    $(document).on('click', '.btn-remove-sk-dok', function () {
-        $(this).closest('tr.sk-dok-row').remove();
-        if ($('#skDokTableBody tr.sk-dok-row').length === 0) {
-            renderSkDokRow('', '', '');
-        }
-    });
-
-    // Surat Kontrol: Tambah & Edit
-    var defaultSkLokasi = <?= json_encode($defaultLokasiSk) ?>;
-    var skInstansiLabel = <?= json_encode($tracking->nama_instansi . ' (' . $tracking->nama_jenis . ')') ?>;
-    $('#btnTambahSuratKontrol').on('click', function () {
-        $('#titleModalKontrol').text('Tambah Surat Kontrol — ' + skInstansiLabel);
-        $('#sk_id_kontrol').val(0);
-        $('#sk_no, #sk_waktu, #sk_unit, #sk_pic, #sk_hasil, #sk_tindak').val('');
-        $('#sk_revisi').val('Rev. 00');
-        $('#sk_tgl').val('<?= date("Y-m-d") ?>');
-        $('#sk_produk').val('<?= htmlspecialchars($tracking->nama_produk, ENT_QUOTES, 'UTF-8') ?>');
-        $('#sk_lokasi').val(defaultSkLokasi);
-        $('#sk_petugas').val('<?= htmlspecialchars($current_user, ENT_QUOTES, 'UTF-8') ?>');
-        $('#sk_status').val('disetujui');
-        $('#skDokTableBody').empty();
-        renderSkDokRow('', '', '');
-        $('#skLinksContainer').empty();
-        renderSkLinkRow('', '');
-        $('#modalSuratKontrol').modal('show');
-    });
-
-    $(document).on('click', '.btn-edit-kontrol', function () {
-        var d = $(this).data('json');
-        $('#titleModalKontrol').text('Edit Surat Kontrol — ' + skInstansiLabel);
-        $('#sk_id_kontrol').val(d.id || 0);
-        $('#sk_no').val(d.no_surat_kontrol || '');
-        $('#sk_revisi').val(d.revisi || 'Rev. 00');
-        $('#sk_tgl').val(d.tgl_kunjungan || '');
-        $('#sk_waktu').val(d.waktu_konsultasi || '');
-        $('#sk_status').val(d.status_kontrol || 'disetujui');
-        $('#sk_produk').val(d.nama_produk || '');
-        $('#sk_lokasi').val(d.lokasi_tujuan || defaultSkLokasi);
-        $('#sk_unit').val(d.unit_konsultasi || '');
-        $('#sk_petugas').val(d.petugas_regulatory || '');
-        $('#sk_pic').val(d.pic_instansi || '');
-        $('#sk_hasil').val(d.hasil_kunjungan || '');
-        $('#sk_tindak').val(d.tindak_lanjut || d.hasil_kunjungan || '');
-        $('#skDokTableBody').empty();
-        var doks = Array.isArray(d.parsed_dokumen) ? d.parsed_dokumen : [];
-        if (doks.length > 0) {
-            doks.forEach(function (dk) { renderSkDokRow(dk.nama || '', dk.link || '', dk.hasil || ''); });
-        } else {
-            renderSkDokRow('', '', '');
-        }
-        $('#skLinksContainer').empty();
-        var links = Array.isArray(d.parsed_links) ? d.parsed_links : [];
-        if (links.length > 0) {
-            links.forEach(function (lk) { renderSkLinkRow(lk.label || '', lk.url || ''); });
-        } else {
-            renderSkLinkRow('', '');
-        }
-        $('#modalSuratKontrol').modal('show');
-    });
-
-    $('#formSuratKontrol').on('submit', function (e) {
-        e.preventDefault();
-        $('#sk_hasil').val($('#sk_tindak').val());
-        $.post('<?= base_url("tracking_perizinan/save_surat_kontrol") ?>', $(this).serialize(), function (res) {
-            if (res.status === 'success') window.location.reload();
-            else Swal.fire('Gagal', res.message, 'error');
-        }, 'json');
-    });
-
     // Kirim WA Surat Kontrol ke Grup Izin
+    var skInstansiLabel = <?= json_encode($tracking->nama_instansi . ' (' . $tracking->nama_jenis . ')') ?>;
     $(document).on('click', '.btn-wa-kontrol', function () {
         var $btn = $(this);
         var idKontrol = $btn.data('id');
