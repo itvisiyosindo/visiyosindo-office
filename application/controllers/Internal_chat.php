@@ -160,8 +160,9 @@ class Internal_chat extends CI_Controller
         $this->_json([
             'status'       => 'ok',
             'room'         => $room,
-            'my_role'      => $membership->role,
-            'can_manage'   => ($membership->role === 'owner' || $me['is_admin']),
+            'my_role'            => $membership->role,
+            'can_manage'         => ($membership->role === 'owner' || $me['is_admin']),
+            'can_manage_members' => (in_array($membership->role, ['owner', 'admin'], true) || $me['is_admin']),
             'members'      => $this->md_internal_chat->getRoomMembers($roomId),
             'decisions'    => $this->md_internal_chat->getRoomDecisions($roomId),
             'reminders'    => $this->md_internal_chat->getRoomReminders($roomId, $me['id'], !empty($me['is_admin'])),
@@ -235,7 +236,8 @@ class Internal_chat extends CI_Controller
             'status'           => 'ok',
             'me'               => $me,
             'room'             => $room,
-            'can_manage'       => ($membership->role === 'owner' || $me['is_admin']),
+            'can_manage'         => ($membership->role === 'owner' || $me['is_admin']),
+            'can_manage_members' => (in_array($membership->role, ['owner', 'admin'], true) || $me['is_admin']),
             'messages'         => $messagesForClient,
             'updated_messages' => $updatedForClient,
             'purged_ids'       => $this->md_internal_chat->getRecentPurgedMessageIds($roomId),
@@ -1108,8 +1110,8 @@ class Internal_chat extends CI_Controller
         $me = $this->_me();
         $roomId = (int) $this->input->post('room_id');
         $membership = $this->md_internal_chat->isMember($roomId, $me['id'], !empty($me['is_admin']));
-        if (!$membership) {
-            $this->_json(['status' => 'error', 'msg' => 'Anda tidak memiliki akses ke room ini.'], 403);
+        if (!$membership || (!in_array($membership->role, ['owner', 'admin'], true) && !$me['is_admin'])) {
+            $this->_json(['status' => 'error', 'msg' => 'Hanya Pembuat Room atau Admin Grup yang dapat menambahkan anggota.'], 403);
         }
 
         $memberIds = $this->input->post('member_ids');
@@ -1134,11 +1136,18 @@ class Internal_chat extends CI_Controller
         $targetId = (int) $this->input->post('pengguna_id');
 
         $membership = $this->md_internal_chat->isMember($roomId, $me['id'], !empty($me['is_admin']));
-        if (!$membership || ($membership->role !== 'owner' && !$me['is_admin'])) {
-            $this->_json(['status' => 'error', 'msg' => 'Hanya pembuat room atau Admin yang dapat mengeluarkan anggota.'], 403);
+        if (!$membership || (!in_array($membership->role, ['owner', 'admin'], true) && !$me['is_admin'])) {
+            $this->_json(['status' => 'error', 'msg' => 'Hanya Pembuat Room atau Admin Grup yang dapat mengeluarkan anggota.'], 403);
         }
         if (in_array($targetId, $me['linked_ids'], true)) {
             $this->_json(['status' => 'error', 'msg' => 'Tidak dapat mengeluarkan diri sendiri.'], 422);
+        }
+        // Admin grup tidak boleh mengeluarkan owner room
+        if ($membership->role === 'admin' && !$me['is_admin']) {
+            $targetMem = $this->md_internal_chat->isMember($roomId, $targetId, false);
+            if ($targetMem && $targetMem->role === 'owner') {
+                $this->_json(['status' => 'error', 'msg' => 'Admin grup tidak dapat mengeluarkan pembuat room.'], 403);
+            }
         }
 
         $res = $this->md_internal_chat->removeMember($roomId, $targetId, $me['id'], $me['nama']);
@@ -1151,6 +1160,31 @@ class Internal_chat extends CI_Controller
             'members'                => $this->md_internal_chat->getRoomMembers($roomId),
             'allowed_slash_commands' => $slashAcl['commands'],
             'shared_slash_commands'  => $slashAcl['shared_commands'],
+        ]);
+    }
+
+    public function set_member_role()
+    {
+        $me = $this->_me();
+        $roomId = (int) $this->input->post('room_id');
+        $targetId = (int) $this->input->post('pengguna_id');
+        $role = trim((string) $this->input->post('role'));
+
+        $membership = $this->md_internal_chat->isMember($roomId, $me['id'], !empty($me['is_admin']));
+        if (!$membership || ($membership->role !== 'owner' && !$me['is_admin'])) {
+            $this->_json(['status' => 'error', 'msg' => 'Hanya Pembuat Room atau Administrator yang dapat mengatur Admin Grup.'], 403);
+        }
+        if (in_array($targetId, $me['linked_ids'], true)) {
+            $this->_json(['status' => 'error', 'msg' => 'Tidak dapat mengubah role diri sendiri.'], 422);
+        }
+
+        $res = $this->md_internal_chat->setMemberRole($roomId, $targetId, $role, $me['id'], $me['nama']);
+        if (is_array($res) && !empty($res['error'])) {
+            $this->_json(['status' => 'error', 'msg' => $res['error']], 422);
+        }
+        $this->_json([
+            'status'  => 'ok',
+            'members' => $this->md_internal_chat->getRoomMembers($roomId),
         ]);
     }
 

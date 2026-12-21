@@ -68,7 +68,7 @@ class Md_internal_chat extends CI_Model
             `id` INT(11) NOT NULL AUTO_INCREMENT,
             `room_id` INT(11) NOT NULL,
             `pengguna_id` INT(11) NOT NULL,
-            `role` ENUM('owner','member') NOT NULL DEFAULT 'member',
+            `role` ENUM('owner','admin','member') NOT NULL DEFAULT 'member',
             `last_read_message_id` INT(11) NOT NULL DEFAULT 0,
             `is_pinned` TINYINT(1) NOT NULL DEFAULT 0,
             `is_muted` TINYINT(1) NOT NULL DEFAULT 0,
@@ -159,6 +159,13 @@ class Md_internal_chat extends CI_Model
             $chkCol = @$this->db->query("SHOW COLUMNS FROM `internal_chat_members` LIKE '{$col}'");
             if ($chkCol && $chkCol->num_rows() === 0) {
                 @$this->db->query("ALTER TABLE `internal_chat_members` ADD COLUMN `{$col}` {$def}");
+            }
+        }
+        $chkRoleCol = @$this->db->query("SHOW COLUMNS FROM `internal_chat_members` LIKE 'role'");
+        if ($chkRoleCol && $chkRoleCol->num_rows() > 0) {
+            $roleColRow = $chkRoleCol->row();
+            if ($roleColRow && stripos((string) $roleColRow->Type, "'admin'") === false) {
+                @$this->db->query("ALTER TABLE `internal_chat_members` MODIFY COLUMN `role` ENUM('owner','admin','member') NOT NULL DEFAULT 'member'");
             }
         }
         $msgColsToAdd = [
@@ -834,7 +841,7 @@ class Md_internal_chat extends CI_Model
                 ->join('internal_chat_rooms r', 'r.id = m.room_id AND r.deleted_at IS NULL', 'inner')
                 ->where('m.room_id', $roomId)
                 ->where_in('m.pengguna_id', $linkedIds)
-                ->order_by("FIELD(m.role, 'owner', 'member')", '', FALSE)
+                ->order_by("FIELD(m.role, 'owner', 'admin', 'member')", '', FALSE)
                 ->limit(1)
                 ->get()
                 ->row();
@@ -1965,6 +1972,48 @@ class Md_internal_chat extends CI_Model
             return true;
         }
         return false;
+    }
+
+    public function setMemberRole($roomId, $targetId, $newRole, $actorId, $actorName)
+    {
+        $newRole = ($newRole === 'admin') ? 'admin' : 'member';
+        $canonical = $this->getCanonicalUserId($targetId);
+        $linkedIds = $this->getLinkedUserIds($canonical);
+        if (empty($linkedIds)) {
+            return ['error' => 'Anggota tidak ditemukan.'];
+        }
+
+        // Pastikan target bukan owner room
+        $existing = $this->db
+            ->select('role')
+            ->from('internal_chat_members')
+            ->where('room_id', (int) $roomId)
+            ->where_in('pengguna_id', $linkedIds)
+            ->order_by("FIELD(role, 'owner', 'admin', 'member')", '', FALSE)
+            ->limit(1)
+            ->get()
+            ->row();
+        if (!$existing) {
+            return ['error' => 'Pengguna bukan anggota room ini.'];
+        }
+        if ($existing->role === 'owner') {
+            return ['error' => 'Role pembuat room tidak dapat diubah.'];
+        }
+
+        $this->db
+            ->where('room_id', (int) $roomId)
+            ->where_in('pengguna_id', $linkedIds)
+            ->where('role !=', 'owner')
+            ->update('internal_chat_members', ['role' => $newRole]);
+
+        $target = $this->db->select('nama')->get_where('pengguna', ['pengguna_id' => $canonical])->row();
+        if ($target) {
+            $msg = ($newRole === 'admin')
+                ? ($actorName . ' menjadikan ' . $target->nama . ' sebagai Admin grup.')
+                : ($actorName . ' mencabut status Admin grup dari ' . $target->nama . '.');
+            $this->insertSystemMessage($roomId, $actorId, $msg);
+        }
+        return true;
     }
 
     private function _messageSelectSql()

@@ -6247,27 +6247,43 @@ body.icw-standalone-app #icw-panel {
                     '<button type="button" class="icw-btn-sec" id="icw-rename-save" style="width:100%;font-size:11px;padding:4px 8px;"><i class="fas fa-save"></i> Simpan Nama Room</button>' +
                 '</div>';
             }
-            var addBox = '<div style="margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid #e2e8f0;">' +
-                '<button type="button" class="icw-btn-pri" id="icw-btn-add-member-toggle" style="width:100%;font-size:11.5px;"><i class="fas fa-user-plus"></i> Tambah Anggota</button>' +
-                '<div id="icw-add-member-box" style="display:none;margin-top:8px;">' +
-                    '<input type="text" id="icw-add-member-search" class="icw-search-input" placeholder="Cari karyawan...">' +
-                    '<div id="icw-add-member-list" class="icw-check-list" style="margin-top:5px;max-height:130px;"></div>' +
-                    '<button type="button" class="icw-btn-pri" id="icw-add-member-save" style="width:100%;margin-top:5px;font-size:11.5px;">Simpan Anggota</button>' +
-                '</div>' +
-            '</div>';
+            var canManageMembers = !!(d.can_manage_members || d.can_manage);
+            var addBox = '';
+            if (canManageMembers) {
+                addBox = '<div style="margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid #e2e8f0;">' +
+                    '<button type="button" class="icw-btn-pri" id="icw-btn-add-member-toggle" style="width:100%;font-size:11.5px;"><i class="fas fa-user-plus"></i> Tambah Anggota</button>' +
+                    '<div id="icw-add-member-box" style="display:none;margin-top:8px;">' +
+                        '<input type="text" id="icw-add-member-search" class="icw-search-input" placeholder="Cari karyawan...">' +
+                        '<div id="icw-add-member-list" class="icw-check-list" style="margin-top:5px;max-height:130px;"></div>' +
+                        '<button type="button" class="icw-btn-pri" id="icw-add-member-save" style="width:100%;margin-top:5px;font-size:11.5px;">Simpan Anggota</button>' +
+                    '</div>' +
+                '</div>';
+            }
 
             var listHtml = (d.members || []).map(function(mem) {
                 var isMandatory = !!mem.is_mandatory;
-                var canRem = d.can_manage && !isMySender(mem.pengguna_id) && !isMandatory;
+                var isMemOwner = (mem.role === 'owner');
+                var isMemAdmin = (mem.role === 'admin');
+                var canRem = canManageMembers && !isMySender(mem.pengguna_id) && !isMandatory && (d.can_manage || !isMemOwner);
+                var canSetAdmin = !!d.can_manage && !isMySender(mem.pengguna_id) && !isMemOwner;
                 var badge = isMandatory
                     ? ' <span class="icw-tag" style="background:#eff6ff;color:#1d4ed8;border:1px solid #bfdbfe;">Direktur • Wajib</span>'
-                    : (mem.role === 'owner' ? ' <span class="icw-tag ongoing">Pembuat</span>' : '');
-                return '<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 0;border-bottom:1px solid #f1f5f9;">' +
+                    : (isMemOwner
+                        ? ' <span class="icw-tag ongoing">Pembuat</span>'
+                        : (isMemAdmin ? ' <span class="icw-tag" style="background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;">Admin Grup</span>' : ''));
+                var actions = '';
+                if (canSetAdmin) {
+                    actions += '<button type="button" class="icw-act-btn icw-toggle-admin" data-uid="' + mem.pengguna_id + '" data-next-role="' + (isMemAdmin ? 'member' : 'admin') + '" title="' + (isMemAdmin ? 'Cabut Admin Grup' : 'Jadikan Admin Grup') + '" style="' + (isMemAdmin ? 'color:#047857;border-color:#a7f3d0;background:#ecfdf5;' : '') + '"><i class="fas fa-user-shield"></i></button>';
+                }
+                if (canRem) {
+                    actions += '<button type="button" class="icw-act-btn icw-remove-member" data-uid="' + mem.pengguna_id + '" title="Keluarkan"><i class="fas fa-times"></i></button>';
+                }
+                return '<div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:6px 0;border-bottom:1px solid #f1f5f9;">' +
                     '<div style="min-width:0;">' +
                         '<div style="font-weight:600;font-size:12px;">' + esc(mem.nama) + badge + '</div>' +
                         '<div style="font-size:10.5px;color:#64748b;">' + esc((mem.jabatan || '') + (mem.nama_divisi ? ' • ' + mem.nama_divisi : '')) + '</div>' +
                     '</div>' +
-                    (canRem ? '<button type="button" class="icw-act-btn icw-remove-member" data-uid="' + mem.pengguna_id + '" title="Keluarkan"><i class="fas fa-times"></i></button>' : '') +
+                    (actions ? '<div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">' + actions + '</div>' : '') +
                 '</div>';
             }).join('');
             var delRoomBox = '';
@@ -8524,6 +8540,26 @@ body.icw-standalone-app #icw-panel {
                 fetchMessages(false);
             }
         }, 'json');
+    });
+    $('#icw-drawer-body').on('click', '.icw-toggle-admin', function() {
+        var uid = $(this).data('uid');
+        var nextRole = $(this).data('next-role');
+        var msg = nextRole === 'admin'
+            ? 'Jadikan anggota ini sebagai Admin Grup (bisa tambah/hapus anggota)?'
+            : 'Cabut status Admin Grup dari anggota ini?';
+        if (!confirm(msg)) return;
+        $.post(API + 'set_member_role', { room_id: state.activeRoomId, pengguna_id: uid, role: nextRole }, function(res) {
+            if (res && res.status === 'ok') {
+                if (Array.isArray(res.members)) state.roomMembers = res.members;
+                openDrawer();
+                fetchMessages(false);
+            } else if (res && res.msg) {
+                alert(res.msg);
+            }
+        }, 'json').fail(function(xhr) {
+            var err = (xhr && xhr.responseJSON && xhr.responseJSON.msg) ? xhr.responseJSON.msg : 'Gagal mengubah role anggota.';
+            alert(err);
+        });
     });
     $('#icw-drawer-body').on('click', '.icw-remove-member', function() {
         var uid = $(this).data('uid');
