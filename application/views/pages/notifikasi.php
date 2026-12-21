@@ -14,13 +14,13 @@
                 <table class="table table-striped table-sm table-bordered table-hover" id="kt_table_1">
                     <thead>
                         <tr>
-                        <th> # </th>
-                                <th> Keterangan </th>
-                                <th> Judul </th>
-                                <th> Pengguna</th>
-                                <th> Tanggal </th>
-                                <th> Pukul </th>
-                                <th> Status </th>
+                            <th> # </th>
+                            <th> Keterangan </th>
+                            <th> Dari </th>
+                            <th> Kepada </th>
+                            <th> Tanggal </th>
+                            <th> Pukul </th>
+                            <th> Status </th>
                         </tr>
                     </thead>
                 </table>
@@ -42,14 +42,16 @@
                 [0, 'desc']
             ],
             ajax: {
-                url: 'notifikasi/pagination',
+                url: '<?= base_url('notifikasi/pagination') ?>',
                 type: 'POST',
-				data: function(e) {
-					e.csrf_token = token
-				}
+                data: function(e) {
+                    if (typeof token !== 'undefined') {
+                        e.csrf_token = token;
+                    }
+                }
             },
             columnDefs: [{
-                targets: [0, 2],
+                targets: [0, 4, 5, 6],
                 className: 'text-center'
             }]
         })

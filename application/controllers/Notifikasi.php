@@ -10,7 +10,68 @@ class Notifikasi extends CI_Controller {
 
     public function index(){
         grantAccessFor('all');
+        $page_data['switch']     = 'home';
+        $page_data['page_name']  = 'notifikasi';
+        $page_data['page_title'] = 'Notifikasi';
+        $page_data['page_desc']  = 'Daftar semua notifikasi masuk';
         $this->load->view('index', $page_data);
+    }
+
+    public function pagination()
+    {
+        header('Content-Type: application/json; charset=utf-8');
+        $uid = (int)sessPenggunaId();
+        $draw = (int)$this->input->post('draw');
+        if ($uid <= 0) {
+            echo json_encode([
+                'draw'            => $draw,
+                'recordsTotal'    => 0,
+                'recordsFiltered' => 0,
+                'data'            => []
+            ]);
+            return;
+        }
+
+        $isSuperAdmin = ($uid === 1);
+        $dt = $this->md_notifikasi->getInboxDatatable($uid, $isSuperAdmin);
+        $start = max(0, (int)$this->input->post('start'));
+        $rows = [];
+
+        foreach ($dt['data'] as $r) {
+            $rawLink = !empty($r->link) ? (string)decryptvym($r->link) : '';
+            if ($rawLink === '') {
+                $url = base_url('dashboard');
+            } elseif (preg_match('#^https?://#i', $rawLink)) {
+                $url = $rawLink;
+            } else {
+                $url = base_url(ltrim($rawLink, '/'));
+            }
+
+            $ketText = htmlspecialchars((string)($r->keterangan ?? '-'), ENT_QUOTES, 'UTF-8');
+            $ketHtml = '<a href="' . htmlspecialchars($url, ENT_QUOTES, 'UTF-8') . '" class="notif-text-link text-dark font-weight-semibold" data-notif-id="' . (int)$r->id . '">' . $ketText . '</a>';
+
+            $ts = !empty($r->data_created) ? strtotime($r->data_created) : false;
+            $statusHtml = ((int)$r->status === 0)
+                ? '<span class="badge badge-warning">Belum Dibaca</span>'
+                : '<span class="badge badge-success">Sudah Dibaca</span>';
+
+            $rows[] = [
+                ++$start,
+                $ketHtml,
+                htmlspecialchars((string)($r->dari ?: 'Sistem Office'), ENT_QUOTES, 'UTF-8'),
+                htmlspecialchars((string)($r->kepada ?: '-'), ENT_QUOTES, 'UTF-8'),
+                $ts ? date('d-m-Y', $ts) : '-',
+                $ts ? date('H:i', $ts) : '-',
+                $statusHtml
+            ];
+        }
+
+        $dt['data'] = $rows;
+        $jsonFlags = JSON_UNESCAPED_UNICODE;
+        if (defined('JSON_INVALID_UTF8_SUBSTITUTE')) {
+            $jsonFlags |= JSON_INVALID_UTF8_SUBSTITUTE;
+        }
+        echo json_encode($dt, $jsonFlags);
     }
 
     public function search()

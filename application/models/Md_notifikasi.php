@@ -191,6 +191,82 @@ class Md_notifikasi extends CI_Model {
         }
         return $this->db->update('notifikasipengguna', ['status' => 1]);
     }   
+
+    function getInboxDatatable($penggunaId, $isSuperAdmin = false) {
+        $penggunaId = (int)$penggunaId;
+        $draw   = (int)$this->input->post('draw');
+        $start  = max(0, (int)$this->input->post('start'));
+        $length = (int)$this->input->post('length');
+        if ($length <= 0 || $length > 100) {
+            $length = 25;
+        }
+        $searchArr = $this->input->post('search');
+        $search = is_array($searchArr) && isset($searchArr['value']) ? trim((string)$searchArr['value']) : '';
+
+        $orderable = [
+            0 => 'n.id',
+            1 => 'n.keterangan',
+            2 => 'd.nama',
+            3 => 'k.nama',
+            4 => 'n.data_created',
+            5 => 'n.data_created',
+            6 => 'n.status',
+        ];
+        $orderArr = $this->input->post('order');
+        $orderCol = 'n.id';
+        $orderDir = 'DESC';
+        if (is_array($orderArr) && !empty($orderArr[0])) {
+            $colIdx = isset($orderArr[0]['column']) ? (int)$orderArr[0]['column'] : 0;
+            if (isset($orderable[$colIdx])) {
+                $orderCol = $orderable[$colIdx];
+            }
+            $dir = strtolower((string)($orderArr[0]['dir'] ?? 'desc'));
+            $orderDir = ($dir === 'asc') ? 'ASC' : 'DESC';
+        }
+
+        $this->db->from('notifikasipengguna n');
+        if (!$isSuperAdmin) {
+            $this->db->where('n.id_pengguna', $penggunaId);
+        }
+        $recordsTotal = (int)$this->db->count_all_results();
+
+        $applyBase = function () use ($penggunaId, $isSuperAdmin, $search) {
+            $this->db->from('notifikasipengguna n');
+            $this->db->join('pengguna d', 'd.pengguna_id = n.idpenggunaakses', 'left');
+            $this->db->join('pengguna k', 'k.pengguna_id = n.id_pengguna', 'left');
+            if (!$isSuperAdmin) {
+                $this->db->where('n.id_pengguna', $penggunaId);
+            }
+            if ($search !== '') {
+                $this->db->group_start();
+                $this->db->like('n.keterangan', $search);
+                $this->db->or_like('d.nama', $search);
+                $this->db->or_like('k.nama', $search);
+                $this->db->or_like('n.data_created', $search);
+                $this->db->group_end();
+            }
+        };
+
+        if ($search === '') {
+            $recordsFiltered = $recordsTotal;
+        } else {
+            $applyBase();
+            $recordsFiltered = (int)$this->db->count_all_results();
+        }
+
+        $this->db->select('n.id, n.keterangan, n.link, n.status, n.data_created, d.nama as dari, k.nama as kepada');
+        $applyBase();
+        $this->db->order_by($orderCol, $orderDir);
+        $this->db->limit($length, $start);
+        $rows = $this->db->get()->result();
+
+        return [
+            'draw'            => $draw,
+            'recordsTotal'    => $recordsTotal,
+            'recordsFiltered' => $recordsFiltered,
+            'data'            => $rows,
+        ];
+    }
     
 
 
