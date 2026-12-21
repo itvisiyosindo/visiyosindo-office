@@ -145,15 +145,29 @@
         }
 
         .sig-image {
+            position: relative;
             height: 75px;
             display: flex;
             align-items: center;
             margin: 6px 0;
         }
 
-        .sig-image img {
+        .sig-image img.ttd-img {
             max-height: 70px;
             width: auto;
+            position: relative;
+            z-index: 2;
+        }
+
+        .sig-image img.stamp-img {
+            position: absolute;
+            left: -28px;
+            top: -12px;
+            width: 95px;
+            height: auto;
+            opacity: 0.85;
+            z-index: 1;
+            pointer-events: none;
         }
 
         .tembusan-section {
@@ -299,7 +313,10 @@
                         Pada Tanggal : <?= htmlspecialchars($tgl) ?><br>
                         <strong>PT. Visi Yosindo Medikal</strong>
                         <div class="sig-image">
-                            <img src="<?= base_url($ttd_img) ?>" alt="TTD">
+                            <?php if ($row && $row->ttd_persetujuan == '1'): ?>
+                                <img src="<?= base_url($img_path . 'stample.png') ?>" alt="Cap Perusahaan" class="stamp-img">
+                            <?php endif; ?>
+                            <img src="<?= base_url($ttd_img) ?>" alt="TTD" class="ttd-img">
                         </div>
                         <strong><u><?= htmlspecialchars($ttd_nama) ?></u></strong><br>
                         <i><?= htmlspecialchars($ttd_jab) ?></i>
