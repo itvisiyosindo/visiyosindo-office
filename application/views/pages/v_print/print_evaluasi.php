@@ -316,12 +316,22 @@
 			<?php 
 				$xy = 0;
 				foreach ($data_detail2 as $row) {
-					// Hanya tampilkan judul jobdesk utama agar hasil print ringkas (tidak berhalaman-halaman)
-					if ($row->nilai == 1) {
+					// Cek apakah baris ini punya nilai/masukan
+					$hasAnyScore = false;
+					foreach ($activePenilai as $k => $label) {
+						$nField = 'nilai' . $k;
+						$mField = 'masukan' . $k;
+						if ((!is_null($row->$nField) && $row->$nField !== '') || !empty(trim((string)$row->$mField))) {
+							$hasAnyScore = true;
+							break;
+						}
+					}
+					// Baris rincian job (nilai != 1) yang tidak memiliki nilai/masukan disembunyikan agar tidak banyak halaman
+					if ($row->nilai != 1 && !$hasAnyScore) {
 						continue;
 					}
 					$xy++;
-					$rowBg = '#f1f5f9';
+					$rowBg = ($xy % 2 === 1) ? '#ffffff' : '#f8fafc';
 			?>
 				<tr style="background-color: <?= $rowBg ?>;">
 					<td style="text-align:center; border: 1px solid #64748b; padding: 5px 4px; vertical-align: top;">
