@@ -621,50 +621,80 @@ class Spp_sgm extends CI_Controller
             return;
         }
 
-        $data = [
+        $isPdf = ($this->input->get('mode', TRUE) !== 'html');
+        $items = $this->md_spp_sgm->getItems($spp->id);
+        $data  = [
             'spp'       => $spp,
-            'items'     => $this->md_spp_sgm->getItems($spp->id),
-            'is_pdf'    => ($this->input->get('mode', TRUE) !== 'html'),
+            'items'     => $items,
+            'is_pdf'    => $isPdf,
+            'pdf_error' => '',
         ];
 
-        $html = $this->load->view('pages/spp_sgm/v_print_spp_sgm', $data, TRUE);
-
-        if ($data['is_pdf'] && !class_exists('Mpdf\\Mpdf') && file_exists(APPPATH . 'vendor/autoload.php')) {
+        if ($isPdf && !class_exists('Mpdf\\Mpdf') && file_exists(APPPATH . 'vendor/autoload.php')) {
             require_once APPPATH . 'vendor/autoload.php';
         }
-        if (!$data['is_pdf'] || !class_exists('Mpdf\\Mpdf')) {
-            echo $html;
+        if (!$isPdf || !class_exists('Mpdf\\Mpdf')) {
+            $data['is_pdf'] = false;
+            $this->load->view('pages/spp_sgm/v_print_spp_sgm', $data);
             return;
         }
 
-        $tempDir = APPPATH . 'cache/mpdf';
-        if (!is_dir($tempDir)) {
-            @mkdir($tempDir, 0755, true);
+        try {
+            @ini_set('memory_limit', '512M');
+            @set_time_limit(120);
+
+            $html = $this->load->view('pages/spp_sgm/v_print_spp_sgm', $data, TRUE);
+
+            $tempDir = APPPATH . 'cache/mpdf';
+            if (!is_dir($tempDir)) {
+                @mkdir($tempDir, 0755, true);
+            }
+            if (!is_dir($tempDir) || !is_writable($tempDir)) {
+                $tempDir = rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'mpdf_spp_sgm';
+                if (!is_dir($tempDir)) {
+                    @mkdir($tempDir, 0777, true);
+                }
+            }
+
+            $mpdf = new Mpdf([
+                'mode'          => 'utf-8',
+                'format'        => 'A4',
+                'margin_left'   => 0,
+                'margin_right'  => 0,
+                'margin_top'    => 36,
+                'margin_bottom' => 22,
+                'margin_header' => 0,
+                'margin_footer' => 0,
+                'default_font'  => 'dejavusans',
+                'tempDir'       => $tempDir,
+            ]);
+
+            $kopAtas  = function_exists('img_to_base64') ? img_to_base64('assets/img/sgm_atas.png') : base_url('assets/img/sgm_atas.png');
+            $kopBawah = function_exists('img_to_base64') ? img_to_base64('assets/img/sgm_bawah.png') : base_url('assets/img/sgm_bawah.png');
+
+            if ($kopAtas !== '') {
+                $mpdf->SetHTMLHeader('<div style="text-align:center;"><img src="' . $kopAtas . '" style="width:100%;" /></div>');
+            }
+            if ($kopBawah !== '') {
+                $mpdf->SetHTMLFooter('<div style="text-align:center;"><img src="' . $kopBawah . '" style="width:100%;" /></div>');
+            }
+            $mpdf->shrink_tables_to_fit = 0;
+
+            $safeNo = preg_replace('/[^A-Za-z0-9\-_]+/', '_', (string) $spp->no_spp);
+            $mpdf->SetTitle('SPP SGM - ' . $spp->no_spp);
+            $mpdf->WriteHTML($html);
+
+            while (ob_get_level() > 0) {
+                @ob_end_clean();
+            }
+            $mpdf->Output('SPP_SGM_' . $safeNo . '.pdf', 'I');
+            exit;
+        } catch (\Throwable $e) {
+            log_message('error', 'Spp_sgm print_pdf error: ' . $e->getMessage());
+            $data['is_pdf']    = false;
+            $data['pdf_error'] = !empty($roles['is_admin']) ? $e->getMessage() : '';
+            $this->load->view('pages/spp_sgm/v_print_spp_sgm', $data);
         }
-
-        $mpdf = new Mpdf([
-            'mode'          => 'utf-8',
-            'format'        => 'A4',
-            'margin_left'   => 0,
-            'margin_right'  => 0,
-            'margin_top'    => 36,
-            'margin_bottom' => 22,
-            'margin_header' => 0,
-            'margin_footer' => 0,
-            'tempDir'       => $tempDir,
-        ]);
-
-        $kopAtas  = function_exists('img_to_base64') ? img_to_base64('assets/img/sgm_atas.png') : base_url('assets/img/sgm_atas.png');
-        $kopBawah = function_exists('img_to_base64') ? img_to_base64('assets/img/sgm_bawah.png') : base_url('assets/img/sgm_bawah.png');
-
-        $mpdf->SetHTMLHeader('<div style="width:100%; margin:0; padding:0;"><img src="' . $kopAtas . '" style="width:100%; display:block;" /></div>');
-        $mpdf->SetHTMLFooter('<div style="width:100%; margin:0; padding:0;"><img src="' . $kopBawah . '" style="width:100%; display:block;" /></div>');
-        $mpdf->shrink_tables_to_fit = 0;
-
-        $safeNo = preg_replace('/[^A-Za-z0-9\-_]+/', '_', (string) $spp->no_spp);
-        $mpdf->SetTitle('SPP SGM - ' . $spp->no_spp);
-        $mpdf->WriteHTML($html);
-        $mpdf->Output('SPP_SGM_' . $safeNo . '.pdf', 'I');
     }
 
     public function download_lampiran($id = 0)

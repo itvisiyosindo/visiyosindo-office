@@ -29,11 +29,13 @@ $listItems = !empty($items) ? $items : [(object) [
     'nominal'            => $spp->total_nominal,
 ]];
 ?>
+<?php if (!$isPdfMode): ?>
 <!doctype html>
 <html lang="id">
 <head>
     <meta charset="UTF-8">
     <title>SPP SGM - <?= html_escape($spp->no_spp) ?></title>
+<?php endif; ?>
     <style>
         body {
             font-family: 'Times New Roman', Times, serif;
@@ -100,6 +102,7 @@ $listItems = !empty($items) ? $items : [(object) [
         .ttd-img { max-height: 68px; max-width: 135px; }
         .sign-name { font-weight: bold; text-decoration: underline; }
         .sign-role { font-style: italic; }
+        <?php if (!$isPdfMode): ?>
         .footer-fixed {
             position: fixed;
             bottom: 0;
@@ -108,12 +111,21 @@ $listItems = !empty($items) ? $items : [(object) [
             width: 100%;
         }
         .footer-fixed img { width: 100%; display: block; }
+        .pdf-fallback-note {
+            background: #fef3c7; border-bottom: 1px solid #f59e0b; color: #92400e;
+            padding: 8px 16px; font-family: sans-serif; font-size: 12px;
+        }
+        @media print { .pdf-fallback-note { display: none !important; } }
+        <?php endif; ?>
     </style>
+<?php if (!$isPdfMode): ?>
 </head>
 <body>
-    <?php if (!$isPdfMode): ?>
-        <img src="<?= $imgSrc('assets/img/sgm_atas.png') ?>" class="header-img" alt="PT. Sumpah Gajah Mada">
+    <?php if (!empty($pdf_error)): ?>
+        <div class="pdf-fallback-note">Mode cetak HTML digunakan (info Admin mPDF: <?= html_escape($pdf_error) ?>)</div>
     <?php endif; ?>
+    <img src="<?= $imgSrc('assets/img/sgm_atas.png') ?>" class="header-img" alt="PT. Sumpah Gajah Mada">
+<?php endif; ?>
 
     <div class="doc-body">
         <div class="doc-title">SURAT PERMINTAAN PEMBAYARAN</div>
@@ -191,9 +203,9 @@ $listItems = !empty($items) ? $items : [(object) [
                     <td style="width:33.3%;">Disetujui Oleh,</td>
                 </tr>
                 <tr>
-                    <td class="ttd-box"><img src="<?= $ttdPengaju ?>" class="ttd-img" alt=""></td>
-                    <td class="ttd-box"><img src="<?= $ttdAcc ?>" class="ttd-img" alt=""></td>
-                    <td class="ttd-box"><img src="<?= $ttdDir ?>" class="ttd-img" alt=""></td>
+                    <td class="ttd-box"><?= $ttdPengaju ? '<img src="' . $ttdPengaju . '" class="ttd-img" alt="">' : '' ?></td>
+                    <td class="ttd-box"><?= $ttdAcc ? '<img src="' . $ttdAcc . '" class="ttd-img" alt="">' : '' ?></td>
+                    <td class="ttd-box"><?= $ttdDir ? '<img src="' . $ttdDir . '" class="ttd-img" alt="">' : '' ?></td>
                 </tr>
                 <tr>
                     <td class="sign-name"><?= html_escape($spp->pengaju_nama ?: '-') ?></td>
@@ -214,6 +226,6 @@ $listItems = !empty($items) ? $items : [(object) [
             <img src="<?= $imgSrc('assets/img/sgm_bawah.png') ?>" alt="Footer PT. Sumpah Gajah Mada">
         </div>
         <script>window.onload = function() { window.print(); };</script>
-    <?php endif; ?>
 </body>
 </html>
+    <?php endif; ?>
