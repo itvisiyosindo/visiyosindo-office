@@ -256,32 +256,30 @@
         
 		$(document).on('click', '.btn-approval', function() {
             const id_skd = $(this).attr("id-skd");
-			var nama	= $('#nama').val();
-			
             Swal.fire({
-                //title: approval + ' absensi?',
 				title: 'Setujui Surat Keputusan Direksi?',
                 icon: 'question',
                 showCancelButton: true,
                 confirmButtonText: 'Ya',
                 cancelButtonText: 'Tidak'
             }).then(function(result) {
-                if (result.value) {
+                if (result.value || result.isConfirmed) {
                     $.ajax({
                         method: 'POST',
-                        url: 'surat/ttd_update/skd/1/'+level_ttd,
+                        url: '<?= base_url() ?>surat/ttd_update/skd/1/' + level_ttd,
                         dataType: 'JSON',
                         data: {
                             id : id_skd,
-							csrf_token: token
+							csrf_token: (typeof token !== 'undefined' ? token : $('input[name=token]').val())
                         },
                         success: function(resp) {
                             handleResponse(resp)
+                        },
+                        error: function(xhr, status, err) {
+                            Swal.fire('Error', 'Gagal menyetujui SKD (' + xhr.status + '): ' + (xhr.responseText || err), 'error');
                         }
                     })
-					
                 }
-				
             })
         })
         
@@ -289,23 +287,26 @@
 		$(document).on('click', '.btn-denial', function() {
             const id_skd = $(this).attr("id-skd");
             Swal.fire({
-				title: 'Tolak Surat Peringatan?',
+				title: 'Tolak Surat Keputusan Direksi?',
                 icon: 'question',
                 showCancelButton: true,
                 confirmButtonText: 'Ya',
                 cancelButtonText: 'Tidak'
             }).then(function(result) {
-                if (result.value) {
+                if (result.value || result.isConfirmed) {
                     $.ajax({
                         method: 'POST',
-                        url: 'surat/ttd_update/skd/2/'+level_ttd,
+                        url: '<?= base_url() ?>surat/ttd_update/skd/2/' + level_ttd,
                         dataType: 'JSON',
                         data: {
                             id: id_skd,
-							csrf_token: token
+							csrf_token: (typeof token !== 'undefined' ? token : $('input[name=token]').val())
                         },
                         success: function(resp) {
                             handleResponse(resp)
+                        },
+                        error: function(xhr, status, err) {
+                            Swal.fire('Error', 'Gagal menolak SKD (' + xhr.status + '): ' + (xhr.responseText || err), 'error');
                         }
                     })
                 }
