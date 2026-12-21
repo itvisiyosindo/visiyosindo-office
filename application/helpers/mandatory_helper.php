@@ -338,6 +338,16 @@ function getLogTargetUrl($jenis_aksi = '', $keterangan = '', $log_id = null, $pe
 				return 'surat_new/show/detail/po/' . $row->id;
 			}
 		}
+		// SPP Khusus SGM
+		if (strpos($kodeUpper, '/SPP/SGM/') !== false) {
+			if ($CI->db->table_exists('spp_sgm')) {
+				$row = $CI->db->select('id')->from('spp_sgm')->where('no_spp', $kode)->limit(1)->get()->row();
+				if (!empty($row)) {
+					return 'spp_sgm/detail/' . (int) $row->id;
+				}
+			}
+			return 'spp_sgm';
+		}
 		// SPP / FPP
 		if (strpos($kodeUpper, '/SPP/') !== false || strpos($kodeUpper, '/FPP/') !== false) {
 			$row = $CI->db->select('id')->from('surat_permintaan_pembayaran')->where('kode', $kode)->limit(1)->get()->row();

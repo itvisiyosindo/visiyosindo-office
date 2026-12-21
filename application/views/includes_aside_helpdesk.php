@@ -185,6 +185,9 @@
 													'spp/v_detail_spp',
 													'spp/v_edit_spp',
 													'spp/v_config_spp',
+													'spp_sgm/v_list_spp_sgm',
+													'spp_sgm/v_form_spp_sgm',
+													'spp_sgm/v_detail_spp_sgm',
 													'surat/v_export_persetujuan',
 												]
 											) ? 'nav-active nav-expanded' : ''; ?>">
@@ -239,6 +242,8 @@
 															'spp/v_detail_spp',
 															'spp/v_edit_spp',
 															'spp/v_config_spp',
+															'spp_sgm/v_list_spp_sgm',
+															'spp_sgm/v_detail_spp_sgm',
 															'surat/v_export_persetujuan',
 														])  ? 'nav-expanded' : ''; ?>">
 									<a class="nav-link" href="#">
@@ -380,6 +385,33 @@
 										<?php } ?>
 
 
+										<?php if (function_exists('canAccessSppSgm') && canAccessSppSgm()) { ?>
+											<?php
+											$pendingSppSgm = 0;
+											$ciSppSgm =& get_instance();
+											if (isset($ciSppSgm->db) && $ciSppSgm->db->table_exists('spp_sgm')) {
+												$stWait = [];
+												if (isAdmin()) {
+													$stWait = ['menunggu_accounting', 'menunggu_direktur'];
+												} else {
+													if (function_exists('isMeilinaSafitri') && isMeilinaSafitri()) $stWait[] = 'menunggu_accounting';
+													if (function_exists('isBobAriyos') && isBobAriyos()) $stWait[] = 'menunggu_direktur';
+												}
+												if (!empty($stWait)) {
+													$pendingSppSgm = (int) $ciSppSgm->db->from('spp_sgm')->where('is_deleted', 0)->where_in('status', $stWait)->count_all_results();
+												}
+											}
+											?>
+											<li class="<?= in_array($page_name, ['spp_sgm/v_list_spp_sgm', 'spp_sgm/v_detail_spp_sgm']) ? 'nav-active' : '' ?>">
+												<a class="nav-link" href="<?= base_url('spp_sgm') ?>">
+													SPP Khusus SGM
+													<?php if ($pendingSppSgm > 0): ?>
+														<span class="badge badge-danger ml-1"><?= $pendingSppSgm ?></span>
+													<?php endif; ?>
+												</a>
+											</li>
+										<?php } ?>
+
 										<?php if (isGa() || sessPenggunaId() == '1' || sessPenggunaId() == '54' || sessPenggunaId() == '69' || sessPenggunaId() == '744' || sessPenggunaId() == 767) { ?>
 											<li class="<?= in_array($page_name, ['surat/v_surat_list_izin_jam_kerja_sgm'])  ? 'nav-active' : '' ?>">
 												<a class="nav-link" href=" <?= base_url('surat_part_two/show/list/sijk_sgm') ?> ">
@@ -492,6 +524,7 @@
 															'tagihan/v_form_pengajuan',
 															'tagihan/v_my_tagihan',
 															'spp/v_create_spp',
+															'spp_sgm/v_form_spp_sgm',
 														]
 													)  ? 'nav-expanded' : ''; ?>">
 								<a class="nav-link" href="#">
@@ -579,6 +612,13 @@
 										<li class="<?= $page_name == 'surat/v_pengajuan_pd_karyawan'  ? 'nav-active' : '' ?>">
 											<a class="nav-link" href=" <?= base_url('surat/show/my_surat/pd_karyawan') ?> ">
 												Permintaan Dinas Karyawan
+											</a>
+										</li>
+									<?php } ?>
+									<?php if (function_exists('canCreateSppSgm') && canCreateSppSgm()) { ?>
+										<li class="<?= in_array($page_name, ['spp_sgm/v_form_spp_sgm']) ? 'nav-active' : '' ?>">
+											<a class="nav-link" href="<?= base_url('spp_sgm/create') ?>">
+												SPP Khusus SGM
 											</a>
 										</li>
 									<?php } ?>

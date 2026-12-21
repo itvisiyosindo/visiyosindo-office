@@ -186,6 +186,97 @@ function isBobAriyos()
 	);
 }
 
+function isMeilinaSafitri()
+{
+	// shortcut: fallback cek nama/email sesi karena potensi akun ganda tidak dapat diverifikasi ke DB produksi dari lokal; kunci ke pengguna_id tetap bila sudah diverifikasi
+	if ((int) sessPenggunaId() === 23) {
+		return TRUE;
+	}
+	$nama  = strtolower(preg_replace('/\s+/', '', (string) sessNama()));
+	$email = strtolower(preg_replace('/[^a-z0-9]/', '', (string) sessEmail()));
+	return (
+		strpos($nama, 'meilinasafitri') !== false ||
+		strpos($email, 'meilinasafitri') !== false
+	);
+}
+
+function isSgmUser()
+{
+	$CI = get_instance();
+	$uid = (int) sessPenggunaId();
+	if ($uid <= 0) {
+		return FALSE;
+	}
+
+	// ID karyawan SGM yang tercatat di aplikasi (includes_aside_helpdesk & Audit)
+	if (in_array($uid, [68, 721, 743, 767], true)) {
+		return TRUE;
+	}
+
+	// shortcut: fallback nama pemohon Head of SGM karena pengguna_id produksi tidak dicek dari lokal; kunci ke ID tetap bila sudah diverifikasi
+	$namaLower = strtolower(trim((string) sessNama()));
+	if (strpos($namaLower, 'sinta kartika') !== false) {
+		return TRUE;
+	}
+
+	static $cache = [];
+	if (isset($cache[$uid])) {
+		return $cache[$uid];
+	}
+
+	$combined = strtolower(trim((string) $CI->session->userdata('jabatan')));
+	if (isset($CI->db)) {
+		$origDebug = $CI->db->db_debug;
+		$CI->db->db_debug = FALSE;
+		$row = @$CI->db->select('p.jabatan, d.nama AS nama_divisi')
+			->from('pengguna p')
+			->join('divisi d', 'd.id_divisi = p.id_divisi', 'left')
+			->where('p.pengguna_id', $uid)
+			->limit(1)
+			->get()
+			->row();
+		$CI->db->db_debug = $origDebug;
+		if ($row) {
+			$combined = strtolower(trim((string) ($row->jabatan ?? '') . ' ' . (string) ($row->nama_divisi ?? '')));
+		}
+	}
+
+	$cache[$uid] = ($combined !== '' && preg_match('/\bsgm\b|sumpah\s*gajah\s*mada|gajah\s*mada/i', $combined) === 1);
+	return $cache[$uid];
+}
+
+function isSgmHead()
+{
+	if (!isSgmUser()) {
+		return FALSE;
+	}
+	$namaLower = strtolower(trim((string) sessNama()));
+	if (strpos($namaLower, 'sinta kartika') !== false) {
+		return TRUE;
+	}
+	$CI = get_instance();
+	$uid = (int) sessPenggunaId();
+	$jabatan = strtolower(trim((string) $CI->session->userdata('jabatan')));
+	if ($jabatan === '' && isset($CI->db) && $uid > 0) {
+		$origDebug = $CI->db->db_debug;
+		$CI->db->db_debug = FALSE;
+		$row = @$CI->db->select('jabatan')->from('pengguna')->where('pengguna_id', $uid)->limit(1)->get()->row();
+		$CI->db->db_debug = $origDebug;
+		$jabatan = $row ? strtolower(trim((string) $row->jabatan)) : '';
+	}
+	return ($jabatan !== '' && preg_match('/\b(head|kepala|manager|pimpinan)\b/i', $jabatan) === 1);
+}
+
+function canAccessSppSgm()
+{
+	return (isAdmin() || isSgmUser() || isMeilinaSafitri() || isBobAriyos()) ? TRUE : FALSE;
+}
+
+function canCreateSppSgm()
+{
+	return (isAdmin() || isSgmUser()) ? TRUE : FALSE;
+}
+
 function isSukma()
 {
 	// shortcut: fallback cek nama/email sesi karena potensi akun ganda tidak dapat diverifikasi ke DB produksi dari lokal; kunci ke pengguna_id tetap bila sudah diverifikasi

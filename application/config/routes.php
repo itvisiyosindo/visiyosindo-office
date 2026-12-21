@@ -329,3 +329,8 @@ $route['acc_manufaktur'] = 'Acc_manufaktur/index';
 $route['acc_manufaktur/(:any)'] = 'Acc_manufaktur/$1';
 $route['acc_manufaktur/(:any)/(:any)'] = 'Acc_manufaktur/$1/$2';
 $route['acc_modul/(:any)'] = 'Acc_preferensi/modul_roadmap/$1';
+
+// Pengajuan SPP Khusus SGM (REQ-IT-202612-005)
+$route['spp_sgm'] = 'Spp_sgm/index';
+$route['spp_sgm/(:any)'] = 'Spp_sgm/$1';
+$route['spp_sgm/(:any)/(:any)'] = 'Spp_sgm/$1/$2';
