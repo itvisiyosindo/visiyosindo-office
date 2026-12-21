@@ -91,8 +91,10 @@ $icwCanPurge = ($icwIsAdmin === 1 || $icwUserId === 1 || strpos($icwSessionNameN
 #icw-panel.icw-max .icw-sidebar {
     width: 310px;
 }
-.icw-standalone-only { display: none; }
+/* Hide standalone-only controls outside /internal_chat/app so .icw-top-btn/.icw-mm-item cannot override */
+body:not(.icw-standalone-app) .icw-standalone-only { display: none !important; }
 body.icw-standalone-app .icw-standalone-only { display: inline-flex; }
+body.icw-standalone-app .icw-non-standalone-only,
 body.icw-standalone-app #icw-launcher,
 body.icw-standalone-app #icw-btn-open-app,
 body.icw-standalone-app #icw-btn-max,
@@ -156,6 +158,7 @@ body.icw-standalone-app #icw-panel {
     display: inline-flex;
     align-items: center;
     gap: 5px;
+    white-space: nowrap;
     transition: background 0.15s;
 }
 .icw-top-btn:hover { background: rgba(255, 255, 255, 0.26); }
@@ -3048,8 +3051,8 @@ body.icw-standalone-app #icw-panel {
                 <button type="button" class="icw-top-btn icw-desktop-tool" id="icw-btn-notif" title="Notifikasi Desktop & Suara">
                     <i class="fas fa-bell"></i>
                 </button>
-                <a href="<?= base_url('internal_chat/app') ?>" target="_blank" class="icw-top-btn icw-desktop-tool" id="icw-btn-open-app" title="Buka / Download Aplikasi Chat (PWA)" style="text-decoration:none;">
-                    <i class="fas fa-download"></i>
+                <a href="<?= base_url('internal_chat/app') ?>" target="_blank" rel="noopener" class="icw-top-btn icw-desktop-tool" id="icw-btn-open-app" title="Buka / Install Aplikasi Chat VYM (PWA)" style="text-decoration:none;background:#059669;border-color:#10b981;">
+                    <i class="fas fa-download"></i> <span class="icw-btn-lbl-sm">Install App</span>
                 </a>
                 <button type="button" class="icw-top-btn icw-standalone-only" id="icw-btn-install-pwa" title="Install Chat VYM ke HP / Laptop" style="background:#059669;border-color:#10b981;">
                     <i class="fas fa-download"></i> <span class="icw-btn-lbl-sm">Install App</span>
@@ -3085,6 +3088,7 @@ body.icw-standalone-app #icw-panel {
             </div>
             <button type="button" class="icw-mm-item" data-mm-act="theme"><i class="fas fa-palette"></i><span>Warna &amp; Gaya Chat</span></button>
             <button type="button" class="icw-mm-item" data-mm-act="notif"><i class="fas fa-bell"></i><span id="icw-mm-notif-lbl">Notifikasi &amp; Suara</span></button>
+            <a href="<?= base_url('internal_chat/app') ?>" class="icw-mm-item icw-non-standalone-only"><i class="fas fa-download"></i><span>Install Aplikasi Chat</span></a>
             <a href="<?= base_url('dashboard') ?>" class="icw-mm-item icw-standalone-only"><i class="fas fa-th-large"></i><span>Buka Office VYM</span></a>
         </div>
 

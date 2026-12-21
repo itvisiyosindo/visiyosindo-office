@@ -1,5 +1,5 @@
 // Service Worker ringan untuk PWA Chat Internal VYM (network-first, tidak pernah cache API/POST)
-const CACHE_NAME = 'vym-chat-pwa-v3';
+const CACHE_NAME = 'vym-chat-pwa-v4';
 const STATIC_ASSETS = [
   './assets/img/chat_icon_192.png',
   './assets/img/chat_icon_512.png',
@@ -49,7 +49,7 @@ self.addEventListener('fetch', function (event) {
           'button{margin-top:14px;background:#2563eb;color:#fff;border:none;padding:9px 18px;border-radius:8px;font-weight:700;cursor:pointer;}</style></head>' +
           '<body><div class="box"><h3>Koneksi Terputus</h3><p style="font-size:13px;color:#cbd5e1;">Chat Internal VYM memerlukan koneksi internet. Periksa jaringan Anda lalu coba lagi.</p>' +
           '<button onclick="location.reload()">Coba Lagi</button></div></body></html>',
-          { status: 503, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
+          { status: 200, headers: { 'Content-Type': 'text/html; charset=utf-8' } }
         );
       })
     );
