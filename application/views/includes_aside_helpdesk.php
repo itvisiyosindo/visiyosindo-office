@@ -403,7 +403,7 @@
 											}
 											?>
 											<li class="<?= in_array($page_name, ['spp_sgm/v_list_spp_sgm', 'spp_sgm/v_detail_spp_sgm']) ? 'nav-active' : '' ?>">
-												<a class="nav-link" href="<?= base_url('spp_sgm') ?>">
+												<a class="nav-link" href="<?= base_url('spp_sgm?from=helpdesk') ?>">
 													SPP Khusus SGM
 													<?php if ($pendingSppSgm > 0): ?>
 														<span class="badge badge-danger ml-1"><?= $pendingSppSgm ?></span>
@@ -617,7 +617,7 @@
 									<?php } ?>
 									<?php if (function_exists('canCreateSppSgm') && canCreateSppSgm()) { ?>
 										<li class="<?= in_array($page_name, ['spp_sgm/v_form_spp_sgm']) ? 'nav-active' : '' ?>">
-											<a class="nav-link" href="<?= base_url('spp_sgm/create') ?>">
+											<a class="nav-link" href="<?= base_url('spp_sgm/create?from=helpdesk') ?>">
 												SPP Khusus SGM
 											</a>
 										</li>

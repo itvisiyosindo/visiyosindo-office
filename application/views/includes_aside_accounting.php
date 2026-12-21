@@ -253,6 +253,36 @@
 						</ul>
 					</li>
 
+					<?php if (function_exists('canAccessSppSgm') && canAccessSppSgm()): ?>
+					<?php
+					$pendingSppAcc = 0;
+					$ciSppAcc =& get_instance();
+					if (isset($ciSppAcc->db) && $ciSppAcc->db->table_exists('spp_sgm')) {
+						$stAccWait = [];
+						if (isAdmin()) {
+							$stAccWait = ['menunggu_accounting', 'menunggu_direktur'];
+						} else {
+							if (function_exists('isMeilinaSafitri') && isMeilinaSafitri()) $stAccWait[] = 'menunggu_accounting';
+							if (function_exists('isBobAriyos') && isBobAriyos()) $stAccWait[] = 'menunggu_direktur';
+						}
+						if (!empty($stAccWait)) {
+							$pendingSppAcc = (int) $ciSppAcc->db->from('spp_sgm')->where('is_deleted', 0)->where_in('status', $stAccWait)->count_all_results();
+						}
+					}
+					?>
+					<li class="<?= ($seg1 == 'spp_sgm') ? 'nav-active' : '' ?>">
+						<a class="nav-link" href="<?= base_url('spp_sgm?from=accounting') ?>">
+							<i class="fas fa-file-invoice-dollar text-success" aria-hidden="true"></i>
+							<span>
+								SPP Khusus SGM
+								<?php if ($pendingSppAcc > 0): ?>
+									<span class="badge badge-danger ml-1"><?= $pendingSppAcc ?></span>
+								<?php endif; ?>
+							</span>
+						</a>
+					</li>
+					<?php endif; ?>
+
 					<li class="<?= $page_name == 'surat/v_export_persetujuan' ? 'nav-active' : '' ?>">
 						<a class="nav-link" href="<?= base_url('export_persetujuan?from=accounting') ?>">
 							<i class="fas fa-file-excel text-success" aria-hidden="true"></i>

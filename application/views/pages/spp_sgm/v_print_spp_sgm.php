@@ -1,16 +1,11 @@
 <?php
-$useBase64 = !empty($is_pdf) && function_exists('img_to_base64');
-$imgSrc = function ($relPath) use ($useBase64) {
-    if ($useBase64) {
-        return img_to_base64($relPath);
-    }
-    return base_url($relPath);
+$isPdfMode  = !empty($is_pdf);
+$useBase64  = $isPdfMode && function_exists('img_to_base64');
+$imgSrc     = function ($relPath) use ($useBase64) {
+    return $useBase64 ? img_to_base64($relPath) : base_url($relPath);
 };
 
-$kopAtas   = $imgSrc('assets/img/sgm_atas.png');
-$kopBawah  = $imgSrc('assets/img/sgm_bawah.png');
-$ttdDirPath = 'uploads/file_karyawan/ttd/';
-
+$ttdDirPath  = 'uploads/file_karyawan/ttd/';
 $pengajuFile = $ttdDirPath . 'ttd_' . (int) $spp->created_by . '.png';
 $ttdPengaju  = file_exists(FCPATH . $pengajuFile) ? $imgSrc($pengajuFile) : $imgSrc($ttdDirPath . 'ttd_blank.png');
 
@@ -40,17 +35,16 @@ $listItems = !empty($items) ? $items : [(object) [
     <meta charset="UTF-8">
     <title>SPP SGM - <?= html_escape($spp->no_spp) ?></title>
     <style>
-        @page { margin: 0; }
         body {
             font-family: 'Times New Roman', Times, serif;
-            font-size: 12pt;
+            font-size: 11.5pt;
             color: #000000;
             margin: 0;
             padding: 0;
             background: #ffffff;
         }
         .header-img { width: 100%; display: block; }
-        .doc-body { padding: 18px 46px 90px 46px; }
+        .doc-body { padding: <?= $isPdfMode ? '4mm 18mm 6mm 18mm' : '16px 46px 90px 46px' ?>; }
         .doc-title {
             text-align: center;
             font-size: 13.5pt;
@@ -65,7 +59,7 @@ $listItems = !empty($items) ? $items : [(object) [
             margin-bottom: 18px;
         }
         .intro-text {
-            font-size: 12pt;
+            font-size: 11.5pt;
             line-height: 1.45;
             margin-bottom: 14px;
         }
@@ -87,6 +81,7 @@ $listItems = !empty($items) ? $items : [(object) [
         }
         .text-center { text-align: center; }
         .text-right { text-align: right; }
+        .v-mid { vertical-align: middle !important; }
         .terbilang-tbl {
             width: 100%;
             border-collapse: collapse;
@@ -95,9 +90,10 @@ $listItems = !empty($items) ? $items : [(object) [
         }
         .terbilang-tbl td { vertical-align: top; padding: 2px 0; }
         .rek-title { font-weight: bold; margin-bottom: 6px; font-size: 11.5pt; }
-        .rek-tbl { width: 100%; border-collapse: collapse; margin-bottom: 42px; font-size: 11.5pt; }
+        .rek-tbl { width: 100%; border-collapse: collapse; margin-bottom: 36px; font-size: 11.5pt; }
         .rek-tbl td { padding: 2px 0; vertical-align: top; }
-        .sign-date { text-align: right; font-size: 11.5pt; margin-bottom: 6px; padding-right: 10px; }
+        .sign-block { page-break-inside: avoid; }
+        .sign-date { text-align: right; font-size: 11.5pt; margin-bottom: 6px; padding-right: 8px; }
         .sign-tbl { width: 100%; border-collapse: collapse; text-align: center; font-size: 11.5pt; }
         .sign-tbl td { vertical-align: top; padding: 2px 4px; }
         .ttd-box { height: 74px; vertical-align: middle !important; }
@@ -115,7 +111,9 @@ $listItems = !empty($items) ? $items : [(object) [
     </style>
 </head>
 <body>
-    <img src="<?= $kopAtas ?>" class="header-img" alt="PT. Sumpah Gajah Mada">
+    <?php if (!$isPdfMode): ?>
+        <img src="<?= $imgSrc('assets/img/sgm_atas.png') ?>" class="header-img" alt="PT. Sumpah Gajah Mada">
+    <?php endif; ?>
 
     <div class="doc-body">
         <div class="doc-title">SURAT PERMINTAAN PEMBAYARAN</div>
@@ -128,9 +126,9 @@ $listItems = !empty($items) ? $items : [(object) [
         <table class="spp-table">
             <thead>
                 <tr>
-                    <th class="text-center" style="width:22%;">Tanggal</th>
-                    <th class="text-center" style="width:56%;">Keterangan</th>
-                    <th class="text-center" style="width:22%;">Nominal</th>
+                    <th class="text-center" style="width:23%;">Tanggal</th>
+                    <th class="text-center" style="width:54%;">Keterangan</th>
+                    <th class="text-center" style="width:23%;">Nominal</th>
                 </tr>
             </thead>
             <tbody>
@@ -145,14 +143,14 @@ $listItems = !empty($items) ? $items : [(object) [
                             <?php endif; ?>
                         </td>
                         <td><?= nl2br(html_escape($it->keterangan)) ?></td>
-                        <td class="text-right"><?= html_escape(Md_spp_sgm::formatRupiah($it->nominal)) ?></td>
+                        <td class="text-right v-mid" style="white-space:nowrap;"><?= html_escape(Md_spp_sgm::formatRupiah($it->nominal)) ?></td>
                     </tr>
                 <?php endforeach; ?>
             </tbody>
             <tfoot>
                 <tr>
                     <th colspan="2" class="text-center">TOTAL</th>
-                    <th class="text-right"><?= html_escape(Md_spp_sgm::formatRupiah($spp->total_nominal)) ?></th>
+                    <th class="text-right" style="white-space:nowrap;"><?= html_escape(Md_spp_sgm::formatRupiah($spp->total_nominal)) ?></th>
                 </tr>
             </tfoot>
         </table>
@@ -183,37 +181,38 @@ $listItems = !empty($items) ? $items : [(object) [
             </tr>
         </table>
 
-        <div class="sign-date"><?= html_escape($spp->lokasi_pengajuan) ?>, <?= html_escape(indo_dates($spp->tanggal_pengajuan)) ?></div>
+        <div class="sign-block">
+            <div class="sign-date"><?= html_escape($spp->lokasi_pengajuan) ?>, <?= html_escape(indo_dates($spp->tanggal_pengajuan)) ?></div>
 
-        <table class="sign-tbl">
-            <tr>
-                <td style="width:33.3%;">Diajukan Oleh,</td>
-                <td style="width:33.3%;">Diverifikasi Oleh,</td>
-                <td style="width:33.3%;">Disetujui Oleh,</td>
-            </tr>
-            <tr>
-                <td class="ttd-box"><img src="<?= $ttdPengaju ?>" class="ttd-img" alt=""></td>
-                <td class="ttd-box"><img src="<?= $ttdAcc ?>" class="ttd-img" alt=""></td>
-                <td class="ttd-box"><img src="<?= $ttdDir ?>" class="ttd-img" alt=""></td>
-            </tr>
-            <tr>
-                <td class="sign-name"><?= html_escape($spp->pengaju_nama ?: '-') ?></td>
-                <td class="sign-name"><?= html_escape($spp->accounting_by_name ?: 'Meilina Safitri') ?></td>
-                <td class="sign-name"><?= html_escape($spp->direktur_by_name ?: 'Bob Ariyos') ?></td>
-            </tr>
-            <tr>
-                <td class="sign-role"><?= html_escape($spp->pengaju_jabatan ?: 'Karyawan SGM') ?></td>
-                <td class="sign-role">Accounting &amp; Finance</td>
-                <td class="sign-role">Director</td>
-            </tr>
-        </table>
+            <table class="sign-tbl">
+                <tr>
+                    <td style="width:33.3%;">Diajukan Oleh,</td>
+                    <td style="width:33.3%;">Diverifikasi Oleh,</td>
+                    <td style="width:33.3%;">Disetujui Oleh,</td>
+                </tr>
+                <tr>
+                    <td class="ttd-box"><img src="<?= $ttdPengaju ?>" class="ttd-img" alt=""></td>
+                    <td class="ttd-box"><img src="<?= $ttdAcc ?>" class="ttd-img" alt=""></td>
+                    <td class="ttd-box"><img src="<?= $ttdDir ?>" class="ttd-img" alt=""></td>
+                </tr>
+                <tr>
+                    <td class="sign-name"><?= html_escape($spp->pengaju_nama ?: '-') ?></td>
+                    <td class="sign-name">Meilina Safitri</td>
+                    <td class="sign-name">Bob Ariyos</td>
+                </tr>
+                <tr>
+                    <td class="sign-role"><?= html_escape($spp->pengaju_jabatan ?: 'Karyawan SGM') ?></td>
+                    <td class="sign-role">Accounting &amp; Finance</td>
+                    <td class="sign-role">Director</td>
+                </tr>
+            </table>
+        </div>
     </div>
 
-    <div class="footer-fixed">
-        <img src="<?= $kopBawah ?>" alt="Footer PT. Sumpah Gajah Mada">
-    </div>
-
-    <?php if (empty($is_pdf)): ?>
+    <?php if (!$isPdfMode): ?>
+        <div class="footer-fixed">
+            <img src="<?= $imgSrc('assets/img/sgm_bawah.png') ?>" alt="Footer PT. Sumpah Gajah Mada">
+        </div>
         <script>window.onload = function() { window.print(); };</script>
     <?php endif; ?>
 </body>

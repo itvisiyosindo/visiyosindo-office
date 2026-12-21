@@ -61,6 +61,7 @@ assertSame('Rp205.350,50', Md_spp_sgm::formatRupiah(205350.5), 'formatRupiah(205
 // 3. Penomoran SPP SGM (sesuai format 094/SPP/SGM/XI/2026)
 assertSame('094/SPP/SGM/XI/2026', Md_spp_sgm::formatNoSpp(94, '2026-11-30'), 'formatNoSpp(94, Nov 2026)');
 assertSame('001/SPP/SGM/XII/2026', Md_spp_sgm::formatNoSpp(1, '2026-12-21'), 'formatNoSpp(1, Dec 2026)');
+assertSame('1000/SPP/SGM/I/2027', Md_spp_sgm::formatNoSpp(1000, '2027-01-05'), 'formatNoSpp(1000, Jan 2027)');
 
 // 4. Validasi URL lampiran (trust boundary XSS)
 assertSame('', Md_spp_sgm::normalizeAttachmentUrl(''), 'url empty');
@@ -106,6 +107,13 @@ assertSame(Md_spp_sgm::STATUS_DISETUJUI, $dirApp['next_status'], 'Stage 2 moves 
 // Tahap final / ditolak tidak bisa diapprove lagi
 assertSame(false, Md_spp_sgm::canApprove(Md_spp_sgm::STATUS_DISETUJUI, $roleAdm)['allowed'], 'Disetujui cannot be approved again');
 assertSame(false, Md_spp_sgm::canApprove(Md_spp_sgm::STATUS_DITOLAK, $roleAcc)['allowed'], 'Ditolak cannot be approved before revision');
+
+// Penolakan (reject) hanya boleh oleh approver tahap aktif dan menghasilkan status ditolak
+$accRej = Md_spp_sgm::canReject(Md_spp_sgm::STATUS_MENUNGGU_ACCOUNTING, $roleAcc);
+assertSame(true, $accRej['allowed'], 'Accounting can reject stage 1');
+assertSame(Md_spp_sgm::STATUS_DITOLAK, $accRej['next_status'], 'Reject moves to ditolak');
+assertSame(false, Md_spp_sgm::canReject(Md_spp_sgm::STATUS_MENUNGGU_ACCOUNTING, $roleDir)['allowed'], 'Direktur cannot reject stage 1');
+assertSame(true, Md_spp_sgm::canReject(Md_spp_sgm::STATUS_MENUNGGU_DIREKTUR, $roleDir)['allowed'], 'Direktur can reject stage 2');
 
 // Revisi setelah ditolak hanya oleh pengaju atau admin
 assertSame(true, Md_spp_sgm::canRevise(Md_spp_sgm::STATUS_DITOLAK, 743, 743, false), 'Creator can revise rejected SPP');

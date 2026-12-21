@@ -183,6 +183,21 @@ class Md_spp_sgm extends CI_Model
         return 'Rp' . number_format($val, 0, ',', '.');
     }
 
+    public static function clipText($str, $max, $suffix = '')
+    {
+        $s = (string) $str;
+        if (function_exists('mb_strimwidth') && $suffix !== '') {
+            return mb_strimwidth($s, 0, $max, $suffix, 'UTF-8');
+        }
+        if (function_exists('mb_substr')) {
+            return mb_substr($s, 0, $max, 'UTF-8');
+        }
+        if (strlen($s) <= $max) {
+            return $s;
+        }
+        return $suffix !== '' ? substr($s, 0, max(0, $max - strlen($suffix))) . $suffix : substr($s, 0, $max);
+    }
+
     private static function penyebutInt($n)
     {
         $n = (int) $n;
@@ -430,7 +445,7 @@ class Md_spp_sgm extends CI_Model
     // DATABASE QUERIES
     // =========================================================================
 
-    public function generateNoSpp($tanggalPengajuan = null)
+    public function generateNoSpp($tanggalPengajuan = null, $offset = 0)
     {
         $this->ensureTable();
         $ts = $tanggalPengajuan ? strtotime((string) $tanggalPengajuan) : time();
@@ -439,23 +454,15 @@ class Md_spp_sgm extends CI_Model
         }
         $year = date('Y', $ts);
 
-        $rows = $this->db
-            ->select('no_spp')
+        $row = $this->db
+            ->select("MAX(CAST(SUBSTRING_INDEX(no_spp, '/', 1) AS UNSIGNED)) AS max_urut", FALSE)
             ->from(self::TABLE)
             ->like('no_spp', '/' . $year, 'before')
             ->get()
-            ->result();
+            ->row();
 
-        $maxUrut = 0;
-        foreach ((array) $rows as $r) {
-            if (preg_match('/^(\d+)\/SPP\/SGM\//i', (string) $r->no_spp, $m)) {
-                $n = (int) $m[1];
-                if ($n > $maxUrut) {
-                    $maxUrut = $n;
-                }
-            }
-        }
-        return self::formatNoSpp($maxUrut + 1, date('Y-m-d', $ts));
+        $maxUrut = ($row && !empty($row->max_urut)) ? (int) $row->max_urut : 0;
+        return self::formatNoSpp($maxUrut + 1 + max(0, (int) $offset), date('Y-m-d', $ts));
     }
 
     public function getList($filters = [])
@@ -497,27 +504,39 @@ class Md_spp_sgm extends CI_Model
         return $this->db->order_by('s.id', 'DESC')->get()->result();
     }
 
-    public function getStatusCounts($onlyUserId = 0)
+    public function getStatusCounts($onlyUserId = 0, $tahun = 0)
     {
         $this->ensureTable();
-        $counts = ['all' => 0];
+        $counts = [
+            'all'              => 0,
+            'total_nominal'    => 0.0,
+            'approved_nominal' => 0.0,
+        ];
         foreach (self::ALLOWED_STATUS as $st) {
             $counts[$st] = 0;
         }
-        $this->db->select('status, COUNT(*) AS total')
+        $this->db->select('status, COUNT(*) AS total, COALESCE(SUM(total_nominal), 0) AS sum_nominal', FALSE)
             ->from(self::TABLE)
             ->where('is_deleted', 0);
         if ((int) $onlyUserId > 0) {
             $this->db->where('created_by', (int) $onlyUserId);
         }
+        if ((int) $tahun > 2000) {
+            $this->db->where('YEAR(tanggal_pengajuan)', (int) $tahun);
+        }
         $rows = $this->db->group_by('status')->get()->result();
         foreach ((array) $rows as $r) {
-            $st = (string) $r->status;
-            $c  = (int) $r->total;
+            $st  = (string) $r->status;
+            $c   = (int) $r->total;
+            $sum = (float) ($r->sum_nominal ?? 0);
             if (isset($counts[$st])) {
                 $counts[$st] = $c;
             }
             $counts['all'] += $c;
+            $counts['total_nominal'] += $sum;
+            if ($st === self::STATUS_DISETUJUI) {
+                $counts['approved_nominal'] += $sum;
+            }
         }
         return $counts;
     }
@@ -576,22 +595,43 @@ class Md_spp_sgm extends CI_Model
     public function insertSpp(array $header, array $items)
     {
         $this->ensureTable();
-        $this->db->trans_begin();
+        $origDebug = $this->db->db_debug;
+        $this->db->db_debug = FALSE;
 
-        $header['no_spp'] = $this->generateNoSpp($header['tanggal_pengajuan'] ?? null);
-        $this->db->insert(self::TABLE, $header);
-        $newId = (int) $this->db->insert_id();
+        $newId = 0;
+        for ($attempt = 0; $attempt < 3; $attempt++) {
+            $this->db->trans_begin();
 
-        foreach ($items as $item) {
-            $item['id_spp_sgm'] = $newId;
-            $this->db->insert(self::DETAIL_TABLE, $item);
+            $header['no_spp'] = $this->generateNoSpp($header['tanggal_pengajuan'] ?? null, $attempt);
+            $inserted = $this->db->insert(self::TABLE, $header);
+            $err      = $this->db->error();
+
+            if (!$inserted) {
+                $this->db->trans_rollback();
+                // Retry jika terjadi bentrok nomor unik (MySQL 1062) pada pengajuan bersamaan
+                if (isset($err['code']) && (int) $err['code'] === 1062 && $attempt < 2) {
+                    continue;
+                }
+                break;
+            }
+
+            $newId = (int) $this->db->insert_id();
+            foreach ($items as $item) {
+                $item['id_spp_sgm'] = $newId;
+                $this->db->insert(self::DETAIL_TABLE, $item);
+            }
+
+            if ($this->db->trans_status() === FALSE || $newId <= 0) {
+                $this->db->trans_rollback();
+                $newId = 0;
+                break;
+            }
+
+            $this->db->trans_commit();
+            break;
         }
 
-        if ($this->db->trans_status() === FALSE || $newId <= 0) {
-            $this->db->trans_rollback();
-            return 0;
-        }
-        $this->db->trans_commit();
+        $this->db->db_debug = $origDebug;
         return $newId;
     }
 

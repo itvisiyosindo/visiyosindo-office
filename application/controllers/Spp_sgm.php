@@ -46,6 +46,45 @@ class Spp_sgm extends CI_Controller
         return $uid;
     }
 
+    private function _requirePost($ajax = false)
+    {
+        if (strtoupper((string) $this->input->method()) !== 'POST') {
+            if ($ajax || $this->input->is_ajax_request()) {
+                $this->output->set_status_header(405);
+                ajaxReturnDie('error', 'Metode request tidak valid.');
+            }
+            redirect(base_url('spp_sgm'));
+            exit;
+        }
+    }
+
+    private function _deleteLampiranFile($fileName)
+    {
+        $fileName = basename(trim((string) $fileName));
+        if ($fileName === '' || $fileName === 'index.html') {
+            return;
+        }
+        $baseDir = realpath(FCPATH . 'uploads/spp_sgm');
+        $target  = $baseDir ? realpath($baseDir . DIRECTORY_SEPARATOR . $fileName) : false;
+        if ($baseDir && $target && strpos($target, $baseDir) === 0 && is_file($target)) {
+            @unlink($target);
+        }
+    }
+
+    private function _resolveSwitch()
+    {
+        $from = trim((string) $this->input->get('from', TRUE));
+        if ($from === 'accounting') {
+            $this->session->set_userdata('spp_sgm_nav', 'accounting');
+            return 'accounting';
+        }
+        if ($from === 'helpdesk') {
+            $this->session->unset_userdata('spp_sgm_nav');
+            return 'helpdesk';
+        }
+        return $this->session->userdata('spp_sgm_nav') === 'accounting' ? 'accounting' : 'helpdesk';
+    }
+
     private function _canViewAll(array $roles)
     {
         return $roles['is_admin'] || $roles['is_accounting'] || $roles['is_direktur'] || $roles['is_sgm_head'];
@@ -85,10 +124,10 @@ class Spp_sgm extends CI_Controller
             'q'            => $q,
             'only_user_id' => $onlyUid,
         ]);
-        $counts = $this->md_spp_sgm->getStatusCounts($canViewAll ? 0 : $uid);
+        $counts = $this->md_spp_sgm->getStatusCounts($onlyUid, $tahun);
 
         $page_data = [
-            'switch'        => 'helpdesk',
+            'switch'        => $this->_resolveSwitch(),
             'page_name'     => 'spp_sgm/v_list_spp_sgm',
             'page_title'    => 'Pengajuan SPP Khusus SGM',
             'page_desc'     => 'Surat Permintaan Pembayaran PT. Sumpah Gajah Mada',
@@ -117,7 +156,7 @@ class Spp_sgm extends CI_Controller
 
         $user = $this->md_spp_sgm->findUserById($uid);
         $page_data = [
-            'switch'      => 'helpdesk',
+            'switch'      => $this->_resolveSwitch(),
             'page_name'   => 'spp_sgm/v_form_spp_sgm',
             'page_title'  => 'Ajukan SPP Khusus SGM',
             'page_desc'   => 'Form pengajuan Surat Permintaan Pembayaran PT. Sumpah Gajah Mada',
@@ -145,7 +184,7 @@ class Spp_sgm extends CI_Controller
         }
 
         $page_data = [
-            'switch'      => 'helpdesk',
+            'switch'      => $this->_resolveSwitch(),
             'page_name'   => 'spp_sgm/v_form_spp_sgm',
             'page_title'  => ($spp->status === Md_spp_sgm::STATUS_DITOLAK ? 'Revisi & Ajukan Ulang SPP SGM' : 'Edit Pengajuan SPP SGM'),
             'page_desc'   => 'No. SPP: ' . $spp->no_spp,
@@ -183,7 +222,7 @@ class Spp_sgm extends CI_Controller
         }
 
         $page_data = [
-            'switch'        => 'helpdesk',
+            'switch'        => $this->_resolveSwitch(),
             'page_name'     => 'spp_sgm/v_detail_spp_sgm',
             'page_title'    => 'Detail SPP Khusus SGM',
             'page_desc'     => 'No. SPP: ' . $spp->no_spp,
@@ -206,6 +245,7 @@ class Spp_sgm extends CI_Controller
     public function store()
     {
         $uid = $this->_requireAccess();
+        $this->_requirePost(false);
         if (!(function_exists('canCreateSppSgm') && canCreateSppSgm())) {
             $this->session->set_flashdata('error', 'Hanya karyawan SGM yang dapat mengajukan SPP SGM.');
             redirect(base_url('spp_sgm'));
@@ -265,6 +305,9 @@ class Spp_sgm extends CI_Controller
 
         $newId = $this->md_spp_sgm->insertSpp($header, $parsed['items']);
         if ($newId <= 0) {
+            if (!empty($upload['file_path'])) {
+                $this->_deleteLampiranFile($upload['file_path']);
+            }
             $this->session->set_flashdata('error', 'Gagal menyimpan pengajuan SPP SGM. Silakan coba lagi.');
             redirect(base_url('spp_sgm/create'));
             return;
@@ -283,6 +326,7 @@ class Spp_sgm extends CI_Controller
     public function update($id = 0)
     {
         $uid   = $this->_requireAccess();
+        $this->_requirePost(false);
         $roles = $this->_roleFlags();
         $spp   = $this->md_spp_sgm->getById((int) $id);
         if (!$spp) {
@@ -361,11 +405,17 @@ class Spp_sgm extends CI_Controller
             'riwayat_json'       => $riwayat,
         ];
 
-        $ok = $this->md_spp_sgm->updateSpp($spp->id, $header, $parsed['items']);
+        $ok = $this->md_spp_sgm->updateSpp($spp->id, $header, $parsed['items'], $spp->status);
         if (!$ok) {
-            $this->session->set_flashdata('error', 'Gagal memperbarui pengajuan SPP SGM.');
-            redirect(base_url('spp_sgm/edit/' . (int) $spp->id));
+            if (!empty($upload['file_path'])) {
+                $this->_deleteLampiranFile($upload['file_path']);
+            }
+            $this->session->set_flashdata('error', 'Status SPP sudah berubah atau gagal memperbarui pengajuan.');
+            redirect(base_url('spp_sgm/detail/' . (int) $spp->id));
             return;
+        }
+        if (!empty($upload['file_path']) && !empty($spp->lampiran_file) && $spp->lampiran_file !== $upload['file_path']) {
+            $this->_deleteLampiranFile($spp->lampiran_file);
         }
 
         $updated = $this->md_spp_sgm->getById($spp->id);
@@ -381,6 +431,7 @@ class Spp_sgm extends CI_Controller
     public function approve($id = 0)
     {
         $uid   = $this->_requireAccess();
+        $this->_requirePost(true);
         $roles = $this->_roleFlags();
         $spp   = $this->md_spp_sgm->getById((int) $id);
         if (!$spp) {
@@ -465,6 +516,7 @@ class Spp_sgm extends CI_Controller
     public function reject($id = 0)
     {
         $uid   = $this->_requireAccess();
+        $this->_requirePost(true);
         $roles = $this->_roleFlags();
         $spp   = $this->md_spp_sgm->getById((int) $id);
         if (!$spp) {
@@ -536,6 +588,7 @@ class Spp_sgm extends CI_Controller
     public function delete($id = 0)
     {
         $uid   = $this->_requireAccess();
+        $this->_requirePost(true);
         $roles = $this->_roleFlags();
         $spp   = $this->md_spp_sgm->getById((int) $id);
         if (!$spp) {
@@ -576,20 +629,38 @@ class Spp_sgm extends CI_Controller
 
         $html = $this->load->view('pages/spp_sgm/v_print_spp_sgm', $data, TRUE);
 
+        if ($data['is_pdf'] && !class_exists('Mpdf\\Mpdf') && file_exists(APPPATH . 'vendor/autoload.php')) {
+            require_once APPPATH . 'vendor/autoload.php';
+        }
         if (!$data['is_pdf'] || !class_exists('Mpdf\\Mpdf')) {
             echo $html;
             return;
         }
 
+        $tempDir = APPPATH . 'cache/mpdf';
+        if (!is_dir($tempDir)) {
+            @mkdir($tempDir, 0755, true);
+        }
+
         $mpdf = new Mpdf([
+            'mode'          => 'utf-8',
             'format'        => 'A4',
             'margin_left'   => 0,
             'margin_right'  => 0,
-            'margin_top'    => 0,
-            'margin_bottom' => 0,
+            'margin_top'    => 36,
+            'margin_bottom' => 22,
             'margin_header' => 0,
             'margin_footer' => 0,
+            'tempDir'       => $tempDir,
         ]);
+
+        $kopAtas  = function_exists('img_to_base64') ? img_to_base64('assets/img/sgm_atas.png') : base_url('assets/img/sgm_atas.png');
+        $kopBawah = function_exists('img_to_base64') ? img_to_base64('assets/img/sgm_bawah.png') : base_url('assets/img/sgm_bawah.png');
+
+        $mpdf->SetHTMLHeader('<div style="width:100%; margin:0; padding:0;"><img src="' . $kopAtas . '" style="width:100%; display:block;" /></div>');
+        $mpdf->SetHTMLFooter('<div style="width:100%; margin:0; padding:0;"><img src="' . $kopBawah . '" style="width:100%; display:block;" /></div>');
+        $mpdf->shrink_tables_to_fit = 0;
+
         $safeNo = preg_replace('/[^A-Za-z0-9\-_]+/', '_', (string) $spp->no_spp);
         $mpdf->SetTitle('SPP SGM - ' . $spp->no_spp);
         $mpdf->WriteHTML($html);
@@ -621,6 +692,7 @@ class Spp_sgm extends CI_Controller
         $mime = function_exists('mime_content_type') ? (@mime_content_type($filePath) ?: 'application/octet-stream') : 'application/octet-stream';
         $disposition = (strpos($mime, 'pdf') !== false || strpos($mime, 'image/') === 0) ? 'inline' : 'attachment';
 
+        header('X-Content-Type-Options: nosniff');
         header('Content-Type: ' . $mime);
         header('Content-Disposition: ' . $disposition . '; filename="' . str_replace('"', '', $downloadName) . '"');
         header('Content-Length: ' . filesize($filePath));
@@ -679,10 +751,10 @@ class Spp_sgm extends CI_Controller
             'error'              => null,
             'tanggal_pembayaran' => $itemsRes['primary_date'] ?: $tglBayarMain,
             'tanggal_pengajuan'  => $tglPengajuan,
-            'lokasi_pengajuan'   => mb_substr($lokasi, 0, 100),
-            'nama_bank'          => mb_substr($namaBank, 0, 100),
-            'no_rekening'        => mb_substr($noRekening, 0, 100),
-            'atas_nama'          => mb_substr($atasNama, 0, 150),
+            'lokasi_pengajuan'   => Md_spp_sgm::clipText($lokasi, 100),
+            'nama_bank'          => Md_spp_sgm::clipText($namaBank, 100),
+            'no_rekening'        => Md_spp_sgm::clipText($noRekening, 100),
+            'atas_nama'          => Md_spp_sgm::clipText($atasNama, 150),
             'terbilang'          => $terbilang,
             'lampiran_link'      => $lampiranLink,
             'total_nominal'      => $itemsRes['total'],
@@ -765,7 +837,7 @@ class Spp_sgm extends CI_Controller
             . "• *No. SPP:* {$spp->no_spp}\n"
             . "• *Tgl. Pembayaran:* " . date('d/m/Y', strtotime($spp->tanggal_pembayaran)) . "\n"
             . "• *Total Nominal:* " . Md_spp_sgm::formatRupiah($spp->total_nominal) . "\n"
-            . "• *Keterangan:* " . mb_substr((string) $spp->keterangan, 0, 180) . "\n"
+            . "• *Keterangan:* " . Md_spp_sgm::clipText($spp->keterangan, 180, '...') . "\n"
             . "• *Rekening Tujuan:* {$spp->nama_bank} - {$spp->no_rekening} a.n. {$spp->atas_nama}\n\n"
             . "Mohon lakukan verifikasi & persetujuan melalui link berikut:\n{$detailUrl}\n\n"
             . "Terima kasih.";
@@ -789,7 +861,7 @@ class Spp_sgm extends CI_Controller
             . "• *Pengaju:* " . ($spp->pengaju_nama ?: '-') . "\n"
             . "• *Tgl. Pembayaran:* " . date('d/m/Y', strtotime($spp->tanggal_pembayaran)) . "\n"
             . "• *Total Nominal:* " . Md_spp_sgm::formatRupiah($spp->total_nominal) . "\n"
-            . "• *Keterangan:* " . mb_substr((string) $spp->keterangan, 0, 180) . "\n"
+            . "• *Keterangan:* " . Md_spp_sgm::clipText($spp->keterangan, 180, '...') . "\n"
             . "• *Rekening Tujuan:* {$spp->nama_bank} - {$spp->no_rekening} a.n. {$spp->atas_nama}\n\n"
             . "Mohon lakukan persetujuan akhir melalui link berikut:\n{$detailUrl}\n\n"
             . "Terima kasih.";
