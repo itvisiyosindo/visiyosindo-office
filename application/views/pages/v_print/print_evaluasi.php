@@ -316,9 +316,12 @@
 			<?php 
 				$xy = 0;
 				foreach ($data_detail2 as $row) {
+					// Hanya tampilkan judul jobdesk utama agar hasil print ringkas (tidak berhalaman-halaman)
+					if ($row->nilai == 1) {
+						continue;
+					}
 					$xy++;
-					$isHeader = ($row->nilai != 1);
-					$rowBg = $isHeader ? '#f1f5f9' : '#ffffff';
+					$rowBg = '#f1f5f9';
 			?>
 				<tr style="background-color: <?= $rowBg ?>;">
 					<td style="text-align:center; border: 1px solid #64748b; padding: 5px 4px; vertical-align: top;">
@@ -326,11 +329,7 @@
 					</td>
 					<td class="nama" style="border: 1px solid #64748b; padding: 5px 8px; vertical-align: top;">
 						<font color='#000000'>
-							<?php if ($isHeader): ?>
-								<strong><?= htmlspecialchars($row->deskripsi) ?></strong>
-							<?php else: ?>
-								<?= htmlspecialchars($row->deskripsi) ?>
-							<?php endif; ?>
+							<strong><?= htmlspecialchars($row->deskripsi) ?></strong>
 						</font>
 					</td>
 					<?php foreach ($activePenilai as $k => $label): 
