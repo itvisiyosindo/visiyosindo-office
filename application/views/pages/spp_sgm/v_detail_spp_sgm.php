@@ -282,7 +282,7 @@ $borderTint = $spp->status === Md_spp_sgm::STATUS_DISETUJUI ? '#bbf7d0'
         <div class="col-xl-8 mb-3">
             <div class="sgm-paper-desk">
                 <div class="sgm-doc-sheet">
-                    <img src="<?= base_url('assets/img/sgm_atas.png') ?>" alt="Kop PT. Sumpah Gajah Mada" style="width:100%; display:block;">
+                    <img src="<?= base_url('assets/img/spp_sgm_kop.png') ?>" alt="Kop PT. Sumpah Gajah Mada" style="width:100%; display:block;">
 
                     <div class="sgm-doc-body">
                         <div class="text-center mb-3">
@@ -390,7 +390,7 @@ $borderTint = $spp->status === Md_spp_sgm::STATUS_DISETUJUI ? '#bbf7d0'
                         </table>
                     </div>
 
-                    <img src="<?= base_url('assets/img/sgm_bawah.png') ?>" alt="Footer PT. Sumpah Gajah Mada" style="width:100%; display:block;">
+                    <img src="<?= base_url('assets/img/spp_sgm_footer.jpg') ?>" alt="Footer PT. Sumpah Gajah Mada" style="width:100%; display:block;">
                 </div>
             </div>
         </div>

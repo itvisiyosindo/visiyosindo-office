@@ -672,15 +672,15 @@ class Spp_sgm extends CI_Controller
                 'margin_left'   => 0,
                 'margin_right'  => 0,
                 'margin_top'    => 36,
-                'margin_bottom' => 22,
+                'margin_bottom' => 24,
                 'margin_header' => 0,
                 'margin_footer' => 0,
                 'default_font'  => 'dejavusans',
                 'tempDir'       => $tempDir,
             ]);
 
-            $kopAtas  = function_exists('img_to_base64') ? img_to_base64('assets/img/sgm_atas.png') : base_url('assets/img/sgm_atas.png');
-            $kopBawah = function_exists('img_to_base64') ? img_to_base64('assets/img/sgm_bawah.png') : base_url('assets/img/sgm_bawah.png');
+            $kopAtas  = function_exists('img_to_base64') ? img_to_base64('assets/img/spp_sgm_kop.png') : base_url('assets/img/spp_sgm_kop.png');
+            $kopBawah = function_exists('img_to_base64') ? img_to_base64('assets/img/spp_sgm_footer.jpg') : base_url('assets/img/spp_sgm_footer.jpg');
 
             if ($kopAtas !== '') {
                 $mpdf->SetHTMLHeader('<div style="text-align:center;"><img src="' . $kopAtas . '" style="width:100%;" /></div>');

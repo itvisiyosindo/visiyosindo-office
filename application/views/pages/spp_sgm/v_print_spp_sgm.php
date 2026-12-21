@@ -124,7 +124,7 @@ $listItems = !empty($items) ? $items : [(object) [
     <?php if (!empty($pdf_error)): ?>
         <div class="pdf-fallback-note">Mode cetak HTML digunakan (info Admin mPDF: <?= html_escape($pdf_error) ?>)</div>
     <?php endif; ?>
-    <img src="<?= $imgSrc('assets/img/sgm_atas.png') ?>" class="header-img" alt="PT. Sumpah Gajah Mada">
+    <img src="<?= $imgSrc('assets/img/spp_sgm_kop.png') ?>" class="header-img" alt="PT. Sumpah Gajah Mada">
 <?php endif; ?>
 
     <div class="doc-body">
@@ -223,7 +223,7 @@ $listItems = !empty($items) ? $items : [(object) [
 
     <?php if (!$isPdfMode): ?>
         <div class="footer-fixed">
-            <img src="<?= $imgSrc('assets/img/sgm_bawah.png') ?>" alt="Footer PT. Sumpah Gajah Mada">
+            <img src="<?= $imgSrc('assets/img/spp_sgm_footer.jpg') ?>" alt="Footer PT. Sumpah Gajah Mada">
         </div>
         <script>window.onload = function() { window.print(); };</script>
 </body>
