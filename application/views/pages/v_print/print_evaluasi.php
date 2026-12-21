@@ -277,137 +277,102 @@
 
 			?> 
 
+			<?php
+				// Deteksi penilai (A-F) yang memiliki nilai atau masukan agar kolom tidak mubazir
+				$penilaiKeys = ['a' => 'A', 'b' => 'B', 'c' => 'C', 'd' => 'D', 'e' => 'E', 'f' => 'F'];
+				$activePenilai = [];
+				foreach ($penilaiKeys as $k => $label) {
+					$nField = 'nilai' . $k;
+					$mField = 'masukan' . $k;
+					foreach ($data_detail2 as $rCheck) {
+						if ((!is_null($rCheck->$nField) && $rCheck->$nField !== '') || !empty(trim((string)$rCheck->$mField))) {
+							$activePenilai[$k] = $label;
+							break;
+						}
+					}
+				}
+				if (empty($activePenilai)) {
+					$activePenilai = ['a' => 'A'];
+				}
+				$rataMap = ['a' => $rataA, 'b' => $rataB, 'c' => $rataC, 'd' => $rataD, 'e' => $rataE, 'f' => $rataF];
+			?>
+
     <table id="kt_table_2" 
-        style="font-family: Times New Roman; font-size: 15px; border-collapse: collapse; border: 1px solid black;">
+        style="width: 100%; font-family: Arial, sans-serif; font-size: 11px; border-collapse: collapse; border: 1px solid #334155; table-layout: fixed; word-wrap: break-word;">
         
         <thead>
             <tr>
-                <th style="text-align:center; min-width: 50px; width: 5%; border: 1px solid black;" bgcolor="#C6DEFF"><font color='#000000'> No </font></th>
-                <th style="text-align:center; min-width: 100px; width: 20%; border: 1px solid black;" bgcolor="#C6DEFF"><font color='#000000'> Deskripsi </font></th>
-                <th style="text-align:center; min-width: 50px; width: 5%; border: 1px solid black;" bgcolor="#C6DEFF"><font color='#000000'> Nilai A </font></th>
-                <th style="text-align:center; min-width: 150px; width: 15%; border: 1px solid black;" bgcolor="#C6DEFF"><font color='#000000'> Masukan A </font></th>
-                <th style="text-align:center; min-width: 50px; width: 5%; border: 1px solid black;" bgcolor="#C6DEFF"><font color='#000000'> Nilai B </font></th>
-                <th style="text-align:center; min-width: 150px; width: 15%; border: 1px solid black;" bgcolor="#C6DEFF"><font color='#000000'> Masukan B </font></th>
-                <th style="text-align:center; min-width: 50px; width: 5%; border: 1px solid black;" bgcolor="#C6DEFF"><font color='#000000'> Nilai C </font></th>
-                <th style="text-align:center; min-width: 150px; width: 15%; border: 1px solid black;" bgcolor="#C6DEFF"><font color='#000000'> Masukan C </font></th>
-                <th style="text-align:center; min-width: 50px; width: 5%; border: 1px solid black;" bgcolor="#C6DEFF"><font color='#000000'> Nilai D </font></th>
-                <th style="text-align:center; min-width: 150px; width: 15%; border: 1px solid black;" bgcolor="#C6DEFF"><font color='#000000'> Masukan D </font></th>
-                <th style="text-align:center; min-width: 50px; width: 5%; border: 1px solid black;" bgcolor="#C6DEFF"><font color='#000000'> Nilai E </font></th>
-                <th style="text-align:center; min-width: 150px; width: 15%; border: 1px solid black;" bgcolor="#C6DEFF"><font color='#000000'> Masukan E </font></th>
-                <th style="text-align:center; min-width: 50px; width: 5%; border: 1px solid black;" bgcolor="#C6DEFF"><font color='#000000'> Nilai F </font></th>
-                <th style="text-align:center; min-width: 150px; width: 15%; border: 1px solid black;" bgcolor="#C6DEFF"><font color='#000000'> Masukan F </font></th>
+                <th style="text-align:center; width: 32px; border: 1px solid #334155; padding: 6px 4px;" bgcolor="#1e3a8a"><font color='#ffffff'>No</font></th>
+                <th style="text-align:left; width: 28%; border: 1px solid #334155; padding: 6px 8px;" bgcolor="#1e3a8a"><font color='#ffffff'>Deskripsi / Jobdesk</font></th>
+                <?php foreach ($activePenilai as $k => $label): ?>
+                    <th style="text-align:center; border: 1px solid #334155; padding: 6px 6px;" bgcolor="#1e3a8a">
+                        <font color='#ffffff'>Penilai <?= $label ?> (Nilai &amp; Masukan)</font>
+                    </th>
+                <?php endforeach; ?>
             </tr>
         </thead>
 
         <tbody>
-							<?php 
-								$x=1;
-								$xy=0;
-								foreach ($data_detail2 as $row) {
-									$x = $x+1;
-									$xy = $xy+1;
+			<?php 
+				$xy = 0;
+				foreach ($data_detail2 as $row) {
+					$xy++;
+					$isHeader = ($row->nilai != 1);
+					$rowBg = $isHeader ? '#f1f5f9' : '#ffffff';
+			?>
+				<tr style="background-color: <?= $rowBg ?>;">
+					<td style="text-align:center; border: 1px solid #64748b; padding: 5px 4px; vertical-align: top;">
+						<font color='#000000'><?= $xy ?></font>
+					</td>
+					<td class="nama" style="border: 1px solid #64748b; padding: 5px 8px; vertical-align: top;">
+						<font color='#000000'>
+							<?php if ($isHeader): ?>
+								<strong><?= htmlspecialchars($row->deskripsi) ?></strong>
+							<?php else: ?>
+								<?= htmlspecialchars($row->deskripsi) ?>
+							<?php endif; ?>
+						</font>
+					</td>
+					<?php foreach ($activePenilai as $k => $label): 
+						$nField = 'nilai' . $k;
+						$mField = 'masukan' . $k;
+						$valNilai = $row->$nField;
+						$valMasukan = trim((string)$row->$mField);
+					?>
+						<td style="border: 1px solid #64748b; padding: 5px 8px; vertical-align: top;">
+							<?php if (!is_null($valNilai) && $valNilai !== ''): ?>
+								<div style="margin-bottom: 3px;">
+									<span style="display:inline-block; background:#dbeafe; color:#1e40af; padding:1px 6px; border-radius:3px; font-weight:bold; font-size:10px;">
+										Nilai: <?= htmlspecialchars($valNilai) ?>
+									</span>
+								</div>
+							<?php endif; ?>
+							<?php if ($valMasukan !== ''): ?>
+								<div style="color:#000000; font-size:10.5px; line-height:1.35;">
+									<?= nl2br(htmlspecialchars($valMasukan)) ?>
+								</div>
+							<?php elseif (is_null($valNilai) || $valNilai === ''): ?>
+								<span style="color:#94a3b8;">-</span>
+							<?php endif; ?>
+						</td>
+					<?php endforeach; ?>
+				</tr>
+			<?php } ?>
 
-									$id = encrypt($row->id);
-
-									$nilai = $row->nilai;
-
-							?>
-																<tr>
-
-																
-																	
-																	<?php if ($row->nilai == 1): ?>
-
-																		<tr>
-																				<td style="text-align:center; border: 1px solid black;">
-																						<font color='#000000'><?= $xy ?></font>
-																				</td>
-																				<td class="nama" style="border: 1px solid black;">
-																						<font color='#000000'><strong><?= $row->deskripsi ?></strong></font>
-																				</td>
-																				<td style="text-align:center; border: 1px solid black;">
-																						<font color='#000000'><strong><?= $row->nilaia ?></strong></font>
-																				</td>
-																				<td class="nama" style="border: 1px solid black;">
-																						<font color='#000000'><strong><?= $row->masukana ?></strong></font>
-																				</td>
-																				<td style="text-align:center; border: 1px solid black;">
-																						<font color='#000000'><strong><?= $row->nilaib ?></strong></font>
-																				</td>
-																				<td class="nama" style="border: 1px solid black;">
-																						<font color='#000000'><strong><?= $row->masukanb ?></strong></font>
-																				</td>
-																				<td style="text-align:center; border: 1px solid black;">
-																						<font color='#000000'><strong><?= $row->nilaic ?></strong></font>
-																				</td>
-																				<td class="nama" style="border: 1px solid black;">
-																						<font color='#000000'><strong><?= $row->masukanc ?></strong></font>
-																				</td>
-																				<td style="text-align:center; border: 1px solid black;">
-																						<font color='#000000'><strong><?= $row->nilaid ?></strong></font>
-																				</td>
-																				<td class="nama" style="border: 1px solid black;">
-																						<font color='#000000'><strong><?= $row->masukand ?></strong></font>
-																				</td>
-																				<td style="text-align:center; border: 1px solid black;">
-																						<font color='#000000'><strong><?= $row->nilaie ?></strong></font>
-																				</td>
-																				<td class="nama" style="border: 1px solid black;">
-																						<font color='#000000'><strong><?= $row->masukane ?></strong></font>
-																				</td>
-																				<td style="text-align:center; border: 1px solid black;">
-																						<font color='#000000'><strong><?= $row->nilaif ?></strong></font>
-																				</td>
-																				<td class="nama" style="border: 1px solid black;">
-																						<font color='#000000'><strong><?= $row->masukanf ?></strong></font>
-																				</td>
-																		</tr>
-
-
-
-																	<?php else: ?>
-
-																		<td style="text-align:center; border: 1px solid black;"><font color='#000000'> <?= $xy ?> </td>
-																		<td style="border: 1px solid black;">
-																				<font color='#000000'> <?= $row->deskripsi ?>
-																		</td>
-																		
-																		<td style="border: 1px solid black;"></td>
-																		<td style="border: 1px solid black;"></td>
-																		<td style="border: 1px solid black;"></td>
-																		<td style="border: 1px solid black;"></td>
-																		<td style="border: 1px solid black;"></td>
-																		<td style="border: 1px solid black;"></td>
-																		<td style="border: 1px solid black;"></td>
-																		<td style="border: 1px solid black;"></td>
-																		<td style="border: 1px solid black;"></td>
-																		<td style="border: 1px solid black;"></td>
-																		<td style="border: 1px solid black;"></td>
-																		<td style="border: 1px solid black;"></td>
-																		
-																		
-																	<?php endif; ?>
-
-                                   	
-                                </tr>
-                            <?php } ?>
-													
-
-														<tr>
-																<td colspan="2" style="text-align:right; border: 1px solid black;"><font color='#000000'><strong>Rata-rata :</strong></td>
-																<td style="text-align:center;border: 1px solid black;"><font color='#000000'><strong><?= number_format($rataA, 2) ?></strong></td>
-																<td colspan="1" style="text-align:center"></td>
-																<td style="text-align:center;border: 1px solid black;"><font color='#000000'><strong><?= number_format($rataB, 2) ?></strong></td>
-																<td colspan="1" style="text-align:center"></td>
-																<td style="text-align:center;border: 1px solid black;"><font color='#000000'><strong><?= number_format($rataC, 2) ?></strong></td>
-																<td colspan="1" style="text-align:center"></td>
-																<td style="text-align:center;border: 1px solid black;"><font color='#000000'><strong><?= number_format($rataD, 2) ?></strong></td>
-																<td colspan="1" style="text-align:center"></td>
-																<td style="text-align:center;border: 1px solid black;"><font color='#000000'><strong><?= number_format($rataE, 2) ?></strong></td>
-																<td colspan="1" style="text-align:center"></td>
-																<td style="text-align:center;border: 1px solid black;"><font color='#000000'><strong><?= number_format($rataF, 2) ?></strong></td>
-																<td style="text-align:center;border: 1px solid black;"><font color='#000000'><strong><?= number_format($rataAll, 2) ?></strong></td>
-														</tr>
+			<tr style="background-color: #e2e8f0;">
+				<td colspan="2" style="text-align:right; border: 1px solid #334155; padding: 6px 8px;"><font color='#000000'><strong>Rata-rata Nilai :</strong></font></td>
+				<?php foreach ($activePenilai as $k => $label): ?>
+					<td style="text-align:center; border: 1px solid #334155; padding: 6px 6px;">
+						<font color='#000000'><strong><?= number_format($rataMap[$k], 2) ?></strong></font>
+					</td>
+				<?php endforeach; ?>
+			</tr>
+			<tr style="background-color: #cbd5e1;">
+				<td colspan="2" style="text-align:right; border: 1px solid #334155; padding: 6px 8px;"><font color='#000000'><strong>Rata-rata Keseluruhan :</strong></font></td>
+				<td colspan="<?= count($activePenilai) ?>" style="text-align:center; border: 1px solid #334155; padding: 6px 8px;">
+					<font color='#000000' style="font-size: 13px;"><strong><?= number_format($rataAll, 2) ?></strong></font>
+				</td>
+			</tr>
                         </tbody>
                         
 			</table>
