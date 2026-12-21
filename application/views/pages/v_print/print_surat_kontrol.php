@@ -32,7 +32,11 @@ $blnIndo  = $bulanMap[$blnNum] ?? date('F', $ts);
 $thnNum   = date('Y', $ts);
 $tglLengkapIndo = "{$tglNum} {$blnIndo} {$thnNum}";
 
-$isApproved = in_array((string) ($sk->status_kontrol ?? ''), ['disetujui', 'selesai'], true);
+$statusVal      = (string) ($sk->status_kontrol ?? '');
+$statusLainVal  = trim((string) ($sk->status_lainnya ?? ''));
+$isApproved     = in_array($statusVal, ['disetujui', 'selesai'], true);
+$isLainnya      = ($statusVal === 'lainnya');
+$isRevisi       = (!$isApproved && !$isLainnya);
 
 $verifMap = [
     'ok'     => 'Sudah sesuai',
@@ -56,10 +60,7 @@ if (!empty($sk_dokumen) && is_array($sk_dokumen)) {
     }
 }
 
-$regSameAsAfyl = (
-    (!empty($signer_reg['pengguna_id']) && !empty($signer_afyl['pengguna_id']) && (int) $signer_reg['pengguna_id'] === (int) $signer_afyl['pengguna_id'])
-    || (stripos($perwakilan, 'afyl') !== false)
-);
+$activeSigner = !empty($signer_active) ? $signer_active : $signer_afyl;
 ?>
 <!doctype html>
 <html lang="id">
@@ -317,8 +318,12 @@ $regSameAsAfyl = (
                     <strong>Disetujui / Approved:</strong> Seluruh dokumen yang dikonsultasikan telah dinyatakan sesuai/memenuhi persyaratan dan dapat dilanjutkan ke tahap pengajuan/unggah sistem.
                 </div>
                 <div class="chk-line">
-                    <span class="chk-box"><?= !$isApproved ? '&#9745;' : '&#9744;' ?></span>
+                    <span class="chk-box"><?= $isRevisi ? '&#9745;' : '&#9744;' ?></span>
                     <strong>Perlu Perbaikan / Catatan Tambahan:</strong> Terdapat catatan koreksi atau kelengkapan dokumen dari petugas <?= htmlspecialchars($instansiNama, ENT_QUOTES, 'UTF-8') ?> yang wajib ditindaklanjuti sebelum pengajuan resmi.
+                </div>
+                <div class="chk-line">
+                    <span class="chk-box"><?= $isLainnya ? '&#9745;' : '&#9744;' ?></span>
+                    <strong>Lainnya:</strong> <?= $statusLainVal !== '' ? htmlspecialchars($statusLainVal, ENT_QUOTES, 'UTF-8') : '................................................................' ?>
                 </div>
             </td>
         </tr>
@@ -331,69 +336,30 @@ $regSameAsAfyl = (
     </table>
 
     <table class="sig-table">
-        <?php if ($regSameAsAfyl): ?>
-            <tr>
-                <td style="width:55%;"></td>
-                <td style="width:45%;">
-                    Jakarta Selatan, <?= htmlspecialchars($tglLengkapIndo, ENT_QUOTES, 'UTF-8') ?><br>
-                    Disusun &amp; Dilaporkan Oleh,
-                </td>
-            </tr>
-            <tr>
-                <td></td>
-                <td>
-                    <div class="sig-img-wrap">
-                        <?php if (!empty($signer_afyl['ttd_path'])): ?>
-                            <img src="<?= base_url($signer_afyl['ttd_path']) ?>" alt="TTD <?= htmlspecialchars($signer_afyl['nama'], ENT_QUOTES, 'UTF-8') ?>">
-                        <?php endif; ?>
-                    </div>
-                </td>
-            </tr>
-            <tr>
-                <td></td>
-                <td>
-                    <div class="sig-name"><?= htmlspecialchars($signer_afyl['nama'], ENT_QUOTES, 'UTF-8') ?></div>
-                    <div class="sig-role"><?= htmlspecialchars($signer_afyl['jabatan'], ENT_QUOTES, 'UTF-8') ?></div>
-                </td>
-            </tr>
-        <?php else: ?>
-            <tr>
-                <td style="width:50%;">
-                    &nbsp;<br>
-                    Disusun &amp; Dilaporkan Oleh,
-                </td>
-                <td style="width:50%;">
-                    Jakarta Selatan, <?= htmlspecialchars($tglLengkapIndo, ENT_QUOTES, 'UTF-8') ?><br>
-                    Diketahui / Disetujui Oleh,
-                </td>
-            </tr>
-            <tr>
-                <td>
-                    <div class="sig-img-wrap">
-                        <?php if (!empty($signer_reg['ttd_path'])): ?>
-                            <img src="<?= base_url($signer_reg['ttd_path']) ?>" alt="TTD <?= htmlspecialchars($signer_reg['nama'], ENT_QUOTES, 'UTF-8') ?>">
-                        <?php endif; ?>
-                    </div>
-                </td>
-                <td>
-                    <div class="sig-img-wrap">
-                        <?php if (!empty($signer_afyl['ttd_path'])): ?>
-                            <img src="<?= base_url($signer_afyl['ttd_path']) ?>" alt="TTD <?= htmlspecialchars($signer_afyl['nama'], ENT_QUOTES, 'UTF-8') ?>">
-                        <?php endif; ?>
-                    </div>
-                </td>
-            </tr>
-            <tr>
-                <td>
-                    <div class="sig-name"><?= htmlspecialchars($signer_reg['nama'], ENT_QUOTES, 'UTF-8') ?></div>
-                    <div class="sig-role"><?= htmlspecialchars($signer_reg['jabatan'], ENT_QUOTES, 'UTF-8') ?></div>
-                </td>
-                <td>
-                    <div class="sig-name"><?= htmlspecialchars($signer_afyl['nama'], ENT_QUOTES, 'UTF-8') ?></div>
-                    <div class="sig-role"><?= htmlspecialchars($signer_afyl['jabatan'], ENT_QUOTES, 'UTF-8') ?></div>
-                </td>
-            </tr>
-        <?php endif; ?>
+        <tr>
+            <td style="width:55%;"></td>
+            <td style="width:45%;">
+                Jakarta Selatan, <?= htmlspecialchars($tglLengkapIndo, ENT_QUOTES, 'UTF-8') ?><br>
+                Disusun &amp; Dilaporkan Oleh,
+            </td>
+        </tr>
+        <tr>
+            <td></td>
+            <td>
+                <div class="sig-img-wrap">
+                    <?php if (!empty($activeSigner['ttd_path'])): ?>
+                        <img src="<?= base_url($activeSigner['ttd_path']) ?>" alt="TTD <?= htmlspecialchars($activeSigner['nama'], ENT_QUOTES, 'UTF-8') ?>">
+                    <?php endif; ?>
+                </div>
+            </td>
+        </tr>
+        <tr>
+            <td></td>
+            <td>
+                <div class="sig-name"><?= htmlspecialchars($activeSigner['nama'], ENT_QUOTES, 'UTF-8') ?></div>
+                <div class="sig-role"><?= htmlspecialchars($activeSigner['jabatan'], ENT_QUOTES, 'UTF-8') ?></div>
+            </td>
+        </tr>
     </table>
 
     <div class="kop-bottom">

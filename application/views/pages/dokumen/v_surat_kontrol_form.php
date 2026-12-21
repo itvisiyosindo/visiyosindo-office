@@ -42,8 +42,9 @@ $produkVal   = $sk
 $perwakilan  = $sk
     ? (trim((string) ($sk->petugas_regulatory ?? '')) ?: $current_user)
     : ($tpl && trim((string) ($tpl->petugas_regulatory ?? '')) !== '' ? trim((string) $tpl->petugas_regulatory) : ($current_user . ' — Regulatory Affairs'));
-$statusVal   = $sk ? (string) ($sk->status_kontrol ?? 'disetujui') : 'disetujui';
-$tindakVal   = $sk ? (trim((string) ($sk->tindak_lanjut ?? '')) ?: trim((string) ($sk->hasil_kunjungan ?? ''))) : '';
+$statusVal     = $sk ? (string) ($sk->status_kontrol ?? 'disetujui') : 'disetujui';
+$statusLainVal = $sk ? trim((string) ($sk->status_lainnya ?? '')) : '';
+$tindakVal     = $sk ? (trim((string) ($sk->tindak_lanjut ?? '')) ?: trim((string) ($sk->hasil_kunjungan ?? ''))) : '';
 
 $ts = strtotime($tglVal) ?: time();
 $hariMap = [
@@ -58,6 +59,8 @@ $bulanMap = [
 $hariIndo       = $hariMap[date('D', $ts)] ?? date('D', $ts);
 $tglLengkapIndo = date('d', $ts) . ' ' . ($bulanMap[(int) date('n', $ts)] ?? date('F', $ts)) . ' ' . date('Y', $ts);
 $isApproved     = in_array($statusVal, ['disetujui', 'selesai'], true);
+$isLainnya      = ($statusVal === 'lainnya');
+$isRevisi       = (!$isApproved && !$isLainnya);
 
 $verifMap = [
     'ok'     => 'Sudah sesuai',
@@ -88,10 +91,8 @@ if (!empty($sk_dokumen) && is_array($sk_dokumen)) {
     }
 }
 
-$regSameAsAfyl = (
-    (!empty($signer_reg['pengguna_id']) && !empty($signer_afyl['pengguna_id']) && (int) $signer_reg['pengguna_id'] === (int) $signer_afyl['pengguna_id'])
-    || (stripos($perwakilan, 'afyl') !== false)
-);
+$activeSigner = !empty($signer_active) ? $signer_active : $signer_afyl;
+$activeSignerId = (int) ($activeSigner['pengguna_id'] ?? 0);
 ?>
 
 <style>
@@ -480,8 +481,12 @@ $regSameAsAfyl = (
                             <strong>Disetujui / Approved:</strong> Seluruh dokumen yang dikonsultasikan telah dinyatakan sesuai/memenuhi persyaratan dan dapat dilanjutkan ke tahap pengajuan/unggah sistem.
                         </div>
                         <div class="mt-1">
-                            <?= !$isApproved ? '&#9745;' : '&#9744;' ?>
+                            <?= $isRevisi ? '&#9745;' : '&#9744;' ?>
                             <strong>Perlu Perbaikan / Catatan Tambahan:</strong> Terdapat catatan koreksi atau kelengkapan dokumen dari petugas <?= htmlspecialchars($instansiNama, ENT_QUOTES, 'UTF-8') ?> yang wajib ditindaklanjuti sebelum pengajuan resmi.
+                        </div>
+                        <div class="mt-1">
+                            <?= $isLainnya ? '&#9745;' : '&#9744;' ?>
+                            <strong>Lainnya:</strong> <?= $statusLainVal !== '' ? htmlspecialchars($statusLainVal, ENT_QUOTES, 'UTF-8') : '................................................................' ?>
                         </div>
                     <?php else: ?>
                         <div class="mt-2">
@@ -489,9 +494,16 @@ $regSameAsAfyl = (
                                 <input type="radio" name="status_kontrol" value="disetujui" <?= $isApproved ? 'checked' : '' ?>>
                                 <span><strong>Disetujui / Approved:</strong> Seluruh dokumen yang dikonsultasikan telah dinyatakan sesuai/memenuhi persyaratan dan dapat dilanjutkan ke tahap pengajuan/unggah sistem.</span>
                             </label>
-                            <label class="sk-radio-opt <?= !$isApproved ? 'active' : '' ?> mb-0">
-                                <input type="radio" name="status_kontrol" value="perlu_revisi" <?= !$isApproved ? 'checked' : '' ?>>
+                            <label class="sk-radio-opt <?= $isRevisi ? 'active' : '' ?>">
+                                <input type="radio" name="status_kontrol" value="perlu_revisi" <?= $isRevisi ? 'checked' : '' ?>>
                                 <span><strong>Perlu Perbaikan / Catatan Tambahan:</strong> Terdapat catatan koreksi atau kelengkapan dokumen dari petugas <?= htmlspecialchars($instansiNama, ENT_QUOTES, 'UTF-8') ?> yang wajib ditindaklanjuti sebelum pengajuan resmi.</span>
+                            </label>
+                            <label class="sk-radio-opt <?= $isLainnya ? 'active' : '' ?> mb-0">
+                                <input type="radio" name="status_kontrol" value="lainnya" <?= $isLainnya ? 'checked' : '' ?>>
+                                <span style="flex:1;">
+                                    <strong>Lainnya:</strong>
+                                    <input type="text" name="status_lainnya" id="sk_status_lainnya" class="sk-inline-ctrl mt-1" value="<?= htmlspecialchars($statusLainVal, ENT_QUOTES, 'UTF-8') ?>" placeholder="Tulis keterangan status hasil konsultasi lainnya...">
+                                </span>
                             </label>
                         </div>
                     <?php endif; ?>
@@ -509,73 +521,51 @@ $regSameAsAfyl = (
             </tr>
         </table>
 
-        <!-- BLOK TANDA TANGAN (PAK AFYL) -->
+        <!-- BLOK TANDA TANGAN (DISUSUN & DILAPORKAN OLEH - BISA PILIH PAK AFYL / BU FITRI / DLL) -->
         <table class="sk-sig-table">
-            <?php if ($regSameAsAfyl || !$isView): ?>
-                <tr>
-                    <td style="width:55%;"></td>
-                    <td style="width:45%;">
-                        Jakarta Selatan, <span id="skTglSigPreview"><?= htmlspecialchars($tglLengkapIndo, ENT_QUOTES, 'UTF-8') ?></span><br>
-                        Disusun &amp; Dilaporkan Oleh,
-                    </td>
-                </tr>
-                <tr>
-                    <td></td>
-                    <td>
-                        <div class="sk-sig-img">
-                            <?php if (!empty($signer_afyl['ttd_path'])): ?>
-                                <img src="<?= base_url($signer_afyl['ttd_path']) ?>" alt="TTD <?= htmlspecialchars($signer_afyl['nama'], ENT_QUOTES, 'UTF-8') ?>">
-                            <?php else: ?>
-                                <span class="text-muted small font-italic">(TTD Pak Afyl akan tampil saat file TTD tersedia di server)</span>
-                            <?php endif; ?>
+            <tr>
+                <td style="width:55%;"></td>
+                <td style="width:45%;">
+                    Jakarta Selatan, <span id="skTglSigPreview"><?= htmlspecialchars($tglLengkapIndo, ENT_QUOTES, 'UTF-8') ?></span><br>
+                    Disusun &amp; Dilaporkan Oleh,
+                </td>
+            </tr>
+            <tr>
+                <td></td>
+                <td>
+                    <div class="sk-sig-img" id="skSigImgWrap">
+                        <?php if (!empty($activeSigner['ttd_path'])): ?>
+                            <img id="skSigImgPreview" src="<?= base_url($activeSigner['ttd_path']) ?>" alt="TTD <?= htmlspecialchars($activeSigner['nama'], ENT_QUOTES, 'UTF-8') ?>">
+                        <?php else: ?>
+                            <span id="skSigEmptyNote" class="text-muted small font-italic">(File TTD belum tersedia di server)</span>
+                        <?php endif; ?>
+                    </div>
+                </td>
+            </tr>
+            <tr>
+                <td></td>
+                <td>
+                    <?php if ($isView): ?>
+                        <div class="sk-sig-name"><?= htmlspecialchars($activeSigner['nama'], ENT_QUOTES, 'UTF-8') ?></div>
+                        <div><?= htmlspecialchars($activeSigner['jabatan'], ENT_QUOTES, 'UTF-8') ?></div>
+                    <?php else: ?>
+                        <div style="max-width:260px; margin:0 auto;">
+                            <select name="ttd_pengguna_id" id="sk_ttd_select" class="sk-inline-ctrl text-center font-weight-bold">
+                                <?php foreach (($signer_options ?? []) as $opt): ?>
+                                    <option value="<?= (int) $opt['pengguna_id'] ?>"
+                                        data-nama="<?= htmlspecialchars($opt['nama'], ENT_QUOTES, 'UTF-8') ?>"
+                                        data-jabatan="<?= htmlspecialchars($opt['jabatan'], ENT_QUOTES, 'UTF-8') ?>"
+                                        data-ttd-url="<?= !empty($opt['ttd_path']) ? htmlspecialchars(base_url($opt['ttd_path']), ENT_QUOTES, 'UTF-8') : '' ?>"
+                                        <?= ((int) $opt['pengguna_id'] === $activeSignerId) ? 'selected' : '' ?>>
+                                        <?= htmlspecialchars($opt['nama'], ENT_QUOTES, 'UTF-8') ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
                         </div>
-                    </td>
-                </tr>
-                <tr>
-                    <td></td>
-                    <td>
-                        <div class="sk-sig-name"><?= htmlspecialchars($signer_afyl['nama'], ENT_QUOTES, 'UTF-8') ?></div>
-                        <div><?= htmlspecialchars($signer_afyl['jabatan'], ENT_QUOTES, 'UTF-8') ?></div>
-                    </td>
-                </tr>
-            <?php else: ?>
-                <tr>
-                    <td style="width:50%;">
-                        &nbsp;<br>
-                        Disusun &amp; Dilaporkan Oleh,
-                    </td>
-                    <td style="width:50%;">
-                        Jakarta Selatan, <?= htmlspecialchars($tglLengkapIndo, ENT_QUOTES, 'UTF-8') ?><br>
-                        Diketahui / Disetujui Oleh,
-                    </td>
-                </tr>
-                <tr>
-                    <td>
-                        <div class="sk-sig-img">
-                            <?php if (!empty($signer_reg['ttd_path'])): ?>
-                                <img src="<?= base_url($signer_reg['ttd_path']) ?>" alt="TTD <?= htmlspecialchars($signer_reg['nama'], ENT_QUOTES, 'UTF-8') ?>">
-                            <?php endif; ?>
-                        </div>
-                    </td>
-                    <td>
-                        <div class="sk-sig-img">
-                            <?php if (!empty($signer_afyl['ttd_path'])): ?>
-                                <img src="<?= base_url($signer_afyl['ttd_path']) ?>" alt="TTD <?= htmlspecialchars($signer_afyl['nama'], ENT_QUOTES, 'UTF-8') ?>">
-                            <?php endif; ?>
-                        </div>
-                    </td>
-                </tr>
-                <tr>
-                    <td>
-                        <div class="sk-sig-name"><?= htmlspecialchars($signer_reg['nama'], ENT_QUOTES, 'UTF-8') ?></div>
-                        <div><?= htmlspecialchars($signer_reg['jabatan'], ENT_QUOTES, 'UTF-8') ?></div>
-                    </td>
-                    <td>
-                        <div class="sk-sig-name"><?= htmlspecialchars($signer_afyl['nama'], ENT_QUOTES, 'UTF-8') ?></div>
-                        <div><?= htmlspecialchars($signer_afyl['jabatan'], ENT_QUOTES, 'UTF-8') ?></div>
-                    </td>
-                </tr>
-            <?php endif; ?>
+                        <div id="skSigRolePreview" class="mt-1"><?= htmlspecialchars($activeSigner['jabatan'], ENT_QUOTES, 'UTF-8') ?></div>
+                    <?php endif; ?>
+                </td>
+            </tr>
         </table>
 
         <div class="mt-4">
@@ -655,6 +645,26 @@ document.addEventListener('DOMContentLoaded', function () {
     $('input[name="status_kontrol"]').on('change', function () {
         $('.sk-radio-opt').removeClass('active');
         $(this).closest('.sk-radio-opt').addClass('active');
+        if ($(this).val() === 'lainnya') {
+            $('#sk_status_lainnya').focus();
+        }
+    });
+
+    $('#sk_status_lainnya').on('focus', function () {
+        $('input[name="status_kontrol"][value="lainnya"]').prop('checked', true).trigger('change');
+    });
+
+    $('#sk_ttd_select').on('change', function () {
+        var $opt = $(this).find(':selected');
+        var ttdUrl = $opt.data('ttd-url') || '';
+        var nama = $opt.data('nama') || '';
+        var jabatan = $opt.data('jabatan') || '';
+        $('#skSigRolePreview').text(jabatan);
+        if (ttdUrl) {
+            $('#skSigImgWrap').html($('<img>').attr('id', 'skSigImgPreview').attr('src', ttdUrl).attr('alt', 'TTD ' + nama));
+        } else {
+            $('#skSigImgWrap').html('<span id="skSigEmptyNote" class="text-muted small font-italic">(File TTD belum tersedia di server)</span>');
+        }
     });
 
     $('#sk_tgl_input').on('change', function () {

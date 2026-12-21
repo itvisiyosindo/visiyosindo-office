@@ -172,7 +172,9 @@ class Md_tracking_perizinan extends CI_Model
                 `daftar_dokumen` LONGTEXT NULL,
                 `hasil_kunjungan` TEXT NOT NULL,
                 `tindak_lanjut` TEXT NULL,
-                `status_kontrol` ENUM('terjadwal','selesai','perlu_revisi','disetujui') NOT NULL DEFAULT 'selesai',
+                `status_kontrol` ENUM('terjadwal','selesai','perlu_revisi','disetujui','lainnya') NOT NULL DEFAULT 'selesai',
+                `status_lainnya` VARCHAR(255) NULL DEFAULT NULL,
+                `ttd_pengguna_id` INT(11) NULL DEFAULT NULL,
                 `link_dokumen` TEXT NULL,
                 `created_by` INT(11) NULL DEFAULT NULL,
                 `created_at` DATETIME NULL DEFAULT NULL,
@@ -290,6 +292,11 @@ class Md_tracking_perizinan extends CI_Model
             if ($colProd && stripos((string) ($colProd->Type ?? ''), 'varchar') !== false) {
                 @$db->query("ALTER TABLE `tp_surat_kontrol` MODIFY COLUMN `nama_produk` TEXT NULL");
             }
+            $qSt = @$db->query("SHOW COLUMNS FROM `tp_surat_kontrol` LIKE 'status_kontrol'");
+            $colSt = (is_object($qSt) && method_exists($qSt, 'row')) ? $qSt->row() : null;
+            if ($colSt && stripos((string) ($colSt->Type ?? ''), 'lainnya') === false) {
+                @$db->query("ALTER TABLE `tp_surat_kontrol` MODIFY COLUMN `status_kontrol` ENUM('terjadwal','selesai','perlu_revisi','disetujui','lainnya') NOT NULL DEFAULT 'selesai'");
+            }
             $skNewCols = [
                 'judul_surat'      => "ALTER TABLE `tp_surat_kontrol` ADD COLUMN `judul_surat` VARCHAR(255) NULL DEFAULT NULL AFTER `no_surat_kontrol`",
                 'subjudul_surat'   => "ALTER TABLE `tp_surat_kontrol` ADD COLUMN `subjudul_surat` VARCHAR(255) NULL DEFAULT NULL AFTER `judul_surat`",
@@ -297,6 +304,8 @@ class Md_tracking_perizinan extends CI_Model
                 'waktu_konsultasi' => "ALTER TABLE `tp_surat_kontrol` ADD COLUMN `waktu_konsultasi` VARCHAR(50) NULL DEFAULT NULL AFTER `tgl_kunjungan`",
                 'unit_konsultasi'  => "ALTER TABLE `tp_surat_kontrol` ADD COLUMN `unit_konsultasi` VARCHAR(180) NULL DEFAULT NULL AFTER `lokasi_tujuan`",
                 'daftar_dokumen'   => "ALTER TABLE `tp_surat_kontrol` ADD COLUMN `daftar_dokumen` LONGTEXT NULL AFTER `detail_data`",
+                'status_lainnya'   => "ALTER TABLE `tp_surat_kontrol` ADD COLUMN `status_lainnya` VARCHAR(255) NULL DEFAULT NULL AFTER `status_kontrol`",
+                'ttd_pengguna_id'  => "ALTER TABLE `tp_surat_kontrol` ADD COLUMN `ttd_pengguna_id` INT(11) NULL DEFAULT NULL AFTER `status_lainnya`",
             ];
             foreach ($skNewCols as $colName => $alterSql) {
                 $qC = @$db->query("SHOW COLUMNS FROM `tp_surat_kontrol` LIKE " . $db->escape($colName));
@@ -703,6 +712,7 @@ class Md_tracking_perizinan extends CI_Model
             'selesai'      => 'Selesai',
             'perlu_revisi' => 'Perlu Revisi',
             'disetujui'    => 'Disetujui / OK',
+            'lainnya'      => !empty($sk->status_lainnya) ? ('Lainnya: ' . trim((string) $sk->status_lainnya)) : 'Lainnya',
         ];
         $st = $statusLabel[$sk->status_kontrol ?? 'selesai'] ?? 'Selesai';
         $tgl = !empty($sk->tgl_kunjungan) ? date('d-M-Y', strtotime((string) $sk->tgl_kunjungan)) : '-';
@@ -1427,8 +1437,9 @@ class Md_tracking_perizinan extends CI_Model
 
     public function saveSuratKontrol($idTracking, array $data, $userId, $idKontrol = 0)
     {
-        $validStatus = ['terjadwal', 'selesai', 'perlu_revisi', 'disetujui'];
+        $validStatus = ['terjadwal', 'selesai', 'perlu_revisi', 'disetujui', 'lainnya'];
         $now = date('Y-m-d H:i:s');
+        $statusVal = in_array($data['status_kontrol'] ?? 'selesai', $validStatus, true) ? $data['status_kontrol'] : 'selesai';
         $payload = [
             'no_surat_kontrol'   => trim((string) ($data['no_surat_kontrol'] ?? '')) ?: null,
             'judul_surat'        => trim((string) ($data['judul_surat'] ?? '')) ?: null,
@@ -1445,7 +1456,9 @@ class Md_tracking_perizinan extends CI_Model
             'daftar_dokumen'     => trim((string) ($data['daftar_dokumen'] ?? '')) ?: null,
             'hasil_kunjungan'    => trim((string) $data['hasil_kunjungan']),
             'tindak_lanjut'      => trim((string) ($data['tindak_lanjut'] ?? '')) ?: null,
-            'status_kontrol'     => in_array($data['status_kontrol'] ?? 'selesai', $validStatus, true) ? $data['status_kontrol'] : 'selesai',
+            'status_kontrol'     => $statusVal,
+            'status_lainnya'     => $statusVal === 'lainnya' ? (trim((string) ($data['status_lainnya'] ?? '')) ?: null) : null,
+            'ttd_pengguna_id'    => !empty($data['ttd_pengguna_id']) ? (int) $data['ttd_pengguna_id'] : null,
             'link_dokumen'       => trim((string) ($data['link_dokumen'] ?? '')) ?: null,
             'updated_at'         => $now,
         ];
@@ -1587,6 +1600,35 @@ class Md_tracking_perizinan extends CI_Model
             'jabatan'     => $row && !empty($row->jabatan) ? (string) $row->jabatan : 'Regulatory Manager',
             'ttd_path'    => $hasTtd ? $ttdRel : '',
         ];
+    }
+
+    /**
+     * Daftar opsi penandatangan Surat Kontrol (prioritaskan Pak Afyl & Bu Fitri di urutan atas).
+     */
+    public function getSuratKontrolSignerOptions()
+    {
+        $rows = $this->db->select('p.pengguna_id, p.nama, p.jabatan, d.nama AS nama_divisi')
+            ->from('pengguna p')
+            ->join('divisi d', 'd.id_divisi = p.id_divisi', 'left')
+            ->where('p.status', 1)
+            ->order_by("CASE WHEN LOWER(p.nama) LIKE '%afyl%' THEN 0 WHEN LOWER(p.nama) LIKE '%fitri%' THEN 1 ELSE 2 END", 'ASC', false)
+            ->order_by('p.nama', 'ASC')
+            ->get()
+            ->result();
+
+        $out = [];
+        foreach ($rows as $r) {
+            $pid = (int) $r->pengguna_id;
+            $ttdRel = $pid > 0 ? ('uploads/file_karyawan/ttd/ttd_' . $pid . '.png') : '';
+            $hasTtd = ($ttdRel !== '' && defined('FCPATH') && file_exists(FCPATH . $ttdRel));
+            $out[] = [
+                'pengguna_id' => $pid,
+                'nama'        => trim((string) $r->nama),
+                'jabatan'     => trim((string) ($r->jabatan ?: $r->nama_divisi ?: 'Regulatory')),
+                'ttd_path'    => $hasTtd ? $ttdRel : '',
+            ];
+        }
+        return $out;
     }
 
     // -------------------------------------------------------------------------

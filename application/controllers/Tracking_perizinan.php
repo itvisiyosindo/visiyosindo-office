@@ -429,6 +429,8 @@ class Tracking_perizinan extends CI_Controller
             'hasil_kunjungan'    => $hasilKunjungan,
             'tindak_lanjut'      => $tindakLanjut,
             'status_kontrol'     => $this->input->post('status_kontrol', true),
+            'status_lainnya'     => $this->input->post('status_lainnya', true),
+            'ttd_pengguna_id'    => (int) $this->input->post('ttd_pengguna_id', true),
             'link_dokumen'       => $linkDokumenVal,
         ], sessPenggunaId(), $idKontrol);
 
@@ -496,6 +498,17 @@ class Tracking_perizinan extends CI_Controller
         $petugasHint  = $sk ? (string) ($sk->petugas_regulatory ?? '') : $currentUser;
         $fallbackUid  = $sk ? (int) ($sk->created_by ?? 0) : (int) sessPenggunaId();
 
+        $signerAfyl    = $this->md_tp->getPakAfylSigner();
+        $signerOptions = $this->md_tp->getSuratKontrolSignerOptions();
+        $selectedTtdId = ($sk && !empty($sk->ttd_pengguna_id))
+            ? (int) $sk->ttd_pengguna_id
+            : ((!$sk && $prevTemplate && !empty($prevTemplate->ttd_pengguna_id))
+                ? (int) $prevTemplate->ttd_pengguna_id
+                : (int) ($signerAfyl['pengguna_id'] ?? 0));
+        $signerActive = $selectedTtdId > 0
+            ? $this->md_tp->resolveSignerProfile('', $selectedTtdId, 'Regulatory')
+            : $signerAfyl;
+
         $page_data['switch']          = $this->id_navbar();
         $page_data['page_name']       = 'dokumen/v_surat_kontrol_form';
         $page_data['page_title']      = ($mode === 'view' ? 'Detail' : ($sk ? 'Edit' : 'Buat')) . ' Surat Kontrol — ' . $tracking->nama_instansi;
@@ -509,7 +522,9 @@ class Tracking_perizinan extends CI_Controller
         $page_data['sk_links']        = $sk ? Md_tracking_perizinan::parseLinks($sk->link_dokumen ?? '') : [];
         $page_data['dokumen_list']    = $dokumenList;
         $page_data['signer_reg']      = $this->md_tp->resolveSignerProfile($petugasHint, $fallbackUid, 'Regulatory Affairs');
-        $page_data['signer_afyl']     = $this->md_tp->getPakAfylSigner();
+        $page_data['signer_afyl']     = $signerAfyl;
+        $page_data['signer_active']   = $signerActive;
+        $page_data['signer_options']  = $signerOptions;
         $page_data['can_manage']      = $this->_canManage();
         $page_data['current_user']    = $currentUser;
         $page_data['wa_group_target'] = self::WA_GROUP_IZIN;
@@ -548,13 +563,19 @@ class Tracking_perizinan extends CI_Controller
             return;
         }
 
-        $data['tracking']     = $tracking;
-        $data['sk']           = $sk;
-        $data['sk_dokumen']   = Md_tracking_perizinan::parseKontrolDokumen($sk->daftar_dokumen ?? '');
-        $data['dokumen_list'] = $this->md_tp->getTrackingDokumen($idTracking);
-        $data['sk_links']     = Md_tracking_perizinan::parseLinks($sk->link_dokumen ?? '');
-        $data['signer_reg']   = $this->md_tp->resolveSignerProfile((string) ($sk->petugas_regulatory ?? ''), (int) ($sk->created_by ?? 0), 'Regulatory Affairs');
-        $data['signer_afyl']  = $this->md_tp->getPakAfylSigner();
+        $signerAfyl   = $this->md_tp->getPakAfylSigner();
+        $signerActive = !empty($sk->ttd_pengguna_id)
+            ? $this->md_tp->resolveSignerProfile('', (int) $sk->ttd_pengguna_id, 'Regulatory')
+            : $signerAfyl;
+
+        $data['tracking']      = $tracking;
+        $data['sk']            = $sk;
+        $data['sk_dokumen']    = Md_tracking_perizinan::parseKontrolDokumen($sk->daftar_dokumen ?? '');
+        $data['dokumen_list']  = $this->md_tp->getTrackingDokumen($idTracking);
+        $data['sk_links']      = Md_tracking_perizinan::parseLinks($sk->link_dokumen ?? '');
+        $data['signer_reg']    = $this->md_tp->resolveSignerProfile((string) ($sk->petugas_regulatory ?? ''), (int) ($sk->created_by ?? 0), 'Regulatory Affairs');
+        $data['signer_afyl']   = $signerAfyl;
+        $data['signer_active'] = $signerActive;
 
         $this->load->view('pages/v_print/print_surat_kontrol', $data);
     }

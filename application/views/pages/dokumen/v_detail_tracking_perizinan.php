@@ -12,10 +12,11 @@ $statusBadge = [
 $stHead = $statusBadge[$tracking->status] ?? $statusBadge['proses'];
 
 $kontrolBadge = [
-    'terjadwal'    => ['label' => 'Terjadwal',    'cls' => 'badge-info'],
-    'selesai'      => ['label' => 'Selesai',      'cls' => 'badge-primary'],
-    'perlu_revisi' => ['label' => 'Perlu Revisi', 'cls' => 'badge-warning'],
+    'terjadwal'    => ['label' => 'Terjadwal',      'cls' => 'badge-info'],
+    'selesai'      => ['label' => 'Selesai',        'cls' => 'badge-primary'],
+    'perlu_revisi' => ['label' => 'Perlu Revisi',   'cls' => 'badge-warning'],
     'disetujui'    => ['label' => 'Disetujui / OK', 'cls' => 'badge-success'],
+    'lainnya'      => ['label' => 'Lainnya',        'cls' => 'badge-secondary'],
 ];
 
 $reqStatusBadge = [
