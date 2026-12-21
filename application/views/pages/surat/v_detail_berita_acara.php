@@ -70,33 +70,14 @@
 			$is_ba_728  = in_array((int)$data_ba[0]->id_ba, [728, 755]);
 			$has_extra_bob_col = ($is_ba_728 && (int)$id_dir !== 54);
 
-		    $ttd = "ttd_diketahui";
-				$gaIds = ['58', (string)GA_USER_ID, '771'];
-				$mySessId = (string)sessPenggunaId();
-				$isMyGa = in_array($mySessId, $gaIds, true);
-				if((sessPenggunaId() == $diketahui || ($isMyGa && in_array((string)$diketahui, $gaIds, true)))){
-					$ttd = 'ttd_diketahui';
-				}else if(!empty($diketahui2) && (sessPenggunaId() == $diketahui2 || ($isMyGa && in_array((string)$diketahui2, $gaIds, true)))){
-					$ttd = 'ttd_diketahui2';
-				}else if((sessPenggunaId() == $disetujui || ($isMyGa && in_array((string)$disetujui, $gaIds, true)))){
-					$ttd = 'ttd_disetujui';
-				}else if((sessPenggunaId() == $id_dir)){
-					$ttd = 'ttd_dir';
-				}else if($has_extra_bob_col && sessPenggunaId() == '54'){
-					$ttd = 'ttd_dir2';
-				}else if(sessPenggunaId() == '1'){
-					if(!empty($diketahui) && (int)$diketahui !== 1 && $data_ba[0]->ttd_diketahui != '1'){
-						$ttd = 'ttd_diketahui';
-					}else if(!empty($diketahui2) && ($data_ba[0]->ttd_diketahui2 ?? 0) != '1'){
-						$ttd = 'ttd_diketahui2';
-					}else if($data_ba[0]->ttd_disetujui != '1'){
-						$ttd = 'ttd_disetujui';
-					}else if($data_ba[0]->status_dir == 1 && $data_ba[0]->ttd_dir != '1'){
-						$ttd = 'ttd_dir';
-					}else if($has_extra_bob_col && ($data_ba[0]->ttd_dir2 ?? 0) != '1'){
-						$ttd = 'ttd_dir2';
-					}
-				}
+			$gaIds = ['58', (string)GA_USER_ID, '771'];
+			$baApprovalState = Md_surat_part_two::resolveBaApprovalState(
+				$data_ba[0],
+				sessPenggunaId(),
+				$gaIds,
+				function_exists('isAdmin') && isAdmin()
+			);
+			$ttd = $baApprovalState['ttd'];
 		?>
 		<input type="hidden" id="level_ttd" value="<?= $ttd ?>"> 
 		<?php $id = $data_ba[0]->id_ba ?>
@@ -566,44 +547,14 @@
 			<br><br>
 		<div width="100%">
             <?php 
-            $isBaGaMatch = (isset($isMyGa) && $isMyGa && (in_array((string)$diketahui, $gaIds, true) || in_array((string)$diketahui2, $gaIds, true) || in_array((string)$disetujui, $gaIds, true)));
-            $isUserApprover = (sessPenggunaId() == '1' || sessPenggunaId() == '54' || sessPenggunaId() == $diketahui || (!empty($diketahui2) && sessPenggunaId() == $diketahui2) || sessPenggunaId() == $disetujui || sessPenggunaId() == $id_dir || $isBaGaMatch);
-            $needDiketahui1 = (!empty($diketahui) && (int)$diketahui !== 1);
-            $doneDiketahui1 = (!$needDiketahui1 || (int)$data_ba[0]->ttd_diketahui === 1);
-            $needDiketahui2 = !empty($diketahui2);
-            $doneDiketahui2 = (!$needDiketahui2 || (int)($data_ba[0]->ttd_diketahui2 ?? 0) === 1);
-            $doneDisetujui  = (empty($disetujui) || (int)$data_ba[0]->ttd_disetujui === 1);
-            $isBaRejected   = ((int)$data_ba[0]->status >= 6);
-            $isMyTurn = false;
-            $waitingPrev = false;
-            if ($isUserApprover && !$isBaRejected) {
-                if ($ttd === 'ttd_diketahui') {
-                    $isMyTurn = ($needDiketahui1 && (int)$data_ba[0]->ttd_diketahui === 0);
-                } elseif ($ttd === 'ttd_diketahui2') {
-                    if ($needDiketahui2 && (int)($data_ba[0]->ttd_diketahui2 ?? 0) === 0) {
-                        $isMyTurn = $doneDiketahui1;
-                        $waitingPrev = !$doneDiketahui1;
-                    }
-                } elseif ($ttd === 'ttd_disetujui') {
-                    if (!empty($disetujui) && (int)$data_ba[0]->ttd_disetujui === 0) {
-                        $isMyTurn = ($doneDiketahui1 && $doneDiketahui2);
-                        $waitingPrev = !$isMyTurn;
-                    }
-                } elseif ($ttd === 'ttd_dir') {
-                    if ((int)$data_ba[0]->status_dir === 1 && !empty($id_dir) && (int)$data_ba[0]->ttd_dir === 0) {
-                        $isMyTurn = $doneDisetujui;
-                        $waitingPrev = !$doneDisetujui;
-                    }
-                } elseif ($ttd === 'ttd_dir2') {
-                    if ($has_extra_bob_col && (int)($data_ba[0]->ttd_dir2 ?? 0) === 0) {
-                        $isMyTurn = ((int)$data_ba[0]->ttd_dir === 1);
-                        $waitingPrev = !$isMyTurn;
-                    }
-                }
-            }
+            $isMyTurn = $baApprovalState['is_my_turn'];
+            $waitingPrev = $baApprovalState['waiting_prev'];
+            $canRejectAfterApprove = $baApprovalState['can_reject_after_approve'];
             if ($isMyTurn) { ?>
 				<button type="button" class="btn btn-success float-right btn-approval" style="margin-left:12px; margin-top:12px;" id-ba="<?=encrypt($data_ba[0]->id_ba)?>"> <i class="fas fa-check"></i> Setujui </button>
-				<button type="button" class="btn btn-secondary float-right btn-denial" style="margin-left:12px; margin-top:12px;" id-ba="<?=encrypt($data_ba[0]->id_ba)?>"> <i class="fas fa-times"></i> Tolak </button>				
+				<button type="button" class="btn btn-secondary float-right btn-denial" style="margin-left:12px; margin-top:12px;" id-ba="<?=encrypt($data_ba[0]->id_ba)?>"> <i class="fas fa-times"></i> Tolak </button>
+            <?php } elseif ($canRejectAfterApprove) { ?>
+				<button type="button" class="btn btn-danger float-right btn-denial" data-revise="1" style="margin-left:12px; margin-top:12px;" id-ba="<?=encrypt($data_ba[0]->id_ba)?>" title="Batalkan persetujuan sebelumnya dan tolak Berita Acara ini"> <i class="fas fa-times-circle"></i> Batalkan &amp; Tolak </button>
             <?php } elseif ($waitingPrev) { ?>
 				<span class="badge badge-warning float-right" style="margin-left:12px; margin-top:18px; padding:8px 12px; font-size:13px;"><i class="fas fa-clock"></i> Menunggu persetujuan tahap sebelumnya</span>
             <?php } ?>
@@ -683,15 +634,19 @@
 
 		$(document).on('click', '.btn-denial', function() {
 			var id = $('#id').val();
-			
-            Swal.fire({
-                //title: approval + ' absensi?',
-				title: 'Tolak Berita Acara?',
-                icon: 'question',
-                showCancelButton: true,
-                confirmButtonText: 'Ya',
-                cancelButtonText: 'Tidak'
-            }).then(function(result) {
+			var isRevise = $(this).data('revise') == 1;
+			var swalOpts = {
+				title: isRevise ? 'Batalkan Persetujuan & Tolak Berita Acara?' : 'Tolak Berita Acara?',
+				icon: isRevise ? 'warning' : 'question',
+				showCancelButton: true,
+				confirmButtonText: isRevise ? 'Ya, Tolak' : 'Ya',
+				cancelButtonText: isRevise ? 'Batal' : 'Tidak'
+			};
+			if (isRevise) {
+				swalOpts.text = 'Persetujuan Anda sebelumnya akan dibatalkan dan status Berita Acara diubah menjadi Ditolak. Wajib isi catatan alasan penolakan.';
+			}
+
+            Swal.fire(swalOpts).then(function(result) {
                 if (result.value) {
                     $.ajax({
                         method: 'POST',

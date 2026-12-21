@@ -700,6 +700,204 @@ class Md_surat_part_two extends CI_Model
 		$this->db->update('surat_berita_acara', $data);
 	}
 
+	private static function _buildBaStages($ba)
+	{
+		$baId         = (int)($ba->id_ba ?? ($ba->id ?? 0));
+		$idDiketahui  = $ba->id_diketahui ?? null;
+		$idDiketahui2 = $ba->id_diketahui2 ?? null;
+		$idDisetujui  = $ba->id_disetujui ?? null;
+		$idDir        = $ba->id_dir ?? null;
+		$statusDir    = (int)($ba->status_dir ?? 0);
+		$hasExtraBob  = (in_array($baId, [728, 755], true) && (int)$idDir !== 54);
+
+		return [
+			'ttd_diketahui' => [
+				'needed' => (!empty($idDiketahui) && (int)$idDiketahui !== 1),
+				'val'    => (int)($ba->ttd_diketahui ?? 0),
+				'owner'  => $idDiketahui,
+				'ga_ok'  => true,
+			],
+			'ttd_diketahui2' => [
+				'needed' => !empty($idDiketahui2),
+				'val'    => (int)($ba->ttd_diketahui2 ?? 0),
+				'owner'  => $idDiketahui2,
+				'ga_ok'  => true,
+			],
+			'ttd_disetujui' => [
+				'needed' => !empty($idDisetujui),
+				'val'    => (int)($ba->ttd_disetujui ?? 0),
+				'owner'  => $idDisetujui,
+				'ga_ok'  => true,
+			],
+			'ttd_dir' => [
+				'needed' => ($statusDir === 1 && (!empty($idDir) || $baId === 728)),
+				'val'    => (int)($ba->ttd_dir ?? 0),
+				'owner'  => !empty($idDir) ? $idDir : ($statusDir === 1 ? 54 : null),
+				'ga_ok'  => false,
+			],
+			'ttd_dir2' => [
+				'needed' => $hasExtraBob,
+				'val'    => (int)($ba->ttd_dir2 ?? 0),
+				'owner'  => $hasExtraBob ? 54 : null,
+				'ga_ok'  => false,
+			],
+		];
+	}
+
+	private static function _isBaStageOwner($stage, $userId, $gaIds)
+	{
+		if (empty($stage['needed'])) {
+			return false;
+		}
+		$myStr    = (string)$userId;
+		$ownerStr = (string)($stage['owner'] ?? '');
+		if ($myStr === '' || $ownerStr === '') {
+			return false;
+		}
+		if ($myStr === $ownerStr) {
+			return true;
+		}
+		return !empty($stage['ga_ok']) && in_array($myStr, $gaIds, true) && in_array($ownerStr, $gaIds, true);
+	}
+
+	private static function _baStageNeighbors($stages, $targetKey)
+	{
+		$prevDone     = true;
+		$nextApproved = false;
+		$seen         = false;
+		foreach ($stages as $k => $st) {
+			if ($k === $targetKey) {
+				$seen = true;
+				continue;
+			}
+			if (empty($st['needed'])) {
+				continue;
+			}
+			if (!$seen) {
+				if ($st['val'] !== 1) {
+					$prevDone = false;
+				}
+			} elseif ($st['val'] === 1) {
+				$nextApproved = true;
+			}
+		}
+		return [$prevDone, $nextApproved];
+	}
+
+	/**
+	 * Tentukan tahap TTD aktif & aksi yang tersedia untuk user pada halaman detail BA.
+	 */
+	public static function resolveBaApprovalState($ba, $userId, $gaIds = null, $isAdmin = false)
+	{
+		$gaIds = ($gaIds === null)
+			? ['58', defined('GA_USER_ID') ? (string)GA_USER_ID : '771', '771']
+			: array_map('strval', $gaIds);
+
+		$stages      = self::_buildBaStages($ba);
+		$isRejected  = ((int)($ba->status ?? 0) >= 6);
+		$isAdminUser = ($isAdmin || (int)$userId === 1);
+
+		$ownedStages = [];
+		foreach ($stages as $key => $st) {
+			if (self::_isBaStageOwner($st, $userId, $gaIds)) {
+				$ownedStages[] = $key;
+			}
+		}
+
+		$candidateStages = !empty($ownedStages)
+			? $ownedStages
+			: ($isAdminUser ? array_keys(array_filter($stages, function ($st) {
+				return !empty($st['needed']);
+			})) : []);
+
+		$result = [
+			'ttd'                      => !empty($candidateStages) ? $candidateStages[0] : '',
+			'is_user_approver'         => !empty($candidateStages),
+			'is_rejected'              => $isRejected,
+			'is_my_turn'               => false,
+			'waiting_prev'             => false,
+			'can_reject_after_approve' => false,
+		];
+
+		if ($isRejected || empty($candidateStages)) {
+			return $result;
+		}
+
+		foreach ($candidateStages as $key) {
+			if ($stages[$key]['val'] === 0) {
+				list($prevDone) = self::_baStageNeighbors($stages, $key);
+				if ($prevDone) {
+					$result['ttd']        = $key;
+					$result['is_my_turn'] = true;
+					return $result;
+				}
+			}
+		}
+
+		// Jika approver sudah menyetujui namun tahap berikutnya belum menyetujui, izinkan batalkan & tolak
+		foreach (array_reverse($candidateStages) as $key) {
+			if ($stages[$key]['val'] === 1) {
+				list(, $nextApproved) = self::_baStageNeighbors($stages, $key);
+				if (!$nextApproved) {
+					$result['ttd']                      = $key;
+					$result['can_reject_after_approve'] = true;
+					return $result;
+				}
+			}
+		}
+
+		foreach ($candidateStages as $key) {
+			if ($stages[$key]['val'] === 0) {
+				$result['ttd']          = $key;
+				$result['waiting_prev'] = true;
+				return $result;
+			}
+		}
+
+		return $result;
+	}
+
+	/**
+	 * Validasi hak akses & urutan tahap saat menolak BA (termasuk revisi setelah kepencet setujui).
+	 */
+	public static function canRejectBaStage($ba, $stageKey, $userId, $gaIds = null, $isAdmin = false)
+	{
+		$gaIds = ($gaIds === null)
+			? ['58', defined('GA_USER_ID') ? (string)GA_USER_ID : '771', '771']
+			: array_map('strval', $gaIds);
+
+		$stages = self::_buildBaStages($ba);
+		if (!isset($stages[$stageKey]) || empty($stages[$stageKey]['needed'])) {
+			return ['allowed' => false, 'was_approved' => false, 'message' => 'Tahap persetujuan Berita Acara tidak valid.'];
+		}
+		if ((int)($ba->status ?? 0) >= 6) {
+			return ['allowed' => false, 'was_approved' => false, 'message' => 'Berita Acara ini sudah ditolak sebelumnya.'];
+		}
+
+		$isAdminUser = ($isAdmin || (int)$userId === 1);
+		if (!$isAdminUser && !self::_isBaStageOwner($stages[$stageKey], $userId, $gaIds)) {
+			return ['allowed' => false, 'was_approved' => false, 'message' => 'Anda tidak memiliki hak akses untuk menolak tahap ini.'];
+		}
+
+		list($prevDone, $nextApproved) = self::_baStageNeighbors($stages, $stageKey);
+		$val = $stages[$stageKey]['val'];
+
+		if ($val === 0) {
+			if (!$prevDone) {
+				return ['allowed' => false, 'was_approved' => false, 'message' => 'Menunggu persetujuan tahap sebelumnya terlebih dahulu.'];
+			}
+			return ['allowed' => true, 'was_approved' => false, 'message' => ''];
+		}
+		if ($val === 1) {
+			if ($nextApproved) {
+				return ['allowed' => false, 'was_approved' => true, 'message' => 'Tidak dapat menolak karena tahap persetujuan berikutnya sudah menyetujui.'];
+			}
+			return ['allowed' => true, 'was_approved' => true, 'message' => ''];
+		}
+
+		return ['allowed' => false, 'was_approved' => false, 'message' => 'Tahap ini sudah ditolak sebelumnya.'];
+	}
+
 
 	public function getBywhereActive($excludedIds = [110, 79, 54])
 	{

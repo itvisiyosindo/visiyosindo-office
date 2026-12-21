@@ -2408,114 +2408,78 @@ class Surat_part_two extends CI_Controller
         ajaxReturnDie('success', 'Pengajuan Cuti Ditolak dan Berhasil Dihapus', TRUE);
       }
     } else if ($param1 == "ba") {
-      if ($param2 == "ttd_diketahui") {
-
-
-        $id_sp = $this->input->post('id');
-        $data['status'] = 6;
-        $data['ttd_diketahui'] = 2;
-        $this->md_surat_part_two->updateBeritaAcara($id_sp, $data);
-
-
-        $ambilDataPengaju   = $this->md_surat_part_two->getBeritaAcaraById($id_sp);
-        $id_diketahui        = $ambilDataPengaju[0]->id_diketahui;
-        $nama_diketahui     = $ambilDataPengaju[0]->nama_diketahui;
-
-        //send notif wa
-        $dataWa = [
-          'namaSurat'     => 'Berita Acara',
-          'id'       => $id_sp,
-          'idPenolak'     => $id_diketahui,
-          'namaPenolak'   => $nama_diketahui
-        ];
-        $this->notifWaRejectBa($dataWa);
-        /** LOG */
-        addLog('Pengajuan Berita Acara Ditolak', 'Permintaan Berita Acara Ditolak');
-        ajaxReturnDie('success', 'Data Berhasil Ditambahkan', TRUE);
-      } elseif ($param2 == "ttd_diketahui2") {
-
-        $id_sp = $this->input->post('id');
-        $data['status'] = 6;
-        $data['ttd_diketahui2'] = 2;
-        $this->md_surat_part_two->updateBeritaAcara($id_sp, $data);
-
-        $ambilDataPengaju   = $this->md_surat_part_two->getBeritaAcaraById($id_sp);
-        $id_diketahui2      = $ambilDataPengaju[0]->id_diketahui2;
-        $nama_diketahui2    = $ambilDataPengaju[0]->nama_diketahui2;
-
-        $dataWa = [
-          'namaSurat'     => 'Berita Acara',
-          'id'            => $id_sp,
-          'idPenolak'     => $id_diketahui2,
-          'namaPenolak'   => $nama_diketahui2
-        ];
-        $this->notifWaRejectBa($dataWa);
-        addLog('Pengajuan Berita Acara Ditolak', 'Permintaan Berita Acara Ditolak');
-        ajaxReturnDie('success', 'Data Berhasil Ditambahkan', TRUE);
-      } elseif ($param2 == "ttd_disetujui") {
-
-        $id_sp = $this->input->post('id');
-        $data['status'] = 7;
-        $data['ttd_disetujui'] = 2;
-        $this->md_surat_part_two->updateBeritaAcara($id_sp, $data);
-
-        $ambilDataPengaju   = $this->md_surat_part_two->getBeritaAcaraById($id_sp);
-        $id_disetujui       = $ambilDataPengaju[0]->id_disetujui;
-        $nama_disetujui     = $ambilDataPengaju[0]->nama_disetujui;
-
-        //send notif wa
-        $dataWa = [
-          'namaSurat'     => 'Berita Acara',
-          'id'       => $id_sp,
-          'idPenolak'     => $id_disetujui,
-          'namaPenolak'   => $nama_disetujui
-        ];
-        $this->notifWaRejectBa($dataWa);
-
-        /** LOG */
-        addLog('Pengajuan Berita Acara Ditolak', 'Permintaan Berita Acara Ditolak');
-        ajaxReturnDie('success', 'Data Berhasil Ditambahkan', TRUE);
-      } elseif ($param2 == "ttd_dir") {
-
-        $id_sp = $this->input->post('id');
-        $data['status'] = 7;
-        $data['ttd_dir'] = 2;
-        $this->md_surat_part_two->updateBeritaAcara($id_sp, $data);
-
-        //$ambilDataPengaju 	= $this->md_surat_part_two->getBeritaAcaraById($id_sp);
-        //$id_disetujui       = $ambilDataPengaju[0]->id_disetujui;
-        //$nama_disetujui     = $ambilDataPengaju[0]->nama_disetujui;
-
-        //send notif wa
-        $dataWa = [
-          'namaSurat'     => 'Berita Acara',
-          'id'       => $id_sp,
-          'idPenolak'     => 54,
-          'namaPenolak'   => 'Director'
-        ];
-        $this->notifWaRejectBa($dataWa);
-
-        /** LOG */
-        addLog('Pengajuan Berita Acara Ditolak', 'Permintaan Berita Acara Ditolak');
-        ajaxReturnDie('success', 'Data Berhasil Ditambahkan', TRUE);
-      } elseif ($param2 == "ttd_dir2") {
-
-        $id_sp = $this->input->post('id');
-        $data['status'] = 7;
-        $data['ttd_dir2'] = 2;
-        $this->md_surat_part_two->updateBeritaAcara($id_sp, $data);
-
-        $dataWa = [
-          'namaSurat'     => 'Berita Acara',
-          'id'            => $id_sp,
-          'idPenolak'     => 54,
-          'namaPenolak'   => 'Bob Ariyos (Director)'
-        ];
-        $this->notifWaRejectBa($dataWa);
-
-        addLog('Pengajuan Berita Acara Ditolak', 'Permintaan Berita Acara Ditolak oleh Director (Bob Ariyos)');
-        ajaxReturnDie('success', 'Data Berhasil Ditambahkan', TRUE);
+      $id_sp = $this->input->post('id');
+      $ambilDataPengaju = $this->md_surat_part_two->getBeritaAcaraById($id_sp);
+      if (empty($ambilDataPengaju)) {
+        ajaxReturnDie('error', 'Data Berita Acara tidak ditemukan.', FALSE);
+        return;
       }
+
+      $baRow = $ambilDataPengaju[0];
+      $gaIds = ['58', (string)GA_USER_ID, '771'];
+      $check = Md_surat_part_two::canRejectBaStage($baRow, $param2, sessPenggunaId(), $gaIds, isAdmin());
+      if (!$check['allowed']) {
+        // Hapus catatan penolakan sementara dari global hook bila BA tidak jadi ditolak
+        if ((int)$baRow->status < 6 && $this->db->table_exists('approval_penolakan')) {
+          $this->db->where('controller', 'surat_part_two')
+            ->where('jenis', 'ba')
+            ->where('ref_id', (string)$id_sp)
+            ->where('rejected_by', (int)sessPenggunaId())
+            ->where('created_at >=', date('Y-m-d H:i:s', time() - 5))
+            ->delete('approval_penolakan');
+        }
+        ajaxReturnDie('error', $check['message'], FALSE);
+        return;
+      }
+
+      $data = [
+        'status' => in_array($param2, ['ttd_diketahui', 'ttd_diketahui2'], true) ? 6 : 7,
+        $param2  => 2
+      ];
+      $this->md_surat_part_two->updateBeritaAcara($id_sp, $data);
+
+      $idPenolak   = sessPenggunaId();
+      $namaPenolak = '';
+      if ($param2 == "ttd_diketahui") {
+        $idPenolak   = ((int)$baRow->id_diketahui === 58) ? GA_USER_ID : $baRow->id_diketahui;
+        $namaPenolak = ((int)$baRow->id_diketahui === 58) ? GA_USER_NAME : $baRow->nama_diketahui;
+      } elseif ($param2 == "ttd_diketahui2") {
+        $idPenolak   = ((int)$baRow->id_diketahui2 === 58) ? GA_USER_ID : $baRow->id_diketahui2;
+        $namaPenolak = ((int)$baRow->id_diketahui2 === 58) ? GA_USER_NAME : $baRow->nama_diketahui2;
+      } elseif ($param2 == "ttd_disetujui") {
+        $idPenolak   = ((int)$baRow->id_disetujui === 58) ? GA_USER_ID : $baRow->id_disetujui;
+        $namaPenolak = ((int)$baRow->id_disetujui === 58) ? GA_USER_NAME : $baRow->nama_disetujui;
+      } elseif ($param2 == "ttd_dir") {
+        $idPenolak   = !empty($baRow->id_dir) ? $baRow->id_dir : 54;
+        $namaPenolak = !empty($baRow->nama_dir) ? $baRow->nama_dir : 'Director';
+        if ((int)$idPenolak === 54 && (empty($namaPenolak) || stripos($namaPenolak, 'kantor pusat') !== false)) {
+          $namaPenolak = 'Bob Ariyos (Director)';
+        }
+      } elseif ($param2 == "ttd_dir2") {
+        $idPenolak   = 54;
+        $namaPenolak = 'Bob Ariyos (Director)';
+      }
+
+      $dataWa = [
+        'namaSurat'   => 'Berita Acara',
+        'id'          => $id_sp,
+        'idPenolak'   => $idPenolak,
+        'namaPenolak' => $namaPenolak
+      ];
+      $this->notifWaRejectBa($dataWa);
+
+      /** LOG */
+      $logTitle = $check['was_approved']
+        ? 'Pengajuan Berita Acara Ditolak (Revisi Persetujuan)'
+        : 'Pengajuan Berita Acara Ditolak';
+      $logDesc = ($check['was_approved'] ? 'Persetujuan dibatalkan dan Berita Acara ditolak oleh ' : 'Permintaan Berita Acara Ditolak oleh ')
+        . ($namaPenolak ?: 'Approver') . ' (' . $baRow->kode_ba . ')';
+      addLog($logTitle, $logDesc);
+
+      $msg = $check['was_approved']
+        ? 'Persetujuan dibatalkan dan Berita Acara berhasil ditolak'
+        : 'Berita Acara berhasil ditolak';
+      ajaxReturnDie('success', $msg, TRUE);
     } else if ($param1 == "paklaring") {
       if ($param2 == "ttd_1") {
 
@@ -4232,15 +4196,18 @@ class Surat_part_two extends CI_Controller
   {
     //ambil data pengaju
     $ambilDataPengaju   = $this->md_surat_part_two->getBeritaAcaraById($detail['id']);
+    if (empty($ambilDataPengaju)) {
+      return;
+    }
     $namaPengaju        = $ambilDataPengaju[0]->pengaju;
     $kode               = $ambilDataPengaju[0]->kode_ba;
     $idpengaju          = $ambilDataPengaju[0]->idPengaju;
 
     //ambil nomor
     $dataPenerima   = $this->md_pengguna->getById($idpengaju);
-    $nope           = $dataPenerima[0]->no_hp;
-    $dataPenolak     = $this->md_pengguna->getById($detail['idPenolak']);
-    $nopePenolak    = $dataPenolak[0]->no_hp;
+    $nope           = !empty($dataPenerima[0]->no_hp) ? $dataPenerima[0]->no_hp : '';
+    $dataPenolak    = $this->md_pengguna->getById($detail['idPenolak']);
+    $nopePenolak    = !empty($dataPenolak[0]->no_hp) ? $dataPenolak[0]->no_hp : '';
 
     //send notif wa
     $dataWa = [
