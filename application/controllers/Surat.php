@@ -8412,36 +8412,15 @@ class Surat extends CI_Controller
 
 		} else if ($param1 == 'skd') {
 			$skd	= $this->md_surat_list->getSkdById($param2);
-			$page_data['pengguna']		= sessPenggunaId();
-			$page_data['page_name']     = 'v_print/print_skd';
-			$page_data['page_title']    = 'Data Surat ';
-			$page_data['page_desc']     = 'Pengajuan Surat Keputusan Direksi';
-			$this->load->view('index', $page_data);
 
 			$dt = [
 				'title_pdf'	=> 'SURAT KEPUTUSAN DIREKSI',
 				'object'	=> $param1,
-				'data_sp'	=> $this->md_surat_list->getSkdById($param2)
+				'data_skd'	=> $skd
 			];
 
-
-
-			//load mpdf dan membuat page size 
-			$mpdf = new Mpdf(['format' => 'A4']);
-
-			//  orientasi ketas 'L' untuk Landscape 'P' untuk Portait
-			$mpdf->AddPage('P', '', '', '', '', '', '', '5', '5');
-
-			// filename dari pdf ketika didownload
-			$file_pdf = 'Surat Keputusan Direksi ' . $skd[0]->kode;
-
-
-			// page htmk yang akan di jadikan ke pdf
-			$html = $this->load->view('pages/v_print/print_skd', $dt, true);
-			$mpdf->WriteHTML($html);
-			$mpdf->Output($file_pdf . '.pdf', 'I');
-
-			// $this->load->view('pages/v_print/print_pkk', $dt);
+			$this->load->view('pages/v_print/print_skd', $dt);
+			return;
 
 		} else if ($param1 == 'rekom') {
 			$reko					= $this->md_surat_list->getREKOMById($param2);
