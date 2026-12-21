@@ -202,7 +202,7 @@
                         </tr>
                         <tr>
                             <td colspan="3" width="70%"></td>
-                            <td style="text-align:left; ">Ditetapkan di : Pekanbaru<br>Pada Tanggal :<?= $data_skd[0]->tgl_pengajuan ?>
+                            <td style="text-align:left; ">Ditetapkan di : <?= htmlspecialchars(!empty($data_skd[0]->kota) ? $data_skd[0]->kota : 'Pekanbaru') ?><br>Pada Tanggal :<?= $data_skd[0]->tgl_pengajuan ?>
                             </td>
                         </tr>
                         <tr>
@@ -212,13 +212,14 @@
                        <tr style="height:60px;">
                         		<?php
                                 $img_path = "uploads/file_karyawan/ttd/";
-                                // $ttdaju		= $img_path."ttd_".$data_pkk[0]->idPengaju.".png";
-                                // $ttd1 		= $img_path."ttd_notyet2.png";
-                                // $ttd2 		= $img_path."ttd_notyet2.png";
+                                $ttd_id   = !empty($data_skd[0]->id_penandatangan) ? $data_skd[0]->id_penandatangan : '23';
+                                $ttd_nama = !empty($data_skd[0]->nama_penandatangan) ? $data_skd[0]->nama_penandatangan : 'Bob Ariyos';
+                                $ttd_jab  = !empty($data_skd[0]->jabatan_penandatangan) ? $data_skd[0]->jabatan_penandatangan : 'Director';
                                 $ttd3 = $img_path . "ttd_notyet2.png";
 
                                 if ($data_skd[0]->ttd_persetujuan == '1') {
-                                    $ttd3 = $img_path . "ttd_23.png";
+                                    $ttd_file = $img_path . "ttd_" . $ttd_id . ".png";
+                                    $ttd3 = file_exists(FCPATH . $ttd_file) ? $ttd_file : ($img_path . "ttd_23.png");
                                 } else if ($data_skd[0]->ttd_persetujuan == '2') {
                                     $ttd3 = $img_path . "ttd_not.png";
                                 }
@@ -231,11 +232,11 @@
                     </tr>
                     <tr>
                         <td colspan="3"></td>
-                        <td style="text-align:LEFT; "><b><u>Bob Ariyos</u></b></td>
+                        <td style="text-align:LEFT; "><b><u><?= htmlspecialchars($ttd_nama) ?></u></b></td>
                     </tr>
                     <tr>
                         <td colspan="3"></td>
-                        <td style="text-align:LEFT; vertical-align:top;"><i>Director</i></td>
+                        <td style="text-align:LEFT; vertical-align:top;"><i><?= htmlspecialchars($ttd_jab) ?></i></td>
                     </tr>
                     <tr>
                         <td colspan="4">
@@ -243,20 +244,17 @@
                         </td>
                     </tr>
                     <tr>
-                        <td colspan="2"><i>Tembusan :</i></td>
+                        <td colspan="4"><i>Tembusan :</i></td>
                     </tr>
-                    <tr>
-                        <td style="text-align:right; "><i></i></td>
-                        <!-- <td colspan="3" style="text-align:left; vertical-align:top;"><i>&nbsp;Direksi</i></td> -->
-                    </tr>
-                    <tr>
-                        <td style="text-align:right; "><i></i></td>
-                        <!-- <td colspan="3" style="text-align:left; vertical-align:top;"><i>&nbsp;Pimpinan Umum</i></td> -->
-                    </tr>
-                    <tr>
-                        <td style="text-align:right; "><i></i></td>
-                        <!-- <td colspan="3" style="text-align:left; vertical-align:top;"><i>&nbsp;Finance Staff</i></td> -->
-                    </tr>
+                    <?php
+                    if (!empty($data_skd[0]->tembusan)) {
+                        $lines = array_filter(array_map('trim', preg_split('/\r\n|\r|\n/', $data_skd[0]->tembusan)));
+                        $no_t = 1;
+                        foreach ($lines as $ln) {
+                            echo '<tr><td colspan="4" style="text-align:left;"><i>' . $no_t++ . '. ' . htmlspecialchars($ln) . '</i></td></tr>';
+                        }
+                    }
+                    ?>
                     <tr>
                         <td colspan="4">
                             <font color="white">i </font>

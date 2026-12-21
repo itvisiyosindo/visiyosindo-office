@@ -103,9 +103,23 @@
                         </tr>
                         <tr>
                             <td colspan="2">
+                                Kategori / Template
+                            </td>
+                            <td colspan="2">
+                                <select name="kategori_skd" id="kategori_skd" class="myselect" style="border:1px solid #ccc; padding:4px 8px;">
+                                    <option value="Umum">Umum / Custom (Kosong)</option>
+                                    <option value="Cuti Bersama">Cuti Bersama / Libur Nasional</option>
+                                    <option value="Tunjangan">Tunjangan / Fasilitas</option>
+                                    <option value="Kenaikan Gaji">Kenaikan Gaji / Penyesuaian Upah</option>
+                                    <option value="Mutasi / Promosi">Mutasi / Promosi / Pengangkatan</option>
+                                </select>
+                            </td>
+                        </tr>
+                        <tr>
+                            <td colspan="2">
                                 Perihal
                             </td>
-                            <td>&nbsp;<input type="text" name="perihal" id="perihal" placeholder=" &nbsp;Ketik Perihal"
+                            <td colspan="2">&nbsp;<input type="text" name="perihal" id="perihal" placeholder=" &nbsp;Ketik Perihal"
                                     required></td>
                         </tr>
                         <tr>
@@ -138,8 +152,19 @@
                             </td>
                         </tr>
                         <tr>
+                            <td colspan="4">
+                                <strong>Link Lampiran Pendukung (Google Drive):</strong><br>
+                                <input type="url" name="link_lampiran" id="link_lampiran" placeholder="https://drive.google.com/..." style="border:1px solid #ccc; padding:5px 8px; width:100%; margin-top:4px;">
+                            </td>
+                        </tr>
+                        <tr>
+                            <td colspan="4">
+                                <font color="white">i </font>
+                            </td>
+                        </tr>
+                        <tr>
                             <td colspan="3" width="70%"></td>
-                            <td style="text-align:left; ">Ditetapkan di : Pekanbaru<br>Pada Tanggal :<input type="text" data-plugin-datepicker
+                            <td style="text-align:left; ">Ditetapkan di : <input type="text" name="kota" id="kota" value="Pekanbaru" style="width:55%; border-bottom:1px solid #ccc;"><br>Pada Tanggal :<input type="text" data-plugin-datepicker
                                     data-plugin-options='{"orientation":"bottom", "format":"dd-mm-yyyy"}'
                                     id="tgl_pengajuan" Style="width:40%; text-align:Left" placeholder="Isi Tanggal">
                             </td>
@@ -161,11 +186,17 @@
                         </tr>
                         <tr>
                             <td colspan="3"></td>
-                            <td style="text-align:LEFT; "><b><u>Bob Ariyos</u></b></td>
-                        </tr>
-                        <tr>
-                            <td colspan="3"></td>
-                            <td style="text-align:LEFT; vertical-align:top;"><i>Director</i></td>
+                            <td style="text-align:LEFT; ">
+                                <select name="id_penandatangan" id="id_penandatangan" class="myselect" style="border:1px solid #ccc; padding:4px 8px; font-weight:bold;">
+                                    <?php if (!empty($list_penandatangan)): foreach ($list_penandatangan as $pg): ?>
+                                        <option value="<?= $pg->pengguna_id ?>" <?= ($pg->pengguna_id == 54 || $pg->pengguna_id == 23 || stripos($pg->nama, 'Bob Ariyos') !== false) ? 'selected' : '' ?>>
+                                            <?= htmlspecialchars($pg->nama) ?><?= !empty($pg->jabatan) ? ' (' . htmlspecialchars($pg->jabatan) . ')' : '' ?>
+                                        </option>
+                                    <?php endforeach; else: ?>
+                                        <option value="54">Bob Ariyos (Director)</option>
+                                    <?php endif; ?>
+                                </select>
+                            </td>
                         </tr>
                         <tr>
                             <td colspan="4">
@@ -173,19 +204,12 @@
                             </td>
                         </tr>
                         <tr>
-                            <td colspan="4"><i>Tembusan :</i></td>
+                            <td colspan="4"><i>Tembusan (opsional, 1 baris per tujuan):</i></td>
                         </tr>
                         <tr>
-                            <td style="text-align:right; "><i>1. </i></td>
-                            <!-- <td colspan="3" style="text-align:left; vertical-align:top;"><i>&nbsp;Direksi</i></td> -->
-                        </tr>
-                        <tr>
-                            <td style="text-align:right; "><i>2. </i></td>
-                            <!-- <td colspan="3" style="text-align:left; vertical-align:top;"><i>&nbsp;Pimpinan Umum</i></td> -->
-                        </tr>
-                        <tr>
-                            <td style="text-align:right; "><i>3. </i></td>
-                            <!-- <td colspan="3" style="text-align:left; vertical-align:top;"><i>&nbsp;Finance Staff</i></td> -->
+                            <td colspan="4">
+                                <textarea name="tembusan" id="tembusan" rows="3" placeholder="Contoh:&#10;Direksi&#10;HRD & GA&#10;Arsip" style="width:60%; border:1px solid #ccc; padding:5px 8px;"></textarea>
+                            </td>
                         </tr>
                         <tr>
                             <td colspan="4">
@@ -227,11 +251,50 @@
     // PENUTP FUNGSI TAMBAH BUTTON
     document.addEventListener('DOMContentLoaded', function () {
 
+        var skdTemplates = {
+            'Cuti Bersama': {
+                perihal: 'Penetapan Cuti Bersama Tahun ' + new Date().getFullYear(),
+                isi1: 'Keputusan bersama pemerintah dan kebijakan operasional perusahaan mengenai jadwal hari libur nasional dan cuti bersama,',
+                isi2: '<ol><li>Menetapkan tanggal cuti bersama karyawan pada tanggal ... s/d ...</li><li>Karyawan masuk bekerja kembali seperti biasa pada tanggal ...</li><li>Pelaksanaan cuti bersama mengacu pada ketentuan HRD/Perusahaan.</li></ol>'
+            },
+            'Tunjangan': {
+                perihal: 'Penetapan / Penyesuaian Tunjangan Karyawan',
+                isi1: 'Hasil evaluasi manajemen dan kebijakan kesejahteraan karyawan PT. Visi Yosindo Medkal,',
+                isi2: '<ol><li>Memberikan/menyesuaikan tunjangan berupa ... kepada karyawan yang memenuhi kriteria.</li><li>Ketentuan rincian nominal terlampir pada dokumen pendukung.</li><li>Keputusan ini berlaku efektif mulai tanggal ...</li></ol>'
+            },
+            'Kenaikan Gaji': {
+                perihal: 'Penyesuaian / Kenaikan Gaji Karyawan',
+                isi1: 'Hasil penilaian kinerja tahunan dan pertimbangan manajemen perusahaan,',
+                isi2: '<ol><li>Menetapkan penyesuaian/kenaikan gaji kepada karyawan sebagaimana tercantum pada lampiran pendukung.</li><li>Penyesuaian gaji berlaku efektif mulai periode penggajian bulan ...</li></ol>'
+            },
+            'Mutasi / Promosi': {
+                perihal: 'Mutasi / Promosi / Pengangkatan Jabatan Karyawan',
+                isi1: 'Kebutuhan organisasi dan hasil evaluasi kinerja karyawan,',
+                isi2: '<ol><li>Menetapkan mutasi/promosi/pengangkatan karyawan atas nama ... dari jabatan ... menjadi ...</li><li>Keputusan ini berlaku efektif mulai tanggal ...</li></ol>'
+            }
+        };
+
+        $('#kategori_skd').on('change', function () {
+            var tpl = skdTemplates[$(this).val()];
+            if (tpl) {
+                $('#perihal').val(tpl.perihal);
+                $('#isi1').val(tpl.isi1);
+                if (CKEDITOR.instances['isi2']) {
+                    CKEDITOR.instances['isi2'].setData(tpl.isi2);
+                }
+            }
+        });
+
         $(document).on('click', '.btn-ajukan', function () {
+            var kategori_skd = $('#kategori_skd').val();
             var perihal = $('#perihal').val();
             var isi1 = $('#isi1').val();
             var isi2 = CKEDITOR.instances['isi2'].getData();
-            var tgl_pengajuan = $('#tgl_pengajuan').val(); tgl_pengajuan
+            var link_lampiran = $('#link_lampiran').val();
+            var kota = $('#kota').val();
+            var id_penandatangan = $('#id_penandatangan').val();
+            var tembusan = $('#tembusan').val();
+            var tgl_pengajuan = $('#tgl_pengajuan').val();
 
             Swal.fire({
                 //title: approval + ' absensi?',
@@ -247,11 +310,15 @@
                         url: 'surat/add/skd',
                         dataType: 'JSON',
                         data: {
+                            kategori_skd: kategori_skd,
                             perihal: perihal,
                             isi1: isi1,
                             isi2: isi2,
+                            link_lampiran: link_lampiran,
+                            kota: kota,
+                            id_penandatangan: id_penandatangan,
+                            tembusan: tembusan,
                             tgl_pengajuan: tgl_pengajuan
-
                         },
                         success: function (resp) {
                             handleResponse(resp)

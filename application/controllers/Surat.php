@@ -2054,6 +2054,7 @@ class Surat extends CI_Controller
 			ajaxReturnDie('success', 'Surat Tugas Berhasil Diajukan', TRUE);
 		} else if ($param1 == "skd") { //addskdireksi
 			//menambah pengajuan peringatan (skdireksi)
+			$this->md_surat_list->ensureSkdColumns();
 			$this->md_surat_list->reset_increment("surat_direksi");
 			$id = $this->md_surat_list->getSkdLastId();
 			$ambilId = $id->id;
@@ -2075,9 +2076,14 @@ class Surat extends CI_Controller
 			$data['kode'] = $kode;
 			$data['id_kat_surat'] = 16;
 			$data['id_pengguna'] = sessPenggunaId();
+			$data['kategori_skd'] = $this->input->post('kategori_skd', TRUE) ?: 'Umum';
 			$data['perihal'] = $this->input->post('perihal', TRUE);
 			$data['isi1'] = $this->input->post('isi1', TRUE);
-			$data['isi2'] = $this->input->post('isi2', TRUE);
+			$data['isi2'] = $this->input->post('isi2', FALSE);
+			$data['link_lampiran'] = trim((string)$this->input->post('link_lampiran', TRUE)) ?: NULL;
+			$data['kota'] = trim((string)$this->input->post('kota', TRUE)) ?: 'Pekanbaru';
+			$data['id_penandatangan'] = $this->input->post('id_penandatangan', TRUE) ?: NULL;
+			$data['tembusan'] = trim((string)$this->input->post('tembusan', TRUE)) ?: NULL;
 			$data['tgl_pengajuan'] = date_db_format($this->input->post('tgl_pengajuan', TRUE));
 			$data['ttd_persetujuan'] = $this->input->post('ttd_persetujuan', TRUE);
 			$id = $this->input->post('id', TRUE);
@@ -2745,6 +2751,10 @@ class Surat extends CI_Controller
 				$page_data['switch']      	= $this->id_navbar();
 				$page_data['pengguna']		= $this->md_pengguna->getById(sessPenggunaId()); //error
 				$page_data['data_st']		= $this->md_surat_list->getSkdById($param3);
+				$page_data['list_penandatangan'] = $this->db->select('pengguna_id, nama, jabatan')
+					->where('is_active', 1)
+					->order_by('nama', 'ASC')
+					->get('pengguna')->result();
 				$page_data['page_name']     = 'surat/v_tambah_skd';
 				$page_data['page_title']    = 'Surat';
 				$page_data['page_desc']     = 'Detail Surat Tugas';

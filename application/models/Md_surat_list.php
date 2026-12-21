@@ -3053,8 +3053,26 @@ class md_surat_list extends CI_Model
 
 	//end SURAT TUGAS
 	//SURAT Keputusan Direksi
+	function ensureSkdColumns()
+	{
+		$cols = [
+			'kategori_skd'     => "VARCHAR(100) DEFAULT 'Umum'",
+			'link_lampiran'    => "VARCHAR(500) DEFAULT NULL",
+			'id_penandatangan' => "INT(11) DEFAULT NULL",
+			'kota'             => "VARCHAR(100) DEFAULT 'Pekanbaru'",
+			'tembusan'         => "TEXT DEFAULT NULL",
+		];
+		foreach ($cols as $col => $def) {
+			$chk = @$this->db->query("SHOW COLUMNS FROM `surat_direksi` LIKE '{$col}'");
+			if ($chk && $chk->num_rows() === 0) {
+				@$this->db->query("ALTER TABLE `surat_direksi` ADD COLUMN `{$col}` {$def}");
+			}
+		}
+	}
+
 	function getSkdById($id)
 	{
+		$this->ensureSkdColumns();
 		$this->db->select('
                 skd.id as id,
 				skd.kode as kode,
@@ -3063,17 +3081,25 @@ class md_surat_list extends CI_Model
 				skd.perihal as perihal,
 				skd.isi1 as isi1,
 				skd.isi2 as isi2,
-					skd.tgl_pengajuan as tgl_pengajuan,
+				skd.tgl_pengajuan as tgl_pengajuan,
 				skd.ttd_persetujuan as ttd_persetujuan,
+				skd.kategori_skd as kategori_skd,
+				skd.link_lampiran as link_lampiran,
+				skd.id_penandatangan as id_penandatangan,
+				skd.kota as kota,
+				skd.tembusan as tembusan,
 				p.nama as nama,
 				p.short_name as nama_ttd,
 				p.jabatan as jabatan,
 				p.nik as nik,
+				ttd.nama as nama_penandatangan,
+				ttd.jabatan as jabatan_penandatangan,
 				sKat.kat_surat as kategori
             ')
 			->from('surat_list s')
 			->join('surat_direksi skd', 's.id_srt=skd.id')
 			->join('pengguna p', 'skd.id_pengguna=p.pengguna_id')
+			->join('pengguna ttd', 'skd.id_penandatangan=ttd.pengguna_id', 'left')
 			->join('surat_kategori sKat', 'skd.id_kat_surat=sKat.id_kat_surat')
 			->where('s.id_kat_surat = 16')
 			->where('skd.id', $id);
