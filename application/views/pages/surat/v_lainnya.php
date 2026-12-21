@@ -396,9 +396,7 @@
             </div>
         </div>
 
-        <?php 
-        // 8. SURAT KEPUTUSAN DIREKSI (SKD)
-        if (isAdmin() || isGa() || sessPenggunaId() == '33') { ?>
+        <!-- 8. SURAT KEPUTUSAN DIREKSI (SKD) -->
         <div class="col-xl-4 col-md-6 mb-4 surat-item" data-category="direksi" data-name="surat keputusan direksi skd kebijakan">
             <div class="surat-card">
                 <div>
@@ -414,18 +412,15 @@
                     <p class="surat-desc">Penerbitan surat ketetapan kebijakan dan keputusan jajaran direksi perusahaan.</p>
                 </div>
                 <div class="surat-actions">
-                    <?php if (isAdmin() || isHrd()) { ?>
-                        <a href="<?= base_url('surat/show/list/skd') ?>" class="surat-btn-action surat-btn-persetujuan" title="Persetujuan SKD">
-                            <i class="fas fa-check-circle"></i> Persetujuan
-                        </a>
-                    <?php } ?>
+                    <a href="<?= base_url('surat/show/list/skd') ?>" class="surat-btn-action surat-btn-persetujuan" title="Persetujuan SKD">
+                        <i class="fas fa-check-circle"></i> Persetujuan
+                    </a>
                     <a href="<?= base_url('surat/show/my_surat/skd') ?>" class="surat-btn-action surat-btn-pengajuan" title="Pengajuan SKD">
                         <i class="fas fa-paper-plane"></i> Pengajuan
                     </a>
                 </div>
             </div>
         </div>
-        <?php } ?>
 
         <?php 
         // 9. SURAT KUASA
