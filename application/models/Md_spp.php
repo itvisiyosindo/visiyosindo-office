@@ -160,6 +160,7 @@ class Md_Spp extends CI_Model
      */
     function getTagihanBySpp($id_spp)
     {
+        // Master Data Ekspedisi (ekspedisi/v_ekspedisi) menyimpan Link Kerjasama ke kolom `legalitas`, sehingga `link_mou` fallback ke `legalitas`.
         $this->db->select('
             tg.*,
             MAX(t.id_tracking) as id_tracking,
@@ -174,7 +175,7 @@ class Md_Spp extends CI_Model
             
             MAX(COALESCE(e.nama_ekspedisi, e_kd.nama_ekspedisi, kd.ekspedisi)) as nama_ekspedisi,
             MAX(COALESCE(e.payment, e_kd.payment)) as term_payment,
-            MAX(COALESCE(e.mou, e_kd.mou)) as link_mou,
+            MAX(COALESCE(NULLIF(TRIM(e.mou), \'\'), NULLIF(TRIM(e_kd.mou), \'\'), NULLIF(TRIM(e.legalitas), \'\'), NULLIF(TRIM(e_kd.legalitas), \'\'))) as link_mou,
             MAX(COALESCE(e.pph23, e_kd.pph23)) as info_pph23,
             MAX(COALESCE(e.nama_pic, e_kd.nama_pic)) as pic_ekspedisi,
             MAX(COALESCE(e.contact, e_kd.contact)) as contact_ekspedisi,
@@ -186,7 +187,7 @@ class Md_Spp extends CI_Model
             MAX(p.nama) as nama_pengaju,
             MAX(pb.no_pengiriman) as no_pengeluaran_barang,
             MAX(pb.tgl_keluar) as tanggal_keluar
-        ');
+        ', FALSE);
         $this->db->from('tagihan_ekspedisi tg');
         $this->db->join('spp_detail sd', 'tg.id_tagihan = sd.id_tagihan');
 
