@@ -25,7 +25,13 @@
     .ji-stepper .step-pill.done { background:#dcfce7; color:#166534; border:1px solid #86efac; }
     .ji-stepper .step-pill.active { background:#dbeafe; color:#1d4ed8; border:1px solid #93c5fd; }
     .ji-stepper .step-pill.rejected { background:#fee2e2; color:#991b1b; border:1px solid #fca5a5; }
-    #modalFormJadwal .select2-container { width:100% !important; }
+    #modalFormJadwal .select2-container, #modalBuatTiket .select2-container { width:100% !important; }
+    #modalFormJadwal .form-row > .form-group,
+    #modalDetail .form-row > .form-group,
+    #modalBuatTiket .form-row > .form-group { margin-top:0 !important; padding-top:0 !important; border-top:0 !important; }
+    #modalBuatTiket .select2-container--default .select2-selection--single { height:31px; padding:2px 6px; border:1px solid #ced4da; }
+    #modalBuatTiket .select2-container--default .select2-selection--single .select2-selection__rendered { line-height:25px; font-size:13px; }
+    #modalBuatTiket .select2-container--default .select2-selection--single .select2-selection__arrow { height:29px; }
     .ji-total-box { background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; padding:8px 12px; font-weight:700; color:#1e40af; }
     #modalFormJadwal, #modalDetail, #modalApiConfig, #modalBuatTiket { overflow-y:auto !important; }
     #modalFormJadwal .modal-dialog, #modalDetail .modal-dialog, #modalBuatTiket .modal-dialog { margin:0.75rem auto; }
@@ -2023,6 +2029,7 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
+    var reopenDetailAfterTiket = false;
     $(document).on('click', '#btnOpenBuatTiket', function() {
         if (!currentDetail) return;
         var d = currentDetail;
@@ -2053,7 +2060,17 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#bt_tgl_deadline').val(dl);
         var isUkes = String(d.jenis_po || '').toLowerCase() !== 'po mesin';
         $('#bt_id_visilab').val(isUkes ? '2' : '1');
-        $('#modalBuatTiket').modal('show');
+        reopenDetailAfterTiket = true;
+        $('#modalDetail').one('hidden.bs.modal', function() {
+            $('#modalBuatTiket').modal('show');
+        }).modal('hide');
+    });
+
+    $('#modalBuatTiket').on('hidden.bs.modal', function() {
+        if (reopenDetailAfterTiket && currentDetail && currentDetail.id) {
+            reopenDetailAfterTiket = false;
+            openDetailModal(currentDetail.id);
+        }
     });
 
     $('#bt_chk_manual').on('change', function() {
@@ -2084,7 +2101,6 @@ document.addEventListener('DOMContentLoaded', function() {
             notify(res.status ? 'success' : 'error', res.status ? 'Job Tiket Terbuat' : 'Gagal', res.message);
             if (res.status) {
                 $('#modalBuatTiket').modal('hide');
-                openDetailModal(currentDetail.id);
                 refreshAll();
             }
         }, 'json').fail(function(xhr) {
