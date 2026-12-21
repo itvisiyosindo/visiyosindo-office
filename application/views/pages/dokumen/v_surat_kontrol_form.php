@@ -8,15 +8,36 @@ $instansiNama    = trim((string) ($tracking->nama_instansi ?? 'Instansi'));
 $instansiLengkap = trim((string) ($tracking->nama_instansi_lengkap ?? '')) ?: $instansiNama;
 $jenisNama       = trim((string) ($tracking->nama_jenis ?? '-'));
 
+$tpl         = (!$sk && !empty($prev_template)) ? $prev_template : null;
+$defaultJudul    = 'LEMBAR KONTROL KONSULTASI REGULASI (' . $jenisNama . ')';
+$defaultSubjudul = $instansiLengkap;
+
+$judulVal    = $sk
+    ? (trim((string) ($sk->judul_surat ?? '')) ?: $defaultJudul)
+    : ($tpl && trim((string) ($tpl->judul_surat ?? '')) !== '' ? trim((string) $tpl->judul_surat) : $defaultJudul);
+$subjudulVal = $sk
+    ? (trim((string) ($sk->subjudul_surat ?? '')) ?: $defaultSubjudul)
+    : ($tpl && trim((string) ($tpl->subjudul_surat ?? '')) !== '' ? trim((string) $tpl->subjudul_surat) : $defaultSubjudul);
+
 $noDokumen   = $sk ? trim((string) ($sk->no_surat_kontrol ?? '')) : '';
-$revisiLabel = $sk ? (trim((string) ($sk->revisi ?? '')) ?: 'Rev. 00') : 'Rev. 00';
+$revisiLabel = $sk
+    ? (trim((string) ($sk->revisi ?? '')) ?: 'Rev. 00')
+    : ($tpl && trim((string) ($tpl->revisi ?? '')) !== '' ? trim((string) $tpl->revisi) : 'Rev. 00');
 $tglVal      = $sk && !empty($sk->tgl_kunjungan) ? substr((string) $sk->tgl_kunjungan, 0, 10) : date('Y-m-d');
 $waktuVal    = $sk ? trim((string) ($sk->waktu_konsultasi ?? '')) : '';
-$lokasiVal   = $sk ? (trim((string) ($sk->lokasi_tujuan ?? '')) ?: $instansiLengkap) : $instansiLengkap;
-$unitVal     = $sk ? trim((string) ($sk->unit_konsultasi ?? '')) : '';
-$picVal      = $sk ? trim((string) ($sk->pic_instansi ?? '')) : '';
+$lokasiVal   = $sk
+    ? (trim((string) ($sk->lokasi_tujuan ?? '')) ?: $instansiLengkap)
+    : ($tpl && trim((string) ($tpl->lokasi_tujuan ?? '')) !== '' ? trim((string) $tpl->lokasi_tujuan) : $instansiLengkap);
+$unitVal     = $sk
+    ? trim((string) ($sk->unit_konsultasi ?? ''))
+    : ($tpl ? trim((string) ($tpl->unit_konsultasi ?? '')) : '');
+$picVal      = $sk
+    ? trim((string) ($sk->pic_instansi ?? ''))
+    : ($tpl ? trim((string) ($tpl->pic_instansi ?? '')) : '');
 $produkVal   = $sk ? (trim((string) ($sk->nama_produk ?? '')) ?: $tracking->nama_produk) : $tracking->nama_produk;
-$perwakilan  = $sk ? (trim((string) ($sk->petugas_regulatory ?? '')) ?: $current_user) : ($current_user . ' — Regulatory Affairs');
+$perwakilan  = $sk
+    ? (trim((string) ($sk->petugas_regulatory ?? '')) ?: $current_user)
+    : ($tpl && trim((string) ($tpl->petugas_regulatory ?? '')) !== '' ? trim((string) $tpl->petugas_regulatory) : ($current_user . ' — Regulatory Affairs'));
 $statusVal   = $sk ? (string) ($sk->status_kontrol ?? 'disetujui') : 'disetujui';
 $tindakVal   = $sk ? (trim((string) ($sk->tindak_lanjut ?? '')) ?: trim((string) ($sk->hasil_kunjungan ?? ''))) : '';
 
@@ -246,7 +267,10 @@ $regSameAsAfyl = (
     <?php if (!$isView): ?>
         <div class="alert alert-info py-2 px-3 small mb-3">
             <i class="fas fa-info-circle mr-1"></i>
-            Isi langsung di lembar surat di bawah ini — hasil cetaknya akan mengikuti persis isi dan tampilan lembar ini lengkap dengan tanda tangan <strong><?= htmlspecialchars($signer_afyl['nama'], ENT_QUOTES, 'UTF-8') ?></strong>.
+            Isi langsung di lembar surat di bawah ini (judul, subjudul, identitas, daftar dokumen, hingga tindak lanjut semua bisa diedit).
+            <?php if ($tpl): ?>
+                <br><strong>Template otomatis dimuat</strong> dari Surat Kontrol sebelumnya — silakan sesuaikan jika ada perubahan.
+            <?php endif; ?>
         </div>
         <form id="formSuratKontrolPage">
             <input type="hidden" name="id_tracking" value="<?= $idTrackingEnc ?>">
@@ -263,8 +287,13 @@ $regSameAsAfyl = (
         </div>
 
         <div class="sk-paper-title">
-            <h3>LEMBAR KONTROL KONSULTASI REGULASI (<?= htmlspecialchars($jenisNama, ENT_QUOTES, 'UTF-8') ?>)</h3>
-            <div class="sub"><?= htmlspecialchars($instansiLengkap, ENT_QUOTES, 'UTF-8') ?></div>
+            <?php if ($isView): ?>
+                <h3><?= htmlspecialchars($judulVal, ENT_QUOTES, 'UTF-8') ?></h3>
+                <div class="sub"><?= htmlspecialchars($subjudulVal, ENT_QUOTES, 'UTF-8') ?></div>
+            <?php else: ?>
+                <input type="text" name="judul_surat" class="sk-inline-ctrl text-center font-weight-bold mb-1" style="font-size:15.5px; text-transform:uppercase;" value="<?= htmlspecialchars($judulVal, ENT_QUOTES, 'UTF-8') ?>" placeholder="Judul Lembar Kontrol">
+                <input type="text" name="subjudul_surat" class="sk-inline-ctrl text-center font-weight-bold" style="font-size:14px; text-transform:uppercase;" value="<?= htmlspecialchars($subjudulVal, ENT_QUOTES, 'UTF-8') ?>" placeholder="Nama Instansi / Subjudul">
+            <?php endif; ?>
         </div>
 
         <!-- META BAR: NOMOR DOKUMEN & REVISI -->

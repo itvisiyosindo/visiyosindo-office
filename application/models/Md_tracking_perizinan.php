@@ -100,6 +100,7 @@ class Md_tracking_perizinan extends CI_Model
             'tp_master_dokumen' => "CREATE TABLE IF NOT EXISTS `tp_master_dokumen` (
                 `id` INT(11) UNSIGNED NOT NULL AUTO_INCREMENT,
                 `id_jenis` INT(11) UNSIGNED NOT NULL,
+                `kelompok_form` VARCHAR(60) NULL DEFAULT NULL,
                 `nama_dokumen` VARCHAR(255) NOT NULL,
                 `keterangan_default` VARCHAR(255) NULL DEFAULT NULL,
                 `petunjuk` TEXT NULL,
@@ -136,6 +137,7 @@ class Md_tracking_perizinan extends CI_Model
                 `id` INT(11) UNSIGNED NOT NULL AUTO_INCREMENT,
                 `id_tracking` INT(11) UNSIGNED NOT NULL,
                 `id_master_dokumen` INT(11) UNSIGNED NULL DEFAULT NULL,
+                `kelompok_form` VARCHAR(60) NULL DEFAULT NULL,
                 `nama_dokumen` VARCHAR(255) NOT NULL,
                 `is_tambahan` TINYINT(1) NOT NULL DEFAULT 0,
                 `instansi_penerbit` VARCHAR(180) NULL DEFAULT NULL,
@@ -156,6 +158,8 @@ class Md_tracking_perizinan extends CI_Model
                 `id` INT(11) UNSIGNED NOT NULL AUTO_INCREMENT,
                 `id_tracking` INT(11) UNSIGNED NOT NULL,
                 `no_surat_kontrol` VARCHAR(120) NULL DEFAULT NULL,
+                `judul_surat` VARCHAR(255) NULL DEFAULT NULL,
+                `subjudul_surat` VARCHAR(255) NULL DEFAULT NULL,
                 `revisi` VARCHAR(40) NULL DEFAULT 'Rev. 00',
                 `tgl_kunjungan` DATE NOT NULL,
                 `waktu_konsultasi` VARCHAR(50) NULL DEFAULT NULL,
@@ -254,11 +258,23 @@ class Md_tracking_perizinan extends CI_Model
             }
         }
 
-        // Auto-migrasi kolom petunjuk pada tp_master_dokumen
+        // Auto-migrasi kolom petunjuk & kelompok_form pada tp_master_dokumen
         if ($this->_tableExists('tp_master_dokumen')) {
             $qPet = @$db->query("SHOW COLUMNS FROM `tp_master_dokumen` LIKE 'petunjuk'");
             if (!is_object($qPet) || !method_exists($qPet, 'num_rows') || $qPet->num_rows() === 0) {
                 @$db->query("ALTER TABLE `tp_master_dokumen` ADD COLUMN `petunjuk` TEXT NULL AFTER `keterangan_default`");
+            }
+            $qFrm = @$db->query("SHOW COLUMNS FROM `tp_master_dokumen` LIKE 'kelompok_form'");
+            if (!is_object($qFrm) || !method_exists($qFrm, 'num_rows') || $qFrm->num_rows() === 0) {
+                @$db->query("ALTER TABLE `tp_master_dokumen` ADD COLUMN `kelompok_form` VARCHAR(60) NULL DEFAULT NULL AFTER `id_jenis`");
+            }
+        }
+
+        // Auto-migrasi kolom kelompok_form pada tp_tracking_dokumen
+        if ($this->_tableExists('tp_tracking_dokumen')) {
+            $qTdFrm = @$db->query("SHOW COLUMNS FROM `tp_tracking_dokumen` LIKE 'kelompok_form'");
+            if (!is_object($qTdFrm) || !method_exists($qTdFrm, 'num_rows') || $qTdFrm->num_rows() === 0) {
+                @$db->query("ALTER TABLE `tp_tracking_dokumen` ADD COLUMN `kelompok_form` VARCHAR(60) NULL DEFAULT NULL AFTER `id_master_dokumen`");
             }
         }
 
@@ -270,7 +286,9 @@ class Md_tracking_perizinan extends CI_Model
                 @$db->query("ALTER TABLE `tp_surat_kontrol` MODIFY COLUMN `link_dokumen` TEXT NULL");
             }
             $skNewCols = [
-                'revisi'           => "ALTER TABLE `tp_surat_kontrol` ADD COLUMN `revisi` VARCHAR(40) NULL DEFAULT 'Rev. 00' AFTER `no_surat_kontrol`",
+                'judul_surat'      => "ALTER TABLE `tp_surat_kontrol` ADD COLUMN `judul_surat` VARCHAR(255) NULL DEFAULT NULL AFTER `no_surat_kontrol`",
+                'subjudul_surat'   => "ALTER TABLE `tp_surat_kontrol` ADD COLUMN `subjudul_surat` VARCHAR(255) NULL DEFAULT NULL AFTER `judul_surat`",
+                'revisi'           => "ALTER TABLE `tp_surat_kontrol` ADD COLUMN `revisi` VARCHAR(40) NULL DEFAULT 'Rev. 00' AFTER `subjudul_surat`",
                 'waktu_konsultasi' => "ALTER TABLE `tp_surat_kontrol` ADD COLUMN `waktu_konsultasi` VARCHAR(50) NULL DEFAULT NULL AFTER `tgl_kunjungan`",
                 'unit_konsultasi'  => "ALTER TABLE `tp_surat_kontrol` ADD COLUMN `unit_konsultasi` VARCHAR(180) NULL DEFAULT NULL AFTER `lokasi_tujuan`",
                 'daftar_dokumen'   => "ALTER TABLE `tp_surat_kontrol` ADD COLUMN `daftar_dokumen` LONGTEXT NULL AFTER `detail_data`",
@@ -1039,7 +1057,14 @@ class Md_tracking_perizinan extends CI_Model
         if ($onlyActive) {
             $this->db->where('m.is_active', 1);
         }
-        return $this->db->order_by('m.id_jenis', 'ASC')->order_by('m.urutan', 'ASC')->order_by('m.id', 'ASC')->get()->result();
+        return $this->db
+            ->order_by('m.id_jenis', 'ASC')
+            ->order_by("CASE WHEN m.kelompok_form IS NULL OR TRIM(m.kelompok_form) = '' THEN 1 ELSE 0 END", 'ASC', false)
+            ->order_by('m.kelompok_form', 'ASC')
+            ->order_by('m.urutan', 'ASC')
+            ->order_by('m.id', 'ASC')
+            ->get()
+            ->result();
     }
 
     public static function mergeUniqueDocNames(array $primary, array $secondary = [])
@@ -1083,10 +1108,11 @@ class Md_tracking_perizinan extends CI_Model
         return self::mergeUniqueDocNames($fromMaster, $fromTracking);
     }
 
-    public function saveMasterDokumen($idJenis, $namaDokumen, $keteranganDefault = '', $wajib = 1, $urutan = 0, $id = 0, $petunjuk = '')
+    public function saveMasterDokumen($idJenis, $namaDokumen, $keteranganDefault = '', $wajib = 1, $urutan = 0, $id = 0, $petunjuk = '', $kelompokForm = '')
     {
         $payload = [
             'id_jenis'           => (int) $idJenis,
+            'kelompok_form'      => trim((string) $kelompokForm) ?: null,
             'nama_dokumen'       => trim((string) $namaDokumen),
             'keterangan_default' => trim((string) $keteranganDefault) ?: null,
             'petunjuk'           => trim((string) $petunjuk) ?: null,
@@ -1242,6 +1268,7 @@ class Md_tracking_perizinan extends CI_Model
             $this->db->insert('tp_tracking_dokumen', [
                 'id_tracking'       => $idTracking,
                 'id_master_dokumen' => (int) $md->id,
+                'kelompok_form'     => !empty($md->kelompok_form) ? $md->kelompok_form : null,
                 'nama_dokumen'      => $md->nama_dokumen,
                 'is_tambahan'       => 0,
                 'catatan'           => $md->keterangan_default,
@@ -1283,11 +1310,13 @@ class Md_tracking_perizinan extends CI_Model
 
     public function getTrackingDokumen($idTracking)
     {
-        $rows = $this->db->select('d.*, m.petunjuk AS master_petunjuk,
-                (SELECT COUNT(*) FROM tp_permintaan_internal r WHERE r.id_tracking_dokumen = d.id AND r.is_deleted = 0) AS total_req_internal')
+        $rows = $this->db->select("d.*, COALESCE(NULLIF(TRIM(d.kelompok_form), ''), m.kelompok_form) AS kelompok_form, m.petunjuk AS master_petunjuk,
+                (SELECT COUNT(*) FROM tp_permintaan_internal r WHERE r.id_tracking_dokumen = d.id AND r.is_deleted = 0) AS total_req_internal", false)
             ->from('tp_tracking_dokumen d')
             ->join('tp_master_dokumen m', 'm.id = d.id_master_dokumen', 'left')
             ->where('d.id_tracking', (int) $idTracking)
+            ->order_by("CASE WHEN COALESCE(NULLIF(TRIM(d.kelompok_form), ''), m.kelompok_form) IS NULL OR TRIM(COALESCE(NULLIF(TRIM(d.kelompok_form), ''), m.kelompok_form)) = '' THEN 1 ELSE 0 END", 'ASC', false)
+            ->order_by("COALESCE(NULLIF(TRIM(d.kelompok_form), ''), m.kelompok_form)", 'ASC', false)
             ->order_by('d.is_tambahan', 'ASC')
             ->order_by('d.urutan', 'ASC')
             ->order_by('d.id', 'ASC')
@@ -1352,6 +1381,7 @@ class Md_tracking_perizinan extends CI_Model
         $this->db->insert('tp_tracking_dokumen', [
             'id_tracking'           => (int) $idTracking,
             'id_master_dokumen'     => null,
+            'kelompok_form'         => trim((string) ($data['kelompok_form'] ?? '')) ?: null,
             'nama_dokumen'          => trim((string) $data['nama_dokumen']),
             'is_tambahan'           => 1,
             'instansi_penerbit'     => trim((string) ($data['instansi_penerbit'] ?? '')) ?: null,
@@ -1396,6 +1426,8 @@ class Md_tracking_perizinan extends CI_Model
         $now = date('Y-m-d H:i:s');
         $payload = [
             'no_surat_kontrol'   => trim((string) ($data['no_surat_kontrol'] ?? '')) ?: null,
+            'judul_surat'        => trim((string) ($data['judul_surat'] ?? '')) ?: null,
+            'subjudul_surat'     => trim((string) ($data['subjudul_surat'] ?? '')) ?: null,
             'revisi'             => trim((string) ($data['revisi'] ?? '')) ?: 'Rev. 00',
             'tgl_kunjungan'      => trim((string) $data['tgl_kunjungan']),
             'waktu_konsultasi'   => trim((string) ($data['waktu_konsultasi'] ?? '')) ?: null,
@@ -1436,6 +1468,38 @@ class Md_tracking_perizinan extends CI_Model
             ->where('is_deleted', 0)
             ->get()
             ->row();
+    }
+
+    /**
+     * Ambil Surat Kontrol terbaru (dari tracking yang sama, atau fallback dari jenis perizinan yang sama)
+     * untuk dijadikan template otomatis saat membuat pengajuan Surat Kontrol baru.
+     */
+    public function getLatestSuratKontrolTemplate($idTracking, $idJenis = 0)
+    {
+        $row = $this->db->from('tp_surat_kontrol')
+            ->where('id_tracking', (int) $idTracking)
+            ->where('is_deleted', 0)
+            ->order_by('id', 'DESC')
+            ->limit(1)
+            ->get()
+            ->row();
+        if ($row) {
+            return $row;
+        }
+
+        if ((int) $idJenis > 0) {
+            return $this->db->select('s.*')
+                ->from('tp_surat_kontrol s')
+                ->join('tp_tracking t', 't.id = s.id_tracking AND t.is_deleted = 0', 'inner')
+                ->where('t.id_jenis', (int) $idJenis)
+                ->where('s.is_deleted', 0)
+                ->order_by('s.id', 'DESC')
+                ->limit(1)
+                ->get()
+                ->row();
+        }
+
+        return null;
     }
 
     public function deleteSuratKontrol($idKontrol, $idTracking)

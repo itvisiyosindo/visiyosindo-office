@@ -4,6 +4,8 @@ defined('BASEPATH') or exit('No direct script access allowed');
 $instansiNama    = trim((string) ($tracking->nama_instansi ?? 'Instansi'));
 $instansiLengkap = trim((string) ($tracking->nama_instansi_lengkap ?? '')) ?: $instansiNama;
 $jenisNama       = trim((string) ($tracking->nama_jenis ?? '-'));
+$judulSurat      = trim((string) ($sk->judul_surat ?? '')) ?: ('LEMBAR KONTROL KONSULTASI REGULASI (' . $jenisNama . ')');
+$subjudulSurat   = trim((string) ($sk->subjudul_surat ?? '')) ?: $instansiLengkap;
 $produkNama      = trim((string) (!empty($sk->nama_produk) ? $sk->nama_produk : ($tracking->nama_produk ?? '-')));
 $noDokumen       = trim((string) ($sk->no_surat_kontrol ?: $tracking->kode_tracking));
 $revisiLabel     = trim((string) ($sk->revisi ?? '')) ?: 'Rev. 00';
@@ -228,8 +230,8 @@ $regSameAsAfyl = (
     </div>
 
     <div class="doc-title">
-        <h1>LEMBAR KONTROL KONSULTASI REGULASI (<?= htmlspecialchars($jenisNama, ENT_QUOTES, 'UTF-8') ?>)</h1>
-        <div class="sub"><?= htmlspecialchars($instansiLengkap, ENT_QUOTES, 'UTF-8') ?></div>
+        <h1><?= htmlspecialchars($judulSurat, ENT_QUOTES, 'UTF-8') ?></h1>
+        <div class="sub"><?= htmlspecialchars($subjudulSurat, ENT_QUOTES, 'UTF-8') ?></div>
     </div>
 
     <table class="meta-bar">

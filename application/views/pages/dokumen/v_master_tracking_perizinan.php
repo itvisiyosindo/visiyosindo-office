@@ -8,6 +8,23 @@ foreach ($jenis_list as $j) {
         break;
     }
 }
+
+$formOptions = ['Form A', 'Form B', 'Form C', 'Form D', 'Form E'];
+$formCounts  = ['__ALL__' => count($master_docs), '__NONE__' => 0];
+foreach ($formOptions as $fo) {
+    $formCounts[$fo] = 0;
+}
+foreach ($master_docs as $md) {
+    $kf = trim((string) ($md->kelompok_form ?? ''));
+    if ($kf === '') {
+        $formCounts['__NONE__']++;
+    } else {
+        if (!isset($formCounts[$kf])) {
+            $formCounts[$kf] = 0;
+        }
+        $formCounts[$kf]++;
+    }
+}
 ?>
 
 <header class="page-header">
@@ -20,7 +37,7 @@ foreach ($jenis_list as $j) {
 </header>
 
 <div class="mb-3 d-flex flex-wrap justify-content-between align-items-center" style="gap:8px;">
-    <a href="<?= base_url('tracking_perizinan/instansi/kemenkes') ?>" class="btn btn-secondary btn-sm">
+    <a href="<?= base_url('tracking_perizinan/instansi/semua') ?>" class="btn btn-secondary btn-sm">
         <i class="fas fa-arrow-left mr-1"></i> Kembali ke Tracking Perizinan
     </a>
     <?php if ($can_manage): ?>
@@ -134,8 +151,25 @@ foreach ($jenis_list as $j) {
                 <?php endif; ?>
             </div>
             <div class="card-body p-0">
+                <?php if ($activeJenisObj): ?>
+                    <div class="px-3 pt-2 pb-2 bg-white border-bottom d-flex flex-wrap align-items-center" id="mdFormFilterBar" style="gap:6px;">
+                        <button type="button" class="btn btn-xs btn-primary font-weight-bold btn-filter-md-form" data-form="__ALL__">
+                            Semua <span class="badge badge-light ml-1"><?= (int) $formCounts['__ALL__'] ?></span>
+                        </button>
+                        <?php foreach ($formOptions as $fo): ?>
+                            <button type="button" class="btn btn-xs btn-outline-primary font-weight-bold btn-filter-md-form" data-form="<?= htmlspecialchars($fo, ENT_QUOTES, 'UTF-8') ?>">
+                                <?= htmlspecialchars($fo, ENT_QUOTES, 'UTF-8') ?> <span class="badge badge-light border ml-1"><?= (int) $formCounts[$fo] ?></span>
+                            </button>
+                        <?php endforeach; ?>
+                        <?php if ($formCounts['__NONE__'] > 0): ?>
+                            <button type="button" class="btn btn-xs btn-outline-secondary font-weight-bold btn-filter-md-form" data-form="__NONE__">
+                                Belum Dikelompokkan <span class="badge badge-light border ml-1"><?= (int) $formCounts['__NONE__'] ?></span>
+                            </button>
+                        <?php endif; ?>
+                    </div>
+                <?php endif; ?>
                 <div class="table-responsive">
-                    <table class="table table-bordered table-hover table-sm mb-0">
+                    <table class="table table-bordered table-hover table-sm mb-0" id="tblMasterDok">
                         <thead class="thead-light">
                             <tr>
                                 <th style="width:45px;" class="text-center">No</th>
@@ -156,12 +190,35 @@ foreach ($jenis_list as $j) {
                                     </td>
                                 </tr>
                             <?php else: ?>
-                                <?php foreach ($master_docs as $idx => $md):
+                                <?php
+                                $lastFormKey = null;
+                                $noInGroup = 0;
+                                foreach ($master_docs as $idx => $md):
                                     $petText = trim((string) ($md->petunjuk ?? ''));
+                                    $kf = trim((string) ($md->kelompok_form ?? ''));
+                                    $formKey = $kf !== '' ? $kf : '__NONE__';
+                                    $formLabel = $kf !== '' ? $kf : 'Umum / Belum Dikelompokkan';
+                                    if ($lastFormKey !== $formKey):
+                                        $lastFormKey = $formKey;
+                                        $noInGroup = 0;
                                 ?>
-                                    <tr>
-                                        <td class="text-center"><?= $idx + 1 ?></td>
-                                        <td class="font-weight-bold"><?= htmlspecialchars($md->nama_dokumen, ENT_QUOTES, 'UTF-8') ?></td>
+                                    <tr class="table-primary md-form-group-row" data-form="<?= htmlspecialchars($formKey, ENT_QUOTES, 'UTF-8') ?>">
+                                        <td colspan="<?= $can_manage ? 6 : 5 ?>" class="font-weight-bold text-primary py-1 px-2">
+                                            <i class="fas fa-folder-open mr-1"></i> <?= htmlspecialchars($formLabel, ENT_QUOTES, 'UTF-8') ?>
+                                        </td>
+                                    </tr>
+                                <?php
+                                    endif;
+                                    $noInGroup++;
+                                ?>
+                                    <tr class="md-doc-row" data-form="<?= htmlspecialchars($formKey, ENT_QUOTES, 'UTF-8') ?>">
+                                        <td class="text-center"><?= $noInGroup ?></td>
+                                        <td class="font-weight-bold">
+                                            <?php if ($kf !== ''): ?>
+                                                <span class="badge badge-info mr-1"><?= htmlspecialchars($kf, ENT_QUOTES, 'UTF-8') ?></span>
+                                            <?php endif; ?>
+                                            <?= htmlspecialchars($md->nama_dokumen, ENT_QUOTES, 'UTF-8') ?>
+                                        </td>
                                         <td class="small text-muted"><?= htmlspecialchars((string) ($md->keterangan_default ?: '-'), ENT_QUOTES, 'UTF-8') ?></td>
                                         <td class="small">
                                             <?php if ($petText !== ''): ?>
@@ -282,6 +339,15 @@ foreach ($jenis_list as $j) {
                 <input type="hidden" name="id" id="md_id" value="0">
                 <input type="hidden" name="id_jenis" value="<?= (int) $selected_jenis ?>">
                 <div class="form-group">
+                    <label class="font-weight-bold">Kelompok Form</label>
+                    <select name="kelompok_form" id="md_form" class="form-control">
+                        <option value="">-- Umum / Tanpa Form --</option>
+                        <?php foreach ($formOptions as $fo): ?>
+                            <option value="<?= htmlspecialchars($fo, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($fo, ENT_QUOTES, 'UTF-8') ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="form-group">
                     <label class="font-weight-bold">Nama Dokumen <span class="text-danger">*</span></label>
                     <select name="nama_dokumen" id="md_nama" class="form-control" style="width:100%;" required>
                         <option value=""></option>
@@ -332,6 +398,15 @@ foreach ($jenis_list as $j) {
             </div>
             <div class="modal-body">
                 <input type="hidden" name="id_jenis" value="<?= (int) $selected_jenis ?>">
+                <div class="form-group">
+                    <label class="font-weight-bold">Masukkan ke Kelompok Form</label>
+                    <select name="kelompok_form" id="bulk_md_form" class="form-control">
+                        <option value="">-- Umum / Tanpa Form --</option>
+                        <?php foreach ($formOptions as $fo): ?>
+                            <option value="<?= htmlspecialchars($fo, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars($fo, ENT_QUOTES, 'UTF-8') ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
                 <div class="form-group mb-0">
                     <label class="font-weight-bold">Tempel Daftar Nama Dokumen (1 baris = 1 dokumen)</label>
                     <textarea name="daftar_dokumen" class="form-control" rows="10" placeholder="1. Data Administrasi&#10;2. Salinan IPAK / IDAK&#10;3. Certificate of Free Sale&#10;..." required></textarea>
@@ -495,9 +570,34 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
+    var activeMdFormFilter = '__ALL__';
+    $(document).on('click', '.btn-filter-md-form', function () {
+        activeMdFormFilter = $(this).data('form') || '__ALL__';
+        $('.btn-filter-md-form').each(function () {
+            var isAct = ($(this).data('form') === activeMdFormFilter);
+            var isNone = ($(this).data('form') === '__NONE__');
+            $(this)
+                .toggleClass('btn-primary', isAct && !isNone)
+                .toggleClass('btn-outline-primary', !isAct && !isNone)
+                .toggleClass('btn-secondary', isAct && isNone)
+                .toggleClass('btn-outline-secondary', !isAct && isNone);
+        });
+        if (activeMdFormFilter === '__ALL__') {
+            $('#tblMasterDok tr.md-form-group-row, #tblMasterDok tr.md-doc-row').show();
+        } else {
+            $('#tblMasterDok tr.md-form-group-row, #tblMasterDok tr.md-doc-row').hide();
+            $('#tblMasterDok tr.md-form-group-row[data-form="' + activeMdFormFilter + '"], #tblMasterDok tr.md-doc-row[data-form="' + activeMdFormFilter + '"]').show();
+        }
+        // Sinkronkan default form di modal Paste Banyak
+        if ($('#bulk_md_form').length) {
+            $('#bulk_md_form').val(activeMdFormFilter === '__ALL__' || activeMdFormFilter === '__NONE__' ? '' : activeMdFormFilter);
+        }
+    });
+
     $('#btnTambahMasterDok').on('click', function () {
         $('#titleModalMDok').text('Tambah Dokumen Standar');
         $('#md_id').val(0);
+        $('#md_form').val(activeMdFormFilter === '__ALL__' || activeMdFormFilter === '__NONE__' ? '' : activeMdFormFilter);
         $('#md_nama').val('').trigger('change');
         $('#md_ket').val('');
         $('#md_petunjuk').val('');
@@ -510,6 +610,7 @@ document.addEventListener('DOMContentLoaded', function () {
         var d = $(this).data('json');
         $('#titleModalMDok').text('Edit Dokumen Standar');
         $('#md_id').val(d.id || 0);
+        $('#md_form').val(d.kelompok_form || '');
         var val = d.nama_dokumen || '';
         if (val && $('#md_nama option').filter(function () { return $(this).val() === val; }).length === 0) {
             $('#md_nama').append(new Option(val, val, true, true));

@@ -337,6 +337,7 @@ class Tracking_perizinan extends CI_Controller
         }
 
         $this->md_tp->addTrackingDokumenTambahan($idTracking, [
+            'kelompok_form'     => $this->input->post('kelompok_form', true),
             'nama_dokumen'      => $namaDok,
             'instansi_penerbit' => $this->input->post('instansi_penerbit', true),
             'tgl_dokumen'       => $this->input->post('tgl_dokumen', true),
@@ -413,6 +414,8 @@ class Tracking_perizinan extends CI_Controller
 
         $savedId = $this->md_tp->saveSuratKontrol($idTracking, [
             'no_surat_kontrol'   => $this->input->post('no_surat_kontrol', true),
+            'judul_surat'        => $this->input->post('judul_surat', true),
+            'subjudul_surat'     => $this->input->post('subjudul_surat', true),
             'revisi'             => $this->input->post('revisi', true) ?: 'Rev. 00',
             'tgl_kunjungan'      => $tglKunjungan,
             'waktu_konsultasi'   => $this->input->post('waktu_konsultasi', true),
@@ -487,10 +490,11 @@ class Tracking_perizinan extends CI_Controller
             }
         }
 
-        $dokumenList = $this->md_tp->getTrackingDokumen($idTracking);
-        $currentUser = $this->_currentUserName();
-        $petugasHint = $sk ? (string) ($sk->petugas_regulatory ?? '') : $currentUser;
-        $fallbackUid = $sk ? (int) ($sk->created_by ?? 0) : (int) sessPenggunaId();
+        $dokumenList  = $this->md_tp->getTrackingDokumen($idTracking);
+        $prevTemplate = !$sk ? $this->md_tp->getLatestSuratKontrolTemplate($idTracking, (int) $tracking->id_jenis) : null;
+        $currentUser  = $this->_currentUserName();
+        $petugasHint  = $sk ? (string) ($sk->petugas_regulatory ?? '') : $currentUser;
+        $fallbackUid  = $sk ? (int) ($sk->created_by ?? 0) : (int) sessPenggunaId();
 
         $page_data['switch']          = $this->id_navbar();
         $page_data['page_name']       = 'dokumen/v_surat_kontrol_form';
@@ -500,6 +504,7 @@ class Tracking_perizinan extends CI_Controller
         $page_data['mode']            = $mode;
         $page_data['tracking']        = $tracking;
         $page_data['sk']              = $sk;
+        $page_data['prev_template']   = $prevTemplate;
         $page_data['sk_dokumen']      = $sk ? Md_tracking_perizinan::parseKontrolDokumen($sk->daftar_dokumen ?? '') : [];
         $page_data['sk_links']        = $sk ? Md_tracking_perizinan::parseLinks($sk->link_dokumen ?? '') : [];
         $page_data['dokumen_list']    = $dokumenList;
@@ -1094,7 +1099,8 @@ class Tracking_perizinan extends CI_Controller
             (int) $this->input->post('wajib', true),
             (int) $this->input->post('urutan', true),
             (int) $this->input->post('id', true),
-            $this->input->post('petunjuk', true)
+            $this->input->post('petunjuk', true),
+            $this->input->post('kelompok_form', true)
         );
         ajaxReturnDie('success', 'Dokumen standar berhasil disimpan.', 'reload');
     }
@@ -1126,8 +1132,9 @@ class Tracking_perizinan extends CI_Controller
         grantAccessFor('all');
         $this->_requireManage();
 
-        $idJenis = (int) $this->input->post('id_jenis', true);
-        $rawList = (string) $this->input->post('daftar_dokumen', true);
+        $idJenis      = (int) $this->input->post('id_jenis', true);
+        $kelompokForm = trim((string) $this->input->post('kelompok_form', true));
+        $rawList      = (string) $this->input->post('daftar_dokumen', true);
         if ($idJenis <= 0 || trim($rawList) === '') {
             ajaxReturnDie('error', 'Pilih jenis perizinan dan isi minimal 1 baris nama dokumen.');
         }
@@ -1139,7 +1146,7 @@ class Tracking_perizinan extends CI_Controller
             if ($clean === '') {
                 continue;
             }
-            $this->md_tp->saveMasterDokumen($idJenis, $clean, '', 1, 0, 0);
+            $this->md_tp->saveMasterDokumen($idJenis, $clean, '', 1, 0, 0, '', $kelompokForm);
             $inserted++;
         }
 

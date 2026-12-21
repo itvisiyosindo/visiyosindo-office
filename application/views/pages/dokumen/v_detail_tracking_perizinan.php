@@ -183,11 +183,39 @@ $reqStatusBadge = [
                             </td>
                         </tr>
                     <?php else: ?>
-                        <?php foreach ($dokumen_list as $idx => $d): ?>
+                        <?php
+                        $hasAnyForm = false;
+                        foreach ($dokumen_list as $dChk) {
+                            if (trim((string) ($dChk->kelompok_form ?? '')) !== '') {
+                                $hasAnyForm = true;
+                                break;
+                            }
+                        }
+                        $lastDokForm = null;
+                        $dokNoInGroup = 0;
+                        foreach ($dokumen_list as $idx => $d):
+                            $dokForm = trim((string) ($d->kelompok_form ?? ''));
+                            $dokFormKey = $dokForm !== '' ? $dokForm : '__NONE__';
+                            if ($hasAnyForm && $lastDokForm !== $dokFormKey):
+                                $lastDokForm = $dokFormKey;
+                                $dokNoInGroup = 0;
+                        ?>
+                            <tr class="table-primary">
+                                <td colspan="<?= $can_manage ? 6 : 5 ?>" class="font-weight-bold text-primary py-1 px-2">
+                                    <i class="fas fa-folder-open mr-1"></i> <?= htmlspecialchars($dokForm !== '' ? $dokForm : 'Umum / Tambahan', ENT_QUOTES, 'UTF-8') ?>
+                                </td>
+                            </tr>
+                        <?php
+                            endif;
+                            $dokNoInGroup++;
+                        ?>
                             <tr class="tp-doc-row" data-dok-id="<?= (int) $d->id ?>">
-                                <td class="text-center align-top pt-2"><?= $idx + 1 ?></td>
+                                <td class="text-center align-top pt-2"><?= $hasAnyForm ? $dokNoInGroup : ($idx + 1) ?></td>
                                 <td class="align-top">
                                     <div class="font-weight-bold text-dark mb-1">
+                                        <?php if ($dokForm !== ''): ?>
+                                            <span class="badge badge-info mr-1"><?= htmlspecialchars($dokForm, ENT_QUOTES, 'UTF-8') ?></span>
+                                        <?php endif; ?>
                                         <?= htmlspecialchars($d->nama_dokumen, ENT_QUOTES, 'UTF-8') ?>
                                         <?php if (!empty($d->is_tambahan)): ?>
                                             <span class="badge badge-warning">Tambahan</span>
@@ -696,6 +724,17 @@ $reqStatusBadge = [
             </div>
             <div class="modal-body">
                 <input type="hidden" name="id_tracking" value="<?= $idTrackingEnc ?>">
+                <div class="form-group">
+                    <label class="font-weight-bold">Kelompok Form (Opsional)</label>
+                    <select name="kelompok_form" class="form-control">
+                        <option value="">-- Umum / Tanpa Form --</option>
+                        <option value="Form A">Form A</option>
+                        <option value="Form B">Form B</option>
+                        <option value="Form C">Form C</option>
+                        <option value="Form D">Form D</option>
+                        <option value="Form E">Form E</option>
+                    </select>
+                </div>
                 <div class="form-group">
                     <div class="d-flex justify-content-between align-items-center mb-1">
                         <label class="font-weight-bold mb-0">Nama Dokumen Tambahan <span class="text-danger">*</span></label>
