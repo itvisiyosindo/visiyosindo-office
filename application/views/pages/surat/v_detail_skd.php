@@ -85,12 +85,13 @@
         </div>
 			<?php
 		    $ttd = "ttd_1";
-				if((sessPenggunaId() == '70')){
-					$ttd = 'ttd_1';
-				}else if((sessPenggunaId() == '21')){
-					$ttd = 'ttd_2';
-				}else if((sessPenggunaId() == '54')){
+				$id_penandatangan_skd = !empty($data_skd[0]->id_penandatangan) ? $data_skd[0]->id_penandatangan : '';
+				if (isAdmin() || sessPenggunaId() == '54' || sessPenggunaId() == '23' || ($id_penandatangan_skd !== '' && sessPenggunaId() == $id_penandatangan_skd)) {
 					$ttd = 'ttd_persetujuan';
+				} else if (sessPenggunaId() == '70') {
+					$ttd = 'ttd_1';
+				} else if (sessPenggunaId() == '21') {
+					$ttd = 'ttd_2';
 				}
 		?>
 		<input type="hidden" id="level_ttd" value="<?= $ttd ?>"> 
