@@ -402,7 +402,7 @@ class Md_acc_transfer extends CI_Model
         }
 
         if (!empty($row->id_jurnal)) {
-            $vRes = $accEngine->voidJournal((int) $row->id_jurnal, $reason, $userId, null, false);
+            $vRes = $accEngine->voidJournal((int) $row->id_jurnal, $reason, $row->tgl_pemindahan, false);
             if (!$vRes['ok']) {
                 $this->db->trans_rollback();
                 return $vRes;

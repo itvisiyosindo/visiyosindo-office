@@ -110,7 +110,15 @@ class Md_acc_ledger extends CI_Model
             $this->db->where('h.tgl_jurnal <=', $filters['tgl_sampai']);
         }
         if (!empty($filters['status'])) {
-            $this->db->where('h.status', strtoupper($filters['status']));
+            $st = strtoupper($filters['status']);
+            if ($st === 'VOID') {
+                $this->db->group_start()
+                    ->where('h.status', 'VOID')
+                    ->or_where('h.reversed_by_id IS NOT NULL', null, false)
+                    ->group_end();
+            } else {
+                $this->db->where('h.status', $st);
+            }
         }
         if (!empty($filters['sumber_modul'])) {
             $this->db->where('h.sumber_modul', strtoupper($filters['sumber_modul']));
@@ -142,10 +150,10 @@ class Md_acc_ledger extends CI_Model
     {
         $this->db->select("
             COUNT(*) AS total,
-            SUM(CASE WHEN h.status = 'POSTED' THEN 1 ELSE 0 END) AS posted_cnt,
+            SUM(CASE WHEN h.status = 'POSTED' AND h.reversed_by_id IS NULL THEN 1 ELSE 0 END) AS posted_cnt,
             SUM(CASE WHEN h.status = 'DRAFT' THEN 1 ELSE 0 END) AS draft_cnt,
-            SUM(CASE WHEN h.status = 'VOID' THEN 1 ELSE 0 END) AS void_cnt,
-            COALESCE(SUM(CASE WHEN h.status = 'POSTED' THEN h.total_debit_idr ELSE 0 END), 0) AS sum_posted_idr
+            SUM(CASE WHEN h.status = 'VOID' OR h.reversed_by_id IS NOT NULL THEN 1 ELSE 0 END) AS void_cnt,
+            COALESCE(SUM(CASE WHEN h.status = 'POSTED' AND h.reversed_by_id IS NULL AND (h.sumber_modul != 'REVERSAL' OR h.reversal_of_id IS NULL) THEN h.total_debit_idr ELSE 0 END), 0) AS sum_posted_idr
         ")->from('acc_jurnal_header h');
         $this->_applyJournalFilters($filters);
         return $this->db->get()->row();

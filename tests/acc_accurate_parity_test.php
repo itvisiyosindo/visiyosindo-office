@@ -111,9 +111,12 @@ foreach ($asideTargets as $slug) {
     assert_true($found, "Sidebar target '{$slug}' maps to an existing controller or route");
 }
 
-// 5. Verify Accounting_engine supports id_departemen and id_proyek
+// 5. Verify Accounting_engine supports id_departemen/id_proyek and has no double-reversal bug
 $engSrc = file_get_contents(__DIR__ . '/../application/libraries/Accounting_engine.php');
 assert_true(strpos($engSrc, 'id_departemen') !== false && strpos($engSrc, 'id_proyek') !== false, 'Accounting_engine supports id_departemen and id_proyek');
+assert_true(preg_match('/function\s+voidJournal\b(.*?)public\s+function/s', $engSrc, $mVoid) === 1, 'voidJournal() found in Accounting_engine');
+assert_true(strpos($mVoid[1], 'reversed_by_id') !== false, 'voidJournal() guards against double reversal using reversed_by_id');
+assert_true(strpos($mVoid[1], "'status'         => 'VOID'") === false && strpos($mVoid[1], "'status' => 'VOID'") === false, 'voidJournal() keeps original journal POSTED so original + reversal = 0');
 
 echo "ALL ACCURATE PARITY TESTS PASSED!\n";
 echo " - Catalog Categories : " . count($expectedCats) . " (+ Memorize = 16)\n";

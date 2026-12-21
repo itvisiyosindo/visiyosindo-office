@@ -346,6 +346,10 @@ class Accounting_engine
 
     /**
      * Void an existing posted journal by creating an exact reversal entry.
+     * PSAK / Accurate Online Audit-Trail Standard:
+     * - The original journal stays status='POSTED' (marked with reversed_by_id & void metadata)
+     * - An exact mirror reversal journal is created with status='POSTED' and reversal_of_id
+     * - Both entries remain in the GL audit trail and cancel out to net Rp 0.00 across all reports.
      */
     public function voidJournal($idJurnal, $reason = 'Void transaksi', $tglReversal = null, $useTransaction = true)
     {
@@ -354,8 +358,11 @@ class Accounting_engine
         if (!$header) {
             return ['ok' => false, 'error' => 'Jurnal tidak ditemukan.'];
         }
-        if ($header->status === 'VOID') {
-            return ['ok' => false, 'error' => 'Jurnal ' . $header->no_jurnal . ' sudah berstatus VOID.'];
+        if ($header->status === 'VOID' || !empty($header->reversed_by_id)) {
+            return ['ok' => false, 'error' => 'Jurnal ' . $header->no_jurnal . ' sudah dibatalkan (VOID / Reversed).'];
+        }
+        if ($header->status !== 'POSTED') {
+            return ['ok' => false, 'error' => 'Hanya jurnal berstatus POSTED yang dapat dibuatkan jurnal balik.'];
         }
 
         $tglRev      = $tglReversal ? date('Y-m-d', strtotime($tglReversal)) : $header->tgl_jurnal;
@@ -371,7 +378,7 @@ class Accounting_engine
 
         $revLines = [];
         foreach ($details as $d) {
-            $revLines[] = [
+            $revLine = [
                 'id_coa'        => (int) $d->id_coa,
                 'keterangan'    => '[REVERSAL] ' . ($d->keterangan ?: $header->no_jurnal),
                 'debit_idr'     => (float) $d->kredit_idr,
@@ -385,13 +392,20 @@ class Accounting_engine
                 'id_gudang'     => $d->id_gudang,
                 'id_divisi'     => $d->id_divisi,
             ];
+            if (isset($d->id_departemen)) {
+                $revLine['id_departemen'] = $d->id_departemen;
+            }
+            if (isset($d->id_proyek)) {
+                $revLine['id_proyek'] = $d->id_proyek;
+            }
+            $revLines[] = $revLine;
         }
 
         if ($useTransaction) {
             $db->trans_begin();
         }
 
-        $revRes = $this->postJournal([
+        $revHeader = [
             'tgl_jurnal'     => $tglRev,
             'sumber_modul'   => 'REVERSAL',
             'sumber_id'      => (int) $header->id,
@@ -401,7 +415,18 @@ class Accounting_engine
             'kurs'           => (float) $header->kurs,
             'is_auto'        => 1,
             'reversal_of_id' => (int) $header->id,
-        ], $revLines, false);
+        ];
+        if (!empty($header->id_divisi)) {
+            $revHeader['id_divisi'] = (int) $header->id_divisi;
+        }
+        if (!empty($header->id_departemen)) {
+            $revHeader['id_departemen'] = (int) $header->id_departemen;
+        }
+        if (!empty($header->id_proyek)) {
+            $revHeader['id_proyek'] = (int) $header->id_proyek;
+        }
+
+        $revRes = $this->postJournal($revHeader, $revLines, false);
 
         if (!$revRes['ok']) {
             if ($useTransaction) {
@@ -410,9 +435,9 @@ class Accounting_engine
             return $revRes;
         }
 
+        // Keep original journal status='POSTED' so original (+X) + reversal (-X) = 0 in all GL queries.
         $userId = function_exists('sessPenggunaId') ? (int) sessPenggunaId() : null;
         $db->where('id', (int) $header->id)->update('acc_jurnal_header', [
-            'status'         => 'VOID',
             'reversed_by_id' => (int) $revRes['id_jurnal'],
             'void_by'        => $userId,
             'void_at'        => date('Y-m-d H:i:s'),

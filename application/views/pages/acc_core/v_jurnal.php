@@ -403,7 +403,10 @@ document.addEventListener('DOMContentLoaded', function() {
 
             var html = '';
             rows.forEach(function(r) {
-                var badge = r.status === 'POSTED' ? 'acc-badge-open' : (r.status === 'DRAFT' ? 'acc-badge-closed' : 'acc-badge-locked');
+                var isReversed = (Number(r.reversed_by_id || 0) > 0) || (r.status === 'VOID');
+                var isReversal = (r.sumber_modul === 'REVERSAL' && Number(r.reversal_of_id || 0) > 0);
+                var statusLabel = isReversed ? 'REVERSED' : (isReversal ? 'REVERSAL' : r.status);
+                var badge = isReversed ? 'acc-badge-locked' : (r.status === 'POSTED' ? (isReversal ? 'acc-badge-system' : 'acc-badge-open') : 'acc-badge-closed');
                 var tgl = r.tgl_jurnal ? r.tgl_jurnal.split('-').reverse().join('/') : '-';
                 var btns = '<div class="btn-group btn-group-sm">' +
                     '<button type="button" class="btn btn-outline-info btn-view-jrn" data-id="' + r.id + '" title="Rincian Jurnal"><i class="fas fa-eye"></i></button>' +
@@ -412,19 +415,19 @@ document.addEventListener('DOMContentLoaded', function() {
                     btns += '<button type="button" class="btn btn-outline-primary btn-edit-jrn" data-id="' + r.id + '" title="Edit Draft"><i class="fas fa-edit"></i></button>' +
                         '<button type="button" class="btn btn-outline-success btn-post-draft" data-id="' + r.id + '" title="Posting"><i class="fas fa-check"></i></button>' +
                         '<button type="button" class="btn btn-outline-danger btn-del-draft" data-id="' + r.id + '" title="Hapus Draft"><i class="fas fa-trash"></i></button>';
-                } else if (r.status === 'POSTED') {
+                } else if (r.status === 'POSTED' && !isReversed && !isReversal) {
                     btns += '<button type="button" class="btn btn-outline-danger btn-void-jrn" data-id="' + r.id + '" data-no="' + esc(r.no_jurnal) + '" title="Void / Jurnal Balik"><i class="fas fa-ban"></i></button>';
                 }
                 btns += '</div>';
 
-                html += '<tr class="' + (r.status === 'VOID' ? 'acc-row-inactive' : '') + '">' +
+                html += '<tr class="' + (isReversed ? 'acc-row-inactive' : '') + '">' +
                     '<td>' + tgl + '</td>' +
                     '<td><a href="javascript:void(0)" class="acc-code btn-view-jrn" data-id="' + r.id + '">' + esc(r.no_jurnal) + '</a></td>' +
                     '<td><span class="acc-badge acc-badge-system">' + esc(r.sumber_modul) + '</span></td>' +
                     '<td><div>' + esc(r.deskripsi || '-') + '</div>' + (r.sumber_no ? '<small class="text-muted">Ref: ' + esc(r.sumber_no) + '</small>' : '') + '</td>' +
                     '<td class="text-center">' + (r.line_count || 0) + '</td>' +
                     '<td class="acc-num font-weight-bold">Rp ' + fmtNum(r.total_debit_idr) + '</td>' +
-                    '<td class="text-center"><span class="acc-badge ' + badge + '">' + esc(r.status) + '</span></td>' +
+                    '<td class="text-center"><span class="acc-badge ' + badge + '">' + esc(statusLabel) + '</span></td>' +
                     '<td class="text-center">' + btns + '</td>' +
                     '</tr>';
             });
@@ -447,13 +450,16 @@ document.addEventListener('DOMContentLoaded', function() {
             }
             var j = res.data;
             $('#rjNo').text(j.no_jurnal);
-            if (j.status === 'POSTED') {
+            var isReversed = (Number(j.reversed_by_id || 0) > 0) || (j.status === 'VOID');
+            var isReversal = (j.sumber_modul === 'REVERSAL' && Number(j.reversal_of_id || 0) > 0);
+            if (j.status === 'POSTED' && !isReversed && !isReversal) {
                 $('#rjBtnVoid').show().data('no', j.no_jurnal);
             }
-            var badge = j.status === 'POSTED' ? 'acc-badge-open' : (j.status === 'DRAFT' ? 'acc-badge-closed' : 'acc-badge-locked');
+            var badge = isReversed ? 'acc-badge-locked' : (j.status === 'POSTED' ? 'acc-badge-open' : 'acc-badge-closed');
+            var statusLbl = isReversed ? 'REVERSED' : (isReversal ? 'REVERSAL' : j.status);
             var html = '<div class="row mb-3" style="font-size:12.5px;">' +
                 '<div class="col-md-6"><strong>Tanggal:</strong> ' + esc(j.tgl_jurnal) + '<br><strong>Sumber:</strong> ' + esc(j.sumber_modul) + (j.sumber_no ? ' (' + esc(j.sumber_no) + ')' : '') + '<br><strong>Dibuat Oleh:</strong> ' + esc(j.created_by_name || '-') + '</div>' +
-                '<div class="col-md-6"><strong>Status:</strong> <span class="acc-badge ' + badge + '">' + esc(j.status) + '</span><br><strong>Mata Uang / Kurs:</strong> ' + esc(j.currency_code) + ' (Rp ' + fmtNum(j.kurs) + ')' +
+                '<div class="col-md-6"><strong>Status:</strong> <span class="acc-badge ' + badge + '">' + esc(statusLbl) + '</span><br><strong>Mata Uang / Kurs:</strong> ' + esc(j.currency_code) + ' (Rp ' + fmtNum(j.kurs) + ')' +
                 (j.reversed_by_no ? '<br><strong class="text-danger">Dibalik oleh:</strong> ' + esc(j.reversed_by_no) : '') +
                 (j.reversal_of_no ? '<br><strong class="text-info">Jurnal Balik dari:</strong> ' + esc(j.reversal_of_no) : '') +
                 '</div></div>';
