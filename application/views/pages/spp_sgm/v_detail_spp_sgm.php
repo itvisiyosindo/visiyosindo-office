@@ -161,7 +161,11 @@ $borderTint = $spp->status === Md_spp_sgm::STATUS_DISETUJUI ? '#bbf7d0'
     <!-- Top Action Bar -->
     <div class="sgm-action-bar">
         <div class="d-flex flex-wrap align-items-center" style="gap: 10px;">
-            <a href="<?= base_url('spp_sgm') ?>" class="sgm-btn neutral"><i class="fas fa-arrow-left"></i> Daftar SPP SGM</a>
+            <?php if (!empty($can_access_persetujuan)): ?>
+                <a href="<?= base_url('spp_sgm') ?>" class="sgm-btn neutral"><i class="fas fa-arrow-left"></i> Daftar SPP SGM</a>
+            <?php else: ?>
+                <a href="<?= base_url('spp_sgm/create') ?>" class="sgm-btn neutral"><i class="fas fa-plus"></i> Buat Pengajuan Baru</a>
+            <?php endif; ?>
             <span class="font-weight-bold" style="font-size:14px; color:#0f172a;"><?= html_escape($spp->no_spp) ?></span>
             <span class="sgm-status-pill" style="color:<?= $meta['color'] ?>; background:<?= $meta['bg'] ?>; border-color:<?= $borderTint ?>;">
                 <span class="sgm-status-dot" style="background:<?= $meta['color'] ?>;"></span>

@@ -385,7 +385,7 @@
 										<?php } ?>
 
 
-										<?php if (function_exists('canAccessSppSgm') && canAccessSppSgm()) { ?>
+										<?php if (function_exists('canAccessSppSgmPersetujuan') && canAccessSppSgmPersetujuan()) { ?>
 											<?php
 											$pendingSppSgm = 0;
 											$ciSppSgm =& get_instance();

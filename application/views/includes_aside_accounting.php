@@ -253,7 +253,7 @@
 						</ul>
 					</li>
 
-					<?php if (function_exists('canAccessSppSgm') && canAccessSppSgm()): ?>
+					<?php if (function_exists('canAccessSppSgmPersetujuan') && canAccessSppSgmPersetujuan()): ?>
 					<?php
 					$pendingSppAcc = 0;
 					$ciSppAcc =& get_instance();

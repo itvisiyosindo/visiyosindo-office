@@ -132,40 +132,48 @@ $setUser = function ($uid, $nama, $email, $loginType = 'Karyawan', $jabatan = ''
     ];
 };
 
-// Sinta Kartika (Head of SGM) -> BOLEH akses & BOLEH buat pengajuan
+// Sinta Kartika (Head of SGM) -> BOLEH akses persetujuan & BOLEH buat pengajuan
 $setUser(901, 'Sinta Kartika', 'sintakartika@visiyosindo.com', 'Karyawan', 'Head of SGM');
+assertSame(true, isSintaKartika(), 'Sinta Kartika detected');
+assertSame(true, canAccessSppSgmPersetujuan(), 'Sinta Kartika can access persetujuan');
 assertSame(true, canAccessSppSgm(), 'Sinta Kartika can access');
 assertSame(true, canCreateSppSgm(), 'Sinta Kartika can create');
 assertSame(true, isSgmHead(), 'Sinta Kartika is SGM Head');
 
-// Karyawan SGM terdaftar (ID 743) -> BOLEH akses & buat pengajuan
+// Karyawan SGM biasa (ID 743) -> BOLEH buat pengajuan, TIDAK BOLEH akses menu Persetujuan
 $setUser(743, 'Staff SGM', 'sgm@visiyosindo.com', 'Karyawan', 'Staff Operasional');
-assertSame(true, canAccessSppSgm(), 'SGM ID 743 can access');
+assertSame(false, canAccessSppSgmPersetujuan(), 'Regular SGM staff cannot access persetujuan');
+assertSame(true, canAccessSppSgm(), 'SGM ID 743 can access own SPP');
 assertSame(true, canCreateSppSgm(), 'SGM ID 743 can create');
 
-// Meilina Safitri (ID 23) -> BOLEH akses (Accounting), TIDAK membuat pengajuan SGM
+// Meilina Safitri (ID 23) -> BOLEH akses persetujuan (Accounting), TIDAK membuat pengajuan SGM
 $setUser(23, 'Meilina Safitri', 'meilina@visiyosindo.com', 'Hrd', 'Accounting & Finance');
 assertSame(true, isMeilinaSafitri(), 'Meilina detected');
+assertSame(true, canAccessSppSgmPersetujuan(), 'Meilina can access persetujuan');
 assertSame(true, canAccessSppSgm(), 'Meilina can access');
 assertSame(false, canCreateSppSgm(), 'Meilina cannot create');
 
-// Bob Ariyos (ID 54) -> BOLEH akses (Direktur), TIDAK membuat pengajuan SGM
+// Bob Ariyos (ID 54) -> BOLEH akses persetujuan (Direktur), TIDAK membuat pengajuan SGM
 $setUser(54, 'Bob Ariyos', 'bob@visiyosindo.com', 'Hrd', 'Director');
 assertSame(true, isBobAriyos(), 'Bob detected');
+assertSame(true, canAccessSppSgmPersetujuan(), 'Bob can access persetujuan');
 assertSame(true, canAccessSppSgm(), 'Bob can access');
 assertSame(false, canCreateSppSgm(), 'Bob cannot create');
 
-// Karyawan VYM biasa (non-SGM, bukan Meilina/Bob/Admin) -> DITOLAK TOTAL
+// Karyawan VYM biasa (non-SGM, bukan Sinta/Meilina/Bob/Admin) -> DITOLAK TOTAL
 $setUser(106, 'Staff VYM Lain', 'staff@visiyosindo.com', 'Karyawan', 'Accounting VYM');
+assertSame(false, canAccessSppSgmPersetujuan(), 'Non-SGM VYM user cannot access persetujuan');
 assertSame(false, canAccessSppSgm(), 'Non-SGM VYM user must be denied');
 assertSame(false, canCreateSppSgm(), 'Non-SGM VYM user cannot create');
 
 // HRD / GM VYM biasa (ID 33 Yolanda Pratiwi) -> DITOLAK TOTAL
 $setUser(33, 'Yolanda Pratiwi', 'yolanda@visiyosindo.com', 'Hrd', 'General Manager');
+assertSame(false, canAccessSppSgmPersetujuan(), 'Non-related VYM GM cannot access persetujuan');
 assertSame(false, canAccessSppSgm(), 'Non-related VYM GM must be denied');
 
-// Administrator -> BOLEH akses & buat
+// Administrator -> BOLEH akses persetujuan & buat
 $setUser(1, 'Administrator', 'admin@visiyosindo.com', 'Administrator', 'IT');
+assertSame(true, canAccessSppSgmPersetujuan(), 'Admin can access persetujuan');
 assertSame(true, canAccessSppSgm(), 'Admin can access');
 assertSame(true, canCreateSppSgm(), 'Admin can create');
 

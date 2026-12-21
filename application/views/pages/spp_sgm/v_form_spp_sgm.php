@@ -172,9 +172,15 @@ if ($isEdit && !empty($items)) {
                         <?= $isEdit ? 'No. SPP: <strong>' . html_escape($spp->no_spp) . '</strong>' : 'Nomor SPP (format <code>NNN/SPP/SGM/BULAN/TAHUN</code>) akan dibuat otomatis saat dikirim.' ?>
                     </div>
                 </div>
-                <a href="<?= $isEdit ? base_url('spp_sgm/detail/' . (int) $spp->id) : base_url('spp_sgm') ?>" class="sgm-btn-topback">
-                    <i class="fas fa-arrow-left"></i> Kembali
-                </a>
+                <?php if ($isEdit): ?>
+                    <a href="<?= base_url('spp_sgm/detail/' . (int) $spp->id) ?>" class="sgm-btn-topback">
+                        <i class="fas fa-arrow-left"></i> Kembali
+                    </a>
+                <?php elseif (!empty($can_access_persetujuan)): ?>
+                    <a href="<?= base_url('spp_sgm') ?>" class="sgm-btn-topback">
+                        <i class="fas fa-arrow-left"></i> Kembali
+                    </a>
+                <?php endif; ?>
             </div>
 
             <!-- Section 1: Rincian Pembayaran -->
@@ -378,7 +384,13 @@ if ($isEdit && !empty($items)) {
 
             <!-- Footer Actions -->
             <div class="sgm-form-foot">
-                <a href="<?= $isEdit ? base_url('spp_sgm/detail/' . (int) $spp->id) : base_url('spp_sgm') ?>" class="sgm-btn-cancel">Batal</a>
+                <?php if ($isEdit): ?>
+                    <a href="<?= base_url('spp_sgm/detail/' . (int) $spp->id) ?>" class="sgm-btn-cancel">Batal</a>
+                <?php elseif (!empty($can_access_persetujuan)): ?>
+                    <a href="<?= base_url('spp_sgm') ?>" class="sgm-btn-cancel">Batal</a>
+                <?php else: ?>
+                    <span></span>
+                <?php endif; ?>
                 <button type="submit" class="btn sgm-btn-submit" id="btn-submit-spp">
                     <i class="fas fa-paper-plane"></i>
                     <span><?= $isRejected ? 'Simpan Revisi & Ajukan Ulang' : ($isEdit ? 'Simpan Perubahan' : 'Ajukan SPP SGM') ?></span>

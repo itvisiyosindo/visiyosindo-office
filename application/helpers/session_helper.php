@@ -267,14 +267,30 @@ function isSgmHead()
 	return ($jabatan !== '' && preg_match('/\b(head|kepala|manager|pimpinan)\b/i', $jabatan) === 1);
 }
 
+function isSintaKartika()
+{
+	// shortcut: cek nama/email sesi karena pengguna_id Sinta Kartika belum dikunci dari DB produksi; tambahkan ID tetap bila sudah diverifikasi
+	$nama  = strtolower(preg_replace('/\s+/', '', (string) sessNama()));
+	$email = strtolower(preg_replace('/[^a-z0-9]/', '', (string) sessEmail()));
+	return (
+		strpos($nama, 'sintakartika') !== false ||
+		strpos($email, 'sintakartika') !== false
+	);
+}
+
+function canAccessSppSgmPersetujuan()
+{
+	return (isAdmin() || isSintaKartika() || isMeilinaSafitri() || isBobAriyos()) ? TRUE : FALSE;
+}
+
 function canAccessSppSgm()
 {
-	return (isAdmin() || isSgmUser() || isMeilinaSafitri() || isBobAriyos()) ? TRUE : FALSE;
+	return (isAdmin() || isSgmUser() || isSintaKartika() || isMeilinaSafitri() || isBobAriyos()) ? TRUE : FALSE;
 }
 
 function canCreateSppSgm()
 {
-	return (isAdmin() || isSgmUser()) ? TRUE : FALSE;
+	return (isAdmin() || isSgmUser() || isSintaKartika()) ? TRUE : FALSE;
 }
 
 function isSukma()

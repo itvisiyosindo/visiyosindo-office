@@ -17,6 +17,7 @@ class Spp_sgm extends CI_Controller
         return [
             'is_admin'      => function_exists('isAdmin') && isAdmin(),
             'is_sgm'        => function_exists('isSgmUser') && isSgmUser(),
+            'is_sinta'      => function_exists('isSintaKartika') && isSintaKartika(),
             'is_sgm_head'   => function_exists('isSgmHead') && isSgmHead(),
             'is_accounting' => function_exists('isMeilinaSafitri') && isMeilinaSafitri(),
             'is_direktur'   => function_exists('isBobAriyos') && isBobAriyos(),
@@ -87,7 +88,7 @@ class Spp_sgm extends CI_Controller
 
     private function _canViewAll(array $roles)
     {
-        return $roles['is_admin'] || $roles['is_accounting'] || $roles['is_direktur'] || $roles['is_sgm_head'];
+        return !empty($roles['is_admin']) || !empty($roles['is_sinta']) || !empty($roles['is_accounting']) || !empty($roles['is_direktur']);
     }
 
     private function _canViewRecord($spp, $uid, array $roles)
@@ -108,6 +109,11 @@ class Spp_sgm extends CI_Controller
     public function index()
     {
         $uid   = $this->_requireAccess();
+        if (!(function_exists('canAccessSppSgmPersetujuan') && canAccessSppSgmPersetujuan())) {
+            $this->session->set_flashdata('error', 'Menu Persetujuan SPP Khusus SGM hanya dapat diakses oleh Sinta Kartika, Meilina Safitri, dan Bob Ariyos.');
+            redirect((function_exists('canCreateSppSgm') && canCreateSppSgm()) ? base_url('spp_sgm/create') : base_url('dashboard'));
+            return;
+        }
         $roles = $this->_roleFlags();
         $canViewAll = $this->_canViewAll($roles);
 
@@ -156,14 +162,15 @@ class Spp_sgm extends CI_Controller
 
         $user = $this->md_spp_sgm->findUserById($uid);
         $page_data = [
-            'switch'      => $this->_resolveSwitch(),
-            'page_name'   => 'spp_sgm/v_form_spp_sgm',
-            'page_title'  => 'Ajukan SPP Khusus SGM',
-            'page_desc'   => 'Form pengajuan Surat Permintaan Pembayaran PT. Sumpah Gajah Mada',
-            'mode'        => 'create',
-            'spp'         => null,
-            'items'       => [],
-            'currentUser' => $user,
+            'switch'                 => $this->_resolveSwitch(),
+            'page_name'              => 'spp_sgm/v_form_spp_sgm',
+            'page_title'             => 'Ajukan SPP Khusus SGM',
+            'page_desc'              => 'Form pengajuan Surat Permintaan Pembayaran PT. Sumpah Gajah Mada',
+            'mode'                   => 'create',
+            'spp'                    => null,
+            'items'                  => [],
+            'currentUser'            => $user,
+            'can_access_persetujuan' => function_exists('canAccessSppSgmPersetujuan') && canAccessSppSgmPersetujuan(),
         ];
         $this->load->view('index', $page_data);
     }
@@ -184,14 +191,15 @@ class Spp_sgm extends CI_Controller
         }
 
         $page_data = [
-            'switch'      => $this->_resolveSwitch(),
-            'page_name'   => 'spp_sgm/v_form_spp_sgm',
-            'page_title'  => ($spp->status === Md_spp_sgm::STATUS_DITOLAK ? 'Revisi & Ajukan Ulang SPP SGM' : 'Edit Pengajuan SPP SGM'),
-            'page_desc'   => 'No. SPP: ' . $spp->no_spp,
-            'mode'        => 'edit',
-            'spp'         => $spp,
-            'items'       => $this->md_spp_sgm->getItems($spp->id),
-            'currentUser' => $this->md_spp_sgm->findUserById($spp->created_by ?: $uid),
+            'switch'                 => $this->_resolveSwitch(),
+            'page_name'              => 'spp_sgm/v_form_spp_sgm',
+            'page_title'             => ($spp->status === Md_spp_sgm::STATUS_DITOLAK ? 'Revisi & Ajukan Ulang SPP SGM' : 'Edit Pengajuan SPP SGM'),
+            'page_desc'              => 'No. SPP: ' . $spp->no_spp,
+            'mode'                   => 'edit',
+            'spp'                    => $spp,
+            'items'                  => $this->md_spp_sgm->getItems($spp->id),
+            'currentUser'            => $this->md_spp_sgm->findUserById($spp->created_by ?: $uid),
+            'can_access_persetujuan' => function_exists('canAccessSppSgmPersetujuan') && canAccessSppSgmPersetujuan(),
         ];
         $this->load->view('index', $page_data);
     }
@@ -222,18 +230,19 @@ class Spp_sgm extends CI_Controller
         }
 
         $page_data = [
-            'switch'        => $this->_resolveSwitch(),
-            'page_name'     => 'spp_sgm/v_detail_spp_sgm',
-            'page_title'    => 'Detail SPP Khusus SGM',
-            'page_desc'     => 'No. SPP: ' . $spp->no_spp,
-            'spp'           => $spp,
-            'items'         => $this->md_spp_sgm->getItems($spp->id),
-            'riwayat'       => $riwayat,
-            'roles'         => $roles,
-            'approve_check' => $approveCheck,
-            'can_revise'    => $canRevise,
-            'can_delete'    => $canRevise,
-            'current_uid'   => $uid,
+            'switch'                 => $this->_resolveSwitch(),
+            'page_name'              => 'spp_sgm/v_detail_spp_sgm',
+            'page_title'             => 'Detail SPP Khusus SGM',
+            'page_desc'              => 'No. SPP: ' . $spp->no_spp,
+            'spp'                    => $spp,
+            'items'                  => $this->md_spp_sgm->getItems($spp->id),
+            'riwayat'                => $riwayat,
+            'roles'                  => $roles,
+            'approve_check'          => $approveCheck,
+            'can_revise'             => $canRevise,
+            'can_delete'             => $canRevise,
+            'can_access_persetujuan' => function_exists('canAccessSppSgmPersetujuan') && canAccessSppSgmPersetujuan(),
+            'current_uid'            => $uid,
         ];
         $this->load->view('index', $page_data);
     }
@@ -600,7 +609,8 @@ class Spp_sgm extends CI_Controller
         }
         $this->md_spp_sgm->softDelete($spp->id);
         addLog('Hapus SPP SGM', 'Menghapus SPP SGM No: ' . $spp->no_spp);
-        ajaxReturnDie('success', 'Pengajuan SPP SGM berhasil dihapus.', base_url('spp_sgm'));
+        $afterDelete = (function_exists('canAccessSppSgmPersetujuan') && canAccessSppSgmPersetujuan()) ? base_url('spp_sgm') : base_url('spp_sgm/create');
+        ajaxReturnDie('success', 'Pengajuan SPP SGM berhasil dihapus.', $afterDelete);
     }
 
     // =========================================================================
