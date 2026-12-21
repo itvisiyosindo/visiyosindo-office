@@ -262,7 +262,7 @@ class Jadwal_instalasi extends CI_Controller
         grantAccessFor('all');
         $roles = $this->getRoleFlags();
 
-        // Ambil kolom pelanggan secara aman sesuai schema DB
+        // Ambil kolom pelanggan secara aman sesuai schema DB (termasuk cpname & kontak untuk form Buat Tiket)
         $pelangganList = [];
         if ($this->db->table_exists('pelanggan')) {
             $pFields = array_flip($this->db->list_fields('pelanggan'));
@@ -270,8 +270,23 @@ class Jadwal_instalasi extends CI_Controller
             if (isset($pFields['alamat'])) $cols[] = 'alamat';
             if (isset($pFields['kota'])) $cols[] = 'kota';
             if (isset($pFields['provinsi'])) $cols[] = 'provinsi';
+            if (isset($pFields['cpname'])) $cols[] = 'cpname';
+            if (isset($pFields['kontak'])) $cols[] = 'kontak';
             $this->db->select(implode(', ', $cols))->order_by('identitas_pelanggan', 'ASC');
             $pelangganList = $this->db->get('pelanggan')->result();
+        }
+
+        // Ambil daftar kategori tiket (topik) untuk modal Buat Ticketing
+        $kategoriTiketList = [];
+        if ($this->db->table_exists('topik')) {
+            $tFields = array_flip($this->db->list_fields('topik'));
+            if (isset($tFields['id_topik'], $tFields['nama'])) {
+                $this->db->select('id_topik, nama')->from('topik');
+                if (isset($tFields['is_active'])) $this->db->where('is_active', 1);
+                if (isset($tFields['status'])) $this->db->where('status', 1);
+                $this->db->order_by('nama', 'ASC');
+                $kategoriTiketList = $this->db->get()->result();
+            }
         }
 
         $page_data['switch'] = 'helpdesk';
@@ -281,7 +296,7 @@ class Jadwal_instalasi extends CI_Controller
         $page_data['roles'] = $roles;
         $page_data['teknisi_list'] = $roles['teknisi_list'];
         $page_data['pelanggan_list'] = $pelangganList;
-        $page_data['tiket_list'] = $this->Md_jadwal_instalasi->getActiveTikets(150);
+        $page_data['kategori_tiket_list'] = $kategoriTiketList;
         $page_data['surat_dinas_list'] = $this->Md_jadwal_instalasi->getSuratDinasList(150);
         $page_data['form_customer_url'] = Md_jadwal_instalasi::FORM_CUSTOMER_URL;
         $page_data['min_date_h3'] = date('Y-m-d', strtotime('+3 days'));
@@ -525,26 +540,8 @@ class Jadwal_instalasi extends CI_Controller
         }
 
         $hariDinas = Md_jadwal_instalasi::countHariDinas($tanggalMulai, $tanggalSelesai);
-        $idTiket = (int) $this->input->post('id_tiket') ?: null;
-        $kodeTiket = trim((string) $this->input->post('kode_tiket')) ?: null;
-
-        // Jika ditautkan ke Job Tiket yang sudah punya Surat Dinas terbit dari GA, sinkron otomatis agar tidak double
-        $tiketSuratDone = false;
-        $tiketSuratFile = null;
-        if ($idTiket && $this->db->table_exists('tiket')) {
-            $tRow = $this->db->select('kode_tiket, status_surat_dinas, file_surat_dinas')->get_where('tiket', ['id_tiket' => $idTiket])->row();
-            if ($tRow) {
-                if (!$kodeTiket) $kodeTiket = $tRow->kode_tiket;
-                if ((int) $tRow->status_surat_dinas === 2 || !empty($tRow->file_surat_dinas)) {
-                    $tiketSuratDone = true;
-                    $tiketSuratFile = $tRow->file_surat_dinas ?: null;
-                }
-            }
-        }
 
         $data = [
-            'id_tiket' => $idTiket,
-            'kode_tiket' => $kodeTiket,
             'jenis_po' => in_array($jenisPo, ['PO Mesin', 'PO Ukes & Upar', 'PO Kalibrasi'], true) ? $jenisPo : 'PO Mesin',
             'no_po' => trim((string) $this->input->post('no_po')) ?: null,
             'id_pelanggan' => (int) $this->input->post('id_pelanggan') ?: null,
@@ -553,6 +550,7 @@ class Jadwal_instalasi extends CI_Controller
             'provinsi' => trim((string) $this->input->post('provinsi')) ?: null,
             'kota' => trim((string) $this->input->post('kota')) ?: null,
             'unit_instalasi' => $unitInstalasi,
+            'pihak_ketiga' => trim((string) $this->input->post('pihak_ketiga')) ?: null,
             'catatan' => trim((string) $this->input->post('catatan')) ?: null,
             'tanggal_mulai' => $tanggalMulai,
             'tanggal_selesai' => $tanggalSelesai,
@@ -566,19 +564,11 @@ class Jadwal_instalasi extends CI_Controller
             if ((int) $existing->is_locked === 0) {
                 $data['status'] = ($tanggalMulai && $teknisiId) ? 'rencana' : 'draft';
             }
-            if ($tiketSuratDone && $existing->surat_dinas_status === 'belum') {
-                $data['surat_dinas_status'] = 'selesai';
-                if ($tiketSuratFile) $data['surat_dinas_file'] = $tiketSuratFile;
-            }
             $this->Md_jadwal_instalasi->update($existing->id, $data);
             $savedId = $existing->id;
         } else {
             $data['kode_jadwal'] = $this->Md_jadwal_instalasi->generateKode();
             $data['status'] = ($tanggalMulai && $teknisiId) ? 'rencana' : 'draft';
-            if ($tiketSuratDone) {
-                $data['surat_dinas_status'] = 'selesai';
-                if ($tiketSuratFile) $data['surat_dinas_file'] = $tiketSuratFile;
-            }
             $data['created_by'] = $roles['uid'];
             $savedId = $this->Md_jadwal_instalasi->insert($data);
             if ($savedId <= 0) {
@@ -600,8 +590,12 @@ class Jadwal_instalasi extends CI_Controller
             $custSaved = $saved ? $saved->nama_customer : $namaCustomer;
             $kotaSaved = $saved ? ($saved->kota ?: '-') : ($data['kota'] ?: '-');
             $tekSaved = $saved ? ($saved->teknisi_nama ?: '-') : '-';
-            $planMsg = 'Rencana Jadwal Instalasi ' . $kodeSaved . ' (' . $custSaved . ' - ' . $kotaSaved . ') tgl ' . date('d/m/Y', strtotime($tanggalMulai)) . ' | Teknisi: ' . $tekSaved;
+            $planMsg = 'Rencana Jadwal Instalasi ' . $kodeSaved . ' (' . $custSaved . ' - ' . $kotaSaved . ') est. tgl ' . date('d/m/Y', strtotime($tanggalMulai)) . ' | Teknisi: ' . $tekSaved;
             $this->notifyUser($teknisiId, $planMsg, $roles['uid']);
+            if (!$existing) {
+                $isInst = strcasecmp($data['jenis_po'], 'PO Mesin') === 0;
+                $this->notifyRole($isInst ? 'head_tech' : 'visilab', $planMsg . ' — Mohon cek form kelayakan & verifikasi.', $roles['uid']);
+            }
             $this->notifyDivisionRoom('wa_teknisi_vym', $planMsg, $roles['uid']);
         }
 
@@ -638,10 +632,13 @@ class Jadwal_instalasi extends CI_Controller
 
         $side = $this->input->post('side');
         $update = ['updated_by' => $roles['uid']];
+        $isInstalasiOnly = $this->isPoInstalasi($row);
+        $verifier1Label = $isInstalasiOnly ? 'Head of Technician' : 'Admin Visilab';
 
         if ($side === 'visilab') {
-            if (!$roles['is_visilab_cro']) {
-                return $this->jsonOut(['status' => false, 'message' => 'Hanya Admin Visilab/CRO yang dapat memverifikasi sisi Visilab.'], 403);
+            $canVerif1 = $roles['is_admin'] || ($isInstalasiOnly ? $roles['is_head_tech'] : $roles['is_visilab_cro']);
+            if (!$canVerif1) {
+                return $this->jsonOut(['status' => false, 'message' => 'Untuk ' . $row->jenis_po . ', verifikasi kelayakan dilakukan oleh ' . $verifier1Label . '.'], 403);
             }
             $update['verif_visilab_by'] = $roles['uid'];
             $update['verif_visilab_at'] = date('Y-m-d H:i:s');
@@ -683,12 +680,12 @@ class Jadwal_instalasi extends CI_Controller
             $this->Md_jadwal_instalasi->syncToVisilabJadwal($updated);
             $justLocked = true;
 
-            $this->notifyRole('accounting', 'Jadwal Instalasi Terkunci ' . $updated->kode_jadwal . ' (' . $updated->nama_customer . ') - Mohon koordinasi tiket & hotel bila diajukan PIC', $roles['uid']);
+            $this->notifyRole('accounting', 'Jadwal Instalasi Terkunci ' . $updated->kode_jadwal . ' (' . $updated->nama_customer . ') - Mohon koordinasi tiket & hotel bila diajukan', $roles['uid']);
             if ($updated->teknisi_id) {
                 $this->notifyUser($updated->teknisi_id, 'Jadwal Instalasi ' . $updated->kode_jadwal . ' (' . $updated->nama_customer . ') tgl ' . date('d/m/Y', strtotime($updated->tanggal_mulai)) . ' telah TERKUNCI setelah verifikasi.', $roles['uid']);
             }
-            $lockMsg = 'Jadwal ' . $updated->kode_jadwal . ' (' . $updated->nama_customer . ') tgl ' . date('d/m/Y', strtotime($updated->tanggal_mulai)) . ' telah TERVERIFIKASI & TERKUNCI. Silakan tarik Surat Dinas & ajukan opsi tiket/hotel ke Bu Mulya.';
-            if ($this->isPoInstalasi($updated)) {
+            $lockMsg = 'Jadwal ' . $updated->kode_jadwal . ' (' . $updated->nama_customer . ') tgl ' . date('d/m/Y', strtotime($updated->tanggal_mulai)) . ' telah TERVERIFIKASI & TERKUNCI. Silakan lanjutkan Buat Job Tiket, tarik Surat Dinas, & ajukan opsi tiket/hotel ke Bu Mulya.';
+            if ($isInstalasiOnly) {
                 $this->notifyRole('head_tech', $lockMsg, $roles['uid']);
             }
             $this->notifyDivisionRoom('wa_teknisi_vym', $lockMsg, $roles['uid']);
@@ -696,17 +693,186 @@ class Jadwal_instalasi extends CI_Controller
         } else {
             // Ingatkan pihak lainnya yang belum memverifikasi
             if ($side === 'visilab' && $updated->teknisi_id) {
-                $this->notifyUser($updated->teknisi_id, 'Admin Visilab telah memverifikasi ' . $updated->kode_jadwal . ' (' . $updated->nama_customer . '). Mohon verifikasi dari sisi Teknisi agar jadwal terkunci.', $roles['uid']);
+                $this->notifyUser($updated->teknisi_id, $verifier1Label . ' telah memverifikasi ' . $updated->kode_jadwal . ' (' . $updated->nama_customer . '). Mohon verifikasi dari sisi Teknisi agar jadwal terkunci.', $roles['uid']);
             } elseif ($side === 'teknisi') {
-                $this->notifyRole('visilab', 'Teknisi telah memverifikasi ' . $updated->kode_jadwal . ' (' . $updated->nama_customer . '). Mohon verifikasi dari sisi Admin Visilab agar jadwal terkunci.', $roles['uid']);
+                $this->notifyRole($isInstalasiOnly ? 'head_tech' : 'visilab', 'Teknisi telah memverifikasi ' . $updated->kode_jadwal . ' (' . $updated->nama_customer . '). Mohon verifikasi dari sisi ' . $verifier1Label . ' agar jadwal terkunci.', $roles['uid']);
             }
         }
 
         $msg = $justLocked
-            ? 'Verifikasi lengkap! Jadwal TERKUNCI & tersinkron ke kalender Visilab.'
+            ? 'Verifikasi lengkap! Jadwal TERKUNCI & tersinkron ke kalender Visilab. Silakan lanjutkan Buat Job Tiket.'
             : 'Verifikasi berhasil dicatat. Menunggu verifikasi pihak lainnya untuk mengunci jadwal.';
 
         $this->jsonOut(['status' => true, 'message' => $msg, 'data' => $updated]);
+    }
+
+    private function resolveYuliannisaId()
+    {
+        static $cached = null;
+        if ($cached !== null) {
+            return $cached;
+        }
+        $row = $this->db->select('pengguna_id')
+            ->from('pengguna')
+            ->where('status', 1)
+            ->where('is_active', 1)
+            ->group_start()
+                ->like('nama', 'Yuliannisa')
+                ->or_like('email', 'yuliannisa')
+            ->group_end()
+            ->order_by('pengguna_id', 'DESC')
+            ->limit(1)
+            ->get()
+            ->row();
+        $cached = $row ? (int) $row->pengguna_id : 770;
+        return $cached;
+    }
+
+    /**
+     * TAHAP 3: Buat Job Tiket persis seperti menu Tambah Ticketing (Tiket::add), otomatis ditautkan ke jadwal instalasi ini.
+     */
+    public function buat_tiket($id)
+    {
+        grantAccessFor('all');
+        $roles = $this->getRoleFlags();
+        $row = $this->Md_jadwal_instalasi->getById($id);
+        if (!$row) {
+            return $this->jsonOut(['status' => false, 'message' => 'Data jadwal tidak ditemukan.'], 404);
+        }
+        if ((int) $row->is_locked !== 1) {
+            return $this->jsonOut(['status' => false, 'message' => 'Job Tiket hanya dapat dibuat setelah verifikasi kelayakan selesai & jadwal terkunci.'], 422);
+        }
+        if (!empty($row->id_tiket)) {
+            return $this->jsonOut(['status' => false, 'message' => 'Job Tiket sudah pernah dibuat untuk jadwal ini (' . ($row->kode_tiket ?: ('#' . $row->id_tiket)) . ').'], 422);
+        }
+
+        $subject = trim((string) $this->input->post('subject', true));
+        $kategori = trim((string) $this->input->post('kategori', true));
+        $prioritas = trim((string) $this->input->post('prioritas', true));
+        if ($subject === '') {
+            return $this->jsonOut(['status' => false, 'message' => 'Subject tiket wajib diisi.'], 422);
+        }
+        if ($kategori === '' || !is_numeric($kategori)) {
+            return $this->jsonOut(['status' => false, 'message' => 'Kategori tiket wajib dipilih.'], 422);
+        }
+        if ($prioritas === '' || !is_numeric($prioritas)) {
+            return $this->jsonOut(['status' => false, 'message' => 'Prioritas tiket wajib dipilih.'], 422);
+        }
+
+        $this->load->model(['md_tiket', 'md_pelanggan', 'md_db_kepegawaian', 'md_pengguna']);
+
+        $isPelangganManual = (bool) $this->input->post('pelanggan_manual_flag', true);
+        if ($isPelangganManual) {
+            $pelangganManual = trim((string) $this->input->post('pelanggan_manual', true));
+            if ($pelangganManual === '') {
+                return $this->jsonOut(['status' => false, 'message' => 'Nama pelanggan manual wajib diisi.'], 422);
+            }
+            $idPelangganDb = null;
+            $namaPelangganDb = $pelangganManual;
+        } else {
+            $idPelanggan = trim((string) $this->input->post('list_pelanggan', true));
+            if ($idPelanggan === '') {
+                return $this->jsonOut(['status' => false, 'message' => 'Pelanggan wajib dipilih.'], 422);
+            }
+            $dataPelanggan = $this->md_pelanggan->getById($idPelanggan);
+            if (empty($dataPelanggan)) {
+                return $this->jsonOut(['status' => false, 'message' => 'Data pelanggan tidak ditemukan.'], 422);
+            }
+            $idPelangganDb = (int) $idPelanggan;
+            $namaPelangganDb = $dataPelanggan[0]->identitas_pelanggan;
+        }
+
+        $tglDeadline = trim((string) $this->input->post('tgl_deadline', true));
+        if ($tglDeadline !== '') {
+            if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $tglDeadline) || !strtotime($tglDeadline)) {
+                return $this->jsonOut(['status' => false, 'message' => 'Format tanggal deadline tidak valid.'], 422);
+            }
+            if ($tglDeadline < date('Y-m-d')) {
+                return $this->jsonOut(['status' => false, 'message' => 'Tanggal deadline tidak boleh kurang dari hari ini.'], 422);
+            }
+        }
+
+        $parseDate = function ($v) {
+            $v = trim((string) $v);
+            if ($v === '') return null;
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', $v)) return $v;
+            if (preg_match('/^(\d{2})-(\d{2})-(\d{4})$/', $v, $m)) return $m[3] . '-' . $m[2] . '-' . $m[1];
+            return function_exists('date_db_format') ? (date_db_format($v) ?: null) : null;
+        };
+        $waktuMulai = $parseDate($this->input->post('start', true)) ?: ($row->tanggal_mulai ?: date('Y-m-d'));
+        $waktuSelesai = $tglDeadline !== '' ? $tglDeadline : ($parseDate($this->input->post('end', true)) ?: ($row->tanggal_selesai ?: date('Y-m-d', strtotime('+2 days'))));
+
+        if (method_exists($this->md_db_kepegawaian, 'reset_increment')) {
+            @$this->md_db_kepegawaian->reset_increment('tiket');
+        }
+        $idTik = $this->md_tiket->getTiketKodeId();
+        $nextNum = (is_null($idTik) ? 0 : (int) $idTik->id_tiket) + 1;
+        $numPad = str_pad((string) $nextNum, 3, '0', STR_PAD_LEFT);
+        $romawi = [1 => 'I', 2 => 'II', 3 => 'III', 4 => 'IV', 5 => 'V', 6 => 'VI', 7 => 'VII', 8 => 'VIII', 9 => 'IX', 10 => 'X', 11 => 'XI', 12 => 'XII'];
+        $kodeTiket = $numPad . '/TKN/' . ($romawi[(int) date('n')] ?? 'I') . '/' . date('Y');
+
+        $idVisilab = (int) ($this->input->post('id_visilab', true) ?: 1);
+        $idPenerima = ($idVisilab === 2) ? $this->resolveYuliannisaId() : 755;
+
+        $tiketData = [
+            'kode_tiket' => $kodeTiket,
+            'subject' => $subject,
+            'id_pelanggan' => $idPelangganDb,
+            'pelanggan' => $namaPelangganDb,
+            'nama_cp' => trim((string) $this->input->post('nama_contact_person', true)),
+            'nomer_cp' => trim((string) $this->input->post('contact_person', true)),
+            'id_pembuat' => $roles['uid'],
+            'id_topik' => (int) $kategori,
+            'prioritas' => (int) $prioritas,
+            'deskripsi' => trim((string) $this->input->post('deskripsi', true)),
+            'file_pendukung' => trim((string) $this->input->post('attachment', true)),
+            'file_invoice' => trim((string) $this->input->post('invoice', true)),
+            'status_tiket' => 1,
+            'status_Visit' => 1,
+            'status_surat_dinas' => 0,
+            'status_pembiayaan' => 0,
+            'waktu_mulai' => $waktuMulai,
+            'waktu_selesai' => $waktuSelesai,
+            'log_tiket' => 1,
+            'perusahaan' => 0,
+            'id_visilab' => $idVisilab,
+            'id_penerima' => $idPenerima,
+        ];
+
+        $this->md_tiket->addTiket($tiketData);
+        $newTiketId = (int) $this->db->insert_id();
+        if ($newTiketId <= 0) {
+            return $this->jsonOut(['status' => false, 'message' => 'Gagal membuat Job Tiket di database.'], 500);
+        }
+
+        $this->md_tiket->addUpdateTiket([
+            'id_tiket' => $newTiketId,
+            'kode_tiket' => $kodeTiket,
+            'id_pembuat' => $roles['uid'],
+            'update' => $subject,
+            'status' => '1',
+            'file_update' => '',
+        ]);
+
+        $this->Md_jadwal_instalasi->update($id, [
+            'id_tiket' => $newTiketId,
+            'kode_tiket' => $kodeTiket,
+            'updated_by' => $roles['uid'],
+        ]);
+
+        if (function_exists('addLog')) {
+            @addLog('Menambahkan Tiket', 'Menambah Tiket ' . $kodeTiket . ' dari Jadwal Instalasi ' . $row->kode_jadwal);
+        }
+
+        $msg = 'Job Tiket ' . $kodeTiket . ' telah dibuat untuk ' . $row->kode_jadwal . ' (' . $namaPelangganDb . ' — ' . $subject . '). Mohon segera dispatch / proses di menu Ticketing.';
+        $this->notifyUser($idPenerima, $msg, $roles['uid']);
+        $this->notifyDivisionRoom($idVisilab === 2 ? 'wa_visilab' : 'wa_teknisi_vym', $msg, $roles['uid']);
+
+        $this->jsonOut([
+            'status' => true,
+            'message' => 'Job Tiket ' . $kodeTiket . ' berhasil dibuat & ditautkan ke jadwal ini.',
+            'data' => ['id_tiket' => $newTiketId, 'kode_tiket' => $kodeTiket],
+        ]);
     }
 
     /**
@@ -1239,6 +1405,115 @@ class Jadwal_instalasi extends CI_Controller
         $this->jsonOut(['status' => true, 'message' => 'Link E-Tiket & Voucher Hotel berhasil dikirim ke PIC, Teknisi, & Grup Teknisi.']);
     }
 
+    /**
+     * Ajukan Hotel Tambahan / Perpanjangan pada PO / Jadwal yang sama setelah pemesanan sebelumnya selesai (tiket_terbit).
+     */
+    public function ajukan_hotel_tambahan($id)
+    {
+        grantAccessFor('all');
+        $roles = $this->getRoleFlags();
+        $row = $this->Md_jadwal_instalasi->getById($id);
+        if (!$row || (int) $row->is_locked !== 1 || $row->status === 'batal') {
+            return $this->jsonOut(['status' => false, 'message' => 'Pengajuan hotel tambahan hanya dapat dilakukan pada jadwal aktif yang sudah terkunci.'], 422);
+        }
+        if ($row->akomodasi_stage !== 'tiket_terbit') {
+            return $this->jsonOut(['status' => false, 'message' => 'Pengajuan hotel tambahan hanya tersedia setelah tahap pemesanan tiket/hotel sebelumnya selesai.'], 422);
+        }
+        if (!$this->canActAkomodasiPic($row, $roles)) {
+            $ownerLabel = $this->isPoInstalasi($row) ? 'Head of Technician (untuk PO Mesin / Instalasi)' : 'Admin Visilab (untuk PO Ukes & Upar / Kalibrasi)';
+            return $this->jsonOut(['status' => false, 'message' => 'Pengajuan hotel tambahan hanya dapat dilakukan oleh ' . $ownerLabel . '.'], 403);
+        }
+
+        $checkin = trim((string) $this->input->post('hotel_checkin'));
+        $checkout = trim((string) $this->input->post('hotel_checkout'));
+        $malam = max(1, (int) $this->input->post('hotel_malam'));
+        $catatan = trim((string) $this->input->post('pic_request_catatan')) ?: null;
+        if ($checkin === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $checkin)) {
+            return $this->jsonOut(['status' => false, 'message' => 'Tanggal check-in hotel tambahan wajib diisi.'], 422);
+        }
+        if ($checkout === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $checkout)) {
+            $checkout = date('Y-m-d', strtotime($checkin . ' +' . $malam . ' days'));
+        }
+
+        $history = [];
+        if (!empty($row->akomodasi_history)) {
+            $decoded = json_decode((string) $row->akomodasi_history, true);
+            if (is_array($decoded)) {
+                $history = $decoded;
+            }
+        }
+        $prevRound = count($history) + 1;
+        $history[] = [
+            'round' => $prevRound,
+            'archived_at' => date('Y-m-d H:i:s'),
+            'moda_transport' => $row->moda_transport,
+            'perlu_pesawat' => (int) $row->perlu_pesawat,
+            'perlu_hotel' => (int) $row->perlu_hotel,
+            'hotel_nama' => $row->hotel_nama,
+            'hotel_checkin' => $row->hotel_checkin,
+            'hotel_checkout' => $row->hotel_checkout,
+            'hotel_malam' => (int) $row->hotel_malam,
+            'pesawat_nominal' => (float) $row->pesawat_nominal,
+            'biaya_darat' => (float) $row->biaya_darat,
+            'hotel_nominal' => (float) $row->hotel_nominal,
+            'pengajuan_acc_nominal' => (float) $row->pengajuan_acc_nominal,
+            'pesawat_kode_booking' => $row->pesawat_kode_booking,
+            'hotel_kode_booking' => $row->hotel_kode_booking,
+            'pesawat_tiket_gdrive' => $row->pesawat_tiket_gdrive,
+            'hotel_voucher_gdrive' => $row->hotel_voucher_gdrive,
+            'pilihan_pic_text' => $row->pilihan_pic_text,
+            'tiket_terbit_at' => $row->tiket_terbit_at,
+        ];
+        $newRound = $prevRound + 1;
+
+        $this->Md_jadwal_instalasi->update($id, [
+            'akomodasi_history' => json_encode($history, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+            'moda_transport' => 'Tidak Perlu',
+            'perlu_pesawat' => 0,
+            'pesawat_nominal' => 0,
+            'biaya_darat' => 0,
+            'pesawat_status' => 'tidak_perlu',
+            'pesawat_kode_booking' => null,
+            'pesawat_tiket_gdrive' => null,
+            'perlu_hotel' => 1,
+            'hotel_nama' => null,
+            'hotel_checkin' => $checkin,
+            'hotel_checkout' => $checkout,
+            'hotel_malam' => $malam,
+            'hotel_nominal' => 0,
+            'hotel_status' => 'diajukan',
+            'hotel_kode_booking' => null,
+            'hotel_voucher_gdrive' => null,
+            'pic_request_catatan' => '[Hotel Tambahan Tahap #' . $newRound . ']' . ($catatan ? ' ' . $catatan : ''),
+            'pic_request_by' => $roles['uid'],
+            'pic_request_at' => date('Y-m-d H:i:s'),
+            'opsi_acc_text' => null,
+            'opsi_acc_gdrive' => null,
+            'opsi_acc_by' => null,
+            'opsi_acc_at' => null,
+            'pilihan_pic_text' => null,
+            'pilihan_pic_by' => null,
+            'pilihan_pic_at' => null,
+            'pengajuan_acc_nominal' => 0,
+            'pengajuan_acc_gdrive' => null,
+            'akomodasi_catatan' => null,
+            'biaya_approved_by' => null,
+            'biaya_approved_at' => null,
+            'biaya_approval_catatan' => null,
+            'tiket_terbit_by' => null,
+            'tiket_terbit_at' => null,
+            'akomodasi_stage' => 'minta_opsi',
+            'akomodasi_status' => 'menunggu',
+            'updated_by' => $roles['uid'],
+        ]);
+
+        $msg = 'Permintaan Hotel Tambahan / Perpanjangan (Tahap #' . $newRound . ') untuk ' . $row->kode_jadwal . ' (' . $row->nama_customer . ' - ' . ($row->kota ?: '-') . ', Teknisi: ' . ($row->teknisi_nama ?: '-') . '). Check-in: ' . date('d/m/Y', strtotime($checkin)) . ' s/d ' . date('d/m/Y', strtotime($checkout)) . ' (' . $malam . ' mlm)' . ($catatan ? ' | Catatan: ' . $catatan : '') . '. Mohon Bu Mulya carikan opsi hotel & lampirkan link opsi.';
+        $this->notifyRole('accounting', $msg, $roles['uid']);
+        $this->notifyDivisionRoom('wa_teknisi_vym', $msg, $roles['uid']);
+
+        $this->jsonOut(['status' => true, 'message' => 'Pengajuan Hotel Tambahan (Tahap #' . $newRound . ') berhasil dikirim ke Bu Mulya. Pemesanan sebelumnya tersimpan di riwayat.']);
+    }
+
     private function sendPreDepartureTaskNotif($row, $senderId)
     {
         if (!$row || empty($row->teknisi_id)) {
@@ -1448,8 +1723,8 @@ class Jadwal_instalasi extends CI_Controller
         $sheet->setTitle('Rekap Instalasi');
 
         $headers = [
-            'No', 'Kode', 'Jenis PO', 'No PO', 'Tanggal Mulai', 'Tanggal Selesai', 'Hari Dinas',
-            'Teknisi', 'Nama Customer', 'Alamat Customer', 'Kota/Provinsi', 'Unit Instalasi',
+            'No', 'Kode', 'Jenis PO', 'No PO', 'Tgl Mulai Estimasi', 'Tgl Selesai Estimasi', 'Hari Dinas',
+            'Teknisi', 'Nama Customer', 'Alamat Customer', 'Kota/Provinsi', 'Unit Instalasi', 'Pihak Ketiga',
             'Status Jadwal', 'Status Surat Dinas', 'No Surat Dinas', 'Pesawat', 'Hotel',
             'Status Biaya Dinas', 'Total Biaya Dinas (Rp)', 'Ceklis Pra-Berangkat', 'Dokumentasi'
         ];
@@ -1477,19 +1752,20 @@ class Jadwal_instalasi extends CI_Controller
             $sheet->setCellValue('J' . $rNum, $r->alamat_customer ?: '-');
             $sheet->setCellValue('K' . $rNum, trim(($r->kota ?: '') . ' / ' . ($r->provinsi ?: ''), ' /'));
             $sheet->setCellValue('L' . $rNum, $r->unit_instalasi);
-            $sheet->setCellValue('M' . $rNum, strtoupper($r->status));
-            $sheet->setCellValue('N' . $rNum, strtoupper($r->surat_dinas_status));
-            $sheet->setCellValue('O' . $rNum, $r->surat_dinas_nomor ?: '-');
-            $sheet->setCellValue('P' . $rNum, $pesawatInfo);
-            $sheet->setCellValue('Q' . $rNum, $hotelInfo);
-            $sheet->setCellValue('R' . $rNum, strtoupper($r->akomodasi_status));
-            $sheet->setCellValue('S' . $rNum, (float) ($r->estimasi_biaya ?: 0));
-            $sheet->setCellValue('T' . $rNum, !empty($r->ceklis_filled_at) ? ('SIAP BERANGKAT (' . $r->ceklis_filled_at . ')') : 'BELUM DIISI');
-            $sheet->setCellValue('U' . $rNum, $r->dokumentasi ? base_url($r->dokumentasi) : 'Belum ada');
+            $sheet->setCellValue('M' . $rNum, !empty($r->pihak_ketiga) ? $r->pihak_ketiga : '-');
+            $sheet->setCellValue('N' . $rNum, strtoupper($r->status));
+            $sheet->setCellValue('O' . $rNum, strtoupper($r->surat_dinas_status));
+            $sheet->setCellValue('P' . $rNum, $r->surat_dinas_nomor ?: '-');
+            $sheet->setCellValue('Q' . $rNum, $pesawatInfo);
+            $sheet->setCellValue('R' . $rNum, $hotelInfo);
+            $sheet->setCellValue('S' . $rNum, strtoupper($r->akomodasi_status));
+            $sheet->setCellValue('T' . $rNum, (float) ($r->estimasi_biaya ?: 0));
+            $sheet->setCellValue('U' . $rNum, !empty($r->ceklis_filled_at) ? ('SIAP BERANGKAT (' . $r->ceklis_filled_at . ')') : 'BELUM DIISI');
+            $sheet->setCellValue('V' . $rNum, $r->dokumentasi ? base_url($r->dokumentasi) : 'Belum ada');
             $rNum++;
         }
 
-        foreach (range('A', 'U') as $c) {
+        foreach (range('A', 'V') as $c) {
             $sheet->getColumnDimension($c)->setAutoSize(true);
         }
 

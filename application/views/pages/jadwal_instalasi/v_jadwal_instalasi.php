@@ -27,10 +27,10 @@
     .ji-stepper .step-pill.rejected { background:#fee2e2; color:#991b1b; border:1px solid #fca5a5; }
     #modalFormJadwal .select2-container { width:100% !important; }
     .ji-total-box { background:#eff6ff; border:1px solid #bfdbfe; border-radius:6px; padding:8px 12px; font-weight:700; color:#1e40af; }
-    #modalFormJadwal, #modalDetail, #modalApiConfig { overflow-y:auto !important; }
-    #modalFormJadwal .modal-dialog, #modalDetail .modal-dialog { margin:0.75rem auto; }
-    #modalFormJadwal .modal-content, #modalDetail .modal-content { overflow:hidden; }
-    #modalFormJadwal .modal-body, #modalDetail .modal-body { max-height:calc(100vh - 170px) !important; overflow-y:auto !important; padding-bottom:24px !important; -webkit-overflow-scrolling:touch; }
+    #modalFormJadwal, #modalDetail, #modalApiConfig, #modalBuatTiket { overflow-y:auto !important; }
+    #modalFormJadwal .modal-dialog, #modalDetail .modal-dialog, #modalBuatTiket .modal-dialog { margin:0.75rem auto; }
+    #modalFormJadwal .modal-content, #modalDetail .modal-content, #modalBuatTiket .modal-content { overflow:hidden; }
+    #modalFormJadwal .modal-body, #modalDetail .modal-body, #modalBuatTiket .modal-body { max-height:calc(100vh - 170px) !important; overflow-y:auto !important; padding-bottom:24px !important; -webkit-overflow-scrolling:touch; }
 </style>
 
 <header class="page-header">
@@ -236,28 +236,6 @@
             </div>
             <div class="modal-body">
                 <input type="hidden" name="id" id="f_id">
-                <input type="hidden" name="kode_tiket" id="f_kode_tiket">
-                <div class="form-row">
-                    <div class="form-group col-md-12">
-                        <label><i class="fas fa-ticket-alt text-primary mr-1"></i>Tautkan Job Tiket <small class="text-muted">(Opsional — menarik otomatis customer, teknisi &amp; status Surat Dinas GA agar tidak double)</small></label>
-                        <select name="id_tiket" id="f_id_tiket" class="form-control form-control-sm">
-                            <option value="">-- Tidak ditautkan / pilih Job Tiket aktif --</option>
-                            <?php foreach (($tiket_list ?? []) as $tk): ?>
-                                <option value="<?= (int) $tk->id_tiket ?>"
-                                    data-kode="<?= htmlspecialchars((string) $tk->kode_tiket) ?>"
-                                    data-pelanggan-id="<?= (int) ($tk->id_pelanggan ?? 0) ?>"
-                                    data-nama="<?= htmlspecialchars((string) ($tk->nama_pelanggan ?? '')) ?>"
-                                    data-alamat="<?= htmlspecialchars((string) ($tk->pelanggan_alamat ?? '')) ?>"
-                                    data-kota="<?= htmlspecialchars((string) ($tk->pelanggan_kota ?? '')) ?>"
-                                    data-provinsi="<?= htmlspecialchars((string) ($tk->pelanggan_provinsi ?? '')) ?>"
-                                    data-teknisi="<?= (int) ($tk->id_penerima ?? 0) ?>"
-                                    data-unit="<?= htmlspecialchars((string) ($tk->subject ?? '')) ?>">
-                                    <?= htmlspecialchars($tk->kode_tiket . ' — ' . ($tk->nama_pelanggan ?: '-') . ' (' . substr((string) $tk->subject, 0, 45) . ')') ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
-                    </div>
-                </div>
                 <div class="form-row">
                     <div class="form-group col-md-4">
                         <label>Jenis PO *</label>
@@ -274,6 +252,13 @@
                     <div class="form-group col-md-4">
                         <label>Unit yang Diinstalasi *</label>
                         <input type="text" name="unit_instalasi" id="f_unit_instalasi" class="form-control form-control-sm" required placeholder="Nama / tipe unit">
+                    </div>
+                </div>
+
+                <div class="form-row">
+                    <div class="form-group col-md-12">
+                        <label>Pihak Ketiga <small class="text-muted">(Jika ada — opsional)</small></label>
+                        <input type="text" name="pihak_ketiga" id="f_pihak_ketiga" class="form-control form-control-sm" placeholder="Nama vendor / pihak ketiga terkait (kosongkan jika tidak ada)">
                     </div>
                 </div>
 
@@ -316,11 +301,11 @@
 
                 <div class="form-row">
                     <div class="form-group col-md-4">
-                        <label>Tanggal Mulai <small class="text-danger">(Min H-3)</small></label>
+                        <label>Tanggal Mulai Estimasi <small class="text-danger">(Min H-3)</small></label>
                         <input type="date" name="tanggal_mulai" id="f_tanggal_mulai" class="form-control form-control-sm" min="<?= $min_date_h3 ?>">
                     </div>
                     <div class="form-group col-md-4">
-                        <label>Tanggal Selesai</label>
+                        <label>Tanggal Selesai Estimasi</label>
                         <input type="date" name="tanggal_selesai" id="f_tanggal_selesai" class="form-control form-control-sm" min="<?= $min_date_h3 ?>">
                     </div>
                     <div class="form-group col-md-4">
@@ -420,6 +405,119 @@
                 <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Tutup</button>
             </div>
         </div>
+    </div>
+</div>
+
+<!-- MODAL BUAT JOB TIKET (Persis Form Tambah Ticketing, Auto-Prefill dari Jadwal) -->
+<div class="modal fade" id="modalBuatTiket" data-backdrop="static" tabindex="-1" role="dialog">
+    <div class="modal-dialog modal-lg" role="document">
+        <form id="formBuatTiket" class="modal-content" autocomplete="off">
+            <div class="modal-header bg-dark text-white py-2 px-3">
+                <h5 class="modal-title mb-0"><i class="fas fa-ticket-alt mr-1"></i> Form Tambah Job Tiket</h5>
+                <button type="button" class="close text-white" data-dismiss="modal"><span>&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <div class="alert alert-info py-1 px-2 small mb-3">
+                    <i class="fas fa-magic mr-1"></i>Data yang sudah diketahui dari Jadwal Instalasi otomatis terisi di bawah ini. Lengkapi field wajib lainnya lalu klik <strong>Simpan Tiket</strong>.
+                </div>
+                <div class="form-group mb-2">
+                    <label class="small font-weight-bold">Pelanggan <span class="text-danger">*</span></label>
+                    <div class="custom-control custom-checkbox mb-1">
+                        <input type="checkbox" class="custom-control-input" id="bt_chk_manual" name="pelanggan_manual_flag" value="1">
+                        <label class="custom-control-label small text-info" for="bt_chk_manual"><i class="fas fa-user-edit mr-1"></i>Pelanggan tidak terdaftar (input manual)</label>
+                    </div>
+                    <div id="bt_wrap_select">
+                        <select class="form-control form-control-sm" id="bt_list_pelanggan" name="list_pelanggan">
+                            <option value="">- Pilih Pelanggan -</option>
+                            <?php foreach ($pelanggan_list as $p): ?>
+                                <option value="<?= (int) $p->id_pelanggan ?>"
+                                    data-cpname="<?= htmlspecialchars(isset($p->cpname) ? (string) $p->cpname : '', ENT_QUOTES) ?>"
+                                    data-kontak="<?= htmlspecialchars(isset($p->kontak) ? (string) $p->kontak : '', ENT_QUOTES) ?>">
+                                    <?= htmlspecialchars($p->identitas_pelanggan) ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div id="bt_wrap_manual" style="display:none;">
+                        <input type="text" class="form-control form-control-sm" id="bt_pelanggan_manual" name="pelanggan_manual" placeholder="Ketik nama pelanggan...">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group col-md-6 mb-2">
+                        <label class="small font-weight-bold">Nama Contact Person</label>
+                        <input type="text" class="form-control form-control-sm" id="bt_nama_cp" name="nama_contact_person" placeholder="Masukkan Nama CP Customer untuk Notifikasi">
+                    </div>
+                    <div class="form-group col-md-6 mb-2">
+                        <label class="small font-weight-bold">Contact Person</label>
+                        <input type="text" class="form-control form-control-sm" id="bt_contact_person" name="contact_person" placeholder="Masukkan Nomor WA CP Customer untuk Notifikasi">
+                    </div>
+                </div>
+                <div class="form-group mb-2">
+                    <label class="small font-weight-bold">Subject <span class="text-danger">*</span></label>
+                    <input type="text" class="form-control form-control-sm" id="bt_subject" name="subject" placeholder="Masukkan Subject (Instalasi, Trouble, Ukes, Upar, etc)" required>
+                </div>
+                <div class="form-row">
+                    <div class="form-group col-md-6 mb-2">
+                        <label class="small font-weight-bold">Kategori Tiket <span class="text-danger">*</span></label>
+                        <select class="form-control form-control-sm" id="bt_kategori" name="kategori" required>
+                            <option value="">- Pilih Kategori -</option>
+                            <?php foreach (($kategori_tiket_list ?? []) as $kt): ?>
+                                <option value="<?= (int) $kt->id_topik ?>"><?= htmlspecialchars($kt->nama) ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                    <div class="form-group col-md-6 mb-2">
+                        <label class="small font-weight-bold">Prioritas <span class="text-danger">*</span></label>
+                        <select class="form-control form-control-sm" id="bt_prioritas" name="prioritas" required>
+                            <option value="">- Pilih Prioritas -</option>
+                            <option value="1">Low</option>
+                            <option value="2">Medium</option>
+                            <option value="3">High</option>
+                            <option value="4">Urgent</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group mb-2">
+                    <label class="small font-weight-bold">Deskripsi <span class="text-danger">*</span></label>
+                    <textarea class="form-control form-control-sm" id="bt_deskripsi" name="deskripsi" rows="3" placeholder="Masukkan Deskripsi (Instalasi, Trouble, Ukes, Upar, etc)" required></textarea>
+                </div>
+                <div class="form-row">
+                    <div class="form-group col-md-6 mb-2">
+                        <label class="small font-weight-bold">File Pendukung</label>
+                        <input type="text" class="form-control form-control-sm" id="bt_attachment" name="attachment" placeholder="Masukkan Link Google Drive untuk data pendukung">
+                    </div>
+                    <div class="form-group col-md-6 mb-2">
+                        <label class="small font-weight-bold">File Invoice</label>
+                        <input type="text" class="form-control form-control-sm" id="bt_invoice" name="invoice" placeholder="Masukkan Link Google Drive untuk file invoice">
+                    </div>
+                </div>
+                <div class="form-row">
+                    <div class="form-group col-md-4 mb-2">
+                        <label class="small font-weight-bold">Waktu Pengerjaan (Mulai) <span class="text-danger">*</span></label>
+                        <input type="date" class="form-control form-control-sm" id="bt_start" name="start" required>
+                    </div>
+                    <div class="form-group col-md-4 mb-2">
+                        <label class="small font-weight-bold">Waktu Pengerjaan (Selesai) <span class="text-danger">*</span></label>
+                        <input type="date" class="form-control form-control-sm" id="bt_end" name="end" required>
+                    </div>
+                    <div class="form-group col-md-4 mb-2">
+                        <label class="small font-weight-bold">Deadline Pengerjaan / Task <span class="text-danger">*</span></label>
+                        <input type="date" class="form-control form-control-sm" id="bt_tgl_deadline" name="tgl_deadline" min="<?= date('Y-m-d') ?>" value="<?= date('Y-m-d', strtotime('+2 days')) ?>" required>
+                    </div>
+                </div>
+                <div class="form-group mb-0">
+                    <label class="small font-weight-bold">Apakah ada UKES atau UPAR ? <span class="text-danger">*</span></label>
+                    <select class="form-control form-control-sm" id="bt_id_visilab" name="id_visilab" required>
+                        <option value="1">Tidak</option>
+                        <option value="2">Ada</option>
+                    </select>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Tutup</button>
+                <button type="submit" class="btn btn-success btn-sm"><i class="fas fa-save mr-1"></i> Simpan Tiket</button>
+            </div>
+        </form>
     </div>
 </div>
 
@@ -628,10 +726,18 @@ document.addEventListener('DOMContentLoaded', function() {
                 width: '100%'
             });
         }
-        if ($.fn.select2 && !$('#f_id_tiket').data('select2')) {
-            $('#f_id_tiket').select2({
-                dropdownParent: $('#modalFormJadwal'),
-                placeholder: '-- Pilih Job Tiket aktif (opsional) --',
+        if ($.fn.select2 && !$('#bt_list_pelanggan').data('select2')) {
+            $('#bt_list_pelanggan').select2({
+                dropdownParent: $('#modalBuatTiket'),
+                placeholder: '- Pilih Pelanggan -',
+                allowClear: true,
+                width: '100%'
+            });
+        }
+        if ($.fn.select2 && !$('#bt_kategori').data('select2')) {
+            $('#bt_kategori').select2({
+                dropdownParent: $('#modalBuatTiket'),
+                placeholder: '- Pilih Kategori -',
                 allowClear: true,
                 width: '100%'
             });
@@ -680,11 +786,10 @@ document.addEventListener('DOMContentLoaded', function() {
         prefill = prefill || {};
         $('#formJadwal')[0].reset();
         $('#f_id').val(prefill.id || '');
-        $('#f_kode_tiket').val(prefill.kode_tiket || '');
-        $('#f_id_tiket').val(prefill.id_tiket || '').trigger('change.select2');
         $('#modalFormTitle').text(prefill.id ? 'Ubah Jadwal Instalasi (' + (prefill.kode_jadwal || '') + ')' : 'Input Jadwal Instalasi Unit');
         if (prefill.jenis_po) $('#f_jenis_po').val(prefill.jenis_po);
         if (prefill.no_po) $('#f_no_po').val(prefill.no_po);
+        if (prefill.pihak_ketiga) $('#f_pihak_ketiga').val(prefill.pihak_ketiga);
         $('#f_id_pelanggan').val(prefill.id_pelanggan || '').trigger('change.select2');
         if (prefill.nama_customer) $('#f_nama_customer').val(prefill.nama_customer);
         if (prefill.alamat_customer) $('#f_alamat_customer').val(prefill.alamat_customer);
@@ -827,8 +932,13 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#d_title').text(d.kode_jadwal + ' — ' + d.nama_customer);
 
             // Stepper status visual
+            var isPoMesin = String(d.jenis_po || '').toLowerCase() === 'po mesin';
+            var verifier1Label = isPoMesin ? 'Head of Technician' : 'Admin Visilab';
+            var canVerif1 = ROLES.is_admin || (isPoMesin ? ROLES.is_head_tech : ROLES.is_visilab_cro);
+
             var s1 = d.tanggal_mulai && d.teknisi_id ? 'done' : 'active';
             var s2 = d.is_locked == 1 ? 'done' : (s1 === 'done' ? 'active' : '');
+            var sTiket = d.id_tiket ? 'done' : (d.is_locked == 1 ? 'active' : '');
             var tiketSdDone = (Number(d.tiket_status_surat_dinas) === 2 || Boolean(d.tiket_file_surat_dinas));
             var sdDone = (d.surat_dinas_status === 'selesai' || tiketSdDone);
             var s3 = sdDone ? 'done' : (d.surat_dinas_status === 'ditolak' ? 'rejected' : (d.is_locked == 1 ? 'active' : ''));
@@ -840,12 +950,13 @@ document.addEventListener('DOMContentLoaded', function() {
             var canEdit = (d.status !== 'batal' && d.status !== 'selesai') && ((d.is_locked == 1) ? (ROLES.is_teknisi || ROLES.is_admin) : (ROLES.is_visilab_cro || ROLES.is_teknisi));
             var canCancel = (d.status !== 'batal' && d.status !== 'selesai') && (ROLES.is_admin || ROLES.is_teknisi || ROLES.is_head_tech || ROLES.is_head_accounting || (d.is_locked == 0 && ROLES.is_visilab_cro));
             var h = '<div class="ji-stepper">'
-                + '<div class="step-pill ' + s1 + '">1. Rencana &amp; Tiket</div>'
+                + '<div class="step-pill ' + s1 + '">1. Rencana &amp; Form</div>'
                 + '<div class="step-pill ' + s2 + '">2. Verif &amp; Lock</div>'
-                + '<div class="step-pill ' + s3 + '">3. Surat Dinas (GA)</div>'
-                + '<div class="step-pill ' + s4 + '">4. Tiket &amp; Hotel</div>'
-                + '<div class="step-pill ' + s5 + '">5. Ceklis Berangkat</div>'
-                + '<div class="step-pill ' + s6 + '">6. Dokumentasi</div>'
+                + '<div class="step-pill ' + sTiket + '">3. Buat Tiket</div>'
+                + '<div class="step-pill ' + s3 + '">4. Surat Dinas</div>'
+                + '<div class="step-pill ' + s4 + '">5. Tiket &amp; Hotel</div>'
+                + '<div class="step-pill ' + s5 + '">6. Ceklis Berangkat</div>'
+                + '<div class="step-pill ' + s6 + '">7. Dokumentasi</div>'
                 + '</div>';
 
             h += '<div class="d-flex justify-content-between align-items-center mb-3 flex-wrap">'
@@ -859,9 +970,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
             h += '<table class="table table-sm table-bordered mb-3">'
                 + '<tr><th width="22%">Jenis / No PO</th><td width="28%">' + esc(d.jenis_po) + ' / ' + esc(d.no_po || '-') + '</td>'
-                + '<th width="22%">Tanggal &amp; Durasi</th><td>' + esc(d.tanggal_mulai || '-') + (d.tanggal_selesai && d.tanggal_selesai !== d.tanggal_mulai ? ' s/d ' + esc(d.tanggal_selesai) : '') + ' (' + (d.hari_dinas || 1) + ' hari)</td></tr>'
+                + '<th width="22%">Tgl Estimasi &amp; Durasi</th><td>' + esc(d.tanggal_mulai || '-') + (d.tanggal_selesai && d.tanggal_selesai !== d.tanggal_mulai ? ' s/d ' + esc(d.tanggal_selesai) : '') + ' (' + (d.hari_dinas || 1) + ' hari)</td></tr>'
                 + '<tr><th>Customer &amp; Alamat</th><td><strong>' + esc(d.nama_customer) + '</strong><br><small>' + esc(d.alamat_customer || '-') + ' (' + esc(d.kota || '-') + ', ' + esc(d.provinsi || '-') + ')</small></td>'
-                + '<th>Teknisi &amp; Unit</th><td><strong>' + esc(d.teknisi_nama || 'Belum dipilih') + '</strong><br><small>Unit: ' + esc(d.unit_instalasi) + '</small></td></tr>'
+                + '<th>Teknisi &amp; Unit</th><td><strong>' + esc(d.teknisi_nama || 'Belum dipilih') + '</strong><br><small>Unit: ' + esc(d.unit_instalasi) + '</small>' + (d.pihak_ketiga ? '<br><small class="text-info"><strong>Pihak Ketiga:</strong> ' + esc(d.pihak_ketiga) + '</small>' : '') + '</td></tr>'
                 + '</table>';
 
             // 1. Form Kelayakan Customer
@@ -878,24 +989,40 @@ document.addEventListener('DOMContentLoaded', function() {
                 + '<div class="col-md-3"><button type="submit" class="btn btn-xs btn-outline-primary btn-block">Simpan Catatan Form</button></div>'
                 + '</form></div>';
 
-            // 2. Verifikasi Ganda (Admin Visilab + Teknisi)
-            h += '<div class="ji-step-box"><h6><span>2. Verifikasi Kelayakan (Admin Visilab &amp; Teknisi)</span>' + (d.is_locked == 1 ? badge('TERKUNCI', 'primary') : badge('MENUNGGU VERIFIKASI', 'warning')) + '</h6><div class="row">'
-                + '<div class="col-md-6 mb-1">Admin Visilab: ' + (d.verif_visilab_at ? '<span class="text-success font-weight-bold">Layak</span> (' + esc(d.verif_visilab_nama || '') + ')' : '<span class="text-warning">Belum</span>')
-                + (!d.verif_visilab_at && ROLES.is_visilab_cro ? ' <button type="button" class="btn btn-xs btn-success ml-2 btnVerify" data-side="visilab">Verifikasi Visilab</button>' : '')
+            // 2. Verifikasi Ganda (Head of Technician untuk PO Mesin / Admin Visilab untuk Ukes & Upar + Teknisi)
+            h += '<div class="ji-step-box"><h6><span>2. Verifikasi Kelayakan (' + verifier1Label + ' &amp; Teknisi)</span>' + (d.is_locked == 1 ? badge('TERKUNCI', 'primary') : badge('MENUNGGU VERIFIKASI', 'warning')) + '</h6><div class="row">'
+                + '<div class="col-md-6 mb-1">' + verifier1Label + ': ' + (d.verif_visilab_at ? '<span class="text-success font-weight-bold">Layak</span> (' + esc(d.verif_visilab_nama || '') + ')' : '<span class="text-warning">Belum</span>')
+                + (!d.verif_visilab_at && canVerif1 ? ' <button type="button" class="btn btn-xs btn-success ml-2 btnVerify" data-side="visilab">Verifikasi ' + verifier1Label + '</button>' : '')
                 + '</div>'
                 + '<div class="col-md-6 mb-1">Teknisi: ' + (d.verif_teknisi_at ? '<span class="text-success font-weight-bold">Layak</span> (' + esc(d.verif_teknisi_nama || '') + ')' : '<span class="text-warning">Belum</span>')
                 + (!d.verif_teknisi_at && (ROLES.is_teknisi || ROLES.is_admin) ? ' <button type="button" class="btn btn-xs btn-success ml-2 btnVerify" data-side="teknisi">Verifikasi Teknisi</button>' : '')
                 + '</div></div></div>';
 
-            // 3, 4, 5: Pengajuan & Approval SOP Dinas, Hotel, Pesawat, Biaya (Aktif setelah terkunci)
+            // 3, 4, 5, 6, 7: Aktif setelah verifikasi terkunci
             if (d.is_locked == 1) {
                 var hariDef = parseInt(d.hari_dinas, 10) || 1;
                 var malamDef = parseInt(d.hotel_malam, 10) || Math.max(hariDef - 1, 1);
-                // 3. TARIK SURAT DINAS (dari modul Surat Dinas Office / Job Tiket — tidak mengajukan double)
+
+                // 3. BUAT JOB TIKET (Persis form Tambah Ticketing, auto-prefill dari jadwal)
+                h += '<div class="ji-step-box ' + (d.id_tiket ? 'border-success' : 'border-primary') + '">'
+                    + '<h6><span>3. Pembuatan Job Tiket (Ticketing)</span>'
+                    + (d.id_tiket ? badge('TIKET TERBIT', 'success') : badge('BELUM DIBUAT', 'warning')) + '</h6>';
+                if (d.id_tiket) {
+                    h += '<p class="small mb-0 text-success"><i class="fas fa-ticket-alt mr-1"></i>Job Tiket sudah dibuat &amp; tertaut: '
+                        + '<a href="' + BASE + 'tiket" target="_blank" class="font-weight-bold">' + esc(d.kode_tiket || ('Tiket #' + d.id_tiket)) + '</a></p>';
+                } else {
+                    h += '<div class="d-flex justify-content-between align-items-center flex-wrap">'
+                        + '<small class="text-muted mb-1">Buat Job Tiket persis seperti menu Tambah Ticketing (data customer, unit, tanggal &amp; status Ukes/Upar otomatis terisi).</small>'
+                        + '<button type="button" class="btn btn-sm btn-success" id="btnOpenBuatTiket"><i class="fas fa-plus-circle mr-1"></i>Buat Job Tiket</button>'
+                        + '</div>';
+                }
+                h += '</div>';
+
+                // 4. TARIK SURAT DINAS (dari modul Surat Dinas Office / Job Tiket — tidak mengajukan double)
                 var sdFileUrl = d.surat_dinas_file || d.sd_ref_lampiran || d.tiket_file_surat_dinas || '';
                 var sdLinked = Boolean(d.surat_dinas_id) || sdDone;
                 h += '<div class="ji-step-box ' + (sdLinked ? 'border-success' : '') + '">'
-                    + '<h6><span>3. Surat Dinas (Tarik dari Modul Surat Dinas / Job Tiket)</span>'
+                    + '<h6><span>4. Surat Dinas (Tarik dari Modul Surat Dinas / Job Tiket)</span>'
                     + '<span>' + (tiketSdDone ? badge('TERTARIK DARI JOB TIKET', 'success') : (sdLinked ? badge('SURAT DINAS TERTAUT', 'success') : badge('BELUM DITARIK', 'secondary')))
                     + ' <a href="' + BASE + 'surat/show/list/sd" target="_blank" class="btn btn-xs btn-outline-secondary ml-1">Buka Menu Surat Dinas</a></span></h6>';
 
@@ -920,8 +1047,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     + '<div class="col-md-3"><button type="submit" class="btn btn-sm btn-outline-primary btn-block"><i class="fas fa-download mr-1"></i>' + (sdLinked ? 'Ganti Surat Dinas' : 'Tarik Surat Dinas') + '</button></div>'
                     + '</form></div>';
 
-                // 4. PEMESANAN AKOMODASI (HOTEL) & TRANSPORTASI (PESAWAT / TRAVEL / BUS) — NON-LUMPSUM
-                var isPoMesin = String(d.jenis_po || '').toLowerCase() === 'po mesin';
+                // 5. PEMESANAN AKOMODASI (HOTEL) & TRANSPORTASI (PESAWAT / TRAVEL / BUS) — NON-LUMPSUM
                 var picRoleLabel = isPoMesin ? 'Head of Technician' : 'Admin Visilab';
                 var isPic = ROLES.is_admin || (isPoMesin ? ROLES.is_head_tech : ROLES.is_visilab_cro);
                 var qKota = encodeURIComponent(d.kota || d.provinsi || 'Indonesia');
@@ -935,19 +1061,45 @@ document.addEventListener('DOMContentLoaded', function() {
                     return '<span class="badge ' + cls + ' mr-1 mb-1">' + label + '</span>';
                 };
 
+                var akomHistory = [];
+                if (d.akomodasi_history) {
+                    try {
+                        var parsedHist = JSON.parse(d.akomodasi_history);
+                        if (Array.isArray(parsedHist)) akomHistory = parsedHist;
+                    } catch (e) {}
+                }
+
                 h += '<div class="ji-step-box border-info">'
-                    + '<h6><span>4. Pemesanan Tiket Transportasi &amp; Hotel (' + picRoleLabel + ' &#8644; Bu Mulya &#8644; Pak Rangga)</span>' + statusBadge(stage) + '</h6>'
+                    + '<h6><span>5. Pemesanan Tiket Transportasi &amp; Hotel (' + picRoleLabel + ' &#8644; Bu Mulya &#8644; Pak Rangga)' + (akomHistory.length ? ' <span class="badge badge-info ml-1">Tahap #' + (akomHistory.length + 1) + '</span>' : '') + '</span>' + statusBadge(stage) + '</h6>'
                     + '<div class="alert alert-light border py-1 px-2 small mb-2">'
                     + '<i class="fas fa-info-circle text-info mr-1"></i><strong>PIC Tiket &amp; Hotel:</strong> <strong>' + picRoleLabel + '</strong> (' + (isPoMesin ? 'PO Mesin / Instalasi' : esc(d.jenis_po || 'Ukes & Upar')) + '). Alur ini khusus <strong>Transportasi</strong> &amp; <strong>Hotel</strong>; untuk <strong>Lumpsum</strong> tetap di menu <a href="' + BASE + 'surat" target="_blank" class="font-weight-bold">Pembiayaan Dinas</a>.'
                     + '</div>'
                     + '<div class="mb-2">'
-                    + stepBadge(0, '4.1 ' + picRoleLabel + ' Minta Opsi')
-                    + stepBadge(1, '4.2 Bu Mulya Kirim Opsi & Link')
-                    + stepBadge(2, '4.3 ' + picRoleLabel + ' Pilih Jadwal')
-                    + stepBadge(3, '4.4 Ajukan ke Pak Rangga')
-                    + stepBadge(4, '4.5 Persetujuan Pak Rangga')
-                    + stepBadge(5, '4.6 Bu Mulya Kirim E-Tiket/Voucher')
+                    + stepBadge(0, '5.1 ' + picRoleLabel + ' Minta Opsi')
+                    + stepBadge(1, '5.2 Bu Mulya Kirim Opsi & Link')
+                    + stepBadge(2, '5.3 ' + picRoleLabel + ' Pilih Jadwal')
+                    + stepBadge(3, '5.4 Ajukan ke Pak Rangga')
+                    + stepBadge(4, '5.5 Persetujuan Pak Rangga')
+                    + stepBadge(5, '5.6 Bu Mulya Kirim E-Tiket/Voucher')
                     + '</div>';
+
+                if (akomHistory.length) {
+                    h += '<div class="border rounded bg-light p-2 mb-2 small">'
+                        + '<strong class="text-secondary d-block mb-1"><i class="fas fa-history mr-1"></i>Riwayat Pemesanan Sebelumnya (' + akomHistory.length + ' tahap selesai):</strong>'
+                        + '<ul class="mb-0 pl-3">';
+                    akomHistory.forEach(function(rh) {
+                        var tLinks = renderLinkBadges(rh.pesawat_tiket_gdrive, 'E-Tiket' + (rh.pesawat_kode_booking ? ' (' + rh.pesawat_kode_booking + ')' : ''), 'badge badge-success', 'fas fa-plane');
+                        var hLinks = renderLinkBadges(rh.hotel_voucher_gdrive, 'Hotel' + (rh.hotel_kode_booking ? ' (' + rh.hotel_kode_booking + ')' : ''), 'badge badge-success', 'fas fa-hotel');
+                        h += '<li class="mb-1"><strong>Tahap #' + (rh.round || 1) + '</strong> (' + esc(rh.tiket_terbit_at || rh.archived_at || '-') + '): '
+                            + (rh.perlu_pesawat == 1 ? esc(rh.moda_transport || 'Pesawat') + ' ' + fmtRp(rh.pesawat_nominal) : '')
+                            + (rh.perlu_pesawat == 1 && rh.perlu_hotel == 1 ? ' + ' : '')
+                            + (rh.perlu_hotel == 1 ? 'Hotel ' + esc(rh.hotel_nama || '') + ' (' + (rh.hotel_malam || 1) + ' mlm, ' + esc(rh.hotel_checkin || '-') + ' s/d ' + esc(rh.hotel_checkout || '-') + ') ' + fmtRp(rh.hotel_nominal) : '')
+                            + ' = <strong>' + fmtRp(rh.pengajuan_acc_nominal) + '</strong>'
+                            + (tLinks || hLinks ? '<div class="mt-1">' + tLinks + hLinks + '</div>' : '')
+                            + '</li>';
+                    });
+                    h += '</ul></div>';
+                }
 
                 // Ringkasan progres yang sudah tercatat
                 if (stage !== 'belum') {
@@ -1079,14 +1231,28 @@ document.addEventListener('DOMContentLoaded', function() {
                         + '<div class="form-group col-md-3 mb-2"><label class="small">Kode Voucher</label><input type="text" name="hotel_kode_booking" class="form-control form-control-sm" value="' + esc(d.hotel_kode_booking || '') + '" placeholder="Kode"></div>'
                         + '<div class="form-group col-md-4 mb-2"><label class="small">Nominal Hotel Real (Rp)</label><input type="number" min="0" name="hotel_nominal" class="form-control form-control-sm" value="' + Number(d.hotel_nominal || 0) + '"></div>'
                         + '</div><button type="submit" class="btn btn-sm btn-success"><i class="fas fa-ticket-alt mr-1"></i>Kirim E-Tiket &amp; Voucher ke PIC, Teknisi &amp; Grup Teknisi</button></form>';
+                } else if (stage === 'tiket_terbit' && isPic && d.status !== 'batal') {
+                    var nextCheckin = d.hotel_checkout || d.tanggal_selesai || '';
+                    h += '<div class="mt-2">'
+                        + '<button type="button" class="btn btn-xs btn-outline-primary" id="btnToggleHotelTambahan"><i class="fas fa-hotel mr-1"></i>+ Ajukan Hotel Tambahan / Perpanjangan</button>'
+                        + '<form id="formHotelTambahan" class="border border-info rounded bg-white p-2 mt-2" style="display:none;">'
+                        + '<small class="font-weight-bold text-primary d-block mb-2"><i class="fas fa-plus-circle mr-1"></i>Ajukan Hotel Tambahan di PO/Jadwal yang Sama (Pemesanan sebelumnya otomatis disimpan di riwayat)</small>'
+                        + '<div class="form-row">'
+                        + '<div class="form-group col-md-3 mb-2"><label class="small">Check-in *</label><input type="date" name="hotel_checkin" class="form-control form-control-sm" value="' + esc(nextCheckin) + '" required></div>'
+                        + '<div class="form-group col-md-3 mb-2"><label class="small">Check-out *</label><input type="date" name="hotel_checkout" class="form-control form-control-sm" required></div>'
+                        + '<div class="form-group col-md-2 mb-2"><label class="small">Malam *</label><input type="number" min="1" name="hotel_malam" class="form-control form-control-sm" value="1" required></div>'
+                        + '<div class="form-group col-md-4 mb-2"><label class="small">Catatan / Alasan Perpanjangan</label><input type="text" name="pic_request_catatan" class="form-control form-control-sm" placeholder="Contoh: Instalasi lanjut 1 hari"></div>'
+                        + '</div>'
+                        + '<button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-paper-plane mr-1"></i>Kirim Permintaan Hotel Tambahan ke Bu Mulya</button>'
+                        + '</form></div>';
                 }
                 h += '</div>';
 
-                // 5. Notifikasi Tugas & Form Ceklis Kesiapan Pra-Keberangkatan Teknisi
+                // 6. Notifikasi Tugas & Form Ceklis Kesiapan Pra-Keberangkatan Teknisi
                 var canSendTaskNotif = ROLES.is_admin || ROLES.is_visilab_cro || ROLES.is_ga || ROLES.is_head_tech;
                 var canFillCeklis = ROLES.is_admin || (ROLES.is_teknisi && Number(ROLES.uid) === Number(d.teknisi_id));
                 h += '<div class="ji-step-box ' + (d.ceklis_filled_at ? 'border-success' : 'border-warning') + '">'
-                    + '<h6><span>5. Notifikasi Tugas &amp; Ceklis Kesiapan Pra-Keberangkatan Teknisi</span>'
+                    + '<h6><span>6. Notifikasi Tugas &amp; Ceklis Kesiapan Pra-Keberangkatan Teknisi</span>'
                     + '<span>' + (d.ceklis_filled_at ? badge('SIAP BERANGKAT', 'success') : badge('BELUM CEKLIS', 'warning'))
                     + (canSendTaskNotif && d.status !== 'selesai' && d.status !== 'batal' ? ' <button type="button" class="btn btn-xs btn-outline-primary ml-1" id="btnKirimNotifTugas"><i class="fas fa-bell mr-1"></i>Kirim Notif Tugas</button>' : '')
                     + '</span></h6>';
@@ -1121,8 +1287,8 @@ document.addEventListener('DOMContentLoaded', function() {
                 h += '</div>';
             }
 
-            // 6. Dokumentasi Instalasi
-            h += '<div class="ji-step-box mb-0"><h6><span>6. Dokumentasi Instalasi &amp; Penyelesaian</span>' + (d.dokumentasi ? badge('TERUNGGAH', 'success') : badge('BELUM ADA', 'secondary')) + '</h6>'
+            // 7. Dokumentasi Instalasi
+            h += '<div class="ji-step-box mb-0"><h6><span>7. Dokumentasi Instalasi &amp; Penyelesaian</span>' + (d.dokumentasi ? badge('TERUNGGAH', 'success') : badge('BELUM ADA', 'secondary')) + '</h6>'
                 + (d.dokumentasi ? '<p class="small mb-2"><a href="' + BASE + esc(d.dokumentasi) + '" target="_blank" class="btn btn-xs btn-outline-success"><i class="fas fa-file mr-1"></i>Lihat Dokumentasi</a></p>' : '')
                 + '<form id="formDokumentasi" enctype="multipart/form-data" class="form-row align-items-center">'
                 + '<div class="col-md-6"><input type="file" name="dokumentasi" class="form-control-file form-control-sm" accept=".jpg,.jpeg,.png,.pdf" required></div>'
@@ -1267,7 +1433,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     // Init: pindahkan modal ke body agar scroll tidak terhalang layout parent
-    $('#modalFormJadwal, #modalDetail, #modalApiConfig').appendTo('body');
+    $('#modalFormJadwal, #modalDetail, #modalApiConfig, #modalBuatTiket').appendTo('body');
     $(document).on('hidden.bs.modal', '.modal', function() {
         if ($('.modal.show').length) {
             $('body').addClass('modal-open');
@@ -1563,24 +1729,6 @@ document.addEventListener('DOMContentLoaded', function() {
             + '&year=' + $('#rekapYear').val() + '&teknisi_id=' + $('#rekapTeknisi').val();
     });
 
-    $('#f_id_tiket').on('change', function() {
-        var opt = $(this).find(':selected');
-        if (opt.val()) {
-            $('#f_kode_tiket').val(opt.data('kode') || '');
-            var pid = opt.data('pelanggan-id');
-            if (pid) $('#f_id_pelanggan').val(pid).trigger('change.select2');
-            if (opt.data('nama')) $('#f_nama_customer').val(opt.data('nama'));
-            if (opt.data('alamat')) $('#f_alamat_customer').val(opt.data('alamat'));
-            if (opt.data('kota')) $('#f_kota').val(opt.data('kota'));
-            if (opt.data('provinsi')) $('#f_provinsi').val(opt.data('provinsi'));
-            if (opt.data('unit') && !$('#f_unit_instalasi').val()) $('#f_unit_instalasi').val(opt.data('unit'));
-            if (opt.data('teknisi')) $('#f_teknisi_id').val(opt.data('teknisi'));
-            loadRecommendations();
-        } else {
-            $('#f_kode_tiket').val('');
-        }
-    });
-
     $('#f_id_pelanggan').on('change', function() {
         var opt = $(this).find(':selected');
         if (opt.val()) {
@@ -1872,6 +2020,99 @@ document.addEventListener('DOMContentLoaded', function() {
         }, 'json').fail(function(xhr) {
             var r = xhr.responseJSON;
             notify('error', 'Gagal', r && r.message ? r.message : 'Gagal menyimpan form ceklis.');
+        });
+    });
+
+    $(document).on('click', '#btnOpenBuatTiket', function() {
+        if (!currentDetail) return;
+        var d = currentDetail;
+        $('#formBuatTiket')[0].reset();
+        initSelect2();
+        if (d.id_pelanggan && $('#bt_list_pelanggan option[value="' + d.id_pelanggan + '"]').length) {
+            $('#bt_chk_manual').prop('checked', false).trigger('change');
+            $('#bt_list_pelanggan').val(String(d.id_pelanggan)).trigger('change');
+        } else {
+            $('#bt_chk_manual').prop('checked', true).trigger('change');
+            $('#bt_pelanggan_manual').val(d.nama_customer || '');
+        }
+        $('#bt_subject').val((d.jenis_po ? d.jenis_po + ' - ' : '') + (d.unit_instalasi || ''));
+        $('#bt_prioritas').val('2');
+        var descParts = [];
+        if (d.unit_instalasi) descParts.push('Unit: ' + d.unit_instalasi);
+        if (d.jenis_po) descParts.push('Jenis PO: ' + d.jenis_po);
+        if (d.no_po) descParts.push('No PO: ' + d.no_po);
+        if (d.pihak_ketiga) descParts.push('Pihak Ketiga: ' + d.pihak_ketiga);
+        if (d.alamat_customer || d.kota) descParts.push('Lokasi: ' + [d.alamat_customer, d.kota, d.provinsi].filter(Boolean).join(', '));
+        if (d.teknisi_nama) descParts.push('Teknisi: ' + d.teknisi_nama);
+        if (d.catatan) descParts.push('Catatan: ' + d.catatan);
+        $('#bt_deskripsi').val(descParts.join('\n'));
+        var today = new Date().toISOString().slice(0, 10);
+        $('#bt_start').val(d.tanggal_mulai || today);
+        $('#bt_end').val(d.tanggal_selesai || d.tanggal_mulai || today);
+        var dl = (d.tanggal_selesai && d.tanggal_selesai >= today) ? d.tanggal_selesai : ((d.tanggal_mulai && d.tanggal_mulai >= today) ? d.tanggal_mulai : today);
+        $('#bt_tgl_deadline').val(dl);
+        var isUkes = String(d.jenis_po || '').toLowerCase() !== 'po mesin';
+        $('#bt_id_visilab').val(isUkes ? '2' : '1');
+        $('#modalBuatTiket').modal('show');
+    });
+
+    $('#bt_chk_manual').on('change', function() {
+        var manual = $(this).is(':checked');
+        $('#bt_wrap_select').toggle(!manual);
+        $('#bt_wrap_manual').toggle(manual);
+        $('#bt_nama_cp, #bt_contact_person').prop('readonly', !manual);
+        if (manual) {
+            $('#bt_list_pelanggan').val('').trigger('change.select2');
+        } else {
+            $('#bt_pelanggan_manual').val('');
+        }
+    });
+
+    $('#bt_list_pelanggan').on('change', function() {
+        if ($('#bt_chk_manual').is(':checked')) return;
+        var opt = $(this).find(':selected');
+        $('#bt_nama_cp').val(opt.data('cpname') || '');
+        $('#bt_contact_person').val(opt.data('kontak') || '');
+    });
+
+    $('#formBuatTiket').on('submit', function(e) {
+        e.preventDefault();
+        if (!currentDetail) return;
+        var f = this; setFormBusy(f, true);
+        $.post(BASE + 'jadwal_instalasi/buat_tiket/' + currentDetail.id, $(f).serialize(), function(res) {
+            setFormBusy(f, false);
+            notify(res.status ? 'success' : 'error', res.status ? 'Job Tiket Terbuat' : 'Gagal', res.message);
+            if (res.status) {
+                $('#modalBuatTiket').modal('hide');
+                openDetailModal(currentDetail.id);
+                refreshAll();
+            }
+        }, 'json').fail(function(xhr) {
+            setFormBusy(f, false);
+            var r = xhr.responseJSON;
+            notify('error', 'Gagal', r && r.message ? r.message : 'Gagal membuat Job Tiket.');
+        });
+    });
+
+    $(document).on('click', '#btnToggleHotelTambahan', function() {
+        $('#formHotelTambahan').slideToggle(150);
+    });
+
+    $(document).on('submit', '#formHotelTambahan', function(e) {
+        e.preventDefault();
+        if (!currentDetail) return;
+        var f = this; setFormBusy(f, true);
+        $.post(BASE + 'jadwal_instalasi/ajukan_hotel_tambahan/' + currentDetail.id, $(f).serialize(), function(res) {
+            setFormBusy(f, false);
+            notify(res.status ? 'success' : 'error', res.status ? 'Hotel Tambahan Diajukan' : 'Gagal', res.message);
+            if (res.status) {
+                openDetailModal(currentDetail.id);
+                refreshAll();
+            }
+        }, 'json').fail(function(xhr) {
+            setFormBusy(f, false);
+            var r = xhr.responseJSON;
+            notify('error', 'Gagal', r && r.message ? r.message : 'Gagal mengajukan hotel tambahan.');
         });
     });
 

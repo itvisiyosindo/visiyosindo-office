@@ -14,6 +14,7 @@ CREATE TABLE IF NOT EXISTS `jadwal_instalasi_unit` (
   `provinsi` VARCHAR(100) DEFAULT NULL,
   `kota` VARCHAR(100) DEFAULT NULL,
   `unit_instalasi` VARCHAR(255) NOT NULL,
+  `pihak_ketiga` VARCHAR(200) DEFAULT NULL,
   `catatan` TEXT DEFAULT NULL,
 
   -- Penjadwalan & Integrasi Kalender
@@ -102,6 +103,7 @@ CREATE TABLE IF NOT EXISTS `jadwal_instalasi_unit` (
   `hotel_voucher_gdrive` TEXT DEFAULT NULL,
   `tiket_terbit_by` INT(11) DEFAULT NULL,
   `tiket_terbit_at` DATETIME DEFAULT NULL,
+  `akomodasi_history` TEXT DEFAULT NULL,
 
   -- Pra-Keberangkatan Teknisi (Notifikasi Tugas & Form Ceklis Kesiapan)
   `notif_berangkat_sent_at` DATETIME DEFAULT NULL,

@@ -6,7 +6,7 @@ class Md_jadwal_instalasi extends CI_Model
     protected $table = 'jadwal_instalasi_unit';
 
     const FORM_CUSTOMER_URL = 'https://docs.google.com/forms/d/1hbzLy6yq-XnAHJooouzI6UFErwuPH6w292XNhK1aKjM/viewform?edit_requested=true';
-    const SCHEMA_VERSION = '20261218_v7';
+    const SCHEMA_VERSION = '20261221_v8';
     const TARIF_UANG_SAKU = 110000;
     const TARIF_HOTEL_MALAM = 300000;
     const TARIF_BAGASI = 500000;
@@ -156,6 +156,7 @@ class Md_jadwal_instalasi extends CI_Model
                 `provinsi` VARCHAR(100) DEFAULT NULL,
                 `kota` VARCHAR(100) DEFAULT NULL,
                 `unit_instalasi` VARCHAR(255) NOT NULL,
+                `pihak_ketiga` VARCHAR(200) DEFAULT NULL,
                 `catatan` TEXT DEFAULT NULL,
                 `tanggal_mulai` DATE DEFAULT NULL,
                 `tanggal_selesai` DATE DEFAULT NULL,
@@ -230,6 +231,7 @@ class Md_jadwal_instalasi extends CI_Model
                 `hotel_voucher_gdrive` TEXT DEFAULT NULL,
                 `tiket_terbit_by` INT(11) DEFAULT NULL,
                 `tiket_terbit_at` DATETIME DEFAULT NULL,
+                `akomodasi_history` TEXT DEFAULT NULL,
                 `notif_berangkat_sent_at` DATETIME DEFAULT NULL,
                 `ceklis_toolkit` TINYINT(1) NOT NULL DEFAULT 0,
                 `ceklis_dokumen` TINYINT(1) NOT NULL DEFAULT 0,
@@ -258,6 +260,7 @@ class Md_jadwal_instalasi extends CI_Model
             $addCols = [
                 'id_tiket' => 'INT(11) DEFAULT NULL',
                 'kode_tiket' => 'VARCHAR(64) DEFAULT NULL',
+                'pihak_ketiga' => 'VARCHAR(200) DEFAULT NULL',
                 'surat_dinas_id' => 'INT(11) DEFAULT NULL',
                 'form_customer_catatan' => 'TEXT DEFAULT NULL',
                 'surat_dinas_approved_by' => 'INT(11) DEFAULT NULL',
@@ -318,6 +321,7 @@ class Md_jadwal_instalasi extends CI_Model
                 'hotel_voucher_gdrive' => 'TEXT DEFAULT NULL',
                 'tiket_terbit_by' => 'INT(11) DEFAULT NULL',
                 'tiket_terbit_at' => 'DATETIME DEFAULT NULL',
+                'akomodasi_history' => 'TEXT DEFAULT NULL',
             ];
             foreach ($addCols as $col => $def) {
                 if (!isset($existingCols[$col])) {
@@ -664,11 +668,19 @@ class Md_jadwal_instalasi extends CI_Model
         $queue = [];
         foreach ($all as $r) {
             $tasks = [];
-            if ($r->status === 'rencana' && !$r->verif_visilab_at && !empty($roles['is_visilab_cro'])) {
-                $tasks[] = 'Verifikasi Kelayakan (Admin Visilab)';
+            $isPoMesin = (strcasecmp(trim((string) ($r->jenis_po ?? '')), 'PO Mesin') === 0);
+            if ($r->status === 'rencana' && !$r->verif_visilab_at) {
+                if ($isPoMesin && (!empty($roles['is_head_tech']) || !empty($roles['is_admin']))) {
+                    $tasks[] = 'Verifikasi Kelayakan (Head of Technician)';
+                } elseif (!$isPoMesin && (!empty($roles['is_visilab_cro']) || !empty($roles['is_admin']))) {
+                    $tasks[] = 'Verifikasi Kelayakan (Admin Visilab)';
+                }
             }
             if ($r->status === 'rencana' && !$r->verif_teknisi_at && (!empty($roles['is_teknisi']) || !empty($roles['is_admin']))) {
                 $tasks[] = 'Verifikasi Kelayakan (Teknisi)';
+            }
+            if ((int) $r->is_locked === 1 && empty($r->id_tiket) && (!empty($roles['is_visilab_cro']) || !empty($roles['is_head_tech']) || !empty($roles['is_admin']))) {
+                $tasks[] = 'Buat Job Tiket';
             }
 
             // Alur 6 langkah pemesanan Akomodasi & Transportasi (PIC <-> Bu Mulya <-> Pak Rangga)
