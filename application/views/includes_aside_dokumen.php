@@ -155,6 +155,11 @@
 							<span>Tracking Dokumen Perizinan</span>
 						</a>
 						<ul class="nav nav-children">
+							<li class="<?= ($page_name == "dokumen/v_tracking_perizinan" && isset($instansi_aktif) && $instansi_aktif == "semua") ? "nav-active" : "" ?>">
+								<a class="nav-link" href="<?= base_url("tracking_perizinan/instansi/semua") ?>">
+									Semua Dokumen (General)
+								</a>
+							</li>
 							<?php foreach ($tpInstansiMenu as $tpIns): ?>
 								<li class="<?= (in_array($page_name, ["dokumen/v_tracking_perizinan", "dokumen/v_detail_tracking_perizinan"]) && isset($instansi_aktif) && $instansi_aktif == $tpIns->kode) ? "nav-active" : "" ?>">
 									<a class="nav-link" href="<?= base_url("tracking_perizinan/instansi/" . $tpIns->kode) ?>">

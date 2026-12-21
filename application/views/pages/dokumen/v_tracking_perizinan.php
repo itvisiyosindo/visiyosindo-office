@@ -21,6 +21,12 @@ $statusBadge = [
     'selesai' => ['label' => 'Selesai', 'cls' => 'badge-success'],
     'batal'   => ['label' => 'Batal',   'cls' => 'badge-secondary'],
 ];
+
+$isGeneralAll      = !empty($is_general_all);
+$filterInstansi    = (int) ($filter_instansi ?? 0);
+$currentScopeLabel = $isGeneralAll ? 'Semua Instansi' : ($instansi_row ? $instansi_row->nama : 'Semua Instansi');
+$currentBaseUrl    = base_url('tracking_perizinan/instansi/' . ($isGeneralAll ? 'semua' : $instansi_row->kode));
+$modalJenisList    = !empty($all_jenis_list) ? $all_jenis_list : $jenis_list;
 ?>
 
 <style>
@@ -62,6 +68,10 @@ $statusBadge = [
 
 <div class="d-flex flex-wrap justify-content-between align-items-center mb-3" style="gap:8px;">
     <div class="d-flex flex-wrap align-items-center" style="gap:6px;">
+        <a href="<?= base_url('tracking_perizinan/instansi/semua') ?>"
+           class="tp-pill <?= ($instansi_aktif === 'semua') ? 'active' : '' ?>">
+            <i class="fas fa-layer-group"></i> Semua Dokumen (General)
+        </a>
         <?php foreach ($instansi_list as $ins): ?>
             <a href="<?= base_url('tracking_perizinan/instansi/' . $ins->kode) ?>"
                class="tp-pill <?= ($ins->kode === $instansi_aktif) ? 'active' : '' ?>">
@@ -90,7 +100,7 @@ $statusBadge = [
 <div class="row mb-3">
     <div class="col-6 col-md-3 mb-2">
         <div class="tp-kpi">
-            <div class="text-muted small">Total Perizinan (<?= htmlspecialchars($instansi_row->nama, ENT_QUOTES, 'UTF-8') ?>)</div>
+            <div class="text-muted small">Total Perizinan (<?= htmlspecialchars($currentScopeLabel, ENT_QUOTES, 'UTF-8') ?>)</div>
             <div class="h4 font-weight-bold mb-0 text-dark"><?= $cntTotal ?></div>
         </div>
     </div>
@@ -116,14 +126,27 @@ $statusBadge = [
 
 <div class="card">
     <div class="card-body">
-        <form method="get" action="<?= base_url('tracking_perizinan/instansi/' . $instansi_row->kode) ?>" class="form-row align-items-end mb-3">
-            <div class="col-md-4 mb-2">
+        <form method="get" action="<?= $currentBaseUrl ?>" class="form-row align-items-end mb-3">
+            <?php if ($isGeneralAll): ?>
+                <div class="col-md-3 mb-2">
+                    <label class="small font-weight-bold mb-1">Filter Instansi</label>
+                    <select name="instansi" class="form-control form-control-sm">
+                        <option value="0">-- Semua Instansi --</option>
+                        <?php foreach ($instansi_list as $ins): ?>
+                            <option value="<?= (int) $ins->id ?>" <?= ($filterInstansi === (int) $ins->id) ? 'selected' : '' ?>>
+                                <?= htmlspecialchars($ins->nama, ENT_QUOTES, 'UTF-8') ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            <?php endif; ?>
+            <div class="col-md-<?= $isGeneralAll ? '3' : '4' ?> mb-2">
                 <label class="small font-weight-bold mb-1">Filter Jenis Perizinan</label>
                 <select name="jenis" class="form-control form-control-sm">
-                    <option value="0">-- Semua Jenis (<?= htmlspecialchars($instansi_row->nama, ENT_QUOTES, 'UTF-8') ?>) --</option>
+                    <option value="0">-- Semua Jenis (<?= htmlspecialchars($currentScopeLabel, ENT_QUOTES, 'UTF-8') ?>) --</option>
                     <?php foreach ($jenis_list as $j): ?>
                         <option value="<?= (int) $j->id ?>" <?= ((int) $filter_jenis === (int) $j->id) ? 'selected' : '' ?>>
-                            <?= htmlspecialchars($j->nama, ENT_QUOTES, 'UTF-8') ?> (<?= (int) $j->total_master_dok ?> dok standar)
+                            <?= $isGeneralAll ? (htmlspecialchars($j->nama_instansi, ENT_QUOTES, 'UTF-8') . ' — ') : '' ?><?= htmlspecialchars($j->nama, ENT_QUOTES, 'UTF-8') ?> (<?= (int) $j->total_master_dok ?> dok standar)
                         </option>
                     <?php endforeach; ?>
                 </select>
@@ -139,7 +162,7 @@ $statusBadge = [
             </div>
             <div class="col-md-3 mb-2">
                 <button type="submit" class="btn btn-sm btn-info"><i class="fas fa-filter mr-1"></i> Terapkan</button>
-                <a href="<?= base_url('tracking_perizinan/instansi/' . $instansi_row->kode) ?>" class="btn btn-sm btn-light border">Reset</a>
+                <a href="<?= $currentBaseUrl ?>" class="btn btn-sm btn-light border">Reset</a>
             </div>
         </form>
 
@@ -161,7 +184,7 @@ $statusBadge = [
                     <?php if (empty($tracking_list)): ?>
                         <tr>
                             <td colspan="8" class="text-center text-muted py-4">
-                                Belum ada data tracking dokumen perizinan untuk <?= htmlspecialchars($instansi_row->nama, ENT_QUOTES, 'UTF-8') ?>.
+                                Belum ada data tracking dokumen perizinan untuk <?= htmlspecialchars($currentScopeLabel, ENT_QUOTES, 'UTF-8') ?>.
                             </td>
                         </tr>
                     <?php else: ?>
@@ -179,7 +202,12 @@ $statusBadge = [
                                     <a href="<?= base_url('tracking_perizinan/detail/' . $idEnc) ?>" class="font-weight-bold text-primary">
                                         <?= htmlspecialchars($row->kode_tracking, ENT_QUOTES, 'UTF-8') ?>
                                     </a>
-                                    <div><span class="badge badge-info"><?= htmlspecialchars($row->nama_jenis, ENT_QUOTES, 'UTF-8') ?></span></div>
+                                    <div>
+                                        <?php if ($isGeneralAll): ?>
+                                            <span class="badge badge-dark"><?= htmlspecialchars($row->nama_instansi, ENT_QUOTES, 'UTF-8') ?></span>
+                                        <?php endif; ?>
+                                        <span class="badge badge-info"><?= htmlspecialchars($row->nama_jenis, ENT_QUOTES, 'UTF-8') ?></span>
+                                    </div>
                                 </td>
                                 <td>
                                     <div class="font-weight-bold text-dark"><?= htmlspecialchars($row->nama_produk, ENT_QUOTES, 'UTF-8') ?></div>
@@ -246,17 +274,29 @@ $statusBadge = [
     <div class="modal-dialog modal-lg" role="document">
         <form id="formTambahTracking" class="modal-content">
             <div class="modal-header bg-primary text-white">
-                <h5 class="modal-title"><i class="fas fa-plus-circle mr-1"></i> Tambah Tracking Perizinan — <?= htmlspecialchars($instansi_row->nama, ENT_QUOTES, 'UTF-8') ?></h5>
+                <h5 class="modal-title"><i class="fas fa-plus-circle mr-1"></i> Tambah Tracking Perizinan — <?= htmlspecialchars($currentScopeLabel, ENT_QUOTES, 'UTF-8') ?></h5>
                 <button type="button" class="close text-white" data-dismiss="modal"><span>&times;</span></button>
             </div>
             <div class="modal-body">
-                <input type="hidden" name="id_instansi" value="<?= (int) $instansi_row->id ?>">
+                <?php if ($isGeneralAll): ?>
+                    <div class="form-group">
+                        <label class="font-weight-bold">0. Pilih Instansi <span class="text-danger">*</span></label>
+                        <select name="id_instansi" id="selInstansiTracking" class="form-control" required>
+                            <option value="">-- Pilih Instansi --</option>
+                            <?php foreach ($instansi_list as $ins): ?>
+                                <option value="<?= (int) $ins->id ?>"><?= htmlspecialchars($ins->nama, ENT_QUOTES, 'UTF-8') ?><?= !empty($ins->nama_lengkap) ? (' — ' . htmlspecialchars($ins->nama_lengkap, ENT_QUOTES, 'UTF-8')) : '' ?></option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
+                <?php else: ?>
+                    <input type="hidden" name="id_instansi" value="<?= (int) $instansi_row->id ?>">
+                <?php endif; ?>
                 <div class="form-group">
                     <label class="font-weight-bold">1. Pilih Jenis Perizinan <span class="text-danger">*</span></label>
                     <select name="id_jenis" id="selJenisTracking" class="form-control" required>
-                        <option value="">-- Pilih Jenis Perizinan (<?= htmlspecialchars($instansi_row->nama, ENT_QUOTES, 'UTF-8') ?>) --</option>
-                        <?php foreach ($jenis_list as $j): ?>
-                            <option value="<?= (int) $j->id ?>" data-dok-count="<?= (int) $j->total_master_dok ?>">
+                        <option value="">-- Pilih Jenis Perizinan (<?= htmlspecialchars($currentScopeLabel, ENT_QUOTES, 'UTF-8') ?>) --</option>
+                        <?php foreach ($modalJenisList as $j): ?>
+                            <option value="<?= (int) $j->id ?>" data-instansi-id="<?= (int) $j->id_instansi ?>" data-dok-count="<?= (int) $j->total_master_dok ?>">
                                 <?= htmlspecialchars($j->nama, ENT_QUOTES, 'UTF-8') ?><?= !empty($j->deskripsi) ? (' — ' . htmlspecialchars($j->deskripsi, ENT_QUOTES, 'UTF-8')) : '' ?>
                             </option>
                         <?php endforeach; ?>
@@ -295,6 +335,21 @@ $statusBadge = [
 
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    if ($('#selInstansiTracking').length) {
+        var $allJenisOpts = $('#selJenisTracking option[data-instansi-id]').clone();
+        function filterJenisByInstansi() {
+            var insId = String($('#selInstansiTracking').val() || '');
+            var $sel = $('#selJenisTracking');
+            $sel.find('option[data-instansi-id]').remove();
+            if (insId !== '') {
+                $allJenisOpts.filter('[data-instansi-id="' + insId + '"]').clone().appendTo($sel);
+            }
+            $sel.val('');
+        }
+        $('#selInstansiTracking').on('change', filterJenisByInstansi);
+        filterJenisByInstansi();
+    }
+
     $('#selJenisTracking').on('change', function () {
         var cnt = $(this).find(':selected').data('dok-count');
         if (typeof cnt !== 'undefined') {

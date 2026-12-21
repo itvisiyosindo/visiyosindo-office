@@ -598,7 +598,7 @@ class Md_tracking_perizinan extends CI_Model
     }
 
     /**
-     * Susun pesan WA Surat Kontrol Kemenkes (untuk dikirim manual ke grup izin).
+     * Susun pesan WA Surat Kontrol (dinamis sesuai instansi & jenis perizinan, dikirim manual ke grup izin).
      */
     public static function buildSuratKontrolWaMessage($tracking, $sk, $senderName, $detailUrl)
     {
@@ -610,22 +610,26 @@ class Md_tracking_perizinan extends CI_Model
         ];
         $st = $statusLabel[$sk->status_kontrol ?? 'selesai'] ?? 'Selesai';
         $tgl = !empty($sk->tgl_kunjungan) ? date('d-M-Y', strtotime((string) $sk->tgl_kunjungan)) : '-';
+        $instansi = trim((string) ($tracking->nama_instansi ?? '')) ?: 'Instansi';
+        $jenis    = trim((string) ($tracking->nama_jenis ?? ''));
+        $tujuanDefault = trim((string) ($tracking->nama_instansi_lengkap ?? '')) ?: $instansi;
+        $headerTitle = '*SURAT KONTROL ' . strtoupper($instansi) . ($jenis !== '' ? ' (' . strtoupper($jenis) . ')' : '') . ' — TRACKING PERIZINAN*';
 
         $lines = [
-            '*SURAT KONTROL KEMENKES — TRACKING PERIZINAN*',
+            $headerTitle,
             '',
             '• Kode Tracking : ' . ($tracking->kode_tracking ?? '-'),
-            '• Instansi / Jenis : ' . ($tracking->nama_instansi ?? '-') . ' — *' . ($tracking->nama_jenis ?? '-') . '*',
+            '• Instansi / Jenis : ' . $instansi . ' — *' . ($jenis !== '' ? $jenis : '-') . '*',
             '• Produk Terkait : *' . ((!empty($sk->nama_produk) ? $sk->nama_produk : ($tracking->nama_produk ?? '-')) ?: '-') . '*',
         ];
         if (!empty($sk->no_surat_kontrol)) {
             $lines[] = '• No. Surat Kontrol : ' . $sk->no_surat_kontrol;
         }
         $lines[] = '• Tanggal Kunjungan : *' . $tgl . '*';
-        $lines[] = '• Tujuan : ' . (!empty($sk->lokasi_tujuan) ? $sk->lokasi_tujuan : 'Kemenkes RI');
+        $lines[] = '• Tujuan : ' . (!empty($sk->lokasi_tujuan) ? $sk->lokasi_tujuan : $tujuanDefault);
         $lines[] = '• Petugas Regulatory : ' . (!empty($sk->petugas_regulatory) ? $sk->petugas_regulatory : '-');
         if (!empty($sk->pic_instansi)) {
-            $lines[] = '• PIC / Evaluator Kemenkes : ' . $sk->pic_instansi;
+            $lines[] = '• PIC / Evaluator ' . $instansi . ' : ' . $sk->pic_instansi;
         }
         $lines[] = '• Status Kontrol : *' . $st . '*';
 
@@ -636,7 +640,7 @@ class Md_tracking_perizinan extends CI_Model
         }
 
         $lines[] = '';
-        $lines[] = '*Hasil Kunjungan ke Kemenkes:*';
+        $lines[] = '*Hasil Kunjungan / Konsultasi (' . $instansi . '):*';
         $lines[] = trim((string) ($sk->hasil_kunjungan ?? '-'));
 
         if (!empty($sk->tindak_lanjut)) {
@@ -1107,7 +1111,7 @@ class Md_tracking_perizinan extends CI_Model
 
     public function getTrackingById($id)
     {
-        return $this->db->select('t.*, i.nama AS nama_instansi, i.kode AS kode_instansi, j.nama AS nama_jenis')
+        return $this->db->select('t.*, i.nama AS nama_instansi, i.nama_lengkap AS nama_instansi_lengkap, i.kode AS kode_instansi, j.nama AS nama_jenis')
             ->from('tp_tracking t')
             ->join('tp_instansi i', 'i.id = t.id_instansi', 'inner')
             ->join('tp_jenis_perizinan j', 'j.id = t.id_jenis', 'inner')
@@ -1302,7 +1306,7 @@ class Md_tracking_perizinan extends CI_Model
             'no_surat_kontrol'   => trim((string) ($data['no_surat_kontrol'] ?? '')) ?: null,
             'tgl_kunjungan'      => trim((string) $data['tgl_kunjungan']),
             'nama_produk'        => trim((string) ($data['nama_produk'] ?? '')) ?: null,
-            'lokasi_tujuan'      => trim((string) ($data['lokasi_tujuan'] ?? '')) ?: 'Kemenkes RI',
+            'lokasi_tujuan'      => trim((string) ($data['lokasi_tujuan'] ?? '')) ?: null,
             'petugas_regulatory' => trim((string) ($data['petugas_regulatory'] ?? '')) ?: null,
             'pic_instansi'       => trim((string) ($data['pic_instansi'] ?? '')) ?: null,
             'detail_data'        => trim((string) ($data['detail_data'] ?? '')) ?: null,
@@ -1343,6 +1347,81 @@ class Md_tracking_perizinan extends CI_Model
         return $this->db->where('id', (int) $idKontrol)
             ->where('id_tracking', (int) $idTracking)
             ->update('tp_surat_kontrol', ['is_deleted' => 1, 'updated_at' => date('Y-m-d H:i:s')]);
+    }
+
+    /**
+     * Resolve profil penandatangan (nama, jabatan, path TTD) dari tabel pengguna.
+     */
+    public function resolveSignerProfile($nameHint = '', $fallbackUserId = 0, $defaultJabatan = 'Regulatory')
+    {
+        $row = null;
+        $nameHint = trim((string) $nameHint);
+        if ($nameHint !== '') {
+            $row = $this->db->select('pengguna_id, nama, jabatan')
+                ->from('pengguna')
+                ->where('LOWER(TRIM(nama))', strtolower($nameHint))
+                ->order_by('status', 'DESC')
+                ->limit(1)
+                ->get()
+                ->row();
+            if (!$row) {
+                $row = $this->db->select('pengguna_id, nama, jabatan')
+                    ->from('pengguna')
+                    ->like('nama', $nameHint)
+                    ->order_by('status', 'DESC')
+                    ->limit(1)
+                    ->get()
+                    ->row();
+            }
+        }
+        if (!$row && (int) $fallbackUserId > 0) {
+            $row = $this->db->select('pengguna_id, nama, jabatan')
+                ->from('pengguna')
+                ->where('pengguna_id', (int) $fallbackUserId)
+                ->limit(1)
+                ->get()
+                ->row();
+        }
+
+        $pid = $row ? (int) $row->pengguna_id : 0;
+        $ttdRel = $pid > 0 ? ('uploads/file_karyawan/ttd/ttd_' . $pid . '.png') : '';
+        $hasTtd = ($ttdRel !== '' && defined('FCPATH') && file_exists(FCPATH . $ttdRel));
+
+        return [
+            'pengguna_id' => $pid,
+            'nama'        => $row && !empty($row->nama) ? (string) $row->nama : ($nameHint !== '' ? $nameHint : '-'),
+            'jabatan'     => $row && !empty($row->jabatan) ? (string) $row->jabatan : $defaultJabatan,
+            'ttd_path'    => $hasTtd ? $ttdRel : '',
+        ];
+    }
+
+    /**
+     * Profil penandatangan Pak Afyl (Afylmardopila) untuk cetak Surat Kontrol.
+     */
+    public function getPakAfylSigner()
+    {
+        $row = $this->db->select('pengguna_id, nama, jabatan')
+            ->from('pengguna')
+            ->group_start()
+                ->like('nama', 'Afyl')
+                ->or_like('email', 'afyl')
+            ->group_end()
+            ->order_by('status', 'DESC')
+            ->order_by('pengguna_id', 'ASC')
+            ->limit(1)
+            ->get()
+            ->row();
+
+        $pid = $row ? (int) $row->pengguna_id : 0;
+        $ttdRel = $pid > 0 ? ('uploads/file_karyawan/ttd/ttd_' . $pid . '.png') : '';
+        $hasTtd = ($ttdRel !== '' && defined('FCPATH') && file_exists(FCPATH . $ttdRel));
+
+        return [
+            'pengguna_id' => $pid,
+            'nama'        => $row && !empty($row->nama) ? (string) $row->nama : 'Afylmardopila',
+            'jabatan'     => $row && !empty($row->jabatan) ? (string) $row->jabatan : 'Regulatory Manager',
+            'ttd_path'    => $hasTtd ? $ttdRel : '',
+        ];
     }
 
     // -------------------------------------------------------------------------

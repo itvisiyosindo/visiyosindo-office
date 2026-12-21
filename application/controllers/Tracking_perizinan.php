@@ -86,10 +86,10 @@ class Tracking_perizinan extends CI_Controller
 
     public function index()
     {
-        redirect('tracking_perizinan/instansi/kemenkes');
+        redirect('tracking_perizinan/instansi/semua');
     }
 
-    public function instansi($kode = 'kemenkes')
+    public function instansi($kode = 'semua')
     {
         grantAccessFor('all');
         if (!$this->_checkSchemaOrShowError()) {
@@ -97,30 +97,50 @@ class Tracking_perizinan extends CI_Controller
         }
 
         $instansiList = $this->md_tp->getInstansiList(true);
-        $activeInstansi = $this->md_tp->getInstansiByKode($kode);
-        if (!$activeInstansi && !empty($instansiList)) {
-            $activeInstansi = $instansiList[0];
-        }
-        if (!$activeInstansi) {
-            show_error('Data master instansi belum tersedia.', 500);
-            return;
-        }
+        $kodeClean    = strtolower(trim((string) $kode));
+        $isGeneralAll = in_array($kodeClean, ['semua', 'all', 'general'], true);
 
-        $filterJenis  = (int) $this->input->get('jenis', true);
-        $filterStatus = trim((string) $this->input->get('status', true));
+        $filterJenis    = (int) $this->input->get('jenis', true);
+        $filterStatus   = trim((string) $this->input->get('status', true));
+        $filterInstansi = 0;
 
-        $jenisList    = $this->md_tp->getJenisByInstansi((int) $activeInstansi->id, true);
-        $trackingList = $this->md_tp->getTrackingList((int) $activeInstansi->id, $filterJenis, $filterStatus);
+        if ($isGeneralAll) {
+            $filterInstansi = (int) $this->input->get('instansi', true);
+            $activeInstansi = null;
+            $jenisList      = $this->md_tp->getJenisByInstansi($filterInstansi, true);
+            $allJenisList   = $this->md_tp->getJenisByInstansi(0, true);
+            $trackingList   = $this->md_tp->getTrackingList($filterInstansi, $filterJenis, $filterStatus);
+
+            $page_data['page_title']     = 'Tracking Dokumen Perizinan — Semua Dokumen (General)';
+            $page_data['page_desc']      = 'Monitoring Kelengkapan Seluruh Dokumen Perizinan Lintas Instansi';
+            $page_data['instansi_aktif'] = 'semua';
+        } else {
+            $activeInstansi = $this->md_tp->getInstansiByKode($kode);
+            if (!$activeInstansi && !empty($instansiList)) {
+                $activeInstansi = $instansiList[0];
+            }
+            if (!$activeInstansi) {
+                show_error('Data master instansi belum tersedia.', 500);
+                return;
+            }
+            $jenisList    = $this->md_tp->getJenisByInstansi((int) $activeInstansi->id, true);
+            $allJenisList = $jenisList;
+            $trackingList = $this->md_tp->getTrackingList((int) $activeInstansi->id, $filterJenis, $filterStatus);
+
+            $page_data['page_title']     = 'Tracking Dokumen Perizinan — ' . $activeInstansi->nama;
+            $page_data['page_desc']      = 'Monitoring Kelengkapan Dokumen Perizinan (' . ($activeInstansi->nama_lengkap ?: $activeInstansi->nama) . ')';
+            $page_data['instansi_aktif'] = $activeInstansi->kode;
+        }
 
         $page_data['switch']          = $this->id_navbar();
         $page_data['page_name']       = 'dokumen/v_tracking_perizinan';
-        $page_data['page_title']      = 'Tracking Dokumen Perizinan — ' . $activeInstansi->nama;
-        $page_data['page_desc']       = 'Monitoring Kelengkapan Dokumen Perizinan (' . ($activeInstansi->nama_lengkap ?: $activeInstansi->nama) . ')';
-        $page_data['instansi_aktif']  = $activeInstansi->kode;
+        $page_data['is_general_all']  = $isGeneralAll;
         $page_data['instansi_row']    = $activeInstansi;
         $page_data['instansi_list']   = $instansiList;
         $page_data['jenis_list']      = $jenisList;
+        $page_data['all_jenis_list']  = $allJenisList;
         $page_data['tracking_list']   = $trackingList;
+        $page_data['filter_instansi'] = $filterInstansi;
         $page_data['filter_jenis']    = $filterJenis;
         $page_data['filter_status']   = $filterStatus;
         $page_data['can_manage']      = $this->_canManage();
@@ -318,7 +338,7 @@ class Tracking_perizinan extends CI_Controller
     }
 
     // =========================================================================
-    // SURAT KONTROL KEMENKES
+    // SURAT KONTROL PERIZINAN
     // =========================================================================
 
     public function save_surat_kontrol()
@@ -332,7 +352,7 @@ class Tracking_perizinan extends CI_Controller
         $hasilKunjungan = trim((string) $this->input->post('hasil_kunjungan', true));
 
         if ($idTracking <= 0 || $tglKunjungan === '' || $hasilKunjungan === '') {
-            ajaxReturnDie('error', 'Tanggal kunjungan dan hasil kunjungan ke Kemenkes wajib diisi.');
+            ajaxReturnDie('error', 'Tanggal kunjungan dan hasil kunjungan wajib diisi.');
         }
 
         $tracking = $this->md_tp->getTrackingById($idTracking);
@@ -348,11 +368,13 @@ class Tracking_perizinan extends CI_Controller
             $linkDokumenVal = trim((string) $this->input->post('link_dokumen', true)) ?: null;
         }
 
+        $defaultLokasi = !empty($tracking->nama_instansi_lengkap) ? $tracking->nama_instansi_lengkap : $tracking->nama_instansi;
+
         $this->md_tp->saveSuratKontrol($idTracking, [
             'no_surat_kontrol'   => $this->input->post('no_surat_kontrol', true),
             'tgl_kunjungan'      => $tglKunjungan,
             'nama_produk'        => $this->input->post('nama_produk', true) ?: $tracking->nama_produk,
-            'lokasi_tujuan'      => $this->input->post('lokasi_tujuan', true) ?: 'Kemenkes RI',
+            'lokasi_tujuan'      => $this->input->post('lokasi_tujuan', true) ?: $defaultLokasi,
             'petugas_regulatory' => $this->input->post('petugas_regulatory', true) ?: $this->_currentUserName(),
             'pic_instansi'       => $this->input->post('pic_instansi', true),
             'detail_data'        => $this->input->post('detail_data', true),
@@ -363,9 +385,9 @@ class Tracking_perizinan extends CI_Controller
         ], sessPenggunaId(), $idKontrol);
 
         if (function_exists('addlog')) {
-            addlog('Surat Kontrol Kemenkes', ($idKontrol > 0 ? 'Update' : 'Tambah') . ' surat kontrol untuk ' . $tracking->kode_tracking);
+            addlog('Surat Kontrol', ($idKontrol > 0 ? 'Update' : 'Tambah') . ' surat kontrol (' . $tracking->nama_instansi . ') untuk ' . $tracking->kode_tracking);
         }
-        ajaxReturnDie('success', 'Data Surat Kontrol Kemenkes berhasil disimpan.', 'reload');
+        ajaxReturnDie('success', 'Data Surat Kontrol berhasil disimpan.', 'reload');
     }
 
     public function delete_surat_kontrol()
@@ -382,6 +404,33 @@ class Tracking_perizinan extends CI_Controller
         ajaxReturnDie('success', 'Data Surat Kontrol berhasil dihapus.', 'reload');
     }
 
+    public function print_surat_kontrol($idTrackingEnc = null, $idKontrol = 0)
+    {
+        grantAccessFor('all');
+        if (!$this->_checkSchemaOrShowError()) {
+            return;
+        }
+
+        $idTracking = $idTrackingEnc ? (int) decrypt($idTrackingEnc) : 0;
+        $idKontrol  = (int) $idKontrol;
+        $tracking   = $idTracking > 0 ? $this->md_tp->getTrackingById($idTracking) : null;
+        $sk         = ($tracking && $idKontrol > 0) ? $this->md_tp->getSuratKontrolById($idKontrol, $idTracking) : null;
+
+        if (!$tracking || !$sk) {
+            show_404();
+            return;
+        }
+
+        $data['tracking']     = $tracking;
+        $data['sk']           = $sk;
+        $data['dokumen_list'] = $this->md_tp->getTrackingDokumen($idTracking);
+        $data['sk_links']     = Md_tracking_perizinan::parseLinks($sk->link_dokumen ?? '');
+        $data['signer_reg']   = $this->md_tp->resolveSignerProfile((string) ($sk->petugas_regulatory ?? ''), (int) ($sk->created_by ?? 0), 'Regulatory');
+        $data['signer_afyl']  = $this->md_tp->getPakAfylSigner();
+
+        $this->load->view('pages/v_print/print_surat_kontrol', $data);
+    }
+
     public function send_surat_kontrol_wa()
     {
         grantAccessFor('all');
@@ -393,7 +442,7 @@ class Tracking_perizinan extends CI_Controller
         $sk         = ($idTracking > 0 && $idKontrol > 0) ? $this->md_tp->getSuratKontrolById($idKontrol, $idTracking) : null;
 
         if (!$tracking || !$sk) {
-            ajaxReturnDie('error', 'Data Surat Kontrol Kemenkes tidak ditemukan.');
+            ajaxReturnDie('error', 'Data Surat Kontrol tidak ditemukan.');
         }
 
         $senderName = $this->_currentUserName();
@@ -415,7 +464,7 @@ class Tracking_perizinan extends CI_Controller
             'milestone'     => 'SURAT_KONTROL:' . $idKontrol,
             'target'        => self::WA_GROUP_IZIN,
             'status_kirim'  => $sent ? 'SENT' : 'QUEUED_OR_FAILED',
-            'pesan_ringkas' => '[Surat Kontrol] ' . ($sk->no_surat_kontrol ?: $sk->tgl_kunjungan) . ' — ' . ($sk->nama_produk ?: $tracking->nama_produk),
+            'pesan_ringkas' => '[Surat Kontrol ' . $tracking->nama_instansi . '] ' . ($sk->no_surat_kontrol ?: $sk->tgl_kunjungan) . ' — ' . ($sk->nama_produk ?: $tracking->nama_produk),
             'created_by'    => (int) sessPenggunaId(),
         ]);
 
@@ -423,7 +472,7 @@ class Tracking_perizinan extends CI_Controller
             addlog('Surat Kontrol WA', 'Kirim notif WA Surat Kontrol #' . $idKontrol . ' (' . $tracking->kode_tracking . ') ke grup ' . self::WA_GROUP_IZIN);
         }
 
-        ajaxReturnDie('success', 'Notifikasi WhatsApp Surat Kontrol Kemenkes berhasil dikirim ke grup ' . self::WA_GROUP_IZIN . '.', 'reload');
+        ajaxReturnDie('success', 'Notifikasi WhatsApp Surat Kontrol berhasil dikirim ke grup ' . self::WA_GROUP_IZIN . '.', 'reload');
     }
 
     // =========================================================================

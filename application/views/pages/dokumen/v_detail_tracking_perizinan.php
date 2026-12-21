@@ -2,6 +2,7 @@
 defined('BASEPATH') or exit('No direct script access allowed');
 
 $idTrackingEnc = encrypt($tracking->id);
+$defaultLokasiSk = !empty($tracking->nama_instansi_lengkap) ? $tracking->nama_instansi_lengkap : $tracking->nama_instansi;
 $statusBadge = [
     'proses'  => ['label' => 'Proses',  'cls' => 'badge-primary'],
     'revisi'  => ['label' => 'Revisi',  'cls' => 'badge-warning'],
@@ -136,7 +137,7 @@ $reqStatusBadge = [
     </li>
     <li class="nav-item">
         <a class="nav-link font-weight-bold" id="tab-kontrol-link" data-toggle="tab" href="#pane-kontrol" role="tab">
-            <i class="fas fa-hospital-user mr-1"></i> Surat Kontrol Kemenkes (<?= count($surat_kontrol_list) ?>)
+            <i class="fas fa-file-signature mr-1"></i> Surat Kontrol (<?= count($surat_kontrol_list) ?>)
         </a>
     </li>
     <li class="nav-item">
@@ -482,22 +483,22 @@ $reqStatusBadge = [
         <?php endif; ?>
     </div>
 
-    <!-- TAB 3: SURAT KONTROL KEMENKES -->
+    <!-- TAB 3: SURAT KONTROL -->
     <div class="tab-pane fade" id="pane-kontrol" role="tabpanel">
         <div class="d-flex flex-wrap justify-content-between align-items-center mb-3" style="gap:8px;">
             <div class="small text-muted">
-                Catat data detail dan hasil kunjungan / konsultasi ke Kemenkes atas perizinan produk <strong><?= htmlspecialchars($tracking->nama_produk, ENT_QUOTES, 'UTF-8') ?></strong>.
+                Catat data detail dan hasil kunjungan / konsultasi ke <strong><?= htmlspecialchars($tracking->nama_instansi, ENT_QUOTES, 'UTF-8') ?></strong> (<?= htmlspecialchars($tracking->nama_jenis, ENT_QUOTES, 'UTF-8') ?>) atas perizinan produk <strong><?= htmlspecialchars($tracking->nama_produk, ENT_QUOTES, 'UTF-8') ?></strong>.
             </div>
             <?php if ($can_manage): ?>
                 <button type="button" class="btn btn-sm btn-primary font-weight-bold" id="btnTambahSuratKontrol">
-                    <i class="fas fa-plus mr-1"></i> Tambah Surat Kontrol Kemenkes
+                    <i class="fas fa-plus mr-1"></i> Tambah Surat Kontrol
                 </button>
             <?php endif; ?>
         </div>
 
         <?php if (empty($surat_kontrol_list)): ?>
             <div class="alert alert-light border text-center text-muted mb-0">
-                Belum ada catatan Surat Kontrol Kemenkes untuk perizinan produk ini.
+                Belum ada catatan Surat Kontrol untuk perizinan produk ini.
             </div>
         <?php else: ?>
             <div class="table-responsive">
@@ -505,13 +506,11 @@ $reqStatusBadge = [
                     <thead class="thead-light">
                         <tr>
                             <th style="width:110px;">Tgl Kunjungan</th>
-                            <th style="width:160px;">No. Surat & Petugas</th>
+                            <th style="width:160px;">No. Surat &amp; Petugas</th>
                             <th>Data Detail Pengajuan</th>
-                            <th>Hasil Kunjungan & Tindak Lanjut</th>
-                            <th style="width:160px;">Status & Link Drive</th>
-                            <?php if ($can_manage): ?>
-                                <th style="width:125px;" class="text-center">Aksi</th>
-                            <?php endif; ?>
+                            <th>Hasil Kunjungan &amp; Tindak Lanjut</th>
+                            <th style="width:160px;">Status &amp; Link Drive</th>
+                            <th style="width:135px;" class="text-center">Aksi</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -524,13 +523,13 @@ $reqStatusBadge = [
                             <tr>
                                 <td>
                                     <strong><?= date('d-M-Y', strtotime($sk->tgl_kunjungan)) ?></strong>
-                                    <div class="small text-muted"><?= htmlspecialchars($sk->lokasi_tujuan ?: 'Kemenkes RI', ENT_QUOTES, 'UTF-8') ?></div>
+                                    <div class="small text-muted"><?= htmlspecialchars($sk->lokasi_tujuan ?: $defaultLokasiSk, ENT_QUOTES, 'UTF-8') ?></div>
                                 </td>
                                 <td>
                                     <div class="font-weight-bold"><?= htmlspecialchars($sk->no_surat_kontrol ?: '-', ENT_QUOTES, 'UTF-8') ?></div>
                                     <div class="small">Reg: <?= htmlspecialchars($sk->petugas_regulatory ?: '-', ENT_QUOTES, 'UTF-8') ?></div>
                                     <?php if (!empty($sk->pic_instansi)): ?>
-                                        <div class="small text-muted">PIC Kemenkes: <?= htmlspecialchars($sk->pic_instansi, ENT_QUOTES, 'UTF-8') ?></div>
+                                        <div class="small text-muted">PIC <?= htmlspecialchars($tracking->nama_instansi, ENT_QUOTES, 'UTF-8') ?>: <?= htmlspecialchars($sk->pic_instansi, ENT_QUOTES, 'UTF-8') ?></div>
                                     <?php endif; ?>
                                 </td>
                                 <td class="small">
@@ -557,8 +556,11 @@ $reqStatusBadge = [
                                         </div>
                                     <?php endif; ?>
                                 </td>
-                                <?php if ($can_manage): ?>
-                                    <td class="text-center">
+                                <td class="text-center">
+                                    <a href="<?= base_url('tracking_perizinan/print_surat_kontrol/' . $idTrackingEnc . '/' . (int) $sk->id) ?>" target="_blank" rel="noopener" class="btn btn-xs btn-secondary mb-1" title="Cetak Surat Kontrol (Format BA + TTD Pak Afyl)">
+                                        <i class="fas fa-print"></i> Cetak
+                                    </a>
+                                    <?php if ($can_manage): ?>
                                         <button type="button" class="btn btn-xs btn-success btn-wa-kontrol mb-1" data-id="<?= (int) $sk->id ?>" title="Kirim Notif WA Surat Kontrol ke Grup Izin">
                                             <i class="fab fa-whatsapp"></i> WA
                                         </button>
@@ -569,8 +571,8 @@ $reqStatusBadge = [
                                         <button type="button" class="btn btn-xs btn-outline-danger btn-del-kontrol mb-1" data-id="<?= (int) $sk->id ?>" title="Hapus">
                                             <i class="fas fa-trash"></i>
                                         </button>
-                                    </td>
-                                <?php endif; ?>
+                                    <?php endif; ?>
+                                </td>
                             </tr>
                         <?php endforeach; ?>
                     </tbody>
@@ -717,12 +719,12 @@ $reqStatusBadge = [
     </div>
 </div>
 
-<!-- MODAL SURAT KONTROL KEMENKES -->
+<!-- MODAL SURAT KONTROL -->
 <div class="modal fade" id="modalSuratKontrol" tabindex="-1" role="dialog">
     <div class="modal-dialog modal-lg" role="document">
         <form id="formSuratKontrol" class="modal-content">
             <div class="modal-header bg-primary text-white">
-                <h5 class="modal-title" id="titleModalKontrol">Tambah Surat Kontrol Kemenkes</h5>
+                <h5 class="modal-title" id="titleModalKontrol">Tambah Surat Kontrol — <?= htmlspecialchars($tracking->nama_instansi, ENT_QUOTES, 'UTF-8') ?> (<?= htmlspecialchars($tracking->nama_jenis, ENT_QUOTES, 'UTF-8') ?>)</h5>
                 <button type="button" class="close text-white" data-dismiss="modal"><span>&times;</span></button>
             </div>
             <div class="modal-body">
@@ -753,7 +755,7 @@ $reqStatusBadge = [
                     </div>
                     <div class="form-group col-md-6">
                         <label class="font-weight-bold">Lokasi / Tujuan Kunjungan</label>
-                        <input type="text" name="lokasi_tujuan" id="sk_lokasi" class="form-control" value="Kemenkes RI">
+                        <input type="text" name="lokasi_tujuan" id="sk_lokasi" class="form-control" value="<?= htmlspecialchars($defaultLokasiSk, ENT_QUOTES, 'UTF-8') ?>">
                     </div>
                 </div>
                 <div class="form-row">
@@ -762,17 +764,17 @@ $reqStatusBadge = [
                         <input type="text" name="petugas_regulatory" id="sk_petugas" class="form-control" value="<?= htmlspecialchars($current_user, ENT_QUOTES, 'UTF-8') ?>">
                     </div>
                     <div class="form-group col-md-6">
-                        <label class="font-weight-bold">PIC / Evaluator Kemenkes</label>
-                        <input type="text" name="pic_instansi" id="sk_pic" class="form-control" placeholder="Nama petugas / bagian di Kemenkes">
+                        <label class="font-weight-bold">PIC / Evaluator <?= htmlspecialchars($tracking->nama_instansi, ENT_QUOTES, 'UTF-8') ?></label>
+                        <input type="text" name="pic_instansi" id="sk_pic" class="form-control" placeholder="Nama petugas / bagian di <?= htmlspecialchars($tracking->nama_instansi, ENT_QUOTES, 'UTF-8') ?>">
                     </div>
                 </div>
                 <div class="form-group">
-                    <label class="font-weight-bold">Data Detail Pengajuan / Agenda Kunjungan</label>
-                    <textarea name="detail_data" id="sk_detail" class="form-control" rows="3" placeholder="Data detail produk, nomor berkas, atau poin yang dikonsultasikan ke Kemenkes..."></textarea>
+                    <label class="font-weight-bold">Data Detail Pengajuan / Unit &amp; Agenda Konsultasi</label>
+                    <textarea name="detail_data" id="sk_detail" class="form-control" rows="3" placeholder="Data detail produk, subdit/unit konsultasi, nomor berkas, atau poin yang dikonsultasikan..."></textarea>
                 </div>
                 <div class="form-group">
-                    <label class="font-weight-bold">Hasil Kunjungan ke Kemenkes <span class="text-danger">*</span></label>
-                    <textarea name="hasil_kunjungan" id="sk_hasil" class="form-control" rows="3" placeholder="Ringkasan hasil kunjungan / arahan evaluator Kemenkes..." required></textarea>
+                    <label class="font-weight-bold">Hasil Kunjungan / Konsultasi (<?= htmlspecialchars($tracking->nama_instansi, ENT_QUOTES, 'UTF-8') ?>) <span class="text-danger">*</span></label>
+                    <textarea name="hasil_kunjungan" id="sk_hasil" class="form-control" rows="3" placeholder="Ringkasan hasil kunjungan / arahan evaluator <?= htmlspecialchars($tracking->nama_instansi, ENT_QUOTES, 'UTF-8') ?>..." required></textarea>
                 </div>
                 <div class="form-group">
                     <label class="font-weight-bold">Tindak Lanjut (Opsional)</label>
@@ -1200,14 +1202,16 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     });
 
-    // Surat Kontrol Kemenkes: Tambah & Edit
+    // Surat Kontrol: Tambah & Edit
+    var defaultSkLokasi = <?= json_encode($defaultLokasiSk) ?>;
+    var skInstansiLabel = <?= json_encode($tracking->nama_instansi . ' (' . $tracking->nama_jenis . ')') ?>;
     $('#btnTambahSuratKontrol').on('click', function () {
-        $('#titleModalKontrol').text('Tambah Surat Kontrol Kemenkes');
+        $('#titleModalKontrol').text('Tambah Surat Kontrol — ' + skInstansiLabel);
         $('#sk_id_kontrol').val(0);
         $('#sk_no, #sk_pic, #sk_detail, #sk_hasil, #sk_tindak').val('');
         $('#sk_tgl').val('<?= date("Y-m-d") ?>');
         $('#sk_produk').val('<?= htmlspecialchars($tracking->nama_produk, ENT_QUOTES, 'UTF-8') ?>');
-        $('#sk_lokasi').val('Kemenkes RI');
+        $('#sk_lokasi').val(defaultSkLokasi);
         $('#sk_petugas').val('<?= htmlspecialchars($current_user, ENT_QUOTES, 'UTF-8') ?>');
         $('#sk_status').val('selesai');
         $('#skLinksContainer').empty();
@@ -1217,13 +1221,13 @@ document.addEventListener('DOMContentLoaded', function () {
 
     $(document).on('click', '.btn-edit-kontrol', function () {
         var d = $(this).data('json');
-        $('#titleModalKontrol').text('Edit Surat Kontrol Kemenkes');
+        $('#titleModalKontrol').text('Edit Surat Kontrol — ' + skInstansiLabel);
         $('#sk_id_kontrol').val(d.id || 0);
         $('#sk_no').val(d.no_surat_kontrol || '');
         $('#sk_tgl').val(d.tgl_kunjungan || '');
         $('#sk_status').val(d.status_kontrol || 'selesai');
         $('#sk_produk').val(d.nama_produk || '');
-        $('#sk_lokasi').val(d.lokasi_tujuan || 'Kemenkes RI');
+        $('#sk_lokasi').val(d.lokasi_tujuan || defaultSkLokasi);
         $('#sk_petugas').val(d.petugas_regulatory || '');
         $('#sk_pic').val(d.pic_instansi || '');
         $('#sk_detail').val(d.detail_data || '');
@@ -1247,13 +1251,13 @@ document.addEventListener('DOMContentLoaded', function () {
         }, 'json');
     });
 
-    // Kirim WA Surat Kontrol Kemenkes ke Grup Izin
+    // Kirim WA Surat Kontrol ke Grup Izin
     $(document).on('click', '.btn-wa-kontrol', function () {
         var $btn = $(this);
         var idKontrol = $btn.data('id');
         Swal.fire({
             title: 'Kirim WA Surat Kontrol?',
-            text: 'Detail & hasil kunjungan Surat Kontrol Kemenkes ini akan dikirim ke grup <?= htmlspecialchars($wa_group_target, ENT_QUOTES, 'UTF-8') ?>.',
+            text: 'Detail & hasil kunjungan Surat Kontrol (' + skInstansiLabel + ') ini akan dikirim ke grup <?= htmlspecialchars($wa_group_target, ENT_QUOTES, 'UTF-8') ?>.',
             icon: 'question',
             showCancelButton: true,
             confirmButtonText: 'Ya, Kirim WA',

@@ -128,10 +128,36 @@ $skObj = (object) [
     'link_dokumen'       => $encoded,
 ];
 $skMsg = Md_tracking_perizinan::buildSuratKontrolWaMessage($tracking, $skObj, 'Afil', 'https://office.visiyosindo.id/tracking_perizinan/detail/abc');
-assertEq(strpos($skMsg, 'SURAT KONTROL KEMENKES') !== false, true, 'sk wa header');
+assertEq(strpos($skMsg, 'SURAT KONTROL KEMENKES (AKL)') !== false, true, 'sk wa header dynamic kemenkes');
 assertEq(strpos($skMsg, 'SK-KMK-01') !== false, true, 'sk wa no surat');
 assertEq(strpos($skMsg, 'Surat Kontrol: https://drive.google.com/file/1') !== false, true, 'sk wa link 1');
 assertEq(strpos($skMsg, 'Lampiran Foto: https://drive.google.com/file/2') !== false, true, 'sk wa link 2');
+
+// Non-Kemenkes instansi should NOT hardcode Kemenkes in WA message
+$trackingBapeten = (object) [
+    'kode_tracking'         => 'TP-BAP-202612-002',
+    'nama_instansi'         => 'BAPETEN',
+    'nama_instansi_lengkap' => 'Badan Pengawas Tenaga Nuklir',
+    'nama_jenis'            => 'KTUN',
+    'nama_produk'           => 'CT Scan Unit B',
+];
+$skBapeten = (object) [
+    'no_surat_kontrol'   => 'SK-BAP-02',
+    'tgl_kunjungan'      => '2026-12-18',
+    'nama_produk'        => 'CT Scan Unit B',
+    'lokasi_tujuan'      => '',
+    'petugas_regulatory' => 'Afyl',
+    'pic_instansi'       => 'Pak Evaluator',
+    'detail_data'        => 'Konsultasi berkas KTUN',
+    'hasil_kunjungan'    => 'Dokumen proteksi radiasi OK',
+    'tindak_lanjut'      => '',
+    'status_kontrol'     => 'disetujui',
+    'link_dokumen'       => '',
+];
+$skMsgBap = Md_tracking_perizinan::buildSuratKontrolWaMessage($trackingBapeten, $skBapeten, 'Afyl', 'https://office.visiyosindo.id/tracking_perizinan/detail/xyz');
+assertEq(strpos($skMsgBap, 'SURAT KONTROL BAPETEN (KTUN)') !== false, true, 'sk wa header dynamic bapeten');
+assertEq(strpos($skMsgBap, 'PIC / Evaluator BAPETEN') !== false, true, 'sk wa pic dynamic bapeten');
+assertEq(stripos($skMsgBap, 'kemenkes') === false, true, 'sk wa bapeten has no hardcoded kemenkes');
 
 // 6. Regression: CI3 CI_Model resolves $this->db via __get() (isset($this->db) === false)
 class FakeDbResult {
