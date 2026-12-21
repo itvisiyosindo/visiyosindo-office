@@ -205,7 +205,7 @@
             <span style="font-family:'Times New Roman', serif; font-size:12px; color:black;">
                 Detail Barang Kategori <?= $forecast->nama_kategori ?> :
             </span>
-            <table border="1" id="kt_table_1" style="font-family:Times New Roman; font-size:12px" width="100%">
+            <table border="1" id="kt_table_1" style="font-family:Times New Roman; font-size:11px" width="100%">
                     <tr>
                         <th style="text-align:center" bgcolor="#d3d3d3"><font color='#000000'>No</th>
                         <th style="text-align:center" bgcolor="#d3d3d3"><font color='#000000'>Nama Barang</th>
@@ -216,39 +216,54 @@
                         <th style="text-align:center" bgcolor="#d3d3d3"><font color='#000000'>Demo</th>
                         <th style="text-align:center" bgcolor="#d3d3d3"><font color='#000000'>Barang Customer</th>
                         <th style="text-align:center" bgcolor="#d3d3d3"><font color='#000000'>Permintaan PO</th>
-                        <th style="text-align:center" bgcolor="#d3d3d3"><font color='#000000'>Keterangan</th>
+                        <th style="text-align:center" bgcolor="#d3d3d3"><font color='#000000'>Keterangan PO</th>
+                        <th style="text-align:center" bgcolor="#d3d3d3"><font color='#000000'>Permintaan Marketing / Stok</th>
+                        <th style="text-align:center" bgcolor="#d3d3d3"><font color='#000000'>Total</th>
                     </tr>
                     <?php 
                     $no = 1;
+                    $total_permintaan_po = 0;
+                    $total_permintaan_mkt = 0;
                     $total_permintaan = 0;
-                        foreach ($data_forecast as $row) { 
-                            if ($forecast->status != 0) {
-                                $total_permintaan += (int) $row->permintaan;
-                            } else {
-                                $total_permintaan += (int) $row->permintaan;
-                            }
-                            
+                        foreach ($data_forecast as $row) {
+                            $poQty  = isset($row->permintaan_po) ? (int) $row->permintaan_po : (int) $row->permintaan;
+                            $mItems = !empty($row->marketing_items) && is_array($row->marketing_items) ? $row->marketing_items : [];
+                            $mktQty = isset($row->permintaan_marketing) ? (int) $row->permintaan_marketing : 0;
+                            $rowTot = (int) $row->permintaan;
+                            $total_permintaan_po  += $poQty;
+                            $total_permintaan_mkt += $mktQty;
+                            $total_permintaan     += $rowTot;
                             ?>
-                            
-                            
                             <tr>
                                 <td style="text-align:center"><font color='#000000'><?= $no++ ?></td>
-                                <td class="text-left"><font color='#000000'><?= $row->nama_barang ?></td>
-                                <td class="satuan" style="text-align:center"><font color='#000000'><?= $row->nama_satuan ?></td>
+                                <td class="text-left"><font color='#000000'><?= htmlspecialchars((string) $row->nama_barang) ?></td>
+                                <td class="satuan" style="text-align:center"><font color='#000000'><?= htmlspecialchars((string) $row->nama_satuan) ?></td>
                                 <td class="terjual_lalu" style="text-align:center"><font color='#000000'><?= $row->terjual_tahun_lalu ?></td>
                                 <td class="terjual_ini" style="text-align:center"><font color='#000000'><?= $row->terjual_tahun_ini ?></td>
                                 <td class="stok" style="text-align:center"><font color='#000000'><?= $row->total_stok ?></td>
                                 <td class="demo" style="text-align:center"><font color='#000000'><?= $row->demo_stok ?></td>
-                                <td class="customer" style="text-align:center"><font color='#000000'><?= $row->barang_customer_stok ?></td>                                
-                                <td style="text-align:center"><font color='#000000'><?= $row->permintaan ?></td>
-                                <td class="text-left"><font color='#000000'><?= $row->keterangan ?></td>
+                                <td class="customer" style="text-align:center"><font color='#000000'><?= $row->barang_customer_stok ?></td>
+                                <td style="text-align:center"><font color='#000000'><?= $poQty ?></td>
+                                <td class="text-left"><font color='#000000'><?= htmlspecialchars((string) $row->keterangan) ?></td>
+                                <td class="text-left"><font color='#000000'>
+                                    <?php if (!empty($mItems)): ?>
+                                        <?php foreach ($mItems as $idxM => $mi): ?>
+                                            <?= $idxM > 0 ? '<br>' : '' ?>+<?= (int) $mi['qty'] ?><?= !empty($mi['keterangan']) ? ' - ' . htmlspecialchars((string) $mi['keterangan']) : '' ?>
+                                        <?php endforeach; ?>
+                                    <?php else: ?>
+                                        -
+                                    <?php endif; ?>
+                                </td>
+                                <td style="text-align:center; font-weight:bold;"><font color='#000000'><?= $rowTot ?></td>
                             </tr>
                     <?php } ?>
                     <!-- baris total -->
                     <tr style="font-weight:bold; background:#f0f0f0;">
                         <td colspan="8" style="font-weight:bold; text-align:right;"><font color='#000000'><strong>Total : </strong></font></td>
-                        <td style="text-align:center; font-weight:bold;"><font color='#000000'><strong> <?= $total_permintaan ?> </strong></font></td>
+                        <td style="text-align:center; font-weight:bold;"><font color='#000000'><strong><?= $total_permintaan_po ?></strong></font></td>
                         <td></td>
+                        <td style="text-align:left; font-weight:bold;"><font color='#000000'><strong>Marketing: <?= $total_permintaan_mkt ?></strong></font></td>
+                        <td style="text-align:center; font-weight:bold;"><font color='#000000'><strong><?= $total_permintaan ?></strong></font></td>
                     </tr>
                     <?php /*for($kosong=$no;$kosong<=17;$kosong++){ ?>
 							<tr>

@@ -109,9 +109,11 @@
             <button type="button" class="btn btn-sm btn-primary font-weight-bold" id="btnAjukanKePoSupplier" disabled>
                 <i class="fas fa-file-export mr-1"></i> Ajukan ke 1 PO Supplier (<span id="lblSelectedCount">0</span> dipilih)
             </button>
+            <?php if (!empty($can_add_manual_indent)): ?>
             <button type="button" class="btn btn-sm btn-success font-weight-bold" id="btnTambahIndent">
                 <i class="fas fa-plus mr-1"></i> Tambah Manual
             </button>
+            <?php endif; ?>
             <button type="button" class="btn btn-sm btn-info font-weight-bold" id="btnTarikPoPending">
                 <i class="fas fa-download mr-1"></i> Tarik dari Arsip Lama
             </button>
@@ -308,6 +310,9 @@
                     <input type="hidden" name="po_pending_slot" id="pi_po_pending_slot" value="0">
                     <div id="pi_from_pending_badge" class="alert alert-info py-1 px-2 small mb-2" style="display:none;">
                         <i class="fas fa-link mr-1"></i> Ditarik dari <strong>PO Pending</strong>. Lengkapi Qty, Kode Barang &amp; Kategori lalu simpan.
+                    </div>
+                    <div id="pi_manual_info_badge" class="alert alert-warning py-1 px-2 small mb-2" style="display:none;">
+                        <i class="fas fa-info-circle mr-1"></i> Barang indent dari <strong>PO Masuk CRO</strong> sudah masuk otomatis ke tabel. Gunakan <em>Tambah Manual</em> hanya untuk PO Customer di luar sistem PO Masuk CRO (kebutuhan stok marketing diinput lewat <strong>Form Forecast</strong>).
                     </div>
                     <div class="form-row">
                         <div class="form-group col-md-6">
@@ -570,6 +575,7 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#pi_id_po_pending').val('0');
         $('#pi_po_pending_slot').val('0');
         $('#pi_from_pending_badge').hide();
+        $('#pi_manual_info_badge').show();
         $('#pi_tgl_po_customer').val('<?= date('Y-m-d') ?>');
         $('#modalPoIndentTitle').text('Tambah PO Indent Customer');
         $('#modalPoIndent').modal('show');
@@ -632,6 +638,7 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#pi_nama_marketing').val(it.nama_marketing || '');
         $('#pi_nama_barang').val(it.nama_barang || '');
         $('#pi_qty').val(1);
+        $('#pi_manual_info_badge').hide();
         $('#pi_from_pending_badge').show();
         $('#modalPoIndentTitle').text('Tarik PO Pending ke PO Indent');
         $('#modalPoIndent').modal('show');
@@ -642,6 +649,8 @@ document.addEventListener('DOMContentLoaded', function() {
         if (typeof r === 'string') {
             try { r = JSON.parse(r); } catch (e) { r = {}; }
         }
+        $('#pi_from_pending_badge').hide();
+        $('#pi_manual_info_badge').hide();
         $('#pi_id').val(r.id || 0);
         $('#pi_nama_customer').val(r.nama_customer || '');
         $('#pi_no_po_customer').val(r.no_po_customer || '');

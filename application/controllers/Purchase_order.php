@@ -140,10 +140,7 @@ class Purchase_order extends CI_Controller
               }
             }
             foreach ($fcItems as $fci) {
-              $detText = 'Ref PO Forecast: ' . $fcRow->kode;
-              if (!empty($fci->keterangan)) {
-                $detText .= ' | ' . trim((string) $fci->keterangan);
-              }
+              $detText = Md_forecast::formatForecastDetailForPo($fcRow->kode, $fci);
               $prefillIndentItems[] = [
                 'nama_barang'   => (string) $fci->nama_barang,
                 'kode_barang'   => (string) ($fci->kode_barang ?: ''),

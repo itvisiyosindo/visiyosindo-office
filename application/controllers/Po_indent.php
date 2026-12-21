@@ -9,8 +9,25 @@ class Po_indent extends CI_Controller
         date_default_timezone_set('Asia/Jakarta');
         $this->load->model('md_purchase_order');
         $this->load->model('md_po_system');
+        $this->load->model('md_forecast');
         $this->load->helper('encrypt_helper');
         $this->_ensureTableExist();
+    }
+
+    private function _canAddManualIndent()
+    {
+        $uid = (int) sessPenggunaId();
+        $jabatan = (string) $this->session->userdata('jabatan');
+        if ($jabatan === '' && $uid > 0) {
+            $uRow = $this->db->select('jabatan')->from('pengguna')->where('pengguna_id', $uid)->limit(1)->get()->row();
+            $jabatan = $uRow ? (string) $uRow->jabatan : '';
+        }
+        return Md_forecast::isUserPicForecast(
+            $uid,
+            $jabatan,
+            function_exists('isAdmin') && isAdmin(),
+            function_exists('isEksekutif') && isEksekutif()
+        );
     }
 
     private function _ensureTableExist()
@@ -126,10 +143,11 @@ class Po_indent extends CI_Controller
         $page_data['rekapBarang']     = array_values($rekapBarang);
         $page_data['kategoriList']    = $kategoriList;
         $page_data['statCounts']      = $statCounts;
-        $page_data['filterStatus']    = ($filterStatus === null || $filterStatus === '') ? 'all' : $filterStatus;
-        $page_data['filterKategori']  = $filterKategori;
-        $page_data['filterFcStatus']  = $filterFcStatus === '' ? 'all' : $filterFcStatus;
-        $page_data['list_supplier']   = $this->md_purchase_order->getSupplier();
+        $page_data['filterStatus']          = ($filterStatus === null || $filterStatus === '') ? 'all' : $filterStatus;
+        $page_data['filterKategori']        = $filterKategori;
+        $page_data['filterFcStatus']        = $filterFcStatus === '' ? 'all' : $filterFcStatus;
+        $page_data['can_add_manual_indent'] = $this->_canAddManualIndent();
+        $page_data['list_supplier']         = $this->md_purchase_order->getSupplier();
         $page_data['list_marketing']  = $this->db->select('pengguna_id, nama')
             ->from('pengguna')
             ->where('status', 1)
@@ -187,6 +205,32 @@ class Po_indent extends CI_Controller
             'supplier_rencana' => $supplier_rencana !== '' ? $supplier_rencana : null,
             'keterangan'       => $keterangan !== '' ? $keterangan : null,
         ];
+
+        if ($id === 0 && $id_po_pending === 0 && !$this->_canAddManualIndent()) {
+            ajaxReturnDie('error', 'Tambah Manual PO Indent khusus Admin / PIC PO Forecast. Barang indent dari PO Masuk CRO masuk otomatis, dan kebutuhan stok marketing diinput melalui Form Forecast.', FALSE);
+            return;
+        }
+
+        // Cek duplikat PO Indent (No. PO Customer + Barang/Kode, atau Customer + Barang saat open)
+        $this->db->select('id, kode_indent, nama_customer, no_po_customer, nama_barang, kode_barang, qty, status, is_deleted, id_po_masuk')
+            ->from('po_indent')
+            ->where('is_deleted', 0)
+            ->where('status !=', 9);
+        if ($no_po_customer !== '') {
+            $this->db->group_start()
+                ->where('LOWER(TRIM(no_po_customer))', strtolower($no_po_customer))
+                ->or_where('status', 0)
+            ->group_end();
+        } else {
+            $this->db->where('status', 0);
+        }
+        $dupCandidates = $this->db->get()->result();
+        $dupRow = Md_po_system::findDuplicateIndentRow($dupCandidates, $payload, $id);
+        if ($dupRow) {
+            $srcLabel = !empty($dupRow->id_po_masuk) ? 'otomatis dari PO Masuk CRO' : 'sudah tercatat';
+            ajaxReturnDie('error', 'Data duplikat: PO Indent untuk barang ini sudah ada di ' . $dupRow->kode_indent . ' (Qty: ' . (int) $dupRow->qty . ', ' . $srcLabel . '). Silakan edit baris tersebut, jangan input ulang.', FALSE);
+            return;
+        }
 
         if ($id > 0) {
             $existing = $this->db->get_where('po_indent', ['id' => $id, 'is_deleted' => 0])->row();

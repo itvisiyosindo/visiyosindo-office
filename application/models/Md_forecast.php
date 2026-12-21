@@ -32,7 +32,160 @@ class Md_forecast extends CI_Model
         if ($added && isset($db->data_cache['field_names']['forecast'])) {
             unset($db->data_cache['field_names']['forecast']);
         }
+        if ($db->table_exists('forecast_detail')) {
+            $addedDet = false;
+            $chk3 = @$db->query("SHOW COLUMNS FROM `forecast_detail` LIKE 'permintaan_po'");
+            if ($chk3 && $chk3->num_rows() === 0) {
+                @$db->query("ALTER TABLE `forecast_detail` ADD COLUMN `permintaan_po` INT(11) DEFAULT NULL AFTER `permintaan`");
+                $addedDet = true;
+            }
+            $chk4 = @$db->query("SHOW COLUMNS FROM `forecast_detail` LIKE 'rincian_marketing'");
+            if ($chk4 && $chk4->num_rows() === 0) {
+                @$db->query("ALTER TABLE `forecast_detail` ADD COLUMN `rincian_marketing` TEXT DEFAULT NULL AFTER `keterangan`");
+                $addedDet = true;
+            }
+            if ($addedDet && isset($db->data_cache['field_names']['forecast_detail'])) {
+                unset($db->data_cache['field_names']['forecast_detail']);
+            }
+        }
         $db->db_debug = $origDebug;
+    }
+
+    /**
+     * Parse daftar tambahan permintaan marketing/stok (JSON atau array) menjadi array rapi.
+     */
+    public static function decodeMarketingItems($raw)
+    {
+        if (is_string($raw)) {
+            $trim = trim($raw);
+            if ($trim === '') {
+                return [];
+            }
+            $decoded = json_decode($trim, true);
+            $raw = is_array($decoded) ? $decoded : [];
+        }
+        if (!is_array($raw)) {
+            return [];
+        }
+        $items = [];
+        foreach ($raw as $entry) {
+            if (is_object($entry)) {
+                $entry = (array) $entry;
+            }
+            if (!is_array($entry)) {
+                continue;
+            }
+            $qty = max(0, (int) ($entry['qty'] ?? 0));
+            $ket = trim((string) ($entry['keterangan'] ?? ''));
+            if ($qty <= 0) {
+                continue;
+            }
+            $items[] = [
+                'qty'        => $qty,
+                'keterangan' => $ket,
+            ];
+        }
+        return $items;
+    }
+
+    /**
+     * Normalisasi payload 1 baris detail Forecast (Permintaan PO + tambahan Marketing/Stok).
+     * Kolom `permintaan` selalu menyimpan total gabungan agar kompatibel dengan rekap & PO Supplier.
+     */
+    public static function normalizeForecastItemPayload($row)
+    {
+        if (is_object($row)) {
+            $row = (array) $row;
+        }
+        $hasPoField = is_array($row) && array_key_exists('permintaan_po', $row);
+        $rawPo = $hasPoField ? $row['permintaan_po'] : ($row['permintaan'] ?? 0);
+        $permintaanPo = max(0, (int) $rawPo);
+
+        $rawMarketing = $row['marketing_items'] ?? ($row['rincian_marketing'] ?? []);
+        $marketingItems = self::decodeMarketingItems($rawMarketing);
+        $marketingTotal = 0;
+        foreach ($marketingItems as $mi) {
+            $marketingTotal += (int) $mi['qty'];
+        }
+
+        return [
+            'permintaan_po'        => $permintaanPo,
+            'permintaan_marketing' => $marketingTotal,
+            'permintaan'           => $permintaanPo + $marketingTotal,
+            'keterangan'           => trim((string) ($row['keterangan'] ?? '')),
+            'marketing_items'      => $marketingItems,
+            'rincian_marketing'    => !empty($marketingItems)
+                ? json_encode($marketingItems, JSON_UNESCAPED_UNICODE)
+                : null,
+        ];
+    }
+
+    /**
+     * Lengkapi baris detail Forecast dari DB dengan properti `permintaan_po`, `marketing_items`, dan `permintaan_marketing`.
+     */
+    public static function enrichForecastDetailRows($rows)
+    {
+        foreach ((array) $rows as $r) {
+            $mItems = self::decodeMarketingItems($r->rincian_marketing ?? null);
+            $mTotal = 0;
+            foreach ($mItems as $mi) {
+                $mTotal += (int) $mi['qty'];
+            }
+            $totalPerm = max(0, (int) ($r->permintaan ?? 0));
+            if (isset($r->permintaan_po) && $r->permintaan_po !== null && $r->permintaan_po !== '') {
+                $poQty = max(0, (int) $r->permintaan_po);
+            } else {
+                $poQty = max(0, $totalPerm - $mTotal);
+            }
+            $r->permintaan_po        = $poQty;
+            $r->marketing_items      = $mItems;
+            $r->permintaan_marketing = $mTotal;
+        }
+        return $rows;
+    }
+
+    /**
+     * Susun teks kolom Detail saat item PO Forecast disetujui ditarik ke form PO Supplier.
+     */
+    public static function formatForecastDetailForPo($kodeForecast, $row)
+    {
+        $parts = ['Ref PO Forecast: ' . trim((string) $kodeForecast)];
+        $poQty = isset($row->permintaan_po) && $row->permintaan_po !== null && $row->permintaan_po !== ''
+            ? max(0, (int) $row->permintaan_po)
+            : max(0, (int) ($row->permintaan ?? 0));
+        $mItems = isset($row->marketing_items) && is_array($row->marketing_items)
+            ? $row->marketing_items
+            : self::decodeMarketingItems($row->rincian_marketing ?? null);
+        $ketPo = trim((string) ($row->keterangan ?? ''));
+
+        if (empty($mItems)) {
+            if ($ketPo !== '') {
+                $parts[] = $ketPo;
+            }
+            return implode(' | ', $parts);
+        }
+
+        if ($poQty > 0 || $ketPo !== '') {
+            $poLabel = 'Permintaan PO (' . $poQty . ')';
+            if ($ketPo !== '') {
+                $poLabel .= ': ' . $ketPo;
+            }
+            $parts[] = $poLabel;
+        }
+
+        $mNotes = [];
+        foreach ($mItems as $mi) {
+            $q = (int) ($mi['qty'] ?? 0);
+            if ($q <= 0) {
+                continue;
+            }
+            $k = trim((string) ($mi['keterangan'] ?? ''));
+            $mNotes[] = $k !== '' ? ('+' . $q . ' (' . $k . ')') : ('+' . $q);
+        }
+        if (!empty($mNotes)) {
+            $parts[] = 'Tambahan Marketing/Stok: ' . implode('; ', $mNotes);
+        }
+        return implode(' | ', $parts);
     }
 
     /**
@@ -301,7 +454,9 @@ public function getForecastByKategori($id_kategori, $id_pengaju, $tahun)
 
 public function getDetailForecast($id_forecast, $forecast_status)
 {
+    $this->ensureIntegrationSchema();
     $this->db->select("
+        id,
         id_barang,
         nama_barang,
         satuan AS nama_satuan,
@@ -311,7 +466,9 @@ public function getDetailForecast($id_forecast, $forecast_status)
         demo AS demo_stok,
         customer AS barang_customer_stok,
         permintaan,
-        keterangan
+        permintaan_po,
+        keterangan,
+        rincian_marketing
     ");
     $this->db->from('forecast_detail');
     $this->db->where('id_forecast', $id_forecast);
@@ -325,7 +482,7 @@ public function getDetailForecast($id_forecast, $forecast_status)
     // Urutkan nama_barang A - Z
     $this->db->order_by('nama_barang', 'ASC');
 
-    return $this->db->get()->result();
+    return self::enrichForecastDetailRows($this->db->get()->result());
 }
 
 
@@ -629,7 +786,8 @@ public function getApprovedForecastsReadyForPo()
  */
 public function getForecastItemsForPoSupplier($id_forecast)
 {
-    return $this->db->select('fd.id_barang, fd.nama_barang, fd.satuan, fd.stok, fd.permintaan, fd.keterangan, b.kode_barang')
+    $this->ensureIntegrationSchema();
+    $rows = $this->db->select('fd.id_barang, fd.nama_barang, fd.satuan, fd.stok, fd.permintaan, fd.permintaan_po, fd.keterangan, fd.rincian_marketing, b.kode_barang')
         ->from('forecast_detail fd')
         ->join('barang b', 'b.id_barang = fd.id_barang', 'left')
         ->where('fd.id_forecast', (int) $id_forecast)
@@ -638,6 +796,7 @@ public function getForecastItemsForPoSupplier($id_forecast)
         ->order_by('fd.nama_barang', 'ASC')
         ->get()
         ->result();
+    return self::enrichForecastDetailRows($rows);
 }
 
 

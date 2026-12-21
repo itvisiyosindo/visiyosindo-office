@@ -129,10 +129,10 @@ assert($merged[2]->is_from_indent === false);
 $executedSql = [];
 CI_Model::$fakeDb = new class($executedSql) {
     public $db_debug = true;
-    public $data_cache = ['field_names' => ['forecast' => ['id']]];
+    public $data_cache = ['field_names' => ['forecast' => ['id'], 'forecast_detail' => ['id']]];
     private $log;
     public function __construct(&$log) { $this->log = &$log; }
-    public function table_exists($t) { return $t === 'forecast'; }
+    public function table_exists($t) { return in_array($t, ['forecast', 'forecast_detail'], true); }
     public function query($sql) {
         $this->log[] = $sql;
         return new class { public function num_rows() { return 0; } };
@@ -141,9 +141,157 @@ CI_Model::$fakeDb = new class($executedSql) {
 $fcModel = new Md_forecast();
 assert(empty($fcModel->db) === true); // Pastikan stub meniru perilaku CI3 CI_Model
 $fcModel->ensureIntegrationSchema();
-$alters = array_values(array_filter($executedSql, function ($q) { return stripos($q, 'ALTER TABLE `forecast`') === 0; }));
-assert(count($alters) === 2);
+$altersFc = array_values(array_filter($executedSql, function ($q) { return stripos($q, 'ALTER TABLE `forecast`') === 0; }));
+$altersFd = array_values(array_filter($executedSql, function ($q) { return stripos($q, 'ALTER TABLE `forecast_detail`') === 0; }));
+assert(count($altersFc) === 2);
+assert(count($altersFd) === 2);
 assert(!isset(CI_Model::$fakeDb->data_cache['field_names']['forecast']));
+assert(!isset(CI_Model::$fakeDb->data_cache['field_names']['forecast_detail']));
 assert(CI_Model::$fakeDb->db_debug === true);
+
+// 5. Normalisasi Permintaan PO + sub-baris Permintaan Marketing / Stok pada Forecast
+$normMixed = Md_forecast::normalizeForecastItemPayload([
+    'permintaan_po'   => '4',
+    'keterangan'      => 'PO Indent: Eka Hospital (4) #IND/2026/12/011',
+    'marketing_items' => [
+        ['qty' => 10, 'keterangan' => 'Kebutuhan stok marketing'],
+        ['qty' => 5, 'keterangan' => 'Tambah 5 untuk stok'],
+        ['qty' => 0, 'keterangan' => 'Abaikan qty nol'],
+    ],
+]);
+assert($normMixed['permintaan_po'] === 4);
+assert($normMixed['permintaan_marketing'] === 15);
+assert($normMixed['permintaan'] === 19);
+assert(count($normMixed['marketing_items']) === 2);
+assert($normMixed['rincian_marketing'] !== null);
+
+$normMktOnly = Md_forecast::normalizeForecastItemPayload([
+    'permintaan_po'   => '',
+    'keterangan'      => '',
+    'marketing_items' => [['qty' => 7, 'keterangan' => 'Stok pameran']],
+]);
+assert($normMktOnly['permintaan_po'] === 0);
+assert($normMktOnly['permintaan_marketing'] === 7);
+assert($normMktOnly['permintaan'] === 7);
+
+$normLegacy = Md_forecast::normalizeForecastItemPayload([
+    'permintaan' => 13,
+    'keterangan' => 'Forecast lama',
+]);
+assert($normLegacy['permintaan_po'] === 13);
+assert($normLegacy['permintaan_marketing'] === 0);
+assert($normLegacy['permintaan'] === 13);
+assert($normLegacy['rincian_marketing'] === null);
+
+// Enrich baris DB (legacy tanpa permintaan_po vs baru dengan rincian_marketing)
+$enriched = Md_forecast::enrichForecastDetailRows([
+    (object)['permintaan' => 13, 'permintaan_po' => null, 'keterangan' => 'Lama', 'rincian_marketing' => null],
+    (object)['permintaan' => 19, 'permintaan_po' => 4, 'keterangan' => 'PO Indent: Eka (4)', 'rincian_marketing' => $normMixed['rincian_marketing']],
+]);
+assert($enriched[0]->permintaan_po === 13 && $enriched[0]->permintaan_marketing === 0 && empty($enriched[0]->marketing_items));
+assert($enriched[1]->permintaan_po === 4 && $enriched[1]->permintaan_marketing === 15 && count($enriched[1]->marketing_items) === 2);
+
+// Format detail PO Supplier dari Forecast
+$poDetLegacy = Md_forecast::formatForecastDetailForPo('013/FC/VYM/XI/2026', $enriched[0]);
+assert($poDetLegacy === 'Ref PO Forecast: 013/FC/VYM/XI/2026 | Lama');
+$poDetMixed = Md_forecast::formatForecastDetailForPo('014/FC/VYM/XII/2026', $enriched[1]);
+assert(strpos($poDetMixed, 'Permintaan PO (4): PO Indent: Eka (4)') !== false);
+assert(strpos($poDetMixed, '+10 (Kebutuhan stok marketing)') !== false);
+assert(strpos($poDetMixed, '+5 (Tambah 5 untuk stok)') !== false);
+
+// 6. Deteksi anti-duplikat PO Indent (termasuk kasus Eka 011 vs 012)
+$existingIndents = [
+    (object)[
+        'id'             => 11,
+        'kode_indent'    => 'IND/2026/12/011',
+        'nama_customer'  => 'Eka Hospital Puri Kembangan',
+        'no_po_customer' => 'PRI-4210028893',
+        'nama_barang'    => 'Head Protection , Model Helmet - Universal, Size Adult, 0.25mmpb, Leve - -',
+        'kode_barang'    => '1789957451VYM',
+        'qty'            => 4,
+        'status'         => 0,
+        'is_deleted'     => 0,
+    ],
+    (object)[
+        'id'             => 20,
+        'kode_indent'    => 'IND/2026/12/020',
+        'nama_customer'  => 'RS Selesai',
+        'no_po_customer' => null,
+        'nama_barang'    => 'Apron Size L',
+        'kode_barang'    => 'APR-L',
+        'qty'            => 2,
+        'status'         => 2,
+        'is_deleted'     => 0,
+    ],
+    (object)[
+        'id'             => 21,
+        'kode_indent'    => 'IND/2026/12/021',
+        'nama_customer'  => 'RS Batal',
+        'no_po_customer' => 'PO-BATAL-1',
+        'nama_barang'    => 'Thyroid Shield',
+        'kode_barang'    => 'THY-1',
+        'qty'            => 1,
+        'status'         => 9,
+        'is_deleted'     => 0,
+    ],
+];
+
+// Duplikat Eka: No. PO sama, nama barang tanpa "- -", kode barang beda -> harus terdeteksi!
+$dupEka = Md_po_system::findDuplicateIndentRow($existingIndents, [
+    'nama_customer'  => 'Eka Hospital Puri Kembangan',
+    'no_po_customer' => 'pri-4210028893',
+    'nama_barang'    => 'Head Protection , Model Helmet - Universal, Size Adult, 0.25mmpb, Leve',
+    'kode_barang'    => '101798',
+]);
+assert($dupEka !== null && $dupEka->kode_indent === 'IND/2026/12/011');
+
+// Duplikat via kode_barang sama pada No. PO sama meski nama barang disingkat
+$dupByKode = Md_po_system::findDuplicateIndentRow($existingIndents, [
+    'nama_customer'  => 'Eka Hospital',
+    'no_po_customer' => 'PRI-4210028893',
+    'nama_barang'    => 'Head Shield',
+    'kode_barang'    => '1789957451vym',
+]);
+assert($dupByKode !== null && $dupByKode->kode_indent === 'IND/2026/12/011');
+
+// Edit baris 11 sendiri (excludeId = 11) tidak dianggap duplikat
+assert(Md_po_system::findDuplicateIndentRow($existingIndents, [
+    'nama_customer'  => 'Eka Hospital Puri Kembangan',
+    'no_po_customer' => 'PRI-4210028893',
+    'nama_barang'    => 'Head Protection , Model Helmet - Universal, Size Adult, 0.25mmpb, Leve - -',
+    'kode_barang'    => '1789957451VYM',
+], 11) === null);
+
+// Barang berbeda pada No. PO sama bukan duplikat
+assert(Md_po_system::findDuplicateIndentRow($existingIndents, [
+    'nama_customer'  => 'Eka Hospital Puri Kembangan',
+    'no_po_customer' => 'PRI-4210028893',
+    'nama_barang'    => 'Gonad Shield, Adult, 1 mmpb, leve',
+    'kode_barang'    => '1793699963VYM',
+]) === null);
+
+// Tanpa No. PO: cocokkan customer + barang saat status = 0, tapi tidak blokir baris yang sudah selesai (status = 2)
+$dupNoPoOpen = Md_po_system::findDuplicateIndentRow($existingIndents, [
+    'nama_customer'  => 'eka hospital puri kembangan',
+    'no_po_customer' => '',
+    'nama_barang'    => 'Head Protection , Model Helmet - Universal, Size Adult, 0.25mmpb, Leve',
+    'kode_barang'    => '',
+]);
+assert($dupNoPoOpen !== null && $dupNoPoOpen->id === 11);
+
+assert(Md_po_system::findDuplicateIndentRow($existingIndents, [
+    'nama_customer'  => 'RS Selesai',
+    'no_po_customer' => '',
+    'nama_barang'    => 'Apron Size L',
+    'kode_barang'    => 'APR-L',
+]) === null);
+
+// Baris dibatalkan (status = 9) tidak dianggap duplikat
+assert(Md_po_system::findDuplicateIndentRow($existingIndents, [
+    'nama_customer'  => 'RS Batal',
+    'no_po_customer' => 'PO-BATAL-1',
+    'nama_barang'    => 'Thyroid Shield',
+    'kode_barang'    => 'THY-1',
+]) === null);
 
 echo "OK: po_indent_forecast_supplier_integration_test passed\n";

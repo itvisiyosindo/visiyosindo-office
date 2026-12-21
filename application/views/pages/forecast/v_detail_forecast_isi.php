@@ -147,68 +147,109 @@
                         <th>Demo</th>
                         <th>Barang Customer</th>
                         <th>Permintaan PO</th>
-                        <th>Keterangan</th>
+                        <th>Keterangan PO</th>
+                        <th style="min-width:270px;">Permintaan Marketing / Stok</th>
+                        <th>Total</th>
                         <th>Aksi</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php 
                     $no = 1;
+                    $total_permintaan_po = 0;
+                    $total_permintaan_mkt = 0;
                     $total_permintaan = 0;
                     if (!empty($data_forecast)) {
-                        foreach ($data_forecast as $row) { 
-                            if ($forecast->status != 0) {
-                                $total_permintaan += (int) $row->permintaan;
-                            } else {
-                                $total_permintaan += (int) $row->permintaan;
-                            }
-                            
+                        foreach ($data_forecast as $row) {
+                            $poQty  = isset($row->permintaan_po) ? (int) $row->permintaan_po : (int) $row->permintaan;
+                            $mItems = !empty($row->marketing_items) && is_array($row->marketing_items) ? $row->marketing_items : [];
+                            $mktQty = isset($row->permintaan_marketing) ? (int) $row->permintaan_marketing : 0;
+                            $rowTot = (int) $row->permintaan;
+                            $total_permintaan_po  += $poQty;
+                            $total_permintaan_mkt += $mktQty;
+                            $total_permintaan     += $rowTot;
                             ?>
-
-                        
-                            <tr>
-                                <td><?= $no++ ?></td>
+                            <tr data-detail-id="<?= (int) ($row->id ?? 0) ?>">
+                                <td class="align-middle"><?= $no++ ?></td>
                                 <td hidden>
-                                    <input type="hidden" class="id_barang" value="<?= $row->id_barang ?>">
+                                    <input type="hidden" class="id_barang" value="<?= (int) $row->id_barang ?>">
                                 </td>
-                                <td class="nama_barang"><?= $row->nama_barang ?></td>
-                                <td class="satuan"><?= $row->nama_satuan ?></td>
-                                <td class="terjual_lalu"><?= $row->terjual_tahun_lalu ?></td>
-                                <td class="terjual_ini"><?= $row->terjual_tahun_ini ?></td>
-                                <td class="stok"><?= $row->total_stok ?></td>
-                                <td class="demo"><?= $row->demo_stok ?></td>
-                                <td class="customer"><?= $row->barang_customer_stok ?></td>
+                                <td class="nama_barang align-middle text-left" data-raw-name="<?= htmlspecialchars((string) $row->nama_barang, ENT_QUOTES, 'UTF-8') ?>"><?= htmlspecialchars((string) $row->nama_barang) ?></td>
+                                <td class="satuan align-middle"><?= htmlspecialchars((string) $row->nama_satuan) ?></td>
+                                <td class="terjual_lalu align-middle"><?= $row->terjual_tahun_lalu ?></td>
+                                <td class="terjual_ini align-middle"><?= $row->terjual_tahun_ini ?></td>
+                                <td class="stok align-middle"><?= $row->total_stok ?></td>
+                                <td class="demo align-middle"><?= $row->demo_stok ?></td>
+                                <td class="customer align-middle"><?= $row->barang_customer_stok ?></td>
                                 <?php if($forecast->status == 0){ ?>   
-                                <td>
-                                    <input type="number" min="0" class="form-control permintaan" placeholder="Jumlah PO" value="<?= $row->permintaan ?>">
+                                <td class="align-middle">
+                                    <input type="number" min="0" class="form-control form-control-sm permintaan-po text-center" style="min-width:75px;" placeholder="0" value="<?= $poQty ?>">
                                 </td>
-                                <td>
-                                    <input type="text" class="form-control keterangan" placeholder="Keterangan" value="<?= $row->keterangan ?>">
-                                </td>                                
-                                <td class="text-center">
+                                <td class="align-middle">
+                                    <input type="text" class="form-control form-control-sm keterangan" style="min-width:150px;" placeholder="Keterangan PO" value="<?= htmlspecialchars((string) $row->keterangan, ENT_QUOTES, 'UTF-8') ?>">
+                                </td>
+                                <td class="align-middle text-left">
+                                    <div class="marketing-list">
+                                        <?php foreach ($mItems as $mi): ?>
+                                            <div class="d-flex align-items-center mb-1 mkt-item-row" style="gap:4px;">
+                                                <input type="number" min="1" class="form-control form-control-sm mkt-qty text-center" style="width:68px; flex-shrink:0;" placeholder="Qty" value="<?= (int) $mi['qty'] ?>">
+                                                <input type="text" class="form-control form-control-sm mkt-ket" placeholder="Ket. stok / marketing..." value="<?= htmlspecialchars((string) ($mi['keterangan'] ?? ''), ENT_QUOTES, 'UTF-8') ?>">
+                                                <button type="button" class="btn btn-xs btn-outline-danger btn-del-mkt" title="Hapus baris"><i class="fas fa-times"></i></button>
+                                            </div>
+                                        <?php endforeach; ?>
+                                    </div>
+                                    <button type="button" class="btn btn-xs btn-outline-primary btn-add-mkt mt-1" title="Tambah baris permintaan marketing / stok untuk barang ini">
+                                        <i class="fas fa-plus mr-1"></i> Tambah
+                                    </button>
+                                </td>
+                                <td class="align-middle">
+                                    <span class="badge badge-dark row-total-qty" style="font-size:12.5px;"><?= $rowTot ?></span>
+                                </td>
+                                <td class="text-center align-middle">
                                     <button type="button" class="btn btn-sm btn-danger btn-hapus">
                                         <i class="fa fa-trash"></i>
                                     </button>
                                 </td>
                                 <?php }else{ ?>
-                                <td><?= $row->permintaan ?></td>
-                                <td class="text-left"><?= $row->keterangan ?></td>
-                                <td>-</td>
+                                <td class="align-middle"><?= $poQty ?></td>
+                                <td class="text-left align-middle"><?= htmlspecialchars((string) $row->keterangan) ?></td>
+                                <td class="text-left align-middle">
+                                    <?php if (!empty($mItems)): ?>
+                                        <ul class="mb-0 pl-3" style="font-size:12.5px;">
+                                            <?php foreach ($mItems as $mi): ?>
+                                                <li>
+                                                    <strong>+<?= (int) $mi['qty'] ?></strong>
+                                                    <?= !empty($mi['keterangan']) ? ' — ' . htmlspecialchars((string) $mi['keterangan']) : '' ?>
+                                                </li>
+                                            <?php endforeach; ?>
+                                        </ul>
+                                    <?php else: ?>
+                                        <span class="text-muted">-</span>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="align-middle"><strong><?= $rowTot ?></strong></td>
+                                <td class="align-middle">-</td>
                                 <?php } ?>
                             </tr>
-                    <?php } ?>
-                        <!-- baris total -->
-                        <tr class="table-secondary fw-bold">
-                            <td colspan="8" class="text-right"><strong>Total :</strong></td>
-                            <td><strong><?= $total_permintaan ?></strong></td>
-                            <td colspan="2"></td>
-                        </tr>
-                <?php } else { ?>
+                    <?php }
+                    } else { ?>
                         <tr>
-                            <td colspan="12" class="text-center">Tidak ada data ditemukan</td>
+                            <td colspan="14" class="text-center">Tidak ada data ditemukan</td>
                         </tr>
                     <?php } ?>
                 </tbody>
+                <?php if (!empty($data_forecast)): ?>
+                <tfoot>
+                    <tr class="table-secondary fw-bold">
+                        <td colspan="8" class="text-right"><strong>Total :</strong></td>
+                        <td><strong id="grand-total-po"><?= $total_permintaan_po ?></strong></td>
+                        <td></td>
+                        <td class="text-left small">Total Marketing: <strong id="grand-total-mkt"><?= $total_permintaan_mkt ?></strong></td>
+                        <td><strong id="grand-total-all"><?= $total_permintaan ?></strong></td>
+                        <td></td>
+                    </tr>
+                </tfoot>
+                <?php endif; ?>
             </table>
             <br><br><br>
 
@@ -403,12 +444,55 @@ document.addEventListener('DOMContentLoaded', function() {
         //    $(this).closest('tr').remove();
         //});
 
+        function buildMarketingRowHtml() {
+            return '<div class="d-flex align-items-center mb-1 mkt-item-row" style="gap:4px;">' +
+                '<input type="number" min="1" class="form-control form-control-sm mkt-qty text-center" style="width:68px; flex-shrink:0;" placeholder="Qty">' +
+                '<input type="text" class="form-control form-control-sm mkt-ket" placeholder="Ket. stok / marketing...">' +
+                '<button type="button" class="btn btn-xs btn-outline-danger btn-del-mkt" title="Hapus baris"><i class="fas fa-times"></i></button>' +
+                '</div>';
+        }
+
+        function recalcForecastTotals() {
+            if ($('#tabel-forecast tbody tr .permintaan-po').length === 0) return;
+            var grandPo = 0, grandMkt = 0;
+            $('#tabel-forecast tbody tr').each(function () {
+                var row = $(this);
+                if (row.find('.id_barang').length === 0) return;
+                var poQty = Math.max(0, parseInt(row.find('.permintaan-po').val(), 10) || 0);
+                var mktQty = 0;
+                row.find('.mkt-qty').each(function () {
+                    mktQty += Math.max(0, parseInt($(this).val(), 10) || 0);
+                });
+                row.find('.row-total-qty').text(poQty + mktQty);
+                grandPo += poQty;
+                grandMkt += mktQty;
+            });
+            $('#grand-total-po').text(grandPo);
+            $('#grand-total-mkt').text(grandMkt);
+            $('#grand-total-all').text(grandPo + grandMkt);
+        }
+
+        $(document).on('click', '.btn-add-mkt', function() {
+            var list = $(this).closest('td').find('.marketing-list');
+            var $added = $(buildMarketingRowHtml());
+            list.append($added);
+            $added.find('.mkt-qty').focus();
+        });
+
+        $(document).on('click', '.btn-del-mkt', function() {
+            $(this).closest('.mkt-item-row').remove();
+            recalcForecastTotals();
+        });
+
+        $(document).on('input', '.permintaan-po, .mkt-qty', recalcForecastTotals);
+
         // Hapus baris + update ke server
         $(document).on('click', '.btn-hapus', function() {
             var row = $(this).closest('tr');
             var id_forecast = $('#id').val();
+            var id_detail = row.attr('data-detail-id') || 0;
             var id_barang = row.find('.id_barang').val();
-            var nama_barang = row.find('.nama_barang').text().trim();
+            var nama_barang = row.find('.nama_barang').attr('data-raw-name') || row.find('.nama_barang').text().trim();
 
             Swal.fire({
                 title: 'Yakin hapus item ini?',
@@ -422,13 +506,14 @@ document.addEventListener('DOMContentLoaded', function() {
                 if (result.isConfirmed || result.value) {
                     // Hapus di tampilan
                     row.remove();
+                    recalcForecastTotals();
 
                     // AJAX update status ke 0
                     $.ajax({
                         method: 'POST',
                         url: "<?= base_url('forecast/hapus_detail') ?>",
                         dataType: 'JSON',
-                        data: {id_forecast: id_forecast, id_barang: id_barang, nama_barang: nama_barang, csrf_token: token},
+                        data: {id_forecast: id_forecast, id_detail: id_detail, id_barang: id_barang, nama_barang: nama_barang, csrf_token: token},
                         success: function(res) {
                             if(res.status === 'success'){
                                 Swal.fire('Berhasil', res.message, 'success');
@@ -453,27 +538,43 @@ document.addEventListener('DOMContentLoaded', function() {
             });
         });
 
-
-
-
-       
-
         // UPDATE DRAFT
         $('#btn-update').click(function () {
             var id_forecast = $('#id').val();
             var details = [];
+            var invalidMktMsg = '';
 
             $('#tabel-forecast tbody tr').each(function () {
                 var row = $(this);
                 if (row.find('.id_barang').length > 0) {
+                    var namaRaw = row.find('.nama_barang').attr('data-raw-name') || row.find('.nama_barang').text().trim();
+                    var poQty = Math.max(0, parseInt(row.find('.permintaan-po').val(), 10) || 0);
+                    var mktItems = [];
+                    row.find('.mkt-item-row').each(function () {
+                        var q = Math.max(0, parseInt($(this).find('.mkt-qty').val(), 10) || 0);
+                        var k = ($(this).find('.mkt-ket').val() || '').trim();
+                        if (k !== '' && q <= 0 && !invalidMktMsg) {
+                            invalidMktMsg = 'Qty tambahan marketing pada "' + namaRaw + '" harus diisi (> 0) atau hapus baris tersebut.';
+                        }
+                        if (q > 0) {
+                            mktItems.push({ qty: q, keterangan: k });
+                        }
+                    });
                     details.push({
+                        id_detail: parseInt(row.attr('data-detail-id'), 10) || 0,
                         id_barang: row.find('.id_barang').val(),
-                        nama_barang: row.find('.nama_barang').text().trim(),
-                        permintaan: row.find('.permintaan').val(),
-                        keterangan: row.find('.keterangan').val()
+                        nama_barang: namaRaw,
+                        permintaan_po: poQty,
+                        keterangan: row.find('.keterangan').val(),
+                        marketing_items: mktItems
                     });
                 }
             });
+
+            if (invalidMktMsg) {
+                Swal.fire('Perhatian', invalidMktMsg, 'warning');
+                return;
+            }
 
             if (details.length === 0) {
                 Swal.fire('Oops', 'Tidak ada data untuk diperbarui!', 'warning');
@@ -498,7 +599,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             id_forecast: id_forecast,
                             link_lampiran: $('#link_lampiran').length ? $('#link_lampiran').val().trim() : '',
                             csrf_token: token,
-                            details: details
+                            details_json: JSON.stringify(details)
                         },
                         success: function (res) {
                             if(res.status === 'success'){

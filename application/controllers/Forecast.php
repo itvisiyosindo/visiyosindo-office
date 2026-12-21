@@ -240,24 +240,30 @@ class Forecast extends CI_Controller
         $this->db->insert('forecast', $data_header);
         $id_forecast = $this->db->insert_id();
 
-        // insert detail
-        $details = $this->input->post('details');
-        if (!empty($details)) {
+        // insert detail (dukung details_json agar aman dari batas max_input_vars)
+        $detailsJson = $this->input->post('details_json');
+        $details = is_string($detailsJson) && trim($detailsJson) !== ''
+            ? json_decode($detailsJson, true)
+            : $this->input->post('details');
+        if (!empty($details) && is_array($details)) {
             $batch_data = [];
             foreach ($details as $d) {
+                $norm = Md_forecast::normalizeForecastItemPayload($d);
                 $batch_data[] = [
-                    'id_forecast' => $id_forecast,
-                    'id_barang'   => $d['id_barang'],
-                    'nama_barang' => $d['nama_barang'],
-                    'satuan'      => $d['satuan'],
-                    'terjual_a'   => $d['terjual_tahun_lalu'],
-                    'terjual_b'   => $d['terjual_tahun_ini'],
-                    'stok'        => $d['total_stok'],
-                    'demo'        => $d['demo_stok'],
-                    'customer'    => $d['barang_customer_stok'],
-                    'permintaan'  => $d['permintaan'],
-                    'keterangan'  => $d['keterangan'],
-                    'status'      => 1
+                    'id_forecast'       => $id_forecast,
+                    'id_barang'         => (int) ($d['id_barang'] ?? 0),
+                    'nama_barang'       => (string) ($d['nama_barang'] ?? ''),
+                    'satuan'            => (string) ($d['satuan'] ?? ''),
+                    'terjual_a'         => (int) ($d['terjual_tahun_lalu'] ?? 0),
+                    'terjual_b'         => (int) ($d['terjual_tahun_ini'] ?? 0),
+                    'stok'              => (int) ($d['total_stok'] ?? 0),
+                    'demo'              => (int) ($d['demo_stok'] ?? 0),
+                    'customer'          => (int) ($d['barang_customer_stok'] ?? 0),
+                    'permintaan'        => $norm['permintaan'],
+                    'permintaan_po'     => $norm['permintaan_po'],
+                    'keterangan'        => $norm['keterangan'],
+                    'rincian_marketing' => $norm['rincian_marketing'],
+                    'status'            => 1
                 ];
             }
             $this->db->insert_batch('forecast_detail', $batch_data);
@@ -346,10 +352,13 @@ class Forecast extends CI_Controller
     public function update_detail()
     {
         $id_forecast   = $this->input->post('id_forecast');
-        $details       = $this->input->post('details');
+        $detailsJson   = $this->input->post('details_json');
+        $details       = is_string($detailsJson) && trim($detailsJson) !== ''
+            ? json_decode($detailsJson, true)
+            : $this->input->post('details');
         $link_lampiran = trim((string) $this->input->post('link_lampiran', TRUE));
 
-        if (!$id_forecast || empty($details)) {
+        if (!$id_forecast || empty($details) || !is_array($details)) {
             echo json_encode(['status' => 'error', 'message' => 'Data tidak valid.']);
             return;
         }
@@ -364,15 +373,23 @@ class Forecast extends CI_Controller
         ]);
 
         foreach ($details as $row) {
-            $this->db->where('id_forecast', $id_forecast)
-                    ->where('id_barang', $row['id_barang']);
-            if ((int) ($row['id_barang'] ?? 0) === 0 && !empty($row['nama_barang'])) {
-                $this->db->where('nama_barang', $row['nama_barang']);
+            $norm = Md_forecast::normalizeForecastItemPayload($row);
+            $detailId = (int) ($row['id_detail'] ?? 0);
+            $this->db->where('id_forecast', $id_forecast);
+            if ($detailId > 0) {
+                $this->db->where('id', $detailId);
+            } else {
+                $this->db->where('id_barang', $row['id_barang']);
+                if ((int) ($row['id_barang'] ?? 0) === 0 && !empty($row['nama_barang'])) {
+                    $this->db->where('nama_barang', $row['nama_barang']);
+                }
             }
             $this->db->update('forecast_detail', [
-                        'permintaan' => $row['permintaan'],
-                        'keterangan' => $row['keterangan']
-                    ]);
+                'permintaan'        => $norm['permintaan'],
+                'permintaan_po'     => $norm['permintaan_po'],
+                'keterangan'        => $norm['keterangan'],
+                'rincian_marketing' => $norm['rincian_marketing'],
+            ]);
         }
 
         echo json_encode(['status' => 'success', 'message' => 'Draft berhasil diperbarui.']);
@@ -381,18 +398,23 @@ class Forecast extends CI_Controller
     public function hapus_detail()
     {
         $id_forecast = $this->input->post('id_forecast');
+        $id_detail   = (int) $this->input->post('id_detail');
         $id_barang   = $this->input->post('id_barang');
         $nama_barang = trim((string) $this->input->post('nama_barang', TRUE));
 
-        if (!$id_forecast || ($id_barang === null || $id_barang === '')) {
+        if (!$id_forecast || ($id_detail <= 0 && ($id_barang === null || $id_barang === ''))) {
             echo json_encode(['status' => 'error', 'message' => 'Data tidak valid.']);
             return;
         }
 
-        $this->db->where('id_forecast', $id_forecast)
-                ->where('id_barang', $id_barang);
-        if ((int) $id_barang === 0 && $nama_barang !== '') {
-            $this->db->where('nama_barang', $nama_barang);
+        $this->db->where('id_forecast', $id_forecast);
+        if ($id_detail > 0) {
+            $this->db->where('id', $id_detail);
+        } else {
+            $this->db->where('id_barang', $id_barang);
+            if ((int) $id_barang === 0 && $nama_barang !== '') {
+                $this->db->where('nama_barang', $nama_barang);
+            }
         }
         $this->db->update('forecast_detail', ['status' => 0]);
 

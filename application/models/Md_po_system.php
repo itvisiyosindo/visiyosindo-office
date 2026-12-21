@@ -965,6 +965,78 @@ class Md_po_system extends CI_Model
     }
 
     /**
+     * Normalisasi teks umum untuk perbandingan anti-duplikat PO Indent.
+     */
+    public static function normalizeIndentText($val)
+    {
+        return strtolower(preg_replace('/\s+/', ' ', trim((string) $val)));
+    }
+
+    /**
+     * Normalisasi nama barang PO Indent (buang akhiran placeholder " - -" / " -" dari PO Masuk CRO).
+     */
+    public static function normalizeIndentItemName($val)
+    {
+        $s = preg_replace('/\s+/', ' ', trim((string) $val));
+        $s = preg_replace('/(\s*-\s*)+$/', '', $s);
+        return strtolower(trim($s));
+    }
+
+    /**
+     * Cari baris PO Indent aktif yang duplikat dengan kandidat (berdasarkan No. PO / Customer + Barang / Kode).
+     * Mencegah duplikasi antara input manual, tarik arsip, dan sinkronisasi otomatis PO Masuk CRO.
+     */
+    public static function findDuplicateIndentRow($existingRows, $candidate, $excludeId = 0)
+    {
+        $candArr   = is_object($candidate) ? (array) $candidate : (array) $candidate;
+        $candNoPo  = self::normalizeIndentText($candArr['no_po_customer'] ?? '');
+        $candCust  = self::normalizeIndentText($candArr['nama_customer'] ?? '');
+        $candBrg   = self::normalizeIndentItemName($candArr['nama_barang'] ?? '');
+        $candKode  = self::normalizeIndentText($candArr['kode_barang'] ?? '');
+        if ($candKode === '-') {
+            $candKode = '';
+        }
+
+        foreach ((array) $existingRows as $row) {
+            $rowObj = is_array($row) ? (object) $row : $row;
+            $rowId  = (int) ($rowObj->id ?? 0);
+            if ($excludeId > 0 && $rowId === (int) $excludeId) {
+                continue;
+            }
+            if ((int) ($rowObj->is_deleted ?? 0) === 1 || (int) ($rowObj->status ?? 0) === 9) {
+                continue;
+            }
+
+            $rowNoPo = self::normalizeIndentText($rowObj->no_po_customer ?? '');
+            $rowCust = self::normalizeIndentText($rowObj->nama_customer ?? '');
+            $rowBrg  = self::normalizeIndentItemName($rowObj->nama_barang ?? '');
+            $rowKode = self::normalizeIndentText($rowObj->kode_barang ?? '');
+            if ($rowKode === '-') {
+                $rowKode = '';
+            }
+
+            $itemMatched = ($candBrg !== '' && $rowBrg !== '' && $candBrg === $rowBrg)
+                || ($candKode !== '' && $rowKode !== '' && $candKode === $rowKode);
+            if (!$itemMatched) {
+                continue;
+            }
+
+            // Kasus 1: No. PO Customer sama (berlaku untuk semua status aktif agar tidak diinput ulang)
+            if ($candNoPo !== '' && $rowNoPo !== '' && $candNoPo === $rowNoPo) {
+                return $rowObj;
+            }
+
+            // Kasus 2: Salah satu No. PO kosong -> cocokkan Customer + Barang pada baris yang masih open (status = 0)
+            if (($candNoPo === '' || $rowNoPo === '')
+                && (int) ($rowObj->status ?? 0) === 0
+                && $candCust !== '' && $rowCust !== '' && $candCust === $rowCust) {
+                return $rowObj;
+            }
+        }
+        return null;
+    }
+
+    /**
      * Ambil daftar pengguna aktif tim Warehouse / Gudang / Logistik untuk notifikasi in-app Office
      */
     public function getWarehouseUsers()
@@ -1215,6 +1287,14 @@ class Md_po_system extends CI_Model
             $existingByItemId[(int)$er->id_po_masuk_item] = $er;
         }
 
+        // Ambil baris PO Indent manual/arsip yang masih open (belum tertaut PO Masuk) untuk auto-gabung anti-duplikat
+        $unlinkedOpenRows = $this->db->from('po_indent')
+            ->where('id_po_masuk_item IS NULL', null, false)
+            ->where('is_deleted', 0)
+            ->where('status', 0)
+            ->get()
+            ->result();
+
         // Hitung nomor urut terakhir untuk kode IND/YYYY/MM/NNN
         $ymPrefix = 'IND/' . date('Y/m') . '/';
         $lastRow = $this->db->select('kode_indent')
@@ -1281,26 +1361,52 @@ class Md_po_system extends CI_Model
                         $this->db->where('id', (int)$ex->id)->update('po_indent', $upd);
                     }
                 } else {
-                    $kodeIndent = $ymPrefix . str_pad((string)$nextSeq, 3, '0', STR_PAD_LEFT);
-                    $nextSeq++;
-                    $rowInsert = [
-                        'kode_indent'      => $kodeIndent,
-                        'nama_customer'    => $namaCust,
-                        'no_po_customer'   => $noPoCust !== '' ? $noPoCust : null,
-                        'tgl_po_customer'  => $tglPo,
-                        'nama_marketing'   => !empty($it->nama_sales) ? $it->nama_sales : null,
-                        'nama_barang'      => $it->nama_barang,
-                        'kode_barang'      => $kodeBrg !== '' ? $kodeBrg : null,
-                        'qty'              => max(1, $qtyInd),
-                        'keterangan'       => $ketStr,
-                        'status'           => 0,
-                        'forecast_status'  => 'menunggu_konfirmasi',
-                        'id_po_masuk'      => (int)$it->id_po,
-                        'id_po_masuk_item' => $itemId,
-                        'created_by'       => !empty($it->cro_user_id) ? (int)$it->cro_user_id : (!empty($it->created_by) ? (int)$it->created_by : null),
-                    ];
-                    $this->db->insert('po_indent', $rowInsert);
-                    $newlyInserted[] = $rowInsert;
+                    $matchedManual = self::findDuplicateIndentRow($unlinkedOpenRows, [
+                        'no_po_customer' => $noPoCust,
+                        'nama_customer'  => $namaCust,
+                        'nama_barang'    => $it->nama_barang,
+                        'kode_barang'    => $kodeBrg,
+                    ]);
+                    if ($matchedManual) {
+                        $linkUpd = [
+                            'nama_customer'    => $namaCust,
+                            'no_po_customer'   => $noPoCust !== '' ? $noPoCust : $matchedManual->no_po_customer,
+                            'tgl_po_customer'  => $tglPo,
+                            'nama_marketing'   => !empty($it->nama_sales) ? $it->nama_sales : $matchedManual->nama_marketing,
+                            'nama_barang'      => $it->nama_barang,
+                            'qty'              => max(1, $qtyInd),
+                            'id_po_masuk'      => (int)$it->id_po,
+                            'id_po_masuk_item' => $itemId,
+                        ];
+                        if ($kodeBrg !== '' && empty($matchedManual->kode_barang)) {
+                            $linkUpd['kode_barang'] = $kodeBrg;
+                        }
+                        $this->db->where('id', (int)$matchedManual->id)->update('po_indent', $linkUpd);
+                        $unlinkedOpenRows = array_values(array_filter($unlinkedOpenRows, function ($ur) use ($matchedManual) {
+                            return (int)$ur->id !== (int)$matchedManual->id;
+                        }));
+                    } else {
+                        $kodeIndent = $ymPrefix . str_pad((string)$nextSeq, 3, '0', STR_PAD_LEFT);
+                        $nextSeq++;
+                        $rowInsert = [
+                            'kode_indent'      => $kodeIndent,
+                            'nama_customer'    => $namaCust,
+                            'no_po_customer'   => $noPoCust !== '' ? $noPoCust : null,
+                            'tgl_po_customer'  => $tglPo,
+                            'nama_marketing'   => !empty($it->nama_sales) ? $it->nama_sales : null,
+                            'nama_barang'      => $it->nama_barang,
+                            'kode_barang'      => $kodeBrg !== '' ? $kodeBrg : null,
+                            'qty'              => max(1, $qtyInd),
+                            'keterangan'       => $ketStr,
+                            'status'           => 0,
+                            'forecast_status'  => 'menunggu_konfirmasi',
+                            'id_po_masuk'      => (int)$it->id_po,
+                            'id_po_masuk_item' => $itemId,
+                            'created_by'       => !empty($it->cro_user_id) ? (int)$it->cro_user_id : (!empty($it->created_by) ? (int)$it->created_by : null),
+                        ];
+                        $this->db->insert('po_indent', $rowInsert);
+                        $newlyInserted[] = $rowInsert;
+                    }
                 }
             }
         }
