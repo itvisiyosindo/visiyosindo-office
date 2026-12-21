@@ -34,7 +34,11 @@ $unitVal     = $sk
 $picVal      = $sk
     ? trim((string) ($sk->pic_instansi ?? ''))
     : ($tpl ? trim((string) ($tpl->pic_instansi ?? '')) : '');
-$produkVal   = $sk ? (trim((string) ($sk->nama_produk ?? '')) ?: $tracking->nama_produk) : $tracking->nama_produk;
+$produkVal   = $sk
+    ? (trim((string) ($sk->nama_produk ?? '')) ?: $tracking->nama_produk)
+    : (($tpl && (int) ($tpl->id_tracking ?? 0) === (int) $tracking->id && trim((string) ($tpl->nama_produk ?? '')) !== '')
+        ? trim((string) $tpl->nama_produk)
+        : $tracking->nama_produk);
 $perwakilan  = $sk
     ? (trim((string) ($sk->petugas_regulatory ?? '')) ?: $current_user)
     : ($tpl && trim((string) ($tpl->petugas_regulatory ?? '')) !== '' ? trim((string) $tpl->petugas_regulatory) : ($current_user . ' — Regulatory Affairs'));
@@ -378,9 +382,9 @@ $regSameAsAfyl = (
                 <td class="lbl">Nama Produk</td>
                 <td>
                     <?php if ($isView): ?>
-                        <strong><?= htmlspecialchars($produkVal, ENT_QUOTES, 'UTF-8') ?></strong>
+                        <strong><?= nl2br(htmlspecialchars($produkVal, ENT_QUOTES, 'UTF-8')) ?></strong>
                     <?php else: ?>
-                        <input type="text" name="nama_produk" class="sk-inline-ctrl" value="<?= htmlspecialchars($produkVal, ENT_QUOTES, 'UTF-8') ?>" required>
+                        <textarea name="nama_produk" id="sk_nama_produk" class="sk-inline-ctrl" rows="2" placeholder="Ketik / ubah nama produk (bisa lebih dari 1 baris)..."><?= htmlspecialchars($produkVal, ENT_QUOTES, 'UTF-8') ?></textarea>
                     <?php endif; ?>
                 </td>
             </tr>

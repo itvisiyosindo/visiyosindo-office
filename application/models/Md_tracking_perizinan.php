@@ -163,7 +163,7 @@ class Md_tracking_perizinan extends CI_Model
                 `revisi` VARCHAR(40) NULL DEFAULT 'Rev. 00',
                 `tgl_kunjungan` DATE NOT NULL,
                 `waktu_konsultasi` VARCHAR(50) NULL DEFAULT NULL,
-                `nama_produk` VARCHAR(255) NULL DEFAULT NULL,
+                `nama_produk` TEXT NULL,
                 `lokasi_tujuan` VARCHAR(150) NOT NULL DEFAULT 'Kemenkes RI',
                 `unit_konsultasi` VARCHAR(180) NULL DEFAULT NULL,
                 `petugas_regulatory` VARCHAR(150) NULL DEFAULT NULL,
@@ -284,6 +284,11 @@ class Md_tracking_perizinan extends CI_Model
             $col  = (is_object($qCol) && method_exists($qCol, 'row')) ? $qCol->row() : null;
             if ($col && stripos((string) ($col->Type ?? ''), 'varchar') !== false) {
                 @$db->query("ALTER TABLE `tp_surat_kontrol` MODIFY COLUMN `link_dokumen` TEXT NULL");
+            }
+            $qProd = @$db->query("SHOW COLUMNS FROM `tp_surat_kontrol` LIKE 'nama_produk'");
+            $colProd = (is_object($qProd) && method_exists($qProd, 'row')) ? $qProd->row() : null;
+            if ($colProd && stripos((string) ($colProd->Type ?? ''), 'varchar') !== false) {
+                @$db->query("ALTER TABLE `tp_surat_kontrol` MODIFY COLUMN `nama_produk` TEXT NULL");
             }
             $skNewCols = [
                 'judul_surat'      => "ALTER TABLE `tp_surat_kontrol` ADD COLUMN `judul_surat` VARCHAR(255) NULL DEFAULT NULL AFTER `no_surat_kontrol`",

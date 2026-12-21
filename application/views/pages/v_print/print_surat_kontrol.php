@@ -265,7 +265,7 @@ $regSameAsAfyl = (
         </tr>
         <tr>
             <td class="ident-label">Nama Produk</td>
-            <td><?= htmlspecialchars($produkNama, ENT_QUOTES, 'UTF-8') ?></td>
+            <td><?= nl2br(htmlspecialchars($produkNama, ENT_QUOTES, 'UTF-8')) ?></td>
         </tr>
         <tr>
             <td class="ident-label">Perwakilan Perusahaan</td>
