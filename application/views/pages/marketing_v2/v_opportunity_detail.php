@@ -275,7 +275,7 @@ $isClosedWon = ($opp['funnel_status'] === 'CLOSED-WON' && $opp['closing_validati
                             <td><code><?= htmlspecialchars($a['activity_code']) ?></code></td>
                             <td class="text-nowrap"><?= htmlspecialchars($a['actual_date']) ?></td>
                             <td><?= htmlspecialchars($a['activity_owner_nama'] ?: '-') ?></td>
-                            <td><span class="badge badge-info"><?= htmlspecialchars($a['activity_type']) ?></span> <span class="badge badge-light border"><?= htmlspecialchars($a['execution_category']) ?></span></td>
+                            <td><span class="badge badge-info"><?= htmlspecialchars($a['activity_type']) ?></span> <span class="badge badge-light border"><?= htmlspecialchars($a['execution_category']) ?></span><?= !empty($a['lead_status']) ? ' <span class="badge ' . ($a['lead_status'] === 'HOT' ? 'badge-danger' : ($a['lead_status'] === 'WARM' ? 'badge-warning' : 'badge-info')) . '">' . htmlspecialchars($a['lead_status']) . '</span>' : '' ?></td>
                             <td><small><?= htmlspecialchars($a['result_summary']) ?></small></td>
                             <td><span class="badge <?= $a['verification_status'] === 'Verified' ? 'badge-success' : 'badge-warning' ?>"><?= htmlspecialchars($a['verification_status']) ?></span></td>
                         </tr>
@@ -347,12 +347,12 @@ $isClosedWon = ($opp['funnel_status'] === 'CLOSED-WON' && $opp['closing_validati
                     <div class="form-group">
                         <label class="font-weight-bold">Tahap Funnel Baru</label>
                         <select name="funnel_status" id="ufStatus" class="form-control" required>
-                            <option value="COOL" <?= $opp['funnel_status'] === 'COOL' ? 'selected' : '' ?>>COOL (<?= number_format($prob_master['COOL'], 0) ?>%)</option>
-                            <option value="WARM" <?= $opp['funnel_status'] === 'WARM' ? 'selected' : '' ?>>WARM (<?= number_format($prob_master['WARM'], 0) ?>%)</option>
-                            <option value="HOT" <?= $opp['funnel_status'] === 'HOT' ? 'selected' : '' ?>>HOT (<?= number_format($prob_master['HOT'], 0) ?>%)</option>
+                            <option value="HOT" <?= $opp['funnel_status'] === 'HOT' ? 'selected' : '' ?>>HOT — Aktif di Pipeline (<?= number_format($prob_master['HOT'], 0) ?>%)</option>
+                            <option value="WARM" <?= $opp['funnel_status'] === 'WARM' ? 'selected' : '' ?>>WARM — Turun &amp; Keluar dari Pipeline</option>
+                            <option value="COOL" <?= $opp['funnel_status'] === 'COOL' ? 'selected' : '' ?>>COOL — Turun &amp; Keluar dari Pipeline</option>
                             <option value="CLOSED-LOST" <?= $opp['funnel_status'] === 'CLOSED-LOST' ? 'selected' : '' ?>>CLOSED-LOST (Gagal)</option>
                         </select>
-                        <small class="text-muted">Untuk CLOSED-WON wajib gunakan tombol "Ajukan Closing".</small>
+                        <small class="text-muted">Menurunkan ke COOL/WARM mengeluarkan peluang dari Pipeline aktif. Untuk CLOSED-WON wajib gunakan tombol "Ajukan Closing".</small>
                     </div>
                     <div class="form-group">
                         <label class="font-weight-bold">Alasan Perubahan Status</label>

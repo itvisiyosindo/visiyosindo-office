@@ -89,7 +89,13 @@ $acts = $data360['activities'];
                         <tr>
                             <td><a href="<?= base_url('marketing_pipeline/detail/' . (int)$o['id']) ?>"><code><?= htmlspecialchars($o['opportunity_code']) ?></code></a><br><small><?= htmlspecialchars($o['title']) ?></small></td>
                             <td><small><?= htmlspecialchars($o['owner_nama'] ?: '-') ?></small></td>
-                            <td><span class="badge badge-info"><?= htmlspecialchars($o['funnel_status']) ?></span></td>
+                            <td>
+                                <?php $oBg = $o['funnel_status'] === 'HOT' ? 'badge-danger' : ($o['funnel_status'] === 'CLOSED-WON' ? 'badge-success' : ($o['funnel_status'] === 'CLOSED-LOST' ? 'badge-secondary' : 'badge-light border text-muted')); ?>
+                                <span class="badge <?= $oBg ?>"><?= htmlspecialchars($o['funnel_status']) ?></span>
+                                <?php if (in_array($o['funnel_status'], ['COOL', 'WARM'], true)): ?>
+                                    <br><small class="text-muted">Non-Pipeline</small>
+                                <?php endif; ?>
+                            </td>
                             <td class="text-right text-nowrap">Rp <?= rupiah($o['opportunity_value']) ?: '0' ?></td>
                             <td class="text-nowrap"><small><?= htmlspecialchars($o['expected_closing_month'] ?: '-') ?></small></td>
                         </tr>
@@ -107,17 +113,34 @@ $acts = $data360['activities'];
     <div class="card-body p-2">
         <div class="table-responsive">
             <table class="table table-sm table-bordered mb-0">
-                <thead><tr><th>Tanggal</th><th>Kode</th><th>Pelaksana</th><th>Opportunity</th><th>Jenis</th><th>Hasil</th><th>Status</th></tr></thead>
+                <thead><tr><th>Tanggal</th><th>Kode</th><th>Pelaksana</th><th>Opportunity</th><th>Jenis</th><th>Status &amp; Kebutuhan</th><th>Hasil</th><th>Status Verif</th></tr></thead>
                 <tbody>
                 <?php if (empty($acts)): ?>
-                    <tr><td colspan="7" class="text-center text-muted">Belum ada aktivitas tercatat.</td></tr>
-                <?php else: foreach ($acts as $a): ?>
+                    <tr><td colspan="8" class="text-center text-muted">Belum ada aktivitas tercatat.</td></tr>
+                <?php else: foreach ($acts as $a):
+                    $ls = strtoupper(trim((string)($a['lead_status'] ?? '')));
+                    $lsBg = $ls === 'HOT' ? 'badge-danger' : ($ls === 'WARM' ? 'badge-warning' : 'badge-info');
+                    $actItems = !empty($a['items']) && is_array($a['items']) ? $a['items'] : [];
+                ?>
                     <tr>
                         <td class="text-nowrap"><?= htmlspecialchars($a['actual_date']) ?></td>
                         <td><code><?= htmlspecialchars($a['activity_code']) ?></code></td>
                         <td><?= htmlspecialchars($a['activity_owner_nama'] ?: '-') ?></td>
                         <td><?= $a['opportunity_code'] ? '<code>' . htmlspecialchars($a['opportunity_code']) . '</code>' : '-' ?></td>
                         <td><span class="badge badge-light border"><?= htmlspecialchars($a['activity_type']) ?></span></td>
+                        <td>
+                            <?php if ($ls !== ''): ?><span class="badge <?= $lsBg ?>"><?= htmlspecialchars($ls) ?></span><?php else: ?><span class="text-muted">-</span><?php endif; ?>
+                            <?php if (!empty($actItems)): ?>
+                                <?php foreach ($actItems as $it):
+                                    $qv = (float)$it['qty'];
+                                    $qf = abs($qv - round($qv)) < 0.001 ? (string)(int)round($qv) : rtrim(rtrim(number_format($qv, 2, '.', ''), '0'), '.');
+                                ?>
+                                    <small class="d-block">&bull; <?= htmlspecialchars($it['nama_produk']) ?> (<?= $qf ?> <?= htmlspecialchars($it['uom'] ?: 'unit') ?>)</small>
+                                <?php endforeach; ?>
+                            <?php elseif (!empty($a['produk_topik'])): ?>
+                                <small class="d-block text-muted"><?= htmlspecialchars($a['produk_topik']) ?></small>
+                            <?php endif; ?>
+                        </td>
                         <td><small><?= htmlspecialchars($a['result_summary']) ?></small></td>
                         <td><span class="badge <?= $a['verification_status'] === 'Verified' ? 'badge-success' : 'badge-warning' ?>"><?= htmlspecialchars($a['verification_status']) ?></span></td>
                     </tr>

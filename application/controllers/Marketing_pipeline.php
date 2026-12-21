@@ -26,6 +26,9 @@ class Marketing_pipeline extends CI_Controller
         $uid        = (int)sessPenggunaId();
         $isManager  = $this->mkt_sys->isMarketingManagerOrAdmin();
         $status     = trim((string)$this->input->get('funnel_status', true));
+        if ($status !== '' && !in_array($status, ['ACTIVE', 'HOT', 'CLOSED-WON', 'CLOSED-LOST'], true)) {
+            $status = '';
+        }
         $month      = trim((string)$this->input->get('closing_month', true));
         $mktFilter  = $isManager ? (int)$this->input->get('marketing_id') : $uid;
         $valStatus  = trim((string)$this->input->get('closing_validation_status', true));
@@ -39,7 +42,7 @@ class Marketing_pipeline extends CI_Controller
             'marketing_id'              => $mktFilter > 0 ? $mktFilter : null,
             'prospect_id'               => $prospectId,
             'provinsi'                  => $provinsi !== '' ? $provinsi : null,
-            'funnel_status'             => $status !== '' ? $status : null,
+            'funnel_status'             => $status !== '' ? $status : 'PIPELINE',
             'closing_month'             => $month !== '' ? $month : null,
             'closing_validation_status' => $valStatus !== '' ? $valStatus : null,
             'kategori'                  => $kategori !== '' ? $kategori : null,
@@ -52,8 +55,8 @@ class Marketing_pipeline extends CI_Controller
 
         $page_data['switch']            = 'marketing';
         $page_data['page_name']         = 'marketing_v2/v_pipeline';
-        $page_data['page_title']        = 'Opportunity, Sales Funnel & Pipeline';
-        $page_data['page_desc']         = 'Gross & Weighted Pipeline (COOL/WARM/HOT), Demand Order Lines & Closing Validation (Spec D3/D4/L)';
+        $page_data['page_title']        = 'Opportunity, Sales Funnel & Pipeline (HOT)';
+        $page_data['page_desc']         = 'Pipeline Khusus Peluang HOT (Otomatis dari Daily Activity), Demand Order Lines & Closing Validation';
         $page_data['opportunities']     = $opportunities;
         $page_data['pipeline_metrics']  = $metrics;
         $page_data['prob_master']       = $this->mkt_sys->getProbabilityMaster();
@@ -141,39 +144,10 @@ class Marketing_pipeline extends CI_Controller
     public function create()
     {
         grantAccessFor('all');
-        $uid  = (int)sessPenggunaId();
-        $post = $this->input->post(null, true);
-        if (!$this->mkt_sys->isMarketingManagerOrAdmin()) {
-            $post['marketing_owner_id'] = $uid;
-        }
-        $lines = [];
-        if (!empty($post['line_nama_produk']) && is_array($post['line_nama_produk'])) {
-            foreach ($post['line_nama_produk'] as $idx => $prodName) {
-                $idBrg = $post['line_id_barang'][$idx] ?? null;
-                if (trim((string)$prodName) === '' && empty($idBrg)) {
-                    continue;
-                }
-                $lines[] = [
-                    'id_barang'              => $idBrg,
-                    'nama_produk'            => $prodName,
-                    'uom'                    => $post['line_uom'][$idx] ?? 'unit',
-                    'rencana_qty'            => $post['line_qty'][$idx] ?? 1,
-                    'est_unit_price'         => $post['line_price'][$idx] ?? 0,
-                    'alasan_order'           => $post['line_alasan'][$idx] ?? 'Pembelian Baru',
-                    'status_kebutuhan'       => $post['line_status'][$idx] ?? 'Belum Terkonfirmasi',
-                    'target_order_date'      => $post['line_order_date'][$idx] ?? ($post['expected_closing_date'] ?? null),
-                    'expected_delivery_date' => $post['line_delivery_date'][$idx] ?? ($post['expected_closing_date'] ?? null),
-                    'budget_status'          => $post['line_budget'][$idx] ?? 'Belum Diketahui',
-                    'proses_pengadaan'       => $post['line_pengadaan'][$idx] ?? '',
-                    'lead_time_days'         => $post['line_lead_time'][$idx] ?? null,
-                ];
-            }
-        }
-        $res = $this->mkt_ops->createOpportunity($post, $lines, $uid);
-        if ($res['status'] === 'success') {
-            addLog('Opportunity Marketing', $res['message']);
-        }
-        $this->_json($res);
+        $this->_json([
+            'status'  => 'error',
+            'message' => 'Pembuatan Opportunity manual dinonaktifkan. Catat melalui Daily Activity dengan status HOT agar otomatis masuk ke Pipeline.',
+        ]);
     }
 
     public function update_funnel()

@@ -19,7 +19,7 @@ $pendingClosing = count(array_filter($opportunities, function ($o) { return ($o[
 
 <?php if (empty($prob_master['configured'])): ?>
 <div class="alert alert-warning py-2">
-    <i class="fas fa-exclamation-triangle mr-1"></i> Probabilitas COOL/WARM/HOT belum disahkan di <a href="<?= base_url('marketing_config') ?>" class="font-weight-bold">Master Konfigurasi Marketing</a> — Weighted Pipeline menggunakan nilai master saat ini (0%).
+    <i class="fas fa-exclamation-triangle mr-1"></i> Probabilitas funnel (HOT) belum disahkan di <a href="<?= base_url('marketing_config') ?>" class="font-weight-bold">Master Konfigurasi Marketing</a> — Weighted Pipeline menggunakan nilai master saat ini (0%).
 </div>
 <?php endif; ?>
 
@@ -28,12 +28,12 @@ $pendingClosing = count(array_filter($opportunities, function ($o) { return ($o[
         <div class="mkt-stat-card" style="border-left: 4px solid #2563eb;">
             <div class="mkt-stat-top">
                 <div>
-                    <div class="mkt-stat-label">Gross Pipeline (COOL+WARM+HOT)</div>
+                    <div class="mkt-stat-label">Gross Pipeline (HOT Aktif)</div>
                     <div class="mkt-stat-value">Rp <?= rupiah($pm['gross_pipeline']) ?: '0' ?></div>
                 </div>
                 <span class="mkt-stat-icon mkt-ic-blue"><i class="fas fa-layer-group"></i></span>
             </div>
-            <div class="mkt-stat-sub"><?= (int)$pm['active_count'] ?> Opp Aktif (COOL <?= $pm['by_status']['COOL']['count'] ?> • WARM <?= $pm['by_status']['WARM']['count'] ?> • HOT <?= $pm['by_status']['HOT']['count'] ?>)</div>
+            <div class="mkt-stat-sub"><?= (int)$pm['active_count'] ?> Opp HOT Aktif (WON <?= $pm['by_status']['CLOSED-WON']['count'] ?> • LOST <?= $pm['by_status']['CLOSED-LOST']['count'] ?>)</div>
         </div>
     </div>
     <div class="col-md-3 mb-2">
@@ -83,13 +83,12 @@ $pendingClosing = count(array_filter($opportunities, function ($o) { return ($o[
         <form method="get">
             <div class="form-row align-items-end">
                 <div class="col-md-2 mb-2">
-                    <label class="small font-weight-bold mb-1">Status Funnel</label>
+                    <label class="small font-weight-bold mb-1">Status Pipeline</label>
                     <select name="funnel_status" class="form-control form-control-sm">
-                        <option value="">Semua Status</option>
-                        <option value="ACTIVE" <?= $status_filter === 'ACTIVE' ? 'selected' : '' ?>>Aktif (COOL+WARM+HOT)</option>
-                        <?php foreach (array_keys($funnelBadges) as $st): ?>
-                            <option value="<?= $st ?>" <?= $status_filter === $st ? 'selected' : '' ?>><?= $st ?></option>
-                        <?php endforeach; ?>
+                        <option value="">Semua (HOT / WON / LOST)</option>
+                        <option value="HOT" <?= in_array($status_filter, ['ACTIVE', 'HOT'], true) ? 'selected' : '' ?>>HOT (Aktif)</option>
+                        <option value="CLOSED-WON" <?= $status_filter === 'CLOSED-WON' ? 'selected' : '' ?>>CLOSED-WON</option>
+                        <option value="CLOSED-LOST" <?= $status_filter === 'CLOSED-LOST' ? 'selected' : '' ?>>CLOSED-LOST</option>
                     </select>
                 </div>
                 <div class="col-md-2 mb-2">
@@ -157,7 +156,7 @@ $pendingClosing = count(array_filter($opportunities, function ($o) { return ($o[
                 <div class="col-md-5 d-flex flex-wrap mb-1" style="gap: 6px;">
                     <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-filter mr-1"></i> Filter</button>
                     <a href="<?= base_url('marketing_pipeline') ?>" class="btn btn-sm btn-outline-secondary" title="Reset Filter"><i class="fas fa-undo"></i></a>
-                    <button type="button" class="btn btn-sm btn-success" id="btnNewOpp"><i class="fas fa-plus mr-1"></i> Buat Opportunity</button>
+                    <a href="<?= base_url('marketing_plan/daily') ?>" class="btn btn-sm btn-outline-success" title="Peluang HOT masuk otomatis dari Daily Activity"><i class="fas fa-clipboard-check mr-1"></i> Input via Daily Activity</a>
                     <?php if ($is_manager): ?>
                         <button type="button" class="btn btn-sm btn-outline-secondary" id="btnImportLegacy" title="Impor prospek aktif dari tabel Target Penjualan lama"><i class="fas fa-file-import mr-1"></i> Impor Target Lama</button>
                     <?php endif; ?>
@@ -244,198 +243,10 @@ $pendingClosing = count(array_filter($opportunities, function ($o) { return ($o[
     </div>
 </div>
 
-<!-- MODAL BUAT OPPORTUNITY BARU + PRODUCT LINES (SPEC D4 & L2) -->
-<div class="modal fade" id="modalNewOpp" tabindex="-1">
-    <div class="modal-dialog modal-xl">
-        <div class="modal-content">
-            <form id="formNewOpp">
-                <div class="modal-header bg-primary text-white">
-                    <h5 class="modal-title"><i class="fas fa-plus-circle mr-1"></i> Buat Opportunity Baru &amp; Rencana Kebutuhan Order</h5>
-                    <button type="button" class="close text-white" data-dismiss="modal">&times;</button>
-                </div>
-                <div class="modal-body">
-                    <div class="row">
-                        <div class="col-md-5">
-                            <div class="form-group">
-                                <label class="font-weight-bold">Prospect / Institusi (Single Prospect ID) <span class="text-danger">*</span></label>
-                                <select name="prospect_id" id="oppProspect" class="form-control select2-opp" required>
-                                    <option value="">-- Pilih Prospect --</option>
-                                    <?php foreach ($prospects as $pr): ?>
-                                        <option value="<?= (int)$pr['id'] ?>"><?= htmlspecialchars($pr['namacaloncustomer'] . ($pr['nama_kota'] ? ' - ' . $pr['nama_kota'] : '')) ?></option>
-                                    <?php endforeach; ?>
-                                </select>
-                            </div>
-                        </div>
-                        <div class="col-md-4">
-                            <div class="form-group">
-                                <label class="font-weight-bold">Judul Peluang / Opportunity <span class="text-danger">*</span></label>
-                                <input type="text" name="title" class="form-control" placeholder="Misal: Pengadaan Mobile X-Ray 2027" required>
-                            </div>
-                        </div>
-                        <div class="col-md-3">
-                            <div class="form-group">
-                                <label class="font-weight-bold">PIC Utama</label>
-                                <select name="pic_id" id="oppPic" class="form-control">
-                                    <option value="">-- Pilih Prospect dulu --</option>
-                                </select>
-                            </div>
-                        </div>
-                    </div>
-
-                    <div class="row">
-                        <div class="col-md-3">
-                            <div class="form-group">
-                                <label class="font-weight-bold">Status Funnel Awal</label>
-                                <select name="funnel_status" id="oppStatus" class="form-control">
-                                    <option value="COOL">COOL (<?= number_format($prob_master['COOL'], 0) ?>%)</option>
-                                    <option value="WARM">WARM (<?= number_format($prob_master['WARM'], 0) ?>%)</option>
-                                    <option value="HOT">HOT (<?= number_format($prob_master['HOT'], 0) ?>%)</option>
-                                </select>
-                            </div>
-                        </div>
-                        <div class="col-md-3">
-                            <div class="form-group">
-                                <label class="font-weight-bold">Expected Closing Date <span class="text-danger">*</span></label>
-                                <input type="date" name="expected_closing_date" class="form-control" value="<?= date('Y-m-t') ?>" required>
-                            </div>
-                        </div>
-                        <div class="col-md-3">
-                            <div class="form-group">
-                                <label class="font-weight-bold">Next Action <span class="text-danger d-none" id="hotReq1">*</span></label>
-                                <input type="text" name="next_action" class="form-control" placeholder="Wajib jika HOT">
-                            </div>
-                        </div>
-                        <div class="col-md-3">
-                            <div class="form-group">
-                                <label class="font-weight-bold">Next Follow-up Date <span class="text-danger d-none" id="hotReq2">*</span></label>
-                                <input type="date" name="next_followup_date" class="form-control">
-                            </div>
-                        </div>
-                    </div>
-
-                    <hr>
-                    <div class="d-flex justify-content-between align-items-center mb-2">
-                        <h6 class="font-weight-bold mb-0"><i class="fas fa-boxes mr-1"></i> Rencana Kebutuhan Order (Opportunity Product Lines — Spec L2)</h6>
-                        <button type="button" class="btn btn-xs btn-outline-success" id="btnAddLineRow"><i class="fas fa-plus"></i> Tambah Baris Produk</button>
-                    </div>
-                    <div class="table-responsive">
-                        <table class="table table-sm table-bordered" id="tblNewLines">
-                            <thead class="thead-light">
-                                <tr>
-                                    <th style="width: 22%;">Produk Master</th>
-                                    <th style="width: 16%;">Nama Produk</th>
-                                    <th style="width: 8%;">Qty</th>
-                                    <th style="width: 14%;">Est. Harga/Unit</th>
-                                    <th style="width: 12%;">Target Order</th>
-                                    <th style="width: 12%;">Exp. Delivery</th>
-                                    <th style="width: 12%;">Status Budget</th>
-                                    <th style="width: 4%;"></th>
-                                </tr>
-                            </thead>
-                            <tbody id="newLinesBody">
-                                <tr class="line-row">
-                                    <td>
-                                        <select name="line_id_barang[]" class="form-control form-control-sm sel-barang-line">
-                                            <option value="">-- Manual / Pilih --</option>
-                                            <?php foreach ($products as $p): ?>
-                                                <option value="<?= (int)$p['id_barang'] ?>" data-nama="<?= htmlspecialchars($p['nama_barang']) ?>" data-uom="<?= htmlspecialchars($p['nama_satuan']) ?>"><?= htmlspecialchars($p['nama_barang']) ?></option>
-                                            <?php endforeach; ?>
-                                        </select>
-                                    </td>
-                                    <td>
-                                        <input type="text" name="line_nama_produk[]" class="form-control form-control-sm inp-nama-line" placeholder="Nama produk" required>
-                                        <input type="hidden" name="line_uom[]" class="inp-uom-line" value="unit">
-                                    </td>
-                                    <td><input type="number" step="0.01" min="0.01" name="line_qty[]" class="form-control form-control-sm" value="1" required></td>
-                                    <td><input type="number" step="1000" min="0" name="line_price[]" class="form-control form-control-sm" value="0" required></td>
-                                    <td><input type="date" name="line_order_date[]" class="form-control form-control-sm" value="<?= date('Y-m-t') ?>"></td>
-                                    <td><input type="date" name="line_delivery_date[]" class="form-control form-control-sm" value="<?= date('Y-m-t', strtotime('+1 month')) ?>"></td>
-                                    <td>
-                                        <select name="line_budget[]" class="form-control form-control-sm">
-                                            <option value="Belum Diketahui">Belum Diketahui</option>
-                                            <option value="Pengajuan">Pengajuan</option>
-                                            <option value="Tersedia/Disetujui">Tersedia/Disetujui</option>
-                                            <option value="Tidak Tersedia">Tidak Tersedia</option>
-                                        </select>
-                                    </td>
-                                    <td class="text-center"><button type="button" class="btn btn-xs btn-outline-danger btn-rm-line">&times;</button></td>
-                                </tr>
-                            </tbody>
-                        </table>
-                    </div>
-                </div>
-                <div class="modal-footer">
-                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
-                    <button type="submit" class="btn btn-primary"><i class="fas fa-save mr-1"></i> Simpan Opportunity</button>
-                </div>
-            </form>
-        </div>
-    </div>
-</div>
 </div><!-- /.mkt-v2 -->
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    $('#btnNewOpp').on('click', function() {
-        $('#modalNewOpp').modal('show');
-        if ($.fn.select2) {
-            $('.select2-opp').select2({ dropdownParent: $('#modalNewOpp'), width: '100%' });
-        }
-    });
-
-    $('#oppStatus').on('change', function() {
-        const isHot = $(this).val() === 'HOT';
-        $('#hotReq1, #hotReq2').toggleClass('d-none', !isHot);
-    });
-
-    const escHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
-    $('#oppProspect').on('change', function() {
-        const pid = $(this).val();
-        if (!pid) return;
-        $.getJSON('<?= base_url('marketing_plan/get_pics_by_prospect/') ?>' + pid, function(res) {
-            let h = '<option value="">-- Pilih PIC --</option>';
-            (res.data || []).forEach(p => { h += `<option value="${parseInt(p.id)}">${escHtml(p.namapic)} (${escHtml(p.jabatanpic || '-')})</option>`; });
-            $('#oppPic').html(h);
-        });
-    });
-
-    $(document).on('change', '.sel-barang-line', function() {
-        const tr = $(this).closest('tr');
-        const opt = $(this).find(':selected');
-        if (opt.val()) {
-            tr.find('.inp-nama-line').val(opt.data('nama'));
-            tr.find('.inp-uom-line').val(opt.data('uom') || 'unit');
-        }
-    });
-
-    $('#btnAddLineRow').on('click', function() {
-        const clone = $('#newLinesBody tr:first').clone();
-        clone.find('input[type="text"]').val('');
-        clone.find('input[name="line_qty[]"]').val('1');
-        clone.find('input[name="line_price[]"]').val('0');
-        clone.find('select').prop('selectedIndex', 0);
-        $('#newLinesBody').append(clone);
-    });
-
-    $(document).on('click', '.btn-rm-line', function() {
-        if ($('#newLinesBody tr').length > 1) {
-            $(this).closest('tr').remove();
-        }
-    });
-
-    $('#formNewOpp').on('submit', function(e) {
-        e.preventDefault();
-        $.post('<?= base_url('marketing_pipeline/create') ?>', $(this).serialize(), function(res) {
-            if (res && res.status === 'success') {
-                Swal.fire('Berhasil', res.message, 'success').then(() => {
-                    window.location.href = '<?= base_url('marketing_pipeline/detail/') ?>' + res.opportunity_id;
-                });
-            } else {
-                Swal.fire('Gagal', res.message || 'Gagal membuat Opportunity', 'error');
-            }
-        }, 'json');
-    });
-
     $('#btnImportLegacy').on('click', function() {
         Swal.fire({
             title: 'Impor Prospek Aktif dari Target Penjualan Lama?',

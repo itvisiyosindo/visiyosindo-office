@@ -28,40 +28,46 @@ function assertEq($actual, $expected, string $label): void
 }
 
 // -----------------------------------------------------------------------------
-// 1. Spec D4 / K5 / H7 / H9 / H10: Gross & Weighted Pipeline (COOL+WARM+HOT)
+// 1. Gross & Weighted Pipeline (khusus HOT aktif; COOL/WARM di Daily Activity)
 // -----------------------------------------------------------------------------
 $opps = [
-    // Simulasi K5: RS A Mobile X-Ray HOT 1.35M (60%), USG WARM 400jt (30%), Klinik B COOL 250jt (10%)
+    // HOT masuk Pipeline; WARM & COOL yang turun/non-pipeline serta CLOSED-WON/LOST wajib keluar dari pipeline aktif
     ['funnel_status' => 'HOT',         'opportunity_value' => 1350000000, 'closing_probability' => 60, 'expected_closing_month' => '2027-03'],
+    ['funnel_status' => 'HOT',         'opportunity_value' =>  500000000, 'closing_probability' => 60, 'expected_closing_month' => '2027-04'],
     ['funnel_status' => 'WARM',        'opportunity_value' =>  400000000, 'closing_probability' => 30, 'expected_closing_month' => '2027-04'],
     ['funnel_status' => 'COOL',        'opportunity_value' =>  250000000, 'closing_probability' => 10, 'expected_closing_month' => '2027-05'],
-    // CLOSED-WON & CLOSED-LOST wajib keluar dari pipeline aktif!
     ['funnel_status' => 'CLOSED-WON',  'opportunity_value' => 1300000000, 'closing_probability' => 100, 'expected_closing_month' => '2027-03'],
     ['funnel_status' => 'CLOSED-LOST', 'opportunity_value' =>  500000000, 'closing_probability' => 0,   'expected_closing_month' => '2027-03'],
 ];
 $pipe = Marketing_kpi_engine::computePipelineMetrics($opps, '2027-03');
-assertEq($pipe['active_count'], 3, 'Spec D4/H7: Active pipeline count = 3 (COOL+WARM+HOT only)');
-assertEq($pipe['gross_pipeline'], 2000000000.0, 'Spec K5: Gross Total Pipeline = Rp 2.000.000.000');
-assertEq($pipe['weighted_pipeline'], 955000000.0, 'Spec K5: Weighted Pipeline = Rp 955.000.000');
-assertEq($pipe['gross_potential_closing'], 1350000000.0, 'Spec K5/H9/H10: Maret Gross Potential = Rp 1.350.000.000 (CLOSED-WON/LOST excluded)');
-assertEq($pipe['weighted_potential_closing'], 810000000.0, 'Spec K5: Maret Weighted Potential = Rp 810.000.000');
-assertEq($pipe['by_month'][0]['hot'], 1350000000.0, 'Gambar 1 Box 4: Maret HOT breakdown = Rp 1.350.000.000');
-assertEq($pipe['by_month'][1]['warm'], 400000000.0, 'Gambar 1 Box 4: April WARM breakdown = Rp 400.000.000');
-assertEq($pipe['by_month'][2]['cool'], 250000000.0, 'Gambar 1 Box 4: Mei COOL breakdown = Rp 250.000.000');
+assertEq($pipe['active_count'], 2, 'Pipeline HOT-only: Active pipeline count = 2 (HOT only; COOL/WARM/CLOSED excluded)');
+assertEq($pipe['gross_pipeline'], 1850000000.0, 'Pipeline HOT-only: Gross Total Pipeline = Rp 1.850.000.000');
+assertEq($pipe['weighted_pipeline'], 1110000000.0, 'Pipeline HOT-only: Weighted Pipeline = Rp 1.110.000.000');
+assertEq($pipe['gross_potential_closing'], 1350000000.0, 'Pipeline HOT-only: Maret Gross Potential = Rp 1.350.000.000 (CLOSED-WON/LOST excluded)');
+assertEq($pipe['weighted_potential_closing'], 810000000.0, 'Pipeline HOT-only: Maret Weighted Potential = Rp 810.000.000');
+assertEq(count($pipe['by_month']), 2, 'Pipeline HOT-only: by_month only contains HOT months (2027-03 & 2027-04)');
+assertEq($pipe['by_month'][0]['hot'], 1350000000.0, 'Pipeline HOT-only: Maret HOT breakdown = Rp 1.350.000.000');
+assertEq($pipe['by_month'][1]['hot'], 500000000.0, 'Pipeline HOT-only: April HOT breakdown = Rp 500.000.000 (WARM excluded)');
 
 // -----------------------------------------------------------------------------
-// 2. Spec L4 / L5 / L9: Demand Forecast, Order vs Delivery Month, Delivery Guard & Confirmed Orders
+// 2. Spec L4 / L5 / L9: Demand Forecast (HOT-only open demand), Delivery Guard & Confirmed Orders
 // -----------------------------------------------------------------------------
 $lines = [
-    // Simulasi L5: RS A 2 unit Mobile X-Ray WARM (30%) @ 1.2M, order Mei, delivery Juli
+    // HOT 2 unit Mobile X-Ray (60%) @ 1.2M -> masuk open demand forecast
     [
         'id_barang' => 10, 'nama_produk' => 'Mobile X-Ray', 'kategori' => 'X-Ray', 'uom' => 'unit',
-        'funnel_status' => 'WARM', 'closing_probability' => 30, 'rencana_qty' => 2, 'est_unit_price' => 1200000000,
+        'funnel_status' => 'HOT', 'closing_probability' => 60, 'rencana_qty' => 2, 'est_unit_price' => 1200000000,
         'target_order_month' => '2027-05', 'expected_delivery_month' => '2027-07',
         'delivery_schedules' => [
             ['delivery_month' => '2027-09', 'qty' => 1],
             ['delivery_month' => '2027-10', 'qty' => 1],
         ],
+    ],
+    // WARM tidak masuk open demand forecast (khusus HOT)
+    [
+        'id_barang' => 10, 'nama_produk' => 'Mobile X-Ray', 'kategori' => 'X-Ray', 'uom' => 'unit',
+        'funnel_status' => 'WARM', 'closing_probability' => 30, 'rencana_qty' => 5, 'est_unit_price' => 1200000000,
+        'target_order_month' => '2027-05', 'expected_delivery_month' => '2027-07',
     ],
     // CLOSED-WON tervalidasi -> pindah ke Confirmed Orders, keluar dari open demand forecast (L9.6)
     [
@@ -72,9 +78,9 @@ $lines = [
     ],
 ];
 $demand = Marketing_kpi_engine::computeDemandForecast($lines);
-assertEq($demand['totals']['open_gross_qty'], 2.0, 'Spec L5/L9.6: Open Gross Demand = 2 unit (CLOSED-WON excluded)');
-assertEq($demand['totals']['open_weighted_qty'], 0.6, 'Spec L5: Open Weighted Demand = 0.6 unit (2 * 30%)');
-assertEq($demand['totals']['open_weighted_value'], 720000000.0, 'Spec L5: Open Weighted Order Value = Rp 720.000.000');
+assertEq($demand['totals']['open_gross_qty'], 2.0, 'Demand Forecast HOT-only: Open Gross Demand = 2 unit (WARM & CLOSED-WON excluded)');
+assertEq($demand['totals']['open_weighted_qty'], 1.2, 'Demand Forecast HOT-only: Open Weighted Demand = 1.2 unit (2 * 60%)');
+assertEq($demand['totals']['open_weighted_value'], 1440000000.0, 'Demand Forecast HOT-only: Open Weighted Order Value = Rp 1.440.000.000');
 assertEq($demand['totals']['confirmed_qty'], 3.0, 'Spec L9.6: Confirmed Order Qty = 3 unit (separate)');
 assertEq(count($demand['by_order_month']), 1, 'Spec L9.4: Order Month bucket = 1 (2027-05)');
 assertEq($demand['by_order_month'][0]['month'], '2027-05', 'Spec L9.4: Order Month = 2027-05');
@@ -95,6 +101,23 @@ $ov31 = Marketing_kpi_engine::evaluateFollowupOverdue('2026-11-08', '2026-10-01'
 assertEq($ov31['is_overdue'], true, 'Spec D3/H11: 31 days IS overdue');
 $ovClosed = Marketing_kpi_engine::evaluateFollowupOverdue('2026-01-01', '2026-01-01', 'CLOSED-WON', '2026-12-09', 30);
 assertEq($ovClosed['is_overdue'], false, 'Spec D3/H11: CLOSED-WON is never overdue');
+$ovWarm = Marketing_kpi_engine::evaluateFollowupOverdue('2026-01-01', '2026-01-01', 'WARM', '2026-12-09', 30);
+assertEq($ovWarm['is_overdue'], false, 'Pipeline HOT-only: WARM (non-pipeline) is never overdue');
+
+// Daily Activity progression & multi-item summary helpers
+assertEq(Marketing_kpi_engine::isStatusProgression('COOL', 'WARM'), true, 'Progression: COOL -> WARM is upgrade');
+assertEq(Marketing_kpi_engine::isStatusProgression('COOL', 'HOT'), true, 'Progression: COOL -> HOT is upgrade');
+assertEq(Marketing_kpi_engine::isStatusProgression('WARM', 'HOT'), true, 'Progression: WARM -> HOT is upgrade');
+assertEq(Marketing_kpi_engine::isStatusProgression('HOT', 'WARM'), false, 'Progression: HOT -> WARM downgrade is NOT upgrade');
+assertEq(Marketing_kpi_engine::isStatusProgression(null, 'HOT'), false, 'Progression: null -> HOT initial status is NOT upgrade');
+assertEq(
+    Marketing_kpi_engine::summarizeActivityItems([
+        ['nama_produk' => 'Mobile X-Ray', 'qty' => 2, 'uom' => 'unit'],
+        ['nama_produk' => 'USG 4D', 'qty' => 1.5, 'uom' => 'set'],
+    ]),
+    'Mobile X-Ray (2 unit), USG 4D (1.5 set)',
+    'Daily Activity multi-item summary formats integer & decimal qty cleanly'
+);
 
 // -----------------------------------------------------------------------------
 // 4. Spec E1-E5 / K8 / M7 / M8.1: 4-Component KPI, 120% Cap, Reweighting & Grade
@@ -164,8 +187,8 @@ assertEq(Marketing_kpi_engine::resolveGrade(69.99), 'Poor',      'Grade <70 = Po
 assertEq(Marketing_kpi_engine::resolveGrade(null),  'Belum Dinilai', 'Grade null = Belum Dinilai');
 
 // Hardening edge cases (malformed date, zero qty delivery schedule, all-empty targets)
-$ovBadDate = Marketing_kpi_engine::evaluateFollowupOverdue('not-a-date', null, 'WARM', '2026-12-09', 30);
-assertEq($ovBadDate['is_overdue'], true, 'Hardening: Malformed last_actual_contact_date does not throw and flags overdue');
+$ovBadDate = Marketing_kpi_engine::evaluateFollowupOverdue('not-a-date', null, 'HOT', '2026-12-09', 30);
+assertEq($ovBadDate['is_overdue'], true, 'Hardening: Malformed last_actual_contact_date on HOT does not throw and flags overdue');
 $schZero = Marketing_kpi_engine::validateDeliverySchedule(3, [2, 0]);
 assertEq($schZero['valid'], false, 'Hardening: Delivery schedule with 0 qty rejected');
 $kpiEmpty = Marketing_kpi_engine::computeMarketingKpi([], []);

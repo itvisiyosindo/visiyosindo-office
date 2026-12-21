@@ -439,7 +439,7 @@ class Md_marketing_ops extends CI_Model
             a.*,
             wp.plan_code, wp.planned_date,
             c.namacaloncustomer AS prospect_nama,
-            o.opportunity_code, o.title AS opp_title,
+            o.opportunity_code, o.title AS opp_title, o.funnel_status AS opp_funnel_status,
             po.nama AS activity_owner_nama,
             pm.nama AS marketing_assignment_nama,
             pf.nama AS followup_owner_nama,
@@ -476,20 +476,132 @@ class Md_marketing_ops extends CI_Model
         if (!empty($filters['opportunity_id'])) {
             $this->db->where('a.opportunity_id', (int)$filters['opportunity_id']);
         }
+        if (!empty($filters['lead_status'])) {
+            $this->db->where('a.lead_status', strtoupper((string)$filters['lead_status']));
+        }
 
-        return $this->db->order_by('a.actual_date', 'DESC')->order_by('a.id', 'DESC')->get()->result_array();
+        $rows = $this->db->order_by('a.actual_date', 'DESC')->order_by('a.id', 'DESC')->get()->result_array();
+        if (!empty($rows) && $this->db->table_exists('mkt_daily_activity_items')) {
+            $actIds = array_column($rows, 'id');
+            $itemRows = $this->db->where_in('activity_id', $actIds)
+                ->order_by('id', 'ASC')
+                ->get('mkt_daily_activity_items')
+                ->result_array();
+            $itemMap = [];
+            foreach ($itemRows as $ir) {
+                $itemMap[(int)$ir['activity_id']][] = $ir;
+            }
+            foreach ($rows as &$r) {
+                $r['items'] = $itemMap[(int)$r['id']] ?? [];
+            }
+            unset($r);
+        }
+        return $rows;
+    }
+
+    /**
+     * Ambil konteks Prospect untuk form Daily Activity: PIC aktif, Opportunity non-closed (beserta product lines),
+     * serta status COOL/WARM/HOT & kebutuhan produk dari Daily Activity terakhir agar marketing tidak ketik ulang.
+     */
+    public function getProspectActivityContext(int $prospectId): array
+    {
+        $hasActive = $this->db->field_exists('is_active', 'calonpelangganpic');
+        $picQ = $this->db->select('id, namapic, jabatanpic, teleponpic' . ($hasActive ? ', is_active' : ''))
+            ->from('calonpelangganpic')
+            ->where('idpic', $prospectId)
+            ->where('deleted', 0);
+        if ($hasActive) {
+            $picQ->where('is_active', 1);
+        }
+        $pics = $picQ->order_by('namapic', 'ASC')->get()->result_array();
+
+        $opps = $this->db->select('o.id, o.opportunity_code, o.title, o.funnel_status, o.marketing_owner_id, p.nama AS owner_nama')
+            ->from('mkt_opportunities o')
+            ->join('pengguna p', 'p.pengguna_id = o.marketing_owner_id', 'left')
+            ->where('o.prospect_id', $prospectId)
+            ->where('o.deleted', 0)
+            ->where_in('o.funnel_status', Marketing_kpi_engine::LEAD_STATUSES)
+            ->order_by("FIELD(o.funnel_status, 'HOT', 'WARM', 'COOL')", 'ASC', false)
+            ->order_by('o.id', 'DESC')
+            ->get()
+            ->result_array();
+
+        if (!empty($opps)) {
+            $oppIds = array_column($opps, 'id');
+            $lineRows = $this->db->select('opportunity_id, id_barang, nama_produk, uom, rencana_qty AS qty')
+                ->from('mkt_opportunity_lines')
+                ->where_in('opportunity_id', $oppIds)
+                ->where('deleted', 0)
+                ->order_by('id', 'ASC')
+                ->get()
+                ->result_array();
+            $lineMap = [];
+            foreach ($lineRows as $lr) {
+                $lineMap[(int)$lr['opportunity_id']][] = $lr;
+            }
+            foreach ($opps as &$o) {
+                $o['lines'] = $lineMap[(int)$o['id']] ?? [];
+            }
+            unset($o);
+        }
+
+        $lastAct = $this->db->select('id, lead_status')
+            ->from('mkt_daily_activities')
+            ->where('prospect_id', $prospectId)
+            ->where('deleted', 0)
+            ->where('verification_status !=', 'Rejected')
+            ->where('execution_category !=', 'Not Realized')
+            ->where("lead_status IS NOT NULL AND lead_status <> ''", null, false)
+            ->order_by('actual_date', 'DESC')
+            ->order_by('id', 'DESC')
+            ->limit(1)
+            ->get()
+            ->row_array();
+
+        $lastItems = [];
+        if ($lastAct && $this->db->table_exists('mkt_daily_activity_items')) {
+            $lastItems = $this->db->select('id_barang, nama_produk, uom, qty')
+                ->from('mkt_daily_activity_items')
+                ->where('activity_id', (int)$lastAct['id'])
+                ->order_by('id', 'ASC')
+                ->get()
+                ->result_array();
+        }
+
+        return [
+            'pics'             => $pics,
+            'opportunities'    => $opps,
+            'last_lead_status' => $lastAct ? strtoupper((string)$lastAct['lead_status']) : null,
+            'last_items'       => $lastItems,
+        ];
     }
 
     public function saveDailyActivity(array $data, int $userId, ?string $evidencePath = null): array
     {
         $id = !empty($data['id']) ? (int)$data['id'] : 0;
+        $existing = null;
+        if ($id > 0) {
+            $existing = $this->db->get_where('mkt_daily_activities', ['id' => $id, 'deleted' => 0])->row();
+            if (!$existing) {
+                return ['status' => 'error', 'message' => 'Daily Activity tidak ditemukan.'];
+            }
+            if ($existing->verification_status === 'Verified') {
+                return ['status' => 'error', 'message' => 'Daily Activity yang sudah Verified tidak dapat diubah langsung.'];
+            }
+        }
+
         $planId        = !empty($data['plan_id']) ? (int)$data['plan_id'] : null;
         $prospectId    = (int)($data['prospect_id'] ?? 0);
         $opportunityId = !empty($data['opportunity_id']) ? (int)$data['opportunity_id'] : null;
+        // Pertahankan link Opportunity saat edit jika form belum sempat memuat ulang dropdown Opportunity
+        if ($id > 0 && $opportunityId === null && !empty($existing->opportunity_id)) {
+            $opportunityId = (int)$existing->opportunity_id;
+        }
         $actualDate    = trim((string)($data['actual_date'] ?? ''));
         $activityType  = trim((string)($data['activity_type'] ?? ''));
         $execCategory  = trim((string)($data['execution_category'] ?? ($planId ? 'Planned' : 'Unplanned')));
         $resultSummary = trim((string)($data['result_summary'] ?? ''));
+        $leadStatusRaw = strtoupper(trim((string)($data['lead_status'] ?? '')));
 
         $validCats = ['Planned', 'Rescheduled', 'Replaced', 'Not Realized', 'Unplanned', 'Additional'];
         if (!in_array($execCategory, $validCats, true)) {
@@ -535,18 +647,109 @@ class Md_marketing_ops extends CI_Model
             return ['status' => 'error', 'message' => 'Prospect, Tanggal Aktual (YYYY-MM-DD valid), Jenis Aktivitas, dan Hasil Pembahasan wajib diisi.'];
         }
 
+        // Status prospek COOL / WARM / HOT wajib untuk aktivitas aktual (opsional bila Not Realized)
+        $leadStatus = in_array($leadStatusRaw, Marketing_kpi_engine::LEAD_STATUSES, true) ? $leadStatusRaw : null;
+        if ($execCategory !== 'Not Realized' && $leadStatus === null) {
+            return ['status' => 'error', 'message' => 'Status prospek (COOL / WARM / HOT) wajib dipilih.'];
+        }
+
+        // Normalisasi & validasi multi-produk + qty kebutuhan (gabung duplikat produk yang sama)
+        $rawItems = isset($data['items']) && is_array($data['items']) ? $data['items'] : [];
+        $barangIds = [];
+        foreach ($rawItems as $ri) {
+            if (!empty($ri['id_barang']) && (int)$ri['id_barang'] > 0) {
+                $barangIds[] = (int)$ri['id_barang'];
+            }
+        }
+        $barangMap = [];
+        if (!empty($barangIds)) {
+            $bRows = $this->db->select('b.id_barang, b.nama_barang, COALESCE(kb.nama_kategori, "Lainnya") AS nama_kategori, COALESCE(sb.nama_satuan, "unit") AS nama_satuan', false)
+                ->from('barang b')
+                ->join('kategori_barang kb', 'kb.id_kategori = b.id_kategori', 'left')
+                ->join('satuan_barang sb', 'sb.id_satuan = b.id_satuan_barang', 'left')
+                ->where_in('b.id_barang', array_values(array_unique($barangIds)))
+                ->get()
+                ->result_array();
+            foreach ($bRows as $br) {
+                $barangMap[(int)$br['id_barang']] = $br;
+            }
+        }
+
+        $mergedItems = [];
+        foreach ($rawItems as $ri) {
+            $bid  = !empty($ri['id_barang']) ? (int)$ri['id_barang'] : null;
+            $name = trim((string)($ri['nama_produk'] ?? ''));
+            $uom  = trim((string)($ri['uom'] ?? ''));
+            $kat  = 'Lainnya';
+            if ($bid && isset($barangMap[$bid])) {
+                if ($name === '') {
+                    $name = (string)$barangMap[$bid]['nama_barang'];
+                }
+                if ($uom === '' || strtolower($uom) === 'unit') {
+                    $uom = (string)$barangMap[$bid]['nama_satuan'];
+                }
+                $kat = (string)$barangMap[$bid]['nama_kategori'];
+            }
+            if ($name === '') {
+                continue;
+            }
+            if (!isset($ri['qty']) || $ri['qty'] === '' || !is_numeric($ri['qty']) || (float)$ri['qty'] <= 0) {
+                return ['status' => 'error', 'message' => "Jumlah kebutuhan (Qty) untuk produk '{$name}' wajib lebih dari 0."];
+            }
+            $qty = round((float)$ri['qty'], 2);
+            $uom = $uom !== '' ? $uom : 'unit';
+            $key = $bid ? ('b_' . $bid) : ('n_' . strtolower($name));
+            if (isset($mergedItems[$key])) {
+                $mergedItems[$key]['qty'] = round($mergedItems[$key]['qty'] + $qty, 2);
+            } else {
+                $mergedItems[$key] = [
+                    'id_barang'   => $bid,
+                    'nama_produk' => $name,
+                    'kategori'    => $kat,
+                    'uom'         => $uom,
+                    'qty'         => $qty,
+                ];
+            }
+        }
+        $cleanItems = array_values($mergedItems);
+
+        if ($execCategory !== 'Not Realized' && $leadStatus === 'HOT' && empty($cleanItems) && !$opportunityId) {
+            return ['status' => 'error', 'message' => 'Untuk status HOT, minimal pilih 1 produk beserta jumlah kebutuhannya agar otomatis masuk ke Pipeline.'];
+        }
+
+        $produkTopik = !empty($cleanItems)
+            ? Marketing_kpi_engine::summarizeActivityItems($cleanItems, 200)
+            : trim((string)($data['produk_topik'] ?? ''));
+        $firstIdBarang = (!empty($cleanItems) && !empty($cleanItems[0]['id_barang']))
+            ? (int)$cleanItems[0]['id_barang']
+            : (!empty($data['id_barang']) ? (int)$data['id_barang'] : null);
+
         // Spec D2: 3 peran terpisah (Marketing Assignment, Activity Owner, Follow-up Owner)
         $activityOwnerId = !empty($data['activity_owner_id']) ? (int)$data['activity_owner_id'] : $userId;
         $followupOwnerId = !empty($data['followup_owner_id']) ? (int)$data['followup_owner_id'] : $activityOwnerId;
         $assignmentId    = !empty($data['marketing_assignment_id']) ? (int)$data['marketing_assignment_id'] : $activityOwnerId;
         if ($opportunityId) {
-            $opp = $this->db->get_where('mkt_opportunities', ['id' => $opportunityId, 'deleted' => 0])->row();
-            if ($opp) {
-                $assignmentId = (int)$opp->marketing_owner_id;
+            $oppRef = $this->db->get_where('mkt_opportunities', ['id' => $opportunityId, 'deleted' => 0])->row();
+            if ($oppRef) {
+                $assignmentId = (int)$oppRef->marketing_owner_id;
             }
         }
 
         $isActualContact = ($execCategory === 'Not Realized') ? 0 : (isset($data['is_actual_contact']) ? (int)(bool)$data['is_actual_contact'] : 1);
+
+        // Cek status prospek sebelumnya (untuk audit progression COOL -> WARM -> HOT pada KPI E3)
+        $prevQ = $this->db->select('lead_status')
+            ->from('mkt_daily_activities')
+            ->where('prospect_id', $prospectId)
+            ->where('deleted', 0)
+            ->where('verification_status !=', 'Rejected')
+            ->where('execution_category !=', 'Not Realized')
+            ->where("lead_status IS NOT NULL AND lead_status <> ''", null, false);
+        if ($id > 0) {
+            $prevQ->where('id !=', $id);
+        }
+        $prevAct = $prevQ->order_by('actual_date', 'DESC')->order_by('id', 'DESC')->limit(1)->get()->row();
+        $prevLeadStatus = $prevAct ? strtoupper((string)$prevAct->lead_status) : null;
 
         $payload = [
             'plan_id'                 => $planId,
@@ -563,8 +766,9 @@ class Md_marketing_ops extends CI_Model
             'execution_category'      => $execCategory,
             'is_on_schedule'          => $isOnSchedule,
             'is_actual_contact'       => $isActualContact,
-            'id_barang'               => !empty($data['id_barang']) ? (int)$data['id_barang'] : null,
-            'produk_topik'            => trim((string)($data['produk_topik'] ?? '')),
+            'id_barang'               => $firstIdBarang,
+            'produk_topik'            => $produkTopik,
+            'lead_status'             => $leadStatus,
             'result_summary'          => $resultSummary,
             'customer_response'       => trim((string)($data['customer_response'] ?? '')),
             'next_action'             => trim((string)($data['next_action'] ?? '')),
@@ -577,14 +781,8 @@ class Md_marketing_ops extends CI_Model
             $payload['evidence_path'] = $evidencePath;
         }
 
+        $this->db->trans_start();
         if ($id > 0) {
-            $existing = $this->db->get_where('mkt_daily_activities', ['id' => $id, 'deleted' => 0])->row();
-            if (!$existing) {
-                return ['status' => 'error', 'message' => 'Daily Activity tidak ditemukan.'];
-            }
-            if ($existing->verification_status === 'Verified') {
-                return ['status' => 'error', 'message' => 'Daily Activity yang sudah Verified tidak dapat diubah langsung.'];
-            }
             $this->db->where('id', $id)->update('mkt_daily_activities', $payload);
             $actId   = $id;
             $actCode = $existing->activity_code;
@@ -596,6 +794,146 @@ class Md_marketing_ops extends CI_Model
             $actCode = $this->_finalizeCode('mkt_daily_activities', 'activity_code', $actId, 'ACT');
         }
 
+        // Simpan detail multi-produk & qty kebutuhan
+        if ($this->db->table_exists('mkt_daily_activity_items')) {
+            $this->db->where('activity_id', $actId)->delete('mkt_daily_activity_items');
+            if (!empty($cleanItems)) {
+                $itemBatch = [];
+                foreach ($cleanItems as $ci) {
+                    $itemBatch[] = [
+                        'activity_id' => $actId,
+                        'id_barang'   => $ci['id_barang'],
+                        'nama_produk' => $ci['nama_produk'],
+                        'uom'         => $ci['uom'],
+                        'qty'         => $ci['qty'],
+                    ];
+                }
+                $this->db->insert_batch('mkt_daily_activity_items', $itemBatch);
+            }
+        }
+
+        // Auto-sync Pipeline: HOT otomatis masuk Pipeline; turun ke COOL/WARM keluar dari Pipeline aktif
+        $pipelineNote = '';
+        if ($execCategory !== 'Not Realized' && $leadStatus !== null) {
+            $probMaster = $this->mkt_sys->getProbabilityMaster();
+            if ($leadStatus === 'HOT' && !$opportunityId) {
+                $expDate  = date('Y-m-t', strtotime($actualDate));
+                $expMonth = substr($expDate, 0, 7);
+                $cust     = $this->db->where(['idcalonpelanggan' => $prospectId, 'deleted' => 0])
+                    ->order_by('id', 'DESC')->limit(1)->get('pelangganan')->row();
+                $prospectRow = $this->db->select('namacaloncustomer')->get_where('calonpelanggan', ['id' => $prospectId])->row();
+                $oppTitle = $produkTopik !== ''
+                    ? mb_strimwidth($produkTopik, 0, 180, '...')
+                    : ('Peluang ' . ($prospectRow ? $prospectRow->namacaloncustomer : ('Prospect #' . $prospectId)));
+
+                $this->db->insert('mkt_opportunities', [
+                    'opportunity_code'       => $this->_tempCode('OP'),
+                    'prospect_id'            => $prospectId,
+                    'customer_id'            => $cust ? (int)$cust->id : null,
+                    'pic_id'                 => $payload['actual_pic_id'],
+                    'marketing_owner_id'     => $assignmentId,
+                    'title'                  => $oppTitle,
+                    'funnel_status'          => 'HOT',
+                    'closing_probability'    => $probMaster['HOT'] ?? 0.0,
+                    'opportunity_value'      => 0.00,
+                    'expected_closing_date'  => $expDate,
+                    'expected_closing_month' => $expMonth,
+                    'next_action'            => $payload['next_action'],
+                    'next_followup_date'     => $payload['next_followup_date'],
+                    'notes'                  => "Otomatis masuk Pipeline dari Daily Activity {$actCode}",
+                    'created_by'             => $userId,
+                    'updated_by'             => $userId,
+                ]);
+                $oppId   = (int)$this->db->insert_id();
+                $oppCode = $this->_finalizeCode('mkt_opportunities', 'opportunity_code', $oppId, 'OP');
+                $this->db->where('id', $actId)->update('mkt_daily_activities', ['opportunity_id' => $oppId]);
+                $opportunityId = $oppId;
+
+                foreach ($cleanItems as $ci) {
+                    $this->saveOpportunityLine($oppId, [
+                        'id_barang'              => $ci['id_barang'],
+                        'nama_produk'            => $ci['nama_produk'],
+                        'kategori'               => $ci['kategori'],
+                        'uom'                    => $ci['uom'],
+                        'rencana_qty'            => $ci['qty'],
+                        'est_unit_price'         => 0,
+                        'target_order_date'      => $expDate,
+                        'expected_delivery_date' => $expDate,
+                        'last_confirmation_date' => $actualDate,
+                        'last_activity_id'       => $actId,
+                    ], "Otomatis dari Daily Activity {$actCode}", $userId, false);
+                }
+
+                $this->mkt_sys->logHistory(
+                    'opportunity',
+                    $oppId,
+                    'opportunity_created',
+                    'funnel_status',
+                    $prevLeadStatus,
+                    'HOT',
+                    ['opportunity_code' => $oppCode, 'source_activity' => $actCode, 'expected_closing_month' => $expMonth],
+                    "Otomatis masuk Pipeline dari Daily Activity {$actCode}",
+                    $userId,
+                    $oppId,
+                    $prospectId
+                );
+                $this->mkt_sys->recordForecastSnapshot($oppId, 'created_from_daily_activity', $userId);
+                $pipelineNote = " Peluang HOT otomatis masuk ke Pipeline ({$oppCode}).";
+            } elseif ($opportunityId) {
+                $opp = $this->db->get_where('mkt_opportunities', ['id' => $opportunityId, 'deleted' => 0])->row();
+                if ($opp && !($opp->funnel_status === 'CLOSED-WON' && $opp->closing_validation_status === 'VALIDATED') && $opp->funnel_status !== 'CLOSED-LOST') {
+                    $oldOppStatus = strtoupper((string)$opp->funnel_status);
+                    if ($oldOppStatus !== $leadStatus) {
+                        $newProb = $probMaster[$leadStatus] ?? 0.0;
+                        $this->db->where('id', $opportunityId)->update('mkt_opportunities', [
+                            'funnel_status'       => $leadStatus,
+                            'closing_probability' => $newProb,
+                            'updated_by'          => $userId,
+                        ]);
+                        $this->mkt_sys->logHistory(
+                            'opportunity',
+                            $opportunityId,
+                            'funnel_change',
+                            'funnel_status',
+                            $oldOppStatus,
+                            $leadStatus,
+                            ['old_probability' => (float)$opp->closing_probability, 'new_probability' => $newProb, 'source_activity' => $actCode],
+                            "Diperbarui dari Daily Activity {$actCode}",
+                            $userId,
+                            $opportunityId,
+                            $prospectId
+                        );
+                        $this->mkt_sys->recordForecastSnapshot($opportunityId, "daily_activity_{$oldOppStatus}_to_{$leadStatus}", $userId);
+                        $pipelineNote = ($leadStatus === 'HOT')
+                            ? " Opportunity {$opp->opportunity_code} masuk kembali ke Pipeline (HOT)."
+                            : " Opportunity {$opp->opportunity_code} turun ke {$leadStatus} dan keluar dari Pipeline aktif.";
+                    }
+                    if (!empty($cleanItems)) {
+                        $this->_syncOpportunityLinesFromActivity($opportunityId, $cleanItems, $actId, $actCode, $actualDate, $userId, $opp);
+                        if ($pipelineNote === '' && $leadStatus === 'HOT') {
+                            $pipelineNote = " Kebutuhan produk Opportunity {$opp->opportunity_code} di Pipeline ikut tersinkron.";
+                        }
+                    }
+                }
+            }
+
+            if ($prevLeadStatus !== $leadStatus) {
+                $this->mkt_sys->logHistory(
+                    'activity',
+                    $actId,
+                    'lead_status_change',
+                    'lead_status',
+                    $prevLeadStatus,
+                    $leadStatus,
+                    ['activity_code' => $actCode, 'item_count' => count($cleanItems)],
+                    "Update status prospek melalui Daily Activity {$actCode}",
+                    $userId,
+                    $opportunityId,
+                    $prospectId
+                );
+            }
+        }
+
         $this->mkt_sys->logHistory(
             'activity',
             $actId,
@@ -603,14 +941,138 @@ class Md_marketing_ops extends CI_Model
             'verification_status',
             null,
             'Submitted',
-            ['activity_code' => $actCode, 'plan_id' => $planId, 'execution_category' => $execCategory],
+            ['activity_code' => $actCode, 'plan_id' => $planId, 'execution_category' => $execCategory, 'lead_status' => $leadStatus],
             null,
             $userId,
             $opportunityId,
             $prospectId
         );
 
-        return ['status' => 'success', 'message' => "Daily Activity {$actCode} berhasil dikirim (Pending Verification — belum masuk KPI final sebelum diverifikasi).", 'activity_id' => $actId];
+        $this->db->trans_complete();
+        if ($this->db->trans_status() === false) {
+            return ['status' => 'error', 'message' => 'Gagal menyimpan Daily Activity karena gangguan transaksi database.'];
+        }
+
+        return [
+            'status'         => 'success',
+            'message'        => "Daily Activity {$actCode} berhasil dikirim (Pending Verification — belum masuk KPI final sebelum diverifikasi).{$pipelineNote}",
+            'activity_id'    => $actId,
+            'opportunity_id' => $opportunityId,
+        ];
+    }
+
+    /**
+     * Sinkronkan daftar produk & qty dari Daily Activity ke mkt_opportunity_lines
+     * tanpa menimpa estimasi harga, status budget, dan jadwal delivery yang sudah dilengkapi di Pipeline.
+     */
+    private function _syncOpportunityLinesFromActivity(int $oppId, array $items, int $actId, string $actCode, string $actualDate, int $userId, $opp): void
+    {
+        $existingLines = $this->db->where(['opportunity_id' => $oppId, 'deleted' => 0])
+            ->order_by('id', 'ASC')
+            ->get('mkt_opportunity_lines')
+            ->result();
+
+        $byBarang = [];
+        $byName   = [];
+        foreach ($existingLines as $ln) {
+            if (!empty($ln->id_barang)) {
+                $byBarang[(int)$ln->id_barang][] = $ln;
+            }
+            $byName[strtolower(trim((string)$ln->nama_produk))][] = $ln;
+        }
+
+        $matchedIds = [];
+        foreach ($items as $it) {
+            $match = null;
+            if (!empty($it['id_barang']) && !empty($byBarang[(int)$it['id_barang']])) {
+                foreach ($byBarang[(int)$it['id_barang']] as $cand) {
+                    if (!isset($matchedIds[(int)$cand->id])) {
+                        $match = $cand;
+                        break;
+                    }
+                }
+            }
+            if (!$match) {
+                $nk = strtolower(trim((string)$it['nama_produk']));
+                if (!empty($byName[$nk])) {
+                    foreach ($byName[$nk] as $cand) {
+                        if (!isset($matchedIds[(int)$cand->id])) {
+                            $match = $cand;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            if ($match) {
+                $matchedIds[(int)$match->id] = true;
+                $newQty = (float)$it['qty'];
+                $newTotal = round($newQty * (float)$match->est_unit_price, 2);
+                $this->db->where('id', (int)$match->id)->update('mkt_opportunity_lines', [
+                    'rencana_qty'            => $newQty,
+                    'est_total_value'        => $newTotal,
+                    'uom'                    => $it['uom'],
+                    'last_confirmation_date' => $actualDate,
+                    'last_activity_id'       => $actId,
+                    'updated_by'             => $userId,
+                ]);
+                if (abs((float)$match->rencana_qty - $newQty) > 0.001) {
+                    $this->mkt_sys->logHistory(
+                        'opportunity_line',
+                        (int)$match->id,
+                        'qty_change',
+                        'rencana_qty',
+                        $match->rencana_qty,
+                        $newQty,
+                        ['nama_produk' => $match->nama_produk, 'source_activity' => $actCode],
+                        "Sinkron qty dari Daily Activity {$actCode}",
+                        $userId,
+                        $oppId,
+                        (int)$opp->prospect_id
+                    );
+                }
+            } else {
+                $expDate = $opp->expected_closing_date ?: date('Y-m-t', strtotime($actualDate));
+                $this->saveOpportunityLine($oppId, [
+                    'id_barang'              => $it['id_barang'],
+                    'nama_produk'            => $it['nama_produk'],
+                    'kategori'               => $it['kategori'] ?? 'Lainnya',
+                    'uom'                    => $it['uom'],
+                    'rencana_qty'            => $it['qty'],
+                    'est_unit_price'         => 0,
+                    'target_order_date'      => $expDate,
+                    'expected_delivery_date' => $expDate,
+                    'last_confirmation_date' => $actualDate,
+                    'last_activity_id'       => $actId,
+                ], "Tambah kebutuhan dari Daily Activity {$actCode}", $userId, false);
+            }
+        }
+
+        // Hapus (soft-delete) line yang tidak lagi ada pada daftar kebutuhan terbaru
+        foreach ($existingLines as $ln) {
+            if (!isset($matchedIds[(int)$ln->id])) {
+                $this->db->where('id', (int)$ln->id)->update('mkt_opportunity_lines', [
+                    'deleted'    => 1,
+                    'updated_by' => $userId,
+                ]);
+                $this->mkt_sys->logHistory(
+                    'opportunity_line',
+                    (int)$ln->id,
+                    'line_removed',
+                    'deleted',
+                    '0',
+                    '1',
+                    ['nama_produk' => $ln->nama_produk, 'source_activity' => $actCode],
+                    "Dihapus saat sinkron Daily Activity {$actCode}",
+                    $userId,
+                    $oppId,
+                    (int)$opp->prospect_id
+                );
+            }
+        }
+
+        $this->_recalcOpportunityValue($oppId, $userId, true);
+        $this->mkt_sys->recordForecastSnapshot($oppId, 'synced_from_daily_activity', $userId);
     }
 
     public function verifyDailyActivity(int $activityId, string $decision, string $notes, int $verifierId): array
@@ -724,6 +1186,8 @@ class Md_marketing_ops extends CI_Model
         if (!empty($filters['funnel_status'])) {
             if ($filters['funnel_status'] === 'ACTIVE') {
                 $this->db->where_in('o.funnel_status', Marketing_kpi_engine::ACTIVE_FUNNEL_STATUSES);
+            } elseif ($filters['funnel_status'] === 'PIPELINE') {
+                $this->db->where_in('o.funnel_status', Marketing_kpi_engine::PIPELINE_STATUSES);
             } else {
                 $this->db->where('o.funnel_status', $filters['funnel_status']);
             }
@@ -1026,7 +1490,8 @@ class Md_marketing_ops extends CI_Model
         );
         $this->mkt_sys->recordForecastSnapshot($oppId, "funnel_{$opp->funnel_status}_to_{$newStatus}", $userId);
 
-        return ['status' => 'success', 'message' => "Status funnel {$opp->opportunity_code} diperbarui: {$opp->funnel_status} → {$newStatus} (Probabilitas {$newProb}%)."];
+        $extra = in_array($newStatus, ['COOL', 'WARM'], true) ? ' dan keluar dari Pipeline aktif.' : " (Probabilitas {$newProb}%).";
+        return ['status' => 'success', 'message' => "Status funnel {$opp->opportunity_code} diperbarui: {$opp->funnel_status} → {$newStatus}{$extra}"];
     }
 
     /**

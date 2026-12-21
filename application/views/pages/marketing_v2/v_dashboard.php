@@ -58,13 +58,10 @@ $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null
                 </div>
                 <?php endif; ?>
                 <div class="col-md-2 mb-2">
-                    <label class="small font-weight-bold mb-1">Status Funnel</label>
+                    <label class="small font-weight-bold mb-1">Status Pipeline</label>
                     <select name="funnel_status" class="form-control form-control-sm">
-                        <option value="">Semua Status</option>
-                        <option value="ACTIVE" <?= $f['funnel_status'] === 'ACTIVE' ? 'selected' : '' ?>>Aktif (COOL/WARM/HOT)</option>
-                        <option value="COOL" <?= $f['funnel_status'] === 'COOL' ? 'selected' : '' ?>>COOL</option>
-                        <option value="WARM" <?= $f['funnel_status'] === 'WARM' ? 'selected' : '' ?>>WARM</option>
-                        <option value="HOT" <?= $f['funnel_status'] === 'HOT' ? 'selected' : '' ?>>HOT</option>
+                        <option value="">Semua (HOT / WON / LOST)</option>
+                        <option value="HOT" <?= in_array($f['funnel_status'], ['ACTIVE', 'HOT'], true) ? 'selected' : '' ?>>HOT (Aktif)</option>
                         <option value="CLOSED-WON" <?= $f['funnel_status'] === 'CLOSED-WON' ? 'selected' : '' ?>>CLOSED-WON</option>
                         <option value="CLOSED-LOST" <?= $f['funnel_status'] === 'CLOSED-LOST' ? 'selected' : '' ?>>CLOSED-LOST</option>
                     </select>
@@ -149,13 +146,13 @@ $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null
         <div class="mkt-stat-card" style="border-left: 4px solid #2563eb;">
             <div class="mkt-stat-top">
                 <div>
-                    <div class="mkt-stat-label">Gross Pipeline (COOL+WARM+HOT)</div>
+                    <div class="mkt-stat-label">Gross Pipeline (HOT Aktif)</div>
                     <div class="mkt-stat-value">Rp <?= rupiah($pm['gross_pipeline']) ?: '0' ?></div>
                 </div>
                 <span class="mkt-stat-icon mkt-ic-blue"><i class="fas fa-funnel-dollar"></i></span>
             </div>
             <div class="mkt-stat-sub">
-                <strong class="text-primary">Weighted: Rp <?= rupiah($pm['weighted_pipeline']) ?: '0' ?></strong> • <?= (int)$pm['active_count'] ?> Opp aktif<br>
+                <strong class="text-primary">Weighted: Rp <?= rupiah($pm['weighted_pipeline']) ?: '0' ?></strong> • <?= (int)$pm['active_count'] ?> Opp HOT aktif<br>
                 <small class="text-muted">Potential Closing <?= htmlspecialchars($f['selected_ym']) ?>: Gross Rp <?= rupiah($pm['gross_potential_closing']) ?: '0' ?> / Weighted Rp <?= rupiah($pm['weighted_potential_closing']) ?: '0' ?></small>
             </div>
         </div>
@@ -223,53 +220,61 @@ $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null
         <div class="tab-pane fade show active" id="tabFunnel">
             <div class="row mb-4">
                 <div class="col-md-5">
-                    <h6 class="font-weight-bold">1. Funnel Dashboard (COOL / WARM / HOT / WON / LOST)</h6>
+                    <h6 class="font-weight-bold">1. Funnel Dashboard (Daily Activity COOL/WARM → Pipeline HOT/WON/LOST)</h6>
                     <table class="table table-sm table-bordered">
                         <thead class="thead-light"><tr><th>Status</th><th class="text-center">Jml</th><th class="text-right">Gross Value</th><th class="text-right">Weighted Value</th></tr></thead>
                         <tbody>
-                        <?php foreach ($pm['by_status'] as $st => $stVal): ?>
+                        <?php foreach ($pm['by_status'] as $st => $stVal):
+                            $isDailySrc = (($stVal['source'] ?? '') === 'daily_activity');
+                        ?>
                             <tr>
-                                <td><strong><?= htmlspecialchars($st) ?></strong></td>
-                                <td class="text-center"><?= (int)$stVal['count'] ?></td>
-                                <td class="text-right">Rp <?= rupiah($stVal['gross']) ?: '0' ?></td>
-                                <td class="text-right">Rp <?= rupiah($stVal['weighted']) ?: '0' ?></td>
+                                <td>
+                                    <strong><?= htmlspecialchars($st) ?></strong>
+                                    <?php if ($isDailySrc): ?>
+                                        <small class="badge badge-light border text-muted ml-1">Daily Activity</small>
+                                    <?php elseif ($st === 'HOT'): ?>
+                                        <small class="badge badge-danger ml-1">Pipeline</small>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="text-center">
+                                    <?= (int)$stVal['count'] ?>
+                                    <?php if ($isDailySrc && !empty($stVal['need_qty'])): ?>
+                                        <br><small class="text-muted"><?= number_format((float)$stVal['need_qty'], 0) ?> qty</small>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="text-right"><?= $isDailySrc ? '<span class="text-muted">-</span>' : ('Rp ' . (rupiah($stVal['gross']) ?: '0')) ?></td>
+                                <td class="text-right"><?= $isDailySrc ? '<span class="text-muted">-</span>' : ('Rp ' . (rupiah($stVal['weighted']) ?: '0')) ?></td>
                             </tr>
                         <?php endforeach; ?>
                         </tbody>
                     </table>
                 </div>
                 <div class="col-md-7">
-                    <h6 class="font-weight-bold">2. Pipeline &amp; Forecast Closing per Bulan (Gross vs Weighted)</h6>
+                    <h6 class="font-weight-bold">2. Pipeline &amp; Forecast Closing per Bulan (HOT — Gross vs Weighted)</h6>
                     <div style="height: 220px; position: relative;">
                         <canvas id="chartPipelineMonthly"></canvas>
                     </div>
                 </div>
             </div>
 
-            <h6 class="font-weight-bold">2b. Rincian Pipeline &amp; Forecast Bulanan per Status Funnel (COOL / WARM / HOT — Spec D4)</h6>
+            <h6 class="font-weight-bold">2b. Rincian Pipeline &amp; Forecast Bulanan (Khusus Peluang HOT)</h6>
             <div class="table-responsive mb-4">
                 <table class="table table-sm table-bordered table-striped">
                     <thead class="thead-light">
                         <tr>
                             <th>Bulan Closing</th>
-                            <th class="text-center">Jml Opp</th>
-                            <th class="text-right">COOL</th>
-                            <th class="text-right">WARM</th>
-                            <th class="text-right">HOT</th>
-                            <th class="text-right">Gross Pipeline</th>
+                            <th class="text-center">Jml Opp HOT</th>
+                            <th class="text-right">Gross Pipeline (HOT)</th>
                             <th class="text-right">Weighted Pipeline (Estimasi)</th>
                         </tr>
                     </thead>
                     <tbody>
                     <?php if (empty($pm['by_month'])): ?>
-                        <tr><td colspan="7" class="text-center text-muted py-2">Belum ada Opportunity aktif dengan Expected Closing Month.</td></tr>
+                        <tr><td colspan="4" class="text-center text-muted py-2">Belum ada Opportunity HOT aktif dengan Expected Closing Month.</td></tr>
                     <?php else: foreach ($pm['by_month'] as $bm): ?>
                         <tr class="<?= $bm['month'] === $f['selected_ym'] ? 'table-primary' : '' ?>">
                             <td class="font-weight-bold"><?= htmlspecialchars($bm['month']) ?></td>
                             <td class="text-center"><?= (int)$bm['count'] ?></td>
-                            <td class="text-right">Rp <?= rupiah($bm['cool'] ?? 0) ?: '0' ?></td>
-                            <td class="text-right">Rp <?= rupiah($bm['warm'] ?? 0) ?: '0' ?></td>
-                            <td class="text-right">Rp <?= rupiah($bm['hot'] ?? 0) ?: '0' ?></td>
                             <td class="text-right font-weight-bold">Rp <?= rupiah($bm['gross']) ?: '0' ?></td>
                             <td class="text-right font-weight-bold text-primary">Rp <?= rupiah($bm['weighted']) ?: '0' ?></td>
                         </tr>
@@ -653,6 +658,7 @@ $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null
                             <li>Verified (Sah KPI): <strong class="text-success"><?= (int)$actSum['Verified'] ?></strong></li>
                             <li>Pending Verification: <strong class="text-warning"><?= (int)$actSum['Submitted'] ?></strong></li>
                             <li>Planned vs Unplanned: <strong><?= (int)$actSum['Planned'] ?></strong> vs <strong><?= (int)$actSum['Unplanned'] ?></strong></li>
+                            <li>Prospek: <span class="badge badge-info">COOL <?= (int)($actSum['COOL'] ?? 0) ?></span> <span class="badge badge-warning">WARM <?= (int)($actSum['WARM'] ?? 0) ?></span> <span class="badge badge-danger">HOT <?= (int)($actSum['HOT'] ?? 0) ?></span></li>
                         </ul>
                         <a href="<?= base_url('marketing_plan/daily') ?>" class="btn btn-xs btn-outline-success">Buka Daily Activity →</a>
                     </div>

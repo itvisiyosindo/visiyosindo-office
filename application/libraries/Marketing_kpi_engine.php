@@ -9,11 +9,44 @@ defined('BASEPATH') or exit('No direct script access allowed');
  */
 class Marketing_kpi_engine
 {
-    public const ACTIVE_FUNNEL_STATUSES = ['COOL', 'WARM', 'HOT'];
+    public const LEAD_STATUSES          = ['COOL', 'WARM', 'HOT'];
+    public const ACTIVE_FUNNEL_STATUSES = ['HOT'];
+    public const PIPELINE_STATUSES      = ['HOT', 'CLOSED-WON', 'CLOSED-LOST'];
     public const CLOSED_FUNNEL_STATUSES = ['CLOSED-WON', 'CLOSED-LOST'];
 
     /**
-     * Spec D4: Gross & Weighted Pipeline (seluruh COOL + WARM + HOT aktif).
+     * Cek apakah perubahan status merupakan kenaikan tahap funnel (COOL -> WARM -> HOT -> CLOSED-WON).
+     */
+    public static function isStatusProgression(?string $oldStatus, ?string $newStatus): bool
+    {
+        $ranks = ['COOL' => 1, 'WARM' => 2, 'HOT' => 3, 'CLOSED-WON' => 4];
+        $old = strtoupper(trim((string)$oldStatus));
+        $new = strtoupper(trim((string)$newStatus));
+        return isset($ranks[$old], $ranks[$new]) && $ranks[$new] > $ranks[$old];
+    }
+
+    /**
+     * Ringkas daftar multi-produk & qty kebutuhan menjadi teks singkat untuk kompatibilitas kolom produk_topik.
+     */
+    public static function summarizeActivityItems(array $items, int $maxLen = 200): string
+    {
+        $parts = [];
+        foreach ($items as $it) {
+            $name = trim((string)($it['nama_produk'] ?? ''));
+            if ($name === '') {
+                continue;
+            }
+            $qty = (float)($it['qty'] ?? 0);
+            $qtyStr = (abs($qty - round($qty)) < 0.001) ? (string)(int)round($qty) : rtrim(rtrim(number_format($qty, 2, '.', ''), '0'), '.');
+            $uom = trim((string)($it['uom'] ?? 'unit')) ?: 'unit';
+            $parts[] = "{$name} ({$qtyStr} {$uom})";
+        }
+        $text = implode(', ', $parts);
+        return function_exists('mb_strimwidth') ? mb_strimwidth($text, 0, $maxLen, '...') : substr($text, 0, $maxLen);
+    }
+
+    /**
+     * Gross & Weighted Pipeline aktif (khusus HOT — COOL/WARM tercatat di Daily Activity).
      * CLOSED-WON dan CLOSED-LOST otomatis dikecualikan dari pipeline aktif.
      */
     public static function computePipelineMetrics(array $opportunities, ?string $targetMonth = null): array
@@ -88,13 +121,13 @@ class Marketing_kpi_engine
         ksort($byMonth);
 
         return [
-            'active_count'             => $byStatus['COOL']['count'] + $byStatus['WARM']['count'] + $byStatus['HOT']['count'],
-            'gross_pipeline'           => round($grossTotal, 2),
-            'weighted_pipeline'        => round($weightedTotal, 2),
-            'gross_potential_closing'  => round($grossPotentialMonth, 2),
+            'active_count'               => $byStatus['HOT']['count'],
+            'gross_pipeline'             => round($grossTotal, 2),
+            'weighted_pipeline'          => round($weightedTotal, 2),
+            'gross_potential_closing'    => round($grossPotentialMonth, 2),
             'weighted_potential_closing' => round($weightedPotentialMonth, 2),
-            'by_status'                => $byStatus,
-            'by_month'                 => array_values($byMonth),
+            'by_status'                  => $byStatus,
+            'by_month'                   => array_values($byMonth),
         ];
     }
 
@@ -281,7 +314,7 @@ class Marketing_kpi_engine
     }
 
     /**
-     * Spec D3 & H11: Follow-up overdue jika Opportunity aktif (COOL/WARM/HOT) tidak memiliki
+     * Spec D3 & H11: Follow-up overdue jika Opportunity aktif (HOT) tidak memiliki
      * kontak aktual lebih dari thresholdDays (default 30 hari kalender).
      */
     public static function evaluateFollowupOverdue(?string $lastActualContactDate, ?string $createdAt, string $funnelStatus, ?string $today = null, int $thresholdDays = 30): array

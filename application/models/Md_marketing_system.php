@@ -265,6 +265,7 @@ class Md_marketing_system extends CI_Model
                 `is_actual_contact` TINYINT(1) NOT NULL DEFAULT 1,
                 `id_barang` INT(11) NULL DEFAULT NULL,
                 `produk_topik` VARCHAR(200) NULL DEFAULT NULL,
+                `lead_status` VARCHAR(20) NULL DEFAULT NULL,
                 `result_summary` TEXT NOT NULL,
                 `customer_response` TEXT NULL,
                 `next_action` TEXT NULL,
@@ -285,7 +286,21 @@ class Md_marketing_system extends CI_Model
                 KEY `idx_act_plan` (`plan_id`),
                 KEY `idx_act_owner_date` (`activity_owner_id`, `actual_date`),
                 KEY `idx_act_verif` (`verification_status`),
-                KEY `idx_act_opp` (`opportunity_id`)
+                KEY `idx_act_opp` (`opportunity_id`),
+                KEY `idx_act_lead_status` (`lead_status`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
+            "CREATE TABLE IF NOT EXISTS `mkt_daily_activity_items` (
+                `id` INT(11) NOT NULL AUTO_INCREMENT,
+                `activity_id` INT(11) NOT NULL,
+                `id_barang` INT(11) NULL DEFAULT NULL,
+                `nama_produk` VARCHAR(200) NOT NULL,
+                `uom` VARCHAR(40) NOT NULL DEFAULT 'unit',
+                `qty` DECIMAL(12,2) NOT NULL DEFAULT 1.00,
+                `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`),
+                KEY `idx_act_item_act` (`activity_id`),
+                KEY `idx_act_item_barang` (`id_barang`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
 
             "CREATE TABLE IF NOT EXISTS `mkt_quotations` (
@@ -376,6 +391,7 @@ class Md_marketing_system extends CI_Model
         $this->_ensureLegacyColumn($db, 'sph_penawaran', 'opportunity_id', 'INT(11) NULL DEFAULT NULL');
         $this->_ensureLegacyColumn($db, 'calonpelanggan', 'sumber_prospek', 'VARCHAR(60) NULL DEFAULT NULL');
         $this->_ensureLegacyColumn($db, 'calonpelanggan', 'lifecycle_status', "VARCHAR(30) NOT NULL DEFAULT 'Prospect'");
+        $this->_ensureLegacyColumn($db, 'mkt_daily_activities', 'lead_status', 'VARCHAR(20) NULL DEFAULT NULL');
 
         $db->db_debug = $origDebug;
         return true;
@@ -961,6 +977,19 @@ class Md_marketing_system extends CI_Model
             ->limit(100)
             ->get()
             ->result_array();
+
+        if (!empty($activities) && $this->db->table_exists('mkt_daily_activity_items')) {
+            $actIds = array_column($activities, 'id');
+            $itemRows = $this->db->where_in('activity_id', $actIds)->order_by('id', 'ASC')->get('mkt_daily_activity_items')->result_array();
+            $itemMap = [];
+            foreach ($itemRows as $ir) {
+                $itemMap[(int)$ir['activity_id']][] = $ir;
+            }
+            foreach ($activities as &$ac) {
+                $ac['items'] = $itemMap[(int)$ac['id']] ?? [];
+            }
+            unset($ac);
+        }
 
         $oppIds = array_column($opportunities, 'id');
         $quotations = [];

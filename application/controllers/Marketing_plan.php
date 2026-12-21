@@ -64,23 +64,29 @@ class Marketing_plan extends CI_Controller
         $canVerify = $this->mkt_sys->canVerifyDailyActivity($uid);
         $tahun     = (int)($this->input->get('tahun') ?: date('Y'));
         $bulan     = $this->input->get('bulan') !== null && $this->input->get('bulan') !== '' ? (int)$this->input->get('bulan') : (int)date('n');
-        $vStatus   = trim((string)$this->input->get('verification_status', true));
-        $mktFilter = ($isManager || $canVerify) ? (int)$this->input->get('marketing_id') : $uid;
+        $vStatus    = trim((string)$this->input->get('verification_status', true));
+        $leadStatus = strtoupper(trim((string)$this->input->get('lead_status', true)));
+        if (!in_array($leadStatus, Marketing_kpi_engine::LEAD_STATUSES, true)) {
+            $leadStatus = '';
+        }
+        $mktFilter  = ($isManager || $canVerify) ? (int)$this->input->get('marketing_id') : $uid;
 
         $filters = [
             'tahun'               => $tahun,
             'bulan'               => $bulan > 0 ? $bulan : null,
             'verification_status' => $vStatus !== '' ? $vStatus : null,
+            'lead_status'         => $leadStatus !== '' ? $leadStatus : null,
             'marketing_id'        => $mktFilter > 0 ? $mktFilter : null,
         ];
 
         $page_data['switch']             = 'marketing';
         $page_data['page_name']          = 'marketing_v2/v_daily_activity';
         $page_data['page_title']         = 'Daily Activity & Verifikasi';
-        $page_data['page_desc']          = 'Pencatatan Aktivitas Aktual, Planned vs Unplanned & Verifikasi KPI (Spec D2)';
+        $page_data['page_desc']          = 'Pencatatan Aktivitas, Status COOL/WARM/HOT, Multi-Produk Kebutuhan & Auto-Sync Pipeline HOT';
         $page_data['tahun']              = $tahun;
         $page_data['bulan']              = $bulan;
         $page_data['verif_filter']       = $vStatus;
+        $page_data['lead_status_filter'] = $leadStatus;
         $page_data['marketing_filter']   = $mktFilter;
         $page_data['can_verify']         = $canVerify;
         $page_data['is_manager']         = $isManager;
@@ -258,6 +264,28 @@ class Marketing_plan extends CI_Controller
             $evidencePath = 'uploads/marketing_activity/' . $fname;
         }
 
+        // Rakit array multi-produk & qty kebutuhan dari input form
+        $items = [];
+        $itemBarang = isset($post['item_id_barang']) && is_array($post['item_id_barang']) ? $post['item_id_barang'] : [];
+        $itemNama   = isset($post['item_nama_produk']) && is_array($post['item_nama_produk']) ? $post['item_nama_produk'] : [];
+        $itemUom    = isset($post['item_uom']) && is_array($post['item_uom']) ? $post['item_uom'] : [];
+        $itemQty    = isset($post['item_qty']) && is_array($post['item_qty']) ? $post['item_qty'] : [];
+        $rowCount   = max(count($itemBarang), count($itemNama));
+        for ($i = 0; $i < $rowCount; $i++) {
+            $bid  = $itemBarang[$i] ?? '';
+            $nama = trim((string)($itemNama[$i] ?? ''));
+            if (($bid === '' || (int)$bid <= 0) && $nama === '') {
+                continue;
+            }
+            $items[] = [
+                'id_barang'   => ($bid !== '' && (int)$bid > 0) ? (int)$bid : null,
+                'nama_produk' => $nama,
+                'uom'         => trim((string)($itemUom[$i] ?? 'unit')),
+                'qty'         => $itemQty[$i] ?? '',
+            ];
+        }
+        $post['items'] = $items;
+
         $res = $this->mkt_ops->saveDailyActivity($post, $uid, $evidencePath);
         if ($res['status'] === 'success') {
             addLog('Daily Activity Marketing', $res['message']);
@@ -314,6 +342,13 @@ class Marketing_plan extends CI_Controller
             ->get()
             ->result_array();
         $this->_json(['status' => 'success', 'data' => $rows]);
+    }
+
+    public function get_prospect_activity_context($prospectId)
+    {
+        grantAccessFor('all');
+        $ctx = $this->mkt_ops->getProspectActivityContext((int)$prospectId);
+        $this->_json(['status' => 'success', 'data' => $ctx]);
     }
 
     public function get_plan_history($planId)

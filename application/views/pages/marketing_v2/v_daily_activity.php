@@ -19,13 +19,18 @@ $catBadges = [
     'Unplanned'    => 'badge-info',
     'Additional'   => 'badge-dark',
 ];
+$leadBadges = [
+    'COOL' => 'badge-info',
+    'WARM' => 'badge-warning',
+    'HOT'  => 'badge-danger',
+];
 $preselectedPlanId = (int)$this->input->get('plan_id');
 ?>
 
 <div class="card mb-3">
     <div class="card-body py-3">
         <form method="get" class="form-row align-items-end">
-            <div class="col-md-2">
+            <div class="col-md-1 mb-2 mb-md-0">
                 <label class="small font-weight-bold mb-1">Tahun</label>
                 <select name="tahun" class="form-control form-control-sm">
                     <?php for ($y = (int)date('Y') - 1; $y <= (int)date('Y') + 2; $y++): ?>
@@ -33,7 +38,7 @@ $preselectedPlanId = (int)$this->input->get('plan_id');
                     <?php endfor; ?>
                 </select>
             </div>
-            <div class="col-md-2">
+            <div class="col-md-2 mb-2 mb-md-0">
                 <label class="small font-weight-bold mb-1">Bulan</label>
                 <select name="bulan" class="form-control form-control-sm">
                     <option value="0" <?= (int)$bulan === 0 ? 'selected' : '' ?>>Semua Bulan</option>
@@ -43,7 +48,7 @@ $preselectedPlanId = (int)$this->input->get('plan_id');
                 </select>
             </div>
             <?php if ($is_manager || $can_verify): ?>
-            <div class="col-md-3">
+            <div class="col-md-2 mb-2 mb-md-0">
                 <label class="small font-weight-bold mb-1">Marketing</label>
                 <select name="marketing_id" class="form-control form-control-sm">
                     <option value="0">Semua Marketing</option>
@@ -53,7 +58,7 @@ $preselectedPlanId = (int)$this->input->get('plan_id');
                 </select>
             </div>
             <?php endif; ?>
-            <div class="col-md-2">
+            <div class="col-md-2 mb-2 mb-md-0">
                 <label class="small font-weight-bold mb-1">Verifikasi</label>
                 <select name="verification_status" class="form-control form-control-sm">
                     <option value="">Semua Status</option>
@@ -62,7 +67,16 @@ $preselectedPlanId = (int)$this->input->get('plan_id');
                     <?php endforeach; ?>
                 </select>
             </div>
-            <div class="col-md-3 d-flex" style="gap: 6px;">
+            <div class="col-md-2 mb-2 mb-md-0">
+                <label class="small font-weight-bold mb-1">Status Prospek</label>
+                <select name="lead_status" class="form-control form-control-sm">
+                    <option value="">Semua Status</option>
+                    <?php foreach (array_keys($leadBadges) as $ls): ?>
+                        <option value="<?= $ls ?>" <?= ($lead_status_filter ?? '') === $ls ? 'selected' : '' ?>><?= $ls ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+            <div class="col-md-3 d-flex mb-2 mb-md-0" style="gap: 6px;">
                 <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-filter mr-1"></i> Filter</button>
                 <button type="button" class="btn btn-sm btn-success" id="btnNewActivity"><i class="fas fa-plus mr-1"></i> Catat Aktivitas</button>
             </div>
@@ -81,6 +95,7 @@ $preselectedPlanId = (int)$this->input->get('plan_id');
                         <th>Kategori &amp; Plan</th>
                         <th>Prospect / Opportunity</th>
                         <th>Pelaksana &amp; Peran</th>
+                        <th>Status &amp; Kebutuhan</th>
                         <th>Jenis &amp; Hasil</th>
                         <th>Next Action</th>
                         <th>Evidence</th>
@@ -90,8 +105,11 @@ $preselectedPlanId = (int)$this->input->get('plan_id');
                 </thead>
                 <tbody>
                 <?php if (empty($activities)): ?>
-                    <tr><td colspan="10" class="text-center text-muted py-3">Belum ada Daily Activity pada periode ini.</td></tr>
-                <?php else: foreach ($activities as $a): ?>
+                    <tr><td colspan="11" class="text-center text-muted py-3">Belum ada Daily Activity pada periode ini.</td></tr>
+                <?php else: foreach ($activities as $a):
+                    $ls = strtoupper(trim((string)($a['lead_status'] ?? '')));
+                    $actItems = !empty($a['items']) && is_array($a['items']) ? $a['items'] : [];
+                ?>
                     <tr>
                         <td class="text-nowrap"><code><?= htmlspecialchars($a['activity_code']) ?></code></td>
                         <td class="text-nowrap">
@@ -109,6 +127,9 @@ $preselectedPlanId = (int)$this->input->get('plan_id');
                             <a href="<?= base_url('marketing_pipeline/prospect_360/' . (int)$a['prospect_id']) ?>" class="font-weight-bold"><?= htmlspecialchars($a['prospect_nama'] ?: '-') ?></a>
                             <?php if (!empty($a['opportunity_code'])): ?>
                                 <br><a href="<?= base_url('marketing_pipeline/detail/' . (int)$a['opportunity_id']) ?>"><code><?= htmlspecialchars($a['opportunity_code']) ?></code></a>
+                                <?php if (!empty($a['opp_funnel_status']) && in_array($a['opp_funnel_status'], ['COOL', 'WARM'], true)): ?>
+                                    <span class="badge badge-light border text-muted" title="Keluar dari Pipeline aktif">Non-Pipeline</span>
+                                <?php endif; ?>
                             <?php endif; ?>
                             <br><small class="text-muted">PIC: <?= htmlspecialchars($a['actual_pic_name'] ?: $a['pic_master_nama'] ?: '-') ?></small>
                         </td>
@@ -118,6 +139,28 @@ $preselectedPlanId = (int)$this->input->get('plan_id');
                                 <strong>Owner:</strong> <?= htmlspecialchars($a['marketing_assignment_nama'] ?: '-') ?><br>
                                 <strong>FU:</strong> <?= htmlspecialchars($a['followup_owner_nama'] ?: '-') ?>
                             </small>
+                        </td>
+                        <td>
+                            <?php if ($ls !== ''): ?>
+                                <span class="badge <?= $leadBadges[$ls] ?? 'badge-secondary' ?>"><?= htmlspecialchars($ls) ?></span>
+                                <?php if ($ls === 'HOT'): ?>
+                                    <span class="badge badge-outline-danger border border-danger text-danger">Pipeline</span>
+                                <?php endif; ?>
+                            <?php else: ?>
+                                <span class="text-muted small">-</span>
+                            <?php endif; ?>
+                            <?php if (!empty($actItems)): ?>
+                                <div class="mt-1">
+                                    <?php foreach ($actItems as $it):
+                                        $qVal = (float)$it['qty'];
+                                        $qFmt = abs($qVal - round($qVal)) < 0.001 ? (string)(int)round($qVal) : rtrim(rtrim(number_format($qVal, 2, '.', ''), '0'), '.');
+                                    ?>
+                                        <small class="d-block">&bull; <?= htmlspecialchars($it['nama_produk']) ?> <strong>(<?= $qFmt ?> <?= htmlspecialchars($it['uom'] ?: 'unit') ?>)</strong></small>
+                                    <?php endforeach; ?>
+                                </div>
+                            <?php elseif (!empty($a['produk_topik'])): ?>
+                                <small class="d-block text-muted mt-1"><?= htmlspecialchars($a['produk_topik']) ?></small>
+                            <?php endif; ?>
                         </td>
                         <td>
                             <span class="badge badge-info"><?= htmlspecialchars($a['activity_type']) ?></span>
@@ -190,6 +233,7 @@ $preselectedPlanId = (int)$this->input->get('plan_id');
                                             data-pic="<?= (int)$ap['pic_id'] ?>"
                                             data-opp="<?= (int)($ap['opportunity_id'] ?: 0) ?>"
                                             data-type="<?= htmlspecialchars($ap['activity_type']) ?>"
+                                            data-barang="<?= (int)($ap['id_barang'] ?: 0) ?>"
                                             data-produk="<?= htmlspecialchars($ap['produk_topik']) ?>"
                                             data-date="<?= htmlspecialchars($ap['planned_date']) ?>"
                                             <?= $preselectedPlanId === (int)$ap['id'] ? 'selected' : '' ?>>
@@ -235,16 +279,17 @@ $preselectedPlanId = (int)$this->input->get('plan_id');
                         </div>
                         <div class="col-md-6">
                             <div class="form-group">
-                                <label class="font-weight-bold">Opportunity Terkait (Opsional)</label>
+                                <label class="font-weight-bold">Opportunity Terkait (Opsional — untuk Follow-up)</label>
                                 <select name="opportunity_id" id="actOpp" class="form-control">
-                                    <option value="">-- Tidak terikat Opportunity --</option>
+                                    <option value="">-- Baru / Tidak terikat Opportunity --</option>
                                 </select>
+                                <small class="text-muted">Kosongkan bila kebutuhan baru; jika dipilih status <strong>HOT</strong> akan otomatis membuat Opportunity di Pipeline.</small>
                             </div>
                         </div>
                     </div>
 
                     <div class="row">
-                        <div class="col-md-4">
+                        <div class="col-md-6">
                             <div class="form-group">
                                 <label class="font-weight-bold">PIC Aktual</label>
                                 <select name="actual_pic_id" id="actPic" class="form-control">
@@ -253,7 +298,7 @@ $preselectedPlanId = (int)$this->input->get('plan_id');
                                 <input type="text" name="actual_pic_name" class="form-control form-control-sm mt-1" placeholder="Atau tulis nama PIC ditemui">
                             </div>
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-6">
                             <div class="form-group">
                                 <label class="font-weight-bold">Jenis Aktivitas <span class="text-danger">*</span></label>
                                 <select name="activity_type" id="actType" class="form-control" required>
@@ -261,12 +306,6 @@ $preselectedPlanId = (int)$this->input->get('plan_id');
                                         <option value="<?= htmlspecialchars($at) ?>"><?= htmlspecialchars($at) ?></option>
                                     <?php endforeach; ?>
                                 </select>
-                            </div>
-                        </div>
-                        <div class="col-md-4">
-                            <div class="form-group">
-                                <label class="font-weight-bold">Produk / Topik</label>
-                                <input type="text" name="produk_topik" id="actProduk" class="form-control" placeholder="Produk yang dibahas">
                             </div>
                         </div>
                     </div>
@@ -306,6 +345,49 @@ $preselectedPlanId = (int)$this->input->get('plan_id');
                     <div class="form-group">
                         <label class="font-weight-bold">Hasil &amp; Respons Customer <span class="text-danger">*</span></label>
                         <textarea name="result_summary" rows="2" class="form-control" required placeholder="Kebutuhan, minat, keberatan, dan hasil pembahasan"></textarea>
+                    </div>
+
+                    <!-- STATUS PROSPEK (COOL/WARM/HOT) & MULTI-PRODUK KEBUTUHAN -->
+                    <div class="border rounded p-3 mb-3 bg-light" id="actLeadNeedBox">
+                        <div class="row align-items-center mb-2">
+                            <div class="col-md-5">
+                                <label class="font-weight-bold mb-1 d-block">Status Prospek <span class="text-danger" id="leadReqStar">*</span></label>
+                                <div class="btn-group btn-group-sm w-100" role="group">
+                                    <label class="btn btn-outline-info mb-0 font-weight-bold act-lead-pill" data-val="COOL">
+                                        <input type="radio" name="lead_status" value="COOL" class="d-none"> COOL
+                                    </label>
+                                    <label class="btn btn-outline-warning mb-0 font-weight-bold act-lead-pill" data-val="WARM">
+                                        <input type="radio" name="lead_status" value="WARM" class="d-none"> WARM
+                                    </label>
+                                    <label class="btn btn-outline-danger mb-0 font-weight-bold act-lead-pill" data-val="HOT">
+                                        <input type="radio" name="lead_status" value="HOT" class="d-none"> HOT
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="col-md-7 mt-2 mt-md-0">
+                                <div id="leadStatusHint" class="small text-muted">
+                                    Pilih <strong>COOL / WARM</strong> untuk pemantauan di Daily Activity, atau <strong>HOT</strong> untuk otomatis masuk ke <strong>Pipeline</strong>.
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-between align-items-center mt-3 mb-2">
+                            <label class="font-weight-bold mb-0"><i class="fas fa-boxes mr-1"></i> Kebutuhan Produk &amp; Jumlah <small class="text-muted font-weight-normal">(bisa lebih dari 1 produk; wajib min. 1 jika HOT)</small></label>
+                            <button type="button" class="btn btn-xs btn-outline-primary" id="btnAddActItem"><i class="fas fa-plus mr-1"></i> Tambah Produk</button>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table table-sm table-bordered bg-white mb-0" id="tblActItems">
+                                <thead class="thead-light">
+                                    <tr>
+                                        <th style="width: 44%;">Produk Master</th>
+                                        <th style="width: 31%;">Nama Produk (Manual / Auto)</th>
+                                        <th style="width: 20%;">Kebutuhan (Qty)</th>
+                                        <th style="width: 5%;"></th>
+                                    </tr>
+                                </thead>
+                                <tbody id="actItemsBody"></tbody>
+                            </table>
+                        </div>
                     </div>
                     <div class="row">
                         <div class="col-md-8">
@@ -349,33 +431,162 @@ $preselectedPlanId = (int)$this->input->get('plan_id');
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     const escHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
-    function loadProspectRelations(pid, selectedPic, selectedOpp) {
-        if (!pid) return;
-        $.getJSON('<?= base_url('marketing_plan/get_pics_by_prospect/') ?>' + pid, function(res) {
-            let h = '<option value="">-- Pilih PIC --</option>';
-            (res.data || []).forEach(p => {
-                const s = (selectedPic && parseInt(selectedPic) === parseInt(p.id)) ? 'selected' : '';
-                h += `<option value="${parseInt(p.id)}" ${s}>${escHtml(p.namapic)} (${escHtml(p.jabatanpic || '-')})</option>`;
-            });
-            $('#actPic').html(h);
+    const actProducts = <?= json_encode(array_map(function ($p) {
+        return [
+            'id_barang'   => (int)$p['id_barang'],
+            'nama_barang' => (string)$p['nama_barang'],
+            'nama_satuan' => (string)($p['nama_satuan'] ?: 'unit'),
+        ];
+    }, $products), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+
+    let oppMap = {};
+    let isEditingAct = false;
+
+    function buildProductOptions(selectedId) {
+        let h = '<option value="">-- Pilih Master Barang / Ketik Manual --</option>';
+        actProducts.forEach(p => {
+            const sel = (selectedId && parseInt(selectedId) === p.id_barang) ? 'selected' : '';
+            h += `<option value="${p.id_barang}" data-nama="${escHtml(p.nama_barang)}" data-uom="${escHtml(p.nama_satuan)}" ${sel}>${escHtml(p.nama_barang)}</option>`;
         });
-        $.getJSON('<?= base_url('marketing_plan/get_opportunities_by_prospect/') ?>' + pid, function(res) {
-            let h = '<option value="">-- Tidak terikat Opportunity --</option>';
-            (res.data || []).forEach(o => {
-                const s = (selectedOpp && parseInt(selectedOpp) === parseInt(o.id)) ? 'selected' : '';
-                h += `<option value="${parseInt(o.id)}" ${s}>${escHtml(o.opportunity_code)} - ${escHtml(o.title)} [${escHtml(o.funnel_status)}]</option>`;
+        return h;
+    }
+
+    function addActItemRow(item) {
+        const it = item || {};
+        const uom = it.uom || 'unit';
+        const qty = (it.qty !== undefined && it.qty !== null && it.qty !== '') ? it.qty : 1;
+        const $tr = $(`
+            <tr class="act-item-row">
+                <td>
+                    <select name="item_id_barang[]" class="form-control form-control-sm sel-act-barang">${buildProductOptions(it.id_barang)}</select>
+                </td>
+                <td>
+                    <input type="text" name="item_nama_produk[]" class="form-control form-control-sm inp-act-nama" value="${escHtml(it.nama_produk || '')}" placeholder="Nama produk">
+                    <input type="hidden" name="item_uom[]" class="inp-act-uom" value="${escHtml(uom)}">
+                </td>
+                <td>
+                    <div class="input-group input-group-sm">
+                        <input type="number" step="0.01" min="0.01" name="item_qty[]" class="form-control inp-act-qty" value="${escHtml(qty)}">
+                        <div class="input-group-append"><span class="input-group-text lbl-act-uom">${escHtml(uom)}</span></div>
+                    </div>
+                </td>
+                <td class="text-center align-middle">
+                    <button type="button" class="btn btn-xs btn-outline-danger btn-rm-act-item" title="Hapus baris">&times;</button>
+                </td>
+            </tr>
+        `);
+        $('#actItemsBody').append($tr);
+        if ($.fn.select2) {
+            $tr.find('.sel-act-barang').select2({ dropdownParent: $('#modalActivity'), width: '100%' });
+        }
+    }
+
+    function renderActItems(items) {
+        $('#actItemsBody .sel-act-barang').each(function() {
+            if ($(this).hasClass('select2-hidden-accessible')) {
+                $(this).select2('destroy');
+            }
+        });
+        $('#actItemsBody').empty();
+        if (items && items.length) {
+            items.forEach(it => addActItemRow(it));
+        } else {
+            addActItemRow({});
+        }
+    }
+
+    function setLeadStatus(val) {
+        const v = String(val || '').toUpperCase();
+        $('input[name="lead_status"]').prop('checked', false);
+        $('.act-lead-pill').removeClass('active btn-info btn-warning btn-danger text-white')
+            .each(function() {
+                const pv = $(this).data('val');
+                $(this).addClass(pv === 'COOL' ? 'btn-outline-info' : (pv === 'WARM' ? 'btn-outline-warning' : 'btn-outline-danger'));
             });
-            $('#actOpp').html(h);
+        if (v) {
+            const $inp = $(`input[name="lead_status"][value="${v}"]`);
+            $inp.prop('checked', true);
+            const $lbl = $inp.closest('.act-lead-pill');
+            $lbl.removeClass('btn-outline-info btn-outline-warning btn-outline-danger')
+                .addClass('active ' + (v === 'COOL' ? 'btn-info text-white' : (v === 'WARM' ? 'btn-warning' : 'btn-danger text-white')));
+        }
+        updateLeadHint();
+    }
+
+    function updateLeadHint() {
+        const cat = $('#actCategory').val();
+        const isNotRealized = (cat === 'Not Realized');
+        $('#leadReqStar').toggleClass('d-none', isNotRealized);
+        const v = $('input[name="lead_status"]:checked').val() || '';
+        const hasOpp = !!$('#actOpp').val();
+        let msg = 'Pilih <strong>COOL / WARM</strong> untuk pemantauan di Daily Activity, atau <strong>HOT</strong> untuk otomatis masuk ke <strong>Pipeline</strong>.';
+        if (isNotRealized) {
+            msg = 'Aktivitas <strong>Not Realized</strong> tidak mengubah status Pipeline.';
+        } else if (v === 'HOT' && !hasOpp) {
+            msg = '<span class="text-danger font-weight-bold"><i class="fas fa-fire mr-1"></i>HOT:</span> Peluang &amp; daftar produk akan <strong>otomatis masuk ke Pipeline</strong> saat disimpan.';
+        } else if (v === 'HOT' && hasOpp) {
+            msg = '<span class="text-danger font-weight-bold"><i class="fas fa-sync mr-1"></i>HOT (Follow-up):</span> Opportunity tetap/kembali aktif di Pipeline &amp; daftar produk ikut tersinkron.';
+        } else if ((v === 'COOL' || v === 'WARM') && hasOpp) {
+            msg = '<span class="text-warning font-weight-bold"><i class="fas fa-sign-out-alt mr-1"></i>Turun Status:</span> Opportunity terkait akan turun ke <strong>' + v + '</strong> dan <strong>otomatis keluar dari Pipeline aktif</strong>.';
+        } else if (v === 'COOL' || v === 'WARM') {
+            msg = '<span class="text-info font-weight-bold"><i class="fas fa-info-circle mr-1"></i>' + v + ':</span> Tersimpan di Daily Activity beserta kebutuhan produknya (belum masuk Pipeline).';
+        }
+        $('#leadStatusHint').html(msg);
+    }
+
+    function loadProspectContext(pid, selectedPic, selectedOpp, allowAutoPrefill, fallbackPlanItem) {
+        if (!pid) return;
+        oppMap = {};
+        $.getJSON('<?= base_url('marketing_plan/get_prospect_activity_context/') ?>' + pid, function(res) {
+            const d = (res && res.data) ? res.data : {};
+            let hPic = '<option value="">-- Pilih PIC --</option>';
+            (d.pics || []).forEach(p => {
+                const s = (selectedPic && parseInt(selectedPic) === parseInt(p.id)) ? 'selected' : '';
+                hPic += `<option value="${parseInt(p.id)}" ${s}>${escHtml(p.namapic)} (${escHtml(p.jabatanpic || '-')})</option>`;
+            });
+            $('#actPic').html(hPic);
+
+            let hOpp = '<option value="">-- Baru / Tidak terikat Opportunity --</option>';
+            (d.opportunities || []).forEach(o => {
+                oppMap[String(o.id)] = o;
+                const s = (selectedOpp && parseInt(selectedOpp) === parseInt(o.id)) ? 'selected' : '';
+                const tag = o.funnel_status === 'HOT' ? '[HOT - Pipeline]' : ('[' + o.funnel_status + ' - Non-Pipeline]');
+                hOpp += `<option value="${parseInt(o.id)}" ${s}>${escHtml(o.opportunity_code)} - ${escHtml(o.title)} ${escHtml(tag)}</option>`;
+            });
+            $('#actOpp').html(hOpp);
+
+            if (allowAutoPrefill) {
+                if (selectedOpp && oppMap[String(selectedOpp)]) {
+                    const o = oppMap[String(selectedOpp)];
+                    setLeadStatus(o.funnel_status || 'HOT');
+                    if (o.lines && o.lines.length) {
+                        renderActItems(o.lines);
+                    }
+                } else {
+                    if (d.last_lead_status) {
+                        setLeadStatus(d.last_lead_status);
+                    }
+                    if (d.last_items && d.last_items.length) {
+                        renderActItems(d.last_items);
+                    } else if (fallbackPlanItem && (fallbackPlanItem.id_barang || fallbackPlanItem.nama_produk)) {
+                        renderActItems([fallbackPlanItem]);
+                    }
+                }
+            }
+            updateLeadHint();
         });
     }
 
-    let isEditingAct = false;
     function openActivityModal() {
         isEditingAct = false;
         $('#formActivity')[0].reset();
         $('#actId').val('');
         $('#modalActivityTitle').html('<i class="fas fa-clipboard-list mr-1"></i> Catat Daily Activity Aktual');
         $('#actPlan option[data-temp="1"]').remove();
+        $('#actPic').html('<option value="">-- Pilih PIC --</option>');
+        $('#actOpp').html('<option value="">-- Baru / Tidak terikat Opportunity --</option>');
+        setLeadStatus('');
+        renderActItems([]);
         $('#modalActivity').modal('show');
         if ($.fn.select2) {
             $('.select2-act').select2({ dropdownParent: $('#modalActivity'), width: '100%' }).trigger('change.select2');
@@ -384,6 +595,58 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     $('#btnNewActivity').on('click', openActivityModal);
+
+    $(document).on('click', '.act-lead-pill', function() {
+        setLeadStatus($(this).data('val'));
+    });
+
+    $('#btnAddActItem').on('click', function() {
+        addActItemRow({});
+    });
+
+    $(document).on('click', '.btn-rm-act-item', function() {
+        const $tr = $(this).closest('tr');
+        const $sel = $tr.find('.sel-act-barang');
+        if ($('#actItemsBody tr').length > 1) {
+            if ($sel.hasClass('select2-hidden-accessible')) $sel.select2('destroy');
+            $tr.remove();
+        } else {
+            $sel.val('').trigger('change');
+            $tr.find('.inp-act-nama').val('');
+            $tr.find('.inp-act-uom').val('unit');
+            $tr.find('.lbl-act-uom').text('unit');
+            $tr.find('.inp-act-qty').val('1');
+        }
+    });
+
+    $(document).on('change', '.sel-act-barang', function() {
+        const $tr = $(this).closest('tr');
+        const $opt = $(this).find(':selected');
+        if ($opt.val()) {
+            $tr.find('.inp-act-nama').val($opt.data('nama') || '');
+            const uom = $opt.data('uom') || 'unit';
+            $tr.find('.inp-act-uom').val(uom);
+            $tr.find('.lbl-act-uom').text(uom);
+        }
+    });
+
+    $('#actCategory').on('change', updateLeadHint);
+
+    $('#actOpp').on('change', function() {
+        if (isEditingAct) {
+            updateLeadHint();
+            return;
+        }
+        const oid = $(this).val();
+        if (oid && oppMap[String(oid)]) {
+            const o = oppMap[String(oid)];
+            setLeadStatus(o.funnel_status || 'HOT');
+            if (o.lines && o.lines.length) {
+                renderActItems(o.lines);
+            }
+        }
+        updateLeadHint();
+    });
 
     $(document).on('click', '.btn-edit-act', function() {
         const a = $(this).data('act');
@@ -404,7 +667,6 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#actDate').val(a.actual_date || '');
         $('#actProspect').val(a.prospect_id || '');
         $('#actType').val(a.activity_type || 'Visit');
-        $('#actProduk').val(a.produk_topik || '');
         $('#formActivity [name="actual_pic_name"]').val(a.actual_pic_name || '');
         $('#formActivity [name="activity_owner_id"]').val(a.activity_owner_id || '');
         $('#formActivity [name="followup_owner_id"]').val(a.followup_owner_id || '');
@@ -413,14 +675,19 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#formActivity [name="next_action"]').val(a.next_action || '');
         $('#formActivity [name="next_followup_date"]').val(a.next_followup_date || '');
         $('#formActivity [name="evidence_notes"]').val(a.evidence_notes || '');
+        setLeadStatus(a.lead_status || '');
+        const editItems = (a.items && a.items.length)
+            ? a.items
+            : (a.produk_topik ? [{ id_barang: a.id_barang || '', nama_produk: a.produk_topik, uom: 'unit', qty: 1 }] : []);
         $('#modalActivity').modal('show');
+        renderActItems(editItems);
         if ($.fn.select2) {
             $('.select2-act').select2({ dropdownParent: $('#modalActivity'), width: '100%' }).trigger('change.select2');
         }
         if (a.prospect_id) {
-            loadProspectRelations(a.prospect_id, a.actual_pic_id, a.opportunity_id);
+            loadProspectContext(a.prospect_id, a.actual_pic_id, a.opportunity_id, false, null);
         }
-        setTimeout(() => { isEditingAct = false; }, 100);
+        setTimeout(() => { isEditingAct = false; updateLeadHint(); }, 150);
     });
 
     $('#actPlan').on('change', function() {
@@ -431,18 +698,21 @@ document.addEventListener('DOMContentLoaded', function() {
             if (opt.data('prospect')) {
                 $('#actProspect').val(opt.data('prospect')).trigger('change.select2');
                 $('#actType').val(opt.data('type'));
-                $('#actProduk').val(opt.data('produk'));
-                loadProspectRelations(opt.data('prospect'), opt.data('pic'), opt.data('opp'));
+                const planItem = (opt.data('barang') || opt.data('produk'))
+                    ? { id_barang: opt.data('barang') || '', nama_produk: opt.data('produk') || '', uom: 'unit', qty: 1 }
+                    : null;
+                loadProspectContext(opt.data('prospect'), opt.data('pic'), opt.data('opp'), true, planItem);
             }
         } else {
             $('#actCategory').val('Unplanned');
+            updateLeadHint();
         }
     });
 
     $('#actProspect').on('change', function() {
         if (isEditingAct) return;
         if (!$('#actPlan').val()) {
-            loadProspectRelations($(this).val(), null, null);
+            loadProspectContext($(this).val(), null, null, true, null);
         }
     });
 
@@ -452,6 +722,12 @@ document.addEventListener('DOMContentLoaded', function() {
 
     $('#formActivity').on('submit', function(e) {
         e.preventDefault();
+        const cat = $('#actCategory').val();
+        const lead = $('input[name="lead_status"]:checked').val() || '';
+        if (cat !== 'Not Realized' && !lead) {
+            Swal.fire('Perhatian', 'Silakan pilih status prospek (COOL / WARM / HOT).', 'warning');
+            return;
+        }
         const fd = new FormData(this);
         $.ajax({
             url: '<?= base_url('marketing_plan/save_activity') ?>',
