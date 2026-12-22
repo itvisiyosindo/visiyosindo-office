@@ -14,15 +14,49 @@ class Pengajuan_demo extends CI_Controller
         parent::__construct();
         date_default_timezone_set('Asia/Jakarta');
         $this->load->model('md_pengajuan_demo');
+        $this->load->model('md_notifikasi');
         $this->load->helper(['tanggal_helper', 'encrypt_helper']);
     }
 
     // Daftar akun resmi pihak Warehouse: Febrimon (7), Sulistyo Harmoko (68), Sinta Kartika (743), Fitri Andriani (769)
-    private $warehouse_ids = [7, 68, 743, 769];
+    // Administrator (1) & General Affair (58) juga diizinkan melakukan approval & pengujian
+    private $warehouse_ids = [7, 68, 743, 769, 58];
+    private $approval_ids  = [1, 33, 58];
 
     private function _canWarehouseAction()
     {
-        return isAdmin() || in_array((int) sessPenggunaId(), $this->warehouse_ids, true);
+        $uid = (int) sessPenggunaId();
+        return isAdmin() || $uid === 1 || $uid === 58 || in_array($uid, $this->warehouse_ids, true);
+    }
+
+    private function _getTtdUrl($userId)
+    {
+        $uid = (int) $userId;
+        if ($uid <= 0) {
+            return '';
+        }
+        return base_url('uploads/file_karyawan/ttd/ttd_' . $uid . '.png');
+    }
+
+    private function _notifyUsers($userIds, $pesan, $refId, $fromId = 0)
+    {
+        $fromId = $fromId > 0 ? (int) $fromId : (int) sessPenggunaId();
+        $link   = 'pengajuan_demo/detail/' . (int) $refId;
+        $sent   = [];
+        foreach ((array) $userIds as $uid) {
+            $uid = (int) $uid;
+            if ($uid <= 0 || isset($sent[$uid])) {
+                continue;
+            }
+            $sent[$uid] = true;
+            try {
+                if (method_exists($this->md_notifikasi, 'pushInboxNotif')) {
+                    $this->md_notifikasi->pushInboxNotif($uid, $pesan, $link, $fromId, (int) $refId, 0);
+                }
+            } catch (\Throwable $e) {
+                // Jangan gagalkan transaksi utama jika notifikasi bermasalah
+            }
+        }
     }
 
     private function id_navbar()
@@ -127,6 +161,12 @@ class Pengajuan_demo extends CI_Controller
 
         $id = $this->md_pengajuan_demo->insertPengajuan($data, $units);
         if ($id) {
+            $pengajuNama = sessNama() ?: 'Marketing';
+            $notifMsg = "Pengajuan Presentasi/Demo baru ({$data['kode_pengajuan']}) dari {$pengajuNama} - {$data['nama_instansi']}. Menunggu approval.";
+            $this->_notifyUsers($this->approval_ids, $notifMsg, $id, $id_pengguna);
+            if ($butuh_unit === 'Ya') {
+                $this->_notifyUsers($this->warehouse_ids, "Permintaan Unit Demo baru ({$data['kode_pengajuan']}) dari {$pengajuNama} (menunggu approval atasan).", $id, $id_pengguna);
+            }
             $this->session->set_flashdata('success', 'Pengajuan Presentasi / Demo berhasil dibuat.');
             redirect('pengajuan_demo/detail/' . $id);
         } else {
@@ -199,6 +239,16 @@ class Pengajuan_demo extends CI_Controller
             'catatan_approval' => $catatan,
         ]);
 
+        $approverNama = sessNama() ?: 'Atasan';
+        if ($aksi === 'setuju') {
+            $this->_notifyUsers([$row->id_pengguna], "Pengajuan Demo ({$row->kode_pengajuan}) DISETUJUI oleh {$approverNama}.", $id);
+            if ($row->butuh_unit === 'Ya') {
+                $this->_notifyUsers($this->warehouse_ids, "Pengajuan Demo ({$row->kode_pengajuan}) telah disetujui {$approverNama}. Mohon siapkan unit demo.", $id);
+            }
+        } else {
+            $this->_notifyUsers([$row->id_pengguna], "Pengajuan Demo ({$row->kode_pengajuan}) DITOLAK oleh {$approverNama}." . ($catatan ? " Catatan: {$catatan}" : ''), $id);
+        }
+
         $this->session->set_flashdata('success', 'Status approval berhasil diperbarui.');
         redirect('pengajuan_demo/detail/' . $id);
     }
@@ -234,9 +284,73 @@ class Pengajuan_demo extends CI_Controller
             'catatan_warehouse_prep' => trim((string) $this->input->post('catatan_warehouse_prep', true)),
         ]);
 
+        $whNama = sessNama() ?: 'Warehouse';
+        $this->_notifyUsers([$row->id_pengguna], "Unit demo ({$row->kode_pengajuan}) telah disiapkan oleh {$whNama}. Silakan TTD Pernyataan Tanggung Jawab.", $id);
+
         $this->session->set_flashdata('success', 'Persiapan unit oleh Warehouse selesai. Siap Serah Terima.');
         $target = ($this->input->post('redirect_to') === 'warehouse') ? 'pengajuan_demo/warehouse' : ('pengajuan_demo/detail/' . $id);
         redirect($target);
+    }
+
+    /**
+     * Step 4A: Marketing TTD Digital Pernyataan Tanggung Jawab -> kirim notif ke Warehouse
+     */
+    public function ttd_marketing_serah($id = 0)
+    {
+        grantAccessFor('all');
+        $row = $this->md_pengajuan_demo->getById((int) $id);
+        if (!$row) {
+            show_404();
+        }
+
+        $foto = $this->_uploadFoto('foto_serah_terima', 'serah_' . $id);
+        $update = [
+            'checklist_packing'     => $this->input->post('checklist_packing') ? 1 : 0,
+            'checklist_kelengkapan' => $this->input->post('checklist_kelengkapan') ? 1 : 0,
+            'setuju_risiko'         => 1,
+            'ttd_marketing_serah'   => $this->_getTtdUrl($row->id_pengguna ?: sessPenggunaId()),
+        ];
+        if ($foto) {
+            $update['foto_serah_terima'] = $foto;
+        }
+
+        $this->md_pengajuan_demo->updatePengajuan($id, $update);
+        $mktNama = sessNama() ?: ($row->nama_marketing ?: 'Marketing');
+        $this->_notifyUsers($this->warehouse_ids, "{$mktNama} sudah TTD Pernyataan Tanggung Jawab unit demo ({$row->kode_pengajuan}). Mohon TTD Mengetahui.", $id);
+
+        $this->session->set_flashdata('success', 'TTD Digital Pernyataan Tanggung Jawab berhasil disimpan. Notifikasi dikirim ke Warehouse.');
+        redirect('pengajuan_demo/detail/' . $id);
+    }
+
+    /**
+     * Step 4B: Warehouse TTD Digital sebagai Mengetahui -> mulai demo & kirim notif ke Marketing
+     */
+    public function ttd_warehouse_serah($id = 0)
+    {
+        grantAccessFor('all');
+        if (!$this->_canWarehouseAction()) {
+            $this->session->set_flashdata('error', 'Akses ditolak. Hanya pihak Warehouse (Fitri Andriani, Febrimon, Sulistyo Harmoko, Sinta Kartika) atau ID 58/Admin.');
+            redirect('pengajuan_demo/detail/' . $id);
+            return;
+        }
+        $row = $this->md_pengajuan_demo->getById((int) $id);
+        if (!$row) {
+            show_404();
+        }
+
+        $whId = (int) sessPenggunaId();
+        $whNama = sessNama() ?: 'Warehouse';
+        $this->md_pengajuan_demo->updatePengajuan($id, [
+            'status'              => 'sedang_demo',
+            'warehouse_by'        => $whId,
+            'serah_terima_at'     => date('Y-m-d H:i:s'),
+            'ttd_warehouse_serah' => $this->_getTtdUrl($whId),
+        ]);
+
+        $this->_notifyUsers([$row->id_pengguna], "Warehouse ({$whNama}) sudah TTD Mengetahui serah terima unit demo ({$row->kode_pengajuan}). Demo dimulai!", $id);
+
+        $this->session->set_flashdata('success', 'TTD Mengetahui (Warehouse) berhasil. Demo dimulai!');
+        redirect('pengajuan_demo/detail/' . $id);
     }
 
     public function serah_terima($id = 0)
@@ -261,14 +375,15 @@ class Pengajuan_demo extends CI_Controller
             'checklist_packing'     => $this->input->post('checklist_packing') ? 1 : 0,
             'checklist_kelengkapan' => $this->input->post('checklist_kelengkapan') ? 1 : 0,
             'setuju_risiko'         => $this->input->post('setuju_risiko') ? 1 : 0,
-            'ttd_marketing_serah'   => $this->input->post('ttd_marketing_serah'),
-            'ttd_warehouse_serah'   => $this->input->post('ttd_warehouse_serah'),
+            'ttd_marketing_serah'   => $this->_getTtdUrl($row->id_pengguna),
+            'ttd_warehouse_serah'   => $this->_getTtdUrl(sessPenggunaId()),
         ];
         if ($foto) {
             $update['foto_serah_terima'] = $foto;
         }
 
         $this->md_pengajuan_demo->updatePengajuan($id, $update);
+        $this->_notifyUsers([$row->id_pengguna], "Serah terima unit demo ({$row->kode_pengajuan}) selesai & TTD digital tercatat. Demo dimulai!", $id);
         $this->session->set_flashdata('success', 'Serah terima & persetujuan risiko berhasil disimpan. Demo dimulai.');
         $target = ($this->input->post('redirect_to') === 'warehouse') ? 'pengajuan_demo/warehouse' : ('pengajuan_demo/detail/' . $id);
         redirect($target);
@@ -284,6 +399,12 @@ class Pengajuan_demo extends CI_Controller
 
         $next = ($row->butuh_unit === 'Ya') ? 'proses_pengembalian' : 'selesai';
         $this->md_pengajuan_demo->updatePengajuan($id, ['status' => $next]);
+
+        if ($next === 'proses_pengembalian') {
+            $this->_notifyUsers($this->warehouse_ids, "Demo ({$row->kode_pengajuan}) telah selesai. Menunggu pemeriksaan pengembalian unit dari Marketing.", $id);
+        } else {
+            $this->_notifyUsers([$row->id_pengguna], "Pengajuan Presentasi/Demo ({$row->kode_pengajuan}) telah selesai & ditutup.", $id);
+        }
 
         $this->session->set_flashdata('success', 'Status demo diperbarui.');
         redirect('pengajuan_demo/detail/' . $id);
@@ -310,14 +431,16 @@ class Pengajuan_demo extends CI_Controller
             'kondisi_kembali'       => $this->input->post('kondisi_kembali') ?: 'baik',
             'catatan_pengembalian'  => trim((string) $this->input->post('catatan_pengembalian', true)),
             'status_unit_akhir'     => $this->input->post('status_unit_akhir') ?: 'tersedia',
-            'ttd_marketing_kembali' => $this->input->post('ttd_marketing_kembali'),
-            'ttd_warehouse_kembali' => $this->input->post('ttd_warehouse_kembali'),
+            'ttd_marketing_kembali' => $this->_getTtdUrl($row->id_pengguna),
+            'ttd_warehouse_kembali' => $this->_getTtdUrl(sessPenggunaId()),
         ];
         if ($foto) {
             $update['foto_pengembalian'] = $foto;
         }
 
         $this->md_pengajuan_demo->updatePengajuan($id, $update);
+        $whNama = sessNama() ?: 'Warehouse';
+        $this->_notifyUsers([$row->id_pengguna], "Pengembalian unit demo ({$row->kode_pengajuan}) diterima & diverifikasi oleh {$whNama}. Pengajuan selesai (Closed).", $id);
         $this->session->set_flashdata('success', 'Pengembalian unit selesai & pengajuan ditutup.');
         $target = ($this->input->post('redirect_to') === 'warehouse') ? 'pengajuan_demo/warehouse' : ('pengajuan_demo/detail/' . $id);
         redirect($target);

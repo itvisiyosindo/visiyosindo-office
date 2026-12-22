@@ -102,49 +102,83 @@
         </section>
         <?php endif; ?>
 
-        <!-- STEP 4: SERAH TERIMA + TTD PERSETUJUAN RISIKO -->
+        <!-- STEP 4: SERAH TERIMA + TTD DIGITAL PERNYATAAN RISIKO (2 TAHAP BERURUTAN) -->
         <?php if ($row->status === 'siap_serah_terima'): ?>
+        <?php
+            $mktTtdFile = 'uploads/file_karyawan/ttd/ttd_' . (int)$row->id_pengguna . '.png';
+            $hasMktSigned = !empty($row->ttd_marketing_serah);
+            $hasWhSigned  = !empty($row->ttd_warehouse_serah);
+        ?>
         <section class="card mb-3 border-primary">
-            <header class="card-header bg-primary text-white"><h2 class="card-title mb-0">4. Serah Terima & TTD Persetujuan Risiko Penjagaan & Keamanan Produk</h2></header>
-            <form action="<?= base_url('pengajuan_demo/serah_terima/' . $row->id_pengajuan_demo) ?>" method="post" enctype="multipart/form-data" id="form_serah">
-                <div class="card-body">
-                    <div class="form-group">
-                        <label>Foto Unit & Packing Saat Serah Terima</label>
-                        <input type="file" name="foto_serah_terima" class="form-control-file" accept="image/*">
-                    </div>
-                    <div class="form-check mb-2">
-                        <input type="checkbox" name="checklist_packing" value="1" class="form-check-input" id="chk_pack" required>
-                        <label class="form-check-label" for="chk_pack">Packing unit telah diperiksa dalam kondisi aman</label>
-                    </div>
-                    <div class="form-check mb-2">
-                        <input type="checkbox" name="checklist_kelengkapan" value="1" class="form-check-input" id="chk_kel" required>
-                        <label class="form-check-label" for="chk_kel">Kelengkapan & aksesori unit sesuai daftar</label>
-                    </div>
-                    <div class="form-check mb-3">
-                        <input type="checkbox" name="setuju_risiko" value="1" class="form-check-input" id="chk_risk" required>
-                        <label class="form-check-label font-weight-bold text-danger" for="chk_risk">
-                            Saya (Marketing) menyetujui tanggung jawab penuh atas risiko penjagaan dan keamanan produk selama masa demo hingga dikembalikan ke Warehouse.
-                        </label>
+            <header class="card-header bg-primary text-white"><h2 class="card-title mb-0">4. Serah Terima &amp; TTD Digital Pernyataan Tanggung Jawab</h2></header>
+            <div class="card-body">
+                <div class="row">
+                    <!-- 4A: MARKETING TTD PERNYATAAN TANGGUNG JAWAB -->
+                    <div class="col-md-6 mb-3">
+                        <div class="border rounded p-3 h-100 <?= $hasMktSigned ? 'bg-light border-success' : 'bg-white' ?>">
+                            <h6 class="font-weight-bold text-primary mb-2">4A. TTD Marketing (Pernyataan Tanggung Jawab)</h6>
+                            <?php if ($hasMktSigned): ?>
+                                <div class="text-center my-2">
+                                    <img src="<?= html_escape($row->ttd_marketing_serah) ?>" alt="TTD Marketing" style="max-height:70px; max-width:180px;">
+                                    <div class="mt-2"><span class="badge badge-success"><i class="fas fa-check-circle"></i> Sudah Ditandatangani Marketing</span></div>
+                                </div>
+                            <?php else: ?>
+                                <form action="<?= base_url('pengajuan_demo/ttd_marketing_serah/' . $row->id_pengajuan_demo) ?>" method="post" enctype="multipart/form-data">
+                                    <div class="form-group mb-2">
+                                        <label class="small mb-1">Foto Unit &amp; Packing Saat Serah Terima</label>
+                                        <input type="file" name="foto_serah_terima" class="form-control-file form-control-sm" accept="image/*">
+                                    </div>
+                                    <div class="form-check small mb-1">
+                                        <input type="checkbox" name="checklist_packing" value="1" class="form-check-input" id="chk_pack" required>
+                                        <label class="form-check-label" for="chk_pack">Packing unit aman &amp; layak kirim</label>
+                                    </div>
+                                    <div class="form-check small mb-1">
+                                        <input type="checkbox" name="checklist_kelengkapan" value="1" class="form-check-input" id="chk_kel" required>
+                                        <label class="form-check-label" for="chk_kel">Kelengkapan &amp; aksesori sesuai daftar</label>
+                                    </div>
+                                    <div class="form-check small mb-2">
+                                        <input type="checkbox" name="setuju_risiko" value="1" class="form-check-input" id="chk_risk" required>
+                                        <label class="form-check-label font-weight-bold text-danger" for="chk_risk">
+                                            Saya menyetujui tanggung jawab penuh atas risiko penjagaan dan keamanan produk hingga dikembalikan ke Warehouse.
+                                        </label>
+                                    </div>
+                                    <div class="small text-muted mb-2"><i class="fas fa-signature"></i> Menggunakan TTD digital akun: <strong><?= html_escape($row->nama_marketing ?: sessNama()) ?></strong></div>
+                                    <button type="submit" class="btn btn-sm btn-primary btn-block">
+                                        <i class="fas fa-check mr-1"></i> TTD Digital &amp; Kirim Notif ke Warehouse
+                                    </button>
+                                </form>
+                            <?php endif; ?>
+                        </div>
                     </div>
 
-                    <?php if (isset($demo_row)) { $row = $demo_row; } ?>
-<div class="row">
-                        <div class="col-md-6">
-                            <label>Tanda Tangan Marketing (Persetujuan Risiko)</label>
-                            <canvas id="pad_mkt_serah" width="380" height="140" class="border d-block bg-white"></canvas>
-                            <button type="button" class="btn btn-xs btn-secondary mt-1" onclick="clearPad('pad_mkt_serah')">Hapus TTD</button>
-                            <input type="hidden" name="ttd_marketing_serah" id="val_mkt_serah">
-                        </div>
-                        <div class="col-md-6">
-                            <label>Tanda Tangan Warehouse</label>
-                            <canvas id="pad_wh_serah" width="380" height="140" class="border d-block bg-white"></canvas>
-                            <button type="button" class="btn btn-xs btn-secondary mt-1" onclick="clearPad('pad_wh_serah')">Hapus TTD</button>
-                            <input type="hidden" name="ttd_warehouse_serah" id="val_wh_serah">
+                    <!-- 4B: WAREHOUSE TTD MENGETAHUI -->
+                    <div class="col-md-6 mb-3">
+                        <div class="border rounded p-3 h-100 <?= $hasWhSigned ? 'bg-light border-success' : 'bg-white' ?>">
+                            <h6 class="font-weight-bold text-info mb-2">4B. TTD Warehouse (Mengetahui)</h6>
+                            <?php if ($hasWhSigned): ?>
+                                <div class="text-center my-2">
+                                    <img src="<?= html_escape($row->ttd_warehouse_serah) ?>" alt="TTD Warehouse" style="max-height:70px; max-width:180px;">
+                                    <div class="mt-2"><span class="badge badge-success"><i class="fas fa-check-circle"></i> Sudah Ditandatangani Warehouse</span></div>
+                                </div>
+                            <?php elseif (!$hasMktSigned): ?>
+                                <div class="alert alert-warning small mb-0">
+                                    <i class="fas fa-clock mr-1"></i> Menunggu <strong>Marketing</strong> menandatangani Pernyataan Tanggung Jawab terlebih dahulu.
+                                </div>
+                            <?php else: ?>
+                                <form action="<?= base_url('pengajuan_demo/ttd_warehouse_serah/' . $row->id_pengajuan_demo) ?>" method="post">
+                                    <p class="small text-muted mb-2">
+                                        Marketing telah menandatangani Pernyataan Tanggung Jawab. Silakan konfirmasi sebagai pihak Warehouse yang mengetahui untuk memulai demo.
+                                    </p>
+                                    <div class="small text-muted mb-3"><i class="fas fa-signature"></i> Menggunakan TTD digital akun yang login: <strong><?= html_escape(sessNama()) ?></strong></div>
+                                    <button type="submit" class="btn btn-sm btn-success btn-block">
+                                        <i class="fas fa-check-double mr-1"></i> TTD Mengetahui &amp; Mulai Demo
+                                    </button>
+                                </form>
+                            <?php endif; ?>
                         </div>
                     </div>
-                    <button type="submit" class="btn btn-primary mt-3">Simpan Serah Terima & Mulai Demo</button>
                 </div>
-            </form>
+            </div>
         </section>
         <?php endif; ?>
 
@@ -194,65 +228,13 @@
                         <label>Catatan Pengembalian</label>
                         <textarea name="catatan_pengembalian" class="form-control" rows="2"></textarea>
                     </div>
-                    <?php if (isset($demo_row)) { $row = $demo_row; } ?>
-<div class="row">
-                        <div class="col-md-6">
-                            <label>Tanda Tangan Marketing</label>
-                            <canvas id="pad_mkt_kembali" width="380" height="140" class="border d-block bg-white"></canvas>
-                            <button type="button" class="btn btn-xs btn-secondary mt-1" onclick="clearPad('pad_mkt_kembali')">Hapus TTD</button>
-                            <input type="hidden" name="ttd_marketing_kembali" id="val_mkt_kembali">
-                        </div>
-                        <div class="col-md-6">
-                            <label>Tanda Tangan Warehouse</label>
-                            <canvas id="pad_wh_kembali" width="380" height="140" class="border d-block bg-white"></canvas>
-                            <button type="button" class="btn btn-xs btn-secondary mt-1" onclick="clearPad('pad_wh_kembali')">Hapus TTD</button>
-                            <input type="hidden" name="ttd_warehouse_kembali" id="val_wh_kembali">
-                        </div>
+                    <div class="alert alert-light border small mb-2">
+                        <i class="fas fa-signature text-primary mr-1"></i> Tanda tangan digital <strong>Marketing</strong> &amp; <strong>Warehouse (<?= html_escape(sessNama()) ?>)</strong> akan otomatis terlampir dari database saat diselesaikan.
                     </div>
-                    <button type="submit" class="btn btn-dark mt-3">Selesaikan & Tutup Pengajuan</button>
+                    <button type="submit" class="btn btn-dark mt-2">Selesaikan &amp; Tutup Pengajuan</button>
                 </div>
             </form>
         </section>
         <?php endif; ?>
     </div>
 </div>
-
-<script>
-function initPad(id) {
-    var canvas = document.getElementById(id);
-    if (!canvas) return;
-    var ctx = canvas.getContext('2d');
-    var drawing = false;
-    function pos(e) {
-        var r = canvas.getBoundingClientRect();
-        var t = e.touches ? e.touches[0] : e;
-        return { x: t.clientX - r.left, y: t.clientY - r.top };
-    }
-    canvas.addEventListener('mousedown', function(e) { drawing = true; ctx.beginPath(); var p = pos(e); ctx.moveTo(p.x, p.y); });
-    canvas.addEventListener('mousemove', function(e) { if (!drawing) return; var p = pos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); });
-    window.addEventListener('mouseup', function() { drawing = false; });
-    canvas.addEventListener('touchstart', function(e) { e.preventDefault(); drawing = true; ctx.beginPath(); var p = pos(e); ctx.moveTo(p.x, p.y); });
-    canvas.addEventListener('touchmove', function(e) { e.preventDefault(); if (!drawing) return; var p = pos(e); ctx.lineTo(p.x, p.y); ctx.stroke(); });
-    canvas.addEventListener('touchend', function() { drawing = false; });
-}
-function clearPad(id) {
-    var c = document.getElementById(id);
-    if (c) c.getContext('2d').clearRect(0, 0, c.width, c.height);
-}
-['pad_mkt_serah','pad_wh_serah','pad_mkt_kembali','pad_wh_kembali'].forEach(initPad);
-
-var fSerah = document.getElementById('form_serah');
-if (fSerah) {
-    fSerah.addEventListener('submit', function() {
-        document.getElementById('val_mkt_serah').value = document.getElementById('pad_mkt_serah').toDataURL();
-        document.getElementById('val_wh_serah').value = document.getElementById('pad_wh_serah').toDataURL();
-    });
-}
-var fKembali = document.getElementById('form_kembali');
-if (fKembali) {
-    fKembali.addEventListener('submit', function() {
-        document.getElementById('val_mkt_kembali').value = document.getElementById('pad_mkt_kembali').toDataURL();
-        document.getElementById('val_wh_kembali').value = document.getElementById('pad_wh_kembali').toDataURL();
-    });
-}
-</script>
