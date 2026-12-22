@@ -3819,6 +3819,71 @@ body.icw-standalone-app #icw-panel {
     function lsSet(key, val) {
         try { localStorage.setItem(key, String(val)); } catch (e) {}
     }
+    function ssGetJson(key) {
+        try {
+            var raw = sessionStorage.getItem(key);
+            return raw ? JSON.parse(raw) : null;
+        } catch (e) { return null; }
+    }
+    function ssSetJson(key, obj) {
+        try { sessionStorage.setItem(key, JSON.stringify(obj)); } catch (e) {}
+    }
+    var ROOMS_CACHE_KEY = 'icw_rooms_cache_' + MY_ID;
+    var ROOM_MSG_CACHE_PREFIX = 'icw_room_cache_' + MY_ID + '_';
+    var ROOM_CACHE_ORDER_KEY = 'icw_room_cache_order_' + MY_ID;
+    var MAX_PERSISTED_ROOM_CACHES = 6;
+
+    function getRoomCache(rid) {
+        rid = parseInt(rid, 10);
+        if (!rid) return null;
+        if (state.roomCache && state.roomCache[rid]) return state.roomCache[rid];
+        var saved = ssGetJson(ROOM_MSG_CACHE_PREFIX + rid);
+        if (saved && Array.isArray(saved.messages)) {
+            if (!state.roomCache) state.roomCache = {};
+            state.roomCache[rid] = saved;
+            return saved;
+        }
+        return null;
+    }
+
+    function saveRoomCache(rid) {
+        rid = parseInt(rid || state.activeRoomId, 10);
+        if (!rid || rid !== state.activeRoomId || state.hasMoreNewer) return;
+        // Simpan maksimal 50 pesan terbaru agar sessionStorage tetap ringan dan cepat dibaca
+        var msgs = (state.messages || []).filter(function(m) { return m && !m._optimistic; });
+        var trimmed = msgs.length > 50 ? msgs.slice(-50) : msgs.slice();
+        var oldestId = trimmed.length ? parseInt(trimmed[0].id, 10) : 0;
+        var lastId = trimmed.length ? parseInt(trimmed[trimmed.length - 1].id, 10) : 0;
+        var entry = {
+            ts: Date.now(),
+            room: state.activeRoom || null,
+            messages: trimmed,
+            oldestMsgId: oldestId,
+            lastMsgId: lastId,
+            hasMoreOlder: !!(state.hasMoreOlder || msgs.length > 50),
+            syncToken: state.syncToken || '',
+            roomMembers: state.roomMembers || [],
+            pinnedMessages: state.pinnedMessages || [],
+            readStates: state.readStates || [],
+            allowedSlashCommands: state.allowedSlashCommands || [],
+            sharedSlashCommands: state.sharedSlashCommands || [],
+            canManage: !!state.canManage,
+            allMentionIds: state.allMentionIds || []
+        };
+        if (!state.roomCache) state.roomCache = {};
+        state.roomCache[rid] = entry;
+        ssSetJson(ROOM_MSG_CACHE_PREFIX + rid, entry);
+        // Batasi jumlah room tersimpan di sessionStorage agar tidak memenuhi kuota browser
+        var order = ssGetJson(ROOM_CACHE_ORDER_KEY);
+        if (!Array.isArray(order)) order = [];
+        order = order.filter(function(id) { return parseInt(id, 10) !== rid; });
+        order.push(rid);
+        while (order.length > MAX_PERSISTED_ROOM_CACHES) {
+            var evictId = order.shift();
+            try { sessionStorage.removeItem(ROOM_MSG_CACHE_PREFIX + evictId); } catch (e) {}
+        }
+        ssSetJson(ROOM_CACHE_ORDER_KEY, order);
+    }
 
     var state = {
         isOpen: false,
@@ -3830,6 +3895,7 @@ body.icw-standalone-app #icw-panel {
         myLinkedIds: [MY_ID],
         serverOffsetSec: 0,
         rooms: [],
+        roomCache: {},
         activeRoomId: 0,
         activeRoom: null,
         roomMembers: [],
@@ -4521,6 +4587,7 @@ body.icw-standalone-app #icw-panel {
                 CAN_PURGE = res.me.can_purge_messages;
             }
             state.rooms = res.rooms || [];
+            ssSetJson(ROOMS_CACHE_KEY, { ts: Date.now(), rooms: state.rooms });
             state.typingByRoom = (res.typing_map && typeof res.typing_map === 'object') ? res.typing_map : {};
             checkChatUiVersion(res);
             updateBadge(res.total_unread);
@@ -4833,6 +4900,8 @@ body.icw-standalone-app #icw-panel {
         }
         var openedFromMentionFilter = (state.quickFilter === 'mention');
         state.activeRoomId = roomId;
+        state.pollMsgBusy = false;
+        state.pollMsgBusySince = 0;
         state.typingUsers = [];
         state.activeRoomSubHtml = '';
         $('#icw-typing-bar').removeClass('show');
@@ -4880,6 +4949,57 @@ body.icw-standalone-app #icw-panel {
         $('#icw-panel').addClass('icw-mobile-chat');
         $('#icw-empty-state').hide();
         $('#icw-chat-header, #icw-messages-stage, #icw-messages, #icw-composer-wrap').addClass('show');
+
+        var roomMeta = null;
+        (state.rooms || []).forEach(function(r) {
+            if (parseInt(r.id, 10) === roomId) roomMeta = r;
+        });
+
+        var cached = (!targetMsgId || parseInt(targetMsgId, 10) <= 0) ? getRoomCache(roomId) : null;
+        if (cached && Array.isArray(cached.messages)) {
+            state.messages = cached.messages.slice();
+            state.oldestMsgId = parseInt(cached.oldestMsgId || 0, 10);
+            state.lastMsgId = parseInt(cached.lastMsgId || 0, 10);
+            state.hasMoreOlder = !!cached.hasMoreOlder;
+            state.hasMoreNewer = false;
+            state.syncToken = cached.syncToken || '';
+            state.roomMembers = Array.isArray(cached.roomMembers) ? cached.roomMembers : [];
+            state.pinnedMessages = Array.isArray(cached.pinnedMessages) ? cached.pinnedMessages : [];
+            state.readStates = Array.isArray(cached.readStates) ? cached.readStates : [];
+            if (Array.isArray(cached.allowedSlashCommands) && cached.allowedSlashCommands.length) {
+                state.allowedSlashCommands = cached.allowedSlashCommands;
+            }
+            if (Array.isArray(cached.sharedSlashCommands)) {
+                state.sharedSlashCommands = cached.sharedSlashCommands;
+            }
+            state.canManage = !!cached.canManage;
+            state.allMentionIds = Array.isArray(cached.allMentionIds) ? cached.allMentionIds : [];
+
+            renderActiveRoomHeader(roomMeta || cached.room);
+            renderPinnedBar();
+            var $box = $('#icw-messages');
+            if (!state.messages.length) {
+                $box.html('<div class="icw-sys-msg">Belum ada pesan. Mulai percakapan sekarang.</div>');
+            } else {
+                $box.html(state.messages.map(renderMessageItem).join(''));
+                renderLoadOlderBar();
+            }
+            $box.scrollTop($box[0].scrollHeight);
+            updateScrollBottomButton();
+            renderRoomList();
+
+            var unreadCount = roomMeta ? parseInt(roomMeta.unread_count || 0, 10) : 0;
+            if (unreadCount > 35 || openedFromMentionFilter || state.lastMsgId <= 0) {
+                fetchMessages(true, openedFromMentionFilter);
+            } else {
+                fetchMessages(false);
+            }
+            return;
+        }
+
+        if (roomMeta) {
+            renderActiveRoomHeader(roomMeta);
+        }
         $('#icw-messages').html('<div style="text-align:center;padding:24px;color:#94a3b8;">Memuat percakapan...</div>');
 
         renderRoomList();
@@ -4903,6 +5023,24 @@ body.icw-standalone-app #icw-panel {
             $('.icw-sidebar .icw-tab[data-tab="' + roomTypeHint + '"]').addClass('active');
             $('.icw-qchip').removeClass('active');
             $('.icw-qchip[data-qfilter="all"]').addClass('active');
+        }
+        var existingRoom = null;
+        (state.rooms || []).forEach(function(r) {
+            if (parseInt(r.id, 10) === roomId) existingRoom = r;
+        });
+        if (existingRoom) {
+            state.activeTab = existingRoom.room_type === 'division' ? 'division' : 'project';
+            state.statusFilter = existingRoom.room_type === 'project' ? existingRoom.status : '';
+            $('.icw-sidebar .icw-tab').removeClass('active');
+            $('.icw-sidebar .icw-tab[data-tab="' + state.activeTab + '"]').addClass('active');
+            if (existingRoom.room_type === 'project') {
+                $('.icw-pill').removeClass('active');
+                $('.icw-pill[data-status="' + existingRoom.status + '"]').addClass('active');
+            }
+            renderRoomList();
+            selectRoom(roomId, msgId);
+            loadRooms(true);
+            return;
         }
         loadRooms(true, function(rooms) {
             var found = null;
@@ -5129,9 +5267,13 @@ body.icw-standalone-app #icw-panel {
         }
         state.canManage = !!res.can_manage;
         checkChatUiVersion(res);
-        renderActiveRoomHeader(res.room);
+        if (res.room) {
+            renderActiveRoomHeader(res.room);
+        }
         renderTypingIndicator();
-        updateBadge(res.total_unread);
+        if (typeof res.total_unread !== 'undefined') {
+            updateBadge(res.total_unread);
+        }
     }
 
     function fetchMessages(isInitial, seedAllMentionsFallback) {
@@ -5144,8 +5286,11 @@ body.icw-standalone-app #icw-panel {
         }
         var rid = state.activeRoomId;
         var url = API + 'messages/' + rid + '?after_id=' + (isInitial ? 0 : state.lastMsgId) + '&ui_v=' + CHAT_UI_VERSION;
-        if (!isInitial && state.syncToken) {
-            url += '&sync_since=' + encodeURIComponent(state.syncToken);
+        if (!isInitial) {
+            url += '&lite=1';
+            if (state.syncToken) {
+                url += '&sync_since=' + encodeURIComponent(state.syncToken);
+            }
         }
         state.pollMsgBusy = true;
         state.pollMsgBusySince = Date.now();
@@ -5210,6 +5355,7 @@ body.icw-standalone-app #icw-panel {
                     }
                 });
                 renderRoomList();
+                saveRoomCache(rid);
             } else {
                 // Live sync pesan yang diedit / dihapus / reaksi / pin / polling / checklist
                 var updated = res.updated_messages || [];
@@ -5249,6 +5395,16 @@ body.icw-standalone-app #icw-panel {
 
                 refreshVisibleReadReceipts();
                 updateScrollBottomButton();
+                if (incoming.length || updated.length || purgedIds.length) {
+                    state.rooms.forEach(function(r) {
+                        if (parseInt(r.id, 10) === rid) {
+                            r.unread_count = 0;
+                            r.unread_mention_count = 0;
+                        }
+                    });
+                    renderRoomList();
+                    saveRoomCache(rid);
+                }
             }
         }).always(function() {
             state.pollMsgBusy = false;
@@ -5412,6 +5568,7 @@ body.icw-standalone-app #icw-panel {
         if ($el.length) {
             $el.replaceWith(renderMessageItem(updatedMsg));
         }
+        saveRoomCache(state.activeRoomId);
     }
 
     function removeLocalMessage(msgId) {
@@ -5421,6 +5578,7 @@ body.icw-standalone-app #icw-panel {
             return parseInt(item.id, 10) !== idNum;
         });
         $('#icw-msg-' + idNum).remove();
+        saveRoomCache(state.activeRoomId);
     }
 
     function purgeMessage(msg) {
@@ -6568,7 +6726,14 @@ body.icw-standalone-app #icw-panel {
         $('#icw-launcher').hide();
         $('#icw-panel').addClass('open');
         if (typeof syncMobileLayoutClass === 'function') syncMobileLayoutClass();
-        loadRooms(false);
+        if (!state.rooms.length) {
+            var cachedRooms = ssGetJson(ROOMS_CACHE_KEY);
+            if (cachedRooms && Array.isArray(cachedRooms.rooms) && cachedRooms.rooms.length) {
+                state.rooms = cachedRooms.rooms;
+                renderRoomList();
+            }
+        }
+        loadRooms(state.rooms.length > 0);
         startOpenPolling();
     }
 

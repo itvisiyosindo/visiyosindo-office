@@ -11,6 +11,8 @@ class Md_internal_chat extends CI_Model
 
     private $_linkCache = null;
     private $_mandatoryProjectMemberIdsCache = null;
+    private $_roomCache = [];
+    private $_roomMemberRowsCache = [];
 
     public function __construct()
     {
@@ -1169,21 +1171,27 @@ class Md_internal_chat extends CI_Model
 
         $roomRows = [];
         if ((int) $roomId > 0) {
-            $memberRows = $this->db->select('pengguna_id')->from('internal_chat_members')->where('room_id', (int) $roomId)->get()->result();
+            $rawMembers = $this->_getRoomMemberRawRows((int) $roomId);
+            $presentIds = [];
             $expandedIds = [];
-            foreach ($memberRows as $mr) {
-                foreach ($this->getLinkedUserIds((int) $mr->pengguna_id) as $lid) {
+            foreach ($rawMembers as $mr) {
+                $uid = (int) $mr->pengguna_id;
+                $presentIds[$uid] = true;
+                $roomRows[] = $mr;
+                foreach ($this->getLinkedUserIds($uid) as $lid) {
                     $expandedIds[$lid] = true;
                 }
             }
-            if (!empty($expandedIds)) {
-                $roomRows = $this->db
+            $missingIds = array_values(array_diff(array_keys($expandedIds), array_keys($presentIds)));
+            if (!empty($missingIds)) {
+                $extraRows = $this->db
                     ->select('p.pengguna_id, p.level, p.hirarki, p.id_divisi, p.jabatan, d.nama AS nama_divisi')
                     ->from('pengguna p')
                     ->join('divisi d', 'd.id_divisi = p.id_divisi', 'left')
-                    ->where_in('p.pengguna_id', array_keys($expandedIds))
+                    ->where_in('p.pengguna_id', $missingIds)
                     ->get()
                     ->result();
+                $roomRows = array_merge($roomRows, $extraRows ?: []);
             }
         }
 
@@ -1417,7 +1425,7 @@ class Md_internal_chat extends CI_Model
             return [];
         }
         $ph = implode(',', array_fill(0, count($linkedIds), '?'));
-        $params = array_merge($linkedIds, $linkedIds);
+        $params = array_merge($linkedIds, $linkedIds, $linkedIds);
         $whereSql = "WHERE r.deleted_at IS NULL";
 
         if ($roomType === 'division' || $roomType === 'project') {
@@ -1437,6 +1445,27 @@ class Md_internal_chat extends CI_Model
             $params[] = $like;
         }
 
+        $unreadJoinSql = "LEFT JOIN (
+                        SELECT msg.room_id, COUNT(*) AS cnt
+                        FROM (
+                            SELECT room_id, MAX(last_read_message_id) AS max_read_id
+                            FROM internal_chat_members
+                            WHERE pengguna_id IN ({$ph})
+                            GROUP BY room_id
+                        ) um
+                        INNER JOIN internal_chat_messages msg
+                           ON msg.room_id = um.room_id
+                          AND msg.id > um.max_read_id
+                          AND msg.sender_id NOT IN ({$ph})
+                          AND msg.is_deleted = 0
+                        GROUP BY msg.room_id
+                    ) uc ON uc.room_id = r.id";
+        $memberCountJoinSql = "LEFT JOIN (
+                        SELECT room_id, COUNT(*) AS cnt
+                        FROM internal_chat_members
+                        GROUP BY room_id
+                    ) mc ON mc.room_id = r.id";
+
         if ($isAdmin) {
             // Administrator melihat seluruh room aktif meski belum join (room yang belum di-join tidak membanjiri badge unread)
             $sql = "SELECT
@@ -1446,14 +1475,8 @@ class Md_internal_chat extends CI_Model
                         COALESCE(mem.is_pinned, 0) AS is_pinned,
                         COALESCE(mem.is_muted, 0) AS is_muted,
                         CASE WHEN mem.room_id IS NOT NULL THEN 1 ELSE 0 END AS is_joined,
-                        (SELECT COUNT(*) FROM internal_chat_members m2 WHERE m2.room_id = r.id) AS member_count,
-                        CASE WHEN mem.room_id IS NOT NULL THEN (
-                            SELECT COUNT(*) FROM internal_chat_messages msg
-                             WHERE msg.room_id = r.id
-                               AND msg.id > mem.max_read_id
-                               AND msg.sender_id NOT IN ({$ph})
-                               AND msg.is_deleted = 0
-                        ) ELSE 0 END AS unread_count
+                        COALESCE(mc.cnt, 0) AS member_count,
+                        CASE WHEN mem.room_id IS NOT NULL THEN COALESCE(uc.cnt, 0) ELSE 0 END AS unread_count
                     FROM internal_chat_rooms r
                     LEFT JOIN (
                         SELECT
@@ -1466,6 +1489,8 @@ class Md_internal_chat extends CI_Model
                         WHERE pengguna_id IN ({$ph})
                         GROUP BY room_id
                     ) mem ON mem.room_id = r.id
+                    {$memberCountJoinSql}
+                    {$unreadJoinSql}
                     {$whereSql}
                     ORDER BY COALESCE(mem.is_pinned, 0) DESC, COALESCE(r.last_message_at, r.created_at) DESC, r.id DESC";
         } else {
@@ -1476,12 +1501,8 @@ class Md_internal_chat extends CI_Model
                         mem.is_pinned,
                         mem.is_muted,
                         1 AS is_joined,
-                        (SELECT COUNT(*) FROM internal_chat_members m2 WHERE m2.room_id = r.id) AS member_count,
-                        (SELECT COUNT(*) FROM internal_chat_messages msg
-                          WHERE msg.room_id = r.id
-                            AND msg.id > mem.max_read_id
-                            AND msg.sender_id NOT IN ({$ph})
-                            AND msg.is_deleted = 0) AS unread_count
+                        COALESCE(mc.cnt, 0) AS member_count,
+                        COALESCE(uc.cnt, 0) AS unread_count
                     FROM (
                         SELECT
                             room_id,
@@ -1494,6 +1515,8 @@ class Md_internal_chat extends CI_Model
                         GROUP BY room_id
                     ) mem
                     INNER JOIN internal_chat_rooms r ON r.id = mem.room_id
+                    {$memberCountJoinSql}
+                    {$unreadJoinSql}
                     {$whereSql}
                     ORDER BY mem.is_pinned DESC, COALESCE(r.last_message_at, r.created_at) DESC, r.id DESC";
         }
@@ -1503,10 +1526,9 @@ class Md_internal_chat extends CI_Model
             return [];
         }
 
-        // Hitung unread_mention_count per room secara kompatibel untuk semua versi MySQL/MariaDB
+        // Hitung unread_mention_count per room (hanya scan pesan setelah max_read_id agar tidak full-scan riwayat lama)
         $mentionCounts = [];
-        $hasMentionEver = [];
-        $mSql = "SELECT msg.room_id, msg.id, msg.mention_ids, mem.max_read_id
+        $mSql = "SELECT msg.room_id, msg.id, msg.mention_ids
                  FROM (
                      SELECT room_id, MAX(last_read_message_id) AS max_read_id
                      FROM internal_chat_members
@@ -1515,6 +1537,7 @@ class Md_internal_chat extends CI_Model
                  ) mem
                  INNER JOIN internal_chat_messages msg
                     ON msg.room_id = mem.room_id
+                   AND msg.id > mem.max_read_id
                    AND msg.is_deleted = 0
                    AND msg.mention_ids IS NOT NULL
                    AND msg.mention_ids <> ''
@@ -1523,10 +1546,7 @@ class Md_internal_chat extends CI_Model
         foreach ((array) $mRows as $mr) {
             if ($this->doesMentionMatch($mr->mention_ids, $linkedIds)) {
                 $rid = (int) $mr->room_id;
-                $hasMentionEver[$rid] = ($hasMentionEver[$rid] ?? 0) + 1;
-                if ((int) $mr->id > (int) $mr->max_read_id) {
-                    $mentionCounts[$rid] = ($mentionCounts[$rid] ?? 0) + 1;
-                }
+                $mentionCounts[$rid] = ($mentionCounts[$rid] ?? 0) + 1;
             }
         }
 
@@ -1536,7 +1556,6 @@ class Md_internal_chat extends CI_Model
             $r->is_pinned = (int) ($r->is_pinned ?? 0);
             $r->is_muted = (int) ($r->is_muted ?? 0);
             $r->unread_mention_count = (int) ($mentionCounts[$rid] ?? 0);
-            $r->total_mention_count = (int) ($hasMentionEver[$rid] ?? 0);
         }
 
         return $rooms;
@@ -1586,13 +1605,43 @@ class Md_internal_chat extends CI_Model
         return ['is_muted' => $next];
     }
 
-    public function getRoomById($roomId)
+    public function getRoomById($roomId, $forceRefresh = false)
     {
-        return $this->db
-            ->where('id', (int) $roomId)
+        $roomId = (int) $roomId;
+        if (!$forceRefresh && array_key_exists($roomId, $this->_roomCache)) {
+            return $this->_roomCache[$roomId];
+        }
+        $row = $this->db
+            ->where('id', $roomId)
             ->where('deleted_at IS NULL', null, FALSE)
             ->get('internal_chat_rooms')
             ->row();
+        $this->_roomCache[$roomId] = $row ?: null;
+        return $this->_roomCache[$roomId];
+    }
+
+    /**
+     * Ambil baris mentah anggota room + pengguna + divisi 1x per request agar
+     * getRoomMembers, getRoomReadStates, dan getAllowedSlashCommandsForUserInRoom tidak mengulang query yang sama.
+     */
+    private function _getRoomMemberRawRows($roomId, $forceRefresh = false)
+    {
+        $roomId = (int) $roomId;
+        if (!$forceRefresh && array_key_exists($roomId, $this->_roomMemberRowsCache)) {
+            return $this->_roomMemberRowsCache[$roomId];
+        }
+        $rows = $this->db
+            ->select('m.pengguna_id, m.role, m.joined_at, m.last_read_message_id, p.nama, p.jabatan, p.level, p.hirarki, p.id_divisi, d.nama AS nama_divisi')
+            ->from('internal_chat_members m')
+            ->join('pengguna p', 'p.pengguna_id = m.pengguna_id', 'inner')
+            ->join('divisi d', 'd.id_divisi = p.id_divisi', 'left')
+            ->where('m.room_id', $roomId)
+            ->order_by("FIELD(m.role, 'owner', 'admin', 'member')", '', FALSE)
+            ->order_by('p.nama', 'ASC')
+            ->get()
+            ->result();
+        $this->_roomMemberRowsCache[$roomId] = $rows ?: [];
+        return $this->_roomMemberRowsCache[$roomId];
     }
 
     public function deleteRoom($roomId)
@@ -1630,16 +1679,7 @@ class Md_internal_chat extends CI_Model
      */
     public function getRoomMembers($roomId)
     {
-        $rows = $this->db
-            ->select('m.pengguna_id, m.role, m.joined_at, p.nama, p.jabatan, d.nama AS nama_divisi')
-            ->from('internal_chat_members m')
-            ->join('pengguna p', 'p.pengguna_id = m.pengguna_id', 'inner')
-            ->join('divisi d', 'd.id_divisi = p.id_divisi', 'left')
-            ->where('m.room_id', (int) $roomId)
-            ->order_by("FIELD(m.role, 'owner', 'member')", '', FALSE)
-            ->order_by('p.nama', 'ASC')
-            ->get()
-            ->result();
+        $rows = $this->_getRoomMemberRawRows($roomId);
 
         $members = $this->mergeUsersByLinks($rows);
         $room = $this->getRoomById($roomId);
@@ -2152,20 +2192,40 @@ class Md_internal_chat extends CI_Model
             }
         }
 
-        // Batch load thread reply counts (untuk pesan root)
+        // Batch load thread reply counts (untuk pesan root), sertakan filter room_id agar pakai idx_thread_root
         $threadStats = [];
         if (!empty($msgIds)) {
             $origDebug = $this->db->db_debug;
             $this->db->db_debug = FALSE;
+            $roomIdsInBatch = [];
+            foreach ($rows as $r) {
+                $ridTmp = (int) ($r->room_id ?? 0);
+                if ($ridTmp > 0) {
+                    $roomIdsInBatch[$ridTmp] = $ridTmp;
+                }
+            }
+            $roomIdsInBatch = array_values($roomIdsInBatch);
             $ph = implode(',', array_fill(0, count($msgIds), '?'));
-            $tRows = @$this->db->query(
-                "SELECT t.thread_root_id, COUNT(*) AS cnt, MAX(t.created_at) AS last_at,
-                        (SELECT COALESCE(p2.nama, 'User') FROM internal_chat_messages t2 LEFT JOIN pengguna p2 ON p2.pengguna_id = t2.sender_id WHERE t2.thread_root_id = t.thread_root_id AND t2.is_deleted = 0 ORDER BY t2.id DESC LIMIT 1) AS last_sender
-                 FROM internal_chat_messages t
-                 WHERE t.thread_root_id IN ({$ph}) AND t.is_deleted = 0
-                 GROUP BY t.thread_root_id",
-                $msgIds
-            )->result();
+            if (!empty($roomIdsInBatch)) {
+                $rPh = implode(',', array_fill(0, count($roomIdsInBatch), '?'));
+                $tRows = @$this->db->query(
+                    "SELECT t.thread_root_id, COUNT(*) AS cnt, MAX(t.created_at) AS last_at,
+                            (SELECT COALESCE(p2.nama, 'User') FROM internal_chat_messages t2 LEFT JOIN pengguna p2 ON p2.pengguna_id = t2.sender_id WHERE t2.room_id = t.room_id AND t2.thread_root_id = t.thread_root_id AND t2.is_deleted = 0 ORDER BY t2.id DESC LIMIT 1) AS last_sender
+                     FROM internal_chat_messages t
+                     WHERE t.room_id IN ({$rPh}) AND t.thread_root_id IN ({$ph}) AND t.is_deleted = 0
+                     GROUP BY t.room_id, t.thread_root_id",
+                    array_merge($roomIdsInBatch, $msgIds)
+                )->result();
+            } else {
+                $tRows = @$this->db->query(
+                    "SELECT t.thread_root_id, COUNT(*) AS cnt, MAX(t.created_at) AS last_at,
+                            (SELECT COALESCE(p2.nama, 'User') FROM internal_chat_messages t2 LEFT JOIN pengguna p2 ON p2.pengguna_id = t2.sender_id WHERE t2.thread_root_id = t.thread_root_id AND t2.is_deleted = 0 ORDER BY t2.id DESC LIMIT 1) AS last_sender
+                     FROM internal_chat_messages t
+                     WHERE t.thread_root_id IN ({$ph}) AND t.is_deleted = 0
+                     GROUP BY t.thread_root_id",
+                    $msgIds
+                )->result();
+            }
             $this->db->db_debug = $origDebug;
             foreach ((array) $tRows as $tr) {
                 $threadStats[(int) $tr->thread_root_id] = [
@@ -2452,14 +2512,7 @@ class Md_internal_chat extends CI_Model
      */
     public function getRoomReadStates($roomId)
     {
-        $rows = $this->db
-            ->select('m.pengguna_id, m.last_read_message_id, p.nama, p.jabatan, d.nama AS nama_divisi')
-            ->from('internal_chat_members m')
-            ->join('pengguna p', 'p.pengguna_id = m.pengguna_id', 'inner')
-            ->join('divisi d', 'd.id_divisi = p.id_divisi', 'left')
-            ->where('m.room_id', (int) $roomId)
-            ->get()
-            ->result();
+        $rows = $this->_getRoomMemberRawRows($roomId);
 
         $linkMap = $this->_getLinkMap();
         $toCanonical = $linkMap['to_canonical'] ?? [];

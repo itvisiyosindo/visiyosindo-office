@@ -104,7 +104,7 @@ class Internal_chat extends CI_Controller
         $this->md_internal_chat->syncDefaultDivisionRooms();
         $this->md_internal_chat->processDueReminders();
         $total = $this->md_internal_chat->getTotalUnread($me['id']);
-        $latest = $this->md_internal_chat->getLatestUnreadNotification($me['id']);
+        $latest = $total > 0 ? $this->md_internal_chat->getLatestUnreadNotification($me['id']) : null;
         $this->_json([
             'status'       => 'ok',
             'total_unread' => $total,
@@ -124,8 +124,17 @@ class Internal_chat extends CI_Controller
         $search = trim((string) $this->input->get('q', TRUE));
 
         $rooms = $this->md_internal_chat->getRoomsForUser($me['id'], $type, $status, $search, !empty($me['is_admin']));
-        $totalUnread = $this->md_internal_chat->getTotalUnread($me['id']);
-        $latestNotif = $this->md_internal_chat->getLatestUnreadNotification($me['id']);
+        if ($type === '' && $status === '' && $search === '') {
+            $totalUnread = 0;
+            foreach ($rooms as $rm) {
+                $totalUnread += (int) ($rm->unread_count ?? 0);
+            }
+        } else {
+            $totalUnread = $this->md_internal_chat->getTotalUnread($me['id']);
+        }
+        $latestNotif = $totalUnread > 0
+            ? $this->md_internal_chat->getLatestUnreadNotification($me['id'])
+            : null;
         $roomIds = [];
         foreach ($rooms as $rm) {
             $roomIds[] = (int) $rm->id;
@@ -216,41 +225,49 @@ class Internal_chat extends CI_Controller
         ]);
         $messages = $page['messages'];
 
-        // Hanya update posisi baca saat initial / poll terbaru / around (bukan saat scroll ke history lama)
-        if ($beforeId === 0) {
+        // Hanya update posisi baca saat initial / ada pesan baru / around (hindari query extra saat poll kosong)
+        $didMarkRead = false;
+        if ($beforeId === 0 && (!empty($messages) || $isInitial)) {
             $latestInRoom = $this->md_internal_chat->getLatestMessageId($roomId);
             if (!empty($messages)) {
                 $last = end($messages);
                 $this->md_internal_chat->markAsRead($roomId, $me['id'], max((int) $last->id, $latestInRoom));
+                $didMarkRead = true;
             } elseif ($isInitial) {
                 $this->md_internal_chat->markAsRead($roomId, $me['id'], $latestInRoom);
+                $didMarkRead = true;
             }
         }
 
-        $room = $this->md_internal_chat->getRoomById($roomId);
+        $isLitePoll = (!$isInitial && $aroundId === 0 && $beforeId === 0 && ((int) $this->input->get('lite')) === 1);
+        $hasDelta = !empty($messages) || !empty($page['updated_messages']);
         $uiVersion = (int) $this->input->get('ui_v');
         $messagesForClient = $this->md_internal_chat->adaptMessagesForUiVersion($messages, $uiVersion);
         $updatedForClient = $this->md_internal_chat->adaptMessagesForUiVersion($page['updated_messages'], $uiVersion);
         $nowTs = time();
         $payload = [
-            'status'           => 'ok',
-            'me'               => $me,
-            'room'             => $room,
+            'status'             => 'ok',
+            'me'                 => $me,
             'can_manage'         => ($membership->role === 'owner' || $me['is_admin']),
             'can_manage_members' => (in_array($membership->role, ['owner', 'admin'], true) || $me['is_admin']),
-            'messages'         => $messagesForClient,
-            'updated_messages' => $updatedForClient,
-            'purged_ids'       => $this->md_internal_chat->getRecentPurgedMessageIds($roomId),
-            'has_more_older'   => $page['has_more_older'],
-            'has_more_newer'   => $page['has_more_newer'],
-            'pinned_messages'  => $this->md_internal_chat->getRoomPinnedMessages($roomId),
-            'read_states'      => $this->md_internal_chat->getRoomReadStates($roomId),
-            'typing_users'     => $this->md_internal_chat->getTypingUsers($roomId, $me['id']),
-            'total_unread'     => $this->md_internal_chat->getTotalUnread($me['id']),
-            'server_now'       => $nowTs,
-            'sync_token'       => date('Y-m-d H:i:s', $nowTs - 1),
-            'ui_version'       => Md_internal_chat::CHAT_UI_VERSION,
+            'messages'           => $messagesForClient,
+            'updated_messages'   => $updatedForClient,
+            'purged_ids'         => $this->md_internal_chat->getRecentPurgedMessageIds($roomId),
+            'has_more_older'     => $page['has_more_older'],
+            'has_more_newer'     => $page['has_more_newer'],
+            'read_states'        => $this->md_internal_chat->getRoomReadStates($roomId),
+            'typing_users'       => $this->md_internal_chat->getTypingUsers($roomId, $me['id']),
+            'server_now'         => $nowTs,
+            'sync_token'         => date('Y-m-d H:i:s', $nowTs - 1),
+            'ui_version'         => Md_internal_chat::CHAT_UI_VERSION,
         ];
+        if (!$isLitePoll || $hasDelta) {
+            $payload['room'] = $this->md_internal_chat->getRoomById($roomId);
+            $payload['pinned_messages'] = $this->md_internal_chat->getRoomPinnedMessages($roomId);
+        }
+        if (!$isLitePoll || $didMarkRead || $hasDelta) {
+            $payload['total_unread'] = $this->md_internal_chat->getTotalUnread($me['id']);
+        }
 
         $hasSystemMsg = false;
         if ($afterId > 0 && !empty($messages)) {
@@ -264,8 +281,13 @@ class Internal_chat extends CI_Controller
 
         if ($isInitial || $aroundId > 0) {
             $payload['members'] = $this->md_internal_chat->getRoomMembers($roomId);
-            $payload['unread_mention_ids'] = $this->md_internal_chat->getRoomMentionMessageIds($roomId, $me['id'], $prevReadId);
-            $payload['all_mention_ids'] = $this->md_internal_chat->getRoomMentionMessageIds($roomId, $me['id'], 0);
+            $allMentionIds = $this->md_internal_chat->getRoomMentionMessageIds($roomId, $me['id'], 0);
+            $payload['all_mention_ids'] = $allMentionIds;
+            $payload['unread_mention_ids'] = $prevReadId > 0
+                ? array_values(array_filter($allMentionIds, function ($id) use ($prevReadId) {
+                    return (int) $id > $prevReadId;
+                }))
+                : $allMentionIds;
             if ($isInitial) {
                 $payload['first_unread_id'] = (int) $unreadStart['first_unread_id'];
                 $payload['unread_count_before_open'] = (int) $unreadStart['unread_count'];
