@@ -721,16 +721,29 @@ document.addEventListener('DOMContentLoaded', function () {
 	}
 
 	function renderMarketingTable(rows) {
-		$('#cntMarketing').text(rows.length);
-		if (!rows.length) {
-			$('#tbodyMarketing').html('<tr><td colspan="9" class="text-center text-muted py-4">Belum ada data marketing pada periode ini.</td></tr>');
+		const activeRows = rows.filter(function (r) { return (Number(r.omset) || 0) > 0; });
+		$('#cntMarketing').text(activeRows.length);
+		if (!activeRows.length) {
+			const emptyMsg = currentPeriode === 'harian'
+				? 'Belum Ada Pencapaian Hari Ini! Segera Tingkatkan Aktivitas dan Raih Target Harian Anda !'
+				: 'Belum Ada Pencapaian pada Periode Ini! Segera Tingkatkan Aktivitas dan Raih Target Anda !';
+			$('#tbodyMarketing').html(
+				'<tr><td colspan="9" class="text-center py-4">' +
+				'<div class="font-weight-bold" style="color:#dc2626;font-size:14px;">' +
+				'<i class="fas fa-exclamation-triangle mr-1"></i> ' + escHtml(emptyMsg) +
+				'</div></td></tr>'
+			);
 			return;
 		}
 		let html = '';
 		rows.forEach(function (r, idx) {
+			const hasOmset = (Number(r.omset) || 0) > 0;
 			const rankCls = idx === 0 ? 'r1' : (idx === 1 ? 'r2' : (idx === 2 ? 'r3' : ''));
+			const rankCell = hasOmset
+				? '<span class="omset-rank ' + rankCls + '">' + (idx + 1) + '</span>'
+				: '<span class="text-muted">-</span>';
 			html += '<tr class="omset-row-click" data-filter-mkt="' + r.marketing_id + '">' +
-				'<td><span class="omset-rank ' + rankCls + '">' + (idx + 1) + '</span></td>' +
+				'<td>' + rankCell + '</td>' +
 				'<td><div class="font-weight-bold">' + escHtml(r.nama) + '</div><small class="text-muted">' + escHtml(r.jabatan) + '</small></td>' +
 				'<td>' + typeBadge(r.type_marketing) + '</td>' +
 				'<td><span class="badge badge-light border">' + escHtml(r.kantor_unit) + '</span></td>' +

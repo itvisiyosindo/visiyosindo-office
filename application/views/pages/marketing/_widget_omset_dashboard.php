@@ -194,6 +194,18 @@ $bulanNames = [
 	.mpac-split-card {
 		border-radius: 11px; padding: 10px 13px; border: 1px solid #e2e8f0; background: #f8fafc;
 	}
+	.mpac-empty-alert {
+		background: #fef2f2; border: 1.5px solid #fecaca; border-radius: 12px;
+		padding: 22px 16px; text-align: center; margin: 6px 0;
+	}
+	.mpac-empty-alert-icon {
+		width: 42px; height: 42px; border-radius: 50%; margin: 0 auto 10px;
+		background: #fee2e2; color: #dc2626; display: inline-flex;
+		align-items: center; justify-content: center; font-size: 18px;
+	}
+	.mpac-empty-alert-title {
+		color: #dc2626; font-size: 14px; font-weight: 800; line-height: 1.45; margin: 0;
+	}
 	.mpac-rank-pill {
 		display: inline-flex; align-items: center; gap: 3px;
 		font-size: 10.5px; font-weight: 800; padding: 2px 7px; border-radius: 999px;
@@ -492,7 +504,13 @@ $bulanNames = [
 			});
 			var meta = lastSalesData.meta || {};
 			detailModal.querySelector('.mpac-md-title').textContent = row.nama || '-';
-			detailModal.querySelector('.mpac-md-rank').textContent  = row.rank_label || ('RANK ' + (row.rank || '-'));
+			var rankEl = detailModal.querySelector('.mpac-md-rank');
+			if (Number(row.omset) > 0) {
+				rankEl.textContent = row.rank_label || ('RANK ' + (row.rank || '-'));
+				rankEl.style.display = '';
+			} else {
+				rankEl.style.display = 'none';
+			}
 			detailModal.querySelector('.mpac-md-sub').textContent   = (row.jabatan || row.type_marketing || '') + ' • Periode: ' + (meta.periode_label || '-');
 
 			var regOmset = Number(row.reguler_omset) || 0;
@@ -569,25 +587,40 @@ $bulanNames = [
 			var s = d.summary || {};
 			var m = d.meta || {};
 			var list = d.by_marketing || [];
+			var activeList = list.filter(function (r) { return (Number(r.omset) || 0) > 0; });
 			root.querySelector('.mpac-sales-periode-lbl').textContent = m.periode_label || '-';
 			root.querySelector('.mpac-kpi-po-val').textContent        = fmtRp(s.total_omset);
 			root.querySelector('.mpac-kpi-po-cnt').textContent        = (s.total_transaksi || 0) + ' Transaksi';
 			root.querySelector('.mpac-sync-time').textContent         = 'Update terakhir: ' + (m.server_time || '-');
 
-			renderPodium(root.querySelector('.mpac-sales-podium'), list, 'sales');
-
+			var podiumWrap = root.querySelector('.mpac-sales-podium');
 			var tblWrap = root.querySelector('.mpac-sales-table');
-			if (!list.length) {
-				tblWrap.innerHTML = '<div class="text-center text-muted py-4" style="font-size:12px;">Belum ada PO masuk pada periode ini.</div>';
+
+			if (!activeList.length) {
+				podiumWrap.innerHTML = '';
+				var emptyMsg = state.salesPeriode === 'harian'
+					? 'Belum Ada Pencapaian Hari Ini! Segera Tingkatkan Aktivitas dan Raih Target Harian Anda !'
+					: 'Belum Ada Pencapaian pada Periode Ini! Segera Tingkatkan Aktivitas dan Raih Target Anda !';
+				tblWrap.innerHTML = '<div class="mpac-empty-alert">' +
+					'<div class="mpac-empty-alert-icon"><i class="fas fa-exclamation-triangle"></i></div>' +
+					'<p class="mpac-empty-alert-title">' + esc(emptyMsg) + '</p>' +
+				'</div>';
 				return;
 			}
+
+			renderPodium(podiumWrap, activeList, 'sales');
+
 			var html = '<table class="mpac-table"><thead><tr>' +
 				'<th>Rank</th><th>Marketing</th><th class="text-right">Nilai PO</th>' +
 				'<th class="text-center">PO</th><th class="text-right">Achievement</th>' +
 				'</tr></thead><tbody>';
 			list.slice(0, 10).forEach(function (r) {
-				var rk = r.rank || 0;
-				var rCls = rk <= 3 ? ('r' + rk) : '';
+				var hasOmset = (Number(r.omset) || 0) > 0;
+				var rk = hasOmset ? (r.rank || 0) : 0;
+				var rCls = rk > 0 && rk <= 3 ? ('r' + rk) : '';
+				var rankHtml = hasOmset
+					? '<span class="mpac-rank-pill ' + rCls + '">' + (medals[rk] ? medals[rk] + ' ' : '') + esc(r.rank_label || ('RANK ' + rk)) + '</span>'
+					: '<span class="text-muted" style="font-size:11px;">-</span>';
 				var pct = Number(r.pct_kontribusi) || 0;
 				var tgtBadge = r.target > 0
 					? '<div style="font-size:10px;color:#059669;font-weight:700;">Target ' + (Number(r.pct_target) || 0).toFixed(0) + '%</div>'
@@ -596,13 +629,13 @@ $bulanNames = [
 					? '<span class="mpac-vis-chip">Reg ' + r.reguler_transaksi + ' + Vis ' + r.visilab_transaksi + '</span>'
 					: (Number(r.visilab_transaksi) > 0 && r.type_marketing !== 'Visilab' ? '<span class="mpac-vis-chip">Visilab</span>' : '');
 				html += '<tr class="mpac-clickable" data-sales-detail="' + esc(r.marketing_id) + '" title="Klik untuk lihat detail PO ' + esc(r.nama) + '">' +
-					'<td><span class="mpac-rank-pill ' + rCls + '">' + (medals[rk] ? medals[rk] + ' ' : '') + esc(r.rank_label || ('RANK ' + rk)) + '</span></td>' +
+					'<td>' + rankHtml + '</td>' +
 					'<td><div class="font-weight-bold text-dark">' + esc(r.nama) + visSub + '</div><div class="text-muted" style="font-size:10.5px;">' + esc(r.type_marketing || '-') + ' &bull; <span class="text-primary">Lihat detail</span></div></td>' +
 					'<td class="text-right font-weight-bold text-nowrap" style="color:#1e3a8a;">' + fmtRp(r.omset) + '</td>' +
 					'<td class="text-center font-weight-bold">' + (r.transaksi || 0) + '</td>' +
 					'<td class="text-right">' +
 						'<div class="font-weight-bold" style="color:#0f172a;">' + pct.toFixed(1) + '%</div>' +
-						'<div class="mpac-bar"><div class="mpac-bar-fill" style="width:' + Math.min(100, Math.max(3, pct)) + '%;background:#2563eb;"></div></div>' +
+						'<div class="mpac-bar"><div class="mpac-bar-fill" style="width:' + (hasOmset ? Math.min(100, Math.max(3, pct)) : 0) + '%;background:#2563eb;"></div></div>' +
 						tgtBadge +
 					'</td>' +
 				'</tr>';
