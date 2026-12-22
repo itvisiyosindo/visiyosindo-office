@@ -106,7 +106,7 @@ class Md_piutang_macet extends CI_Model
                 `id_customer` INT(11) NOT NULL,
                 `tgl_bayar` DATE NOT NULL,
                 `nominal_bayar` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
-                `file_bukti` VARCHAR(255) NOT NULL,
+                `file_bukti` TEXT NULL,
                 `file_nama_asli` VARCHAR(255) NULL DEFAULT NULL,
                 `keterangan` TEXT NULL,
                 `uploaded_by` INT(11) NOT NULL,
@@ -123,8 +123,14 @@ class Md_piutang_macet extends CI_Model
                 KEY `idx_pmb_invoice` (`id_invoice`, `status_acc`),
                 KEY `idx_pmb_customer` (`id_customer`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;");
-        } elseif (!$this->_colExists('piutang_macet_bukti', 'id_piutang')) {
-            $this->_runDdl("ALTER TABLE `piutang_macet_bukti` ADD COLUMN `id_piutang` INT(11) UNSIGNED NULL DEFAULT NULL AFTER `id`, ADD KEY `idx_pmb_piutang` (`id_piutang`, `status_acc`);");
+        } else {
+            if (!$this->_colExists('piutang_macet_bukti', 'id_piutang')) {
+                $this->_runDdl("ALTER TABLE `piutang_macet_bukti` ADD COLUMN `id_piutang` INT(11) UNSIGNED NULL DEFAULT NULL AFTER `id`, ADD KEY `idx_pmb_piutang` (`id_piutang`, `status_acc`);");
+            }
+            $colBukti = @$this->db->query("SHOW COLUMNS FROM `piutang_macet_bukti` LIKE 'file_bukti'")->row();
+            if ($colBukti && (strtoupper((string) ($colBukti->Null ?? '')) !== 'YES' || stripos((string) ($colBukti->Type ?? ''), 'varchar') !== false)) {
+                $this->_runDdl("ALTER TABLE `piutang_macet_bukti` MODIFY COLUMN `file_bukti` TEXT NULL;");
+            }
         }
 
         if (!$this->_tableExists('piutang_macet_keterangan')) {
@@ -378,6 +384,22 @@ class Md_piutang_macet extends CI_Model
             $legacyTotal = self::parseNominal($row->total ?? 0) + self::parseNominal($row->ongkir ?? 0);
         }
         return round(max(0.0, $legacyTotal), 2);
+    }
+
+    /**
+     * Validasi & normalisasi link bukti (opsional). Hanya izinkan http/https untuk mencegah XSS.
+     * Return: null jika kosong, string URL jika valid, false jika tidak valid.
+     */
+    public static function normalizeBuktiLink($url)
+    {
+        $clean = trim((string) $url);
+        if ($clean === '') {
+            return null;
+        }
+        if (!preg_match('#^https?://#i', $clean)) {
+            return false;
+        }
+        return filter_var($clean, FILTER_VALIDATE_URL) !== false ? $clean : false;
     }
 
     /**

@@ -74,4 +74,11 @@ assertEq(strpos($msg, 'Rp 7.500.000') !== false, true, 'notif total nominal');
 assertEq(strpos($msg, 'Jatuh Tempo Hari Ini') !== false, true, 'notif due today label');
 assertEq(strpos($msg, 'Terlambat 14 hari') !== false, true, 'notif overdue label');
 
+// 6. normalizeBuktiLink (opsional, hanya http/https)
+assertEq(Md_piutang_macet::normalizeBuktiLink(''), null, 'empty link allowed');
+assertEq(Md_piutang_macet::normalizeBuktiLink('   '), null, 'whitespace link allowed');
+assertEq(Md_piutang_macet::normalizeBuktiLink('https://drive.google.com/file/d/abc123/view'), 'https://drive.google.com/file/d/abc123/view', 'valid drive link');
+assertEq(Md_piutang_macet::normalizeBuktiLink('javascript:alert(1)'), false, 'reject javascript scheme');
+assertEq(Md_piutang_macet::normalizeBuktiLink('ftp://example.com/a.pdf'), false, 'reject non-http scheme');
+
 echo "ALL TESTS PASSED\n";

@@ -231,12 +231,12 @@
                     <!-- TAB BUKTI PEMBAYARAN -->
                     <div class="tab-pane fade show active" id="tabBukti" role="tabpanel">
                         <?php if ($can_upload): ?>
-                        <form id="formUploadBukti" enctype="multipart/form-data" class="border rounded p-3 mb-3 bg-light">
+                        <form id="formUploadBukti" class="border rounded p-3 mb-3 bg-light">
                             <input type="hidden" name="id_piutang" id="bukti_id_piutang">
                             <div class="d-flex justify-content-between align-items-center mb-2">
-                                <strong style="font-size:13px;"><i class="fas fa-upload text-primary"></i> Upload Bukti Pembayaran</strong>
+                                <strong style="font-size:13px;"><i class="fas fa-receipt text-primary"></i> Input Bukti Pembayaran</strong>
                                 <small class="text-muted">
-                                    <?= $can_acc ? 'Upload dari Accounting/Finance langsung berstatus ACC & mengurangi sisa piutang.' : 'Bukti akan berstatus Menunggu ACC Accounting/Finance sebelum mengurangi sisa piutang.' ?>
+                                    <?= $can_acc ? 'Input dari Accounting/Finance langsung berstatus ACC & mengurangi sisa piutang.' : 'Bukti akan berstatus Menunggu ACC Accounting/Finance sebelum mengurangi sisa piutang.' ?>
                                 </small>
                             </div>
                             <div class="row">
@@ -249,15 +249,15 @@
                                     <input type="text" name="nominal_bayar" id="bukti_nominal" class="form-control form-control-sm" placeholder="Contoh: 5000000" required>
                                 </div>
                                 <div class="col-md-6 mb-2">
-                                    <label class="mb-1" style="font-size:12px;">File Bukti (JPG/PNG/WEBP/PDF, maks 5 MB) <span class="text-danger">*</span></label>
-                                    <input type="file" name="file_bukti" id="bukti_file" class="form-control-file form-control-sm" accept=".jpg,.jpeg,.png,.webp,.pdf" required>
+                                    <label class="mb-1" style="font-size:12px;">Link Bukti Google Drive (Opsional)</label>
+                                    <input type="url" name="link_bukti" id="bukti_link" class="form-control form-control-sm" placeholder="https://drive.google.com/... (boleh dikosongkan)">
                                 </div>
                                 <div class="col-md-9 mb-2">
                                     <input type="text" name="keterangan" id="bukti_ket" class="form-control form-control-sm" placeholder="Catatan singkat bukti pembayaran (opsional, misal: transfer tahap 1 BCA)">
                                 </div>
                                 <div class="col-md-3 mb-2">
                                     <button type="submit" class="btn btn-primary btn-sm btn-block" id="btnSubmitBukti">
-                                        <i class="fas fa-paper-plane"></i> Upload Bukti
+                                        <i class="fas fa-paper-plane"></i> Simpan Bukti
                                     </button>
                                 </div>
                             </div>
@@ -270,7 +270,7 @@
                                     <tr>
                                         <th>Tgl Bayar</th>
                                         <th class="text-right">Nominal</th>
-                                        <th>File Bukti</th>
+                                        <th>Link Bukti</th>
                                         <th>Diupload Oleh</th>
                                         <th>Status ACC</th>
                                         <?php if ($can_acc): ?><th class="text-center" style="width:140px;">Aksi ACC</th><?php endif; ?>
@@ -369,6 +369,19 @@ document.addEventListener('DOMContentLoaded', function() {
         return '<span class="badge badge-warning"><i class="fas fa-clock"></i> Menunggu ACC</span>';
     }
 
+    function renderBuktiLink(b, compact) {
+        var val = String((b && b.file_bukti) || '').trim();
+        if (!val) {
+            return '<span class="text-muted">Tanpa link</span>';
+        }
+        var isUrl = /^https?:\/\//i.test(val);
+        var href = isUrl ? esc(val) : (BASE + '/file/' + b.id);
+        if (compact) {
+            return '<a href="' + href + '" target="_blank" rel="noopener noreferrer" class="text-primary font-weight-bold"><i class="fas fa-link"></i> ' + (isUrl ? 'Link Drive' : 'Lihat Bukti') + '</a>';
+        }
+        return '<a href="' + href + '" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-outline-primary"><i class="fas fa-external-link-alt"></i> ' + (isUrl ? 'Buka Link Drive' : esc(b.file_nama_asli || 'Lihat Bukti')) + '</a>';
+    }
+
     function loadList() {
         $('#tbodyPiutang').html('<tr><td colspan="8" class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin"></i> Memuat data...</td></tr>');
         $.getJSON(BASE + '/ajax_list', {
@@ -405,7 +418,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     buktiCell = '<div>' + badgeAcc(b.status_acc) +
                         (r.bukti_total > 1 ? ' <small class="text-muted">(+' + (r.bukti_total - 1) + ')</small>' : '') +
                         '</div><div style="font-size:12px;" class="mt-1">' +
-                        '<a href="' + BASE + '/file/' + b.id + '" target="_blank" class="text-primary font-weight-bold"><i class="fas fa-paperclip"></i> Lihat Bukti</a>' +
+                        renderBuktiLink(b, true) +
                         ' &bull; ' + fmtRp(b.nominal_bayar) +
                         '<div class="text-muted" style="font-size:11px;">oleh ' + esc(b.uploaded_by_name) + ' (' + esc(b.uploaded_by_role) + ')</div>' +
                         '</div>';
@@ -507,7 +520,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     bHtml += '<tr>' +
                         '<td>' + fmtDate(b.tgl_bayar) + '</td>' +
                         '<td class="text-right font-weight-bold">' + fmtRp(b.nominal_bayar) + '</td>' +
-                        '<td><a href="' + BASE + '/file/' + b.id + '" target="_blank" class="btn btn-xs btn-outline-primary"><i class="fas fa-file-alt"></i> ' + esc(b.file_nama_asli || 'Lihat Bukti') + '</a>' +
+                        '<td>' + renderBuktiLink(b, false) +
                         (b.keterangan ? '<div class="text-muted mt-1" style="font-size:11px;">' + esc(b.keterangan) + '</div>' : '') + '</td>' +
                         '<td>' + esc(b.uploaded_by_name) + ' <span class="pm-badge-role">' + esc(b.uploaded_by_role) + '</span><div class="text-muted" style="font-size:11px;">' + esc(b.created_at) + '</div></td>' +
                         '<td>' + accInfo + '</td>' +
@@ -650,32 +663,22 @@ document.addEventListener('DOMContentLoaded', function() {
 
     $('#formUploadBukti').on('submit', function(e) {
         e.preventDefault();
-        var fd = new FormData(this);
         var btn = $('#btnSubmitBukti').prop('disabled', true);
-        $.ajax({
-            url: BASE + '/ajax_upload_bukti',
-            type: 'POST',
-            data: fd,
-            processData: false,
-            contentType: false,
-            dataType: 'json',
-            success: function(res) {
-                btn.prop('disabled', false);
-                if (res && res.status === 'success') {
-                    Swal.fire('Berhasil', res.msg, 'success');
-                    $('#formUploadBukti')[0].reset();
-                    $('#bukti_id_piutang').val(activePiutangId);
-                    $('#bukti_tgl').val('<?= date('Y-m-d') ?>');
-                    loadDetail(activePiutangId, false);
-                    loadList();
-                } else {
-                    Swal.fire('Gagal', res ? res.msg : 'Upload gagal', 'error');
-                }
-            },
-            error: function() {
-                btn.prop('disabled', false);
-                Swal.fire('Error', 'Gagal mengunggah file.', 'error');
+        $.post(BASE + '/ajax_upload_bukti', $(this).serialize(), function(res) {
+            btn.prop('disabled', false);
+            if (res && res.status === 'success') {
+                Swal.fire('Berhasil', res.msg, 'success');
+                $('#formUploadBukti')[0].reset();
+                $('#bukti_id_piutang').val(activePiutangId);
+                $('#bukti_tgl').val('<?= date('Y-m-d') ?>');
+                loadDetail(activePiutangId, false);
+                loadList();
+            } else {
+                Swal.fire('Gagal', res ? res.msg : 'Gagal menyimpan bukti', 'error');
             }
+        }, 'json').fail(function() {
+            btn.prop('disabled', false);
+            Swal.fire('Error', 'Terjadi kesalahan jaringan saat menyimpan bukti.', 'error');
         });
     });
 

@@ -255,6 +255,7 @@ class Piutang_macet extends CI_Controller
         $idPiutang = (int) $this->input->post('id_piutang', true);
         $tglBayar  = trim((string) $this->input->post('tgl_bayar', true));
         $nominal   = Md_piutang_macet::parseNominal($this->input->post('nominal_bayar', true));
+        $rawLink   = trim((string) ($this->input->post('link_bukti', true) ?: $this->input->post('file_bukti', true)));
         $catatan   = trim((string) $this->input->post('keterangan', true));
 
         $pm = $this->md_piutang_macet->getPiutangById($idPiutang);
@@ -267,47 +268,10 @@ class Piutang_macet extends CI_Controller
         if ($nominal <= 0) {
             ajaxReturnDie('error', 'Nominal pembayaran harus lebih dari 0.');
         }
-        if (empty($_FILES['file_bukti']['name']) || (int) $_FILES['file_bukti']['error'] !== UPLOAD_ERR_OK) {
-            ajaxReturnDie('error', 'File bukti pembayaran wajib diunggah.');
-        }
 
-        $maxBytes = 5 * 1024 * 1024;
-        if ((int) $_FILES['file_bukti']['size'] > $maxBytes) {
-            ajaxReturnDie('error', 'Ukuran file maksimal 5 MB.');
-        }
-
-        $origName = (string) $_FILES['file_bukti']['name'];
-        $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
-        $allowedExt = ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
-        if (!in_array($ext, $allowedExt, true)) {
-            ajaxReturnDie('error', 'Format file harus JPG, PNG, WEBP, atau PDF.');
-        }
-
-        // Validasi MIME asli file pada trust boundary
-        $allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'application/pdf'];
-        if (function_exists('finfo_open')) {
-            $fi = finfo_open(FILEINFO_MIME_TYPE);
-            $mime = $fi ? finfo_file($fi, $_FILES['file_bukti']['tmp_name']) : '';
-            if ($fi) {
-                finfo_close($fi);
-            }
-            if (!in_array($mime, $allowedMimes, true)) {
-                ajaxReturnDie('error', 'Tipe isi file tidak sesuai format gambar/PDF yang diizinkan.');
-            }
-        }
-
-        $uploadDir = FCPATH . 'uploads/piutang_macet/';
-        if (!is_dir($uploadDir)) {
-            if (!@mkdir($uploadDir, 0755, true)) {
-                ajaxReturnDie('error', 'Gagal membuat folder upload bukti pembayaran.');
-            }
-            @file_put_contents($uploadDir . 'index.html', '');
-        }
-
-        $safeName = 'bukti_' . $idPiutang . '_' . date('YmdHis') . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
-        $destPath = $uploadDir . $safeName;
-        if (!@move_uploaded_file($_FILES['file_bukti']['tmp_name'], $destPath)) {
-            ajaxReturnDie('error', 'Gagal menyimpan file bukti pembayaran.');
+        $linkBukti = Md_piutang_macet::normalizeBuktiLink($rawLink);
+        if ($linkBukti === false) {
+            ajaxReturnDie('error', 'Link bukti harus berupa URL valid yang diawali http:// atau https://.');
         }
 
         $uid = (int) sessPenggunaId();
@@ -321,8 +285,8 @@ class Piutang_macet extends CI_Controller
             'id_customer'      => (int) $pm->id_customer,
             'tgl_bayar'        => $tglBayar,
             'nominal_bayar'    => $nominal,
-            'file_bukti'       => 'uploads/piutang_macet/' . $safeName,
-            'file_nama_asli'   => substr(basename($origName), 0, 250),
+            'file_bukti'       => $linkBukti,
+            'file_nama_asli'   => null,
             'keterangan'       => $catatan !== '' ? $catatan : null,
             'uploaded_by'      => $uid,
             'uploaded_by_name' => $uname,
@@ -331,13 +295,12 @@ class Piutang_macet extends CI_Controller
             'acc_by'           => $statusAcc === 'APPROVED' ? $uid : null,
             'acc_by_name'      => $statusAcc === 'APPROVED' ? $uname : null,
             'acc_at'           => $statusAcc === 'APPROVED' ? date('Y-m-d H:i:s') : null,
-            'acc_note'         => $statusAcc === 'APPROVED' ? 'Diupload langsung oleh Tim ' . $role : null,
+            'acc_note'         => $statusAcc === 'APPROVED' ? 'Diinput langsung oleh Tim ' . $role : null,
             'created_at'       => date('Y-m-d H:i:s'),
         ];
 
         $newId = $this->md_piutang_macet->insertBukti($insertData);
         if ($newId <= 0) {
-            @unlink($destPath);
             ajaxReturnDie('error', 'Gagal menyimpan data bukti pembayaran ke database.');
         }
 
@@ -347,12 +310,12 @@ class Piutang_macet extends CI_Controller
         }
 
         if (function_exists('addLog')) {
-            addLog('Tracking Piutang Macet', 'Upload bukti pembayaran piutang ' . $pm->no_invoice . ' (' . $statusAcc . ')');
+            addLog('Tracking Piutang Macet', 'Input bukti pembayaran piutang ' . $pm->no_invoice . ' (' . $statusAcc . ')');
         }
 
         $msg = $statusAcc === 'APPROVED'
-            ? 'Bukti pembayaran berhasil diunggah, terverifikasi, dan sisa piutang otomatis diperbarui.'
-            : 'Bukti pembayaran berhasil diunggah dan menunggu ACC Tim Accounting/Finance.';
+            ? 'Bukti pembayaran berhasil disimpan, terverifikasi, dan sisa piutang otomatis diperbarui.'
+            : 'Bukti pembayaran berhasil disimpan dan menunggu ACC Tim Accounting/Finance.';
         ajaxReturnDie('success', $msg, ['id' => $newId, 'status_acc' => $statusAcc, 'calc' => $calc]);
     }
 
