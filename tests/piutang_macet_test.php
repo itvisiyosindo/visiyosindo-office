@@ -33,25 +33,30 @@ assertEq(Md_piutang_macet::resolveSisaPiutangIdr($accRow), 6000000.0, 'accountin
 $legacyRow = (object) ['grand_total_dec' => 0, 'total_keseluruhan' => '2.500.000'];
 assertEq(Md_piutang_macet::resolveSisaPiutangIdr($legacyRow), 2500000.0, 'legacy invoice fallback');
 
-// 3. computePaymentSummary (otomatis kurangi sisa & update status)
+// 3. computePaymentSummary (DP awal + bukti APPROVED, persentase terbayar, status)
 assertEq(
     Md_piutang_macet::computePaymentSummary(10000000, 0),
-    ['total_terbayar' => 0.0, 'sisa_piutang' => 10000000.0, 'status_piutang' => 'BELUM_LUNAS'],
+    ['total_terbayar' => 0.0, 'sisa_piutang' => 10000000.0, 'persen_terbayar' => 0.0, 'status_piutang' => 'BELUM_LUNAS'],
     'unpaid summary'
 );
 assertEq(
     Md_piutang_macet::computePaymentSummary(10000000, 3500000),
-    ['total_terbayar' => 3500000.0, 'sisa_piutang' => 6500000.0, 'status_piutang' => 'CICIL'],
+    ['total_terbayar' => 3500000.0, 'sisa_piutang' => 6500000.0, 'persen_terbayar' => 35.0, 'status_piutang' => 'CICIL'],
     'partial payment summary'
 );
 assertEq(
+    Md_piutang_macet::computePaymentSummary(185000000, 21583333, 55500000),
+    ['total_terbayar' => 77083333.0, 'sisa_piutang' => 107916667.0, 'persen_terbayar' => 41.7, 'status_piutang' => 'CICIL'],
+    'DP 30% + 1st installment summary'
+);
+assertEq(
     Md_piutang_macet::computePaymentSummary(10000000, 10000000),
-    ['total_terbayar' => 10000000.0, 'sisa_piutang' => 0.0, 'status_piutang' => 'LUNAS'],
+    ['total_terbayar' => 10000000.0, 'sisa_piutang' => 0.0, 'persen_terbayar' => 100.0, 'status_piutang' => 'LUNAS'],
     'exact paid summary'
 );
 assertEq(
     Md_piutang_macet::computePaymentSummary(10000000, 12000000),
-    ['total_terbayar' => 12000000.0, 'sisa_piutang' => 0.0, 'status_piutang' => 'LUNAS'],
+    ['total_terbayar' => 12000000.0, 'sisa_piutang' => 0.0, 'persen_terbayar' => 100.0, 'status_piutang' => 'LUNAS'],
     'overpaid clamps sisa to zero'
 );
 

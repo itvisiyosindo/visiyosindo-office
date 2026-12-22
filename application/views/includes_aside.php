@@ -231,7 +231,7 @@
 							<a class="nav-link" href="<?= base_url('piutang_macet') ?>">
 								<i class="fas fa-exclamation-triangle text-warning" aria-hidden="true"></i>
 								<span>
-									Tracking Piutang Macet
+									Tracking Piutang
 									<span class="badge badge-warning ml-1" style="font-size:9px;letter-spacing:.5px;vertical-align:middle;padding:2px 5px;background:#f59e0b;color:#fff;font-weight:700;">BETA</span>
 									<?php if ($pendingPmAcc > 0): ?>
 										<span class="badge badge-danger ml-1"><?= $pendingPmAcc ?></span>

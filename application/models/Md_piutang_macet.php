@@ -77,11 +77,15 @@ class Md_piutang_macet extends CI_Model
                 `no_po` VARCHAR(120) NULL DEFAULT NULL,
                 `id_customer` INT(11) NOT NULL,
                 `id_marketing` INT(11) NOT NULL,
+                `skema_bayar` ENUM('TEMPO','DP_CICILAN') NOT NULL DEFAULT 'TEMPO',
                 `jadwal_bayar` DATE NOT NULL,
                 `nominal_piutang` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `nominal_dp` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `tenor_cicilan` INT(11) NOT NULL DEFAULT 0,
                 `total_terbayar` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
                 `sisa_piutang` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
                 `status_piutang` ENUM('BELUM_LUNAS','CICIL','LUNAS') NOT NULL DEFAULT 'BELUM_LUNAS',
+                `link_dokumen` TEXT NULL,
                 `catatan` TEXT NULL,
                 `created_by` INT(11) NOT NULL,
                 `created_by_name` VARCHAR(150) NOT NULL,
@@ -96,6 +100,19 @@ class Md_piutang_macet extends CI_Model
                 KEY `idx_pm_marketing` (`id_marketing`),
                 KEY `idx_pm_inv_ref` (`id_invoice_ref`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;");
+        } else {
+            if (!$this->_colExists('piutang_macet', 'skema_bayar')) {
+                $this->_runDdl("ALTER TABLE `piutang_macet` ADD COLUMN `skema_bayar` ENUM('TEMPO','DP_CICILAN') NOT NULL DEFAULT 'TEMPO' AFTER `id_marketing`;");
+            }
+            if (!$this->_colExists('piutang_macet', 'nominal_dp')) {
+                $this->_runDdl("ALTER TABLE `piutang_macet` ADD COLUMN `nominal_dp` DECIMAL(18,2) NOT NULL DEFAULT 0.00 AFTER `nominal_piutang`;");
+            }
+            if (!$this->_colExists('piutang_macet', 'tenor_cicilan')) {
+                $this->_runDdl("ALTER TABLE `piutang_macet` ADD COLUMN `tenor_cicilan` INT(11) NOT NULL DEFAULT 0 AFTER `nominal_dp`;");
+            }
+            if (!$this->_colExists('piutang_macet', 'link_dokumen')) {
+                $this->_runDdl("ALTER TABLE `piutang_macet` ADD COLUMN `link_dokumen` TEXT NULL AFTER `status_piutang`;");
+            }
         }
 
         if (!$this->_tableExists('piutang_macet_bukti')) {
@@ -105,7 +122,10 @@ class Md_piutang_macet extends CI_Model
                 `id_invoice` INT(11) NOT NULL DEFAULT 0,
                 `id_customer` INT(11) NOT NULL,
                 `tgl_bayar` DATE NOT NULL,
+                `jenis_bayar` ENUM('DP','CICILAN','PELUNASAN') NOT NULL DEFAULT 'CICILAN',
+                `cicilan_ke` INT(11) NULL DEFAULT NULL,
                 `nominal_bayar` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `jadwal_berikutnya` DATE NULL DEFAULT NULL,
                 `file_bukti` TEXT NULL,
                 `file_nama_asli` VARCHAR(255) NULL DEFAULT NULL,
                 `keterangan` TEXT NULL,
@@ -130,6 +150,15 @@ class Md_piutang_macet extends CI_Model
             $colBukti = @$this->db->query("SHOW COLUMNS FROM `piutang_macet_bukti` LIKE 'file_bukti'")->row();
             if ($colBukti && (strtoupper((string) ($colBukti->Null ?? '')) !== 'YES' || stripos((string) ($colBukti->Type ?? ''), 'varchar') !== false)) {
                 $this->_runDdl("ALTER TABLE `piutang_macet_bukti` MODIFY COLUMN `file_bukti` TEXT NULL;");
+            }
+            if (!$this->_colExists('piutang_macet_bukti', 'jenis_bayar')) {
+                $this->_runDdl("ALTER TABLE `piutang_macet_bukti` ADD COLUMN `jenis_bayar` ENUM('DP','CICILAN','PELUNASAN') NOT NULL DEFAULT 'CICILAN' AFTER `tgl_bayar`;");
+            }
+            if (!$this->_colExists('piutang_macet_bukti', 'cicilan_ke')) {
+                $this->_runDdl("ALTER TABLE `piutang_macet_bukti` ADD COLUMN `cicilan_ke` INT(11) NULL DEFAULT NULL AFTER `jenis_bayar`;");
+            }
+            if (!$this->_colExists('piutang_macet_bukti', 'jadwal_berikutnya')) {
+                $this->_runDdl("ALTER TABLE `piutang_macet_bukti` ADD COLUMN `jadwal_berikutnya` DATE NULL DEFAULT NULL AFTER `nominal_bayar`;");
             }
         }
 
@@ -322,17 +351,21 @@ class Md_piutang_macet extends CI_Model
     }
 
     /**
-     * Hitung ulang total terbayar, sisa piutang, dan status berdasarkan total bukti APPROVED.
+     * Hitung ulang total terbayar, sisa piutang, persentase terbayar, dan status berdasarkan DP awal + total bukti APPROVED.
      */
-    public static function computePaymentSummary($nominalPiutang, $approvedTotal)
+    public static function computePaymentSummary($nominalPiutang, $approvedTotal, $nominalDp = 0.0)
     {
         $nominal = max(0.0, round((float) $nominalPiutang, 2));
-        $paid = max(0.0, round((float) $approvedTotal, 2));
+        $dp = max(0.0, round((float) $nominalDp, 2));
+        $approved = max(0.0, round((float) $approvedTotal, 2));
+        $paid = round($dp + $approved, 2);
         $sisa = round(max(0.0, $nominal - $paid), 2);
+        $persen = $nominal > 0 ? min(100.0, round(($paid / $nominal) * 100, 1)) : 0.0;
 
         if ($nominal > 0 && $sisa <= 0.009) {
             $status = 'LUNAS';
             $sisa = 0.0;
+            $persen = 100.0;
         } elseif ($paid > 0.009) {
             $status = 'CICIL';
         } else {
@@ -340,9 +373,10 @@ class Md_piutang_macet extends CI_Model
         }
 
         return [
-            'total_terbayar' => $paid,
-            'sisa_piutang'   => $sisa,
-            'status_piutang' => $status,
+            'total_terbayar'  => $paid,
+            'sisa_piutang'    => $sisa,
+            'persen_terbayar' => $persen,
+            'status_piutang'  => $status,
         ];
     }
 
@@ -471,6 +505,9 @@ class Md_piutang_macet extends CI_Model
         if (!empty($filters['id_marketing'])) {
             $this->db->where('pm.id_marketing', (int) $filters['id_marketing']);
         }
+        if (!empty($filters['skema_bayar']) && in_array($filters['skema_bayar'], ['TEMPO', 'DP_CICILAN'], true)) {
+            $this->db->where('pm.skema_bayar', $filters['skema_bayar']);
+        }
 
         $rows = $this->db->order_by('pm.jadwal_bayar', 'ASC')->get()->result();
         if (empty($rows)) {
@@ -481,7 +518,7 @@ class Md_piutang_macet extends CI_Model
 
         // Ringkasan bukti bayar per piutang
         $buktiMap = [];
-        $buktiRows = $this->db->select('id, id_piutang, file_bukti, file_nama_asli, tgl_bayar, nominal_bayar, status_acc, uploaded_by_name, uploaded_by_role, acc_by_name, acc_at, created_at')
+        $buktiRows = $this->db->select('id, id_piutang, file_bukti, file_nama_asli, tgl_bayar, jenis_bayar, cicilan_ke, nominal_bayar, jadwal_berikutnya, status_acc, uploaded_by_name, uploaded_by_role, acc_by_name, acc_at, created_at')
             ->from('piutang_macet_bukti')
             ->where_in('id_piutang', $ids)
             ->order_by('id', 'DESC')
@@ -489,13 +526,16 @@ class Md_piutang_macet extends CI_Model
         foreach ($buktiRows as $b) {
             $pid = (int) $b->id_piutang;
             if (!isset($buktiMap[$pid])) {
-                $buktiMap[$pid] = ['total' => 0, 'pending' => 0, 'approved' => 0, 'rejected' => 0, 'latest' => $b];
+                $buktiMap[$pid] = ['total' => 0, 'pending' => 0, 'approved' => 0, 'rejected' => 0, 'cicilan_paid' => 0, 'latest' => $b];
             }
             $buktiMap[$pid]['total']++;
             if ($b->status_acc === 'PENDING') {
                 $buktiMap[$pid]['pending']++;
             } elseif ($b->status_acc === 'APPROVED') {
                 $buktiMap[$pid]['approved']++;
+                if (($b->jenis_bayar ?? '') === 'CICILAN') {
+                    $buktiMap[$pid]['cicilan_paid']++;
+                }
             } elseif ($b->status_acc === 'REJECTED') {
                 $buktiMap[$pid]['rejected']++;
             }
@@ -530,7 +570,7 @@ class Md_piutang_macet extends CI_Model
                 : 0;
             $sisaIdr = round((float) $r->sisa_piutang, 2);
 
-            $bInfo = $buktiMap[$pid] ?? ['total' => 0, 'pending' => 0, 'approved' => 0, 'rejected' => 0, 'latest' => null];
+            $bInfo = $buktiMap[$pid] ?? ['total' => 0, 'pending' => 0, 'approved' => 0, 'rejected' => 0, 'cicilan_paid' => 0, 'latest' => null];
             $kInfo = $ketMap[$pid] ?? ['total' => 0, 'latest' => null];
 
             if ($isLunas) {
@@ -593,6 +633,13 @@ class Md_piutang_macet extends CI_Model
                 }
             }
 
+            $nominalVal = round((float) $r->nominal_piutang, 2);
+            $dpVal = round((float) ($r->nominal_dp ?? 0), 2);
+            $tenorVal = (int) ($r->tenor_cicilan ?? 0);
+            $paidVal = round((float) $r->total_terbayar, 2);
+            $persenVal = $nominalVal > 0 ? min(100.0, round(($paidVal / $nominalVal) * 100, 1)) : 0.0;
+            $estimasiCicilan = ($tenorVal > 0 && $nominalVal > $dpVal) ? round(($nominalVal - $dpVal) / $tenorVal, 2) : 0.0;
+
             $out[] = (object) [
                 'id'                 => $pid,
                 'no_invoice'         => $r->no_invoice,
@@ -603,12 +650,19 @@ class Md_piutang_macet extends CI_Model
                 'contact_customer'   => $r->contact_customer ?: '',
                 'id_marketing'       => (int) $r->id_marketing,
                 'nama_marketing'     => $r->nama_marketing ?: '-',
+                'skema_bayar'        => $r->skema_bayar ?? 'TEMPO',
                 'jadwal_bayar'       => $r->jadwal_bayar,
                 'overdue_days'       => $isLunas ? 0 : $overdueDays,
-                'nominal_piutang'    => round((float) $r->nominal_piutang, 2),
-                'total_terbayar'     => round((float) $r->total_terbayar, 2),
+                'nominal_piutang'    => $nominalVal,
+                'nominal_dp'         => $dpVal,
+                'tenor_cicilan'      => $tenorVal,
+                'cicilan_terbayar'   => (int) ($bInfo['cicilan_paid'] ?? 0),
+                'estimasi_cicilan'   => $estimasiCicilan,
+                'total_terbayar'     => $paidVal,
+                'persen_terbayar'    => $isLunas ? 100.0 : $persenVal,
                 'sisa_piutang_idr'   => $sisaIdr,
                 'status_piutang'     => $r->status_piutang,
+                'link_dokumen'       => $r->link_dokumen ?? null,
                 'catatan'            => $r->catatan,
                 'created_by_name'    => $r->created_by_name,
                 'created_by_role'    => $r->created_by_role,
@@ -654,6 +708,16 @@ class Md_piutang_macet extends CI_Model
             ? (int) floor((strtotime(date('Y-m-d')) - strtotime($row->jadwal_bayar)) / 86400)
             : 0;
         $row->sisa_piutang_idr = round((float) $row->sisa_piutang, 2);
+        $nominalVal = round((float) $row->nominal_piutang, 2);
+        $dpVal = round((float) ($row->nominal_dp ?? 0), 2);
+        $tenorVal = (int) ($row->tenor_cicilan ?? 0);
+        $paidVal = round((float) $row->total_terbayar, 2);
+        $row->skema_bayar = $row->skema_bayar ?? 'TEMPO';
+        $row->nominal_dp = $dpVal;
+        $row->tenor_cicilan = $tenorVal;
+        $row->estimasi_cicilan = ($tenorVal > 0 && $nominalVal > $dpVal) ? round(($nominalVal - $dpVal) / $tenorVal, 2) : 0.0;
+        $row->link_dokumen = $row->link_dokumen ?? null;
+        $row->persen_terbayar = $isLunas ? 100.0 : ($nominalVal > 0 ? min(100.0, round(($paidVal / $nominalVal) * 100, 1)) : 0.0);
         return $row;
     }
 
@@ -681,11 +745,11 @@ class Md_piutang_macet extends CI_Model
     }
 
     /**
-     * Hitung ulang total_terbayar, sisa_piutang, dan status_piutang dari bukti APPROVED.
+     * Hitung ulang total_terbayar, sisa_piutang, dan status_piutang dari DP awal + bukti APPROVED.
      */
     public function recalculatePiutang($idPiutang)
     {
-        $row = $this->db->select('id, nominal_piutang')
+        $row = $this->db->select('id, nominal_piutang, nominal_dp')
             ->from('piutang_macet')
             ->where('id', (int) $idPiutang)
             ->limit(1)
@@ -700,8 +764,8 @@ class Md_piutang_macet extends CI_Model
             ->where('status_acc', 'APPROVED')
             ->get()->row();
 
-        $paid = $sumRow ? (float) $sumRow->total_paid : 0.0;
-        $calc = self::computePaymentSummary($row->nominal_piutang, $paid);
+        $paidBukti = $sumRow ? (float) $sumRow->total_paid : 0.0;
+        $calc = self::computePaymentSummary($row->nominal_piutang, $paidBukti, (float) ($row->nominal_dp ?? 0));
 
         $this->db->where('id', (int) $idPiutang)->update('piutang_macet', [
             'total_terbayar' => $calc['total_terbayar'],
@@ -711,6 +775,15 @@ class Md_piutang_macet extends CI_Model
         ]);
 
         return $calc;
+    }
+
+    public function updateJadwalBayar($idPiutang, $jadwalBaru)
+    {
+        $this->db->where('id', (int) $idPiutang)->where('status', 1)->update('piutang_macet', [
+            'jadwal_bayar' => $jadwalBaru,
+            'updated_at'   => date('Y-m-d H:i:s'),
+        ]);
+        return $this->db->affected_rows() > 0;
     }
 
     public function getBuktiByPiutang($idPiutang)

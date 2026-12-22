@@ -83,14 +83,14 @@ class Piutang_macet extends CI_Controller
     {
         $this->_requirePageAccess();
         if (!empty($this->md_piutang_macet->lastSchemaError)) {
-            show_error('Gagal inisialisasi tabel Tracking Piutang Macet: ' . htmlspecialchars($this->md_piutang_macet->lastSchemaError, ENT_QUOTES, 'UTF-8'), 500);
+            show_error('Gagal inisialisasi tabel Tracking Piutang: ' . htmlspecialchars($this->md_piutang_macet->lastSchemaError, ENT_QUOTES, 'UTF-8'), 500);
             return;
         }
 
         $page_data['switch']         = 'home';
         $page_data['page_name']      = 'v_piutang_macet';
-        $page_data['page_title']     = 'Tracking Piutang Macet';
-        $page_data['page_desc']      = 'Input manual data piutang, pemantauan jadwal pembayaran, bukti bayar (ACC Accounting/Finance), dan pernyataan customer';
+        $page_data['page_title']     = 'Tracking Piutang';
+        $page_data['page_desc']      = 'Input manual data piutang, skema DP & cicilan, jadwal pembayaran, bukti bayar (ACC Accounting/Finance), dan pernyataan customer';
         $page_data['customers']      = $this->md_piutang_macet->getCustomerFilterOptions();
         $page_data['marketings']     = $this->md_piutang_macet->getMarketingOptions();
         $page_data['user_role']      = $this->_resolveUserRole();
@@ -106,9 +106,11 @@ class Piutang_macet extends CI_Controller
     {
         $this->_requireAjaxAccess();
         $res = $this->md_piutang_macet->getPiutangList([
-            'mode'        => trim((string) $this->input->get_post('mode', true)) ?: 'semua_piutang',
-            'id_customer' => (int) $this->input->get_post('id_customer', true),
-            'search'      => trim((string) $this->input->get_post('search', true)),
+            'mode'         => trim((string) $this->input->get_post('mode', true)) ?: 'semua_piutang',
+            'id_customer'  => (int) $this->input->get_post('id_customer', true),
+            'id_marketing' => (int) $this->input->get_post('id_marketing', true),
+            'skema_bayar'  => strtoupper(trim((string) $this->input->get_post('skema_bayar', true))),
+            'search'       => trim((string) $this->input->get_post('search', true)),
         ]);
         ajaxReturnDie('success', 'OK', $res);
     }
@@ -140,8 +142,15 @@ class Piutang_macet extends CI_Controller
         $noPo           = trim((string) $this->input->post('no_po', true));
         $idCustomer     = (int) $this->input->post('id_customer', true);
         $idMarketing    = (int) $this->input->post('id_marketing', true);
+        $skemaBayar     = strtoupper(trim((string) $this->input->post('skema_bayar', true)));
+        if (!in_array($skemaBayar, ['TEMPO', 'DP_CICILAN'], true)) {
+            $skemaBayar = 'TEMPO';
+        }
         $jadwalBayar    = trim((string) $this->input->post('jadwal_bayar', true));
         $nominalPiutang = Md_piutang_macet::parseNominal($this->input->post('nominal_piutang', true));
+        $nominalDp      = Md_piutang_macet::parseNominal($this->input->post('nominal_dp', true));
+        $tenorCicilan   = max(0, (int) $this->input->post('tenor_cicilan', true));
+        $rawLinkDok     = trim((string) $this->input->post('link_dokumen', true));
         $catatan        = trim((string) $this->input->post('catatan', true));
 
         if ($noInvoice === '') {
@@ -162,6 +171,19 @@ class Piutang_macet extends CI_Controller
         if ($nominalPiutang <= 0) {
             ajaxReturnDie('error', 'Nominal piutang harus lebih dari 0.');
         }
+        if ($nominalDp < 0) {
+            ajaxReturnDie('error', 'Nominal DP tidak boleh negatif.');
+        }
+        if ($nominalDp > $nominalPiutang) {
+            ajaxReturnDie('error', 'Nominal DP tidak boleh melebihi nominal piutang.');
+        }
+        $linkDokumen = Md_piutang_macet::normalizeBuktiLink($rawLinkDok);
+        if ($linkDokumen === false) {
+            ajaxReturnDie('error', 'Link dokumen PJB/perjanjian harus berupa URL valid (http:// atau https://).');
+        }
+        if (($nominalDp > 0 || $tenorCicilan > 0) && $skemaBayar === 'TEMPO') {
+            $skemaBayar = 'DP_CICILAN';
+        }
 
         $uid   = (int) sessPenggunaId();
         $uname = (string) sessNama();
@@ -179,18 +201,23 @@ class Piutang_macet extends CI_Controller
                 'no_po'           => $noPo !== '' ? substr($noPo, 0, 120) : null,
                 'id_customer'     => $idCustomer,
                 'id_marketing'    => $idMarketing,
+                'skema_bayar'     => $skemaBayar,
                 'jadwal_bayar'    => $jadwalBayar,
                 'nominal_piutang' => $nominalPiutang,
+                'nominal_dp'      => $nominalDp,
+                'tenor_cicilan'   => $tenorCicilan,
+                'link_dokumen'    => $linkDokumen,
                 'catatan'         => $catatan !== '' ? $catatan : null,
                 'updated_by'      => $uid,
                 'updated_at'      => $now,
             ]);
             if (function_exists('addLog')) {
-                addLog('Tracking Piutang Macet', 'Edit piutang manual #' . $id . ' (' . $noInvoice . ')');
+                addLog('Tracking Piutang', 'Edit piutang manual #' . $id . ' (' . $noInvoice . ')');
             }
             ajaxReturnDie('success', 'Data piutang berhasil diperbarui.', ['id' => $id]);
         }
 
+        $initCalc = Md_piutang_macet::computePaymentSummary($nominalPiutang, 0.0, $nominalDp);
         $newId = $this->md_piutang_macet->insertPiutang([
             'id_invoice_ref'  => null,
             'no_invoice'      => substr($noInvoice, 0, 120),
@@ -198,11 +225,15 @@ class Piutang_macet extends CI_Controller
             'no_po'           => $noPo !== '' ? substr($noPo, 0, 120) : null,
             'id_customer'     => $idCustomer,
             'id_marketing'    => $idMarketing,
+            'skema_bayar'     => $skemaBayar,
             'jadwal_bayar'    => $jadwalBayar,
             'nominal_piutang' => $nominalPiutang,
-            'total_terbayar'  => 0.00,
-            'sisa_piutang'    => $nominalPiutang,
-            'status_piutang'  => 'BELUM_LUNAS',
+            'nominal_dp'      => $nominalDp,
+            'tenor_cicilan'   => $tenorCicilan,
+            'total_terbayar'  => $initCalc['total_terbayar'],
+            'sisa_piutang'    => $initCalc['sisa_piutang'],
+            'status_piutang'  => $initCalc['status_piutang'],
+            'link_dokumen'    => $linkDokumen,
             'catatan'         => $catatan !== '' ? $catatan : null,
             'created_by'      => $uid,
             'created_by_name' => $uname,
@@ -216,7 +247,7 @@ class Piutang_macet extends CI_Controller
         }
 
         if (function_exists('addLog')) {
-            addLog('Tracking Piutang Macet', 'Input piutang manual ' . $noInvoice);
+            addLog('Tracking Piutang', 'Input piutang manual ' . $noInvoice);
         }
         ajaxReturnDie('success', 'Data piutang berhasil ditambahkan.', ['id' => $newId]);
     }
@@ -240,7 +271,7 @@ class Piutang_macet extends CI_Controller
         }
 
         if (function_exists('addLog')) {
-            addLog('Tracking Piutang Macet', 'Hapus piutang manual #' . $id . ' (' . $existing->no_invoice . ')');
+            addLog('Tracking Piutang', 'Hapus piutang manual #' . $id . ' (' . $existing->no_invoice . ')');
         }
         ajaxReturnDie('success', 'Data piutang berhasil dihapus.');
     }
@@ -254,7 +285,16 @@ class Piutang_macet extends CI_Controller
 
         $idPiutang = (int) $this->input->post('id_piutang', true);
         $tglBayar  = trim((string) $this->input->post('tgl_bayar', true));
+        $jenisBayar = strtoupper(trim((string) $this->input->post('jenis_bayar', true)));
+        if (!in_array($jenisBayar, ['DP', 'CICILAN', 'PELUNASAN'], true)) {
+            $jenisBayar = 'CICILAN';
+        }
+        $cicilanKe = (int) $this->input->post('cicilan_ke', true);
+        if ($jenisBayar !== 'CICILAN' || $cicilanKe <= 0) {
+            $cicilanKe = null;
+        }
         $nominal   = Md_piutang_macet::parseNominal($this->input->post('nominal_bayar', true));
+        $jadwalNext = trim((string) $this->input->post('jadwal_berikutnya', true));
         $rawLink   = trim((string) ($this->input->post('link_bukti', true) ?: $this->input->post('file_bukti', true)));
         $catatan   = trim((string) $this->input->post('keterangan', true));
 
@@ -268,6 +308,9 @@ class Piutang_macet extends CI_Controller
         if ($nominal <= 0) {
             ajaxReturnDie('error', 'Nominal pembayaran harus lebih dari 0.');
         }
+        if ($jadwalNext !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $jadwalNext)) {
+            ajaxReturnDie('error', 'Format jadwal cicilan berikutnya tidak valid.');
+        }
 
         $linkBukti = Md_piutang_macet::normalizeBuktiLink($rawLink);
         if ($linkBukti === false) {
@@ -280,23 +323,26 @@ class Piutang_macet extends CI_Controller
         $statusAcc = Md_piutang_macet::initialApprovalStatus($role);
 
         $insertData = [
-            'id_piutang'       => $idPiutang,
-            'id_invoice'       => (int) ($pm->id_invoice_ref ?? 0),
-            'id_customer'      => (int) $pm->id_customer,
-            'tgl_bayar'        => $tglBayar,
-            'nominal_bayar'    => $nominal,
-            'file_bukti'       => $linkBukti,
-            'file_nama_asli'   => null,
-            'keterangan'       => $catatan !== '' ? $catatan : null,
-            'uploaded_by'      => $uid,
-            'uploaded_by_name' => $uname,
-            'uploaded_by_role' => $role,
-            'status_acc'       => $statusAcc,
-            'acc_by'           => $statusAcc === 'APPROVED' ? $uid : null,
-            'acc_by_name'      => $statusAcc === 'APPROVED' ? $uname : null,
-            'acc_at'           => $statusAcc === 'APPROVED' ? date('Y-m-d H:i:s') : null,
-            'acc_note'         => $statusAcc === 'APPROVED' ? 'Diinput langsung oleh Tim ' . $role : null,
-            'created_at'       => date('Y-m-d H:i:s'),
+            'id_piutang'        => $idPiutang,
+            'id_invoice'        => (int) ($pm->id_invoice_ref ?? 0),
+            'id_customer'       => (int) $pm->id_customer,
+            'tgl_bayar'         => $tglBayar,
+            'jenis_bayar'       => $jenisBayar,
+            'cicilan_ke'        => $cicilanKe,
+            'nominal_bayar'     => $nominal,
+            'jadwal_berikutnya' => $jadwalNext !== '' ? $jadwalNext : null,
+            'file_bukti'        => $linkBukti,
+            'file_nama_asli'    => null,
+            'keterangan'        => $catatan !== '' ? $catatan : null,
+            'uploaded_by'       => $uid,
+            'uploaded_by_name'  => $uname,
+            'uploaded_by_role'  => $role,
+            'status_acc'        => $statusAcc,
+            'acc_by'            => $statusAcc === 'APPROVED' ? $uid : null,
+            'acc_by_name'       => $statusAcc === 'APPROVED' ? $uname : null,
+            'acc_at'            => $statusAcc === 'APPROVED' ? date('Y-m-d H:i:s') : null,
+            'acc_note'          => $statusAcc === 'APPROVED' ? 'Diinput langsung oleh Tim ' . $role : null,
+            'created_at'        => date('Y-m-d H:i:s'),
         ];
 
         $newId = $this->md_piutang_macet->insertBukti($insertData);
@@ -310,7 +356,7 @@ class Piutang_macet extends CI_Controller
         }
 
         if (function_exists('addLog')) {
-            addLog('Tracking Piutang Macet', 'Input bukti pembayaran piutang ' . $pm->no_invoice . ' (' . $statusAcc . ')');
+            addLog('Tracking Piutang', 'Input bukti pembayaran (' . $jenisBayar . ') piutang ' . $pm->no_invoice . ' (' . $statusAcc . ')');
         }
 
         $msg = $statusAcc === 'APPROVED'
@@ -351,18 +397,23 @@ class Piutang_macet extends CI_Controller
         }
 
         $calc = null;
+        $jadwalUpdated = false;
         if ($action === 'APPROVED' && (int) ($row->id_piutang ?? 0) > 0) {
             $calc = $this->md_piutang_macet->recalculatePiutang((int) $row->id_piutang);
+            $nextDue = trim((string) ($row->jadwal_berikutnya ?? ''));
+            if ($calc && $calc['status_piutang'] !== 'LUNAS' && $nextDue !== '' && $nextDue !== '0000-00-00') {
+                $jadwalUpdated = $this->md_piutang_macet->updateJadwalBayar((int) $row->id_piutang, $nextDue);
+            }
         }
 
         if (function_exists('addLog')) {
-            addLog('Tracking Piutang Macet', 'ACC bukti #' . $id . ' menjadi ' . $action);
+            addLog('Tracking Piutang', 'ACC bukti #' . $id . ' menjadi ' . $action);
         }
 
         $msg = $action === 'APPROVED'
-            ? 'Bukti pembayaran di-ACC dan sisa piutang otomatis dikurangi.'
+            ? ('Bukti pembayaran di-ACC dan sisa piutang otomatis dikurangi.' . ($jadwalUpdated ? ' Jadwal bayar berikutnya ikut diperbarui.' : ''))
             : 'Bukti pembayaran ditolak.';
-        ajaxReturnDie('success', $msg, ['calc' => $calc]);
+        ajaxReturnDie('success', $msg, ['calc' => $calc, 'jadwal_updated' => $jadwalUpdated]);
     }
 
     public function ajax_add_keterangan()
@@ -404,7 +455,7 @@ class Piutang_macet extends CI_Controller
         }
 
         if (function_exists('addLog')) {
-            addLog('Tracking Piutang Macet', 'Menambah keterangan pernyataan customer untuk piutang ' . $pm->no_invoice);
+            addLog('Tracking Piutang', 'Menambah keterangan pernyataan customer untuk piutang ' . $pm->no_invoice);
         }
 
         ajaxReturnDie('success', 'Keterangan pernyataan customer berhasil disimpan.', ['id' => $newId]);
@@ -475,7 +526,7 @@ class Piutang_macet extends CI_Controller
             ajaxReturnDie('error', $res['msg']);
         }
         if (function_exists('addLog')) {
-            addLog('Tracking Piutang Macet', 'Kirim notifikasi jatuh tempo ke CRO (' . $res['sent_recipients'] . ' penerima, ' . $res['invoice_count'] . ' piutang)');
+            addLog('Tracking Piutang', 'Kirim notifikasi jatuh tempo ke CRO (' . $res['sent_recipients'] . ' penerima, ' . $res['invoice_count'] . ' piutang)');
         }
         ajaxReturnDie('success', $res['msg'], $res);
     }

@@ -1,5 +1,5 @@
 <header class="page-header">
-    <h2><i class="fas fa-exclamation-triangle text-warning"></i>&nbsp;&nbsp;<?= htmlspecialchars($page_title) ?> <span class="badge badge-warning ml-1" style="font-size:10px;letter-spacing:.5px;vertical-align:middle;padding:3px 6px;background:#f59e0b;color:#fff;font-weight:700;">BETA</span></h2>
+    <h2><i class="fas fa-file-invoice-dollar text-warning"></i>&nbsp;&nbsp;<?= htmlspecialchars($page_title) ?> <span class="badge badge-warning ml-1" style="font-size:10px;letter-spacing:.5px;vertical-align:middle;padding:3px 6px;background:#f59e0b;color:#fff;font-weight:700;">BETA</span></h2>
 </header>
 
 <style>
@@ -12,8 +12,10 @@
     .pm-table th { font-size: 11px; text-transform: uppercase; letter-spacing: .3px; background: #f8fafc; color: #475569; border-bottom: 2px solid #e2e8f0; white-space: nowrap; }
     .pm-table td { vertical-align: middle !important; font-size: 13px; }
     .pm-badge-role { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: #e0f2fe; color: #0369a1; }
-    .pm-note-snippet { max-width: 260px; white-space: normal; font-size: 12px; color: #334155; }
+    .pm-note-snippet { max-width: 250px; white-space: normal; font-size: 12px; color: #334155; }
     .pm-timeline-item { border-left: 3px solid #3b82f6; padding: 8px 12px; background: #f8fafc; border-radius: 0 8px 8px 0; margin-bottom: 10px; }
+    .pm-progress { height: 5px; background: #e2e8f0; border-radius: 999px; overflow: hidden; margin-top: 4px; }
+    .pm-progress-bar { height: 100%; background: #10b981; }
 </style>
 
 <div class="row">
@@ -21,7 +23,7 @@
         <!-- KPI Ringkasan -->
         <div class="pm-kpi-grid">
             <div class="pm-kpi">
-                <span class="pm-kpi-label">Customer / Invoice Macet</span>
+                <span class="pm-kpi-label">Lewat Jatuh Tempo (Macet)</span>
                 <span class="pm-kpi-val text-danger" id="kpiMacetCount">-</span>
                 <span class="pm-kpi-sub" id="kpiMacetNominal">Rp 0</span>
             </div>
@@ -42,7 +44,7 @@
                     <?php
                     $perms = [];
                     if ($can_manage) $perms[] = 'Input/Edit Piutang';
-                    if ($can_upload) $perms[] = 'Upload Bukti';
+                    if ($can_upload) $perms[] = 'Input Bukti';
                     if ($can_acc) $perms[] = 'ACC Bukti';
                     if ($can_keterangan) $perms[] = 'Input Keterangan';
                     echo htmlspecialchars(implode(' • ', $perms));
@@ -55,8 +57,8 @@
         <div class="pm-card p-3">
             <div class="d-flex flex-wrap justify-content-between align-items-center mb-3" style="gap:8px;">
                 <div>
-                    <strong style="font-size:14px;color:#0f172a;">Daftar Tracking Piutang (Input Manual)</strong>
-                    <div class="text-muted" style="font-size:12px;">Data piutang diinput manual oleh CRO, Admin Visilab, Accounting, atau Finance.</div>
+                    <strong style="font-size:14px;color:#0f172a;">Daftar Tracking Piutang</strong>
+                    <div class="text-muted" style="font-size:12px;">Mendukung piutang Tempo maupun DP + Cicilan bertahap (input manual oleh CRO, Admin Visilab, Accounting, atau Finance).</div>
                 </div>
                 <div class="d-flex" style="gap:6px;">
                     <?php if ($can_manage): ?>
@@ -86,18 +88,35 @@
             </ul>
 
             <div class="row align-items-end mb-3">
-                <div class="col-md-3 mb-2" id="wrapFilterMode">
-                    <label class="mb-1 font-weight-bold" style="font-size:12px;">Filter Status Piutang</label>
+                <div class="col-md-2 mb-2" id="wrapFilterMode">
+                    <label class="mb-1 font-weight-bold" style="font-size:12px;">Status</label>
                     <select id="fltMode" class="form-control form-control-sm">
-                        <option value="semua_piutang" selected>Semua Piutang Belum Lunas</option>
-                        <option value="macet">Customer Macet (Lewat Jatuh Tempo)</option>
-                        <option value="macet_30">Macet &gt; 30 Hari</option>
-                        <option value="macet_60">Macet &gt; 60 Hari</option>
-                        <option value="macet_90">Macet &gt; 90 Hari</option>
-                        <option value="menunggu_acc">Ada Bukti Menunggu ACC</option>
+                        <option value="semua_piutang" selected>Semua Aktif</option>
+                        <option value="macet">Lewat Jatuh Tempo</option>
+                        <option value="macet_30">Telat &gt; 30 Hari</option>
+                        <option value="macet_60">Telat &gt; 60 Hari</option>
+                        <option value="macet_90">Telat &gt; 90 Hari</option>
+                        <option value="menunggu_acc">Menunggu ACC</option>
                     </select>
                 </div>
-                <div class="col-md-3 mb-2">
+                <div class="col-md-2 mb-2">
+                    <label class="mb-1 font-weight-bold" style="font-size:12px;">Skema</label>
+                    <select id="fltSkema" class="form-control form-control-sm">
+                        <option value="">-- Semua Skema --</option>
+                        <option value="TEMPO">Tempo</option>
+                        <option value="DP_CICILAN">DP + Cicilan</option>
+                    </select>
+                </div>
+                <div class="col-md-2 mb-2">
+                    <label class="mb-1 font-weight-bold" style="font-size:12px;">Marketing / PIC</label>
+                    <select id="fltMarketing" class="form-control form-control-sm">
+                        <option value="">-- Semua Marketing --</option>
+                        <?php foreach ($marketings as $m): ?>
+                            <option value="<?= (int) $m->pengguna_id ?>"><?= htmlspecialchars($m->nama) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-md-2 mb-2">
                     <label class="mb-1 font-weight-bold" style="font-size:12px;">Customer</label>
                     <select id="fltCustomer" class="form-control form-control-sm">
                         <option value="">-- Semua Customer --</option>
@@ -106,13 +125,13 @@
                         <?php endforeach; ?>
                     </select>
                 </div>
-                <div class="col-md-4 mb-2">
-                    <label class="mb-1 font-weight-bold" style="font-size:12px;">Cari Invoice / Customer / Marketing / PO</label>
-                    <input type="text" id="fltSearch" class="form-control form-control-sm" placeholder="Ketik no. invoice, nama customer, marketing, PO...">
+                <div class="col-md-3 mb-2">
+                    <label class="mb-1 font-weight-bold" style="font-size:12px;">Cari Invoice / Customer / PO</label>
+                    <input type="text" id="fltSearch" class="form-control form-control-sm" placeholder="Ketik no. invoice, customer, PO...">
                 </div>
-                <div class="col-md-2 mb-2">
-                    <button type="button" id="btnReload" class="btn btn-primary btn-sm btn-block">
-                        <i class="fas fa-sync-alt"></i> Tampilkan
+                <div class="col-md-1 mb-2">
+                    <button type="button" id="btnReload" class="btn btn-primary btn-sm btn-block" title="Muat ulang">
+                        <i class="fas fa-sync-alt"></i>
                     </button>
                 </div>
             </div>
@@ -121,14 +140,14 @@
                 <table class="table table-hover table-bordered pm-table mb-0">
                     <thead>
                         <tr>
-                            <th style="width:45px;" class="text-center">#</th>
-                            <th>Invoice</th>
+                            <th style="width:40px;" class="text-center">#</th>
+                            <th>Invoice &amp; Dokumen</th>
                             <th>Customer &amp; Marketing</th>
                             <th>Jadwal Bayar</th>
-                            <th class="text-right">Sisa Piutang</th>
-                            <th>Bukti Pembayaran &amp; ACC</th>
-                            <th>Pernyataan Customer</th>
-                            <th class="text-center" style="width:150px;">Aksi</th>
+                            <th class="text-right">Tagihan &amp; Sisa Piutang</th>
+                            <th>Bukti Bayar &amp; ACC</th>
+                            <th>Remarks / Pernyataan</th>
+                            <th class="text-center" style="width:145px;">Aksi</th>
                         </tr>
                     </thead>
                     <tbody id="tbodyPiutang">
@@ -141,12 +160,12 @@
 </div>
 
 <?php if ($can_manage): ?>
-<!-- Modal Tambah / Edit Piutang Manual -->
+<!-- Modal Tambah / Edit Piutang -->
 <div class="modal fade" id="modalFormPiutang" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-lg" role="document">
         <form id="formPiutangManual" class="modal-content">
             <div class="modal-header bg-light">
-                <h5 class="modal-title font-weight-bold mb-0" id="mdlFormTitle">Tambah Piutang Manual</h5>
+                <h5 class="modal-title font-weight-bold mb-0" id="mdlFormTitle">Tambah Piutang</h5>
                 <button type="button" class="close" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button>
             </div>
             <div class="modal-body">
@@ -154,10 +173,10 @@
                 <div class="row">
                     <div class="col-md-4 mb-2">
                         <label class="mb-1 font-weight-bold" style="font-size:12px;">No. Invoice <span class="text-danger">*</span></label>
-                        <input type="text" name="no_invoice" id="pm_no_invoice" class="form-control form-control-sm" placeholder="Contoh: INV/2026/001" required>
+                        <input type="text" name="no_invoice" id="pm_no_invoice" class="form-control form-control-sm" placeholder="Contoh: VYM.2026.0150" required>
                     </div>
                     <div class="col-md-4 mb-2">
-                        <label class="mb-1 font-weight-bold" style="font-size:12px;">Tanggal Invoice</label>
+                        <label class="mb-1 font-weight-bold" style="font-size:12px;">Start Date / Tgl Invoice</label>
                         <input type="date" name="tgl_invoice" id="pm_tgl_invoice" class="form-control form-control-sm">
                     </div>
                     <div class="col-md-4 mb-2">
@@ -174,7 +193,7 @@
                         </select>
                     </div>
                     <div class="col-md-6 mb-2">
-                        <label class="mb-1 font-weight-bold" style="font-size:12px;">Marketing <span class="text-danger">*</span></label>
+                        <label class="mb-1 font-weight-bold" style="font-size:12px;">Marketing / PIC <span class="text-danger">*</span></label>
                         <select name="id_marketing" id="pm_id_marketing" class="form-control form-control-sm" required>
                             <option value="">-- Pilih Marketing --</option>
                             <?php foreach ($marketings as $m): ?>
@@ -182,17 +201,56 @@
                             <?php endforeach; ?>
                         </select>
                     </div>
-                    <div class="col-md-6 mb-2">
-                        <label class="mb-1 font-weight-bold" style="font-size:12px;">Jadwal Bayar / Jatuh Tempo <span class="text-danger">*</span></label>
+                    <div class="col-md-4 mb-2">
+                        <label class="mb-1 font-weight-bold" style="font-size:12px;">Skema Pembayaran <span class="text-danger">*</span></label>
+                        <select name="skema_bayar" id="pm_skema_bayar" class="form-control form-control-sm">
+                            <option value="TEMPO">Tempo / Sekali Bayar</option>
+                            <option value="DP_CICILAN">DP + Cicilan</option>
+                        </select>
+                    </div>
+                    <div class="col-md-4 mb-2">
+                        <label class="mb-1 font-weight-bold" style="font-size:12px;">Jadwal Bayar / Due Date <span class="text-danger">*</span></label>
                         <input type="date" name="jadwal_bayar" id="pm_jadwal_bayar" class="form-control form-control-sm" required>
                     </div>
-                    <div class="col-md-6 mb-2">
-                        <label class="mb-1 font-weight-bold" style="font-size:12px;">Nominal Piutang (Rp) <span class="text-danger">*</span></label>
-                        <input type="text" name="nominal_piutang" id="pm_nominal_piutang" class="form-control form-control-sm" placeholder="Contoh: 15000000" required>
+                    <div class="col-md-4 mb-2">
+                        <label class="mb-1 font-weight-bold" style="font-size:12px;">Total Tagihan (Rp) <span class="text-danger">*</span></label>
+                        <input type="text" name="nominal_piutang" id="pm_nominal_piutang" class="form-control form-control-sm" placeholder="Contoh: 185000000" required>
+                    </div>
+
+                    <!-- Detail DP & Cicilan -->
+                    <div class="col-12 mb-2" id="wrapDpCicilan" style="display:none;">
+                        <div class="border rounded p-2 bg-light">
+                            <div class="d-flex justify-content-between align-items-center mb-2">
+                                <strong style="font-size:12px;"><i class="fas fa-calculator text-primary"></i> Rincian DP &amp; Cicilan</strong>
+                                <div>
+                                    <small class="text-muted mr-1">Isi cepat DP:</small>
+                                    <button type="button" class="btn btn-xs btn-outline-primary btn-dp-pct" data-pct="20">20%</button>
+                                    <button type="button" class="btn btn-xs btn-outline-primary btn-dp-pct" data-pct="30">30%</button>
+                                    <button type="button" class="btn btn-xs btn-outline-primary btn-dp-pct" data-pct="50">50%</button>
+                                    <button type="button" class="btn btn-xs btn-outline-secondary btn-dp-pct" data-pct="0">0</button>
+                                </div>
+                            </div>
+                            <div class="row">
+                                <div class="col-md-6 mb-1">
+                                    <label class="mb-1" style="font-size:12px;">DP Awal Sudah Dibayar (Rp, Opsional)</label>
+                                    <input type="text" name="nominal_dp" id="pm_nominal_dp" class="form-control form-control-sm" placeholder="Kosongkan jika DP akan dicatat di Bukti Bayar">
+                                </div>
+                                <div class="col-md-6 mb-1">
+                                    <label class="mb-1" style="font-size:12px;">Tenor / Jumlah Cicilan (kali)</label>
+                                    <input type="number" min="0" max="120" name="tenor_cicilan" id="pm_tenor_cicilan" class="form-control form-control-sm" placeholder="Contoh: 6, 10, atau 12">
+                                </div>
+                            </div>
+                            <div id="dpCicilanPreview" class="text-primary font-weight-bold mt-1" style="font-size:12px;"></div>
+                        </div>
+                    </div>
+
+                    <div class="col-12 mb-2">
+                        <label class="mb-1 font-weight-bold" style="font-size:12px;">Link Dokumen PJB / Perjanjian Induk (Google Drive, Opsional)</label>
+                        <input type="url" name="link_dokumen" id="pm_link_dokumen" class="form-control form-control-sm" placeholder="https://drive.google.com/... (opsional)">
                     </div>
                     <div class="col-12 mb-2">
-                        <label class="mb-1 font-weight-bold" style="font-size:12px;">Catatan (Opsional)</label>
-                        <textarea name="catatan" id="pm_catatan" rows="2" class="form-control form-control-sm" placeholder="Keterangan tambahan piutang..."></textarea>
+                        <label class="mb-1 font-weight-bold" style="font-size:12px;">Catatan / Term of Payments (Opsional)</label>
+                        <textarea name="catatan" id="pm_catatan" rows="2" class="form-control form-control-sm" placeholder="Contoh: DP 30% + Sisa cicil 6x setiap tgl 29"></textarea>
                     </div>
                 </div>
             </div>
@@ -207,7 +265,7 @@
 </div>
 <?php endif; ?>
 
-<!-- Modal Detail & Kelola Piutang Macet -->
+<!-- Modal Detail & Kelola Piutang -->
 <div class="modal fade" id="modalDetailPiutang" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-xl" role="document">
         <div class="modal-content">
@@ -221,21 +279,21 @@
             <div class="modal-body">
                 <!-- Info Ringkas Piutang -->
                 <div class="row bg-light border rounded p-2 mb-3 mx-0" style="font-size:13px;">
-                    <div class="col-md-3"><strong>Customer &amp; Marketing:</strong><div id="infoCustomer">-</div></div>
-                    <div class="col-md-3"><strong>Jadwal Bayar:</strong><div id="infoJadwal">-</div><div id="infoOverdue" class="mt-1">-</div></div>
-                    <div class="col-md-3"><strong>Nominal / Terbayar (ACC):</strong><div id="infoNominal">-</div></div>
+                    <div class="col-md-3"><strong>Customer &amp; Marketing:</strong><div id="infoCustomer">-</div><div id="infoDokumen" class="mt-1"></div></div>
+                    <div class="col-md-3"><strong>Skema &amp; Jadwal Bayar:</strong><div id="infoJadwal">-</div><div id="infoOverdue" class="mt-1">-</div></div>
+                    <div class="col-md-3"><strong>Tagihan / Terbayar:</strong><div id="infoNominal">-</div></div>
                     <div class="col-md-3"><strong>Sisa Piutang:</strong><div id="infoSisa" class="font-weight-bold text-danger">-</div><div id="infoStatus" class="mt-1"></div></div>
                 </div>
 
                 <ul class="nav nav-tabs mb-3" role="tablist">
                     <li class="nav-item">
                         <a class="nav-link active" data-toggle="tab" href="#tabBukti" role="tab">
-                            <i class="fas fa-receipt"></i> Bukti Pembayaran &amp; ACC <span class="badge badge-secondary ml-1" id="cntBukti">0</span>
+                            <i class="fas fa-receipt"></i> Pembayaran (DP / Cicilan) &amp; ACC <span class="badge badge-secondary ml-1" id="cntBukti">0</span>
                         </a>
                     </li>
                     <li class="nav-item">
                         <a class="nav-link" data-toggle="tab" href="#tabKeterangan" role="tab">
-                            <i class="fas fa-comment-dots"></i> Keterangan Pernyataan Customer <span class="badge badge-secondary ml-1" id="cntKet">0</span>
+                            <i class="fas fa-comment-dots"></i> Remarks / Pernyataan Customer <span class="badge badge-secondary ml-1" id="cntKet">0</span>
                         </a>
                     </li>
                 </ul>
@@ -247,26 +305,41 @@
                         <form id="formUploadBukti" class="border rounded p-3 mb-3 bg-light">
                             <input type="hidden" name="id_piutang" id="bukti_id_piutang">
                             <div class="d-flex justify-content-between align-items-center mb-2">
-                                <strong style="font-size:13px;"><i class="fas fa-receipt text-primary"></i> Input Bukti Pembayaran</strong>
+                                <strong style="font-size:13px;"><i class="fas fa-receipt text-primary"></i> Input Pembayaran (DP / Cicilan / Pelunasan)</strong>
                                 <small class="text-muted">
                                     Semua bukti pembayaran berstatus Menunggu ACC dan akan mengurangi sisa piutang setelah tombol ACC ditekan oleh Accounting/Finance.
                                 </small>
                             </div>
                             <div class="row">
-                                <div class="col-md-3 mb-2">
-                                    <label class="mb-1" style="font-size:12px;">Tanggal Bayar <span class="text-danger">*</span></label>
+                                <div class="col-md-2 mb-2">
+                                    <label class="mb-1" style="font-size:12px;">Jenis Bayar <span class="text-danger">*</span></label>
+                                    <select name="jenis_bayar" id="bukti_jenis" class="form-control form-control-sm">
+                                        <option value="CICILAN">Cicilan</option>
+                                        <option value="DP">DP</option>
+                                        <option value="PELUNASAN">Pelunasan</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-2 mb-2" id="wrapCicilanKe">
+                                    <label class="mb-1" style="font-size:12px;">Cicilan Ke-</label>
+                                    <input type="number" min="1" max="120" name="cicilan_ke" id="bukti_cicilan_ke" class="form-control form-control-sm" placeholder="1">
+                                </div>
+                                <div class="col-md-2 mb-2">
+                                    <label class="mb-1" style="font-size:12px;">Tgl Bayar <span class="text-danger">*</span></label>
                                     <input type="date" name="tgl_bayar" id="bukti_tgl" class="form-control form-control-sm" value="<?= date('Y-m-d') ?>" required>
                                 </div>
                                 <div class="col-md-3 mb-2">
                                     <label class="mb-1" style="font-size:12px;">Nominal Bayar (Rp) <span class="text-danger">*</span></label>
-                                    <input type="text" name="nominal_bayar" id="bukti_nominal" class="form-control form-control-sm" placeholder="Contoh: 5000000" required>
+                                    <input type="text" name="nominal_bayar" id="bukti_nominal" class="form-control form-control-sm" placeholder="Contoh: 21583333" required>
                                 </div>
-                                <div class="col-md-6 mb-2">
-                                    <label class="mb-1" style="font-size:12px;">Link Bukti Google Drive (Opsional)</label>
-                                    <input type="url" name="link_bukti" id="bukti_link" class="form-control form-control-sm" placeholder="https://drive.google.com/... (boleh dikosongkan)">
+                                <div class="col-md-3 mb-2">
+                                    <label class="mb-1" style="font-size:12px;">Jadwal Cicilan Berikutnya</label>
+                                    <input type="date" name="jadwal_berikutnya" id="bukti_jadwal_next" class="form-control form-control-sm" title="Jika diisi, jadwal jatuh tempo otomatis bergeser saat bukti di-ACC">
                                 </div>
-                                <div class="col-md-9 mb-2">
-                                    <input type="text" name="keterangan" id="bukti_ket" class="form-control form-control-sm" placeholder="Catatan singkat bukti pembayaran (opsional, misal: transfer tahap 1 BCA)">
+                                <div class="col-md-5 mb-2">
+                                    <input type="url" name="link_bukti" id="bukti_link" class="form-control form-control-sm" placeholder="Link Bukti Google Drive (opsional, boleh dikosongkan)">
+                                </div>
+                                <div class="col-md-4 mb-2">
+                                    <input type="text" name="keterangan" id="bukti_ket" class="form-control form-control-sm" placeholder="Catatan singkat (opsional, misal: transfer BCA)">
                                 </div>
                                 <div class="col-md-3 mb-2">
                                     <button type="submit" class="btn btn-primary btn-sm btn-block" id="btnSubmitBukti">
@@ -281,10 +354,10 @@
                             <table class="table table-sm table-bordered pm-table mb-0">
                                 <thead>
                                     <tr>
-                                        <th>Tgl Bayar</th>
+                                        <th>Tgl &amp; Jenis</th>
                                         <th class="text-right">Nominal</th>
-                                        <th>Link Bukti</th>
-                                        <th>Diupload Oleh</th>
+                                        <th>Link Bukti &amp; Catatan</th>
+                                        <th>Diinput Oleh</th>
                                         <th>Status ACC</th>
                                         <?php if ($can_acc): ?><th class="text-center" style="width:140px;">Aksi ACC</th><?php endif; ?>
                                     </tr>
@@ -301,29 +374,29 @@
                         <?php if ($can_keterangan): ?>
                         <form id="formAddKeterangan" class="border rounded p-3 mb-3 bg-light">
                             <input type="hidden" name="id_piutang" id="ket_id_piutang">
-                            <strong style="font-size:13px;" class="d-block mb-2"><i class="fas fa-edit text-info"></i> Tambah Keterangan Pernyataan Customer</strong>
+                            <strong style="font-size:13px;" class="d-block mb-2"><i class="fas fa-edit text-info"></i> Tambah Remarks / Pernyataan Customer</strong>
                             <div class="row">
                                 <div class="col-md-9 mb-2">
-                                    <label class="mb-1" style="font-size:12px;">Pernyataan Customer <span class="text-danger">*</span></label>
-                                    <textarea name="pernyataan_customer" id="ket_pernyataan" rows="2" class="form-control form-control-sm" placeholder="Tuliskan hasil follow-up / pernyataan customer..." required></textarea>
+                                    <label class="mb-1" style="font-size:12px;">Pernyataan / Update Follow-up <span class="text-danger">*</span></label>
+                                    <textarea name="pernyataan_customer" id="ket_pernyataan" rows="2" class="form-control form-control-sm" placeholder="Tuliskan hasil follow-up / pernyataan customer / status SP / Legal..." required></textarea>
                                 </div>
                                 <div class="col-md-3 mb-2">
                                     <label class="mb-1" style="font-size:12px;">Tgl Janji Bayar (Opsional)</label>
                                     <input type="date" name="tgl_janji_bayar" id="ket_janji" class="form-control form-control-sm mb-2">
                                     <button type="submit" class="btn btn-info btn-sm btn-block" id="btnSubmitKet">
-                                        <i class="fas fa-save"></i> Simpan Keterangan
+                                        <i class="fas fa-save"></i> Simpan Remarks
                                     </button>
                                 </div>
                             </div>
                         </form>
                         <?php else: ?>
                         <div class="alert alert-light border py-2 mb-3" style="font-size:12px;">
-                            <i class="fas fa-info-circle text-info"></i> Penginputan keterangan pernyataan customer khusus untuk peran <strong>Marketing, Legal, Admin Visilab, dan CRO</strong>.
+                            <i class="fas fa-info-circle text-info"></i> Penginputan remarks / pernyataan customer khusus untuk peran <strong>Marketing, Legal, Admin Visilab, dan CRO</strong>.
                         </div>
                         <?php endif; ?>
 
                         <div id="listKeteranganModal">
-                            <div class="text-center text-muted py-3">Belum ada keterangan pernyataan customer.</div>
+                            <div class="text-center text-muted py-3">Belum ada remarks / pernyataan customer.</div>
                         </div>
                     </div>
                 </div>
@@ -341,6 +414,7 @@ document.addEventListener('DOMContentLoaded', function() {
     var CAN_MANAGE = <?= $can_manage ? 'true' : 'false' ?>;
     var CAN_ACC = <?= $can_acc ? 'true' : 'false' ?>;
     var activePiutangId = 0;
+    var activePiutangObj = null;
     var activeTab = 'aktif';
     var rowsById = {};
 
@@ -348,6 +422,20 @@ document.addEventListener('DOMContentLoaded', function() {
         return String(s === null || s === undefined ? '' : s)
             .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
             .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
+
+    function parseNumInput(v) {
+        var s = String(v || '').replace(/[^\d.,]/g, '');
+        if (!s) return 0;
+        if (s.indexOf(',') !== -1 && s.indexOf('.') !== -1) {
+            s = s.lastIndexOf(',') > s.lastIndexOf('.') ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+        } else if (s.indexOf(',') !== -1) {
+            var p = s.split(',');
+            s = p[p.length - 1].length === 2 ? s.replace(',', '.') : s.replace(/,/g, '');
+        } else if ((s.match(/\./g) || []).length > 1 || (s.indexOf('.') !== -1 && s.split('.').pop().length === 3)) {
+            s = s.replace(/\./g, '');
+        }
+        return parseFloat(s) || 0;
     }
 
     function fmtRp(n) {
@@ -368,13 +456,19 @@ document.addEventListener('DOMContentLoaded', function() {
         if (d > 30) return '<span class="badge badge-warning">Terlambat ' + d + ' hari</span>';
         if (d > 0)  return '<span class="badge badge-info">Lewat ' + d + ' hari</span>';
         if (d === 0) return '<span class="badge badge-warning">Jatuh tempo hari ini</span>';
-        return '<span class="badge badge-secondary">Belum jatuh tempo</span>';
+        return '<span class="badge badge-success">Lancar</span>';
     }
 
     function badgeStatusPiutang(status) {
         if (status === 'LUNAS') return '<span class="badge badge-success">LUNAS</span>';
         if (status === 'CICIL') return '<span class="badge badge-info">CICIL</span>';
         return '<span class="badge badge-danger">BELUM LUNAS</span>';
+    }
+
+    function badgeJenisBayar(jenis, cicilanKe) {
+        if (jenis === 'DP') return '<span class="badge badge-primary">DP</span>';
+        if (jenis === 'PELUNASAN') return '<span class="badge badge-success">Pelunasan</span>';
+        return '<span class="badge badge-info">Cicilan' + (cicilanKe ? ' #' + cicilanKe : '') + '</span>';
     }
 
     function badgeAcc(status) {
@@ -396,10 +490,71 @@ document.addEventListener('DOMContentLoaded', function() {
         return '<a href="' + href + '" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-outline-primary"><i class="fas fa-external-link-alt"></i> ' + (isUrl ? 'Buka Link Drive' : esc(b.file_nama_asli || 'Lihat Bukti')) + '</a>';
     }
 
+    function updateDpPreview() {
+        var total = parseNumInput($('#pm_nominal_piutang').val());
+        var dp = parseNumInput($('#pm_nominal_dp').val());
+        var tenor = parseInt($('#pm_tenor_cicilan').val() || 0, 10);
+        if (total <= 0) {
+            $('#dpCicilanPreview').text('');
+            return;
+        }
+        var sisa = Math.max(0, total - dp);
+        var pct = dp > 0 ? Math.round((dp / total) * 1000) / 10 : 0;
+        var parts = [];
+        if (dp > 0) parts.push('DP ' + pct + '% (' + fmtRp(dp) + ')');
+        parts.push('Sisa: ' + fmtRp(sisa));
+        if (tenor > 0 && sisa > 0) {
+            parts.push('Estimasi: ' + fmtRp(Math.round(sisa / tenor)) + ' / cicilan (' + tenor + 'x)');
+        }
+        $('#dpCicilanPreview').text(parts.join(' • '));
+    }
+
+    function toggleSkemaSection() {
+        var isCicil = $('#pm_skema_bayar').val() === 'DP_CICILAN';
+        $('#wrapDpCicilan').toggle(isCicil);
+        if (!isCicil) {
+            $('#pm_nominal_dp').val('');
+            $('#pm_tenor_cicilan').val('');
+            $('#dpCicilanPreview').text('');
+        } else {
+            updateDpPreview();
+        }
+    }
+
+    function syncBuktiFormDefaults(pm, buktiList) {
+        var jenis = $('#bukti_jenis').val();
+        var isCicilan = (jenis === 'CICILAN');
+        $('#wrapCicilanKe').toggle(isCicilan);
+        if (!pm) return;
+        if (isCicilan) {
+            var maxKe = 0;
+            (buktiList || []).forEach(function(b) {
+                if (b.jenis_bayar === 'CICILAN' && b.status_acc !== 'REJECTED') {
+                    var k = parseInt(b.cicilan_ke || 0, 10);
+                    if (k > maxKe) maxKe = k;
+                }
+            });
+            $('#bukti_cicilan_ke').val(maxKe + 1);
+            if (parseFloat(pm.estimasi_cicilan || 0) > 0) {
+                var est = Math.min(parseFloat(pm.sisa_piutang_idr || 0), Math.round(parseFloat(pm.estimasi_cicilan)));
+                if (est > 0) $('#bukti_nominal').val(est);
+            }
+        } else if (jenis === 'PELUNASAN') {
+            $('#bukti_cicilan_ke').val('');
+            if (parseFloat(pm.sisa_piutang_idr || 0) > 0) {
+                $('#bukti_nominal').val(Math.round(parseFloat(pm.sisa_piutang_idr)));
+            }
+        } else {
+            $('#bukti_cicilan_ke').val('');
+        }
+    }
+
     function loadList() {
         $('#tbodyPiutang').html('<tr><td colspan="8" class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin"></i> Memuat data...</td></tr>');
         $.getJSON(BASE + '/ajax_list', {
             mode: activeTab === 'lunas' ? 'lunas' : $('#fltMode').val(),
+            skema_bayar: $('#fltSkema').val(),
+            id_marketing: $('#fltMarketing').val(),
             id_customer: $('#fltCustomer').val(),
             search: $('#fltSearch').val()
         }, function(res) {
@@ -431,7 +586,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 var buktiCell = '<span class="text-muted">Belum ada bukti</span>';
                 if (r.bukti_latest) {
                     var b = r.bukti_latest;
-                    buktiCell = '<div>' + badgeAcc(b.status_acc) +
+                    buktiCell = '<div>' + badgeJenisBayar(b.jenis_bayar, b.cicilan_ke) + ' ' + badgeAcc(b.status_acc) +
                         (r.bukti_total > 1 ? ' <small class="text-muted">(+' + (r.bukti_total - 1) + ')</small>' : '') +
                         '</div><div style="font-size:12px;" class="mt-1">' +
                         renderBuktiLink(b, true) +
@@ -440,7 +595,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         '</div>';
                 }
 
-                var ketCell = '<span class="text-muted">Belum ada keterangan</span>';
+                var ketCell = '<span class="text-muted">Belum ada remarks</span>';
                 if (r.keterangan_latest) {
                     var k = r.keterangan_latest;
                     var snip = String(k.pernyataan_customer || '');
@@ -453,12 +608,24 @@ document.addEventListener('DOMContentLoaded', function() {
                         '</div>';
                 }
 
+                var skemaBadge = r.skema_bayar === 'DP_CICILAN'
+                    ? '<span class="badge badge-light border text-primary">DP + Cicilan' + (r.tenor_cicilan > 0 ? ' ' + r.tenor_cicilan + 'x' : '') + '</span>'
+                    : '<span class="badge badge-light border text-secondary">Tempo</span>';
+
+                var pct = parseFloat(r.persen_terbayar || 0);
                 var sisaCell = '<div class="font-weight-bold ' + (isLunas ? 'text-success' : 'text-danger') + '">' + fmtRp(r.sisa_piutang_idr) + '</div>' +
                     '<div class="text-muted" style="font-size:11px;">Total: ' + fmtRp(r.nominal_piutang) +
-                    (parseFloat(r.total_terbayar || 0) > 0 ? '<br>Bayar: ' + fmtRp(r.total_terbayar) : '') + '</div>' +
+                    (parseFloat(r.total_terbayar || 0) > 0 ? '<br>Terbayar: ' + fmtRp(r.total_terbayar) + ' (' + pct + '%)' : '') +
+                    (r.tenor_cicilan > 0 ? '<br>Cicilan: ' + (r.cicilan_terbayar || 0) + '/' + r.tenor_cicilan : '') +
+                    '</div>' +
+                    '<div class="pm-progress"><div class="pm-progress-bar" style="width:' + Math.min(100, pct) + '%"></div></div>' +
                     '<div class="mt-1">' + badgeStatusPiutang(r.status_piutang) + '</div>';
 
-                var aksiHtml = '<button type="button" class="btn btn-sm btn-outline-primary btn-open-detail" data-id="' + r.id + '" title="Kelola Bukti & Keterangan"><i class="fas fa-folder-open"></i> Kelola</button>';
+                var dokLink = r.link_dokumen
+                    ? '<div class="mt-1"><a href="' + esc(r.link_dokumen) + '" target="_blank" rel="noopener noreferrer" style="font-size:11px;"><i class="fas fa-file-contract"></i> Dokumen PJB</a></div>'
+                    : '';
+
+                var aksiHtml = '<button type="button" class="btn btn-sm btn-outline-primary btn-open-detail" data-id="' + r.id + '" title="Kelola Pembayaran & Remarks"><i class="fas fa-folder-open"></i> Kelola</button>';
                 if (!isLunas && parseInt(r.overdue_days || 0, 10) >= 0) {
                     aksiHtml += ' <button type="button" class="btn btn-sm btn-outline-warning btn-notif-cro-row" data-id="' + r.id + '" data-inv="' + esc(r.no_invoice) + '" title="Kirim notif jatuh tempo ke CRO"><i class="fas fa-bell"></i></button>';
                 }
@@ -469,9 +636,9 @@ document.addEventListener('DOMContentLoaded', function() {
 
                 html += '<tr>' +
                     '<td class="text-center">' + (idx + 1) + '</td>' +
-                    '<td><strong>' + esc(r.no_invoice) + '</strong><div class="text-muted" style="font-size:11px;">Tgl: ' + fmtDate(r.tgl_invoice) + (r.no_po ? ' &bull; PO: ' + esc(r.no_po) : '') + '</div>' +
-                    (r.catatan ? '<div class="text-muted" style="font-size:11px;">' + esc(r.catatan) + '</div>' : '') + '</td>' +
-                    '<td><strong>' + esc(r.nama_customer) + '</strong><div class="text-muted" style="font-size:11px;">Mkt: ' + esc(r.nama_marketing) + '</div></td>' +
+                    '<td><strong>' + esc(r.no_invoice) + '</strong><div class="text-muted" style="font-size:11px;">Start: ' + fmtDate(r.tgl_invoice) + (r.no_po ? ' &bull; PO: ' + esc(r.no_po) : '') + '</div>' +
+                    dokLink + (r.catatan ? '<div class="text-muted" style="font-size:11px;">' + esc(r.catatan) + '</div>' : '') + '</td>' +
+                    '<td><strong>' + esc(r.nama_customer) + '</strong><div class="text-muted" style="font-size:11px;">Mkt: ' + esc(r.nama_marketing) + '</div><div class="mt-1">' + skemaBadge + '</div></td>' +
                     '<td><div class="font-weight-bold">' + fmtDate(r.jadwal_bayar) + '</div><div>' + badgeOverdue(r.overdue_days, r.status_piutang) + '</div></td>' +
                     '<td class="text-right">' + sisaCell + '</td>' +
                     '<td>' + buktiCell + '</td>' +
@@ -495,13 +662,22 @@ document.addEventListener('DOMContentLoaded', function() {
             var pm = res.data.piutang;
             var bukti = res.data.bukti || [];
             var ket = res.data.keterangan || [];
+            activePiutangObj = { pm: pm, bukti: bukti };
 
             $('#mdlTitle').text('Invoice ' + pm.no_invoice);
-            $('#mdlSub').text('Tgl Invoice: ' + fmtDate(pm.tgl_invoice) + (pm.no_po ? ' • PO: ' + pm.no_po : '') + ' • Diinput oleh: ' + (pm.created_by_name || '-') + ' (' + (pm.created_by_role || '-') + ')');
+            $('#mdlSub').text('Start: ' + fmtDate(pm.tgl_invoice) + (pm.no_po ? ' • PO: ' + pm.no_po : '') + ' • Diinput oleh: ' + (pm.created_by_name || '-') + ' (' + (pm.created_by_role || '-') + ')');
             $('#infoCustomer').html('<div>' + esc(pm.nama_customer || '-') + '</div><small class="text-muted">Mkt: ' + esc(pm.nama_marketing || '-') + '</small>');
-            $('#infoJadwal').text(fmtDate(pm.jadwal_bayar));
+            $('#infoDokumen').html(pm.link_dokumen ? '<a href="' + esc(pm.link_dokumen) + '" target="_blank" rel="noopener noreferrer" class="btn btn-xs btn-outline-info"><i class="fas fa-file-contract"></i> Buka Dokumen PJB</a>' : '');
+
+            var skemaLbl = pm.skema_bayar === 'DP_CICILAN'
+                ? ('DP + Cicilan' + (pm.tenor_cicilan > 0 ? ' (' + pm.tenor_cicilan + 'x)' : ''))
+                : 'Tempo';
+            $('#infoJadwal').html('<div>' + esc(skemaLbl) + '</div><div class="font-weight-bold">' + fmtDate(pm.jadwal_bayar) + '</div>');
             $('#infoOverdue').html(badgeOverdue(pm.overdue_days, pm.status_piutang));
-            $('#infoNominal').html('<div>Tagihan: <strong>' + fmtRp(pm.nominal_piutang) + '</strong></div><div class="text-success">Terbayar: ' + fmtRp(pm.total_terbayar) + '</div>');
+
+            var dpTxt = parseFloat(pm.nominal_dp || 0) > 0 ? '<div class="text-muted" style="font-size:11px;">Termasuk DP awal: ' + fmtRp(pm.nominal_dp) + '</div>' : '';
+            var estTxt = parseFloat(pm.estimasi_cicilan || 0) > 0 ? '<div class="text-muted" style="font-size:11px;">Est. cicilan: ' + fmtRp(Math.round(pm.estimasi_cicilan)) + '/x</div>' : '';
+            $('#infoNominal').html('<div>Total: <strong>' + fmtRp(pm.nominal_piutang) + '</strong></div><div class="text-success">Terbayar: ' + fmtRp(pm.total_terbayar) + ' (' + (pm.persen_terbayar || 0) + '%)</div>' + dpTxt + estTxt);
             $('#infoSisa').text(fmtRp(pm.sisa_piutang_idr)).toggleClass('text-success', pm.status_piutang === 'LUNAS').toggleClass('text-danger', pm.status_piutang !== 'LUNAS');
             $('#infoStatus').html(badgeStatusPiutang(pm.status_piutang));
 
@@ -509,6 +685,9 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#ket_id_piutang').val(pm.id);
             $('#cntBukti').text(bukti.length);
             $('#cntKet').text(ket.length);
+
+            $('#bukti_jenis').val(pm.skema_bayar === 'DP_CICILAN' ? 'CICILAN' : 'PELUNASAN');
+            syncBuktiFormDefaults(pm, bukti);
 
             var bHtml = '';
             if (!bukti.length) {
@@ -534,7 +713,8 @@ document.addEventListener('DOMContentLoaded', function() {
                         }
                     }
                     bHtml += '<tr>' +
-                        '<td>' + fmtDate(b.tgl_bayar) + '</td>' +
+                        '<td><div>' + fmtDate(b.tgl_bayar) + '</div><div class="mt-1">' + badgeJenisBayar(b.jenis_bayar, b.cicilan_ke) + '</div>' +
+                        (b.jadwal_berikutnya ? '<div class="text-muted mt-1" style="font-size:11px;">Next: ' + fmtDate(b.jadwal_berikutnya) + '</div>' : '') + '</td>' +
                         '<td class="text-right font-weight-bold">' + fmtRp(b.nominal_bayar) + '</td>' +
                         '<td>' + renderBuktiLink(b, false) +
                         (b.keterangan ? '<div class="text-muted mt-1" style="font-size:11px;">' + esc(b.keterangan) + '</div>' : '') + '</td>' +
@@ -548,7 +728,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
             var kHtml = '';
             if (!ket.length) {
-                kHtml = '<div class="text-center text-muted py-3">Belum ada keterangan pernyataan customer.</div>';
+                kHtml = '<div class="text-center text-muted py-3">Belum ada remarks / pernyataan customer.</div>';
             } else {
                 ket.forEach(function(k) {
                     kHtml += '<div class="pm-timeline-item">' +
@@ -570,7 +750,7 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     $('#btnReload').on('click', loadList);
-    $('#fltMode, #fltCustomer').on('change', loadList);
+    $('#fltMode, #fltSkema, #fltMarketing, #fltCustomer').on('change', loadList);
     $('#fltSearch').on('keyup', function(e) { if (e.key === 'Enter') loadList(); });
     $('.pm-tab-switch').on('click', function(e) {
         e.preventDefault();
@@ -583,11 +763,32 @@ document.addEventListener('DOMContentLoaded', function() {
         loadList();
     });
 
+    $('#bukti_jenis').on('change', function() {
+        if (activePiutangObj) {
+            syncBuktiFormDefaults(activePiutangObj.pm, activePiutangObj.bukti);
+        }
+    });
+
     if (CAN_MANAGE) {
+        $('#pm_skema_bayar').on('change', toggleSkemaSection);
+        $('#pm_nominal_piutang, #pm_nominal_dp, #pm_tenor_cicilan').on('input', updateDpPreview);
+        $('.btn-dp-pct').on('click', function() {
+            var pct = parseFloat($(this).data('pct') || 0);
+            var total = parseNumInput($('#pm_nominal_piutang').val());
+            if (pct <= 0) {
+                $('#pm_nominal_dp').val('');
+            } else if (total > 0) {
+                $('#pm_nominal_dp').val(Math.round(total * pct / 100));
+            }
+            updateDpPreview();
+        });
+
         $('#btnTambahPiutang').on('click', function() {
             $('#formPiutangManual')[0].reset();
             $('#pm_id').val(0);
-            $('#mdlFormTitle').text('Tambah Piutang Manual');
+            $('#pm_skema_bayar').val('TEMPO');
+            toggleSkemaSection();
+            $('#mdlFormTitle').text('Tambah Piutang');
             $('#modalFormPiutang').modal('show');
         });
 
@@ -600,10 +801,15 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#pm_no_po').val(r.no_po || '');
             $('#pm_id_customer').val(r.id_customer || '');
             $('#pm_id_marketing').val(r.id_marketing || '');
+            $('#pm_skema_bayar').val(r.skema_bayar || 'TEMPO');
             $('#pm_jadwal_bayar').val(r.jadwal_bayar ? String(r.jadwal_bayar).slice(0, 10) : '');
             $('#pm_nominal_piutang').val(r.nominal_piutang || '');
+            $('#pm_nominal_dp').val(parseFloat(r.nominal_dp || 0) > 0 ? r.nominal_dp : '');
+            $('#pm_tenor_cicilan').val(parseInt(r.tenor_cicilan || 0, 10) > 0 ? r.tenor_cicilan : '');
+            $('#pm_link_dokumen').val(r.link_dokumen || '');
             $('#pm_catatan').val(r.catatan || '');
-            $('#mdlFormTitle').text('Edit Piutang Manual');
+            toggleSkemaSection();
+            $('#mdlFormTitle').text('Edit Piutang');
             $('#modalFormPiutang').modal('show');
         });
 
@@ -754,7 +960,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 loadDetail(activePiutangId, false);
                 loadList();
             } else {
-                Swal.fire('Gagal', res ? res.msg : 'Gagal menyimpan keterangan', 'error');
+                Swal.fire('Gagal', res ? res.msg : 'Gagal menyimpan remarks', 'error');
             }
         }, 'json').fail(function() {
             btn.prop('disabled', false);
