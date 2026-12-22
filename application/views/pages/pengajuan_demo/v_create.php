@@ -13,7 +13,12 @@
                         </div>
                         <div class="col-md-6 form-group">
                             <label>Nama Pelanggan / Instansi <span class="text-danger">*</span></label>
-                            <input type="text" name="nama_instansi" class="form-control" required placeholder="Contoh: RSUD Arifin Achmad">
+                            <input type="text" name="nama_instansi" list="list_pelanggan_dl" class="form-control" required placeholder="Ketik atau pilih dari Pelanggan / Calon Pelanggan" autocomplete="off">
+                            <datalist id="list_pelanggan_dl">
+                                <?php if (!empty($list_pelanggan)): foreach ($list_pelanggan as $lp): ?>
+                                    <option value="<?= html_escape($lp['nama']) ?>"><?= html_escape($lp['tipe']) ?></option>
+                                <?php endforeach; endif; ?>
+                            </datalist>
                         </div>
                         <div class="col-md-6 form-group">
                             <label>Tanggal & Jam Mulai <span class="text-danger">*</span></label>
@@ -58,13 +63,18 @@
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><input type="text" name="nama_unit[]" class="form-control form-control-sm" placeholder="Nama unit"></td>
+                                    <td><input type="text" name="nama_unit[]" list="list_unit_stok_dl" class="form-control form-control-sm" placeholder="Ketik atau pilih unit dari stok gudang" autocomplete="off"></td>
                                     <td><input type="number" name="jumlah[]" class="form-control form-control-sm" value="1" min="1"></td>
                                     <td><input type="text" name="keterangan_unit[]" class="form-control form-control-sm" placeholder="Kebutuhan khusus"></td>
                                     <td class="text-center"><button type="button" class="btn btn-sm btn-danger btn-del-row">&times;</button></td>
                                 </tr>
                             </tbody>
                         </table>
+                        <datalist id="list_unit_stok_dl">
+                            <?php if (!empty($list_unit_stok)): foreach ($list_unit_stok as $lu): ?>
+                                <option value="<?= html_escape($lu->nama_barang) ?>"><?= !empty($lu->kode_barang) ? html_escape($lu->kode_barang) : '' ?></option>
+                            <?php endforeach; endif; ?>
+                        </datalist>
                     </div>
                 </div>
                 <footer class="card-footer text-right">
@@ -87,7 +97,7 @@ document.addEventListener('DOMContentLoaded', function() {
     document.getElementById('btn_add_unit').addEventListener('click', function() {
         var tbody = document.querySelector('#tbl_unit_demo tbody');
         var tr = document.createElement('tr');
-        tr.innerHTML = '<td><input type="text" name="nama_unit[]" class="form-control form-control-sm" placeholder="Nama unit"></td>' +
+        tr.innerHTML = '<td><input type="text" name="nama_unit[]" list="list_unit_stok_dl" class="form-control form-control-sm" placeholder="Ketik atau pilih unit dari stok gudang" autocomplete="off"></td>' +
             '<td><input type="number" name="jumlah[]" class="form-control form-control-sm" value="1" min="1"></td>' +
             '<td><input type="text" name="keterangan_unit[]" class="form-control form-control-sm" placeholder="Kebutuhan khusus"></td>' +
             '<td class="text-center"><button type="button" class="btn btn-sm btn-danger btn-del-row">&times;</button></td>';
