@@ -289,12 +289,12 @@ class Jadwal_instalasi extends CI_Controller
             $pelangganList = $this->db->get('pelanggan')->result();
         }
 
-        // Ambil daftar kategori tiket (topik) untuk modal Buat Ticketing
+        // Ambil daftar kategori tiket (topik_tiket) untuk modal Buat Ticketing
         $kategoriTiketList = [];
-        if ($this->db->table_exists('topik')) {
-            $tFields = array_flip($this->db->list_fields('topik'));
+        if ($this->db->table_exists('topik_tiket')) {
+            $tFields = array_flip($this->db->list_fields('topik_tiket'));
             if (isset($tFields['id_topik'], $tFields['nama'])) {
-                $this->db->select('id_topik, nama')->from('topik');
+                $this->db->select('id_topik, nama')->from('topik_tiket');
                 if (isset($tFields['is_active'])) $this->db->where('is_active', 1);
                 if (isset($tFields['status'])) $this->db->where('status', 1);
                 $this->db->order_by('nama', 'ASC');
@@ -648,28 +648,22 @@ class Jadwal_instalasi extends CI_Controller
         $isInstalasiOnly = $this->isPoInstalasi($row);
         $verifier1Label = $isInstalasiOnly ? 'Head of Technician' : 'Admin Visilab';
 
-        if ($side === 'visilab') {
-            $canVerif1 = $roles['is_admin'] || ($isInstalasiOnly ? $roles['is_head_tech'] : $roles['is_visilab_cro']);
-            if (!$canVerif1) {
-                return $this->jsonOut(['status' => false, 'message' => 'Untuk ' . $row->jenis_po . ', verifikasi kelayakan dilakukan oleh ' . $verifier1Label . '.'], 403);
-            }
-            $update['verif_visilab_by'] = $roles['uid'];
-            $update['verif_visilab_at'] = date('Y-m-d H:i:s');
-        } elseif ($side === 'teknisi') {
-            if (!$roles['is_teknisi'] && !$roles['is_admin']) {
-                return $this->jsonOut(['status' => false, 'message' => 'Hanya Teknisi yang dapat memverifikasi sisi Teknisi.'], 403);
-            }
-            $update['verif_teknisi_by'] = $roles['uid'];
-            $update['verif_teknisi_at'] = date('Y-m-d H:i:s');
-        } else {
-            return $this->jsonOut(['status' => false, 'message' => 'Parameter verifikasi tidak valid.'], 422);
+        if ($side !== 'visilab') {
+            return $this->jsonOut(['status' => false, 'message' => 'Verifikasi kelayakan hanya dilakukan oleh ' . $verifier1Label . '.'], 422);
         }
+
+        $canVerif1 = $roles['is_admin'] || ($isInstalasiOnly ? $roles['is_head_tech'] : $roles['is_visilab_cro']);
+        if (!$canVerif1) {
+            return $this->jsonOut(['status' => false, 'message' => 'Untuk ' . $row->jenis_po . ', verifikasi kelayakan dilakukan oleh ' . $verifier1Label . '.'], 403);
+        }
+        $update['verif_visilab_by'] = $roles['uid'];
+        $update['verif_visilab_at'] = date('Y-m-d H:i:s');
 
         $this->Md_jadwal_instalasi->update($id, $update);
         $updated = $this->Md_jadwal_instalasi->getById($id);
 
         $justLocked = false;
-        if (!empty($updated->verif_visilab_at) && !empty($updated->verif_teknisi_at) && (int) $updated->is_locked === 0) {
+        if (!empty($updated->verif_visilab_at) && (int) $updated->is_locked === 0) {
             $conflict = $this->Md_jadwal_instalasi->checkTeknisiConflict(
                 $updated->teknisi_id,
                 $updated->tanggal_mulai,
@@ -703,18 +697,11 @@ class Jadwal_instalasi extends CI_Controller
             }
             $this->notifyDivisionRoom('wa_teknisi_vym', $lockMsg, $roles['uid']);
             $this->notifyDivisionRoom('wa_visilab', $lockMsg, $roles['uid']);
-        } else {
-            // Ingatkan pihak lainnya yang belum memverifikasi
-            if ($side === 'visilab' && $updated->teknisi_id) {
-                $this->notifyUser($updated->teknisi_id, $verifier1Label . ' telah memverifikasi ' . $updated->kode_jadwal . ' (' . $updated->nama_customer . '). Mohon verifikasi dari sisi Teknisi agar jadwal terkunci.', $roles['uid']);
-            } elseif ($side === 'teknisi') {
-                $this->notifyRole($isInstalasiOnly ? 'head_tech' : 'visilab', 'Teknisi telah memverifikasi ' . $updated->kode_jadwal . ' (' . $updated->nama_customer . '). Mohon verifikasi dari sisi ' . $verifier1Label . ' agar jadwal terkunci.', $roles['uid']);
-            }
         }
 
         $msg = $justLocked
-            ? 'Verifikasi lengkap! Jadwal TERKUNCI & tersinkron ke kalender Visilab. Silakan lanjutkan Buat Job Tiket.'
-            : 'Verifikasi berhasil dicatat. Menunggu verifikasi pihak lainnya untuk mengunci jadwal.';
+            ? 'Verifikasi selesai! Jadwal TERKUNCI & tersinkron ke kalender Visilab. Silakan lanjutkan Buat Job Tiket.'
+            : 'Verifikasi berhasil dicatat.';
 
         $this->jsonOut(['status' => true, 'message' => $msg, 'data' => $updated]);
     }

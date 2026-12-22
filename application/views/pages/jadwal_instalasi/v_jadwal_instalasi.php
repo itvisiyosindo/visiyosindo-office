@@ -995,13 +995,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 + '<div class="col-md-3"><button type="submit" class="btn btn-xs btn-outline-primary btn-block">Simpan Catatan Form</button></div>'
                 + '</form></div>';
 
-            // 2. Verifikasi Ganda (Head of Technician untuk PO Mesin / Admin Visilab untuk Ukes & Upar + Teknisi)
-            h += '<div class="ji-step-box"><h6><span>2. Verifikasi Kelayakan (' + verifier1Label + ' &amp; Teknisi)</span>' + (d.is_locked == 1 ? badge('TERKUNCI', 'primary') : badge('MENUNGGU VERIFIKASI', 'warning')) + '</h6><div class="row">'
-                + '<div class="col-md-6 mb-1">' + verifier1Label + ': ' + (d.verif_visilab_at ? '<span class="text-success font-weight-bold">Layak</span> (' + esc(d.verif_visilab_nama || '') + ')' : '<span class="text-warning">Belum</span>')
+            // 2. Verifikasi Kelayakan (PO Mesin: Head of Technician; Ukes & Upar: Admin Visilab / Sukma)
+            h += '<div class="ji-step-box"><h6><span>2. Verifikasi Kelayakan (' + verifier1Label + ')</span>' + (d.is_locked == 1 ? badge('TERKUNCI', 'primary') : badge('MENUNGGU VERIFIKASI', 'warning')) + '</h6><div class="row">'
+                + '<div class="col-md-12 mb-1">' + verifier1Label + ': ' + (d.verif_visilab_at ? '<span class="text-success font-weight-bold">Layak</span> (' + esc(d.verif_visilab_nama || '') + ')' : '<span class="text-warning">Belum</span>')
                 + (!d.verif_visilab_at && canVerif1 ? ' <button type="button" class="btn btn-xs btn-success ml-2 btnVerify" data-side="visilab">Verifikasi ' + verifier1Label + '</button>' : '')
-                + '</div>'
-                + '<div class="col-md-6 mb-1">Teknisi: ' + (d.verif_teknisi_at ? '<span class="text-success font-weight-bold">Layak</span> (' + esc(d.verif_teknisi_nama || '') + ')' : '<span class="text-warning">Belum</span>')
-                + (!d.verif_teknisi_at && (ROLES.is_teknisi || ROLES.is_admin) ? ' <button type="button" class="btn btn-xs btn-success ml-2 btnVerify" data-side="teknisi">Verifikasi Teknisi</button>' : '')
                 + '</div></div></div>';
 
             // 3, 4, 5, 6, 7: Aktif setelah verifikasi terkunci
@@ -2035,6 +2032,7 @@ document.addEventListener('DOMContentLoaded', function() {
         var d = currentDetail;
         $('#formBuatTiket')[0].reset();
         initSelect2();
+        $('#bt_kategori').val('').trigger('change');
         if (d.id_pelanggan && $('#bt_list_pelanggan option[value="' + d.id_pelanggan + '"]').length) {
             $('#bt_chk_manual').prop('checked', false).trigger('change');
             $('#bt_list_pelanggan').val(String(d.id_pelanggan)).trigger('change');
@@ -2053,7 +2051,8 @@ document.addEventListener('DOMContentLoaded', function() {
         if (d.teknisi_nama) descParts.push('Teknisi: ' + d.teknisi_nama);
         if (d.catatan) descParts.push('Catatan: ' + d.catatan);
         $('#bt_deskripsi').val(descParts.join('\n'));
-        var today = new Date().toISOString().slice(0, 10);
+        var now = new Date();
+        var today = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
         $('#bt_start').val(d.tanggal_mulai || today);
         $('#bt_end').val(d.tanggal_selesai || d.tanggal_mulai || today);
         var dl = (d.tanggal_selesai && d.tanggal_selesai >= today) ? d.tanggal_selesai : ((d.tanggal_mulai && d.tanggal_mulai >= today) ? d.tanggal_mulai : today);

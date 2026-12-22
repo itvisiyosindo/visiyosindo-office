@@ -676,9 +676,6 @@ class Md_jadwal_instalasi extends CI_Model
                     $tasks[] = 'Verifikasi Kelayakan (Admin Visilab)';
                 }
             }
-            if ($r->status === 'rencana' && !$r->verif_teknisi_at && (!empty($roles['is_teknisi']) || !empty($roles['is_admin']))) {
-                $tasks[] = 'Verifikasi Kelayakan (Teknisi)';
-            }
             if ((int) $r->is_locked === 1 && empty($r->id_tiket) && (!empty($roles['is_visilab_cro']) || !empty($roles['is_head_tech']) || !empty($roles['is_admin']))) {
                 $tasks[] = 'Buat Job Tiket';
             }
