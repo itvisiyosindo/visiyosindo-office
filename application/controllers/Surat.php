@@ -2108,6 +2108,7 @@ class Surat extends CI_Controller
 				$lastSpId,
 				15
 			);
+			$this->_sendSkdWa($targetNotifId, 'pengajuan', $lastSpId, $kode, $data['perihal'], sessPenggunaId());
 			$this->md_surat_list->NotifikasiNonAktifExpired();
 			//send notif wa
 			// $dataWa = [
@@ -5747,6 +5748,7 @@ class Surat extends CI_Controller
 							$id,
 							15
 						);
+						$this->_sendSkdWa((int)$skdRows[0]->id_pengguna, 'approve', $id, $skdRows[0]->kode, $skdRows[0]->perihal, (int)$skdRows[0]->id_pengguna);
 					}
 
 					//send notif wa
@@ -11931,10 +11933,47 @@ class Surat extends CI_Controller
 			$id,
 			15
 		);
-		if ($sent) {
+		$waSent = $this->_sendSkdWa($targetId, 'pengajuan', $id, $skd->kode, $skd->perihal, (int)$skd->id_pengguna);
+		if ($sent || $waSent) {
 			addLog('Resend Notif SKD', 'Kirim ulang notifikasi SKD ' . $skd->kode . ' ke user ID ' . $targetId);
-			ajaxReturnDie('success', 'Notifikasi berhasil dikirim ulang ke penandatangan.');
+			ajaxReturnDie('success', 'Notifikasi' . ($waSent ? ' (Inbox & WA)' : ' (Inbox)') . ' berhasil dikirim ulang ke penandatangan.');
 		}
 		ajaxReturnDie('info', 'Notifikasi baru saja dikirim (tunggu 60 detik untuk kirim ulang).');
+	}
+
+	private function _sendSkdWa($recipientId, $mode, $skdId, $kode, $perihal, $pengajuId = 0)
+	{
+		$penerima = $this->md_pengguna->getById((int)$recipientId);
+		if (empty($penerima[0]->no_hp)) {
+			return false;
+		}
+		$pengaju = $pengajuId > 0 ? $this->md_pengguna->getById((int)$pengajuId) : [];
+		$namaPengaju = !empty($pengaju[0]->nama) ? $pengaju[0]->nama : 'Admin';
+		$namaPenerima = !empty($penerima[0]->nama) ? $penerima[0]->nama : 'Penandatangan';
+
+		$dataWa = [
+			'id'           => $skdId,
+			'link'         => 'surat/show/detail_surat/skd/' . $skdId . '/1',
+			'namaSurat'    => 'Surat Keputusan Direksi',
+			'noPenerima'   => $penerima[0]->no_hp,
+			'kodeSurat'    => $kode,
+			'namaPengaju'  => $namaPengaju,
+			'perihal'      => (string)$perihal,
+			'namaPenerima' => $namaPenerima,
+			'ttd_sebelum1' => '',
+			'ttd_sebelum2' => '',
+			'ttd_sebelum3' => '',
+			'ttd_sebelum4' => ''
+		];
+
+		if ($mode === 'approve' && function_exists('waSuratAprovAll')) {
+			@waSuratAprovAll($dataWa);
+			return true;
+		}
+		if ($mode === 'pengajuan' && function_exists('waSuratAprovOnProg')) {
+			@waSuratAprovOnProg($dataWa);
+			return true;
+		}
+		return false;
 	}
 }
