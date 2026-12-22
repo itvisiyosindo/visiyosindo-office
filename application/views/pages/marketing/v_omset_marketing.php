@@ -742,7 +742,7 @@ document.addEventListener('DOMContentLoaded', function () {
 			return;
 		}
 		let html = '';
-		rows.forEach(function (r, idx) {
+		activeRows.forEach(function (r, idx) {
 			const hasOmset = (Number(r.omset) || 0) > 0;
 			const rankCls = idx === 0 ? 'r1' : (idx === 1 ? 'r2' : (idx === 2 ? 'r3' : ''));
 			const rankCell = hasOmset

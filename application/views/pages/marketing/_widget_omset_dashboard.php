@@ -655,7 +655,7 @@ $bulanNames = [
 				'<th>Rank</th><th>Marketing</th><th class="text-right">Nilai PO</th>' +
 				'<th class="text-center">PO</th><th class="text-right">Achievement</th>' +
 				'</tr></thead><tbody>';
-			list.slice(0, 10).forEach(function (r) {
+			activeList.slice(0, 10).forEach(function (r) {
 				var hasOmset = (Number(r.omset) || 0) > 0;
 				var rk = hasOmset ? (r.rank || 0) : 0;
 				var rCls = rk > 0 && rk <= 3 ? ('r' + rk) : '';
