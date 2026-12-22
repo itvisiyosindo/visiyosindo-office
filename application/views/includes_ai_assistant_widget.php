@@ -8,15 +8,52 @@
 </script>
 <style>
   .ai-avatar-launcher {
-    position: fixed; bottom: 20px; left: 20px;
-    cursor: grab; z-index: 9990; user-select: none;
+    position: fixed; bottom: 84px; right: 20px; left: auto;
+    cursor: grab; z-index: 1035; user-select: none; touch-action: none;
+    transition: opacity 0.2s ease, transform 0.2s ease;
   }
   .ai-avatar-launcher.dragging { cursor: grabbing; }
+  .ai-avatar-launcher.vision-hidden,
+  .ai-avatar-launcher.vision-chat-hidden { display: none !important; }
+  .vision-3d-canvas {
+    position: relative; width: 112px; height: 112px;
+  }
+  .vision-hide-btn {
+    position: absolute; top: 2px; right: 2px; z-index: 5;
+    width: 24px; height: 24px; border-radius: 50%;
+    border: 1px solid #cbd5e1; background: rgba(255, 255, 255, 0.92);
+    color: #475569; font-size: 11px; line-height: 1;
+    display: inline-flex; align-items: center; justify-content: center;
+    cursor: pointer; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.16);
+    opacity: 0.72; transition: opacity 0.15s ease, background 0.15s ease, color 0.15s ease;
+  }
+  .ai-avatar-launcher:hover .vision-hide-btn,
+  .vision-hide-btn:focus { opacity: 1; }
+  .vision-hide-btn:hover { background: #ef4444; color: #fff; border-color: #ef4444; }
+  .vision-minimized-pill {
+    position: fixed; bottom: 88px; right: 0; z-index: 1035;
+    display: none; align-items: center; gap: 6px;
+    padding: 7px 11px 7px 12px; border: 1px solid rgba(255, 255, 255, 0.25);
+    border-right: none; border-radius: 999px 0 0 999px;
+    background: linear-gradient(135deg, #1e3a8a 0%, #2563eb 100%);
+    color: #fff; font-size: 11.5px; font-weight: 700; letter-spacing: 0.2px;
+    cursor: pointer; box-shadow: -4px 6px 18px rgba(30, 58, 138, 0.28);
+    transition: transform 0.15s ease, padding-right 0.15s ease;
+  }
+  .vision-minimized-pill:hover { padding-right: 15px; }
+  .vision-minimized-pill.show { display: inline-flex; }
+  .vision-minimized-pill.vision-chat-hidden { display: none !important; }
+  .vision-lunch-bubble {
+    display: none; position: absolute; bottom: 105%; right: 0; left: auto; width: 220px;
+    background: #ffffff; color: #0f172a; font-size: 11.5px; line-height: 1.4;
+    padding: 8px 11px; border-radius: 12px;
+    box-shadow: 0 8px 20px rgba(15, 23, 42, 0.18); border: 1px solid #cbd5e1; z-index: 1037;
+  }
   .ai-chat-panel {
     position: fixed; bottom: 90px; right: 92px; width: 340px; max-width: calc(100vw - 24px);
-    height: 430px; max-height: calc(100vh - 100px); background: #ffffff; border-radius: 16px;
+    height: 430px; max-height: calc(100dvh - 100px); background: #ffffff; border-radius: 16px;
     box-shadow: 0 18px 45px rgba(15, 23, 42, 0.22); border: 1px solid #e2e8f0;
-    display: none; flex-direction: column; overflow: hidden; z-index: 9991;
+    display: none; flex-direction: column; overflow: hidden; z-index: 1036;
   }
   .ai-chat-panel.open { display: flex; }
   .ai-chat-header {
@@ -46,15 +83,35 @@
   .ai-send-btn {
     width: 32px; height: 32px; border-radius: 50%; border: none; background: #2563eb; color: #fff; cursor: pointer;
   }
+  /* Sembunyikan total di mode standalone Internal Chat */
+  body.icw-standalone-app #visionLauncher,
+  body.icw-standalone-app #visionMinimizedPill,
+  body.icw-standalone-app #vymAiChatPanel {
+    display: none !important;
+  }
+  @media (max-width: 768px) {
+    .ai-avatar-launcher { bottom: 78px; right: 12px; }
+    .vision-3d-canvas { width: 76px; height: 76px; }
+    .vision-hide-btn { opacity: 0.95; width: 22px; height: 22px; font-size: 10px; top: -2px; right: -2px; }
+    .vision-minimized-pill { bottom: 82px; padding: 6px 9px 6px 10px; font-size: 11px; }
+  }
 </style>
 
-<div class="ai-avatar-launcher" id="visionLauncher" title="VISION — Asisten Kerja Cerdas VYM">
-  <div id="visionLunchBubble" style="display:none; position:absolute; bottom:105%; left:0; width:220px; background:#ffffff; color:#0f172a; font-size:11.5px; line-height:1.4; padding:8px 11px; border-radius:12px; box-shadow:0 8px 20px rgba(15,23,42,0.18); border:1px solid #cbd5e1; z-index:9992;">
+<div class="ai-avatar-launcher" id="visionLauncher" title="VISION — Asisten Kerja Cerdas VYM (geser untuk pindah posisi)">
+  <button type="button" class="vision-hide-btn" id="visionHideBtn" title="Sembunyikan VISION" aria-label="Sembunyikan VISION">
+    <i class="fas fa-times"></i>
+  </button>
+  <div id="visionLunchBubble" class="vision-lunch-bubble">
     <div style="font-weight:700; color:#1e3a8a; margin-bottom:2px;">🍱 Waktunya Makan Siang!</div>
     Jangan lupa makan siang ya <strong><?= htmlspecialchars(sessNama()) ?></strong>, supaya tetap semangat kerja sampai pulang! 💪
   </div>
-  <div id="vision3dCanvas" style="position:relative; width:125px; height:125px;"></div>
+  <div id="vision3dCanvas" class="vision-3d-canvas"></div>
 </div>
+
+<button type="button" class="vision-minimized-pill" id="visionMinimizedPill" title="Tampilkan kembali VISION">
+  <i class="fas fa-robot"></i>
+  <span>VISION</span>
+</button>
 
 <div class="ai-chat-panel" id="vymAiChatPanel">
   <div class="ai-chat-header">
@@ -94,9 +151,23 @@ if (container) {
   const scene = new THREE.Scene();
   const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
   const renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true, preserveDrawingBuffer: true });
-  renderer.setSize(125, 125);
-  renderer.setPixelRatio(window.devicePixelRatio);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.domElement.style.width = '100%';
+  renderer.domElement.style.height = '100%';
+  renderer.domElement.style.display = 'block';
   container.appendChild(renderer.domElement);
+
+  function syncCanvasSize() {
+    const fallback = window.innerWidth <= 768 ? 76 : 112;
+    const w = container.clientWidth || fallback;
+    const h = container.clientHeight || w;
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+  }
+  syncCanvasSize();
+  window.syncVisionCanvasSize = syncCanvasSize;
+  window.addEventListener('resize', syncCanvasSize);
 
   scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1.8));
   const dir = new THREE.DirectionalLight(0xffffff, 2.0);
@@ -163,42 +234,196 @@ if (container) {
 
 <script>
 (function() {
+  var POS_KEY = 'vym_vision_pos_v1';
+  var HIDE_KEY = 'vym_vision_hidden_v1';
   var launcher = document.getElementById('visionLauncher');
-  var isDragging = false, hasMoved = false, startX, startY, origLeft, origTop;
+  var hideBtn = document.getElementById('visionHideBtn');
+  var pill = document.getElementById('visionMinimizedPill');
+  var panel = document.getElementById('vymAiChatPanel');
+  var lunchBubble = document.getElementById('visionLunchBubble');
+  if (!launcher) return;
 
-  launcher.addEventListener('mousedown', function(e) {
+  function getLauncherSize() {
+    var r = launcher.getBoundingClientRect();
+    var fallback = window.innerWidth <= 768 ? 76 : 112;
+    return { w: r.width || fallback, h: r.height || fallback };
+  }
+
+  function clampPosition(left, top) {
+    var sz = getLauncherSize();
+    var maxLeft = Math.max(8, window.innerWidth - sz.w - 8);
+    var maxTop = Math.max(8, window.innerHeight - sz.h - 8);
+    return {
+      left: Math.max(8, Math.min(maxLeft, left)),
+      top: Math.max(8, Math.min(maxTop, top))
+    };
+  }
+
+  function syncBubbleAlignment() {
+    if (!lunchBubble) return;
+    var r = launcher.getBoundingClientRect();
+    if (r.left < window.innerWidth / 2) {
+      lunchBubble.style.left = '0';
+      lunchBubble.style.right = 'auto';
+    } else {
+      lunchBubble.style.right = '0';
+      lunchBubble.style.left = 'auto';
+    }
+  }
+
+  function applySavedPosition() {
+    try {
+      var raw = localStorage.getItem(POS_KEY);
+      if (!raw) return;
+      var saved = JSON.parse(raw);
+      if (typeof saved.left === 'number' && typeof saved.top === 'number') {
+        var c = clampPosition(saved.left, saved.top);
+        launcher.style.left = c.left + 'px';
+        launcher.style.top = c.top + 'px';
+        launcher.style.right = 'auto';
+        launcher.style.bottom = 'auto';
+        syncBubbleAlignment();
+      }
+    } catch (e) {}
+  }
+
+  function setVisionHidden(hidden) {
+    if (hidden) {
+      launcher.classList.add('vision-hidden');
+      if (pill) pill.classList.add('show');
+      if (panel) panel.classList.remove('open');
+    } else {
+      launcher.classList.remove('vision-hidden');
+      if (pill) pill.classList.remove('show');
+      applySavedPosition();
+      if (typeof window.syncVisionCanvasSize === 'function') {
+        setTimeout(window.syncVisionCanvasSize, 20);
+      }
+    }
+    try { localStorage.setItem(HIDE_KEY, hidden ? '1' : '0'); } catch (e) {}
+  }
+
+  // Restore hidden state & position on load
+  var isInitiallyHidden = false;
+  try { isInitiallyHidden = localStorage.getItem(HIDE_KEY) === '1'; } catch (e) {}
+  if (isInitiallyHidden) {
+    setVisionHidden(true);
+  } else {
+    applySavedPosition();
+  }
+
+  if (hideBtn) {
+    hideBtn.addEventListener('pointerdown', function(e) { e.stopPropagation(); });
+    hideBtn.addEventListener('click', function(e) {
+      e.stopPropagation();
+      setVisionHidden(true);
+    });
+  }
+
+  if (pill) {
+    pill.addEventListener('click', function() {
+      setVisionHidden(false);
+    });
+  }
+
+  // Unified mouse + touch drag via Pointer Events
+  var isDragging = false, hasMoved = false, activePointerId = null;
+  var startX = 0, startY = 0, origLeft = 0, origTop = 0;
+
+  launcher.addEventListener('pointerdown', function(e) {
+    if (e.target.closest('#visionHideBtn') || e.target.closest('#visionLunchBubble')) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     isDragging = true;
     hasMoved = false;
+    activePointerId = e.pointerId;
     launcher.classList.add('dragging');
     var rect = launcher.getBoundingClientRect();
-    launcher.style.left = rect.left + 'px';
-    launcher.style.top = rect.top + 'px';
-    launcher.style.right = 'auto';
-    launcher.style.bottom = 'auto';
     startX = e.clientX;
     startY = e.clientY;
     origLeft = rect.left;
     origTop = rect.top;
+    if (launcher.setPointerCapture) {
+      try { launcher.setPointerCapture(e.pointerId); } catch (err) {}
+    }
   });
 
-  document.addEventListener('mousemove', function(e) {
-    if (!isDragging) return;
+  window.addEventListener('pointermove', function(e) {
+    if (!isDragging || e.pointerId !== activePointerId) return;
     var dx = e.clientX - startX;
     var dy = e.clientY - startY;
-    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) hasMoved = true;
-    launcher.style.left = Math.max(10, Math.min(window.innerWidth - 130, origLeft + dx)) + 'px';
-    launcher.style.top = Math.max(10, Math.min(window.innerHeight - 130, origTop + dy)) + 'px';
+    if (Math.abs(dx) > 5 || Math.abs(dy) > 5) hasMoved = true;
+    if (!hasMoved) return;
+    var c = clampPosition(origLeft + dx, origTop + dy);
+    launcher.style.left = c.left + 'px';
+    launcher.style.top = c.top + 'px';
+    launcher.style.right = 'auto';
+    launcher.style.bottom = 'auto';
   });
 
-  document.addEventListener('mouseup', function() {
-    if (!isDragging) return;
+  function finishDrag(e) {
+    if (!isDragging || e.pointerId !== activePointerId) return;
     isDragging = false;
+    activePointerId = null;
     launcher.classList.remove('dragging');
-    if (!hasMoved) {
+    if (hasMoved) {
+      var rect = launcher.getBoundingClientRect();
+      try {
+        localStorage.setItem(POS_KEY, JSON.stringify({ left: Math.round(rect.left), top: Math.round(rect.top) }));
+      } catch (err) {}
+      syncBubbleAlignment();
+    } else {
       if (typeof window.playVisionAnim === 'function') window.playVisionAnim();
       toggleVymAiChat();
     }
+  }
+
+  window.addEventListener('pointerup', finishDrag);
+  window.addEventListener('pointercancel', finishDrag);
+
+  window.addEventListener('resize', function() {
+    if (launcher.style.left && launcher.style.top && !launcher.classList.contains('vision-hidden')) {
+      var rect = launcher.getBoundingClientRect();
+      var c = clampPosition(rect.left, rect.top);
+      launcher.style.left = c.left + 'px';
+      launcher.style.top = c.top + 'px';
+      syncBubbleAlignment();
+    }
   });
+
+  // Otomatis sembunyikan VISION saat Internal Chat dibuka (khususnya di HP/fullscreen)
+  function syncWithInternalChat() {
+    var icwPanel = document.getElementById('icw-panel');
+    var icwRoot = document.getElementById('icw-root');
+    var chatOpen = !!(
+      document.body.classList.contains('icw-standalone-app') ||
+      (icwPanel && icwPanel.classList.contains('open')) ||
+      (icwRoot && icwRoot.classList.contains('icw-fullscreen'))
+    );
+    launcher.classList.toggle('vision-chat-hidden', chatOpen);
+    if (pill) pill.classList.toggle('vision-chat-hidden', chatOpen);
+    if (chatOpen && panel) panel.classList.remove('open');
+  }
+
+  function observeInternalChat() {
+    syncWithInternalChat();
+    var targets = [
+      document.body,
+      document.getElementById('icw-panel'),
+      document.getElementById('icw-root')
+    ].filter(Boolean);
+    if (typeof MutationObserver !== 'undefined') {
+      var obs = new MutationObserver(syncWithInternalChat);
+      targets.forEach(function(el) {
+        obs.observe(el, { attributes: true, attributeFilter: ['class'] });
+      });
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', observeInternalChat);
+  } else {
+    observeInternalChat();
+  }
 })();
 
 function toggleVymAiChat() {
@@ -206,7 +431,8 @@ function toggleVymAiChat() {
   var isOpen = panel.classList.toggle('open');
   if (isOpen) {
     var rect = document.getElementById('visionLauncher').getBoundingClientRect();
-    var pw = 340, ph = 430;
+    var pw = Math.min(340, window.innerWidth - 24);
+    var ph = Math.min(430, window.innerHeight - 100);
     var left = rect.left - pw - 12;
     if (left < 12) left = rect.right + 12;
     if (left + pw > window.innerWidth - 12) left = window.innerWidth - pw - 12;
