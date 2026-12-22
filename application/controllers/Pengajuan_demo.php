@@ -148,7 +148,7 @@ class Pengajuan_demo extends CI_Controller
         $page_data['page_name']  = 'pengajuan_demo/v_detail';
         $page_data['page_title'] = 'Detail Pengajuan Demo: ' . $row->kode_pengajuan;
         $page_data['page_desc']  = 'Tracking Workflow & Serah Terima Unit Demo';
-        $page_data['row']        = $row;
+        $page_data['demo_row']   = $row;
         $page_data['units']      = $this->md_pengajuan_demo->getUnits($row->id_pengajuan_demo);
         $this->load->view('index', $page_data);
     }
