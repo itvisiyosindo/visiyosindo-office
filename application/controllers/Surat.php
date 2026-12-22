@@ -2098,20 +2098,16 @@ class Surat extends CI_Controller
 			$this->md_surat_list->reset_increment("surat_list");
 			$this->md_surat_list->addSurat('list', $dataList);
 
-			$datapenggunanotifikasi = $this->md_pengguna->getById(715);
-			$nope           = $datapenggunanotifikasi[0]->no_hp;
-			$email           = $datapenggunanotifikasi[0]->email;
-
-			$datanotifikasi['jenis'] = 15;
-			$datanotifikasi['idsurat'] = $lastSpId;
-			$datanotifikasi['idpenggunaakses'] = sessPenggunaId();
-			$datanotifikasi['id_pengguna'] = 715;
-			$datanotifikasi['keterangan'] = 'Pengajuan Surat ' . $kode;
-			$datanotifikasi['link'] = encryptvym('surat/show/detail_surat/skd/' . $lastSpId . '/1');
-			$datanotifikasi['status'] = 0;
-			$datanotifikasi['nohp'] = $nope;
-			$datanotifikasi['email'] = $email;
-			$this->md_surat_list->addNotifikasi($datanotifikasi);
+			$targetNotifId = !empty($data['id_penandatangan']) ? (int)$data['id_penandatangan'] : 715;
+			$this->load->model('md_notifikasi');
+			$this->md_notifikasi->pushInboxNotif(
+				$targetNotifId,
+				'Pengajuan Surat Keputusan Direksi ' . $kode . (!empty($data['perihal']) ? ' - ' . $data['perihal'] : ''),
+				'surat/show/detail_surat/skd/' . $lastSpId . '/1',
+				sessPenggunaId(),
+				$lastSpId,
+				15
+			);
 			$this->md_surat_list->NotifikasiNonAktifExpired();
 			//send notif wa
 			// $dataWa = [
@@ -5740,6 +5736,19 @@ class Surat extends CI_Controller
 					//update status surat
 					$this->md_surat_list->update_surat_list('16', $id, '1');
 
+					$skdRows = $this->md_surat_list->getSkdById($id);
+					if (!empty($skdRows[0]->id_pengguna)) {
+						$this->load->model('md_notifikasi');
+						$this->md_notifikasi->pushInboxNotif(
+							(int)$skdRows[0]->id_pengguna,
+							'Surat Keputusan Direksi ' . $skdRows[0]->kode . ' telah DISETUJUI',
+							'surat/show/detail_surat/skd/' . $id . '/1',
+							sessPenggunaId(),
+							$id,
+							15
+						);
+					}
+
 					//send notif wa
 					// //send notif wa ke HRD
 					// $dataWa = [
@@ -5778,6 +5787,19 @@ class Surat extends CI_Controller
 
 					//update status surat
 					$this->md_surat_list->update_surat_list('16', $id, '4');
+
+					$skdRows = $this->md_surat_list->getSkdById($id);
+					if (!empty($skdRows[0]->id_pengguna)) {
+						$this->load->model('md_notifikasi');
+						$this->md_notifikasi->pushInboxNotif(
+							(int)$skdRows[0]->id_pengguna,
+							'Surat Keputusan Direksi ' . $skdRows[0]->kode . ' DITOLAK',
+							'surat/show/detail_surat/skd/' . $id . '/1',
+							sessPenggunaId(),
+							$id,
+							15
+						);
+					}
 
 
 					// $dataWa = [
