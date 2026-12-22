@@ -312,4 +312,13 @@ assert($m->canPurgeMessagesRow((object) ['pengguna_id' => 99, 'nama' => 'Other U
 assert($m->canPurgeMessagesRow((object) ['pengguna_id' => 54, 'nama' => 'Bob Ariyos', 'level' => 'Direktur'], false) === false, 'Non-admin non-Dimas user must not be allowed to purge');
 assert($m->canPurgeMessagesRow((object) ['pengguna_id' => 25, 'nama' => 'Budi Santoso', 'level' => 'User'], false) === false, 'Regular staff must not be allowed to purge');
 
-echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 30d Photo/PDF + Legacy PDF Fallback + Mentions/DeepLink/@semua + WA Cooldown + WA Group Mirror + SmartCard + Slash Role ACL + Ack/Reminder + Poll/Checklist + Reactions + Mandatory Bob Ariyos + Typing Indicator + Search Calendar & Multi-Word + Purge Without Trace)\n";
+// 21. Edit Message Mention Merge & New-Only Diff
+$diff1 = $m->mergeEditedMentionIds('[10, 20]', [20, 30, 30, 0, -5]);
+assert($diff1['merged'] === [10, 20, 30], 'Edited mentions must preserve existing and append new unique IDs');
+assert($diff1['added'] === [30], 'Only newly added mentions should be flagged for notification');
+$diff2 = $m->mergeEditedMentionIds('', [54]);
+assert($diff2['merged'] === [54] && $diff2['added'] === [54], 'Adding mention to message without prior mentions must work');
+$diff3 = $m->mergeEditedMentionIds('[10]', [10]);
+assert($diff3['merged'] === [10] && $diff3['added'] === [], 'Re-tagging existing mention must not emit duplicate added IDs');
+
+echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 30d Photo/PDF + Legacy PDF Fallback + Mentions/DeepLink/@semua + WA Cooldown + WA Group Mirror + SmartCard + Slash Role ACL + Ack/Reminder + Poll/Checklist + Reactions + Mandatory Bob Ariyos + Typing Indicator + Search Calendar & Multi-Word + Purge Without Trace + Edit Mentions)\n";

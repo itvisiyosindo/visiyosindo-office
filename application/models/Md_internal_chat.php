@@ -2895,10 +2895,49 @@ class Md_internal_chat extends CI_Model
         return ['ok' => true];
     }
 
-    public function editMessage($msgId, $actorId, $actorName, $newText)
+    /**
+     * Pure helper: gabungkan mention_ids lama dengan mention baru saat edit pesan
+     * dan pisahkan mana saja yang baru ditambahkan agar notifikasi WA tidak dobel.
+     */
+    public function mergeEditedMentionIds($existingMentionJson, $incomingMentionIds)
+    {
+        $existing = [];
+        if (!empty($existingMentionJson)) {
+            $decoded = is_array($existingMentionJson) ? $existingMentionJson : @json_decode((string) $existingMentionJson, true);
+            if (is_array($decoded)) {
+                foreach ($decoded as $id) {
+                    $id = (int) $id;
+                    if ($id > 0) {
+                        $existing[$id] = $id;
+                    }
+                }
+            }
+        }
+
+        $merged = $existing;
+        $added = [];
+        foreach ((array) $incomingMentionIds as $id) {
+            $id = (int) $id;
+            if ($id <= 0) {
+                continue;
+            }
+            $merged[$id] = $id;
+            if (!isset($existing[$id])) {
+                $added[$id] = $id;
+            }
+        }
+
+        return [
+            'merged' => array_values($merged),
+            'added'  => array_values($added),
+        ];
+    }
+
+    public function editMessage($msgId, $actorId, $actorName, $newText, $mentionOpts = [], $deferWa = false)
     {
         $msg = $this->getMessageById($msgId);
-        $check = $this->canModifyMessage($msg, $this->getLinkedUserIds($actorId));
+        $actorLinked = $this->getLinkedUserIds($actorId);
+        $check = $this->canModifyMessage($msg, $actorLinked);
         if (!$check['ok']) {
             return ['error' => $check['error']];
         }
@@ -2908,12 +2947,50 @@ class Md_internal_chat extends CI_Model
             return ['error' => 'Isi pesan tidak boleh kosong.'];
         }
 
+        $roomId = (int) $msg->room_id;
+        $rawMentions = is_array($mentionOpts) ? ($mentionOpts['mention_ids'] ?? []) : [];
+        if (!is_array($rawMentions)) {
+            $rawMentions = array_filter(explode(',', (string) $rawMentions));
+        }
+        $isMentionAll = (!empty($mentionOpts['mention_all']) || $this->hasMentionAll($text));
+
+        $incomingValid = [];
+        if ($isMentionAll) {
+            foreach ($this->getRoomMembers($roomId) as $rmem) {
+                $cid = (int) ($rmem->pengguna_id ?? 0);
+                if ($cid <= 0) continue;
+                $mLinked = !empty($rmem->linked_ids) ? array_map('intval', (array) $rmem->linked_ids) : [$cid];
+                if (count(array_intersect($mLinked, $actorLinked)) > 0) {
+                    continue;
+                }
+                $incomingValid[$cid] = $cid;
+            }
+        }
+        foreach ($rawMentions as $mid) {
+            $mid = (int) $mid;
+            if ($mid <= 0) {
+                continue;
+            }
+            $canonical = $this->getCanonicalUserId($mid);
+            if (in_array($canonical, $actorLinked, true)) {
+                continue;
+            }
+            if ($this->isMember($roomId, $canonical, $this->hasAdminInLinkedIds([$canonical]))) {
+                $incomingValid[$canonical] = $canonical;
+            }
+        }
+
+        $mentionDiff = $this->mergeEditedMentionIds($msg->mention_ids ?? '', array_values($incomingValid));
+
         $now = date('Y-m-d H:i:s');
         $update = [
             'message'    => $text !== '' ? $text : null,
             'edited_at'  => $now,
             'updated_at' => $now,
         ];
+        if (!empty($mentionDiff['added'])) {
+            $update['mention_ids'] = json_encode($mentionDiff['merged']);
+        }
 
         // Jika teks hasil edit memuat link GDrive baru dan sebelumnya belum ada lampiran GDrive
         if (empty($msg->gdrive_url) && $text !== '' && preg_match('#https?://(?:drive|docs)\.google\.com/[^\s<>"\']+#i', $text, $match)) {
@@ -2928,17 +3005,37 @@ class Md_internal_chat extends CI_Model
         $this->db->where('id', (int) $msg->id)->update('internal_chat_messages', $update);
 
         // Update preview room jika ini pesan terakhir
-        $latest = $this->db->select('id')->from('internal_chat_messages')->where('room_id', (int) $msg->room_id)->order_by('id', 'DESC')->limit(1)->get()->row();
+        $latest = $this->db->select('id')->from('internal_chat_messages')->where('room_id', $roomId)->order_by('id', 'DESC')->limit(1)->get()->row();
         if ($latest && (int) $latest->id === (int) $msg->id) {
             $previewText = $text !== '' ? $text : '[Lampiran]';
-            $this->db->where('id', (int) $msg->room_id)->update('internal_chat_rooms', [
+            $this->db->where('id', $roomId)->update('internal_chat_rooms', [
                 'last_message_preview' => mb_substr($actorName . ': ' . preg_replace('/\s+/', ' ', $previewText), 0, 250),
                 'updated_at'           => $now,
             ]);
         }
 
-        $rows = $this->getMessages((int) $msg->room_id, (int) $msg->id - 1, 1, $actorId);
-        return ['message' => !empty($rows) ? $rows[0] : null];
+        $waJob = null;
+        if (!empty($mentionDiff['added'])) {
+            $snippet = $text !== '' ? $text : '[Lampiran]';
+            if ($deferWa) {
+                $waJob = [
+                    'room_id'        => $roomId,
+                    'mention_ids'    => $mentionDiff['added'],
+                    'sender_name'    => $actorName,
+                    'snippet'        => $snippet,
+                    'msg_id'         => (int) $msg->id,
+                    'is_mention_all' => $isMentionAll,
+                ];
+            } else {
+                $this->sendMentionWaNotifications($roomId, $mentionDiff['added'], $actorName, $snippet, (int) $msg->id, $isMentionAll);
+            }
+        }
+
+        $rows = $this->getMessages($roomId, (int) $msg->id - 1, 1, $actorId);
+        return [
+            'message' => !empty($rows) ? $rows[0] : null,
+            'wa_job'  => $waJob,
+        ];
     }
 
     /**

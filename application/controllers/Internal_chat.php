@@ -792,15 +792,34 @@ class Internal_chat extends CI_Controller
         $msgId = (int) $this->input->post('message_id');
         $newText = $this->input->post('message', FALSE);
 
-        $res = $this->md_internal_chat->editMessage($msgId, $me['id'], $me['nama'], $newText);
+        $res = $this->md_internal_chat->editMessage($msgId, $me['id'], $me['nama'], $newText, [
+            'mention_ids' => $this->input->post('mention_ids'),
+            'mention_all' => ((int) $this->input->post('mention_all')) === 1,
+        ], true);
         if (!empty($res['error'])) {
             $this->_json(['status' => 'error', 'msg' => $res['error']], 422);
         }
 
-        $this->_json([
+        $responsePayload = [
             'status'  => 'ok',
             'message' => $res['message'],
-        ]);
+        ];
+
+        if (!empty($res['wa_job'])) {
+            $this->_jsonAndContinue($responsePayload, 200);
+            $job = $res['wa_job'];
+            $this->md_internal_chat->sendMentionWaNotifications(
+                $job['room_id'],
+                $job['mention_ids'],
+                $job['sender_name'],
+                $job['snippet'],
+                $job['msg_id'],
+                !empty($job['is_mention_all'])
+            );
+            exit;
+        }
+
+        $this->_json($responsePayload);
     }
 
     public function delete_message()

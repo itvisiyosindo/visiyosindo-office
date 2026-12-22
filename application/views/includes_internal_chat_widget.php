@@ -5380,6 +5380,9 @@ body.icw-standalone-app #icw-panel {
             return;
         }
         cancelReply();
+        state.pendingMentions = [];
+        state.pendingMentionAll = false;
+        hideMentionPopup();
         state.editingMsg = msg;
         $('#icw-edit-bar-text').text(msg.message || '');
         $('#icw-edit-bar').addClass('show');
@@ -5390,6 +5393,9 @@ body.icw-standalone-app #icw-panel {
 
     function cancelEdit() {
         state.editingMsg = null;
+        state.pendingMentions = [];
+        state.pendingMentionAll = false;
+        hideMentionPopup();
         $('#icw-edit-bar').removeClass('show');
         $('#icw-btn-send').html('<i class="fas fa-paper-plane"></i> <span class="icw-btn-lbl-sm">Kirim</span>');
     }
@@ -5492,7 +5498,7 @@ body.icw-standalone-app #icw-panel {
 
     function checkMentionTrigger() {
         var el = document.getElementById('icw-input-msg');
-        if (!el || state.editingMsg) { hideMentionPopup(); return; }
+        if (!el) { hideMentionPopup(); return; }
         var pos = el.selectionStart || 0;
         var before = (el.value || '').slice(0, pos);
         var match = before.match(/(?:^|\s)@([^\s@]{0,30})$/);
@@ -5883,12 +5889,25 @@ body.icw-standalone-app #icw-panel {
         // Mode Edit Pesan
         if (!extraPollObj && state.editingMsg) {
             var editId = state.editingMsg.id;
+            var editMentionMap = {};
+            state.pendingMentions.forEach(function(pm) {
+                if (pm && pm.id && msg.toLowerCase().indexOf(pm.tag.toLowerCase()) !== -1) {
+                    editMentionMap[pm.id] = pm.id;
+                }
+            });
+            var editMentionIds = Object.keys(editMentionMap);
+            var editMentionAll = state.pendingMentionAll || /(?:^|[\s(])@(?:semua|all)(?=$|[\s.,!?:;)])/i.test(msg);
             state.isSending = true;
             var $ebtn = $('#icw-btn-send').prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i>');
             $.ajax({
                 url: API + 'edit_message',
                 type: 'POST',
-                data: { message_id: editId, message: msg },
+                data: {
+                    message_id: editId,
+                    message: msg,
+                    mention_ids: editMentionIds,
+                    mention_all: editMentionAll ? 1 : 0
+                },
                 dataType: 'json',
                 timeout: 15000
             }).done(function(res) {
