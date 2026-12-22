@@ -418,6 +418,14 @@ document.addEventListener('DOMContentLoaded', function() {
     var activeTab = 'aktif';
     var rowsById = {};
 
+    if ($.fn.select2) {
+        $('#fltCustomer, #fltMarketing').select2({ width: '100%' });
+        $('#pm_id_customer, #pm_id_marketing').select2({
+            width: '100%',
+            dropdownParent: $('#modalFormPiutang')
+        });
+    }
+
     function esc(s) {
         return String(s === null || s === undefined ? '' : s)
             .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -786,6 +794,8 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#btnTambahPiutang').on('click', function() {
             $('#formPiutangManual')[0].reset();
             $('#pm_id').val(0);
+            $('#pm_id_customer').val('').trigger('change');
+            $('#pm_id_marketing').val('').trigger('change');
             $('#pm_skema_bayar').val('TEMPO');
             toggleSkemaSection();
             $('#mdlFormTitle').text('Tambah Piutang');
@@ -799,8 +809,8 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#pm_no_invoice').val(r.no_invoice || '');
             $('#pm_tgl_invoice').val(r.tgl_invoice ? String(r.tgl_invoice).slice(0, 10) : '');
             $('#pm_no_po').val(r.no_po || '');
-            $('#pm_id_customer').val(r.id_customer || '');
-            $('#pm_id_marketing').val(r.id_marketing || '');
+            $('#pm_id_customer').val(r.id_customer || '').trigger('change');
+            $('#pm_id_marketing').val(r.id_marketing || '').trigger('change');
             $('#pm_skema_bayar').val(r.skema_bayar || 'TEMPO');
             $('#pm_jadwal_bayar').val(r.jadwal_bayar ? String(r.jadwal_bayar).slice(0, 10) : '');
             $('#pm_nominal_piutang').val(r.nominal_piutang || '');
