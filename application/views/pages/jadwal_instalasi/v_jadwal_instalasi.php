@@ -940,7 +940,8 @@ document.addEventListener('DOMContentLoaded', function() {
             // Stepper status visual
             var isPoMesin = String(d.jenis_po || '').toLowerCase() === 'po mesin';
             var verifier1Label = isPoMesin ? 'Head of Technician' : 'Admin Visilab';
-            var canVerif1 = ROLES.is_admin || (isPoMesin ? ROLES.is_head_tech : ROLES.is_visilab_cro);
+            var isArifa = Number(ROLES.uid) === 755;
+            var canVerif1 = ROLES.is_admin || isArifa || (isPoMesin ? ROLES.is_head_tech : ROLES.is_visilab_cro);
 
             var s1 = d.tanggal_mulai && d.teknisi_id ? 'done' : 'active';
             var s2 = d.is_locked == 1 ? 'done' : (s1 === 'done' ? 'active' : '');
@@ -1001,7 +1002,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 + (!d.verif_visilab_at && canVerif1 ? ' <button type="button" class="btn btn-xs btn-success ml-2 btnVerify" data-side="visilab">Verifikasi ' + verifier1Label + '</button>' : '')
                 + '</div>'
                 + '<div class="col-md-6 mb-1">Teknisi: ' + (d.verif_teknisi_at ? '<span class="text-success font-weight-bold">Layak</span> (' + esc(d.verif_teknisi_nama || '') + ')' : '<span class="text-warning">Belum</span>')
-                + (!d.verif_teknisi_at && (ROLES.is_teknisi || ROLES.is_admin) ? ' <button type="button" class="btn btn-xs btn-success ml-2 btnVerify" data-side="teknisi">Verifikasi Teknisi</button>' : '')
+                + (!d.verif_teknisi_at && (ROLES.is_teknisi || ROLES.is_admin || isArifa) ? ' <button type="button" class="btn btn-xs btn-success ml-2 btnVerify" data-side="teknisi">Verifikasi Teknisi</button>' : '')
                 + '</div></div></div>';
 
             // 3, 4, 5, 6, 7: Aktif setelah verifikasi terkunci
@@ -1055,7 +1056,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
                 // 5. PEMESANAN AKOMODASI (HOTEL) & TRANSPORTASI (PESAWAT / TRAVEL / BUS) — NON-LUMPSUM
                 var picRoleLabel = isPoMesin ? 'Head of Technician' : 'Admin Visilab';
-                var isPic = ROLES.is_admin || (isPoMesin ? ROLES.is_head_tech : ROLES.is_visilab_cro);
+                var isPic = ROLES.is_admin || isArifa || (isPoMesin ? ROLES.is_head_tech : ROLES.is_visilab_cro);
                 var qKota = encodeURIComponent(d.kota || d.provinsi || 'Indonesia');
                 var flightUrl = 'https://www.google.com/travel/flights?q=' + encodeURIComponent('Flights to ' + (d.kota || d.provinsi || '') + (d.tanggal_mulai ? ' on ' + d.tanggal_mulai : ''));
                 var hotelUrl = 'https://www.google.com/travel/hotels/' + qKota + '?q=hotel+' + qKota;
