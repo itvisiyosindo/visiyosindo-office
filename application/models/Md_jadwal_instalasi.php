@@ -416,20 +416,6 @@ class Md_jadwal_instalasi extends CI_Model
     }
 
     /**
-     * Aturan H-3: tanggal mulai minimal 3 hari dari hari ini.
-     */
-    public static function isValidHMinus3($tanggalMulai, $today = null)
-    {
-        if (empty($tanggalMulai)) {
-            return false;
-        }
-        $base = $today ? strtotime($today) : strtotime(date('Y-m-d'));
-        $minDate = strtotime('+3 days', $base);
-        $target = strtotime($tanggalMulai);
-        return $target !== false && $target >= $minDate;
-    }
-
-    /**
      * Hitung jumlah hari dinas inklusif (minimal 1 hari).
      */
     public static function countHariDinas($startDate, $endDate = null)

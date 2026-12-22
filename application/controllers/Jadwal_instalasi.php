@@ -328,7 +328,6 @@ class Jadwal_instalasi extends CI_Controller
         $page_data['kategori_tiket_list'] = $kategoriTiketList;
         $page_data['surat_dinas_list'] = $this->Md_jadwal_instalasi->getSuratDinasList(150);
         $page_data['form_customer_url'] = Md_jadwal_instalasi::FORM_CUSTOMER_URL;
-        $page_data['min_date_h3'] = date('Y-m-d', strtotime('+3 days'));
         $page_data['approval_count'] = count($this->Md_jadwal_instalasi->getApprovalQueue($roles));
         $page_data['has_serpapi_key'] = $this->Md_jadwal_instalasi->getConfig('serpapi_key') !== '';
         $page_data['serpapi_used_month'] = $this->Md_jadwal_instalasi->countSerpApiUsedThisMonth();
@@ -536,16 +535,6 @@ class Jadwal_instalasi extends CI_Controller
 
         if ($namaCustomer === '' || $unitInstalasi === '') {
             return $this->jsonOut(['status' => false, 'message' => 'Nama customer dan unit yang diinstalasi wajib diisi.'], 422);
-        }
-
-        if ($tanggalMulai && (!$existing || (int) $existing->is_locked === 0)) {
-            $dateChanged = !$existing || $existing->tanggal_mulai !== $tanggalMulai;
-            if ($dateChanged && !Md_jadwal_instalasi::isValidHMinus3($tanggalMulai)) {
-                return $this->jsonOut([
-                    'status' => false,
-                    'message' => 'Pengajuan jadwal instalasi maksimal H-3 hari (minimal tanggal ' . date('d-m-Y', strtotime('+3 days')) . ').'
-                ], 422);
-            }
         }
 
         if ($tanggalMulai && $tanggalSelesai && $tanggalSelesai < $tanggalMulai) {

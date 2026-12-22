@@ -52,7 +52,7 @@
     <header class="card-header d-flex justify-content-between align-items-center flex-wrap">
         <div>
             <h2 class="card-title mb-0">Koordinasi Jadwal Instalasi &amp; SOP Dinas <span class="badge badge-success ml-1" id="jiLivePill" style="font-size:10px;vertical-align:middle;" title="Sinkronisasi otomatis setiap 10 detik">&#9679; Realtime</span></h2>
-            <small class="text-muted">PO Mesin / PO Ukes &amp; Upar / PO Kalibrasi — Pengajuan maksimal H-3, penjadwalan, tiket/hotel &amp; ceklis tersistem.</small>
+            <small class="text-muted">PO Mesin / PO Ukes &amp; Upar / PO Kalibrasi — Pengajuan, penjadwalan, tiket/hotel &amp; ceklis tersistem.</small>
         </div>
         <div class="mt-2 mt-md-0">
             <?php if ($roles['is_admin'] || $roles['is_head_accounting']): ?>
@@ -104,7 +104,7 @@
                     <span><i class="ji-dot" style="background:#2563eb"></i>Terkunci (Verified)</span>
                     <span><i class="ji-dot" style="background:#16a34a"></i>Selesai</span>
                     <span><i class="ji-dot" style="background:#7c3aed"></i>Jadwal Visilab Lain (Slot Terpakai)</span>
-                    <span class="text-muted"><i class="fas fa-info-circle"></i> Klik tanggal kosong (min. <?= date('d/m/Y', strtotime($min_date_h3)) ?>) untuk menjadwalkan.</span>
+                    <span class="text-muted"><i class="fas fa-info-circle"></i> Klik tanggal kosong untuk menjadwalkan.</span>
                 </div>
                 <div id="jiCalendar"></div>
             </div>
@@ -307,12 +307,12 @@
 
                 <div class="form-row">
                     <div class="form-group col-md-4">
-                        <label>Tanggal Mulai Estimasi <small class="text-danger">(Min H-3)</small></label>
-                        <input type="date" name="tanggal_mulai" id="f_tanggal_mulai" class="form-control form-control-sm" min="<?= $min_date_h3 ?>">
+                        <label>Tanggal Mulai Estimasi</label>
+                        <input type="date" name="tanggal_mulai" id="f_tanggal_mulai" class="form-control form-control-sm">
                     </div>
                     <div class="form-group col-md-4">
                         <label>Tanggal Selesai Estimasi</label>
-                        <input type="date" name="tanggal_selesai" id="f_tanggal_selesai" class="form-control form-control-sm" min="<?= $min_date_h3 ?>">
+                        <input type="date" name="tanggal_selesai" id="f_tanggal_selesai" class="form-control form-control-sm">
                     </div>
                     <div class="form-group col-md-4">
                         <label>Teknisi</label>
@@ -533,7 +533,6 @@
 document.addEventListener('DOMContentLoaded', function() {
     var BASE = '<?= rtrim(base_url(), '/') ?>/';
     var FORM_URL = <?= json_encode($form_customer_url) ?>;
-    var MIN_H3 = <?= json_encode($min_date_h3) ?>;
     var SURAT_DINAS_LIST = <?= json_encode(array_map(function($sd) {
         return [
             'id' => (int) $sd->id,
@@ -770,10 +769,6 @@ document.addEventListener('DOMContentLoaded', function() {
             },
             dateClick: function(info) {
                 if (!ROLES.is_visilab_cro && !ROLES.is_teknisi) return;
-                if (info.dateStr < MIN_H3) {
-                    notify('warning', 'Batas H-3', 'Pengajuan jadwal instalasi maksimal H-3 hari (minimal tanggal ' + MIN_H3 + ').');
-                    return;
-                }
                 openFormModal({ tanggal_mulai: info.dateStr, tanggal_selesai: info.dateStr });
             },
             eventClick: function(info) {
@@ -807,12 +802,6 @@ document.addEventListener('DOMContentLoaded', function() {
         if (prefill.teknisi_id) $('#f_teknisi_id').val(prefill.teknisi_id);
         if (prefill.estimasi_biaya) $('#f_estimasi_biaya').val(prefill.estimasi_biaya);
         if (prefill.catatan) $('#f_catatan').val(prefill.catatan);
-
-        if (prefill.is_locked == 1) {
-            $('#f_tanggal_mulai, #f_tanggal_selesai').removeAttr('min');
-        } else {
-            $('#f_tanggal_mulai, #f_tanggal_selesai').attr('min', MIN_H3);
-        }
 
         $('#modalFormJadwal').modal('show');
         initSelect2();
