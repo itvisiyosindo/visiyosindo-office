@@ -176,6 +176,13 @@
                   <!--<strong>Beta</strong>-->
                 </a>
               </li>
+              <?php if (isAdmin() || isGa() || in_array((int)sessPenggunaId(), [7, 68, 743, 769], true)) { ?>
+                <li class="<?= ($this->uri->segment(1) == 'pengajuan_demo' && $this->uri->segment(2) == 'warehouse') ? 'nav-active' : '' ?>">
+                  <a class="nav-link" href="<?= base_url('pengajuan_demo/warehouse') ?>">
+                    Antrian Unit Demo
+                  </a>
+                </li>
+              <?php } ?>
               <?php if (isAdminInventory() || isStafAdmin() || isMarketing() || isCRO() || sessPenggunaId() == '102' || sessPenggunaId() == '743' || sessPenggunaId() == '764') { ?>
                 <li
                   class="<?= in_array($page_name, ['v_penerimaan_barang', 'v_penerimaan_barang_form']) ? 'nav-active' : '' ?>">

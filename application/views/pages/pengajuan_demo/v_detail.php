@@ -1,3 +1,4 @@
+<?php if (isset($demo_row)) { $row = $demo_row; } ?>
 <div class="row">
     <div class="col-12">
         <?php if ($this->session->flashdata('success')): ?>
@@ -17,7 +18,8 @@
                 </div>
             </header>
             <div class="card-body">
-                <div class="row">
+                <?php if (isset($demo_row)) { $row = $demo_row; } ?>
+<div class="row">
                     <div class="col-md-6">
                         <table class="table table-sm table-borderless">
                             <tr><th width="160">Kegiatan</th><td>: <?= html_escape($row->judul_kegiatan) ?></td></tr>
@@ -125,7 +127,8 @@
                         </label>
                     </div>
 
-                    <div class="row">
+                    <?php if (isset($demo_row)) { $row = $demo_row; } ?>
+<div class="row">
                         <div class="col-md-6">
                             <label>Tanda Tangan Marketing (Persetujuan Risiko)</label>
                             <canvas id="pad_mkt_serah" width="380" height="140" class="border d-block bg-white"></canvas>
@@ -164,7 +167,8 @@
             <header class="card-header bg-dark text-white"><h2 class="card-title mb-0">6 & 7. Pengembalian Unit & Penyelesaian (Close)</h2></header>
             <form action="<?= base_url('pengajuan_demo/pengembalian/' . $row->id_pengajuan_demo) ?>" method="post" enctype="multipart/form-data" id="form_kembali">
                 <div class="card-body">
-                    <div class="row">
+                    <?php if (isset($demo_row)) { $row = $demo_row; } ?>
+<div class="row">
                         <div class="col-md-4 form-group">
                             <label>Kondisi Unit Saat Kembali</label>
                             <select name="kondisi_kembali" class="form-control">
@@ -190,7 +194,8 @@
                         <label>Catatan Pengembalian</label>
                         <textarea name="catatan_pengembalian" class="form-control" rows="2"></textarea>
                     </div>
-                    <div class="row">
+                    <?php if (isset($demo_row)) { $row = $demo_row; } ?>
+<div class="row">
                         <div class="col-md-6">
                             <label>Tanda Tangan Marketing</label>
                             <canvas id="pad_mkt_kembali" width="380" height="140" class="border d-block bg-white"></canvas>
