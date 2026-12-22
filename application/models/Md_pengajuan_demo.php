@@ -8,11 +8,11 @@ class Md_pengajuan_demo extends CI_Model
 
     public function getAll($filter = [])
     {
-        $this->db->select('d.*, u.nama_pengguna AS nama_marketing, a.nama_pengguna AS nama_approver, w.nama_pengguna AS nama_warehouse');
+        $this->db->select('d.*, u.nama AS nama_marketing, a.nama AS nama_approver, w.nama AS nama_warehouse');
         $this->db->from($this->table . ' d');
-        $this->db->join('pengguna u', 'u.id_pengguna = d.id_pengguna', 'left');
-        $this->db->join('pengguna a', 'a.id_pengguna = d.approved_by', 'left');
-        $this->db->join('pengguna w', 'w.id_pengguna = d.warehouse_by', 'left');
+        $this->db->join('pengguna u', 'u.pengguna_id = d.id_pengguna', 'left');
+        $this->db->join('pengguna a', 'a.pengguna_id = d.approved_by', 'left');
+        $this->db->join('pengguna w', 'w.pengguna_id = d.warehouse_by', 'left');
 
         if (!empty($filter['status'])) {
             $this->db->where('d.status', $filter['status']);
@@ -30,11 +30,11 @@ class Md_pengajuan_demo extends CI_Model
 
     public function getById($id)
     {
-        $this->db->select('d.*, u.nama_pengguna AS nama_marketing, a.nama_pengguna AS nama_approver, w.nama_pengguna AS nama_warehouse');
+        $this->db->select('d.*, u.nama AS nama_marketing, a.nama AS nama_approver, w.nama AS nama_warehouse');
         $this->db->from($this->table . ' d');
-        $this->db->join('pengguna u', 'u.id_pengguna = d.id_pengguna', 'left');
-        $this->db->join('pengguna a', 'a.id_pengguna = d.approved_by', 'left');
-        $this->db->join('pengguna w', 'w.id_pengguna = d.warehouse_by', 'left');
+        $this->db->join('pengguna u', 'u.pengguna_id = d.id_pengguna', 'left');
+        $this->db->join('pengguna a', 'a.pengguna_id = d.approved_by', 'left');
+        $this->db->join('pengguna w', 'w.pengguna_id = d.warehouse_by', 'left');
         $this->db->where('d.id_pengajuan_demo', (int) $id);
         return $this->db->get()->row();
     }
