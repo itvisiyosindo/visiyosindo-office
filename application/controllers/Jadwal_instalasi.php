@@ -89,6 +89,22 @@ class Jadwal_instalasi extends CI_Controller
         exit;
     }
 
+    private function formatNotifMessage($title, array $fields, $footer = '')
+    {
+        $lines = [$title, ''];
+        foreach ($fields as $label => $val) {
+            $val = trim((string) $val);
+            if ($val !== '') {
+                $lines[] = '- ' . $label . ': ' . $val;
+            }
+        }
+        if ($footer !== '') {
+            $lines[] = '';
+            $lines[] = $footer;
+        }
+        return implode("\n", $lines);
+    }
+
     private function notifyUser($userId, $message, $senderId)
     {
         $uid = (int) $userId;
@@ -141,9 +157,9 @@ class Jadwal_instalasi extends CI_Controller
                     $contact = $this->Md_jadwal_instalasi->getUserContactById($uid);
                     if ($contact && !empty($contact['phone'])) {
                         $waMsg = "*Notifikasi Jadwal Instalasi Unit*\n\n"
-                            . "Halo " . ($contact['nama'] ?: 'Bapak/Ibu') . ",\n"
+                            . "Halo " . ($contact['nama'] ?: 'Bapak/Ibu') . ",\n\n"
                             . $message . "\n\n"
-                            . "Detail & proses: https://office.visiyosindo.id/jadwal_instalasi";
+                            . "Detail & Proses:\nhttps://office.visiyosindo.id/jadwal_instalasi";
                         sendWa([
                             'devId' => hostWa('2'),
                             'penerima' => $contact['phone'],
@@ -176,7 +192,7 @@ class Jadwal_instalasi extends CI_Controller
                     ->get()
                     ->row();
                 if ($room && (int) $room->id > 0) {
-                    $chatText = "[Jadwal Instalasi Unit]\n" . $message . "\nBuka: https://office.visiyosindo.id/jadwal_instalasi";
+                    $chatText = "[JADWAL INSTALASI UNIT]\n" . $message . "\n\nDetail & Proses:\nhttps://office.visiyosindo.id/jadwal_instalasi";
                     // sender_id = 0 -> tampil sebagai "Sistem Office" di Chat Office (bukan nama user)
                     $this->Md_internal_chat->sendMessage((int) $room->id, 0, 'Sistem Office', ['message' => $chatText], true);
                 }
@@ -211,7 +227,7 @@ class Jadwal_instalasi extends CI_Controller
                         sendWaGroup([
                             'devId' => hostWa('2'),
                             'penerima' => 'TEKNISI MEDIKAL PT. VYM',
-                            'pesan' => "*Jadwal Instalasi Unit*\n\n" . $item['msg'] . "\n\nBuka: https://office.visiyosindo.id/jadwal_instalasi",
+                            'pesan' => "*Jadwal Instalasi Unit*\n\n" . $item['msg'] . "\n\nDetail & Proses:\nhttps://office.visiyosindo.id/jadwal_instalasi",
                         ]);
                     } catch (\Throwable $e) {
                         log_message('error', '[JADWAL_INSTALASI TEKNISI GROUP WA] ' . $e->getMessage());
@@ -603,11 +619,18 @@ class Jadwal_instalasi extends CI_Controller
             $custSaved = $saved ? $saved->nama_customer : $namaCustomer;
             $kotaSaved = $saved ? ($saved->kota ?: '-') : ($data['kota'] ?: '-');
             $tekSaved = $saved ? ($saved->teknisi_nama ?: '-') : '-';
-            $planMsg = 'Rencana Jadwal Instalasi ' . $kodeSaved . ' (' . $custSaved . ' - ' . $kotaSaved . ') est. tgl ' . date('d/m/Y', strtotime($tanggalMulai)) . ' | Teknisi: ' . $tekSaved;
+            $planFields = [
+                'Kode' => $kodeSaved,
+                'Customer' => $custSaved . ($kotaSaved !== '-' ? ' (' . $kotaSaved . ')' : ''),
+                'Estimasi Tgl' => date('d/m/Y', strtotime($tanggalMulai)),
+                'Teknisi' => $tekSaved,
+            ];
+            $planMsg = $this->formatNotifMessage('Rencana Jadwal Instalasi', $planFields);
             $this->notifyUser($teknisiId, $planMsg, $roles['uid']);
             if (!$existing) {
                 $isInst = strcasecmp($data['jenis_po'], 'PO Mesin') === 0;
-                $this->notifyRole($isInst ? 'head_tech' : 'visilab', $planMsg . ' — Mohon cek form kelayakan & verifikasi.', $roles['uid']);
+                $verifMsg = $this->formatNotifMessage('Rencana Jadwal Instalasi Baru', $planFields, 'Mohon cek form kelayakan & lakukan verifikasi.');
+                $this->notifyRole($isInst ? 'head_tech' : 'visilab', $verifMsg, $roles['uid']);
             }
             $this->notifyDivisionRoom('wa_teknisi_vym', $planMsg, $roles['uid']);
         }
@@ -687,11 +710,17 @@ class Jadwal_instalasi extends CI_Controller
             $this->Md_jadwal_instalasi->syncToVisilabJadwal($updated);
             $justLocked = true;
 
-            $this->notifyRole('accounting', 'Jadwal Instalasi Terkunci ' . $updated->kode_jadwal . ' (' . $updated->nama_customer . ') - Mohon koordinasi tiket & hotel bila diajukan', $roles['uid']);
+            $lockFields = [
+                'Kode' => $updated->kode_jadwal,
+                'Customer' => $updated->nama_customer . (!empty($updated->kota) ? ' (' . $updated->kota . ')' : ''),
+                'Tanggal' => date('d/m/Y', strtotime($updated->tanggal_mulai)),
+                'Teknisi' => $updated->teknisi_nama ?: '-',
+            ];
+            $this->notifyRole('accounting', $this->formatNotifMessage('Jadwal Instalasi Terkunci', $lockFields, 'Mohon koordinasi tiket & hotel bila diajukan.'), $roles['uid']);
             if ($updated->teknisi_id) {
-                $this->notifyUser($updated->teknisi_id, 'Jadwal Instalasi ' . $updated->kode_jadwal . ' (' . $updated->nama_customer . ') tgl ' . date('d/m/Y', strtotime($updated->tanggal_mulai)) . ' telah TERKUNCI setelah verifikasi.', $roles['uid']);
+                $this->notifyUser($updated->teknisi_id, $this->formatNotifMessage('Jadwal Instalasi Terkunci', $lockFields, 'Jadwal Anda telah terverifikasi dan terkunci.'), $roles['uid']);
             }
-            $lockMsg = 'Jadwal ' . $updated->kode_jadwal . ' (' . $updated->nama_customer . ') tgl ' . date('d/m/Y', strtotime($updated->tanggal_mulai)) . ' telah TERVERIFIKASI & TERKUNCI. Silakan lanjutkan Buat Job Tiket, tarik Surat Dinas, & ajukan opsi tiket/hotel ke Bu Mulya.';
+            $lockMsg = $this->formatNotifMessage('Jadwal Terverifikasi & Terkunci', $lockFields, 'Silakan lanjutkan Buat Job Tiket, tarik Surat Dinas, & ajukan opsi tiket/hotel ke Bu Mulya.');
             if ($isInstalasiOnly) {
                 $this->notifyRole('head_tech', $lockMsg, $roles['uid']);
             }
@@ -864,7 +893,12 @@ class Jadwal_instalasi extends CI_Controller
             @addLog('Menambahkan Tiket', 'Menambah Tiket ' . $kodeTiket . ' dari Jadwal Instalasi ' . $row->kode_jadwal);
         }
 
-        $msg = 'Job Tiket ' . $kodeTiket . ' telah dibuat untuk ' . $row->kode_jadwal . ' (' . $namaPelangganDb . ' — ' . $subject . '). Mohon segera dispatch / proses di menu Ticketing.';
+        $msg = $this->formatNotifMessage('Job Tiket Baru Dibuat', [
+            'Kode Tiket' => $kodeTiket,
+            'Kode Jadwal' => $row->kode_jadwal,
+            'Customer' => $namaPelangganDb,
+            'Subject' => $subject,
+        ], 'Mohon segera dispatch / proses di menu Ticketing.');
         $this->notifyUser($idPenerima, $msg, $roles['uid']);
         $this->notifyDivisionRoom($idVisilab === 2 ? 'wa_visilab' : 'wa_teknisi_vym', $msg, $roles['uid']);
 
@@ -1078,7 +1112,14 @@ class Jadwal_instalasi extends CI_Controller
 
         $kebutuhan = trim(($perluPesawat ? $moda : '') . ($perluPesawat && $perluHotel ? ' + ' : '') . ($perluHotel ? 'Hotel (' . $hotelMalam . ' mlm)' : '')) ?: $moda;
         $tgl = $row->tanggal_mulai ? date('d/m/Y', strtotime($row->tanggal_mulai)) : '-';
-        $msg = 'Permintaan Opsi Tiket/Hotel ' . $row->kode_jadwal . ' (' . $row->nama_customer . ' - ' . ($row->kota ?: '-') . ', tgl ' . $tgl . ', Teknisi: ' . ($row->teknisi_nama ?: '-') . '). Kebutuhan: ' . $kebutuhan . ($catatan ? ' | Catatan PIC: ' . $catatan : '') . '. Mohon Bu Mulya carikan opsi jadwal & lampirkan link opsi (Traveloka/Tiket.com/Trip/GDrive/dll).';
+        $msg = $this->formatNotifMessage('Permintaan Opsi Tiket & Hotel', [
+            'Kode' => $row->kode_jadwal,
+            'Customer' => $row->nama_customer . (!empty($row->kota) ? ' (' . $row->kota . ')' : ''),
+            'Tanggal' => $tgl,
+            'Teknisi' => $row->teknisi_nama ?: '-',
+            'Kebutuhan' => $kebutuhan,
+            'Catatan PIC' => $catatan ?: '',
+        ], 'Mohon Bu Mulya carikan opsi jadwal & lampirkan link opsi (Traveloka/Tiket.com/Trip/GDrive/dll).');
         $this->notifyRole('accounting', $msg, $roles['uid']);
         $this->notifyDivisionRoom('wa_teknisi_vym', $msg, $roles['uid']);
 
@@ -1126,7 +1167,11 @@ class Jadwal_instalasi extends CI_Controller
         $linksText = $this->formatLinksForNotif($parsedLinks['items']);
         $isInstalasi = $this->isPoInstalasi($row);
         $picLabel = $isInstalasi ? 'Head of Technician' : 'Admin Visilab';
-        $msg = 'Opsi Tiket & Hotel Tersedia untuk ' . $row->kode_jadwal . ' (' . $row->nama_customer . '). ' . ($linksText !== '' ? 'Link Opsi: ' . $linksText . ' | ' : '') . 'Mohon ' . $picLabel . ' memilih jadwal/jam yang diinginkan di sistem Office.';
+        $msg = $this->formatNotifMessage('Opsi Tiket & Hotel Tersedia', [
+            'Kode' => $row->kode_jadwal,
+            'Customer' => $row->nama_customer,
+            'Link Opsi' => $linksText,
+        ], 'Mohon ' . $picLabel . ' memilih jadwal/jam yang diinginkan di sistem Office.');
         $picId = $row->pic_request_by ?: $row->created_by;
         if ($picId) {
             $this->notifyUser($picId, $msg, $roles['uid']);
@@ -1172,7 +1217,11 @@ class Jadwal_instalasi extends CI_Controller
             'updated_by' => $roles['uid'],
         ]);
 
-        $msg = 'PIC telah memilih jadwal tiket/hotel untuk ' . $row->kode_jadwal . ' (' . $row->nama_customer . '): "' . $pilihan . '". Silakan Bu Mulya input nominal & ajukan persetujuan pemesanan ke Pak Rangga (Head of Accounting).';
+        $msg = $this->formatNotifMessage('Pilihan Jadwal Tiket & Hotel', [
+            'Kode' => $row->kode_jadwal,
+            'Customer' => $row->nama_customer,
+            'Pilihan PIC' => $pilihan,
+        ], 'Silakan Bu Mulya input nominal & ajukan persetujuan pemesanan ke Pak Rangga (Head of Accounting).');
         $this->notifyRole('accounting', $msg, $roles['uid']);
         $this->notifyDivisionRoom('wa_teknisi_vym', $msg, $roles['uid']);
 
@@ -1235,7 +1284,14 @@ class Jadwal_instalasi extends CI_Controller
             $dec = json_decode((string) $gdrive, true);
             $gdriveNotif = is_array($dec) ? $this->formatLinksForNotif($dec) : (string) $gdrive;
         }
-        $msg = 'Mohon Persetujuan Pemesanan Tiket & Hotel ' . $row->kode_jadwal . ' (' . $row->nama_customer . ', Teknisi: ' . ($row->teknisi_nama ?: '-') . ') — Pilihan PIC: "' . ($row->pilihan_pic_text ?: '-') . '" | Total Akomodasi & Transport: Rp ' . number_format($total, 0, ',', '.') . ($gdriveNotif !== '' ? ' | Link: ' . $gdriveNotif : '');
+        $msg = $this->formatNotifMessage('Pengajuan Persetujuan Tiket & Hotel', [
+            'Kode' => $row->kode_jadwal,
+            'Customer' => $row->nama_customer,
+            'Teknisi' => $row->teknisi_nama ?: '-',
+            'Pilihan PIC' => $row->pilihan_pic_text ?: '-',
+            'Total Biaya' => 'Rp ' . number_format($total, 0, ',', '.'),
+            'Link' => $gdriveNotif,
+        ], 'Mohon persetujuan pemesanan dari Head of Accounting.');
         $this->notifyRole('head_accounting', $msg, $roles['uid']);
         $this->notifyDivisionRoom('wa_teknisi_vym', $msg, $roles['uid']);
 
@@ -1300,10 +1356,22 @@ class Jadwal_instalasi extends CI_Controller
         $nominal = $nominalFinal;
         $tgl = $row->tanggal_mulai ? date('d/m/Y', strtotime($row->tanggal_mulai)) : '-';
         if ($decision === 'approve') {
-            $msg = 'Saya menyetujui pemesanan tiket & akomodasi ' . $row->kode_jadwal . ' (' . $row->nama_customer . ' - ' . ($row->kota ?: '-') . ', tgl ' . $tgl . ', Teknisi: ' . ($row->teknisi_nama ?: '-') . ') — Jadwal terpilih: "' . ($row->pilihan_pic_text ?: '-') . '" | Total: Rp ' . number_format($nominal, 0, ',', '.') . ($catatan ? ' | Catatan: ' . $catatan : '') . '. Silakan Bu Mulya lanjutkan pemesanannya.';
+            $msg = $this->formatNotifMessage('Persetujuan Pemesanan Tiket & Hotel', [
+                'Kode' => $row->kode_jadwal,
+                'Customer' => $row->nama_customer . (!empty($row->kota) ? ' (' . $row->kota . ')' : ''),
+                'Tanggal' => $tgl,
+                'Teknisi' => $row->teknisi_nama ?: '-',
+                'Jadwal Terpilih' => $row->pilihan_pic_text ?: '-',
+                'Total Biaya' => 'Rp ' . number_format($nominal, 0, ',', '.'),
+                'Catatan' => $catatan ?: '',
+            ], 'Disetujui oleh Head of Accounting. Silakan Bu Mulya lanjutkan pemesanannya.');
             $this->notifyTeknisiGroup($msg, $roles['uid']);
         } else {
-            $msg = 'Pemesanan Tiket & Hotel ' . $row->kode_jadwal . ' (' . $row->nama_customer . ') DITOLAK/REVISI oleh Head of Accounting: ' . $catatan;
+            $msg = $this->formatNotifMessage('Pemesanan Tiket & Hotel Ditolak / Revisi', [
+                'Kode' => $row->kode_jadwal,
+                'Customer' => $row->nama_customer,
+                'Alasan' => $catatan,
+            ]);
         }
 
         $this->notifyRole('accounting', $msg, $roles['uid']);
@@ -1383,12 +1451,15 @@ class Jadwal_instalasi extends CI_Controller
         }
         $this->Md_jadwal_instalasi->update($id, $update);
 
-        $links = [];
         $tiketLinksText = $this->formatLinksForNotif($parsedTiket['items']);
         $hotelLinksText = $this->formatLinksForNotif($parsedHotel['items']);
-        if ($tiketLinksText !== '') $links[] = 'E-Tiket: ' . $tiketLinksText . ($tiketKode ? ' (Booking: ' . $tiketKode . ')' : '');
-        if ($hotelLinksText !== '') $links[] = 'Voucher Hotel: ' . $hotelLinksText . ($hotelKode ? ' (Booking: ' . $hotelKode . ')' : '');
-        $msg = 'E-Tiket & Voucher Hotel TERBIT untuk ' . $row->kode_jadwal . ' (' . $row->nama_customer . ' - ' . ($row->kota ?: '-') . ', Teknisi: ' . ($row->teknisi_nama ?: '-') . '). ' . implode(' | ', $links) . '.';
+        $msg = $this->formatNotifMessage('E-Tiket & Voucher Hotel Terbit', [
+            'Kode' => $row->kode_jadwal,
+            'Customer' => $row->nama_customer . (!empty($row->kota) ? ' (' . $row->kota . ')' : ''),
+            'Teknisi' => $row->teknisi_nama ?: '-',
+            'E-Tiket' => $tiketLinksText !== '' ? $tiketLinksText . ($tiketKode ? ' (Booking: ' . $tiketKode . ')' : '') : ($tiketKode ? 'Booking: ' . $tiketKode : ''),
+            'Voucher Hotel' => $hotelLinksText !== '' ? $hotelLinksText . ($hotelKode ? ' (Booking: ' . $hotelKode . ')' : '') : ($hotelKode ? 'Booking: ' . $hotelKode : ''),
+        ]);
 
         $picId = $row->pic_request_by ?: $row->created_by;
         if ($picId) {
@@ -1507,7 +1578,13 @@ class Jadwal_instalasi extends CI_Controller
             'updated_by' => $roles['uid'],
         ]);
 
-        $msg = 'Permintaan Hotel Tambahan / Perpanjangan (Tahap #' . $newRound . ') untuk ' . $row->kode_jadwal . ' (' . $row->nama_customer . ' - ' . ($row->kota ?: '-') . ', Teknisi: ' . ($row->teknisi_nama ?: '-') . '). Check-in: ' . date('d/m/Y', strtotime($checkin)) . ' s/d ' . date('d/m/Y', strtotime($checkout)) . ' (' . $malam . ' mlm)' . ($catatan ? ' | Catatan: ' . $catatan : '') . '. Mohon Bu Mulya carikan opsi hotel & lampirkan link opsi.';
+        $msg = $this->formatNotifMessage('Permintaan Hotel Tambahan (Tahap #' . $newRound . ')', [
+            'Kode' => $row->kode_jadwal,
+            'Customer' => $row->nama_customer . (!empty($row->kota) ? ' (' . $row->kota . ')' : ''),
+            'Teknisi' => $row->teknisi_nama ?: '-',
+            'Check-in / Out' => date('d/m/Y', strtotime($checkin)) . ' s/d ' . date('d/m/Y', strtotime($checkout)) . ' (' . $malam . ' mlm)',
+            'Catatan' => $catatan ?: '',
+        ], 'Mohon Bu Mulya carikan opsi hotel & lampirkan link opsi.');
         $this->notifyRole('accounting', $msg, $roles['uid']);
         $this->notifyDivisionRoom('wa_teknisi_vym', $msg, $roles['uid']);
 
@@ -1520,7 +1597,12 @@ class Jadwal_instalasi extends CI_Controller
             return;
         }
         $tgl = $row->tanggal_mulai ? date('d/m/Y', strtotime($row->tanggal_mulai)) : '-';
-        $msg = 'TUGAS PRA-KEBERANGKATAN ' . $row->kode_jadwal . ' (' . $row->nama_customer . ' - ' . ($row->kota ?: '-') . ', tgl ' . $tgl . ', Unit: ' . $row->unit_instalasi . '). Sebelum berangkat, wajib isi Form Ceklis Kesiapan di sistem (Toolkit, Dokumen Instalasi, BAST, dan Kondisi Prima).';
+        $msg = $this->formatNotifMessage('Tugas Pra-Keberangkatan', [
+            'Kode' => $row->kode_jadwal,
+            'Customer' => $row->nama_customer . (!empty($row->kota) ? ' (' . $row->kota . ')' : ''),
+            'Tanggal' => $tgl,
+            'Unit' => $row->unit_instalasi ?: '-',
+        ], 'Sebelum berangkat, wajib isi Form Ceklis Kesiapan di sistem (Toolkit, Dokumen Instalasi, BAST, dan Kondisi Prima).');
         $this->Md_jadwal_instalasi->update($row->id, ['notif_berangkat_sent_at' => date('Y-m-d H:i:s')]);
         $this->notifyUser($row->teknisi_id, $msg, $senderId);
         $this->notifyDivisionRoom('wa_teknisi_vym', $msg, $senderId);
@@ -1588,7 +1670,13 @@ class Jadwal_instalasi extends CI_Controller
         ]);
 
         $namaTeknisi = $row->teknisi_nama ?: (function_exists('sessNama') ? sessNama() : 'Teknisi');
-        $readyMsg = 'SIAP BERANGKAT — ' . $namaTeknisi . ' telah melengkapi Ceklis Pra-Keberangkatan ' . $row->kode_jadwal . ' (' . $row->nama_customer . '): Toolkit, Dokumen Instalasi, BAST & Kondisi Prima OK.' . ($catatan ? ' Catatan: ' . $catatan : '');
+        $readyMsg = $this->formatNotifMessage('Teknisi Siap Berangkat', [
+            'Kode' => $row->kode_jadwal,
+            'Customer' => $row->nama_customer,
+            'Teknisi' => $namaTeknisi,
+            'Ceklis' => 'Toolkit, Dokumen Instalasi, BAST & Kondisi Prima (OK)',
+            'Catatan' => $catatan ?: '',
+        ]);
         $this->notifyRole('head_tech', $readyMsg, $roles['uid']);
         $this->notifyRole('ga', $readyMsg, $roles['uid']);
         if ($row->created_by) {
@@ -1639,7 +1727,11 @@ class Jadwal_instalasi extends CI_Controller
             $this->Md_jadwal_instalasi->update($id, ['visilab_jadwal_id' => null]);
         }
 
-        $msg = 'Jadwal Instalasi ' . $row->kode_jadwal . ' (' . $row->nama_customer . ') DIBATALKAN: ' . $alasan;
+        $msg = $this->formatNotifMessage('Jadwal Instalasi Dibatalkan', [
+            'Kode' => $row->kode_jadwal,
+            'Customer' => $row->nama_customer,
+            'Alasan' => $alasan,
+        ]);
         if ($row->teknisi_id) {
             $this->notifyUser($row->teknisi_id, $msg, $roles['uid']);
         }
@@ -1693,7 +1785,11 @@ class Jadwal_instalasi extends CI_Controller
             $this->Md_jadwal_instalasi->syncToVisilabJadwal($updated);
         }
         if ($updated && $updated->status === 'selesai') {
-            $doneMsg = 'Instalasi ' . $updated->kode_jadwal . ' (' . $updated->nama_customer . ') SELESAI & dokumentasi telah diunggah.';
+            $doneMsg = $this->formatNotifMessage('Instalasi Selesai', [
+                'Kode' => $updated->kode_jadwal,
+                'Customer' => $updated->nama_customer,
+                'Status' => 'Selesai & dokumentasi telah diunggah',
+            ]);
             if ($updated->created_by) {
                 $this->notifyUser($updated->created_by, $doneMsg, $roles['uid']);
             }
