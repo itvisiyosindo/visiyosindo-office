@@ -3168,16 +3168,36 @@ if (!function_exists('isPoPenjualanKantor')) {
 	}
 }
 
+if (!function_exists('maskPoNominalLeadingDigit')) {
+	/**
+	 * Masking nominal untuk notifikasi WA Grup: hanya tampil angka depan, sisanya 'x'.
+	 * Contoh: 150000000 -> "Rp 1xx.xxx.xxx", 5000000 -> "Rp 5.xxx.xxx".
+	 */
+	function maskPoNominalLeadingDigit($rawNominal)
+	{
+		if (!is_numeric($rawNominal) || (float)$rawNominal <= 0) {
+			return !empty($rawNominal) ? (string)$rawNominal : '-';
+		}
+		$formatted = number_format((float)$rawNominal, 0, ',', '.');
+		$keptFirst = false;
+		$masked = preg_replace_callback('/\d/', function ($m) use (&$keptFirst) {
+			if (!$keptFirst) {
+				$keptFirst = true;
+				return $m[0];
+			}
+			return 'x';
+		}, $formatted);
+		return 'Rp ' . $masked;
+	}
+}
+
 if (!function_exists('maskPoNominalForGroup')) {
 	function maskPoNominalForGroup($rawNominal, $data = [], $po = null)
 	{
 		if (isPoPenjualanKantor($data, $po)) {
 			return 'Rp xxxx';
 		}
-		if (is_numeric($rawNominal) && (float)$rawNominal > 0) {
-			return 'Rp ' . number_format((float)$rawNominal, 0, ',', '.');
-		}
-		return !empty($rawNominal) ? (string)$rawNominal : '-';
+		return maskPoNominalLeadingDigit($rawNominal);
 	}
 }
 
@@ -3543,10 +3563,10 @@ function waPoProgressGroup($data)
 		if ($action_status === 'disetujui') {
 			$payDot      = ($fin_bayar_jenis === 'dp') ? '🔵' : '🟢';
 			$nomInfoTxt  = ($fin_bayar_nominal > 0)
-				? (' sebesar *' . ($is_po_kantor ? 'Rp xxxx' : ('Rp ' . number_format($fin_bayar_nominal, 0, ',', '.'))) . '*')
+				? (' sebesar *' . maskPoNominalForGroup($fin_bayar_nominal, $data, $po) . '*')
 				: '';
 			$sisaInfoTxt = ($fin_bayar_jenis === 'dp' && $fin_bayar_nominal > 0 && is_numeric($raw_nominal) && (float)$raw_nominal > $fin_bayar_nominal)
-				? (' (Sisa pelunasan: *' . ($is_po_kantor ? 'Rp xxxx' : ('Rp ' . number_format((float)$raw_nominal - $fin_bayar_nominal, 0, ',', '.'))) . '*)')
+				? (' (Sisa pelunasan: *' . maskPoNominalForGroup((float)$raw_nominal - $fin_bayar_nominal, $data, $po) . '*)')
 				: '';
 			if ($is_gm_acc) {
 				$headerText = "*" . $payDot . " PEMBAYARAN " . $fin_bayar_label . " (APPROVED ACCOUNTING) — PO DAPAT DIPROSES*";
@@ -3837,7 +3857,7 @@ function waPoProgressGroup($data)
 	if ($is_bukti_bayar_approved) {
 		$accPayDot = ($fin_bayar_jenis === 'dp') ? '🔵' : '🟢';
 		$accPayNom = ($fin_bayar_nominal > 0)
-			? (' (' . ($is_po_kantor ? 'Rp xxxx' : ('Rp ' . number_format($fin_bayar_nominal, 0, ',', '.'))) . ')')
+			? (' (' . maskPoNominalForGroup($fin_bayar_nominal, $data, $po) . ')')
 			: '';
 		$accPayBy  = !empty($po->nama_finance_bayar) ? (' — ' . $po->nama_finance_bayar) : (($stage === 'finance_bayar' && $action_by !== '') ? (' — ' . $action_by) : '');
 		$statusBayarAccLine = "🏦 *Approval Pembayaran (Accounting)*: " . $accPayDot . " *" . $fin_bayar_label . "*" . $accPayNom . $accPayBy . "\n";

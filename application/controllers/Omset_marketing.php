@@ -16,6 +16,19 @@ class Omset_marketing extends CI_Controller
         return isAdmin() || isHrd() || isEksekutif() || (int) sessPenggunaId() === 754;
     }
 
+    /**
+     * Personal Marketing (non-Admin/CRO/Eksekutif/GM/Director/Head Regional)
+     * tidak dapat membuka detail transaksi PO Penjualan Kantor (Kantor / CRO).
+     */
+    private function isRestrictedMarketingViewer()
+    {
+        $uid = (int) sessPenggunaId();
+        if (isAdmin() || isCRO() || isEksekutif() || in_array($uid, [33, 54, 72, 77, 725], true)) {
+            return false;
+        }
+        return isTeamMarketing() || in_array($uid, [105, 745], true);
+    }
+
     private function resolveNavbarSwitch()
     {
         $from = strtolower((string) $this->input->get('from', true));
@@ -68,11 +81,27 @@ class Omset_marketing extends CI_Controller
             'marketing_only' => $this->input->get('marketing_only', true),
         ];
 
+        $restrictKantorDetail = $this->isRestrictedMarketingViewer();
+
         if (function_exists('session_write_close')) {
             @session_write_close();
         }
 
         $result = $this->md_omset->getOmsetData($params);
+        $result['meta']['restrict_kantor_detail'] = $restrictKantorDetail;
+        if (!empty($result['by_marketing']) && is_array($result['by_marketing'])) {
+            foreach ($result['by_marketing'] as &$bm) {
+                $isKantorRow = (($bm['type_marketing'] ?? '') === 'Kantor / CRO');
+                $bm['can_view_detail'] = !($restrictKantorDetail && $isKantorRow);
+            }
+            unset($bm);
+        }
+        if ($restrictKantorDetail && !empty($result['transactions']) && is_array($result['transactions'])) {
+            $result['transactions'] = array_values(array_filter($result['transactions'], function ($t) {
+                return ($t['type_marketing'] ?? '') !== 'Kantor / CRO';
+            }));
+        }
+
         $this->output
             ->set_content_type('application/json')
             ->set_output(json_encode(['status' => 'success', 'data' => $result]));

@@ -504,10 +504,11 @@ $bulanNames = [
 				var metaTxt = mode === 'sales'
 					? (r.transaksi + ' PO &bull; ' + (Number(r.pct_kontribusi) || 0).toFixed(1) + '%')
 					: ((Number(r.pct_kontribusi) || 0).toFixed(1) + '% &bull; ' + r.presentasi_demo + ' Demo');
-				var clickAttr = mode === 'sales'
+				var canDetail = (mode === 'sales' && r.can_view_detail !== false);
+				var clickAttr = canDetail
 					? (' data-sales-detail="' + esc(r.marketing_id) + '" title="Klik untuk lihat detail PO ' + esc(r.nama) + '"')
 					: '';
-				var clickCls = mode === 'sales' ? ' mpac-clickable' : '';
+				var clickCls = canDetail ? ' mpac-clickable' : '';
 				html += '<div class="mpac-pod-card mpac-pod-' + rank + clickCls + '"' + clickAttr + '>' +
 					'<div class="mpac-pod-rank">' + (medals[rank] || '') + ' RANK ' + rank + '</div>' +
 					avatarHtml(r) +
@@ -528,7 +529,7 @@ $bulanNames = [
 			for (var i = 0; i < list.length; i++) {
 				if (parseInt(list[i].marketing_id, 10) === mId) { row = list[i]; break; }
 			}
-			if (!row) return;
+			if (!row || row.can_view_detail === false) return;
 
 			var trx = (lastSalesData.transactions || []).filter(function (t) {
 				return parseInt(t.marketing_id, 10) === mId;
@@ -669,9 +670,13 @@ $bulanNames = [
 				var visSub = (Number(r.visilab_transaksi) > 0 && Number(r.reguler_transaksi) > 0)
 					? '<span class="mpac-vis-chip">Reg ' + r.reguler_transaksi + ' + Vis ' + r.visilab_transaksi + '</span>'
 					: (Number(r.visilab_transaksi) > 0 && r.type_marketing !== 'Visilab' ? '<span class="mpac-vis-chip">Visilab</span>' : '');
-				html += '<tr class="mpac-clickable" data-sales-detail="' + esc(r.marketing_id) + '" title="Klik untuk lihat detail PO ' + esc(r.nama) + '">' +
+				var canDetail = (r.can_view_detail !== false);
+				var rowAttrs = canDetail
+					? (' class="mpac-clickable" data-sales-detail="' + esc(r.marketing_id) + '" title="Klik untuk lihat detail PO ' + esc(r.nama) + '"')
+					: '';
+				html += '<tr' + rowAttrs + '>' +
 					'<td>' + rankHtml + '</td>' +
-					'<td><div class="font-weight-bold text-dark">' + esc(r.nama) + visSub + '</div><div class="text-muted" style="font-size:10.5px;">' + esc(r.type_marketing || '-') + ' &bull; <span class="text-primary">Lihat detail</span></div></td>' +
+					'<td><div class="font-weight-bold text-dark">' + esc(r.nama) + visSub + '</div><div class="text-muted" style="font-size:10.5px;">' + esc(r.type_marketing || '-') + '</div></td>' +
 					'<td class="text-right font-weight-bold text-nowrap" style="color:#1e3a8a;">' + fmtRp(r.omset) + '</td>' +
 					'<td class="text-center font-weight-bold">' + (r.transaksi || 0) + '</td>' +
 					'<td class="text-right">' +

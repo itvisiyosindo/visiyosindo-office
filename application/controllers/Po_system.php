@@ -944,6 +944,12 @@ class Po_system extends CI_Controller
             return;
         }
 
+        if (Md_po_system::shouldHidePoNominalForUser($po, sessPenggunaId(), isTeamMarketing(), (isAdmin() || isCRO() || isEksekutif()))) {
+            $this->session->set_flashdata('error', 'Detail PO Penjualan Kantor tidak dapat diakses oleh Marketing.');
+            redirect('po_system');
+            return;
+        }
+
         $page_data['po']         = $po;
         $page_data['items']      = $this->md_po_system->getItemsByPoId($id_po);
         $page_data['logs']       = $this->md_po_system->getLogsByPoId($id_po);

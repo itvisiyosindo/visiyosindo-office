@@ -124,4 +124,12 @@ assertSameVal(false, Md_po_system::shouldHidePoNominalForUser($poTamrin,    105,
 assertSameVal(false, Md_po_system::shouldHidePoNominalForUser($poKantorBob, 33,  true,  false), 'Yolanda (GM) sees real nominal on Penjualan Kantor PO');
 assertSameVal(false, Md_po_system::shouldHidePoNominalForUser($poKantorBob, 725, false, true),  'CRO sees real nominal on Penjualan Kantor PO');
 
+// 7. WA Group nominal masking: Penjualan Kantor -> Rp xxxx, others -> leading digit only
+require_once __DIR__ . '/../application/helpers/whatsapp_helper.php';
+assertSameVal('Rp 1xx.xxx.xxx', maskPoNominalLeadingDigit(150000000), '150.000.000 -> Rp 1xx.xxx.xxx');
+assertSameVal('Rp 5.xxx.xxx',   maskPoNominalLeadingDigit(5000000),   '5.000.000 -> Rp 5.xxx.xxx');
+assertSameVal('Rp 6x.xxx.xxx',  maskPoNominalLeadingDigit(69007207),  '69.007.207 -> Rp 6x.xxx.xxx');
+assertSameVal('Rp xxxx',        maskPoNominalForGroup(150000000, [], $poKantorBob), 'Penjualan Kantor in WA group -> Rp xxxx');
+assertSameVal('Rp 5.xxx.xxx',   maskPoNominalForGroup(5000000,   ['id_sales' => 745, 'nama_sales' => 'Nurdiansyah Visilab', 'is_visilab' => 1]), 'Nurdiansyah Visilab in WA group -> Rp 5.xxx.xxx');
+
 echo "ALL TESTS PASSED (REQ-IT-202612-003 Marketing Omset & Activity Achievement)\n";
