@@ -11,14 +11,10 @@
                             <label>Judul / Topik Presentasi / Demo <span class="text-danger">*</span></label>
                             <input type="text" name="judul_kegiatan" class="form-control" required placeholder="Contoh: Demo Alat Laboratorium XYZ">
                         </div>
-                        <div class="col-md-6 form-group">
+                        <div class="col-md-6 form-group" style="position:relative;">
                             <label>Nama Pelanggan / Instansi <span class="text-danger">*</span></label>
-                            <input type="text" name="nama_instansi" list="list_pelanggan_dl" class="form-control" required placeholder="Ketik atau pilih dari Pelanggan / Calon Pelanggan" autocomplete="off">
-                            <datalist id="list_pelanggan_dl">
-                                <?php if (!empty($list_pelanggan)): foreach ($list_pelanggan as $lp): ?>
-                                    <option value="<?= html_escape($lp['nama']) ?>"><?= html_escape($lp['tipe']) ?></option>
-                                <?php endforeach; endif; ?>
-                            </datalist>
+                            <input type="text" name="nama_instansi" id="nama_instansi" class="form-control" required placeholder="Ketik minimal 2 huruf untuk mencari..." autocomplete="off">
+                            <div id="dropdown_pelanggan" class="list-group shadow-sm" style="display:none; position:absolute; z-index:1050; left:15px; right:15px; max-height:220px; overflow-y:auto; border:1px solid #cbd5e1; border-radius:6px; background:#fff;"></div>
                         </div>
                         <div class="col-md-6 form-group">
                             <label>Tanggal & Jam Mulai <span class="text-danger">*</span></label>
@@ -109,6 +105,49 @@ document.addEventListener('DOMContentLoaded', function() {
             var rows = this.querySelectorAll('tr');
             if (rows.length > 1) e.target.closest('tr').remove();
         }
+    });
+
+    // Autocomplete compact untuk Nama Pelanggan / Instansi (maks 20 hasil, scrollable)
+    var customersData = <?= json_encode($list_pelanggan ?? []) ?>;
+    var inputCust = document.getElementById('nama_instansi');
+    var ddCust = document.getElementById('dropdown_pelanggan');
+
+    function renderCustomerList(keyword) {
+        var q = (keyword || '').toLowerCase().trim();
+        ddCust.innerHTML = '';
+        var matches = [];
+        for (var i = 0; i < customersData.length; i++) {
+            var item = customersData[i];
+            if (!q || (item.nama && item.nama.toLowerCase().indexOf(q) !== -1)) {
+                matches.push(item);
+                if (matches.length >= 20) break;
+            }
+        }
+        if (matches.length === 0) {
+            ddCust.style.display = 'none';
+            return;
+        }
+        matches.forEach(function(item) {
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'list-group-item list-group-item-action py-1 px-2 d-flex justify-content-between align-items-center';
+            btn.style.fontSize = '12.5px';
+            btn.innerHTML = '<span>' + item.nama.replace(/</g, '&lt;').replace(/>/g, '&gt;') + '</span>'
+                + '<span class="badge ' + (item.tipe === 'Pelanggan' ? 'badge-success' : 'badge-info') + ' ml-2" style="font-size:10px;">' + item.tipe + '</span>';
+            btn.addEventListener('mousedown', function(e) {
+                e.preventDefault();
+                inputCust.value = item.nama;
+                ddCust.style.display = 'none';
+            });
+            ddCust.appendChild(btn);
+        });
+        ddCust.style.display = 'block';
+    }
+
+    inputCust.addEventListener('input', function() { renderCustomerList(this.value); });
+    inputCust.addEventListener('focus', function() { renderCustomerList(this.value); });
+    inputCust.addEventListener('blur', function() {
+        setTimeout(function() { ddCust.style.display = 'none'; }, 150);
     });
 });
 </script>
