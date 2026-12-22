@@ -161,9 +161,9 @@
 
         .sig-image img.stamp-img {
             position: absolute;
-            left: -28px;
-            top: -12px;
-            width: 95px;
+            left: -38px;
+            top: -22px;
+            width: 130px;
             height: auto;
             opacity: 0.85;
             z-index: 1;
