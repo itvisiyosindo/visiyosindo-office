@@ -45,11 +45,15 @@ class Pengajuan_demo extends CI_Controller
     {
         grantAccessFor('all');
 
+        $list = $this->md_pengajuan_demo->getAll(['butuh_unit' => 'Ya']);
+        foreach ($list as $item) {
+            $item->units = $this->md_pengajuan_demo->getUnits($item->id_pengajuan_demo);
+        }
         $page_data['switch']     = 'inventory';
         $page_data['page_name']  = 'pengajuan_demo/v_warehouse';
         $page_data['page_title'] = 'Antrian Unit Demo (Warehouse)';
         $page_data['page_desc']  = 'Persiapan, Serah Terima, dan Pengembalian Unit Demo Marketing';
-        $page_data['list']       = $this->md_pengajuan_demo->getAll(['butuh_unit' => 'Ya']);
+        $page_data['list']       = $list;
         $this->load->view('index', $page_data);
     }
 
@@ -212,7 +216,8 @@ class Pengajuan_demo extends CI_Controller
         ]);
 
         $this->session->set_flashdata('success', 'Persiapan unit oleh Warehouse selesai. Siap Serah Terima.');
-        redirect('pengajuan_demo/detail/' . $id);
+        $target = ($this->input->post('redirect_to') === 'warehouse') ? 'pengajuan_demo/warehouse' : ('pengajuan_demo/detail/' . $id);
+        redirect($target);
     }
 
     public function serah_terima($id = 0)
@@ -240,7 +245,8 @@ class Pengajuan_demo extends CI_Controller
 
         $this->md_pengajuan_demo->updatePengajuan($id, $update);
         $this->session->set_flashdata('success', 'Serah terima & persetujuan risiko berhasil disimpan. Demo dimulai.');
-        redirect('pengajuan_demo/detail/' . $id);
+        $target = ($this->input->post('redirect_to') === 'warehouse') ? 'pengajuan_demo/warehouse' : ('pengajuan_demo/detail/' . $id);
+        redirect($target);
     }
 
     public function selesai_demo($id = 0)
@@ -282,7 +288,8 @@ class Pengajuan_demo extends CI_Controller
 
         $this->md_pengajuan_demo->updatePengajuan($id, $update);
         $this->session->set_flashdata('success', 'Pengembalian unit selesai & pengajuan ditutup.');
-        redirect('pengajuan_demo/detail/' . $id);
+        $target = ($this->input->post('redirect_to') === 'warehouse') ? 'pengajuan_demo/warehouse' : ('pengajuan_demo/detail/' . $id);
+        redirect($target);
     }
 
     private function _uploadFoto($field, $prefix)
