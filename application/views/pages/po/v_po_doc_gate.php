@@ -82,19 +82,34 @@ $isKhusus  = (($tier ?? 'umum') === 'khusus');
             margin-bottom: 16px;
         }
         label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; color: #334155; }
-        input[type="password"] {
+        input[type="password"], input[type="text"] {
             width: 100%;
-            padding: 11px 13px;
+            padding: 11px 44px 11px 13px;
             border: 1px solid #cbd5e1;
             border-radius: 10px;
             font-size: 15px;
             outline: none;
             transition: border-color .15s, box-shadow .15s;
         }
-        input[type="password"]:focus {
+        input[type="password"]:focus, input[type="text"]:focus {
             border-color: #2563eb;
             box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
         }
+        .pw-wrap { position: relative; }
+        .pw-toggle {
+            position: absolute;
+            right: 8px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: transparent;
+            border: 0;
+            color: #64748b;
+            font-size: 13px;
+            font-weight: 600;
+            cursor: pointer;
+            padding: 4px 6px;
+        }
+        .pw-toggle:hover { color: #0f172a; }
         .btn-row { display: flex; gap: 10px; margin-top: 16px; }
         .btn {
             flex: 1;
@@ -152,12 +167,28 @@ $isKhusus  = (($tier ?? 'umum') === 'khusus');
             <?php else: ?>
                 <form method="post" action="<?= base_url('po_system/akses_dokumen/' . urlencode($jenis) . '/' . urlencode($id_encrypted)) ?>">
                     <label for="doc_password">Password Dokumen</label>
-                    <input type="password" id="doc_password" name="doc_password" required autofocus autocomplete="off" placeholder="Masukkan password...">
+                    <div class="pw-wrap">
+                        <input type="password" id="doc_password" name="doc_password" required autofocus autocomplete="off" placeholder="Masukkan password...">
+                        <button type="button" class="pw-toggle" id="btnToggleGatePass" aria-label="Lihat Password">Lihat</button>
+                    </div>
                     <div class="btn-row">
                         <button type="submit" name="download" value="0" class="btn btn-primary">Buka Dokumen</button>
                         <button type="submit" name="download" value="1" class="btn btn-secondary">Download</button>
                     </div>
                 </form>
+                <script>
+                    (function() {
+                        var btn = document.getElementById('btnToggleGatePass');
+                        var inp = document.getElementById('doc_password');
+                        if (btn && inp) {
+                            btn.addEventListener('click', function() {
+                                var isPw = inp.type === 'password';
+                                inp.type = isPw ? 'text' : 'password';
+                                btn.textContent = isPw ? 'Tutup' : 'Lihat';
+                            });
+                        }
+                    })();
+                </script>
             <?php endif; ?>
         </div>
 

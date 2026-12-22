@@ -1410,7 +1410,14 @@ $poCount = is_array($po_list ?? null) ? count($po_list) : 0;
                                 <span class="badge badge-danger">Belum diatur</span>
                             <?php endif; ?>
                         </div>
-                        <input type="password" name="password_khusus" class="form-control" minlength="4" autocomplete="new-password" placeholder="Masukkan password baru (min. 4 karakter)...">
+                        <div class="input-group">
+                            <input type="password" id="inputPassKhusus" name="password_khusus" class="form-control" minlength="4" autocomplete="new-password" placeholder="Masukkan password baru (min. 4 karakter)...">
+                            <div class="input-group-append">
+                                <button type="button" class="btn btn-outline-secondary btn-toggle-doc-pass" data-target="#inputPassKhusus" title="Lihat / Sembunyikan Password">
+                                    <i class="fas fa-eye"></i>
+                                </button>
+                            </div>
+                        </div>
                         <?php if (!empty($pwKhusus->updated_at)): ?>
                             <small class="text-muted">Terakhir diubah oleh <?= htmlspecialchars($pwKhusus->updated_by_nama ?: '-') ?> (<?= date('d/m/Y H:i', strtotime($pwKhusus->updated_at)) ?>)</small>
                         <?php endif; ?>
@@ -1425,7 +1432,14 @@ $poCount = is_array($po_list ?? null) ? count($po_list) : 0;
                                 <span class="badge badge-danger">Belum diatur</span>
                             <?php endif; ?>
                         </div>
-                        <input type="password" name="password_umum" class="form-control" minlength="4" autocomplete="new-password" placeholder="Masukkan password baru (min. 4 karakter)...">
+                        <div class="input-group">
+                            <input type="password" id="inputPassUmum" name="password_umum" class="form-control" minlength="4" autocomplete="new-password" placeholder="Masukkan password baru (min. 4 karakter)...">
+                            <div class="input-group-append">
+                                <button type="button" class="btn btn-outline-secondary btn-toggle-doc-pass" data-target="#inputPassUmum" title="Lihat / Sembunyikan Password">
+                                    <i class="fas fa-eye"></i>
+                                </button>
+                            </div>
+                        </div>
                         <?php if (!empty($pwUmum->updated_at)): ?>
                             <small class="text-muted">Terakhir diubah oleh <?= htmlspecialchars($pwUmum->updated_by_nama ?: '-') ?> (<?= date('d/m/Y H:i', strtotime($pwUmum->updated_at)) ?>)</small>
                         <?php endif; ?>
@@ -1586,5 +1600,18 @@ $poCount = is_array($po_list ?? null) ? count($po_list) : 0;
                 }, 300);
             });
         }
+
+        // Toggle lihat / sembunyikan password di modal Pengaturan Password Dokumen
+        $(document).on('click', '.btn-toggle-doc-pass', function() {
+            var $input = $($(this).data('target'));
+            var $icon  = $(this).find('i');
+            if ($input.attr('type') === 'password') {
+                $input.attr('type', 'text');
+                $icon.removeClass('fa-eye').addClass('fa-eye-slash');
+            } else {
+                $input.attr('type', 'password');
+                $icon.removeClass('fa-eye-slash').addClass('fa-eye');
+            }
+        });
     });
 </script>
