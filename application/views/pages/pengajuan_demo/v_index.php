@@ -56,7 +56,7 @@ $statusBadge = [
                                             <small class="text-muted"><?= html_escape($r->nama_instansi) ?> - <?= html_escape($r->lokasi_demo) ?></small>
                                         </td>
                                         <td><?= html_escape($r->nama_marketing ?: '-') ?></td>
-                                        <td><?= date('d/m/Y H:i', strtotime($r->tanggal_mulai)) ?></td>
+                                        <td><?= (!empty($r->tanggal_mulai) && strtotime($r->tanggal_mulai) > 0) ? date('d/m/Y H:i', strtotime($r->tanggal_mulai)) : '-' ?></td>
                                         <td>
                                             <?php if ($r->butuh_unit === 'Ya'): ?>
                                                 <span class="badge badge-primary">Ya</span>

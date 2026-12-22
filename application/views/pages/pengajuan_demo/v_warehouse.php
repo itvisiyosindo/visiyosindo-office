@@ -27,7 +27,7 @@
                                         <td><strong><?= html_escape($r->kode_pengajuan) ?></strong></td>
                                         <td><?= html_escape($r->nama_marketing ?: '-') ?></td>
                                         <td><?= html_escape($r->nama_instansi) ?><br><small class="text-muted"><?= html_escape($r->lokasi_demo) ?></small></td>
-                                        <td><?= date('d/m/Y H:i', strtotime($r->tanggal_mulai)) ?></td>
+                                        <td><?= (!empty($r->tanggal_mulai) && strtotime($r->tanggal_mulai) > 0) ? date('d/m/Y H:i', strtotime($r->tanggal_mulai)) : '-' ?></td>
                                         <td><span class="badge badge-info"><?= html_escape($r->status) ?></span></td>
                                         <td>
                                             <a href="<?= base_url('pengajuan_demo/detail/' . $r->id_pengajuan_demo) ?>" class="btn btn-sm btn-primary">

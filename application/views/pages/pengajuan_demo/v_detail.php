@@ -7,7 +7,14 @@
         <section class="card mb-3">
             <header class="card-header d-flex justify-content-between align-items-center">
                 <h2 class="card-title mb-0">Detail Pengajuan: <?= html_escape($row->kode_pengajuan) ?></h2>
-                <a href="<?= base_url('pengajuan_demo') ?>" class="btn btn-sm btn-secondary">Kembali</a>
+                <div>
+                    <?php if ($row->butuh_unit === 'Ya'): ?>
+                        <a href="<?= base_url('pengajuan_demo/print_pernyataan/' . $row->id_pengajuan_demo) ?>" target="_blank" class="btn btn-sm btn-warning mr-1">
+                            <i class="fas fa-print"></i> Cetak Pernyataan
+                        </a>
+                    <?php endif; ?>
+                    <a href="<?= base_url('pengajuan_demo') ?>" class="btn btn-sm btn-secondary">Kembali</a>
+                </div>
             </header>
             <div class="card-body">
                 <div class="row">
@@ -15,13 +22,15 @@
                         <table class="table table-sm table-borderless">
                             <tr><th width="160">Kegiatan</th><td>: <?= html_escape($row->judul_kegiatan) ?></td></tr>
                             <tr><th>Instansi</th><td>: <?= html_escape($row->nama_instansi) ?></td></tr>
+                            <?php if (!empty($row->pic_pelanggan)): ?><tr><th>PIC Pelanggan</th><td>: <?= html_escape($row->pic_pelanggan) ?></td></tr><?php endif; ?>
+                            <?php if (!empty($row->jenis_kegiatan)): ?><tr><th>Jenis Kegiatan</th><td>: <?= html_escape($row->jenis_kegiatan) ?></td></tr><?php endif; ?>
                             <tr><th>Lokasi</th><td>: <?= html_escape($row->lokasi_demo) ?></td></tr>
                             <tr><th>Marketing</th><td>: <?= html_escape($row->nama_marketing ?: '-') ?></td></tr>
                         </table>
                     </div>
                     <div class="col-md-6">
                         <table class="table table-sm table-borderless">
-                            <tr><th width="160">Jadwal Mulai</th><td>: <?= date('d/m/Y H:i', strtotime($row->tanggal_mulai)) ?></td></tr>
+                            <tr><th width="160">Jadwal Mulai</th><td>: <?= (!empty($row->tanggal_mulai) && strtotime($row->tanggal_mulai) > 0) ? date('d/m/Y H:i', strtotime($row->tanggal_mulai)) : '-' ?></td></tr>
                             <tr><th>Butuh Unit Demo</th><td>: <strong><?= html_escape($row->butuh_unit) ?></strong></td></tr>
                             <tr><th>Status Saat Ini</th><td>: <span class="badge badge-primary"><?= html_escape($row->status) ?></span></td></tr>
                             <tr><th>Catatan</th><td>: <?= html_escape($row->catatan_marketing ?: '-') ?></td></tr>
@@ -169,6 +178,7 @@
                             <select name="status_unit_akhir" class="form-control">
                                 <option value="tersedia">Tersedia</option>
                                 <option value="dalam_pemeriksaan">Dalam Pemeriksaan</option>
+                                <option value="karantina">Karantina / Tidak Dapat Digunakan</option>
                             </select>
                         </div>
                         <div class="col-md-4 form-group">
