@@ -225,7 +225,13 @@ class Jadwal_instalasi extends CI_Controller
     {
         $uid = (int) sessPenggunaId();
         $jabatan = strtolower((string) $this->session->userdata('jabatan'));
-        $isAdmin = function_exists('isAdmin') && isAdmin();
+        $nama = strtolower((string) (function_exists('sessNama') ? sessNama() : $this->session->userdata('nama')));
+        $email = strtolower((string) (function_exists('sessEmail') ? sessEmail() : $this->session->userdata('email')));
+        // shortcut: fallback regex nama/email (\barifah?\b agar tidak match Syarifah) karena akun Arifa bisa berbeda ID dari 755
+        $isArifa = $uid === 755
+            || preg_match('/\barifah?\b/', $nama) === 1
+            || preg_match('/(^|[^a-z])arifah?([^a-z]|$)/', $email) === 1;
+        $isAdmin = (function_exists('isAdmin') && isAdmin()) || $isArifa;
         $isCRO = function_exists('isCRO') && isCRO();
         $isSukma = function_exists('isSukma') && isSukma();
         $isGA = (function_exists('isGa') && isGa()) || in_array($uid, [58, 69, 744, 771], true);
@@ -636,14 +642,14 @@ class Jadwal_instalasi extends CI_Controller
         $verifier1Label = $isInstalasiOnly ? 'Head of Technician' : 'Admin Visilab';
 
         if ($side === 'visilab') {
-            $canVerif1 = $roles['is_admin'] || (int) $roles['uid'] === 755 || ($isInstalasiOnly ? $roles['is_head_tech'] : $roles['is_visilab_cro']);
+            $canVerif1 = $roles['is_admin'] || ($isInstalasiOnly ? $roles['is_head_tech'] : $roles['is_visilab_cro']);
             if (!$canVerif1) {
                 return $this->jsonOut(['status' => false, 'message' => 'Untuk ' . $row->jenis_po . ', verifikasi kelayakan dilakukan oleh ' . $verifier1Label . '.'], 403);
             }
             $update['verif_visilab_by'] = $roles['uid'];
             $update['verif_visilab_at'] = date('Y-m-d H:i:s');
         } elseif ($side === 'teknisi') {
-            if (!$roles['is_teknisi'] && !$roles['is_admin'] && (int) $roles['uid'] !== 755) {
+            if (!$roles['is_teknisi'] && !$roles['is_admin']) {
                 return $this->jsonOut(['status' => false, 'message' => 'Hanya Teknisi yang dapat memverifikasi sisi Teknisi.'], 403);
             }
             $update['verif_teknisi_by'] = $roles['uid'];
@@ -1027,7 +1033,7 @@ class Jadwal_instalasi extends CI_Controller
 
     private function canActAkomodasiPic($row, $roles)
     {
-        if (!empty($roles['is_admin']) || (int) ($roles['uid'] ?? 0) === 755) {
+        if (!empty($roles['is_admin'])) {
             return true;
         }
         return $this->isPoInstalasi($row) ? !empty($roles['is_head_tech']) : !empty($roles['is_visilab_cro']);
