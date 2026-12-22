@@ -1110,11 +1110,32 @@
                                 <div><b><?= $is_visilab_flow ? 'Cek Adm & Harga:' : 'Cek Harga:' ?></b> <?= htmlspecialchars($po->acc_cek_harga ?: '-') ?></div>
                                 <div><b>Sistem Harga:</b> <?= htmlspecialchars($po->acc_sistem_harga ?: '-') ?></div>
                                 <div><b>Sistem Bayar:</b> <?= htmlspecialchars($po->acc_sistem_pembayaran ?: '-') ?></div>
+                                <?php
+                                    $piGateUrl      = base_url('po_system/akses_dokumen/pi/' . $id_encrypt);
+                                    $invoiceGateUrl = base_url('po_system/akses_dokumen/invoice/' . $id_encrypt);
+                                    $docMktBlocked  = !empty($is_doc_marketing_blocked);
+                                ?>
                                 <?php if (!empty($po->doc_visilab_pi) || !empty($requires_payment)): ?>
-                                    <div><b>Proforma Invoice (PI):</b> <?= !empty($po->doc_visilab_pi) ? '<a href="' . htmlspecialchars($po->doc_visilab_pi) . '" target="_blank" class="text-info font-weight-bold"><i class="fas fa-file-alt mr-1"></i>Lihat PI</a>' : '<span class="text-muted">Belum terbit</span>' ?></div>
+                                    <div><b>Proforma Invoice (PI):</b>
+                                        <?php if (empty($po->doc_visilab_pi)): ?>
+                                            <span class="text-muted">Belum terbit</span>
+                                        <?php elseif ($docMktBlocked): ?>
+                                            <span class="badge badge-light border text-muted"><i class="fas fa-lock mr-1"></i>Terkunci (Khusus)</span>
+                                        <?php else: ?>
+                                            <a href="<?= $piGateUrl ?>" target="_blank" class="text-info font-weight-bold"><i class="fas fa-lock mr-1"></i>Lihat PI</a>
+                                        <?php endif; ?>
+                                    </div>
                                 <?php endif; ?>
                                 <?php if ($is_visilab_flow && (!$is_visilab_tempo || !empty($po->doc_acc_invoice))): ?>
-                                    <div><b>Invoice Final:</b> <?= !empty($po->doc_acc_invoice) ? '<a href="' . htmlspecialchars($po->doc_acc_invoice) . '" target="_blank" class="text-primary font-weight-bold"><i class="fas fa-file-invoice mr-1"></i>Lihat Invoice</a>' : '<span class="text-muted">Belum diinput</span>' ?></div>
+                                    <div><b>Invoice Final:</b>
+                                        <?php if (empty($po->doc_acc_invoice)): ?>
+                                            <span class="text-muted">Belum diinput</span>
+                                        <?php elseif ($docMktBlocked): ?>
+                                            <span class="badge badge-light border text-muted"><i class="fas fa-lock mr-1"></i>Terkunci (Khusus)</span>
+                                        <?php else: ?>
+                                            <a href="<?= $invoiceGateUrl ?>" target="_blank" class="text-primary font-weight-bold"><i class="fas fa-lock mr-1"></i>Lihat Invoice</a>
+                                        <?php endif; ?>
+                                    </div>
                                 <?php endif; ?>
                                 <div><b>Syarat Faktur:</b> <?= $hasSyaratFaktur ? '<span class="badge badge-warning text-dark font-weight-bold"><i class="fas fa-exclamation-circle mr-1"></i>WAJIB FAKTUR</span>' : '<span class="text-muted">Bukan Syarat</span>' ?></div>
                                 <?php if (!empty($po->acc_catatan)): ?>
@@ -1341,7 +1362,11 @@
                             <span class="text-label">Proforma Invoice (PI)</span>
                             <div class="text-value" style="font-size: 0.85rem;">
                                 <?php if (!empty($po->doc_visilab_pi)): ?>
-                                    <a href="<?= htmlspecialchars($po->doc_visilab_pi) ?>" target="_blank" class="badge badge-info px-2 py-1"><i class="fas fa-file-alt mr-1"></i>Lihat PI</a>
+                                    <?php if (!empty($is_doc_marketing_blocked)): ?>
+                                        <span class="badge badge-light border text-muted px-2 py-1"><i class="fas fa-lock mr-1"></i>Terkunci (Khusus)</span>
+                                    <?php else: ?>
+                                        <a href="<?= base_url('po_system/akses_dokumen/pi/' . $id_encrypt) ?>" target="_blank" class="badge badge-info px-2 py-1"><i class="fas fa-lock mr-1"></i>Lihat PI</a>
+                                    <?php endif; ?>
                                 <?php elseif (empty($requires_payment)): ?>
                                     <span class="badge badge-light border text-muted">Belum Perlu (<?= htmlspecialchars($po->sistem_pembayaran ?: 'Tempo') ?>)</span>
                                 <?php else: ?>
@@ -1899,7 +1924,15 @@
                                 <?php endif; ?>
                             </div>
                             <div style="font-size: 0.8rem;" class="mb-3">
-                                <div><b>Invoice:</b> <?= !empty($po->doc_acc_invoice) ? '<a href="'.htmlspecialchars($po->doc_acc_invoice).'" target="_blank">Buka Link</a>' : '-' ?></div>
+                                <div><b>Invoice:</b>
+                                    <?php if (empty($po->doc_acc_invoice)): ?>
+                                        -
+                                    <?php elseif (!empty($is_doc_marketing_blocked)): ?>
+                                        <span class="text-muted"><i class="fas fa-lock mr-1"></i>Terkunci (Khusus)</span>
+                                    <?php else: ?>
+                                        <a href="<?= base_url('po_system/akses_dokumen/invoice/' . $id_encrypt) ?>" target="_blank"><i class="fas fa-lock mr-1"></i>Buka Dokumen</a>
+                                    <?php endif; ?>
+                                </div>
                                 <div><b>Kwitansi:</b> <?= !empty($po->doc_acc_kwitansi) ? '<a href="'.htmlspecialchars($po->doc_acc_kwitansi).'" target="_blank">Buka Link</a>' : '-' ?></div>
                                 <div><b>Berkas Lain:</b> <?= !empty($po->doc_acc_lainnya) ? '<a href="'.htmlspecialchars($po->doc_acc_lainnya).'" target="_blank">Buka Link</a>' : '-' ?></div>
                             </div>

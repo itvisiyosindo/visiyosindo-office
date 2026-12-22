@@ -9,8 +9,9 @@ class Po_system extends CI_Controller
         date_default_timezone_set('Asia/Jakarta');
         $this->load->library('session');
 
-        // Proteksi login
-        if (!sessPenggunaId()) {
+        // Proteksi login (kecuali akses_dokumen yang memiliki gerbang password sendiri untuk link dari WA)
+        $currentMethod = strtolower((string)$this->router->fetch_method());
+        if (!sessPenggunaId() && $currentMethod !== 'akses_dokumen') {
             redirect('auth');
         }
 
@@ -296,7 +297,12 @@ class Po_system extends CI_Controller
         $page_data['my_jabatan']  = $my_jabatan;
         $page_data['can_kroscek'] = (isAdmin() || isCRO() || in_array($myId, [1, 72, 725, 755, 778], true) || stripos($my_jabatan, 'CRO') !== false);
         $page_data['can_cro']     = $page_data['can_kroscek'];
-        $page_data['can_gudang']  = $this->_getCurrentUserContext()['can_gudang'];
+        $ctx = $this->_getCurrentUserContext();
+        $page_data['can_gudang']              = $ctx['can_gudang'];
+        $page_data['can_manage_doc_password'] = $this->_canManageDocPasswords($ctx);
+        $page_data['doc_password_settings']   = $page_data['can_manage_doc_password']
+            ? $this->md_po_system->getDocPasswordSettings()
+            : ['khusus' => null, 'umum' => null];
 
         $page_data['page_name']  = 'po/v_po_list';
         $page_data['page_title'] = 'Daftar PO Masuk';
@@ -1024,6 +1030,9 @@ class Po_system extends CI_Controller
         $page_data['can_update_pengiriman'] = ($ctx['can_update_pengiriman'] && !$isRejected && !$isPaymentBlockedWh && !$isVisilabJasa && ($curRelStatus !== 'belum_release' || $isGmApproved));
         $page_data['count_indent']     = $this->md_po_system->countIndentItems($id_po);
         $page_data['indent_items']     = $this->md_po_system->getIndentItemsByPoId($id_po);
+        $docTier = Md_po_system::getInvoicePasswordTier($po);
+        $page_data['doc_password_tier']       = $docTier;
+        $page_data['is_doc_marketing_blocked'] = $this->_isMarketingBlockedForTier($docTier);
 
         $page_data['page_name']  = 'po/v_po_detail';
         $page_data['page_title'] = 'Detail & Kroscek PO';
@@ -1660,6 +1669,7 @@ class Po_system extends CI_Controller
                     @mkdir($upload_dir, 0775, true);
                 }
                 @chmod($upload_dir, 0775);
+                $this->_ensureProtectedUploadHtaccess($upload_dir);
 
                 $config = [
                     'upload_path'   => $upload_dir,
@@ -2216,6 +2226,9 @@ class Po_system extends CI_Controller
             @mkdir($upload_dir, 0775, true);
         }
         @chmod($upload_dir, 0775);
+        if (in_array(trim($subDir, '/'), ['po_pi', 'po_invoice'], true)) {
+            $this->_ensureProtectedUploadHtaccess($upload_dir);
+        }
 
         $config = [
             'upload_path'   => $upload_dir,
@@ -2324,6 +2337,248 @@ class Po_system extends CI_Controller
 
         $this->session->set_flashdata('success', 'Proforma Invoice (PI) berhasil diterbitkan dan notifikasi telah dikirim ke grup terkait!');
         redirect('po_system/detail/' . $id_encrypted);
+    }
+
+    private function _canManageDocPasswords($ctx)
+    {
+        return (
+            isAdmin() ||
+            !empty($ctx['can_acc']) ||
+            !empty($ctx['can_senior_finance']) ||
+            !empty($ctx['can_gm']) ||
+            !empty($ctx['can_admin_visilab']) ||
+            in_array((int)($ctx['id'] ?? 0), [58], true)
+        );
+    }
+
+    private function _isMarketingBlockedForTier($tier)
+    {
+        if (!sessPenggunaId() || $tier !== 'khusus') {
+            return false;
+        }
+        $ctx = $this->_getCurrentUserContext();
+        $isPrivileged = (
+            isAdmin() ||
+            !empty($ctx['can_acc']) ||
+            !empty($ctx['can_senior_finance']) ||
+            !empty($ctx['can_gm']) ||
+            !empty($ctx['can_cro']) ||
+            !empty($ctx['can_admin_visilab']) ||
+            !empty($ctx['can_mgr_visilab']) ||
+            in_array((int)($ctx['id'] ?? 0), [33, 54, 58, 69, 72, 77, 725, 744], true)
+        );
+        if ($isPrivileged) {
+            return false;
+        }
+        return (function_exists('isTeamMarketing') && isTeamMarketing()) || in_array((int)($ctx['id'] ?? 0), [105, 745], true);
+    }
+
+    private function _ensureProtectedUploadHtaccess($dirPath)
+    {
+        $htFile = rtrim($dirPath, '/\\') . DIRECTORY_SEPARATOR . '.htaccess';
+        if (!is_file($htFile)) {
+            $rules = "<IfModule mod_authz_core.c>\n    Require all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n    Order allow,deny\n    Deny from all\n</IfModule>\n";
+            @file_put_contents($htFile, $rules);
+        }
+    }
+
+    /**
+     * Simpan pengaturan 2 tier password dokumen Invoice & PI:
+     * - khusus: tanda marketing Bob Ariyos / Yolanda / CRO
+     * - umum  : selain tanda marketing di atas
+     */
+    public function simpan_password_dokumen()
+    {
+        $ctx = $this->_getCurrentUserContext();
+        if (!$this->_canManageDocPasswords($ctx)) {
+            $this->session->set_flashdata('error', 'Anda tidak memiliki hak akses untuk mengatur password dokumen Invoice/PI.');
+            redirect('po_system');
+            return;
+        }
+
+        $passKhusus = trim((string)$this->input->post('password_khusus'));
+        $passUmum   = trim((string)$this->input->post('password_umum'));
+
+        if ($passKhusus === '' && $passUmum === '') {
+            $this->session->set_flashdata('error', 'Isi minimal satu password baru yang ingin disimpan.');
+            redirect('po_system');
+            return;
+        }
+        if (($passKhusus !== '' && strlen($passKhusus) < 4) || ($passUmum !== '' && strlen($passUmum) < 4)) {
+            $this->session->set_flashdata('error', 'Password dokumen minimal 4 karakter.');
+            redirect('po_system');
+            return;
+        }
+
+        $updated = [];
+        if ($passKhusus !== '') {
+            $this->md_po_system->saveDocPassword('khusus', $passKhusus, $ctx['id'], $ctx['nama']);
+            $updated[] = 'Password Khusus (Bob Ariyos / Yolanda / CRO)';
+        }
+        if ($passUmum !== '') {
+            $this->md_po_system->saveDocPassword('umum', $passUmum, $ctx['id'], $ctx['nama']);
+            $updated[] = 'Password Umum (Selain Marketing Khusus)';
+        }
+
+        $this->session->set_flashdata('success', 'Pengaturan ' . implode(' & ', $updated) . ' berhasil disimpan.');
+        redirect('po_system');
+    }
+
+    /**
+     * Gerbang password untuk membuka / mengunduh dokumen Proforma Invoice (PI) & Invoice PO.
+     * - Mendukung akses dari link notifikasi WA (tanpa wajib login) maupun dari dalam sistem.
+     * - Akun Marketing non-privileged diblokir untuk dokumen tier 'khusus' (Bob Ariyos / Yolanda / CRO).
+     */
+    public function akses_dokumen($jenis = '', $id_encrypted = '')
+    {
+        $jenis = strtolower(trim((string)$jenis));
+        if (!in_array($jenis, ['pi', 'invoice'], true) || $id_encrypted === '') {
+            show_404();
+            return;
+        }
+
+        $id_po = decrypt($id_encrypted);
+        $po    = $id_po ? $this->md_po_system->getPoById($id_po) : null;
+        if (!$po) {
+            show_404();
+            return;
+        }
+
+        $rawUrl = ($jenis === 'pi')
+            ? trim((string)($po->doc_visilab_pi ?? ''))
+            : trim((string)($po->doc_acc_invoice ?? ''));
+        if ($rawUrl === '') {
+            show_404();
+            return;
+        }
+
+        $tier         = Md_po_system::getInvoicePasswordTier($po);
+        $docLabel     = ($jenis === 'pi') ? 'Proforma Invoice (PI)' : 'Invoice';
+        $tierLabel    = ($tier === 'khusus') ? 'Khusus (Bob Ariyos / Yolanda / CRO)' : 'Umum (Selain Bob Ariyos / Yolanda / CRO)';
+        $settings     = $this->md_po_system->getDocPasswordSettings();
+        $isConfigured = !empty($settings[$tier]) && !empty($settings[$tier]->password_hash);
+        $isBlocked    = $this->_isMarketingBlockedForTier($tier);
+        $errorMsg     = '';
+
+        if ($isBlocked) {
+            $this->output->set_status_header(403);
+            $this->load->view('pages/po/v_po_doc_gate', [
+                'po'           => $po,
+                'jenis'        => $jenis,
+                'id_encrypted' => $id_encrypted,
+                'doc_label'    => $docLabel,
+                'tier'         => $tier,
+                'tier_label'   => $tierLabel,
+                'is_configured'=> $isConfigured,
+                'is_blocked'   => true,
+                'error_msg'    => 'Akses ditolak: Dokumen Invoice/PI dengan tanda marketing Bob Ariyos / Yolanda / CRO tidak dapat dibuka oleh akun Marketing.',
+            ]);
+            return;
+        }
+
+        if ($this->input->method(true) === 'POST') {
+            $attemptKey = 'po_doc_gate_attempts';
+            $attempt    = $this->session->userdata($attemptKey);
+            $now        = time();
+            if (!is_array($attempt) || ($now - (int)($attempt['first_at'] ?? 0)) > 300) {
+                $attempt = ['count' => 0, 'first_at' => $now];
+            }
+
+            if ((int)$attempt['count'] >= 5) {
+                $waitSec  = max(1, 300 - ($now - (int)$attempt['first_at']));
+                $errorMsg = 'Terlalu banyak percobaan password salah. Silakan tunggu ' . ceil($waitSec / 60) . ' menit lagi.';
+            } elseif (!$isConfigured) {
+                $errorMsg = 'Password untuk kategori dokumen ini belum diatur oleh Admin/Finance.';
+            } else {
+                $inputPassword = (string)$this->input->post('doc_password');
+                if ($this->md_po_system->verifyDocPassword($tier, $inputPassword)) {
+                    $this->session->unset_userdata($attemptKey);
+                    $this->_serveProtectedPoDocument($po, $jenis, $rawUrl, ((int)$this->input->post('download') === 1));
+                    return;
+                }
+                $attempt['count'] = (int)$attempt['count'] + 1;
+                $this->session->set_userdata($attemptKey, $attempt);
+                $sisa = max(0, 5 - $attempt['count']);
+                $errorMsg = 'Password salah.' . ($sisa > 0 ? " Sisa percobaan: {$sisa}x." : ' Silakan tunggu 5 menit.');
+            }
+        }
+
+        $this->load->view('pages/po/v_po_doc_gate', [
+            'po'            => $po,
+            'jenis'         => $jenis,
+            'id_encrypted'  => $id_encrypted,
+            'doc_label'     => $docLabel,
+            'tier'          => $tier,
+            'tier_label'    => $tierLabel,
+            'is_configured' => $isConfigured,
+            'is_blocked'    => false,
+            'error_msg'     => $errorMsg,
+        ]);
+    }
+
+    private function _serveProtectedPoDocument($po, $jenis, $rawUrl, $forceDownload = false)
+    {
+        // Catat akses dokumen jika user login
+        if (sessPenggunaId()) {
+            $ctx   = $this->_getCurrentUserContext();
+            $label = ($jenis === 'pi') ? 'Proforma Invoice (PI)' : 'Invoice';
+            @$this->md_po_system->addLog(
+                (int)$po->id_po,
+                $po->status,
+                $po->status,
+                "Dokumen {$label} dibuka via gerbang password oleh {$ctx['nama']}",
+                $ctx['id'],
+                $ctx['nama']
+            );
+        }
+
+        // Cek apakah file berada di direktori lokal uploads/po_pi atau uploads/po_invoice
+        $pathPart = (string)(parse_url($rawUrl, PHP_URL_PATH) ?: $rawUrl);
+        if (preg_match('#(?:^|/)(uploads/(?:po_pi|po_invoice)/[^?#]+)$#i', str_replace('\\', '/', $pathPart), $m)) {
+            $relPath  = ltrim($m[1], '/');
+            $baseDir  = realpath(FCPATH . 'uploads');
+            $fullPath = realpath(FCPATH . $relPath);
+            if ($baseDir && $fullPath && strpos($fullPath, $baseDir) === 0 && is_file($fullPath)) {
+                $ext = strtolower(pathinfo($fullPath, PATHINFO_EXTENSION) ?: 'pdf');
+                $mimeMap = [
+                    'pdf'  => 'application/pdf',
+                    'jpg'  => 'image/jpeg',
+                    'jpeg' => 'image/jpeg',
+                    'png'  => 'image/png',
+                    'webp' => 'image/webp',
+                    'xls'  => 'application/vnd.ms-excel',
+                    'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+                    'doc'  => 'application/msword',
+                    'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+                ];
+                $mime     = $mimeMap[$ext] ?? 'application/octet-stream';
+                $poTag    = preg_replace('/[^A-Za-z0-9_\-]/', '_', (string)($po->no_po ?: $po->kode_masuk ?: $po->id_po));
+                $prefix   = ($jenis === 'pi') ? 'PI_' : 'Invoice_';
+                $fileName = $prefix . $poTag . '.' . $ext;
+                $disp     = ($forceDownload || !in_array($ext, ['pdf', 'jpg', 'jpeg', 'png', 'webp'], true)) ? 'attachment' : 'inline';
+
+                while (ob_get_level() > 0) {
+                    @ob_end_clean();
+                }
+                header('X-Content-Type-Options: nosniff');
+                header('Content-Type: ' . $mime);
+                header('Content-Disposition: ' . $disp . '; filename="' . $fileName . '"');
+                header('Content-Length: ' . filesize($fullPath));
+                header('Cache-Control: no-store, no-cache, must-revalidate, private');
+                header('Pragma: no-cache');
+                readfile($fullPath);
+                exit;
+            }
+            show_404();
+            return;
+        }
+
+        // Link eksternal (misal Google Drive lama): hanya izinkan http/https
+        if (preg_match('#^https?://#i', $rawUrl)) {
+            redirect($rawUrl);
+            return;
+        }
+        show_404();
     }
 
     /**

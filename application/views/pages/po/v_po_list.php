@@ -821,6 +821,11 @@ $poCount = is_array($po_list ?? null) ? count($po_list) : 0;
                 <div class="po-hero-desc">Kelola penerimaan, kroscek CRO, approval berjenjang, dan pengiriman Purchase Order customer.</div>
             </div>
             <div class="po-hero-actions">
+                <?php if (!empty($can_manage_doc_password)): ?>
+                    <button type="button" class="po-btn-hero-ghost" data-toggle="modal" data-target="#modalPasswordDokumen">
+                        <i class="fas fa-key"></i> Password Dokumen
+                    </button>
+                <?php endif; ?>
                 <button type="button" class="po-btn-hero-ghost" data-toggle="modal" data-target="#modalCetakLaporan">
                     <i class="fas fa-print"></i> Cetak Laporan
                 </button>
@@ -1376,6 +1381,65 @@ $poCount = is_array($po_list ?? null) ? count($po_list) : 0;
         </div>
     </div>
 </div>
+
+<?php if (!empty($can_manage_doc_password)): ?>
+<?php
+    $pwKhusus = $doc_password_settings['khusus'] ?? null;
+    $pwUmum   = $doc_password_settings['umum'] ?? null;
+?>
+<!-- Modal Pengaturan Password Dokumen Invoice & PI -->
+<div class="modal fade po-modal" id="modalPasswordDokumen" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content">
+            <form action="<?= base_url('po_system/simpan_password_dokumen') ?>" method="post">
+                <div class="modal-header">
+                    <h5 class="modal-title font-weight-bold"><i class="fas fa-key mr-2 text-primary"></i>Pengaturan Password Dokumen Invoice &amp; PI</h5>
+                    <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-info py-2 px-3 small mb-3">
+                        Link dokumen <b>Invoice</b> &amp; <b>Proforma Invoice (PI)</b> di notifikasi grup WA maupun di sistem otomatis meminta password sesuai tanda marketing PO. Kosongkan kolom jika tidak ingin mengubah password kategori tersebut.
+                    </div>
+
+                    <div class="form-group">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="font-weight-bold mb-0">1. Password Khusus (Bob Ariyos / Yolanda / CRO)</label>
+                            <?php if (!empty($pwKhusus->password_hash)): ?>
+                                <span class="badge badge-success">Sudah diatur</span>
+                            <?php else: ?>
+                                <span class="badge badge-danger">Belum diatur</span>
+                            <?php endif; ?>
+                        </div>
+                        <input type="password" name="password_khusus" class="form-control" minlength="4" autocomplete="new-password" placeholder="Masukkan password baru (min. 4 karakter)...">
+                        <?php if (!empty($pwKhusus->updated_at)): ?>
+                            <small class="text-muted">Terakhir diubah oleh <?= htmlspecialchars($pwKhusus->updated_by_nama ?: '-') ?> (<?= date('d/m/Y H:i', strtotime($pwKhusus->updated_at)) ?>)</small>
+                        <?php endif; ?>
+                    </div>
+
+                    <div class="form-group mb-0">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="font-weight-bold mb-0">2. Password Umum (Selain Marketing di Atas)</label>
+                            <?php if (!empty($pwUmum->password_hash)): ?>
+                                <span class="badge badge-success">Sudah diatur</span>
+                            <?php else: ?>
+                                <span class="badge badge-danger">Belum diatur</span>
+                            <?php endif; ?>
+                        </div>
+                        <input type="password" name="password_umum" class="form-control" minlength="4" autocomplete="new-password" placeholder="Masukkan password baru (min. 4 karakter)...">
+                        <?php if (!empty($pwUmum->updated_at)): ?>
+                            <small class="text-muted">Terakhir diubah oleh <?= htmlspecialchars($pwUmum->updated_by_nama ?: '-') ?> (<?= date('d/m/Y H:i', strtotime($pwUmum->updated_at)) ?>)</small>
+                        <?php endif; ?>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light border" data-dismiss="modal">Tutup</button>
+                    <button type="submit" class="btn btn-primary font-weight-bold"><i class="fas fa-save mr-1"></i> Simpan Password</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+<?php endif; ?>
 
 <!-- Modal Cetak Laporan Rekap PO -->
 <div class="modal fade po-modal" id="modalCetakLaporan" tabindex="-1" role="dialog" aria-labelledby="modalCetakLaporanLabel" aria-hidden="true">

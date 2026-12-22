@@ -123,6 +123,19 @@ class Md_po_system extends CI_Model
             }
         }
 
+        if (!$this->db->table_exists('po_doc_password_settings')) {
+            @$this->db->query("
+                CREATE TABLE IF NOT EXISTS `po_doc_password_settings` (
+                    `tier` VARCHAR(20) NOT NULL,
+                    `password_hash` VARCHAR(255) NOT NULL,
+                    `updated_by` INT(11) NULL DEFAULT NULL,
+                    `updated_by_nama` VARCHAR(150) NULL DEFAULT NULL,
+                    `updated_at` DATETIME NULL DEFAULT NULL,
+                    PRIMARY KEY (`tier`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            ");
+        }
+
         $this->db->db_debug = $origDebug;
     }
 
@@ -256,6 +269,81 @@ class Md_po_system extends CI_Model
             return false;
         }
         return (bool)$isTeamMarketing || in_array($uid, [105, 745], true);
+    }
+
+    /**
+     * Klasifikasi tier password dokumen Invoice/PI berdasarkan tanda marketing PO:
+     * - 'khusus': Marketing Bob Ariyos / Yolanda / CRO
+     * - 'umum'  : Selain tanda marketing di atas
+     */
+    public static function getInvoicePasswordTier($po)
+    {
+        if (!is_object($po)) {
+            return 'umum';
+        }
+        $namaSales = strtolower(trim((string)($po->nama_sales ?? '')));
+        if (strpos($namaSales, 'after sales') !== false || strpos($namaSales, 'teknisi') !== false) {
+            return 'umum';
+        }
+        $idSales = (int)($po->id_sales ?? 0);
+        if (in_array($idSales, [54, 33, 69, 744, 725, 72, 747], true)) {
+            return 'khusus';
+        }
+        if ($namaSales !== '' && preg_match('/bob\s*ariyos|yolanda|\bcro\b|customer\s*relation|syarifah|agata/i', $namaSales)) {
+            return 'khusus';
+        }
+        return 'umum';
+    }
+
+    public function getDocPasswordSettings()
+    {
+        $out = ['khusus' => null, 'umum' => null];
+        if (!$this->db->table_exists('po_doc_password_settings')) {
+            return $out;
+        }
+        $rows = $this->db->get('po_doc_password_settings')->result();
+        foreach ($rows as $row) {
+            if (isset($out[$row->tier])) {
+                $out[$row->tier] = $row;
+            }
+        }
+        return $out;
+    }
+
+    public function saveDocPassword($tier, $plainPassword, $userId, $userName)
+    {
+        if (!in_array($tier, ['khusus', 'umum'], true) || trim((string)$plainPassword) === '') {
+            return false;
+        }
+        $hash = password_hash((string)$plainPassword, PASSWORD_DEFAULT);
+        $now  = date('Y-m-d H:i:s');
+        $exists = $this->db->where('tier', $tier)->get('po_doc_password_settings')->row();
+        $data = [
+            'password_hash'   => $hash,
+            'updated_by'      => (int)$userId,
+            'updated_by_nama' => (string)$userName,
+            'updated_at'      => $now,
+        ];
+        if ($exists) {
+            return $this->db->where('tier', $tier)->update('po_doc_password_settings', $data);
+        }
+        $data['tier'] = $tier;
+        return $this->db->insert('po_doc_password_settings', $data);
+    }
+
+    public function verifyDocPassword($tier, $plainPassword)
+    {
+        if (!in_array($tier, ['khusus', 'umum'], true) || (string)$plainPassword === '') {
+            return false;
+        }
+        if (!$this->db->table_exists('po_doc_password_settings')) {
+            return false;
+        }
+        $row = $this->db->where('tier', $tier)->get('po_doc_password_settings')->row();
+        if (!$row || empty($row->password_hash)) {
+            return false;
+        }
+        return password_verify((string)$plainPassword, (string)$row->password_hash);
     }
 
     /**

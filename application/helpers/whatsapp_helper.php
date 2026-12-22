@@ -3757,8 +3757,10 @@ function waPoProgressGroup($data)
 		$accDot = ($acc_st === 'sesuai') ? '🟢' : '🔴';
 		$catatanList[] = $accDot . " *Catatan " . $stage2RoleNm . "* (" . $acc_by . "): \"" . $acc_catatan . "\"";
 	}
+	$poIdEncDoc = !empty($po->id_po) ? encrypt($po->id_po) : '';
 	if ($is_visilab_flow && $stage === 'acc' && !empty($po->doc_acc_invoice)) {
-		$catatanList[] = "🧾 *Link Invoice (Admin Visilab)*: " . trim($po->doc_acc_invoice);
+		$invGateLink   = $poIdEncDoc !== '' ? base_url('po_system/akses_dokumen/invoice/' . $poIdEncDoc) : trim($po->doc_acc_invoice);
+		$catatanList[] = "🧾 *Link Invoice (Admin Visilab - Berpassword)*: " . $invGateLink;
 	}
 	if (!empty($pjk_catatan)) {
 		$pjkDot = ($pjk_st === 'sesuai') ? '🟢' : '🔴';
@@ -3777,7 +3779,8 @@ function waPoProgressGroup($data)
 	$piCat     = trim((string)($data['pi_catatan'] ?? ''));
 	$finCat    = trim((string)($data['finance_bayar_catatan'] ?? ($po->finance_bayar_catatan ?? '')));
 	if ($stage === 'visilab_pi' && $piLink !== '') {
-		$catatanList[] = "🧾 *Link Proforma Invoice (PI)*: " . $piLink;
+		$piGateLink    = $poIdEncDoc !== '' ? base_url('po_system/akses_dokumen/pi/' . $poIdEncDoc) : $piLink;
+		$catatanList[] = "🧾 *Link Proforma Invoice (PI - Berpassword)*: " . $piGateLink;
 		if ($piCat !== '') {
 			$catatanList[] = "📝 *Catatan PI*: \"" . $piCat . "\"";
 		}
@@ -4728,6 +4731,9 @@ function waPoSendApproverPersonal($data, $po = null)
 			}
 		} elseif ($stage === 'visilab_pi') {
 			$piUrl = trim((string)($data['pi_link'] ?? ($po->doc_visilab_pi ?? '')));
+			$piPersonalLink = ($piUrl !== '' && !empty($po->id_po))
+				? base_url('po_system/akses_dokumen/pi/' . encrypt($po->id_po))
+				: $piUrl;
 			$pesanPersonal = "*🧾 PROFORMA INVOICE (PI) TERBIT*\n\n" .
 				"Halo *" . $namaPenerima . "*,\n" .
 				"*" . $action_by . "* telah menerbitkan *Proforma Invoice (PI)* untuk PO berikut:\n\n" .
@@ -4735,7 +4741,7 @@ function waPoSendApproverPersonal($data, $po = null)
 				"📄 *No. PO*: " . $no_po . "\n" .
 				"🏢 *Customer*: " . $nama_customer . "\n" .
 				"💰 *Nilai Total*: " . $nominal . "\n" .
-				($piUrl !== '' ? "🧾 *Link PI*: " . $piUrl . "\n" : "") . "\n" .
+				($piPersonalLink !== '' ? "🧾 *Link PI (Berpassword)*: " . $piPersonalLink . "\n" : "") . "\n" .
 				"Setelah customer membayar, mohon upload *Bukti Pembayaran* pada tautan berikut agar diverifikasi Pak Dirangga (Senior Finance):\n" .
 				"🔗 " . $link . "\n\n" .
 				"_Sistem Office PT Visi Yosindo Medikal_";
