@@ -13,7 +13,7 @@ $cases = [
     ['label' => 'Yolanda by name only',         'po' => (object)['id_sales' => 999, 'nama_sales' => 'Yolanda'],               'expected' => 'khusus'],
     ['label' => 'CRO by ID 725',                'po' => (object)['id_sales' => 725, 'nama_sales' => 'CRO (Syarifah Annisa)'], 'expected' => 'khusus'],
     ['label' => 'CRO by name only',             'po' => (object)['id_sales' => 0,   'nama_sales' => 'Tim CRO Pusat'],         'expected' => 'khusus'],
-    ['label' => 'CRO Agata by name',            'po' => (object)['id_sales' => 0,   'nama_sales' => 'Agata'],                 'expected' => 'khusus'],
+    ['label' => 'Agata bukan marketing khusus', 'po' => (object)['id_sales' => 0,   'nama_sales' => 'Agata'],                 'expected' => 'umum'],
     ['label' => 'ID 747 non-After Sales',       'po' => (object)['id_sales' => 747, 'nama_sales' => 'CRO'],                   'expected' => 'khusus'],
     ['label' => 'ID 747 After Sales excluded',  'po' => (object)['id_sales' => 747, 'nama_sales' => 'After Sales'],           'expected' => 'umum'],
     ['label' => 'Tamrin Personal Marketing',    'po' => (object)['id_sales' => 105, 'nama_sales' => 'Muhammad Tamrin'],       'expected' => 'umum'],

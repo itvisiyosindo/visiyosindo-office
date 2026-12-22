@@ -2341,13 +2341,27 @@ class Po_system extends CI_Controller
 
     private function _canManageDocPasswords($ctx)
     {
+        $uid     = (int)($ctx['id'] ?? 0);
+        $nama    = strtolower(trim((string)($ctx['nama'] ?? '')));
+        $jabatan = strtolower(trim((string)($ctx['jabatan'] ?? '')));
+
+        if (isAdmin()) {
+            return true;
+        }
+        // Bob Ariyos (54, 69), Meilina Safitri (58), Yolanda Pratiwi (33, 744), CRO / Syarifah (72, 725)
+        if (in_array($uid, [33, 54, 58, 69, 72, 725, 744], true)) {
+            return true;
+        }
+        if (function_exists('isCRO') && isCRO()) {
+            return true;
+        }
         return (
-            isAdmin() ||
-            !empty($ctx['can_acc']) ||
-            !empty($ctx['can_senior_finance']) ||
-            !empty($ctx['can_gm']) ||
-            !empty($ctx['can_admin_visilab']) ||
-            in_array((int)($ctx['id'] ?? 0), [58], true)
+            strpos($nama, 'bob ariyos') !== false ||
+            strpos($nama, 'meilina') !== false ||
+            strpos($nama, 'yolanda') !== false ||
+            strpos($nama, 'syarifah') !== false ||
+            strpos($jabatan, 'cro') !== false ||
+            strpos($jabatan, 'customer relationship') !== false
         );
     }
 

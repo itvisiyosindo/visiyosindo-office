@@ -289,7 +289,7 @@ class Md_po_system extends CI_Model
         if (in_array($idSales, [54, 33, 69, 744, 725, 72, 747], true)) {
             return 'khusus';
         }
-        if ($namaSales !== '' && preg_match('/bob\s*ariyos|yolanda|\bcro\b|customer\s*relation|syarifah|agata/i', $namaSales)) {
+        if ($namaSales !== '' && preg_match('/bob\s*ariyos|yolanda|\bcro\b|customer\s*relation|syarifah/i', $namaSales)) {
             return 'khusus';
         }
         return 'umum';
