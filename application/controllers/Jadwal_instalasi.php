@@ -227,11 +227,18 @@ class Jadwal_instalasi extends CI_Controller
         $jabatan = strtolower((string) $this->session->userdata('jabatan'));
         $nama = strtolower((string) (function_exists('sessNama') ? sessNama() : $this->session->userdata('nama')));
         $email = strtolower((string) (function_exists('sessEmail') ? sessEmail() : $this->session->userdata('email')));
-        // shortcut: fallback regex nama/email (\barifah?\b agar tidak match Syarifah) karena akun Arifa bisa berbeda ID dari 755
+        // shortcut: fallback regex nama/email (\barifah?\b agar tidak match Syarifah) + akun Head of Technician karena akun login bisa berbeda ID dari 755
         $isArifa = $uid === 755
             || preg_match('/\barifah?\b/', $nama) === 1
             || preg_match('/(^|[^a-z])arifah?([^a-z]|$)/', $email) === 1;
-        $isAdmin = (function_exists('isAdmin') && isAdmin()) || $isArifa;
+        $isHeadTechAccount = strpos($jabatan, 'head of tech') !== false
+            || strpos($jabatan, 'head tech') !== false
+            || strpos($nama, 'head of tech') !== false
+            || strpos($nama, 'head tech') !== false
+            || strpos($email, 'headoftech') !== false
+            || strpos($email, 'head_tech') !== false
+            || strpos($email, 'head.tech') !== false;
+        $isAdmin = (function_exists('isAdmin') && isAdmin()) || $isArifa || $isHeadTechAccount;
         $isCRO = function_exists('isCRO') && isCRO();
         $isSukma = function_exists('isSukma') && isSukma();
         $isGA = (function_exists('isGa') && isGa()) || in_array($uid, [58, 69, 744, 771], true);
