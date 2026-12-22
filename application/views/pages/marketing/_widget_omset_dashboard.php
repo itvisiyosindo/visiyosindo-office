@@ -195,16 +195,47 @@ $bulanNames = [
 		border-radius: 11px; padding: 10px 13px; border: 1px solid #e2e8f0; background: #f8fafc;
 	}
 	.mpac-empty-alert {
-		background: #fef2f2; border: 1.5px solid #fecaca; border-radius: 12px;
-		padding: 22px 16px; text-align: center; margin: 6px 0;
+		position: relative; overflow: hidden;
+		background: linear-gradient(135deg, #fffbeb 0%, #fff1f2 52%, #fef2f2 100%);
+		border: 1.5px dashed #fca5a5; border-radius: 16px;
+		padding: 26px 20px 22px; text-align: center; margin: 6px 0;
+	}
+	.mpac-empty-alert::before,
+	.mpac-empty-alert::after {
+		content: ""; position: absolute; border-radius: 50%; pointer-events: none; opacity: 0.45;
+	}
+	.mpac-empty-alert::before {
+		width: 96px; height: 96px; top: -28px; left: -24px;
+		background: radial-gradient(circle, #fde68a 0%, transparent 70%);
+	}
+	.mpac-empty-alert::after {
+		width: 110px; height: 110px; bottom: -34px; right: -26px;
+		background: radial-gradient(circle, #fecdd3 0%, transparent 70%);
 	}
 	.mpac-empty-alert-icon {
-		width: 42px; height: 42px; border-radius: 50%; margin: 0 auto 10px;
-		background: #fee2e2; color: #dc2626; display: inline-flex;
-		align-items: center; justify-content: center; font-size: 18px;
+		width: 56px; height: 56px; border-radius: 18px; margin: 0 auto 12px;
+		background: linear-gradient(135deg, #f97316 0%, #ef4444 55%, #ec4899 100%);
+		color: #fff; display: inline-flex; align-items: center; justify-content: center;
+		font-size: 24px; box-shadow: 0 10px 20px -6px rgba(239, 68, 68, 0.45);
+		animation: mpacFloat 2.4s ease-in-out infinite;
+	}
+	@keyframes mpacFloat {
+		0%, 100% { transform: translateY(0) rotate(-4deg); }
+		50% { transform: translateY(-6px) rotate(4deg); }
 	}
 	.mpac-empty-alert-title {
-		color: #dc2626; font-size: 14px; font-weight: 800; line-height: 1.45; margin: 0;
+		color: #dc2626; font-size: 15px; font-weight: 800; line-height: 1.4; margin: 0 0 4px;
+	}
+	.mpac-empty-alert-sub {
+		color: #b91c1c; font-size: 12.5px; font-weight: 600; line-height: 1.45; margin: 0 0 14px;
+	}
+	.mpac-empty-chips {
+		display: inline-flex; flex-wrap: wrap; justify-content: center; gap: 6px;
+	}
+	.mpac-empty-chip {
+		font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 999px;
+		background: #ffffff; color: #b91c1c; border: 1px solid #fecaca;
+		box-shadow: 0 2px 6px rgba(220, 38, 38, 0.08);
 	}
 	.mpac-rank-pill {
 		display: inline-flex; align-items: center; gap: 3px;
@@ -598,12 +629,22 @@ $bulanNames = [
 
 			if (!activeList.length) {
 				podiumWrap.innerHTML = '';
-				var emptyMsg = state.salesPeriode === 'harian'
-					? 'Belum Ada Pencapaian Hari Ini! Segera Tingkatkan Aktivitas dan Raih Target Harian Anda !'
-					: 'Belum Ada Pencapaian pada Periode Ini! Segera Tingkatkan Aktivitas dan Raih Target Anda !';
+				var isDaily = state.salesPeriode === 'harian';
+				var emptyHead = isDaily
+					? 'Belum Ada Pencapaian Hari Ini!'
+					: 'Belum Ada Pencapaian pada Periode Ini!';
+				var emptySub = isDaily
+					? 'Segera Tingkatkan Aktivitas dan Raih Target Harian Anda !'
+					: 'Segera Tingkatkan Aktivitas dan Raih Target Anda !';
 				tblWrap.innerHTML = '<div class="mpac-empty-alert">' +
-					'<div class="mpac-empty-alert-icon"><i class="fas fa-exclamation-triangle"></i></div>' +
-					'<p class="mpac-empty-alert-title">' + esc(emptyMsg) + '</p>' +
+					'<div class="mpac-empty-alert-icon"><i class="fas fa-rocket"></i></div>' +
+					'<p class="mpac-empty-alert-title">🔥 ' + esc(emptyHead) + '</p>' +
+					'<p class="mpac-empty-alert-sub">' + esc(emptySub) + ' 🚀</p>' +
+					'<div class="mpac-empty-chips">' +
+						'<span class="mpac-empty-chip">🎯 Follow Up Prospect</span>' +
+						'<span class="mpac-empty-chip">📄 Kirim Penawaran</span>' +
+						'<span class="mpac-empty-chip">🏆 Kejar Closing PO!</span>' +
+					'</div>' +
 				'</div>';
 				return;
 			}

@@ -724,13 +724,19 @@ document.addEventListener('DOMContentLoaded', function () {
 		const activeRows = rows.filter(function (r) { return (Number(r.omset) || 0) > 0; });
 		$('#cntMarketing').text(activeRows.length);
 		if (!activeRows.length) {
-			const emptyMsg = currentPeriode === 'harian'
-				? 'Belum Ada Pencapaian Hari Ini! Segera Tingkatkan Aktivitas dan Raih Target Harian Anda !'
-				: 'Belum Ada Pencapaian pada Periode Ini! Segera Tingkatkan Aktivitas dan Raih Target Anda !';
+			const isDaily = currentPeriode === 'harian';
+			const emptyHead = isDaily
+				? 'Belum Ada Pencapaian Hari Ini!'
+				: 'Belum Ada Pencapaian pada Periode Ini!';
+			const emptySub = isDaily
+				? 'Segera Tingkatkan Aktivitas dan Raih Target Harian Anda !'
+				: 'Segera Tingkatkan Aktivitas dan Raih Target Anda !';
 			$('#tbodyMarketing').html(
-				'<tr><td colspan="9" class="text-center py-4">' +
-				'<div class="font-weight-bold" style="color:#dc2626;font-size:14px;">' +
-				'<i class="fas fa-exclamation-triangle mr-1"></i> ' + escHtml(emptyMsg) +
+				'<tr><td colspan="9" class="p-3">' +
+				'<div class="text-center p-4" style="background:linear-gradient(135deg,#fffbeb 0%,#fff1f2 52%,#fef2f2 100%);border:1.5px dashed #fca5a5;border-radius:14px;">' +
+					'<div class="d-inline-flex align-items-center justify-content-center mb-2" style="width:48px;height:48px;border-radius:14px;background:linear-gradient(135deg,#f97316,#ef4444,#ec4899);color:#fff;font-size:20px;box-shadow:0 8px 16px -4px rgba(239,68,68,0.4);"><i class="fas fa-rocket"></i></div>' +
+					'<div class="font-weight-bold" style="color:#dc2626;font-size:15px;">🔥 ' + escHtml(emptyHead) + '</div>' +
+					'<div class="font-weight-bold mt-1" style="color:#b91c1c;font-size:12.5px;">' + escHtml(emptySub) + ' 🚀</div>' +
 				'</div></td></tr>'
 			);
 			return;
