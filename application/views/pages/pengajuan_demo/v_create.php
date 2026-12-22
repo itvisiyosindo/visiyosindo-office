@@ -59,18 +59,16 @@
                             </thead>
                             <tbody>
                                 <tr>
-                                    <td><input type="text" name="nama_unit[]" list="list_unit_stok_dl" class="form-control form-control-sm" placeholder="Ketik atau pilih unit dari stok gudang" autocomplete="off"></td>
+                                    <td style="position:relative;">
+                                        <input type="text" name="nama_unit[]" class="form-control form-control-sm input-unit-stok" placeholder="Ketik atau pilih unit dari stok gudang" autocomplete="off">
+                                        <div class="list-group shadow-sm dropdown-unit-stok" style="display:none; position:absolute; z-index:1050; left:0; right:0; max-height:200px; overflow-y:auto; border:1px solid #cbd5e1; border-radius:6px; background:#fff;"></div>
+                                    </td>
                                     <td><input type="number" name="jumlah[]" class="form-control form-control-sm" value="1" min="1"></td>
                                     <td><input type="text" name="keterangan_unit[]" class="form-control form-control-sm" placeholder="Kebutuhan khusus"></td>
                                     <td class="text-center"><button type="button" class="btn btn-sm btn-danger btn-del-row">&times;</button></td>
                                 </tr>
                             </tbody>
                         </table>
-                        <datalist id="list_unit_stok_dl">
-                            <?php if (!empty($list_unit_stok)): foreach ($list_unit_stok as $lu): ?>
-                                <option value="<?= html_escape($lu->nama_barang) ?>"><?= !empty($lu->kode_barang) ? html_escape($lu->kode_barang) : '' ?></option>
-                            <?php endforeach; endif; ?>
-                        </datalist>
                     </div>
                 </div>
                 <footer class="card-footer text-right">
@@ -93,7 +91,7 @@ document.addEventListener('DOMContentLoaded', function() {
     document.getElementById('btn_add_unit').addEventListener('click', function() {
         var tbody = document.querySelector('#tbl_unit_demo tbody');
         var tr = document.createElement('tr');
-        tr.innerHTML = '<td><input type="text" name="nama_unit[]" list="list_unit_stok_dl" class="form-control form-control-sm" placeholder="Ketik atau pilih unit dari stok gudang" autocomplete="off"></td>' +
+        tr.innerHTML = '<td style="position:relative;"><input type="text" name="nama_unit[]" class="form-control form-control-sm input-unit-stok" placeholder="Ketik atau pilih unit dari stok gudang" autocomplete="off"><div class="list-group shadow-sm dropdown-unit-stok" style="display:none; position:absolute; z-index:1050; left:0; right:0; max-height:200px; overflow-y:auto; border:1px solid #cbd5e1; border-radius:6px; background:#fff;"></div></td>' +
             '<td><input type="number" name="jumlah[]" class="form-control form-control-sm" value="1" min="1"></td>' +
             '<td><input type="text" name="keterangan_unit[]" class="form-control form-control-sm" placeholder="Kebutuhan khusus"></td>' +
             '<td class="text-center"><button type="button" class="btn btn-sm btn-danger btn-del-row">&times;</button></td>';
@@ -148,6 +146,59 @@ document.addEventListener('DOMContentLoaded', function() {
     inputCust.addEventListener('focus', function() { renderCustomerList(this.value); });
     inputCust.addEventListener('blur', function() {
         setTimeout(function() { ddCust.style.display = 'none'; }, 150);
+    });
+
+    // Autocomplete compact untuk Nama Unit / Produk dari stok gudang (maks 20 hasil, scrollable)
+    var unitsData = <?= json_encode($list_unit_stok ?? []) ?>;
+    function renderUnitList(inputEl) {
+        var dd = inputEl.parentElement.querySelector('.dropdown-unit-stok');
+        if (!dd) return;
+        var q = (inputEl.value || '').toLowerCase().trim();
+        dd.innerHTML = '';
+        var matches = [];
+        for (var i = 0; i < unitsData.length; i++) {
+            var u = unitsData[i];
+            var nama = u.nama_barang || '';
+            var kode = u.kode_barang || '';
+            if (!q || nama.toLowerCase().indexOf(q) !== -1 || kode.toLowerCase().indexOf(q) !== -1) {
+                matches.push(u);
+                if (matches.length >= 20) break;
+            }
+        }
+        if (matches.length === 0) {
+            dd.style.display = 'none';
+            return;
+        }
+        matches.forEach(function(u) {
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'list-group-item list-group-item-action py-1 px-2 d-flex justify-content-between align-items-center';
+            btn.style.fontSize = '12px';
+            var safeNama = (u.nama_barang || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            var safeKode = (u.kode_barang || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            btn.innerHTML = '<span>' + safeNama + '</span>' + (safeKode ? '<span class="badge badge-secondary ml-2" style="font-size:10px;">' + safeKode + '</span>' : '');
+            btn.addEventListener('mousedown', function(e) {
+                e.preventDefault();
+                inputEl.value = u.nama_barang;
+                dd.style.display = 'none';
+            });
+            dd.appendChild(btn);
+        });
+        dd.style.display = 'block';
+    }
+
+    var unitTbody = document.querySelector('#tbl_unit_demo tbody');
+    unitTbody.addEventListener('input', function(e) {
+        if (e.target.classList.contains('input-unit-stok')) renderUnitList(e.target);
+    });
+    unitTbody.addEventListener('focusin', function(e) {
+        if (e.target.classList.contains('input-unit-stok')) renderUnitList(e.target);
+    });
+    unitTbody.addEventListener('focusout', function(e) {
+        if (e.target.classList.contains('input-unit-stok')) {
+            var dd = e.target.parentElement.querySelector('.dropdown-unit-stok');
+            if (dd) setTimeout(function() { dd.style.display = 'none'; }, 150);
+        }
     });
 });
 </script>
