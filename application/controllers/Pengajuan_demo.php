@@ -17,6 +17,14 @@ class Pengajuan_demo extends CI_Controller
         $this->load->helper(['tanggal_helper', 'encrypt_helper']);
     }
 
+    // Daftar akun resmi pihak Warehouse: Febrimon (7), Sulistyo Harmoko (68), Sinta Kartika (743), Fitri Andriani (769)
+    private $warehouse_ids = [7, 68, 743, 769];
+
+    private function _canWarehouseAction()
+    {
+        return isAdmin() || in_array((int) sessPenggunaId(), $this->warehouse_ids, true);
+    }
+
     private function id_navbar()
     {
         return 'marketing';
@@ -159,6 +167,12 @@ class Pengajuan_demo extends CI_Controller
 
         $data['row']   = $row;
         $data['units'] = $this->md_pengajuan_demo->getUnits($row->id_pengajuan_demo);
+
+        $data['pengaju_ttd']     = !empty($row->id_pengguna) ? 'uploads/file_karyawan/ttd/ttd_' . (int)$row->id_pengguna . '.png' : '';
+        $data['has_pengaju_ttd'] = ($data['pengaju_ttd'] !== '' && file_exists(FCPATH . $data['pengaju_ttd']));
+        $data['wh_ttd']          = !empty($row->warehouse_by) ? 'uploads/file_karyawan/ttd/ttd_' . (int)$row->warehouse_by . '.png' : '';
+        $data['has_wh_ttd']      = ($data['wh_ttd'] !== '' && file_exists(FCPATH . $data['wh_ttd']));
+
         $this->load->view('pages/pengajuan_demo/v_print_pernyataan', $data);
     }
 
@@ -180,7 +194,7 @@ class Pengajuan_demo extends CI_Controller
 
         $this->md_pengajuan_demo->updatePengajuan($id, [
             'status'           => $next_status,
-            'approved_by'      => (int) $this->session->userdata('id_pengguna'),
+            'approved_by'      => (int) sessPenggunaId(),
             'approved_at'      => date('Y-m-d H:i:s'),
             'catatan_approval' => $catatan,
         ]);
@@ -192,6 +206,11 @@ class Pengajuan_demo extends CI_Controller
     public function warehouse_prep($id = 0)
     {
         grantAccessFor('all');
+        if (!$this->_canWarehouseAction()) {
+            $this->session->set_flashdata('error', 'Akses ditolak. Hanya pihak Warehouse (Fitri Andriani, Febrimon, Sulistyo Harmoko, Sinta Kartika) atau Admin yang dapat memproses.');
+            redirect(($this->input->post('redirect_to') === 'warehouse') ? 'pengajuan_demo/warehouse' : ('pengajuan_demo/detail/' . $id));
+            return;
+        }
         $row = $this->md_pengajuan_demo->getById((int) $id);
         if (!$row) {
             show_404();
@@ -210,7 +229,7 @@ class Pengajuan_demo extends CI_Controller
 
         $this->md_pengajuan_demo->updatePengajuan($id, [
             'status'                 => 'siap_serah_terima',
-            'warehouse_by'           => (int) $this->session->userdata('id_pengguna'),
+            'warehouse_by'           => (int) sessPenggunaId(),
             'warehouse_prep_at'      => date('Y-m-d H:i:s'),
             'catatan_warehouse_prep' => trim((string) $this->input->post('catatan_warehouse_prep', true)),
         ]);
@@ -223,6 +242,11 @@ class Pengajuan_demo extends CI_Controller
     public function serah_terima($id = 0)
     {
         grantAccessFor('all');
+        if (!$this->_canWarehouseAction()) {
+            $this->session->set_flashdata('error', 'Akses ditolak. Hanya pihak Warehouse (Fitri Andriani, Febrimon, Sulistyo Harmoko, Sinta Kartika) atau Admin yang dapat memproses serah terima.');
+            redirect(($this->input->post('redirect_to') === 'warehouse') ? 'pengajuan_demo/warehouse' : ('pengajuan_demo/detail/' . $id));
+            return;
+        }
         $row = $this->md_pengajuan_demo->getById((int) $id);
         if (!$row) {
             show_404();
@@ -232,6 +256,7 @@ class Pengajuan_demo extends CI_Controller
 
         $update = [
             'status'                => 'sedang_demo',
+            'warehouse_by'          => (int) sessPenggunaId(),
             'serah_terima_at'       => date('Y-m-d H:i:s'),
             'checklist_packing'     => $this->input->post('checklist_packing') ? 1 : 0,
             'checklist_kelengkapan' => $this->input->post('checklist_kelengkapan') ? 1 : 0,
@@ -267,6 +292,11 @@ class Pengajuan_demo extends CI_Controller
     public function pengembalian($id = 0)
     {
         grantAccessFor('all');
+        if (!$this->_canWarehouseAction()) {
+            $this->session->set_flashdata('error', 'Akses ditolak. Hanya pihak Warehouse (Fitri Andriani, Febrimon, Sulistyo Harmoko, Sinta Kartika) atau Admin yang dapat memproses pengembalian.');
+            redirect(($this->input->post('redirect_to') === 'warehouse') ? 'pengajuan_demo/warehouse' : ('pengajuan_demo/detail/' . $id));
+            return;
+        }
         $row = $this->md_pengajuan_demo->getById((int) $id);
         if (!$row) {
             show_404();
@@ -275,6 +305,7 @@ class Pengajuan_demo extends CI_Controller
         $foto = $this->_uploadFoto('foto_pengembalian', 'kembali_' . $id);
         $update = [
             'status'                => 'selesai',
+            'warehouse_by'          => (int) sessPenggunaId(),
             'pengembalian_at'       => date('Y-m-d H:i:s'),
             'kondisi_kembali'       => $this->input->post('kondisi_kembali') ?: 'baik',
             'catatan_pengembalian'  => trim((string) $this->input->post('catatan_pengembalian', true)),
