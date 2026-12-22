@@ -1,0 +1,104 @@
+<div class="row">
+    <div class="col-12">
+        <section class="card">
+            <header class="card-header">
+                <h2 class="card-title">1. Form Pengajuan Presentasi / Demo (Marketing)</h2>
+            </header>
+            <form action="<?= base_url('pengajuan_demo/store') ?>" method="post">
+                <div class="card-body">
+                    <div class="row">
+                        <div class="col-md-6 form-group">
+                            <label>Judul / Topik Presentasi / Demo <span class="text-danger">*</span></label>
+                            <input type="text" name="judul_kegiatan" class="form-control" required placeholder="Contoh: Demo Alat Laboratorium XYZ">
+                        </div>
+                        <div class="col-md-6 form-group">
+                            <label>Nama Pelanggan / Instansi <span class="text-danger">*</span></label>
+                            <input type="text" name="nama_instansi" class="form-control" required placeholder="Contoh: RSUD Arifin Achmad">
+                        </div>
+                        <div class="col-md-6 form-group">
+                            <label>Tanggal & Jam Mulai <span class="text-danger">*</span></label>
+                            <input type="datetime-local" name="tanggal_mulai" class="form-control" required>
+                        </div>
+                        <div class="col-md-6 form-group">
+                            <label>Perkiraan Tanggal Selesai</label>
+                            <input type="datetime-local" name="tanggal_selesai" class="form-control">
+                        </div>
+                        <div class="col-md-12 form-group">
+                            <label>Lokasi Pelaksanaan <span class="text-danger">*</span></label>
+                            <textarea name="lokasi_demo" class="form-control" rows="2" required placeholder="Alamat lengkap lokasi demo"></textarea>
+                        </div>
+                        <div class="col-md-6 form-group">
+                            <label>Kebutuhan Unit Demo? <span class="text-danger">*</span></label>
+                            <select name="butuh_unit" id="butuh_unit" class="form-control" required>
+                                <option value="Tidak">Tidak (Hanya Presentasi)</option>
+                                <option value="Ya">Ya (Membutuhkan Unit Demo dari Warehouse)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6 form-group">
+                            <label>Catatan Tambahan</label>
+                            <input type="text" name="catatan_marketing" class="form-control" placeholder="Opsional">
+                        </div>
+                    </div>
+
+                    <div id="box_unit_demo" style="display:none;" class="mt-3 p-3 border rounded bg-light">
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <h5 class="mb-0">Daftar Kebutuhan Unit Demo</h5>
+                            <button type="button" id="btn_add_unit" class="btn btn-sm btn-success">
+                                <i class="fas fa-plus"></i> Tambah Unit
+                            </button>
+                        </div>
+                        <table class="table table-sm table-bordered bg-white mb-0" id="tbl_unit_demo">
+                            <thead>
+                                <tr>
+                                    <th>Nama Unit / Produk</th>
+                                    <th width="110">Jumlah</th>
+                                    <th>Keterangan / Aksesori</th>
+                                    <th width="60">Hapus</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td><input type="text" name="nama_unit[]" class="form-control form-control-sm" placeholder="Nama unit"></td>
+                                    <td><input type="number" name="jumlah[]" class="form-control form-control-sm" value="1" min="1"></td>
+                                    <td><input type="text" name="keterangan_unit[]" class="form-control form-control-sm" placeholder="Kebutuhan khusus"></td>
+                                    <td class="text-center"><button type="button" class="btn btn-sm btn-danger btn-del-row">&times;</button></td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+                <footer class="card-footer text-right">
+                    <a href="<?= base_url('pengajuan_demo') ?>" class="btn btn-default">Batal</a>
+                    <button type="submit" class="btn btn-primary">Kirim Pengajuan</button>
+                </footer>
+            </form>
+        </section>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    var butuhSelect = document.getElementById('butuh_unit');
+    var boxUnit = document.getElementById('box_unit_demo');
+    butuhSelect.addEventListener('change', function() {
+        boxUnit.style.display = (this.value === 'Ya') ? 'block' : 'none';
+    });
+
+    document.getElementById('btn_add_unit').addEventListener('click', function() {
+        var tbody = document.querySelector('#tbl_unit_demo tbody');
+        var tr = document.createElement('tr');
+        tr.innerHTML = '<td><input type="text" name="nama_unit[]" class="form-control form-control-sm" placeholder="Nama unit"></td>' +
+            '<td><input type="number" name="jumlah[]" class="form-control form-control-sm" value="1" min="1"></td>' +
+            '<td><input type="text" name="keterangan_unit[]" class="form-control form-control-sm" placeholder="Kebutuhan khusus"></td>' +
+            '<td class="text-center"><button type="button" class="btn btn-sm btn-danger btn-del-row">&times;</button></td>';
+        tbody.appendChild(tr);
+    });
+
+    document.querySelector('#tbl_unit_demo tbody').addEventListener('click', function(e) {
+        if (e.target.classList.contains('btn-del-row')) {
+            var rows = this.querySelectorAll('tr');
+            if (rows.length > 1) e.target.closest('tr').remove();
+        }
+    });
+});
+</script>

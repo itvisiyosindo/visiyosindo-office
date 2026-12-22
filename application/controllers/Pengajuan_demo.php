@@ -1,0 +1,286 @@
+<?php
+defined('BASEPATH') or exit('No direct script access allowed');
+
+/**
+ * @property CI_Input $input
+ * @property CI_Session $session
+ * @property CI_Upload $upload
+ * @property Md_pengajuan_demo $md_pengajuan_demo
+ */
+class Pengajuan_demo extends CI_Controller
+{
+    public function __construct()
+    {
+        parent::__construct();
+        date_default_timezone_set('Asia/Jakarta');
+        $this->load->model('md_pengajuan_demo');
+        $this->load->helper(['tanggal_helper', 'encrypt_helper']);
+    }
+
+    private function id_navbar()
+    {
+        return 'marketing';
+    }
+
+    public function index()
+    {
+        grantAccessFor('all');
+
+        $status = $this->input->get('status');
+        $filter = [];
+        if (!empty($status)) {
+            $filter['status'] = $status;
+        }
+
+        $page_data['switch']      = $this->id_navbar();
+        $page_data['page_name']   = 'pengajuan_demo/v_index';
+        $page_data['page_title']  = 'Pengajuan Presentasi / Demo Unit';
+        $page_data['page_desc']   = 'Workflow Pengajuan Demo, Approval, Serah Terima Warehouse & Persetujuan Risiko';
+        $page_data['list']        = $this->md_pengajuan_demo->getAll($filter);
+        $page_data['filter_status'] = $status;
+        $this->load->view('index', $page_data);
+    }
+
+    public function warehouse()
+    {
+        grantAccessFor('all');
+
+        $page_data['switch']     = 'inventory';
+        $page_data['page_name']  = 'pengajuan_demo/v_warehouse';
+        $page_data['page_title'] = 'Antrian Unit Demo (Warehouse)';
+        $page_data['page_desc']  = 'Persiapan, Serah Terima, dan Pengembalian Unit Demo Marketing';
+        $page_data['list']       = $this->md_pengajuan_demo->getAll(['butuh_unit' => 'Ya']);
+        $this->load->view('index', $page_data);
+    }
+
+    public function create()
+    {
+        grantAccessFor('all');
+
+        $page_data['switch']     = $this->id_navbar();
+        $page_data['page_name']  = 'pengajuan_demo/v_create';
+        $page_data['page_title'] = 'Form Pengajuan Presentasi / Demo';
+        $page_data['page_desc']  = 'Ajukan jadwal presentasi/demo dan kebutuhan unit demo';
+        $this->load->view('index', $page_data);
+    }
+
+    public function store()
+    {
+        grantAccessFor('all');
+
+        $id_pengguna = (int) $this->session->userdata('id_pengguna');
+        $butuh_unit  = $this->input->post('butuh_unit') === 'Ya' ? 'Ya' : 'Tidak';
+
+        $data = [
+            'kode_pengajuan'    => $this->md_pengajuan_demo->generateKode(),
+            'id_pengguna'       => $id_pengguna,
+            'judul_kegiatan'    => trim((string) $this->input->post('judul_kegiatan', true)),
+            'nama_instansi'     => trim((string) $this->input->post('nama_instansi', true)),
+            'lokasi_demo'       => trim((string) $this->input->post('lokasi_demo', true)),
+            'tanggal_mulai'     => $this->input->post('tanggal_mulai'),
+            'tanggal_selesai'   => $this->input->post('tanggal_selesai') ?: null,
+            'butuh_unit'        => $butuh_unit,
+            'catatan_marketing' => trim((string) $this->input->post('catatan_marketing', true)),
+            'status'            => 'menunggu_approval',
+        ];
+
+        $units = [];
+        if ($butuh_unit === 'Ya') {
+            $nama_units = $this->input->post('nama_unit');
+            $jumlahs    = $this->input->post('jumlah');
+            $kets       = $this->input->post('keterangan_unit');
+
+            if (is_array($nama_units)) {
+                foreach ($nama_units as $idx => $nama) {
+                    $nama = trim((string) $nama);
+                    if ($nama === '') {
+                        continue;
+                    }
+                    $units[] = [
+                        'nama_unit'  => $nama,
+                        'jumlah'     => max(1, (int) ($jumlahs[$idx] ?? 1)),
+                        'keterangan' => trim((string) ($kets[$idx] ?? '')),
+                    ];
+                }
+            }
+        }
+
+        $id = $this->md_pengajuan_demo->insertPengajuan($data, $units);
+        if ($id) {
+            $this->session->set_flashdata('success', 'Pengajuan Presentasi / Demo berhasil dibuat.');
+            redirect('pengajuan_demo/detail/' . $id);
+        } else {
+            $this->session->set_flashdata('error', 'Gagal menyimpan pengajuan demo.');
+            redirect('pengajuan_demo/create');
+        }
+    }
+
+    public function detail($id = 0)
+    {
+        grantAccessFor('all');
+
+        $row = $this->md_pengajuan_demo->getById((int) $id);
+        if (!$row) {
+            show_404();
+        }
+
+        $page_data['switch']     = $this->id_navbar();
+        $page_data['page_name']  = 'pengajuan_demo/v_detail';
+        $page_data['page_title'] = 'Detail Pengajuan Demo: ' . $row->kode_pengajuan;
+        $page_data['page_desc']  = 'Tracking Workflow & Serah Terima Unit Demo';
+        $page_data['row']        = $row;
+        $page_data['units']      = $this->md_pengajuan_demo->getUnits($row->id_pengajuan_demo);
+        $this->load->view('index', $page_data);
+    }
+
+    public function approve($id = 0)
+    {
+        grantAccessFor('all');
+        $row = $this->md_pengajuan_demo->getById((int) $id);
+        if (!$row) {
+            show_404();
+        }
+
+        $aksi = $this->input->post('aksi'); // setuju | tolak
+        $catatan = trim((string) $this->input->post('catatan_approval', true));
+        $next_status = 'ditolak';
+
+        if ($aksi === 'setuju') {
+            $next_status = ($row->butuh_unit === 'Ya') ? 'persiapan_warehouse' : 'sedang_demo';
+        }
+
+        $this->md_pengajuan_demo->updatePengajuan($id, [
+            'status'           => $next_status,
+            'approved_by'      => (int) $this->session->userdata('id_pengguna'),
+            'approved_at'      => date('Y-m-d H:i:s'),
+            'catatan_approval' => $catatan,
+        ]);
+
+        $this->session->set_flashdata('success', 'Status approval berhasil diperbarui.');
+        redirect('pengajuan_demo/detail/' . $id);
+    }
+
+    public function warehouse_prep($id = 0)
+    {
+        grantAccessFor('all');
+        $row = $this->md_pengajuan_demo->getById((int) $id);
+        if (!$row) {
+            show_404();
+        }
+
+        $serials  = $this->input->post('serial_number');
+        $kondisis = $this->input->post('kondisi_keluar');
+        if (is_array($serials)) {
+            foreach ($serials as $id_detail => $sn) {
+                $this->md_pengajuan_demo->updateUnit((int) $id_detail, [
+                    'serial_number'  => trim((string) $sn),
+                    'kondisi_keluar' => trim((string) ($kondisis[$id_detail] ?? 'Baik')),
+                ]);
+            }
+        }
+
+        $this->md_pengajuan_demo->updatePengajuan($id, [
+            'status'                 => 'siap_serah_terima',
+            'warehouse_by'           => (int) $this->session->userdata('id_pengguna'),
+            'warehouse_prep_at'      => date('Y-m-d H:i:s'),
+            'catatan_warehouse_prep' => trim((string) $this->input->post('catatan_warehouse_prep', true)),
+        ]);
+
+        $this->session->set_flashdata('success', 'Persiapan unit oleh Warehouse selesai. Siap Serah Terima.');
+        redirect('pengajuan_demo/detail/' . $id);
+    }
+
+    public function serah_terima($id = 0)
+    {
+        grantAccessFor('all');
+        $row = $this->md_pengajuan_demo->getById((int) $id);
+        if (!$row) {
+            show_404();
+        }
+
+        $foto = $this->_uploadFoto('foto_serah_terima', 'serah_' . $id);
+
+        $update = [
+            'status'                => 'sedang_demo',
+            'serah_terima_at'       => date('Y-m-d H:i:s'),
+            'checklist_packing'     => $this->input->post('checklist_packing') ? 1 : 0,
+            'checklist_kelengkapan' => $this->input->post('checklist_kelengkapan') ? 1 : 0,
+            'setuju_risiko'         => $this->input->post('setuju_risiko') ? 1 : 0,
+            'ttd_marketing_serah'   => $this->input->post('ttd_marketing_serah'),
+            'ttd_warehouse_serah'   => $this->input->post('ttd_warehouse_serah'),
+        ];
+        if ($foto) {
+            $update['foto_serah_terima'] = $foto;
+        }
+
+        $this->md_pengajuan_demo->updatePengajuan($id, $update);
+        $this->session->set_flashdata('success', 'Serah terima & persetujuan risiko berhasil disimpan. Demo dimulai.');
+        redirect('pengajuan_demo/detail/' . $id);
+    }
+
+    public function selesai_demo($id = 0)
+    {
+        grantAccessFor('all');
+        $row = $this->md_pengajuan_demo->getById((int) $id);
+        if (!$row) {
+            show_404();
+        }
+
+        $next = ($row->butuh_unit === 'Ya') ? 'proses_pengembalian' : 'selesai';
+        $this->md_pengajuan_demo->updatePengajuan($id, ['status' => $next]);
+
+        $this->session->set_flashdata('success', 'Status demo diperbarui.');
+        redirect('pengajuan_demo/detail/' . $id);
+    }
+
+    public function pengembalian($id = 0)
+    {
+        grantAccessFor('all');
+        $row = $this->md_pengajuan_demo->getById((int) $id);
+        if (!$row) {
+            show_404();
+        }
+
+        $foto = $this->_uploadFoto('foto_pengembalian', 'kembali_' . $id);
+        $update = [
+            'status'                => 'selesai',
+            'pengembalian_at'       => date('Y-m-d H:i:s'),
+            'kondisi_kembali'       => $this->input->post('kondisi_kembali') ?: 'baik',
+            'catatan_pengembalian'  => trim((string) $this->input->post('catatan_pengembalian', true)),
+            'status_unit_akhir'     => $this->input->post('status_unit_akhir') ?: 'tersedia',
+            'ttd_marketing_kembali' => $this->input->post('ttd_marketing_kembali'),
+            'ttd_warehouse_kembali' => $this->input->post('ttd_warehouse_kembali'),
+        ];
+        if ($foto) {
+            $update['foto_pengembalian'] = $foto;
+        }
+
+        $this->md_pengajuan_demo->updatePengajuan($id, $update);
+        $this->session->set_flashdata('success', 'Pengembalian unit selesai & pengajuan ditutup.');
+        redirect('pengajuan_demo/detail/' . $id);
+    }
+
+    private function _uploadFoto($field, $prefix)
+    {
+        if (empty($_FILES[$field]['name'])) {
+            return null;
+        }
+        $dir = FCPATH . 'uploads/pengajuan_demo/';
+        if (!is_dir($dir)) {
+            @mkdir($dir, 0777, true);
+        }
+        $config = [
+            'upload_path'   => $dir,
+            'allowed_types' => 'jpg|jpeg|png|webp',
+            'max_size'      => 5120,
+            'file_name'     => $prefix . '_' . time(),
+        ];
+        $this->load->library('upload', $config);
+        $this->upload->initialize($config);
+        if ($this->upload->do_upload($field)) {
+            $up = $this->upload->data();
+            return 'uploads/pengajuan_demo/' . $up['file_name'];
+        }
+        return null;
+    }
+}

@@ -69,6 +69,11 @@
 										Opportunity &amp; Pipeline
 									</a>
 								</li>
+								<li class="<?= $this->uri->segment(1) == 'pengajuan_demo' ? 'nav-active' : '' ?>">
+									<a class="nav-link" href="<?= base_url('pengajuan_demo') ?>">
+										Pengajuan Presentasi / Demo
+									</a>
+								</li>
 								<?php if (isAdmin() || isHrd() || isEksekutif() || sessPenggunaId() == '754') { ?>
 									<li class="<?= $this->uri->segment(1) == 'marketing_config' ? 'nav-active' : '' ?>">
 										<a class="nav-link" href="<?= base_url('marketing_config') ?>">
