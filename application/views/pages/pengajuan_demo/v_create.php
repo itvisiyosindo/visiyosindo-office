@@ -118,7 +118,6 @@ document.addEventListener('DOMContentLoaded', function() {
             var item = customersData[i];
             if (!q || (item.nama && item.nama.toLowerCase().indexOf(q) !== -1)) {
                 matches.push(item);
-                if (matches.length >= 20) break;
             }
         }
         if (matches.length === 0) {
@@ -162,7 +161,6 @@ document.addEventListener('DOMContentLoaded', function() {
             var kode = u.kode_barang || '';
             if (!q || nama.toLowerCase().indexOf(q) !== -1 || kode.toLowerCase().indexOf(q) !== -1) {
                 matches.push(u);
-                if (matches.length >= 20) break;
             }
         }
         if (matches.length === 0) {
