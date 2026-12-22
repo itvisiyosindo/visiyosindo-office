@@ -70,8 +70,23 @@
                 </div>
             </div>
 
+            <ul class="nav nav-tabs mb-3" id="pmMainTabs" role="tablist">
+                <li class="nav-item">
+                    <a class="nav-link active font-weight-bold pm-tab-switch" href="#" data-tab="aktif">
+                        <i class="fas fa-exclamation-circle text-danger"></i> Piutang Aktif
+                        <span class="badge badge-danger ml-1" id="badgeTabAktif">0</span>
+                    </a>
+                </li>
+                <li class="nav-item">
+                    <a class="nav-link font-weight-bold pm-tab-switch" href="#" data-tab="lunas">
+                        <i class="fas fa-check-circle text-success"></i> Riwayat Lunas
+                        <span class="badge badge-success ml-1" id="badgeTabLunas">0</span>
+                    </a>
+                </li>
+            </ul>
+
             <div class="row align-items-end mb-3">
-                <div class="col-md-3 mb-2">
+                <div class="col-md-3 mb-2" id="wrapFilterMode">
                     <label class="mb-1 font-weight-bold" style="font-size:12px;">Filter Status Piutang</label>
                     <select id="fltMode" class="form-control form-control-sm">
                         <option value="semua_piutang" selected>Semua Piutang Belum Lunas</option>
@@ -80,8 +95,6 @@
                         <option value="macet_60">Macet &gt; 60 Hari</option>
                         <option value="macet_90">Macet &gt; 90 Hari</option>
                         <option value="menunggu_acc">Ada Bukti Menunggu ACC</option>
-                        <option value="lunas">Sudah Lunas</option>
-                        <option value="semua">Semua (Termasuk Lunas)</option>
                     </select>
                 </div>
                 <div class="col-md-3 mb-2">
@@ -236,7 +249,7 @@
                             <div class="d-flex justify-content-between align-items-center mb-2">
                                 <strong style="font-size:13px;"><i class="fas fa-receipt text-primary"></i> Input Bukti Pembayaran</strong>
                                 <small class="text-muted">
-                                    <?= $can_acc ? 'Input dari Accounting/Finance langsung berstatus ACC & mengurangi sisa piutang.' : 'Bukti akan berstatus Menunggu ACC Accounting/Finance sebelum mengurangi sisa piutang.' ?>
+                                    Semua bukti pembayaran berstatus Menunggu ACC dan akan mengurangi sisa piutang setelah tombol ACC ditekan oleh Accounting/Finance.
                                 </small>
                             </div>
                             <div class="row">
@@ -328,6 +341,7 @@ document.addEventListener('DOMContentLoaded', function() {
     var CAN_MANAGE = <?= $can_manage ? 'true' : 'false' ?>;
     var CAN_ACC = <?= $can_acc ? 'true' : 'false' ?>;
     var activePiutangId = 0;
+    var activeTab = 'aktif';
     var rowsById = {};
 
     function esc(s) {
@@ -385,7 +399,7 @@ document.addEventListener('DOMContentLoaded', function() {
     function loadList() {
         $('#tbodyPiutang').html('<tr><td colspan="8" class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin"></i> Memuat data...</td></tr>');
         $.getJSON(BASE + '/ajax_list', {
-            mode: $('#fltMode').val(),
+            mode: activeTab === 'lunas' ? 'lunas' : $('#fltMode').val(),
             id_customer: $('#fltCustomer').val(),
             search: $('#fltSearch').val()
         }, function(res) {
@@ -399,6 +413,8 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#kpiMacetNominal').text(fmtRp(s.total_macet_nominal || 0));
             $('#kpiKritisCount').text((s.kritis_90_count || 0) + ' Invoice');
             $('#kpiPendingAcc').text((s.pending_acc_count || 0) + ' Bukti');
+            $('#badgeTabAktif').text(s.total_piutang_count || 0);
+            $('#badgeTabLunas').text(s.lunas_count || 0);
 
             var rows = d.rows || [];
             rowsById = {};
@@ -556,6 +572,16 @@ document.addEventListener('DOMContentLoaded', function() {
     $('#btnReload').on('click', loadList);
     $('#fltMode, #fltCustomer').on('change', loadList);
     $('#fltSearch').on('keyup', function(e) { if (e.key === 'Enter') loadList(); });
+    $('.pm-tab-switch').on('click', function(e) {
+        e.preventDefault();
+        var tab = $(this).data('tab');
+        if (!tab || tab === activeTab) return;
+        activeTab = tab;
+        $('.pm-tab-switch').removeClass('active');
+        $(this).addClass('active');
+        $('#wrapFilterMode').toggle(activeTab === 'aktif');
+        loadList();
+    });
 
     if (CAN_MANAGE) {
         $('#btnTambahPiutang').on('click', function() {

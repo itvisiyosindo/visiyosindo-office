@@ -55,10 +55,10 @@ assertEq(
     'overpaid clamps sisa to zero'
 );
 
-// 4. initialApprovalStatus
-assertEq(Md_piutang_macet::initialApprovalStatus('ACCOUNTING'), 'APPROVED', 'accounting auto-ACC');
-assertEq(Md_piutang_macet::initialApprovalStatus('FINANCE'), 'APPROVED', 'finance auto-ACC');
-assertEq(Md_piutang_macet::initialApprovalStatus('ADMIN'), 'APPROVED', 'admin auto-ACC');
+// 4. initialApprovalStatus (semua peran wajib klik ACC)
+assertEq(Md_piutang_macet::initialApprovalStatus('ACCOUNTING'), 'PENDING', 'accounting needs explicit ACC');
+assertEq(Md_piutang_macet::initialApprovalStatus('FINANCE'), 'PENDING', 'finance needs explicit ACC');
+assertEq(Md_piutang_macet::initialApprovalStatus('ADMIN'), 'PENDING', 'admin needs explicit ACC');
 assertEq(Md_piutang_macet::initialApprovalStatus('ADMIN_VISILAB'), 'PENDING', 'admin visilab needs ACC');
 assertEq(Md_piutang_macet::initialApprovalStatus('MARKETING'), 'PENDING', 'marketing needs ACC');
 assertEq(Md_piutang_macet::initialApprovalStatus('CRO'), 'PENDING', 'cro needs ACC');

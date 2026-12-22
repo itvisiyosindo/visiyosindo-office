@@ -403,13 +403,12 @@ class Md_piutang_macet extends CI_Model
     }
 
     /**
-     * Tentukan status ACC awal saat bukti pembayaran di-upload.
-     * Bukti dari Accounting/Finance/Admin langsung APPROVED; dari CRO/Admin Visilab/Marketing/Legal menjadi PENDING.
+     * Tentukan status ACC awal saat bukti pembayaran diinput.
+     * Semua input (termasuk dari Accounting/Finance) wajib melalui tombol ACC agar sisa piutang berkurang secara eksplisit.
      */
     public static function initialApprovalStatus($uploaderRole)
     {
-        $role = strtoupper(trim((string) $uploaderRole));
-        return in_array($role, ['ACCOUNTING', 'FINANCE', 'ADMIN'], true) ? 'APPROVED' : 'PENDING';
+        return 'PENDING';
     }
 
     /**
