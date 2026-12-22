@@ -106,7 +106,7 @@
 						<input type="text" class="form-control" id="form_ceklis" name="form_ceklis" required>
 					</div>
 					<div class="form-group">
-						<label for="link_sph" class="form-control-label">Link Surat Penawaran Harga (SPH) <span class="text-danger">*</span> :</label>
+						<label for="link_sph" class="form-control-label">Link Surat Penawaran Harga (SPH) atau Approval Harga <span class="text-danger">*</span> :</label>
 						<input type="text" class="form-control" id="link_sph" name="link_sph" required>
 					</div>
 					
