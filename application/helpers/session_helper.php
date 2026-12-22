@@ -576,17 +576,34 @@ function isFinanceUser()
 
 function canManagePiutangMacet()
 {
-	return (isAdmin() || isCRO() || isAdminVisilab() || isAccountingUser() || isFinanceUser()) ? TRUE : FALSE;
+	$uid = (int) sessPenggunaId();
+	// CRO, Dirangga (106, 107), Finance, Bob Ariyos (54, 79, 110), Meilina (23), Yola (33), Administrator
+	return (isAdmin()
+		|| isCRO()
+		|| isFinanceUser()
+		|| in_array($uid, [106, 107, 54, 79, 110, 23, 33], true)) ? TRUE : FALSE;
 }
 
 function canAccPiutangMacet()
 {
-	return (isAdmin() || isAccountingUser() || isFinanceUser()) ? TRUE : FALSE;
+	$uid = (int) sessPenggunaId();
+	// Dirangga (106, 107), Finance, Bob Ariyos (54, 79, 110), Meilina (23), Administrator
+	return (isAdmin()
+		|| isFinanceUser()
+		|| in_array($uid, [106, 107, 54, 79, 110, 23], true)) ? TRUE : FALSE;
 }
 
 function canAccessPiutangMacet()
 {
-	return (canManagePiutangMacet() || isTeamMarketing() || isMarketing() || isLegalUser()) ? TRUE : FALSE;
+	$uid = (int) sessPenggunaId();
+	if ($uid <= 0) {
+		return FALSE;
+	}
+	// Khusus: Administrator, CRO, Dirangga (106, 107), Finance, Dian (744), Bob Ariyos (54, 79, 110), Meilina (23), Yola (33)
+	return (isAdmin()
+		|| isCRO()
+		|| isFinanceUser()
+		|| in_array($uid, [106, 107, 744, 54, 79, 110, 23, 33], true)) ? TRUE : FALSE;
 }
 
 function canManageCctv()

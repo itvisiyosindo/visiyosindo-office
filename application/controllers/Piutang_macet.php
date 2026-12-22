@@ -25,7 +25,7 @@ class Piutang_macet extends CI_Controller
     private function _requireAjaxAccess()
     {
         if (!sessPenggunaId() || !canAccessPiutangMacet()) {
-            ajaxReturnDie('error', 'Akses ditolak: Khusus CRO, Admin Visilab, Accounting, Finance, Marketing, Legal, atau Administrator.');
+            ajaxReturnDie('error', 'Akses ditolak: Anda tidak memiliki izin mengakses halaman Tracking Piutang.');
         }
     }
 
@@ -76,7 +76,8 @@ class Piutang_macet extends CI_Controller
 
     private function _canAddKeterangan()
     {
-        return (isAdmin() || isCRO() || (function_exists('isAdminVisilab') && isAdminVisilab()) || isTeamMarketing() || isMarketing() || isLegalUser());
+        $uid = (int) sessPenggunaId();
+        return (isAdmin() || isCRO() || in_array($uid, [744, 54, 79, 110, 23, 33], true));
     }
 
     public function index()
