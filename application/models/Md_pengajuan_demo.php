@@ -88,4 +88,58 @@ class Md_pengajuan_demo extends CI_Model
         $this->db->where('id_detail', (int) $id_detail);
         return $this->db->update($this->table_unit, $data);
     }
+
+    /**
+     * Daftar gabungan Pelanggan & Calon Pelanggan untuk dropdown/pencarian
+     */
+    public function getCustomersList()
+    {
+        $results = [];
+
+        if ($this->db->table_exists('pelanggan')) {
+            $pel = $this->db->select('identitas_pelanggan AS nama')
+                ->from('pelanggan')
+                ->where('identitas_pelanggan IS NOT NULL', null, false)
+                ->where("TRIM(identitas_pelanggan) !=", '')
+                ->order_by('identitas_pelanggan', 'ASC')
+                ->get()->result();
+            foreach ($pel as $p) {
+                $results[] = ['nama' => trim($p->nama), 'tipe' => 'Pelanggan'];
+            }
+        }
+
+        if ($this->db->table_exists('calonpelanggan')) {
+            $this->db->select('namacaloncustomer AS nama')->from('calonpelanggan');
+            if ($this->db->field_exists('deleted', 'calonpelanggan')) {
+                $this->db->where('deleted', 0);
+            }
+            $this->db->where('namacaloncustomer IS NOT NULL', null, false);
+            $this->db->where("TRIM(namacaloncustomer) !=", '');
+            $this->db->order_by('namacaloncustomer', 'ASC');
+            $capel = $this->db->get()->result();
+            foreach ($capel as $c) {
+                $results[] = ['nama' => trim($c->nama), 'tipe' => 'Calon Pelanggan'];
+            }
+        }
+
+        return $results;
+    }
+
+    /**
+     * Daftar nama unit / produk aktif dari data stok gudang (tabel barang)
+     */
+    public function getWarehouseUnitsList()
+    {
+        if (!$this->db->table_exists('barang')) {
+            return [];
+        }
+        $this->db->select('nama_barang, kode_barang')
+            ->from('barang')
+            ->where('status', 1)
+            ->where('nama_barang IS NOT NULL', null, false)
+            ->where("TRIM(nama_barang) !=", '')
+            ->group_by('nama_barang')
+            ->order_by('nama_barang', 'ASC');
+        return $this->db->get()->result();
+    }
 }

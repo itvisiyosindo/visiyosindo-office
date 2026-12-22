@@ -57,10 +57,12 @@ class Pengajuan_demo extends CI_Controller
     {
         grantAccessFor('all');
 
-        $page_data['switch']     = $this->id_navbar();
-        $page_data['page_name']  = 'pengajuan_demo/v_create';
-        $page_data['page_title'] = 'Form Pengajuan Presentasi / Demo';
-        $page_data['page_desc']  = 'Ajukan jadwal presentasi/demo dan kebutuhan unit demo';
+        $page_data['switch']         = $this->id_navbar();
+        $page_data['page_name']      = 'pengajuan_demo/v_create';
+        $page_data['page_title']     = 'Form Pengajuan Presentasi / Demo';
+        $page_data['page_desc']      = 'Ajukan jadwal presentasi/demo dan kebutuhan unit demo';
+        $page_data['list_pelanggan'] = $this->md_pengajuan_demo->getCustomersList();
+        $page_data['list_unit_stok'] = $this->md_pengajuan_demo->getWarehouseUnitsList();
         $this->load->view('index', $page_data);
     }
 
@@ -68,7 +70,7 @@ class Pengajuan_demo extends CI_Controller
     {
         grantAccessFor('all');
 
-        $id_pengguna = (int) $this->session->userdata('id_pengguna');
+        $id_pengguna = (int) sessPenggunaId();
         $butuh_unit  = $this->input->post('butuh_unit') === 'Ya' ? 'Ya' : 'Tidak';
 
         $data = [
