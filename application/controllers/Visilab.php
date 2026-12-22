@@ -2741,11 +2741,37 @@ class Visilab extends CI_Controller
   // ======================================================
   // ===================== Berita Acara ===================
   // ======================================================
+  private function _getBaVisilabResendTarget($row)
+  {
+    $maxTtd = isset($row->jumlah_ttd) ? (int)$row->jumlah_ttd : 0;
+    $limit  = ($maxTtd >= 1 && $maxTtd <= 5) ? $maxTtd : 5;
+
+    for ($i = 1; $i <= 5; $i++) {
+      if ((int)($row->{'ttd_' . $i} ?? 0) === 2) {
+        return ['can_resend' => false, 'stage' => 0, 'target_id' => 0, 'recipient' => ''];
+      }
+    }
+
+    for ($i = 1; $i <= $limit; $i++) {
+      $idTtd = isset($row->{'id_ttd' . $i}) ? (int)$row->{'id_ttd' . $i} : 0;
+      if ($idTtd <= 0) {
+        continue;
+      }
+      if ((int)($row->{'ttd_' . $i} ?? 0) !== 1) {
+        $recipient = !empty($row->{'nama' . $i}) ? $row->{'nama' . $i} : ('Approver TTD ' . $i);
+        return ['can_resend' => true, 'stage' => $i, 'target_id' => $idTtd, 'recipient' => $recipient];
+      }
+    }
+
+    return ['can_resend' => false, 'stage' => 0, 'target_id' => 0, 'recipient' => ''];
+  }
+
   public function pagination_ba()
   {
     grantAccessFor('all');
 
-    $dt     = $this->md_visilab->getAllBA();
+    $dt          = $this->md_visilab->getAllBA();
+    $cooldownMap = getWaResendCooldownMapFromRows('ba_visilab', $dt['data'], 'idGc', 3600);
 
     $start = $this->input->post('start');
     $data  = array();
@@ -2775,6 +2801,15 @@ class Visilab extends CI_Controller
 
       $tgl_aju = date('d-M-Y', strtotime($row->tanggal));
 
+      $aksiParts = [];
+      $target = $this->_getBaVisilabResendTarget($row);
+      if ($target['can_resend']) {
+        $cooldownRem = isset($cooldownMap[(int)$row->idGc]) ? $cooldownMap[(int)$row->idGc] : 0;
+        $resendUrl   = base_url('visilab/resend_wa_ba/' . encrypt($row->idGc));
+        $aksiParts[] = buildWaResendButton($resendUrl, $target['recipient'], $cooldownRem);
+      }
+      $aksiParts[] = '<button type="button" class="btn btn-sm btn-danger btn-delete" title="Hapus Data" data-id="' . encrypt($row->idGc) . '" data-object="visilab/deleteBeritaAcara"><i class="bx bx-trash"></i></button>';
+
       $th = array();
       $th[] = ++$start;
       $th[] = $kode_ba;
@@ -2786,12 +2821,93 @@ class Visilab extends CI_Controller
       $th[] = (isset($row->id_ttd4) && $row->id_ttd4 > 0 && !empty($row->nama4)) ? $row->nama4 : '-';
       $th[] = (isset($row->id_ttd5) && $row->id_ttd5 > 0 && !empty($row->nama5)) ? $row->nama5 : '-';
       $th[] = $stat_surat;
-      $th[] = '<button type="button" class="btn btn-sm btn-danger btn-delete" title="Hapus Data" data-id="' . encrypt($row->idGc) . '" data-object="visilab/deleteBeritaAcara"><i class="bx bx-trash"></i></button>';
+      $th[] = '<div class="d-flex align-items-center justify-content-center" style="gap: 4px; white-space: nowrap;">' . implode('', $aksiParts) . '</div>';
       $data[] = $th;
     }
     $dt['data'] = $data;
     echo json_encode($dt);
     die;
+  }
+
+  public function resend_wa_ba($id_encrypted = '')
+  {
+    grantAccessFor('all');
+
+    $id      = (int)decrypt($id_encrypted);
+    $referer = $this->input->server('HTTP_REFERER') ?: 'visilab/show/list/berita_acara';
+
+    if ($id <= 0) {
+      $this->session->set_flashdata('error', 'Data Berita Acara tidak valid.');
+      redirect($referer);
+      return;
+    }
+
+    $rows = $this->md_visilab->getBeritaAcaraById($id);
+    if (empty($rows) || !isset($rows[0])) {
+      $this->session->set_flashdata('error', 'Data Berita Acara tidak ditemukan.');
+      redirect($referer);
+      return;
+    }
+
+    $ba     = $rows[0];
+    $target = $this->_getBaVisilabResendTarget($ba);
+    if (!$target['can_resend']) {
+      $this->session->set_flashdata('error', 'Berita Acara ' . $ba->kode_ba . ' sudah selesai disetujui atau sudah ditolak.');
+      redirect($referer);
+      return;
+    }
+
+    $penerimaUser = $this->md_pengguna->getById($target['target_id']);
+    if (empty($penerimaUser) || empty($penerimaUser[0]->no_hp)) {
+      $this->session->set_flashdata('error', 'Nomor WhatsApp penerima (' . $target['recipient'] . ') belum terdaftar.');
+      redirect($referer);
+      return;
+    }
+
+    $cooldown = claimWaResendCooldown('ba_visilab', $id, (int)sessPenggunaId(), 3600);
+    if (!$cooldown['allowed']) {
+      $this->session->set_flashdata('error', formatWaCooldownMessage($cooldown['remaining']));
+      redirect($referer);
+      return;
+    }
+
+    $urlNotif = "https://office.visiyosindo.id/visilab/show/detail/berita_acara/$id";
+
+    if ($target['stage'] === 1) {
+      waSuratOpenLink([
+        'idPenerima'   => (int)$target['target_id'],
+        'namaSurat'    => urlencode('Berita Acara Visilab'),
+        'urlNotif'     => urlencode($urlNotif),
+        'noPenerima'   => $penerimaUser[0]->no_hp,
+        'kodeSurat'    => $ba->kode_ba,
+        'namaPengaju'  => $ba->pengaju,
+        'perihal'      => urlencode(''),
+        'namaPenerima' => urlencode($target['recipient'])
+      ]);
+    } else {
+      $prevNames = [];
+      for ($i = 1; $i < $target['stage']; $i++) {
+        if ((int)($ba->{'ttd_' . $i} ?? 0) === 1 && !empty($ba->{'nama' . $i})) {
+          $prevNames[] = $ba->{'nama' . $i};
+        }
+      }
+      $this->notifWaAprovBa(1, 1, [
+        'id'           => $id,
+        'idPenerima1'  => $target['target_id'],
+        'idPenerima2'  => '',
+        'namaSurat'    => 'Berita Acara Visilab',
+        'urlNotif'     => $urlNotif,
+        'penerima'     => $target['recipient'],
+        'ttd_sebelum1' => $prevNames[0] ?? '',
+        'ttd_sebelum2' => $prevNames[1] ?? '',
+        'ttd_sebelum3' => $prevNames[2] ?? '',
+        'ttd_sebelum4' => $prevNames[3] ?? ''
+      ]);
+    }
+
+    addLog('Berita Acara Visilab', 'Resend Notifikasi WA ' . $ba->kode_ba . ' ke ' . $target['recipient']);
+    $this->session->set_flashdata('success', 'Notifikasi WhatsApp berhasil dikirim ulang ke ' . $target['recipient'] . '.');
+    redirect($referer);
   }
 
   public function deleteBeritaAcara($param)
