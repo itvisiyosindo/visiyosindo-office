@@ -215,6 +215,50 @@ class Md_po_system extends CI_Model
     }
 
     /**
+     * Deteksi PO Penjualan Kantor (Kantor Pusat / CRO: Yolanda, Bob Ariyos, Buldani, CRO, Agata).
+     */
+    public static function isPoPenjualanKantor($po)
+    {
+        if (!is_object($po)) {
+            return false;
+        }
+        if (!empty($po->is_visilab) || !empty($po->is_proses_visilab)) {
+            return false;
+        }
+        $namaSales = strtolower(trim((string)($po->nama_sales ?? '')));
+        if (strpos($namaSales, 'after sales') !== false || strpos($namaSales, 'teknisi') !== false || strpos($namaSales, 'visilab') !== false) {
+            return false;
+        }
+        $idSales = (int)($po->id_sales ?? 0);
+        if (in_array($idSales, [105, 745, 754, 755, 737], true)) {
+            return false;
+        }
+        if (in_array($idSales, [33, 54, 72, 77, 725, 747], true)) {
+            return true;
+        }
+        if ($namaSales === '' || strpos($namaSales, 'tamrin') !== false || strpos($namaSales, 'nurdiansyah') !== false) {
+            return false;
+        }
+        return (bool)preg_match('/kantor\s*pusat|\bcro\b|customer\s*relation|yolanda|bob\s*ariyos|buldani|syarifah|agata/i', $namaSales);
+    }
+
+    /**
+     * Sembunyikan angka PO Penjualan Kantor (tampil "Rp xxxx") bagi Personal Marketing
+     * (bukan Admin/CRO/Eksekutif/GM/Director/Head Regional).
+     */
+    public static function shouldHidePoNominalForUser($po, $penggunaId, $isTeamMarketing, $isPrivileged = false)
+    {
+        if (!self::isPoPenjualanKantor($po)) {
+            return false;
+        }
+        $uid = (int)$penggunaId;
+        if ($isPrivileged || in_array($uid, [33, 54, 72, 77, 725], true)) {
+            return false;
+        }
+        return (bool)$isTeamMarketing || in_array($uid, [105, 745], true);
+    }
+
+    /**
      * Rekomendasikan jenis PO Visilab (jasa, barang, tld, tld_soca) dari daftar item & keterangan
      */
     public static function detectVisilabJenis($items = [], $keterangan = '')

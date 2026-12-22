@@ -104,4 +104,24 @@ assertSameVal(10, count($poOpts), 'PO dropdown has 10 options including Tamrin V
 assertSameVal(true, in_array('105_visilab', $poOptIds, true), 'PO dropdown includes Muhammad Tamrin Visilab');
 assertSameVal(true, in_array('745_visilab', $poOptIds, true), 'PO dropdown includes Nurdiansyah Visilab');
 
+// 6. Penjualan Kantor PO nominal masking ("Rp xxxx") for WA group & marketing viewers
+require_once __DIR__ . '/../application/models/Md_po_system.php';
+$poKantorBob   = (object)['id_sales' => 54,  'nama_sales' => 'Bob Ariyos (Director)', 'is_visilab' => 0];
+$poKantorCro   = (object)['id_sales' => 725, 'nama_sales' => 'CRO (Syarifah Annisa)', 'is_visilab' => 0];
+$poTamrin      = (object)['id_sales' => 105, 'nama_sales' => 'Muhammad Tamrin',       'is_visilab' => 0];
+$poVisilabYol  = (object)['id_sales' => 33,  'nama_sales' => 'Yolanda Pratiwi',       'is_visilab' => 1];
+$poAfterSales  = (object)['id_sales' => 755, 'nama_sales' => 'After Sales',           'is_visilab' => 0];
+
+assertSameVal(true,  Md_po_system::isPoPenjualanKantor($poKantorBob),  'Bob Ariyos non-Visilab is Penjualan Kantor');
+assertSameVal(true,  Md_po_system::isPoPenjualanKantor($poKantorCro),  'CRO is Penjualan Kantor');
+assertSameVal(false, Md_po_system::isPoPenjualanKantor($poTamrin),     'Tamrin is not Penjualan Kantor');
+assertSameVal(false, Md_po_system::isPoPenjualanKantor($poVisilabYol), 'Visilab PO is not Penjualan Kantor');
+assertSameVal(false, Md_po_system::isPoPenjualanKantor($poAfterSales), 'After Sales PO is not Penjualan Kantor');
+
+assertSameVal(true,  Md_po_system::shouldHidePoNominalForUser($poKantorBob, 105, true,  false), 'Tamrin sees Rp xxxx on Penjualan Kantor PO');
+assertSameVal(true,  Md_po_system::shouldHidePoNominalForUser($poKantorCro, 745, true,  false), 'Nurdiansyah sees Rp xxxx on Penjualan Kantor PO');
+assertSameVal(false, Md_po_system::shouldHidePoNominalForUser($poTamrin,    105, true,  false), 'Tamrin sees real nominal on own PO');
+assertSameVal(false, Md_po_system::shouldHidePoNominalForUser($poKantorBob, 33,  true,  false), 'Yolanda (GM) sees real nominal on Penjualan Kantor PO');
+assertSameVal(false, Md_po_system::shouldHidePoNominalForUser($poKantorBob, 725, false, true),  'CRO sees real nominal on Penjualan Kantor PO');
+
 echo "ALL TESTS PASSED (REQ-IT-202612-003 Marketing Omset & Activity Achievement)\n";

@@ -1115,6 +1115,12 @@ $poCount = is_array($po_list ?? null) ? count($po_list) : 0;
                                     $id_enc = encrypt($row->id_po);
                                     $nama_cust = !empty($row->nama_customer) ? $row->nama_customer : ($row->master_nama_customer ?: ($row->master_pelanggan_nama ?? '-'));
                                     $nominal_show = ($row->nominal_total_akhir > 0) ? $row->nominal_total_akhir : $row->nominal_po;
+                                    $hide_nominal_row = Md_po_system::shouldHidePoNominalForUser(
+                                        $row,
+                                        sessPenggunaId(),
+                                        isTeamMarketing(),
+                                        (isAdmin() || isCRO() || isEksekutif())
+                                    );
                                     $rowFinSt  = strtolower(trim((string)($row->finance_bayar_status ?? '')));
                                     $rowPayOk  = Md_po_system::isPaymentProofApproved($row);
                                     $rowPayJns = Md_po_system::getPaymentApprovalJenis($row);
@@ -1188,9 +1194,9 @@ $poCount = is_array($po_list ?? null) ? count($po_list) : 0;
                                             </div>
                                         <?php endif; ?>
                                     </td>
-                                    <td class="text-right" data-order="<?= (float)$nominal_show ?>">
+                                    <td class="text-right" data-order="<?= $hide_nominal_row ? 0 : (float)$nominal_show ?>">
                                         <div class="font-weight-bold text-dark" style="font-size: 13.5px; white-space: nowrap;">
-                                            Rp <?= number_format($nominal_show, 0, ',', '.') ?>
+                                            <?= $hide_nominal_row ? 'Rp xxxx' : ('Rp ' . number_format($nominal_show, 0, ',', '.')) ?>
                                         </div>
                                         <small class="text-muted d-block" style="font-size: 11.2px;">
                                             <?= htmlspecialchars($row->sistem_pembayaran ?: 'Cash') ?> &middot; <?= htmlspecialchars($row->sistem_perpajakan ?: 'PPN') ?>
@@ -1198,8 +1204,8 @@ $poCount = is_array($po_list ?? null) ? count($po_list) : 0;
                                         <?php if ($rowPayOk): ?>
                                             <?php
                                                 $payBadgeCls = ($rowPayJns === 'dp') ? 'po-b-blue' : 'po-b-green';
-                                                $payNomShort = ($rowPayJns === 'dp' && $rowPayNom > 0) ? (' Rp ' . number_format($rowPayNom, 0, ',', '.')) : '';
-                                                $payTitleTxt = 'Approved ' . $rowPayLbl . ($rowPayNom > 0 ? ' (Rp ' . number_format($rowPayNom, 0, ',', '.') . ')' : '') . $rowPayBy . $rowPayDt;
+                                                $payNomShort = ($rowPayJns === 'dp' && $rowPayNom > 0) ? ($hide_nominal_row ? ' Rp xxxx' : (' Rp ' . number_format($rowPayNom, 0, ',', '.'))) : '';
+                                                $payTitleTxt = 'Approved ' . $rowPayLbl . ($rowPayNom > 0 ? ($hide_nominal_row ? ' (Rp xxxx)' : (' (Rp ' . number_format($rowPayNom, 0, ',', '.') . ')')) : '') . $rowPayBy . $rowPayDt;
                                             ?>
                                             <div>
                                                 <span class="po-tag-xs <?= $payBadgeCls ?>" title="<?= htmlspecialchars($payTitleTxt) ?>">

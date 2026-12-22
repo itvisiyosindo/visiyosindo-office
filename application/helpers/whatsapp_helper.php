@@ -3138,6 +3138,49 @@ if (!function_exists('isPoVisilab')) {
 	}
 }
 
+if (!function_exists('isPoPenjualanKantor')) {
+	/**
+	 * Deteksi PO Penjualan Kantor (Kantor Pusat / CRO: Yolanda, Bob Ariyos, Buldani, CRO, Agata)
+	 * yang nominalnya disembunyikan ("Rp xxxx") di notifikasi grup WA & tampilan marketing.
+	 */
+	function isPoPenjualanKantor($data = [], $po = null)
+	{
+		if (empty($po) && !empty($data['po']) && is_object($data['po'])) {
+			$po = $data['po'];
+		}
+		if (isPoVisilab($data, $po) || isPoAfterSales($data, $po)) {
+			return false;
+		}
+
+		$idSales = (int)($data['id_sales'] ?? ($po->id_sales ?? 0));
+		if (in_array($idSales, [105, 745, 754, 755, 737], true)) {
+			return false;
+		}
+		if (in_array($idSales, [33, 54, 72, 77, 725, 747], true)) {
+			return true;
+		}
+
+		$namaSales = strtolower(trim((string)($data['nama_sales'] ?? ($po->nama_sales ?? ''))));
+		if ($namaSales === '' || strpos($namaSales, 'tamrin') !== false || strpos($namaSales, 'nurdiansyah') !== false) {
+			return false;
+		}
+		return (bool)preg_match('/kantor\s*pusat|\bcro\b|customer\s*relation|yolanda|bob\s*ariyos|buldani|syarifah|agata/i', $namaSales);
+	}
+}
+
+if (!function_exists('maskPoNominalForGroup')) {
+	function maskPoNominalForGroup($rawNominal, $data = [], $po = null)
+	{
+		if (isPoPenjualanKantor($data, $po)) {
+			return 'Rp xxxx';
+		}
+		if (is_numeric($rawNominal) && (float)$rawNominal > 0) {
+			return 'Rp ' . number_format((float)$rawNominal, 0, ',', '.');
+		}
+		return !empty($rawNominal) ? (string)$rawNominal : '-';
+	}
+}
+
 if (!function_exists('_appendVisilabGroupIfNeeded')) {
 	function _appendVisilabGroupIfNeeded($targets, $data = [], $po = null)
 	{
@@ -3169,7 +3212,7 @@ function waPoPengajuanBaruGroup($data)
 	$kode_masuk = !empty($data['kode_masuk']) ? $data['kode_masuk'] : '-';
 	$nama_customer = !empty($data['nama_customer']) ? $data['nama_customer'] : '-';
 	$nama_sales = !empty($data['nama_sales']) ? $data['nama_sales'] : '-';
-	$nominal_po = (isset($data['nominal_po']) && is_numeric($data['nominal_po'])) ? 'Rp ' . number_format($data['nominal_po'], 0, ',', '.') : (!empty($data['nominal_po']) ? $data['nominal_po'] : '-');
+	$nominal_po = maskPoNominalForGroup($data['nominal_po'] ?? 0, $data, $data['po'] ?? null);
 	$sistem_bayar = !empty($data['sistem_pembayaran']) ? $data['sistem_pembayaran'] : '-';
 	$sistem_pajak = !empty($data['sistem_perpajakan']) ? $data['sistem_perpajakan'] : '-';
 	$link = !empty($data['link']) ? $data['link'] : 'https://office.visiyosindo.id/po_system';
@@ -3272,7 +3315,7 @@ function waPoSiapDiprosesGroup($data)
 	$kode_masuk = !empty($data['kode_masuk']) ? $data['kode_masuk'] : '-';
 	$nama_customer = !empty($data['nama_customer']) ? $data['nama_customer'] : '-';
 	$nama_sales = !empty($data['nama_sales']) ? $data['nama_sales'] : '-';
-	$nominal_po = (isset($data['nominal_po']) && is_numeric($data['nominal_po'])) ? 'Rp ' . number_format($data['nominal_po'], 0, ',', '.') : (!empty($data['nominal_po']) ? $data['nominal_po'] : '-');
+	$nominal_po = maskPoNominalForGroup($data['nominal_po'] ?? 0, $data, $data['po'] ?? null);
 	$link = !empty($data['link']) ? $data['link'] : 'https://office.visiyosindo.id/po_system';
 
 	$pesan = "🟢 *NOTIFIKASI PO DISETUJUI GM — PO BISA DIPROSES*\n\n" .
@@ -3372,7 +3415,7 @@ function waPoLolosKroscekGroup($data)
 	$no_po = !empty($data['no_po']) ? $data['no_po'] : '-';
 	$nama_customer = !empty($data['nama_customer']) ? $data['nama_customer'] : '-';
 	$nama_sales = !empty($data['nama_sales']) ? $data['nama_sales'] : '-';
-	$nominal_po = (isset($data['nominal_po']) && is_numeric($data['nominal_po'])) ? 'Rp ' . number_format($data['nominal_po'], 0, ',', '.') : (!empty($data['nominal_po']) ? $data['nominal_po'] : '-');
+	$nominal_po = maskPoNominalForGroup($data['nominal_po'] ?? 0, $data, $data['po'] ?? null);
 	$verifier = !empty($data['verifier']) ? $data['verifier'] : 'CRO';
 	$catatan = !empty($data['catatan']) ? $data['catatan'] : '-';
 	$link = !empty($data['link']) ? $data['link'] : 'https://office.visiyosindo.id/po_system';
@@ -3422,8 +3465,9 @@ function waPoProgressGroup($data)
 	$nama_customer = !empty($data['nama_customer']) ? $data['nama_customer'] : (!empty($po->nama_customer) ? $po->nama_customer : (!empty($po->master_nama_customer) ? $po->master_nama_customer : '-'));
 	$nama_sales    = !empty($data['nama_sales']) ? $data['nama_sales'] : (!empty($po->nama_sales) ? $po->nama_sales : (!empty($po->nama_pembuat) ? $po->nama_pembuat : '-'));
 
+	$is_po_kantor  = isPoPenjualanKantor($data, $po);
 	$raw_nominal   = $data['nominal_po'] ?? ($po->nominal_total_akhir ?? ($po->nominal_po ?? 0));
-	$nominal       = (is_numeric($raw_nominal) && $raw_nominal > 0) ? 'Rp ' . number_format($raw_nominal, 0, ',', '.') : (!empty($raw_nominal) ? $raw_nominal : '-');
+	$nominal       = maskPoNominalForGroup($raw_nominal, $data, $po);
 	$link          = !empty($data['link']) ? $data['link'] : 'https://office.visiyosindo.id/po_system';
 
 	$stage         = strtolower($data['stage'] ?? '');
@@ -3498,9 +3542,11 @@ function waPoProgressGroup($data)
 		$sisa_inden = (int)($data['sisa_inden'] ?? 0);
 		if ($action_status === 'disetujui') {
 			$payDot      = ($fin_bayar_jenis === 'dp') ? '🔵' : '🟢';
-			$nomInfoTxt  = ($fin_bayar_nominal > 0) ? (' sebesar *Rp ' . number_format($fin_bayar_nominal, 0, ',', '.') . '*') : '';
+			$nomInfoTxt  = ($fin_bayar_nominal > 0)
+				? (' sebesar *' . ($is_po_kantor ? 'Rp xxxx' : ('Rp ' . number_format($fin_bayar_nominal, 0, ',', '.'))) . '*')
+				: '';
 			$sisaInfoTxt = ($fin_bayar_jenis === 'dp' && $fin_bayar_nominal > 0 && is_numeric($raw_nominal) && (float)$raw_nominal > $fin_bayar_nominal)
-				? (' (Sisa pelunasan: *Rp ' . number_format((float)$raw_nominal - $fin_bayar_nominal, 0, ',', '.') . '*)')
+				? (' (Sisa pelunasan: *' . ($is_po_kantor ? 'Rp xxxx' : ('Rp ' . number_format((float)$raw_nominal - $fin_bayar_nominal, 0, ',', '.'))) . '*)')
 				: '';
 			if ($is_gm_acc) {
 				$headerText = "*" . $payDot . " PEMBAYARAN " . $fin_bayar_label . " (APPROVED ACCOUNTING) — PO DAPAT DIPROSES*";
@@ -3790,7 +3836,9 @@ function waPoProgressGroup($data)
 	$statusBayarAccLine = "";
 	if ($is_bukti_bayar_approved) {
 		$accPayDot = ($fin_bayar_jenis === 'dp') ? '🔵' : '🟢';
-		$accPayNom = ($fin_bayar_nominal > 0) ? (' (Rp ' . number_format($fin_bayar_nominal, 0, ',', '.') . ')') : '';
+		$accPayNom = ($fin_bayar_nominal > 0)
+			? (' (' . ($is_po_kantor ? 'Rp xxxx' : ('Rp ' . number_format($fin_bayar_nominal, 0, ',', '.'))) . ')')
+			: '';
 		$accPayBy  = !empty($po->nama_finance_bayar) ? (' — ' . $po->nama_finance_bayar) : (($stage === 'finance_bayar' && $action_by !== '') ? (' — ' . $action_by) : '');
 		$statusBayarAccLine = "🏦 *Approval Pembayaran (Accounting)*: " . $accPayDot . " *" . $fin_bayar_label . "*" . $accPayNom . $accPayBy . "\n";
 	} elseif ($fin_bayar_st === 'menunggu_approval') {

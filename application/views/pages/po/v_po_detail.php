@@ -14,7 +14,14 @@
                 $can_stage4 = isset($can_stage4) ? $can_stage4 : ($is_visilab_flow ? !empty($can_mgr_visilab) : !empty($can_gm));
                 $finalApproverLabel = $is_visilab_flow ? 'Manager Visilab (Bu Mega)' : 'General Manager (GM)';
                 $finalApproverShort = $is_visilab_flow ? 'Bu Mega (Visilab)' : 'GM';
-                $fmtRp = function($val) {
+                $hidePoNominal = Md_po_system::shouldHidePoNominalForUser(
+                    $po,
+                    sessPenggunaId(),
+                    isTeamMarketing(),
+                    (isAdmin() || isCRO() || isEksekutif())
+                );
+                $fmtRp = function($val) use ($hidePoNominal) {
+                    if ($hidePoNominal) return 'Rp xxxx';
                     if ($val === null || $val === '') return 'Rp 0';
                     $num = (float)$val;
                     if (abs($num - round($num)) > 0.0001) {
@@ -598,8 +605,8 @@
                             <?php endif; ?>
                         </div>
                         <div class="small text-muted mt-1">
-                            Basis DPP: <strong class="text-dark">Rp <?= number_format($afSubtotalDpp, 0, ',', '.') ?></strong>
-                            &bull; Komisi: <strong class="text-info"><?= $afPersenStr ?>%</strong> (<strong class="text-success">Rp <?= number_format($afNominal, 0, ',', '.') ?></strong>)
+                            Basis DPP: <strong class="text-dark"><?= $fmtRp($afSubtotalDpp) ?></strong>
+                            &bull; Komisi: <strong class="text-info"><?= $afPersenStr ?>%</strong> (<strong class="text-success"><?= $fmtRp($afNominal) ?></strong>)
                         </div>
                     </div>
                     <div>
@@ -732,7 +739,7 @@
                                         $dpNominal = round(($dpPersen / 100) * $totalRef, 2);
                                     }
                                     $dpPersenStr = rtrim(rtrim(number_format($dpPersen, 2, ',', '.'), '0'), ',');
-                                    $dpNominalStr = 'Rp ' . number_format($dpNominal, 0, ',', '.');
+                                    $dpNominalStr = $fmtRp($dpNominal);
                                 ?>
                                 <small class="d-block text-muted mt-1">
                                     <?php if ($dpTipe === 'nominal'): ?>
@@ -778,7 +785,7 @@
                         <span class="text-label">Ongkos Kirim Ditanggung</span>
                         <div class="text-value">
                             <span class="badge badge-secondary"><?= htmlspecialchars($po->ongkir_ditanggung ?: 'PERUSAHAAN') ?></span>
-                            <small class="d-block text-muted">Nominal Ongkir: Rp <?= number_format($po->nominal_ongkir ?? 0, 0, ',', '.') ?></small>
+                            <small class="d-block text-muted">Nominal Ongkir: <?= $fmtRp($po->nominal_ongkir ?? 0) ?></small>
                         </div>
                     </div>
                 </div>
