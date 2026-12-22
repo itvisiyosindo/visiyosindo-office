@@ -7,6 +7,10 @@
             <form action="<?= base_url('pengajuan_demo/store') ?>" method="post">
                 <div class="card-body">
                     <div class="row">
+                        <div class="col-md-12 form-group">
+                            <label>Nama Pengaju (Marketing / PIC)</label>
+                            <input type="text" class="form-control" value="<?= html_escape(sessNama()) ?>" readonly>
+                        </div>
                         <div class="col-md-6 form-group">
                             <label>Judul / Topik Presentasi / Demo <span class="text-danger">*</span></label>
                             <input type="text" name="judul_kegiatan" class="form-control" required placeholder="Contoh: Demo Alat Laboratorium XYZ">
@@ -89,7 +93,7 @@
                             <div class="form-check mb-0">
                                 <input type="checkbox" name="setuju_risiko_pengajuan" value="1" class="form-check-input" id="chk_risk_pengajuan">
                                 <label class="form-check-label small font-weight-bold text-dark" for="chk_risk_pengajuan">
-                                    Saya menyatakan bertanggung jawab penuh atas penjagaan, keamanan, kondisi, dan kelengkapan unit demo selama masa penggunaan hingga dikembalikan kepada Warehouse.
+                                    Saya, <strong><?= html_escape(sessNama()) ?></strong>, menyatakan bertanggung jawab penuh atas penjagaan, keamanan, kondisi, dan kelengkapan unit demo selama masa penggunaan hingga dikembalikan kepada Warehouse.
                                 </label>
                             </div>
                         </div>

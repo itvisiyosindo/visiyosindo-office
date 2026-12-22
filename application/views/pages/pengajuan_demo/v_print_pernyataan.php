@@ -94,6 +94,8 @@
                 <div class="ttd-space">
                     <?php if (!empty($row->ttd_marketing_serah)): ?>
                         <img src="<?= html_escape($row->ttd_marketing_serah) ?>" alt="TTD Pengaju">
+                    <?php elseif (!empty($has_pengaju_ttd) && !empty($pengaju_ttd)): ?>
+                        <img src="<?= base_url($pengaju_ttd) ?>" alt="TTD Pengaju">
                     <?php endif; ?>
                 </div>
                 <div class="ttd-line"><?= html_escape($row->nama_marketing ?: '( ................................ )') ?></div>
@@ -104,6 +106,8 @@
                 <div class="ttd-space">
                     <?php if (!empty($row->ttd_warehouse_serah)): ?>
                         <img src="<?= html_escape($row->ttd_warehouse_serah) ?>" alt="TTD Warehouse">
+                    <?php elseif (!empty($has_wh_ttd) && !empty($wh_ttd)): ?>
+                        <img src="<?= base_url($wh_ttd) ?>" alt="TTD Warehouse">
                     <?php endif; ?>
                 </div>
                 <div class="ttd-line"><?= html_escape($row->nama_warehouse ?: '( ................................ )') ?></div>
