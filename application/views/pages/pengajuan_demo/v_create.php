@@ -16,6 +16,22 @@
                             <input type="text" name="nama_instansi" id="nama_instansi" class="form-control" required placeholder="Ketik minimal 2 huruf untuk mencari..." autocomplete="off">
                             <div id="dropdown_pelanggan" class="list-group shadow-sm" style="display:none; position:absolute; z-index:1050; left:15px; right:15px; max-height:220px; overflow-y:auto; border:1px solid #cbd5e1; border-radius:6px; background:#fff;"></div>
                         </div>
+                        <div class="col-md-4 form-group">
+                            <label>PIC Pelanggan</label>
+                            <input type="text" name="pic_pelanggan" class="form-control" placeholder="Nama PIC / Dokter / User">
+                        </div>
+                        <div class="col-md-4 form-group">
+                            <label>Jenis Kegiatan <span class="text-danger">*</span></label>
+                            <select name="jenis_kegiatan" class="form-control" required>
+                                <option value="Presentasi">Presentasi</option>
+                                <option value="Demo">Demo (Product Demo)</option>
+                                <option value="Trial">Trial</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4 form-group">
+                            <label>Tujuan Kegiatan</label>
+                            <input type="text" name="tujuan_kegiatan" class="form-control" placeholder="Contoh: Pengenalan produk / uji coba">
+                        </div>
                         <div class="col-md-6 form-group">
                             <label>Tanggal & Jam Mulai <span class="text-danger">*</span></label>
                             <input type="datetime-local" name="tanggal_mulai" class="form-control" required>
@@ -69,6 +85,14 @@
                                 </tr>
                             </tbody>
                         </table>
+                        <div class="alert alert-warning mt-3 mb-0 py-2 px-3">
+                            <div class="form-check mb-0">
+                                <input type="checkbox" name="setuju_risiko_pengajuan" value="1" class="form-check-input" id="chk_risk_pengajuan">
+                                <label class="form-check-label small font-weight-bold text-dark" for="chk_risk_pengajuan">
+                                    Saya menyatakan bertanggung jawab penuh atas penjagaan, keamanan, kondisi, dan kelengkapan unit demo selama masa penggunaan hingga dikembalikan kepada Warehouse.
+                                </label>
+                            </div>
+                        </div>
                     </div>
                 </div>
                 <footer class="card-footer text-right">

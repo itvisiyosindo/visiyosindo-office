@@ -41,7 +41,7 @@
 					</li>
 
 					<?php if (isAdmin() || isHrd() || isEksekutif() || isTeamMarketing() || isCRO() || isGa() || sessPenggunaId() == '755' || sessPenggunaId() == '754' || sessPenggunaId() == '747') {
-						$isMktV2Active = in_array($this->uri->segment(1), ['marketing_dashboard', 'marketing_plan', 'marketing_pipeline', 'marketing_config'], true);
+						$isMktV2Active = in_array($this->uri->segment(1), ['marketing_dashboard', 'marketing_plan', 'marketing_pipeline', 'marketing_config', 'pengajuan_demo'], true);
 					?>
 						<li class="nav-parent <?= $isMktV2Active ? 'nav-active nav-expanded' : '' ?>">
 							<a class="nav-link" href="#">

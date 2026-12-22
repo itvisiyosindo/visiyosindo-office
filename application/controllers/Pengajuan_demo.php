@@ -79,12 +79,18 @@ class Pengajuan_demo extends CI_Controller
             'judul_kegiatan'    => trim((string) $this->input->post('judul_kegiatan', true)),
             'nama_instansi'     => trim((string) $this->input->post('nama_instansi', true)),
             'lokasi_demo'       => trim((string) $this->input->post('lokasi_demo', true)),
-            'tanggal_mulai'     => $this->input->post('tanggal_mulai'),
-            'tanggal_selesai'   => $this->input->post('tanggal_selesai') ?: null,
+            'tanggal_mulai'     => !empty($this->input->post('tanggal_mulai')) ? str_replace('T', ' ', $this->input->post('tanggal_mulai')) : null,
+            'tanggal_selesai'   => !empty($this->input->post('tanggal_selesai')) ? str_replace('T', ' ', $this->input->post('tanggal_selesai')) : null,
             'butuh_unit'        => $butuh_unit,
             'catatan_marketing' => trim((string) $this->input->post('catatan_marketing', true)),
             'status'            => 'menunggu_approval',
         ];
+        // Field tambahan sesuai SOP (disimpan jika kolom tersedia di DB)
+        foreach (['pic_pelanggan', 'jenis_kegiatan', 'tujuan_kegiatan'] as $optField) {
+            if ($this->db->field_exists($optField, 'tb_pengajuan_demo')) {
+                $data[$optField] = trim((string) $this->input->post($optField, true));
+            }
+        }
 
         $units = [];
         if ($butuh_unit === 'Ya') {
@@ -133,6 +139,23 @@ class Pengajuan_demo extends CI_Controller
         $page_data['row']        = $row;
         $page_data['units']      = $this->md_pengajuan_demo->getUnits($row->id_pengajuan_demo);
         $this->load->view('index', $page_data);
+    }
+
+    /**
+     * Cetak Form Pernyataan Tanggung Jawab & Risiko Unit Demo (A4)
+     */
+    public function print_pernyataan($id = 0)
+    {
+        grantAccessFor('all');
+
+        $row = $this->md_pengajuan_demo->getById((int) $id);
+        if (!$row) {
+            show_404();
+        }
+
+        $data['row']   = $row;
+        $data['units'] = $this->md_pengajuan_demo->getUnits($row->id_pengajuan_demo);
+        $this->load->view('pages/pengajuan_demo/v_print_pernyataan', $data);
     }
 
     public function approve($id = 0)
