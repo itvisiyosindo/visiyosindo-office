@@ -3,7 +3,8 @@ defined('BASEPATH') or exit('No direct script access allowed');
 
 /**
  * Piutang_macet
- * Menu Office: Tracking Piutang Macet, Upload Bukti Bayar + ACC Accounting, & Keterangan Pernyataan Customer
+ * Menu Office: Tracking Piutang Macet (Input Manual), Upload Bukti Bayar + ACC Accounting/Finance,
+ * & Keterangan Pernyataan Customer
  */
 class Piutang_macet extends CI_Controller
 {
@@ -24,7 +25,7 @@ class Piutang_macet extends CI_Controller
     private function _requireAjaxAccess()
     {
         if (!sessPenggunaId() || !canAccessPiutangMacet()) {
-            ajaxReturnDie('error', 'Akses ditolak: Khusus Marketing, CRO, Legal, Accounting, atau Administrator.');
+            ajaxReturnDie('error', 'Akses ditolak: Khusus CRO, Admin Visilab, Accounting, Finance, Marketing, Legal, atau Administrator.');
         }
     }
 
@@ -36,8 +37,14 @@ class Piutang_macet extends CI_Controller
         if (isAccountingUser()) {
             return 'ACCOUNTING';
         }
+        if (function_exists('isFinanceUser') && isFinanceUser()) {
+            return 'FINANCE';
+        }
         if (isCRO()) {
             return 'CRO';
+        }
+        if (function_exists('isAdminVisilab') && isAdminVisilab()) {
+            return 'ADMIN_VISILAB';
         }
         if (isLegalUser()) {
             return 'LEGAL';
@@ -48,6 +55,13 @@ class Piutang_macet extends CI_Controller
         return 'USER';
     }
 
+    private function _canManagePiutang()
+    {
+        return function_exists('canManagePiutangMacet')
+            ? canManagePiutangMacet()
+            : (isAdmin() || isCRO() || isAccountingUser());
+    }
+
     private function _canUploadBukti()
     {
         return canAccessPiutangMacet();
@@ -55,12 +69,14 @@ class Piutang_macet extends CI_Controller
 
     private function _canAccBukti()
     {
-        return (isAdmin() || isAccountingUser());
+        return function_exists('canAccPiutangMacet')
+            ? canAccPiutangMacet()
+            : (isAdmin() || isAccountingUser());
     }
 
     private function _canAddKeterangan()
     {
-        return (isAdmin() || isCRO() || isTeamMarketing() || isMarketing() || isLegalUser());
+        return (isAdmin() || isCRO() || (function_exists('isAdminVisilab') && isAdminVisilab()) || isTeamMarketing() || isMarketing() || isLegalUser());
     }
 
     public function index()
@@ -74,9 +90,11 @@ class Piutang_macet extends CI_Controller
         $page_data['switch']         = 'home';
         $page_data['page_name']      = 'v_piutang_macet';
         $page_data['page_title']     = 'Tracking Piutang Macet';
-        $page_data['page_desc']      = 'Pengecekan customer macet, jadwal pembayaran, bukti pembayaran (ACC Accounting), dan pernyataan customer';
+        $page_data['page_desc']      = 'Input manual data piutang, pemantauan jadwal pembayaran, bukti bayar (ACC Accounting/Finance), dan pernyataan customer';
         $page_data['customers']      = $this->md_piutang_macet->getCustomerFilterOptions();
+        $page_data['marketings']     = $this->md_piutang_macet->getMarketingOptions();
         $page_data['user_role']      = $this->_resolveUserRole();
+        $page_data['can_manage']     = $this->_canManagePiutang();
         $page_data['can_upload']     = $this->_canUploadBukti();
         $page_data['can_acc']        = $this->_canAccBukti();
         $page_data['can_keterangan'] = $this->_canAddKeterangan();
@@ -88,25 +106,143 @@ class Piutang_macet extends CI_Controller
     {
         $this->_requireAjaxAccess();
         $res = $this->md_piutang_macet->getPiutangList([
-            'mode'        => trim((string) $this->input->get_post('mode', true)) ?: 'macet',
+            'mode'        => trim((string) $this->input->get_post('mode', true)) ?: 'semua_piutang',
             'id_customer' => (int) $this->input->get_post('id_customer', true),
             'search'      => trim((string) $this->input->get_post('search', true)),
         ]);
         ajaxReturnDie('success', 'OK', $res);
     }
 
-    public function ajax_detail($idInvoice = 0)
+    public function ajax_detail($idPiutang = 0)
     {
         $this->_requireAjaxAccess();
-        $inv = $this->md_piutang_macet->getInvoiceSummary((int) $idInvoice);
-        if (!$inv) {
-            ajaxReturnDie('error', 'Data invoice tidak ditemukan.');
+        $pm = $this->md_piutang_macet->getPiutangById((int) $idPiutang);
+        if (!$pm) {
+            ajaxReturnDie('error', 'Data piutang tidak ditemukan.');
         }
         ajaxReturnDie('success', 'OK', [
-            'invoice'    => $inv,
-            'bukti'      => $this->md_piutang_macet->getBuktiByInvoice((int) $idInvoice),
-            'keterangan' => $this->md_piutang_macet->getKeteranganByInvoice((int) $idInvoice),
+            'piutang'    => $pm,
+            'bukti'      => $this->md_piutang_macet->getBuktiByPiutang((int) $idPiutang),
+            'keterangan' => $this->md_piutang_macet->getKeteranganByPiutang((int) $idPiutang),
         ]);
+    }
+
+    public function ajax_save_piutang()
+    {
+        $this->_requireAjaxAccess();
+        if (!$this->_canManagePiutang()) {
+            ajaxReturnDie('error', 'Akses ditolak: Hanya CRO, Admin Visilab, Accounting, Finance, atau Administrator yang dapat input/edit piutang.');
+        }
+
+        $id             = (int) $this->input->post('id', true);
+        $noInvoice      = trim((string) $this->input->post('no_invoice', true));
+        $tglInvoice     = trim((string) $this->input->post('tgl_invoice', true));
+        $noPo           = trim((string) $this->input->post('no_po', true));
+        $idCustomer     = (int) $this->input->post('id_customer', true);
+        $idMarketing    = (int) $this->input->post('id_marketing', true);
+        $jadwalBayar    = trim((string) $this->input->post('jadwal_bayar', true));
+        $nominalPiutang = Md_piutang_macet::parseNominal($this->input->post('nominal_piutang', true));
+        $catatan        = trim((string) $this->input->post('catatan', true));
+
+        if ($noInvoice === '') {
+            ajaxReturnDie('error', 'Nomor invoice wajib diisi.');
+        }
+        if ($tglInvoice !== '' && !preg_match('/^\d{4}-\d{2}-\d{2}$/', $tglInvoice)) {
+            ajaxReturnDie('error', 'Format tanggal invoice tidak valid.');
+        }
+        if ($idCustomer <= 0 || !$this->md_piutang_macet->customerExists($idCustomer)) {
+            ajaxReturnDie('error', 'Customer wajib dipilih dari data master customer.');
+        }
+        if ($idMarketing <= 0 || !$this->md_piutang_macet->marketingExists($idMarketing)) {
+            ajaxReturnDie('error', 'Marketing wajib dipilih dari data master pengguna.');
+        }
+        if ($jadwalBayar === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $jadwalBayar)) {
+            ajaxReturnDie('error', 'Jadwal bayar / jatuh tempo wajib diisi dengan format tanggal yang valid.');
+        }
+        if ($nominalPiutang <= 0) {
+            ajaxReturnDie('error', 'Nominal piutang harus lebih dari 0.');
+        }
+
+        $uid   = (int) sessPenggunaId();
+        $uname = (string) sessNama();
+        $role  = $this->_resolveUserRole();
+        $now   = date('Y-m-d H:i:s');
+
+        if ($id > 0) {
+            $existing = $this->md_piutang_macet->getPiutangById($id);
+            if (!$existing) {
+                ajaxReturnDie('error', 'Data piutang yang akan diubah tidak ditemukan.');
+            }
+            $this->md_piutang_macet->updatePiutang($id, [
+                'no_invoice'      => substr($noInvoice, 0, 120),
+                'tgl_invoice'     => $tglInvoice !== '' ? $tglInvoice : null,
+                'no_po'           => $noPo !== '' ? substr($noPo, 0, 120) : null,
+                'id_customer'     => $idCustomer,
+                'id_marketing'    => $idMarketing,
+                'jadwal_bayar'    => $jadwalBayar,
+                'nominal_piutang' => $nominalPiutang,
+                'catatan'         => $catatan !== '' ? $catatan : null,
+                'updated_by'      => $uid,
+                'updated_at'      => $now,
+            ]);
+            if (function_exists('addLog')) {
+                addLog('Tracking Piutang Macet', 'Edit piutang manual #' . $id . ' (' . $noInvoice . ')');
+            }
+            ajaxReturnDie('success', 'Data piutang berhasil diperbarui.', ['id' => $id]);
+        }
+
+        $newId = $this->md_piutang_macet->insertPiutang([
+            'id_invoice_ref'  => null,
+            'no_invoice'      => substr($noInvoice, 0, 120),
+            'tgl_invoice'     => $tglInvoice !== '' ? $tglInvoice : null,
+            'no_po'           => $noPo !== '' ? substr($noPo, 0, 120) : null,
+            'id_customer'     => $idCustomer,
+            'id_marketing'    => $idMarketing,
+            'jadwal_bayar'    => $jadwalBayar,
+            'nominal_piutang' => $nominalPiutang,
+            'total_terbayar'  => 0.00,
+            'sisa_piutang'    => $nominalPiutang,
+            'status_piutang'  => 'BELUM_LUNAS',
+            'catatan'         => $catatan !== '' ? $catatan : null,
+            'created_by'      => $uid,
+            'created_by_name' => $uname,
+            'created_by_role' => $role,
+            'created_at'      => $now,
+            'status'          => 1,
+        ]);
+
+        if ($newId <= 0) {
+            ajaxReturnDie('error', 'Gagal menyimpan data piutang ke database.');
+        }
+
+        if (function_exists('addLog')) {
+            addLog('Tracking Piutang Macet', 'Input piutang manual ' . $noInvoice);
+        }
+        ajaxReturnDie('success', 'Data piutang berhasil ditambahkan.', ['id' => $newId]);
+    }
+
+    public function ajax_delete_piutang()
+    {
+        $this->_requireAjaxAccess();
+        if (!$this->_canManagePiutang()) {
+            ajaxReturnDie('error', 'Akses ditolak: Hanya CRO, Admin Visilab, Accounting, Finance, atau Administrator yang dapat menghapus piutang.');
+        }
+
+        $id = (int) $this->input->post('id', true);
+        $existing = $this->md_piutang_macet->getPiutangById($id);
+        if (!$existing) {
+            ajaxReturnDie('error', 'Data piutang tidak ditemukan.');
+        }
+
+        $ok = $this->md_piutang_macet->softDeletePiutang($id, sessPenggunaId());
+        if (!$ok) {
+            ajaxReturnDie('error', 'Gagal menghapus data piutang.');
+        }
+
+        if (function_exists('addLog')) {
+            addLog('Tracking Piutang Macet', 'Hapus piutang manual #' . $id . ' (' . $existing->no_invoice . ')');
+        }
+        ajaxReturnDie('success', 'Data piutang berhasil dihapus.');
     }
 
     public function ajax_upload_bukti()
@@ -116,14 +252,14 @@ class Piutang_macet extends CI_Controller
             ajaxReturnDie('error', 'Anda tidak memiliki izin upload bukti pembayaran.');
         }
 
-        $idInvoice = (int) $this->input->post('id_invoice', true);
+        $idPiutang = (int) $this->input->post('id_piutang', true);
         $tglBayar  = trim((string) $this->input->post('tgl_bayar', true));
         $nominal   = Md_piutang_macet::parseNominal($this->input->post('nominal_bayar', true));
         $catatan   = trim((string) $this->input->post('keterangan', true));
 
-        $inv = $this->md_piutang_macet->getInvoiceSummary($idInvoice);
-        if (!$inv) {
-            ajaxReturnDie('error', 'Invoice tidak ditemukan.');
+        $pm = $this->md_piutang_macet->getPiutangById($idPiutang);
+        if (!$pm) {
+            ajaxReturnDie('error', 'Data piutang tidak ditemukan.');
         }
         if ($tglBayar === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $tglBayar)) {
             ajaxReturnDie('error', 'Tanggal pembayaran tidak valid.');
@@ -168,7 +304,7 @@ class Piutang_macet extends CI_Controller
             @file_put_contents($uploadDir . 'index.html', '');
         }
 
-        $safeName = 'bukti_' . $idInvoice . '_' . date('YmdHis') . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
+        $safeName = 'bukti_' . $idPiutang . '_' . date('YmdHis') . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
         $destPath = $uploadDir . $safeName;
         if (!@move_uploaded_file($_FILES['file_bukti']['tmp_name'], $destPath)) {
             ajaxReturnDie('error', 'Gagal menyimpan file bukti pembayaran.');
@@ -180,8 +316,9 @@ class Piutang_macet extends CI_Controller
         $statusAcc = Md_piutang_macet::initialApprovalStatus($role);
 
         $insertData = [
-            'id_invoice'       => $idInvoice,
-            'id_customer'      => (int) $inv->id_customer,
+            'id_piutang'       => $idPiutang,
+            'id_invoice'       => (int) ($pm->id_invoice_ref ?? 0),
+            'id_customer'      => (int) $pm->id_customer,
             'tgl_bayar'        => $tglBayar,
             'nominal_bayar'    => $nominal,
             'file_bukti'       => 'uploads/piutang_macet/' . $safeName,
@@ -194,7 +331,7 @@ class Piutang_macet extends CI_Controller
             'acc_by'           => $statusAcc === 'APPROVED' ? $uid : null,
             'acc_by_name'      => $statusAcc === 'APPROVED' ? $uname : null,
             'acc_at'           => $statusAcc === 'APPROVED' ? date('Y-m-d H:i:s') : null,
-            'acc_note'         => $statusAcc === 'APPROVED' ? 'Diupload langsung oleh Tim Accounting' : null,
+            'acc_note'         => $statusAcc === 'APPROVED' ? 'Diupload langsung oleh Tim ' . $role : null,
             'created_at'       => date('Y-m-d H:i:s'),
         ];
 
@@ -204,21 +341,26 @@ class Piutang_macet extends CI_Controller
             ajaxReturnDie('error', 'Gagal menyimpan data bukti pembayaran ke database.');
         }
 
+        $calc = null;
+        if ($statusAcc === 'APPROVED') {
+            $calc = $this->md_piutang_macet->recalculatePiutang($idPiutang);
+        }
+
         if (function_exists('addLog')) {
-            addLog('Tracking Piutang Macet', 'Upload bukti pembayaran invoice ' . $inv->no_invoice . ' (' . $statusAcc . ')');
+            addLog('Tracking Piutang Macet', 'Upload bukti pembayaran piutang ' . $pm->no_invoice . ' (' . $statusAcc . ')');
         }
 
         $msg = $statusAcc === 'APPROVED'
-            ? 'Bukti pembayaran berhasil diunggah dan langsung terverifikasi Accounting.'
-            : 'Bukti pembayaran berhasil diunggah dan menunggu ACC Tim Accounting.';
-        ajaxReturnDie('success', $msg, ['id' => $newId, 'status_acc' => $statusAcc]);
+            ? 'Bukti pembayaran berhasil diunggah, terverifikasi, dan sisa piutang otomatis diperbarui.'
+            : 'Bukti pembayaran berhasil diunggah dan menunggu ACC Tim Accounting/Finance.';
+        ajaxReturnDie('success', $msg, ['id' => $newId, 'status_acc' => $statusAcc, 'calc' => $calc]);
     }
 
     public function ajax_acc_bukti()
     {
         $this->_requireAjaxAccess();
         if (!$this->_canAccBukti()) {
-            ajaxReturnDie('error', 'Akses ditolak: Hanya Tim Accounting yang dapat melakukan ACC bukti pembayaran.');
+            ajaxReturnDie('error', 'Akses ditolak: Hanya Tim Accounting / Finance yang dapat melakukan ACC bukti pembayaran.');
         }
 
         $id     = (int) $this->input->post('id', true);
@@ -245,30 +387,35 @@ class Piutang_macet extends CI_Controller
             ajaxReturnDie('error', 'Gagal memperbarui status ACC.');
         }
 
+        $calc = null;
+        if ($action === 'APPROVED' && (int) ($row->id_piutang ?? 0) > 0) {
+            $calc = $this->md_piutang_macet->recalculatePiutang((int) $row->id_piutang);
+        }
+
         if (function_exists('addLog')) {
             addLog('Tracking Piutang Macet', 'ACC bukti #' . $id . ' menjadi ' . $action);
         }
 
         $msg = $action === 'APPROVED'
-            ? 'Bukti pembayaran berhasil di-ACC Accounting.'
-            : 'Bukti pembayaran ditolak oleh Accounting.';
-        ajaxReturnDie('success', $msg);
+            ? 'Bukti pembayaran di-ACC dan sisa piutang otomatis dikurangi.'
+            : 'Bukti pembayaran ditolak.';
+        ajaxReturnDie('success', $msg, ['calc' => $calc]);
     }
 
     public function ajax_add_keterangan()
     {
         $this->_requireAjaxAccess();
         if (!$this->_canAddKeterangan()) {
-            ajaxReturnDie('error', 'Akses ditolak: Keterangan pernyataan customer hanya dapat diinput oleh Marketing, Legal, atau CRO.');
+            ajaxReturnDie('error', 'Akses ditolak: Keterangan pernyataan customer hanya dapat diinput oleh Marketing, Legal, Admin Visilab, atau CRO.');
         }
 
-        $idInvoice   = (int) $this->input->post('id_invoice', true);
-        $pernyataan  = trim((string) $this->input->post('pernyataan_customer', true));
-        $tglJanji    = trim((string) $this->input->post('tgl_janji_bayar', true));
+        $idPiutang  = (int) $this->input->post('id_piutang', true);
+        $pernyataan = trim((string) $this->input->post('pernyataan_customer', true));
+        $tglJanji   = trim((string) $this->input->post('tgl_janji_bayar', true));
 
-        $inv = $this->md_piutang_macet->getInvoiceSummary($idInvoice);
-        if (!$inv) {
-            ajaxReturnDie('error', 'Invoice tidak ditemukan.');
+        $pm = $this->md_piutang_macet->getPiutangById($idPiutang);
+        if (!$pm) {
+            ajaxReturnDie('error', 'Data piutang tidak ditemukan.');
         }
         if ($pernyataan === '') {
             ajaxReturnDie('error', 'Keterangan pernyataan customer wajib diisi.');
@@ -278,8 +425,9 @@ class Piutang_macet extends CI_Controller
         }
 
         $newId = $this->md_piutang_macet->insertKeterangan([
-            'id_invoice'          => $idInvoice,
-            'id_customer'         => (int) $inv->id_customer,
+            'id_piutang'          => $idPiutang,
+            'id_invoice'          => (int) ($pm->id_invoice_ref ?? 0),
+            'id_customer'         => (int) $pm->id_customer,
             'pernyataan_customer' => $pernyataan,
             'tgl_janji_bayar'     => $tglJanji !== '' ? $tglJanji : null,
             'created_by'          => (int) sessPenggunaId(),
@@ -293,7 +441,7 @@ class Piutang_macet extends CI_Controller
         }
 
         if (function_exists('addLog')) {
-            addLog('Tracking Piutang Macet', 'Menambah keterangan pernyataan customer untuk invoice ' . $inv->no_invoice);
+            addLog('Tracking Piutang Macet', 'Menambah keterangan pernyataan customer untuk piutang ' . $pm->no_invoice);
         }
 
         ajaxReturnDie('success', 'Keterangan pernyataan customer berhasil disimpan.', ['id' => $newId]);
@@ -353,32 +501,32 @@ class Piutang_macet extends CI_Controller
     }
 
     /**
-     * Trigger manual dari UI untuk mengirim notifikasi jatuh tempo ke CRO (semua atau 1 invoice).
+     * Trigger manual dari UI untuk mengirim notifikasi jatuh tempo ke CRO (semua atau 1 piutang).
      */
     public function ajax_kirim_notif_cro()
     {
         $this->_requireAjaxAccess();
-        $idInvoice = (int) $this->input->post('id_invoice', true);
-        $res = $this->_dispatchDueNotifToCro('MANUAL', $idInvoice);
+        $idPiutang = (int) $this->input->post('id_piutang', true);
+        $res = $this->_dispatchDueNotifToCro('MANUAL', $idPiutang);
         if (!$res['ok']) {
             ajaxReturnDie('error', $res['msg']);
         }
         if (function_exists('addLog')) {
-            addLog('Tracking Piutang Macet', 'Kirim notifikasi jatuh tempo ke CRO (' . $res['sent_recipients'] . ' penerima, ' . $res['invoice_count'] . ' invoice)');
+            addLog('Tracking Piutang Macet', 'Kirim notifikasi jatuh tempo ke CRO (' . $res['sent_recipients'] . ' penerima, ' . $res['invoice_count'] . ' piutang)');
         }
         ajaxReturnDie('success', $res['msg'], $res);
     }
 
-    private function _dispatchDueNotifToCro($triggerType = 'CRON', $idInvoice = 0)
+    private function _dispatchDueNotifToCro($triggerType = 'CRON', $idPiutang = 0)
     {
         $this->load->helper('whatsapp_helper');
         $this->load->model('md_notifikasi');
 
-        $dueInvoices = $this->md_piutang_macet->getDueInvoicesForNotif($idInvoice);
-        if (empty($dueInvoices)) {
+        $dueItems = $this->md_piutang_macet->getDuePiutangForNotif($idPiutang);
+        if (empty($dueItems)) {
             return [
                 'ok' => false,
-                'msg' => $idInvoice > 0 ? 'Invoice ini belum jatuh tempo atau sudah lunas.' : 'Tidak ada piutang yang jatuh tempo saat ini.',
+                'msg' => $idPiutang > 0 ? 'Piutang ini belum jatuh tempo atau sudah lunas.' : 'Tidak ada piutang yang jatuh tempo saat ini.',
                 'sent_recipients' => 0,
                 'invoice_count' => 0,
             ];
@@ -390,7 +538,7 @@ class Piutang_macet extends CI_Controller
                 'ok' => false,
                 'msg' => 'Penerima CRO aktif tidak ditemukan di database pengguna.',
                 'sent_recipients' => 0,
-                'invoice_count' => count($dueInvoices),
+                'invoice_count' => count($dueItems),
             ];
         }
 
@@ -402,11 +550,11 @@ class Piutang_macet extends CI_Controller
         foreach ($croList as $cro) {
             $rid = (int) $cro->pengguna_id;
             $itemsForCro = [];
-            foreach ($dueInvoices as $inv) {
-                if ($triggerType === 'CRON' && $this->md_piutang_macet->wasNotifiedToday($inv->id_invoice, $rid, $today)) {
+            foreach ($dueItems as $it) {
+                if ($triggerType === 'CRON' && $this->md_piutang_macet->wasNotifiedToday($it->id, $rid, $today)) {
                     continue;
                 }
-                $itemsForCro[] = $inv;
+                $itemsForCro[] = $it;
             }
             if (empty($itemsForCro)) {
                 continue;
@@ -431,15 +579,16 @@ class Piutang_macet extends CI_Controller
             }
 
             $sentRecipients++;
-            foreach ($itemsForCro as $inv) {
+            foreach ($itemsForCro as $it) {
                 $this->md_piutang_macet->logNotif([
-                    'id_invoice'      => (int) $inv->id_invoice,
+                    'id_piutang'      => (int) $it->id,
+                    'id_invoice'      => 0,
                     'recipient_id'    => $rid,
                     'recipient_name'  => (string) $cro->nama,
                     'recipient_phone' => $phone !== '' ? $phone : null,
                     'notif_date'      => $today,
                     'trigger_type'    => $triggerType === 'MANUAL' ? 'MANUAL' : 'CRON',
-                    'overdue_days'    => (int) ($inv->overdue_days ?? 0),
+                    'overdue_days'    => (int) ($it->overdue_days ?? 0),
                     'status_kirim'    => $phone !== '' ? 'WA_AND_INBOX' : 'INBOX_ONLY',
                     'created_at'      => date('Y-m-d H:i:s'),
                 ]);
@@ -452,16 +601,16 @@ class Piutang_macet extends CI_Controller
                 'ok' => true,
                 'msg' => 'Semua piutang jatuh tempo sudah dinotifikasikan ke CRO hari ini.',
                 'sent_recipients' => 0,
-                'invoice_count' => count($dueInvoices),
+                'invoice_count' => count($dueItems),
                 'logged_rows' => 0,
             ];
         }
 
         return [
             'ok' => true,
-            'msg' => 'Notifikasi piutang jatuh tempo (' . count($dueInvoices) . ' invoice) berhasil dikirim ke ' . $sentRecipients . ' CRO (WA & Inbox Office).',
+            'msg' => 'Notifikasi piutang jatuh tempo (' . count($dueItems) . ' piutang) berhasil dikirim ke ' . $sentRecipients . ' CRO (WA & Inbox Office).',
             'sent_recipients' => $sentRecipients,
-            'invoice_count' => count($dueInvoices),
+            'invoice_count' => count($dueItems),
             'logged_rows' => $loggedRows,
         ];
     }

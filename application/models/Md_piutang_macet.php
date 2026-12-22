@@ -3,7 +3,9 @@ defined('BASEPATH') or exit('No direct script access allowed');
 
 /**
  * Md_piutang_macet
- * Tracking piutang macet berbasis data invoice & customer di sistem Office.
+ * Tracking piutang macet berbasis input manual (master tabel piutang_macet),
+ * bukti pembayaran + ACC Accounting/Finance (otomatis mengurangi sisa piutang),
+ * pernyataan customer, dan notifikasi jatuh tempo ke CRO.
  */
 class Md_piutang_macet extends CI_Model
 {
@@ -66,10 +68,41 @@ class Md_piutang_macet extends CI_Model
         $origDebug = $this->db->db_debug;
         $this->db->db_debug = false;
 
+        if (!$this->_tableExists('piutang_macet')) {
+            $this->_runDdl("CREATE TABLE IF NOT EXISTS `piutang_macet` (
+                `id` INT(11) UNSIGNED NOT NULL AUTO_INCREMENT,
+                `id_invoice_ref` INT(11) NULL DEFAULT NULL,
+                `no_invoice` VARCHAR(120) NOT NULL,
+                `tgl_invoice` DATE NULL DEFAULT NULL,
+                `no_po` VARCHAR(120) NULL DEFAULT NULL,
+                `id_customer` INT(11) NOT NULL,
+                `id_marketing` INT(11) NOT NULL,
+                `jadwal_bayar` DATE NOT NULL,
+                `nominal_piutang` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `total_terbayar` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `sisa_piutang` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `status_piutang` ENUM('BELUM_LUNAS','CICIL','LUNAS') NOT NULL DEFAULT 'BELUM_LUNAS',
+                `catatan` TEXT NULL,
+                `created_by` INT(11) NOT NULL,
+                `created_by_name` VARCHAR(150) NOT NULL,
+                `created_by_role` VARCHAR(30) NOT NULL,
+                `created_at` DATETIME NOT NULL,
+                `updated_by` INT(11) NULL DEFAULT NULL,
+                `updated_at` DATETIME NULL DEFAULT NULL,
+                `status` TINYINT(1) NOT NULL DEFAULT 1,
+                PRIMARY KEY (`id`),
+                KEY `idx_pm_status_jadwal` (`status`, `status_piutang`, `jadwal_bayar`),
+                KEY `idx_pm_customer` (`id_customer`),
+                KEY `idx_pm_marketing` (`id_marketing`),
+                KEY `idx_pm_inv_ref` (`id_invoice_ref`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;");
+        }
+
         if (!$this->_tableExists('piutang_macet_bukti')) {
             $this->_runDdl("CREATE TABLE IF NOT EXISTS `piutang_macet_bukti` (
                 `id` INT(11) UNSIGNED NOT NULL AUTO_INCREMENT,
-                `id_invoice` INT(11) NOT NULL,
+                `id_piutang` INT(11) UNSIGNED NULL DEFAULT NULL,
+                `id_invoice` INT(11) NOT NULL DEFAULT 0,
                 `id_customer` INT(11) NOT NULL,
                 `tgl_bayar` DATE NOT NULL,
                 `nominal_bayar` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
@@ -86,15 +119,19 @@ class Md_piutang_macet extends CI_Model
                 `acc_note` VARCHAR(255) NULL DEFAULT NULL,
                 `created_at` DATETIME NOT NULL,
                 PRIMARY KEY (`id`),
+                KEY `idx_pmb_piutang` (`id_piutang`, `status_acc`),
                 KEY `idx_pmb_invoice` (`id_invoice`, `status_acc`),
                 KEY `idx_pmb_customer` (`id_customer`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;");
+        } elseif (!$this->_colExists('piutang_macet_bukti', 'id_piutang')) {
+            $this->_runDdl("ALTER TABLE `piutang_macet_bukti` ADD COLUMN `id_piutang` INT(11) UNSIGNED NULL DEFAULT NULL AFTER `id`, ADD KEY `idx_pmb_piutang` (`id_piutang`, `status_acc`);");
         }
 
         if (!$this->_tableExists('piutang_macet_keterangan')) {
             $this->_runDdl("CREATE TABLE IF NOT EXISTS `piutang_macet_keterangan` (
                 `id` INT(11) UNSIGNED NOT NULL AUTO_INCREMENT,
-                `id_invoice` INT(11) NOT NULL,
+                `id_piutang` INT(11) UNSIGNED NULL DEFAULT NULL,
+                `id_invoice` INT(11) NOT NULL DEFAULT 0,
                 `id_customer` INT(11) NOT NULL,
                 `pernyataan_customer` TEXT NOT NULL,
                 `tgl_janji_bayar` DATE NULL DEFAULT NULL,
@@ -103,15 +140,19 @@ class Md_piutang_macet extends CI_Model
                 `created_by_role` VARCHAR(30) NOT NULL,
                 `created_at` DATETIME NOT NULL,
                 PRIMARY KEY (`id`),
+                KEY `idx_pmk_piutang` (`id_piutang`),
                 KEY `idx_pmk_invoice` (`id_invoice`),
                 KEY `idx_pmk_customer` (`id_customer`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;");
+        } elseif (!$this->_colExists('piutang_macet_keterangan', 'id_piutang')) {
+            $this->_runDdl("ALTER TABLE `piutang_macet_keterangan` ADD COLUMN `id_piutang` INT(11) UNSIGNED NULL DEFAULT NULL AFTER `id`, ADD KEY `idx_pmk_piutang` (`id_piutang`);");
         }
 
         if (!$this->_tableExists('piutang_macet_notif_log')) {
             $this->_runDdl("CREATE TABLE IF NOT EXISTS `piutang_macet_notif_log` (
                 `id` INT(11) UNSIGNED NOT NULL AUTO_INCREMENT,
-                `id_invoice` INT(11) NOT NULL,
+                `id_piutang` INT(11) UNSIGNED NULL DEFAULT NULL,
+                `id_invoice` INT(11) NOT NULL DEFAULT 0,
                 `recipient_id` INT(11) NOT NULL,
                 `recipient_name` VARCHAR(150) NOT NULL,
                 `recipient_phone` VARCHAR(40) NULL DEFAULT NULL,
@@ -121,14 +162,121 @@ class Md_piutang_macet extends CI_Model
                 `status_kirim` VARCHAR(20) NOT NULL DEFAULT 'SENT',
                 `created_at` DATETIME NOT NULL,
                 PRIMARY KEY (`id`),
+                KEY `idx_pmn_piutang_lookup` (`id_piutang`, `recipient_id`, `notif_date`),
                 KEY `idx_pmn_lookup` (`id_invoice`, `recipient_id`, `notif_date`),
                 KEY `idx_pmn_date` (`notif_date`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;");
+        } elseif (!$this->_colExists('piutang_macet_notif_log', 'id_piutang')) {
+            $this->_runDdl("ALTER TABLE `piutang_macet_notif_log` ADD COLUMN `id_piutang` INT(11) UNSIGNED NULL DEFAULT NULL AFTER `id`, ADD KEY `idx_pmn_piutang_lookup` (`id_piutang`, `recipient_id`, `notif_date`);");
         }
+
+        $this->_migrateLegacyInvoiceRows();
 
         $this->db->db_debug = $origDebug;
         self::$tablesChecked = true;
         return true;
+    }
+
+    /**
+     * Migrasi aman satu kali bila tabel lama sudah berisi bukti/keterangan berbasis id_invoice
+     * yang belum terhubung ke master piutang_macet.
+     */
+    private function _migrateLegacyInvoiceRows()
+    {
+        if (!$this->_tableExists('piutang_macet')) {
+            return;
+        }
+
+        $legacyIds = [];
+        foreach (['piutang_macet_bukti', 'piutang_macet_keterangan'] as $tbl) {
+            if (!$this->_tableExists($tbl) || !$this->_colExists($tbl, 'id_piutang')) {
+                continue;
+            }
+            $rows = @$this->db->select('DISTINCT id_invoice', false)
+                ->from($tbl)
+                ->where('id_piutang IS NULL', null, false)
+                ->where('id_invoice >', 0)
+                ->get()->result();
+            if ($rows) {
+                foreach ($rows as $r) {
+                    $legacyIds[(int) $r->id_invoice] = true;
+                }
+            }
+        }
+
+        if (empty($legacyIds)) {
+            return;
+        }
+
+        $hasInvTable = $this->_tableExists('invoice');
+        $hasAccCols = $hasInvTable
+            && $this->_colExists('invoice', 'tgl_jatuh_tempo')
+            && $this->_colExists('invoice', 'sisa_piutang_dec');
+
+        foreach (array_keys($legacyIds) as $idInv) {
+            $existing = $this->db->select('id')
+                ->from('piutang_macet')
+                ->where('id_invoice_ref', $idInv)
+                ->limit(1)
+                ->get()->row();
+
+            if ($existing) {
+                $idPiutang = (int) $existing->id;
+            } else {
+                $inv = null;
+                if ($hasInvTable) {
+                    $sel = 'i.id_invoice, i.no_invoice, i.tgl_invoice, i.no_po, i.id_customer, i.id_marketing, i.total, i.ongkir, i.total_keseluruhan, sp.nama_syarat_pembayaran';
+                    if ($hasAccCols) {
+                        $sel .= ', i.tgl_jatuh_tempo, i.kurs, i.grand_total_dec, i.sisa_piutang_dec';
+                    }
+                    $inv = @$this->db->select($sel, false)
+                        ->from('invoice i')
+                        ->join('syarat_pembayaran sp', 'sp.id_syarat_pembayaran = i.id_syarat_pembayaran', 'left')
+                        ->where('i.id_invoice', $idInv)
+                        ->limit(1)
+                        ->get()->row();
+                }
+
+                $noInvoice = ($inv && !empty($inv->no_invoice)) ? $inv->no_invoice : ('INV-LEGACY-' . $idInv);
+                $tglInvoice = ($inv && !empty($inv->tgl_invoice) && $inv->tgl_invoice !== '0000-00-00') ? $inv->tgl_invoice : date('Y-m-d');
+                $dueDate = $inv
+                    ? (self::resolveDueDate($inv->tgl_jatuh_tempo ?? null, $inv->tgl_invoice ?? null, $inv->nama_syarat_pembayaran ?? '', 0) ?: $tglInvoice)
+                    : date('Y-m-d');
+                $nominal = $inv ? self::resolveSisaPiutangIdr($inv) : 0.0;
+
+                $this->db->insert('piutang_macet', [
+                    'id_invoice_ref'  => $idInv,
+                    'no_invoice'      => $noInvoice,
+                    'tgl_invoice'     => $tglInvoice,
+                    'no_po'           => $inv ? ($inv->no_po ?: null) : null,
+                    'id_customer'     => $inv ? (int) $inv->id_customer : 0,
+                    'id_marketing'    => $inv ? (int) $inv->id_marketing : 0,
+                    'jadwal_bayar'    => $dueDate,
+                    'nominal_piutang' => $nominal,
+                    'total_terbayar'  => 0.00,
+                    'sisa_piutang'    => $nominal,
+                    'status_piutang'  => $nominal > 0 ? 'BELUM_LUNAS' : 'LUNAS',
+                    'catatan'         => 'Migrasi otomatis dari data Tracking Piutang sebelumnya',
+                    'created_by'      => 0,
+                    'created_by_name' => 'System Migration',
+                    'created_by_role' => 'SYSTEM',
+                    'created_at'      => date('Y-m-d H:i:s'),
+                    'status'          => 1,
+                ]);
+                $idPiutang = (int) $this->db->insert_id();
+            }
+
+            if ($idPiutang > 0) {
+                foreach (['piutang_macet_bukti', 'piutang_macet_keterangan', 'piutang_macet_notif_log'] as $tbl) {
+                    if ($this->_tableExists($tbl) && $this->_colExists($tbl, 'id_piutang')) {
+                        $this->db->where('id_invoice', $idInv)
+                            ->where('id_piutang IS NULL', null, false)
+                            ->update($tbl, ['id_piutang' => $idPiutang]);
+                    }
+                }
+                $this->recalculatePiutang($idPiutang);
+            }
+        }
     }
 
     /* =========================================================================
@@ -168,10 +316,30 @@ class Md_piutang_macet extends CI_Model
     }
 
     /**
-     * Tentukan tanggal jatuh tempo seharusnya:
-     * 1. Pakai tgl_jatuh_tempo dari invoice jika valid.
-     * 2. Fallback: tgl_invoice + jumlah hari dari syarat_pembayaran / termin_hari customer / default 30 hari.
+     * Hitung ulang total terbayar, sisa piutang, dan status berdasarkan total bukti APPROVED.
      */
+    public static function computePaymentSummary($nominalPiutang, $approvedTotal)
+    {
+        $nominal = max(0.0, round((float) $nominalPiutang, 2));
+        $paid = max(0.0, round((float) $approvedTotal, 2));
+        $sisa = round(max(0.0, $nominal - $paid), 2);
+
+        if ($nominal > 0 && $sisa <= 0.009) {
+            $status = 'LUNAS';
+            $sisa = 0.0;
+        } elseif ($paid > 0.009) {
+            $status = 'CICIL';
+        } else {
+            $status = 'BELUM_LUNAS';
+        }
+
+        return [
+            'total_terbayar' => $paid,
+            'sisa_piutang'   => $sisa,
+            'status_piutang' => $status,
+        ];
+    }
+
     public static function resolveDueDate($tglJatuhTempo, $tglInvoice, $syaratNama = '', $terminHari = 0)
     {
         $jt = trim((string) $tglJatuhTempo);
@@ -197,9 +365,6 @@ class Md_piutang_macet extends CI_Model
         return date('Y-m-d', strtotime($inv . ' +' . $days . ' days'));
     }
 
-    /**
-     * Hitung sisa piutang IDR dari baris invoice (kompatibel Accounting & Legacy Inventory).
-     */
     public static function resolveSisaPiutangIdr($row)
     {
         $kurs = (isset($row->kurs) && (float) $row->kurs > 0) ? (float) $row->kurs : 1.0;
@@ -208,7 +373,6 @@ class Md_piutang_macet extends CI_Model
             $sisa = isset($row->sisa_piutang_dec) ? (float) $row->sisa_piutang_dec : 0.0;
             return round(max(0.0, $sisa) * $kurs, 2);
         }
-        // Fallback invoice legacy (sebelum sinkronisasi accounting)
         $legacyTotal = self::parseNominal($row->total_keseluruhan ?? 0);
         if ($legacyTotal <= 0) {
             $legacyTotal = self::parseNominal($row->total ?? 0) + self::parseNominal($row->ongkir ?? 0);
@@ -218,12 +382,12 @@ class Md_piutang_macet extends CI_Model
 
     /**
      * Tentukan status ACC awal saat bukti pembayaran di-upload.
-     * Bukti dari Tim Accounting (atau Admin) langsung APPROVED; dari Marketing/CRO/Legal menjadi PENDING.
+     * Bukti dari Accounting/Finance/Admin langsung APPROVED; dari CRO/Admin Visilab/Marketing/Legal menjadi PENDING.
      */
     public static function initialApprovalStatus($uploaderRole)
     {
         $role = strtoupper(trim((string) $uploaderRole));
-        return in_array($role, ['ACCOUNTING', 'ADMIN'], true) ? 'APPROVED' : 'PENDING';
+        return in_array($role, ['ACCOUNTING', 'FINANCE', 'ADMIN'], true) ? 'APPROVED' : 'PENDING';
     }
 
     /**
@@ -234,7 +398,7 @@ class Md_piutang_macet extends CI_Model
         $count = count($items);
         $totalNominal = 0.0;
         foreach ($items as $it) {
-            $totalNominal += (float) ($it->sisa_piutang_idr ?? 0);
+            $totalNominal += (float) ($it->sisa_piutang_idr ?? ($it->sisa_piutang ?? 0));
         }
 
         $lines = [
@@ -250,8 +414,9 @@ class Md_piutang_macet extends CI_Model
             $days = (int) ($it->overdue_days ?? 0);
             $status = ($days <= 0) ? 'Jatuh Tempo Hari Ini' : ('Terlambat ' . $days . ' hari');
             $jt = !empty($it->jadwal_bayar) ? date('d-m-Y', strtotime($it->jadwal_bayar)) : '-';
+            $sisa = (float) ($it->sisa_piutang_idr ?? ($it->sisa_piutang ?? 0));
             $lines[] = ($idx + 1) . '. *' . ($it->nama_customer ?: '-') . '* (' . ($it->no_invoice ?: '-') . ')';
-            $lines[] = '   Jadwal: ' . $jt . ' | ' . $status . ' | Sisa: Rp ' . number_format((float) ($it->sisa_piutang_idr ?? 0), 0, ',', '.');
+            $lines[] = '   Jadwal: ' . $jt . ' | ' . $status . ' | Sisa: Rp ' . number_format($sisa, 0, ',', '.');
         }
         if ($count > $maxShow) {
             $lines[] = '... dan ' . ($count - $maxShow) . ' invoice lainnya.';
@@ -265,7 +430,7 @@ class Md_piutang_macet extends CI_Model
     }
 
     /* =========================================================================
-       DATA QUERIES
+       DATA QUERIES (MASTER PIUTANG MANUAL)
        ========================================================================= */
 
     public function getPiutangList($filters = [])
@@ -273,161 +438,134 @@ class Md_piutang_macet extends CI_Model
         $today = date('Y-m-d');
         $todayTs = strtotime($today);
 
-        $hasAccCols = $this->_colExists('invoice', 'tgl_jatuh_tempo')
-            && $this->_colExists('invoice', 'sisa_piutang_dec')
-            && $this->_colExists('invoice', 'status_bayar')
-            && $this->_colExists('invoice', 'status_posting');
-        $hasCustTermin = $this->_colExists('customer', 'termin_hari');
-
-        $select = [
-            'i.id_invoice',
-            'i.no_invoice',
-            'i.tgl_invoice',
-            'i.no_po',
-            'i.id_customer',
-            'i.id_marketing',
-            'i.total',
-            'i.ongkir',
-            'i.total_keseluruhan',
-            'c.nama_customer',
-            'c.contact AS contact_customer',
-            'p.nama AS nama_marketing',
-            'sp.nama_syarat_pembayaran',
-        ];
-        if ($hasAccCols) {
-            $select[] = 'i.tgl_jatuh_tempo';
-            $select[] = 'i.currency_code';
-            $select[] = 'i.kurs';
-            $select[] = 'i.grand_total_dec';
-            $select[] = 'i.piutang_tagih_dec';
-            $select[] = 'i.total_terbayar_dec';
-            $select[] = 'i.sisa_piutang_dec';
-            $select[] = 'i.status_posting';
-            $select[] = 'i.status_bayar';
-        }
-        if ($hasCustTermin) {
-            $select[] = 'c.termin_hari';
-        }
-
-        $this->db->select(implode(', ', $select), false)
-            ->from('invoice i')
-            ->join('customer c', 'c.id_customer = i.id_customer', 'left')
-            ->join('pengguna p', 'p.pengguna_id = i.id_marketing', 'left')
-            ->join('syarat_pembayaran sp', 'sp.id_syarat_pembayaran = i.id_syarat_pembayaran', 'left')
-            ->where('i.status', 1);
-
-        if ($hasAccCols) {
-            $this->db->where("(i.status_posting IS NULL OR i.status_posting != 'VOID')", null, false);
-            $this->db->where("(i.status_bayar IS NULL OR i.status_bayar != 'PAID')", null, false);
-        }
+        $this->db->select('pm.*, c.nama_customer, c.contact AS contact_customer, p.nama AS nama_marketing', false)
+            ->from('piutang_macet pm')
+            ->join('customer c', 'c.id_customer = pm.id_customer', 'left')
+            ->join('pengguna p', 'p.pengguna_id = pm.id_marketing', 'left')
+            ->where('pm.status', 1);
 
         if (!empty($filters['id_customer'])) {
-            $this->db->where('i.id_customer', (int) $filters['id_customer']);
+            $this->db->where('pm.id_customer', (int) $filters['id_customer']);
         }
         if (!empty($filters['id_marketing'])) {
-            $this->db->where('i.id_marketing', (int) $filters['id_marketing']);
+            $this->db->where('pm.id_marketing', (int) $filters['id_marketing']);
         }
 
-        $invoices = $this->db->order_by('i.tgl_invoice', 'ASC')->get()->result();
-        if (empty($invoices)) {
+        $rows = $this->db->order_by('pm.jadwal_bayar', 'ASC')->get()->result();
+        if (empty($rows)) {
             return ['rows' => [], 'summary' => $this->_emptySummary()];
         }
 
-        $invIds = array_map(function ($r) { return (int) $r->id_invoice; }, $invoices);
+        $ids = array_map(function ($r) { return (int) $r->id; }, $rows);
 
-        // Ringkasan bukti bayar per invoice
+        // Ringkasan bukti bayar per piutang
         $buktiMap = [];
-        $buktiRows = $this->db->select('id, id_invoice, file_bukti, file_nama_asli, tgl_bayar, nominal_bayar, status_acc, uploaded_by_name, uploaded_by_role, acc_by_name, acc_at, created_at')
+        $buktiRows = $this->db->select('id, id_piutang, file_bukti, file_nama_asli, tgl_bayar, nominal_bayar, status_acc, uploaded_by_name, uploaded_by_role, acc_by_name, acc_at, created_at')
             ->from('piutang_macet_bukti')
-            ->where_in('id_invoice', $invIds)
+            ->where_in('id_piutang', $ids)
             ->order_by('id', 'DESC')
             ->get()->result();
         foreach ($buktiRows as $b) {
-            $iid = (int) $b->id_invoice;
-            if (!isset($buktiMap[$iid])) {
-                $buktiMap[$iid] = ['total' => 0, 'pending' => 0, 'approved' => 0, 'rejected' => 0, 'latest' => $b];
+            $pid = (int) $b->id_piutang;
+            if (!isset($buktiMap[$pid])) {
+                $buktiMap[$pid] = ['total' => 0, 'pending' => 0, 'approved' => 0, 'rejected' => 0, 'latest' => $b];
             }
-            $buktiMap[$iid]['total']++;
+            $buktiMap[$pid]['total']++;
             if ($b->status_acc === 'PENDING') {
-                $buktiMap[$iid]['pending']++;
+                $buktiMap[$pid]['pending']++;
             } elseif ($b->status_acc === 'APPROVED') {
-                $buktiMap[$iid]['approved']++;
+                $buktiMap[$pid]['approved']++;
             } elseif ($b->status_acc === 'REJECTED') {
-                $buktiMap[$iid]['rejected']++;
+                $buktiMap[$pid]['rejected']++;
             }
         }
 
-        // Keterangan terbaru & jumlah per invoice
+        // Ringkasan keterangan per piutang
         $ketMap = [];
-        $ketRows = $this->db->select('id, id_invoice, pernyataan_customer, tgl_janji_bayar, created_by_name, created_by_role, created_at')
+        $ketRows = $this->db->select('id, id_piutang, pernyataan_customer, tgl_janji_bayar, created_by_name, created_by_role, created_at')
             ->from('piutang_macet_keterangan')
-            ->where_in('id_invoice', $invIds)
+            ->where_in('id_piutang', $ids)
             ->order_by('id', 'DESC')
             ->get()->result();
         foreach ($ketRows as $k) {
-            $iid = (int) $k->id_invoice;
-            if (!isset($ketMap[$iid])) {
-                $ketMap[$iid] = ['total' => 0, 'latest' => $k];
+            $pid = (int) $k->id_piutang;
+            if (!isset($ketMap[$pid])) {
+                $ketMap[$pid] = ['total' => 0, 'latest' => $k];
             }
-            $ketMap[$iid]['total']++;
+            $ketMap[$pid]['total']++;
         }
 
-        $mode = !empty($filters['mode']) ? (string) $filters['mode'] : 'macet';
+        $mode = !empty($filters['mode']) ? (string) $filters['mode'] : 'semua_piutang';
         $search = strtolower(trim((string) ($filters['search'] ?? '')));
 
         $summary = $this->_emptySummary();
         $out = [];
 
-        foreach ($invoices as $inv) {
-            $sisaIdr = self::resolveSisaPiutangIdr($inv);
-            if ($sisaIdr <= 0.01) {
-                continue;
-            }
+        foreach ($rows as $r) {
+            $pid = (int) $r->id;
+            $isLunas = ($r->status_piutang === 'LUNAS' || (float) $r->sisa_piutang <= 0.009);
+            $overdueDays = (!empty($r->jadwal_bayar) && $r->jadwal_bayar !== '0000-00-00')
+                ? (int) floor(($todayTs - strtotime($r->jadwal_bayar)) / 86400)
+                : 0;
+            $sisaIdr = round((float) $r->sisa_piutang, 2);
 
-            $dueDate = self::resolveDueDate(
-                $inv->tgl_jatuh_tempo ?? null,
-                $inv->tgl_invoice ?? null,
-                $inv->nama_syarat_pembayaran ?? '',
-                $inv->termin_hari ?? 0
-            );
-            $overdueDays = $dueDate ? (int) floor(($todayTs - strtotime($dueDate)) / 86400) : 0;
+            $bInfo = $buktiMap[$pid] ?? ['total' => 0, 'pending' => 0, 'approved' => 0, 'rejected' => 0, 'latest' => null];
+            $kInfo = $ketMap[$pid] ?? ['total' => 0, 'latest' => null];
 
-            $iid = (int) $inv->id_invoice;
-            $bInfo = $buktiMap[$iid] ?? ['total' => 0, 'pending' => 0, 'approved' => 0, 'rejected' => 0, 'latest' => null];
-            $kInfo = $ketMap[$iid] ?? ['total' => 0, 'latest' => null];
-
-            // Hitung ringkasan global sebelum filter tampilan
-            if ($overdueDays > 0) {
-                $summary['total_macet_count']++;
-                $summary['total_macet_nominal'] = round($summary['total_macet_nominal'] + $sisaIdr, 2);
-                if ($overdueDays > 90) {
-                    $summary['kritis_90_count']++;
+            if ($isLunas) {
+                $summary['lunas_count']++;
+            } else {
+                $summary['total_piutang_count']++;
+                if ($overdueDays > 0) {
+                    $summary['total_macet_count']++;
+                    $summary['total_macet_nominal'] = round($summary['total_macet_nominal'] + $sisaIdr, 2);
+                    if ($overdueDays > 90) {
+                        $summary['kritis_90_count']++;
+                    }
                 }
             }
             if ($bInfo['pending'] > 0) {
                 $summary['pending_acc_count'] += $bInfo['pending'];
             }
-            $summary['total_piutang_count']++;
 
             // Filter mode
-            if ($mode === 'macet' && $overdueDays <= 0) {
-                continue;
-            } elseif ($mode === 'macet_30' && $overdueDays <= 30) {
-                continue;
-            } elseif ($mode === 'macet_60' && $overdueDays <= 60) {
-                continue;
-            } elseif ($mode === 'macet_90' && $overdueDays <= 90) {
-                continue;
-            } elseif ($mode === 'menunggu_acc' && $bInfo['pending'] <= 0) {
-                continue;
+            if ($mode === 'lunas') {
+                if (!$isLunas) {
+                    continue;
+                }
+            } elseif ($mode === 'menunggu_acc') {
+                if ($bInfo['pending'] <= 0) {
+                    continue;
+                }
+            } elseif ($mode === 'semua_piutang') {
+                if ($isLunas) {
+                    continue;
+                }
+            } elseif ($mode === 'macet') {
+                if ($isLunas || $overdueDays <= 0) {
+                    continue;
+                }
+            } elseif ($mode === 'macet_30') {
+                if ($isLunas || $overdueDays <= 30) {
+                    continue;
+                }
+            } elseif ($mode === 'macet_60') {
+                if ($isLunas || $overdueDays <= 60) {
+                    continue;
+                }
+            } elseif ($mode === 'macet_90') {
+                if ($isLunas || $overdueDays <= 90) {
+                    continue;
+                }
             }
 
             if ($search !== '') {
                 $haystack = strtolower(
-                    ($inv->no_invoice ?? '') . ' ' .
-                    ($inv->nama_customer ?? '') . ' ' .
-                    ($inv->nama_marketing ?? '') . ' ' .
-                    ($inv->no_po ?? '')
+                    ($r->no_invoice ?? '') . ' ' .
+                    ($r->nama_customer ?? '') . ' ' .
+                    ($r->nama_marketing ?? '') . ' ' .
+                    ($r->no_po ?? '') . ' ' .
+                    ($r->catatan ?? '')
                 );
                 if (strpos($haystack, $search) === false) {
                     continue;
@@ -435,90 +573,129 @@ class Md_piutang_macet extends CI_Model
             }
 
             $out[] = (object) [
-                'id_invoice'              => $iid,
-                'no_invoice'              => $inv->no_invoice,
-                'tgl_invoice'             => $inv->tgl_invoice,
-                'no_po'                   => $inv->no_po,
-                'id_customer'             => (int) $inv->id_customer,
-                'nama_customer'           => $inv->nama_customer ?: '-',
-                'contact_customer'        => $inv->contact_customer ?: '',
-                'nama_marketing'          => $inv->nama_marketing ?: '-',
-                'nama_syarat_pembayaran'  => $inv->nama_syarat_pembayaran ?: '-',
-                'jadwal_bayar'            => $dueDate,
-                'overdue_days'            => $overdueDays,
-                'sisa_piutang_idr'        => $sisaIdr,
-                'status_bayar'            => $inv->status_bayar ?? 'UNPAID',
-                'bukti_total'             => $bInfo['total'],
-                'bukti_pending'           => $bInfo['pending'],
-                'bukti_approved'          => $bInfo['approved'],
-                'bukti_latest'            => $bInfo['latest'],
-                'keterangan_total'        => $kInfo['total'],
-                'keterangan_latest'       => $kInfo['latest'],
+                'id'                 => $pid,
+                'no_invoice'         => $r->no_invoice,
+                'tgl_invoice'        => $r->tgl_invoice,
+                'no_po'              => $r->no_po,
+                'id_customer'        => (int) $r->id_customer,
+                'nama_customer'      => $r->nama_customer ?: '-',
+                'contact_customer'   => $r->contact_customer ?: '',
+                'id_marketing'       => (int) $r->id_marketing,
+                'nama_marketing'     => $r->nama_marketing ?: '-',
+                'jadwal_bayar'       => $r->jadwal_bayar,
+                'overdue_days'       => $isLunas ? 0 : $overdueDays,
+                'nominal_piutang'    => round((float) $r->nominal_piutang, 2),
+                'total_terbayar'     => round((float) $r->total_terbayar, 2),
+                'sisa_piutang_idr'   => $sisaIdr,
+                'status_piutang'     => $r->status_piutang,
+                'catatan'            => $r->catatan,
+                'created_by_name'    => $r->created_by_name,
+                'created_by_role'    => $r->created_by_role,
+                'created_at'         => $r->created_at,
+                'bukti_total'        => $bInfo['total'],
+                'bukti_pending'      => $bInfo['pending'],
+                'bukti_approved'     => $bInfo['approved'],
+                'bukti_latest'       => $bInfo['latest'],
+                'keterangan_total'   => $kInfo['total'],
+                'keterangan_latest'  => $kInfo['latest'],
             ];
         }
 
-        // Urutkan paling lama menunggak di atas
+        // Urutkan: belum lunas paling lama menunggak di atas, lunas di bawah
         usort($out, function ($a, $b) {
+            $aLunas = ($a->status_piutang === 'LUNAS') ? 1 : 0;
+            $bLunas = ($b->status_piutang === 'LUNAS') ? 1 : 0;
+            if ($aLunas !== $bLunas) {
+                return $aLunas <=> $bLunas;
+            }
             return $b->overdue_days <=> $a->overdue_days;
         });
 
         return ['rows' => $out, 'summary' => $summary];
     }
 
-    public function getInvoiceSummary($idInvoice)
+    public function getPiutangById($idPiutang)
     {
-        $hasAccCols = $this->_colExists('invoice', 'tgl_jatuh_tempo')
-            && $this->_colExists('invoice', 'sisa_piutang_dec');
-        $hasCustTermin = $this->_colExists('customer', 'termin_hari');
-
-        $select = [
-            'i.id_invoice', 'i.no_invoice', 'i.tgl_invoice', 'i.no_po',
-            'i.id_customer', 'i.id_marketing', 'i.total', 'i.ongkir', 'i.total_keseluruhan',
-            'c.nama_customer', 'c.contact AS contact_customer', 'c.alamat_customer',
-            'p.nama AS nama_marketing', 'sp.nama_syarat_pembayaran',
-        ];
-        if ($hasAccCols) {
-            $select[] = 'i.tgl_jatuh_tempo';
-            $select[] = 'i.currency_code';
-            $select[] = 'i.kurs';
-            $select[] = 'i.grand_total_dec';
-            $select[] = 'i.total_terbayar_dec';
-            $select[] = 'i.sisa_piutang_dec';
-            $select[] = 'i.status_bayar';
-        }
-        if ($hasCustTermin) {
-            $select[] = 'c.termin_hari';
-        }
-
-        $row = $this->db->select(implode(', ', $select), false)
-            ->from('invoice i')
-            ->join('customer c', 'c.id_customer = i.id_customer', 'left')
-            ->join('pengguna p', 'p.pengguna_id = i.id_marketing', 'left')
-            ->join('syarat_pembayaran sp', 'sp.id_syarat_pembayaran = i.id_syarat_pembayaran', 'left')
-            ->where('i.id_invoice', (int) $idInvoice)
-            ->where('i.status', 1)
+        $row = $this->db->select('pm.*, c.nama_customer, c.contact AS contact_customer, c.alamat_customer, p.nama AS nama_marketing', false)
+            ->from('piutang_macet pm')
+            ->join('customer c', 'c.id_customer = pm.id_customer', 'left')
+            ->join('pengguna p', 'p.pengguna_id = pm.id_marketing', 'left')
+            ->where('pm.id', (int) $idPiutang)
+            ->where('pm.status', 1)
             ->limit(1)
             ->get()->row();
 
         if (!$row) {
             return null;
         }
-        $dueDate = self::resolveDueDate(
-            $row->tgl_jatuh_tempo ?? null,
-            $row->tgl_invoice ?? null,
-            $row->nama_syarat_pembayaran ?? '',
-            $row->termin_hari ?? 0
-        );
-        $row->jadwal_bayar = $dueDate;
-        $row->overdue_days = $dueDate ? (int) floor((strtotime(date('Y-m-d')) - strtotime($dueDate)) / 86400) : 0;
-        $row->sisa_piutang_idr = self::resolveSisaPiutangIdr($row);
+        $isLunas = ($row->status_piutang === 'LUNAS' || (float) $row->sisa_piutang <= 0.009);
+        $row->overdue_days = (!$isLunas && !empty($row->jadwal_bayar) && $row->jadwal_bayar !== '0000-00-00')
+            ? (int) floor((strtotime(date('Y-m-d')) - strtotime($row->jadwal_bayar)) / 86400)
+            : 0;
+        $row->sisa_piutang_idr = round((float) $row->sisa_piutang, 2);
         return $row;
     }
 
-    public function getBuktiByInvoice($idInvoice)
+    public function insertPiutang(array $data)
+    {
+        $this->db->insert('piutang_macet', $data);
+        return (int) $this->db->insert_id();
+    }
+
+    public function updatePiutang($idPiutang, array $data)
+    {
+        $this->db->where('id', (int) $idPiutang)->where('status', 1)->update('piutang_macet', $data);
+        $this->recalculatePiutang((int) $idPiutang);
+        return true;
+    }
+
+    public function softDeletePiutang($idPiutang, $updatedBy)
+    {
+        $this->db->where('id', (int) $idPiutang)->where('status', 1)->update('piutang_macet', [
+            'status'     => 0,
+            'updated_by' => (int) $updatedBy,
+            'updated_at' => date('Y-m-d H:i:s'),
+        ]);
+        return $this->db->affected_rows() > 0;
+    }
+
+    /**
+     * Hitung ulang total_terbayar, sisa_piutang, dan status_piutang dari bukti APPROVED.
+     */
+    public function recalculatePiutang($idPiutang)
+    {
+        $row = $this->db->select('id, nominal_piutang')
+            ->from('piutang_macet')
+            ->where('id', (int) $idPiutang)
+            ->limit(1)
+            ->get()->row();
+        if (!$row) {
+            return null;
+        }
+
+        $sumRow = $this->db->select('COALESCE(SUM(nominal_bayar), 0) AS total_paid', false)
+            ->from('piutang_macet_bukti')
+            ->where('id_piutang', (int) $idPiutang)
+            ->where('status_acc', 'APPROVED')
+            ->get()->row();
+
+        $paid = $sumRow ? (float) $sumRow->total_paid : 0.0;
+        $calc = self::computePaymentSummary($row->nominal_piutang, $paid);
+
+        $this->db->where('id', (int) $idPiutang)->update('piutang_macet', [
+            'total_terbayar' => $calc['total_terbayar'],
+            'sisa_piutang'   => $calc['sisa_piutang'],
+            'status_piutang' => $calc['status_piutang'],
+            'updated_at'     => date('Y-m-d H:i:s'),
+        ]);
+
+        return $calc;
+    }
+
+    public function getBuktiByPiutang($idPiutang)
     {
         return $this->db->from('piutang_macet_bukti')
-            ->where('id_invoice', (int) $idInvoice)
+            ->where('id_piutang', (int) $idPiutang)
             ->order_by('id', 'DESC')
             ->get()->result();
     }
@@ -546,10 +723,10 @@ class Md_piutang_macet extends CI_Model
         return $this->db->affected_rows() > 0;
     }
 
-    public function getKeteranganByInvoice($idInvoice)
+    public function getKeteranganByPiutang($idPiutang)
     {
         return $this->db->from('piutang_macet_keterangan')
-            ->where('id_invoice', (int) $idInvoice)
+            ->where('id_piutang', (int) $idPiutang)
             ->order_by('id', 'DESC')
             ->get()->result();
     }
@@ -569,6 +746,31 @@ class Md_piutang_macet extends CI_Model
             ->get()->result();
     }
 
+    public function getMarketingOptions()
+    {
+        return $this->db->select('p.pengguna_id, p.nama, p.jabatan')
+            ->from('pengguna p')
+            ->where('p.status', 1)
+            ->order_by('p.nama', 'ASC')
+            ->get()->result();
+    }
+
+    public function customerExists($idCustomer)
+    {
+        return $this->db->from('customer')
+            ->where('id_customer', (int) $idCustomer)
+            ->where('status', 1)
+            ->count_all_results() > 0;
+    }
+
+    public function marketingExists($idMarketing)
+    {
+        return $this->db->from('pengguna')
+            ->where('pengguna_id', (int) $idMarketing)
+            ->where('status', 1)
+            ->count_all_results() > 0;
+    }
+
     /**
      * Ambil daftar penerima aktif dengan peran CRO.
      */
@@ -583,14 +785,14 @@ class Md_piutang_macet extends CI_Model
     }
 
     /**
-     * Ambil daftar piutang belum lunas yang sudah/sedang jatuh tempo (overdue_days >= 0).
+     * Ambil daftar piutang manual belum lunas yang sudah/sedang jatuh tempo (overdue_days >= 0).
      */
-    public function getDueInvoicesForNotif($idInvoice = 0)
+    public function getDuePiutangForNotif($idPiutang = 0)
     {
         $all = $this->getPiutangList(['mode' => 'semua_piutang']);
         $due = [];
         foreach ($all['rows'] as $r) {
-            if ((int) $idInvoice > 0 && (int) $r->id_invoice !== (int) $idInvoice) {
+            if ((int) $idPiutang > 0 && (int) $r->id !== (int) $idPiutang) {
                 continue;
             }
             if ((int) $r->overdue_days >= 0) {
@@ -600,11 +802,11 @@ class Md_piutang_macet extends CI_Model
         return $due;
     }
 
-    public function wasNotifiedToday($idInvoice, $recipientId, $date = null)
+    public function wasNotifiedToday($idPiutang, $recipientId, $date = null)
     {
         $notifDate = $date ?: date('Y-m-d');
         $cnt = $this->db->from('piutang_macet_notif_log')
-            ->where('id_invoice', (int) $idInvoice)
+            ->where('id_piutang', (int) $idPiutang)
             ->where('recipient_id', (int) $recipientId)
             ->where('notif_date', $notifDate)
             ->where('trigger_type', 'CRON')
@@ -626,6 +828,7 @@ class Md_piutang_macet extends CI_Model
             'kritis_90_count'     => 0,
             'pending_acc_count'   => 0,
             'total_piutang_count' => 0,
+            'lunas_count'         => 0,
         ];
     }
 }

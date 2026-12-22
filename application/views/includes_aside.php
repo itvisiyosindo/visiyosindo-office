@@ -221,7 +221,7 @@
 						<?php
 						$ciPm =& get_instance();
 						$pendingPmAcc = 0;
-						if ((isAdmin() || isAccountingUser()) && isset($ciPm->db) && $ciPm->db->table_exists('piutang_macet_bukti')) {
+						if ((function_exists('canAccPiutangMacet') ? canAccPiutangMacet() : (isAdmin() || isAccountingUser())) && isset($ciPm->db) && $ciPm->db->table_exists('piutang_macet_bukti')) {
 							$pendingPmAcc = (int) $ciPm->db->from('piutang_macet_bukti')
 								->where('status_acc', 'PENDING')
 								->count_all_results();

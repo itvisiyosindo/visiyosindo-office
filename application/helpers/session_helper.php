@@ -431,9 +431,102 @@ function isLegalUser()
 	return ($jabatan !== '' && strpos($jabatan, 'legal') !== false) ? TRUE : FALSE;
 }
 
+function isAdminVisilab()
+{
+	static $cache = [];
+	$CI = get_instance();
+	$uid = (int) sessPenggunaId();
+	if ($uid <= 0) {
+		return FALSE;
+	}
+	if (array_key_exists($uid, $cache)) {
+		return $cache[$uid];
+	}
+	// shortcut: mengikuti pola ID & jabatan/divisi Visilab di Po_system.php karena DB produksi tidak dapat dicek lokal
+	if (in_array($uid, [754, 75, 83], true) || (function_exists('isSukma') && isSukma())) {
+		$cache[$uid] = TRUE;
+		return TRUE;
+	}
+	$jabatan = strtolower((string) $CI->session->userdata('jabatan'));
+	if ($jabatan !== '' && strpos($jabatan, 'visilab') !== false) {
+		$cache[$uid] = TRUE;
+		return TRUE;
+	}
+	if (isset($CI->db)) {
+		$origDebug = $CI->db->db_debug;
+		$CI->db->db_debug = FALSE;
+		$row = @$CI->db->select('p.jabatan, d.nama AS nama_divisi')
+			->from('pengguna p')
+			->join('divisi d', 'd.id_divisi = p.id_divisi', 'left')
+			->where('p.pengguna_id', $uid)
+			->limit(1)
+			->get()
+			->row();
+		$CI->db->db_debug = $origDebug;
+		if ($row) {
+			$combined = strtolower(trim((string) ($row->jabatan ?? '') . ' ' . (string) ($row->nama_divisi ?? '')));
+			if (strpos($combined, 'visilab') !== false) {
+				$cache[$uid] = TRUE;
+				return TRUE;
+			}
+		}
+	}
+	$cache[$uid] = FALSE;
+	return FALSE;
+}
+
+function isFinanceUser()
+{
+	static $cache = [];
+	$CI = get_instance();
+	$uid = (int) sessPenggunaId();
+	if ($uid <= 0) {
+		return FALSE;
+	}
+	if (array_key_exists($uid, $cache)) {
+		return $cache[$uid];
+	}
+	$jabatan = strtolower((string) $CI->session->userdata('jabatan'));
+	if ($jabatan !== '' && (strpos($jabatan, 'finance') !== false || strpos($jabatan, 'keuangan') !== false)) {
+		$cache[$uid] = TRUE;
+		return TRUE;
+	}
+	if (isset($CI->db)) {
+		$origDebug = $CI->db->db_debug;
+		$CI->db->db_debug = FALSE;
+		$row = @$CI->db->select('p.jabatan, d.nama AS nama_divisi')
+			->from('pengguna p')
+			->join('divisi d', 'd.id_divisi = p.id_divisi', 'left')
+			->where('p.pengguna_id', $uid)
+			->limit(1)
+			->get()
+			->row();
+		$CI->db->db_debug = $origDebug;
+		if ($row) {
+			$combined = strtolower(trim((string) ($row->jabatan ?? '') . ' ' . (string) ($row->nama_divisi ?? '')));
+			if (strpos($combined, 'finance') !== false || strpos($combined, 'keuangan') !== false) {
+				$cache[$uid] = TRUE;
+				return TRUE;
+			}
+		}
+	}
+	$cache[$uid] = FALSE;
+	return FALSE;
+}
+
+function canManagePiutangMacet()
+{
+	return (isAdmin() || isCRO() || isAdminVisilab() || isAccountingUser() || isFinanceUser()) ? TRUE : FALSE;
+}
+
+function canAccPiutangMacet()
+{
+	return (isAdmin() || isAccountingUser() || isFinanceUser()) ? TRUE : FALSE;
+}
+
 function canAccessPiutangMacet()
 {
-	return (isAdmin() || isAccountingUser() || isCRO() || isTeamMarketing() || isMarketing() || isLegalUser()) ? TRUE : FALSE;
+	return (canManagePiutangMacet() || isTeamMarketing() || isMarketing() || isLegalUser()) ? TRUE : FALSE;
 }
 
 function canManageCctv()

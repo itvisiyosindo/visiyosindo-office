@@ -15,7 +15,7 @@ function assertEq($actual, $expected, $label)
     }
 }
 
-// 1. resolveDueDate
+// 1. resolveDueDate (migrasi legacy)
 assertEq(Md_piutang_macet::resolveDueDate('2026-10-15', '2026-09-15', 'NET 30', 30), '2026-10-15', 'explicit due date');
 assertEq(Md_piutang_macet::resolveDueDate(null, '2026-10-01', 'Tempo 45 Hari', 30), '2026-11-15', 'syarat hari fallback');
 assertEq(Md_piutang_macet::resolveDueDate('', '2026-10-01', 'NET 14', 30), '2026-10-15', 'NET N fallback');
@@ -33,14 +33,38 @@ assertEq(Md_piutang_macet::resolveSisaPiutangIdr($accRow), 6000000.0, 'accountin
 $legacyRow = (object) ['grand_total_dec' => 0, 'total_keseluruhan' => '2.500.000'];
 assertEq(Md_piutang_macet::resolveSisaPiutangIdr($legacyRow), 2500000.0, 'legacy invoice fallback');
 
-// 3. initialApprovalStatus
+// 3. computePaymentSummary (otomatis kurangi sisa & update status)
+assertEq(
+    Md_piutang_macet::computePaymentSummary(10000000, 0),
+    ['total_terbayar' => 0.0, 'sisa_piutang' => 10000000.0, 'status_piutang' => 'BELUM_LUNAS'],
+    'unpaid summary'
+);
+assertEq(
+    Md_piutang_macet::computePaymentSummary(10000000, 3500000),
+    ['total_terbayar' => 3500000.0, 'sisa_piutang' => 6500000.0, 'status_piutang' => 'CICIL'],
+    'partial payment summary'
+);
+assertEq(
+    Md_piutang_macet::computePaymentSummary(10000000, 10000000),
+    ['total_terbayar' => 10000000.0, 'sisa_piutang' => 0.0, 'status_piutang' => 'LUNAS'],
+    'exact paid summary'
+);
+assertEq(
+    Md_piutang_macet::computePaymentSummary(10000000, 12000000),
+    ['total_terbayar' => 12000000.0, 'sisa_piutang' => 0.0, 'status_piutang' => 'LUNAS'],
+    'overpaid clamps sisa to zero'
+);
+
+// 4. initialApprovalStatus
 assertEq(Md_piutang_macet::initialApprovalStatus('ACCOUNTING'), 'APPROVED', 'accounting auto-ACC');
+assertEq(Md_piutang_macet::initialApprovalStatus('FINANCE'), 'APPROVED', 'finance auto-ACC');
 assertEq(Md_piutang_macet::initialApprovalStatus('ADMIN'), 'APPROVED', 'admin auto-ACC');
+assertEq(Md_piutang_macet::initialApprovalStatus('ADMIN_VISILAB'), 'PENDING', 'admin visilab needs ACC');
 assertEq(Md_piutang_macet::initialApprovalStatus('MARKETING'), 'PENDING', 'marketing needs ACC');
 assertEq(Md_piutang_macet::initialApprovalStatus('CRO'), 'PENDING', 'cro needs ACC');
 assertEq(Md_piutang_macet::initialApprovalStatus('LEGAL'), 'PENDING', 'legal needs ACC');
 
-// 4. buildCroNotifMessage
+// 5. buildCroNotifMessage
 $msg = Md_piutang_macet::buildCroNotifMessage('Syarifah', [
     (object) ['nama_customer' => 'RS Medika', 'no_invoice' => 'INV/001', 'jadwal_bayar' => '2026-12-15', 'overdue_days' => 0, 'sisa_piutang_idr' => 5000000],
     (object) ['nama_customer' => 'Klinik Sehat', 'no_invoice' => 'INV/002', 'jadwal_bayar' => '2026-12-01', 'overdue_days' => 14, 'sisa_piutang_idr' => 2500000],
