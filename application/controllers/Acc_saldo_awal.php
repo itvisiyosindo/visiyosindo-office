@@ -410,7 +410,7 @@ class Acc_saldo_awal extends CI_Controller
             ], [
                 ['id_coa' => $coaAr, 'debit_idr' => $sisaIdr, 'kredit_idr' => 0, 'tipe_kontak' => 'CUSTOMER', 'id_kontak' => $idCust, 'keterangan' => 'AR Cut-Off ' . $noInv],
                 ['id_coa' => $idOff, 'debit_idr' => 0, 'kredit_idr' => $sisaIdr, 'keterangan' => 'Penyeimbang Cut-Off AR ' . $noInv],
-            ], true);
+            ], false);
             if (!$jRes['ok']) {
                 $this->db->trans_rollback();
                 return $jRes;
@@ -506,7 +506,7 @@ class Acc_saldo_awal extends CI_Controller
             ], [
                 ['id_coa' => $idOff, 'debit_idr' => $sisaIdr, 'kredit_idr' => 0, 'keterangan' => 'Penyeimbang Cut-Off AP ' . $noBill],
                 ['id_coa' => $coaAp, 'debit_idr' => 0, 'kredit_idr' => $sisaIdr, 'tipe_kontak' => 'SUPPLIER', 'id_kontak' => $idSup, 'keterangan' => 'AP Cut-Off ' . $noBill],
-            ], true);
+            ], false);
             if (!$jRes['ok']) {
                 $this->db->trans_rollback();
                 return $jRes;

@@ -143,6 +143,24 @@ class Acc_kas_bank extends CI_Controller
             ];
         }
 
+        if (isAccountingReadOnly()) {
+            ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
+        }
+        $header['id_departemen'] = (int) $this->input->post('id_departemen', true);
+        $header['id_proyek']     = (int) $this->input->post('id_proyek', true);
+        if (strtoupper($header['jenis_transaksi']) === 'KELUAR') {
+            $totKeluar = 0.0;
+            $kEst = max(1.0, (float) ($header['kurs'] ?: 1.0));
+            foreach ($lines as $ln) {
+                $totKeluar = round($totKeluar + ((float) $ln['nominal_orig'] * $kEst), 2);
+            }
+            $this->load->model('Md_acc_company', 'md_acc_company');
+            $gate = $this->md_acc_company->checkApprovalGate('KAS_KELUAR', $totKeluar, (int) $this->input->post('approval_ref_id', true), (int) sessPenggunaId());
+            if (!$gate['ok']) {
+                ajaxReturnDie('error', $gate['error']);
+            }
+        }
+
         $res = $this->md_acc_cashbank->postKasBankTrx($header, $lines, (int) sessPenggunaId(), $this->acc_engine);
         if (!$res['ok']) {
             ajaxReturnDie('error', $res['error']);
@@ -247,22 +265,67 @@ class Acc_kas_bank extends CI_Controller
         exit;
     }
 
-    private function _parseNominal($val)
+    /**
+     * Robust money parser supporting Indonesian (15.000.000,00 / 15.000.000),
+     * English/KlikBCA (15,000,000.00 / 15,000,000), and accounting negatives ((1,500.00)).
+     */
+    public static function parseBankAmount($val)
     {
-        if (is_numeric($val)) {
+        if (is_int($val) || is_float($val)) {
             return round((float) $val, 2);
         }
-        $clean = trim(str_replace(['Rp', 'IDR', ' '], '', (string) $val));
+        $raw = trim((string) $val);
+        if ($raw === '' || $raw === '-') {
+            return 0.0;
+        }
+        $neg = false;
+        if ($raw[0] === '(' && substr($raw, -1) === ')') {
+            $neg = true;
+            $raw = substr($raw, 1, -1);
+        }
+        $clean = trim(str_replace(['Rp', 'RP', 'IDR', 'USD', 'EUR', 'SGD', ' '], '', $raw));
         if ($clean === '' || $clean === '-') {
             return 0.0;
         }
-        if (strpos($clean, ',') !== false && strpos($clean, '.') !== false) {
-            $clean = str_replace('.', '', $clean);
-            $clean = str_replace(',', '.', $clean);
-        } elseif (strpos($clean, ',') !== false) {
-            $clean = str_replace(',', '.', $clean);
+        if ($clean[0] === '-') {
+            $neg   = true;
+            $clean = substr($clean, 1);
+        } elseif ($clean[0] === '+') {
+            $clean = substr($clean, 1);
         }
-        return round((float) $clean, 2);
+
+        $hasComma = strpos($clean, ',') !== false;
+        $hasDot   = strpos($clean, '.') !== false;
+
+        if ($hasComma && $hasDot) {
+            // Last separator decides decimal mark: "15,000,000.00" -> dot decimal; "15.000.000,00" -> comma decimal
+            if (strrpos($clean, '.') > strrpos($clean, ',')) {
+                $clean = str_replace(',', '', $clean);
+            } else {
+                $clean = str_replace('.', '', $clean);
+                $clean = str_replace(',', '.', $clean);
+            }
+        } elseif ($hasComma) {
+            // Multiple commas ("15,000,000") or single comma followed by 3 digits ("1,500") = thousand separator
+            if (substr_count($clean, ',') > 1 || preg_match('/,\d{3}$/', $clean)) {
+                $clean = str_replace(',', '', $clean);
+            } else {
+                $clean = str_replace(',', '.', $clean);
+            }
+        } elseif ($hasDot) {
+            // Multiple dots ("15.000.000") or single dot followed by 3 digits ("1.500") = thousand separator
+            if (substr_count($clean, '.') > 1 || preg_match('/\.\d{3}$/', $clean)) {
+                $clean = str_replace('.', '', $clean);
+            }
+        }
+
+        $num = round((float) $clean, 2);
+        return $neg ? -$num : $num;
+    }
+
+    private function _parseNominal($val)
+    {
+        return self::parseBankAmount($val);
     }
 
     public function ajax_import_mutasi()
@@ -388,7 +451,7 @@ class Acc_kas_bank extends CI_Controller
                     $dr = $this->_parseNominal($r[3] ?? 0);
                     $cr = $this->_parseNominal($r[4] ?? 0);
                 }
-                $sb = isset($r[4]) && strpos($amtStr, 'CR') !== false || strpos($amtStr, 'DB') !== false
+                $sb = isset($r[4]) && (strpos($amtStr, 'CR') !== false || strpos($amtStr, 'DB') !== false)
                     ? $this->_parseNominal($r[4] ?? 0)
                     : (isset($r[5]) && $r[5] !== '' ? $this->_parseNominal($r[5]) : null);
             } elseif ($fmt === 'MANDIRI') {

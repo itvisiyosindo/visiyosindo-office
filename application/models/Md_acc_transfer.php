@@ -123,6 +123,10 @@ class Md_acc_transfer extends CI_Model
             LEFT JOIN gudang gt ON gt.id_gudang = ps.id_gudang_tujuan
             LEFT JOIN acc_pemindahan_barang ap ON ap.id_pengiriman_stok = ps.id_pengiriman_stok AND ap.status = 'POSTED'
             WHERE ps.status = 1 AND ap.id IS NULL
+              AND NOT EXISTS (
+                  SELECT 1 FROM acc_kartu_stok ks
+                  WHERE ks.sumber_modul = 'PENGIRIMAN_STOK' AND ks.sumber_id = ps.id_pengiriman_stok
+              )
             ORDER BY ps.tgl_pengiriman DESC, ps.id_pengiriman_stok DESC
             LIMIT 80
         ";
@@ -210,6 +214,15 @@ class Md_acc_transfer extends CI_Model
         if ($gAsal === $gTuj) {
             return ['ok' => false, 'error' => 'Gudang Asal dan Gudang Tujuan tidak boleh sama.'];
         }
+        // Prevent double stock deduction if Office Pengiriman_stok::add() already auto-synced this transfer
+        if ($idPs !== null && $this->_tableExists('acc_kartu_stok')) {
+            $alreadySynced = $this->db->where('sumber_modul', 'PENGIRIMAN_STOK')
+                ->where('sumber_id', $idPs)
+                ->count_all_results('acc_kartu_stok');
+            if ($alreadySynced > 0) {
+                return ['ok' => false, 'error' => 'Pengiriman stok Office ini sudah otomatis dipindahkan pada layer persediaan saat dibuat. Tidak boleh diposting ulang agar stok tidak terpotong ganda.'];
+            }
+        }
         $periodCheck = $accEngine->assertPeriodOpen($tgl);
         if (!$periodCheck['ok']) {
             return $periodCheck;
@@ -287,6 +300,7 @@ class Md_acc_transfer extends CI_Model
                 'id_barang'     => $vl['id_barang'],
                 'id_gudang'     => $gTuj,
                 'no_batch'      => $vl['no_batch'],
+                'exp_date'      => $outRes['exp_date'] ?? null,
                 'jenis_mutasi'  => 'IN',
                 'sumber_modul'  => 'PEMINDAHAN',
                 'sumber_id'     => $idTrf,

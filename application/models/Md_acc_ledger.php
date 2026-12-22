@@ -694,10 +694,11 @@ class Md_acc_ledger extends CI_Model
                 return ['ok' => false, 'error' => 'Tidak ada saldo awal bernilai > 0 untuk diposting.'];
             }
 
-            // Void previous POSTED SALDO_AWAL journal on the exact same cut-off date if re-posting
+            // Void previous active POSTED SALDO_AWAL journal on the exact same cut-off date if re-posting
             $oldJournals = $this->db->where('sumber_modul', 'SALDO_AWAL')
                 ->where('tgl_jurnal', $tglCutOff)
                 ->where('status', 'POSTED')
+                ->where('reversed_by_id IS NULL', null, false)
                 ->get('acc_jurnal_header')
                 ->result();
             foreach ($oldJournals as $oj) {

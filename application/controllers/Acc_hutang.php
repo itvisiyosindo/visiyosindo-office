@@ -110,6 +110,20 @@ class Acc_hutang extends CI_Controller
             ];
         }
 
+        if (isAccountingReadOnly()) {
+            ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
+        }
+        $totPayEst = 0.0;
+        $kEst = max(1.0, (float) ($header['kurs_bayar'] ?: 1.0));
+        foreach ($allocs as $al) {
+            $totPayEst = round($totPayEst + ((float) $al['jumlah_bayar_orig'] * $kEst), 2);
+        }
+        $this->load->model('Md_acc_company', 'md_acc_company');
+        $gate = $this->md_acc_company->checkApprovalGate('PEMBAYARAN_AP', $totPayEst, (int) $this->input->post('approval_ref_id', true), (int) sessPenggunaId());
+        if (!$gate['ok']) {
+            ajaxReturnDie('error', $gate['error']);
+        }
+
         $res = $this->md_acc_purchase->postApPayment($header, $allocs, (int) sessPenggunaId(), $this->acc_engine);
         if (!$res['ok']) {
             ajaxReturnDie('error', $res['error']);

@@ -706,12 +706,14 @@ class Md_acc_core extends CI_Model
             ['7-1001', 'Pendapatan Jasa Giro & Bunga Bank', 'PENDAPATAN_LAIN', '7-0000', 0, 0, 'IDR'],
             ['7-1002', 'Laba Selisih Kurs Terealisasi', 'PENDAPATAN_LAIN', '7-0000', 0, 1, 'IDR'],
             ['7-1003', 'Laba Selisih Kurs Belum Terealisasi', 'PENDAPATAN_LAIN', '7-0000', 0, 1, 'IDR'],
+            ['7-1004', 'Laba Pelepasan Aset Tetap', 'PENDAPATAN_LAIN', '7-0000', 0, 1, 'IDR'],
 
             // 8. BEBAN LAIN
             ['8-0000', 'BEBAN LAIN-LAIN & PAJAK', 'BEBAN_LAIN', null, 1, 1, 'IDR'],
             ['8-1001', 'Beban Pajak Jasa Giro & Bunga Pinjaman', 'BEBAN_LAIN', '8-0000', 0, 0, 'IDR'],
             ['8-1002', 'Rugi Selisih Kurs Terealisasi', 'BEBAN_LAIN', '8-0000', 0, 1, 'IDR'],
             ['8-1003', 'Rugi Selisih Kurs Belum Terealisasi', 'BEBAN_LAIN', '8-0000', 0, 1, 'IDR'],
+            ['8-1004', 'Rugi Pelepasan Aset Tetap', 'BEBAN_LAIN', '8-0000', 0, 1, 'IDR'],
         ];
 
         $kodeToId = [];
@@ -769,6 +771,8 @@ class Md_acc_core extends CI_Model
             'tgl_mulai_cut_off'         => '2027-01-01',
             'coa_piutang_usaha'         => $pick('1-1201'),
             'coa_hutang_usaha'          => $pick('2-1101'),
+            'coa_uang_muka_penjualan'   => $pick('2-1203'),
+            'coa_uang_muka_pembelian'   => $pick('1-1505'),
             'coa_persediaan'            => $pick('1-1401'),
             'coa_barang_terkirim'       => $pick('1-1409'),
             'coa_hutang_belum_ditagih'  => $pick('2-1109'),
@@ -818,6 +822,27 @@ class Md_acc_core extends CI_Model
         if (!$row) {
             $this->_seedPengaturan();
             $row = $this->db->order_by('id', 'ASC')->limit(1)->get('acc_pengaturan')->row();
+        }
+        if ($row) {
+            // Backfill Advance COAs on existing DBs so AP/AR down payments never fall back to PPN accounts
+            $patch = [];
+            if (property_exists($row, 'coa_uang_muka_penjualan') && empty($row->coa_uang_muka_penjualan)) {
+                $umJual = $this->db->select('id')->where('kode_akun', '2-1203')->get('acc_coa')->row();
+                if ($umJual) {
+                    $patch['coa_uang_muka_penjualan'] = (int) $umJual->id;
+                    $row->coa_uang_muka_penjualan     = (int) $umJual->id;
+                }
+            }
+            if (property_exists($row, 'coa_uang_muka_pembelian') && empty($row->coa_uang_muka_pembelian)) {
+                $umBeli = $this->db->select('id')->where('kode_akun', '1-1505')->get('acc_coa')->row();
+                if ($umBeli) {
+                    $patch['coa_uang_muka_pembelian'] = (int) $umBeli->id;
+                    $row->coa_uang_muka_pembelian     = (int) $umBeli->id;
+                }
+            }
+            if (!empty($patch)) {
+                $this->db->where('id', (int) $row->id)->update('acc_pengaturan', $patch);
+            }
         }
         return $row;
     }
@@ -1210,10 +1235,18 @@ class Md_acc_core extends CI_Model
 
     public function getPeriodeByDate($tgl)
     {
-        $ts    = strtotime($tgl);
+        $ts = strtotime((string) $tgl);
+        if (!$ts) {
+            return null;
+        }
         $tahun = (int) date('Y', $ts);
         $bulan = (int) date('n', $ts);
-        $row   = $this->db->where('tahun', $tahun)->where('bulan', $bulan)->get('acc_periode')->row();
+        // Prevent typo dates (e.g. 1970 or 2035) from silently auto-opening bogus fiscal years
+        $maxYear = (int) date('Y') + 2;
+        if ($tahun < 2020 || $tahun > $maxYear) {
+            return null;
+        }
+        $row = $this->db->where('tahun', $tahun)->where('bulan', $bulan)->get('acc_periode')->row();
         if (!$row) {
             $this->generatePeriodeTahun($tahun);
             $row = $this->db->where('tahun', $tahun)->where('bulan', $bulan)->get('acc_periode')->row();

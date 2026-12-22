@@ -344,6 +344,16 @@ class Md_acc_purchase_cycle extends CI_Model
         if ($this->db->where('id_penerimaan_barang', (int) $idPb)->count_all_results('acc_grn_jurnal') > 0) {
             return ['ok' => false, 'error' => 'GRN ini sudah diposting ke Hutang Belum Ditagih.'];
         }
+        // Prevent double-journal when Office Penerimaan_barang::add() already auto-synced via Inventory_valuation
+        if ($this->_tableExists('acc_kartu_stok')) {
+            $autoSynced = $this->db->where('sumber_modul', 'PENERIMAAN_BARANG')
+                ->where('sumber_id', (int) $idPb)
+                ->where('id_jurnal IS NOT NULL', null, false)
+                ->count_all_results('acc_kartu_stok');
+            if ($autoSynced > 0) {
+                return ['ok' => false, 'error' => 'Penerimaan Barang (GRN) ini sudah otomatis dijurnal saat dibuat di modul Office. Tidak perlu diposting ulang agar tidak double-journal.'];
+            }
+        }
         $items = $this->db->select('db.qty, db.unit_cost_idr, db.harga_beli_orig, db.kurs, b.harga_beli_terakhir, b.avg_cost_idr')
             ->from('detail_barang db')
             ->join('barang b', 'b.id_barang = db.id_barang', 'left')

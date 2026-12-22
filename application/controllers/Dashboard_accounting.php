@@ -65,17 +65,18 @@ class Dashboard_accounting extends CI_Controller
         $page_data['pemasok_baru']  = (int)($stats_pemasok->baru ?? 0);
         $page_data['pemasok_ref']   = (int)($stats_pemasok->referensi ?? 0);
 
-        // 2. STATS APPROVAL FAKTUR PAJAK
-        $page_data['total_faktur_pajak'] = $this->db
-            ->count_all_results('approval_faktur_pajak');
-
-        $page_data['faktur_pajak_approved'] = $this->db
-            ->where('status', 4)
-            ->count_all_results('approval_faktur_pajak');
-
-        $page_data['faktur_pajak_pending'] = $this->db
-            ->where_in('status', [0, 1, 2, 3])
-            ->count_all_results('approval_faktur_pajak');
+        // 2. STATS FAKTUR PAJAK (utamakan tabel Coretax acc_faktur_pajak jika sudah terisi, fallback legacy)
+        $useCoretaxFp = $this->db->table_exists('acc_faktur_pajak')
+            && (int) $this->db->count_all_results('acc_faktur_pajak') > 0;
+        if ($useCoretaxFp) {
+            $page_data['total_faktur_pajak'] = (int) $this->db->where('status_coretax !=', 'CANCELLED')->count_all_results('acc_faktur_pajak');
+            $page_data['faktur_pajak_approved'] = (int) $this->db->where_in('status_coretax', ['APPROVED', 'REPORTED'])->count_all_results('acc_faktur_pajak');
+            $page_data['faktur_pajak_pending'] = (int) $this->db->where_in('status_coretax', ['DRAFT', 'EXPORTED_XML'])->count_all_results('acc_faktur_pajak');
+        } else {
+            $page_data['total_faktur_pajak'] = $this->db->count_all_results('approval_faktur_pajak');
+            $page_data['faktur_pajak_approved'] = $this->db->where('status', 4)->count_all_results('approval_faktur_pajak');
+            $page_data['faktur_pajak_pending'] = $this->db->where_in('status', [0, 1, 2, 3])->count_all_results('approval_faktur_pajak');
+        }
 
         // 3. STATS BUKTI LAPOR PAJAK
         $page_data['total_bukti_lapor'] = $this->db
@@ -979,10 +980,11 @@ class Dashboard_accounting extends CI_Controller
         $kegiatan = [];
         $next14 = date('Y-m-d', strtotime('+14 days'));
         if ($this->db->table_exists('invoice') && $this->db->field_exists('tgl_jatuh_tempo', 'invoice')) {
-            $arDue = $this->db->select('no_invoice, tgl_jatuh_tempo, sisa_piutang_dec')
+            $arDue = $this->db->select('no_invoice, tgl_jatuh_tempo, (sisa_piutang_dec * COALESCE(NULLIF(kurs,0),1)) AS sisa_idr', false)
                 ->from('invoice')
+                ->where('status', 1)
                 ->where('status_posting', 'POSTED')
-                ->where('sisa_piutang_dec >', 0)
+                ->where('sisa_piutang_dec >', 0.01)
                 ->where('tgl_jatuh_tempo >=', $today)
                 ->where('tgl_jatuh_tempo <=', $next14)
                 ->order_by('tgl_jatuh_tempo', 'ASC')
@@ -992,7 +994,7 @@ class Dashboard_accounting extends CI_Controller
                     'tgl'   => date('d/m/Y', strtotime($r->tgl_jatuh_tempo)),
                     'tipe'  => 'Piutang Jatuh Tempo',
                     'judul' => $r->no_invoice,
-                    'nilai' => (float) $r->sisa_piutang_dec,
+                    'nilai' => round((float) $r->sisa_idr, 2),
                 ];
             }
         }
@@ -1026,35 +1028,60 @@ class Dashboard_accounting extends CI_Controller
         // 4. Penjualan per Hari
         $salesToday = ['total' => 0.0, 'trx' => 0, 'avg' => 0.0, 'jenis_barang' => 0, 'qty_barang' => 0];
         if ($this->db->table_exists('invoice') && $this->db->field_exists('status_posting', 'invoice')) {
-            $st = $this->db->select('COUNT(*) AS trx, COALESCE(SUM(grand_total_dec),0) AS tot')
+            $st = $this->db->select('COUNT(*) AS trx, COALESCE(SUM(grand_total_dec * COALESCE(NULLIF(kurs,0),1)),0) AS tot', false)
                 ->from('invoice')
+                ->where('status', 1)
                 ->where('status_posting', 'POSTED')
                 ->where('tgl_invoice', $today)
                 ->get()->row();
             $salesToday['trx']   = (int) ($st->trx ?? 0);
             $salesToday['total'] = round((float) ($st->tot ?? 0), 2);
             $salesToday['avg']   = $salesToday['trx'] > 0 ? round($salesToday['total'] / $salesToday['trx'], 2) : 0.0;
+            if ($salesToday['trx'] > 0 && $this->db->table_exists('detail_barang_invoice')) {
+                $dt = $this->db->select('COUNT(DISTINCT dbi.id_barang) AS jns, COALESCE(SUM(dbi.qty), 0) AS qty', false)
+                    ->from('detail_barang_invoice dbi')
+                    ->join('invoice i', 'i.id_invoice = dbi.id_invoice', 'inner')
+                    ->where('i.status', 1)->where('i.status_posting', 'POSTED')->where('i.tgl_invoice', $today)
+                    ->where('dbi.status', 1)->get()->row();
+                $salesToday['jenis_barang'] = (int) ($dt->jns ?? 0);
+                $salesToday['qty_barang']   = round((float) ($dt->qty ?? 0), 2);
+            }
         }
 
         // 5. Tren Penjualan (6 Bulan Terakhir)
         $tren = $this->md_acc_reports->getGrafikPenjualanBulanan($sixMoStart, $today, []);
 
-        // 6. Pertumbuhan Pelanggan (6 Bulan Terakhir)
+        // 6. Pertumbuhan Pelanggan (6 Bulan Terakhir — aktual per bulan, bukan angka statis)
         $custGrowth = [];
-        $baseCust = $this->db->table_exists('customer') ? (int) $this->db->count_all_results('customer') : 0;
+        $hasCustDate = $this->db->table_exists('customer') && $this->db->field_exists('created_at', 'customer');
         foreach (($tren['items'] ?? []) as $it) {
-            $custGrowth[] = ['label' => substr((string) $it['label'], 0, 3), 'count' => $baseCust];
+            $ym  = (string) ($it['ym'] ?? '');
+            $cnt = 0;
+            if ($ym !== '') {
+                $moEnd = date('Y-m-t', strtotime($ym . '-01'));
+                if ($hasCustDate) {
+                    $cnt = (int) $this->db->where('DATE(created_at) <=', $moEnd)->count_all_results('customer');
+                } elseif ($this->db->table_exists('invoice') && $this->db->field_exists('status_posting', 'invoice')) {
+                    $cRow = $this->db->select('COUNT(DISTINCT id_customer) AS cnt', false)
+                        ->from('invoice')
+                        ->where('status', 1)->where('status_posting', 'POSTED')
+                        ->where("DATE_FORMAT(tgl_invoice, '%Y-%m') =", $ym)
+                        ->get()->row();
+                    $cnt = (int) ($cRow->cnt ?? 0);
+                }
+            }
+            $custGrowth[] = ['label' => substr((string) $it['label'], 0, 3), 'count' => $cnt];
         }
 
         // 7. Piutang Usaha
         $arPeriodPaid = 0.0; $arPeriodUnpaid = 0.0; $arNotDue = 0.0; $arOverdue = 0.0;
         if ($this->db->table_exists('invoice') && $this->db->field_exists('status_posting', 'invoice')) {
             $rAr = $this->db->select("
-                COALESCE(SUM(CASE WHEN tgl_invoice >= '{$monthStart}' AND tgl_invoice <= '{$today}' THEN total_terbayar_dec ELSE 0 END), 0) AS p_paid,
-                COALESCE(SUM(CASE WHEN tgl_invoice >= '{$monthStart}' AND tgl_invoice <= '{$today}' THEN sisa_piutang_dec ELSE 0 END), 0) AS p_unpaid,
-                COALESCE(SUM(CASE WHEN sisa_piutang_dec > 0 AND (tgl_jatuh_tempo IS NULL OR tgl_jatuh_tempo >= '{$today}') THEN sisa_piutang_dec ELSE 0 END), 0) AS not_due,
-                COALESCE(SUM(CASE WHEN sisa_piutang_dec > 0 AND tgl_jatuh_tempo < '{$today}' THEN sisa_piutang_dec ELSE 0 END), 0) AS overdue
-            ", false)->from('invoice')->where('status_posting', 'POSTED')->get()->row();
+                COALESCE(SUM(CASE WHEN tgl_invoice >= '{$monthStart}' AND tgl_invoice <= '{$today}' THEN total_terbayar_dec * COALESCE(NULLIF(kurs,0),1) ELSE 0 END), 0) AS p_paid,
+                COALESCE(SUM(CASE WHEN tgl_invoice >= '{$monthStart}' AND tgl_invoice <= '{$today}' THEN sisa_piutang_dec * COALESCE(NULLIF(kurs,0),1) ELSE 0 END), 0) AS p_unpaid,
+                COALESCE(SUM(CASE WHEN sisa_piutang_dec > 0.01 AND (tgl_jatuh_tempo IS NULL OR tgl_jatuh_tempo >= '{$today}') THEN sisa_piutang_dec * COALESCE(NULLIF(kurs,0),1) ELSE 0 END), 0) AS not_due,
+                COALESCE(SUM(CASE WHEN sisa_piutang_dec > 0.01 AND tgl_jatuh_tempo < '{$today}' THEN sisa_piutang_dec * COALESCE(NULLIF(kurs,0),1) ELSE 0 END), 0) AS overdue
+            ", false)->from('invoice')->where('status', 1)->where('status_posting', 'POSTED')->get()->row();
             $arPeriodPaid   = round((float) ($rAr->p_paid ?? 0), 2);
             $arPeriodUnpaid = round((float) ($rAr->p_unpaid ?? 0), 2);
             $arNotDue       = round((float) ($rAr->not_due ?? 0), 2);
@@ -1081,10 +1108,34 @@ class Dashboard_accounting extends CI_Controller
             $apOverdue      = round((float) ($rAp->overdue ?? 0), 2);
         }
 
-        // 9. Pesanan Pembelian & 10. Pesanan Penjualan
+        // 9. Pesanan Pembelian & 10. Pesanan Penjualan (data aktual dari tabel operasional)
         $poBeli = ['total' => 0, 'd1_7' => 0, 'd8_30' => 0, 'd30p' => 0];
+        if ($this->db->table_exists('acc_pesanan_beli')) {
+            $openPos = $this->db->select('tgl_dokumen')
+                ->from('acc_pesanan_beli')
+                ->where_in('status', ['OPEN', 'PARTIAL', 'DRAFT'])
+                ->get()->result();
+            foreach ($openPos as $op) {
+                $age = max(0, (int) floor((strtotime($today) - strtotime((string) ($op->tgl_dokumen ?: $today))) / 86400));
+                $poBeli['total']++;
+                if ($age <= 7) $poBeli['d1_7']++;
+                elseif ($age <= 30) $poBeli['d8_30']++;
+                else $poBeli['d30p']++;
+            }
+        }
         $poJual = ['menunggu' => 0, 'hari_ini' => 0, 'terlewat' => 0];
-        if ($this->db->table_exists('po_masuk') && $this->db->field_exists('status', 'po_masuk')) {
+        if ($this->db->table_exists('acc_pesanan_jual')) {
+            $openSos = $this->db->select('tgl_kirim, tgl_dokumen')
+                ->from('acc_pesanan_jual')
+                ->where_in('status', ['OPEN', 'PARTIAL', 'DRAFT'])
+                ->get()->result();
+            foreach ($openSos as $os) {
+                $poJual['menunggu']++;
+                $due = $os->tgl_kirim ?: $os->tgl_dokumen;
+                if ($due === $today) $poJual['hari_ini']++;
+                elseif ($due && $due < $today) $poJual['terlewat']++;
+            }
+        } elseif ($this->db->table_exists('po_masuk') && $this->db->field_exists('status', 'po_masuk')) {
             $poJual['menunggu'] = (int) $this->db->where('status', 1)->count_all_results('po_masuk');
         }
 

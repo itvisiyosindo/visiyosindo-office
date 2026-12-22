@@ -84,6 +84,72 @@ class Inventory_valuation
         ];
     }
 
+    /**
+     * Pure Moving Average layer consumption & proportional re-weighting (unit-testable without DB).
+     * Ensures SUM(remaining qty_sisa * reweighted unit_cost) === beforeVal - totalCost
+     * so GL Inventory and Subledger Stock Valuation never drift under AVERAGE mode.
+     */
+    public static function consumeMovingAverageLayers(array $layers, $qtyOut)
+    {
+        $need      = max(0.0, round((float) $qtyOut, 4));
+        $beforeQty = 0.0;
+        $beforeVal = 0.0;
+        foreach ($layers as $ly) {
+            $avail = max(0.0, round((float) ($ly['qty_sisa'] ?? 0), 4));
+            if ($avail <= 0) {
+                continue;
+            }
+            $beforeQty = round($beforeQty + $avail, 4);
+            $beforeVal = round($beforeVal + ($avail * (float) ($ly['total_unit_cost_idr'] ?? 0)), 2);
+        }
+
+        $avgUnit  = $beforeQty > 0 ? round($beforeVal / $beforeQty, 4) : 0.0;
+        $fifoRes  = self::consumeFifoLayers($layers, $need);
+        $consumed = $fifoRes['qty_consumed'];
+        $afterQty = round(max(0.0, $beforeQty - $consumed), 4);
+
+        // When clearing remaining stock completely, absorb exact residual value so GL ends at Rp 0.00
+        if ($afterQty <= 0.00001 && $beforeQty > 0) {
+            $totalCost = $beforeVal;
+            $unitCost  = $consumed > 0 ? round($totalCost / $consumed, 4) : $avgUnit;
+            $afterVal  = 0.0;
+            $newUnit   = $avgUnit;
+        } else {
+            $unitCost  = $avgUnit;
+            $totalCost = round($consumed * $unitCost, 2);
+            $afterVal  = round(max(0.0, $beforeVal - $totalCost), 2);
+            $newUnit   = $afterQty > 0 ? round($afterVal / $afterQty, 4) : $avgUnit;
+        }
+
+        $reweighted = [];
+        $allocMap   = [];
+        foreach ($fifoRes['allocations'] as $al) {
+            $allocMap[$al['id_layer']] = $al['qty_remaining'];
+        }
+        foreach ($layers as $ly) {
+            $id    = (int) ($ly['id'] ?? 0);
+            $remQ  = array_key_exists($id, $allocMap) ? $allocMap[$id] : round((float) ($ly['qty_sisa'] ?? 0), 4);
+            if ($remQ > 0.00001) {
+                $reweighted[] = ['id_layer' => $id, 'qty_remaining' => $remQ, 'new_unit_cost_idr' => $newUnit];
+            }
+        }
+
+        return [
+            'qty_requested'     => $need,
+            'qty_consumed'      => $consumed,
+            'shortfall'         => $fifoRes['shortfall'],
+            'total_cost'        => $totalCost,
+            'unit_cost'         => $unitCost,
+            'before_qty'        => $beforeQty,
+            'before_val'        => $beforeVal,
+            'after_qty'         => $afterQty,
+            'after_val'         => $afterVal,
+            'new_avg_unit_cost' => $newUnit,
+            'allocations'       => $fifoRes['allocations'],
+            'reweighted'        => $reweighted,
+        ];
+    }
+
     public function getActiveMethod()
     {
         $setting = $this->CI->acc_engine->getSetting();
@@ -167,7 +233,7 @@ class Inventory_valuation
         $beforePos = $this->_getCurrentPosition($idBarang, $idGudang);
         $avgCalc   = self::computeMovingAverage($beforePos['qty'], $beforePos['val'], $qty, $totalUnit);
 
-        $db->insert('acc_stok_layer', [
+        $layerInsert = [
             'id_barang'           => $idBarang,
             'id_gudang'           => $idGudang,
             'id_detail_barang'    => isset($p['id_detail_barang']) ? (int) $p['id_detail_barang'] : null,
@@ -187,7 +253,11 @@ class Inventory_valuation
             'total_unit_cost_idr' => $totalUnit,
             'created_at'          => $now,
             'updated_at'          => $now,
-        ]);
+        ];
+        if (!empty($p['no_seri']) && $db->field_exists('no_seri', 'acc_stok_layer')) {
+            $layerInsert['no_seri'] = substr(trim((string) $p['no_seri']), 0, 100);
+        }
+        $db->insert('acc_stok_layer', $layerInsert);
         $idLayer = (int) $db->insert_id();
 
         if (!empty($p['id_detail_barang'])) {
@@ -228,7 +298,7 @@ class Inventory_valuation
             }
         }
 
-        $db->insert('acc_kartu_stok', [
+        $ksIn = [
             'tgl_transaksi'    => $tgl,
             'id_barang'        => $idBarang,
             'id_gudang'        => $idGudang,
@@ -250,7 +320,11 @@ class Inventory_valuation
             'keterangan'       => $p['keterangan'] ?? null,
             'created_by'       => $userId,
             'created_at'       => $now,
-        ]);
+        ];
+        if (!empty($p['no_seri']) && $db->field_exists('no_seri', 'acc_kartu_stok')) {
+            $ksIn['no_seri'] = substr(trim((string) $p['no_seri']), 0, 100);
+        }
+        $db->insert('acc_kartu_stok', $ksIn);
 
         return [
             'ok'         => true,
@@ -281,21 +355,70 @@ class Inventory_valuation
             return ['ok' => false, 'error' => 'Barang dan Qty keluar harus > 0.'];
         }
 
-        // Load available layers in warehouse (prefer exact batch layer first if provided)
-        $db->select('id, qty_sisa, total_unit_cost_idr')
+        $allowExpired = !empty($p['allow_expired']);
+        $hasNoSeri    = $db->field_exists('no_seri', 'acc_stok_layer');
+        $selCols      = $hasNoSeri ? 'id, qty_sisa, total_unit_cost_idr, exp_date, no_seri' : 'id, qty_sisa, total_unit_cost_idr, exp_date';
+
+        // Load available layers in warehouse up to transaction date (cut-off safe), ordered FEFO (earliest expiry first, then FIFO)
+        $db->select($selCols)
             ->from('acc_stok_layer')
             ->where('id_barang', $idBarang)
-            ->where('qty_sisa >', 0);
+            ->where('qty_sisa >', 0)
+            ->where('tgl_masuk <=', $tgl);
         if ($idGudang > 0) {
             $db->where('id_gudang', $idGudang);
         }
-        $db->order_by($idDetBrg > 0 ? "(id_detail_barang = {$idDetBrg}) DESC, tgl_masuk ASC, id ASC" : "tgl_masuk ASC, id ASC", '', false);
+        if (!$allowExpired) {
+            // CDAKB Alkes compliance: exclude expired batches from normal shipment/consumption
+            $db->group_start()
+                ->where('exp_date IS NULL', null, false)
+                ->or_where('exp_date >=', $tgl)
+                ->group_end();
+        }
+        $fefoOrder = "(exp_date IS NULL) ASC, exp_date ASC, tgl_masuk ASC, id ASC";
+        $db->order_by($idDetBrg > 0 ? "(id_detail_barang = {$idDetBrg}) DESC, {$fefoOrder}" : $fefoOrder, '', false);
         $layerRows = $db->get()->result_array();
+
+        if (!$allowExpired) {
+            $availValidQty = 0.0;
+            foreach ($layerRows as $lr) {
+                $availValidQty += (float) ($lr['qty_sisa'] ?? 0);
+            }
+            if ($availValidQty + 0.0001 < $qty) {
+                $expQ = $db->select('COALESCE(SUM(qty_sisa), 0) AS exp_qty', false)
+                    ->from('acc_stok_layer')
+                    ->where('id_barang', $idBarang)
+                    ->where('qty_sisa >', 0)
+                    ->where('tgl_masuk <=', $tgl)
+                    ->where('exp_date IS NOT NULL', null, false)
+                    ->where('exp_date <', $tgl);
+                if ($idGudang > 0) {
+                    $expQ->where('id_gudang', $idGudang);
+                }
+                $expRow = $expQ->get()->row();
+                if ($expRow && (float) $expRow->exp_qty > 0.0001) {
+                    return [
+                        'ok'    => false,
+                        'error' => 'Stok batch yang tersedia sudah KADALUARSA (CDAKB block). Gunakan Penyesuaian Stok (RUSAK_EXPIRED / allow_expired) untuk pemusnahan.',
+                    ];
+                }
+            }
+        }
 
         $beforePos = $this->_getCurrentPosition($idBarang, $idGudang);
 
-        $totalCost = 0.0;
-        $unitCost  = 0.0;
+        $totalCost  = 0.0;
+        $unitCost   = 0.0;
+        $expDateOut = null;
+        $noSeriOut  = !empty($p['no_seri']) ? substr(trim((string) $p['no_seri']), 0, 100) : null;
+        if (!empty($layerRows)) {
+            if (!empty($layerRows[0]['exp_date'])) {
+                $expDateOut = $layerRows[0]['exp_date'];
+            }
+            if ($noSeriOut === null && !empty($layerRows[0]['no_seri'])) {
+                $noSeriOut = $layerRows[0]['no_seri'];
+            }
+        }
         if ($method === 'FIFO') {
             $fifoRes   = self::consumeFifoLayers($layerRows, $qty);
             $totalCost = $fifoRes['total_cost'];
@@ -314,21 +437,29 @@ class Inventory_valuation
                 $unitCost  = $qty > 0 ? round($totalCost / $qty, 4) : $fb;
             }
         } else {
-            // Moving Average: cost uses warehouse avg (or item avg), and deducts qty_sisa chronologically so layer totals reconcile
-            $avgUnit = $beforePos['qty'] > 0 ? round($beforePos['val'] / $beforePos['qty'], 4) : 0.0;
-            if ($avgUnit <= 0) {
-                $brg = $db->select('avg_cost_idr, harga_beli_terakhir')->where('id_barang', $idBarang)->get('barang')->row();
-                $avgUnit = $brg ? (float) ($brg->avg_cost_idr > 0 ? $brg->avg_cost_idr : $brg->harga_beli_terakhir) : 0.0;
-            }
-            $unitCost  = $avgUnit;
-            $totalCost = round($qty * $unitCost, 2);
-
-            $fifoRes = self::consumeFifoLayers($layerRows, $qty);
-            foreach ($fifoRes['allocations'] as $al) {
+            // Moving Average: compute blended average and proportionally re-weight remaining layers so GL == Subledger
+            $avgRes    = self::consumeMovingAverageLayers($layerRows, $qty);
+            $totalCost = $avgRes['total_cost'];
+            $unitCost  = $avgRes['unit_cost'];
+            foreach ($avgRes['allocations'] as $al) {
                 $db->where('id', $al['id_layer'])->update('acc_stok_layer', [
                     'qty_sisa'   => $al['qty_remaining'],
                     'updated_at' => $now,
                 ]);
+            }
+            foreach ($avgRes['reweighted'] as $rw) {
+                $db->where('id', $rw['id_layer'])->update('acc_stok_layer', [
+                    'unit_cost_idr'       => $rw['new_unit_cost_idr'],
+                    'landed_cost_idr'     => 0.0,
+                    'total_unit_cost_idr' => $rw['new_unit_cost_idr'],
+                    'updated_at'          => $now,
+                ]);
+            }
+            if ($avgRes['shortfall'] > 0) {
+                $brg = $db->select('avg_cost_idr, harga_beli_terakhir')->where('id_barang', $idBarang)->get('barang')->row();
+                $fb  = $brg ? (float) ($brg->avg_cost_idr > 0 ? $brg->avg_cost_idr : $brg->harga_beli_terakhir) : 0.0;
+                $totalCost = round($totalCost + ($avgRes['shortfall'] * $fb), 2);
+                $unitCost  = $qty > 0 ? round($totalCost / $qty, 4) : $fb;
             }
         }
 
@@ -359,7 +490,7 @@ class Inventory_valuation
             }
         }
 
-        $db->insert('acc_kartu_stok', [
+        $ksOut = [
             'tgl_transaksi'    => $tgl,
             'id_barang'        => $idBarang,
             'id_gudang'        => $idGudang,
@@ -381,13 +512,19 @@ class Inventory_valuation
             'keterangan'       => $p['keterangan'] ?? null,
             'created_by'       => $userId,
             'created_at'       => $now,
-        ]);
+        ];
+        if ($noSeriOut !== null && $db->field_exists('no_seri', 'acc_kartu_stok')) {
+            $ksOut['no_seri'] = $noSeriOut;
+        }
+        $db->insert('acc_kartu_stok', $ksOut);
 
         return [
             'ok'         => true,
             'id_jurnal'  => $idJurnal,
             'unit_cost'  => $unitCost,
             'total_cost' => $totalCost,
+            'exp_date'   => $expDateOut,
+            'no_seri'    => $noSeriOut,
             'metode'     => $method,
         ];
     }
@@ -648,6 +785,7 @@ class Inventory_valuation
                     'sumber_id'     => $idAdj,
                     'sumber_no'     => $noAdj,
                     'qty'           => $qtyOut,
+                    'allow_expired' => true,
                     'keterangan'    => 'Penyesuaian Kurang ' . $noAdj,
                     'created_by'    => $userId,
                 ], false);

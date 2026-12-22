@@ -191,7 +191,7 @@
 								<ul class="nav nav-children">
 									<li class="<?= ($seg1 === 'acc_pajak_keluaran') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_pajak_keluaran') ?>">Faktur Pajak Keluaran &amp; XML</a></li>
 									<li class="<?= ($seg1 === 'acc_pajak_masukan') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_pajak_masukan') ?>">Faktur Pajak Masukan</a></li>
-									<li class="<?= ($seg1 === 'acc_perusahaan' && $getTab === 'nsfp') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_perusahaan?tab=nsfp') ?>">Penomoran Faktur Pajak (NSFP)</a></li>
+									<li class="<?= ($seg1 === 'acc_perusahaan' && $getTab === 'nsfp') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_perusahaan?tab=nsfp') ?>">NSFP (Arsip e-Nofa Legacy)</a></li>
 									<li class="<?= ($seg1 === 'acc_spt_ppn') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_spt_ppn') ?>">Rekap SPT Masa PPN</a></li>
 									<li class="<?= ($seg1 === 'acc_pph') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_pph') ?>">Bukti Potong PPh &amp; e-Bupot</a></li>
 								</ul>
@@ -202,53 +202,38 @@
 						</ul>
 					</li>
 
-					<!-- 2. Menu Operasional & Pajak Sebelumnya (Sidebar Utama) -->
-					<li class="<?= in_array($page_name, ['acc_pemasok/v_data_pemasok', 'acc_pemasok/v_detail_pemasok']) ? 'nav-active' : '' ?>">
-						<a class="nav-link" href="<?= base_url('acc_pemasok') ?>">
-							<i class="fas fa-truck-loading" aria-hidden="true"></i>
-							<span>Data Pemasok</span>
-						</a>
-					</li>
-
-					<li class="<?= in_array($page_name, ['acc_pemasok/v_master_data']) ? 'nav-active' : '' ?>">
-						<a class="nav-link" href="<?= base_url('acc_master_pemasok') ?>">
-							<i class="fas fa-database" aria-hidden="true"></i>
-							<span>Master Data Pemasok</span>
-						</a>
-					</li>
-
-					<li class="<?= $page_name == 'acc_pemasok/v_sk_ketentuan' ? 'nav-active' : '' ?>">
-						<a class="nav-link" href="<?= base_url('acc_sk_ketentuan') ?>">
-							<i class="fas fa-file-contract" aria-hidden="true"></i>
-							<span>Data Dokumen SK & Ketentuan</span>
-						</a>
-					</li>
-
-					<li class="<?= $page_name == 'acc_pemasok/v_bukti_lapor_pajak' ? 'nav-active' : '' ?>">
-						<a class="nav-link" href="<?= base_url('acc_bukti_lapor_pajak') ?>">
-							<i class="fas fa-file-invoice-dollar" aria-hidden="true"></i>
-							<span>Data Bukti Lapor Pajak</span>
-						</a>
-					</li>
-
-					<li class="<?= $page_name == 'acc_pemasok/v_laporan_keuangan' ? 'nav-active' : '' ?>">
-						<a class="nav-link" href="<?= base_url('acc_laporan_keuangan') ?>">
-							<i class="fas fa-balance-scale" aria-hidden="true"></i>
-							<span>Data Laporan Keuangan</span>
-						</a>
-					</li>
-
-					<li class="nav-parent <?= in_array($page_name, ['surat_new/v_list_app_pajak', 'surat_new/v_detail_app_pajak', 'surat_new/v_app_pajak']) ? 'nav-active nav-expanded' : '' ?>">
+					<!-- 2. Arsip Dokumen & Menu Legacy (terpisah dari Transaksi Live Visi Accounting) -->
+					<?php
+					$isLegacyArchiveActive = in_array($page_name, [
+						'acc_pemasok/v_master_data', 'acc_pemasok/v_bukti_lapor_pajak',
+						'acc_pemasok/v_laporan_keuangan', 'surat_new/v_list_app_pajak',
+						'surat_new/v_detail_app_pajak', 'surat_new/v_app_pajak',
+						'surat/v_export_persetujuan',
+					], true);
+					?>
+					<li class="nav-parent <?= $isLegacyArchiveActive ? 'nav-active nav-expanded' : '' ?>">
 						<a class="nav-link" href="javascript:void(0);">
-							<i class="fas fa-file-invoice" aria-hidden="true"></i>
-							<span>Approval Faktur Pajak</span>
+							<i class="fas fa-archive" aria-hidden="true"></i>
+							<span>Arsip Dokumen &amp; Legacy</span>
 						</a>
 						<ul class="nav nav-children">
+							<li class="<?= in_array($page_name, ['acc_pemasok/v_master_data']) ? 'nav-active' : '' ?>">
+								<a class="nav-link" href="<?= base_url('acc_master_pemasok') ?>">Master Data Pemasok</a>
+							</li>
+							<li class="<?= $page_name == 'acc_pemasok/v_bukti_lapor_pajak' ? 'nav-active' : '' ?>">
+								<a class="nav-link" href="<?= base_url('acc_bukti_lapor_pajak') ?>">Arsip Bukti Lapor Pajak</a>
+							</li>
+							<li class="<?= $page_name == 'acc_pemasok/v_laporan_keuangan' ? 'nav-active' : '' ?>">
+								<a class="nav-link" href="<?= base_url('acc_laporan_keuangan') ?>">Arsip PDF Laporan Keuangan</a>
+							</li>
 							<li class="<?= ($page_name == 'surat_new/v_app_pajak') ? 'nav-active' : '' ?>">
-								<a class="nav-link" href="<?= base_url('surat_new/show/permintaan/app_pajak?from=accounting') ?>">Pengajuan / Upload Approval</a>
+								<a class="nav-link" href="<?= base_url('surat_new/show/permintaan/app_pajak?from=accounting') ?>">Approval Faktur Pajak (Upload)</a>
 							</li>
 							<li class="<?= in_array($page_name, ['surat_new/v_list_app_pajak', 'surat_new/v_detail_app_pajak']) ? 'nav-active' : '' ?>">
-								<a class="nav-link" href="<?= base_url('surat_new/show/list/app_pajak?from=accounting') ?>">Daftar Persetujuan</a>
+								<a class="nav-link" href="<?= base_url('surat_new/show/list/app_pajak?from=accounting') ?>">Daftar Approval Faktur Pajak</a>
+							</li>
+							<li class="<?= $page_name == 'surat/v_export_persetujuan' ? 'nav-active' : '' ?>">
+								<a class="nav-link" href="<?= base_url('export_persetujuan?from=accounting') ?>">Export Excel Persetujuan</a>
 							</li>
 						</ul>
 					</li>
@@ -282,13 +267,6 @@
 						</a>
 					</li>
 					<?php endif; ?>
-
-					<li class="<?= $page_name == 'surat/v_export_persetujuan' ? 'nav-active' : '' ?>">
-						<a class="nav-link" href="<?= base_url('export_persetujuan?from=accounting') ?>">
-							<i class="fas fa-file-excel text-success" aria-hidden="true"></i>
-							<span>Export Excel Persetujuan</span>
-						</a>
-					</li>
 
 					<?php if (isAdmin() || isHrd() || sessPenggunaId() == 64) { ?>
 					<li class="<?= ($seg1 == 'salary') ? 'nav-active' : ''; ?>">

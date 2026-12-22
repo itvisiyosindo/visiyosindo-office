@@ -90,6 +90,9 @@ class Coretax_xml_generator
             if (empty($inv['items']) || !is_array($inv['items'])) {
                 $errors[] = "Faktur {$ref}: Minimal harus memiliki 1 baris barang/jasa.";
             }
+            if (in_array($kode, ['07', '08'], true) && trim((string) ($inv['facility_stamp'] ?? '')) === '' && trim((string) ($inv['add_info'] ?? '')) === '') {
+                $warnings[] = "Faktur {$ref}: Kode {$kode} memerlukan kode FacilityStamp / AddInfo fasilitas PPN di Coretax.";
+            }
         }
 
         return [
@@ -139,6 +142,9 @@ class Coretax_xml_generator
             $xw->startElement('TaxInvoice');
             $xw->writeElement('TaxInvoiceDate', date('Y-m-d', strtotime((string) ($inv['tgl_faktur'] ?? date('Y-m-d')))));
             $xw->writeElement('TaxInvoiceOpt', $opsi);
+            if ($opsi === 'Replacement' && !empty($inv['no_fp_diganti'])) {
+                $xw->writeElement('ReplacedTaxInvoiceNumber', (string) $inv['no_fp_diganti']);
+            }
             $xw->writeElement('TrxCode', $kodeTrx);
             $xw->writeElement('AddInfo', (string) ($inv['add_info'] ?? ''));
             $xw->writeElement('CustomDoc', (string) ($inv['custom_doc'] ?? ''));
@@ -183,6 +189,51 @@ class Coretax_xml_generator
         $xw->endDocument();
 
         return $xw->outputMemory();
+    }
+
+    /**
+     * Validate e-Bupot records (BPU, BP21, BPNR/PPh 26) before XML export so invalid/zero TINs are rejected pre-upload.
+     */
+    public static function validateBupotForCoretax(array $withholder, array $records, $type = 'BPU')
+    {
+        $errors   = [];
+        $warnings = [];
+        $type     = strtoupper(trim((string) $type));
+
+        $sellerTin = self::normalizeTin($withholder['npwp_16'] ?? '', 16);
+        if (strlen($sellerTin) !== 16) {
+            $errors[] = 'NPWP 16 Digit Pemotong (Perusahaan) belum diatur di Preferensi Perusahaan.';
+        }
+        if (empty($records)) {
+            $errors[] = 'Tidak ada data bukti potong yang tersedia untuk diexport pada masa ini.';
+        }
+
+        foreach ($records as $idx => $r) {
+            $ref  = (string) ($r['no_dokumen_ref'] ?? ('#' . ($idx + 1)));
+            $nama = trim((string) ($r['nama_lawan'] ?? ''));
+            if ($nama === '') {
+                $errors[] = "Bupot {$ref}: Nama pihak dipotong wajib diisi.";
+            }
+            if ((float) ($r['dpp_bruto_idr'] ?? 0) <= 0) {
+                $errors[] = "Bupot {$ref} ({$nama}): Bruto / DPP harus > 0.";
+            }
+            if ($type === 'BPNR') {
+                $cc = strtoupper(trim((string) ($r['country_code'] ?? '')));
+                if ($cc === '' || $cc === 'IDN') {
+                    $errors[] = "Bupot PPh 26 {$ref} ({$nama}): Kode Negara Domisili (ISO-3, selain IDN) wajib diisi.";
+                }
+            } else {
+                $tin = self::normalizeTin($r['npwp_lawan'] ?? '', 16);
+                if (strlen($tin) !== 16 || $tin === str_repeat('0', 16)) {
+                    $errors[] = "Bupot {$ref} ({$nama}): NPWP / NIK 16 digit pihak dipotong wajib diisi agar tidak ditolak Coretax.";
+                }
+            }
+            if (trim((string) ($r['kode_objek_pajak'] ?? '')) === '') {
+                $errors[] = "Bupot {$ref} ({$nama}): Kode Objek Pajak wajib diisi.";
+            }
+        }
+
+        return ['valid' => empty($errors), 'errors' => $errors, 'warnings' => $warnings];
     }
 
     /**
@@ -264,10 +315,12 @@ class Coretax_xml_generator
             $xw->writeElement('TaxPeriodYear', (string) ((int) ($r['tahun_pajak'] ?? date('Y', strtotime($tgl)))));
             $xw->writeElement('EmployeeTin', $eTin);
             $xw->writeElement('EmployeeName', (string) ($r['nama_lawan'] ?? ''));
+            $xw->writeElement('StatusPTKP', trim((string) ($r['status_ptkp'] ?? 'TK/0')) ?: 'TK/0');
             $xw->writeElement('TaxObjectCode', trim((string) ($r['kode_objek_pajak'] ?? '21-100-01')) ?: '21-100-01');
             $xw->writeElement('GrossAmount', self::formatNum($r['dpp_bruto_idr'] ?? 0));
             $xw->writeElement('TaxRate', self::formatNum($r['tarif_persen'] ?? 0));
             $xw->writeElement('WithheldTax', self::formatNum($r['pph_idr'] ?? 0));
+            $xw->writeElement('Facility', trim((string) ($r['facility'] ?? 'N/A')) ?: 'N/A');
             $xw->writeElement('IDPlaceOfBusinessActivity', $idtku);
             $xw->writeElement('WithholdingDate', $tgl);
             $xw->endElement();
@@ -275,6 +328,57 @@ class Coretax_xml_generator
 
         $xw->endElement(); // ListOfBp21
         $xw->endElement(); // Bp21Bulk
+        $xw->endDocument();
+
+        return $xw->outputMemory();
+    }
+
+    /**
+     * Build Coretax `BpNrBulk` XML for e-Bupot PPh Pasal 26 (Wajib Pajak Luar Negeri / Principal Alkes Impor).
+     */
+    public static function buildBpNrBulkXml(array $withholder, array $records)
+    {
+        $tin   = self::normalizeTin($withholder['npwp_16'] ?? '', 16);
+        $idtku = self::normalizeIdtku($withholder['nitku_22'] ?? '', $tin);
+
+        $xw = new XMLWriter();
+        $xw->openMemory();
+        $xw->setIndent(true);
+        $xw->setIndentString('    ');
+        $xw->startDocument('1.0', 'utf-8');
+
+        $xw->startElement('BpNrBulk');
+        $xw->writeAttribute('xmlns:xsi', 'http://www.w3.org/2001/XMLSchema-instance');
+        $xw->writeElement('TIN', $tin);
+        $xw->startElement('ListOfBpNr');
+
+        foreach ($records as $r) {
+            $tgl     = !empty($r['tgl_potong']) ? date('Y-m-d', strtotime((string) $r['tgl_potong'])) : date('Y-m-d');
+            $country = strtoupper(trim((string) ($r['country_code'] ?? 'SGP'))) ?: 'SGP';
+            $dgt     = trim((string) ($r['dgt_number'] ?? ''));
+
+            $xw->startElement('BpNr');
+            $xw->writeElement('TaxPeriodMonth', (string) ((int) ($r['masa_pajak'] ?? date('n', strtotime($tgl)))));
+            $xw->writeElement('TaxPeriodYear', (string) ((int) ($r['tahun_pajak'] ?? date('Y', strtotime($tgl)))));
+            $xw->writeElement('ForeignTin', trim((string) ($r['npwp_lawan'] ?? '-')) ?: '-');
+            $xw->writeElement('CounterpartName', (string) ($r['nama_lawan'] ?? ''));
+            $xw->writeElement('CountryCode', $country);
+            $xw->writeElement('TaxCertificate', $dgt !== '' ? 'DGT' : 'Normal');
+            $xw->writeElement('DgtNumber', $dgt);
+            $xw->writeElement('TaxObjectCode', trim((string) ($r['kode_objek_pajak'] ?? '27-100-04')) ?: '27-100-04');
+            $xw->writeElement('GrossAmount', self::formatNum($r['dpp_bruto_idr'] ?? 0));
+            $xw->writeElement('Rate', self::formatNum($r['tarif_persen'] ?? 20));
+            $xw->writeElement('WithheldTax', self::formatNum($r['pph_idr'] ?? 0));
+            $xw->writeElement('Document', 'Invoice');
+            $xw->writeElement('DocumentNumber', (string) ($r['no_dokumen_ref'] ?? '-'));
+            $xw->writeElement('DocumentDate', $tgl);
+            $xw->writeElement('IDPlaceOfBusinessActivity', $idtku);
+            $xw->writeElement('WithholdingDate', $tgl);
+            $xw->endElement();
+        }
+
+        $xw->endElement(); // ListOfBpNr
+        $xw->endElement(); // BpNrBulk
         $xw->endDocument();
 
         return $xw->outputMemory();
@@ -289,7 +393,8 @@ class Coretax_xml_generator
         $returJualDpp = 0.0,
         $returJualPpn = 0.0,
         $returBeliDpp = 0.0,
-        $returBeliPpn = 0.0
+        $returBeliPpn = 0.0,
+        $kompensasiMasaLalu = 0.0
     ) {
         $out = [
             'sendiri_dpp'     => 0.0,
@@ -356,16 +461,19 @@ class Coretax_xml_generator
                 $in['lokal_ppn'] = round($in['lokal_ppn'] + $ppn, 2);
             }
         }
-        $in['net_masukan_kredit'] = round($in['lokal_ppn'] + $in['impor_ppn'] - $in['retur_beli_ppn'], 2);
+        $kompLalu    = round(max(0.0, (float) $kompensasiMasaLalu), 2);
+        $in['kompensasi_masa_lalu'] = $kompLalu;
+        $in['net_masukan_kredit']   = round($in['lokal_ppn'] + $in['impor_ppn'] - $in['retur_beli_ppn'] + $kompLalu, 2);
 
         $kurangLebih = round($out['net_keluaran_ppn'] - $in['net_masukan_kredit'], 2);
         $status      = abs($kurangLebih) <= 0.01 ? 'NIHIL' : ($kurangLebih > 0 ? 'KURANG_BAYAR' : 'LEBIH_BAYAR');
 
         return [
-            'keluaran'          => $out,
-            'masukan'           => $in,
-            'kurang_lebih_bayar'=> $kurangLebih,
-            'status'            => $status,
+            'keluaran'             => $out,
+            'masukan'              => $in,
+            'kompensasi_masa_lalu' => $kompLalu,
+            'kurang_lebih_bayar'   => $kurangLebih,
+            'status'               => $status,
         ];
     }
 }

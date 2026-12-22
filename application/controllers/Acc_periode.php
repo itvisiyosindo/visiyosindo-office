@@ -118,7 +118,8 @@ class Acc_periode extends CI_Controller
         $depRes = $this->md_acc_closing->postMonthlyDepreciation((int) $periode->tahun, (int) $periode->bulan, (int) sessPenggunaId(), $this->acc_engine);
         $depMsg = '';
         if (!empty($depRes['ok'])) {
-            $depMsg = 'Penyusutan ' . (int) ($depRes['count'] ?? 0) . ' aset diposting (Rp ' . number_format((float) ($depRes['total_beban'] ?? 0), 2, ',', '.') . ', Jurnal: ' . ($depRes['no_jurnal'] ?? '-') . ').';
+            $depAmt = (float) ($depRes['total'] ?? ($depRes['total_beban'] ?? 0));
+            $depMsg = 'Penyusutan ' . (int) ($depRes['count'] ?? 0) . ' aset diposting (Rp ' . number_format($depAmt, 2, ',', '.') . ', Jurnal: ' . ($depRes['no_jurnal'] ?? '-') . ').';
         } else {
             // If no assets are due or already depreciated, treat cleanly as skipped rather than blocking period end
             $errStr = (string) ($depRes['error'] ?? '');
@@ -148,7 +149,8 @@ class Acc_periode extends CI_Controller
                     if (stripos($fxErr, 'tidak ada') !== false) {
                         $fxMsg = ' Revaluasi kurs: tidak ada selisih kurs valas.';
                     } else {
-                        $fxMsg = ' Revaluasi kurs dilewati (' . $fxErr . ').';
+                        // Do not silently close period when FX Revaluation errors out
+                        ajaxReturnDie('error', 'Proses Akhir Bulan dihentikan: Revaluasi kurs gagal (' . $fxErr . '). Periode tetap OPEN.');
                     }
                 }
             }

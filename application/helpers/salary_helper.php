@@ -523,81 +523,74 @@ function penghasilan_sebulan($pengguna_id)
     return array_sum($data);
 }
 
+/**
+ * Official PMK 168/2023 & PP 58/2023 PPh 21 TER Monthly Table (Categories A, B, C — full brackets up to 34%).
+ */
+function calculate_pph21_ter($brutoSebulan, $kategori = 'A')
+{
+    $bruto = max(0.0, (float) $brutoSebulan);
+    if ($bruto <= 0) {
+        return 0.0;
+    }
+    $kat = strtoupper(trim((string) $kategori));
+    $tables = [
+        'A' => [
+            [5400000, 0.0], [5650000, 0.25], [5950000, 0.5], [6300000, 0.75], [6750000, 1.0],
+            [7500000, 1.25], [8550000, 1.5], [9650000, 1.75], [10050000, 2.0], [10350000, 2.25],
+            [10700000, 2.5], [11050000, 3.0], [11600000, 3.5], [12500000, 4.0], [13750000, 5.0],
+            [15100000, 6.0], [16950000, 7.0], [19750000, 8.0], [24150000, 9.0], [26450000, 10.0],
+            [28000000, 11.0], [30050000, 12.0], [32400000, 13.0], [35400000, 14.0], [39100000, 15.0],
+            [43850000, 16.0], [47800000, 17.0], [51400000, 18.0], [56300000, 19.0], [62200000, 20.0],
+            [68600000, 21.0], [77500000, 22.0], [89000000, 23.0], [103000000, 24.0], [125000000, 25.0],
+            [157000000, 26.0], [206000000, 27.0], [337000000, 28.0], [454000000, 29.0], [550000000, 30.0],
+            [695000000, 31.0], [910000000, 32.0], [1400000000, 33.0], [PHP_FLOAT_MAX, 34.0],
+        ],
+        'B' => [
+            [6200000, 0.0], [6500000, 0.25], [6850000, 0.5], [7300000, 0.75], [9200000, 1.0],
+            [10750000, 1.5], [11250000, 2.0], [11600000, 2.5], [12600000, 3.0], [13600000, 4.0],
+            [14950000, 5.0], [16400000, 6.0], [18450000, 7.0], [21850000, 8.0], [26000000, 9.0],
+            [27700000, 10.0], [29350000, 11.0], [31450000, 12.0], [33950000, 13.0], [37100000, 14.0],
+            [41100000, 15.0], [45800000, 16.0], [49500000, 17.0], [53800000, 18.0], [58500000, 19.0],
+            [64000000, 20.0], [71000000, 21.0], [80000000, 22.0], [93000000, 23.0], [109000000, 24.0],
+            [129000000, 25.0], [163000000, 26.0], [211000000, 27.0], [374000000, 28.0], [459000000, 29.0],
+            [555000000, 30.0], [704000000, 31.0], [957000000, 32.0], [1405000000, 33.0], [PHP_FLOAT_MAX, 34.0],
+        ],
+        'C' => [
+            [6600000, 0.0], [6950000, 0.25], [7350000, 0.5], [7800000, 0.75], [8850000, 1.0],
+            [9800000, 1.25], [10950000, 1.5], [11200000, 1.75], [12050000, 2.0], [12950000, 3.0],
+            [14150000, 4.0], [15550000, 5.0], [17050000, 6.0], [19500000, 7.0], [22700000, 8.0],
+            [26600000, 9.0], [28100000, 10.0], [30100000, 11.0], [32600000, 12.0], [35400000, 13.0],
+            [38900000, 14.0], [43000000, 15.0], [47400000, 16.0], [51200000, 17.0], [55800000, 18.0],
+            [60400000, 19.0], [66700000, 20.0], [74500000, 21.0], [83200000, 22.0], [95600000, 23.0],
+            [110000000, 24.0], [134000000, 25.0], [169000000, 26.0], [221000000, 27.0], [390000000, 28.0],
+            [463000000, 29.0], [561000000, 30.0], [709000000, 31.0], [965000000, 32.0], [1419000000, 33.0],
+            [PHP_FLOAT_MAX, 34.0],
+        ],
+    ];
+    $rows = $tables[$kat] ?? $tables['A'];
+    foreach ($rows as $row) {
+        if ($bruto <= $row[0]) {
+            return round($bruto * ($row[1] / 100.0), 2);
+        }
+    }
+    return round($bruto * 0.34, 2);
+}
+
 function pph_new_perbulan($pengguna_id)
 {
     $CI = &get_instance();
     $dataPengguna = $CI->md_pengguna->getById($pengguna_id);
-    $id_status_kawin = $dataPengguna[0]->id_status_perkawinan;
+    $id_status_kawin = (int) ($dataPengguna[0]->id_status_perkawinan ?? 1);
     $salary_sebulan = penghasilan_sebulan($pengguna_id);
 
-    $salary_pph21 = 0;
-
-    if ($id_status_kawin == 1 || $id_status_kawin == 2 || $id_status_kawin == 5)
-    {
-        if ($salary_sebulan > 0 && $salary_sebulan <= 5400000) {
-            $salary_pph21 = 0;
-        } elseif ($salary_sebulan > 5400000 && $salary_sebulan <= 5650000 ) {
-             $salary_pph21 = $salary_sebulan * (0.25 / 100);
-        } elseif ($salary_sebulan > 5650000 && $salary_sebulan <= 5950000 ) {
-             $salary_pph21 = $salary_sebulan * (0.5 / 100);
-        } elseif ($salary_sebulan > 5950000 && $salary_sebulan <= 6300000 ) {
-             $salary_pph21 = $salary_sebulan * (0.75 / 100);
-        } elseif ($salary_sebulan > 6300000 && $salary_sebulan <= 6750000 ) {
-             $salary_pph21 = $salary_sebulan * (1 / 100);
-        } elseif ($salary_sebulan > 6750000 && $salary_sebulan <= 7500000 ) {
-             $salary_pph21 = $salary_sebulan * (1.25 / 100);
-        } elseif ($salary_sebulan > 7500000 && $salary_sebulan <= 8550000 ) {
-             $salary_pph21 = $salary_sebulan * (1.5 / 100);
-        } elseif ($salary_sebulan > 8550000 && $salary_sebulan <= 9650000 ) {
-             $salary_pph21 = $salary_sebulan * (1.75 / 100);
-        } elseif ($salary_sebulan > 9650000 && $salary_sebulan <= 10050000 ) {
-             $salary_pph21 = $salary_sebulan * (2 / 100);
-        } elseif ($salary_sebulan > 10050000 && $salary_sebulan <= 10350000 ) {
-             $salary_pph21 = $salary_sebulan * (2.25 / 100);
-        } elseif ($salary_sebulan > 10350000 && $salary_sebulan <= 10700000 ) {
-             $salary_pph21 = $salary_sebulan * (2.5 / 100);
-        } elseif ($salary_sebulan > 10700000 && $salary_sebulan <= 11050000 ) {
-             $salary_pph21 = $salary_sebulan * (3 / 100);
-        } elseif ($salary_sebulan > 11050000 && $salary_sebulan <= 11600000 ) {
-             $salary_pph21 = $salary_sebulan * (4 / 100);
-        } elseif ($salary_sebulan > 11600000 && $salary_sebulan <= 12500000 ) {
-             $salary_pph21 = $salary_sebulan * (4 / 100);
-        } elseif ($salary_sebulan > 12500000 && $salary_sebulan <= 13750000 ) {
-             $salary_pph21 = $salary_sebulan * (5 / 100);
-        }
-    } elseif ($id_status_kawin == 3 || $id_status_kawin == 4 || $id_status_kawin == 6 || $id_status_kawin == 7) {
-        if ($salary_sebulan > 0 && $salary_sebulan <= 6200000) {
-            $salary_pph21 = 0;
-        } elseif ($salary_sebulan > 6200000 && $salary_sebulan <= 6500000 ) {
-             $salary_pph21 = $salary_sebulan * (0.25 / 100);
-        } elseif ($salary_sebulan > 6500000 && $salary_sebulan <= 6850000 ) {
-             $salary_pph21 = $salary_sebulan * (0.5 / 100);
-        } elseif ($salary_sebulan > 6850000 && $salary_sebulan <= 7300000 ) {
-             $salary_pph21 = $salary_sebulan * (0.75 / 100);
-        } elseif ($salary_sebulan > 7300000 && $salary_sebulan <= 9200000 ) {
-             $salary_pph21 = $salary_sebulan * (1 / 100);
-        } elseif ($salary_sebulan > 9200000 && $salary_sebulan <= 10750000 ) {
-             $salary_pph21 = $salary_sebulan * (1.5 / 100);
-        } elseif ($salary_sebulan > 10750000 && $salary_sebulan <= 11250000 ) {
-             $salary_pph21 = $salary_sebulan * (2 / 100);
-        }
-    } elseif ($id_status_kawin == 8 || $id_status_kawin == 12) {
-        if ($salary_sebulan > 0 && $salary_sebulan <= 6600000) {
-            $salary_pph21 = 0;
-        } elseif ($salary_sebulan > 17050000 && $salary_sebulan <= 19500000 ) {
-             $salary_pph21 = $salary_sebulan * (7 / 100);
-        } elseif ($salary_sebulan > 19500000 && $salary_sebulan <= 22700000 ) {
-             $salary_pph21 = $salary_sebulan * (8 / 100);
-        } elseif ($salary_sebulan > 22700000 && $salary_sebulan <= 26600000 ) {
-             $salary_pph21 = $salary_sebulan * (9 / 100);
-        } elseif ($salary_sebulan > 26600000 && $salary_sebulan <= 28100000 ) {
-             $salary_pph21 = $salary_sebulan * (10 / 100);
-        } elseif ($salary_sebulan > 28100000 && $salary_sebulan <= 30100000 ) {
-             $salary_pph21 = $salary_sebulan * (11 / 100);
-        }
+    if (in_array($id_status_kawin, [3, 4, 6, 7], true)) {
+        $kat = 'B';
+    } elseif (in_array($id_status_kawin, [8, 12], true)) {
+        $kat = 'C';
+    } else {
+        $kat = 'A';
     }
-
-    return $salary_pph21;
+    return calculate_pph21_ter($salary_sebulan, $kat);
 }
 
 function dasar_tarif($pengguna_id)

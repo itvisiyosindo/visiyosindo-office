@@ -393,6 +393,13 @@ class Invoice extends CI_Controller
 
         if ($param == 'detail_barang_invoice') {
             $id_detail_barang_invoice = decrypt($this->input->post('id_detail_barang_invoice'));
+            $detRow = $this->db->select('id_invoice')->where('id_detail_barang_invoice', (int) $id_detail_barang_invoice)->get('detail_barang_invoice')->row();
+            if ($detRow) {
+                $invChk = $this->db->select('status_posting')->where('id_invoice', (int) $detRow->id_invoice)->get('invoice')->row();
+                if ($invChk && isset($invChk->status_posting) && $invChk->status_posting === 'POSTED') {
+                    ajaxReturnDie('error', 'Detail barang tidak dapat diubah karena Invoice sudah berstatus POSTED di Accounting. Gunakan Void/Retur di menu Accounting & Tax.');
+                }
+            }
 
             $data['harga'] = str_replace('.', '', $this->input->post('harga'));
             $data['harga_total'] = str_replace('.', '', $this->input->post('harga_total'));
@@ -575,6 +582,13 @@ class Invoice extends CI_Controller
             ajaxReturnDie('success', 'Data Berhasil Dihapus', TRUE);
         } else if ($param == 'detail_barang_invoice') {
             $id_detail_barang_invoice = decrypt($param2);
+            $detRow = $this->db->select('id_invoice')->where('id_detail_barang_invoice', (int) $id_detail_barang_invoice)->get('detail_barang_invoice')->row();
+            if ($detRow) {
+                $invChk = $this->db->select('status_posting')->where('id_invoice', (int) $detRow->id_invoice)->get('invoice')->row();
+                if ($invChk && isset($invChk->status_posting) && $invChk->status_posting === 'POSTED') {
+                    ajaxReturnDie('error', 'Detail barang tidak dapat dihapus karena Invoice sudah berstatus POSTED di Accounting. Gunakan Void/Retur di menu Accounting & Tax.');
+                }
+            }
 
             //cek apakah data detail_barang invoice sudah di gunakan di data pengeluran barang, jika ada tolak penghapusan
             $where = ['dbk.status' => 1, 'dbk.from_detail_barang_invoice' => $id_detail_barang_invoice];

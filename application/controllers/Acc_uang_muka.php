@@ -93,9 +93,10 @@ class Acc_uang_muka extends CI_Controller
     public function ajax_post()
     {
         $this->_requireAjaxAccess();
-        $tipe      = strtoupper(trim((string) $this->input->post('tipe', true))) === 'PEMBELIAN' ? 'PEMBELIAN' : 'PENJUALAN';
+        $rawTipe   = strtoupper(trim((string) $this->input->post('tipe', true)));
+        $tipe      = in_array($rawTipe, ['PENJUALAN', 'PEMBELIAN', 'KASBON'], true) ? $rawTipe : 'PENJUALAN';
         $kontakRaw = trim((string) $this->input->post('kontak_key', true));
-        $sumber    = $tipe === 'PENJUALAN' ? 'CUSTOMER' : 'PEMASOK_UTAMA';
+        $sumber    = $tipe === 'PENJUALAN' ? 'CUSTOMER' : ($tipe === 'KASBON' ? 'KARYAWAN' : 'PEMASOK_UTAMA');
         $idKontak  = 0;
         if ($tipe === 'PEMBELIAN' && strpos($kontakRaw, '|') !== false) {
             list($sumber, $idStr) = explode('|', $kontakRaw, 2);
@@ -114,6 +115,7 @@ class Acc_uang_muka extends CI_Controller
             'id_coa_uang_muka' => (int) $this->input->post('id_coa_uang_muka', true),
             'currency_code'    => trim((string) $this->input->post('currency_code', true)) ?: 'IDR',
             'kurs'             => (float) str_replace(',', '', (string) $this->input->post('kurs', true)),
+            'is_kena_ppn'      => $this->input->post('is_kena_ppn', true) === '1' ? 1 : 0,
             'nominal_orig'     => (float) str_replace(',', '', (string) $this->input->post('nominal_orig', true)),
             'no_referensi'     => trim((string) $this->input->post('no_referensi', true)),
             'catatan'          => trim((string) $this->input->post('catatan', true)),
@@ -140,6 +142,36 @@ class Acc_uang_muka extends CI_Controller
         }
         addlog('Alokasi Uang Muka', "Alokasi DP #{$idDp} -> Dok #{$idDk} (" . $res['no_jurnal'] . ')');
         ajaxReturnDie('success', 'Uang muka berhasil dialokasikan ke faktur (' . $res['no_jurnal'] . ').', $res);
+    }
+
+    public function ajax_void_allocation()
+    {
+        $this->_requireAjaxAccess();
+        $idAl   = (int) $this->input->post('id', true);
+        $reason = trim((string) $this->input->post('reason', true)) ?: 'Alokasi dibatalkan user';
+        $res    = $this->md_acc_advance->voidAllocation($idAl, $reason, (int) sessPenggunaId(), $this->acc_engine);
+        if (!$res['ok']) {
+            ajaxReturnDie('error', $res['error']);
+        }
+        addlog('Void Alokasi Uang Muka', "Void Alokasi #{$idAl}: {$reason}");
+        ajaxReturnDie('success', 'Alokasi uang muka berhasil dibatalkan.', true);
+    }
+
+    public function ajax_settle_kasbon()
+    {
+        $this->_requireAjaxAccess();
+        $idKb      = (int) $this->input->post('id_uang_muka', true);
+        $tgl       = trim((string) $this->input->post('tgl_settle', true)) ?: date('Y-m-d');
+        $coaKas    = (int) $this->input->post('id_coa_kas_selisih', true);
+        $linesJson = (string) $this->input->post('lines_json', false);
+        $lines     = json_decode($linesJson, true) ?: [];
+
+        $res = $this->md_acc_advance->settleKasbon($idKb, $lines, $tgl, $coaKas, (int) sessPenggunaId(), $this->acc_engine);
+        if (!$res['ok']) {
+            ajaxReturnDie('error', $res['error']);
+        }
+        addlog('Pertanggungjawaban Kasbon', "LPJ Kasbon #{$idKb} ({$res['no_jurnal']})");
+        ajaxReturnDie('success', 'Pertanggungjawaban kasbon berhasil diposting (' . $res['no_jurnal'] . ').', $res);
     }
 
     public function ajax_void()

@@ -146,6 +146,23 @@ class Acc_jurnal extends CI_Controller
             $lines[] = $rowLine;
         }
 
+        if (isAccountingReadOnly()) {
+            ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
+        }
+        $idDepartemen = (int) $this->input->post('id_departemen', true);
+        $idProyek     = (int) $this->input->post('id_proyek', true);
+        $totEstIdr    = 0.0;
+        foreach ($lines as $lnTmp) {
+            $totEstIdr = round($totEstIdr + (float) ($lnTmp['debit_idr'] ?? 0), 2);
+        }
+        if ($status === 'POSTED') {
+            $this->load->model('Md_acc_company', 'md_acc_company');
+            $gate = $this->md_acc_company->checkApprovalGate('JURNAL', $totEstIdr, $id, (int) sessPenggunaId());
+            if (!$gate['ok']) {
+                ajaxReturnDie('error', $gate['error']);
+            }
+        }
+
         if ($id > 0) {
             $periodCheck = $this->acc_engine->assertPeriodOpen($tgl);
             if (!$periodCheck['ok']) {
@@ -186,6 +203,8 @@ class Acc_jurnal extends CI_Controller
             'currency_code' => $curr,
             'kurs'          => $kurs,
             'id_divisi'     => $idDivisi > 0 ? $idDivisi : null,
+            'id_departemen' => $idDepartemen > 0 ? $idDepartemen : null,
+            'id_proyek'     => $idProyek > 0 ? $idProyek : null,
             'status'        => $status,
             'is_auto'       => 0,
             'created_by'    => (int) sessPenggunaId(),
@@ -201,6 +220,17 @@ class Acc_jurnal extends CI_Controller
     public function ajax_post_draft($id = 0)
     {
         $this->_requireAjaxAccess();
+        if (isAccountingReadOnly()) {
+            ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
+        }
+        $draft = $this->md_acc_ledger->getJournalById((int) $id);
+        if ($draft) {
+            $this->load->model('Md_acc_company', 'md_acc_company');
+            $gate = $this->md_acc_company->checkApprovalGate('JURNAL', (float) ($draft->total_debit_idr ?? 0), (int) $id, (int) sessPenggunaId());
+            if (!$gate['ok']) {
+                ajaxReturnDie('error', $gate['error']);
+            }
+        }
         $res = $this->md_acc_ledger->postDraftJournal((int) $id, $this->acc_engine, (int) sessPenggunaId());
         if (!$res['ok']) {
             ajaxReturnDie('error', $res['error']);
@@ -215,7 +245,7 @@ class Acc_jurnal extends CI_Controller
         $reason      = trim((string) $this->input->post('reason', true)) ?: 'Dibatalkan oleh user Accounting';
         $tglReversal = trim((string) $this->input->post('tgl_reversal', true)) ?: null;
 
-        $res = $this->acc_engine->voidJournal((int) $id, $reason, $tglReversal, true);
+        $res = $this->acc_engine->voidJournal((int) $id, $reason, $tglReversal, true, false);
         if (!$res['ok']) {
             ajaxReturnDie('error', $res['error']);
         }

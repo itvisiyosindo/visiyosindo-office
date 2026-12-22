@@ -501,6 +501,7 @@ class Md_acc_closing extends CI_Model
         $summary = [
             'tahun' => $tahun, 'bulan' => $bulan, 'jumlah_karyawan' => 0,
             'total_bruto' => 0.0, 'total_pph21' => 0.0, 'total_bpjs' => 0.0,
+            'total_bpjs_perusahaan' => 0.0,
             'total_potongan_lain' => 0.0, 'total_net_pay' => 0.0,
             'already_posted' => (bool) $posted, 'posted_row' => $posted,
         ];
@@ -517,21 +518,29 @@ class Md_acc_closing extends CI_Model
             $bruto = isset($fields['totalpendapatan'])
                 ? (float) $r->totalpendapatan
                 : ((float) ($r->gajipokok ?? 0) + (float) ($r->tunjangankonsumsi ?? 0) + (float) ($r->tunjangankinerja ?? 0) + (float) ($r->tunjangankomunikasi ?? 0) + (float) ($r->tunjangantransport ?? 0) + (float) ($r->tunjanganjabatan ?? 0) + (float) ($r->bonus ?? 0));
-            $pph21 = (float) ($r->pph21 ?? 0);
-            $bpjs  = (float) ($r->bpjskesehatan ?? 0) + (float) ($r->bpjstk ?? 0);
-            $pot   = (float) ($r->potonganlainnya ?? 0);
+            $pph21   = (float) ($r->pph21 ?? 0);
+            $bpjsKes = (float) ($r->bpjskesehatan ?? 0);
+            $bpjsTk  = (float) ($r->bpjstk ?? 0);
+            $bpjs    = $bpjsKes + $bpjsTk;
+            // Employer BPJS: prefer explicit stored columns if >0, else statutory ratio (4% Kes vs 1% emp; 4.24% TK JKK/JKM/JHT vs 2% emp)
+            $bpjsEmpCo = (float) ($r->bpjskperusahaan ?? 0) + (float) ($r->bpjstkperusahaan ?? 0);
+            if ($bpjsEmpCo <= 0.0 && $bpjs > 0.0) {
+                $bpjsEmpCo = round(($bpjsKes * 4.0) + ($bpjsTk * 2.12), 2);
+            }
+            $pot = (float) ($r->potonganlainnya ?? 0);
 
-            $summary['total_bruto']         = round($summary['total_bruto'] + $bruto, 2);
-            $summary['total_pph21']         = round($summary['total_pph21'] + $pph21, 2);
-            $summary['total_bpjs']          = round($summary['total_bpjs'] + $bpjs, 2);
-            $summary['total_potongan_lain'] = round($summary['total_potongan_lain'] + $pot, 2);
+            $summary['total_bruto']           = round($summary['total_bruto'] + $bruto, 2);
+            $summary['total_pph21']           = round($summary['total_pph21'] + $pph21, 2);
+            $summary['total_bpjs']            = round($summary['total_bpjs'] + $bpjs, 2);
+            $summary['total_bpjs_perusahaan'] = round($summary['total_bpjs_perusahaan'] + $bpjsEmpCo, 2);
+            $summary['total_potongan_lain']   = round($summary['total_potongan_lain'] + $pot, 2);
         }
         $summary['total_net_pay'] = round(max(0.0, $summary['total_bruto'] - $summary['total_pph21'] - $summary['total_bpjs'] - $summary['total_potongan_lain']), 2);
 
         return $summary;
     }
 
-    public function postMonthlyPayroll($tahun, $bulan, $idCoaBeban, $idCoaKredit, $catatan, $userId, $accEngine)
+    public function postMonthlyPayroll($tahun, $bulan, $idCoaBeban, $idCoaKredit, $catatan, $userId, $accEngine, $tglPosting = null)
     {
         $tahun = (int) $tahun;
         $bulan = (int) $bulan;
@@ -544,7 +553,9 @@ class Md_acc_closing extends CI_Model
             return ['ok' => false, 'error' => "Tidak ditemukan data `salary_history` bernilai > 0 pada periode {$bulan}/{$tahun}."];
         }
 
-        $tgl = date('Y-m-25', strtotime(sprintf('%04d-%02d-01', $tahun, $bulan)));
+        $tgl = !empty($tglPosting)
+            ? date('Y-m-d', strtotime((string) $tglPosting))
+            : date('Y-m-25', strtotime(sprintf('%04d-%02d-01', $tahun, $bulan)));
         $periodCheck = $accEngine->assertPeriodOpen($tgl);
         if (!$periodCheck['ok']) {
             return $periodCheck;
@@ -556,6 +567,8 @@ class Md_acc_closing extends CI_Model
             return ['ok' => false, 'error' => 'COA Beban Gaji (6-1001) atau akun lawan Kredit tidak ditemukan.'];
         }
         $coaPph21     = $accEngine->getDefaultCoaId('coa_hutang_pph21');
+        $coaBpjsBbnR  = $this->db->select('id')->where('kode_akun', '6-1002')->get('acc_coa')->row();
+        $coaBpjsBbn   = $coaBpjsBbnR ? (int) $coaBpjsBbnR->id : $coaBebanGaji;
         $coaBpjsRow   = $this->db->select('id')->where('kode_akun', '2-1202')->get('acc_coa')->row();
         $coaBpjs      = $coaBpjsRow ? (int) $coaBpjsRow->id : $coaKredit;
         $coaPotRow    = $this->db->select('id')->where('kode_akun', '1-1301')->get('acc_coa')->row();
@@ -564,8 +577,16 @@ class Md_acc_closing extends CI_Model
         $jLines = [
             ['id_coa' => $coaBebanGaji, 'debit_idr' => $prev['total_bruto'], 'kredit_idr' => 0, 'keterangan' => sprintf('Beban Gaji & Tunjangan (%d Pegawai) %02d/%04d', $prev['jumlah_karyawan'], $bulan, $tahun)],
         ];
+        // Book statutory Employer BPJS expense (6-1002) & liability (2-1202)
+        if ($prev['total_bpjs_perusahaan'] > 0 && $coaBpjsBbn && $coaBpjs) {
+            $jLines[] = ['id_coa' => $coaBpjsBbn, 'debit_idr' => $prev['total_bpjs_perusahaan'], 'kredit_idr' => 0, 'keterangan' => sprintf('Beban Iuran BPJS Perusahaan %02d/%04d', $bulan, $tahun)];
+            $jLines[] = ['id_coa' => $coaBpjs, 'debit_idr' => 0, 'kredit_idr' => $prev['total_bpjs_perusahaan'], 'keterangan' => sprintf('Hutang Iuran BPJS Perusahaan %02d/%04d', $bulan, $tahun)];
+        }
+        // Handle both normal PPh 21 withholding (>0) and December TER over-withholding refund (<0)
         if ($prev['total_pph21'] > 0 && $coaPph21) {
             $jLines[] = ['id_coa' => $coaPph21, 'debit_idr' => 0, 'kredit_idr' => $prev['total_pph21'], 'keterangan' => sprintf('Hutang PPh 21 Karyawan %02d/%04d', $bulan, $tahun)];
+        } elseif ($prev['total_pph21'] < 0 && $coaPph21) {
+            $jLines[] = ['id_coa' => $coaPph21, 'debit_idr' => abs($prev['total_pph21']), 'kredit_idr' => 0, 'keterangan' => sprintf('Koreksi Lebih Potong PPh 21 (Desember) %02d/%04d', $bulan, $tahun)];
         }
         if ($prev['total_bpjs'] > 0 && $coaBpjs) {
             $jLines[] = ['id_coa' => $coaBpjs, 'debit_idr' => 0, 'kredit_idr' => $prev['total_bpjs'], 'keterangan' => sprintf('Hutang Iuran BPJS Karyawan %02d/%04d', $bulan, $tahun)];
@@ -573,12 +594,14 @@ class Md_acc_closing extends CI_Model
         if ($prev['total_potongan_lain'] > 0 && $coaPot) {
             $jLines[] = ['id_coa' => $coaPot, 'debit_idr' => 0, 'kredit_idr' => $prev['total_potongan_lain'], 'keterangan' => sprintf('Potongan Kasbon / Lainnya %02d/%04d', $bulan, $tahun)];
         }
-        // Reconcile credit if any tax COA was missing
+        // Balance net take-home pay strictly against total debits minus other credits
+        $sumDr = 0.0;
         $sumCr = 0.0;
         foreach ($jLines as $jl) {
+            $sumDr = round($sumDr + (float) $jl['debit_idr'], 2);
             $sumCr = round($sumCr + (float) $jl['kredit_idr'], 2);
         }
-        $sisaNet = round($prev['total_bruto'] - $sumCr, 2);
+        $sisaNet = round($sumDr - $sumCr, 2);
         if ($sisaNet > 0.009) {
             $jLines[] = ['id_coa' => $coaKredit, 'debit_idr' => 0, 'kredit_idr' => $sisaNet, 'keterangan' => sprintf('Pembayaran / Hutang Gaji Bersih %02d/%04d', $bulan, $tahun)];
         }
@@ -778,6 +801,13 @@ class Md_acc_closing extends CI_Model
 
     public function postFxRevaluation($tahun, $bulan, array $kursOverride, $autoReverse, $userId, $accEngine)
     {
+        $tahun = (int) $tahun;
+        $bulan = (int) $bulan;
+        $already = $this->db->where('tahun', $tahun)->where('bulan', $bulan)->where('status', 'POSTED')->get('acc_revaluasi_kurs')->row();
+        if ($already) {
+            return ['ok' => false, 'error' => sprintf('Revaluasi kurs periode %02d/%04d sudah pernah diposting (%s). Void terlebih dahulu jika ingin memposting ulang.', $bulan, $tahun, $already->no_dokumen)];
+        }
+
         $prev = $this->previewFxRevaluation($tahun, $bulan, $kursOverride);
         if (empty($prev['items'])) {
             return ['ok' => false, 'error' => 'Tidak ada saldo valas dengan selisih kurs pada periode ini.'];
@@ -794,18 +824,20 @@ class Md_acc_closing extends CI_Model
             return ['ok' => false, 'error' => 'Akun Laba/Rugi Kurs Belum Terealisasi (7-1003 / 8-1003) belum dikonfigurasi.'];
         }
 
+        // IDR-only revaluation adjustment: debit_orig/kredit_orig MUST be 0 on FX asset/liability COA
+        // so foreign currency balance (SUM orig) is never inflated by IDR adjustment.
         $jLines = [];
         foreach ($prev['items'] as $it) {
             $sel = round((float) $it['selisih_idr'], 2);
+            $currCode = strtoupper((string) ($it['currency_code'] ?? 'IDR')) ?: 'IDR';
+            $kursTutup = max(0.000001, (float) ($it['kurs_tutup'] ?? 1.0));
             if ($sel > 0) {
-                // Gain: Debit Asset (or Debit Liability if liability decreased) & Credit 7-1003
-                $jLines[] = ['id_coa' => (int) $it['id_coa'], 'debit_idr' => $sel, 'kredit_idr' => 0, 'keterangan' => 'Reval Kurs ' . $it['label']];
+                $jLines[] = ['id_coa' => (int) $it['id_coa'], 'debit_idr' => $sel, 'kredit_idr' => 0, 'currency_code' => $currCode, 'kurs' => $kursTutup, 'debit_orig' => 0.0, 'kredit_orig' => 0.0, 'keterangan' => 'Reval Kurs ' . $it['label']];
                 $jLines[] = ['id_coa' => $coaLaba, 'debit_idr' => 0, 'kredit_idr' => $sel, 'keterangan' => 'Laba Kurs Unrealized ' . $it['currency_code']];
             } else {
-                // Loss: Debit 8-1003 & Credit Asset (or Credit Liability if liability increased)
                 $abs = abs($sel);
                 $jLines[] = ['id_coa' => $coaRugi, 'debit_idr' => $abs, 'kredit_idr' => 0, 'keterangan' => 'Rugi Kurs Unrealized ' . $it['currency_code']];
-                $jLines[] = ['id_coa' => (int) $it['id_coa'], 'debit_idr' => 0, 'kredit_idr' => $abs, 'keterangan' => 'Reval Kurs ' . $it['label']];
+                $jLines[] = ['id_coa' => (int) $it['id_coa'], 'debit_idr' => 0, 'kredit_idr' => $abs, 'currency_code' => $currCode, 'kurs' => $kursTutup, 'debit_orig' => 0.0, 'kredit_orig' => 0.0, 'keterangan' => 'Reval Kurs ' . $it['label']];
             }
         }
 
@@ -815,7 +847,7 @@ class Md_acc_closing extends CI_Model
             'tgl_jurnal'   => $tgl,
             'sumber_modul' => 'REVALUASI_KURS',
             'sumber_no'    => $noDok,
-            'deskripsi'    => sprintf('Revaluasi Kurs Valas Akhir Bulan %02d/%04d', (int) $bulan, (int) $tahun),
+            'deskripsi'    => sprintf('Revaluasi Kurs Valas Akhir Bulan %02d/%04d', $bulan, $tahun),
             'is_auto'      => 1,
             'created_by'   => $userId,
         ], $jLines, false);
@@ -830,36 +862,47 @@ class Md_acc_closing extends CI_Model
         if ($autoReverse) {
             $nextFirst = date('Y-m-01', strtotime($tgl . ' +1 day'));
             $nextCheck = $accEngine->assertPeriodOpen($nextFirst);
-            if ($nextCheck['ok']) {
-                $revLines = [];
-                foreach ($jLines as $jl) {
-                    $revLines[] = [
-                        'id_coa'     => $jl['id_coa'],
-                        'debit_idr'  => $jl['kredit_idr'],
-                        'kredit_idr' => $jl['debit_idr'],
-                        'keterangan' => '[Auto-Reverse] ' . $jl['keterangan'],
-                    ];
-                }
-                $rRes = $accEngine->postJournal([
-                    'tgl_jurnal'     => $nextFirst,
-                    'sumber_modul'   => 'REVALUASI_KURS_REV',
-                    'sumber_no'      => $noDok . '-REV',
-                    'deskripsi'      => 'Auto-Reverse Revaluasi Kurs ' . $noDok,
-                    'is_auto'        => 1,
-                    'reversal_of_id' => (int) $jRes['id_jurnal'],
-                    'created_by'     => $userId,
-                ], $revLines, false);
-                if ($rRes['ok']) {
-                    $idRevJurnal = (int) $rRes['id_jurnal'];
-                    $tglReverse  = $nextFirst;
-                }
+            if (!$nextCheck['ok']) {
+                $this->db->trans_rollback();
+                return ['ok' => false, 'error' => 'Auto-Reverse gagal karena periode bulan berikutnya (' . $nextFirst . ') tidak OPEN: ' . ($nextCheck['error'] ?? '')];
             }
+            $revLines = [];
+            foreach ($jLines as $jl) {
+                $revLine = [
+                    'id_coa'     => $jl['id_coa'],
+                    'debit_idr'  => $jl['kredit_idr'],
+                    'kredit_idr' => $jl['debit_idr'],
+                    'keterangan' => '[Auto-Reverse] ' . $jl['keterangan'],
+                ];
+                if (isset($jl['currency_code'])) {
+                    $revLine['currency_code'] = $jl['currency_code'];
+                    $revLine['kurs']          = $jl['kurs'];
+                    $revLine['debit_orig']    = 0.0;
+                    $revLine['kredit_orig']   = 0.0;
+                }
+                $revLines[] = $revLine;
+            }
+            $rRes = $accEngine->postJournal([
+                'tgl_jurnal'     => $nextFirst,
+                'sumber_modul'   => 'REVALUASI_KURS_REV',
+                'sumber_no'      => $noDok . '-REV',
+                'deskripsi'      => 'Auto-Reverse Revaluasi Kurs ' . $noDok,
+                'is_auto'        => 1,
+                'reversal_of_id' => (int) $jRes['id_jurnal'],
+                'created_by'     => $userId,
+            ], $revLines, false);
+            if (!$rRes['ok']) {
+                $this->db->trans_rollback();
+                return ['ok' => false, 'error' => 'Gagal memposting jurnal Auto-Reverse bulan berikutnya: ' . ($rRes['error'] ?? '')];
+            }
+            $idRevJurnal = (int) $rRes['id_jurnal'];
+            $tglReverse  = $nextFirst;
         }
 
         $this->db->insert('acc_revaluasi_kurs', [
             'no_dokumen'            => $noDok,
-            'tahun'                 => (int) $tahun,
-            'bulan'                 => (int) $bulan,
+            'tahun'                 => $tahun,
+            'bulan'                 => $bulan,
             'tgl_revaluasi'         => $tgl,
             'tgl_auto_reverse'      => $tglReverse,
             'currency_code'         => 'MULTI',
@@ -879,7 +922,7 @@ class Md_acc_closing extends CI_Model
             return ['ok' => false, 'error' => 'Gagal menyimpan revaluasi kurs.'];
         }
         $this->db->trans_commit();
-        return ['ok' => true, 'no_dokumen' => $noDok, 'no_jurnal' => $jRes['no_jurnal'], 'id_jurnal_reverse' => $idRevJurnal];
+        return ['ok' => true, 'no_dokumen' => $noDok, 'no_jurnal' => $jRes['no_jurnal'], 'id_jurnal_reverse' => $idRevJurnal, 'net_selisih' => $prev['net_selisih']];
     }
 
     public function voidFxRevaluation($id, $reason, $userId, $accEngine)
@@ -916,7 +959,7 @@ class Md_acc_closing extends CI_Model
        YEAR-END CLOSING (TUTUP BUKU TAHUNAN)
        ========================================================================= */
 
-    public function postYearEndClosing($tahun, $userId, $accEngine)
+    public function postYearEndClosing($tahun, $userId, $accEngine, $forceIgnoreHealthCheck = false)
     {
         $tahun   = (int) $tahun;
         $tgl     = sprintf('%04d-12-31', $tahun);
@@ -927,7 +970,26 @@ class Md_acc_closing extends CI_Model
             return $periodCheck;
         }
 
-        $already = $this->db->where('sumber_modul', 'YEAR_END_CLOSING')->where('tahun', $tahun)->where('status', 'POSTED')->get('acc_jurnal_header')->row();
+        // Controller Gate: block year-end closing if CRITICAL anomalies exist in Pre-Closing Health Check
+        if (!$forceIgnoreHealthCheck && class_exists('CI_Controller')) {
+            $this->load->model('Md_acc_reports', 'md_acc_reports');
+            $hc = $this->md_acc_reports->getPreClosingHealthCheck($tgl);
+            if (!empty($hc['counts']['CRITICAL'])) {
+                $critMsgs = [];
+                foreach (($hc['checks'] ?? []) as $ck) {
+                    if (($ck['severity'] ?? '') === 'CRITICAL') {
+                        $critMsgs[] = ($ck['judul'] ?? '') . ': ' . ($ck['pesan'] ?? '');
+                    }
+                }
+                return ['ok' => false, 'error' => 'Tutup Buku Tahunan diblokir oleh Pre-Closing Audit karena ada temuan KRITIS: ' . implode(' | ', $critMsgs)];
+            }
+        }
+
+        $already = $this->db->where('sumber_modul', 'YEAR_END_CLOSING')
+            ->where('tahun', $tahun)
+            ->where('status', 'POSTED')
+            ->where('reversed_by_id IS NULL', null, false)
+            ->get('acc_jurnal_header')->row();
         if ($already) {
             return ['ok' => false, 'error' => "Tutup Buku Tahunan {$tahun} sudah pernah diposting ({$already->no_jurnal})."];
         }
@@ -1046,8 +1108,9 @@ class Md_acc_closing extends CI_Model
         $defs = $this->getDefaultAssetCoas();
         $coaAset = !empty($aset->id_coa_aset) ? (int) $aset->id_coa_aset : (int) ($this->db->select('id')->where('kode_akun', '1-2103')->get('acc_coa')->row()->id ?? 0);
         $coaAkum = !empty($aset->id_coa_akum_penyusutan) ? (int) $aset->id_coa_akum_penyusutan : (int) $defs['akum'];
-        $coaLaba = (int) ($this->db->select('id')->where('kode_akun', '7-1001')->get('acc_coa')->row()->id ?? 0);
-        $coaRugi = (int) ($this->db->select('id')->where('kode_akun', '8-1001')->get('acc_coa')->row()->id ?? 0);
+        // Dedicated Asset Disposal COAs (7-1004 / 8-1004), auto-ensure on existing DBs so disposal gain/loss never mixes with Bank Interest (7-1001/8-1001)
+        $coaLaba = $this->_ensureDisposalCoa('7-1004', 'Laba Pelepasan Aset Tetap', 'PENDAPATAN_LAIN', '7-0000', 'K');
+        $coaRugi = $this->_ensureDisposalCoa('8-1004', 'Rugi Pelepasan Aset Tetap', 'BEBAN_LAIN', '8-0000', 'D');
 
         if ($calc['cost'] > 0 && !$coaAset) {
             return ['ok' => false, 'error' => 'COA Aset Tetap tidak ditemukan.'];
@@ -1056,10 +1119,10 @@ class Md_acc_closing extends CI_Model
             return ['ok' => false, 'error' => 'COA Akumulasi Penyusutan tidak ditemukan.'];
         }
         if ($calc['laba_idr'] > 0 && !$coaLaba) {
-            return ['ok' => false, 'error' => 'COA Laba Pelepasan Aset (7-1001) tidak ditemukan.'];
+            return ['ok' => false, 'error' => 'COA Laba Pelepasan Aset (7-1004) tidak ditemukan.'];
         }
         if ($calc['rugi_idr'] > 0 && !$coaRugi) {
-            return ['ok' => false, 'error' => 'COA Rugi Pelepasan Aset (8-1001) tidak ditemukan.'];
+            return ['ok' => false, 'error' => 'COA Rugi Pelepasan Aset (8-1004) tidak ditemukan.'];
         }
 
         if ($calc['harga_jual'] > 0 && (int) $idCoaKasBank <= 0) {
@@ -1111,6 +1174,32 @@ class Md_acc_closing extends CI_Model
         }
         $this->db->trans_commit();
         return ['ok' => true, 'no_jurnal' => $jRes['no_jurnal'], 'calc' => $calc];
+    }
+
+    private function _ensureDisposalCoa($kode, $nama, $tipe, $parentKode, $saldoNormal)
+    {
+        $row = $this->db->select('id')->where('kode_akun', $kode)->get('acc_coa')->row();
+        if ($row) {
+            return (int) $row->id;
+        }
+        $parent   = $this->db->select('id, level_akun')->where('kode_akun', $parentKode)->get('acc_coa')->row();
+        $parentId = $parent ? (int) $parent->id : null;
+        $level    = $parent ? ((int) $parent->level_akun + 1) : 2;
+        $this->db->insert('acc_coa', [
+            'kode_akun'        => $kode,
+            'nama_akun'        => $nama,
+            'tipe_akun'        => $tipe,
+            'kategori_laporan' => 'LABA_RUGI',
+            'saldo_normal'     => $saldoNormal,
+            'parent_id'        => $parentId,
+            'level_akun'       => $level,
+            'is_header'        => 0,
+            'is_system'        => 1,
+            'is_active'        => 1,
+            'currency_code'    => 'IDR',
+            'created_at'       => date('Y-m-d H:i:s'),
+        ]);
+        return (int) $this->db->insert_id();
     }
 
     public function getDivisiList($onlyActive = true)

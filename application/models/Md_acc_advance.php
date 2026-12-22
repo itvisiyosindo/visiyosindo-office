@@ -78,7 +78,7 @@ class Md_acc_advance extends CI_Model
             $this->_runDdl("CREATE TABLE IF NOT EXISTS `acc_uang_muka` (
                 `id` INT(11) UNSIGNED NOT NULL AUTO_INCREMENT,
                 `no_dokumen` VARCHAR(60) NOT NULL,
-                `tipe` ENUM('PENJUALAN','PEMBELIAN') NOT NULL,
+                `tipe` ENUM('PENJUALAN','PEMBELIAN','KASBON') NOT NULL,
                 `tgl_transaksi` DATE NOT NULL,
                 `sumber_kontak` VARCHAR(30) NOT NULL DEFAULT 'CUSTOMER',
                 `id_kontak` INT(11) NOT NULL DEFAULT 0,
@@ -87,6 +87,9 @@ class Md_acc_advance extends CI_Model
                 `id_coa_uang_muka` INT(11) UNSIGNED NOT NULL,
                 `currency_code` VARCHAR(10) NOT NULL DEFAULT 'IDR',
                 `kurs` DECIMAL(18,6) NOT NULL DEFAULT 1.000000,
+                `is_kena_ppn` TINYINT(1) NOT NULL DEFAULT 0,
+                `dpp_idr` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `ppn_idr` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
                 `nominal_orig` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
                 `nominal_idr` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
                 `terpakai_orig` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
@@ -104,6 +107,12 @@ class Md_acc_advance extends CI_Model
                 UNIQUE KEY `uniq_acc_um_no` (`no_dokumen`),
                 KEY `idx_acc_um_tipe` (`tipe`, `status`, `tgl_transaksi`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;");
+        } else {
+            // Non-destructive upgrades for DP PPN (UU PPN Ps. 11(2)) & Employee Kasbon (Uang Muka Kerja)
+            $this->_runDdl("ALTER TABLE `acc_uang_muka` MODIFY COLUMN `tipe` ENUM('PENJUALAN','PEMBELIAN','KASBON') NOT NULL");
+            if (!$this->_colExistsDirect('acc_uang_muka', 'is_kena_ppn')) {
+                $this->_runDdl("ALTER TABLE `acc_uang_muka` ADD COLUMN `is_kena_ppn` TINYINT(1) NOT NULL DEFAULT 0 AFTER `kurs`, ADD COLUMN `dpp_idr` DECIMAL(18,2) NOT NULL DEFAULT 0.00 AFTER `is_kena_ppn`, ADD COLUMN `ppn_idr` DECIMAL(18,2) NOT NULL DEFAULT 0.00 AFTER `dpp_idr`");
+            }
         }
 
         if (!$this->_tableExistsDirect('acc_uang_muka_alokasi')) {
@@ -111,7 +120,7 @@ class Md_acc_advance extends CI_Model
                 `id` INT(11) UNSIGNED NOT NULL AUTO_INCREMENT,
                 `id_uang_muka` INT(11) UNSIGNED NOT NULL,
                 `tgl_alokasi` DATE NOT NULL,
-                `tipe_dokumen` ENUM('INVOICE','PEMBELIAN') NOT NULL,
+                `tipe_dokumen` ENUM('INVOICE','PEMBELIAN','BEBAN_KASBON') NOT NULL,
                 `id_dokumen` INT(11) NOT NULL,
                 `no_dokumen_target` VARCHAR(100) NOT NULL,
                 `kurs_dokumen` DECIMAL(18,6) NOT NULL DEFAULT 1.000000,
@@ -246,7 +255,8 @@ class Md_acc_advance extends CI_Model
 
     public function postAdvance(array $h, $userId, $accEngine)
     {
-        $tipe      = strtoupper(trim((string) ($h['tipe'] ?? 'PENJUALAN'))) === 'PEMBELIAN' ? 'PEMBELIAN' : 'PENJUALAN';
+        $rawTipe   = strtoupper(trim((string) ($h['tipe'] ?? 'PENJUALAN')));
+        $tipe      = in_array($rawTipe, ['PENJUALAN', 'PEMBELIAN', 'KASBON'], true) ? $rawTipe : 'PENJUALAN';
         $tgl       = !empty($h['tgl_transaksi']) ? date('Y-m-d', strtotime($h['tgl_transaksi'])) : date('Y-m-d');
         $idCoaBank = (int) ($h['id_coa_kas_bank'] ?? 0);
         $curr      = strtoupper(trim((string) ($h['currency_code'] ?? 'IDR'))) ?: 'IDR';
@@ -254,7 +264,7 @@ class Md_acc_advance extends CI_Model
         $nomOrig   = round(max(0.0, (float) ($h['nominal_orig'] ?? 0)), 2);
 
         if ($idCoaBank <= 0 || $nomOrig <= 0) {
-            return ['ok' => false, 'error' => 'Akun Kas/Bank dan nominal DP > 0 wajib diisi.'];
+            return ['ok' => false, 'error' => 'Akun Kas/Bank dan nominal DP / Kasbon > 0 wajib diisi.'];
         }
         $periodCheck = $accEngine->assertPeriodOpen($tgl);
         if (!$periodCheck['ok']) {
@@ -263,26 +273,41 @@ class Md_acc_advance extends CI_Model
 
         $idCoaUm = (int) ($h['id_coa_uang_muka'] ?? 0);
         if ($idCoaUm <= 0) {
-            $kodeUm  = ($tipe === 'PENJUALAN') ? '2-1203' : '1-1505';
+            $kodeUm  = ($tipe === 'PENJUALAN') ? '2-1203' : ($tipe === 'KASBON' ? '1-1301' : '1-1505');
             $coaRow  = $this->db->select('id')->where('kode_akun', $kodeUm)->get('acc_coa')->row();
             $idCoaUm = $coaRow ? (int) $coaRow->id : 0;
         }
         if ($idCoaUm <= 0) {
-            return ['ok' => false, 'error' => 'Akun COA Uang Muka tidak ditemukan.'];
+            return ['ok' => false, 'error' => 'Akun COA Uang Muka / Piutang Karyawan tidak ditemukan.'];
         }
 
-        $nomIdr = round($nomOrig * $kurs, 2);
+        // UU PPN Pasal 11(2): Trade DP can carry VAT (effective 11% via PMK 131/2024 12% x 11/12)
+        $isKenaPpn = ($tipe !== 'KASBON' && !empty($h['is_kena_ppn'])) ? 1 : 0;
+        $nomIdr    = round($nomOrig * $kurs, 2);
+        $dppIdr    = $nomIdr;
+        $ppnIdr    = 0.0;
+        if ($isKenaPpn === 1) {
+            $setting = $accEngine->getSetting();
+            $rate    = $setting ? (float) $setting->tarif_ppn : 12.0;
+            $useLain = $setting ? ((int) $setting->gunakan_dpp_nilai_lain === 1) : true;
+            $ratio   = $useLain ? (((int) ($setting->pembilang_dpp_nilai_lain ?? 11)) / max(1, (int) ($setting->penyebut_dpp_nilai_lain ?? 12))) : 1.0;
+            $effRate = ($rate / 100.0) * $ratio;
+            // Gross cash received/paid ($nomIdr) includes PPN
+            $dppIdr  = round($nomIdr / (1.0 + $effRate), 2);
+            $ppnIdr  = round($nomIdr - $dppIdr, 2);
+        }
+
         $this->db->trans_begin();
 
-        $prefix = $tipe === 'PENJUALAN' ? 'DPJ' : 'DPB';
+        $prefix = $tipe === 'PENJUALAN' ? 'DPJ' : ($tipe === 'KASBON' ? 'KSB' : 'DPB');
         $noDok  = $accEngine->generateNoDokumen('UANG_MUKA_' . $tipe, $prefix, $tgl);
         $now    = date('Y-m-d H:i:s');
 
-        $this->db->insert('acc_uang_muka', [
+        $insRow = [
             'no_dokumen'       => $noDok,
             'tipe'             => $tipe,
             'tgl_transaksi'    => $tgl,
-            'sumber_kontak'    => $h['sumber_kontak'] ?? ($tipe === 'PENJUALAN' ? 'CUSTOMER' : 'PEMASOK_UTAMA'),
+            'sumber_kontak'    => $h['sumber_kontak'] ?? ($tipe === 'PENJUALAN' ? 'CUSTOMER' : ($tipe === 'KASBON' ? 'KARYAWAN' : 'PEMASOK_UTAMA')),
             'id_kontak'        => (int) ($h['id_kontak'] ?? 0),
             'nama_kontak'      => trim((string) ($h['nama_kontak'] ?? 'Kontak')),
             'id_coa_kas_bank'  => $idCoaBank,
@@ -298,19 +323,48 @@ class Md_acc_advance extends CI_Model
             'status'           => 'POSTED',
             'created_by'       => $userId,
             'created_at'       => $now,
-        ]);
+        ];
+        if ($this->_colExistsDirect('acc_uang_muka', 'is_kena_ppn')) {
+            $insRow['is_kena_ppn'] = $isKenaPpn;
+            $insRow['dpp_idr']     = $dppIdr;
+            $insRow['ppn_idr']     = $ppnIdr;
+        }
+        $this->db->insert('acc_uang_muka', $insRow);
         $idUm = (int) $this->db->insert_id();
 
         if ($tipe === 'PENJUALAN') {
             $jLines = [
                 ['id_coa' => $idCoaBank, 'debit_idr' => $nomIdr, 'kredit_idr' => 0, 'currency_code' => $curr, 'kurs' => $kurs, 'debit_orig' => $nomOrig, 'keterangan' => 'Terima DP Penjualan ' . $noDok],
-                ['id_coa' => $idCoaUm, 'debit_idr' => 0, 'kredit_idr' => $nomIdr, 'currency_code' => $curr, 'kurs' => $kurs, 'kredit_orig' => $nomOrig, 'tipe_kontak' => 'CUSTOMER', 'id_kontak' => (int) ($h['id_kontak'] ?? 0), 'keterangan' => 'Uang Muka Customer ' . ($h['nama_kontak'] ?? '')],
+                ['id_coa' => $idCoaUm, 'debit_idr' => 0, 'kredit_idr' => $dppIdr, 'currency_code' => $curr, 'kurs' => $kurs, 'kredit_orig' => round($dppIdr / $kurs, 2), 'tipe_kontak' => 'CUSTOMER', 'id_kontak' => (int) ($h['id_kontak'] ?? 0), 'keterangan' => 'Uang Muka Customer ' . ($h['nama_kontak'] ?? '')],
+            ];
+            if ($ppnIdr > 0) {
+                $coaPpnOut = $accEngine->getDefaultCoaId('coa_ppn_keluaran');
+                if ($coaPpnOut) {
+                    $jLines[] = ['id_coa' => $coaPpnOut, 'debit_idr' => 0, 'kredit_idr' => $ppnIdr, 'keterangan' => 'PPN Keluaran atas DP ' . $noDok];
+                } else {
+                    $jLines[1]['kredit_idr'] = $nomIdr;
+                    $jLines[1]['kredit_orig'] = $nomOrig;
+                }
+            }
+        } elseif ($tipe === 'KASBON') {
+            $jLines = [
+                ['id_coa' => $idCoaUm, 'debit_idr' => $nomIdr, 'kredit_idr' => 0, 'currency_code' => $curr, 'kurs' => $kurs, 'debit_orig' => $nomOrig, 'tipe_kontak' => 'KARYAWAN', 'id_kontak' => (int) ($h['id_kontak'] ?? 0), 'keterangan' => 'Kasbon / Uang Muka Kerja ' . ($h['nama_kontak'] ?? '')],
+                ['id_coa' => $idCoaBank, 'debit_idr' => 0, 'kredit_idr' => $nomIdr, 'currency_code' => $curr, 'kurs' => $kurs, 'kredit_orig' => $nomOrig, 'keterangan' => 'Pencairan Kasbon ' . $noDok],
             ];
         } else {
             $jLines = [
-                ['id_coa' => $idCoaUm, 'debit_idr' => $nomIdr, 'kredit_idr' => 0, 'currency_code' => $curr, 'kurs' => $kurs, 'debit_orig' => $nomOrig, 'tipe_kontak' => 'SUPPLIER', 'id_kontak' => (int) ($h['id_kontak'] ?? 0), 'keterangan' => 'Uang Muka Pembelian ' . ($h['nama_kontak'] ?? '')],
+                ['id_coa' => $idCoaUm, 'debit_idr' => $dppIdr, 'kredit_idr' => 0, 'currency_code' => $curr, 'kurs' => $kurs, 'debit_orig' => round($dppIdr / $kurs, 2), 'tipe_kontak' => 'SUPPLIER', 'id_kontak' => (int) ($h['id_kontak'] ?? 0), 'keterangan' => 'Uang Muka Pembelian ' . ($h['nama_kontak'] ?? '')],
                 ['id_coa' => $idCoaBank, 'debit_idr' => 0, 'kredit_idr' => $nomIdr, 'currency_code' => $curr, 'kurs' => $kurs, 'kredit_orig' => $nomOrig, 'keterangan' => 'Bayar DP Pembelian ' . $noDok],
             ];
+            if ($ppnIdr > 0) {
+                $coaPpnIn = $accEngine->getDefaultCoaId('coa_ppn_masukan');
+                if ($coaPpnIn) {
+                    $jLines[] = ['id_coa' => $coaPpnIn, 'debit_idr' => $ppnIdr, 'kredit_idr' => 0, 'keterangan' => 'PPN Masukan atas DP ' . $noDok];
+                } else {
+                    $jLines[0]['debit_idr'] = $nomIdr;
+                    $jLines[0]['debit_orig'] = $nomOrig;
+                }
+            }
         }
 
         $jRes = $accEngine->postJournal([
@@ -467,6 +521,160 @@ class Md_acc_advance extends CI_Model
         }
         $this->db->trans_commit();
         return ['ok' => true, 'no_jurnal' => $jRes['no_jurnal']];
+    }
+
+    /**
+     * Employee Kasbon Pertanggungjawaban (Expense Settlement + Refund / Reimbursement).
+     * $expenseLines = [['id_coa' => int, 'nominal_idr' => float, 'keterangan' => string], ...]
+     */
+    public function settleKasbon($idKasbon, array $expenseLines, $tglSettle, $idCoaKasSelisih, $userId, $accEngine)
+    {
+        $kb = $this->db->where('id', (int) $idKasbon)->where('tipe', 'KASBON')->where('status', 'POSTED')->get('acc_uang_muka')->row();
+        if (!$kb || (float) $kb->sisa_orig <= 0.01) {
+            return ['ok' => false, 'error' => 'Kasbon tidak ditemukan atau sudah dipertanggungjawabkan sepenuhnya.'];
+        }
+        $tgl = $tglSettle ? date('Y-m-d', strtotime($tglSettle)) : date('Y-m-d');
+        $periodCheck = $accEngine->assertPeriodOpen($tgl);
+        if (!$periodCheck['ok']) {
+            return $periodCheck;
+        }
+
+        $sisaKasbon = round((float) $kb->sisa_orig * (float) ($kb->kurs ?: 1.0), 2);
+        $jLines     = [];
+        $totBeban   = 0.0;
+        foreach ($expenseLines as $ln) {
+            $coaId = (int) ($ln['id_coa'] ?? 0);
+            $nom   = round(max(0.0, (float) ($ln['nominal_idr'] ?? 0)), 2);
+            if ($coaId <= 0 || $nom <= 0) {
+                continue;
+            }
+            $totBeban = round($totBeban + $nom, 2);
+            $jLines[] = ['id_coa' => $coaId, 'debit_idr' => $nom, 'kredit_idr' => 0, 'keterangan' => trim((string) ($ln['keterangan'] ?? ('Pertanggungjawaban ' . $kb->no_dokumen)))];
+        }
+
+        $selisih = round($sisaKasbon - $totBeban, 2); // >0 = karyawan setor sisa ke kas; <0 = perusahaan reimburse karyawan
+        $kasCoa  = (int) ($idCoaKasSelisih ?: $kb->id_coa_kas_bank);
+        if ($selisih > 0.01) {
+            $jLines[] = ['id_coa' => $kasCoa, 'debit_idr' => $selisih, 'kredit_idr' => 0, 'keterangan' => 'Pengembalian Sisa Kasbon ' . $kb->no_dokumen];
+        } elseif ($selisih < -0.01) {
+            $jLines[] = ['id_coa' => $kasCoa, 'debit_idr' => 0, 'kredit_idr' => abs($selisih), 'keterangan' => 'Reimburse Kekurangan Kasbon ' . $kb->no_dokumen];
+        }
+        $jLines[] = [
+            'id_coa'      => (int) $kb->id_coa_uang_muka,
+            'debit_idr'   => 0,
+            'kredit_idr'  => $sisaKasbon,
+            'tipe_kontak' => 'KARYAWAN',
+            'id_kontak'   => (int) $kb->id_kontak,
+            'keterangan'  => 'Pelunasan / Pertanggungjawaban Kasbon ' . $kb->no_dokumen,
+        ];
+
+        $this->db->trans_begin();
+        $jRes = $accEngine->postJournal([
+            'tgl_jurnal'   => $tgl,
+            'sumber_modul' => 'SETTLE_KASBON',
+            'sumber_id'    => (int) $kb->id,
+            'sumber_no'    => $kb->no_dokumen,
+            'deskripsi'    => 'Pertanggungjawaban Kasbon ' . $kb->no_dokumen . ' - ' . $kb->nama_kontak,
+            'is_auto'      => 1,
+            'created_by'   => $userId,
+        ], $jLines, false);
+        if (!$jRes['ok']) {
+            $this->db->trans_rollback();
+            return $jRes;
+        }
+
+        $this->db->insert('acc_uang_muka_alokasi', [
+            'id_uang_muka'       => (int) $kb->id,
+            'tgl_alokasi'        => $tgl,
+            'tipe_dokumen'       => 'BEBAN_KASBON',
+            'id_dokumen'         => (int) $kb->id,
+            'no_dokumen_target'  => 'LPJ-' . $kb->no_dokumen,
+            'kurs_dokumen'       => (float) ($kb->kurs ?: 1.0),
+            'nominal_pakai_orig' => (float) $kb->sisa_orig,
+            'dp_idr'             => $sisaKasbon,
+            'dok_idr'            => $totBeban,
+            'selisih_kurs_idr'   => $selisih,
+            'status'             => 'POSTED',
+            'id_jurnal'          => (int) $jRes['id_jurnal'],
+            'created_by'         => $userId,
+            'created_at'         => date('Y-m-d H:i:s'),
+        ]);
+        $this->db->where('id', (int) $kb->id)->update('acc_uang_muka', [
+            'terpakai_orig' => (float) $kb->nominal_orig,
+            'sisa_orig'     => 0.0,
+        ]);
+
+        if ($this->db->trans_status() === false) {
+            $this->db->trans_rollback();
+            return ['ok' => false, 'error' => 'Gagal menyimpan pertanggungjawaban kasbon.'];
+        }
+        $this->db->trans_commit();
+        return ['ok' => true, 'no_jurnal' => $jRes['no_jurnal'], 'total_beban' => $totBeban, 'selisih_kas' => $selisih];
+    }
+
+    /**
+     * Void a posted DP / Kasbon allocation so balances restore and parent DP can be voided if needed.
+     */
+    public function voidAllocation($idAlokasi, $reason, $userId, $accEngine)
+    {
+        $al = $this->db->where('id', (int) $idAlokasi)->get('acc_uang_muka_alokasi')->row();
+        if (!$al || $al->status === 'VOID') {
+            return ['ok' => false, 'error' => 'Alokasi uang muka tidak ditemukan atau sudah VOID.'];
+        }
+        $dp = $this->db->where('id', (int) $al->id_uang_muka)->get('acc_uang_muka')->row();
+        if (!$dp) {
+            return ['ok' => false, 'error' => 'Dokumen induk uang muka tidak ditemukan.'];
+        }
+
+        $this->db->trans_begin();
+        if (!empty($al->id_jurnal)) {
+            $v = $accEngine->voidJournal((int) $al->id_jurnal, $reason ?: 'Void Alokasi DP', $al->tgl_alokasi, false);
+            if (!$v['ok']) {
+                $this->db->trans_rollback();
+                return $v;
+            }
+        }
+
+        $this->db->where('id', (int) $al->id)->update('acc_uang_muka_alokasi', ['status' => 'VOID']);
+        $newTerpakai = round(max(0.0, (float) $dp->terpakai_orig - (float) $al->nominal_pakai_orig), 2);
+        $newSisaDp   = round(max(0.0, (float) $dp->nominal_orig - $newTerpakai), 2);
+        $this->db->where('id', (int) $dp->id)->update('acc_uang_muka', [
+            'terpakai_orig' => $newTerpakai,
+            'sisa_orig'     => $newSisaDp,
+        ]);
+
+        if ($al->tipe_dokumen === 'INVOICE' && $this->_tableExistsDirect('invoice')) {
+            $dok = $this->db->where('id_invoice', (int) $al->id_dokumen)->get('invoice')->row();
+            if ($dok) {
+                $newPay  = round(max(0.0, (float) $dok->total_terbayar_dec - (float) $al->nominal_pakai_orig), 2);
+                $newSisa = round(max(0.0, (float) $dok->piutang_tagih_dec - $newPay - (float) $dok->total_retur_dec), 2);
+                $this->db->where('id_invoice', (int) $al->id_dokumen)->update('invoice', [
+                    'total_terbayar_dec' => $newPay,
+                    'sisa_piutang_dec'   => $newSisa,
+                    'status_bayar'       => $newSisa <= 0.01 ? 'PAID' : ($newPay > 0.01 ? 'PARTIAL' : 'UNPAID'),
+                ]);
+            }
+        } elseif ($al->tipe_dokumen === 'PEMBELIAN' && $this->_tableExistsDirect('acc_pembelian')) {
+            $dok = $this->db->where('id', (int) $al->id_dokumen)->get('acc_pembelian')->row();
+            if ($dok) {
+                $kDok    = (float) ($dok->kurs ?: 1.0);
+                $newPay  = round(max(0.0, (float) $dok->total_terbayar_orig - (float) $al->nominal_pakai_orig), 2);
+                $newSisa = round(max(0.0, (float) $dok->hutang_bayar_orig - $newPay - (float) $dok->total_retur_orig), 2);
+                $this->db->where('id', (int) $al->id_dokumen)->update('acc_pembelian', [
+                    'total_terbayar_orig' => $newPay,
+                    'sisa_hutang_orig'    => $newSisa,
+                    'sisa_hutang_idr'     => round($newSisa * $kDok, 2),
+                    'status_bayar'        => $newSisa <= 0.01 ? 'PAID' : ($newPay > 0.01 ? 'PARTIAL' : 'UNPAID'),
+                ]);
+            }
+        }
+
+        if ($this->db->trans_status() === false) {
+            $this->db->trans_rollback();
+            return ['ok' => false, 'error' => 'Gagal membatalkan alokasi uang muka.'];
+        }
+        $this->db->trans_commit();
+        return ['ok' => true];
     }
 
     public function voidAdvance($idDp, $reason, $userId, $accEngine)

@@ -205,6 +205,19 @@ class Md_acc_company extends CI_Model
             KEY `idx_acc_app_status` (`status`, `tgl_pengajuan`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
 
+        // 6b. Granular Accounting RBAC / Segregation of Duties (`acc_user_role`)
+        $this->_runDdl("CREATE TABLE IF NOT EXISTS `acc_user_role` (
+            `id` INT(11) NOT NULL AUTO_INCREMENT,
+            `pengguna_id` INT(11) NOT NULL,
+            `role_code` ENUM('ADMIN','MANAGER','SUPERVISOR','STAFF_AR','STAFF_AP','KASIR','STAFF_TAX','AUDITOR') NOT NULL DEFAULT 'STAFF_AR',
+            `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+            `catatan` VARCHAR(200) NULL,
+            `updated_by` INT(11) NULL,
+            `updated_at` DATETIME NULL,
+            PRIMARY KEY (`id`),
+            UNIQUE KEY `uniq_acc_ur_uid` (`pengguna_id`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
+
         // 7. Anggaran (Budgeting)
         $this->_runDdl("CREATE TABLE IF NOT EXISTS `acc_anggaran_header` (
             `id` INT(11) NOT NULL AUTO_INCREMENT,
@@ -616,6 +629,19 @@ class Md_acc_company extends CI_Model
                     ->or_like('lg.jenis_aksi', 'Anggaran')
                     ->or_like('lg.jenis_aksi', 'POS')
                     ->or_like('lg.jenis_aksi', 'Manufaktur')
+                    ->or_like('lg.jenis_aksi', 'Persetujuan')
+                    ->or_like('lg.jenis_aksi', 'Revaluasi')
+                    ->or_like('lg.jenis_aksi', 'Tutup Buku')
+                    ->or_like('lg.jenis_aksi', 'Akhir Bulan')
+                    ->or_like('lg.jenis_aksi', 'Saldo Awal')
+                    ->or_like('lg.jenis_aksi', 'Kurs')
+                    ->or_like('lg.jenis_aksi', 'COA')
+                    ->or_like('lg.jenis_aksi', 'Preferensi')
+                    ->or_like('lg.jenis_aksi', 'Payroll')
+                    ->or_like('lg.jenis_aksi', 'Kasbon')
+                    ->or_like('lg.jenis_aksi', 'Uang Muka')
+                    ->or_like('lg.jenis_aksi', 'Rekonsiliasi')
+                    ->or_like('lg.jenis_aksi', 'Role')
                     ->group_end();
             }
             $lRows = $this->db->order_by('lg.log_id', 'DESC')->limit(150)->get()->result();
@@ -631,7 +657,7 @@ class Md_acc_company extends CI_Model
 
     /* ==================== PROYEK ==================== */
 
-    public function getProyekList($status = '')
+    public function getProyekList($status = '', $tglDari = '', $tglSampai = '')
     {
         if (!$this->_tableExists('acc_proyek')) return [];
         $this->db->select('pr.*, dv.nama_divisi')
@@ -646,7 +672,7 @@ class Md_acc_company extends CI_Model
             $r->realisasi_pendapatan = 0.0;
             $r->realisasi_biaya      = 0.0;
             if ($hasProyCol) {
-                $q = $this->db->select("
+                $qb = $this->db->select("
                     COALESCE(SUM(CASE WHEN c.tipe_akun IN ('PENDAPATAN','PENDAPATAN_LAIN') THEN jd.kredit_idr - jd.debit_idr ELSE 0 END), 0) AS rev,
                     COALESCE(SUM(CASE WHEN c.tipe_akun IN ('HPP','BEBAN','BEBAN_LAIN') THEN jd.debit_idr - jd.kredit_idr ELSE 0 END), 0) AS exp
                 ", false)
@@ -654,8 +680,15 @@ class Md_acc_company extends CI_Model
                     ->join('acc_jurnal_header jh', 'jh.id = jd.id_jurnal', 'inner')
                     ->join('acc_coa c', 'c.id = jd.id_coa', 'inner')
                     ->where('jh.status', 'POSTED')
-                    ->where('jd.id_proyek', (int) $r->id)
-                    ->get()->row();
+                    ->where('jh.sumber_modul !=', 'YEAR_END_CLOSING')
+                    ->where('jd.id_proyek', (int) $r->id);
+                if ($tglDari !== '') {
+                    $qb->where('jh.tgl_jurnal >=', $tglDari);
+                }
+                if ($tglSampai !== '') {
+                    $qb->where('jh.tgl_jurnal <=', $tglSampai);
+                }
+                $q = $qb->get()->row();
                 if ($q) {
                     $r->realisasi_pendapatan = round((float) $q->rev, 2);
                     $r->realisasi_biaya      = round((float) $q->exp, 2);
@@ -838,6 +871,8 @@ class Md_acc_company extends CI_Model
             ->join('acc_jurnal_header jh', 'jh.id = jd.id_jurnal', 'inner')
             ->join('acc_coa c', 'c.id = jd.id_coa', 'inner')
             ->where('jh.status', 'POSTED')
+            ->where('jh.sumber_modul !=', 'YEAR_END_CLOSING')
+            ->where("NOT EXISTS (SELECT 1 FROM acc_jurnal_header jyc WHERE jyc.id = jh.reversal_of_id AND jyc.sumber_modul = 'YEAR_END_CLOSING')", null, false)
             ->where('c.kategori_laporan', 'LABA_RUGI')
             ->where('jh.tgl_jurnal >=', $tglDari)
             ->where('jh.tgl_jurnal <=', $tglSampai)
@@ -863,17 +898,45 @@ class Md_acc_company extends CI_Model
         $rows = array_values($budgetMap);
         usort($rows, function ($a, $b) { return strcmp($a['kode_akun'], $b['kode_akun']); });
         $totB = 0.0; $totA = 0.0;
+        $pnl = [
+            'pendapatan_budget' => 0.0, 'pendapatan_actual' => 0.0,
+            'hpp_budget'        => 0.0, 'hpp_actual'        => 0.0,
+            'beban_budget'      => 0.0, 'beban_actual'      => 0.0,
+        ];
         foreach ($rows as &$r) {
-            $r['variance_idr'] = round($r['actual_idr'] - $r['budget_idr'], 2);
+            $var = round($r['actual_idr'] - $r['budget_idr'], 2);
+            $r['variance_idr']  = $var;
             $r['realisasi_pct'] = $r['budget_idr'] > 0 ? round(($r['actual_idr'] / $r['budget_idr']) * 100, 1) : 0.0;
+            $isRev = in_array($r['tipe_akun'], ['PENDAPATAN', 'PENDAPATAN_LAIN'], true);
+            if (abs($var) <= 0.01) {
+                $r['status_varians'] = 'ON_BUDGET';
+            } elseif ($isRev) {
+                $r['status_varians'] = $var > 0 ? 'FAVORABLE' : 'UNFAVORABLE';
+            } else {
+                $r['status_varians'] = $var < 0 ? 'FAVORABLE' : 'UNFAVORABLE';
+            }
+            if ($isRev) {
+                $pnl['pendapatan_budget'] = round($pnl['pendapatan_budget'] + $r['budget_idr'], 2);
+                $pnl['pendapatan_actual'] = round($pnl['pendapatan_actual'] + $r['actual_idr'], 2);
+            } elseif ($r['tipe_akun'] === 'HPP') {
+                $pnl['hpp_budget'] = round($pnl['hpp_budget'] + $r['budget_idr'], 2);
+                $pnl['hpp_actual'] = round($pnl['hpp_actual'] + $r['actual_idr'], 2);
+            } else {
+                $pnl['beban_budget'] = round($pnl['beban_budget'] + $r['budget_idr'], 2);
+                $pnl['beban_actual'] = round($pnl['beban_actual'] + $r['actual_idr'], 2);
+            }
             $totB = round($totB + $r['budget_idr'], 2);
             $totA = round($totA + $r['actual_idr'], 2);
         }
         unset($r);
+        $pnl['laba_bersih_budget']   = round($pnl['pendapatan_budget'] - $pnl['hpp_budget'] - $pnl['beban_budget'], 2);
+        $pnl['laba_bersih_actual']   = round($pnl['pendapatan_actual'] - $pnl['hpp_actual'] - $pnl['beban_actual'], 2);
+        $pnl['laba_bersih_variance'] = round($pnl['laba_bersih_actual'] - $pnl['laba_bersih_budget'], 2);
         return [
-            'tahun' => $tahun, 'bulan_dari' => $bulanDari, 'bulan_sampai' => $bulanSampai,
-            'rows'  => $rows,
-            'totals' => ['budget_idr' => $totB, 'actual_idr' => $totA, 'variance_idr' => round($totA - $totB, 2)],
+            'tahun'       => $tahun, 'bulan_dari' => $bulanDari, 'bulan_sampai' => $bulanSampai,
+            'rows'        => $rows,
+            'pnl_summary' => $pnl,
+            'totals'      => ['budget_idr' => $totB, 'actual_idr' => $totA, 'variance_idr' => round($totA - $totB, 2)],
         ];
     }
 
@@ -967,6 +1030,116 @@ class Md_acc_company extends CI_Model
         return ['ok' => true, 'no_jurnal' => $jRes['no_jurnal'], 'id_jurnal' => $jRes['id_jurnal']];
     }
 
+    /* ==================== RBAC / USER ROLES ==================== */
+
+    public function getUserRoles()
+    {
+        if (!$this->_tableExists('acc_user_role')) return [];
+        return $this->db->select('ur.*, COALESCE(p.nama, CONCAT("User #", ur.pengguna_id)) AS nama_user, p.jabatan', false)
+            ->from('acc_user_role ur')
+            ->join('pengguna p', 'p.pengguna_id = ur.pengguna_id', 'left')
+            ->order_by('ur.role_code', 'ASC')->order_by('ur.pengguna_id', 'ASC')
+            ->get()->result();
+    }
+
+    public function saveUserRole($penggunaId, $roleCode, $isActive, $catatan, $updatedBy)
+    {
+        $uid  = (int) $penggunaId;
+        $role = strtoupper(trim((string) $roleCode));
+        $valid = ['ADMIN', 'MANAGER', 'SUPERVISOR', 'STAFF_AR', 'STAFF_AP', 'KASIR', 'STAFF_TAX', 'AUDITOR'];
+        if ($uid <= 0 || !in_array($role, $valid, true)) {
+            return ['ok' => false, 'error' => 'Pengguna dan Role Accounting wajib valid.'];
+        }
+        $payload = [
+            'pengguna_id' => $uid,
+            'role_code'   => $role,
+            'is_active'   => ((string) $isActive === '0') ? 0 : 1,
+            'catatan'     => trim((string) $catatan) ?: null,
+            'updated_by'  => (int) $updatedBy,
+            'updated_at'  => date('Y-m-d H:i:s'),
+        ];
+        $ex = $this->db->where('pengguna_id', $uid)->get('acc_user_role')->row();
+        if ($ex) {
+            $this->db->where('id', (int) $ex->id)->update('acc_user_role', $payload);
+            return ['ok' => true, 'id' => (int) $ex->id];
+        }
+        $this->db->insert('acc_user_role', $payload);
+        return ['ok' => true, 'id' => (int) $this->db->insert_id()];
+    }
+
+    /**
+     * Pure Approval Rule Evaluator (unit-testable without DB).
+     * Returns whether a transaction requires approval based on active threshold rules.
+     */
+    public static function evaluateApprovalRule(array $rules, $modul, $nominalIdr, $hasApprovedRequest = false)
+    {
+        $mod = strtoupper(trim((string) $modul));
+        $nom = round(max(0.0, (float) $nominalIdr), 2);
+        $matched = null;
+        foreach ($rules as $r) {
+            $arr = (array) $r;
+            if (isset($arr['is_active']) && (int) $arr['is_active'] !== 1) {
+                continue;
+            }
+            if (strtoupper(trim((string) ($arr['modul_dokumen'] ?? ''))) !== $mod) {
+                continue;
+            }
+            $min = round((float) ($arr['min_nominal_idr'] ?? 0), 2);
+            if ($nom >= $min) {
+                if ($matched === null || $min >= (float) $matched['min_nominal_idr']) {
+                    $matched = $arr;
+                }
+            }
+        }
+        if ($matched === null || $hasApprovedRequest) {
+            return ['ok' => true, 'requires_approval' => false, 'rule' => $matched];
+        }
+        return [
+            'ok'                => false,
+            'requires_approval' => true,
+            'rule'              => $matched,
+            'error'             => sprintf(
+                'Transaksi %s sebesar Rp %s melampaui batas aturan "%s" (>= Rp %s) dan wajib disetujui oleh %s di menu Persetujuan Transaksi terlebih dahulu.',
+                $mod,
+                number_format($nom, 0, ',', '.'),
+                $matched['nama_aturan'] ?? 'Approval',
+                number_format((float) ($matched['min_nominal_idr'] ?? 0), 0, ',', '.'),
+                $matched['approver_nama'] ?? 'Finance Manager'
+            ),
+        ];
+    }
+
+    /**
+     * Live DB Approval Gate wired into posting controllers.
+     */
+    public function checkApprovalGate($modul, $nominalIdr, $refId = 0, $userId = 0)
+    {
+        if (!$this->_tableExists('acc_approval_rule')) {
+            return ['ok' => true, 'requires_approval' => false];
+        }
+        // Admin / Manager directly posting are exempted unless an explicit rule assigns another approver
+        $isMgrOrAdmin = (function_exists('isAdmin') && isAdmin()) || (function_exists('hasAccountingRole') && hasAccountingRole(['MANAGER']));
+        $rules = $this->db->where('modul_dokumen', strtoupper(trim((string) $modul)))->where('is_active', 1)->get('acc_approval_rule')->result_array();
+        if (empty($rules)) {
+            return ['ok' => true, 'requires_approval' => false];
+        }
+        $hasApproved = false;
+        if ((int) $refId > 0 && $this->_tableExists('acc_approval_request')) {
+            $hasApproved = $this->db->where('modul_dokumen', strtoupper(trim((string) $modul)))
+                ->where('ref_id', (int) $refId)
+                ->where('status', 'APPROVED')
+                ->count_all_results('acc_approval_request') > 0;
+        }
+        $eval = self::evaluateApprovalRule($rules, $modul, $nominalIdr, $hasApproved);
+        if (!$eval['ok'] && $isMgrOrAdmin) {
+            $assignedApprover = (int) ($eval['rule']['approver_user_id'] ?? 0);
+            if ($assignedApprover === 0 || $assignedApprover === (int) $userId) {
+                return ['ok' => true, 'requires_approval' => false];
+            }
+        }
+        return $eval;
+    }
+
     /* ==================== PERSETUJUAN TRANSAKSI (APPROVAL) ==================== */
 
     public function getApprovalRules()
@@ -1011,15 +1184,18 @@ class Md_acc_company extends CI_Model
         return $this->db->order_by('id', 'DESC')->limit(200)->get('acc_approval_request')->result();
     }
 
-    public function createApprovalRequest(array $d, $userId, $userNama)
+    public function createApprovalRequest(array $d, $userId, $userNama, $accEngine = null)
     {
-        $no = 'APR/' . date('Ym') . '/' . str_pad((string) ($this->db->count_all('acc_approval_request') + 1), 4, '0', STR_PAD_LEFT);
+        $tgl = !empty($d['tgl_pengajuan']) ? $d['tgl_pengajuan'] : date('Y-m-d');
+        $no  = ($accEngine && method_exists($accEngine, 'generateNoDokumen'))
+            ? $accEngine->generateNoDokumen('APPROVAL', 'APR', $tgl)
+            : ('APR/' . date('Ym') . '/' . str_pad((string) ($this->db->count_all('acc_approval_request') + 1), 4, '0', STR_PAD_LEFT));
         $this->db->insert('acc_approval_request', [
             'no_pengajuan'   => $no,
             'modul_dokumen'  => strtoupper(trim((string) ($d['modul_dokumen'] ?? 'JURNAL'))),
             'ref_id'         => !empty($d['ref_id']) ? (int) $d['ref_id'] : null,
             'ref_no'         => trim((string) ($d['ref_no'] ?? '')) ?: null,
-            'tgl_pengajuan'  => !empty($d['tgl_pengajuan']) ? $d['tgl_pengajuan'] : date('Y-m-d'),
+            'tgl_pengajuan'  => $tgl,
             'nominal_idr'    => round(max(0, (float) ($d['nominal_idr'] ?? 0)), 2),
             'keterangan'     => trim((string) ($d['keterangan'] ?? '')) ?: null,
             'status'         => 'PENDING',
@@ -1037,6 +1213,20 @@ class Md_acc_company extends CI_Model
         $req = $this->db->where('id', (int) $id)->get('acc_approval_request')->row();
         if (!$req) return ['ok' => false, 'error' => 'Pengajuan tidak ditemukan.'];
         if ($req->status !== 'PENDING') return ['ok' => false, 'error' => 'Pengajuan sudah diproses sebelumnya.'];
+        // Segregation of Duties (SoD): requester can NEVER approve their own request
+        if ((int) $userId > 0 && (int) $req->requested_by === (int) $userId) {
+            return ['ok' => false, 'error' => 'Pelanggaran Segregation of Duties (SoD): Pemohon tidak diperbolehkan menyetujui atau menolak pengajuannya sendiri.'];
+        }
+        // Validate designated approver if an active rule specifies one (Admin may override)
+        $isAdm = function_exists('isAdmin') && isAdmin();
+        if (!$isAdm && $this->_tableExists('acc_approval_rule')) {
+            $rules = $this->db->where('modul_dokumen', $req->modul_dokumen)->where('is_active', 1)->get('acc_approval_rule')->result_array();
+            $eval  = self::evaluateApprovalRule($rules, $req->modul_dokumen, (float) $req->nominal_idr, false);
+            $designated = (int) ($eval['rule']['approver_user_id'] ?? 0);
+            if ($designated > 0 && $designated !== (int) $userId) {
+                return ['ok' => false, 'error' => 'Hanya approver yang ditunjuk (' . ($eval['rule']['approver_nama'] ?? ('User #' . $designated)) . ') atau Administrator yang berwenang memproses pengajuan ini.'];
+            }
+        }
         $this->db->where('id', (int) $id)->update('acc_approval_request', [
             'status'           => $dec,
             'approved_by'      => (int) $userId,
@@ -1172,8 +1362,8 @@ class Md_acc_company extends CI_Model
                 'created_by'   => (int) $userId,
             ], $jLines, false);
         } else {
-            // Tolak giro: reverse initial journal
-            $jRes = $accEngine->voidJournal((int) $g->id_jurnal_awal, $alasan ?: ('Giro Tolak #' . $g->no_giro), (int) $userId, false);
+            // Tolak giro: reverse initial journal on bounce date
+            $jRes = $accEngine->voidJournal((int) $g->id_jurnal_awal, $alasan ?: ('Giro Tolak #' . $g->no_giro), $tgl, false);
         }
 
         if (!$jRes['ok']) {

@@ -151,7 +151,23 @@ class Acc_mata_uang extends CI_Controller
     public function ajax_delete_kurs($id = 0)
     {
         $this->_requireAjaxAccess();
+        if (!isAdmin() && !hasAccountingRole(['MANAGER'])) {
+            ajaxReturnDie('error', 'Hanya Administrator atau Finance Manager yang berwenang menghapus riwayat kurs.');
+        }
+        $row = $this->db->where('id', (int) $id)->get('acc_kurs')->row();
+        if (!$row) {
+            ajaxReturnDie('error', 'Data kurs tidak ditemukan.');
+        }
+        // Prevent deleting historical FX rates already used in posted journals on/after effective date
+        $used = $this->db->where('currency_code', $row->currency_code)
+            ->where('tgl_jurnal >=', $row->tgl_berlaku)
+            ->where('status', 'POSTED')
+            ->count_all_results('acc_jurnal_header');
+        if ($used > 0) {
+            ajaxReturnDie('error', 'Riwayat kurs ' . $row->currency_code . ' per ' . $row->tgl_berlaku . ' tidak dapat dihapus karena sudah ada jurnal valas POSTED (audit trail).');
+        }
         $this->md_acc_core->deleteKurs((int) $id);
+        addlog('Hapus Kurs Valas', 'Menghapus kurs ' . $row->currency_code . ' per ' . $row->tgl_berlaku . ' (Rp ' . number_format((float) $row->nilai_kurs, 2) . ')');
         ajaxReturnDie('success', 'Riwayat kurs dihapus.', true);
     }
 }

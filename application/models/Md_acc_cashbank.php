@@ -78,6 +78,8 @@ class Md_acc_cashbank extends CI_Model
                 `atas_nama` VARCHAR(160) NULL DEFAULT NULL,
                 `jenis` ENUM('KAS','BANK') NOT NULL DEFAULT 'BANK',
                 `currency_code` VARCHAR(10) NOT NULL DEFAULT 'IDR',
+                `is_petty_cash` TINYINT(1) NOT NULL DEFAULT 0,
+                `imprest_plafond_idr` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
                 `is_active` TINYINT(1) NOT NULL DEFAULT 1,
                 `catatan` VARCHAR(255) NULL DEFAULT NULL,
                 `created_at` DATETIME NULL DEFAULT NULL,
@@ -85,6 +87,13 @@ class Md_acc_cashbank extends CI_Model
                 PRIMARY KEY (`id`),
                 UNIQUE KEY `uniq_acc_rek_coa` (`id_coa`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;");
+        } else {
+            if (!$this->db->field_exists('is_petty_cash', 'acc_rekening_bank')) {
+                $this->_runDdl("ALTER TABLE `acc_rekening_bank` ADD COLUMN `is_petty_cash` TINYINT(1) NOT NULL DEFAULT 0 AFTER `currency_code`");
+            }
+            if (!$this->db->field_exists('imprest_plafond_idr', 'acc_rekening_bank')) {
+                $this->_runDdl("ALTER TABLE `acc_rekening_bank` ADD COLUMN `imprest_plafond_idr` DECIMAL(18,2) NOT NULL DEFAULT 0.00 AFTER `is_petty_cash`");
+            }
         }
 
         // 2. acc_kas_bank_transaksi
@@ -111,6 +120,7 @@ class Md_acc_cashbank extends CI_Model
                 `deskripsi` TEXT NULL,
                 `status` ENUM('POSTED','VOID') NOT NULL DEFAULT 'POSTED',
                 `id_jurnal` INT(11) UNSIGNED NULL DEFAULT NULL,
+                `id_pencatatan_beban` INT(11) UNSIGNED NULL DEFAULT NULL,
                 `created_by` INT(11) NULL DEFAULT NULL,
                 `created_at` DATETIME NULL DEFAULT NULL,
                 `void_by` INT(11) NULL DEFAULT NULL,
@@ -120,6 +130,8 @@ class Md_acc_cashbank extends CI_Model
                 UNIQUE KEY `uniq_acc_kb_no` (`no_transaksi`),
                 KEY `idx_acc_kb_tgl` (`tgl_transaksi`, `jenis_transaksi`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;");
+        } elseif (!$this->db->field_exists('id_pencatatan_beban', 'acc_kas_bank_transaksi')) {
+            $this->_runDdl("ALTER TABLE `acc_kas_bank_transaksi` ADD COLUMN `id_pencatatan_beban` INT(11) UNSIGNED NULL DEFAULT NULL AFTER `id_jurnal`");
         }
 
         // 3. acc_kas_bank_detail
@@ -393,6 +405,12 @@ class Md_acc_cashbank extends CI_Model
             'catatan'        => trim((string) ($data['catatan'] ?? '')) ?: null,
             'updated_at'     => date('Y-m-d H:i:s'),
         ];
+        if (isset($data['is_petty_cash']) && $this->db->field_exists('is_petty_cash', 'acc_rekening_bank')) {
+            $payload['is_petty_cash'] = !empty($data['is_petty_cash']) ? 1 : 0;
+        }
+        if (isset($data['imprest_plafond_idr']) && $this->db->field_exists('imprest_plafond_idr', 'acc_rekening_bank')) {
+            $payload['imprest_plafond_idr'] = round(max(0.0, (float) $data['imprest_plafond_idr']), 2);
+        }
 
         if ($id > 0) {
             $this->db->where('id', $id)->update('acc_rekening_bank', $payload);
@@ -478,6 +496,24 @@ class Md_acc_cashbank extends CI_Model
             return ['ok' => false, 'error' => 'Minimal 1 baris rincian akun lawan dengan nominal > 0 wajib diisi.'];
         }
 
+        // Petty Cash Imprest overdraft guard: prevent negative balance on imprest petty cash accounts
+        if ($jenis === 'KELUAR' && $this->db->field_exists('is_petty_cash', 'acc_rekening_bank')) {
+            $rekPc = $this->db->where('id_coa', $idCoaKas)->get('acc_rekening_bank')->row();
+            if ($rekPc && (int) ($rekPc->is_petty_cash ?? 0) === 1) {
+                $pcStatus = $this->getPettyCashImprestStatus((int) $rekPc->id);
+                if (($pcStatus['saldo_buku_idr'] - $totIdr) < -0.01) {
+                    return [
+                        'ok'    => false,
+                        'error' => 'Saldo Kas Kecil (Petty Cash Imprest) tidak mencukupi (Sisa Rp '
+                            . number_format($pcStatus['saldo_buku_idr'], 0, ',', '.')
+                            . ', Kebutuhan Pengisian Kembali Rp '
+                            . number_format($pcStatus['replenishment_needed_idr'], 0, ',', '.')
+                            . '). Lakukan pengisian kembali (replenishment) terlebih dahulu.',
+                    ];
+                }
+            }
+        }
+
         $this->db->trans_begin();
 
         $setting = $accEngine->getSetting();
@@ -505,6 +541,9 @@ class Md_acc_cashbank extends CI_Model
         ];
         if (!empty($h['id_divisi']) && $this->db->field_exists('id_divisi', 'acc_kas_bank_transaksi')) {
             $trxInsert['id_divisi'] = (int) $h['id_divisi'];
+        }
+        if (!empty($h['id_pencatatan_beban']) && $jenis === 'KELUAR' && $this->db->field_exists('id_pencatatan_beban', 'acc_kas_bank_transaksi')) {
+            $trxInsert['id_pencatatan_beban'] = (int) $h['id_pencatatan_beban'];
         }
         $this->db->insert('acc_kas_bank_transaksi', $trxInsert);
         $idTrx = (int) $this->db->insert_id();
@@ -536,6 +575,8 @@ class Md_acc_cashbank extends CI_Model
             'currency_code' => $curr,
             'kurs'          => $kurs,
             'id_divisi'     => !empty($h['id_divisi']) ? (int) $h['id_divisi'] : null,
+            'id_departemen' => !empty($h['id_departemen']) ? (int) $h['id_departemen'] : null,
+            'id_proyek'     => !empty($h['id_proyek']) ? (int) $h['id_proyek'] : null,
             'is_auto'       => 1,
             'created_by'    => $userId,
         ], $jLines, false);
@@ -727,11 +768,46 @@ class Md_acc_cashbank extends CI_Model
         return ['ok' => true, 'id' => $idTrx, 'no_transaksi' => $noTrx, 'id_jurnal' => (int) $jRes['id_jurnal'], 'no_jurnal' => $jRes['no_jurnal']];
     }
 
+    /**
+     * Check whether any journal line on a bank account is already locked by Bank Reconciliation.
+     */
+    public function isJournalReconciled($idJurnal)
+    {
+        if ((int) $idJurnal <= 0 || !$this->_tableExistsDirect('acc_rekonsiliasi_mutasi')) {
+            return false;
+        }
+        $cnt = (int) $this->db->select('rm.id')
+            ->from('acc_rekonsiliasi_mutasi rm')
+            ->join('acc_jurnal_detail jd', 'jd.id = rm.id_jurnal_detail', 'inner')
+            ->where('jd.id_jurnal', (int) $idJurnal)
+            ->where('rm.status_cocok', 'MATCHED')
+            ->count_all_results();
+        if ($cnt > 0) {
+            return true;
+        }
+        if ($this->_tableExistsDirect('acc_rekonsiliasi_bank')) {
+            $lockedPer = (int) $this->db->select('rb.id')
+                ->from('acc_rekonsiliasi_bank rb')
+                ->join('acc_jurnal_detail jd', 'jd.id_coa = rb.id_coa', 'inner')
+                ->join('acc_jurnal_header jh', 'jh.id = jd.id_jurnal AND jh.tahun = rb.tahun AND jh.bulan = rb.bulan', 'inner')
+                ->where('jh.id', (int) $idJurnal)
+                ->where('rb.status', 'RECONCILED')
+                ->count_all_results();
+            if ($lockedPer > 0) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public function voidKasBankTrx($idTrx, $reason, $userId, $accEngine)
     {
         $trx = $this->db->where('id', (int) $idTrx)->get('acc_kas_bank_transaksi')->row();
         if (!$trx || $trx->status === 'VOID') {
             return ['ok' => false, 'error' => 'Transaksi tidak ditemukan atau sudah VOID.'];
+        }
+        if (!empty($trx->id_jurnal) && $this->isJournalReconciled((int) $trx->id_jurnal)) {
+            return ['ok' => false, 'error' => 'Transaksi Kas/Bank ini sudah terekonsiliasi di Rekonsiliasi Bank dan terkunci dari VOID.'];
         }
         $this->db->trans_begin();
         if (!empty($trx->id_jurnal)) {
@@ -747,6 +823,10 @@ class Md_acc_cashbank extends CI_Model
             'void_at'     => date('Y-m-d H:i:s'),
             'void_reason' => $reason,
         ]);
+        if (!empty($trx->id_pencatatan_beban) && $trx->jenis_transaksi === 'KELUAR') {
+            $this->load->model('Md_acc_expense', 'md_acc_expense');
+            $this->md_acc_expense->reversePayment((int) $trx->id_pencatatan_beban, (float) $trx->nominal_idr);
+        }
         if ($this->db->trans_status() === false) {
             $this->db->trans_rollback();
             return ['ok' => false, 'error' => 'Gagal membatalkan transaksi Kas/Bank.'];
@@ -781,36 +861,55 @@ class Md_acc_cashbank extends CI_Model
             ? $this->db->where('id_rekonsiliasi', (int) $rekon->id)->order_by('tgl_mutasi', 'ASC')->order_by('id', 'ASC')->get('acc_rekonsiliasi_mutasi')->result()
             : [];
 
-        $endDate = date('Y-m-t', strtotime(sprintf('%04d-%02d-01', (int) $tahun, (int) $bulan)));
-        $bookBalRow = $this->db->select("COALESCE(SUM(jd.debit_idr - jd.kredit_idr), 0) AS saldo_buku", false)
+        $endDate  = date('Y-m-t', strtotime(sprintf('%04d-%02d-01', (int) $tahun, (int) $bulan)));
+        $isValas  = strtoupper((string) ($rek->currency_code ?? 'IDR')) !== 'IDR';
+        $drCol    = $isValas ? 'jd.debit_orig' : 'jd.debit_idr';
+        $crCol    = $isValas ? 'jd.kredit_orig' : 'jd.kredit_idr';
+
+        $bookBalRow = $this->db->select("COALESCE(SUM({$drCol} - {$crCol}), 0) AS saldo_buku", false)
             ->from('acc_jurnal_detail jd')
             ->join('acc_jurnal_header jh', 'jh.id = jd.id_jurnal', 'inner')
             ->where('jd.id_coa', (int) $rek->id_coa)
             ->where('jh.status', 'POSTED')
             ->where('jh.tgl_jurnal <=', $endDate)
             ->get()->row();
-        $saldoBuku = $bookBalRow ? (float) $bookBalRow->saldo_buku : 0.0;
+        $saldoBuku = $bookBalRow ? round((float) $bookBalRow->saldo_buku, 2) : 0.0;
 
-        $bookLines = $this->db->select('jd.id AS id_jurnal_detail, jh.id AS id_jurnal, jh.no_jurnal, jh.tgl_jurnal, jh.deskripsi, jd.keterangan, jd.debit_idr, jd.kredit_idr, rm.id AS matched_mutasi_id')
+        // Include current-month book lines + prior-month unmatched carryover items, excluding void/reversed pairs
+        $bookLines = $this->db->select("jd.id AS id_jurnal_detail, jh.id AS id_jurnal, jh.no_jurnal, jh.tgl_jurnal, jh.deskripsi, jd.keterangan, {$drCol} AS debit_idr, {$crCol} AS kredit_idr, rm.id AS matched_mutasi_id", false)
             ->from('acc_jurnal_detail jd')
             ->join('acc_jurnal_header jh', 'jh.id = jd.id_jurnal', 'inner')
             ->join('acc_rekonsiliasi_mutasi rm', 'rm.id_jurnal_detail = jd.id AND rm.status_cocok = "MATCHED"', 'left', false)
             ->where('jd.id_coa', (int) $rek->id_coa)
             ->where('jh.status', 'POSTED')
-            ->where('jh.tahun', (int) $tahun)
-            ->where('jh.bulan', (int) $bulan)
+            ->where('jh.reversed_by_id IS NULL', null, false)
+            ->where('jh.reversal_of_id IS NULL', null, false)
+            ->where('jh.tgl_jurnal <=', $endDate)
+            ->group_start()
+                ->group_start()->where('jh.tahun', (int) $tahun)->where('jh.bulan', (int) $bulan)->group_end()
+                ->or_where('rm.id IS NULL', null, false)
+            ->group_end()
             ->order_by('jh.tgl_jurnal', 'ASC')
             ->order_by('jd.id', 'ASC')
             ->get()
             ->result();
 
-        $matchedCnt = 0;
+        $matchedCnt       = 0;
+        $depositsInTrans  = 0.0;
+        $outstandingChks  = 0.0;
         foreach ($mutasiRows as $mr) {
             if ($mr->status_cocok === 'MATCHED') {
                 $matchedCnt++;
             }
         }
-        $saldoRek = $rekon ? (float) $rekon->saldo_akhir_rekening_koran : 0.0;
+        foreach ($bookLines as $bl) {
+            if (empty($bl->matched_mutasi_id)) {
+                $depositsInTrans = round($depositsInTrans + (float) $bl->debit_idr, 2);
+                $outstandingChks = round($outstandingChks + (float) $bl->kredit_idr, 2);
+            }
+        }
+        $saldoRek     = $rekon ? (float) $rekon->saldo_akhir_rekening_koran : 0.0;
+        $adjustedBank = round($saldoRek + $depositsInTrans - $outstandingChks, 2);
 
         return [
             'rekening'      => $rek,
@@ -818,12 +917,17 @@ class Md_acc_cashbank extends CI_Model
             'mutasi'        => $mutasiRows,
             'book_lines'    => $bookLines,
             'summary'       => [
-                'saldo_buku'     => $saldoBuku,
-                'saldo_bank'     => $saldoRek,
-                'selisih'        => round($saldoRek - $saldoBuku, 2),
-                'total_mutasi'   => count($mutasiRows),
-                'matched_mutasi' => $matchedCnt,
-                'total_book'     => count($bookLines),
+                'currency_code'       => $rek->currency_code ?: 'IDR',
+                'saldo_buku'          => $saldoBuku,
+                'saldo_bank'          => $saldoRek,
+                'deposits_in_transit' => $depositsInTrans,
+                'outstanding_checks'  => $outstandingChks,
+                'adjusted_bank'       => $adjustedBank,
+                'selisih'             => round($adjustedBank - $saldoBuku, 2),
+                'raw_selisih'         => round($saldoRek - $saldoBuku, 2),
+                'total_mutasi'        => count($mutasiRows),
+                'matched_mutasi'      => $matchedCnt,
+                'total_book'          => count($bookLines),
             ],
         ];
     }
@@ -841,6 +945,10 @@ class Md_acc_cashbank extends CI_Model
         $this->db->trans_begin();
 
         $rekon = $this->db->where('id_rekening', (int) $idRekening)->where('tahun', (int) $tahun)->where('bulan', (int) $bulan)->get('acc_rekonsiliasi_bank')->row();
+        if ($rekon && $rekon->status === 'RECONCILED') {
+            $this->db->trans_rollback();
+            return ['ok' => false, 'error' => 'Periode Rekonsiliasi Bank ini sudah berstatus RECONCILED dan terkunci. Tidak dapat ditimpa ulang.'];
+        }
         $lastSaldo = $saldoAkhirBank !== null ? (float) $saldoAkhirBank : 0.0;
         if ($saldoAkhirBank === null) {
             $lastRow = end($rows);
@@ -850,6 +958,7 @@ class Md_acc_cashbank extends CI_Model
         }
 
         $now = date('Y-m-d H:i:s');
+        $matchedFingerprints = [];
         if ($rekon) {
             $idRekon = (int) $rekon->id;
             $this->db->where('id', $idRekon)->update('acc_rekonsiliasi_bank', [
@@ -857,6 +966,12 @@ class Md_acc_cashbank extends CI_Model
                 'status'                     => 'OPEN',
                 'updated_at'                 => $now,
             ]);
+            // Snapshot matched rows so re-uploading the statement never duplicates already-matched lines
+            $matchedRows = $this->db->where('id_rekonsiliasi', $idRekon)->where('status_cocok', 'MATCHED')->get('acc_rekonsiliasi_mutasi')->result();
+            foreach ($matchedRows as $mr) {
+                $fp = $mr->tgl_mutasi . '|' . number_format((float) $mr->debit_bank, 2, '.', '') . '|' . number_format((float) $mr->kredit_bank, 2, '.', '') . '|' . trim((string) $mr->no_ref);
+                $matchedFingerprints[$fp] = ($matchedFingerprints[$fp] ?? 0) + 1;
+            }
             // Replace unmatched lines only so previously matched ones stay intact
             $this->db->where('id_rekonsiliasi', $idRekon)->where('status_cocok', 'UNMATCHED')->delete('acc_rekonsiliasi_mutasi');
         } else {
@@ -874,18 +989,28 @@ class Md_acc_cashbank extends CI_Model
 
         $inserts = [];
         foreach ($rows as $r) {
+            $drB = round(max(0.0, (float) ($r['debit_bank'] ?? 0)), 2);
+            $crB = round(max(0.0, (float) ($r['kredit_bank'] ?? 0)), 2);
+            $ref = !empty($r['no_ref']) ? substr((string) $r['no_ref'], 0, 95) : null;
+            $fp  = $r['tgl_mutasi'] . '|' . number_format($drB, 2, '.', '') . '|' . number_format($crB, 2, '.', '') . '|' . trim((string) $ref);
+            if (!empty($matchedFingerprints[$fp])) {
+                $matchedFingerprints[$fp]--;
+                continue;
+            }
             $inserts[] = [
                 'id_rekonsiliasi' => $idRekon,
                 'tgl_mutasi'      => $r['tgl_mutasi'],
                 'uraian'          => substr((string) ($r['uraian'] ?? 'Mutasi Bank'), 0, 250),
-                'no_ref'          => !empty($r['no_ref']) ? substr((string) $r['no_ref'], 0, 95) : null,
-                'debit_bank'      => round(max(0.0, (float) ($r['debit_bank'] ?? 0)), 2),
-                'kredit_bank'     => round(max(0.0, (float) ($r['kredit_bank'] ?? 0)), 2),
+                'no_ref'          => $ref,
+                'debit_bank'      => $drB,
+                'kredit_bank'     => $crB,
                 'saldo_bank'      => isset($r['saldo_bank']) ? round((float) $r['saldo_bank'], 2) : null,
                 'status_cocok'    => 'UNMATCHED',
             ];
         }
-        $this->db->insert_batch('acc_rekonsiliasi_mutasi', $inserts);
+        if (!empty($inserts)) {
+            $this->db->insert_batch('acc_rekonsiliasi_mutasi', $inserts);
+        }
 
         if ($this->db->trans_status() === false) {
             $this->db->trans_rollback();
@@ -930,9 +1055,15 @@ class Md_acc_cashbank extends CI_Model
 
     public function setManualMatch($idMutasi, $idJurnalDetail = null)
     {
-        $m = $this->db->where('id', (int) $idMutasi)->get('acc_rekonsiliasi_mutasi')->row();
+        $m = $this->db->select('rm.*, rb.status AS recon_status')
+            ->from('acc_rekonsiliasi_mutasi rm')
+            ->join('acc_rekonsiliasi_bank rb', 'rb.id = rm.id_rekonsiliasi', 'left')
+            ->where('rm.id', (int) $idMutasi)->get()->row();
         if (!$m) {
             return ['ok' => false, 'error' => 'Baris mutasi tidak ditemukan.'];
+        }
+        if (($m->recon_status ?? '') === 'RECONCILED') {
+            return ['ok' => false, 'error' => 'Periode Rekonsiliasi Bank sudah berstatus RECONCILED dan terkunci dari perubahan.'];
         }
         if ($idJurnalDetail) {
             $this->db->where('id', (int) $idMutasi)->update('acc_rekonsiliasi_mutasi', [
@@ -990,8 +1121,17 @@ class Md_acc_cashbank extends CI_Model
         return ['ok' => true, 'no_transaksi' => $res['no_transaksi'], 'no_jurnal' => $res['no_jurnal']];
     }
 
-    public function finalizeReconciliation($idRekening, $bulan, $tahun, $saldoBank, $userId)
+    public function finalizeReconciliation($idRekening, $bulan, $tahun, $saldoBank, $userId, $allowUnbalanced = false)
     {
+        $ws = $this->getReconciliationWorkspace($idRekening, $bulan, $tahun);
+        if (!$ws) {
+            return ['ok' => false, 'error' => 'Rekening tidak ditemukan.'];
+        }
+        $adjBank = round((float) $saldoBank + (float) ($ws['summary']['deposits_in_transit'] ?? 0) - (float) ($ws['summary']['outstanding_checks'] ?? 0), 2);
+        $diff    = round($adjBank - (float) ($ws['summary']['saldo_buku'] ?? 0), 2);
+        if (!$allowUnbalanced && abs($diff) > 0.01) {
+            return ['ok' => false, 'error' => 'Rekonsiliasi belum seimbang! Selisih Adjusted Bank vs Buku = Rp ' . number_format($diff, 2, ',', '.') . '. Cocokkan mutasi atau buat penyesuaian cepat terlebih dahulu.'];
+        }
         $rekon = $this->db->where('id_rekening', (int) $idRekening)->where('tahun', (int) $tahun)->where('bulan', (int) $bulan)->get('acc_rekonsiliasi_bank')->row();
         if (!$rekon) {
             $rek = $this->db->where('id', (int) $idRekening)->get('acc_rekening_bank')->row();
@@ -1019,5 +1159,35 @@ class Md_acc_cashbank extends CI_Model
             'updated_at'                 => date('Y-m-d H:i:s'),
         ]);
         return ['ok' => true];
+    }
+
+    /**
+     * Petty Cash Imprest Fund status: ceiling (plafond), live GL book balance, and replenishment amount needed.
+     */
+    public function getPettyCashImprestStatus($idRekening)
+    {
+        $rek = $this->db->where('id', (int) $idRekening)->get('acc_rekening_bank')->row();
+        if (!$rek) {
+            return ['ok' => false, 'is_petty_cash' => false, 'plafond_idr' => 0.0, 'saldo_buku_idr' => 0.0, 'replenishment_needed_idr' => 0.0];
+        }
+        $balRow = $this->db->select("COALESCE(SUM(jd.debit_idr - jd.kredit_idr), 0) AS bal", false)
+            ->from('acc_jurnal_detail jd')
+            ->join('acc_jurnal_header jh', 'jh.id = jd.id_jurnal', 'inner')
+            ->where('jd.id_coa', (int) $rek->id_coa)
+            ->where('jh.status', 'POSTED')
+            ->get()->row();
+        $saldo   = $balRow ? round((float) $balRow->bal, 2) : 0.0;
+        $plafond = round((float) ($rek->imprest_plafond_idr ?? 0), 2);
+        $need    = $plafond > 0 ? round(max(0.0, $plafond - $saldo), 2) : 0.0;
+        return [
+            'ok'                       => true,
+            'id_rekening'              => (int) $rek->id,
+            'id_coa'                   => (int) $rek->id_coa,
+            'nama_rekening'            => (string) $rek->nama_rekening,
+            'is_petty_cash'            => ((int) ($rek->is_petty_cash ?? 0) === 1),
+            'plafond_idr'              => $plafond,
+            'saldo_buku_idr'           => $saldo,
+            'replenishment_needed_idr' => $need,
+        ];
     }
 }

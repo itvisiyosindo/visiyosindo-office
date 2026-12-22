@@ -80,6 +80,7 @@ class Acc_pph extends CI_Controller
     public function ajax_save()
     {
         $this->_requireAjaxAccess();
+        $id    = (int) $this->input->post('id', true);
         $tgl   = trim((string) $this->input->post('tgl_potong', true)) ?: date('Y-m-d');
         $jenis = strtoupper(trim((string) $this->input->post('jenis_pph', true)));
         $dpp   = (float) str_replace(',', '', (string) $this->input->post('dpp_bruto_idr', true));
@@ -88,31 +89,43 @@ class Acc_pph extends CI_Controller
         if ($pph <= 0 && $dpp > 0 && $rate > 0) {
             $pph = round($dpp * ($rate / 100), 2);
         }
-        $now = date('Y-m-d H:i:s');
-
-        $this->db->insert('acc_pph_transaksi', [
-            'jenis_pph'        => in_array($jenis, ['PPH21', 'PPH22', 'PPH23', 'PPH42'], true) ? $jenis : 'PPH23',
+        $now     = date('Y-m-d H:i:s');
+        $payload = [
+            'jenis_pph'        => in_array($jenis, ['PPH21', 'PPH22', 'PPH23', 'PPH42', 'PPH26'], true) ? $jenis : 'PPH23',
             'arah'             => trim((string) $this->input->post('arah', true)) ?: 'POTONG_SENDIRI',
-            'sumber_modul'     => 'MANUAL',
-            'sumber_id'        => time(),
             'masa_pajak'       => (int) date('n', strtotime($tgl)),
             'tahun_pajak'      => (int) date('Y', strtotime($tgl)),
             'tgl_potong'       => $tgl,
             'no_bukti_potong'  => trim((string) $this->input->post('no_bukti_potong', true)) ?: null,
             'no_dokumen_ref'   => trim((string) $this->input->post('no_dokumen_ref', true)) ?: null,
-            'kode_objek_pajak' => trim((string) $this->input->post('kode_objek_pajak', true)) ?: '24-104-01',
+            'kode_objek_pajak' => trim((string) $this->input->post('kode_objek_pajak', true)) ?: ($jenis === 'PPH26' ? '27-100-04' : '24-104-01'),
             'nama_objek_pajak' => trim((string) $this->input->post('nama_objek_pajak', true)) ?: null,
             'npwp_lawan'       => trim((string) $this->input->post('npwp_lawan', true)) ?: null,
             'nama_lawan'       => trim((string) $this->input->post('nama_lawan', true)) ?: 'Lawan Transaksi',
+            'status_ptkp'      => trim((string) $this->input->post('status_ptkp', true)) ?: null,
+            'country_code'     => strtoupper(trim((string) $this->input->post('country_code', true))) ?: null,
+            'dgt_number'       => trim((string) $this->input->post('dgt_number', true)) ?: null,
             'dpp_bruto_idr'    => $dpp,
             'tarif_persen'     => $rate,
             'pph_idr'          => $pph,
-            'status_lapor'     => 'DRAFT',
             'catatan'          => trim((string) $this->input->post('catatan', true)) ?: null,
-            'created_by'       => (int) sessPenggunaId(),
-            'created_at'       => $now,
             'updated_at'       => $now,
-        ]);
+        ];
+
+        if ($id > 0) {
+            $this->db->where('id', $id)->update('acc_pph_transaksi', $payload);
+            addlog('Update Bukti Potong PPh', 'Update PPh #' . $id . ' (' . $payload['kode_objek_pajak'] . ')');
+            ajaxReturnDie('success', 'Bukti potong PPh berhasil diperbarui.', true);
+        }
+
+        $maxManual = $this->db->select_max('sumber_id')->where('sumber_modul', 'MANUAL')->get('acc_pph_transaksi')->row();
+        $payload['sumber_modul'] = 'MANUAL';
+        $payload['sumber_id']    = max(time(), (int) ($maxManual->sumber_id ?? 0) + 1);
+        $payload['status_lapor'] = 'DRAFT';
+        $payload['created_by']   = (int) sessPenggunaId();
+        $payload['created_at']   = $now;
+        $this->db->insert('acc_pph_transaksi', $payload);
+        addlog('Tambah Bukti Potong PPh', $payload['jenis_pph'] . ' - ' . $payload['nama_lawan']);
         ajaxReturnDie('success', 'Bukti potong PPh berhasil ditambahkan.', true);
     }
 
@@ -135,10 +148,17 @@ class Acc_pph extends CI_Controller
         $tahun = (int) ($this->input->get('tahun', true) ?: date('Y'));
         $rows  = $this->db->where('masa_pajak', $masa)->where('tahun_pajak', $tahun)
             ->where('arah', 'POTONG_SENDIRI')->where_in('jenis_pph', ['PPH23', 'PPH42', 'PPH22'])
+            ->where('status_lapor !=', 'CANCELLED')
             ->get('acc_pph_transaksi')->result_array();
 
-        $peng = $this->md_acc_core->getPengaturan();
-        $xml  = Coretax_xml_generator::buildBpuBulkXml(['npwp_16' => $peng->npwp_16 ?? '', 'nitku_22' => $peng->nitku_22 ?? ''], $rows);
+        $peng   = $this->md_acc_core->getPengaturan();
+        $seller = ['npwp_16' => $peng->npwp_16 ?? '', 'nitku_22' => $peng->nitku_22 ?? ''];
+        $val    = Coretax_xml_generator::validateBupotForCoretax($seller, $rows, 'BPU');
+        if (!$val['valid']) {
+            show_error('Validasi e-Bupot Unifikasi Gagal:<br>- ' . implode('<br>- ', array_map('htmlspecialchars', $val['errors'])), 400);
+            return;
+        }
+        $xml = Coretax_xml_generator::buildBpuBulkXml($seller, $rows);
 
         if (!empty($rows)) {
             $ids = array_column($rows, 'id');
@@ -157,16 +177,52 @@ class Acc_pph extends CI_Controller
         $masa  = (int) ($this->input->get('masa', true) ?: date('n'));
         $tahun = (int) ($this->input->get('tahun', true) ?: date('Y'));
         $rows  = $this->db->where('masa_pajak', $masa)->where('tahun_pajak', $tahun)
-            ->where('jenis_pph', 'PPH21')->get('acc_pph_transaksi')->result_array();
+            ->where('jenis_pph', 'PPH21')->where('status_lapor !=', 'CANCELLED')
+            ->get('acc_pph_transaksi')->result_array();
 
-        $peng = $this->md_acc_core->getPengaturan();
-        $xml  = Coretax_xml_generator::buildBp21BulkXml(['npwp_16' => $peng->npwp_16 ?? '', 'nitku_22' => $peng->nitku_22 ?? ''], $rows);
+        $peng   = $this->md_acc_core->getPengaturan();
+        $seller = ['npwp_16' => $peng->npwp_16 ?? '', 'nitku_22' => $peng->nitku_22 ?? ''];
+        $val    = Coretax_xml_generator::validateBupotForCoretax($seller, $rows, 'BP21');
+        if (!$val['valid']) {
+            show_error('Validasi e-Bupot PPh 21 Gagal:<br>- ' . implode('<br>- ', array_map('htmlspecialchars', $val['errors'])), 400);
+            return;
+        }
+        $xml = Coretax_xml_generator::buildBp21BulkXml($seller, $rows);
 
         if (!empty($rows)) {
             $ids = array_column($rows, 'id');
             $this->db->where_in('id', $ids)->where('status_lapor', 'DRAFT')->update('acc_pph_transaksi', ['status_lapor' => 'EXPORTED', 'updated_at' => date('Y-m-d H:i:s')]);
         }
         $fname = sprintf('Coretax_eBupot_PPh21_%04d_%02d.xml', $tahun, $masa);
+        header('Content-Type: application/xml; charset=utf-8');
+        header('Content-Disposition: attachment; filename="' . $fname . '"');
+        echo $xml;
+        exit;
+    }
+
+    public function export_bpnr_xml()
+    {
+        $this->_requirePageAccess();
+        $masa  = (int) ($this->input->get('masa', true) ?: date('n'));
+        $tahun = (int) ($this->input->get('tahun', true) ?: date('Y'));
+        $rows  = $this->db->where('masa_pajak', $masa)->where('tahun_pajak', $tahun)
+            ->where('jenis_pph', 'PPH26')->where('status_lapor !=', 'CANCELLED')
+            ->get('acc_pph_transaksi')->result_array();
+
+        $peng   = $this->md_acc_core->getPengaturan();
+        $seller = ['npwp_16' => $peng->npwp_16 ?? '', 'nitku_22' => $peng->nitku_22 ?? ''];
+        $val    = Coretax_xml_generator::validateBupotForCoretax($seller, $rows, 'BPNR');
+        if (!$val['valid']) {
+            show_error('Validasi e-Bupot PPh 26 (WPLN) Gagal:<br>- ' . implode('<br>- ', array_map('htmlspecialchars', $val['errors'])), 400);
+            return;
+        }
+        $xml = Coretax_xml_generator::buildBpNrBulkXml($seller, $rows);
+
+        if (!empty($rows)) {
+            $ids = array_column($rows, 'id');
+            $this->db->where_in('id', $ids)->where('status_lapor', 'DRAFT')->update('acc_pph_transaksi', ['status_lapor' => 'EXPORTED', 'updated_at' => date('Y-m-d H:i:s')]);
+        }
+        $fname = sprintf('Coretax_eBupot_PPh26_BpNr_%04d_%02d.xml', $tahun, $masa);
         header('Content-Type: application/xml; charset=utf-8');
         header('Content-Disposition: attachment; filename="' . $fname . '"');
         echo $xml;

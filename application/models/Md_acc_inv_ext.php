@@ -226,7 +226,7 @@ class Md_acc_inv_ext extends CI_Model
     public function getBarangPerGudang($idGudang = 0)
     {
         if (!$this->_tableExists('acc_stok_layer')) return [];
-        $this->db->select('g.id_gudang, g.nama_gudang, b.id_barang, b.kode_barang, b.nama_barang, sb.nama_satuan, SUM(l.qty_sisa) AS qty_sisa, SUM(l.qty_sisa * l.unit_cost_idr) AS nilai_idr', false)
+        $this->db->select('g.id_gudang, g.nama_gudang, b.id_barang, b.kode_barang, b.nama_barang, sb.nama_satuan, SUM(l.qty_sisa) AS qty_sisa, SUM(l.qty_sisa * l.total_unit_cost_idr) AS nilai_idr', false)
             ->from('acc_stok_layer l')
             ->join('barang b', 'b.id_barang = l.id_barang', 'inner')
             ->join('gudang g', 'g.id_gudang = l.id_gudang', 'left')

@@ -136,6 +136,7 @@ class Md_acc_reports_catalog extends CI_Model
             ['id' => 'rekonsiliasi_bank',       'cat' => 'kas_bank', 'sub' => 'Rekonsiliasi & Giro', 'title' => 'Laporan Rekonsiliasi Bank', 'desc' => 'Daftar mutasi rekening koran terekonsiliasi vs belum terekonsiliasi', 'icon' => 'fas fa-check-double', 'ic' => 'purple', 'mode' => 'generic'],
             ['id' => 'arus_kas_per_akun',       'cat' => 'kas_bank', 'sub' => 'Rekonsiliasi & Giro', 'title' => 'Arus Kas per Akun Kas/Bank', 'desc' => 'Ringkasan aliran masuk, keluar & perubahan bersih per rekening', 'icon' => 'fas fa-chart-area', 'ic' => 'blue', 'mode' => 'generic'],
             ['id' => 'daftar_giro',             'cat' => 'kas_bank', 'sub' => 'Rekonsiliasi & Giro', 'title' => 'Daftar Giro Masuk & Giro Keluar', 'desc' => 'Monitoring giro/cek mundur, tanggal jatuh tempo & status kliring cair/tolak', 'icon' => 'fas fa-money-check', 'ic' => 'orange', 'mode' => 'generic'],
+            ['id' => 'proyeksi_arus_kas_90',    'cat' => 'kas_bank', 'sub' => 'Proyeksi Likuiditas (CFO)', 'title' => 'Proyeksi Arus Kas 30–60–90 Hari', 'desc' => 'Estimasi likuiditas kas/bank 90 hari ke depan dari AR, AP, Giro & Beban Berulang', 'icon' => 'fas fa-chart-line', 'ic' => 'teal', 'mode' => 'generic', 'date_mode' => 'as_of'],
 
             // 5. PIUTANG (8)
             ['id' => 'ringkasan_piutang',       'cat' => 'piutang', 'sub' => 'Saldo & Kartu Piutang', 'title' => 'Ringkasan Piutang Pelanggan', 'desc' => 'Total tagihan, terbayar & sisa piutang per pelanggan', 'icon' => 'fas fa-users', 'ic' => 'orange', 'mode' => 'generic', 'date_mode' => 'as_of'],
@@ -326,8 +327,23 @@ class Md_acc_reports_catalog extends CI_Model
                     ['key' => 'actual_idr', 'label' => 'Aktual GL (IDR)', 'type' => 'num'],
                     ['key' => 'variance_idr', 'label' => 'Selisih (IDR)', 'type' => 'num'],
                     ['key' => 'realisasi_pct', 'label' => 'Realisasi %', 'type' => 'pct'],
+                    ['key' => 'status_varians', 'label' => 'Status', 'type' => 'badge'],
                 ];
                 $out['rows']   = $d['rows'];
+                $pnlS          = $d['pnl_summary'] ?? null;
+                if ($pnlS) {
+                    $out['rows'][] = [
+                        'kode_akun'      => '',
+                        'nama_akun'      => 'ESTIMASI LABA BERSIH (ANGGARAN vs AKTUAL)',
+                        'tipe_akun'      => 'SUMMARY',
+                        'budget_idr'     => $pnlS['laba_bersih_budget'],
+                        'actual_idr'     => $pnlS['laba_bersih_actual'],
+                        'variance_idr'   => $pnlS['laba_bersih_variance'],
+                        'realisasi_pct'  => $pnlS['laba_bersih_budget'] != 0 ? round(($pnlS['laba_bersih_actual'] / $pnlS['laba_bersih_budget']) * 100, 1) : 0.0,
+                        'status_varians' => $pnlS['laba_bersih_variance'] >= 0 ? 'FAVORABLE' : 'UNFAVORABLE',
+                        '_row_type'      => 'total',
+                    ];
+                }
                 $out['totals'] = ['nama_akun' => 'TOTAL', 'budget_idr' => $d['totals']['budget_idr'], 'actual_idr' => $d['totals']['actual_idr'], 'variance_idr' => $d['totals']['variance_idr']];
                 break;
 
@@ -376,8 +392,12 @@ class Md_acc_reports_catalog extends CI_Model
 
             case 'arus_kas_tak_langsung':
             case 'arus_kas_langsung':
-                $d = $mdReports->getArusKas($dari, $sampai);
-                $out['title'] = $rep === 'arus_kas_langsung' ? 'Laporan Arus Kas (Metode Langsung)' : 'Laporan Arus Kas (Metode Tak Langsung)';
+                $d = ($rep === 'arus_kas_tak_langsung')
+                    ? $mdReports->getArusKasTakLangsung($dari, $sampai)
+                    : $mdReports->getArusKas($dari, $sampai);
+                $out['title'] = $rep === 'arus_kas_langsung'
+                    ? 'Laporan Arus Kas (Metode Langsung — PSAK 2)'
+                    : 'Laporan Arus Kas (Metode Tak Langsung — PSAK 2)';
                 $out['orientation'] = 'portrait';
                 $out['columns'] = [
                     ['key' => 'uraian', 'label' => 'Uraian Aktivitas Arus Kas', 'type' => 'text'],
@@ -389,6 +409,9 @@ class Md_acc_reports_catalog extends CI_Model
                         $out['rows'][] = ['uraian' => '  ' . $it['label'], 'nilai' => $it['nilai']];
                     }
                     $out['rows'][] = ['uraian' => 'Arus Kas Bersih ' . $meta[0], 'nilai' => $meta[1], '_row_type' => 'subtotal'];
+                }
+                if (abs((float) ($d['efek_kurs'] ?? 0)) > 0.009) {
+                    $out['rows'][] = ['uraian' => 'Efek Perubahan Kurs Valas pada Kas & Bank (PSAK 2)', 'nilai' => (float) $d['efek_kurs']];
                 }
                 $out['rows'][] = ['uraian' => 'Kenaikan / (Penurunan) Bersih Kas & Bank', 'nilai' => $d['net_change'], '_row_type' => 'subtotal'];
                 $out['rows'][] = ['uraian' => 'Saldo Kas & Setara Kas Awal Periode', 'nilai' => $d['opening_cash']];
@@ -443,7 +466,11 @@ class Md_acc_reports_catalog extends CI_Model
                     ['key' => 'detail', 'label' => 'Temuan / Keterangan', 'type' => 'text'],
                 ];
                 foreach (($d['checks'] ?? []) as $ch) {
-                    $out['rows'][] = ['label' => $ch['label'] ?? '-', 'status' => $ch['status'] ?? 'INFO', 'detail' => $ch['detail'] ?? ($ch['message'] ?? '-')];
+                    $out['rows'][] = [
+                        'label'  => $ch['judul'] ?? ($ch['label'] ?? '-'),
+                        'status' => $ch['severity'] ?? ($ch['status'] ?? 'INFO'),
+                        'detail' => $ch['pesan'] ?? ($ch['detail'] ?? ($ch['message'] ?? '-')),
+                    ];
                 }
                 break;
 
@@ -493,7 +520,7 @@ class Md_acc_reports_catalog extends CI_Model
                     ['key' => 'status','label' => 'Status', 'type' => 'badge'],
                 ];
                 $tk = $tr = $te = $tl = 0.0;
-                foreach ($this->md_acc_company->getProyekList('') as $pr) {
+                foreach ($this->md_acc_company->getProyekList('', $dari, $sampai) as $pr) {
                     $out['rows'][] = ['kode' => $pr->kode_proyek, 'nama' => $pr->nama_proyek, 'pel' => $pr->nama_pelanggan ?: '-', 'kontrak' => (float) $pr->nilai_kontrak_idr, 'rev' => (float) $pr->realisasi_pendapatan, 'exp' => (float) $pr->realisasi_biaya, 'laba' => (float) $pr->laba_proyek, 'status' => $pr->status];
                     $tk += (float) $pr->nilai_kontrak_idr; $tr += (float) $pr->realisasi_pendapatan; $te += (float) $pr->realisasi_biaya; $tl += (float) $pr->laba_proyek;
                 }
@@ -576,7 +603,7 @@ class Md_acc_reports_catalog extends CI_Model
                     ['key' => 'saldo_idr', 'label' => 'Saldo s/d Tanggal (IDR)', 'type' => 'num'],
                 ];
                 $rows = $this->db->select("c.id, c.kode_akun, c.nama_akun, c.tipe_akun, c.saldo_normal,
-                    COALESCE((SELECT SUM(CASE WHEN c.saldo_normal='DEBIT' THEN jd.debit_idr - jd.kredit_idr ELSE jd.kredit_idr - jd.debit_idr END)
+                    COALESCE((SELECT SUM(CASE WHEN c.saldo_normal IN ('D','DEBIT') THEN jd.debit_idr - jd.kredit_idr ELSE jd.kredit_idr - jd.debit_idr END)
                               FROM acc_jurnal_detail jd INNER JOIN acc_jurnal_header jh ON jh.id=jd.id_jurnal
                               WHERE jd.id_coa = c.id AND jh.status='POSTED' AND jh.tgl_jurnal <= " . $this->db->escape($asOf) . "), 0) AS saldo_idr", false)
                     ->from('acc_coa c')->where('c.is_active', 1)->order_by('c.kode_akun', 'ASC')->get()->result_array();
@@ -641,7 +668,10 @@ class Md_acc_reports_catalog extends CI_Model
                     ['key' => 'status', 'label' => 'Status', 'type' => 'badge'],
                 ];
                 if ($this->_tableExists('acc_payroll_posting')) {
-                    $rows = $this->db->order_by('tahun', 'DESC')->order_by('bulan', 'DESC')->get('acc_payroll_posting')->result_array();
+                    $rows = $this->db->select("COALESCE(jh.no_jurnal, CONCAT('PAY-', p.tahun, '-', LPAD(p.bulan, 2, '0'))) AS no_dokumen, p.tahun, p.bulan, p.jumlah_karyawan AS jml_karyawan, p.total_bruto_idr, p.total_pph21_idr, p.total_gaji_bersih_idr AS total_netto_idr, p.status", false)
+                        ->from('acc_payroll_posting p')
+                        ->join('acc_jurnal_header jh', 'jh.id = p.id_jurnal', 'left')
+                        ->order_by('p.tahun', 'DESC')->order_by('p.bulan', 'DESC')->get()->result_array();
                     $tb = $tp = $tn = 0.0;
                     foreach ($rows as $r) {
                         $r['periode'] = sprintf('%02d/%04d', (int) ($r['bulan'] ?? 0), (int) ($r['tahun'] ?? 0));
@@ -689,7 +719,7 @@ class Md_acc_reports_catalog extends CI_Model
                     ['key' => 'status', 'label' => 'Status', 'type' => 'badge'],
                 ];
                 if ($this->_tableExists('acc_kas_bank_transaksi')) {
-                    $rows = $this->db->select("t.no_transaksi, t.tgl_transaksi, CONCAT(ca.kode_akun, ' - ', ca.nama_akun) AS rekening, COALESCE(t.pihak_terkait, ct.nama_akun, '-') AS pihak_terkait, COALESCE(t.deskripsi, '-') AS deskripsi, t.total_idr, t.status", false)
+                    $rows = $this->db->select("t.no_transaksi, t.tgl_transaksi, CONCAT(ca.kode_akun, ' - ', ca.nama_akun) AS rekening, COALESCE(t.pihak_terkait, ct.nama_akun, '-') AS pihak_terkait, COALESCE(t.deskripsi, '-') AS deskripsi, t.nominal_idr AS total_idr, t.status", false)
                         ->from('acc_kas_bank_transaksi t')->join('acc_coa ca', 'ca.id = t.id_coa_asal', 'left')->join('acc_coa ct', 'ct.id = t.id_coa_tujuan', 'left')
                         ->where('t.jenis_transaksi', $mapType[$rep][0])->where('t.status !=', 'VOID')
                         ->where('t.tgl_transaksi >=', $dari)->where('t.tgl_transaksi <=', $sampai)->order_by('t.tgl_transaksi', 'DESC')->get()->result_array();
@@ -707,7 +737,7 @@ class Md_acc_reports_catalog extends CI_Model
                     ['key' => 'no_ref', 'label' => 'Referensi', 'type' => 'text'],
                     ['key' => 'debit_bank', 'label' => 'Debit / Keluar', 'type' => 'num'],
                     ['key' => 'kredit_bank', 'label' => 'Kredit / Masuk', 'type' => 'num'],
-                    ['key' => 'status_match', 'label' => 'Status Rekonsiliasi', 'type' => 'badge'],
+                    ['key' => 'status_cocok', 'label' => 'Status Rekonsiliasi', 'type' => 'badge'],
                 ];
                 if ($this->_tableExists('acc_rekonsiliasi_mutasi')) {
                     $rows = $this->db->where('tgl_mutasi >=', $dari)->where('tgl_mutasi <=', $sampai)->order_by('tgl_mutasi', 'ASC')->limit(500)->get('acc_rekonsiliasi_mutasi')->result_array();
@@ -737,6 +767,44 @@ class Md_acc_reports_catalog extends CI_Model
                 }
                 break;
 
+            case 'proyeksi_arus_kas_90':
+                $fc = $mdReports->getCashFlowForecast($asOf);
+                $out['title'] = 'Proyeksi Arus Kas & Likuiditas 30–60–90 Hari' . (!empty($fc['has_liquidity_warning']) ? ' [PERINGATAN DEFISIT]' : '');
+                $out['period_label'] = $fmtAsOf($asOf) . ' (Proyeksi +90 Hari)';
+                $out['columns'] = [
+                    ['key' => 'label',             'label' => 'Rentang Waktu', 'type' => 'text'],
+                    ['key' => 'ar_inflow',         'label' => 'Tagihan AR', 'type' => 'num'],
+                    ['key' => 'giro_masuk',        'label' => 'Giro Masuk', 'type' => 'num'],
+                    ['key' => 'ap_outflow',        'label' => 'Hutang AP', 'type' => 'num'],
+                    ['key' => 'giro_keluar',       'label' => 'Giro Keluar', 'type' => 'num'],
+                    ['key' => 'recurring_outflow', 'label' => 'Beban Berulang', 'type' => 'num'],
+                    ['key' => 'net_cashflow',      'label' => 'Arus Kas Bersih', 'type' => 'num'],
+                    ['key' => 'ending_balance',    'label' => 'Proyeksi Saldo Kas', 'type' => 'num'],
+                    ['key' => 'status',            'label' => 'Likuiditas', 'type' => 'badge'],
+                ];
+                $out['rows'][] = [
+                    'label' => 'Saldo Kas & Bank Awal (' . $asOf . ')',
+                    'ar_inflow' => 0, 'giro_masuk' => 0, 'ap_outflow' => 0, 'giro_keluar' => 0,
+                    'recurring_outflow' => 0, 'net_cashflow' => 0,
+                    'ending_balance' => $fc['opening_cash'],
+                    'status' => $fc['opening_cash'] >= 0 ? 'AMAN' : 'DEFISIT',
+                    '_row_type' => 'subtotal',
+                ];
+                $tIn = $tOut = $tNet = 0.0;
+                foreach (($fc['buckets'] ?? []) as $bk) {
+                    $bk['status'] = !empty($bk['is_deficit']) ? 'DEFISIT' : 'AMAN';
+                    $out['rows'][] = $bk;
+                    $tIn  += (float) $bk['total_inflow'];
+                    $tOut += (float) $bk['total_outflow'];
+                    $tNet += (float) $bk['net_cashflow'];
+                }
+                $out['totals'] = [
+                    'label'          => 'PROYEKSI AKHIR 90 HARI',
+                    'net_cashflow'   => round($tNet, 2),
+                    'ending_balance' => $fc['ending_90d_balance'],
+                ];
+                break;
+
             /* ---------- 5. PIUTANG (AR) ---------- */
             case 'ringkasan_piutang':
             case 'faktur_jual_belum_lunas':
@@ -745,9 +813,9 @@ class Md_acc_reports_catalog extends CI_Model
             case 'piutang_per_sales':
                 $out['period_label'] = $fmtAsOf($asOf);
                 $invs = $this->_tableExists('invoice')
-                    ? $this->db->select("i.id_invoice, i.no_invoice, i.tgl_invoice, COALESCE(i.tgl_jatuh_tempo, i.tgl_invoice) AS jt, i.id_customer, COALESCE(c.nama_customer, '-') AS pelanggan, COALESCE(p.nama, 'Tanpa Sales') AS sales, i.grand_total_dec, i.terbayar_dec, i.sisa_piutang_dec", false)
+                    ? $this->db->select("i.id_invoice, i.no_invoice, i.tgl_invoice, COALESCE(i.tgl_jatuh_tempo, i.tgl_invoice) AS jt, i.id_customer, COALESCE(c.nama_customer, '-') AS pelanggan, COALESCE(p.nama, 'Tanpa Sales') AS sales, (i.grand_total_dec * COALESCE(i.kurs, 1)) AS grand_total_dec, (i.total_terbayar_dec * COALESCE(i.kurs, 1)) AS terbayar_dec, (i.sisa_piutang_dec * COALESCE(i.kurs, 1)) AS sisa_piutang_dec", false)
                         ->from('invoice i')->join('customer c', 'c.id_customer = i.id_customer', 'left')->join('pengguna p', 'p.pengguna_id = i.id_marketing', 'left')
-                        ->where('i.status_posting', 'POSTED')->where('i.tgl_invoice <=', $asOf)->where('i.sisa_piutang_dec >', 0.01)
+                        ->where('i.status', 1)->where('i.status_posting', 'POSTED')->where('i.tgl_invoice <=', $asOf)->where('i.sisa_piutang_dec >', 0.01)
                         ->order_by('jt', 'ASC')->get()->result()
                     : [];
                 $asTs = strtotime($asOf);
@@ -814,10 +882,10 @@ class Md_acc_reports_catalog extends CI_Model
                     ['key' => 'status', 'label' => 'Status', 'type' => 'badge'],
                 ];
                 if ($this->_tableExists('acc_pembayaran_piutang')) {
-                    $rows = $this->db->select("p.no_bukti, p.tgl_bayar, COALESCE(c.nama_customer, '-') AS pelanggan, COALESCE(cb.nama_akun, p.metode_bayar, '-') AS metode, p.total_diterima_idr, p.total_pph_idr, p.status", false)
+                    $rows = $this->db->select("p.no_pembayaran AS no_bukti, p.tgl_pembayaran AS tgl_bayar, COALESCE(c.nama_customer, '-') AS pelanggan, COALESCE(cb.nama_akun, p.metode_bayar, '-') AS metode, p.total_diterima_idr, p.total_potongan_pph_idr AS total_pph_idr, p.status", false)
                         ->from('acc_pembayaran_piutang p')->join('customer c', 'c.id_customer = p.id_customer', 'left')->join('acc_coa cb', 'cb.id = p.id_coa_kas_bank', 'left')
-                        ->where('p.status !=', 'VOID')->where('p.tgl_bayar >=', $dari)->where('p.tgl_bayar <=', $sampai)
-                        ->order_by('p.tgl_bayar', 'DESC')->get()->result_array();
+                        ->where('p.status !=', 'VOID')->where('p.tgl_pembayaran >=', $dari)->where('p.tgl_pembayaran <=', $sampai)
+                        ->order_by('p.tgl_pembayaran', 'DESC')->get()->result_array();
                     $td = $tp = 0.0;
                     foreach ($rows as $r) { $out['rows'][] = $r; $td += (float) $r['total_diterima_idr']; $tp += (float) $r['total_pph_idr']; }
                     $out['totals'] = ['pelanggan' => 'TOTAL PENERIMAAN AR', 'total_diterima_idr' => $td, 'total_pph_idr' => $tp];
@@ -831,7 +899,7 @@ class Md_acc_reports_catalog extends CI_Model
                 $out['columns'] = [
                     ['key' => 'no_dokumen', 'label' => 'No. DP', 'type' => 'text'],
                     ['key' => 'tgl_transaksi', 'label' => 'Tanggal', 'type' => 'date'],
-                    ['key' => 'nama_pihak', 'label' => $tpUm === 'PENJUALAN' ? 'Pelanggan' : 'Pemasok', 'type' => 'text'],
+                    ['key' => 'nama_kontak', 'label' => $tpUm === 'PENJUALAN' ? 'Pelanggan' : 'Pemasok', 'type' => 'text'],
                     ['key' => 'nominal_idr', 'label' => 'Nilai DP (IDR)', 'type' => 'num'],
                     ['key' => 'terpakai_idr', 'label' => 'Teralokasi', 'type' => 'num'],
                     ['key' => 'sisa_idr', 'label' => 'Sisa DP', 'type' => 'num'],
@@ -846,7 +914,7 @@ class Md_acc_reports_catalog extends CI_Model
                         $r['sisa_idr']     = round((float) $r['sisa_orig'] * $k, 2);
                         $out['rows'][] = $r; $tn += (float) $r['nominal_idr']; $tu += $r['terpakai_idr']; $ts += $r['sisa_idr'];
                     }
-                    $out['totals'] = ['nama_pihak' => 'TOTAL UANG MUKA', 'nominal_idr' => $tn, 'terpakai_idr' => $tu, 'sisa_idr' => $ts];
+                    $out['totals'] = ['nama_kontak' => 'TOTAL UANG MUKA', 'nominal_idr' => $tn, 'terpakai_idr' => $tu, 'sisa_idr' => $ts];
                 }
                 break;
 
@@ -924,7 +992,7 @@ class Md_acc_reports_catalog extends CI_Model
                 $out['title'] = 'Daftar Retur Penjualan (Credit Note)';
                 $out['columns'] = [['key' => 'no_retur', 'label' => 'No. Retur', 'type' => 'text'], ['key' => 'tgl_retur', 'label' => 'Tanggal', 'type' => 'date'], ['key' => 'pelanggan', 'label' => 'Pelanggan', 'type' => 'text'], ['key' => 'dpp_idr', 'label' => 'DPP', 'type' => 'num'], ['key' => 'ppn_idr', 'label' => 'PPN', 'type' => 'num'], ['key' => 'grand_total_idr', 'label' => 'Total Retur', 'type' => 'num'], ['key' => 'status', 'label' => 'Status', 'type' => 'badge']];
                 if ($this->_tableExists('acc_retur_penjualan')) {
-                    $rows = $this->db->select("r.no_retur, r.tgl_retur, COALESCE(c.nama_customer,'-') AS pelanggan, r.dpp_idr, r.ppn_idr, r.grand_total_idr, r.status", false)
+                    $rows = $this->db->select("r.no_retur, r.tgl_retur, COALESCE(c.nama_customer,'-') AS pelanggan, r.dpp_retur_idr AS dpp_idr, r.ppn_retur_idr AS ppn_idr, r.total_retur_idr AS grand_total_idr, r.status", false)
                         ->from('acc_retur_penjualan r')->join('customer c', 'c.id_customer=r.id_customer', 'left')
                         ->where('r.status !=', 'VOID')->where('r.tgl_retur >=', $dari)->where('r.tgl_retur <=', $sampai)->order_by('r.tgl_retur', 'DESC')->get()->result_array();
                     $tt = 0.0; foreach ($rows as $r) { $out['rows'][] = $r; $tt += (float) $r['grand_total_idr']; }
@@ -1022,7 +1090,7 @@ class Md_acc_reports_catalog extends CI_Model
             case 'umur_utang_rincian':
                 $out['period_label'] = $fmtAsOf($asOf);
                 $bills = $this->_tableExists('acc_pembelian')
-                    ? $this->db->select("id, no_bill, tgl_bill, COALESCE(tgl_jatuh_tempo, tgl_bill) AS jt, nama_pemasok, currency_code, grand_total_idr, terbayar_idr, sisa_hutang_idr", false)
+                    ? $this->db->select("id, no_bill, tgl_bill, COALESCE(tgl_jatuh_tempo, tgl_bill) AS jt, nama_pemasok, currency_code, grand_total_idr, COALESCE(total_terbayar_orig * kurs, 0) AS terbayar_idr, sisa_hutang_idr", false)
                         ->from('acc_pembelian')->where('status_posting', 'POSTED')->where('tgl_bill <=', $asOf)->where('sisa_hutang_idr >', 0.01)
                         ->order_by('jt', 'ASC')->get()->result()
                     : [];
@@ -1063,7 +1131,10 @@ class Md_acc_reports_catalog extends CI_Model
                 $out['title'] = $rep === 'kartu_utang' ? 'Kartu Utang / Mutasi AP Pemasok' : 'Histori Pembayaran Utang (AP)';
                 $out['columns'] = [['key' => 'no_bukti', 'label' => 'No. Voucher', 'type' => 'text'], ['key' => 'tgl_bayar', 'label' => 'Tanggal', 'type' => 'date'], ['key' => 'nama_pemasok', 'label' => 'Pemasok', 'type' => 'text'], ['key' => 'currency_code', 'label' => 'Valuta', 'type' => 'text'], ['key' => 'total_bayar_idr', 'label' => 'Dibayar (IDR)', 'type' => 'num'], ['key' => 'status', 'label' => 'Status', 'type' => 'badge']];
                 if ($this->_tableExists('acc_pembayaran_hutang')) {
-                    $rows = $this->db->where('status !=', 'VOID')->where('tgl_bayar >=', $dari)->where('tgl_bayar <=', $sampai)->order_by('tgl_bayar', 'DESC')->get('acc_pembayaran_hutang')->result_array();
+                    $rows = $this->db->select("no_pembayaran AS no_bukti, tgl_pembayaran AS tgl_bayar, nama_pemasok, currency_code, total_bayar_idr, status", false)
+                        ->from('acc_pembayaran_hutang')
+                        ->where('status !=', 'VOID')->where('tgl_pembayaran >=', $dari)->where('tgl_pembayaran <=', $sampai)
+                        ->order_by('tgl_pembayaran', 'DESC')->get()->result_array();
                     $tt = 0.0; foreach ($rows as $r) { $out['rows'][] = $r; $tt += (float) $r['total_bayar_idr']; }
                     $out['totals'] = ['nama_pemasok' => 'TOTAL PEMBAYARAN AP', 'total_bayar_idr' => $tt];
                 }
@@ -1142,7 +1213,9 @@ class Md_acc_reports_catalog extends CI_Model
                 $out['title'] = 'Daftar Retur Pembelian (Debit Note)';
                 $out['columns'] = [['key' => 'no_retur', 'label' => 'No. Retur', 'type' => 'text'], ['key' => 'tgl_retur', 'label' => 'Tanggal', 'type' => 'date'], ['key' => 'nama_pemasok', 'label' => 'Pemasok', 'type' => 'text'], ['key' => 'grand_total_idr', 'label' => 'Total Retur (IDR)', 'type' => 'num'], ['key' => 'status', 'label' => 'Status', 'type' => 'badge']];
                 if ($this->_tableExists('acc_retur_pembelian')) {
-                    $rows = $this->db->where('status !=', 'VOID')->where('tgl_retur >=', $dari)->where('tgl_retur <=', $sampai)->order_by('tgl_retur', 'DESC')->get('acc_retur_pembelian')->result_array();
+                    $rows = $this->db->select("no_retur, tgl_retur, nama_pemasok, total_retur_idr AS grand_total_idr, status", false)
+                        ->from('acc_retur_pembelian')
+                        ->where('status !=', 'VOID')->where('tgl_retur >=', $dari)->where('tgl_retur <=', $sampai)->order_by('tgl_retur', 'DESC')->get()->result_array();
                     $tt = 0.0; foreach ($rows as $r) { $out['rows'][] = $r; $tt += (float) $r['grand_total_idr']; }
                     $out['totals'] = ['nama_pemasok' => 'TOTAL RETUR BELI', 'grand_total_idr' => $tt];
                 }
@@ -1152,7 +1225,9 @@ class Md_acc_reports_catalog extends CI_Model
                 $out['title'] = 'Rincian Alokasi Landed Cost & PIB Impor';
                 $out['columns'] = [['key' => 'no_dokumen', 'label' => 'No. Landed Cost', 'type' => 'text'], ['key' => 'tgl_dokumen', 'label' => 'Tanggal', 'type' => 'date'], ['key' => 'no_pib', 'label' => 'No. PIB / AWB', 'type' => 'text'], ['key' => 'total_biaya_idr', 'label' => 'Total Landed Cost', 'type' => 'num'], ['key' => 'status', 'label' => 'Status', 'type' => 'badge']];
                 if ($this->_tableExists('acc_landed_cost')) {
-                    $rows = $this->db->where('status !=', 'VOID')->where('tgl_dokumen >=', $dari)->where('tgl_dokumen <=', $sampai)->order_by('tgl_dokumen', 'DESC')->get('acc_landed_cost')->result_array();
+                    $rows = $this->db->select("no_dokumen, tgl_transaksi AS tgl_dokumen, no_pib, total_landed_cost_idr AS total_biaya_idr, status", false)
+                        ->from('acc_landed_cost')
+                        ->where('status !=', 'VOID')->where('tgl_transaksi >=', $dari)->where('tgl_transaksi <=', $sampai)->order_by('tgl_transaksi', 'DESC')->get()->result_array();
                     $tt = 0.0; foreach ($rows as $r) { $out['rows'][] = $r; $tt += (float) $r['total_biaya_idr']; }
                     $out['totals'] = ['no_pib' => 'TOTAL LANDED COST', 'total_biaya_idr' => $tt];
                 }
@@ -1214,7 +1289,7 @@ class Md_acc_reports_catalog extends CI_Model
                 $out['period_label'] = $fmtAsOf($asOf);
                 $out['columns'] = [['key' => 'kode_barang', 'label' => 'Kode', 'type' => 'text'], ['key' => 'nama_barang', 'label' => 'Barang', 'type' => 'text'], ['key' => 'nama_gudang', 'label' => 'Gudang', 'type' => 'text'], ['key' => 'no_batch', 'label' => 'No. Batch', 'type' => 'text'], ['key' => 'tgl_masuk', 'label' => 'Tgl Masuk', 'type' => 'date'], ['key' => 'umur', 'label' => 'Umur (Hr)', 'type' => 'qty'], ['key' => 'qty_sisa', 'label' => 'Qty Sisa', 'type' => 'qty'], ['key' => 'nilai', 'label' => 'Nilai (IDR)', 'type' => 'num']];
                 if ($this->_tableExists('acc_stok_layer')) {
-                    $rows = $this->db->select('b.kode_barang, b.nama_barang, g.nama_gudang, l.no_batch, l.tgl_masuk, l.qty_sisa, (l.qty_sisa * l.unit_cost_idr) AS nilai', false)
+                    $rows = $this->db->select('b.kode_barang, b.nama_barang, g.nama_gudang, l.no_batch, l.tgl_masuk, l.qty_sisa, (l.qty_sisa * l.total_unit_cost_idr) AS nilai', false)
                         ->from('acc_stok_layer l')->join('barang b', 'b.id_barang=l.id_barang', 'left')->join('gudang g', 'g.id_gudang=l.id_gudang', 'left')
                         ->where('l.qty_sisa >', 0)->order_by('l.tgl_masuk', 'ASC')->limit(500)->get()->result_array();
                     $asTs = strtotime($asOf); $tq = $tv = 0.0;
@@ -1230,7 +1305,7 @@ class Md_acc_reports_catalog extends CI_Model
                 $out['title'] = 'Rincian Penyesuaian Persediaan & Stock Opname';
                 $out['columns'] = [['key' => 'no_adjustment', 'label' => 'No. Dokumen', 'type' => 'text'], ['key' => 'tgl_adjustment', 'label' => 'Tanggal', 'type' => 'date'], ['key' => 'tipe_adjustment', 'label' => 'Tipe', 'type' => 'badge'], ['key' => 'nama_gudang', 'label' => 'Gudang', 'type' => 'text'], ['key' => 'keterangan', 'label' => 'Keterangan', 'type' => 'text'], ['key' => 'total_nilai_idr', 'label' => 'Dampak Nilai (IDR)', 'type' => 'num'], ['key' => 'status', 'label' => 'Status', 'type' => 'badge']];
                 if ($this->_tableExists('acc_stock_adjustment')) {
-                    $rows = $this->db->select('a.no_adjustment, a.tgl_adjustment, a.tipe_adjustment, g.nama_gudang, a.keterangan, a.total_nilai_idr, a.status')
+                    $rows = $this->db->select('a.no_adjustment, a.tgl_adjustment, a.tipe_adjustment, g.nama_gudang, a.keterangan, (COALESCE(a.total_nilai_in_idr, 0) - COALESCE(a.total_nilai_out_idr, 0)) AS total_nilai_idr, a.status', false)
                         ->from('acc_stock_adjustment a')->join('gudang g', 'g.id_gudang=a.id_gudang', 'left')
                         ->where('a.tgl_adjustment >=', $dari)->where('a.tgl_adjustment <=', $sampai)->order_by('a.tgl_adjustment', 'DESC')->get()->result_array();
                     $tv = 0.0; foreach ($rows as $r) { $out['rows'][] = $r; $tv += (float) $r['total_nilai_idr']; }
@@ -1265,7 +1340,7 @@ class Md_acc_reports_catalog extends CI_Model
                 $out['period_label'] = $fmtAsOf($asOf);
                 $out['columns'] = [['key' => 'nama_gudang', 'label' => 'Nama Gudang', 'type' => 'text'], ['key' => 'jml_sku', 'label' => 'Jml SKU', 'type' => 'qty'], ['key' => 'tot_qty', 'label' => 'Total Qty', 'type' => 'qty'], ['key' => 'tot_nilai', 'label' => 'Total Nilai Persediaan (IDR)', 'type' => 'num']];
                 if ($this->_tableExists('acc_stok_layer')) {
-                    $rows = $this->db->select("COALESCE(g.nama_gudang,'Gudang Utama') AS nama_gudang, COUNT(DISTINCT l.id_barang) AS jml_sku, SUM(l.qty_sisa) AS tot_qty, SUM(l.qty_sisa * l.unit_cost_idr) AS tot_nilai", false)
+                    $rows = $this->db->select("COALESCE(g.nama_gudang,'Gudang Utama') AS nama_gudang, COUNT(DISTINCT l.id_barang) AS jml_sku, SUM(l.qty_sisa) AS tot_qty, SUM(l.qty_sisa * l.total_unit_cost_idr) AS tot_nilai", false)
                         ->from('acc_stok_layer l')->join('gudang g', 'g.id_gudang=l.id_gudang', 'left')->where('l.qty_sisa >', 0)->group_by('g.nama_gudang')->order_by('tot_nilai', 'DESC')->get()->result_array();
                     $tq = $tv = 0.0;
                     foreach ($rows as $r) { $out['rows'][] = $r; $tq += (float) $r['tot_qty']; $tv += (float) $r['tot_nilai']; }
@@ -1450,7 +1525,10 @@ class Md_acc_reports_catalog extends CI_Model
                 $out['title'] = $isKel ? 'Rincian Faktur Pajak Keluaran (Coretax)' : 'Rincian Faktur Pajak Masukan (Lokal & PIB)';
                 $out['columns'] = [['key' => 'no_faktur_pajak', 'label' => 'No. Faktur Pajak / PIB', 'type' => 'text'], ['key' => 'tgl_faktur', 'label' => 'Tanggal', 'type' => 'date'], ['key' => 'kode_transaksi', 'label' => 'Kode', 'type' => 'badge'], ['key' => 'nama_lawan', 'label' => 'Lawan Transaksi', 'type' => 'text'], ['key' => 'npwp_lawan', 'label' => 'NPWP', 'type' => 'text'], ['key' => 'dpp_idr', 'label' => 'DPP (IDR)', 'type' => 'num'], ['key' => 'ppn_idr', 'label' => 'PPN (IDR)', 'type' => 'num'], ['key' => 'status_coretax', 'label' => 'Status', 'type' => 'badge']];
                 if ($this->_tableExists('acc_faktur_pajak')) {
-                    $rows = $this->db->where('jenis', $isKel ? 'KELUARAN' : 'MASUKAN')->where('tgl_faktur >=', $dari)->where('tgl_faktur <=', $sampai)->order_by('tgl_faktur', 'ASC')->get('acc_faktur_pajak')->result_array();
+                    $rows = $this->db->select("no_faktur_pajak, tgl_faktur, kode_trx AS kode_transaksi, lawan_nama AS nama_lawan, lawan_npwp AS npwp_lawan, dpp_idr, ppn_idr, status_coretax", false)
+                        ->from('acc_faktur_pajak')
+                        ->where('arah', $isKel ? 'KELUARAN' : 'MASUKAN')->where('tgl_faktur >=', $dari)->where('tgl_faktur <=', $sampai)
+                        ->order_by('tgl_faktur', 'ASC')->get()->result_array();
                     $td = $tp = 0.0;
                     foreach ($rows as $r) { $out['rows'][] = $r; $td += (float) ($r['dpp_idr'] ?? 0); $tp += (float) ($r['ppn_idr'] ?? 0); }
                     $out['totals'] = ['nama_lawan' => 'TOTAL (' . count($rows) . ' FP)', 'dpp_idr' => $td, 'ppn_idr' => $tp];
@@ -1459,21 +1537,90 @@ class Md_acc_reports_catalog extends CI_Model
 
             case 'rekap_spt_masa_ppn':
             case 'rekonsiliasi_ppn_gl':
-                $out['title'] = $rep === 'rekonsiliasi_ppn_gl' ? 'Rekonsiliasi PPN Buku Besar vs Faktur Pajak' : 'Rekapitulasi SPT Masa PPN (Per Masa Pajak)';
-                $out['columns'] = [['key' => 'masa', 'label' => 'Masa Pajak', 'type' => 'text'], ['key' => 'pk', 'label' => 'PPN Keluaran (FP)', 'type' => 'num'], ['key' => 'pm', 'label' => 'PPN Masukan Kredit (FP)', 'type' => 'num'], ['key' => 'net', 'label' => 'Kurang / (Lebih) Bayar', 'type' => 'num'], ['key' => 'status', 'label' => 'Posisi SPT', 'type' => 'badge']];
+                $isRekon = ($rep === 'rekonsiliasi_ppn_gl');
+                $out['title'] = $isRekon ? 'Rekonsiliasi PPN Buku Besar vs Faktur Pajak' : 'Rekapitulasi SPT Masa PPN (Per Masa Pajak)';
+                $out['columns'] = $isRekon
+                    ? [
+                        ['key' => 'masa', 'label' => 'Masa Pajak', 'type' => 'text'],
+                        ['key' => 'pk', 'label' => 'PPN Keluaran (FP)', 'type' => 'num'],
+                        ['key' => 'gl_pk', 'label' => 'PPN Keluaran (GL)', 'type' => 'num'],
+                        ['key' => 'sel_pk', 'label' => 'Selisih PK', 'type' => 'num'],
+                        ['key' => 'pm', 'label' => 'PPN Masukan (FP)', 'type' => 'num'],
+                        ['key' => 'gl_pm', 'label' => 'PPN Masukan (GL)', 'type' => 'num'],
+                        ['key' => 'sel_pm', 'label' => 'Selisih PM', 'type' => 'num'],
+                        ['key' => 'status', 'label' => 'Status Rekon', 'type' => 'badge'],
+                    ]
+                    : [
+                        ['key' => 'masa', 'label' => 'Masa Pajak', 'type' => 'text'],
+                        ['key' => 'pk', 'label' => 'PPN Keluaran (FP)', 'type' => 'num'],
+                        ['key' => 'pm', 'label' => 'PPN Masukan Kredit (FP)', 'type' => 'num'],
+                        ['key' => 'net', 'label' => 'Kurang / (Lebih) Bayar', 'type' => 'num'],
+                        ['key' => 'status', 'label' => 'Posisi SPT', 'type' => 'badge'],
+                    ];
                 if ($this->_tableExists('acc_faktur_pajak')) {
-                    $rows = $this->db->select("DATE_FORMAT(tgl_faktur, '%Y-%m') AS masa,
-                        SUM(CASE WHEN jenis='KELUARAN' THEN ppn_idr ELSE 0 END) AS pk,
-                        SUM(CASE WHEN jenis='MASUKAN' AND COALESCE(dapat_dikreditkan,1)=1 THEN ppn_idr ELSE 0 END) AS pm", false)
+                    $fpRows = $this->db->select("DATE_FORMAT(tgl_faktur, '%Y-%m') AS masa,
+                        SUM(CASE WHEN arah='KELUARAN' AND status_coretax != 'CANCELLED' THEN ppn_idr ELSE 0 END) AS pk,
+                        SUM(CASE WHEN arah='MASUKAN' AND status_coretax != 'CANCELLED' AND COALESCE(is_dikreditkan,1)=1 THEN ppn_idr ELSE 0 END) AS pm", false)
                         ->from('acc_faktur_pajak')->where('tgl_faktur >=', $dari)->where('tgl_faktur <=', $sampai)
                         ->group_by("DATE_FORMAT(tgl_faktur, '%Y-%m')")->order_by('masa', 'ASC')->get()->result_array();
-                    $tpk = $tpm = $tn = 0.0;
-                    foreach ($rows as $r) {
-                        $net = round((float) $r['pk'] - (float) $r['pm'], 2);
-                        $r['net'] = $net; $r['status'] = $net > 0 ? 'KURANG BAYAR' : ($net < 0 ? 'LEBIH BAYAR' : 'NIHIL');
-                        $out['rows'][] = $r; $tpk += (float) $r['pk']; $tpm += (float) $r['pm']; $tn += $net;
+
+                    $byMasa = [];
+                    foreach ($fpRows as $r) {
+                        $byMasa[$r['masa']] = ['masa' => $r['masa'], 'pk' => round((float) $r['pk'], 2), 'pm' => round((float) $r['pm'], 2), 'gl_pk' => 0.0, 'gl_pm' => 0.0];
                     }
-                    $out['totals'] = ['masa' => 'TOTAL PERIODE', 'pk' => $tpk, 'pm' => $tpm, 'net' => $tn];
+
+                    if ($isRekon && $this->_tableExists('acc_jurnal_header') && $this->_tableExists('acc_jurnal_detail') && $this->_tableExists('acc_pengaturan')) {
+                        $set = $this->db->order_by('id', 'ASC')->limit(1)->get('acc_pengaturan')->row();
+                        $coaPk = $set && !empty($set->coa_ppn_keluaran) ? (int) $set->coa_ppn_keluaran : 0;
+                        $coaPmIds = array_values(array_filter([
+                            $set && !empty($set->coa_ppn_masukan) ? (int) $set->coa_ppn_masukan : 0,
+                            $set && !empty($set->coa_ppn_masukan_impor) ? (int) $set->coa_ppn_masukan_impor : 0,
+                        ]));
+                        if ($coaPk > 0) {
+                            $glPkRows = $this->db->select("DATE_FORMAT(jh.tgl_jurnal, '%Y-%m') AS masa, COALESCE(SUM(jd.kredit_idr - jd.debit_idr), 0) AS amt", false)
+                                ->from('acc_jurnal_detail jd')->join('acc_jurnal_header jh', 'jh.id = jd.id_jurnal', 'inner')
+                                ->where('jd.id_coa', $coaPk)->where('jh.status', 'POSTED')
+                                ->where('jh.sumber_modul !=', 'SPT_PPN')
+                                ->where('jh.tgl_jurnal >=', $dari)->where('jh.tgl_jurnal <=', $sampai)
+                                ->group_by("DATE_FORMAT(jh.tgl_jurnal, '%Y-%m')")->get()->result_array();
+                            foreach ($glPkRows as $g) {
+                                if (!isset($byMasa[$g['masa']])) $byMasa[$g['masa']] = ['masa' => $g['masa'], 'pk' => 0.0, 'pm' => 0.0, 'gl_pk' => 0.0, 'gl_pm' => 0.0];
+                                $byMasa[$g['masa']]['gl_pk'] = round((float) $g['amt'], 2);
+                            }
+                        }
+                        if (!empty($coaPmIds)) {
+                            $glPmRows = $this->db->select("DATE_FORMAT(jh.tgl_jurnal, '%Y-%m') AS masa, COALESCE(SUM(jd.debit_idr - jd.kredit_idr), 0) AS amt", false)
+                                ->from('acc_jurnal_detail jd')->join('acc_jurnal_header jh', 'jh.id = jd.id_jurnal', 'inner')
+                                ->where_in('jd.id_coa', $coaPmIds)->where('jh.status', 'POSTED')
+                                ->where('jh.sumber_modul !=', 'SPT_PPN')
+                                ->where('jh.tgl_jurnal >=', $dari)->where('jh.tgl_jurnal <=', $sampai)
+                                ->group_by("DATE_FORMAT(jh.tgl_jurnal, '%Y-%m')")->get()->result_array();
+                            foreach ($glPmRows as $g) {
+                                if (!isset($byMasa[$g['masa']])) $byMasa[$g['masa']] = ['masa' => $g['masa'], 'pk' => 0.0, 'pm' => 0.0, 'gl_pk' => 0.0, 'gl_pm' => 0.0];
+                                $byMasa[$g['masa']]['gl_pm'] = round((float) $g['amt'], 2);
+                            }
+                        }
+                    }
+
+                    ksort($byMasa);
+                    $tpk = $tpm = $tn = $tglPk = $tglPm = $tselPk = $tselPm = 0.0;
+                    foreach ($byMasa as $r) {
+                        if ($isRekon) {
+                            $r['sel_pk'] = round($r['pk'] - $r['gl_pk'], 2);
+                            $r['sel_pm'] = round($r['pm'] - $r['gl_pm'], 2);
+                            $r['status'] = (abs($r['sel_pk']) <= 1.0 && abs($r['sel_pm']) <= 1.0) ? 'COCOK' : 'SELISIH';
+                            $out['rows'][] = $r;
+                            $tpk += $r['pk']; $tglPk += $r['gl_pk']; $tselPk += $r['sel_pk'];
+                            $tpm += $r['pm']; $tglPm += $r['gl_pm']; $tselPm += $r['sel_pm'];
+                        } else {
+                            $net = round($r['pk'] - $r['pm'], 2);
+                            $r['net'] = $net; $r['status'] = $net > 0 ? 'KURANG BAYAR' : ($net < 0 ? 'LEBIH BAYAR' : 'NIHIL');
+                            $out['rows'][] = $r; $tpk += $r['pk']; $tpm += $r['pm']; $tn += $net;
+                        }
+                    }
+                    $out['totals'] = $isRekon
+                        ? ['masa' => 'TOTAL PERIODE', 'pk' => $tpk, 'gl_pk' => $tglPk, 'sel_pk' => $tselPk, 'pm' => $tpm, 'gl_pm' => $tglPm, 'sel_pm' => $tselPm]
+                        : ['masa' => 'TOTAL PERIODE', 'pk' => $tpk, 'pm' => $tpm, 'net' => $tn];
                 }
                 break;
 
@@ -1481,7 +1628,9 @@ class Md_acc_reports_catalog extends CI_Model
                 $out['title'] = 'Daftar Bukti Potong PPh (21 / 22 / 23 / 4(2))';
                 $out['columns'] = [['key' => 'jenis_pph', 'label' => 'Pasal PPh', 'type' => 'badge'], ['key' => 'tgl_transaksi', 'label' => 'Tanggal', 'type' => 'date'], ['key' => 'nama_lawan', 'label' => 'Pihak Dipotong', 'type' => 'text'], ['key' => 'npwp_lawan', 'label' => 'NPWP', 'type' => 'text'], ['key' => 'dpp_idr', 'label' => 'Bruto / DPP', 'type' => 'num'], ['key' => 'tarif_pct', 'label' => 'Tarif %', 'type' => 'pct'], ['key' => 'pph_idr', 'label' => 'Nilai PPh', 'type' => 'num'], ['key' => 'status', 'label' => 'Status', 'type' => 'badge']];
                 if ($this->_tableExists('acc_pph_transaksi')) {
-                    $rows = $this->db->where('tgl_transaksi >=', $dari)->where('tgl_transaksi <=', $sampai)->order_by('tgl_transaksi', 'DESC')->get('acc_pph_transaksi')->result_array();
+                    $rows = $this->db->select("jenis_pph, tgl_potong AS tgl_transaksi, nama_lawan, npwp_lawan, dpp_bruto_idr AS dpp_idr, tarif_persen AS tarif_pct, pph_idr, status_lapor AS status", false)
+                        ->from('acc_pph_transaksi')
+                        ->where('tgl_potong >=', $dari)->where('tgl_potong <=', $sampai)->order_by('tgl_potong', 'DESC')->get()->result_array();
                     $td = $tp = 0.0;
                     foreach ($rows as $r) { $out['rows'][] = $r; $td += (float) ($r['dpp_idr'] ?? 0); $tp += (float) ($r['pph_idr'] ?? 0); }
                     $out['totals'] = ['nama_lawan' => 'TOTAL PPH', 'dpp_idr' => $td, 'pph_idr' => $tp];

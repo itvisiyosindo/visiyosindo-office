@@ -112,7 +112,9 @@
                         <div class="col-md-5 form-group"><label class="acc-form-label">NITKU Pembeli (22 Digit)</label><input type="text" class="form-control" name="lawan_nitku" id="fk_nitku" placeholder="Otomatis +000000 jika kosong"></div>
                         <div class="col-md-4 form-group"><label class="acc-form-label">NIK / No. Dokumen (Non-TIN)</label><input type="text" class="form-control" name="lawan_no_dokumen" id="fk_nodok"></div>
                         <div class="col-md-4 form-group"><label class="acc-form-label">Email Pembeli</label><input type="email" class="form-control" name="lawan_email" id="fk_email"></div>
-                        <div class="col-md-4 form-group"><label class="acc-form-label">AddInfo / FacilityStamp</label><input type="text" class="form-control" name="add_info" id="fk_addinfo" placeholder="Khusus kode 07/08"></div>
+                        <div class="col-md-3 form-group"><label class="acc-form-label">AddInfo (Kode 07/08)</label><input type="text" class="form-control" name="add_info" id="fk_addinfo" placeholder="Kode Keterangan"></div>
+                        <div class="col-md-3 form-group"><label class="acc-form-label">FacilityStamp (Kode 07/08)</label><input type="text" class="form-control" name="facility_stamp" id="fk_facstamp" placeholder="Kode Cap Fasilitas"></div>
+                        <div class="col-md-6 form-group"><label class="acc-form-label">No. FP Diganti (Khusus Replacement)</label><input type="text" class="form-control" name="no_fp_diganti" id="fk_diganti" placeholder="Isi jika Opsi = Replacement"></div>
                         <div class="col-md-12 form-group"><label class="acc-form-label">Alamat Pajak Pembeli</label><input type="text" class="form-control" name="lawan_alamat" id="fk_alamat"></div>
                     </div>
                     <h6 class="acc-section-title mt-1">Rincian Item GoodService (XML)</h6>
@@ -191,6 +193,7 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#fk_jid').val(f.lawan_jenis_id || 'TIN'); $('#fk_npwp').val(f.lawan_npwp || '');
             $('#fk_nitku').val(f.lawan_nitku || ''); $('#fk_nodok').val(f.lawan_no_dokumen || '');
             $('#fk_email').val(f.lawan_email || ''); $('#fk_addinfo').val(f.add_info || '');
+            $('#fk_facstamp').val(f.facility_stamp || ''); $('#fk_diganti').val(f.no_fp_diganti || '');
             $('#fk_alamat').val(f.lawan_alamat || '');
             var h = '';
             (f.items || []).forEach(function(it) {

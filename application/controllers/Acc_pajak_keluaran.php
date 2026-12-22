@@ -108,14 +108,25 @@ class Acc_pajak_keluaran extends CI_Controller
         $noDok    = trim((string) $this->input->post('lawan_no_dokumen', true)) ?: null;
         $alamat   = trim((string) $this->input->post('lawan_alamat', true)) ?: '-';
         $email    = trim((string) $this->input->post('lawan_email', true)) ?: null;
-        $addInfo  = trim((string) $this->input->post('add_info', true)) ?: null;
-        $facStamp = trim((string) $this->input->post('facility_stamp', true)) ?: null;
-        $status   = trim((string) $this->input->post('status_coretax', true)) ?: 'DRAFT';
+        $addInfo   = trim((string) $this->input->post('add_info', true)) ?: null;
+        $facStamp  = trim((string) $this->input->post('facility_stamp', true)) ?: null;
+        $noDiganti = trim((string) $this->input->post('no_fp_diganti', true)) ?: null;
+        $status    = trim((string) $this->input->post('status_coretax', true)) ?: 'DRAFT';
 
         $old = $this->db->where('id', $id)->get('acc_faktur_pajak')->row();
         if (!$old) {
             ajaxReturnDie('error', 'Data faktur pajak tidak ditemukan.');
         }
+
+        $setting   = $this->md_acc_core->getPengaturan();
+        $tarifPpn  = $setting ? (float) $setting->tarif_ppn : 12.0;
+        $ratioLain = ($kodeTrx === '04' || (!empty($setting->gunakan_dpp_nilai_lain) && in_array($kodeTrx, ['02', '03', '07', '08'], true)))
+            ? (((int) ($setting->pembilang_dpp_nilai_lain ?? 11)) / max(1, (int) ($setting->penyebut_dpp_nilai_lain ?? 12)))
+            : 1.0;
+
+        $dppIdr    = round((float) $old->dpp_idr, 2);
+        $newDppLn  = ($old->kode_trx !== $kodeTrx) ? round($dppIdr * $ratioLain, 2) : (float) $old->dpp_nilai_lain_idr;
+        $newPpnIdr = ($old->kode_trx !== $kodeTrx) ? round($newDppLn * ($tarifPpn / 100.0), 2) : (float) $old->ppn_idr;
 
         $upd = [
             'kode_trx'             => $kodeTrx,
@@ -129,24 +140,47 @@ class Acc_pajak_keluaran extends CI_Controller
             'lawan_email'          => $email,
             'add_info'             => $addInfo,
             'facility_stamp'       => $facStamp,
+            'dpp_nilai_lain_idr'   => $newDppLn,
+            'ppn_idr'              => $newPpnIdr,
             'is_dipungut_pemungut' => in_array($kodeTrx, ['02', '03'], true) ? 1 : 0,
             'status_coretax'       => $status,
             'updated_at'           => date('Y-m-d H:i:s'),
         ];
+        if ($this->db->field_exists('no_fp_diganti', 'acc_faktur_pajak')) {
+            $upd['no_fp_diganti'] = $noDiganti;
+        }
         $this->db->where('id', $id)->update('acc_faktur_pajak', $upd);
 
-        // Sync back NPWP/NITKU/Email to customer master if linked to INVOICE
+        // Recalculate XML detail lines whenever kode_trx changed so XML matches updated header
+        if ($old->kode_trx !== $kodeTrx) {
+            $items = $this->db->where('id_faktur_pajak', $id)->get('acc_faktur_pajak_detail')->result();
+            foreach ($items as $it) {
+                $otb = round((float) $it->tax_base * $ratioLain, 2);
+                $vat = round($otb * ($tarifPpn / 100.0), 2);
+                $this->db->where('id', (int) $it->id)->update('acc_faktur_pajak_detail', [
+                    'other_tax_base' => $otb,
+                    'vat_rate'       => $tarifPpn,
+                    'vat'            => $vat,
+                ]);
+            }
+        }
+
+        // Sync back NPWP/NITKU/Email to customer master non-destructively (never wipe existing NPWP when one invoice uses NIK)
         if ($old->sumber_modul === 'INVOICE' && !empty($old->sumber_id)) {
             $inv = $this->db->select('id_customer')->where('id_invoice', (int) $old->sumber_id)->get('invoice')->row();
             if ($inv && !empty($inv->id_customer)) {
-                $this->db->where('id_customer', (int) $inv->id_customer)->update('customer', [
-                    'npwp_16'        => $jenisId === 'TIN' ? $npwp : null,
-                    'nik'            => $jenisId !== 'TIN' ? ($noDok ?: $npwp) : null,
+                $custPatch = [
                     'nitku_22'       => $nitku,
                     'jenis_id_pajak' => $jenisId,
                     'alamat_pajak'   => $alamat,
                     'email_pajak'    => $email,
-                ]);
+                ];
+                if ($jenisId === 'TIN' && $npwp !== null) {
+                    $custPatch['npwp_16'] = $npwp;
+                } elseif ($jenisId !== 'TIN' && ($noDok !== null || $npwp !== null)) {
+                    $custPatch['nik'] = $noDok ?: $npwp;
+                }
+                $this->db->where('id_customer', (int) $inv->id_customer)->update('customer', $custPatch);
             }
         }
 

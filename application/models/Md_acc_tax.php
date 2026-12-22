@@ -167,7 +167,7 @@ class Md_acc_tax extends CI_Model
         if (!$this->_tableExistsDirect('acc_pph_transaksi')) {
             $this->_runDdl("CREATE TABLE IF NOT EXISTS `acc_pph_transaksi` (
                 `id` INT(11) UNSIGNED NOT NULL AUTO_INCREMENT,
-                `jenis_pph` ENUM('PPH21','PPH22','PPH23','PPH42') NOT NULL,
+                `jenis_pph` ENUM('PPH21','PPH22','PPH23','PPH42','PPH26') NOT NULL,
                 `arah` ENUM('POTONG_SENDIRI','DIPOTONG_LAWAN') NOT NULL DEFAULT 'POTONG_SENDIRI',
                 `sumber_modul` VARCHAR(40) NOT NULL DEFAULT 'MANUAL',
                 `sumber_id` INT(11) NOT NULL DEFAULT 0,
@@ -181,10 +181,13 @@ class Md_acc_tax extends CI_Model
                 `npwp_lawan` VARCHAR(35) NULL DEFAULT NULL,
                 `nitku_lawan` VARCHAR(35) NULL DEFAULT NULL,
                 `nama_lawan` VARCHAR(200) NOT NULL,
+                `status_ptkp` VARCHAR(15) NULL DEFAULT NULL,
+                `country_code` VARCHAR(10) NULL DEFAULT NULL,
+                `dgt_number` VARCHAR(80) NULL DEFAULT NULL,
                 `dpp_bruto_idr` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
                 `tarif_persen` DECIMAL(6,2) NOT NULL DEFAULT 2.00,
                 `pph_idr` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
-                `status_lapor` ENUM('DRAFT','EXPORTED','REPORTED') NOT NULL DEFAULT 'DRAFT',
+                `status_lapor` ENUM('DRAFT','EXPORTED','REPORTED','CANCELLED') NOT NULL DEFAULT 'DRAFT',
                 `catatan` TEXT NULL,
                 `created_by` INT(11) NULL DEFAULT NULL,
                 `created_at` DATETIME NULL DEFAULT NULL,
@@ -193,7 +196,22 @@ class Md_acc_tax extends CI_Model
                 UNIQUE KEY `uniq_acc_pph_src` (`jenis_pph`, `sumber_modul`, `sumber_id`),
                 KEY `idx_acc_pph_masa` (`tahun_pajak`, `masa_pajak`, `jenis_pph`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;");
+        } else {
+            // Non-destructive Coretax PPh 26 & Cancel status upgrades on existing DBs
+            $this->_runDdl("ALTER TABLE `acc_pph_transaksi` MODIFY COLUMN `jenis_pph` ENUM('PPH21','PPH22','PPH23','PPH42','PPH26') NOT NULL");
+            $this->_runDdl("ALTER TABLE `acc_pph_transaksi` MODIFY COLUMN `status_lapor` ENUM('DRAFT','EXPORTED','REPORTED','CANCELLED') NOT NULL DEFAULT 'DRAFT'");
+            $this->_addColumnsIfMissing('acc_pph_transaksi', [
+                'status_ptkp'  => "VARCHAR(15) NULL DEFAULT NULL",
+                'country_code' => "VARCHAR(10) NULL DEFAULT NULL",
+                'dgt_number'   => "VARCHAR(80) NULL DEFAULT NULL",
+            ]);
         }
+
+        // Non-destructive Coretax Replacement / Nota Retur columns on acc_faktur_pajak
+        $this->_addColumnsIfMissing('acc_faktur_pajak', [
+            'no_fp_diganti' => "VARCHAR(60) NULL DEFAULT NULL",
+            'no_nota_retur' => "VARCHAR(60) NULL DEFAULT NULL",
+        ]);
 
         $db->db_debug        = $origDebug;
         self::$tablesChecked = true;
@@ -216,15 +234,14 @@ class Md_acc_tax extends CI_Model
         $setting  = $this->md_acc_core->getPengaturan();
         $tarifDef = $setting ? (float) $setting->tarif_ppn : 12.0;
 
-        // Mark existing tax invoices as CANCELLED if source invoice became VOID
+        // Mark existing tax invoices as CANCELLED across any period if source invoice became VOID
         $this->db->query(
             "UPDATE acc_faktur_pajak fp
              INNER JOIN invoice i ON i.id_invoice = fp.sumber_id
              SET fp.status_coretax = 'CANCELLED', fp.updated_at = ?
              WHERE fp.arah = 'KELUARAN' AND fp.sumber_modul = 'INVOICE'
-               AND fp.masa_pajak = ? AND fp.tahun_pajak = ?
                AND (i.status = 2 OR i.status_posting = 'VOID') AND fp.status_coretax != 'CANCELLED'",
-            [$now, $masa, $tahun]
+            [$now]
         );
 
         $qInv = $this->db->select('i.*, c.nama_customer, c.alamat_customer, c.alamat_pajak, c.email_pajak, c.npwp_16, c.nik, c.nitku_22, c.jenis_id_pajak, c.kode_trx_pajak_default')
@@ -255,13 +272,29 @@ class Md_acc_tax extends CI_Model
                 continue;
             }
 
+            $currInv  = strtoupper(trim((string) ($inv->currency_code ?? 'IDR'))) ?: 'IDR';
             $kurs     = (float) ($inv->kurs ?: 1.0);
-            $kodeTrx  = str_pad(trim((string) ($inv->kode_trx_pajak ?: ($inv->kode_trx_pajak_default ?: '04'))), 2, '0', STR_PAD_LEFT);
-            $dppIdr   = round((float) $inv->dpp_dec * $kurs, 2);
-            $dppLain  = round((float) $inv->dpp_nilai_lain_dec * $kurs, 2);
-            $ppnIdr   = round((float) $inv->ppn_dec * $kurs, 2);
+            if ($currInv !== 'IDR') {
+                // Indonesian Tax Law: FX Faktur Pajak MUST use Kurs Pajak KMK (fallback to invoice kurs if KMK unavailable)
+                $kursKmk = $this->md_acc_core->getLatestKurs($currInv, $inv->tgl_invoice, 'PAJAK_KMK');
+                if ($kursKmk > 1.0) {
+                    $kurs = $kursKmk;
+                }
+            }
+            $kodeTrx   = str_pad(trim((string) ($inv->kode_trx_pajak ?: ($inv->kode_trx_pajak_default ?: '04'))), 2, '0', STR_PAD_LEFT);
+            $modePajak = strtoupper(trim((string) ($inv->mode_pajak ?? 'PPN_EXCLUDE')));
+            $dppIdr    = round((float) $inv->dpp_dec * $kurs, 2);
+            $dppLain   = round((float) $inv->dpp_nilai_lain_dec * $kurs, 2);
+            $ppnIdr    = round((float) $inv->ppn_dec * $kurs, 2);
             if ($dppIdr <= 0 && !empty($inv->total)) {
                 $dppIdr = Md_acc_core::parseMoney($inv->sub_total ?? 0);
+            }
+            // Kode 07/08 (Tidak Dipungut / Dibebaskan): Coretax requires showing 12% VAT terutang (dibebaskan)
+            $useLain   = ($kodeTrx === '04' || (!empty($setting->gunakan_dpp_nilai_lain) && in_array($kodeTrx, ['02', '03', '07', '08'], true)));
+            $ratioDef  = $useLain ? (((int) ($setting->pembilang_dpp_nilai_lain ?? 11)) / max(1, (int) ($setting->penyebut_dpp_nilai_lain ?? 12))) : 1.0;
+            if (in_array($kodeTrx, ['07', '08'], true) && $ppnIdr <= 0 && $dppIdr > 0) {
+                $dppLain = round($dppIdr * $ratioDef, 2);
+                $ppnIdr  = round($dppLain * ($tarifDef / 100.0), 2);
             }
 
             $jenisId = strtoupper(trim((string) ($inv->jenis_id_pajak ?: 'TIN')));
@@ -308,14 +341,18 @@ class Md_acc_tax extends CI_Model
                 ->get()
                 ->result();
 
-            $lineNo = 1;
-            $ratioLain = ($dppIdr > 0 && $dppLain > 0) ? ($dppLain / $dppIdr) : (in_array($kodeTrx, ['04'], true) ? (11.0 / 12.0) : (in_array($kodeTrx, ['07', '08'], true) ? 0.0 : 1.0));
-            $effRate   = in_array($kodeTrx, ['07', '08'], true) ? 0.0 : $tarifDef;
+            $lineNo    = 1;
+            $ratioLain = ($dppIdr > 0 && $dppLain > 0) ? ($dppLain / $dppIdr) : $ratioDef;
+            $effRate   = $tarifDef; // Coretax emits 12% VATRate even for Kode 07/08 (with FacilityStamp)
+            $incDiv    = ($modePajak === 'PPN_INCLUDE') ? (1.0 + ($ratioLain * ($effRate / 100.0))) : 1.0;
 
             foreach ($items as $it) {
                 $qty   = round((float) $it->qty, 4);
-                $price = round(Md_acc_core::parseMoney($it->harga ?? 0) * $kurs, 2);
-                $disc  = round(Md_acc_core::parseMoney($it->discount ?? 0) * $kurs, 2);
+                $rawP  = Md_acc_core::parseMoney($it->harga ?? 0) * $kurs;
+                $rawD  = Md_acc_core::parseMoney($it->discount ?? 0) * $kurs;
+                // Extract net exclusive price & discount when invoice uses PPN_INCLUDE so XML TaxBase ties to GL
+                $price = round($rawP / $incDiv, 2);
+                $disc  = round($rawD / $incDiv, 2);
                 $tb    = round(max(0.0, ($qty * $price) - $disc), 2);
                 $otb   = round($tb * $ratioLain, 2);
                 $vat   = $effRate > 0 ? round($otb * ($effRate / 100.0), 2) : 0.0;
@@ -339,6 +376,76 @@ class Md_acc_tax extends CI_Model
                 ]);
             }
             $inserted++;
+        }
+
+        // Also sync Customer Down Payments (acc_uang_muka with PPN) as Faktur Pajak Uang Muka (UU PPN Ps. 11(2))
+        if ($this->_tableExistsDirect('acc_uang_muka') && $this->_colExistsDirect('acc_uang_muka', 'ppn_idr')) {
+            $dps = $this->db->select('u.*, c.alamat_pajak, c.alamat_customer, c.email_pajak, c.npwp_16, c.nik, c.nitku_22, c.jenis_id_pajak')
+                ->from('acc_uang_muka u')
+                ->join('customer c', 'c.id_customer = u.id_kontak', 'left')
+                ->where('u.tipe', 'PENJUALAN')
+                ->where('u.status', 'POSTED')
+                ->where('u.ppn_idr >', 0.01)
+                ->where('MONTH(u.tgl_transaksi)', $masa)
+                ->where('YEAR(u.tgl_transaksi)', $tahun)
+                ->get()->result();
+            foreach ($dps as $dp) {
+                $exists = $this->db->where('arah', 'KELUARAN')->where('sumber_modul', 'UANG_MUKA')->where('sumber_id', (int) $dp->id)->get('acc_faktur_pajak')->row();
+                if ($exists) {
+                    continue;
+                }
+                $dppDp = round((float) ($dp->dpp_idr ?: $dp->nominal_idr), 2);
+                $ppnDp = round((float) $dp->ppn_idr, 2);
+                $otbDp = round($dppDp * (11.0 / 12.0), 2);
+                $this->db->insert('acc_faktur_pajak', [
+                    'arah'                 => 'KELUARAN',
+                    'sumber_modul'         => 'UANG_MUKA',
+                    'sumber_id'            => (int) $dp->id,
+                    'no_dokumen_sumber'    => $dp->no_dokumen,
+                    'kode_trx'             => '04',
+                    'opsi_faktur'          => 'Normal',
+                    'tgl_faktur'           => $dp->tgl_transaksi,
+                    'masa_pajak'           => $masa,
+                    'tahun_pajak'          => $tahun,
+                    'lawan_nama'           => $dp->nama_kontak ?: 'Customer',
+                    'lawan_npwp'           => $dp->npwp_16 ?: $dp->nik,
+                    'lawan_nitku'          => $dp->nitku_22,
+                    'lawan_jenis_id'       => $dp->jenis_id_pajak ?: 'TIN',
+                    'lawan_no_dokumen'     => $dp->nik,
+                    'lawan_alamat'         => $dp->alamat_pajak ?: ($dp->alamat_customer ?: '-'),
+                    'lawan_email'          => $dp->email_pajak,
+                    'dpp_idr'              => $dppDp,
+                    'dpp_nilai_lain_idr'   => $otbDp,
+                    'tarif_ppn'            => $tarifDef,
+                    'ppn_idr'              => $ppnDp,
+                    'ppnbm_idr'            => 0,
+                    'is_dipungut_pemungut' => 0,
+                    'is_dikreditkan'       => 1,
+                    'status_coretax'       => 'DRAFT',
+                    'created_by'           => $userId,
+                    'created_at'           => $now,
+                    'updated_at'           => $now,
+                ]);
+                $idFpDp = (int) $this->db->insert_id();
+                $this->db->insert('acc_faktur_pajak_detail', [
+                    'id_faktur_pajak' => $idFpDp,
+                    'line_no'         => 1,
+                    'opt'             => 'A',
+                    'code'            => '000000',
+                    'name'            => 'Uang Muka Penjualan (' . $dp->no_dokumen . ')',
+                    'unit'            => 'UM.0033',
+                    'price'           => $dppDp,
+                    'qty'             => 1,
+                    'total_discount'  => 0,
+                    'tax_base'        => $dppDp,
+                    'other_tax_base'  => $otbDp,
+                    'vat_rate'        => $tarifDef,
+                    'vat'             => $ppnDp,
+                    'stlg_rate'       => 0,
+                    'stlg'            => 0,
+                ]);
+                $inserted++;
+            }
         }
 
         return ['ok' => true, 'inserted' => $inserted];
@@ -423,6 +530,28 @@ class Md_acc_tax extends CI_Model
         $tahun    = (int) $tahun;
         $now      = date('Y-m-d H:i:s');
         $inserted = 0;
+
+        // VOID cascade: cancel Pajak Masukan if source AP Bill or PIB Landed Cost was voided
+        if ($this->_tableExistsDirect('acc_pembelian')) {
+            $this->db->query(
+                "UPDATE acc_faktur_pajak fp
+                 INNER JOIN acc_pembelian b ON b.id = fp.sumber_id
+                 SET fp.status_coretax = 'CANCELLED', fp.updated_at = ?
+                 WHERE fp.arah = 'MASUKAN' AND fp.sumber_modul = 'PEMBELIAN'
+                   AND b.status_posting = 'VOID' AND fp.status_coretax != 'CANCELLED'",
+                [$now]
+            );
+        }
+        if ($this->_tableExistsDirect('acc_landed_cost')) {
+            $this->db->query(
+                "UPDATE acc_faktur_pajak fp
+                 INNER JOIN acc_landed_cost lc ON lc.id = fp.sumber_id
+                 SET fp.status_coretax = 'CANCELLED', fp.updated_at = ?
+                 WHERE fp.arah = 'MASUKAN' AND fp.sumber_modul = 'LANDED_COST'
+                   AND lc.status = 'VOID' AND fp.status_coretax != 'CANCELLED'",
+                [$now]
+            );
+        }
 
         // 1. From AP Bills (`acc_pembelian`)
         if ($this->_tableExistsDirect('acc_pembelian')) {
@@ -510,7 +639,7 @@ class Md_acc_tax extends CI_Model
        SPT MASA PPN & GL NETTING JOURNAL
        ========================================================================= */
 
-    public function getSptMasaPpnData($masa, $tahun)
+    public function getSptMasaPpnData($masa, $tahun, $kompensasiLalu = null)
     {
         $masa  = (int) $masa;
         $tahun = (int) $tahun;
@@ -527,24 +656,45 @@ class Md_acc_tax extends CI_Model
                 ->where('status', 'POSTED')->where('MONTH(tgl_retur)', $masa)->where('YEAR(tgl_retur)', $tahun)->get('acc_retur_pembelian')->row()
             : null;
 
+        // Auto-carry prior-month Lebih Bayar if caller did not explicitly override
+        $komp = ($kompensasiLalu !== null) ? round(max(0.0, (float) $kompensasiLalu), 2) : 0.0;
+        if ($kompensasiLalu === null) {
+            $prevTs   = strtotime(sprintf('%04d-%02d-01 -1 month', $tahun, $masa));
+            $prevM    = (int) date('n', $prevTs);
+            $prevY    = (int) date('Y', $prevTs);
+            $prevKel  = $this->db->where('arah', 'KELUARAN')->where('masa_pajak', $prevM)->where('tahun_pajak', $prevY)->get('acc_faktur_pajak')->result_array();
+            $prevMas  = $this->db->where('arah', 'MASUKAN')->where('masa_pajak', $prevM)->where('tahun_pajak', $prevY)->get('acc_faktur_pajak')->result_array();
+            if (!empty($prevKel) || !empty($prevMas)) {
+                $prevSpt = Coretax_xml_generator::calculateSptMasaPpn($prevKel, $prevMas);
+                if ($prevSpt['kurang_lebih_bayar'] < -0.01) {
+                    $komp = abs($prevSpt['kurang_lebih_bayar']);
+                }
+            }
+        }
+
         $spt = Coretax_xml_generator::calculateSptMasaPpn(
             $keluaran,
             $masukan,
             $rj ? (float) $rj->dpp : 0.0,
             $rj ? (float) $rj->ppn : 0.0,
             $rb ? (float) $rb->dpp : 0.0,
-            $rb ? (float) $rb->ppn : 0.0
+            $rb ? (float) $rb->ppn : 0.0,
+            $komp
         );
 
         $endDate = date('Y-m-t', strtotime(sprintf('%04d-%02d-01', $tahun, $masa)));
-        $getGlBal = function ($kode) use ($endDate) {
-            $row = $this->db->select("c.id, c.kode_akun, c.nama_akun, COALESCE(SUM(CASE WHEN jh.status = 'POSTED' AND jh.tgl_jurnal <= " . $this->db->escape($endDate) . " THEN jd.debit_idr - jd.kredit_idr ELSE 0 END), 0) AS net_dr", false)
+        $setting = $this->md_acc_core->getPengaturan();
+        $getGlBalById = function ($idCoa, $fallbackKode) use ($endDate) {
+            $q = $this->db->select("COALESCE(SUM(CASE WHEN jh.status = 'POSTED' AND jh.tgl_jurnal <= " . $this->db->escape($endDate) . " THEN jd.debit_idr - jd.kredit_idr ELSE 0 END), 0) AS net_dr", false)
                 ->from('acc_coa c')
                 ->join('acc_jurnal_detail jd', 'jd.id_coa = c.id', 'left')
-                ->join('acc_jurnal_header jh', 'jh.id = jd.id_jurnal', 'left')
-                ->where('c.kode_akun', $kode)
-                ->group_by(['c.id', 'c.kode_akun', 'c.nama_akun'])
-                ->get()->row();
+                ->join('acc_jurnal_header jh', 'jh.id = jd.id_jurnal', 'left');
+            if ((int) $idCoa > 0) {
+                $q->where('c.id', (int) $idCoa);
+            } else {
+                $q->where('c.kode_akun', $fallbackKode);
+            }
+            $row = $q->get()->row();
             return $row ? (float) $row->net_dr : 0.0;
         };
 
@@ -553,17 +703,27 @@ class Md_acc_tax extends CI_Model
             'tahun' => $tahun,
             'spt'   => $spt,
             'gl'    => [
-                'ppn_keluaran_cr'      => round(-$getGlBal('2-1301'), 2),
-                'ppn_masukan_lokal_dr' => round($getGlBal('1-1501'), 2),
-                'ppn_masukan_impor_dr' => round($getGlBal('1-1502'), 2),
+                'ppn_keluaran_cr'      => round(-$getGlBalById($setting->coa_ppn_keluaran ?? 0, '2-1301'), 2),
+                'ppn_masukan_lokal_dr' => round($getGlBalById($setting->coa_ppn_masukan ?? 0, '1-1501'), 2),
+                'ppn_masukan_impor_dr' => round($getGlBalById($setting->coa_ppn_masukan_impor ?? 0, '1-1502'), 2),
             ],
         ];
     }
 
     public function postClosingPpnJournal($masa, $tahun, $userId, $accEngine)
     {
-        $masa    = (int) $masa;
-        $tahun   = (int) $tahun;
+        $masa     = (int) $masa;
+        $tahun    = (int) $tahun;
+        $sumberId = ($tahun * 100) + $masa;
+        // Guard against duplicate netting journal for the same tax period
+        $dup = $this->db->where('sumber_modul', 'SPT_PPN')
+            ->where('sumber_id', $sumberId)
+            ->where('status', 'POSTED')
+            ->where('reversed_by_id IS NULL', null, false)
+            ->get('acc_jurnal_header')->row();
+        if ($dup) {
+            return ['ok' => false, 'error' => sprintf('Jurnal Netting SPT Masa PPN %02d/%04d sudah pernah diposting (%s).', $masa, $tahun, $dup->no_jurnal)];
+        }
         $tgl     = date('Y-m-t', strtotime(sprintf('%04d-%02d-01', $tahun, $masa)));
         $data    = $this->getSptMasaPpnData($masa, $tahun);
         $netOut  = max(0.0, (float) $data['spt']['keluaran']['net_keluaran_ppn']);
@@ -615,7 +775,36 @@ class Md_acc_tax extends CI_Model
         $now      = date('Y-m-d H:i:s');
         $inserted = 0;
 
-        // 1. PPh 21 from `salary_history`
+        // VOID cascade: cancel PPh withholding rows whose source AP Bill / Landed Cost / AR Payment was voided
+        if ($this->_tableExistsDirect('acc_pembelian')) {
+            $this->db->query(
+                "UPDATE acc_pph_transaksi pt
+                 INNER JOIN acc_pembelian b ON b.id = pt.sumber_id
+                 SET pt.status_lapor = 'CANCELLED', pt.updated_at = ?
+                 WHERE pt.sumber_modul = 'PEMBELIAN' AND b.status_posting = 'VOID' AND pt.status_lapor != 'CANCELLED'",
+                [$now]
+            );
+        }
+        if ($this->_tableExistsDirect('acc_landed_cost')) {
+            $this->db->query(
+                "UPDATE acc_pph_transaksi pt
+                 INNER JOIN acc_landed_cost lc ON lc.id = pt.sumber_id
+                 SET pt.status_lapor = 'CANCELLED', pt.updated_at = ?
+                 WHERE pt.sumber_modul = 'LANDED_COST' AND lc.status = 'VOID' AND pt.status_lapor != 'CANCELLED'",
+                [$now]
+            );
+        }
+        if ($this->_tableExistsDirect('acc_pembayaran_piutang')) {
+            $this->db->query(
+                "UPDATE acc_pph_transaksi pt
+                 INNER JOIN acc_pembayaran_piutang p ON p.id = pt.sumber_id
+                 SET pt.status_lapor = 'CANCELLED', pt.updated_at = ?
+                 WHERE pt.sumber_modul = 'AR_PAYMENT' AND p.status = 'VOID' AND pt.status_lapor != 'CANCELLED'",
+                [$now]
+            );
+        }
+
+        // 1. PPh 21 from `salary_history` (include negative December TER true-ups via pph21 != 0)
         if ($this->_tableExistsDirect('salary_history')) {
             $pFields = $this->_tableExistsDirect('pengguna') ? array_flip($this->db->list_fields('pengguna')) : [];
             $npwpCol = 'NULL AS npwp_emp';
@@ -625,12 +814,13 @@ class Md_acc_tax extends CI_Model
                     break;
                 }
             }
-            $sals = $this->db->select("sh.*, {$npwpCol}", false)
+            $ptkpCol = isset($pFields['status_ptkp']) ? 'p.status_ptkp' : (isset($pFields['ptkp']) ? 'p.ptkp AS status_ptkp' : "'TK/0' AS status_ptkp");
+            $sals = $this->db->select("sh.*, {$npwpCol}, {$ptkpCol}", false)
                 ->from('salary_history sh')
                 ->join('pengguna p', 'p.pengguna_id = sh.idpengguna', 'left')
                 ->where('sh.tahun', $tahun)
                 ->where('sh.bulan', $masa)
-                ->where('sh.pph21 >', 0)
+                ->where('sh.pph21 !=', 0)
                 ->get()->result();
 
             foreach ($sals as $s) {
@@ -656,6 +846,7 @@ class Md_acc_tax extends CI_Model
                     'nama_objek_pajak' => 'Pegawai Tetap',
                     'npwp_lawan'       => $s->npwp_emp ?? null,
                     'nama_lawan'       => $s->nama ?: 'Karyawan #' . $s->idpengguna,
+                    'status_ptkp'      => trim((string) ($s->status_ptkp ?? 'TK/0')) ?: 'TK/0',
                     'dpp_bruto_idr'    => $bruto,
                     'tarif_persen'     => $rate,
                     'pph_idr'          => $pph,
@@ -701,14 +892,16 @@ class Md_acc_tax extends CI_Model
             }
         }
 
-        // 3. PPh 23 & 4(2) Withheld on AP Bills (`acc_pembelian`)
+        // 3. PPh 23, 4(2) & 26 Withheld on AP Bills (`acc_pembelian`)
         if ($this->_tableExistsDirect('acc_pembelian')) {
-            $bills = $this->db->where('status_posting', 'POSTED')->where('pph_idr >', 0)->where_in('pph_jenis', ['PPH23', 'PPH42'])->where('MONTH(tgl_bill)', $masa)->where('YEAR(tgl_bill)', $tahun)->get('acc_pembelian')->result();
+            $bills = $this->db->where('status_posting', 'POSTED')->where('pph_idr >', 0)->where_in('pph_jenis', ['PPH23', 'PPH42', 'PPH26'])->where('MONTH(tgl_bill)', $masa)->where('YEAR(tgl_bill)', $tahun)->get('acc_pembelian')->result();
             foreach ($bills as $b) {
                 $exists = $this->db->where('jenis_pph', $b->pph_jenis)->where('sumber_modul', 'PEMBELIAN')->where('sumber_id', (int) $b->id)->get('acc_pph_transaksi')->row();
                 if ($exists) {
                     continue;
                 }
+                $kop = $b->pph_jenis === 'PPH42' ? '28-403-02' : ($b->pph_jenis === 'PPH26' ? '27-100-04' : '24-104-01');
+                $nop = $b->pph_jenis === 'PPH42' ? 'Sewa Tanah/Bangunan Final' : ($b->pph_jenis === 'PPH26' ? 'Jasa / Royalti Luar Negeri (PPh 26)' : 'Jasa Ekspedisi / Jasa Lainnya');
                 $this->db->insert('acc_pph_transaksi', [
                     'jenis_pph'        => $b->pph_jenis,
                     'arah'             => 'POTONG_SENDIRI',
@@ -718,8 +911,8 @@ class Md_acc_tax extends CI_Model
                     'tahun_pajak'      => $tahun,
                     'tgl_potong'       => $b->tgl_bill,
                     'no_dokumen_ref'   => $b->no_faktur_supplier ?: $b->no_bill,
-                    'kode_objek_pajak' => $b->pph_jenis === 'PPH42' ? '28-403-02' : '24-104-01',
-                    'nama_objek_pajak' => $b->pph_jenis === 'PPH42' ? 'Sewa Tanah/Bangunan Final' : 'Jasa Ekspedisi / Jasa Lainnya',
+                    'kode_objek_pajak' => $kop,
+                    'nama_objek_pajak' => $nop,
                     'npwp_lawan'       => $b->npwp_pemasok,
                     'nama_lawan'       => $b->nama_pemasok,
                     'dpp_bruto_idr'    => (float) $b->dpp_idr,
@@ -734,7 +927,7 @@ class Md_acc_tax extends CI_Model
             }
         }
 
-        // 4. PPh 22 / 23 Withheld by Customer on AR Payments (`acc_pembayaran_piutang`)
+        // 4. PPh 22 / 23 / 4(2) Withheld by Customer on AR Payments (`acc_pembayaran_piutang`)
         if ($this->_tableExistsDirect('acc_pembayaran_piutang')) {
             $pays = $this->db->select('p.*, c.nama_customer, c.npwp_16')
                 ->from('acc_pembayaran_piutang p')
@@ -750,6 +943,27 @@ class Md_acc_tax extends CI_Model
                 if ($exists) {
                     continue;
                 }
+                // Derive net DPP excluding PPN from allocated invoices so DPP is not overstated by 11% VAT
+                $dppNet = (float) $py->total_alokasi_piutang_idr;
+                if ($this->_tableExistsDirect('acc_pembayaran_piutang_detail') && $this->_tableExistsDirect('invoice')) {
+                    $detInv = $this->db->select('d.jumlah_bayar_orig, i.dpp_dec, i.piutang_tagih_dec, i.kurs')
+                        ->from('acc_pembayaran_piutang_detail d')
+                        ->join('invoice i', 'i.id_invoice = d.id_invoice', 'inner')
+                        ->where('d.id_pembayaran', (int) $py->id)
+                        ->get()->result();
+                    if (!empty($detInv)) {
+                        $sumDpp = 0.0;
+                        foreach ($detInv as $di) {
+                            $ratio  = ((float) $di->piutang_tagih_dec > 0) ? min(1.0, (float) $di->dpp_dec / (float) $di->piutang_tagih_dec) : 1.0;
+                            $sumDpp = round($sumDpp + ((float) $di->jumlah_bayar_orig * $ratio * (float) ($di->kurs ?: 1.0)), 2);
+                        }
+                        if ($sumDpp > 0) {
+                            $dppNet = $sumDpp;
+                        }
+                    }
+                }
+                $pphAmt = (float) $py->total_potongan_pph_idr;
+                $rate   = $dppNet > 0 ? round(($pphAmt / $dppNet) * 100, 2) : ($jp === 'PPH22' ? 1.50 : 2.00);
                 $this->db->insert('acc_pph_transaksi', [
                     'jenis_pph'        => $jp,
                     'arah'             => 'DIPOTONG_LAWAN',
@@ -759,13 +973,13 @@ class Md_acc_tax extends CI_Model
                     'tahun_pajak'      => $tahun,
                     'tgl_potong'       => $py->tgl_pembayaran,
                     'no_dokumen_ref'   => $py->no_pembayaran,
-                    'kode_objek_pajak' => $jp === 'PPH22' ? '22-101-01' : '24-104-01',
-                    'nama_objek_pajak' => $jp === 'PPH22' ? 'Pemungutan Bendaharawan Pemerintah' : 'Dipotong Jasa oleh Customer',
+                    'kode_objek_pajak' => $jp === 'PPH22' ? '22-101-01' : ($jp === 'PPH42' ? '28-403-02' : '24-104-01'),
+                    'nama_objek_pajak' => $jp === 'PPH22' ? 'Pemungutan Bendaharawan Pemerintah' : ($jp === 'PPH42' ? 'PPh Final Dipotong Customer' : 'Dipotong Jasa oleh Customer'),
                     'npwp_lawan'       => $py->npwp_16,
                     'nama_lawan'       => $py->nama_customer ?: 'Customer',
-                    'dpp_bruto_idr'    => (float) $py->total_alokasi_piutang_idr,
-                    'tarif_persen'     => $jp === 'PPH22' ? 1.50 : 2.00,
-                    'pph_idr'          => (float) $py->total_potongan_pph_idr,
+                    'dpp_bruto_idr'    => $dppNet,
+                    'tarif_persen'     => $rate,
+                    'pph_idr'          => $pphAmt,
                     'status_lapor'     => 'DRAFT',
                     'created_by'       => $userId,
                     'created_at'       => $now,

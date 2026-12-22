@@ -194,7 +194,7 @@ class Accounting_engine
                 'tipe_kontak'   => $line['tipe_kontak'] ?? null,
                 'id_kontak'     => isset($line['id_kontak']) ? (int) $line['id_kontak'] : null,
                 'id_gudang'     => isset($line['id_gudang']) ? (int) $line['id_gudang'] : null,
-                'id_divisi'     => isset($line['id_divisi']) ? (int) $line['id_divisi'] : null,
+                'id_divisi'     => isset($line['id_divisi']) && (int) $line['id_divisi'] > 0 ? (int) $line['id_divisi'] : null,
                 'id_departemen' => isset($line['id_departemen']) && (int) $line['id_departemen'] > 0 ? (int) $line['id_departemen'] : null,
                 'id_proyek'     => isset($line['id_proyek']) && (int) $line['id_proyek'] > 0 ? (int) $line['id_proyek'] : null,
             ];
@@ -351,28 +351,60 @@ class Accounting_engine
      * - An exact mirror reversal journal is created with status='POSTED' and reversal_of_id
      * - Both entries remain in the GL audit trail and cancel out to net Rp 0.00 across all reports.
      */
-    public function voidJournal($idJurnal, $reason = 'Void transaksi', $tglReversal = null, $useTransaction = true)
+    public function voidJournal($idJurnal, $reason = 'Void transaksi', $tglReversal = null, $useTransaction = true, $allowAuto = true)
     {
-        $db     = $this->CI->db;
-        $header = $db->where('id', (int) $idJurnal)->get('acc_jurnal_header')->row();
+        $db = $this->CI->db;
+        if ($useTransaction) {
+            $db->trans_begin();
+        }
+
+        // Lock header inside transaction so concurrent void clicks cannot double-reverse
+        $header = $db->query("SELECT * FROM acc_jurnal_header WHERE id = ? FOR UPDATE", [(int) $idJurnal])->row();
         if (!$header) {
+            if ($useTransaction) {
+                $db->trans_rollback();
+            }
             return ['ok' => false, 'error' => 'Jurnal tidak ditemukan.'];
         }
         if ($header->status === 'VOID' || !empty($header->reversed_by_id)) {
+            if ($useTransaction) {
+                $db->trans_rollback();
+            }
             return ['ok' => false, 'error' => 'Jurnal ' . $header->no_jurnal . ' sudah dibatalkan (VOID / Reversed).'];
         }
         if ($header->status !== 'POSTED') {
+            if ($useTransaction) {
+                $db->trans_rollback();
+            }
             return ['ok' => false, 'error' => 'Hanya jurnal berstatus POSTED yang dapat dibuatkan jurnal balik.'];
+        }
+        if (!empty($header->reversal_of_id) || strtoupper((string) $header->sumber_modul) === 'REVERSAL') {
+            if ($useTransaction) {
+                $db->trans_rollback();
+            }
+            return ['ok' => false, 'error' => 'Jurnal balik (REVERSAL) tidak dapat di-VOID kembali.'];
+        }
+        if (!$allowAuto && (int) $header->is_auto === 1 && !in_array(strtoupper((string) $header->sumber_modul), ['MANUAL', 'JURNAL_UMUM'], true)) {
+            if ($useTransaction) {
+                $db->trans_rollback();
+            }
+            return ['ok' => false, 'error' => 'Jurnal otomatis dari modul ' . $header->sumber_modul . ' tidak boleh di-VOID langsung dari Jurnal Umum. Lakukan VOID melalui modul asalnya agar subledger dan Buku Besar tetap sinkron.'];
         }
 
         $tglRev      = $tglReversal ? date('Y-m-d', strtotime($tglReversal)) : $header->tgl_jurnal;
         $periodCheck = $this->assertPeriodOpen($tglRev);
         if (!$periodCheck['ok']) {
+            if ($useTransaction) {
+                $db->trans_rollback();
+            }
             return $periodCheck;
         }
 
         $details = $db->where('id_jurnal', (int) $idJurnal)->order_by('line_no', 'ASC')->get('acc_jurnal_detail')->result();
         if (empty($details)) {
+            if ($useTransaction) {
+                $db->trans_rollback();
+            }
             return ['ok' => false, 'error' => 'Detail jurnal kosong.'];
         }
 
@@ -399,10 +431,6 @@ class Accounting_engine
                 $revLine['id_proyek'] = $d->id_proyek;
             }
             $revLines[] = $revLine;
-        }
-
-        if ($useTransaction) {
-            $db->trans_begin();
         }
 
         $revHeader = [

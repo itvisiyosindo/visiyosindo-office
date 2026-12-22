@@ -296,28 +296,28 @@ class Md_acc_sales extends CI_Model
             $grandTotal = round($dpp + $ong, 2);
             $piutang    = round(max(0.0, $grandTotal - $dp), 2);
         } elseif ($mode === 'PPN_INCLUDE') {
-            $useLain = ($kode === '04' || ($gunakanDppNilaiLain && $pemungut === 1));
-            $effRate = $useLain ? (($rate / 100.0) * $ratio) : ($rate / 100.0);
-            $dpp     = round($net / (1.0 + $effRate), 2);
-            $ppn     = round($net - $dpp, 2);
-            $dppLain = $useLain ? round($dpp * $ratio, 2) : $dpp;
-            $grandTotal = round($net + $ong, 2);
-            $baseTagih  = $pemungut ? round($dpp + $ong, 2) : $grandTotal;
-            $piutang    = round(max(0.0, $baseTagih - $dp), 2);
+            $useLain    = ($kode === '04' || ($gunakanDppNilaiLain && $pemungut === 1));
+            $effRate    = $useLain ? (($rate / 100.0) * $ratio) : ($rate / 100.0);
+            $grossDpp   = round($net / (1.0 + $effRate), 2);
+            $taxableDpp = round(max(0.0, $grossDpp - $dp), 2);
+            $dpp        = $taxableDpp;
+            $dppLain    = $useLain ? round($dpp * $ratio, 2) : $dpp;
+            $ppn        = ($dp > 0.0) ? round($dppLain * ($rate / 100.0), 2) : round($net - $grossDpp, 2);
+            $grandTotal = ($dp > 0.0) ? round($dpp + $ppn + $ong, 2) : round($net + $ong, 2);
+            $piutang    = $pemungut ? round($dpp + $ong, 2) : round($dpp + $ppn + $ong, 2);
         } elseif ($kode === '04' || ($gunakanDppNilaiLain && $pemungut === 1)) {
-            $dpp        = $net;
+            // UU PPN: DP already taxed on FAKTUR_DIMUKA reduces remaining taxable DPP so PPN is never double-charged
+            $dpp        = round(max(0.0, $net - $dp), 2);
             $dppLain    = round($dpp * $ratio, 2);
             $ppn        = round($dppLain * ($rate / 100.0), 2);
             $grandTotal = round($dpp + $ppn + $ong, 2);
-            $baseTagih  = $pemungut ? round($dpp + $ong, 2) : $grandTotal;
-            $piutang    = round(max(0.0, $baseTagih - $dp), 2);
+            $piutang    = $pemungut ? round($dpp + $ong, 2) : $grandTotal;
         } else {
-            $dpp        = $net;
+            $dpp        = round(max(0.0, $net - $dp), 2);
             $dppLain    = $dpp;
             $ppn        = round($dpp * ($rate / 100.0), 2);
             $grandTotal = round($dpp + $ppn + $ong, 2);
-            $baseTagih  = $pemungut ? round($dpp + $ong, 2) : $grandTotal;
-            $piutang    = round(max(0.0, $baseTagih - $dp), 2);
+            $piutang    = $pemungut ? round($dpp + $ong, 2) : $grandTotal;
         }
 
         return [
@@ -844,7 +844,7 @@ class Md_acc_sales extends CI_Model
         return ['ok' => true, 'id_invoice' => $idInvoice, 'no_invoice' => $noInv];
     }
 
-    public function postExistingInvoice($idInvoice, $userId, $accEngine, $useTx = true)
+    public function postExistingInvoice($idInvoice, $userId, $accEngine, $useTx = true, $overrideCreditLimit = false)
     {
         $inv = $this->getInvoiceFull($idInvoice);
         if (!$inv) {
@@ -859,6 +859,35 @@ class Md_acc_sales extends CI_Model
         $jenisFaktur = strtoupper((string) ($inv->jenis_faktur ?? 'REGULER'));
         if ($jenisFaktur === 'PROFORMA') {
             return ['ok' => false, 'error' => 'Proforma Invoice bersifat non-jurnal. Gunakan tombol "Konversi ke Faktur Final" jika transaksi sudah disetujui/dikirim.'];
+        }
+
+        // Credit Limit Control (consolidating limit_kredit & limit_piutang): block posting if customer exceeds limit unless Admin/Manager overrides
+        if ($jenisFaktur === 'REGULER' && !$overrideCreditLimit && !empty($inv->id_customer) && $this->_tableExistsDirect('customer')) {
+            $cust = $this->db->where('id_customer', (int) $inv->id_customer)->get('customer')->row();
+            $limit = $cust ? max((float) ($cust->limit_kredit ?? 0), (float) ($cust->limit_piutang ?? 0)) : 0.0;
+            if ($limit > 0.01) {
+                $arRow = $this->db->select('COALESCE(SUM(sisa_piutang_dec * COALESCE(kurs, 1)), 0) AS ar_idr', false)
+                    ->where('id_customer', (int) $inv->id_customer)
+                    ->where('status', 1)->where('status_posting', 'POSTED')
+                    ->where('sisa_piutang_dec >', 0.01)->get('invoice')->row();
+                $curAr   = $arRow ? round((float) $arRow->ar_idr, 2) : 0.0;
+                $newAr   = round((float) $inv->piutang_tagih_dec * (float) ($inv->kurs ?: 1.0), 2);
+                $projAr  = round($curAr + $newAr, 2);
+                $canOvr  = (function_exists('isAdmin') && isAdmin()) || (function_exists('hasAccountingRole') && hasAccountingRole(['MANAGER']));
+                if ($projAr > ($limit + 0.01) && !$canOvr) {
+                    return [
+                        'ok'    => false,
+                        'error' => sprintf(
+                            'Posting ditolak: Limit Kredit pelanggan %s terlampaui (Piutang berjalan Rp %s + Faktur ini Rp %s = Rp %s > Limit Rp %s). Hubungi Finance Manager untuk persetujuan override.',
+                            $inv->nama_customer,
+                            number_format($curAr, 0, ',', '.'),
+                            number_format($newAr, 0, ',', '.'),
+                            number_format($projAr, 0, ',', '.'),
+                            number_format($limit, 0, ',', '.')
+                        ),
+                    ];
+                }
+            }
         }
 
         $tglInv      = !empty($inv->tgl_invoice) && $inv->tgl_invoice !== '0000-00-00' ? $inv->tgl_invoice : date('Y-m-d');
@@ -928,9 +957,10 @@ class Md_acc_sales extends CI_Model
             ];
         }
         if ($modePajak === 'PPN_INCLUDE') {
-            // For PPN Include, dpp_dec is already net of discount and tax
-            if ($dppIdr > 0) {
-                $lines[] = ['id_coa' => $coaCreditMain, 'debit_idr' => 0, 'kredit_idr' => $dppIdr, 'keterangan' => $creditLabel . $inv->no_invoice];
+            // dppIdr is net taxable DPP after dpPotong; full sales revenue recognized = dppIdr + dpPotong
+            $creditMainAmt = ($jenisFaktur === 'REGULER') ? round($dppIdr + $dpPotong, 2) : $dppIdr;
+            if ($creditMainAmt > 0) {
+                $lines[] = ['id_coa' => $coaCreditMain, 'debit_idr' => 0, 'kredit_idr' => $creditMainAmt, 'keterangan' => $creditLabel . $inv->no_invoice];
             }
         } else {
             if ($diskon > 0 && $coaDisc && $jenisFaktur !== 'FAKTUR_DIMUKA') {
@@ -963,6 +993,8 @@ class Md_acc_sales extends CI_Model
             'currency_code' => $curr,
             'kurs'          => $kurs,
             'id_divisi'     => !empty($inv->id_divisi) ? (int) $inv->id_divisi : null,
+            'id_departemen' => !empty($inv->id_departemen) ? (int) $inv->id_departemen : null,
+            'id_proyek'     => !empty($inv->id_proyek) ? (int) $inv->id_proyek : null,
             'is_auto'       => 1,
             'created_by'    => $userId,
         ], $lines, false);
@@ -1060,6 +1092,18 @@ class Md_acc_sales extends CI_Model
             'void_reason'      => $reason,
         ]);
 
+        // Release linked Surat Jalan so it can be re-invoiced after void
+        if ($this->_tableExistsDirect('pengeluaran_barang')) {
+            $this->db->where('id_invoice', (int) $idInvoice)->update('pengeluaran_barang', ['id_invoice' => null]);
+        }
+        if ($this->_tableExistsDirect('detail_barang_keluar') && $this->_tableExistsDirect('detail_barang_invoice')) {
+            $detInvIds = $this->db->select('id_detail_barang_invoice')->where('id_invoice', (int) $idInvoice)->get('detail_barang_invoice')->result();
+            $ids = array_map(function ($r) { return (int) $r->id_detail_barang_invoice; }, $detInvIds);
+            if (!empty($ids)) {
+                $this->db->where_in('id_detail_barang_invoice', $ids)->update('detail_barang_keluar', ['id_detail_barang_invoice' => null]);
+            }
+        }
+
         if ($this->db->trans_status() === false) {
             $this->db->trans_rollback();
             return ['ok' => false, 'error' => 'Gagal membatalkan invoice.'];
@@ -1089,7 +1133,8 @@ class Md_acc_sales extends CI_Model
 
         $dpPotong = 0.0;
         if ($srcType === 'FAKTUR_DIMUKA' && $src->status_posting === 'POSTED') {
-            $dpPotong = (float) $src->piutang_tagih_dec;
+            // Offset only DPP Uang Muka (excluding PPN already booked on FAKTUR_DIMUKA)
+            $dpPotong = (float) $src->dpp_dec;
         }
 
         $header = [
@@ -1365,6 +1410,12 @@ class Md_acc_sales extends CI_Model
         if ($pay->status === 'VOID') {
             return ['ok' => false, 'error' => 'Pembayaran sudah berstatus VOID.'];
         }
+        if (!empty($pay->id_jurnal)) {
+            $this->load->model('Md_acc_cashbank', 'md_acc_cashbank');
+            if ($this->md_acc_cashbank->isJournalReconciled((int) $pay->id_jurnal)) {
+                return ['ok' => false, 'error' => 'Penerimaan piutang ini sudah terekonsiliasi di Rekonsiliasi Bank dan terkunci dari VOID.'];
+            }
+        }
 
         $this->db->trans_begin();
         if (!empty($pay->id_jurnal)) {
@@ -1407,25 +1458,67 @@ class Md_acc_sales extends CI_Model
 
     public function getArAging($asOfDate, $idCustomer = 0)
     {
+        $asOf = $asOfDate ?: date('Y-m-d');
+        // Historical as-of-date reconstruction: start from posted invoices <= asOf and subtract payments/returns/DP allocations dated <= asOf
         $this->db->select('i.id_invoice, i.no_invoice, i.tgl_invoice, i.tgl_jatuh_tempo, i.id_customer, c.nama_customer, i.currency_code, i.kurs, i.piutang_tagih_dec, i.total_terbayar_dec, i.sisa_piutang_dec')
             ->from('invoice i')
             ->join('customer c', 'c.id_customer = i.id_customer', 'left')
             ->where('i.status', 1)
             ->where('i.status_posting', 'POSTED')
-            ->where('i.sisa_piutang_dec >', 0.01)
-            ->where('i.tgl_invoice <=', $asOfDate);
+            ->where('i.piutang_tagih_dec >', 0.01)
+            ->where('i.tgl_invoice <=', $asOf);
         if ((int) $idCustomer > 0) {
             $this->db->where('i.id_customer', (int) $idCustomer);
         }
-        $rows = $this->db->order_by('c.nama_customer', 'ASC')->order_by('i.tgl_jatuh_tempo', 'ASC')->get()->result();
+        $rawRows = $this->db->order_by('c.nama_customer', 'ASC')->order_by('i.tgl_jatuh_tempo', 'ASC')->get()->result();
 
-        $asTs    = strtotime($asOfDate);
+        $paidMap = [];
+        if ($this->_tableExistsDirect('acc_pembayaran_piutang_detail') && $this->_tableExistsDirect('acc_pembayaran_piutang')) {
+            $pRows = $this->db->select('d.id_invoice, COALESCE(SUM(d.jumlah_bayar_orig), 0) AS paid', false)
+                ->from('acc_pembayaran_piutang_detail d')
+                ->join('acc_pembayaran_piutang p', 'p.id = d.id_pembayaran', 'inner')
+                ->where('p.status', 'POSTED')->where('p.tgl_pembayaran <=', $asOf)
+                ->group_by('d.id_invoice')->get()->result();
+            foreach ($pRows as $pr) {
+                $paidMap[(int) $pr->id_invoice] = round((float) $pr->paid, 2);
+            }
+        }
+        if ($this->_tableExistsDirect('acc_uang_muka_alokasi')) {
+            $dpRows = $this->db->select('id_dokumen, COALESCE(SUM(nominal_pakai_orig), 0) AS dp_paid', false)
+                ->where('tipe_dokumen', 'INVOICE')->where('status', 'POSTED')->where('tgl_alokasi <=', $asOf)
+                ->group_by('id_dokumen')->get('acc_uang_muka_alokasi')->result();
+            foreach ($dpRows as $dr) {
+                $paidMap[(int) $dr->id_dokumen] = round(($paidMap[(int) $dr->id_dokumen] ?? 0.0) + (float) $dr->dp_paid, 2);
+            }
+        }
+        $retMap = [];
+        if ($this->_tableExistsDirect('acc_retur_penjualan')) {
+            $rRows = $this->db->select('id_invoice, COALESCE(SUM(total_retur_idr), 0) AS ret_idr', false)
+                ->where('status', 'POSTED')->where('tgl_retur <=', $asOf)
+                ->group_by('id_invoice')->get('acc_retur_penjualan')->result();
+            foreach ($rRows as $rr) {
+                $retMap[(int) $rr->id_invoice] = round((float) $rr->ret_idr, 2);
+            }
+        }
+
+        $asTs    = strtotime($asOf);
         $summary = ['not_due' => 0.0, 'd1_30' => 0.0, 'd31_60' => 0.0, 'd61_90' => 0.0, 'd90_plus' => 0.0, 'total' => 0.0];
+        $rows    = [];
 
-        foreach ($rows as $r) {
+        foreach ($rawRows as $r) {
+            $kurs     = (float) ($r->kurs ?: 1.0);
+            $paidAsOf = $paidMap[(int) $r->id_invoice] ?? 0.0;
+            $retOrig  = $kurs > 0 ? round(($retMap[(int) $r->id_invoice] ?? 0.0) / $kurs, 2) : 0.0;
+            $sisaOrig = round(max(0.0, (float) $r->piutang_tagih_dec - $paidAsOf - $retOrig), 2);
+            if ($sisaOrig <= 0.01) {
+                continue;
+            }
+            $r->total_terbayar_dec = $paidAsOf;
+            $r->sisa_piutang_dec   = $sisaOrig;
+
             $dueStr = !empty($r->tgl_jatuh_tempo) ? $r->tgl_jatuh_tempo : $r->tgl_invoice;
             $days   = (int) floor(($asTs - strtotime($dueStr)) / 86400);
-            $sisa   = round((float) $r->sisa_piutang_dec * (float) ($r->kurs ?: 1), 2);
+            $sisa   = round($sisaOrig * $kurs, 2);
             $r->overdue_days = $days;
             $r->sisa_idr     = $sisa;
             $r->bucket       = 'not_due';
@@ -1447,6 +1540,7 @@ class Md_acc_sales extends CI_Model
                 $summary['d90_plus'] = round($summary['d90_plus'] + $sisa, 2);
             }
             $summary['total'] = round($summary['total'] + $sisa, 2);
+            $rows[] = $r;
         }
 
         return ['as_of' => $asOfDate, 'rows' => $rows, 'summary' => $summary];
@@ -1531,10 +1625,24 @@ class Md_acc_sales extends CI_Model
             return ['ok' => false, 'error' => 'Minimal 1 barang retur dengan Qty > 0.'];
         }
 
-        $setting  = $accEngine->getSetting();
-        $tarifPpn = $setting ? (float) $setting->tarif_ppn : 12.0;
-        $taxCalc  = self::calculateInvoiceTax($dppRetur, 0, 0, $inv->kode_trx_pajak, $tarifPpn, (int) ($setting->gunakan_dpp_nilai_lain ?? 1) === 1);
-        $ppnRetur = $inv->ppn_dipungut_pemungut ? 0.0 : $taxCalc['ppn'];
+        $setting   = $accEngine->getSetting();
+        $tarifPpn  = $setting ? (float) $setting->tarif_ppn : 12.0;
+        $modePajak = strtoupper((string) ($inv->mode_pajak ?? 'PPN_EXCLUDE'));
+        if ($modePajak === '' || (string) ($inv->kode_trx_pajak ?? '') === '00' || (float) ($inv->ppn_dec ?? 0) <= 0.009) {
+            $modePajak = 'NON_PPN';
+        }
+        $taxCalc   = self::calculateInvoiceTax(
+            $dppRetur,
+            0,
+            0,
+            $inv->kode_trx_pajak,
+            $tarifPpn,
+            (int) ($setting->gunakan_dpp_nilai_lain ?? 1) === 1,
+            (int) ($setting->pembilang_dpp_nilai_lain ?? 11),
+            (int) ($setting->penyebut_dpp_nilai_lain ?? 12),
+            $modePajak
+        );
+        $ppnRetur = ($modePajak === 'NON_PPN' || $inv->ppn_dipungut_pemungut) ? 0.0 : $taxCalc['ppn'];
         $totRetur = round($dppRetur + $ppnRetur, 2);
 
         if ($totRetur > ((float) $inv->sisa_piutang_dec + 0.01)) {

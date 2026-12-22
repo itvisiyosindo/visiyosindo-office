@@ -131,7 +131,7 @@ class Md_acc_purchase extends CI_Model
                 `is_kena_ppn` TINYINT(1) NOT NULL DEFAULT 1,
                 `gunakan_dpp_nilai_lain` TINYINT(1) NOT NULL DEFAULT 1,
                 `tarif_ppn` DECIMAL(5,2) NOT NULL DEFAULT 12.00,
-                `pph_jenis` ENUM('NONE','PPH23','PPH42') NOT NULL DEFAULT 'NONE',
+                `pph_jenis` ENUM('NONE','PPH23','PPH42','PPH26') NOT NULL DEFAULT 'NONE',
                 `pph_tarif` DECIMAL(5,2) NOT NULL DEFAULT 0.00,
                 `subtotal_orig` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
                 `diskon_orig` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
@@ -366,6 +366,18 @@ class Md_acc_purchase extends CI_Model
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;");
         }
 
+        // Non-destructive upgrades: PPh 26 enum on acc_pembelian & NPWP/NITKU on ekspedisi
+        $this->_runDdl("ALTER TABLE `acc_pembelian` MODIFY COLUMN `pph_jenis` ENUM('NONE','PPH23','PPH42','PPH26') NOT NULL DEFAULT 'NONE'");
+        if ($this->_tableExistsDirect('ekspedisi')) {
+            $this->_addColumnsIfMissing('ekspedisi', [
+                'npwp_16'          => "VARCHAR(35) NULL DEFAULT NULL",
+                'nitku_22'         => "VARCHAR(35) NULL DEFAULT NULL",
+                'is_impor'         => "TINYINT(1) NOT NULL DEFAULT 0",
+                'default_currency' => "VARCHAR(10) NOT NULL DEFAULT 'IDR'",
+                'termin_hari'      => "INT(11) NOT NULL DEFAULT 30",
+            ]);
+        }
+
         $db->db_debug        = $origDebug;
         self::$tablesChecked = true;
         return true;
@@ -598,7 +610,11 @@ class Md_acc_purchase extends CI_Model
             }
         }
         if ($this->_tableExistsDirect('ekspedisi')) {
-            $rows = $this->db->select('id_ekspedisi, nama_ekspedisi, alamat_ekspedisi, contact, pph23, payment')
+            $hasEksNpwp = $this->_colExistsDirect('ekspedisi', 'npwp_16');
+            $eksCols    = $hasEksNpwp
+                ? 'id_ekspedisi, nama_ekspedisi, alamat_ekspedisi, contact, pph23, payment, npwp_16, nitku_22, is_impor, default_currency, termin_hari'
+                : 'id_ekspedisi, nama_ekspedisi, alamat_ekspedisi, contact, pph23, payment';
+            $rows = $this->db->select($eksCols)
                 ->where('status', 1)
                 ->order_by('nama_ekspedisi', 'ASC')
                 ->get('ekspedisi')->result();
@@ -610,11 +626,11 @@ class Md_acc_purchase extends CI_Model
                     'nama_pemasok'     => $r->nama_ekspedisi,
                     'label'            => $r->nama_ekspedisi . ' [Ekspedisi/Forwarder]',
                     'alamat'           => $r->alamat_ekspedisi,
-                    'npwp_16'          => null,
-                    'nitku_22'         => null,
-                    'is_impor'         => 0,
-                    'default_currency' => 'IDR',
-                    'termin_hari'      => 30,
+                    'npwp_16'          => $hasEksNpwp ? ($r->npwp_16 ?? null) : null,
+                    'nitku_22'         => $hasEksNpwp ? ($r->nitku_22 ?? null) : null,
+                    'is_impor'         => $hasEksNpwp ? (int) ($r->is_impor ?? 0) : 0,
+                    'default_currency' => ($hasEksNpwp && !empty($r->default_currency)) ? $r->default_currency : 'IDR',
+                    'termin_hari'      => ($hasEksNpwp && !empty($r->termin_hari)) ? (int) $r->termin_hari : 30,
                 ];
             }
         }
@@ -637,6 +653,10 @@ class Md_acc_purchase extends CI_Model
         }
         if ($s === 'ACC_PEMASOK' && $this->_tableExistsDirect('acc_pemasok')) {
             $this->db->where('id', (int) $id)->update('acc_pemasok', $upd);
+            return true;
+        }
+        if ($s === 'EKSPEDISI' && $this->_tableExistsDirect('ekspedisi') && $this->_colExistsDirect('ekspedisi', 'npwp_16')) {
+            $this->db->where('id_ekspedisi', (int) $id)->update('ekspedisi', $upd);
             return true;
         }
         return false;
@@ -1211,8 +1231,9 @@ class Md_acc_purchase extends CI_Model
         $coaHutang  = (int) ($bill->id_coa_hutang ?: $accEngine->getDefaultCoaId('coa_hutang_usaha'));
         $coaUmBeli  = $accEngine->getDefaultCoaId('coa_uang_muka_pembelian');
         if (!$coaUmBeli) {
+            // Exact lookup for 1-1505 / Uang Muka Pembelian — NEVER LIKE '1-15%' which matches 1-1501 PPN Masukan!
             $umRow = $this->db->where('is_header', 0)->where('is_active', 1)
-                ->group_start()->like('nama_akun', 'Uang Muka Pembelian')->or_like('kode_akun', '1-15', 'after')->group_end()
+                ->group_start()->where('kode_akun', '1-1505')->or_like('nama_akun', 'Uang Muka Pembelian')->group_end()
                 ->order_by('kode_akun', 'ASC')->limit(1)->get('acc_coa')->row();
             $coaUmBeli = $umRow ? (int) $umRow->id : (int) $accEngine->getDefaultCoaId('coa_persediaan');
         }
@@ -1451,6 +1472,17 @@ class Md_acc_purchase extends CI_Model
             return ['ok' => false, 'error' => 'Faktur pembelian yang sudah memiliki pembayaran atau retur tidak dapat di-VOID. Void pembayaran/retturnya terlebih dahulu.'];
         }
 
+        // Guard against voiding a bill whose directly-created stock layers were already consumed
+        $billLayers = [];
+        if ($this->_tableExistsDirect('acc_stok_layer')) {
+            $billLayers = $this->db->where('sumber_modul', 'PEMBELIAN')->where('sumber_id', (int) $bill->id)->get('acc_stok_layer')->result();
+            foreach ($billLayers as $bl) {
+                if ((float) $bl->qty_sisa + 0.0001 < (float) $bl->qty_masuk) {
+                    return ['ok' => false, 'error' => 'Sebagian stok dari faktur pembelian ini sudah keluar/terjual. Gunakan Retur Pembelian atau Penyesuaian Stok, bukan VOID.'];
+                }
+            }
+        }
+
         $this->db->trans_begin();
 
         if (!empty($bill->id_jurnal)) {
@@ -1458,6 +1490,40 @@ class Md_acc_purchase extends CI_Model
             if (!$vRes['ok']) {
                 $this->db->trans_rollback();
                 return $vRes;
+            }
+        }
+
+        // Reverse untouched stock layers created by this bill so subledger inventory matches GL
+        foreach ($billLayers as $bl) {
+            if ((float) $bl->qty_sisa > 0) {
+                $this->db->where('id', (int) $bl->id)->update('acc_stok_layer', [
+                    'qty_sisa'   => 0,
+                    'updated_at' => date('Y-m-d H:i:s'),
+                ]);
+                if ($this->_tableExistsDirect('acc_kartu_stok')) {
+                    $this->db->insert('acc_kartu_stok', [
+                        'tgl_transaksi'    => $bill->tgl_bill,
+                        'id_barang'        => (int) $bl->id_barang,
+                        'id_gudang'        => (int) $bl->id_gudang,
+                        'id_detail_barang' => $bl->id_detail_barang,
+                        'no_batch'         => $bl->no_batch,
+                        'jenis_mutasi'     => 'VOID',
+                        'sumber_modul'     => 'VOID_PEMBELIAN',
+                        'sumber_id'        => (int) $bill->id,
+                        'sumber_no'        => $bill->no_bill,
+                        'metode_hpp'       => 'FIFO',
+                        'qty_masuk'        => 0,
+                        'qty_keluar'       => (float) $bl->qty_sisa,
+                        'unit_cost_idr'    => (float) $bl->total_unit_cost_idr,
+                        'nilai_mutasi_idr' => round((float) $bl->qty_sisa * (float) $bl->total_unit_cost_idr, 2),
+                        'saldo_qty'        => 0,
+                        'saldo_nilai_idr'  => 0,
+                        'avg_cost_after'   => 0,
+                        'keterangan'       => 'Void Faktur Pembelian ' . $bill->no_bill . ': ' . $reason,
+                        'created_by'       => $userId,
+                        'created_at'       => date('Y-m-d H:i:s'),
+                    ]);
+                }
             }
         }
 
@@ -1547,9 +1613,14 @@ class Md_acc_purchase extends CI_Model
 
         $method = strtoupper(trim((string) ($h['metode_alokasi'] ?? 'VALUE'))) === 'QTY' ? 'QTY' : 'VALUE';
         $layers = [];
+        $layerQtyMap = [];
         if (!empty($layerIds)) {
             $rawLayers = $this->db->where_in('id', array_map('intval', $layerIds))->get('acc_stok_layer')->result();
             foreach ($rawLayers as $rl) {
+                $layerQtyMap[(int) $rl->id] = [
+                    'qty_masuk' => (float) $rl->qty_masuk,
+                    'qty_sisa'  => (float) $rl->qty_sisa,
+                ];
                 $layers[] = [
                     'id_stok_layer' => (int) $rl->id,
                     'id_barang'     => (int) $rl->id_barang,
@@ -1608,6 +1679,7 @@ class Md_acc_purchase extends CI_Model
 
         $jLines = [];
         $invCoaTotals = [];
+        $hppCoaTotals = [];
         if ($totLanded > 0) {
             $allocs = self::allocateLandedCostProportionally($totLanded, $layers, $method);
             foreach ($allocs as $al) {
@@ -1615,12 +1687,29 @@ class Md_acc_purchase extends CI_Model
                 $al['id_landed_cost'] = $idLc;
                 $this->db->insert('acc_landed_cost_detail', $al);
 
-                $invCoa = $invVal->getItemInventoryCoaId($al['id_barang']);
-                $invCoaTotals[$invCoa] = round(($invCoaTotals[$invCoa] ?? 0) + $al['alokasi_landed_idr'], 2);
+                // Split Landed Cost proportionally: unsold units -> Persediaan, already-sold units -> HPP (prevents stranded phantom inventory)
+                $lm        = $layerQtyMap[(int) $al['id_stok_layer']] ?? ['qty_masuk' => 1.0, 'qty_sisa' => 1.0];
+                $ratioSisa = ($lm['qty_masuk'] > 0) ? min(1.0, max(0.0, $lm['qty_sisa'] / $lm['qty_masuk'])) : 0.0;
+                $toInv     = round($al['alokasi_landed_idr'] * $ratioSisa, 2);
+                $toHpp     = round($al['alokasi_landed_idr'] - $toInv, 2);
+
+                if ($toInv > 0) {
+                    $invCoa = $invVal->getItemInventoryCoaId($al['id_barang']);
+                    $invCoaTotals[$invCoa] = round(($invCoaTotals[$invCoa] ?? 0) + $toInv, 2);
+                }
+                if ($toHpp > 0) {
+                    $hppCoa = $invVal->getItemCogsCoaId($al['id_barang']);
+                    $hppCoaTotals[$hppCoa] = round(($hppCoaTotals[$hppCoa] ?? 0) + $toHpp, 2);
+                }
             }
             foreach ($invCoaTotals as $cid => $amt) {
                 if ($amt > 0) {
                     $jLines[] = ['id_coa' => (int) $cid, 'debit_idr' => $amt, 'kredit_idr' => 0, 'keterangan' => 'Kapitalisasi Landed Cost ke Persediaan ' . $noDok];
+                }
+            }
+            foreach ($hppCoaTotals as $cid => $amt) {
+                if ($amt > 0) {
+                    $jLines[] = ['id_coa' => (int) $cid, 'debit_idr' => $amt, 'kredit_idr' => 0, 'keterangan' => 'Pembebanan Landed Cost atas Unit Terjual (HPP) ' . $noDok];
                 }
             }
         }
@@ -1946,6 +2035,12 @@ class Md_acc_purchase extends CI_Model
         if (!$pay || $pay->status === 'VOID') {
             return ['ok' => false, 'error' => 'Pembayaran hutang tidak ditemukan atau sudah VOID.'];
         }
+        if (!empty($pay->id_jurnal)) {
+            $this->load->model('Md_acc_cashbank', 'md_acc_cashbank');
+            if ($this->md_acc_cashbank->isJournalReconciled((int) $pay->id_jurnal)) {
+                return ['ok' => false, 'error' => 'Pembayaran hutang ini sudah terekonsiliasi di Rekonsiliasi Bank dan terkunci dari VOID.'];
+            }
+        }
         $details = $this->db->where('id_pembayaran', (int) $idPay)->get('acc_pembayaran_hutang_detail')->result();
 
         $this->db->trans_begin();
@@ -1990,23 +2085,63 @@ class Md_acc_purchase extends CI_Model
 
     public function getApAging($asOfDate)
     {
-        $rows = $this->db->select('id, no_bill, no_faktur_supplier, tgl_bill, tgl_jatuh_tempo, nama_pemasok, sumber_pemasok, currency_code, kurs, hutang_bayar_orig, sisa_hutang_orig')
+        $asOf    = $asOfDate ?: date('Y-m-d');
+        $rawRows = $this->db->select('id, no_bill, no_faktur_supplier, tgl_bill, tgl_jatuh_tempo, nama_pemasok, sumber_pemasok, currency_code, kurs, hutang_bayar_orig, sisa_hutang_orig')
             ->from('acc_pembelian')
             ->where('status_posting', 'POSTED')
-            ->where('sisa_hutang_orig >', 0.01)
-            ->where('tgl_bill <=', $asOfDate)
+            ->where('hutang_bayar_orig >', 0.01)
+            ->where('tgl_bill <=', $asOf)
             ->order_by('nama_pemasok', 'ASC')
             ->order_by('tgl_jatuh_tempo', 'ASC')
             ->get()
             ->result();
 
-        $asTs    = strtotime($asOfDate);
-        $summary = ['not_due' => 0.0, 'd1_30' => 0.0, 'd31_60' => 0.0, 'd61_90' => 0.0, 'd90_plus' => 0.0, 'total' => 0.0];
+        // Historical as-of-date reconstruction: subtract payments, returns & DP allocations dated <= asOf
+        $paidMap = [];
+        if ($this->_tableExistsDirect('acc_pembayaran_hutang_detail') && $this->_tableExistsDirect('acc_pembayaran_hutang')) {
+            $pRows = $this->db->select('d.id_pembelian, COALESCE(SUM(d.jumlah_bayar_orig), 0) AS paid', false)
+                ->from('acc_pembayaran_hutang_detail d')
+                ->join('acc_pembayaran_hutang p', 'p.id = d.id_pembayaran', 'inner')
+                ->where('p.status', 'POSTED')->where('p.tgl_pembayaran <=', $asOf)
+                ->group_by('d.id_pembelian')->get()->result();
+            foreach ($pRows as $pr) {
+                $paidMap[(int) $pr->id_pembelian] = round((float) $pr->paid, 2);
+            }
+        }
+        if ($this->_tableExistsDirect('acc_uang_muka_alokasi')) {
+            $dpRows = $this->db->select('id_dokumen, COALESCE(SUM(nominal_pakai_orig), 0) AS dp_paid', false)
+                ->where('tipe_dokumen', 'PEMBELIAN')->where('status', 'POSTED')->where('tgl_alokasi <=', $asOf)
+                ->group_by('id_dokumen')->get('acc_uang_muka_alokasi')->result();
+            foreach ($dpRows as $dr) {
+                $paidMap[(int) $dr->id_dokumen] = round(($paidMap[(int) $dr->id_dokumen] ?? 0.0) + (float) $dr->dp_paid, 2);
+            }
+        }
+        $retMap = [];
+        if ($this->_tableExistsDirect('acc_retur_pembelian')) {
+            $rRows = $this->db->select('id_pembelian, COALESCE(SUM(total_retur_orig), 0) AS ret_orig', false)
+                ->where('status', 'POSTED')->where('tgl_retur <=', $asOf)
+                ->group_by('id_pembelian')->get('acc_retur_pembelian')->result();
+            foreach ($rRows as $rr) {
+                $retMap[(int) $rr->id_pembelian] = round((float) $rr->ret_orig, 2);
+            }
+        }
 
-        foreach ($rows as $r) {
+        $asTs    = strtotime($asOf);
+        $summary = ['not_due' => 0.0, 'd1_30' => 0.0, 'd31_60' => 0.0, 'd61_90' => 0.0, 'd90_plus' => 0.0, 'total' => 0.0];
+        $rows    = [];
+
+        foreach ($rawRows as $r) {
+            $paidAsOf = $paidMap[(int) $r->id] ?? 0.0;
+            $retAsOf  = $retMap[(int) $r->id] ?? 0.0;
+            $sisaOrig = round(max(0.0, (float) $r->hutang_bayar_orig - $paidAsOf - $retAsOf), 2);
+            if ($sisaOrig <= 0.01) {
+                continue;
+            }
+            $r->sisa_hutang_orig = $sisaOrig;
+
             $dueStr = !empty($r->tgl_jatuh_tempo) ? $r->tgl_jatuh_tempo : $r->tgl_bill;
             $days   = (int) floor(($asTs - strtotime($dueStr)) / 86400);
-            $sisa   = round((float) $r->sisa_hutang_orig * (float) ($r->kurs ?: 1.0), 2);
+            $sisa   = round($sisaOrig * (float) ($r->kurs ?: 1.0), 2);
             $r->overdue_days = $days;
             $r->sisa_idr     = $sisa;
             if ($days <= 0) {
@@ -2026,9 +2161,10 @@ class Md_acc_purchase extends CI_Model
                 $summary['d90_plus'] = round($summary['d90_plus'] + $sisa, 2);
             }
             $summary['total'] = round($summary['total'] + $sisa, 2);
+            $rows[] = $r;
         }
 
-        return ['as_of' => $asOfDate, 'rows' => $rows, 'summary' => $summary];
+        return ['as_of' => $asOf, 'rows' => $rows, 'summary' => $summary];
     }
 
     /* =========================================================================

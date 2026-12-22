@@ -49,16 +49,48 @@ class Acc_persetujuan extends CI_Controller
     public function ajax_save_rule()
     {
         $this->_requireAjaxAccess();
+        if (!isAdmin() && !hasAccountingRole(['MANAGER'])) {
+            ajaxReturnDie('error', 'Hanya Administrator atau Finance Manager yang berwenang mengubah aturan persetujuan.');
+        }
         $res = $this->md_acc_company->saveApprovalRule($this->input->post(null, true) ?: []);
         if (empty($res['ok'])) ajaxReturnDie('error', $res['error'] ?? 'Gagal menyimpan aturan.');
+        addlog('Aturan Persetujuan', 'Menyimpan aturan approval #' . ($res['id'] ?? 0));
         ajaxReturnDie('success', 'Aturan persetujuan berhasil disimpan.', $res);
+    }
+
+    public function ajax_roles_list()
+    {
+        $this->_requireAjaxAccess();
+        ajaxReturnDie('success', 'OK', [
+            'roles'        => $this->md_acc_company->getUserRoles(),
+            'current_role' => getAccountingRole(),
+        ]);
+    }
+
+    public function ajax_save_role()
+    {
+        $this->_requireAjaxAccess();
+        if (!isAdmin() && !hasAccountingRole(['MANAGER'])) {
+            ajaxReturnDie('error', 'Hanya Administrator atau Finance Manager yang berwenang mengatur Role SoD Accounting.');
+        }
+        $uid  = (int) $this->input->post('pengguna_id', true);
+        $role = trim((string) $this->input->post('role_code', true));
+        $act  = $this->input->post('is_active', true);
+        $cat  = trim((string) $this->input->post('catatan', true));
+        $res  = $this->md_acc_company->saveUserRole($uid, $role, $act, $cat, (int) sessPenggunaId());
+        if (empty($res['ok'])) ajaxReturnDie('error', $res['error'] ?? 'Gagal menyimpan role.');
+        addlog('Role SoD Accounting', "User #{$uid} -> {$role}");
+        ajaxReturnDie('success', 'Role pengguna berhasil disimpan.', $res);
     }
 
     public function ajax_submit_request()
     {
         $this->_requireAjaxAccess();
+        if (isAccountingReadOnly()) ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
+        $this->load->library('Accounting_engine', null, 'acc_engine');
         $userNama = (string) ($this->session->userdata('nama') ?: 'Accounting');
-        $res = $this->md_acc_company->createApprovalRequest($this->input->post(null, true) ?: [], (int) sessPenggunaId(), $userNama);
+        $res = $this->md_acc_company->createApprovalRequest($this->input->post(null, true) ?: [], (int) sessPenggunaId(), $userNama, $this->acc_engine);
+        addlog('Persetujuan Transaksi', 'Pengajuan ' . ($res['no_pengajuan'] ?? ''));
         ajaxReturnDie('success', 'Pengajuan persetujuan ' . ($res['no_pengajuan'] ?? '') . ' berhasil dibuat.', $res);
     }
 

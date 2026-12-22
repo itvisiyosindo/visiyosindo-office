@@ -447,12 +447,18 @@ document.addEventListener('DOMContentLoaded', function() {
                 '</div>'
             );
 
-            // 9. Pesanan Pembelian
+            // 9. Pesanan Pembelian (proporsi bar dinamis dari data aktual)
             var pob = d.pesanan_pembelian || {};
+            var pobTot = Number(pob.total || 0);
+            var w1 = pobTot > 0 ? Math.round((Number(pob.d1_7 || 0) / pobTot) * 100) : 0;
+            var w2 = pobTot > 0 ? Math.round((Number(pob.d8_30 || 0) / pobTot) * 100) : 0;
+            var w3 = pobTot > 0 ? Math.max(0, 100 - w1 - w2) : 0;
             $('#wBodyPoBeli').html(
-                '<div class="d-flex justify-content-between mb-2"><strong>Total Pesanan</strong><strong style="font-size:15px;">' + (pob.total || 0) + '</strong></div>' +
-                '<div class="aold-bar-track"><div class="aold-bar-seg" style="width:20%;background:#fcd34d;"></div><div class="aold-bar-seg" style="width:25%;background:#fb923c;"></div><div class="aold-bar-seg" style="width:55%;background:#ef4444;"></div></div>' +
-                '<div class="d-flex justify-content-between small text-muted mt-2"><span><span class="aold-dot" style="background:#fcd34d;"></span>1-7 Hari</span><span><span class="aold-dot" style="background:#fb923c;"></span>8-30 Hari</span><span><span class="aold-dot" style="background:#ef4444;"></span>&gt; 30 Hari</span></div>' +
+                '<div class="d-flex justify-content-between mb-2"><strong>Total Pesanan</strong><strong style="font-size:15px;">' + pobTot + '</strong></div>' +
+                '<div class="aold-bar-track">' + (pobTot > 0
+                    ? '<div class="aold-bar-seg" style="width:' + w1 + '%;background:#fcd34d;"></div><div class="aold-bar-seg" style="width:' + w2 + '%;background:#fb923c;"></div><div class="aold-bar-seg" style="width:' + w3 + '%;background:#ef4444;"></div>'
+                    : '<div class="aold-bar-seg" style="width:100%;background:#e2e8f0;"></div>') + '</div>' +
+                '<div class="d-flex justify-content-between small text-muted mt-2"><span><span class="aold-dot" style="background:#fcd34d;"></span>1-7 Hr (' + (pob.d1_7 || 0) + ')</span><span><span class="aold-dot" style="background:#fb923c;"></span>8-30 Hr (' + (pob.d8_30 || 0) + ')</span><span><span class="aold-dot" style="background:#ef4444;"></span>&gt;30 Hr (' + (pob.d30p || 0) + ')</span></div>' +
                 '<div class="small text-muted mt-2"><i class="fas fa-info-circle mr-1"></i>Pesanan Pembelian belum diterima / diproses hingga jatuh tempo</div>'
             );
 
@@ -465,20 +471,34 @@ document.addEventListener('DOMContentLoaded', function() {
                 '<div class="d-flex justify-content-around small text-muted mt-2"><span><span class="aold-dot" style="background:#f59e0b;"></span>Hari ini</span><span><span class="aold-dot" style="background:#ef4444;"></span>Terlewat</span></div>'
             );
 
-            // 11. Beban Perusahaan
+            // 11. Beban Perusahaan (slice donut dinamis berdasarkan proporsi aktual)
             var bb = d.beban_perusahaan || {};
             var bColors = ['#10b981', '#f59e0b', '#3b82f6', '#94a3b8'];
             var bRows = '';
+            var bTot = Math.max(Number(bb.total || 0), 0);
+            var bStops = [];
+            var bAcc = 0;
             (bb.top || []).forEach(function(it, idx) {
+                var val = Math.max(Number(it.nilai || 0), 0);
+                var pct = bTot > 0 ? Math.round((val / bTot) * 100) : 0;
+                if (pct > 0) {
+                    bStops.push(bColors[idx] + ' ' + bAcc + '% ' + Math.min(100, bAcc + pct) + '%');
+                    bAcc = Math.min(100, bAcc + pct);
+                }
                 bRows += '<div class="aold-kv"><span style="max-width:140px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="' + esc(it.nama_akun) + '"><span class="aold-dot" style="background:' + bColors[idx] + ';"></span>' + esc(it.nama_akun) + '</span><strong>' + fmtRp(it.nilai) + '</strong></div>';
             });
             if (Number(bb.lainnya || 0) > 0) {
+                if (bAcc < 100 && bTot > 0) {
+                    bStops.push('#94a3b8 ' + bAcc + '% 100%');
+                    bAcc = 100;
+                }
                 bRows += '<div class="aold-kv"><span><span class="aold-dot" style="background:#94a3b8;"></span>Lainnya</span><strong>' + fmtRp(bb.lainnya) + '</strong></div>';
             }
+            var bGrad = bStops.length ? ('conic-gradient(' + bStops.join(', ') + (bAcc < 100 ? ', #e2e8f0 ' + bAcc + '% 100%' : '') + ')') : 'conic-gradient(#e2e8f0 0% 100%)';
             $('#wBodyBeban').html(
                 '<div class="text-right small text-primary mb-1">' + esc(d.periode_bulan) + '</div>' +
                 '<div class="aold-donut-row">' +
-                    '<div class="aold-donut" style="background:conic-gradient(#10b981 0% 40%, #f59e0b 40% 70%, #3b82f6 70% 100%);"><div class="aold-donut-in"><span>' + (bb.pct_vs_prev >= 0 ? '+' : '') + esc(bb.pct_vs_prev) + '%</span><span style="font-size:8.5px;font-weight:400;color:#64748b;">vs Bln Lalu</span></div></div>' +
+                    '<div class="aold-donut" style="background:' + bGrad + ';"><div class="aold-donut-in"><span>' + (bb.pct_vs_prev >= 0 ? '+' : '') + esc(bb.pct_vs_prev) + '%</span><span style="font-size:8.5px;font-weight:400;color:#64748b;">vs Bln Lalu</span></div></div>' +
                     '<div class="flex-fill"><div class="d-flex justify-content-between mb-1"><strong>Beban</strong><strong>' + fmtRp(bb.total) + '</strong></div>' + (bRows || '<div class="small text-muted">Belum ada beban bulan ini.</div>') + '</div>' +
                 '</div>'
             );

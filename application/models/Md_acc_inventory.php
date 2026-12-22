@@ -211,6 +211,13 @@ class Md_acc_inventory extends CI_Model
             'hpp_unit_idr'  => "DECIMAL(18,4) NOT NULL DEFAULT 0.0000",
             'hpp_total_idr' => "DECIMAL(18,2) NOT NULL DEFAULT 0.00",
         ]);
+        // CDAKB Alkes Serial Number tracking (optional, non-destructive)
+        $this->_addColumnsIfMissing('acc_stok_layer', [
+            'no_seri' => "VARCHAR(100) NULL DEFAULT NULL AFTER `no_batch`",
+        ]);
+        $this->_addColumnsIfMissing('acc_kartu_stok', [
+            'no_seri' => "VARCHAR(100) NULL DEFAULT NULL AFTER `no_batch`",
+        ]);
 
         $db->db_debug        = $origDebug;
         self::$tablesChecked = true;

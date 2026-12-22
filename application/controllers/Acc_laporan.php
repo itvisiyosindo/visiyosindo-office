@@ -208,7 +208,18 @@ class Acc_laporan extends CI_Controller
         $this->_requireAjaxAccess();
         $dari   = trim((string) $this->input->get_post('tgl_dari', true)) ?: date('Y-01-01');
         $sampai = trim((string) $this->input->get_post('tgl_sampai', true)) ?: date('Y-m-d');
-        ajaxReturnDie('success', 'OK', $this->md_acc_reports->getArusKas($dari, $sampai));
+        $metode = strtoupper(trim((string) $this->input->get_post('metode', true)));
+        $data   = ($metode === 'TAK_LANGSUNG' || $metode === 'INDIRECT')
+            ? $this->md_acc_reports->getArusKasTakLangsung($dari, $sampai)
+            : $this->md_acc_reports->getArusKas($dari, $sampai);
+        ajaxReturnDie('success', 'OK', $data);
+    }
+
+    public function ajax_cashflow_forecast()
+    {
+        $this->_requireAjaxAccess();
+        $asOf = trim((string) $this->input->get_post('as_of', true)) ?: date('Y-m-d');
+        ajaxReturnDie('success', 'OK', $this->md_acc_reports->getCashFlowForecast($asOf));
     }
 
     public function ajax_accurate_extra()
@@ -224,7 +235,7 @@ class Acc_laporan extends CI_Controller
                 $data = $this->md_acc_reports->getLabaRugiPerCabang($dari, $sampai);
                 break;
             case 'arus_kas_tak_langsung':
-                $data = $this->md_acc_reports->getArusKas($dari, $sampai);
+                $data = $this->md_acc_reports->getArusKasTakLangsung($dari, $sampai);
                 $data['tgl_dari']   = $dari;
                 $data['tgl_sampai'] = $sampai;
                 break;
@@ -371,9 +382,11 @@ class Acc_laporan extends CI_Controller
                 'include_zero'        => $this->input->get('include_zero', true) === '1',
                 'show_parent_balance' => $this->input->get('show_parent_balance', true) !== '0',
             ]);
-        } elseif ($type === 'arus_kas') {
+        } elseif ($type === 'arus_kas' || $type === 'arus_kas_tak_langsung') {
             $data['type']   = 'arus_kas';
-            $data['report'] = $this->md_acc_reports->getArusKas($dari, $sampai);
+            $data['report'] = ($type === 'arus_kas_tak_langsung')
+                ? $this->md_acc_reports->getArusKasTakLangsung($dari, $sampai)
+                : $this->md_acc_reports->getArusKas($dari, $sampai);
         } elseif ($type === 'laba_rugi_cabang') {
             $data['report'] = $this->md_acc_reports->getLabaRugiPerCabang($dari, $sampai);
         } elseif ($type === 'neraca_percobaan') {
@@ -452,8 +465,10 @@ class Acc_laporan extends CI_Controller
             $rows[] = ['', 'TOTAL ASET', $r['total_aset']];
             $rows[] = ['', 'TOTAL LIABILITAS + EKUITAS', $r['total_liabilitas_ekuitas']];
         } elseif ($type === 'arus_kas' || $type === 'arus_kas_tak_langsung') {
-            $r = $this->md_acc_reports->getArusKas($dari, $sampai);
-            $rows[] = ["LAPORAN ARUS KAS ({$dari} s/d {$sampai})", ''];
+            $r = ($type === 'arus_kas_tak_langsung')
+                ? $this->md_acc_reports->getArusKasTakLangsung($dari, $sampai)
+                : $this->md_acc_reports->getArusKas($dari, $sampai);
+            $rows[] = ['LAPORAN ARUS KAS ' . ($type === 'arus_kas_tak_langsung' ? '(METODE TAK LANGSUNG)' : '(METODE LANGSUNG)') . " ({$dari} s/d {$sampai})", ''];
             $rows[] = ['Aktivitas', 'Kas Masuk / (Keluar)'];
             foreach (['operasi' => 'Aktivitas Operasi', 'investasi' => 'Aktivitas Investasi', 'pendanaan' => 'Aktivitas Pendanaan'] as $k => $lbl) {
                 $rows[] = [$lbl, ''];

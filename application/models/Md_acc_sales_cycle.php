@@ -252,7 +252,7 @@ class Md_acc_sales_cycle extends CI_Model
         if (!$this->_tableExists('customer')) return [];
         $hasInv = $this->_tableExists('invoice') && $this->_colExists('invoice', 'sisa_piutang_dec');
         $arSub  = $hasInv
-            ? "(SELECT COALESCE(SUM(i.sisa_piutang_dec),0) FROM invoice i WHERE i.id_customer = c.id_customer AND i.status_posting = 'POSTED' AND i.status_bayar != 'LUNAS')"
+            ? "(SELECT COALESCE(SUM(i.sisa_piutang_dec),0) FROM invoice i WHERE i.id_customer = c.id_customer AND i.status = 1 AND i.status_posting = 'POSTED' AND i.status_bayar != 'PAID')"
             : "0";
         $this->db->select("c.id_customer, c.nama_customer, c.alamat_customer, c.contact, c.npwp_16, c.nitku_22, c.termin_hari, c.kategori_pelanggan, c.kategori_harga, c.limit_piutang, {$arSub} AS saldo_piutang_idr", false)
             ->from('customer c')
@@ -491,6 +491,16 @@ class Md_acc_sales_cycle extends CI_Model
         if (!$pb) return ['ok' => false, 'error' => 'Surat Jalan / Pengiriman tidak ditemukan.'];
         $ex = $this->db->where('id_pengeluaran_barang', (int) $idPb)->get('acc_do_jurnal')->row();
         if ($ex) return ['ok' => false, 'error' => 'Pengiriman ini sudah dijurnal ke Barang Terkirim.'];
+        // Prevent double-journal when Office Pengeluaran_barang::add() already auto-synced via Inventory_valuation
+        if ($this->_tableExists('acc_kartu_stok')) {
+            $autoSynced = $this->db->where('sumber_modul', 'PENGELUARAN_BARANG')
+                ->where('sumber_id', (int) $idPb)
+                ->where('id_jurnal IS NOT NULL', null, false)
+                ->count_all_results('acc_kartu_stok');
+            if ($autoSynced > 0) {
+                return ['ok' => false, 'error' => 'Surat Jalan ini sudah otomatis dijurnal saat dibuat di modul Office (Inventory_valuation). Tidak perlu diposting ulang agar tidak double-journal.'];
+            }
+        }
 
         $items = $this->db->select('dbk.id_barang, dbk.qty, b.avg_cost_idr, b.harga_beli_terakhir')
             ->from('detail_barang_keluar dbk')
@@ -551,8 +561,9 @@ class Md_acc_sales_cycle extends CI_Model
         $this->db->select('i.id_invoice, i.no_invoice, i.tgl_invoice, i.tgl_jatuh_tempo, i.id_customer, c.nama_customer, i.grand_total_dec, i.sisa_piutang_dec')
             ->from('invoice i')
             ->join('customer c', 'c.id_customer = i.id_customer', 'left')
+            ->where('i.status', 1)
             ->where('i.status_posting', 'POSTED')
-            ->where('i.status_bayar !=', 'LUNAS');
+            ->where('i.status_bayar !=', 'PAID');
         if ((int) $idCustomer > 0) $this->db->where('i.id_customer', (int) $idCustomer);
         return $this->db->order_by('i.id_invoice', 'DESC')->limit(120)->get()->result();
     }
@@ -623,7 +634,7 @@ class Md_acc_sales_cycle extends CI_Model
                 COALESCE(sc.komisi_persen, 0) AS komisi_persen,
                 COUNT(i.id_invoice) AS jml_faktur,
                 COALESCE(SUM(i.dpp_dec), 0) AS omset_dpp,
-                COALESCE(SUM(i.terbayar_dec), 0) AS total_terbayar
+                COALESCE(SUM(i.total_terbayar_dec), 0) AS total_terbayar
             ", false)
             ->from('invoice i')
             ->join('pengguna p', 'p.pengguna_id = i.id_marketing', 'left')

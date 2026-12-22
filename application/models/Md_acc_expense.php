@@ -312,6 +312,22 @@ class Md_acc_expense extends CI_Model
         ]);
     }
 
+    public function reversePayment($idBeban, $amountIdr)
+    {
+        $row = $this->db->where('id', (int) $idBeban)->get('acc_pencatatan_beban')->row();
+        if (!$row || $row->status === 'VOID') {
+            return false;
+        }
+        $paid = round(max(0.0, (float) $row->total_dibayar_idr - (float) $amountIdr), 2);
+        $sisa = round(max(0.0, (float) $row->total_idr - $paid), 2);
+        $st   = ($sisa <= 0.01) ? 'PAID' : ($paid > 0.01 ? 'PARTIAL' : 'POSTED');
+        return $this->db->where('id', (int) $idBeban)->update('acc_pencatatan_beban', [
+            'total_dibayar_idr' => $paid,
+            'sisa_idr'          => $sisa,
+            'status'            => $st,
+        ]);
+    }
+
     public function voidExpense($id, $reason, $userId, $accEngine)
     {
         $row = $this->getById((int) $id);
@@ -327,7 +343,7 @@ class Md_acc_expense extends CI_Model
 
         $this->db->trans_begin();
         if (!empty($row->id_jurnal)) {
-            $vRes = $accEngine->voidJournal((int) $row->id_jurnal, $reason, $userId, null, false);
+            $vRes = $accEngine->voidJournal((int) $row->id_jurnal, $reason, $row->tgl_beban, false);
             if (!$vRes['ok']) {
                 $this->db->trans_rollback();
                 return $vRes;

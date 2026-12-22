@@ -141,8 +141,68 @@ function isAccountingUser()
 	if ($CI->session->userdata('login_type') == 'Administrator') {
 		return TRUE;
 	}
+	$uid = (int) sessPenggunaId();
+	if ($uid > 0 && isset($CI->db) && $CI->db->table_exists('acc_user_role')) {
+		$r = $CI->db->select('role_code')->where('pengguna_id', $uid)->where('is_active', 1)->get('acc_user_role')->row();
+		if ($r && !empty($r->role_code)) {
+			return TRUE;
+		}
+	}
 	$allowed_ids = [54, 110, 79, 106, 107, 714, 764, 777, 87, 23, 64];
-	return in_array(sessPenggunaId(), $allowed_ids) ? TRUE : FALSE;
+	return in_array($uid, $allowed_ids) ? TRUE : FALSE;
+}
+
+/**
+ * Granular Accounting RBAC / Segregation of Duties (SoD) role resolver.
+ * Roles: ADMIN, MANAGER, SUPERVISOR, STAFF_AR, STAFF_AP, KASIR, STAFF_TAX, AUDITOR, GENERAL (legacy fallback).
+ */
+function getAccountingRole($penggunaId = null)
+{
+	$CI = get_instance();
+	if ($penggunaId === null && $CI->session->userdata('login_type') == 'Administrator') {
+		return 'ADMIN';
+	}
+	$uid = $penggunaId !== null ? (int) $penggunaId : (int) sessPenggunaId();
+	if ($uid <= 0) {
+		return null;
+	}
+	static $roleCache = [];
+	if (array_key_exists($uid, $roleCache)) {
+		return $roleCache[$uid];
+	}
+	if (isset($CI->db) && $CI->db->table_exists('acc_user_role')) {
+		$row = $CI->db->select('role_code')->where('pengguna_id', $uid)->where('is_active', 1)->get('acc_user_role')->row();
+		if ($row && !empty($row->role_code)) {
+			$roleCache[$uid] = strtoupper(trim((string) $row->role_code));
+			return $roleCache[$uid];
+		}
+	}
+	$allowed_ids = [54, 110, 79, 106, 107, 714, 764, 777, 87, 23, 64];
+	$roleCache[$uid] = in_array($uid, $allowed_ids, true) ? 'GENERAL' : null;
+	return $roleCache[$uid];
+}
+
+function isAccountingReadOnly()
+{
+	return getAccountingRole() === 'AUDITOR';
+}
+
+function hasAccountingRole(array $roles)
+{
+	$role = getAccountingRole();
+	if ($role === null) {
+		return FALSE;
+	}
+	if ($role === 'ADMIN') {
+		return TRUE;
+	}
+	$upper = array_map('strtoupper', $roles);
+	return in_array($role, $upper, true);
+}
+
+function canApproveAccounting()
+{
+	return hasAccountingRole(['ADMIN', 'MANAGER', 'SUPERVISOR']);
 }
 
 

@@ -274,6 +274,17 @@ class Aset extends CI_Controller
         grantAccessFor('all');
         $id = decrypt($this->input->post('id_ekspedisi'));
 
+        // Protect accounting-linked asset acquisition value from silent Office overwrite
+        $existingAset = $this->db->where('id', (int) $id)->get('aset')->row();
+        if ($existingAset) {
+            $hasDep = $this->db->table_exists('acc_aset_penyusutan')
+                && $this->db->where('id_aset', (int) $id)->where('status', 'POSTED')->count_all_results('acc_aset_penyusutan') > 0;
+            $hasJnl = isset($existingAset->id_jurnal_beli) && !empty($existingAset->id_jurnal_beli);
+            if (($hasDep || $hasJnl) && trim((string) $this->input->post('nilai', TRUE)) !== trim((string) ($existingAset->nilai ?? ''))) {
+                ajaxReturnDie('error', 'Nilai perolehan aset terkunci karena sudah terjurnal / disusutkan di Accounting. Gunakan menu Perubahan/Revaluasi Aset di Accounting & Tax.');
+            }
+        }
+
         $data['kategori']        = $this->input->post('kategori', TRUE);
         $data['kode']            = $this->input->post('kode', TRUE);
         $data['nama']            = $this->input->post('nama', TRUE);
@@ -304,6 +315,15 @@ class Aset extends CI_Controller
         grantAccessFor('all');
 
         $id = decrypt($param1);
+        $existingAset = $this->db->where('id', (int) $id)->get('aset')->row();
+        if ($existingAset) {
+            $hasDep = $this->db->table_exists('acc_aset_penyusutan')
+                && $this->db->where('id_aset', (int) $id)->where('status', 'POSTED')->count_all_results('acc_aset_penyusutan') > 0;
+            $hasJnl = isset($existingAset->id_jurnal_beli) && !empty($existingAset->id_jurnal_beli);
+            if ($hasDep || $hasJnl) {
+                ajaxReturnDie('error', 'Aset tetap tidak dapat dihapus karena sudah terjurnal / disusutkan di Accounting. Gunakan menu Disposisi Aset di Accounting & Tax.');
+            }
+        }
         $dtLaporan = $this->md_aset->getByIdDeleteAset($id);
         $detail    = $dtLaporan->nama;
 
