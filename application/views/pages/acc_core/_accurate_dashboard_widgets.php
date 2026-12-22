@@ -341,7 +341,11 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function loadAccurateWidgets() {
         $.getJSON(baseUrl + 'dashboard_accounting/ajax_accurate_widgets', function(res) {
-            if (!res || res.status !== 'success') return;
+            if (!res || res.status !== 'success') {
+                var errMsg = (res && res.message) ? esc(res.message) : 'Gagal memuat data widget.';
+                $('#aoldWidgetGrid .aold-card-body').html('<div class="text-danger small text-center py-4"><i class="fas fa-exclamation-triangle mr-1"></i>' + errMsg + '</div>');
+                return;
+            }
             var d = res.data;
 
             // 1. Aktifitas
@@ -513,6 +517,9 @@ document.addEventListener('DOMContentLoaded', function() {
                     '<div class="text-right"><div class="text-muted">Dibanding Tahun Lalu</div><span class="badge ' + (Number(as.prev_year_pct) >= 0 ? 'badge-success' : 'badge-danger') + ' mt-1">' + (Number(as.prev_year_pct) >= 0 ? '&#9650; ' : '&#9660; ') + Math.abs(as.prev_year_pct) + '%</span><div class="font-weight-bold mt-1">' + fmtRp(as.prev_year) + '</div></div>' +
                 '</div>'
             );
+        }).fail(function(xhr) {
+            var msg = 'Gagal menghubungi server (' + (xhr.status || 'network') + '). Klik Refresh.';
+            $('#aoldWidgetGrid .aold-card-body').html('<div class="text-danger small text-center py-4"><i class="fas fa-exclamation-triangle mr-1"></i>' + esc(msg) + '</div>');
         });
     }
 

@@ -208,9 +208,12 @@ assert_ok($rMap['roe']['nilai'] > 60.0 && $rMap['roa']['nilai'] > 35.0, 'ROE & R
 
 // 12. Dashboard widgets have zero fake/hardcoded bar widths or conic-gradient slices & sidebar deduplicated
 $widgetSrc = file_get_contents(__DIR__ . '/../application/views/pages/acc_core/_accurate_dashboard_widgets.php');
+$dashSrc   = file_get_contents(__DIR__ . '/../application/controllers/Dashboard_accounting.php');
 $asideSrc  = file_get_contents(__DIR__ . '/../application/views/includes_aside_accounting.php');
 assert_ok(strpos($widgetSrc, 'width:20%') === false && strpos($widgetSrc, 'width:55%') === false, 'Widget 9 PO bar no longer hardcoded 20%/25%/55%');
 assert_ok(strpos($widgetSrc, '0% 40%, #f59e0b 40% 70%') === false, 'Widget 11 Beban donut no longer hardcoded 40%/30%/30%');
+assert_ok(strpos($dashSrc, 'tgl_po') !== false && strpos($dashSrc, 'tgl_dokumen') === false, 'Dashboard_accounting uses real acc_pesanan_beli.tgl_po column');
+assert_ok(strpos($reportsSrc, 'jyc.id IS NULL') !== false, 'Md_acc_reports uses LEFT JOIN jyc instead of subquery inside SUM(CASE)');
 assert_ok(substr_count($asideSrc, "base_url('acc_pemasok')") === 1, 'Sidebar acc_pemasok deduplicated');
 assert_ok(substr_count($asideSrc, "base_url('acc_sk_ketentuan')") === 1, 'Sidebar acc_sk_ketentuan deduplicated');
 assert_ok(strpos($asideSrc, 'Arsip Dokumen &amp; Legacy') !== false, 'Sidebar groups legacy archive links cleanly');

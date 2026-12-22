@@ -417,7 +417,7 @@ class Md_acc_reports extends CI_Model
         }
         if ($excludeYearEndClosing) {
             $conds[] = "jh.sumber_modul != 'YEAR_END_CLOSING'";
-            $conds[] = "NOT EXISTS (SELECT 1 FROM acc_jurnal_header jyc WHERE jyc.id = jh.reversal_of_id AND jyc.sumber_modul = 'YEAR_END_CLOSING')";
+            $conds[] = "jyc.id IS NULL";
         }
         if (is_array($idDivisi)) {
             $cleanIds = array_values(array_filter(array_map('intval', $idDivisi), function ($v) { return $v > 0; }));
@@ -429,7 +429,7 @@ class Md_acc_reports extends CI_Model
         }
         $whereStr = implode(' AND ', $conds);
 
-        return $this->db->select("
+        $qb = $this->db->select("
             c.id, c.kode_akun, c.nama_akun, c.tipe_akun, c.kategori_laporan, c.saldo_normal,
             c.parent_id, c.level_akun,
             COALESCE(SUM(CASE WHEN {$whereStr} THEN jd.debit_idr ELSE 0 END), 0) AS debit_idr,
@@ -437,8 +437,11 @@ class Md_acc_reports extends CI_Model
         ", false)
             ->from('acc_coa c')
             ->join('acc_jurnal_detail jd', 'jd.id_coa = c.id', 'left')
-            ->join('acc_jurnal_header jh', 'jh.id = jd.id_jurnal', 'left')
-            ->where('c.is_header', 0)
+            ->join('acc_jurnal_header jh', 'jh.id = jd.id_jurnal', 'left');
+        if ($excludeYearEndClosing) {
+            $qb->join('acc_jurnal_header jyc', "jyc.id = jh.reversal_of_id AND jyc.sumber_modul = 'YEAR_END_CLOSING'", 'left');
+        }
+        return $qb->where('c.is_header', 0)
             ->group_by(['c.id', 'c.kode_akun', 'c.nama_akun', 'c.tipe_akun', 'c.kategori_laporan', 'c.saldo_normal', 'c.parent_id', 'c.level_akun'])
             ->order_by('c.kode_akun', 'ASC')
             ->get()
@@ -2207,7 +2210,7 @@ class Md_acc_reports extends CI_Model
             $conds   = [
                 "jh.status = 'POSTED'",
                 "jh.sumber_modul != 'YEAR_END_CLOSING'",
-                "NOT EXISTS (SELECT 1 FROM acc_jurnal_header jyc WHERE jyc.id = jh.reversal_of_id AND jyc.sumber_modul = 'YEAR_END_CLOSING')",
+                "jyc.id IS NULL",
                 "jh.tgl_jurnal >= " . $this->db->escape($tglDari),
                 "jh.tgl_jurnal <= " . $this->db->escape($tglSampai),
             ];
@@ -2224,6 +2227,7 @@ class Md_acc_reports extends CI_Model
                 ->from('acc_coa c')
                 ->join('acc_jurnal_detail jd', 'jd.id_coa = c.id', 'left')
                 ->join('acc_jurnal_header jh', 'jh.id = jd.id_jurnal', 'left')
+                ->join('acc_jurnal_header jyc', "jyc.id = jh.reversal_of_id AND jyc.sumber_modul = 'YEAR_END_CLOSING'", 'left')
                 ->where('c.is_header', 0)
                 ->where_in('c.tipe_akun', ['PENDAPATAN', 'HPP', 'BEBAN', 'BEBAN_LAIN'])
                 ->group_by($hasKlas ? ['c.id', 'c.kode_akun', 'c.nama_akun', 'c.tipe_akun', 'c.klasifikasi_pajak'] : ['c.id', 'c.kode_akun', 'c.nama_akun', 'c.tipe_akun'])
