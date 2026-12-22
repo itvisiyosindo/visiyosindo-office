@@ -241,6 +241,9 @@
 		<button type="button" class="btn btn-success float-right btn-approval" style="margin-left:12px; margin-top:12px;" id-skd="<?=encrypt($data_skd[0]->id)?>"> <i class="fas fa-check"></i> Setujui </button>
 			<button type="button" class="btn btn-secondary float-right btn-denial" style="margin-left:12px; margin-top:12px;" id-skd="<?=encrypt($data_skd[0]->id)?>"> <i class="fas fa-times"></i> Tolak </button>				
 	<?php } ?>
+	<?php if (empty($data_skd[0]->ttd_persetujuan) || $data_skd[0]->ttd_persetujuan == '0') { ?>
+		<button type="button" class="btn btn-info float-right btn-resend-notif" style="margin-left:12px; margin-top:12px;" id-skd="<?=encrypt($data_skd[0]->id)?>"> <i class="fas fa-bell"></i> Kirim Ulang Notif </button>
+	<?php } ?>
 	<a href="surat/print_page/skd/<?=$data_skd[0]->id?>" class="btn btn-warning float-right" style="margin-left:12px; margin-top:12px;"> <i class="fas fa-print"></i> Cetak </a>
 	<button type="button" onclick="goBack()" class="btn btn-secondary btn-clear-form float-right" style="margin-top:12px;" data-dismiss="modal">Kembali</button>
 	<br>
@@ -284,7 +287,35 @@
         })
         
 		
-		$(document).on('click', '.btn-denial', function() {
+		$(document).on('click', '.btn-resend-notif', function() {
+            const id_skd = $(this).attr("id-skd");
+            Swal.fire({
+				title: 'Kirim ulang notifikasi ke penandatangan?',
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonText: 'Ya, Kirim',
+                cancelButtonText: 'Batal'
+            }).then(function(result) {
+                if (result.value || result.isConfirmed) {
+                    $.ajax({
+                        method: 'POST',
+                        url: '<?= base_url() ?>surat/resend_notif_skd/' + encodeURIComponent(id_skd),
+                        dataType: 'JSON',
+                        data: {
+							csrf_token: (typeof token !== 'undefined' ? token : $('input[name=token]').val())
+                        },
+                        success: function(resp) {
+                            handleResponse(resp)
+                        },
+                        error: function(xhr, status, err) {
+                            Swal.fire('Error', 'Gagal mengirim ulang notifikasi (' + xhr.status + '): ' + (xhr.responseText || err), 'error');
+                        }
+                    })
+                }
+            })
+        })
+
+        $(document).on('click', '.btn-denial', function() {
             const id_skd = $(this).attr("id-skd");
             Swal.fire({
 				title: 'Tolak Surat Keputusan Direksi?',

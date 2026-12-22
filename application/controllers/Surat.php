@@ -11909,4 +11909,32 @@ class Surat extends CI_Controller
 
 		echo json_encode(['status' => 'success', 'msg' => 'Link dokumen surat dinas berhasil disimpan.']);
 	}
+
+	public function resend_notif_skd($id_enc = '')
+	{
+		$id = is_numeric($id_enc) ? (int)$id_enc : (int)decrypt($id_enc);
+		if ($id <= 0) {
+			ajaxReturnDie('error', 'ID SKD tidak valid.');
+		}
+		$rows = $this->md_surat_list->getSkdById($id);
+		if (empty($rows[0])) {
+			ajaxReturnDie('error', 'Data Surat Keputusan Direksi tidak ditemukan.');
+		}
+		$skd = $rows[0];
+		$targetId = !empty($skd->id_penandatangan) ? (int)$skd->id_penandatangan : 715;
+		$this->load->model('md_notifikasi');
+		$sent = $this->md_notifikasi->pushInboxNotif(
+			$targetId,
+			'Reminder: Pengajuan Surat Keputusan Direksi ' . $skd->kode . (!empty($skd->perihal) ? ' - ' . $skd->perihal : ''),
+			'surat/show/detail_surat/skd/' . $id . '/1',
+			sessPenggunaId(),
+			$id,
+			15
+		);
+		if ($sent) {
+			addLog('Resend Notif SKD', 'Kirim ulang notifikasi SKD ' . $skd->kode . ' ke user ID ' . $targetId);
+			ajaxReturnDie('success', 'Notifikasi berhasil dikirim ulang ke penandatangan.');
+		}
+		ajaxReturnDie('info', 'Notifikasi baru saja dikirim (tunggu 60 detik untuk kirim ulang).');
+	}
 }
