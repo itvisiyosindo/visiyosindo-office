@@ -699,23 +699,8 @@ class Po_system extends CI_Controller
         $nama_pembuat = is_array($user) ? $user[0]->nama : ($user->nama ?? 'Marketing');
         $jabatan_pembuat = is_array($user) ? ($user[0]->jabatan ?? '') : ($user->jabatan ?? '');
 
-        // Deteksi apakah PO produk/layanan Visilab (checkbox eksplisit, pengaju Visilab, atau kata kunci item/keterangan)
-        $is_visilab = ($this->input->post('is_visilab') || !empty($is_sales_visilab)) ? 1 : 0;
-        if (!$is_visilab) {
-            $poHintObj = (object)[
-                'is_visilab'      => 0,
-                'is_proses_visilab' => 0,
-                'id_sales'        => !empty($id_sales) ? (int)$id_sales : (int)sessPenggunaId(),
-                'nama_sales'      => $nama_sales,
-                'jabatan_pembuat' => $jabatan_pembuat,
-                'keterangan'      => $keterangan,
-                'no_po'           => $no_po,
-                'nama_customer'   => $nama_customer,
-            ];
-            if (Md_po_system::hasPoVisilabHint($poHintObj, $items_data)) {
-                $is_visilab = 1;
-            }
-        }
+        // PO Visilab wajib dicentang manual di form; tidak ditebak dari kata kunci item/pengaju (kasus PO-202612-023).
+        $is_visilab = $this->input->post('is_visilab') ? 1 : 0;
         if ($po_existing && !empty($po_existing->is_proses_visilab)) {
             $is_visilab = 1;
         }
@@ -2932,7 +2917,7 @@ class Po_system extends CI_Controller
                     'updated_at'    => $nowUnlock
                 ];
                 $poItemsUnlock = $this->md_po_system->getItemsByPoId($id_po);
-                if (empty($po->is_proses_visilab) && Md_po_system::hasPoVisilabHint($po, $poItemsUnlock)) {
+                if (empty($po->is_proses_visilab) && !empty($po->is_visilab)) {
                     $unlockData['is_visilab']          = 1;
                     $unlockData['is_proses_visilab']   = 1;
                     $unlockData['visilab_notified_at'] = $nowUnlock;

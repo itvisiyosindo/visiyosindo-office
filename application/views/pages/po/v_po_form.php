@@ -618,7 +618,7 @@ select.form-control-custom option {
                             <input type="checkbox" name="is_visilab" id="chkIsVisilab" value="1" class="mr-2" style="accent-color: #7c3aed; transform: scale(1.15);" <?= !empty($po_edit->is_visilab) ? 'checked' : '' ?>>
                             <i class="fas fa-flask mr-1"></i> PO Produk / Layanan Visilab (Kalibrasi, UKES, UPAR, TLD, dll.)
                         </label>
-                        <small class="text-muted">Otomatis kirim notifikasi WA ke <b>Grup VISILAB</b> bila dicentang atau terdeteksi dari nama barang.</small>
+                        <small class="text-muted">Otomatis kirim notifikasi WA ke <b>Grup VISILAB</b> hanya bila dicentang.</small>
                     </div>
 
                     <div class="row">
@@ -1952,36 +1952,6 @@ document.addEventListener('DOMContentLoaded', function () {
             tbody.appendChild(newTr);
             bindRowEvents(newTr);
         });
-    }
-
-    // Auto-deteksi produk/pengaju Visilab (Kalibrasi, UKES, UPAR, TLD, Pengujian, dll.)
-    var chkVisilab = document.getElementById('chkIsVisilab');
-    var visilabTouched = false;
-    if (chkVisilab) {
-        chkVisilab.addEventListener('change', function () { visilabTouched = true; });
-        var visilabItemRe = /\b(visilab|kalibrasi|ukes|uji\s*kesesuaian|upar|uji\s*paparan|uji\s*kebocoran|uji\s*fungsi|pengujian|tld|dosimetri|dosimeter|osld|paparan\s*radiasi|kalibrator|film\s*badge|soca|surveymeter|survey\s*meter|bapeten|perizinan\s*radiasi|ppr)\b/i;
-        var itemsBodyEl = document.getElementById('itemsBody');
-        if (itemsBodyEl) {
-            itemsBodyEl.addEventListener('input', function (e) {
-                if (!visilabTouched && e.target && e.target.classList.contains('item-nama')) {
-                    if (visilabItemRe.test(e.target.value || '')) {
-                        chkVisilab.checked = true;
-                    }
-                }
-            });
-        }
-        var selSalesEl = document.getElementById('id_sales');
-        if (selSalesEl) {
-            var checkSalesVisilab = function () {
-                if (visilabTouched) return;
-                var opt = selSalesEl.options[selSalesEl.selectedIndex];
-                if (selSalesEl.value === '754' || (opt && /visilab/i.test(opt.text || ''))) {
-                    chkVisilab.checked = true;
-                }
-            };
-            selSalesEl.addEventListener('change', checkSalesVisilab);
-            if (window.jQuery) { window.jQuery(selSalesEl).on('select2:select', checkSalesVisilab); }
-        }
     }
 
     // Initial UI afiliasi, radio card active state & calculation

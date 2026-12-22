@@ -3133,53 +3133,7 @@ if (!function_exists('isPoVisilab')) {
 		if (!empty($po->is_proses_visilab) || !empty($data['is_proses_visilab']) || !empty($po->is_visilab) || !empty($data['is_visilab'])) {
 			return true;
 		}
-
-		$pattern = '/\b(visilab|kalibrasi|ukes|uji\s+kesesuaian|upar|uji\s+paparan|tld|dosimetri|paparan\s+radiasi|kalibrator|film\s+badge)\b/i';
-
-		$haystackParts = [
-			$data['no_po'] ?? '',
-			$data['kode_masuk'] ?? '',
-			$data['nama_customer'] ?? '',
-			$data['keterangan'] ?? '',
-			$data['jabatan_pembuat'] ?? '',
-		];
-		if (is_object($po)) {
-			$haystackParts[] = $po->no_po ?? '';
-			$haystackParts[] = $po->kode_masuk ?? '';
-			$haystackParts[] = $po->nama_customer ?? '';
-			$haystackParts[] = $po->keterangan ?? '';
-			$haystackParts[] = $po->jabatan_pembuat ?? '';
-		}
-		if (!empty($data['items']) && is_array($data['items'])) {
-			foreach ($data['items'] as $it) {
-				if (is_array($it)) {
-					$haystackParts[] = ($it['nama_barang'] ?? '') . ' ' . ($it['tipe_barang'] ?? '');
-				} elseif (is_object($it)) {
-					$haystackParts[] = ($it->nama_barang ?? '') . ' ' . ($it->tipe_barang ?? '');
-				}
-			}
-		}
-		if (preg_match($pattern, implode(' ', $haystackParts))) {
-			return true;
-		}
-
-		$id_po = !empty($data['id_po']) ? (int)$data['id_po'] : (!empty($po->id_po) ? (int)$po->id_po : 0);
-		if ($id_po > 0 && function_exists('get_instance')) {
-			$CI =& get_instance();
-			if (isset($CI->db)) {
-				$rows = $CI->db->select('nama_barang, tipe_barang')
-					->from('po_masuk_item')
-					->where('id_po', $id_po)
-					->get()
-					->result();
-				foreach ($rows as $r) {
-					if (preg_match($pattern, trim(($r->nama_barang ?? '') . ' ' . ($r->tipe_barang ?? '')))) {
-						return true;
-					}
-				}
-			}
-		}
-
+		// Visilab hanya bila dicentang manual di form (tidak lagi ditebak dari kata kunci item).
 		return false;
 	}
 }
