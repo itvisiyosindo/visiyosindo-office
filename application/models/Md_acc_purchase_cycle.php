@@ -173,17 +173,80 @@ class Md_acc_purchase_cycle extends CI_Model
         return true;
     }
 
-    /* ==================== PERMINTAAN PEMBELIAN (PR) ==================== */
+    /* ==================== PERMINTAAN PEMBELIAN (PR + SYNC PENGAJUAN FORECAST) ==================== */
 
-    public function getPrList()
+    public static function mapForecastStatusLabel($status, $kodePoSupplier = null)
     {
-        if (!$this->_tableExists('acc_permintaan_beli')) return [];
-        return $this->db->select('pr.*, g.nama_gudang, COUNT(d.id) AS jml_item, COALESCE(SUM(d.qty * d.estimasi_harga), 0) AS est_total', false)
-            ->from('acc_permintaan_beli pr')
-            ->join('gudang g', 'g.id_gudang = pr.id_gudang', 'left')
-            ->join('acc_permintaan_beli_detail d', 'd.id_pr = pr.id', 'left')
-            ->group_by('pr.id')
-            ->order_by('pr.id', 'DESC')->limit(200)->get()->result();
+        if (!empty($kodePoSupplier)) {
+            return 'PROSES_PO';
+        }
+        $map = [
+            '0' => 'DRAFT',
+            '1' => 'DIAJUKAN',
+            '2' => 'APPROVED_REGULATORY',
+            '3' => 'APPROVED_CPBM',
+            '4' => 'APPROVED_DIRECTOR',
+        ];
+        $k = (string) $status;
+        return $map[$k] ?? 'DITOLAK';
+    }
+
+    public function getPrList($dari = '', $sampai = '')
+    {
+        $out = [];
+        if ($this->_tableExists('acc_permintaan_beli')) {
+            $this->db->select("'ACC' AS sumber, pr.id, NULL AS forecast_id, NULL AS id_kategori, pr.no_pr, pr.tgl_pr, pr.tgl_dibutuhkan, pr.pemohon, g.nama_gudang, COUNT(d.id) AS jml_item, COALESCE(SUM(d.qty * d.estimasi_harga), 0) AS est_total, pr.status, NULL AS kode_po_supplier", false)
+                ->from('acc_permintaan_beli pr')
+                ->join('gudang g', 'g.id_gudang = pr.id_gudang', 'left')
+                ->join('acc_permintaan_beli_detail d', 'd.id_pr = pr.id', 'left');
+            if ($dari !== '') $this->db->where('pr.tgl_pr >=', $dari);
+            if ($sampai !== '') $this->db->where('pr.tgl_pr <=', $sampai);
+            foreach ($this->db->group_by('pr.id')->order_by('pr.id', 'DESC')->limit(150)->get()->result() as $r) {
+                $out[] = $r;
+            }
+        }
+        // Sync live Pengajuan Forecast from Office `forecast` + `forecast_detail`
+        if ($this->_tableExists('forecast')) {
+            $hasDet    = $this->_tableExists('forecast_detail');
+            $hasPoCol  = $this->_colExists('forecast', 'kode_po_supplier');
+            $hasBrgCst = $this->_tableExists('barang') && $this->_colExists('barang', 'harga_beli_terakhir');
+            $poSel     = $hasPoCol ? 'f.kode_po_supplier' : 'NULL AS kode_po_supplier';
+            $cntSel    = $hasDet
+                ? '(SELECT COUNT(fd.id) FROM forecast_detail fd WHERE fd.id_forecast = f.id AND fd.status = 1 AND fd.permintaan > 0)'
+                : '0';
+            $estSel    = ($hasDet && $hasBrgCst)
+                ? '(SELECT COALESCE(SUM(fd.permintaan * COALESCE(NULLIF(b.harga_beli_terakhir,0), b.avg_cost_idr, 0)), 0) FROM forecast_detail fd LEFT JOIN barang b ON b.id_barang = fd.id_barang WHERE fd.id_forecast = f.id AND fd.status = 1 AND fd.permintaan > 0)'
+                : '0';
+
+            $this->db->select("
+                'FORECAST' AS sumber,
+                f.id,
+                f.id AS forecast_id,
+                f.id_kategori,
+                f.kode AS no_pr,
+                DATE(f.created_at) AS tgl_pr,
+                NULL AS tgl_dibutuhkan,
+                COALESCE(p.nama, 'PIC Forecast') AS pemohon,
+                CONCAT('Kategori: ', COALESCE(k.nama_kategori, '-')) AS nama_gudang,
+                {$cntSel} AS jml_item,
+                {$estSel} AS est_total,
+                f.status AS raw_status,
+                {$poSel}
+            ", false)
+                ->from('forecast f')
+                ->join('pengguna p', 'p.pengguna_id = f.id_pengaju', 'left')
+                ->join('kategori_barang k', 'k.id_kategori = f.id_kategori', 'left');
+            if ($dari !== '') $this->db->where('DATE(f.created_at) >=', $dari);
+            if ($sampai !== '') $this->db->where('DATE(f.created_at) <=', $sampai);
+            foreach ($this->db->order_by('f.id', 'DESC')->limit(150)->get()->result() as $r) {
+                $r->status = self::mapForecastStatusLabel($r->raw_status ?? '0', $r->kode_po_supplier ?? null);
+                $out[] = $r;
+            }
+        }
+        usort($out, function ($a, $b) {
+            return strcmp((string) ($b->tgl_pr ?? ''), (string) ($a->tgl_pr ?? ''));
+        });
+        return array_slice($out, 0, 250);
     }
 
     public function savePr(array $h, array $items, $userId, $accEngine)

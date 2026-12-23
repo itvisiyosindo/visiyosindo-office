@@ -6,7 +6,7 @@
             <div class="acc-topbar-icon"><i class="fas fa-shopping-bag"></i></div>
             <div>
                 <h3 class="acc-topbar-title">Siklus Pembelian Lengkap (Accurate Online)</h3>
-                <div class="acc-topbar-sub">Pembelian &raquo; Permintaan (PR), Pesanan (PO + Sync Office), Penerimaan Barang (GRN + Jurnal), Harga &amp; Klaim Pemasok</div>
+                <div class="acc-topbar-sub">Pembelian &raquo; Permintaan (PR + Sync Forecast), Pesanan (PO + Sync Office), Penerimaan Barang (GRN + Jurnal), Harga &amp; Klaim Pemasok</div>
             </div>
         </div>
         <div class="acc-topbar-actions">
@@ -100,8 +100,16 @@ document.addEventListener('DOMContentLoaded', function() {
         $.getJSON(baseUrl + 'acc_pembelian_siklus/ajax_data', { tab: tab, tgl_dari: $('#pcDari').val(), tgl_sampai: $('#pcSampai').val() }, function(res) {
             var d = (res && res.data) ? res.data : [], th = '', tb = '';
             if (tab === 'permintaan') {
-                th = '<tr><th>No. PR</th><th>Tanggal</th><th>Dibutuhkan</th><th>Pemohon</th><th>Gudang</th><th class="text-center">Item</th><th class="text-right">Estimasi</th><th>Status</th></tr>';
-                d.forEach(function(r){ tb += '<tr><td class="acc-code font-weight-bold">'+esc(r.no_pr)+'</td><td>'+esc(r.tgl_pr)+'</td><td>'+esc(r.tgl_dibutuhkan||'-')+'</td><td>'+esc(r.pemohon||'-')+'</td><td>'+esc(r.nama_gudang||'-')+'</td><td class="text-center">'+r.jml_item+'</td><td class="acc-num">Rp '+fmtNum(r.est_total)+'</td><td><span class="acc-badge acc-badge-open">'+esc(r.status)+'</span></td></tr>'; });
+                th = '<tr><th>Sumber</th><th>No. PR / Forecast</th><th>Tanggal</th><th>Pemohon</th><th>Gudang / Kategori</th><th class="text-center">Item</th><th class="text-right">Estimasi</th><th>Status</th><th class="text-center">Detail</th></tr>';
+                d.forEach(function(r){
+                    var src = r.sumber || 'ACC';
+                    var srcBadge = src === 'FORECAST' ? '<span class="badge badge-info">FORECAST</span>' : '<span class="badge badge-primary">ACC</span>';
+                    var poTag = r.kode_po_supplier ? ' <div class="small text-primary mt-1">' + esc(r.kode_po_supplier) + '</div>' : '';
+                    var detLink = (src === 'FORECAST' && r.forecast_id)
+                        ? '<a href="' + baseUrl + 'forecast/show/detail_data/' + encodeURIComponent(r.id_kategori||0) + '/' + encodeURIComponent(r.forecast_id) + '" target="_blank" class="btn btn-xs btn-outline-info">Buka Forecast</a>'
+                        : '<span class="text-muted small">-</span>';
+                    tb += '<tr><td>' + srcBadge + '</td><td class="acc-code font-weight-bold">'+esc(r.no_pr)+'</td><td>'+esc(r.tgl_pr||'-')+'</td><td>'+esc(r.pemohon||'-')+'</td><td>'+esc(r.nama_gudang||'-')+'</td><td class="text-center">'+(r.jml_item||0)+'</td><td class="acc-num">Rp '+fmtNum(r.est_total)+'</td><td><span class="acc-badge acc-badge-open">'+esc(r.status)+'</span>'+poTag+'</td><td class="text-center">'+detLink+'</td></tr>';
+                });
             } else if (tab === 'pesanan') {
                 th = '<tr><th>Sumber</th><th>No. PO</th><th>Tanggal</th><th>Pemasok</th><th>Valuta</th><th class="text-right">Total (IDR)</th><th>Status</th><th class="text-center">Proses</th></tr>';
                 d.forEach(function(r){ tb += '<tr><td><span class="badge '+(r.sumber==='ACC'?'badge-primary':'badge-secondary')+'">'+esc(r.sumber)+'</span></td><td class="acc-code font-weight-bold">'+esc(r.no_po)+'</td><td>'+esc(r.tgl_po||'-')+'</td><td>'+esc(r.nama_pemasok||'-')+'</td><td>'+esc(r.currency_code||'IDR')+'</td><td class="acc-num font-weight-bold">Rp '+fmtNum(r.grand_total_idr)+'</td><td><span class="acc-badge acc-badge-open">'+esc(r.status)+'</span></td><td class="text-center"><a href="'+baseUrl+'acc_pembelian" class="btn btn-xs btn-success">Buat Faktur</a></td></tr>'; });

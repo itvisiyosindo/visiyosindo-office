@@ -61,7 +61,7 @@ class Acc_pembelian_siklus extends CI_Controller
         $sampai = trim((string) $this->input->get_post('tgl_sampai', true));
         switch ($tab) {
             case 'permintaan':
-                ajaxReturnDie('success', 'OK', $this->md_purch_cycle->getPrList());
+                ajaxReturnDie('success', 'OK', $this->md_purch_cycle->getPrList($dari, $sampai));
                 break;
             case 'pesanan':
                 ajaxReturnDie('success', 'OK', $this->md_purch_cycle->getPoList());

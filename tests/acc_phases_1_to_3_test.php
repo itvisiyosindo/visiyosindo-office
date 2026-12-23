@@ -11,6 +11,8 @@ require_once __DIR__ . '/../application/libraries/Coretax_xml_generator.php';
 require_once __DIR__ . '/../application/helpers/salary_helper.php';
 require_once __DIR__ . '/../application/models/Md_acc_company.php';
 require_once __DIR__ . '/../application/models/Md_acc_reports.php';
+require_once __DIR__ . '/../application/models/Md_acc_sales_cycle.php';
+require_once __DIR__ . '/../application/models/Md_acc_purchase_cycle.php';
 
 function assert_eq($actual, $expected, $msg)
 {
@@ -218,4 +220,21 @@ assert_ok(substr_count($asideSrc, "base_url('acc_pemasok')") === 1, 'Sidebar acc
 assert_ok(substr_count($asideSrc, "base_url('acc_sk_ketentuan')") === 1, 'Sidebar acc_sk_ketentuan deduplicated');
 assert_ok(strpos($asideSrc, 'Arsip Dokumen &amp; Legacy') !== false, 'Sidebar groups legacy archive links cleanly');
 
-echo "ALL FASE 1-3 REGRESSION TESTS PASSED (12 suites verified)\n";
+// 13. Office Module Integrations (Priority 1: SPH CRO, Priority 2: Forecast, Priority 3: Kalkulator Pricelist)
+assert_eq(Md_acc_sales_cycle::resolveKalkulatorJenis('SWASTA'), 1, 'SWASTA maps to Kalkulator jenis=1');
+assert_eq(Md_acc_sales_cycle::resolveKalkulatorJenis('REGULER'), 1, 'REGULER maps to Kalkulator jenis=1');
+assert_eq(Md_acc_sales_cycle::resolveKalkulatorJenis('PEMERINTAH'), 2, 'PEMERINTAH maps to Kalkulator jenis=2');
+assert_eq(Md_acc_sales_cycle::resolveKalkulatorJenis('E-KATALOG'), 2, 'E-KATALOG maps to Kalkulator jenis=2');
+assert_eq(Md_acc_sales_cycle::resolveKalkulatorJenis('DISTRIBUTOR'), 0, 'DISTRIBUTOR does not overwrite Kalkulator');
+
+assert_eq(Md_acc_purchase_cycle::mapForecastStatusLabel('0', null), 'DRAFT', 'Forecast status 0 => DRAFT');
+assert_eq(Md_acc_purchase_cycle::mapForecastStatusLabel('4', null), 'APPROVED_DIRECTOR', 'Forecast status 4 => APPROVED_DIRECTOR');
+assert_eq(Md_acc_purchase_cycle::mapForecastStatusLabel('4', 'PO/SUP/001'), 'PROSES_PO', 'Forecast with kode_po_supplier => PROSES_PO');
+
+$scSrc = file_get_contents(__DIR__ . '/../application/models/Md_acc_sales_cycle.php');
+$pcSrc = file_get_contents(__DIR__ . '/../application/models/Md_acc_purchase_cycle.php');
+assert_ok(strpos($scSrc, 'sph_penawaran') !== false && strpos($scSrc, 'SPH_CRO') !== false, 'Penawaran Penjualan integrates with SPH CRO (sph_penawaran)');
+assert_ok(strpos($pcSrc, 'forecast_detail') !== false && strpos($pcSrc, "'FORECAST' AS sumber") !== false, 'Permintaan Pembelian integrates with Pengajuan Forecast');
+assert_ok(strpos($scSrc, 'kalkulator_pricelist') !== false && strpos($scSrc, 'function syncFromKalkulatorPricelist') !== false, 'Daftar Harga Jual integrates bidirectionally with Kalkulator Pricelist');
+
+echo "ALL FASE 1-3 + OFFICE INTEGRATION TESTS PASSED (13 suites verified)\n";

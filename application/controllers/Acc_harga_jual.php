@@ -55,22 +55,39 @@ class Acc_harga_jual extends CI_Controller
     public function ajax_save()
     {
         $this->_requireAjaxAccess();
-        $bIds = (array) $this->input->post('line_id_barang');
-        $hrgs = (array) $this->input->post('line_harga_jual');
-        $dscs = (array) $this->input->post('line_diskon_pct');
-        $mins = (array) $this->input->post('line_min_qty');
-        $items = [];
-        foreach ($bIds as $i => $bid) {
+        $bIds   = (array) $this->input->post('line_id_barang');
+        $merks  = (array) $this->input->post('line_merk');
+        $nProds = (array) $this->input->post('line_nama_produk');
+        $kIds   = (array) $this->input->post('line_kalkulator_id');
+        $hrgs   = (array) $this->input->post('line_harga_jual');
+        $dscs   = (array) $this->input->post('line_diskon_pct');
+        $mins   = (array) $this->input->post('line_min_qty');
+        $maxLen = max(count($bIds), count($nProds), count($hrgs));
+        $items  = [];
+        for ($i = 0; $i < $maxLen; $i++) {
             $items[] = [
-                'id_barang'  => (int) $bid,
-                'harga_jual' => (float) str_replace(',', '', (string) ($hrgs[$i] ?? 0)),
-                'diskon_pct' => (float) ($dscs[$i] ?? 0),
-                'min_qty'    => (float) ($mins[$i] ?? 1),
+                'id_barang'     => (int) ($bIds[$i] ?? 0),
+                'merk'          => trim((string) ($merks[$i] ?? '')),
+                'nama_produk'   => trim((string) ($nProds[$i] ?? '')),
+                'kalkulator_id' => (int) ($kIds[$i] ?? 0),
+                'harga_jual'    => (float) str_replace(',', '', (string) ($hrgs[$i] ?? 0)),
+                'diskon_pct'    => (float) ($dscs[$i] ?? 0),
+                'min_qty'       => (float) ($mins[$i] ?? 1),
             ];
         }
         $res = $this->md_sales_cycle->saveHargaJual($this->input->post(null, true) ?: [], $items, (int) sessPenggunaId());
         if (empty($res['ok'])) ajaxReturnDie('error', $res['error'] ?? 'Gagal menyimpan harga jual.');
-        addlog('Penyesuaian Harga Jual', 'Simpan daftar harga #' . ($res['id'] ?? ''));
-        ajaxReturnDie('success', 'Penyesuaian harga jual berhasil disimpan.', $res);
+        addlog('Penyesuaian Harga Jual', 'Simpan daftar harga #' . ($res['id'] ?? '') . ' (sync kalkulator: ' . (int) ($res['kalkulator_synced'] ?? 0) . ')');
+        $syncMsg = !empty($res['kalkulator_synced']) ? ' & ' . (int) $res['kalkulator_synced'] . ' item tersinkron ke Kalkulator Pricelist.' : '.';
+        ajaxReturnDie('success', 'Penyesuaian harga jual berhasil disimpan' . $syncMsg, $res);
+    }
+
+    public function ajax_sync_from_kalkulator()
+    {
+        $this->_requireAjaxAccess();
+        $res = $this->md_sales_cycle->syncFromKalkulatorPricelist((int) sessPenggunaId());
+        if (empty($res['ok'])) ajaxReturnDie('error', $res['error'] ?? 'Gagal sinkronisasi dari Kalkulator.');
+        addlog('Sync Kalkulator Pricelist', 'Tarik ' . (int) ($res['imported'] ?? 0) . ' item dari Kalkulator Pricelist Office ke Daftar Harga Jual');
+        ajaxReturnDie('success', (int) ($res['imported'] ?? 0) . ' item dari Kalkulator Pricelist (Swasta & Pemerintah) berhasil disinkronkan ke Daftar Harga Jual.', $res);
     }
 }

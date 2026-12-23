@@ -6,7 +6,7 @@
             <div class="acc-topbar-icon"><i class="fas fa-file-signature"></i></div>
             <div>
                 <h3 class="acc-topbar-title">Siklus Penjualan Lengkap (Accurate Online)</h3>
-                <div class="acc-topbar-sub">Penjualan &raquo; Penawaran, Pesanan (Sync PO Masuk), Pengiriman/DO (Sync SJ + Jurnal), Tukar Faktur, Komisi &amp; Klaim</div>
+                <div class="acc-topbar-sub">Penjualan &raquo; Penawaran (Sync SPH CRO), Pesanan (Sync PO Masuk), Pengiriman/DO (Sync SJ + Jurnal), Tukar Faktur, Komisi &amp; Klaim</div>
             </div>
         </div>
         <div class="acc-topbar-actions">
@@ -113,9 +113,14 @@ document.addEventListener('DOMContentLoaded', function() {
             var d = (res && res.data) ? res.data : [];
             var th = '', tb = '';
             if (tab === 'penawaran') {
-                th = '<tr><th>No. Penawaran</th><th>Tanggal</th><th>Berlaku s/d</th><th>Pelanggan</th><th>Sales</th><th class="text-right">Grand Total</th><th>Status</th><th class="text-center">Lanjut</th></tr>';
+                th = '<tr><th>Sumber</th><th>No. Penawaran / SPH</th><th>Tanggal</th><th>Berlaku s/d</th><th>Pelanggan</th><th>Sales / PIC</th><th class="text-right">Grand Total</th><th>Status</th><th class="text-center">Lanjut</th></tr>';
                 d.forEach(function(r) {
-                    tb += '<tr><td class="acc-code font-weight-bold">' + esc(r.no_penawaran) + '</td><td>' + esc(r.tgl_penawaran) + '</td><td>' + esc(r.tgl_berlaku||'-') + '</td><td>' + esc(r.nama_customer) + '</td><td>' + esc(r.nama_sales||'-') + '</td><td class="acc-num font-weight-bold">Rp ' + fmtNum(r.grand_total_idr) + '</td><td><span class="acc-badge acc-badge-open">' + esc(r.status) + '</span></td><td class="text-center"><a href="' + baseUrl + 'acc_penjualan" class="btn btn-xs btn-outline-success">Buat Faktur</a></td></tr>';
+                    var src = r.sumber || 'ACC';
+                    var srcBadge = src === 'SPH_CRO' ? '<span class="badge badge-info">SPH CRO</span>' : (src === 'SPH_VISILAB' ? '<span class="badge badge-purple" style="background:#7c3aed;color:#fff;">SPH Visilab</span>' : '<span class="badge badge-primary">ACC</span>');
+                    var actBtn = (r.sph_id && r.sph_enc_id)
+                        ? '<a href="' + baseUrl + 'sph/detail/' + encodeURIComponent(r.sph_enc_id) + '" target="_blank" class="btn btn-xs btn-outline-info mr-1">Buka SPH</a><a href="' + baseUrl + 'acc_penjualan" class="btn btn-xs btn-outline-success">Faktur</a>'
+                        : '<a href="' + baseUrl + 'acc_penjualan" class="btn btn-xs btn-outline-success">Buat Faktur</a>';
+                    tb += '<tr><td>' + srcBadge + '</td><td class="acc-code font-weight-bold">' + esc(r.no_penawaran) + '</td><td>' + esc(r.tgl_penawaran) + '</td><td>' + esc(r.tgl_berlaku||'-') + '</td><td>' + esc(r.nama_customer) + '</td><td>' + esc(r.nama_sales||'-') + '</td><td class="acc-num font-weight-bold">Rp ' + fmtNum(r.grand_total_idr) + '</td><td><span class="acc-badge acc-badge-open">' + esc(r.status) + '</span></td><td class="text-center">' + actBtn + '</td></tr>';
                 });
             } else if (tab === 'pesanan') {
                 th = '<tr><th>No. PO Masuk (SO)</th><th>Tanggal</th><th>Pelanggan</th><th class="text-right">Nominal PO</th><th class="text-center">Invoice</th><th>Status Office</th><th class="text-center">Proses</th></tr>';

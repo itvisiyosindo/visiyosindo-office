@@ -107,13 +107,30 @@ class Md_acc_sales_cycle extends CI_Model
         $this->_runDdl("CREATE TABLE IF NOT EXISTS `acc_harga_jual_detail` (
             `id` INT(11) NOT NULL AUTO_INCREMENT,
             `id_harga_jual` INT(11) NOT NULL,
-            `id_barang` INT(11) NOT NULL,
+            `id_barang` INT(11) NOT NULL DEFAULT 0,
+            `merk` VARCHAR(120) NULL DEFAULT NULL,
+            `nama_produk` VARCHAR(255) NULL DEFAULT NULL,
+            `kalkulator_id` INT(11) NULL DEFAULT NULL,
             `harga_jual` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
             `diskon_pct` DECIMAL(6,2) NOT NULL DEFAULT 0.00,
             `min_qty` DECIMAL(14,2) NOT NULL DEFAULT 1.00,
             PRIMARY KEY (`id`),
             KEY `idx_acc_hj_item` (`id_harga_jual`, `id_barang`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
+
+        // Non-destructive integration columns for Daftar Harga Jual <-> Kalkulator Pricelist Office
+        $this->_ensureColumns('acc_harga_jual_detail', [
+            'merk'          => 'VARCHAR(120) NULL DEFAULT NULL AFTER `id_barang`',
+            'nama_produk'   => 'VARCHAR(255) NULL DEFAULT NULL AFTER `merk`',
+            'kalkulator_id' => 'INT(11) NULL DEFAULT NULL AFTER `nama_produk`',
+        ]);
+        if ($this->_tableExists('kalkulator_pricelist')) {
+            $this->_ensureColumns('kalkulator_pricelist', [
+                'id_barang'                => 'INT(11) NULL DEFAULT NULL',
+                'id_acc_harga_jual'        => 'INT(11) NULL DEFAULT NULL',
+                'id_acc_harga_jual_detail' => 'INT(11) NULL DEFAULT NULL',
+            ]);
+        }
 
         // 2. Penawaran Penjualan (SQ)
         $this->_runDdl("CREATE TABLE IF NOT EXISTS `acc_penawaran_jual` (
@@ -299,17 +316,37 @@ class Md_acc_sales_cycle extends CI_Model
         return ['ok' => true, 'id' => (int) $this->db->insert_id()];
     }
 
-    /* ==================== DAFTAR HARGA JUAL / PRICE LIST ==================== */
+    /* ==================== DAFTAR HARGA JUAL / PRICE LIST <-> KALKULATOR PRICELIST ==================== */
+
+    /**
+     * Map Daftar Harga Jual kategori_harga to Kalkulator Pricelist `jenis` (1=SWASTA, 2=PEMERINTAH/GOV, 0=none).
+     */
+    public static function resolveKalkulatorJenis($kategoriHarga)
+    {
+        $k = strtoupper(trim((string) $kategoriHarga));
+        if (in_array($k, ['SWASTA', 'RS_SWASTA', 'REGULER'], true)) {
+            return 1;
+        }
+        if (in_array($k, ['PEMERINTAH', 'GOVERNMENT', 'GOV', 'E-KATALOG', 'EKATALOG', 'RS_PEMERINTAH'], true)) {
+            return 2;
+        }
+        return 0;
+    }
 
     public function getHargaJualList()
     {
         if (!$this->_tableExists('acc_harga_jual')) return [];
-        return $this->db->select('h.*, COUNT(d.id) AS jml_item', false)
+        $rows = $this->db->select('h.*, COUNT(d.id) AS jml_item', false)
             ->from('acc_harga_jual h')
             ->join('acc_harga_jual_detail d', 'd.id_harga_jual = h.id', 'left')
             ->group_by('h.id')
             ->order_by('h.id', 'DESC')
             ->get()->result();
+        foreach ($rows as $r) {
+            $j = self::resolveKalkulatorJenis($r->kategori_harga ?? '');
+            $r->kalkulator_sync = $j === 1 ? 'SWASTA' : ($j === 2 ? 'PEMERINTAH' : '');
+        }
+        return $rows;
     }
 
     public function getHargaJualDetail($id)
@@ -320,6 +357,7 @@ class Md_acc_sales_cycle extends CI_Model
             ->from('acc_harga_jual_detail d')
             ->join('barang b', 'b.id_barang = d.id_barang', 'left')
             ->where('d.id_harga_jual', (int) $id)
+            ->order_by('d.id', 'ASC')
             ->get()->result();
         return $h;
     }
@@ -330,10 +368,11 @@ class Md_acc_sales_cycle extends CI_Model
         $nama = trim((string) ($h['nama_daftar'] ?? ''));
         if ($nama === '') return ['ok' => false, 'error' => 'Nama penyesuaian harga jual wajib diisi.'];
         $kode = strtoupper(trim((string) ($h['kode_daftar'] ?? ''))) ?: ('PRC-' . date('Ymd-His'));
+        $kat  = strtoupper(trim((string) ($h['kategori_harga'] ?? 'REGULER')));
         $payload = [
             'kode_daftar'        => $kode,
             'nama_daftar'        => $nama,
-            'kategori_harga'     => strtoupper(trim((string) ($h['kategori_harga'] ?? 'REGULER'))),
+            'kategori_harga'     => $kat,
             'tgl_berlaku'        => !empty($h['tgl_berlaku']) ? $h['tgl_berlaku'] : date('Y-m-d'),
             'tgl_berakhir'       => !empty($h['tgl_berakhir']) ? $h['tgl_berakhir'] : null,
             'currency_code'      => strtoupper(trim((string) ($h['currency_code'] ?? 'IDR'))) ?: 'IDR',
@@ -341,6 +380,12 @@ class Md_acc_sales_cycle extends CI_Model
             'catatan'            => trim((string) ($h['catatan'] ?? '')) ?: null,
             'is_active'          => 1,
         ];
+
+        $hasDetMeta = $this->_colExists('acc_harga_jual_detail', 'nama_produk');
+        $hasKalk    = $this->_tableExists('kalkulator_pricelist');
+        $kalkJenis  = self::resolveKalkulatorJenis($kat);
+        $hasKalkRef = $hasKalk && $this->_colExists('kalkulator_pricelist', 'id_acc_harga_jual');
+
         $this->db->trans_begin();
         if ($id > 0) {
             $this->db->where('id', $id)->update('acc_harga_jual', $payload);
@@ -351,42 +396,235 @@ class Md_acc_sales_cycle extends CI_Model
             $this->db->insert('acc_harga_jual', $payload);
             $id = (int) $this->db->insert_id();
         }
-        $batch = [];
+
+        $syncedKalk = 0;
+        $now = date('Y-m-d H:i:s');
         foreach ($items as $it) {
-            $bid = (int) ($it['id_barang'] ?? 0);
-            $hrg = round(max(0, (float) ($it['harga_jual'] ?? 0)), 2);
-            if ($bid <= 0) continue;
-            $batch[] = [
+            $bid    = (int) ($it['id_barang'] ?? 0);
+            $merk   = trim((string) ($it['merk'] ?? ''));
+            $nmProd = trim((string) ($it['nama_produk'] ?? ''));
+            $hrg    = round(max(0, (float) ($it['harga_jual'] ?? 0)), 2);
+            $kalkId = !empty($it['kalkulator_id']) ? (int) $it['kalkulator_id'] : null;
+
+            if ($bid <= 0 && $nmProd === '') continue;
+
+            if ($bid > 0 && ($nmProd === '' || $merk === '')) {
+                $bRow = $this->db->select('b.nama_barang, kb.nama_kategori')
+                    ->from('barang b')
+                    ->join('kategori_barang kb', 'kb.id_kategori = b.id_kategori', 'left')
+                    ->where('b.id_barang', $bid)->get()->row();
+                if ($bRow) {
+                    if ($nmProd === '') $nmProd = (string) $bRow->nama_barang;
+                    if ($merk === '') $merk = (string) ($bRow->nama_kategori ?: 'UMUM');
+                }
+            }
+
+            $detRow = [
                 'id_harga_jual' => $id,
                 'id_barang'     => $bid,
                 'harga_jual'    => $hrg,
                 'diskon_pct'    => round(max(0, min(100, (float) ($it['diskon_pct'] ?? 0))), 2),
                 'min_qty'       => max(1, (float) ($it['min_qty'] ?? 1)),
             ];
-            if ($payload['kategori_harga'] === 'REGULER' && $hrg > 0) {
+            if ($hasDetMeta) {
+                $detRow['merk']          = $merk ?: null;
+                $detRow['nama_produk']   = $nmProd ?: null;
+                $detRow['kalkulator_id'] = $kalkId;
+            }
+            $this->db->insert('acc_harga_jual_detail', $detRow);
+            $idDet = (int) $this->db->insert_id();
+
+            if ($bid > 0 && in_array($kat, ['REGULER', 'SWASTA'], true) && $hrg > 0) {
                 $this->db->where('id_barang', $bid)->update('barang', ['harga_jual_default' => $hrg]);
             }
+
+            // Auto-sync to Kalkulator Pricelist Office so Kalkulator & SPH use Daftar Harga Jual as single source of truth
+            if ($hasKalk && $kalkJenis > 0 && $nmProd !== '' && $hrg > 0) {
+                $existingKalk = null;
+                if ($kalkId) {
+                    $existingKalk = $this->db->where('id', $kalkId)->where('jenis', $kalkJenis)->get('kalkulator_pricelist')->row();
+                }
+                if (!$existingKalk && $bid > 0 && $hasKalkRef) {
+                    $existingKalk = $this->db->where('id_barang', $bid)->where('jenis', $kalkJenis)->get('kalkulator_pricelist')->row();
+                }
+                if (!$existingKalk) {
+                    $existingKalk = $this->db->where('nama', $nmProd)->where('jenis', $kalkJenis)->get('kalkulator_pricelist')->row();
+                }
+
+                $kData = [
+                    'merk'  => $merk ?: 'UMUM',
+                    'nama'  => $nmProd,
+                    'harga' => (string) round($hrg),
+                    'jenis' => $kalkJenis,
+                ];
+                if ($hasKalkRef) {
+                    $kData['id_barang']                = $bid > 0 ? $bid : null;
+                    $kData['id_acc_harga_jual']        = $id;
+                    $kData['id_acc_harga_jual_detail'] = $idDet;
+                }
+                if ($existingKalk) {
+                    $this->db->where('id', (int) $existingKalk->id)->update('kalkulator_pricelist', $kData);
+                    $kalkId = (int) $existingKalk->id;
+                } else {
+                    $kData['created_at'] = $now;
+                    $this->db->insert('kalkulator_pricelist', $kData);
+                    $kalkId = (int) $this->db->insert_id();
+                }
+                if ($hasDetMeta && $kalkId > 0) {
+                    $this->db->where('id', $idDet)->update('acc_harga_jual_detail', ['kalkulator_id' => $kalkId]);
+                }
+                $syncedKalk++;
+            }
         }
-        if (!empty($batch)) $this->db->insert_batch('acc_harga_jual_detail', $batch);
+
         if ($this->db->trans_status() === false) {
             $this->db->trans_rollback();
             return ['ok' => false, 'error' => 'Gagal menyimpan daftar harga jual.'];
         }
         $this->db->trans_commit();
-        return ['ok' => true, 'id' => $id];
+        return ['ok' => true, 'id' => $id, 'kalkulator_synced' => $syncedKalk];
     }
 
-    /* ==================== PENAWARAN PENJUALAN (SQ) ==================== */
+    /**
+     * One-click migration/sync from existing Office `kalkulator_pricelist` (Swasta & Pemerintah)
+     * into Daftar Harga Jual (`acc_harga_jual` + `acc_harga_jual_detail`) with auto-matching to `barang`.
+     */
+    public function syncFromKalkulatorPricelist($userId)
+    {
+        if (!$this->_tableExists('kalkulator_pricelist')) {
+            return ['ok' => false, 'error' => 'Tabel kalkulator_pricelist tidak ditemukan.'];
+        }
+        $this->ensureTables();
+        $hasDetMeta = $this->_colExists('acc_harga_jual_detail', 'nama_produk');
+        $hasKalkRef = $this->_colExists('kalkulator_pricelist', 'id_acc_harga_jual');
+
+        // Build barang name lookup for best-effort auto-linking
+        $brgByName = [];
+        if ($this->_tableExists('barang')) {
+            foreach ($this->db->select('id_barang, nama_barang')->where('status', 1)->get('barang')->result() as $b) {
+                $key = strtolower(preg_replace('/\s+/', ' ', trim((string) $b->nama_barang)));
+                if ($key !== '' && !isset($brgByName[$key])) {
+                    $brgByName[$key] = (int) $b->id_barang;
+                }
+            }
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $today = date('Y-m-d');
+        $totalImported = 0;
+
+        $this->db->trans_begin();
+        foreach ([1 => ['SWASTA', 'PRC-KALK-SWASTA', 'Pricelist Kalkulator SWASTA (Sync Office)'], 2 => ['PEMERINTAH', 'PRC-KALK-GOV', 'Pricelist Kalkulator PEMERINTAH / E-Katalog (Sync Office)']] as $jenis => $meta) {
+            $rows = $this->db->where('jenis', $jenis)->where('nama IS NOT NULL', null, false)->where("TRIM(nama) !=", '')->order_by('merk', 'ASC')->order_by('nama', 'ASC')->get('kalkulator_pricelist')->result();
+            if (empty($rows)) continue;
+
+            $hdr = $this->db->where('kode_daftar', $meta[1])->get('acc_harga_jual')->row();
+            if ($hdr) {
+                $idHdr = (int) $hdr->id;
+                $this->db->where('id', $idHdr)->update('acc_harga_jual', ['tgl_berlaku' => $today, 'is_active' => 1]);
+                $this->db->where('id_harga_jual', $idHdr)->delete('acc_harga_jual_detail');
+            } else {
+                $this->db->insert('acc_harga_jual', [
+                    'kode_daftar'        => $meta[1],
+                    'nama_daftar'        => $meta[2],
+                    'kategori_harga'     => $meta[0],
+                    'tgl_berlaku'        => $today,
+                    'currency_code'      => 'IDR',
+                    'diskon_default_pct' => 0,
+                    'is_active'          => 1,
+                    'catatan'            => 'Sinkronisasi otomatis dari Kalkulator Pricelist Office',
+                    'created_by'         => (int) $userId,
+                    'created_at'         => $now,
+                ]);
+                $idHdr = (int) $this->db->insert_id();
+            }
+
+            foreach ($rows as $r) {
+                $nm   = trim((string) $r->nama);
+                $merk = trim((string) ($r->merk ?? ''));
+                $hrg  = round(max(0, (float) preg_replace('/[^0-9.]/', '', (string) $r->harga)), 2);
+                $kNm  = strtolower(preg_replace('/\s+/', ' ', $nm));
+                $bid  = !empty($r->id_barang) ? (int) $r->id_barang : ($brgByName[$kNm] ?? 0);
+
+                $det = [
+                    'id_harga_jual' => $idHdr,
+                    'id_barang'     => $bid,
+                    'harga_jual'    => $hrg,
+                    'diskon_pct'    => 0,
+                    'min_qty'       => 1,
+                ];
+                if ($hasDetMeta) {
+                    $det['merk']          = $merk ?: null;
+                    $det['nama_produk']   = $nm;
+                    $det['kalkulator_id'] = (int) $r->id;
+                }
+                $this->db->insert('acc_harga_jual_detail', $det);
+                $idDet = (int) $this->db->insert_id();
+
+                if ($hasKalkRef) {
+                    $this->db->where('id', (int) $r->id)->update('kalkulator_pricelist', [
+                        'id_barang'                => $bid > 0 ? $bid : null,
+                        'id_acc_harga_jual'        => $idHdr,
+                        'id_acc_harga_jual_detail' => $idDet,
+                    ]);
+                }
+                $totalImported++;
+            }
+        }
+
+        if ($this->db->trans_status() === false) {
+            $this->db->trans_rollback();
+            return ['ok' => false, 'error' => 'Gagal menyinkronkan data dari Kalkulator Pricelist.'];
+        }
+        $this->db->trans_commit();
+        return ['ok' => true, 'imported' => $totalImported];
+    }
+
+    /* ==================== PENAWARAN PENJUALAN (SQ + SYNC SPH CRO) ==================== */
 
     public function getPenawaranList($dari = '', $sampai = '')
     {
-        if (!$this->_tableExists('acc_penawaran_jual')) return [];
-        $this->db->select('sq.*, p.nama AS nama_sales')
-            ->from('acc_penawaran_jual sq')
-            ->join('pengguna p', 'p.pengguna_id = sq.id_marketing', 'left');
-        if ($dari !== '') $this->db->where('sq.tgl_penawaran >=', $dari);
-        if ($sampai !== '') $this->db->where('sq.tgl_penawaran <=', $sampai);
-        return $this->db->order_by('sq.id', 'DESC')->limit(200)->get()->result();
+        $out = [];
+        if ($this->_tableExists('acc_penawaran_jual')) {
+            $this->db->select("'ACC' AS sumber, sq.id, NULL AS sph_id, sq.no_penawaran, sq.tgl_penawaran, sq.tgl_berlaku, sq.nama_customer, p.nama AS nama_sales, sq.grand_total_idr, sq.status, 0 AS is_visilab", false)
+                ->from('acc_penawaran_jual sq')
+                ->join('pengguna p', 'p.pengguna_id = sq.id_marketing', 'left');
+            if ($dari !== '') $this->db->where('sq.tgl_penawaran >=', $dari);
+            if ($sampai !== '') $this->db->where('sq.tgl_penawaran <=', $sampai);
+            foreach ($this->db->order_by('sq.id', 'DESC')->limit(150)->get()->result() as $r) {
+                $out[] = $r;
+            }
+        }
+        // Sync live SPH CRO / Visilab from Office `sph_penawaran`
+        if ($this->_tableExists('sph_penawaran')) {
+            $hasVisilab = $this->_colExists('sph_penawaran', 'is_visilab');
+            $visSel     = $hasVisilab ? 'COALESCE(sp.is_visilab, 0) AS is_visilab' : '0 AS is_visilab';
+            $this->db->select("
+                CASE WHEN " . ($hasVisilab ? 'COALESCE(sp.is_visilab, 0) = 1' : '0 = 1') . " THEN 'SPH_VISILAB' ELSE 'SPH_CRO' END AS sumber,
+                sp.id,
+                sp.id AS sph_id,
+                sp.nomor_surat AS no_penawaran,
+                sp.tanggal_surat AS tgl_penawaran,
+                DATE_ADD(sp.tanggal_surat, INTERVAL 14 DAY) AS tgl_berlaku,
+                COALESCE(NULLIF(sp.nama_penerima,''), '-') AS nama_customer,
+                COALESCE(p.nama, 'Tim CRO') AS nama_sales,
+                COALESCE(sp.total_harga, 0) AS grand_total_idr,
+                UPPER(COALESCE(NULLIF(sp.status,''), 'DRAFT')) AS status,
+                {$visSel}
+            ", false)
+                ->from('sph_penawaran sp')
+                ->join('pengguna p', 'p.pengguna_id = sp.created_by', 'left');
+            if ($dari !== '') $this->db->where('sp.tanggal_surat >=', $dari);
+            if ($sampai !== '') $this->db->where('sp.tanggal_surat <=', $sampai);
+            foreach ($this->db->order_by('sp.id', 'DESC')->limit(200)->get()->result() as $r) {
+                $r->sph_enc_id = function_exists('encrypt') ? encrypt($r->sph_id) : (string) $r->sph_id;
+                $out[] = $r;
+            }
+        }
+        usort($out, function ($a, $b) {
+            return strcmp((string) ($b->tgl_penawaran ?? ''), (string) ($a->tgl_penawaran ?? ''));
+        });
+        return array_slice($out, 0, 250);
     }
 
     public function savePenawaran(array $h, array $items, $userId, $accEngine)
