@@ -1083,7 +1083,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         var tLinks = renderLinkBadges(rh.pesawat_tiket_gdrive, 'E-Tiket' + (rh.pesawat_kode_booking ? ' (' + rh.pesawat_kode_booking + ')' : ''), 'badge badge-success', 'fas fa-plane');
                         var hLinks = renderLinkBadges(rh.hotel_voucher_gdrive, 'Hotel' + (rh.hotel_kode_booking ? ' (' + rh.hotel_kode_booking + ')' : ''), 'badge badge-success', 'fas fa-hotel');
                         h += '<li class="mb-1"><strong>Tahap #' + (rh.round || 1) + '</strong> (' + esc(rh.tiket_terbit_at || rh.archived_at || '-') + '): '
-                            + (rh.perlu_pesawat == 1 ? esc(rh.moda_transport || 'Pesawat') + ' ' + fmtRp(rh.pesawat_nominal) : '')
+                            + (rh.perlu_pesawat == 1 ? esc(rh.moda_transport || 'Pesawat') + ' ' + fmtRp(Number(rh.pesawat_nominal || 0) + Number(rh.biaya_darat || 0)) : '')
                             + (rh.perlu_pesawat == 1 && rh.perlu_hotel == 1 ? ' + ' : '')
                             + (rh.perlu_hotel == 1 ? 'Hotel ' + esc(rh.hotel_nama || '') + ' (' + (rh.hotel_malam || 1) + ' mlm, ' + esc(rh.hotel_checkin || '-') + ' s/d ' + esc(rh.hotel_checkout || '-') + ') ' + fmtRp(rh.hotel_nominal) : '')
                             + ' = <strong>' + fmtRp(rh.pengajuan_acc_nominal) + '</strong>'
@@ -1135,7 +1135,7 @@ document.addEventListener('DOMContentLoaded', function() {
                             + '<small class="font-weight-bold text-primary d-block mb-2">4.1 ' + picRoleLabel + ' Minta Carikan Opsi Tiket &amp; Hotel ke Bu Mulya</small>'
                             + '<div class="form-row">'
                             + '<div class="form-group col-md-3 mb-2"><label class="small">Moda Transportasi</label><select name="moda_transport" id="mo_moda" class="form-control form-control-sm">'
-                            + '<option value="Pesawat">Pesawat</option><option value="Travel / Bus">Travel / Bus</option><option value="Kereta">Kereta</option><option value="Tidak Perlu">Tidak Perlu</option></select></div>'
+                            + '<option value="Pesawat">Pesawat</option><option value="Travel / Bus">Travel / Bus</option><option value="Kapal">Kapal</option><option value="Kereta">Kereta</option><option value="Tidak Perlu">Tidak Perlu</option></select></div>'
                             + '<div class="form-group col-md-2 mb-2 pt-4"><div class="form-check"><input type="checkbox" class="form-check-input" id="mo_pesawat" name="perlu_pesawat" value="1" checked><label class="form-check-label small font-weight-bold" for="mo_pesawat">Pesan Tiket</label></div></div>'
                             + '<div class="form-group col-md-2 mb-2 pt-4"><div class="form-check"><input type="checkbox" class="form-check-input" id="mo_hotel" name="perlu_hotel" value="1"' + (malamDef > 0 ? ' checked' : '') + '><label class="form-check-label small font-weight-bold" for="mo_hotel">Pesan Hotel</label></div></div>'
                             + '<div class="form-group col-md-2 mb-2"><label class="small">Check-in</label><input type="date" name="hotel_checkin" class="form-control form-control-sm" value="' + esc(d.tanggal_mulai || '') + '"></div>'
@@ -1225,8 +1225,10 @@ document.addEventListener('DOMContentLoaded', function() {
                         + '</div><button type="submit" class="btn btn-sm btn-success"><i class="fas fa-ticket-alt mr-1"></i>Kirim E-Tiket &amp; Voucher ke PIC, Teknisi &amp; Grup Teknisi</button></form>';
                 } else if (stage === 'tiket_terbit' && isPic && d.status !== 'batal') {
                     var nextCheckin = d.hotel_checkout || d.tanggal_selesai || '';
+                    var defaultTglTiket = d.tanggal_selesai || d.hotel_checkout || '';
                     h += '<div class="mt-2">'
-                        + '<button type="button" class="btn btn-xs btn-outline-primary" id="btnToggleHotelTambahan"><i class="fas fa-hotel mr-1"></i>+ Ajukan Hotel Tambahan / Perpanjangan</button>'
+                        + '<button type="button" class="btn btn-xs btn-outline-primary mr-1 mb-1" id="btnToggleHotelTambahan"><i class="fas fa-hotel mr-1"></i>+ Ajukan Hotel Tambahan / Perpanjangan</button>'
+                        + '<button type="button" class="btn btn-xs btn-outline-success mb-1" id="btnToggleTiketTambahan"><i class="fas fa-ticket-alt mr-1"></i>+ Pembelian Tiket Bus/Pesawat/Travel/Kapal</button>'
                         + '<form id="formHotelTambahan" class="border border-info rounded bg-white p-2 mt-2" style="display:none;">'
                         + '<small class="font-weight-bold text-primary d-block mb-2"><i class="fas fa-plus-circle mr-1"></i>Ajukan Hotel Tambahan di PO/Jadwal yang Sama (Pemesanan sebelumnya otomatis disimpan di riwayat)</small>'
                         + '<div class="form-row">'
@@ -1236,6 +1238,17 @@ document.addEventListener('DOMContentLoaded', function() {
                         + '<div class="form-group col-md-4 mb-2"><label class="small">Catatan / Alasan Perpanjangan</label><input type="text" name="pic_request_catatan" class="form-control form-control-sm" placeholder="Contoh: Instalasi lanjut 1 hari"></div>'
                         + '</div>'
                         + '<button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-paper-plane mr-1"></i>Kirim Permintaan Hotel Tambahan ke Bu Mulya</button>'
+                        + '</form>'
+                        + '<form id="formTiketTambahan" class="border border-success rounded bg-white p-2 mt-2" style="display:none;">'
+                        + '<small class="font-weight-bold text-success d-block mb-2"><i class="fas fa-plus-circle mr-1"></i>Ajukan Pembelian Tiket Tambahan / Balik di PO/Jadwal yang Sama (Pemesanan sebelumnya otomatis disimpan di riwayat)</small>'
+                        + '<div class="form-row">'
+                        + '<div class="form-group col-md-3 mb-2"><label class="small">Moda Transportasi *</label><select name="moda_transport" class="form-control form-control-sm" required>'
+                        + '<option value="Pesawat">Pesawat</option><option value="Bus">Bus</option><option value="Travel">Travel</option><option value="Kapal">Kapal</option><option value="Kereta">Kereta</option>'
+                        + '</select></div>'
+                        + '<div class="form-group col-md-3 mb-2"><label class="small">Tanggal Keberangkatan / Balik *</label><input type="date" name="tanggal_tiket" class="form-control form-control-sm" value="' + esc(defaultTglTiket) + '" required></div>'
+                        + '<div class="form-group col-md-6 mb-2"><label class="small">Catatan / Rute / Preferensi Jam</label><input type="text" name="pic_request_catatan" class="form-control form-control-sm" placeholder="Contoh: Tiket balik Tasikmalaya - Jakarta jam 15.00"></div>'
+                        + '</div>'
+                        + '<button type="submit" class="btn btn-sm btn-success"><i class="fas fa-paper-plane mr-1"></i>Kirim Permintaan Tiket ke Bu Mulya</button>'
                         + '</form></div>';
                 }
                 h += '</div>';
@@ -2099,7 +2112,13 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     $(document).on('click', '#btnToggleHotelTambahan', function() {
+        $('#formTiketTambahan').hide();
         $('#formHotelTambahan').slideToggle(150);
+    });
+
+    $(document).on('click', '#btnToggleTiketTambahan', function() {
+        $('#formHotelTambahan').hide();
+        $('#formTiketTambahan').slideToggle(150);
     });
 
     $(document).on('submit', '#formHotelTambahan', function(e) {
@@ -2117,6 +2136,24 @@ document.addEventListener('DOMContentLoaded', function() {
             setFormBusy(f, false);
             var r = xhr.responseJSON;
             notify('error', 'Gagal', r && r.message ? r.message : 'Gagal mengajukan hotel tambahan.');
+        });
+    });
+
+    $(document).on('submit', '#formTiketTambahan', function(e) {
+        e.preventDefault();
+        if (!currentDetail) return;
+        var f = this; setFormBusy(f, true);
+        $.post(BASE + 'jadwal_instalasi/ajukan_tiket_tambahan/' + currentDetail.id, $(f).serialize(), function(res) {
+            setFormBusy(f, false);
+            notify(res.status ? 'success' : 'error', res.status ? 'Tiket Tambahan Diajukan' : 'Gagal', res.message);
+            if (res.status) {
+                openDetailModal(currentDetail.id);
+                refreshAll();
+            }
+        }, 'json').fail(function(xhr) {
+            setFormBusy(f, false);
+            var r = xhr.responseJSON;
+            notify('error', 'Gagal', r && r.message ? r.message : 'Gagal mengajukan pembelian tiket tambahan.');
         });
     });
 

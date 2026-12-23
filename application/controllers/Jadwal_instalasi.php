@@ -1465,36 +1465,8 @@ class Jadwal_instalasi extends CI_Controller
         $this->jsonOut(['status' => true, 'message' => 'Link E-Tiket & Voucher Hotel berhasil dikirim ke PIC, Teknisi, & Grup Teknisi.']);
     }
 
-    /**
-     * Ajukan Hotel Tambahan / Perpanjangan pada PO / Jadwal yang sama setelah pemesanan sebelumnya selesai (tiket_terbit).
-     */
-    public function ajukan_hotel_tambahan($id)
+    private function prepareNextAkomodasiRound($row, $uid)
     {
-        grantAccessFor('all');
-        $roles = $this->getRoleFlags();
-        $row = $this->Md_jadwal_instalasi->getById($id);
-        if (!$row || (int) $row->is_locked !== 1 || $row->status === 'batal') {
-            return $this->jsonOut(['status' => false, 'message' => 'Pengajuan hotel tambahan hanya dapat dilakukan pada jadwal aktif yang sudah terkunci.'], 422);
-        }
-        if ($row->akomodasi_stage !== 'tiket_terbit') {
-            return $this->jsonOut(['status' => false, 'message' => 'Pengajuan hotel tambahan hanya tersedia setelah tahap pemesanan tiket/hotel sebelumnya selesai.'], 422);
-        }
-        if (!$this->canActAkomodasiPic($row, $roles)) {
-            $ownerLabel = $this->isPoInstalasi($row) ? 'Head of Technician (untuk PO Mesin / Instalasi)' : 'Admin Visilab (untuk PO Ukes & Upar / Kalibrasi)';
-            return $this->jsonOut(['status' => false, 'message' => 'Pengajuan hotel tambahan hanya dapat dilakukan oleh ' . $ownerLabel . '.'], 403);
-        }
-
-        $checkin = trim((string) $this->input->post('hotel_checkin'));
-        $checkout = trim((string) $this->input->post('hotel_checkout'));
-        $malam = max(1, (int) $this->input->post('hotel_malam'));
-        $catatan = trim((string) $this->input->post('pic_request_catatan')) ?: null;
-        if ($checkin === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $checkin)) {
-            return $this->jsonOut(['status' => false, 'message' => 'Tanggal check-in hotel tambahan wajib diisi.'], 422);
-        }
-        if ($checkout === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $checkout)) {
-            $checkout = date('Y-m-d', strtotime($checkin . ' +' . $malam . ' days'));
-        }
-
         $history = [];
         if (!empty($row->akomodasi_history)) {
             $decoded = json_decode((string) $row->akomodasi_history, true);
@@ -1526,46 +1498,91 @@ class Jadwal_instalasi extends CI_Controller
         ];
         $newRound = $prevRound + 1;
 
-        $this->Md_jadwal_instalasi->update($id, [
-            'akomodasi_history' => json_encode($history, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
-            'moda_transport' => 'Tidak Perlu',
-            'perlu_pesawat' => 0,
-            'pesawat_nominal' => 0,
-            'biaya_darat' => 0,
-            'pesawat_status' => 'tidak_perlu',
-            'pesawat_kode_booking' => null,
-            'pesawat_tiket_gdrive' => null,
+        return [
+            'round' => $newRound,
+            'reset' => [
+                'akomodasi_history' => json_encode($history, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE),
+                'moda_transport' => 'Tidak Perlu',
+                'perlu_pesawat' => 0,
+                'pesawat_nominal' => 0,
+                'biaya_darat' => 0,
+                'pesawat_status' => 'tidak_perlu',
+                'pesawat_kode_booking' => null,
+                'pesawat_tiket_gdrive' => null,
+                'perlu_hotel' => 0,
+                'hotel_nama' => null,
+                'hotel_checkin' => null,
+                'hotel_checkout' => null,
+                'hotel_malam' => 0,
+                'hotel_nominal' => 0,
+                'hotel_status' => 'tidak_perlu',
+                'hotel_kode_booking' => null,
+                'hotel_voucher_gdrive' => null,
+                'pic_request_by' => $uid,
+                'pic_request_at' => date('Y-m-d H:i:s'),
+                'opsi_acc_text' => null,
+                'opsi_acc_gdrive' => null,
+                'opsi_acc_by' => null,
+                'opsi_acc_at' => null,
+                'pilihan_pic_text' => null,
+                'pilihan_pic_by' => null,
+                'pilihan_pic_at' => null,
+                'pengajuan_acc_nominal' => 0,
+                'pengajuan_acc_gdrive' => null,
+                'akomodasi_catatan' => null,
+                'biaya_approved_by' => null,
+                'biaya_approved_at' => null,
+                'biaya_approval_catatan' => null,
+                'tiket_terbit_by' => null,
+                'tiket_terbit_at' => null,
+                'akomodasi_stage' => 'minta_opsi',
+                'akomodasi_status' => 'menunggu',
+                'updated_by' => $uid,
+            ],
+        ];
+    }
+
+    /**
+     * Ajukan Hotel Tambahan / Perpanjangan pada PO / Jadwal yang sama setelah pemesanan sebelumnya selesai (tiket_terbit).
+     */
+    public function ajukan_hotel_tambahan($id)
+    {
+        grantAccessFor('all');
+        $roles = $this->getRoleFlags();
+        $row = $this->Md_jadwal_instalasi->getById($id);
+        if (!$row || (int) $row->is_locked !== 1 || $row->status === 'batal') {
+            return $this->jsonOut(['status' => false, 'message' => 'Pengajuan hotel tambahan hanya dapat dilakukan pada jadwal aktif yang sudah terkunci.'], 422);
+        }
+        if ($row->akomodasi_stage !== 'tiket_terbit') {
+            return $this->jsonOut(['status' => false, 'message' => 'Pengajuan hotel tambahan hanya tersedia setelah tahap pemesanan tiket/hotel sebelumnya selesai.'], 422);
+        }
+        if (!$this->canActAkomodasiPic($row, $roles)) {
+            $ownerLabel = $this->isPoInstalasi($row) ? 'Head of Technician (untuk PO Mesin / Instalasi)' : 'Admin Visilab (untuk PO Ukes & Upar / Kalibrasi)';
+            return $this->jsonOut(['status' => false, 'message' => 'Pengajuan hotel tambahan hanya dapat dilakukan oleh ' . $ownerLabel . '.'], 403);
+        }
+
+        $checkin = trim((string) $this->input->post('hotel_checkin'));
+        $checkout = trim((string) $this->input->post('hotel_checkout'));
+        $malam = max(1, (int) $this->input->post('hotel_malam'));
+        $catatan = trim((string) $this->input->post('pic_request_catatan')) ?: null;
+        if ($checkin === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $checkin)) {
+            return $this->jsonOut(['status' => false, 'message' => 'Tanggal check-in hotel tambahan wajib diisi.'], 422);
+        }
+        if ($checkout === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $checkout)) {
+            $checkout = date('Y-m-d', strtotime($checkin . ' +' . $malam . ' days'));
+        }
+
+        $next = $this->prepareNextAkomodasiRound($row, $roles['uid']);
+        $newRound = $next['round'];
+
+        $this->Md_jadwal_instalasi->update($id, array_merge($next['reset'], [
             'perlu_hotel' => 1,
-            'hotel_nama' => null,
             'hotel_checkin' => $checkin,
             'hotel_checkout' => $checkout,
             'hotel_malam' => $malam,
-            'hotel_nominal' => 0,
             'hotel_status' => 'diajukan',
-            'hotel_kode_booking' => null,
-            'hotel_voucher_gdrive' => null,
             'pic_request_catatan' => '[Hotel Tambahan Tahap #' . $newRound . ']' . ($catatan ? ' ' . $catatan : ''),
-            'pic_request_by' => $roles['uid'],
-            'pic_request_at' => date('Y-m-d H:i:s'),
-            'opsi_acc_text' => null,
-            'opsi_acc_gdrive' => null,
-            'opsi_acc_by' => null,
-            'opsi_acc_at' => null,
-            'pilihan_pic_text' => null,
-            'pilihan_pic_by' => null,
-            'pilihan_pic_at' => null,
-            'pengajuan_acc_nominal' => 0,
-            'pengajuan_acc_gdrive' => null,
-            'akomodasi_catatan' => null,
-            'biaya_approved_by' => null,
-            'biaya_approved_at' => null,
-            'biaya_approval_catatan' => null,
-            'tiket_terbit_by' => null,
-            'tiket_terbit_at' => null,
-            'akomodasi_stage' => 'minta_opsi',
-            'akomodasi_status' => 'menunggu',
-            'updated_by' => $roles['uid'],
-        ]);
+        ]));
 
         $msg = $this->formatNotifMessage('Permintaan Hotel Tambahan (Tahap #' . $newRound . ')', [
             'Kode' => $row->kode_jadwal,
@@ -1578,6 +1595,60 @@ class Jadwal_instalasi extends CI_Controller
         $this->notifyDivisionRoom('wa_teknisi_vym', $msg, $roles['uid']);
 
         $this->jsonOut(['status' => true, 'message' => 'Pengajuan Hotel Tambahan (Tahap #' . $newRound . ') berhasil dikirim ke Bu Mulya. Pemesanan sebelumnya tersimpan di riwayat.']);
+    }
+
+    /**
+     * Ajukan Pembelian Tiket Tambahan / Balik (Bus/Pesawat/Travel/Kapal) pada PO / Jadwal yang sama setelah pemesanan sebelumnya selesai (tiket_terbit).
+     */
+    public function ajukan_tiket_tambahan($id)
+    {
+        grantAccessFor('all');
+        $roles = $this->getRoleFlags();
+        $row = $this->Md_jadwal_instalasi->getById($id);
+        if (!$row || (int) $row->is_locked !== 1 || $row->status === 'batal') {
+            return $this->jsonOut(['status' => false, 'message' => 'Pengajuan tiket tambahan hanya dapat dilakukan pada jadwal aktif yang sudah terkunci.'], 422);
+        }
+        if ($row->akomodasi_stage !== 'tiket_terbit') {
+            return $this->jsonOut(['status' => false, 'message' => 'Pengajuan tiket tambahan hanya tersedia setelah tahap pemesanan tiket/hotel sebelumnya selesai.'], 422);
+        }
+        if (!$this->canActAkomodasiPic($row, $roles)) {
+            $ownerLabel = $this->isPoInstalasi($row) ? 'Head of Technician (untuk PO Mesin / Instalasi)' : 'Admin Visilab (untuk PO Ukes & Upar / Kalibrasi)';
+            return $this->jsonOut(['status' => false, 'message' => 'Pengajuan tiket tambahan hanya dapat dilakukan oleh ' . $ownerLabel . '.'], 403);
+        }
+
+        $moda = trim((string) $this->input->post('moda_transport'));
+        $tanggalTiket = trim((string) $this->input->post('tanggal_tiket'));
+        $catatan = trim((string) $this->input->post('pic_request_catatan')) ?: null;
+        if ($moda === '' || $moda === 'Tidak Perlu') {
+            return $this->jsonOut(['status' => false, 'message' => 'Moda transportasi (Bus/Pesawat/Travel/Kapal) wajib dipilih.'], 422);
+        }
+        if ($tanggalTiket === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/', $tanggalTiket)) {
+            return $this->jsonOut(['status' => false, 'message' => 'Tanggal keberangkatan/balik tiket wajib diisi.'], 422);
+        }
+
+        $next = $this->prepareNextAkomodasiRound($row, $roles['uid']);
+        $newRound = $next['round'];
+        $tglLabel = date('d/m/Y', strtotime($tanggalTiket));
+
+        $this->Md_jadwal_instalasi->update($id, array_merge($next['reset'], [
+            'moda_transport' => $moda,
+            'perlu_pesawat' => 1,
+            'pesawat_status' => 'diajukan',
+            'pic_request_catatan' => '[Tiket Tambahan Tahap #' . $newRound . ' | Tgl ' . $tglLabel . ']' . ($catatan ? ' ' . $catatan : ''),
+        ]));
+
+        $msg = $this->formatNotifMessage('Permintaan Pembelian Tiket Tambahan (Tahap #' . $newRound . ')', [
+            'Kode' => $row->kode_jadwal,
+            'Customer' => $row->nama_customer . (!empty($row->kota) ? ' (' . $row->kota . ')' : ''),
+            'Teknisi' => $row->teknisi_nama ?: '-',
+            'Moda' => $moda,
+            'Tanggal' => $tglLabel,
+            'Catatan' => $catatan ?: '',
+        ], 'Mohon Bu Mulya carikan opsi tiket & lampirkan link opsi.');
+        $this->notifyRole('accounting', $msg, $roles['uid']);
+        $this->notifyDivisionRoom('wa_teknisi_vym', $msg, $roles['uid']);
+
+        $this->jsonOut(['status' => true, 'message' => 'Pengajuan Pembelian Tiket ' . $moda . ' (Tahap #' . $newRound . ') berhasil dikirim ke Bu Mulya. Pemesanan sebelumnya tersimpan di riwayat.']);
     }
 
     private function sendPreDepartureTaskNotif($row, $senderId)
