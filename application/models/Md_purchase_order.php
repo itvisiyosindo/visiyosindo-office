@@ -48,7 +48,8 @@ class Md_purchase_order extends CI_Model
 			}
 
 			// Filter berdasarkan jenis PO (Impor / Domestik)
-			if ($this->input->post('filter_jenis_po')) {
+			$hasJenisPo = $this->db->field_exists('jenis_po', 'purchase_order');
+			if ($hasJenisPo && $this->input->post('filter_jenis_po')) {
 					$this->datatables->where('f.jenis_po', $this->input->post('filter_jenis_po', TRUE));
 			}
 
@@ -59,14 +60,16 @@ class Md_purchase_order extends CI_Model
 							FROM purchase_order_detail ff 
 							WHERE ff.id_po = f.id 
 							LIMIT 1
-					) = '" . $this->input->post('filter_supplier', TRUE) . "'");
+					) = " . $this->db->escape($this->input->post('filter_supplier', TRUE)));
 			}
+
+			$jenisPoSelect = $hasJenisPo ? 'f.jenis_po' : 'NULL as jenis_po';
 
 			return $this->datatables
 					->select('
 							f.id as id_po,
 							f.kode_po,
-							f.jenis_po,
+							' . $jenisPoSelect . ',
 							f.tanggal,
 							f.lampiran,
 							f.no_po,
@@ -79,7 +82,6 @@ class Md_purchase_order extends CI_Model
 							f.id_pengaju as idPengaju,
 							f.kota_pengajuan as kota_pengajuan,
 							f.tgl_pengajuan as tgl_Pengajuan,
-							f.status,
 							f.ttd_gm,
 							f.ttd_1,
 							f.ttd_2,

@@ -3861,7 +3861,7 @@ class Md_tracking extends CI_Model
 
         $map = [];
 
-        if ($this->db->table_exists('tracking_domestik')) {
+        if ($this->db->table_exists('tracking_domestik') && $this->db->field_exists('id_po_supplier', 'tracking_domestik')) {
             $domRows = $this->db->from('tracking_domestik')
                 ->where_in('id_po_supplier', $ids)
                 ->where('stat', 1)
@@ -3894,7 +3894,7 @@ class Md_tracking extends CI_Model
             }
         }
 
-        if ($this->db->table_exists('tracking_import')) {
+        if ($this->db->table_exists('tracking_import') && $this->db->field_exists('id_po_supplier', 'tracking_import')) {
             $impRows = $this->db->from('tracking_import')
                 ->where_in('id_po_supplier', $ids)
                 ->where('stat', 1)

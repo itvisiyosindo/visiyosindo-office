@@ -1122,7 +1122,12 @@ class Purchase_order extends CI_Controller
       $start = $this->input->post('start');
       $data  = array();
       $poIds = array_map(function ($r) { return (int) $r->id_po; }, $dt['data']);
-      $trackingMap = $this->md_tracking->getTrackingSummaryByPoIds($poIds);
+      $trackingMap = [];
+      try {
+        $trackingMap = $this->md_tracking->getTrackingSummaryByPoIds($poIds);
+      } catch (\Throwable $e) {
+        log_message('error', 'getTrackingSummaryByPoIds failed: ' . $e->getMessage());
+      }
       foreach ($dt['data'] as $row) {
 
 
@@ -1227,7 +1232,12 @@ class Purchase_order extends CI_Controller
       $start = $this->input->post('start');
       $data  = array();
       $poIds = array_map(function ($r) { return (int) $r->id_po; }, $dt['data']);
-      $trackingMap = $this->md_tracking->getTrackingSummaryByPoIds($poIds);
+      $trackingMap = [];
+      try {
+        $trackingMap = $this->md_tracking->getTrackingSummaryByPoIds($poIds);
+      } catch (\Throwable $e) {
+        log_message('error', 'getTrackingSummaryByPoIds failed: ' . $e->getMessage());
+      }
       foreach ($dt['data'] as $row) {
 
 
