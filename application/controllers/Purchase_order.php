@@ -1220,7 +1220,9 @@ class Purchase_order extends CI_Controller
         $data[] = $th;
       }
       $dt['data'] = $data;
-      echo json_encode($dt);
+      while (ob_get_level() > 0) { @ob_end_clean(); }
+      header('Content-Type: application/json; charset=utf-8');
+      echo json_encode($dt, defined('JSON_INVALID_UTF8_SUBSTITUTE') ? JSON_INVALID_UTF8_SUBSTITUTE : 0);
       die;
     } else if ($param == 'permintaan_po1') {
 
@@ -1305,7 +1307,9 @@ class Purchase_order extends CI_Controller
         $data[] = $th;
       }
       $dt['data'] = $data;
-      echo json_encode($dt);
+      while (ob_get_level() > 0) { @ob_end_clean(); }
+      header('Content-Type: application/json; charset=utf-8');
+      echo json_encode($dt, defined('JSON_INVALID_UTF8_SUBSTITUTE') ? JSON_INVALID_UTF8_SUBSTITUTE : 0);
       die;
     }
   }
