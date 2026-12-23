@@ -29,7 +29,7 @@ class Md_internal_chat extends CI_Model
         $checked = true;
 
         // Hindari 20+ query DDL/SHOW COLUMNS di setiap request AJAX dengan file stamp versi skema
-        $stampFile = defined('FCPATH') ? (FCPATH . 'uploads/internal_chat/.schema_v20261219') : '';
+        $stampFile = defined('FCPATH') ? (FCPATH . 'uploads/internal_chat/.schema_v20261223') : '';
         if ($stampFile !== '' && is_file($stampFile)) {
             return;
         }
@@ -253,6 +253,17 @@ class Md_internal_chat extends CI_Model
             PRIMARY KEY (`id`),
             UNIQUE KEY `uq_jabatan_user` (`jabatan_pengguna_id`),
             KEY `idx_pribadi_user` (`pribadi_pengguna_id`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
+
+        @$this->db->query("CREATE TABLE IF NOT EXISTS `internal_chat_member_exclusions` (
+            `id` INT(11) NOT NULL AUTO_INCREMENT,
+            `room_id` INT(11) NOT NULL,
+            `pengguna_id` INT(11) NOT NULL,
+            `removed_by` INT(11) NOT NULL DEFAULT 0,
+            `removed_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+            PRIMARY KEY (`id`),
+            UNIQUE KEY `uq_room_user` (`room_id`, `pengguna_id`),
+            KEY `idx_pengguna` (`pengguna_id`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci");
 
         // Auto-seed pasangan GA (58) <-> GA_USER_ID (771 / Novemby) bila kedua akun ada di tabel pengguna
@@ -480,8 +491,12 @@ class Md_internal_chat extends CI_Model
                             MAX(last_read_message_id), ?
                      FROM internal_chat_members
                      WHERE pengguna_id IN ({$ph})
+                       AND NOT EXISTS (
+                           SELECT 1 FROM internal_chat_member_exclusions ex
+                           WHERE ex.room_id = internal_chat_members.room_id AND ex.pengguna_id = ?
+                       )
                      GROUP BY room_id",
-                    array_merge([$targetUid, $now], $groupIds)
+                    array_merge([$targetUid, $now], $groupIds, [$targetUid])
                 );
             }
         }
@@ -709,7 +724,7 @@ class Md_internal_chat extends CI_Model
             }
 
             if ($roomId > 0) {
-                // Tambahkan anggota yang cocok + Pimpinan/Admin
+                // Tambahkan anggota yang cocok + Pimpinan/Admin (lewati yang pernah dikeluarkan secara manual)
                 @$this->db->query(
                     "INSERT IGNORE INTO `internal_chat_members` (`room_id`, `pengguna_id`, `role`, `joined_at`)
                      SELECT ?, p.`pengguna_id`,
@@ -719,8 +734,12 @@ class Md_internal_chat extends CI_Model
                      LEFT JOIN `divisi` d ON d.`id_divisi` = p.`id_divisi`
                      WHERE (p.`is_active` = 1 OR p.`is_active` IS NULL)
                        AND (p.`status` = 1 OR p.`status` IS NULL)
-                       AND ({$wg['where']} OR p.`level` = 'Administrator' OR p.`hirarki` = '1' OR p.`pengguna_id` IN (1, 54))",
-                    [$roomId, $now]
+                       AND ({$wg['where']} OR p.`level` = 'Administrator' OR p.`hirarki` = '1' OR p.`pengguna_id` IN (1, 54))
+                       AND NOT EXISTS (
+                           SELECT 1 FROM `internal_chat_member_exclusions` ex
+                           WHERE ex.`room_id` = ? AND ex.`pengguna_id` = p.`pengguna_id`
+                       )",
+                    [$roomId, $now, $roomId]
                 );
                 // Sinkronkan akun jabatan/pribadi yang tertaut
                 @$this->db->query(
@@ -728,7 +747,11 @@ class Md_internal_chat extends CI_Model
                      SELECT m.room_id, l.pribadi_pengguna_id, m.role, ?
                      FROM `internal_chat_members` m
                      INNER JOIN `internal_chat_account_links` l ON l.jabatan_pengguna_id = m.pengguna_id
-                     WHERE m.room_id = ?",
+                     WHERE m.room_id = ?
+                       AND NOT EXISTS (
+                           SELECT 1 FROM `internal_chat_member_exclusions` ex
+                           WHERE ex.`room_id` = m.room_id AND ex.`pengguna_id` = l.pribadi_pengguna_id
+                       )",
                     [$now, $roomId]
                 );
                 @$this->db->query(
@@ -736,7 +759,11 @@ class Md_internal_chat extends CI_Model
                      SELECT m.room_id, l.jabatan_pengguna_id, m.role, ?
                      FROM `internal_chat_members` m
                      INNER JOIN `internal_chat_account_links` l ON l.pribadi_pengguna_id = m.pengguna_id
-                     WHERE m.room_id = ?",
+                     WHERE m.room_id = ?
+                       AND NOT EXISTS (
+                           SELECT 1 FROM `internal_chat_member_exclusions` ex
+                           WHERE ex.`room_id` = m.room_id AND ex.`pengguna_id` = l.jabatan_pengguna_id
+                       )",
                     [$now, $roomId]
                 );
             }
@@ -788,13 +815,17 @@ class Md_internal_chat extends CI_Model
                 }
 
                 if ($roomId > 0) {
-                    // 1. Tambahkan semua karyawan aktif di divisi ini
+                    // 1. Tambahkan semua karyawan aktif di divisi ini (lewati yang pernah dikeluarkan secara manual)
                     @$this->db->query(
                         "INSERT IGNORE INTO `internal_chat_members` (`room_id`, `pengguna_id`, `role`, `joined_at`)
                          SELECT ?, `pengguna_id`, 'member', ?
                          FROM `pengguna`
-                         WHERE `id_divisi` = ? AND (`is_active` = 1 OR `is_active` IS NULL) AND (`status` = 1 OR `status` IS NULL)",
-                        [$roomId, $now, $divId]
+                         WHERE `id_divisi` = ? AND (`is_active` = 1 OR `is_active` IS NULL) AND (`status` = 1 OR `status` IS NULL)
+                           AND NOT EXISTS (
+                               SELECT 1 FROM `internal_chat_member_exclusions` ex
+                               WHERE ex.`room_id` = ? AND ex.`pengguna_id` = `pengguna`.`pengguna_id`
+                           )",
+                        [$roomId, $now, $divId, $roomId]
                     );
                     // 2. Tambahkan Pimpinan (Eksekutif/Direktur) & Administrator agar bisa memantau/mengatur semua grup divisi
                     @$this->db->query(
@@ -802,8 +833,12 @@ class Md_internal_chat extends CI_Model
                          SELECT ?, `pengguna_id`, 'owner', ?
                          FROM `pengguna`
                          WHERE (`is_active` = 1 OR `is_active` IS NULL)
-                           AND (`level` = 'Administrator' OR `hirarki` = '1' OR `pengguna_id` IN (1, 54))",
-                        [$roomId, $now]
+                           AND (`level` = 'Administrator' OR `hirarki` = '1' OR `pengguna_id` IN (1, 54))
+                           AND NOT EXISTS (
+                               SELECT 1 FROM `internal_chat_member_exclusions` ex
+                               WHERE ex.`room_id` = ? AND ex.`pengguna_id` = `pengguna`.`pengguna_id`
+                           )",
+                        [$roomId, $now, $roomId]
                     );
                     // 3. Pastikan akun jabatan/pribadi yang tertaut juga ikut masuk room divisi yang sama
                     @$this->db->query(
@@ -811,7 +846,11 @@ class Md_internal_chat extends CI_Model
                          SELECT m.room_id, l.pribadi_pengguna_id, m.role, ?
                          FROM `internal_chat_members` m
                          INNER JOIN `internal_chat_account_links` l ON l.jabatan_pengguna_id = m.pengguna_id
-                         WHERE m.room_id = ?",
+                         WHERE m.room_id = ?
+                           AND NOT EXISTS (
+                               SELECT 1 FROM `internal_chat_member_exclusions` ex
+                               WHERE ex.`room_id` = m.room_id AND ex.`pengguna_id` = l.pribadi_pengguna_id
+                           )",
                         [$now, $roomId]
                     );
                     @$this->db->query(
@@ -819,7 +858,11 @@ class Md_internal_chat extends CI_Model
                          SELECT m.room_id, l.jabatan_pengguna_id, m.role, ?
                          FROM `internal_chat_members` m
                          INNER JOIN `internal_chat_account_links` l ON l.pribadi_pengguna_id = m.pengguna_id
-                         WHERE m.room_id = ?",
+                         WHERE m.room_id = ?
+                           AND NOT EXISTS (
+                               SELECT 1 FROM `internal_chat_member_exclusions` ex
+                               WHERE ex.`room_id` = m.room_id AND ex.`pengguna_id` = l.jabatan_pengguna_id
+                           )",
                         [$now, $roomId]
                     );
                 }
@@ -1974,6 +2017,12 @@ class Md_internal_chat extends CI_Model
             }
 
             if ($insertedAny) {
+                // Hapus catatan pengecualian jika sebelumnya pernah dikeluarkan dari room ini
+                $this->db
+                    ->where('room_id', (int) $roomId)
+                    ->where_in('pengguna_id', $linkedIds)
+                    ->delete('internal_chat_member_exclusions');
+                unset($this->_roomMemberRowsCache[(int) $roomId]);
                 $addedCanonicals[$canonical] = true;
                 $primary = $this->db->select('nama')->get_where('pengguna', ['pengguna_id' => $canonical])->row();
                 if ($primary) {
@@ -2007,8 +2056,21 @@ class Md_internal_chat extends CI_Model
             ->where('room_id', (int) $roomId)
             ->where_in('pengguna_id', $linkedIds)
             ->delete('internal_chat_members');
-        if ($this->db->affected_rows() > 0 && $target) {
-            $this->insertSystemMessage($roomId, $actorId, $actorName . ' mengeluarkan ' . $target->nama . ' dari room.');
+        if ($this->db->affected_rows() > 0) {
+            // Catat pengecualian agar sinkronisasi otomatis grup divisi tidak memasukkan kembali anggota ini
+            $now = date('Y-m-d H:i:s');
+            foreach ($linkedIds as $lid) {
+                @$this->db->query(
+                    "INSERT INTO `internal_chat_member_exclusions` (`room_id`, `pengguna_id`, `removed_by`, `removed_at`)
+                     VALUES (?, ?, ?, ?)
+                     ON DUPLICATE KEY UPDATE `removed_by` = VALUES(`removed_by`), `removed_at` = VALUES(`removed_at`)",
+                    [(int) $roomId, (int) $lid, (int) $actorId, $now]
+                );
+            }
+            unset($this->_roomMemberRowsCache[(int) $roomId]);
+            if ($target) {
+                $this->insertSystemMessage($roomId, $actorId, $actorName . ' mengeluarkan ' . $target->nama . ' dari room.');
+            }
             return true;
         }
         return false;
@@ -2045,6 +2107,7 @@ class Md_internal_chat extends CI_Model
             ->where_in('pengguna_id', $linkedIds)
             ->where('role !=', 'owner')
             ->update('internal_chat_members', ['role' => $newRole]);
+        unset($this->_roomMemberRowsCache[(int) $roomId]);
 
         $target = $this->db->select('nama')->get_where('pengguna', ['pengguna_id' => $canonical])->row();
         if ($target) {

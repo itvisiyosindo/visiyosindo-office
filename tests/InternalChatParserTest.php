@@ -321,4 +321,77 @@ assert($diff2['merged'] === [54] && $diff2['added'] === [54], 'Adding mention to
 $diff3 = $m->mergeEditedMentionIds('[10]', [10]);
 assert($diff3['merged'] === [10] && $diff3['added'] === [], 'Re-tagging existing mention must not emit duplicate added IDs');
 
-echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 30d Photo/PDF + Legacy PDF Fallback + Mentions/DeepLink/@semua + WA Cooldown + WA Group Mirror + SmartCard + Slash Role ACL + Ack/Reminder + Poll/Checklist + Reactions + Mandatory Bob Ariyos + Typing Indicator + Search Calendar & Multi-Word + Purge Without Trace + Edit Mentions)\n";
+// 22. Member Removal Exclusion (kicked member must not be re-added by division sync)
+class FakeChatDb
+{
+    public $db_debug = true;
+    public $queries = [];
+    public $deletedTables = [];
+    private $_affected = 0;
+
+    public function select($s = '*') { return $this; }
+    public function from($t) { return $this; }
+    public function where($k, $v = null, $e = true) { return $this; }
+    public function where_in($k, $v) { return $this; }
+    public function limit($n) { return $this; }
+    public function get_where($t, $w = [])
+    {
+        return new class {
+            public function row() { return (object) ['nama' => 'Budi', 'pengguna_id' => 25, 'room_type' => 'division']; }
+            public function result() { return []; }
+        };
+    }
+    public function get()
+    {
+        return new class {
+            public function row() { return (object) ['nama' => 'Budi', 'pengguna_id' => 25]; }
+            public function result() { return []; }
+        };
+    }
+    public function delete($table)
+    {
+        $this->deletedTables[] = $table;
+        $this->_affected = ($table === 'internal_chat_members') ? 1 : 0;
+        return true;
+    }
+    public function affected_rows() { return $this->_affected; }
+    public function query($sql, $binds = [])
+    {
+        $this->queries[] = [$sql, $binds];
+        return new class {
+            public function row() { return null; }
+            public function result() { return []; }
+            public function num_rows() { return 0; }
+        };
+    }
+}
+
+$mEx = new class extends TestableInternalChatModel {
+    public $db;
+    public function getCanonicalUserId($id) { return (int) $id; }
+    public function getLinkedUserIds($id) { return [(int) $id]; }
+    public function getRoomById($roomId, $forceRefresh = false) { return (object) ['id' => (int) $roomId, 'room_type' => 'division']; }
+    public function isMember($roomId, $penggunaId, $allowAdmin = false) { return false; }
+    public function insertSystemMessage($roomId, $actorId, $text) { return true; }
+};
+$mEx->db = new FakeChatDb();
+$remOk = $mEx->removeMember(7, 25, 1, 'Admin');
+assert($remOk === true, 'removeMember must return true when member is deleted');
+$recordedExcl = false;
+foreach ($mEx->db->queries as [$sql, $binds]) {
+    if (stripos($sql, 'internal_chat_member_exclusions') !== false && $binds[0] === 7 && $binds[1] === 25) {
+        $recordedExcl = true;
+    }
+}
+assert($recordedExcl === true, 'removeMember must record exclusion in internal_chat_member_exclusions');
+
+$mEx->addMembers(7, [25], 1, 'Admin');
+assert(in_array('internal_chat_member_exclusions', $mEx->db->deletedTables, true), 'addMembers must clear exclusion when member is re-added');
+
+$modelSrc = file_get_contents(__DIR__ . '/../application/models/Md_internal_chat.php');
+$syncPos = strpos($modelSrc, 'function syncDefaultDivisionRooms');
+$syncEnd = strpos($modelSrc, 'public function isMember', $syncPos);
+$syncBody = substr($modelSrc, $syncPos, $syncEnd - $syncPos);
+assert(substr_count($syncBody, 'INSERT IGNORE INTO `internal_chat_members`') === substr_count($syncBody, 'internal_chat_member_exclusions'), 'Every INSERT IGNORE in syncDefaultDivisionRooms must check internal_chat_member_exclusions');
+
+echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 30d Photo/PDF + Legacy PDF Fallback + Mentions/DeepLink/@semua + WA Cooldown + WA Group Mirror + SmartCard + Slash Role ACL + Ack/Reminder + Poll/Checklist + Reactions + Mandatory Bob Ariyos + Typing Indicator + Search Calendar & Multi-Word + Purge Without Trace + Edit Mentions + Member Removal Exclusion)\n";
