@@ -726,6 +726,8 @@ class Md_pelanggan extends CI_Model
             ['visilab_asset_passport', 'id_pelanggan'],
             ['pengujian_visilab', 'id_pelanggan'],
             ['funnel', 'idpelanggan'],
+            ['jadwal_instalasi_unit', 'id_pelanggan'],
+            ['pelanggananmodality', 'id_pelanggan'],
         ];
 
         $this->db->trans_start();

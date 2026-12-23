@@ -341,8 +341,8 @@ class Po_system extends CI_Controller
 
         $normalizeName = function ($str) {
             $s = strtolower(trim((string)$str));
-            $s = preg_replace('/\s+/', ' ', $s);
-            return $s;
+            $alnum = preg_replace('/[^a-z0-9]/', '', $s);
+            return $alnum !== '' ? $alnum : preg_replace('/\s+/', ' ', $s);
         };
 
         $merged = [];
@@ -352,6 +352,16 @@ class Po_system extends CI_Controller
             $nama = trim($c->nama_customer ?? '');
             if ($nama === '') continue;
             $key = $normalizeName($nama);
+            if (isset($byNormName[$key])) {
+                $existing = $byNormName[$key];
+                if ($existing->alamat_customer === '' && trim($c->alamat_customer ?? '') !== '') {
+                    $existing->alamat_customer = trim($c->alamat_customer);
+                }
+                if ($existing->contact === '' && trim($c->contact ?? '') !== '') {
+                    $existing->contact = trim($c->contact);
+                }
+                continue;
+            }
             $item = (object)[
                 'option_value'              => (string)$c->id_customer,
                 'id_customer'               => $c->id_customer,
@@ -365,9 +375,7 @@ class Po_system extends CI_Controller
                 'source'                    => 'customer'
             ];
             $merged[] = $item;
-            if (!isset($byNormName[$key])) {
-                $byNormName[$key] = $item;
-            }
+            $byNormName[$key] = $item;
         }
 
         foreach ($pelanggan_rows as $pl) {
