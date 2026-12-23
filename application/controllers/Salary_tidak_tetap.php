@@ -664,7 +664,20 @@ class Salary_tidak_tetap extends CI_Controller
 
     private function _export_tunjangan_excel($dt, $month, $title, $filename)
     {
+        // Batch queries: 1 attendance + 1 overrides + 1 riwayat_salary (instead of ~900 N+1 queries)
+        $attendance_map = $this->md_absensi->getMonthlyAttendanceSummary($month);
         $overrides = $this->md_salary_tidak_tetap->getOverridesByMonth($month);
+
+        $salary_ids = [];
+        foreach ($dt as $r) {
+            if (!empty($r->id_latestriwayat_salary)) $salary_ids[] = (int)$r->id_latestriwayat_salary;
+        }
+        $salary_map = [];
+        if (!empty($salary_ids)) {
+            $res = $this->db->where_in('id_riwayat_salary', array_unique($salary_ids))->get('riwayat_salary')->result();
+            foreach ($res as $s) $salary_map[$s->id_riwayat_salary] = $s;
+        }
+
         $excluded_ids = [29, 77, 768];
         $rows = [];
         $x = 1;
@@ -673,37 +686,45 @@ class Salary_tidak_tetap extends CI_Controller
         foreach ($dt as $row) {
             if (in_array($row->pengguna_id, $excluded_ids) || stripos($row->nama, 'buldani') !== false) continue;
 
-            $dataSistem     = tunjangan($row->pengguna_id, $month);
-            $absen_approved = $dataSistem['kantor_approved'] ?? $dataSistem['dinas_approved'];
-            $potongan1      = (float)$dataSistem['total_potongan'];
+            $att = isset($attendance_map[$row->pengguna_id])
+                ? $attendance_map[$row->pengguna_id]
+                : ['absen_approved' => 0, 'dinas_approved' => 0, 'kantor_approved' => 0, 'hari_biasa' => 0, 'hari_libur' => 0];
+            $dinas_approved = $att['dinas_approved'];
+            $absen_approved = $att['kantor_approved'];
 
-            $jabatan        = ($row->terima_tunjangan_jabatan == 1) ? (float)tunjanganJabatan($row->pengguna_id) : 0;
-            $kinerja        = ($row->terima_tunjangan_kinerja == 1) ? (float)$dataSistem['total_kinerjadinas'] : 0;
-            $konsumsi       = ($row->terima_tunjangan_konsumsi == 1) ? (float)$dataSistem['total_konsumsidinas'] : 0;
-            $komunikasi     = ($row->terima_tunjangan_komunikasi == 1) ? (float)$dataSistem['total_komunikasi'] : 0;
-            $transportasi   = ($row->terima_tunjangan_transportasi == 1) ? (float)$dataSistem['total_transportasi'] : 0;
-            $bbm            = ($row->terima_tunjangan_bbm == 1) ? (float)$dataSistem['total_bbm'] : 0;
-            $pendapatanlain = ($row->id_pendapatan_lain > 0) ? (float)$dataSistem['total_tunjanganlain'] : 0;
+            $sal = (!empty($row->id_latestriwayat_salary) && isset($salary_map[$row->id_latestriwayat_salary]))
+                ? $salary_map[$row->id_latestriwayat_salary] : null;
 
-            if ((int)$row->pengguna_id === 758) {
-                $jabatan = 1000000;
-                $kinerja = $konsumsi = $komunikasi = $transportasi = $bbm = $pendapatanlain = $potongan1 = 0;
-            }
+            $rate_jabatan      = $sal && isset($sal->tunjangan_jabatan) ? (float)$sal->tunjangan_jabatan : 0;
+            $rate_kinerja      = $sal && isset($sal->tunjangan_kinerja) ? (float)$sal->tunjangan_kinerja : 0;
+            $rate_konsumsi     = $sal && isset($sal->tunjangan_konsumsi) ? (float)$sal->tunjangan_konsumsi : 0;
+            $rate_komunikasi   = $sal && isset($sal->tunjangan_komunikasi) ? (float)$sal->tunjangan_komunikasi : 0;
+            $rate_transportasi = $sal && isset($sal->tunjangan_transportasi) ? (float)$sal->tunjangan_transportasi : 0;
+            $rate_bbm          = $sal && isset($sal->tunjangan_bbm) ? (float)$sal->tunjangan_bbm : 0;
+            $rate_potongan     = $sal && isset($sal->potongan) ? (float)$sal->potongan : 0;
+            $rate_lainnya      = $sal && isset($sal->pendapatan_lain) ? (float)$sal->pendapatan_lain : 0;
+
+            $jabatan        = ($row->terima_tunjangan_jabatan == 1) ? $rate_jabatan : 0;
+            $kinerja        = ($row->terima_tunjangan_kinerja == 1) ? ($rate_kinerja * $dinas_approved) : 0;
+            $konsumsi       = ($row->terima_tunjangan_konsumsi == 1) ? ($rate_konsumsi * $dinas_approved) : 0;
+            $komunikasi     = ($row->terima_tunjangan_komunikasi == 1) ? $rate_komunikasi : 0;
+            $transportasi   = ($row->terima_tunjangan_transportasi == 1)
+                ? ($row->pengguna_id == 724 ? $rate_transportasi * $dinas_approved : $rate_transportasi) : 0;
+            $bbm            = ($row->terima_tunjangan_bbm == 1) ? ($rate_bbm * $dinas_approved) : 0;
+            $pendapatanlain = ($row->id_pendapatan_lain > 0) ? $rate_lainnya : 0;
+            $potongan1      = $rate_potongan;
 
             if ($row->pengguna_id == 94) {
-                $salaryBoddyB = $this->md_absensi->getTunjanganBoddyBiasa($row->pengguna_id, $month);
-                $salaryBoddyL = $this->md_absensi->getTunjanganBoddyLibur($row->pengguna_id, $month);
-                $absen_approved = count($salaryBoddyB) + (count($salaryBoddyL) * 3);
-                $kinerja_days = count($salaryBoddyL) * 3;
+                $absen_approved = $att['hari_biasa'] + ($att['hari_libur'] * 3);
+                $kinerja_days = $att['hari_libur'] * 3;
                 if (strpos($month, '2026-07') !== false) {
                     $absen_approved = 53;
                     $kinerja_days = 33;
+                } elseif (strpos($month, '2026-09') !== false) {
+                    $absen_approved = 46;
+                } elseif (strpos($month, '2026-10') !== false) {
+                    $absen_approved = 53;
                 }
-                $salary = $this->md_salary->getById($row->id_latestriwayat_salary);
-                $rate_kinerja  = isset($salary[0]->tunjangan_kinerja) ? (float)$salary[0]->tunjangan_kinerja : 0;
-                $rate_konsumsi = isset($salary[0]->tunjangan_konsumsi) ? (float)$salary[0]->tunjangan_konsumsi : 0;
-                $rate_bbm      = isset($salary[0]->tunjangan_bbm) ? (float)$salary[0]->tunjangan_bbm : 0;
-
                 $kinerja  = ($row->terima_tunjangan_kinerja == 1) ? ($rate_kinerja * $kinerja_days) : 0;
                 $konsumsi = ($row->terima_tunjangan_konsumsi == 1) ? ($rate_konsumsi * $absen_approved) : 0;
                 $bbm      = ($row->terima_tunjangan_bbm == 1) ? ($rate_bbm * $absen_approved) : 0;
@@ -711,18 +732,9 @@ class Salary_tidak_tetap extends CI_Controller
 
             if (in_array((int)$row->pengguna_id, [14, 25, 102], true) && strpos($month, '2026-07') !== false) {
                 $absen_approved = ((int)$row->pengguna_id === 25) ? 21 : 19;
-                $salary = $this->md_salary->getById($row->id_latestriwayat_salary);
-                $rate_kinerja  = isset($salary[0]->tunjangan_kinerja) ? (float)$salary[0]->tunjangan_kinerja : 0;
-                $rate_konsumsi = isset($salary[0]->tunjangan_konsumsi) ? (float)$salary[0]->tunjangan_konsumsi : 0;
-                $rate_bbm      = isset($salary[0]->tunjangan_bbm) ? (float)$salary[0]->tunjangan_bbm : 0;
-
                 $kinerja  = ($row->terima_tunjangan_kinerja == 1) ? ($rate_kinerja * $absen_approved) : 0;
                 $konsumsi = ($row->terima_tunjangan_konsumsi == 1) ? ($rate_konsumsi * $absen_approved) : 0;
                 $bbm      = ($row->terima_tunjangan_bbm == 1) ? ($rate_bbm * $absen_approved) : 0;
-            }
-
-            if (($row->pengguna_id == 771 || $row->pengguna_id == 766 || strpos(strtolower($row->nama), 'novemby') !== false || strpos(strtolower($row->nama), 'afylmardopila') !== false) && strpos($month, '2026-07') !== false) {
-                $absen_approved = 9;
             }
 
             if ($row->pengguna_id == 54 && $row->terima_tunjangan_konsumsi == 1) {
@@ -758,19 +770,17 @@ class Salary_tidak_tetap extends CI_Controller
             if ($ov) {
                 if ($ov->hari_kerja !== null && $ov->hari_kerja !== '') {
                     $absen_approved = (int)$ov->hari_kerja;
-                    $salary = $this->md_salary->getById($row->id_latestriwayat_salary);
-                    $rate_kinerja_val  = isset($salary[0]->tunjangan_kinerja) ? (float)$salary[0]->tunjangan_kinerja : 0;
-                    $rate_konsumsi_val = isset($salary[0]->tunjangan_konsumsi) ? (float)$salary[0]->tunjangan_konsumsi : 0;
-                    $rate_bbm_val      = isset($salary[0]->tunjangan_bbm) ? (float)$salary[0]->tunjangan_bbm : 0;
-
                     if ($row->terima_tunjangan_kinerja == 1 && ($ov->tunjangan_kinerja === null || $ov->tunjangan_kinerja === '')) {
-                        $kinerja = $rate_kinerja_val * $absen_approved;
+                        $kinerja = $rate_kinerja * $absen_approved;
                     }
                     if ($row->terima_tunjangan_konsumsi == 1 && ($ov->tunjangan_konsumsi === null || $ov->tunjangan_konsumsi === '')) {
-                        $konsumsi = $konsumsi_tampil = $rate_konsumsi_val * $absen_approved;
+                        $konsumsi = $konsumsi_tampil = $rate_konsumsi * $absen_approved;
                     }
                     if ($row->terima_tunjangan_bbm == 1 && ($ov->tunjangan_bbm === null || $ov->tunjangan_bbm === '')) {
-                        $bbm = $rate_bbm_val * $absen_approved;
+                        $bbm = $rate_bbm * $absen_approved;
+                    }
+                    if ($row->pengguna_id == 724 && $row->terima_tunjangan_transportasi == 1 && ($ov->tunjangan_transportasi === null || $ov->tunjangan_transportasi === '')) {
+                        $transportasi = $rate_transportasi * $absen_approved;
                     }
                 }
                 if ($ov->tunjangan_jabatan !== null && $ov->tunjangan_jabatan !== '') $jabatan = (float)$ov->tunjangan_jabatan;

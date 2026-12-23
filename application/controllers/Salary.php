@@ -893,40 +893,93 @@ class Salary extends CI_Controller
         $mpdf->Output($file_pdf . '.pdf', 'I');
     }
 
-    private function _build_salary_full_rows($dt, $month1)
+    private function _build_salary_full_rows($dt, $month)
     {
         $rows = [];
         $x = 1;
         $sums = [3 => 0, 4 => 0, 5 => 0, 6 => 0, 7 => 0, 8 => 0, 9 => 0, 10 => 0];
         $tanggal_hari_ini = new DateTime(date('Y-m-d'));
 
+        // Batch-fetch riwayat_salary, pendapatan_lain, and pph21 (3 queries total instead of N*12)
+        $salary_ids = [];
+        $pendapatan_ids = [];
+        $pph21_ids = [];
         foreach ($dt as $row) {
-            $tanggal_masuk = new DateTime($row->tgl_masuk);
-            $selisih = $tanggal_masuk->diff($tanggal_hari_ini);
-            $lama = ($selisih->y == 0)
-                ? ($selisih->m . ' Bulan ' . $selisih->d . ' Hari')
-                : ($selisih->y . ' Tahun ' . $selisih->m . ' Bulan ' . $selisih->d . ' Hari');
+            if (!empty($row->id_latestriwayat_salary)) $salary_ids[] = (int)$row->id_latestriwayat_salary;
+            if (!empty($row->id_pendapatan_lain)) $pendapatan_ids[] = (int)$row->id_pendapatan_lain;
+            if (!empty($row->id_pph21)) $pph21_ids[] = (int)$row->id_pph21;
+        }
 
-            $gapok = (float)gajiPokok($row->pengguna_id);
+        $salary_map = [];
+        if (!empty($salary_ids)) {
+            $res = $this->db->where_in('id_riwayat_salary', array_unique($salary_ids))->get('riwayat_salary')->result();
+            foreach ($res as $s) $salary_map[$s->id_riwayat_salary] = $s;
+        }
+
+        $pendapatan_map = [];
+        if (!empty($pendapatan_ids)) {
+            $res = $this->db->where_in('id_pendapatan_lain', array_unique($pendapatan_ids))->get('pendapatan_lain')->result();
+            foreach ($res as $p) $pendapatan_map[$p->id_pendapatan_lain] = $p;
+        }
+
+        $pph21_map = [];
+        if (!empty($pph21_ids)) {
+            $res = $this->db->where_in('id_pph21', array_unique($pph21_ids))->get('pph21')->result();
+            foreach ($res as $p) $pph21_map[$p->id_pph21] = $p;
+        }
+
+        $target_bulan = date('Y-m', strtotime($month));
+
+        foreach ($dt as $row) {
+            $lama = '-';
+            if (!empty($row->tgl_masuk) && $row->tgl_masuk != '0000-00-00') {
+                $tanggal_masuk = new DateTime($row->tgl_masuk);
+                $selisih = $tanggal_masuk->diff($tanggal_hari_ini);
+                $lama = ($selisih->y == 0)
+                    ? ($selisih->m . ' Bulan ' . $selisih->d . ' Hari')
+                    : ($selisih->y . ' Tahun ' . $selisih->m . ' Bulan ' . $selisih->d . ' Hari');
+            }
+
+            $sal = (!empty($row->id_latestriwayat_salary) && isset($salary_map[$row->id_latestriwayat_salary]))
+                ? $salary_map[$row->id_latestriwayat_salary] : null;
+            $pend = (!empty($row->id_pendapatan_lain) && isset($pendapatan_map[$row->id_pendapatan_lain]))
+                ? $pendapatan_map[$row->id_pendapatan_lain] : null;
+            $pph_row = (!empty($row->id_pph21) && isset($pph21_map[$row->id_pph21]))
+                ? $pph21_map[$row->id_pph21] : null;
+
+            $gapok = $sal && isset($sal->gaji_pokok) ? (float)$sal->gaji_pokok : 0;
+            $dasar_bpjs_kerja = $sal && isset($sal->dasar_bpjs_kerja) ? (float)$sal->dasar_bpjs_kerja : 0;
+            $dasar_bpjs_sehat = $sal && isset($sal->dasar_bpjs_sehat) ? (float)$sal->dasar_bpjs_sehat : 0;
             $no_rek = $row->no_rek ? $row->no_rek : '-';
-            $idPengguna = $row->pengguna_id;
+            $idPengguna = (string)$row->pengguna_id;
 
-            if (in_array((string)$idPengguna, ['23', '33', '25', '6', '14', '15', '29', '64', '7', '75', '106', '99', '92'], true)) {
-                $potonganBPJStk = (float)dasarBPJSKetenagakerjaan($row->pengguna_id) * 3 / 100;
+            if (in_array($idPengguna, ['23', '33', '25', '6', '14', '15', '29', '64', '7', '75', '106', '99', '92'], true)) {
+                $potonganBPJStk = $dasar_bpjs_kerja * 3 / 100;
             } else {
-                $potonganBPJStk = (float)dasarBPJSKetenagakerjaan($row->pengguna_id) * 2 / 100;
+                $potonganBPJStk = $dasar_bpjs_kerja * 2 / 100;
             }
 
-            if ((string)$idPengguna === '75') {
-                $potonganBPJSkes = (float)dasarBPJSKesehatan($row->pengguna_id) * 2 / 100;
+            if ($idPengguna === '75') {
+                $potonganBPJSkes = $dasar_bpjs_sehat * 2 / 100;
             } else {
-                $potonganBPJSkes = (float)dasarBPJSKesehatan($row->pengguna_id) * 1 / 100;
+                $potonganBPJSkes = $dasar_bpjs_sehat * 1 / 100;
             }
 
-            $pendapatan_lain = (float)pendapatan_lain($row->pengguna_id);
-            $potongan_lain = (float)potongan_lain($row->pengguna_id);
-            $salary_pph21 = pph21_manual($row->pengguna_id, $month1);
-            $safePPH = (empty($salary_pph21) || $salary_pph21 === null) ? 0 : (float)$salary_pph21;
+            $pendapatan_lain = $pend && isset($pend->jumlah) ? (float)$pend->jumlah : 0;
+            $potongan_lain = $pend && isset($pend->pengurangan) ? (float)$pend->pengurangan : 0;
+
+            $safePPH = 0;
+            if ($pph_row) {
+                $pph_valid = true;
+                if (property_exists($pph_row, 'bulan') && !empty($pph_row->bulan) && $pph_row->bulan != '0000-00-00') {
+                    if (date('Y-m', strtotime($pph_row->bulan)) !== $target_bulan) {
+                        $pph_valid = false;
+                    }
+                }
+                if ($pph_valid && isset($pph_row->jumlah)) {
+                    $safePPH = (float)$pph_row->jumlah;
+                }
+            }
 
             $sebelumPajak = $gapok + $pendapatan_lain - $potonganBPJSkes - $potonganBPJStk - $potongan_lain;
             $setelahPajak = floor($sebelumPajak - $safePPH);
@@ -963,16 +1016,13 @@ class Salary extends CI_Controller
     {
         grantAccessFor(['Administrator', 'Hrd', 'Ga', 64, 85, 764]);
         $month = !empty($param2) ? $param2 : date("Y-m");
-        $date = DateTime::createFromFormat("Y-m", $month) ?: new DateTime();
-        $date->modify("-1 month");
-        $month1 = $date->format("Y-m");
 
         $dt = $this->md_pengguna->getByWherenotIn(
             ['p.is_active' => 1, 'p.status' => 1, 'p.level !=' => 'Administrator'],
             [58, 47, 84, 714, 77, 79, 110, 87, 72, 70, 81, 69, 83, 107, 86, 74, 57, 738, 56, 721, 743, 742, 737, 15, 767, 768]
         );
         $periode = getMonthName(date('m', strtotime($month))) . ' ' . date('Y', strtotime($month));
-        $built = $this->_build_salary_full_rows($dt, $month1);
+        $built = $this->_build_salary_full_rows($dt, $month);
 
         salary_download_excel([
             'title' => 'Rekapitulasi Penghasilan',
@@ -1000,13 +1050,10 @@ class Salary extends CI_Controller
     {
         grantAccessFor(['Administrator', 'Hrd', 'Ga', 64, 85, 764]);
         $month = !empty($param2) ? $param2 : date("Y-m");
-        $date = DateTime::createFromFormat("Y-m", $month) ?: new DateTime();
-        $date->modify("-1 month");
-        $month1 = $date->format("Y-m");
 
         $dt = $this->md_pengguna->getById(15);
         $periode = getMonthName(date('m', strtotime($month))) . ' ' . date('Y', strtotime($month));
-        $built = $this->_build_salary_full_rows($dt, $month1);
+        $built = $this->_build_salary_full_rows($dt, $month);
 
         salary_download_excel([
             'title' => 'Rekapitulasi Penghasilan Resign',
@@ -1033,18 +1080,29 @@ class Salary extends CI_Controller
     public function export_excel_tunjangan()
     {
         grantAccessFor(['Administrator', 'Hrd', 'Ga', 64, 85, 764]);
-        $where = ['p.status' => 1, 'p.is_active' => 1, 'p.pengguna_id !=' => 1];
-        $pengguna = $this->md_pengguna->getBywhere($where);
+        $pengguna = $this->md_pengguna->getByWherenotIn(
+            ['p.is_active' => 1, 'p.status' => 1, 'p.level !=' => 'Administrator'],
+            [58, 47, 84, 714, 77, 79, 110, 87, 72, 70, 81, 69, 83, 107, 86, 74, 57, 738, 56, 721, 743, 742, 737, 15, 767, 768]
+        );
+
+        $salary_ids = [];
+        foreach ($pengguna as $row) {
+            if (!empty($row->id_latestriwayat_salary)) $salary_ids[] = (int)$row->id_latestriwayat_salary;
+        }
+        $salary_map = [];
+        if (!empty($salary_ids)) {
+            $res = $this->db->where_in('id_riwayat_salary', array_unique($salary_ids))->get('riwayat_salary')->result();
+            foreach ($res as $s) $salary_map[$s->id_riwayat_salary] = $s;
+        }
 
         $rows = [];
         $x = 1;
         $total = 0;
         foreach ($pengguna as $row) {
-            $tmp = $this->md_salary->getById($row->id_latestriwayat_salary);
-            $tunjangan = 0;
-            if ($tmp && isset($tmp[0]->tunjangan_jabatan)) {
-                $tunjangan = (float)$tmp[0]->tunjangan_jabatan;
-            }
+            $sal = (!empty($row->id_latestriwayat_salary) && isset($salary_map[$row->id_latestriwayat_salary]))
+                ? $salary_map[$row->id_latestriwayat_salary] : null;
+            $tunjangan = ($row->terima_tunjangan_jabatan == 1 && $sal && isset($sal->tunjangan_jabatan))
+                ? (float)$sal->tunjangan_jabatan : 0;
             $total += $tunjangan;
             $rows[] = [
                 $x++,
@@ -1076,7 +1134,15 @@ class Salary extends CI_Controller
     {
         grantAccessFor(['Administrator', 'Hrd', 'Ga', 64, 85, 764]);
         $month = !empty($month) ? $month : date("Y-m");
-        $dtgaji = $this->md_salary->getSalaryHistoryMonth(date('m', strtotime($month)), date('Y', strtotime($month)));
+        $bulan = (int)date('m', strtotime($month));
+        $tahun = (int)date('Y', strtotime($month));
+        $dtgaji = $this->db->query(
+            "SELECT * FROM salary_history
+             WHERE tahun = ? AND bulan = ?
+             AND id IN (SELECT MAX(id) FROM salary_history WHERE tahun = ? AND bulan = ? GROUP BY idpengguna)
+             ORDER BY nama ASC",
+            [$tahun, $bulan, $tahun, $bulan]
+        )->result_array();
         $periode = getMonthName(date('m', strtotime($month))) . ' ' . date('Y', strtotime($month));
 
         $rows = [];

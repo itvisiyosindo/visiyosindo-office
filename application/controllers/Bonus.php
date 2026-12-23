@@ -360,6 +360,20 @@ class Bonus extends CI_Controller
             $q_gapok = $this->db->get()->row();
             $gapok = $q_gapok ? (float)$q_gapok->gapok : 0;
 
+            // Batch-fetch nilai_evaluasi terbaru per karyawan untuk tahun ini (1 query)
+            $eval_rows = $this->db->select('id_pengguna, nilai')
+                ->from('nilai_evaluasi')
+                ->where('periode', $tahun_ini)
+                ->order_by('created_at', 'DESC')
+                ->get()
+                ->result();
+            $eval_map = [];
+            foreach ($eval_rows as $ev) {
+                if (!isset($eval_map[$ev->id_pengguna])) {
+                    $eval_map[$ev->id_pengguna] = $ev->nilai;
+                }
+            }
+
             $rows = [];
             $x = 1;
             $sumbayar = 0;
@@ -386,14 +400,8 @@ class Bonus extends CI_Controller
                     $status_karyawan = "";
                 }
 
-                $this->db->select('nilai');
-                $this->db->from('nilai_evaluasi');
-                $this->db->where('id_pengguna', $row->pengguna_id);
-                $this->db->where('periode', $tahun_ini);
-                $this->db->order_by('created_at', 'DESC');
-                $this->db->limit(1);
-                $q = $this->db->get()->row();
-                $nilai = ($q && is_numeric(trim($q->nilai))) ? floatval(trim($q->nilai)) : 0;
+                $raw_nilai = isset($eval_map[$row->pengguna_id]) ? trim((string)$eval_map[$row->pengguna_id]) : '';
+                $nilai = is_numeric($raw_nilai) ? floatval($raw_nilai) : 0;
 
                 if ($nilai >= 90 && $nilai <= 100) {
                     $presentasi = 1.00;

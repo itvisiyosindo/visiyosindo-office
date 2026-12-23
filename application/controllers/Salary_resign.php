@@ -309,13 +309,21 @@ class Salary_resign extends CI_Controller
         $dt = $this->md_salary_resign->getByPeriode($month);
         
         // Enrich each row with pengguna data
+        $pengguna_ids = [];
+        foreach ($dt as $r) {
+            if (!empty($r->pengguna_id)) $pengguna_ids[] = (int)$r->pengguna_id;
+        }
+        $pengguna_map = [];
+        if (!empty($pengguna_ids)) {
+            $res = $this->db->where_in('pengguna_id', array_unique($pengguna_ids))->get('pengguna')->result();
+            foreach ($res as $p) $pengguna_map[$p->pengguna_id] = $p;
+        }
+
         foreach ($dt as &$row) {
-            if (!empty($row->pengguna_id)) {
-                $pengguna = $this->md_salary_resign->getPenggunaById($row->pengguna_id);
-                if ($pengguna) {
-                    $row->no_rekening = $pengguna->no_rek ?: $row->no_rekening;
-                    $row->masa_kerja = $this->md_salary_resign->calculateMasaKerja($pengguna);
-                }
+            if (!empty($row->pengguna_id) && isset($pengguna_map[$row->pengguna_id])) {
+                $pengguna = $pengguna_map[$row->pengguna_id];
+                $row->no_rekening = $pengguna->no_rek ?: $row->no_rekening;
+                $row->masa_kerja = $this->md_salary_resign->calculateMasaKerja($pengguna);
             }
         }
         unset($row);
@@ -341,13 +349,21 @@ class Salary_resign extends CI_Controller
         $month = $periode ? $periode : date("Y-m", strtotime("first day of last month"));
         $dt = $this->md_salary_resign->getByPeriode($month);
 
+        $pengguna_ids = [];
+        foreach ($dt as $r) {
+            if (!empty($r->pengguna_id)) $pengguna_ids[] = (int)$r->pengguna_id;
+        }
+        $pengguna_map = [];
+        if (!empty($pengguna_ids)) {
+            $res = $this->db->where_in('pengguna_id', array_unique($pengguna_ids))->get('pengguna')->result();
+            foreach ($res as $p) $pengguna_map[$p->pengguna_id] = $p;
+        }
+
         foreach ($dt as &$row) {
-            if (!empty($row->pengguna_id)) {
-                $pengguna = $this->md_salary_resign->getPenggunaById($row->pengguna_id);
-                if ($pengguna) {
-                    $row->no_rekening = $pengguna->no_rek ?: $row->no_rekening;
-                    $row->masa_kerja = $this->md_salary_resign->calculateMasaKerja($pengguna);
-                }
+            if (!empty($row->pengguna_id) && isset($pengguna_map[$row->pengguna_id])) {
+                $pengguna = $pengguna_map[$row->pengguna_id];
+                $row->no_rekening = $pengguna->no_rek ?: $row->no_rekening;
+                $row->masa_kerja = $this->md_salary_resign->calculateMasaKerja($pengguna);
             }
         }
         unset($row);

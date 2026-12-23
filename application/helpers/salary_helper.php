@@ -753,7 +753,8 @@ function salary_download_excel($config)
     $sheet->getStyle('A' . $headerRow . ':' . $lastCol . $headerRow)->applyFromArray($styleHeader);
     $sheet->getRowDimension($headerRow)->setRowHeight(26);
 
-    $rowNum = $headerRow + 1;
+    $dataStartRow = $headerRow + 1;
+    $rowNum = $dataStartRow;
     foreach ($rows as $row) {
         foreach ($row as $i => $val) {
             $colLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($i + 1);
@@ -763,15 +764,24 @@ function salary_download_excel($config)
             } else {
                 $sheet->setCellValue($cellRef, $val);
             }
-            if (in_array($i, $currency_cols, true)) {
-                $sheet->getStyle($cellRef)->getNumberFormat()->setFormatCode('#,##0');
-                $sheet->getStyle($cellRef)->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_RIGHT);
-            } elseif (in_array($i, $center_cols, true)) {
-                $sheet->getStyle($cellRef)->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
-            }
         }
-        $sheet->getStyle('A' . $rowNum . ':' . $lastCol . $rowNum)->applyFromArray($styleRow);
         $rowNum++;
+    }
+
+    if ($rowNum > $dataStartRow) {
+        $dataEndRow = $rowNum - 1;
+        $sheet->getStyle('A' . $dataStartRow . ':' . $lastCol . $dataEndRow)->applyFromArray($styleRow);
+        foreach ($currency_cols as $colIdx) {
+            $colLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($colIdx + 1);
+            $colRange  = $colLetter . $dataStartRow . ':' . $colLetter . $dataEndRow;
+            $sheet->getStyle($colRange)->getNumberFormat()->setFormatCode('#,##0');
+            $sheet->getStyle($colRange)->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_RIGHT);
+        }
+        foreach ($center_cols as $colIdx) {
+            $colLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($colIdx + 1);
+            $colRange  = $colLetter . $dataStartRow . ':' . $colLetter . $dataEndRow;
+            $sheet->getStyle($colRange)->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+        }
     }
 
     if ($total_row) {
