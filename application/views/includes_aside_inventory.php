@@ -401,6 +401,13 @@
             </a>
           </li>
 
+          <li class="<?= $page_name == 'inventory/v_checklist_xray' ? 'nav-active' : '' ?>">
+            <a class="nav-link" href="<?= base_url('checklist_xray') ?>">
+              <i class="fas fa-clipboard-check" aria-hidden="true"></i>
+              <span>Checklist Kebersihan X-Ray</span>
+            </a>
+          </li>
+
 
           <?php if (isAdminInventory() || isStafAdmin() || isMarketing() || sessPenggunaId() == 763 || sessPenggunaId() == 769) { ?>
             <li
