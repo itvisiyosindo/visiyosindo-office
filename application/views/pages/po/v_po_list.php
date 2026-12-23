@@ -821,11 +821,9 @@ $poCount = is_array($po_list ?? null) ? count($po_list) : 0;
                 <div class="po-hero-desc">Kelola penerimaan, kroscek CRO, approval berjenjang, dan pengiriman Purchase Order customer.</div>
             </div>
             <div class="po-hero-actions">
-                <?php if (!empty($can_manage_doc_password)): ?>
-                    <button type="button" class="po-btn-hero-ghost" data-toggle="modal" data-target="#modalPasswordDokumen">
-                        <i class="fas fa-key"></i> Password Dokumen
-                    </button>
-                <?php endif; ?>
+                <button type="button" class="po-btn-hero-ghost" data-toggle="modal" data-target="#modalPasswordDokumen">
+                    <i class="fas fa-key"></i> Password Dokumen
+                </button>
                 <button type="button" class="po-btn-hero-ghost" data-toggle="modal" data-target="#modalCetakLaporan">
                     <i class="fas fa-print"></i> Cetak Laporan
                 </button>
@@ -1382,26 +1380,36 @@ $poCount = is_array($po_list ?? null) ? count($po_list) : 0;
     </div>
 </div>
 
-<?php if (!empty($can_manage_doc_password)): ?>
 <?php
-    $pwKhusus = $doc_password_settings['khusus'] ?? null;
-    $pwUmum   = $doc_password_settings['umum'] ?? null;
+    $pwKhusus     = !empty($can_view_khusus_doc_password) ? ($doc_password_settings['khusus'] ?? null) : null;
+    $pwUmum       = $doc_password_settings['umum'] ?? null;
+    $canManagePw  = !empty($can_manage_doc_password);
+    $canViewKhusus = !empty($can_view_khusus_doc_password);
 ?>
-<!-- Modal Pengaturan Password Dokumen Invoice & PI -->
+<!-- Modal Lihat & Pengaturan Password Dokumen Invoice & PI -->
 <div class="modal fade po-modal" id="modalPasswordDokumen" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" role="document">
         <div class="modal-content">
+            <?php if ($canManagePw): ?>
             <form action="<?= base_url('po_system/simpan_password_dokumen') ?>" method="post">
+            <?php endif; ?>
                 <div class="modal-header">
-                    <h5 class="modal-title font-weight-bold"><i class="fas fa-key mr-2 text-primary"></i>Pengaturan Password Dokumen Invoice &amp; PI</h5>
+                    <h5 class="modal-title font-weight-bold">
+                        <i class="fas fa-key mr-2 text-primary"></i><?= $canManagePw ? 'Pengaturan Password Dokumen Invoice &amp; PI' : 'Password Dokumen Invoice &amp; PI' ?>
+                    </h5>
                     <button type="button" class="close" data-dismiss="modal" aria-label="Close"><span aria-hidden="true">&times;</span></button>
                 </div>
                 <div class="modal-body">
                     <div class="alert alert-info py-2 px-3 small mb-3">
-                        Link dokumen <b>Invoice</b> &amp; <b>Proforma Invoice (PI)</b> di notifikasi grup WA maupun di sistem otomatis meminta password sesuai tanda marketing PO. Kosongkan kolom jika tidak ingin mengubah password kategori tersebut.
+                        <?php if ($canManagePw): ?>
+                            Klik ikon mata untuk melihat password aktif. Kosongkan kolom ubah password jika tidak ingin mengganti password kategori tersebut.
+                        <?php else: ?>
+                            Klik ikon mata (<i class="fas fa-eye"></i>) untuk melihat password aktif dokumen Invoice &amp; Proforma Invoice (PI). Mode ini hanya untuk melihat (tidak dapat mengubah password).
+                        <?php endif; ?>
                     </div>
 
-                    <div class="form-group">
+                    <?php if ($canViewKhusus): ?>
+                    <div class="form-group p-3 rounded border bg-light mb-3">
                         <div class="d-flex justify-content-between align-items-center mb-1">
                             <label class="font-weight-bold mb-0">1. Password Khusus (Bob Ariyos / Yolanda / CRO)</label>
                             <?php if (!empty($pwKhusus->password_hash)): ?>
@@ -1410,50 +1418,92 @@ $poCount = is_array($po_list ?? null) ? count($po_list) : 0;
                                 <span class="badge badge-danger">Belum diatur</span>
                             <?php endif; ?>
                         </div>
-                        <div class="input-group">
-                            <input type="password" id="inputPassKhusus" name="password_khusus" class="form-control" minlength="4" autocomplete="new-password" placeholder="Masukkan password baru (min. 4 karakter)...">
-                            <div class="input-group-append">
-                                <button type="button" class="btn btn-outline-secondary btn-toggle-doc-pass" data-target="#inputPassKhusus" title="Lihat / Sembunyikan Password">
-                                    <i class="fas fa-eye"></i>
-                                </button>
+                        <?php if (!empty($pwKhusus->password_plain)): ?>
+                            <div class="input-group input-group-sm mb-2">
+                                <input type="password" id="viewPassKhusus" class="form-control bg-white font-weight-bold" value="<?= htmlspecialchars($pwKhusus->password_plain) ?>" readonly>
+                                <div class="input-group-append">
+                                    <button type="button" class="btn btn-outline-secondary btn-toggle-doc-pass" data-target="#viewPassKhusus" title="Lihat / Sembunyikan Password">
+                                        <i class="fas fa-eye"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-outline-primary btn-copy-doc-pass" data-target="#viewPassKhusus" title="Salin Password">
+                                        <i class="fas fa-copy"></i>
+                                    </button>
+                                </div>
                             </div>
-                        </div>
+                        <?php elseif (!empty($pwKhusus->password_hash)): ?>
+                            <div class="small text-muted mb-2"><i>Password sudah aktif. <?= $canManagePw ? 'Simpan ulang sekali di bawah agar bisa ditampilkan saat klik Lihat.' : 'Hubungi Manajemen/CRO untuk menyimpan ulang agar bisa ditampilkan.' ?></i></div>
+                        <?php endif; ?>
+
+                        <?php if ($canManagePw): ?>
+                            <div class="input-group">
+                                <input type="password" id="inputPassKhusus" name="password_khusus" class="form-control" minlength="4" autocomplete="new-password" placeholder="Ubah password khusus (min. 4 karakter)...">
+                                <div class="input-group-append">
+                                    <button type="button" class="btn btn-outline-secondary btn-toggle-doc-pass" data-target="#inputPassKhusus" title="Lihat / Sembunyikan Password">
+                                        <i class="fas fa-eye"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        <?php endif; ?>
+
                         <?php if (!empty($pwKhusus->updated_at)): ?>
-                            <small class="text-muted">Terakhir diubah oleh <?= htmlspecialchars($pwKhusus->updated_by_nama ?: '-') ?> (<?= date('d/m/Y H:i', strtotime($pwKhusus->updated_at)) ?>)</small>
+                            <small class="text-muted d-block mt-1">Terakhir diubah oleh <?= htmlspecialchars($pwKhusus->updated_by_nama ?: '-') ?> (<?= date('d/m/Y H:i', strtotime($pwKhusus->updated_at)) ?>)</small>
                         <?php endif; ?>
                     </div>
+                    <?php endif; ?>
 
-                    <div class="form-group mb-0">
+                    <div class="form-group p-3 rounded border bg-light mb-0">
                         <div class="d-flex justify-content-between align-items-center mb-1">
-                            <label class="font-weight-bold mb-0">2. Password Umum (Selain Marketing di Atas)</label>
+                            <label class="font-weight-bold mb-0"><?= $canViewKhusus ? '2. Password Umum (Selain Marketing Khusus)' : 'Password Dokumen Invoice &amp; PI (Marketing)' ?></label>
                             <?php if (!empty($pwUmum->password_hash)): ?>
                                 <span class="badge badge-success">Sudah diatur</span>
                             <?php else: ?>
                                 <span class="badge badge-danger">Belum diatur</span>
                             <?php endif; ?>
                         </div>
-                        <div class="input-group">
-                            <input type="password" id="inputPassUmum" name="password_umum" class="form-control" minlength="4" autocomplete="new-password" placeholder="Masukkan password baru (min. 4 karakter)...">
-                            <div class="input-group-append">
-                                <button type="button" class="btn btn-outline-secondary btn-toggle-doc-pass" data-target="#inputPassUmum" title="Lihat / Sembunyikan Password">
-                                    <i class="fas fa-eye"></i>
-                                </button>
+                        <?php if (!empty($pwUmum->password_plain)): ?>
+                            <div class="input-group input-group-sm mb-2">
+                                <input type="password" id="viewPassUmum" class="form-control bg-white font-weight-bold" value="<?= htmlspecialchars($pwUmum->password_plain) ?>" readonly>
+                                <div class="input-group-append">
+                                    <button type="button" class="btn btn-outline-secondary btn-toggle-doc-pass" data-target="#viewPassUmum" title="Lihat / Sembunyikan Password">
+                                        <i class="fas fa-eye"></i>
+                                    </button>
+                                    <button type="button" class="btn btn-outline-primary btn-copy-doc-pass" data-target="#viewPassUmum" title="Salin Password">
+                                        <i class="fas fa-copy"></i>
+                                    </button>
+                                </div>
                             </div>
-                        </div>
+                        <?php elseif (!empty($pwUmum->password_hash)): ?>
+                            <div class="small text-muted mb-2"><i>Password sudah aktif. <?= $canManagePw ? 'Simpan ulang sekali di bawah agar bisa ditampilkan saat klik Lihat.' : 'Hubungi Manajemen/CRO untuk menyimpan ulang agar bisa ditampilkan.' ?></i></div>
+                        <?php endif; ?>
+
+                        <?php if ($canManagePw): ?>
+                            <div class="input-group">
+                                <input type="password" id="inputPassUmum" name="password_umum" class="form-control" minlength="4" autocomplete="new-password" placeholder="Ubah password umum (min. 4 karakter)...">
+                                <div class="input-group-append">
+                                    <button type="button" class="btn btn-outline-secondary btn-toggle-doc-pass" data-target="#inputPassUmum" title="Lihat / Sembunyikan Password">
+                                        <i class="fas fa-eye"></i>
+                                    </button>
+                                </div>
+                            </div>
+                        <?php endif; ?>
+
                         <?php if (!empty($pwUmum->updated_at)): ?>
-                            <small class="text-muted">Terakhir diubah oleh <?= htmlspecialchars($pwUmum->updated_by_nama ?: '-') ?> (<?= date('d/m/Y H:i', strtotime($pwUmum->updated_at)) ?>)</small>
+                            <small class="text-muted d-block mt-1">Terakhir diubah oleh <?= htmlspecialchars($pwUmum->updated_by_nama ?: '-') ?> (<?= date('d/m/Y H:i', strtotime($pwUmum->updated_at)) ?>)</small>
                         <?php endif; ?>
                     </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-light border" data-dismiss="modal">Tutup</button>
-                    <button type="submit" class="btn btn-primary font-weight-bold"><i class="fas fa-save mr-1"></i> Simpan Password</button>
+                    <?php if ($canManagePw): ?>
+                        <button type="submit" class="btn btn-primary font-weight-bold"><i class="fas fa-save mr-1"></i> Simpan Password</button>
+                    <?php endif; ?>
                 </div>
+            <?php if ($canManagePw): ?>
             </form>
+            <?php endif; ?>
         </div>
     </div>
 </div>
-<?php endif; ?>
 
 <!-- Modal Cetak Laporan Rekap PO -->
 <div class="modal fade po-modal" id="modalCetakLaporan" tabindex="-1" role="dialog" aria-labelledby="modalCetakLaporanLabel" aria-hidden="true">
@@ -1611,6 +1661,26 @@ $poCount = is_array($po_list ?? null) ? count($po_list) : 0;
             } else {
                 $input.attr('type', 'password');
                 $icon.removeClass('fa-eye-slash').addClass('fa-eye');
+            }
+        });
+
+        // Salin password aktif ke clipboard
+        $(document).on('click', '.btn-copy-doc-pass', function() {
+            var $btn = $(this);
+            var val  = $($(this).data('target')).val() || '';
+            if (!val) return;
+            var done = function() {
+                var $icon = $btn.find('i');
+                $icon.removeClass('fa-copy').addClass('fa-check text-success');
+                setTimeout(function() { $icon.removeClass('fa-check text-success').addClass('fa-copy'); }, 1500);
+            };
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(val).then(done);
+            } else {
+                var $tmp = $('<input>').val(val).appendTo('body').select();
+                document.execCommand('copy');
+                $tmp.remove();
+                done();
             }
         });
     });

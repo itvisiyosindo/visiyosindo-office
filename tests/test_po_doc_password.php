@@ -36,4 +36,19 @@ foreach ($cases as $c) {
 if ($failed > 0) {
     exit(1);
 }
-echo "OK: " . count($cases) . " password tier test cases passed.\n";
+
+$samples = ['visipassword', 'visidokumen', 'P@ssw0rd! #2026'];
+foreach ($samples as $sample) {
+    $enc = Md_po_system::encryptDocPasswordPlain($sample);
+    $dec = Md_po_system::decryptDocPasswordPlain($enc);
+    if ($enc === null || $enc === $sample || $dec !== $sample) {
+        echo "FAIL [encrypt/decrypt round-trip for {$sample}]\n";
+        exit(1);
+    }
+}
+if (Md_po_system::decryptDocPasswordPlain('invalid-base64') !== null) {
+    echo "FAIL [invalid ciphertext should return null]\n";
+    exit(1);
+}
+
+echo "OK: " . count($cases) . " password tier test cases + encryption round-trip passed.\n";

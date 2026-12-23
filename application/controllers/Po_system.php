@@ -298,11 +298,17 @@ class Po_system extends CI_Controller
         $page_data['can_kroscek'] = (isAdmin() || isCRO() || in_array($myId, [1, 72, 725, 755, 778], true) || stripos($my_jabatan, 'CRO') !== false);
         $page_data['can_cro']     = $page_data['can_kroscek'];
         $ctx = $this->_getCurrentUserContext();
-        $page_data['can_gudang']              = $ctx['can_gudang'];
-        $page_data['can_manage_doc_password'] = $this->_canManageDocPasswords($ctx);
-        $page_data['doc_password_settings']   = $page_data['can_manage_doc_password']
-            ? $this->md_po_system->getDocPasswordSettings()
-            : ['khusus' => null, 'umum' => null];
+        $page_data['can_gudang']                   = $ctx['can_gudang'];
+        $canManageDocPw                            = $this->_canManageDocPasswords($ctx);
+        $canViewKhususDocPw                        = $this->_canViewKhususDocPassword($ctx);
+        $includePlainTiers                         = $canViewKhususDocPw ? ['khusus', 'umum'] : ['umum'];
+        $docPwSettings                             = $this->md_po_system->getDocPasswordSettings($includePlainTiers);
+        if (!$canViewKhususDocPw) {
+            $docPwSettings['khusus'] = null;
+        }
+        $page_data['can_manage_doc_password']      = $canManageDocPw;
+        $page_data['can_view_khusus_doc_password'] = $canViewKhususDocPw;
+        $page_data['doc_password_settings']        = $docPwSettings;
 
         $page_data['page_name']  = 'po/v_po_list';
         $page_data['page_title'] = 'Daftar PO Masuk';
@@ -2362,6 +2368,23 @@ class Po_system extends CI_Controller
             strpos($nama, 'syarifah') !== false ||
             strpos($jabatan, 'cro') !== false ||
             strpos($jabatan, 'customer relationship') !== false
+        );
+    }
+
+    /**
+     * Tim terkait yang boleh melihat Password Khusus (Bob Ariyos / Yolanda / CRO):
+     * Manajemen (Bob, Meilina, Yolanda, GM/Direktur), CRO, Accounting/Finance, dan Admin.
+     */
+    private function _canViewKhususDocPassword($ctx)
+    {
+        if ($this->_canManageDocPasswords($ctx)) {
+            return true;
+        }
+        return (
+            !empty($ctx['can_acc']) ||
+            !empty($ctx['can_senior_finance']) ||
+            !empty($ctx['can_cro']) ||
+            !empty($ctx['can_gm'])
         );
     }
 

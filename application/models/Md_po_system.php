@@ -128,12 +128,15 @@ class Md_po_system extends CI_Model
                 CREATE TABLE IF NOT EXISTS `po_doc_password_settings` (
                     `tier` VARCHAR(20) NOT NULL,
                     `password_hash` VARCHAR(255) NOT NULL,
+                    `password_enc` TEXT NULL DEFAULT NULL,
                     `updated_by` INT(11) NULL DEFAULT NULL,
                     `updated_by_nama` VARCHAR(150) NULL DEFAULT NULL,
                     `updated_at` DATETIME NULL DEFAULT NULL,
                     PRIMARY KEY (`tier`)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             ");
+        } elseif (!$this->db->field_exists('password_enc', 'po_doc_password_settings')) {
+            @$this->db->query("ALTER TABLE `po_doc_password_settings` ADD COLUMN `password_enc` TEXT NULL DEFAULT NULL AFTER `password_hash`");
         }
 
         $this->db->db_debug = $origDebug;
@@ -295,7 +298,81 @@ class Md_po_system extends CI_Model
         return 'umum';
     }
 
-    public function getDocPasswordSettings()
+    private static function getDocPasswordCipherKey()
+    {
+        $appKey = function_exists('config_item') ? (string)config_item('encryption_key') : '';
+        return hash('sha256', $appKey . '|visiyosindo_po_doc_pw_v1', true);
+    }
+
+    public static function encryptDocPasswordPlain($plain)
+    {
+        $plain = (string)$plain;
+        if ($plain === '') {
+            return null;
+        }
+        $key = self::getDocPasswordCipherKey();
+        $iv  = random_bytes(16);
+        if (function_exists('openssl_encrypt')) {
+            $raw = openssl_encrypt($plain, 'AES-256-CBC', $key, OPENSSL_RAW_DATA, $iv);
+            if ($raw !== false) {
+                return 'v1:' . base64_encode($iv . $raw);
+            }
+        }
+        // Fallback jika ekstensi openssl tidak aktif: XOR keystream berbasis HMAC-SHA256 + MAC
+        $cipher = '';
+        $len    = strlen($plain);
+        for ($i = 0; $i < $len; $i += 32) {
+            $block  = substr($plain, $i, 32);
+            $stream = hash_hmac('sha256', $iv . pack('N', (int)($i / 32)), $key, true);
+            $cipher .= ($block ^ substr($stream, 0, strlen($block)));
+        }
+        $mac = hash_hmac('sha256', $iv . $cipher, $key, true);
+        return 'v2:' . base64_encode($iv . $mac . $cipher);
+    }
+
+    public static function decryptDocPasswordPlain($encoded)
+    {
+        $encoded = trim((string)$encoded);
+        if ($encoded === '') {
+            return null;
+        }
+        $key = self::getDocPasswordCipherKey();
+        if (strpos($encoded, 'v2:') === 0) {
+            $bin = base64_decode(substr($encoded, 3), true);
+            if ($bin === false || strlen($bin) <= 48) {
+                return null;
+            }
+            $iv     = substr($bin, 0, 16);
+            $mac    = substr($bin, 16, 32);
+            $cipher = substr($bin, 48);
+            $calc   = hash_hmac('sha256', $iv . $cipher, $key, true);
+            if (!hash_equals($mac, $calc)) {
+                return null;
+            }
+            $plain = '';
+            $len   = strlen($cipher);
+            for ($i = 0; $i < $len; $i += 32) {
+                $block  = substr($cipher, $i, 32);
+                $stream = hash_hmac('sha256', $iv . pack('N', (int)($i / 32)), $key, true);
+                $plain .= ($block ^ substr($stream, 0, strlen($block)));
+            }
+            return $plain;
+        }
+        if (!function_exists('openssl_decrypt')) {
+            return null;
+        }
+        $b64 = (strpos($encoded, 'v1:') === 0) ? substr($encoded, 3) : $encoded;
+        $bin = base64_decode($b64, true);
+        if ($bin === false || strlen($bin) <= 16) {
+            return null;
+        }
+        $iv  = substr($bin, 0, 16);
+        $raw = substr($bin, 16);
+        $dec = openssl_decrypt($raw, 'AES-256-CBC', $key, OPENSSL_RAW_DATA, $iv);
+        return ($dec === false) ? null : $dec;
+    }
+
+    public function getDocPasswordSettings($includePlainTiers = [])
     {
         $out = ['khusus' => null, 'umum' => null];
         if (!$this->db->table_exists('po_doc_password_settings')) {
@@ -304,6 +381,9 @@ class Md_po_system extends CI_Model
         $rows = $this->db->get('po_doc_password_settings')->result();
         foreach ($rows as $row) {
             if (isset($out[$row->tier])) {
+                $row->password_plain = in_array($row->tier, (array)$includePlainTiers, true)
+                    ? self::decryptDocPasswordPlain($row->password_enc ?? '')
+                    : null;
                 $out[$row->tier] = $row;
             }
         }
@@ -316,10 +396,12 @@ class Md_po_system extends CI_Model
             return false;
         }
         $hash = password_hash((string)$plainPassword, PASSWORD_DEFAULT);
+        $enc  = self::encryptDocPasswordPlain((string)$plainPassword);
         $now  = date('Y-m-d H:i:s');
         $exists = $this->db->where('tier', $tier)->get('po_doc_password_settings')->row();
         $data = [
             'password_hash'   => $hash,
+            'password_enc'    => $enc,
             'updated_by'      => (int)$userId,
             'updated_by_nama' => (string)$userName,
             'updated_at'      => $now,
