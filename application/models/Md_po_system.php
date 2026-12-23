@@ -123,7 +123,8 @@ class Md_po_system extends CI_Model
             }
         }
 
-        if (!$this->db->table_exists('po_doc_password_settings')) {
+        $chkDocPwTbl = @$this->db->query("SHOW TABLES LIKE 'po_doc_password_settings'");
+        if (!$chkDocPwTbl || $chkDocPwTbl->num_rows() === 0) {
             @$this->db->query("
                 CREATE TABLE IF NOT EXISTS `po_doc_password_settings` (
                     `tier` VARCHAR(20) NOT NULL,
@@ -135,8 +136,13 @@ class Md_po_system extends CI_Model
                     PRIMARY KEY (`tier`)
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             ");
-        } elseif (!$this->db->field_exists('password_enc', 'po_doc_password_settings')) {
-            @$this->db->query("ALTER TABLE `po_doc_password_settings` ADD COLUMN `password_enc` TEXT NULL DEFAULT NULL AFTER `password_hash`");
+            unset($this->db->data_cache['table_names']);
+        } else {
+            $chkEncCol = @$this->db->query("SHOW COLUMNS FROM `po_doc_password_settings` LIKE 'password_enc'");
+            if (!$chkEncCol || $chkEncCol->num_rows() === 0) {
+                @$this->db->query("ALTER TABLE `po_doc_password_settings` ADD COLUMN `password_enc` TEXT NULL DEFAULT NULL AFTER `password_hash`");
+                unset($this->db->data_cache['field_names']['po_doc_password_settings']);
+            }
         }
 
         $this->db->db_debug = $origDebug;
@@ -372,10 +378,16 @@ class Md_po_system extends CI_Model
         return ($dec === false) ? null : $dec;
     }
 
+    private function hasDocPasswordTable()
+    {
+        $chk = @$this->db->query("SHOW TABLES LIKE 'po_doc_password_settings'");
+        return ($chk && $chk->num_rows() > 0);
+    }
+
     public function getDocPasswordSettings($includePlainTiers = [])
     {
         $out = ['khusus' => null, 'umum' => null];
-        if (!$this->db->table_exists('po_doc_password_settings')) {
+        if (!$this->hasDocPasswordTable()) {
             return $out;
         }
         $rows = $this->db->get('po_doc_password_settings')->result();
@@ -395,22 +407,28 @@ class Md_po_system extends CI_Model
         if (!in_array($tier, ['khusus', 'umum'], true) || trim((string)$plainPassword) === '') {
             return false;
         }
+        if (!$this->hasDocPasswordTable()) {
+            return false;
+        }
         $hash = password_hash((string)$plainPassword, PASSWORD_DEFAULT);
         $enc  = self::encryptDocPasswordPlain((string)$plainPassword);
         $now  = date('Y-m-d H:i:s');
         $exists = $this->db->where('tier', $tier)->get('po_doc_password_settings')->row();
         $data = [
             'password_hash'   => $hash,
-            'password_enc'    => $enc,
             'updated_by'      => (int)$userId,
             'updated_by_nama' => (string)$userName,
             'updated_at'      => $now,
         ];
+        $chkEncCol = @$this->db->query("SHOW COLUMNS FROM `po_doc_password_settings` LIKE 'password_enc'");
+        if ($chkEncCol && $chkEncCol->num_rows() > 0) {
+            $data['password_enc'] = $enc;
+        }
         if ($exists) {
-            return $this->db->where('tier', $tier)->update('po_doc_password_settings', $data);
+            return (bool)$this->db->where('tier', $tier)->update('po_doc_password_settings', $data);
         }
         $data['tier'] = $tier;
-        return $this->db->insert('po_doc_password_settings', $data);
+        return (bool)$this->db->insert('po_doc_password_settings', $data);
     }
 
     public function verifyDocPassword($tier, $plainPassword)
@@ -418,7 +436,7 @@ class Md_po_system extends CI_Model
         if (!in_array($tier, ['khusus', 'umum'], true) || (string)$plainPassword === '') {
             return false;
         }
-        if (!$this->db->table_exists('po_doc_password_settings')) {
+        if (!$this->hasDocPasswordTable()) {
             return false;
         }
         $row = $this->db->where('tier', $tier)->get('po_doc_password_settings')->row();

@@ -2448,16 +2448,27 @@ class Po_system extends CI_Controller
         }
 
         $updated = [];
+        $failed  = [];
         if ($passKhusus !== '') {
-            $this->md_po_system->saveDocPassword('khusus', $passKhusus, $ctx['id'], $ctx['nama']);
-            $updated[] = 'Password Khusus (Bob Ariyos / Yolanda / CRO)';
+            if ($this->md_po_system->saveDocPassword('khusus', $passKhusus, $ctx['id'], $ctx['nama'])) {
+                $updated[] = 'Password Khusus (Bob Ariyos / Yolanda / CRO)';
+            } else {
+                $failed[] = 'Password Khusus';
+            }
         }
         if ($passUmum !== '') {
-            $this->md_po_system->saveDocPassword('umum', $passUmum, $ctx['id'], $ctx['nama']);
-            $updated[] = 'Password Umum (Selain Marketing Khusus)';
+            if ($this->md_po_system->saveDocPassword('umum', $passUmum, $ctx['id'], $ctx['nama'])) {
+                $updated[] = 'Password Umum (Selain Marketing Khusus)';
+            } else {
+                $failed[] = 'Password Umum';
+            }
         }
 
-        $this->session->set_flashdata('success', 'Pengaturan ' . implode(' & ', $updated) . ' berhasil disimpan.');
+        if (!empty($failed)) {
+            $this->session->set_flashdata('error', 'Gagal menyimpan ' . implode(' & ', $failed) . '. Pastikan tabel po_doc_password_settings dapat dibuat/diubah di database.');
+        } elseif (!empty($updated)) {
+            $this->session->set_flashdata('success', 'Pengaturan ' . implode(' & ', $updated) . ' berhasil disimpan.');
+        }
         redirect('po_system');
     }
 
