@@ -96,6 +96,12 @@
                             <i class="icons fas fa-print"></i> Print THR Pihak Ketiga
                         </button>
                     </div>
+
+                    <div class="ml-3">
+                        <button type="button" class="btn btn-outline-success btn-export-excel-pihak">
+                            <i class="icons fas fa-file-excel"></i> Download Excel Pihak Ketiga
+                        </button>
+                    </div>
                 </div>
 
                 <table class="table table-striped table-sm table-bordered table-hover" id="kt_table_1">
@@ -280,6 +286,12 @@
         $(document).on('click', '.btn-export-excel-natal', function() {
             var link = 'salary_thr/export_excel_natal'
             window.open('<?= base_url() ?>' + link)
+        })
+
+        // 6. EXPORT EXCEL PIHAK KETIGA
+        $(document).on('click', '.btn-export-excel-pihak', function() {
+            var link = 'salary_thr/export_excel_pihak'
+            window.location.href = '<?= base_url() ?>' + link
         })
 
     })

@@ -15,10 +15,14 @@
     <div class="col">
         <div class="card-body">
             <div class="table-responsive">
-                <div class="row mb-3 ml-1">
+                <div class="row mb-3 ml-1 d-flex flex-wrap" style="gap: 8px;">
                     <div>
                         <button type="button" print="gapok" class="btn btn-success btn-print-salary"><i
                                 class="icons fas fa-print"></i> Print Gapok</button>
+                    </div>
+                    <div>
+                        <button type="button" class="btn btn-outline-success btn-excel-salary"><i
+                                class="icons fas fa-file-excel"></i> Download Excel</button>
                     </div>
                 </div>
                 <div class="row mb-3">
@@ -272,6 +276,10 @@
             var month = $('#filter_month').val() || '<?= date("Y-m") ?>';
             var link = 'salary_freelance/print/' + month;
             window.open('<?= base_url() ?>' + link);
+        });
+        $(document).on('click', '.btn-excel-salary', function () {
+            var month = $('#filter_month').val() || '<?= date("Y-m") ?>';
+            window.location.href = '<?= base_url() ?>salary_freelance/export_excel/' + month;
         });
         $('#btn-tutupbuku').click(function() {
             var print = $(this).attr('print')

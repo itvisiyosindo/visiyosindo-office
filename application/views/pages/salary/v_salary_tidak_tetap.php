@@ -143,8 +143,14 @@
                         <button type="button" id="btn-print" class="btn btn-sm btn-primary shadow-sm" style="border-radius: 8px; font-weight: 600; padding: 7px 14px; display: inline-flex; align-items: center; gap: 5px; font-size: 12px;">
                             <i class="fas fa-print"></i> Print Rekap
                         </button>
+                        <button type="button" id="btn-excel" class="btn btn-sm btn-success shadow-sm" style="border-radius: 8px; font-weight: 600; padding: 7px 14px; display: inline-flex; align-items: center; gap: 5px; font-size: 12px;">
+                            <i class="fas fa-file-excel"></i> Excel Rekap
+                        </button>
                         <button type="button" id="btn-print-skor" class="btn btn-sm btn-outline-primary shadow-sm" style="border-radius: 8px; font-weight: 600; padding: 7px 14px; display: inline-flex; align-items: center; gap: 5px; font-size: 12px;">
                             <i class="fas fa-file-invoice"></i> Print Skor
+                        </button>
+                        <button type="button" id="btn-excel-skor" class="btn btn-sm btn-outline-success shadow-sm" style="border-radius: 8px; font-weight: 600; padding: 7px 14px; display: inline-flex; align-items: center; gap: 5px; font-size: 12px;">
+                            <i class="fas fa-file-excel"></i> Excel Skor
                         </button>
                     </div>
                 </div>
@@ -468,6 +474,16 @@
             var month = $('#filter_month').val()
             var link = 'salary_tidak_tetap/show/print2/' + month
             window.open('<?= base_url() ?>' + link)
+        })
+
+        $(document).on('click', '#btn-excel', function() {
+            var month = $('#filter_month').val()
+            window.location.href = '<?= base_url() ?>salary_tidak_tetap/export_excel/' + month
+        })
+
+        $(document).on('click', '#btn-excel-skor', function() {
+            var month = $('#filter_month').val()
+            window.location.href = '<?= base_url() ?>salary_tidak_tetap/export_excel_skor/' + month
         })
 
         

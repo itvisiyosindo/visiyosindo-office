@@ -893,6 +893,252 @@ class Salary extends CI_Controller
         $mpdf->Output($file_pdf . '.pdf', 'I');
     }
 
+    private function _build_salary_full_rows($dt, $month1)
+    {
+        $rows = [];
+        $x = 1;
+        $sums = [3 => 0, 4 => 0, 5 => 0, 6 => 0, 7 => 0, 8 => 0, 9 => 0, 10 => 0];
+        $tanggal_hari_ini = new DateTime(date('Y-m-d'));
+
+        foreach ($dt as $row) {
+            $tanggal_masuk = new DateTime($row->tgl_masuk);
+            $selisih = $tanggal_masuk->diff($tanggal_hari_ini);
+            $lama = ($selisih->y == 0)
+                ? ($selisih->m . ' Bulan ' . $selisih->d . ' Hari')
+                : ($selisih->y . ' Tahun ' . $selisih->m . ' Bulan ' . $selisih->d . ' Hari');
+
+            $gapok = (float)gajiPokok($row->pengguna_id);
+            $no_rek = $row->no_rek ? $row->no_rek : '-';
+            $idPengguna = $row->pengguna_id;
+
+            if (in_array((string)$idPengguna, ['23', '33', '25', '6', '14', '15', '29', '64', '7', '75', '106', '99', '92'], true)) {
+                $potonganBPJStk = (float)dasarBPJSKetenagakerjaan($row->pengguna_id) * 3 / 100;
+            } else {
+                $potonganBPJStk = (float)dasarBPJSKetenagakerjaan($row->pengguna_id) * 2 / 100;
+            }
+
+            if ((string)$idPengguna === '75') {
+                $potonganBPJSkes = (float)dasarBPJSKesehatan($row->pengguna_id) * 2 / 100;
+            } else {
+                $potonganBPJSkes = (float)dasarBPJSKesehatan($row->pengguna_id) * 1 / 100;
+            }
+
+            $pendapatan_lain = (float)pendapatan_lain($row->pengguna_id);
+            $potongan_lain = (float)potongan_lain($row->pengguna_id);
+            $salary_pph21 = pph21_manual($row->pengguna_id, $month1);
+            $safePPH = (empty($salary_pph21) || $salary_pph21 === null) ? 0 : (float)$salary_pph21;
+
+            $sebelumPajak = $gapok + $pendapatan_lain - $potonganBPJSkes - $potonganBPJStk - $potongan_lain;
+            $setelahPajak = floor($sebelumPajak - $safePPH);
+
+            $rows[] = [
+                $x++,
+                $row->nama,
+                $lama,
+                $gapok,
+                $pendapatan_lain,
+                $potonganBPJSkes,
+                $potonganBPJStk,
+                $potongan_lain,
+                $sebelumPajak,
+                $safePPH,
+                $setelahPajak,
+                $no_rek
+            ];
+
+            $sums[3] += $gapok;
+            $sums[4] += $pendapatan_lain;
+            $sums[5] += $potonganBPJSkes;
+            $sums[6] += $potonganBPJStk;
+            $sums[7] += $potongan_lain;
+            $sums[8] += $sebelumPajak;
+            $sums[9] += $safePPH;
+            $sums[10] += $setelahPajak;
+        }
+
+        return ['rows' => $rows, 'sums' => $sums];
+    }
+
+    public function export_excel($param2 = "")
+    {
+        grantAccessFor(['Administrator', 'Hrd', 'Ga', 64, 85, 764]);
+        $month = !empty($param2) ? $param2 : date("Y-m");
+        $date = DateTime::createFromFormat("Y-m", $month) ?: new DateTime();
+        $date->modify("-1 month");
+        $month1 = $date->format("Y-m");
+
+        $dt = $this->md_pengguna->getByWherenotIn(
+            ['p.is_active' => 1, 'p.status' => 1, 'p.level !=' => 'Administrator'],
+            [58, 47, 84, 714, 77, 79, 110, 87, 72, 70, 81, 69, 83, 107, 86, 74, 57, 738, 56, 721, 743, 742, 737, 15, 767, 768]
+        );
+        $periode = getMonthName(date('m', strtotime($month))) . ' ' . date('Y', strtotime($month));
+        $built = $this->_build_salary_full_rows($dt, $month1);
+
+        salary_download_excel([
+            'title' => 'Rekapitulasi Penghasilan',
+            'subtitle' => 'Periode : ' . $periode,
+            'sheet_title' => 'Salary Tetap',
+            'filename' => 'Rekapitulasi Penghasilan Periode ' . $periode . '.xlsx',
+            'headers' => [
+                'No', 'Nama Karyawan', 'Lama Kerja', 'Gaji Pokok', 'Pendapatan Lainnya',
+                'Potongan BPJS Kesehatan', 'Potongan BPJS TK', 'Potongan Lainnya',
+                'Penghasilan Sebelum Pajak', 'Pajak PPH21', 'Penghasilan Setelah Pajak', 'Nomor Rekening'
+            ],
+            'rows' => $built['rows'],
+            'currency_cols' => [3, 4, 5, 6, 7, 8, 9, 10],
+            'center_cols' => [0, 11],
+            'text_cols' => [11],
+            'total_row' => [
+                'label' => 'Total Keseluruhan :',
+                'label_merge_to' => 2,
+                'values' => $built['sums']
+            ]
+        ]);
+    }
+
+    public function export_excel_resign($param2 = "")
+    {
+        grantAccessFor(['Administrator', 'Hrd', 'Ga', 64, 85, 764]);
+        $month = !empty($param2) ? $param2 : date("Y-m");
+        $date = DateTime::createFromFormat("Y-m", $month) ?: new DateTime();
+        $date->modify("-1 month");
+        $month1 = $date->format("Y-m");
+
+        $dt = $this->md_pengguna->getById(15);
+        $periode = getMonthName(date('m', strtotime($month))) . ' ' . date('Y', strtotime($month));
+        $built = $this->_build_salary_full_rows($dt, $month1);
+
+        salary_download_excel([
+            'title' => 'Rekapitulasi Penghasilan Resign',
+            'subtitle' => 'Periode : ' . $periode,
+            'sheet_title' => 'Salary Resign',
+            'filename' => 'Rekapitulasi Penghasilan Resign Periode ' . $periode . '.xlsx',
+            'headers' => [
+                'No', 'Nama Karyawan', 'Lama Kerja', 'Gaji Pokok', 'Pendapatan Lainnya',
+                'Potongan BPJS Kesehatan', 'Potongan BPJS TK', 'Potongan Lainnya',
+                'Penghasilan Sebelum Pajak', 'Pajak PPH21', 'Penghasilan Setelah Pajak', 'Nomor Rekening'
+            ],
+            'rows' => $built['rows'],
+            'currency_cols' => [3, 4, 5, 6, 7, 8, 9, 10],
+            'center_cols' => [0, 11],
+            'text_cols' => [11],
+            'total_row' => [
+                'label' => 'Total Keseluruhan :',
+                'label_merge_to' => 2,
+                'values' => $built['sums']
+            ]
+        ]);
+    }
+
+    public function export_excel_tunjangan()
+    {
+        grantAccessFor(['Administrator', 'Hrd', 'Ga', 64, 85, 764]);
+        $where = ['p.status' => 1, 'p.is_active' => 1, 'p.pengguna_id !=' => 1];
+        $pengguna = $this->md_pengguna->getBywhere($where);
+
+        $rows = [];
+        $x = 1;
+        $total = 0;
+        foreach ($pengguna as $row) {
+            $tmp = $this->md_salary->getById($row->id_latestriwayat_salary);
+            $tunjangan = 0;
+            if ($tmp && isset($tmp[0]->tunjangan_jabatan)) {
+                $tunjangan = (float)$tmp[0]->tunjangan_jabatan;
+            }
+            $total += $tunjangan;
+            $rows[] = [
+                $x++,
+                $row->nama,
+                $tunjangan,
+                $row->no_rek ? $row->no_rek : '-'
+            ];
+        }
+
+        salary_download_excel([
+            'title' => 'Rekapitulasi Tunjangan Jabatan',
+            'subtitle' => 'Tanggal : ' . indo_dates(date('Y-m-d')),
+            'sheet_title' => 'Tunjangan Jabatan',
+            'filename' => 'Rekapitulasi Tunjangan Jabatan.xlsx',
+            'headers' => ['No', 'Nama Karyawan', 'Tunjangan Jabatan', 'Nomor Rekening'],
+            'rows' => $rows,
+            'currency_cols' => [2],
+            'center_cols' => [0, 3],
+            'text_cols' => [3],
+            'total_row' => [
+                'label' => 'Total Keseluruhan :',
+                'label_merge_to' => 1,
+                'values' => [2 => $total]
+            ]
+        ]);
+    }
+
+    public function export_excel_month($month = '')
+    {
+        grantAccessFor(['Administrator', 'Hrd', 'Ga', 64, 85, 764]);
+        $month = !empty($month) ? $month : date("Y-m");
+        $dtgaji = $this->md_salary->getSalaryHistoryMonth(date('m', strtotime($month)), date('Y', strtotime($month)));
+        $periode = getMonthName(date('m', strtotime($month))) . ' ' . date('Y', strtotime($month));
+
+        $rows = [];
+        $x = 1;
+        $sums = [3 => 0, 4 => 0, 5 => 0, 6 => 0, 7 => 0, 8 => 0, 9 => 0, 10 => 0];
+        foreach ($dtgaji as $row) {
+            $gapok           = (float)($row['gajipokok'] ?? 0);
+            $pendapatan_lain = (float)($row['pendapatanlain'] ?? $row['pendapatan_lain'] ?? 0);
+            $bpjskes         = (float)($row['bpjskesehatan'] ?? 0);
+            $bpjstk          = (float)($row['bpjstk'] ?? 0);
+            $potongan_lain   = (float)($row['potonganlainnya'] ?? 0);
+            $sebelum_pajak   = (float)($row['sebelum_pajak'] ?? 0);
+            $pph21           = (float)($row['pph21'] ?? 0);
+            $setelah_pajak   = (float)($row['setelah_pajak'] ?? 0);
+
+            $rows[] = [
+                $x++,
+                $row['nama'] ?? '',
+                $row['lama'] ?? '',
+                $gapok,
+                $pendapatan_lain,
+                $bpjskes,
+                $bpjstk,
+                $potongan_lain,
+                $sebelum_pajak,
+                $pph21,
+                $setelah_pajak,
+                !empty($row['no_rek']) ? $row['no_rek'] : '-'
+            ];
+
+            $sums[3] += $gapok;
+            $sums[4] += $pendapatan_lain;
+            $sums[5] += $bpjskes;
+            $sums[6] += $bpjstk;
+            $sums[7] += $potongan_lain;
+            $sums[8] += $sebelum_pajak;
+            $sums[9] += $pph21;
+            $sums[10] += $setelah_pajak;
+        }
+
+        salary_download_excel([
+            'title' => 'Rekapitulasi History Penghasilan',
+            'subtitle' => 'Periode : ' . $periode,
+            'sheet_title' => 'History Salary',
+            'filename' => 'Rekapitulasi History Penghasilan Periode ' . $periode . '.xlsx',
+            'headers' => [
+                'No', 'Nama Karyawan', 'Lama Kerja', 'Gaji Pokok', 'Pendapatan Lainnya',
+                'Potongan BPJS Kesehatan', 'Potongan BPJS TK', 'Potongan Lainnya',
+                'Penghasilan Sebelum Pajak', 'Pajak PPH21', 'Penghasilan Setelah Pajak', 'Nomor Rekening'
+            ],
+            'rows' => $rows,
+            'currency_cols' => [3, 4, 5, 6, 7, 8, 9, 10],
+            'center_cols' => [0, 11],
+            'text_cols' => [11],
+            'total_row' => [
+                'label' => 'Total Keseluruhan :',
+                'label_merge_to' => 2,
+                'values' => $sums
+            ]
+        ]);
+    }
+
 
     public function pagination()
     {

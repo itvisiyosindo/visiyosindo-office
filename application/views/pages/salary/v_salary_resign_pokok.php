@@ -21,6 +21,7 @@
                 <div class="col-md-6 mt-4">
                     <button type="button" id="btn-add" class="btn btn-success"><i class="fa fa-plus"></i> Tambah Data</button>
                     <button type="button" id="btn-print" class="btn btn-primary"><i class="fas fa-print"></i> Print</button>
+                    <button type="button" id="btn-excel" class="btn btn-outline-success"><i class="fas fa-file-excel"></i> Download Excel</button>
                 </div>
             </div>
             
@@ -382,6 +383,15 @@ document.addEventListener('DOMContentLoaded', function() {
             return;
         }
         window.open('<?= base_url() ?>salary_resign_pokok/print/' + month);
+    });
+
+    $('#btn-excel').click(function() {
+        var month = $('#filter_month').val();
+        if (!month) {
+            Swal.fire("Info", "Pilih bulan filter terlebih dahulu!", "info");
+            return;
+        }
+        window.location.href = '<?= base_url() ?>salary_resign_pokok/export_excel/' + month;
     });
 
     $(document).on('click', '.btn-print-single', function() {

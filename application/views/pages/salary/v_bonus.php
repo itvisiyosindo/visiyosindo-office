@@ -35,6 +35,20 @@
                             required>
                     </div>
                 </div>
+                <div class="col-md-2">
+                    <small><i class="fas fa-file-excel text-success"></i> Download Excel by Tahun :</small>
+                    <div class="input-group">
+                        <div class="input-group-prepend">
+                            <span class="input-group-text"><i class="fa fa-file-excel text-success"></i></span>
+                        </div>
+                        <input type="text" 
+                            data-plugin-datepicker 
+                            data-plugin-options='{"orientation": "bottom", "format": "yyyy", "minViewMode": "years"}' 
+                            class="form-control" 
+                            id="excel_year" 
+                            placeholder="Pilih Tahun">
+                    </div>
+                </div>
             </div><br>
             <div class="table-responsive">
 				<table class="table table-striped table-sm table-bordered table-hover" id="kt_table_1">
@@ -101,6 +115,12 @@
     document.addEventListener('DOMContentLoaded', function() {
         $('#filter_year').change(function() {
 			window.location.href = '<?= base_url() ?>' + 'bonus/print/' + $('#filter_year').val();
+		})
+
+        $('#excel_year').change(function() {
+			if ($(this).val()) {
+				window.location.href = '<?= base_url() ?>' + 'bonus/export_excel/' + $(this).val();
+			}
 		})
 
 

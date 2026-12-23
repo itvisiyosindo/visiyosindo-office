@@ -194,6 +194,73 @@ class Salary_resign_pokok extends CI_Controller {
         $mpdf->WriteHTML($html);
         $mpdf->Output('Gaji_Pokok_Resign_'.$periode.'.pdf', 'I');
     }
+
+    public function export_excel($periode = "") {
+        grantAccessFor(['Administrator', 'Hrd', 'Ga', 64, 85, 764]);
+        $month = $periode ? $periode : date('Y-m');
+        $dt = $this->md_salary_resign_pokok->getByPeriode($month);
+
+        $rows = [];
+        $no = 1;
+        $sums = [3 => 0, 4 => 0, 5 => 0, 6 => 0, 7 => 0, 8 => 0, 9 => 0, 10 => 0];
+        foreach ($dt as $row) {
+            $gaji_pokok        = (float)$row->gaji_pokok;
+            $pendapatan_lain   = (float)$row->pendapatan_lain;
+            $bpjs_kes          = (float)$row->bpjs_kes;
+            $bpjs_tk           = (float)$row->bpjs_tk;
+            $potongan_lain     = (float)$row->potongan_lain;
+            $pph21             = (float)$row->pph21;
+            $sebelum_pajak     = ($gaji_pokok + $pendapatan_lain) - ($bpjs_kes + $bpjs_tk + $potongan_lain);
+            $setelah_pajak     = $sebelum_pajak - $pph21;
+
+            $rows[] = [
+                $no++,
+                ucwords(strtolower($row->nama_karyawan)),
+                $row->masa_kerja ?: '-',
+                $gaji_pokok,
+                $pendapatan_lain,
+                $bpjs_kes,
+                $bpjs_tk,
+                $potongan_lain,
+                $sebelum_pajak,
+                $pph21,
+                $setelah_pajak,
+                $row->no_rekening ?: '-'
+            ];
+
+            $sums[3]  += $gaji_pokok;
+            $sums[4]  += $pendapatan_lain;
+            $sums[5]  += $bpjs_kes;
+            $sums[6]  += $bpjs_tk;
+            $sums[7]  += $potongan_lain;
+            $sums[8]  += $sebelum_pajak;
+            $sums[9]  += $pph21;
+            $sums[10] += $setelah_pajak;
+        }
+
+        $tanggal_palsu = $month . "-01";
+        $periode_label = getMonthName(date('m', strtotime($tanggal_palsu))) . ' ' . date('Y', strtotime($tanggal_palsu));
+        salary_download_excel([
+            'title' => 'Gaji Pokok Karyawan Resign',
+            'subtitle' => 'Periode : ' . $periode_label,
+            'sheet_title' => 'Gaji Pokok Resign',
+            'filename' => 'Gaji_Pokok_Resign_' . $month . '.xlsx',
+            'headers' => [
+                'No', 'Nama Karyawan', 'Lama Kerja', 'Gaji Pokok', 'Pendapatan Lainnya',
+                'Potongan BPJS Kesehatan', 'Potongan BPJS TK', 'Potongan Lainnya',
+                'Penghasilan Sebelum Pajak', 'Pajak PPH21', 'Penghasilan Setelah Pajak', 'Nomor Rekening'
+            ],
+            'rows' => $rows,
+            'currency_cols' => [3, 4, 5, 6, 7, 8, 9, 10],
+            'center_cols' => [0, 2, 11],
+            'text_cols' => [11],
+            'total_row' => [
+                'label' => 'Total Keseluruhan :',
+                'label_merge_to' => 2,
+                'values' => $sums
+            ]
+        ]);
+    }
 }
 
 if (!function_exists('unmask_rupiah')) {

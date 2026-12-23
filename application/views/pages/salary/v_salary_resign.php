@@ -21,6 +21,7 @@
                 <div class="col-md-6 mt-4">
                     <button type="button" id="btn-add" class="btn btn-success"><i class="fa fa-plus"></i> Tambah Data</button>
                     <button type="button" id="btn-print" class="btn btn-primary"><i class="fas fa-print"></i> Print</button>
+                    <button type="button" id="btn-excel" class="btn btn-outline-success"><i class="fas fa-file-excel"></i> Download Excel</button>
                 </div>
             </div>
             
@@ -386,6 +387,15 @@ document.addEventListener('DOMContentLoaded', function() {
             month = '<?= date("Y-m", strtotime("first day of last month")) ?>';
         }
         window.open('<?= base_url() ?>salary_resign/print/' + month);
+    });
+
+    // Export Excel button
+    $('#btn-excel').click(function() {
+        var month = $('#filter_month').val();
+        if (!month) {
+            month = '<?= date("Y-m", strtotime("first day of last month")) ?>';
+        }
+        window.location.href = '<?= base_url() ?>salary_resign/export_excel/' + month;
     });
 
     // Format number to rupiah string

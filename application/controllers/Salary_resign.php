@@ -334,6 +334,91 @@ class Salary_resign extends CI_Controller
         $mpdf->WriteHTML($html);
         $mpdf->Output($file_pdf . '.pdf', 'I');
     }
+
+    public function export_excel($periode = "")
+    {
+        grantAccessFor(['Administrator', 'Hrd', 'Ga', 64, 85, 764]);
+        $month = $periode ? $periode : date("Y-m", strtotime("first day of last month"));
+        $dt = $this->md_salary_resign->getByPeriode($month);
+
+        foreach ($dt as &$row) {
+            if (!empty($row->pengguna_id)) {
+                $pengguna = $this->md_salary_resign->getPenggunaById($row->pengguna_id);
+                if ($pengguna) {
+                    $row->no_rekening = $pengguna->no_rek ?: $row->no_rekening;
+                    $row->masa_kerja = $this->md_salary_resign->calculateMasaKerja($pengguna);
+                }
+            }
+        }
+        unset($row);
+
+        $rows = [];
+        $x = 1;
+        $sums = [6 => 0, 7 => 0, 8 => 0, 9 => 0, 10 => 0, 11 => 0, 12 => 0, 13 => 0, 14 => 0];
+        foreach ($dt as $row) {
+            $jabatan      = (float)$row->tunjangan_jabatan;
+            $kinerja      = (float)$row->tunjangan_kinerja;
+            $konsumsi     = (float)$row->tunjangan_konsumsi;
+            $komunikasi   = (float)$row->tunjangan_komunikasi;
+            $transportasi = (float)$row->tunjangan_transportasi;
+            $bbm          = (float)$row->tunjangan_bbm;
+            $lainnya      = (float)$row->tunjangan_lainnya;
+            $potongan     = (float)$row->potongan;
+            $total        = $jabatan + $kinerja + $konsumsi + $komunikasi + $transportasi + $bbm + $lainnya - $potongan;
+
+            $rows[] = [
+                $x++,
+                ucwords(strtolower($row->nama_karyawan)),
+                $row->no_pegawai ?: '-',
+                ucwords(strtolower($row->status_karyawan ?? '')),
+                $row->masa_kerja ?: '-',
+                $row->hari_kehadiran . ' hari',
+                $jabatan,
+                $kinerja,
+                $konsumsi,
+                $komunikasi,
+                $transportasi,
+                $bbm,
+                $lainnya,
+                $potongan,
+                $total,
+                $row->no_rekening ?: '-'
+            ];
+
+            $sums[6]  += $jabatan;
+            $sums[7]  += $kinerja;
+            $sums[8]  += $konsumsi;
+            $sums[9]  += $komunikasi;
+            $sums[10] += $transportasi;
+            $sums[11] += $bbm;
+            $sums[12] += $lainnya;
+            $sums[13] += $potongan;
+            $sums[14] += $total;
+        }
+
+        $periode_label = getMonthName(date('m', strtotime($month))) . ' ' . date('Y', strtotime($month));
+        salary_download_excel([
+            'title' => 'Tunjangan Karyawan Out',
+            'subtitle' => 'Periode : ' . $periode_label,
+            'sheet_title' => 'Tunjangan Resign',
+            'filename' => 'Tunjangan Karyawan Resign-Out ' . $periode_label . '.xlsx',
+            'headers' => [
+                'No', 'Nama Karyawan', 'No Pegawai', 'Status Karyawan', 'Masa Kerja', 'Hari Kehadiran',
+                'Tunjangan Jabatan', 'Tunjangan Kinerja', 'Tunjangan Konsumsi', 'Tunjangan Komunikasi',
+                'Tunjangan Transportasi', 'Tunjangan BBM', 'Tunjangan Lainnya', 'Potongan',
+                'Total Tunjangan', 'No Rekening'
+            ],
+            'rows' => $rows,
+            'currency_cols' => [6, 7, 8, 9, 10, 11, 12, 13, 14],
+            'center_cols' => [0, 2, 3, 5, 15],
+            'text_cols' => [2, 15],
+            'total_row' => [
+                'label' => 'Total Keseluruhan :',
+                'label_merge_to' => 5,
+                'values' => $sums
+            ]
+        ]);
+    }
 }
 
 /**

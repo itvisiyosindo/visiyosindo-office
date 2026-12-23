@@ -466,7 +466,7 @@ class Salary_thr extends CI_Controller
      */
     public function export_excel()
     {
-        grantAccessFor(['Administrator', 'Hrd', 'Ga']);
+        grantAccessFor(['Administrator', 'Hrd', 'Ga', 64, 85, 764]);
         $this->_generate_excel('idul_fitri');
     }
 
@@ -475,8 +475,69 @@ class Salary_thr extends CI_Controller
      */
     public function export_excel_natal()
     {
-        grantAccessFor(['Administrator', 'Hrd', 'Ga']);
+        grantAccessFor(['Administrator', 'Hrd', 'Ga', 64, 85, 764]);
         $this->_generate_excel('natal');
+    }
+
+    /**
+     * Export THR Pihak Ketiga ke Excel
+     */
+    public function export_excel_pihak()
+    {
+        grantAccessFor(['Administrator', 'Hrd', 'Ga', 64, 85, 764]);
+        $month = date("Y-m");
+        $dtgaji = $this->md_salary_thr->getSalaryFULLVYM(date('m', strtotime($month)), date('Y', strtotime($month)));
+        $periode = getMonthName(date('m', strtotime($month))) . ' ' . date('Y', strtotime($month));
+
+        $rows = [];
+        $x = 1;
+        $sums = [5 => 0, 6 => 0, 7 => 0, 8 => 0];
+        foreach ($dtgaji as $row) {
+            if (!in_array((string)$row['pengguna_id'], ['56'], true)) continue;
+            $lama = $row['tahun'] . ' Tahun ' . $row['bulan'] . ' Bulan ' . $row['hari'] . ' Hari';
+            $gapok = (float)($row['gajipokok'] ?? 0);
+            $tunjanganJabatan = (float)($row['tunjanganjabatan'] ?? 0);
+            $pph21 = 170000;
+            $thr = $gapok - $pph21;
+
+            $rows[] = [
+                $x++,
+                $row['nama'] ?? '',
+                $row['npp'] ?? '',
+                $row['jabatan'] ?? '',
+                $lama,
+                $gapok,
+                $tunjanganJabatan,
+                $pph21,
+                $thr,
+                !empty($row['norek']) ? $row['norek'] : '-'
+            ];
+
+            $sums[5] += $gapok;
+            $sums[6] += $tunjanganJabatan;
+            $sums[7] += $pph21;
+            $sums[8] += $thr;
+        }
+
+        salary_download_excel([
+            'title' => 'REKAPITULASI THR PIHAK KETIGA',
+            'subtitle' => 'Periode : ' . $periode,
+            'sheet_title' => 'THR Pihak Ketiga',
+            'filename' => 'REKAPITULASI THR PIHAK KETIGA Periode ' . $periode . '.xlsx',
+            'headers' => [
+                'No', 'Nama Karyawan', 'NPP', 'Jabatan', 'Lama Kerja',
+                'Gaji Pokok', 'Tunjangan Jabatan', 'Potongan PPh21', 'Total THR', 'Nomor Rekening'
+            ],
+            'rows' => $rows,
+            'currency_cols' => [5, 6, 7, 8],
+            'center_cols' => [0, 2, 9],
+            'text_cols' => [2, 9],
+            'total_row' => [
+                'label' => 'Total Keseluruhan :',
+                'label_merge_to' => 4,
+                'values' => $sums
+            ]
+        ]);
     }
 
     /**

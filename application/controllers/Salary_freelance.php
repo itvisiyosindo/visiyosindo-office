@@ -315,6 +315,70 @@ class Salary_freelance extends CI_Controller
         $mpdf->Output($file_pdf . '.pdf', 'I');
     }
 
+    public function export_excel($param2 = "")
+    {
+        grantAccessFor(['Administrator', 'Hrd', 'Ga', 64, 85, 764]);
+        $month = !empty($param2) ? $param2 : date("Y-m");
+        $idPe = 77;
+        $dtgaji = $this->md_salary->getSalaryFreelanceCoba($idPe);
+        $periode = getMonthName(date('m', strtotime($month))) . ' ' . date('Y', strtotime($month));
+
+        $rows = [];
+        $x = 1;
+        $sums = [2 => 0, 3 => 0, 4 => 0, 5 => 0, 6 => 0, 7 => 0, 8 => 0, 9 => 0, 10 => 0];
+        foreach ($dtgaji as $row) {
+            $gaji_pokok       = (float)($row['gajipokok'] ?? 0);
+            $tunjanganJabatan = (float)($row['tunjangan_jabatan'] ?? 0);
+            $pph21            = 12500;
+            $potongan_lain    = (float)potongan_lain($row['pengguna_id']);
+            $sebelumPajak     = $tunjanganJabatan - $potongan_lain;
+            $total            = $tunjanganJabatan - $pph21 - $potongan_lain;
+
+            $rows[] = [
+                $x++,
+                $row['nama'] ?? '',
+                $gaji_pokok,
+                $tunjanganJabatan,
+                0,
+                0,
+                0,
+                $potongan_lain,
+                $sebelumPajak,
+                $pph21,
+                $total,
+                !empty($row['norek']) ? $row['norek'] : '-'
+            ];
+
+            $sums[2]  += $gaji_pokok;
+            $sums[3]  += $tunjanganJabatan;
+            $sums[7]  += $potongan_lain;
+            $sums[8]  += $sebelumPajak;
+            $sums[9]  += $pph21;
+            $sums[10] += $total;
+        }
+
+        salary_download_excel([
+            'title' => 'Rekapitulasi Penghasilan Freelance',
+            'subtitle' => 'Periode : ' . $periode,
+            'sheet_title' => 'Salary Freelance',
+            'filename' => 'Rekapitulasi Penghasilan Freelance Periode ' . $periode . '.xlsx',
+            'headers' => [
+                'No', 'Nama Karyawan', 'Gaji Pokok', 'Tunjangan Jabatan', 'Pendapatan Lainnya',
+                'Potongan BPJS Kesehatan', 'Potongan BPJS TK', 'Potongan Lainnya',
+                'Penghasilan Sebelum Pajak', 'Pajak PPH21', 'Penghasilan Setelah Pajak', 'Nomor Rekening'
+            ],
+            'rows' => $rows,
+            'currency_cols' => [2, 3, 4, 5, 6, 7, 8, 9, 10],
+            'center_cols' => [0, 11],
+            'text_cols' => [11],
+            'total_row' => [
+                'label' => 'Total Keseluruhan :',
+                'label_merge_to' => 1,
+                'values' => $sums
+            ]
+        ]);
+    }
+
 
     public function print_month($month = '')
     {

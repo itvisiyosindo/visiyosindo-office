@@ -23,6 +23,13 @@
 						<input type="text" data-plugin-datepicker data-plugin-options='{"orientation": "bottom", "format": "yyyy-mm", "minViewMode": "months"}' class="form-control" id="print_month" placeholder="Pilih Bulan" required data-plugin-datepicker>
 					</div>
 				    </div>
+                    <div class="col-md-2">
+					<small> <i class="fas fa-file-excel text-success"></i> Download Excel By Month:</small>
+					<div class="input-group">
+						<div class="input-group-prepend"><span class="input-group-text"><i class="fa fa-file-excel text-success"></i></span></div>
+						<input type="text" data-plugin-datepicker data-plugin-options='{"orientation": "bottom", "format": "yyyy-mm", "minViewMode": "months"}' class="form-control" id="excel_month" placeholder="Pilih Bulan" data-plugin-datepicker>
+					</div>
+				    </div>
                     
                 </div>
                 <br>
@@ -181,6 +188,12 @@
 			// 	}
 			// })
 			window.location.href = '<?= base_url() ?>' + 'salary/print_month/' + $('#print_month').val();
+		})
+
+        $('#excel_month').change(function() {
+			if ($(this).val()) {
+				window.location.href = '<?= base_url() ?>' + 'salary/export_excel_month/' + $(this).val();
+			}
 		})
 
 

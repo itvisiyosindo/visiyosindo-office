@@ -343,6 +343,137 @@ class Bonus extends CI_Controller
             $this->pdfgenerator->generate($html, $file_pdf, $paper, $orientation);
         }
 
+        public function export_excel($param2 = "")
+        {
+            grantAccessFor('all');
+            $tahun_ini = !empty($param2) ? $param2 : date('Y');
+            $dt = $this->md_pengguna->getByWherenotIn(
+                ['p.is_active' => 1, 'p.status' => 1, 'p.level !=' => 'Administrator'],
+                [58, 47, 84, 714, 77, 79, 110, 87, 72, 70, 81, 69, 83, 107, 86, 74, 57, 738, 56, 721, 743, 742]
+            );
+
+            $this->db->select('gapok');
+            $this->db->from('bonus_config');
+            $this->db->where('YEAR(created_at)', $tahun_ini);
+            $this->db->order_by('id', 'DESC');
+            $this->db->limit(1);
+            $q_gapok = $this->db->get()->row();
+            $gapok = $q_gapok ? (float)$q_gapok->gapok : 0;
+
+            $rows = [];
+            $x = 1;
+            $sumbayar = 0;
+            $tanggal_hari_ini = new DateTime(date('Y-m-d'));
+            $sekarang = new DateTime();
+
+            foreach ($dt as $row) {
+                $lama = '-';
+                if (!empty($row->tgl_kontrak) && $row->tgl_kontrak != '0000-00-00') {
+                    $tanggal_masuk = new DateTime($row->tgl_kontrak);
+                    $selisih = $tanggal_masuk->diff($tanggal_hari_ini);
+                    $lama = ($selisih->y == 0)
+                        ? ($selisih->m . ' Bulan ' . $selisih->d . ' Hari')
+                        : ($selisih->y . ' Tahun ' . $selisih->m . ' Bulan ' . $selisih->d . ' Hari');
+                }
+
+                if ($row->status_karyawan == 'training') {
+                    $status_karyawan = "Training";
+                } elseif ($row->status_karyawan == 'kontrak') {
+                    $status_karyawan = "PKWT";
+                } elseif ($row->status_karyawan == 'tetap') {
+                    $status_karyawan = "PKWTT";
+                } else {
+                    $status_karyawan = "";
+                }
+
+                $this->db->select('nilai');
+                $this->db->from('nilai_evaluasi');
+                $this->db->where('id_pengguna', $row->pengguna_id);
+                $this->db->where('periode', $tahun_ini);
+                $this->db->order_by('created_at', 'DESC');
+                $this->db->limit(1);
+                $q = $this->db->get()->row();
+                $nilai = ($q && is_numeric(trim($q->nilai))) ? floatval(trim($q->nilai)) : 0;
+
+                if ($nilai >= 90 && $nilai <= 100) {
+                    $presentasi = 1.00;
+                } elseif ($nilai >= 80 && $nilai < 90) {
+                    $presentasi = 0.80;
+                } elseif ($nilai >= 70 && $nilai < 80) {
+                    $presentasi = 0.60;
+                } elseif ($nilai >= 60 && $nilai < 70) {
+                    $presentasi = 0.40;
+                } elseif ($nilai > 0 && $nilai < 60) {
+                    $presentasi = 0.20;
+                } else {
+                    $presentasi = 0;
+                }
+
+                if (empty($row->tgl_kontrak) || $row->tgl_kontrak == '0000-00-00') {
+                    $prorate = "Belum Kontrak";
+                } else {
+                    $tgl_kontrak = new DateTime($row->tgl_kontrak);
+                    $diff = $tgl_kontrak->diff($sekarang);
+                    $total_bulan = ($diff->y * 12) + $diff->m;
+                    if ($diff->y >= 1) {
+                        $prorate = "Tidak";
+                    } elseif ($total_bulan == 0 && $diff->d > 0) {
+                        $prorate = "Belum sampai 1 bulan";
+                    } else {
+                        $prorate = "Ya (" . $total_bulan . "/12)";
+                    }
+                }
+
+                if (empty($row->tgl_kontrak) || $row->tgl_kontrak == '0000-00-00') {
+                    $totalBonus = 0;
+                } elseif (in_array($row->pengguna_id, [105, 745])) {
+                    $totalBonus = 0;
+                    $presentasi = 0;
+                } elseif ($prorate == "Belum sampai 1 bulan" || strpos($prorate, 'Ya') !== false) {
+                    $totalBonus = 0;
+                } else {
+                    $totalBonus = round($gapok * $presentasi);
+                }
+
+                if ($totalBonus > 0) {
+                    $presentasi_label = ($presentasi > 0) ? ($presentasi * 100) . '%' : '-';
+                    $rows[] = [
+                        $x++,
+                        $row->nama,
+                        $row->no_pegawai ?: '-',
+                        $row->jabatan ?: '-',
+                        $status_karyawan,
+                        $lama,
+                        $nilai,
+                        $presentasi_label,
+                        floor($totalBonus),
+                        $row->no_rek ? $row->no_rek : '-'
+                    ];
+                    $sumbayar += floor($totalBonus);
+                }
+            }
+
+            salary_download_excel([
+                'title' => 'Rekapitulasi Bonus Tahunan',
+                'subtitle' => 'Tahun : ' . $tahun_ini,
+                'sheet_title' => 'Bonus Tahunan',
+                'filename' => 'Rekapitulasi Bonus Tahunan Periode ' . $tahun_ini . '.xlsx',
+                'headers' => [
+                    'No', 'Nama Karyawan', 'NPP', 'Jabatan', 'Status',
+                    'Masa Kerja (dari Kontrak)', 'Nilai Evaluasi', 'Presentasi Bonus', 'Total Bonus', 'Nomor Rekening'
+                ],
+                'rows' => $rows,
+                'currency_cols' => [8],
+                'center_cols' => [0, 2, 4, 6, 7, 9],
+                'text_cols' => [2, 9],
+                'total_row' => [
+                    'label' => 'Total Keseluruhan :',
+                    'label_merge_to' => 7,
+                    'values' => [8 => $sumbayar]
+                ]
+            ]);
+        }
+
 
 
 

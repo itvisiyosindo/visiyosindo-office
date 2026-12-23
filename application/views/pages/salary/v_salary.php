@@ -15,38 +15,44 @@
     <div class="col">
         <div class="card-body">
             <div class="table-responsive">
-                <div class="row mb-3 ml-1">
+                <div class="row mb-3 ml-1 d-flex flex-wrap" style="gap: 6px;">
                     <?php if (isAdmin() || isHrd() || isGa() || sessPenggunaId() == 764) { ?>
                     <div>
                         <button type="button" print="gapok" class="btn btn-success btn-print-salary"><i
                                 class="icons fas fa-print"></i> Print Gapok</button>
                     </div>
-                    &nbsp;
+                    <div>
+                        <button type="button" class="btn btn-outline-success btn-excel-salary"><i
+                                class="icons fas fa-file-excel"></i> Excel Gapok</button>
+                    </div>
                     <div>
                         <button type="button" print="tunjangan" class="btn btn-warning btn-print"><i
                                 class="icons fas fa-print"></i> Print T. Jabatan</button>
                     </div>
-                    &nbsp;
+                    <div>
+                        <button type="button" class="btn btn-outline-warning btn-excel-tunjangan"><i
+                                class="icons fas fa-file-excel"></i> Excel T. Jabatan</button>
+                    </div>
                     <div>
                         <button type="button" id="btn-tutupbuku" class="btn btn-danger btn-save"><i
                                 class="icons fas fa-print"></i> Tutup Buku</button>
                     </div>
-                    &nbsp;
                     <div>
                         <button type="button" id="btn-history" class="btn btn-outline-secondary btn-history"><i
                                 class="icons fas fa-print"></i> History Salary</button>
                     </div>
-                    &nbsp;
                     <div>
                         <button type="button" id="btn-resign" class="btn btn-outline-secondary btn-resign"><i
                                 class="icons fas fa-print"></i> Print Salary Resign</button>
                     </div>
-                    &nbsp;
+                    <div>
+                        <button type="button" class="btn btn-outline-success btn-excel-resign"><i
+                                class="icons fas fa-file-excel"></i> Excel Resign</button>
+                    </div>
                     <div>
                         <button type="button" class="btn btn-info btn-import-komisi"><i
                                 class="icons fas fa-file-excel"></i> Import Komisi (Excel)</button>
                     </div>
-                    &nbsp;
                     <?php } ?>
                     <?php if (isAdmin() || isHrd() || isGa() || sessPenggunaId() == 764 || sessPenggunaId() == 64) { ?>
                     <div>
@@ -806,6 +812,17 @@
             var link = 'salary/print_resign/'
             window.open('<?= base_url() ?>' + link)
         })
+        $(document).on('click', '.btn-excel-salary', function () {
+            var month = $('#filter_month').val() || '<?= date("Y-m") ?>';
+            window.location.href = '<?= base_url() ?>salary/export_excel/' + month;
+        });
+        $(document).on('click', '.btn-excel-tunjangan', function () {
+            window.location.href = '<?= base_url() ?>salary/export_excel_tunjangan';
+        });
+        $(document).on('click', '.btn-excel-resign', function () {
+            var month = $('#filter_month').val() || '<?= date("Y-m") ?>';
+            window.location.href = '<?= base_url() ?>salary/export_excel_resign/' + month;
+        });
     })
 
     function updateDatatable() {

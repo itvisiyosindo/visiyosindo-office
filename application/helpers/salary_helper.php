@@ -671,3 +671,154 @@ function dppp($pengguna_id)
 {
     return round(penghasilan_netto($pengguna_id) / dasar_perhitungan_pajak_pribadi($pengguna_id));
 }
+
+function salary_download_excel($config)
+{
+    $headers       = $config['headers'] ?? [];
+    $rows          = $config['rows'] ?? [];
+    $title         = $config['title'] ?? 'Laporan Salary';
+    $subtitle      = $config['subtitle'] ?? '';
+    $filename      = $config['filename'] ?? 'Laporan_Salary.xlsx';
+    $sheet_title   = preg_replace('/[\\\\\/\?\*\[\]\:]/', '', $config['sheet_title'] ?? 'Data');
+    $sheet_title   = substr($sheet_title ?: 'Data', 0, 31);
+    $currency_cols = $config['currency_cols'] ?? [];
+    $center_cols   = $config['center_cols'] ?? [];
+    $text_cols     = $config['text_cols'] ?? [];
+    $col_widths    = $config['col_widths'] ?? [];
+    $total_row     = $config['total_row'] ?? null;
+
+    $colCount = count($headers);
+    $lastCol  = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($colCount);
+
+    $spreadsheet = new \PhpOffice\PhpSpreadsheet\Spreadsheet();
+    $sheet       = $spreadsheet->getActiveSheet();
+
+    $styleHeader = [
+        'font' => ['bold' => true, 'color' => ['rgb' => 'FFFFFF']],
+        'alignment' => [
+            'horizontal' => \PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER,
+            'vertical'   => \PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER,
+            'wrapText'   => true,
+        ],
+        'borders' => [
+            'allBorders' => ['borderStyle' => \PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN],
+        ],
+        'fill' => [
+            'fillType'   => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID,
+            'startColor' => ['rgb' => '4472C4'],
+        ],
+    ];
+
+    $styleRow = [
+        'alignment' => [
+            'vertical' => \PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER,
+        ],
+        'borders' => [
+            'allBorders' => ['borderStyle' => \PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN],
+        ],
+    ];
+
+    $styleTotal = [
+        'font' => ['bold' => true],
+        'alignment' => [
+            'vertical' => \PhpOffice\PhpSpreadsheet\Style\Alignment::VERTICAL_CENTER,
+        ],
+        'borders' => [
+            'allBorders' => ['borderStyle' => \PhpOffice\PhpSpreadsheet\Style\Border::BORDER_THIN],
+        ],
+        'fill' => [
+            'fillType'   => \PhpOffice\PhpSpreadsheet\Style\Fill::FILL_SOLID,
+            'startColor' => ['rgb' => 'F2F2F2'],
+        ],
+    ];
+
+    $sheet->setCellValue('A1', $title);
+    $sheet->mergeCells('A1:' . $lastCol . '1');
+    $sheet->getStyle('A1')->getFont()->setBold(true)->setSize(14);
+    $sheet->getStyle('A1')->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+
+    $headerRow = 3;
+    if ($subtitle !== '') {
+        $sheet->setCellValue('A2', $subtitle);
+        $sheet->mergeCells('A2:' . $lastCol . '2');
+        $sheet->getStyle('A2')->getFont()->setBold(true)->setSize(11);
+        $sheet->getStyle('A2')->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+        $headerRow = 4;
+    }
+
+    foreach ($headers as $i => $h) {
+        $colLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($i + 1);
+        $sheet->setCellValue($colLetter . $headerRow, $h);
+    }
+    $sheet->getStyle('A' . $headerRow . ':' . $lastCol . $headerRow)->applyFromArray($styleHeader);
+    $sheet->getRowDimension($headerRow)->setRowHeight(26);
+
+    $rowNum = $headerRow + 1;
+    foreach ($rows as $row) {
+        foreach ($row as $i => $val) {
+            $colLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($i + 1);
+            $cellRef   = $colLetter . $rowNum;
+            if (in_array($i, $text_cols, true)) {
+                $sheet->setCellValueExplicit($cellRef, (string)$val, \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
+            } else {
+                $sheet->setCellValue($cellRef, $val);
+            }
+            if (in_array($i, $currency_cols, true)) {
+                $sheet->getStyle($cellRef)->getNumberFormat()->setFormatCode('#,##0');
+                $sheet->getStyle($cellRef)->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_RIGHT);
+            } elseif (in_array($i, $center_cols, true)) {
+                $sheet->getStyle($cellRef)->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+            }
+        }
+        $sheet->getStyle('A' . $rowNum . ':' . $lastCol . $rowNum)->applyFromArray($styleRow);
+        $rowNum++;
+    }
+
+    if ($total_row) {
+        $mergeTo = isset($total_row['label_merge_to']) ? (int)$total_row['label_merge_to'] : 0;
+        $mergeColLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($mergeTo + 1);
+        if ($mergeTo > 0) {
+            $sheet->mergeCells('A' . $rowNum . ':' . $mergeColLetter . $rowNum);
+        }
+        $sheet->setCellValue('A' . $rowNum, $total_row['label'] ?? 'Total Keseluruhan :');
+        $sheet->getStyle('A' . $rowNum)->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_RIGHT);
+
+        foreach (($total_row['values'] ?? []) as $colIdx => $val) {
+            $colLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($colIdx + 1);
+            $cellRef   = $colLetter . $rowNum;
+            $sheet->setCellValue($cellRef, $val);
+            if (in_array($colIdx, $currency_cols, true)) {
+                $sheet->getStyle($cellRef)->getNumberFormat()->setFormatCode('#,##0');
+                $sheet->getStyle($cellRef)->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_RIGHT);
+            } elseif (in_array($colIdx, $center_cols, true)) {
+                $sheet->getStyle($cellRef)->getAlignment()->setHorizontal(\PhpOffice\PhpSpreadsheet\Style\Alignment::HORIZONTAL_CENTER);
+            }
+        }
+        $sheet->getStyle('A' . $rowNum . ':' . $lastCol . $rowNum)->applyFromArray($styleTotal);
+    }
+
+    for ($i = 0; $i < $colCount; $i++) {
+        $colLetter = \PhpOffice\PhpSpreadsheet\Cell\Coordinate::stringFromColumnIndex($i + 1);
+        if (isset($col_widths[$i])) {
+            $sheet->getColumnDimension($colLetter)->setWidth($col_widths[$i]);
+        } else {
+            $sheet->getColumnDimension($colLetter)->setAutoSize(true);
+        }
+    }
+
+    $sheet->getDefaultRowDimension()->setRowHeight(-1);
+    $sheet->getPageSetup()->setOrientation(\PhpOffice\PhpSpreadsheet\Worksheet\PageSetup::ORIENTATION_LANDSCAPE);
+    $sheet->setTitle($sheet_title);
+
+    while (ob_get_level() > 0) {
+        ob_end_clean();
+    }
+    $safeFilename = preg_replace('/[^A-Za-z0-9 \-\._\(\)]/', '', $filename);
+    header('Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    header('Content-Disposition: attachment; filename="' . $safeFilename . '"');
+    header('Cache-Control: max-age=0');
+
+    $writer = new \PhpOffice\PhpSpreadsheet\Writer\Xlsx($spreadsheet);
+    $writer->save('php://output');
+    exit;
+}
