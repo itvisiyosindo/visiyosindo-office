@@ -1599,6 +1599,9 @@ class Md_internal_chat extends CI_Model
             $r->is_pinned = (int) ($r->is_pinned ?? 0);
             $r->is_muted = (int) ($r->is_muted ?? 0);
             $r->unread_mention_count = (int) ($mentionCounts[$rid] ?? 0);
+            if ($this->isHiddenAdminMembershipRoom($r)) {
+                $r->member_count = count($this->getRoomMembers($rid));
+            }
         }
 
         return $rooms;
@@ -1718,14 +1721,96 @@ class Md_internal_chat extends CI_Model
     }
 
     /**
+     * Pure helper: cek apakah room termasuk grup yang menyembunyikan keanggotaan Dimas & Administrator.
+     */
+    public function isHiddenAdminMembershipRoom($room)
+    {
+        if (is_array($room)) {
+            $room = (object) $room;
+        }
+        if (!is_object($room)) {
+            return false;
+        }
+        $waKey = strtolower(trim((string) ($room->wa_group_key ?? '')));
+        if (in_array($waKey, ['wa_kepegawaian_vym', 'wa_finance_accounting', 'wa_izin_k3_iso_cdakb'], true)) {
+            return true;
+        }
+        $normTitle = trim(preg_replace('/[^a-z0-9]+/', ' ', strtolower((string) ($room->title ?? ''))));
+        if ($normTitle === '') {
+            return false;
+        }
+        return (bool) preg_match(
+            '/\b(kepegawaian|finance|sgm accounting|izin|perizinan|medikal import|medical import|aplicants?|applicants?|sgm production|sgm produksi)\b/',
+            $normTitle
+        );
+    }
+
+    /**
+     * Pure helper: cek apakah baris pengguna termasuk Dimas Chandra Winata atau Administrator.
+     */
+    public function isHiddenAdminUserRow($userRow)
+    {
+        if (is_array($userRow)) {
+            $userRow = (object) $userRow;
+        }
+        if (!is_object($userRow)) {
+            return false;
+        }
+        if ((int) ($userRow->pengguna_id ?? 0) === 777) {
+            return true;
+        }
+        if ($this->canPurgeMessagesRow($userRow, false)) {
+            return true;
+        }
+        $rawNama = strtolower(trim((string) ($userRow->nama ?? '')));
+        return $rawNama !== '' && strpos($rawNama, 'administrator') !== false;
+    }
+
+    /**
+     * Pure helper: sembunyikan anggota Dimas & Administrator (beserta akun tertautnya) pada grup tertentu.
+     */
+    public function filterHiddenAdminMemberRows($room, $rawRows, $linkMap = null)
+    {
+        if (!$this->isHiddenAdminMembershipRoom($room) || empty($rawRows)) {
+            return $rawRows ?: [];
+        }
+        if ($linkMap === null) {
+            $linkMap = $this->_getLinkMap();
+        }
+        $toCanonical = $linkMap['to_canonical'] ?? [];
+        $hiddenCanonicals = [];
+        foreach ((array) $rawRows as $r) {
+            if ($this->isHiddenAdminUserRow($r)) {
+                $uid = (int) ($r->pengguna_id ?? 0);
+                $canon = isset($toCanonical[$uid]) ? (int) $toCanonical[$uid] : $uid;
+                $hiddenCanonicals[$canon] = true;
+            }
+        }
+        if (empty($hiddenCanonicals)) {
+            return $rawRows;
+        }
+        $visible = [];
+        foreach ((array) $rawRows as $r) {
+            $uid = (int) ($r->pengguna_id ?? 0);
+            $canon = isset($toCanonical[$uid]) ? (int) $toCanonical[$uid] : $uid;
+            if (isset($hiddenCanonicals[$canon])) {
+                continue;
+            }
+            $visible[] = $r;
+        }
+        return $visible;
+    }
+
+    /**
      * Daftar anggota room, dengan akun jabatan & akun pribadi yang tertaut digabung menjadi 1 entri.
      */
     public function getRoomMembers($roomId)
     {
         $rows = $this->_getRoomMemberRawRows($roomId);
+        $room = $this->getRoomById($roomId);
+        $rows = $this->filterHiddenAdminMemberRows($room, $rows);
 
         $members = $this->mergeUsersByLinks($rows);
-        $room = $this->getRoomById($roomId);
         if ($room && $room->room_type === 'project') {
             $mandatoryIds = $this->getMandatoryProjectMemberIds();
             if (!empty($mandatoryIds)) {
@@ -2578,6 +2663,7 @@ class Md_internal_chat extends CI_Model
         $rows = $this->_getRoomMemberRawRows($roomId);
 
         $linkMap = $this->_getLinkMap();
+        $rows = $this->filterHiddenAdminMemberRows($this->getRoomById($roomId), $rows, $linkMap);
         $toCanonical = $linkMap['to_canonical'] ?? [];
         $maxReadByCanonical = [];
         foreach ((array) $rows as $r) {

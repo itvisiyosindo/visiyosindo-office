@@ -394,4 +394,36 @@ $syncEnd = strpos($modelSrc, 'public function isMember', $syncPos);
 $syncBody = substr($modelSrc, $syncPos, $syncEnd - $syncPos);
 assert(substr_count($syncBody, 'INSERT IGNORE INTO `internal_chat_members`') === substr_count($syncBody, 'internal_chat_member_exclusions'), 'Every INSERT IGNORE in syncDefaultDivisionRooms must check internal_chat_member_exclusions');
 
-echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 30d Photo/PDF + Legacy PDF Fallback + Mentions/DeepLink/@semua + WA Cooldown + WA Group Mirror + SmartCard + Slash Role ACL + Ack/Reminder + Poll/Checklist + Reactions + Mandatory Bob Ariyos + Typing Indicator + Search Calendar & Multi-Word + Purge Without Trace + Edit Mentions + Member Removal Exclusion)\n";
+// 23. Hide Dimas & Administrator membership in restricted groups
+$hiddenRooms = [
+    (object) ['title' => 'Kepegawaian VYM', 'wa_group_key' => 'wa_kepegawaian_vym'],
+    (object) ['title' => 'Finance & Accounting PT. VYM', 'wa_group_key' => 'wa_finance_accounting'],
+    (object) ['title' => 'SGM Accounting', 'wa_group_key' => null],
+    (object) ['title' => 'IZIN K3 ISO CDAKB VYM', 'wa_group_key' => 'wa_izin_k3_iso_cdakb'],
+    (object) ['title' => 'Medikal Import', 'wa_group_key' => null],
+    (object) ['title' => 'Aplicant', 'wa_group_key' => null],
+    (object) ['title' => 'Applicant Tracking', 'wa_group_key' => null],
+    (object) ['title' => 'SGM Production', 'wa_group_key' => null],
+];
+foreach ($hiddenRooms as $hr) {
+    assert($m->isHiddenAdminMembershipRoom($hr) === true, 'Room must hide Dimas/Admin: ' . $hr->title);
+}
+foreach (['MARKETING PT. VYM', 'TEKNISI MEDIKAL PT. VYM', 'Visi Yosindo Medical', 'Gudang PT. VYM'] as $visTitle) {
+    assert($m->isHiddenAdminMembershipRoom((object) ['title' => $visTitle, 'wa_group_key' => null]) === false, 'Room must NOT hide Dimas/Admin: ' . $visTitle);
+}
+
+$sampleMembers = [
+    (object) ['pengguna_id' => 1, 'nama' => 'Administrator', 'level' => 'Administrator'],
+    (object) ['pengguna_id' => 777, 'nama' => 'Dimas Chandra Winata', 'level' => 'User'],
+    (object) ['pengguna_id' => 25, 'nama' => 'Budi Santoso', 'level' => 'User'],
+    (object) ['pengguna_id' => 54, 'nama' => 'Bob Ariyos', 'level' => 'Direktur'],
+];
+$emptyLinkMap = ['to_canonical' => [], 'groups' => []];
+$filteredHidden = $m->filterHiddenAdminMemberRows((object) ['title' => 'SGM Accounting'], $sampleMembers, $emptyLinkMap);
+assert(count($filteredHidden) === 2, 'Only non-Dimas non-Admin members must remain in SGM Accounting');
+assert(array_map(function ($r) { return $r->pengguna_id; }, $filteredHidden) === [25, 54], 'Visible members must be [25, 54]');
+
+$filteredNormal = $m->filterHiddenAdminMemberRows((object) ['title' => 'MARKETING PT. VYM'], $sampleMembers, $emptyLinkMap);
+assert(count($filteredNormal) === 4, 'Normal room must keep all members visible');
+
+echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 30d Photo/PDF + Legacy PDF Fallback + Mentions/DeepLink/@semua + WA Cooldown + WA Group Mirror + SmartCard + Slash Role ACL + Ack/Reminder + Poll/Checklist + Reactions + Mandatory Bob Ariyos + Typing Indicator + Search Calendar & Multi-Word + Purge Without Trace + Edit Mentions + Member Removal Exclusion + Hidden Admin Membership)\n";
