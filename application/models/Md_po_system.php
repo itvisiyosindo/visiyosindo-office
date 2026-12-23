@@ -392,7 +392,7 @@ class Md_po_system extends CI_Model
         }
         $rows = $this->db->get('po_doc_password_settings')->result();
         foreach ($rows as $row) {
-            if (isset($out[$row->tier])) {
+            if (array_key_exists($row->tier, $out)) {
                 $row->password_plain = in_array($row->tier, (array)$includePlainTiers, true)
                     ? self::decryptDocPasswordPlain($row->password_enc ?? '')
                     : null;
