@@ -33,18 +33,32 @@
                             <input type="date" name="tanggal_surat" class="form-control" value="<?= htmlspecialchars($pkwt ? $pkwt->tanggal_surat : date('Y-m-d')) ?>">
                         </div>
                         <div class="col-md-3 form-group">
+                            <label>Pilih Pihak Pertama (Dari Database)</label>
+                            <select name="pihak1_id" id="select_pihak1" class="form-control">
+                                <option value="">-- Pilih Pejabat / Manual --</option>
+                                <?php foreach ($karyawan_list as $k): ?>
+                                    <option value="<?= $k->pengguna_id ?>"
+                                        data-nama="<?= htmlspecialchars($k->nama) ?>"
+                                        data-jabatan="<?= htmlspecialchars((string)$k->jabatan) ?>"
+                                        <?= (($pkwt && $pkwt->pihak1_id == $k->pengguna_id) || (!$pkwt && $k->pengguna_id == 54)) ? 'selected' : '' ?>>
+                                        <?= htmlspecialchars($k->nama) ?>
+                                    </option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-3 form-group">
                             <label>Nama Pihak Pertama</label>
-                            <input type="text" name="pihak1_nama" class="form-control" value="<?= htmlspecialchars($pkwt ? $pkwt->pihak1_nama : 'Bob Ariyos') ?>">
+                            <input type="text" name="pihak1_nama" id="pihak1_nama" class="form-control" value="<?= htmlspecialchars($pkwt ? $pkwt->pihak1_nama : 'Bob Ariyos') ?>">
                         </div>
                         <div class="col-md-3 form-group">
                             <label>Jabatan Pihak Pertama</label>
-                            <input type="text" name="pihak1_jabatan" class="form-control" value="<?= htmlspecialchars($pkwt ? $pkwt->pihak1_jabatan : 'Direktur') ?>">
+                            <input type="text" name="pihak1_jabatan" id="pihak1_jabatan" class="form-control" value="<?= htmlspecialchars($pkwt ? $pkwt->pihak1_jabatan : 'Direktur') ?>">
                         </div>
                         <div class="col-md-3 form-group">
                             <label>Perusahaan</label>
                             <input type="text" name="pihak1_perusahaan" class="form-control" value="<?= htmlspecialchars($pkwt ? $pkwt->pihak1_perusahaan : 'PT. Visi Yosindo Medikal') ?>">
                         </div>
-                        <div class="col-md-3 form-group">
+                        <div class="col-md-12 form-group">
                             <label>Alamat Perusahaan</label>
                             <input type="text" name="pihak1_alamat" class="form-control" value="<?= htmlspecialchars($pkwt ? $pkwt->pihak1_alamat : 'Jl. Inpres No. 268D, Pekanbaru - Riau') ?>">
                         </div>
@@ -160,6 +174,13 @@
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     CKEDITOR.replace('isi_ketentuan', { height: 420 });
+
+    $('#select_pihak1').on('change', function() {
+        var opt = $(this).find('option:selected');
+        if (!opt.val()) return;
+        $('#pihak1_nama').val(opt.data('nama') || '');
+        $('#pihak1_jabatan').val(opt.data('jabatan') || '');
+    });
 
     $('#select_karyawan').on('change', function() {
         var opt = $(this).find('option:selected');

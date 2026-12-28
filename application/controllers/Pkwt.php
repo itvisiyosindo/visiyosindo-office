@@ -42,6 +42,14 @@ class Pkwt extends CI_Controller
             `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
             PRIMARY KEY (`id`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+        $cols = $this->db->list_fields('pkwt_surat');
+        if (!in_array('pihak1_id', $cols)) {
+            @$this->db->query("ALTER TABLE `pkwt_surat` ADD COLUMN `pihak1_id` INT(11) DEFAULT 54 AFTER `pihak1_alamat`");
+        }
+        if (!in_array('ttd_pihak2', $cols)) {
+            @$this->db->query("ALTER TABLE `pkwt_surat` ADD COLUMN `ttd_pihak2` TINYINT(1) DEFAULT 0, ADD COLUMN `ttd_pihak2_at` DATETIME DEFAULT NULL, ADD COLUMN `ttd_pihak1` TINYINT(1) DEFAULT 0, ADD COLUMN `ttd_pihak1_at` DATETIME DEFAULT NULL");
+        }
     }
 
     private function _defaultKetentuanHtml()
@@ -232,6 +240,7 @@ HTML;
             'pihak1_jabatan'    => trim((string) $this->input->post('pihak1_jabatan', TRUE)),
             'pihak1_perusahaan' => trim((string) $this->input->post('pihak1_perusahaan', TRUE)),
             'pihak1_alamat'     => trim((string) $this->input->post('pihak1_alamat', TRUE)),
+            'pihak1_id'         => $this->input->post('pihak1_id') ? (int) $this->input->post('pihak1_id') : 54,
             'pengguna_id'       => $this->input->post('pengguna_id') ? (int) $this->input->post('pengguna_id') : NULL,
             'pihak2_nama'       => trim((string) $this->input->post('pihak2_nama', TRUE)),
             'pihak2_nik'        => trim((string) $this->input->post('pihak2_nik', TRUE)),
@@ -292,8 +301,27 @@ HTML;
         $page_data['page_title'] = 'Detail & Tanda Tangan PKWT';
         $page_data['page_desc']  = 'Review dokumen dan status penandatanganan PKWT';
         $page_data['pkwt']       = $row;
+        $page_data['ketentuan']  = $this->_renderKetentuan($row);
 
         $this->load->view('index', $page_data);
+    }
+
+    private function _renderKetentuan($row)
+    {
+        $ketentuan = $row->isi_ketentuan ?: $this->_defaultKetentuanHtml();
+        $replacements = array(
+            '[DURASI_TEKS]'       => htmlspecialchars((string) $row->durasi_teks),
+            '[TGL_MULAI]'         => $row->tgl_mulai ? date('d-m-Y', strtotime($row->tgl_mulai)) : '-',
+            '[TGL_SELESAI]'       => $row->tgl_selesai ? date('d-m-Y', strtotime($row->tgl_selesai)) : '-',
+            '[POSISI]'            => htmlspecialchars((string) $row->posisi),
+            '[UPAH_POKOK]'        => 'Rp ' . number_format((int) $row->upah_pokok, 0, ',', ','),
+            '[UPAH_TERBILANG]'    => htmlspecialchars((string) $row->upah_terbilang),
+            '[TGL_GAJIAN]'        => htmlspecialchars((string) $row->tgl_gajian),
+            '[BANK_PEMBAYARAN]'   => htmlspecialchars((string) $row->bank_pembayaran),
+            '[HARI_SURAT]'        => htmlspecialchars((string) $row->hari_surat),
+            '[TGL_SURAT_PENUTUP]' => $row->tanggal_surat ? date('d-m-Y', strtotime($row->tanggal_surat)) : '-',
+        );
+        return strtr($ketentuan, $replacements);
     }
 
     public function sign($id = 0)
