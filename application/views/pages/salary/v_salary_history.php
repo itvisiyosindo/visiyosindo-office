@@ -303,6 +303,36 @@
             var link = 'salary/tutupbuku'
             window.open('<?= base_url() ?>' + link,"_self")
         })
+
+        $(document).on('click', '.btn-send-slip-pdf', function() {
+            var id = $(this).data('id');
+            var par = $(this).data('par');
+            var nama = $(this).data('nama') || 'karyawan';
+            Swal.fire({
+                title: 'Kirim Slip Gaji (PDF)?',
+                text: 'Tautan Slip Gaji (PDF) akan dikirim ke ' + nama + ' melalui notifikasi & WhatsApp.',
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonText: 'Ya, Kirim',
+                cancelButtonText: 'Batal'
+            }).then(function(result) {
+                if (result.isConfirmed) {
+                    $.post('<?= base_url('salary/kirim_slip_pdf') ?>', {
+                        id: id,
+                        par: par,
+                        csrf_token: token
+                    }, function(res) {
+                        if (res && res.status === 'success') {
+                            Swal.fire('Berhasil', res.message, 'success');
+                        } else {
+                            Swal.fire('Gagal', (res && res.message) ? res.message : 'Gagal mengirim slip gaji.', 'error');
+                        }
+                    }, 'json').fail(function(xhr) {
+                        Swal.fire('Error', 'Terjadi kesalahan server (' + xhr.status + ').', 'error');
+                    });
+                }
+            });
+        });
     })
 
     function updateDatatable() {
