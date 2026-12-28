@@ -181,7 +181,7 @@
 												<input type="url" class="form-control form-control-sm" id="foto-<?= $rowKey ?>" value="<?= htmlspecialchars($row['link_foto_fisik'] ?? '') ?>" placeholder="https://drive.google.com/...">
 												<input type="file" accept="image/*" class="d-none" id="file-<?= $rowKey ?>" onchange='uploadWarehousePhoto(<?= json_encode($row) ?>, "<?= $rowKey ?>", this)'>
 												<div class="input-group-append">
-													<button type="button" class="btn btn-outline-success" title="Upload Foto Langsung (HP/PC)" onclick="document.getElementById('file-<?= $rowKey ?>').click()">
+													<button type="button" class="btn btn-outline-success" id="btn-upload-<?= $rowKey ?>" title="Upload Foto Langsung (HP/PC)" onclick="document.getElementById('file-<?= $rowKey ?>').click()">
 														<i class="fas fa-camera"></i>
 													</button>
 													<?php if (!empty($row['link_foto_fisik'])): ?>
@@ -282,20 +282,73 @@
 		});
 	}
 
+	function compressImageClient(file, maxDim, maxBytes) {
+		return new Promise(function(resolve) {
+			if (!file || !file.type || file.type.indexOf('image/') !== 0 || file.size <= maxBytes) {
+				return resolve(file);
+			}
+			var img = new Image();
+			var objectUrl = URL.createObjectURL(file);
+			img.onload = function() {
+				URL.revokeObjectURL(objectUrl);
+				var w = img.naturalWidth || img.width;
+				var h = img.naturalHeight || img.height;
+				if (!w || !h) return resolve(file);
+
+				var ratio = Math.min(1, maxDim / Math.max(w, h));
+				var canvas = document.createElement('canvas');
+				canvas.width = Math.max(1, Math.round(w * ratio));
+				canvas.height = Math.max(1, Math.round(h * ratio));
+				var ctx = canvas.getContext('2d');
+				ctx.fillStyle = '#ffffff';
+				ctx.fillRect(0, 0, canvas.width, canvas.height);
+				ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+				var qualities = [0.75, 0.55, 0.4];
+				var tryNext = function(idx) {
+					canvas.toBlob(function(blob) {
+						if (!blob) return resolve(file);
+						if (blob.size <= maxBytes || idx >= qualities.length - 1) {
+							return resolve(blob);
+						}
+						tryNext(idx + 1);
+					}, 'image/jpeg', qualities[idx]);
+				};
+				tryNext(0);
+			};
+			img.onerror = function() {
+				URL.revokeObjectURL(objectUrl);
+				resolve(file);
+			};
+			img.src = objectUrl;
+		});
+	}
+
 	function uploadWarehousePhoto(row, rowKey, inputEl) {
 		if (!inputEl.files || !inputEl.files[0]) return;
-		var fd = new FormData();
-		fd.append('year', '<?= $selected_year ?>');
-		fd.append('id_barang', row.id_barang);
-		fd.append('id_gudang', row.id_gudang);
-		fd.append('nama_barang', row.nama_barang);
-		fd.append('nama_gudang', row.nama_gudang);
-		fd.append('qty_sistem', row.qty_sistem);
-		fd.append('foto', inputEl.files[0]);
+		var origFile = inputEl.files[0];
+		var btn = document.getElementById('btn-upload-' + rowKey);
+		var origHtml = btn ? btn.innerHTML : '';
+		if (btn) {
+			btn.disabled = true;
+			btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+		}
 
-		fetch('<?= base_url('audit/upload_warehouse_photo') ?>', {
-			method: 'POST',
-			body: fd
+		compressImageClient(origFile, 1280, 200 * 1024).then(function(uploadBlob) {
+			var fd = new FormData();
+			fd.append('year', '<?= $selected_year ?>');
+			fd.append('id_barang', row.id_barang);
+			fd.append('id_gudang', row.id_gudang);
+			fd.append('nama_barang', row.nama_barang);
+			fd.append('nama_gudang', row.nama_gudang);
+			fd.append('qty_sistem', row.qty_sistem);
+			var uploadName = (uploadBlob === origFile && origFile.name) ? origFile.name : 'photo.jpg';
+			fd.append('foto', uploadBlob, uploadName);
+
+			return fetch('<?= base_url('audit/upload_warehouse_photo') ?>', {
+				method: 'POST',
+				body: fd
+			});
 		})
 		.then(r => r.json())
 		.then(res => {
@@ -308,7 +361,14 @@
 				alert(res.message || 'Gagal upload foto');
 			}
 		})
-		.catch(() => alert('Terjadi kesalahan saat mengupload foto.'));
+		.catch(() => alert('Terjadi kesalahan saat mengupload foto.'))
+		.finally(() => {
+			if (btn) {
+				btn.disabled = false;
+				btn.innerHTML = origHtml;
+			}
+			inputEl.value = '';
+		});
 	}
 
 	function saveWarehouseFolder(btn) {

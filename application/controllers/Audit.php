@@ -1348,8 +1348,9 @@ class Audit extends CI_Controller
             echo json_encode(['status' => 'error', 'message' => 'Sesi habis, silakan login ulang.']);
             return;
         }
+        // Release PHP session lock so concurrent photo uploads don't queue behind each other
+        session_write_close();
 
-        $this->_ensureAuditWarehouseTable();
         $year        = (int)($this->input->post('year') ?: 2026);
         $id_barang   = (int)$this->input->post('id_barang');
         $id_gudang   = (int)$this->input->post('id_gudang');
@@ -1380,7 +1381,13 @@ class Audit extends CI_Controller
         $filename = $baseName . '.jpg';
         $destPath = $uploadDir . $filename;
 
-        $compressed = $this->_compressImageToMaxKb($tmpPath, $destPath, $ext, 200);
+        $maxBytes = 200 * 1024;
+        $imgInfo  = @getimagesize($tmpPath);
+        if (in_array($ext, ['jpg', 'jpeg']) && $imgInfo && $imgInfo[2] === IMAGETYPE_JPEG && filesize($tmpPath) <= $maxBytes) {
+            $compressed = move_uploaded_file($tmpPath, $destPath);
+        } else {
+            $compressed = $this->_compressImageToMaxKb($tmpPath, $destPath, $ext, 200);
+        }
         if (!$compressed) {
             // Fallback jika GD tidak aktif di server
             $filename = $baseName . '.' . $ext;
@@ -1470,6 +1477,7 @@ class Audit extends CI_Controller
         $quality = 80;
         while ($quality >= 25) {
             @imagejpeg($img, $destPath, $quality);
+            clearstatcache(true, $destPath);
             if (file_exists($destPath) && filesize($destPath) <= $maxBytes) {
                 break;
             }
