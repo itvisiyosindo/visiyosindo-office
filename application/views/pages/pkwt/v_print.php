@@ -155,7 +155,7 @@
             <div style="position:relative; display:inline-block;">
               <img src="<?= $ttd1Url ?>" style="max-height:68px; max-width:170px; position:relative; z-index:2;" alt="TTD Pihak Pertama">
               <?php if (!$hasCapImg): ?>
-                <img src="<?= base_url('audit/img/Cap_PT_New.png') ?>" style="position:absolute; left:-32px; top:-6px; width:75px; height:auto; opacity:0.85; z-index:1; pointer-events:none;" alt="Cap Perusahaan">
+                <img src="<?= base_url('audit/img/Cap_PT_New.png') ?>" style="position:absolute; left:-45px; top:-18px; width:115px; height:auto; opacity:0.85; z-index:1; pointer-events:none;" alt="Cap Perusahaan">
               <?php endif; ?>
             </div>
           <?php else: ?>
