@@ -579,6 +579,17 @@ select.form-control-custom option {
                 </div>
             </div>
         <?php endif; ?>
+        <?php if ($is_edit && !empty($po_edit->revisi_gm_alasan)): ?>
+            <div class="alert alert-warning shadow-sm mb-3" style="border-radius: 12px; border-left: 4px solid #d97706; background: #fffbeb; color: #92400e;">
+                <div class="font-weight-bold mb-1">
+                    <i class="fas fa-undo-alt mr-1"></i> Revisi PO Pasca-Approval <?= !empty($po_edit->is_proses_visilab) ? 'Manager Visilab' : 'GM' ?>
+                </div>
+                <div class="small">
+                    <b>Alasan Revisi (<?= htmlspecialchars($po_edit->nama_perevisi_gm ?? 'Tim') ?><?= !empty($po_edit->revisi_gm_date) ? ', ' . date('d/m/y H:i', strtotime($po_edit->revisi_gm_date)) : '' ?>):</b>
+                    "<?= nl2br(htmlspecialchars($po_edit->revisi_gm_alasan)) ?>"
+                </div>
+            </div>
+        <?php endif; ?>
 
         <form action="<?= base_url('po_system/simpan') ?>" method="post" enctype="multipart/form-data" id="formPoMasuk">
             <?php if ($is_edit): ?>

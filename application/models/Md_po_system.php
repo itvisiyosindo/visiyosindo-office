@@ -125,6 +125,9 @@ class Md_po_system extends CI_Model
                 'batal_user_id'           => "INT(11) NULL",
                 'batal_date'              => "DATETIME NULL",
                 'batal_alasan'            => "TEXT NULL",
+                'revisi_gm_user_id'       => "INT(11) NULL",
+                'revisi_gm_date'          => "DATETIME NULL",
+                'revisi_gm_alasan'        => "TEXT NULL",
             ];
             foreach ($releaseCols as $colName => $colDef) {
                 $chk = @$this->db->query("SHOW COLUMNS FROM `po_masuk` LIKE " . $this->db->escape($colName));
@@ -231,6 +234,17 @@ class Md_po_system extends CI_Model
         $chk = @$this->db->query("SHOW COLUMNS FROM `po_masuk` LIKE 'batal_user_id'");
         $hasBatal = ($chk && $chk->num_rows() > 0);
         return $hasBatal;
+    }
+
+    public function hasRevisiGmColumns()
+    {
+        static $hasRevGm = null;
+        if ($hasRevGm !== null) {
+            return $hasRevGm;
+        }
+        $chk = @$this->db->query("SHOW COLUMNS FROM `po_masuk` LIKE 'revisi_gm_user_id'");
+        $hasRevGm = ($chk && $chk->num_rows() > 0);
+        return $hasRevGm;
     }
 
     /**
@@ -683,6 +697,38 @@ class Md_po_system extends CI_Model
     }
 
     /**
+     * Validasi apakah PO yang sudah disetujui GM / Manager Visilab boleh dibuka kembali untuk revisi.
+     * Mengembalikan ['allowed' => bool, 'reason' => string].
+     */
+    public static function canRevisiPostGmPo($po, array $ctx = [])
+    {
+        if (!$po) {
+            return ['allowed' => false, 'reason' => 'Data PO tidak ditemukan.'];
+        }
+        if (self::isPoCancelled($po) || strtolower(trim((string)($po->status ?? ''))) === 'ditolak' || strtolower(trim((string)($po->gm_status ?? ''))) === 'ditolak') {
+            return ['allowed' => false, 'reason' => 'PO yang sudah ditolak / dibatalkan tidak dapat dibuka revisi pasca-GM.'];
+        }
+
+        $isGmApproved = in_array(strtolower(trim((string)($po->gm_status ?? ''))), ['disetujui', 'sesuai'], true);
+        if (!$isGmApproved) {
+            return ['allowed' => false, 'reason' => 'PO belum disetujui GM / Manager Visilab (dapat langsung diedit pada alur normal).'];
+        }
+
+        $isVisilabFlow = !empty($po->is_proses_visilab);
+        $canActor = !empty($ctx['can_cro'])
+            || !empty($ctx['can_gm'])
+            || !empty($ctx['can_mgr_visilab'])
+            || !empty($ctx['is_admin'])
+            || ($isVisilabFlow && !empty($ctx['can_admin_visilab']));
+
+        if (!$canActor) {
+            return ['allowed' => false, 'reason' => 'Hanya CRO, GM / Manager Visilab, atau Administrator yang berhak membuka revisi PO pasca-approval GM.'];
+        }
+
+        return ['allowed' => true, 'reason' => ''];
+    }
+
+    /**
      * Tujuan release PO: 'warehouse' (default), 'ticketing', atau 'instalasi'
      */
     public static function getReleaseTarget($po)
@@ -971,6 +1017,7 @@ class Md_po_system extends CI_Model
         $hasReleaseWh      = $this->hasReleaseWhColumns();
         $hasReleaseJasa    = $this->hasReleaseJasaColumns();
         $hasBatalCols      = $this->hasBatalColumns();
+        $hasRevisiGmCols   = $this->hasRevisiGmColumns();
         $hasProsesVisilab  = $this->hasProsesVisilabColumns();
         $hasFinanceBayar   = $this->hasFinanceBayarColumns();
         $select = '
@@ -1001,6 +1048,10 @@ class Md_po_system extends CI_Model
             $select .= ',
             btl_u.nama as nama_pembatal';
         }
+        if ($hasRevisiGmCols) {
+            $select .= ',
+            rev_u.nama as nama_perevisi_gm';
+        }
         if ($hasFinanceBayar) {
             $select .= ',
             fin_u.nama as nama_finance_bayar';
@@ -1029,6 +1080,9 @@ class Md_po_system extends CI_Model
         }
         if ($hasBatalCols) {
             $this->db->join('pengguna btl_u', 'p.batal_user_id = btl_u.pengguna_id', 'left');
+        }
+        if ($hasRevisiGmCols) {
+            $this->db->join('pengguna rev_u', 'p.revisi_gm_user_id = rev_u.pengguna_id', 'left');
         }
         if ($hasFinanceBayar) {
             $this->db->join('pengguna fin_u', 'p.finance_bayar_user_id = fin_u.pengguna_id', 'left');
@@ -1112,6 +1166,7 @@ class Md_po_system extends CI_Model
         $hasReleaseWh      = $this->hasReleaseWhColumns();
         $hasReleaseJasa    = $this->hasReleaseJasaColumns();
         $hasBatalCols      = $this->hasBatalColumns();
+        $hasRevisiGmCols   = $this->hasRevisiGmColumns();
         $hasEnhCols        = $this->hasWorkflowEnhancementColumns();
         $hasProsesVisilab  = $this->hasProsesVisilabColumns();
         $hasFinanceBayar   = $this->hasFinanceBayarColumns();
@@ -1148,6 +1203,10 @@ class Md_po_system extends CI_Model
         if ($hasBatalCols) {
             $select .= ',
             btl_u.nama as nama_pembatal';
+        }
+        if ($hasRevisiGmCols) {
+            $select .= ',
+            rev_u.nama as nama_perevisi_gm';
         }
         if ($hasEnhCols) {
             $select .= ',
@@ -1196,6 +1255,9 @@ class Md_po_system extends CI_Model
         }
         if ($hasBatalCols) {
             $this->db->join('pengguna btl_u', 'p.batal_user_id = btl_u.pengguna_id', 'left');
+        }
+        if ($hasRevisiGmCols) {
+            $this->db->join('pengguna rev_u', 'p.revisi_gm_user_id = rev_u.pengguna_id', 'left');
         }
         if ($hasEnhCols) {
             $this->db->join('pengguna bb_u', 'p.cro_bukti_bayar_user_id = bb_u.pengguna_id', 'left');

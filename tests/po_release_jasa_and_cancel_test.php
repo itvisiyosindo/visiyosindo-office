@@ -108,4 +108,29 @@ $poInstArsip = (object)[
 $metaInstArsip = Md_po_system::getReleaseMeta($poInstArsip);
 assert($metaInstArsip['is_arsip'] === true && $metaInstArsip['is_done'] === true && $metaInstArsip['short_label'] === 'Instalasi Selesai (Arsip)');
 
+// 3. Test opsi revisi PO yang sudah approval sampai GM / Manager Visilab
+$poGmPaid = (object)[
+    'status'               => 'sesuai',
+    'status_proses'        => 'SUDAH DI PROSES',
+    'gm_status'            => 'disetujui',
+    'finance_bayar_status' => 'disetujui',
+    'is_proses_visilab'    => 0,
+];
+assert(Md_po_system::canRevisiPostGmPo($poGmPaid, ['can_cro' => true])['allowed'] === true, 'CRO harus boleh membuka revisi PO yang sudah ACC GM (meski pembayaran sudah approved)');
+assert(Md_po_system::canRevisiPostGmPo($poGmPaid, ['can_gm' => true])['allowed'] === true, 'GM harus boleh membuka revisi PO yang sudah ACC GM');
+assert(Md_po_system::canRevisiPostGmPo($poGmPaid, ['is_admin' => true])['allowed'] === true, 'Admin harus boleh membuka revisi PO yang sudah ACC GM');
+assert(Md_po_system::canRevisiPostGmPo($poGmPaid, ['can_admin_visilab' => true])['allowed'] === false, 'Admin Visilab tidak boleh membuka revisi PO jalur reguler');
+assert(Md_po_system::canRevisiPostGmPo($poGmPaid, ['can_cro' => false, 'can_gm' => false, 'is_admin' => false])['allowed'] === false, 'User non-berwenang tidak boleh membuka revisi pasca-GM');
+
+$poVisilabGm = clone $poGmPaid;
+$poVisilabGm->is_proses_visilab = 1;
+assert(Md_po_system::canRevisiPostGmPo($poVisilabGm, ['can_admin_visilab' => true])['allowed'] === true, 'Admin Visilab boleh membuka revisi PO jalur Visilab pasca-approval');
+assert(Md_po_system::canRevisiPostGmPo($poVisilabGm, ['can_mgr_visilab' => true])['allowed'] === true, 'Manager Visilab boleh membuka revisi PO jalur Visilab pasca-approval');
+
+$poNotGm = clone $poGmPaid;
+$poNotGm->gm_status = null;
+assert(Md_po_system::canRevisiPostGmPo($poNotGm, ['can_cro' => true])['allowed'] === false, 'PO yang belum ACC GM tidak menggunakan opsi revisi pasca-GM');
+
+assert(Md_po_system::canRevisiPostGmPo($poCancelled, ['can_cro' => true])['allowed'] === false, 'PO yang sudah dibatalkan tidak boleh dibuka revisi pasca-GM');
+
 echo "OK: po_release_jasa_and_cancel_test passed\n";

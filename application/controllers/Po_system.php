@@ -1053,9 +1053,11 @@ class Po_system extends CI_Controller
         $isTldPo            = ($is_proses_visilab && in_array($suggested_visilab_jenis, ['tld', 'tld_soca'], true));
         $isTldKtpComplete   = Md_po_system::isTldKtpComplete($po);
         $cancelUnpaidCheck  = Md_po_system::canCancelUnpaidPo($po, $ctx);
+        $revisiPostGmCheck  = Md_po_system::canRevisiPostGmPo($po, $ctx);
 
         $page_data['is_cancelled_po']        = $isCancelledPo;
         $page_data['can_cancel_unpaid_po']   = !empty($cancelUnpaidCheck['allowed']);
+        $page_data['can_revisi_post_gm']     = !empty($revisiPostGmCheck['allowed']);
         $page_data['release_meta']           = $releaseMeta;
         $page_data['can_teknisi_approver']   = !empty($ctx['can_teknisi_approver']);
         $page_data['linked_tiket']           = !empty($po->release_tiket_id) ? $this->md_po_system->getLinkedTiketById($po->release_tiket_id) : null;
@@ -2234,6 +2236,103 @@ class Po_system extends CI_Controller
         ]);
 
         $this->session->set_flashdata('success', 'PO No. ' . $noPoLabel . ' berhasil DIBATALKAN (DP / Pembayaran belum diterima). Notifikasi telah dikirim ke GM, Marketing, & Accounting.');
+        redirect('po_system/detail/' . $id_encrypted);
+    }
+
+    /**
+     * Membuka revisi pada PO yang sudah disetujui sampai GM / Manager Visilab.
+     * Wajib mengisi alasan revisi; status PO berubah menjadi REVISI dan approval di-reset dari tahap CRO.
+     */
+    public function revisi_po_gm()
+    {
+        $id_encrypted = $this->input->post('id_po');
+        $id_po        = decrypt($id_encrypted);
+        $po           = $this->md_po_system->getPoById($id_po);
+
+        if (!$po) {
+            show_404();
+            return;
+        }
+
+        $ctx   = $this->_getCurrentUserContext();
+        $check = Md_po_system::canRevisiPostGmPo($po, $ctx);
+        if (empty($check['allowed'])) {
+            $this->session->set_flashdata('error', $check['reason'] ?: 'PO ini tidak dapat dibuka revisi pasca-approval GM.');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        $alasan = trim((string)$this->input->post('alasan_revisi'));
+        if ($alasan === '') {
+            $this->session->set_flashdata('error', 'Alasan revisi PO wajib diisi!');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        $nowDt           = date('Y-m-d H:i:s');
+        $nama_user       = $ctx['nama'] ?: 'CRO';
+        $myId            = $ctx['id'];
+        $is_visilab_flow = !empty($po->is_proses_visilab);
+        $approverShort   = $is_visilab_flow ? 'Manager Visilab' : 'GM';
+
+        $data_update = [
+            'status'        => 'revisi',
+            'status_proses' => 'BELUM DI PROSES',
+            'cro_status'    => null,
+            'cro_date'      => null,
+            'acc_status'    => null,
+            'acc_date'      => null,
+            'pajak_status'  => null,
+            'pajak_date'    => null,
+            'gm_status'     => null,
+            'gm_date'       => null,
+            'updated_at'    => $nowDt,
+        ];
+        if ($this->md_po_system->hasRevisiGmColumns()) {
+            $data_update['revisi_gm_user_id'] = $myId;
+            $data_update['revisi_gm_date']    = $nowDt;
+            $data_update['revisi_gm_alasan']  = $alasan;
+        }
+
+        $this->md_po_system->updatePo($id_po, $data_update);
+        $this->md_po_system->syncIndentItemsToPoPending($id_po);
+
+        $logMsg = "Revisi PO (Pasca-Approval {$approverShort}) oleh {$nama_user} | Alasan Revisi: {$alasan} (Status diubah ke REVISI & approval di-reset mulai dari tahap CRO)";
+        $this->md_po_system->addLog($id_po, $po->status, 'revisi', $logMsg, $myId, $nama_user);
+
+        $po_updated = $this->md_po_system->getPoById($id_po);
+        $noPoLabel  = $po_updated->no_po ?: $po_updated->kode_masuk;
+        $namaCust   = !empty($po_updated->nama_customer) ? $po_updated->nama_customer : ($po_updated->master_nama_customer ?? '-');
+
+        $notifIds = array_filter([
+            (int)($po->gm_user_id ?? 0),
+            $is_visilab_flow ? 75 : 33,
+            (int)($po->id_sales ?? 0),
+            (int)($po->created_by ?? 0),
+            (int)($po->cro_user_id ?? 0),
+            (int)($po->acc_user_id ?? 0),
+            (int)($po->pajak_user_id ?? 0),
+        ]);
+        if (!empty($notifIds)) {
+            $this->md_po_system->sendInAppNotif(
+                $notifIds,
+                $id_po,
+                $id_encrypted,
+                "[REVISI PO PASCA-{$approverShort}] PO {$noPoLabel} ({$namaCust}) dibuka untuk revisi oleh {$nama_user}. Alasan: {$alasan}",
+                $myId
+            );
+        }
+
+        waPoProgressGroup([
+            'po'            => $po_updated,
+            'stage'         => 'revisi_gm',
+            'action_by'     => $nama_user,
+            'action_status' => 'revisi',
+            'revisi_alasan' => $alasan,
+            'link'          => base_url('po_system/detail/' . $id_encrypted),
+        ]);
+
+        $this->session->set_flashdata('success', 'PO No. ' . $noPoLabel . ' berhasil dibuka untuk REVISI (approval di-reset). Silakan klik "Edit / Revisi PO" untuk memperbarui data PO.');
         redirect('po_system/detail/' . $id_encrypted);
     }
 

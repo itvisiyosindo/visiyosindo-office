@@ -3609,6 +3609,11 @@ function waPoProgressGroup($data)
 		$headerText = "*⏸️ NOTIFIKASI PO HOLD PENDING — DOKUMEN BELUM LENGKAP*";
 		$statusHighlight = "⏸️ *Status Terkini*: *HOLD PENDING — Dokumen Marketing Belum Lengkap* (oleh " . $action_by . ")\n";
 		$statusColorInfo = "⏸️ *Informasi Status [HOLD PENDING - TIMER DIJEDA]*: Dokumen PO dari Marketing belum lengkap. Timer SLA CRO dihentikan sementara dan akan berjalan kembali setelah Marketing melengkapi dokumen.";
+	} elseif ($stage === 'revisi_gm') {
+		$alasanRevTxt = trim((string)($data['revisi_alasan'] ?? ($po->revisi_gm_alasan ?? '')));
+		$headerText = "*🟠 REVISI PO PASCA-APPROVAL " . $finalApproverNm . "*";
+		$statusHighlight = "🟠 *Status Terkini*: *PERLU REVISI* (dibuka oleh " . $action_by . " — Approval di-reset mulai dari tahap CRO)\n";
+		$statusColorInfo = "🟠 *Informasi Status [REVISI PASCA-" . $finalApproverNm . "]*: PO yang sebelumnya telah disetujui " . $finalApproverNm . " dibuka kembali untuk revisi oleh *" . $action_by . "*." . ($alasanRevTxt !== '' ? " Alasan Revisi: \"" . $alasanRevTxt . "\"" : "");
 	} elseif ($action_status === 'revisi') {
 		$headerText = "*🔴 NOTIFIKASI REVISI PO CUSTOMER*";
 		$statusHighlight = "🔴 *Status Terkini*: *PERLU REVISI* (oleh " . $action_by . ")\n";

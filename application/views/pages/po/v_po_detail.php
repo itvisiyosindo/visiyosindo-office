@@ -349,6 +349,11 @@
                                     <span class="badge badge-secondary px-2 py-1" style="font-size: 0.78rem;" title="PO telah disetujui <?= htmlspecialchars($finalApproverLabel) ?> dan tidak dapat diedit">
                                         <i class="fas fa-lock mr-1"></i> Terkunci (Approved <?= htmlspecialchars($finalApproverShort) ?>)
                                     </span>
+                                    <?php if (!empty($can_revisi_post_gm)): ?>
+                                        <button type="button" class="btn btn-xs btn-warning text-dark font-weight-bold shadow-sm" data-toggle="modal" data-target="#modalRevisiPostGm" title="Buka revisi untuk PO yang sudah disetujui <?= htmlspecialchars($finalApproverLabel) ?> (wajib isi alasan revisi)">
+                                            <i class="fas fa-undo-alt mr-1"></i> Revisi PO
+                                        </button>
+                                    <?php endif; ?>
                                     <?php if (!empty($can_cancel_unpaid_po)): ?>
                                         <button type="button" class="btn btn-xs btn-danger font-weight-bold shadow-sm" data-toggle="modal" data-target="#modalBatalPoBelumDp" title="Batalkan PO ini karena DP / pembayaran belum diterima">
                                             <i class="fas fa-ban mr-1"></i> Batalkan PO (DP Belum Diterima)
@@ -448,6 +453,10 @@
             if (!empty($po->pajak_catatan)) $activeNotes[] = ['label' => 'Catatan Pajak', 'text' => $po->pajak_catatan];
             if (!empty($po->gm_catatan)) $activeNotes[] = ['label' => ($is_visilab_flow ? 'Catatan Manager Visilab' : 'Catatan GM'), 'text' => $po->gm_catatan];
             if (!empty($po->batal_alasan)) $activeNotes[] = ['label' => 'Alasan Pembatalan (' . ($po->nama_pembatal ?? 'CRO') . ')', 'text' => $po->batal_alasan];
+            if (!empty($po->revisi_gm_alasan)) {
+                $revMetaTxt = ($po->nama_perevisi_gm ?? 'Tim') . (!empty($po->revisi_gm_date) ? ', ' . date('d/m/y H:i', strtotime($po->revisi_gm_date)) : '');
+                $activeNotes[] = ['label' => 'Alasan Revisi Pasca-' . $finalApproverShort . ' (' . $revMetaTxt . ')', 'text' => $po->revisi_gm_alasan];
+            }
         ?>
         <div class="mb-4 p-3 rounded shadow-sm" style="background: <?= $infoBg ?>; border-left: 6px solid <?= $infoBorder ?>; color: <?= $infoText ?>;">
             <div class="d-flex flex-wrap justify-content-between align-items-center">
@@ -1327,6 +1336,11 @@
                                     <button type="button" class="btn btn-sm btn-light border btn-block text-success font-weight-bold mb-2" disabled title="PO sudah disetujui <?= htmlspecialchars($finalApproverLabel) ?>">
                                         <i class="fas fa-check-double mr-1"></i> Sudah Disetujui <?= htmlspecialchars($finalApproverShort) ?>
                                     </button>
+                                    <?php if (!empty($can_revisi_post_gm)): ?>
+                                        <button type="button" class="btn btn-sm btn-warning text-dark btn-block font-weight-bold shadow-sm mb-2" data-toggle="modal" data-target="#modalRevisiPostGm" title="Buka kunci PO ini untuk direvisi (wajib isi alasan revisi)">
+                                            <i class="fas fa-undo-alt mr-1"></i> Revisi PO (Pasca-<?= htmlspecialchars($finalApproverShort) ?>)
+                                        </button>
+                                    <?php endif; ?>
                                     <button type="button" class="btn btn-sm btn-outline-danger btn-block font-weight-bold shadow-sm" data-toggle="modal" data-target="#modalGmReject" title="Khusus <?= htmlspecialchars($finalApproverLabel) ?>: Batalkan persetujuan dan tolak PO ini">
                                         <i class="fas fa-times-circle mr-1"></i> Tolak PO Ini (<?= $is_visilab_flow ? 'Manager Visilab' : 'Khusus GM' ?>)
                                     </button>
@@ -3140,6 +3154,37 @@
                     <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
                     <button type="submit" class="btn btn-danger font-weight-bold" onclick="return confirm('Apakah Anda yakin ingin MENOLAK PO ini dan membatalkan persetujuan sebelumnya?')">
                         <i class="fas fa-times-circle mr-1"></i> Ya, Tolak PO Ini
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== MODAL REVISI PO PASCA-APPROVAL FINAL ==================== -->
+<div class="modal fade" id="modalRevisiPostGm" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content border-warning">
+            <form action="<?= base_url('po_system/revisi_po_gm') ?>" method="post">
+                <input type="hidden" name="id_po" value="<?= $id_encrypt ?>">
+                <div class="modal-header bg-warning text-dark">
+                    <h5 class="modal-title font-weight-bold text-dark"><i class="fas fa-undo-alt mr-2"></i>Revisi PO (Pasca-Approval <?= htmlspecialchars($finalApproverShort) ?>)</h5>
+                    <button type="button" class="close text-dark" data-dismiss="modal">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div class="alert alert-warning" style="background: #fffbeb; border-color: #fde68a; color: #92400e;">
+                        <i class="fas fa-info-circle mr-1"></i> Tindakan ini akan <b>membuka kunci PO</b> yang sudah disetujui oleh <?= htmlspecialchars($finalApproverLabel) ?>, mengubah status PO menjadi <b>PERLU REVISI</b>, dan <b>me-reset approval</b> agar diverifikasi ulang mulai dari tahap CRO setelah data PO diperbaiki.
+                    </div>
+                    <div class="form-group mb-0">
+                        <label class="font-weight-bold text-dark">Alasan Revisi PO <span class="text-danger">*</span></label>
+                        <textarea name="alasan_revisi" class="form-control" rows="3" required placeholder="Tuliskan alasan lengkap kenapa PO yang sudah disetujui <?= htmlspecialchars($finalApproverShort) ?> ini perlu direvisi..."></textarea>
+                        <small class="text-muted"><i class="fas fa-info-circle mr-1"></i>Wajib diisi. Alasan revisi akan ditampilkan pada catatan status PO, dicatat dalam riwayat log, dan dikirim ke notifikasi tim terkait.</small>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-warning text-dark font-weight-bold" onclick="return confirm('Yakin ingin membuka revisi PO ini? Persetujuan <?= htmlspecialchars($finalApproverShort, ENT_QUOTES) ?> akan di-reset dan PO harus melalui approval ulang dari tahap CRO.')">
+                        <i class="fas fa-undo-alt mr-1"></i> Ya, Buka Revisi PO
                     </button>
                 </div>
             </form>
