@@ -148,8 +148,11 @@ function isAccountingUser()
 			return TRUE;
 		}
 	}
-	$allowed_ids = [54, 110, 79, 106, 107, 714, 764, 777, 87, 23, 64];
-	return in_array($uid, $allowed_ids) ? TRUE : FALSE;
+	$allowed_ids = [54, 110, 79, 106, 107, 714, 764, 777, 87, 23, 64, 754];
+	if (in_array($uid, $allowed_ids, true) || isSukma()) {
+		return TRUE;
+	}
+	return FALSE;
 }
 
 /**
@@ -177,8 +180,9 @@ function getAccountingRole($penggunaId = null)
 			return $roleCache[$uid];
 		}
 	}
-	$allowed_ids = [54, 110, 79, 106, 107, 714, 764, 777, 87, 23, 64];
-	$roleCache[$uid] = in_array($uid, $allowed_ids, true) ? 'GENERAL' : null;
+	$allowed_ids = [54, 110, 79, 106, 107, 714, 764, 777, 87, 23, 64, 754];
+	$isAllowed = in_array($uid, $allowed_ids, true) || ($penggunaId === null && isSukma());
+	$roleCache[$uid] = $isAllowed ? 'GENERAL' : null;
 	return $roleCache[$uid];
 }
 
