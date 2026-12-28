@@ -475,7 +475,7 @@ $reqStatusBadge = [
                             <th style="width:140px;">PIC / Oleh</th>
                             <th style="width:105px;" class="text-center">Bukti</th>
                             <?php if ($can_manage): ?>
-                                <th style="width:90px;" class="text-center">Aksi</th>
+                                <th style="width:130px;" class="text-center">Aksi</th>
                             <?php endif; ?>
                         </tr>
                     </thead>
@@ -495,6 +495,9 @@ $reqStatusBadge = [
                                 </td>
                                 <?php if ($can_manage): ?>
                                     <td class="text-center">
+                                        <button type="button" class="btn btn-xs btn-success btn-wa-histori" data-id="<?= (int) $hs->id ?>" title="Kirim Histori Proses ke WA Grup <?= htmlspecialchars($wa_group_target, ENT_QUOTES, 'UTF-8') ?>">
+                                            <i class="fab fa-whatsapp"></i> WA
+                                        </button>
                                         <button type="button" class="btn btn-xs btn-outline-primary btn-edit-histori"
                                             data-json='<?= htmlspecialchars(json_encode($hs), ENT_QUOTES, 'UTF-8') ?>' title="Edit">
                                             <i class="fas fa-edit"></i>
@@ -1232,6 +1235,34 @@ document.addEventListener('DOMContentLoaded', function () {
                 if (res.status === 'success') window.location.reload();
                 else Swal.fire('Gagal', res.message, 'error');
             }, 'json');
+        });
+    });
+
+    // Kirim WA Histori Proses ke Grup Izin
+    $(document).on('click', '.btn-wa-histori', function () {
+        var $btn = $(this);
+        var idHistori = $btn.data('id');
+        Swal.fire({
+            title: 'Kirim WA Histori Proses?',
+            text: 'Detail histori proses (' + skInstansiLabel + ') ini akan dikirim ke grup <?= htmlspecialchars($wa_group_target, ENT_QUOTES, 'UTF-8') ?>.',
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonText: 'Ya, Kirim WA',
+            cancelButtonText: 'Batal'
+        }).then(function (r) {
+            if (!r.isConfirmed) return;
+            $btn.prop('disabled', true);
+            $.post('<?= base_url("tracking_perizinan/send_histori_wa") ?>', { id_tracking: idTrackingEnc, id_histori: idHistori }, function (res) {
+                $btn.prop('disabled', false);
+                if (res.status === 'success') {
+                    Swal.fire('Terkirim', res.message, 'success').then(function () { window.location.reload(); });
+                } else {
+                    Swal.fire('Gagal', res.message || 'Gagal mengirim WA.', 'error');
+                }
+            }, 'json').fail(function () {
+                $btn.prop('disabled', false);
+                Swal.fire('Error', 'Gagal terhubung ke server.', 'error');
+            });
         });
     });
 

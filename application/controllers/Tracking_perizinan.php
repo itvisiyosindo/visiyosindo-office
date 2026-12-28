@@ -676,6 +676,50 @@ class Tracking_perizinan extends CI_Controller
         ajaxReturnDie('success', 'Histori proses berhasil dihapus.', 'reload');
     }
 
+    public function send_histori_wa()
+    {
+        grantAccessFor('all');
+        $this->_requireManage();
+
+        $idTracking = (int) decrypt($this->input->post('id_tracking', true));
+        $idHistori  = (int) $this->input->post('id_histori', true);
+        $tracking   = $idTracking > 0 ? $this->md_tp->getTrackingById($idTracking) : null;
+        $hs         = ($idTracking > 0 && $idHistori > 0) ? $this->md_tp->getHistoriById($idHistori, $idTracking) : null;
+
+        if (!$tracking || !$hs) {
+            ajaxReturnDie('error', 'Data histori proses tidak ditemukan.');
+        }
+
+        $senderName = $this->_currentUserName();
+        $detailUrl  = 'https://office.visiyosindo.id/tracking_perizinan/detail/' . encrypt($idTracking);
+        $pesanRaw   = Md_tracking_perizinan::buildHistoriProsesWaMessage($tracking, $hs, $senderName, $detailUrl);
+
+        $sent = false;
+        if (function_exists('sendWaGroup')) {
+            $sent = (bool) @sendWaGroup([
+                'devId'    => function_exists('hostWa') ? hostWa('2') : '',
+                'penerima' => self::WA_GROUP_IZIN,
+                'pesan'    => rawurlencode($pesanRaw),
+            ]);
+        }
+
+        $this->md_tp->logNotif([
+            'tipe'          => 'TRACKING_MANUAL',
+            'ref_id'        => $idTracking,
+            'milestone'     => 'HISTORI_PROSES:' . $idHistori,
+            'target'        => self::WA_GROUP_IZIN,
+            'status_kirim'  => $sent ? 'SENT' : 'QUEUED_OR_FAILED',
+            'pesan_ringkas' => '[Histori Proses ' . $tracking->nama_instansi . '] ' . ($hs->tahap ?: '-') . ' (' . $hs->tgl_proses . ') — ' . ($tracking->nama_produk ?: '-'),
+            'created_by'    => (int) sessPenggunaId(),
+        ]);
+
+        if (function_exists('addlog')) {
+            addlog('Histori Perizinan WA', 'Kirim notif WA Histori Proses #' . $idHistori . ' (' . $tracking->kode_tracking . ') ke grup ' . self::WA_GROUP_IZIN);
+        }
+
+        ajaxReturnDie('success', 'Notifikasi WhatsApp Histori Proses berhasil dikirim ke grup ' . self::WA_GROUP_IZIN . '.', 'reload');
+    }
+
     // =========================================================================
     // PERMINTAAN DOKUMEN KE PIHAK INTERNAL PERUSAHAAN
     // =========================================================================

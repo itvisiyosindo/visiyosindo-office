@@ -791,6 +791,50 @@ class Md_tracking_perizinan extends CI_Model
     }
 
     /**
+     * Susun pesan WA update Histori Proses Perizinan ke grup Izin.
+     */
+    public static function buildHistoriProsesWaMessage($tracking, $histori, $senderName, $detailUrl)
+    {
+        $instansi = trim((string) ($tracking->nama_instansi ?? '')) ?: 'Instansi';
+        $jenis    = trim((string) ($tracking->nama_jenis ?? ''));
+        $tgl      = !empty($histori->tgl_proses) ? date('d-M-Y', strtotime((string) $histori->tgl_proses)) : '-';
+        $tahap    = trim((string) ($histori->tahap ?? '-')) ?: '-';
+        $ket      = trim((string) ($histori->keterangan ?? '-')) ?: '-';
+        $pic      = trim((string) ($histori->oleh_nama ?? '')) ?: '-';
+        $bukti    = trim((string) ($histori->link_bukti ?? ''));
+
+        $headerTitle = '*UPDATE HISTORI PROSES PERIZINAN — ' . strtoupper($instansi) . ($jenis !== '' ? ' (' . strtoupper($jenis) . ')' : '') . '*';
+
+        $lines = [
+            $headerTitle,
+            '',
+            '• Kode Tracking : ' . ($tracking->kode_tracking ?? '-'),
+            '• Instansi / Jenis : ' . $instansi . ' — *' . ($jenis !== '' ? $jenis : '-') . '*',
+            '• Produk / Perizinan : *' . ($tracking->nama_produk ?? '-') . '*',
+        ];
+        if (!empty($tracking->no_pengajuan)) {
+            $lines[] = '• No. Pengajuan : ' . trim((string) $tracking->no_pengajuan);
+        }
+        $lines[] = '• Tanggal Proses : *' . $tgl . '*';
+        $lines[] = '• Tahap Proses : *' . $tahap . '*';
+        $lines[] = '• PIC / Oleh : ' . $pic;
+        $lines[] = '';
+        $lines[] = '*Keterangan / Detail Progres:*';
+        $lines[] = $ket;
+
+        if ($bukti !== '') {
+            $lines[] = '';
+            $lines[] = 'Bukti / Link : ' . $bukti;
+        }
+
+        $lines[] = '';
+        $lines[] = 'Dikirim oleh: ' . ($senderName ?: 'Regulatory');
+        $lines[] = 'Detail Tracking: ' . $detailUrl;
+
+        return implode("\n", $lines);
+    }
+
+    /**
      * Susun pesan WA pengingat masa berlaku AKL / AKD (1 tahun / 6 bulan / 3 bulan sebelum habis).
      */
     public static function buildAklReminderMessage(array $items, $recipientLabel, $aklUrl)
@@ -1644,6 +1688,17 @@ class Md_tracking_perizinan extends CI_Model
             ->order_by('id', 'DESC')
             ->get()
             ->result();
+    }
+
+    public function getHistoriById($idHistori, $idTracking = 0)
+    {
+        $this->db->from('tp_tracking_histori')
+            ->where('id', (int) $idHistori)
+            ->where('is_deleted', 0);
+        if ((int) $idTracking > 0) {
+            $this->db->where('id_tracking', (int) $idTracking);
+        }
+        return $this->db->get()->row();
     }
 
     public function saveHistori($idTracking, array $data, $userId, $idHistori = 0)

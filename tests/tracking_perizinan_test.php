@@ -275,4 +275,19 @@ assertEq(strpos($respWa, 'DOKUMEN INTERNAL TELAH DISERAHKAN') !== false, true, '
 assertEq(strpos($respWa, 'https://drive.google.com/file/d/proteksi123') !== false, true, 'resp wa includes link');
 assertEq(strpos($respWa, 'Sudah diupload lengkap dengan foto ruangan') !== false, true, 'resp wa includes catatan internal');
 
+// buildHistoriProsesWaMessage
+$hsObj = (object) [
+    'tgl_proses' => '2026-12-28',
+    'tahap'      => 'Submit ke BAPETEN',
+    'keterangan' => 'Pengajuan Pernyataan Bukan Sumber Radiasi Pengion untuk Flat Panel Detector 4343Z Wireless CsI',
+    'oleh_nama'  => 'Afylmardopila',
+    'link_bukti' => 'https://drive.google.com/file/d/bukti-bapeten',
+];
+$hsWa = Md_tracking_perizinan::buildHistoriProsesWaMessage($tracking, $hsObj, 'Afylmardopila', 'https://office.visiyosindo.id/tracking_perizinan/detail/4jybb2');
+assertEq(strpos($hsWa, 'UPDATE HISTORI PROSES PERIZINAN') !== false, true, 'histori WA header');
+assertEq(strpos($hsWa, 'Submit ke BAPETEN') !== false, true, 'histori WA includes tahap');
+assertEq(strpos($hsWa, '28-Dec-2026') !== false, true, 'histori WA includes tgl_proses');
+assertEq(strpos($hsWa, 'https://drive.google.com/file/d/bukti-bapeten') !== false, true, 'histori WA includes link_bukti');
+assertEq(strpos($hsWa, 'https://office.visiyosindo.id/tracking_perizinan/detail/4jybb2') !== false, true, 'histori WA includes detail url');
+
 echo "ALL TRACKING PERIZINAN TESTS PASSED\n";
