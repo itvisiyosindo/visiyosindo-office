@@ -143,14 +143,21 @@
         <?php if ((int)$pkwt->ttd_pihak1 === 1):
           $p1Id = !empty($pkwt->pihak1_id) ? (int)$pkwt->pihak1_id : 54;
           $ttd1Url = '';
+          $hasCapImg = false;
           foreach (array('ttd_' . $p1Id . '_cap.png', 'ttd_' . $p1Id . '.png', 'ttd_' . $p1Id . '.jpg') as $cand) {
             if (file_exists(FCPATH . 'uploads/file_karyawan/ttd/' . $cand)) {
               $ttd1Url = base_url('uploads/file_karyawan/ttd/' . $cand);
+              if (strpos($cand, '_cap') !== false) $hasCapImg = true;
               break;
             }
           }
           if ($ttd1Url !== ''): ?>
-            <img src="<?= $ttd1Url ?>" style="max-height:68px; max-width:170px;" alt="TTD Pihak Pertama">
+            <div style="position:relative; display:inline-block;">
+              <img src="<?= $ttd1Url ?>" style="max-height:68px; max-width:170px; position:relative; z-index:2;" alt="TTD Pihak Pertama">
+              <?php if (!$hasCapImg): ?>
+                <img src="<?= base_url('audit/img/Cap_PT_New.png') ?>" style="position:absolute; left:-32px; top:-6px; width:75px; height:auto; opacity:0.85; z-index:1; pointer-events:none;" alt="Cap Perusahaan">
+              <?php endif; ?>
+            </div>
           <?php else: ?>
             <div style="display:inline-block; border:1px solid #0b4da2; color:#0b4da2; padding:4px 10px; font-size:8.5pt; border-radius:3px;">
               <strong>Ditandatangani secara elektronik</strong><br>
