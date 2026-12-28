@@ -33,15 +33,25 @@
 						</span>
 					</li>
 
+					<?php if (isAdmin() || isHrd() || isEksekutif() || isTeamMarketing() || isCRO() || isGa() || in_array((int)sessPenggunaId(), [7, 68, 743, 769, 755, 754, 747], true)) { ?>
+						<li class="<?= ($this->uri->segment(1) == 'marketing_dashboard' && $this->uri->segment(2) != 'kpi') ? 'nav-active' : '' ?>">
+							<a class="nav-link" href="<?= base_url('marketing_dashboard') ?>">
+								<i class="fas fa-chart-bar text-primary" aria-hidden="true"></i>
+								<span>Dashboard Marketing</span>
+							</a>
+						</li>
+					<?php } ?>
+
 					<li class="<?= ($page_name == 'dashboard_marketing' || $this->uri->segment(1) == 'dashboard_marketing') ? 'nav-active' : '' ?>">
 						<a class="nav-link" href="<?= base_url('dashboard_marketing') ?>">
 							<i class="fas fa-tachometer-alt text-info" aria-hidden="true"></i>
-							<span>Dashboard Marketing</span>
+							<span>Monitoring Harian</span>
 						</a>
 					</li>
 
 					<?php if (isAdmin() || isHrd() || isEksekutif() || isTeamMarketing() || isCRO() || isGa() || in_array((int)sessPenggunaId(), [7, 68, 743, 769, 755, 754, 747], true)) {
-						$isMktV2Active = in_array($this->uri->segment(1), ['marketing_dashboard', 'marketing_plan', 'marketing_pipeline', 'marketing_config', 'pengajuan_demo'], true);
+						$isMktV2Active = in_array($this->uri->segment(1), ['marketing_plan', 'marketing_pipeline', 'marketing_config', 'pengajuan_demo'], true)
+							|| ($this->uri->segment(1) == 'marketing_dashboard' && $this->uri->segment(2) == 'kpi');
 					?>
 						<li class="nav-parent <?= $isMktV2Active ? 'nav-active nav-expanded' : '' ?>">
 							<a class="nav-link" href="#">
@@ -49,11 +59,6 @@
 								<span>Marketing CRM</span>
 							</a>
 							<ul class="nav nav-children">
-								<li class="<?= ($this->uri->segment(1) == 'marketing_dashboard' && $this->uri->segment(2) != 'kpi') ? 'nav-active' : '' ?>">
-									<a class="nav-link" href="<?= base_url('marketing_dashboard') ?>">
-										Dashboard Marketing
-									</a>
-								</li>
 								<li class="<?= ($this->uri->segment(1) == 'marketing_plan' && $this->uri->segment(2) != 'daily') ? 'nav-active' : '' ?>">
 									<a class="nav-link" href="<?= base_url('marketing_plan') ?>">
 										Weekly Plan &amp; Transfer
