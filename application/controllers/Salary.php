@@ -1243,6 +1243,11 @@ class Salary extends CI_Controller
                         ? "salary/print_slip_month/" . $month_filter . "/" . $id_enc 
                         : "salary/print_slip/" . encryptvym($id_enc . "," . $tglcetakstamp);
     
+            $btnKirimSlip = '';
+            if (in_array((int) sessPenggunaId(), array(58, 771, 69, 744), true)) {
+                $btnKirimSlip = '<button type="button" title="Kirim Slip Gaji (PDF) ke Karyawan" class="btn btn-sm btn-success text-white shadow-sm btn-send-slip-pdf" data-id="' . $id_enc . '" data-url="' . $url_slip . '" data-nama="' . htmlspecialchars($row->nama, ENT_QUOTES, 'UTF-8') . '" style="padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;"><i class="fab fa-whatsapp"></i> Kirim PDF</button>';
+            }
+
             $li_btn = '
                 <div class="d-inline-flex align-items-center" style="gap: 5px; white-space: nowrap;">
                     <button type="button" title="Edit Salary" class="btn btn-sm btn-warning text-white shadow-sm btn-edit" data-id="' . $id_enc . '" style="padding: 4px 8px; border-radius: 6px; font-size: 11px;"><i class="bx bx-pencil"></i></button>
@@ -1251,6 +1256,7 @@ class Salary extends CI_Controller
                     <a target="_blank" class="btn btn-sm btn-danger text-white shadow-sm" href="' . base_url($url_slip) . '" title="Print Slip Gaji" style="padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;">
                         <i class="fas fa-file-invoice-dollar"></i> Slip ' . ($month_filter ?: "Terbaru") . '
                     </a>
+                    ' . $btnKirimSlip . '
                 </div>';
 
             $safe_nama_attr = htmlspecialchars($row->nama, ENT_QUOTES, 'UTF-8');
@@ -1425,7 +1431,8 @@ class Salary extends CI_Controller
 
         $penggunaId = (int) decrypt($this->input->post('id', TRUE));
         $parJSON    = trim((string) $this->input->post('par', TRUE));
-        if ($penggunaId <= 0 || empty($parJSON)) {
+        $urlRel     = trim((string) $this->input->post('url', TRUE));
+        if ($penggunaId <= 0 || (empty($parJSON) && empty($urlRel))) {
             echo json_encode(array('status' => 'error', 'message' => 'Parameter karyawan tidak valid.'));
             die;
         }
@@ -1436,13 +1443,14 @@ class Salary extends CI_Controller
             die;
         }
         $user = $userRows[0];
-        $slipUrl = 'https://office.visiyosindo.id/salary/print_slip/' . $parJSON;
+        $relPath = !empty($urlRel) ? ltrim($urlRel, '/') : ('salary/print_slip/' . $parJSON);
+        $slipUrl = 'https://office.visiyosindo.id/' . $relPath;
 
         $this->load->model('md_notifikasi');
         $this->md_notifikasi->pushInboxNotif(
             $penggunaId,
             'Slip Gaji (PDF) Anda telah tersedia',
-            'salary/print_slip/' . $parJSON,
+            $relPath,
             sessPenggunaId(),
             $penggunaId,
             17
