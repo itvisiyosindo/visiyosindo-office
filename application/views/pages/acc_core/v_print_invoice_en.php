@@ -14,7 +14,7 @@
     $defaultLegalEn = "This Invoice is issued pursuant to the Master Agreement and forms an integral and inseparable part thereof. The Buyer shall settle the full amount of this Invoice no later than the due date by remitting payment to the official bank account of PT Visi Yosindo Medikal. Any partial payment shall not relieve the Buyer of its obligation to pay the outstanding balance in full. This Invoice constitutes a Contract Performance Document that is legally binding upon both Parties. All applicable tax provisions shall be governed by the Master Agreement and the prevailing laws and regulations of the Republic of Indonesia.";
     $legalTextEn = trim((string) ($pengaturan->catatan_faktur_en ?? '')) ?: $defaultLegalEn;
     $ttdUrl      = (!empty($pengaturan->ttd_image_path) && file_exists(FCPATH . $pengaturan->ttd_image_path)) ? base_url($pengaturan->ttd_image_path) : '';
-    $capUrl      = (!empty($pengaturan->cap_image_path) && file_exists(FCPATH . $pengaturan->cap_image_path)) ? base_url($pengaturan->cap_image_path) : '';
+    $capUrl      = (empty($pengaturan->ttd_has_cap) && !empty($pengaturan->cap_image_path) && file_exists(FCPATH . $pengaturan->cap_image_path)) ? base_url($pengaturan->cap_image_path) : '';
     $basePrint   = base_url('acc_penjualan/print_invoice/' . (int) $inv->id_invoice);
     $qBatch      = $show_batch ? '1' : '0';
     $qKop        = $show_kop ? '1' : '0';

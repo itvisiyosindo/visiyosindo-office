@@ -540,7 +540,7 @@ class Acc_saldo_awal extends CI_Controller
     {
         $this->_requireAjaxAccess();
         $res = $this->_insertArCutoffInvoice([
-            'id_customer'     => (int) $this->input->post('id_customer', true),
+            'id_customer'     => $this->md_acc_sales->resolveCustomerId($this->input->post('id_customer', true)),
             'no_invoice'      => trim((string) $this->input->post('no_invoice', true)),
             'tgl_invoice'     => trim((string) $this->input->post('tgl_invoice', true)),
             'tgl_jatuh_tempo' => trim((string) $this->input->post('tgl_jatuh_tempo', true)),
@@ -574,7 +574,7 @@ class Acc_saldo_awal extends CI_Controller
         $custs     = $this->md_acc_sales->getCustomerOptions();
         $custByName = [];
         foreach ($custs as $c) {
-            $custByName[strtolower(trim((string) $c->nama_customer))] = (int) $c->id_customer;
+            $custByName[Md_acc_sales::normalizeCustomerName($c->nama_customer)] = (string) $c->id_customer;
         }
         $okCnt = 0;
         $errs  = [];
@@ -586,7 +586,8 @@ class Acc_saldo_awal extends CI_Controller
             if ($custName === '' || $noInv === '') {
                 continue;
             }
-            $idCust = is_numeric($custName) ? (int) $custName : ($custByName[strtolower($custName)] ?? 0);
+            $rawCust = is_numeric($custName) ? (string) (int) $custName : ($custByName[Md_acc_sales::normalizeCustomerName($custName)] ?? '');
+            $idCust  = $this->md_acc_sales->resolveCustomerId($rawCust);
             if ($idCust <= 0) {
                 $errs[] = "Baris " . ($i + 1) . ": Customer '{$custName}' tidak ditemukan.";
                 continue;

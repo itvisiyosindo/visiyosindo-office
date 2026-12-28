@@ -848,8 +848,89 @@ class Md_acc_core extends CI_Model
             if (!empty($patch)) {
                 $this->db->where('id', (int) $row->id)->update('acc_pengaturan', $patch);
             }
+            $this->_resolveOfficePrintAssets($row);
         }
         return $row;
+    }
+
+    /**
+     * Auto-sync signature (TTD) & company stamp (Cap) from existing Office files
+     * (`uploads/file_karyawan/ttd/ttd_{pengguna_id}.png` & `stample.png`) when not explicitly overridden,
+     * so staff never have to upload TTD/Cap twice.
+     */
+    private function _resolveOfficePrintAssets($row)
+    {
+        if (!$row || !defined('FCPATH')) {
+            return;
+        }
+        $row->ttd_has_cap       = false;
+        $row->ttd_synced_office = false;
+        $row->cap_synced_office = false;
+
+        $baseDir = 'uploads/file_karyawan/ttd/';
+
+        // 1. Auto-resolve signer TTD from Office `pengguna` + `uploads/file_karyawan/ttd/ttd_{id}.png`
+        $curTtd = trim((string) ($row->ttd_image_path ?? ''));
+        if ($curTtd === '' || !file_exists(FCPATH . $curTtd)) {
+            $signer = trim((string) ($row->nama_penandatangan ?? ''));
+            if ($signer === '' || strcasecmp($signer, 'Meilina Safitri') === 0) {
+                $signer = 'Dirangga Madali';
+            }
+            $candidateIds = [];
+            if ($this->_tableExistsDirect('pengguna')) {
+                $uExact = $this->db->select('pengguna_id')->where('LOWER(TRIM(nama))', strtolower($signer))->limit(1)->get('pengguna')->row();
+                if ($uExact && (int) $uExact->pengguna_id > 0) {
+                    $candidateIds[] = (int) $uExact->pengguna_id;
+                } else {
+                    $firstWord = preg_split('/\s+/', $signer)[0] ?? '';
+                    if (strlen($firstWord) >= 4) {
+                        $uLike = $this->db->select('pengguna_id')->like('nama', $firstWord)->order_by('pengguna_id', 'ASC')->limit(3)->get('pengguna')->result();
+                        foreach ($uLike as $ul) {
+                            $candidateIds[] = (int) $ul->pengguna_id;
+                        }
+                    }
+                }
+            }
+            if (stripos($signer, 'dirangga') !== false || stripos($signer, 'rangga') !== false) {
+                $candidateIds[] = 106; // Official Office pengguna_id for Dirangga Madali
+            }
+            $candidateIds = array_values(array_unique(array_filter($candidateIds)));
+
+            foreach ($candidateIds as $uid) {
+                $plainRel = $baseDir . 'ttd_' . $uid . '.png';
+                $capRel   = $baseDir . 'ttd_' . $uid . '_cap.png';
+                if (file_exists(FCPATH . $plainRel)) {
+                    $row->ttd_image_path    = $plainRel;
+                    $row->ttd_synced_office = true;
+                    break;
+                }
+                if (file_exists(FCPATH . $capRel)) {
+                    $row->ttd_image_path    = $capRel;
+                    $row->ttd_has_cap       = true;
+                    $row->ttd_synced_office = true;
+                    break;
+                }
+            }
+        }
+
+        // 2. Auto-resolve official company stamp (`uploads/file_karyawan/ttd/stample.png`, used by SKD Office)
+        $curCap = trim((string) ($row->cap_image_path ?? ''));
+        if (!$row->ttd_has_cap && ($curCap === '' || !file_exists(FCPATH . $curCap))) {
+            foreach ([
+                $baseDir . 'stample.png',
+                $baseDir . 'cap_vym.png',
+                $baseDir . 'cap_perusahaan.png',
+                $baseDir . 'stempel.png',
+                'assets/img/stample.png',
+                'assets/img/cap_vym.png',
+            ] as $rel) {
+                if (file_exists(FCPATH . $rel)) {
+                    $row->cap_image_path    = $rel;
+                    $row->cap_synced_office = true;
+                    break;
+                }
+            }
+        }
     }
 
     public function savePengaturan($data)

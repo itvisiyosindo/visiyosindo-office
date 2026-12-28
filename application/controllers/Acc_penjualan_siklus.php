@@ -89,7 +89,11 @@ class Acc_penjualan_siklus extends CI_Controller
     public function ajax_open_invoices()
     {
         $this->_requireAjaxAccess();
-        $idCust = (int) $this->input->get_post('id_customer', true);
+        $raw = trim((string) $this->input->get_post('id_customer', true));
+        if ($raw !== '' && !ctype_digit($raw)) {
+            ajaxReturnDie('success', 'OK', []);
+        }
+        $idCust = (int) $raw;
         ajaxReturnDie('success', 'OK', $this->md_sales_cycle->getOpenInvoicesForTukar($idCust));
     }
 
@@ -113,7 +117,9 @@ class Acc_penjualan_siklus extends CI_Controller
                 'diskon_idr'   => (float) str_replace(',', '', (string) ($dscs[$i] ?? 0)),
             ];
         }
-        $res = $this->md_sales_cycle->savePenawaran($this->input->post(null, true) ?: [], $items, (int) sessPenggunaId(), $this->acc_engine);
+        $post = $this->input->post(null, true) ?: [];
+        $post['id_customer'] = $this->md_acc_sales->resolveCustomerId($post['id_customer'] ?? 0);
+        $res = $this->md_sales_cycle->savePenawaran($post, $items, (int) sessPenggunaId(), $this->acc_engine);
         if (empty($res['ok'])) ajaxReturnDie('error', $res['error'] ?? 'Gagal menyimpan penawaran.');
         addlog('Penawaran Penjualan', 'Simpan SQ ' . ($res['no_penawaran'] ?? ''));
         ajaxReturnDie('success', 'Penawaran ' . ($res['no_penawaran'] ?? '') . ' berhasil dibuat.', $res);
@@ -132,7 +138,9 @@ class Acc_penjualan_siklus extends CI_Controller
     {
         $this->_requireAjaxAccess();
         $invIds = (array) $this->input->post('invoice_ids');
-        $res = $this->md_sales_cycle->saveTukarFaktur($this->input->post(null, true) ?: [], $invIds, (int) sessPenggunaId(), $this->acc_engine);
+        $post = $this->input->post(null, true) ?: [];
+        $post['id_customer'] = $this->md_acc_sales->resolveCustomerId($post['id_customer'] ?? 0);
+        $res = $this->md_sales_cycle->saveTukarFaktur($post, $invIds, (int) sessPenggunaId(), $this->acc_engine);
         if (empty($res['ok'])) ajaxReturnDie('error', $res['error'] ?? 'Gagal menyimpan tukar faktur.');
         addlog('Tukar Faktur', 'Simpan ' . ($res['no_tukar_faktur'] ?? ''));
         ajaxReturnDie('success', 'Tanda Terima Tukar Faktur ' . ($res['no_tukar_faktur'] ?? '') . ' berhasil dibuat.', $res);
@@ -150,7 +158,9 @@ class Acc_penjualan_siklus extends CI_Controller
     public function ajax_save_klaim()
     {
         $this->_requireAjaxAccess();
-        $res = $this->md_sales_cycle->saveKlaimPelanggan($this->input->post(null, true) ?: [], (int) sessPenggunaId(), $this->acc_engine);
+        $post = $this->input->post(null, true) ?: [];
+        $post['id_customer'] = $this->md_acc_sales->resolveCustomerId($post['id_customer'] ?? 0);
+        $res = $this->md_sales_cycle->saveKlaimPelanggan($post, (int) sessPenggunaId(), $this->acc_engine);
         if (empty($res['ok'])) ajaxReturnDie('error', $res['error'] ?? 'Gagal menyimpan klaim.');
         addlog('Klaim Pelanggan', 'Simpan klaim #' . ($res['id'] ?? ''));
         ajaxReturnDie('success', 'Data klaim pelanggan berhasil disimpan.', $res);

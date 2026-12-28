@@ -75,6 +75,9 @@ class Acc_piutang extends CI_Controller
     public function ajax_unpaid_invoices($idCustomer = 0)
     {
         $this->_requireAjaxAccess();
+        if (!ctype_digit((string) $idCustomer) || (int) $idCustomer <= 0) {
+            ajaxReturnDie('success', 'OK', []);
+        }
         $rows = $this->md_acc_sales->getUnpaidInvoicesByCustomer((int) $idCustomer);
         ajaxReturnDie('success', 'OK', $rows);
     }
@@ -84,7 +87,7 @@ class Acc_piutang extends CI_Controller
         $this->_requireAjaxAccess();
         $header = [
             'tgl_pembayaran'         => trim((string) $this->input->post('tgl_pembayaran', true)),
-            'id_customer'            => (int) $this->input->post('id_customer', true),
+            'id_customer'            => $this->md_acc_sales->resolveCustomerId($this->input->post('id_customer', true)),
             'id_coa_kas_bank'        => (int) $this->input->post('id_coa_kas_bank', true),
             'metode_bayar'           => trim((string) $this->input->post('metode_bayar', true)),
             'no_referensi'           => trim((string) $this->input->post('no_referensi', true)),

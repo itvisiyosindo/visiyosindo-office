@@ -383,14 +383,231 @@ class Md_acc_sales extends CI_Model
        DROPDOWNS & PULL SOURCES (CUSTOMER, PO MASUK, SURAT JALAN)
        ========================================================================= */
 
+    public static function normalizeCustomerName($name)
+    {
+        $s     = strtolower(trim((string) $name));
+        $alnum = preg_replace('/[^a-z0-9]/', '', $s);
+        return $alnum !== '' ? $alnum : preg_replace('/\s+/', ' ', $s);
+    }
+
+    /**
+     * Gabungkan master `customer` (Inventory) dan `pelanggan` (Helpdesk/Marketing),
+     * selaras dengan Po_system::getMergedCustomerData().
+     * Row yang hanya ada di `pelanggan` diberi id_customer = 'PLG-{id_pelanggan}'
+     * dan baru dipromosikan ke tabel `customer` saat benar-benar dipilih & disimpan.
+     */
+    public static function mergeCustomerSources(array $customerRows, array $pelangganRows)
+    {
+        $merged     = [];
+        $byNormName = [];
+
+        foreach ($customerRows as $c) {
+            $nama = trim((string) ($c->nama_customer ?? ''));
+            if ($nama === '') {
+                continue;
+            }
+            $key = self::normalizeCustomerName($nama);
+            if (isset($byNormName[$key])) {
+                $ex = $byNormName[$key];
+                if ($ex->alamat_customer === '' && trim((string) ($c->alamat_customer ?? '')) !== '') {
+                    $ex->alamat_customer = trim((string) $c->alamat_customer);
+                }
+                if ($ex->contact === '' && trim((string) ($c->contact ?? '')) !== '') {
+                    $ex->contact = trim((string) $c->contact);
+                }
+                if ($ex->npwp_16 === '' && trim((string) ($c->npwp_16 ?? '')) !== '') {
+                    $ex->npwp_16 = trim((string) $c->npwp_16);
+                }
+                if ($ex->alamat_pajak === '' && trim((string) ($c->alamat_pajak ?? '')) !== '') {
+                    $ex->alamat_pajak = trim((string) $c->alamat_pajak);
+                }
+                continue;
+            }
+            $item = (object) [
+                'id_customer'            => (int) $c->id_customer,
+                'id_pelanggan'           => 0,
+                'nama_customer'          => $nama,
+                'alamat_customer'        => trim((string) ($c->alamat_customer ?? '')),
+                'alamat_pajak'           => trim((string) ($c->alamat_pajak ?? '')),
+                'contact'                => trim((string) ($c->contact ?? '')),
+                'npwp_16'                => trim((string) ($c->npwp_16 ?? '')),
+                'nik'                    => trim((string) ($c->nik ?? '')),
+                'nitku_22'               => trim((string) ($c->nitku_22 ?? '')),
+                'kode_trx_pajak_default' => trim((string) ($c->kode_trx_pajak_default ?? '')) ?: '04',
+                'termin_hari'            => (int) (($c->termin_hari ?? 0) ?: 30),
+                'source'                 => 'customer',
+            ];
+            $merged[]         = $item;
+            $byNormName[$key] = $item;
+        }
+
+        foreach ($pelangganRows as $pl) {
+            $namaPl = trim((string) ($pl->identitas_pelanggan ?? ''));
+            if ($namaPl === '') {
+                continue;
+            }
+            $key      = self::normalizeCustomerName($namaPl);
+            $alamatPl = trim((string) ($pl->alamat ?? ''));
+            if ($alamatPl === '' && (!empty($pl->kota) || !empty($pl->provinsi))) {
+                $alamatPl = trim((string) ($pl->kota ?? '') . (!empty($pl->provinsi) ? ', ' . $pl->provinsi : ''), ', ');
+            }
+            $kontakPl        = trim((string) ($pl->kontak ?? ''));
+            $cpPl            = trim((string) ($pl->cpname ?? ''));
+            $contactCombined = '';
+            if ($cpPl !== '' && $kontakPl !== '' && $kontakPl !== '0') {
+                $contactCombined = $cpPl . ' (' . $kontakPl . ')';
+            } elseif ($kontakPl !== '' && $kontakPl !== '0') {
+                $contactCombined = $kontakPl;
+            } elseif ($cpPl !== '') {
+                $contactCombined = $cpPl;
+            }
+            $npwpPl        = trim((string) ($pl->npwp ?? ''));
+            $alamatPajakPl = trim((string) ($pl->alamat_pengiriman_dokumen ?? '')) ?: $alamatPl;
+
+            if (isset($byNormName[$key])) {
+                $ex = $byNormName[$key];
+                if ((int) $ex->id_pelanggan <= 0) {
+                    $ex->id_pelanggan = (int) ($pl->id_pelanggan ?? 0);
+                }
+                if ($ex->alamat_customer === '' && $alamatPl !== '') {
+                    $ex->alamat_customer = $alamatPl;
+                }
+                if ($ex->contact === '' && $contactCombined !== '') {
+                    $ex->contact = $contactCombined;
+                }
+                if ($ex->npwp_16 === '' && $npwpPl !== '') {
+                    $ex->npwp_16 = $npwpPl;
+                }
+                if ($ex->alamat_pajak === '' && $alamatPajakPl !== '') {
+                    $ex->alamat_pajak = $alamatPajakPl;
+                }
+            } else {
+                $idPlg = (int) ($pl->id_pelanggan ?? 0);
+                if ($idPlg <= 0) {
+                    continue;
+                }
+                $newItem = (object) [
+                    'id_customer'            => 'PLG-' . $idPlg,
+                    'id_pelanggan'           => $idPlg,
+                    'nama_customer'          => $namaPl,
+                    'alamat_customer'        => $alamatPl,
+                    'alamat_pajak'           => $alamatPajakPl,
+                    'contact'                => $contactCombined,
+                    'npwp_16'                => $npwpPl,
+                    'nik'                    => '',
+                    'nitku_22'               => '',
+                    'kode_trx_pajak_default' => '04',
+                    'termin_hari'            => 30,
+                    'source'                 => 'pelanggan',
+                ];
+                $merged[]         = $newItem;
+                $byNormName[$key] = $newItem;
+            }
+        }
+
+        usort($merged, function ($a, $b) {
+            return strcasecmp((string) $a->nama_customer, (string) $b->nama_customer);
+        });
+
+        return $merged;
+    }
+
     public function getCustomerOptions()
     {
-        return $this->db->select('id_customer, nama_customer, alamat_customer, contact, npwp_16, nik, nitku_22, kode_trx_pajak_default, termin_hari')
+        $customerRows = $this->db->select('id_customer, nama_customer, alamat_customer, alamat_pajak, contact, npwp_16, nik, nitku_22, kode_trx_pajak_default, termin_hari')
             ->from('customer')
             ->where('status', 1)
             ->order_by('nama_customer', 'ASC')
             ->get()
             ->result();
+
+        $pelangganRows = [];
+        if ($this->_tableExistsDirect('pelanggan')) {
+            $pelangganRows = $this->db->select('id_pelanggan, identitas_pelanggan, alamat, kota, provinsi, npwp, alamat_pengiriman_dokumen, kontak, cpname')
+                ->from('pelanggan')
+                ->group_start()
+                    ->where('status', 1)
+                    ->or_where('status', '1')
+                    ->or_where('status IS NULL', null, false)
+                ->group_end()
+                ->order_by('identitas_pelanggan', 'ASC')
+                ->get()
+                ->result();
+        }
+
+        return self::mergeCustomerSources($customerRows, $pelangganRows);
+    }
+
+    /**
+     * Resolve pilihan dropdown customer: integer id_customer langsung dikembalikan,
+     * sedangkan 'PLG-{id_pelanggan}' dipromosikan secara lazy ke tabel `customer`
+     * (dengan cek duplikat nama ternormalisasi) agar FK/join accounting tetap utuh.
+     */
+    public function resolveCustomerId($rawId)
+    {
+        $raw = trim((string) $rawId);
+        if ($raw === '') {
+            return 0;
+        }
+        if (ctype_digit($raw)) {
+            return (int) $raw;
+        }
+        if (!preg_match('/^PLG-(\d+)$/i', $raw, $m)) {
+            return 0;
+        }
+        $idPlg = (int) $m[1];
+        if ($idPlg <= 0 || !$this->_tableExistsDirect('pelanggan')) {
+            return 0;
+        }
+        $pl = $this->db->select('id_pelanggan, identitas_pelanggan, alamat, kota, provinsi, npwp, alamat_pengiriman_dokumen, kontak, cpname')
+            ->where('id_pelanggan', $idPlg)
+            ->get('pelanggan')
+            ->row();
+        if (!$pl) {
+            return 0;
+        }
+        $nama = trim((string) ($pl->identitas_pelanggan ?? ''));
+        if ($nama === '') {
+            return 0;
+        }
+        $targetKey = self::normalizeCustomerName($nama);
+        $existing  = $this->db->select('id_customer, nama_customer')
+            ->from('customer')
+            ->where('status', 1)
+            ->get()
+            ->result();
+        foreach ($existing as $ex) {
+            if (self::normalizeCustomerName($ex->nama_customer) === $targetKey) {
+                return (int) $ex->id_customer;
+            }
+        }
+
+        $alamat = trim((string) ($pl->alamat ?? ''));
+        if ($alamat === '' && (!empty($pl->kota) || !empty($pl->provinsi))) {
+            $alamat = trim((string) ($pl->kota ?? '') . (!empty($pl->provinsi) ? ', ' . $pl->provinsi : ''), ', ');
+        }
+        $kontak = trim((string) ($pl->kontak ?? ''));
+        $cp     = trim((string) ($pl->cpname ?? ''));
+        $contactCombined = '';
+        if ($cp !== '' && $kontak !== '' && $kontak !== '0') {
+            $contactCombined = $cp . ' (' . $kontak . ')';
+        } elseif ($kontak !== '' && $kontak !== '0') {
+            $contactCombined = $kontak;
+        } elseif ($cp !== '') {
+            $contactCombined = $cp;
+        }
+        $npwp        = trim((string) ($pl->npwp ?? ''));
+        $alamatPajak = trim((string) ($pl->alamat_pengiriman_dokumen ?? '')) ?: $alamat;
+
+        $this->db->insert('customer', [
+            'nama_customer'   => $nama,
+            'alamat_customer' => $alamat,
+            'contact'         => $contactCombined,
+            'npwp_16'         => $npwp !== '' ? $npwp : null,
+            'alamat_pajak'    => $alamatPajak !== '' ? $alamatPajak : null,
+            'status'          => 1,
+        ]);
+        return (int) $this->db->insert_id();
     }
 
     public function getMarketingOptions()
@@ -634,6 +851,11 @@ class Md_acc_sales extends CI_Model
             return ['ok' => false, 'error' => 'Minimal 1 baris barang invoice wajib diisi.'];
         }
 
+        $idCust = $this->resolveCustomerId($h['id_customer'] ?? 0);
+        if ($idCust <= 0) {
+            return ['ok' => false, 'error' => 'Pelanggan (Customer) wajib dipilih.'];
+        }
+
         $tglInv = !empty($h['tgl_invoice']) ? date('Y-m-d', strtotime($h['tgl_invoice'])) : date('Y-m-d');
         $tglJth = !empty($h['tgl_jatuh_tempo']) ? date('Y-m-d', strtotime($h['tgl_jatuh_tempo'])) : date('Y-m-d', strtotime($tglInv . ' +30 days'));
         $curr   = strtoupper(trim((string) ($h['currency_code'] ?? 'IDR'))) ?: 'IDR';
@@ -747,7 +969,7 @@ class Md_acc_sales extends CI_Model
 
         $fromPb     = !empty($h['id_pengeluaran_barang']) ? 1 : 0;
         $invPayload = [
-            'id_customer'           => (int) $h['id_customer'],
+            'id_customer'           => $idCust,
             'id_marketing'          => (int) ($h['id_marketing'] ?: $userId),
             'id_syarat_pembayaran'  => (int) ($h['id_syarat_pembayaran'] ?: 1),
             'id_tarif_pajak'        => (int) ($h['id_tarif_pajak'] ?: 1),
@@ -841,7 +1063,7 @@ class Md_acc_sales extends CI_Model
         }
         $this->db->trans_commit();
 
-        return ['ok' => true, 'id_invoice' => $idInvoice, 'no_invoice' => $noInv];
+        return ['ok' => true, 'id_invoice' => $idInvoice, 'no_invoice' => $noInv, 'id_customer' => $idCust];
     }
 
     public function postExistingInvoice($idInvoice, $userId, $accEngine, $useTx = true, $overrideCreditLimit = false)

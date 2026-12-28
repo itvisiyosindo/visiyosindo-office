@@ -49,6 +49,9 @@ class Acc_proyek extends CI_Controller
     {
         $this->_requireAjaxAccess();
         $post = $this->input->post(null, true) ?: [];
+        if (!empty($post['id_customer'])) {
+            $post['id_customer'] = $this->md_acc_sales->resolveCustomerId($post['id_customer']);
+        }
         $res  = $this->md_acc_company->saveProyek($post, (int) sessPenggunaId());
         if (empty($res['ok'])) ajaxReturnDie('error', $res['error'] ?? 'Gagal menyimpan proyek.');
         addlog('Master Proyek', 'Simpan proyek #' . ($res['id'] ?? ''));

@@ -43,7 +43,7 @@
     <div class="modal-header acc-modal-header"><h5 class="modal-title">Penawaran Penjualan (Sales Quotation)</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>
     <form id="formSq"><div class="modal-body">
         <div class="form-row">
-            <div class="form-group col-md-4"><label class="acc-form-label">Pelanggan *</label><select class="form-control" name="id_customer" required><option value="">-- Pilih Pelanggan --</option><?php foreach ($customers as $c): ?><option value="<?= (int) $c->id_customer ?>"><?= htmlspecialchars((string) $c->nama_customer) ?></option><?php endforeach; ?></select></div>
+            <div class="form-group col-md-4"><label class="acc-form-label">Pelanggan *</label><select class="form-control" name="id_customer" required><option value="">-- Pilih Pelanggan --</option><?php foreach ($customers as $c): ?><option value="<?= htmlspecialchars((string) $c->id_customer) ?>"><?= htmlspecialchars((string) $c->nama_customer) ?></option><?php endforeach; ?></select></div>
             <div class="form-group col-md-2"><label class="acc-form-label">Tanggal *</label><input type="date" class="form-control" name="tgl_penawaran" value="<?= date('Y-m-d') ?>" required></div>
             <div class="form-group col-md-2"><label class="acc-form-label">Berlaku s/d</label><input type="date" class="form-control" name="tgl_berlaku" value="<?= date('Y-m-d', strtotime('+14 days')) ?>"></div>
             <div class="form-group col-md-2"><label class="acc-form-label">Sales</label><select class="form-control" name="id_marketing"><option value="">-- Pilih --</option><?php foreach ($marketing_list as $m): ?><option value="<?= (int) $m->pengguna_id ?>"><?= htmlspecialchars((string) $m->nama) ?></option><?php endforeach; ?></select></div>
@@ -59,7 +59,7 @@
     <div class="modal-header acc-modal-header"><h5 class="modal-title">Tanda Terima Tukar Faktur</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>
     <form id="formTf"><div class="modal-body">
         <div class="form-row">
-            <div class="form-group col-md-5"><label class="acc-form-label">Pelanggan *</label><select class="form-control" name="id_customer" id="tf_cust" required><option value="">-- Pilih Pelanggan --</option><?php foreach ($customers as $c): ?><option value="<?= (int) $c->id_customer ?>"><?= htmlspecialchars((string) $c->nama_customer) ?></option><?php endforeach; ?></select></div>
+            <div class="form-group col-md-5"><label class="acc-form-label">Pelanggan *</label><select class="form-control" name="id_customer" id="tf_cust" required><option value="">-- Pilih Pelanggan --</option><?php foreach ($customers as $c): ?><option value="<?= htmlspecialchars((string) $c->id_customer) ?>"><?= htmlspecialchars((string) $c->nama_customer) ?></option><?php endforeach; ?></select></div>
             <div class="form-group col-md-3"><label class="acc-form-label">Tgl Tukar Faktur *</label><input type="date" class="form-control" name="tgl_tukar" value="<?= date('Y-m-d') ?>" required></div>
             <div class="form-group col-md-4"><label class="acc-form-label">Penerima di RS/Customer</label><input class="form-control" name="penerima_dokumen" placeholder="Nama penerima loket keuangan"></div>
         </div>
@@ -72,7 +72,7 @@
 <div class="modal fade" id="modalKlP" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
     <div class="modal-header acc-modal-header"><h5 class="modal-title">Klaim Pelanggan (Garansi / Tukar Unit)</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>
     <form id="formKlP"><div class="modal-body">
-        <div class="form-group"><label class="acc-form-label">Pelanggan *</label><select class="form-control" name="id_customer" required><option value="">-- Pilih --</option><?php foreach ($customers as $c): ?><option value="<?= (int) $c->id_customer ?>"><?= htmlspecialchars((string) $c->nama_customer) ?></option><?php endforeach; ?></select></div>
+        <div class="form-group"><label class="acc-form-label">Pelanggan *</label><select class="form-control" name="id_customer" required><option value="">-- Pilih --</option><?php foreach ($customers as $c): ?><option value="<?= htmlspecialchars((string) $c->id_customer) ?>"><?= htmlspecialchars((string) $c->nama_customer) ?></option><?php endforeach; ?></select></div>
         <div class="form-row"><div class="form-group col-6"><label class="acc-form-label">Tgl Klaim</label><input type="date" class="form-control" name="tgl_klaim" value="<?= date('Y-m-d') ?>"></div>
         <div class="form-group col-6"><label class="acc-form-label">Tipe</label><select class="form-control" name="tipe_klaim"><option value="TERIMA_KLAIM">Terima Unit Klaim</option><option value="KIRIM_GANTI">Kirim Unit Pengganti</option></select></div></div>
         <div class="form-group"><label class="acc-form-label">Nama Barang / Alkes *</label><input class="form-control" name="nama_barang" required></div>

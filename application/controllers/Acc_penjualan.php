@@ -112,9 +112,10 @@ class Acc_penjualan extends CI_Controller
         $this->_requireAjaxAccess();
 
         $postNow = $this->input->post('post_now', true) === '1';
+        $idCust  = $this->md_acc_sales->resolveCustomerId($this->input->post('id_customer', true));
         $header  = [
             'id_invoice'             => (int) $this->input->post('id_invoice', true),
-            'id_customer'            => (int) $this->input->post('id_customer', true),
+            'id_customer'            => $idCust,
             'id_divisi'              => (int) $this->input->post('id_divisi', true),
             'id_marketing'           => (int) $this->input->post('id_marketing', true),
             'id_syarat_pembayaran'   => (int) $this->input->post('id_syarat_pembayaran', true),
@@ -195,7 +196,7 @@ class Acc_penjualan extends CI_Controller
     public function ajax_update_customer_tax()
     {
         $this->_requireAjaxAccess();
-        $idCust = (int) $this->input->post('id_customer', true);
+        $idCust = $this->md_acc_sales->resolveCustomerId($this->input->post('id_customer', true));
         if ($idCust <= 0) {
             ajaxReturnDie('error', 'Customer tidak valid.');
         }
@@ -207,7 +208,7 @@ class Acc_penjualan extends CI_Controller
             'alamat_pajak'           => trim((string) $this->input->post('alamat_pajak', true)) ?: null,
             'termin_hari'            => max(0, (int) $this->input->post('termin_hari', true)),
         ]);
-        ajaxReturnDie('success', 'Data pajak & termin customer diperbarui.', true);
+        ajaxReturnDie('success', 'Data pajak & termin customer diperbarui.', ['id_customer' => $idCust]);
     }
 
     public function ajax_convert_final($id = 0)

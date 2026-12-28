@@ -107,7 +107,7 @@
                     <select name="id_customer" class="form-control form-control-sm" required>
                         <option value="">-- Pilih Customer --</option>
                         <?php foreach ($customers as $c): ?>
-                            <option value="<?= (int) $c->id_customer ?>"><?= htmlspecialchars($c->nama_customer) ?></option>
+                            <option value="<?= htmlspecialchars((string) $c->id_customer) ?>"><?= htmlspecialchars($c->nama_customer) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>

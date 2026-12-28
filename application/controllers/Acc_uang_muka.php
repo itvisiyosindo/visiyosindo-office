@@ -101,6 +101,8 @@ class Acc_uang_muka extends CI_Controller
         if ($tipe === 'PEMBELIAN' && strpos($kontakRaw, '|') !== false) {
             list($sumber, $idStr) = explode('|', $kontakRaw, 2);
             $idKontak = (int) $idStr;
+        } elseif ($tipe === 'PENJUALAN') {
+            $idKontak = $this->md_acc_sales->resolveCustomerId($kontakRaw);
         } else {
             $idKontak = (int) $kontakRaw;
         }

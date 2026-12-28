@@ -11,6 +11,7 @@ require_once __DIR__ . '/../application/libraries/Coretax_xml_generator.php';
 require_once __DIR__ . '/../application/helpers/salary_helper.php';
 require_once __DIR__ . '/../application/models/Md_acc_company.php';
 require_once __DIR__ . '/../application/models/Md_acc_reports.php';
+require_once __DIR__ . '/../application/models/Md_acc_sales.php';
 require_once __DIR__ . '/../application/models/Md_acc_sales_cycle.php';
 require_once __DIR__ . '/../application/models/Md_acc_purchase_cycle.php';
 
@@ -237,4 +238,44 @@ assert_ok(strpos($scSrc, 'sph_penawaran') !== false && strpos($scSrc, 'SPH_CRO')
 assert_ok(strpos($pcSrc, 'forecast_detail') !== false && strpos($pcSrc, "'FORECAST' AS sumber") !== false, 'Permintaan Pembelian integrates with Pengajuan Forecast');
 assert_ok(strpos($scSrc, 'kalkulator_pricelist') !== false && strpos($scSrc, 'function syncFromKalkulatorPricelist') !== false, 'Daftar Harga Jual integrates bidirectionally with Kalkulator Pricelist');
 
-echo "ALL FASE 1-3 + OFFICE INTEGRATION TESTS PASSED (13 suites verified)\n";
+// 14. Merged Customer Dropdown (`customer` + `pelanggan`) & Lazy Promotion
+assert_eq(Md_acc_sales::normalizeCustomerName('RS. EMC Grha Kedoya '), 'rsemcgrhakedoya', 'normalizeCustomerName strips punctuation & spaces');
+$mergedCust = Md_acc_sales::mergeCustomerSources(
+    [
+        (object) [
+            'id_customer' => 10, 'nama_customer' => 'RS EMC GRHA KEDOYA', 'alamat_customer' => '',
+            'alamat_pajak' => '', 'contact' => '', 'npwp_16' => '', 'nik' => '', 'nitku_22' => '',
+            'kode_trx_pajak_default' => '04', 'termin_hari' => 45,
+        ],
+    ],
+    [
+        (object) [
+            'id_pelanggan' => 201, 'identitas_pelanggan' => 'RS. EMC Grha Kedoya',
+            'alamat' => 'Jl. Panjang No. 26', 'kota' => 'Jakarta Barat', 'provinsi' => 'DKI Jakarta',
+            'npwp' => '01.234.567.8-901.000', 'alamat_pengiriman_dokumen' => 'Jl. Panjang Pajak',
+            'kontak' => '08123456789', 'cpname' => 'Budi',
+        ],
+        (object) [
+            'id_pelanggan' => 202, 'identitas_pelanggan' => 'RS EKA HOSPITAL BSD',
+            'alamat' => '', 'kota' => 'Tangerang Selatan', 'provinsi' => 'Banten',
+            'npwp' => '09.876.543.2-109.000', 'alamat_pengiriman_dokumen' => '',
+            'kontak' => '02150155555', 'cpname' => '',
+        ],
+    ]
+);
+assert_eq(count($mergedCust), 2, 'mergeCustomerSources deduplicates matched customer & includes pelanggan-only RS');
+assert_eq($mergedCust[0]->id_customer, 'PLG-202', 'Alphabetically first item is pelanggan-only RS EKA HOSPITAL BSD with PLG- prefix');
+assert_eq($mergedCust[0]->alamat_customer, 'Tangerang Selatan, Banten', 'Pelanggan fallback alamat uses kota + provinsi');
+assert_eq($mergedCust[0]->npwp_16, '09.876.543.2-109.000', 'Pelanggan NPWP flows into npwp_16');
+assert_eq($mergedCust[1]->id_customer, 10, 'Matched customer preserves real numeric id_customer');
+assert_eq($mergedCust[1]->id_pelanggan, 201, 'Matched customer links id_pelanggan');
+assert_eq($mergedCust[1]->npwp_16, '01.234.567.8-901.000', 'Matched customer inherits empty npwp_16 from pelanggan');
+assert_eq($mergedCust[1]->contact, 'Budi (08123456789)', 'Matched customer inherits empty contact from pelanggan');
+assert_eq($mergedCust[1]->termin_hari, 45, 'Matched customer keeps its existing termin_hari');
+
+$salesSrc  = file_get_contents(__DIR__ . '/../application/models/Md_acc_sales.php');
+$vPenjSrc  = file_get_contents(__DIR__ . '/../application/views/pages/acc_core/v_penjualan.php');
+assert_ok(strpos($salesSrc, 'function resolveCustomerId') !== false, 'Md_acc_sales defines lazy resolveCustomerId');
+assert_ok(strpos($vPenjSrc, 'value="<?= htmlspecialchars((string) $c->id_customer) ?>"') !== false, 'v_penjualan preserves PLG- customer option values');
+
+echo "ALL FASE 1-3 + OFFICE INTEGRATION TESTS PASSED (14 suites verified)\n";

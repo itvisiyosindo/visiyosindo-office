@@ -24,7 +24,7 @@
         ? (trim((string) ($pengaturan->catatan_faktur_non_ppn ?? '')) ?: $defaultLegalNonPpn)
         : (trim((string) ($pengaturan->catatan_faktur_ppn ?? '')) ?: $defaultLegalPpn);
     $ttdUrl      = (!empty($pengaturan->ttd_image_path) && file_exists(FCPATH . $pengaturan->ttd_image_path)) ? base_url($pengaturan->ttd_image_path) : '';
-    $capUrl      = (!empty($pengaturan->cap_image_path) && file_exists(FCPATH . $pengaturan->cap_image_path)) ? base_url($pengaturan->cap_image_path) : '';
+    $capUrl      = (empty($pengaturan->ttd_has_cap) && !empty($pengaturan->cap_image_path) && file_exists(FCPATH . $pengaturan->cap_image_path)) ? base_url($pengaturan->cap_image_path) : '';
     $basePrint   = base_url('acc_penjualan/print_invoice/' . (int) $inv->id_invoice);
     $qBatch      = $show_batch ? '1' : '0';
     $qKop        = $show_kop ? '1' : '0';

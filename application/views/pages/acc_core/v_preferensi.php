@@ -341,7 +341,7 @@ $renderCoaSelect = function ($fieldName, $selectedVal) use ($coa_options) {
                     <div class="row">
                         <div class="col-md-6 mb-3">
                             <div class="border rounded p-3 bg-light">
-                                <label class="acc-form-label d-block">Gambar Tanda Tangan (TTD) — Disarankan PNG Transparan</label>
+                                <label class="acc-form-label d-block">Gambar Tanda Tangan (TTD) — Disarankan PNG Transparan <?= !empty($pengaturan->ttd_synced_office) ? '<span class="badge badge-success ml-1">Auto-Sync Office</span>' : '' ?></label>
                                 <div class="mb-2 d-flex align-items-center justify-content-center border bg-white rounded" style="height:110px;">
                                     <img id="previewTtd" src="<?= htmlspecialchars($ttdPath) ?>" alt="Preview TTD" style="max-height:95px; max-width:90%; <?= $ttdPath ? '' : 'display:none;' ?>">
                                     <span id="emptyTtd" class="text-muted small" style="<?= $ttdPath ? 'display:none;' : '' ?>">Belum ada gambar TTD</span>
@@ -355,7 +355,7 @@ $renderCoaSelect = function ($fieldName, $selectedVal) use ($coa_options) {
                         </div>
                         <div class="col-md-6 mb-3">
                             <div class="border rounded p-3 bg-light">
-                                <label class="acc-form-label d-block">Gambar Cap / Stempel Perusahaan — Disarankan PNG Transparan</label>
+                                <label class="acc-form-label d-block">Gambar Cap / Stempel Perusahaan — Disarankan PNG Transparan <?= !empty($pengaturan->cap_synced_office) ? '<span class="badge badge-success ml-1">Auto-Sync Office</span>' : '' ?></label>
                                 <div class="mb-2 d-flex align-items-center justify-content-center border bg-white rounded" style="height:110px;">
                                     <img id="previewCap" src="<?= htmlspecialchars($capPath) ?>" alt="Preview Cap" style="max-height:95px; max-width:90%; <?= $capPath ? '' : 'display:none;' ?>">
                                     <span id="emptyCap" class="text-muted small" style="<?= $capPath ? 'display:none;' : '' ?>">Belum ada gambar Cap</span>

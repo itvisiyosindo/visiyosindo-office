@@ -54,7 +54,7 @@
                     <div class="form-group col-md-6"><label class="acc-form-label">Pelanggan</label>
                         <select class="form-control" name="id_customer" id="pr_cust">
                             <option value="">-- Pilih Pelanggan --</option>
-                            <?php foreach ($customers as $c): ?><option value="<?= (int) $c->id_customer ?>"><?= htmlspecialchars((string) $c->nama_customer) ?></option><?php endforeach; ?>
+                            <?php foreach ($customers as $c): ?><option value="<?= htmlspecialchars((string) $c->id_customer) ?>"><?= htmlspecialchars((string) $c->nama_customer) ?></option><?php endforeach; ?>
                         </select>
                     </div>
                     <div class="form-group col-md-3"><label class="acc-form-label">Cabang / Divisi</label>

@@ -61,7 +61,7 @@
                             <select class="form-control" name="id_customer" id="ar_customer" required>
                                 <option value="">-- Pilih Customer --</option>
                                 <?php foreach ($customers as $c): ?>
-                                    <option value="<?= (int) $c->id_customer ?>"><?= htmlspecialchars($c->nama_customer) ?></option>
+                                    <option value="<?= htmlspecialchars((string) $c->id_customer) ?>"><?= htmlspecialchars($c->nama_customer) ?></option>
                                 <?php endforeach; ?>
                             </select>
                         </div>

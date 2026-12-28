@@ -124,13 +124,14 @@
                             <select class="form-control" name="id_customer" id="inv_customer" required>
                                 <option value="">-- Pilih Customer --</option>
                                 <?php foreach ($customers as $c): ?>
-                                    <option value="<?= (int) $c->id_customer ?>"
-                                        data-kodepajak="<?= htmlspecialchars($c->kode_trx_pajak_default ?: '04') ?>"
-                                        data-termin="<?= (int) ($c->termin_hari ?: 30) ?>"
-                                        data-npwp="<?= htmlspecialchars($c->npwp_16 ?: '') ?>"
-                                        data-nik="<?= htmlspecialchars($c->nik ?: '') ?>"
-                                        data-nitku="<?= htmlspecialchars($c->nitku_22 ?: '') ?>"
-                                        data-alamatpajak="<?= htmlspecialchars($c->alamat_pajak ?: $c->alamat_customer) ?>">
+                                    <option value="<?= htmlspecialchars((string) $c->id_customer) ?>"
+                                        data-pelanggan-id="<?= (int) ($c->id_pelanggan ?? 0) ?>"
+                                        data-kodepajak="<?= htmlspecialchars(($c->kode_trx_pajak_default ?? '') ?: '04') ?>"
+                                        data-termin="<?= (int) (($c->termin_hari ?? 0) ?: 30) ?>"
+                                        data-npwp="<?= htmlspecialchars($c->npwp_16 ?? '') ?>"
+                                        data-nik="<?= htmlspecialchars($c->nik ?? '') ?>"
+                                        data-nitku="<?= htmlspecialchars($c->nitku_22 ?? '') ?>"
+                                        data-alamatpajak="<?= htmlspecialchars(($c->alamat_pajak ?? '') ?: ($c->alamat_customer ?? '')) ?>">
                                         <?= htmlspecialchars($c->nama_customer) ?>
                                     </option>
                                 <?php endforeach; ?>
@@ -590,6 +591,9 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#inv_mode_pajak').val(inv.mode_pajak || 'PPN_EXCLUDE');
             $('#inv_dp_potong').val(inv.dp_potong_dec || 0);
             $('#inv_default_tpl').val(inv.default_print_template || 'ppn_ttd_cap');
+            if (inv.id_customer && !$('#inv_customer option[value="' + inv.id_customer + '"]').length) {
+                $('#inv_customer').append($('<option>', { value: inv.id_customer, text: inv.nama_customer || ('Customer #' + inv.id_customer) }));
+            }
             $('#inv_customer').val(inv.id_customer).trigger('change.select2');
             $('#inv_tgl').val(inv.tgl_invoice);
             $('#inv_jth').val(inv.tgl_jatuh_tempo || inv.tgl_invoice);
@@ -831,8 +835,8 @@ document.addEventListener('DOMContentLoaded', function() {
     $('#btnSaveInvPost').on('click', function() { $('#inv_post_now').val('1'); submitInv(); });
     function submitInv() {
         if (isSubmittingInv) return;
-        var custId = parseInt($('#inv_customer').val() || '0', 10);
-        if (custId <= 0) {
+        var custVal = ($('#inv_customer').val() || '').trim();
+        if (!custVal) {
             Swal.fire('Validasi', 'Pelanggan (Customer) wajib dipilih terlebih dahulu.', 'warning');
             return;
         }
@@ -876,6 +880,14 @@ document.addEventListener('DOMContentLoaded', function() {
             if (res && res.status === 'success') {
                 var savedId = (res.data && res.data.id_invoice) ? parseInt(res.data.id_invoice, 10) : parseInt($('#inv_id').val() || '0', 10);
                 var savedNo = (res.data && res.data.no_invoice) ? res.data.no_invoice : ($('#inv_no').val() || '');
+                var savedCustId = (res.data && res.data.id_customer) ? parseInt(res.data.id_customer, 10) : 0;
+                if (savedCustId > 0) {
+                    var $selCust = $('#inv_customer option:selected');
+                    if ($selCust.length && String($selCust.val()).indexOf('PLG-') === 0) {
+                        $selCust.val(String(savedCustId));
+                        $('#inv_customer').val(String(savedCustId)).trigger('change.select2');
+                    }
+                }
                 var wasPosted = $('#inv_post_now').val() === '1' && $('#inv_jenis_faktur').val() !== 'PROFORMA';
                 if (savedId > 0) {
                     $('#inv_id').val(savedId);
@@ -924,7 +936,12 @@ document.addEventListener('DOMContentLoaded', function() {
             var d = res.data, po = d.po;
             $('#modalPullPo').modal('hide');
             $('#inv_id_po_masuk').val(po.id_po);
-            if (po.id_customer) $('#inv_customer').val(po.id_customer).trigger('change');
+            var poCustVal = po.id_customer ? String(po.id_customer) : '';
+            if (!poCustVal && po.id_pelanggan) {
+                var $plgOpt = $('#inv_customer option[value="PLG-' + po.id_pelanggan + '"], #inv_customer option[data-pelanggan-id="' + po.id_pelanggan + '"]').first();
+                if ($plgOpt.length) poCustVal = String($plgOpt.val());
+            }
+            if (poCustVal) $('#inv_customer').val(poCustVal).trigger('change');
             $('#inv_nopo').val(po.no_po || '');
             $('#tbodyInvLines').empty();
             (d.items || []).forEach(function(it) {
@@ -965,10 +982,27 @@ document.addEventListener('DOMContentLoaded', function() {
         e.preventDefault();
         $.post(baseUrl + 'acc_penjualan/ajax_update_customer_tax', $(this).serialize(), function(res) {
             if (res.status === 'success') {
+                var $opt = $('#inv_customer option:selected');
+                var newCustId = (res.data && res.data.id_customer) ? parseInt(res.data.id_customer, 10) : 0;
+                if ($opt.length) {
+                    if (newCustId > 0 && String($opt.val()).indexOf('PLG-') === 0) {
+                        $opt.val(String(newCustId));
+                        $('#ct_id').val(String(newCustId));
+                        $('#inv_customer').val(String(newCustId)).trigger('change.select2');
+                    }
+                    $opt.attr('data-npwp', $('#ct_npwp').val()).data('npwp', $('#ct_npwp').val());
+                    $opt.attr('data-nik', $('#ct_nik').val()).data('nik', $('#ct_nik').val());
+                    $opt.attr('data-nitku', $('#ct_nitku').val()).data('nitku', $('#ct_nitku').val());
+                    $opt.attr('data-kodepajak', $('#ct_kode').val()).data('kodepajak', $('#ct_kode').val());
+                    $opt.attr('data-termin', $('#ct_termin').val()).data('termin', $('#ct_termin').val());
+                    $opt.attr('data-alamatpajak', $('#ct_alamat').val()).data('alamatpajak', $('#ct_alamat').val());
+                }
                 $('#modalCustTax').modal('hide');
                 $('#inv_kode_pajak').val($('#ct_kode').val());
                 recalcInv();
                 Swal.fire({ icon: 'success', title: 'Disimpan', text: res.msg, timer: 1200, showConfirmButton: false });
+            } else {
+                Swal.fire('Gagal', (res && res.msg) ? res.msg : 'Gagal memperbarui data pajak customer.', 'error');
             }
         }, 'json');
     });
