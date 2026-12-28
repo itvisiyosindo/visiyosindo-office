@@ -9,14 +9,18 @@
     $companyName = (string) ($pengaturan->nama_perusahaan ?? 'PT. Visi Yosindo Medikal');
     $isNonPpn    = !empty($is_non_ppn);
     $isWebinar   = !empty($is_webinar) || ($tpl === 'webinar_pajak');
+    $defaultSigner = trim((string) ($pengaturan->nama_penandatangan ?? ''));
+    if ($defaultSigner === '' || strcasecmp($defaultSigner, 'Meilina Safitri') === 0) {
+        $defaultSigner = 'Dirangga Madali';
+    }
     if ($isWebinar) {
         $signerName = (string) (($pengaturan->nama_penandatangan_en ?? '') ?: 'Yolanda Pratiwi');
     } elseif ($tpl === 'non_ppn_ttd') {
         $signerName = (string) (($pengaturan->nama_penandatangan_non_ppn ?? '') ?: 'YOLANDA PRATIWI');
     } elseif ($isNonPpn) {
-        $signerName = (string) (($pengaturan->nama_penandatangan ?? '') ?: 'Dirangga Madali');
+        $signerName = $defaultSigner;
     } else {
-        $signerName = (string) (($pengaturan->nama_penandatangan ?? '') ?: 'Dirangga Madali');
+        $signerName = $defaultSigner;
     }
     $bankText    = $isNonPpn
         ? trim((string) ($pengaturan->bank_info_non_ppn ?? ''))

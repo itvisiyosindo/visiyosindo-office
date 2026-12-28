@@ -49,7 +49,7 @@
                         <option value="NON_PPN">Non-PPN</option>
                     </select>
                 </div>
-                <div style="width:125px;">
+                <div style="width:148px;">
                     <select id="fltInvPosting" class="form-control">
                         <option value="">Semua Posting</option>
                         <option value="POSTED">POSTED</option>
@@ -57,7 +57,7 @@
                         <option value="VOID">VOID</option>
                     </select>
                 </div>
-                <div style="width:125px;">
+                <div style="width:138px;">
                     <select id="fltInvBayar" class="form-control">
                         <option value="">Semua Bayar</option>
                         <option value="UNPAID">Belum Lunas</option>
@@ -673,9 +673,9 @@ document.addEventListener('DOMContentLoaded', function() {
                     '<span class="acc-badge acc-badge-system">' + esc(r.kode_trx_pajak || '04') + '</span>');
 
                 var pBase = baseUrl + 'acc_penjualan/print_invoice/' + r.id_invoice;
-                var printMenu = '<div class="btn-group btn-group-sm">' +
-                    '<button type="button" class="btn btn-outline-secondary dropdown-toggle" data-toggle="dropdown" title="Pilih Desain Cetak"><i class="fas fa-print"></i></button>' +
-                    '<div class="dropdown-menu dropdown-menu-right" style="font-size:12px;">' +
+                var printMenu = '<div class="btn-group btn-group-sm inv-print-dd">' +
+                    '<button type="button" class="btn btn-outline-secondary dropdown-toggle" data-toggle="dropdown" data-display="static" title="Pilih Desain Cetak"><i class="fas fa-print"></i></button>' +
+                    '<div class="dropdown-menu dropdown-menu-right inv-print-menu" style="font-size:12px;min-width:265px;">' +
                         '<h6 class="dropdown-header py-1">Desain Cetakan (Accurate Style)</h6>' +
                         '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=ppn_ttd_cap"><i class="fas fa-print text-primary mr-1"></i> Faktur Penjualan (PPN) (TTD + Cap)</a>' +
                         '<a class="dropdown-item" target="_blank" href="' + pBase + '?tpl=ppn_ttd"><i class="fas fa-print text-info mr-1"></i> Faktur Penjualan (PPN) (TTD)</a>' +
@@ -728,6 +728,55 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#tbodyInv').html(html);
         });
     }
+
+    // Portal print dropdown menu to body so .acc-table-wrap overflow never clips the options
+    $(document).on('shown.bs.dropdown', '#tbodyInv .inv-print-dd', function() {
+        var $dd = $(this);
+        var $btn = $dd.find('.dropdown-toggle').first();
+        var $menu = $dd.children('.inv-print-menu').first();
+        if (!$menu.length || !$btn.length) return;
+        $dd.data('detached-menu', $menu);
+        $menu.data('owner-dd', $dd);
+        $('body').append($menu);
+
+        var rect = $btn[0].getBoundingClientRect();
+        var menuW = $menu.outerWidth() || 270;
+        var menuH = $menu.outerHeight() || 280;
+        var winW = window.innerWidth || document.documentElement.clientWidth;
+        var winH = window.innerHeight || document.documentElement.clientHeight;
+
+        var left = Math.max(8, Math.min(rect.right - menuW, winW - menuW - 8));
+        var spaceBelow = winH - rect.bottom - 10;
+        var top = (spaceBelow >= menuH || spaceBelow >= rect.top)
+            ? (rect.bottom + 4)
+            : Math.max(8, rect.top - menuH - 4);
+        var maxH = Math.max(180, winH - top - 10);
+
+        $menu.css({
+            position: 'fixed',
+            top: top + 'px',
+            left: left + 'px',
+            right: 'auto',
+            bottom: 'auto',
+            transform: 'none',
+            zIndex: 1060,
+            maxHeight: maxH + 'px',
+            overflowY: 'auto',
+            boxShadow: '0 10px 25px rgba(15, 23, 42, .16)'
+        });
+    });
+    $(document).on('hide.bs.dropdown', '#tbodyInv .inv-print-dd', function() {
+        var $dd = $(this);
+        var $menu = $dd.data('detached-menu');
+        if ($menu && $menu.length) {
+            $menu.css({ position: '', top: '', left: '', right: '', bottom: '', transform: '', zIndex: '', maxHeight: '', overflowY: '', boxShadow: '' });
+            $dd.append($menu);
+            $dd.removeData('detached-menu');
+        }
+    });
+    $(window).on('scroll.invPrintDd resize.invPrintDd', function() {
+        $('#tbodyInv .inv-print-dd.show .dropdown-toggle').dropdown('hide');
+    });
 
     $('#btnToggleInvMode').on('click', function() {
         if ($('#panelInvForm').is(':visible')) showList(); else showForm(null);

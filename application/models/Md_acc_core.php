@@ -368,7 +368,7 @@ class Md_acc_core extends CI_Model
             'prefix_proforma'          => "VARCHAR(30) NOT NULL DEFAULT 'PI/VYM'",
             'coa_uang_muka_penjualan'  => "INT(11) UNSIGNED NULL DEFAULT NULL",
             'coa_uang_muka_pembelian'  => "INT(11) UNSIGNED NULL DEFAULT NULL",
-            'nama_penandatangan'       => "VARCHAR(120) NULL DEFAULT 'Meilina Safitri'",
+            'nama_penandatangan'       => "VARCHAR(120) NULL DEFAULT 'Dirangga Madali'",
             'nama_penandatangan_non_ppn' => "VARCHAR(120) NULL DEFAULT NULL",
             'nama_penandatangan_en'    => "VARCHAR(120) NULL DEFAULT 'Yolanda Pratiwi'",
             'jabatan_penandatangan'    => "VARCHAR(120) NULL DEFAULT 'Finance & Accounting'",
@@ -393,6 +393,11 @@ class Md_acc_core extends CI_Model
         $this->_seedCoa();
         $this->_seedPengaturan();
         $this->_seedPeriode();
+
+        // Migrate legacy default signer 'Meilina Safitri' -> 'Dirangga Madali' once
+        if ($this->_tableExistsDirect('acc_pengaturan') && $this->_colExistsDirect('acc_pengaturan', 'nama_penandatangan')) {
+            @$db->query("UPDATE `acc_pengaturan` SET `nama_penandatangan` = 'Dirangga Madali' WHERE LOWER(TRIM(COALESCE(`nama_penandatangan`, ''))) IN ('', 'meilina safitri')");
+        }
 
         $db->db_debug        = $origDebug;
         self::$tablesChecked = true;
