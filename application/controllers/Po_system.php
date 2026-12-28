@@ -176,12 +176,31 @@ class Po_system extends CI_Controller
             stripos($my_nama, 'Budi Pradikno') !== false
         );
 
+        // shortcut: deteksi PIC Teknisi / Head of Technician memakai ID 755 (Arifa) & 770 (Yuliannisa) + pola jabatan karena DB produksi tidak dicek lokal; kunci ke pengguna_id tetap bila berubah
+        $can_teknisi_approver = (
+            isAdmin() ||
+            in_array($myId, [755, 770], true) ||
+            $can_admin_visilab ||
+            $can_mgr_visilab ||
+            (function_exists('isKepalaDivisi') && isKepalaDivisi()) ||
+            stripos($my_jabatan, 'Head of Tech') !== false ||
+            stripos($my_jabatan, 'Head Tech') !== false ||
+            stripos($my_jabatan, 'Teknisi') !== false ||
+            stripos($my_jabatan, 'Technician') !== false ||
+            stripos($my_jabatan, 'After Sales') !== false ||
+            stripos($my_divisi, 'Teknisi') !== false ||
+            stripos($my_divisi, 'After Sales') !== false ||
+            stripos($my_nama, 'Arifa') !== false ||
+            stripos($my_nama, 'Yuliannisa') !== false
+        );
+
         $cached = [
             'id'                    => $myId,
             'nama'                  => $my_nama,
             'jabatan'               => $my_jabatan,
             'level'                 => $my_level,
             'nama_divisi'           => $my_divisi,
+            'is_admin'              => isAdmin(),
             'can_cro'               => $can_cro,
             'can_acc'               => $can_acc,
             'can_pajak'             => $can_pajak,
@@ -191,6 +210,7 @@ class Po_system extends CI_Controller
             'can_admin_visilab'     => $can_admin_visilab,
             'can_mgr_visilab'       => $can_mgr_visilab,
             'can_senior_finance'    => $can_senior_finance,
+            'can_teknisi_approver'  => $can_teknisi_approver,
         ];
         return $cached;
     }
@@ -236,12 +256,12 @@ class Po_system extends CI_Controller
         }
 
         $status_proses_filter = $this->input->get('status_proses');
-        if (!in_array($status_proses_filter, ['BELUM DI PROSES', 'PROSES SEBAGIAN', 'SUDAH DI PROSES', 'HOLD / INDENT', 'DITOLAK'])) {
+        if (!in_array($status_proses_filter, ['BELUM DI PROSES', 'PROSES SEBAGIAN', 'SUDAH DI PROSES', 'HOLD / INDENT', 'HOLD PENDING', 'MENUNGGU PEMBAYARAN', 'DITOLAK', 'DIBATALKAN'], true)) {
             $status_proses_filter = null;
         }
 
         $release_wh_filter = $this->input->get('release_wh');
-        if (!in_array($release_wh_filter, ['belum_release', 'all_released', 'released', 'diproses_gudang', 'dalam_pengiriman', 'terkirim'], true)) {
+        if (!in_array($release_wh_filter, ['belum_release', 'all_released', 'released', 'diproses_gudang', 'dalam_pengiriman', 'terkirim', 'ticketing', 'instalasi'], true)) {
             $release_wh_filter = null;
         }
 
@@ -1021,15 +1041,25 @@ class Po_system extends CI_Controller
         $page_data['payment_approval_jenis']     = Md_po_system::getPaymentApprovalJenis($po);
         $page_data['payment_approval_label']     = Md_po_system::getPaymentApprovalLabel($po);
 
-        $isRejected         = ($po->status === 'ditolak' || strtolower(trim((string)($po->gm_status ?? ''))) === 'ditolak');
+        $isCancelledPo      = Md_po_system::isPoCancelled($po);
+        $isRejected         = ($po->status === 'ditolak' || strtolower(trim((string)($po->gm_status ?? ''))) === 'ditolak' || $isCancelledPo);
         $curRelStatus       = !empty($po->release_wh_status) ? $po->release_wh_status : 'belum_release';
+        $releaseMeta        = Md_po_system::getReleaseMeta($po);
+        $relTarget          = $releaseMeta['target'];
         $isGmApproved       = in_array(strtolower(trim((string)($po->gm_status ?? ''))), ['disetujui', 'sesuai'], true);
         $isWaitingPay       = Md_po_system::isWaitingPayment($po);
         $isPaymentBlockedWh = Md_po_system::isPaymentBlockingWarehouse($po);
         $isVisilabJasa      = ($is_proses_visilab && $suggested_visilab_jenis === 'jasa');
         $isTldPo            = ($is_proses_visilab && in_array($suggested_visilab_jenis, ['tld', 'tld_soca'], true));
         $isTldKtpComplete   = Md_po_system::isTldKtpComplete($po);
+        $cancelUnpaidCheck  = Md_po_system::canCancelUnpaidPo($po, $ctx);
 
+        $page_data['is_cancelled_po']        = $isCancelledPo;
+        $page_data['can_cancel_unpaid_po']   = !empty($cancelUnpaidCheck['allowed']);
+        $page_data['release_meta']           = $releaseMeta;
+        $page_data['can_teknisi_approver']   = !empty($ctx['can_teknisi_approver']);
+        $page_data['linked_tiket']           = !empty($po->release_tiket_id) ? $this->md_po_system->getLinkedTiketById($po->release_tiket_id) : null;
+        $page_data['linked_jadwal']          = !empty($po->release_jadwal_id) ? $this->md_po_system->getLinkedJadwalById($po->release_jadwal_id) : null;
         $page_data['is_waiting_payment']     = $isWaitingPay;
         $page_data['is_payment_blocking_wh'] = $isPaymentBlockedWh;
         $page_data['is_visilab_jasa']        = $isVisilabJasa;
@@ -1039,9 +1069,10 @@ class Po_system extends CI_Controller
         $page_data['cro_active_wait_hours']  = Md_po_system::getCroActiveWaitHours($po);
         $page_data['is_cro_paused']          = (($po->cro_status ?? '') === 'hold_pending' || !empty($po->cro_timer_paused_at));
 
-        // Release ke Warehouse dikunci untuk PO Cash/DP sebelum pembayaran di-approve Pak Dirangga (Finance), untuk PO Jasa Visilab, & untuk PO TLD sebelum KTP User lengkap
-        $page_data['can_release_wh']        = ($page_data['can_cro'] && ($po->cro_status ?? '') === 'sesuai' && !$isRejected && !$isPaymentBlockedWh && !$isVisilabJasa && (!$isTldPo || $isTldKtpComplete));
-        $page_data['can_update_pengiriman'] = ($ctx['can_update_pengiriman'] && !$isRejected && !$isPaymentBlockedWh && !$isVisilabJasa && ($curRelStatus !== 'belum_release' || $isGmApproved));
+        // Release CRO mendukung Warehouse (PO Barang) dan Ticketing / Instalasi (PO Jasa + mode perapian arsip)
+        $page_data['can_release_wh']         = ($page_data['can_cro'] && ($po->cro_status ?? '') === 'sesuai' && !$isRejected && (!$isTldPo || $isTldKtpComplete));
+        $page_data['can_update_pengiriman']  = ($ctx['can_update_pengiriman'] && $relTarget === 'warehouse' && !$isRejected && !$isPaymentBlockedWh && !$isVisilabJasa && ($curRelStatus !== 'belum_release' || $isGmApproved));
+        $page_data['can_update_release_jasa'] = (in_array($relTarget, ['ticketing', 'instalasi'], true) && $curRelStatus !== 'belum_release' && !$isRejected && ($ctx['can_teknisi_approver'] || $ctx['can_cro'] || isAdmin()));
         $page_data['count_indent']     = $this->md_po_system->countIndentItems($id_po);
         $page_data['indent_items']     = $this->md_po_system->getIndentItemsByPoId($id_po);
         $docTier = Md_po_system::getInvoicePasswordTier($po);
@@ -2114,6 +2145,99 @@ class Po_system extends CI_Controller
     }
 
     /**
+     * Pembatalan PO yang sudah terverifikasi GM / Manager Visilab tetapi DP / Pembayaran belum diterima.
+     * Dapat dilakukan oleh CRO, GM / Manager Visilab, atau Administrator dengan alasan wajib.
+     */
+    public function batalkan_po_belum_dp()
+    {
+        $id_encrypted = $this->input->post('id_po');
+        $id_po        = decrypt($id_encrypted);
+        $po           = $this->md_po_system->getPoById($id_po);
+
+        if (!$po) {
+            show_404();
+            return;
+        }
+
+        $ctx   = $this->_getCurrentUserContext();
+        $check = Md_po_system::canCancelUnpaidPo($po, $ctx);
+        if (empty($check['allowed'])) {
+            $this->session->set_flashdata('error', $check['reason'] ?: 'PO ini tidak memenuhi syarat pembatalan DP belum diterima.');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        $alasan = trim((string)$this->input->post('alasan_batal'));
+        if ($alasan === '') {
+            $this->session->set_flashdata('error', 'Alasan pembatalan PO wajib diisi!');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        $nowDt     = date('Y-m-d H:i:s');
+        $nama_user = $ctx['nama'] ?: 'CRO';
+        $myId      = $ctx['id'];
+
+        $data_update = [
+            'status'        => 'ditolak',
+            'status_proses' => 'DIBATALKAN',
+            'updated_at'    => $nowDt,
+        ];
+        if ($this->md_po_system->hasBatalColumns()) {
+            $data_update['batal_user_id'] = $myId;
+            $data_update['batal_date']    = $nowDt;
+            $data_update['batal_alasan']  = $alasan;
+        }
+
+        $this->md_po_system->updatePo($id_po, $data_update);
+        $this->md_po_system->syncIndentItemsToPoPending($id_po);
+
+        if (!empty($po->id_deal_afiliasi)) {
+            $this->_cleanupOldPoDealLink((int)$po->id_deal_afiliasi, $po->kode_masuk ?: ('PO#' . $po->id_po), true);
+        }
+
+        $logMsg = "PO DIBATALKAN oleh {$nama_user} (DP / Pembayaran belum diterima pasca-verifikasi final) | Alasan: {$alasan}";
+        $this->md_po_system->addLog($id_po, $po->status, 'ditolak', $logMsg, $myId, $nama_user);
+
+        $po_updated = $this->md_po_system->getPoById($id_po);
+        $noPoLabel  = $po_updated->no_po ?: $po_updated->kode_masuk;
+        $namaCust   = !empty($po_updated->nama_customer) ? $po_updated->nama_customer : ($po_updated->master_nama_customer ?? '-');
+        $isVisFlow  = !empty($po_updated->is_proses_visilab);
+
+        $notifIds = array_filter([
+            (int)($po_updated->gm_user_id ?? 0),
+            $isVisFlow ? 75 : 33,
+            (int)($po_updated->id_sales ?? 0),
+            (int)($po_updated->created_by ?? 0),
+            (int)($po_updated->cro_user_id ?? 0),
+            106,
+            107,
+            777,
+        ]);
+        if (!empty($notifIds)) {
+            $this->md_po_system->sendInAppNotif(
+                $notifIds,
+                $id_po,
+                $id_encrypted,
+                "[PO DIBATALKAN - DP BELUM DITERIMA] PO {$noPoLabel} ({$namaCust}) dibatalkan oleh {$nama_user}. Alasan: {$alasan}",
+                $myId
+            );
+        }
+
+        waPoProgressGroup([
+            'po'            => $po_updated,
+            'stage'         => 'batal_dp',
+            'action_by'     => $nama_user,
+            'action_status' => 'dibatalkan',
+            'batal_alasan'  => $alasan,
+            'link'          => base_url('po_system/detail/' . $id_encrypted),
+        ]);
+
+        $this->session->set_flashdata('success', 'PO No. ' . $noPoLabel . ' berhasil DIBATALKAN (DP / Pembayaran belum diterima). Notifikasi telah dikirim ke GM, Marketing, & Accounting.');
+        redirect('po_system/detail/' . $id_encrypted);
+    }
+
+    /**
      * Simpan Dokumen Pemenuhan / Kelengkapan (Fulfillment Post-Approval GM)
      */
     public function simpan_dokumen()
@@ -3140,6 +3264,12 @@ class Po_system extends CI_Controller
             return;
         }
 
+        if ($po->status === 'ditolak' || strtolower(trim((string)($po->gm_status ?? ''))) === 'ditolak' || Md_po_system::isPoCancelled($po)) {
+            $this->session->set_flashdata('error', 'PO yang berstatus DITOLAK / DIBATALKAN tidak dapat diperbarui status pemenuhan barangnya.');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
         $items_selected  = $this->input->post('items_ready'); // Array of id_item (kompatibel penuh + parsial)
         $item_qty_readys = $this->input->post('item_qty_ready');
         $item_catatans   = $this->input->post('item_catatan');
@@ -3298,8 +3428,8 @@ class Po_system extends CI_Controller
     }
 
     /**
-     * Aksi CRO (Opsi A): Release PO ke Warehouse untuk diproses pengirimannya
-     * sekaligus mengirim notice in-app Office ke Warehouse serta Marketing pemilik PO (tanpa WA).
+     * Aksi CRO: Release PO ke Warehouse (PO Barang), Sistem Ticketing (PO Jasa -> Approval Teknisi),
+     * atau Sistem Instalasi (PO Jasa -> Grup Teknisi / Visilab), termasuk Mode Perapian Arsip (tautkan tiket/jadwal existing tanpa mengganggu data lama).
      */
     public function release_to_warehouse()
     {
@@ -3312,98 +3442,295 @@ class Po_system extends CI_Controller
             return;
         }
 
-        $user       = $this->md_pengguna->getById(sessPenggunaId());
-        $nama_user  = is_array($user) ? $user[0]->nama : ($user->nama ?? 'CRO');
-        $my_jabatan = is_array($user) ? $user[0]->jabatan : ($user->jabatan ?? '');
-        $myId       = (int)sessPenggunaId();
-        $can_cro    = (isAdmin() || (function_exists('isCRO') && isCRO()) || in_array($myId, [1, 72, 725, 755, 778], true) || stripos($my_jabatan, 'CRO') !== false || stripos($my_jabatan, 'Customer Relationship') !== false || stripos($my_jabatan, 'Customer Care') !== false);
+        $ctx       = $this->_getCurrentUserContext();
+        $nama_user = $ctx['nama'] ?: 'CRO';
+        $myId      = $ctx['id'];
 
-        if (!$can_cro) {
-            $this->session->set_flashdata('error', 'Hanya CRO atau Administrator yang dapat me-release PO ke Warehouse!');
+        if (!$ctx['can_cro']) {
+            $this->session->set_flashdata('error', 'Hanya CRO atau Administrator yang dapat me-release PO!');
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }
 
-        $isRejected = ($po->status === 'ditolak' || strtolower(trim((string)($po->gm_status ?? ''))) === 'ditolak');
+        $isRejected = ($po->status === 'ditolak' || strtolower(trim((string)($po->gm_status ?? ''))) === 'ditolak' || Md_po_system::isPoCancelled($po));
         if ($isRejected) {
-            $this->session->set_flashdata('error', 'PO yang berstatus DITOLAK tidak dapat di-release ke Warehouse.');
+            $this->session->set_flashdata('error', 'PO yang berstatus DITOLAK / DIBATALKAN tidak dapat di-release.');
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }
 
         if (($po->cro_status ?? '') !== 'sesuai') {
-            $this->session->set_flashdata('error', 'PO harus lolos verifikasi CRO (Status: Sesuai) terlebih dahulu sebelum di-release ke Warehouse!');
+            $this->session->set_flashdata('error', 'PO harus lolos verifikasi CRO (Status: Sesuai) terlebih dahulu sebelum di-release!');
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }
 
-        if (!empty($po->is_proses_visilab) && ($po->visilab_jenis ?? '') === 'jasa') {
-            $this->session->set_flashdata('error', 'PO Visilab jenis Jasa tidak perlu di-release ke Warehouse (tindak lanjut melalui Form & Jadwal Staff Teknis di Card 3A).');
+        $target = strtolower(trim((string)$this->input->post('release_target')));
+        if (!in_array($target, ['warehouse', 'ticketing', 'instalasi'], true)) {
+            $target = 'warehouse';
+        }
+        $mode = strtolower(trim((string)$this->input->post('release_mode')));
+        if (!in_array($mode, ['baru', 'arsip'], true)) {
+            $mode = 'baru';
+        }
+        $isVisilabFlow = !empty($po->is_proses_visilab);
+        $isVisilabJasa = ($isVisilabFlow && ($po->visilab_jenis ?? '') === 'jasa');
+        $catatan       = trim((string)$this->input->post('release_wh_catatan'));
+        $now           = date('Y-m-d H:i:s');
+        $curStatus     = !empty($po->release_wh_status) ? $po->release_wh_status : 'belum_release';
+        $curTarget     = Md_po_system::getReleaseTarget($po);
+        $alreadyReleasedSameTarget = ($curStatus !== 'belum_release' && $curTarget === $target);
+
+        if ($target === 'warehouse') {
+            if ($isVisilabJasa) {
+                $this->session->set_flashdata('error', 'PO Visilab jenis Jasa tidak perlu di-release ke Warehouse. Silakan pilih tujuan Sistem Ticketing atau Sistem Instalasi.');
+                redirect('po_system/detail/' . $id_encrypted);
+                return;
+            }
+
+            if (Md_po_system::isPaymentBlockingWarehouse($po)) {
+                $this->session->set_flashdata('error', 'Release ke Warehouse terkunci! Untuk PO pembayaran Cash/DP, Bukti Pembayaran wajib diupload dan disetujui (Approved) oleh Pak Dirangga (Senior Finance) terlebih dahulu.');
+                redirect('po_system/detail/' . $id_encrypted);
+                return;
+            }
+
+            if ($isVisilabFlow && in_array($po->visilab_jenis ?? '', ['tld', 'tld_soca'], true) && !Md_po_system::isTldKtpComplete($po)) {
+                $this->session->set_flashdata('error', 'PO TLD belum dapat di-release ke Warehouse karena KTP User TLD belum dilengkapi (lengkapi pada Card 3A).');
+                redirect('po_system/detail/' . $id_encrypted);
+                return;
+            }
+
+            $data_update = [
+                'release_wh_catatan' => $catatan !== '' ? $catatan : null,
+                'updated_at'         => $now,
+            ];
+            if ($this->md_po_system->hasReleaseJasaColumns()) {
+                $data_update['release_target']     = 'warehouse';
+                $data_update['release_sub_target'] = null;
+                $data_update['release_mode']       = 'baru';
+            }
+
+            if (!$alreadyReleasedSameTarget) {
+                $data_update['release_wh_status']  = 'released';
+                $data_update['release_wh_user_id'] = $myId;
+                $data_update['release_wh_date']    = $now;
+            } else {
+                if (empty($po->release_wh_user_id)) {
+                    $data_update['release_wh_user_id'] = $myId;
+                }
+                if (empty($po->release_wh_date)) {
+                    $data_update['release_wh_date'] = $now;
+                }
+            }
+
+            $this->md_po_system->updatePo($id_po, $data_update);
+            $this->md_po_system->syncIndentItemsToPoPending($id_po);
+
+            $logMsg = $alreadyReleasedSameTarget
+                ? "Pembaruan Notice Release PO ke Warehouse oleh CRO (" . $nama_user . ")"
+                : "Notice Release PO: CRO (" . $nama_user . ") ➔ WAREHOUSE (Siap diproses pengiriman)";
+            if ($catatan !== '') {
+                $logMsg .= " | Catatan CRO: " . $catatan;
+            }
+            $this->md_po_system->addLog($id_po, $po->status, $po->status, $logMsg, $myId, $nama_user);
+
+            $po_updated = $this->md_po_system->getPoById($id_po);
+            $items      = $this->md_po_system->getItemsByPoId($id_po);
+            $namaCust   = !empty($po_updated->nama_customer) ? $po_updated->nama_customer : ($po_updated->master_nama_customer ?? '-');
+            $noPoLabel  = $po_updated->no_po ?: $po_updated->kode_masuk;
+
+            $whUsers = $this->md_po_system->getWarehouseUsers();
+            $whIds   = [];
+            foreach ($whUsers as $wu) {
+                $whIds[] = (int)$wu->pengguna_id;
+            }
+            if (!empty($whIds)) {
+                $notifWhMsg = "[RELEASE CRO ➔ WH] PO {$noPoLabel} ({$namaCust}) di-release oleh {$nama_user} untuk diproses pengiriman.";
+                $this->md_po_system->sendInAppNotif($whIds, $id_po, $id_encrypted, $notifWhMsg, $myId);
+            }
+
+            $mktIds = array_filter([
+                !empty($po_updated->id_sales) ? (int)$po_updated->id_sales : 0,
+                !empty($po_updated->created_by) ? (int)$po_updated->created_by : 0,
+            ]);
+            if (!empty($mktIds)) {
+                $notifMktMsg = "[INFO PO RELEASED] PO {$noPoLabel} ({$namaCust}) sudah di-release CRO ({$nama_user}) ke Warehouse.";
+                $this->md_po_system->sendInAppNotif($mktIds, $id_po, $id_encrypted, $notifMktMsg, $myId);
+            }
+
+            waPoReleaseWarehouse([
+                'po'        => $po_updated,
+                'items'     => $items,
+                'action_by' => $nama_user,
+                'catatan'   => $catatan,
+                'is_update' => $alreadyReleasedSameTarget,
+                'link'      => base_url('po_system/detail/' . $id_encrypted),
+            ]);
+
+            $this->session->set_flashdata(
+                'success',
+                $alreadyReleasedSameTarget
+                    ? 'Catatan & Notice Release PO ke Warehouse berhasil diperbarui dan dikirim ulang (Office & WA)!'
+                    : 'Notice Release PO dari CRO ke Warehouse berhasil dikirim via Notifikasi Office & WA!'
+            );
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }
 
+        // ==================== JALUR PO JASA: SISTEM TICKETING ATAU SISTEM INSTALASI ====================
+        $subTarget = strtolower(trim((string)$this->input->post('release_sub_target')));
+        if ($target === 'ticketing') {
+            if (!in_array($subTarget, ['teknisi', 'visilab'], true)) {
+                $subTarget = $isVisilabFlow ? 'visilab' : 'teknisi';
+            }
+        } else {
+            if (!in_array($subTarget, ['teknisi', 'visilab', 'teknisi_visilab'], true)) {
+                $subTarget = $isVisilabFlow ? 'visilab' : 'teknisi';
+            }
+        }
+
+        $tiketId    = (int)$this->input->post('release_tiket_id');
+        $tiketKode  = trim((string)$this->input->post('release_tiket_kode'));
+        $jadwalId   = (int)$this->input->post('release_jadwal_id');
+        $jadwalKode = trim((string)$this->input->post('release_jadwal_kode'));
+
+        if ($tiketId > 0) {
+            $tkRow = $this->md_po_system->getLinkedTiketById($tiketId);
+            if ($tkRow) {
+                $tiketKode = (string)($tkRow->kode_tiket ?: $tiketKode);
+            } else {
+                $tiketId = 0;
+            }
+        }
+        if ($jadwalId > 0) {
+            $jdRow = $this->md_po_system->getLinkedJadwalById($jadwalId);
+            if ($jdRow) {
+                $jadwalKode = (string)($jdRow->kode_jadwal ?: $jadwalKode);
+                if ($tiketId <= 0 && !empty($jdRow->id_tiket)) {
+                    $tiketId = (int)$jdRow->id_tiket;
+                }
+                if ($tiketKode === '' && !empty($jdRow->kode_tiket)) {
+                    $tiketKode = (string)$jdRow->kode_tiket;
+                }
+            } else {
+                $jadwalId = 0;
+            }
+        }
+
+        $targetLabel = ($target === 'ticketing') ? 'Sistem Ticketing' : 'Sistem Instalasi';
+        $subLabelMap = ['teknisi' => 'Teknisi', 'visilab' => 'Visilab', 'teknisi_visilab' => 'Teknisi & Visilab'];
+        $subLabel    = $subLabelMap[$subTarget] ?? 'Teknisi';
+
+        if ($mode === 'arsip') {
+            // Mode perapian administrasi: wajib punya nomor/tautan tiket atau jadwal existing; tidak mengubah tabel tiket/jadwal dan tidak mengirim notif ulang
+            $hasRef = ($target === 'ticketing')
+                ? ($tiketId > 0 || $tiketKode !== '')
+                : ($jadwalId > 0 || $jadwalKode !== '' || $tiketId > 0 || $tiketKode !== '');
+            if (!$hasRef) {
+                $this->session->set_flashdata('error', 'Untuk Mode Perapian Administrasi (Sudah Selesai), mohon pilih atau isi Nomor Tiket / Kode Jadwal Instalasi yang sudah ada terlebih dahulu!');
+                redirect('po_system/detail/' . $id_encrypted);
+                return;
+            }
+
+            $data_update = [
+                'release_wh_status'       => 'terkirim',
+                'release_wh_user_id'      => !empty($po->release_wh_user_id) ? $po->release_wh_user_id : $myId,
+                'release_wh_date'         => !empty($po->release_wh_date) ? $po->release_wh_date : $now,
+                'release_wh_catatan'      => $catatan !== '' ? $catatan : null,
+                'wh_terkirim_date'        => !empty($po->wh_terkirim_date) ? $po->wh_terkirim_date : $now,
+                'wh_updated_by'           => $myId,
+                'wh_updated_at'           => $now,
+                'updated_at'              => $now,
+            ];
+            if ($this->md_po_system->hasReleaseJasaColumns()) {
+                $data_update['release_target']          = $target;
+                $data_update['release_sub_target']      = $subTarget;
+                $data_update['release_mode']            = 'arsip';
+                $data_update['release_tiket_id']        = $tiketId > 0 ? $tiketId : null;
+                $data_update['release_tiket_kode']      = $tiketKode !== '' ? $tiketKode : null;
+                $data_update['release_jadwal_id']       = $jadwalId > 0 ? $jadwalId : null;
+                $data_update['release_jadwal_kode']     = $jadwalKode !== '' ? $jadwalKode : null;
+                $data_update['release_teknisi_status']  = 'selesai';
+                $data_update['release_teknisi_user_id'] = $myId;
+                $data_update['release_teknisi_date']    = $now;
+                $data_update['release_teknisi_catatan'] = 'Perapian administrasi — tertaut ke data existing (selesai)';
+            }
+
+            $this->md_po_system->updatePo($id_po, $data_update);
+            $this->md_po_system->syncIndentItemsToPoPending($id_po);
+
+            $refParts = [];
+            if ($tiketKode !== '') $refParts[] = 'Tiket: ' . $tiketKode;
+            if ($jadwalKode !== '') $refParts[] = 'Jadwal: ' . $jadwalKode;
+            $refStr = implode(' | ', $refParts);
+            $logMsg = "Perapian Administrasi PO Jasa: CRO ({$nama_user}) menautkan PO ke {$targetLabel} ({$subLabel}) [SUDAH SELESAI - {$refStr}] tanpa mengubah tiket/jadwal lama & tanpa notif ulang.";
+            if ($catatan !== '') $logMsg .= " | Catatan: " . $catatan;
+            $this->md_po_system->addLog($id_po, $po->status, $po->status, $logMsg, $myId, $nama_user);
+
+            $this->session->set_flashdata('success', "Perapian administrasi berhasil! PO ditautkan ke {$targetLabel} ({$refStr}) dengan status Selesai — tiket/jadwal lama tidak berubah dan tidak ada notifikasi ulang yang dikirim.");
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        // Mode Release Baru (berjalan normal untuk PO Jasa baru)
         if (Md_po_system::isPaymentBlockingWarehouse($po)) {
-            $this->session->set_flashdata('error', 'Release ke Warehouse terkunci! Untuk PO pembayaran Cash/DP, Bukti Pembayaran wajib diupload dan disetujui (Approved) oleh Pak Dirangga (Senior Finance) terlebih dahulu.');
+            $this->session->set_flashdata('error', 'Release baru terkunci! Untuk PO pembayaran Cash/DP, pembayaran wajib di-approve Accounting/Finance terlebih dahulu. (Untuk perapian PO lama yang sudah selesai, gunakan Mode Perapian Administrasi.)');
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }
-
-        if (!empty($po->is_proses_visilab) && in_array($po->visilab_jenis ?? '', ['tld', 'tld_soca'], true) && !Md_po_system::isTldKtpComplete($po)) {
-            $this->session->set_flashdata('error', 'PO TLD belum dapat di-release ke Warehouse karena KTP User TLD belum dilengkapi (lengkapi pada Card 3A).');
-            redirect('po_system/detail/' . $id_encrypted);
-            return;
-        }
-
-        $catatan         = trim((string)$this->input->post('release_wh_catatan'));
-        $now             = date('Y-m-d H:i:s');
-        $curStatus       = !empty($po->release_wh_status) ? $po->release_wh_status : 'belum_release';
-        $alreadyReleased = ($curStatus !== 'belum_release');
 
         $data_update = [
             'release_wh_catatan' => $catatan !== '' ? $catatan : null,
             'updated_at'         => $now,
         ];
-
-        if (!$alreadyReleased) {
+        if (!$alreadyReleasedSameTarget) {
             $data_update['release_wh_status']  = 'released';
             $data_update['release_wh_user_id'] = $myId;
             $data_update['release_wh_date']    = $now;
         } else {
-            // Jangan kemundurkan status pengiriman bila Warehouse sudah memproses lebih lanjut
-            if (empty($po->release_wh_user_id)) {
-                $data_update['release_wh_user_id'] = $myId;
-            }
-            if (empty($po->release_wh_date)) {
-                $data_update['release_wh_date'] = $now;
+            if (empty($po->release_wh_user_id)) $data_update['release_wh_user_id'] = $myId;
+            if (empty($po->release_wh_date)) $data_update['release_wh_date'] = $now;
+        }
+        if ($this->md_po_system->hasReleaseJasaColumns()) {
+            $data_update['release_target']      = $target;
+            $data_update['release_sub_target']  = $subTarget;
+            $data_update['release_mode']        = 'baru';
+            if ($tiketId > 0) $data_update['release_tiket_id'] = $tiketId;
+            if ($tiketKode !== '') $data_update['release_tiket_kode'] = $tiketKode;
+            if ($jadwalId > 0) $data_update['release_jadwal_id'] = $jadwalId;
+            if ($jadwalKode !== '') $data_update['release_jadwal_kode'] = $jadwalKode;
+            if (!$alreadyReleasedSameTarget || empty($po->release_teknisi_status) || $po->release_teknisi_status === 'ditolak') {
+                $data_update['release_teknisi_status']  = ($target === 'ticketing') ? 'menunggu_approval' : 'menunggu_open';
+                $data_update['release_teknisi_user_id'] = null;
+                $data_update['release_teknisi_date']    = null;
+                $data_update['release_teknisi_catatan'] = null;
             }
         }
 
         $this->md_po_system->updatePo($id_po, $data_update);
         $this->md_po_system->syncIndentItemsToPoPending($id_po);
 
-        $logMsg = $alreadyReleased
-            ? "Pembaruan Notice Release PO ke Warehouse oleh CRO (" . $nama_user . ")"
-            : "Notice Release PO: CRO (" . $nama_user . ") ➔ WAREHOUSE (Siap diproses pengiriman)";
-        if ($catatan !== '') {
-            $logMsg .= " | Catatan CRO: " . $catatan;
-        }
+        $logMsg = ($target === 'ticketing')
+            ? "Release PO Jasa: CRO ({$nama_user}) ➔ SISTEM TICKETING ({$subLabel} — Menunggu Approval Teknisi untuk support ticketing)"
+            : "Release PO Jasa: CRO ({$nama_user}) ➔ SISTEM INSTALASI (Grup {$subLabel} — Open Sistem Instalasi)";
+        if ($catatan !== '') $logMsg .= " | Catatan CRO: " . $catatan;
         $this->md_po_system->addLog($id_po, $po->status, $po->status, $logMsg, $myId, $nama_user);
 
-        // Kirim Notifikasi In-App Office (Lonceng Header) & WA ke Tim Warehouse & Marketing pemilik PO
         $po_updated = $this->md_po_system->getPoById($id_po);
         $items      = $this->md_po_system->getItemsByPoId($id_po);
         $namaCust   = !empty($po_updated->nama_customer) ? $po_updated->nama_customer : ($po_updated->master_nama_customer ?? '-');
         $noPoLabel  = $po_updated->no_po ?: $po_updated->kode_masuk;
 
-        $whUsers = $this->md_po_system->getWarehouseUsers();
-        $whIds   = [];
-        foreach ($whUsers as $wu) {
-            $whIds[] = (int)$wu->pengguna_id;
+        $picUsers = $this->md_po_system->getTeknisiApproverUsers($subTarget);
+        $picIds   = [];
+        foreach ($picUsers as $pu) {
+            $picIds[] = (int)$pu->pengguna_id;
         }
-        if (!empty($whIds)) {
-            $notifWhMsg = "[RELEASE CRO ➔ WH] PO {$noPoLabel} ({$namaCust}) di-release oleh {$nama_user} untuk diproses pengiriman.";
-            $this->md_po_system->sendInAppNotif($whIds, $id_po, $id_encrypted, $notifWhMsg, $myId);
+        if (!empty($picIds)) {
+            $notifPicMsg = ($target === 'ticketing')
+                ? "[APPROVAL TICKETING PO JASA] CRO ({$nama_user}) me-release PO {$noPoLabel} ({$namaCust}) ke Sistem Ticketing. Mohon approval Teknisi untuk support kebutuhan ticketing."
+                : "[OPEN SISTEM INSTALASI PO JASA] CRO ({$nama_user}) me-release PO {$noPoLabel} ({$namaCust}) ke Grup {$subLabel} untuk open di Sistem Instalasi.";
+            $this->md_po_system->sendInAppNotif($picIds, $id_po, $id_encrypted, $notifPicMsg, $myId);
         }
 
         $mktIds = array_filter([
@@ -3411,27 +3738,241 @@ class Po_system extends CI_Controller
             !empty($po_updated->created_by) ? (int)$po_updated->created_by : 0,
         ]);
         if (!empty($mktIds)) {
-            $notifMktMsg = "[INFO PO RELEASED] PO {$noPoLabel} ({$namaCust}) sudah di-release CRO ({$nama_user}) ke Warehouse.";
+            $notifMktMsg = "[INFO PO JASA RELEASED] PO {$noPoLabel} ({$namaCust}) di-release CRO ({$nama_user}) ke {$targetLabel} ({$subLabel}).";
             $this->md_po_system->sendInAppNotif($mktIds, $id_po, $id_encrypted, $notifMktMsg, $myId);
         }
 
-        // Kirim Notifikasi WA ke Grup Gudang, Grup Marketing/Visilab, dan Personal Marketing pemilik PO
-        waPoReleaseWarehouse([
-            'po'        => $po_updated,
-            'items'     => $items,
-            'action_by' => $nama_user,
-            'catatan'   => $catatan,
-            'is_update' => $alreadyReleased,
-            'link'      => base_url('po_system/detail/' . $id_encrypted),
+        waPoReleaseJasa([
+            'po'         => $po_updated,
+            'items'      => $items,
+            'target'     => $target,
+            'sub_target' => $subTarget,
+            'action_by'  => $nama_user,
+            'catatan'    => $catatan,
+            'is_update'  => $alreadyReleasedSameTarget,
+            'pic_users'  => $picUsers,
+            'link'       => base_url('po_system/detail/' . $id_encrypted),
         ]);
 
         $this->session->set_flashdata(
             'success',
-            $alreadyReleased
-                ? 'Catatan & Notice Release PO ke Warehouse berhasil diperbarui dan dikirim ulang (Office & WA)!'
-                : 'Notice Release PO dari CRO ke Warehouse berhasil dikirim via Notifikasi Office & WA!'
+            ($target === 'ticketing')
+                ? "Release PO Jasa ke Sistem Ticketing berhasil! Permintaan approval telah dikirim ke {$subLabel} (Office & WA)."
+                : "Release PO Jasa ke Sistem Instalasi berhasil! Pemberitahuan telah dikirim ke Grup {$subLabel} untuk open di Sistem Instalasi."
         );
         redirect('po_system/detail/' . $id_encrypted);
+    }
+
+    /**
+     * Approval Teknisi (untuk Release Ticketing) & Update Progres / Tautan Tiket / Jadwal Instalasi PO Jasa
+     */
+    public function update_release_jasa()
+    {
+        $id_encrypted = $this->input->post('id_po');
+        $id_po        = decrypt($id_encrypted);
+        $po           = $this->md_po_system->getPoById($id_po);
+
+        if (!$po) {
+            show_404();
+            return;
+        }
+
+        $ctx       = $this->_getCurrentUserContext();
+        $nama_user = $ctx['nama'] ?: 'Teknisi';
+        $myId      = $ctx['id'];
+
+        $target = Md_po_system::getReleaseTarget($po);
+        if (!in_array($target, ['ticketing', 'instalasi'], true)) {
+            $this->session->set_flashdata('error', 'PO ini tidak berada di jalur release Sistem Ticketing / Sistem Instalasi.');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        if ($po->status === 'ditolak' || strtolower(trim((string)($po->gm_status ?? ''))) === 'ditolak' || Md_po_system::isPoCancelled($po)) {
+            $this->session->set_flashdata('error', 'PO yang berstatus DITOLAK / DIBATALKAN tidak dapat diperbarui.');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        $keputusan = strtolower(trim((string)$this->input->post('keputusan_jasa')));
+        if (!in_array($keputusan, ['disetujui', 'selesai', 'ditolak'], true)) {
+            $this->session->set_flashdata('error', 'Pilihan status tindak lanjut PO Jasa tidak valid.');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        $canAct = ($ctx['can_teknisi_approver'] || $ctx['can_cro'] || isAdmin());
+        if ($target === 'ticketing' && in_array($keputusan, ['disetujui', 'ditolak'], true) && !$ctx['can_teknisi_approver'] && !isAdmin()) {
+            $this->session->set_flashdata('error', 'Approval kebutuhan Ticketing hanya dapat dilakukan oleh PIC Teknisi / Head of Technician / Visilab / Administrator.');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+        if (!$canAct) {
+            $this->session->set_flashdata('error', 'Anda tidak memiliki hak akses untuk memperbarui tindak lanjut PO Jasa ini.');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        $catatan = trim((string)$this->input->post('release_teknisi_catatan'));
+        if ($keputusan === 'ditolak' && $catatan === '') {
+            $this->session->set_flashdata('error', 'Catatan / alasan penolakan wajib diisi!');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        $tiketId    = (int)$this->input->post('release_tiket_id');
+        $tiketKode  = trim((string)$this->input->post('release_tiket_kode'));
+        $jadwalId   = (int)$this->input->post('release_jadwal_id');
+        $jadwalKode = trim((string)$this->input->post('release_jadwal_kode'));
+
+        if ($tiketId > 0) {
+            $tkRow = $this->md_po_system->getLinkedTiketById($tiketId);
+            if ($tkRow) {
+                $tiketKode = (string)($tkRow->kode_tiket ?: $tiketKode);
+            } else {
+                $tiketId = 0;
+            }
+        }
+        if ($jadwalId > 0) {
+            $jdRow = $this->md_po_system->getLinkedJadwalById($jadwalId);
+            if ($jdRow) {
+                $jadwalKode = (string)($jdRow->kode_jadwal ?: $jadwalKode);
+            } else {
+                $jadwalId = 0;
+            }
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $newRelWhStatus = ($keputusan === 'selesai') ? 'terkirim' : (($keputusan === 'disetujui') ? 'diproses_gudang' : 'released');
+
+        $data_update = [
+            'release_wh_status'       => $newRelWhStatus,
+            'release_teknisi_status'  => $keputusan,
+            'release_teknisi_user_id' => $myId,
+            'release_teknisi_date'    => $now,
+            'release_teknisi_catatan' => $catatan !== '' ? $catatan : null,
+            'wh_updated_by'           => $myId,
+            'wh_updated_at'           => $now,
+            'updated_at'              => $now,
+        ];
+        if ($keputusan === 'disetujui' && empty($po->wh_proses_date)) {
+            $data_update['wh_proses_date']    = $now;
+            $data_update['wh_proses_user_id'] = $myId;
+        }
+        if ($keputusan === 'selesai') {
+            $data_update['wh_terkirim_date'] = $now;
+        }
+        if ($tiketId > 0) {
+            $data_update['release_tiket_id'] = $tiketId;
+        }
+        if ($tiketKode !== '') {
+            $data_update['release_tiket_kode'] = $tiketKode;
+        }
+        if ($jadwalId > 0) {
+            $data_update['release_jadwal_id'] = $jadwalId;
+        }
+        if ($jadwalKode !== '') {
+            $data_update['release_jadwal_kode'] = $jadwalKode;
+        }
+
+        $this->md_po_system->updatePo($id_po, $data_update);
+
+        $targetLabel = ($target === 'ticketing') ? 'Sistem Ticketing' : 'Sistem Instalasi';
+        $statusTxt = ($keputusan === 'selesai')
+            ? 'SELESAI'
+            : (($keputusan === 'disetujui')
+                ? ($target === 'ticketing' ? 'DISETUJUI TEKNISI (Support Ticketing)' : 'OPEN SISTEM INSTALASI')
+                : 'DITOLAK / PERLU KOORDINASI');
+
+        $logMsg = "Update {$targetLabel} oleh {$nama_user}: {$statusTxt}";
+        if ($tiketKode !== '') $logMsg .= " | Tiket: {$tiketKode}";
+        if ($jadwalKode !== '') $logMsg .= " | Jadwal: {$jadwalKode}";
+        if ($catatan !== '') $logMsg .= " | Catatan: {$catatan}";
+        $this->md_po_system->addLog($id_po, $po->status, $po->status, $logMsg, $myId, $nama_user);
+
+        $po_updated = $this->md_po_system->getPoById($id_po);
+        $noPoLabel  = $po_updated->no_po ?: $po_updated->kode_masuk;
+        $namaCust   = !empty($po_updated->nama_customer) ? $po_updated->nama_customer : ($po_updated->master_nama_customer ?? '-');
+
+        $notifyIds = array_filter([
+            (int)($po_updated->release_wh_user_id ?? 0),
+            (int)($po_updated->cro_user_id ?? 0),
+            (int)($po_updated->id_sales ?? 0),
+            (int)($po_updated->created_by ?? 0),
+            725,
+        ]);
+        if (!empty($notifyIds)) {
+            $this->md_po_system->sendInAppNotif(
+                $notifyIds,
+                $id_po,
+                $id_encrypted,
+                "[{$targetLabel}] PO {$noPoLabel} ({$namaCust}): {$statusTxt} oleh {$nama_user}" . ($tiketKode !== '' ? " (Tiket: {$tiketKode})" : '') . ($jadwalKode !== '' ? " (Jadwal: {$jadwalKode})" : '') . '.',
+                $myId
+            );
+        }
+
+        waPoReleaseJasaUpdate([
+            'po'          => $po_updated,
+            'target'      => $target,
+            'keputusan'   => $keputusan,
+            'status_text' => $statusTxt,
+            'action_by'   => $nama_user,
+            'catatan'     => $catatan,
+            'tiket_kode'  => $tiketKode ?: ($po_updated->release_tiket_kode ?? ''),
+            'jadwal_kode' => $jadwalKode ?: ($po_updated->release_jadwal_kode ?? ''),
+            'link'        => base_url('po_system/detail/' . $id_encrypted),
+        ]);
+
+        $this->session->set_flashdata('success', "Status {$targetLabel} berhasil diperbarui menjadi: {$statusTxt}!");
+        redirect('po_system/detail/' . $id_encrypted);
+    }
+
+    /**
+     * Endpoint AJAX read-only: cari tiket existing di sistem Ticketing untuk tautan perapian arsip PO Jasa
+     */
+    public function cari_tiket_existing()
+    {
+        $q    = trim((string)$this->input->get('q'));
+        $rows = $this->md_po_system->searchExistingTickets($q, 20);
+        $statusMap = [1 => 'New', 2 => 'On Progress', 3 => 'Review/Revisi', 4 => 'Closed', 5 => 'Closed'];
+        $items = [];
+        foreach ($rows as $r) {
+            $stNum = (int)($r->status_tiket ?? 0);
+            $items[] = [
+                'id_tiket'   => (int)$r->id_tiket,
+                'kode_tiket' => (string)($r->kode_tiket ?? ''),
+                'subject'    => (string)($r->subject ?? ''),
+                'pelanggan'  => (string)($r->nama_pelanggan ?? ''),
+                'status'     => $statusMap[$stNum] ?? ('Status ' . $stNum),
+                'tanggal'    => !empty($r->created_at) ? date('d/m/Y', strtotime($r->created_at)) : '',
+                'detail_url' => base_url('tiket/show/detail_tiket/' . encrypt($r->id_tiket)),
+            ];
+        }
+        $this->output->set_content_type('application/json', 'utf-8')->set_output(json_encode(['status' => true, 'items' => $items]));
+    }
+
+    /**
+     * Endpoint AJAX read-only: cari jadwal instalasi existing untuk tautan perapian arsip PO Jasa
+     */
+    public function cari_jadwal_instalasi_existing()
+    {
+        $q    = trim((string)$this->input->get('q'));
+        $rows = $this->md_po_system->searchExistingJadwalInstalasi($q, 20);
+        $items = [];
+        foreach ($rows as $r) {
+            $items[] = [
+                'id'             => (int)$r->id,
+                'kode_jadwal'    => (string)($r->kode_jadwal ?? ''),
+                'no_po'          => (string)($r->no_po ?? ''),
+                'nama_customer'  => (string)($r->nama_customer ?? ''),
+                'unit_instalasi' => (string)($r->unit_instalasi ?? ''),
+                'jenis_po'       => (string)($r->jenis_po ?? ''),
+                'kode_tiket'     => (string)($r->kode_tiket ?? ''),
+                'tanggal'        => !empty($r->tanggal_mulai) ? date('d/m/Y', strtotime($r->tanggal_mulai)) : '',
+                'status'         => strtoupper((string)($r->status ?? '')),
+            ];
+        }
+        $this->output->set_content_type('application/json', 'utf-8')->set_output(json_encode(['status' => true, 'items' => $items]));
     }
 
     /**
@@ -3458,12 +3999,18 @@ class Po_system extends CI_Controller
             return;
         }
 
-        $isRejected   = ($po->status === 'ditolak' || strtolower(trim((string)($po->gm_status ?? ''))) === 'ditolak');
+        $isRejected   = ($po->status === 'ditolak' || strtolower(trim((string)($po->gm_status ?? ''))) === 'ditolak' || Md_po_system::isPoCancelled($po));
         $curRelStatus = !empty($po->release_wh_status) ? $po->release_wh_status : 'belum_release';
         $isGmApproved = in_array(strtolower(trim((string)($po->gm_status ?? ''))), ['disetujui', 'sesuai'], true);
 
         if ($isRejected) {
-            $this->session->set_flashdata('error', 'PO yang berstatus DITOLAK tidak dapat diproses pengirimannya.');
+            $this->session->set_flashdata('error', 'PO yang berstatus DITOLAK / DIBATALKAN tidak dapat diproses pengirimannya.');
+            redirect('po_system/detail/' . $id_encrypted);
+            return;
+        }
+
+        if (Md_po_system::getReleaseTarget($po) !== 'warehouse') {
+            $this->session->set_flashdata('error', 'PO ini di-release ke Sistem Ticketing / Instalasi, bukan melalui pengiriman Warehouse.');
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }

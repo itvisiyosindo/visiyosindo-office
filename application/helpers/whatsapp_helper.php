@@ -3503,7 +3503,8 @@ function waPoProgressGroup($data)
 	$status_proses = strtoupper(trim($po->status_proses ?? ''));
 	$indent_items  = $data['indent_items'] ?? [];
 	$has_indent    = ($action_status === 'hold_indent' || $cro_st === 'hold_indent' || $status_proses === 'HOLD / INDENT' || $cro_stok === 'STOK TIDAK READY' || $cro_stok === 'PROSES SEBAGIAN' || !empty($indent_items));
-	$is_gm_acc     = ($gm_st === 'disetujui' || ($stage === 'gm' && $action_status === 'disetujui'));
+	$is_batal_dp   = ($stage === 'batal_dp' || $action_status === 'dibatalkan' || $status_proses === 'DIBATALKAN');
+	$is_gm_acc     = !$is_batal_dp && ($gm_st === 'disetujui' || ($stage === 'gm' && $action_status === 'disetujui'));
 	$has_bukti_bayar          = !empty($data['bukti_bayar_link']) || !empty($po->doc_cro_bukti_bayar);
 	$fin_bayar_st             = strtolower(trim((string)($po->finance_bayar_status ?? '')));
 	$fin_bayar_jenis          = strtolower(trim((string)($data['finance_bayar_jenis'] ?? ($po->finance_bayar_jenis ?? ''))));
@@ -3612,6 +3613,11 @@ function waPoProgressGroup($data)
 		$headerText = "*🔴 NOTIFIKASI REVISI PO CUSTOMER*";
 		$statusHighlight = "🔴 *Status Terkini*: *PERLU REVISI* (oleh " . $action_by . ")\n";
 		$statusColorInfo = "🔴 *Informasi Status [MERAH - REVISI]*: Data PO memerlukan perbaikan/revisi sebelum dapat dilanjutkan.";
+	} elseif ($is_batal_dp) {
+		$alasanBatalTxt = trim((string)($data['batal_alasan'] ?? ($po->batal_alasan ?? '')));
+		$headerText = "*🚫 NOTIFIKASI PEMBATALAN PO — DP / PEMBAYARAN BELUM DITERIMA*";
+		$statusHighlight = "🚫 *Status Terkini*: *PO DIBATALKAN* oleh " . $action_by . " (DP / Pembayaran belum diterima)\n";
+		$statusColorInfo = "🚫 *Informasi Status [DIBATALKAN]*: PO dibatalkan oleh *" . $action_by . "* karena pembayaran DP/Cash belum diterima." . ($alasanBatalTxt !== '' ? " Alasan: \"" . $alasanBatalTxt . "\"" : "");
 	} elseif ($action_status === 'ditolak') {
 		$headerText = "*🔴 NOTIFIKASI PENOLAKAN PO CUSTOMER*";
 		$statusHighlight = "🔴 *Status Terkini*: *PO DITOLAK* (oleh " . $action_by . ")\n";
@@ -3716,7 +3722,9 @@ function waPoProgressGroup($data)
 	$gm_by = $data['nama_gm'] ?? ($po->nama_gm ?? ($is_visilab_flow ? 'Bu Mega' : 'GM'));
 	$gmLabelShort = $is_visilab_flow ? 'Manager Visilab' : 'GM';
 	if ($gm_st === 'disetujui') {
-		if ($is_waiting_payment) {
+		if ($is_batal_dp) {
+			$p_gm = "🚫 Disetujui " . $gmLabelShort . " (" . $gm_by . ") — *DIBATALKAN (DP Belum Diterima)*";
+		} elseif ($is_waiting_payment) {
 			$p_gm = "🟡 Disetujui " . $gmLabelShort . " (" . $gm_by . ") — *PO dapat di Proses setelah pembayaran*";
 		} elseif ($is_bukti_bayar_approved) {
 			$p_gm = "🟢 Disetujui " . $gmLabelShort . " (" . $gm_by . ") — *PO dapat di proses seluruhnya*";
@@ -3922,6 +3930,7 @@ function waPoProgressGroup($data)
 	} else {
 		$targets = [$baseGroup];
 		$isPendingOnlyStage = (
+			$is_batal_dp ||
 			$stage === 'visilab_pi' ||
 			($stage === 'bukti_bayar' && $action_status === 'menunggu_finance') ||
 			($stage === 'finance_bayar' && $action_status !== 'disetujui')
@@ -4219,6 +4228,221 @@ function waPoReleaseWarehouse($data)
 	}
 
 	return $res;
+}
+
+/**
+ * Notifikasi WhatsApp untuk Release PO Jasa oleh CRO ke Sistem Ticketing (Approval Teknisi)
+ * atau Sistem Instalasi (Grup Teknisi / Grup Visilab) — hanya untuk Mode Release Baru (bukan Arsip).
+ */
+function waPoReleaseJasa($data)
+{
+	if (!ENABLE_WA_PO_NOTIF) {
+		return false;
+	}
+
+	$marketingGroup = defined('WA_GROUP_MARKETING') ? WA_GROUP_MARKETING : (getenv('WA_GROUP_MARKETING') ?: (isset($_ENV['WA_GROUP_MARKETING']) ? $_ENV['WA_GROUP_MARKETING'] : '6281261457547-1569293240@g.us'));
+	$teknisiGroup   = defined('WA_GROUP_TEKNISI') ? WA_GROUP_TEKNISI : (getenv('WA_GROUP_TEKNISI') ?: (isset($_ENV['WA_GROUP_TEKNISI']) ? $_ENV['WA_GROUP_TEKNISI'] : '6281261457547-1578895457@g.us'));
+	$visilabGroup   = defined('WA_GROUP_VISILAB') ? WA_GROUP_VISILAB : '6282292491248-1534836596@g.us';
+
+	$po         = $data['po'] ?? null;
+	$items      = $data['items'] ?? [];
+	$target     = strtolower(trim((string)($data['target'] ?? 'ticketing')));
+	$subTarget  = strtolower(trim((string)($data['sub_target'] ?? 'teknisi')));
+	$action_by  = $data['action_by'] ?? 'CRO';
+	$catatan    = trim((string)($data['catatan'] ?? ($po->release_wh_catatan ?? '')));
+	$is_update  = !empty($data['is_update']);
+	$link       = !empty($data['link']) ? $data['link'] : 'https://office.visiyosindo.id/po_system';
+	$picUsers   = is_array($data['pic_users'] ?? null) ? $data['pic_users'] : [];
+
+	$no_po         = !empty($po->no_po) ? $po->no_po : '-';
+	$kode_masuk    = !empty($po->kode_masuk) ? $po->kode_masuk : '-';
+	$nama_customer = !empty($po->nama_customer) ? $po->nama_customer : (!empty($po->master_nama_customer) ? $po->master_nama_customer : '-');
+	$alamat_kirim  = !empty($po->alamat_pengiriman) ? $po->alamat_pengiriman : (!empty($po->alamat_customer) ? $po->alamat_customer : '-');
+	$pic_penerima  = trim((string)($po->pic_penerima_nama ?? ''));
+	$pic_nohp      = trim((string)($po->pic_penerima_nohp ?? ''));
+	$nama_sales    = !empty($po->nama_sales) ? $po->nama_sales : (!empty($po->nama_pembuat) ? $po->nama_pembuat : '-');
+
+	$itemLines = [];
+	if (!empty($items) && is_array($items)) {
+		foreach ($items as $idx => $it) {
+			$nm  = $it->nama_barang ?? '-';
+			$sat = $it->satuan ?? 'Unit';
+			$qty = isset($it->qty) ? (float)$it->qty : 0;
+			$itemLines[] = ($idx + 1) . '. ' . $nm . ' (' . $qty . ' ' . $sat . ')';
+		}
+	}
+
+	$subLabelMap = ['teknisi' => 'TEKNISI', 'visilab' => 'VISILAB', 'teknisi_visilab' => 'TEKNISI & VISILAB'];
+	$subLabel    = $subLabelMap[$subTarget] ?? 'TEKNISI';
+
+	if ($target === 'ticketing') {
+		$header = $is_update
+			? "*🎫 UPDATE RELEASE PO JASA ➔ SISTEM TICKETING*"
+			: "*🎫 RELEASE PO JASA: CRO ➔ SISTEM TICKETING (APPROVAL " . $subLabel . ")*";
+		$instruksi = "👉 *Mohon PIC " . $subLabel . "* meninjau & melakukan *Approval Support Ticketing* pada tautan Detail PO berikut, lalu lanjutkan pembuatan tiket di Sistem Ticketing:\n" .
+			"🔗 *Detail & Approval PO*: " . $link . "\n" .
+			"🎫 *Menu Ticketing*: " . base_url('tiket');
+		$groupTargets = ($subTarget === 'visilab') ? [$visilabGroup, $marketingGroup] : [$teknisiGroup, $marketingGroup];
+	} else {
+		$header = $is_update
+			? "*🛠️ UPDATE RELEASE PO JASA ➔ SISTEM INSTALASI*"
+			: "*🛠️ RELEASE PO JASA: CRO ➔ SISTEM INSTALASI (GRUP " . $subLabel . ")*";
+		$instruksi = "👉 *Mohon Tim " . $subLabel . "* segera membuka jadwal pada *Sistem Instalasi* dan memperbarui status tindak lanjut di Detail PO:\n" .
+			"🔗 *Open Sistem Instalasi*: " . base_url('jadwal_instalasi') . "\n" .
+			"📋 *Detail PO*: " . $link;
+		$groupTargets = [];
+		if ($subTarget === 'visilab') {
+			$groupTargets[] = $visilabGroup;
+		} elseif ($subTarget === 'teknisi_visilab') {
+			$groupTargets[] = $teknisiGroup;
+			$groupTargets[] = $visilabGroup;
+		} else {
+			$groupTargets[] = $teknisiGroup;
+		}
+		$groupTargets[] = $marketingGroup;
+	}
+
+	$pesan = $header . "\n\n" .
+		"PO Jasa berikut telah di-*RELEASE* oleh *CRO (" . $action_by . ")*:\n\n" .
+		"📌 *Kode Masuk*: " . $kode_masuk . "\n" .
+		"📄 *No. PO*: " . $no_po . "\n" .
+		"🏢 *Customer*: " . $nama_customer . "\n" .
+		"👤 *Marketing / Sales*: " . $nama_sales . "\n" .
+		"📍 *Alamat / Lokasi*: " . $alamat_kirim . "\n" .
+		($pic_penerima !== '' ? "📞 *PIC Customer*: " . $pic_penerima . ($pic_nohp !== '' ? " (" . $pic_nohp . ")" : "") . "\n" : "") .
+		($catatan !== '' ? "📝 *Catatan CRO*: \"" . $catatan . "\"\n" : "") .
+		(!empty($itemLines) ? "\n🧾 *Rincian Jasa / Item (" . count($itemLines) . "):*\n" . implode("\n", $itemLines) . "\n" : "") .
+		"\n" . $instruksi . "\n\n" .
+		"_Sistem Office PT Visi Yosindo Medikal_";
+
+	$groupTargets = array_values(array_unique(array_filter($groupTargets)));
+	$res = false;
+	foreach ($groupTargets as $tg) {
+		$res = sendWaGroup([
+			'penerima' => $tg,
+			'pesan'    => $pesan,
+		]);
+	}
+
+	$seenPhones = [];
+	if ($target === 'ticketing' && !empty($picUsers)) {
+		foreach ($picUsers as $pu) {
+			$rawHp = !empty($pu->no_hp) ? $pu->no_hp : (!empty($pu->nohp) ? $pu->nohp : '');
+			$phone = preg_replace('/[^0-9]/', '', (string)$rawHp);
+			if ($phone !== '' && strpos($phone, '0') === 0) {
+				$phone = '62' . substr($phone, 1);
+			}
+			if ($phone === '' || isset($seenPhones[$phone])) {
+				continue;
+			}
+			$seenPhones[$phone] = true;
+			sendWa([
+				'penerima'     => $phone,
+				'pesan'        => $pesan,
+				'idPenerima'   => !empty($pu->pengguna_id) ? (int)$pu->pengguna_id : null,
+				'namaPenerima' => $pu->nama ?? 'PIC Teknisi',
+				'skip_inbox'   => true,
+			]);
+		}
+	}
+
+	$salesId = !empty($po->id_sales) ? $po->id_sales : (!empty($po->created_by) ? $po->created_by : null);
+	if (!empty($salesId)) {
+		$uSales = _getPenggunaContactById($salesId);
+		if ($uSales && !empty($uSales['phone'])) {
+			$salesPhone = preg_replace('/[^0-9]/', '', (string)$uSales['phone']);
+			if ($salesPhone !== '' && !isset($seenPhones[$salesPhone])) {
+				$seenPhones[$salesPhone] = true;
+				$tujuanTxt = ($target === 'ticketing') ? 'Sistem Ticketing (Approval ' . $subLabel . ')' : 'Sistem Instalasi (Grup ' . $subLabel . ')';
+				$pesanSales = "*🚀 INFO PO JASA ANDA — RELEASED KE " . strtoupper($target) . "*\n\n" .
+					"Halo *" . ($uSales['nama'] ?? $nama_sales) . "*,\n" .
+					"PO Jasa customer Anda telah di-*RELEASE oleh CRO (" . $action_by . ")* ke *" . $tujuanTxt . "*:\n\n" .
+					"📌 *Kode Masuk*: " . $kode_masuk . "\n" .
+					"📄 *No. PO*: " . $no_po . "\n" .
+					"🏢 *Customer*: " . $nama_customer . "\n" .
+					($catatan !== '' ? "📝 *Catatan CRO*: \"" . $catatan . "\"\n" : "") .
+					"\n🔗 Pantau progres di Sistem Office:\n" . $link . "\n\n" .
+					"_Sistem Office PT Visi Yosindo Medikal_";
+				sendWa([
+					'penerima'     => $uSales['phone'],
+					'pesan'        => $pesanSales,
+					'idPenerima'   => $uSales['id'] ?? null,
+					'namaPenerima' => $uSales['nama'] ?? $nama_sales,
+					'skip_inbox'   => true,
+				]);
+			}
+		}
+	}
+
+	return $res;
+}
+
+/**
+ * Notifikasi WhatsApp saat PIC Teknisi / Visilab mengupdate Approval Ticketing atau Progres Instalasi PO Jasa
+ */
+function waPoReleaseJasaUpdate($data)
+{
+	if (!ENABLE_WA_PO_NOTIF) {
+		return false;
+	}
+
+	$po = $data['po'] ?? null;
+	if (!$po) {
+		return false;
+	}
+
+	$target      = strtolower(trim((string)($data['target'] ?? 'ticketing')));
+	$statusText  = (string)($data['status_text'] ?? 'DIPERBARUI');
+	$action_by   = (string)($data['action_by'] ?? 'Teknisi');
+	$catatan     = trim((string)($data['catatan'] ?? ''));
+	$tiketKode   = trim((string)($data['tiket_kode'] ?? ''));
+	$jadwalKode  = trim((string)($data['jadwal_kode'] ?? ''));
+	$link        = !empty($data['link']) ? $data['link'] : 'https://office.visiyosindo.id/po_system';
+
+	$no_po         = !empty($po->no_po) ? $po->no_po : '-';
+	$kode_masuk    = !empty($po->kode_masuk) ? $po->kode_masuk : '-';
+	$nama_customer = !empty($po->nama_customer) ? $po->nama_customer : (!empty($po->master_nama_customer) ? $po->master_nama_customer : '-');
+	$targetLabel   = ($target === 'ticketing') ? 'SISTEM TICKETING' : 'SISTEM INSTALASI';
+
+	$targets = [];
+	foreach (_getPenggunaContactsByRole('cro', 725) as $uCro) {
+		if (!empty($uCro['phone'])) $targets[] = $uCro;
+	}
+	$salesId = !empty($po->id_sales) ? $po->id_sales : (!empty($po->created_by) ? $po->created_by : null);
+	if (!empty($salesId)) {
+		$uSales = _getPenggunaContactById($salesId);
+		if ($uSales && !empty($uSales['phone'])) $targets[] = $uSales;
+	}
+
+	$seenPhones = [];
+	foreach ($targets as $t) {
+		$phone = preg_replace('/[^0-9]/', '', (string)($t['phone'] ?? ''));
+		if ($phone === '' || isset($seenPhones[$phone])) {
+			continue;
+		}
+		$seenPhones[$phone] = true;
+		$pesan = "*📋 UPDATE PO JASA (" . $targetLabel . ")*\n\n" .
+			"Halo *" . ($t['nama'] ?? 'Bapak/Ibu') . "*,\n" .
+			"*" . $action_by . "* memperbarui tindak lanjut PO Jasa berikut:\n\n" .
+			"📌 *Kode Masuk*: " . $kode_masuk . "\n" .
+			"📄 *No. PO*: " . $no_po . "\n" .
+			"🏢 *Customer*: " . $nama_customer . "\n" .
+			"✅ *Status*: *" . $statusText . "*\n" .
+			($tiketKode !== '' ? "🎫 *No. Tiket*: " . $tiketKode . "\n" : "") .
+			($jadwalKode !== '' ? "🛠️ *Kode Jadwal*: " . $jadwalKode . "\n" : "") .
+			($catatan !== '' ? "📝 *Catatan*: \"" . $catatan . "\"\n" : "") .
+			"\n🔗 Detail PO:\n" . $link . "\n\n" .
+			"_Sistem Office PT Visi Yosindo Medikal_";
+		sendWa([
+			'penerima'     => $phone,
+			'pesan'        => $pesan,
+			'idPenerima'   => $t['id'] ?? null,
+			'namaPenerima' => $t['nama'] ?? 'Staf',
+			'skip_inbox'   => true,
+		]);
+	}
+
+	return true;
 }
 
 /**
@@ -4588,6 +4812,21 @@ function waPoSendApproverPersonal($data, $po = null)
 			if (!empty($uCro['phone'])) $targetUsers[] = $uCro;
 		}
 	}
+	// 0d. Pembatalan PO pasca-verif GM karena DP / pembayaran belum diterima -> Kirim ke GM/Manager Visilab & Sales pemilik PO
+	elseif ($stage === 'batal_dp' || $action_status === 'dibatalkan') {
+		$nextRole = 'Pembatalan PO (DP Belum Diterima)';
+		$salesId  = !empty($po->id_sales) ? $po->id_sales : (!empty($po->created_by) ? $po->created_by : null);
+		if (!empty($salesId)) {
+			$uSales = _getPenggunaContactById($salesId);
+			if ($uSales && !empty($uSales['phone'])) $targetUsers[] = $uSales;
+		}
+		$gmContacts = $is_visilab_flow
+			? _getPenggunaContactsByRole('mgr_visilab', 75)
+			: _getPenggunaContactsByRole('gm', 33);
+		foreach ($gmContacts as $uGm) {
+			if (!empty($uGm['phone'])) $targetUsers[] = $uGm;
+		}
+	}
 	// 1. Jika PO Perlu Revisi, Hold Pending (Dokumen Belum Lengkap), atau Ditolak -> Kirim ke Sales / Pengaju
 	elseif ($action_status === 'revisi' || $action_status === 'ditolak' || $action_status === 'hold_pending') {
 		$nextRole = ($action_status === 'hold_pending') ? 'Hold Pending Dokumen PO' : (($action_status === 'revisi') ? 'Revisi PO' : 'Penolakan PO');
@@ -4779,6 +5018,17 @@ function waPoSendApproverPersonal($data, $po = null)
 				"📝 *Catatan*: " . (!empty($data['acc_catatan']) ? $data['acc_catatan'] : (!empty($data['cro_catatan']) ? $data['cro_catatan'] : (!empty($data['pajak_catatan']) ? $data['pajak_catatan'] : '-'))) . "\n\n" .
 				"Silakan periksa dan perbaiki data PO melalui link berikut:\n" .
 				"🔗 " . $link . "\n\n" .
+				"_Sistem Office PT Visi Yosindo Medikal_";
+		} elseif ($stage === 'batal_dp' || $action_status === 'dibatalkan') {
+			$alasanBtl = trim((string)($data['batal_alasan'] ?? ($po->batal_alasan ?? '-')));
+			$pesanPersonal = "*🚫 NOTIFIKASI PEMBATALAN PO (DP / PEMBAYARAN BELUM DITERIMA)*\n\n" .
+				"Halo *" . $namaPenerima . "*,\n" .
+				"PO Customer berikut telah *DIBATALKAN* oleh *" . $action_by . "* karena pembayaran DP/Cash belum diterima:\n\n" .
+				"📌 *Kode Masuk*: " . $kode_masuk . "\n" .
+				"📄 *No. PO*: " . $no_po . "\n" .
+				"🏢 *Customer*: " . $nama_customer . "\n" .
+				"📝 *Alasan Pembatalan*: " . ($alasanBtl !== '' ? $alasanBtl : '-') . "\n\n" .
+				"🔗 Detail PO:\n" . $link . "\n\n" .
 				"_Sistem Office PT Visi Yosindo Medikal_";
 		} elseif ($action_status === 'ditolak') {
 			$pesanPersonal = "*🔴 NOTIFIKASI PENOLAKAN PO CUSTOMER*\n\n" .

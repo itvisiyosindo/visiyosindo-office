@@ -38,6 +38,10 @@ class Md_po_system extends CI_Model
             if ($colPay && isset($colPay->Type) && stripos($colPay->Type, 'enum') !== false && stripos($colPay->Type, 'COD') === false) {
                 @$this->db->query("ALTER TABLE `po_masuk` MODIFY COLUMN `sistem_pembayaran` VARCHAR(50) DEFAULT 'Cash'");
             }
+            $colSp = $this->db->query("SHOW COLUMNS FROM `po_masuk` LIKE 'status_proses'")->row();
+            if ($colSp && isset($colSp->Type) && stripos($colSp->Type, 'enum') !== false) {
+                @$this->db->query("ALTER TABLE `po_masuk` MODIFY COLUMN `status_proses` VARCHAR(50) DEFAULT 'BELUM DI PROSES'");
+            }
             if (!$this->db->field_exists('cicilan_dp_tipe', 'po_masuk')) {
                 @$this->db->query("ALTER TABLE `po_masuk` ADD COLUMN `cicilan_dp_tipe` VARCHAR(20) DEFAULT 'persen' AFTER `sistem_pembayaran`");
             }
@@ -106,6 +110,21 @@ class Md_po_system extends CI_Model
                 'finance_bayar_catatan'   => "TEXT NULL",
                 'visilab_ops_json'        => "TEXT NULL",
                 'doc_gudang_dokumentasi'  => "TEXT NULL",
+                // Kolom Tujuan Release PO Jasa (Warehouse / Ticketing / Instalasi + Mode Perapian Arsip) & Pembatalan PO Belum DP
+                'release_target'          => "VARCHAR(30) NOT NULL DEFAULT 'warehouse'",
+                'release_sub_target'      => "VARCHAR(30) NULL",
+                'release_mode'            => "VARCHAR(20) NOT NULL DEFAULT 'baru'",
+                'release_tiket_id'        => "INT(11) NULL",
+                'release_tiket_kode'      => "VARCHAR(64) NULL",
+                'release_jadwal_id'       => "INT(11) NULL",
+                'release_jadwal_kode'     => "VARCHAR(64) NULL",
+                'release_teknisi_status'  => "VARCHAR(30) NULL",
+                'release_teknisi_user_id' => "INT(11) NULL",
+                'release_teknisi_date'    => "DATETIME NULL",
+                'release_teknisi_catatan' => "TEXT NULL",
+                'batal_user_id'           => "INT(11) NULL",
+                'batal_date'              => "DATETIME NULL",
+                'batal_alasan'            => "TEXT NULL",
             ];
             foreach ($releaseCols as $colName => $colDef) {
                 $chk = @$this->db->query("SHOW COLUMNS FROM `po_masuk` LIKE " . $this->db->escape($colName));
@@ -190,6 +209,28 @@ class Md_po_system extends CI_Model
         $chk = @$this->db->query("SHOW COLUMNS FROM `po_masuk` LIKE 'finance_bayar_status'");
         $hasFin = ($chk && $chk->num_rows() > 0);
         return $hasFin;
+    }
+
+    public function hasReleaseJasaColumns()
+    {
+        static $hasRelJasa = null;
+        if ($hasRelJasa !== null) {
+            return $hasRelJasa;
+        }
+        $chk = @$this->db->query("SHOW COLUMNS FROM `po_masuk` LIKE 'release_target'");
+        $hasRelJasa = ($chk && $chk->num_rows() > 0);
+        return $hasRelJasa;
+    }
+
+    public function hasBatalColumns()
+    {
+        static $hasBatal = null;
+        if ($hasBatal !== null) {
+            return $hasBatal;
+        }
+        $chk = @$this->db->query("SHOW COLUMNS FROM `po_masuk` LIKE 'batal_user_id'");
+        $hasBatal = ($chk && $chk->num_rows() > 0);
+        return $hasBatal;
     }
 
     /**
@@ -589,6 +630,263 @@ class Md_po_system extends CI_Model
     }
 
     /**
+     * Apakah PO dibatalkan (khususnya pembatalan pasca-verif GM karena DP/pembayaran belum diterima)
+     */
+    public static function isPoCancelled($po)
+    {
+        if (!$po) {
+            return false;
+        }
+        $sp = strtoupper(trim((string)($po->status_proses ?? '')));
+        return ($sp === 'DIBATALKAN' || !empty($po->batal_date));
+    }
+
+    /**
+     * Validasi apakah PO yang sudah diverifikasi GM tetapi DP/pembayarannya belum diterima boleh dibatalkan.
+     * Mengembalikan ['allowed' => bool, 'reason' => string].
+     */
+    public static function canCancelUnpaidPo($po, array $ctx = [])
+    {
+        if (!$po) {
+            return ['allowed' => false, 'reason' => 'Data PO tidak ditemukan.'];
+        }
+        if (self::isPoCancelled($po) || strtolower(trim((string)($po->status ?? ''))) === 'ditolak' || strtolower(trim((string)($po->gm_status ?? ''))) === 'ditolak') {
+            return ['allowed' => false, 'reason' => 'PO ini sudah berstatus ditolak / dibatalkan.'];
+        }
+
+        $isGmApproved = in_array(strtolower(trim((string)($po->gm_status ?? ''))), ['disetujui', 'sesuai'], true);
+        if (!$isGmApproved) {
+            return ['allowed' => false, 'reason' => 'PO belum diverifikasi GM (dapat langsung ditolak/diedit pada alur verifikasi normal).'];
+        }
+
+        $isWaitingPay = self::isWaitingPayment($po) || self::isRequiresPaymentBeforeProcess($po);
+        if (!$isWaitingPay) {
+            return ['allowed' => false, 'reason' => 'Opsi pembatalan ini khusus untuk PO dengan pembayaran DP / Cash yang belum diterima.'];
+        }
+
+        if (self::isPaymentProofApproved($po)) {
+            return ['allowed' => false, 'reason' => 'Pembayaran PO sudah di-approve Accounting/Finance sehingga tidak dapat dibatalkan dengan opsi DP belum diterima.'];
+        }
+
+        $relTarget = self::getReleaseTarget($po);
+        $relStatus = !empty($po->release_wh_status) ? strtolower(trim((string)$po->release_wh_status)) : 'belum_release';
+        if ($relTarget === 'warehouse' && in_array($relStatus, ['dalam_pengiriman', 'terkirim'], true)) {
+            return ['allowed' => false, 'reason' => 'PO sudah dalam pengiriman / terkirim oleh Warehouse sehingga tidak dapat dibatalkan.'];
+        }
+
+        $canActor = !empty($ctx['can_cro']) || !empty($ctx['can_gm']) || !empty($ctx['can_mgr_visilab']) || !empty($ctx['is_admin']);
+        if (!$canActor) {
+            return ['allowed' => false, 'reason' => 'Hanya CRO, GM / Manager Visilab, atau Administrator yang berhak membatalkan PO yang DP-nya belum diterima.'];
+        }
+
+        return ['allowed' => true, 'reason' => ''];
+    }
+
+    /**
+     * Tujuan release PO: 'warehouse' (default), 'ticketing', atau 'instalasi'
+     */
+    public static function getReleaseTarget($po)
+    {
+        $raw = is_object($po) ? strtolower(trim((string)($po->release_target ?? ''))) : '';
+        if (in_array($raw, ['ticketing', 'instalasi', 'warehouse'], true)) {
+            return $raw;
+        }
+        return 'warehouse';
+    }
+
+    /**
+     * Ringkasan label & metadata status release PO untuk daftar & detail PO
+     */
+    public static function getReleaseMeta($po)
+    {
+        $target    = self::getReleaseTarget($po);
+        $subTarget = is_object($po) ? strtolower(trim((string)($po->release_sub_target ?? ''))) : '';
+        $mode      = is_object($po) ? strtolower(trim((string)($po->release_mode ?? 'baru'))) : 'baru';
+        $relStatus = (is_object($po) && !empty($po->release_wh_status)) ? strtolower(trim((string)$po->release_wh_status)) : 'belum_release';
+        $tknStatus = is_object($po) ? strtolower(trim((string)($po->release_teknisi_status ?? ''))) : '';
+        $isArsip   = ($mode === 'arsip');
+
+        $subLabelMap = [
+            'teknisi'         => 'Teknisi',
+            'visilab'         => 'Visilab',
+            'teknisi_visilab' => 'Teknisi & Visilab',
+        ];
+        $subLabel = $subLabelMap[$subTarget] ?? ($target === 'instalasi' ? 'Teknisi / Visilab' : 'Teknisi');
+
+        if ($relStatus === 'belum_release') {
+            return [
+                'target'       => $target,
+                'sub_target'   => $subTarget,
+                'sub_label'    => $subLabel,
+                'mode'         => $mode,
+                'is_arsip'     => false,
+                'status'       => 'belum_release',
+                'is_released'  => false,
+                'is_done'      => false,
+                'short_label'  => 'Belum Release',
+                'banner_title' => 'Belum Di-Release (Warehouse / Ticketing / Instalasi)',
+                'badge_class'  => 'po-b-slate',
+                'banner_class' => 'is-belum',
+                'badge_bg'     => '#64748b',
+                'icon'         => 'fas fa-clock',
+            ];
+        }
+
+        if ($target === 'ticketing') {
+            if ($tknStatus === 'ditolak') {
+                return [
+                    'target'       => 'ticketing',
+                    'sub_target'   => $subTarget,
+                    'sub_label'    => $subLabel,
+                    'mode'         => $mode,
+                    'is_arsip'     => $isArsip,
+                    'status'       => $relStatus,
+                    'is_released'  => true,
+                    'is_done'      => false,
+                    'short_label'  => 'Ticketing Ditolak',
+                    'banner_title' => 'APPROVAL TICKETING DITOLAK ' . strtoupper($subLabel),
+                    'badge_class'  => 'po-b-red',
+                    'banner_class' => 'is-belum',
+                    'badge_bg'     => '#dc2626',
+                    'icon'         => 'fas fa-times-circle',
+                ];
+            }
+            if ($relStatus === 'terkirim' || $tknStatus === 'selesai' || $isArsip) {
+                return [
+                    'target'       => 'ticketing',
+                    'sub_target'   => $subTarget,
+                    'sub_label'    => $subLabel,
+                    'mode'         => $mode,
+                    'is_arsip'     => $isArsip,
+                    'status'       => 'terkirim',
+                    'is_released'  => true,
+                    'is_done'      => true,
+                    'short_label'  => $isArsip ? 'Ticketing Selesai (Arsip)' : 'Ticketing Selesai',
+                    'banner_title' => $isArsip ? 'PERAPIAN ARSIP: TERTAUT KE SISTEM TICKETING (SELESAI)' : 'SISTEM TICKETING SELESAI',
+                    'badge_class'  => 'po-b-green',
+                    'banner_class' => 'is-terkirim',
+                    'badge_bg'     => '#16a34a',
+                    'icon'         => 'fas fa-ticket-alt',
+                ];
+            }
+            if ($relStatus === 'diproses_gudang' || $tknStatus === 'disetujui') {
+                return [
+                    'target'       => 'ticketing',
+                    'sub_target'   => $subTarget,
+                    'sub_label'    => $subLabel,
+                    'mode'         => $mode,
+                    'is_arsip'     => false,
+                    'status'       => 'diproses_gudang',
+                    'is_released'  => true,
+                    'is_done'      => false,
+                    'short_label'  => 'Ticketing Approved',
+                    'banner_title' => 'TICKETING DISETUJUI ' . strtoupper($subLabel) . ' (SUPPORT TICKETING AKTIF)',
+                    'badge_class'  => 'po-b-sky',
+                    'banner_class' => 'is-kirim',
+                    'badge_bg'     => '#0284c7',
+                    'icon'         => 'fas fa-ticket-alt',
+                ];
+            }
+            return [
+                'target'       => 'ticketing',
+                'sub_target'   => $subTarget,
+                'sub_label'    => $subLabel,
+                'mode'         => $mode,
+                'is_arsip'     => false,
+                'status'       => 'released',
+                'is_released'  => true,
+                'is_done'      => false,
+                'short_label'  => 'Ticketing (Tunggu Teknisi)',
+                'banner_title' => 'RELEASED KE SISTEM TICKETING — MENUNGGU APPROVAL ' . strtoupper($subLabel),
+                'badge_class'  => 'po-b-amber',
+                'banner_class' => 'is-diproses',
+                'badge_bg'     => '#d97706',
+                'icon'         => 'fas fa-ticket-alt',
+            ];
+        }
+
+        if ($target === 'instalasi') {
+            if ($relStatus === 'terkirim' || $tknStatus === 'selesai' || $isArsip) {
+                return [
+                    'target'       => 'instalasi',
+                    'sub_target'   => $subTarget,
+                    'sub_label'    => $subLabel,
+                    'mode'         => $mode,
+                    'is_arsip'     => $isArsip,
+                    'status'       => 'terkirim',
+                    'is_released'  => true,
+                    'is_done'      => true,
+                    'short_label'  => $isArsip ? 'Instalasi Selesai (Arsip)' : 'Instalasi Selesai',
+                    'banner_title' => $isArsip ? 'PERAPIAN ARSIP: TERTAUT KE SISTEM INSTALASI (SELESAI)' : 'PROSES SISTEM INSTALASI SELESAI',
+                    'badge_class'  => 'po-b-green',
+                    'banner_class' => 'is-terkirim',
+                    'badge_bg'     => '#16a34a',
+                    'icon'         => 'fas fa-tools',
+                ];
+            }
+            if ($relStatus === 'diproses_gudang' || $tknStatus === 'disetujui') {
+                return [
+                    'target'       => 'instalasi',
+                    'sub_target'   => $subTarget,
+                    'sub_label'    => $subLabel,
+                    'mode'         => $mode,
+                    'is_arsip'     => false,
+                    'status'       => 'diproses_gudang',
+                    'is_released'  => true,
+                    'is_done'      => false,
+                    'short_label'  => 'Open Instalasi (' . $subLabel . ')',
+                    'banner_title' => 'OPEN SISTEM INSTALASI (' . strtoupper($subLabel) . ')',
+                    'badge_class'  => 'po-b-sky',
+                    'banner_class' => 'is-kirim',
+                    'badge_bg'     => '#0284c7',
+                    'icon'         => 'fas fa-tools',
+                ];
+            }
+            return [
+                'target'       => 'instalasi',
+                'sub_target'   => $subTarget,
+                'sub_label'    => $subLabel,
+                'mode'         => $mode,
+                'is_arsip'     => false,
+                'status'       => 'released',
+                'is_released'  => true,
+                'is_done'      => false,
+                'short_label'  => 'Instalasi (' . $subLabel . ')',
+                'banner_title' => 'RELEASED KE SISTEM INSTALASI — GRUP ' . strtoupper($subLabel),
+                'badge_class'  => 'po-b-purple',
+                'banner_class' => '',
+                'badge_bg'     => '#7c3aed',
+                'icon'         => 'fas fa-tools',
+            ];
+        }
+
+        // Default: Warehouse
+        $whMap = [
+            'released'         => ['Released ke WH', 'NOTICE RELEASE: CRO ➔ WAREHOUSE (Menunggu Diproses Gudang)', 'po-b-indigo', '', '#4f46e5', 'fas fa-paper-plane', false],
+            'diproses_gudang'  => ['Diproses Gudang', 'SEDANG DIPROSES / PACKING OLEH WAREHOUSE', 'po-b-amber', 'is-diproses', '#d97706', 'fas fa-box-open', false],
+            'dalam_pengiriman' => ['Pengiriman', 'DALAM PENGIRIMAN KE CUSTOMER', 'po-b-sky', 'is-kirim', '#0284c7', 'fas fa-truck', false],
+            'terkirim'         => ['Terkirim', 'TERKIRIM / SUDAH DITERIMA CUSTOMER', 'po-b-green', 'is-terkirim', '#16a34a', 'fas fa-check-double', true],
+        ];
+        $m = $whMap[$relStatus] ?? $whMap['released'];
+        return [
+            'target'       => 'warehouse',
+            'sub_target'   => '',
+            'sub_label'    => 'Warehouse',
+            'mode'         => 'baru',
+            'is_arsip'     => false,
+            'status'       => $relStatus,
+            'is_released'  => true,
+            'is_done'      => $m[6],
+            'short_label'  => $m[0],
+            'banner_title' => $m[1],
+            'badge_class'  => $m[2],
+            'banner_class' => $m[3],
+            'badge_bg'     => $m[4],
+            'icon'         => $m[5],
+        ];
+    }
+
+    /**
      * Apakah KTP User untuk PO TLD sudah dilengkapi (status diterima atau file/link terlampir)
      */
     public static function isTldKtpComplete($po)
@@ -671,6 +969,8 @@ class Md_po_system extends CI_Model
     {
         $hasAfiliasiMember = $this->db->table_exists('va_member') && $this->db->field_exists('id_member_afiliasi', 'po_masuk');
         $hasReleaseWh      = $this->hasReleaseWhColumns();
+        $hasReleaseJasa    = $this->hasReleaseJasaColumns();
+        $hasBatalCols      = $this->hasBatalColumns();
         $hasProsesVisilab  = $this->hasProsesVisilabColumns();
         $hasFinanceBayar   = $this->hasFinanceBayarColumns();
         $select = '
@@ -692,6 +992,14 @@ class Md_po_system extends CI_Model
             $select .= ',
             rel_u.nama as nama_release_wh,
             wh_u.nama as nama_wh_updater';
+        }
+        if ($hasReleaseJasa) {
+            $select .= ',
+            rel_tkn.nama as nama_release_teknisi';
+        }
+        if ($hasBatalCols) {
+            $select .= ',
+            btl_u.nama as nama_pembatal';
         }
         if ($hasFinanceBayar) {
             $select .= ',
@@ -715,6 +1023,12 @@ class Md_po_system extends CI_Model
         if ($hasReleaseWh) {
             $this->db->join('pengguna rel_u', 'p.release_wh_user_id = rel_u.pengguna_id', 'left');
             $this->db->join('pengguna wh_u', 'p.wh_updated_by = wh_u.pengguna_id', 'left');
+        }
+        if ($hasReleaseJasa) {
+            $this->db->join('pengguna rel_tkn', 'p.release_teknisi_user_id = rel_tkn.pengguna_id', 'left');
+        }
+        if ($hasBatalCols) {
+            $this->db->join('pengguna btl_u', 'p.batal_user_id = btl_u.pengguna_id', 'left');
         }
         if ($hasFinanceBayar) {
             $this->db->join('pengguna fin_u', 'p.finance_bayar_user_id = fin_u.pengguna_id', 'left');
@@ -741,8 +1055,18 @@ class Md_po_system extends CI_Model
                 $this->db->or_where('p.release_wh_status IS NULL', null, false);
                 $this->db->or_where('p.release_wh_status', '');
                 $this->db->group_end();
+            } elseif ($hasReleaseJasa && in_array($filter_release_wh, ['ticketing', 'instalasi'], true)) {
+                $this->db->where('p.release_target', $filter_release_wh);
+                $this->db->where_in('p.release_wh_status', ['released', 'diproses_gudang', 'dalam_pengiriman', 'terkirim']);
             } else {
                 $this->db->where('p.release_wh_status', $filter_release_wh);
+                if ($hasReleaseJasa) {
+                    $this->db->group_start();
+                    $this->db->where('p.release_target', 'warehouse');
+                    $this->db->or_where('p.release_target IS NULL', null, false);
+                    $this->db->or_where('p.release_target', '');
+                    $this->db->group_end();
+                }
             }
         }
 
@@ -786,6 +1110,8 @@ class Md_po_system extends CI_Model
         $hasAfiliasiMember = $this->db->table_exists('va_member') && $this->db->field_exists('id_member_afiliasi', 'po_masuk');
         $hasAfiliasiDeal   = $this->db->table_exists('va_member_deal') && $this->db->field_exists('id_deal_afiliasi', 'po_masuk');
         $hasReleaseWh      = $this->hasReleaseWhColumns();
+        $hasReleaseJasa    = $this->hasReleaseJasaColumns();
+        $hasBatalCols      = $this->hasBatalColumns();
         $hasEnhCols        = $this->hasWorkflowEnhancementColumns();
         $hasProsesVisilab  = $this->hasProsesVisilabColumns();
         $hasFinanceBayar   = $this->hasFinanceBayarColumns();
@@ -814,6 +1140,14 @@ class Md_po_system extends CI_Model
             rel_u.jabatan as jabatan_release_wh,
             wh_p.nama as nama_wh_proses,
             wh_u.nama as nama_wh_updater';
+        }
+        if ($hasReleaseJasa) {
+            $select .= ',
+            rel_tkn.nama as nama_release_teknisi';
+        }
+        if ($hasBatalCols) {
+            $select .= ',
+            btl_u.nama as nama_pembatal';
         }
         if ($hasEnhCols) {
             $select .= ',
@@ -856,6 +1190,12 @@ class Md_po_system extends CI_Model
             $this->db->join('pengguna rel_u', 'p.release_wh_user_id = rel_u.pengguna_id', 'left');
             $this->db->join('pengguna wh_p', 'p.wh_proses_user_id = wh_p.pengguna_id', 'left');
             $this->db->join('pengguna wh_u', 'p.wh_updated_by = wh_u.pengguna_id', 'left');
+        }
+        if ($hasReleaseJasa) {
+            $this->db->join('pengguna rel_tkn', 'p.release_teknisi_user_id = rel_tkn.pengguna_id', 'left');
+        }
+        if ($hasBatalCols) {
+            $this->db->join('pengguna btl_u', 'p.batal_user_id = btl_u.pengguna_id', 'left');
         }
         if ($hasEnhCols) {
             $this->db->join('pengguna bb_u', 'p.cro_bukti_bayar_user_id = bb_u.pengguna_id', 'left');
@@ -1026,21 +1366,28 @@ class Md_po_system extends CI_Model
     public function getStatistik($bulan = null, $tahun = null, $sales = null)
     {
         $hasReleaseWh     = $this->hasReleaseWhColumns();
+        $hasReleaseJasa   = $this->hasReleaseJasaColumns();
         $hasProsesVisilab = $this->hasProsesVisilabColumns();
         $visSelect = $hasProsesVisilab
             ? ", SUM(CASE WHEN is_proses_visilab = 1 THEN 1 ELSE 0 END) as total_proses_visilab"
             : ", 0 as total_proses_visilab";
+        $whCond = $hasReleaseJasa ? "AND (release_target IS NULL OR release_target = '' OR release_target = 'warehouse')" : "";
+        $jasaSelect = ($hasReleaseWh && $hasReleaseJasa) ? ",
+            SUM(CASE WHEN release_target = 'ticketing' AND release_wh_status IN ('released','diproses_gudang','dalam_pengiriman','terkirim') THEN 1 ELSE 0 END) as total_rel_ticketing,
+            SUM(CASE WHEN release_target = 'instalasi' AND release_wh_status IN ('released','diproses_gudang','dalam_pengiriman','terkirim') THEN 1 ELSE 0 END) as total_rel_instalasi" : ",
+            0 as total_rel_ticketing,
+            0 as total_rel_instalasi";
         $whSelect = $hasReleaseWh ? ",
-            SUM(CASE WHEN release_wh_status = 'released' THEN 1 ELSE 0 END) as total_wh_released,
-            SUM(CASE WHEN release_wh_status = 'diproses_gudang' THEN 1 ELSE 0 END) as total_wh_diproses,
-            SUM(CASE WHEN release_wh_status = 'dalam_pengiriman' THEN 1 ELSE 0 END) as total_wh_kirim,
-            SUM(CASE WHEN release_wh_status = 'terkirim' THEN 1 ELSE 0 END) as total_wh_terkirim,
-            SUM(CASE WHEN release_wh_status IN ('released','diproses_gudang','dalam_pengiriman','terkirim') THEN 1 ELSE 0 END) as total_wh_all_released" . $visSelect : ",
+            SUM(CASE WHEN release_wh_status = 'released' {$whCond} THEN 1 ELSE 0 END) as total_wh_released,
+            SUM(CASE WHEN release_wh_status = 'diproses_gudang' {$whCond} THEN 1 ELSE 0 END) as total_wh_diproses,
+            SUM(CASE WHEN release_wh_status = 'dalam_pengiriman' {$whCond} THEN 1 ELSE 0 END) as total_wh_kirim,
+            SUM(CASE WHEN release_wh_status = 'terkirim' {$whCond} THEN 1 ELSE 0 END) as total_wh_terkirim,
+            SUM(CASE WHEN release_wh_status IN ('released','diproses_gudang','dalam_pengiriman','terkirim') THEN 1 ELSE 0 END) as total_wh_all_released" . $jasaSelect . $visSelect : ",
             0 as total_wh_released,
             0 as total_wh_diproses,
             0 as total_wh_kirim,
             0 as total_wh_terkirim,
-            0 as total_wh_all_released" . $visSelect;
+            0 as total_wh_all_released" . $jasaSelect . $visSelect;
 
         $this->db->select("
             COUNT(*) as total,
@@ -1053,7 +1400,8 @@ class Md_po_system extends CI_Model
             SUM(CASE WHEN status_proses = 'SUDAH DI PROSES' THEN 1 ELSE 0 END) as total_sudah,
             SUM(CASE WHEN status_proses = 'HOLD / INDENT' THEN 1 ELSE 0 END) as total_hold,
             SUM(CASE WHEN status_proses = 'HOLD PENDING' THEN 1 ELSE 0 END) as total_hold_pending,
-            SUM(CASE WHEN status_proses = 'MENUNGGU PEMBAYARAN' THEN 1 ELSE 0 END) as total_menunggu_bayar" . $whSelect, false);
+            SUM(CASE WHEN status_proses = 'MENUNGGU PEMBAYARAN' THEN 1 ELSE 0 END) as total_menunggu_bayar,
+            SUM(CASE WHEN status_proses = 'DIBATALKAN' THEN 1 ELSE 0 END) as total_dibatalkan" . $whSelect, false);
         $this->db->from('po_masuk');
         $this->db->where('deleted', 0);
         if (!empty($bulan)) {
@@ -1313,6 +1661,149 @@ class Md_po_system extends CI_Model
             ->group_end()
             ->get()
             ->result();
+    }
+
+    /**
+     * Ambil daftar PIC Teknisi / Head of Technician (atau Visilab) untuk approval & notifikasi Release PO Jasa
+     */
+    public function getTeknisiApproverUsers($subTarget = 'teknisi')
+    {
+        $subTarget = strtolower(trim((string)$subTarget));
+        $out = [];
+        $seen = [];
+        $pushRows = function ($rows) use (&$out, &$seen) {
+            foreach ((array)$rows as $r) {
+                $id = (int)($r->pengguna_id ?? 0);
+                if ($id > 0 && !isset($seen[$id])) {
+                    $seen[$id] = true;
+                    $out[] = $r;
+                }
+            }
+        };
+
+        if ($subTarget === 'teknisi' || $subTarget === 'teknisi_visilab' || $subTarget === '') {
+            // shortcut: deteksi Head of Technician (Arifa ID 755 + pola jabatan Head of Tech/After Sales) karena DB produksi tidak dicek lokal; kunci ke pengguna_id tetap bila berubah
+            $tknRows = $this->db->select('pengguna_id, nama, jabatan, no_hp, email')
+                ->from('pengguna')
+                ->where('is_active', 1)
+                ->where('status', 1)
+                ->group_start()
+                    ->where('pengguna_id', 755)
+                    ->or_like('jabatan', 'Head of Tech', 'both')
+                    ->or_like('jabatan', 'Head Tech', 'both')
+                    ->or_like('jabatan', 'After Sales', 'both')
+                ->group_end()
+                ->get()
+                ->result();
+            $pushRows($tknRows);
+        }
+
+        if ($subTarget === 'visilab' || $subTarget === 'teknisi_visilab') {
+            $pushRows($this->getAdminVisilabUsers());
+            $yuliRows = $this->db->select('pengguna_id, nama, jabatan, no_hp, email')
+                ->from('pengguna')
+                ->where('is_active', 1)
+                ->where('status', 1)
+                ->group_start()
+                    ->where('pengguna_id', 770)
+                    ->or_like('nama', 'Yuliannisa', 'both')
+                ->group_end()
+                ->get()
+                ->result();
+            $pushRows($yuliRows);
+        }
+
+        return $out;
+    }
+
+    /**
+     * Pencarian read-only tiket yang sudah ada di sistem Ticketing (untuk mode perapian / tautkan arsip PO Jasa)
+     */
+    public function searchExistingTickets($keyword = '', $limit = 20)
+    {
+        if (!$this->db->table_exists('tiket')) {
+            return [];
+        }
+        $limit = max(1, min(50, (int)$limit));
+        $keyword = trim((string)$keyword);
+        $fields = array_flip($this->db->list_fields('tiket'));
+
+        $this->db->select('t.id_tiket, t.kode_tiket, t.subject, t.status_tiket, t.created_at, COALESCE(p.identitas_pelanggan, t.pelanggan) as nama_pelanggan', false)
+            ->from('tiket t')
+            ->join('pelanggan p', 't.id_pelanggan = p.id_pelanggan', 'left');
+        if (isset($fields['status_data'])) {
+            $this->db->where('t.status_data', 1);
+        }
+        if ($keyword !== '') {
+            $this->db->group_start()
+                ->like('t.kode_tiket', $keyword)
+                ->or_like('t.subject', $keyword)
+                ->or_like('t.pelanggan', $keyword)
+                ->or_like('p.identitas_pelanggan', $keyword)
+            ->group_end();
+        }
+        return $this->db->order_by('t.id_tiket', 'DESC')->limit($limit)->get()->result();
+    }
+
+    /**
+     * Ambil info read-only 1 tiket tertaut dari tabel tiket
+     */
+    public function getLinkedTiketById($id_tiket)
+    {
+        $id_tiket = (int)$id_tiket;
+        if ($id_tiket <= 0 || !$this->db->table_exists('tiket')) {
+            return null;
+        }
+        return $this->db->select('t.id_tiket, t.kode_tiket, t.subject, t.status_tiket, t.created_at, COALESCE(p.identitas_pelanggan, t.pelanggan) as nama_pelanggan', false)
+            ->from('tiket t')
+            ->join('pelanggan p', 't.id_pelanggan = p.id_pelanggan', 'left')
+            ->where('t.id_tiket', $id_tiket)
+            ->limit(1)
+            ->get()
+            ->row();
+    }
+
+    /**
+     * Pencarian read-only jadwal instalasi yang sudah ada di sistem Jadwal Instalasi Unit
+     */
+    public function searchExistingJadwalInstalasi($keyword = '', $limit = 20)
+    {
+        if (!$this->db->table_exists('jadwal_instalasi_unit')) {
+            return [];
+        }
+        $limit = max(1, min(50, (int)$limit));
+        $keyword = trim((string)$keyword);
+
+        $this->db->select('id, kode_jadwal, kode_tiket, jenis_po, no_po, nama_customer, unit_instalasi, tanggal_mulai, status')
+            ->from('jadwal_instalasi_unit')
+            ->where('status !=', 'batal');
+        if ($keyword !== '') {
+            $this->db->group_start()
+                ->like('kode_jadwal', $keyword)
+                ->or_like('no_po', $keyword)
+                ->or_like('nama_customer', $keyword)
+                ->or_like('unit_instalasi', $keyword)
+                ->or_like('kode_tiket', $keyword)
+            ->group_end();
+        }
+        return $this->db->order_by('id', 'DESC')->limit($limit)->get()->result();
+    }
+
+    /**
+     * Ambil info read-only 1 jadwal instalasi tertaut
+     */
+    public function getLinkedJadwalById($id_jadwal)
+    {
+        $id_jadwal = (int)$id_jadwal;
+        if ($id_jadwal <= 0 || !$this->db->table_exists('jadwal_instalasi_unit')) {
+            return null;
+        }
+        return $this->db->select('id, kode_jadwal, id_tiket, kode_tiket, jenis_po, no_po, nama_customer, unit_instalasi, tanggal_mulai, tanggal_selesai, status')
+            ->from('jadwal_instalasi_unit')
+            ->where('id', $id_jadwal)
+            ->limit(1)
+            ->get()
+            ->row();
     }
 
     /**

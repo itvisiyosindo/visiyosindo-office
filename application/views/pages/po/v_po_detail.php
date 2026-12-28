@@ -309,11 +309,15 @@
                             <div class="text-label mb-1" style="font-size: 0.72rem; letter-spacing: 0.7px;">STATUS PROSES PO</div>
                             <?php
                                 $sp = $po->status_proses ?? 'BELUM DI PROSES';
+                                $isCancelledBanner = !empty($is_cancelled_po) || strtoupper(trim((string)$sp)) === 'DIBATALKAN';
                                 $spBadge = 'badge-warning';
                                 $spTextCls = 'text-white';
                                 $spIcon = 'fa-clock';
                                 $spLabel = $sp;
-                                if ($sp === 'MENUNGGU PEMBAYARAN' || !empty($is_waiting_payment)) {
+                                if ($isCancelledBanner) {
+                                    $spBadge = 'badge-danger'; $spIcon = 'fa-ban';
+                                    $spLabel = 'PO DIBATALKAN (DP BELUM DITERIMA)';
+                                } elseif ($sp === 'MENUNGGU PEMBAYARAN' || !empty($is_waiting_payment)) {
                                     $spBadge = 'badge-warning'; $spTextCls = 'text-dark'; $spIcon = 'fa-money-bill-wave';
                                     $spLabel = !empty($is_payment_pending_finance)
                                         ? 'Menunggu Approval Finance (Bukti Bayar)'
@@ -337,10 +341,19 @@
                             </div>
                             <div class="d-flex align-items-center justify-content-md-end justify-content-start flex-wrap" style="gap: 6px;">
                                 <?php $is_gm_locked = in_array(strtolower(trim($po->gm_status ?? '')), ['disetujui', 'sesuai'], true); ?>
-                                <?php if ($is_gm_locked): ?>
+                                <?php if ($isCancelledBanner): ?>
+                                    <span class="badge badge-danger px-2 py-1" style="font-size: 0.78rem;" title="PO telah dibatalkan karena DP/pembayaran belum diterima">
+                                        <i class="fas fa-ban mr-1"></i> Dibatalkan (DP Belum Diterima)
+                                    </span>
+                                <?php elseif ($is_gm_locked): ?>
                                     <span class="badge badge-secondary px-2 py-1" style="font-size: 0.78rem;" title="PO telah disetujui <?= htmlspecialchars($finalApproverLabel) ?> dan tidak dapat diedit">
                                         <i class="fas fa-lock mr-1"></i> Terkunci (Approved <?= htmlspecialchars($finalApproverShort) ?>)
                                     </span>
+                                    <?php if (!empty($can_cancel_unpaid_po)): ?>
+                                        <button type="button" class="btn btn-xs btn-danger font-weight-bold shadow-sm" data-toggle="modal" data-target="#modalBatalPoBelumDp" title="Batalkan PO ini karena DP / pembayaran belum diterima">
+                                            <i class="fas fa-ban mr-1"></i> Batalkan PO (DP Belum Diterima)
+                                        </button>
+                                    <?php endif; ?>
                                     <?php if ($can_stage4): ?>
                                         <button type="button" class="btn btn-xs btn-outline-danger font-weight-bold shadow-sm" data-toggle="modal" data-target="#modalGmReject" title="Khusus <?= htmlspecialchars($finalApproverLabel) ?>: Batalkan persetujuan dan tolak PO ini">
                                             <i class="fas fa-times-circle mr-1"></i> Tolak PO (<?= $is_visilab_flow ? 'Manager Visilab' : 'GM' ?>)
@@ -372,7 +385,14 @@
             $infoStatusTitle = 'MENUNGGU VERIFIKASI / KROSCEK';
             $infoDot = '🔵';
 
-            if (!empty($is_waiting_payment)) {
+            if ($isCancelledBanner) {
+                $infoBg = '#fef2f2';
+                $infoBorder = '#dc2626';
+                $infoText = '#991b1b';
+                $infoBadgeBg = '#dc2626';
+                $infoStatusTitle = 'PO DIBATALKAN (DP / PEMBAYARAN BELUM DITERIMA)';
+                $infoDot = '🚫';
+            } elseif (!empty($is_waiting_payment)) {
                 $infoBg = '#fffbeb';
                 $infoBorder = '#f59e0b';
                 $infoText = '#92400e';
@@ -427,6 +447,7 @@
             if (!empty($po->acc_catatan)) $activeNotes[] = ['label' => ($is_visilab_flow ? 'Catatan Admin Visilab' : 'Catatan Accounting'), 'text' => $po->acc_catatan];
             if (!empty($po->pajak_catatan)) $activeNotes[] = ['label' => 'Catatan Pajak', 'text' => $po->pajak_catatan];
             if (!empty($po->gm_catatan)) $activeNotes[] = ['label' => ($is_visilab_flow ? 'Catatan Manager Visilab' : 'Catatan GM'), 'text' => $po->gm_catatan];
+            if (!empty($po->batal_alasan)) $activeNotes[] = ['label' => 'Alasan Pembatalan (' . ($po->nama_pembatal ?? 'CRO') . ')', 'text' => $po->batal_alasan];
         ?>
         <div class="mb-4 p-3 rounded shadow-sm" style="background: <?= $infoBg ?>; border-left: 6px solid <?= $infoBorder ?>; color: <?= $infoText ?>;">
             <div class="d-flex flex-wrap justify-content-between align-items-center">
@@ -450,7 +471,16 @@
                 $poTotalCur    = (float)($po->nominal_total_akhir ?: ($po->nominal_po ?: 0));
                 $paySisaCur    = ($payJenisCur === 'dp' && $payNominalCur > 0 && $poTotalCur > $payNominalCur) ? ($poTotalCur - $payNominalCur) : 0.0;
             ?>
-            <?php if (!empty($is_payment_approved)): ?>
+            <?php if ($isCancelledBanner): ?>
+                <div class="mt-2 pt-2" style="border-top: 1px dashed #dc2626; font-size: 0.86rem; background: #fee2e2; padding: 10px 12px; border-radius: 8px; color: #991b1b;">
+                    <i class="fas fa-ban mr-1"></i>
+                    <b>PO DIBATALKAN (DP / PEMBAYARAN BELUM DITERIMA):</b>
+                    Dibatalkan oleh <b><?= htmlspecialchars($po->nama_pembatal ?? 'CRO') ?></b><?= !empty($po->batal_date) ? ' pada ' . date('d M Y, H:i', strtotime($po->batal_date)) . ' WIB' : '' ?>.
+                    <?php if (!empty($po->batal_alasan)): ?>
+                        <span class="d-block mt-1">Alasan: <i>"<?= nl2br(htmlspecialchars($po->batal_alasan)) ?>"</i></span>
+                    <?php endif; ?>
+                </div>
+            <?php elseif (!empty($is_payment_approved)): ?>
                 <?php
                     $isDpApproved = ($payJenisCur === 'dp');
                     $payBanBg     = $isDpApproved ? '#eff6ff' : '#f0fdf4';
@@ -529,6 +559,11 @@
                         <?php if (!empty($can_upload_bukti_bayar)): ?>
                             <button type="button" class="btn btn-sm btn-warning text-dark font-weight-bold shadow-sm" data-toggle="modal" data-target="#modalBuktiBayar">
                                 <i class="fas fa-receipt mr-1"></i> Input Bukti Pembayaran
+                            </button>
+                        <?php endif; ?>
+                        <?php if (!empty($can_cancel_unpaid_po)): ?>
+                            <button type="button" class="btn btn-sm btn-outline-danger font-weight-bold shadow-sm" data-toggle="modal" data-target="#modalBatalPoBelumDp">
+                                <i class="fas fa-ban mr-1"></i> Batalkan PO (DP Belum Diterima)
                             </button>
                         <?php endif; ?>
                     </div>
@@ -1284,7 +1319,11 @@
                             </div>
 
                             <?php if ($can_stage4): ?>
-                                <?php if ($is_gm_locked): ?>
+                                <?php if ($isCancelledBanner): ?>
+                                    <button type="button" class="btn btn-sm btn-light border btn-block text-danger font-weight-bold" disabled>
+                                        <i class="fas fa-ban mr-1"></i> PO Dibatalkan (DP Belum Diterima)
+                                    </button>
+                                <?php elseif ($is_gm_locked): ?>
                                     <button type="button" class="btn btn-sm btn-light border btn-block text-success font-weight-bold mb-2" disabled title="PO sudah disetujui <?= htmlspecialchars($finalApproverLabel) ?>">
                                         <i class="fas fa-check-double mr-1"></i> Sudah Disetujui <?= htmlspecialchars($finalApproverShort) ?>
                                     </button>
@@ -1633,10 +1672,12 @@
             </div>
         <?php endif; ?>
 
-        <!-- CARD 3B: NOTICE RELEASE PO (CRO -> WAREHOUSE) & PROGRES PENGIRIMAN CUSTOMER -->
+        <!-- CARD 3B: NOTICE RELEASE PO (WAREHOUSE / SISTEM TICKETING / SISTEM INSTALASI) & PROGRES TINDAK LANJUT -->
         <?php
+            $relMeta      = $release_meta ?? Md_po_system::getReleaseMeta($po);
+            $relTarget    = $relMeta['target'];
             $relStatus    = !empty($po->release_wh_status) ? $po->release_wh_status : 'belum_release';
-            $isRejectedPo = ($po->status === 'ditolak' || strtolower(trim((string)($po->gm_status ?? ''))) === 'ditolak');
+            $isRejectedPo = ($po->status === 'ditolak' || strtolower(trim((string)($po->gm_status ?? ''))) === 'ditolak' || $isCancelledBanner);
             $isGmAccPo    = in_array(strtolower(trim((string)($po->gm_status ?? ''))), ['disetujui', 'sesuai'], true);
             $relIdxMap    = [
                 'belum_release'    => 0,
@@ -1647,31 +1688,21 @@
             ];
             $curStepIdx   = $relIdxMap[$relStatus] ?? 0;
 
-            $relBannerCls = 'is-belum';
-            $relBadgeBg   = '#64748b';
-            $relTitle     = 'Belum Di-Release ke Warehouse';
-            $relIcon      = 'fas fa-hourglass-start';
+            $relBannerCls = $relMeta['banner_class'];
+            $relBadgeBg   = $relMeta['badge_bg'];
+            $relTitle     = $relMeta['banner_title'];
+            $relIcon      = $relMeta['icon'];
 
-            if ($relStatus === 'released') {
-                $relBannerCls = '';
-                $relBadgeBg   = '#4f46e5';
-                $relTitle     = 'NOTICE RELEASE: CRO ➔ WAREHOUSE (Menunggu Diproses Gudang)';
-                $relIcon      = 'fas fa-paper-plane';
-            } elseif ($relStatus === 'diproses_gudang') {
-                $relBannerCls = 'is-diproses';
-                $relBadgeBg   = '#d97706';
-                $relTitle     = 'SEDANG DIPROSES / PACKING OLEH WAREHOUSE';
-                $relIcon      = 'fas fa-box-open';
-            } elseif ($relStatus === 'dalam_pengiriman') {
-                $relBannerCls = 'is-kirim';
-                $relBadgeBg   = '#0284c7';
-                $relTitle     = 'DALAM PENGIRIMAN KE CUSTOMER';
-                $relIcon      = 'fas fa-truck';
-            } elseif ($relStatus === 'terkirim') {
-                $relBannerCls = 'is-terkirim';
-                $relBadgeBg   = '#16a34a';
-                $relTitle     = 'TERKIRIM / SUDAH DITERIMA CUSTOMER';
-                $relIcon      = 'fas fa-check-double';
+            $card3bHeaderTitle = '3B. Release PO (Warehouse / Ticketing / Instalasi) &amp; Progres Tindak Lanjut';
+            $card3bHeaderIcon  = 'fa-shipping-fast';
+            if ($curStepIdx > 0 && $relTarget === 'ticketing') {
+                $card3bHeaderTitle = '3B. Release PO Jasa (CRO ➔ Sistem Ticketing — Approval Teknisi)';
+                $card3bHeaderIcon  = 'fa-ticket-alt';
+            } elseif ($curStepIdx > 0 && $relTarget === 'instalasi') {
+                $card3bHeaderTitle = '3B. Release PO Jasa (CRO ➔ Sistem Instalasi — Grup Teknisi / Visilab)';
+                $card3bHeaderIcon  = 'fa-tools';
+            } elseif ($curStepIdx > 0 && $relTarget === 'warehouse') {
+                $card3bHeaderTitle = '3B. Notice Release PO (CRO ➔ Warehouse) &amp; Progres Pengiriman Customer';
             }
 
             $toDtLocal = function ($dtVal) {
@@ -1685,16 +1716,22 @@
         ?>
         <div class="card-modern">
             <div class="card-header-modern flex-wrap" style="gap: 10px;">
-                <h6><i class="fas fa-shipping-fast"></i> 3B. Notice Release PO (CRO ➔ Warehouse) &amp; Progres Pengiriman Customer</h6>
+                <h6><i class="fas <?= $card3bHeaderIcon ?>"></i> <?= $card3bHeaderTitle ?></h6>
                 <div class="d-flex align-items-center flex-wrap" style="gap: 8px;">
                     <?php if (!empty($can_release_wh)): ?>
                         <button type="button" class="btn btn-sm font-weight-bold text-white shadow-sm" style="background: #4f46e5; border-radius: 8px;" data-toggle="modal" data-target="#modalReleaseWarehouse">
-                            <i class="fas fa-paper-plane mr-1"></i> <?= $curStepIdx === 0 ? 'Release PO ke Warehouse' : 'Edit Notice Release CRO' ?>
+                            <i class="fas fa-paper-plane mr-1"></i> <?= $curStepIdx === 0 ? 'Release PO (WH / Ticketing / Instalasi)' : 'Ubah / Edit Release CRO' ?>
                         </button>
                     <?php endif; ?>
                     <?php if (!empty($can_update_pengiriman)): ?>
                         <button type="button" class="btn btn-sm btn-primary font-weight-bold shadow-sm" style="border-radius: 8px;" data-toggle="modal" data-target="#modalUpdatePengiriman">
                             <i class="fas fa-truck-loading mr-1"></i> Update Progres Pengiriman
+                        </button>
+                    <?php endif; ?>
+                    <?php if (!empty($can_update_release_jasa)): ?>
+                        <button type="button" class="btn btn-sm btn-info font-weight-bold shadow-sm" style="border-radius: 8px;" data-toggle="modal" data-target="#modalUpdateReleaseJasa">
+                            <i class="fas <?= $relTarget === 'ticketing' ? 'fa-user-check' : 'fa-tools' ?> mr-1"></i>
+                            <?= $relTarget === 'ticketing' ? 'Approval Teknisi / Update Ticketing' : 'Update Progres Instalasi' ?>
                         </button>
                     <?php endif; ?>
                 </div>
@@ -1704,12 +1741,16 @@
                 <!-- NOTICE BANNER -->
                 <div class="po-wh-notice-banner <?= $relBannerCls ?>">
                     <div class="d-flex justify-content-between align-items-start flex-wrap" style="gap: 10px;">
-                        <div>
+                        <div style="flex: 1;">
                             <div class="d-flex align-items-center flex-wrap mb-1" style="gap: 8px;">
                                 <span class="badge text-white px-3 py-1" style="background: <?= $relBadgeBg ?>; border-radius: 20px; font-size: 0.78rem;">
                                     <i class="<?= $relIcon ?> mr-1"></i> <?= htmlspecialchars($relTitle) ?>
                                 </span>
-                                <?php if ($curStepIdx > 0 && !$isGmAccPo): ?>
+                                <?php if ($curStepIdx > 0 && !empty($relMeta['is_arsip'])): ?>
+                                    <span class="badge badge-info px-2 py-1" style="font-size: 0.74rem;">
+                                        <i class="fas fa-archive mr-1"></i> Perapian Administrasi (Tertaut Data Existing — Tiket Lama Tidak Berubah)
+                                    </span>
+                                <?php elseif ($curStepIdx > 0 && !$isGmAccPo && $relTarget === 'warehouse'): ?>
                                     <span class="badge badge-warning text-dark px-2 py-1" style="font-size: 0.74rem;">
                                         <i class="fas fa-bolt mr-1"></i> Early Release (Approval ACC/Pajak/GM berjalan paralel)
                                     </span>
@@ -1717,29 +1758,34 @@
                             </div>
 
                             <?php if ($curStepIdx === 0): ?>
-                                <?php if ($isRejectedPo): ?>
+                                <?php if ($isCancelledBanner): ?>
                                     <div class="small text-danger mt-1">
-                                        PO ini berstatus <b>DITOLAK</b>, sehingga tidak dapat di-release ke Warehouse.
+                                        PO ini berstatus <b>DIBATALKAN (DP / Pembayaran Belum Diterima)</b>, sehingga tidak dapat di-release.
+                                    </div>
+                                <?php elseif ($isRejectedPo): ?>
+                                    <div class="small text-danger mt-1">
+                                        PO ini berstatus <b>DITOLAK</b>, sehingga tidak dapat di-release.
                                     </div>
                                 <?php elseif (!empty($is_visilab_jasa)): ?>
                                     <div class="small mt-1" style="color: #5b21b6;">
                                         <i class="fas fa-flask mr-1"></i>
-                                        PO ini merupakan <b>PO Visilab Jasa</b> — tidak memerlukan Release / Pengiriman Warehouse. Tindak lanjut dilakukan melalui <b>Form Customer/Marketing &amp; Jadwal Staff Teknis</b> pada Card 3A.
+                                        PO ini merupakan <b>PO Visilab Jasa</b> — tidak memerlukan Release Warehouse. CRO dapat me-release PO ini ke <b>Sistem Ticketing</b> (Approval Teknisi/Visilab) atau <b>Sistem Instalasi</b> (Grup Visilab/Teknisi), termasuk <b>Mode Perapian Administrasi</b> untuk menautkan tiket/jadwal yang sudah selesai.
                                     </div>
                                 <?php elseif (!empty($is_payment_blocking_wh)): ?>
                                     <div class="small mt-1" style="color:#92400e;">
                                         <i class="fas fa-lock mr-1"></i>
-                                        <b>Release ke Warehouse Terkunci:</b> PO pembayaran <b><?= htmlspecialchars($po->sistem_pembayaran ?: 'DP / Cash') ?></b> wajib memiliki <b>Bukti Pembayaran yang sudah di-approve Pak Dirangga (Senior Finance)</b> terlebih dahulu.
+                                        <b>Release Baru Terkunci:</b> PO pembayaran <b><?= htmlspecialchars($po->sistem_pembayaran ?: 'DP / Cash') ?></b> wajib memiliki <b>Bukti Pembayaran yang sudah di-approve Pak Dirangga (Senior Finance)</b> terlebih dahulu.
+                                        <span class="d-block text-muted mt-1">Catatan: Untuk perapian administrasi PO Jasa lama yang sudah selesai &amp; sudah ada nomor tiket/jadwal, CRO dapat memilih <b>Mode Perapian Administrasi</b> pada tombol Release PO di kanan atas.</span>
                                         <?php if (!empty($is_payment_pending_finance)): ?>
                                             <span class="badge badge-warning text-dark ml-1">Bukti bayar sudah diupload — Menunggu Approval Finance</span>
                                         <?php endif; ?>
                                         <?php if (!empty($can_upload_bukti_bayar)): ?>
-                                            <button type="button" class="btn btn-xs btn-warning text-dark font-weight-bold ml-1" data-toggle="modal" data-target="#modalBuktiBayar">
+                                            <button type="button" class="btn btn-xs btn-warning text-dark font-weight-bold ml-1 mt-1" data-toggle="modal" data-target="#modalBuktiBayar">
                                                 <i class="fas fa-receipt mr-1"></i> <?= !empty($po->doc_cro_bukti_bayar) ? 'Update Bukti Bayar' : 'Upload Bukti Bayar' ?>
                                             </button>
                                         <?php endif; ?>
                                         <?php if (!empty($can_senior_finance)): ?>
-                                            <button type="button" class="btn btn-xs btn-success font-weight-bold ml-1" data-toggle="modal" data-target="#modalFinanceBayar">
+                                            <button type="button" class="btn btn-xs btn-success font-weight-bold ml-1 mt-1" data-toggle="modal" data-target="#modalFinanceBayar">
                                                 <i class="fas fa-check-double mr-1"></i> Approval Lunas / DP
                                             </button>
                                         <?php endif; ?>
@@ -1751,11 +1797,11 @@
                                     </div>
                                 <?php elseif (($po->cro_status ?? '') !== 'sesuai'): ?>
                                     <div class="small text-muted mt-1">
-                                        PO menunggu hasil <b>Kroscek CRO (Sesuai)</b> sebelum dapat di-release dari CRO ke Warehouse.
+                                        PO menunggu hasil <b>Kroscek CRO (Sesuai)</b> sebelum dapat di-release ke Warehouse, Sistem Ticketing, atau Sistem Instalasi.
                                     </div>
                                 <?php else: ?>
                                     <div class="small text-dark mt-1">
-                                        PO telah lolos <b>Kroscek CRO</b>. <?= !empty($can_release_wh) ? 'Silakan klik tombol <b>Release PO ke Warehouse</b> di kanan atas untuk mengirim notice ke Tim Warehouse &amp; info ke Team Marketing.' : 'Menunggu CRO melakukan Release PO ke Warehouse.' ?>
+                                        PO telah lolos <b>Kroscek CRO</b>. <?= !empty($can_release_wh) ? 'Silakan klik tombol <b>Release PO</b> di kanan atas untuk memilih tujuan: <b>Warehouse</b> (PO Barang), <b>Sistem Ticketing</b> (Approval Teknisi), atau <b>Sistem Instalasi</b> (Grup Teknisi / Visilab).' : 'Menunggu CRO melakukan Release PO.' ?>
                                     </div>
                                 <?php endif; ?>
                             <?php else: ?>
@@ -1764,10 +1810,51 @@
                                     <?php if (!empty($po->release_wh_date)): ?>
                                         pada <b><?= date('d M Y, H:i', strtotime($po->release_wh_date)) ?> WIB</b>
                                     <?php endif; ?>
+                                    <?php if (in_array($relTarget, ['ticketing', 'instalasi'], true)): ?>
+                                        &bull; Tujuan: <b><?= $relTarget === 'ticketing' ? 'Sistem Ticketing' : 'Sistem Instalasi' ?> (<?= htmlspecialchars($relMeta['sub_label']) ?>)</b>
+                                    <?php endif; ?>
                                 </div>
                                 <?php if (!empty($po->release_wh_catatan)): ?>
                                     <div class="mt-2 p-2 rounded bg-white border small text-dark">
                                         <i class="fas fa-bullhorn text-primary mr-1"></i> <b>Catatan Release CRO:</b> <?= nl2br(htmlspecialchars($po->release_wh_catatan)) ?>
+                                    </div>
+                                <?php endif; ?>
+                                <?php if (!empty($po->release_teknisi_catatan)): ?>
+                                    <div class="mt-2 p-2 rounded bg-white border small text-dark">
+                                        <i class="fas fa-user-cog text-info mr-1"></i> <b>Catatan <?= htmlspecialchars($po->nama_release_teknisi ?: 'Teknisi / Visilab') ?>:</b> <?= nl2br(htmlspecialchars($po->release_teknisi_catatan)) ?>
+                                    </div>
+                                <?php endif; ?>
+
+                                <?php if (in_array($relTarget, ['ticketing', 'instalasi'], true)): ?>
+                                    <div class="mt-2 d-flex flex-wrap align-items-center" style="gap: 8px;">
+                                        <?php if (!empty($linked_tiket)): ?>
+                                            <a href="<?= base_url('tiket/show/detail_tiket/' . encrypt($linked_tiket->id_tiket)) ?>" target="_blank" class="btn btn-xs btn-success font-weight-bold shadow-sm">
+                                                <i class="fas fa-ticket-alt mr-1"></i> Buka Tiket Tertaut: <?= htmlspecialchars($linked_tiket->kode_tiket) ?>
+                                            </a>
+                                            <span class="small text-muted">(<?= htmlspecialchars(mb_strimwidth((string)$linked_tiket->subject, 0, 50, '...')) ?>)</span>
+                                        <?php elseif (!empty($po->release_tiket_kode)): ?>
+                                            <span class="badge badge-info px-2 py-1"><i class="fas fa-ticket-alt mr-1"></i> No. Tiket: <?= htmlspecialchars($po->release_tiket_kode) ?></span>
+                                        <?php endif; ?>
+
+                                        <?php if (!empty($linked_jadwal)): ?>
+                                            <a href="<?= base_url('jadwal_instalasi') ?>" target="_blank" class="btn btn-xs btn-primary font-weight-bold shadow-sm">
+                                                <i class="fas fa-calendar-check mr-1"></i> Buka Sistem Instalasi: <?= htmlspecialchars($linked_jadwal->kode_jadwal) ?> (<?= htmlspecialchars($linked_jadwal->jenis_po) ?>)
+                                            </a>
+                                        <?php elseif (!empty($po->release_jadwal_kode)): ?>
+                                            <a href="<?= base_url('jadwal_instalasi') ?>" target="_blank" class="badge badge-primary px-2 py-1"><i class="fas fa-tools mr-1"></i> Kode Jadwal: <?= htmlspecialchars($po->release_jadwal_kode) ?></a>
+                                        <?php endif; ?>
+
+                                        <?php if (empty($relMeta['is_arsip'])): ?>
+                                            <?php if ($relTarget === 'ticketing'): ?>
+                                                <a href="<?= base_url('tiket') ?>" target="_blank" class="btn btn-xs btn-outline-primary font-weight-bold">
+                                                    <i class="fas fa-external-link-alt mr-1"></i> Buka Menu Sistem Ticketing
+                                                </a>
+                                            <?php elseif ($relTarget === 'instalasi'): ?>
+                                                <a href="<?= base_url('jadwal_instalasi') ?>" target="_blank" class="btn btn-xs btn-outline-primary font-weight-bold">
+                                                    <i class="fas fa-external-link-alt mr-1"></i> Open Sistem Instalasi
+                                                </a>
+                                            <?php endif; ?>
+                                        <?php endif; ?>
                                     </div>
                                 <?php endif; ?>
                             <?php endif; ?>
@@ -1775,6 +1862,91 @@
                     </div>
                 </div>
 
+                <?php if ($curStepIdx > 0 && in_array($relTarget, ['ticketing', 'instalasi'], true)): ?>
+                    <?php
+                        $jasaStepDoneIdx = ($relMeta['status'] === 'terkirim') ? 3 : (($relMeta['status'] === 'diproses_gudang') ? 2 : 1);
+                        $jasaMilestones = ($relTarget === 'ticketing')
+                            ? [
+                                1 => [
+                                    'title' => '1. Released ke Sistem Ticketing',
+                                    'icon'  => 'fas fa-paper-plane',
+                                    'time'  => !empty($po->release_wh_date) ? date('d/m/y H:i', strtotime($po->release_wh_date)) : '-',
+                                    'info'  => !empty($po->nama_release_wh) ? 'Oleh: ' . $po->nama_release_wh . ' (' . $relMeta['sub_label'] . ')' : 'Release CRO',
+                                ],
+                                2 => [
+                                    'title' => '2. Approval Teknisi (Support Ticketing)',
+                                    'icon'  => 'fas fa-user-check',
+                                    'time'  => !empty($po->release_teknisi_date) ? date('d/m/y H:i', strtotime($po->release_teknisi_date)) : '-',
+                                    'info'  => !empty($relMeta['is_arsip'])
+                                        ? 'Mode Perapian Arsip (Tiket lama tertaut)'
+                                        : (($po->release_teknisi_status ?? '') === 'ditolak'
+                                            ? 'Ditolak / Perlu Koordinasi'
+                                            : (!empty($po->nama_release_teknisi) ? 'Approved: ' . $po->nama_release_teknisi : 'Menunggu approval PIC ' . $relMeta['sub_label'])),
+                                ],
+                                3 => [
+                                    'title' => '3. Ticketing Selesai',
+                                    'icon'  => 'fas fa-check-circle',
+                                    'time'  => !empty($po->wh_terkirim_date) ? date('d/m/y H:i', strtotime($po->wh_terkirim_date)) : '-',
+                                    'info'  => !empty($po->release_tiket_kode) ? 'Tiket: ' . $po->release_tiket_kode : 'Menunggu penyelesaian tiket',
+                                ],
+                            ]
+                            : [
+                                1 => [
+                                    'title' => '1. Released ke Grup ' . $relMeta['sub_label'],
+                                    'icon'  => 'fas fa-paper-plane',
+                                    'time'  => !empty($po->release_wh_date) ? date('d/m/y H:i', strtotime($po->release_wh_date)) : '-',
+                                    'info'  => !empty($po->nama_release_wh) ? 'Oleh: ' . $po->nama_release_wh : 'Release CRO',
+                                ],
+                                2 => [
+                                    'title' => '2. Open Sistem Instalasi',
+                                    'icon'  => 'fas fa-tools',
+                                    'time'  => !empty($po->release_teknisi_date) ? date('d/m/y H:i', strtotime($po->release_teknisi_date)) : '-',
+                                    'info'  => !empty($po->release_jadwal_kode)
+                                        ? 'Jadwal: ' . $po->release_jadwal_kode
+                                        : (!empty($relMeta['is_arsip']) ? 'Tertaut arsip existing' : 'Menunggu open jadwal di Sistem Instalasi'),
+                                ],
+                                3 => [
+                                    'title' => '3. Instalasi Selesai',
+                                    'icon'  => 'fas fa-check-circle',
+                                    'time'  => !empty($po->wh_terkirim_date) ? date('d/m/y H:i', strtotime($po->wh_terkirim_date)) : '-',
+                                    'info'  => $jasaStepDoneIdx === 3 ? 'Pekerjaan jasa / instalasi selesai' : 'Menunggu penyelesaian instalasi',
+                                ],
+                            ];
+                    ?>
+                    <div class="po-wh-stepper">
+                        <?php foreach ($jasaMilestones as $stepNo => $ms):
+                            $stepCls = '';
+                            if ($jasaStepDoneIdx > $stepNo || ($jasaStepDoneIdx === 3 && $stepNo === 3)) {
+                                $stepCls = 'is-done';
+                            } elseif ($jasaStepDoneIdx === $stepNo) {
+                                $stepCls = 'is-current';
+                            }
+                        ?>
+                            <div class="po-wh-step <?= $stepCls ?>">
+                                <div class="d-flex align-items-start" style="gap: 10px;">
+                                    <div class="po-wh-step-icon">
+                                        <?php if ($stepCls === 'is-done'): ?>
+                                            <i class="fas fa-check"></i>
+                                        <?php else: ?>
+                                            <i class="<?= $ms['icon'] ?>"></i>
+                                        <?php endif; ?>
+                                    </div>
+                                    <div style="min-width: 0; flex: 1;">
+                                        <div class="font-weight-bold text-dark" style="font-size: 0.82rem; line-height: 1.25;">
+                                            <?= htmlspecialchars($ms['title']) ?>
+                                        </div>
+                                        <div class="text-muted mt-1" style="font-size: 0.75rem; word-break: break-word;">
+                                            <?= htmlspecialchars($ms['info']) ?>
+                                        </div>
+                                        <div class="text-muted mt-1" style="font-size: 0.72rem;">
+                                            <i class="far fa-clock mr-1"></i><?= htmlspecialchars($ms['time']) ?>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        <?php endforeach; ?>
+                    </div>
+                <?php else: ?>
                 <!-- 4-STEP SHIPPING PROGRESS STEPPER (UNTUK WAREHOUSE, CRO, & TEAM MARKETING) -->
                 <?php
                     $shippingMilestones = [
@@ -1839,9 +2011,10 @@
                         </div>
                     <?php endforeach; ?>
                 </div>
+                <?php endif; ?>
 
-                <!-- RINGKASAN DETAIL PENGIRIMAN UNTUK MARKETING & CRO -->
-                <?php if ($curStepIdx > 0 || !empty($po->wh_ekspedisi) || !empty($po->wh_no_resi) || !empty($po->wh_catatan) || !empty($po->doc_gudang_sj) || !empty($po->doc_gudang_dokumentasi)): ?>
+                <!-- RINGKASAN DETAIL PENGIRIMAN UNTUK MARKETING & CRO (WAREHOUSE) -->
+                <?php if ($relTarget === 'warehouse' && ($curStepIdx > 0 || !empty($po->wh_ekspedisi) || !empty($po->wh_no_resi) || !empty($po->wh_catatan) || !empty($po->doc_gudang_sj) || !empty($po->doc_gudang_dokumentasi))): ?>
                     <div class="po-wh-info-grid">
                         <div class="row">
                             <div class="col-md-3 col-6 mb-2 mb-md-0">
@@ -2066,7 +2239,9 @@
                         <div class="doc-fulfillment-card <?= (!empty($po->doc_cro_digital_delivery) || !empty($is_payment_approved)) ? 'filled' : '' ?>">
                             <div class="d-flex justify-content-between align-items-center mb-2">
                                 <span class="font-weight-bold text-dark"><i class="fas fa-laptop-code mr-1 text-primary"></i> CRO &amp; Pembayaran</span>
-                                <?php if (!empty($is_payment_approved)): ?>
+                                <?php if ($isCancelledBanner): ?>
+                                    <span class="badge badge-danger"><i class="fas fa-ban"></i> Dibatalkan</span>
+                                <?php elseif (!empty($is_payment_approved)): ?>
                                     <span class="badge <?= ($payJenisCur === 'dp') ? 'badge-primary' : 'badge-success' ?>"><i class="fas fa-check-double"></i> <?= htmlspecialchars($payLabelCur) ?></span>
                                 <?php elseif (!empty($is_payment_pending_finance)): ?>
                                     <span class="badge badge-warning text-dark"><i class="fas fa-hourglass-half"></i> Cek Accounting</span>
@@ -3271,37 +3446,247 @@
     </div>
 </div>
 
-<!-- ==================== MODAL RELEASE PO: CRO -> WAREHOUSE ==================== -->
+<!-- ==================== MODAL RELEASE PO: WAREHOUSE / SISTEM TICKETING / SISTEM INSTALASI ==================== -->
+<?php
+    $defRelTarget = $curStepIdx > 0 ? $relTarget : ((!empty($is_visilab_jasa) || !empty($is_payment_blocking_wh)) ? 'ticketing' : 'warehouse');
+    $defRelSub    = !empty($po->release_sub_target) ? $po->release_sub_target : ($is_visilab_flow ? 'visilab' : 'teknisi');
+    $defRelMode   = !empty($po->release_mode) ? $po->release_mode : (!empty($is_payment_blocking_wh) ? 'arsip' : 'baru');
+?>
 <div class="modal fade" id="modalReleaseWarehouse" tabindex="-1" role="dialog" aria-hidden="true">
-    <div class="modal-dialog modal-dialog-centered" role="document">
+    <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
         <div class="modal-content">
-            <form action="<?= base_url('po_system/release_to_warehouse') ?>" method="post">
+            <form action="<?= base_url('po_system/release_to_warehouse') ?>" method="post" id="formReleasePo">
                 <input type="hidden" name="id_po" value="<?= $id_encrypt ?>">
                 <div class="modal-header text-white" style="background: #4f46e5;">
-                    <h5 class="modal-title font-weight-bold"><i class="fas fa-paper-plane mr-2"></i>Notice Release PO (CRO ➔ Warehouse)</h5>
+                    <h5 class="modal-title font-weight-bold"><i class="fas fa-paper-plane mr-2"></i>Release PO oleh CRO (Warehouse / Ticketing / Instalasi)</h5>
                     <button type="button" class="close text-white" data-dismiss="modal">&times;</button>
                 </div>
                 <div class="modal-body">
                     <div class="p-3 rounded bg-light border mb-3 small">
                         <div><b>No. PO / Kode:</b> <?= htmlspecialchars($po->no_po) ?> (<?= htmlspecialchars($po->kode_masuk) ?>)</div>
                         <div><b>Customer:</b> <?= htmlspecialchars($po->nama_customer ?: ($po->master_nama_customer ?? '-')) ?></div>
-                        <div><b>Alamat Kirim:</b> <?= htmlspecialchars($po->alamat_pengiriman ?: ($po->alamat_customer ?: '-')) ?></div>
+                        <div><b>Alamat / Lokasi:</b> <?= htmlspecialchars($po->alamat_pengiriman ?: ($po->alamat_customer ?: '-')) ?></div>
                         <div><b>PIC Penerima:</b> <?= htmlspecialchars($po->pic_penerima_nama ?: '-') ?><?= !empty($po->pic_penerima_nohp) ? ' (' . htmlspecialchars($po->pic_penerima_nohp) . ')' : '' ?></div>
                     </div>
 
+                    <?php if (!empty($is_payment_blocking_wh)): ?>
+                        <div class="alert alert-warning py-2 px-3 small mb-3">
+                            <i class="fas fa-lock mr-1"></i> <b>Pembayaran DP/Cash belum di-approve Finance:</b> Release Baru (Warehouse / Ticketing / Instalasi) terkunci. Hanya <b>Mode Perapian Administrasi (Tautkan Tiket / Jadwal Existing)</b> untuk PO Jasa lama yang sudah selesai yang diperbolehkan.
+                        </div>
+                    <?php endif; ?>
+
                     <div class="form-group">
-                        <label class="font-weight-bold">Catatan / Instruksi Pengiriman untuk Warehouse</label>
-                        <textarea name="release_wh_catatan" class="form-control" rows="3" placeholder="Misal: Mohon segera disiapkan & dikirim ke RS tujuan, sertakan dokumen kalibrasi/packing list..."><?= htmlspecialchars($po->release_wh_catatan ?? '') ?></textarea>
+                        <label class="font-weight-bold">1. Pilih Tujuan Release <span class="text-danger">*</span></label>
+                        <select name="release_target" id="selReleaseTarget" class="form-control font-weight-bold" required>
+                            <option value="warehouse" <?= $defRelTarget === 'warehouse' ? 'selected' : '' ?> <?= (!empty($is_visilab_jasa) || !empty($is_payment_blocking_wh)) ? 'disabled' : '' ?>>
+                                Warehouse (PO Barang — Pengiriman Gudang)<?= !empty($is_visilab_jasa) ? ' [Tidak berlaku untuk PO Visilab Jasa]' : (!empty($is_payment_blocking_wh) ? ' [Terkunci sebelum DP Approved]' : '') ?>
+                            </option>
+                            <option value="ticketing" <?= $defRelTarget === 'ticketing' ? 'selected' : '' ?>>
+                                Sistem Ticketing (PO Jasa — Masuk Approval Teknisi untuk Support Ticketing)
+                            </option>
+                            <option value="instalasi" <?= $defRelTarget === 'instalasi' ? 'selected' : '' ?>>
+                                Sistem Instalasi (PO Jasa — Masuk Grup Teknisi / Visilab untuk Open Sistem Instalasi)
+                            </option>
+                        </select>
                     </div>
 
-                    <div class="alert alert-info py-2 px-3 small mb-0">
-                        <i class="fas fa-bell mr-1"></i> Setelah disimpan, <b>notice otomatis</b> akan dikirim ke <b>Tim Warehouse</b> dan <b>Marketing pemilik PO</b> melalui Notifikasi Office (lonceng header) &amp; WhatsApp.
+                    <!-- OPSI KHUSUS PO JASA (TICKETING / INSTALASI) -->
+                    <div id="boxReleaseJasaOptions" class="p-3 rounded border mb-3" style="background: #f8fafc; display: none;">
+                        <div class="row">
+                            <div class="col-md-6 form-group mb-2">
+                                <label class="small font-weight-bold mb-1">2. PIC / Grup Tujuan</label>
+                                <select name="release_sub_target" id="selReleaseSubTarget" class="form-control form-control-sm">
+                                    <option value="teknisi" <?= $defRelSub === 'teknisi' ? 'selected' : '' ?>>Teknisi (Head of Technician / Grup Teknisi)</option>
+                                    <option value="visilab" <?= $defRelSub === 'visilab' ? 'selected' : '' ?>>Visilab (Admin Visilab / Grup Visilab)</option>
+                                    <option value="teknisi_visilab" id="optSubTeknisiVisilab" <?= $defRelSub === 'teknisi_visilab' ? 'selected' : '' ?>>Grup Teknisi &amp; Grup Visilab</option>
+                                </select>
+                            </div>
+                            <div class="col-md-6 form-group mb-2">
+                                <label class="small font-weight-bold mb-1">3. Mode Release</label>
+                                <select name="release_mode" id="selReleaseMode" class="form-control form-control-sm font-weight-bold">
+                                    <option value="baru" <?= $defRelMode === 'baru' ? 'selected' : '' ?> <?= !empty($is_payment_blocking_wh) ? 'disabled' : '' ?>>
+                                        Release Baru (Kirim Approval / Notif ke Teknisi &amp; Grup)<?= !empty($is_payment_blocking_wh) ? ' [Terkunci: DP Belum Approved]' : '' ?>
+                                    </option>
+                                    <option value="arsip" <?= $defRelMode === 'arsip' ? 'selected' : '' ?>>
+                                        Perapian Administrasi — Sudah Selesai (Tautkan Tiket / Jadwal Existing)
+                                    </option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <div id="alertReleaseArsip" class="alert alert-success py-2 px-3 small mt-2 mb-2" style="display: none;">
+                            <i class="fas fa-shield-alt mr-1"></i> <b>Aman untuk Data Tiket Lama:</b> Mode Perapian hanya menautkan referensi nomor tiket/jadwal yang sudah ada ke PO ini dengan status <b>Selesai</b> — <u>tidak membuat tiket baru</u>, <u>tidak mengubah tiket lama</u>, dan <u>tidak mengirim notifikasi/approval ulang</u> ke teknisi.
+                        </div>
+
+                        <!-- PENCARIAN & TAUTAN TIKET EXISTING -->
+                        <div id="boxPickerTiket" class="mt-2 pt-2 border-top">
+                            <label class="small font-weight-bold mb-1">
+                                Tautkan ke Tiket Existing (Read-Only) <span class="text-danger lbl-ref-req" style="display:none;">*</span>
+                            </label>
+                            <div class="input-group input-group-sm mb-2">
+                                <input type="text" id="inpCariTiket" class="form-control" placeholder="Cari nomor tiket, customer, atau subject tiket lama..." value="<?= htmlspecialchars($po->nama_customer ?? '') ?>">
+                                <div class="input-group-append">
+                                    <button type="button" class="btn btn-outline-primary font-weight-bold" id="btnCariTiket">
+                                        <i class="fas fa-search mr-1"></i> Cari Tiket
+                                    </button>
+                                </div>
+                            </div>
+                            <div id="listHasilTiket" class="list-group mb-2" style="max-height: 170px; overflow-y: auto; display: none;"></div>
+                            <input type="hidden" name="release_tiket_id" id="inpReleaseTiketId" value="<?= !empty($po->release_tiket_id) ? (int)$po->release_tiket_id : '' ?>">
+                            <div class="input-group input-group-sm">
+                                <div class="input-group-prepend"><span class="input-group-text">No. Tiket Terpilih</span></div>
+                                <input type="text" name="release_tiket_kode" id="inpReleaseTiketKode" class="form-control font-weight-bold" placeholder="Pilih dari hasil cari di atas atau ketik kode tiket (mis: 123/TKN/XI/2026)" value="<?= htmlspecialchars($po->release_tiket_kode ?? '') ?>">
+                            </div>
+                        </div>
+
+                        <!-- PENCARIAN & TAUTAN JADWAL INSTALASI EXISTING -->
+                        <div id="boxPickerJadwal" class="mt-2 pt-2 border-top" style="display: none;">
+                            <label class="small font-weight-bold mb-1">
+                                Tautkan ke Jadwal Instalasi Existing (Opsional / Wajib di Mode Perapian jika tanpa tiket)
+                            </label>
+                            <div class="input-group input-group-sm mb-2">
+                                <input type="text" id="inpCariJadwal" class="form-control" placeholder="Cari kode jadwal, no PO, customer, atau unit instalasi..." value="<?= htmlspecialchars($po->no_po ?: ($po->nama_customer ?? '')) ?>">
+                                <div class="input-group-append">
+                                    <button type="button" class="btn btn-outline-primary font-weight-bold" id="btnCariJadwal">
+                                        <i class="fas fa-search mr-1"></i> Cari Jadwal
+                                    </button>
+                                </div>
+                            </div>
+                            <div id="listHasilJadwal" class="list-group mb-2" style="max-height: 170px; overflow-y: auto; display: none;"></div>
+                            <input type="hidden" name="release_jadwal_id" id="inpReleaseJadwalId" value="<?= !empty($po->release_jadwal_id) ? (int)$po->release_jadwal_id : '' ?>">
+                            <div class="input-group input-group-sm">
+                                <div class="input-group-prepend"><span class="input-group-text">Kode Jadwal</span></div>
+                                <input type="text" name="release_jadwal_kode" id="inpReleaseJadwalKode" class="form-control font-weight-bold" placeholder="Pilih dari hasil cari di atas atau ketik kode jadwal instalasi" value="<?= htmlspecialchars($po->release_jadwal_kode ?? '') ?>">
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="font-weight-bold">Catatan / Instruksi Release CRO</label>
+                        <textarea name="release_wh_catatan" class="form-control" rows="2" placeholder="Misal: Mohon proses support ticketing / open jadwal instalasi / pengiriman barang..."><?= htmlspecialchars($po->release_wh_catatan ?? '') ?></textarea>
+                    </div>
+
+                    <div id="infoNotifRelease" class="alert alert-info py-2 px-3 small mb-0">
+                        <i class="fas fa-bell mr-1"></i> Setelah disimpan, <b>notice otomatis</b> akan dikirim ke tim tujuan dan <b>Marketing pemilik PO</b> melalui Notifikasi Office &amp; WhatsApp.
                     </div>
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
-                    <button type="submit" class="btn font-weight-bold text-white" style="background: #4f46e5;">
-                        <i class="fas fa-paper-plane mr-1"></i> <?= $curStepIdx === 0 ? 'Release ke Warehouse Sekarang' : 'Simpan & Kirim Ulang Notice' ?>
+                    <button type="submit" id="btnSubmitReleasePo" class="btn font-weight-bold text-white" style="background: #4f46e5;">
+                        <i class="fas fa-paper-plane mr-1"></i> Simpan &amp; Release PO
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== MODAL APPROVAL TEKNISI / UPDATE PROGRES PO JASA (TICKETING / INSTALASI) ==================== -->
+<div class="modal fade" id="modalUpdateReleaseJasa" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content">
+            <form action="<?= base_url('po_system/update_release_jasa') ?>" method="post">
+                <input type="hidden" name="id_po" value="<?= $id_encrypt ?>">
+                <div class="modal-header bg-info text-white">
+                    <h5 class="modal-title font-weight-bold">
+                        <i class="fas <?= $relTarget === 'ticketing' ? 'fa-user-check' : 'fa-tools' ?> mr-2"></i>
+                        <?= $relTarget === 'ticketing' ? 'Approval Teknisi &amp; Tindak Lanjut Ticketing' : 'Update Progres Sistem Instalasi' ?>
+                    </h5>
+                    <button type="button" class="close text-white" data-dismiss="modal">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div class="form-group">
+                        <label class="font-weight-bold">Status / Keputusan <span class="text-danger">*</span></label>
+                        <select name="keputusan_jasa" class="form-control font-weight-bold" required>
+                            <?php if ($relTarget === 'ticketing'): ?>
+                                <?php if (!empty($can_teknisi_approver) || isAdmin()): ?>
+                                    <option value="disetujui" <?= ($po->release_teknisi_status ?? '') === 'disetujui' ? 'selected' : '' ?>>Disetujui Teknisi — Support Kebutuhan Ticketing</option>
+                                    <option value="selesai" <?= ($po->release_teknisi_status ?? '') === 'selesai' ? 'selected' : '' ?>>Selesai — Tiket Sudah Ditangani / Closed</option>
+                                    <option value="ditolak" <?= ($po->release_teknisi_status ?? '') === 'ditolak' ? 'selected' : '' ?>>Ditolak / Perlu Koordinasi Ulang dengan CRO</option>
+                                <?php else: ?>
+                                    <option value="selesai" selected>Selesai — Perbarui Tautan Nomor Tiket</option>
+                                <?php endif; ?>
+                            <?php else: ?>
+                                <option value="disetujui" <?= ($po->release_teknisi_status ?? '') === 'disetujui' ? 'selected' : '' ?>>Open Sistem Instalasi — Jadwal Sudah Dibuat</option>
+                                <option value="selesai" <?= ($po->release_teknisi_status ?? '') === 'selesai' ? 'selected' : '' ?>>Selesai — Pekerjaan Instalasi Selesai</option>
+                                <option value="ditolak" <?= ($po->release_teknisi_status ?? '') === 'ditolak' ? 'selected' : '' ?>>Perlu Koordinasi Ulang dengan CRO</option>
+                            <?php endif; ?>
+                        </select>
+                    </div>
+
+                    <?php if ($relTarget === 'ticketing'): ?>
+                        <div class="form-group">
+                            <label class="font-weight-bold small">Tautkan Nomor Tiket (Opsional — Read-Only, Tidak Mengubah Tiket)</label>
+                            <div class="input-group input-group-sm mb-2">
+                                <input type="text" id="inpCariTiketUpd" class="form-control" placeholder="Cari nomor tiket / customer..." value="<?= htmlspecialchars($po->nama_customer ?? '') ?>">
+                                <div class="input-group-append">
+                                    <button type="button" class="btn btn-outline-primary" id="btnCariTiketUpd"><i class="fas fa-search"></i> Cari</button>
+                                </div>
+                            </div>
+                            <div id="listHasilTiketUpd" class="list-group mb-2" style="max-height: 150px; overflow-y: auto; display: none;"></div>
+                            <input type="hidden" name="release_tiket_id" id="inpUpdTiketId" value="<?= !empty($po->release_tiket_id) ? (int)$po->release_tiket_id : '' ?>">
+                            <input type="text" name="release_tiket_kode" id="inpUpdTiketKode" class="form-control form-control-sm" placeholder="No. Tiket (mis: 123/TKN/XII/2026)" value="<?= htmlspecialchars($po->release_tiket_kode ?? '') ?>">
+                        </div>
+                    <?php else: ?>
+                        <div class="form-group">
+                            <label class="font-weight-bold small">Tautkan Kode Jadwal Instalasi (Opsional)</label>
+                            <div class="input-group input-group-sm mb-2">
+                                <input type="text" id="inpCariJadwalUpd" class="form-control" placeholder="Cari kode jadwal / no PO / customer..." value="<?= htmlspecialchars($po->no_po ?: ($po->nama_customer ?? '')) ?>">
+                                <div class="input-group-append">
+                                    <button type="button" class="btn btn-outline-primary" id="btnCariJadwalUpd"><i class="fas fa-search"></i> Cari</button>
+                                </div>
+                            </div>
+                            <div id="listHasilJadwalUpd" class="list-group mb-2" style="max-height: 150px; overflow-y: auto; display: none;"></div>
+                            <input type="hidden" name="release_jadwal_id" id="inpUpdJadwalId" value="<?= !empty($po->release_jadwal_id) ? (int)$po->release_jadwal_id : '' ?>">
+                            <input type="text" name="release_jadwal_kode" id="inpUpdJadwalKode" class="form-control form-control-sm" placeholder="Kode Jadwal Instalasi" value="<?= htmlspecialchars($po->release_jadwal_kode ?? '') ?>">
+                        </div>
+                    <?php endif; ?>
+
+                    <div class="form-group mb-0">
+                        <label class="font-weight-bold">Catatan Teknisi / Visilab (Wajib jika Ditolak)</label>
+                        <textarea name="release_teknisi_catatan" class="form-control" rows="2" placeholder="Catatan approval, jadwal teknisi, atau keterangan penyelesaian..."><?= htmlspecialchars($po->release_teknisi_catatan ?? '') ?></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Batal</button>
+                    <button type="submit" class="btn btn-info font-weight-bold">
+                        <i class="fas fa-save mr-1"></i> Simpan Update
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- ==================== MODAL BATALKAN PO (DP / PEMBAYARAN BELUM DITERIMA PASCA-VERIF GM) ==================== -->
+<div class="modal fade" id="modalBatalPoBelumDp" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content border-danger">
+            <form action="<?= base_url('po_system/batalkan_po_belum_dp') ?>" method="post">
+                <input type="hidden" name="id_po" value="<?= $id_encrypt ?>">
+                <div class="modal-header bg-danger text-white">
+                    <h5 class="modal-title font-weight-bold text-white"><i class="fas fa-ban mr-2"></i>Batalkan PO (DP / Pembayaran Belum Diterima)</h5>
+                    <button type="button" class="close text-white" data-dismiss="modal">&times;</button>
+                </div>
+                <div class="modal-body">
+                    <div class="p-3 rounded bg-light border mb-3 small">
+                        <div><b>No. PO:</b> <?= htmlspecialchars($po->no_po) ?> (<?= htmlspecialchars($po->kode_masuk) ?>)</div>
+                        <div><b>Customer:</b> <?= htmlspecialchars($po->nama_customer ?: ($po->master_nama_customer ?? '-')) ?></div>
+                        <div><b>Sistem Pembayaran:</b> <?= htmlspecialchars($po->sistem_pembayaran ?: 'DP / Cash') ?> &bull; <b>Total PO:</b> <?= $fmtRp($po->nominal_total_akhir ?: $po->nominal_po) ?></div>
+                    </div>
+                    <div class="alert alert-warning py-2 px-3 small" style="background: #fffbeb; border-color: #fde68a; color: #92400e;">
+                        <i class="fas fa-exclamation-triangle mr-1"></i>
+                        PO ini akan diubah menjadi <b>DIBATALKAN</b> (otomatis tidak terhitung di Omset Marketing, Dashboard Accounting, &amp; PO Indent) serta mengirim notifikasi pembatalan ke <b><?= htmlspecialchars($finalApproverLabel) ?></b>, <b>Marketing</b>, dan <b>Accounting</b>.
+                    </div>
+                    <div class="form-group mb-0">
+                        <label class="font-weight-bold text-danger">Alasan Pembatalan PO <span class="text-danger">*</span></label>
+                        <textarea name="alasan_batal" class="form-control border-danger" rows="3" required placeholder="Contoh: Customer membatalkan pesanan / DP belum dibayarkan melewati batas waktu..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-dismiss="modal">Tutup</button>
+                    <button type="submit" class="btn btn-danger font-weight-bold" onclick="return confirm('Yakin ingin MEMBATALKAN PO ini karena DP / pembayaran belum diterima?')">
+                        <i class="fas fa-ban mr-1"></i> Ya, Batalkan PO Ini
                     </button>
                 </div>
             </form>
@@ -3757,5 +4142,135 @@ document.addEventListener('DOMContentLoaded', function() {
             });
         });
     }
+
+    // Dinamika Modal Release PO (Warehouse / Sistem Ticketing / Sistem Instalasi + Mode Perapian Arsip)
+    var selRelTarget = document.getElementById('selReleaseTarget');
+    var selRelSub    = document.getElementById('selReleaseSubTarget');
+    var optSubBoth   = document.getElementById('optSubTeknisiVisilab');
+    var selRelMode   = document.getElementById('selReleaseMode');
+    var boxJasaOpts  = document.getElementById('boxReleaseJasaOptions');
+    var alertArsip   = document.getElementById('alertReleaseArsip');
+    var boxPickTiket = document.getElementById('boxPickerTiket');
+    var boxPickJadwal= document.getElementById('boxPickerJadwal');
+    var infoNotifRel = document.getElementById('infoNotifRelease');
+    var btnSubRel    = document.getElementById('btnSubmitReleasePo');
+
+    function syncReleaseModalUI() {
+        if (!selRelTarget) return;
+        var tgt  = selRelTarget.value;
+        var mode = selRelMode ? selRelMode.value : 'baru';
+        var isJasa = (tgt === 'ticketing' || tgt === 'instalasi');
+        if (boxJasaOpts) boxJasaOpts.style.display = isJasa ? '' : 'none';
+        if (optSubBoth) {
+            optSubBoth.style.display = (tgt === 'instalasi') ? '' : 'none';
+            if (tgt === 'ticketing' && selRelSub && selRelSub.value === 'teknisi_visilab') {
+                selRelSub.value = 'teknisi';
+            }
+        }
+        if (boxPickTiket) boxPickTiket.style.display = isJasa ? '' : 'none';
+        if (boxPickJadwal) boxPickJadwal.style.display = (tgt === 'instalasi') ? '' : 'none';
+        if (alertArsip) alertArsip.style.display = (isJasa && mode === 'arsip') ? '' : 'none';
+        document.querySelectorAll('.lbl-ref-req').forEach(function(el) {
+            el.style.display = (isJasa && mode === 'arsip' && tgt === 'ticketing') ? 'inline' : 'none';
+        });
+        if (infoNotifRel) {
+            if (!isJasa) {
+                infoNotifRel.innerHTML = '<i class="fas fa-bell mr-1"></i> Notice otomatis akan dikirim ke <b>Tim Warehouse</b> dan <b>Marketing pemilik PO</b> melalui Notifikasi Office &amp; WhatsApp.';
+            } else if (mode === 'arsip') {
+                infoNotifRel.innerHTML = '<i class="fas fa-check-circle mr-1 text-success"></i> <b>Mode Perapian (Silent):</b> Tidak mengirim WA/notifikasi ulang dan tidak mengubah data tiket/jadwal lama.';
+            } else if (tgt === 'ticketing') {
+                infoNotifRel.innerHTML = '<i class="fas fa-ticket-alt mr-1"></i> Permintaan <b>Approval Support Ticketing</b> akan dikirim ke <b>PIC Teknisi / Visilab</b> (Office &amp; WA).';
+            } else {
+                infoNotifRel.innerHTML = '<i class="fas fa-tools mr-1"></i> Notifikasi <b>Open Sistem Instalasi</b> akan dikirim ke <b>Grup Teknisi / Visilab</b> &amp; Marketing.';
+            }
+        }
+        if (btnSubRel) {
+            if (isJasa && mode === 'arsip') {
+                btnSubRel.innerHTML = '<i class="fas fa-link mr-1"></i> Simpan Tautan Arsip (Selesai)';
+            } else if (tgt === 'ticketing') {
+                btnSubRel.innerHTML = '<i class="fas fa-paper-plane mr-1"></i> Release ke Sistem Ticketing';
+            } else if (tgt === 'instalasi') {
+                btnSubRel.innerHTML = '<i class="fas fa-paper-plane mr-1"></i> Release ke Sistem Instalasi';
+            } else {
+                btnSubRel.innerHTML = '<i class="fas fa-paper-plane mr-1"></i> Release ke Warehouse';
+            }
+        }
+    }
+
+    if (selRelTarget) {
+        selRelTarget.addEventListener('change', syncReleaseModalUI);
+        if (selRelMode) selRelMode.addEventListener('change', syncReleaseModalUI);
+        syncReleaseModalUI();
+        $('#modalReleaseWarehouse').on('shown.bs.modal', syncReleaseModalUI);
+    }
+
+    function bindAjaxRefSearch(btnId, inpId, listId, url, type, hiddenIdElId, kodeElId) {
+        var btn = document.getElementById(btnId);
+        var inp = document.getElementById(inpId);
+        var list = document.getElementById(listId);
+        if (!btn || !inp || !list) return;
+        function doSearch() {
+            var q = inp.value.trim();
+            list.style.display = 'block';
+            list.innerHTML = '<div class="list-group-item small text-muted py-2"><i class="fas fa-spinner fa-spin mr-1"></i>Mencari data existing...</div>';
+            $.getJSON(url, { q: q }).done(function(res) {
+                var items = (res && res.items) ? res.items : [];
+                if (!items.length) {
+                    list.innerHTML = '<div class="list-group-item small text-muted py-2">Tidak ditemukan data yang cocok. Anda tetap bisa mengetik kode manual di bawah.</div>';
+                    return;
+                }
+                var html = '';
+                items.forEach(function(it) {
+                    if (type === 'tiket') {
+                        html += '<button type="button" class="list-group-item list-group-item-action py-2 px-3 small text-left" ' +
+                            'data-id="' + it.id_tiket + '" data-kode="' + $('<div/>').text(it.kode_tiket).html() + '">' +
+                            '<b>' + $('<div/>').text(it.kode_tiket).html() + '</b> ' +
+                            '<span class="badge badge-light border ml-1">' + $('<div/>').text(it.status).html() + '</span> ' +
+                            '<span class="text-muted ml-1">' + $('<div/>').text(it.tanggal).html() + '</span>' +
+                            '<div class="text-dark">' + $('<div/>').text(it.pelanggan + ' — ' + it.subject).html() + '</div>' +
+                            '</button>';
+                    } else {
+                        html += '<button type="button" class="list-group-item list-group-item-action py-2 px-3 small text-left" ' +
+                            'data-id="' + it.id + '" data-kode="' + $('<div/>').text(it.kode_jadwal).html() + '">' +
+                            '<b>' + $('<div/>').text(it.kode_jadwal).html() + '</b> ' +
+                            '<span class="badge badge-light border ml-1">' + $('<div/>').text(it.jenis_po + ' · ' + it.status).html() + '</span> ' +
+                            (it.no_po ? '<span class="text-primary ml-1">PO: ' + $('<div/>').text(it.no_po).html() + '</span>' : '') +
+                            '<div class="text-dark">' + $('<div/>').text(it.nama_customer + ' — ' + it.unit_instalasi).html() + '</div>' +
+                            '</button>';
+                    }
+                });
+                list.innerHTML = html;
+                list.querySelectorAll('button[data-id]').forEach(function(b) {
+                    b.addEventListener('click', function() {
+                        var hEl = document.getElementById(hiddenIdElId);
+                        var kEl = document.getElementById(kodeElId);
+                        if (hEl) hEl.value = this.getAttribute('data-id');
+                        if (kEl) kEl.value = this.getAttribute('data-kode');
+                        list.style.display = 'none';
+                    });
+                });
+            }).fail(function() {
+                list.innerHTML = '<div class="list-group-item small text-danger py-2">Gagal memuat daftar. Silakan ketik kode manual di bawah.</div>';
+            });
+        }
+        btn.addEventListener('click', doSearch);
+        inp.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') { e.preventDefault(); doSearch(); }
+        });
+    }
+
+    bindAjaxRefSearch('btnCariTiket', 'inpCariTiket', 'listHasilTiket', '<?= base_url('po_system/cari_tiket_existing') ?>', 'tiket', 'inpReleaseTiketId', 'inpReleaseTiketKode');
+    bindAjaxRefSearch('btnCariJadwal', 'inpCariJadwal', 'listHasilJadwal', '<?= base_url('po_system/cari_jadwal_instalasi_existing') ?>', 'jadwal', 'inpReleaseJadwalId', 'inpReleaseJadwalKode');
+    bindAjaxRefSearch('btnCariTiketUpd', 'inpCariTiketUpd', 'listHasilTiketUpd', '<?= base_url('po_system/cari_tiket_existing') ?>', 'tiket', 'inpUpdTiketId', 'inpUpdTiketKode');
+    bindAjaxRefSearch('btnCariJadwalUpd', 'inpCariJadwalUpd', 'listHasilJadwalUpd', '<?= base_url('po_system/cari_jadwal_instalasi_existing') ?>', 'jadwal', 'inpUpdJadwalId', 'inpUpdJadwalKode');
+
+    // Reset hidden ID saat kode tiket/jadwal diketik manual agar tidak tertimpa ID lama
+    [['inpReleaseTiketKode', 'inpReleaseTiketId'], ['inpReleaseJadwalKode', 'inpReleaseJadwalId'], ['inpUpdTiketKode', 'inpUpdTiketId'], ['inpUpdJadwalKode', 'inpUpdJadwalId']].forEach(function(pair) {
+        var kEl = document.getElementById(pair[0]);
+        var hEl = document.getElementById(pair[1]);
+        if (kEl && hEl) {
+            kEl.addEventListener('input', function() { hEl.value = ''; });
+        }
+    });
 });
 </script>

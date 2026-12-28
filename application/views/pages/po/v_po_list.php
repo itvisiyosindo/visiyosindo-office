@@ -1053,12 +1053,15 @@ $poCount = is_array($po_list ?? null) ? count($po_list) : 0;
                         <a href="<?= $makeUrl(null, 'HOLD / INDENT') ?>" class="po-pill <?= $cur_status_proses == 'HOLD / INDENT' ? 'active-purple' : '' ?>">
                             <i class="fas fa-pause-circle"></i> Hold/Indent <span class="po-pill-cnt"><?= $stats->total_hold ?? 0 ?></span>
                         </a>
+                        <a href="<?= $makeUrl(null, 'DIBATALKAN') ?>" class="po-pill <?= $cur_status_proses == 'DIBATALKAN' ? 'active-red' : '' ?>">
+                            <i class="fas fa-ban"></i> Dibatalkan <span class="po-pill-cnt"><?= $stats->total_dibatalkan ?? 0 ?></span>
+                        </a>
                     </div>
                 </div>
 
-                <!-- Pengiriman -->
+                <!-- Pengiriman / Release -->
                 <div class="po-filter-row">
-                    <span class="po-filter-row-label"><i class="fas fa-shipping-fast text-success"></i> Pengiriman</span>
+                    <span class="po-filter-row-label"><i class="fas fa-shipping-fast text-success"></i> Release</span>
                     <div class="po-filter-pills">
                         <a href="<?= $makeUrl(null, null, null, null, null, '') ?>" class="po-pill <?= empty($cur_release_wh) ? 'active' : '' ?>">
                             Semua
@@ -1077,6 +1080,12 @@ $poCount = is_array($po_list ?? null) ? count($po_list) : 0;
                         </a>
                         <a href="<?= $makeUrl(null, null, null, null, null, 'terkirim') ?>" class="po-pill <?= $cur_release_wh == 'terkirim' ? 'active-green' : '' ?>">
                             <i class="fas fa-check-double"></i> Terkirim <span class="po-pill-cnt"><?= (int)($stats->total_wh_terkirim ?? 0) ?></span>
+                        </a>
+                        <a href="<?= $makeUrl(null, null, null, null, null, 'ticketing') ?>" class="po-pill <?= $cur_release_wh == 'ticketing' ? 'active-amber' : '' ?>">
+                            <i class="fas fa-ticket-alt"></i> Ticketing <span class="po-pill-cnt"><?= (int)($stats->total_rel_ticketing ?? 0) ?></span>
+                        </a>
+                        <a href="<?= $makeUrl(null, null, null, null, null, 'instalasi') ?>" class="po-pill <?= $cur_release_wh == 'instalasi' ? 'active-purple' : '' ?>">
+                            <i class="fas fa-tools"></i> Instalasi <span class="po-pill-cnt"><?= (int)($stats->total_rel_instalasi ?? 0) ?></span>
                         </a>
                     </div>
                 </div>
@@ -1245,7 +1254,10 @@ $poCount = is_array($po_list ?? null) ? count($po_list) : 0;
                                                 <span class="po-micro-lbl">Proses</span>
                                                 <?php
                                                     $sp = $row->status_proses ?? 'BELUM DI PROSES';
-                                                    if ($sp == 'MENUNGGU PEMBAYARAN') {
+                                                    $isRowCancelled = Md_po_system::isPoCancelled($row);
+                                                    if ($isRowCancelled) {
+                                                        echo '<span class="po-badge po-badge-chip po-b-red" title="PO dibatalkan karena DP/pembayaran belum diterima"><i class="fas fa-ban"></i>Dibatalkan</span>';
+                                                    } elseif ($sp == 'MENUNGGU PEMBAYARAN') {
                                                         echo '<span class="po-badge po-badge-chip po-b-amber" title="PO dapat di Proses setelah pembayaran"><i class="fas fa-money-bill-wave"></i>Tunggu Bayar</span>';
                                                     } elseif ($sp == 'HOLD PENDING' || ($row->cro_status ?? '') === 'hold_pending') {
                                                         echo '<span class="po-badge po-badge-chip po-b-cyan" title="Dokumen belum lengkap — Timer CRO dijeda"><i class="fas fa-pause-circle"></i>Hold Pending</span>';
@@ -1264,10 +1276,14 @@ $poCount = is_array($po_list ?? null) ? count($po_list) : 0;
                                                 ?>
                                             </div>
                                             <?php
-                                                $latestNote = $row->gm_catatan ?: ($row->pajak_catatan ?: ($row->acc_catatan ?: ($row->cro_catatan ?: (!empty($row->keterangan) ? $row->keterangan : ($row->catatan ?? '')))));
+                                                $latestNote = ($isRowCancelled && !empty($row->batal_alasan))
+                                                    ? ('Batal (DP Belum Diterima): ' . $row->batal_alasan)
+                                                    : ($row->gm_catatan ?: ($row->pajak_catatan ?: ($row->acc_catatan ?: ($row->cro_catatan ?: (!empty($row->keterangan) ? $row->keterangan : ($row->catatan ?? ''))))));
                                                 if (!empty($latestNote)):
                                                     $noteBg = '#eff6ff'; $noteColor = '#1e40af'; $noteBorder = '#bfdbfe';
-                                                    if (($row->status_proses ?? '') === 'MENUNGGU PEMBAYARAN') {
+                                                    if ($isRowCancelled || in_array(($row->status ?? ''), ['revisi', 'ditolak']) || ($row->status_proses ?? '') === 'DITOLAK') {
+                                                        $noteBg = '#fef2f2'; $noteColor = '#b91c1c'; $noteBorder = '#fecaca';
+                                                    } elseif (($row->status_proses ?? '') === 'MENUNGGU PEMBAYARAN') {
                                                         $noteBg = '#fffbeb'; $noteColor = '#92400e'; $noteBorder = '#fde68a';
                                                     } elseif (($row->status_proses ?? '') === 'HOLD PENDING' || ($row->cro_status ?? '') === 'hold_pending') {
                                                         $noteBg = '#ecfeff'; $noteColor = '#155e75'; $noteBorder = '#a5f3fc';
@@ -1277,8 +1293,6 @@ $poCount = is_array($po_list ?? null) ? count($po_list) : 0;
                                                         $noteBg = '#fff7ed'; $noteColor = '#c2410c'; $noteBorder = '#fed7aa';
                                                     } elseif (($row->status_proses ?? '') === 'PROSES SEBAGIAN') {
                                                         $noteBg = '#fefce8'; $noteColor = '#a16207'; $noteBorder = '#fef08a';
-                                                    } elseif (in_array(($row->status ?? ''), ['revisi', 'ditolak']) || ($row->status_proses ?? '') === 'DITOLAK') {
-                                                        $noteBg = '#fef2f2'; $noteColor = '#b91c1c'; $noteBorder = '#fecaca';
                                                     }
                                             ?>
                                                 <div class="po-note-box" style="background: <?= $noteBg ?>; color: <?= $noteColor ?>; border: 1px solid <?= $noteBorder ?>;" title="<?= htmlspecialchars($latestNote) ?>">
@@ -1291,8 +1305,18 @@ $poCount = is_array($po_list ?? null) ? count($po_list) : 0;
                                         <div class="po-cell-stack">
                                             <div>
                                                 <?php
-                                                    $relSt = !empty($row->release_wh_status) ? $row->release_wh_status : 'belum_release';
-                                                    if ($relSt === 'released') {
+                                                    $relMetaRow = Md_po_system::getReleaseMeta($row);
+                                                    $relSt      = $relMetaRow['status'];
+                                                    $relTgtRow  = $relMetaRow['target'];
+                                                    if (in_array($relTgtRow, ['ticketing', 'instalasi'], true) && $relMetaRow['is_released']) {
+                                                        echo '<span class="po-badge po-badge-chip ' . htmlspecialchars($relMetaRow['badge_class']) . '"><i class="' . htmlspecialchars($relMetaRow['icon']) . '"></i>' . htmlspecialchars($relMetaRow['short_label']) . '</span>';
+                                                        $refBadgeTxt = trim((string)(!empty($row->release_tiket_kode) ? ('Tiket: ' . $row->release_tiket_kode) : (!empty($row->release_jadwal_kode) ? ('Jadwal: ' . $row->release_jadwal_kode) : '')));
+                                                        if ($refBadgeTxt !== '') {
+                                                            echo '<div class="text-primary mt-1 font-weight-bold text-truncate" style="font-size:10.5px;max-width:160px;" title="' . htmlspecialchars($refBadgeTxt) . '">' . htmlspecialchars($refBadgeTxt) . '</div>';
+                                                        } elseif (!empty($row->release_wh_date)) {
+                                                            echo '<div class="text-muted mt-1" style="font-size:10.5px;">' . date('d/m/y H:i', strtotime($row->release_wh_date)) . '</div>';
+                                                        }
+                                                    } elseif ($relSt === 'released') {
                                                         echo '<span class="po-badge po-badge-chip po-b-indigo"><i class="fas fa-paper-plane"></i>Released ke WH</span>';
                                                         if (!empty($row->release_wh_date)) {
                                                             echo '<div class="text-muted mt-1" style="font-size:10.5px;">' . date('d/m/y H:i', strtotime($row->release_wh_date)) . '</div>';
@@ -1316,7 +1340,7 @@ $poCount = is_array($po_list ?? null) ? count($po_list) : 0;
                                                         }
                                                     } else {
                                                         echo '<span class="po-badge po-badge-chip po-b-slate"><i class="fas fa-clock"></i>Belum Release</span>';
-                                                        if (!empty($can_cro) && ($row->cro_status ?? '') === 'sesuai' && ($row->status ?? '') !== 'ditolak') {
+                                                        if (!empty($can_cro) && ($row->cro_status ?? '') === 'sesuai' && ($row->status ?? '') !== 'ditolak' && !$isRowCancelled) {
                                                             echo '<div class="mt-1"><a href="' . base_url('po_system/detail/' . $id_enc) . '" class="po-tag-xs po-b-blue" style="text-decoration:none;"><i class="fas fa-paper-plane"></i>Siap Release</a></div>';
                                                         }
                                                     }
@@ -1541,6 +1565,9 @@ $poCount = is_array($po_list ?? null) ? count($po_list) : 0;
                             <option value="PROSES SEBAGIAN">PROSES SEBAGIAN</option>
                             <option value="SUDAH DI PROSES">SUDAH DI PROSES</option>
                             <option value="HOLD / INDENT">HOLD / INDENT</option>
+                            <option value="HOLD PENDING">HOLD PENDING</option>
+                            <option value="MENUNGGU PEMBAYARAN">MENUNGGU PEMBAYARAN</option>
+                            <option value="DIBATALKAN">DIBATALKAN</option>
                             <option value="DITOLAK">DITOLAK</option>
                         </select>
                     </div>
