@@ -245,7 +245,8 @@ class Acc_penjualan extends CI_Controller
         $isWebinar  = ($tpl === 'webinar_pajak');
         $isNonPpn   = strpos($tpl, 'non_ppn_') === 0;
         $showTtd    = (substr($tpl, -6) !== '_polos') && ($this->input->get('ttd', true) !== '0');
-        $showCap    = (substr($tpl, -8) === '_ttd_cap') || $isWebinar;
+        // Semua cetakan faktur non-polos menggunakan Cap + TTD (sesuai SOP Finance)
+        $showCap    = $showTtd && ($this->input->get('cap', true) !== '0');
         $showKop    = $this->input->get('kop', true) !== '0';
 
         $data['inv']        = $inv;

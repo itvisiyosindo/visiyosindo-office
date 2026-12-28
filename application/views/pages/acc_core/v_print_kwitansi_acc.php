@@ -4,7 +4,10 @@
     <meta charset="UTF-8">
     <?php
     $companyName = (string) ($pengaturan->nama_perusahaan ?? 'PT. Visi Yosindo Medika');
-    $signerName  = (string) (($pengaturan->nama_penandatangan ?? '') ?: 'Meilina Safitri');
+    $signerName  = trim((string) ($pengaturan->nama_penandatangan ?? ''));
+    if ($signerName === '' || strcasecmp($signerName, 'Meilina Safitri') === 0) {
+        $signerName = 'Dirangga Madali';
+    }
     $signerRole  = (string) (($pengaturan->jabatan_penandatangan ?? '') ?: 'Finance & Accounting');
     $ttdUrl      = (!empty($pengaturan->ttd_image_path) && file_exists(FCPATH . $pengaturan->ttd_image_path)) ? base_url($pengaturan->ttd_image_path) : '';
     $capUrl      = (!empty($pengaturan->cap_image_path) && file_exists(FCPATH . $pengaturan->cap_image_path)) ? base_url($pengaturan->cap_image_path) : '';

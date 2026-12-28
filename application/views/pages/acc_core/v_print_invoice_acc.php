@@ -13,15 +13,8 @@
     if ($defaultSigner === '' || strcasecmp($defaultSigner, 'Meilina Safitri') === 0) {
         $defaultSigner = 'Dirangga Madali';
     }
-    if ($isWebinar) {
-        $signerName = (string) (($pengaturan->nama_penandatangan_en ?? '') ?: 'Yolanda Pratiwi');
-    } elseif ($tpl === 'non_ppn_ttd') {
-        $signerName = (string) (($pengaturan->nama_penandatangan_non_ppn ?? '') ?: 'YOLANDA PRATIWI');
-    } elseif ($isNonPpn) {
-        $signerName = $defaultSigner;
-    } else {
-        $signerName = $defaultSigner;
-    }
+    // Semua template cetak faktur (PPN, Non-PPN, Webinar) menggunakan penandatangan yang sama (Pak Dirangga)
+    $signerName = $defaultSigner;
     $bankText    = $isNonPpn
         ? trim((string) ($pengaturan->bank_info_non_ppn ?? ''))
         : trim((string) ($pengaturan->bank_info_idr ?? ''));

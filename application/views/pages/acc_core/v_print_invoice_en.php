@@ -6,7 +6,10 @@
     $jenisFaktur = strtoupper((string) ($inv->jenis_faktur ?? 'REGULER'));
     $docTitle    = $jenisFaktur === 'PROFORMA' ? 'PROFORMA INVOICE' : 'INVOICE';
     $companyName = (string) ($pengaturan->nama_perusahaan ?? 'PT. Visi Yosindo Medikal');
-    $signerName  = (string) (($pengaturan->nama_penandatangan_en ?? '') ?: 'Yolanda Pratiwi');
+    $signerName  = trim((string) ($pengaturan->nama_penandatangan ?? ''));
+    if ($signerName === '' || strcasecmp($signerName, 'Meilina Safitri') === 0) {
+        $signerName = 'Dirangga Madali';
+    }
     $bankTextEn  = trim((string) ($pengaturan->bank_info_en ?? ''));
     $defaultLegalEn = "This Invoice is issued pursuant to the Master Agreement and forms an integral and inseparable part thereof. The Buyer shall settle the full amount of this Invoice no later than the due date by remitting payment to the official bank account of PT Visi Yosindo Medikal. Any partial payment shall not relieve the Buyer of its obligation to pay the outstanding balance in full. This Invoice constitutes a Contract Performance Document that is legally binding upon both Parties. All applicable tax provisions shall be governed by the Master Agreement and the prevailing laws and regulations of the Republic of Indonesia.";
     $legalTextEn = trim((string) ($pengaturan->catatan_faktur_en ?? '')) ?: $defaultLegalEn;
