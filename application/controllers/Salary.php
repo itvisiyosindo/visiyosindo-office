@@ -1387,10 +1387,15 @@ class Salary extends CI_Controller
             $pendapatan_lain = pendapatan_lain($row->pengguna_id);
             $myObj = $id . "," . $tglcetakstamp;
             $parJSON = encryptvym($myObj);
+            $btnKirimSlip = '';
+            if (in_array((int) sessPenggunaId(), array(58, 771, 69, 744), true)) {
+                $btnKirimSlip = '<button type="button" title="Kirim Slip Gaji (PDF) ke Karyawan" class="btn btn-sm btn-success text-white shadow-sm btn-send-slip-pdf" data-id="' . $id . '" data-par="' . $parJSON . '" data-nama="' . htmlspecialchars($row->nama) . '" style="padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;"><i class="fab fa-whatsapp"></i> Kirim PDF</button>';
+            }
             $li_btn = '
                 <div class="d-inline-flex align-items-center" style="gap: 5px; white-space: nowrap;">
                     <button type="button" title="Tambah Pendapatan Lain" class="btn btn-sm btn-info text-white shadow-sm btn-pen_lain" data-id="' . $id . '" style="padding: 4px 8px; border-radius: 6px; font-size: 11px;"><i class="bx bx-message-alt-add"></i></button>
                     <a target="_blank" class="btn btn-sm btn-danger text-white shadow-sm" href="' . base_url('salary/print_slip/' . $parJSON) . '" title="Print Slip Gaji" style="padding: 4px 10px; border-radius: 6px; font-size: 11px; font-weight: 600; display: inline-flex; align-items: center; gap: 4px;"><i class="fas fa-file-invoice-dollar"></i> Slip Gaji</a>
+                    ' . $btnKirimSlip . '
                 </div>';
             $th = array();
             $th[] = ++$start . '.';
@@ -1405,6 +1410,58 @@ class Salary extends CI_Controller
         }
         $dt['data'] = $data;
         echo json_encode($dt);
+        die;
+    }
+
+    public function kirim_slip_pdf()
+    {
+        grantAccessFor(['Administrator', 'Hrd', 'Ga']);
+        header('Content-Type: application/json');
+
+        if (!in_array((int) sessPenggunaId(), array(58, 771, 69, 744), true)) {
+            echo json_encode(array('status' => 'error', 'message' => 'Anda tidak memiliki akses untuk mengirim slip gaji.'));
+            die;
+        }
+
+        $penggunaId = (int) decrypt($this->input->post('id', TRUE));
+        $parJSON    = trim((string) $this->input->post('par', TRUE));
+        if ($penggunaId <= 0 || empty($parJSON)) {
+            echo json_encode(array('status' => 'error', 'message' => 'Parameter karyawan tidak valid.'));
+            die;
+        }
+
+        $userRows = $this->md_pengguna->getById($penggunaId);
+        if (empty($userRows[0])) {
+            echo json_encode(array('status' => 'error', 'message' => 'Data karyawan tidak ditemukan.'));
+            die;
+        }
+        $user = $userRows[0];
+        $slipUrl = 'https://office.visiyosindo.id/salary/print_slip/' . $parJSON;
+
+        $this->load->model('md_notifikasi');
+        $this->md_notifikasi->pushInboxNotif(
+            $penggunaId,
+            'Slip Gaji (PDF) Anda telah tersedia',
+            'salary/print_slip/' . $parJSON,
+            sessPenggunaId(),
+            $penggunaId,
+            17
+        );
+
+        if (!empty($user->no_hp)) {
+            $dataWa = array(
+                'devId'    => hostWa('2'),
+                'penerima' => $user->no_hp,
+                'pesan'    => '*Slip Gaji Karyawan*'
+                    . '%0A%0ADear ' . $user->nama . ','
+                    . '%0ABerikut tautan Slip Gaji (PDF) Anda:'
+                    . '%0A' . $slipUrl
+                    . '%0A%0ATerima kasih.'
+            );
+            sendWa($dataWa);
+        }
+
+        echo json_encode(array('status' => 'success', 'message' => 'Slip Gaji (PDF) berhasil dikirim ke ' . $user->nama . '.'));
         die;
     }
 
