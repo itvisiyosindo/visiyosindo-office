@@ -42,6 +42,7 @@
 							<th> Kategori </th>
 							<th> Diajukan Oleh </th>
 							<th> Status </th>
+							<th width="70"> Aksi </th>
 						</tr>						
 					</thead>
 				</table>
@@ -68,7 +69,7 @@
 				}
 			},
 			columnDefs: [{
-				targets: [0, 1, 3, 4],
+				targets: [0, 1, 3, 4, 5],
 				className: 'text-center'
 			}]
 		});

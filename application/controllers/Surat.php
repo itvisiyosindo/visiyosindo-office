@@ -6919,7 +6919,7 @@ class Surat extends CI_Controller
 				$cetak		= '<a href="surat/print_page/st/' . $row->id . '">print</a>';
 				$li_btn   = '
                     <div class="btn-group" role="group" aria-label="First group">
-                    <button type="button" class="btn btn-sm btn-danger btn-delete" title="Hapus Data" data-id="' . $row->id . '" data-object="surat/delete/surat/st/' . $row->id . '"><i class="bx bx-trash"></i></button>
+                    <button type="button" class="btn btn-sm btn-danger btn-delete" title="Hapus Data" data-id="' . $row->id . '" data-object="surat/delete/surat/skd/' . $row->id . '"><i class="bx bx-trash"></i></button>
                     </div>';
 
 				$th = array();
@@ -6954,7 +6954,7 @@ class Surat extends CI_Controller
 				$cetak = '<a href="surat/print_page/skd/' . $row->id . '">print</a>';
 				$li_btn = '
                     <div class="btn-group" role="group" aria-label="First group">
-                    <button type="button" class="btn btn-sm btn-danger btn-delete" title="Hapus Data" data-id="' . $row->id . '" data-object="surat/delete/surat/st/' . $row->id . '"><i class="bx bx-trash"></i></button>
+                    <button type="button" class="btn btn-sm btn-danger btn-delete" title="Hapus Data" data-id="' . $row->id . '" data-object="surat/delete/surat/skd/' . $row->id . '"><i class="bx bx-trash"></i></button>
                     </div>';
 
 				$th = array();
@@ -7679,6 +7679,8 @@ class Surat extends CI_Controller
 
 				$kode_surat	= '<a href="surat/show/detail_surat/st/' . $row->id . '/1">' . $row->kode . '</a>';
 
+				$aksi = '<button type="button" class="btn btn-sm btn-danger btn-delete" title="Hapus Data" data-id="' . $row->id . '" data-object="surat/delete/surat/skd/' . $row->id . '"><i class="bx bx-trash"></i></button>';
+
 				$th = array();
 				$th[] = ++$start;
 				$th[] = $kode_surat;
@@ -7686,6 +7688,7 @@ class Surat extends CI_Controller
 				// $th[] = $row->perihal;
 				$th[] = $row->pengaju;
 				$th[] = $stat_surat;
+				$th[] = $aksi;
 				$data[] = $th;
 			}
 			$dt['data'] = $data;
@@ -7706,6 +7709,8 @@ class Surat extends CI_Controller
 
 				$kode_surat	= '<a href="surat/show/detail_surat/skd/' . $row->id . '/1">' . $row->kode . '</a>';
 
+				$aksi = '<button type="button" class="btn btn-sm btn-danger btn-delete" title="Hapus Data" data-id="' . $row->id . '" data-object="surat/delete/surat/skd/' . $row->id . '"><i class="bx bx-trash"></i></button>';
+
 				$th = array();
 				$th[] = ++$start;
 				$th[] = $kode_surat;
@@ -7713,6 +7718,7 @@ class Surat extends CI_Controller
 				// $th[] = $row->perihal;
 				$th[] = $row->pengaju;
 				$th[] = $stat_surat;
+				$th[] = $aksi;
 				$data[] = $th;
 			}
 			$dt['data'] = $data;
@@ -7734,6 +7740,8 @@ class Surat extends CI_Controller
 
 				$kode_surat	= '<a href="surat/show/detail_surat/rekom/' . $row->id . '/1">' . $row->kode . '</a>';
 
+				$aksi = '<button type="button" class="btn btn-sm btn-danger btn-delete" title="Hapus Data" data-id="' . $row->id . '" data-object="surat/delete/surat/skd/' . $row->id . '"><i class="bx bx-trash"></i></button>';
+
 				$th = array();
 				$th[] = ++$start;
 				$th[] = $kode_surat;
@@ -7741,6 +7749,7 @@ class Surat extends CI_Controller
 				// $th[] = $row->perihal;
 				$th[] = $row->pengaju;
 				$th[] = $stat_surat;
+				$th[] = $aksi;
 				$data[] = $th;
 			}
 			$dt['data'] = $data;
@@ -7762,6 +7771,8 @@ class Surat extends CI_Controller
 
 				$kode_surat	= '<a href="surat/show/detail_surat/keterangan/' . $row->id . '/1">' . $row->kode . '</a>';
 
+				$aksi = '<button type="button" class="btn btn-sm btn-danger btn-delete" title="Hapus Data" data-id="' . $row->id . '" data-object="surat/delete/surat/skd/' . $row->id . '"><i class="bx bx-trash"></i></button>';
+
 				$th = array();
 				$th[] = ++$start;
 				$th[] = $kode_surat;
@@ -7769,6 +7780,7 @@ class Surat extends CI_Controller
 				// $th[] = $row->perihal;
 				$th[] = $row->pengaju;
 				$th[] = $stat_surat;
+				$th[] = $aksi;
 				$data[] = $th;
 			}
 			$dt['data'] = $data;
