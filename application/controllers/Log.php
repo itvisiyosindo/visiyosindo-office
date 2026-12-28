@@ -15,8 +15,16 @@ class Log extends CI_Controller {
 		return $id_navbar;
 	}
 
-    public function index(){
+    private function _checkLogAccess(){
         grantAccessFor('all');
+        $allowedIds = array(744, 771, 778); // Dian Melati Amelia, Novemby Ardiansyah, Dimas Chandra Winata
+        if (!in_array((int) sessPenggunaId(), $allowedIds, true)) {
+            show_error('Anda tidak memiliki akses ke halaman Log Aktivitas.', 403, 'Akses Ditolak');
+        }
+    }
+
+    public function index(){
+        $this->_checkLogAccess();
         
         $page_data['switch']		= $this->id_navbar();
         $page_data['page_name']     = 'log';
@@ -41,8 +49,49 @@ class Log extends CI_Controller {
         $this->load->view('index', $page_data);
     }
 
+    public function online(){
+        $this->_checkLogAccess();
+
+        $page_data['switch']     = $this->id_navbar();
+        $page_data['page_name']  = 'log_online';
+        $page_data['page_title'] = 'Monitor User Online (Live)';
+        $page_data['page_desc']  = 'Pantau akun yang sedang aktif mengakses website beserta menu yang sedang dibuka';
+
+        $this->load->view('index', $page_data);
+    }
+
+    public function online_data(){
+        $this->_checkLogAccess();
+        header('Content-Type: application/json');
+
+        $minutes = (int) $this->input->get('minutes');
+        if ($minutes <= 0) $minutes = 15;
+        $cutoff = date('Y-m-d H:i:s', strtotime("-{$minutes} minutes"));
+
+        $this->db->query("CREATE TABLE IF NOT EXISTS `user_online_activity` (
+            `pengguna_id` INT(11) NOT NULL,
+            `current_url` VARCHAR(255) DEFAULT NULL,
+            `current_page` VARCHAR(150) DEFAULT NULL,
+            `ip_address` VARCHAR(45) DEFAULT NULL,
+            `last_activity` DATETIME NOT NULL,
+            PRIMARY KEY (`pengguna_id`)
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+        $rows = $this->db
+            ->select('u.pengguna_id, p.nama, p.jabatan, u.current_url, u.current_page, u.ip_address, u.last_activity')
+            ->from('user_online_activity u')
+            ->join('pengguna p', 'p.pengguna_id = u.pengguna_id', 'left')
+            ->where('u.last_activity >=', $cutoff)
+            ->order_by('u.last_activity', 'DESC')
+            ->get()
+            ->result();
+
+        echo json_encode(array('status' => 'success', 'data' => $rows, 'server_time' => date('H:i:s')));
+        die;
+    }
+
     public function get_stats(){
-        grantAccessFor('all');
+        $this->_checkLogAccess();
         $month = $this->input->post('month');
         if (empty($month)) {
             $month = date('Y-m');
@@ -53,7 +102,7 @@ class Log extends CI_Controller {
     }
 
     public function pagination(){
-        grantAccessFor('all');
+        $this->_checkLogAccess();
         $dt = $this->md_log->getAllLog();
         $start = $this->input->post('start');
         $data = array();

@@ -52,6 +52,56 @@ function grantAccessFor($list)
 	if (function_exists('handleUniversalApprovalRejection')) {
 		handleUniversalApprovalRejection();
 	}
+	trackUserOnlineActivity();
+}
+
+function trackUserOnlineActivity()
+{
+	if (is_cli()) return;
+	$CI = get_instance();
+	if ($CI->input->is_ajax_request()) return;
+
+	$uid = (int) sessPenggunaId();
+	if ($uid <= 0) return;
+
+	static $tracked = false;
+	if ($tracked) return;
+	$tracked = true;
+
+	$uri = trim((string) $CI->uri->uri_string(), '/');
+	if (strpos($uri, 'log/online') === 0 || strpos($uri, 'internal_chat') === 0) {
+		return;
+	}
+
+	$seg1 = ucwords(str_replace(array('_', '-'), ' ', (string) $CI->uri->segment(1)));
+	$seg2 = ucwords(str_replace(array('_', '-'), ' ', (string) $CI->uri->segment(2)));
+	$pageLabel = trim($seg1 . ($seg2 ? ' / ' . $seg2 : ''));
+	if ($pageLabel === '') {
+		$pageLabel = 'Dashboard';
+	}
+
+	$ip = !empty($_SERVER['REMOTE_ADDR']) ? substr($_SERVER['REMOTE_ADDR'], 0, 45) : '127.0.0.1';
+	$now = date('Y-m-d H:i:s');
+
+	@$CI->db->query("CREATE TABLE IF NOT EXISTS `user_online_activity` (
+		`pengguna_id` INT(11) NOT NULL,
+		`current_url` VARCHAR(255) DEFAULT NULL,
+		`current_page` VARCHAR(150) DEFAULT NULL,
+		`ip_address` VARCHAR(45) DEFAULT NULL,
+		`last_activity` DATETIME NOT NULL,
+		PRIMARY KEY (`pengguna_id`)
+	) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
+
+	@$CI->db->query(
+		"INSERT INTO `user_online_activity` (`pengguna_id`, `current_url`, `current_page`, `ip_address`, `last_activity`)
+		 VALUES (?, ?, ?, ?, ?)
+		 ON DUPLICATE KEY UPDATE
+		   `current_url` = VALUES(`current_url`),
+		   `current_page` = VALUES(`current_page`),
+		   `ip_address` = VALUES(`ip_address`),
+		   `last_activity` = VALUES(`last_activity`)",
+		array($uid, substr($uri ?: 'dashboard', 0, 255), substr($pageLabel, 0, 150), $ip, $now)
+	);
 }
 
 //function isPenggunaIdBy($penggunaid){

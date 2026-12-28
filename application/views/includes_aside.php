@@ -291,12 +291,20 @@
 								<span>Export Database Customer</span>
 							</a>
 						</li>
-						<li class="<?= $page_name == 'log' || $this->uri->segment(1) == 'log' ? 'nav-active' : '' ?>">
+						<?php if (in_array((int) sessPenggunaId(), array(744, 771, 778), true)) { ?>
+						<li class="<?= $page_name == 'log' || $this->uri->segment(1) == 'log' && $this->uri->segment(2) != 'online' ? 'nav-active' : '' ?>">
 							<a class="nav-link" href="<?= base_url('log') ?>">
 								<i class="fas fa-list-alt " aria-hidden="true"></i>
 								<span>Log Aktivitas</span>
 							</a>
 						</li>
+						<li class="<?= $page_name == 'log_online' ? 'nav-active' : '' ?>">
+							<a class="nav-link" href="<?= base_url('log/online') ?>">
+								<i class="fas fa-broadcast-tower text-success" aria-hidden="true"></i>
+								<span>User Online (Live)</span>
+							</a>
+						</li>
+						<?php } ?>
 					<?php } ?>
 					<li>
 						<a class="nav-link text-danger" href="<?= base_url('auth/logout') ?>">
