@@ -2110,12 +2110,27 @@ class Task_proyek extends CI_Controller
             ajaxReturnDie('error', 'Task tidak ditemukan.', FALSE);
             return;
         }
-        if (!$this->_isSameAccount($task->id_pemberi, $myId) && !$this->_canViewAllTasks($myId)) {
+        $isHrdAdmin = $this->_isHrdOrAdmin($myId) || isAdmin();
+        if (!$this->_isSameAccount($task->id_pemberi, $myId) && !$isHrdAdmin) {
             ajaxReturnDie('error', 'Anda tidak memiliki akses untuk menghapus task ini.', FALSE);
+            return;
+        }
+        if ((int)$task->status_task === 4 && !$isHrdAdmin) {
+            ajaxReturnDie('error', 'Task yang sudah selesai dan dinilai tidak dapat dihapus.', FALSE);
             return;
         }
 
         $this->db->where('id_task', $id_task)->update('task_proyek', ['is_deleted' => 1]);
+        $this->db->insert('task_proyek_log', [
+            'id_task'     => $id_task,
+            'id_pengguna' => $myId,
+            'aksi'        => 'Hapus Task',
+            'catatan'     => 'Task dihapus (soft delete).'
+        ]);
+        try {
+            addLog('Hapus Task', 'Menghapus Task ' . $task->kode_task . ' - ' . $task->judul);
+        } catch (\Throwable $e) {
+        }
         ajaxReturnDie('success', 'Task berhasil dihapus.', TRUE);
     }
 
@@ -2545,6 +2560,68 @@ class Task_proyek extends CI_Controller
             ],
             'wa_status'       => $waStatus,
             'pesan_preview'   => urldecode(str_replace('%0A', "\n", $pesanMengetahui))
+        ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    /**
+     * Endpoint khusus Admin/HRD: cek & pulihkan task yang terhapus (soft delete is_deleted = 1)
+     * Contoh: /task_proyek/restore_deleted_task?kode=TSK/2026/12/465,TSK/2026/12/462&action=execute
+     */
+    public function restore_deleted_task()
+    {
+        grantAccessFor('all');
+        $myId = (int)sessPenggunaId();
+        if (!$this->_isHrdOrAdmin($myId) && !isAdmin()) {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['status' => 'error', 'msg' => 'Akses ditolak. Khusus Admin/HRD.']);
+            exit;
+        }
+
+        $kodeRaw = trim((string)$this->input->get('kode', TRUE));
+        $kodes   = array_values(array_filter(array_map('trim', explode(',', $kodeRaw))));
+        if (empty($kodes)) {
+            header('Content-Type: application/json; charset=utf-8');
+            echo json_encode(['status' => 'error', 'msg' => 'Parameter kode wajib diisi (contoh: ?kode=TSK/2026/12/465,TSK/2026/12/462).']);
+            exit;
+        }
+
+        $rows = $this->db->select('t.id_task, t.kode_task, t.judul, t.id_pemberi, t.id_penerima, p_terima.nama AS nama_penerima, t.status_task, t.rating_bintang, t.is_deleted, t.created_at, t.updated_at')
+            ->from('task_proyek t')
+            ->join('pengguna p_terima', 'p_terima.pengguna_id = t.id_penerima', 'left')
+            ->where_in('t.kode_task', $kodes)
+            ->get()
+            ->result();
+
+        $action   = trim((string)$this->input->get('action', TRUE));
+        $restored = [];
+        if ($action === 'execute') {
+            foreach ($rows as $row) {
+                if ((int)$row->is_deleted === 1) {
+                    $this->db->where('id_task', (int)$row->id_task)->update('task_proyek', ['is_deleted' => 0]);
+                    $this->db->insert('task_proyek_log', [
+                        'id_task'     => (int)$row->id_task,
+                        'id_pengguna' => $myId,
+                        'aksi'        => 'Pulihkan Task Terhapus',
+                        'catatan'     => 'Task dipulihkan dari soft delete oleh Admin/HRD.'
+                    ]);
+                    try {
+                        addLog('Pulihkan Task', 'Memulihkan Task ' . $row->kode_task . ' - ' . $row->judul);
+                    } catch (\Throwable $e) {
+                    }
+                    $row->is_deleted = 0;
+                    $restored[] = $row->kode_task;
+                }
+            }
+        }
+
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode([
+            'status'         => 'success',
+            'mode'           => ($action === 'execute' ? 'execute' : 'preview'),
+            'restored_count' => count($restored),
+            'restored_kodes' => $restored,
+            'found'          => $rows
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE);
         exit;
     }

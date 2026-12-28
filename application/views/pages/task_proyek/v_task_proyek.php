@@ -2680,7 +2680,7 @@ $namaBulanList = [
                                                 </button>
                                             <?php endif; ?>
 
-                                            <?php if (in_array((int)$row->id_pemberi, $myAliasIds, true) || $canViewAll): ?>
+                                            <?php if ((in_array((int)$row->id_pemberi, $myAliasIds, true) && (int)$row->status_task !== 4) || !empty($isHrdAdmin)): ?>
                                                 <button type="button" class="btn btn-xs btn-danger btn-hapus-task" data-id="<?= (int)$row->id_task ?>" data-kode="<?= htmlspecialchars($row->kode_task) ?>">
                                                     <i class="fas fa-trash"></i> Hapus
                                                 </button>
