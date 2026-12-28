@@ -142,9 +142,15 @@
       <td class="ttd-space" style="vertical-align:middle;">
         <?php if ((int)$pkwt->ttd_pihak1 === 1):
           $p1Id = !empty($pkwt->pihak1_id) ? (int)$pkwt->pihak1_id : 54;
-          $ttd1File = FCPATH . 'assets/img/ttd_' . $p1Id . '.png';
-          if (file_exists($ttd1File)): ?>
-            <img src="<?= base_url('assets/img/ttd_' . $p1Id . '.png') ?>" style="max-height:65px; max-width:160px;" alt="TTD Pihak Pertama">
+          $ttd1Url = '';
+          foreach (array('ttd_' . $p1Id . '_cap.png', 'ttd_' . $p1Id . '.png', 'ttd_' . $p1Id . '.jpg') as $cand) {
+            if (file_exists(FCPATH . 'uploads/file_karyawan/ttd/' . $cand)) {
+              $ttd1Url = base_url('uploads/file_karyawan/ttd/' . $cand);
+              break;
+            }
+          }
+          if ($ttd1Url !== ''): ?>
+            <img src="<?= $ttd1Url ?>" style="max-height:68px; max-width:170px;" alt="TTD Pihak Pertama">
           <?php else: ?>
             <div style="display:inline-block; border:1px solid #0b4da2; color:#0b4da2; padding:4px 10px; font-size:8.5pt; border-radius:3px;">
               <strong>Ditandatangani secara elektronik</strong><br>
@@ -156,9 +162,17 @@
       <td class="ttd-space" style="vertical-align:middle;">
         <?php if ((int)$pkwt->ttd_pihak2 === 1):
           $p2Id = !empty($pkwt->pengguna_id) ? (int)$pkwt->pengguna_id : 0;
-          $ttd2File = $p2Id > 0 ? FCPATH . 'assets/img/ttd_' . $p2Id . '.png' : '';
-          if ($ttd2File && file_exists($ttd2File)): ?>
-            <img src="<?= base_url('assets/img/ttd_' . $p2Id . '.png') ?>" style="max-height:65px; max-width:160px;" alt="TTD Pihak Kedua">
+          $ttd2Url = '';
+          if ($p2Id > 0) {
+            foreach (array('ttd_' . $p2Id . '.png', 'ttd_' . $p2Id . '.jpg', 'ttd_' . $p2Id . '.jpeg') as $cand) {
+              if (file_exists(FCPATH . 'uploads/file_karyawan/ttd/' . $cand)) {
+                $ttd2Url = base_url('uploads/file_karyawan/ttd/' . $cand);
+                break;
+              }
+            }
+          }
+          if ($ttd2Url !== ''): ?>
+            <img src="<?= $ttd2Url ?>" style="max-height:68px; max-width:170px;" alt="TTD Pihak Kedua">
           <?php else: ?>
             <div style="display:inline-block; border:1px solid #0b4da2; color:#0b4da2; padding:4px 10px; font-size:8.5pt; border-radius:3px;">
               <strong>Ditandatangani secara elektronik</strong><br>
