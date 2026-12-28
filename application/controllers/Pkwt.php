@@ -457,6 +457,10 @@ HTML;
     {
         grantAccessFor('all');
         header('Content-Type: application/json');
+        if (!in_array((int) sessPenggunaId(), array(58, 771, 69, 744), true)) {
+            echo json_encode(array('status' => 'error', 'message' => 'Anda tidak memiliki akses untuk menghapus PKWT.'));
+            die;
+        }
         $id = (int) $id;
         if ($id <= 0) {
             echo json_encode(array('status' => 'error', 'message' => 'ID tidak valid.'));
