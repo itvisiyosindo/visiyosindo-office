@@ -168,7 +168,7 @@ HTML;
     {
         grantAccessFor('all');
 
-        $page_data['switch']     = 'home';
+        $page_data['switch']     = 'kepegawaian';
         $page_data['page_name']  = 'pkwt/v_list';
         $page_data['page_title'] = 'Perjanjian Kerja Waktu Tertentu (PKWT)';
         $page_data['page_desc']  = 'Kelola, edit ketentuan, dan cetak dokumen PKWT pegawai tidak tetap';

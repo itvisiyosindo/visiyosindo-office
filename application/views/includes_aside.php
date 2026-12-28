@@ -307,12 +307,6 @@
 						</li>
 					<?php } ?>
 					<li>
-						<a class="nav-link" href="<?= base_url('pkwt') ?>">
-							<i class="fas fa-file-contract text-info" aria-hidden="true"></i>
-							<span>PKWT</span>
-						</a>
-					</li>
-					<li>
 						<a class="nav-link text-danger" href="<?= base_url('auth/logout') ?>">
 							<i class="fas fa-sign-out-alt text-danger" aria-hidden="true"></i>
 							<span>Logout</span>
