@@ -37,7 +37,7 @@
         .sig-box { width: 235px; text-align: center; }
         .sig-stage { position: relative; height: 80px; display: flex; align-items: center; justify-content: center; margin: 4px 0; }
         .sig-ttd { max-height: 74px; max-width: 170px; object-fit: contain; position: relative; z-index: 2; }
-        .sig-cap { max-height: 80px; max-width: 106px; object-fit: contain; position: absolute; left: 16px; top: 2px; z-index: 3; opacity: 0.88; mix-blend-mode: multiply; }
+        .sig-cap { height: 145px; width: auto; max-height: none; max-width: none; object-fit: contain; position: absolute; left: 44%; top: 50%; transform: translate(-50%, -50%); z-index: 3; opacity: 0.88; mix-blend-mode: multiply; pointer-events: none; }
         .sig-line { border-top: 1px solid #334155; padding-top: 4px; }
         @media print {
             body { background: #fff; margin: 0; }

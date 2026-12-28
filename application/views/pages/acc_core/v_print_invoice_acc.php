@@ -102,7 +102,7 @@
         .sig-col { flex: 1; }
         .sig-stage { position: relative; height: 68px; display: flex; align-items: center; justify-content: center; margin: 2px 0; }
         .sig-ttd { max-height: 62px; max-width: 150px; object-fit: contain; position: relative; z-index: 2; }
-        .sig-cap { max-height: 66px; max-width: 100px; object-fit: contain; position: absolute; left: 50%; transform: translateX(-50%); top: 2px; z-index: 3; opacity: 0.85; mix-blend-mode: multiply; }
+        .sig-cap { height: 135px; width: auto; max-height: none; max-width: none; object-fit: contain; position: absolute; left: 46%; top: 50%; transform: translate(-50%, -50%); z-index: 3; opacity: 0.88; mix-blend-mode: multiply; pointer-events: none; }
         .sig-name { font-weight: 700; border-bottom: 1px solid #111827; padding-bottom: 2px; display: inline-block; min-width: 145px; }
 
         .legal-note { margin-top: 38px; font-size: 9.5px; line-height: 1.45; color: #1f2937; text-align: justify; }
