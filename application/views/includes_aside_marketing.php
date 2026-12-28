@@ -46,12 +46,12 @@
 						<li class="nav-parent <?= $isMktV2Active ? 'nav-active nav-expanded' : '' ?>">
 							<a class="nav-link" href="#">
 								<i class="fas fa-project-diagram text-primary" aria-hidden="true"></i>
-								<span>Sistem Marketing Terintegrasi</span>
+								<span>Marketing CRM</span>
 							</a>
 							<ul class="nav nav-children">
-								<li class="<?= $this->uri->segment(1) == 'marketing_dashboard' ? 'nav-active' : '' ?>">
+								<li class="<?= ($this->uri->segment(1) == 'marketing_dashboard' && $this->uri->segment(2) != 'kpi') ? 'nav-active' : '' ?>">
 									<a class="nav-link" href="<?= base_url('marketing_dashboard') ?>">
-										Dashboard, Forecast &amp; KPI
+										Dashboard Marketing
 									</a>
 								</li>
 								<li class="<?= ($this->uri->segment(1) == 'marketing_plan' && $this->uri->segment(2) != 'daily') ? 'nav-active' : '' ?>">
@@ -64,9 +64,19 @@
 										Daily Activity &amp; Verifikasi
 									</a>
 								</li>
-								<li class="<?= $this->uri->segment(1) == 'marketing_pipeline' ? 'nav-active' : '' ?>">
+								<li class="<?= ($this->uri->segment(1) == 'marketing_pipeline' && $this->uri->segment(2) == 'funnel') ? 'nav-active' : '' ?>">
+									<a class="nav-link" href="<?= base_url('marketing_pipeline/funnel') ?>">
+										Data Funnel (Riwayat)
+									</a>
+								</li>
+								<li class="<?= ($this->uri->segment(1) == 'marketing_pipeline' && $this->uri->segment(2) != 'funnel') ? 'nav-active' : '' ?>">
 									<a class="nav-link" href="<?= base_url('marketing_pipeline') ?>">
 										Opportunity &amp; Pipeline
+									</a>
+								</li>
+								<li class="<?= ($this->uri->segment(1) == 'marketing_dashboard' && $this->uri->segment(2) == 'kpi') ? 'nav-active' : '' ?>">
+									<a class="nav-link" href="<?= base_url('marketing_dashboard/kpi') ?>">
+										Target, KPI &amp; Omzet
 									</a>
 								</li>
 								<li class="<?= $this->uri->segment(1) == 'pengajuan_demo' ? 'nav-active' : '' ?>">
@@ -77,7 +87,7 @@
 								<?php if (isAdmin() || isHrd() || isEksekutif() || sessPenggunaId() == '754') { ?>
 									<li class="<?= $this->uri->segment(1) == 'marketing_config' ? 'nav-active' : '' ?>">
 										<a class="nav-link" href="<?= base_url('marketing_config') ?>">
-											Master Konfigurasi Marketing
+											Master Konfigurasi
 										</a>
 									</li>
 								<?php } ?>

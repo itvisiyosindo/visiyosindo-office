@@ -1,10 +1,8 @@
 <?php
 $mkt_hero_icon  = 'fas fa-calendar-week';
-$mkt_hero_badge = 'Weekly Plan & Approval GM';
+$mkt_hero_badge = 'Weekly Plan & Transfer';
 include __DIR__ . '/_ui_theme.php';
-?>
 
-<?php
 $statusBadges = [
     'Draft'     => 'badge-secondary',
     'Submitted' => 'badge-warning',
@@ -13,13 +11,25 @@ $statusBadges = [
     'Rejected'  => 'badge-danger',
     'Cancelled' => 'badge-dark',
 ];
+$funnelBadges = [
+    'HOT'         => 'badge-danger',
+    'WARM'        => 'badge-warning',
+    'COOL'        => 'badge-info',
+    'HOLD'        => 'badge-dark',
+    'CLOSED-WON'  => 'badge-success',
+    'CLOSED-LOST' => 'badge-secondary',
+    '-'           => 'badge-light border',
+];
 $pendingTransfers = array_filter($transfers, function ($t) { return $t['status'] === 'Pending'; });
+$prevPlans   = $carryover['previous_plans'] ?? [];
+$reschedActs = $carryover['rescheduled'] ?? [];
 ?>
 
+<!-- FILTER BAR -->
 <div class="card mb-3">
     <div class="card-body py-3">
         <form method="get" class="form-row align-items-end">
-            <div class="col-md-2">
+            <div class="col-md-1 mb-2 mb-md-0">
                 <label class="small font-weight-bold mb-1">Tahun</label>
                 <select name="tahun" class="form-control form-control-sm">
                     <?php for ($y = (int)date('Y') - 1; $y <= (int)date('Y') + 2; $y++): ?>
@@ -27,7 +37,7 @@ $pendingTransfers = array_filter($transfers, function ($t) { return $t['status']
                     <?php endfor; ?>
                 </select>
             </div>
-            <div class="col-md-2">
+            <div class="col-md-2 mb-2 mb-md-0">
                 <label class="small font-weight-bold mb-1">Bulan</label>
                 <select name="bulan" class="form-control form-control-sm">
                     <option value="0" <?= (int)$bulan === 0 ? 'selected' : '' ?>>Semua Bulan</option>
@@ -36,8 +46,17 @@ $pendingTransfers = array_filter($transfers, function ($t) { return $t['status']
                     <?php endfor; ?>
                 </select>
             </div>
+            <div class="col-md-2 mb-2 mb-md-0">
+                <label class="small font-weight-bold mb-1">Wilayah (Provinsi)</label>
+                <select name="provinsi" class="form-control form-control-sm">
+                    <option value="">Semua Provinsi</option>
+                    <?php foreach (($provinces ?? []) as $pv): ?>
+                        <option value="<?= htmlspecialchars($pv['kode']) ?>" <?= ($provinsi_filter ?? '') === $pv['kode'] ? 'selected' : '' ?>><?= htmlspecialchars($pv['nama']) ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
             <?php if ($is_manager): ?>
-            <div class="col-md-3">
+            <div class="col-md-2 mb-2 mb-md-0">
                 <label class="small font-weight-bold mb-1">Marketing</label>
                 <select name="marketing_id" class="form-control form-control-sm">
                     <option value="0">Semua Marketing</option>
@@ -47,8 +66,8 @@ $pendingTransfers = array_filter($transfers, function ($t) { return $t['status']
                 </select>
             </div>
             <?php endif; ?>
-            <div class="col-md-2">
-                <label class="small font-weight-bold mb-1">Status</label>
+            <div class="col-md-2 mb-2 mb-md-0">
+                <label class="small font-weight-bold mb-1">Status Approval</label>
                 <select name="status" class="form-control form-control-sm">
                     <option value="">Semua Status</option>
                     <?php foreach (array_keys($statusBadges) as $st): ?>
@@ -56,25 +75,36 @@ $pendingTransfers = array_filter($transfers, function ($t) { return $t['status']
                     <?php endforeach; ?>
                 </select>
             </div>
-            <div class="col-md-3 d-flex" style="gap: 6px;">
+            <div class="col-md-3 d-flex flex-wrap" style="gap: 6px;">
                 <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-filter mr-1"></i> Filter</button>
-                <button type="button" class="btn btn-sm btn-success" id="btnNewPlan"><i class="fas fa-plus mr-1"></i> Buat Weekly Plan</button>
+                <button type="button" class="btn btn-sm btn-success" id="btnNewPlan"><i class="fas fa-plus mr-1"></i> Input Weekly Plan</button>
             </div>
         </form>
     </div>
 </div>
+
+<!-- ALERT RESCHEDULED ACTIVITIES READY TO CARRY OVER -->
+<?php if (!empty($reschedActs)): ?>
+<div class="alert alert-warning py-2 d-flex flex-wrap align-items-center justify-content-between" style="gap: 8px;">
+    <div>
+        <i class="fas fa-calendar-alt mr-1"></i>
+        <strong>Ada <?= count($reschedActs) ?> aktivitas Rescheduled</strong> yang bisa langsung ditarik ke rencana minggu berikutnya tanpa mengetik ulang.
+    </div>
+    <button type="button" class="btn btn-xs btn-warning font-weight-bold" id="btnOpenCarryover"><i class="fas fa-redo mr-1"></i> Pilih dari Daftar Reschedule / Minggu Lalu</button>
+</div>
+<?php endif; ?>
 
 <div class="card">
     <div class="card-header bg-white pb-0">
         <ul class="nav nav-tabs card-header-tabs" role="tablist">
             <li class="nav-item">
                 <a class="nav-link active font-weight-bold" data-toggle="tab" href="#tabPlans">
-                    <i class="fas fa-list mr-1"></i> Daftar Weekly Plan (<?= count($plans) ?>)
+                    <i class="fas fa-list mr-1"></i> Rencana Aktivitas Mingguan (<?= count($plans) ?>)
                 </a>
             </li>
             <li class="nav-item">
                 <a class="nav-link font-weight-bold" data-toggle="tab" href="#tabTransfers">
-                    <i class="fas fa-exchange-alt mr-1"></i> Transfer Request Opportunity
+                    <i class="fas fa-exchange-alt mr-1"></i> Transfer Funnel &amp; Riwayat
                     <?php if (count($pendingTransfers) > 0): ?>
                         <span class="badge badge-danger ml-1"><?= count($pendingTransfers) ?></span>
                     <?php endif; ?>
@@ -83,91 +113,115 @@ $pendingTransfers = array_filter($transfers, function ($t) { return $t['status']
         </ul>
     </div>
     <div class="card-body tab-content">
+        <!-- TAB 1: DAFTAR WEEKLY PLAN -->
         <div class="tab-pane fade show active" id="tabPlans">
             <div class="table-responsive">
                 <table class="table table-bordered table-hover table-sm" id="tblPlans">
                     <thead class="thead-light">
                         <tr>
-                            <th>Plan ID</th>
-                            <th>Minggu / Tanggal</th>
-                            <th>Marketing</th>
-                            <th>Prospect &amp; PIC</th>
-                            <th>Opportunity</th>
-                            <th>Aktivitas &amp; Produk</th>
-                            <th>Objective</th>
-                            <th>Status</th>
-                            <th>Realisasi</th>
+                            <th>Minggu / Tgl</th>
+                            <th>Nama Marketing</th>
+                            <th>ID &amp; Nama Customer</th>
+                            <th>Wilayah (Provinsi)</th>
+                            <th>PIC</th>
+                            <th>Product Opportunity &amp; Status Funnel Saat Ini</th>
+                            <th>Rencana Aktivitas</th>
+                            <th>Tujuan &amp; Expected Output</th>
+                            <th>Approval &amp; Catatan GM</th>
                             <th>Aksi</th>
                         </tr>
                     </thead>
                     <tbody>
                     <?php if (empty($plans)): ?>
-                        <tr><td colspan="10" class="text-center text-muted py-3">Belum ada Weekly Plan pada periode ini.</td></tr>
-                    <?php else: foreach ($plans as $pl): ?>
+                        <tr><td colspan="10" class="text-center text-muted py-4">Belum ada Rencana Aktivitas Mingguan pada periode ini.</td></tr>
+                    <?php else: foreach ($plans as $pl):
+                        $plItems = !empty($pl['items']) && is_array($pl['items']) ? $pl['items'] : [];
+                        $isSearching = !empty($pl['is_searching_need']) || strtoupper(trim((string)$pl['produk_topik'])) === 'BARU MENCARI KEBUTUHAN';
+                    ?>
                         <tr>
-                            <td class="text-nowrap"><code><?= htmlspecialchars($pl['plan_code']) ?></code></td>
                             <td class="text-nowrap">
-                                <small class="text-muted">W<?= (int)$pl['minggu_ke'] ?>/<?= (int)$pl['tahun'] ?></small><br>
-                                <strong><?= htmlspecialchars($pl['planned_date']) ?></strong>
-                                <?= $pl['planned_time'] ? '<small>' . substr($pl['planned_time'], 0, 5) . '</small>' : '' ?>
+                                <span class="badge badge-primary">Minggu <?= (int)($pl['minggu_bulan'] ?? 1) ?></span><br>
+                                <strong><?= htmlspecialchars($pl['planned_date']) ?></strong><br>
+                                <small class="text-muted"><code><?= htmlspecialchars($pl['plan_code']) ?></code></small>
                             </td>
-                            <td><?= htmlspecialchars($pl['marketing_nama'] ?: '-') ?></td>
+                            <td class="font-weight-bold"><?= htmlspecialchars($pl['marketing_nama'] ?: '-') ?></td>
                             <td>
-                                <a href="<?= base_url('marketing_pipeline/prospect_360/' . (int)$pl['prospect_id']) ?>" class="font-weight-bold"><?= htmlspecialchars($pl['prospect_nama'] ?: '-') ?></a><br>
-                                <small class="text-muted">PIC: <?= htmlspecialchars($pl['pic_nama'] ?: '-') ?></small>
+                                <small class="text-muted d-block"><?= htmlspecialchars($pl['prospect_code'] ?: '-') ?></small>
+                                <a href="<?= base_url('marketing_pipeline/prospect_360/' . (int)$pl['prospect_id']) ?>" class="font-weight-bold text-dark">
+                                    <?= htmlspecialchars($pl['prospect_nama'] ?: '-') ?>
+                                </a>
+                            </td>
+                            <td class="text-nowrap"><?= htmlspecialchars($pl['nama_provinsi'] ?: '-') ?></td>
+                            <td>
+                                <?= htmlspecialchars($pl['pic_nama'] ?: '-') ?>
+                                <?php if (!empty($pl['pic_jabatan'])): ?>
+                                    <br><small class="text-muted"><?= htmlspecialchars($pl['pic_jabatan']) ?></small>
+                                <?php endif; ?>
                             </td>
                             <td>
-                                <?php if (!empty($pl['opportunity_id'])): ?>
-                                    <a href="<?= base_url('marketing_pipeline/detail/' . (int)$pl['opportunity_id']) ?>">
-                                        <code><?= htmlspecialchars($pl['opportunity_code']) ?></code>
-                                    </a>
-                                    <?php if (!empty($pl['transfer_status'])): ?>
-                                        <br><span class="badge badge-info">Transfer: <?= htmlspecialchars($pl['transfer_status']) ?></span>
+                                <?php if ($isSearching): ?>
+                                    <span class="badge badge-light border">BARU MENCARI KEBUTUHAN</span>
+                                    <span class="badge badge-secondary">-</span>
+                                <?php elseif (!empty($plItems)): ?>
+                                    <?php foreach ($plItems as $it):
+                                        $st = strtoupper((string)($it['current_funnel_status'] ?: '-'));
+                                    ?>
+                                        <div class="mb-1">
+                                            <span class="font-weight-bold"><?= htmlspecialchars($it['nama_produk']) ?></span>
+                                            <span class="badge <?= $funnelBadges[$st] ?? 'badge-secondary' ?> ml-1"><?= htmlspecialchars($st) ?></span>
+                                        </div>
+                                    <?php endforeach; ?>
+                                <?php else: ?>
+                                    <div><?= htmlspecialchars($pl['produk_topik']) ?></div>
+                                    <?php if (!empty($pl['funnel_status'])): ?>
+                                        <span class="badge <?= $funnelBadges[strtoupper($pl['funnel_status'])] ?? 'badge-secondary' ?>"><?= htmlspecialchars($pl['funnel_status']) ?></span>
                                     <?php endif; ?>
-                                <?php else: ?>
-                                    <span class="text-muted">-</span>
-                                <?php endif; ?>
-                            </td>
-                            <td>
-                                <span class="badge badge-primary"><?= htmlspecialchars($pl['activity_type']) ?></span><br>
-                                <small><?= htmlspecialchars($pl['produk_topik']) ?></small>
-                            </td>
-                            <td><small><?= htmlspecialchars(mb_strimwidth((string)$pl['objective'], 0, 90, '...')) ?></small></td>
-                            <td>
-                                <span class="badge <?= $statusBadges[$pl['status']] ?? 'badge-secondary' ?>"><?= htmlspecialchars($pl['status']) ?></span>
-                                <?php if (!empty($pl['approval_notes'])): ?>
-                                    <br><small class="text-muted"><?= htmlspecialchars(mb_strimwidth($pl['approval_notes'], 0, 45, '...')) ?></small>
-                                <?php endif; ?>
-                            </td>
-                            <td class="text-center">
-                                <?php if (!empty($pl['realized_activity_id'])): ?>
-                                    <span class="badge badge-success"><i class="fas fa-check"></i> Verified</span>
-                                <?php elseif ($pl['status'] === 'Approved'): ?>
-                                    <a href="<?= base_url('marketing_plan/daily?plan_id=' . (int)$pl['id']) ?>" class="btn btn-xs btn-outline-success">Catat Realisasi</a>
-                                <?php else: ?>
-                                    <span class="text-muted">-</span>
                                 <?php endif; ?>
                             </td>
                             <td class="text-nowrap">
-                                <?php if (in_array($pl['status'], ['Draft', 'Revision'], true) && ((int)$pl['marketing_id'] === (int)sessPenggunaId() || $is_manager)): ?>
-                                    <button type="button" class="btn btn-xs btn-outline-info btn-edit-plan" data-plan='<?= htmlspecialchars(json_encode($pl), ENT_QUOTES, 'UTF-8') ?>' title="Edit / Perbaiki Weekly Plan"><i class="fas fa-edit"></i></button>
-                                    <button type="button" class="btn btn-xs btn-warning btn-submit-plan" data-id="<?= (int)$pl['id'] ?>" title="Kirim ke GM"><i class="fas fa-paper-plane"></i></button>
+                                <span class="badge <?= strtoupper((string)$pl['activity_type']) === 'VISIT' ? 'badge-success' : 'badge-info' ?>">
+                                    <?= htmlspecialchars($pl['activity_type']) ?>
+                                </span>
+                            </td>
+                            <td style="min-width: 180px;">
+                                <div class="small"><strong>Tujuan:</strong> <?= htmlspecialchars($pl['objective']) ?></div>
+                                <?php if (!empty($pl['expected_output'])): ?>
+                                    <div class="small text-muted mt-1"><strong>Expected:</strong> <?= htmlspecialchars($pl['expected_output']) ?></div>
                                 <?php endif; ?>
-                                <?php if ($can_approve && $pl['status'] === 'Submitted'): ?>
-                                    <button type="button" class="btn btn-xs btn-success btn-decide-plan" data-id="<?= (int)$pl['id'] ?>" data-code="<?= htmlspecialchars($pl['plan_code']) ?>" data-decision="Approved" title="Approve GM"><i class="fas fa-check"></i></button>
-                                    <button type="button" class="btn btn-xs btn-info btn-decide-plan" data-id="<?= (int)$pl['id'] ?>" data-code="<?= htmlspecialchars($pl['plan_code']) ?>" data-decision="Revision" title="Minta Revisi"><i class="fas fa-undo"></i></button>
-                                    <button type="button" class="btn btn-xs btn-danger btn-decide-plan" data-id="<?= (int)$pl['id'] ?>" data-code="<?= htmlspecialchars($pl['plan_code']) ?>" data-decision="Rejected" title="Tolak"><i class="fas fa-times"></i></button>
+                            </td>
+                            <td style="min-width: 145px;">
+                                <span class="badge <?= $statusBadges[$pl['status']] ?? 'badge-secondary' ?>"><?= htmlspecialchars($pl['status']) ?></span>
+                                <?php if (!empty($pl['realized_activity_id'])): ?>
+                                    <span class="badge badge-success ml-1"><i class="fas fa-check"></i> Terealisasi</span>
                                 <?php endif; ?>
-                                <?php if ($pl['status'] === 'Approved'): ?>
-                                    <button type="button" class="btn btn-xs btn-outline-primary btn-edit-approved"
-                                        data-id="<?= (int)$pl['id'] ?>"
-                                        data-code="<?= htmlspecialchars($pl['plan_code']) ?>"
-                                        data-prospect="<?= (int)$pl['prospect_id'] ?>"
-                                        data-pic="<?= (int)$pl['pic_id'] ?>"
-                                        data-date="<?= htmlspecialchars($pl['planned_date']) ?>"
-                                        title="Ubah Tanggal/PIC (Tanpa Approval Ulang, Audit Log)"><i class="fas fa-calendar-alt"></i></button>
+                                <?php if (!empty($pl['approver_nama'])): ?>
+                                    <div class="small text-muted mt-1">Oleh: <?= htmlspecialchars($pl['approver_nama']) ?></div>
                                 <?php endif; ?>
-                                <button type="button" class="btn btn-xs btn-outline-secondary btn-plan-history" data-id="<?= (int)$pl['id'] ?>" data-code="<?= htmlspecialchars($pl['plan_code']) ?>" title="Audit History"><i class="fas fa-history"></i></button>
+                                <?php if (!empty($pl['approval_notes'])): ?>
+                                    <div class="small text-info mt-1"><i class="fas fa-comment-dots mr-1"></i><?= htmlspecialchars($pl['approval_notes']) ?></div>
+                                <?php endif; ?>
+                            </td>
+                            <td class="text-nowrap">
+                                <div class="btn-group-vertical btn-group-sm">
+                                    <?php if (in_array($pl['status'], ['Draft', 'Revision'], true) && ((int)$pl['marketing_id'] === (int)sessPenggunaId() || $is_manager)): ?>
+                                        <button type="button" class="btn btn-xs btn-outline-primary btn-edit-plan mb-1" data-plan='<?= htmlspecialchars(json_encode($pl), ENT_QUOTES, 'UTF-8') ?>'><i class="fas fa-edit"></i> Edit</button>
+                                        <button type="button" class="btn btn-xs btn-primary btn-submit-plan mb-1" data-id="<?= (int)$pl['id'] ?>"><i class="fas fa-paper-plane"></i> Submit GM</button>
+                                    <?php endif; ?>
+
+                                    <?php if ($can_approve && in_array($pl['status'], ['Submitted', 'Revision'], true)): ?>
+                                        <button type="button" class="btn btn-xs btn-success btn-decide-plan mb-1" data-id="<?= (int)$pl['id'] ?>" data-code="<?= htmlspecialchars($pl['plan_code']) ?>" data-decision="Approved"><i class="fas fa-check"></i> Approve</button>
+                                        <button type="button" class="btn btn-xs btn-info btn-decide-plan mb-1" data-id="<?= (int)$pl['id'] ?>" data-code="<?= htmlspecialchars($pl['plan_code']) ?>" data-decision="Revision"><i class="fas fa-undo"></i> Revisi</button>
+                                        <button type="button" class="btn btn-xs btn-danger btn-decide-plan mb-1" data-id="<?= (int)$pl['id'] ?>" data-code="<?= htmlspecialchars($pl['plan_code']) ?>" data-decision="Rejected"><i class="fas fa-times"></i> Tolak</button>
+                                    <?php endif; ?>
+
+                                    <?php if ($pl['status'] === 'Approved' && empty($pl['realized_activity_id'])): ?>
+                                        <a href="<?= base_url('marketing_plan/daily?plan_id=' . (int)$pl['id']) ?>" class="btn btn-xs btn-success mb-1"><i class="fas fa-clipboard-check"></i> Update Daily</a>
+                                        <button type="button" class="btn btn-xs btn-outline-info btn-edit-approved mb-1" data-id="<?= (int)$pl['id'] ?>" data-code="<?= htmlspecialchars($pl['plan_code']) ?>" data-date="<?= htmlspecialchars($pl['planned_date']) ?>" data-prospect="<?= (int)$pl['prospect_id'] ?>" data-pic="<?= (int)$pl['pic_id'] ?>"><i class="fas fa-calendar-alt"></i> Ubah Tgl/PIC</button>
+                                    <?php endif; ?>
+
+                                    <button type="button" class="btn btn-xs btn-outline-secondary btn-clone-plan mb-1" data-plan='<?= htmlspecialchars(json_encode($pl), ENT_QUOTES, 'UTF-8') ?>' title="Lanjutkan ke minggu berikutnya"><i class="fas fa-copy"></i> Follow-up Lagi</button>
+                                    <button type="button" class="btn btn-xs btn-light border btn-plan-history" data-id="<?= (int)$pl['id'] ?>" data-code="<?= htmlspecialchars($pl['plan_code']) ?>"><i class="fas fa-history"></i> Log</button>
+                                </div>
                             </td>
                         </tr>
                     <?php endforeach; endif; ?>
@@ -176,37 +230,52 @@ $pendingTransfers = array_filter($transfers, function ($t) { return $t['status']
             </div>
         </div>
 
+        <!-- TAB 2: TRANSFER REQUEST & RIWAYAT TRANSFER -->
         <div class="tab-pane fade" id="tabTransfers">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div class="small text-muted">
+                    Transfer Funnel oleh GM (misal marketing resign / tidak produktif) juga dapat dilakukan langsung dari halaman <a href="<?= base_url('marketing_pipeline/funnel') ?>" class="font-weight-bold">Data Funnel</a>.
+                </div>
+            </div>
             <div class="table-responsive">
-                <table class="table table-bordered table-sm">
+                <table class="table table-bordered table-sm table-hover">
                     <thead class="thead-light">
                         <tr>
-                            <th>Opportunity</th>
-                            <th>Prospect</th>
-                            <th>Owner Lama</th>
-                            <th>Pemohon Baru</th>
+                            <th>Waktu</th>
+                            <th>Customer &amp; Opportunity</th>
+                            <th>Marketing Lama &rarr; Baru</th>
                             <th>Alasan</th>
-                            <th>Status / Efektif</th>
-                            <th>Aksi GM</th>
+                            <th>Efektif</th>
+                            <th>Status</th>
+                            <th>Aksi</th>
                         </tr>
                     </thead>
                     <tbody>
                     <?php if (empty($transfers)): ?>
-                        <tr><td colspan="7" class="text-center text-muted py-3">Belum ada Transfer Request Opportunity.</td></tr>
+                        <tr><td colspan="7" class="text-center text-muted py-3">Belum ada riwayat Transfer Funnel.</td></tr>
                     <?php else: foreach ($transfers as $tr): ?>
                         <tr>
-                            <td><a href="<?= base_url('marketing_pipeline/detail/' . (int)$tr['opportunity_id']) ?>"><code><?= htmlspecialchars($tr['opportunity_code']) ?></code></a><br><small><?= htmlspecialchars($tr['opp_title']) ?></small></td>
-                            <td><?= htmlspecialchars($tr['prospect_nama'] ?: '-') ?></td>
-                            <td><?= htmlspecialchars($tr['previous_owner_nama'] ?: '-') ?></td>
-                            <td><strong><?= htmlspecialchars($tr['requested_owner_nama'] ?: '-') ?></strong></td>
-                            <td><small><?= htmlspecialchars($tr['reason']) ?></small></td>
+                            <td class="text-nowrap small"><?= htmlspecialchars(substr((string)$tr['created_at'], 0, 16)) ?></td>
+                            <td>
+                                <strong><?= htmlspecialchars($tr['prospect_nama'] ?: '-') ?></strong><br>
+                                <code><?= htmlspecialchars($tr['opportunity_code'] ?: '-') ?></code> &bull; <?= htmlspecialchars($tr['opp_title'] ?: '-') ?>
+                            </td>
+                            <td class="text-nowrap">
+                                <?= htmlspecialchars($tr['previous_owner_nama'] ?: '-') ?> &rarr; <strong class="text-primary"><?= htmlspecialchars($tr['requested_owner_nama'] ?: '-') ?></strong>
+                            </td>
+                            <td class="small">
+                                <?= htmlspecialchars($tr['reason']) ?>
+                                <?php if (!empty($tr['decision_notes'])): ?>
+                                    <br><span class="text-info">Catatan GM: <?= htmlspecialchars($tr['decision_notes']) ?></span>
+                                <?php endif; ?>
+                            </td>
+                            <td class="text-nowrap"><?= htmlspecialchars($tr['effective_date'] ?: '-') ?></td>
                             <td>
                                 <span class="badge <?= $tr['status'] === 'Approved' ? 'badge-success' : ($tr['status'] === 'Rejected' ? 'badge-danger' : 'badge-warning') ?>"><?= htmlspecialchars($tr['status']) ?></span>
-                                <?= $tr['effective_date'] ? '<br><small>Efektif: ' . htmlspecialchars($tr['effective_date']) . '</small>' : '' ?>
                             </td>
                             <td class="text-nowrap">
                                 <?php if ($can_approve && $tr['status'] === 'Pending'): ?>
-                                    <button type="button" class="btn btn-xs btn-success btn-decide-transfer" data-id="<?= (int)$tr['id'] ?>" data-decision="Approved"><i class="fas fa-check"></i> Approve</button>
+                                    <button type="button" class="btn btn-xs btn-success btn-decide-transfer" data-id="<?= (int)$tr['id'] ?>" data-decision="Approved"><i class="fas fa-check"></i> Setujui</button>
                                     <button type="button" class="btn btn-xs btn-danger btn-decide-transfer" data-id="<?= (int)$tr['id'] ?>" data-decision="Rejected"><i class="fas fa-times"></i> Tolak</button>
                                 <?php else: ?>
                                     <small class="text-muted"><?= htmlspecialchars($tr['approver_nama'] ?: '-') ?></small>
@@ -221,106 +290,158 @@ $pendingTransfers = array_filter($transfers, function ($t) { return $t['status']
     </div>
 </div>
 
-<!-- MODAL BUAT WEEKLY PLAN -->
+<!-- MODAL INPUT / EDIT WEEKLY PLAN (MULTI-PRODUK PER FUNNEL + CARRYOVER) -->
 <div class="modal fade" id="modalPlan" tabindex="-1">
-    <div class="modal-dialog modal-lg">
+    <div class="modal-dialog modal-xl">
         <div class="modal-content">
             <form id="formPlan">
-                <input type="hidden" name="id" id="planId" value="">
                 <div class="modal-header bg-primary text-white">
-                    <h5 class="modal-title" id="modalPlanTitle"><i class="fas fa-calendar-plus mr-1"></i> Buat Weekly Plan Marketing</h5>
+                    <h5 class="modal-title" id="modalPlanTitle"><i class="fas fa-calendar-plus mr-1"></i> Input Rencana Aktivitas Mingguan</h5>
                     <button type="button" class="close text-white" data-dismiss="modal">&times;</button>
                 </div>
                 <div class="modal-body">
+                    <input type="hidden" name="id" id="planId">
+                    <input type="hidden" name="source_plan_id" id="planSourcePlanId">
+                    <input type="hidden" name="source_activity_id" id="planSourceActId">
+
+                    <!-- Mode Carry-over / Tarik dari Minggu Sebelumnya atau Reschedule -->
+                    <div class="alert alert-light border py-2 mb-3" id="planCarryoverBox">
+                        <div class="row align-items-center">
+                            <div class="col-md-4">
+                                <label class="small font-weight-bold mb-1"><i class="fas fa-magic text-primary mr-1"></i> Sumber Perencanaan</label>
+                                <select id="planSourceMode" class="form-control form-control-sm">
+                                    <option value="new">Buat Aktivitas Baru</option>
+                                    <option value="reschedule">Ambil dari Daftar Reschedule (<?= count($reschedActs) ?>)</option>
+                                    <option value="prev_plan">Lanjutkan dari Weekly Plan Sebelumnya (<?= count($prevPlans) ?>)</option>
+                                </select>
+                            </div>
+                            <div class="col-md-8 d-none" id="planSourcePickerWrap">
+                                <label class="small font-weight-bold mb-1" id="planSourcePickerLabel">Pilih Aktivitas Referensi</label>
+                                <select id="planSourcePicker" class="form-control form-control-sm"></select>
+                            </div>
+                        </div>
+                    </div>
+
                     <div class="row">
-                        <div class="col-md-6">
+                        <?php if ($is_manager): ?>
+                        <div class="col-md-4">
                             <div class="form-group">
-                                <label class="font-weight-bold">Prospect / Institusi <span class="text-danger">*</span></label>
-                                <select name="prospect_id" id="planProspect" class="form-control select2-modal" required>
-                                    <option value="">-- Pilih Prospect --</option>
-                                    <?php foreach ($prospects as $pr): ?>
-                                        <option value="<?= (int)$pr['id'] ?>"><?= htmlspecialchars($pr['namacaloncustomer'] . ($pr['nama_kota'] ? ' (' . $pr['nama_kota'] . ')' : '')) ?></option>
+                                <label class="font-weight-bold">Nama Marketing <span class="text-danger">*</span></label>
+                                <select name="marketing_id" id="planMarketing" class="form-control">
+                                    <?php foreach ($marketing_users as $mu): ?>
+                                        <option value="<?= (int)$mu['pengguna_id'] ?>" <?= (int)$mu['pengguna_id'] === (int)sessPenggunaId() ? 'selected' : '' ?>><?= htmlspecialchars($mu['nama']) ?></option>
                                     <?php endforeach; ?>
                                 </select>
                             </div>
                         </div>
-                        <div class="col-md-6">
+                        <?php endif; ?>
+                        <div class="<?= $is_manager ? 'col-md-5' : 'col-md-7' ?>">
                             <div class="form-group">
-                                <label class="font-weight-bold">PIC Tujuan <span class="text-danger">*</span></label>
-                                <select name="pic_id" id="planPic" class="form-control" required>
-                                    <option value="">-- Pilih Prospect dulu --</option>
+                                <label class="font-weight-bold">Nama Customer (Database Customer) <span class="text-danger">*</span></label>
+                                <select name="prospect_id" id="planProspect" class="form-control select2-modal" required>
+                                    <option value="">-- Pilih Customer / RS / Klinik --</option>
+                                    <?php foreach ($prospects as $pr): ?>
+                                        <option value="<?= (int)$pr['id'] ?>"
+                                            data-code="<?= htmlspecialchars($pr['kodecaloncustomer'] ?: '-') ?>"
+                                            data-prov="<?= htmlspecialchars($pr['nama_provinsi'] ?: '-') ?>">
+                                            <?= htmlspecialchars($pr['namacaloncustomer']) ?> (<?= htmlspecialchars($pr['nama_provinsi'] ?: '-') ?>)
+                                        </option>
+                                    <?php endforeach; ?>
                                 </select>
                             </div>
                         </div>
-                    </div>
-                    <div class="row">
-                        <div class="col-md-6">
+                        <div class="<?= $is_manager ? 'col-md-3' : 'col-md-5' ?>">
                             <div class="form-group">
-                                <label class="font-weight-bold">Opportunity (Opsional)</label>
-                                <select name="opportunity_id" id="planOpportunity" class="form-control">
-                                    <option value="">-- Belum/Tanpa Opportunity Spesifik --</option>
-                                </select>
-                                <small id="transferWarn" class="text-warning d-none font-weight-bold"><i class="fas fa-exclamation-triangle"></i> Opportunity milik marketing lain — Transfer Request ke GM akan dibuat otomatis!</small>
-                            </div>
-                        </div>
-                        <div class="col-md-3">
-                            <div class="form-group">
-                                <label class="font-weight-bold">Tanggal Rencana <span class="text-danger">*</span></label>
-                                <input type="date" name="planned_date" class="form-control" value="<?= date('Y-m-d', strtotime('+1 day')) ?>" required>
-                            </div>
-                        </div>
-                        <div class="col-md-3">
-                            <div class="form-group">
-                                <label class="font-weight-bold">Jam Rencana</label>
-                                <input type="time" name="planned_time" class="form-control">
+                                <label class="font-weight-bold">ID Customer &amp; Wilayah (Provinsi)</label>
+                                <div class="form-control bg-light d-flex align-items-center justify-content-between" style="height:auto;min-height:38px;">
+                                    <span id="planCustCode" class="small font-weight-bold text-primary">-</span>
+                                    <span id="planCustProv" class="badge badge-info">-</span>
+                                </div>
                             </div>
                         </div>
                     </div>
+
                     <div class="row">
                         <div class="col-md-4">
                             <div class="form-group">
-                                <label class="font-weight-bold">Jenis Aktivitas <span class="text-danger">*</span></label>
-                                <select name="activity_type" class="form-control" required>
+                                <label class="font-weight-bold">PIC Customer <small class="text-muted">(otomatis dari database)</small></label>
+                                <select name="pic_id" id="planPic" class="form-control">
+                                    <option value="">-- Pilih Customer dulu --</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div class="col-md-3">
+                            <div class="form-group">
+                                <label class="font-weight-bold">Rencana Aktivitas <span class="text-danger">*</span></label>
+                                <select name="activity_type" id="planActivityType" class="form-control" required>
                                     <?php foreach ($activity_types as $at): ?>
                                         <option value="<?= htmlspecialchars($at) ?>"><?= htmlspecialchars($at) ?></option>
                                     <?php endforeach; ?>
                                 </select>
                             </div>
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-3">
                             <div class="form-group">
-                                <label class="font-weight-bold">Produk Master (Info Stok Read-Only)</label>
-                                <select name="id_barang" id="planBarang" class="form-control select2-modal">
-                                    <option value="">-- Pilih Produk (opsional) --</option>
-                                    <?php foreach ($products as $prod):
-                                        $stQty = $stock_map['items'][(int)$prod['id_barang']]['available_stock'] ?? 0;
-                                    ?>
-                                        <option value="<?= (int)$prod['id_barang'] ?>" data-nama="<?= htmlspecialchars($prod['nama_barang']) ?>" data-stock="<?= $stQty ?>">
-                                            <?= htmlspecialchars($prod['nama_barang']) ?> [Stok: <?= $stQty ?> <?= htmlspecialchars($prod['nama_satuan']) ?>]
-                                        </option>
-                                    <?php endforeach; ?>
-                                </select>
-                                <small class="text-muted">Stok bersifat read-only (tidak mereservasi stok, Spec G).</small>
+                                <label class="font-weight-bold">Tanggal Rencana <span class="text-danger">*</span></label>
+                                <input type="date" name="planned_date" id="planDate" class="form-control" value="<?= date('Y-m-d', strtotime('+1 day')) ?>" required>
                             </div>
                         </div>
-                        <div class="col-md-4">
+                        <div class="col-md-2">
                             <div class="form-group">
-                                <label class="font-weight-bold">Produk / Topik Pembahasan <span class="text-danger">*</span></label>
-                                <input type="text" name="produk_topik" id="planProdukTopik" class="form-control" placeholder="Misal: Mobile X-Ray / Pengenalan Produk" required>
+                                <label class="font-weight-bold">Jam</label>
+                                <input type="time" name="planned_time" id="planTime" class="form-control">
                             </div>
                         </div>
                     </div>
-                    <div class="form-group">
-                        <label class="font-weight-bold">Objective / Tujuan <span class="text-danger">*</span></label>
-                        <textarea name="objective" rows="2" class="form-control" required placeholder="Tujuan aktivitas yang ingin dicapai"></textarea>
+
+                    <!-- MULTI-PRODUCT OPPORTUNITY & STATUS FUNNEL SAAT INI -->
+                    <div class="border rounded p-3 mb-3 bg-light">
+                        <div class="d-flex flex-wrap justify-content-between align-items-center mb-2" style="gap: 8px;">
+                            <div>
+                                <label class="font-weight-bold mb-0"><i class="fas fa-boxes text-primary mr-1"></i> Product Opportunity &amp; Status Funnel Saat Ini (Per Produk)</label>
+                                <div class="small text-muted">Bisa pilih lebih dari 1 produk. Jika customer ini sudah punya produk aktif milik marketing lain, produk yang sama tidak boleh dipilih.</div>
+                            </div>
+                            <div class="d-flex align-items-center" style="gap: 10px;">
+                                <div class="custom-control custom-checkbox">
+                                    <input type="checkbox" class="custom-control-input" id="chkSearchingNeed" name="is_searching_need" value="1">
+                                    <label class="custom-control-label font-weight-bold text-primary small" for="chkSearchingNeed">BARU MENCARI KEBUTUHAN</label>
+                                </div>
+                                <button type="button" class="btn btn-xs btn-primary" id="btnAddPlanProduct"><i class="fas fa-plus mr-1"></i> Tambah Produk</button>
+                            </div>
+                        </div>
+
+                        <div id="planExistingOppsHint" class="alert alert-info py-1 px-2 small d-none mb-2"></div>
+
+                        <div id="planProductsWrap">
+                            <div class="table-responsive">
+                                <table class="table table-sm table-bordered bg-white mb-0">
+                                    <thead class="thead-light">
+                                        <tr>
+                                            <th style="width: 42%;">Produk Opportunity (Office Inventory)</th>
+                                            <th style="width: 28%;">Nama Produk (Manual / Auto)</th>
+                                            <th style="width: 22%;">Status Funnel Saat Ini</th>
+                                            <th style="width: 8%;"></th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="planItemsBody"></tbody>
+                                </table>
+                            </div>
+                        </div>
                     </div>
-                    <div class="form-group">
-                        <label class="font-weight-bold">Expected Output</label>
-                        <textarea name="expected_output" rows="2" class="form-control" placeholder="Hasil yang diharapkan (misal: jadwal demo / spesifikasi kebutuhan)"></textarea>
-                    </div>
-                    <div class="form-group d-none" id="transferReasonWrap">
-                        <label class="font-weight-bold text-warning">Alasan Transfer Request Opportunity</label>
-                        <input type="text" name="transfer_reason" class="form-control" placeholder="Alasan meminta alih follow-up Opportunity ini">
+
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="form-group mb-0">
+                                <label class="font-weight-bold">Tujuan <span class="text-danger">*</span></label>
+                                <textarea name="objective" id="planObjective" rows="2" class="form-control" required placeholder="Ketik tujuan aktivitas mingguan..."></textarea>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-group mb-0">
+                                <label class="font-weight-bold">Expected Output</label>
+                                <textarea name="expected_output" id="planExpectedOutput" rows="2" class="form-control" placeholder="Hasil yang diharapkan (misal: penawaran, jadwal demo, konfirmasi spesifikasi)"></textarea>
+                            </div>
+                        </div>
                     </div>
                     <input type="hidden" name="submit_now" id="planSubmitNow" value="0">
                 </div>
@@ -334,19 +455,16 @@ $pendingTransfers = array_filter($transfers, function ($t) { return $t['status']
     </div>
 </div>
 
-<!-- MODAL EDIT TANGGAL/PIC PASCA-APPROVAL (SPEC D1 / H3) -->
+<!-- MODAL EDIT TANGGAL / PIC PASCA-APPROVAL -->
 <div class="modal fade" id="modalEditApproved" tabindex="-1">
     <div class="modal-dialog">
         <div class="modal-content">
             <form id="formEditApproved">
                 <div class="modal-header bg-info text-white">
-                    <h5 class="modal-title">Ubah Tanggal / PIC Pasca-Approval (<span id="eaCode"></span>)</h5>
+                    <h5 class="modal-title">Ubah Tanggal / PIC (<span id="eaCode"></span>)</h5>
                     <button type="button" class="close text-white" data-dismiss="modal">&times;</button>
                 </div>
                 <div class="modal-body">
-                    <div class="alert alert-light border small">
-                        Sesuai Spec D1: Perubahan tanggal atau PIC pada Weekly Plan yang sudah <strong>Approved</strong> tidak memerlukan approval ulang GM, namun wajib tercatat pada audit trail.
-                    </div>
                     <input type="hidden" name="id" id="eaId">
                     <div class="form-group">
                         <label class="font-weight-bold">Tanggal Rencana Baru <span class="text-danger">*</span></label>
@@ -356,7 +474,7 @@ $pendingTransfers = array_filter($transfers, function ($t) { return $t['status']
                         <label class="font-weight-bold">PIC Baru <span class="text-danger">*</span></label>
                         <select name="pic_id" id="eaPic" class="form-control" required></select>
                     </div>
-                    <div class="form-group">
+                    <div class="form-group mb-0">
                         <label class="font-weight-bold">Alasan Perubahan</label>
                         <textarea name="reason" rows="2" class="form-control" placeholder="Misal: Penyesuaian jadwal PIC RS"></textarea>
                     </div>
@@ -370,12 +488,12 @@ $pendingTransfers = array_filter($transfers, function ($t) { return $t['status']
     </div>
 </div>
 
-<!-- MODAL AUDIT HISTORY -->
+<!-- MODAL AUDIT LOG -->
 <div class="modal fade" id="modalPlanHistory" tabindex="-1">
     <div class="modal-dialog modal-lg">
         <div class="modal-content">
             <div class="modal-header bg-dark text-white">
-                <h5 class="modal-title">Audit History — <span id="histPlanCode"></span></h5>
+                <h5 class="modal-title">Riwayat Plan &mdash; <span id="histPlanCode"></span></h5>
                 <button type="button" class="close text-white" data-dismiss="modal">&times;</button>
             </div>
             <div class="modal-body" id="histPlanBody">Memuat...</div>
@@ -386,93 +504,246 @@ $pendingTransfers = array_filter($transfers, function ($t) { return $t['status']
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    const myUserId = <?= (int)sessPenggunaId() ?>;
     const escHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    const products = <?= json_encode(array_map(function ($p) use ($stock_map) {
+        $bid = (int)$p['id_barang'];
+        return [
+            'id_barang'   => $bid,
+            'nama_barang' => (string)$p['nama_barang'],
+            'nama_satuan' => (string)($p['nama_satuan'] ?: 'unit'),
+            'stock'       => (float)($stock_map['items'][$bid]['available_stock'] ?? 0),
+        ];
+    }, $products), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    const prevPlans   = <?= json_encode($prevPlans, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+    const reschedActs = <?= json_encode($reschedActs, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
 
-    $('#btnNewPlan').on('click', function() {
-        $('#formPlan')[0].reset();
-        $('#planId').val('');
-        $('#modalPlanTitle').html('<i class="fas fa-calendar-plus mr-1"></i> Buat Weekly Plan Marketing');
-        $('#planPic').html('<option value="">-- Pilih Prospect dulu --</option>');
-        $('#planOpportunity').html('<option value="">-- Belum/Tanpa Opportunity Spesifik --</option>');
-        $('#transferWarn').addClass('d-none');
-        $('#transferReasonWrap').addClass('d-none');
-        $('#modalPlan').modal('show');
-        if ($.fn.select2) {
-            $('.select2-modal').select2({ dropdownParent: $('#modalPlan'), width: '100%' }).trigger('change.select2');
-        }
-    });
+    let currentProspectOpps = [];
 
-    function loadPlanOpportunities(prospectId, selectedOpp) {
-        $('#planOpportunity').html('<option value="">Memuat Opportunity...</option>');
-        $.getJSON('<?= base_url('marketing_plan/get_opportunities_by_prospect/') ?>' + prospectId, function(res) {
-            let html = '<option value="">-- Belum/Tanpa Opportunity Spesifik --</option>';
-            (res.data || []).forEach(function(o) {
-                const sel = (selectedOpp && parseInt(selectedOpp) === parseInt(o.id)) ? 'selected' : '';
-                html += `<option value="${parseInt(o.id)}" data-owner="${parseInt(o.marketing_owner_id)}" ${sel}>${escHtml(o.opportunity_code)} - ${escHtml(o.title)} [${escHtml(o.funnel_status)}] (Owner: ${escHtml(o.owner_nama || '-')})</option>`;
-            });
-            $('#planOpportunity').html(html).trigger('change');
+    function buildProductSelectOptions(selectedBarangId) {
+        let h = '<option value="">-- Pilih Produk Inventory / Manual --</option>';
+        products.forEach(p => {
+            const sel = (selectedBarangId && parseInt(selectedBarangId) === p.id_barang) ? 'selected' : '';
+            h += `<option value="${p.id_barang}" data-nama="${escHtml(p.nama_barang)}" ${sel}>${escHtml(p.nama_barang)} [Stok: ${p.stock} ${escHtml(p.nama_satuan)}]</option>`;
         });
+        return h;
     }
 
-    $(document).on('click', '.btn-edit-plan', function() {
-        const pl = $(this).data('plan');
-        $('#formPlan')[0].reset();
-        $('#planId').val(pl.id || '');
-        $('#modalPlanTitle').html('<i class="fas fa-edit mr-1"></i> Edit / Perbaiki Weekly Plan ' + escHtml(pl.plan_code || ''));
-        $('#planProspect').val(pl.prospect_id || '');
-        $('#formPlan [name="planned_date"]').val(pl.planned_date || '');
-        $('#formPlan [name="planned_time"]').val(pl.planned_time ? String(pl.planned_time).substring(0, 5) : '');
-        $('#formPlan [name="activity_type"]').val(pl.activity_type || 'Visit');
-        $('#planBarang').val(pl.id_barang || '');
-        $('#planProdukTopik').val(pl.produk_topik || '');
-        $('#formPlan [name="objective"]').val(pl.objective || '');
-        $('#formPlan [name="expected_output"]').val(pl.expected_output || '');
-        $('#modalPlan').modal('show');
+    function addPlanItemRow(item) {
+        const it = item || {};
+        const st = String(it.current_funnel_status || it.funnel_status || '-').toUpperCase();
+        const tr = $(`<tr>
+            <td>
+                <input type="hidden" name="item_opportunity_id[]" value="${it.opportunity_id ? parseInt(it.opportunity_id) : ''}">
+                <input type="hidden" name="item_opp_value[]" value="${Number(it.opportunity_value || 0)}">
+                <select name="item_id_barang[]" class="form-control form-control-sm plan-item-barang">${buildProductSelectOptions(it.id_barang)}</select>
+            </td>
+            <td><input type="text" name="item_nama_produk[]" class="form-control form-control-sm plan-item-nama" value="${escHtml(it.nama_produk || '')}" placeholder="Nama produk"></td>
+            <td>
+                <select name="item_funnel_status[]" class="form-control form-control-sm">
+                    <option value="-" ${st === '-' ? 'selected' : ''}>- (Baru)</option>
+                    <option value="COOL" ${st === 'COOL' ? 'selected' : ''}>COOL</option>
+                    <option value="WARM" ${st === 'WARM' ? 'selected' : ''}>WARM</option>
+                    <option value="HOT" ${st === 'HOT' ? 'selected' : ''}>HOT</option>
+                    <option value="HOLD" ${st === 'HOLD' ? 'selected' : ''}>HOLD</option>
+                </select>
+            </td>
+            <td class="text-center"><button type="button" class="btn btn-xs btn-outline-danger btn-del-plan-row">&times;</button></td>
+        </tr>`);
+        $('#planItemsBody').append(tr);
         if ($.fn.select2) {
-            $('.select2-modal').select2({ dropdownParent: $('#modalPlan'), width: '100%' }).trigger('change.select2');
+            tr.find('.plan-item-barang').select2({ dropdownParent: $('#modalPlan'), width: '100%' });
         }
-        if (pl.prospect_id) {
-            loadPics(pl.prospect_id, '#planPic', pl.pic_id);
-            loadPlanOpportunities(pl.prospect_id, pl.opportunity_id);
+    }
+
+    $(document).on('change', '.plan-item-barang', function() {
+        const $tr = $(this).closest('tr');
+        const bid = parseInt($(this).val() || 0);
+        const nama = $(this).find(':selected').data('nama') || '';
+        if (nama) $tr.find('.plan-item-nama').val(nama);
+        // Auto-detect current funnel status from customer's existing opportunities
+        const match = currentProspectOpps.find(o => (bid > 0 && parseInt(o.id_barang || 0) === bid) || (nama && String(o.nama_produk || '').toLowerCase() === nama.toLowerCase()));
+        if (match) {
+            if (!match.is_mine) {
+                Swal.fire('Perhatian Produk Bentrok', `Produk "${match.nama_produk}" di customer ini sedang digarap oleh ${match.owner_nama} (${match.funnel_status}). Silakan pilih produk lain atau minta GM melakukan Transfer Funnel.`, 'warning');
+                $(this).val('').trigger('change.select2');
+                $tr.find('.plan-item-nama').val('');
+                return;
+            }
+            $tr.find('[name="item_opportunity_id[]"]').val(match.id);
+            $tr.find('[name="item_opp_value[]"]').val(match.opportunity_value || 0);
+            $tr.find('[name="item_funnel_status[]"]').val(match.funnel_status);
         }
     });
 
-    $('#planBarang').on('change', function() {
-        const nama = $(this).find(':selected').data('nama');
-        if (nama && !$('#planProdukTopik').val()) {
-            $('#planProdukTopik').val(nama);
-        }
+    $(document).on('click', '.btn-del-plan-row', function() {
+        $(this).closest('tr').remove();
     });
 
-    function loadPics(prospectId, targetSel, selectedPic) {
-        $(targetSel).html('<option value="">Memuat PIC...</option>');
-        $.getJSON('<?= base_url('marketing_plan/get_pics_by_prospect/') ?>' + prospectId, function(res) {
-            let html = '<option value="">-- Pilih PIC --</option>';
-            (res.data || []).forEach(function(p) {
-                const sel = (selectedPic && parseInt(selectedPic) === parseInt(p.id)) ? 'selected' : '';
-                html += `<option value="${parseInt(p.id)}" ${sel}>${escHtml(p.namapic)} (${escHtml(p.jabatanpic || '-')})</option>`;
+    $('#btnAddPlanProduct').on('click', function() {
+        $('#chkSearchingNeed').prop('checked', false).trigger('change');
+        addPlanItemRow({});
+    });
+
+    $('#chkSearchingNeed').on('change', function() {
+        const checked = $(this).is(':checked');
+        $('#planProductsWrap').toggleClass('d-none', checked);
+    });
+
+    function loadProspectContext(prospectId, selectedPic, autoPopulateIfEmpty) {
+        if (!prospectId) return;
+        const $opt = $('#planProspect option:selected');
+        $('#planCustCode').text($opt.data('code') || '-');
+        $('#planCustProv').text($opt.data('prov') || '-');
+        $('#planPic').html('<option value="">Memuat PIC...</option>');
+        $('#planExistingOppsHint').addClass('d-none').html('');
+
+        $.getJSON('<?= base_url('marketing_plan/get_prospect_activity_context/') ?>' + prospectId, function(res) {
+            const data = (res && res.data) ? res.data : {};
+            if (data.prospect) {
+                $('#planCustCode').text(data.prospect.kodecaloncustomer || '-');
+                $('#planCustProv').text(data.prospect.nama_provinsi || '-');
+            }
+            let picHtml = '<option value="">-- Pilih PIC (Otomatis) --</option>';
+            (data.pics || []).forEach((p, idx) => {
+                const sel = (selectedPic && parseInt(selectedPic) === parseInt(p.id)) || (!selectedPic && idx === 0) ? 'selected' : '';
+                picHtml += `<option value="${parseInt(p.id)}" ${sel}>${escHtml(p.namapic)} (${escHtml(p.jabatanpic || '-')})</option>`;
             });
-            $(targetSel).html(html);
+            $('#planPic').html(picHtml);
+
+            currentProspectOpps = data.opportunities || [];
+            if (currentProspectOpps.length) {
+                const pills = currentProspectOpps.map(o => {
+                    const ownerTag = o.is_mine ? '' : ` <span class="text-danger">[Milik ${escHtml(o.owner_nama)}]</span>`;
+                    return `<span class="badge badge-white border mr-1 mb-1">${escHtml(o.nama_produk)} <strong>(${escHtml(o.funnel_status)})</strong>${ownerTag}</span>`;
+                }).join('');
+                $('#planExistingOppsHint').removeClass('d-none').html('<strong>Opportunity eksisting customer ini:</strong> ' + pills);
+                if (autoPopulateIfEmpty && $('#planItemsBody tr').length === 0 && !$('#chkSearchingNeed').is(':checked')) {
+                    const myOpps = currentProspectOpps.filter(o => o.is_mine);
+                    if (myOpps.length) {
+                        myOpps.forEach(o => addPlanItemRow({
+                            opportunity_id: o.id,
+                            id_barang: o.id_barang,
+                            nama_produk: o.nama_produk,
+                            current_funnel_status: o.funnel_status,
+                            opportunity_value: o.opportunity_value
+                        }));
+                    }
+                }
+            }
         });
     }
 
     $('#planProspect').on('change', function() {
         const pid = $(this).val();
-        if (!pid) return;
-        loadPics(pid, '#planPic', null);
-        loadPlanOpportunities(pid, null);
+        if (pid) loadProspectContext(pid, null, true);
     });
 
-    $('#planOpportunity').on('change', function() {
-        const owner = parseInt($(this).find(':selected').data('owner') || 0);
-        if (owner > 0 && owner !== myUserId) {
-            $('#transferWarn').removeClass('d-none');
-            $('#transferReasonWrap').removeClass('d-none');
-        } else {
-            $('#transferWarn').addClass('d-none');
-            $('#transferReasonWrap').addClass('d-none');
+    function openNewPlanModal(defaultSourceMode) {
+        $('#formPlan')[0].reset();
+        $('#planId, #planSourcePlanId, #planSourceActId').val('');
+        $('#planCustCode, #planCustProv').text('-');
+        $('#planPic').html('<option value="">-- Pilih Customer dulu --</option>');
+        $('#planItemsBody').empty();
+        $('#planExistingOppsHint').addClass('d-none');
+        $('#chkSearchingNeed').prop('checked', false).trigger('change');
+        $('#modalPlanTitle').html('<i class="fas fa-calendar-plus mr-1"></i> Input Rencana Aktivitas Mingguan');
+        $('#planSourceMode').val(defaultSourceMode || 'new').trigger('change');
+        $('#modalPlan').modal('show');
+        if ($.fn.select2) {
+            $('.select2-modal').select2({ dropdownParent: $('#modalPlan'), width: '100%' }).trigger('change.select2');
         }
+    }
+
+    $('#btnNewPlan').on('click', () => openNewPlanModal('new'));
+    $('#btnOpenCarryover').on('click', () => openNewPlanModal('reschedule'));
+
+    $('#planSourceMode').on('change', function() {
+        const mode = $(this).val();
+        if (mode === 'new') {
+            $('#planSourcePickerWrap').addClass('d-none');
+            return;
+        }
+        $('#planSourcePickerWrap').removeClass('d-none');
+        let h = '<option value="">-- Pilih untuk mengisi form otomatis --</option>';
+        if (mode === 'reschedule') {
+            $('#planSourcePickerLabel').text('Pilih dari Aktivitas Reschedule');
+            reschedActs.forEach(r => {
+                h += `<option value="${r.id}">${escHtml(r.reschedule_date || r.actual_date)} | ${escHtml(r.prospect_nama)} (${escHtml(r.nama_provinsi || '-')}) — ${escHtml(r.produk_topik || '-')}</option>`;
+            });
+        } else {
+            $('#planSourcePickerLabel').text('Pilih dari Weekly Plan Minggu Sebelumnya');
+            prevPlans.forEach(p => {
+                h += `<option value="${p.id}">${escHtml(p.planned_date)} | ${escHtml(p.prospect_nama)} (${escHtml(p.nama_provinsi || '-')}) — ${escHtml(p.produk_topik || '-')}</option>`;
+            });
+        }
+        $('#planSourcePicker').html(h);
+    });
+
+    function populateFromPlanObj(pl, isEdit) {
+        $('#planItemsBody').empty();
+        if (isEdit) {
+            $('#planId').val(pl.id || '');
+            $('#modalPlanTitle').html('<i class="fas fa-edit mr-1"></i> Edit Weekly Plan ' + escHtml(pl.plan_code || ''));
+        } else {
+            $('#planId').val('');
+            $('#planSourcePlanId').val(pl.id || '');
+            $('#modalPlanTitle').html('<i class="fas fa-redo mr-1"></i> Lanjutkan Follow-up dari ' + escHtml(pl.plan_code || ''));
+        }
+        $('#planProspect').val(pl.prospect_id || '').trigger('change.select2');
+        $('#planDate').val(isEdit ? (pl.planned_date || '') : '<?= date('Y-m-d', strtotime('+7 days')) ?>');
+        $('#planActivityType').val(pl.activity_type || 'FU BY PHONE');
+        $('#planObjective').val(pl.objective || '');
+        $('#planExpectedOutput').val(pl.expected_output || '');
+
+        const isSearch = parseInt(pl.is_searching_need || 0) === 1 || String(pl.produk_topik || '').toUpperCase() === 'BARU MENCARI KEBUTUHAN';
+        $('#chkSearchingNeed').prop('checked', isSearch).trigger('change');
+        if (!isSearch && pl.items && pl.items.length) {
+            pl.items.forEach(it => addPlanItemRow(it));
+        }
+        if (pl.prospect_id) {
+            loadProspectContext(pl.prospect_id, pl.pic_id, false);
+        }
+    }
+
+    $('#planSourcePicker').on('change', function() {
+        const id = parseInt($(this).val() || 0);
+        if (!id) return;
+        const mode = $('#planSourceMode').val();
+        if (mode === 'reschedule') {
+            const r = reschedActs.find(x => parseInt(x.id) === id);
+            if (!r) return;
+            $('#planSourceActId').val(r.id);
+            $('#planSourcePlanId').val(r.plan_id || '');
+            $('#planProspect').val(r.prospect_id || '').trigger('change.select2');
+            $('#planDate').val(r.reschedule_date || '<?= date('Y-m-d', strtotime('+1 day')) ?>');
+            $('#planActivityType').val(r.activity_type || 'FU BY PHONE');
+            $('#planObjective').val(r.next_action ? ('Follow-up reschedule: ' + r.next_action) : 'Follow-up aktivitas reschedule');
+            $('#planItemsBody').empty();
+            $('#chkSearchingNeed').prop('checked', false).trigger('change');
+            (r.items || []).forEach(it => addPlanItemRow({
+                opportunity_id: it.opportunity_id,
+                id_barang: it.id_barang,
+                nama_produk: it.nama_produk,
+                current_funnel_status: it.funnel_status,
+                opportunity_value: it.opportunity_value
+            }));
+            loadProspectContext(r.prospect_id, r.actual_pic_id, false);
+        } else {
+            const p = prevPlans.find(x => parseInt(x.id) === id);
+            if (p) populateFromPlanObj(p, false);
+        }
+    });
+
+    $(document).on('click', '.btn-edit-plan', function() {
+        const pl = $(this).data('plan');
+        openNewPlanModal('new');
+        populateFromPlanObj(pl, true);
+    });
+
+    $(document).on('click', '.btn-clone-plan', function() {
+        const pl = $(this).data('plan');
+        openNewPlanModal('new');
+        populateFromPlanObj(pl, false);
     });
 
     $('#formPlan').on('submit', function(e) {
@@ -481,14 +752,14 @@ document.addEventListener('DOMContentLoaded', function() {
             if (res && res.status === 'success') {
                 Swal.fire('Berhasil', res.message, 'success').then(() => location.reload());
             } else {
-                Swal.fire('Gagal', res.message || 'Gagal menyimpan', 'error');
+                Swal.fire('Gagal', (res && res.message) ? res.message : 'Gagal menyimpan Weekly Plan.', 'error');
             }
         }, 'json');
     });
 
     $(document).on('click', '.btn-submit-plan', function() {
         const id = $(this).data('id');
-        Swal.fire({ title: 'Kirim Weekly Plan ke GM?', icon: 'question', showCancelButton: true, confirmButtonText: 'Ya, Kirim' }).then(r => {
+        Swal.fire({ title: 'Submit Weekly Plan ke GM?', icon: 'question', showCancelButton: true, confirmButtonText: 'Ya, Submit' }).then(r => {
             if (!r.isConfirmed && !r.value) return;
             $.post('<?= base_url('marketing_plan/submit_plan') ?>', { id: id }, function(res) {
                 Swal.fire(res.status === 'success' ? 'Berhasil' : 'Gagal', res.message, res.status === 'success' ? 'success' : 'error').then(() => { if (res.status === 'success') location.reload(); });
@@ -500,8 +771,8 @@ document.addEventListener('DOMContentLoaded', function() {
         const id = $(this).data('id'), code = $(this).data('code'), decision = $(this).data('decision');
         Swal.fire({
             title: `${decision} Weekly Plan ${code}?`,
-            input: 'text',
-            inputPlaceholder: 'Catatan GM (opsional)',
+            input: 'textarea',
+            inputPlaceholder: 'Catatan GM (masuk ke notifikasi marketing)',
             showCancelButton: true,
             confirmButtonText: `Ya, ${decision}`
         }).then(r => {
@@ -513,10 +784,19 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     $(document).on('click', '.btn-edit-approved', function() {
+        const pid = $(this).data('prospect'), selPic = $(this).data('pic');
         $('#eaId').val($(this).data('id'));
         $('#eaCode').text($(this).data('code'));
         $('#eaDate').val($(this).data('date'));
-        loadPics($(this).data('prospect'), '#eaPic', $(this).data('pic'));
+        $('#eaPic').html('<option value="">Memuat PIC...</option>');
+        $.getJSON('<?= base_url('marketing_plan/get_pics_by_prospect/') ?>' + pid, function(res) {
+            let h = '<option value="">-- Pilih PIC --</option>';
+            (res.data || []).forEach(p => {
+                const s = parseInt(p.id) === parseInt(selPic) ? 'selected' : '';
+                h += `<option value="${parseInt(p.id)}" ${s}>${escHtml(p.namapic)} (${escHtml(p.jabatanpic || '-')})</option>`;
+            });
+            $('#eaPic').html(h);
+        });
         $('#modalEditApproved').modal('show');
     });
 
@@ -530,14 +810,11 @@ document.addEventListener('DOMContentLoaded', function() {
     $(document).on('click', '.btn-decide-transfer', function() {
         const id = $(this).data('id'), decision = $(this).data('decision');
         Swal.fire({
-            title: `${decision} Transfer Request?`,
-            html: decision === 'Approved' ? '<label class="small">Tanggal Efektif Transfer:</label><input type="date" id="swalEffDate" class="swal2-input" value="<?= date('Y-m-d') ?>"><input type="text" id="swalTrNotes" class="swal2-input" placeholder="Catatan GM">' : '<input type="text" id="swalTrNotes" class="swal2-input" placeholder="Alasan penolakan">',
+            title: `${decision} Transfer Funnel?`,
+            html: decision === 'Approved' ? '<label class="small">Tanggal Efektif:</label><input type="date" id="swalEffDate" class="swal2-input" value="<?= date('Y-m-d') ?>"><input type="text" id="swalTrNotes" class="swal2-input" placeholder="Catatan GM">' : '<input type="text" id="swalTrNotes" class="swal2-input" placeholder="Alasan penolakan">',
             showCancelButton: true,
             confirmButtonText: decision,
-            preConfirm: () => ({
-                effective_date: $('#swalEffDate').val() || '<?= date('Y-m-d') ?>',
-                notes: $('#swalTrNotes').val() || ''
-            })
+            preConfirm: () => ({ effective_date: $('#swalEffDate').val() || '<?= date('Y-m-d') ?>', notes: $('#swalTrNotes').val() || '' })
         }).then(r => {
             if (!r.isConfirmed && !r.value) return;
             $.post('<?= base_url('marketing_plan/decide_transfer') ?>', { id: id, decision: decision, effective_date: r.value.effective_date, notes: r.value.notes }, function(res) {
@@ -549,17 +826,16 @@ document.addEventListener('DOMContentLoaded', function() {
     $(document).on('click', '.btn-plan-history', function() {
         const id = $(this).data('id');
         $('#histPlanCode').text($(this).data('code'));
-        $('#histPlanBody').html('Memuat histori...');
+        $('#histPlanBody').html('Memuat...');
         $('#modalPlanHistory').modal('show');
         $.getJSON('<?= base_url('marketing_plan/get_plan_history/') ?>' + id, function(res) {
             const rows = res.data || [];
             if (!rows.length) { $('#histPlanBody').html('<p class="text-muted">Belum ada histori.</p>'); return; }
-            let h = '<table class="table table-sm table-bordered"><thead><tr><th>Waktu</th><th>User</th><th>Event</th><th>Field</th><th>Lama → Baru</th><th>Alasan</th></tr></thead><tbody>';
+            let h = '<table class="table table-sm table-bordered"><thead><tr><th>Waktu</th><th>User</th><th>Event</th><th>Perubahan</th><th>Catatan</th></tr></thead><tbody>';
             rows.forEach(r => {
-                h += `<tr><td class="text-nowrap">${escHtml(r.changed_at)}</td><td>${escHtml(r.changed_by_name || '-')}</td><td>${escHtml(r.event_type)}</td><td>${escHtml(r.field_name || '-')}</td><td>${escHtml(r.old_value || '-')} → <strong>${escHtml(r.new_value || '-')}</strong></td><td>${escHtml(r.reason || '-')}</td></tr>`;
+                h += `<tr><td class="text-nowrap small">${escHtml(r.changed_at)}</td><td>${escHtml(r.changed_by_name || '-')}</td><td><code>${escHtml(r.event_type)}</code></td><td>${escHtml(r.old_value || '-')} &rarr; <strong>${escHtml(r.new_value || '-')}</strong></td><td class="small">${escHtml(r.reason || '-')}</td></tr>`;
             });
-            h += '</tbody></table>';
-            $('#histPlanBody').html(h);
+            $('#histPlanBody').html(h + '</tbody></table>');
         });
     });
 });

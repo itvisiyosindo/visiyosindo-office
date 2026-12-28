@@ -10,9 +10,130 @@ defined('BASEPATH') or exit('No direct script access allowed');
 class Marketing_kpi_engine
 {
     public const LEAD_STATUSES          = ['COOL', 'WARM', 'HOT'];
-    public const ACTIVE_FUNNEL_STATUSES = ['HOT'];
-    public const PIPELINE_STATUSES      = ['HOT', 'CLOSED-WON', 'CLOSED-LOST'];
+    public const ACTIVE_FUNNEL_STATUSES = ['WARM', 'HOT'];
+    public const OPEN_FUNNEL_STATUSES   = ['COOL', 'WARM', 'HOT'];
+    public const PIPELINE_STATUSES      = ['WARM', 'HOT', 'HOLD', 'CLOSED-WON', 'CLOSED-LOST'];
+    public const ALL_FUNNEL_STATUSES    = ['COOL', 'WARM', 'HOT', 'HOLD', 'CLOSED-WON', 'CLOSED-LOST'];
     public const CLOSED_FUNNEL_STATUSES = ['CLOSED-WON', 'CLOSED-LOST'];
+
+    public const WEEKLY_ACTIVITY_TYPES = [
+        'FU BY PHONE',
+        'VISIT',
+    ];
+
+    public const OUTPUT_OPTIONS = [
+        'BROADCAST',
+        'PENAWARAN',
+        'PRESENTASI',
+        'DEMO',
+        'NEGOSIASI HARGA',
+        'FINALISASI CLOSSING DEAL',
+    ];
+
+    public const LOST_REASON_OPTIONS = [
+        'BUDGET TIDAK TERSEDIA',
+        'HARGA TIDAK KOMPETITIF',
+        'SPESIFIKASI TIDAK SESUAI',
+        'CUSTOMER MEMILIH KOMPETITOR LAIN',
+        'PENDING',
+        'TIDAK ADA RESPON CUSTOMER',
+        'TIDAK MENDAPATKAN PERSETUJUAN MANAJEMEN',
+        'LAINNYA (KLIK MANUAL)',
+    ];
+
+    /**
+     * Normalisasi label status funnel dari input UI/Sheet (termasuk CLOSSING DEAL / LOSE / BATAL).
+     */
+    public static function normalizeFunnelStatus(?string $raw): ?string
+    {
+        $s = strtoupper(trim((string)$raw));
+        if ($s === '' || $s === '-') {
+            return null;
+        }
+        $map = [
+            'COOL'          => 'COOL',
+            'WARM'          => 'WARM',
+            'HOT'           => 'HOT',
+            'HOLD'          => 'HOLD',
+            'PENDING'       => 'HOLD',
+            'WON'           => 'CLOSED-WON',
+            'CLOSED-WON'    => 'CLOSED-WON',
+            'CLOSSING DEAL' => 'CLOSED-WON',
+            'CLOSING DEAL'  => 'CLOSED-WON',
+            'LOST'          => 'CLOSED-LOST',
+            'LOSE'          => 'CLOSED-LOST',
+            'BATAL'         => 'CLOSED-LOST',
+            'CLOSED-LOST'   => 'CLOSED-LOST',
+        ];
+        return $map[$s] ?? null;
+    }
+
+    /**
+     * Tentukan status pipeline tampilan (PIPELINE ACTIVE / PIPELINE LOST / WON SALES REPORT / HOLD / FUNNEL COOL).
+     */
+    public static function resolvePipelineStatus(string $funnelStatus): string
+    {
+        $st = self::normalizeFunnelStatus($funnelStatus) ?? strtoupper(trim($funnelStatus));
+        if (in_array($st, self::ACTIVE_FUNNEL_STATUSES, true)) {
+            return 'PIPELINE ACTIVE';
+        }
+        if ($st === 'CLOSED-WON') {
+            return 'WON SALES REPORT';
+        }
+        if ($st === 'CLOSED-LOST') {
+            return 'PIPELINE LOST';
+        }
+        if ($st === 'HOLD') {
+            return 'HOLD';
+        }
+        return 'FUNNEL COOL';
+    }
+
+    /**
+     * Bandingkan Qty kebutuhan vs stok seluruh gudang aktif.
+     * Qty <= Stok -> STOK READY, Qty > Stok -> STOK TIDAK READY.
+     */
+    public static function evaluateStockReadiness(float $needQty, ?float $availableStock): array
+    {
+        $qty = max(0.0, round($needQty, 2));
+        if ($availableStock === null) {
+            return [
+                'is_ready'        => false,
+                'status_label'    => 'STOK TIDAK READY',
+                'available_stock' => 0.0,
+                'shortage_qty'    => $qty,
+            ];
+        }
+        $avail = max(0.0, round($availableStock, 2));
+        $ready = ($qty <= $avail);
+        return [
+            'is_ready'        => $ready,
+            'status_label'    => $ready ? 'STOK READY' : 'STOK TIDAK READY',
+            'available_stock' => $avail,
+            'shortage_qty'    => $ready ? 0.0 : round($qty - $avail, 2),
+        ];
+    }
+
+    /**
+     * Klasifikasikan aktivitas ke 4 kategori grafik Tren Aktivitas Mingguan (Mockup Dashboard):
+     * Kunjungan | Presentasi/Demo | Quotation | Follow-up.
+     */
+    public static function classifyActivityTrendBucket(?string $activityType, ?string $outputTags = ''): string
+    {
+        $out  = strtoupper((string)$outputTags);
+        $type = strtoupper(trim((string)$activityType));
+
+        if (strpos($out, 'PRESENTASI') !== false || strpos($out, 'DEMO') !== false || in_array($type, ['PRESENTATION', 'DEMO'], true)) {
+            return 'Presentasi/Demo';
+        }
+        if (strpos($out, 'PENAWARAN') !== false || strpos($out, 'NEGOSIASI') !== false || strpos($out, 'CLOSSING') !== false || strpos($out, 'CLOSING') !== false || $type === 'NEGOTIATION') {
+            return 'Quotation';
+        }
+        if (in_array($type, ['VISIT', 'MEETING'], true)) {
+            return 'Kunjungan';
+        }
+        return 'Follow-up';
+    }
 
     /**
      * Cek apakah perubahan status merupakan kenaikan tahap funnel (COOL -> WARM -> HOT -> CLOSED-WON).
@@ -46,7 +167,8 @@ class Marketing_kpi_engine
     }
 
     /**
-     * Gross & Weighted Pipeline aktif (khusus HOT — COOL/WARM tercatat di Daily Activity).
+     * Gross & Weighted Pipeline aktif (WARM + HOT).
+     * HOLD dikecualikan dari Active Pipeline maupun Lost Value.
      * CLOSED-WON dan CLOSED-LOST otomatis dikecualikan dari pipeline aktif.
      */
     public static function computePipelineMetrics(array $opportunities, ?string $targetMonth = null): array
@@ -55,23 +177,43 @@ class Marketing_kpi_engine
         $weightedTotal = 0.0;
         $grossPotentialMonth = 0.0;
         $weightedPotentialMonth = 0.0;
+        $lostTotal = 0.0;
+        $wonTotal = 0.0;
         $byStatus = [
             'COOL'        => ['count' => 0, 'gross' => 0.0, 'weighted' => 0.0],
             'WARM'        => ['count' => 0, 'gross' => 0.0, 'weighted' => 0.0],
             'HOT'         => ['count' => 0, 'gross' => 0.0, 'weighted' => 0.0],
+            'HOLD'        => ['count' => 0, 'gross' => 0.0, 'weighted' => 0.0],
             'CLOSED-WON'  => ['count' => 0, 'gross' => 0.0, 'weighted' => 0.0],
             'CLOSED-LOST' => ['count' => 0, 'gross' => 0.0, 'weighted' => 0.0],
         ];
         $byMonth = [];
 
         foreach ($opportunities as $opp) {
-            $status = strtoupper(trim((string)($opp['funnel_status'] ?? '')));
+            $status = self::normalizeFunnelStatus((string)($opp['funnel_status'] ?? '')) ?? strtoupper(trim((string)($opp['funnel_status'] ?? '')));
             $val    = max(0.0, (float)($opp['opportunity_value'] ?? 0));
             $prob   = max(0.0, min(100.0, (float)($opp['closing_probability'] ?? 0)));
             $wVal   = $val * ($prob / 100.0);
             $month  = trim((string)($opp['expected_closing_month'] ?? ''));
             if ($month === '' && !empty($opp['expected_closing_date'])) {
                 $month = substr((string)$opp['expected_closing_date'], 0, 7);
+            }
+
+            if ($status === 'CLOSED-LOST') {
+                $lostVal = isset($opp['lost_value']) && (float)$opp['lost_value'] > 0 ? (float)$opp['lost_value'] : $val;
+                $lostTotal += $lostVal;
+                $byStatus['CLOSED-LOST']['count']++;
+                $byStatus['CLOSED-LOST']['gross'] = round($byStatus['CLOSED-LOST']['gross'] + $lostVal, 2);
+                continue;
+            }
+
+            if ($status === 'CLOSED-WON') {
+                $wonVal = isset($opp['closing_validated_value']) && (float)$opp['closing_validated_value'] > 0 ? (float)$opp['closing_validated_value'] : $val;
+                $wonTotal += $wonVal;
+                $byStatus['CLOSED-WON']['count']++;
+                $byStatus['CLOSED-WON']['gross']    = round($byStatus['CLOSED-WON']['gross'] + $wonVal, 2);
+                $byStatus['CLOSED-WON']['weighted'] = round($byStatus['CLOSED-WON']['weighted'] + $wonVal, 2);
+                continue;
             }
 
             if (isset($byStatus[$status])) {
@@ -121,11 +263,13 @@ class Marketing_kpi_engine
         ksort($byMonth);
 
         return [
-            'active_count'               => $byStatus['HOT']['count'],
+            'active_count'               => $byStatus['WARM']['count'] + $byStatus['HOT']['count'],
             'gross_pipeline'             => round($grossTotal, 2),
             'weighted_pipeline'          => round($weightedTotal, 2),
             'gross_potential_closing'    => round($grossPotentialMonth, 2),
             'weighted_potential_closing' => round($weightedPotentialMonth, 2),
+            'lost_value'                 => round($lostTotal, 2),
+            'won_value'                  => round($wonTotal, 2),
             'by_status'                  => $byStatus,
             'by_month'                   => array_values($byMonth),
         ];
@@ -314,13 +458,20 @@ class Marketing_kpi_engine
     }
 
     /**
-     * Spec D3 & H11: Follow-up overdue jika Opportunity aktif (HOT) tidak memiliki
-     * kontak aktual lebih dari thresholdDays (default 30 hari kalender).
+     * Follow-up overdue / Stagnan jika Opportunity terbuka (COOL/WARM/HOT — default WARM/HOT untuk pipeline)
+     * tidak memiliki kontak aktual melebihi thresholdDays dari Master Konfigurasi (default 30 hari).
      */
-    public static function evaluateFollowupOverdue(?string $lastActualContactDate, ?string $createdAt, string $funnelStatus, ?string $today = null, int $thresholdDays = 30): array
-    {
-        $status = strtoupper(trim($funnelStatus));
-        if (!in_array($status, self::ACTIVE_FUNNEL_STATUSES, true)) {
+    public static function evaluateFollowupOverdue(
+        ?string $lastActualContactDate,
+        ?string $createdAt,
+        string $funnelStatus,
+        ?string $today = null,
+        int $thresholdDays = 30,
+        ?array $eligibleStatuses = null
+    ): array {
+        $status = self::normalizeFunnelStatus($funnelStatus) ?? strtoupper(trim($funnelStatus));
+        $allowed = $eligibleStatuses ?? self::OPEN_FUNNEL_STATUSES;
+        if (!in_array($status, $allowed, true)) {
             return ['is_overdue' => false, 'days_since_contact' => 0];
         }
         $refStr = $lastActualContactDate ?: ($createdAt ? substr($createdAt, 0, 10) : null);

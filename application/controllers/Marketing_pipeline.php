@@ -26,10 +26,15 @@ class Marketing_pipeline extends CI_Controller
         $uid        = (int)sessPenggunaId();
         $isManager  = $this->mkt_sys->isMarketingManagerOrAdmin();
         $status     = trim((string)$this->input->get('funnel_status', true));
-        if ($status !== '' && !in_array($status, ['ACTIVE', 'HOT', 'CLOSED-WON', 'CLOSED-LOST'], true)) {
+        $allowedSt  = ['ACTIVE', 'WARM', 'HOT', 'HOLD', 'CLOSED-WON', 'CLOSED-LOST', 'STAGNAN', 'ALL'];
+        if ($status !== '' && !in_array($status, $allowedSt, true)) {
             $status = '';
         }
-        $month      = trim((string)$this->input->get('closing_month', true));
+        $month         = trim((string)$this->input->get('closing_month', true));
+        $snapshotMonth = trim((string)$this->input->get('snapshot_month', true));
+        if ($snapshotMonth !== '' && !preg_match('/^\d{4}-\d{2}$/', $snapshotMonth)) {
+            $snapshotMonth = '';
+        }
         $mktFilter  = $isManager ? (int)$this->input->get('marketing_id') : $uid;
         $valStatus  = trim((string)$this->input->get('closing_validation_status', true));
         $prospectId = (int)$this->input->get('prospect_id') ?: null;
@@ -51,33 +56,131 @@ class Marketing_pipeline extends CI_Controller
         ];
 
         $opportunities = $this->mkt_ops->getOpportunities($filters);
-        $metrics       = Marketing_kpi_engine::computePipelineMetrics($opportunities, $month ?: date('Y-m'));
+        // Hitung metrik menyeluruh (tanpa terpotong filter tab status) agar KPI header selalu akurat
+        $allForMetrics = ($status !== '' && $status !== 'ALL' && $status !== 'PIPELINE')
+            ? $this->mkt_ops->getOpportunities(array_merge($filters, ['funnel_status' => 'PIPELINE']))
+            : $opportunities;
+        $metrics       = Marketing_kpi_engine::computePipelineMetrics($allForMetrics, $month ?: date('Y-m'));
+        $snapshotRows  = $snapshotMonth !== ''
+            ? $this->mkt_ops->getMonthlyPipelineSnapshot($snapshotMonth, ['marketing_id' => $filters['marketing_id'], 'provinsi' => $filters['provinsi']])
+            : [];
 
-        $page_data['switch']            = 'marketing';
-        $page_data['page_name']         = 'marketing_v2/v_pipeline';
-        $page_data['page_title']        = 'Opportunity, Sales Funnel & Pipeline (HOT)';
-        $page_data['page_desc']         = 'Pipeline Khusus Peluang HOT (Otomatis dari Daily Activity), Demand Order Lines & Closing Validation';
-        $page_data['opportunities']     = $opportunities;
-        $page_data['pipeline_metrics']  = $metrics;
-        $page_data['prob_master']       = $this->mkt_sys->getProbabilityMaster();
-        $page_data['is_manager']        = $isManager;
-        $page_data['can_validate']      = $this->mkt_sys->canValidateClosing($uid);
-        $page_data['status_filter']     = $status;
-        $page_data['month_filter']      = $month;
-        $page_data['marketing_filter']  = $mktFilter;
-        $page_data['prospect_filter']   = $prospectId;
-        $page_data['provinsi_filter']   = $provinsi;
-        $page_data['kategori_filter']   = $kategori;
-        $page_data['brand_filter']      = $brand;
-        $page_data['barang_filter']     = $idBarang;
-        $page_data['prospects']         = $this->mkt_sys->getProspectList();
-        $page_data['products']          = $this->mkt_sys->getProductCatalog();
-        $page_data['marketing_users']   = $this->mkt_sys->getMarketingUsers();
-        $page_data['provinces']         = $this->mkt_ana->getAvailableProvinces();
-        $page_data['categories']        = $this->mkt_ana->getAvailableCategories();
-        $page_data['brands']            = $this->mkt_ana->getAvailableBrands();
+        $page_data['switch']              = 'marketing';
+        $page_data['page_name']           = 'marketing_v2/v_pipeline';
+        $page_data['page_title']          = 'Data Pipeline & Opportunity';
+        $page_data['page_desc']           = 'Dynamic Pipeline (WARM & HOT Aktif), Lost Management, Won Sales Report, Reopen GM & Forecast Stok Seluruh Gudang';
+        $page_data['opportunities']       = $opportunities;
+        $page_data['pipeline_metrics']    = $metrics;
+        $page_data['snapshot_month']      = $snapshotMonth;
+        $page_data['snapshot_rows']       = $snapshotRows;
+        $page_data['prob_master']         = $this->mkt_sys->getProbabilityMaster();
+        $page_data['is_manager']          = $isManager;
+        $page_data['can_validate']        = $this->mkt_sys->canValidateClosing($uid);
+        $page_data['can_approve']         = $this->mkt_sys->canApproveWeeklyPlan($uid);
+        $page_data['status_filter']       = $status;
+        $page_data['month_filter']        = $month;
+        $page_data['marketing_filter']    = $mktFilter;
+        $page_data['prospect_filter']     = $prospectId;
+        $page_data['provinsi_filter']     = $provinsi;
+        $page_data['kategori_filter']     = $kategori;
+        $page_data['brand_filter']        = $brand;
+        $page_data['barang_filter']       = $idBarang;
+        $page_data['prospects']           = $this->mkt_sys->getProspectList();
+        $page_data['products']            = $this->mkt_sys->getProductCatalog();
+        $page_data['marketing_users']     = $this->mkt_sys->getMarketingUsers();
+        $page_data['provinces']           = $this->mkt_ana->getAvailableProvinces();
+        $page_data['categories']          = $this->mkt_ana->getAvailableCategories();
+        $page_data['brands']              = $this->mkt_ana->getAvailableBrands();
+        $page_data['lost_reason_options'] = Md_marketing_system::LOST_REASON_OPTIONS;
 
         $this->load->view('index', $page_data);
+    }
+
+    /**
+     * Tab 4 Google Sheet: Data Funnel (Otomatis masuk dari Daily Activity) + Aksi Transfer GM langsung.
+     */
+    public function funnel()
+    {
+        grantAccessFor('all');
+        $this->load->model('Md_marketing_analytics', 'mkt_ana');
+
+        $uid        = (int)sessPenggunaId();
+        $isManager  = $this->mkt_sys->isMarketingManagerOrAdmin();
+        $tahun      = $this->input->get('tahun') !== null && $this->input->get('tahun') !== '' ? (int)$this->input->get('tahun') : (int)date('Y');
+        $bulan      = $this->input->get('bulan') !== null && $this->input->get('bulan') !== '' ? (int)$this->input->get('bulan') : 0;
+        $mktFilter  = $isManager ? (int)$this->input->get('marketing_id') : $uid;
+        $prospectId = (int)$this->input->get('prospect_id') ?: null;
+        $provinsi   = trim((string)$this->input->get('provinsi', true));
+        $status     = trim((string)$this->input->get('lead_status', true));
+
+        $rows = $this->mkt_ops->getFunnelHistoryRows([
+            'tahun'        => $tahun > 0 ? $tahun : null,
+            'bulan'        => $bulan > 0 ? $bulan : null,
+            'marketing_id' => $mktFilter > 0 ? $mktFilter : null,
+            'prospect_id'  => $prospectId,
+            'provinsi'     => $provinsi !== '' ? $provinsi : null,
+            'lead_status'  => $status !== '' ? $status : null,
+        ]);
+
+        $page_data['switch']           = 'marketing';
+        $page_data['page_name']        = 'marketing_v2/v_data_funnel';
+        $page_data['page_title']       = 'Data Funnel (Riwayat Aktivitas Marketing)';
+        $page_data['page_desc']        = 'Database riwayat aktivitas marketing otomatis dari Daily Activity per RS & per Produk + Transfer Funnel GM';
+        $page_data['rows']             = $rows;
+        $page_data['tahun']            = $tahun;
+        $page_data['bulan']            = $bulan;
+        $page_data['marketing_filter'] = $mktFilter;
+        $page_data['prospect_filter']  = $prospectId;
+        $page_data['provinsi_filter']  = $provinsi;
+        $page_data['status_filter']    = $status;
+        $page_data['is_manager']       = $isManager;
+        $page_data['can_transfer']     = $this->mkt_sys->canApproveWeeklyPlan($uid);
+        $page_data['prospects']        = $this->mkt_sys->getProspectList();
+        $page_data['marketing_users']  = $this->mkt_sys->getMarketingUsers();
+        $page_data['provinces']        = $this->mkt_ana->getAvailableProvinces();
+
+        $this->load->view('index', $page_data);
+    }
+
+    public function request_reopen()
+    {
+        grantAccessFor('all');
+        $uid          = (int)sessPenggunaId();
+        $oppId        = (int)$this->input->post('opportunity_id');
+        $reason       = trim((string)$this->input->post('reason', true));
+        $targetStatus = trim((string)$this->input->post('target_status', true)) ?: 'WARM';
+        if (!$this->_canEditOpp($oppId, $uid)) {
+            $this->_json(['status' => 'error', 'message' => 'Anda tidak berwenang mengajukan Reopen untuk Opportunity ini.']);
+            return;
+        }
+        $isGm = $this->mkt_sys->canApproveWeeklyPlan($uid);
+        $res  = $this->mkt_ops->requestReopenLost($oppId, $reason, $targetStatus, $uid, $isGm);
+        if ($res['status'] === 'success') {
+            addLog('Reopen Opportunity LOST', $res['message']);
+            if (!$isGm) {
+                $this->mkt_sys->notifyReopenRequested($oppId, $reason, sessNama() ?: 'Marketing');
+            }
+        }
+        $this->_json($res);
+    }
+
+    public function decide_reopen()
+    {
+        grantAccessFor('all');
+        $uid = (int)sessPenggunaId();
+        if (!$this->mkt_sys->canApproveWeeklyPlan($uid)) {
+            $this->_json(['status' => 'error', 'message' => 'Hanya GM / Eksekutif / Admin yang berwenang memutuskan Reopen Opportunity LOST.']);
+            return;
+        }
+        $oppId    = (int)$this->input->post('opportunity_id');
+        $decision = trim((string)$this->input->post('decision', true));
+        $notes    = trim((string)$this->input->post('notes', true));
+        $res      = $this->mkt_ops->decideReopenLost($oppId, $decision, $notes, $uid);
+        if ($res['status'] === 'success') {
+            addLog('Keputusan Reopen Opportunity LOST', $res['message']);
+            $this->mkt_sys->notifyReopenDecision($oppId, strtoupper($decision), $notes, sessNama() ?: 'General Manager');
+        }
+        $this->_json($res);
     }
 
     public function detail($opportunityId)

@@ -25,32 +25,40 @@ class Marketing_plan extends CI_Controller
         $tahun     = (int)($this->input->get('tahun') ?: date('Y'));
         $bulan     = $this->input->get('bulan') !== null && $this->input->get('bulan') !== '' ? (int)$this->input->get('bulan') : (int)date('n');
         $status    = trim((string)$this->input->get('status', true));
+        $provinsi  = trim((string)$this->input->get('provinsi', true));
         $mktFilter = $isManager ? (int)$this->input->get('marketing_id') : $uid;
 
         $filters = [
             'tahun'        => $tahun,
             'bulan'        => $bulan > 0 ? $bulan : null,
             'status'       => $status !== '' ? $status : null,
+            'provinsi'     => $provinsi !== '' ? $provinsi : null,
             'marketing_id' => $mktFilter > 0 ? $mktFilter : null,
         ];
 
+        $this->load->model('Md_marketing_analytics', 'mkt_ana');
+
         $page_data['switch']            = 'marketing';
         $page_data['page_name']         = 'marketing_v2/v_weekly_plan';
-        $page_data['page_title']        = 'Weekly Plan Marketing';
-        $page_data['page_desc']         = 'Perencanaan Aktivitas Mingguan, Approval GM & Transfer Request (Spec D1)';
+        $page_data['page_title']        = 'Weekly Plan & Transfer';
+        $page_data['page_desc']         = 'Input Rencana Aktivitas Mingguan per Produk, Approval GM, Carry-Over Minggu Lalu & Transfer';
         $page_data['tahun']             = $tahun;
         $page_data['bulan']             = $bulan;
         $page_data['status_filter']     = $status;
+        $page_data['provinsi_filter']   = $provinsi;
         $page_data['marketing_filter']  = $mktFilter;
         $page_data['is_manager']        = $isManager;
         $page_data['can_approve']       = $this->mkt_sys->canApproveWeeklyPlan($uid);
         $page_data['plans']             = $this->mkt_ops->getWeeklyPlans($filters);
+        $page_data['carryover']         = $this->mkt_ops->getCarryoverCandidates($isManager ? null : $uid);
         $page_data['transfers']         = $this->mkt_ops->getTransferRequests();
         $page_data['prospects']         = $this->mkt_sys->getProspectList();
+        $page_data['provinces']         = $this->mkt_ana->getAvailableProvinces();
         $page_data['products']          = $this->mkt_sys->getProductCatalog();
         $page_data['stock_map']         = $this->mkt_sys->getStockReadinessMap();
         $page_data['marketing_users']   = $this->mkt_sys->getMarketingUsers();
         $page_data['activity_types']    = Md_marketing_system::ACTIVITY_TYPES;
+        $page_data['prob_master']       = $this->mkt_sys->getProbabilityMaster();
 
         $this->load->view('index', $page_data);
     }
@@ -66,7 +74,7 @@ class Marketing_plan extends CI_Controller
         $bulan     = $this->input->get('bulan') !== null && $this->input->get('bulan') !== '' ? (int)$this->input->get('bulan') : (int)date('n');
         $vStatus    = trim((string)$this->input->get('verification_status', true));
         $leadStatus = strtoupper(trim((string)$this->input->get('lead_status', true)));
-        if (!in_array($leadStatus, Marketing_kpi_engine::LEAD_STATUSES, true)) {
+        if (!in_array($leadStatus, Marketing_kpi_engine::ALL_FUNNEL_STATUSES, true)) {
             $leadStatus = '';
         }
         $mktFilter  = ($isManager || $canVerify) ? (int)$this->input->get('marketing_id') : $uid;
@@ -79,27 +87,33 @@ class Marketing_plan extends CI_Controller
             'marketing_id'        => $mktFilter > 0 ? $mktFilter : null,
         ];
 
-        $page_data['switch']             = 'marketing';
-        $page_data['page_name']          = 'marketing_v2/v_daily_activity';
-        $page_data['page_title']         = 'Daily Activity & Verifikasi';
-        $page_data['page_desc']          = 'Pencatatan Aktivitas, Status COOL/WARM/HOT, Multi-Produk Kebutuhan & Auto-Sync Pipeline HOT';
-        $page_data['tahun']              = $tahun;
-        $page_data['bulan']              = $bulan;
-        $page_data['verif_filter']       = $vStatus;
-        $page_data['lead_status_filter'] = $leadStatus;
-        $page_data['marketing_filter']   = $mktFilter;
-        $page_data['can_verify']         = $canVerify;
-        $page_data['is_manager']         = $isManager;
-        $page_data['activities']         = $this->mkt_ops->getDailyActivities($filters);
-        $page_data['approved_plans']     = $this->mkt_ops->getWeeklyPlans([
+        $page_data['switch']              = 'marketing';
+        $page_data['page_name']           = 'marketing_v2/v_daily_activity';
+        $page_data['page_title']          = 'Daily Activity & Verifikasi';
+        $page_data['page_desc']           = 'Update Realisasi Harian per Produk, Status Funnel, Kompetitor, Modality Customer & Link GDrive';
+        $page_data['tahun']               = $tahun;
+        $page_data['bulan']               = $bulan;
+        $page_data['verif_filter']        = $vStatus;
+        $page_data['lead_status_filter']  = $leadStatus;
+        $page_data['marketing_filter']    = $mktFilter;
+        $page_data['can_verify']          = $canVerify;
+        $page_data['is_manager']          = $isManager;
+        $page_data['activities']          = $this->mkt_ops->getDailyActivities($filters);
+        $page_data['approved_plans']      = $this->mkt_ops->getWeeklyPlans([
             'approved_unrealized_only' => true,
             'marketing_id'             => $isManager ? null : $uid,
         ]);
-        $page_data['prospects']          = $this->mkt_sys->getProspectList();
-        $page_data['products']           = $this->mkt_sys->getProductCatalog();
-        $page_data['marketing_users']    = $this->mkt_sys->getMarketingUsers();
-        $page_data['active_users']       = $this->mkt_sys->getActiveUsers();
-        $page_data['activity_types']     = Md_marketing_system::ACTIVITY_TYPES;
+        $page_data['prospects']           = $this->mkt_sys->getProspectList();
+        $page_data['products']            = $this->mkt_sys->getProductCatalog();
+        $page_data['stock_map']           = $this->mkt_sys->getStockReadinessMap();
+        $page_data['marketing_users']     = $this->mkt_sys->getMarketingUsers();
+        $page_data['active_users']        = $this->mkt_sys->getActiveUsers();
+        $page_data['activity_types']      = Md_marketing_system::ACTIVITY_TYPES;
+        $page_data['output_options']      = Md_marketing_system::OUTPUT_OPTIONS;
+        $page_data['lost_reason_options'] = Md_marketing_system::LOST_REASON_OPTIONS;
+        $page_data['modality_categories'] = $this->mkt_sys->getMasterKategoriModality();
+        $page_data['kompetitor_names']    = $this->mkt_sys->getKompetitorNames();
+        $page_data['prob_master']         = $this->mkt_sys->getProbabilityMaster();
 
         $this->load->view('index', $page_data);
     }
@@ -119,6 +133,31 @@ class Marketing_plan extends CI_Controller
                 }
             }
         }
+
+        // Parse multi-product opportunity items dari form Weekly Plan
+        $items = [];
+        $itemOpp    = isset($post['item_opportunity_id']) && is_array($post['item_opportunity_id']) ? $post['item_opportunity_id'] : [];
+        $itemBarang = isset($post['item_id_barang']) && is_array($post['item_id_barang']) ? $post['item_id_barang'] : [];
+        $itemNama   = isset($post['item_nama_produk']) && is_array($post['item_nama_produk']) ? $post['item_nama_produk'] : [];
+        $itemStatus = isset($post['item_funnel_status']) && is_array($post['item_funnel_status']) ? $post['item_funnel_status'] : [];
+        $itemVal    = isset($post['item_opp_value']) && is_array($post['item_opp_value']) ? $post['item_opp_value'] : [];
+        $rowCount   = max(count($itemBarang), count($itemNama), count($itemOpp));
+        for ($i = 0; $i < $rowCount; $i++) {
+            $bid  = $itemBarang[$i] ?? '';
+            $nama = trim((string)($itemNama[$i] ?? ''));
+            if (($bid === '' || (int)$bid <= 0) && $nama === '') {
+                continue;
+            }
+            $items[] = [
+                'opportunity_id'        => !empty($itemOpp[$i]) ? (int)$itemOpp[$i] : null,
+                'id_barang'             => ($bid !== '' && (int)$bid > 0) ? (int)$bid : null,
+                'nama_produk'           => $nama,
+                'current_funnel_status' => trim((string)($itemStatus[$i] ?? '-')),
+                'opportunity_value'     => $itemVal[$i] ?? 0,
+            ];
+        }
+        $post['items'] = $items;
+
         $submitNow = !empty($post['submit_now']);
         $res = $this->mkt_ops->saveWeeklyPlan($post, $uid, $submitNow);
         if ($res['status'] === 'success') {
@@ -264,13 +303,20 @@ class Marketing_plan extends CI_Controller
             $evidencePath = 'uploads/marketing_activity/' . $fname;
         }
 
-        // Rakit array multi-produk & qty kebutuhan dari input form
+        // Rakit array multi-produk PER PRODUK (status lanjutan, qty, nilai opp, prob %, exp closing, alasan lose)
         $items = [];
-        $itemBarang = isset($post['item_id_barang']) && is_array($post['item_id_barang']) ? $post['item_id_barang'] : [];
-        $itemNama   = isset($post['item_nama_produk']) && is_array($post['item_nama_produk']) ? $post['item_nama_produk'] : [];
-        $itemUom    = isset($post['item_uom']) && is_array($post['item_uom']) ? $post['item_uom'] : [];
-        $itemQty    = isset($post['item_qty']) && is_array($post['item_qty']) ? $post['item_qty'] : [];
-        $rowCount   = max(count($itemBarang), count($itemNama));
+        $itemOpp      = isset($post['item_opportunity_id']) && is_array($post['item_opportunity_id']) ? $post['item_opportunity_id'] : [];
+        $itemBarang   = isset($post['item_id_barang']) && is_array($post['item_id_barang']) ? $post['item_id_barang'] : [];
+        $itemNama     = isset($post['item_nama_produk']) && is_array($post['item_nama_produk']) ? $post['item_nama_produk'] : [];
+        $itemUom      = isset($post['item_uom']) && is_array($post['item_uom']) ? $post['item_uom'] : [];
+        $itemQty      = isset($post['item_qty']) && is_array($post['item_qty']) ? $post['item_qty'] : [];
+        $itemStatus   = isset($post['item_funnel_status']) && is_array($post['item_funnel_status']) ? $post['item_funnel_status'] : [];
+        $itemVal      = isset($post['item_opp_value']) && is_array($post['item_opp_value']) ? $post['item_opp_value'] : [];
+        $itemProb     = isset($post['item_probability']) && is_array($post['item_probability']) ? $post['item_probability'] : [];
+        $itemExp      = isset($post['item_exp_closing']) && is_array($post['item_exp_closing']) ? $post['item_exp_closing'] : [];
+        $itemLostCode = isset($post['item_lost_reason']) && is_array($post['item_lost_reason']) ? $post['item_lost_reason'] : [];
+        $itemLostDesc = isset($post['item_lost_desc']) && is_array($post['item_lost_desc']) ? $post['item_lost_desc'] : [];
+        $rowCount     = max(count($itemBarang), count($itemNama), count($itemOpp));
         for ($i = 0; $i < $rowCount; $i++) {
             $bid  = $itemBarang[$i] ?? '';
             $nama = trim((string)($itemNama[$i] ?? ''));
@@ -278,10 +324,17 @@ class Marketing_plan extends CI_Controller
                 continue;
             }
             $items[] = [
-                'id_barang'   => ($bid !== '' && (int)$bid > 0) ? (int)$bid : null,
-                'nama_produk' => $nama,
-                'uom'         => trim((string)($itemUom[$i] ?? 'unit')),
-                'qty'         => $itemQty[$i] ?? '',
+                'opportunity_id'         => !empty($itemOpp[$i]) ? (int)$itemOpp[$i] : null,
+                'id_barang'              => ($bid !== '' && (int)$bid > 0) ? (int)$bid : null,
+                'nama_produk'            => $nama,
+                'uom'                    => trim((string)($itemUom[$i] ?? 'unit')),
+                'qty'                    => $itemQty[$i] ?? 1,
+                'funnel_status'          => trim((string)($itemStatus[$i] ?? '')),
+                'opportunity_value'      => $itemVal[$i] ?? 0,
+                'closing_probability'    => $itemProb[$i] ?? '',
+                'expected_closing_month' => trim((string)($itemExp[$i] ?? '')),
+                'lost_reason_code'       => trim((string)($itemLostCode[$i] ?? '')),
+                'lost_description'       => trim((string)($itemLostDesc[$i] ?? '')),
             ];
         }
         $post['items'] = $items;
@@ -347,8 +400,34 @@ class Marketing_plan extends CI_Controller
     public function get_prospect_activity_context($prospectId)
     {
         grantAccessFor('all');
-        $ctx = $this->mkt_ops->getProspectActivityContext((int)$prospectId);
+        $ctx = $this->mkt_ops->getProspectActivityContext((int)$prospectId, (int)sessPenggunaId());
         $this->_json(['status' => 'success', 'data' => $ctx]);
+    }
+
+    public function direct_transfer()
+    {
+        grantAccessFor('all');
+        $uid = (int)sessPenggunaId();
+        if (!$this->mkt_sys->canApproveWeeklyPlan($uid)) {
+            $this->_json(['status' => 'error', 'message' => 'Hanya GM / Eksekutif / Admin yang berwenang melakukan Transfer Funnel.']);
+            return;
+        }
+        $oppIds = $this->input->post('opportunity_ids');
+        if (!is_array($oppIds)) {
+            $single = (int)$this->input->post('opportunity_id');
+            $oppIds = $single > 0 ? [$single] : [];
+        }
+        $newOwnerId = (int)$this->input->post('new_owner_id');
+        $reason     = trim((string)$this->input->post('reason', true));
+        $effDate    = trim((string)$this->input->post('effective_date', true)) ?: date('Y-m-d');
+        $res        = $this->mkt_ops->directTransferOpportunities($oppIds, $newOwnerId, $reason, $effDate, $uid);
+        if ($res['status'] === 'success') {
+            addLog('Transfer Funnel Marketing (GM)', $res['message']);
+            foreach (($res['transfer_ids'] ?? []) as $tid) {
+                $this->mkt_sys->notifyTransferDecision((int)$tid, 'Approved', $effDate, $reason, sessNama() ?: 'General Manager');
+            }
+        }
+        $this->_json($res);
     }
 
     public function get_plan_history($planId)

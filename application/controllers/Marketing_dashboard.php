@@ -48,14 +48,49 @@ class Marketing_dashboard extends CI_Controller
     {
         grantAccessFor('all');
 
+        $uid       = (int)sessPenggunaId();
+        $isManager = $this->mkt_sys->isMarketingManagerOrAdmin();
+        $mktInput  = (int)$this->input->get('marketing_id');
+
+        $filters = [
+            'tahun'             => (int)($this->input->get('tahun') ?: date('Y')),
+            'bulan'             => (int)($this->input->get('bulan') ?: date('n')),
+            'period_mode'       => trim((string)($this->input->get('period_mode', true) ?: 'bulanan')),
+            'marketing_id'      => $isManager ? ($mktInput > 0 ? $mktInput : null) : $uid,
+            'provinsi'          => trim((string)$this->input->get('provinsi', true)),
+            'search'            => trim((string)$this->input->get('q', true)),
+            'selected_prospect' => (int)$this->input->get('prospect_id') ?: null,
+        ];
+
+        $crm = $this->mkt_ana->buildCrmDashboardPayload($filters);
+
+        $page_data['switch']          = 'marketing';
+        $page_data['page_name']       = 'marketing_v2/v_dashboard';
+        $page_data['page_title']      = 'Dashboard Marketing — Marketing CRM & Sales Funnel';
+        $page_data['page_desc']       = 'Monitoring aktivitas, perkembangan funnel, dan potensi penjualan per Rumah Sakit / Klinik';
+        $page_data['crm']             = $crm;
+        $page_data['is_manager']      = $isManager;
+        $page_data['marketing_users'] = $this->mkt_sys->getMarketingUsers();
+        $page_data['provinces']       = $this->mkt_ana->getAvailableProvinces();
+
+        $this->load->view('index', $page_data);
+    }
+
+    /**
+     * Halaman analitik lanjutan: Target vs Omzet Invoice Accounting, Demand Forecast & KPI 4 Komponen.
+     */
+    public function kpi()
+    {
+        grantAccessFor('all');
+
         $filters   = $this->_resolveFilters();
         $payload   = $this->mkt_ana->buildDashboardPayload($filters);
         $isManager = $this->mkt_sys->isMarketingManagerOrAdmin();
 
         $page_data['switch']              = 'marketing';
-        $page_data['page_name']           = 'marketing_v2/v_dashboard';
-        $page_data['page_title']          = 'Dashboard & KPI Marketing Terintegrasi';
-        $page_data['page_desc']           = 'Funnel, Pipeline, Demand Forecast, Omzet Invoice Accounting & KPI Marketing (Spec E, F, L, M)';
+        $page_data['page_name']           = 'marketing_v2/v_kpi_report';
+        $page_data['page_title']          = 'Target, KPI & Omzet Marketing';
+        $page_data['page_desc']           = 'KPI 4 Komponen, Demand Forecast Stok Gudang & Realisasi Omzet Invoice Accounting';
         $page_data['dashboard']           = $payload;
         $page_data['is_manager']          = $isManager;
         $page_data['marketing_users']     = $this->mkt_sys->getMarketingUsers();
@@ -67,6 +102,43 @@ class Marketing_dashboard extends CI_Controller
         $page_data['products']            = $this->mkt_sys->getProductCatalog();
 
         $this->load->view('index', $page_data);
+    }
+
+    /**
+     * AJAX detail Customer Funnel History (untuk panel bawah Dashboard Marketing).
+     */
+    public function customer_history($prospectId)
+    {
+        grantAccessFor('all');
+        $uid       = (int)sessPenggunaId();
+        $isManager = $this->mkt_sys->isMarketingManagerOrAdmin();
+        $mktFilter = $isManager ? ((int)$this->input->get('marketing_id') ?: null) : $uid;
+        $detail    = $this->mkt_ana->getCustomerFunnelHistoryDetail((int)$prospectId, $mktFilter);
+        if (!$detail) {
+            $this->output->set_content_type('application/json')->set_output(json_encode(['status' => 'error', 'message' => 'Data RS/Klinik tidak ditemukan.']));
+            return;
+        }
+        $this->output->set_content_type('application/json')->set_output(json_encode(['status' => 'success', 'data' => $detail]));
+    }
+
+    /**
+     * AJAX Update Next Action langsung dari panel Customer Funnel History di Dashboard.
+     */
+    public function update_next_action()
+    {
+        grantAccessFor('all');
+        $this->load->model('Md_marketing_ops', 'mkt_ops');
+        $res = $this->mkt_ops->updateQuickNextAction(
+            (int)$this->input->post('prospect_id'),
+            $this->input->post('opportunity_id') ? (int)$this->input->post('opportunity_id') : null,
+            (string)$this->input->post('next_action', true),
+            $this->input->post('next_followup_date', true) ?: null,
+            (int)sessPenggunaId()
+        );
+        if ($res['status'] === 'success') {
+            addLog('Update Next Action Marketing', $res['message']);
+        }
+        $this->output->set_content_type('application/json')->set_output(json_encode($res));
     }
 
     public function export_excel()

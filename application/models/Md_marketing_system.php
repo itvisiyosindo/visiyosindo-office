@@ -12,13 +12,28 @@ class Md_marketing_system extends CI_Model
     private static $configCache   = null;
 
     public const ACTIVITY_TYPES = [
-        'Visit',
-        'Meeting',
-        'Presentation',
-        'Demo',
-        'Consultation',
-        'Negotiation',
-        'Follow-up',
+        'FU BY PHONE',
+        'VISIT',
+    ];
+
+    public const OUTPUT_OPTIONS = [
+        'BROADCAST',
+        'PENAWARAN',
+        'PRESENTASI',
+        'DEMO',
+        'NEGOSIASI HARGA',
+        'FINALISASI CLOSSING DEAL',
+    ];
+
+    public const LOST_REASON_OPTIONS = [
+        'BUDGET TIDAK TERSEDIA',
+        'HARGA TIDAK KOMPETITIF',
+        'SPESIFIKASI TIDAK SESUAI',
+        'CUSTOMER MEMILIH KOMPETITOR LAIN',
+        'PENDING',
+        'TIDAK ADA RESPON CUSTOMER',
+        'TIDAK MENDAPATKAN PERSETUJUAN MANAJEMEN',
+        'LAINNYA (KLIK MANUAL)',
     ];
 
     public const DEFAULT_CLOSING_DOC_TYPES = [
@@ -228,6 +243,21 @@ class Md_marketing_system extends CI_Model
                 KEY `idx_plan_opp` (`opportunity_id`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
 
+            "CREATE TABLE IF NOT EXISTS `mkt_weekly_plan_items` (
+                `id` INT(11) NOT NULL AUTO_INCREMENT,
+                `plan_id` INT(11) NOT NULL,
+                `opportunity_id` INT(11) NULL DEFAULT NULL,
+                `id_barang` INT(11) NULL DEFAULT NULL,
+                `nama_produk` VARCHAR(200) NOT NULL,
+                `current_funnel_status` VARCHAR(20) NOT NULL DEFAULT '-',
+                `opportunity_value` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `created_at` DATETIME DEFAULT CURRENT_TIMESTAMP,
+                PRIMARY KEY (`id`),
+                KEY `idx_wpi_plan` (`plan_id`),
+                KEY `idx_wpi_opp` (`opportunity_id`),
+                KEY `idx_wpi_barang` (`id_barang`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+
             "CREATE TABLE IF NOT EXISTS `mkt_transfer_requests` (
                 `id` INT(11) NOT NULL AUTO_INCREMENT,
                 `opportunity_id` INT(11) NOT NULL,
@@ -386,12 +416,57 @@ class Md_marketing_system extends CI_Model
             @$db->query($sql);
         }
 
-        // Safe column additions on legacy tables with strict sql_mode fallback
+        // Safe column additions on legacy & marketing CRM tables with strict sql_mode fallback
         $this->_ensureLegacyColumn($db, 'calonpelangganpic', 'is_active', 'TINYINT(1) NOT NULL DEFAULT 1');
         $this->_ensureLegacyColumn($db, 'sph_penawaran', 'opportunity_id', 'INT(11) NULL DEFAULT NULL');
         $this->_ensureLegacyColumn($db, 'calonpelanggan', 'sumber_prospek', 'VARCHAR(60) NULL DEFAULT NULL');
         $this->_ensureLegacyColumn($db, 'calonpelanggan', 'lifecycle_status', "VARCHAR(30) NOT NULL DEFAULT 'Prospect'");
+
+        // Per-product Opportunity, Lost Management, Reopen & Competitor columns
+        $this->_ensureLegacyColumn($db, 'mkt_opportunities', 'id_barang', 'INT(11) NULL DEFAULT NULL');
+        $this->_ensureLegacyColumn($db, 'mkt_opportunities', 'nama_produk', 'VARCHAR(200) NULL DEFAULT NULL');
+        $this->_ensureLegacyColumn($db, 'mkt_opportunities', 'qty', 'DECIMAL(12,2) NOT NULL DEFAULT 1.00');
+        $this->_ensureLegacyColumn($db, 'mkt_opportunities', 'uom', "VARCHAR(40) NOT NULL DEFAULT 'unit'");
+        $this->_ensureLegacyColumn($db, 'mkt_opportunities', 'lost_date', 'DATE NULL DEFAULT NULL');
+        $this->_ensureLegacyColumn($db, 'mkt_opportunities', 'lost_reason_code', 'VARCHAR(100) NULL DEFAULT NULL');
+        $this->_ensureLegacyColumn($db, 'mkt_opportunities', 'lost_description', 'TEXT NULL');
+        $this->_ensureLegacyColumn($db, 'mkt_opportunities', 'lost_value', 'DECIMAL(18,2) NULL DEFAULT NULL');
+        $this->_ensureLegacyColumn($db, 'mkt_opportunities', 'reopened_date', 'DATE NULL DEFAULT NULL');
+        $this->_ensureLegacyColumn($db, 'mkt_opportunities', 'reopen_reason', 'TEXT NULL');
+        $this->_ensureLegacyColumn($db, 'mkt_opportunities', 'reopen_approved_by', 'INT(11) NULL DEFAULT NULL');
+        $this->_ensureLegacyColumn($db, 'mkt_opportunities', 'reopen_approved_at', 'DATETIME NULL DEFAULT NULL');
+        $this->_ensureLegacyColumn($db, 'mkt_opportunities', 'reopen_status', "VARCHAR(20) NOT NULL DEFAULT 'NONE'");
+        $this->_ensureLegacyColumn($db, 'mkt_opportunities', 'reopen_target_status', 'VARCHAR(20) NULL DEFAULT NULL');
+        $this->_ensureLegacyColumn($db, 'mkt_opportunities', 'competitor_name', 'VARCHAR(200) NULL DEFAULT NULL');
+        $this->_ensureLegacyColumn($db, 'mkt_opportunities', 'competitor_value', 'DECIMAL(18,2) NULL DEFAULT NULL');
+        $this->_ensureLegacyColumn($db, 'mkt_opportunities', 'last_output', 'VARCHAR(255) NULL DEFAULT NULL');
+        $this->_ensureLegacyColumn($db, 'mkt_opportunities', 'last_gdrive_link', 'VARCHAR(500) NULL DEFAULT NULL');
+
+        // Weekly Plan carry-over / reschedule linkage
+        $this->_ensureLegacyColumn($db, 'mkt_weekly_plans', 'source_plan_id', 'INT(11) NULL DEFAULT NULL');
+        $this->_ensureLegacyColumn($db, 'mkt_weekly_plans', 'source_activity_id', 'INT(11) NULL DEFAULT NULL');
+        $this->_ensureLegacyColumn($db, 'mkt_weekly_plans', 'is_searching_need', 'TINYINT(1) NOT NULL DEFAULT 0');
+
+        // Daily Activity reschedule, output, competitor, modality & GDrive link
         $this->_ensureLegacyColumn($db, 'mkt_daily_activities', 'lead_status', 'VARCHAR(20) NULL DEFAULT NULL');
+        $this->_ensureLegacyColumn($db, 'mkt_daily_activities', 'reschedule_date', 'DATE NULL DEFAULT NULL');
+        $this->_ensureLegacyColumn($db, 'mkt_daily_activities', 'output_tags', 'VARCHAR(255) NULL DEFAULT NULL');
+        $this->_ensureLegacyColumn($db, 'mkt_daily_activities', 'competitor_name', 'VARCHAR(200) NULL DEFAULT NULL');
+        $this->_ensureLegacyColumn($db, 'mkt_daily_activities', 'competitor_value', 'DECIMAL(18,2) NULL DEFAULT NULL');
+        $this->_ensureLegacyColumn($db, 'mkt_daily_activities', 'gdrive_link', 'VARCHAR(500) NULL DEFAULT NULL');
+        $this->_ensureLegacyColumn($db, 'mkt_daily_activities', 'added_modality_id', 'INT(11) NULL DEFAULT NULL');
+        $this->_ensureLegacyColumn($db, 'mkt_daily_activities', 'added_modality_label', 'VARCHAR(255) NULL DEFAULT NULL');
+        $this->_ensureLegacyColumn($db, 'mkt_daily_activities', 'expected_closing_month', 'CHAR(7) NULL DEFAULT NULL');
+
+        // Per-product Daily Activity items (status, nilai, prob, exp closing, lost reason)
+        $this->_ensureLegacyColumn($db, 'mkt_daily_activity_items', 'opportunity_id', 'INT(11) NULL DEFAULT NULL');
+        $this->_ensureLegacyColumn($db, 'mkt_daily_activity_items', 'prev_funnel_status', 'VARCHAR(20) NULL DEFAULT NULL');
+        $this->_ensureLegacyColumn($db, 'mkt_daily_activity_items', 'funnel_status', 'VARCHAR(20) NULL DEFAULT NULL');
+        $this->_ensureLegacyColumn($db, 'mkt_daily_activity_items', 'opportunity_value', 'DECIMAL(18,2) NOT NULL DEFAULT 0.00');
+        $this->_ensureLegacyColumn($db, 'mkt_daily_activity_items', 'closing_probability', 'DECIMAL(5,2) NOT NULL DEFAULT 0.00');
+        $this->_ensureLegacyColumn($db, 'mkt_daily_activity_items', 'expected_closing_month', 'CHAR(7) NULL DEFAULT NULL');
+        $this->_ensureLegacyColumn($db, 'mkt_daily_activity_items', 'lost_reason_code', 'VARCHAR(100) NULL DEFAULT NULL');
+        $this->_ensureLegacyColumn($db, 'mkt_daily_activity_items', 'lost_description', 'TEXT NULL');
 
         $db->db_debug = $origDebug;
         return true;
@@ -510,6 +585,7 @@ class Md_marketing_system extends CI_Model
             'COOL'       => $cool ?? 0.0,
             'WARM'       => $warm ?? 0.0,
             'HOT'        => $hot  ?? 0.0,
+            'HOLD'       => 0.0,
             'CLOSED-WON' => 100.0,
             'CLOSED-LOST'=> 0.0,
         ];
@@ -1059,7 +1135,7 @@ class Md_marketing_system extends CI_Model
 
     public function getProspectList(): array
     {
-        return $this->db->select('c.id, c.kodecaloncustomer, c.namacaloncustomer, c.tipecustomer, prov.nama AS nama_provinsi, k.nama AS nama_kota')
+        return $this->db->select('c.id, c.kodecaloncustomer, c.namacaloncustomer, c.tipecustomer, c.provinsi AS kode_provinsi, prov.nama AS nama_provinsi, k.nama AS nama_kota')
             ->from('calonpelanggan c')
             ->join('provinsi prov', 'prov.kode = c.provinsi', 'left')
             ->join('kota k', 'k.id = c.kota', 'left')
@@ -1067,6 +1143,125 @@ class Md_marketing_system extends CI_Model
             ->order_by('c.namacaloncustomer', 'ASC')
             ->get()
             ->result_array();
+    }
+
+    public function getMasterKategoriModality(): array
+    {
+        if (!$this->db->table_exists('masterkategorimodality')) {
+            return [];
+        }
+        return $this->db->select('id, nama')->from('masterkategorimodality')->order_by('id', 'ASC')->get()->result_array();
+    }
+
+    public function getKompetitorNames(): array
+    {
+        if (!$this->db->table_exists('database_kompetitor')) {
+            return [];
+        }
+        $rows = $this->db->select('DISTINCT nama_perusahaan', false)
+            ->from('database_kompetitor')
+            ->where('deleted', 0)
+            ->where("TRIM(COALESCE(nama_perusahaan, '')) <> ''", null, false)
+            ->order_by('nama_perusahaan', 'ASC')
+            ->limit(200)
+            ->get()
+            ->result_array();
+        return array_column($rows, 'nama_perusahaan');
+    }
+
+    /**
+     * Integrasi langsung Tambah Modality dari Daily Activity ke tabel master pelanggananmodality.
+     */
+    public function addCustomerModality(int $prospectId, int $kategoriId, string $merk, string $nama, int $userId): ?array
+    {
+        $merk = trim($merk);
+        $nama = trim($nama);
+        if ($prospectId <= 0 || $kategoriId <= 0 || ($merk === '' && $nama === '') || !$this->db->table_exists('pelanggananmodality')) {
+            return null;
+        }
+        $prospect = $this->db->select('id, kodecaloncustomer, perusahaan')->get_where('calonpelanggan', ['id' => $prospectId])->row();
+        if (!$prospect) {
+            return null;
+        }
+        if ($nama === '') {
+            $nama = $merk;
+        }
+        if ($merk === '') {
+            $merk = $nama;
+        }
+        $this->db->insert('pelanggananmodality', [
+            'id_pelanggan'  => $prospectId,
+            'kodepelanggan' => (string)($prospect->kodecaloncustomer ?? ''),
+            'kategori'      => $kategoriId,
+            'merk'          => $merk,
+            'nama'          => $nama,
+            'pengguna_id'   => $userId,
+            'deleted'       => 0,
+            'perusahaan'    => (int)($prospect->perusahaan ?? 0),
+        ]);
+        $modId = (int)$this->db->insert_id();
+        $katRow = $this->db->select('nama')->get_where('masterkategorimodality', ['id' => $kategoriId])->row();
+        $katName = $katRow ? (string)$katRow->nama : '';
+        $label = trim(($katName !== '' ? "[{$katName}] " : '') . "{$merk} - {$nama}");
+        return ['id' => $modId, 'label' => $label];
+    }
+
+    public function getPendingNotificationSummary(?int $userId = null): array
+    {
+        $uid = $userId ?? (int)sessPenggunaId();
+        $isMgr = $this->isMarketingManagerOrAdmin();
+
+        $pendingPlans = 0;
+        $pendingVerif = 0;
+        $pendingTransfer = 0;
+        $pendingReopen = 0;
+        $myGmNotes = [];
+
+        if ($isMgr) {
+            $pendingPlans = (int)$this->db->where(['deleted' => 0, 'status' => 'Submitted'])->count_all_results('mkt_weekly_plans');
+            $pendingVerif = (int)$this->db->where(['deleted' => 0, 'verification_status' => 'Submitted'])->count_all_results('mkt_daily_activities');
+            $pendingTransfer = (int)$this->db->where(['status' => 'Pending'])->count_all_results('mkt_transfer_requests');
+            if ($this->db->field_exists('reopen_status', 'mkt_opportunities')) {
+                $pendingReopen = (int)$this->db->where(['deleted' => 0, 'reopen_status' => 'PENDING'])->count_all_results('mkt_opportunities');
+            }
+        } else {
+            // Notifikasi untuk marketing: catatan GM terbaru di plan/activity yang baru diputuskan
+            $planNotes = $this->db->select("wp.plan_code AS code, wp.status, wp.approval_notes AS notes, wp.approved_at AS ts, c.namacaloncustomer AS prospect_nama, 'plan' AS kind")
+                ->from('mkt_weekly_plans wp')
+                ->join('calonpelanggan c', 'c.id = wp.prospect_id', 'left')
+                ->where(['wp.deleted' => 0, 'wp.marketing_id' => $uid])
+                ->where("TRIM(COALESCE(wp.approval_notes, '')) <> ''", null, false)
+                ->order_by('wp.approved_at', 'DESC')
+                ->limit(5)
+                ->get()->result_array();
+            $actNotes = $this->db->select("a.activity_code AS code, a.verification_status AS status, a.verification_notes AS notes, a.verified_at AS ts, c.namacaloncustomer AS prospect_nama, 'activity' AS kind")
+                ->from('mkt_daily_activities a')
+                ->join('calonpelanggan c', 'c.id = a.prospect_id', 'left')
+                ->where(['a.deleted' => 0, 'a.activity_owner_id' => $uid])
+                ->where("TRIM(COALESCE(a.verification_notes, '')) <> ''", null, false)
+                ->order_by('a.verified_at', 'DESC')
+                ->limit(5)
+                ->get()->result_array();
+            $myGmNotes = array_merge($planNotes, $actNotes);
+            usort($myGmNotes, function ($a, $b) {
+                return strcmp((string)($b['ts'] ?? ''), (string)($a['ts'] ?? ''));
+            });
+            $myGmNotes = array_slice($myGmNotes, 0, 6);
+        }
+
+        $totalBadge = $isMgr
+            ? ($pendingPlans + $pendingVerif + $pendingTransfer + $pendingReopen)
+            : count($myGmNotes);
+
+        return [
+            'is_manager'       => $isMgr,
+            'total_badge'      => $totalBadge,
+            'pending_plans'    => $pendingPlans,
+            'pending_verif'    => $pendingVerif,
+            'pending_transfer' => $pendingTransfer,
+            'pending_reopen'   => $pendingReopen,
+            'gm_notes'         => $myGmNotes,
+        ];
     }
 
     // =========================================================================
@@ -1313,10 +1508,14 @@ class Md_marketing_system extends CI_Model
         $this->_sendWaSafe([(int)$o->marketing_owner_id], $msg, base_url('marketing_pipeline/detail/' . $oppId));
     }
 
-    /** 4. Daily Activity Revision Required / Rejected -> WA ke Pelaksana (Anti-Spam) */
+    /** 4. Daily Activity Verifikasi / Catatan GM -> WA ke Pelaksana */
     public function notifyDailyActivityNeedsAttention(int $activityId, string $decision, string $notes, string $verifierName): void
     {
-        if (!$this->isWaNotifEnabled() || !in_array($decision, ['Revision Required', 'Rejected'], true)) {
+        if (!$this->isWaNotifEnabled()) {
+            return;
+        }
+        // Kirim WA bila Revision/Rejected, atau bila GM memberi catatan pada Verified
+        if (!in_array($decision, ['Revision Required', 'Rejected'], true) && trim($notes) === '') {
             return;
         }
         $a = $this->db->select('a.*, c.namacaloncustomer AS prospect_nama')
@@ -1325,16 +1524,52 @@ class Md_marketing_system extends CI_Model
             ->where('a.id', $activityId)->get()->row();
         if (!$a) return;
 
-        $icon = $decision === 'Revision Required' ? '📝' : '❌';
+        $icon = $decision === 'Verified' ? '✅' : ($decision === 'Revision Required' ? '📝' : '❌');
         $msg = "*{$icon} DAILY ACTIVITY: " . strtoupper($decision) . "*\n"
             . "• *Activity ID*: {$a->activity_code}\n"
             . "• *Tanggal Aktual*: {$a->actual_date}\n"
             . "• *Prospect*: " . ($a->prospect_nama ?: '-') . "\n"
             . "• *Jenis*: {$a->activity_type} ({$a->execution_category})\n"
             . "• *Verifikator*: {$verifierName}\n"
-            . ($notes !== '' ? "• *Catatan*: {$notes}\n" : '')
-            . "\nAktivitas belum dihitung ke KPI final sebelum berstatus *Verified*.";
+            . ($notes !== '' ? "• *Catatan GM*: {$notes}\n" : '');
         $this->_sendWaSafe([(int)$a->activity_owner_id], $msg, base_url('marketing_plan/daily?verification_status=' . urlencode($decision)));
+    }
+
+    /** 4B. Reopen LOST Opportunity Notification */
+    public function notifyReopenRequested(int $oppId, string $reason, string $requesterName): void
+    {
+        if (!$this->isWaNotifEnabled()) return;
+        $o = $this->db->select('o.*, c.namacaloncustomer AS prospect_nama')
+            ->from('mkt_opportunities o')
+            ->join('calonpelanggan c', 'c.id = o.prospect_id', 'left')
+            ->where('o.id', $oppId)->get()->row();
+        if (!$o) return;
+
+        $msg = "*🔓 PENGAJUAN REOPEN OPPORTUNITY LOST*\n"
+            . "• *Opportunity*: {$o->opportunity_code} — " . ($o->nama_produk ?: $o->title) . "\n"
+            . "• *Customer*: " . ($o->prospect_nama ?: '-') . "\n"
+            . "• *Pemohon*: {$requesterName}\n"
+            . "• *Alasan Buka Kembali*: {$reason}\n\n"
+            . "Mohon review & persetujuan GM di menu Opportunity & Pipeline.";
+        $this->_sendWaSafe($this->_resolveGmUserIds(), $msg, base_url('marketing_pipeline?funnel_status=CLOSED-LOST'));
+    }
+
+    public function notifyReopenDecision(int $oppId, string $decision, string $notes, string $gmName): void
+    {
+        if (!$this->isWaNotifEnabled()) return;
+        $o = $this->db->select('o.*, c.namacaloncustomer AS prospect_nama')
+            ->from('mkt_opportunities o')
+            ->join('calonpelanggan c', 'c.id = o.prospect_id', 'left')
+            ->where('o.id', $oppId)->get()->row();
+        if (!$o) return;
+
+        $icon = $decision === 'APPROVED' ? '✅' : '❌';
+        $msg = "*{$icon} REOPEN OPPORTUNITY " . strtoupper($decision) . "*\n"
+            . "• *Opportunity*: {$o->opportunity_code} — " . ($o->nama_produk ?: $o->title) . "\n"
+            . "• *Customer*: " . ($o->prospect_nama ?: '-') . "\n"
+            . "• *Diputuskan oleh*: {$gmName}\n"
+            . ($notes !== '' ? "• *Catatan*: {$notes}\n" : '');
+        $this->_sendWaSafe([(int)$o->marketing_owner_id], $msg, base_url('marketing_pipeline/detail/' . $oppId));
     }
 
     /**

@@ -41,36 +41,19 @@ class Md_marketing_analytics extends CI_Model
         $delivMonth   = trim((string)($filters['expected_delivery_month'] ?? ''));
         $selectedYm   = $closingMonth !== '' ? $closingMonth : sprintf('%04d-%02d', $tahun, $bulan);
 
-        // 1. Opportunities & Pipeline (khusus HOT aktif + CLOSED-WON/CLOSED-LOST)
+        // 1. Opportunities & Pipeline (WARM + HOT aktif + HOLD + CLOSED-WON/CLOSED-LOST)
         $opps = $this->mkt_ops->getOpportunities([
             'marketing_id'   => $marketingId,
             'prospect_id'    => $prospectId,
             'opportunity_id' => $oppId,
             'provinsi'       => $provinsi !== '' ? $provinsi : null,
-            'funnel_status'  => $funnelStatus !== '' ? $funnelStatus : 'PIPELINE',
+            'funnel_status'  => $funnelStatus !== '' ? $funnelStatus : 'ALL',
             'kategori'       => $kategori !== '' ? $kategori : null,
             'brand'          => $brand !== '' ? $brand : null,
             'id_barang'      => $idBarang,
             'closing_month'  => $closingMonth !== '' ? $closingMonth : null,
         ]);
         $pipelineMetrics = Marketing_kpi_engine::computePipelineMetrics($opps, $selectedYm);
-
-        // Gabungkan jumlah prospek COOL & WARM dari status Daily Activity terbaru ke Funnel Dashboard
-        $leadFunnel = $this->getDailyActivityLeadSummary([
-            'marketing_id' => $marketingId,
-            'prospect_id'  => $prospectId,
-            'provinsi'     => $provinsi,
-            'id_barang'    => $idBarang,
-        ]);
-        foreach (['COOL', 'WARM'] as $ls) {
-            $pipelineMetrics['by_status'][$ls] = [
-                'count'    => (int)$leadFunnel[$ls]['count'],
-                'gross'    => 0.0,
-                'weighted' => 0.0,
-                'need_qty' => (float)$leadFunnel[$ls]['need_qty'],
-                'source'   => 'daily_activity',
-            ];
-        }
 
         // 2. Follow-up Overdue Alerts (>threshold days from last_actual_contact_date, Spec D3/F)
         $overdueAlerts = array_values(array_filter($opps, function ($o) {
@@ -632,7 +615,7 @@ class Md_marketing_analytics extends CI_Model
                 }
             }
 
-            $allActsMonth = $this->db->select('id, activity_code, plan_id, activity_type, execution_category, is_on_schedule, verification_status')
+            $allActsMonth = $this->db->select('id, activity_code, plan_id, activity_type, output_tags, execution_category, is_on_schedule, verification_status')
                 ->from('mkt_daily_activities')
                 ->where_in('activity_owner_id', $userIds)
                 ->where('deleted', 0)
@@ -657,14 +640,14 @@ class Md_marketing_analytics extends CI_Model
                 $verifiedDaily++;
                 $verifiedActCodes[] = $ac['activity_code'];
 
-                // Customer Engagement (Spec E2): termasuk Unplanned Verified asalkan bukan Not Realized
+                // Customer Engagement (Spec E2): mapping VISIT / FU BY PHONE + Output (PRESENTASI/DEMO/PENAWARAN/dll)
                 if ($ac['execution_category'] !== 'Not Realized') {
-                    $type = $ac['activity_type'];
-                    if (in_array($type, ['Visit', 'Meeting'], true)) {
+                    $bucket = Marketing_kpi_engine::classifyActivityTrendBucket((string)$ac['activity_type'], (string)($ac['output_tags'] ?? ''));
+                    if ($bucket === 'Kunjungan') {
                         $verifiedVisit++;
-                    } elseif (in_array($type, ['Presentation', 'Demo'], true)) {
+                    } elseif ($bucket === 'Presentasi/Demo') {
                         $verifiedPresDemo++;
-                    } elseif (in_array($type, ['Consultation', 'Follow-up', 'Negotiation'], true)) {
+                    } else {
                         $verifiedConsultFu++;
                     }
                 }
@@ -890,5 +873,578 @@ class Md_marketing_analytics extends CI_Model
             $this->db->where_in('o.marketing_owner_id', $mIds);
         }
         return $this->db->order_by('o.id', 'DESC')->limit(200)->get()->result_array();
+    }
+
+    // =========================================================================
+    // CRM DASHBOARD PAYLOAD (SESUAI MOCKUP DASHBOARD MARKETING & SALES FUNNEL)
+    // =========================================================================
+
+    public function buildCrmDashboardPayload(array $filters): array
+    {
+        $tahun       = (int)($filters['tahun'] ?: date('Y'));
+        $bulan       = (int)($filters['bulan'] ?: date('n'));
+        $periodMode  = in_array(($filters['period_mode'] ?? 'bulanan'), ['harian', 'mingguan', 'bulanan', 'tahunan'], true)
+            ? $filters['period_mode']
+            : 'bulanan';
+        $marketingId = !empty($filters['marketing_id']) ? (int)$filters['marketing_id'] : null;
+        $provinsi    = trim((string)($filters['provinsi'] ?? ''));
+        $search      = trim((string)($filters['search'] ?? ''));
+        $selectedYm  = sprintf('%04d-%02d', $tahun, $bulan);
+        $today       = date('Y-m-d');
+        $yesterday   = date('Y-m-d', strtotime('-1 day'));
+
+        // Tentukan rentang tanggal periode aktif & pembanding
+        if ($periodMode === 'harian') {
+            $startDate = $today;
+            $endDate   = $today;
+            $prevStart = $yesterday;
+            $prevEnd   = $yesterday;
+            $deltaLabel = 'vs kemarin';
+        } elseif ($periodMode === 'mingguan') {
+            $startDate = date('Y-m-d', strtotime('monday this week'));
+            $endDate   = date('Y-m-d', strtotime('sunday this week'));
+            $prevStart = date('Y-m-d', strtotime('monday last week'));
+            $prevEnd   = date('Y-m-d', strtotime('sunday last week'));
+            $deltaLabel = 'vs minggu lalu';
+        } elseif ($periodMode === 'tahunan') {
+            $startDate = sprintf('%04d-01-01', $tahun);
+            $endDate   = sprintf('%04d-12-31', $tahun);
+            $prevStart = sprintf('%04d-01-01', $tahun - 1);
+            $prevEnd   = sprintf('%04d-12-31', $tahun - 1);
+            $deltaLabel = 'vs tahun lalu';
+        } else {
+            $startDate = sprintf('%04d-%02d-01', $tahun, $bulan);
+            $endDate   = date('Y-m-t', strtotime($startDate));
+            $prevMonthTs = strtotime('-1 month', strtotime($startDate));
+            $prevStart = date('Y-m-01', $prevMonthTs);
+            $prevEnd   = date('Y-m-t', $prevMonthTs);
+            $deltaLabel = 'vs bulan lalu';
+        }
+
+        $mIds = $marketingId ? (in_array($marketingId, [54, 72, 77], true) ? [54, 72, 77] : [$marketingId]) : null;
+        $mIdsSql = $mIds ? implode(',', array_map('intval', $mIds)) : null;
+
+        // 1. Seluruh Opportunity (COOL/WARM/HOT/HOLD/CLOSED-WON/CLOSED-LOST) sesuai filter
+        $allOpps = $this->mkt_ops->getOpportunities([
+            'marketing_id' => $marketingId,
+            'provinsi'     => $provinsi !== '' ? $provinsi : null,
+            'search'       => $search !== '' ? $search : null,
+            'funnel_status'=> 'ALL',
+        ]);
+        $pm = Marketing_kpi_engine::computePipelineMetrics($allOpps, $selectedYm);
+
+        // Kelompokkan untuk Tab Filter Pipeline & KPI Cards
+        $buckets = [
+            'pipeline_aktif' => [],
+            'hot'            => [],
+            'warm'           => [],
+            'cool'           => [],
+            'stagnan'        => [],
+            'next_action'    => [],
+            'closing'        => [],
+        ];
+        $activeProspectSet = [];
+        $closingPeriodCount = 0;
+        $closingPeriodValue = 0.0;
+        $expectedClosingMonth = 0.0;
+        $hotDelta = 0;
+        $warmDelta = 0;
+        $coolDelta = 0;
+        $newProspectsThisPeriod = 0;
+
+        foreach ($allOpps as $o) {
+            $st = strtoupper((string)$o['funnel_status']);
+            if (in_array($st, ['COOL', 'WARM', 'HOT'], true)) {
+                $activeProspectSet[(int)$o['prospect_id']] = true;
+                $createdDate = substr((string)($o['created_at'] ?? ''), 0, 10);
+                if ($createdDate >= $startDate && $createdDate <= $endDate) {
+                    $newProspectsThisPeriod++;
+                    if ($st === 'HOT') $hotDelta++;
+                    if ($st === 'WARM') $warmDelta++;
+                    if ($st === 'COOL') $coolDelta++;
+                }
+            }
+            if (in_array($st, Marketing_kpi_engine::ACTIVE_FUNNEL_STATUSES, true)) {
+                $buckets['pipeline_aktif'][] = $o;
+                if (($o['expected_closing_month'] ?? '') === $selectedYm) {
+                    $expectedClosingMonth += (float)$o['opportunity_value'];
+                }
+            }
+            if ($st === 'HOT')  $buckets['hot'][]  = $o;
+            if ($st === 'WARM') $buckets['warm'][] = $o;
+            if ($st === 'COOL') $buckets['cool'][] = $o;
+            if (!empty($o['is_stagnan'])) {
+                $buckets['stagnan'][] = $o;
+            }
+            if (in_array($st, ['COOL', 'WARM', 'HOT'], true) && trim((string)($o['next_action'] ?? '')) !== '') {
+                $buckets['next_action'][] = $o;
+            }
+            if ($st === 'CLOSED-WON') {
+                $buckets['closing'][] = $o;
+                $cDate = (string)($o['closing_date'] ?: substr((string)($o['closing_validated_at'] ?? $o['updated_at']), 0, 10));
+                if ($cDate >= $startDate && $cDate <= $endDate) {
+                    $closingPeriodCount++;
+                    $closingPeriodValue += (float)($o['closing_validated_value'] > 0 ? $o['closing_validated_value'] : $o['opportunity_value']);
+                }
+            }
+        }
+
+        // 2. Aktivitas Hari Ini & Follow-up RS/Klinik
+        $actTodayQ = $this->db->from('mkt_daily_activities a')
+            ->join('calonpelanggan c', 'c.id = a.prospect_id', 'left')
+            ->where('a.deleted', 0)
+            ->where('a.actual_date', $today);
+        if ($mIdsSql) $actTodayQ->where("(a.activity_owner_id IN ({$mIdsSql}) OR a.marketing_assignment_id IN ({$mIdsSql}))", null, false);
+        if ($provinsi !== '') $actTodayQ->where('c.provinsi', $provinsi);
+        $actTodayCount = (int)$actTodayQ->count_all_results();
+
+        $actYestQ = $this->db->from('mkt_daily_activities a')
+            ->join('calonpelanggan c', 'c.id = a.prospect_id', 'left')
+            ->where('a.deleted', 0)
+            ->where('a.actual_date', $yesterday);
+        if ($mIdsSql) $actYestQ->where("(a.activity_owner_id IN ({$mIdsSql}) OR a.marketing_assignment_id IN ({$mIdsSql}))", null, false);
+        if ($provinsi !== '') $actYestQ->where('c.provinsi', $provinsi);
+        $actYestCount = (int)$actYestQ->count_all_results();
+
+        // Follow-up RS/Klinik pada periode aktif vs sebelumnya
+        $fuCurQ = $this->db->select('COUNT(DISTINCT a.prospect_id) AS cnt', false)
+            ->from('mkt_daily_activities a')
+            ->join('calonpelanggan c', 'c.id = a.prospect_id', 'left')
+            ->where('a.deleted', 0)
+            ->where('a.actual_date >=', $startDate)
+            ->where('a.actual_date <=', $endDate)
+            ->where("(UPPER(a.activity_type) LIKE '%FU%' OR UPPER(a.activity_type) LIKE '%FOLLOW%' OR TRIM(COALESCE(a.next_action, '')) <> '')", null, false);
+        if ($mIdsSql) $fuCurQ->where("(a.activity_owner_id IN ({$mIdsSql}) OR a.marketing_assignment_id IN ({$mIdsSql}))", null, false);
+        if ($provinsi !== '') $fuCurQ->where('c.provinsi', $provinsi);
+        $fuCurCount = (int)($fuCurQ->get()->row()->cnt ?? 0);
+
+        $fuPrevQ = $this->db->select('COUNT(DISTINCT a.prospect_id) AS cnt', false)
+            ->from('mkt_daily_activities a')
+            ->join('calonpelanggan c', 'c.id = a.prospect_id', 'left')
+            ->where('a.deleted', 0)
+            ->where('a.actual_date >=', $prevStart)
+            ->where('a.actual_date <=', $prevEnd)
+            ->where("(UPPER(a.activity_type) LIKE '%FU%' OR UPPER(a.activity_type) LIKE '%FOLLOW%' OR TRIM(COALESCE(a.next_action, '')) <> '')", null, false);
+        if ($mIdsSql) $fuPrevQ->where("(a.activity_owner_id IN ({$mIdsSql}) OR a.marketing_assignment_id IN ({$mIdsSql}))", null, false);
+        if ($provinsi !== '') $fuPrevQ->where('c.provinsi', $provinsi);
+        $fuPrevCount = (int)($fuPrevQ->get()->row()->cnt ?? 0);
+
+        $calcPctDelta = function (int $cur, int $prev): array {
+            $diff = $cur - $prev;
+            $pct  = $prev > 0 ? round(($diff / $prev) * 100) : ($cur > 0 ? 100 : 0);
+            return ['diff' => $diff, 'pct' => $pct];
+        };
+
+        // 3. Funnel Movement (Minggu Ini / Periode Aktif) dari mkt_audit_history
+        $movStart = ($periodMode === 'bulanan') ? date('Y-m-d', strtotime('monday this week')) : $startDate;
+        $movEnd   = ($periodMode === 'bulanan') ? date('Y-m-d', strtotime('sunday this week')) : $endDate;
+        $movQ = $this->db->select('h.old_value, h.new_value, h.event_type')
+            ->from('mkt_audit_history h')
+            ->join('mkt_opportunities o', 'o.id = h.opportunity_id', 'left')
+            ->join('calonpelanggan c', 'c.id = COALESCE(h.prospect_id, o.prospect_id)', 'left', false)
+            ->where_in('h.event_type', ['funnel_change', 'closing_validated_won', 'opportunity_created'])
+            ->where('h.changed_at >=', $movStart . ' 00:00:00')
+            ->where('h.changed_at <=', $movEnd . ' 23:59:59');
+        if ($mIds) $movQ->where_in('o.marketing_owner_id', $mIds);
+        if ($provinsi !== '') $movQ->where('c.provinsi', $provinsi);
+        $movRows = $movQ->get()->result_array();
+
+        $movement = [
+            'cool_to_warm' => 0,
+            'warm_to_hot'  => 0,
+            'hot_to_won'   => 0,
+            'hot_to_warm'  => 0,
+            'lost'         => 0,
+            'label'        => ($periodMode === 'bulanan') ? 'Minggu Ini' : ucfirst($periodMode),
+        ];
+        foreach ($movRows as $mr) {
+            $old = strtoupper(trim((string)($mr['old_value'] ?? '')));
+            $new = strtoupper(trim((string)($mr['new_value'] ?? '')));
+            if ($old === 'COOL' && $new === 'WARM') {
+                $movement['cool_to_warm']++;
+            } elseif ($old === 'WARM' && $new === 'HOT') {
+                $movement['warm_to_hot']++;
+            } elseif ($new === 'CLOSED-WON' || $mr['event_type'] === 'closing_validated_won') {
+                $movement['hot_to_won']++;
+            } elseif ($old === 'HOT' && $new === 'WARM') {
+                $movement['hot_to_warm']++;
+            } elseif ($new === 'CLOSED-LOST') {
+                $movement['lost']++;
+            }
+        }
+
+        // 4. Tren Aktivitas Mingguan (W1-W4 pada bulan terpilih)
+        $monthStart = sprintf('%04d-%02d-01', $tahun, $bulan);
+        $monthEnd   = date('Y-m-t', strtotime($monthStart));
+        $trendQ = $this->db->select('a.actual_date, a.activity_type, a.output_tags')
+            ->from('mkt_daily_activities a')
+            ->join('calonpelanggan c', 'c.id = a.prospect_id', 'left')
+            ->where('a.deleted', 0)
+            ->where('a.execution_category !=', 'Not Realized')
+            ->where('a.actual_date >=', $monthStart)
+            ->where('a.actual_date <=', $monthEnd);
+        if ($mIdsSql) $trendQ->where("(a.activity_owner_id IN ({$mIdsSql}) OR a.marketing_assignment_id IN ({$mIdsSql}))", null, false);
+        if ($provinsi !== '') $trendQ->where('c.provinsi', $provinsi);
+        $trendRows = $trendQ->get()->result_array();
+
+        $weeklyTrend = [
+            'W1' => ['Kunjungan' => 0, 'Presentasi/Demo' => 0, 'Quotation' => 0, 'Follow-up' => 0],
+            'W2' => ['Kunjungan' => 0, 'Presentasi/Demo' => 0, 'Quotation' => 0, 'Follow-up' => 0],
+            'W3' => ['Kunjungan' => 0, 'Presentasi/Demo' => 0, 'Quotation' => 0, 'Follow-up' => 0],
+            'W4' => ['Kunjungan' => 0, 'Presentasi/Demo' => 0, 'Quotation' => 0, 'Follow-up' => 0],
+        ];
+        foreach ($trendRows as $tr) {
+            $day = (int)date('j', strtotime((string)$tr['actual_date']));
+            $wk  = 'W' . min(4, max(1, (int)ceil($day / 7)));
+            $bkt = Marketing_kpi_engine::classifyActivityTrendBucket((string)$tr['activity_type'], (string)($tr['output_tags'] ?? ''));
+            $weeklyTrend[$wk][$bkt]++;
+        }
+
+        // 5. Customer Funnel History List (Daftar RS/Klinik yang punya aktivitas atau opportunity)
+        $custList = $this->getCustomerHistoryList($marketingId, $provinsi, $search);
+        $selectedProspectId = !empty($filters['selected_prospect'])
+            ? (int)$filters['selected_prospect']
+            : (!empty($custList) ? (int)$custList[0]['prospect_id'] : 0);
+        $selectedCustomerDetail = $selectedProspectId > 0
+            ? $this->getCustomerFunnelHistoryDetail($selectedProspectId, $marketingId)
+            : null;
+
+        // Hitung persentase corong HOT / WARM / COOL
+        $hotCnt  = $pm['by_status']['HOT']['count'];
+        $warmCnt = $pm['by_status']['WARM']['count'];
+        $coolCnt = $pm['by_status']['COOL']['count'];
+        $funnelTotal = max(0, $hotCnt + $warmCnt + $coolCnt);
+
+        return [
+            'filters' => [
+                'tahun'             => $tahun,
+                'bulan'             => $bulan,
+                'selected_ym'       => $selectedYm,
+                'period_mode'       => $periodMode,
+                'marketing_id'      => $marketingId,
+                'provinsi'          => $provinsi,
+                'search'            => $search,
+                'selected_prospect' => $selectedProspectId,
+            ],
+            'kpi_cards' => [
+                'total_prospect_aktif' => [
+                    'count' => count($activeProspectSet),
+                    'delta' => $newProspectsThisPeriod,
+                    'pct'   => count($activeProspectSet) > 0 ? round(($newProspectsThisPeriod / max(1, count($activeProspectSet))) * 100) : 0,
+                    'label' => $deltaLabel,
+                ],
+                'aktivitas_hari_ini' => [
+                    'count' => $actTodayCount,
+                    'delta' => $calcPctDelta($actTodayCount, $actYestCount)['diff'],
+                    'pct'   => $calcPctDelta($actTodayCount, $actYestCount)['pct'],
+                    'label' => 'vs kemarin',
+                ],
+                'followup' => [
+                    'count' => $fuCurCount,
+                    'delta' => $calcPctDelta($fuCurCount, $fuPrevCount)['diff'],
+                    'pct'   => $calcPctDelta($fuCurCount, $fuPrevCount)['pct'],
+                    'label' => $deltaLabel,
+                ],
+                'opp_hot' => [
+                    'count' => $hotCnt,
+                    'delta' => $hotDelta,
+                    'pct'   => $hotCnt > 0 ? round(($hotDelta / $hotCnt) * 100) : 0,
+                ],
+                'opp_warm' => [
+                    'count' => $warmCnt,
+                    'delta' => $warmDelta,
+                    'pct'   => $warmCnt > 0 ? round(($warmDelta / $warmCnt) * 100) : 0,
+                ],
+                'opp_cool' => [
+                    'count' => $coolCnt,
+                    'delta' => $coolDelta,
+                    'pct'   => $coolCnt > 0 ? round(($coolDelta / $coolCnt) * 100) : 0,
+                ],
+                'closing' => [
+                    'count' => $closingPeriodCount,
+                    'value' => round($closingPeriodValue, 2),
+                ],
+            ],
+            'sales_funnel' => [
+                'hot'                    => ['count' => $hotCnt,  'pct' => $funnelTotal > 0 ? round(($hotCnt / $funnelTotal) * 100) : 0],
+                'warm'                   => ['count' => $warmCnt, 'pct' => $funnelTotal > 0 ? round(($warmCnt / $funnelTotal) * 100) : 0],
+                'cool'                   => ['count' => $coolCnt, 'pct' => $funnelTotal > 0 ? round(($coolCnt / $funnelTotal) * 100) : 0],
+                'total_pipeline_value'   => $pm['gross_pipeline'],
+                'weighted_pipeline'      => $pm['weighted_pipeline'],
+                'expected_closing_month' => round($expectedClosingMonth, 2),
+                'lost_value'             => $pm['lost_value'],
+            ],
+            'funnel_movement'   => $movement,
+            'weekly_trend'      => $weeklyTrend,
+            'pipeline_buckets'  => $buckets,
+            'pipeline_counts'   => [
+                'pipeline_aktif' => count($buckets['pipeline_aktif']),
+                'hot'            => count($buckets['hot']),
+                'warm'           => count($buckets['warm']),
+                'cool'           => count($buckets['cool']),
+                'stagnan'        => count($buckets['stagnan']),
+                'next_action'    => count($buckets['next_action']),
+                'closing'        => count($buckets['closing']),
+            ],
+            'customer_list'     => $custList,
+            'selected_customer' => $selectedCustomerDetail,
+            'notifications'     => $this->mkt_sys->getPendingNotificationSummary(),
+            'prob_master'       => $this->mkt_sys->getProbabilityMaster(),
+            'overdue_threshold' => (int)$this->mkt_sys->getConfigValue('overdue_days_threshold', 30),
+        ];
+    }
+
+    public function getCustomerHistoryList(?int $marketingId = null, string $provinsi = '', string $search = ''): array
+    {
+        $mIds = $marketingId ? (in_array($marketingId, [54, 72, 77], true) ? [54, 72, 77] : [$marketingId]) : null;
+        $mIdsSql = $mIds ? implode(',', array_map('intval', $mIds)) : null;
+
+        // Kumpulkan seluruh prospect_id yang pernah punya opportunity atau daily activity
+        $oppQ = $this->db->select('o.prospect_id, o.funnel_status, o.opportunity_value, o.updated_at')
+            ->from('mkt_opportunities o')
+            ->join('calonpelanggan c', 'c.id = o.prospect_id', 'inner')
+            ->where(['o.deleted' => 0, 'c.deleted' => 0]);
+        if ($mIds) $oppQ->where_in('o.marketing_owner_id', $mIds);
+        if ($provinsi !== '') $oppQ->where('c.provinsi', $provinsi);
+        if ($search !== '') $oppQ->like('c.namacaloncustomer', $search);
+        $oppRows = $oppQ->get()->result_array();
+
+        $actQ = $this->db->select('a.prospect_id, COUNT(*) AS act_cnt, MAX(a.actual_date) AS last_date', false)
+            ->from('mkt_daily_activities a')
+            ->join('calonpelanggan c', 'c.id = a.prospect_id', 'inner')
+            ->where(['a.deleted' => 0, 'c.deleted' => 0]);
+        if ($mIdsSql) $actQ->where("(a.activity_owner_id IN ({$mIdsSql}) OR a.marketing_assignment_id IN ({$mIdsSql}))", null, false);
+        if ($provinsi !== '') $actQ->where('c.provinsi', $provinsi);
+        if ($search !== '') $actQ->like('c.namacaloncustomer', $search);
+        $actRows = $actQ->group_by('a.prospect_id')->get()->result_array();
+
+        $rankMap = ['HOT' => 4, 'WARM' => 3, 'COOL' => 2, 'CLOSED-WON' => 1, 'HOLD' => 1, 'CLOSED-LOST' => 0];
+        $stats = [];
+        foreach ($oppRows as $or) {
+            $pid = (int)$or['prospect_id'];
+            if (!isset($stats[$pid])) {
+                $stats[$pid] = ['top_status' => 'COOL', 'top_rank' => -1, 'act_cnt' => 0, 'opp_val' => 0.0, 'last_ts' => ''];
+            }
+            $st = strtoupper((string)$or['funnel_status']);
+            $rk = $rankMap[$st] ?? 0;
+            if ($rk > $stats[$pid]['top_rank']) {
+                $stats[$pid]['top_rank']   = $rk;
+                $stats[$pid]['top_status'] = $st;
+            }
+            if (in_array($st, ['WARM', 'HOT'], true)) {
+                $stats[$pid]['opp_val'] += (float)$or['opportunity_value'];
+            }
+            if ((string)$or['updated_at'] > $stats[$pid]['last_ts']) {
+                $stats[$pid]['last_ts'] = (string)$or['updated_at'];
+            }
+        }
+        foreach ($actRows as $ar) {
+            $pid = (int)$ar['prospect_id'];
+            if (!isset($stats[$pid])) {
+                $stats[$pid] = ['top_status' => 'COOL', 'top_rank' => 2, 'act_cnt' => 0, 'opp_val' => 0.0, 'last_ts' => ''];
+            }
+            $stats[$pid]['act_cnt'] = (int)$ar['act_cnt'];
+            if ((string)$ar['last_date'] > $stats[$pid]['last_ts']) {
+                $stats[$pid]['last_ts'] = (string)$ar['last_date'];
+            }
+        }
+        if (empty($stats)) {
+            return [];
+        }
+
+        $pIds = array_keys($stats);
+        $pRows = $this->db->select('c.id, c.kodecaloncustomer, c.namacaloncustomer, prov.nama AS nama_provinsi, k.nama AS nama_kota')
+            ->from('calonpelanggan c')
+            ->join('provinsi prov', 'prov.kode = c.provinsi', 'left')
+            ->join('kota k', 'k.id = c.kota', 'left')
+            ->where_in('c.id', $pIds)
+            ->get()->result_array();
+
+        $out = [];
+        foreach ($pRows as $pr) {
+            $pid = (int)$pr['id'];
+            $st  = $stats[$pid];
+            $out[] = [
+                'prospect_id'    => $pid,
+                'prospect_code'  => (string)$pr['kodecaloncustomer'],
+                'prospect_nama'  => (string)$pr['namacaloncustomer'],
+                'nama_provinsi'  => (string)($pr['nama_provinsi'] ?: '-'),
+                'nama_kota'      => (string)($pr['nama_kota'] ?: ''),
+                'top_status'     => $st['top_status'],
+                'activity_count' => $st['act_cnt'],
+                'active_value'   => round($st['opp_val'], 2),
+                'sort_rank'      => $st['top_rank'],
+                'last_ts'        => $st['last_ts'],
+            ];
+        }
+
+        usort($out, function ($a, $b) {
+            if ($b['sort_rank'] !== $a['sort_rank']) {
+                return $b['sort_rank'] <=> $a['sort_rank'];
+            }
+            if ($b['activity_count'] !== $a['activity_count']) {
+                return $b['activity_count'] <=> $a['activity_count'];
+            }
+            return strcmp($b['last_ts'], $a['last_ts']);
+        });
+        return array_slice($out, 0, 50);
+    }
+
+    /**
+     * Detail lengkap panel Customer Funnel History di Dashboard Marketing (Mockup Bottom Panel).
+     */
+    public function getCustomerFunnelHistoryDetail(int $prospectId, ?int $marketingId = null): ?array
+    {
+        $prospect = $this->db->select('c.id, c.kodecaloncustomer, c.namacaloncustomer, prov.nama AS nama_provinsi, k.nama AS nama_kota, p.nama AS default_owner_nama')
+            ->from('calonpelanggan c')
+            ->join('provinsi prov', 'prov.kode = c.provinsi', 'left')
+            ->join('kota k', 'k.id = c.kota', 'left')
+            ->join('pengguna p', 'p.pengguna_id = COALESCE(NULLIF(c.idmarketing, 0), c.pengguna_id)', 'left', false)
+            ->where(['c.id' => $prospectId, 'c.deleted' => 0])
+            ->get()->row_array();
+        if (!$prospect) {
+            return null;
+        }
+
+        $pics = $this->db->select('id, namapic, jabatanpic, teleponpic')
+            ->where(['idpic' => $prospectId, 'deleted' => 0])
+            ->order_by('id', 'ASC')->get('calonpelangganpic')->result_array();
+
+        $opps = $this->mkt_ops->getOpportunities([
+            'prospect_id'   => $prospectId,
+            'marketing_id'  => $marketingId,
+            'funnel_status' => 'ALL',
+        ]);
+        $activities = $this->mkt_ops->getDailyActivities([
+            'prospect_id'  => $prospectId,
+            'marketing_id' => $marketingId,
+        ]);
+        $auditLogs = $this->mkt_sys->getAuditHistory(null, null, null, $prospectId, 40);
+
+        $rankMap = ['HOT' => 4, 'WARM' => 3, 'COOL' => 2, 'CLOSED-WON' => 1, 'HOLD' => 1, 'CLOSED-LOST' => 0];
+        $topStatus = 'COOL';
+        $topRank = -1;
+        $activeOppCount = 0;
+        $totalActiveVal = 0.0;
+        $ownerNames = [];
+        $nextAction = null;
+
+        foreach ($opps as $o) {
+            $st = strtoupper((string)$o['funnel_status']);
+            if (($rankMap[$st] ?? 0) > $topRank) {
+                $topRank = $rankMap[$st] ?? 0;
+                $topStatus = $st;
+            }
+            if (!empty($o['owner_nama'])) {
+                $ownerNames[$o['owner_nama']] = true;
+            }
+            if (in_array($st, ['WARM', 'HOT'], true)) {
+                $activeOppCount++;
+                $totalActiveVal += (float)$o['opportunity_value'];
+            }
+            if ($nextAction === null && in_array($st, ['COOL', 'WARM', 'HOT'], true) && trim((string)($o['next_action'] ?? '')) !== '') {
+                $nextAction = [
+                    'opportunity_id' => (int)$o['id'],
+                    'text'           => (string)$o['next_action'],
+                    'schedule_date'  => (string)($o['next_followup_date'] ?? ''),
+                    'pic_label'      => trim(($o['pic_nama'] ?: '') . (!empty($o['pic_jabatan']) ? ' (' . $o['pic_jabatan'] . ')' : '')),
+                ];
+            }
+        }
+
+        // Hitung Ringkasan Funnel RS Ini (COOL -> WARM -> HOT aktivitas) & kumpulkan Dokumen/Evidence
+        $stageCounts = ['COOL' => 0, 'WARM' => 0, 'HOT' => 0];
+        $evidences = [];
+        $timeline = [];
+        foreach ($activities as $a) {
+            $stageBadges = [];
+            if (!empty($a['items'])) {
+                foreach ($a['items'] as $it) {
+                    $st = strtoupper((string)($it['funnel_status'] ?? ''));
+                    if (isset($stageCounts[$st])) $stageCounts[$st]++;
+                    $prev = strtoupper((string)($it['prev_funnel_status'] ?? ''));
+                    $stageBadges[] = [
+                        'produk' => $it['nama_produk'],
+                        'prev'   => ($prev !== '' && $prev !== $st) ? $prev : null,
+                        'status' => $st,
+                        'value'  => (float)$it['opportunity_value'],
+                    ];
+                }
+            } else {
+                $ls = strtoupper((string)($a['lead_status'] ?? ''));
+                if (isset($stageCounts[$ls])) $stageCounts[$ls]++;
+            }
+
+            if (!empty($a['gdrive_link'])) {
+                $evidences[] = [
+                    'date'  => $a['actual_date'],
+                    'code'  => $a['activity_code'],
+                    'type'  => 'Google Drive',
+                    'label' => $a['produk_topik'] ?: $a['activity_type'],
+                    'url'   => $a['gdrive_link'],
+                    'owner' => $a['activity_owner_nama'] ?: '-',
+                ];
+            }
+            if (!empty($a['evidence_path'])) {
+                $evidences[] = [
+                    'date'  => $a['actual_date'],
+                    'code'  => $a['activity_code'],
+                    'type'  => 'File Upload',
+                    'label' => $a['evidence_notes'] ?: ($a['produk_topik'] ?: 'Lampiran'),
+                    'url'   => base_url($a['evidence_path']),
+                    'owner' => $a['activity_owner_nama'] ?: '-',
+                ];
+            }
+
+            $timeline[] = [
+                'id'            => (int)$a['id'],
+                'code'          => $a['activity_code'],
+                'date'          => $a['actual_date'],
+                'reschedule_date'=> $a['reschedule_date'] ?? null,
+                'category'      => $a['execution_category'],
+                'activity_type' => $a['activity_type'],
+                'output'        => $a['output_tags'] ?: $a['activity_type'],
+                'summary'       => $a['result_summary'],
+                'owner'         => $a['activity_owner_nama'] ?: '-',
+                'lead_status'   => $a['lead_status'],
+                'stages'        => $stageBadges,
+                'gdrive_link'   => $a['gdrive_link'] ?? null,
+                'modality'      => $a['added_modality_label'] ?? null,
+            ];
+        }
+
+        if ($nextAction === null && !empty($activities)) {
+            foreach ($activities as $a) {
+                if (trim((string)($a['next_action'] ?? '')) !== '') {
+                    $nextAction = [
+                        'opportunity_id' => !empty($a['opportunity_id']) ? (int)$a['opportunity_id'] : null,
+                        'text'           => (string)$a['next_action'],
+                        'schedule_date'  => (string)($a['next_followup_date'] ?? ''),
+                        'pic_label'      => (string)($a['pic_master_nama'] ?: $a['actual_pic_name'] ?: ''),
+                    ];
+                    break;
+                }
+            }
+        }
+
+        $firstPic = !empty($pics)
+            ? trim($pics[0]['namapic'] . (!empty($pics[0]['jabatanpic']) ? ' (' . $pics[0]['jabatanpic'] . ')' : ''))
+            : '-';
+
+        return [
+            'prospect'         => $prospect,
+            'pic_label'        => $firstPic,
+            'owner_label'      => !empty($ownerNames) ? implode(', ', array_keys($ownerNames)) : ($prospect['default_owner_nama'] ?: '-'),
+            'top_status'       => $topStatus,
+            'total_activities' => count($activities),
+            'active_opp_count' => $activeOppCount,
+            'total_value'      => round($totalActiveVal, 2),
+            'stage_counts'     => $stageCounts,
+            'timeline'         => $timeline,
+            'opportunities'    => $opps,
+            'evidences'        => $evidences,
+            'audit_logs'       => $auditLogs,
+            'next_action'      => $nextAction ?: ['opportunity_id' => null, 'text' => 'Belum ada Next Action terjadwal', 'schedule_date' => '', 'pic_label' => $firstPic],
+        ];
     }
 }

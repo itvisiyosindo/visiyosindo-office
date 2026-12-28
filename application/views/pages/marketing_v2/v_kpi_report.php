@@ -1,0 +1,782 @@
+<?php
+$mkt_hero_icon  = 'fas fa-chart-pie';
+$mkt_hero_badge = '10 Laporan & KPI Marketing';
+include __DIR__ . '/_ui_theme.php';
+?>
+
+<?php
+$d        = $dashboard;
+$f        = $d['filters'];
+$pm       = $d['pipeline_metrics'];
+$df       = $d['demand_forecast'];
+$inv      = $d['invoice_summary'];
+$kpiRows  = $d['kpi_report'];
+$overdue  = $d['overdue_alerts'];
+$planSum  = $d['plan_summary'];
+$actSum   = $d['activity_summary'];
+$prSum    = $d['prospect_summary'];
+$probCfg  = $d['prob_master'];
+$exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null && $v !== ''; }));
+?>
+
+<?php if (empty($probCfg['configured'])): ?>
+<div class="alert alert-warning py-2 mb-3">
+    <i class="fas fa-exclamation-triangle mr-1"></i> <strong>Pengingat Go-Live (Spec I):</strong> Probabilitas COOL/WARM/HOT belum disahkan manajemen di <a href="<?= base_url('marketing_config') ?>" class="font-weight-bold">Master Konfigurasi</a>.
+</div>
+<?php endif; ?>
+
+<!-- FILTER BAR SERAGAM (SPEC F & L7) -->
+<div class="card mb-3">
+    <div class="card-body py-3">
+        <form method="get">
+            <div class="form-row align-items-end">
+                <div class="col-md-1 mb-2">
+                    <label class="small font-weight-bold mb-1">Tahun</label>
+                    <select name="tahun" class="form-control form-control-sm">
+                        <?php for ($y = (int)date('Y') - 1; $y <= (int)date('Y') + 2; $y++): ?>
+                            <option value="<?= $y ?>" <?= $y === (int)$f['tahun'] ? 'selected' : '' ?>><?= $y ?></option>
+                        <?php endfor; ?>
+                    </select>
+                </div>
+                <div class="col-md-2 mb-2">
+                    <label class="small font-weight-bold mb-1">Bulan</label>
+                    <select name="bulan" class="form-control form-control-sm">
+                        <?php for ($m = 1; $m <= 12; $m++): ?>
+                            <option value="<?= $m ?>" <?= $m === (int)$f['bulan'] ? 'selected' : '' ?>><?= date('F', mktime(0, 0, 0, $m, 1)) ?></option>
+                        <?php endfor; ?>
+                    </select>
+                </div>
+                <?php if ($is_manager): ?>
+                <div class="col-md-2 mb-2">
+                    <label class="small font-weight-bold mb-1">Marketing</label>
+                    <select name="marketing_id" class="form-control form-control-sm">
+                        <option value="">Semua Marketing</option>
+                        <?php foreach ($marketing_users as $mu): ?>
+                            <option value="<?= (int)$mu['pengguna_id'] ?>" <?= (int)$f['marketing_id'] === (int)$mu['pengguna_id'] ? 'selected' : '' ?>><?= htmlspecialchars($mu['nama']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <?php endif; ?>
+                <div class="col-md-2 mb-2">
+                    <label class="small font-weight-bold mb-1">Status Pipeline</label>
+                    <select name="funnel_status" class="form-control form-control-sm">
+                        <option value="">Semua (HOT / WON / LOST)</option>
+                        <option value="HOT" <?= in_array($f['funnel_status'], ['ACTIVE', 'HOT'], true) ? 'selected' : '' ?>>HOT (Aktif)</option>
+                        <option value="CLOSED-WON" <?= $f['funnel_status'] === 'CLOSED-WON' ? 'selected' : '' ?>>CLOSED-WON</option>
+                        <option value="CLOSED-LOST" <?= $f['funnel_status'] === 'CLOSED-LOST' ? 'selected' : '' ?>>CLOSED-LOST</option>
+                    </select>
+                </div>
+                <div class="col-md-2 mb-2">
+                    <label class="small font-weight-bold mb-1">Wilayah / Provinsi</label>
+                    <select name="provinsi" class="form-control form-control-sm">
+                        <option value="">Semua Wilayah</option>
+                        <?php foreach (($provinces ?? []) as $pv): ?>
+                            <option value="<?= htmlspecialchars($pv['kode']) ?>" <?= ($f['provinsi'] ?? '') === $pv['kode'] ? 'selected' : '' ?>><?= htmlspecialchars($pv['nama']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-md-3 mb-2">
+                    <label class="small font-weight-bold mb-1">Prospect / Customer</label>
+                    <select name="prospect_id" class="form-control form-control-sm">
+                        <option value="">Semua Prospect / Customer</option>
+                        <?php foreach (($prospects ?? []) as $pr): ?>
+                            <option value="<?= (int)$pr['id'] ?>" <?= (int)($f['prospect_id'] ?? 0) === (int)$pr['id'] ? 'selected' : '' ?>><?= htmlspecialchars($pr['namacaloncustomer']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+            </div>
+            <div class="form-row align-items-end">
+                <div class="col-md-2 mb-1">
+                    <label class="small font-weight-bold mb-1">Opportunity</label>
+                    <select name="opportunity_id" class="form-control form-control-sm">
+                        <option value="">Semua Opportunity</option>
+                        <?php foreach (($opportunity_options ?? []) as $oo): ?>
+                            <option value="<?= (int)$oo['id'] ?>" <?= (int)($f['opportunity_id'] ?? 0) === (int)$oo['id'] ? 'selected' : '' ?>><?= htmlspecialchars($oo['opportunity_code'] . ' — ' . mb_strimwidth((string)$oo['title'], 0, 28, '..')) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-md-2 mb-1">
+                    <label class="small font-weight-bold mb-1">Kategori Produk</label>
+                    <select name="kategori" class="form-control form-control-sm">
+                        <option value="">Semua Kategori</option>
+                        <?php foreach ($categories as $cat): ?>
+                            <option value="<?= htmlspecialchars($cat) ?>" <?= $f['kategori'] === $cat ? 'selected' : '' ?>><?= htmlspecialchars($cat) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-md-1 mb-1">
+                    <label class="small font-weight-bold mb-1">Brand</label>
+                    <select name="brand" class="form-control form-control-sm">
+                        <option value="">Semua</option>
+                        <?php foreach (($brands ?? []) as $br): ?>
+                            <option value="<?= htmlspecialchars($br) ?>" <?= ($f['brand'] ?? '') === $br ? 'selected' : '' ?>><?= htmlspecialchars($br) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-md-2 mb-1">
+                    <label class="small font-weight-bold mb-1">Produk / SKU</label>
+                    <select name="id_barang" class="form-control form-control-sm">
+                        <option value="">Semua Produk</option>
+                        <?php foreach (($products ?? []) as $prd): ?>
+                            <option value="<?= (int)$prd['id_barang'] ?>" <?= (int)($f['id_barang'] ?? 0) === (int)$prd['id_barang'] ? 'selected' : '' ?>><?= htmlspecialchars($prd['nama_barang']) ?></option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <div class="col-md-2 mb-1">
+                    <label class="small font-weight-bold mb-1">Target Order Month</label>
+                    <input type="month" name="target_order_month" class="form-control form-control-sm" value="<?= htmlspecialchars($f['target_order_month']) ?>">
+                </div>
+                <div class="col-md-1 mb-1">
+                    <label class="small font-weight-bold mb-1">Exp. Delivery</label>
+                    <input type="month" name="expected_delivery_month" class="form-control form-control-sm" value="<?= htmlspecialchars($f['expected_delivery_month']) ?>">
+                </div>
+                <div class="col-md-2 d-flex flex-wrap mb-1" style="gap: 5px;">
+                    <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-filter mr-1"></i> Terapkan</button>
+                    <a href="<?= base_url('marketing_dashboard') ?>" class="btn btn-sm btn-outline-secondary" title="Reset Filter"><i class="fas fa-undo"></i></a>
+                    <a href="<?= base_url('marketing_dashboard/export_excel?' . $exportQs) ?>" class="btn btn-sm btn-success" title="Export Excel 5 Sheet"><i class="fas fa-file-excel"></i></a>
+                </div>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- EXECUTIVE SUMMARY CARDS (TERPISAH TEGAS: PIPELINE VS OMZET INVOICE — SPEC M6) -->
+<div class="row mb-3">
+    <div class="col-md-3 mb-2">
+        <div class="mkt-stat-card" style="border-left: 4px solid #2563eb;">
+            <div class="mkt-stat-top">
+                <div>
+                    <div class="mkt-stat-label">Gross Pipeline (HOT Aktif)</div>
+                    <div class="mkt-stat-value">Rp <?= rupiah($pm['gross_pipeline']) ?: '0' ?></div>
+                </div>
+                <span class="mkt-stat-icon mkt-ic-blue"><i class="fas fa-funnel-dollar"></i></span>
+            </div>
+            <div class="mkt-stat-sub">
+                <strong class="text-primary">Weighted: Rp <?= rupiah($pm['weighted_pipeline']) ?: '0' ?></strong> • <?= (int)$pm['active_count'] ?> Opp HOT aktif<br>
+                <small class="text-muted">Potential Closing <?= htmlspecialchars($f['selected_ym']) ?>: Gross Rp <?= rupiah($pm['gross_potential_closing']) ?: '0' ?> / Weighted Rp <?= rupiah($pm['weighted_potential_closing']) ?: '0' ?></small>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 mb-2">
+        <div class="mkt-stat-card" style="border-left: 4px solid #10b981;">
+            <div class="mkt-stat-top">
+                <div>
+                    <div class="mkt-stat-label">Omzet Aktual Invoice (<?= htmlspecialchars($f['selected_ym']) ?>)</div>
+                    <div class="mkt-stat-value text-success">Rp <?= rupiah($inv['omzet_bulanan']) ?: '0' ?></div>
+                </div>
+                <span class="mkt-stat-icon mkt-ic-green"><i class="fas fa-file-invoice-dollar"></i></span>
+            </div>
+            <div class="mkt-stat-sub">Achievement: <strong><?= number_format((float)$inv['achievement_bulanan_pct'], 1) ?>%</strong> • <?= (int)$inv['invoice_count_bulan'] ?> Inv POSTED</div>
+        </div>
+    </div>
+    <div class="col-md-3 mb-2">
+        <div class="mkt-stat-card" style="border-left: 4px solid #f59e0b;">
+            <div class="mkt-stat-top">
+                <div>
+                    <div class="mkt-stat-label">Demand Forecast (Open / Confirmed)</div>
+                    <div class="mkt-stat-value"><?= number_format((float)$df['totals']['open_gross_qty'], 0) ?> <small class="text-muted font-weight-normal" style="font-size: 0.78rem;">unit open</small></div>
+                </div>
+                <span class="mkt-stat-icon mkt-ic-amber"><i class="fas fa-boxes"></i></span>
+            </div>
+            <div class="mkt-stat-sub">Weighted: <strong><?= number_format((float)$df['totals']['open_weighted_qty'], 1) ?></strong> • Confirmed: <strong class="text-success"><?= number_format((float)$df['totals']['confirmed_qty'], 0) ?></strong></div>
+        </div>
+    </div>
+    <div class="col-md-3 mb-2">
+        <div class="mkt-stat-card" style="border-left: 4px solid #ef4444;">
+            <div class="mkt-stat-top">
+                <div>
+                    <div class="mkt-stat-label">Aktivitas &amp; Follow-up Alert</div>
+                    <div class="mkt-stat-value">
+                        <span class="text-success"><?= (int)$actSum['Verified'] ?> Verif</span>
+                        <span class="text-muted mx-1" style="font-weight: 400;">|</span>
+                        <span class="text-danger"><?= count($overdue) ?> Overdue</span>
+                    </div>
+                </div>
+                <span class="mkt-stat-icon mkt-ic-red"><i class="fas fa-bell"></i></span>
+            </div>
+            <div class="mkt-stat-sub">Approved Plan: <strong><?= (int)$planSum['Approved'] ?></strong> (Realized: <?= (int)$planSum['Realized'] ?>)</div>
+        </div>
+    </div>
+</div>
+
+<!-- 5 TAB UTAMA MENCAKUP SELURUH 10 DASHBOARD SPEC F + 7 WIDGET SPEC L7 -->
+<div class="card">
+    <div class="card-header bg-white pb-0">
+        <ul class="nav nav-tabs card-header-tabs" role="tablist">
+            <li class="nav-item"><a class="nav-link active font-weight-bold" data-toggle="tab" href="#tabFunnel"><i class="fas fa-filter mr-1"></i> Funnel, Pipeline &amp; Kontribusi</a></li>
+            <li class="nav-item"><a class="nav-link font-weight-bold" data-toggle="tab" href="#tabDemand"><i class="fas fa-boxes mr-1"></i> Demand Forecast &amp; Stok</a></li>
+            <li class="nav-item"><a class="nav-link font-weight-bold" data-toggle="tab" href="#tabRevenue"><i class="fas fa-file-invoice-dollar mr-1"></i> Target vs Revenue (Invoice)</a></li>
+            <li class="nav-item"><a class="nav-link font-weight-bold" data-toggle="tab" href="#tabKpi"><i class="fas fa-award mr-1"></i> KPI Marketing (4 Komponen)</a></li>
+            <li class="nav-item">
+                <a class="nav-link font-weight-bold" data-toggle="tab" href="#tabOpsMon">
+                    <i class="fas fa-bell mr-1"></i> Plan, Activity, Prospect &amp; Alert
+                    <?php if (count($overdue) > 0): ?><span class="badge badge-danger ml-1"><?= count($overdue) ?></span><?php endif; ?>
+                </a>
+            </li>
+        </ul>
+    </div>
+    <div class="card-body tab-content">
+        <!-- TAB 1: FUNNEL, PIPELINE & MARKETING CONTRIBUTION -->
+        <div class="tab-pane fade show active" id="tabFunnel">
+            <div class="row mb-4">
+                <div class="col-md-5">
+                    <h6 class="font-weight-bold">1. Funnel Dashboard (Daily Activity COOL/WARM → Pipeline HOT/WON/LOST)</h6>
+                    <table class="table table-sm table-bordered">
+                        <thead class="thead-light"><tr><th>Status</th><th class="text-center">Jml</th><th class="text-right">Gross Value</th><th class="text-right">Weighted Value</th></tr></thead>
+                        <tbody>
+                        <?php foreach ($pm['by_status'] as $st => $stVal):
+                            $isDailySrc = (($stVal['source'] ?? '') === 'daily_activity');
+                        ?>
+                            <tr>
+                                <td>
+                                    <strong><?= htmlspecialchars($st) ?></strong>
+                                    <?php if ($isDailySrc): ?>
+                                        <small class="badge badge-light border text-muted ml-1">Daily Activity</small>
+                                    <?php elseif ($st === 'HOT'): ?>
+                                        <small class="badge badge-danger ml-1">Pipeline</small>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="text-center">
+                                    <?= (int)$stVal['count'] ?>
+                                    <?php if ($isDailySrc && !empty($stVal['need_qty'])): ?>
+                                        <br><small class="text-muted"><?= number_format((float)$stVal['need_qty'], 0) ?> qty</small>
+                                    <?php endif; ?>
+                                </td>
+                                <td class="text-right"><?= $isDailySrc ? '<span class="text-muted">-</span>' : ('Rp ' . (rupiah($stVal['gross']) ?: '0')) ?></td>
+                                <td class="text-right"><?= $isDailySrc ? '<span class="text-muted">-</span>' : ('Rp ' . (rupiah($stVal['weighted']) ?: '0')) ?></td>
+                            </tr>
+                        <?php endforeach; ?>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="col-md-7">
+                    <h6 class="font-weight-bold">2. Pipeline &amp; Forecast Closing per Bulan (HOT — Gross vs Weighted)</h6>
+                    <div style="height: 220px; position: relative;">
+                        <canvas id="chartPipelineMonthly"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <h6 class="font-weight-bold">2b. Rincian Pipeline &amp; Forecast Bulanan (Khusus Peluang HOT)</h6>
+            <div class="table-responsive mb-4">
+                <table class="table table-sm table-bordered table-striped">
+                    <thead class="thead-light">
+                        <tr>
+                            <th>Bulan Closing</th>
+                            <th class="text-center">Jml Opp HOT</th>
+                            <th class="text-right">Gross Pipeline (HOT)</th>
+                            <th class="text-right">Weighted Pipeline (Estimasi)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    <?php if (empty($pm['by_month'])): ?>
+                        <tr><td colspan="4" class="text-center text-muted py-2">Belum ada Opportunity HOT aktif dengan Expected Closing Month.</td></tr>
+                    <?php else: foreach ($pm['by_month'] as $bm): ?>
+                        <tr class="<?= $bm['month'] === $f['selected_ym'] ? 'table-primary' : '' ?>">
+                            <td class="font-weight-bold"><?= htmlspecialchars($bm['month']) ?></td>
+                            <td class="text-center"><?= (int)$bm['count'] ?></td>
+                            <td class="text-right font-weight-bold">Rp <?= rupiah($bm['gross']) ?: '0' ?></td>
+                            <td class="text-right font-weight-bold text-primary">Rp <?= rupiah($bm['weighted']) ?: '0' ?></td>
+                        </tr>
+                    <?php endforeach; endif; ?>
+                    </tbody>
+                </table>
+            </div>
+
+            <h6 class="font-weight-bold">3. Marketing Contribution (Pipeline vs Closing vs New Customer vs Omzet Invoice)</h6>
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered table-striped">
+                    <thead class="thead-light">
+                        <tr>
+                            <th>Marketing</th>
+                            <th class="text-center">Opp Aktif</th>
+                            <th class="text-right">Gross Pipeline</th>
+                            <th class="text-right">Weighted Pipeline</th>
+                            <th class="text-center">Closing WON</th>
+                            <th class="text-center">New Customer</th>
+                            <th class="text-right">Omzet Invoice (Accounting)</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    <?php foreach ($kpiRows as $kr): $ct = $kr['contribution']; ?>
+                        <tr>
+                            <td class="font-weight-bold"><?= htmlspecialchars($kr['nama_marketing']) ?></td>
+                            <td class="text-center"><?= (int)$ct['active_pipeline_count'] ?></td>
+                            <td class="text-right">Rp <?= rupiah($ct['gross_pipeline']) ?: '0' ?></td>
+                            <td class="text-right text-primary">Rp <?= rupiah($ct['weighted_pipeline']) ?: '0' ?></td>
+                            <td class="text-center"><span class="badge badge-success"><?= (int)$ct['closed_won_count'] ?></span></td>
+                            <td class="text-center"><?= (int)$ct['new_customer_count'] ?></td>
+                            <td class="text-right font-weight-bold text-success">Rp <?= rupiah($ct['invoice_revenue']) ?: '0' ?> <small class="text-muted">(<?= (int)$ct['invoice_count'] ?> inv)</small></td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- TAB 2: DEMAND FORECAST & STOCK READINESS (SPEC L7 & L8) -->
+        <div class="tab-pane fade" id="tabDemand">
+            <div class="alert alert-light border small mb-3">
+                <strong>Catatan Stock Readiness (Spec L8):</strong> Data stok bersumber read-only dari Inventory (sync: <strong><?= htmlspecialchars($df['stock_sync']['synced_at'] ?: '-') ?></strong>, mutasi masuk terakhir: <strong><?= htmlspecialchars($df['stock_sync']['latest_stock_movement'] ?: '-') ?></strong>). Demand forecast <em>tidak</em> otomatis membuat PR/PO atau reservasi stok.
+            </div>
+
+            <h6 class="font-weight-bold">Demand Forecast by Product &amp; Product/Stock Readiness (Gross vs Weighted)</h6>
+            <div class="table-responsive mb-4">
+                <table class="table table-sm table-bordered table-hover">
+                    <thead class="thead-light">
+                        <tr>
+                            <th>Produk</th>
+                            <th>Kategori</th>
+                            <th class="text-right">Gross Qty</th>
+                            <th class="text-right">Weighted Qty</th>
+                            <th class="text-right">Gross Value</th>
+                            <th class="text-right">Weighted Value</th>
+                            <th class="text-right">Stok Tersedia</th>
+                            <th class="text-right">Stok Terikat</th>
+                            <th class="text-right">Indikasi Pengadaan</th>
+                            <th>Risiko Lead Time / Stok</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    <?php if (empty($df['by_product'])): ?>
+                        <tr><td colspan="10" class="text-center text-muted py-3">Belum ada open Opportunity Product Line.</td></tr>
+                    <?php else: foreach ($df['by_product'] as $bp): ?>
+                        <tr>
+                            <td class="font-weight-bold"><?= htmlspecialchars($bp['nama_produk']) ?></td>
+                            <td><?= htmlspecialchars($bp['kategori']) ?></td>
+                            <td class="text-right font-weight-bold"><?= number_format((float)$bp['gross_qty'], 2) ?> <?= htmlspecialchars($bp['uom']) ?></td>
+                            <td class="text-right text-primary"><?= number_format((float)$bp['weighted_qty'], 2) ?></td>
+                            <td class="text-right text-nowrap">Rp <?= rupiah($bp['gross_value']) ?: '0' ?></td>
+                            <td class="text-right text-nowrap">Rp <?= rupiah($bp['weighted_value']) ?: '0' ?></td>
+                            <td class="text-right"><?= $bp['available_stock'] !== null ? number_format((float)$bp['available_stock'], 0) : '<span class="text-muted">N/A</span>' ?></td>
+                            <td class="text-right"><?= $bp['committed_stock'] !== null ? number_format((float)$bp['committed_stock'], 0) : '<span class="text-muted">-</span>' ?></td>
+                            <td class="text-right"><?= $bp['procurement_need'] !== null ? number_format((float)$bp['procurement_need'], 0) : '-' ?></td>
+                            <td>
+                                <?php if ($bp['has_stock_risk']): ?><span class="badge badge-danger">Stok Kurang</span><?php endif; ?>
+                                <?php if ($bp['has_leadtime_risk']): ?><span class="badge badge-warning">Lead Time Ketat</span><?php endif; ?>
+                                <?php if (!$bp['has_stock_risk'] && !$bp['has_leadtime_risk']): ?><span class="badge badge-success">Aman</span><?php endif; ?>
+                            </td>
+                        </tr>
+                    <?php endforeach; endif; ?>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="row mb-4">
+                <div class="col-md-6">
+                    <h6 class="font-weight-bold">Order Forecast by Target Order Month (Kapan PO Diperkirakan Terbit)</h6>
+                    <table class="table table-sm table-bordered">
+                        <thead class="thead-light"><tr><th>Target Order Month</th><th class="text-right">Gross Qty</th><th class="text-right">Weighted Qty</th><th class="text-right">Gross Value</th></tr></thead>
+                        <tbody>
+                        <?php if (empty($df['by_order_month'])): ?>
+                            <tr><td colspan="4" class="text-center text-muted">Belum ada data.</td></tr>
+                        <?php else: foreach ($df['by_order_month'] as $om): ?>
+                            <tr>
+                                <td><strong><?= htmlspecialchars($om['month']) ?></strong></td>
+                                <td class="text-right"><?= number_format((float)$om['gross_qty'], 2) ?></td>
+                                <td class="text-right text-primary"><?= number_format((float)$om['weighted_qty'], 2) ?></td>
+                                <td class="text-right">Rp <?= rupiah($om['gross_value']) ?: '0' ?></td>
+                            </tr>
+                        <?php endforeach; endif; ?>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="col-md-6">
+                    <h6 class="font-weight-bold">Delivery Demand by Expected Delivery Month (Kapan Barang Dibutuhkan/Dikirim)</h6>
+                    <table class="table table-sm table-bordered">
+                        <thead class="thead-light"><tr><th>Expected Delivery Month</th><th class="text-right">Gross Qty</th><th class="text-right">Weighted Qty</th><th class="text-right">Gross Value</th></tr></thead>
+                        <tbody>
+                        <?php if (empty($df['by_delivery_month'])): ?>
+                            <tr><td colspan="4" class="text-center text-muted">Belum ada data.</td></tr>
+                        <?php else: foreach ($df['by_delivery_month'] as $dm): ?>
+                            <tr>
+                                <td><strong><?= htmlspecialchars($dm['month']) ?></strong></td>
+                                <td class="text-right"><?= number_format((float)$dm['gross_qty'], 2) ?></td>
+                                <td class="text-right text-primary"><?= number_format((float)$dm['weighted_qty'], 2) ?></td>
+                                <td class="text-right">Rp <?= rupiah($dm['gross_value']) ?: '0' ?></td>
+                            </tr>
+                        <?php endforeach; endif; ?>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="row">
+                <div class="col-md-5 mb-3">
+                    <h6 class="font-weight-bold text-success">Confirmed Orders (CLOSED-WON Tervalidasi — Terpisah dari Open Forecast)</h6>
+                    <table class="table table-sm table-bordered">
+                        <thead class="thead-light"><tr><th>Produk</th><th class="text-right">Confirmed Qty</th><th class="text-right">Nilai Confirmed</th></tr></thead>
+                        <tbody>
+                        <?php if (empty($df['confirmed_by_product'])): ?>
+                            <tr><td colspan="3" class="text-center text-muted">Belum ada Confirmed Order.</td></tr>
+                        <?php else: foreach ($df['confirmed_by_product'] as $cf): ?>
+                            <tr>
+                                <td><?= htmlspecialchars($cf['nama_produk']) ?></td>
+                                <td class="text-right font-weight-bold text-success"><?= number_format((float)$cf['qty'], 2) ?> <?= htmlspecialchars($cf['uom']) ?></td>
+                                <td class="text-right">Rp <?= rupiah($cf['value']) ?: '0' ?></td>
+                            </tr>
+                        <?php endforeach; endif; ?>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="col-md-7 mb-3">
+                    <h6 class="font-weight-bold">Forecast vs Actual &amp; Akurasi (Spec L7 &amp; UAT L9.7)</h6>
+                    <div class="table-responsive">
+                        <table class="table table-sm table-bordered">
+                            <thead class="thead-light">
+                                <tr>
+                                    <th>Bulan</th>
+                                    <th class="text-right">Forecast Awal<br><small>(Qty / W.Val)</small></th>
+                                    <th class="text-right">Confirmed Aktual<br><small>(Qty / Nilai)</small></th>
+                                    <th class="text-right">Delivered<br><small>(Qty)</small></th>
+                                    <th class="text-right">Omzet Invoice<br><small>(Accounting)</small></th>
+                                    <th class="text-right">Selisih<br><small>(Qty / Nilai)</small></th>
+                                    <th class="text-center">Tepat Waktu</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                            <?php if (empty($df['forecast_vs_actual'])): ?>
+                                <tr><td colspan="7" class="text-center text-muted">Belum ada data forecast/aktual pada tahun ini.</td></tr>
+                            <?php else: foreach ($df['forecast_vs_actual'] as $sn):
+                                $vq = (float)($sn['variance_qty'] ?? 0);
+                                $vv = (float)($sn['variance_value'] ?? 0);
+                            ?>
+                                <tr>
+                                    <td class="text-nowrap"><strong><?= htmlspecialchars($sn['month']) ?></strong></td>
+                                    <td class="text-right text-nowrap">
+                                        <?= number_format((float)$sn['snap_gross_qty'], 1) ?> u<br>
+                                        <small class="text-muted">Rp <?= rupiah($sn['snap_weighted_value']) ?: '0' ?></small>
+                                    </td>
+                                    <td class="text-right text-nowrap">
+                                        <strong class="text-success"><?= number_format((float)$sn['actual_confirmed_qty'], 1) ?> u</strong><br>
+                                        <small>Rp <?= rupiah($sn['actual_confirmed_value']) ?: '0' ?></small>
+                                    </td>
+                                    <td class="text-right text-nowrap"><?= number_format((float)$sn['actual_delivered_qty'], 1) ?> u</td>
+                                    <td class="text-right text-nowrap text-success font-weight-bold">Rp <?= rupiah($sn['actual_invoice_revenue']) ?: '0' ?></td>
+                                    <td class="text-right text-nowrap">
+                                        <span class="<?= $vq >= 0 ? 'text-success' : 'text-danger' ?>"><?= ($vq >= 0 ? '+' : '') . number_format($vq, 1) ?> u</span><br>
+                                        <small class="<?= $vv >= 0 ? 'text-success' : 'text-danger' ?>"><?= ($vv >= 0 ? '+' : '-') . 'Rp ' . (rupiah(abs($vv)) ?: '0') ?></small>
+                                    </td>
+                                    <td class="text-center">
+                                        <?= $sn['ontime_rate_pct'] !== null ? ('<span class="badge badge-info">' . number_format((float)$sn['ontime_rate_pct'], 0) . '%</span>') : '<span class="text-muted">-</span>' ?>
+                                    </td>
+                                </tr>
+                            <?php endforeach; endif; ?>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- TAB 3: TARGET VS REVENUE (INVOICE ACCOUNTING — SPEC D5 & M) -->
+        <div class="tab-pane fade" id="tabRevenue">
+            <div class="alert alert-success py-2 small">
+                <strong>Sumber Tunggal Omzet Realisasi (Spec M):</strong> Faktur Penjualan / Invoice Accounting berstatus <strong>POSTED</strong> (non-PROFORMA, dikurangi retur, dikali kurs).
+                Sinkronisasi terakhir: <strong><?= htmlspecialchars($inv['last_invoice_at'] ?: 'Belum ada invoice POSTED') ?></strong>
+                <?= !empty($inv['draft_count_bulan']) ? ' • <span class="badge badge-warning">' . (int)$inv['draft_count_bulan'] . ' Invoice DRAFT belum diposting</span>' : '' ?>
+            </div>
+
+            <div class="row mb-3">
+                <div class="col-md-3">
+                    <div class="border rounded p-3 h-100">
+                        <small class="text-muted font-weight-bold">OMZET HARIAN (<?= htmlspecialchars($inv['ref_date']) ?>)</small>
+                        <h5 class="font-weight-bold text-success mb-1">Rp <?= rupiah($inv['omzet_harian']) ?: '0' ?></h5>
+                        <small class="text-muted">Target/hr: Rp <?= rupiah($inv['target_harian']) ?: '0' ?> (<strong><?= number_format((float)$inv['achievement_harian_pct'], 1) ?>%</strong> | Cap: <?= number_format((float)$inv['kpi_harian_capped_pct'], 1) ?>%)</small>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="border rounded p-3 h-100">
+                        <small class="text-muted font-weight-bold">OMZET BULANAN (<?= htmlspecialchars($f['selected_ym']) ?>)</small>
+                        <h5 class="font-weight-bold text-primary mb-1">Rp <?= rupiah($inv['omzet_bulanan']) ?: '0' ?></h5>
+                        <small class="text-muted">Target: Rp <?= rupiah($inv['target_bulanan']) ?: '0' ?> (<strong><?= number_format((float)$inv['achievement_bulanan_pct'], 1) ?>%</strong>)</small>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="border rounded p-3 h-100">
+                        <small class="text-muted font-weight-bold">OMZET TAHUNAN / YTD (<?= (int)$f['tahun'] ?>)</small>
+                        <h5 class="font-weight-bold text-dark mb-1">Rp <?= rupiah($inv['omzet_ytd']) ?: '0' ?></h5>
+                        <small class="text-muted">Target Thn: Rp <?= rupiah($inv['target_tahunan']) ?: '0' ?> (<strong><?= number_format((float)$inv['achievement_ytd_pct'], 1) ?>%</strong>)</small>
+                    </div>
+                </div>
+                <div class="col-md-3">
+                    <div class="border rounded p-3 h-100 bg-light">
+                        <small class="text-muted font-weight-bold">PROYEKSI AKHIR TAHUN (TERPISAH)</small>
+                        <h5 class="font-weight-bold text-info mb-1">Rp <?= rupiah($inv['projected_eoy_weighted']) ?: '0' ?></h5>
+                        <small class="text-muted">YTD Aktual + Weighted Forecast Sisa Tahun (Rp <?= rupiah($inv['remaining_weighted_forecast']) ?: '0' ?>)</small>
+                    </div>
+                </div>
+            </div>
+
+            <div style="height: 240px; position: relative;" class="mb-4">
+                <canvas id="chartDailyInvoice"></canvas>
+            </div>
+
+            <h6 class="font-weight-bold">Pivot Silang Omzet Invoice: Kategori Marketing × Kategori Produk (Spec M5)</h6>
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered table-striped">
+                    <thead class="thead-light">
+                        <tr>
+                            <th>Kategori Marketing</th>
+                            <?php foreach (($inv['pivot_categories'] ?? []) as $cat): ?>
+                                <th class="text-right"><?= htmlspecialchars($cat) ?></th>
+                            <?php endforeach; ?>
+                            <th class="text-right">Total Omzet</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    <?php if (empty($inv['pivot_matrix'])): ?>
+                        <tr><td colspan="<?= count($inv['pivot_categories'] ?? []) + 2 ?>" class="text-center text-muted py-3">Belum ada line item invoice POSTED pada bulan ini.</td></tr>
+                    <?php else:
+                        $colTotals = array_fill_keys($inv['pivot_categories'] ?? [], 0.0);
+                        $grand = 0.0;
+                        foreach ($inv['pivot_matrix'] as $pmRow):
+                            $grand += (float)$pmRow['total'];
+                    ?>
+                        <tr>
+                            <td class="font-weight-bold"><?= htmlspecialchars($pmRow['nama_marketing']) ?></td>
+                            <?php foreach (($inv['pivot_categories'] ?? []) as $cat):
+                                $cv = (float)($pmRow['categories'][$cat] ?? 0);
+                                $colTotals[$cat] += $cv;
+                            ?>
+                                <td class="text-right">Rp <?= rupiah($cv) ?: '0' ?></td>
+                            <?php endforeach; ?>
+                            <td class="text-right font-weight-bold text-success">Rp <?= rupiah($pmRow['total']) ?: '0' ?></td>
+                        </tr>
+                    <?php endforeach; ?>
+                        <tr class="font-weight-bold bg-light">
+                            <td>Total Kategori Produk</td>
+                            <?php foreach (($inv['pivot_categories'] ?? []) as $cat): ?>
+                                <td class="text-right">Rp <?= rupiah($colTotals[$cat]) ?: '0' ?></td>
+                            <?php endforeach; ?>
+                            <td class="text-right text-success">Rp <?= rupiah($grand) ?: '0' ?></td>
+                        </tr>
+                    <?php endif; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- TAB 4: KPI MARKETING 4 KOMPONEN (SPEC E1-E5) -->
+        <div class="tab-pane fade" id="tabKpi">
+            <div class="alert alert-light border small mb-3">
+                <strong>Formula Spec E:</strong> Activity Performance (<strong>25%</strong>) + Customer Engagement (<strong>20%</strong>) + Sales Funnel Performance (<strong>25%</strong>) + Sales Achievement (<strong>30%</strong>: Revenue Invoice 40%, Closing WON 30%, New Customer 20%, Quotation Conv 10%). Skor per indikator dibatasi maks <strong>120%</strong>; indikator tanpa target disesuaikan bobotnya secara proporsional.
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-bordered table-hover">
+                    <thead class="thead-light">
+                        <tr class="text-center">
+                            <th class="text-left">Marketing</th>
+                            <th>Activity (25%)</th>
+                            <th>Engagement (20%)</th>
+                            <th>Funnel (25%)</th>
+                            <th>Sales Ach (30%)</th>
+                            <th>KPI Akhir</th>
+                            <th>Grade</th>
+                            <th>Detail &amp; Sumber</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                    <?php foreach ($kpiRows as $idx => $kr):
+                        $k = $kr['kpi'];
+                        $c = $k['components'];
+                        $gradeBadge = 'badge-secondary';
+                        if ($k['grade'] === 'Excellent') $gradeBadge = 'badge-success';
+                        elseif ($k['grade'] === 'Very Good') $gradeBadge = 'badge-primary';
+                        elseif ($k['grade'] === 'Good') $gradeBadge = 'badge-info';
+                        elseif ($k['grade'] === 'Need Improvement') $gradeBadge = 'badge-warning';
+                        elseif ($k['grade'] === 'Poor') $gradeBadge = 'badge-danger';
+                    ?>
+                        <tr>
+                            <td class="font-weight-bold"><?= htmlspecialchars($kr['nama_marketing']) ?></td>
+                            <td class="text-center"><?= $c['activity_performance']['score'] !== null ? number_format($c['activity_performance']['score'], 1) : '<span class="text-muted">N/A</span>' ?></td>
+                            <td class="text-center"><?= $c['customer_engagement']['score'] !== null ? number_format($c['customer_engagement']['score'], 1) : '<span class="text-muted">N/A</span>' ?></td>
+                            <td class="text-center"><?= $c['sales_funnel_performance']['score'] !== null ? number_format($c['sales_funnel_performance']['score'], 1) : '<span class="text-muted">N/A</span>' ?></td>
+                            <td class="text-center"><?= $c['sales_achievement']['score'] !== null ? number_format($c['sales_achievement']['score'], 1) : '<span class="text-muted">N/A</span>' ?></td>
+                            <td class="text-center font-weight-bold">
+                                <?= $k['final_score'] !== null ? number_format($k['final_score'], 2) : '-' ?>
+                                <?= !empty($k['is_reweighted']) ? '<br><small class="text-muted">(reweight ' . $k['active_weight_total'] . '%)</small>' : '' ?>
+                            </td>
+                            <td class="text-center"><span class="badge <?= $gradeBadge ?> px-2 py-1"><?= htmlspecialchars($k['grade']) ?></span></td>
+                            <td class="text-center">
+                                <button type="button" class="btn btn-xs btn-outline-primary btn-kpi-detail" data-kpi='<?= htmlspecialchars(json_encode($kr), ENT_QUOTES, 'UTF-8') ?>'>
+                                    <i class="fas fa-search-plus"></i> Rincian
+                                </button>
+                            </td>
+                        </tr>
+                    <?php endforeach; ?>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- TAB 5: MONITORING WEEKLY PLAN, DAILY ACTIVITY, PROSPECT & OVERDUE ALERT -->
+        <div class="tab-pane fade" id="tabOpsMon">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-2">
+                <h6 class="font-weight-bold text-danger mb-0"><i class="fas fa-exclamation-triangle mr-1"></i> Follow-up Overdue Alert (&gt;30 Hari Tanpa Kontak Aktual — Spec D3 &amp; F)</h6>
+                <?php if ($is_manager && count($overdue) > 0): ?>
+                    <button type="button" id="btnSendOverdueWa" class="btn btn-xs btn-success"><i class="fab fa-whatsapp mr-1"></i> Kirim Rekap WA Overdue Sekarang</button>
+                <?php endif; ?>
+            </div>
+            <div class="table-responsive mb-4">
+                <table class="table table-sm table-bordered">
+                    <thead class="thead-light"><tr><th>Opportunity</th><th>Prospect</th><th>Owner</th><th>Funnel</th><th>Kontak Terakhir</th><th>Hari Terlambat</th><th>Aksi</th></tr></thead>
+                    <tbody>
+                    <?php if (empty($overdue)): ?>
+                        <tr><td colspan="7" class="text-center text-success py-2">Tidak ada Opportunity aktif yang overdue &gt;30 hari.</td></tr>
+                    <?php else: foreach ($overdue as $ov): ?>
+                        <tr class="table-danger">
+                            <td><code><?= htmlspecialchars($ov['opportunity_code']) ?></code> — <?= htmlspecialchars($ov['title']) ?></td>
+                            <td><?= htmlspecialchars($ov['prospect_nama'] ?: '-') ?></td>
+                            <td><?= htmlspecialchars($ov['owner_nama'] ?: '-') ?></td>
+                            <td><span class="badge badge-danger"><?= htmlspecialchars($ov['funnel_status']) ?></span></td>
+                            <td><?= htmlspecialchars($ov['last_actual_contact_date'] ?: 'Belum ada kontak') ?></td>
+                            <td class="font-weight-bold text-danger"><?= (int)$ov['days_since_contact'] ?> hari</td>
+                            <td><a href="<?= base_url('marketing_pipeline/detail/' . (int)$ov['id']) ?>" class="btn btn-xs btn-danger">Tindak Lanjut</a></td>
+                        </tr>
+                    <?php endforeach; endif; ?>
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="row">
+                <div class="col-md-4 mb-3">
+                    <div class="border rounded p-3 h-100">
+                        <h6 class="font-weight-bold">Weekly Plan Monitoring</h6>
+                        <ul class="list-unstyled small mb-2">
+                            <li>Approved: <strong class="text-success"><?= (int)$planSum['Approved'] ?></strong> (Realized: <strong><?= (int)$planSum['Realized'] ?></strong>)</li>
+                            <li>Submitted (Pending GM): <strong class="text-warning"><?= (int)$planSum['Submitted'] ?></strong></li>
+                            <li>Draft / Revision / Rejected: <?= (int)$planSum['Draft'] ?> / <?= (int)$planSum['Revision'] ?> / <?= (int)$planSum['Rejected'] ?></li>
+                        </ul>
+                        <a href="<?= base_url('marketing_plan') ?>" class="btn btn-xs btn-outline-primary">Buka Weekly Plan →</a>
+                    </div>
+                </div>
+                <div class="col-md-4 mb-3">
+                    <div class="border rounded p-3 h-100">
+                        <h6 class="font-weight-bold">Daily Activity Monitoring</h6>
+                        <ul class="list-unstyled small mb-2">
+                            <li>Verified (Sah KPI): <strong class="text-success"><?= (int)$actSum['Verified'] ?></strong></li>
+                            <li>Pending Verification: <strong class="text-warning"><?= (int)$actSum['Submitted'] ?></strong></li>
+                            <li>Planned vs Unplanned: <strong><?= (int)$actSum['Planned'] ?></strong> vs <strong><?= (int)$actSum['Unplanned'] ?></strong></li>
+                            <li>Prospek: <span class="badge badge-info">COOL <?= (int)($actSum['COOL'] ?? 0) ?></span> <span class="badge badge-warning">WARM <?= (int)($actSum['WARM'] ?? 0) ?></span> <span class="badge badge-danger">HOT <?= (int)($actSum['HOT'] ?? 0) ?></span></li>
+                        </ul>
+                        <a href="<?= base_url('marketing_plan/daily') ?>" class="btn btn-xs btn-outline-success">Buka Daily Activity →</a>
+                    </div>
+                </div>
+                <div class="col-md-4 mb-3">
+                    <div class="border rounded p-3 h-100">
+                        <h6 class="font-weight-bold">Prospect &amp; New Prospect</h6>
+                        <ul class="list-unstyled small mb-2">
+                            <li>Total Prospect Master: <strong><?= (int)$prSum['total_prospects'] ?></strong></li>
+                            <li>New Prospect Bulan Ini: <strong class="text-primary"><?= (int)$prSum['new_this_month'] ?></strong></li>
+                            <li>Indikasi Grup Duplikat: <strong class="<?= $prSum['duplicate_groups'] > 0 ? 'text-danger' : 'text-success' ?>"><?= (int)$prSum['duplicate_groups'] ?></strong></li>
+                        </ul>
+                        <a href="<?= base_url('calonpelanggan') ?>" class="btn btn-xs btn-outline-secondary">Buka Master Calon Pelanggan →</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL DRILL-DOWN KPI PER MARKETING (SPEC F & G) -->
+<div class="modal fade" id="modalKpiDetail" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-primary text-white">
+                <h5 class="modal-title">Rincian KPI &amp; Penelusuran Sumber — <span id="kdName"></span></h5>
+                <button type="button" class="close text-white" data-dismiss="modal">&times;</button>
+            </div>
+            <div class="modal-body" id="kdBody"></div>
+        </div>
+    </div>
+</div>
+</div><!-- /.mkt-v2 -->
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    if (typeof Chart !== 'undefined') {
+        const pipeMonths = <?= json_encode($pm['by_month']) ?>;
+        const elPipe = document.getElementById('chartPipelineMonthly');
+        if (elPipe && pipeMonths.length) {
+            new Chart(elPipe.getContext('2d'), {
+                type: 'bar',
+                data: {
+                    labels: pipeMonths.map(x => x.month),
+                    datasets: [
+                        { label: 'Gross Pipeline', data: pipeMonths.map(x => x.gross), backgroundColor: 'rgba(37, 99, 235, 0.45)', borderColor: '#2563eb', borderWidth: 1 },
+                        { label: 'Weighted Pipeline', data: pipeMonths.map(x => x.weighted), backgroundColor: 'rgba(124, 58, 237, 0.75)', borderColor: '#7c3aed', borderWidth: 1 }
+                    ]
+                },
+                options: { responsive: true, maintainAspectRatio: false, scales: { yAxes: [{ ticks: { beginAtZero: true } }] } }
+            });
+        }
+
+        const dailySeries = <?= json_encode($inv['daily_series'] ?? []) ?>;
+        const elDaily = document.getElementById('chartDailyInvoice');
+        if (elDaily && dailySeries.length) {
+            new Chart(elDaily.getContext('2d'), {
+                type: 'bar',
+                data: {
+                    labels: dailySeries.map(x => x.label),
+                    datasets: [
+                        { label: 'Omzet Invoice Harian', data: dailySeries.map(x => x.omzet), backgroundColor: 'rgba(16, 185, 129, 0.7)' },
+                        { label: 'Target Harian', type: 'line', data: dailySeries.map(x => x.target_harian), borderColor: '#ef4444', fill: false, pointRadius: 0 }
+                    ]
+                },
+                options: { responsive: true, maintainAspectRatio: false, scales: { yAxes: [{ ticks: { beginAtZero: true } }] } }
+            });
+        }
+    }
+
+    const escHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    $(document).on('click', '.btn-kpi-detail', function() {
+        const row = $(this).data('kpi');
+        $('#kdName').text(row.nama_marketing + ' — Skor: ' + (row.kpi.final_score ?? '-') + ' (' + row.kpi.grade + ')');
+        let html = '<table class="table table-sm table-bordered"><thead><tr><th>Komponen / Indikator</th><th class="text-right">Aktual</th><th class="text-right">Target</th><th class="text-right">Raw %</th><th class="text-right">Skor (Cap 120%)</th></tr></thead><tbody>';
+        const compLabels = {
+            activity_performance: 'E1. Activity Performance (25%)',
+            customer_engagement: 'E2. Customer Engagement (20%)',
+            sales_funnel_performance: 'E3. Sales Funnel Performance (25%)',
+            sales_achievement: 'E4. Sales Achievement (30%)'
+        };
+        Object.keys(row.kpi.components).forEach(ck => {
+            const comp = row.kpi.components[ck];
+            html += `<tr class="table-light font-weight-bold"><td colspan="4">${escHtml(compLabels[ck] || ck)}</td><td class="text-right">${comp.score !== null ? escHtml(comp.score) + '%' : 'N/A'}</td></tr>`;
+            Object.values(comp.indicators).forEach(ind => {
+                html += `<tr><td class="pl-4">${escHtml(ind.label)}</td><td class="text-right">${Number(ind.actual).toLocaleString('id-ID')}</td><td class="text-right">${ind.target !== null ? Number(ind.target).toLocaleString('id-ID') : '<span class="text-muted">Belum diatur</span>'}</td><td class="text-right">${ind.raw_pct !== null ? escHtml(ind.raw_pct) + '%' : '-'}</td><td class="text-right font-weight-bold">${ind.score_pct !== null ? escHtml(ind.score_pct) + '%' : '-'}</td></tr>`;
+            });
+        });
+        html += '</tbody></table>';
+        const dd = row.drilldown || {};
+        html += `<div class="small text-muted">
+            <strong>Penelusuran Record Sumber (Spec G):</strong><br>
+            Approved Plans: <code>${escHtml((dd.approved_plans || []).join(', ') || '-')}</code><br>
+            Verified Activities: <code>${escHtml((dd.verified_activities || []).slice(0, 15).join(', ') || '-')}</code><br>
+            Active Opportunities: <code>${escHtml((dd.active_opps || []).join(', ') || '-')}</code><br>
+            CLOSED-WON Validated: <code>${escHtml((dd.won_opps || []).join(', ') || '-')}</code>
+        </div>`;
+        $('#kdBody').html(html);
+        $('#modalKpiDetail').modal('show');
+    });
+
+    $('#btnSendOverdueWa').on('click', function() {
+        Swal.fire({
+            title: 'Kirim Rekap WA Overdue (>30 Hari)?',
+            text: 'Sistem akan mengirim 1 pesan ringkas ke masing-masing Marketing Owner yang memiliki Opportunity overdue + 1 ringkasan ke GM.',
+            icon: 'question',
+            showCancelButton: true,
+            confirmButtonText: 'Ya, Kirim WA'
+        }).then(r => {
+            if (!r.isConfirmed && !r.value) return;
+            $.post('<?= base_url('marketing_dashboard/cron_overdue_wa') ?>', {}, function(res) {
+                if (res && res.status === 'ok') {
+                    Swal.fire('Terkirim', `Rekap ${res.overdue_count} Opportunity overdue telah dikirim (${res.messages_sent} pesan WA).`, 'success');
+                } else {
+                    Swal.fire('Gagal', (res && res.message) ? res.message : 'Gagal mengirim rekap WA.', 'error');
+                }
+            }, 'json');
+        });
+    });
+});
+</script>

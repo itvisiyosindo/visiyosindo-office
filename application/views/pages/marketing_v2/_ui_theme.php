@@ -342,9 +342,9 @@ $mktCanConfig = function_exists('isAdmin') && (isAdmin() || isHrd() || isEksekut
                 <div class="mkt-v2-hero-desc"><?= htmlspecialchars($page_desc) ?></div>
             </div>
         </div>
-        <nav class="mkt-v2-subnav" aria-label="Navigasi Sistem Marketing Terintegrasi">
-            <a href="<?= base_url('marketing_dashboard') ?>" class="<?= $mktSeg1 === 'marketing_dashboard' ? 'active' : '' ?>">
-                <i class="fas fa-chart-pie"></i> Dashboard &amp; KPI
+        <nav class="mkt-v2-subnav" aria-label="Navigasi Marketing CRM">
+            <a href="<?= base_url('marketing_dashboard') ?>" class="<?= ($mktSeg1 === 'marketing_dashboard' && $mktSeg2 !== 'kpi') ? 'active' : '' ?>">
+                <i class="fas fa-chart-bar"></i> Dashboard Marketing
             </a>
             <a href="<?= base_url('marketing_plan') ?>" class="<?= ($mktSeg1 === 'marketing_plan' && $mktSeg2 !== 'daily') ? 'active' : '' ?>">
                 <i class="fas fa-calendar-week"></i> Weekly Plan &amp; Transfer
@@ -352,8 +352,14 @@ $mktCanConfig = function_exists('isAdmin') && (isAdmin() || isHrd() || isEksekut
             <a href="<?= base_url('marketing_plan/daily') ?>" class="<?= ($mktSeg1 === 'marketing_plan' && $mktSeg2 === 'daily') ? 'active' : '' ?>">
                 <i class="fas fa-clipboard-check"></i> Daily Activity &amp; Verifikasi
             </a>
-            <a href="<?= base_url('marketing_pipeline') ?>" class="<?= $mktSeg1 === 'marketing_pipeline' ? 'active' : '' ?>">
+            <a href="<?= base_url('marketing_pipeline/funnel') ?>" class="<?= ($mktSeg1 === 'marketing_pipeline' && $mktSeg2 === 'funnel') ? 'active' : '' ?>">
+                <i class="fas fa-history"></i> Data Funnel
+            </a>
+            <a href="<?= base_url('marketing_pipeline') ?>" class="<?= ($mktSeg1 === 'marketing_pipeline' && $mktSeg2 !== 'funnel') ? 'active' : '' ?>">
                 <i class="fas fa-funnel-dollar"></i> Opportunity &amp; Pipeline
+            </a>
+            <a href="<?= base_url('marketing_dashboard/kpi') ?>" class="<?= ($mktSeg1 === 'marketing_dashboard' && $mktSeg2 === 'kpi') ? 'active' : '' ?>">
+                <i class="fas fa-award"></i> Target &amp; KPI
             </a>
             <?php if ($mktCanConfig): ?>
             <a href="<?= base_url('marketing_config') ?>" class="<?= $mktSeg1 === 'marketing_config' ? 'active' : '' ?>">
