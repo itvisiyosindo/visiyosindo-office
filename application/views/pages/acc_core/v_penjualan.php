@@ -459,7 +459,15 @@ document.addEventListener('DOMContentLoaded', function() {
         return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
     function fmtNum(v) {
-        return Number(v || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        var n = Number(v || 0);
+        if (Math.abs(n - Math.round(n)) < 0.005) {
+            return Math.round(n).toLocaleString('id-ID');
+        }
+        return n.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    }
+    function roundCur(v, isIdr) {
+        var n = Number((Number(v || 0)).toFixed(6));
+        return isIdr ? Math.round(n) : (Math.round(n * 100) / 100);
     }
 
     function buildBarangOpts(selId) {
@@ -487,25 +495,26 @@ document.addEventListener('DOMContentLoaded', function() {
     }
 
     function recalcInv() {
+        var isIdr = (($('#inv_curr').val() || 'IDR').toUpperCase() === 'IDR');
         var sub = 0, disc = 0;
         $('#tbodyInvLines tr').each(function() {
-            var q = parseFloat($(this).find('.inv-qty').val() || 0);
-            var p = parseFloat($(this).find('.inv-harga').val() || 0);
-            var d = parseFloat($(this).find('.inv-disc').val() || 0);
-            var gross = q * p;
-            var net = Math.max(0, gross - d);
-            sub += gross;
-            disc += d;
+            var q = Math.max(0, parseFloat($(this).find('.inv-qty').val() || 0));
+            var p = Math.max(0, parseFloat($(this).find('.inv-harga').val() || 0));
+            var d = roundCur(Math.max(0, parseFloat($(this).find('.inv-disc').val() || 0)), isIdr);
+            var gross = roundCur(q * p, isIdr);
+            var net = roundCur(Math.max(0, gross - d), isIdr);
+            sub = roundCur(sub + gross, isIdr);
+            disc = roundCur(disc + d, isIdr);
             $(this).find('.inv-line-net').text(fmtNum(net));
         });
-        var netBase = Math.max(0, sub - disc);
+        var netBase = roundCur(Math.max(0, sub - disc), isIdr);
         var modePajak = $('#inv_mode_pajak').val() || 'PPN_EXCLUDE';
         var jenisFaktur = $('#inv_jenis_faktur').val() || 'REGULER';
         var kode = $('#inv_kode_pajak').val() || '04';
         var optPersen = parseFloat($('#inv_tarif_pajak option:selected').data('persen'));
         var rate = (modePajak === 'NON_PPN' || optPersen === 0) ? 0 : tarifPpnPref;
-        var ongkir = parseFloat($('#inv_ongkir').val() || 0);
-        var dpPotong = Math.max(0, parseFloat($('#inv_dp_potong').val() || 0));
+        var ongkir = roundCur(Math.max(0, parseFloat($('#inv_ongkir').val() || 0)), isIdr);
+        var dpPotong = roundCur(Math.max(0, parseFloat($('#inv_dp_potong').val() || 0)), isIdr);
         var pemungut = (modePajak !== 'NON_PPN') && (kode === '02' || kode === '03');
 
         // Disable Coretax code selector when Non-PPN
@@ -525,30 +534,35 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#btnSaveInvPost').show();
         }
 
-        var dpp = netBase, dppLain = 0, ppn = 0, grand = 0;
+        var dpp = netBase, dppLain = 0, ppn = 0, grand = 0, tagih = 0;
         if (modePajak === 'NON_PPN' || kode === '07' || kode === '08' || rate === 0) {
             dpp = netBase; dppLain = 0; ppn = 0;
-            grand = dpp + ongkir;
+            grand = roundCur(dpp + ongkir, isIdr);
+            tagih = roundCur(Math.max(0, grand - dpPotong), isIdr);
         } else if (modePajak === 'PPN_INCLUDE') {
             var useLain = (kode === '04' || (useDppLainPref && pemungut));
             var effRate = useLain ? ((rate / 100) * (11 / 12)) : (rate / 100);
-            dpp = Math.round((netBase / (1 + effRate)) * 100) / 100;
-            ppn = Math.round((netBase - dpp) * 100) / 100;
-            dppLain = useLain ? (Math.round(dpp * (11 / 12) * 100) / 100) : dpp;
-            grand = netBase + ongkir;
+            var grossDpp = roundCur(netBase / (1 + effRate), isIdr);
+            dpp = roundCur(Math.max(0, grossDpp - dpPotong), isIdr);
+            var dppLainExactInc = useLain ? (dpp * (11 / 12)) : dpp;
+            dppLain = roundCur(dppLainExactInc, isIdr);
+            ppn = dpPotong > 0 ? roundCur(dppLainExactInc * (rate / 100), isIdr) : roundCur(netBase - grossDpp, isIdr);
+            grand = dpPotong > 0 ? roundCur(dpp + ppn + ongkir, isIdr) : roundCur(netBase + ongkir, isIdr);
+            tagih = pemungut ? roundCur(dpp + ongkir, isIdr) : roundCur(dpp + ppn + ongkir, isIdr);
         } else if (kode === '04' || (useDppLainPref && pemungut)) {
-            dpp = netBase;
-            dppLain = Math.round(dpp * (11 / 12) * 100) / 100;
-            ppn = Math.round(dppLain * (rate / 100) * 100) / 100;
-            grand = dpp + ppn + ongkir;
+            dpp = roundCur(Math.max(0, netBase - dpPotong), isIdr);
+            var dppLainExact = dpp * (11 / 12);
+            dppLain = roundCur(dppLainExact, isIdr);
+            ppn = roundCur(dppLainExact * (rate / 100), isIdr);
+            grand = roundCur(dpp + ppn + ongkir, isIdr);
+            tagih = pemungut ? roundCur(dpp + ongkir, isIdr) : grand;
         } else {
-            dpp = netBase;
+            dpp = roundCur(Math.max(0, netBase - dpPotong), isIdr);
             dppLain = dpp;
-            ppn = Math.round(dpp * (rate / 100) * 100) / 100;
-            grand = dpp + ppn + ongkir;
+            ppn = roundCur(dpp * (rate / 100), isIdr);
+            grand = roundCur(dpp + ppn + ongkir, isIdr);
+            tagih = pemungut ? roundCur(dpp + ongkir, isIdr) : grand;
         }
-        var baseTagih = pemungut ? (dpp + ongkir) : grand;
-        var tagih = Math.max(0, Math.round((baseTagih - dpPotong) * 100) / 100);
 
         $('#sumSub').text(fmtNum(sub));
         $('#sumDisc').text(fmtNum(disc));
@@ -871,9 +885,10 @@ document.addEventListener('DOMContentLoaded', function() {
 
     $('#inv_curr').on('change', function() {
         var c = $(this).val();
-        if (c === 'IDR') { $('#inv_kurs').val('1'); return; }
+        if (c === 'IDR') { $('#inv_kurs').val('1'); recalcInv(); return; }
         $.getJSON(baseUrl + 'acc_jurnal/ajax_get_kurs', { currency_code: c, tgl: $('#inv_tgl').val() }, function(res) {
             if (res.status === 'success') $('#inv_kurs').val(res.data.kurs);
+            recalcInv();
         });
     });
 

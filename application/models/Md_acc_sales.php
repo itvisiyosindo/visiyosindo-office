@@ -273,13 +273,15 @@ class Md_acc_sales extends CI_Model
         $pembilang = 11,
         $penyebut = 12,
         $modePajak = 'PPN_EXCLUDE',
-        $dpPotong = 0.0
+        $dpPotong = 0.0,
+        $precision = 0
     ) {
-        $sub    = round(max(0.0, (float) $subtotal), 2);
-        $disc   = round(max(0.0, (float) $diskon), 2);
-        $ong    = round(max(0.0, (float) $ongkir), 2);
-        $net    = round(max(0.0, $sub - $disc), 2);
-        $dp     = round(max(0.0, (float) $dpPotong), 2);
+        $prec   = max(0, (int) $precision);
+        $sub    = round(max(0.0, (float) $subtotal), $prec);
+        $disc   = round(max(0.0, (float) $diskon), $prec);
+        $ong    = round(max(0.0, (float) $ongkir), $prec);
+        $net    = round(max(0.0, $sub - $disc), $prec);
+        $dp     = round(max(0.0, (float) $dpPotong), $prec);
         $mode   = strtoupper(trim((string) $modePajak));
         if (!in_array($mode, ['PPN_EXCLUDE', 'PPN_INCLUDE', 'NON_PPN'], true)) {
             $mode = 'PPN_EXCLUDE';
@@ -293,31 +295,33 @@ class Md_acc_sales extends CI_Model
             $dpp        = $net;
             $dppLain    = 0.0;
             $ppn        = 0.0;
-            $grandTotal = round($dpp + $ong, 2);
-            $piutang    = round(max(0.0, $grandTotal - $dp), 2);
+            $grandTotal = round($dpp + $ong, $prec);
+            $piutang    = round(max(0.0, $grandTotal - $dp), $prec);
         } elseif ($mode === 'PPN_INCLUDE') {
-            $useLain    = ($kode === '04' || ($gunakanDppNilaiLain && $pemungut === 1));
-            $effRate    = $useLain ? (($rate / 100.0) * $ratio) : ($rate / 100.0);
-            $grossDpp   = round($net / (1.0 + $effRate), 2);
-            $taxableDpp = round(max(0.0, $grossDpp - $dp), 2);
-            $dpp        = $taxableDpp;
-            $dppLain    = $useLain ? round($dpp * $ratio, 2) : $dpp;
-            $ppn        = ($dp > 0.0) ? round($dppLain * ($rate / 100.0), 2) : round($net - $grossDpp, 2);
-            $grandTotal = ($dp > 0.0) ? round($dpp + $ppn + $ong, 2) : round($net + $ong, 2);
-            $piutang    = $pemungut ? round($dpp + $ong, 2) : round($dpp + $ppn + $ong, 2);
+            $useLain      = ($kode === '04' || ($gunakanDppNilaiLain && $pemungut === 1));
+            $effRate      = $useLain ? (($rate / 100.0) * $ratio) : ($rate / 100.0);
+            $grossDpp     = round($net / (1.0 + $effRate), $prec);
+            $taxableDpp   = round(max(0.0, $grossDpp - $dp), $prec);
+            $dpp          = $taxableDpp;
+            $dppLainExact = $useLain ? ($dpp * $ratio) : $dpp;
+            $dppLain      = round($dppLainExact, $prec);
+            $ppn          = ($dp > 0.0) ? round($dppLainExact * ($rate / 100.0), $prec) : round($net - $grossDpp, $prec);
+            $grandTotal   = ($dp > 0.0) ? round($dpp + $ppn + $ong, $prec) : round($net + $ong, $prec);
+            $piutang      = $pemungut ? round($dpp + $ong, $prec) : round($dpp + $ppn + $ong, $prec);
         } elseif ($kode === '04' || ($gunakanDppNilaiLain && $pemungut === 1)) {
             // UU PPN: DP already taxed on FAKTUR_DIMUKA reduces remaining taxable DPP so PPN is never double-charged
-            $dpp        = round(max(0.0, $net - $dp), 2);
-            $dppLain    = round($dpp * $ratio, 2);
-            $ppn        = round($dppLain * ($rate / 100.0), 2);
-            $grandTotal = round($dpp + $ppn + $ong, 2);
-            $piutang    = $pemungut ? round($dpp + $ong, 2) : $grandTotal;
+            $dpp          = round(max(0.0, $net - $dp), $prec);
+            $dppLainExact = $dpp * $ratio;
+            $dppLain      = round($dppLainExact, $prec);
+            $ppn          = round($dppLainExact * ($rate / 100.0), $prec);
+            $grandTotal   = round($dpp + $ppn + $ong, $prec);
+            $piutang      = $pemungut ? round($dpp + $ong, $prec) : $grandTotal;
         } else {
-            $dpp        = round(max(0.0, $net - $dp), 2);
+            $dpp        = round(max(0.0, $net - $dp), $prec);
             $dppLain    = $dpp;
-            $ppn        = round($dpp * ($rate / 100.0), 2);
-            $grandTotal = round($dpp + $ppn + $ong, 2);
-            $piutang    = $pemungut ? round($dpp + $ong, 2) : $grandTotal;
+            $ppn        = round($dpp * ($rate / 100.0), $prec);
+            $grandTotal = round($dpp + $ppn + $ong, $prec);
+            $piutang    = $pemungut ? round($dpp + $ong, $prec) : $grandTotal;
         }
 
         return [
@@ -972,21 +976,22 @@ class Md_acc_sales extends CI_Model
             }
         }
 
-        $subtotal = 0.0;
-        $diskon   = 0.0;
+        $precision  = ($curr === 'IDR') ? 0 : 2;
+        $subtotal   = 0.0;
+        $diskon     = 0.0;
         $cleanItems = [];
         foreach ($items as $it) {
             $idBarang = (int) ($it['id_barang'] ?? 0);
             $qty      = round(max(0, (float) ($it['qty'] ?? 0)), 4);
             $harga    = round(max(0, (float) ($it['harga'] ?? 0)), 2);
-            $discLine = round(max(0, (float) ($it['discount'] ?? 0)), 2);
+            $discLine = round(max(0, (float) ($it['discount'] ?? 0)), $precision);
             if ($idBarang <= 0 || $qty <= 0) {
                 continue;
             }
-            $gross    = round($qty * $harga, 2);
-            $netLine  = round(max(0.0, $gross - $discLine), 2);
-            $subtotal = round($subtotal + $gross, 2);
-            $diskon   = round($diskon + $discLine, 2);
+            $gross    = round($qty * $harga, $precision);
+            $netLine  = round(max(0.0, $gross - $discLine), $precision);
+            $subtotal = round($subtotal + $gross, $precision);
+            $diskon   = round($diskon + $discLine, $precision);
             $cleanItems[] = [
                 'id_barang'             => $idBarang,
                 'qty'                   => $qty,
@@ -1010,7 +1015,7 @@ class Md_acc_sales extends CI_Model
         if (!in_array($modePajak, ['PPN_EXCLUDE', 'PPN_INCLUDE', 'NON_PPN'], true)) {
             $modePajak = 'PPN_EXCLUDE';
         }
-        $dpPotong = round(max(0.0, (float) ($h['dp_potong_dec'] ?? 0)), 2);
+        $dpPotong = round(max(0.0, (float) ($h['dp_potong_dec'] ?? 0)), $precision);
 
         // Proforma is strictly non-journal
         if ($jenisFaktur === 'PROFORMA') {
@@ -1027,7 +1032,8 @@ class Md_acc_sales extends CI_Model
             $pemb,
             $peny,
             $modePajak,
-            $dpPotong
+            $dpPotong,
+            $precision
         );
 
         if ($postNow && (float) ($taxCalc['grand_total'] ?? 0) <= 0) {
@@ -1924,6 +1930,7 @@ class Md_acc_sales extends CI_Model
             return $periodCheck;
         }
 
+        $retPrec  = (strtoupper((string) ($inv->currency_code ?? 'IDR')) === 'IDR') ? 0 : 2;
         $dppRetur = 0.0;
         $clean    = [];
         foreach ($items as $it) {
@@ -1933,8 +1940,8 @@ class Md_acc_sales extends CI_Model
             if ($idBarang <= 0 || $qty <= 0) {
                 continue;
             }
-            $sub      = round($qty * $harga, 2);
-            $dppRetur = round($dppRetur + $sub, 2);
+            $sub      = round($qty * $harga, $retPrec);
+            $dppRetur = round($dppRetur + $sub, $retPrec);
             $clean[]  = ['id_barang' => $idBarang, 'qty' => $qty, 'harga_satuan' => $harga, 'subtotal' => $sub];
         }
         if (empty($clean)) {
@@ -1956,10 +1963,12 @@ class Md_acc_sales extends CI_Model
             (int) ($setting->gunakan_dpp_nilai_lain ?? 1) === 1,
             (int) ($setting->pembilang_dpp_nilai_lain ?? 11),
             (int) ($setting->penyebut_dpp_nilai_lain ?? 12),
-            $modePajak
+            $modePajak,
+            0.0,
+            $retPrec
         );
         $ppnRetur = ($modePajak === 'NON_PPN' || $inv->ppn_dipungut_pemungut) ? 0.0 : $taxCalc['ppn'];
-        $totRetur = round($dppRetur + $ppnRetur, 2);
+        $totRetur = round($dppRetur + $ppnRetur, $retPrec);
 
         if ($totRetur > ((float) $inv->sisa_piutang_dec + 0.01)) {
             return ['ok' => false, 'error' => 'Total retur melebihi sisa piutang invoice (Rp ' . number_format($inv->sisa_piutang_dec, 0, ',', '.') . ').'];

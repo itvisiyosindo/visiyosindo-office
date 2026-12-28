@@ -106,7 +106,7 @@
         <div class="kwt-footer">
             <div>
                 <div style="font-size:11px; color:#64748b; margin-bottom:4px;">Jumlah Pembayaran:</div>
-                <div class="kwt-amount-box"><?= htmlspecialchars($currCode) ?> <?= number_format($nominal, 2, ',', '.') ?></div>
+                <div class="kwt-amount-box"><?= htmlspecialchars($currCode) ?> <?= abs($nominal - round($nominal)) < 0.005 ? number_format(round($nominal), 0, ',', '.') : number_format($nominal, 2, ',', '.') ?></div>
             </div>
             <div class="sig-box">
                 <div><?= date('d F Y', strtotime($inv->tgl_invoice ?: date('Y-m-d'))) ?></div>

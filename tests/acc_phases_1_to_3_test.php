@@ -302,4 +302,22 @@ assert_eq(Md_acc_inv_ext::buildAutoKodeBarang(1735357763), '1735357763VYM', 'bui
 $vBrgSrc = file_get_contents(__DIR__ . '/../application/views/pages/acc_core/v_barang_jasa.php');
 assert_ok(strpos($vBrgSrc, 'placeholder="(Otomatis jika kosong)"') !== false, 'v_barang_jasa allows blank kode_barang for auto-generation');
 
-echo "ALL FASE 1-3 + OFFICE INTEGRATION TESTS PASSED (16 suites verified)\n";
+// 17. Pembulatan Rupiah Penuh (Normal >= 0,5 naik) di Faktur Penjualan & Keseimbangan Jurnal GL
+$r555 = Md_acc_sales::calculateInvoiceTax(555550, 0, 0, '04', 12.0, true, 11, 12, 'PPN_EXCLUDE', 0, 0);
+assert_eq($r555['dpp'], 555550.0, 'IDR 555.550 DPP = 555.550');
+assert_eq($r555['dpp_nilai_lain'], 509254.0, 'IDR 555.550 DPP Nilai Lain bulat = 509.254');
+assert_eq($r555['ppn'], 61111.0, 'IDR 555.550 PPN 11% (61.110,50) dibulatkan normal -> 61.111');
+assert_eq($r555['grand_total'], 616661.0, 'IDR 555.550 Grand Total (616.660,50) -> 616.661');
+assert_eq($r555['piutang_tagih'], 616661.0, 'IDR 555.550 Piutang Tagih == Grand Total 616.661');
+assert_eq($r555['piutang_tagih'], $r555['dpp'] + $r555['ppn'] + $r555['ongkir'], 'IDR PPN_EXCLUDE rounded journal strictly balanced');
+
+$rInc = Md_acc_sales::calculateInvoiceTax(100000, 0, 0, '04', 12.0, true, 11, 12, 'PPN_INCLUDE', 0, 0);
+assert_eq($rInc['dpp'], 90090.0, 'IDR 100.000 PPN_INCLUDE DPP = 90.090');
+assert_eq($rInc['ppn'], 9910.0, 'IDR 100.000 PPN_INCLUDE PPN = 9.910');
+assert_eq($rInc['grand_total'], 100000.0, 'IDR 100.000 PPN_INCLUDE Grand Total exact 100.000');
+assert_eq($rInc['dpp'] + $rInc['ppn'], $rInc['grand_total'], 'IDR PPN_INCLUDE rounded journal strictly balanced');
+
+$rUsd = Md_acc_sales::calculateInvoiceTax(555.55, 0, 0, '04', 12.0, true, 11, 12, 'PPN_EXCLUDE', 0, 2);
+assert_eq($rUsd['ppn'], 61.11, 'Non-IDR (precision=2) preserves 2 decimal places');
+
+echo "ALL FASE 1-3 + OFFICE INTEGRATION TESTS PASSED (17 suites verified)\n";
