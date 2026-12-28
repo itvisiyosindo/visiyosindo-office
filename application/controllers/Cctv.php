@@ -44,6 +44,31 @@ class Cctv extends CI_Controller
         return Md_cctv::normalizeBaseUrl($raw ?: '/cctv-stream');
     }
 
+    private function getSnapshotRoot()
+    {
+        $raw = isset($_ENV['CCTV_SNAPSHOT_DIR']) ? $_ENV['CCTV_SNAPSHOT_DIR'] : getenv('CCTV_SNAPSHOT_DIR');
+        $dir = trim((string) $raw);
+        if ($dir === '') {
+            $dir = FCPATH . 'uploads' . DIRECTORY_SEPARATOR . 'cctv_snap';
+        }
+        Md_cctv::ensureSnapshotRoot($dir);
+        return $dir;
+    }
+
+    private function maybeCleanupFolder($rootDir, $folder)
+    {
+        if (!preg_match('/^[a-zA-Z0-9_-]{1,60}$/', (string) $folder)) {
+            return;
+        }
+        $stamp = rtrim($rootDir, '/\\') . DIRECTORY_SEPARATOR . '.last_cleanup_' . $folder;
+        $last = @filemtime($stamp);
+        if ($last !== false && (time() - $last) < 60) {
+            return;
+        }
+        @touch($stamp);
+        Md_cctv::cleanupSnapshots($rootDir, 2, $folder);
+    }
+
     public function index()
     {
         $this->requireAccess(false);
@@ -104,6 +129,101 @@ class Cctv extends CI_Controller
         $this->output->set_status_header(403)->set_output('Forbidden');
     }
 
+    /**
+     * Sajikan foto FTP snapshot terbaru untuk 1 kamera (dilindungi login & role CCTV).
+     */
+    public function snapshot($id = 0)
+    {
+        $this->requireAccess(true);
+
+        $cam = $this->md_cctv->getById((int) $id);
+        $canManage = function_exists('canManageCctv') && canManageCctv();
+        if (!$cam || (!$canManage && empty($cam->is_active))) {
+            $this->output
+                ->set_status_header(404)
+                ->set_header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0')
+                ->set_content_type('application/json', 'utf-8')
+                ->set_output(json_encode(['status' => 'not_found']));
+            return;
+        }
+
+        $camBaseUrl = Md_cctv::resolveBaseUrl(isset($cam->stream_base_url) ? $cam->stream_base_url : '', $this->getStreamBaseUrl());
+        $spec = Md_cctv::parseSnapshotSpec($camBaseUrl, $cam->stream_key, $cam->urutan);
+        if ($spec === null) {
+            $this->output
+                ->set_status_header(400)
+                ->set_header('Cache-Control: no-store')
+                ->set_content_type('application/json', 'utf-8')
+                ->set_output(json_encode(['status' => 'not_snapshot_mode']));
+            return;
+        }
+
+        $rootDir = $this->getSnapshotRoot();
+        Md_cctv::ensureLocationSnapshotDir($rootDir, $spec['folder']);
+        $latest = Md_cctv::findLatestSnapshot($rootDir, $spec);
+        $this->maybeCleanupFolder($rootDir, $spec['folder']);
+
+        if ($latest === null) {
+            $this->output
+                ->set_status_header(404)
+                ->set_header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0')
+                ->set_header('X-Snapshot-Status: waiting')
+                ->set_content_type('application/json', 'utf-8')
+                ->set_output(json_encode([
+                    'status'  => 'waiting',
+                    'folder'  => $spec['folder'],
+                    'channel' => $spec['channel'],
+                ]));
+            return;
+        }
+
+        $age = max(0, time() - (int) $latest['mtime']);
+        $bytes = @file_get_contents($latest['path']);
+        if ($bytes === false) {
+            $this->output->set_status_header(404)->set_header('Cache-Control: no-store')->set_output('');
+            return;
+        }
+
+        $this->output
+            ->set_status_header(200)
+            ->set_header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0')
+            ->set_header('Pragma: no-cache')
+            ->set_header('X-Content-Type-Options: nosniff')
+            ->set_header('X-Snapshot-Time: ' . date('H:i:s', (int) $latest['mtime']))
+            ->set_header('X-Snapshot-Date: ' . date('Y-m-d H:i:s', (int) $latest['mtime']))
+            ->set_header('X-Snapshot-Age: ' . $age)
+            ->set_content_type('image/jpeg')
+            ->set_output($bytes);
+    }
+
+    /**
+     * Endpoint / CLI untuk cron pembersihan foto FTP lama (tiap 5 menit di cPanel).
+     */
+    public function cleanup_snapshots()
+    {
+        $authorized = is_cli() || (function_exists('canManageCctv') && canManageCctv());
+        if (!$authorized) {
+            $expected = isset($_ENV['CCTV_CLEANUP_TOKEN']) ? trim((string) $_ENV['CCTV_CLEANUP_TOKEN']) : trim((string) getenv('CCTV_CLEANUP_TOKEN'));
+            $given = trim((string) $this->input->get('token', true));
+            if ($expected !== '' && $given !== '' && hash_equals($expected, $given)) {
+                $authorized = true;
+            }
+        }
+        if (!$authorized) {
+            $this->output
+                ->set_status_header(403)
+                ->set_content_type('application/json', 'utf-8')
+                ->set_output(json_encode(['status' => 'forbidden']));
+            return;
+        }
+
+        $stats = Md_cctv::cleanupSnapshots($this->getSnapshotRoot(), 2);
+        $this->output
+            ->set_status_header(200)
+            ->set_content_type('application/json', 'utf-8')
+            ->set_output(json_encode(['status' => 'ok', 'stats' => $stats]));
+    }
+
     public function save()
     {
         $this->requireAccess(false);
@@ -131,12 +251,20 @@ class Cctv extends CI_Controller
             $merek = 'Lainnya';
         }
 
+        $normalizedBaseUrl = $rawBaseUrl !== '' ? substr(Md_cctv::normalizeBaseUrl($rawBaseUrl), 0, 255) : null;
+        if ($normalizedBaseUrl !== null) {
+            $snapSpec = Md_cctv::parseSnapshotSpec($normalizedBaseUrl, $streamKey, $urutan);
+            if ($snapSpec !== null) {
+                Md_cctv::ensureLocationSnapshotDir($this->getSnapshotRoot(), $snapSpec['folder']);
+            }
+        }
+
         $payload = [
             'lokasi'          => substr($lokasi, 0, 100),
             'nama_kamera'     => substr($nama, 0, 120),
             'stream_key'      => $streamKey,
             'stream_key_hd'   => $streamKeyHd !== '' ? $streamKeyHd : null,
-            'stream_base_url' => $rawBaseUrl !== '' ? substr(Md_cctv::normalizeBaseUrl($rawBaseUrl), 0, 255) : null,
+            'stream_base_url' => $normalizedBaseUrl,
             'merek'           => $merek,
             'urutan'          => $urutan,
             'is_active'       => $isActive,
@@ -176,7 +304,9 @@ class Cctv extends CI_Controller
         }
 
         $lokasi = trim((string) $this->input->post('lokasi', true));
+        $mode = trim((string) $this->input->post('relay_mode', true));
         $rawUrl = trim((string) $this->input->post('stream_base_url', true));
+        $ftpFolder = preg_replace('/[^a-zA-Z0-9_-]/', '', trim((string) $this->input->post('ftp_folder', true)));
         $activateAll = (bool) $this->input->post('activate_all', true);
 
         if ($lokasi === '' || $lokasi === 'ALL') {
@@ -184,8 +314,22 @@ class Cctv extends CI_Controller
             redirect(base_url('cctv'));
         }
 
+        if ($mode === 'snapshot') {
+            if ($ftpFolder === '') {
+                $this->session->set_flashdata('cctv_error', 'Nama folder FTP wajib diisi (contoh: lt3, lt2, gudang, yogja).');
+                redirect(base_url('cctv?lokasi=' . rawurlencode($lokasi)));
+            }
+            $rawUrl = 'snapshot://' . substr($ftpFolder, 0, 60);
+            Md_cctv::ensureLocationSnapshotDir($this->getSnapshotRoot(), substr($ftpFolder, 0, 60));
+        } elseif ($rawUrl !== '' && Md_cctv::isSnapshotUrl($rawUrl)) {
+            $spec = Md_cctv::parseSnapshotSpec($rawUrl);
+            if ($spec !== null) {
+                Md_cctv::ensureLocationSnapshotDir($this->getSnapshotRoot(), $spec['folder']);
+            }
+        }
+
         $this->md_cctv->updateLocationBaseUrl($lokasi, $rawUrl, $activateAll);
-        $this->session->set_flashdata('cctv_success', 'URL relay untuk lokasi "' . $lokasi . '" berhasil diperbarui.');
+        $this->session->set_flashdata('cctv_success', 'Sumber CCTV untuk lokasi "' . $lokasi . '" berhasil diperbarui.');
         redirect(base_url('cctv?lokasi=' . rawurlencode($lokasi)));
     }
 }

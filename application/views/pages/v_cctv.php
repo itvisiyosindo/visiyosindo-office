@@ -54,25 +54,60 @@
 		padding-top: 56.25%;
 		background: #000;
 	}
-	.cctv-player-wrap iframe {
+	.cctv-player-wrap iframe,
+	.cctv-player-wrap img.cctv-snap-img {
 		position: absolute;
 		inset: 0;
 		width: 100%;
 		height: 100%;
 		border: 0;
+		object-fit: contain;
+		background: #000;
 	}
+	.cctv-snap-placeholder {
+		position: absolute;
+		inset: 0;
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: center;
+		color: #9aa5bb;
+		font-size: 12px;
+		text-align: center;
+		padding: 12px;
+		background: #0d1017;
+	}
+	.cctv-snap-badge {
+		position: absolute;
+		left: 8px;
+		bottom: 8px;
+		z-index: 2;
+		padding: 2px 7px;
+		border-radius: 4px;
+		font-size: 11px;
+		font-weight: 600;
+		background: rgba(15, 19, 28, 0.78);
+		color: #d6deed;
+		pointer-events: none;
+	}
+	.cctv-snap-badge.is-live { color: #6ef0a0; }
+	.cctv-snap-badge.is-stale { color: #ffd166; }
+	.cctv-snap-badge.is-offline { color: #ff7b7b; }
 	.cctv-modal-player {
 		position: relative;
 		width: 100%;
 		padding-top: 56.25%;
 		background: #000;
 	}
-	.cctv-modal-player iframe {
+	.cctv-modal-player iframe,
+	.cctv-modal-player img {
 		position: absolute;
 		inset: 0;
 		width: 100%;
 		height: 100%;
 		border: 0;
+		object-fit: contain;
+		background: #000;
 	}
 </style>
 
@@ -160,15 +195,21 @@
 							<?php foreach ($cameras as $cam): ?>
 								<?php
 								$camBaseUrl = Md_cctv::resolveBaseUrl(isset($cam->stream_base_url) ? $cam->stream_base_url : '', $stream_base_url);
-								$subUrl = Md_cctv::buildStreamUrl($camBaseUrl, $cam->stream_key);
+								$snapSpec = Md_cctv::parseSnapshotSpec($camBaseUrl, $cam->stream_key, $cam->urutan);
+								$isSnapshot = ($snapSpec !== null);
+								$snapEndpoint = $isSnapshot ? base_url('cctv/snapshot/' . (int) $cam->id) : '';
+								$subUrl = $isSnapshot ? '' : Md_cctv::buildStreamUrl($camBaseUrl, $cam->stream_key);
 								$hdKey = !empty($cam->stream_key_hd) ? $cam->stream_key_hd : $cam->stream_key;
-								$hdUrl = Md_cctv::buildStreamUrl($camBaseUrl, $hdKey);
+								$hdUrl = $isSnapshot ? '' : Md_cctv::buildStreamUrl($camBaseUrl, $hdKey);
 								?>
 								<div class="cctv-card <?= !$cam->is_active ? 'is-inactive' : '' ?>">
 									<div class="cctv-card-head">
 										<div class="cctv-card-title" title="<?= html_escape($cam->nama_kamera) ?>">
 											<span class="badge badge-info mr-1"><?= html_escape($cam->merek) ?></span>
 											<?= html_escape($cam->nama_kamera) ?>
+											<?php if ($isSnapshot): ?>
+												<span class="badge badge-dark ml-1" title="Auto-refresh FTP Snapshot 24 jam">FTP</span>
+											<?php endif; ?>
 											<?php if (!$cam->is_active): ?>
 												<span class="badge badge-secondary ml-1">Nonaktif</span>
 											<?php endif; ?>
@@ -177,8 +218,9 @@
 											<button type="button"
 													class="btn btn-xs btn-outline-light btn-zoom-cctv"
 													data-title="<?= html_escape($cam->lokasi . ' - ' . $cam->nama_kamera) ?>"
-													data-hd-url="<?= html_escape($hdUrl) ?>"
-													title="Perbesar (HD)">
+													data-mode="<?= $isSnapshot ? 'snapshot' : 'stream' ?>"
+													data-hd-url="<?= html_escape($isSnapshot ? $snapEndpoint : $hdUrl) ?>"
+													title="Perbesar">
 												<i class="fas fa-expand"></i>
 											</button>
 											<?php if ($can_manage): ?>
@@ -207,7 +249,19 @@
 										</div>
 									</div>
 									<div class="cctv-player-wrap">
-										<?php if ($cam->is_active): ?>
+										<?php if ($cam->is_active && $isSnapshot): ?>
+											<img class="cctv-snap-img d-none"
+												 alt="<?= html_escape($cam->nama_kamera) ?>"
+												 data-snap-url="<?= html_escape($snapEndpoint) ?>"
+												 data-folder="<?= html_escape($snapSpec['folder']) ?>"
+												 data-channel="<?= (int) $snapSpec['channel'] ?>">
+											<div class="cctv-snap-placeholder">
+												<i class="fas fa-sync fa-spin mb-2"></i>
+												<span>Memuat snapshot FTP...</span>
+												<small>Folder: <code><?= html_escape($snapSpec['folder']) ?></code> &bull; Ch <?= (int) $snapSpec['channel'] ?></small>
+											</div>
+											<span class="cctv-snap-badge d-none">LIVE</span>
+										<?php elseif ($cam->is_active): ?>
 											<iframe class="cctv-iframe"
 													src="<?= html_escape($subUrl) ?>"
 													allow="autoplay; fullscreen"
@@ -216,7 +270,7 @@
 											<div style="position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;color:#8c96ab;font-size:12px;text-align:center;padding:12px;">
 												<i class="fas fa-video-slash fa-lg mb-2"></i>
 												<span>Kamera nonaktif</span>
-												<small>Jalankan relay di lokasi ini lalu klik <strong>Set URL Lokasi</strong></small>
+												<small>Atur sumber CCTV lewat tombol <strong>Set URL Lokasi</strong></small>
 											</div>
 										<?php endif; ?>
 									</div>
@@ -256,6 +310,8 @@
 			<div class="modal-body p-0">
 				<div class="cctv-modal-player">
 					<iframe id="modalCctvZoomFrame" src="about:blank" allow="autoplay; fullscreen"></iframe>
+					<img id="modalCctvZoomImg" class="d-none" alt="Live CCTV Snapshot">
+					<span id="modalCctvZoomBadge" class="cctv-snap-badge d-none">LIVE</span>
 				</div>
 			</div>
 		</div>
@@ -296,8 +352,8 @@
 					</div>
 				</div>
 				<div class="form-group">
-					<label>URL Relay / Tunnel Cabang (Opsional)</label>
-					<input type="text" name="stream_base_url" id="cctvFormBaseUrl" class="form-control" maxlength="255" placeholder="Kosongkan untuk pakai default .env (contoh: https://xxxx.trycloudflare.com)">
+					<label>Sumber Stream / FTP Snapshot (Opsional)</label>
+					<input type="text" name="stream_base_url" id="cctvFormBaseUrl" class="form-control" maxlength="255" placeholder="snapshot://lt3 atau https://xxxx.trycloudflare.com (kosong = default .env)">
 				</div>
 				<div class="form-row">
 					<div class="form-group col-md-6">
@@ -326,22 +382,45 @@
 	</div>
 </div>
 
-<!-- Modal Set URL Relay per Lokasi/Cabang -->
+<?php
+$curLocBaseUrl = (!empty($cameras) && !empty($cameras[0]->stream_base_url)) ? (string) $cameras[0]->stream_base_url : '';
+$curLocSnapSpec = $curLocBaseUrl !== '' ? Md_cctv::parseSnapshotSpec($curLocBaseUrl) : null;
+$curLocIsSnap = ($curLocSnapSpec !== null);
+?>
+<!-- Modal Set Sumber CCTV per Lokasi/Cabang -->
 <div class="modal fade" id="modalCctvLocationUrl" tabindex="-1" role="dialog" aria-hidden="true">
 	<div class="modal-dialog" role="document">
 		<form method="post" action="<?= base_url('cctv/update_location_url') ?>" class="modal-content">
 			<input type="hidden" name="<?= $this->security->get_csrf_token_name() ?>" value="<?= $this->security->get_csrf_hash() ?>">
 			<input type="hidden" name="lokasi" value="<?= html_escape($selected_lokasi) ?>">
 			<div class="modal-header">
-				<h5 class="modal-title">Set URL Relay: <?= html_escape($selected_lokasi) ?></h5>
+				<h5 class="modal-title">Set Sumber CCTV: <?= html_escape($selected_lokasi) ?></h5>
 				<button type="button" class="close" data-dismiss="modal" aria-label="Close">
 					<span aria-hidden="true">&times;</span>
 				</button>
 			</div>
 			<div class="modal-body">
 				<div class="form-group">
+					<label>Mode Koneksi</label>
+					<div class="btn-group btn-group-toggle d-flex" data-toggle="buttons">
+						<label class="btn btn-sm btn-outline-primary flex-fill <?= $curLocIsSnap ? 'active' : '' ?>">
+							<input type="radio" name="relay_mode" value="snapshot" class="cctv-mode-radio" <?= $curLocIsSnap ? 'checked' : '' ?>>
+							FTP Snapshot 24 Jam (Rp 0)
+						</label>
+						<label class="btn btn-sm btn-outline-primary flex-fill <?= !$curLocIsSnap ? 'active' : '' ?>">
+							<input type="radio" name="relay_mode" value="relay" class="cctv-mode-radio" <?= !$curLocIsSnap ? 'checked' : '' ?>>
+							Video Relay (HTTPS / go2rtc)
+						</label>
+					</div>
+				</div>
+				<div class="form-group <?= $curLocIsSnap ? '' : 'd-none' ?>" id="cctvLocSnapGroup">
+					<label>Nama Folder FTP di cPanel</label>
+					<input type="text" name="ftp_folder" id="cctvLocFtpFolder" class="form-control" maxlength="60" pattern="[A-Za-z0-9_-]*" placeholder="contoh: lt3, lt2, gudang, yogja" value="<?= html_escape($curLocIsSnap ? $curLocSnapSpec['folder'] : '') ?>">
+					<small class="form-text text-muted">Sesuaikan dengan <strong>Remote Directory</strong> FTP di box DVR lokasi <strong><?= html_escape($selected_lokasi) ?></strong> (disimpan di <code>uploads/cctv_snap/&lt;folder&gt;/</code>).</small>
+				</div>
+				<div class="form-group <?= $curLocIsSnap ? 'd-none' : '' ?>" id="cctvLocRelayGroup">
 					<label>URL Tunnel / Relay (HTTPS)</label>
-					<input type="text" name="stream_base_url" class="form-control" maxlength="255" placeholder="https://xxxx.trycloudflare.com" value="<?= html_escape(!empty($cameras) && !empty($cameras[0]->stream_base_url) ? $cameras[0]->stream_base_url : '') ?>">
+					<input type="text" name="stream_base_url" id="cctvLocStreamUrl" class="form-control" maxlength="255" placeholder="https://xxxx.trycloudflare.com" value="<?= html_escape(!$curLocIsSnap ? $curLocBaseUrl : '') ?>">
 					<small class="form-text text-muted">Berlaku untuk semua kamera di lokasi <strong><?= html_escape($selected_lokasi) ?></strong>. Kosongkan untuk kembali ke default <code>.env</code>.</small>
 				</div>
 				<div class="form-check">
@@ -351,7 +430,7 @@
 			</div>
 			<div class="modal-footer">
 				<button type="button" class="btn btn-default" data-dismiss="modal">Batal</button>
-				<button type="submit" class="btn btn-primary">Simpan URL Lokasi</button>
+				<button type="submit" class="btn btn-primary">Simpan Sumber Lokasi</button>
 			</div>
 		</form>
 	</div>
@@ -360,21 +439,149 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+	var SNAP_INTERVAL_MS = 5000;
 	var zoomModal = window.jQuery ? window.jQuery('#modalCctvZoom') : null;
 	var zoomFrame = document.getElementById('modalCctvZoomFrame');
+	var zoomImg = document.getElementById('modalCctvZoomImg');
+	var zoomBadge = document.getElementById('modalCctvZoomBadge');
 	var zoomTitle = document.getElementById('modalCctvZoomTitle');
+	var zoomTimer = null;
+	var sessionExpired = false;
+
+	function updateSnapBadge(badgeEl, snapTime, ageSec) {
+		if (!badgeEl) return;
+		badgeEl.classList.remove('d-none', 'is-live', 'is-stale', 'is-offline');
+		if (ageSec <= 60) {
+			badgeEl.classList.add('is-live');
+			badgeEl.textContent = '● LIVE ' + (snapTime || '');
+		} else if (ageSec <= 300) {
+			badgeEl.classList.add('is-stale');
+			badgeEl.textContent = '● ' + Math.floor(ageSec / 60) + ' mnt lalu (' + (snapTime || '') + ')';
+		} else {
+			badgeEl.classList.add('is-offline');
+			badgeEl.textContent = '● Offline (' + (snapTime || 'lama') + ')';
+		}
+	}
+
+	function fetchSnapshotInto(imgEl, badgeEl, placeholderEl) {
+		if (!imgEl || sessionExpired) return;
+		var baseUrl = imgEl.getAttribute('data-snap-url');
+		if (!baseUrl) return;
+		if (imgEl.dataset.loading === '1') return;
+		imgEl.dataset.loading = '1';
+
+		var sep = baseUrl.indexOf('?') === -1 ? '?' : '&';
+		fetch(baseUrl + sep + 't=' + Date.now(), {
+			credentials: 'same-origin',
+			cache: 'no-store'
+		}).then(function(res) {
+			if (res.status === 403) {
+				sessionExpired = true;
+				throw new Error('forbidden');
+			}
+			if (!res.ok) {
+				throw new Error('waiting');
+			}
+			var snapTime = res.headers.get('X-Snapshot-Time') || '';
+			var ageSec = parseInt(res.headers.get('X-Snapshot-Age') || '0', 10) || 0;
+			return res.blob().then(function(blob) {
+				return { blob: blob, snapTime: snapTime, ageSec: ageSec };
+			});
+		}).then(function(data) {
+			var nextUrl = URL.createObjectURL(data.blob);
+			var prevUrl = imgEl.dataset.objUrl || '';
+			imgEl.onload = function() {
+				if (prevUrl) URL.revokeObjectURL(prevUrl);
+			};
+			imgEl.dataset.objUrl = nextUrl;
+			imgEl.src = nextUrl;
+			imgEl.classList.remove('d-none');
+			if (placeholderEl) placeholderEl.classList.add('d-none');
+			updateSnapBadge(badgeEl, data.snapTime, data.ageSec);
+		}).catch(function(err) {
+			if (err && err.message === 'forbidden') return;
+			if (placeholderEl && imgEl.classList.contains('d-none')) {
+				var folder = imgEl.getAttribute('data-folder') || '';
+				var ch = imgEl.getAttribute('data-channel') || '1';
+				var span = placeholderEl.querySelector('span');
+				var icon = placeholderEl.querySelector('i');
+				var small = placeholderEl.querySelector('small');
+				if (icon) icon.className = 'fas fa-camera fa-lg mb-2';
+				if (span) span.textContent = 'Menunggu foto FTP dari DVR...';
+				if (small) small.textContent = 'Folder: ' + folder + ' • Ch ' + ch;
+			}
+		}).finally(function() {
+			imgEl.dataset.loading = '0';
+		});
+	}
+
+	var snapImgs = Array.prototype.slice.call(document.querySelectorAll('.cctv-snap-img'));
+	function refreshAllSnapshots() {
+		if (document.hidden || sessionExpired) return;
+		snapImgs.forEach(function(img) {
+			var wrap = img.closest('.cctv-player-wrap');
+			var badge = wrap ? wrap.querySelector('.cctv-snap-badge') : null;
+			var placeholder = wrap ? wrap.querySelector('.cctv-snap-placeholder') : null;
+			fetchSnapshotInto(img, badge, placeholder);
+		});
+	}
+
+	if (snapImgs.length > 0) {
+		refreshAllSnapshots();
+		setInterval(refreshAllSnapshots, SNAP_INTERVAL_MS);
+		document.addEventListener('visibilitychange', function() {
+			if (!document.hidden) refreshAllSnapshots();
+		});
+	}
+
+	function stopZoomSnapshot() {
+		if (zoomTimer) {
+			clearInterval(zoomTimer);
+			zoomTimer = null;
+		}
+		if (zoomImg) {
+			if (zoomImg.dataset.objUrl) {
+				URL.revokeObjectURL(zoomImg.dataset.objUrl);
+				zoomImg.dataset.objUrl = '';
+			}
+			zoomImg.removeAttribute('src');
+			zoomImg.removeAttribute('data-snap-url');
+			zoomImg.classList.add('d-none');
+		}
+		if (zoomBadge) zoomBadge.classList.add('d-none');
+	}
 
 	document.querySelectorAll('.btn-zoom-cctv').forEach(function(btn) {
 		btn.addEventListener('click', function() {
+			stopZoomSnapshot();
+			var mode = btn.getAttribute('data-mode') || 'stream';
+			var url = btn.getAttribute('data-hd-url') || '';
 			if (zoomTitle) zoomTitle.textContent = btn.getAttribute('data-title') || 'Live CCTV';
-			if (zoomFrame) zoomFrame.src = btn.getAttribute('data-hd-url') || 'about:blank';
+			if (mode === 'snapshot' && zoomImg) {
+				if (zoomFrame) {
+					zoomFrame.src = 'about:blank';
+					zoomFrame.classList.add('d-none');
+				}
+				zoomImg.setAttribute('data-snap-url', url);
+				fetchSnapshotInto(zoomImg, zoomBadge, null);
+				zoomTimer = setInterval(function() {
+					if (!document.hidden) fetchSnapshotInto(zoomImg, zoomBadge, null);
+				}, SNAP_INTERVAL_MS);
+			} else if (zoomFrame) {
+				zoomFrame.classList.remove('d-none');
+				zoomFrame.src = url || 'about:blank';
+			}
 			if (zoomModal) zoomModal.modal('show');
 		});
 	});
 
 	if (zoomModal) {
 		zoomModal.on('hidden.bs.modal', function() {
-			if (zoomFrame) zoomFrame.src = 'about:blank';
+			stopZoomSnapshot();
+			if (zoomFrame) {
+				zoomFrame.src = 'about:blank';
+				zoomFrame.classList.remove('d-none');
+			}
 		});
 	}
 
@@ -385,6 +592,25 @@ document.addEventListener('DOMContentLoaded', function() {
 				var src = iframe.getAttribute('src');
 				if (src) iframe.setAttribute('src', src);
 			});
+			refreshAllSnapshots();
+		});
+	}
+
+	// Toggle Mode FTP Snapshot vs Video Relay pada Modal Set Sumber Lokasi
+	var snapGroup = document.getElementById('cctvLocSnapGroup');
+	var relayGroup = document.getElementById('cctvLocRelayGroup');
+	function syncRelayMode(val) {
+		var isSnap = val === 'snapshot';
+		if (snapGroup) snapGroup.classList.toggle('d-none', !isSnap);
+		if (relayGroup) relayGroup.classList.toggle('d-none', isSnap);
+	}
+	if (window.jQuery) {
+		window.jQuery('#modalCctvLocationUrl').on('change', '.cctv-mode-radio', function() {
+			syncRelayMode(this.value);
+		});
+	} else {
+		document.querySelectorAll('.cctv-mode-radio').forEach(function(radio) {
+			radio.addEventListener('change', function() { syncRelayMode(radio.value); });
 		});
 	}
 
