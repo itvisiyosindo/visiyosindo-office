@@ -139,8 +139,34 @@
       <td><strong>PIHAK KEDUA</strong></td>
     </tr>
     <tr>
-      <td class="ttd-space"></td>
-      <td class="ttd-space"></td>
+      <td class="ttd-space" style="vertical-align:middle;">
+        <?php if ((int)$pkwt->ttd_pihak1 === 1):
+          $p1Id = !empty($pkwt->pihak1_id) ? (int)$pkwt->pihak1_id : 54;
+          $ttd1File = FCPATH . 'assets/img/ttd_' . $p1Id . '.png';
+          if (file_exists($ttd1File)): ?>
+            <img src="<?= base_url('assets/img/ttd_' . $p1Id . '.png') ?>" style="max-height:65px; max-width:160px;" alt="TTD Pihak Pertama">
+          <?php else: ?>
+            <div style="display:inline-block; border:1px solid #0b4da2; color:#0b4da2; padding:4px 10px; font-size:8.5pt; border-radius:3px;">
+              <strong>Ditandatangani secara elektronik</strong><br>
+              <?= $pkwt->ttd_pihak1_at ? date('d/m/Y H:i', strtotime($pkwt->ttd_pihak1_at)) : '' ?>
+            </div>
+          <?php endif; ?>
+        <?php endif; ?>
+      </td>
+      <td class="ttd-space" style="vertical-align:middle;">
+        <?php if ((int)$pkwt->ttd_pihak2 === 1):
+          $p2Id = !empty($pkwt->pengguna_id) ? (int)$pkwt->pengguna_id : 0;
+          $ttd2File = $p2Id > 0 ? FCPATH . 'assets/img/ttd_' . $p2Id . '.png' : '';
+          if ($ttd2File && file_exists($ttd2File)): ?>
+            <img src="<?= base_url('assets/img/ttd_' . $p2Id . '.png') ?>" style="max-height:65px; max-width:160px;" alt="TTD Pihak Kedua">
+          <?php else: ?>
+            <div style="display:inline-block; border:1px solid #0b4da2; color:#0b4da2; padding:4px 10px; font-size:8.5pt; border-radius:3px;">
+              <strong>Ditandatangani secara elektronik</strong><br>
+              <?= $pkwt->ttd_pihak2_at ? date('d/m/Y H:i', strtotime($pkwt->ttd_pihak2_at)) : '' ?>
+            </div>
+          <?php endif; ?>
+        <?php endif; ?>
+      </td>
     </tr>
     <tr>
       <td><strong>(<?= strtoupper(htmlspecialchars($pkwt->pihak1_nama)) ?>)</strong></td>
