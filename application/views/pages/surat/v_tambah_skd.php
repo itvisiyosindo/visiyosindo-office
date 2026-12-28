@@ -153,8 +153,18 @@
                         </tr>
                         <tr>
                             <td colspan="4">
-                                <strong>Link Lampiran Pendukung (Google Drive):</strong><br>
-                                <input type="url" name="link_lampiran" id="link_lampiran" placeholder="https://drive.google.com/..." style="border:1px solid #ccc; padding:5px 8px; width:100%; margin-top:4px;">
+                                <div class="d-flex justify-content-between align-items-center" style="margin-bottom:4px;">
+                                    <strong>Link Lampiran Pendukung (Google Drive):</strong>
+                                    <button type="button" id="btn_add_link" class="btn btn-xs btn-info">+ Tambah Link</button>
+                                </div>
+                                <div id="lampiran_container">
+                                    <div class="input-group mb-1 lampiran-row">
+                                        <input type="url" class="form-control input-link-lampiran" placeholder="https://drive.google.com/..." style="border:1px solid #ccc; padding:5px 8px;">
+                                        <div class="input-group-append">
+                                            <button type="button" class="btn btn-danger btn-remove-link" title="Hapus Link">&times;</button>
+                                        </div>
+                                    </div>
+                                </div>
                             </td>
                         </tr>
                         <tr>
@@ -285,12 +295,34 @@
             }
         });
 
+        $(document).on('click', '#btn_add_link', function () {
+            var rowHtml = '<div class="input-group mb-1 lampiran-row">'
+                + '<input type="url" class="form-control input-link-lampiran" placeholder="https://drive.google.com/..." style="border:1px solid #ccc; padding:5px 8px;">'
+                + '<div class="input-group-append">'
+                + '<button type="button" class="btn btn-danger btn-remove-link" title="Hapus Link">&times;</button>'
+                + '</div></div>';
+            $('#lampiran_container').append(rowHtml);
+        });
+
+        $(document).on('click', '.btn-remove-link', function () {
+            if ($('.lampiran-row').length > 1) {
+                $(this).closest('.lampiran-row').remove();
+            } else {
+                $(this).closest('.lampiran-row').find('.input-link-lampiran').val('');
+            }
+        });
+
         $(document).on('click', '.btn-ajukan', function () {
             var kategori_skd = $('#kategori_skd').val();
             var perihal = $('#perihal').val();
             var isi1 = $('#isi1').val();
             var isi2 = CKEDITOR.instances['isi2'].getData();
-            var link_lampiran = $('#link_lampiran').val();
+            var links = [];
+            $('.input-link-lampiran').each(function () {
+                var v = $.trim($(this).val());
+                if (v !== '') links.push(v);
+            });
+            var link_lampiran = links.length > 1 ? JSON.stringify(links) : (links.length === 1 ? links[0] : '');
             var kota = $('#kota').val();
             var id_penandatangan = $('#id_penandatangan').val();
             var tembusan = $('#tembusan').val();

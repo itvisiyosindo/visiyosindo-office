@@ -191,13 +191,25 @@
                         <td colspan="3"></td>
                         <td style="text-align:LEFT; vertical-align:top;"><i><?= htmlspecialchars($ttd_jab) ?></i></td>
                     </tr>
-                    <?php if (!empty($data_skd[0]->link_lampiran)): ?>
+                    <?php if (!empty($data_skd[0]->link_lampiran)):
+                        $rawLampiran = trim((string) $data_skd[0]->link_lampiran);
+                        $decodedLinks = json_decode($rawLampiran, true);
+                        $lampiranLinks = (is_array($decodedLinks) && !empty($decodedLinks)) ? $decodedLinks : array($rawLampiran);
+                    ?>
                     <tr>
                         <td colspan="4" style="padding-top:10px;">
                             <strong>Lampiran Pendukung:</strong>
-                            <a href="<?= htmlspecialchars($data_skd[0]->link_lampiran) ?>" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary">
-                                <i class="fab fa-google-drive"></i> Buka Lampiran (GDrive)
-                            </a>
+                            <div style="margin-top:4px; display:flex; flex-wrap:wrap; gap:6px;">
+                                <?php foreach ($lampiranLinks as $idxLink => $urlLink):
+                                    $urlLink = trim((string) $urlLink);
+                                    if ($urlLink === '') continue;
+                                    $labelLink = count($lampiranLinks) > 1 ? 'Buka Lampiran ' . ($idxLink + 1) . ' (GDrive)' : 'Buka Lampiran (GDrive)';
+                                ?>
+                                <a href="<?= htmlspecialchars($urlLink) ?>" target="_blank" rel="noopener" class="btn btn-sm btn-outline-primary">
+                                    <i class="fab fa-google-drive"></i> <?= $labelLink ?>
+                                </a>
+                                <?php endforeach; ?>
+                            </div>
                         </td>
                     </tr>
                     <?php endif; ?>
