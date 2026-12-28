@@ -150,13 +150,40 @@ class Md_acc_inv_ext extends CI_Model
         return $this->db->order_by('b.nama_barang', 'ASC')->limit(350)->get()->result();
     }
 
+    public static function buildAutoKodeBarang($timestamp = null)
+    {
+        $ts = ($timestamp !== null && (int) $timestamp > 0) ? (int) $timestamp : time();
+        return $ts . 'VYM';
+    }
+
     public function saveBarang(array $d)
     {
         if (!$this->_tableExists('barang')) return ['ok' => false, 'error' => 'Tabel barang tidak ditemukan.'];
         $id   = (int) ($d['id_barang'] ?? 0);
         $kode = trim((string) ($d['kode_barang'] ?? ''));
         $nama = trim((string) ($d['nama_barang'] ?? ''));
-        if ($kode === '' || $nama === '') return ['ok' => false, 'error' => 'Kode dan Nama Barang/Jasa wajib diisi.'];
+        if ($nama === '') return ['ok' => false, 'error' => 'Nama Barang/Jasa wajib diisi.'];
+
+        if ($kode === '' && $id > 0) {
+            $old = $this->db->select('kode_barang')->where('id_barang', $id)->get('barang')->row();
+            if ($old && trim((string) ($old->kode_barang ?? '')) !== '') {
+                $kode = trim((string) $old->kode_barang);
+            }
+        }
+        if ($kode === '') {
+            $ts = time();
+            do {
+                $kode = self::buildAutoKodeBarang($ts++);
+                $exists = $this->db->where('kode_barang', $kode)->count_all_results('barang') > 0;
+            } while ($exists);
+        } else {
+            $this->db->where('kode_barang', $kode)->where('status', 1);
+            if ($id > 0) $this->db->where('id_barang !=', $id);
+            if ($this->db->count_all_results('barang') > 0) {
+                return ['ok' => false, 'error' => 'Kode barang "' . $kode . '" sudah digunakan.'];
+            }
+        }
+
         $payload = [
             'kode_barang'         => $kode,
             'nama_barang'         => $nama,
@@ -171,10 +198,10 @@ class Md_acc_inv_ext extends CI_Model
         ];
         if ($id > 0) {
             $this->db->where('id_barang', $id)->update('barang', $payload);
-            return ['ok' => true, 'id' => $id];
+            return ['ok' => true, 'id' => $id, 'kode_barang' => $kode];
         }
         $this->db->insert('barang', $payload);
-        return ['ok' => true, 'id' => (int) $this->db->insert_id()];
+        return ['ok' => true, 'id' => (int) $this->db->insert_id(), 'kode_barang' => $kode];
     }
 
     public function getKategoriList()

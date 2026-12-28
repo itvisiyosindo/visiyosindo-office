@@ -79,7 +79,10 @@ class Acc_barang_jasa extends CI_Controller
         }
         if (empty($res['ok'])) ajaxReturnDie('error', $res['error'] ?? 'Gagal menyimpan.');
         addlog('Master Persediaan (' . strtoupper($entity) . ')', 'Simpan ' . $entity . ' #' . ($res['id'] ?? ''));
-        ajaxReturnDie('success', 'Data berhasil disimpan & tersinkron ke Office.', $res);
+        $msg = !empty($res['kode_barang'])
+            ? ('Data berhasil disimpan (Kode: ' . $res['kode_barang'] . ') & tersinkron ke Office.')
+            : 'Data berhasil disimpan & tersinkron ke Office.';
+        ajaxReturnDie('success', $msg, $res);
     }
 
     public function ajax_save_permintaan()

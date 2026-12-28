@@ -11,6 +11,7 @@ require_once __DIR__ . '/../application/libraries/Coretax_xml_generator.php';
 require_once __DIR__ . '/../application/helpers/salary_helper.php';
 require_once __DIR__ . '/../application/models/Md_acc_company.php';
 require_once __DIR__ . '/../application/models/Md_acc_reports.php';
+require_once __DIR__ . '/../application/models/Md_acc_inv_ext.php';
 require_once __DIR__ . '/../application/models/Md_acc_sales.php';
 require_once __DIR__ . '/../application/models/Md_acc_sales_cycle.php';
 require_once __DIR__ . '/../application/models/Md_acc_purchase_cycle.php';
@@ -296,4 +297,9 @@ assert_eq(Md_acc_sales::formatPaymentTermsDisplay('Set Manual', null, '2026-12-2
 assert_eq(Md_acc_sales::formatPaymentTermsDisplay('Set Manual', '2027-02-10', '2026-12-28', 'id'), '10 Feb 2027', 'Print Set Manual with date shows manual date');
 assert_eq(Md_acc_sales::formatPaymentTermsDisplay('Cash', '', '2026-12-28', 'en'), '28 Dec 2026', 'Print EN Cash fallback computes invoice date');
 
-echo "ALL FASE 1-3 + OFFICE INTEGRATION TESTS PASSED (15 suites verified)\n";
+// 16. Auto-generate Kode Barang (`{timestamp}VYM`, selaras Inventory Office)
+assert_eq(Md_acc_inv_ext::buildAutoKodeBarang(1735357763), '1735357763VYM', 'buildAutoKodeBarang follows Office {timestamp}VYM format');
+$vBrgSrc = file_get_contents(__DIR__ . '/../application/views/pages/acc_core/v_barang_jasa.php');
+assert_ok(strpos($vBrgSrc, 'placeholder="(Otomatis jika kosong)"') !== false, 'v_barang_jasa allows blank kode_barang for auto-generation');
+
+echo "ALL FASE 1-3 + OFFICE INTEGRATION TESTS PASSED (16 suites verified)\n";
