@@ -187,7 +187,7 @@ class Pinjam extends CI_Controller
                   $idpenerima1         = (string)GA_USER_ID;
               }
 
-              $data['idttd_2']	     = '749';
+              $data['idttd_2']	     = (string)HOW_USER_ID;
 
 
               $this->md_pinjam->addPinjam($data);
@@ -335,7 +335,7 @@ class Pinjam extends CI_Controller
                   'idPenerima2' 	=> '',
                   'namaSurat' 	  => 'Peminjaman Unit',
                   'namaPengaju' 	=> $namaPengaju,
-                  'penerima' 	    => 'Sehan Ohisabaref',
+                  'penerima' 	    => HOW_USER_NAME,
                   'kode' 	        => $kode,
                   'perihal' 	    => $perihal,
                   'idpengaju' 	  => $idpengaju,
@@ -376,7 +376,7 @@ class Pinjam extends CI_Controller
                   'idPenerima2' 	=> '',
                   'namaSurat' 	  => 'Peminjaman Unit',
                   'namaPengaju' 	=> $namaPengaju,
-                  'penerima' 	    => 'Sehan Ohisabaref',
+                  'penerima' 	    => HOW_USER_NAME,
                   'kode' 	        => $kode,
                   'perihal' 	    => $perihal,
                   'idpengaju' 	  => $idpengaju,
@@ -395,6 +395,7 @@ class Pinjam extends CI_Controller
                     
 				        $id_sp = $this->input->post('id');
 				        $data['ttd_2'] = 1;
+				        $data['idttd_2'] = (string)HOW_USER_ID;
                 $this->md_pinjam->updatePinjam($id_sp, $data);
 
                 
@@ -417,7 +418,7 @@ class Pinjam extends CI_Controller
                   'idPenerima2' 	=> '',
                   'namaSurat' 	  => 'Peminjaman Unit',
                   'namaPengaju' 	=> $namaPengaju,
-                  'penerima' 	    => 'Sehan Ohisabaref',
+                  'penerima' 	    => HOW_USER_NAME,
                   'kode' 	        => $kode,
                   'perihal' 	    => $perihal,
                   'idpengaju' 	  => $idpengaju,
@@ -435,6 +436,7 @@ class Pinjam extends CI_Controller
                     
 				        $id_sp = $this->input->post('id');
 				        $data['ttd_2'] = 1;
+				        $data['idttd_2'] = (string)HOW_USER_ID;
                 $this->md_pinjam->updatePinjam($id_sp, $data);
 
                 
@@ -457,7 +459,7 @@ class Pinjam extends CI_Controller
                   'idPenerima2' 	=> '',
                   'namaSurat' 	  => 'Peminjaman Unit',
                   'namaPengaju' 	=> $namaPengaju,
-                  'penerima' 	    => 'Sehan Ohisabaref',
+                  'penerima' 	    => HOW_USER_NAME,
                   'kode' 	        => $kode,
                   'perihal' 	    => $perihal,
                   'idpengaju' 	  => $idpengaju,
@@ -556,6 +558,7 @@ class Pinjam extends CI_Controller
 
                          $id_sp = $this->input->post('id');
                         $data['ttd_2'] = 2;
+                        $data['idttd_2'] = (string)HOW_USER_ID;
                         $this->md_pinjam->updatePinjam($id_sp, $data);
 
                         $dataStatus['status'] = 7;
@@ -575,7 +578,7 @@ class Pinjam extends CI_Controller
                       $dataWa = [
                           'namaSurat'     => 'Peminjaman Unit',
                                 'id' 	    => $id_sp,
-                          'idPenolak'     => 749,
+                          'idPenolak'     => HOW_USER_ID,
                           'namaPengaju'   => $namaPengaju,
                                   'kode'  => $kode,
                               'perihal'   => $perihal,
@@ -591,6 +594,7 @@ class Pinjam extends CI_Controller
 
                          $id_sp = $this->input->post('id');
                         $data['ttd_2'] = 2;
+                        $data['idttd_2'] = (string)HOW_USER_ID;
                         $this->md_pinjam->updatePinjam($id_sp, $data);
 
                         $dataStatus['status'] = 7;
@@ -610,7 +614,7 @@ class Pinjam extends CI_Controller
                       $dataWa = [
                           'namaSurat'     => 'Peminjaman Unit',
                                 'id' 	    => $id_sp,
-                          'idPenolak'     => 749,
+                          'idPenolak'     => HOW_USER_ID,
                           'namaPengaju'   => $namaPengaju,
                                   'kode'  => $kode,
                               'perihal'   => $perihal,

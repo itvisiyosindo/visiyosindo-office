@@ -173,7 +173,7 @@
 																				<td class="des">&nbsp;<?= $row->nama ?>&nbsp;</td>
 																				<td style="text-align:center" class="juml">&nbsp;<?= $row->jumlah ?>&nbsp;</td>																				
 																				<td style="text-align:center" class="ket">&nbsp;<?= $row->keterangan ?>&nbsp;</td>
-																				<?php if(sessPenggunaId() == 1 || sessPenggunaId() == 7 || sessPenggunaId()==73 || sessPenggunaId()==749){ ?>
+																				<?php if(sessPenggunaId() == 1 || sessPenggunaId() == 7 || sessPenggunaId()==73 || sessPenggunaId()==HOW_USER_ID){ ?>
                                     		<td><input type="text" id="<?= 'serialnumber_'.$x ?>" name="serialnumber[]" value="<?= $row->serial_number ?>" placeholder='Diisi oleh Team Warehouse'  Style="width:100%; text-align:center" required></td>
 																				<?php }else{ ?>																				
 																				<td style="text-align:center" class="sn">&nbsp;<?= $row->serial_number ?>&nbsp;</td>
@@ -196,7 +196,7 @@
 			</table>
 			<br>
 								<div style="text-align: right;">
-                    <?php if(sessPenggunaId() == 1 || sessPenggunaId() == 7 || sessPenggunaId()==73 || sessPenggunaId()==749){ ?>
+                    <?php if(sessPenggunaId() == 1 || sessPenggunaId() == 7 || sessPenggunaId()==73 || sessPenggunaId()==HOW_USER_ID){ ?>
                         <button type="button" class="btn btn-success btn-save">Simpan</button>
                     <?php } ?>
                 </div>
@@ -293,7 +293,7 @@
 
 
 		<br><br>  
-						<?php if(sessPenggunaId() == 1 || sessPenggunaId() == 15 || sessPenggunaId() == 33 || sessPenggunaId() == 7 || sessPenggunaId()==73 || sessPenggunaId()==749) { ?>
+						<?php if(sessPenggunaId() == 1 || sessPenggunaId() == 15 || sessPenggunaId() == 33 || sessPenggunaId() == 7 || sessPenggunaId()==73 || sessPenggunaId()==HOW_USER_ID) { ?>
                 <button type="button" class="btn btn-primary btn-edit" data-id="<?= encrypt($data_aprv->id) ?>"> <i class="bx bx-pencil"></i> Update History Peminjaman</button>
             <?php } ?>    
        

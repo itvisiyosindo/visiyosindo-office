@@ -187,7 +187,20 @@ class Md_pinjam extends CI_Model
 				->join('pengguna u3', 'p.idttd_2 = u3.pengguna_id', 'left')
 				->where('p.id', $id);
 
-				return $this->db->get()->row();
+				$row = $this->db->get()->row();
+				if ($row && (string)$row->idttd_2 === '749' && empty($row->ttd_2)) {
+						$how = $this->db->select('short_name, jabatan')
+										->get_where('pengguna', ['pengguna_id' => (int)HOW_USER_ID])
+										->row();
+						$row->idttd_2 = (string)HOW_USER_ID;
+						if ($how) {
+								$row->nama2    = $how->short_name;
+								$row->jabatan2 = $how->jabatan;
+						} else {
+								$row->nama2 = HOW_USER_NAME;
+						}
+				}
+				return $row;
 		}
 
 		

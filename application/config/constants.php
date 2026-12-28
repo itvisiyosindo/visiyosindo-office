@@ -95,6 +95,15 @@ defined('GA_USER_NAME') OR define('GA_USER_NAME', 'Novemby Ardiansyah Putra');
 
 /*
 | -------------------------------------------------------------------------
+| Head of Warehouse (penerima approval/notifikasi & nama di tanda tangan surat)
+| Ubah di sini jika Head of Warehouse berganti.
+| -------------------------------------------------------------------------
+*/
+defined('HOW_USER_ID')   OR define('HOW_USER_ID', 769);
+defined('HOW_USER_NAME') OR define('HOW_USER_NAME', 'Fitri Andriani');
+
+/*
+| -------------------------------------------------------------------------
 | Tanggal Go-Live Laporan Mingguan Otomatis dari Penugasan & Rutin
 | Sebelum tanggal ini, Laporan Mingguan tetap manual & Penugasan tetap sandbox.
 | -------------------------------------------------------------------------
