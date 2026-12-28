@@ -278,4 +278,22 @@ $vPenjSrc  = file_get_contents(__DIR__ . '/../application/views/pages/acc_core/v
 assert_ok(strpos($salesSrc, 'function resolveCustomerId') !== false, 'Md_acc_sales defines lazy resolveCustomerId');
 assert_ok(strpos($vPenjSrc, 'value="<?= htmlspecialchars((string) $c->id_customer) ?>"') !== false, 'v_penjualan preserves PLG- customer option values');
 
-echo "ALL FASE 1-3 + OFFICE INTEGRATION TESTS PASSED (14 suites verified)\n";
+// 15. Syarat Pembayaran (Cash = Tgl Invoice, Net N = +N hari, Set Manual = tgl manual / "Set Manual")
+assert_eq(Md_acc_sales::parseSyaratPembayaran('Cash'), ['is_manual' => false, 'days' => 0], 'Cash parses to 0 days');
+assert_eq(Md_acc_sales::parseSyaratPembayaran('C.O.D'), ['is_manual' => false, 'days' => 0], 'C.O.D parses to 0 days');
+assert_eq(Md_acc_sales::parseSyaratPembayaran('Net 30'), ['is_manual' => false, 'days' => 30], 'Net 30 parses to 30 days');
+assert_eq(Md_acc_sales::parseSyaratPembayaran('Net 14'), ['is_manual' => false, 'days' => 14], 'Net 14 parses to 14 days');
+assert_eq(Md_acc_sales::parseSyaratPembayaran('Set Manual'), ['is_manual' => true, 'days' => null], 'Set Manual parses to is_manual=true');
+
+assert_eq(Md_acc_sales::resolveDueDate('2026-12-28', '', 'Cash'), '2026-12-28', 'Cash empty due date resolves to invoice date');
+assert_eq(Md_acc_sales::resolveDueDate('2026-12-28', '', 'Net 30'), '2027-01-27', 'Net 30 empty due date resolves to +30 days');
+assert_eq(Md_acc_sales::resolveDueDate('2026-12-28', '', 'Set Manual'), null, 'Set Manual empty due date stays null');
+assert_eq(Md_acc_sales::resolveDueDate('2026-12-28', '2027-02-10', 'Set Manual'), '2027-02-10', 'Set Manual filled due date keeps manual date');
+
+assert_eq(Md_acc_sales::formatPaymentTermsDisplay('Cash', '2026-12-28', '2026-12-28', 'id'), '28 Des 2026', 'Print Cash shows invoice date only');
+assert_eq(Md_acc_sales::formatPaymentTermsDisplay('Net 30', '2027-01-27', '2026-12-28', 'id'), '27 Jan 2027', 'Print Net 30 shows +30d date only');
+assert_eq(Md_acc_sales::formatPaymentTermsDisplay('Set Manual', null, '2026-12-28', 'id'), 'Set Manual', 'Print Set Manual without date shows Set Manual');
+assert_eq(Md_acc_sales::formatPaymentTermsDisplay('Set Manual', '2027-02-10', '2026-12-28', 'id'), '10 Feb 2027', 'Print Set Manual with date shows manual date');
+assert_eq(Md_acc_sales::formatPaymentTermsDisplay('Cash', '', '2026-12-28', 'en'), '28 Dec 2026', 'Print EN Cash fallback computes invoice date');
+
+echo "ALL FASE 1-3 + OFFICE INTEGRATION TESTS PASSED (15 suites verified)\n";

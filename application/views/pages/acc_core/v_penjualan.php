@@ -143,7 +143,8 @@
                         </div>
                         <div class="col-md-2 mb-2">
                             <label class="acc-form-label">Jatuh Tempo</label>
-                            <input type="date" class="form-control" name="tgl_jatuh_tempo" id="inv_jth" value="<?= date('Y-m-d', strtotime('+30 days')) ?>">
+                            <input type="date" class="form-control" name="tgl_jatuh_tempo" id="inv_jth" value="<?= date('Y-m-d') ?>">
+                            <small class="text-muted d-block" id="inv_jth_hint" style="font-size:10.5px;"></small>
                         </div>
                         <div class="col-md-2 mb-2">
                             <label class="acc-form-label">No. Invoice</label>
@@ -249,8 +250,14 @@
                                 <div class="col-md-3 mb-3">
                                     <label class="acc-form-label">Syarat Pembayaran</label>
                                     <select class="form-control" name="id_syarat_pembayaran" id="inv_syarat">
-                                        <?php foreach ($syarat_list as $sp): ?>
-                                            <option value="<?= (int) $sp->id_syarat_pembayaran ?>"><?= htmlspecialchars($sp->nama_syarat_pembayaran) ?></option>
+                                        <?php foreach ($syarat_list as $sp):
+                                            $spMeta = Md_acc_sales::parseSyaratPembayaran($sp->nama_syarat_pembayaran ?? '');
+                                        ?>
+                                            <option value="<?= (int) $sp->id_syarat_pembayaran ?>"
+                                                data-manual="<?= $spMeta['is_manual'] ? '1' : '0' ?>"
+                                                data-days="<?= $spMeta['days'] !== null ? (int) $spMeta['days'] : '' ?>">
+                                                <?= htmlspecialchars($sp->nama_syarat_pembayaran) ?>
+                                            </option>
                                         <?php endforeach; ?>
                                     </select>
                                 </div>
@@ -596,13 +603,15 @@ document.addEventListener('DOMContentLoaded', function() {
             }
             $('#inv_customer').val(inv.id_customer).trigger('change.select2');
             $('#inv_tgl').val(inv.tgl_invoice);
-            $('#inv_jth').val(inv.tgl_jatuh_tempo || inv.tgl_invoice);
             $('#inv_no').val(inv.no_invoice);
             $('#inv_nopo').val(inv.no_po || '');
             $('#inv_kode_pajak').val((inv.kode_trx_pajak && inv.kode_trx_pajak !== '00') ? inv.kode_trx_pajak : '04');
             $('#inv_tarif_pajak').val(inv.id_tarif_pajak);
             $('#inv_marketing').val(inv.id_marketing);
             $('#inv_syarat').val(inv.id_syarat_pembayaran);
+            var hasDue = inv.tgl_jatuh_tempo && inv.tgl_jatuh_tempo !== '0000-00-00';
+            $('#inv_jth').val(hasDue ? inv.tgl_jatuh_tempo : '');
+            updateDueDateHint();
             $('#inv_curr').val(inv.currency_code || 'IDR');
             $('#inv_kurs').val(inv.kurs || 1);
             $('#inv_ongkir').val(inv.ongkir_dec || 0);
@@ -625,7 +634,7 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#inv_dp_potong').val('0');
             $('#inv_default_tpl').val('ppn_ttd_cap');
             $('#inv_tgl').val('<?= date('Y-m-d') ?>');
-            $('#inv_jth').val('<?= date('Y-m-d', strtotime('+30 days')) ?>');
+            syncDueDateFromTerm(true);
             $('#inv_customer').val('').trigger('change.select2');
             addInvRow();
         }
@@ -792,14 +801,53 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#' + $(this).data('tab')).addClass('active');
     });
 
+    function addDaysYmd(ymd, days) {
+        if (!ymd || !/^\d{4}-\d{2}-\d{2}$/.test(ymd)) return '';
+        var p = ymd.split('-');
+        var d = new Date(parseInt(p[0], 10), parseInt(p[1], 10) - 1, parseInt(p[2], 10) + parseInt(days || 0, 10));
+        var mm = String(d.getMonth() + 1).padStart(2, '0');
+        var dd = String(d.getDate()).padStart(2, '0');
+        return d.getFullYear() + '-' + mm + '-' + dd;
+    }
+
+    function updateDueDateHint() {
+        var $opt = $('#inv_syarat option:selected');
+        if (!$opt.length) { $('#inv_jth_hint').text(''); return; }
+        var isManual = String($opt.attr('data-manual') || '0') === '1';
+        var daysAttr = $opt.attr('data-days');
+        var lbl = ($opt.text() || '').trim();
+        if (isManual) {
+            $('#inv_jth_hint').text('Set Manual: isi tgl atau kosongkan');
+        } else if (daysAttr === '0') {
+            $('#inv_jth_hint').text('Auto: sesuai Tgl Invoice (' + lbl + ')');
+        } else if (daysAttr !== undefined && daysAttr !== '') {
+            $('#inv_jth_hint').text('Auto: ' + lbl + ' (+' + daysAttr + ' hr)');
+        } else {
+            $('#inv_jth_hint').text('');
+        }
+    }
+
+    function syncDueDateFromTerm(clearOnManual) {
+        var $opt = $('#inv_syarat option:selected');
+        if (!$opt.length) return;
+        var isManual = String($opt.attr('data-manual') || '0') === '1';
+        var daysAttr = $opt.attr('data-days');
+        if (isManual) {
+            if (clearOnManual) $('#inv_jth').val('');
+        } else if (daysAttr !== undefined && daysAttr !== '') {
+            var baseTgl = $('#inv_tgl').val() || '<?= date('Y-m-d') ?>';
+            $('#inv_jth').val(addDaysYmd(baseTgl, parseInt(daysAttr, 10)));
+        }
+        updateDueDateHint();
+    }
+
+    $('#inv_syarat').on('change', function() { syncDueDateFromTerm(true); });
+    $('#inv_tgl').on('change', function() { syncDueDateFromTerm(false); });
+
     $('#inv_customer').on('change', function() {
         var opt = $(this).find('option:selected');
         if (opt.val()) {
             $('#inv_kode_pajak').val(opt.data('kodepajak') || '04');
-            var days = parseInt(opt.data('termin') || 30, 10);
-            var tgl = new Date($('#inv_tgl').val() || new Date());
-            tgl.setDate(tgl.getDate() + days);
-            $('#inv_jth').val(tgl.toISOString().slice(0, 10));
             recalcInv();
         }
     });

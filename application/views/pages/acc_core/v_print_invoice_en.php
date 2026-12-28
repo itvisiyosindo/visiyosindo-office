@@ -156,7 +156,7 @@
                         <td><span class="meta-lbl">Number</span><span class="meta-val"><?= htmlspecialchars((string) ($inv->no_invoice ?? '-')) ?></span></td>
                     </tr>
                     <tr>
-                        <td><span class="meta-lbl">Terms of Payment</span><span class="meta-val"><?= htmlspecialchars((string) (($inv->nama_syarat_pembayaran ?? '') ?: 'Cash')) ?></span></td>
+                        <td><span class="meta-lbl">Terms of Payment</span><span class="meta-val"><?= htmlspecialchars(Md_acc_sales::formatPaymentTermsDisplay($inv->nama_syarat_pembayaran ?? '', $inv->tgl_jatuh_tempo ?? '', $inv->tgl_invoice ?? '', 'en')) ?></span></td>
                         <td><span class="meta-lbl">FOB</span><span class="meta-val">-</span></td>
                     </tr>
                     <tr>

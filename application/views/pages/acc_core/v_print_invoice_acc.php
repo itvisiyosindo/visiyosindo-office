@@ -192,7 +192,7 @@
                         <td><span class="meta-lbl">Nomor</span><span class="meta-val"><?= htmlspecialchars((string) ($inv->no_invoice ?? '-')) ?></span></td>
                     </tr>
                     <tr>
-                        <td><span class="meta-lbl">Syarat Pembayaran</span><span class="meta-val"><?= htmlspecialchars((string) (($inv->nama_syarat_pembayaran ?? '') ?: $fmtTgl($inv->tgl_jatuh_tempo ?? ''))) ?></span></td>
+                        <td><span class="meta-lbl">Syarat Pembayaran</span><span class="meta-val"><?= htmlspecialchars(Md_acc_sales::formatPaymentTermsDisplay($inv->nama_syarat_pembayaran ?? '', $inv->tgl_jatuh_tempo ?? '', $inv->tgl_invoice ?? '', 'id')) ?></span></td>
                         <td><span class="meta-lbl">FOB</span><span class="meta-val">-</span></td>
                     </tr>
                     <tr>

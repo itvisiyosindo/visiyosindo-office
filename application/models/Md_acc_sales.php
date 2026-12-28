@@ -620,9 +620,95 @@ class Md_acc_sales extends CI_Model
             ->result();
     }
 
+    public static function parseSyaratPembayaran($namaSyarat)
+    {
+        $nama = trim((string) $namaSyarat);
+        if ($nama === '') {
+            return ['is_manual' => false, 'days' => null];
+        }
+        if (preg_match('/manual/i', $nama)) {
+            return ['is_manual' => true, 'days' => null];
+        }
+        if (preg_match('/\b(cash|tunai|cod|c\.o\.d)\b/i', $nama)) {
+            return ['is_manual' => false, 'days' => 0];
+        }
+        if (preg_match('/(\d+)/', $nama, $m)) {
+            return ['is_manual' => false, 'days' => (int) $m[1]];
+        }
+        return ['is_manual' => false, 'days' => null];
+    }
+
+    public static function resolveDueDate($tglInvoice, $tglJatuhTempoInput, $namaSyarat = '')
+    {
+        $term  = self::parseSyaratPembayaran($namaSyarat);
+        $raw   = trim((string) $tglJatuhTempoInput);
+        $valid = ($raw !== '' && $raw !== '0000-00-00' && strtotime($raw) !== false);
+
+        if ($term['is_manual']) {
+            return $valid ? date('Y-m-d', strtotime($raw)) : null;
+        }
+        if ($valid) {
+            return date('Y-m-d', strtotime($raw));
+        }
+        if ($term['days'] !== null) {
+            return date('Y-m-d', strtotime($tglInvoice . ' +' . (int) $term['days'] . ' days'));
+        }
+        return $tglInvoice;
+    }
+
+    public static function formatPaymentTermsDisplay($namaSyarat, $tglJatuhTempo, $tglInvoice = '', $lang = 'id')
+    {
+        $fmtDate = function ($ymd) use ($lang) {
+            $ts = strtotime((string) $ymd);
+            if (!$ts) {
+                return (string) $ymd;
+            }
+            if (strtolower((string) $lang) === 'en') {
+                return date('d M Y', $ts);
+            }
+            $bln = [1 => 'Jan', 2 => 'Feb', 3 => 'Mar', 4 => 'Apr', 5 => 'Mei', 6 => 'Jun', 7 => 'Jul', 8 => 'Agu', 9 => 'Sep', 10 => 'Okt', 11 => 'Nov', 12 => 'Des'];
+            return date('d', $ts) . ' ' . $bln[(int) date('n', $ts)] . ' ' . date('Y', $ts);
+        };
+
+        $term   = self::parseSyaratPembayaran($namaSyarat);
+        $dueRaw = trim((string) $tglJatuhTempo);
+        $hasDue = ($dueRaw !== '' && $dueRaw !== '0000-00-00' && strtotime($dueRaw) !== false);
+        $invRaw = trim((string) $tglInvoice);
+        $hasInv = ($invRaw !== '' && $invRaw !== '0000-00-00' && strtotime($invRaw) !== false);
+
+        if ($term['is_manual']) {
+            return $hasDue ? $fmtDate($dueRaw) : (trim((string) $namaSyarat) ?: 'Set Manual');
+        }
+        if ($hasDue) {
+            return $fmtDate($dueRaw);
+        }
+        if ($hasInv && $term['days'] !== null) {
+            return $fmtDate(date('Y-m-d', strtotime($invRaw . ' +' . (int) $term['days'] . ' days')));
+        }
+        if ($hasInv) {
+            return $fmtDate($invRaw);
+        }
+        return trim((string) $namaSyarat) ?: '-';
+    }
+
     public function getSyaratPembayaranOptions()
     {
-        return $this->db->where('status', 1)->order_by('id_syarat_pembayaran', 'ASC')->get('syarat_pembayaran')->result();
+        $rows = $this->db->where('status', 1)->order_by('id_syarat_pembayaran', 'ASC')->get('syarat_pembayaran')->result();
+        $hasManual = false;
+        foreach ($rows as $r) {
+            if (stripos((string) ($r->nama_syarat_pembayaran ?? ''), 'manual') !== false) {
+                $hasManual = true;
+                break;
+            }
+        }
+        if (!$hasManual && $this->_tableExistsDirect('syarat_pembayaran')) {
+            $this->db->insert('syarat_pembayaran', [
+                'nama_syarat_pembayaran' => 'Set Manual',
+                'status'                 => 1,
+            ]);
+            $rows = $this->db->where('status', 1)->order_by('id_syarat_pembayaran', 'ASC')->get('syarat_pembayaran')->result();
+        }
+        return $rows;
     }
 
     public function getTarifPajakOptions()
@@ -856,8 +942,16 @@ class Md_acc_sales extends CI_Model
             return ['ok' => false, 'error' => 'Pelanggan (Customer) wajib dipilih.'];
         }
 
-        $tglInv = !empty($h['tgl_invoice']) ? date('Y-m-d', strtotime($h['tgl_invoice'])) : date('Y-m-d');
-        $tglJth = !empty($h['tgl_jatuh_tempo']) ? date('Y-m-d', strtotime($h['tgl_jatuh_tempo'])) : date('Y-m-d', strtotime($tglInv . ' +30 days'));
+        $tglInv    = !empty($h['tgl_invoice']) ? date('Y-m-d', strtotime($h['tgl_invoice'])) : date('Y-m-d');
+        $idSyarat  = (int) ($h['id_syarat_pembayaran'] ?? 0);
+        $syaratRow = ($idSyarat > 0 && $this->_tableExistsDirect('syarat_pembayaran'))
+            ? $this->db->where('id_syarat_pembayaran', $idSyarat)->get('syarat_pembayaran')->row()
+            : null;
+        $tglJth    = self::resolveDueDate(
+            $tglInv,
+            $h['tgl_jatuh_tempo'] ?? '',
+            $syaratRow ? (string) ($syaratRow->nama_syarat_pembayaran ?? '') : ''
+        );
         $curr   = strtoupper(trim((string) ($h['currency_code'] ?? 'IDR'))) ?: 'IDR';
         $kurs   = ($curr === 'IDR') ? 1.0 : (float) ($h['kurs'] ?? $accEngine->getKurs($curr, $tglInv));
         if ($kurs <= 0) {
