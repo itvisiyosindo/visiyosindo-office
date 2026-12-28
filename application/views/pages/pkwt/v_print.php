@@ -139,8 +139,48 @@
       <td><strong>PIHAK KEDUA</strong></td>
     </tr>
     <tr>
-      <td class="ttd-space"></td>
-      <td class="ttd-space"></td>
+      <td class="ttd-space" style="vertical-align:middle;">
+        <?php if ((int)$pkwt->ttd_pihak1 === 1):
+          $p1Id = !empty($pkwt->pihak1_id) ? (int)$pkwt->pihak1_id : 54;
+          $ttd1Url = '';
+          foreach (array('ttd_' . $p1Id . '_cap.png', 'ttd_' . $p1Id . '.png', 'ttd_' . $p1Id . '.jpg') as $cand) {
+            if (file_exists(FCPATH . 'uploads/file_karyawan/ttd/' . $cand)) {
+              $ttd1Url = base_url('uploads/file_karyawan/ttd/' . $cand);
+              break;
+            }
+          }
+          if ($ttd1Url !== ''): ?>
+            <img src="<?= $ttd1Url ?>" style="max-height:68px; max-width:170px;" alt="TTD Pihak Pertama">
+          <?php else: ?>
+            <div style="display:inline-block; border:1px solid #0b4da2; color:#0b4da2; padding:4px 10px; font-size:8.5pt; border-radius:3px;">
+              <strong>Ditandatangani secara elektronik</strong><br>
+              <?= $pkwt->ttd_pihak1_at ? date('d/m/Y H:i', strtotime($pkwt->ttd_pihak1_at)) : '' ?>
+            </div>
+          <?php endif; ?>
+        <?php endif; ?>
+      </td>
+      <td class="ttd-space" style="vertical-align:middle;">
+        <?php if ((int)$pkwt->ttd_pihak2 === 1):
+          $p2Id = !empty($pkwt->pengguna_id) ? (int)$pkwt->pengguna_id : 0;
+          $ttd2Url = '';
+          if ($p2Id > 0) {
+            foreach (array('ttd_' . $p2Id . '.png', 'ttd_' . $p2Id . '.jpg', 'ttd_' . $p2Id . '.jpeg') as $cand) {
+              if (file_exists(FCPATH . 'uploads/file_karyawan/ttd/' . $cand)) {
+                $ttd2Url = base_url('uploads/file_karyawan/ttd/' . $cand);
+                break;
+              }
+            }
+          }
+          if ($ttd2Url !== ''): ?>
+            <img src="<?= $ttd2Url ?>" style="max-height:68px; max-width:170px;" alt="TTD Pihak Kedua">
+          <?php else: ?>
+            <div style="display:inline-block; border:1px solid #0b4da2; color:#0b4da2; padding:4px 10px; font-size:8.5pt; border-radius:3px;">
+              <strong>Ditandatangani secara elektronik</strong><br>
+              <?= $pkwt->ttd_pihak2_at ? date('d/m/Y H:i', strtotime($pkwt->ttd_pihak2_at)) : '' ?>
+            </div>
+          <?php endif; ?>
+        <?php endif; ?>
+      </td>
     </tr>
     <tr>
       <td><strong>(<?= strtoupper(htmlspecialchars($pkwt->pihak1_nama)) ?>)</strong></td>

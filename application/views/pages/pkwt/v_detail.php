@@ -65,8 +65,21 @@
                         </div>
                     </div>
                 </div>
-                <div class="alert alert-light border mb-0">
+                <div class="alert alert-light border mb-4">
                     <small class="text-muted"><em>*Kontrak ini menggunakan <strong>e-Meterai</strong> dan dianggap sah sesuai regulasi peraturan perundang-undangan yang berlaku.</em></small>
+                </div>
+
+                <hr>
+                <h5 class="font-weight-bold mb-3"><i class="fas fa-eye"></i> Preview Isi Dokumen PKWT</h5>
+                <div class="border p-4 bg-white" style="font-family:'Times New Roman', Times, serif; font-size:11pt; line-height:1.5; color:#000;">
+                    <div class="text-center font-weight-bold" style="font-size:12pt;">
+                        PERJANJIAN KERJA WAKTU TERTENTU (PKWT)<br>BAGI PEGAWAI TIDAK TETAP
+                    </div>
+                    <div class="text-center mb-3">Nomor : <?= htmlspecialchars($pkwt->nomor_surat) ?></div>
+                    <p><strong>PIHAK PERTAMA:</strong> <?= htmlspecialchars($pkwt->pihak1_nama) ?> (<?= htmlspecialchars($pkwt->pihak1_jabatan) ?> - <?= htmlspecialchars($pkwt->pihak1_perusahaan) ?>)</p>
+                    <p><strong>PIHAK KEDUA:</strong> <?= htmlspecialchars($pkwt->pihak2_nama) ?> | NIK: <?= htmlspecialchars((string)$pkwt->pihak2_nik) ?> | Posisi: <?= htmlspecialchars((string)$pkwt->posisi) ?></p>
+                    <hr>
+                    <div><?= $ketentuan ?></div>
                 </div>
             </div>
         </section>
@@ -96,7 +109,9 @@ document.addEventListener('DOMContentLoaded', function() {
                     } else {
                         Swal.fire('Gagal', (res && res.message) ? res.message : 'Gagal memproses tanda tangan.', 'error');
                     }
-                }, 'json');
+                }, 'json').fail(function(xhr) {
+                    Swal.fire('Error', 'Terjadi kesalahan server (' + xhr.status + ').', 'error');
+                });
             }
         });
     });

@@ -64,9 +64,11 @@
                                             <a href="<?= base_url('pkwt/edit/' . $row->id) ?>" class="btn btn-sm btn-warning" title="Edit">
                                                 <i class="fas fa-edit"></i>
                                             </a>
+                                            <?php if (in_array((int) sessPenggunaId(), array(58, 771, 69, 744), true)): ?>
                                             <button type="button" class="btn btn-sm btn-danger btn-delete-pkwt" data-id="<?= $row->id ?>" title="Hapus">
                                                 <i class="fas fa-trash"></i>
                                             </button>
+                                            <?php endif; ?>
                                         </td>
                                     </tr>
                                 <?php endforeach; ?>
