@@ -27,7 +27,8 @@
                                 <th>Posisi</th>
                                 <th class="text-center">Masa Kontrak</th>
                                 <th class="text-right">Upah Pokok</th>
-                                <th width="160" class="text-center">Aksi</th>
+                                <th class="text-center">Status TTD</th>
+                                <th width="190" class="text-center">Aksi</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -45,6 +46,18 @@
                                         </td>
                                         <td class="text-right">Rp <?= number_format((int) $row->upah_pokok, 0, ',', '.') ?></td>
                                         <td class="text-center">
+                                            <?php if ((int)$row->ttd_pihak1 === 1): ?>
+                                                <span class="badge badge-success">Selesai (TTD Lengkap)</span>
+                                            <?php elseif ((int)$row->ttd_pihak2 === 1): ?>
+                                                <span class="badge badge-info">Menunggu TTD Pihak I</span>
+                                            <?php else: ?>
+                                                <span class="badge badge-warning">Menunggu TTD Pihak II</span>
+                                            <?php endif; ?>
+                                        </td>
+                                        <td class="text-center">
+                                            <a href="<?= base_url('pkwt/detail/' . $row->id) ?>" class="btn btn-sm btn-info" title="Detail & TTD">
+                                                <i class="fas fa-signature"></i>
+                                            </a>
                                             <a href="<?= base_url('pkwt/print_pkwt/' . $row->id) ?>" target="_blank" class="btn btn-sm btn-primary" title="Cetak / PDF">
                                                 <i class="fas fa-print"></i>
                                             </a>

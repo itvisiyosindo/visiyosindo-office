@@ -148,8 +148,8 @@
     </tr>
   </table>
   <p style="font-size:9.5pt; margin-top:16px;">
-    *Isi Perjanjian dapat berubah disesuaikan<br>
-    Dengan kondisi perusahaan di kemudian hari
+    *Isi Perjanjian dapat berubah disesuaikan dengan kondisi perusahaan di kemudian hari.<br>
+    *Kontrak ini menggunakan <strong>e-Meterai</strong> dan dianggap sah sesuai regulasi peraturan perundang-undangan yang berlaku.
   </p>
 </body>
 </html>
