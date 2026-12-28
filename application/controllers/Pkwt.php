@@ -255,6 +255,7 @@ HTML;
             die;
         }
 
+        $isNew = ($id <= 0);
         if ($id > 0) {
             $this->db->where('id', $id)->update('pkwt_surat', $data);
         } else {
@@ -263,8 +264,136 @@ HTML;
             $id = $this->db->insert_id();
         }
 
+        // Saat PKWT baru diterbitkan, kirim notifikasi ke Pihak Kedua terlebih dahulu
+        if ($isNew && !empty($data['pengguna_id'])) {
+            $this->_sendPkwtNotif(
+                (int) $data['pengguna_id'],
+                $id,
+                'PKWT Baru Menunggu Tanda Tangan Anda (' . $data['nomor_surat'] . ')',
+                'Anda menerima dokumen *PKWT (' . $data['nomor_surat'] . ')* untuk posisi *' . ($data['posisi'] ?: '-') . '*. Silakan periksa dan lakukan penandatanganan terlebih dahulu melalui tautan berikut:'
+            );
+        }
+
         echo json_encode(array('status' => 'success', 'message' => 'Dokumen PKWT berhasil disimpan.', 'id' => $id));
         die;
+    }
+
+    public function detail($id = 0)
+    {
+        grantAccessFor('all');
+        $id = (int) $id;
+        $row = $this->db->where('id', $id)->get('pkwt_surat')->row();
+        if (!$row) {
+            redirect('pkwt');
+        }
+
+        $page_data['switch']     = 'kepegawaian';
+        $page_data['page_name']  = 'pkwt/v_detail';
+        $page_data['page_title'] = 'Detail & Tanda Tangan PKWT';
+        $page_data['page_desc']  = 'Review dokumen dan status penandatanganan PKWT';
+        $page_data['pkwt']       = $row;
+
+        $this->load->view('index', $page_data);
+    }
+
+    public function sign($id = 0)
+    {
+        grantAccessFor('all');
+        header('Content-Type: application/json');
+        $id = (int) $id;
+        $pihak = $this->input->post('pihak', TRUE);
+        $row = $this->db->where('id', $id)->get('pkwt_surat')->row();
+
+        if (!$row) {
+            echo json_encode(array('status' => 'error', 'message' => 'Data PKWT tidak ditemukan.'));
+            die;
+        }
+
+        $now = date('Y-m-d H:i:s');
+        if ($pihak === 'pihak2') {
+            if ((int) $row->ttd_pihak2 === 1) {
+                echo json_encode(array('status' => 'error', 'message' => 'Pihak Kedua sudah menandatangani PKWT ini.'));
+                die;
+            }
+            $this->db->where('id', $id)->update('pkwt_surat', array(
+                'ttd_pihak2'    => 1,
+                'ttd_pihak2_at' => $now,
+            ));
+
+            // Setelah Pihak Kedua tanda tangan, kirim notifikasi ke Pihak Pertama
+            $pihak1Id = !empty($row->pihak1_id) ? (int) $row->pihak1_id : 54;
+            $this->_sendPkwtNotif(
+                $pihak1Id,
+                $id,
+                'PKWT ' . $row->nomor_surat . ' Telah Ditandatangani Pihak Kedua',
+                'Dokumen *PKWT (' . $row->nomor_surat . ')* atas nama *' . $row->pihak2_nama . '* telah ditandatangani oleh Pihak Kedua dan menunggu tanda tangan Anda (Pihak Pertama).'
+            );
+
+            echo json_encode(array('status' => 'success', 'message' => 'PKWT berhasil ditandatangani oleh Pihak Kedua. Notifikasi telah dikirim ke Pihak Pertama.'));
+            die;
+        } elseif ($pihak === 'pihak1') {
+            if ((int) $row->ttd_pihak2 !== 1) {
+                echo json_encode(array('status' => 'error', 'message' => 'Menunggu Pihak Kedua menandatangani terlebih dahulu.'));
+                die;
+            }
+            if ((int) $row->ttd_pihak1 === 1) {
+                echo json_encode(array('status' => 'error', 'message' => 'Pihak Pertama sudah menandatangani PKWT ini.'));
+                die;
+            }
+            $this->db->where('id', $id)->update('pkwt_surat', array(
+                'ttd_pihak1'    => 1,
+                'ttd_pihak1_at' => $now,
+            ));
+
+            if (!empty($row->pengguna_id)) {
+                $this->_sendPkwtNotif(
+                    (int) $row->pengguna_id,
+                    $id,
+                    'PKWT ' . $row->nomor_surat . ' Selesai Ditandatangani',
+                    'Dokumen *PKWT (' . $row->nomor_surat . ')* telah selesai ditandatangani oleh Pihak Pertama (' . $row->pihak1_nama . ').'
+                );
+            }
+
+            echo json_encode(array('status' => 'success', 'message' => 'PKWT berhasil ditandatangani oleh Pihak Pertama.'));
+            die;
+        }
+
+        echo json_encode(array('status' => 'error', 'message' => 'Parameter pihak tidak valid.'));
+        die;
+    }
+
+    private function _sendPkwtNotif($targetUserId, $pkwtId, $inboxTitle, $waBody)
+    {
+        if ($targetUserId <= 0) return;
+
+        $detailRel = 'pkwt/detail/' . $pkwtId;
+        $detailUrl = 'https://office.visiyosindo.id/' . $detailRel;
+
+        $this->load->model('md_notifikasi');
+        $this->md_notifikasi->pushInboxNotif(
+            $targetUserId,
+            $inboxTitle,
+            $detailRel,
+            sessPenggunaId(),
+            $pkwtId,
+            16
+        );
+
+        $userRows = $this->md_pengguna->getById($targetUserId);
+        if (!empty($userRows[0]) && !empty($userRows[0]->no_hp)) {
+            $user = $userRows[0];
+            $dataWa = array(
+                'devId'    => hostWa('2'),
+                'penerima' => $user->no_hp,
+                'pesan'    => '*Pemberitahuan PKWT*'
+                    . '%0A%0ADear ' . $user->nama . ','
+                    . '%0A' . $waBody
+                    . '%0A%0ALihat & Tanda Tangani:'
+                    . '%0A' . $detailUrl
+                    . '%0A%0ATerima kasih.'
+            );
+            sendWa($dataWa);
+        }
     }
 
     public function print_pkwt($id = 0)
