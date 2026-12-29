@@ -447,7 +447,7 @@ class Md_acc_ledger extends CI_Model
             FROM acc_coa c
             LEFT JOIN acc_jurnal_detail d ON d.id_coa = c.id
             LEFT JOIN acc_jurnal_header h ON h.id = d.id_jurnal AND h.status = 'POSTED'
-            WHERE c.is_header = 0 AND c.is_active = 1
+            WHERE c.is_header = 0
             GROUP BY c.id, c.kode_akun, c.nama_akun, c.tipe_akun, c.kategori_laporan, c.saldo_normal
             ORDER BY c.kode_akun ASC
         ";
@@ -662,16 +662,22 @@ class Md_acc_ledger extends CI_Model
                 continue;
             }
 
+            $coaMeta   = $this->db->select('currency_code')->where('id', $idCoa)->get('acc_coa')->row();
+            $coaCurr   = ($coaMeta && !empty($coaMeta->currency_code)) ? strtoupper((string) $coaMeta->currency_code) : 'IDR';
+            $kursCoa   = ($coaCurr === 'IDR') ? 1.0 : max(0.000001, (float) $accEngine->getKurs($coaCurr, $tglCutOff));
+            $debitOrig = ($coaCurr === 'IDR') ? $debit : round($debit / $kursCoa, 2);
+            $kredOrig  = ($coaCurr === 'IDR') ? $kredit : round($kredit / $kursCoa, 2);
+
             $payload = [
                 'tgl_cut_off'   => $tglCutOff,
                 'tahun'         => $tahun,
                 'id_coa'        => $idCoa,
-                'currency_code' => 'IDR',
-                'kurs'          => 1.0,
+                'currency_code' => $coaCurr,
+                'kurs'          => $kursCoa,
                 'debit_idr'     => $debit,
                 'kredit_idr'    => $kredit,
-                'debit_orig'    => $debit,
-                'kredit_orig'   => $kredit,
+                'debit_orig'    => $debitOrig,
+                'kredit_orig'   => $kredOrig,
                 'catatan'       => $catatan !== '' ? $catatan : null,
                 'status'        => $postToJournal ? 'POSTED' : 'DRAFT',
                 'updated_by'    => $userId,
@@ -694,20 +700,20 @@ class Md_acc_ledger extends CI_Model
                 return ['ok' => false, 'error' => 'Tidak ada saldo awal bernilai > 0 untuk diposting.'];
             }
 
-            // Void previous active POSTED SALDO_AWAL journal on the exact same cut-off date if re-posting
+            // Void ALL previous active POSTED SALDO_AWAL journals (even if cut-off date changed) to prevent doubling balances
             $oldJournals = $this->db->where('sumber_modul', 'SALDO_AWAL')
-                ->where('tgl_jurnal', $tglCutOff)
                 ->where('status', 'POSTED')
                 ->where('reversed_by_id IS NULL', null, false)
                 ->get('acc_jurnal_header')
                 ->result();
             foreach ($oldJournals as $oj) {
-                $voidRes = $accEngine->voidJournal((int) $oj->id, 'Pembaruan Saldo Awal Cut-Off ' . $tglCutOff, $tglCutOff, false);
+                $voidRes = $accEngine->voidJournal((int) $oj->id, 'Pembaruan Saldo Awal Cut-Off ' . $tglCutOff, $oj->tgl_jurnal ?: $tglCutOff, false);
                 if (!$voidRes['ok']) {
                     $this->db->trans_rollback();
                     return $voidRes;
                 }
             }
+            $this->db->where('tgl_cut_off !=', $tglCutOff)->delete('acc_saldo_awal');
 
             $offsetCoaId = $accEngine->getDefaultCoaId('coa_saldo_awal_ekuitas');
             $built       = self::buildOpeningBalanceLinesWithOffset($nonZeroRows, $offsetCoaId, $autoOffsetEquity);

@@ -271,7 +271,8 @@ class Inventory_valuation
         }
 
         $globalAvg = $this->_recalcGlobalItemAvg($idBarang);
-        if ($totalUnit > 0) {
+        $srcModIn  = strtoupper(trim((string) ($p['sumber_modul'] ?? 'PENERIMAAN')));
+        if ($totalUnit > 0 && in_array($srcModIn, ['PENERIMAAN', 'PENERIMAAN_BARANG', 'PEMBELIAN'], true)) {
             $db->where('id_barang', $idBarang)->update('barang', ['harga_beli_terakhir' => round($totalUnit, 2)]);
         }
 
@@ -292,9 +293,10 @@ class Inventory_valuation
                     ['id_coa' => $invCoa, 'debit_idr' => $totalVal, 'kredit_idr' => 0, 'id_gudang' => $idGudang, 'keterangan' => $p['keterangan'] ?? 'Masuk Gudang'],
                     ['id_coa' => $crCoa,  'debit_idr' => 0, 'kredit_idr' => $totalVal, 'id_gudang' => $idGudang, 'keterangan' => $p['keterangan'] ?? 'Akrual GRN'],
                 ], false);
-                if ($jRes['ok']) {
-                    $idJurnal = (int) $jRes['id_jurnal'];
+                if (empty($jRes['ok'])) {
+                    return ['ok' => false, 'error' => $jRes['error'] ?? 'Gagal memposting jurnal stok masuk.'];
                 }
+                $idJurnal = (int) $jRes['id_jurnal'];
             }
         }
 
@@ -367,6 +369,10 @@ class Inventory_valuation
             ->where('tgl_masuk <=', $tgl);
         if ($idGudang > 0) {
             $db->where('id_gudang', $idGudang);
+        }
+        $reqBatch = trim((string) ($p['no_batch'] ?? ''));
+        if ($reqBatch !== '') {
+            $db->where('no_batch', $reqBatch);
         }
         if (!$allowExpired) {
             // CDAKB Alkes compliance: exclude expired batches from normal shipment/consumption
@@ -484,9 +490,10 @@ class Inventory_valuation
                     ['id_coa' => $drCoa,  'debit_idr' => $totalCost, 'kredit_idr' => 0, 'id_gudang' => $idGudang, 'keterangan' => $p['keterangan'] ?? 'HPP Keluar'],
                     ['id_coa' => $invCoa, 'debit_idr' => 0, 'kredit_idr' => $totalCost, 'id_gudang' => $idGudang, 'keterangan' => $p['keterangan'] ?? 'Persediaan Keluar'],
                 ], false);
-                if ($jRes['ok']) {
-                    $idJurnal = (int) $jRes['id_jurnal'];
+                if (empty($jRes['ok'])) {
+                    return ['ok' => false, 'error' => $jRes['error'] ?? 'Gagal memposting jurnal stok keluar.'];
                 }
+                $idJurnal = (int) $jRes['id_jurnal'];
             }
         }
 
@@ -767,6 +774,10 @@ class Inventory_valuation
                     'keterangan'    => 'Penyesuaian Tambah ' . $noAdj,
                     'created_by'    => $userId,
                 ], false);
+                if (empty($res['ok'])) {
+                    $db->trans_rollback();
+                    return ['ok' => false, 'error' => $res['error'] ?? 'Gagal mencatat penyesuaian stok masuk.'];
+                }
                 $nilaiSelisih = round((float) $res['total_cost'], 2);
                 $totIn        = round($totIn + $nilaiSelisih, 2);
 
@@ -789,6 +800,10 @@ class Inventory_valuation
                     'keterangan'    => 'Penyesuaian Kurang ' . $noAdj,
                     'created_by'    => $userId,
                 ], false);
+                if (empty($res['ok'])) {
+                    $db->trans_rollback();
+                    return ['ok' => false, 'error' => $res['error'] ?? 'Gagal mencatat penyesuaian stok keluar.'];
+                }
                 $unitCost     = $res['unit_cost'] > 0 ? $res['unit_cost'] : $unitCost;
                 $nilaiSelisih = round((float) ($res['total_cost'] > 0 ? $res['total_cost'] : $qtyOut * $unitCost), 2);
                 $totOut       = round($totOut + $nilaiSelisih, 2);
@@ -872,7 +887,7 @@ class Inventory_valuation
 
         foreach ($adj->lines as $l) {
             if ((float) $l->qty_selisih > 0) {
-                $this->recordStockOut([
+                $rOut = $this->recordStockOut([
                     'tgl_transaksi' => $adj->tgl_adjustment,
                     'id_barang'     => (int) $l->id_barang,
                     'id_gudang'     => (int) $adj->id_gudang,
@@ -881,10 +896,15 @@ class Inventory_valuation
                     'sumber_id'     => (int) $adj->id,
                     'sumber_no'     => $adj->no_adjustment,
                     'qty'           => abs((float) $l->qty_selisih),
+                    'allow_expired' => true,
                     'keterangan'    => 'Void ' . $adj->no_adjustment . ': ' . $reason,
                 ], false);
+                if (empty($rOut['ok'])) {
+                    $db->trans_rollback();
+                    return ['ok' => false, 'error' => $rOut['error'] ?? 'Gagal membalik stok masuk penyesuaian.'];
+                }
             } else {
-                $this->recordStockIn([
+                $rIn = $this->recordStockIn([
                     'tgl_transaksi' => $adj->tgl_adjustment,
                     'id_barang'     => (int) $l->id_barang,
                     'id_gudang'     => (int) $adj->id_gudang,
@@ -896,6 +916,10 @@ class Inventory_valuation
                     'qty'           => abs((float) $l->qty_selisih),
                     'keterangan'    => 'Void ' . $adj->no_adjustment . ': ' . $reason,
                 ], false);
+                if (empty($rIn['ok'])) {
+                    $db->trans_rollback();
+                    return ['ok' => false, 'error' => $rIn['error'] ?? 'Gagal mengembalikan stok penyesuaian.'];
+                }
             }
         }
 

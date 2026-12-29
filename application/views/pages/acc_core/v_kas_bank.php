@@ -414,11 +414,39 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
+    function loadRekeningList() {
+        $.getJSON(baseUrl + 'acc_kas_bank/ajax_list_rekening', function(res) {
+            if (!res || res.status !== 'success') return;
+            var rows = res.data || [];
+            var h = '';
+            rows.forEach(function(r) {
+                var isAct = parseInt(r.is_active, 10) === 1;
+                var curr = (r.currency_code || 'IDR').toUpperCase();
+                var saldoHtml = 'Rp ' + fmtNum(r.saldo_idr);
+                if (curr !== 'IDR') {
+                    saldoHtml = esc(curr) + ' ' + fmtNum(r.saldo_orig) + '<div class="small text-muted">Rp ' + fmtNum(r.saldo_idr) + '</div>';
+                }
+                h += '<tr>' +
+                    '<td class="acc-code">' + esc(r.kode_akun) + '</td>' +
+                    '<td class="font-weight-semibold">' + esc(r.nama_rekening) + '</td>' +
+                    '<td>' + esc((r.nama_bank || '-') + ' (' + r.jenis + ')') + '</td>' +
+                    '<td class="acc-code">' + esc(r.no_rekening || '-') + '</td>' +
+                    '<td>' + esc(curr) + '</td>' +
+                    '<td class="acc-num font-weight-bold text-primary">' + saldoHtml + '</td>' +
+                    '<td class="text-center"><span class="acc-badge ' + (isAct ? 'acc-badge-open' : 'acc-badge-locked') + '">' + (isAct ? 'AKTIF' : 'NONAKTIF') + '</span></td>' +
+                    '<td class="text-center"><button type="button" class="btn btn-sm btn-outline-secondary btn-edit-rek" data-rek=\'' + esc(JSON.stringify(r)) + '\'><i class="fas fa-edit"></i></button></td>' +
+                    '</tr>';
+            });
+            $('#tbodyRekening').html(h || '<tr><td colspan="8" class="text-center py-4 text-muted">Belum ada rekening Kas/Bank.</td></tr>');
+        });
+    }
+
     $('#kbTabs .acc-tab-btn').on('click', function() {
         var t = $(this).data('tab');
         $('#kbTabs .acc-tab-btn').removeClass('active'); $(this).addClass('active');
         $('.acc-tab-pane').removeClass('active'); $('#' + t).addClass('active');
         if (t === 'tab-kb-transaksi') loadTrxList();
+        else if (t === 'tab-kb-rekening') loadRekeningList();
         else if (t === 'tab-kb-rekon') loadRekon();
     });
 
@@ -431,7 +459,14 @@ document.addEventListener('DOMContentLoaded', function() {
     $('#formKbTrx').on('submit', function(e) {
         e.preventDefault();
         $.post(baseUrl + 'acc_kas_bank/ajax_post_transaksi', $(this).serialize(), function(res) {
-            if (res.status === 'success') { Swal.fire('Berhasil', res.msg, 'success'); $('#formKbTrx')[0].reset(); $('#tbodyKbLines').empty(); addKbLine(); recalcKb(); loadTrxList(); }
+            if (res.status === 'success') {
+                Swal.fire('Berhasil', res.msg, 'success');
+                $('#formKbTrx')[0].reset();
+                $('#trx_id_beban').val('0');
+                $('#badgeBebanPicked').text('').hide();
+                $('#tbodyKbLines').empty(); addKbLine(); recalcKb();
+                loadTrxList(); loadRekeningList();
+            }
             else Swal.fire('Gagal', res.msg, 'error');
         }, 'json');
     });
@@ -439,7 +474,11 @@ document.addEventListener('DOMContentLoaded', function() {
     $('#formTransfer').on('submit', function(e) {
         e.preventDefault();
         $.post(baseUrl + 'acc_kas_bank/ajax_post_transfer', $(this).serialize(), function(res) {
-            if (res.status === 'success') { Swal.fire('Berhasil', res.msg, 'success'); $('#formTransfer')[0].reset(); }
+            if (res.status === 'success') {
+                Swal.fire('Berhasil', res.msg, 'success');
+                $('#formTransfer')[0].reset();
+                loadTrxList(); loadRekeningList();
+            }
             else Swal.fire('Gagal', res.msg, 'error');
         }, 'json');
     });
@@ -465,7 +504,7 @@ document.addEventListener('DOMContentLoaded', function() {
         Swal.fire({ title: 'Void ' + no + '?', input: 'text', icon: 'warning', showCancelButton: true, confirmButtonColor: '#c62828', confirmButtonText: 'Ya, Void' }).then(function(r) {
             if (r.isConfirmed || (r.value !== undefined && !r.dismiss)) {
                 $.post(baseUrl + 'acc_kas_bank/ajax_void_transaksi/' + id, { reason: r.value || 'Void kas/bank' }, function(res) {
-                    if (res.status === 'success') { Swal.fire('Void', res.msg, 'success'); loadTrxList(); }
+                    if (res.status === 'success') { Swal.fire('Void', res.msg, 'success'); loadTrxList(); loadRekeningList(); }
                     else Swal.fire('Gagal', res.msg, 'error');
                 }, 'json');
             }
@@ -511,7 +550,7 @@ document.addEventListener('DOMContentLoaded', function() {
     $('#formQuickAdj').on('submit', function(e) {
         e.preventDefault();
         $.post(baseUrl + 'acc_kas_bank/ajax_quick_adjust', $(this).serialize(), function(res) {
-            if (res.status === 'success') { $('#modalQuickAdj').modal('hide'); Swal.fire('Berhasil', res.msg, 'success'); loadRekon(); }
+            if (res.status === 'success') { $('#modalQuickAdj').modal('hide'); Swal.fire('Berhasil', res.msg, 'success'); loadRekon(); loadRekeningList(); }
             else Swal.fire('Gagal', res.msg, 'error');
         }, 'json');
     });
@@ -595,6 +634,20 @@ document.addEventListener('DOMContentLoaded', function() {
     if ('<?= $active_tab ?>' === 'transaksi') loadTrxList();
     if ('<?= $active_tab ?>' === 'histori') loadHistoriBank();
     if ('<?= $active_tab ?>' === 'rekonsiliasi') loadRekon();
+
+    // Auto-refresh live bank balances & history when returning from another Workspace tab (e.g. AP/AR Payment)
+    var lastKbRefresh = Date.now();
+    function maybeAutoRefreshKb() {
+        var now = Date.now();
+        if (now - lastKbRefresh >= 5000) {
+            lastKbRefresh = now;
+            loadRekeningList();
+            if ($('#tab-kb-histori').hasClass('active')) loadHistoriBank();
+            else if ($('#tab-kb-trx').hasClass('active')) loadTrxList();
+        }
+    }
+    document.addEventListener('visibilitychange', function() { if (!document.hidden) maybeAutoRefreshKb(); });
+    window.addEventListener('focus', maybeAutoRefreshKb);
 
     var kbParams = new URLSearchParams(window.location.search);
     if (kbParams.get('beban_id')) {

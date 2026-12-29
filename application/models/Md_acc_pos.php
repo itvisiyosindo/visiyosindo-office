@@ -165,7 +165,7 @@ class Md_acc_pos extends CI_Model
         $coaInv   = $accEngine->getDefaultCoaId('coa_persediaan');
         if (!$coaSales) return ['ok' => false, 'error' => 'Akun default Penjualan belum diatur di Preferensi.'];
 
-        $sub = 0.0; $disc = 0.0; $totHpp = 0.0; $clean = [];
+        $sub = 0.0; $disc = 0.0; $clean = [];
         foreach ($items as $it) {
             $qty = round(max(0, (float) ($it['qty'] ?? 0)), 4);
             $hrg = round(max(0, (float) ($it['harga_satuan'] ?? 0)), 2);
@@ -173,16 +173,9 @@ class Md_acc_pos extends CI_Model
             $nm  = trim((string) ($it['nama_barang'] ?? ''));
             if ($qty <= 0 || $nm === '') continue;
             $bid = !empty($it['id_barang']) ? (int) $it['id_barang'] : null;
-            $hppUnit = 0.0;
-            if ($bid) {
-                $b = $this->db->select('avg_cost_idr, harga_beli_terakhir')->where('id_barang', $bid)->get('barang')->row();
-                if ($b) $hppUnit = round((float) ($b->avg_cost_idr ?: $b->harga_beli_terakhir ?: 0), 2);
-            }
-            $hppTot = round($qty * $hppUnit, 2);
-            $lineSub = round(($qty * $hrg) - $ds, 2);
-            $sub    = round($sub + ($qty * $hrg), 2);
-            $disc   = round($disc + $ds, 2);
-            $totHpp = round($totHpp + $hppTot, 2);
+            $lineSub = round(max(0.0, ($qty * $hrg) - $ds), 2);
+            $sub     = round($sub + ($qty * $hrg), 2);
+            $disc    = round($disc + $ds, 2);
             $clean[] = [
                 'id_barang'    => $bid,
                 'kode_barang'  => trim((string) ($it['kode_barang'] ?? '')) ?: null,
@@ -191,45 +184,31 @@ class Md_acc_pos extends CI_Model
                 'harga_satuan' => $hrg,
                 'diskon_idr'   => $ds,
                 'subtotal_idr' => $lineSub,
-                'hpp_unit_idr' => $hppUnit,
-                'hpp_total_idr'=> $hppTot,
+                'hpp_unit_idr' => 0.0,
+                'hpp_total_idr'=> 0.0,
             ];
         }
         if (empty($clean)) return ['ok' => false, 'error' => 'Keranjang POS masih kosong.'];
 
+        $hdrDisc = round(max(0, (float) ($h['diskon_idr'] ?? 0)), 2);
+        $disc    = round($disc + $hdrDisc, 2);
         $dpp     = round(max(0, $sub - $disc), 2);
         $kenaPpn = !empty($h['kena_ppn']);
         $ppn     = ($kenaPpn && $coaPpn) ? round($dpp * 0.11, 2) : 0.0;
         $gt      = round($dpp + $ppn, 2);
-        $bayar   = round(max($gt, (float) ($h['bayar_idr'] ?? $gt)), 2);
+        $rawBayar = isset($h['bayar_idr']) && $h['bayar_idr'] !== '' ? round((float) $h['bayar_idr'], 2) : $gt;
+        if ($rawBayar + 0.01 < $gt) {
+            return ['ok' => false, 'error' => 'Nominal bayar (Rp ' . number_format($rawBayar, 0, ',', '.') . ') kurang dari Grand Total (Rp ' . number_format($gt, 0, ',', '.') . ').'];
+        }
+        $bayar   = $rawBayar;
         $kembali = round(max(0, $bayar - $gt), 2);
 
         $now    = date('Y-m-d H:i:s');
         $tgl    = date('Y-m-d');
+        $idGdg  = !empty($h['id_gudang']) ? (int) $h['id_gudang'] : 1;
         $noStrk = $accEngine->generateNoDokumen('POS', 'POS/VYM', $tgl);
 
-        $jLines = [
-            ['id_coa' => $coaKas,   'debit_idr' => $gt,  'kredit_idr' => 0,   'keterangan' => 'Penerimaan POS ' . $noStrk . ' (' . ($h['metode_bayar'] ?? 'TUNAI') . ')'],
-            ['id_coa' => $coaSales, 'debit_idr' => 0,    'kredit_idr' => $dpp,'keterangan' => 'Penjualan POS ' . $noStrk],
-        ];
-        if ($ppn > 0 && $coaPpn) {
-            $jLines[] = ['id_coa' => $coaPpn, 'debit_idr' => 0, 'kredit_idr' => $ppn, 'keterangan' => 'PPN Keluaran POS ' . $noStrk];
-        }
-        if ($totHpp > 0 && $coaHpp && $coaInv) {
-            $jLines[] = ['id_coa' => $coaHpp, 'debit_idr' => $totHpp, 'kredit_idr' => 0, 'keterangan' => 'HPP Penjualan POS ' . $noStrk];
-            $jLines[] = ['id_coa' => $coaInv, 'debit_idr' => 0, 'kredit_idr' => $totHpp, 'keterangan' => 'Pengurangan Stok POS ' . $noStrk];
-        }
-
         $this->db->trans_begin();
-        $jRes = $accEngine->postJournal([
-            'tgl_jurnal'   => $tgl,
-            'sumber_modul' => 'POS_KASIR',
-            'sumber_no'    => $noStrk,
-            'deskripsi'    => 'Penjualan POS Kasir ' . $noStrk . ' (' . ($h['nama_pelanggan'] ?? 'Umum') . ')',
-            'is_auto'      => 1,
-            'created_by'   => (int) $userId,
-        ], $jLines, false);
-        if (!$jRes['ok']) { $this->db->trans_rollback(); return $jRes; }
 
         $this->db->insert('acc_pos_transaksi', [
             'no_struk'        => $noStrk,
@@ -237,7 +216,7 @@ class Md_acc_pos extends CI_Model
             'tgl_transaksi'   => $now,
             'id_customer'     => !empty($h['id_customer']) ? (int) $h['id_customer'] : null,
             'nama_pelanggan'  => trim((string) ($h['nama_pelanggan'] ?? '')) ?: 'Pelanggan Umum',
-            'id_gudang'       => !empty($h['id_gudang']) ? (int) $h['id_gudang'] : null,
+            'id_gudang'       => $idGdg,
             'metode_bayar'    => strtoupper(trim((string) ($h['metode_bayar'] ?? 'TUNAI'))),
             'id_coa_kas_bank' => $coaKas,
             'subtotal_idr'    => $sub,
@@ -246,16 +225,100 @@ class Md_acc_pos extends CI_Model
             'grand_total_idr' => $gt,
             'bayar_idr'       => $bayar,
             'kembalian_idr'   => $kembali,
-            'total_hpp_idr'   => $totHpp,
-            'id_jurnal'       => (int) $jRes['id_jurnal'],
+            'total_hpp_idr'   => 0.0,
+            'id_jurnal'       => null,
             'status'          => 'PAID',
             'kasir_id'        => (int) $userId,
             'kasir_nama'      => $userNama ?: 'Kasir',
         ]);
         $idPos = (int) $this->db->insert_id();
-        foreach ($clean as &$cl) $cl['id_pos'] = $idPos;
+
+        $totHpp       = 0.0;
+        $hppCoaById   = [];
+        $invCoaById   = [];
+        $hasDetBrg    = $this->_tableExists('detail_barang') && $this->db->field_exists('current_stock', 'detail_barang');
+        foreach ($clean as &$cl) {
+            $cl['id_pos'] = $idPos;
+            if (!empty($cl['id_barang']) && $invVal) {
+                $outRes = $invVal->recordStockOut([
+                    'tgl_transaksi' => $tgl,
+                    'id_barang'     => (int) $cl['id_barang'],
+                    'id_gudang'     => $idGdg,
+                    'jenis_mutasi'  => 'OUT',
+                    'sumber_modul'  => 'POS_KASIR',
+                    'sumber_id'     => $idPos,
+                    'sumber_no'     => $noStrk,
+                    'qty'           => $cl['qty'],
+                    'keterangan'    => 'Penjualan POS ' . $noStrk,
+                    'created_by'    => (int) $userId,
+                ], false);
+                if (empty($outRes['ok'])) {
+                    $this->db->trans_rollback();
+                    return ['ok' => false, 'error' => $outRes['error'] ?? ('Gagal memotong stok POS untuk ' . $cl['nama_barang'])];
+                }
+                $cl['hpp_unit_idr']  = round((float) ($outRes['unit_cost'] ?? 0), 2);
+                $cl['hpp_total_idr'] = round((float) ($outRes['total_cost'] ?? 0), 2);
+                $totHpp              = round($totHpp + $cl['hpp_total_idr'], 2);
+                if ($cl['hpp_total_idr'] > 0) {
+                    $cHpp = $invVal->getItemCogsCoaId((int) $cl['id_barang']) ?: $coaHpp;
+                    $cInv = $invVal->getItemInventoryCoaId((int) $cl['id_barang']) ?: $coaInv;
+                    if ($cHpp && $cInv) {
+                        $hppCoaById[$cHpp] = round(($hppCoaById[$cHpp] ?? 0) + $cl['hpp_total_idr'], 2);
+                        $invCoaById[$cInv] = round(($invCoaById[$cInv] ?? 0) + $cl['hpp_total_idr'], 2);
+                    }
+                }
+                // Also sync Office physical batch stock (`detail_barang.current_stock`) FIFO
+                if ($hasDetBrg) {
+                    $remPhys = (float) $cl['qty'];
+                    $dbRows  = $this->db->select('db.id_detail_barang, db.current_stock')
+                        ->from('detail_barang db')
+                        ->join('penerimaan_barang pb', 'pb.id_penerimaan_barang = db.id_penerimaan_barang', 'left')
+                        ->where('db.id_barang', (int) $cl['id_barang'])
+                        ->where('db.status', 1)->where('db.current_stock >', 0)
+                        ->order_by('(pb.id_gudang = ' . (int) $idGdg . ') DESC, db.id_detail_barang ASC', '', false)
+                        ->get()->result();
+                    foreach ($dbRows as $dbr) {
+                        if ($remPhys <= 0.0001) break;
+                        $take = min((float) $dbr->current_stock, $remPhys);
+                        $this->db->where('id_detail_barang', (int) $dbr->id_detail_barang)
+                            ->update('detail_barang', ['current_stock' => round((float) $dbr->current_stock - $take, 4)]);
+                        $remPhys = round($remPhys - $take, 4);
+                    }
+                }
+            }
+        }
         unset($cl);
         $this->db->insert_batch('acc_pos_detail', $clean);
+
+        $jLines = [
+            ['id_coa' => $coaKas,   'debit_idr' => $gt,  'kredit_idr' => 0,   'keterangan' => 'Penerimaan POS ' . $noStrk . ' (' . ($h['metode_bayar'] ?? 'TUNAI') . ')'],
+            ['id_coa' => $coaSales, 'debit_idr' => 0,    'kredit_idr' => $dpp,'keterangan' => 'Penjualan POS ' . $noStrk],
+        ];
+        if ($ppn > 0 && $coaPpn) {
+            $jLines[] = ['id_coa' => $coaPpn, 'debit_idr' => 0, 'kredit_idr' => $ppn, 'keterangan' => 'PPN Keluaran POS ' . $noStrk];
+        }
+        foreach ($hppCoaById as $cid => $amt) {
+            if ($amt > 0) $jLines[] = ['id_coa' => (int) $cid, 'debit_idr' => $amt, 'kredit_idr' => 0, 'id_gudang' => $idGdg, 'keterangan' => 'HPP Penjualan POS ' . $noStrk];
+        }
+        foreach ($invCoaById as $cid => $amt) {
+            if ($amt > 0) $jLines[] = ['id_coa' => (int) $cid, 'debit_idr' => 0, 'kredit_idr' => $amt, 'id_gudang' => $idGdg, 'keterangan' => 'Pengurangan Stok POS ' . $noStrk];
+        }
+
+        $jRes = $accEngine->postJournal([
+            'tgl_jurnal'   => $tgl,
+            'sumber_modul' => 'POS_KASIR',
+            'sumber_id'    => $idPos,
+            'sumber_no'    => $noStrk,
+            'deskripsi'    => 'Penjualan POS Kasir ' . $noStrk . ' (' . ($h['nama_pelanggan'] ?? 'Umum') . ')',
+            'is_auto'      => 1,
+            'created_by'   => (int) $userId,
+        ], $jLines, false);
+        if (!$jRes['ok']) { $this->db->trans_rollback(); return $jRes; }
+
+        $this->db->where('id', $idPos)->update('acc_pos_transaksi', [
+            'total_hpp_idr' => $totHpp,
+            'id_jurnal'     => (int) $jRes['id_jurnal'],
+        ]);
 
         if ($this->db->trans_status() === false) { $this->db->trans_rollback(); return ['ok' => false, 'error' => 'Gagal menyimpan transaksi POS.']; }
         $this->db->trans_commit();

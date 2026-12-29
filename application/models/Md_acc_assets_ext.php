@@ -194,13 +194,23 @@ class Md_acc_assets_ext extends CI_Model
         $postJn = !empty($d['post_jurnal']);
         if ($nama === '' || $nilai <= 0) return ['ok' => false, 'error' => 'Nama aset dan harga perolehan > 0 wajib diisi.'];
 
+        $katNama = trim((string) ($d['kategori'] ?? 'Peralatan Kantor'));
+        $katRow  = null;
+        if ($this->_tableExists('acc_aset_kategori') && $katNama !== '') {
+            $katRow = $this->db->where('nama_kategori', $katNama)->or_where('kode_kategori', $katNama)->get('acc_aset_kategori')->row();
+        }
+        $coaAsetId  = !empty($d['id_coa_aset']) ? (int) $d['id_coa_aset'] : ($katRow && !empty($katRow->id_coa_aset) ? (int) $katRow->id_coa_aset : 0);
+        $coaAkumId  = !empty($d['id_coa_akum']) ? (int) $d['id_coa_akum'] : ($katRow && !empty($katRow->id_coa_akum) ? (int) $katRow->id_coa_akum : 0);
+        $coaBebanId = !empty($d['id_coa_beban']) ? (int) $d['id_coa_beban'] : ($katRow && !empty($katRow->id_coa_beban) ? (int) $katRow->id_coa_beban : 0);
+        $isDisusut  = isset($d['is_disusutkan']) ? ((string) $d['is_disusutkan'] === '0' ? 0 : 1) : ($katRow ? (int) $katRow->is_disusutkan : 1);
+
         $kode = trim((string) ($d['kode'] ?? '')) ?: ('FA/' . date('Ym') . '/' . str_pad((string) ($this->db->count_all('aset') + 1), 4, '0', STR_PAD_LEFT));
         $idJurnal = null;
         $noJurnal = null;
 
         $this->db->trans_begin();
         if ($postJn) {
-            $coaAset  = (int) ($d['id_coa_aset'] ?? 0);
+            $coaAset  = $coaAsetId;
             $coaLawan = (int) ($d['id_coa_sumber_dana'] ?? 0);
             if ($coaAset <= 0 || $coaLawan <= 0) {
                 $this->db->trans_rollback();
@@ -227,7 +237,7 @@ class Md_acc_assets_ext extends CI_Model
         $ins  = [
             'kode'          => $kode,
             'nama'          => $nama,
-            'kategori'      => trim((string) ($d['kategori'] ?? 'Peralatan Kantor')),
+            'kategori'      => $katNama,
             'tgl_pembelian' => $tgl,
             'nilai'         => $nilai,
         ];
@@ -236,10 +246,10 @@ class Md_acc_assets_ext extends CI_Model
             'metode_penyusutan'       => strtoupper((string) ($d['metode_penyusutan'] ?? 'GARIS_LURUS')) === 'SALDO_MENURUN' ? 'SALDO_MENURUN' : 'GARIS_LURUS',
             'umur_bulan'              => max(1, (int) ($d['umur_bulan'] ?? 48)),
             'nilai_residu'            => round(max(0, (float) ($d['nilai_residu'] ?? 0)), 2),
-            'is_disusutkan'           => isset($d['is_disusutkan']) && (string) $d['is_disusutkan'] === '0' ? 0 : 1,
-            'id_coa_aset'             => !empty($d['id_coa_aset']) ? (int) $d['id_coa_aset'] : null,
-            'id_coa_akum_penyusutan'  => !empty($d['id_coa_akum']) ? (int) $d['id_coa_akum'] : null,
-            'id_coa_beban_penyusutan' => !empty($d['id_coa_beban']) ? (int) $d['id_coa_beban'] : null,
+            'is_disusutkan'           => $isDisusut,
+            'id_coa_aset'             => $coaAsetId ?: null,
+            'id_coa_akum_penyusutan'  => $coaAkumId ?: null,
+            'id_coa_beban_penyusutan' => $coaBebanId ?: null,
             'lokasi_aset'             => trim((string) ($d['lokasi_aset'] ?? 'Kantor Pusat')),
             'id_divisi'               => !empty($d['id_divisi']) ? (int) $d['id_divisi'] : null,
             'id_jurnal_beli'          => $idJurnal,
@@ -250,6 +260,9 @@ class Md_acc_assets_ext extends CI_Model
         }
         $this->db->insert('aset', $ins);
         $idAset = (int) $this->db->insert_id();
+        if ($idJurnal) {
+            $this->db->where('id', $idJurnal)->update('acc_jurnal_header', ['sumber_id' => $idAset]);
+        }
         if ($this->db->trans_status() === false) { $this->db->trans_rollback(); return ['ok' => false, 'error' => 'Gagal menyimpan aset tetap.']; }
         $this->db->trans_commit();
         return ['ok' => true, 'id' => $idAset, 'kode' => $kode, 'no_jurnal' => $noJurnal];
@@ -269,9 +282,25 @@ class Md_acc_assets_ext extends CI_Model
         $idAset = (int) ($d['id_aset'] ?? 0);
         $aset   = $this->db->where('id', $idAset)->get('aset')->row();
         if (!$aset) return ['ok' => false, 'error' => 'Aset tidak ditemukan.'];
+        if ((int) ($aset->dijual ?? 0) === 2) {
+            return ['ok' => false, 'error' => 'Aset yang sudah dilepas / dihapusbukukan (disposed) tidak dapat direvaluasi.'];
+        }
         $lama   = Md_acc_core::parseMoney($aset->nilai ?? 0);
         $baru   = round(max(0, (float) ($d['nilai_baru_idr'] ?? $lama)), 2);
         $sel    = round($baru - $lama, 2);
+        $akumDep = (float) ($aset->akumulasi_awal ?? 0);
+        if ($this->_tableExists('acc_aset_penyusutan')) {
+            $dr = $this->db->select('COALESCE(SUM(beban_penyusutan_idr), 0) AS s', false)->where('id_aset', $idAset)->where('status', 'POSTED')->get('acc_aset_penyusutan')->row();
+            if ($dr) $akumDep = round($akumDep + (float) $dr->s, 2);
+        }
+        if ($baru + 0.01 < $akumDep) {
+            return ['ok' => false, 'error' => 'Nilai perolehan baru (Rp ' . number_format($baru, 0, ',', '.') . ') tidak boleh lebih kecil dari total akumulasi penyusutan (Rp ' . number_format($akumDep, 0, ',', '.') . ').'];
+        }
+        $coaAsetRev  = (int) ($d['id_coa_aset'] ?? ($aset->id_coa_aset ?? 0));
+        $coaLawanRev = (int) ($d['id_coa_lawan'] ?? 0);
+        if (abs($sel) > 0.01 && ($coaAsetRev <= 0 || $coaLawanRev <= 0)) {
+            return ['ok' => false, 'error' => 'Akun COA Aset dan Akun Lawan (Surplus Revaluasi / Kas / Kerugian Penurunan Nilai) wajib dipilih ketika nilai aset berubah agar Buku Besar tetap sinkron.'];
+        }
         $tgl    = !empty($d['tgl_perubahan']) ? $d['tgl_perubahan'] : date('Y-m-d');
         $umurL  = (int) ($aset->umur_bulan ?? 48);
         $umurB  = max(1, (int) ($d['umur_baru_bln'] ?? $umurL));
@@ -279,20 +308,21 @@ class Md_acc_assets_ext extends CI_Model
 
         $this->db->trans_begin();
         $idJurnal = null;
-        if (abs($sel) > 0.01 && !empty($d['id_coa_aset']) && !empty($d['id_coa_lawan'])) {
+        if (abs($sel) > 0.01) {
             $abs = abs($sel);
             $lines = ($sel > 0)
                 ? [
-                    ['id_coa' => (int) $d['id_coa_aset'],  'debit_idr' => $abs, 'kredit_idr' => 0, 'keterangan' => 'Revaluasi/Tambah Nilai ' . $aset->nama],
-                    ['id_coa' => (int) $d['id_coa_lawan'], 'debit_idr' => 0, 'kredit_idr' => $abs, 'keterangan' => 'Surplus Revaluasi / Kas ' . $aset->nama],
+                    ['id_coa' => $coaAsetRev,  'debit_idr' => $abs, 'kredit_idr' => 0, 'keterangan' => 'Revaluasi/Tambah Nilai ' . $aset->nama],
+                    ['id_coa' => $coaLawanRev, 'debit_idr' => 0, 'kredit_idr' => $abs, 'keterangan' => 'Surplus Revaluasi / Kas ' . $aset->nama],
                 ]
                 : [
-                    ['id_coa' => (int) $d['id_coa_lawan'], 'debit_idr' => $abs, 'kredit_idr' => 0, 'keterangan' => 'Penurunan Nilai Aset ' . $aset->nama],
-                    ['id_coa' => (int) $d['id_coa_aset'],  'debit_idr' => 0, 'kredit_idr' => $abs, 'keterangan' => 'Koreksi Nilai Aset ' . $aset->nama],
+                    ['id_coa' => $coaLawanRev, 'debit_idr' => $abs, 'kredit_idr' => 0, 'keterangan' => 'Penurunan Nilai Aset ' . $aset->nama],
+                    ['id_coa' => $coaAsetRev,  'debit_idr' => 0, 'kredit_idr' => $abs, 'keterangan' => 'Koreksi Nilai Aset ' . $aset->nama],
                 ];
             $jRes = $accEngine->postJournal([
                 'tgl_jurnal'   => $tgl,
                 'sumber_modul' => 'PERUBAHAN_ASET',
+                'sumber_id'    => $idAset,
                 'sumber_no'    => $no,
                 'deskripsi'    => 'Perubahan / Revaluasi Aset Tetap: ' . $aset->nama,
                 'is_auto'      => 1,

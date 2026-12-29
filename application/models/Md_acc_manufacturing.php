@@ -227,11 +227,14 @@ class Md_acc_manufacturing extends CI_Model
             ->order_by('j.id', 'DESC')->limit(150)->get()->result();
     }
 
-    public function createJobOrder(array $h, array $materials, array $expenses, $userId, $accEngine)
+    public function createJobOrder(array $h, array $materials, array $expenses, $userId, $accEngine, $invVal = null)
     {
         $desc = trim((string) ($h['deskripsi'] ?? ''));
         if ($desc === '') return ['ok' => false, 'error' => 'Deskripsi pekerjaan pesanan wajib diisi.'];
         $tgl = !empty($h['tgl_pekerjaan']) ? $h['tgl_pekerjaan'] : date('Y-m-d');
+        $periodCheck = $accEngine->assertPeriodOpen($tgl);
+        if (!$periodCheck['ok']) return $periodCheck;
+        $idGdg  = !empty($h['id_gudang']) ? (int) $h['id_gudang'] : 1;
         $coaWip = (int) ($h['id_coa_wip'] ?? 0) ?: $accEngine->getDefaultCoaId('coa_persediaan');
         $coaInv = $accEngine->getDefaultCoaId('coa_persediaan');
         if (!$coaWip || !$coaInv) return ['ok' => false, 'error' => 'Akun Persediaan / WIP belum dikonfigurasi.'];
@@ -255,11 +258,57 @@ class Md_acc_manufacturing extends CI_Model
             $totExp = round($totExp + $nom, 2);
             $cleanExp[] = ['id_coa_kredit' => $cid, 'uraian' => trim((string) ($e['uraian'] ?? 'Biaya Pekerjaan')), 'nominal_idr' => $nom];
         }
-        $totAll = round($totMat + $totExp, 2);
         if (empty($cleanMat) && empty($cleanExp)) return ['ok' => false, 'error' => 'Minimal isi 1 bahan baku atau 1 biaya pekerjaan.'];
 
         $no = $accEngine->generateNoDokumen('JOB_ORDER', 'JOB/VYM', $tgl);
         $this->db->trans_begin();
+
+        $this->db->insert('acc_job_order', [
+            'no_pekerjaan'     => $no,
+            'tgl_pekerjaan'    => $tgl,
+            'deskripsi'        => $desc,
+            'id_gudang'        => $idGdg,
+            'id_divisi'        => !empty($h['id_divisi']) ? (int) $h['id_divisi'] : null,
+            'id_proyek'        => !empty($h['id_proyek']) ? (int) $h['id_proyek'] : null,
+            'id_coa_wip'       => $coaWip,
+            'total_bahan_idr'  => 0,
+            'total_beban_idr'  => $totExp,
+            'total_biaya_idr'  => $totExp,
+            'id_jurnal_proses' => null,
+            'status'           => 'PROSES',
+            'created_by'       => (int) $userId,
+            'created_at'       => date('Y-m-d H:i:s'),
+        ]);
+        $idJob = (int) $this->db->insert_id();
+
+        if ($invVal && !empty($cleanMat)) {
+            $totMat = 0.0;
+            foreach ($cleanMat as &$cm) {
+                $outRes = $invVal->recordStockOut([
+                    'tgl_transaksi' => $tgl,
+                    'id_barang'     => (int) $cm['id_barang'],
+                    'id_gudang'     => $idGdg,
+                    'jenis_mutasi'  => 'OUT',
+                    'sumber_modul'  => 'JOB_COSTING',
+                    'sumber_id'     => $idJob,
+                    'sumber_no'     => $no,
+                    'qty'           => $cm['qty'],
+                    'keterangan'    => 'Pemakaian Bahan ' . $no,
+                    'created_by'    => (int) $userId,
+                ], false);
+                if (empty($outRes['ok'])) {
+                    $this->db->trans_rollback();
+                    return ['ok' => false, 'error' => $outRes['error'] ?? ('Gagal memotong stok bahan ' . $cm['nama_barang'])];
+                }
+                if ((float) ($outRes['total_cost'] ?? 0) > 0) {
+                    $cm['unit_cost_idr'] = round((float) $outRes['unit_cost'], 2);
+                    $cm['total_idr']     = round((float) $outRes['total_cost'], 2);
+                }
+                $totMat = round($totMat + $cm['total_idr'], 2);
+            }
+            unset($cm);
+        }
+        $totAll = round($totMat + $totExp, 2);
 
         $idJurnal = null;
         if ($totAll > 0) {
@@ -268,12 +317,12 @@ class Md_acc_manufacturing extends CI_Model
             foreach ($cleanExp as $ce) {
                 $jLines[] = ['id_coa' => $ce['id_coa_kredit'], 'debit_idr' => 0, 'kredit_idr' => $ce['nominal_idr'], 'keterangan' => $ce['uraian']];
             }
-            // Only post journal if debit COA != single credit COA (avoid zero-net self-journal when WIP==Persediaan & no extra exp)
             $distinctCoas = array_unique(array_column($jLines, 'id_coa'));
             if (count($distinctCoas) >= 2 || $totExp > 0) {
                 $jRes = $accEngine->postJournal([
                     'tgl_jurnal'   => $tgl,
                     'sumber_modul' => 'JOB_COSTING',
+                    'sumber_id'    => $idJob,
                     'sumber_no'    => $no,
                     'deskripsi'    => 'Pekerjaan Pesanan ' . $no . ' — ' . $desc,
                     'id_divisi'    => !empty($h['id_divisi']) ? (int) $h['id_divisi'] : null,
@@ -286,23 +335,11 @@ class Md_acc_manufacturing extends CI_Model
             }
         }
 
-        $this->db->insert('acc_job_order', [
-            'no_pekerjaan'     => $no,
-            'tgl_pekerjaan'    => $tgl,
-            'deskripsi'        => $desc,
-            'id_gudang'        => !empty($h['id_gudang']) ? (int) $h['id_gudang'] : null,
-            'id_divisi'        => !empty($h['id_divisi']) ? (int) $h['id_divisi'] : null,
-            'id_proyek'        => !empty($h['id_proyek']) ? (int) $h['id_proyek'] : null,
-            'id_coa_wip'       => $coaWip,
+        $this->db->where('id', $idJob)->update('acc_job_order', [
             'total_bahan_idr'  => $totMat,
-            'total_beban_idr'  => $totExp,
             'total_biaya_idr'  => $totAll,
             'id_jurnal_proses' => $idJurnal,
-            'status'           => 'PROSES',
-            'created_by'       => (int) $userId,
-            'created_at'       => date('Y-m-d H:i:s'),
         ]);
-        $idJob = (int) $this->db->insert_id();
         if (!empty($cleanMat)) { foreach ($cleanMat as &$m) $m['id_job'] = $idJob; unset($m); $this->db->insert_batch('acc_job_material', $cleanMat); }
         if (!empty($cleanExp)) { foreach ($cleanExp as &$e) $e['id_job'] = $idJob; unset($e); $this->db->insert_batch('acc_job_expense', $cleanExp); }
         if ($this->db->trans_status() === false) { $this->db->trans_rollback(); return ['ok' => false, 'error' => 'Gagal membuat pekerjaan pesanan.']; }
@@ -344,17 +381,22 @@ class Md_acc_manufacturing extends CI_Model
             $idJurnal = (int) $jRes['id_jurnal'];
         }
         if ($tipe === 'BARANG' && $idBrg && $hppU > 0 && !empty($job->id_gudang)) {
-            $invVal->recordStockIn([
+            $inRes = $invVal->recordStockIn([
                 'tgl_transaksi' => $tgl,
                 'id_barang'     => $idBrg,
                 'id_gudang'     => (int) $job->id_gudang,
-                'jenis_mutasi'  => 'JOB_FINISH',
+                'jenis_mutasi'  => 'IN',
                 'sumber_modul'  => 'JOB_FINISH',
+                'sumber_id'     => (int) $job->id,
                 'sumber_no'     => $job->no_pekerjaan,
                 'unit_cost_idr' => $hppU,
                 'qty'           => $qty,
                 'keterangan'    => 'Hasil Pekerjaan Pesanan ' . $job->no_pekerjaan,
             ], false, null);
+            if (empty($inRes['ok'])) {
+                $this->db->trans_rollback();
+                return ['ok' => false, 'error' => $inRes['error'] ?? 'Gagal mencatat stok barang hasil pekerjaan.'];
+            }
         }
         $this->db->where('id', (int) $job->id)->update('acc_job_order', [
             'tgl_selesai'       => $tgl,
@@ -514,7 +556,7 @@ class Md_acc_manufacturing extends CI_Model
             ->order_by('t.id', 'DESC')->limit(150)->get()->result();
     }
 
-    public function postMaterialTrx(array $d, $userId, $accEngine)
+    public function postMaterialTrx(array $d, $userId, $accEngine, $invVal = null)
     {
         $idWo  = (int) ($d['id_wo'] ?? 0);
         $idBrg = (int) ($d['id_barang'] ?? 0);
@@ -527,10 +569,45 @@ class Md_acc_manufacturing extends CI_Model
         $uc  = round((float) (($d['unit_cost_idr'] ?? 0) ?: ($brg->avg_cost_idr ?: $brg->harga_beli_terakhir ?: 0)), 2);
         $tot = round($qty * $uc, 2);
         $tgl = !empty($d['tgl_trx']) ? $d['tgl_trx'] : date('Y-m-d');
-        $no  = $accEngine->generateNoDokumen('MFG_MAT', $jenis === 'AMBIL' ? 'MI/VYM' : 'MR/VYM', $tgl);
+        $periodCheck = $accEngine->assertPeriodOpen($tgl);
+        if (!$periodCheck['ok']) return $periodCheck;
+        $no    = $accEngine->generateNoDokumen('MFG_MAT', $jenis === 'AMBIL' ? 'MI/VYM' : 'MR/VYM', $tgl);
+        $idGdg = !empty($d['id_gudang']) ? (int) $d['id_gudang'] : (int) ($wo->id_gudang ?: 1);
 
         $coaWip = (int) ($d['id_coa_wip'] ?? 0);
-        $coaInv = $accEngine->getDefaultCoaId('coa_persediaan');
+        $coaInv = $invVal ? $invVal->getItemInventoryCoaId($idBrg) : $accEngine->getDefaultCoaId('coa_persediaan');
+
+        $this->db->trans_begin();
+
+        $this->db->insert('acc_mfg_material_trx', [
+            'no_trx' => $no, 'tgl_trx' => $tgl, 'id_wo' => $idWo, 'jenis' => $jenis,
+            'id_barang' => $idBrg, 'qty' => $qty, 'unit_cost_idr' => $uc, 'total_idr' => $tot,
+            'id_jurnal' => null, 'created_by' => (int) $userId, 'created_at' => date('Y-m-d H:i:s'),
+        ]);
+        $idTrx = (int) $this->db->insert_id();
+
+        if ($invVal) {
+            if ($jenis === 'AMBIL') {
+                $stRes = $invVal->recordStockOut([
+                    'tgl_transaksi' => $tgl, 'id_barang' => $idBrg, 'id_gudang' => $idGdg,
+                    'jenis_mutasi' => 'OUT', 'sumber_modul' => 'MFG_MATERIAL', 'sumber_id' => $idTrx, 'sumber_no' => $no,
+                    'qty' => $qty, 'keterangan' => 'Pengambilan Bahan ' . $wo->no_wo, 'created_by' => (int) $userId,
+                ], false);
+                if (empty($stRes['ok'])) { $this->db->trans_rollback(); return ['ok' => false, 'error' => $stRes['error'] ?? 'Gagal memotong stok bahan baku.']; }
+                if ((float) ($stRes['total_cost'] ?? 0) > 0) {
+                    $uc  = round((float) $stRes['unit_cost'], 2);
+                    $tot = round((float) $stRes['total_cost'], 2);
+                }
+            } else {
+                $stRes = $invVal->recordStockIn([
+                    'tgl_transaksi' => $tgl, 'id_barang' => $idBrg, 'id_gudang' => $idGdg,
+                    'jenis_mutasi' => 'IN', 'sumber_modul' => 'MFG_MATERIAL', 'sumber_id' => $idTrx, 'sumber_no' => $no,
+                    'unit_cost_idr' => $uc, 'qty' => $qty, 'keterangan' => 'Pengembalian Bahan ' . $wo->no_wo, 'created_by' => (int) $userId,
+                ], false);
+                if (empty($stRes['ok'])) { $this->db->trans_rollback(); return ['ok' => false, 'error' => $stRes['error'] ?? 'Gagal mengembalikan stok bahan baku.']; }
+            }
+        }
+
         $idJurnal = null;
         if ($tot > 0 && $coaWip > 0 && $coaInv && $coaWip !== $coaInv) {
             $lines = ($jenis === 'AMBIL')
@@ -543,18 +620,16 @@ class Md_acc_manufacturing extends CI_Model
                     ['id_coa' => $coaWip, 'debit_idr' => 0, 'kredit_idr' => $tot, 'keterangan' => 'Kembali dari WIP ' . $no],
                 ];
             $jRes = $accEngine->postJournal([
-                'tgl_jurnal' => $tgl, 'sumber_modul' => 'MFG_MATERIAL', 'sumber_no' => $no,
+                'tgl_jurnal' => $tgl, 'sumber_modul' => 'MFG_MATERIAL', 'sumber_id' => $idTrx, 'sumber_no' => $no,
                 'deskripsi'  => ($jenis === 'AMBIL' ? 'Pengambilan' : 'Pengembalian') . ' Bahan Baku ' . $wo->no_wo,
                 'is_auto'    => 1, 'created_by' => (int) $userId,
-            ], $lines, true);
-            if (!$jRes['ok']) return $jRes;
+            ], $lines, false);
+            if (!$jRes['ok']) { $this->db->trans_rollback(); return $jRes; }
             $idJurnal = (int) $jRes['id_jurnal'];
         }
 
-        $this->db->insert('acc_mfg_material_trx', [
-            'no_trx' => $no, 'tgl_trx' => $tgl, 'id_wo' => $idWo, 'jenis' => $jenis,
-            'id_barang' => $idBrg, 'qty' => $qty, 'unit_cost_idr' => $uc, 'total_idr' => $tot,
-            'id_jurnal' => $idJurnal, 'created_by' => (int) $userId, 'created_at' => date('Y-m-d H:i:s'),
+        $this->db->where('id', $idTrx)->update('acc_mfg_material_trx', [
+            'unit_cost_idr' => $uc, 'total_idr' => $tot, 'id_jurnal' => $idJurnal,
         ]);
         $newMat = round((float) $wo->biaya_bahan_aktual + ($jenis === 'AMBIL' ? $tot : -$tot), 2);
         $totAct = round(max(0, $newMat) + (float) $wo->biaya_konversi_aktual, 2);
@@ -563,6 +638,8 @@ class Md_acc_manufacturing extends CI_Model
             'varians_idr'        => round($totAct - (float) $wo->biaya_standar_total, 2),
             'status'             => 'PROSES',
         ]);
+        if ($this->db->trans_status() === false) { $this->db->trans_rollback(); return ['ok' => false, 'error' => 'Gagal menyimpan transaksi bahan baku.']; }
+        $this->db->trans_commit();
         return ['ok' => true, 'no_trx' => $no];
     }
 
@@ -586,46 +663,67 @@ class Md_acc_manufacturing extends CI_Model
         $qty  = round(max(0, (float) ($d['qty_hasil'] ?? 0)), 4);
         if ($qty <= 0) return ['ok' => false, 'error' => 'Qty hasil produksi harus > 0.'];
 
-        $totCost = round(((float) $wo->biaya_bahan_aktual + (float) $wo->biaya_konversi_aktual) ?: (float) $wo->biaya_standar_total, 2);
-        $hppUnit = $qty > 0 ? round($totCost / $qty, 2) : 0.0;
-        $tgl     = !empty($d['tgl_selesai']) ? $d['tgl_selesai'] : date('Y-m-d');
-        $no      = $accEngine->generateNoDokumen('MFG_FIN', 'FG/VYM', $tgl);
-        $idGdg   = !empty($d['id_gudang']) ? (int) $d['id_gudang'] : (int) ($wo->id_gudang ?: 1);
+        $tgl = !empty($d['tgl_selesai']) ? $d['tgl_selesai'] : date('Y-m-d');
+        $periodCheck = $accEngine->assertPeriodOpen($tgl);
+        if (!$periodCheck['ok']) return $periodCheck;
 
-        $coaInv = $accEngine->getDefaultCoaId('coa_persediaan');
+        // Allocate remaining unabsorbed WO cost proportionally across partial completions (prevents double-counting 100% WO cost)
+        $alreadyRow  = $this->db->select('COALESCE(SUM(total_hpp_idr), 0) AS used_cost', false)->where('id_wo', $idWo)->get('acc_mfg_finish')->row();
+        $usedCost    = $alreadyRow ? round((float) $alreadyRow->used_cost, 2) : 0.0;
+        $totalWoCost = round(((float) $wo->biaya_bahan_aktual + (float) $wo->biaya_konversi_aktual) ?: (float) $wo->biaya_standar_total, 2);
+        $remCost     = round(max(0.0, $totalWoCost - $usedCost), 2);
+        $remQty      = round(max($qty, (float) $wo->qty_rencana - (float) $wo->qty_selesai), 4);
+        $totCost     = ($remQty > 0) ? round($remCost * min(1.0, $qty / $remQty), 2) : $remCost;
+        $hppUnit     = $qty > 0 ? round($totCost / $qty, 2) : 0.0;
+        $no          = $accEngine->generateNoDokumen('MFG_FIN', 'FG/VYM', $tgl);
+        $idGdg       = !empty($d['id_gudang']) ? (int) $d['id_gudang'] : (int) ($wo->id_gudang ?: 1);
+
+        $coaInv = $invVal ? $invVal->getItemInventoryCoaId((int) $wo->id_barang_jadi) : $accEngine->getDefaultCoaId('coa_persediaan');
         $coaWip = (int) ($d['id_coa_wip'] ?? 0);
+
+        $this->db->trans_begin();
+
+        $this->db->insert('acc_mfg_finish', [
+            'no_selesai' => $no, 'tgl_selesai' => $tgl, 'id_wo' => $idWo, 'id_barang_jadi' => (int) $wo->id_barang_jadi,
+            'id_gudang' => $idGdg, 'qty_hasil' => $qty, 'total_hpp_idr' => $totCost, 'hpp_per_unit' => $hppUnit,
+            'id_jurnal' => null, 'created_by' => (int) $userId, 'created_at' => date('Y-m-d H:i:s'),
+        ]);
+        $idFin = (int) $this->db->insert_id();
+
         $idJurnal = null;
         if ($totCost > 0 && $coaInv && $coaWip > 0 && $coaInv !== $coaWip) {
             $jRes = $accEngine->postJournal([
-                'tgl_jurnal' => $tgl, 'sumber_modul' => 'MFG_FINISH', 'sumber_no' => $no,
+                'tgl_jurnal' => $tgl, 'sumber_modul' => 'MFG_FINISH', 'sumber_id' => $idFin, 'sumber_no' => $no,
                 'deskripsi'  => 'Penyelesaian Barang Jadi ' . $wo->no_wo . ' (' . $qty . ' unit)',
                 'is_auto'    => 1, 'created_by' => (int) $userId,
             ], [
                 ['id_coa' => $coaInv, 'debit_idr' => $totCost, 'kredit_idr' => 0, 'keterangan' => 'Masuk Barang Jadi ' . $no],
                 ['id_coa' => $coaWip, 'debit_idr' => 0, 'kredit_idr' => $totCost, 'keterangan' => 'Selesai WIP ' . $wo->no_wo],
-            ], true);
-            if (!$jRes['ok']) return $jRes;
+            ], false);
+            if (!$jRes['ok']) { $this->db->trans_rollback(); return $jRes; }
             $idJurnal = (int) $jRes['id_jurnal'];
+            $this->db->where('id', $idFin)->update('acc_mfg_finish', ['id_jurnal' => $idJurnal]);
         }
 
         if ($hppUnit > 0) {
-            $invVal->recordStockIn([
+            $inRes = $invVal->recordStockIn([
                 'tgl_transaksi' => $tgl, 'id_barang' => (int) $wo->id_barang_jadi, 'id_gudang' => $idGdg,
-                'jenis_mutasi' => 'MFG_FINISH', 'sumber_modul' => 'MFG_FINISH', 'sumber_no' => $no,
+                'jenis_mutasi' => 'IN', 'sumber_modul' => 'MFG_FINISH', 'sumber_id' => $idFin, 'sumber_no' => $no,
                 'unit_cost_idr' => $hppUnit, 'qty' => $qty, 'keterangan' => 'Hasil Produksi ' . $wo->no_wo,
             ], false, null);
+            if (empty($inRes['ok'])) {
+                $this->db->trans_rollback();
+                return ['ok' => false, 'error' => $inRes['error'] ?? 'Gagal mencatat stok barang jadi.'];
+            }
         }
 
-        $this->db->insert('acc_mfg_finish', [
-            'no_selesai' => $no, 'tgl_selesai' => $tgl, 'id_wo' => $idWo, 'id_barang_jadi' => (int) $wo->id_barang_jadi,
-            'id_gudang' => $idGdg, 'qty_hasil' => $qty, 'total_hpp_idr' => $totCost, 'hpp_per_unit' => $hppUnit,
-            'id_jurnal' => $idJurnal, 'created_by' => (int) $userId, 'created_at' => date('Y-m-d H:i:s'),
-        ]);
         $newDone = round((float) $wo->qty_selesai + $qty, 4);
         $this->db->where('id', $idWo)->update('acc_mfg_wo', [
             'qty_selesai' => $newDone,
             'status'      => ($newDone >= (float) $wo->qty_rencana) ? 'SELESAI' : 'PROSES',
         ]);
+        if ($this->db->trans_status() === false) { $this->db->trans_rollback(); return ['ok' => false, 'error' => 'Gagal menyelesaikan barang jadi.']; }
+        $this->db->trans_commit();
         return ['ok' => true, 'no_selesai' => $no, 'hpp_per_unit' => $hppUnit];
     }
 }

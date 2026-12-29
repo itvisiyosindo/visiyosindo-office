@@ -60,7 +60,7 @@ class Acc_pekerjaan_pesanan extends CI_Controller
         foreach ($eCoas as $i => $cid) {
             $exps[] = ['id_coa_kredit' => (int) $cid, 'uraian' => $eDesc[$i] ?? '', 'nominal_idr' => (float) str_replace(',', '', (string) ($eNoms[$i] ?? 0))];
         }
-        $res = $this->md_mfg->createJobOrder($this->input->post(null, true) ?: [], $mats, $exps, (int) sessPenggunaId(), $this->acc_engine);
+        $res = $this->md_mfg->createJobOrder($this->input->post(null, true) ?: [], $mats, $exps, (int) sessPenggunaId(), $this->acc_engine, $this->inv_val);
         if (empty($res['ok'])) ajaxReturnDie('error', $res['error'] ?? 'Gagal membuat pekerjaan pesanan.');
         addlog('Pekerjaan Pesanan', 'Buat Job Order ' . ($res['no_pekerjaan'] ?? ''));
         ajaxReturnDie('success', 'Pekerjaan Pesanan ' . ($res['no_pekerjaan'] ?? '') . ' berhasil dibuat.', $res);

@@ -557,6 +557,20 @@ document.addEventListener('DOMContentLoaded', function() {
     });
     $('#btnRefreshAllWidgets, .btn-w-refresh').on('click', loadAccurateWidgets);
 
+    // Auto-refresh widgets when user returns to Dashboard tab after posting cash/AR/AP in another tab
+    var lastWidgetRefresh = Date.now();
+    function maybeAutoRefreshWidgets() {
+        var now = Date.now();
+        if (now - lastWidgetRefresh >= 5000) {
+            lastWidgetRefresh = now;
+            loadAccurateWidgets();
+        }
+    }
+    document.addEventListener('visibilitychange', function() {
+        if (!document.hidden) maybeAutoRefreshWidgets();
+    });
+    window.addEventListener('focus', maybeAutoRefreshWidgets);
+
     applyVisibility();
     loadAccurateWidgets();
 });

@@ -28,6 +28,15 @@ class Md_acc_purchase_cycle extends CI_Model
         return ($q && $q->num_rows() > 0);
     }
 
+    private function _colExists($t, $col)
+    {
+        if (!$this->_tableExists($t)) {
+            return false;
+        }
+        $q = @$this->db->query("SHOW COLUMNS FROM `{$t}` LIKE " . $this->db->escape($col));
+        return ($q && $q->num_rows() > 0);
+    }
+
     private function _runDdl($sql)
     {
         if (@$this->db->query($sql)) return true;
@@ -406,6 +415,13 @@ class Md_acc_purchase_cycle extends CI_Model
         if (!$pb) return ['ok' => false, 'error' => 'Penerimaan barang tidak ditemukan.'];
         if ($this->db->where('id_penerimaan_barang', (int) $idPb)->count_all_results('acc_grn_jurnal') > 0) {
             return ['ok' => false, 'error' => 'GRN ini sudah diposting ke Hutang Belum Ditagih.'];
+        }
+        if ($this->_tableExists('acc_pembelian')) {
+            $billedCnt = $this->db->where('id_penerimaan_barang', (int) $idPb)
+                ->where('status_posting', 'POSTED')->count_all_results('acc_pembelian');
+            if ($billedCnt > 0) {
+                return ['ok' => false, 'error' => 'GRN ini sudah memiliki Faktur Pembelian POSTED, tidak boleh dijurnal akrual GRN lagi.'];
+            }
         }
         // Prevent double-journal when Office Penerimaan_barang::add() already auto-synced via Inventory_valuation
         if ($this->_tableExists('acc_kartu_stok')) {

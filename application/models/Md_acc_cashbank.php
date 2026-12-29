@@ -195,12 +195,18 @@ class Md_acc_cashbank extends CI_Model
 
     private function _seedRekeningFromCoa()
     {
-        if ($this->db->count_all_results('acc_rekening_bank') > 0) {
-            return;
+        // Always sync any missing active KAS_BANK posting COA into acc_rekening_bank
+        $existingRows = $this->db->select('id_coa')->get('acc_rekening_bank')->result();
+        $existingMap  = [];
+        foreach ($existingRows as $er) {
+            $existingMap[(int) $er->id_coa] = true;
         }
         $coas = $this->db->where('tipe_akun', 'KAS_BANK')->where('is_header', 0)->where('is_active', 1)->order_by('kode_akun', 'ASC')->get('acc_coa')->result();
         $now  = date('Y-m-d H:i:s');
         foreach ($coas as $c) {
+            if (isset($existingMap[(int) $c->id])) {
+                continue;
+            }
             $isKas = (stripos($c->nama_akun, 'kas') !== false && stripos($c->nama_akun, 'bank') === false);
             $this->db->insert('acc_rekening_bank', [
                 'id_coa'        => (int) $c->id,
@@ -326,12 +332,14 @@ class Md_acc_cashbank extends CI_Model
        REKENING KAS & BANK
        ========================================================================= */
 
-    public function getRekeningListWithBalance($onlyActive = false)
+    public function getRekeningListWithBalance($onlyActive = false, $asOfDate = null)
     {
+        $cutoff = $asOfDate ? date('Y-m-d', strtotime($asOfDate)) : date('Y-m-d');
+        $cutoffEsc = $this->db->escape($cutoff);
         $this->db->select("
             r.*, c.kode_akun, c.nama_akun,
-            COALESCE(SUM(CASE WHEN jh.status = 'POSTED' THEN jd.debit_idr - jd.kredit_idr ELSE 0 END), 0) AS saldo_idr,
-            COALESCE(SUM(CASE WHEN jh.status = 'POSTED' THEN jd.debit_orig - jd.kredit_orig ELSE 0 END), 0) AS saldo_orig
+            COALESCE(SUM(CASE WHEN jh.status = 'POSTED' AND jh.tgl_jurnal <= {$cutoffEsc} THEN jd.debit_idr - jd.kredit_idr ELSE 0 END), 0) AS saldo_idr,
+            COALESCE(SUM(CASE WHEN jh.status = 'POSTED' AND jh.tgl_jurnal <= {$cutoffEsc} THEN jd.debit_orig - jd.kredit_orig ELSE 0 END), 0) AS saldo_orig
         ", false)
             ->from('acc_rekening_bank r')
             ->join('acc_coa c', 'c.id = r.id_coa', 'inner')
@@ -496,6 +504,31 @@ class Md_acc_cashbank extends CI_Model
             return ['ok' => false, 'error' => 'Minimal 1 baris rincian akun lawan dengan nominal > 0 wajib diisi.'];
         }
 
+        // Validate linked Pencatatan Beban payment (must match Hutang Beban COA & never overpay)
+        $appliedBebanIdr = 0.0;
+        if (!empty($h['id_pencatatan_beban']) && $jenis === 'KELUAR') {
+            $this->load->model('Md_acc_expense', 'md_acc_expense');
+            $bebanRow = $this->md_acc_expense->getById((int) $h['id_pencatatan_beban']);
+            if (!$bebanRow || $bebanRow->status === 'VOID') {
+                return ['ok' => false, 'error' => 'Dokumen Pencatatan Beban tidak ditemukan atau sudah VOID.'];
+            }
+            foreach ($clean as $cl) {
+                if ((int) $cl['id_coa'] === (int) $bebanRow->id_coa_hutang_beban) {
+                    $appliedBebanIdr = round($appliedBebanIdr + (float) $cl['nominal_idr'], 2);
+                }
+            }
+            if ($appliedBebanIdr <= 0.009) {
+                return ['ok' => false, 'error' => 'Baris akun Hutang Beban (' . ($bebanRow->kode_hutang ?? '') . ') wajib ada untuk melunasi ' . $bebanRow->no_beban . '.'];
+            }
+            if ($appliedBebanIdr > ((float) $bebanRow->sisa_idr + 0.01)) {
+                return [
+                    'ok'    => false,
+                    'error' => 'Pembayaran Beban ' . $bebanRow->no_beban . ' (Rp ' . number_format($appliedBebanIdr, 0, ',', '.')
+                        . ') melebihi sisa terutang (Rp ' . number_format((float) $bebanRow->sisa_idr, 0, ',', '.') . ').',
+                ];
+            }
+        }
+
         // Petty Cash Imprest overdraft guard: prevent negative balance on imprest petty cash accounts
         if ($jenis === 'KELUAR' && $this->db->field_exists('is_petty_cash', 'acc_rekening_bank')) {
             $rekPc = $this->db->where('id_coa', $idCoaKas)->get('acc_rekening_bank')->row();
@@ -587,10 +620,10 @@ class Md_acc_cashbank extends CI_Model
         }
         $this->db->where('id', $idTrx)->update('acc_kas_bank_transaksi', ['id_jurnal' => (int) $jRes['id_jurnal']]);
 
-        // If pulled from Pencatatan Beban (Accurate Ambil -> Pencatatan Beban), apply payment!
-        if (!empty($h['id_pencatatan_beban']) && $jenis === 'KELUAR') {
+        // If pulled from Pencatatan Beban (Accurate Ambil -> Pencatatan Beban), apply exact matched payment!
+        if (!empty($h['id_pencatatan_beban']) && $jenis === 'KELUAR' && $appliedBebanIdr > 0) {
             $this->load->model('Md_acc_expense', 'md_acc_expense');
-            $this->md_acc_expense->applyPayment((int) $h['id_pencatatan_beban'], $totIdr);
+            $this->md_acc_expense->applyPayment((int) $h['id_pencatatan_beban'], $appliedBebanIdr);
         }
 
         if ($this->db->trans_status() === false) {
@@ -825,7 +858,18 @@ class Md_acc_cashbank extends CI_Model
         ]);
         if (!empty($trx->id_pencatatan_beban) && $trx->jenis_transaksi === 'KELUAR') {
             $this->load->model('Md_acc_expense', 'md_acc_expense');
-            $this->md_acc_expense->reversePayment((int) $trx->id_pencatatan_beban, (float) $trx->nominal_idr);
+            $bebanRow = $this->md_acc_expense->getById((int) $trx->id_pencatatan_beban);
+            $revAmt   = (float) $trx->nominal_idr;
+            if ($bebanRow && $this->_tableExistsDirect('acc_kas_bank_detail')) {
+                $detRow = $this->db->select('COALESCE(SUM(nominal_idr), 0) AS amt', false)
+                    ->where('id_transaksi', (int) $trx->id)
+                    ->where('id_coa', (int) $bebanRow->id_coa_hutang_beban)
+                    ->get('acc_kas_bank_detail')->row();
+                if ($detRow && (float) $detRow->amt > 0) {
+                    $revAmt = (float) $detRow->amt;
+                }
+            }
+            $this->md_acc_expense->reversePayment((int) $trx->id_pencatatan_beban, $revAmt);
         }
         if ($this->db->trans_status() === false) {
             $this->db->trans_rollback();
@@ -1164,17 +1208,19 @@ class Md_acc_cashbank extends CI_Model
     /**
      * Petty Cash Imprest Fund status: ceiling (plafond), live GL book balance, and replenishment amount needed.
      */
-    public function getPettyCashImprestStatus($idRekening)
+    public function getPettyCashImprestStatus($idRekening, $asOfDate = null)
     {
         $rek = $this->db->where('id', (int) $idRekening)->get('acc_rekening_bank')->row();
         if (!$rek) {
             return ['ok' => false, 'is_petty_cash' => false, 'plafond_idr' => 0.0, 'saldo_buku_idr' => 0.0, 'replenishment_needed_idr' => 0.0];
         }
+        $cutoff = $asOfDate ? date('Y-m-d', strtotime($asOfDate)) : date('Y-m-d');
         $balRow = $this->db->select("COALESCE(SUM(jd.debit_idr - jd.kredit_idr), 0) AS bal", false)
             ->from('acc_jurnal_detail jd')
             ->join('acc_jurnal_header jh', 'jh.id = jd.id_jurnal', 'inner')
             ->where('jd.id_coa', (int) $rek->id_coa)
             ->where('jh.status', 'POSTED')
+            ->where('jh.tgl_jurnal <=', $cutoff)
             ->get()->row();
         $saldo   = $balRow ? round((float) $balRow->bal, 2) : 0.0;
         $plafond = round((float) ($rek->imprest_plafond_idr ?? 0), 2);

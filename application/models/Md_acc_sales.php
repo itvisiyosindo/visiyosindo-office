@@ -1455,33 +1455,53 @@ class Md_acc_sales extends CI_Model
             return $jRes;
         }
 
-        // Reclassify HPP from Barang Terkirim (1-1409) to HPP (5-1001) only for REGULER invoice (never for FAKTUR_DIMUKA)
+        // Reclassify HPP from Barang Terkirim (1-1409) to HPP (5-1001) only for REGULER invoice
+        // and only for delivery batches whose stock-out journal actually debited Barang Terkirim (prevents 2x HPP when SJ already debited HPP directly)
         $idJurnalHpp = null;
         $totalHpp    = 0.0;
-        if ($jenisFaktur === 'REGULER') {
+        $coaHpp      = $accEngine->getDefaultCoaId('coa_hpp');
+        $coaBtb      = $accEngine->getDefaultCoaId('coa_barang_terkirim');
+        if ($jenisFaktur === 'REGULER' && $coaHpp && $coaBtb && !empty($inv->batches)) {
+            $sjDebitedBtbCache = [];
             foreach ($inv->batches as $b) {
-                $totalHpp = round($totalHpp + (float) $b->hpp_total_idr, 2);
+                $hppB = (float) ($b->hpp_total_idr ?? 0);
+                if ($hppB <= 0) {
+                    continue;
+                }
+                $idSj = (int) ($b->id_pengeluaran_barang ?? 0);
+                if ($idSj > 0 && $this->_tableExistsDirect('acc_kartu_stok')) {
+                    if (!array_key_exists($idSj, $sjDebitedBtbCache)) {
+                        $btbCnt = $this->db->from('acc_kartu_stok ks')
+                            ->join('acc_jurnal_detail jd', 'jd.id_jurnal = ks.id_jurnal', 'inner')
+                            ->where('ks.sumber_modul', 'PENGELUARAN_BARANG')
+                            ->where('ks.sumber_id', $idSj)
+                            ->where('jd.id_coa', (int) $coaBtb)
+                            ->where('jd.debit_idr >', 0)
+                            ->count_all_results();
+                        $sjDebitedBtbCache[$idSj] = ($btbCnt > 0);
+                    }
+                    if (!$sjDebitedBtbCache[$idSj]) {
+                        continue;
+                    }
+                }
+                $totalHpp = round($totalHpp + $hppB, 2);
             }
         }
-        if ($totalHpp > 0) {
-            $coaHpp = $accEngine->getDefaultCoaId('coa_hpp');
-            $coaBtb = $accEngine->getDefaultCoaId('coa_barang_terkirim');
-            if ($coaHpp && $coaBtb) {
-                $jhRes = $accEngine->postJournal([
-                    'tgl_jurnal'   => $tglInv,
-                    'sumber_modul' => 'INVOICE_HPP',
-                    'sumber_id'    => (int) $inv->id_invoice,
-                    'sumber_no'    => $inv->no_invoice,
-                    'deskripsi'    => 'Pengakuan HPP Penjualan ' . $inv->no_invoice,
-                    'is_auto'      => 1,
-                    'created_by'   => $userId,
-                ], [
-                    ['id_coa' => $coaHpp, 'debit_idr' => $totalHpp, 'kredit_idr' => 0, 'keterangan' => 'HPP ' . $inv->no_invoice],
-                    ['id_coa' => $coaBtb, 'debit_idr' => 0, 'kredit_idr' => $totalHpp, 'keterangan' => 'Reklas Barang Terkirim ' . $inv->no_invoice],
-                ], false);
-                if ($jhRes['ok']) {
-                    $idJurnalHpp = (int) $jhRes['id_jurnal'];
-                }
+        if ($totalHpp > 0 && $coaHpp && $coaBtb) {
+            $jhRes = $accEngine->postJournal([
+                'tgl_jurnal'   => $tglInv,
+                'sumber_modul' => 'INVOICE_HPP',
+                'sumber_id'    => (int) $inv->id_invoice,
+                'sumber_no'    => $inv->no_invoice,
+                'deskripsi'    => 'Pengakuan HPP Penjualan ' . $inv->no_invoice,
+                'is_auto'      => 1,
+                'created_by'   => $userId,
+            ], [
+                ['id_coa' => $coaHpp, 'debit_idr' => $totalHpp, 'kredit_idr' => 0, 'keterangan' => 'HPP ' . $inv->no_invoice],
+                ['id_coa' => $coaBtb, 'debit_idr' => 0, 'kredit_idr' => $totalHpp, 'keterangan' => 'Reklas Barang Terkirim ' . $inv->no_invoice],
+            ], false);
+            if ($jhRes['ok']) {
+                $idJurnalHpp = (int) $jhRes['id_jurnal'];
             }
         }
 
@@ -1516,6 +1536,22 @@ class Md_acc_sales extends CI_Model
         if ((float) $inv->total_terbayar_dec > 0 || (float) $inv->total_retur_dec > 0) {
             return ['ok' => false, 'error' => 'Invoice sudah memiliki pembayaran atau retur aktif. Void pembayaran/retur terlebih dahulu.'];
         }
+        if ($this->_colExistsDirect('invoice', 'id_faktur_induk')) {
+            $childCnt = $this->db->where('id_faktur_induk', (int) $idInvoice)
+                ->where('status', 1)->where('status_posting !=', 'VOID')
+                ->count_all_results('invoice');
+            if ($childCnt > 0) {
+                return ['ok' => false, 'error' => 'Faktur di Muka / Proforma ini sudah memiliki Faktur Final aktif. Void faktur finalnya terlebih dahulu.'];
+            }
+        }
+        if ($this->_tableExistsDirect('acc_faktur_pajak')) {
+            $lockedFp = $this->db->where('arah', 'KELUARAN')->where('sumber_modul', 'INVOICE')
+                ->where('sumber_id', (int) $idInvoice)->where_in('status_coretax', ['EXPORTED', 'APPROVED'])
+                ->count_all_results('acc_faktur_pajak');
+            if ($lockedFp > 0) {
+                return ['ok' => false, 'error' => 'Invoice sudah memiliki Faktur Pajak berstatus EXPORTED/APPROVED di Coretax. Batalkan Faktur Pajak terlebih dahulu atau gunakan Retur Penjualan.'];
+            }
+        }
 
         $this->db->trans_begin();
         if (!empty($inv->id_jurnal)) {
@@ -1540,6 +1576,11 @@ class Md_acc_sales extends CI_Model
             'void_at'          => date('Y-m-d H:i:s'),
             'void_reason'      => $reason,
         ]);
+        if ($this->_tableExistsDirect('acc_faktur_pajak')) {
+            $this->db->where('arah', 'KELUARAN')->where('sumber_modul', 'INVOICE')
+                ->where('sumber_id', (int) $idInvoice)->where('status_coretax !=', 'CANCELLED')
+                ->update('acc_faktur_pajak', ['status_coretax' => 'CANCELLED', 'updated_at' => date('Y-m-d H:i:s')]);
+        }
 
         // Release linked Surat Jalan so it can be re-invoiced after void
         if ($this->_tableExistsDirect('pengeluaran_barang')) {
@@ -1713,10 +1754,19 @@ class Md_acc_sales extends CI_Model
             if ($idInv <= 0 || $amt <= 0) {
                 continue;
             }
-            $inv = $this->db->where('id_invoice', $idInv)->get('invoice')->row();
-            if (!$inv || $inv->status_posting !== 'POSTED') {
+            $inv = $this->db->query("SELECT * FROM invoice WHERE id_invoice = ? FOR UPDATE", [$idInv])->row();
+            if (!$inv || (int) $inv->status !== 1 || $inv->status_posting !== 'POSTED') {
                 $this->db->trans_rollback();
                 return ['ok' => false, 'error' => 'Invoice #' . $idInv . ' tidak valid atau belum diposting.'];
+            }
+            if ((int) $inv->id_customer !== $idCust) {
+                $this->db->trans_rollback();
+                return ['ok' => false, 'error' => 'Invoice ' . $inv->no_invoice . ' bukan milik customer yang dipilih.'];
+            }
+            $invCurr = strtoupper(trim((string) ($inv->currency_code ?: 'IDR'))) ?: 'IDR';
+            if ($invCurr !== $curr) {
+                $this->db->trans_rollback();
+                return ['ok' => false, 'error' => 'Mata uang invoice ' . $inv->no_invoice . ' (' . $invCurr . ') tidak sesuai dengan mata uang pembayaran (' . $curr . ').'];
             }
             if ($amt > ((float) $inv->sisa_piutang_dec + 0.01)) {
                 $this->db->trans_rollback();
@@ -1807,19 +1857,33 @@ class Md_acc_sales extends CI_Model
 
         $jLines = [];
         if ($netCashIdr > 0) {
-            $jLines[] = ['id_coa' => $idCoaBank, 'debit_idr' => $netCashIdr, 'kredit_idr' => 0, 'currency_code' => $curr, 'kurs' => $kurs, 'debit_orig' => $netCashOrig, 'keterangan' => 'Penerimaan ' . $noPay];
+            $bankCoa = $this->db->select('currency_code')->where('id', $idCoaBank)->get('acc_coa')->row();
+            $bankCurr = strtoupper(trim((string) ($bankCoa->currency_code ?? 'IDR'))) ?: 'IDR';
+            $jLines[] = [
+                'id_coa'        => $idCoaBank,
+                'debit_idr'     => $netCashIdr,
+                'kredit_idr'    => 0,
+                'currency_code' => $bankCurr === $curr ? $curr : 'IDR',
+                'kurs'          => $bankCurr === $curr ? $kurs : 1.0,
+                'debit_orig'    => $bankCurr === $curr ? $netCashOrig : $netCashIdr,
+                'keterangan'    => 'Penerimaan ' . $noPay,
+            ];
         }
-        if ($pphIdr > 0 && $coaPph) {
+        if ($pphIdr > 0) {
+            if (!$coaPph) { $this->db->trans_rollback(); return ['ok' => false, 'error' => 'Akun COA Uang Muka PPh belum diatur di Preferensi.']; }
             $jLines[] = ['id_coa' => $coaPph, 'debit_idr' => $pphIdr, 'kredit_idr' => 0, 'keterangan' => 'Potongan ' . ($jenisPph ?: 'PPh') . ' ' . $noPay];
         }
-        if ($biayaBank > 0 && $coaBankFee) {
+        if ($biayaBank > 0) {
+            if (!$coaBankFee) { $this->db->trans_rollback(); return ['ok' => false, 'error' => 'Akun COA Biaya Bank belum diatur di Preferensi.']; }
             $jLines[] = ['id_coa' => $coaBankFee, 'debit_idr' => $biayaBank, 'kredit_idr' => 0, 'keterangan' => 'Biaya Bank ' . $noPay];
         }
-        if ($totFxDiff < -0.009 && $coaRugiKurs) {
+        if ($totFxDiff < -0.009) {
+            if (!$coaRugiKurs) { $this->db->trans_rollback(); return ['ok' => false, 'error' => 'Akun COA Rugi Selisih Kurs belum diatur di Preferensi.']; }
             $jLines[] = ['id_coa' => $coaRugiKurs, 'debit_idr' => abs($totFxDiff), 'kredit_idr' => 0, 'keterangan' => 'Rugi Selisih Kurs ' . $noPay];
         }
-        $jLines[] = ['id_coa' => $coaAr, 'debit_idr' => 0, 'kredit_idr' => $totArCreditIdr, 'tipe_kontak' => 'CUSTOMER', 'id_kontak' => $idCust, 'keterangan' => 'Pelunasan Piutang ' . $noPay];
-        if ($totFxDiff > 0.009 && $coaLabaKurs) {
+        $jLines[] = ['id_coa' => $coaAr, 'debit_idr' => 0, 'kredit_idr' => $totArCreditIdr, 'currency_code' => $curr, 'kurs' => $kurs, 'kredit_orig' => $totAlokasiOrig, 'tipe_kontak' => 'CUSTOMER', 'id_kontak' => $idCust, 'keterangan' => 'Pelunasan Piutang ' . $noPay];
+        if ($totFxDiff > 0.009) {
+            if (!$coaLabaKurs) { $this->db->trans_rollback(); return ['ok' => false, 'error' => 'Akun COA Laba Selisih Kurs belum diatur di Preferensi.']; }
             $jLines[] = ['id_coa' => $coaLabaKurs, 'debit_idr' => 0, 'kredit_idr' => $totFxDiff, 'keterangan' => 'Laba Selisih Kurs ' . $noPay];
         }
 
@@ -1880,7 +1944,7 @@ class Md_acc_sales extends CI_Model
             if ($inv) {
                 $newTerbayar = round(max(0.0, (float) $inv->total_terbayar_dec - (float) $d->jumlah_bayar_orig), 2);
                 $newSisa     = round(max(0.0, (float) $inv->piutang_tagih_dec - $newTerbayar - (float) $inv->total_retur_dec), 2);
-                $newStatus   = $newTerbayar <= 0.01 ? 'UNPAID' : ($newSisa <= 0.01 ? 'PAID' : 'PARTIAL');
+                $newStatus   = $newSisa <= 0.01 ? 'PAID' : (($newTerbayar > 0.01 || (float) $inv->total_retur_dec > 0.01) ? 'PARTIAL' : 'UNPAID');
                 $this->db->where('id_invoice', (int) $inv->id_invoice)->update('invoice', [
                     'total_terbayar_dec' => $newTerbayar,
                     'sisa_piutang_dec'   => $newSisa,
@@ -2057,8 +2121,10 @@ class Md_acc_sales extends CI_Model
             return $periodCheck;
         }
 
-        $retPrec  = (strtoupper((string) ($inv->currency_code ?? 'IDR')) === 'IDR') ? 0 : 2;
-        $dppRetur = 0.0;
+        $curr     = strtoupper(trim((string) ($inv->currency_code ?? 'IDR'))) ?: 'IDR';
+        $kurs     = ($curr === 'IDR') ? 1.0 : max(0.000001, (float) ($inv->kurs ?: 1.0));
+        $retPrec  = ($curr === 'IDR') ? 0 : 2;
+        $rawSub   = 0.0;
         $clean    = [];
         foreach ($items as $it) {
             $idBarang = (int) ($it['id_barang'] ?? 0);
@@ -2067,9 +2133,9 @@ class Md_acc_sales extends CI_Model
             if ($idBarang <= 0 || $qty <= 0) {
                 continue;
             }
-            $sub      = round($qty * $harga, $retPrec);
-            $dppRetur = round($dppRetur + $sub, $retPrec);
-            $clean[]  = ['id_barang' => $idBarang, 'qty' => $qty, 'harga_satuan' => $harga, 'subtotal' => $sub];
+            $sub     = round($qty * $harga, $retPrec);
+            $rawSub  = round($rawSub + $sub, $retPrec);
+            $clean[] = ['id_barang' => $idBarang, 'qty' => $qty, 'harga_satuan' => $harga, 'subtotal' => $sub];
         }
         if (empty($clean)) {
             return ['ok' => false, 'error' => 'Minimal 1 barang retur dengan Qty > 0.'];
@@ -2082,7 +2148,7 @@ class Md_acc_sales extends CI_Model
             $modePajak = 'NON_PPN';
         }
         $taxCalc   = self::calculateInvoiceTax(
-            $dppRetur,
+            $rawSub,
             0,
             0,
             $inv->kode_trx_pajak,
@@ -2094,12 +2160,18 @@ class Md_acc_sales extends CI_Model
             0.0,
             $retPrec
         );
-        $ppnRetur = ($modePajak === 'NON_PPN' || $inv->ppn_dipungut_pemungut) ? 0.0 : $taxCalc['ppn'];
-        $totRetur = round($dppRetur + $ppnRetur, $retPrec);
+        // Use extracted exclusive DPP from calculateInvoiceTax (prevents double-PPN on PPN_INCLUDE invoices)
+        $dppReturOrig = (float) $taxCalc['dpp'];
+        $ppnReturOrig = ($modePajak === 'NON_PPN' || $inv->ppn_dipungut_pemungut) ? 0.0 : (float) $taxCalc['ppn'];
+        $totReturOrig = round($dppReturOrig + $ppnReturOrig, $retPrec);
 
-        if ($totRetur > ((float) $inv->sisa_piutang_dec + 0.01)) {
-            return ['ok' => false, 'error' => 'Total retur melebihi sisa piutang invoice (Rp ' . number_format($inv->sisa_piutang_dec, 0, ',', '.') . ').'];
+        if ($totReturOrig > ((float) $inv->sisa_piutang_dec + 0.01)) {
+            return ['ok' => false, 'error' => 'Total retur melebihi sisa piutang invoice (' . $curr . ' ' . number_format($inv->sisa_piutang_dec, $retPrec, ',', '.') . ').'];
         }
+
+        $dppReturIdr = round($dppReturOrig * $kurs, 2);
+        $ppnReturIdr = round($ppnReturOrig * $kurs, 2);
+        $totReturIdr = round($dppReturIdr + $ppnReturIdr, 2);
 
         $this->db->trans_begin();
 
@@ -2114,9 +2186,9 @@ class Md_acc_sales extends CI_Model
             'id_customer'     => (int) $inv->id_customer,
             'id_gudang'       => $idGudang,
             'alasan'          => $h['alasan'] ?? null,
-            'dpp_retur_idr'   => $dppRetur,
-            'ppn_retur_idr'   => $ppnRetur,
-            'total_retur_idr' => $totRetur,
+            'dpp_retur_idr'   => $dppReturIdr,
+            'ppn_retur_idr'   => $ppnReturIdr,
+            'total_retur_idr' => $totReturIdr,
             'status'          => 'POSTED',
             'created_by'      => $userId,
             'created_at'      => $now,
@@ -2137,7 +2209,7 @@ class Md_acc_sales extends CI_Model
             $hppTot  = round($cl['qty'] * $hppUnit, 2);
             $totHppRetur = round($totHppRetur + $hppTot, 2);
 
-            $invVal->recordStockIn([
+            $inRes = $invVal->recordStockIn([
                 'tgl_transaksi' => $tgl,
                 'id_barang'     => $cl['id_barang'],
                 'id_gudang'     => $idGudang,
@@ -2150,13 +2222,17 @@ class Md_acc_sales extends CI_Model
                 'keterangan'    => 'Retur Penjualan ' . $noRetur . ' (' . $inv->no_invoice . ')',
                 'created_by'    => $userId,
             ], false);
+            if (empty($inRes['ok'])) {
+                $this->db->trans_rollback();
+                return ['ok' => false, 'error' => $inRes['error'] ?? 'Gagal mencatat stok masuk retur penjualan.'];
+            }
 
             $this->db->insert('acc_retur_penjualan_detail', [
                 'id_retur'         => $idRetur,
                 'id_barang'        => $cl['id_barang'],
                 'qty'              => $cl['qty'],
-                'harga_satuan_idr' => $cl['harga_satuan'],
-                'subtotal_idr'     => $cl['subtotal'],
+                'harga_satuan_idr' => round($cl['harga_satuan'] * $kurs, 2),
+                'subtotal_idr'     => round($cl['subtotal'] * $kurs, 2),
                 'hpp_unit_idr'     => $hppUnit,
                 'hpp_total_idr'    => $hppTot,
             ]);
@@ -2168,20 +2244,22 @@ class Md_acc_sales extends CI_Model
             }
         }
 
-        $jLines[] = ['id_coa' => $coaRetur, 'debit_idr' => $dppRetur, 'kredit_idr' => 0, 'keterangan' => 'Retur Penjualan ' . $noRetur];
-        if ($ppnRetur > 0 && $coaPpn) {
-            $jLines[] = ['id_coa' => $coaPpn, 'debit_idr' => $ppnRetur, 'kredit_idr' => 0, 'keterangan' => 'Nota Retur PPN ' . $noRetur];
+        $jLines[] = ['id_coa' => $coaRetur, 'debit_idr' => $dppReturIdr, 'kredit_idr' => 0, 'currency_code' => $curr, 'kurs' => $kurs, 'debit_orig' => $dppReturOrig, 'keterangan' => 'Retur Penjualan ' . $noRetur];
+        if ($ppnReturIdr > 0 && $coaPpn) {
+            $jLines[] = ['id_coa' => $coaPpn, 'debit_idr' => $ppnReturIdr, 'kredit_idr' => 0, 'keterangan' => 'Nota Retur PPN ' . $noRetur];
         }
-        $jLines[] = ['id_coa' => $coaAr, 'debit_idr' => 0, 'kredit_idr' => $totRetur, 'tipe_kontak' => 'CUSTOMER', 'id_kontak' => (int) $inv->id_customer, 'keterangan' => 'Pengurang Piutang ' . $inv->no_invoice];
+        $jLines[] = ['id_coa' => $coaAr, 'debit_idr' => 0, 'kredit_idr' => $totReturIdr, 'currency_code' => $curr, 'kurs' => $kurs, 'kredit_orig' => $totReturOrig, 'tipe_kontak' => 'CUSTOMER', 'id_kontak' => (int) $inv->id_customer, 'keterangan' => 'Pengurang Piutang ' . $inv->no_invoice];
 
         $jRes = $accEngine->postJournal([
-            'tgl_jurnal'   => $tgl,
-            'sumber_modul' => 'RETUR_PENJUALAN',
-            'sumber_id'    => $idRetur,
-            'sumber_no'    => $noRetur,
-            'deskripsi'    => 'Retur Penjualan ' . $noRetur . ' atas ' . $inv->no_invoice,
-            'is_auto'      => 1,
-            'created_by'   => $userId,
+            'tgl_jurnal'    => $tgl,
+            'sumber_modul'  => 'RETUR_PENJUALAN',
+            'sumber_id'     => $idRetur,
+            'sumber_no'     => $noRetur,
+            'deskripsi'     => 'Retur Penjualan ' . $noRetur . ' atas ' . $inv->no_invoice,
+            'currency_code' => $curr,
+            'kurs'          => $kurs,
+            'is_auto'       => 1,
+            'created_by'    => $userId,
         ], $jLines, false);
 
         if (!$jRes['ok']) {
@@ -2189,7 +2267,7 @@ class Md_acc_sales extends CI_Model
             return $jRes;
         }
 
-        $newReturTot = round((float) $inv->total_retur_dec + $totRetur, 2);
+        $newReturTot = round((float) $inv->total_retur_dec + $totReturOrig, 2);
         $newSisa     = round(max(0.0, (float) $inv->piutang_tagih_dec - (float) $inv->total_terbayar_dec - $newReturTot), 2);
         $newStatus   = $newSisa <= 0.01 ? 'PAID' : (((float) $inv->total_terbayar_dec > 0 || $newReturTot > 0) ? 'PARTIAL' : 'UNPAID');
 
@@ -2227,7 +2305,7 @@ class Md_acc_sales extends CI_Model
             }
         }
         foreach ($ret->lines as $l) {
-            $invVal->recordStockOut([
+            $outRes = $invVal->recordStockOut([
                 'tgl_transaksi' => $ret->tgl_retur,
                 'id_barang'     => (int) $l->id_barang,
                 'id_gudang'     => (int) $ret->id_gudang,
@@ -2236,12 +2314,19 @@ class Md_acc_sales extends CI_Model
                 'sumber_id'     => (int) $ret->id,
                 'sumber_no'     => $ret->no_retur,
                 'qty'           => (float) $l->qty,
+                'allow_expired' => true,
                 'keterangan'    => 'Void Retur ' . $ret->no_retur,
             ], false);
+            if (empty($outRes['ok'])) {
+                $this->db->trans_rollback();
+                return ['ok' => false, 'error' => $outRes['error'] ?? 'Gagal membalik stok retur penjualan (stok sudah terpakai).'];
+            }
         }
         $inv = $this->db->where('id_invoice', (int) $ret->id_invoice)->get('invoice')->row();
         if ($inv) {
-            $newReturTot = round(max(0.0, (float) $inv->total_retur_dec - (float) $ret->total_retur_idr), 2);
+            $kursInv     = max(0.000001, (float) ($inv->kurs ?: 1.0));
+            $retOrig     = round((float) $ret->total_retur_idr / $kursInv, 2);
+            $newReturTot = round(max(0.0, (float) $inv->total_retur_dec - $retOrig), 2);
             $newSisa     = round(max(0.0, (float) $inv->piutang_tagih_dec - (float) $inv->total_terbayar_dec - $newReturTot), 2);
             $newStatus   = ((float) $inv->total_terbayar_dec <= 0.01 && $newReturTot <= 0.01) ? 'UNPAID' : ($newSisa <= 0.01 ? 'PAID' : 'PARTIAL');
             $this->db->where('id_invoice', (int) $inv->id_invoice)->update('invoice', [

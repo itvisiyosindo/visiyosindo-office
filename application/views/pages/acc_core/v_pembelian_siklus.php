@@ -71,7 +71,7 @@
     </div><div class="modal-footer bg-light"><button type="submit" class="btn-acc-primary btn-sm">Simpan Klaim</button></div></form>
 </div></div></div>
 
-<datalist id="dlSuppliers"><?php foreach ($suppliers as $sp): ?><option value="<?= htmlspecialchars((string) ($sp->nama ?? '')) ?>"><?php endforeach; ?></datalist>
+<datalist id="dlSuppliers"><?php foreach ($suppliers as $sp): ?><option value="<?= htmlspecialchars((string) ($sp->nama_pemasok ?? ($sp->nama ?? ''))) ?>"><?php endforeach; ?></datalist>
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {

@@ -974,7 +974,55 @@ class Md_acc_core extends CI_Model
         }
 
         $this->db->order_by('c.kode_akun', 'ASC');
-        return $this->db->get()->result();
+        $rows = $this->db->get()->result();
+
+        // Attach live GL balance (up to today) and roll up child balances into Header accounts
+        if (!empty($rows) && $this->_tableExistsDirect('acc_jurnal_detail') && $this->_tableExistsDirect('acc_jurnal_header')) {
+            $today = date('Y-m-d');
+            $balRows = $this->db->select('jd.id_coa, COALESCE(SUM(jd.debit_idr - jd.kredit_idr), 0) AS net_dr', false)
+                ->from('acc_jurnal_detail jd')
+                ->join('acc_jurnal_header jh', 'jh.id = jd.id_jurnal', 'inner')
+                ->where('jh.status', 'POSTED')
+                ->where('jh.tgl_jurnal <=', $today)
+                ->group_by('jd.id_coa')
+                ->get()->result();
+            $balByCoa = [];
+            foreach ($balRows as $br) {
+                $balByCoa[(int) $br->id_coa] = round((float) $br->net_dr, 2);
+            }
+            // Build full parent map so header rollup is accurate even when filtered
+            $allCoas = $this->db->select('id, parent_id, saldo_normal, is_header')->get('acc_coa')->result();
+            $childrenOf = [];
+            $metaById   = [];
+            foreach ($allCoas as $ac) {
+                $metaById[(int) $ac->id] = $ac;
+                $pid = (int) ($ac->parent_id ?? 0);
+                if ($pid > 0) {
+                    $childrenOf[$pid][] = (int) $ac->id;
+                }
+            }
+            $memo = [];
+            $computeNetDr = function ($cid, $depth = 0) use (&$computeNetDr, &$memo, $childrenOf, $balByCoa, $metaById) {
+                if (isset($memo[$cid])) return $memo[$cid];
+                if ($depth > 8) return 0.0;
+                $sum = (float) ($balByCoa[$cid] ?? 0.0);
+                if (!empty($childrenOf[$cid])) {
+                    foreach ($childrenOf[$cid] as $chId) {
+                        $sum = round($sum + $computeNetDr($chId, $depth + 1), 2);
+                    }
+                }
+                return $memo[$cid] = $sum;
+            };
+            foreach ($rows as $r) {
+                $netDr = $computeNetDr((int) $r->id);
+                $r->saldo_idr = ($r->saldo_normal === 'K') ? round(-$netDr, 2) : $netDr;
+            }
+        } else {
+            foreach ($rows as $r) {
+                $r->saldo_idr = 0.0;
+            }
+        }
+        return $rows;
     }
 
     public function getCoaStats()
@@ -1129,7 +1177,7 @@ class Md_acc_core extends CI_Model
                     'parent_id'  => (int) $parent->id,
                     'level_akun' => $level,
                 ]);
-                if ((int) $parent->is_header === 0) {
+                if ((int) $parent->is_header === 0 && !$this->isCoaUsedInJournal((int) $parent->id)) {
                     $this->db->where('id', $parent->id)->update('acc_coa', ['is_header' => 1]);
                 }
             }

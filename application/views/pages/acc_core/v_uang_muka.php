@@ -2,11 +2,14 @@
 <?php
 $defaultUmPenjualan = 0;
 $defaultUmPembelian = 0;
+$defaultKasbonCoa   = 0;
 foreach ($coa_options as $c) {
     if ($c->kode_akun === '2-1203') {
         $defaultUmPenjualan = (int) $c->id;
     } elseif ($c->kode_akun === '1-1505') {
         $defaultUmPembelian = (int) $c->id;
+    } elseif ($c->kode_akun === '1-1301') {
+        $defaultKasbonCoa = (int) $c->id;
     }
 }
 ?>
@@ -28,6 +31,9 @@ foreach ($coa_options as $c) {
         </button>
         <button type="button" class="acc-tab-btn <?= $active_tipe === 'PEMBELIAN' ? 'active' : '' ?>" data-tipe="PEMBELIAN">
             <i class="fas fa-arrow-circle-up mr-1 text-danger"></i> Uang Muka Pembelian (DP Pemasok)
+        </button>
+        <button type="button" class="acc-tab-btn <?= $active_tipe === 'KASBON' ? 'active' : '' ?>" data-tipe="KASBON">
+            <i class="fas fa-user-clock mr-1 text-warning"></i> Kasbon / Uang Muka Karyawan
         </button>
     </div>
 
@@ -159,7 +165,7 @@ foreach ($coa_options as $c) {
                     <div class="table-responsive">
                         <table class="table table-sm table-bordered mb-0">
                             <thead class="thead-light">
-                                <tr><th>Tanggal</th><th>No. Faktur</th><th class="text-right">Nominal Pakai</th><th class="text-right">Selisih Kurs (IDR)</th><th>Jurnal</th></tr>
+                                <tr><th>Tanggal</th><th>No. Faktur</th><th class="text-right">Nominal Pakai</th><th class="text-right">Selisih Kurs (IDR)</th><th>Jurnal</th><th>Aksi</th></tr>
                             </thead>
                             <tbody id="tbodyAppHist"></tbody>
                         </table>
@@ -168,6 +174,60 @@ foreach ($coa_options as $c) {
                 <div class="modal-footer">
                     <button type="button" class="btn btn-light" data-dismiss="modal">Tutup</button>
                     <button type="submit" class="btn btn-primary" id="btnSubmitApply"><i class="fas fa-check mr-1"></i> Alokasikan DP</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Modal LPJ / Pertanggungjawaban Kasbon -->
+<div class="modal fade" id="modalSettleKasbon" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header bg-warning text-dark">
+                <h5 class="modal-title"><i class="fas fa-receipt mr-2"></i>Pertanggungjawaban (LPJ) Kasbon Karyawan</h5>
+                <button type="button" class="close" data-dismiss="modal">&times;</button>
+            </div>
+            <form id="formSettleKasbon">
+                <div class="modal-body">
+                    <input type="hidden" name="id_uang_muka" id="kb_id_um">
+                    <div class="alert alert-light border mb-3" id="kbSummary"></div>
+                    <div class="row">
+                        <div class="col-md-4 form-group">
+                            <label class="font-weight-semibold">Tanggal LPJ</label>
+                            <input type="date" name="tgl_settle" id="kb_tgl" class="form-control" value="<?= date('Y-m-d') ?>" required>
+                        </div>
+                        <div class="col-md-8 form-group">
+                            <label class="font-weight-semibold">Kas / Bank untuk Pengembalian Sisa / Reimburse</label>
+                            <select name="id_coa_kas_selisih" id="kb_kas" class="form-control" required>
+                                <?php foreach ($kas_bank_coas as $cb): ?>
+                                    <option value="<?= (int) $cb->id ?>"><?= htmlspecialchars($cb->kode_akun . ' - ' . $cb->nama_akun) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6 form-group">
+                            <label class="font-weight-semibold">Akun Beban Realisasi</label>
+                            <select id="kb_coa_beban" class="form-control" required>
+                                <?php foreach ($coa_options as $c): ?>
+                                    <option value="<?= (int) $c->id ?>"><?= htmlspecialchars($c->kode_akun . ' - ' . $c->nama_akun) ?></option>
+                                <?php endforeach; ?>
+                            </select>
+                        </div>
+                        <div class="col-md-3 form-group">
+                            <label class="font-weight-semibold">Realisasi Beban (IDR)</label>
+                            <input type="number" step="0.01" min="0" id="kb_nom_beban" class="form-control text-right" value="0" required>
+                        </div>
+                        <div class="col-md-3 form-group">
+                            <label class="font-weight-semibold">Keterangan LPJ</label>
+                            <input type="text" id="kb_ket" class="form-control" placeholder="Biaya dinas / dll">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-light" data-dismiss="modal">Tutup</button>
+                    <button type="submit" class="btn btn-warning font-weight-bold" id="btnSubmitKasbon"><i class="fas fa-check mr-1"></i> Posting LPJ Kasbon</button>
                 </div>
             </form>
         </div>
@@ -194,10 +254,14 @@ document.addEventListener('DOMContentLoaded', function() {
         return ['key' => (string) $c->id_customer, 'name' => $c->nama_customer];
     }, $customers)) ?>;
     var suppliers = <?= json_encode(array_map(function ($s) {
-        return ['key' => ($s->sumber . '|' . $s->id), 'name' => $s->nama . ' (' . $s->sumber . ')'];
+        return ['key' => ($s->sumber_pemasok . '|' . $s->id_pemasok), 'name' => $s->nama_pemasok . ' (' . $s->sumber_pemasok . ')'];
     }, $suppliers)) ?>;
+    var employees = <?= json_encode(array_map(function ($e) {
+        return ['key' => (string) $e->id, 'name' => $e->nama];
+    }, $employees ?? [])) ?>;
     var defaultUmPenj = <?= (int) $defaultUmPenjualan ?>;
     var defaultUmPemb = <?= (int) $defaultUmPembelian ?>;
+    var defaultKasbon = <?= (int) $defaultKasbonCoa ?>;
     var currentTipe = '<?= htmlspecialchars($active_tipe) ?>';
     var activeDpObj = null;
 
@@ -205,7 +269,7 @@ document.addEventListener('DOMContentLoaded', function() {
     function fmtNum(v) { return Number(v || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 
     function populateKontak() {
-        var list = currentTipe === 'PEMBELIAN' ? suppliers : customers;
+        var list = currentTipe === 'PEMBELIAN' ? suppliers : (currentTipe === 'KASBON' ? employees : customers);
         var opt = '<option value="">-- Pilih Kontak --</option>';
         list.forEach(function(item) {
             opt += '<option value="' + esc(item.key) + '" data-name="' + esc(item.name) + '">' + esc(item.name) + '</option>';
@@ -213,9 +277,9 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#um_kontak').html(opt);
         $('#um_nama_kontak').val('');
         $('#um_tipe').val(currentTipe);
-        $('#lblUmFormTitle').text(currentTipe === 'PEMBELIAN' ? 'Catat Pembayaran Uang Muka ke Pemasok' : 'Catat Penerimaan Uang Muka dari Customer');
-        $('#lblUmKontak').text(currentTipe === 'PEMBELIAN' ? 'Pemasok / Forwarder' : 'Customer / Pelanggan');
-        var defCoa = currentTipe === 'PEMBELIAN' ? defaultUmPemb : defaultUmPenj;
+        $('#lblUmFormTitle').text(currentTipe === 'PEMBELIAN' ? 'Catat Pembayaran Uang Muka ke Pemasok' : (currentTipe === 'KASBON' ? 'Catat Pencairan Kasbon / Uang Muka Karyawan' : 'Catat Penerimaan Uang Muka dari Customer'));
+        $('#lblUmKontak').text(currentTipe === 'PEMBELIAN' ? 'Pemasok / Forwarder' : (currentTipe === 'KASBON' ? 'Karyawan' : 'Customer / Pelanggan'));
+        var defCoa = currentTipe === 'PEMBELIAN' ? defaultUmPemb : (currentTipe === 'KASBON' ? defaultKasbon : defaultUmPenj);
         if (defCoa > 0) $('#um_coa').val(defCoa);
     }
 
@@ -244,7 +308,11 @@ document.addEventListener('DOMContentLoaded', function() {
                 var act = '';
                 if (r.status === 'POSTED') {
                     if (parseFloat(r.sisa_orig || 0) > 0.01) {
-                        act += '<button type="button" class="btn btn-sm btn-outline-primary btn-apply-um mr-1" data-id="' + r.id + '" title="Alokasi ke Faktur"><i class="fas fa-link"></i> Alokasi</button>';
+                        if (r.tipe === 'KASBON') {
+                            act += '<button type="button" class="btn btn-sm btn-outline-warning btn-settle-kb mr-1" data-id="' + r.id + '" data-no="' + esc(r.no_dokumen) + '" data-nama="' + esc(r.nama_kontak) + '" data-sisa="' + parseFloat(r.sisa_orig || 0) + '" data-kurs="' + parseFloat(r.kurs || 1) + '" data-bank="' + (r.id_coa_kas_bank || '') + '" title="Pertanggungjawaban Kasbon"><i class="fas fa-receipt"></i> LPJ</button>';
+                        } else {
+                            act += '<button type="button" class="btn btn-sm btn-outline-primary btn-apply-um mr-1" data-id="' + r.id + '" title="Alokasi ke Faktur"><i class="fas fa-link"></i> Alokasi</button>';
+                        }
                     }
                     if (parseFloat(r.terpakai_orig || 0) <= 0.01) {
                         act += '<button type="button" class="btn btn-sm btn-outline-danger btn-void-um" data-id="' + r.id + '" data-no="' + esc(r.no_dokumen) + '" title="Void"><i class="fas fa-ban"></i></button>';
@@ -307,9 +375,10 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#appSummary').html('<strong>' + esc(dp.no_dokumen) + '</strong> — ' + esc(dp.nama_kontak) + ' | Kurs DP: <strong>' + fmtNum(dp.kurs) + '</strong> | Sisa Tersedia: <strong class="text-primary">' + esc(dp.currency_code) + ' ' + fmtNum(dp.sisa_orig) + '</strong>');
             var hh = '';
             (dp.alokasi || []).forEach(function(a) {
-                hh += '<tr><td>' + esc(a.tgl_alokasi) + '</td><td class="acc-code">' + esc(a.no_dokumen_target) + '</td><td class="acc-num">' + esc(dp.currency_code) + ' ' + fmtNum(a.nominal_pakai_orig) + '</td><td class="acc-num">Rp ' + fmtNum(a.selisih_kurs_idr) + '</td><td class="acc-code">' + esc(a.no_jurnal || '-') + '</td></tr>';
+                var vBtn = a.status === 'POSTED' ? '<button type="button" class="btn btn-xs btn-outline-danger btn-void-alloc" data-id="' + a.id + '" title="Batalkan Alokasi"><i class="fas fa-undo"></i></button>' : '<span class="badge badge-secondary">VOID</span>';
+                hh += '<tr><td>' + esc(a.tgl_alokasi) + '</td><td class="acc-code">' + esc(a.no_dokumen_target) + '</td><td class="acc-num">' + esc(dp.currency_code) + ' ' + fmtNum(a.nominal_pakai_orig) + '</td><td class="acc-num">Rp ' + fmtNum(a.selisih_kurs_idr) + '</td><td class="acc-code">' + esc(a.no_jurnal || '-') + '</td><td class="text-center">' + vBtn + '</td></tr>';
             });
-            $('#tbodyAppHist').html(hh || '<tr><td colspan="5" class="text-center text-muted">Belum pernah dialokasikan.</td></tr>');
+            $('#tbodyAppHist').html(hh || '<tr><td colspan="6" class="text-center text-muted">Belum pernah dialokasikan.</td></tr>');
         });
         $.getJSON(baseUrl + 'acc_uang_muka/ajax_open_docs/' + id, function(res) {
             var docs = res.data || [];
@@ -342,6 +411,53 @@ document.addEventListener('DOMContentLoaded', function() {
                 Swal.fire('Gagal', res.msg || 'Gagal mengalokasikan DP.', 'error');
             }
         }, 'json').fail(function() { $('#btnSubmitApply').prop('disabled', false); });
+    });
+
+    $(document).on('click', '.btn-void-alloc', function() {
+        var id = $(this).data('id');
+        Swal.fire({ title: 'Batalkan alokasi DP ini?', input: 'text', inputPlaceholder: 'Alasan pembatalan', showCancelButton: true, confirmButtonText: 'Ya, Batalkan' }).then(function(r) {
+            if (!r.isConfirmed) return;
+            $.post(baseUrl + 'acc_uang_muka/ajax_void_allocation', { id: id, reason: r.value || 'Dibatalkan' }, function(res) {
+                if (res.status === 'success') { $('#modalApplyUm').modal('hide'); Swal.fire('Berhasil', res.msg, 'success'); loadList(); }
+                else { Swal.fire('Gagal', res.msg, 'error'); }
+            }, 'json');
+        });
+    });
+
+    $(document).on('click', '.btn-settle-kb', function() {
+        var $b = $(this);
+        var sisaIdr = parseFloat($b.data('sisa') || 0) * parseFloat($b.data('kurs') || 1);
+        $('#kb_id_um').val($b.data('id'));
+        $('#kbSummary').html('<strong>' + esc($b.data('no')) + '</strong> — ' + esc($b.data('nama')) + ' | Sisa Kasbon: <strong class="text-primary">Rp ' + fmtNum(sisaIdr) + '</strong>');
+        if ($b.data('bank')) $('#kb_kas').val($b.data('bank'));
+        $('#kb_nom_beban').val(sisaIdr.toFixed(2));
+        $('#kb_ket').val('');
+        $('#modalSettleKasbon').modal('show');
+    });
+
+    $('#formSettleKasbon').on('submit', function(e) {
+        e.preventDefault();
+        var lines = [];
+        var nom = parseFloat($('#kb_nom_beban').val() || 0);
+        if (nom > 0) {
+            lines.push({ id_coa: parseInt($('#kb_coa_beban').val() || 0, 10), nominal_idr: nom, keterangan: $('#kb_ket').val() });
+        }
+        $('#btnSubmitKasbon').prop('disabled', true);
+        $.post(baseUrl + 'acc_uang_muka/ajax_settle_kasbon', {
+            id_uang_muka: $('#kb_id_um').val(),
+            tgl_settle: $('#kb_tgl').val(),
+            id_coa_kas_selisih: $('#kb_kas').val(),
+            lines_json: JSON.stringify(lines)
+        }, function(res) {
+            $('#btnSubmitKasbon').prop('disabled', false);
+            if (res.status === 'success') {
+                $('#modalSettleKasbon').modal('hide');
+                Swal.fire('Berhasil', res.msg, 'success');
+                loadList();
+            } else {
+                Swal.fire('Gagal', res.msg || 'Gagal posting LPJ kasbon.', 'error');
+            }
+        }, 'json').fail(function() { $('#btnSubmitKasbon').prop('disabled', false); });
     });
 
     $(document).on('click', '.btn-void-um', function() {

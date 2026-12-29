@@ -40,21 +40,28 @@ class Acc_uang_muka extends CI_Controller
             return;
         }
 
-        $tipe = strtoupper(trim((string) $this->input->get('tipe', true))) === 'PEMBELIAN' ? 'PEMBELIAN' : 'PENJUALAN';
+        $rawTipe = strtoupper(trim((string) $this->input->get('tipe', true)));
+        $tipe = in_array($rawTipe, ['PENJUALAN', 'PEMBELIAN', 'KASBON'], true) ? $rawTipe : 'PENJUALAN';
         $allCoa = $this->md_acc_core->getCoaPostingOptions();
         $kasBankCoa = array_values(array_filter($allCoa, function ($c) {
             return strtoupper((string) ($c->tipe_akun ?? '')) === 'KAS_BANK' || strpos((string) $c->kode_akun, '1-11') === 0;
         }));
+        $employees = [];
+        $qEmp = @$this->db->query("SHOW TABLES LIKE 'pengguna'");
+        if ($qEmp && $qEmp->num_rows() > 0) {
+            $employees = $this->db->select('pengguna_id AS id, nama')->where('status', 1)->order_by('nama', 'ASC')->get('pengguna')->result();
+        }
 
         $page_data['switch']         = 'accounting';
         $page_data['page_name']      = 'acc_core/v_uang_muka';
-        $page_data['page_title']     = 'Uang Muka (DP) Penjualan & Pembelian';
-        $page_data['page_desc']      = 'Pencatatan DP Customer & DP Pemasok (IDR/Valas), Alokasi ke Faktur Terbuka & Selisih Kurs Otomatis';
+        $page_data['page_title']     = 'Uang Muka (DP) & Kasbon Karyawan';
+        $page_data['page_desc']      = 'Pencatatan DP Customer, DP Pemasok & Kasbon Karyawan (IDR/Valas), Alokasi Faktur, LPJ Kasbon & Selisih Kurs Otomatis';
         $page_data['active_tipe']    = $tipe;
         $page_data['kas_bank_coas']  = $kasBankCoa ?: $allCoa;
         $page_data['coa_options']    = $allCoa;
         $page_data['customers']      = $this->md_acc_sales->getCustomerOptions();
         $page_data['suppliers']      = $this->md_acc_purchase->getUnifiedSuppliers();
+        $page_data['employees']      = $employees;
         $page_data['currencies']     = $this->md_acc_core->getMataUangList();
         $page_data['default_dari']   = date('Y-01-01');
         $page_data['default_sampai'] = date('Y-m-d');
@@ -65,7 +72,8 @@ class Acc_uang_muka extends CI_Controller
     public function ajax_list()
     {
         $this->_requireAjaxAccess();
-        $tipe = strtoupper(trim((string) $this->input->get_post('tipe', true))) === 'PEMBELIAN' ? 'PEMBELIAN' : 'PENJUALAN';
+        $rawTipe = strtoupper(trim((string) $this->input->get_post('tipe', true)));
+        $tipe = in_array($rawTipe, ['PENJUALAN', 'PEMBELIAN', 'KASBON'], true) ? $rawTipe : 'PENJUALAN';
         $rows = $this->md_acc_advance->getList($tipe, [
             'tgl_dari'   => trim((string) $this->input->get_post('tgl_dari', true)),
             'tgl_sampai' => trim((string) $this->input->get_post('tgl_sampai', true)),

@@ -247,6 +247,54 @@ class Accounting_engine
         $userId  = !empty($header['created_by']) ? (int) $header['created_by'] : (function_exists('sessPenggunaId') ? (int) sessPenggunaId() : null);
         $now     = date('Y-m-d H:i:s');
         $status  = isset($header['status']) && in_array($header['status'], ['DRAFT', 'POSTED'], true) ? $header['status'] : 'POSTED';
+        $sumberMod = strtoupper(trim((string) ($header['sumber_modul'] ?? 'MANUAL')));
+
+        // Global Petty Cash Imprest overdraft guard across ALL modules posting a cash-out to a petty cash COA
+        if ($status === 'POSTED'
+            && empty($header['reversal_of_id'])
+            && !in_array($sumberMod, ['REVERSAL', 'SALDO_AWAL', 'REVALUASI_KURS', 'REVALUASI_KURS_REV'], true)
+            && $db->table_exists('acc_rekening_bank')
+            && $db->field_exists('is_petty_cash', 'acc_rekening_bank')
+        ) {
+            $creditByCoa = [];
+            foreach ($validation['normalized'] as $nl) {
+                $cr = (float) ($nl['kredit_idr'] ?? 0);
+                $dr = (float) ($nl['debit_idr'] ?? 0);
+                $cid = (int) ($nl['id_coa'] ?? 0);
+                if ($cid > 0 && $cr > 0.009) {
+                    $creditByCoa[$cid] = round(($creditByCoa[$cid] ?? 0.0) + $cr - $dr, 2);
+                }
+            }
+            if (!empty($creditByCoa)) {
+                $pcReks = $db->where_in('id_coa', array_keys($creditByCoa))
+                    ->where('is_petty_cash', 1)
+                    ->where('is_active', 1)
+                    ->get('acc_rekening_bank')->result();
+                foreach ($pcReks as $pc) {
+                    $netOut = (float) ($creditByCoa[(int) $pc->id_coa] ?? 0.0);
+                    if ($netOut <= 0.009) {
+                        continue;
+                    }
+                    $balRow = $db->select('COALESCE(SUM(jd.debit_idr - jd.kredit_idr), 0) AS bal', false)
+                        ->from('acc_jurnal_detail jd')
+                        ->join('acc_jurnal_header jh', 'jh.id = jd.id_jurnal', 'inner')
+                        ->where('jd.id_coa', (int) $pc->id_coa)
+                        ->where('jh.status', 'POSTED')
+                        ->where('jh.tgl_jurnal <=', $tgl)
+                        ->get()->row();
+                    $saldoPc = $balRow ? round((float) $balRow->bal, 2) : 0.0;
+                    if (($saldoPc - $netOut) < -0.01) {
+                        return [
+                            'ok'    => false,
+                            'error' => 'Saldo Kas Kecil (' . $pc->nama_rekening . ') tidak mencukupi per ' . $tgl
+                                . ' (Sisa Rp ' . number_format($saldoPc, 0, ',', '.')
+                                . ', Pengeluaran Rp ' . number_format($netOut, 0, ',', '.')
+                                . '). Lakukan pengisian kembali (replenishment) terlebih dahulu.',
+                        ];
+                    }
+                }
+            }
+        }
 
         if ($useTransaction) {
             $db->trans_begin();
@@ -508,8 +556,23 @@ class Accounting_engine
             ->order_by('d.line_no', 'ASC')
             ->get()
             ->result();
-        $header->lines = $lines;
+        $header->lines   = $lines;
+        $header->details = $lines;
         return $header;
+    }
+
+    public function isJournalReconciled($idJurnal)
+    {
+        $idJ = (int) $idJurnal;
+        if ($idJ <= 0) {
+            return false;
+        }
+        $db = $this->CI->db;
+        $q  = @$db->query("SHOW TABLES LIKE 'acc_rekonsiliasi_mutasi'");
+        if (!$q || $q->num_rows() === 0) {
+            return false;
+        }
+        return $db->where('id_jurnal_cocok', $idJ)->where('status_cocok', 'COCOK')->count_all_results('acc_rekonsiliasi_mutasi') > 0;
     }
 
     public function getAccountBalance($idCoa, $startDate = null, $endDate = null)

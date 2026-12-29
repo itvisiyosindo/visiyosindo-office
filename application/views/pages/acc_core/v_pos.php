@@ -159,6 +159,7 @@ document.addEventListener('DOMContentLoaded', function() {
         $.post(baseUrl + 'acc_pos/ajax_checkout', {
             id_shift: activeShiftId, nama_pelanggan: $('#posPelanggan').val(), id_gudang: $('#posGudang').val(),
             metode_bayar: $('#posMetode').val(), id_coa_kas_bank: $('#posCoaKas').val(),
+            diskon_idr: $('#posDisc').val() || 0,
             kena_ppn: $('#posPpn').is(':checked') ? '1' : '0', bayar_idr: $('#posBayar').val(),
             items_json: JSON.stringify(cart)
         }, function(res){

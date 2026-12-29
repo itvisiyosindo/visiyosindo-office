@@ -188,6 +188,7 @@ class Acc_pembelian extends CI_Controller
         $dbIds  = (array) $this->input->post('line_id_detail_barang');
         $namas  = (array) $this->input->post('line_nama_item');
         $batchs = (array) $this->input->post('line_no_batch');
+        $exps   = (array) $this->input->post('line_exp_date');
         $coas   = (array) $this->input->post('line_id_coa');
         $qtys   = (array) $this->input->post('line_qty');
         $sats   = (array) $this->input->post('line_satuan');
@@ -203,12 +204,13 @@ class Acc_pembelian extends CI_Controller
                 'id_detail_barang'  => (int) ($dbIds[$idx] ?? 0),
                 'nama_item'         => $nm,
                 'no_batch'          => $batchs[$idx] ?? '',
+                'exp_date'          => $exps[$idx] ?? null,
                 'id_coa'            => (int) ($coas[$idx] ?? 0),
                 'qty'               => (float) str_replace(',', '', (string) ($qtys[$idx] ?? 0)),
                 'satuan'            => $sats[$idx] ?? '',
                 'harga_satuan_orig' => (float) str_replace(',', '', (string) ($hrgs[$idx] ?? 0)),
                 'diskon_orig'       => (float) str_replace(',', '', (string) ($discs[$idx] ?? 0)),
-                'update_stok'       => !empty($upds[$idx]) ? 1 : 0,
+                'update_stok'       => ((string) ($upds[$idx] ?? '0') === '1') ? 1 : 0,
             ];
         }
 

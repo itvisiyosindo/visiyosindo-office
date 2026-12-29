@@ -382,12 +382,16 @@ class Md_acc_transfer extends CI_Model
         if (!$row || $row->status === 'VOID') {
             return ['ok' => false, 'error' => 'Pemindahan barang tidak ditemukan atau sudah VOID.'];
         }
+        $periodCheck = $accEngine->assertPeriodOpen($row->tgl_pemindahan);
+        if (!$periodCheck['ok']) {
+            return $periodCheck;
+        }
         $this->db->trans_begin();
 
-        // Reverse stock back from tujuan to asal
+        // Reverse stock back from tujuan to asal on original transfer date
         foreach ($row->lines as $ln) {
-            $invVal->recordStockOut([
-                'tgl_transaksi' => date('Y-m-d'),
+            $outRes = $invVal->recordStockOut([
+                'tgl_transaksi' => $row->tgl_pemindahan,
                 'id_barang'     => (int) $ln->id_barang,
                 'id_gudang'     => (int) $row->id_gudang_tujuan,
                 'no_batch'      => $ln->no_batch,
@@ -396,11 +400,16 @@ class Md_acc_transfer extends CI_Model
                 'sumber_id'     => (int) $row->id,
                 'sumber_no'     => $row->no_pemindahan,
                 'qty'           => (float) $ln->qty,
+                'allow_expired' => true,
                 'keterangan'    => 'Void Pemindahan ' . $row->no_pemindahan,
                 'created_by'    => $userId,
             ], false);
-            $invVal->recordStockIn([
-                'tgl_transaksi' => date('Y-m-d'),
+            if (empty($outRes['ok'])) {
+                $this->db->trans_rollback();
+                return ['ok' => false, 'error' => $outRes['error'] ?? 'Gagal membalik stok dari gudang tujuan.'];
+            }
+            $inRes = $invVal->recordStockIn([
+                'tgl_transaksi' => $row->tgl_pemindahan,
                 'id_barang'     => (int) $ln->id_barang,
                 'id_gudang'     => (int) $row->id_gudang_asal,
                 'no_batch'      => $ln->no_batch,
@@ -413,6 +422,10 @@ class Md_acc_transfer extends CI_Model
                 'keterangan'    => 'Kembalikan Stok Void ' . $row->no_pemindahan,
                 'created_by'    => $userId,
             ], false);
+            if (empty($inRes['ok'])) {
+                $this->db->trans_rollback();
+                return ['ok' => false, 'error' => $inRes['error'] ?? 'Gagal mengembalikan stok ke gudang asal.'];
+            }
         }
 
         if (!empty($row->id_jurnal)) {

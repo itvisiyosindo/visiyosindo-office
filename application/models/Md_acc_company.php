@@ -435,7 +435,7 @@ class Md_acc_company extends CI_Model
         // Detect actual columns of Office syarat_pembayaran safely
         $cols = $this->db->list_fields('syarat_pembayaran');
         $payload = ['status' => 1];
-        foreach (['syarat_pembayaran', 'nama_syarat', 'nama', 'keterangan'] as $c) {
+        foreach (['nama_syarat_pembayaran', 'syarat_pembayaran', 'nama_syarat', 'nama', 'keterangan'] as $c) {
             if (in_array($c, $cols, true)) { $payload[$c] = $nama; break; }
         }
         foreach (['lama_hari', 'jumlah_hari', 'hari', 'termin_hari', 'nilai'] as $c) {
@@ -999,11 +999,13 @@ class Md_acc_company extends CI_Model
     {
         $tpl = $this->db->where('id', (int) $id)->get('acc_recurring_template')->row();
         if (!$tpl) return ['ok' => false, 'error' => 'Template transaksi berulang tidak ditemukan.'];
+        if ((int) ($tpl->is_active ?? 1) !== 1) return ['ok' => false, 'error' => 'Template transaksi berulang sedang NONAKTIF.'];
         $dec = json_decode((string) $tpl->payload_json, true);
         $lines = $dec['lines'] ?? [];
         if (count($lines) < 2) return ['ok' => false, 'error' => 'Baris jurnal template tidak valid.'];
 
         $tgl = $tglEksekusi ? date('Y-m-d', strtotime($tglEksekusi)) : date('Y-m-d');
+        $this->db->trans_begin();
         $jRes = $accEngine->postJournal([
             'tgl_jurnal'   => $tgl,
             'sumber_modul' => 'RECURRING',
@@ -1014,8 +1016,11 @@ class Md_acc_company extends CI_Model
             'id_proyek'    => $tpl->id_proyek ?: null,
             'is_auto'      => 1,
             'created_by'   => (int) $userId,
-        ], $lines, true);
-        if (!$jRes['ok']) return $jRes;
+        ], $lines, false);
+        if (!$jRes['ok']) {
+            $this->db->trans_rollback();
+            return $jRes;
+        }
 
         $step = '+1 month';
         if ($tpl->frekuensi === 'MINGGUAN') $step = '+7 days';
@@ -1027,6 +1032,11 @@ class Md_acc_company extends CI_Model
             'tgl_berikutnya'     => date('Y-m-d', strtotime($tgl . ' ' . $step)),
             'jumlah_eksekusi'    => (int) $tpl->jumlah_eksekusi + 1,
         ]);
+        if ($this->db->trans_status() === false) {
+            $this->db->trans_rollback();
+            return ['ok' => false, 'error' => 'Gagal mengeksekusi transaksi berulang.'];
+        }
+        $this->db->trans_commit();
         return ['ok' => true, 'no_jurnal' => $jRes['no_jurnal'], 'id_jurnal' => $jRes['id_jurnal']];
     }
 
@@ -1274,24 +1284,27 @@ class Md_acc_company extends CI_Model
 
         $this->db->trans_begin();
         $noDok = $accEngine->generateNoDokumen('GIRO_' . $jenis, $jenis === 'MASUK' ? 'GM' : 'GK', $tglTrx);
+        $effKurs = ($curr === 'IDR') ? 1.0 : $kurs;
         // Journal on issue/receipt: MASUK => Dr. Giro Masuk Belum Cair / Cr. Piutang; KELUAR => Dr. Hutang / Cr. Giro Keluar Belum Cair
         $jLines = ($jenis === 'MASUK')
             ? [
-                ['id_coa' => $coaKlr, 'debit_idr' => $nomIdr, 'kredit_idr' => 0, 'keterangan' => 'Giro Masuk #' . $noGiro . ' (' . $pihak . ')'],
-                ['id_coa' => $coaLwn, 'debit_idr' => 0, 'kredit_idr' => $nomIdr, 'keterangan' => 'Penerimaan Giro #' . $noGiro . ' — ' . $pihak],
+                ['id_coa' => $coaKlr, 'debit_idr' => $nomIdr, 'kredit_idr' => 0, 'currency_code' => $curr, 'kurs' => $effKurs, 'debit_orig' => $nomOrig, 'keterangan' => 'Giro Masuk #' . $noGiro . ' (' . $pihak . ')'],
+                ['id_coa' => $coaLwn, 'debit_idr' => 0, 'kredit_idr' => $nomIdr, 'currency_code' => $curr, 'kurs' => $effKurs, 'kredit_orig' => $nomOrig, 'keterangan' => 'Penerimaan Giro #' . $noGiro . ' — ' . $pihak],
             ]
             : [
-                ['id_coa' => $coaLwn, 'debit_idr' => $nomIdr, 'kredit_idr' => 0, 'keterangan' => 'Pembayaran Giro #' . $noGiro . ' — ' . $pihak],
-                ['id_coa' => $coaKlr, 'debit_idr' => 0, 'kredit_idr' => $nomIdr, 'keterangan' => 'Giro Keluar #' . $noGiro . ' (' . $pihak . ')'],
+                ['id_coa' => $coaLwn, 'debit_idr' => $nomIdr, 'kredit_idr' => 0, 'currency_code' => $curr, 'kurs' => $effKurs, 'debit_orig' => $nomOrig, 'keterangan' => 'Pembayaran Giro #' . $noGiro . ' — ' . $pihak],
+                ['id_coa' => $coaKlr, 'debit_idr' => 0, 'kredit_idr' => $nomIdr, 'currency_code' => $curr, 'kurs' => $effKurs, 'kredit_orig' => $nomOrig, 'keterangan' => 'Giro Keluar #' . $noGiro . ' (' . $pihak . ')'],
             ];
 
         $jRes = $accEngine->postJournal([
-            'tgl_jurnal'   => $tglTrx,
-            'sumber_modul' => 'GIRO_' . $jenis,
-            'sumber_no'    => $noDok,
-            'deskripsi'    => 'Pencatatan Giro ' . $jenis . ' #' . $noGiro . ' (' . $pihak . ') JT ' . $tglJt,
-            'is_auto'      => 1,
-            'created_by'   => (int) $userId,
+            'tgl_jurnal'    => $tglTrx,
+            'sumber_modul'  => 'GIRO_' . $jenis,
+            'sumber_no'     => $noDok,
+            'deskripsi'     => 'Pencatatan Giro ' . $jenis . ' #' . $noGiro . ' (' . $pihak . ') JT ' . $tglJt,
+            'currency_code' => $curr,
+            'kurs'          => $effKurs,
+            'is_auto'       => 1,
+            'created_by'    => (int) $userId,
         ], $jLines, false);
 
         if (!$jRes['ok']) {
@@ -1313,7 +1326,7 @@ class Md_acc_company extends CI_Model
             'id_coa_kliring'  => $coaKlr,
             'id_coa_lawan'    => $coaLwn,
             'currency_code'   => $curr,
-            'kurs'            => $curr === 'IDR' ? 1.0 : $kurs,
+            'kurs'            => $effKurs,
             'nominal_orig'    => $nomOrig,
             'nominal_idr'     => $nomIdr,
             'status'          => 'OPEN',
@@ -1323,6 +1336,7 @@ class Md_acc_company extends CI_Model
             'created_at'      => date('Y-m-d H:i:s'),
         ]);
         $idGiro = (int) $this->db->insert_id();
+        $this->db->where('id', (int) $jRes['id_jurnal'])->update('acc_jurnal_header', ['sumber_id' => $idGiro]);
         if ($this->db->trans_status() === false) {
             $this->db->trans_rollback();
             return ['ok' => false, 'error' => 'Gagal menyimpan data giro.'];
@@ -1343,25 +1357,34 @@ class Md_acc_company extends CI_Model
 
         $this->db->trans_begin();
         if ($act === 'CAIR') {
+            $gCurr = strtoupper(trim((string) ($g->currency_code ?: 'IDR'))) ?: 'IDR';
+            $gKurs = max(0.0001, (float) ($g->kurs ?: 1.0));
+            $gOrig = (float) ($g->nominal_orig ?: $g->nominal_idr);
             $jLines = ($g->jenis_giro === 'MASUK')
                 ? [
-                    ['id_coa' => (int) $g->id_coa_bank,    'debit_idr' => (float) $g->nominal_idr, 'kredit_idr' => 0, 'keterangan' => 'Pencairan Giro Masuk #' . $g->no_giro],
-                    ['id_coa' => (int) $g->id_coa_kliring, 'debit_idr' => 0, 'kredit_idr' => (float) $g->nominal_idr, 'keterangan' => 'Kliring Giro Masuk #' . $g->no_giro],
+                    ['id_coa' => (int) $g->id_coa_bank,    'debit_idr' => (float) $g->nominal_idr, 'kredit_idr' => 0, 'currency_code' => $gCurr, 'kurs' => $gKurs, 'debit_orig' => $gOrig, 'keterangan' => 'Pencairan Giro Masuk #' . $g->no_giro],
+                    ['id_coa' => (int) $g->id_coa_kliring, 'debit_idr' => 0, 'kredit_idr' => (float) $g->nominal_idr, 'currency_code' => $gCurr, 'kurs' => $gKurs, 'kredit_orig' => $gOrig, 'keterangan' => 'Kliring Giro Masuk #' . $g->no_giro],
                 ]
                 : [
-                    ['id_coa' => (int) $g->id_coa_kliring, 'debit_idr' => (float) $g->nominal_idr, 'kredit_idr' => 0, 'keterangan' => 'Kliring Giro Keluar #' . $g->no_giro],
-                    ['id_coa' => (int) $g->id_coa_bank,    'debit_idr' => 0, 'kredit_idr' => (float) $g->nominal_idr, 'keterangan' => 'Pencairan Giro Keluar #' . $g->no_giro],
+                    ['id_coa' => (int) $g->id_coa_kliring, 'debit_idr' => (float) $g->nominal_idr, 'kredit_idr' => 0, 'currency_code' => $gCurr, 'kurs' => $gKurs, 'debit_orig' => $gOrig, 'keterangan' => 'Kliring Giro Keluar #' . $g->no_giro],
+                    ['id_coa' => (int) $g->id_coa_bank,    'debit_idr' => 0, 'kredit_idr' => (float) $g->nominal_idr, 'currency_code' => $gCurr, 'kurs' => $gKurs, 'kredit_orig' => $gOrig, 'keterangan' => 'Pencairan Giro Keluar #' . $g->no_giro],
                 ];
             $jRes = $accEngine->postJournal([
-                'tgl_jurnal'   => $tgl,
-                'sumber_modul' => 'GIRO_CAIR',
-                'sumber_id'    => (int) $g->id,
-                'sumber_no'    => $g->no_dokumen . '-CAIR',
-                'deskripsi'    => 'Pencairan Giro ' . $g->jenis_giro . ' #' . $g->no_giro . ' (' . $g->nama_pihak . ')',
-                'is_auto'      => 1,
-                'created_by'   => (int) $userId,
+                'tgl_jurnal'    => $tgl,
+                'sumber_modul'  => 'GIRO_CAIR',
+                'sumber_id'     => (int) $g->id,
+                'sumber_no'     => $g->no_dokumen . '-CAIR',
+                'deskripsi'     => 'Pencairan Giro ' . $g->jenis_giro . ' #' . $g->no_giro . ' (' . $g->nama_pihak . ')',
+                'currency_code' => $gCurr,
+                'kurs'          => $gKurs,
+                'is_auto'       => 1,
+                'created_by'    => (int) $userId,
             ], $jLines, false);
         } else {
+            if (!empty($g->id_jurnal_awal) && $accEngine->isJournalReconciled((int) $g->id_jurnal_awal)) {
+                $this->db->trans_rollback();
+                return ['ok' => false, 'error' => 'Giro tidak dapat ditolak karena jurnal awalnya sudah terekonsiliasi di Rekonsiliasi Bank.'];
+            }
             // Tolak giro: reverse initial journal on bounce date
             $jRes = $accEngine->voidJournal((int) $g->id_jurnal_awal, $alasan ?: ('Giro Tolak #' . $g->no_giro), $tgl, false);
         }

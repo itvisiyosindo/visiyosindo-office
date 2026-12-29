@@ -602,12 +602,36 @@ class Md_acc_reports_catalog extends CI_Model
                     ['key' => 'saldo_normal', 'label' => 'Normal', 'type' => 'text'],
                     ['key' => 'saldo_idr', 'label' => 'Saldo s/d Tanggal (IDR)', 'type' => 'num'],
                 ];
-                $rows = $this->db->select("c.id, c.kode_akun, c.nama_akun, c.tipe_akun, c.saldo_normal,
+                $rows = $this->db->select("c.id, c.parent_id, c.is_header, c.is_active, c.kode_akun, c.nama_akun, c.tipe_akun, c.saldo_normal,
                     COALESCE((SELECT SUM(CASE WHEN c.saldo_normal IN ('D','DEBIT') THEN jd.debit_idr - jd.kredit_idr ELSE jd.kredit_idr - jd.debit_idr END)
                               FROM acc_jurnal_detail jd INNER JOIN acc_jurnal_header jh ON jh.id=jd.id_jurnal
                               WHERE jd.id_coa = c.id AND jh.status='POSTED' AND jh.tgl_jurnal <= " . $this->db->escape($asOf) . "), 0) AS saldo_idr", false)
-                    ->from('acc_coa c')->where('c.is_active', 1)->order_by('c.kode_akun', 'ASC')->get()->result_array();
-                foreach ($rows as $r) { $r['_id_coa'] = (int) $r['id']; $out['rows'][] = $r; }
+                    ->from('acc_coa c')->order_by('c.kode_akun', 'ASC')->get()->result_array();
+                $byId = [];
+                foreach ($rows as $idx => $r) {
+                    $rows[$idx]['saldo_idr'] = round((float) $r['saldo_idr'], 2);
+                    $byId[(int) $r['id']] = $idx;
+                }
+                foreach ($rows as $r) {
+                    if ((int) $r['is_header'] === 1 || abs((float) $r['saldo_idr']) <= 0.009) {
+                        continue;
+                    }
+                    $pid = (int) ($r['parent_id'] ?? 0);
+                    $guard = 0;
+                    while ($pid > 0 && isset($byId[$pid]) && $guard++ < 15) {
+                        $pIdx = $byId[$pid];
+                        $sameSign = ($rows[$pIdx]['saldo_normal'] === $r['saldo_normal']);
+                        $rows[$pIdx]['saldo_idr'] = round($rows[$pIdx]['saldo_idr'] + ($sameSign ? (float) $r['saldo_idr'] : -(float) $r['saldo_idr']), 2);
+                        $pid = (int) ($rows[$pIdx]['parent_id'] ?? 0);
+                    }
+                }
+                foreach ($rows as $r) {
+                    if ((int) $r['is_active'] === 0 && abs((float) $r['saldo_idr']) <= 0.009) {
+                        continue;
+                    }
+                    $r['_id_coa'] = (int) $r['id'];
+                    $out['rows'][] = $r;
+                }
                 break;
 
             case 'rincian_beban':
@@ -707,25 +731,50 @@ class Md_acc_reports_catalog extends CI_Model
             case 'penerimaan_kas_bank':
             case 'pembayaran_kas_bank':
             case 'daftar_transfer_bank':
-                $mapType = ['penerimaan_kas_bank' => ['MASUK', 'Rincian Penerimaan Kas & Bank'], 'pembayaran_kas_bank' => ['KELUAR', 'Rincian Pembayaran Kas & Bank'], 'daftar_transfer_bank' => ['TRANSFER', 'Daftar Transfer Antar Bank']];
+                $mapType = ['penerimaan_kas_bank' => ['MASUK', 'Rincian Penerimaan Kas & Bank (Semua Modul GL)'], 'pembayaran_kas_bank' => ['KELUAR', 'Rincian Pembayaran Kas & Bank (Semua Modul GL)'], 'daftar_transfer_bank' => ['TRANSFER', 'Daftar Transfer Antar Bank']];
                 $out['title'] = $mapType[$rep][1];
                 $out['columns'] = [
-                    ['key' => 'no_transaksi', 'label' => 'No. Bukti', 'type' => 'text'],
+                    ['key' => 'no_transaksi', 'label' => 'No. Bukti / Jurnal', 'type' => 'text'],
                     ['key' => 'tgl_transaksi', 'label' => 'Tanggal', 'type' => 'date'],
                     ['key' => 'rekening', 'label' => 'Akun Kas/Bank', 'type' => 'text'],
-                    ['key' => 'pihak_terkait', 'label' => 'Pihak / Tujuan', 'type' => 'text'],
+                    ['key' => 'pihak_terkait', 'label' => 'Sumber / Tujuan', 'type' => 'text'],
                     ['key' => 'deskripsi', 'label' => 'Keterangan', 'type' => 'text'],
                     ['key' => 'total_idr', 'label' => 'Nominal (IDR)', 'type' => 'num'],
                     ['key' => 'status', 'label' => 'Status', 'type' => 'badge'],
                 ];
-                if ($this->_tableExists('acc_kas_bank_transaksi')) {
-                    $rows = $this->db->select("t.no_transaksi, t.tgl_transaksi, CONCAT(ca.kode_akun, ' - ', ca.nama_akun) AS rekening, COALESCE(t.pihak_terkait, ct.nama_akun, '-') AS pihak_terkait, COALESCE(t.deskripsi, '-') AS deskripsi, t.nominal_idr AS total_idr, t.status", false)
-                        ->from('acc_kas_bank_transaksi t')->join('acc_coa ca', 'ca.id = t.id_coa_asal', 'left')->join('acc_coa ct', 'ct.id = t.id_coa_tujuan', 'left')
-                        ->where('t.jenis_transaksi', $mapType[$rep][0])->where('t.status !=', 'VOID')
-                        ->where('t.tgl_transaksi >=', $dari)->where('t.tgl_transaksi <=', $sampai)->order_by('t.tgl_transaksi', 'DESC')->get()->result_array();
+                if ($rep === 'daftar_transfer_bank') {
+                    if ($this->_tableExists('acc_kas_bank_transaksi')) {
+                        $rows = $this->db->select("t.no_transaksi, t.tgl_transaksi, CONCAT(ca.kode_akun, ' - ', ca.nama_akun) AS rekening, COALESCE(t.pihak_terkait, ct.nama_akun, '-') AS pihak_terkait, COALESCE(t.deskripsi, '-') AS deskripsi, t.nominal_idr AS total_idr, t.status", false)
+                            ->from('acc_kas_bank_transaksi t')->join('acc_coa ca', 'ca.id = t.id_coa_asal', 'left')->join('acc_coa ct', 'ct.id = t.id_coa_tujuan', 'left')
+                            ->where('t.jenis_transaksi', 'TRANSFER')->where('t.status !=', 'VOID')
+                            ->where('t.tgl_transaksi >=', $dari)->where('t.tgl_transaksi <=', $sampai)->order_by('t.tgl_transaksi', 'DESC')->get()->result_array();
+                        $tot = 0.0;
+                        foreach ($rows as $r) { $out['rows'][] = $r; $tot += (float) $r['total_idr']; }
+                        $out['totals'] = ['deskripsi' => 'TOTAL', 'total_idr' => $tot];
+                    }
+                } elseif ($this->_tableExists('acc_jurnal_detail') && $this->_tableExists('acc_jurnal_header')) {
+                    $isIn = ($rep === 'penerimaan_kas_bank');
+                    $colAmt = $isIn ? 'jd.debit_idr' : 'jd.kredit_idr';
+                    $escDari = $this->db->escape($dari);
+                    $escSampai = $this->db->escape($sampai);
+                    // Exclude internal transfers, opening balances, FX revaluations, and same-period void+reversal pairs
+                    $rows = $this->db->select("COALESCE(NULLIF(jh.sumber_no, ''), jh.no_jurnal) AS no_transaksi, jh.tgl_jurnal AS tgl_transaksi, CONCAT(ca.kode_akun, ' - ', ca.nama_akun) AS rekening, jh.sumber_modul AS pihak_terkait, COALESCE(NULLIF(jd.keterangan, ''), jh.deskripsi, '-') AS deskripsi, {$colAmt} AS total_idr, jh.status", false)
+                        ->from('acc_jurnal_detail jd')
+                        ->join('acc_jurnal_header jh', 'jh.id = jd.id_jurnal', 'inner')
+                        ->join('acc_coa ca', 'ca.id = jd.id_coa', 'inner')
+                        ->where('ca.tipe_akun', 'KAS_BANK')
+                        ->where('jh.status', 'POSTED')
+                        ->where($colAmt . ' >', 0.009)
+                        ->where('jh.tgl_jurnal >=', $dari)
+                        ->where('jh.tgl_jurnal <=', $sampai)
+                        ->where_not_in('jh.sumber_modul', ['TRANSFER_BANK', 'SALDO_AWAL', 'REVALUASI_KURS', 'REVALUASI_KURS_REV'])
+                        ->where("NOT EXISTS (SELECT 1 FROM acc_jurnal_header jo WHERE jo.id = jh.reversal_of_id AND jo.sumber_modul IN ('TRANSFER_BANK','SALDO_AWAL','REVALUASI_KURS','REVALUASI_KURS_REV'))", null, false)
+                        ->where("(jh.reversed_by_id IS NULL OR NOT EXISTS (SELECT 1 FROM acc_jurnal_header jr WHERE jr.id = jh.reversed_by_id AND jr.status = 'POSTED' AND jr.tgl_jurnal >= {$escDari} AND jr.tgl_jurnal <= {$escSampai}))", null, false)
+                        ->where("(jh.reversal_of_id IS NULL OR NOT EXISTS (SELECT 1 FROM acc_jurnal_header jo2 WHERE jo2.id = jh.reversal_of_id AND jo2.status = 'POSTED' AND jo2.tgl_jurnal >= {$escDari} AND jo2.tgl_jurnal <= {$escSampai}))", null, false)
+                        ->order_by('jh.tgl_jurnal', 'DESC')->order_by('jh.id', 'DESC')->limit(1000)->get()->result_array();
                     $tot = 0.0;
                     foreach ($rows as $r) { $out['rows'][] = $r; $tot += (float) $r['total_idr']; }
-                    $out['totals'] = ['deskripsi' => 'TOTAL', 'total_idr' => $tot];
+                    $out['totals'] = ['deskripsi' => 'TOTAL', 'total_idr' => round($tot, 2)];
                 }
                 break;
 
@@ -812,13 +861,22 @@ class Md_acc_reports_catalog extends CI_Model
             case 'umur_piutang_rincian':
             case 'piutang_per_sales':
                 $out['period_label'] = $fmtAsOf($asOf);
-                $invs = $this->_tableExists('invoice')
-                    ? $this->db->select("i.id_invoice, i.no_invoice, i.tgl_invoice, COALESCE(i.tgl_jatuh_tempo, i.tgl_invoice) AS jt, i.id_customer, COALESCE(c.nama_customer, '-') AS pelanggan, COALESCE(p.nama, 'Tanpa Sales') AS sales, (i.grand_total_dec * COALESCE(i.kurs, 1)) AS grand_total_dec, (i.total_terbayar_dec * COALESCE(i.kurs, 1)) AS terbayar_dec, (i.sisa_piutang_dec * COALESCE(i.kurs, 1)) AS sisa_piutang_dec", false)
-                        ->from('invoice i')->join('customer c', 'c.id_customer = i.id_customer', 'left')->join('pengguna p', 'p.pengguna_id = i.id_marketing', 'left')
-                        ->where('i.status', 1)->where('i.status_posting', 'POSTED')->where('i.tgl_invoice <=', $asOf)->where('i.sisa_piutang_dec >', 0.01)
-                        ->order_by('jt', 'ASC')->get()->result()
-                    : [];
-                $asTs = strtotime($asOf);
+                $invs = [];
+                if ($this->_tableExists('invoice')) {
+                    $this->load->model('Md_acc_sales', 'md_acc_sales_cat');
+                    $arAging = $this->md_acc_sales_cat->getArAging($asOf);
+                    $invs = $arAging['rows'] ?? [];
+                }
+                $salesMap = [];
+                if ($rep === 'piutang_per_sales' && !empty($invs) && $this->_tableExists('pengguna')) {
+                    $invIds = array_map(function ($x) { return (int) $x->id_invoice; }, $invs);
+                    $sRows = $this->db->select("i.id_invoice, COALESCE(p.nama, 'Tanpa Sales') AS sales", false)
+                        ->from('invoice i')->join('pengguna p', 'p.pengguna_id = i.id_marketing', 'left')
+                        ->where_in('i.id_invoice', $invIds)->get()->result();
+                    foreach ($sRows as $sr) {
+                        $salesMap[(int) $sr->id_invoice] = $sr->sales;
+                    }
+                }
 
                 if ($rep === 'faktur_jual_belum_lunas' || $rep === 'umur_piutang_rincian') {
                     $out['title'] = $rep === 'umur_piutang_rincian' ? 'Umur Piutang — Rincian per Faktur' : 'Daftar Faktur Penjualan Belum Lunas';
@@ -833,13 +891,14 @@ class Md_acc_reports_catalog extends CI_Model
                     ];
                     $tot = 0.0;
                     foreach ($invs as $iv) {
-                        $days = (int) floor(($asTs - strtotime($iv->jt ?: $iv->tgl_invoice)) / 86400);
+                        $days = (int) ($iv->overdue_days ?? 0);
                         $bkt  = $days <= 0 ? 'Belum JT' : ($days <= 30 ? '1-30 Hr' : ($days <= 60 ? '31-60 Hr' : ($days <= 90 ? '61-90 Hr' : '>90 Hr')));
-                        $sisa = round((float) $iv->sisa_piutang_dec, 2);
-                        $out['rows'][] = ['no_invoice' => $iv->no_invoice, 'pelanggan' => $iv->pelanggan, 'tgl_invoice' => $iv->tgl_invoice, 'jt' => $iv->jt, 'hari' => max(0, $days), 'bucket' => $bkt, 'sisa' => $sisa];
+                        $sisa = round((float) ($iv->sisa_idr ?? 0), 2);
+                        $jt   = !empty($iv->tgl_jatuh_tempo) ? $iv->tgl_jatuh_tempo : $iv->tgl_invoice;
+                        $out['rows'][] = ['no_invoice' => $iv->no_invoice, 'pelanggan' => $iv->nama_customer ?: '-', 'tgl_invoice' => $iv->tgl_invoice, 'jt' => $jt, 'hari' => max(0, $days), 'bucket' => $bkt, 'sisa' => $sisa];
                         $tot += $sisa;
                     }
-                    $out['totals'] = ['pelanggan' => 'TOTAL PIUTANG BELUM LUNAS', 'sisa' => $tot];
+                    $out['totals'] = ['pelanggan' => 'TOTAL PIUTANG BELUM LUNAS', 'sisa' => round($tot, 2)];
                 } else {
                     $bySales = ($rep === 'piutang_per_sales');
                     $out['title'] = $bySales ? 'Umur Piutang per Tenaga Penjual' : ($rep === 'ringkasan_piutang' ? 'Ringkasan Piutang Pelanggan' : 'Umur Piutang — Ringkasan (Aging Summary)');
@@ -855,10 +914,10 @@ class Md_acc_reports_catalog extends CI_Model
                     ];
                     $grp = [];
                     foreach ($invs as $iv) {
-                        $k = $bySales ? $iv->sales : $iv->pelanggan;
+                        $k = $bySales ? ($salesMap[(int) $iv->id_invoice] ?? 'Tanpa Sales') : ($iv->nama_customer ?: '-');
                         if (!isset($grp[$k])) $grp[$k] = ['entitas' => $k, 'cnt' => 0, 'b0' => 0.0, 'b30' => 0.0, 'b60' => 0.0, 'b90' => 0.0, 'b91' => 0.0, 'tot' => 0.0];
-                        $days = (int) floor(($asTs - strtotime($iv->jt ?: $iv->tgl_invoice)) / 86400);
-                        $s = round((float) $iv->sisa_piutang_dec, 2);
+                        $days = (int) ($iv->overdue_days ?? 0);
+                        $s = round((float) ($iv->sisa_idr ?? 0), 2);
                         $grp[$k]['cnt']++;
                         if ($days <= 0) $grp[$k]['b0'] += $s; elseif ($days <= 30) $grp[$k]['b30'] += $s; elseif ($days <= 60) $grp[$k]['b60'] += $s; elseif ($days <= 90) $grp[$k]['b90'] += $s; else $grp[$k]['b91'] += $s;
                         $grp[$k]['tot'] += $s;
@@ -1089,24 +1148,25 @@ class Md_acc_reports_catalog extends CI_Model
             case 'umur_utang_ringkasan':
             case 'umur_utang_rincian':
                 $out['period_label'] = $fmtAsOf($asOf);
-                $bills = $this->_tableExists('acc_pembelian')
-                    ? $this->db->select("id, no_bill, tgl_bill, COALESCE(tgl_jatuh_tempo, tgl_bill) AS jt, nama_pemasok, currency_code, grand_total_idr, COALESCE(total_terbayar_orig * kurs, 0) AS terbayar_idr, sisa_hutang_idr", false)
-                        ->from('acc_pembelian')->where('status_posting', 'POSTED')->where('tgl_bill <=', $asOf)->where('sisa_hutang_idr >', 0.01)
-                        ->order_by('jt', 'ASC')->get()->result()
-                    : [];
-                $asTs = strtotime($asOf);
+                $bills = [];
+                if ($this->_tableExists('acc_pembelian')) {
+                    $this->load->model('Md_acc_purchase', 'md_acc_purchase_cat');
+                    $apAging = $this->md_acc_purchase_cat->getApAging($asOf);
+                    $bills = $apAging['rows'] ?? [];
+                }
                 if ($rep === 'faktur_beli_belum_lunas' || $rep === 'umur_utang_rincian') {
                     $out['title'] = $rep === 'umur_utang_rincian' ? 'Umur Utang — Rincian per Faktur' : 'Daftar Faktur Pembelian Belum Lunas';
                     $out['columns'] = [['key' => 'no_bill', 'label' => 'No. Bill', 'type' => 'text'], ['key' => 'nama_pemasok', 'label' => 'Pemasok', 'type' => 'text'], ['key' => 'tgl_bill', 'label' => 'Tanggal', 'type' => 'date'], ['key' => 'jt', 'label' => 'Jatuh Tempo', 'type' => 'date'], ['key' => 'hari', 'label' => 'Lewat (Hr)', 'type' => 'qty'], ['key' => 'bucket', 'label' => 'Umur Utang', 'type' => 'badge'], ['key' => 'sisa', 'label' => 'Sisa Utang (IDR)', 'type' => 'num']];
                     $tot = 0.0;
                     foreach ($bills as $b) {
-                        $days = (int) floor(($asTs - strtotime($b->jt ?: $b->tgl_bill)) / 86400);
+                        $days = (int) ($b->overdue_days ?? 0);
                         $bkt  = $days <= 0 ? 'Belum JT' : ($days <= 30 ? '1-30 Hr' : ($days <= 60 ? '31-60 Hr' : ($days <= 90 ? '61-90 Hr' : '>90 Hr')));
-                        $s = round((float) $b->sisa_hutang_idr, 2);
-                        $out['rows'][] = ['no_bill' => $b->no_bill, 'nama_pemasok' => $b->nama_pemasok, 'tgl_bill' => $b->tgl_bill, 'jt' => $b->jt, 'hari' => max(0, $days), 'bucket' => $bkt, 'sisa' => $s];
+                        $s = round((float) ($b->sisa_idr ?? 0), 2);
+                        $jt = !empty($b->tgl_jatuh_tempo) ? $b->tgl_jatuh_tempo : $b->tgl_bill;
+                        $out['rows'][] = ['no_bill' => $b->no_bill, 'nama_pemasok' => $b->nama_pemasok, 'tgl_bill' => $b->tgl_bill, 'jt' => $jt, 'hari' => max(0, $days), 'bucket' => $bkt, 'sisa' => $s];
                         $tot += $s;
                     }
-                    $out['totals'] = ['nama_pemasok' => 'TOTAL UTANG BELUM LUNAS', 'sisa' => $tot];
+                    $out['totals'] = ['nama_pemasok' => 'TOTAL UTANG BELUM LUNAS', 'sisa' => round($tot, 2)];
                 } else {
                     $out['title'] = $rep === 'ringkasan_utang' ? 'Ringkasan Utang Pemasok' : 'Umur Utang — Ringkasan (Aging Summary)';
                     $out['columns'] = [['key' => 'sup', 'label' => 'Pemasok', 'type' => 'text'], ['key' => 'cnt', 'label' => 'Bill', 'type' => 'qty'], ['key' => 'b0', 'label' => 'Belum JT', 'type' => 'num'], ['key' => 'b30', 'label' => '1–30 Hr', 'type' => 'num'], ['key' => 'b60', 'label' => '31–60 Hr', 'type' => 'num'], ['key' => 'b90', 'label' => '61–90 Hr', 'type' => 'num'], ['key' => 'b91', 'label' => '> 90 Hr', 'type' => 'num'], ['key' => 'tot', 'label' => 'Total Utang', 'type' => 'num']];
@@ -1114,8 +1174,8 @@ class Md_acc_reports_catalog extends CI_Model
                     foreach ($bills as $b) {
                         $k = $b->nama_pemasok ?: '-';
                         if (!isset($grp[$k])) $grp[$k] = ['sup' => $k, 'cnt' => 0, 'b0' => 0.0, 'b30' => 0.0, 'b60' => 0.0, 'b90' => 0.0, 'b91' => 0.0, 'tot' => 0.0];
-                        $days = (int) floor(($asTs - strtotime($b->jt ?: $b->tgl_bill)) / 86400);
-                        $s = round((float) $b->sisa_hutang_idr, 2);
+                        $days = (int) ($b->overdue_days ?? 0);
+                        $s = round((float) ($b->sisa_idr ?? 0), 2);
                         $grp[$k]['cnt']++;
                         if ($days <= 0) $grp[$k]['b0'] += $s; elseif ($days <= 30) $grp[$k]['b30'] += $s; elseif ($days <= 60) $grp[$k]['b60'] += $s; elseif ($days <= 90) $grp[$k]['b90'] += $s; else $grp[$k]['b91'] += $s;
                         $grp[$k]['tot'] += $s;
@@ -1558,15 +1618,34 @@ class Md_acc_reports_catalog extends CI_Model
                         ['key' => 'status', 'label' => 'Posisi SPT', 'type' => 'badge'],
                     ];
                 if ($this->_tableExists('acc_faktur_pajak')) {
-                    $fpRows = $this->db->select("DATE_FORMAT(tgl_faktur, '%Y-%m') AS masa,
-                        SUM(CASE WHEN arah='KELUARAN' AND status_coretax != 'CANCELLED' THEN ppn_idr ELSE 0 END) AS pk,
+                    $fpRows = $this->db->select("CONCAT(tahun_pajak, '-', LPAD(masa_pajak, 2, '0')) AS masa,
+                        SUM(CASE WHEN arah='KELUARAN' AND status_coretax != 'CANCELLED' AND COALESCE(is_dipungut_pemungut,0)=0 AND kode_trx NOT IN ('07','08') THEN ppn_idr ELSE 0 END) AS pk,
                         SUM(CASE WHEN arah='MASUKAN' AND status_coretax != 'CANCELLED' AND COALESCE(is_dikreditkan,1)=1 THEN ppn_idr ELSE 0 END) AS pm", false)
                         ->from('acc_faktur_pajak')->where('tgl_faktur >=', $dari)->where('tgl_faktur <=', $sampai)
-                        ->group_by("DATE_FORMAT(tgl_faktur, '%Y-%m')")->order_by('masa', 'ASC')->get()->result_array();
+                        ->group_by("CONCAT(tahun_pajak, '-', LPAD(masa_pajak, 2, '0'))")->order_by('masa', 'ASC')->get()->result_array();
 
                     $byMasa = [];
                     foreach ($fpRows as $r) {
                         $byMasa[$r['masa']] = ['masa' => $r['masa'], 'pk' => round((float) $r['pk'], 2), 'pm' => round((float) $r['pm'], 2), 'gl_pk' => 0.0, 'gl_pm' => 0.0];
+                    }
+                    // Deduct posted Sales & Purchase Return VAT so SPT PPN matches Acc_spt_ppn & GL
+                    if ($this->_tableExists('acc_retur_penjualan')) {
+                        $rjRows = $this->db->select("DATE_FORMAT(tgl_retur, '%Y-%m') AS masa, COALESCE(SUM(ppn_retur_idr), 0) AS ppn", false)
+                            ->from('acc_retur_penjualan')->where('status', 'POSTED')->where('tgl_retur >=', $dari)->where('tgl_retur <=', $sampai)
+                            ->group_by("DATE_FORMAT(tgl_retur, '%Y-%m')")->get()->result_array();
+                        foreach ($rjRows as $rj) {
+                            if (!isset($byMasa[$rj['masa']])) $byMasa[$rj['masa']] = ['masa' => $rj['masa'], 'pk' => 0.0, 'pm' => 0.0, 'gl_pk' => 0.0, 'gl_pm' => 0.0];
+                            $byMasa[$rj['masa']]['pk'] = round($byMasa[$rj['masa']]['pk'] - (float) $rj['ppn'], 2);
+                        }
+                    }
+                    if ($this->_tableExists('acc_retur_pembelian')) {
+                        $rbRows = $this->db->select("DATE_FORMAT(tgl_retur, '%Y-%m') AS masa, COALESCE(SUM(ppn_retur_idr), 0) AS ppn", false)
+                            ->from('acc_retur_pembelian')->where('status', 'POSTED')->where('tgl_retur >=', $dari)->where('tgl_retur <=', $sampai)
+                            ->group_by("DATE_FORMAT(tgl_retur, '%Y-%m')")->get()->result_array();
+                        foreach ($rbRows as $rb) {
+                            if (!isset($byMasa[$rb['masa']])) $byMasa[$rb['masa']] = ['masa' => $rb['masa'], 'pk' => 0.0, 'pm' => 0.0, 'gl_pk' => 0.0, 'gl_pm' => 0.0];
+                            $byMasa[$rb['masa']]['pm'] = round($byMasa[$rb['masa']]['pm'] - (float) $rb['ppn'], 2);
+                        }
                     }
 
                     if ($isRekon && $this->_tableExists('acc_jurnal_header') && $this->_tableExists('acc_jurnal_detail') && $this->_tableExists('acc_pengaturan')) {

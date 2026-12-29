@@ -234,7 +234,7 @@ class Md_acc_tax extends CI_Model
         $setting  = $this->md_acc_core->getPengaturan();
         $tarifDef = $setting ? (float) $setting->tarif_ppn : 12.0;
 
-        // Mark existing tax invoices as CANCELLED across any period if source invoice became VOID
+        // Mark existing tax invoices as CANCELLED across any period if source invoice or DP became VOID
         $this->db->query(
             "UPDATE acc_faktur_pajak fp
              INNER JOIN invoice i ON i.id_invoice = fp.sumber_id
@@ -243,12 +243,23 @@ class Md_acc_tax extends CI_Model
                AND (i.status = 2 OR i.status_posting = 'VOID') AND fp.status_coretax != 'CANCELLED'",
             [$now]
         );
+        if ($this->_tableExistsDirect('acc_uang_muka')) {
+            $this->db->query(
+                "UPDATE acc_faktur_pajak fp
+                 INNER JOIN acc_uang_muka u ON u.id = fp.sumber_id
+                 SET fp.status_coretax = 'CANCELLED', fp.updated_at = ?
+                 WHERE fp.arah = 'KELUARAN' AND fp.sumber_modul = 'UANG_MUKA'
+                   AND u.status = 'VOID' AND fp.status_coretax != 'CANCELLED'",
+                [$now]
+            );
+        }
 
         $qInv = $this->db->select('i.*, c.nama_customer, c.alamat_customer, c.alamat_pajak, c.email_pajak, c.npwp_16, c.nik, c.nitku_22, c.jenis_id_pajak, c.kode_trx_pajak_default')
             ->from('invoice i')
             ->join('customer c', 'c.id_customer = i.id_customer', 'left')
             ->where('i.status', 1)
             ->where('i.status_posting', 'POSTED')
+            ->where("(i.no_po IS NULL OR i.no_po != 'CUTOFF-AR')", null, false)
             ->where('MONTH(i.tgl_invoice)', $masa)
             ->where('YEAR(i.tgl_invoice)', $tahun);
         if ($this->_colExistsDirect('invoice', 'mode_pajak')) {
@@ -552,11 +563,22 @@ class Md_acc_tax extends CI_Model
                 [$now]
             );
         }
+        if ($this->_tableExistsDirect('acc_uang_muka')) {
+            $this->db->query(
+                "UPDATE acc_faktur_pajak fp
+                 INNER JOIN acc_uang_muka u ON u.id = fp.sumber_id
+                 SET fp.status_coretax = 'CANCELLED', fp.updated_at = ?
+                 WHERE fp.arah = 'MASUKAN' AND fp.sumber_modul = 'UANG_MUKA'
+                   AND u.status = 'VOID' AND fp.status_coretax != 'CANCELLED'",
+                [$now]
+            );
+        }
 
-        // 1. From AP Bills (`acc_pembelian`)
+        // 1. From AP Bills (`acc_pembelian`, excluding historical Cut-Off AP)
         if ($this->_tableExistsDirect('acc_pembelian')) {
             $bills = $this->db->where('status_posting', 'POSTED')
                 ->where('ppn_idr >', 0)
+                ->where("(catatan IS NULL OR catatan NOT LIKE '[CUTOFF AP]%')", null, false)
                 ->where('MONTH(tgl_bill)', $masa)
                 ->where('YEAR(tgl_bill)', $tahun)
                 ->get('acc_pembelian')
@@ -623,6 +645,46 @@ class Md_acc_tax extends CI_Model
                     'ppn_idr'            => (float) $lc->ppn_impor_idr,
                     'is_dikreditkan'     => 1,
                     'custom_doc'         => $lc->no_pib,
+                    'status_coretax'     => 'APPROVED',
+                    'created_by'         => $userId,
+                    'created_at'         => $now,
+                    'updated_at'         => $now,
+                ]);
+                $inserted++;
+            }
+        }
+
+        // 3. From Supplier Down Payments with PPN (`acc_uang_muka` PEMBELIAN)
+        if ($this->_tableExistsDirect('acc_uang_muka') && $this->_colExistsDirect('acc_uang_muka', 'ppn_idr')) {
+            $dpBeli = $this->db->where('tipe', 'PEMBELIAN')
+                ->where('status', 'POSTED')
+                ->where('ppn_idr >', 0.01)
+                ->where('MONTH(tgl_transaksi)', $masa)
+                ->where('YEAR(tgl_transaksi)', $tahun)
+                ->get('acc_uang_muka')
+                ->result();
+            foreach ($dpBeli as $dp) {
+                $exists = $this->db->where('arah', 'MASUKAN')->where('sumber_modul', 'UANG_MUKA')->where('sumber_id', (int) $dp->id)->get('acc_faktur_pajak')->row();
+                if ($exists) {
+                    continue;
+                }
+                $dppDp = round((float) ($dp->dpp_idr ?: $dp->nominal_idr), 2);
+                $this->db->insert('acc_faktur_pajak', [
+                    'arah'               => 'MASUKAN',
+                    'sumber_modul'       => 'UANG_MUKA',
+                    'sumber_id'          => (int) $dp->id,
+                    'no_dokumen_sumber'  => $dp->no_dokumen,
+                    'no_faktur_pajak'    => $dp->no_referensi,
+                    'kode_trx'           => '04',
+                    'tgl_faktur'         => $dp->tgl_transaksi,
+                    'masa_pajak'         => $masa,
+                    'tahun_pajak'        => $tahun,
+                    'lawan_nama'         => $dp->nama_kontak ?: 'Pemasok',
+                    'dpp_idr'            => $dppDp,
+                    'dpp_nilai_lain_idr' => round($dppDp * (11.0 / 12.0), 2),
+                    'tarif_ppn'          => 12.00,
+                    'ppn_idr'            => round((float) $dp->ppn_idr, 2),
+                    'is_dikreditkan'     => 1,
                     'status_coretax'     => 'APPROVED',
                     'created_by'         => $userId,
                     'created_at'         => $now,

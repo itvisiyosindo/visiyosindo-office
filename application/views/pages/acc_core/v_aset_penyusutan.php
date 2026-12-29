@@ -182,7 +182,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     $(document).on('click', '.btn-dispose-aset', function() {
         var r = $(this).data('row');
-        $('#dsp_id').val(r.id_aset);
+        $('#dsp_id').val(r.id || r.id_aset);
         $('#dsp_harga').val(Math.max(0, Math.round(parseFloat(r.nilai_buku_akhir || 0))));
         $('#dsp_info').html('<strong>' + esc(r.nama) + '</strong> | Perolehan: Rp ' + fmtNum(r.nilai_perolehan_num) + ' | Nilai Buku: <strong class="text-success">Rp ' + fmtNum(r.nilai_buku_akhir) + '</strong>');
         $('#modalDisposeAset').modal('show');

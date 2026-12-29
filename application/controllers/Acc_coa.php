@@ -120,10 +120,17 @@ class Acc_coa extends CI_Controller
             ajaxReturnDie('error', 'Akun Induk tidak boleh sama dengan akun itu sendiri.');
         }
 
+        if ($id > 0 && $isHeader === 1 && $this->md_acc_core->isCoaUsedInJournal($id)) {
+            ajaxReturnDie('error', 'Akun ini sudah memiliki transaksi jurnal sehingga tidak boleh diubah menjadi Header/Induk.');
+        }
+
         $level = 1;
         if ($parentId > 0) {
             $parent = $this->md_acc_core->getCoaById($parentId);
             if ($parent) {
+                if ((int) $parent->is_header === 0 && $this->md_acc_core->isCoaUsedInJournal((int) $parent->id)) {
+                    ajaxReturnDie('error', 'Akun induk "' . $parent->kode_akun . ' - ' . $parent->nama_akun . '" sudah dipakai pada jurnal dan tidak boleh dijadikan Header.');
+                }
                 $level = min(5, (int) $parent->level_akun + 1);
                 if ((int) $parent->is_header === 0) {
                     $this->md_acc_core->saveCoa(['is_header' => 1], (int) $parent->id);
@@ -154,6 +161,25 @@ class Acc_coa extends CI_Controller
         }
 
         $savedId = $this->md_acc_core->saveCoa($payload, $id);
+        // Auto-sync new active KAS_BANK posting COA into acc_rekening_bank
+        if ($meta['kode'] === 'KAS_BANK' && $isHeader === 0 && $isActive === 1 && $this->db->table_exists('acc_rekening_bank')) {
+            $hasRek = $this->db->where('id_coa', (int) $savedId)->count_all_results('acc_rekening_bank') > 0;
+            if (!$hasRek) {
+                $isKas = (stripos($namaAkun, 'kas') !== false && stripos($namaAkun, 'bank') === false);
+                $now   = date('Y-m-d H:i:s');
+                $this->db->insert('acc_rekening_bank', [
+                    'id_coa'        => (int) $savedId,
+                    'nama_rekening' => $namaAkun,
+                    'nama_bank'     => $isKas ? 'Kas Tunai' : $namaAkun,
+                    'atas_nama'     => 'PT. Visi Yosindo Medika',
+                    'jenis'         => $isKas ? 'KAS' : 'BANK',
+                    'currency_code' => $currency,
+                    'is_active'     => 1,
+                    'created_at'    => $now,
+                    'updated_at'    => $now,
+                ]);
+            }
+        }
         addlog($id > 0 ? 'Edit COA' : 'Tambah COA', ($id > 0 ? 'Mengedit' : 'Menambahkan') . ' akun ' . $kodeAkun . ' - ' . $namaAkun);
 
         ajaxReturnDie('success', 'Akun Perkiraan berhasil disimpan.', [

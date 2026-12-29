@@ -443,7 +443,7 @@ class Md_acc_purchase extends CI_Model
         $pphJ    = strtoupper(trim((string) $pphJenis));
         $pphRate = max(0.0, (float) $pphTarif);
         $pphOrig = 0.0;
-        if (in_array($pphJ, ['PPH23', 'PPH42'], true) && $pphRate > 0 && $dpp > 0) {
+        if (in_array($pphJ, ['PPH23', 'PPH42', 'PPH26'], true) && $pphRate > 0 && $dpp > 0) {
             $pphOrig = round($dpp * ($pphRate / 100.0), 2);
         }
 
@@ -718,6 +718,7 @@ class Md_acc_purchase extends CI_Model
             ->join('ekspedisi e', 'e.id_ekspedisi = t.id_ekspedisi', 'left')
             ->join('kirim_dokumen kd', 'kd.id = tg.id_kirim', 'left')
             ->where('tg.id_acc_pembelian IS NULL', null, false)
+            ->where("(tg.status_bayar IS NULL OR LOWER(tg.status_bayar) NOT IN ('sudah_dibayar', 'lunas'))", null, false)
             ->order_by('tg.id_tagihan', 'DESC')
             ->limit(80)
             ->get()
@@ -1134,7 +1135,7 @@ class Md_acc_purchase extends CI_Model
             'is_kena_ppn'            => $kenaPpn,
             'gunakan_dpp_nilai_lain' => $useLain,
             'tarif_ppn'              => $tarifPpn,
-            'pph_jenis'              => in_array($pphJenis, ['NONE', 'PPH23', 'PPH42'], true) ? $pphJenis : 'NONE',
+            'pph_jenis'              => in_array($pphJenis, ['NONE', 'PPH23', 'PPH42', 'PPH26'], true) ? $pphJenis : 'NONE',
             'pph_tarif'              => $pphTarif,
             'subtotal_orig'          => $calc['subtotal_orig'],
             'diskon_orig'            => $calc['diskon_orig'],
@@ -1250,7 +1251,7 @@ class Md_acc_purchase extends CI_Model
                 ];
             }
         } else {
-        // Determine if GRN already accrued inventory & 2-1109
+        // Determine if GRN already accrued inventory & 2-1109 (via auto Inventory_valuation OR Acc_pembelian_siklus::postGrnJurnal)
         $accruedByItem = [];
         $totAccrued    = 0.0;
         if (!empty($bill->id_penerimaan_barang)) {
@@ -1264,9 +1265,35 @@ class Md_acc_purchase extends CI_Model
                     $accruedByItem[(int) $ks->id_detail_barang] = round(($accruedByItem[(int) $ks->id_detail_barang] ?? 0) + (float) $ks->nilai_mutasi_idr, 2);
                 }
             }
+            if ($totAccrued <= 0 && $this->_tableExistsDirect('acc_grn_jurnal')) {
+                $gj = $this->db->where('id_penerimaan_barang', (int) $bill->id_penerimaan_barang)
+                    ->where('status', 'POSTED')->get('acc_grn_jurnal')->row();
+                if ($gj && (float) $gj->total_nilai_idr > 0) {
+                    $totAccrued = round((float) $gj->total_nilai_idr, 2);
+                    $sumBillGrn = 0.0;
+                    $grnLineKeys = [];
+                    foreach ($bill->lines as $bln) {
+                        if ($bln->tipe_baris === 'BARANG' && !empty($bln->id_detail_barang)) {
+                            $w = round((float) $bln->subtotal_orig * $ratioDisc * $kurs, 2);
+                            $grnLineKeys[(int) $bln->id_detail_barang] = $w;
+                            $sumBillGrn = round($sumBillGrn + $w, 2);
+                        }
+                    }
+                    $remAcc = $totAccrued;
+                    $idxKey = 0;
+                    $cntKey = count($grnLineKeys);
+                    foreach ($grnLineKeys as $dbId => $w) {
+                        $idxKey++;
+                        $share = ($idxKey === $cntKey || $sumBillGrn <= 0) ? $remAcc : round($totAccrued * ($w / $sumBillGrn), 2);
+                        $accruedByItem[$dbId] = $share;
+                        $remAcc = round($remAcc - $share, 2);
+                    }
+                }
+            }
         }
 
         $totalGrnReversed = 0.0;
+        $recalcAvgBarangIds = [];
         foreach ($bill->lines as $ln) {
             $lineDppOrig = round((float) $ln->subtotal_orig * $ratioDisc, 2);
             $lineDppIdr  = round($lineDppOrig * $kurs, 2);
@@ -1295,6 +1322,7 @@ class Md_acc_purchase extends CI_Model
                             'kurs'            => $kurs,
                             'unit_cost_idr'   => $unitCostIdr,
                         ]);
+                        $recalcAvgBarangIds[(int) $ln->id_barang] = true;
                     } else {
                         $invVal->recordStockIn([
                             'tgl_transaksi'    => $bill->tgl_bill,
@@ -1317,7 +1345,7 @@ class Md_acc_purchase extends CI_Model
                         ], false);
                     }
 
-                    // Update item average & last buy cost
+                    // Update item last buy cost
                     $this->db->where('id_barang', (int) $ln->id_barang)->update('barang', ['harga_beli_terakhir' => round($unitCostIdr, 2)]);
 
                     $accAmt = (float) ($accruedByItem[(int) $ln->id_detail_barang] ?? 0);
@@ -1325,10 +1353,21 @@ class Md_acc_purchase extends CI_Model
                         $totalGrnReversed = round($totalGrnReversed + $accAmt, 2);
                         $jLines[] = ['id_coa' => $coaGrn, 'debit_idr' => $accAmt, 'kredit_idr' => 0, 'keterangan' => 'Reversal GRN Accrual ' . $ln->nama_item];
                         $diff = round($lineDppIdr - $accAmt, 2);
-                        if ($diff > 0.01) {
-                            $jLines[] = ['id_coa' => $invCoa, 'debit_idr' => $diff, 'kredit_idr' => 0, 'keterangan' => 'Penyesuaian Nilai Persediaan ' . $ln->nama_item];
-                        } elseif ($diff < -0.01 && $coaSelId) {
-                            $jLines[] = ['id_coa' => $coaSelId, 'debit_idr' => 0, 'kredit_idr' => abs($diff), 'keterangan' => 'Selisih Harga Beli vs GRN ' . $ln->nama_item];
+                        if (abs($diff) > 0.01) {
+                            // Split GRN price variance proportionally between unsold inventory & HPP/variance so GL Persediaan ties to layer valuation
+                            $ratioSisa = ($layer && (float) $layer->qty_masuk > 0) ? min(1.0, max(0.0, (float) $layer->qty_sisa / (float) $layer->qty_masuk)) : 1.0;
+                            $toInv     = round($diff * $ratioSisa, 2);
+                            $toVar     = round($diff - $toInv, 2);
+                            if ($toInv > 0.009) {
+                                $jLines[] = ['id_coa' => $invCoa, 'debit_idr' => $toInv, 'kredit_idr' => 0, 'keterangan' => 'Penyesuaian Nilai Persediaan ' . $ln->nama_item];
+                            } elseif ($toInv < -0.009) {
+                                $jLines[] = ['id_coa' => $invCoa, 'debit_idr' => 0, 'kredit_idr' => abs($toInv), 'keterangan' => 'Penyesuaian Nilai Persediaan ' . $ln->nama_item];
+                            }
+                            if ($toVar > 0.009 && $coaSelId) {
+                                $jLines[] = ['id_coa' => $coaSelId, 'debit_idr' => $toVar, 'kredit_idr' => 0, 'keterangan' => 'Selisih Harga Beli vs GRN ' . $ln->nama_item];
+                            } elseif ($toVar < -0.009 && $coaSelId) {
+                                $jLines[] = ['id_coa' => $coaSelId, 'debit_idr' => 0, 'kredit_idr' => abs($toVar), 'keterangan' => 'Selisih Harga Beli vs GRN ' . $ln->nama_item];
+                            }
                         }
                     } else {
                         $jLines[] = ['id_coa' => $invCoa, 'debit_idr' => $lineDppIdr, 'kredit_idr' => 0, 'id_gudang' => (int) $bill->id_gudang, 'keterangan' => 'Pembelian ' . $ln->nama_item];
@@ -1362,6 +1401,13 @@ class Md_acc_purchase extends CI_Model
                 $jLines[] = ['id_coa' => $expCoa, 'debit_idr' => $lineDppIdr, 'kredit_idr' => 0, 'keterangan' => $ln->nama_item];
             }
         }
+        foreach (array_keys($recalcAvgBarangIds) as $rbid) {
+            $pos = $this->db->select('COALESCE(SUM(qty_sisa), 0) AS q, COALESCE(SUM(qty_sisa * total_unit_cost_idr), 0) AS v')
+                ->where('id_barang', $rbid)->where('qty_sisa >', 0)->get('acc_stok_layer')->row();
+            if ($pos && (float) $pos->q > 0) {
+                $this->db->where('id_barang', $rbid)->update('barang', ['avg_cost_idr' => round((float) $pos->v / (float) $pos->q, 4)]);
+            }
+        }
         } // end REGULER vs FAKTUR_DIMUKA
 
         if ((float) $bill->ppn_idr > 0 && $coaPpnIn) {
@@ -1372,9 +1418,13 @@ class Md_acc_purchase extends CI_Model
         }
 
         if ((float) $bill->pph_idr > 0 && $bill->pph_jenis !== 'NONE') {
-            $coaPph = ($bill->pph_jenis === 'PPH42')
-                ? $accEngine->getDefaultCoaId('coa_hutang_pph42')
-                : $accEngine->getDefaultCoaId('coa_hutang_pph23');
+            if ($bill->pph_jenis === 'PPH42') {
+                $coaPph = $accEngine->getDefaultCoaId('coa_hutang_pph42');
+            } elseif ($bill->pph_jenis === 'PPH26') {
+                $coaPph = $accEngine->getDefaultCoaId('coa_hutang_pph26') ?: $accEngine->getDefaultCoaId('coa_hutang_pph23');
+            } else {
+                $coaPph = $accEngine->getDefaultCoaId('coa_hutang_pph23');
+            }
             if ($coaPph) {
                 $jLines[] = ['id_coa' => $coaPph, 'debit_idr' => 0, 'kredit_idr' => (float) $bill->pph_idr, 'keterangan' => 'Potongan ' . $bill->pph_jenis . ' ' . $bill->no_bill];
             }
@@ -1494,20 +1544,27 @@ class Md_acc_purchase extends CI_Model
         }
 
         // Reverse untouched stock layers created by this bill so subledger inventory matches GL
+        $voidTouchedItems = [];
         foreach ($billLayers as $bl) {
             if ((float) $bl->qty_sisa > 0) {
                 $this->db->where('id', (int) $bl->id)->update('acc_stok_layer', [
                     'qty_sisa'   => 0,
                     'updated_at' => date('Y-m-d H:i:s'),
                 ]);
+                $voidTouchedItems[(int) $bl->id_barang] = true;
                 if ($this->_tableExistsDirect('acc_kartu_stok')) {
+                    $posAfter = $this->db->select('COALESCE(SUM(qty_sisa), 0) AS q, COALESCE(SUM(qty_sisa * total_unit_cost_idr), 0) AS v')
+                        ->where('id_barang', (int) $bl->id_barang)->where('id_gudang', (int) $bl->id_gudang)->where('qty_sisa >', 0)
+                        ->get('acc_stok_layer')->row();
+                    $sq = $posAfter ? round((float) $posAfter->q, 4) : 0.0;
+                    $sv = $posAfter ? round((float) $posAfter->v, 2) : 0.0;
                     $this->db->insert('acc_kartu_stok', [
                         'tgl_transaksi'    => $bill->tgl_bill,
                         'id_barang'        => (int) $bl->id_barang,
                         'id_gudang'        => (int) $bl->id_gudang,
                         'id_detail_barang' => $bl->id_detail_barang,
                         'no_batch'         => $bl->no_batch,
-                        'jenis_mutasi'     => 'VOID',
+                        'jenis_mutasi'     => 'ADJ_OUT',
                         'sumber_modul'     => 'VOID_PEMBELIAN',
                         'sumber_id'        => (int) $bill->id,
                         'sumber_no'        => $bill->no_bill,
@@ -1516,9 +1573,9 @@ class Md_acc_purchase extends CI_Model
                         'qty_keluar'       => (float) $bl->qty_sisa,
                         'unit_cost_idr'    => (float) $bl->total_unit_cost_idr,
                         'nilai_mutasi_idr' => round((float) $bl->qty_sisa * (float) $bl->total_unit_cost_idr, 2),
-                        'saldo_qty'        => 0,
-                        'saldo_nilai_idr'  => 0,
-                        'avg_cost_after'   => 0,
+                        'saldo_qty'        => $sq,
+                        'saldo_nilai_idr'  => $sv,
+                        'avg_cost_after'   => $sq > 0 ? round($sv / $sq, 4) : 0,
                         'keterangan'       => 'Void Faktur Pembelian ' . $bill->no_bill . ': ' . $reason,
                         'created_by'       => $userId,
                         'created_at'       => date('Y-m-d H:i:s'),
@@ -1526,14 +1583,27 @@ class Md_acc_purchase extends CI_Model
                 }
             }
         }
+        foreach (array_keys($voidTouchedItems) as $vbid) {
+            $pos = $this->db->select('COALESCE(SUM(qty_sisa), 0) AS q, COALESCE(SUM(qty_sisa * total_unit_cost_idr), 0) AS v')
+                ->where('id_barang', $vbid)->where('qty_sisa >', 0)->get('acc_stok_layer')->row();
+            $this->db->where('id_barang', $vbid)->update('barang', [
+                'avg_cost_idr' => ($pos && (float) $pos->q > 0) ? round((float) $pos->v / (float) $pos->q, 4) : 0,
+            ]);
+        }
 
         $this->db->where('id', (int) $bill->id)->update('acc_pembelian', [
-            'status_posting' => 'VOID',
-            'void_by'        => $userId,
-            'void_at'        => date('Y-m-d H:i:s'),
-            'void_reason'    => $reason,
-            'updated_at'     => date('Y-m-d H:i:s'),
+            'status_posting'   => 'VOID',
+            'sisa_hutang_orig' => 0,
+            'sisa_hutang_idr'  => 0,
+            'void_by'          => $userId,
+            'void_at'          => date('Y-m-d H:i:s'),
+            'void_reason'      => $reason,
+            'updated_at'       => date('Y-m-d H:i:s'),
         ]);
+        if ($this->_tableExistsDirect('acc_faktur_pajak')) {
+            $this->db->where('arah', 'MASUKAN')->where('sumber_modul', 'PEMBELIAN')->where('sumber_id', (int) $bill->id)
+                ->update('acc_faktur_pajak', ['status_coretax' => 'CANCELLED', 'updated_at' => date('Y-m-d H:i:s')]);
+        }
 
         if (!empty($bill->id_tagihan_ekspedisi) && $this->_tableExistsDirect('tagihan_ekspedisi')) {
             $this->db->where('id_tagihan', (int) $bill->id_tagihan_ekspedisi)->update('tagihan_ekspedisi', [
@@ -1768,6 +1838,9 @@ class Md_acc_purchase extends CI_Model
         if (!$lc || $lc->status === 'VOID') {
             return ['ok' => false, 'error' => 'Dokumen Landed Cost tidak ditemukan atau sudah VOID.'];
         }
+        if (!empty($lc->id_jurnal) && $accEngine->isJournalReconciled((int) $lc->id_jurnal)) {
+            return ['ok' => false, 'error' => 'Landed Cost tidak dapat di-VOID karena jurnal pembayarannya sudah direkonsiliasi di Rekonsiliasi Bank.'];
+        }
 
         $this->db->trans_begin();
         if (!empty($lc->id_jurnal)) {
@@ -1782,16 +1855,58 @@ class Md_acc_purchase extends CI_Model
         foreach ($lc->details as $d) {
             $layer = $this->db->where('id', (int) $d->id_stok_layer)->get('acc_stok_layer')->row();
             if ($layer) {
-                $newLanded = round(max(0.0, (float) $layer->landed_cost_idr - (float) $d->landed_per_unit_idr), 4);
-                $newTotU   = round((float) $layer->unit_cost_idr + $newLanded, 4);
+                $subPerUnit = (float) $d->landed_per_unit_idr;
+                $oldLanded  = (float) $layer->landed_cost_idr;
+                $oldUnit    = (float) $layer->unit_cost_idr;
+                if ($oldLanded + 0.0001 >= $subPerUnit) {
+                    $newLanded = round(max(0.0, $oldLanded - $subPerUnit), 4);
+                    $newUnit   = $oldUnit;
+                } else {
+                    // AVERAGE mode may have folded landed_cost into unit_cost_idr
+                    $remDeduct = max(0.0, $subPerUnit - $oldLanded);
+                    $newLanded = 0.0;
+                    $newUnit   = round(max(0.0, $oldUnit - $remDeduct), 4);
+                }
+                $newTotU = round($newUnit + $newLanded, 4);
                 $this->db->where('id', (int) $layer->id)->update('acc_stok_layer', [
+                    'unit_cost_idr'       => $newUnit,
                     'landed_cost_idr'     => $newLanded,
                     'total_unit_cost_idr' => $newTotU,
                     'updated_at'          => date('Y-m-d H:i:s'),
                 ]);
                 if (!empty($layer->id_detail_barang)) {
                     $this->db->where('id_detail_barang', (int) $layer->id_detail_barang)->update('detail_barang', [
+                        'unit_cost_idr'   => $newUnit,
                         'landed_cost_idr' => $newLanded,
+                    ]);
+                }
+                if ($this->_tableExistsDirect('acc_kartu_stok')) {
+                    $posL = $this->db->select('COALESCE(SUM(qty_sisa), 0) AS q, COALESCE(SUM(qty_sisa * total_unit_cost_idr), 0) AS v')
+                        ->where('id_barang', (int) $layer->id_barang)->where('id_gudang', (int) $layer->id_gudang)->where('qty_sisa >', 0)
+                        ->get('acc_stok_layer')->row();
+                    $sq = $posL ? round((float) $posL->q, 4) : 0.0;
+                    $sv = $posL ? round((float) $posL->v, 2) : 0.0;
+                    $this->db->insert('acc_kartu_stok', [
+                        'tgl_transaksi'    => $lc->tgl_transaksi,
+                        'id_barang'        => (int) $layer->id_barang,
+                        'id_gudang'        => (int) $layer->id_gudang,
+                        'id_detail_barang' => $layer->id_detail_barang,
+                        'no_batch'         => $layer->no_batch,
+                        'jenis_mutasi'     => 'LANDED_COST',
+                        'sumber_modul'     => 'VOID_LANDED_COST',
+                        'sumber_id'        => (int) $lc->id,
+                        'sumber_no'        => $lc->no_dokumen,
+                        'metode_hpp'       => 'FIFO',
+                        'qty_masuk'        => 0,
+                        'qty_keluar'       => 0,
+                        'unit_cost_idr'    => -$subPerUnit,
+                        'nilai_mutasi_idr' => -round((float) $d->alokasi_landed_idr, 2),
+                        'saldo_qty'        => $sq,
+                        'saldo_nilai_idr'  => $sv,
+                        'avg_cost_after'   => $sq > 0 ? round($sv / $sq, 4) : 0,
+                        'keterangan'       => 'Void Landed Cost ' . $lc->no_dokumen . ': ' . $reason,
+                        'created_by'       => $userId,
+                        'created_at'       => date('Y-m-d H:i:s'),
                     ]);
                 }
                 $touchedItems[(int) $layer->id_barang] = true;
@@ -1812,6 +1927,10 @@ class Md_acc_purchase extends CI_Model
             'void_at'     => date('Y-m-d H:i:s'),
             'void_reason' => $reason,
         ]);
+        if ($this->_tableExistsDirect('acc_faktur_pajak')) {
+            $this->db->where('arah', 'MASUKAN')->where('sumber_modul', 'LANDED_COST')->where('sumber_id', (int) $lc->id)
+                ->update('acc_faktur_pajak', ['status_coretax' => 'CANCELLED', 'updated_at' => date('Y-m-d H:i:s')]);
+        }
 
         if ($this->db->trans_status() === false) {
             $this->db->trans_rollback();
@@ -1889,10 +2008,15 @@ class Md_acc_purchase extends CI_Model
             if ($idBill <= 0 || $amt <= 0) {
                 continue;
             }
-            $bill = $this->db->where('id', $idBill)->where('status_posting', 'POSTED')->get('acc_pembelian')->row();
-            if (!$bill) {
+            $bill = $this->db->query("SELECT * FROM acc_pembelian WHERE id = ? FOR UPDATE", [$idBill])->row();
+            if (!$bill || $bill->status_posting !== 'POSTED') {
                 $this->db->trans_rollback();
                 return ['ok' => false, 'error' => "Faktur pembelian #{$idBill} tidak valid / belum diposting."];
+            }
+            $billCurr = strtoupper(trim((string) ($bill->currency_code ?: 'IDR'))) ?: 'IDR';
+            if ($billCurr !== $curr) {
+                $this->db->trans_rollback();
+                return ['ok' => false, 'error' => "Mata uang {$bill->no_bill} ({$billCurr}) tidak sesuai dengan mata uang pembayaran ({$curr})."];
             }
             if ($amt > ((float) $bill->sisa_hutang_orig + 0.01)) {
                 $this->db->trans_rollback();
@@ -1927,7 +2051,7 @@ class Md_acc_purchase extends CI_Model
             ]);
 
             if ($newStatus === 'PAID' && !empty($bill->id_tagihan_ekspedisi) && $this->_colExistsDirect('tagihan_ekspedisi', 'status_bayar')) {
-                @$this->db->where('id_tagihan', (int) $bill->id_tagihan_ekspedisi)->update('tagihan_ekspedisi', ['status_bayar' => 'lunas']);
+                @$this->db->where('id_tagihan', (int) $bill->id_tagihan_ekspedisi)->update('tagihan_ekspedisi', ['status_bayar' => 'sudah_dibayar']);
             }
 
             $detailRows[] = [
@@ -1985,20 +2109,33 @@ class Md_acc_purchase extends CI_Model
 
         $jLines = [];
         foreach ($apDebitByCoa as $coaId => $amtIdr) {
-            $jLines[] = ['id_coa' => (int) $coaId, 'debit_idr' => $amtIdr, 'kredit_idr' => 0, 'tipe_kontak' => 'SUPPLIER', 'id_kontak' => $idSup, 'keterangan' => 'Pelunasan Hutang ' . $noPay];
+            $jLines[] = ['id_coa' => (int) $coaId, 'debit_idr' => $amtIdr, 'kredit_idr' => 0, 'currency_code' => $curr, 'kurs' => $kursBayar, 'debit_orig' => count($apDebitByCoa) === 1 ? $totBayarOrig : round($amtIdr / $kursBayar, 2), 'tipe_kontak' => 'SUPPLIER', 'id_kontak' => $idSup, 'keterangan' => 'Pelunasan Hutang ' . $noPay];
         }
-        if ($biayaBank > 0 && $coaBankFee) {
+        if ($biayaBank > 0) {
+            if (!$coaBankFee) { $this->db->trans_rollback(); return ['ok' => false, 'error' => 'Akun COA Biaya Bank belum diatur di Preferensi.']; }
             $jLines[] = ['id_coa' => $coaBankFee, 'debit_idr' => $biayaBank, 'kredit_idr' => 0, 'keterangan' => 'Biaya Admin Bank ' . $noPay];
         }
-        if ($totFxDiff < -0.009 && $coaRugiKurs) {
+        if ($totFxDiff < -0.009) {
+            if (!$coaRugiKurs) { $this->db->trans_rollback(); return ['ok' => false, 'error' => 'Akun COA Rugi Selisih Kurs belum diatur di Preferensi.']; }
             $jLines[] = ['id_coa' => $coaRugiKurs, 'debit_idr' => abs($totFxDiff), 'kredit_idr' => 0, 'keterangan' => 'Rugi Selisih Kurs Bayar Hutang ' . $noPay];
         }
 
         $totCashOutIdr  = round($totPaidIdr + $biayaBank, 2);
         $totCashOutOrig = round($totCashOutIdr / $kursBayar, 2);
-        $jLines[] = ['id_coa' => $idCoaBank, 'debit_idr' => 0, 'kredit_idr' => $totCashOutIdr, 'currency_code' => $curr, 'kurs' => $kursBayar, 'kredit_orig' => $totCashOutOrig, 'keterangan' => 'Pembayaran Hutang ' . $supName . ' (' . $noPay . ')'];
+        $bankCoa        = $this->db->select('currency_code')->where('id', $idCoaBank)->get('acc_coa')->row();
+        $bankCurr       = strtoupper(trim((string) ($bankCoa->currency_code ?? 'IDR'))) ?: 'IDR';
+        $jLines[] = [
+            'id_coa'        => $idCoaBank,
+            'debit_idr'     => 0,
+            'kredit_idr'    => $totCashOutIdr,
+            'currency_code' => $bankCurr === $curr ? $curr : 'IDR',
+            'kurs'          => $bankCurr === $curr ? $kursBayar : 1.0,
+            'kredit_orig'   => $bankCurr === $curr ? $totCashOutOrig : $totCashOutIdr,
+            'keterangan'    => 'Pembayaran Hutang ' . $supName . ' (' . $noPay . ')',
+        ];
 
-        if ($totFxDiff > 0.009 && $coaLabaKurs) {
+        if ($totFxDiff > 0.009) {
+            if (!$coaLabaKurs) { $this->db->trans_rollback(); return ['ok' => false, 'error' => 'Akun COA Laba Selisih Kurs belum diatur di Preferensi.']; }
             $jLines[] = ['id_coa' => $coaLabaKurs, 'debit_idr' => 0, 'kredit_idr' => $totFxDiff, 'keterangan' => 'Laba Selisih Kurs Bayar Hutang ' . $noPay];
         }
 
@@ -2057,7 +2194,7 @@ class Md_acc_purchase extends CI_Model
             if ($bill) {
                 $newTerbayar = round(max(0.0, (float) $bill->total_terbayar_orig - (float) $d->jumlah_bayar_orig), 2);
                 $newSisaOrig = round(max(0.0, (float) $bill->hutang_bayar_orig - $newTerbayar - (float) $bill->total_retur_orig), 2);
-                $newStatus   = $newTerbayar <= 0.01 ? 'UNPAID' : ($newSisaOrig <= 0.01 ? 'PAID' : 'PARTIAL');
+                $newStatus   = $newSisaOrig <= 0.01 ? 'PAID' : (($newTerbayar > 0.01 || (float) $bill->total_retur_orig > 0.01) ? 'PARTIAL' : 'UNPAID');
                 $this->db->where('id', (int) $bill->id)->update('acc_pembelian', [
                     'total_terbayar_orig' => $newTerbayar,
                     'sisa_hutang_orig'    => $newSisaOrig,
@@ -2065,6 +2202,9 @@ class Md_acc_purchase extends CI_Model
                     'status_bayar'        => $newStatus,
                     'updated_at'          => date('Y-m-d H:i:s'),
                 ]);
+                if ($newStatus !== 'PAID' && !empty($bill->id_tagihan_ekspedisi) && $this->_colExistsDirect('tagihan_ekspedisi', 'status_bayar')) {
+                    @$this->db->where('id_tagihan', (int) $bill->id_tagihan_ekspedisi)->update('tagihan_ekspedisi', ['status_bayar' => 'belum_dibayar']);
+                }
             }
         }
 
@@ -2245,6 +2385,30 @@ class Md_acc_purchase extends CI_Model
             return ['ok' => false, 'error' => 'Isi minimal 1 baris barang retur dengan Qty > 0.'];
         }
 
+        // Cap return quantities per bill line against remaining unreturned bill qty
+        $billQtyMap = [];
+        foreach (($bill->lines ?? []) as $bl) {
+            $billQtyMap[(int) $bl->id] = (float) $bl->qty;
+        }
+        $prevRetMap = [];
+        $prevRows = $this->db->select('d.id_pembelian_detail, COALESCE(SUM(d.qty_retur), 0) AS q', false)
+            ->from('acc_retur_pembelian_detail d')
+            ->join('acc_retur_pembelian r', 'r.id = d.id_retur', 'inner')
+            ->where('r.id_pembelian', $idBill)->where('r.status', 'POSTED')
+            ->group_by('d.id_pembelian_detail')->get()->result();
+        foreach ($prevRows as $pr) {
+            $prevRetMap[(int) $pr->id_pembelian_detail] = (float) $pr->q;
+        }
+        foreach ($clean as $cl) {
+            $did = (int) $cl['id_pembelian_detail'];
+            if ($did > 0 && isset($billQtyMap[$did])) {
+                $availQty = round($billQtyMap[$did] - ($prevRetMap[$did] ?? 0.0), 4);
+                if ($cl['qty_retur'] > $availQty + 0.0001) {
+                    return ['ok' => false, 'error' => 'Qty retur untuk ' . $cl['nama_item'] . ' melebihi sisa qty faktur (' . $availQty . ').'];
+                }
+            }
+        }
+
         $calc = self::calculateBillTotals(
             $dppOrig,
             0,
@@ -2255,7 +2419,10 @@ class Md_acc_purchase extends CI_Model
             (float) $bill->tarif_ppn,
             'NONE',
             0,
-            $kurs
+            $kurs,
+            11,
+            12,
+            (string) ($bill->mode_pajak ?? 'PPN_EXCLUDE')
         );
 
         $totReturOrig = $calc['grand_total_orig'];
@@ -2318,15 +2485,21 @@ class Md_acc_purchase extends CI_Model
                     'tgl_transaksi' => $tgl,
                     'id_barang'     => (int) $cl['id_barang'],
                     'id_gudang'     => $idGudang ?: (int) ($bill->id_gudang ?: 1),
+                    'no_batch'      => $cl['no_batch'] ?? null,
                     'jenis_mutasi'  => 'RETUR_OUT',
                     'sumber_modul'  => 'RETUR_PEMBELIAN',
                     'sumber_id'     => $idRet,
                     'sumber_no'     => $noRet,
                     'qty'           => $cl['qty_retur'],
+                    'allow_expired' => true,
                     'keterangan'    => 'Retur Pembelian ' . $noRet,
                     'created_by'    => $userId,
                 ], false);
-                $hppKeluar = $outRes['ok'] ? (float) $outRes['total_cost'] : $cl['subtotal_idr'];
+                if (empty($outRes['ok'])) {
+                    $this->db->trans_rollback();
+                    return ['ok' => false, 'error' => $outRes['error'] ?? ('Stok tidak mencukupi untuk retur pembelian item ' . $cl['nama_item'] . '.')];
+                }
+                $hppKeluar = (float) $outRes['total_cost'];
                 if ($hppKeluar <= 0) {
                     $hppKeluar = $cl['subtotal_idr'];
                 }

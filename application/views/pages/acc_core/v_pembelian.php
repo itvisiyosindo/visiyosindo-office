@@ -434,7 +434,7 @@ document.addEventListener('DOMContentLoaded', function() {
         var tipe = item.tipe_baris || 'BARANG';
         var rowHtml = '<tr>' +
             '<td><select class="form-control form-control-sm ln-tipe" name="line_tipe[]"><option value="BARANG"' + (tipe === 'BARANG' ? ' selected' : '') + '>Barang</option><option value="BEBAN"' + (tipe === 'BEBAN' ? ' selected' : '') + '>Beban/Jasa</option></select>' +
-            '<input type="hidden" name="line_id_detail_barang[]" value="' + (item.id_detail_barang || '') + '"><input type="hidden" name="line_no_batch[]" value="' + esc(item.no_batch || '') + '"><input type="hidden" name="line_satuan[]" value="' + esc(item.satuan || '') + '"></td>' +
+            '<input type="hidden" name="line_id_detail_barang[]" value="' + (item.id_detail_barang || '') + '"><input type="hidden" name="line_no_batch[]" value="' + esc(item.no_batch || '') + '"><input type="hidden" name="line_exp_date[]" value="' + esc(item.exp_date || '') + '"><input type="hidden" name="line_satuan[]" value="' + esc(item.satuan || '') + '"></td>' +
             '<td>' + (tipe === 'BARANG'
                 ? '<select class="form-control form-control-sm ln-brg mb-1" name="line_id_barang[]">' + buildBarangOptions(item.id_barang) + '</select><input type="text" class="form-control form-control-sm ln-nama" name="line_nama_item[]" value="' + esc(item.nama_item || '') + '" placeholder="Nama Item">'
                 : '<input type="hidden" name="line_id_barang[]" value="0"><input type="text" class="form-control form-control-sm ln-nama" name="line_nama_item[]" value="' + esc(item.nama_item || '') + '" placeholder="Uraian Biaya / Jasa" required>') +
@@ -444,7 +444,7 @@ document.addEventListener('DOMContentLoaded', function() {
             '<td><input type="number" step="0.01" class="form-control form-control-sm text-right pb-calc ln-hrg" name="line_harga[]" value="' + (item.harga_satuan_orig || 0) + '"></td>' +
             '<td><input type="number" step="0.01" class="form-control form-control-sm text-right pb-calc ln-disc" name="line_diskon[]" value="' + (item.diskon_orig || 0) + '"></td>' +
             '<td class="acc-num font-weight-bold ln-sub">0,00</td>' +
-            '<td class="text-center"><input type="checkbox" class="ln-upd" name="line_update_stok[]" value="1"' + ((item.update_stok !== undefined ? Number(item.update_stok) === 1 : tipe === 'BARANG') ? ' checked' : '') + '></td>' +
+            '<td class="text-center"><input type="hidden" class="ln-upd-val" name="line_update_stok[]" value="' + ((item.update_stok !== undefined ? Number(item.update_stok) === 1 : tipe === 'BARANG') ? '1' : '0') + '"><input type="checkbox" class="ln-upd"' + ((item.update_stok !== undefined ? Number(item.update_stok) === 1 : tipe === 'BARANG') ? ' checked' : '') + ' onchange="this.previousElementSibling.value=this.checked?\'1\':\'0\'"></td>' +
             '<td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger btn-del-row">&times;</button></td>' +
             '</tr>';
         $('#tbodyPbLines').append(rowHtml);

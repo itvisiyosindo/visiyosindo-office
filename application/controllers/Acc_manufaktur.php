@@ -100,7 +100,7 @@ class Acc_manufaktur extends CI_Controller
     public function ajax_material_trx()
     {
         $this->_requireAjaxAccess();
-        $res = $this->md_mfg->postMaterialTrx($this->input->post(null, true) ?: [], (int) sessPenggunaId(), $this->acc_engine);
+        $res = $this->md_mfg->postMaterialTrx($this->input->post(null, true) ?: [], (int) sessPenggunaId(), $this->acc_engine, $this->inv_val);
         if (empty($res['ok'])) ajaxReturnDie('error', $res['error'] ?? 'Gagal.');
         addlog('Manufaktur Bahan Baku', 'Transaksi bahan ' . ($res['no_trx'] ?? ''));
         ajaxReturnDie('success', 'Transaksi bahan baku ' . ($res['no_trx'] ?? '') . ' berhasil diposting.', $res);

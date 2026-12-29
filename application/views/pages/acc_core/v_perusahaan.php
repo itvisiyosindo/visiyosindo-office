@@ -118,7 +118,7 @@ document.addEventListener('DOMContentLoaded', function() {
         } else if (tab === 'syarat') {
             th = '<tr><th>ID</th><th>Syarat Pembayaran (Sync Office)</th><th>Termin / Keterangan</th><th class="text-center">Aksi</th></tr>';
             rows.forEach(function(r, i) {
-                var nm = r.syarat_pembayaran || r.nama_syarat || r.nama || '-';
+                var nm = r.nama_syarat_pembayaran || r.syarat_pembayaran || r.nama_syarat || r.nama || '-';
                 var hr = r.lama_hari || r.jumlah_hari || r.hari || r.termin_hari || '-';
                 tb += '<tr><td>' + r.id_syarat_pembayaran + '</td><td class="font-weight-semibold">' + esc(nm) + '</td><td>' + esc(hr) + ' hari</td><td class="text-center"><button class="btn btn-sm btn-outline-primary btn-edit-prs mr-1" data-idx="' + i + '"><i class="fas fa-edit"></i></button><button class="btn btn-sm btn-outline-danger btn-del-syarat" data-id="' + r.id_syarat_pembayaran + '"><i class="fas fa-trash"></i></button></td></tr>';
             });
@@ -180,7 +180,7 @@ document.addEventListener('DOMContentLoaded', function() {
         } else if (tab === 'syarat') {
             $('#modalPrsTitle').text(row.id_syarat_pembayaran ? 'Edit Syarat Pembayaran' : 'Tambah Syarat Pembayaran');
             h += '<input type="hidden" name="id_syarat_pembayaran" value="' + (row.id_syarat_pembayaran || 0) + '">' +
-                '<div class="form-group"><label class="acc-form-label">Nama Syarat (misal: Net 30 / COD) *</label><input class="form-control" name="nama_syarat" value="' + esc(row.syarat_pembayaran || row.nama_syarat || row.nama || '') + '" required></div>' +
+                '<div class="form-group"><label class="acc-form-label">Nama Syarat (misal: Net 30 / COD) *</label><input class="form-control" name="nama_syarat" value="' + esc(row.nama_syarat_pembayaran || row.syarat_pembayaran || row.nama_syarat || row.nama || '') + '" required></div>' +
                 '<div class="form-group"><label class="acc-form-label">Lama Hari Jatuh Tempo</label><input type="number" min="0" class="form-control" name="lama_hari" value="' + esc(row.lama_hari || row.jumlah_hari || row.hari || 30) + '"></div>';
         } else if (tab === 'pengiriman') {
             $('#modalPrsTitle').text(row.id_ekspedisi ? 'Edit Pengiriman / Ekspedisi' : 'Tambah Pengiriman / Ekspedisi');

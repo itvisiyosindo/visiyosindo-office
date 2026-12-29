@@ -104,6 +104,7 @@
                         <th style="width: 185px;">Tipe Akun</th>
                         <th style="width: 105px;">Laporan</th>
                         <th style="width: 85px;" class="text-center">Saldo Normal</th>
+                        <th style="width: 150px;" class="text-right">Saldo (IDR)</th>
                         <th style="width: 75px;" class="text-center">Mata Uang</th>
                         <th style="width: 105px;" class="text-center">Status</th>
                         <th style="width: 130px;" class="text-center">Aksi</th>
@@ -111,7 +112,7 @@
                 </thead>
                 <tbody id="tbodyCoa">
                     <tr>
-                        <td colspan="8" class="text-center py-4 text-muted">Memuat daftar akun...</td>
+                        <td colspan="9" class="text-center py-4 text-muted">Memuat daftar akun...</td>
                     </tr>
                 </tbody>
             </table>
@@ -256,10 +257,10 @@ document.addEventListener('DOMContentLoaded', function() {
             kategori_laporan: $('#filterKategori').val(),
             is_active: $('#filterStatus').val()
         };
-        $('#tbodyCoa').html('<tr><td colspan="8" class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin mr-1"></i> Memuat daftar akun...</td></tr>');
+        $('#tbodyCoa').html('<tr><td colspan="9" class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin mr-1"></i> Memuat daftar akun...</td></tr>');
         $.getJSON(baseUrl + 'acc_coa/ajax_list', params, function(res) {
             if (res.status !== 'success') {
-                $('#tbodyCoa').html('<tr><td colspan="8" class="text-center py-4 text-danger">' + esc(res.msg) + '</td></tr>');
+                $('#tbodyCoa').html('<tr><td colspan="9" class="text-center py-4 text-danger">' + esc(res.msg) + '</td></tr>');
                 return;
             }
             var data = res.data || {};
@@ -272,7 +273,7 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#statLR').text(stats.lr_cnt || 0);
 
             if (!rows.length) {
-                $('#tbodyCoa').html('<tr><td colspan="8" class="text-center py-4 text-muted">Tidak ada akun yang cocok dengan filter.</td></tr>');
+                $('#tbodyCoa').html('<tr><td colspan="9" class="text-center py-4 text-muted">Tidak ada akun yang cocok dengan filter.</td></tr>');
                 return;
             }
 
@@ -312,12 +313,19 @@ document.addEventListener('DOMContentLoaded', function() {
                 }
                 btns += '</div>';
 
+                var saldoVal = Number(r.saldo_idr || 0);
+                var saldoStr = Math.abs(saldoVal - Math.round(saldoVal)) < 0.005
+                    ? Math.round(saldoVal).toLocaleString('id-ID')
+                    : saldoVal.toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                var saldoCls = saldoVal < -0.005 ? 'text-danger' : (saldoVal > 0.005 ? 'text-primary' : 'text-muted');
+
                 html += '<tr class="' + trClass + '">' +
                     '<td class="acc-code">' + esc(r.kode_akun) + '</td>' +
                     '<td>' + namaHtml + '</td>' +
                     '<td>' + esc(r.tipe_label || r.tipe_akun) + '</td>' +
                     '<td>' + (r.kategori_laporan === 'NERACA' ? 'Neraca' : 'Laba Rugi') + '</td>' +
                     '<td class="text-center">' + normalBadge + '</td>' +
+                    '<td class="acc-num font-weight-semibold ' + saldoCls + '">' + saldoStr + '</td>' +
                     '<td class="text-center font-weight-semibold">' + esc(r.currency_code) + '</td>' +
                     '<td class="text-center">' + statusBadge + '</td>' +
                     '<td class="text-center">' + btns + '</td>' +
@@ -487,5 +495,15 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     loadCoaList();
+    var lastCoaRefresh = Date.now();
+    function maybeAutoRefreshCoa() {
+        var now = Date.now();
+        if (now - lastCoaRefresh >= 5000) {
+            lastCoaRefresh = now;
+            loadCoaList();
+        }
+    }
+    document.addEventListener('visibilitychange', function() { if (!document.hidden) maybeAutoRefreshCoa(); });
+    window.addEventListener('focus', maybeAutoRefreshCoa);
 });
 </script>

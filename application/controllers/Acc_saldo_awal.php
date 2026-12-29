@@ -85,8 +85,8 @@ class Acc_saldo_awal extends CI_Controller
         foreach ($coaIds as $idx => $cid) {
             $items[] = [
                 'id_coa'     => (int) $cid,
-                'debit_idr'  => (float) str_replace(',', '', (string) ($debits[$idx] ?? 0)),
-                'kredit_idr' => (float) str_replace(',', '', (string) ($credits[$idx] ?? 0)),
+                'debit_idr'  => Md_acc_core::parseMoney($debits[$idx] ?? 0),
+                'kredit_idr' => Md_acc_core::parseMoney($credits[$idx] ?? 0),
                 'catatan'    => trim((string) ($cats[$idx] ?? '')),
             ];
         }
@@ -244,8 +244,8 @@ class Acc_saldo_awal extends CI_Controller
             if ((int) $coa->is_header === 1) {
                 continue;
             }
-            $d = isset($colMap['debit']) ? (float) str_replace([',', 'Rp', ' '], '', (string) ($row[$colMap['debit']] ?? 0)) : 0.0;
-            $k = isset($colMap['kredit']) ? (float) str_replace([',', 'Rp', ' '], '', (string) ($row[$colMap['kredit']] ?? 0)) : 0.0;
+            $d = isset($colMap['debit']) ? Md_acc_core::parseMoney($row[$colMap['debit']] ?? 0) : 0.0;
+            $k = isset($colMap['kredit']) ? Md_acc_core::parseMoney($row[$colMap['kredit']] ?? 0) : 0.0;
             $items[] = [
                 'id_coa'     => (int) $coa->id,
                 'debit_idr'  => max(0, $d),
@@ -545,8 +545,8 @@ class Acc_saldo_awal extends CI_Controller
             'tgl_invoice'     => trim((string) $this->input->post('tgl_invoice', true)),
             'tgl_jatuh_tempo' => trim((string) $this->input->post('tgl_jatuh_tempo', true)),
             'currency_code'   => trim((string) $this->input->post('currency_code', true)),
-            'kurs'            => (float) str_replace(',', '', (string) $this->input->post('kurs', true)),
-            'sisa_orig'       => (float) str_replace(',', '', (string) $this->input->post('sisa_orig', true)),
+            'kurs'            => Md_acc_core::parseMoney($this->input->post('kurs', true)),
+            'sisa_orig'       => Md_acc_core::parseMoney($this->input->post('sisa_orig', true)),
         ], $this->input->post('post_gl', true) === '1', (int) sessPenggunaId());
         if (!$res['ok']) {
             ajaxReturnDie('error', $res['error']);
@@ -598,8 +598,8 @@ class Acc_saldo_awal extends CI_Controller
                 'tgl_invoice'     => trim((string) ($r[2] ?? '2026-12-31')),
                 'tgl_jatuh_tempo' => trim((string) ($r[3] ?? '2026-12-31')),
                 'currency_code'   => trim((string) ($r[4] ?? 'IDR')),
-                'kurs'            => (float) str_replace(',', '', (string) ($r[5] ?? 1)),
-                'sisa_orig'       => (float) str_replace([',', 'Rp', ' '], '', (string) ($r[6] ?? 0)),
+                'kurs'            => Md_acc_core::parseMoney($r[5] ?? 1),
+                'sisa_orig'       => Md_acc_core::parseMoney($r[6] ?? 0),
             ], $postGl, (int) sessPenggunaId());
             if ($res['ok']) {
                 $okCnt++;
@@ -641,8 +641,8 @@ class Acc_saldo_awal extends CI_Controller
             'tgl_bill'           => trim((string) $this->input->post('tgl_bill', true)),
             'tgl_jatuh_tempo'    => trim((string) $this->input->post('tgl_jatuh_tempo', true)),
             'currency_code'      => trim((string) $this->input->post('currency_code', true)),
-            'kurs'               => (float) str_replace(',', '', (string) $this->input->post('kurs', true)),
-            'sisa_orig'          => (float) str_replace(',', '', (string) $this->input->post('sisa_orig', true)),
+            'kurs'               => Md_acc_core::parseMoney($this->input->post('kurs', true)),
+            'sisa_orig'          => Md_acc_core::parseMoney($this->input->post('sisa_orig', true)),
         ], $this->input->post('post_gl', true) === '1', (int) sessPenggunaId());
         if (!$res['ok']) {
             ajaxReturnDie('error', $res['error']);
@@ -670,7 +670,10 @@ class Acc_saldo_awal extends CI_Controller
         $sups      = $this->md_acc_purchase->getUnifiedSuppliers();
         $supByName = [];
         foreach ($sups as $s) {
-            $supByName[strtolower(trim((string) $s->nama))] = $s;
+            $sNama = (string) ($s->nama_pemasok ?? ($s->nama ?? ''));
+            if ($sNama !== '') {
+                $supByName[strtolower(trim($sNama))] = $s;
+            }
         }
         $okCnt = 0;
         $errs  = [];
@@ -683,19 +686,19 @@ class Acc_saldo_awal extends CI_Controller
                 continue;
             }
             $found  = $supByName[strtolower($supName)] ?? null;
-            $sumber = $found ? $found->sumber : 'MANUAL';
-            $idSup  = $found ? (int) $found->id : 0;
+            $sumber = $found ? (string) ($found->sumber_pemasok ?? ($found->sumber ?? 'MANUAL')) : 'MANUAL';
+            $idSup  = $found ? (int) ($found->id_pemasok ?? ($found->id ?? 0)) : 0;
             $res = $this->_insertApCutoffBill([
                 'sumber_pemasok'     => $sumber,
                 'id_pemasok'         => $idSup,
-                'nama_pemasok'       => $found ? $found->nama : $supName,
+                'nama_pemasok'       => $found ? (string) ($found->nama_pemasok ?? ($found->nama ?? $supName)) : $supName,
                 'no_bill'            => $noBill,
                 'no_faktur_supplier' => trim((string) ($r[2] ?? '')),
                 'tgl_bill'           => trim((string) ($r[3] ?? '2026-12-31')),
                 'tgl_jatuh_tempo'    => trim((string) ($r[4] ?? '2026-12-31')),
                 'currency_code'      => trim((string) ($r[5] ?? 'IDR')),
-                'kurs'               => (float) str_replace(',', '', (string) ($r[6] ?? 1)),
-                'sisa_orig'          => (float) str_replace([',', 'Rp', ' '], '', (string) ($r[7] ?? 0)),
+                'kurs'               => Md_acc_core::parseMoney($r[6] ?? 1),
+                'sisa_orig'          => Md_acc_core::parseMoney($r[7] ?? 0),
             ], $postGl, (int) sessPenggunaId());
             if ($res['ok']) {
                 $okCnt++;
