@@ -93,13 +93,13 @@ class Marketing_dashboard extends CI_Controller
         $page_data['page_desc']           = 'KPI 4 Komponen, Demand Forecast Stok Gudang & Realisasi Omzet Invoice Accounting';
         $page_data['dashboard']           = $payload;
         $page_data['is_manager']          = $isManager;
-        $page_data['marketing_users']     = $this->mkt_sys->getMarketingUsers();
-        $page_data['prospects']           = $this->mkt_sys->getProspectList();
-        $page_data['opportunity_options'] = $this->mkt_ana->getOpportunityOptions($isManager ? null : (int)sessPenggunaId());
-        $page_data['provinces']           = $this->mkt_ana->getAvailableProvinces();
-        $page_data['categories']          = $this->mkt_ana->getAvailableCategories();
-        $page_data['brands']              = $this->mkt_ana->getAvailableBrands();
-        $page_data['products']            = $this->mkt_sys->getProductCatalog();
+        $page_data['marketing_users']       = $this->mkt_sys->getMarketingUsers();
+        $page_data['selected_prospect_opt'] = $this->mkt_sys->getProspectOptionById($filters['prospect_id']);
+        $page_data['opportunity_options']   = $this->mkt_ana->getOpportunityOptions($isManager ? null : (int)sessPenggunaId());
+        $page_data['provinces']             = $this->mkt_ana->getAvailableProvinces();
+        $page_data['categories']            = $this->mkt_ana->getAvailableCategories();
+        $page_data['brands']                = $this->mkt_ana->getAvailableBrands();
+        $page_data['products']              = $this->mkt_sys->getProductCatalog();
 
         $this->load->view('index', $page_data);
     }

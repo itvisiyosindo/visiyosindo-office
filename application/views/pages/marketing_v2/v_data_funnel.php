@@ -48,9 +48,9 @@ $funnelBadges = [
                 <label class="small font-weight-bold mb-1">Customer / RS / Klinik</label>
                 <select name="prospect_id" class="form-control form-control-sm select2-funnel">
                     <option value="">Semua Customer</option>
-                    <?php foreach ($prospects as $pr): ?>
-                        <option value="<?= (int)$pr['id'] ?>" <?= (int)($prospect_filter ?? 0) === (int)$pr['id'] ? 'selected' : '' ?>><?= htmlspecialchars($pr['namacaloncustomer']) ?></option>
-                    <?php endforeach; ?>
+                    <?php if (!empty($selected_prospect_opt)): ?>
+                        <option value="<?= (int)$selected_prospect_opt['id'] ?>" selected><?= htmlspecialchars($selected_prospect_opt['namacaloncustomer']) ?> (<?= htmlspecialchars($selected_prospect_opt['nama_provinsi'] ?: '-') ?>)</option>
+                    <?php endif; ?>
                 </select>
             </div>
             <?php if ($is_manager): ?>
@@ -264,7 +264,19 @@ $funnelBadges = [
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     if (window.jQuery && $.fn.select2) {
-        $('.select2-funnel').select2({ width: '100%' });
+        $('.select2-funnel').select2({
+            width: '100%',
+            placeholder: 'Semua Customer (ketik untuk cari)',
+            allowClear: true,
+            ajax: {
+                url: '<?= base_url('marketing_plan/search_prospects') ?>',
+                dataType: 'json',
+                delay: 200,
+                data: params => ({ q: params.term || '', page: params.page || 1 }),
+                processResults: data => data || { results: [] },
+                cache: true
+            }
+        });
     }
     $(document).on('click', '.btn-gm-transfer', function() {
         $('#trOppId').val($(this).data('opp-id'));

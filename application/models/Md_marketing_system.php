@@ -8,8 +8,10 @@ defined('BASEPATH') or exit('No direct script access allowed');
  */
 class Md_marketing_system extends CI_Model
 {
-    private static $schemaChecked = false;
-    private static $configCache   = null;
+    private static $schemaChecked       = false;
+    private static $configCache         = null;
+    private static $marketingUsersCache = null;
+    private const  SCHEMA_VERSION       = '20261228_crm_v2';
 
     public const ACTIVITY_TYPES = [
         'FU BY PHONE',
@@ -78,6 +80,13 @@ class Md_marketing_system extends CI_Model
         self::$schemaChecked = true;
         $origDebug = $db->db_debug;
         $db->db_debug = false;
+
+        // Fast-path: 1 query check di mkt_config agar tidak menjalankan 97 query DDL/SHOW setiap request!
+        $verQ = @$db->select('config_value')->where('config_key', '_schema_version')->get('mkt_config');
+        if ($verQ && $verQ->num_rows() > 0 && (string)$verQ->row()->config_value === self::SCHEMA_VERSION) {
+            $db->db_debug = $origDebug;
+            return true;
+        }
 
         $ddlStatements = [
             "CREATE TABLE IF NOT EXISTS `mkt_config` (
@@ -467,6 +476,23 @@ class Md_marketing_system extends CI_Model
         $this->_ensureLegacyColumn($db, 'mkt_daily_activity_items', 'expected_closing_month', 'CHAR(7) NULL DEFAULT NULL');
         $this->_ensureLegacyColumn($db, 'mkt_daily_activity_items', 'lost_reason_code', 'VARCHAR(100) NULL DEFAULT NULL');
         $this->_ensureLegacyColumn($db, 'mkt_daily_activity_items', 'lost_description', 'TEXT NULL');
+
+        // Simpan penanda versi skema agar request berikutnya cukup 1 query cek
+        $hasVer = @$db->where('config_key', '_schema_version')->count_all_results('mkt_config');
+        if ($hasVer) {
+            @$db->where('config_key', '_schema_version')->update('mkt_config', [
+                'config_value' => self::SCHEMA_VERSION,
+                'updated_at'   => date('Y-m-d H:i:s'),
+            ]);
+        } else {
+            @$db->insert('mkt_config', [
+                'config_key'   => '_schema_version',
+                'config_value' => self::SCHEMA_VERSION,
+                'config_group' => 'system',
+                'description'  => 'Versi auto-migrasi skema Marketing CRM',
+                'updated_at'   => date('Y-m-d H:i:s'),
+            ]);
+        }
 
         $db->db_debug = $origDebug;
         return true;
@@ -877,20 +903,17 @@ class Md_marketing_system extends CI_Model
     // STOCK READINESS READ-ONLY (Spec G & L7/L8 — tidak mereservasi stok)
     // =========================================================================
 
-    public function getStockReadinessMap(array $barangIds = []): array
+    public function getStockReadinessMap(array $barangIds = [], bool $includeCommitted = true): array
     {
-        if (!$this->db->table_exists('detail_barang')) {
-            return ['synced_at' => null, 'status' => 'unavailable', 'items' => []];
-        }
-
         $this->db->select("
             db.id_barang,
-            COALESCE(SUM(CASE WHEN TRIM(COALESCE(db.current_stock, '')) REGEXP '^[0-9]+(\\.[0-9]+)?$' THEN CAST(db.current_stock AS DECIMAL(12,2)) ELSE 0 END), 0) AS available_stock,
-            MAX(pb.tgl_masuk) AS last_stock_in
+            COALESCE(SUM(CAST(db.current_stock AS DECIMAL(12,2))), 0) AS available_stock
         ", false)
             ->from('detail_barang db')
-            ->join('penerimaan_barang pb', 'pb.id_penerimaan_barang = db.id_penerimaan_barang', 'left')
-            ->where('db.status', 1);
+            ->where('db.status', 1)
+            ->where('db.current_stock IS NOT NULL', null, false)
+            ->where("db.current_stock <> ''", null, false)
+            ->where("db.current_stock <> '0'", null, false);
 
         $cleanIds = array_values(array_unique(array_filter(array_map('intval', $barangIds))));
         if (!empty($cleanIds)) {
@@ -900,22 +923,19 @@ class Md_marketing_system extends CI_Model
         $rows = $this->db->get()->result();
 
         $items = [];
-        $latestTs = null;
         foreach ($rows as $r) {
+            $avail = max(0.0, round((float)$r->available_stock, 2));
             $items[(int)$r->id_barang] = [
                 'id_barang'       => (int)$r->id_barang,
-                'available_stock' => round((float)$r->available_stock, 2),
+                'available_stock' => $avail,
                 'committed_stock' => 0.0,
-                'free_stock'      => round((float)$r->available_stock, 2),
-                'last_stock_in'   => $r->last_stock_in ?: null,
+                'free_stock'      => $avail,
+                'last_stock_in'   => null,
             ];
-            if (!empty($r->last_stock_in) && ($latestTs === null || $r->last_stock_in > $latestTs)) {
-                $latestTs = $r->last_stock_in;
-            }
         }
 
-        // Hitung stok terikat (committed stock) dari Confirmed Orders CLOSED-WON tervalidasi yang belum terkirim penuh (Spec L7)
-        if ($this->db->table_exists('mkt_opportunity_lines') && $this->db->table_exists('mkt_opportunities')) {
+        // Hitung stok terikat (committed stock) hanya saat diminta (misal Demand Forecast KPI)
+        if ($includeCommitted) {
             $this->db->select("
                 l.id_barang,
                 COALESCE(SUM(GREATEST(0, COALESCE(l.confirmed_qty, 0) - COALESCE((
@@ -954,10 +974,10 @@ class Md_marketing_system extends CI_Model
         }
 
         return [
-            'synced_at' => date('Y-m-d H:i:s'),
-            'latest_stock_movement' => $latestTs,
-            'status'    => 'live_readonly',
-            'items'     => $items,
+            'synced_at'             => date('Y-m-d H:i:s'),
+            'latest_stock_movement' => null,
+            'status'                => 'live_readonly',
+            'items'                 => $items,
         ];
     }
 
@@ -1108,6 +1128,9 @@ class Md_marketing_system extends CI_Model
 
     public function getMarketingUsers(): array
     {
+        if (self::$marketingUsersCache !== null) {
+            return self::$marketingUsersCache;
+        }
         $this->load->model('md_pengguna');
         $rows = $this->md_pengguna->getPenggunaMarketing();
         $out = [];
@@ -1118,6 +1141,7 @@ class Md_marketing_system extends CI_Model
                 'jabatan'     => (string)($r->jabatan ?? ''),
             ];
         }
+        self::$marketingUsersCache = $out;
         return $out;
     }
 
@@ -1145,19 +1169,66 @@ class Md_marketing_system extends CI_Model
             ->result_array();
     }
 
+    /**
+     * Pencarian ringan Prospect untuk Select2 AJAX (hindari memuat 5.800+ <option> di DOM).
+     */
+    public function searchProspects(string $keyword = '', int $limit = 30, int $page = 1): array
+    {
+        $limit  = max(5, min(50, $limit));
+        $offset = max(0, ($page - 1) * $limit);
+        $kw     = trim($keyword);
+
+        $q = $this->db->select('c.id, c.kodecaloncustomer, c.namacaloncustomer, prov.nama AS nama_provinsi')
+            ->from('calonpelanggan c')
+            ->join('provinsi prov', 'prov.kode = c.provinsi', 'left')
+            ->where('c.deleted', 0);
+        if ($kw !== '') {
+            $q->group_start()
+                ->like('c.namacaloncustomer', $kw)
+                ->or_like('c.kodecaloncustomer', $kw)
+                ->or_like('prov.nama', $kw)
+                ->group_end();
+        }
+        $rows = $q->order_by('c.namacaloncustomer', 'ASC')
+            ->limit($limit + 1, $offset)
+            ->get()->result_array();
+
+        $hasMore = count($rows) > $limit;
+        if ($hasMore) {
+            array_pop($rows);
+        }
+        $results = [];
+        foreach ($rows as $r) {
+            $prov = (string)($r['nama_provinsi'] ?: '-');
+            $results[] = [
+                'id'   => (int)$r['id'],
+                'text' => (string)$r['namacaloncustomer'] . ' (' . $prov . ')',
+                'code' => (string)($r['kodecaloncustomer'] ?: '-'),
+                'prov' => $prov,
+            ];
+        }
+        return ['results' => $results, 'pagination' => ['more' => $hasMore]];
+    }
+
+    public function getProspectOptionById(?int $prospectId): ?array
+    {
+        if (!$prospectId || $prospectId <= 0) {
+            return null;
+        }
+        return $this->db->select('c.id, c.kodecaloncustomer, c.namacaloncustomer, prov.nama AS nama_provinsi')
+            ->from('calonpelanggan c')
+            ->join('provinsi prov', 'prov.kode = c.provinsi', 'left')
+            ->where(['c.id' => $prospectId, 'c.deleted' => 0])
+            ->get()->row_array() ?: null;
+    }
+
     public function getMasterKategoriModality(): array
     {
-        if (!$this->db->table_exists('masterkategorimodality')) {
-            return [];
-        }
         return $this->db->select('id, nama')->from('masterkategorimodality')->order_by('id', 'ASC')->get()->result_array();
     }
 
     public function getKompetitorNames(): array
     {
-        if (!$this->db->table_exists('database_kompetitor')) {
-            return [];
-        }
         $rows = $this->db->select('DISTINCT nama_perusahaan', false)
             ->from('database_kompetitor')
             ->where('deleted', 0)
@@ -1218,11 +1289,19 @@ class Md_marketing_system extends CI_Model
         $myGmNotes = [];
 
         if ($isMgr) {
-            $pendingPlans = (int)$this->db->where(['deleted' => 0, 'status' => 'Submitted'])->count_all_results('mkt_weekly_plans');
-            $pendingVerif = (int)$this->db->where(['deleted' => 0, 'verification_status' => 'Submitted'])->count_all_results('mkt_daily_activities');
-            $pendingTransfer = (int)$this->db->where(['status' => 'Pending'])->count_all_results('mkt_transfer_requests');
-            if ($this->db->field_exists('reopen_status', 'mkt_opportunities')) {
-                $pendingReopen = (int)$this->db->where(['deleted' => 0, 'reopen_status' => 'PENDING'])->count_all_results('mkt_opportunities');
+            // 1 query gabungan menggantikan 4 COUNT(*) + 1 field_exists()
+            $cntRow = $this->db->query("
+                SELECT
+                    (SELECT COUNT(*) FROM mkt_weekly_plans WHERE deleted = 0 AND status = 'Submitted') AS pending_plans,
+                    (SELECT COUNT(*) FROM mkt_daily_activities WHERE deleted = 0 AND verification_status = 'Submitted') AS pending_verif,
+                    (SELECT COUNT(*) FROM mkt_transfer_requests WHERE status = 'Pending') AS pending_transfer,
+                    (SELECT COUNT(*) FROM mkt_opportunities WHERE deleted = 0 AND reopen_status = 'PENDING') AS pending_reopen
+            ")->row();
+            if ($cntRow) {
+                $pendingPlans    = (int)$cntRow->pending_plans;
+                $pendingVerif    = (int)$cntRow->pending_verif;
+                $pendingTransfer = (int)$cntRow->pending_transfer;
+                $pendingReopen   = (int)$cntRow->pending_reopen;
             }
         } else {
             // Notifikasi untuk marketing: catatan GM terbaru di plan/activity yang baru diputuskan

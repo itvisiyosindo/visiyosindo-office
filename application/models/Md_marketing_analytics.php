@@ -574,61 +574,178 @@ class Md_marketing_analytics extends CI_Model
         }
 
         $capMax = (float)$this->mkt_sys->getConfigValue('kpi_cap_max', 120);
-        $rows = [];
+        $normUid = function ($id): int {
+            $i = (int)$id;
+            return in_array($i, [54, 72, 77], true) ? 54 : $i;
+        };
 
-        foreach ($mktUsers as $mu) {
-            $uid     = (int)$mu['pengguna_id'];
-            $userIds = ($uid === 54) ? [54, 72, 77] : [$uid];
+        // Pre-fetch seluruh metrik KPI dalam ~8 batch query (menghindari N+1 100+ query!)
+        $allPlans = $this->db->select('id, plan_code, marketing_id')
+            ->from('mkt_weekly_plans')
+            ->where(['deleted' => 0, 'status' => 'Approved'])
+            ->where('planned_date >=', $firstDate)
+            ->where('planned_date <=', $lastDate)
+            ->get()->result_array();
+        $plansByUser = [];
+        $allPlanIds = [];
+        foreach ($allPlans as $pl) {
+            $plansByUser[$normUid($pl['marketing_id'])][] = $pl;
+            $allPlanIds[] = (int)$pl['id'];
+        }
 
-            // --- E1. Activity Performance ---
-            $approvedPlans = $this->db->select('id, plan_code')
-                ->from('mkt_weekly_plans')
-                ->where_in('marketing_id', $userIds)
-                ->where(['deleted' => 0, 'status' => 'Approved'])
-                ->where('planned_date >=', $firstDate)
-                ->where('planned_date <=', $lastDate)
+        $planActsMap = [];
+        if (!empty($allPlanIds)) {
+            $paRows = $this->db->select('plan_id, is_on_schedule')
+                ->from('mkt_daily_activities')
+                ->where_in('plan_id', $allPlanIds)
+                ->where(['deleted' => 0, 'verification_status' => 'Verified'])
+                ->where_in('execution_category', ['Planned', 'Rescheduled', 'Replaced'])
                 ->get()->result_array();
-            $approvedPlanCount = count($approvedPlans);
-            $approvedPlanIds   = array_map('intval', array_column($approvedPlans, 'id'));
+            foreach ($paRows as $pa) {
+                $pid = (int)$pa['plan_id'];
+                if (!isset($planActsMap[$pid])) {
+                    $planActsMap[$pid] = (int)$pa['is_on_schedule'];
+                }
+            }
+        }
 
-            // Numerator Plan Realization & Schedule Adherence memakai periode plan yang sama (Spec E1)
-            $verifiedPlanned    = 0;
+        $actsByUser = [];
+        $allActs = $this->db->select('id, activity_code, activity_owner_id, plan_id, activity_type, output_tags, execution_category, is_on_schedule, verification_status')
+            ->from('mkt_daily_activities')
+            ->where('deleted', 0)
+            ->where('actual_date >=', $firstDate)
+            ->where('actual_date <=', $lastDate)
+            ->get()->result_array();
+        foreach ($allActs as $ac) {
+            $actsByUser[$normUid($ac['activity_owner_id'])][] = $ac;
+        }
+
+        $newProspectByUser = [];
+        $npRows = $this->db->select('COALESCE(NULLIF(idmarketing, 0), pengguna_id) AS owner_id, COUNT(*) AS cnt', false)
+            ->from('calonpelanggan')
+            ->where('deleted', 0)
+            ->where('data_created >=', $firstDt)
+            ->where('data_created <=', $lastDt)
+            ->group_by('owner_id')
+            ->get()->result_array();
+        foreach ($npRows as $nr) {
+            $k = $normUid($nr['owner_id']);
+            $newProspectByUser[$k] = ($newProspectByUser[$k] ?? 0) + (int)$nr['cnt'];
+        }
+
+        $allOppRows = $this->db->select('id, opportunity_code, marketing_owner_id, funnel_status, opportunity_value, closing_probability, closing_validation_status, closing_date, closing_validated_value, updated_at')
+            ->from('mkt_opportunities')
+            ->where('deleted', 0)
+            ->get()->result_array();
+        $activeOppsByUser = [];
+        $coolByUser = [];
+        $wonByUser = [];
+        $lostByUser = [];
+        foreach ($allOppRows as $or) {
+            $k  = $normUid($or['marketing_owner_id']);
+            $st = strtoupper((string)$or['funnel_status']);
+            if (in_array($st, Marketing_kpi_engine::ACTIVE_FUNNEL_STATUSES, true)) {
+                $activeOppsByUser[$k][] = $or;
+            } elseif ($st === 'COOL') {
+                $coolByUser[$k] = ($coolByUser[$k] ?? 0) + 1;
+            } elseif ($st === 'CLOSED-WON' && $or['closing_validation_status'] === 'VALIDATED' && $or['closing_date'] >= $firstDate && $or['closing_date'] <= $lastDate) {
+                $wonByUser[$k][] = $or;
+            } elseif ($st === 'CLOSED-LOST' && $or['updated_at'] >= $firstDt && $or['updated_at'] <= $lastDt) {
+                $lostByUser[$k] = ($lostByUser[$k] ?? 0) + 1;
+            }
+        }
+
+        $progByUser = [];
+        $progRows = $this->db->select('h.opportunity_id, h.event_type, o.prospect_id, o.marketing_owner_id')
+            ->from('mkt_audit_history h')
+            ->join('mkt_opportunities o', 'o.id = h.opportunity_id', 'inner')
+            ->where('h.changed_at >=', $firstDt)
+            ->where('h.changed_at <=', $lastDt)
+            ->where("(
+                (h.event_type = 'funnel_change' AND (
+                    (h.old_value = 'COOL' AND h.new_value IN ('WARM', 'HOT')) OR
+                    (h.old_value = 'WARM' AND h.new_value = 'HOT')
+                ))
+                OR h.event_type = 'closing_validated_won'
+            )", null, false)
+            ->get()->result_array();
+        foreach ($progRows as $pr) {
+            $k = $normUid($pr['marketing_owner_id']);
+            if ($pr['event_type'] === 'closing_validated_won') {
+                $progByUser[$k]['WON:' . (int)$pr['opportunity_id']] = true;
+            } else {
+                $progByUser[$k]['O:' . (int)$pr['opportunity_id']] = true;
+            }
+        }
+
+        $newCustByUser = [];
+        $ncRows = $this->db->select('pengguna_id, COUNT(*) AS cnt', false)
+            ->from('pelangganan')
+            ->where('deleted', 0)
+            ->where('tanggalregistrasi >=', $firstDate)
+            ->where('tanggalregistrasi <=', $lastDate)
+            ->group_by('pengguna_id')
+            ->get()->result_array();
+        foreach ($ncRows as $ncr) {
+            $k = $normUid($ncr['pengguna_id']);
+            $newCustByUser[$k] = ($newCustByUser[$k] ?? 0) + (int)$ncr['cnt'];
+        }
+
+        $qtByUser = [];
+        $qtRows = $this->db->select('o.marketing_owner_id, q.status, COUNT(*) AS cnt', false)
+            ->from('mkt_quotations q')
+            ->join('mkt_opportunities o', 'o.id = q.opportunity_id', 'inner')
+            ->where('q.deleted', 0)
+            ->where_in('q.status', ['Won', 'Lost'])
+            ->where('q.updated_at >=', $firstDt)
+            ->where('q.updated_at <=', $lastDt)
+            ->group_by(['o.marketing_owner_id', 'q.status'])
+            ->get()->result_array();
+        foreach ($qtRows as $qtr) {
+            $k = $normUid($qtr['marketing_owner_id']);
+            $qtByUser[$k][$qtr['status']] = ($qtByUser[$k][$qtr['status']] ?? 0) + (int)$qtr['cnt'];
+        }
+
+        $baseTarget = $this->mkt_sys->getKpiTargetForMonth($tahun, $bulan, null);
+        $targetOmzetByUser = [];
+        if ($this->db->table_exists('marketing_target_bulanan')) {
+            $tbRows = $this->db->select('marketing_id, COALESCE(SUM(target_nominal), 0) AS nom', false)
+                ->from('marketing_target_bulanan')
+                ->where(['tahun' => $tahun, 'bulan' => $bulan])
+                ->group_by('marketing_id')
+                ->get()->result_array();
+            foreach ($tbRows as $tbr) {
+                $k = $normUid($tbr['marketing_id']);
+                $targetOmzetByUser[$k] = ($targetOmzetByUser[$k] ?? 0.0) + (float)$tbr['nom'];
+            }
+        }
+
+        $rows = [];
+        foreach ($mktUsers as $mu) {
+            $uid = (int)$mu['pengguna_id'];
+
+            // --- E1 & E2 ---
+            $approvedPlans     = $plansByUser[$uid] ?? [];
+            $approvedPlanCount = count($approvedPlans);
+            $verifiedPlanned   = 0;
             $verifiedOnSchedule = 0;
-            if (!empty($approvedPlanIds)) {
-                $planActs = $this->db->select('plan_id, is_on_schedule')
-                    ->from('mkt_daily_activities')
-                    ->where_in('plan_id', $approvedPlanIds)
-                    ->where(['deleted' => 0, 'verification_status' => 'Verified'])
-                    ->where_in('execution_category', ['Planned', 'Rescheduled', 'Replaced'])
-                    ->get()->result_array();
-                $seenPlans = [];
-                foreach ($planActs as $pa) {
-                    $pid = (int)$pa['plan_id'];
-                    if (isset($seenPlans[$pid])) {
-                        continue; // guard anti double-counting 1 Plan ID
-                    }
-                    $seenPlans[$pid] = true;
+            foreach ($approvedPlans as $pl) {
+                $pid = (int)$pl['id'];
+                if (isset($planActsMap[$pid])) {
                     $verifiedPlanned++;
-                    if ((int)$pa['is_on_schedule'] === 1) {
+                    if ($planActsMap[$pid] === 1) {
                         $verifiedOnSchedule++;
                     }
                 }
             }
 
-            $allActsMonth = $this->db->select('id, activity_code, plan_id, activity_type, output_tags, execution_category, is_on_schedule, verification_status')
-                ->from('mkt_daily_activities')
-                ->where_in('activity_owner_id', $userIds)
-                ->where('deleted', 0)
-                ->where('actual_date >=', $firstDate)
-                ->where('actual_date <=', $lastDate)
-                ->get()->result_array();
-
-            $verifiedDaily       = 0;
-            $mandatoryReports    = 0;
-            $verifiedVisit       = 0;
-            $verifiedPresDemo    = 0;
-            $verifiedConsultFu   = 0;
-            $verifiedActCodes    = [];
+            $allActsMonth      = $actsByUser[$uid] ?? [];
+            $verifiedDaily     = 0;
+            $mandatoryReports  = 0;
+            $verifiedVisit     = 0;
+            $verifiedPresDemo  = 0;
+            $verifiedConsultFu = 0;
+            $verifiedActCodes  = [];
 
             foreach ($allActsMonth as $ac) {
                 if ($ac['verification_status'] !== 'Rejected') {
@@ -640,7 +757,6 @@ class Md_marketing_analytics extends CI_Model
                 $verifiedDaily++;
                 $verifiedActCodes[] = $ac['activity_code'];
 
-                // Customer Engagement (Spec E2): mapping VISIT / FU BY PHONE + Output (PRESENTASI/DEMO/PENAWARAN/dll)
                 if ($ac['execution_category'] !== 'Not Realized') {
                     $bucket = Marketing_kpi_engine::classifyActivityTrendBucket((string)$ac['activity_type'], (string)($ac['output_tags'] ?? ''));
                     if ($bucket === 'Kunjungan') {
@@ -654,126 +770,36 @@ class Md_marketing_analytics extends CI_Model
             }
             $mandatoryReports = max($approvedPlanCount, $mandatoryReports);
 
-            // --- E3. Sales Funnel Performance ---
-            $userIdsSql = implode(',', array_map('intval', $userIds));
-            $newProspectValid = (int)$this->db->from('calonpelanggan c')
-                ->where('c.deleted', 0)
-                ->where("COALESCE(NULLIF(c.idmarketing, 0), c.pengguna_id) IN ({$userIdsSql})", null, false)
-                ->where('c.data_created >=', $firstDt)
-                ->where('c.data_created <=', $lastDt)
-                ->count_all_results();
-
-            $activeOpps = $this->db->select('id, opportunity_code, opportunity_value, closing_probability, funnel_status')
-                ->from('mkt_opportunities')
-                ->where_in('marketing_owner_id', $userIds)
-                ->where('deleted', 0)
-                ->where_in('funnel_status', Marketing_kpi_engine::ACTIVE_FUNNEL_STATUSES)
-                ->get()->result_array();
-            $activePipeCount = count($activeOpps);
-            $activePipeVal   = 0.0;
-            $weightedPipeVal = 0.0;
+            // --- E3 ---
+            $newProspectValid = (int)($newProspectByUser[$uid] ?? 0);
+            $activeOpps       = $activeOppsByUser[$uid] ?? [];
+            $activePipeCount  = count($activeOpps);
+            $activePipeVal    = 0.0;
+            $weightedPipeVal  = 0.0;
             foreach ($activeOpps as $ao) {
                 $activePipeVal   += (float)$ao['opportunity_value'];
                 $weightedPipeVal += ((float)$ao['opportunity_value'] * (float)$ao['closing_probability']) / 100.0;
             }
 
-            // Funnel progression: gabungkan kenaikan tahap dari Daily Activity (COOL->WARM, COOL/WARM->HOT)
-            // dan Pipeline (funnel_change naik + validated CLOSED-WON) tanpa penghitungan ganda.
-            $progKeys = [];
-            $actProgRows = $this->db->select('h.prospect_id')
-                ->from('mkt_audit_history h')
-                ->join('mkt_daily_activities a', 'a.id = h.entity_id', 'inner')
-                ->where('h.entity_type', 'activity')
-                ->where('h.event_type', 'lead_status_change')
-                ->where("(a.activity_owner_id IN ({$userIdsSql}) OR a.marketing_assignment_id IN ({$userIdsSql}))", null, false)
-                ->where('h.changed_at >=', $firstDt)
-                ->where('h.changed_at <=', $lastDt)
-                ->where("(
-                    (h.old_value = 'COOL' AND h.new_value IN ('WARM', 'HOT')) OR
-                    (h.old_value = 'WARM' AND h.new_value = 'HOT')
-                )", null, false)
-                ->get()->result_array();
-            foreach ($actProgRows as $apr) {
-                if (!empty($apr['prospect_id'])) {
-                    $progKeys['P:' . (int)$apr['prospect_id']] = true;
-                }
-            }
+            $funnelProgCount  = isset($progByUser[$uid]) ? count($progByUser[$uid]) : 0;
+            $wonOpps          = $wonByUser[$uid] ?? [];
+            $closedWonCount   = count($wonOpps);
+            $closedLostCount  = (int)($lostByUser[$uid] ?? 0);
+            $coolCount        = (int)($coolByUser[$uid] ?? 0);
+            $funnelEligibleCount = max($funnelProgCount, $coolCount + $activePipeCount + $closedWonCount + $closedLostCount);
 
-            $oppProgRows = $this->db->select('h.opportunity_id, h.event_type, o.prospect_id')
-                ->from('mkt_audit_history h')
-                ->join('mkt_opportunities o', 'o.id = h.opportunity_id', 'inner')
-                ->where_in('o.marketing_owner_id', $userIds)
-                ->where('h.changed_at >=', $firstDt)
-                ->where('h.changed_at <=', $lastDt)
-                ->where("(
-                    (h.event_type = 'funnel_change' AND (
-                        (h.old_value = 'COOL' AND h.new_value IN ('WARM', 'HOT')) OR
-                        (h.old_value = 'WARM' AND h.new_value = 'HOT')
-                    ))
-                    OR h.event_type = 'closing_validated_won'
-                )", null, false)
-                ->get()->result_array();
-            foreach ($oppProgRows as $opr) {
-                if ($opr['event_type'] === 'closing_validated_won') {
-                    $progKeys['WON:' . (int)$opr['opportunity_id']] = true;
-                } elseif (!empty($opr['prospect_id'])) {
-                    $progKeys['P:' . (int)$opr['prospect_id']] = true;
-                }
-            }
-            $funnelProgCount = count($progKeys);
-
-            // Closed Won Validated & Closed Lost pada bulan ini
-            $wonOpps = $this->db->select('id, opportunity_code, closing_validated_value')
-                ->from('mkt_opportunities')
-                ->where_in('marketing_owner_id', $userIds)
-                ->where(['deleted' => 0, 'funnel_status' => 'CLOSED-WON', 'closing_validation_status' => 'VALIDATED'])
-                ->where('closing_date >=', $firstDate)
-                ->where('closing_date <=', $lastDate)
-                ->get()->result_array();
-            $closedWonCount = count($wonOpps);
-
-            $closedLostCount = (int)$this->db->from('mkt_opportunities')
-                ->where_in('marketing_owner_id', $userIds)
-                ->where(['deleted' => 0, 'funnel_status' => 'CLOSED-LOST'])
-                ->where('updated_at >=', $firstDt)
-                ->where('updated_at <=', $lastDt)
-                ->count_all_results();
-
-            $userLeads = $this->getDailyActivityLeadSummary(['marketing_id' => $uid]);
-            $coolWarmProspectCount = (int)$userLeads['COOL']['count'] + (int)$userLeads['WARM']['count'];
-            $funnelEligibleCount = max($funnelProgCount, $coolWarmProspectCount + $activePipeCount + $closedWonCount + $closedLostCount);
-
-            // --- E4. Sales Achievement ---
-            // Spec M7: Actual Invoice Revenue WAJIB dari Invoice POSTED Accounting (bukan CLOSED-WON!)
+            // --- E4 ---
             $invEntry             = $invMap[$uid] ?? ['omzet' => 0.0, 'invoice_count' => 0];
             $actualInvoiceRevenue = (float)$invEntry['omzet'];
             $actualInvoiceCount   = (int)$invEntry['invoice_count'];
+            $newCustCount         = (int)($newCustByUser[$uid] ?? 0);
+            $qtWon                = (int)($qtByUser[$uid]['Won'] ?? 0);
+            $qtLost               = (int)($qtByUser[$uid]['Lost'] ?? 0);
 
-            // New Customer Acquisition: Customer ID baru (pelangganan baru pada periode ini; repeat order tidak buat baris baru)
-            $newCustCount = (int)$this->db->from('pelangganan')
-                ->where_in('pengguna_id', $userIds)
-                ->where('deleted', 0)
-                ->where('tanggalregistrasi >=', $firstDate)
-                ->where('tanggalregistrasi <=', $lastDate)
-                ->count_all_results();
-
-            // Quotation Conversion: Won / (Won + Lost)
-            $qtWon = (int)$this->db->from('mkt_quotations q')
-                ->join('mkt_opportunities o', 'o.id = q.opportunity_id', 'inner')
-                ->where_in('o.marketing_owner_id', $userIds)
-                ->where(['q.deleted' => 0, 'q.status' => 'Won'])
-                ->where('q.updated_at >=', $firstDt)
-                ->where('q.updated_at <=', $lastDt)
-                ->count_all_results();
-            $qtLost = (int)$this->db->from('mkt_quotations q')
-                ->join('mkt_opportunities o', 'o.id = q.opportunity_id', 'inner')
-                ->where_in('o.marketing_owner_id', $userIds)
-                ->where(['q.deleted' => 0, 'q.status' => 'Lost'])
-                ->where('q.updated_at >=', $firstDt)
-                ->where('q.updated_at <=', $lastDt)
-                ->count_all_results();
-
-            $targets = $this->mkt_sys->getKpiTargetForMonth($tahun, $bulan, $uid);
+            $targets = $baseTarget;
+            if (!empty($targetOmzetByUser[$uid]) && (float)$targetOmzetByUser[$uid] > 0) {
+                $targets['target_omzet'] = (float)$targetOmzetByUser[$uid];
+            }
             $actuals = [
                 'approved_planned_activities'     => $approvedPlanCount,
                 'verified_planned_activities'     => $verifiedPlanned,
@@ -852,9 +878,6 @@ class Md_marketing_analytics extends CI_Model
 
     public function getAvailableProvinces(): array
     {
-        if (!$this->db->table_exists('provinsi')) {
-            return [];
-        }
         return $this->db->select('kode, nama')
             ->from('provinsi')
             ->order_by('nama', 'ASC')
@@ -989,45 +1012,36 @@ class Md_marketing_analytics extends CI_Model
             }
         }
 
-        // 2. Aktivitas Hari Ini & Follow-up RS/Klinik
-        $actTodayQ = $this->db->from('mkt_daily_activities a')
-            ->join('calonpelanggan c', 'c.id = a.prospect_id', 'left')
-            ->where('a.deleted', 0)
-            ->where('a.actual_date', $today);
-        if ($mIdsSql) $actTodayQ->where("(a.activity_owner_id IN ({$mIdsSql}) OR a.marketing_assignment_id IN ({$mIdsSql}))", null, false);
-        if ($provinsi !== '') $actTodayQ->where('c.provinsi', $provinsi);
-        $actTodayCount = (int)$actTodayQ->count_all_results();
+        // 2. Aktivitas Hari Ini, Kemarin, Follow-up Periode Aktif & Sebelumnya (1 query gabungan menggantikan 4 query)
+        $minActDate = min($yesterday, $prevStart, $startDate);
+        $maxActDate = max($today, $endDate);
+        $eToday     = $this->db->escape($today);
+        $eYest      = $this->db->escape($yesterday);
+        $eStart     = $this->db->escape($startDate);
+        $eEnd       = $this->db->escape($endDate);
+        $ePrevStart = $this->db->escape($prevStart);
+        $ePrevEnd   = $this->db->escape($prevEnd);
+        $fuCond     = "(UPPER(a.activity_type) LIKE '%FU%' OR UPPER(a.activity_type) LIKE '%FOLLOW%' OR TRIM(COALESCE(a.next_action, '')) <> '')";
 
-        $actYestQ = $this->db->from('mkt_daily_activities a')
-            ->join('calonpelanggan c', 'c.id = a.prospect_id', 'left')
-            ->where('a.deleted', 0)
-            ->where('a.actual_date', $yesterday);
-        if ($mIdsSql) $actYestQ->where("(a.activity_owner_id IN ({$mIdsSql}) OR a.marketing_assignment_id IN ({$mIdsSql}))", null, false);
-        if ($provinsi !== '') $actYestQ->where('c.provinsi', $provinsi);
-        $actYestCount = (int)$actYestQ->count_all_results();
-
-        // Follow-up RS/Klinik pada periode aktif vs sebelumnya
-        $fuCurQ = $this->db->select('COUNT(DISTINCT a.prospect_id) AS cnt', false)
+        $kpiActQ = $this->db->select("
+            SUM(CASE WHEN a.actual_date = {$eToday} THEN 1 ELSE 0 END) AS act_today,
+            SUM(CASE WHEN a.actual_date = {$eYest} THEN 1 ELSE 0 END) AS act_yest,
+            COUNT(DISTINCT CASE WHEN a.actual_date BETWEEN {$eStart} AND {$eEnd} AND {$fuCond} THEN a.prospect_id END) AS fu_cur,
+            COUNT(DISTINCT CASE WHEN a.actual_date BETWEEN {$ePrevStart} AND {$ePrevEnd} AND {$fuCond} THEN a.prospect_id END) AS fu_prev
+        ", false)
             ->from('mkt_daily_activities a')
             ->join('calonpelanggan c', 'c.id = a.prospect_id', 'left')
             ->where('a.deleted', 0)
-            ->where('a.actual_date >=', $startDate)
-            ->where('a.actual_date <=', $endDate)
-            ->where("(UPPER(a.activity_type) LIKE '%FU%' OR UPPER(a.activity_type) LIKE '%FOLLOW%' OR TRIM(COALESCE(a.next_action, '')) <> '')", null, false);
-        if ($mIdsSql) $fuCurQ->where("(a.activity_owner_id IN ({$mIdsSql}) OR a.marketing_assignment_id IN ({$mIdsSql}))", null, false);
-        if ($provinsi !== '') $fuCurQ->where('c.provinsi', $provinsi);
-        $fuCurCount = (int)($fuCurQ->get()->row()->cnt ?? 0);
+            ->where('a.actual_date >=', $minActDate)
+            ->where('a.actual_date <=', $maxActDate);
+        if ($mIdsSql) $kpiActQ->where("(a.activity_owner_id IN ({$mIdsSql}) OR a.marketing_assignment_id IN ({$mIdsSql}))", null, false);
+        if ($provinsi !== '') $kpiActQ->where('c.provinsi', $provinsi);
+        $kpiActRow = $kpiActQ->get()->row();
 
-        $fuPrevQ = $this->db->select('COUNT(DISTINCT a.prospect_id) AS cnt', false)
-            ->from('mkt_daily_activities a')
-            ->join('calonpelanggan c', 'c.id = a.prospect_id', 'left')
-            ->where('a.deleted', 0)
-            ->where('a.actual_date >=', $prevStart)
-            ->where('a.actual_date <=', $prevEnd)
-            ->where("(UPPER(a.activity_type) LIKE '%FU%' OR UPPER(a.activity_type) LIKE '%FOLLOW%' OR TRIM(COALESCE(a.next_action, '')) <> '')", null, false);
-        if ($mIdsSql) $fuPrevQ->where("(a.activity_owner_id IN ({$mIdsSql}) OR a.marketing_assignment_id IN ({$mIdsSql}))", null, false);
-        if ($provinsi !== '') $fuPrevQ->where('c.provinsi', $provinsi);
-        $fuPrevCount = (int)($fuPrevQ->get()->row()->cnt ?? 0);
+        $actTodayCount = (int)($kpiActRow->act_today ?? 0);
+        $actYestCount  = (int)($kpiActRow->act_yest ?? 0);
+        $fuCurCount    = (int)($kpiActRow->fu_cur ?? 0);
+        $fuPrevCount   = (int)($kpiActRow->fu_prev ?? 0);
 
         $calcPctDelta = function (int $cur, int $prev): array {
             $diff = $cur - $prev;
@@ -1100,13 +1114,16 @@ class Md_marketing_analytics extends CI_Model
             $weeklyTrend[$wk][$bkt]++;
         }
 
-        // 5. Customer Funnel History List (Daftar RS/Klinik yang punya aktivitas atau opportunity)
-        $custList = $this->getCustomerHistoryList($marketingId, $provinsi, $search);
+        // 5. Customer Funnel History List (reuse $allOpps agar tidak mengulang query mkt_opportunities!)
+        $custList = $this->getCustomerHistoryList($marketingId, $provinsi, $search, $allOpps);
         $selectedProspectId = !empty($filters['selected_prospect'])
             ? (int)$filters['selected_prospect']
             : (!empty($custList) ? (int)$custList[0]['prospect_id'] : 0);
+        $selectedOpps = $selectedProspectId > 0
+            ? array_values(array_filter($allOpps, function ($o) use ($selectedProspectId) { return (int)$o['prospect_id'] === $selectedProspectId; }))
+            : null;
         $selectedCustomerDetail = $selectedProspectId > 0
-            ? $this->getCustomerFunnelHistoryDetail($selectedProspectId, $marketingId)
+            ? $this->getCustomerFunnelHistoryDetail($selectedProspectId, $marketingId, $selectedOpps)
             : null;
 
         // Hitung persentase corong HOT / WARM / COOL
@@ -1194,20 +1211,23 @@ class Md_marketing_analytics extends CI_Model
         ];
     }
 
-    public function getCustomerHistoryList(?int $marketingId = null, string $provinsi = '', string $search = ''): array
+    public function getCustomerHistoryList(?int $marketingId = null, string $provinsi = '', string $search = '', ?array $preloadedOpps = null): array
     {
         $mIds = $marketingId ? (in_array($marketingId, [54, 72, 77], true) ? [54, 72, 77] : [$marketingId]) : null;
         $mIdsSql = $mIds ? implode(',', array_map('intval', $mIds)) : null;
 
-        // Kumpulkan seluruh prospect_id yang pernah punya opportunity atau daily activity
-        $oppQ = $this->db->select('o.prospect_id, o.funnel_status, o.opportunity_value, o.updated_at')
-            ->from('mkt_opportunities o')
-            ->join('calonpelanggan c', 'c.id = o.prospect_id', 'inner')
-            ->where(['o.deleted' => 0, 'c.deleted' => 0]);
-        if ($mIds) $oppQ->where_in('o.marketing_owner_id', $mIds);
-        if ($provinsi !== '') $oppQ->where('c.provinsi', $provinsi);
-        if ($search !== '') $oppQ->like('c.namacaloncustomer', $search);
-        $oppRows = $oppQ->get()->result_array();
+        if ($preloadedOpps !== null) {
+            $oppRows = $preloadedOpps;
+        } else {
+            $oppQ = $this->db->select('o.prospect_id, o.funnel_status, o.opportunity_value, o.updated_at')
+                ->from('mkt_opportunities o')
+                ->join('calonpelanggan c', 'c.id = o.prospect_id', 'inner')
+                ->where(['o.deleted' => 0, 'c.deleted' => 0]);
+            if ($mIds) $oppQ->where_in('o.marketing_owner_id', $mIds);
+            if ($provinsi !== '') $oppQ->where('c.provinsi', $provinsi);
+            if ($search !== '') $oppQ->like('c.namacaloncustomer', $search);
+            $oppRows = $oppQ->get()->result_array();
+        }
 
         $actQ = $this->db->select('a.prospect_id, COUNT(*) AS act_cnt, MAX(a.actual_date) AS last_date', false)
             ->from('mkt_daily_activities a')
@@ -1293,7 +1313,7 @@ class Md_marketing_analytics extends CI_Model
     /**
      * Detail lengkap panel Customer Funnel History di Dashboard Marketing (Mockup Bottom Panel).
      */
-    public function getCustomerFunnelHistoryDetail(int $prospectId, ?int $marketingId = null): ?array
+    public function getCustomerFunnelHistoryDetail(int $prospectId, ?int $marketingId = null, ?array $preloadedOpps = null): ?array
     {
         $prospect = $this->db->select('c.id, c.kodecaloncustomer, c.namacaloncustomer, prov.nama AS nama_provinsi, k.nama AS nama_kota, p.nama AS default_owner_nama')
             ->from('calonpelanggan c')
@@ -1310,7 +1330,7 @@ class Md_marketing_analytics extends CI_Model
             ->where(['idpic' => $prospectId, 'deleted' => 0])
             ->order_by('id', 'ASC')->get('calonpelangganpic')->result_array();
 
-        $opps = $this->mkt_ops->getOpportunities([
+        $opps = $preloadedOpps !== null ? $preloadedOpps : $this->mkt_ops->getOpportunities([
             'prospect_id'   => $prospectId,
             'marketing_id'  => $marketingId,
             'funnel_status' => 'ALL',

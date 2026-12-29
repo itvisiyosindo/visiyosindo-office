@@ -286,6 +286,16 @@ $pendingReopenCount = count(array_filter($opportunities, function ($o) { return 
                         </td>
                         <td class="text-nowrap">
                             <a href="<?= base_url('marketing_pipeline/detail/' . (int)$o['id']) ?>" class="btn btn-xs btn-primary mb-1 d-block"><i class="fas fa-eye"></i> Detail</a>
+                            <?php if (!($isWon && $o['closing_validation_status'] === 'VALIDATED') && ((int)$o['marketing_owner_id'] === (int)sessPenggunaId() || $is_manager)): ?>
+                                <button type="button" class="btn btn-xs btn-outline-success btn-edit-opp-val mb-1 d-block"
+                                    data-id="<?= (int)$o['id'] ?>"
+                                    data-code="<?= htmlspecialchars($o['opportunity_code']) ?>"
+                                    data-produk="<?= htmlspecialchars($o['nama_produk'] ?: $o['title']) ?>"
+                                    data-val="<?= (float)$o['opportunity_value'] ?>"
+                                    data-qty="<?= (float)$o['qty'] ?>"
+                                    data-prob="<?= (float)$o['closing_probability'] ?>"
+                                    data-exp="<?= htmlspecialchars($o['expected_closing_month'] ?: date('Y-m')) ?>"><i class="fas fa-edit"></i> Edit Nilai</button>
+                            <?php endif; ?>
                             <?php if ($isLost): ?>
                                 <?php if (($o['reopen_status'] ?? '') === 'PENDING' && $can_approve): ?>
                                     <button type="button" class="btn btn-xs btn-success btn-decide-reopen mb-1 d-block" data-id="<?= (int)$o['id'] ?>" data-code="<?= htmlspecialchars($o['opportunity_code']) ?>" data-reason="<?= htmlspecialchars($o['reopen_reason'] ?? '') ?>" data-decision="APPROVED"><i class="fas fa-unlock"></i> Approve Reopen</button>
@@ -308,6 +318,64 @@ $pendingReopenCount = count(array_filter($opportunities, function ($o) { return 
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    function fmtRpFromNum(val) {
+        const n = Math.round(Number(val) || 0);
+        return n > 0 ? n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') : '';
+    }
+    function fmtRpLive(raw) {
+        const cleaned = String(raw == null ? '' : raw).replace(/,\d{1,2}$/, '').replace(/[^\d]/g, '').replace(/^0+(?=\d)/, '');
+        return cleaned ? cleaned.replace(/\B(?=(\d{3})+(?!\d))/g, '.') : '';
+    }
+
+    $(document).on('click', '.btn-edit-opp-val', function() {
+        const $b = $(this);
+        const id = $b.data('id'), code = $b.data('code'), produk = $b.data('produk');
+        Swal.fire({
+            title: `Update Nilai Opportunity ${code}`,
+            html: `<div class="text-left small text-muted mb-2">${$('<div>').text(produk).html()}</div>
+                <label class="small font-weight-bold d-block text-left">Nilai Opportunity (Rp) <span class="text-danger">*</span>:</label>
+                <input type="text" inputmode="numeric" id="swalOppVal" class="form-control form-control-sm mb-2" value="${fmtRpFromNum($b.data('val'))}" placeholder="Contoh: 500.000.000" autocomplete="off">
+                <div class="form-row">
+                    <div class="col-4">
+                        <label class="small font-weight-bold d-block text-left">Qty:</label>
+                        <input type="number" step="0.01" min="0.01" id="swalOppQty" class="form-control form-control-sm" value="${Number($b.data('qty') || 1)}">
+                    </div>
+                    <div class="col-4">
+                        <label class="small font-weight-bold d-block text-left">Peluang (%):</label>
+                        <input type="number" step="1" min="0" max="100" id="swalOppProb" class="form-control form-control-sm" value="${Number($b.data('prob') || 0)}">
+                    </div>
+                    <div class="col-4">
+                        <label class="small font-weight-bold d-block text-left">Exp. Closing:</label>
+                        <input type="month" id="swalOppExp" class="form-control form-control-sm" value="${$b.data('exp') || ''}">
+                    </div>
+                </div>
+                <label class="small font-weight-bold d-block text-left mt-2">Catatan Perubahan:</label>
+                <input type="text" id="swalOppReason" class="form-control form-control-sm" placeholder="Opsional (misal: Update estimasi nilai penawaran)">`,
+            showCancelButton: true,
+            confirmButtonText: 'Simpan Nilai',
+            didOpen: () => {
+                $('#swalOppVal').on('input', function() {
+                    const f = fmtRpLive($(this).val());
+                    if ($(this).val() !== f) $(this).val(f);
+                }).focus();
+            },
+            preConfirm: () => ({
+                opportunity_value: $('#swalOppVal').val(),
+                qty: $('#swalOppQty').val(),
+                closing_probability: $('#swalOppProb').val(),
+                expected_closing_month: $('#swalOppExp').val(),
+                reason: $('#swalOppReason').val()
+            })
+        }).then(r => {
+            if (!r.isConfirmed && !r.value) return;
+            $.post('<?= base_url('marketing_pipeline/update_value') ?>', Object.assign({ opportunity_id: id }, r.value), function(res) {
+                Swal.fire(res.status === 'success' ? 'Berhasil' : 'Gagal', res.message, res.status === 'success' ? 'success' : 'error').then(() => {
+                    if (res.status === 'success') location.reload();
+                });
+            }, 'json');
+        });
+    });
+
     $(document).on('click', '.btn-req-reopen', function() {
         const id = $(this).data('id'), code = $(this).data('code');
         Swal.fire({

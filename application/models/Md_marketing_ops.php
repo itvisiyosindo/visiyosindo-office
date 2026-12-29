@@ -11,6 +11,8 @@ defined('BASEPATH') or exit('No direct script access allowed');
  */
 class Md_marketing_ops extends CI_Model
 {
+    private static $dueTransfersApplied = false;
+
     public function __construct()
     {
         parent::__construct();
@@ -112,7 +114,7 @@ class Md_marketing_ops extends CI_Model
         return null;
     }
 
-    private function _parseNumericMoney($raw): float
+    public static function parseNumericMoney($raw): float
     {
         if ($raw === null || $raw === '') {
             return 0.0;
@@ -121,17 +123,25 @@ class Md_marketing_ops extends CI_Model
             return max(0.0, (float)$raw);
         }
         $s = trim((string)$raw);
-        // Handle Indonesian format 150.000.000 or 150.000.000,00 or plain 150000000
+        // Handle Indonesian format 150.000.000 / 150.000.000,00 / 5000,50 / plain 150000000 / DB decimal 5000.00
         $s = preg_replace('/[^0-9.,\-]/', '', $s);
         if (preg_match('/^\d{1,3}(\.\d{3})+(,\d+)?$/', $s)) {
             $s = str_replace('.', '', $s);
             $s = str_replace(',', '.', $s);
         } elseif (substr_count($s, '.') > 1) {
             $s = str_replace('.', '', $s);
+            $s = str_replace(',', '.', $s);
+        } elseif (preg_match('/^\d+,\d{1,2}$/', $s)) {
+            $s = str_replace(',', '.', $s);
         } else {
             $s = str_replace(',', '', $s);
         }
         return max(0.0, (float)$s);
+    }
+
+    private function _parseNumericMoney($raw): float
+    {
+        return self::parseNumericMoney($raw);
     }
 
     // =========================================================================
@@ -140,6 +150,10 @@ class Md_marketing_ops extends CI_Model
 
     public function applyDueTransfers(): void
     {
+        if (self::$dueTransfersApplied) {
+            return;
+        }
+        self::$dueTransfersApplied = true;
         $today = date('Y-m-d');
         $due = $this->db->select('t.*, o.marketing_owner_id AS current_owner_id, o.prospect_id')
             ->from('mkt_transfer_requests t')
@@ -227,7 +241,7 @@ class Md_marketing_ops extends CI_Model
         }
 
         $rows = $this->db->order_by('wp.planned_date', 'DESC')->order_by('wp.id', 'DESC')->get()->result_array();
-        if (!empty($rows) && $this->db->table_exists('mkt_weekly_plan_items')) {
+        if (!empty($rows)) {
             $planIds = array_column($rows, 'id');
             $itemRows = $this->db->where_in('plan_id', $planIds)->order_by('id', 'ASC')->get('mkt_weekly_plan_items')->result_array();
             $itemMap = [];
@@ -249,7 +263,7 @@ class Md_marketing_ops extends CI_Model
      */
     public function getCarryoverCandidates(?int $marketingId = null): array
     {
-        $cutoff = date('Y-m-d', strtotime('-60 days'));
+        $cutoff = date('Y-m-d', strtotime('-90 days'));
 
         $planQ = $this->db->select('wp.id, wp.plan_code, wp.planned_date, wp.marketing_id, wp.prospect_id, wp.pic_id, wp.activity_type, wp.produk_topik, wp.objective, wp.expected_output, wp.is_searching_need, c.namacaloncustomer AS prospect_nama, c.kodecaloncustomer AS prospect_code, prov.nama AS nama_provinsi, p.nama AS marketing_nama')
             ->from('mkt_weekly_plans wp')
@@ -261,8 +275,8 @@ class Md_marketing_ops extends CI_Model
         if ($marketingId) {
             $planQ->where_in('wp.marketing_id', $this->_expandMarketingIds($marketingId));
         }
-        $prevPlans = $planQ->order_by('wp.planned_date', 'DESC')->limit(50)->get()->result_array();
-        if (!empty($prevPlans) && $this->db->table_exists('mkt_weekly_plan_items')) {
+        $prevPlans = $planQ->order_by('wp.planned_date', 'DESC')->limit(150)->get()->result_array();
+        if (!empty($prevPlans)) {
             $pIds = array_column($prevPlans, 'id');
             $iRows = $this->db->where_in('plan_id', $pIds)->order_by('id', 'ASC')->get('mkt_weekly_plan_items')->result_array();
             $iMap = [];
@@ -286,8 +300,8 @@ class Md_marketing_ops extends CI_Model
         if ($marketingId) {
             $reschedQ->where_in('a.activity_owner_id', $this->_expandMarketingIds($marketingId));
         }
-        $rescheduled = $reschedQ->order_by('COALESCE(a.reschedule_date, a.actual_date)', 'DESC', false)->limit(40)->get()->result_array();
-        if (!empty($rescheduled) && $this->db->table_exists('mkt_daily_activity_items')) {
+        $rescheduled = $reschedQ->order_by('COALESCE(a.reschedule_date, a.actual_date)', 'DESC', false)->limit(100)->get()->result_array();
+        if (!empty($rescheduled)) {
             $aIds = array_column($rescheduled, 'id');
             $aiRows = $this->db->where_in('activity_id', $aIds)->order_by('id', 'ASC')->get('mkt_daily_activity_items')->result_array();
             $aiMap = [];
@@ -790,7 +804,7 @@ class Md_marketing_ops extends CI_Model
         }
 
         $rows = $this->db->order_by('a.actual_date', 'DESC')->order_by('a.id', 'DESC')->get()->result_array();
-        if (!empty($rows) && $this->db->table_exists('mkt_daily_activity_items')) {
+        if (!empty($rows)) {
             $actIds = array_column($rows, 'id');
             $itemRows = $this->db->where_in('activity_id', $actIds)
                 ->order_by('id', 'ASC')
@@ -822,15 +836,13 @@ class Md_marketing_ops extends CI_Model
             ->where('c.id', $prospectId)
             ->get()->row_array();
 
-        $hasActive = $this->db->field_exists('is_active', 'calonpelangganpic');
-        $picQ = $this->db->select('id, namapic, jabatanpic, teleponpic' . ($hasActive ? ', is_active' : ''))
+        $pics = $this->db->select('id, namapic, jabatanpic, teleponpic, is_active')
             ->from('calonpelangganpic')
             ->where('idpic', $prospectId)
-            ->where('deleted', 0);
-        if ($hasActive) {
-            $picQ->where('is_active', 1);
-        }
-        $pics = $picQ->order_by('namapic', 'ASC')->get()->result_array();
+            ->where('deleted', 0)
+            ->where('is_active', 1)
+            ->order_by('namapic', 'ASC')
+            ->get()->result_array();
 
         $myIds = $currentUserId ? $this->_expandMarketingIds($currentUserId) : [];
         $opps = $this->db->select('o.id, o.opportunity_code, o.id_barang, o.nama_produk, o.title, o.qty, o.uom, o.funnel_status, o.opportunity_value, o.closing_probability, o.expected_closing_month, o.marketing_owner_id, p.nama AS owner_nama')
@@ -852,16 +864,13 @@ class Md_marketing_ops extends CI_Model
         }
         unset($o);
 
-        $modalities = [];
-        if ($this->db->table_exists('pelanggananmodality')) {
-            $modalities = $this->db->select('pm.id, pm.kategori, mk.nama AS nama_kategori, pm.merk, pm.nama')
-                ->from('pelanggananmodality pm')
-                ->join('masterkategorimodality mk', 'mk.id = pm.kategori', 'left')
-                ->where(['pm.id_pelanggan' => $prospectId, 'pm.deleted' => 0])
-                ->order_by('pm.id', 'DESC')
-                ->limit(30)
-                ->get()->result_array();
-        }
+        $modalities = $this->db->select('pm.id, pm.kategori, mk.nama AS nama_kategori, pm.merk, pm.nama')
+            ->from('pelanggananmodality pm')
+            ->join('masterkategorimodality mk', 'mk.id = pm.kategori', 'left')
+            ->where(['pm.id_pelanggan' => $prospectId, 'pm.deleted' => 0])
+            ->order_by('pm.id', 'DESC')
+            ->limit(30)
+            ->get()->result_array();
 
         return [
             'prospect'      => $prospect,
@@ -1207,9 +1216,10 @@ class Md_marketing_ops extends CI_Model
                 }
             }
 
-            $prevStatus = $oppRow ? strtoupper((string)$oppRow->funnel_status) : null;
-            $expMonth   = $ci['expected_closing_month'] ?: ($oppRow && !empty($oppRow->expected_closing_month) ? $oppRow->expected_closing_month : date('Y-m', strtotime($actualDate)));
-            $expDate    = date('Y-m-t', strtotime($expMonth . '-01'));
+            $prevStatus   = $oppRow ? strtoupper((string)$oppRow->funnel_status) : null;
+            $expMonth     = $ci['expected_closing_month'] ?: ($oppRow && !empty($oppRow->expected_closing_month) ? $oppRow->expected_closing_month : date('Y-m', strtotime($actualDate)));
+            $expDate      = date('Y-m-t', strtotime($expMonth . '-01'));
+            $effectiveVal = $ci['opportunity_value'];
 
             if ($execCategory !== 'Not Realized' && $st !== null) {
                 if (!$oppRow) {
@@ -1276,8 +1286,9 @@ class Md_marketing_ops extends CI_Model
                     $this->mkt_sys->recordForecastSnapshot($oppId, 'created_from_daily_activity', $userId);
                     $syncNotes[] = "{$ci['nama_produk']} ({$st})";
                 } elseif (!($oppRow->funnel_status === 'CLOSED-WON' && $oppRow->closing_validation_status === 'VALIDATED')) {
-                    $oldVal    = (float)$oppRow->opportunity_value;
-                    $newVal    = $ci['opportunity_value'] > 0 ? $ci['opportunity_value'] : $oldVal;
+                    $oldVal       = (float)$oppRow->opportunity_value;
+                    $newVal       = $ci['opportunity_value'] > 0 ? $ci['opportunity_value'] : $oldVal;
+                    $effectiveVal = $newVal;
                     $updOpp    = [
                         'id_barang'              => $ci['id_barang'] ?? $oppRow->id_barang,
                         'nama_produk'            => $ci['nama_produk'],
@@ -1376,7 +1387,7 @@ class Md_marketing_ops extends CI_Model
                 'qty'                    => $ci['qty'],
                 'prev_funnel_status'     => $prevStatus,
                 'funnel_status'          => $st,
-                'opportunity_value'      => $ci['opportunity_value'],
+                'opportunity_value'      => $effectiveVal,
                 'closing_probability'    => $ci['closing_probability'],
                 'expected_closing_month' => $expMonth,
                 'lost_reason_code'       => $ci['lost_reason_code'],
@@ -1649,7 +1660,7 @@ class Md_marketing_ops extends CI_Model
                 $barangIds[] = (int)$r['id_barang'];
             }
         }
-        $stockInfo = !empty($barangIds) ? $this->mkt_sys->getStockReadinessMap($barangIds) : ['items' => []];
+        $stockInfo = !empty($barangIds) ? $this->mkt_sys->getStockReadinessMap($barangIds, false) : ['items' => []];
 
         $out = [];
         foreach ($rows as $r) {
@@ -1701,7 +1712,7 @@ class Md_marketing_ops extends CI_Model
             }
         }
         if (!empty($allBarangIds)) {
-            $stockCache = $this->mkt_sys->getStockReadinessMap($allBarangIds)['items'] ?? [];
+            $stockCache = $this->mkt_sys->getStockReadinessMap($allBarangIds, false)['items'] ?? [];
         }
 
         // Ambil current owner & status dari opportunity agar tombol Transfer GM selalu akurat
@@ -2321,6 +2332,109 @@ class Md_marketing_ops extends CI_Model
         return ['status' => 'success', 'message' => "Expected Closing Date dipindahkan dari {$oldDate} ke {$newDate}. Histori forecast bulan lama tetap tersimpan."];
     }
 
+    /**
+     * Perbarui Nilai Opportunity, Qty, Peluang (%) & Exp. Closing langsung dari Pipeline / Detail Opportunity
+     * beserta sinkronisasi line produk dan pencatatan audit trail + forecast snapshot.
+     */
+    public function updateOpportunityValue(int $oppId, array $data, int $userId): array
+    {
+        $opp = $this->db->get_where('mkt_opportunities', ['id' => $oppId, 'deleted' => 0])->row();
+        if (!$opp) {
+            return ['status' => 'error', 'message' => 'Opportunity tidak ditemukan.'];
+        }
+        if ($opp->funnel_status === 'CLOSED-WON' && $opp->closing_validation_status === 'VALIDATED') {
+            return ['status' => 'error', 'message' => 'Opportunity CLOSED-WON tervalidasi tidak dapat diubah nilainya.'];
+        }
+
+        $oldVal = (float)$opp->opportunity_value;
+        $newVal = $this->_parseNumericMoney($data['opportunity_value'] ?? $oldVal);
+        $newQty = (isset($data['qty']) && $data['qty'] !== '' && is_numeric($data['qty']) && (float)$data['qty'] > 0)
+            ? round((float)$data['qty'], 2)
+            : max(1.0, (float)$opp->qty);
+        $newProb = (isset($data['closing_probability']) && $data['closing_probability'] !== '' && is_numeric($data['closing_probability']))
+            ? max(0.0, min(100.0, round((float)$data['closing_probability'], 2)))
+            : (float)$opp->closing_probability;
+        $expMonth = trim((string)($data['expected_closing_month'] ?? ''));
+        if ($expMonth === '' || !preg_match('/^\d{4}-\d{2}$/', $expMonth)) {
+            $expMonth = (string)($opp->expected_closing_month ?: date('Y-m'));
+        }
+        $expDate = date('Y-m-t', strtotime($expMonth . '-01'));
+        $reason  = trim((string)($data['reason'] ?? ''));
+
+        $upd = [
+            'opportunity_value'      => $newVal,
+            'qty'                    => $newQty,
+            'closing_probability'    => $newProb,
+            'expected_closing_month' => $expMonth,
+            'expected_closing_date'  => $expDate,
+            'updated_by'             => $userId,
+        ];
+        if ($opp->funnel_status === 'CLOSED-LOST') {
+            $upd['lost_value'] = $newVal;
+        } elseif ($opp->funnel_status === 'CLOSED-WON') {
+            $upd['closing_validated_value'] = $newVal;
+        }
+
+        $this->db->trans_start();
+        $this->db->where('id', $oppId)->update('mkt_opportunities', $upd);
+
+        $lines = $this->db->where(['opportunity_id' => $oppId, 'deleted' => 0])
+            ->order_by('id', 'ASC')->get('mkt_opportunity_lines')->result();
+        $unitPrice = $newQty > 0 ? round($newVal / $newQty, 2) : 0.0;
+        if (count($lines) === 1) {
+            $this->db->where('id', (int)$lines[0]->id)->update('mkt_opportunity_lines', [
+                'rencana_qty'             => $newQty,
+                'est_unit_price'          => $unitPrice,
+                'est_total_value'         => $newVal,
+                'target_order_date'       => $expDate,
+                'target_order_month'      => $expMonth,
+                'expected_delivery_date'  => $expDate,
+                'expected_delivery_month' => $expMonth,
+                'updated_by'              => $userId,
+            ]);
+        } elseif (empty($lines)) {
+            $this->db->insert('mkt_opportunity_lines', [
+                'opportunity_id'          => $oppId,
+                'id_barang'               => $opp->id_barang,
+                'nama_produk'             => $opp->nama_produk ?: $opp->title,
+                'kategori'                => 'Lainnya',
+                'uom'                     => $opp->uom ?: 'unit',
+                'rencana_qty'             => $newQty,
+                'est_unit_price'          => $unitPrice,
+                'est_total_value'         => $newVal,
+                'status_kebutuhan'        => 'Terkonfirmasi Parsial',
+                'target_order_date'       => $expDate,
+                'target_order_month'      => $expMonth,
+                'expected_delivery_date'  => $expDate,
+                'expected_delivery_month' => $expMonth,
+                'last_confirmation_date'  => date('Y-m-d'),
+                'created_by'              => $userId,
+                'updated_by'              => $userId,
+            ]);
+        }
+
+        $this->mkt_sys->logHistory(
+            'opportunity',
+            $oppId,
+            'value_change',
+            'opportunity_value',
+            $oldVal,
+            $newVal,
+            ['qty' => $newQty, 'probability' => $newProb, 'expected_closing_month' => $expMonth],
+            $reason ?: 'Pembaruan Nilai Opportunity dari Pipeline',
+            $userId,
+            $oppId,
+            (int)$opp->prospect_id
+        );
+        $this->mkt_sys->recordForecastSnapshot($oppId, 'value_updated', $userId);
+        $this->db->trans_complete();
+
+        if ($this->db->trans_status() === false) {
+            return ['status' => 'error', 'message' => 'Gagal menyimpan perubahan Nilai Opportunity.'];
+        }
+        return ['status' => 'success', 'message' => "Nilai Opportunity {$opp->opportunity_code} berhasil diperbarui menjadi Rp " . number_format($newVal, 0, ',', '.') . '.'];
+    }
+
     public function saveOpportunityLine(int $oppId, array $data, string $reason, int $userId, bool $recalcAndSnapshot = true): array
     {
         $opp = $this->db->get_where('mkt_opportunities', ['id' => $oppId, 'deleted' => 0])->row();
@@ -2353,7 +2467,7 @@ class Md_marketing_ops extends CI_Model
         }
 
         $qty       = max(0.01, (float)($data['rencana_qty'] ?? 1));
-        $unitPrice = max(0.0, (float)($data['est_unit_price'] ?? 0));
+        $unitPrice = $this->_parseNumericMoney($data['est_unit_price'] ?? 0);
         $totalVal  = round($qty * $unitPrice, 2);
 
         $orderDate    = !empty($data['target_order_date']) ? $data['target_order_date'] : null;
@@ -2599,11 +2713,10 @@ class Md_marketing_ops extends CI_Model
             }
         }
 
-        $subtotal = max(0.0, (float)($data['subtotal'] ?? 0));
-        $discount = max(0.0, (float)($data['discount'] ?? 0));
-        $total    = isset($data['total_amount']) && (float)$data['total_amount'] > 0
-            ? (float)$data['total_amount']
-            : max(0.0, $subtotal - $discount);
+        $subtotal = $this->_parseNumericMoney($data['subtotal'] ?? 0);
+        $discount = $this->_parseNumericMoney($data['discount'] ?? 0);
+        $rawTotal = isset($data['total_amount']) ? $this->_parseNumericMoney($data['total_amount']) : 0.0;
+        $total    = $rawTotal > 0 ? $rawTotal : max(0.0, $subtotal - $discount);
         $status   = in_array(($data['status'] ?? 'Sent'), ['Draft', 'Sent', 'Revised', 'Won', 'Lost', 'Expired'], true) ? $data['status'] : 'Sent';
 
         $this->db->insert('mkt_quotations', [
@@ -2671,7 +2784,9 @@ class Md_marketing_ops extends CI_Model
             return ['status' => 'error', 'message' => 'Opportunity ini sudah berstatus CLOSED-WON tervalidasi.'];
         }
         $docType = trim((string)($data['closing_doc_type'] ?? ''));
-        $val     = max(0.0, (float)($data['closing_validated_value'] ?? $opp->opportunity_value));
+        $val     = isset($data['closing_validated_value']) && trim((string)$data['closing_validated_value']) !== ''
+            ? $this->_parseNumericMoney($data['closing_validated_value'])
+            : (float)$opp->opportunity_value;
         $cDate   = trim((string)($data['closing_date'] ?? date('Y-m-d')));
         if ($docType === '' || $val <= 0) {
             return ['status' => 'error', 'message' => 'Jenis dokumen bukti closing dan nilai transaksi wajib diisi.'];

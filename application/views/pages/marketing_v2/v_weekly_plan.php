@@ -323,13 +323,25 @@ $reschedActs = $carryover['rescheduled'] ?? [];
                     </div>
 
                     <div class="row">
-                        <?php if ($is_manager): ?>
+                        <?php if ($is_manager):
+                            $currUid = (int)sessPenggunaId();
+                            $currInMkt = false;
+                            foreach ($marketing_users as $muCheck) {
+                                if ((int)$muCheck['pengguna_id'] === $currUid) {
+                                    $currInMkt = true;
+                                    break;
+                                }
+                            }
+                        ?>
                         <div class="col-md-4">
                             <div class="form-group">
                                 <label class="font-weight-bold">Nama Marketing <span class="text-danger">*</span></label>
                                 <select name="marketing_id" id="planMarketing" class="form-control">
+                                    <?php if (!$currInMkt && $currUid > 0): ?>
+                                        <option value="<?= $currUid ?>" selected><?= htmlspecialchars((function_exists('sessNama') && sessNama() ? sessNama() : 'Akun Saya')) ?> (Akun Saya)</option>
+                                    <?php endif; ?>
                                     <?php foreach ($marketing_users as $mu): ?>
-                                        <option value="<?= (int)$mu['pengguna_id'] ?>" <?= (int)$mu['pengguna_id'] === (int)sessPenggunaId() ? 'selected' : '' ?>><?= htmlspecialchars($mu['nama']) ?></option>
+                                        <option value="<?= (int)$mu['pengguna_id'] ?>" <?= (int)$mu['pengguna_id'] === $currUid ? 'selected' : '' ?>><?= htmlspecialchars($mu['nama']) ?></option>
                                     <?php endforeach; ?>
                                 </select>
                             </div>
@@ -338,15 +350,8 @@ $reschedActs = $carryover['rescheduled'] ?? [];
                         <div class="<?= $is_manager ? 'col-md-5' : 'col-md-7' ?>">
                             <div class="form-group">
                                 <label class="font-weight-bold">Nama Customer (Database Customer) <span class="text-danger">*</span></label>
-                                <select name="prospect_id" id="planProspect" class="form-control select2-modal" required>
-                                    <option value="">-- Pilih Customer / RS / Klinik --</option>
-                                    <?php foreach ($prospects as $pr): ?>
-                                        <option value="<?= (int)$pr['id'] ?>"
-                                            data-code="<?= htmlspecialchars($pr['kodecaloncustomer'] ?: '-') ?>"
-                                            data-prov="<?= htmlspecialchars($pr['nama_provinsi'] ?: '-') ?>">
-                                            <?= htmlspecialchars($pr['namacaloncustomer']) ?> (<?= htmlspecialchars($pr['nama_provinsi'] ?: '-') ?>)
-                                        </option>
-                                    <?php endforeach; ?>
+                                <select name="prospect_id" id="planProspect" class="form-control select2-prospect-ajax" required>
+                                    <option value="">-- Ketik nama RS / Klinik / Customer --</option>
                                 </select>
                             </div>
                         </div>
@@ -597,7 +602,9 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#planPic').html('<option value="">Memuat PIC...</option>');
         $('#planExistingOppsHint').addClass('d-none').html('');
 
-        $.getJSON('<?= base_url('marketing_plan/get_prospect_activity_context/') ?>' + prospectId, function(res) {
+        const mktId = $('#planMarketing').length ? ($('#planMarketing').val() || '') : '';
+        const ctxUrl = '<?= base_url('marketing_plan/get_prospect_activity_context/') ?>' + prospectId + (mktId ? ('?marketing_id=' + encodeURIComponent(mktId)) : '');
+        $.getJSON(ctxUrl, function(res) {
             const data = (res && res.data) ? res.data : {};
             if (data.prospect) {
                 $('#planCustCode').text(data.prospect.kodecaloncustomer || '-');
@@ -638,6 +645,68 @@ document.addEventListener('DOMContentLoaded', function() {
         if (pid) loadProspectContext(pid, null, true);
     });
 
+    $('#planMarketing').on('change', function() {
+        const pid = $('#planProspect').val();
+        if (pid) loadProspectContext(pid, $('#planPic').val(), false);
+    });
+
+    function initProspectSelect2() {
+        if (!$.fn.select2) return;
+        const $sel = $('#planProspect');
+        if ($sel.hasClass('select2-hidden-accessible')) return;
+        $sel.select2({
+            dropdownParent: $('#modalPlan'),
+            width: '100%',
+            placeholder: '-- Ketik nama RS / Klinik / Customer --',
+            allowClear: true,
+            ajax: {
+                url: '<?= base_url('marketing_plan/search_prospects') ?>',
+                dataType: 'json',
+                delay: 200,
+                data: params => ({ q: params.term || '', page: params.page || 1 }),
+                processResults: data => data || { results: [] },
+                cache: true
+            }
+        });
+    }
+
+    function setPlanProspect(id, nama, prov, code) {
+        const $sel = $('#planProspect');
+        if (!id) {
+            $sel.val(null).trigger('change.select2');
+            return;
+        }
+        const label = (nama || ('Customer #' + id)) + (prov ? (' (' + prov + ')') : '');
+        $sel.find('option[value="' + id + '"]').remove();
+        const opt = new Option(label, id, true, true);
+        $(opt).attr('data-code', code || '-').attr('data-prov', prov || '-');
+        $sel.append(opt).trigger('change.select2');
+    }
+
+    function setPlanMarketingValue(mktId, mktName) {
+        const $sel = $('#planMarketing');
+        if (!$sel.length || !mktId) return;
+        const valStr = String(mktId);
+        if (!$sel.find('option[value="' + valStr + '"]').length) {
+            $sel.append(new Option(mktName || ('User #' + valStr), valStr, false, false));
+        }
+        $sel.val(valStr);
+    }
+
+    function initSourcePickerSelect2(placeholderText) {
+        if (!$.fn.select2) return;
+        const $sp = $('#planSourcePicker');
+        if ($sp.hasClass('select2-hidden-accessible')) {
+            $sp.select2('destroy');
+        }
+        $sp.select2({
+            dropdownParent: $('#modalPlan'),
+            width: '100%',
+            placeholder: placeholderText || '-- Ketik nama RS / Prospek / Produk untuk mencari --',
+            allowClear: true
+        });
+    }
+
     function openNewPlanModal(defaultSourceMode) {
         $('#formPlan')[0].reset();
         $('#planId, #planSourcePlanId, #planSourceActId').val('');
@@ -647,11 +716,13 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#planExistingOppsHint').addClass('d-none');
         $('#chkSearchingNeed').prop('checked', false).trigger('change');
         $('#modalPlanTitle').html('<i class="fas fa-calendar-plus mr-1"></i> Input Rencana Aktivitas Mingguan');
-        $('#planSourceMode').val(defaultSourceMode || 'new').trigger('change');
-        $('#modalPlan').modal('show');
-        if ($.fn.select2) {
-            $('.select2-modal').select2({ dropdownParent: $('#modalPlan'), width: '100%' }).trigger('change.select2');
+        if ($('#planMarketing').length) {
+            $('#planMarketing').val('<?= (int)sessPenggunaId() ?>');
         }
+        $('#modalPlan').modal('show');
+        initProspectSelect2();
+        setPlanProspect(null);
+        $('#planSourceMode').val(defaultSourceMode || 'new').trigger('change');
     }
 
     $('#btnNewPlan').on('click', () => openNewPlanModal('new'));
@@ -659,24 +730,35 @@ document.addEventListener('DOMContentLoaded', function() {
 
     $('#planSourceMode').on('change', function() {
         const mode = $(this).val();
+        const $sp = $('#planSourcePicker');
+        if ($sp.hasClass('select2-hidden-accessible')) {
+            $sp.select2('destroy');
+        }
         if (mode === 'new') {
+            $sp.empty();
             $('#planSourcePickerWrap').addClass('d-none');
             return;
         }
         $('#planSourcePickerWrap').removeClass('d-none');
-        let h = '<option value="">-- Pilih untuk mengisi form otomatis --</option>';
+        let h = '<option value=""></option>';
+        let ph = '-- Ketik nama RS / Prospek / Produk untuk mencari --';
         if (mode === 'reschedule') {
-            $('#planSourcePickerLabel').text('Pilih dari Aktivitas Reschedule');
+            $('#planSourcePickerLabel').text('Pilih / Cari dari Aktivitas Reschedule');
+            ph = '-- Ketik nama prospek / RS / produk reschedule --';
             reschedActs.forEach(r => {
-                h += `<option value="${r.id}">${escHtml(r.reschedule_date || r.actual_date)} | ${escHtml(r.prospect_nama)} (${escHtml(r.nama_provinsi || '-')}) — ${escHtml(r.produk_topik || '-')}</option>`;
+                const mktTag = r.marketing_nama ? ` [${r.marketing_nama}]` : '';
+                h += `<option value="${r.id}">${escHtml(r.reschedule_date || r.actual_date)} | ${escHtml(r.prospect_nama)} (${escHtml(r.nama_provinsi || '-')})${escHtml(mktTag)} — ${escHtml(r.produk_topik || '-')}</option>`;
             });
         } else {
-            $('#planSourcePickerLabel').text('Pilih dari Weekly Plan Minggu Sebelumnya');
+            $('#planSourcePickerLabel').text('Pilih / Cari dari Weekly Plan Minggu Sebelumnya');
+            ph = '-- Ketik nama prospek / RS / produk weekly plan --';
             prevPlans.forEach(p => {
-                h += `<option value="${p.id}">${escHtml(p.planned_date)} | ${escHtml(p.prospect_nama)} (${escHtml(p.nama_provinsi || '-')}) — ${escHtml(p.produk_topik || '-')}</option>`;
+                const mktTag = p.marketing_nama ? ` [${p.marketing_nama}]` : '';
+                h += `<option value="${p.id}">${escHtml(p.planned_date)} | ${escHtml(p.prospect_nama)} (${escHtml(p.nama_provinsi || '-')})${escHtml(mktTag)} — ${escHtml(p.produk_topik || '-')}</option>`;
             });
         }
-        $('#planSourcePicker').html(h);
+        $sp.html(h);
+        initSourcePickerSelect2(ph);
     });
 
     function populateFromPlanObj(pl, isEdit) {
@@ -684,12 +766,15 @@ document.addEventListener('DOMContentLoaded', function() {
         if (isEdit) {
             $('#planId').val(pl.id || '');
             $('#modalPlanTitle').html('<i class="fas fa-edit mr-1"></i> Edit Weekly Plan ' + escHtml(pl.plan_code || ''));
+            if (pl.marketing_id) {
+                setPlanMarketingValue(pl.marketing_id, pl.marketing_nama);
+            }
         } else {
             $('#planId').val('');
             $('#planSourcePlanId').val(pl.id || '');
             $('#modalPlanTitle').html('<i class="fas fa-redo mr-1"></i> Lanjutkan Follow-up dari ' + escHtml(pl.plan_code || ''));
         }
-        $('#planProspect').val(pl.prospect_id || '').trigger('change.select2');
+        setPlanProspect(pl.prospect_id, pl.prospect_nama, pl.nama_provinsi, pl.prospect_code);
         $('#planDate').val(isEdit ? (pl.planned_date || '') : '<?= date('Y-m-d', strtotime('+7 days')) ?>');
         $('#planActivityType').val(pl.activity_type || 'FU BY PHONE');
         $('#planObjective').val(pl.objective || '');
@@ -714,7 +799,7 @@ document.addEventListener('DOMContentLoaded', function() {
             if (!r) return;
             $('#planSourceActId').val(r.id);
             $('#planSourcePlanId').val(r.plan_id || '');
-            $('#planProspect').val(r.prospect_id || '').trigger('change.select2');
+            setPlanProspect(r.prospect_id, r.prospect_nama, r.nama_provinsi, r.prospect_code);
             $('#planDate').val(r.reschedule_date || '<?= date('Y-m-d', strtotime('+1 day')) ?>');
             $('#planActivityType').val(r.activity_type || 'FU BY PHONE');
             $('#planObjective').val(r.next_action ? ('Follow-up reschedule: ' + r.next_action) : 'Follow-up aktivitas reschedule');

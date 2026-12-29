@@ -77,11 +77,11 @@ $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null
                 </div>
                 <div class="col-md-3 mb-2">
                     <label class="small font-weight-bold mb-1">Prospect / Customer</label>
-                    <select name="prospect_id" class="form-control form-control-sm">
+                    <select name="prospect_id" id="kpiProspectFilter" class="form-control form-control-sm">
                         <option value="">Semua Prospect / Customer</option>
-                        <?php foreach (($prospects ?? []) as $pr): ?>
-                            <option value="<?= (int)$pr['id'] ?>" <?= (int)($f['prospect_id'] ?? 0) === (int)$pr['id'] ? 'selected' : '' ?>><?= htmlspecialchars($pr['namacaloncustomer']) ?></option>
-                        <?php endforeach; ?>
+                        <?php if (!empty($selected_prospect_opt)): ?>
+                            <option value="<?= (int)$selected_prospect_opt['id'] ?>" selected><?= htmlspecialchars($selected_prospect_opt['namacaloncustomer']) ?> (<?= htmlspecialchars($selected_prospect_opt['nama_provinsi'] ?: '-') ?>)</option>
+                        <?php endif; ?>
                     </select>
                 </div>
             </div>
@@ -90,8 +90,11 @@ $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null
                     <label class="small font-weight-bold mb-1">Opportunity</label>
                     <select name="opportunity_id" class="form-control form-control-sm">
                         <option value="">Semua Opportunity</option>
-                        <?php foreach (($opportunity_options ?? []) as $oo): ?>
-                            <option value="<?= (int)$oo['id'] ?>" <?= (int)($f['opportunity_id'] ?? 0) === (int)$oo['id'] ? 'selected' : '' ?>><?= htmlspecialchars($oo['opportunity_code'] . ' — ' . mb_strimwidth((string)$oo['title'], 0, 28, '..')) ?></option>
+                        <?php foreach (($opportunity_options ?? []) as $oo):
+                            $ooTitle = (string)$oo['title'];
+                            $ooShort = strlen($ooTitle) > 28 ? substr($ooTitle, 0, 26) . '..' : $ooTitle;
+                        ?>
+                            <option value="<?= (int)$oo['id'] ?>" <?= (int)($f['opportunity_id'] ?? 0) === (int)$oo['id'] ? 'selected' : '' ?>><?= htmlspecialchars($oo['opportunity_code'] . ' — ' . $ooShort) ?></option>
                         <?php endforeach; ?>
                     </select>
                 </div>
@@ -132,7 +135,7 @@ $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null
                 </div>
                 <div class="col-md-2 d-flex flex-wrap mb-1" style="gap: 5px;">
                     <button type="submit" class="btn btn-sm btn-primary"><i class="fas fa-filter mr-1"></i> Terapkan</button>
-                    <a href="<?= base_url('marketing_dashboard') ?>" class="btn btn-sm btn-outline-secondary" title="Reset Filter"><i class="fas fa-undo"></i></a>
+                    <a href="<?= base_url('marketing_dashboard/kpi') ?>" class="btn btn-sm btn-outline-secondary" title="Reset Filter"><i class="fas fa-undo"></i></a>
                     <a href="<?= base_url('marketing_dashboard/export_excel?' . $exportQs) ?>" class="btn btn-sm btn-success" title="Export Excel 5 Sheet"><i class="fas fa-file-excel"></i></a>
                 </div>
             </div>
@@ -695,6 +698,21 @@ $exportQs = http_build_query(array_filter($f, function ($v) { return $v !== null
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
+    if (window.jQuery && $.fn.select2) {
+        $('#kpiProspectFilter').select2({
+            width: '100%',
+            placeholder: 'Semua Prospect / Customer',
+            allowClear: true,
+            ajax: {
+                url: '<?= base_url('marketing_plan/search_prospects') ?>',
+                dataType: 'json',
+                delay: 200,
+                data: params => ({ q: params.term || '', page: params.page || 1 }),
+                processResults: data => data || { results: [] },
+                cache: true
+            }
+        });
+    }
     if (typeof Chart !== 'undefined') {
         const pipeMonths = <?= json_encode($pm['by_month']) ?>;
         const elPipe = document.getElementById('chartPipelineMonthly');

@@ -322,15 +322,8 @@ $preselectedPlanId = (int)$this->input->get('plan_id');
                         <div class="col-md-5">
                             <div class="form-group">
                                 <label class="font-weight-bold">Nama Customer <span class="text-danger">*</span></label>
-                                <select name="prospect_id" id="actProspect" class="form-control select2-act" required>
-                                    <option value="">-- Pilih Customer / RS / Klinik --</option>
-                                    <?php foreach ($prospects as $pr): ?>
-                                        <option value="<?= (int)$pr['id'] ?>"
-                                            data-code="<?= htmlspecialchars($pr['kodecaloncustomer'] ?: '-') ?>"
-                                            data-prov="<?= htmlspecialchars($pr['nama_provinsi'] ?: '-') ?>">
-                                            <?= htmlspecialchars($pr['namacaloncustomer']) ?> (<?= htmlspecialchars($pr['nama_provinsi'] ?: '-') ?>)
-                                        </option>
-                                    <?php endforeach; ?>
+                                <select name="prospect_id" id="actProspect" class="form-control select2-act-ajax" required>
+                                    <option value="">-- Ketik nama RS / Klinik / Customer --</option>
                                 </select>
                                 <small class="text-muted">Wilayah: <strong id="actCustProv">-</strong> &bull; ID: <strong id="actCustCode">-</strong></small>
                             </div>
@@ -420,7 +413,7 @@ $preselectedPlanId = (int)$this->input->get('plan_id');
                         <div class="col-md-3">
                             <div class="form-group">
                                 <label class="font-weight-bold">Nilai Kompetitor (Rp)</label>
-                                <input type="number" step="1000" min="0" name="competitor_value" id="actCompVal" class="form-control" placeholder="0">
+                                <input type="text" inputmode="numeric" name="competitor_value" id="actCompVal" class="form-control mkt-rp-input" placeholder="0" autocomplete="off">
                             </div>
                         </div>
                         <div class="col-md-5">
@@ -483,6 +476,19 @@ $preselectedPlanId = (int)$this->input->get('plan_id');
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     const escHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    function fmtRpFromNum(val) {
+        if (val === null || val === undefined || val === '') return '';
+        const n = Math.round(Number(val) || 0);
+        return n > 0 ? n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') : '';
+    }
+    function fmtRpLive(raw) {
+        const cleaned = String(raw == null ? '' : raw).replace(/,\d{1,2}$/, '').replace(/[^\d]/g, '').replace(/^0+(?=\d)/, '');
+        return cleaned ? cleaned.replace(/\B(?=(\d{3})+(?!\d))/g, '.') : '';
+    }
+    $(document).on('input', '.mkt-rp-input', function() {
+        const formatted = fmtRpLive($(this).val());
+        if ($(this).val() !== formatted) $(this).val(formatted);
+    });
     const products = <?= json_encode(array_map(function ($p) use ($stock_map) {
         $bid = (int)$p['id_barang'];
         return [
@@ -567,7 +573,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     </div>
                     <div class="col-md-4 mb-1">
                         <label class="small font-weight-bold mb-0">Nilai Opportunity (Rp)</label>
-                        <input type="number" step="1000" min="0" name="item_opp_value[]" class="form-control form-control-sm" value="${Number(it.opportunity_value || 0)}" placeholder="0">
+                        <input type="text" inputmode="numeric" name="item_opp_value[]" class="form-control form-control-sm mkt-rp-input" value="${escHtml(fmtRpFromNum(it.opportunity_value))}" placeholder="Contoh: 500.000.000" autocomplete="off">
                     </div>
                     <div class="col-md-3 mb-1">
                         <label class="small font-weight-bold mb-0">Peluang Keberhasilan (%)</label>
@@ -615,7 +621,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 return;
             }
             $c.find('[name="item_opportunity_id[]"]').val(match.id);
-            if (Number(match.opportunity_value || 0) > 0) $c.find('[name="item_opp_value[]"]').val(match.opportunity_value);
+            if (Number(match.opportunity_value || 0) > 0) $c.find('[name="item_opp_value[]"]').val(fmtRpFromNum(match.opportunity_value));
             if (match.expected_closing_month) $c.find('[name="item_exp_closing[]"]').val(match.expected_closing_month);
         }
     });
@@ -647,7 +653,9 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#actPic').html('<option value="">Memuat PIC...</option>');
         $('#actExistingModInfo').text('');
 
-        $.getJSON('<?= base_url('marketing_plan/get_prospect_activity_context/') ?>' + prospectId, function(res) {
+        const ownerId = $('#actOwner').length ? ($('#actOwner').val() || '') : '';
+        const ctxUrl = '<?= base_url('marketing_plan/get_prospect_activity_context/') ?>' + prospectId + (ownerId ? ('?marketing_id=' + encodeURIComponent(ownerId)) : '');
+        $.getJSON(ctxUrl, function(res) {
             const d = (res && res.data) ? res.data : {};
             if (d.prospect) {
                 $('#actCustCode').text(d.prospect.kodecaloncustomer || '-');
@@ -681,6 +689,26 @@ document.addEventListener('DOMContentLoaded', function() {
                 } else {
                     addActItemCard({});
                 }
+            } else if (currentProspectOpps.length) {
+                // Backfill nilai opportunity & ID eksisting ke kartu yang berasal dari Weekly Plan
+                $('#actItemsContainer .act-item-card').each(function() {
+                    const $c = $(this);
+                    const bid = parseInt($c.find('.ai-barang').val() || 0);
+                    const nama = ($c.find('.ai-nama').val() || '').trim().toLowerCase();
+                    const match = currentProspectOpps.find(o => o.is_mine && ((bid > 0 && parseInt(o.id_barang || 0) === bid) || (nama && String(o.nama_produk || '').toLowerCase() === nama)));
+                    if (match) {
+                        if (!$c.find('[name="item_opportunity_id[]"]').val()) {
+                            $c.find('[name="item_opportunity_id[]"]').val(match.id);
+                        }
+                        const $valInp = $c.find('[name="item_opp_value[]"]');
+                        if (!$valInp.val().trim() && Number(match.opportunity_value || 0) > 0) {
+                            $valInp.val(fmtRpFromNum(match.opportunity_value));
+                        }
+                        if (match.expected_closing_month && !$c.find('[name="item_exp_closing[]"]').val()) {
+                            $c.find('[name="item_exp_closing[]"]').val(match.expected_closing_month);
+                        }
+                    }
+                });
             }
         });
     }
@@ -690,13 +718,46 @@ document.addEventListener('DOMContentLoaded', function() {
         if (pid) loadActProspectContext(pid, null, true);
     });
 
+    function initActProspectSelect2() {
+        if (!$.fn.select2) return;
+        const $sel = $('#actProspect');
+        if ($sel.hasClass('select2-hidden-accessible')) return;
+        $sel.select2({
+            dropdownParent: $('#modalActivity'),
+            width: '100%',
+            placeholder: '-- Ketik nama RS / Klinik / Customer --',
+            allowClear: true,
+            ajax: {
+                url: '<?= base_url('marketing_plan/search_prospects') ?>',
+                dataType: 'json',
+                delay: 200,
+                data: params => ({ q: params.term || '', page: params.page || 1 }),
+                processResults: data => data || { results: [] },
+                cache: true
+            }
+        });
+    }
+
+    function setActProspect(id, nama, prov, code) {
+        const $sel = $('#actProspect');
+        if (!id) {
+            $sel.val(null).trigger('change.select2');
+            return;
+        }
+        const label = (nama || ('Customer #' + id)) + (prov ? (' (' + prov + ')') : '');
+        $sel.find('option[value="' + id + '"]').remove();
+        const opt = new Option(label, id, true, true);
+        $(opt).attr('data-code', code || '-').attr('data-prov', prov || '-');
+        $sel.append(opt).trigger('change.select2');
+    }
+
     function openActivityFromPlan(planId) {
         openNewActModal();
         const pl = approvedPlans.find(x => parseInt(x.id) === parseInt(planId));
         if (!pl) return;
         $('#actPlan').val(pl.id);
         $('#actCategory').val('Planned').trigger('change');
-        $('#actProspect').val(pl.prospect_id).trigger('change.select2');
+        setActProspect(pl.prospect_id, pl.prospect_nama, pl.nama_provinsi, pl.prospect_code);
         $('#actType').val(pl.activity_type || 'FU BY PHONE');
         $('#actItemsContainer').empty();
         if (pl.items && pl.items.length) {
@@ -719,7 +780,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const pl = approvedPlans.find(x => parseInt(x.id) === pid);
             if (pl) {
                 $('#actCategory').val('Planned').trigger('change');
-                $('#actProspect').val(pl.prospect_id).trigger('change.select2');
+                setActProspect(pl.prospect_id, pl.prospect_nama, pl.nama_provinsi, pl.prospect_code);
                 $('#actType').val(pl.activity_type || 'FU BY PHONE');
                 $('#actItemsContainer').empty();
                 if (pl.items && pl.items.length) {
@@ -749,9 +810,8 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#actCustCode, #actCustProv').text('-');
         $('#modalActTitle').html('<i class="fas fa-clipboard-check mr-1"></i> Input Daily Activity Marketing');
         $('#modalActivity').modal('show');
-        if ($.fn.select2) {
-            $('.select2-act').select2({ dropdownParent: $('#modalActivity'), width: '100%' }).trigger('change.select2');
-        }
+        initActProspectSelect2();
+        setActProspect(null);
     }
 
     $('#btnNewActivity').on('click', () => {
@@ -772,14 +832,14 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#actCategory').val(a.execution_category || 'Planned').trigger('change');
         $('#actDate').val(a.actual_date || '');
         $('#actRescheduleDate').val(a.reschedule_date || '');
-        $('#actProspect').val(a.prospect_id || '').trigger('change.select2');
+        setActProspect(a.prospect_id, a.prospect_nama, a.nama_provinsi, a.prospect_code);
         $('#actType').val(a.activity_type || 'FU BY PHONE');
         $('#actPicName').val(a.actual_pic_name || '');
         $('#actResultSummary').val(a.result_summary || '');
         $('#actNextAction').val(a.next_action || '');
         $('#actNextFollowup').val(a.next_followup_date || '');
         $('#actCompName').val(a.competitor_name || '');
-        $('#actCompVal').val(a.competitor_value || '');
+        $('#actCompVal').val(fmtRpFromNum(a.competitor_value));
         $('#actGdrive').val(a.gdrive_link || '');
 
         const outs = String(a.output_tags || '').split(',').map(x => x.trim().toUpperCase());

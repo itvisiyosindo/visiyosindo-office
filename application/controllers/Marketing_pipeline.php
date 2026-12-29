@@ -85,12 +85,8 @@ class Marketing_pipeline extends CI_Controller
         $page_data['kategori_filter']     = $kategori;
         $page_data['brand_filter']        = $brand;
         $page_data['barang_filter']       = $idBarang;
-        $page_data['prospects']           = $this->mkt_sys->getProspectList();
-        $page_data['products']            = $this->mkt_sys->getProductCatalog();
         $page_data['marketing_users']     = $this->mkt_sys->getMarketingUsers();
         $page_data['provinces']           = $this->mkt_ana->getAvailableProvinces();
-        $page_data['categories']          = $this->mkt_ana->getAvailableCategories();
-        $page_data['brands']              = $this->mkt_ana->getAvailableBrands();
         $page_data['lost_reason_options'] = Md_marketing_system::LOST_REASON_OPTIONS;
 
         $this->load->view('index', $page_data);
@@ -135,9 +131,9 @@ class Marketing_pipeline extends CI_Controller
         $page_data['status_filter']    = $status;
         $page_data['is_manager']       = $isManager;
         $page_data['can_transfer']     = $this->mkt_sys->canApproveWeeklyPlan($uid);
-        $page_data['prospects']        = $this->mkt_sys->getProspectList();
-        $page_data['marketing_users']  = $this->mkt_sys->getMarketingUsers();
-        $page_data['provinces']        = $this->mkt_ana->getAvailableProvinces();
+        $page_data['selected_prospect_opt'] = $this->mkt_sys->getProspectOptionById($prospectId);
+        $page_data['marketing_users']       = $this->mkt_sys->getMarketingUsers();
+        $page_data['provinces']             = $this->mkt_ana->getAvailableProvinces();
 
         $this->load->view('index', $page_data);
     }
@@ -292,6 +288,22 @@ class Marketing_pipeline extends CI_Controller
             (string)$this->input->post('reason', true),
             $uid
         );
+        $this->_json($res);
+    }
+
+    public function update_value()
+    {
+        grantAccessFor('all');
+        $uid   = (int)sessPenggunaId();
+        $oppId = (int)$this->input->post('opportunity_id');
+        if (!$this->_canEditOpp($oppId, $uid)) {
+            $this->_json(['status' => 'error', 'message' => 'Hanya Marketing Owner atau Manajemen yang dapat mengubah Nilai Opportunity ini.']);
+            return;
+        }
+        $res = $this->mkt_ops->updateOpportunityValue($oppId, $this->input->post(null, true), $uid);
+        if ($res['status'] === 'success') {
+            addLog('Update Nilai Opportunity Marketing', $res['message']);
+        }
         $this->_json($res);
     }
 

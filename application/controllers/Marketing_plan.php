@@ -52,10 +52,9 @@ class Marketing_plan extends CI_Controller
         $page_data['plans']             = $this->mkt_ops->getWeeklyPlans($filters);
         $page_data['carryover']         = $this->mkt_ops->getCarryoverCandidates($isManager ? null : $uid);
         $page_data['transfers']         = $this->mkt_ops->getTransferRequests();
-        $page_data['prospects']         = $this->mkt_sys->getProspectList();
         $page_data['provinces']         = $this->mkt_ana->getAvailableProvinces();
         $page_data['products']          = $this->mkt_sys->getProductCatalog();
-        $page_data['stock_map']         = $this->mkt_sys->getStockReadinessMap();
+        $page_data['stock_map']         = $this->mkt_sys->getStockReadinessMap([], false);
         $page_data['marketing_users']   = $this->mkt_sys->getMarketingUsers();
         $page_data['activity_types']    = Md_marketing_system::ACTIVITY_TYPES;
         $page_data['prob_master']       = $this->mkt_sys->getProbabilityMaster();
@@ -103,11 +102,10 @@ class Marketing_plan extends CI_Controller
             'approved_unrealized_only' => true,
             'marketing_id'             => $isManager ? null : $uid,
         ]);
-        $page_data['prospects']           = $this->mkt_sys->getProspectList();
         $page_data['products']            = $this->mkt_sys->getProductCatalog();
-        $page_data['stock_map']           = $this->mkt_sys->getStockReadinessMap();
+        $page_data['stock_map']           = $this->mkt_sys->getStockReadinessMap([], false);
         $page_data['marketing_users']     = $this->mkt_sys->getMarketingUsers();
-        $page_data['active_users']        = $this->mkt_sys->getActiveUsers();
+        $page_data['active_users']        = $isManager ? $this->mkt_sys->getActiveUsers() : [];
         $page_data['activity_types']      = Md_marketing_system::ACTIVITY_TYPES;
         $page_data['output_options']      = Md_marketing_system::OUTPUT_OPTIONS;
         $page_data['lost_reason_options'] = Md_marketing_system::LOST_REASON_OPTIONS;
@@ -397,10 +395,21 @@ class Marketing_plan extends CI_Controller
         $this->_json(['status' => 'success', 'data' => $rows]);
     }
 
+    public function search_prospects()
+    {
+        grantAccessFor('all');
+        $q    = trim((string)$this->input->get('q', true));
+        $page = max(1, (int)($this->input->get('page') ?: 1));
+        $this->_json($this->mkt_sys->searchProspects($q, 30, $page));
+    }
+
     public function get_prospect_activity_context($prospectId)
     {
         grantAccessFor('all');
-        $ctx = $this->mkt_ops->getProspectActivityContext((int)$prospectId, (int)sessPenggunaId());
+        $uid = (int)sessPenggunaId();
+        $mktParam = (int)$this->input->get('marketing_id');
+        $effectiveOwner = ($mktParam > 0 && $this->mkt_sys->isMarketingManagerOrAdmin()) ? $mktParam : $uid;
+        $ctx = $this->mkt_ops->getProspectActivityContext((int)$prospectId, $effectiveOwner);
         $this->_json(['status' => 'success', 'data' => $ctx]);
     }
 

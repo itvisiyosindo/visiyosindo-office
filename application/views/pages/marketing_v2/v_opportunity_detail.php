@@ -134,8 +134,11 @@ $isClosedWon = ($opp['funnel_status'] === 'CLOSED-WON' && $opp['closing_validati
                                     <span class="badge badge-light border ml-1"><?= htmlspecialchars($ln['brand']) ?></span>
                                 <?php endif; ?><br>
                                 <small class="text-muted"><?= htmlspecialchars($ln['kategori'] ?: '-') ?> • <?= htmlspecialchars($ln['alasan_order'] ?: '-') ?></small>
-                                <?php if (!empty($ln['catatan_kesiapan'])): ?>
-                                    <br><small class="text-info"><i class="fas fa-info-circle"></i> <?= htmlspecialchars(mb_strimwidth((string)$ln['catatan_kesiapan'], 0, 70, '...')) ?></small>
+                                <?php if (!empty($ln['catatan_kesiapan'])):
+                                    $ckTxt = (string)$ln['catatan_kesiapan'];
+                                    $ckShort = strlen($ckTxt) > 70 ? substr($ckTxt, 0, 67) . '...' : $ckTxt;
+                                ?>
+                                    <br><small class="text-info"><i class="fas fa-info-circle"></i> <?= htmlspecialchars($ckShort) ?></small>
                                 <?php endif; ?>
                                 <?php if (!empty($ln['evidence_path'])): ?>
                                     <br><a href="<?= base_url($ln['evidence_path']) ?>" target="_blank" class="badge badge-outline-primary"><i class="fas fa-paperclip"></i> Evidence</a>
@@ -462,7 +465,7 @@ $isClosedWon = ($opp['funnel_status'] === 'CLOSED-WON' && $opp['closing_validati
                         <div class="col-md-6">
                             <div class="form-group">
                                 <label class="font-weight-bold">Estimasi Harga / Unit (Rp)</label>
-                                <input type="number" step="1000" min="0" name="est_unit_price" id="lnPrice" class="form-control" value="0">
+                                <input type="text" inputmode="numeric" name="est_unit_price" id="lnPrice" class="form-control mkt-rp-input" value="" placeholder="Contoh: 500.000.000" autocomplete="off">
                             </div>
                         </div>
                     </div>
@@ -661,13 +664,13 @@ $isClosedWon = ($opp['funnel_status'] === 'CLOSED-WON' && $opp['closing_validati
                         <div class="col-md-6">
                             <div class="form-group">
                                 <label class="font-weight-bold">Subtotal (Rp)</label>
-                                <input type="number" name="subtotal" class="form-control" value="<?= (float)$opp['opportunity_value'] ?>">
+                                <input type="text" inputmode="numeric" name="subtotal" class="form-control mkt-rp-input" value="<?= (float)$opp['opportunity_value'] > 0 ? number_format((float)$opp['opportunity_value'], 0, ',', '.') : '' ?>" placeholder="0" autocomplete="off">
                             </div>
                         </div>
                         <div class="col-md-6">
                             <div class="form-group">
                                 <label class="font-weight-bold">Diskon (Rp)</label>
-                                <input type="number" name="discount" class="form-control" value="0">
+                                <input type="text" inputmode="numeric" name="discount" class="form-control mkt-rp-input" value="" placeholder="0" autocomplete="off">
                             </div>
                         </div>
                     </div>
@@ -718,7 +721,7 @@ $isClosedWon = ($opp['funnel_status'] === 'CLOSED-WON' && $opp['closing_validati
                     </div>
                     <div class="form-group">
                         <label class="font-weight-bold">Nilai Transaksi Closing (Rp) <span class="text-danger">*</span></label>
-                        <input type="number" name="closing_validated_value" class="form-control" value="<?= (float)$opp['opportunity_value'] ?>" required>
+                        <input type="text" inputmode="numeric" name="closing_validated_value" class="form-control mkt-rp-input" value="<?= (float)$opp['opportunity_value'] > 0 ? number_format((float)$opp['opportunity_value'], 0, ',', '.') : '' ?>" placeholder="Contoh: 500.000.000" autocomplete="off" required>
                     </div>
                     <div class="form-group">
                         <label class="font-weight-bold">Tanggal Closing</label>
@@ -800,7 +803,8 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#lnBrand').val(ln.brand || '');
         $('#lnQty').val(ln.rencana_qty);
         $('#lnUom').val(ln.uom || 'unit');
-        $('#lnPrice').val(ln.est_unit_price);
+        const prNum = Math.round(Number(ln.est_unit_price) || 0);
+        $('#lnPrice').val(prNum > 0 ? prNum.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') : '');
         $('#lnOrderDate').val(ln.target_order_date || '');
         $('#lnDeliveryDate').val(ln.expected_delivery_date || '');
         $('#lnLeadTime').val(ln.lead_time_days !== null ? ln.lead_time_days : '');
@@ -827,6 +831,11 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     const escHtml = s => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    $(document).on('input', '.mkt-rp-input', function() {
+        const cleaned = String($(this).val() || '').replace(/,\d{1,2}$/, '').replace(/[^\d]/g, '').replace(/^0+(?=\d)/, '');
+        const formatted = cleaned ? cleaned.replace(/\B(?=(\d{3})+(?!\d))/g, '.') : '';
+        if ($(this).val() !== formatted) $(this).val(formatted);
+    });
     function appendSchRow(d, q, st, n) {
         $('#schBody').append(`<tr>
             <td><input type="date" name="delivery_date[]" class="form-control form-control-sm" value="${escHtml(d || '')}" required></td>
