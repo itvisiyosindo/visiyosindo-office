@@ -255,6 +255,7 @@ class Audit extends CI_Controller
         $page_data['pegawai_list']          = $pegawaiList;
         $page_data['summary']               = $auditData;
         $page_data['items']                 = $auditData['data'];
+        $page_data['riwayat_temuan']        = $this->md_audit_system->getRiwayatTemuanMap($year);
         $page_data['div_tree']              = $divTree;
         $page_data['current_user_name']     = sessNama();
         $page_data['current_user_id']       = sessPenggunaId();
