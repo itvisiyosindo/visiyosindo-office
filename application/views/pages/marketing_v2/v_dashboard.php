@@ -354,10 +354,14 @@ $statusPillClass = function ($st) {
     min-width: 165px;
 }
 .crm-funnel-stats {
-    width: 46%;
+    width: 48%;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 9px;
+    background: #f8fafc;
+    border: 1px solid #e2e8f0;
+    border-radius: 10px;
+    padding: 10px 12px;
 }
 .crm-fstat-lbl { font-size: 11px; color: #64748b; font-weight: 600; }
 .crm-fstat-val { font-size: 14px; font-weight: 800; color: #0f172a; font-variant-numeric: tabular-nums; }
@@ -731,6 +735,7 @@ $statusPillClass = function ($st) {
             <div>
                 <div class="crm-kpi-lbl text-danger">Opportunity HOT</div>
                 <div class="crm-kpi-val text-danger"><?= (int)$kpi['opp_hot']['count'] ?></div>
+                <div class="small font-weight-bold text-dark mt-1" style="font-size: 10.5px;"><?= $fmtRp($sf['hot']['value'] ?? 0) ?></div>
                 <div class="crm-kpi-delta">↑ +<?= (int)$kpi['opp_hot']['delta'] ?> (<?= (int)$kpi['opp_hot']['pct'] ?>%)</div>
             </div>
         </div>
@@ -739,6 +744,7 @@ $statusPillClass = function ($st) {
             <div>
                 <div class="crm-kpi-lbl" style="color: #b45309;">Opportunity WARM</div>
                 <div class="crm-kpi-val" style="color: #d97706;"><?= (int)$kpi['opp_warm']['count'] ?></div>
+                <div class="small font-weight-bold text-dark mt-1" style="font-size: 10.5px;"><?= $fmtRp($sf['warm']['value'] ?? 0) ?></div>
                 <div class="crm-kpi-delta">↑ +<?= (int)$kpi['opp_warm']['delta'] ?> (<?= (int)$kpi['opp_warm']['pct'] ?>%)</div>
             </div>
         </div>
@@ -747,6 +753,7 @@ $statusPillClass = function ($st) {
             <div>
                 <div class="crm-kpi-lbl text-primary">Opportunity COOL</div>
                 <div class="crm-kpi-val text-primary"><?= (int)$kpi['opp_cool']['count'] ?></div>
+                <div class="small font-weight-bold text-dark mt-1" style="font-size: 10.5px;"><?= $fmtRp($sf['cool']['value'] ?? 0) ?></div>
                 <div class="crm-kpi-delta">↑ +<?= (int)$kpi['opp_cool']['delta'] ?> (<?= (int)$kpi['opp_cool']['pct'] ?>%)</div>
             </div>
         </div>
@@ -788,11 +795,11 @@ $statusPillClass = function ($st) {
                     </div>
                     <div class="crm-funnel-stats">
                         <div>
-                            <div class="crm-fstat-lbl">Total Pipeline Value</div>
+                            <div class="crm-fstat-lbl">Total Pipeline (WARM + HOT)</div>
                             <div class="crm-fstat-val"><?= $fmtRp($sf['total_pipeline_value']) ?></div>
                         </div>
                         <div>
-                            <div class="crm-fstat-lbl">Weighted Pipeline</div>
+                            <div class="crm-fstat-lbl">Weighted Pipeline <span class="font-weight-normal">(Nilai &times; Peluang %)</span></div>
                             <div class="crm-fstat-val text-primary"><?= $fmtRp($sf['weighted_pipeline']) ?></div>
                         </div>
                         <div>

@@ -1183,9 +1183,9 @@ class Md_marketing_analytics extends CI_Model
                 ],
             ],
             'sales_funnel' => [
-                'hot'                    => ['count' => $hotCnt,  'pct' => $funnelTotal > 0 ? round(($hotCnt / $funnelTotal) * 100) : 0],
-                'warm'                   => ['count' => $warmCnt, 'pct' => $funnelTotal > 0 ? round(($warmCnt / $funnelTotal) * 100) : 0],
-                'cool'                   => ['count' => $coolCnt, 'pct' => $funnelTotal > 0 ? round(($coolCnt / $funnelTotal) * 100) : 0],
+                'hot'                    => ['count' => $hotCnt,  'pct' => $funnelTotal > 0 ? round(($hotCnt / $funnelTotal) * 100) : 0,  'value' => round((float)($pm['by_status']['HOT']['gross'] ?? 0), 2)],
+                'warm'                   => ['count' => $warmCnt, 'pct' => $funnelTotal > 0 ? round(($warmCnt / $funnelTotal) * 100) : 0, 'value' => round((float)($pm['by_status']['WARM']['gross'] ?? 0), 2)],
+                'cool'                   => ['count' => $coolCnt, 'pct' => $funnelTotal > 0 ? round(($coolCnt / $funnelTotal) * 100) : 0, 'value' => round((float)($pm['by_status']['COOL']['gross'] ?? 0), 2)],
                 'total_pipeline_value'   => $pm['gross_pipeline'],
                 'weighted_pipeline'      => $pm['weighted_pipeline'],
                 'expected_closing_month' => round($expectedClosingMonth, 2),
