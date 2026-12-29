@@ -141,11 +141,100 @@ assertEq(is_dir($tmpRoot . '/lt3/SN001/2026-12-27'), false, 'empty old date fold
 assertEq(is_dir($tmpRoot . '/lt3'), true, 'top-level location folder preserved');
 assertEq(file_exists($tmpRoot . '/.htaccess'), true, '.htaccess preserved after cleanup');
 
+// 10. Packed 7-day archive: capture, interval dedup, random frame read, 7-day + hard-cap prune
+$archRoot = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'cctv_arch_test_' . uniqid();
+Md_cctv::ensureLocationSnapshotDir($archRoot, 'lt3');
+
+$jpegA = "\xFF\xD8" . str_repeat('X', 300) . "\xFF\xD9";
+$jpegB = "\xFF\xD8" . str_repeat('Y', 350) . "\xFF\xD9";
+$jpegC = "\xFF\xD8" . str_repeat('Z', 400) . "\xFF\xD9";
+
+$liveDir1 = $archRoot . '/lt3/SN1/2026-12-29/001/jpg/10';
+$liveDir2 = $archRoot . '/lt3/SN1/2026-12-29/002/jpg/10';
+mkdir($liveDir1, 0755, true);
+mkdir($liveDir2, 0755, true);
+
+$tToday1 = strtotime(date('Y-m-d') . ' 09:00:00');
+$tToday2 = $tToday1 + 120;  // +2 min (within 5 min interval -> should skip)
+$tToday3 = $tToday1 + 360;  // +6 min (past 5 min interval -> should archive)
+$tYesterday = strtotime('-1 day 12:00:00');
+$tTooOld = strtotime('-9 days 12:00:00');
+
+$p1 = $liveDir1 . '/00.00.jpg';
+$p2 = $liveDir2 . '/00.00.jpg';
+file_put_contents($p1, $jpegA);
+file_put_contents($p2, $jpegB);
+touch($p1, $tToday1);
+touch($p2, $tToday1);
+
+assertEq(Md_cctv::captureArchiveFromLive($archRoot, 'lt3', 300), 2, 'captureArchiveFromLive archives both channels');
+// Re-run immediately -> interval dedup skips both
+assertEq(Md_cctv::captureArchiveFromLive($archRoot, 'lt3', 300), 0, 'dedup skips within 300s interval');
+
+// Within interval (+120s) -> skip
+assertEq(Md_cctv::archiveFrame($archRoot, 'lt3', 1, $p1, $tToday2, 300), false, 'archiveFrame skips before interval');
+// Past interval (+360s) -> archive second frame
+file_put_contents($p1, $jpegC);
+assertEq(Md_cctv::archiveFrame($archRoot, 'lt3', 1, $p1, $tToday3, 300), true, 'archiveFrame appends after interval');
+
+// Archive yesterday + 9 days ago
+assertEq(Md_cctv::archiveFrame($archRoot, 'lt3', 1, $p1, $tYesterday, 300), true, 'archives yesterday');
+assertEq(Md_cctv::archiveFrame($archRoot, 'lt3', 1, $p1, $tTooOld, 300), true, 'archives 9 days ago');
+
+// Verify cleanupSnapshots never touches _archive
+Md_cctv::cleanupSnapshots($archRoot, 2);
+$datesBeforePrune = Md_cctv::listArchiveDates($archRoot, 'lt3', 1);
+assertEq(count($datesBeforePrune), 3, '3 archive dates exist before prune');
+
+$todayStr = date('Y-m-d', $tToday1);
+$framesCh1 = Md_cctv::listArchiveFrames($archRoot, 'lt3', 1, $todayStr);
+assertEq(count($framesCh1), 2, 'ch1 has 2 frames today');
+assertEq(Md_cctv::readArchiveFrame($archRoot, 'lt3', 1, $todayStr, $tToday1), $jpegA, 'reads exact frame 1 bytes');
+assertEq(Md_cctv::readArchiveFrame($archRoot, 'lt3', 1, $todayStr, $tToday3), $jpegC, 'reads exact frame 2 bytes');
+assertEq(Md_cctv::readArchiveFrame($archRoot, 'lt3', 2, $todayStr, $tToday3), null, 'rejects wrong channel frame read');
+assertEq(Md_cctv::readArchiveFrame($archRoot, 'lt3', 1, $todayStr, 999999), null, 'rejects non-existent timestamp');
+
+// Prune 7-day retention -> removes 9-day-old date, keeps yesterday + today
+$prune1 = Md_cctv::pruneArchives($archRoot, 7, 10485760);
+assertEq($prune1['deleted_days'], 1, '7-day retention removes 9-day-old archive');
+assertEq(count(Md_cctv::listArchiveDates($archRoot, 'lt3', 1)), 2, '2 dates remain after 7-day prune');
+
+// Hard cap test: set maxBytes below total (~1100B) so oldest remaining date (yesterday) is evicted
+$usageNow = Md_cctv::getArchiveUsageBytes($archRoot);
+assertEq($usageNow > 1024, true, 'usage above 1KB for cap test');
+$prune2 = Md_cctv::pruneArchives($archRoot, 7, 1024);
+assertEq($prune2['deleted_days'] >= 1, true, 'hard cap evicts oldest date(s)');
+assertEq(Md_cctv::getArchiveUsageBytes($archRoot) <= 1024, true, 'usage stays within hard cap');
+
+// Cleanup arch test dir
+$it2 = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($archRoot, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
+foreach ($it2 as $item) {
+    $item->isDir() ? @rmdir($item->getPathname()) : @unlink($item->getPathname());
+}
+@rmdir($archRoot);
+
 // Cleanup temp test dir
 $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($tmpRoot, FilesystemIterator::SKIP_DOTS), RecursiveIteratorIterator::CHILD_FIRST);
 foreach ($it as $item) {
     $item->isDir() ? @rmdir($item->getPathname()) : @unlink($item->getPathname());
 }
 @rmdir($tmpRoot);
+
+// 11. GD downscale & recompression check (when GD extension is loaded)
+if (function_exists('imagecreatetruecolor') && function_exists('imagejpeg')) {
+    $im = imagecreatetruecolor(1280, 720);
+    for ($i = 0; $i < 150; $i++) {
+        imageline($im, ($i * 7) % 1280, ($i * 11) % 720, ($i * 19) % 1280, ($i * 23) % 720, imagecolorallocate($im, ($i * 3) % 255, ($i * 5) % 255, ($i * 9) % 255));
+    }
+    ob_start();
+    imagejpeg($im, null, 90);
+    $rawHd = ob_get_clean();
+    imagedestroy($im);
+
+    $comp = Md_cctv::compressSnapshotBytes($rawHd, 480, 55);
+    $info = getimagesizefromstring($comp);
+    assertEq($info !== false && $info[0] === 480 && $info[1] === 270, true, 'GD resizes 1280x720 to 480x270');
+    assertEq(strlen($comp) < strlen($rawHd), true, 'GD compressed JPEG is smaller than raw HD');
+}
 
 echo "ALL CCTV TESTS PASSED\n";

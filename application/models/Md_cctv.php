@@ -282,7 +282,7 @@ class Md_cctv extends CI_Model
                 return $stats;
             }
             foreach ($entries as $entry) {
-                if ($entry === '.' || $entry === '..' || $entry[0] === '.') {
+                if ($entry === '.' || $entry === '..' || $entry[0] === '.' || $entry === '_archive') {
                     continue;
                 }
                 $path = $rootDir . DIRECTORY_SEPARATOR . $entry;
@@ -364,6 +364,458 @@ class Md_cctv extends CI_Model
         }
 
         return $stats;
+    }
+
+    /**
+     * Kompres ulang JPEG ke lebar maks $maxWidth (hemat disk) jika PHP GD tersedia.
+     */
+    public static function compressSnapshotBytes($jpegBytes, $maxWidth = 480, $quality = 55)
+    {
+        if (!is_string($jpegBytes) || strlen($jpegBytes) < 128) {
+            return '';
+        }
+        if (!function_exists('imagecreatefromstring') || !function_exists('imagejpeg')) {
+            return $jpegBytes;
+        }
+        $src = @imagecreatefromstring($jpegBytes);
+        if (!$src) {
+            return $jpegBytes;
+        }
+        $w = imagesx($src);
+        $h = imagesy($src);
+        if ($w <= 0 || $h <= 0) {
+            imagedestroy($src);
+            return $jpegBytes;
+        }
+
+        $target = $src;
+        if ($w > $maxWidth) {
+            $newW = (int) $maxWidth;
+            $newH = max(1, (int) round($h * ($newW / $w)));
+            $dst = @imagecreatetruecolor($newW, $newH);
+            if ($dst) {
+                @imagecopyresampled($dst, $src, 0, 0, 0, 0, $newW, $newH, $w, $h);
+                $target = $dst;
+            }
+        }
+
+        ob_start();
+        $ok = @imagejpeg($target, null, max(25, min(85, (int) $quality)));
+        $out = ob_get_clean();
+
+        if ($target !== $src) {
+            imagedestroy($target);
+        }
+        imagedestroy($src);
+
+        if ($ok && is_string($out) && strlen($out) >= 128 && strlen($out) < strlen($jpegBytes)) {
+            return $out;
+        }
+        return $jpegBytes;
+    }
+
+    private static function getArchiveLocDir($rootDir, $folder, $create = false)
+    {
+        if (!preg_match('/^[a-zA-Z0-9_-]{1,60}$/', (string) $folder)) {
+            return '';
+        }
+        $rootDir = rtrim((string) $rootDir, '/\\');
+        if ($rootDir === '') {
+            return '';
+        }
+        $dir = $rootDir . DIRECTORY_SEPARATOR . '_archive' . DIRECTORY_SEPARATOR . $folder;
+        if ($create && !is_dir($dir)) {
+            self::ensureSnapshotRoot($rootDir);
+            @mkdir($dir, 0755, true);
+        }
+        return $dir;
+    }
+
+    /**
+     * Simpan 1 frame ke arsip harian terpaket (<YYYY-MM-DD>.pack + .idx) jika sudah melewati $intervalSec.
+     */
+    public static function archiveFrame($rootDir, $folder, $channel, $jpegPath, $mtime = 0, $intervalSec = 300, $maxWidth = 480, $quality = 55)
+    {
+        $channel = (int) $channel;
+        if ($channel <= 0 || !self::isCompleteJpeg($jpegPath)) {
+            return false;
+        }
+        $locDir = self::getArchiveLocDir($rootDir, $folder, true);
+        if ($locDir === '' || !is_dir($locDir)) {
+            return false;
+        }
+
+        $mtime = $mtime > 0 ? (int) $mtime : (int) @filemtime($jpegPath);
+        if ($mtime <= 0) {
+            $mtime = time();
+        }
+        $intervalSec = max(30, (int) $intervalSec);
+        $date = date('Y-m-d', $mtime);
+        $idxPath = $locDir . DIRECTORY_SEPARATOR . $date . '.idx';
+        $packPath = $locDir . DIRECTORY_SEPARATOR . $date . '.pack';
+
+        $idxFp = @fopen($idxPath, 'c+b');
+        if (!$idxFp) {
+            return false;
+        }
+        if (!@flock($idxFp, LOCK_EX)) {
+            fclose($idxFp);
+            return false;
+        }
+
+        $lastTs = null;
+        rewind($idxFp);
+        while (($line = fgets($idxFp)) !== false) {
+            $parts = explode('|', trim($line));
+            if (count($parts) === 4 && (int) $parts[1] === $channel) {
+                $ts = (int) $parts[0];
+                if ($lastTs === null || $ts > $lastTs) {
+                    $lastTs = $ts;
+                }
+            }
+        }
+
+        if ($lastTs !== null && ($mtime - $lastTs) < $intervalSec) {
+            flock($idxFp, LOCK_UN);
+            fclose($idxFp);
+            return false;
+        }
+
+        $rawBytes = @file_get_contents($jpegPath);
+        if (!is_string($rawBytes) || strlen($rawBytes) < 128) {
+            flock($idxFp, LOCK_UN);
+            fclose($idxFp);
+            return false;
+        }
+
+        $bytes = self::compressSnapshotBytes($rawBytes, $maxWidth, $quality);
+        if ($bytes === '') {
+            flock($idxFp, LOCK_UN);
+            fclose($idxFp);
+            return false;
+        }
+
+        $packFp = @fopen($packPath, 'ab');
+        if (!$packFp) {
+            flock($idxFp, LOCK_UN);
+            fclose($idxFp);
+            return false;
+        }
+        fseek($packFp, 0, SEEK_END);
+        $offset = ftell($packFp);
+        $len = strlen($bytes);
+        $written = fwrite($packFp, $bytes);
+        fflush($packFp);
+        fclose($packFp);
+
+        if ($written !== $len) {
+            flock($idxFp, LOCK_UN);
+            fclose($idxFp);
+            return false;
+        }
+
+        fseek($idxFp, 0, SEEK_END);
+        fwrite($idxFp, $mtime . '|' . $channel . '|' . $offset . '|' . $len . "\n");
+        fflush($idxFp);
+        flock($idxFp, LOCK_UN);
+        fclose($idxFp);
+        return true;
+    }
+
+    /**
+     * Ambil 1 foto terbaru per channel dari folder live FTP lalu simpan ke arsip terpaket jika sudah waktunya.
+     */
+    public static function captureArchiveFromLive($rootDir, $onlyFolder = '', $intervalSec = 300, $maxWidth = 480, $quality = 55)
+    {
+        $archived = 0;
+        $rootDir = rtrim((string) $rootDir, '/\\');
+        if ($rootDir === '' || !is_dir($rootDir)) {
+            return $archived;
+        }
+
+        $folders = [];
+        if ($onlyFolder !== '') {
+            if (preg_match('/^[a-zA-Z0-9_-]{1,60}$/', $onlyFolder) && $onlyFolder !== '_archive') {
+                $cand = $rootDir . DIRECTORY_SEPARATOR . $onlyFolder;
+                if (is_dir($cand) && !is_link($cand)) {
+                    $folders[$onlyFolder] = $cand;
+                }
+            }
+        } else {
+            $entries = @scandir($rootDir);
+            if (is_array($entries)) {
+                foreach ($entries as $entry) {
+                    if ($entry === '.' || $entry === '..' || $entry[0] === '.' || $entry === '_archive') {
+                        continue;
+                    }
+                    $path = $rootDir . DIRECTORY_SEPARATOR . $entry;
+                    if (is_dir($path) && !is_link($path)) {
+                        $folders[$entry] = $path;
+                    }
+                }
+            }
+        }
+
+        foreach ($folders as $folderName => $locDir) {
+            $byChannel = [];
+            $baseLen = strlen(rtrim(str_replace('\\', '/', $locDir), '/')) + 1;
+            try {
+                $dirIt = new RecursiveDirectoryIterator($locDir, FilesystemIterator::SKIP_DOTS);
+                $it = new RecursiveIteratorIterator($dirIt, RecursiveIteratorIterator::LEAVES_ONLY);
+                foreach ($it as $file) {
+                    if (!$file->isFile() || $file->isLink()) {
+                        continue;
+                    }
+                    $ext = strtolower($file->getExtension());
+                    if ($ext !== 'jpg' && $ext !== 'jpeg') {
+                        continue;
+                    }
+                    $fullPath = $file->getPathname();
+                    $rel = substr(str_replace('\\', '/', $fullPath), $baseLen);
+                    $ch = self::extractChannelFromPath($rel);
+                    if ($ch <= 0) {
+                        continue;
+                    }
+                    $byChannel[$ch][] = [
+                        'path'  => $fullPath,
+                        'mtime' => $file->getMTime(),
+                    ];
+                }
+            } catch (Exception $e) {
+                continue;
+            }
+
+            foreach ($byChannel as $ch => $files) {
+                usort($files, function ($a, $b) {
+                    return $b['mtime'] - $a['mtime'];
+                });
+                foreach ($files as $f) {
+                    if (self::isCompleteJpeg($f['path'])) {
+                        if (self::archiveFrame($rootDir, $folderName, $ch, $f['path'], $f['mtime'], $intervalSec, $maxWidth, $quality)) {
+                            $archived++;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+
+        return $archived;
+    }
+
+    /**
+     * Hapus arsip > $maxDays hari dan tegakkan batas keras total storage ($maxBytes, default 300 MB).
+     */
+    public static function pruneArchives($rootDir, $maxDays = 7, $maxBytes = 314572800)
+    {
+        $stats = ['deleted_days' => 0, 'total_bytes' => 0];
+        $archiveRoot = rtrim((string) $rootDir, '/\\') . DIRECTORY_SEPARATOR . '_archive';
+        if (!is_dir($archiveRoot)) {
+            return $stats;
+        }
+
+        $maxDays = max(1, (int) $maxDays);
+        $maxBytes = max(1024, (int) $maxBytes);
+        $cutoffDate = date('Y-m-d', strtotime('-' . $maxDays . ' days'));
+        $buckets = [];
+
+        $locs = @scandir($archiveRoot);
+        if (!is_array($locs)) {
+            return $stats;
+        }
+        foreach ($locs as $loc) {
+            if ($loc === '.' || $loc === '..' || $loc[0] === '.') {
+                continue;
+            }
+            $locDir = $archiveRoot . DIRECTORY_SEPARATOR . $loc;
+            if (!is_dir($locDir) || is_link($locDir)) {
+                continue;
+            }
+            $files = @scandir($locDir);
+            if (!is_array($files)) {
+                continue;
+            }
+            $datesFound = [];
+            foreach ($files as $f) {
+                if (preg_match('/^(20\d{2}-\d{2}-\d{2})\.(idx|pack)$/', $f, $m)) {
+                    $datesFound[$m[1]] = true;
+                }
+            }
+            foreach (array_keys($datesFound) as $d) {
+                $idxFile = $locDir . DIRECTORY_SEPARATOR . $d . '.idx';
+                $packFile = $locDir . DIRECTORY_SEPARATOR . $d . '.pack';
+                if ($d < $cutoffDate) {
+                    if (file_exists($idxFile)) {
+                        @unlink($idxFile);
+                    }
+                    if (file_exists($packFile)) {
+                        @unlink($packFile);
+                    }
+                    $stats['deleted_days']++;
+                    continue;
+                }
+                $size = (file_exists($idxFile) ? (int) @filesize($idxFile) : 0)
+                    + (file_exists($packFile) ? (int) @filesize($packFile) : 0);
+                $buckets[] = [
+                    'date' => $d,
+                    'idx'  => $idxFile,
+                    'pack' => $packFile,
+                    'size' => $size,
+                ];
+                $stats['total_bytes'] += $size;
+            }
+        }
+
+        if ($stats['total_bytes'] > $maxBytes && !empty($buckets)) {
+            // Hapus dari tanggal paling lama dulu agar jendela terbaru tetap utuh
+            usort($buckets, function ($a, $b) {
+                $cmp = strcmp($a['date'], $b['date']);
+                return $cmp !== 0 ? $cmp : ($b['size'] - $a['size']);
+            });
+            foreach ($buckets as $b) {
+                if ($stats['total_bytes'] <= $maxBytes) {
+                    break;
+                }
+                if (file_exists($b['idx'])) {
+                    @unlink($b['idx']);
+                }
+                if (file_exists($b['pack'])) {
+                    @unlink($b['pack']);
+                }
+                $stats['total_bytes'] = max(0, $stats['total_bytes'] - $b['size']);
+                $stats['deleted_days']++;
+            }
+        }
+
+        return $stats;
+    }
+
+    public static function getArchiveUsageBytes($rootDir)
+    {
+        $archiveRoot = rtrim((string) $rootDir, '/\\') . DIRECTORY_SEPARATOR . '_archive';
+        if (!is_dir($archiveRoot)) {
+            return 0;
+        }
+        $total = 0;
+        try {
+            $dirIt = new RecursiveDirectoryIterator($archiveRoot, FilesystemIterator::SKIP_DOTS);
+            $it = new RecursiveIteratorIterator($dirIt, RecursiveIteratorIterator::LEAVES_ONLY);
+            foreach ($it as $file) {
+                if ($file->isFile() && !$file->isLink()) {
+                    $total += (int) $file->getSize();
+                }
+            }
+        } catch (Exception $e) {
+            return $total;
+        }
+        return $total;
+    }
+
+    public static function listArchiveDates($rootDir, $folder, $channel = 0)
+    {
+        $locDir = self::getArchiveLocDir($rootDir, $folder, false);
+        if ($locDir === '' || !is_dir($locDir)) {
+            return [];
+        }
+        $entries = @scandir($locDir);
+        if (!is_array($entries)) {
+            return [];
+        }
+        $dates = [];
+        $channel = (int) $channel;
+        foreach ($entries as $e) {
+            if (!preg_match('/^(20\d{2}-\d{2}-\d{2})\.idx$/', $e, $m)) {
+                continue;
+            }
+            $d = $m[1];
+            if (!file_exists($locDir . DIRECTORY_SEPARATOR . $d . '.pack')) {
+                continue;
+            }
+            if ($channel > 0 && empty(self::listArchiveFrames($rootDir, $folder, $channel, $d))) {
+                continue;
+            }
+            $dates[] = $d;
+        }
+        rsort($dates);
+        return $dates;
+    }
+
+    public static function listArchiveFrames($rootDir, $folder, $channel, $date)
+    {
+        if (!preg_match('/^20\d{2}-\d{2}-\d{2}$/', (string) $date)) {
+            return [];
+        }
+        $locDir = self::getArchiveLocDir($rootDir, $folder, false);
+        if ($locDir === '') {
+            return [];
+        }
+        $idxPath = $locDir . DIRECTORY_SEPARATOR . $date . '.idx';
+        if (!is_file($idxPath) || !is_readable($idxPath)) {
+            return [];
+        }
+        $channel = (int) $channel;
+        $lines = @file($idxPath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+        if (!is_array($lines)) {
+            return [];
+        }
+        $frames = [];
+        foreach ($lines as $line) {
+            $parts = explode('|', trim($line));
+            if (count($parts) !== 4 || (int) $parts[1] !== $channel) {
+                continue;
+            }
+            $ts = (int) $parts[0];
+            $offset = (int) $parts[2];
+            $len = (int) $parts[3];
+            if ($ts <= 0 || $offset < 0 || $len <= 0) {
+                continue;
+            }
+            $frames[$ts] = [
+                'ts'     => $ts,
+                'time'   => date('H:i', $ts),
+                'sec'    => date('H:i:s', $ts),
+                'offset' => $offset,
+                'length' => $len,
+            ];
+        }
+        ksort($frames);
+        return array_values($frames);
+    }
+
+    public static function readArchiveFrame($rootDir, $folder, $channel, $date, $ts)
+    {
+        if (!preg_match('/^20\d{2}-\d{2}-\d{2}$/', (string) $date)) {
+            return null;
+        }
+        $ts = (int) $ts;
+        $frames = self::listArchiveFrames($rootDir, $folder, $channel, $date);
+        $match = null;
+        foreach ($frames as $f) {
+            if ($f['ts'] === $ts) {
+                $match = $f;
+                break;
+            }
+        }
+        if ($match === null) {
+            return null;
+        }
+        $locDir = self::getArchiveLocDir($rootDir, $folder, false);
+        $packPath = $locDir . DIRECTORY_SEPARATOR . $date . '.pack';
+        if (!is_file($packPath) || !is_readable($packPath)) {
+            return null;
+        }
+        $fp = @fopen($packPath, 'rb');
+        if (!$fp) {
+            return null;
+        }
+        @fseek($fp, $match['offset'], SEEK_SET);
+        $bytes = @fread($fp, $match['length']);
+        fclose($fp);
+
+        if (!is_string($bytes) || strlen($bytes) !== $match['length']) {
+            return null;
+        }
+        return $bytes;
     }
 
     public static function buildStreamUrl($baseUrl, $streamKey, $mode = 'webrtc,mse,hls,mjpeg')

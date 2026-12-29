@@ -55,6 +55,42 @@ class Cctv extends CI_Controller
         return $dir;
     }
 
+    private function getArchiveConfig()
+    {
+        $rawInterval = isset($_ENV['CCTV_ARCHIVE_INTERVAL_SEC']) ? $_ENV['CCTV_ARCHIVE_INTERVAL_SEC'] : getenv('CCTV_ARCHIVE_INTERVAL_SEC');
+        $rawDays = isset($_ENV['CCTV_ARCHIVE_MAX_DAYS']) ? $_ENV['CCTV_ARCHIVE_MAX_DAYS'] : getenv('CCTV_ARCHIVE_MAX_DAYS');
+        $rawMb = isset($_ENV['CCTV_ARCHIVE_MAX_MB']) ? $_ENV['CCTV_ARCHIVE_MAX_MB'] : getenv('CCTV_ARCHIVE_MAX_MB');
+
+        $interval = (int) $rawInterval > 0 ? (int) $rawInterval : 300;
+        $interval = max(60, min(3600, $interval));
+        $maxDays = (int) $rawDays > 0 ? (int) $rawDays : 7;
+        $maxDays = max(1, min(30, $maxDays));
+        $maxMb = (int) $rawMb > 0 ? (int) $rawMb : 300;
+        $maxMb = max(50, min(2000, $maxMb));
+
+        return [
+            'interval_sec' => $interval,
+            'max_days'     => $maxDays,
+            'max_mb'       => $maxMb,
+            'max_bytes'    => $maxMb * 1048576,
+        ];
+    }
+
+    private function resolveSnapshotCamera($id)
+    {
+        $cam = $this->md_cctv->getById((int) $id);
+        $canManage = function_exists('canManageCctv') && canManageCctv();
+        if (!$cam || (!$canManage && empty($cam->is_active))) {
+            return [null, null, 404, 'not_found'];
+        }
+        $camBaseUrl = Md_cctv::resolveBaseUrl(isset($cam->stream_base_url) ? $cam->stream_base_url : '', $this->getStreamBaseUrl());
+        $spec = Md_cctv::parseSnapshotSpec($camBaseUrl, $cam->stream_key, $cam->urutan);
+        if ($spec === null) {
+            return [$cam, null, 400, 'not_snapshot_mode'];
+        }
+        return [$cam, $spec, 200, 'ok'];
+    }
+
     private function maybeCleanupFolder($rootDir, $folder)
     {
         if (!preg_match('/^[a-zA-Z0-9_-]{1,60}$/', (string) $folder)) {
@@ -66,7 +102,10 @@ class Cctv extends CI_Controller
             return;
         }
         @touch($stamp);
+        $cfg = $this->getArchiveConfig();
         Md_cctv::cleanupSnapshots($rootDir, 2, $folder);
+        Md_cctv::captureArchiveFromLive($rootDir, $folder, $cfg['interval_sec']);
+        Md_cctv::pruneArchives($rootDir, $cfg['max_days'], $cfg['max_bytes']);
     }
 
     public function index()
@@ -136,25 +175,13 @@ class Cctv extends CI_Controller
     {
         $this->requireAccess(true);
 
-        $cam = $this->md_cctv->getById((int) $id);
-        $canManage = function_exists('canManageCctv') && canManageCctv();
-        if (!$cam || (!$canManage && empty($cam->is_active))) {
-            $this->output
-                ->set_status_header(404)
-                ->set_header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0')
-                ->set_content_type('application/json', 'utf-8')
-                ->set_output(json_encode(['status' => 'not_found']));
-            return;
-        }
-
-        $camBaseUrl = Md_cctv::resolveBaseUrl(isset($cam->stream_base_url) ? $cam->stream_base_url : '', $this->getStreamBaseUrl());
-        $spec = Md_cctv::parseSnapshotSpec($camBaseUrl, $cam->stream_key, $cam->urutan);
+        list($cam, $spec, $status, $errCode) = $this->resolveSnapshotCamera($id);
         if ($spec === null) {
             $this->output
-                ->set_status_header(400)
-                ->set_header('Cache-Control: no-store')
+                ->set_status_header($status)
+                ->set_header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0')
                 ->set_content_type('application/json', 'utf-8')
-                ->set_output(json_encode(['status' => 'not_snapshot_mode']));
+                ->set_output(json_encode(['status' => $errCode]));
             return;
         }
 
@@ -197,7 +224,91 @@ class Cctv extends CI_Controller
     }
 
     /**
-     * Endpoint / CLI untuk cron pembersihan foto FTP lama (tiap 5 menit di cPanel).
+     * Metadata daftar tanggal & timeline frame arsip 7 hari untuk 1 kamera.
+     */
+    public function history_meta($id = 0)
+    {
+        $this->requireAccess(true);
+
+        list($cam, $spec, $status, $errCode) = $this->resolveSnapshotCamera($id);
+        if ($spec === null) {
+            $this->output
+                ->set_status_header($status)
+                ->set_content_type('application/json', 'utf-8')
+                ->set_output(json_encode(['status' => $errCode]));
+            return;
+        }
+
+        $rootDir = $this->getSnapshotRoot();
+        $cfg = $this->getArchiveConfig();
+        $dates = Md_cctv::listArchiveDates($rootDir, $spec['folder'], $spec['channel']);
+        $reqDate = trim((string) $this->input->get('date', true));
+        $selectedDate = in_array($reqDate, $dates, true) ? $reqDate : (!empty($dates) ? $dates[0] : '');
+
+        $frames = [];
+        if ($selectedDate !== '') {
+            $rawFrames = Md_cctv::listArchiveFrames($rootDir, $spec['folder'], $spec['channel'], $selectedDate);
+            foreach ($rawFrames as $f) {
+                $frames[] = [
+                    'ts'   => $f['ts'],
+                    'time' => $f['time'],
+                    'sec'  => $f['sec'],
+                ];
+            }
+        }
+
+        $usedBytes = Md_cctv::getArchiveUsageBytes($rootDir);
+        $this->output
+            ->set_status_header(200)
+            ->set_header('Cache-Control: no-store')
+            ->set_content_type('application/json', 'utf-8')
+            ->set_output(json_encode([
+                'status'        => 'ok',
+                'camera'        => $cam->nama_kamera,
+                'lokasi'        => $cam->lokasi,
+                'dates'         => $dates,
+                'selected_date' => $selectedDate,
+                'frames'        => $frames,
+                'storage'       => [
+                    'used_mb'      => round($usedBytes / 1048576, 1),
+                    'max_mb'       => $cfg['max_mb'],
+                    'max_days'     => $cfg['max_days'],
+                    'interval_min' => round($cfg['interval_sec'] / 60, 1),
+                ],
+            ]));
+    }
+
+    /**
+     * Sajikan 1 frame JPEG dari arsip terpaket 7 hari (dilindungi login & diverifikasi terhadap .idx).
+     */
+    public function history_frame($id = 0)
+    {
+        $this->requireAccess(true);
+
+        list($cam, $spec, $status, $errCode) = $this->resolveSnapshotCamera($id);
+        if ($spec === null) {
+            $this->output->set_status_header($status)->set_output('');
+            return;
+        }
+
+        $date = trim((string) $this->input->get('date', true));
+        $ts = (int) $this->input->get('ts', true);
+        $bytes = Md_cctv::readArchiveFrame($this->getSnapshotRoot(), $spec['folder'], $spec['channel'], $date, $ts);
+        if ($bytes === null) {
+            $this->output->set_status_header(404)->set_header('Cache-Control: no-store')->set_output('');
+            return;
+        }
+
+        $this->output
+            ->set_status_header(200)
+            ->set_header('Cache-Control: private, max-age=86400')
+            ->set_header('X-Content-Type-Options: nosniff')
+            ->set_content_type('image/jpeg')
+            ->set_output($bytes);
+    }
+
+    /**
+     * Endpoint / CLI untuk cron pembersihan foto FTP lama + arsip 7 hari (hard cap 300 MB).
      */
     public function cleanup_snapshots()
     {
@@ -217,11 +328,26 @@ class Cctv extends CI_Controller
             return;
         }
 
-        $stats = Md_cctv::cleanupSnapshots($this->getSnapshotRoot(), 2);
+        $rootDir = $this->getSnapshotRoot();
+        $cfg = $this->getArchiveConfig();
+        $stats = Md_cctv::cleanupSnapshots($rootDir, 2);
+        $archived = Md_cctv::captureArchiveFromLive($rootDir, '', $cfg['interval_sec']);
+        $pruned = Md_cctv::pruneArchives($rootDir, $cfg['max_days'], $cfg['max_bytes']);
+
         $this->output
             ->set_status_header(200)
             ->set_content_type('application/json', 'utf-8')
-            ->set_output(json_encode(['status' => 'ok', 'stats' => $stats]));
+            ->set_output(json_encode([
+                'status'   => 'ok',
+                'stats'    => $stats,
+                'archived' => $archived,
+                'archive'  => [
+                    'deleted_days' => $pruned['deleted_days'],
+                    'used_mb'      => round($pruned['total_bytes'] / 1048576, 2),
+                    'max_mb'       => $cfg['max_mb'],
+                    'max_days'     => $cfg['max_days'],
+                ],
+            ]));
     }
 
     public function save()

@@ -215,6 +215,17 @@
 											<?php endif; ?>
 										</div>
 										<div class="d-flex align-items-center" style="gap:4px;">
+											<?php if ($cam->is_active && $isSnapshot): ?>
+												<button type="button"
+														class="btn btn-xs btn-outline-info btn-history-cctv"
+														data-id="<?= (int) $cam->id ?>"
+														data-title="<?= html_escape($cam->lokasi . ' - ' . $cam->nama_kamera) ?>"
+														data-meta-url="<?= html_escape(base_url('cctv/history_meta/' . (int) $cam->id)) ?>"
+														data-frame-url="<?= html_escape(base_url('cctv/history_frame/' . (int) $cam->id)) ?>"
+														title="Riwayat 7 Hari">
+													<i class="fas fa-history"></i>
+												</button>
+											<?php endif; ?>
 											<button type="button"
 													class="btn btn-xs btn-outline-light btn-zoom-cctv"
 													data-title="<?= html_escape($cam->lokasi . ' - ' . $cam->nama_kamera) ?>"
@@ -312,6 +323,47 @@
 					<iframe id="modalCctvZoomFrame" src="about:blank" allow="autoplay; fullscreen"></iframe>
 					<img id="modalCctvZoomImg" class="d-none" alt="Live CCTV Snapshot">
 					<span id="modalCctvZoomBadge" class="cctv-snap-badge d-none">LIVE</span>
+				</div>
+			</div>
+		</div>
+	</div>
+</div>
+
+<!-- Modal Riwayat Arsip 7 Hari -->
+<div class="modal fade" id="modalCctvHistory" tabindex="-1" role="dialog" aria-hidden="true">
+	<div class="modal-dialog modal-xl modal-dialog-centered" role="document">
+		<div class="modal-content bg-dark text-white">
+			<div class="modal-header py-2 border-secondary d-flex align-items-center flex-wrap" style="gap:8px;">
+				<h5 class="modal-title mr-auto" id="modalCctvHistoryTitle"><i class="fas fa-history mr-2"></i>Riwayat 7 Hari</h5>
+				<select id="cctvHistoryDate" class="form-control form-control-sm bg-secondary text-white border-0" style="width:auto;"></select>
+				<small id="cctvHistoryStorage" class="text-muted"></small>
+				<button type="button" class="close text-white ml-2" data-dismiss="modal" aria-label="Close">
+					<span aria-hidden="true">&times;</span>
+				</button>
+			</div>
+			<div class="modal-body p-0">
+				<div class="cctv-modal-player">
+					<img id="cctvHistoryImg" class="d-none" alt="Arsip CCTV">
+					<div id="cctvHistoryEmpty" class="cctv-snap-placeholder">
+						<i class="fas fa-history fa-lg mb-2"></i>
+						<span id="cctvHistoryEmptyText">Memuat arsip 7 hari...</span>
+					</div>
+					<span id="cctvHistoryBadge" class="cctv-snap-badge d-none"></span>
+				</div>
+				<div id="cctvHistoryControls" class="p-3 bg-dark border-top border-secondary d-none">
+					<div class="d-flex align-items-center mb-2" style="gap:8px;">
+						<button type="button" class="btn btn-sm btn-outline-light" id="btnHistPrev" title="Frame sebelumnya"><i class="fas fa-step-backward"></i></button>
+						<button type="button" class="btn btn-sm btn-primary" id="btnHistPlay"><i class="fas fa-play mr-1"></i>Play</button>
+						<button type="button" class="btn btn-sm btn-outline-light" id="btnHistNext" title="Frame berikutnya"><i class="fas fa-step-forward"></i></button>
+						<button type="button" class="btn btn-sm btn-outline-secondary text-white" id="btnHistSpeed" title="Kecepatan putar">1x</button>
+						<span class="ml-auto small text-light" id="cctvHistoryClock">--:--:--</span>
+						<small class="text-muted" id="cctvHistoryCount">0 / 0</small>
+					</div>
+					<input type="range" id="cctvHistorySlider" class="custom-range" min="0" max="0" value="0">
+					<div class="d-flex justify-content-between small text-muted">
+						<span id="cctvHistoryStart">--:--</span>
+						<span id="cctvHistoryEnd">--:--</span>
+					</div>
 				</div>
 			</div>
 		</div>
@@ -448,6 +500,7 @@ document.addEventListener('DOMContentLoaded', function() {
 	var zoomTitle = document.getElementById('modalCctvZoomTitle');
 	var zoomTimer = null;
 	var zoomOpen = false;
+	var historyOpen = false;
 	var sessionExpired = false;
 
 	function updateSnapBadge(badgeEl, snapTime, ageSec) {
@@ -519,7 +572,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
 	var snapImgs = Array.prototype.slice.call(document.querySelectorAll('.cctv-snap-img'));
 	function refreshAllSnapshots() {
-		if (document.hidden || sessionExpired || zoomOpen) return;
+		if (document.hidden || sessionExpired || zoomOpen || historyOpen) return;
 		snapImgs.forEach(function(img) {
 			var wrap = img.closest('.cctv-player-wrap');
 			var badge = wrap ? wrap.querySelector('.cctv-snap-badge') : null;
@@ -588,6 +641,184 @@ document.addEventListener('DOMContentLoaded', function() {
 				zoomFrame.classList.remove('d-none');
 			}
 			if (wasSnapZoom) refreshAllSnapshots();
+		});
+	}
+
+	// === Riwayat Arsip 7 Hari ===
+	var histModal = window.jQuery ? window.jQuery('#modalCctvHistory') : null;
+	var histTitle = document.getElementById('modalCctvHistoryTitle');
+	var histDate = document.getElementById('cctvHistoryDate');
+	var histStorage = document.getElementById('cctvHistoryStorage');
+	var histImg = document.getElementById('cctvHistoryImg');
+	var histEmpty = document.getElementById('cctvHistoryEmpty');
+	var histEmptyText = document.getElementById('cctvHistoryEmptyText');
+	var histBadge = document.getElementById('cctvHistoryBadge');
+	var histControls = document.getElementById('cctvHistoryControls');
+	var histSlider = document.getElementById('cctvHistorySlider');
+	var histClock = document.getElementById('cctvHistoryClock');
+	var histCount = document.getElementById('cctvHistoryCount');
+	var histStart = document.getElementById('cctvHistoryStart');
+	var histEnd = document.getElementById('cctvHistoryEnd');
+	var btnHistPrev = document.getElementById('btnHistPrev');
+	var btnHistPlay = document.getElementById('btnHistPlay');
+	var btnHistNext = document.getElementById('btnHistNext');
+	var btnHistSpeed = document.getElementById('btnHistSpeed');
+
+	var histState = { metaUrl: '', frameUrl: '', selectedDate: '', frames: [], idx: 0, timer: null, speedIdx: 0 };
+	var histSpeeds = [
+		{ label: '1x', ms: 550 },
+		{ label: '2x', ms: 260 },
+		{ label: '4x', ms: 120 }
+	];
+
+	function stopHistoryPlay() {
+		if (histState.timer) {
+			clearInterval(histState.timer);
+			histState.timer = null;
+		}
+		if (btnHistPlay) btnHistPlay.innerHTML = '<i class="fas fa-play mr-1"></i>Play';
+	}
+
+	function renderHistoryFrame(index) {
+		if (!histState.frames.length) return;
+		var i = Math.max(0, Math.min(histState.frames.length - 1, index));
+		histState.idx = i;
+		var f = histState.frames[i];
+		if (histSlider) histSlider.value = String(i);
+		if (histClock) histClock.textContent = histState.selectedDate + ' ' + f.sec;
+		if (histCount) histCount.textContent = (i + 1) + ' / ' + histState.frames.length;
+		if (histBadge) {
+			histBadge.textContent = histState.selectedDate + ' • ' + f.sec;
+			histBadge.classList.remove('d-none');
+		}
+		if (histImg) {
+			var sep = histState.frameUrl.indexOf('?') === -1 ? '?' : '&';
+			histImg.src = histState.frameUrl + sep + 'date=' + encodeURIComponent(histState.selectedDate) + '&ts=' + encodeURIComponent(f.ts);
+			histImg.classList.remove('d-none');
+		}
+		if (histEmpty) histEmpty.classList.add('d-none');
+	}
+
+	function loadHistoryMeta(dateParam) {
+		stopHistoryPlay();
+		if (histImg) histImg.classList.add('d-none');
+		if (histBadge) histBadge.classList.add('d-none');
+		if (histControls) histControls.classList.add('d-none');
+		if (histEmpty) histEmpty.classList.remove('d-none');
+		if (histEmptyText) histEmptyText.textContent = 'Memuat arsip 7 hari...';
+
+		var url = histState.metaUrl + (dateParam ? ('?date=' + encodeURIComponent(dateParam)) : '');
+		fetch(url, { credentials: 'same-origin', cache: 'no-store' })
+			.then(function(res) { return res.json(); })
+			.then(function(data) {
+				if (!data || data.status !== 'ok') {
+					if (histEmptyText) histEmptyText.textContent = 'Gagal memuat riwayat kamera.';
+					return;
+				}
+				if (histStorage && data.storage) {
+					histStorage.textContent = 'Arsip: ' + data.storage.used_mb + ' / ' + data.storage.max_mb + ' MB (tiap ' + data.storage.interval_min + ' mnt)';
+				}
+				if (histDate) {
+					histDate.innerHTML = '';
+					(data.dates || []).forEach(function(d) {
+						var opt = document.createElement('option');
+						opt.value = d;
+						opt.textContent = d;
+						if (d === data.selected_date) opt.selected = true;
+						histDate.appendChild(opt);
+					});
+					histDate.classList.toggle('d-none', !(data.dates && data.dates.length));
+				}
+				histState.selectedDate = data.selected_date || '';
+				histState.frames = data.frames || [];
+				if (!histState.frames.length) {
+					if (histEmptyText) histEmptyText.textContent = 'Belum ada arsip tersimpan untuk kamera ini. Arsip otomatis direkam tiap ' + (data.storage ? data.storage.interval_min : 5) + ' menit selama Cron Job aktif.';
+					return;
+				}
+				if (histSlider) {
+					histSlider.min = '0';
+					histSlider.max = String(histState.frames.length - 1);
+				}
+				if (histStart) histStart.textContent = histState.frames[0].time;
+				if (histEnd) histEnd.textContent = histState.frames[histState.frames.length - 1].time;
+				if (histControls) histControls.classList.remove('d-none');
+				renderHistoryFrame(histState.frames.length - 1);
+			})
+			.catch(function() {
+				if (histEmptyText) histEmptyText.textContent = 'Gagal terhubung ke server arsip.';
+			});
+	}
+
+	document.querySelectorAll('.btn-history-cctv').forEach(function(btn) {
+		btn.addEventListener('click', function() {
+			historyOpen = true;
+			histState.metaUrl = btn.getAttribute('data-meta-url') || '';
+			histState.frameUrl = btn.getAttribute('data-frame-url') || '';
+			if (histTitle) histTitle.textContent = 'Riwayat 7 Hari - ' + (btn.getAttribute('data-title') || '');
+			if (histModal) histModal.modal('show');
+			loadHistoryMeta('');
+		});
+	});
+
+	if (histDate) {
+		histDate.addEventListener('change', function() {
+			loadHistoryMeta(histDate.value);
+		});
+	}
+	if (histSlider) {
+		histSlider.addEventListener('input', function() {
+			stopHistoryPlay();
+			renderHistoryFrame(parseInt(histSlider.value, 10) || 0);
+		});
+	}
+	if (btnHistPrev) {
+		btnHistPrev.addEventListener('click', function() {
+			stopHistoryPlay();
+			renderHistoryFrame(histState.idx - 1);
+		});
+	}
+	if (btnHistNext) {
+		btnHistNext.addEventListener('click', function() {
+			stopHistoryPlay();
+			renderHistoryFrame(histState.idx + 1);
+		});
+	}
+	if (btnHistSpeed) {
+		btnHistSpeed.addEventListener('click', function() {
+			histState.speedIdx = (histState.speedIdx + 1) % histSpeeds.length;
+			btnHistSpeed.textContent = histSpeeds[histState.speedIdx].label;
+			if (histState.timer) {
+				stopHistoryPlay();
+				btnHistPlay.click();
+			}
+		});
+	}
+	if (btnHistPlay) {
+		btnHistPlay.addEventListener('click', function() {
+			if (!histState.frames.length) return;
+			if (histState.timer) {
+				stopHistoryPlay();
+				return;
+			}
+			if (histState.idx >= histState.frames.length - 1) {
+				renderHistoryFrame(0);
+			}
+			btnHistPlay.innerHTML = '<i class="fas fa-pause mr-1"></i>Pause';
+			histState.timer = setInterval(function() {
+				if (histState.idx >= histState.frames.length - 1) {
+					stopHistoryPlay();
+					return;
+				}
+				renderHistoryFrame(histState.idx + 1);
+			}, histSpeeds[histState.speedIdx].ms);
+		});
+	}
+	if (histModal) {
+		histModal.on('hidden.bs.modal', function() {
+			stopHistoryPlay();
+			historyOpen = false;
+			if (histImg) histImg.removeAttribute('src');
+			refreshAllSnapshots();
 		});
 	}
 
