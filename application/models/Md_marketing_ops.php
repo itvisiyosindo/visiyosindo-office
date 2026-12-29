@@ -1040,15 +1040,17 @@ class Md_marketing_ops extends CI_Model
                 return ['status' => 'error', 'message' => 'Plan ID harus merujuk pada Weekly Plan berstatus Approved.'];
             }
             // Anti-double-counting hanya untuk realisasi non-Rescheduled/non-Not Realized
-            $dupQ = $this->db->where('plan_id', $planId)
-                ->where('deleted', 0)
-                ->where('verification_status !=', 'Rejected')
-                ->where_not_in('execution_category', ['Not Realized', 'Rescheduled']);
-            if ($id > 0) {
-                $dupQ->where('id !=', $id);
-            }
-            if (!in_array($execCategory, ['Not Realized', 'Rescheduled'], true) && $dupQ->count_all_results('mkt_daily_activities') > 0) {
-                return ['status' => 'error', 'message' => "Weekly Plan {$plan->plan_code} sudah memiliki realisasi Daily Activity aktif."];
+            if (!in_array($execCategory, ['Not Realized', 'Rescheduled'], true)) {
+                $dupQ = $this->db->where('plan_id', $planId)
+                    ->where('deleted', 0)
+                    ->where('verification_status !=', 'Rejected')
+                    ->where_not_in('execution_category', ['Not Realized', 'Rescheduled']);
+                if ($id > 0) {
+                    $dupQ->where('id !=', $id);
+                }
+                if ($dupQ->count_all_results('mkt_daily_activities') > 0) {
+                    return ['status' => 'error', 'message' => "Weekly Plan {$plan->plan_code} sudah memiliki realisasi Daily Activity aktif."];
+                }
             }
             if ($prospectId <= 0) {
                 $prospectId = (int)$plan->prospect_id;
