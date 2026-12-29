@@ -23,9 +23,9 @@ $stagnanCount = count(array_filter($opportunities, function ($o) { return !empty
 $pendingReopenCount = count(array_filter($opportunities, function ($o) { return ($o['reopen_status'] ?? '') === 'PENDING'; }));
 ?>
 
-<!-- SUMMARY CARDS: ACTIVE PIPELINE (WARM+HOT), WEIGHTED, WON, LOST, HOLD -->
+<!-- SUMMARY CARDS: ACTIVE PIPELINE (WARM+HOT), WON, LOST & HOLD -->
 <div class="row mb-3">
-    <div class="col-md-3 mb-2">
+    <div class="col-md-4 mb-2">
         <div class="mkt-stat-card" style="border-left: 4px solid #2563eb;">
             <div class="mkt-stat-top">
                 <div>
@@ -37,19 +37,7 @@ $pendingReopenCount = count(array_filter($opportunities, function ($o) { return 
             <div class="mkt-stat-sub"><strong><?= (int)$pm['active_count'] ?></strong> aktif (HOT <?= (int)$pm['by_status']['HOT']['count'] ?> &bull; WARM <?= (int)$pm['by_status']['WARM']['count'] ?>)</div>
         </div>
     </div>
-    <div class="col-md-3 mb-2">
-        <div class="mkt-stat-card" style="border-left: 4px solid #7c3aed;">
-            <div class="mkt-stat-top">
-                <div>
-                    <div class="mkt-stat-label">Weighted Pipeline</div>
-                    <div class="mkt-stat-value text-primary">Rp <?= number_format((float)$pm['weighted_pipeline'], 0, ',', '.') ?></div>
-                </div>
-                <span class="mkt-stat-icon mkt-ic-purple"><i class="fas fa-balance-scale"></i></span>
-            </div>
-            <div class="mkt-stat-sub">Est. Net Value &times; Probabilitas (%)</div>
-        </div>
-    </div>
-    <div class="col-md-3 mb-2">
+    <div class="col-md-4 mb-2">
         <div class="mkt-stat-card" style="border-left: 4px solid #10b981;">
             <div class="mkt-stat-top">
                 <div>
@@ -61,7 +49,7 @@ $pendingReopenCount = count(array_filter($opportunities, function ($o) { return 
             <div class="mkt-stat-sub"><strong><?= (int)$pm['by_status']['CLOSED-WON']['count'] ?></strong> Closing (PO Tervalidasi / Pending)</div>
         </div>
     </div>
-    <div class="col-md-3 mb-2">
+    <div class="col-md-4 mb-2">
         <div class="mkt-stat-card" style="border-left: 4px solid #ef4444;">
             <div class="mkt-stat-top">
                 <div>
@@ -158,14 +146,13 @@ $pendingReopenCount = count(array_filter($opportunities, function ($o) { return 
                         <th>Produk</th>
                         <th>Status Funnel</th>
                         <th class="text-center">Qty</th>
-                        <th class="text-right">Est. Value</th>
-                        <th class="text-right">Weighted</th>
+                        <th class="text-right">Nilai Opportunity</th>
                         <th>Status Pipeline</th>
                     </tr>
                 </thead>
                 <tbody>
                 <?php if (empty($snapshot_rows)): ?>
-                    <tr><td colspan="9" class="text-center text-muted py-3">Belum ada snapshot tersimpan sampai akhir bulan <?= htmlspecialchars($snapshot_month) ?>.</td></tr>
+                    <tr><td colspan="8" class="text-center text-muted py-3">Belum ada snapshot tersimpan sampai akhir bulan <?= htmlspecialchars($snapshot_month) ?>.</td></tr>
                 <?php else: foreach ($snapshot_rows as $sr): ?>
                     <tr>
                         <td class="text-nowrap"><?= htmlspecialchars($sr['snapshot_date']) ?></td>
@@ -175,7 +162,6 @@ $pendingReopenCount = count(array_filter($opportunities, function ($o) { return 
                         <td><span class="badge <?= $funnelBadges[$sr['funnel_status']] ?? 'badge-secondary' ?>"><?= htmlspecialchars($sr['funnel_status']) ?></span> (<?= number_format((float)$sr['closing_probability'], 0) ?>%)</td>
                         <td class="text-center"><?= number_format((float)$sr['rencana_qty'], 0) ?></td>
                         <td class="text-right font-weight-bold">Rp <?= number_format((float)$sr['est_total_value'], 0, ',', '.') ?></td>
-                        <td class="text-right text-primary">Rp <?= number_format((float)$sr['weighted_value'], 0, ',', '.') ?></td>
                         <td><span class="badge <?= $pipeBadges[$sr['pipeline_status']] ?? 'badge-secondary' ?>"><?= htmlspecialchars($sr['pipeline_status']) ?></span></td>
                     </tr>
                 <?php endforeach; endif; ?>
@@ -263,8 +249,7 @@ $pendingReopenCount = count(array_filter($opportunities, function ($o) { return 
                         </td>
                         <td class="text-center text-nowrap font-weight-bold"><?= number_format((float)$o['qty'], 0) ?> <small class="text-muted"><?= htmlspecialchars($o['uom'] ?: 'unit') ?></small></td>
                         <td class="text-right text-nowrap">
-                            <strong>Rp <?= number_format((float)($isLost && (float)$o['lost_value'] > 0 ? $o['lost_value'] : $o['opportunity_value']), 0, ',', '.') ?></strong><br>
-                            <small class="text-primary">Wgt: Rp <?= number_format((float)$o['weighted_value'], 0, ',', '.') ?></small>
+                            <strong>Rp <?= number_format((float)($isLost && (float)$o['lost_value'] > 0 ? $o['lost_value'] : $o['opportunity_value']), 0, ',', '.') ?></strong>
                         </td>
                         <td class="text-center font-weight-bold"><?= number_format((float)$o['closing_probability'], 0) ?>%</td>
                         <td class="text-nowrap small"><?= htmlspecialchars($o['expected_closing_month'] ?: '-') ?></td>

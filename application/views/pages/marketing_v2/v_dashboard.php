@@ -811,7 +811,7 @@ $statusPillClass = function ($st) {
                 </div>
                 <div class="d-flex flex-wrap justify-content-between small text-muted border-top mt-2 pt-2" style="gap: 6px; font-size: 11px;">
                     <span>Pipeline Aktif (WARM+HOT): <strong class="text-dark"><?= $fmtRp($sf['total_pipeline_value']) ?></strong></span>
-                    <span>Weighted: <strong class="text-primary"><?= $fmtRp($sf['weighted_pipeline']) ?></strong></span>
+                    <span>Exp. Closing <?= $namaBulanId[(int)$f['bulan']] ?>: <strong class="text-success"><?= $fmtRp($sf['expected_closing_month']) ?></strong></span>
                 </div>
             </div>
         </div>

@@ -238,6 +238,7 @@ class Md_marketing_ops extends CI_Model
         if (!empty($filters['approved_unrealized_only'])) {
             $this->db->where('wp.status', 'Approved');
             $this->db->where('wp.realized_activity_id IS NULL', null, false);
+            $this->db->where("NOT EXISTS (SELECT 1 FROM mkt_daily_activities da WHERE da.plan_id = wp.id AND da.deleted = 0 AND da.verification_status <> 'Rejected')", null, false);
         }
 
         $rows = $this->db->order_by('wp.planned_date', 'DESC')->order_by('wp.id', 'DESC')->get()->result_array();
