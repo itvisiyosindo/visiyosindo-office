@@ -439,13 +439,15 @@ $curLocIsSnap = ($curLocSnapSpec !== null);
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-	var SNAP_INTERVAL_MS = 5000;
+	var SNAP_GRID_INTERVAL_MS = 3000;
+	var SNAP_ZOOM_INTERVAL_MS = 1500;
 	var zoomModal = window.jQuery ? window.jQuery('#modalCctvZoom') : null;
 	var zoomFrame = document.getElementById('modalCctvZoomFrame');
 	var zoomImg = document.getElementById('modalCctvZoomImg');
 	var zoomBadge = document.getElementById('modalCctvZoomBadge');
 	var zoomTitle = document.getElementById('modalCctvZoomTitle');
 	var zoomTimer = null;
+	var zoomOpen = false;
 	var sessionExpired = false;
 
 	function updateSnapBadge(badgeEl, snapTime, ageSec) {
@@ -517,7 +519,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
 	var snapImgs = Array.prototype.slice.call(document.querySelectorAll('.cctv-snap-img'));
 	function refreshAllSnapshots() {
-		if (document.hidden || sessionExpired) return;
+		if (document.hidden || sessionExpired || zoomOpen) return;
 		snapImgs.forEach(function(img) {
 			var wrap = img.closest('.cctv-player-wrap');
 			var badge = wrap ? wrap.querySelector('.cctv-snap-badge') : null;
@@ -528,13 +530,14 @@ document.addEventListener('DOMContentLoaded', function() {
 
 	if (snapImgs.length > 0) {
 		refreshAllSnapshots();
-		setInterval(refreshAllSnapshots, SNAP_INTERVAL_MS);
+		setInterval(refreshAllSnapshots, SNAP_GRID_INTERVAL_MS);
 		document.addEventListener('visibilitychange', function() {
 			if (!document.hidden) refreshAllSnapshots();
 		});
 	}
 
 	function stopZoomSnapshot() {
+		zoomOpen = false;
 		if (zoomTimer) {
 			clearInterval(zoomTimer);
 			zoomTimer = null;
@@ -558,6 +561,7 @@ document.addEventListener('DOMContentLoaded', function() {
 			var url = btn.getAttribute('data-hd-url') || '';
 			if (zoomTitle) zoomTitle.textContent = btn.getAttribute('data-title') || 'Live CCTV';
 			if (mode === 'snapshot' && zoomImg) {
+				zoomOpen = true;
 				if (zoomFrame) {
 					zoomFrame.src = 'about:blank';
 					zoomFrame.classList.add('d-none');
@@ -566,7 +570,7 @@ document.addEventListener('DOMContentLoaded', function() {
 				fetchSnapshotInto(zoomImg, zoomBadge, null);
 				zoomTimer = setInterval(function() {
 					if (!document.hidden) fetchSnapshotInto(zoomImg, zoomBadge, null);
-				}, SNAP_INTERVAL_MS);
+				}, SNAP_ZOOM_INTERVAL_MS);
 			} else if (zoomFrame) {
 				zoomFrame.classList.remove('d-none');
 				zoomFrame.src = url || 'about:blank';
@@ -577,11 +581,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
 	if (zoomModal) {
 		zoomModal.on('hidden.bs.modal', function() {
+			var wasSnapZoom = zoomOpen;
 			stopZoomSnapshot();
 			if (zoomFrame) {
 				zoomFrame.src = 'about:blank';
 				zoomFrame.classList.remove('d-none');
 			}
+			if (wasSnapZoom) refreshAllSnapshots();
 		});
 	}
 

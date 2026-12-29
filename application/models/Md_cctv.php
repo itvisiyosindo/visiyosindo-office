@@ -315,6 +315,13 @@ class Md_cctv extends CI_Model
                         continue;
                     }
                     $ext = strtolower($item->getExtension());
+                    // Pengaman: hapus otomatis file video/index DVR nyasar (.dav/.idx/.mp4) agar disk hosting aman
+                    if (in_array($ext, ['dav', 'dav_', 'idx', 'idx_', 'mp4', 'h264', '264'], true)) {
+                        if (($now - $item->getMTime()) >= 15 && @unlink($fullPath)) {
+                            $stats['deleted_files']++;
+                        }
+                        continue;
+                    }
                     if ($ext !== 'jpg' && $ext !== 'jpeg') {
                         continue;
                     }

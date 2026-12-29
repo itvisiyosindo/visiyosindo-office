@@ -103,12 +103,18 @@ $f1Good = $dirCh1 . '/30.05.jpg';
 $f1Partial = $dirCh1 . '/30.10.jpg';
 $f2Good = $dirCh2 . '/30.05.jpg';
 $fOldDay = $emptyOldDir . '/00.00.jpg';
+$dirDav = $tmpRoot . '/lt3/SN001/2026-12-28/001/dav/11';
+mkdir($dirDav, 0755, true);
+$fStrayDav = $dirDav . '/10.00.00-10.05.00.dav';
+$fStrayIdx = $dirDav . '/10.00.00-10.05.00.idx';
 
 file_put_contents($fOldDay, $validJpeg);
 file_put_contents($f1Old, $validJpeg);
 file_put_contents($f1Good, $validJpeg);
 file_put_contents($f1Partial, $partialJpeg);
 file_put_contents($f2Good, $validJpeg);
+file_put_contents($fStrayDav, 'fake-dav-video');
+file_put_contents($fStrayIdx, 'fake-idx');
 
 $now = time();
 touch($fOldDay, $now - 3600);
@@ -116,6 +122,8 @@ touch($f1Old, $now - 20);
 touch($f1Good, $now - 5);
 touch($f1Partial, $now);
 touch($f2Good, $now - 3);
+touch($fStrayDav, $now - 30);
+touch($fStrayIdx, $now - 30);
 
 $latestCh1 = Md_cctv::findLatestSnapshot($tmpRoot, ['folder' => 'lt3', 'sub' => '', 'channel' => 1]);
 assertEq($latestCh1 !== null ? basename($latestCh1['path']) : '', '30.05.jpg', 'skips partial mid-upload JPEG and picks newest complete JPEG');
@@ -124,8 +132,11 @@ $latestCh2 = Md_cctv::findLatestSnapshot($tmpRoot, ['folder' => 'lt3', 'sub' => 
 assertEq($latestCh2 !== null ? basename($latestCh2['path']) : '', '30.05.jpg', 'finds ch2 independently');
 
 $stats = Md_cctv::cleanupSnapshots($tmpRoot, 2);
-assertEq($stats['deleted_files'], 2, 'deletes older ch1 files beyond keep=2');
+assertEq($stats['deleted_files'], 4, 'deletes older ch1 files beyond keep=2 plus stray dav/idx files');
 assertEq(file_exists($fOldDay), false, 'old day snapshot deleted');
+assertEq(file_exists($fStrayDav), false, 'stray dav file deleted');
+assertEq(file_exists($fStrayIdx), false, 'stray idx file deleted');
+assertEq(is_dir($dirDav), false, 'empty dav folder pruned');
 assertEq(is_dir($tmpRoot . '/lt3/SN001/2026-12-27'), false, 'empty old date folder pruned');
 assertEq(is_dir($tmpRoot . '/lt3'), true, 'top-level location folder preserved');
 assertEq(file_exists($tmpRoot . '/.htaccess'), true, '.htaccess preserved after cleanup');
