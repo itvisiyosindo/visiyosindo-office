@@ -355,13 +355,14 @@ $statusPillClass = function ($st) {
 }
 .crm-funnel-stats {
     width: 48%;
+    height: 162px;
     display: flex;
     flex-direction: column;
-    gap: 9px;
+    justify-content: space-around;
     background: #f8fafc;
     border: 1px solid #e2e8f0;
     border-radius: 10px;
-    padding: 10px 12px;
+    padding: 4px 12px;
 }
 .crm-fstat-lbl { font-size: 11px; color: #64748b; font-weight: 600; }
 .crm-fstat-val { font-size: 14px; font-weight: 800; color: #0f172a; font-variant-numeric: tabular-nums; }
@@ -774,7 +775,7 @@ $statusPillClass = function ($st) {
             <div class="crm-panel">
                 <div class="crm-panel-title">
                     <span>Sales Funnel Pipeline</span>
-                    <span class="small text-muted font-weight-normal">WARM + HOT Aktif</span>
+                    <span class="small text-muted font-weight-normal">Per Status Funnel</span>
                 </div>
                 <div class="crm-funnel-wrap">
                     <div class="crm-funnel-svg-box">
@@ -795,18 +796,22 @@ $statusPillClass = function ($st) {
                     </div>
                     <div class="crm-funnel-stats">
                         <div>
-                            <div class="crm-fstat-lbl">Total Pipeline (WARM + HOT)</div>
-                            <div class="crm-fstat-val"><?= $fmtRp($sf['total_pipeline_value']) ?></div>
+                            <div class="crm-fstat-lbl text-danger">Jumlah HOT</div>
+                            <div class="crm-fstat-val text-danger"><?= $fmtRp($sf['hot']['value'] ?? 0) ?></div>
                         </div>
                         <div>
-                            <div class="crm-fstat-lbl">Weighted Pipeline <span class="font-weight-normal">(Nilai &times; Peluang %)</span></div>
-                            <div class="crm-fstat-val text-primary"><?= $fmtRp($sf['weighted_pipeline']) ?></div>
+                            <div class="crm-fstat-lbl" style="color: #b45309;">Jumlah WARM</div>
+                            <div class="crm-fstat-val" style="color: #d97706;"><?= $fmtRp($sf['warm']['value'] ?? 0) ?></div>
                         </div>
                         <div>
-                            <div class="crm-fstat-lbl">Expected Closing (<?= $namaBulanId[(int)$f['bulan']] ?>)</div>
-                            <div class="crm-fstat-val text-success"><?= $fmtRp($sf['expected_closing_month']) ?></div>
+                            <div class="crm-fstat-lbl text-primary">Jumlah COOL</div>
+                            <div class="crm-fstat-val text-primary"><?= $fmtRp($sf['cool']['value'] ?? 0) ?></div>
                         </div>
                     </div>
+                </div>
+                <div class="d-flex flex-wrap justify-content-between small text-muted border-top mt-2 pt-2" style="gap: 6px; font-size: 11px;">
+                    <span>Pipeline Aktif (WARM+HOT): <strong class="text-dark"><?= $fmtRp($sf['total_pipeline_value']) ?></strong></span>
+                    <span>Weighted: <strong class="text-primary"><?= $fmtRp($sf['weighted_pipeline']) ?></strong></span>
                 </div>
             </div>
         </div>
