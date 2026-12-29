@@ -62,6 +62,9 @@ $statusPillClass = function ($st) {
     font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     color: #0f172a;
     padding-bottom: 28px;
+    max-width: 100%;
+    min-width: 0;
+    overflow-x: hidden;
 }
 
 /* Top Control Bar */
@@ -268,8 +271,9 @@ $statusPillClass = function ($st) {
     grid-template-columns: repeat(7, minmax(0, 1fr));
     gap: 10px;
     margin-bottom: 14px;
+    max-width: 100%;
 }
-@media (max-width: 1360px) {
+@media (max-width: 1520px) {
     .crm-kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (max-width: 768px) {
@@ -284,8 +288,10 @@ $statusPillClass = function ($st) {
     display: flex;
     align-items: flex-start;
     gap: 10px;
+    min-width: 0;
     transition: transform 0.15s ease, box-shadow 0.15s ease;
 }
+.crm-kpi-card > div { min-width: 0; flex: 1; }
 .crm-kpi-card:hover { transform: translateY(-2px); box-shadow: 0 6px 16px rgba(15, 23, 42, 0.07); }
 .crm-kpi-card.bg-soft-blue   { background: linear-gradient(180deg, #f0f7ff 0%, #ffffff 100%); border-color: #dbeafe; }
 .crm-kpi-card.bg-soft-sky    { background: linear-gradient(180deg, #eff6ff 0%, #ffffff 100%); border-color: #bfdbfe; }
@@ -318,6 +324,14 @@ $statusPillClass = function ($st) {
     padding: 15px 17px;
     box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
     height: 100%;
+    min-width: 0;
+    max-width: 100%;
+}
+.crm-panel .table-responsive {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
 }
 .crm-panel-title {
     font-size: 14px;
@@ -1031,6 +1045,10 @@ document.addEventListener('DOMContentLoaded', function() {
 
     const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
     const fmtRp = v => 'Rp ' + Math.round(Number(v || 0)).toLocaleString('id-ID');
+    const fmtRpFromNum = v => { const n = Math.round(Number(v) || 0); return n > 0 ? n.toString().replace(/\B(?=(\d{3})+(?!\d))/g, '.') : ''; };
+    const fmtRpLive = raw => { const c = String(raw == null ? '' : raw).replace(/,\d{1,2}$/, '').replace(/[^\d]/g, '').replace(/^0+(?=\d)/, ''); return c ? c.replace(/\B(?=(\d{3})+(?!\d))/g, '.') : ''; };
+    const currUserId = <?= (int)sessPenggunaId() ?>;
+    const isManager  = <?= !empty($is_manager) ? 'true' : 'false' ?>;
     const bulanShort = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agu','Sep','Okt','Nov','Des'];
     const fmtTgl = s => {
         if (!s || !/^\d{4}-\d{2}-\d{2}/.test(String(s))) return '-';
@@ -1146,7 +1164,12 @@ document.addEventListener('DOMContentLoaded', function() {
                     <span class="crm-pill ${pillCls(st)}">${esc(st)}</span>${stagBadge}
                 </td>
                 <td class="text-center font-weight-bold">${Math.round(Number(o.closing_probability || 0))}%</td>
-                <td class="text-right font-weight-bold text-nowrap">${fmtRp(o.opportunity_value)}</td>
+                <td class="text-right font-weight-bold text-nowrap" onclick="event.stopPropagation()">
+                    ${fmtRp(o.opportunity_value)}
+                    ${(!(st === 'CLOSED-WON' && o.closing_validation_status === 'VALIDATED') && (isManager || parseInt(o.marketing_owner_id) === currUserId))
+                        ? ` <button type="button" class="btn btn-xs btn-link p-0 ml-1 text-success btn-dash-edit-val" title="Edit Nilai Opportunity" data-id="${parseInt(o.id)}" data-code="${esc(o.opportunity_code || '')}" data-produk="${esc(o.nama_produk || o.title || '')}" data-val="${Number(o.opportunity_value || 0)}" data-qty="${Number(o.qty || 1)}" data-prob="${Number(o.closing_probability || 0)}" data-exp="${esc(o.expected_closing_month || '')}"><i class="fas fa-pen" style="font-size:10px;"></i></button>`
+                        : ''}
+                </td>
                 <td class="text-nowrap">${fmtTgl(o.expected_closing_date)}</td>
                 <td>
                     <div class="font-weight-bold text-nowrap" style="font-size:11.5px;">${fmtTgl(lastActDate)}</div>
@@ -1161,6 +1184,9 @@ document.addEventListener('DOMContentLoaded', function() {
                         <button type="button" class="btn btn-xs btn-light border" data-toggle="dropdown"><i class="fas fa-ellipsis-h"></i></button>
                         <div class="dropdown-menu dropdown-menu-right shadow-sm">
                             <a class="dropdown-item small" href="${baseDetailUrl}${parseInt(o.id)}"><i class="fas fa-eye mr-1 text-primary"></i> Detail Opportunity</a>
+                            ${(!(st === 'CLOSED-WON' && o.closing_validation_status === 'VALIDATED') && (isManager || parseInt(o.marketing_owner_id) === currUserId))
+                                ? `<a class="dropdown-item small btn-dash-edit-val" href="#" data-id="${parseInt(o.id)}" data-code="${esc(o.opportunity_code || '')}" data-produk="${esc(o.nama_produk || o.title || '')}" data-val="${Number(o.opportunity_value || 0)}" data-qty="${Number(o.qty || 1)}" data-prob="${Number(o.closing_probability || 0)}" data-exp="${esc(o.expected_closing_month || '')}"><i class="fas fa-edit mr-1 text-success"></i> Edit Nilai Opportunity</a>`
+                                : ''}
                             <a class="dropdown-item small btn-focus-rs" href="#" data-prospect-id="${parseInt(o.prospect_id)}"><i class="fas fa-history mr-1 text-info"></i> Lihat Customer History</a>
                             <a class="dropdown-item small btn-open-qna" href="#" data-prospect-id="${parseInt(o.prospect_id)}" data-opp-id="${parseInt(o.id)}" data-text="${esc(o.next_action || '')}" data-date="${esc(o.next_followup_date || '')}"><i class="fas fa-calendar-check mr-1 text-success"></i> Update Next Action</a>
                             <a class="dropdown-item small" href="${baseDailyUrl}"><i class="fas fa-plus mr-1 text-warning"></i> Input Daily Activity</a>
@@ -1398,6 +1424,57 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#crmRsList .crm-rs-item').each(function() {
             const hay = String($(this).data('search') || '');
             $(this).toggle(kw === '' || hay.indexOf(kw) !== -1);
+        });
+    });
+
+    // Quick Edit Nilai Opportunity from Dashboard
+    $(document).on('click', '.btn-dash-edit-val', function(e) {
+        e.preventDefault();
+        const $b = $(this);
+        const id = $b.data('id'), code = $b.data('code'), produk = $b.data('produk');
+        Swal.fire({
+            title: `Update Nilai Opportunity ${code}`,
+            html: `<div class="text-left small text-muted mb-2">${esc(produk)}</div>
+                <label class="small font-weight-bold d-block text-left">Nilai Opportunity (Rp) <span class="text-danger">*</span>:</label>
+                <input type="text" inputmode="numeric" id="swalDashOppVal" class="form-control form-control-sm mb-2" value="${fmtRpFromNum($b.data('val'))}" placeholder="Contoh: 500.000.000" autocomplete="off">
+                <div class="form-row">
+                    <div class="col-4">
+                        <label class="small font-weight-bold d-block text-left">Qty:</label>
+                        <input type="number" step="0.01" min="0.01" id="swalDashOppQty" class="form-control form-control-sm" value="${Number($b.data('qty') || 1)}">
+                    </div>
+                    <div class="col-4">
+                        <label class="small font-weight-bold d-block text-left">Peluang (%):</label>
+                        <input type="number" step="1" min="0" max="100" id="swalDashOppProb" class="form-control form-control-sm" value="${Number($b.data('prob') || 0)}">
+                    </div>
+                    <div class="col-4">
+                        <label class="small font-weight-bold d-block text-left">Exp. Closing:</label>
+                        <input type="month" id="swalDashOppExp" class="form-control form-control-sm" value="${$b.data('exp') || ''}">
+                    </div>
+                </div>
+                <label class="small font-weight-bold d-block text-left mt-2">Catatan Perubahan:</label>
+                <input type="text" id="swalDashOppReason" class="form-control form-control-sm" placeholder="Opsional">`,
+            showCancelButton: true,
+            confirmButtonText: 'Simpan Nilai',
+            didOpen: () => {
+                $('#swalDashOppVal').on('input', function() {
+                    const f = fmtRpLive($(this).val());
+                    if ($(this).val() !== f) $(this).val(f);
+                }).focus();
+            },
+            preConfirm: () => ({
+                opportunity_value: $('#swalDashOppVal').val(),
+                qty: $('#swalDashOppQty').val(),
+                closing_probability: $('#swalDashOppProb').val(),
+                expected_closing_month: $('#swalDashOppExp').val(),
+                reason: $('#swalDashOppReason').val()
+            })
+        }).then(r => {
+            if (!r.isConfirmed && !r.value) return;
+            $.post('<?= base_url('marketing_pipeline/update_value') ?>', Object.assign({ opportunity_id: id }, r.value), function(res) {
+                Swal.fire(res.status === 'success' ? 'Berhasil' : 'Gagal', res.message, res.status === 'success' ? 'success' : 'error').then(() => {
+                    if (res.status === 'success') location.reload();
+                });
+            }, 'json');
         });
     });
 
