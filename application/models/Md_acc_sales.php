@@ -924,17 +924,83 @@ class Md_acc_sales extends CI_Model
         return $inv;
     }
 
+    /**
+     * Pure guard deciding whether a POSTED invoice can be revised in-place (Accurate-style).
+     */
+    public static function canRevisePostedInvoice(array $ctx)
+    {
+        $status = strtoupper(trim((string) ($ctx['status_posting'] ?? 'DRAFT')));
+        if ($status === 'VOID') {
+            return ['ok' => false, 'error' => 'Invoice berstatus VOID tidak dapat diedit. Buat faktur baru (Anda dapat menggunakan kembali nomor invoice yang sama).'];
+        }
+        if ($status !== 'POSTED') {
+            return ['ok' => true];
+        }
+        $paid  = (float) ($ctx['total_terbayar_dec'] ?? 0);
+        $retur = (float) ($ctx['total_retur_dec'] ?? 0);
+        if ($paid > 0.009 || $retur > 0.009) {
+            return ['ok' => false, 'error' => 'Invoice sudah memiliki pembayaran atau retur aktif. Void pembayaran/retur terlebih dahulu sebelum melakukan revisi.'];
+        }
+        if (!empty($ctx['has_active_dp_alloc'])) {
+            return ['ok' => false, 'error' => 'Invoice sudah memiliki alokasi Uang Muka (DP) aktif. Batalkan alokasi DP terlebih dahulu sebelum revisi.'];
+        }
+        $ctStatus = strtoupper(trim((string) ($ctx['coretax_status'] ?? '')));
+        if (in_array($ctStatus, ['EXPORTED', 'APPROVED'], true)) {
+            return ['ok' => false, 'error' => 'Faktur Pajak invoice ini sudah di-export/approved ke Coretax. Gunakan mekanisme Faktur Pengganti atau Void.'];
+        }
+        if (!empty($ctx['has_child_final_invoice'])) {
+            return ['ok' => false, 'error' => 'Faktur di Muka ini sudah dikonversi menjadi Faktur Final aktif. Void faktur finalnya terlebih dahulu sebelum revisi.'];
+        }
+        return ['ok' => true];
+    }
+
     public function saveInvoice(array $h, array $items, $postNow, $userId, $accEngine)
     {
-        $idInvoice = (int) ($h['id_invoice'] ?? 0);
+        $idInvoice        = (int) ($h['id_invoice'] ?? 0);
+        $old              = null;
+        $isRevisingPosted = false;
         if ($idInvoice > 0) {
             $old = $this->db->where('id_invoice', $idInvoice)->get('invoice')->row();
             if (!$old) {
                 return ['ok' => false, 'error' => 'Invoice tidak ditemukan.'];
             }
-            if ($old->status_posting === 'POSTED') {
-                return ['ok' => false, 'error' => 'Invoice sudah berstatus POSTED dan terkunci. Gunakan Void atau Retur Penjualan.'];
+            $hasDpAlloc = false;
+            if ($this->_tableExistsDirect('acc_uang_muka_alokasi')) {
+                $hasDpAlloc = $this->db->where('tipe_dokumen', 'INVOICE')
+                    ->where('id_dokumen', $idInvoice)
+                    ->where('status', 'POSTED')
+                    ->count_all_results('acc_uang_muka_alokasi') > 0;
             }
+            $coretaxStatus = '';
+            if ($this->_tableExistsDirect('acc_faktur_pajak')) {
+                $fpRow = $this->db->select('status_coretax')
+                    ->where('arah', 'KELUARAN')
+                    ->where('sumber_modul', 'INVOICE')
+                    ->where('sumber_id', $idInvoice)
+                    ->get('acc_faktur_pajak')->row();
+                if ($fpRow) {
+                    $coretaxStatus = (string) ($fpRow->status_coretax ?? '');
+                }
+            }
+            $hasChildFinal = false;
+            if ($this->_colExistsDirect('invoice', 'id_faktur_induk')) {
+                $hasChildFinal = $this->db->where('id_faktur_induk', $idInvoice)
+                    ->where('status', 1)
+                    ->where('status_posting !=', 'VOID')
+                    ->count_all_results('invoice') > 0;
+            }
+            $revChk = self::canRevisePostedInvoice([
+                'status_posting'          => $old->status_posting ?? 'DRAFT',
+                'total_terbayar_dec'      => (float) ($old->total_terbayar_dec ?? 0),
+                'total_retur_dec'         => (float) ($old->total_retur_dec ?? 0),
+                'has_active_dp_alloc'     => $hasDpAlloc,
+                'coretax_status'          => $coretaxStatus,
+                'has_child_final_invoice' => $hasChildFinal,
+            ]);
+            if (!$revChk['ok']) {
+                return $revChk;
+            }
+            $isRevisingPosted = (strtoupper((string) ($old->status_posting ?? '')) === 'POSTED');
         }
 
         if (empty($items)) {
@@ -1040,9 +1106,25 @@ class Md_acc_sales extends CI_Model
             return ['ok' => false, 'error' => 'Grand Total harus lebih besar dari 0 untuk diposting ke Buku Besar.'];
         }
 
+        if ($isRevisingPosted) {
+            $oldPeriod = $accEngine->assertPeriodOpen(!empty($old->tgl_invoice) && $old->tgl_invoice !== '0000-00-00' ? $old->tgl_invoice : $tglInv);
+            if (!$oldPeriod['ok']) {
+                return $oldPeriod;
+            }
+            if ($postNow) {
+                $newPeriod = $accEngine->assertPeriodOpen($tglInv);
+                if (!$newPeriod['ok']) {
+                    return $newPeriod;
+                }
+            }
+        }
+
         $this->db->trans_begin();
 
         $noInv = trim((string) ($h['no_invoice'] ?? ''));
+        if ($noInv === '' && $old && trim((string) ($old->no_invoice ?? '')) !== '') {
+            $noInv = trim((string) $old->no_invoice);
+        }
         if ($noInv === '') {
             if ($jenisFaktur === 'PROFORMA' || $jenisFaktur === 'FAKTUR_DIMUKA') {
                 $prefix = ($setting && !empty($setting->prefix_proforma)) ? $setting->prefix_proforma : 'PI/VYM';
@@ -1055,10 +1137,46 @@ class Md_acc_sales extends CI_Model
                 $noInv  = $accEngine->generateNoDokumen('INVOICE', $prefix, $tglInv);
             }
         } else {
-            $dup = $this->db->where('no_invoice', $noInv)->where('status', 1)->get('invoice')->row();
+            // Allow reusing invoice numbers from VOIDED invoices while preventing active duplicates
+            $dup = $this->db->where('no_invoice', $noInv)
+                ->where('status', 1)
+                ->where('status_posting !=', 'VOID')
+                ->get('invoice')->row();
             if ($dup && (int) $dup->id_invoice !== $idInvoice) {
                 $this->db->trans_rollback();
-                return ['ok' => false, 'error' => 'No. Invoice "' . $noInv . '" sudah terdaftar.'];
+                return ['ok' => false, 'error' => 'No. Invoice "' . $noInv . '" sudah terdaftar pada faktur aktif.'];
+            }
+        }
+
+        // Audit-safe revision of POSTED invoice: reverse previous GL & HPP journals and reset draft tax invoice
+        if ($isRevisingPosted) {
+            $revReason = 'Revisi Invoice ' . ($old->no_invoice ?: $noInv);
+            $revDate   = !empty($old->tgl_invoice) && $old->tgl_invoice !== '0000-00-00' ? $old->tgl_invoice : $tglInv;
+            foreach ([(int) ($old->id_jurnal ?? 0), (int) ($old->id_jurnal_hpp ?? 0)] as $oldJid) {
+                if ($oldJid <= 0) {
+                    continue;
+                }
+                $jhChk = $this->db->select('id, status, reversed_by_id')->where('id', $oldJid)->get('acc_jurnal_header')->row();
+                if ($jhChk && $jhChk->status === 'POSTED' && empty($jhChk->reversed_by_id)) {
+                    $vRes = $accEngine->voidJournal($oldJid, $revReason, $revDate, false);
+                    if (!$vRes['ok']) {
+                        $this->db->trans_rollback();
+                        return $vRes;
+                    }
+                }
+            }
+            if ($this->_tableExistsDirect('acc_faktur_pajak')) {
+                $oldFp = $this->db->select('id, status_coretax')
+                    ->where('arah', 'KELUARAN')
+                    ->where('sumber_modul', 'INVOICE')
+                    ->where('sumber_id', $idInvoice)
+                    ->get('acc_faktur_pajak')->row();
+                if ($oldFp && !in_array(strtoupper((string) $oldFp->status_coretax), ['EXPORTED', 'APPROVED'], true)) {
+                    if ($this->_tableExistsDirect('acc_faktur_pajak_detail')) {
+                        $this->db->where('id_faktur_pajak', (int) $oldFp->id)->delete('acc_faktur_pajak_detail');
+                    }
+                    $this->db->where('id', (int) $oldFp->id)->delete('acc_faktur_pajak');
+                }
             }
         }
 
@@ -1067,7 +1185,9 @@ class Md_acc_sales extends CI_Model
             $defTpl = ($modePajak === 'NON_PPN') ? 'non_ppn_ttd_cap' : 'ppn_ttd_cap';
         }
 
-        $fromPb     = !empty($h['id_pengeluaran_barang']) ? 1 : 0;
+        $fromPb = !empty($h['id_pengeluaran_barang'])
+            ? 1
+            : ($old && !empty($old->from_pengeluaran_barang) ? (int) $old->from_pengeluaran_barang : 0);
         $invPayload = [
             'id_customer'           => $idCust,
             'id_marketing'          => (int) ($h['id_marketing'] ?: $userId),
@@ -1110,6 +1230,13 @@ class Md_acc_sales extends CI_Model
             'status'                => 1,
             'perusahaan'            => 0,
         ];
+        if ($isRevisingPosted) {
+            $invPayload['id_jurnal']       = null;
+            $invPayload['id_jurnal_hpp']   = null;
+            $invPayload['id_faktur_pajak'] = null;
+            $invPayload['posted_by']       = null;
+            $invPayload['posted_at']       = null;
+        }
         if ($this->db->field_exists('id_divisi', 'invoice')) {
             $invPayload['id_divisi'] = !empty($h['id_divisi']) ? (int) $h['id_divisi'] : null;
         }
@@ -1163,7 +1290,7 @@ class Md_acc_sales extends CI_Model
         }
         $this->db->trans_commit();
 
-        return ['ok' => true, 'id_invoice' => $idInvoice, 'no_invoice' => $noInv, 'id_customer' => $idCust];
+        return ['ok' => true, 'id_invoice' => $idInvoice, 'no_invoice' => $noInv, 'id_customer' => $idCust, 'revised' => $isRevisingPosted];
     }
 
     public function postExistingInvoice($idInvoice, $userId, $accEngine, $useTx = true, $overrideCreditLimit = false)

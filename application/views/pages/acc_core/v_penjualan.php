@@ -118,6 +118,7 @@
 
                 <div class="aol-form-shell">
                 <div class="aol-form-main">
+                    <div id="invReviseBanner" class="alert py-2 px-3 mb-2" style="display:none; font-size:12px;"></div>
                     <div class="row">
                         <div class="col-md-4 mb-2">
                             <label class="acc-form-label">Pelanggan (Customer) <span class="text-danger">*</span> <a href="javascript:void(0)" id="btnEditCustTax" class="float-right" style="font-size:11px;">[Edit NPWP/Pajak]</a></label>
@@ -331,7 +332,7 @@
                 <!-- Accurate Online Right Vertical Action Rail -->
                 <div class="aol-action-rail">
                     <button type="button" class="aol-rail-btn aol-rail-save" id="btnSaveInvPost" title="Simpan &amp; Posting Faktur"><i class="fas fa-save"></i></button>
-                    <div class="aol-rail-cap">Simpan</div>
+                    <div class="aol-rail-cap" id="lblRailSave">Simpan</div>
 
                     <div class="btn-group dropleft" id="invFormPrintGroup" style="width:100%;">
                         <button type="button" class="aol-rail-btn aol-rail-print dropdown-toggle" data-toggle="dropdown" id="btnInvFormPrint" title="Cetak Faktur"><i class="fas fa-file-alt"></i></button>
@@ -524,14 +525,14 @@ document.addEventListener('DOMContentLoaded', function() {
         if (jenisFaktur === 'PROFORMA') {
             $('#invProformaAlertText').text('Proforma Invoice: Bersifat penagihan awal (Non-Jurnal, tidak masuk GL maupun Coretax). Gunakan "Konversi ke Faktur Final" setelah disetujui/dikirim.');
             $('#invProformaAlert').show();
-            $('#btnSaveInvPost').hide();
+            $('#btnSaveInvPost, #lblRailSave').hide();
         } else if (jenisFaktur === 'FAKTUR_DIMUKA') {
             $('#invProformaAlertText').text('Faktur di Muka / DP: Saat diposting, jurnal otomatis dicatat ke Uang Muka Penjualan (Pendapatan Diterima di Muka) tanpa mengurangi HPP/stok.');
             $('#invProformaAlert').show();
-            $('#btnSaveInvPost').show();
+            $('#btnSaveInvPost, #lblRailSave').toggle(currentInvCanEdit);
         } else {
             $('#invProformaAlert').hide();
-            $('#btnSaveInvPost').show();
+            $('#btnSaveInvPost, #lblRailSave').toggle(currentInvCanEdit);
         }
 
         var dpp = netBase, dppLain = 0, ppn = 0, grand = 0, tagih = 0;
@@ -589,6 +590,7 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
+    var currentInvCanEdit = true;
     function showForm(inv) {
         $('#panelInvList').hide();
         $('#panelInvForm').show();
@@ -596,10 +598,32 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#tbodyInvLines').empty();
 
         if (inv) {
-            var isPostedInv = (inv.status_posting === 'POSTED' || inv.status_posting === 'VOID');
-            $('#invFormTitle').html('<i class="fas fa-file-invoice text-danger"></i> Faktur: ' + esc(inv.no_invoice) + ' <span class="badge ' + (inv.status_posting === 'POSTED' ? 'badge-success' : (inv.status_posting === 'VOID' ? 'badge-danger' : 'badge-warning')) + ' ml-1">' + esc(inv.status_posting) + '</span>');
-            $('#btnSaveInvDraft, #btnSaveInvPost').toggle(!isPostedInv);
-            if (inv.status_posting === 'POSTED' && inv.status_bayar !== 'PAID' && parseFloat(inv.sisa_piutang_dec || 0) > 0.01) {
+            var isVoidInv   = (inv.status_posting === 'VOID');
+            var isPostedInv = (inv.status_posting === 'POSTED');
+            var hasPayOrRet = (parseFloat(inv.total_terbayar_dec || 0) > 0.009 || parseFloat(inv.total_retur_dec || 0) > 0.009);
+            var canEditInv  = !isVoidInv && (!isPostedInv || !hasPayOrRet);
+            currentInvCanEdit = canEditInv;
+            $('#invFormTitle').html('<i class="fas fa-file-invoice text-danger"></i> Faktur: ' + esc(inv.no_invoice) + ' <span class="badge ' + (isPostedInv ? 'badge-success' : (isVoidInv ? 'badge-danger' : 'badge-warning')) + ' ml-1">' + esc(inv.status_posting) + '</span>');
+            $('#btnSaveInvDraft, #btnSaveInvPost, #lblRailSave').toggle(canEditInv);
+            if (isPostedInv && canEditInv) {
+                $('#btnSaveInvPost').attr('title', 'Simpan Revisi & Posting Ulang Faktur');
+                $('#lblRailSave').text('Revisi');
+                $('#btnSaveInvDraft').html('<i class="fas fa-undo mr-1"></i>Jadikan Draft');
+                $('#invReviseBanner').removeClass('alert-warning alert-danger').addClass('alert-info')
+                    .html('<i class="fas fa-edit mr-1"></i> <strong>Mode Revisi Faktur POSTED:</strong> Anda bisa langsung mengubah data lalu klik <strong>Revisi</strong> (jurnal GL lama otomatis dibalik &amp; diposting ulang dengan nomor faktur yang sama).').show();
+            } else if (isPostedInv && hasPayOrRet) {
+                $('#invReviseBanner').removeClass('alert-info alert-danger').addClass('alert-warning')
+                    .html('<i class="fas fa-lock mr-1"></i> <strong>Terkunci:</strong> Faktur sudah memiliki pembayaran atau retur aktif. Void pembayaran/retur terlebih dahulu jika ingin melakukan revisi.').show();
+            } else if (isVoidInv) {
+                $('#invReviseBanner').removeClass('alert-info alert-warning').addClass('alert-danger')
+                    .html('<i class="fas fa-ban mr-1"></i> <strong>Faktur VOID:</strong> Tidak dapat diedit. Anda dapat membuat faktur baru dan memakai ulang nomor faktur <strong>' + esc(inv.no_invoice) + '</strong>.').show();
+            } else {
+                $('#btnSaveInvPost').attr('title', 'Simpan & Posting Faktur');
+                $('#lblRailSave').text('Simpan');
+                $('#btnSaveInvDraft').html('<i class="fas fa-save mr-1"></i>Simpan Draft');
+                $('#invReviseBanner').hide();
+            }
+            if (isPostedInv && inv.status_bayar !== 'PAID' && parseFloat(inv.sisa_piutang_dec || 0) > 0.01) {
                 $('#btnProsesTerimaAr').attr('href', baseUrl + 'acc_piutang?id_customer=' + inv.id_customer + '&id_invoice=' + inv.id_invoice).show();
             } else {
                 $('#btnProsesTerimaAr').hide();
@@ -634,8 +658,13 @@ document.addEventListener('DOMContentLoaded', function() {
                 addInvRow({ id_barang: it.id_barang, qty: it.qty, harga: it.harga, discount: it.discount, id_pb: it.id_pengeluaran_barang });
             });
         } else {
+            currentInvCanEdit = true;
             $('#invFormTitle').html('<i class="fas fa-plus-circle text-danger"></i> Faktur Penjualan Baru');
-            $('#btnSaveInvDraft, #btnSaveInvPost').show();
+            $('#btnSaveInvDraft, #btnSaveInvPost, #lblRailSave').show();
+            $('#btnSaveInvPost').attr('title', 'Simpan & Posting Faktur');
+            $('#lblRailSave').text('Simpan');
+            $('#btnSaveInvDraft').html('<i class="fas fa-save mr-1"></i>Simpan Draft');
+            $('#invReviseBanner').hide();
             $('#btnProsesTerimaAr').hide();
             $('#formInv')[0].reset();
             $('#inv_divisi').val('');
@@ -732,6 +761,10 @@ document.addEventListener('DOMContentLoaded', function() {
                         btns += '<button type="button" class="btn btn-outline-success btn-post-inv" data-id="' + r.id_invoice + '" title="Posting ke GL"><i class="fas fa-check"></i></button>';
                     }
                 } else if (r.status_posting === 'POSTED') {
+                    var canReviseRow = (parseFloat(r.total_terbayar_dec || 0) <= 0.009 && parseFloat(r.total_retur_dec || 0) <= 0.009);
+                    if (canReviseRow) {
+                        btns += '<button type="button" class="btn btn-outline-primary btn-edit-inv" data-id="' + r.id_invoice + '" title="Edit / Revisi Faktur"><i class="fas fa-edit"></i></button>';
+                    }
                     if (r.status_bayar !== 'PAID' && parseFloat(r.eff_sisa_piutang || 0) > 0.01) {
                         btns += '<a href="' + baseUrl + 'acc_piutang?id_customer=' + r.id_customer + '&id_invoice=' + r.id_invoice + '" class="btn btn-outline-success" title="Proses -> Penerimaan Pembayaran"><i class="fas fa-hand-holding-usd"></i></a>';
                     }
@@ -956,7 +989,18 @@ document.addEventListener('DOMContentLoaded', function() {
                     $('#inv_id').val(savedId);
                     if (savedNo) $('#inv_no').val(savedNo);
                     $('#invFormTitle').html('<i class="fas fa-file-invoice text-success"></i> Faktur: ' + esc(savedNo) + ' <span class="badge ' + (wasPosted ? 'badge-success' : 'badge-warning') + ' ml-1">' + (wasPosted ? 'POSTED' : 'DRAFT') + '</span>');
-                    if (wasPosted) $('#btnSaveInvDraft, #btnSaveInvPost').hide();
+                    if (wasPosted) {
+                        $('#btnSaveInvPost').attr('title', 'Simpan Revisi & Posting Ulang Faktur');
+                        $('#lblRailSave').text('Revisi');
+                        origDraft = '<i class="fas fa-undo mr-1"></i>Jadikan Draft';
+                        $('#invReviseBanner').removeClass('alert-warning alert-danger').addClass('alert-info')
+                            .html('<i class="fas fa-edit mr-1"></i> <strong>Mode Revisi Faktur POSTED:</strong> Jika ada kesalahan, Anda bisa langsung ubah lalu klik <strong>Revisi</strong> (jurnal GL lama otomatis dibalik &amp; diposting ulang).').show();
+                    } else {
+                        $('#btnSaveInvPost').attr('title', 'Simpan & Posting Faktur');
+                        $('#lblRailSave').text('Simpan');
+                        origDraft = '<i class="fas fa-save mr-1"></i>Simpan Draft';
+                        $('#invReviseBanner').hide();
+                    }
                 }
                 Swal.fire({
                     icon: 'success',

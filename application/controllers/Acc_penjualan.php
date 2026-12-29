@@ -166,8 +166,12 @@ class Acc_penjualan extends CI_Controller
             ajaxReturnDie('error', $res['error']);
         }
 
-        addlog($postNow ? 'Posting Invoice' : 'Simpan Draft Invoice', 'Invoice ' . $res['no_invoice']);
-        ajaxReturnDie('success', 'Invoice ' . $res['no_invoice'] . ' berhasil ' . ($postNow ? 'disimpan & diposting ke Buku Besar.' : 'disimpan sebagai DRAFT.'), $res);
+        $isRevised = !empty($res['revised']);
+        addlog($isRevised ? 'Revisi Invoice' : ($postNow ? 'Posting Invoice' : 'Simpan Draft Invoice'), 'Invoice ' . $res['no_invoice']);
+        $msg = $isRevised
+            ? ('Invoice ' . $res['no_invoice'] . ' berhasil direvisi' . ($postNow ? ' & diposting ulang ke Buku Besar (jurnal lama otomatis dibuatkan jurnal balik).' : ' & dikembalikan ke DRAFT.'))
+            : ('Invoice ' . $res['no_invoice'] . ' berhasil ' . ($postNow ? 'disimpan & diposting ke Buku Besar.' : 'disimpan sebagai DRAFT.'));
+        ajaxReturnDie('success', $msg, $res);
     }
 
     public function ajax_post($id = 0)

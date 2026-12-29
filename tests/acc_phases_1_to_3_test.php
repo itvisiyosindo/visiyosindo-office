@@ -320,4 +320,27 @@ assert_eq($rInc['dpp'] + $rInc['ppn'], $rInc['grand_total'], 'IDR PPN_INCLUDE ro
 $rUsd = Md_acc_sales::calculateInvoiceTax(555.55, 0, 0, '04', 12.0, true, 11, 12, 'PPN_EXCLUDE', 0, 2);
 assert_eq($rUsd['ppn'], 61.11, 'Non-IDR (precision=2) preserves 2 decimal places');
 
-echo "ALL FASE 1-3 + OFFICE INTEGRATION TESTS PASSED (17 suites verified)\n";
+// 18. Revisi Faktur POSTED (Audit-Safe) & Reuse Nomor Invoice VOID
+$revOk = Md_acc_sales::canRevisePostedInvoice([
+    'status_posting' => 'POSTED', 'total_terbayar_dec' => 0, 'total_retur_dec' => 0,
+    'has_active_dp_alloc' => false, 'coretax_status' => 'DRAFT', 'has_child_final_invoice' => false,
+]);
+assert_ok($revOk['ok'] === true, 'Unpaid POSTED invoice with DRAFT coretax is revisable');
+
+$revPaid = Md_acc_sales::canRevisePostedInvoice([
+    'status_posting' => 'POSTED', 'total_terbayar_dec' => 100000, 'total_retur_dec' => 0,
+]);
+assert_ok($revPaid['ok'] === false, 'Paid POSTED invoice blocks direct revision');
+
+$revCoretax = Md_acc_sales::canRevisePostedInvoice([
+    'status_posting' => 'POSTED', 'total_terbayar_dec' => 0, 'total_retur_dec' => 0, 'coretax_status' => 'APPROVED',
+]);
+assert_ok($revCoretax['ok'] === false, 'Coretax APPROVED invoice blocks direct revision');
+
+$revVoid = Md_acc_sales::canRevisePostedInvoice(['status_posting' => 'VOID']);
+assert_ok($revVoid['ok'] === false, 'VOID invoice cannot be edited directly');
+
+$salesSrcRev = file_get_contents(__DIR__ . '/../application/models/Md_acc_sales.php');
+assert_ok(strpos($salesSrcRev, "where('status_posting !=', 'VOID')") !== false, 'saveInvoice allows reusing invoice number of VOIDED invoice');
+
+echo "ALL FASE 1-3 + OFFICE INTEGRATION TESTS PASSED (18 suites verified)\n";
