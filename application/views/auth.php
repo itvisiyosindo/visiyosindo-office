@@ -1304,6 +1304,7 @@
 			}
 		</script>
 	<?php } ?>
+	<?php if ($mode == 'form-login') { $this->load->view('includes_login_vision'); } ?>
 </body>
 
 </html>
