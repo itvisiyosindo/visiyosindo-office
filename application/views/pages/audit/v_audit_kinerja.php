@@ -1061,6 +1061,18 @@
 										</td>
 										<td class="small text-secondary" id="cell-catatan-<?= htmlspecialchars($row['id']) ?>">
 											<?= !empty($row['catatan_audit']) ? htmlspecialchars($row['catatan_audit']) : '<span class="text-muted">-</span>' ?>
+											<?php if (!empty($riwayat_temuan[$row['id']])): ?>
+												<div class="riwayat-temuan mt-2 pt-1 border-top" style="font-size: 10px;">
+													<strong>Riwayat Temuan:</strong>
+													<?php foreach ($riwayat_temuan[$row['id']] as $h): ?>
+														<div class="mt-1">
+															<?= date('d/m/Y H:i', strtotime($h['created_at'])) ?> - <strong><?= htmlspecialchars($h['status_audit']) ?></strong>
+															<?php if ($h['catatan'] !== ''): ?><br><?= htmlspecialchars($h['catatan']) ?><?php endif; ?>
+															<br><span class="text-muted">Oleh: <?= htmlspecialchars($h['dicatat_oleh_nm']) ?></span>
+														</div>
+													<?php endforeach; ?>
+												</div>
+											<?php endif; ?>
 										</td>
 										<td class="text-center col-aksi-print">
 											<?php if ($can_edit): ?>
@@ -1794,7 +1806,9 @@
 				// Update Catatan DOM
 				const catCell = document.getElementById('cell-catatan-' + itemId);
 				if (catCell) {
+					const riwayat = catCell.querySelector('.riwayat-temuan');
 					catCell.textContent = catatanVal || '-';
+					if (riwayat) catCell.appendChild(riwayat);
 				}
 
 				$('#modalAuditKinerja').modal('hide');

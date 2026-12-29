@@ -2041,6 +2041,55 @@ class Md_audit_system extends CI_Model
     /**
      * Simpan / update data Audit Kinerja (link dokumen & verifikasi)
      */
+    private $statusTemuanList = ['Temuan / Tidak Sesuai', 'Perlu Bukti Tambahan'];
+
+    /**
+     * Catat riwayat temuan. Riwayat hanya ditambah, tidak pernah diubah atau dihapus.
+     * $prev = record audit_kinerja_records sebelum diubah (boleh null).
+     */
+    private function logRiwayatTemuan($year, $itemId, $prev, $status, $catatan, $userId, $userName)
+    {
+        if (!$this->hasTable('audit_temuan_riwayat')) return;
+
+        $where = ['year' => (int)$year, 'item_id' => $itemId];
+        $last = $this->db->order_by('id', 'DESC')->limit(1)->get_where('audit_temuan_riwayat', $where)->row_array();
+
+        // Temuan lama yang belum punya riwayat dicatat dulu sebelum tertimpa
+        if (!$last && $prev && in_array($prev['status_audit'], $this->statusTemuanList)) {
+            $last = $where + [
+                'status_audit'    => $prev['status_audit'],
+                'catatan'         => (string)$prev['catatan_audit'],
+                'dicatat_oleh'    => (int)$prev['audited_by'],
+                'dicatat_oleh_nm' => (string)$prev['audited_by_name'],
+                'created_at'      => $prev['updated_at'],
+            ];
+            $this->db->insert('audit_temuan_riwayat', $last);
+        }
+
+        // Item yang tidak pernah jadi temuan tidak perlu riwayat
+        if (!$last && !in_array($status, $this->statusTemuanList)) return;
+        if ($last && $last['status_audit'] === $status && $last['catatan'] === $catatan) return;
+
+        $this->db->insert('audit_temuan_riwayat', $where + [
+            'status_audit'    => $status,
+            'catatan'         => $catatan,
+            'dicatat_oleh'    => (int)$userId,
+            'dicatat_oleh_nm' => (string)$userName,
+            'created_at'      => date('Y-m-d H:i:s'),
+        ]);
+    }
+
+    public function getRiwayatTemuanMap($year)
+    {
+        $map = [];
+        if (!$this->hasTable('audit_temuan_riwayat')) return $map;
+        $rows = $this->db->order_by('id', 'ASC')->get_where('audit_temuan_riwayat', ['year' => (int)$year])->result_array();
+        foreach ($rows as $r) {
+            $map[$r['item_id']][] = $r;
+        }
+        return $map;
+    }
+
     public function saveAuditKinerjaItem($year, $itemId, $payload)
     {
         $year = (int)$year;
@@ -2069,6 +2118,9 @@ class Md_audit_system extends CI_Model
             $orig = $this->db->db_debug;
             $this->db->db_debug = FALSE;
             $exist = @$this->db->get_where('audit_kinerja_records', ['year' => $year, 'item_id' => $itemId])->row();
+            if (isset($payload['status_audit'])) {
+                $this->logRiwayatTemuan($year, $itemId, $exist ? (array)$exist : null, $statusAudit, $catatanAudit, $userId, $userName);
+            }
             if ($exist) {
                 @$this->db->where('id', $exist->id)->update('audit_kinerja_records', $record);
             } else {
@@ -3269,6 +3321,8 @@ class Md_audit_system extends CI_Model
         if ($this->hasTable('audit_kinerja_records')) {
             $newStatusKinerja = ($statusRev === 'Diterima Auditor') ? 'Terverifikasi / Sesuai' : 'Temuan / Tidak Sesuai';
             $exists = @$this->db->get_where('audit_kinerja_records', ['item_id' => $itemId, 'year' => (int)$year]);
+            $this->logRiwayatTemuan($year, $itemId, ($exists && $exists->num_rows() > 0) ? $exists->row_array() : null,
+                $newStatusKinerja, $catatanRev, $auditedBy, $auditedByName);
             if ($exists && $exists->num_rows() > 0) {
                 @$this->db->where('item_id', $itemId)->where('year', (int)$year)
                     ->update('audit_kinerja_records', [
