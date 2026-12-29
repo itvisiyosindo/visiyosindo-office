@@ -138,8 +138,11 @@ class Ai_assistant extends CI_Controller
         }
 
         // 9.5. Obrolan Santai & Pertanyaan Umum di Luar Pekerjaan (0 Token)
-        if (preg_match('/\b(jam berapa|tanggal berapa|hari apa)\b/i', $ql)) {
-            $this->_json('local', "Sekarang hari <strong>" . date('l, d-m-Y') . "</strong> pukul <strong>" . date('H:i') . " WIB</strong> ya, {$nama}! ⏰");
+        // Hanya untuk tanya waktu sekarang; "jam masuk kantor jam berapa" adalah pertanyaan aturan, bukan jam.
+        if ($pendek && preg_match('/\b(jam berapa|tanggal berapa|hari apa)\b/i', $ql)
+            && !preg_match('/\b(masuk|pulang|kerja|istirahat|buka|tutup|absen)\b/i', $ql)) {
+            $wib = new DateTime('now', new DateTimeZone('Asia/Jakarta'));
+            $this->_json('local', "Sekarang hari <strong>" . $wib->format('l, d-m-Y') . "</strong> pukul <strong>" . $wib->format('H:i') . " WIB</strong> ya, {$nama}! ⏰");
             return;
         }
         if ($pendek && preg_match('/\b(lapar|laper|makan|kopi|ngopi|teh|haus|minum)\b/i', $ql)) {
