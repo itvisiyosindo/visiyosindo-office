@@ -174,58 +174,153 @@ if (container) {
   dir.position.set(3, 5, 4);
   scene.add(dir);
 
-  let mixer = null, actions = [], modelRef = null, baseY = 0, waveTime = 0;
+  // ===== Animasi interaktif VISION =====
+  const root = new THREE.Group();
+  scene.add(root);
+  const part = {}, mata = {};
   const clock = new THREE.Clock();
+  const AKSI = { lambai: 2.4, lompat: 1.2, putar: 1.4, angguk: 1.2, tengok: 2.6, kaget: 0.9 }; // durasi (detik)
+  let t = 0, aksi = null, mulai = 0, berikutKedip = 2, berikutIseng = 9, hover = false, berpikir = false;
+  let gerakTerakhir = 0, giliran = 0;
+  const lihat = { x: 0, y: 0 };
 
-  function playAllOnce() {
-    waveTime = 1.6;
-    actions.forEach((act) => {
-      act.reset();
-      act.setLoop(THREE.LoopOnce, 1);
-      act.play();
-    });
+  function main(nama) {
+    if (!AKSI[nama]) return;
+    aksi = nama; mulai = t; berikutIseng = t + 9 + Math.random() * 6;
   }
+  // Diklik: bergantian melambai, berputar, melompat
+  window.playVisionAnim = function (nama) {
+    gerakTerakhir = t;
+    main(nama || ['lambai', 'putar', 'lompat'][giliran++ % 3]);
+  };
+  window.setVisionBerpikir = function (v) { berpikir = !!v; gerakTerakhir = t; if (!v) main('angguk'); };
 
-  new GLTFLoader().load('<?= base_url("assets/img/VYRA.glb") ?>', (gltf) => {
+  window.addEventListener('pointermove', (e) => {
+    const r = container.getBoundingClientRect();
+    if (!r.width) return;
+    if (t - gerakTerakhir > 45) main('kaget'); // terbangun
+    gerakTerakhir = t;
+    lihat.x = Math.max(-1, Math.min(1, (e.clientX - (r.left + r.width / 2)) / 420));
+    lihat.y = Math.max(-1, Math.min(1, (e.clientY - (r.top + r.height / 2)) / 420));
+  });
+  container.addEventListener('pointerenter', () => { hover = true; });
+  container.addEventListener('pointerleave', () => { hover = false; });
+
+  new GLTFLoader().load('<?= base_url("assets/img/VYRA.glb") ?>?v=7', (gltf) => {
     const model = gltf.scene;
     const box = new THREE.Box3().setFromObject(model);
     const size = box.getSize(new THREE.Vector3()).length();
-    const center = box.getCenter(new THREE.Vector3());
-    model.position.sub(center);
-    baseY = model.position.y;
-    modelRef = model;
-    scene.add(model);
-    camera.position.set(0, 0.2, size * 1.35);
+    model.position.sub(box.getCenter(new THREE.Vector3()));
+    root.add(model);
+    ['kepala_grup', 'mata_kedip', 'bahu_kanan', 'bahu_kiri', 'cincin_hover', 'titik0', 'titik1', 'titik2'].forEach((n) => {
+      const o = model.getObjectByName(n);
+      if (o) part[n] = { o: o, x: o.position.x, y: o.position.y, z: o.position.z };
+    });
+    ['normal', 'senang', 'hati', 'kedip', 'pikir', 'kaget', 'tidur'].forEach((n) => {
+      const o = model.getObjectByName('eks_' + n);
+      if (o) mata[n] = o;
+    });
+    ekspresi('senang');
+    camera.position.set(0, 0.2, size * 1.38);
     camera.lookAt(0, 0, 0);
-
-    if (gltf.animations && gltf.animations.length > 0) {
-      mixer = new THREE.AnimationMixer(model);
-      actions = gltf.animations.map((clip) => mixer.clipAction(clip));
-      window.playVisionAnim = playAllOnce;
-    }
-
     renderer.render(scene, camera);
     const portraitImg = document.getElementById('visionHeaderPortrait');
     if (portraitImg) portraitImg.src = renderer.domElement.toDataURL('image/png');
+    main('lambai'); // sapaan saat halaman dibuka
   });
+
+  // 0 -> 1 -> 0 dengan awal dan akhir yang halus
+  const halus = (p, tepi) => { const k = Math.max(0, Math.min(1, p / tepi, (1 - p) / tepi)); return k * k * (3 - 2 * k); };
+  const RAD = Math.PI / 180;
+  const ekspresi = (nama) => { for (const n in mata) mata[n].visible = (n === nama); };
+
+  // Gerakkan lengan sirip (derajat): bahu = buka ke samping, maju = ayun ke depan
+  function lengan(nama, p) {
+    const bahu = part['bahu_' + nama];
+    if (bahu) bahu.o.rotation.set(-p.maju * RAD, 0, p.bahu * RAD);
+  }
+
+  function update(delta) {
+    t += delta;
+    let p = 0;
+    if (aksi) { p = (t - mulai) / AKSI[aksi]; if (p >= 1) { aksi = null; p = 0; } }
+    const tidur = !aksi && !berpikir && !hover && t - gerakTerakhir > 45;
+    if (!aksi && !berpikir && !tidur && t > berikutIseng) main(Math.random() < 0.5 ? 'tengok' : 'lambai');
+
+    // idle: mengambang dan bernapas
+    let y = Math.sin(t * 2.2) * 0.045, miring = Math.sin(t * 1.1) * 0.02, putar = lihat.x * 0.18;
+    let hx = lihat.y * 0.16, hy = lihat.x * 0.28, hz = Math.sin(t * 0.9) * 0.03;
+    const ayun = Math.sin(t * 2.2 - 0.9) * 2.5;
+    // Nilai negatif = lengan kanan membuka ke luar; lengan kiri kebalikannya.
+    const ka = { bahu: -ayun, maju: 0 }, ki = { bahu: ayun, maju: 0 };
+    let wajah = 'normal';
+
+    if (aksi === 'lambai') {
+      const k = halus(p, 0.2), g = Math.sin(p * Math.PI * 8);
+      ka.bahu += (-80 + g * 20) * k;
+      hz += 0.12 * k; wajah = 'senang';
+    } else if (aksi === 'lompat') {
+      const k = halus(p, 0.3);
+      y += Math.abs(Math.sin(p * Math.PI * 2)) * 0.2 * (1 - p * 0.5);
+      ka.bahu += -75 * k; ki.bahu += 75 * k;
+      wajah = 'hati';
+    } else if (aksi === 'putar') {
+      putar += p * p * (3 - 2 * p) * Math.PI * 2;
+      const k = halus(p, 0.3);
+      ka.bahu += -55 * k; ki.bahu += 55 * k;
+      wajah = 'senang';
+    } else if (aksi === 'angguk') {
+      hx += Math.sin(p * Math.PI * 4) * 0.2 * halus(p, 0.2);
+      wajah = 'kedip';
+    } else if (aksi === 'tengok') {
+      hy += Math.sin(p * Math.PI * 2) * 0.55;
+    } else if (aksi === 'kaget') {
+      y += Math.sin(p * Math.PI) * 0.15;
+      wajah = 'kaget';
+    } else if (hover) {
+      hz += Math.sin(t * 5) * 0.05;
+      wajah = 'senang';
+    }
+    if (berpikir) {
+      hz += 0.18; hx -= 0.1;
+      ka.bahu = 25; ka.maju = 120;
+      wajah = 'pikir';
+    }
+    if (tidur) { hx += 0.22; hz += 0.14; y = Math.sin(t * 1.1) * 0.03; wajah = 'tidur'; }
+
+    root.position.y = y;
+    root.rotation.z = miring;
+    root.rotation.y = putar;
+    if (part.kepala_grup) part.kepala_grup.o.rotation.set(hx, hy, hz);
+    lengan('kanan', ka);
+    lengan('kiri', ki);
+
+    // cincin cahaya di bawah kaki berdenyut
+    if (part.cincin_hover) {
+      const d = 1 + Math.sin(t * 3) * 0.07;
+      part.cincin_hover.o.scale.set(d, 1, d);
+      part.cincin_hover.o.position.y = part.cincin_hover.y - y;
+    }
+
+    // mata: ekspresi, berkedip, mengikuti kursor
+    ekspresi(wajah);
+    for (let i = 0; i < 3; i++) {
+      const d = part['titik' + i];
+      if (d) d.o.position.y = d.y + Math.max(0, Math.sin(t * 7 - i * 0.9)) * 0.1;
+    }
+    const m = part.mata_kedip;
+    if (m) {
+      const d = t - berikutKedip;
+      m.o.scale.y = wajah === 'normal' && d > 0 && d < 0.18 ? Math.max(0.1, Math.abs(d - 0.09) / 0.09) : 1;
+      if (d >= 0.18) berikutKedip = t + 2 + Math.random() * 3.5;
+      m.o.position.x = m.x + lihat.x * 0.06;
+      m.o.position.y = m.y - lihat.y * 0.04;
+    }
+  }
 
   function animate() {
     requestAnimationFrame(animate);
-    const delta = clock.getDelta();
-    if (mixer) mixer.update(delta);
-    if (modelRef) {
-      if (waveTime > 0) {
-        waveTime = Math.max(0, waveTime - delta);
-        const p = (1.6 - waveTime) * 10;
-        modelRef.rotation.z = Math.sin(p) * 0.16;
-        modelRef.rotation.y = Math.sin(p * 0.5) * 0.22;
-        modelRef.position.y = baseY + Math.abs(Math.sin(p * 0.5)) * 0.08;
-      } else {
-        modelRef.rotation.z *= 0.85;
-        modelRef.rotation.y *= 0.85;
-        modelRef.position.y = baseY + Math.sin(clock.elapsedTime * 2.2) * 0.04;
-      }
-    }
+    update(Math.min(clock.getDelta(), 0.05));
     renderer.render(scene, camera);
   }
   animate();
@@ -459,12 +554,16 @@ function vymAiSend() {
   box.innerHTML += '<div class="ai-msg user">' + esc + '</div>';
   inp.value = '';
   box.scrollTop = box.scrollHeight;
+  if (typeof window.setVisionBerpikir === 'function') window.setVisionBerpikir(true);
 
   $.ajax({
     url: '<?= base_url("ai_assistant/ask") ?>',
     method: 'POST',
     dataType: 'JSON',
     data: { question: q, csrf_token: typeof token !== 'undefined' ? token : '' },
+    complete: function() {
+      if (typeof window.setVisionBerpikir === 'function') window.setVisionBerpikir(false);
+    },
     success: function(res) {
       var reply = (res && res.reply) ? res.reply : 'Maaf, terjadi kendala.';
       box.innerHTML += '<div class="ai-msg bot">' + reply + '</div>';
