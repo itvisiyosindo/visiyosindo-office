@@ -454,6 +454,35 @@
 		flex-wrap: wrap;
 		gap: 12px;
 	}
+	/* ===== PERBAIKAN CETAK: pas di A4 landscape ===== */
+	@media print {
+		.selected-employee-banner, #icw-root, #visionLauncher, #visionMinimizedPill, #vymAiChatPanel {
+			display: none !important;
+		}
+		#tableAuditKinerja { table-layout: fixed !important; width: 100% !important; }
+		#tableAuditKinerja th, #tableAuditKinerja td {
+			min-width: 0 !important;
+			overflow-wrap: anywhere;
+			padding: 3px 4px !important;
+		}
+		#tableAuditKinerja thead th:nth-child(1)  { width: 3% !important; }
+		#tableAuditKinerja thead th:nth-child(2)  { width: 8% !important; }
+		#tableAuditKinerja thead th:nth-child(3)  { width: 14% !important; }
+		#tableAuditKinerja thead th:nth-child(4)  { width: 14% !important; }
+		#tableAuditKinerja thead th:nth-child(5)  { width: 12% !important; }
+		#tableAuditKinerja thead th:nth-child(6)  { width: 14% !important; }
+		#tableAuditKinerja thead th:nth-child(7)  { width: 9% !important; }
+		#tableAuditKinerja thead th:nth-child(8)  { width: 10% !important; }
+		#tableAuditKinerja thead th:nth-child(9)  { width: 9% !important; }
+		#tableAuditKinerja thead th:nth-child(11) { width: 7% !important; }
+		#tableAuditKinerja .badge {
+			white-space: normal !important;
+			max-width: 100%;
+			line-height: 1.2;
+		}
+		#tableAuditKinerja .badge { text-align: left; }
+		#tableAuditKinerja .checklist-box { white-space: nowrap !important; padding: 2px 3px !important; font-size: 6pt !important; }
+	}
 </style>
 
 <div class="row">
