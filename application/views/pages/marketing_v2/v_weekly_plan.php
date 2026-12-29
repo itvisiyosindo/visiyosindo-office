@@ -220,7 +220,10 @@ $reschedActs = $carryover['rescheduled'] ?? [];
                                     <?php endif; ?>
 
                                     <button type="button" class="btn btn-xs btn-outline-secondary btn-clone-plan mb-1" data-plan='<?= htmlspecialchars(json_encode($pl), ENT_QUOTES, 'UTF-8') ?>' title="Lanjutkan ke minggu berikutnya"><i class="fas fa-copy"></i> Follow-up Lagi</button>
-                                    <button type="button" class="btn btn-xs btn-light border btn-plan-history" data-id="<?= (int)$pl['id'] ?>" data-code="<?= htmlspecialchars($pl['plan_code']) ?>"><i class="fas fa-history"></i> Log</button>
+                                    <button type="button" class="btn btn-xs btn-light border btn-plan-history mb-1" data-id="<?= (int)$pl['id'] ?>" data-code="<?= htmlspecialchars($pl['plan_code']) ?>"><i class="fas fa-history"></i> Log</button>
+                                    <?php if (empty($pl['realized_activity_id']) && ((int)$pl['marketing_id'] === (int)sessPenggunaId() || $is_manager)): ?>
+                                        <button type="button" class="btn btn-xs btn-outline-danger btn-delete-plan" data-id="<?= (int)$pl['id'] ?>" data-code="<?= htmlspecialchars($pl['plan_code']) ?>"><i class="fas fa-trash"></i> Hapus</button>
+                                    <?php endif; ?>
                                 </div>
                             </td>
                         </tr>
@@ -871,6 +874,25 @@ document.addEventListener('DOMContentLoaded', function() {
         }).then(r => {
             if (!r.isConfirmed && r.dismiss) return;
             $.post('<?= base_url('marketing_plan/approve_plan') ?>', { id: id, decision: decision, notes: r.value || '' }, function(res) {
+                Swal.fire(res.status === 'success' ? 'Berhasil' : 'Gagal', res.message, res.status === 'success' ? 'success' : 'error').then(() => { if (res.status === 'success') location.reload(); });
+            }, 'json');
+        });
+    });
+
+    $(document).on('click', '.btn-delete-plan', function() {
+        const id = $(this).data('id'), code = $(this).data('code');
+        Swal.fire({
+            title: `Hapus Weekly Plan ${code}?`,
+            text: 'Rencana mingguan yang belum direalisasikan ini akan dihapus.',
+            input: 'text',
+            inputPlaceholder: 'Alasan hapus (opsional)',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#dc3545',
+            confirmButtonText: 'Ya, Hapus'
+        }).then(r => {
+            if (!r.isConfirmed && r.dismiss) return;
+            $.post('<?= base_url('marketing_plan/delete_plan') ?>', { id: id, reason: r.value || '' }, function(res) {
                 Swal.fire(res.status === 'success' ? 'Berhasil' : 'Gagal', res.message, res.status === 'success' ? 'success' : 'error').then(() => { if (res.status === 'success') location.reload(); });
             }, 'json');
         });

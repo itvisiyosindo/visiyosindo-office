@@ -264,6 +264,34 @@ class Marketing_plan extends CI_Controller
         $this->_json($res);
     }
 
+    public function delete_plan()
+    {
+        grantAccessFor('all');
+        $uid       = (int)sessPenggunaId();
+        $isManager = $this->mkt_sys->isMarketingManagerOrAdmin();
+        $planId    = (int)$this->input->post('id');
+        $reason    = trim((string)$this->input->post('reason', true));
+        $res       = $this->mkt_ops->deleteWeeklyPlan($planId, $uid, $isManager, $reason);
+        if ($res['status'] === 'success') {
+            addLog('Hapus Weekly Plan Marketing', $res['message']);
+        }
+        $this->_json($res);
+    }
+
+    public function delete_activity()
+    {
+        grantAccessFor('all');
+        $uid       = (int)sessPenggunaId();
+        $isManager = $this->mkt_sys->isMarketingManagerOrAdmin();
+        $actId     = (int)$this->input->post('id');
+        $reason    = trim((string)$this->input->post('reason', true));
+        $res       = $this->mkt_ops->deleteDailyActivity($actId, $uid, $isManager, $reason);
+        if ($res['status'] === 'success') {
+            addLog('Hapus Daily Activity Marketing', $res['message']);
+        }
+        $this->_json($res);
+    }
+
     public function decide_transfer()
     {
         grantAccessFor('all');

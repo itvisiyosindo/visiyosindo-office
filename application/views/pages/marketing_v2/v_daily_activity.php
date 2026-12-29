@@ -126,6 +126,11 @@ $preselectedPlanId = (int)$this->input->get('plan_id');
                             <button type="button" class="btn btn-xs btn-success btn-realize-plan" data-plan-id="<?= (int)$ap['id'] ?>">
                                 <i class="fas fa-edit mr-1"></i> Update Realisasi
                             </button>
+                            <?php if ((int)$ap['marketing_id'] === (int)sessPenggunaId() || $is_manager): ?>
+                                <button type="button" class="btn btn-xs btn-outline-danger btn-delete-plan ml-1" data-id="<?= (int)$ap['id'] ?>" data-code="<?= htmlspecialchars($ap['plan_code']) ?>" title="Hapus Weekly Plan">
+                                    <i class="fas fa-trash"></i> Hapus
+                                </button>
+                            <?php endif; ?>
                         </td>
                     </tr>
                 <?php endforeach; ?>
@@ -256,7 +261,10 @@ $preselectedPlanId = (int)$this->input->get('plan_id');
                             <?php if ($can_verify && $a['verification_status'] !== 'Verified'): ?>
                                 <button type="button" class="btn btn-xs btn-success btn-verify-act mb-1 d-block" data-id="<?= (int)$a['id'] ?>" data-code="<?= htmlspecialchars($a['activity_code']) ?>" data-decision="Verified"><i class="fas fa-check"></i> Verifikasi</button>
                                 <button type="button" class="btn btn-xs btn-info btn-verify-act mb-1 d-block" data-id="<?= (int)$a['id'] ?>" data-code="<?= htmlspecialchars($a['activity_code']) ?>" data-decision="Revision Required"><i class="fas fa-undo"></i> Revisi</button>
-                                <button type="button" class="btn btn-xs btn-danger btn-verify-act d-block" data-id="<?= (int)$a['id'] ?>" data-code="<?= htmlspecialchars($a['activity_code']) ?>" data-decision="Rejected"><i class="fas fa-times"></i> Tolak</button>
+                                <button type="button" class="btn btn-xs btn-danger btn-verify-act mb-1 d-block" data-id="<?= (int)$a['id'] ?>" data-code="<?= htmlspecialchars($a['activity_code']) ?>" data-decision="Rejected"><i class="fas fa-times"></i> Tolak</button>
+                            <?php endif; ?>
+                            <?php if (($a['verification_status'] !== 'Verified' && (int)$a['activity_owner_id'] === (int)sessPenggunaId()) || $is_manager): ?>
+                                <button type="button" class="btn btn-xs btn-outline-danger btn-delete-act d-block" data-id="<?= (int)$a['id'] ?>" data-code="<?= htmlspecialchars($a['activity_code']) ?>"><i class="fas fa-trash"></i> Hapus</button>
                             <?php endif; ?>
                         </td>
                     </tr>
@@ -892,6 +900,44 @@ document.addEventListener('DOMContentLoaded', function() {
         }).then(r => {
             if (!r.isConfirmed && r.dismiss) return;
             $.post('<?= base_url('marketing_plan/verify_activity') ?>', { id: id, decision: decision, notes: r.value || '' }, function(res) {
+                Swal.fire(res.status === 'success' ? 'Berhasil' : 'Gagal', res.message, res.status === 'success' ? 'success' : 'error').then(() => { if (res.status === 'success') location.reload(); });
+            }, 'json');
+        });
+    });
+
+    $(document).on('click', '.btn-delete-plan', function() {
+        const id = $(this).data('id'), code = $(this).data('code');
+        Swal.fire({
+            title: `Hapus Weekly Plan ${code}?`,
+            text: 'Rencana mingguan yang belum direalisasikan ini akan dihapus dari antrean.',
+            input: 'text',
+            inputPlaceholder: 'Alasan hapus (opsional)',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#dc3545',
+            confirmButtonText: 'Ya, Hapus'
+        }).then(r => {
+            if (!r.isConfirmed && r.dismiss) return;
+            $.post('<?= base_url('marketing_plan/delete_plan') ?>', { id: id, reason: r.value || '' }, function(res) {
+                Swal.fire(res.status === 'success' ? 'Berhasil' : 'Gagal', res.message, res.status === 'success' ? 'success' : 'error').then(() => { if (res.status === 'success') location.reload(); });
+            }, 'json');
+        });
+    });
+
+    $(document).on('click', '.btn-delete-act', function() {
+        const id = $(this).data('id'), code = $(this).data('code');
+        Swal.fire({
+            title: `Hapus Daily Activity ${code}?`,
+            text: 'Data aktivitas harian ini akan dihapus (soft-delete & tercatat di audit log).',
+            input: 'text',
+            inputPlaceholder: 'Alasan hapus (opsional)',
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#dc3545',
+            confirmButtonText: 'Ya, Hapus'
+        }).then(r => {
+            if (!r.isConfirmed && r.dismiss) return;
+            $.post('<?= base_url('marketing_plan/delete_activity') ?>', { id: id, reason: r.value || '' }, function(res) {
                 Swal.fire(res.status === 'success' ? 'Berhasil' : 'Gagal', res.message, res.status === 'success' ? 'success' : 'error').then(() => { if (res.status === 'success') location.reload(); });
             }, 'json');
         });

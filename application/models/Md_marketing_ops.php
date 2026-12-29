@@ -694,6 +694,87 @@ class Md_marketing_ops extends CI_Model
         return ['status' => 'success', 'message' => "Tanggal/PIC Weekly Plan {$plan->plan_code} berhasil diperbarui tanpa approval ulang dan tercatat di audit trail."];
     }
 
+    public function deleteWeeklyPlan(int $planId, int $userId, bool $isManager = false, string $reason = ''): array
+    {
+        $plan = $this->db->get_where('mkt_weekly_plans', ['id' => $planId, 'deleted' => 0])->row();
+        if (!$plan) {
+            return ['status' => 'error', 'message' => 'Weekly Plan tidak ditemukan atau sudah dihapus.'];
+        }
+        if ((int)$plan->marketing_id !== $userId && (int)$plan->created_by !== $userId && !$isManager) {
+            return ['status' => 'error', 'message' => 'Anda tidak berhak menghapus Weekly Plan ini.'];
+        }
+        $hasAct = !empty($plan->realized_activity_id)
+            || $this->db->where(['plan_id' => $planId, 'deleted' => 0])->count_all_results('mkt_daily_activities') > 0;
+        if ($hasAct) {
+            return ['status' => 'error', 'message' => "Weekly Plan {$plan->plan_code} sudah memiliki Daily Activity. Hapus Daily Activity terkait terlebih dahulu."];
+        }
+
+        $this->db->where('id', $planId)->update('mkt_weekly_plans', [
+            'deleted'    => 1,
+            'status'     => 'Cancelled',
+            'updated_by' => $userId,
+        ]);
+
+        $this->mkt_sys->logHistory(
+            'plan',
+            $planId,
+            'plan_deleted',
+            'deleted',
+            '0',
+            '1',
+            ['plan_code' => $plan->plan_code, 'prev_status' => $plan->status, 'planned_date' => $plan->planned_date],
+            trim($reason) !== '' ? trim($reason) : 'Weekly Plan dihapus',
+            $userId,
+            $plan->opportunity_id ? (int)$plan->opportunity_id : null,
+            (int)$plan->prospect_id
+        );
+
+        return ['status' => 'success', 'message' => "Weekly Plan {$plan->plan_code} berhasil dihapus."];
+    }
+
+    public function deleteDailyActivity(int $activityId, int $userId, bool $isManager = false, string $reason = ''): array
+    {
+        $act = $this->db->get_where('mkt_daily_activities', ['id' => $activityId, 'deleted' => 0])->row();
+        if (!$act) {
+            return ['status' => 'error', 'message' => 'Daily Activity tidak ditemukan atau sudah dihapus.'];
+        }
+        if ((int)$act->activity_owner_id !== $userId && (int)$act->created_by !== $userId && !$isManager) {
+            return ['status' => 'error', 'message' => 'Anda tidak berhak menghapus Daily Activity ini.'];
+        }
+        if ($act->verification_status === 'Verified' && !$isManager) {
+            return ['status' => 'error', 'message' => 'Daily Activity yang sudah Verified hanya dapat dihapus oleh GM / Manajemen.'];
+        }
+
+        $this->db->trans_start();
+        $this->db->where('id', $activityId)->update('mkt_daily_activities', [
+            'deleted'    => 1,
+            'updated_by' => $userId,
+        ]);
+        if (!empty($act->plan_id)) {
+            $this->db->where(['id' => (int)$act->plan_id, 'realized_activity_id' => $activityId])
+                ->update('mkt_weekly_plans', ['realized_activity_id' => null, 'updated_by' => $userId]);
+        }
+        $this->mkt_sys->logHistory(
+            'activity',
+            $activityId,
+            'activity_deleted',
+            'deleted',
+            '0',
+            '1',
+            ['activity_code' => $act->activity_code, 'prev_verification_status' => $act->verification_status, 'actual_date' => $act->actual_date],
+            trim($reason) !== '' ? trim($reason) : 'Daily Activity dihapus',
+            $userId,
+            $act->opportunity_id ? (int)$act->opportunity_id : null,
+            (int)$act->prospect_id
+        );
+        $this->db->trans_complete();
+
+        if ($this->db->trans_status() === false) {
+            return ['status' => 'error', 'message' => 'Gagal menghapus Daily Activity.'];
+        }
+        return ['status' => 'success', 'message' => "Daily Activity {$act->activity_code} berhasil dihapus."];
+    }
+
     public function getTransferRequests(?string $status = null): array
     {
         $this->db->select('
