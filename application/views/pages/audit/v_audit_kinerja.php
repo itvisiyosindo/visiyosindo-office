@@ -483,6 +483,10 @@
 		#tableAuditKinerja .badge { text-align: left; }
 		#tableAuditKinerja .checklist-box { white-space: nowrap !important; padding: 2px 3px !important; font-size: 6pt !important; }
 	}
+	.lampiran-capa { margin-top: 16px; font-size: 8pt; color: #000; }
+	.tabel-lampiran { width: 100%; table-layout: fixed; border-collapse: collapse; }
+	.tabel-lampiran th, .tabel-lampiran td { border: 1px solid #000; padding: 4px 6px; vertical-align: top; overflow-wrap: anywhere; }
+	@media print { .lampiran-capa { page-break-before: always; break-before: page; margin-top: 0; } }
 </style>
 
 <div class="row">
@@ -792,6 +796,11 @@
 						<a href="<?= base_url('audit/export_excel?tahun=' . $selected_year . '&divisi=' . urlencode($selected_div) . '&posisi=' . urlencode($selected_pos) . '&status=' . urlencode($selected_status ?? 'all') . (!empty($selected_pegawai_id) ? '&pegawai_id=' . urlencode($selected_pegawai_id) : '')) ?>" class="btn btn-sm btn-outline-success font-weight-bold" title="Unduh data audit kinerja dalam format Excel resmi">
 							<i class="fas fa-file-excel mr-1"></i> Export ke Excel (.xlsx)
 						</a>
+						<?php if (!empty($selected_pegawai)): ?>
+						<a href="<?= base_url('audit/kinerja?' . http_build_query(array_merge((array)$this->input->get(), ['lampiran' => 1]))) ?>" target="_blank" class="btn btn-sm btn-dark" title="Cetak LHA beserta lampiran CAPA">
+							<i class="fas fa-print mr-1"></i> Cetak LHA + Lampiran
+						</a>
+						<?php endif; ?>
 						<a href="<?= base_url('audit/capa?tahun=' . $selected_year) ?>" class="btn btn-sm btn-outline-danger">
 							<i class="fas fa-file-contract mr-1"></i> Lembar CAPA & NCR
 						</a>
@@ -1258,6 +1267,55 @@
 					<span><em>Formulir FM-VYM-AUD-01 — Sistem Informasi Office (office.visiyosindo.id)</em></span>
 				</div>
 			</div>
+			<?php if (isset($lampiran_capa) && is_array($lampiran_capa)): ?>
+			<!-- Lampiran LHA: rekap NCR & CAPA, mulai di halaman baru -->
+			<div class="lampiran-capa">
+				<div style="text-align: center; font-weight: bold; margin-bottom: 8px;">
+					<div>LAMPIRAN LHA No. <?= htmlspecialchars($no_surat_audit ?? '-') ?></div>
+					<div>REKAP NCR &amp; CAPA &mdash; <?= htmlspecialchars($selected_pegawai['nama']) ?> (Audit Tahun <?= (int)$selected_year ?>)</div>
+				</div>
+				<?php if (empty($lampiran_capa)): ?>
+					<div style="border: 1px solid #000; padding: 10px; text-align: center;">Tidak ada temuan / lembar CAPA untuk item pada LHA ini.</div>
+				<?php else: ?>
+					<table class="tabel-lampiran">
+						<thead>
+							<tr>
+								<th style="width: 4%;">No</th>
+								<th style="width: 18%;">No. CAPA &amp; Item</th>
+								<th style="width: 33%;">Temuan &amp; Akar Masalah (5-Why)</th>
+								<th style="width: 35%;">Tindakan Koreksi &amp; Pencegahan</th>
+								<th style="width: 10%;">Status</th>
+							</tr>
+						</thead>
+						<tbody>
+							<?php foreach ($lampiran_capa as $i => $c): ?>
+							<tr>
+								<td style="text-align: center;"><?= $i + 1 ?></td>
+								<td><strong><?= htmlspecialchars($c['nomor_capa'] ?? '-') ?></strong><br><?= htmlspecialchars($c['jobdesk'] ?? '-') ?></td>
+								<td>
+									<strong>Temuan:</strong> <?= htmlspecialchars(($c['catatan_audit'] ?? '') ?: '-') ?><br>
+									<strong>5-Why:</strong> <?= htmlspecialchars(($c['akar_masalah'] ?? '') ?: '-') ?>
+								</td>
+								<td>
+									<strong>Koreksi:</strong> <?= htmlspecialchars(($c['tindakan_koreksi'] ?? '') ?: '-') ?><br>
+									<strong>Pencegahan:</strong> <?= htmlspecialchars(($c['tindakan_preventif'] ?? '') ?: '-') ?>
+								</td>
+								<td style="text-align: center;"><strong><?= htmlspecialchars(($c['status_capa'] ?? '') ?: 'OPEN') ?></strong></td>
+							</tr>
+							<?php endforeach; ?>
+						</tbody>
+					</table>
+				<?php endif; ?>
+				<table class="tabel-lampiran" style="margin-top: 10px; text-align: center; page-break-inside: avoid;">
+					<tr>
+						<td style="width: 33.33%;"><strong>Auditee</strong><div style="height: 48px;"></div><?= htmlspecialchars($selected_pegawai['nama']) ?></td>
+						<td style="width: 33.33%;"><strong>Lead Auditor Internal</strong><div style="height: 48px;"></div><?= htmlspecialchars($lead_auditor_name ?? '-') ?></td>
+						<td style="width: 33.34%;"><strong>Atasan / Head Divisi</strong><div style="height: 48px;"></div><?= htmlspecialchars($head_name ?? '-') ?></td>
+					</tr>
+				</table>
+			</div>
+			<script>window.addEventListener('load', function() { window.print(); });</script>
+			<?php endif; ?>
 		</div>
 		<?php endif; ?>
 	</div>
