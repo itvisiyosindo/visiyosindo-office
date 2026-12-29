@@ -171,7 +171,7 @@ class Ai_assistant extends CI_Controller
             return;
         }
 
-        // 10. Mode AI (Gemini 2.5 Flash) dengan Rate Limit Harian per User
+        // 10. Mode AI (Gemini 3.5 Flash-Lite) dengan Rate Limit Harian per User
         $apiKey = getenv('GEMINI_API_KEY') ?: ($_ENV['GEMINI_API_KEY'] ?? '');
         if ($apiKey === '') {
             $this->_json('local', 'aduh maaf ya, aku belum ngerti maksud kamu, karna aku masih belajar dan dilatih oleh tim IT VYM');
@@ -199,7 +199,7 @@ class Ai_assistant extends CI_Controller
     {
         if (!function_exists('curl_init')) return null;
 
-        $url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' . urlencode($apiKey);
+        $url = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=' . urlencode($apiKey);
         // Aturan kantor diambil dari buku panduan (folder application/ tidak bisa diakses dari browser)
         $panduan = @file_get_contents(APPPATH . 'config/vision_panduan.md');
         if ($panduan === false) {
@@ -217,7 +217,7 @@ class Ai_assistant extends CI_Controller
             'generationConfig' => [
                 'maxOutputTokens' => 600,
                 'temperature'     => 0.3,
-                'thinkingConfig'  => ['thinkingBudget' => 0],
+                'thinkingConfig'  => ['thinkingLevel' => 'minimal'],
             ],
         ];
 
@@ -232,9 +232,15 @@ class Ai_assistant extends CI_Controller
         ]);
         $res  = curl_exec($ch);
         $code = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $galat = curl_error($ch);
         curl_close($ch);
 
-        if ($res === false || $code >= 400) return null;
+        if ($res === false || $code >= 400) {
+            // Catat penyebabnya di application/logs (tanpa API key)
+            $err = json_decode((string)$res, true);
+            log_message('error', 'Gemini gagal: HTTP ' . $code . ' ' . ($err['error']['message'] ?? $galat));
+            return null;
+        }
         $json = json_decode($res, true);
         return $json['candidates'][0]['content']['parts'][0]['text'] ?? null;
     }
