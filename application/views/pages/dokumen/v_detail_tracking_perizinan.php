@@ -808,6 +808,7 @@ $reqStatusBadge = [
                             <option value="Submit Revisi / Tambahan Data">
                             <option value="Konsultasi / Kunjungan Instansi">
                             <option value="Pembayaran PNBP / Billing">
+                            <option value="Review Draft NIE">
                             <option value="Izin Terbit / Selesai">
                         </datalist>
                     </div>
