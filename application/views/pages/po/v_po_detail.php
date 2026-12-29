@@ -665,7 +665,7 @@
         <!-- TIMELINE & TRACKING BAR WAKTU APPROVAL PO (SLA MONITOR) -->
         <?php
         if (function_exists('renderApprovalTimelineBar')) {
-            $croSt = !empty($is_cro_paused)
+            $croSt = (($po->cro_status ?? '') === 'hold_pending')
                 ? 'paused'
                 : (($po->cro_status === 'sesuai') ? 'approved'
                     : (($po->cro_status === 'hold_indent') ? 'hold_indent'
@@ -683,7 +683,8 @@
                     'status'           => $croSt,
                     'timestamp'        => $po->cro_date ?? null,
                     'prev_timestamp'   => $po->created_at ?? $po->tanggal_po,
-                    'paused_at'        => $po->cro_timer_paused_at ?? null,
+                    'is_paused'        => !empty($is_cro_paused),
+                    'paused_at'        => $po->cro_timer_paused_at ?? ($po->cro_date ?? null),
                     'override_seconds' => isset($cro_active_wait_hours) ? (int)round(((float)$cro_active_wait_hours) * 3600) : null,
                     'alasan_terlambat' => $po->cro_alasan_terlambat ?? null
                 ],
@@ -2488,7 +2489,7 @@
 
                     <div class="form-group">
                         <label class="font-weight-bold">Catatan CRO <span id="lblCroCatatanReq" class="text-danger" style="display:none;">* (Wajib untuk Hold Pending)</span></label>
-                        <textarea name="cro_catatan" id="cro_catatan" class="form-control" rows="2" placeholder="Catatan evaluasi CRO (sebutkan dokumen yang kurang jika Hold Pending)..."><?= htmlspecialchars($po->cro_catatan ?? '') ?></textarea>
+                        <textarea name="cro_catatan" id="cro_catatan" class="form-control" rows="2" placeholder="Catatan evaluasi CRO (misal: DP belum dibayar, perjanjian belum diterima, dokumen belum lengkap, atau unit masih indent)..."><?= htmlspecialchars($po->cro_catatan ?? '') ?></textarea>
                     </div>
 
                     <?php
@@ -2498,7 +2499,7 @@
                     ?>
                     <?php if (!empty($is_cro_paused)): ?>
                         <div class="alert alert-info py-2 px-3 small font-weight-bold mb-3" style="border-left: 4px solid #0891b2; background: #ecfeff; color: #155e75;">
-                            <i class="fas fa-pause-circle mr-1"></i> <b>TIMER SLA CRO SEDANG DIJEDA (HOLD PENDING):</b> Durasi aktif terpakai sebelum dijeda: <u><?= number_format($cro_wait_h, 2) ?> jam kerja</u>. Timer baru akan lanjut saat Marketing melengkapi dokumen.
+                            <i class="fas fa-pause-circle mr-1"></i> <b>TIMER SLA CRO SEDANG DIJEDA (<?= ($po->cro_status === 'hold_indent') ? 'HOLD / INDENT' : (($po->cro_status === 'revisi') ? 'REVISI' : 'HOLD PENDING') ?>):</b> Durasi aktif terpakai sebelum dijeda: <u><?= number_format($cro_wait_h, 2) ?> jam kerja</u>. Masa tunggu DP / perjanjian / dokumen / unit indent tidak dihitung sebagai keterlambatan SLA.
                         </div>
                     <?php elseif (!empty($po->cro_timer_elapsed_sec) && (int)$po->cro_timer_elapsed_sec > 0): ?>
                         <div class="alert alert-light border py-2 px-3 small mb-3" style="border-left: 4px solid #2563eb !important; color: #1e3a8a;">
@@ -2564,9 +2565,9 @@
                         <label class="font-weight-bold">Keputusan Approval CRO</label>
                         <select name="cro_status" id="cro_status" class="form-control" required>
                             <option value="sesuai" id="opt_cro_sesuai" <?= (($po->cro_status ?? '') === 'sesuai') ? 'selected' : '' ?>>Disetujui / Sesuai (Lanjut ke <?= $is_visilab_flow ? 'Admin Visilab' : 'Accounting / Admin Visilab' ?>)</option>
-                            <option value="hold_pending" id="opt_cro_hold_pending" <?= (($po->cro_status ?? '') === 'hold_pending') ? 'selected' : '' ?>>HOLD PENDING (Dokumen Marketing Belum Lengkap — Timer Dijeda)</option>
-                            <option value="revisi" <?= (($po->cro_status ?? '') === 'revisi') ? 'selected' : '' ?>>Perlu Revisi (Kembalikan ke Marketing)</option>
-                            <option value="hold_indent" id="opt_cro_hold" <?= (($po->cro_status ?? '') === 'hold_indent') ? 'selected' : '' ?>>HOLD / INDENT (Stok Belum Tersedia)</option>
+                            <option value="hold_pending" id="opt_cro_hold_pending" <?= (($po->cro_status ?? '') === 'hold_pending') ? 'selected' : '' ?>>HOLD PENDING (DP Belum Bayar / Perjanjian / Dokumen Belum Lengkap — Timer Dijeda)</option>
+                            <option value="revisi" <?= (($po->cro_status ?? '') === 'revisi') ? 'selected' : '' ?>>Perlu Revisi (Kembalikan ke Marketing — Timer Dijeda)</option>
+                            <option value="hold_indent" id="opt_cro_hold" <?= (($po->cro_status ?? '') === 'hold_indent') ? 'selected' : '' ?>>HOLD / INDENT (Stok Belum Tersedia / Unit Indent — Timer Dijeda)</option>
                             <option value="ditolak" <?= (($po->cro_status ?? '') === 'ditolak') ? 'selected' : '' ?>>Ditolak</option>
                         </select>
                         <div id="alertCroStok" class="alert alert-warning py-2 px-3 small mt-2" style="display: none; border-left: 4px solid #f59e0b; background: #fffbeb; color: #92400e;">
@@ -3877,7 +3878,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (lblCatReq) lblCatReq.style.display = isHoldPending ? 'inline' : 'none';
         if (inpCatatan) inpCatatan.required = isHoldPending;
         if (isHoldPending && alertBox && alertText) {
-            alertText.innerHTML = '<strong>HOLD PENDING (Dokumen Belum Lengkap):</strong> Timer SLA CRO akan <u>dijeda</u> dan notifikasi dikirim ke Marketing. Timer otomatis berjalan kembali saat Marketing melengkapi dokumen PO.';
+            alertText.innerHTML = '<strong>HOLD PENDING (DP Belum Bayar / Perjanjian / Dokumen Belum Lengkap):</strong> Timer SLA CRO akan <u>dijeda</u> sehingga tidak mempengaruhi SLA, dan notifikasi dikirim ke Marketing.';
             alertBox.style.display = 'block';
         }
     }
@@ -3906,7 +3907,7 @@ document.addEventListener('DOMContentLoaded', function() {
             selStatus.value = 'hold_indent';
 
             if (alertBox && alertText) {
-                alertText.innerHTML = '<strong>Perhatian:</strong> Karena stok barang di gudang berstatus <u>STOK TIDAK READY</u>, keputusan otomatis dialihkan ke <strong>HOLD / INDENT</strong> dan tidak dapat disetujui ke tahap Accounting.';
+                alertText.innerHTML = '<strong>Perhatian:</strong> Karena stok barang di gudang berstatus <u>STOK TIDAK READY</u>, keputusan otomatis dialihkan ke <strong>HOLD / INDENT</strong> (Timer SLA CRO <u>dijeda</u>) dan tidak dapat disetujui ke tahap Accounting.';
                 alertBox.style.display = 'block';
             }
         } else if (valStok === 'STOK READY WAREHOUSE') {

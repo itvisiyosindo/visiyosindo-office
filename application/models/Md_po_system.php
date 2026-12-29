@@ -985,27 +985,153 @@ class Md_po_system extends CI_Model
     }
 
     /**
-     * Hitung total durasi kerja (jam) aktif timer CRO dengan dukungan pause saat HOLD PENDING dan resume saat dokumen dilengkapi
+     * Cek apakah timer SLA CRO sedang dijeda (HOLD PENDING, HOLD / INDENT, REVISI, atau memiliki timestamp jeda)
      */
-    public static function getCroActiveWaitHours($po, $nowDt = null)
+    public static function isCroTimerPaused($po)
+    {
+        if (!$po) {
+            return false;
+        }
+        $st = strtolower(trim((string)($po->cro_status ?? '')));
+        return in_array($st, ['hold_pending', 'hold_indent', 'revisi'], true)
+            || !empty($po->cro_timer_paused_at);
+    }
+
+    /**
+     * Hitung durasi kerja aktif CRO berdasarkan riwayat log jeda/lanjut (multi-siklus HOLD PENDING, HOLD / INDENT, REVISI).
+     * Mengembalikan null jika PO tidak pernah mengalami jeda/revisi pada tahap CRO.
+     */
+    public static function computeCroActiveHoursFromLogs($po, $logs, $endDt = null, $hoursCalc = null)
+    {
+        if (!$po || empty($logs) || !is_array($logs)) {
+            return null;
+        }
+
+        $stageStart = (!empty($po->created_at) && strpos((string)$po->created_at, '0000-00-00') === false)
+            ? $po->created_at
+            : (!empty($po->tanggal_po) ? ($po->tanggal_po . ' 08:00:00') : null);
+        if (empty($stageStart)) {
+            return null;
+        }
+
+        $croSt = strtolower(trim((string)($po->cro_status ?? '')));
+        $stageEnd = $endDt;
+        if (empty($stageEnd)) {
+            if (in_array($croSt, ['sesuai', 'ditolak'], true) && !empty($po->cro_date) && strpos((string)$po->cro_date, '0000-00-00') === false) {
+                $stageEnd = $po->cro_date;
+            } else {
+                $stageEnd = date('Y-m-d H:i:s');
+            }
+        }
+
+        // Pastikan log terurut kronologis (ASC)
+        $sorted = array_values($logs);
+        usort($sorted, function ($a, $b) {
+            $ta = (string)($a->created_at ?? '');
+            $tb = (string)($b->created_at ?? '');
+            if ($ta === $tb) {
+                return ((int)($a->id_log ?? 0)) <=> ((int)($b->id_log ?? 0));
+            }
+            return strcmp($ta, $tb);
+        });
+
+        $calcFn = is_callable($hoursCalc)
+            ? $hoursCalc
+            : function ($s, $e) {
+                return function_exists('getApprovalWaitWorkingHours') ? (float)getApprovalWaitWorkingHours($s, $e) : 0.0;
+            };
+
+        $hasPauseEvent = false;
+        $paused        = false;
+        $activeStart   = $stageStart;
+        $totalWh       = 0.0;
+
+        foreach ($sorted as $l) {
+            $lTime = (string)($l->created_at ?? '');
+            if ($lTime === '' || $lTime < $stageStart || $lTime > $stageEnd) {
+                continue;
+            }
+            $cat   = (string)($l->catatan ?? '');
+            $stNew = strtolower(trim((string)($l->status_baru ?? '')));
+
+            $isCroPause = (
+                stripos($cat, 'HOLD PENDING') !== false
+                || stripos($cat, 'hold_indent') !== false
+                || stripos($cat, 'HOLD / INDENT') !== false
+                || (($stNew === 'revisi' || stripos($cat, '(REVISI)') !== false) && stripos($cat, 'CRO') !== false)
+            );
+            $isCroResume = (
+                stripos($cat, 'Dokumen PO dilengkapi') !== false
+                || stripos($cat, 'diedit/direvisi') !== false
+                || stripos($cat, 'Pembaruan Dokumen') !== false
+                || ($stNew === 'menunggu_kroscek' && stripos($cat, 'PO baru diinput') === false)
+            );
+
+            if (!$paused && $isCroPause) {
+                $hasPauseEvent = true;
+                if ($activeStart !== null && $lTime > $activeStart) {
+                    $totalWh += (float)$calcFn($activeStart, $lTime);
+                }
+                $paused      = true;
+                $activeStart = null;
+            } elseif ($paused && $isCroResume) {
+                $paused      = false;
+                $activeStart = $lTime;
+            }
+        }
+
+        if (!$hasPauseEvent) {
+            return null;
+        }
+
+        if (!$paused && $activeStart !== null && $stageEnd > $activeStart) {
+            $totalWh += (float)$calcFn($activeStart, $stageEnd);
+        }
+
+        return round(max(0.0, $totalWh), 2);
+    }
+
+    /**
+     * Hitung total durasi kerja (jam) aktif timer CRO dengan dukungan jeda saat HOLD PENDING, HOLD / INDENT, & REVISI
+     */
+    public static function getCroActiveWaitHours($po, $nowDt = null, $logs = null)
     {
         if (!$po) {
             return 0.0;
         }
+        $croSt      = strtolower(trim((string)($po->cro_status ?? '')));
         $elapsedSec = max(0, (int)($po->cro_timer_elapsed_sec ?? 0));
-        $isPaused   = (($po->cro_status ?? '') === 'hold_pending' || !empty($po->cro_timer_paused_at));
+        $isPaused   = self::isCroTimerPaused($po);
+
         if ($isPaused) {
-            return round($elapsedSec / 3600, 2);
+            if ($elapsedSec > 0 || !empty($po->cro_timer_paused_at)) {
+                $timerHours = round($elapsedSec / 3600, 2);
+            } elseif (!empty($po->cro_date) && strpos((string)$po->cro_date, '0000-00-00') === false) {
+                // Data lama sebelum kolom cro_timer_paused_at diisi: hitung sampai waktu jeda (cro_date)
+                $legacyStart = $po->created_at ?? ($po->tanggal_po ?? null);
+                $timerHours  = function_exists('getApprovalWaitWorkingHours') ? (float)getApprovalWaitWorkingHours($legacyStart, $po->cro_date) : 0.0;
+            } else {
+                $timerHours = 0.0;
+            }
+        } else {
+            $segStart = !empty($po->cro_timer_started_at) ? $po->cro_timer_started_at : ($po->created_at ?? ($po->tanggal_po ?? null));
+            $segEnd   = $nowDt;
+            if (in_array($croSt, ['sesuai', 'ditolak'], true) && !empty($po->cro_date)) {
+                $segEnd = $po->cro_date;
+            }
+            $segHours   = function_exists('getApprovalWaitWorkingHours') ? (float)getApprovalWaitWorkingHours($segStart, $segEnd) : 0.0;
+            $timerHours = round(($elapsedSec / 3600) + $segHours, 2);
         }
 
-        $segStart = !empty($po->cro_timer_started_at) ? $po->cro_timer_started_at : ($po->created_at ?? ($po->tanggal_po ?? null));
-        $segEnd   = $nowDt;
-        if (in_array(strtolower((string)($po->cro_status ?? '')), ['sesuai', 'ditolak', 'hold_indent'], true) && !empty($po->cro_date)) {
-            $segEnd = $po->cro_date;
+        // Rekonsiliasi dengan log jeda/lanjut agar PO historis (misal hold_indent lama) tidak terhitung terlambat
+        if (!empty($logs) && is_array($logs)) {
+            $logHours = self::computeCroActiveHoursFromLogs($po, $logs, $nowDt);
+            if ($logHours !== null) {
+                return round(min($timerHours, $logHours), 2);
+            }
         }
 
-        $segHours = function_exists('getApprovalWaitWorkingHours') ? (float)getApprovalWaitWorkingHours($segStart, $segEnd) : 0.0;
-        return round(($elapsedSec / 3600) + $segHours, 2);
+        return $timerHours;
     }
 
     /**

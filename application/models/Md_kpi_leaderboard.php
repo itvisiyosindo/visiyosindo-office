@@ -535,15 +535,22 @@ class Md_kpi_leaderboard extends CI_Model
         // 1. MODUL PO MASUK (po_masuk) - Tahap CRO, ACC, Pajak, GM
         // ---------------------------------------------------------
         if ($this->db->table_exists('po_masuk')) {
-            $hasVisFlowCol = $this->db->field_exists('is_proses_visilab', 'po_masuk');
-            $visColSql     = $hasVisFlowCol ? ', is_proses_visilab' : ', 0 AS is_proses_visilab';
+            if (!class_exists('Md_po_system')) {
+                $this->load->model('Md_po_system');
+            }
+            $hasVisFlowCol  = $this->db->field_exists('is_proses_visilab', 'po_masuk');
+            $hasCroTimerCol = $this->db->field_exists('cro_timer_elapsed_sec', 'po_masuk');
+            $visColSql      = $hasVisFlowCol ? ', is_proses_visilab' : ', 0 AS is_proses_visilab';
+            $croTimerColSql = $hasCroTimerCol
+                ? ', cro_timer_elapsed_sec, cro_timer_started_at, cro_timer_paused_at'
+                : ', 0 AS cro_timer_elapsed_sec, NULL AS cro_timer_started_at, NULL AS cro_timer_paused_at';
             $poRows = $this->db->query("
                 SELECT id_po, no_po, nama_customer, created_at, tanggal_po,
                        cro_status, cro_date, cro_user_id,
                        acc_status, acc_date, acc_user_id,
                        pajak_status, pajak_date, pajak_user_id,
                        gm_status, gm_date, gm_user_id,
-                       status, deleted{$visColSql}
+                       status, deleted{$visColSql}{$croTimerColSql}
                 FROM po_masuk
                 WHERE deleted = 0
                   AND (
@@ -662,15 +669,34 @@ class Md_kpi_leaderboard extends CI_Model
                 // --- Tahap 1: CRO ---
                 $croUid = !empty($po->cro_user_id) ? (int)$po->cro_user_id : $defaultPoApprovers['cro'];
                 if (isset($accountMergeMap[$croUid])) $croUid = (int)$accountMergeMap[$croUid];
-                
+                $croStNorm   = strtolower(trim((string)($po->cro_status ?? '')));
+                $isCroPaused = in_array($croStNorm, ['hold_pending', 'hold_indent', 'revisi'], true) || !empty($po->cro_timer_paused_at);
+
+                $calcCroActiveWh = function ($endDt) use ($po, &$poLogsMap, $hoursForUser, $calcStageWorkingHours, $baseStart, $croUid) {
+                    $logs = isset($poLogsMap[$po->id_po]) ? $poLogsMap[$po->id_po] : [];
+                    $whLog = null;
+                    if (!empty($logs) && class_exists('Md_po_system')) {
+                        $whLog = Md_po_system::computeCroActiveHoursFromLogs($po, $logs, $endDt, function ($s, $e) use ($hoursForUser, $croUid) {
+                            return $hoursForUser($croUid, $s, $e);
+                        });
+                    }
+                    $wh = ($whLog !== null) ? $whLog : $calcStageWorkingHours($po->id_po, 'cro', $baseStart, $endDt, $croUid);
+                    $hasTrackedTimer = (!empty($po->cro_timer_paused_at) || (int)($po->cro_timer_elapsed_sec ?? 0) > 0);
+                    if ($hasTrackedTimer && class_exists('Md_po_system')) {
+                        $whTimer = Md_po_system::getCroActiveWaitHours($po, $endDt);
+                        $wh = min($wh, $whTimer);
+                    }
+                    return round(max(0.0, (float)$wh), 2);
+                };
+
                 if (!empty($po->cro_date) && $po->cro_date !== '0000-00-00 00:00:00') {
                     if ($inPeriod($po->cro_date) || $inPeriod($baseStart)) {
-                        $wh = $calcStageWorkingHours($po->id_po, 'cro', $baseStart, $po->cro_date, $croUid);
+                        $wh = $calcCroActiveWh($po->cro_date);
                         $recordPenalty($croUid, 'PO Masuk', $docNo, 'Verifikasi CRO', $wh, 'approved');
                     }
-                } elseif ((empty($po->cro_status) || $po->cro_status === 'pending') && $po->status !== 'revisi' && $po->cro_status !== 'revisi' && $po->cro_status !== 'hold_indent') {
+                } elseif ((empty($croStNorm) || $croStNorm === 'pending') && $po->status !== 'revisi' && !$isCroPaused) {
                     if ($inPeriod($baseStart)) {
-                        $wh = $calcStageWorkingHours($po->id_po, 'cro', $baseStart, $nowStr, $croUid);
+                        $wh = $calcCroActiveWh($nowStr);
                         $recordPenalty($croUid, 'PO Masuk', $docNo, 'Verifikasi CRO', $wh, 'pending');
                     }
                 }

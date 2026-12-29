@@ -747,7 +747,8 @@ class Po_system extends CI_Controller
         $nowDt = date('Y-m-d H:i:s');
 
         if ($po_existing) {
-            $was_hold_pending = (($po_existing->cro_status ?? '') === 'hold_pending' || !empty($po_existing->cro_timer_paused_at) || strtoupper(trim((string)($po_existing->status_proses ?? ''))) === 'HOLD PENDING');
+            $was_hold_pending = (($po_existing->cro_status ?? '') === 'hold_pending' || strtoupper(trim((string)($po_existing->status_proses ?? ''))) === 'HOLD PENDING');
+            $was_cro_paused   = ($was_hold_pending || Md_po_system::isCroTimerPaused($po_existing));
             $data_update = [
                 'no_po'                    => $no_po,
                 'tanggal_po'               => $tanggal_po,
@@ -803,8 +804,8 @@ class Po_system extends CI_Controller
             $data_update['gm_status']     = null;
             $data_update['gm_date']       = null;
 
-            // Jika sebelumnya HOLD PENDING (dokumen belum lengkap), jalankan kembali timer CRO dari akumulasi sebelumnya
-            if ($was_hold_pending) {
+            // Jika sebelumnya dijeda (HOLD PENDING / HOLD INDENT / REVISI), jalankan kembali timer CRO dari akumulasi sebelumnya
+            if ($was_cro_paused) {
                 $data_update['cro_timer_started_at'] = $nowDt;
                 $data_update['cro_timer_paused_at']  = null;
             } elseif (empty($po_existing->cro_timer_started_at)) {
@@ -1068,8 +1069,8 @@ class Po_system extends CI_Controller
         $page_data['is_tld_po']              = $isTldPo;
         $page_data['is_tld_ktp_complete']    = $isTldKtpComplete;
         $page_data['requires_payment']       = Md_po_system::isRequiresPaymentBeforeProcess($po);
-        $page_data['cro_active_wait_hours']  = Md_po_system::getCroActiveWaitHours($po);
-        $page_data['is_cro_paused']          = (($po->cro_status ?? '') === 'hold_pending' || !empty($po->cro_timer_paused_at));
+        $page_data['cro_active_wait_hours']  = Md_po_system::getCroActiveWaitHours($po, null, $page_data['logs']);
+        $page_data['is_cro_paused']          = Md_po_system::isCroTimerPaused($po);
 
         // Release CRO mendukung Warehouse (PO Barang) dan Ticketing / Instalasi (PO Jasa + mode perapian arsip)
         $page_data['can_release_wh']         = ($page_data['can_cro'] && ($po->cro_status ?? '') === 'sesuai' && !$isRejected && (!$isTldPo || $isTldKtpComplete));
@@ -1204,7 +1205,8 @@ class Po_system extends CI_Controller
         // Jika CRO langsung klik pemberitahuan dari bagian barang sebelum mengisi modal CRO, otomatis selesaikan tahap CRO agar Admin Visilab bisa langsung memproses
         if (!$was_cro_sesuai) {
             $is_after_revisi = ($po->status === 'revisi' && ($po->cro_status ?? '') === 'revisi');
-            $cro_wait_hours  = Md_po_system::getCroActiveWaitHours($po);
+            $po_logs_vis     = $this->md_po_system->getLogsByPoId($id_po);
+            $cro_wait_hours  = Md_po_system::getCroActiveWaitHours($po, $nowDt, $po_logs_vis);
             if (!$is_after_revisi && $cro_wait_hours > 2.0 && $alasan_terlambat === '') {
                 $this->session->set_flashdata('error', 'Waktu respon CRO telah melebihi 2 jam kerja (' . $cro_wait_hours . ' jam). Mohon isi alasan keterlambatan sebelum mengirim pemberitahuan ke Grup Visilab!');
                 redirect('po_system/detail/' . $id_encrypted);
@@ -1213,7 +1215,7 @@ class Po_system extends CI_Controller
 
             $timer_elapsed_new  = max(0, (int)($po->cro_timer_elapsed_sec ?? 0));
             $timer_started_new  = !empty($po->cro_timer_started_at) ? $po->cro_timer_started_at : ($po->created_at ?? $nowDt);
-            $was_already_paused = (($po->cro_status ?? '') === 'hold_pending' || !empty($po->cro_timer_paused_at));
+            $was_already_paused = Md_po_system::isCroTimerPaused($po);
             if (!$was_already_paused && !empty($timer_started_new)) {
                 $segH = function_exists('getApprovalWaitWorkingHours') ? (float)getApprovalWaitWorkingHours($timer_started_new, $nowDt) : 0.0;
                 $timer_elapsed_new += (int)round($segH * 3600);
@@ -1339,9 +1341,10 @@ class Po_system extends CI_Controller
         $cro_alasan_terlambat = trim($this->input->post('cro_alasan_terlambat') ?? '');
 
         // Validasi Keterlambatan Approval (>2 Jam Kerja)
-        // Gunakan durasi aktif CRO (pause saat HOLD PENDING tidak dihitung, lanjut kembali saat dokumen dilengkapi)
+        // Gunakan durasi aktif CRO (jeda saat HOLD PENDING / HOLD INDENT / REVISI tidak dihitung)
         $is_after_revisi = ($po->status === 'revisi' && ($po->cro_status ?? '') === 'revisi');
-        $cro_wait_hours  = Md_po_system::getCroActiveWaitHours($po);
+        $po_logs_cro     = $this->md_po_system->getLogsByPoId($id_po);
+        $cro_wait_hours  = Md_po_system::getCroActiveWaitHours($po, null, $po_logs_cro);
         if (!$is_after_revisi && $cro_wait_hours > 2.0 && empty($cro_alasan_terlambat)) {
             $this->session->set_flashdata('error', 'Waktu respon approval CRO telah melebihi batas 2 jam kerja (' . $cro_wait_hours . ' jam). Anda wajib mengisi alasan keterlambatan!');
             redirect('po_system/detail/' . $id_encrypted);
@@ -1349,7 +1352,7 @@ class Po_system extends CI_Controller
         }
 
         if ($cro_status === 'hold_pending' && empty($cro_catatan)) {
-            $this->session->set_flashdata('error', 'Untuk status HOLD PENDING (Dokumen Belum Lengkap), CRO wajib mengisi Catatan CRO mengenai dokumen apa yang perlu dilengkapi Marketing!');
+            $this->session->set_flashdata('error', 'Untuk status HOLD PENDING (DP belum dibayar / perjanjian belum diterima / dokumen belum lengkap), CRO wajib mengisi Catatan CRO!');
             redirect('po_system/detail/' . $id_encrypted);
             return;
         }
@@ -1386,17 +1389,25 @@ class Po_system extends CI_Controller
         $partial_count = 0;
         $indent_count = 0;
 
-        // Hitung pembaruan timer CRO (pause saat hold_pending, finalisasi segmen aktif saat status lain agar tidak double-count)
+        // Hitung pembaruan timer CRO (jeda saat hold_pending / hold_indent / revisi; finalisasi segmen aktif agar tidak double-count)
+        $effective_cro_status = ($cro_status !== 'hold_pending' && ($cro_cek_stok === 'STOK TIDAK READY' || $cro_status === 'hold_indent'))
+            ? 'hold_indent'
+            : $cro_status;
+        $is_pausing_status  = in_array($effective_cro_status, ['hold_pending', 'hold_indent', 'revisi'], true);
         $timer_elapsed_new  = max(0, (int)($po->cro_timer_elapsed_sec ?? 0));
         $timer_started_new  = !empty($po->cro_timer_started_at) ? $po->cro_timer_started_at : ($po->created_at ?? $nowDt);
         $timer_paused_new   = $po->cro_timer_paused_at ?? null;
-        $was_already_paused = (($po->cro_status ?? '') === 'hold_pending' || !empty($po->cro_timer_paused_at));
+        $was_already_paused = Md_po_system::isCroTimerPaused($po);
 
-        if ($cro_status !== 'hold_pending') {
-            if (!$was_already_paused && !empty($timer_started_new)) {
-                $segH = function_exists('getApprovalWaitWorkingHours') ? (float)getApprovalWaitWorkingHours($timer_started_new, $nowDt) : 0.0;
-                $timer_elapsed_new += (int)round($segH * 3600);
-            }
+        if (!$was_already_paused && !empty($timer_started_new)) {
+            $segH = function_exists('getApprovalWaitWorkingHours') ? (float)getApprovalWaitWorkingHours($timer_started_new, $nowDt) : 0.0;
+            $timer_elapsed_new += (int)round($segH * 3600);
+        }
+
+        if ($is_pausing_status) {
+            $timer_started_new = null;
+            $timer_paused_new  = $nowDt;
+        } else {
             $timer_started_new = $nowDt;
             $timer_paused_new  = null;
         }
@@ -1405,17 +1416,10 @@ class Po_system extends CI_Controller
             $status_po_baru     = 'revisi';
             $status_proses_baru = 'HOLD PENDING';
             $cro_cek_data       = 'TIDAK LENGKAP';
-            if (!$was_already_paused) {
-                $segH = function_exists('getApprovalWaitWorkingHours') ? (float)getApprovalWaitWorkingHours($timer_started_new, $nowDt) : 0.0;
-                $timer_elapsed_new += (int)round($segH * 3600);
-            }
-            $timer_started_new = null;
-            $timer_paused_new  = $nowDt;
         } elseif ($cro_cek_stok === 'STOK TIDAK READY' || $cro_status === 'hold_indent') {
             $status_po_baru = 'revisi';
             $status_proses_baru = 'HOLD / INDENT';
             $cro_status = 'hold_indent';
-            $timer_paused_new = null;
 
             // Seluruh item ditandai inden penuh (qty_ready = 0)
             $this->db->where('id_po', $id_po)->update('po_masuk_item', [
@@ -1424,7 +1428,6 @@ class Po_system extends CI_Controller
                 'tanggal_ready' => null
             ]);
         } elseif ($cro_status === 'sesuai') {
-            $timer_paused_new = null;
             if ($cro_cek_stok === 'PROSES SEBAGIAN') {
                 $status_proses_baru = 'PROSES SEBAGIAN';
 
@@ -3454,13 +3457,21 @@ class Po_system extends CI_Controller
             } elseif ($po->cro_status === 'hold_indent' || $po->status_proses === 'HOLD / INDENT') {
                 $status_proses_baru = 'BELUM DI PROSES';
                 $nowUnlock = date('Y-m-d H:i:s');
+                $elapsedUnlock = max(0, (int)($po->cro_timer_elapsed_sec ?? 0));
+                if ($elapsedUnlock === 0 && empty($po->cro_timer_paused_at) && !empty($po->cro_date) && strpos((string)$po->cro_date, '0000-00-00') === false) {
+                    $segLegacy = function_exists('getApprovalWaitWorkingHours') ? (float)getApprovalWaitWorkingHours($po->created_at ?? $po->tanggal_po, $po->cro_date) : 0.0;
+                    $elapsedUnlock = (int)round($segLegacy * 3600);
+                }
                 $unlockData = [
-                    'cro_cek_stok'  => 'STOK READY WAREHOUSE',
-                    'cro_status'    => 'sesuai',
-                    'cro_date'      => $nowUnlock,
-                    'status'        => 'sesuai',
-                    'status_proses' => 'BELUM DI PROSES',
-                    'updated_at'    => $nowUnlock
+                    'cro_cek_stok'          => 'STOK READY WAREHOUSE',
+                    'cro_status'            => 'sesuai',
+                    'cro_date'              => $nowUnlock,
+                    'cro_timer_elapsed_sec' => $elapsedUnlock,
+                    'cro_timer_started_at'  => $nowUnlock,
+                    'cro_timer_paused_at'   => null,
+                    'status'                => 'sesuai',
+                    'status_proses'         => 'BELUM DI PROSES',
+                    'updated_at'            => $nowUnlock
                 ];
                 $poItemsUnlock = $this->md_po_system->getItemsByPoId($id_po);
                 if (empty($po->is_proses_visilab) && !empty($po->is_visilab)) {

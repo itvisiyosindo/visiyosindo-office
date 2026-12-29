@@ -1400,7 +1400,9 @@ if (!function_exists('renderApprovalTimelineBar')) {
 				$ovStart = date('Y-m-d H:i:s', time() - $ovSec);
 				$dur = formatApprovalDurationInfo($ovStart, date('Y-m-d H:i:s'), false);
 				$st['dur_info'] = $dur;
-				if (in_array($st['status'], ['approved', 'rejected', 'revisi', 'hold_indent'], true) && !empty($st['timestamp'])) {
+				if (!empty($st['is_paused']) || $st['status'] === 'paused') {
+					// Timer sedang dijeda — jangan hitung ke Respon Terlama atau Menunggu Aktif
+				} elseif (in_array($st['status'], ['approved', 'rejected', 'revisi', 'hold_indent'], true) && !empty($st['timestamp'])) {
 					if ($dur['valid'] && $dur['seconds'] >= $maxSeconds) {
 						$maxSeconds   = $dur['seconds'];
 						$slowestStage = [
@@ -1537,8 +1539,9 @@ if (!function_exists('renderApprovalTimelineBar')) {
 			$html .= '<div class="att-step-role">' . htmlspecialchars($st['role'] ?? 'Pejabat Penyetuju') . '</div>';
 
 			$dur = $st['dur_info'];
-			if ($stCode === 'paused') {
-				$pauseLabel = !empty($st['paused_at']) ? date('d/m/Y H:i', strtotime($st['paused_at'])) . ' WIB' : '-';
+			if ($stCode === 'paused' || !empty($st['is_paused'])) {
+				$pauseSrc   = !empty($st['paused_at']) ? $st['paused_at'] : (!empty($st['timestamp']) ? $st['timestamp'] : null);
+				$pauseLabel = (!empty($pauseSrc) && strpos((string)$pauseSrc, '0000-00-00') === false) ? date('d/m/Y H:i', strtotime($pauseSrc)) . ' WIB' : '-';
 				$html .= '<div class="att-time-row"><i class="fas fa-pause-circle text-info"></i> <span>Dijeda sejak <strong>' . $pauseLabel . '</strong></span></div>';
 				$elapsedTxt = !empty($dur['valid']) ? htmlspecialchars($dur['text']) : '0 Menit';
 				$html .= '<div class="att-dur-badge" style="background:#e0f2fe; color:#0369a1; border:1px solid #7dd3fc;">'
