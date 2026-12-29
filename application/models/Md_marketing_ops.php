@@ -249,8 +249,29 @@ class Md_marketing_ops extends CI_Model
             foreach ($itemRows as $ir) {
                 $itemMap[(int)$ir['plan_id']][] = $ir;
             }
+            $actRows = $this->db->select('id, plan_id, activity_code, execution_category, verification_status, reschedule_date')
+                ->from('mkt_daily_activities')
+                ->where_in('plan_id', $planIds)
+                ->where('deleted', 0)
+                ->where('verification_status !=', 'Rejected')
+                ->order_by('id', 'DESC')
+                ->get()->result_array();
+            $actMap = [];
+            foreach ($actRows as $ar) {
+                $pid = (int)$ar['plan_id'];
+                if (!isset($actMap[$pid])) {
+                    $actMap[$pid] = $ar;
+                }
+            }
             foreach ($rows as &$r) {
-                $r['items'] = $itemMap[(int)$r['id']] ?? [];
+                $pid = (int)$r['id'];
+                $r['items'] = $itemMap[$pid] ?? [];
+                $la = $actMap[$pid] ?? null;
+                $r['latest_activity_id']          = $la ? (int)$la['id'] : null;
+                $r['latest_activity_code']        = $la ? (string)$la['activity_code'] : null;
+                $r['latest_execution_category']   = $la ? (string)$la['execution_category'] : null;
+                $r['latest_verification_status']  = $la ? (string)$la['verification_status'] : null;
+                $r['latest_reschedule_date']      = $la ? ($la['reschedule_date'] ?: null) : null;
                 $day = (int)date('j', strtotime((string)$r['planned_date']));
                 $r['minggu_bulan'] = max(1, (int)ceil($day / 7));
             }

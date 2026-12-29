@@ -189,10 +189,24 @@ $reschedActs = $carryover['rescheduled'] ?? [];
                                     <div class="small text-muted mt-1"><strong>Expected:</strong> <?= htmlspecialchars($pl['expected_output']) ?></div>
                                 <?php endif; ?>
                             </td>
+                            <?php $hasDailyAct = !empty($pl['realized_activity_id']) || !empty($pl['latest_activity_id']); ?>
                             <td style="min-width: 145px;">
                                 <span class="badge <?= $statusBadges[$pl['status']] ?? 'badge-secondary' ?>"><?= htmlspecialchars($pl['status']) ?></span>
                                 <?php if (!empty($pl['realized_activity_id'])): ?>
                                     <span class="badge badge-success ml-1"><i class="fas fa-check"></i> Terealisasi</span>
+                                <?php elseif (!empty($pl['latest_activity_id'])):
+                                    $laCat = (string)($pl['latest_execution_category'] ?? '');
+                                    $laVer = (string)($pl['latest_verification_status'] ?? '');
+                                ?>
+                                    <?php if ($laCat === 'Rescheduled'): ?>
+                                        <span class="badge badge-warning ml-1"><i class="fas fa-calendar-alt"></i> Rescheduled<?= !empty($pl['latest_reschedule_date']) ? (' (' . htmlspecialchars($pl['latest_reschedule_date']) . ')') : '' ?></span>
+                                    <?php elseif ($laCat === 'Not Realized'): ?>
+                                        <span class="badge badge-dark ml-1">Not Realized</span>
+                                    <?php elseif ($laVer === 'Verified'): ?>
+                                        <span class="badge badge-success ml-1"><i class="fas fa-check"></i> Terealisasi</span>
+                                    <?php else: ?>
+                                        <span class="badge badge-info ml-1"><i class="fas fa-clock"></i> Sudah Update Daily</span>
+                                    <?php endif; ?>
                                 <?php endif; ?>
                                 <?php if (!empty($pl['approver_nama'])): ?>
                                     <div class="small text-muted mt-1">Oleh: <?= htmlspecialchars($pl['approver_nama']) ?></div>
@@ -214,14 +228,14 @@ $reschedActs = $carryover['rescheduled'] ?? [];
                                         <button type="button" class="btn btn-xs btn-danger btn-decide-plan mb-1" data-id="<?= (int)$pl['id'] ?>" data-code="<?= htmlspecialchars($pl['plan_code']) ?>" data-decision="Rejected"><i class="fas fa-times"></i> Tolak</button>
                                     <?php endif; ?>
 
-                                    <?php if ($pl['status'] === 'Approved' && empty($pl['realized_activity_id'])): ?>
+                                    <?php if ($pl['status'] === 'Approved' && !$hasDailyAct): ?>
                                         <a href="<?= base_url('marketing_plan/daily?plan_id=' . (int)$pl['id']) ?>" class="btn btn-xs btn-success mb-1"><i class="fas fa-clipboard-check"></i> Update Daily</a>
                                         <button type="button" class="btn btn-xs btn-outline-info btn-edit-approved mb-1" data-id="<?= (int)$pl['id'] ?>" data-code="<?= htmlspecialchars($pl['plan_code']) ?>" data-date="<?= htmlspecialchars($pl['planned_date']) ?>" data-prospect="<?= (int)$pl['prospect_id'] ?>" data-pic="<?= (int)$pl['pic_id'] ?>"><i class="fas fa-calendar-alt"></i> Ubah Tgl/PIC</button>
                                     <?php endif; ?>
 
                                     <button type="button" class="btn btn-xs btn-outline-secondary btn-clone-plan mb-1" data-plan='<?= htmlspecialchars(json_encode($pl), ENT_QUOTES, 'UTF-8') ?>' title="Lanjutkan ke minggu berikutnya"><i class="fas fa-copy"></i> Follow-up Lagi</button>
                                     <button type="button" class="btn btn-xs btn-light border btn-plan-history mb-1" data-id="<?= (int)$pl['id'] ?>" data-code="<?= htmlspecialchars($pl['plan_code']) ?>"><i class="fas fa-history"></i> Log</button>
-                                    <?php if (empty($pl['realized_activity_id']) && ((int)$pl['marketing_id'] === (int)sessPenggunaId() || $is_manager)): ?>
+                                    <?php if (!$hasDailyAct && ((int)$pl['marketing_id'] === (int)sessPenggunaId() || $is_manager)): ?>
                                         <button type="button" class="btn btn-xs btn-outline-danger btn-delete-plan" data-id="<?= (int)$pl['id'] ?>" data-code="<?= htmlspecialchars($pl['plan_code']) ?>"><i class="fas fa-trash"></i> Hapus</button>
                                     <?php endif; ?>
                                 </div>
