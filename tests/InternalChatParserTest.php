@@ -414,16 +414,17 @@ foreach (['MARKETING PT. VYM', 'TEKNISI MEDIKAL PT. VYM', 'Visi Yosindo Medical'
 
 $sampleMembers = [
     (object) ['pengguna_id' => 1, 'nama' => 'Administrator', 'level' => 'Administrator'],
-    (object) ['pengguna_id' => 777, 'nama' => 'Dimas Chandra Winata', 'level' => 'User'],
+    (object) ['pengguna_id' => 778, 'nama' => 'Dimas Chandra Winata', 'level' => 'Karyawan'],
+    (object) ['pengguna_id' => 777, 'nama' => 'Mulia', 'level' => 'Karyawan'],
     (object) ['pengguna_id' => 25, 'nama' => 'Budi Santoso', 'level' => 'User'],
     (object) ['pengguna_id' => 54, 'nama' => 'Bob Ariyos', 'level' => 'Direktur'],
 ];
 $emptyLinkMap = ['to_canonical' => [], 'groups' => []];
 $filteredHidden = $m->filterHiddenAdminMemberRows((object) ['title' => 'SGM Accounting'], $sampleMembers, $emptyLinkMap);
-assert(count($filteredHidden) === 2, 'Only non-Dimas non-Admin members must remain in SGM Accounting');
-assert(array_map(function ($r) { return $r->pengguna_id; }, $filteredHidden) === [25, 54], 'Visible members must be [25, 54]');
+assert(count($filteredHidden) === 3, 'Only non-Dimas non-Admin members (including Mulia #777) must remain in SGM Accounting');
+assert(array_map(function ($r) { return $r->pengguna_id; }, $filteredHidden) === [777, 25, 54], 'Visible members must be [777, 25, 54]');
 
 $filteredNormal = $m->filterHiddenAdminMemberRows((object) ['title' => 'MARKETING PT. VYM'], $sampleMembers, $emptyLinkMap);
-assert(count($filteredNormal) === 4, 'Normal room must keep all members visible');
+assert(count($filteredNormal) === 5, 'Normal room must keep all members visible');
 
 echo "ALL INTERNAL CHAT SELF-CHECKS PASSED (GDrive + Account Links + 1h Edit/Delete + 30d Photo/PDF + Legacy PDF Fallback + Mentions/DeepLink/@semua + WA Cooldown + WA Group Mirror + SmartCard + Slash Role ACL + Ack/Reminder + Poll/Checklist + Reactions + Mandatory Bob Ariyos + Typing Indicator + Search Calendar & Multi-Word + Purge Without Trace + Edit Mentions + Member Removal Exclusion + Hidden Admin Membership)\n";

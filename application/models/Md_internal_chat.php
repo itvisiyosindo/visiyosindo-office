@@ -1756,7 +1756,7 @@ class Md_internal_chat extends CI_Model
         if (!is_object($userRow)) {
             return false;
         }
-        if ((int) ($userRow->pengguna_id ?? 0) === 777) {
+        if ((int) ($userRow->pengguna_id ?? 0) === 778) {
             return true;
         }
         if ($this->canPurgeMessagesRow($userRow, false)) {

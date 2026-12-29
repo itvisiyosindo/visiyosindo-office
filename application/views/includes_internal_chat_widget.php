@@ -8719,15 +8719,24 @@ body.icw-standalone-app #icw-panel {
     $('#icw-drawer-body').on('click', '#icw-add-member-save', function() {
         var ids = Object.keys(drawerAddSelected);
         if (!ids.length) return;
+        var $btn = $(this).prop('disabled', true);
         $.post(API + 'add_members', { room_id: state.activeRoomId, member_ids: ids }, function(res) {
             if (res && res.status === 'ok') {
+                drawerAddSelected = {};
                 if (Array.isArray(res.members)) state.roomMembers = res.members;
                 if (Array.isArray(res.allowed_slash_commands)) state.allowedSlashCommands = res.allowed_slash_commands;
                 if (Array.isArray(res.shared_slash_commands)) state.sharedSlashCommands = res.shared_slash_commands;
                 openDrawer();
                 fetchMessages(false);
+            } else {
+                $btn.prop('disabled', false);
+                alert((res && res.msg) || 'Gagal menambahkan anggota.');
             }
-        }, 'json');
+        }, 'json').fail(function(xhr) {
+            $btn.prop('disabled', false);
+            var msg = (xhr && xhr.responseJSON && xhr.responseJSON.msg) ? xhr.responseJSON.msg : 'Gagal menambahkan anggota.';
+            alert(msg);
+        });
     });
     $('#icw-drawer-body').on('click', '.icw-toggle-admin', function() {
         var uid = $(this).data('uid');
