@@ -575,6 +575,8 @@ class Task_proyek extends CI_Controller
 
         // 1. PRIORITAS UTAMA: AMBIL JOBDESK YANG MASIH AKTIF UNTUK KARYAWAN TERSEBUT
         // Menyaring HANYA jobdesk yang statusnya AKTIF (tgl_mulai <= today dan tgl_selesai >= today / belum kedaluwarsa)
+        $this->load->model('md_jobdesc');
+        $this->md_jobdesc->ensureLinkSopColumn();
         $today = date('Y-m-d');
         $laporanJobs = [];
 
@@ -605,6 +607,7 @@ class Task_proyek extends CI_Controller
                     jd.id AS id_pod,
                     jd.id_jobdesc,
                     jd.deskripsi,
+                    jd.link_sop,
                     jd.point,
                     jd.nilai,
                     jd.id_urut
@@ -626,6 +629,7 @@ class Task_proyek extends CI_Controller
                     jd.id AS id_pod,
                     jd.id_jobdesc,
                     jd.deskripsi,
+                    jd.link_sop,
                     jd.point,
                     jd.nilai,
                     jd.id_urut
@@ -657,6 +661,7 @@ class Task_proyek extends CI_Controller
                         jd.id AS id_pod,
                         jd.id_jobdesc,
                         jd.deskripsi,
+                        jd.link_sop,
                         jd.point,
                         jd.nilai,
                         jd.id_urut
@@ -684,7 +689,8 @@ class Task_proyek extends CI_Controller
                         'divisi'        => $rawDivisi ?: 'Umum',
                         'jobdesk'       => $cleanJob,
                         'detail_proyek' => 'Jobdesk Laporan Mingguan: ' . $cleanJob,
-                        'sasaran_mutu'  => 'Tercapainya target ' . $cleanJob . ' dengan baik dan tepat waktu'
+                        'sasaran_mutu'  => 'Tercapainya target ' . $cleanJob . ' dengan baik dan tepat waktu',
+                        'sop_links'     => $this->md_jobdesc->parseSopLinks(isset($lj->link_sop) ? $lj->link_sop : null)
                     ];
                 }
             }
@@ -1427,6 +1433,13 @@ class Task_proyek extends CI_Controller
             ->order_by('l.id_log', 'DESC')
             ->get()
             ->result();
+
+        $this->load->model('md_jobdesc');
+        $task->sop_links = $this->md_jobdesc->resolveSopLinksForTask(
+            $task->id_penerima,
+            isset($task->id_sasaran_mutu) ? $task->id_sasaran_mutu : '',
+            isset($task->nama_jobdesk) ? $task->nama_jobdesk : ''
+        );
 
         $task->checklist = !empty($task->checklist_json) ? json_decode($task->checklist_json, true) : [];
         $task->tgl_mulai_fmt = !empty($task->tgl_mulai) ? date('d-m-Y', strtotime($task->tgl_mulai)) : '-';

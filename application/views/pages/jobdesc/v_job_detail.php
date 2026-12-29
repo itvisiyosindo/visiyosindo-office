@@ -50,10 +50,11 @@
 					<thead>
 						<tr>
 							<th style="text-align:center" width="8%">No Urut</th>
-							<th style="text-align:center" width="12%">Point</th>
+							<th style="text-align:center" width="10%">Point</th>
 							<th style="text-align:center">Deskripsi</th>
+							<th style="text-align:center" width="22%">Link SOP</th>
 							<?php if(sessPenggunaId() == 1) {?>
-							<th style="text-align:center" width="15%">Penilaian</th>
+							<th style="text-align:center" width="12%">Penilaian</th>
 							<th style="text-align:center" width="10%">Aksi</th>
 							<?php } ?>
 						</tr>
@@ -74,6 +75,26 @@
 										<strong><?= $row->deskripsi ?></strong>
 									<?php else: ?>
 										<?= $row->deskripsi ?>
+									<?php endif; ?>
+								</td>
+								<td style="font-family: Arial, sans-serif; font-size: 12.5px;">
+									<?php
+										$sopLinks = $this->md_jobdesc->parseSopLinks(isset($row->link_sop) ? $row->link_sop : null);
+										if (!empty($sopLinks)):
+									?>
+										<div class="d-flex flex-wrap" style="gap: 4px;">
+											<?php foreach ($sopLinks as $idxSop => $sl):
+												$sopLabel = $sl['judul'] !== '' ? $sl['judul'] : ('SOP ' . ($idxSop + 1));
+											?>
+												<a href="<?= htmlspecialchars($sl['url'], ENT_QUOTES, 'UTF-8') ?>" target="_blank" rel="noopener noreferrer"
+												   class="badge badge-info" style="font-size: 11.5px; padding: 5px 8px; white-space: normal; text-align: left;"
+												   title="<?= htmlspecialchars($sl['url'], ENT_QUOTES, 'UTF-8') ?>">
+													<i class="fas fa-external-link-alt mr-1"></i><?= htmlspecialchars($sopLabel, ENT_QUOTES, 'UTF-8') ?>
+												</a>
+											<?php endforeach; ?>
+										</div>
+									<?php else: ?>
+										<span class="text-muted">-</span>
 									<?php endif; ?>
 								</td>
 								<?php if(sessPenggunaId() == 1) {?>
@@ -133,6 +154,15 @@
 						<textarea name="deskripsi" class="form-control" id="deskripsi" cols="15" rows="3" required></textarea>
 					</div>
 					<div class="form-group">
+						<div class="d-flex justify-content-between align-items-center mb-1">
+							<label class="form-control-label mb-0">Link SOP <small class="text-muted">(opsional, bisa lebih dari 1)</small> :</label>
+							<button type="button" class="btn btn-xs btn-outline-primary" id="btn-add-modal-sop">
+								<i class="fas fa-plus"></i> Tambah Link SOP
+							</button>
+						</div>
+						<div id="modal-sop-container"></div>
+					</div>
+					<div class="form-group">
 						<label for="nilai" class="form-control-label">Penilaian <span class="text-danger">*</span> :</label>
 						<select class="form-control" id="nilai" name="nilai" required>
 							<option value="1">Dinilai</option>
@@ -183,11 +213,36 @@
 <script>
 	document.addEventListener('DOMContentLoaded', function() {
 
+		function addModalSopRow(judul, url) {
+			var $row = $(
+				'<div class="modal-sop-row border rounded p-2 mb-2 bg-light">' +
+					'<div class="d-flex align-items-center mb-1" style="gap: 6px;">' +
+						'<input type="text" class="form-control form-control-sm" name="sop_judul[]" placeholder="Judul SOP (opsional, mis. SOP Pengujian)">' +
+						'<button type="button" class="btn btn-xs btn-outline-danger btn-remove-modal-sop" title="Hapus Link SOP"><i class="fas fa-times"></i></button>' +
+					'</div>' +
+					'<input type="url" class="form-control form-control-sm" name="sop_url[]" placeholder="https://drive.google.com/...">' +
+				'</div>'
+			);
+			$row.find('input[name="sop_judul[]"]').val(judul || '');
+			$row.find('input[name="sop_url[]"]').val(url || '');
+			$('#modal-sop-container').append($row);
+		}
+
+		$('#btn-add-modal-sop').click(function() {
+			addModalSopRow('', '');
+		});
+
+		$(document).on('click', '.btn-remove-modal-sop', function() {
+			$(this).closest('.modal-sop-row').remove();
+		});
+
 		// Reset form saat klik Tambah Point Jobdesk
 		$('#btn-show-add-form').click(function() {
 			$('#modal-form')[0].reset();
 			$('#main-modal #id_pelanggan').val('');
 			$('#main-modal #idurut').val('<?= isset($next_urut) ? $next_urut : 1 ?>');
+			$('#modal-sop-container').empty();
+			addModalSopRow('', '');
 			$('#main-modal #modal-form').attr('action', 'jobdesc/addDetail');
 			$('#main-modal').modal('show');
 		});
@@ -206,6 +261,15 @@
 						$('#main-modal #idurut').val(data[0].id_urut);
 						$('#main-modal #nilai').val(data[0].nilai);
 						$('#main-modal #id_pelanggan').val(id);
+						$('#modal-sop-container').empty();
+						var sops = Array.isArray(data[0].sop_links) ? data[0].sop_links : [];
+						if (sops.length > 0) {
+							sops.forEach(function(s) {
+								addModalSopRow(s.judul || '', s.url || '');
+							});
+						} else {
+							addModalSopRow('', '');
+						}
 						$('#main-modal').modal('show');
 					}
 				});

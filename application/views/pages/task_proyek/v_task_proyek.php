@@ -3572,6 +3572,7 @@ $namaBulanList = [
                                 <i class="fas fa-check-circle mr-1"></i> <span id="text_jobdesk_title">-</span>
                             </div>
                             <div id="text_jobdesk_detail" class="mt-1" style="white-space: pre-line; line-height: 1.45; color: #334155; font-size: 12px;">-</div>
+                            <div id="text_jobdesk_sop" class="mt-2 pt-2 border-top" style="display: none;"></div>
                         </div>
                     </div>
 
@@ -4774,6 +4775,24 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
+    var jobdeskSopMap = {};
+
+    function renderSopLinksHtml(sopLinks) {
+        if (!Array.isArray(sopLinks) || sopLinks.length === 0) return '';
+        var html = '<div class="d-flex flex-wrap align-items-center" style="gap: 6px;">' +
+            '<span class="font-weight-bold" style="color:#0369a1; font-size:12px;"><i class="fas fa-book-open mr-1"></i>Link SOP Terkait:</span>';
+        sopLinks.forEach(function(sl, idx) {
+            if (!sl || !sl.url) return;
+            var label = (sl.judul && String(sl.judul).trim() !== '') ? sl.judul : ('SOP ' + (idx + 1));
+            html += '<a href="' + escapeHtml(sl.url) + '" target="_blank" rel="noopener noreferrer" ' +
+                'class="badge badge-info" style="font-size:11.5px; padding:4px 9px; white-space:normal; text-align:left;" ' +
+                'title="' + escapeHtml(sl.url) + '">' +
+                '<i class="fas fa-external-link-alt mr-1"></i>' + escapeHtml(label) + '</a>';
+        });
+        html += '</div>';
+        return html;
+    }
+
     // Saat salah satu opsi jobdesk diklik
     $(document).on('click', '.jobdesk-choice-item', function(e) {
         e.preventDefault();
@@ -4781,6 +4800,7 @@ document.addEventListener('DOMContentLoaded', function() {
         var nama = $(this).data('nama');
         var detail = $(this).data('detail') || '';
         var sasaran = $(this).data('sasaran') || '';
+        var sops = jobdeskSopMap[String(id)] || [];
 
         $('#select_jobdesk_karyawan').val(id);
         $('#input_nama_jobdesk').val(nama);
@@ -4795,6 +4815,11 @@ document.addEventListener('DOMContentLoaded', function() {
             if (detail) detailText += '• Detail Proyek: ' + detail;
             if (sasaran) detailText += (detailText ? '\n' : '') + '• Sasaran Mutu: ' + sasaran;
             $('#text_jobdesk_detail').text(detailText || '(Tidak ada sasaran mutu khusus)');
+            if (sops.length > 0) {
+                $('#text_jobdesk_sop').html(renderSopLinksHtml(sops)).show();
+            } else {
+                $('#text_jobdesk_sop').hide().empty();
+            }
             $('#jobdesk_detail_preview').slideDown(150);
         } else {
             $('#jobdesk_detail_preview').hide();
@@ -4863,16 +4888,22 @@ document.addEventListener('DOMContentLoaded', function() {
                         }
 
                         var itemsHtml = '';
+                        jobdeskSopMap = {};
                         if (res.jobdesks && res.jobdesks.length > 0) {
                             var currentGroup = '';
                             $.each(res.jobdesks, function(i, it) {
+                                var sops = Array.isArray(it.sop_links) ? it.sop_links : [];
+                                jobdeskSopMap[String(it.id)] = sops;
                                 var groupTitle = it.posisi ? it.posisi : (it.divisi ? 'Divisi ' + it.divisi : 'Jobdesk Karyawan');
                                 if (groupTitle !== currentGroup) {
                                     currentGroup = groupTitle;
                                     itemsHtml += '<div class="jobdesk-group-header"><i class="fas fa-briefcase mr-1"></i> Jobdesk Resmi: ' + escapeHtml(currentGroup) + '</div>';
                                 }
+                                var sopTag = sops.length > 0
+                                    ? ' <span class="badge badge-info ml-1" style="font-size:10.5px;"><i class="fas fa-book-open mr-1"></i>SOP (' + sops.length + ')</span>'
+                                    : '';
                                 itemsHtml += '<div class="jobdesk-choice-item" data-id="' + escapeHtml(it.id) + '" data-nama="' + escapeHtml(it.jobdesk) + '" data-detail="' + escapeHtml(it.detail_proyek || '') + '" data-sasaran="' + escapeHtml(it.sasaran_mutu || '') + '">' +
-                                    '<strong class="text-success mr-1">' + (i + 1) + '.</strong> ' + escapeHtml(it.jobdesk) +
+                                    '<strong class="text-success mr-1">' + (i + 1) + '.</strong> ' + escapeHtml(it.jobdesk) + sopTag +
                                     '</div>';
                             });
                         } else {
@@ -5243,8 +5274,15 @@ document.addEventListener('DOMContentLoaded', function() {
                 $('#dt_nama_proyek').text(t.nama_proyek || 'Umum');
                 $('#dt_jenis').text(t.jenis || 'Task Harian');
                 $('#dt_prioritas_badge').html('<span class="tp-priority-badge tp-prio-' + t.prioritas + '">' + t.prioritas + '</span>');
-                if (t.nama_jobdesk) {
-                    $('#dt_jobdesk_badge').html('<div class="d-flex align-items-start mt-2 px-2 py-1 rounded" style="background:#dcfce7; border:1px solid #86efac; color:#166534; font-size:12px; font-weight:600; line-height:1.45; white-space:normal; word-break:break-word; max-width:100%;"><i class="fas fa-bullseye mr-2 mt-1 flex-shrink-0"></i><span><strong>Jobdesk:</strong> ' + $('<div>').text(t.nama_jobdesk).html() + '</span></div>').show();
+                if (t.nama_jobdesk || (Array.isArray(t.sop_links) && t.sop_links.length > 0)) {
+                    var jobHtml = '';
+                    if (t.nama_jobdesk) {
+                        jobHtml += '<div class="d-flex align-items-start mt-2 px-2 py-1 rounded" style="background:#dcfce7; border:1px solid #86efac; color:#166534; font-size:12px; font-weight:600; line-height:1.45; white-space:normal; word-break:break-word; max-width:100%;"><i class="fas fa-bullseye mr-2 mt-1 flex-shrink-0"></i><span><strong>Jobdesk:</strong> ' + $('<div>').text(t.nama_jobdesk).html() + '</span></div>';
+                    }
+                    if (Array.isArray(t.sop_links) && t.sop_links.length > 0) {
+                        jobHtml += '<div class="mt-2 px-2 py-1 rounded" style="background:#e0f2fe; border:1px solid #7dd3fc;">' + renderSopLinksHtml(t.sop_links) + '</div>';
+                    }
+                    $('#dt_jobdesk_badge').html(jobHtml).show();
                 } else {
                     $('#dt_jobdesk_badge').hide().empty();
                 }

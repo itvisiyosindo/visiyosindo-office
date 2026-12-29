@@ -48,7 +48,25 @@ class Jobdesc extends CI_Controller
         $this->load->helper('tanggal_helper');
         $this->load->helper('whatsapp_helper');
         $this->load->helper('encrypt_helper');
+        $this->md_jobdesc->ensureLinkSopColumn();
         
+    }
+
+    private function _extractSopLinksFromPost()
+    {
+        $urls = $this->input->post('sop_url');
+        $juduls = $this->input->post('sop_judul');
+        if (is_array($urls)) {
+            $items = [];
+            foreach ($urls as $idx => $url) {
+                $items[] = [
+                    'judul' => (is_array($juduls) && isset($juduls[$idx])) ? $juduls[$idx] : '',
+                    'url'   => $url,
+                ];
+            }
+            return $this->md_jobdesc->encodeSopLinks($items);
+        }
+        return $this->md_jobdesc->encodeSopLinks($this->input->post('link_sop'));
     }
 
     public function show($param = "", $param2 = "", $param3 = "")
@@ -170,6 +188,7 @@ class Jobdesc extends CI_Controller
         $idurut_arr    = $this->input->post('idurut');
         $point_arr     = $this->input->post('point');
         $nilai_arr     = $this->input->post('nilai');
+        $link_sop_arr  = $this->input->post('link_sop');
 
         if (is_array($deskripsi_arr) && count($deskripsi_arr) > 0) {
             $urut_counter = 1;
@@ -179,6 +198,9 @@ class Jobdesc extends CI_Controller
                     $id_urut = (isset($idurut_arr[$x]) && $idurut_arr[$x] !== '') ? trim($idurut_arr[$x]) : $urut_counter;
                     $point   = (isset($point_arr[$x]) && $point_arr[$x] !== '') ? trim($point_arr[$x]) : '1';
                     $nilai   = (isset($nilai_arr[$x]) && $nilai_arr[$x] !== '') ? trim($nilai_arr[$x]) : '2';
+                    $link_sop = (is_array($link_sop_arr) && isset($link_sop_arr[$x]))
+                        ? $this->md_jobdesc->encodeSopLinks($link_sop_arr[$x])
+                        : null;
 
                     $dataDetailGc = [
                         'idPengguna'  => $id_pengguna,
@@ -187,6 +209,7 @@ class Jobdesc extends CI_Controller
                         'point'       => $point,
                         'nilai'       => $nilai,
                         'deskripsi'   => $deskripsi_clean,
+                        'link_sop'    => $link_sop,
                         'tgl_mulai'   => $tgl_mulai,
                         'tgl_selesai' => $tgl_selesai,
                         'status'      => 1
@@ -220,6 +243,7 @@ class Jobdesc extends CI_Controller
     
         $data['nilai']      = $this->input->post('nilai', TRUE);
         $data['deskripsi']  = $this->input->post('deskripsi', TRUE);
+        $data['link_sop']   = $this->_extractSopLinksFromPost();
         $data['status']     = 1;
 
         $job_hdr = $this->md_jobdesc->getJobById($data['id_jobdesc']);
@@ -272,6 +296,7 @@ class Jobdesc extends CI_Controller
         $dt = $this->md_jobdesc->getById($id);
         foreach ($dt as $row) {
             $row->id = encrypt($row->id);
+            $row->sop_links = $this->md_jobdesc->parseSopLinks(isset($row->link_sop) ? $row->link_sop : null);
         }
         echo json_encode($dt);
         die;
@@ -287,6 +312,7 @@ class Jobdesc extends CI_Controller
         $data['id_urut']     = $this->input->post('idurut', TRUE);
         $data['nilai']       = $this->input->post('nilai', TRUE);
         $data['Deskripsi']	= $this->input->post('deskripsi', TRUE);
+        $data['link_sop']    = $this->_extractSopLinksFromPost();
         //$data['status']    				= 1;
 
         $this->md_jobdesc->updateDetail($id, $data);
@@ -337,6 +363,7 @@ class Jobdesc extends CI_Controller
         $idurut_arr    = $this->input->post('idurut');
         $point_arr     = $this->input->post('point');
         $nilai_arr     = $this->input->post('nilai');
+        $link_sop_arr  = $this->input->post('link_sop');
 
         if (is_array($deskripsi_arr) && count($deskripsi_arr) > 0) {
             $urut_counter = 1;
@@ -346,6 +373,9 @@ class Jobdesc extends CI_Controller
                     $id_urut = (isset($idurut_arr[$x]) && $idurut_arr[$x] !== '') ? trim($idurut_arr[$x]) : $urut_counter;
                     $point   = (isset($point_arr[$x]) && $point_arr[$x] !== '') ? trim($point_arr[$x]) : '1';
                     $nilai   = (isset($nilai_arr[$x]) && $nilai_arr[$x] !== '') ? trim($nilai_arr[$x]) : '2';
+                    $link_sop = (is_array($link_sop_arr) && isset($link_sop_arr[$x]))
+                        ? $this->md_jobdesc->encodeSopLinks($link_sop_arr[$x])
+                        : null;
 
                     $dataDetail = [
                         'idPengguna'  => $id_pengguna,
@@ -354,6 +384,7 @@ class Jobdesc extends CI_Controller
                         'point'       => $point,
                         'nilai'       => $nilai,
                         'deskripsi'   => $deskripsi_clean,
+                        'link_sop'    => $link_sop,
                         'tgl_mulai'   => $tgl_mulai,
                         'tgl_selesai' => $tgl_selesai,
                         'status'      => 1
@@ -515,10 +546,21 @@ class Jobdesc extends CI_Controller
             $data  = array();
             foreach ($dt['data'] as $row) {
               $deskripsi = ($row->nilai == 1) ? "<strong>{$row->deskripsi}</strong>" : $row->deskripsi;
+              $sopLinks = $this->md_jobdesc->parseSopLinks(isset($row->link_sop) ? $row->link_sop : null);
+              $sopHtml = '<span class="text-muted">-</span>';
+              if (!empty($sopLinks)) {
+                  $pills = [];
+                  foreach ($sopLinks as $i => $sl) {
+                      $label = $sl['judul'] !== '' ? $sl['judul'] : ('SOP ' . ($i + 1));
+                      $pills[] = '<a href="' . htmlspecialchars($sl['url'], ENT_QUOTES, 'UTF-8') . '" target="_blank" rel="noopener noreferrer" class="badge badge-info mr-1 mb-1" style="font-size:11px; padding:4px 8px;"><i class="fas fa-book-open mr-1"></i>' . htmlspecialchars($label, ENT_QUOTES, 'UTF-8') . '</a>';
+                  }
+                  $sopHtml = implode(' ', $pills);
+              }
             
               $th = array();
               $th[] = ++$start;
               $th[] = $deskripsi;
+              $th[] = $sopHtml;
               $data[] = $th;
             }
             $dt['data'] = $data;

@@ -125,9 +125,10 @@
 						<thead>
 							<tr>
 								<th width="8%">Urutan</th>
-								<th width="12%">Point</th>
-								<th width="56%">Deskripsi Tugas / Pekerjaan <span class="text-danger">*</span></th>
-								<th width="18%">Penilaian</th>
+								<th width="9%">Point</th>
+								<th width="36%">Deskripsi Tugas / Pekerjaan <span class="text-danger">*</span></th>
+								<th width="27%">Link SOP <small class="font-weight-normal">(Opsional)</small></th>
+								<th width="14%">Penilaian</th>
 								<th width="6%">Aksi</th>
 							</tr>
 						</thead>
@@ -152,6 +153,33 @@
 										</td>
 										<td>
 											<textarea class="form-control textarea-deskripsi input-deskripsi" rows="2" placeholder="Tulis rincian tugas / deskripsi pekerjaan..."><?= htmlspecialchars($row->deskripsi) ?></textarea>
+										</td>
+										<td>
+											<?php $rowSopLinks = $this->md_jobdesc->parseSopLinks(isset($row->link_sop) ? $row->link_sop : null); ?>
+											<div class="sop-links-wrap">
+												<?php if (!empty($rowSopLinks)): ?>
+													<?php foreach ($rowSopLinks as $sl): ?>
+														<div class="sop-link-item border rounded p-1 mb-1 bg-light">
+															<div class="d-flex align-items-center mb-1" style="gap: 4px;">
+																<input type="text" class="form-control form-control-sm input-sop-judul" placeholder="Judul SOP (opsional)" value="<?= htmlspecialchars($sl['judul'], ENT_QUOTES, 'UTF-8') ?>">
+																<button type="button" class="btn btn-xs btn-outline-danger btn-remove-sop-item" title="Hapus link"><i class="fas fa-times"></i></button>
+															</div>
+															<input type="url" class="form-control form-control-sm input-sop-url" placeholder="https://..." value="<?= htmlspecialchars($sl['url'], ENT_QUOTES, 'UTF-8') ?>">
+														</div>
+													<?php endforeach; ?>
+												<?php else: ?>
+													<div class="sop-link-item border rounded p-1 mb-1 bg-light">
+														<div class="d-flex align-items-center mb-1" style="gap: 4px;">
+															<input type="text" class="form-control form-control-sm input-sop-judul" placeholder="Judul SOP (opsional)">
+															<button type="button" class="btn btn-xs btn-outline-danger btn-remove-sop-item" title="Hapus link"><i class="fas fa-times"></i></button>
+														</div>
+														<input type="url" class="form-control form-control-sm input-sop-url" placeholder="https://...">
+													</div>
+												<?php endif; ?>
+											</div>
+											<button type="button" class="btn btn-xs btn-outline-primary btn-add-sop-item mt-1">
+												<i class="fas fa-plus"></i> Link SOP
+											</button>
 										</td>
 										<td>
 											<select class="form-control form-control-sm input-nilai">
@@ -187,6 +215,20 @@
 										</td>
 										<td>
 											<textarea class="form-control textarea-deskripsi input-deskripsi" rows="2" placeholder="Tulis rincian tugas / deskripsi pekerjaan..."></textarea>
+										</td>
+										<td>
+											<div class="sop-links-wrap">
+												<div class="sop-link-item border rounded p-1 mb-1 bg-light">
+													<div class="d-flex align-items-center mb-1" style="gap: 4px;">
+														<input type="text" class="form-control form-control-sm input-sop-judul" placeholder="Judul SOP (opsional)">
+														<button type="button" class="btn btn-xs btn-outline-danger btn-remove-sop-item" title="Hapus link"><i class="fas fa-times"></i></button>
+													</div>
+													<input type="url" class="form-control form-control-sm input-sop-url" placeholder="https://...">
+												</div>
+											</div>
+											<button type="button" class="btn btn-xs btn-outline-primary btn-add-sop-item mt-1">
+												<i class="fas fa-plus"></i> Link SOP
+											</button>
 										</td>
 										<td>
 											<select class="form-control form-control-sm input-nilai">
@@ -270,6 +312,28 @@
 			}).disableSelection();
 		}
 
+		function createSopItemHtml() {
+			return `
+				<div class="sop-link-item border rounded p-1 mb-1 bg-light">
+					<div class="d-flex align-items-center mb-1" style="gap: 4px;">
+						<input type="text" class="form-control form-control-sm input-sop-judul" placeholder="Judul SOP (opsional)">
+						<button type="button" class="btn btn-xs btn-outline-danger btn-remove-sop-item" title="Hapus link"><i class="fas fa-times"></i></button>
+					</div>
+					<input type="url" class="form-control form-control-sm input-sop-url" placeholder="https://...">
+				</div>
+			`;
+		}
+
+		$(document).on('click', '.btn-add-sop-item', function(e) {
+			e.preventDefault();
+			$(this).closest('td').find('.sop-links-wrap').append(createSopItemHtml());
+		});
+
+		$(document).on('click', '.btn-remove-sop-item', function(e) {
+			e.preventDefault();
+			$(this).closest('.sop-link-item').remove();
+		});
+
 		// Template Buat Baris Baru
 		function createNewRow(rowNum, defaultPoint) {
 			var pointVal = defaultPoint || '1';
@@ -289,6 +353,12 @@
 					</td>
 					<td>
 						<textarea class="form-control textarea-deskripsi input-deskripsi" rows="2" placeholder="Tulis rincian tugas / deskripsi pekerjaan..."></textarea>
+					</td>
+					<td>
+						<div class="sop-links-wrap">${createSopItemHtml()}</div>
+						<button type="button" class="btn btn-xs btn-outline-primary btn-add-sop-item mt-1">
+							<i class="fas fa-plus"></i> Link SOP
+						</button>
 					</td>
 					<td>
 						<select class="form-control form-control-sm input-nilai">
@@ -367,6 +437,7 @@
 			var idu = [];
 			var poi = [];
 			var nil = [];
+			var sops = [];
 
 			$('#jobdesc_tbody tr.jobdesc-row').each(function(idx) {
 				var deskripsiVal = $(this).find('.input-deskripsi').val();
@@ -375,6 +446,15 @@
 					idu.push($(this).find('.input-idurut').val() || (idx + 1));
 					poi.push($(this).find('.input-point').val() || '1');
 					nil.push($(this).find('.input-nilai').val() || '2');
+					var rowSops = [];
+					$(this).find('.sop-link-item').each(function() {
+						var u = ($(this).find('.input-sop-url').val() || '').trim();
+						var j = ($(this).find('.input-sop-judul').val() || '').trim();
+						if (u !== '') {
+							rowSops.push({ judul: j, url: u });
+						}
+					});
+					sops.push(JSON.stringify(rowSops));
 				}
 			});
 
@@ -408,6 +488,7 @@
 							idurut      : idu,
 							point       : poi,
 							nilai       : nil,
+							link_sop    : sops,
 							csrf_token  : token
 						},
 						success: function(resp) {

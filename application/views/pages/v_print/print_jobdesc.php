@@ -157,10 +157,11 @@
     <table class="content-table">
         <thead>
             <tr>
-                <th width="8%">No Urut</th>
-                <th width="20%">Point (Sub Jobdesk)</th>
-                <th width="52%">Deskripsi Tugas / Pekerjaan</th>
-                <th width="20%">Penilaian</th>
+                <th width="7%">No Urut</th>
+                <th width="14%">Point</th>
+                <th width="42%">Deskripsi Tugas / Pekerjaan</th>
+                <th width="23%">Link SOP</th>
+                <th width="14%">Penilaian</th>
             </tr>
         </thead>
         <tbody>
@@ -180,6 +181,25 @@
                                 <?= htmlspecialchars($row->deskripsi) ?>
                             <?php endif; ?>
                         </td>
+                        <td>
+                            <?php
+                                $sopLinks = $this->md_jobdesc->parseSopLinks(isset($row->link_sop) ? $row->link_sop : null);
+                                if (!empty($sopLinks)):
+                                    foreach ($sopLinks as $idxSop => $sl):
+                                        $sopLabel = $sl['judul'] !== '' ? $sl['judul'] : ('SOP ' . ($idxSop + 1));
+                            ?>
+                                <div style="margin-bottom: 2px;">
+                                    <a href="<?= htmlspecialchars($sl['url'], ENT_QUOTES, 'UTF-8') ?>" style="color: #0056b3; text-decoration: underline; word-break: break-all;">
+                                        <?= htmlspecialchars($sopLabel, ENT_QUOTES, 'UTF-8') ?>
+                                    </a>
+                                </div>
+                            <?php
+                                    endforeach;
+                                else:
+                                    echo '<span style="color:#94a3b8;">-</span>';
+                                endif;
+                            ?>
+                        </td>
                         <td class="text-center">
                             <?php if ($row->nilai == 1): ?>
                                 <span class="badge-dinilai">Dinilai (Jobdesk Utama)</span>
@@ -194,7 +214,7 @@
                 ?>
             <?php else: ?>
                 <tr>
-                    <td colspan="4" class="text-center"><em>Belum ada rincian jobdesk untuk karyawan ini.</em></td>
+                    <td colspan="5" class="text-center"><em>Belum ada rincian jobdesk untuk karyawan ini.</em></td>
                 </tr>
             <?php endif; ?>
         </tbody>

@@ -882,6 +882,9 @@ class Task_proyek_beta extends CI_Controller
             return;
         }
 
+        $this->load->model('md_jobdesc');
+        $this->md_jobdesc->ensureLinkSopColumn();
+
         $rawJabatan = trim((string)$user->jabatan);
         $rawDivisi  = trim((string)$user->nama_divisi);
         $jobdesks   = [];
@@ -908,7 +911,7 @@ class Task_proyek_beta extends CI_Controller
         if (!empty($activeJobdescIds)) {
             $inIds = implode(',', $activeJobdescIds);
             $laporanJobs = $this->db->query("
-                SELECT DISTINCT jd.id AS id_pod, jd.id_jobdesc, jd.deskripsi, jd.point, jd.nilai, jd.id_urut
+                SELECT DISTINCT jd.id AS id_pod, jd.id_jobdesc, jd.deskripsi, jd.link_sop, jd.point, jd.nilai, jd.id_urut
                 FROM jobdesc_detail jd
                 WHERE jd.id_jobdesc IN ({$inIds})
                   AND jd.status = 1
@@ -923,7 +926,7 @@ class Task_proyek_beta extends CI_Controller
 
         if (empty($laporanJobs)) {
             $laporanJobs = $this->db->query("
-                SELECT DISTINCT jd.id AS id_pod, jd.id_jobdesc, jd.deskripsi, jd.point, jd.nilai, jd.id_urut
+                SELECT DISTINCT jd.id AS id_pod, jd.id_jobdesc, jd.deskripsi, jd.link_sop, jd.point, jd.nilai, jd.id_urut
                 FROM jobdesc_detail jd
                 LEFT JOIN jobdesc j ON j.id = jd.id_jobdesc
                 WHERE (jd.idPengguna = {$id_pengguna} OR j.id_pengguna = {$id_pengguna})
@@ -948,7 +951,7 @@ class Task_proyek_beta extends CI_Controller
 
             if ($latestHeader) {
                 $laporanJobs = $this->db->query("
-                    SELECT DISTINCT jd.id AS id_pod, jd.id_jobdesc, jd.deskripsi, jd.point, jd.nilai, jd.id_urut
+                    SELECT DISTINCT jd.id AS id_pod, jd.id_jobdesc, jd.deskripsi, jd.link_sop, jd.point, jd.nilai, jd.id_urut
                     FROM jobdesc_detail jd
                     WHERE jd.id_jobdesc = {$latestHeader->id}
                       AND jd.status = 1
@@ -975,7 +978,8 @@ class Task_proyek_beta extends CI_Controller
                     'divisi'        => $rawDivisi ?: 'Umum',
                     'jobdesk'       => $cleanJob,
                     'detail_proyek' => 'Jobdesk: ' . $cleanJob,
-                    'sasaran_mutu'  => 'Tercapainya target ' . $cleanJob . ' dengan baik'
+                    'sasaran_mutu'  => 'Tercapainya target ' . $cleanJob . ' dengan baik',
+                    'sop_links'     => $this->md_jobdesc->parseSopLinks(isset($lj->link_sop) ? $lj->link_sop : null)
                 ];
             }
         }
@@ -1929,6 +1933,19 @@ class Task_proyek_beta extends CI_Controller
         $task->tgl_dinilai_fmt       = !empty($task->tgl_dinilai) ? date('d-m-Y H:i', strtotime($task->tgl_dinilai)) : '';
         $task->verifikasi_hr_at_fmt  = !empty($task->verifikasi_hr_at) ? date('d-m-Y H:i', strtotime($task->verifikasi_hr_at)) : '';
         $task->is_mandiri            = $this->_isSameAccount($task->id_pemberi, $task->id_penerima);
+        $this->load->model('md_jobdesc');
+        $task->sop_links             = $this->md_jobdesc->resolveSopLinksForTask(
+            $task->id_penerima,
+            isset($task->id_sasaran_mutu) ? $task->id_sasaran_mutu : '',
+            isset($task->nama_jobdesk) ? $task->nama_jobdesk : ''
+        );
+        $task->sop_links_pemberi     = (!$task->is_mandiri && !empty($task->nama_jobdesk_pemberi))
+            ? $this->md_jobdesc->resolveSopLinksForTask(
+                $task->id_pemberi,
+                isset($task->id_jobdesk_pemberi) ? $task->id_jobdesk_pemberi : '',
+                $task->nama_jobdesk_pemberi
+            )
+            : [];
         $task->penilai_laporan_nama  = isset($penilaiMap[(int)$task->id_penerima]['nama']) ? $penilaiMap[(int)$task->id_penerima]['nama'] : '';
         $task->is_overdue            = ($task->kategori_tugas === 'project' && !empty($task->tgl_deadline) && !in_array((int)$task->status_task, [4, 5], true) && date('Y-m-d') > $task->tgl_deadline);
         $task->bukti_selesai_url     = '';

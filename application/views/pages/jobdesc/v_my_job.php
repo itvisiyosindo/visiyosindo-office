@@ -17,8 +17,9 @@
 				<table class="table table-striped table-sm table-bordered table-hover" id="kt_table_1">
 					<thead>
 						<tr>
-							<th> # </th>
+							<th width="6%"> # </th>
 							<th> Deskripsi</th>
+							<th width="25%"> Link SOP</th>
 						</tr>
 					</thead>
 				</table>

@@ -4,6 +4,170 @@ if (!defined('BASEPATH'))
 
 class Md_jobdesc extends CI_Model
 {
+	private static $linkSopChecked = false;
+
+	/**
+	 * Pastikan kolom link_sop tersedia di tabel jobdesc_detail (idempotent).
+	 */
+	public function ensureLinkSopColumn()
+	{
+		if (self::$linkSopChecked) {
+			return true;
+		}
+		$prevDebug = $this->db->db_debug;
+		$this->db->db_debug = FALSE;
+		$col = @$this->db->query("SHOW COLUMNS FROM `jobdesc_detail` LIKE 'link_sop'");
+		if ($col && $col->num_rows() === 0) {
+			@$this->db->query("ALTER TABLE `jobdesc_detail` ADD COLUMN `link_sop` TEXT NULL DEFAULT NULL AFTER `deskripsi`");
+		}
+		$this->db->db_debug = $prevDebug;
+		self::$linkSopChecked = true;
+		return true;
+	}
+
+	/**
+	 * Normalisasi & validasi URL SOP agar hanya mengizinkan http/https.
+	 */
+	public function sanitizeSopUrl($url)
+	{
+		$url = trim((string)$url);
+		if ($url === '') {
+			return '';
+		}
+		// Tolak skema berbahaya secara eksplisit
+		if (preg_match('/^\s*(javascript|data|vbscript):/i', $url)) {
+			return '';
+		}
+		if (!preg_match('/^https?:\/\//i', $url)) {
+			// Jika user menempel link tanpa protokol (mis. drive.google.com/...), tambahkan https://
+			if (strpos($url, '.') !== false && strpos($url, ' ') === false) {
+				$url = 'https://' . ltrim($url, '/');
+			} else {
+				return '';
+			}
+		}
+		return filter_var($url, FILTER_VALIDATE_URL) ? $url : '';
+	}
+
+	/**
+	 * Parse kolom link_sop (JSON array atau fallback URL teks/baris baru) menjadi list [['judul'=>..., 'url'=>...]].
+	 */
+	public function parseSopLinks($raw)
+	{
+		if (empty($raw)) {
+			return [];
+		}
+		$items = [];
+		if (is_array($raw)) {
+			$items = $raw;
+		} elseif (is_string($raw)) {
+			$trimmed = trim($raw);
+			if ($trimmed === '') {
+				return [];
+			}
+			$decoded = json_decode($trimmed, true);
+			if (json_last_error() === JSON_ERROR_NONE && is_array($decoded)) {
+				$items = $decoded;
+			} else {
+				// Fallback jika ada data lama berupa plain URL atau dipisah baris baru
+				$lines = preg_split('/\r\n|\r|\n/', $trimmed);
+				foreach ($lines as $line) {
+					$line = trim($line);
+					if ($line !== '') {
+						$items[] = ['judul' => '', 'url' => $line];
+					}
+				}
+			}
+		}
+
+		$result = [];
+		$seenUrls = [];
+		foreach ($items as $item) {
+			if (is_string($item)) {
+				$url = $this->sanitizeSopUrl($item);
+				$judul = '';
+			} elseif (is_array($item)) {
+				$url = $this->sanitizeSopUrl(isset($item['url']) ? $item['url'] : '');
+				$judul = isset($item['judul']) ? trim((string)$item['judul']) : '';
+			} else {
+				continue;
+			}
+			if ($url === '' || isset($seenUrls[$url])) {
+				continue;
+			}
+			$seenUrls[$url] = true;
+			$result[] = [
+				'judul' => $judul,
+				'url'   => $url,
+			];
+		}
+		return $result;
+	}
+
+	/**
+	 * Encode input link SOP (array atau JSON string) menjadi JSON untuk disimpan di DB, atau NULL jika kosong.
+	 */
+	public function encodeSopLinks($input)
+	{
+		$parsed = $this->parseSopLinks($input);
+		if (empty($parsed)) {
+			return null;
+		}
+		return json_encode($parsed, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+	}
+
+	/**
+	 * Ambil daftar Link SOP live dari master jobdesc_detail untuk suatu Task.
+	 * Prioritas 1: ID langsung dari id_sasaran_mutu (JOB_<id>).
+	 * Prioritas 2: Fallback cocokkan deskripsi + idPengguna jika row jobdesc_detail sempat di-recreate oleh updateAll().
+	 */
+	public function resolveSopLinksForTask($idPengguna, $idSasaranMutu = '', $namaJobdesk = '')
+	{
+		$this->ensureLinkSopColumn();
+		$prevDebug = $this->db->db_debug;
+		$this->db->db_debug = FALSE;
+
+		$rawSop = null;
+		$idPengguna = (int)$idPengguna;
+		$idSasaranMutu = trim((string)$idSasaranMutu);
+		$namaJobdesk = trim((string)$namaJobdesk);
+
+		if ($idSasaranMutu !== '' && preg_match('/^JOB_(\d+)$/', $idSasaranMutu, $m)) {
+			$row = $this->db->select('link_sop')
+				->from('jobdesc_detail')
+				->where('id', (int)$m[1])
+				->where('status', 1)
+				->get()->row();
+			if ($row && !empty($row->link_sop)) {
+				$rawSop = $row->link_sop;
+			}
+		}
+
+		if (empty($rawSop) && $idPengguna > 0 && $namaJobdesk !== '') {
+			$today = date('Y-m-d');
+			$row = $this->db->select('jd.link_sop')
+				->from('jobdesc_detail jd')
+				->join('jobdesc j', 'j.id = jd.id_jobdesc', 'left')
+				->group_start()
+					->where('jd.idPengguna', $idPengguna)
+					->or_where('j.id_pengguna', $idPengguna)
+				->group_end()
+				->where('jd.status', 1)
+				->where('LOWER(TRIM(jd.deskripsi)) =', strtolower($namaJobdesk))
+				->where('jd.link_sop IS NOT NULL', null, false)
+				->where("TRIM(jd.link_sop) !=", '')
+				->order_by("CASE WHEN (jd.tgl_selesai IS NULL OR jd.tgl_selesai = '0000-00-00' OR jd.tgl_selesai = '2099-12-31' OR jd.tgl_selesai >= " . $this->db->escape($today) . ") THEN 0 ELSE 1 END", 'ASC', false)
+				->order_by('jd.id', 'DESC')
+				->limit(1)
+				->get()->row();
+			if ($row && !empty($row->link_sop)) {
+				$rawSop = $row->link_sop;
+			}
+		}
+
+		$this->db->db_debug = $prevDebug;
+		return $this->parseSopLinks($rawSop);
+	}
 
 
 	// Add
@@ -94,12 +258,14 @@ class Md_jobdesc extends CI_Model
 
 			function getAllDetailbyID($id)
 			{
+				$this->ensureLinkSopColumn();
 				$this->db->order_by('f.id', 'ASC');
 				return $this->datatables
 						->select('
 								f.id as id_po,
 								f.idPengguna,
 								f.deskripsi,
+								f.link_sop,
 								f.nilai,
 								f.status
 								')
@@ -131,6 +297,7 @@ class Md_jobdesc extends CI_Model
 
 				function getDetailPOById($id_jobdesc, $idPengguna = null)
             	{
+            		$this->ensureLinkSopColumn();
             		$this->db->order_by('f.point', 'ASC');
             		$this->db->order_by('f.id_urut', 'ASC');
             		$this->db->select('
@@ -141,6 +308,7 @@ class Md_jobdesc extends CI_Model
             			f.point,
             			f.idPengguna,
             			f.deskripsi,
+            			f.link_sop,
             			f.status
             		')
             		->from('jobdesc_detail f')

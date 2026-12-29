@@ -819,6 +819,7 @@
                             <input type="hidden" name="id_sasaran_mutu" id="betaHiddenIdSm" value="SM_CUSTOM_TASK">
                             <input type="hidden" name="nama_jobdesk" id="betaHiddenNamaJobdesk" value="Tugas & Tanggung Jawab Operasional">
                             <small class="text-muted" id="betaJobdeskInfo">Masuk ke Laporan Mingguan penerima sesuai jobdesc ini.</small>
+                            <div id="betaJobdeskSopPreview" class="mt-1" style="display: none;"></div>
                         </div>
                     </div>
 
@@ -833,6 +834,7 @@
                         <input type="hidden" name="id_jobdesk_pemberi" id="betaHiddenIdJobPemberi" value="">
                         <input type="hidden" name="nama_jobdesk_pemberi" id="betaHiddenNamaJobPemberi" value="">
                         <small class="text-muted d-block mt-1" id="betaJobdeskPemberiInfo">Wajib dipilih agar penugasan ini otomatis ter-export ke Laporan Mingguan Anda dan Penerima sekaligus.</small>
+                        <div id="betaJobdeskPemberiSopPreview" class="mt-1" style="display: none;"></div>
                     </div>
 
                     <div class="row">
@@ -976,8 +978,10 @@
                         <h5 class="font-weight-bold text-dark mt-2 mb-1" id="dtBetaJudul">-</h5>
                         <div class="small text-muted" id="dtBetaMeta">-</div>
                         <div class="mt-1"><span class="beta-jobdesk-badge" id="dtBetaJobdesk">-</span></div>
+                        <div class="mt-1" id="dtBetaSopWrap" style="display: none;"></div>
                         <div class="mt-1" id="dtBetaJobdeskPemberiWrap" style="display: none;">
                             <span class="badge badge-light border text-primary" id="dtBetaJobdeskPemberi" style="font-size: 11px; white-space: normal; text-align: left;">-</span>
+                            <div class="mt-1" id="dtBetaSopPemberiWrap" style="display: none;"></div>
                         </div>
                     </div>
                     <div class="d-flex flex-wrap" style="gap: 6px;" id="dtBetaHeaderActions"></div>
@@ -1257,16 +1261,48 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#rekapFilterKaryawan').select2();
     }
 
+    var betaPenerimaSopMap = {};
+    var betaPemberiSopMap = {};
+
+    function renderBetaSopHtml(sopLinks, titleLabel) {
+        if (!Array.isArray(sopLinks) || sopLinks.length === 0) return '';
+        var lbl = titleLabel || 'Link SOP Terkait';
+        var html = '<div class="d-flex flex-wrap align-items-center px-2 py-1 rounded" style="gap: 5px; background:#e0f2fe; border:1px solid #7dd3fc;">' +
+            '<span class="font-weight-bold" style="color:#0369a1; font-size:11.5px;"><i class="fas fa-book-open mr-1"></i>' + escHtml(lbl) + ':</span>';
+        sopLinks.forEach(function(sl, idx) {
+            if (!sl || !sl.url) return;
+            var text = (sl.judul && String(sl.judul).trim() !== '') ? sl.judul : ('SOP ' + (idx + 1));
+            html += '<a href="' + escHtml(sl.url) + '" target="_blank" rel="noopener noreferrer" ' +
+                'class="badge badge-info" style="font-size:11px; padding:4px 8px; white-space:normal; text-align:left;" ' +
+                'title="' + escHtml(sl.url) + '">' +
+                '<i class="fas fa-external-link-alt mr-1"></i>' + escHtml(text) + '</a>';
+        });
+        html += '</div>';
+        return html;
+    }
+
+    function updateBetaSopPreview($box, sopLinks, titleLabel) {
+        if (Array.isArray(sopLinks) && sopLinks.length > 0) {
+            $box.html(renderBetaSopHtml(sopLinks, titleLabel)).show();
+        } else {
+            $box.hide().empty();
+        }
+    }
+
     function loadPemberiJobdesks() {
         if (pemberiJobdesksLoaded) return;
         var $sel = $('#betaSelectJobdeskPemberi');
         $sel.html('<option value="">Memuat daftar jobdesk Anda...</option>');
         $.getJSON(baseUrl + 'task_proyek_beta/get_karyawan_jobdesks', { id_pengguna: myUserId }, function(res) {
             pemberiJobdesksLoaded = true;
+            betaPemberiSopMap = {};
             if (res && res.status === 'success' && res.jobdesks && res.jobdesks.length) {
                 var html = '';
                 res.jobdesks.forEach(function(j) {
-                    html += '<option value="' + escHtml(j.id) + '" data-job="' + escHtml(j.jobdesk) + '">' + escHtml(j.no + '. ' + j.jobdesk) + '</option>';
+                    var sops = Array.isArray(j.sop_links) ? j.sop_links : [];
+                    betaPemberiSopMap[String(j.id)] = sops;
+                    var sopSuffix = sops.length > 0 ? (' [SOP: ' + sops.length + ']') : '';
+                    html += '<option value="' + escHtml(j.id) + '" data-job="' + escHtml(j.jobdesk) + '">' + escHtml(j.no + '. ' + j.jobdesk + sopSuffix) + '</option>';
                 });
                 $sel.html(html).trigger('change');
                 var first = res.jobdesks[0];
@@ -1349,19 +1385,26 @@ document.addEventListener('DOMContentLoaded', function() {
         var vals = $('#betaSelectPenerima').val() || [];
         var $sel = $('#betaSelectJobdesk');
         if (vals.length !== 1) {
+            betaPenerimaSopMap = {};
             $sel.html('<option value="SM_CUSTOM_TASK">Tugas &amp; Tanggung Jawab Operasional (Multi Karyawan)</option>').trigger('change');
             $('#betaHiddenIdSm').val('SM_CUSTOM_TASK');
             $('#betaHiddenNamaJobdesk').val('Tugas & Tanggung Jawab Operasional');
             $('#betaJobdeskInfo').text(vals.length > 1 ? 'Mode multi-karyawan menggunakan jobdesk operasional umum.' : 'Pilih 1 karyawan untuk melihat daftar jobdesk.');
+            $('#betaJobdeskSopPreview').hide().empty();
             return;
         }
         var empId = vals[0];
         $sel.html('<option value="">Memuat jobdesk...</option>');
+        $('#betaJobdeskSopPreview').hide().empty();
         $.getJSON(baseUrl + 'task_proyek_beta/get_karyawan_jobdesks', { id_pengguna: empId }, function(res) {
+            betaPenerimaSopMap = {};
             if (res && res.status === 'success' && res.jobdesks && res.jobdesks.length) {
                 var html = '';
                 res.jobdesks.forEach(function(j) {
-                    html += '<option value="' + escHtml(j.id) + '" data-job="' + escHtml(j.jobdesk) + '">' + escHtml(j.no + '. ' + j.jobdesk) + '</option>';
+                    var sops = Array.isArray(j.sop_links) ? j.sop_links : [];
+                    betaPenerimaSopMap[String(j.id)] = sops;
+                    var sopSuffix = sops.length > 0 ? (' [SOP: ' + sops.length + ']') : '';
+                    html += '<option value="' + escHtml(j.id) + '" data-job="' + escHtml(j.jobdesk) + '">' + escHtml(j.no + '. ' + j.jobdesk + sopSuffix) + '</option>';
                 });
                 $sel.html(html).trigger('change');
                 var first = res.jobdesks[0];
@@ -1386,6 +1429,7 @@ document.addEventListener('DOMContentLoaded', function() {
         var nmJob = opt.data('job') || opt.text() || 'Tugas & Tanggung Jawab Operasional';
         $('#betaHiddenIdSm').val(idSm);
         $('#betaHiddenNamaJobdesk').val(nmJob);
+        updateBetaSopPreview($('#betaJobdeskSopPreview'), betaPenerimaSopMap[String(idSm)] || [], 'Link SOP Terkait');
     });
     $('#betaSelectJobdeskPemberi').on('change', function() {
         var opt = $(this).find('option:selected');
@@ -1393,6 +1437,7 @@ document.addEventListener('DOMContentLoaded', function() {
         var nmJob = opt.data('job') || opt.text() || 'Tugas & Tanggung Jawab Operasional';
         $('#betaHiddenIdJobPemberi').val(idSm);
         $('#betaHiddenNamaJobPemberi').val(nmJob);
+        updateBetaSopPreview($('#betaJobdeskPemberiSopPreview'), betaPemberiSopMap[String(idSm)] || [], 'Link SOP Jobdesc Pemberi');
     });
 
     // Submit Form Buat Penugasan
@@ -1577,10 +1622,13 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#dtBetaKode').text(t.kode_task);
             $('#dtBetaJudul').text(t.judul);
             $('#dtBetaJobdesk').html('<i class="fas fa-bullseye mr-1"></i>Jobdesc Penerima: ' + escHtml(t.nama_jobdesk || 'Operasional'));
+            updateBetaSopPreview($('#dtBetaSopWrap'), t.sop_links || [], 'Link SOP Terkait');
             if (!t.is_mandiri && t.nama_jobdesk_pemberi) {
                 $('#dtBetaJobdeskPemberi').html('<i class="fas fa-share-square mr-1"></i>Jobdesc Pemberi: ' + escHtml(t.nama_jobdesk_pemberi));
+                updateBetaSopPreview($('#dtBetaSopPemberiWrap'), t.sop_links_pemberi || [], 'Link SOP Jobdesc Pemberi');
                 $('#dtBetaJobdeskPemberiWrap').show();
             } else {
+                $('#dtBetaSopPemberiWrap').hide().empty();
                 $('#dtBetaJobdeskPemberiWrap').hide();
             }
             $('#dtBetaDeskripsi').text(t.deskripsi || 'Tidak ada deskripsi tambahan.');
