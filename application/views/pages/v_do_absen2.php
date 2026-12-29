@@ -402,6 +402,22 @@ if (isset($data_absen[0]->waktu_absen)) {
     accent-color: var(--brand);
 }
 
+.camera-flip-btn {
+    outline: none;
+    transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+
+.camera-flip-btn.is-back {
+    background: #e6f0ff;
+    border-color: var(--brand);
+    color: var(--brand);
+}
+
+.camera-toggle.is-disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+}
+
 .camera-controls-note {
     margin-top: 8px;
     font-size: 11px;
@@ -675,16 +691,20 @@ if (isset($data_absen[0]->waktu_absen)) {
                             <div class="my_camera"></div>
                         </div>
                         <div class="camera-controls">
+                            <button type="button" id="btn_flip_camera" class="camera-toggle camera-flip-btn">
+                                <i class="bx bx-refresh"></i>
+                                <span id="flip_camera_label">Kamera Depan</span>
+                            </button>
                             <label class="camera-toggle" for="toggle_beauty_effect">
                                 <input type="checkbox" id="toggle_beauty_effect" checked>
                                 <span>Beauty Effect</span>
                             </label>
-                            <label class="camera-toggle" for="toggle_mirror_correction">
+                            <label class="camera-toggle" for="toggle_mirror_correction" id="label_mirror_correction">
                                 <input type="checkbox" id="toggle_mirror_correction" checked>
                                 <span>Mirror Correction</span>
                             </label>
                         </div>
-                        <div class="camera-controls-note">
+                        <div class="camera-controls-note" id="camera_controls_note">
                             Mirror Correction aktif: preview tidak terbalik. Nonaktif: mode cermin.
                         </div>
                     <?php else: ?>
@@ -836,8 +856,17 @@ if (isset($data_absen[0]->waktu_absen)) {
 
     const cameraPreference = {
         beautyEffect: true,
-        mirrorCorrection: true
+        mirrorCorrection: true,
+        facingMode: 'user'
     };
+
+    function isBackCamera() {
+        return cameraPreference.facingMode === 'environment';
+    }
+
+    function shouldMirror() {
+        return !isBackCamera() && cameraPreference.mirrorCorrection;
+    }
 
     function loadCameraPreference() {
         try {
@@ -853,6 +882,9 @@ if (isset($data_absen[0]->waktu_absen)) {
             if (typeof parsed.mirrorCorrection === 'boolean') {
                 cameraPreference.mirrorCorrection = parsed.mirrorCorrection;
             }
+            if (parsed.facingMode === 'user' || parsed.facingMode === 'environment') {
+                cameraPreference.facingMode = parsed.facingMode;
+            }
         } catch (e) {
             // Abaikan jika browser memblokir storage.
         }
@@ -867,7 +899,7 @@ if (isset($data_absen[0]->waktu_absen)) {
     }
 
     function applyCameraPreviewStyle() {
-        const transformValue = cameraPreference.mirrorCorrection ? 'scaleX(-1)' : 'scaleX(1)';
+        const transformValue = shouldMirror() ? 'scaleX(-1)' : 'scaleX(1)';
         const filterValue = cameraPreference.beautyEffect
             ? 'brightness(1.05) contrast(1.04) saturate(1.08)'
             : 'none';
@@ -882,18 +914,40 @@ if (isset($data_absen[0]->waktu_absen)) {
     function syncCameraToggleUI() {
         const beautyToggle = document.getElementById('toggle_beauty_effect');
         const mirrorToggle = document.getElementById('toggle_mirror_correction');
+        const mirrorLabel = document.getElementById('label_mirror_correction');
+        const flipBtn = document.getElementById('btn_flip_camera');
+        const flipLabel = document.getElementById('flip_camera_label');
+        const noteEl = document.getElementById('camera_controls_note');
+        const backMode = isBackCamera();
 
         if (beautyToggle) {
             beautyToggle.checked = cameraPreference.beautyEffect;
         }
         if (mirrorToggle) {
             mirrorToggle.checked = cameraPreference.mirrorCorrection;
+            mirrorToggle.disabled = backMode;
+        }
+        if (mirrorLabel) {
+            mirrorLabel.classList.toggle('is-disabled', backMode);
+        }
+        if (flipBtn) {
+            flipBtn.classList.toggle('is-back', backMode);
+            flipBtn.title = backMode ? 'Ganti ke Kamera Depan' : 'Ganti ke Kamera Belakang';
+        }
+        if (flipLabel) {
+            flipLabel.textContent = backMode ? 'Kamera Belakang' : 'Kamera Depan';
+        }
+        if (noteEl) {
+            noteEl.textContent = backMode
+                ? 'Mode kamera belakang: mirror nonaktif & konfirmasi absen otomatis diterima (1x tekan).'
+                : 'Mirror Correction aktif: preview tidak terbalik. Nonaktif: mode cermin.';
         }
     }
 
     function bindCameraToggleEvents() {
         const beautyToggle = document.getElementById('toggle_beauty_effect');
         const mirrorToggle = document.getElementById('toggle_mirror_correction');
+        const flipBtn = document.getElementById('btn_flip_camera');
 
         if (beautyToggle) {
             beautyToggle.addEventListener('change', function() {
@@ -908,6 +962,15 @@ if (isset($data_absen[0]->waktu_absen)) {
                 cameraPreference.mirrorCorrection = mirrorToggle.checked;
                 saveCameraPreference();
                 applyCameraPreviewStyle();
+            });
+        }
+
+        if (flipBtn) {
+            flipBtn.addEventListener('click', function() {
+                cameraPreference.facingMode = isBackCamera() ? 'user' : 'environment';
+                saveCameraPreference();
+                syncCameraToggleUI();
+                initCamera();
             });
         }
     }
@@ -1137,15 +1200,28 @@ if (isset($data_absen[0]->waktu_absen)) {
             return;
         }
 
+        try {
+            if (Webcam.loaded || Webcam.stream) {
+                Webcam.reset();
+            }
+        } catch (e) {
+            // Abaikan jika kamera belum aktif.
+        }
+
         Webcam.set({
             width: 400,
             height: 300,
             image_format: 'jpeg',
             jpeg_quality: 92,
             force_flash: false,
-            flip_horiz: false
+            flip_horiz: false,
+            constraints: {
+                facingMode: cameraPreference.facingMode
+            }
         });
 
+        Webcam.off('live');
+        Webcam.on('live', applyCameraPreviewStyle);
         Webcam.attach('.my_camera');
         setTimeout(applyCameraPreviewStyle, 60);
         setTimeout(applyCameraPreviewStyle, 240);
@@ -1157,7 +1233,8 @@ if (isset($data_absen[0]->waktu_absen)) {
             return;
         }
 
-        if (!cameraPreference.beautyEffect && !cameraPreference.mirrorCorrection) {
+        const mirrorActive = shouldMirror();
+        if (!cameraPreference.beautyEffect && !mirrorActive) {
             callback(dataUri);
             return;
         }
@@ -1174,7 +1251,7 @@ if (isset($data_absen[0]->waktu_absen)) {
                 return;
             }
 
-            if (cameraPreference.mirrorCorrection) {
+            if (mirrorActive) {
                 ctx.save();
                 ctx.translate(canvas.width, 0);
                 ctx.scale(-1, 1);
@@ -1185,7 +1262,7 @@ if (isset($data_absen[0]->waktu_absen)) {
                 : 'none';
             ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
 
-            if (cameraPreference.mirrorCorrection) {
+            if (mirrorActive) {
                 ctx.restore();
             }
 
@@ -1285,8 +1362,8 @@ if (isset($data_absen[0]->waktu_absen)) {
     }
 
     function submitAttendance(latitude, longitude, imageData, alasanLuarRadius) {
-        if (alasanLuarRadius) {
-            sendAttendanceAjax(latitude, longitude, imageData, alasanLuarRadius);
+        if (alasanLuarRadius || isBackCamera()) {
+            sendAttendanceAjax(latitude, longitude, imageData, alasanLuarRadius || '');
             return;
         }
 
