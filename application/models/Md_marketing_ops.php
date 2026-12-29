@@ -275,7 +275,7 @@ class Md_marketing_ops extends CI_Model
         if ($marketingId) {
             $planQ->where_in('wp.marketing_id', $this->_expandMarketingIds($marketingId));
         }
-        $prevPlans = $planQ->order_by('wp.planned_date', 'DESC')->limit(150)->get()->result_array();
+        $prevPlans = $planQ->order_by('wp.planned_date', 'DESC')->order_by('wp.id', 'DESC')->limit(150)->get()->result_array();
         if (!empty($prevPlans)) {
             $pIds = array_column($prevPlans, 'id');
             $iRows = $this->db->where_in('plan_id', $pIds)->order_by('id', 'ASC')->get('mkt_weekly_plan_items')->result_array();
@@ -283,10 +283,24 @@ class Md_marketing_ops extends CI_Model
             foreach ($iRows as $ir) {
                 $iMap[(int)$ir['plan_id']][] = $ir;
             }
-            foreach ($prevPlans as &$pp) {
-                $pp['items'] = $iMap[(int)$pp['id']] ?? [];
+            $seenPlanKeys = [];
+            $dedupPlans = [];
+            foreach ($prevPlans as $pp) {
+                $items = $iMap[(int)$pp['id']] ?? [];
+                $pp['items'] = $items;
+                $prodKeys = [];
+                foreach ($items as $it) {
+                    $prodKeys[] = !empty($it['id_barang']) ? ('b:' . (int)$it['id_barang']) : ('n:' . $this->_normalizeProductName((string)($it['nama_produk'] ?? '')));
+                }
+                sort($prodKeys);
+                $sig = (int)$pp['prospect_id'] . '|' . (!empty($prodKeys) ? implode(',', $prodKeys) : $this->_normalizeProductName((string)($pp['produk_topik'] ?? '')));
+                if (isset($seenPlanKeys[$sig])) {
+                    continue;
+                }
+                $seenPlanKeys[$sig] = true;
+                $dedupPlans[] = $pp;
             }
-            unset($pp);
+            $prevPlans = $dedupPlans;
         }
 
         $reschedQ = $this->db->select('a.id, a.activity_code, a.plan_id, a.prospect_id, a.actual_pic_id, a.activity_owner_id, a.activity_type, a.produk_topik, a.actual_date, a.reschedule_date, a.next_action, c.namacaloncustomer AS prospect_nama, c.kodecaloncustomer AS prospect_code, prov.nama AS nama_provinsi, p.nama AS marketing_nama')
@@ -300,7 +314,7 @@ class Md_marketing_ops extends CI_Model
         if ($marketingId) {
             $reschedQ->where_in('a.activity_owner_id', $this->_expandMarketingIds($marketingId));
         }
-        $rescheduled = $reschedQ->order_by('COALESCE(a.reschedule_date, a.actual_date)', 'DESC', false)->limit(100)->get()->result_array();
+        $rescheduled = $reschedQ->order_by('COALESCE(a.reschedule_date, a.actual_date)', 'DESC', false)->order_by('a.id', 'DESC')->limit(100)->get()->result_array();
         if (!empty($rescheduled)) {
             $aIds = array_column($rescheduled, 'id');
             $aiRows = $this->db->where_in('activity_id', $aIds)->order_by('id', 'ASC')->get('mkt_daily_activity_items')->result_array();
@@ -308,10 +322,24 @@ class Md_marketing_ops extends CI_Model
             foreach ($aiRows as $air) {
                 $aiMap[(int)$air['activity_id']][] = $air;
             }
-            foreach ($rescheduled as &$rs) {
-                $rs['items'] = $aiMap[(int)$rs['id']] ?? [];
+            $seenReschedKeys = [];
+            $dedupResched = [];
+            foreach ($rescheduled as $rs) {
+                $items = $aiMap[(int)$rs['id']] ?? [];
+                $rs['items'] = $items;
+                $prodKeys = [];
+                foreach ($items as $it) {
+                    $prodKeys[] = !empty($it['id_barang']) ? ('b:' . (int)$it['id_barang']) : ('n:' . $this->_normalizeProductName((string)($it['nama_produk'] ?? '')));
+                }
+                sort($prodKeys);
+                $sig = (int)$rs['prospect_id'] . '|' . (!empty($prodKeys) ? implode(',', $prodKeys) : $this->_normalizeProductName((string)($rs['produk_topik'] ?? '')));
+                if (isset($seenReschedKeys[$sig])) {
+                    continue;
+                }
+                $seenReschedKeys[$sig] = true;
+                $dedupResched[] = $rs;
             }
-            unset($rs);
+            $rescheduled = $dedupResched;
         }
 
         return [

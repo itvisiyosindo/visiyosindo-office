@@ -49,7 +49,33 @@ class Marketing_plan extends CI_Controller
         $page_data['marketing_filter']  = $mktFilter;
         $page_data['is_manager']        = $isManager;
         $page_data['can_approve']       = $this->mkt_sys->canApproveWeeklyPlan($uid);
-        $page_data['plans']             = $this->mkt_ops->getWeeklyPlans($filters);
+        $plans = $this->mkt_ops->getWeeklyPlans($filters);
+        // Selalu tampilkan plan Submitted lintas bulan/tahun (misal carry-over akhir bulan ke bulan berikutnya)
+        // agar langsung muncul di daftar Approval GM tanpa harus ganti filter bulan/tahun dulu.
+        if ($status === '' || $status === 'Submitted') {
+            $pendingAll = $this->mkt_ops->getWeeklyPlans([
+                'status'       => 'Submitted',
+                'provinsi'     => $provinsi !== '' ? $provinsi : null,
+                'marketing_id' => $mktFilter > 0 ? $mktFilter : null,
+            ]);
+            if (!empty($pendingAll)) {
+                $existingIds = [];
+                foreach ($plans as $pl) {
+                    $existingIds[(int)$pl['id']] = true;
+                }
+                $extraPending = [];
+                foreach ($pendingAll as $pp) {
+                    if (!isset($existingIds[(int)$pp['id']])) {
+                        $extraPending[] = $pp;
+                    }
+                }
+                if (!empty($extraPending)) {
+                    $plans = array_merge($extraPending, $plans);
+                }
+            }
+        }
+
+        $page_data['plans']             = $plans;
         $page_data['carryover']         = $this->mkt_ops->getCarryoverCandidates($isManager ? null : $uid);
         $page_data['transfers']         = $this->mkt_ops->getTransferRequests();
         $page_data['provinces']         = $this->mkt_ana->getAvailableProvinces();

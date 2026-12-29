@@ -833,9 +833,17 @@ document.addEventListener('DOMContentLoaded', function() {
 
     $('#formPlan').on('submit', function(e) {
         e.preventDefault();
+        const planDateVal = ($('#planDate').val() || '').trim();
         $.post('<?= base_url('marketing_plan/save_plan') ?>', $(this).serialize(), function(res) {
             if (res && res.status === 'success') {
-                Swal.fire('Berhasil', res.message, 'success').then(() => location.reload());
+                Swal.fire('Berhasil', res.message, 'success').then(() => {
+                    if (/^\d{4}-\d{2}-\d{2}$/.test(planDateVal)) {
+                        const parts = planDateVal.split('-');
+                        window.location.href = '<?= base_url('marketing_plan') ?>?tahun=' + parseInt(parts[0], 10) + '&bulan=' + parseInt(parts[1], 10);
+                    } else {
+                        location.reload();
+                    }
+                });
             } else {
                 Swal.fire('Gagal', (res && res.message) ? res.message : 'Gagal menyimpan Weekly Plan.', 'error');
             }
