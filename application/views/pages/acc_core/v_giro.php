@@ -32,8 +32,8 @@
 </div>
 
 <div class="modal fade" id="modalGiro" tabindex="-1"><div class="modal-dialog modal-lg"><div class="modal-content">
-    <div class="modal-header acc-modal-header"><h5 class="modal-title">Catat Giro / Cek Mundur</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>
-    <form id="formGiro"><div class="modal-body">
+    <div class="modal-header acc-modal-header"><h5 class="modal-title" id="modalGiroTitle">Catat Giro / Cek Mundur</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>
+    <form id="formGiro"><input type="hidden" name="id" id="gr_id" value="0"><div class="modal-body">
         <div class="form-row">
             <div class="form-group col-md-3"><label class="acc-form-label">Jenis Giro *</label><select class="form-control" name="jenis_giro"><option value="MASUK">Giro Masuk (Pelanggan)</option><option value="KELUAR">Giro Keluar (Pemasok)</option></select></div>
             <div class="form-group col-md-4"><label class="acc-form-label">No. Bilyet Giro / Cek *</label><input class="form-control" name="no_giro" placeholder="BG-123456" required></div>
@@ -61,7 +61,7 @@
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     var baseUrl = '<?= base_url() ?>';
-    function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+    function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
     function fmtNum(v) { return Number(v || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
     function loadList() {
         $.getJSON(baseUrl + 'acc_giro/ajax_list', { jenis_giro: $('#fltGrJenis').val(), status: $('#fltGrStatus').val(), tgl_dari: $('#fltGrDari').val(), tgl_sampai: $('#fltGrSampai').val() }, function(res) {
@@ -69,14 +69,33 @@ document.addEventListener('DOMContentLoaded', function() {
             rows.forEach(function(r) {
                 var bdg = r.status === 'CAIR' ? 'acc-badge-open' : (r.status === 'TOLAK' ? 'acc-badge-locked' : 'acc-badge-closed');
                 var act = r.status === 'OPEN'
-                    ? '<button class="btn btn-xs btn-success btn-settle mr-1" data-id="'+r.id+'" data-act="CAIR" title="Cairkan Giro"><i class="fas fa-check"></i> Cair</button><button class="btn btn-xs btn-danger btn-settle" data-id="'+r.id+'" data-act="TOLAK" title="Tolak Giro"><i class="fas fa-ban"></i> Tolak</button>'
+                    ? '<button class="btn btn-xs btn-outline-primary btn-edit-giro mr-1" data-row=\'' + esc(JSON.stringify(r)) + '\' title="Edit / Revisi Giro"><i class="fas fa-edit"></i></button><button class="btn btn-xs btn-success btn-settle mr-1" data-id="'+r.id+'" data-act="CAIR" title="Cairkan Giro"><i class="fas fa-check"></i> Cair</button><button class="btn btn-xs btn-danger btn-settle" data-id="'+r.id+'" data-act="TOLAK" title="Tolak Giro"><i class="fas fa-ban"></i> Tolak</button>'
                     : '<small class="text-muted">' + esc(r.tgl_cair || '-') + '</small>';
                 h += '<tr><td class="acc-code font-weight-bold">' + esc(r.no_dokumen) + '</td><td><span class="badge ' + (r.jenis_giro === 'MASUK' ? 'badge-success' : 'badge-warning') + '">' + esc(r.jenis_giro) + '</span></td><td class="acc-code">' + esc(r.no_giro) + '<div class="small text-muted">' + esc(r.nama_bank_giro || '') + '</div></td><td>' + esc(r.nama_pihak) + '</td><td>' + esc(r.tgl_terima) + '</td><td class="font-weight-bold">' + esc(r.tgl_jatuh_tempo) + '</td><td class="small">' + esc((r.kode_bank || '') + ' ' + (r.nama_bank_coa || '')) + '</td><td class="acc-num font-weight-bold">Rp ' + fmtNum(r.nominal_idr) + '</td><td class="text-center"><span class="acc-badge ' + bdg + '">' + esc(r.status) + '</span></td><td class="text-center">' + act + '</td></tr>';
             });
             $('#tbodyGiro').html(h || '<tr><td colspan="10" class="text-center py-4 text-muted">Belum ada data giro / cek mundur.</td></tr>');
         });
     }
-    $('#btnNewGiro').on('click', function(){ $('#formGiro')[0].reset(); $('#modalGiro').modal('show'); });
+    $('#btnNewGiro').on('click', function(){ $('#formGiro')[0].reset(); $('#gr_id').val('0'); $('#modalGiroTitle').text('Catat Giro / Cek Mundur'); $('#modalGiro').modal('show'); });
+    $(document).on('click', '.btn-edit-giro', function(){
+        var r = JSON.parse($(this).attr('data-row') || '{}');
+        $('#gr_id').val(r.id || 0);
+        $('#formGiro select[name="jenis_giro"]').val(r.jenis_giro || 'MASUK');
+        $('#formGiro input[name="no_giro"]').val(r.no_giro || '');
+        $('#formGiro input[name="nama_bank_giro"]').val(r.nama_bank_giro || '');
+        $('#formGiro input[name="nama_pihak"]').val(r.nama_pihak || '');
+        $('#formGiro input[name="tgl_terima"]').val(r.tgl_terima || '');
+        $('#formGiro input[name="tgl_jatuh_tempo"]').val(r.tgl_jatuh_tempo || '');
+        $('#formGiro select[name="id_coa_bank"]').val(r.id_coa_bank || '');
+        $('#formGiro select[name="id_coa_kliring"]').val(r.id_coa_kliring || '');
+        $('#formGiro select[name="id_coa_lawan"]').val(r.id_coa_lawan || '');
+        $('#formGiro select[name="currency_code"]').val(r.currency_code || 'IDR');
+        $('#formGiro input[name="kurs"]').val(r.kurs || 1);
+        $('#formGiro input[name="nominal_orig"]').val(r.nominal_orig || 0);
+        $('#formGiro input[name="keterangan"]').val(r.keterangan || '');
+        $('#modalGiroTitle').text('Revisi Giro: ' + (r.no_dokumen || ''));
+        $('#modalGiro').modal('show');
+    });
     $('#btnFltGr').on('click', loadList);
     $('#formGiro').on('submit', function(e){
         e.preventDefault();

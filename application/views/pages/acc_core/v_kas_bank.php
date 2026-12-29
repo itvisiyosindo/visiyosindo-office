@@ -55,10 +55,13 @@
             <!-- TAB 2: PENERIMAAN & PENGELUARAN KAS/BANK -->
             <div class="acc-tab-pane <?= $active_tab === 'transaksi' ? 'active' : '' ?>" id="tab-kb-transaksi">
                 <form id="formKbTrx" class="p-3 bg-light border rounded mb-3">
+                    <input type="hidden" name="id" id="trx_id" value="0">
                     <input type="hidden" name="id_pencatatan_beban" id="trx_id_beban" value="0">
                     <div class="d-flex justify-content-between align-items-center mb-2 pb-2 border-bottom">
-                        <strong class="text-dark" style="font-size:13px;"><i class="fas fa-edit text-danger mr-1"></i>Form Pembayaran / Penerimaan Kas &amp; Bank</strong>
+                        <strong class="text-dark" style="font-size:13px;"><i class="fas fa-edit text-danger mr-1"></i><span id="lblFormKbTitle">Form Pembayaran / Penerimaan Kas &amp; Bank</span></strong>
                         <div class="d-flex align-items-center" style="gap:6px;">
+                            <span id="badgeTrxEdit" class="badge badge-info" style="display:none;"></span>
+                            <button type="button" class="btn btn-xs btn-outline-secondary" id="btnCancelKbEdit" style="display:none;"><i class="fas fa-times mr-1"></i>Batal Edit</button>
                             <span id="badgeBebanPicked" class="badge badge-warning" style="display:none;"></span>
                             <button type="button" class="btn btn-xs btn-outline-primary" data-toggle="modal" data-target="#modalPullBeban"><i class="fas fa-receipt mr-1"></i>Ambil Pencatatan Beban (<?= count($unpaid_beban ?? []) ?>)</button>
                         </div>
@@ -73,7 +76,7 @@
                         </div>
                         <div class="col-md-3 mb-2">
                             <label class="acc-form-label">Rekening Kas / Bank <span class="text-danger">*</span></label>
-                            <select class="form-control" name="id_coa_asal" required>
+                            <select class="form-control" name="id_coa_asal" id="trx_coa_asal" required>
                                 <?php foreach ($kas_bank_coas as $kb): ?><option value="<?= (int) $kb->id ?>"><?= htmlspecialchars($kb->kode_akun . ' - ' . $kb->nama_akun) ?></option><?php endforeach; ?>
                             </select>
                         </div>
@@ -85,7 +88,7 @@
                                 <input type="number" step="0.01" class="form-control text-right" name="kurs" id="trx_kurs" value="1">
                             </div>
                         </div>
-                        <div class="col-md-3 mb-2"><label class="acc-form-label">Diterima Dari / Dibayar Ke</label><input type="text" class="form-control" name="pihak_terkait" placeholder="Nama penerima / pembayar"></div>
+                        <div class="col-md-3 mb-2"><label class="acc-form-label">Diterima Dari / Dibayar Ke</label><input type="text" class="form-control" name="pihak_terkait" id="trx_pihak" placeholder="Nama penerima / pembayar"></div>
                         <div class="col-md-3 mb-2"><label class="acc-form-label">No. Referensi / Giro</label><input type="text" class="form-control" name="no_referensi" id="trx_ref"></div>
                         <div class="col-md-3 mb-2">
                             <label class="acc-form-label">Cabang / Divisi</label>
@@ -107,7 +110,7 @@
                     </div>
                     <div class="d-flex justify-content-between align-items-center">
                         <button type="button" class="btn btn-sm btn-outline-danger" id="btnAddKbLine"><i class="fas fa-plus"></i> Tambah Baris Akun</button>
-                        <div>Total: <strong id="lblKbTot" class="mr-3">0,00</strong> <button type="submit" class="btn-acc-primary"><i class="fas fa-check"></i> Posting Transaksi Kas/Bank</button></div>
+                        <div>Total: <strong id="lblKbTot" class="mr-3">0,00</strong> <button type="submit" class="btn-acc-primary" id="btnSubmitKbTrx"><i class="fas fa-check"></i> Posting Transaksi Kas/Bank</button></div>
                     </div>
                 </form>
 
@@ -128,32 +131,37 @@
             <!-- TAB 3: TRANSFER ANTAR BANK -->
             <div class="acc-tab-pane <?= $active_tab === 'transfer' ? 'active' : '' ?>" id="tab-kb-transfer">
                 <form id="formTransfer" class="p-3 bg-light border rounded mb-3">
+                    <input type="hidden" name="id" id="trf_id" value="0">
+                    <div id="barTrfEdit" class="d-none justify-content-between align-items-center mb-2 pb-2 border-bottom">
+                        <span class="badge badge-info" id="badgeTrfEdit"></span>
+                        <button type="button" class="btn btn-xs btn-outline-secondary" id="btnCancelTrfEdit"><i class="fas fa-times mr-1"></i>Batal Edit Transfer</button>
+                    </div>
                     <div class="row">
                         <div class="col-md-2 mb-2"><label class="acc-form-label">Tgl Transfer</label><input type="date" class="form-control" name="tgl_transaksi" id="trf_tgl" value="<?= date('Y-m-d') ?>" required></div>
                         <div class="col-md-3 mb-2">
                             <label class="acc-form-label">Dari Rekening Asal <span class="text-danger">*</span></label>
-                            <select class="form-control" name="id_coa_asal" required><?php foreach ($kas_bank_coas as $kb): ?><option value="<?= (int) $kb->id ?>"><?= htmlspecialchars($kb->kode_akun . ' - ' . $kb->nama_akun) ?></option><?php endforeach; ?></select>
+                            <select class="form-control" name="id_coa_asal" id="trf_coa_asal" required><?php foreach ($kas_bank_coas as $kb): ?><option value="<?= (int) $kb->id ?>"><?= htmlspecialchars($kb->kode_akun . ' - ' . $kb->nama_akun) ?></option><?php endforeach; ?></select>
                         </div>
                         <div class="col-md-2 mb-2"><label class="acc-form-label">Nominal Keluar</label><input type="number" step="0.01" class="form-control text-right trf-calc" name="nominal_orig" id="trf_nom_asal" value="0" required></div>
                         <div class="col-md-2 mb-2">
                             <label class="acc-form-label">Curr &amp; Kurs Asal</label>
                             <div class="input-group"><select class="form-control" name="currency_code" id="trf_curr_asal" style="max-width:70px;"><?php foreach ($currencies as $cu): ?><option value="<?= htmlspecialchars($cu->kode) ?>"><?= htmlspecialchars($cu->kode) ?></option><?php endforeach; ?></select><input type="number" step="0.01" class="form-control text-right trf-calc" name="kurs" id="trf_kurs_asal" value="1"></div>
                         </div>
-                        <div class="col-md-3 mb-2"><label class="acc-form-label">No. Referensi</label><input type="text" class="form-control" name="no_referensi" placeholder="Ref / Bukti"></div>
+                        <div class="col-md-3 mb-2"><label class="acc-form-label">No. Referensi</label><input type="text" class="form-control" name="no_referensi" id="trf_ref" placeholder="Ref / Bukti"></div>
 
-                        <div class="col-md-2 mb-2"><label class="acc-form-label">Biaya Admin Bank (IDR)</label><input type="number" step="0.01" class="form-control text-right" name="biaya_admin_idr" value="0"></div>
+                        <div class="col-md-2 mb-2"><label class="acc-form-label">Biaya Admin Bank (IDR)</label><input type="number" step="0.01" class="form-control text-right" name="biaya_admin_idr" id="trf_admin" value="0"></div>
                         <div class="col-md-3 mb-2">
                             <label class="acc-form-label">Ke Rekening Tujuan <span class="text-danger">*</span></label>
-                            <select class="form-control" name="id_coa_tujuan" required><?php foreach ($kas_bank_coas as $kb): ?><option value="<?= (int) $kb->id ?>"><?= htmlspecialchars($kb->kode_akun . ' - ' . $kb->nama_akun) ?></option><?php endforeach; ?></select>
+                            <select class="form-control" name="id_coa_tujuan" id="trf_coa_tuj" required><?php foreach ($kas_bank_coas as $kb): ?><option value="<?= (int) $kb->id ?>"><?= htmlspecialchars($kb->kode_akun . ' - ' . $kb->nama_akun) ?></option><?php endforeach; ?></select>
                         </div>
                         <div class="col-md-2 mb-2"><label class="acc-form-label">Nominal Masuk</label><input type="number" step="0.01" class="form-control text-right" name="nominal_tujuan_orig" id="trf_nom_tuj" value="0" required></div>
                         <div class="col-md-2 mb-2">
                             <label class="acc-form-label">Curr &amp; Kurs Tujuan</label>
                             <div class="input-group"><select class="form-control" name="currency_tujuan" id="trf_curr_tuj" style="max-width:70px;"><?php foreach ($currencies as $cu): ?><option value="<?= htmlspecialchars($cu->kode) ?>"><?= htmlspecialchars($cu->kode) ?></option><?php endforeach; ?></select><input type="number" step="0.01" class="form-control text-right" name="kurs_tujuan" id="trf_kurs_tuj" value="1"></div>
                         </div>
-                        <div class="col-md-3 mb-2"><label class="acc-form-label">Keterangan</label><input type="text" class="form-control" name="deskripsi" value="Transfer Dana Antar Rekening"></div>
+                        <div class="col-md-3 mb-2"><label class="acc-form-label">Keterangan</label><input type="text" class="form-control" name="deskripsi" id="trf_desk" value="Transfer Dana Antar Rekening"></div>
                     </div>
-                    <div class="text-right mt-2"><button type="submit" class="btn-acc-primary"><i class="fas fa-random"></i> Posting Transfer Antar Bank</button></div>
+                    <div class="text-right mt-2"><button type="submit" class="btn-acc-primary" id="btnSubmitTrf"><i class="fas fa-random"></i> Posting Transfer Antar Bank</button></div>
                 </form>
             </div>
 
@@ -378,7 +386,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 var rek = r.jenis_transaksi === 'TRANSFER' ? ((r.kode_asal || '') + ' -> ' + (r.kode_tujuan || '')) : ((r.kode_asal || '') + ' ' + (r.nama_asal || ''));
                 var jrn = r.id_jurnal ? '<button type="button" class="btn btn-sm btn-link acc-code p-0 btn-jrn-kb" data-jid="' + r.id_jurnal + '">' + esc(r.no_jurnal || 'Jurnal') + '</button>' : '-';
                 var act = '<a href="' + baseUrl + 'acc_kas_bank/print_voucher/' + r.id + '" target="_blank" class="btn btn-sm btn-outline-secondary mr-1" title="Cetak Voucher A4"><i class="fas fa-print"></i></a>';
-                if (r.status === 'POSTED') act += '<button type="button" class="btn btn-sm btn-outline-danger btn-void-kb" data-id="' + r.id + '" data-no="' + esc(r.no_transaksi) + '"><i class="fas fa-ban"></i></button>';
+                if (r.status === 'POSTED') {
+                    act += '<button type="button" class="btn btn-sm btn-outline-primary mr-1 btn-edit-kb" data-id="' + r.id + '" title="Edit / Revisi"><i class="fas fa-edit"></i></button>';
+                    act += '<button type="button" class="btn btn-sm btn-outline-danger btn-void-kb" data-id="' + r.id + '" data-no="' + esc(r.no_transaksi) + '"><i class="fas fa-ban"></i></button>';
+                }
                 html += '<tr><td>' + esc(r.tgl_transaksi) + '</td><td class="acc-code">' + esc(r.no_transaksi) + '</td><td>' + esc(r.jenis_transaksi) + '</td><td>' + esc(rek) + '</td><td>' + esc((r.pihak_terkait ? r.pihak_terkait + ' - ' : '') + (r.deskripsi || '')) + '</td><td class="acc-num font-weight-bold">Rp ' + fmtNum(r.nominal_idr) + '</td><td>' + jrn + '</td><td class="text-center"><span class="acc-badge ' + badge + '">' + esc(r.status) + '</span></td><td class="text-center">' + act + '</td></tr>';
             });
             $('#tbodyKbList').html(html);
@@ -456,15 +467,94 @@ document.addEventListener('DOMContentLoaded', function() {
     $(document).on('input change', '.kb-nom, #trx_curr', recalcKb);
     $(document).on('input', '#trf_nom_asal', function() { if ($('#trf_curr_asal').val() === $('#trf_curr_tuj').val()) $('#trf_nom_tuj').val($(this).val()); });
 
+    function resetKbForm() {
+        $('#formKbTrx')[0].reset();
+        $('#trx_id').val('0');
+        $('#trx_id_beban').val('0');
+        $('#trx_tgl').val('<?= date('Y-m-d') ?>');
+        $('#trx_kurs').val('1');
+        $('#badgeTrxEdit').text('').hide();
+        $('#btnCancelKbEdit').hide();
+        $('#badgeBebanPicked').text('').hide();
+        $('#btnSubmitKbTrx').html('<i class="fas fa-check"></i> Posting Transaksi Kas/Bank');
+        $('#tbodyKbLines').empty(); addKbLine(); recalcKb();
+    }
+    function resetTrfForm() {
+        $('#formTransfer')[0].reset();
+        $('#trf_id').val('0');
+        $('#trf_tgl').val('<?= date('Y-m-d') ?>');
+        $('#barTrfEdit').removeClass('d-flex').addClass('d-none');
+        $('#badgeTrfEdit').text('');
+        $('#btnSubmitTrf').html('<i class="fas fa-random"></i> Posting Transfer Antar Bank');
+    }
+    $('#btnCancelKbEdit').on('click', resetKbForm);
+    $('#btnCancelTrfEdit').on('click', resetTrfForm);
+
+    $(document).on('click', '.btn-edit-kb', function() {
+        var id = $(this).data('id');
+        $.getJSON(baseUrl + 'acc_kas_bank/ajax_detail_transaksi/' + id, function(res) {
+            if (!res || res.status !== 'success' || !res.data) { Swal.fire('Gagal', (res && res.msg) || 'Gagal memuat detail transaksi.', 'error'); return; }
+            var r = res.data;
+            if (r.jenis_transaksi === 'TRANSFER') {
+                $('#trf_id').val(r.id);
+                $('#trf_tgl').val(r.tgl_transaksi);
+                $('#trf_coa_asal').val(r.id_coa_asal);
+                $('#trf_coa_tuj').val(r.id_coa_tujuan);
+                $('#trf_curr_asal').val(r.currency_code || 'IDR');
+                $('#trf_kurs_asal').val(r.kurs || 1);
+                $('#trf_nom_asal').val(r.nominal_orig || 0);
+                $('#trf_curr_tuj').val(r.currency_tujuan || r.currency_code || 'IDR');
+                $('#trf_kurs_tuj').val(r.kurs_tujuan || r.kurs || 1);
+                $('#trf_nom_tuj').val(r.nominal_tujuan_orig || r.nominal_orig || 0);
+                $('#trf_admin').val(r.biaya_admin_idr || 0);
+                $('#trf_ref').val(r.no_referensi || '');
+                $('#trf_desk').val(r.deskripsi || '');
+                $('#badgeTrfEdit').text('Mode Revisi: ' + r.no_transaksi);
+                $('#barTrfEdit').removeClass('d-none').addClass('d-flex');
+                $('#btnSubmitTrf').html('<i class="fas fa-save"></i> Simpan Revisi Transfer');
+                $('#kbTabs .acc-tab-btn[data-tab="tab-kb-transfer"]').click();
+                $('html, body').animate({ scrollTop: $('#formTransfer').offset().top - 80 }, 200);
+                return;
+            }
+            $('#trx_id').val(r.id);
+            $('#trx_jenis').val(r.jenis_transaksi);
+            $('#trx_coa_asal').val(r.id_coa_asal);
+            $('#trx_tgl').val(r.tgl_transaksi);
+            $('#trx_curr').val(r.currency_code || 'IDR');
+            $('#trx_kurs').val(r.kurs || 1);
+            $('#trx_pihak').val(r.pihak_terkait || '');
+            $('#trx_ref').val(r.no_referensi || '');
+            $('#trx_divisi').val(r.id_divisi || '');
+            $('#trx_desk').val(r.deskripsi || '');
+            $('#trx_id_beban').val(r.id_pencatatan_beban || '0');
+            if (parseInt(r.id_pencatatan_beban || 0, 10) > 0) $('#badgeBebanPicked').text('Terkait Beban #' + r.id_pencatatan_beban).show();
+            else $('#badgeBebanPicked').text('').hide();
+            $('#tbodyKbLines').empty();
+            if (r.lines && r.lines.length) {
+                r.lines.forEach(function(ln) {
+                    addKbLine();
+                    var $tr = $('#tbodyKbLines tr:last');
+                    $tr.find('select[name="line_id_coa[]"]').val(ln.id_coa);
+                    $tr.find('input[name="line_keterangan[]"]').val(ln.keterangan || '');
+                    $tr.find('.kb-nom').val(ln.nominal_orig || 0);
+                });
+            } else {
+                addKbLine();
+            }
+            recalcKb();
+            $('#badgeTrxEdit').text('Mode Revisi: ' + r.no_transaksi).show();
+            $('#btnCancelKbEdit').show();
+            $('#btnSubmitKbTrx').html('<i class="fas fa-save"></i> Simpan Revisi Transaksi');
+            $('html, body').animate({ scrollTop: $('#formKbTrx').offset().top - 80 }, 200);
+        });
+    });
+
     $('#formKbTrx').on('submit', function(e) {
         e.preventDefault();
         $.post(baseUrl + 'acc_kas_bank/ajax_post_transaksi', $(this).serialize(), function(res) {
             if (res.status === 'success') {
                 Swal.fire('Berhasil', res.msg, 'success');
-                $('#formKbTrx')[0].reset();
-                $('#trx_id_beban').val('0');
-                $('#badgeBebanPicked').text('').hide();
-                $('#tbodyKbLines').empty(); addKbLine(); recalcKb();
+                resetKbForm();
                 loadTrxList(); loadRekeningList();
             }
             else Swal.fire('Gagal', res.msg, 'error');
@@ -476,7 +566,7 @@ document.addEventListener('DOMContentLoaded', function() {
         $.post(baseUrl + 'acc_kas_bank/ajax_post_transfer', $(this).serialize(), function(res) {
             if (res.status === 'success') {
                 Swal.fire('Berhasil', res.msg, 'success');
-                $('#formTransfer')[0].reset();
+                resetTrfForm();
                 loadTrxList(); loadRekeningList();
             }
             else Swal.fire('Gagal', res.msg, 'error');
@@ -643,7 +733,7 @@ document.addEventListener('DOMContentLoaded', function() {
             lastKbRefresh = now;
             loadRekeningList();
             if ($('#tab-kb-histori').hasClass('active')) loadHistoriBank();
-            else if ($('#tab-kb-trx').hasClass('active')) loadTrxList();
+            else if ($('#tab-kb-transaksi').hasClass('active')) loadTrxList();
         }
     }
     document.addEventListener('visibilitychange', function() { if (!document.hidden) maybeAutoRefreshKb(); });

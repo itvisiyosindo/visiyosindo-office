@@ -188,6 +188,7 @@ class Md_acc_assets_ext extends CI_Model
     public function createAsetWithJournal(array $d, $userId, $accEngine)
     {
         if (!$this->_tableExists('aset')) return ['ok' => false, 'error' => 'Tabel aset tidak ditemukan.'];
+        $idEdit = (int) ($d['id'] ?? 0);
         $nama   = trim((string) ($d['nama'] ?? ''));
         $nilai  = round(max(0, (float) ($d['nilai'] ?? 0)), 2);
         $tgl    = !empty($d['tgl_pembelian']) ? $d['tgl_pembelian'] : date('Y-m-d');
@@ -204,12 +205,65 @@ class Md_acc_assets_ext extends CI_Model
         $coaBebanId = !empty($d['id_coa_beban']) ? (int) $d['id_coa_beban'] : ($katRow && !empty($katRow->id_coa_beban) ? (int) $katRow->id_coa_beban : 0);
         $isDisusut  = isset($d['is_disusutkan']) ? ((string) $d['is_disusutkan'] === '0' ? 0 : 1) : ($katRow ? (int) $katRow->is_disusutkan : 1);
 
-        $kode = trim((string) ($d['kode'] ?? '')) ?: ('FA/' . date('Ym') . '/' . str_pad((string) ($this->db->count_all('aset') + 1), 4, '0', STR_PAD_LEFT));
-        $idJurnal = null;
+        $existing = null;
+        $hasDep   = false;
+        if ($idEdit > 0) {
+            $existing = $this->db->where('id', $idEdit)->get('aset')->row();
+            if (!$existing) return ['ok' => false, 'error' => 'Data aset tetap tidak ditemukan.'];
+            if ((int) ($existing->dijual ?? 0) === 2) {
+                return ['ok' => false, 'error' => 'Aset tetap yang sudah disposisi tidak dapat diedit.'];
+            }
+            if ($this->_tableExists('acc_aset_penyusutan')) {
+                $hasDep = $this->db->where('id_aset', $idEdit)->where('status', 'POSTED')->count_all_results('acc_aset_penyusutan') > 0;
+            }
+            $oldNilai = Md_acc_core::parseMoney($existing->nilai ?? 0);
+            $valChanged = abs($nilai - $oldNilai) > 0.01 || ((string) $existing->tgl_pembelian !== (string) $tgl);
+            if ($hasDep && $valChanged) {
+                return ['ok' => false, 'error' => 'Aset ini sudah pernah disusutkan sehingga Harga Perolehan / Tanggal Perolehan terkunci. Gunakan tab "Perubahan / Revaluasi Aset" untuk ubah nilai.'];
+            }
+            if ($valChanged && !empty($existing->id_jurnal_beli) && $accEngine->isJournalReconciled((int) $existing->id_jurnal_beli)) {
+                return ['ok' => false, 'error' => 'Jurnal perolehan aset ini sudah terekonsiliasi bank sehingga nilai/tanggal tidak bisa diubah.'];
+            }
+        }
+
+        $kode = trim((string) ($d['kode'] ?? '')) ?: ($existing ? $existing->kode : ('FA/' . date('Ym') . '/' . str_pad((string) ($this->db->count_all('aset') + 1), 4, '0', STR_PAD_LEFT)));
+        $idJurnal = $existing ? (!empty($existing->id_jurnal_beli) ? (int) $existing->id_jurnal_beli : null) : null;
         $noJurnal = null;
 
         $this->db->trans_begin();
-        if ($postJn) {
+        if ($existing) {
+            $oldNilai   = Md_acc_core::parseMoney($existing->nilai ?? 0);
+            $valChanged = abs($nilai - $oldNilai) > 0.01 || ((string) $existing->tgl_pembelian !== (string) $tgl);
+            if ($valChanged && $postJn && !empty($existing->id_jurnal_beli)) {
+                $vOld = $accEngine->voidJournal((int) $existing->id_jurnal_beli, 'Revisi Perolehan Aset ' . $kode, $existing->tgl_pembelian ?: $tgl, false);
+                if (!$vOld['ok']) { $this->db->trans_rollback(); return $vOld; }
+                $idJurnal = null;
+            }
+            if ($postJn && $idJurnal === null) {
+                $coaAset  = $coaAsetId;
+                $coaLawan = (int) ($d['id_coa_sumber_dana'] ?? 0);
+                if ($coaAset <= 0 || $coaLawan <= 0) {
+                    $this->db->trans_rollback();
+                    return ['ok' => false, 'error' => 'Pilih Akun Aset Tetap dan Akun Kas/Bank/Hutang untuk auto-jurnal perolehan.'];
+                }
+                $jRes = $accEngine->postJournal([
+                    'tgl_jurnal'   => $tgl,
+                    'sumber_modul' => 'PEROLEHAN_ASET',
+                    'sumber_id'    => $idEdit,
+                    'sumber_no'    => $kode,
+                    'deskripsi'    => 'Revisi Perolehan Aset Tetap: ' . $nama . ' (' . $kode . ')',
+                    'id_divisi'    => !empty($d['id_divisi']) ? (int) $d['id_divisi'] : null,
+                    'is_auto'      => 1,
+                    'created_by'   => (int) $userId,
+                ], [
+                    ['id_coa' => $coaAset,  'debit_idr' => $nilai, 'kredit_idr' => 0, 'keterangan' => 'Perolehan ' . $nama],
+                    ['id_coa' => $coaLawan, 'debit_idr' => 0, 'kredit_idr' => $nilai, 'keterangan' => 'Pembayaran/Hutang Aset ' . $nama],
+                ], false);
+                if (!$jRes['ok']) { $this->db->trans_rollback(); return $jRes; }
+                $idJurnal = (int) $jRes['id_jurnal'];
+                $noJurnal = $jRes['no_jurnal'];
+            }
+        } elseif ($postJn) {
             $coaAset  = $coaAsetId;
             $coaLawan = (int) ($d['id_coa_sumber_dana'] ?? 0);
             if ($coaAset <= 0 || $coaLawan <= 0) {
@@ -253,19 +307,26 @@ class Md_acc_assets_ext extends CI_Model
             'lokasi_aset'             => trim((string) ($d['lokasi_aset'] ?? 'Kantor Pusat')),
             'id_divisi'               => !empty($d['id_divisi']) ? (int) $d['id_divisi'] : null,
             'id_jurnal_beli'          => $idJurnal,
-            'dijual'                  => 0,
         ];
+        if (!$existing) {
+            $optFields['dijual'] = 0;
+        }
         foreach ($optFields as $k => $v) {
             if (in_array($k, $cols, true)) $ins[$k] = $v;
         }
-        $this->db->insert('aset', $ins);
-        $idAset = (int) $this->db->insert_id();
-        if ($idJurnal) {
-            $this->db->where('id', $idJurnal)->update('acc_jurnal_header', ['sumber_id' => $idAset]);
+        if ($existing) {
+            $this->db->where('id', $idEdit)->update('aset', $ins);
+            $idAset = $idEdit;
+        } else {
+            $this->db->insert('aset', $ins);
+            $idAset = (int) $this->db->insert_id();
+            if ($idJurnal) {
+                $this->db->where('id', $idJurnal)->update('acc_jurnal_header', ['sumber_id' => $idAset]);
+            }
         }
         if ($this->db->trans_status() === false) { $this->db->trans_rollback(); return ['ok' => false, 'error' => 'Gagal menyimpan aset tetap.']; }
         $this->db->trans_commit();
-        return ['ok' => true, 'id' => $idAset, 'kode' => $kode, 'no_jurnal' => $noJurnal];
+        return ['ok' => true, 'id' => $idAset, 'kode' => $kode, 'no_jurnal' => $noJurnal, 'revised' => (bool) $existing];
     }
 
     public function getPerubahanList()

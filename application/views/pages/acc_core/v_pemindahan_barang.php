@@ -46,6 +46,7 @@
     <!-- FORM PANEL (Accurate Online Form-First) -->
     <div id="panelTfForm" class="acc-card" style="overflow:visible;">
         <form id="formTf">
+            <input type="hidden" name="id" id="tf_id" value="0">
             <input type="hidden" name="id_pengiriman_stok" id="tf_id_ps" value="">
             <div class="aol-doc-bar">
                 <div class="aol-doc-bar-left">
@@ -189,6 +190,7 @@ document.addEventListener('DOMContentLoaded', function() {
     function showList() { $('#panelTfForm').hide(); $('#panelTfList').show(); loadList(); }
     function resetForm() {
         $('#formTf')[0].reset();
+        $('#tf_id').val('0');
         $('#tf_id_ps').val('');
         $('#tf_tgl').val('<?= date('Y-m-d') ?>');
         $('#tfFormTitle').html('<i class="fas fa-exchange-alt text-danger"></i> Data Baru');
@@ -210,7 +212,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 var badge = r.status === 'POSTED' ? 'acc-badge-open' : 'acc-badge-locked';
                 var act = '';
                 if (r.id_jurnal) act += '<a href="' + baseUrl + 'acc_jurnal?view_id=' + r.id_jurnal + '" class="btn btn-sm btn-outline-info mr-1" title="Jurnal"><i class="fas fa-book"></i></a>';
-                if (r.status === 'POSTED') act += '<button type="button" class="btn btn-sm btn-outline-danger btn-void-tf" data-id="' + r.id + '" data-no="' + esc(r.no_pemindahan) + '" title="Void"><i class="fas fa-ban"></i></button>';
+                if (r.status === 'POSTED') {
+                    act += '<button type="button" class="btn btn-sm btn-outline-primary mr-1 btn-edit-tf" data-id="' + r.id + '" title="Edit / Revisi"><i class="fas fa-edit"></i></button>';
+                    act += '<button type="button" class="btn btn-sm btn-outline-danger btn-void-tf" data-id="' + r.id + '" data-no="' + esc(r.no_pemindahan) + '" title="Void"><i class="fas fa-ban"></i></button>';
+                }
                 html += '<tr><td class="acc-code font-weight-bold">' + esc(r.no_pemindahan) + '</td><td>' + esc(r.tgl_pemindahan) + '</td><td>' + esc(r.gudang_asal || '-') + '</td><td>' + esc(r.gudang_tujuan || '-') + '</td><td>' + esc(r.keterangan || '-') + '</td><td class="acc-num">' + fmtNum(r.total_qty) + '</td><td class="acc-num font-weight-bold">Rp ' + fmtNum(r.total_nilai_idr) + '</td><td class="text-center"><span class="acc-badge ' + badge + '">' + esc(r.status) + '</span></td><td class="text-center">' + act + '</td></tr>';
             });
             $('#tbodyTfList').html(html);
@@ -222,6 +227,27 @@ document.addEventListener('DOMContentLoaded', function() {
     $('#btnFilterTf').on('click', loadList);
     $('#btnAddTfRow').on('click', function() { addTfRow(); });
     $(document).on('click', '.btn-del-tf', function() { if ($('#tbodyTfLines tr').length > 1) $(this).closest('tr').remove(); });
+
+    $(document).on('click', '.btn-edit-tf', function() {
+        var id = $(this).data('id');
+        $.getJSON(baseUrl + 'acc_pemindahan_barang/ajax_detail/' + id, function(res) {
+            if (!res || res.status !== 'success' || !res.data) { Swal.fire('Gagal', (res && res.msg) || 'Gagal memuat.', 'error'); return; }
+            var r = res.data;
+            $('#tf_id').val(r.id);
+            $('#tf_id_ps').val(r.id_pengiriman_stok || '');
+            $('#tf_no').val(r.no_pemindahan || '');
+            $('#tf_tgl').val(r.tgl_pemindahan || '');
+            $('#tf_g_asal').val(r.id_gudang_asal || '');
+            $('#tf_g_tuj').val(r.id_gudang_tujuan || '');
+            $('#tf_divisi').val(r.id_divisi || '');
+            $('#tf_ket').val(r.keterangan || '');
+            $('#tfFormTitle').html('<i class="fas fa-edit text-primary"></i> Revisi: ' + esc(r.no_pemindahan));
+            $('#tbodyTfLines').empty();
+            (r.lines || []).forEach(function(ln) { addTfRow(ln); });
+            if (!(r.lines || []).length) addTfRow();
+            showForm();
+        });
+    });
 
     $(document).on('click', '.btn-pick-office-tf', function() {
         var id = $(this).data('id');

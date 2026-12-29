@@ -201,6 +201,7 @@ class Md_acc_transfer extends CI_Model
 
     public function postTransfer(array $h, array $lines, $userId, $accEngine, $invVal)
     {
+        $idEdit    = (int) ($h['id'] ?? 0);
         $tgl       = !empty($h['tgl_pemindahan']) ? date('Y-m-d', strtotime($h['tgl_pemindahan'])) : date('Y-m-d');
         $gAsal     = (int) ($h['id_gudang_asal'] ?? 0);
         $gTuj      = (int) ($h['id_gudang_tujuan'] ?? 0);
@@ -214,8 +215,19 @@ class Md_acc_transfer extends CI_Model
         if ($gAsal === $gTuj) {
             return ['ok' => false, 'error' => 'Gudang Asal dan Gudang Tujuan tidak boleh sama.'];
         }
+        $existing = null;
+        if ($idEdit > 0) {
+            $existing = $this->getById($idEdit);
+            if (!$existing || $existing->status !== 'POSTED') {
+                return ['ok' => false, 'error' => 'Dokumen pemindahan barang tidak ditemukan atau sudah VOID.'];
+            }
+            $oldPer = $accEngine->assertPeriodOpen($existing->tgl_pemindahan);
+            if (!$oldPer['ok']) {
+                return ['ok' => false, 'error' => 'Periode tanggal pemindahan lama (' . $existing->tgl_pemindahan . ') sudah ditutup.'];
+            }
+        }
         // Prevent double stock deduction if Office Pengiriman_stok::add() already auto-synced this transfer
-        if ($idPs !== null && $this->_tableExists('acc_kartu_stok')) {
+        if ($idPs !== null && !$existing && $this->_tableExists('acc_kartu_stok')) {
             $alreadySynced = $this->db->where('sumber_modul', 'PENGIRIMAN_STOK')
                 ->where('sumber_id', $idPs)
                 ->count_all_results('acc_kartu_stok');
@@ -248,12 +260,63 @@ class Md_acc_transfer extends CI_Model
 
         $this->db->trans_begin();
 
-        $noTrf = !empty($h['no_pemindahan'])
-            ? trim((string) $h['no_pemindahan'])
-            : $accEngine->generateNoDokumen('PEMINDAHAN', 'ITF', $tgl);
+        if ($existing) {
+            foreach (($existing->lines ?? []) as $ol) {
+                $rOut = $invVal->recordStockOut([
+                    'tgl_transaksi' => $existing->tgl_pemindahan,
+                    'id_barang'     => (int) $ol->id_barang,
+                    'id_gudang'     => (int) $existing->id_gudang_tujuan,
+                    'no_batch'      => $ol->no_batch,
+                    'jenis_mutasi'  => 'OUT',
+                    'sumber_modul'  => 'PEMINDAHAN_REVISI',
+                    'sumber_id'     => (int) $existing->id,
+                    'sumber_no'     => $existing->no_pemindahan,
+                    'qty'           => (float) $ol->qty,
+                    'allow_expired' => true,
+                    'keterangan'    => 'Revisi Pemindahan ' . $existing->no_pemindahan,
+                    'created_by'    => $userId,
+                ], false);
+                if (empty($rOut['ok'])) {
+                    $this->db->trans_rollback();
+                    return ['ok' => false, 'error' => $rOut['error'] ?? 'Gagal membalik stok lama dari gudang tujuan (stok sudah terpakai).'];
+                }
+                $rIn = $invVal->recordStockIn([
+                    'tgl_transaksi' => $existing->tgl_pemindahan,
+                    'id_barang'     => (int) $ol->id_barang,
+                    'id_gudang'     => (int) $existing->id_gudang_asal,
+                    'no_batch'      => $ol->no_batch,
+                    'jenis_mutasi'  => 'IN',
+                    'sumber_modul'  => 'PEMINDAHAN_REVISI',
+                    'sumber_id'     => (int) $existing->id,
+                    'sumber_no'     => $existing->no_pemindahan,
+                    'qty'           => (float) $ol->qty,
+                    'unit_cost_idr' => (float) $ol->unit_cost_idr,
+                    'keterangan'    => 'Kembalikan Stok Revisi ' . $existing->no_pemindahan,
+                    'created_by'    => $userId,
+                ], false);
+                if (empty($rIn['ok'])) {
+                    $this->db->trans_rollback();
+                    return ['ok' => false, 'error' => $rIn['error'] ?? 'Gagal mengembalikan stok ke gudang asal.'];
+                }
+            }
+            if (!empty($existing->id_jurnal)) {
+                $vOld = $accEngine->voidJournal((int) $existing->id_jurnal, 'Revisi Pemindahan Barang ' . $existing->no_pemindahan, $existing->tgl_pemindahan, false);
+                if (!$vOld['ok']) {
+                    $this->db->trans_rollback();
+                    return $vOld;
+                }
+            }
+            $this->db->where('id_pemindahan', (int) $existing->id)->delete('acc_pemindahan_barang_detail');
+        }
+
+        $noTrf = $existing
+            ? $existing->no_pemindahan
+            : (!empty($h['no_pemindahan'])
+                ? trim((string) $h['no_pemindahan'])
+                : $accEngine->generateNoDokumen('PEMINDAHAN', 'ITF', $tgl));
 
         $now = date('Y-m-d H:i:s');
-        $this->db->insert('acc_pemindahan_barang', [
+        $tfPayload = [
             'no_pemindahan'      => $noTrf,
             'tgl_pemindahan'     => $tgl,
             'tipe_proses'        => 'LANGSUNG',
@@ -263,10 +326,16 @@ class Md_acc_transfer extends CI_Model
             'id_divisi'          => $idDivisi,
             'keterangan'         => $ket ?: null,
             'status'             => 'POSTED',
-            'created_by'         => $userId,
-            'created_at'         => $now,
-        ]);
-        $idTrf = (int) $this->db->insert_id();
+        ];
+        if ($existing) {
+            $idTrf = (int) $existing->id;
+            $this->db->where('id', $idTrf)->update('acc_pemindahan_barang', $tfPayload);
+        } else {
+            $tfPayload['created_by'] = $userId;
+            $tfPayload['created_at'] = $now;
+            $this->db->insert('acc_pemindahan_barang', $tfPayload);
+            $idTrf = (int) $this->db->insert_id();
+        }
 
         $totalQty  = 0.0;
         $totalVal  = 0.0;
@@ -373,7 +442,7 @@ class Md_acc_transfer extends CI_Model
             return ['ok' => false, 'error' => 'Gagal menyimpan pemindahan barang.'];
         }
         $this->db->trans_commit();
-        return ['ok' => true, 'id' => $idTrf, 'no_pemindahan' => $noTrf, 'no_jurnal' => $noJurnal, 'total_nilai_idr' => $totalVal];
+        return ['ok' => true, 'id' => $idTrf, 'no_pemindahan' => $noTrf, 'no_jurnal' => $noJurnal, 'total_nilai_idr' => $totalVal, 'revised' => (bool) $existing];
     }
 
     public function voidTransfer($id, $reason, $userId, $accEngine, $invVal)

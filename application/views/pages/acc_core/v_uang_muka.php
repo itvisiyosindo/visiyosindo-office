@@ -38,10 +38,14 @@ foreach ($coa_options as $c) {
     </div>
 
     <div class="acc-card mb-3">
-        <h6 class="font-weight-bold mb-3" id="lblUmFormTitle">
-            <?= $active_tipe === 'PEMBELIAN' ? 'Catat Pembayaran Uang Muka ke Pemasok' : 'Catat Penerimaan Uang Muka dari Customer' ?>
-        </h6>
+        <div class="d-flex justify-content-between align-items-center mb-3">
+            <h6 class="font-weight-bold mb-0" id="lblUmFormTitle">
+                <?= $active_tipe === 'PEMBELIAN' ? 'Catat Pembayaran Uang Muka ke Pemasok' : 'Catat Penerimaan Uang Muka dari Customer' ?>
+            </h6>
+            <button type="button" class="btn btn-xs btn-outline-secondary" id="btnCancelUmEdit" style="display:none;"><i class="fas fa-times mr-1"></i>Batal Edit</button>
+        </div>
         <form id="formUmPost">
+            <input type="hidden" name="id" id="um_id" value="0">
             <input type="hidden" name="tipe" id="um_tipe" value="<?= htmlspecialchars($active_tipe) ?>">
             <input type="hidden" name="nama_kontak" id="um_nama_kontak" value="">
             <div class="row">
@@ -315,6 +319,7 @@ document.addEventListener('DOMContentLoaded', function() {
                         }
                     }
                     if (parseFloat(r.terpakai_orig || 0) <= 0.01) {
+                        act += '<button type="button" class="btn btn-sm btn-outline-info mr-1 btn-edit-um" data-id="' + r.id + '" title="Edit / Revisi"><i class="fas fa-edit"></i></button>';
                         act += '<button type="button" class="btn btn-sm btn-outline-danger btn-void-um" data-id="' + r.id + '" data-no="' + esc(r.no_dokumen) + '" title="Void"><i class="fas fa-ban"></i></button>';
                     }
                 }
@@ -324,12 +329,49 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     }
 
+    function resetUmForm() {
+        $('#um_id').val('0');
+        $('#formUmPost')[0].reset();
+        $('#um_tgl').val('<?= date('Y-m-d') ?>');
+        $('#um_kurs').val('1');
+        $('#btnCancelUmEdit').hide();
+        $('#btnSubmitUm').html('<i class="fas fa-check-circle mr-1"></i> Posting Uang Muka');
+        populateKontak();
+        recalcUmIdr();
+    }
+    $('#btnCancelUmEdit').on('click', resetUmForm);
+
     $('#umTabs .acc-tab-btn').on('click', function() {
         currentTipe = $(this).data('tipe');
         $('#umTabs .acc-tab-btn').removeClass('active');
         $(this).addClass('active');
-        populateKontak();
+        resetUmForm();
         loadList();
+    });
+
+    $(document).on('click', '.btn-edit-um', function() {
+        var id = $(this).data('id');
+        $.getJSON(baseUrl + 'acc_uang_muka/ajax_detail/' + id, function(res) {
+            if (!res || res.status !== 'success' || !res.data) { Swal.fire('Gagal', (res && res.msg) || 'Gagal memuat detail.', 'error'); return; }
+            var r = res.data;
+            $('#um_id').val(r.id);
+            $('#um_tgl').val(r.tgl_transaksi);
+            var key = r.tipe === 'PEMBELIAN' ? ((r.sumber_kontak || 'PEMASOK_UTAMA') + '|' + r.id_kontak) : String(r.id_kontak || '');
+            $('#um_kontak').val(key);
+            $('#um_nama_kontak').val(r.nama_kontak || '');
+            $('#um_bank').val(r.id_coa_kas_bank);
+            $('#um_coa').val(r.id_coa_uang_muka);
+            $('#um_curr').val(r.currency_code || 'IDR');
+            $('#um_kurs').val(r.kurs || 1);
+            $('#um_nom').val(r.nominal_orig || 0);
+            $('#formUmPost input[name="no_referensi"]').val(r.no_referensi || '');
+            $('#formUmPost input[name="catatan"]').val(r.catatan || '');
+            recalcUmIdr();
+            $('#lblUmFormTitle').text('Mode Revisi: ' + r.no_dokumen);
+            $('#btnCancelUmEdit').show();
+            $('#btnSubmitUm').html('<i class="fas fa-save mr-1"></i> Simpan Revisi Uang Muka');
+            $('html, body').animate({ scrollTop: $('#formUmPost').offset().top - 80 }, 200);
+        });
     });
 
     $('#um_kontak').on('change', function() {
@@ -351,8 +393,7 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#btnSubmitUm').prop('disabled', false);
             if (res.status === 'success') {
                 Swal.fire('Berhasil', res.msg, 'success');
-                $('#um_nom').val('');
-                recalcUmIdr();
+                resetUmForm();
                 loadList();
             } else {
                 Swal.fire('Gagal', res.msg || 'Terjadi kesalahan.', 'error');

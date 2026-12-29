@@ -432,6 +432,12 @@ class Accounting_engine
             }
             return ['ok' => false, 'error' => 'Jurnal balik (REVERSAL) tidak dapat di-VOID kembali.'];
         }
+        if ($this->isJournalReconciled((int) $idJurnal)) {
+            if ($useTransaction) {
+                $db->trans_rollback();
+            }
+            return ['ok' => false, 'error' => 'Jurnal ' . $header->no_jurnal . ' sudah terekonsiliasi di Rekonsiliasi Bank dan tidak boleh di-VOID/revisi.'];
+        }
         if (!$allowAuto && (int) $header->is_auto === 1 && !in_array(strtoupper((string) $header->sumber_modul), ['MANUAL', 'JURNAL_UMUM'], true)) {
             if ($useTransaction) {
                 $db->trans_rollback();
@@ -569,10 +575,31 @@ class Accounting_engine
         }
         $db = $this->CI->db;
         $q  = @$db->query("SHOW TABLES LIKE 'acc_rekonsiliasi_mutasi'");
-        if (!$q || $q->num_rows() === 0) {
-            return false;
+        if ($q && $q->num_rows() > 0) {
+            $cnt = (int) $db->select('rm.id')
+                ->from('acc_rekonsiliasi_mutasi rm')
+                ->join('acc_jurnal_detail jd', 'jd.id = rm.id_jurnal_detail', 'inner')
+                ->where('jd.id_jurnal', $idJ)
+                ->where('rm.status_cocok', 'MATCHED')
+                ->count_all_results();
+            if ($cnt > 0) {
+                return true;
+            }
         }
-        return $db->where('id_jurnal_cocok', $idJ)->where('status_cocok', 'COCOK')->count_all_results('acc_rekonsiliasi_mutasi') > 0;
+        $q2 = @$db->query("SHOW TABLES LIKE 'acc_rekonsiliasi_bank'");
+        if ($q2 && $q2->num_rows() > 0) {
+            $lockedPer = (int) $db->select('rb.id')
+                ->from('acc_rekonsiliasi_bank rb')
+                ->join('acc_jurnal_detail jd', 'jd.id_coa = rb.id_coa', 'inner')
+                ->join('acc_jurnal_header jh', 'jh.id = jd.id_jurnal AND jh.tahun = rb.tahun AND jh.bulan = rb.bulan', 'inner')
+                ->where('jh.id', $idJ)
+                ->where('rb.status', 'RECONCILED')
+                ->count_all_results();
+            if ($lockedPer > 0) {
+                return true;
+            }
+        }
+        return false;
     }
 
     public function getAccountBalance($idCoa, $startDate = null, $endDate = null)

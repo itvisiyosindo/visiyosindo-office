@@ -30,11 +30,12 @@
 
     <div id="panelRetForm" class="acc-card" style="overflow:visible;">
         <form id="formRet">
+            <input type="hidden" name="id" id="ret_id" value="0">
             <!-- Accurate Online Top Document Bar (Green List Button + Doc Tab) -->
             <div class="aol-doc-bar">
                 <div class="aol-doc-bar-left">
                     <button type="button" class="aol-green-list-btn" id="btnBackRet" title="Daftar Retur Penjualan"><i class="fas fa-bars"></i></button>
-                    <div class="aol-doc-tab"><i class="fas fa-undo-alt text-danger"></i> Data Baru</div>
+                    <div class="aol-doc-tab" id="retFormTitle"><i class="fas fa-undo-alt text-danger"></i> Data Baru</div>
                 </div>
             </div>
             <div class="aol-form-shell">
@@ -70,7 +71,7 @@
                 <button type="submit" class="aol-rail-btn aol-rail-save" title="Simpan &amp; Posting Retur"><i class="fas fa-save"></i></button>
                 <div class="aol-rail-cap">Simpan</div>
 
-                <button type="reset" class="aol-rail-btn aol-rail-new" title="Reset Form Baru"><i class="fas fa-plus"></i></button>
+                <button type="button" class="aol-rail-btn aol-rail-new" id="btnResetRetForm" title="Reset Form Baru"><i class="fas fa-plus"></i></button>
                 <div class="aol-rail-cap">Baru</div>
             </div>
             </div>
@@ -93,18 +94,33 @@ document.addEventListener('DOMContentLoaded', function() {
             rows.forEach(function(r) {
                 var badge = r.status === 'POSTED' ? 'acc-badge-open' : 'acc-badge-locked';
                 var jrn = r.id_jurnal ? '<a href="' + baseUrl + 'acc_jurnal?view_id=' + r.id_jurnal + '" class="acc-code">' + esc(r.no_jurnal || 'Jurnal') + '</a>' : '-';
-                var act = r.status === 'POSTED' ? '<button type="button" class="btn btn-sm btn-outline-danger btn-void-ret" data-id="' + r.id + '" data-no="' + esc(r.no_retur) + '"><i class="fas fa-ban"></i></button>' : '-';
+                var act = r.status === 'POSTED'
+                    ? '<button type="button" class="btn btn-sm btn-outline-primary mr-1 btn-edit-ret" data-id="' + r.id + '" title="Edit / Revisi"><i class="fas fa-edit"></i></button><button type="button" class="btn btn-sm btn-outline-danger btn-void-ret" data-id="' + r.id + '" data-no="' + esc(r.no_retur) + '"><i class="fas fa-ban"></i></button>'
+                    : '-';
                 html += '<tr><td>' + esc(r.tgl_retur) + '</td><td class="acc-code">' + esc(r.no_retur) + '</td><td class="acc-code">' + esc(r.no_invoice) + '</td><td>' + esc(r.nama_customer) + '</td><td>' + esc(r.nama_gudang) + '</td><td class="acc-num font-weight-bold">Rp ' + fmtNum(r.total_retur_idr) + '</td><td>' + jrn + '</td><td class="text-center"><span class="acc-badge ' + badge + '">' + esc(r.status) + '</span></td><td class="text-center">' + act + '</td></tr>';
             });
             $('#tbodyRet').html(html);
         });
     }
 
+    var pendingRetLines = null;
+    function resetRetForm() {
+        $('#formRet')[0].reset();
+        $('#ret_id').val('0');
+        pendingRetLines = null;
+        $('#formRet input[name="tgl_retur"]').val('<?= date('Y-m-d') ?>');
+        $('#retFormTitle').html('<i class="fas fa-undo-alt text-danger"></i> Data Baru');
+        $('#ret_invoice').val('').trigger('change');
+        $('#tbodyRetLines').html('<tr><td colspan="5" class="text-center py-4 text-muted">Pilih Invoice untuk memuat barang.</td></tr>');
+    }
+    $('#btnResetRetForm').on('click', resetRetForm);
+
     $('#btnToggleRetMode, #btnBackRet').on('click', function() {
         if ($('#panelRetForm').is(':visible')) {
             $('#panelRetForm').hide(); $('#panelRetList').show();
             $('#btnToggleRetMode').html('<i class="fas fa-plus"></i> Buat Retur Baru');
         } else {
+            resetRetForm();
             $('#panelRetList').hide(); $('#panelRetForm').show();
             $('#btnToggleRetMode').html('<i class="fas fa-list"></i> Kembali ke Daftar');
         }
@@ -115,11 +131,37 @@ document.addEventListener('DOMContentLoaded', function() {
         if (!id) return;
         $.getJSON(baseUrl + 'acc_retur_jual/ajax_invoice_items/' + id, function(res) {
             if (res.status !== 'success') return;
+            var kurs = parseFloat(res.data.kurs || 1) || 1;
             var html = '';
             (res.data.items || []).forEach(function(it) {
-                html += '<tr><td><span class="acc-code">' + esc(it.kode_barang) + '</span> ' + esc(it.nama_barang) + '<input type="hidden" name="ret_id_barang[]" value="' + it.id_barang + '"></td><td class="acc-num">' + it.qty + '</td><td><input type="number" step="1" min="0" max="' + it.qty + '" class="form-control form-control-sm text-right ret-qty" name="ret_qty[]" value="0"></td><td><input type="number" step="0.01" class="form-control form-control-sm text-right ret-harga" name="ret_harga[]" value="' + (it.harga || 0) + '"></td><td class="acc-num font-weight-bold ret-sub">0,00</td></tr>';
+                var initQ = 0, initH = it.harga || 0;
+                if (pendingRetLines && pendingRetLines[it.id_barang]) {
+                    initQ = pendingRetLines[it.id_barang].qty;
+                    initH = pendingRetLines[it.id_barang].harga_satuan_idr / kurs;
+                }
+                var initSub = initQ * initH;
+                html += '<tr><td><span class="acc-code">' + esc(it.kode_barang) + '</span> ' + esc(it.nama_barang) + '<input type="hidden" name="ret_id_barang[]" value="' + it.id_barang + '"></td><td class="acc-num">' + it.qty + '</td><td><input type="number" step="1" min="0" max="' + it.qty + '" class="form-control form-control-sm text-right ret-qty" name="ret_qty[]" value="' + initQ + '"></td><td><input type="number" step="0.01" class="form-control form-control-sm text-right ret-harga" name="ret_harga[]" value="' + initH + '"></td><td class="acc-num font-weight-bold ret-sub">' + fmtNum(initSub) + '</td></tr>';
             });
+            pendingRetLines = null;
             $('#tbodyRetLines').html(html);
+        });
+    });
+
+    $(document).on('click', '.btn-edit-ret', function() {
+        var id = $(this).data('id');
+        $.getJSON(baseUrl + 'acc_retur_jual/ajax_get/' + id, function(res) {
+            if (!res || res.status !== 'success' || !res.data) { Swal.fire('Gagal', (res && res.msg) || 'Gagal memuat retur.', 'error'); return; }
+            var r = res.data;
+            $('#ret_id').val(r.id);
+            $('#formRet select[name="id_gudang"]').val(r.id_gudang);
+            $('#formRet input[name="tgl_retur"]').val(r.tgl_retur);
+            $('#formRet input[name="alasan"]').val(r.alasan || '');
+            $('#retFormTitle').html('<i class="fas fa-edit text-primary"></i> Revisi: ' + esc(r.no_retur));
+            pendingRetLines = {};
+            (r.lines || []).forEach(function(l) { pendingRetLines[l.id_barang] = l; });
+            $('#ret_invoice').val(String(r.id_invoice)).trigger('change');
+            $('#panelRetList').hide(); $('#panelRetForm').show();
+            $('#btnToggleRetMode').html('<i class="fas fa-list"></i> Kembali ke Daftar');
         });
     });
 
@@ -133,6 +175,7 @@ document.addEventListener('DOMContentLoaded', function() {
         $.post(baseUrl + 'acc_retur_jual/ajax_save', $(this).serialize(), function(res) {
             if (res.status === 'success') {
                 Swal.fire('Berhasil', res.msg, 'success');
+                resetRetForm();
                 $('#panelRetForm').hide(); $('#panelRetList').show();
                 $('#btnToggleRetMode').html('<i class="fas fa-plus"></i> Buat Retur Baru');
                 loadList();

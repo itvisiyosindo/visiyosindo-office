@@ -119,6 +119,9 @@ class Acc_penyesuaian_stok extends CI_Controller
     public function ajax_save()
     {
         $this->_requireAjaxAccess();
+        if (isAccountingReadOnly()) {
+            ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
+        }
         $tglRaw    = trim((string) $this->input->post('tgl_adjustment', true));
         $tgl       = $tglRaw ? date('Y-m-d', strtotime($tglRaw)) : date('Y-m-d');
         $idGudang  = (int) $this->input->post('id_gudang', true);
@@ -149,6 +152,7 @@ class Acc_penyesuaian_stok extends CI_Controller
         }
 
         $res = $this->inv_val->postStockAdjustment([
+            'id'              => (int) $this->input->post('id', true),
             'tgl_adjustment'  => $tgl,
             'id_gudang'       => $idGudang,
             'tipe_adjustment' => $tipe ?: 'OPNAME',
@@ -162,8 +166,9 @@ class Acc_penyesuaian_stok extends CI_Controller
             ajaxReturnDie('error', $res['error']);
         }
 
-        addlog('Penyesuaian Persediaan', 'Posting penyesuaian stok ' . $res['no_adjustment']);
-        ajaxReturnDie('success', 'Penyesuaian stok ' . $res['no_adjustment'] . ' berhasil diposting.', $res);
+        $verb = !empty($res['revised']) ? 'Revisi' : 'Posting';
+        addlog('Penyesuaian Persediaan', $verb . ' penyesuaian stok ' . $res['no_adjustment']);
+        ajaxReturnDie('success', 'Penyesuaian stok ' . $res['no_adjustment'] . (!empty($res['revised']) ? ' berhasil direvisi & diposting ulang.' : ' berhasil diposting.'), $res);
     }
 
     public function ajax_void($id = 0)

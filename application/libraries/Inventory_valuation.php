@@ -698,6 +698,7 @@ class Inventory_valuation
     public function postStockAdjustment(array $header, array $lines)
     {
         $db       = $this->CI->db;
+        $idEdit   = (int) ($header['id'] ?? 0);
         $tgl      = !empty($header['tgl_adjustment']) ? date('Y-m-d', strtotime($header['tgl_adjustment'])) : date('Y-m-d');
         $idGudang = (int) ($header['id_gudang'] ?? 0);
         $idCoaLaw = (int) ($header['id_coa_lawan'] ?? 0);
@@ -715,6 +716,18 @@ class Inventory_valuation
             return $periodCheck;
         }
 
+        $existing = null;
+        if ($idEdit > 0) {
+            $existing = $this->CI->md_acc_inventory->getAdjustmentById($idEdit);
+            if (!$existing || $existing->status !== 'POSTED') {
+                return ['ok' => false, 'error' => 'Dokumen penyesuaian stok tidak ditemukan atau sudah VOID.'];
+            }
+            $oldPer = $this->CI->acc_engine->assertPeriodOpen($existing->tgl_adjustment);
+            if (!$oldPer['ok']) {
+                return ['ok' => false, 'error' => 'Periode tanggal penyesuaian lama (' . $existing->tgl_adjustment . ') sudah ditutup.'];
+            }
+        }
+
         if ($idCoaLaw <= 0) {
             $idCoaLaw = (int) $this->CI->acc_engine->getDefaultCoaId('coa_selisih_stok');
         }
@@ -724,12 +737,64 @@ class Inventory_valuation
 
         $db->trans_begin();
 
-        $noAdj = !empty($header['no_adjustment'])
-            ? trim((string) $header['no_adjustment'])
-            : $this->CI->acc_engine->generateNoDokumen('PENYESUAIAN_STOK', $prefix, $tgl);
+        if ($existing) {
+            if (!empty($existing->id_jurnal)) {
+                $vOld = $this->CI->acc_engine->voidJournal((int) $existing->id_jurnal, 'Revisi Penyesuaian Stok ' . $existing->no_adjustment, $existing->tgl_adjustment, false);
+                if (!$vOld['ok']) {
+                    $db->trans_rollback();
+                    return $vOld;
+                }
+            }
+            foreach (($existing->lines ?? []) as $ol) {
+                if ((float) $ol->qty_selisih > 0) {
+                    $rOut = $this->recordStockOut([
+                        'tgl_transaksi' => $existing->tgl_adjustment,
+                        'id_barang'     => (int) $ol->id_barang,
+                        'id_gudang'     => (int) $existing->id_gudang,
+                        'jenis_mutasi'  => 'ADJ_OUT',
+                        'sumber_modul'  => 'REVISI_PENYESUAIAN',
+                        'sumber_id'     => (int) $existing->id,
+                        'sumber_no'     => $existing->no_adjustment,
+                        'qty'           => abs((float) $ol->qty_selisih),
+                        'allow_expired' => true,
+                        'keterangan'    => 'Revisi ' . $existing->no_adjustment,
+                        'created_by'    => $userId,
+                    ], false);
+                    if (empty($rOut['ok'])) {
+                        $db->trans_rollback();
+                        return ['ok' => false, 'error' => $rOut['error'] ?? 'Gagal membalik stok masuk penyesuaian lama (stok sudah terpakai).'];
+                    }
+                } elseif ((float) $ol->qty_selisih < 0) {
+                    $rIn = $this->recordStockIn([
+                        'tgl_transaksi' => $existing->tgl_adjustment,
+                        'id_barang'     => (int) $ol->id_barang,
+                        'id_gudang'     => (int) $existing->id_gudang,
+                        'jenis_mutasi'  => 'ADJ_IN',
+                        'sumber_modul'  => 'REVISI_PENYESUAIAN',
+                        'sumber_id'     => (int) $existing->id,
+                        'sumber_no'     => $existing->no_adjustment,
+                        'unit_cost_idr' => (float) $ol->unit_cost_idr,
+                        'qty'           => abs((float) $ol->qty_selisih),
+                        'keterangan'    => 'Revisi ' . $existing->no_adjustment,
+                        'created_by'    => $userId,
+                    ], false);
+                    if (empty($rIn['ok'])) {
+                        $db->trans_rollback();
+                        return ['ok' => false, 'error' => $rIn['error'] ?? 'Gagal mengembalikan stok penyesuaian lama.'];
+                    }
+                }
+            }
+            $db->where('id_adjustment', (int) $existing->id)->delete('acc_stock_adjustment_detail');
+        }
+
+        $noAdj = $existing
+            ? $existing->no_adjustment
+            : (!empty($header['no_adjustment'])
+                ? trim((string) $header['no_adjustment'])
+                : $this->CI->acc_engine->generateNoDokumen('PENYESUAIAN_STOK', $prefix, $tgl));
 
         $now = date('Y-m-d H:i:s');
-        $db->insert('acc_stock_adjustment', [
+        $adjPayload = [
             'no_adjustment'   => $noAdj,
             'tgl_adjustment'  => $tgl,
             'id_gudang'       => $idGudang,
@@ -738,11 +803,17 @@ class Inventory_valuation
             'id_coa_lawan'    => $idCoaLaw ?: null,
             'keterangan'      => $header['keterangan'] ?? null,
             'status'          => 'POSTED',
-            'created_by'      => $userId,
-            'created_at'      => $now,
             'updated_at'      => $now,
-        ]);
-        $idAdj = (int) $db->insert_id();
+        ];
+        if ($existing) {
+            $idAdj = (int) $existing->id;
+            $db->where('id', $idAdj)->update('acc_stock_adjustment', $adjPayload);
+        } else {
+            $adjPayload['created_by'] = $userId;
+            $adjPayload['created_at'] = $now;
+            $db->insert('acc_stock_adjustment', $adjPayload);
+            $idAdj = (int) $db->insert_id();
+        }
 
         $totIn   = 0.0;
         $totOut  = 0.0;
@@ -858,7 +929,7 @@ class Inventory_valuation
         }
         $db->trans_commit();
 
-        return ['ok' => true, 'id' => $idAdj, 'no_adjustment' => $noAdj, 'id_jurnal' => $idJurnal];
+        return ['ok' => true, 'id' => $idAdj, 'no_adjustment' => $noAdj, 'id_jurnal' => $idJurnal, 'revised' => (bool) $existing];
     }
 
     public function voidStockAdjustment($idAdj, $reason = 'Void penyesuaian stok')

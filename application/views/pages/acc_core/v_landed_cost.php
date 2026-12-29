@@ -37,11 +37,12 @@
 
     <div class="acc-card d-none" id="lcFormWrap">
         <div class="acc-card-header">
-            <span><i class="fas fa-ship text-danger mr-2"></i>Form Alokasi Landed Cost &amp; Pajak Impor (PIB)</span>
+            <span id="lcFormTitle"><i class="fas fa-ship text-danger mr-2"></i>Form Alokasi Landed Cost &amp; Pajak Impor (PIB)</span>
             <button type="button" class="btn btn-sm btn-outline-secondary" id="btnBackLc"><i class="fas fa-arrow-left"></i> Kembali ke Daftar</button>
         </div>
         <div class="acc-card-body">
             <form id="formLc">
+                <input type="hidden" name="id" id="lc_id" value="0">
                 <div class="row">
                     <div class="col-md-5 mb-3">
                         <label class="acc-form-label">Tarik Dari Tracking Import (Office VYM)</label>
@@ -175,14 +176,26 @@ document.addEventListener('DOMContentLoaded', function() {
             rows.forEach(function(r) {
                 var badge = r.status === 'POSTED' ? 'acc-badge-open' : 'acc-badge-locked';
                 var jrn = r.id_jurnal ? '<button type="button" class="btn btn-sm btn-link acc-code p-0 btn-jrn-lc" data-jid="' + r.id_jurnal + '">' + esc(r.no_jurnal || 'Jurnal') + '</button>' : '-';
-                var act = r.status === 'POSTED' ? '<button type="button" class="btn btn-sm btn-outline-danger btn-void-lc" data-id="' + r.id + '" data-no="' + esc(r.no_dokumen) + '"><i class="fas fa-ban"></i></button>' : '-';
+                var act = r.status === 'POSTED'
+                    ? '<button type="button" class="btn btn-sm btn-outline-primary mr-1 btn-edit-lc" data-id="' + r.id + '" title="Edit / Revisi"><i class="fas fa-edit"></i></button><button type="button" class="btn btn-sm btn-outline-danger btn-void-lc" data-id="' + r.id + '" data-no="' + esc(r.no_dokumen) + '"><i class="fas fa-ban"></i></button>'
+                    : '-';
                 html += '<tr><td>' + esc(r.tgl_transaksi) + '</td><td class="acc-code">' + esc(r.no_dokumen) + '</td><td>' + esc((r.kode_import || '-') + ' / ' + (r.no_pib || '-')) + '</td><td>' + esc(r.no_terima || '-') + '</td><td class="acc-num font-weight-bold text-primary">Rp ' + fmtNum(r.total_landed_cost_idr) + '</td><td class="acc-num">Rp ' + fmtNum(r.ppn_impor_idr) + '</td><td class="acc-num">Rp ' + fmtNum(r.pph22_impor_idr) + '</td><td>' + jrn + '</td><td class="text-center"><span class="acc-badge ' + badge + '">' + esc(r.status) + '</span></td><td class="text-center">' + act + '</td></tr>';
             });
             $('#tbodyLcList').html(html);
         });
     }
 
-    $('#btnNewLc').on('click', function() { $('#lcListWrap').addClass('d-none'); $('#lcFormWrap').removeClass('d-none'); });
+    var pendingLcLayerIds = null;
+    function resetLcForm() {
+        $('#formLc')[0].reset();
+        $('#lc_id').val('0');
+        pendingLcLayerIds = null;
+        $('#formLc input[name="tgl_transaksi"]').val('<?= date('Y-m-d') ?>');
+        $('#lcFormTitle').html('<i class="fas fa-ship text-danger mr-2"></i>Form Alokasi Landed Cost &amp; Pajak Impor (PIB)');
+        $('#tbodyLcLayers').html('<tr><td colspan="6" class="text-center py-4 text-muted">Pilih Penerimaan Barang untuk memuat layer stok.</td></tr>');
+        recalcLc();
+    }
+    $('#btnNewLc').on('click', function() { resetLcForm(); $('#lcListWrap').addClass('d-none'); $('#lcFormWrap').removeClass('d-none'); });
     $('#btnBackLc').on('click', function() { $('#lcFormWrap').addClass('d-none'); $('#lcListWrap').removeClass('d-none'); loadList(); });
 
     $('#lc_import').on('change', function() {
@@ -210,10 +223,49 @@ document.addEventListener('DOMContentLoaded', function() {
             if (!rows.length) { $('#tbodyLcLayers').html('<tr><td colspan="6" class="text-center py-4 text-muted">Belum ada layer stok pada penerimaan barang ini.</td></tr>'); return; }
             var html = '';
             rows.forEach(function(ly) {
-                html += '<tr><td class="text-center"><input type="checkbox" class="lc-chk" name="layer_ids[]" value="' + ly.id_stok_layer + '" data-qty="' + ly.qty_masuk + '" data-fob="' + ly.nilai_fob_idr + '" checked></td><td class="font-weight-semibold">' + esc(ly.kode_barang + ' - ' + ly.nama_barang) + '</td><td>' + esc(ly.no_batch || '-') + '</td><td class="acc-num">' + fmtNum(ly.qty_masuk) + '</td><td class="acc-num">Rp ' + fmtNum(ly.nilai_fob_idr) + '</td><td class="acc-num font-weight-bold text-primary lc-est">Rp 0,00</td></tr>';
+                var isChk = pendingLcLayerIds ? (pendingLcLayerIds.indexOf(parseInt(ly.id_stok_layer, 10)) !== -1) : true;
+                html += '<tr><td class="text-center"><input type="checkbox" class="lc-chk" name="layer_ids[]" value="' + ly.id_stok_layer + '" data-qty="' + ly.qty_masuk + '" data-fob="' + ly.nilai_fob_idr + '" ' + (isChk ? 'checked' : '') + '></td><td class="font-weight-semibold">' + esc(ly.kode_barang + ' - ' + ly.nama_barang) + '</td><td>' + esc(ly.no_batch || '-') + '</td><td class="acc-num">' + fmtNum(ly.qty_masuk) + '</td><td class="acc-num">Rp ' + fmtNum(ly.nilai_fob_idr) + '</td><td class="acc-num font-weight-bold text-primary lc-est">Rp 0,00</td></tr>';
             });
+            pendingLcLayerIds = null;
             $('#tbodyLcLayers').html(html);
             recalcLc();
+        });
+    });
+
+    $(document).on('click', '.btn-edit-lc', function() {
+        var id = $(this).data('id');
+        $.getJSON(baseUrl + 'acc_landed_cost/ajax_detail/' + id, function(res) {
+            if (!res || res.status !== 'success' || !res.data) { Swal.fire('Gagal', (res && res.msg) || 'Gagal memuat Landed Cost.', 'error'); return; }
+            var r = res.data;
+            $('#lc_id').val(r.id);
+            $('#lc_import').val(r.id_import || '');
+            $('#lc_kode_import').val(r.kode_import || '');
+            $('#lc_no_pib').val(r.no_pib || '');
+            $('#formLc input[name="tgl_transaksi"]').val(r.tgl_transaksi || '');
+            $('#lc_bl').val(r.no_bl_awb || '');
+            $('#lc_fwd').val(r.nama_forwarder || '');
+            $('#lc_method').val(r.metode_alokasi || 'VALUE');
+            $('#lc_bm').val(r.bea_masuk_idr || 0);
+            $('#lc_biaya_fwd').val(r.biaya_forwarder_idr || 0);
+            $('#lc_frt').val(r.biaya_freight_idr || 0);
+            $('#lc_ins').val(r.biaya_asuransi_idr || 0);
+            $('#lc_other').val(r.biaya_lain_idr || 0);
+            $('#lc_ppn').val(r.ppn_impor_idr || 0);
+            $('#lc_pph22').val(r.pph22_impor_idr || 0);
+            if (r.id_coa_kredit_pajak) $('#formLc select[name="id_coa_kredit_pajak"]').val(r.id_coa_kredit_pajak);
+            if (r.id_coa_kredit_forwarder) $('#formLc select[name="id_coa_kredit_forwarder"]').val(r.id_coa_kredit_forwarder);
+            $('#formLc input[name="catatan"]').val(r.catatan || '');
+            $('#lcFormTitle').html('<i class="fas fa-edit text-primary mr-2"></i>Mode Revisi Landed Cost: ' + esc(r.no_dokumen));
+            pendingLcLayerIds = (r.details || []).map(function(d) { return parseInt(d.id_stok_layer, 10); });
+            if (r.id_penerimaan_barang) {
+                if ($('#lc_penerimaan option[value="' + r.id_penerimaan_barang + '"]').length === 0) {
+                    $('#lc_penerimaan').append('<option value="' + r.id_penerimaan_barang + '">' + esc(r.no_terima || ('GRN #' + r.id_penerimaan_barang)) + '</option>');
+                }
+                $('#lc_penerimaan').val(String(r.id_penerimaan_barang)).trigger('change');
+            } else {
+                recalcLc();
+            }
+            $('#lcListWrap').addClass('d-none'); $('#lcFormWrap').removeClass('d-none');
         });
     });
 
@@ -225,7 +277,7 @@ document.addEventListener('DOMContentLoaded', function() {
         $.post(baseUrl + 'acc_landed_cost/ajax_post', $(this).serialize(), function(res) {
             if (res.status === 'success') {
                 Swal.fire('Berhasil', res.msg, 'success');
-                $('#formLc')[0].reset(); $('#lcFormWrap').addClass('d-none'); $('#lcListWrap').removeClass('d-none'); loadList();
+                resetLcForm(); $('#lcFormWrap').addClass('d-none'); $('#lcListWrap').removeClass('d-none'); loadList();
             } else Swal.fire('Gagal', res.msg, 'error');
         }, 'json');
     });

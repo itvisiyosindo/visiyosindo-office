@@ -67,8 +67,9 @@
     <!-- FORM PANEL -->
     <div id="panelAdjForm" class="acc-card" style="display:none;">
         <form id="formAdj">
+            <input type="hidden" name="id" id="adj_id" value="0">
             <div class="acc-card-header">
-                <h6 class="acc-card-title"><i class="fas fa-edit text-danger"></i> Form Penyesuaian Persediaan</h6>
+                <h6 class="acc-card-title" id="adjFormTitle"><i class="fas fa-edit text-danger"></i> Form Penyesuaian Persediaan</h6>
                 <div class="d-flex flex-wrap gap-2">
                     <button type="button" class="btn-acc-outline btn-sm" id="btnBackAdjList"><i class="fas fa-list"></i> Daftar</button>
                     <button type="submit" class="btn-acc-primary btn-sm ml-1"><i class="fas fa-check"></i> Simpan & Posting</button>
@@ -240,6 +241,7 @@ document.addEventListener('DOMContentLoaded', function() {
                 var jrnLink = r.id_jurnal ? '<a href="' + baseUrl + 'acc_jurnal?view_id=' + r.id_jurnal + '" class="acc-code">' + esc(r.no_jurnal || 'Lihat') + '</a>' : '-';
                 var btns = '<div class="btn-group btn-group-sm"><button type="button" class="btn btn-outline-info btn-view-adj" data-id="' + r.id + '"><i class="fas fa-eye"></i></button>';
                 if (r.status === 'POSTED') {
+                    btns += '<button type="button" class="btn btn-outline-primary btn-edit-adj" data-id="' + r.id + '" title="Edit / Revisi"><i class="fas fa-edit"></i></button>';
                     btns += '<button type="button" class="btn btn-outline-danger btn-void-adj" data-id="' + r.id + '" data-no="' + esc(r.no_adjustment) + '" title="Void"><i class="fas fa-ban"></i></button>';
                 }
                 btns += '</div>';
@@ -255,11 +257,33 @@ document.addEventListener('DOMContentLoaded', function() {
             $(this).html('<i class="fas fa-plus"></i> Buat Penyesuaian Baru');
         } else {
             $('#formAdj')[0].reset();
+            $('#adj_id').val('0');
+            $('#adjFormTitle').html('<i class="fas fa-edit text-danger"></i> Form Penyesuaian Persediaan');
             $('#tbodyAdjLines').empty();
             addAdjRow();
             $('#panelAdjList').hide(); $('#panelAdjForm').show();
             $(this).html('<i class="fas fa-list"></i> Kembali ke Daftar');
         }
+    });
+    $(document).on('click', '.btn-edit-adj', function() {
+        var id = $(this).data('id');
+        $.getJSON(baseUrl + 'acc_penyesuaian_stok/ajax_get/' + id, function(res) {
+            if (!res || res.status !== 'success' || !res.data) { Swal.fire('Gagal', (res && res.msg) || 'Gagal memuat.', 'error'); return; }
+            var a = res.data;
+            $('#adj_id').val(a.id);
+            $('#formAdj input[name="tgl_adjustment"]').val(a.tgl_adjustment);
+            $('#adj_gudang').val(a.id_gudang);
+            $('#formAdj select[name="tipe_adjustment"]').val(a.tipe_adjustment || 'OPNAME');
+            if (a.id_coa_lawan) $('#adj_coa').val(a.id_coa_lawan);
+            $('#adj_so_ref').val(a.id_so_ref || '');
+            $('#adj_ket').val(a.keterangan || '');
+            $('#adjFormTitle').html('<i class="fas fa-edit text-primary"></i> Revisi Penyesuaian: ' + esc(a.no_adjustment));
+            $('#tbodyAdjLines').empty();
+            (a.lines || []).forEach(function(l) { addAdjRow(l); });
+            if (!(a.lines || []).length) addAdjRow();
+            $('#panelAdjList').hide(); $('#panelAdjForm').show();
+            $('#btnToggleAdjMode').html('<i class="fas fa-list"></i> Kembali ke Daftar');
+        });
     });
     $('#btnBackAdjList').on('click', function() { $('#btnToggleAdjMode').click(); });
     $('#btnAddAdjRow').on('click', function() { addAdjRow(); });

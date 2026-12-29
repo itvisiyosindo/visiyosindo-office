@@ -164,6 +164,29 @@ class Acc_jurnal extends CI_Controller
         }
 
         if ($id > 0) {
+            $existingJrn = $this->md_acc_ledger->getJournalById($id);
+            if (!$existingJrn) {
+                ajaxReturnDie('error', 'Jurnal tidak ditemukan.');
+            }
+            if ($existingJrn->status === 'POSTED') {
+                $res = $this->md_acc_ledger->revisePostedJournal($id, [
+                    'tgl_jurnal'    => $tgl,
+                    'no_jurnal'     => $noJurnal,
+                    'sumber_no'     => $sumberNo !== '' ? $sumberNo : null,
+                    'deskripsi'     => $desk !== '' ? $desk : null,
+                    'currency_code' => $curr,
+                    'kurs'          => $kurs,
+                    'id_divisi'     => $idDivisi > 0 ? $idDivisi : null,
+                    'id_departemen' => $idDepartemen > 0 ? $idDepartemen : null,
+                    'id_proyek'     => $idProyek > 0 ? $idProyek : null,
+                    'status'        => $status,
+                ], $lines, (int) sessPenggunaId(), $this->acc_engine);
+                if (!$res['ok']) {
+                    ajaxReturnDie('error', $res['error']);
+                }
+                addlog('Revisi Jurnal', 'Merevisi jurnal ' . $existingJrn->no_jurnal . ' -> ' . $res['no_jurnal']);
+                ajaxReturnDie('success', 'Jurnal ' . $existingJrn->no_jurnal . ' berhasil direvisi menjadi ' . $res['no_jurnal'] . ' (jurnal lama otomatis dibuatkan jurnal balik).', $res);
+            }
             $periodCheck = $this->acc_engine->assertPeriodOpen($tgl);
             if (!$periodCheck['ok']) {
                 ajaxReturnDie('error', $periodCheck['error']);

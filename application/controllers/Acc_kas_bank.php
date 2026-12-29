@@ -115,10 +115,21 @@ class Acc_kas_bank extends CI_Controller
         ajaxReturnDie('success', 'OK', $this->md_acc_cashbank->getBankHistory($idCoa, $tglDari, $tglSampai));
     }
 
+    public function ajax_detail_transaksi($id = 0)
+    {
+        $this->_requireAjaxAccess();
+        $row = $this->md_acc_cashbank->getTransaksiById((int) $id);
+        if (!$row) {
+            ajaxReturnDie('error', 'Transaksi Kas/Bank tidak ditemukan.');
+        }
+        ajaxReturnDie('success', 'OK', $row);
+    }
+
     public function ajax_post_transaksi()
     {
         $this->_requireAjaxAccess();
         $header = [
+            'id'                  => (int) $this->input->post('id', true),
             'jenis_transaksi'     => trim((string) $this->input->post('jenis_transaksi', true)),
             'tgl_transaksi'       => trim((string) $this->input->post('tgl_transaksi', true)),
             'id_coa_asal'         => (int) $this->input->post('id_coa_asal', true),
@@ -165,14 +176,19 @@ class Acc_kas_bank extends CI_Controller
         if (!$res['ok']) {
             ajaxReturnDie('error', $res['error']);
         }
-        addlog('Transaksi Kas/Bank', 'Posting ' . $res['no_transaksi']);
-        ajaxReturnDie('success', 'Transaksi ' . $res['no_transaksi'] . ' berhasil diposting ke jurnal ' . $res['no_jurnal'] . '.', $res);
+        $verb = !empty($res['revised']) ? 'Revisi' : 'Posting';
+        addlog('Transaksi Kas/Bank', $verb . ' ' . $res['no_transaksi']);
+        ajaxReturnDie('success', 'Transaksi ' . $res['no_transaksi'] . (!empty($res['revised']) ? ' berhasil direvisi & diposting ulang ke jurnal ' : ' berhasil diposting ke jurnal ') . $res['no_jurnal'] . '.', $res);
     }
 
     public function ajax_post_transfer()
     {
         $this->_requireAjaxAccess();
+        if (isAccountingReadOnly()) {
+            ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
+        }
         $res = $this->md_acc_cashbank->postTransferBank([
+            'id'                  => (int) $this->input->post('id', true),
             'tgl_transaksi'       => trim((string) $this->input->post('tgl_transaksi', true)),
             'id_coa_asal'         => (int) $this->input->post('id_coa_asal', true),
             'id_coa_tujuan'       => (int) $this->input->post('id_coa_tujuan', true),
@@ -190,8 +206,9 @@ class Acc_kas_bank extends CI_Controller
         if (!$res['ok']) {
             ajaxReturnDie('error', $res['error']);
         }
-        addlog('Transfer Antar Bank', 'Posting ' . $res['no_transaksi']);
-        ajaxReturnDie('success', 'Transfer ' . $res['no_transaksi'] . ' berhasil diposting ke jurnal ' . $res['no_jurnal'] . '.', $res);
+        $verb = !empty($res['revised']) ? 'Revisi' : 'Posting';
+        addlog('Transfer Antar Bank', $verb . ' ' . $res['no_transaksi']);
+        ajaxReturnDie('success', 'Transfer ' . $res['no_transaksi'] . (!empty($res['revised']) ? ' berhasil direvisi & diposting ulang ke jurnal ' : ' berhasil diposting ke jurnal ') . $res['no_jurnal'] . '.', $res);
     }
 
     public function ajax_void_transaksi($id = 0)

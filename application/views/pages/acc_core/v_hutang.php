@@ -24,7 +24,7 @@
         <div class="aol-doc-bar" id="apTabs">
             <div class="aol-doc-bar-left">
                 <button type="button" class="aol-green-list-btn acc-tab-btn" data-tab="tab-ap-list" title="Daftar Pembayaran Pembelian"><i class="fas fa-bars"></i></button>
-                <button type="button" class="aol-doc-tab acc-tab-btn active" data-tab="tab-ap-form" style="cursor:pointer;"><i class="fas fa-money-check-alt text-danger"></i> Data Baru</button>
+                <button type="button" class="aol-doc-tab acc-tab-btn active" data-tab="tab-ap-form" style="cursor:pointer;"><i class="fas fa-money-check-alt text-danger"></i> <span id="apFormTabLabel">Data Baru</span></button>
                 <button type="button" class="aol-doc-tab acc-tab-btn" data-tab="tab-ap-aging" style="cursor:pointer;background:#f8fafc;color:#475569;"><i class="fas fa-hourglass-half text-warning"></i> Aging Hutang (AP)</button>
             </div>
         </div>
@@ -49,6 +49,7 @@
             <!-- TAB 2: FORM -->
             <div class="acc-tab-pane active" id="tab-ap-form">
                 <form id="formApPay">
+                    <input type="hidden" name="id" id="ap_id" value="0">
                     <input type="hidden" name="nama_pemasok" id="ap_nama_sup">
                     <div class="aol-form-shell">
                     <div class="aol-form-main">
@@ -174,7 +175,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 var badge = r.status === 'POSTED' ? 'acc-badge-open' : 'acc-badge-locked';
                 var jrn = r.id_jurnal ? '<button type="button" class="btn btn-sm btn-link acc-code p-0 btn-jrn-ap" data-jid="' + r.id_jurnal + '">' + esc(r.no_jurnal || 'Jurnal') + '</button>' : '-';
                 var act = '<a href="' + baseUrl + 'acc_hutang/print_voucher/' + r.id + '" target="_blank" class="btn btn-sm btn-outline-secondary mr-1" title="Cetak Voucher A4"><i class="fas fa-print"></i></a>';
-                if (r.status === 'POSTED') act += '<button type="button" class="btn btn-sm btn-outline-danger btn-void-ap" data-id="' + r.id + '" data-no="' + esc(r.no_pembayaran) + '"><i class="fas fa-ban"></i></button>';
+                if (r.status === 'POSTED') {
+                    act += '<button type="button" class="btn btn-sm btn-outline-primary mr-1 btn-edit-ap" data-id="' + r.id + '" title="Edit / Revisi"><i class="fas fa-edit"></i></button>';
+                    act += '<button type="button" class="btn btn-sm btn-outline-danger btn-void-ap" data-id="' + r.id + '" data-no="' + esc(r.no_pembayaran) + '"><i class="fas fa-ban"></i></button>';
+                }
                 html += '<tr><td>' + esc(r.tgl_pembayaran) + '</td><td class="acc-code">' + esc(r.no_pembayaran) + '</td><td class="font-weight-semibold">' + esc(r.nama_pemasok) + '</td><td>' + esc((r.kode_akun || '') + ' ' + (r.nama_kas_bank || '')) + '</td><td class="acc-num font-weight-bold text-danger">Rp ' + fmtNum(r.total_bayar_idr) + '</td><td class="acc-num">Rp ' + fmtNum(r.selisih_kurs_idr) + '</td><td>' + jrn + '</td><td class="text-center"><span class="acc-badge ' + badge + '">' + esc(r.status) + '</span></td><td class="text-center">' + act + '</td></tr>';
             });
             $('#tbodyApList').html(html);
@@ -185,13 +189,16 @@ document.addEventListener('DOMContentLoaded', function() {
     function loadOpenBills() {
         var key = $('#ap_supplier').val();
         var opt = $('#ap_supplier option:selected');
-        $('#ap_nama_sup').val(opt.val() ? opt.data('nama') : '');
-        $.getJSON(baseUrl + 'acc_hutang/ajax_open_bills', { supplier_key: key }, function(res) {
+        if (opt.val()) $('#ap_nama_sup').val(opt.data('nama'));
+        var payId = parseInt($('#ap_id').val() || '0', 10);
+        $.getJSON(baseUrl + 'acc_hutang/ajax_open_bills', { supplier_key: key, include_payment_id: payId }, function(res) {
             var rows = res.data || [];
             if (!rows.length) { $('#tbodyUnpaidBills').html('<tr><td colspan="7" class="text-center py-4 text-muted">Tidak ada tagihan hutang yang belum lunas.</td></tr>'); return; }
             var html = '';
             rows.forEach(function(r) {
-                var initAmt = (preselectBillId > 0 && parseInt(r.id, 10) === preselectBillId) ? r.sisa_hutang_orig : 0;
+                var initAmt = (r.allocated_orig !== undefined && parseFloat(r.allocated_orig) > 0)
+                    ? r.allocated_orig
+                    : ((preselectBillId > 0 && parseInt(r.id, 10) === preselectBillId) ? r.sisa_hutang_orig : 0);
                 html += '<tr><td class="acc-code">' + esc(r.no_bill) + '<input type="hidden" name="alloc_id_pembelian[]" value="' + r.id + '"></td><td>' + esc(r.nama_pemasok) + '</td><td>' + esc(r.tgl_jatuh_tempo || '-') + '</td><td class="acc-num">' + esc(r.currency_code) + ' @ ' + fmtNum(r.kurs) + '</td><td class="acc-num font-weight-bold text-danger">' + esc(r.currency_code) + ' ' + fmtNum(r.sisa_hutang_orig) + '</td><td><input type="number" step="0.01" min="0" max="' + r.sisa_hutang_orig + '" class="form-control form-control-sm text-right ap-alloc-amt ap-calc" name="alloc_jumlah_bayar[]" value="' + initAmt + '"></td><td class="text-center"><button type="button" class="btn btn-sm btn-outline-success btn-fill-ap" data-sisa="' + r.sisa_hutang_orig + '">Full</button></td></tr>';
             });
             preselectBillId = 0;
@@ -239,10 +246,42 @@ document.addEventListener('DOMContentLoaded', function() {
     $(document).on('click', '.btn-fill-ap', function() { $(this).closest('tr').find('.ap-alloc-amt').val($(this).data('sisa')); recalcAp(); });
     $(document).on('input', '.ap-calc', recalcAp);
 
+    function resetApForm() {
+        $('#formApPay')[0].reset();
+        $('#ap_id').val('0');
+        $('#ap_nama_sup').val('');
+        $('#ap_tgl').val('<?= date('Y-m-d') ?>');
+        $('#ap_kurs').val('1');
+        $('#apFormTabLabel').text('Data Baru');
+        loadOpenBills();
+    }
+
+    $(document).on('click', '.btn-edit-ap', function() {
+        var id = $(this).data('id');
+        $.getJSON(baseUrl + 'acc_hutang/ajax_detail_payment/' + id, function(res) {
+            if (!res || res.status !== 'success' || !res.data) { Swal.fire('Gagal', (res && res.msg) || 'Data tidak ditemukan.', 'error'); return; }
+            var r = res.data;
+            $('#ap_id').val(r.id);
+            var supKey = (r.sumber_pemasok && parseInt(r.id_pemasok || 0, 10) > 0) ? (r.sumber_pemasok + ':' + r.id_pemasok) : '';
+            $('#ap_supplier').val(supKey);
+            $('#ap_nama_sup').val(r.nama_pemasok || '');
+            $('#formApPay select[name="id_coa_kas_bank"]').val(r.id_coa_kas_bank);
+            $('#ap_tgl').val(r.tgl_pembayaran);
+            $('#formApPay select[name="metode_bayar"]').val(r.metode_bayar || 'TRANSFER');
+            $('#formApPay input[name="no_referensi"]').val(r.no_referensi || '');
+            $('#ap_curr').val(r.currency_code || 'IDR');
+            $('#ap_kurs').val(r.kurs_bayar || 1);
+            $('#ap_bankfee').val(r.biaya_bank_idr || 0);
+            $('#formApPay input[name="catatan"]').val(r.catatan || '');
+            $('#apFormTabLabel').text('Revisi: ' + r.no_pembayaran);
+            $('#apTabs .acc-tab-btn[data-tab="tab-ap-form"]').click();
+        });
+    });
+
     $('#formApPay').on('submit', function(e) {
         e.preventDefault();
         $.post(baseUrl + 'acc_hutang/ajax_post_payment', $(this).serialize(), function(res) {
-            if (res.status === 'success') { Swal.fire('Berhasil', res.msg, 'success'); $('#formApPay')[0].reset(); $('#apTabs .acc-tab-btn[data-tab="tab-ap-list"]').click(); }
+            if (res.status === 'success') { Swal.fire('Berhasil', res.msg, 'success'); resetApForm(); $('#apTabs .acc-tab-btn[data-tab="tab-ap-list"]').click(); }
             else Swal.fire('Gagal', res.msg, 'error');
         }, 'json');
     });
@@ -269,11 +308,7 @@ document.addEventListener('DOMContentLoaded', function() {
         });
     });
 
-    $('#btnResetApForm').on('click', function() {
-        $('#formApPay')[0].reset();
-        $('#ap_tgl').val('<?= date('Y-m-d') ?>');
-        loadOpenBills();
-    });
+    $('#btnResetApForm').on('click', resetApForm);
     $('#btnFilterAp').on('click', loadList);
     $('#btnLoadApAging').on('click', loadAging);
     var apParams = new URLSearchParams(window.location.search);

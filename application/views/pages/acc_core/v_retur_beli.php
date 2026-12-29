@@ -40,10 +40,11 @@
         <div class="aol-doc-bar">
             <div class="aol-doc-bar-left">
                 <button type="button" class="aol-green-list-btn" id="btnBackRb" title="Daftar Retur Pembelian"><i class="fas fa-bars"></i></button>
-                <div class="aol-doc-tab"><i class="fas fa-undo-alt text-danger"></i> Data Baru</div>
+                <div class="aol-doc-tab" id="rbFormTitle"><i class="fas fa-undo-alt text-danger"></i> Data Baru</div>
             </div>
         </div>
         <form id="formRb">
+        <input type="hidden" name="id" id="rb_id" value="0">
         <div class="aol-form-shell">
         <div class="aol-form-main">
                 <div class="row">
@@ -85,7 +86,7 @@
             <button type="submit" class="aol-rail-btn aol-rail-save" title="Posting Retur Pembelian"><i class="fas fa-save"></i></button>
             <div class="aol-rail-cap">Simpan</div>
 
-            <button type="reset" class="aol-rail-btn aol-rail-new" title="Reset Form Baru"><i class="fas fa-plus"></i></button>
+            <button type="button" class="aol-rail-btn aol-rail-new" id="btnResetRbForm" title="Reset Form Baru"><i class="fas fa-plus"></i></button>
             <div class="aol-rail-cap">Baru</div>
         </div>
         </div>
@@ -120,14 +121,27 @@ document.addEventListener('DOMContentLoaded', function() {
             rows.forEach(function(r) {
                 var badge = r.status === 'POSTED' ? 'acc-badge-open' : 'acc-badge-locked';
                 var jrn = r.id_jurnal ? '<button type="button" class="btn btn-sm btn-link acc-code p-0 btn-jrn-rb" data-jid="' + r.id_jurnal + '">' + esc(r.no_jurnal || 'Jurnal') + '</button>' : '-';
-                var act = r.status === 'POSTED' ? '<button type="button" class="btn btn-sm btn-outline-danger btn-void-rb" data-id="' + r.id + '" data-no="' + esc(r.no_retur) + '"><i class="fas fa-ban"></i></button>' : '-';
+                var act = r.status === 'POSTED'
+                    ? '<button type="button" class="btn btn-sm btn-outline-primary mr-1 btn-edit-rb" data-id="' + r.id + '" title="Edit / Revisi"><i class="fas fa-edit"></i></button><button type="button" class="btn btn-sm btn-outline-danger btn-void-rb" data-id="' + r.id + '" data-no="' + esc(r.no_retur) + '"><i class="fas fa-ban"></i></button>'
+                    : '-';
                 html += '<tr><td>' + esc(r.tgl_retur) + '</td><td class="acc-code">' + esc(r.no_retur) + '</td><td class="acc-code">' + esc(r.no_bill || '-') + '</td><td>' + esc(r.nama_pemasok) + '</td><td>' + esc(r.nama_gudang || '-') + '</td><td class="acc-num font-weight-bold text-danger">' + esc(r.currency_code) + ' ' + fmtNum(r.total_retur_orig) + '</td><td>' + jrn + '</td><td class="text-center"><span class="acc-badge ' + badge + '">' + esc(r.status) + '</span></td><td class="text-center">' + act + '</td></tr>';
             });
             $('#tbodyRbList').html(html);
         });
     }
 
-    $('#btnNewRb').on('click', function() { $('#rbListWrap').addClass('d-none'); $('#rbFormWrap').removeClass('d-none'); });
+    var pendingRbLines = null;
+    function resetRbForm() {
+        $('#formRb')[0].reset();
+        $('#rb_id').val('0');
+        pendingRbLines = null;
+        $('#formRb input[name="tgl_retur"]').val('<?= date('Y-m-d') ?>');
+        $('#rbFormTitle').html('<i class="fas fa-undo-alt text-danger"></i> Data Baru');
+        $('#tbodyRbItems').html('<tr><td colspan="5" class="text-center py-4 text-muted">Pilih Faktur Pembelian untuk memuat rincian barang.</td></tr>');
+        recalcRb();
+    }
+    $('#btnResetRbForm').on('click', resetRbForm);
+    $('#btnNewRb').on('click', function() { resetRbForm(); $('#rbListWrap').addClass('d-none'); $('#rbFormWrap').removeClass('d-none'); });
     $('#btnBackRb').on('click', function() { $('#rbFormWrap').addClass('d-none'); $('#rbListWrap').removeClass('d-none'); loadList(); });
 
     $('#rb_bill').on('change', function() {
@@ -136,9 +150,11 @@ document.addEventListener('DOMContentLoaded', function() {
         $.getJSON(baseUrl + 'acc_retur_beli/ajax_get_bill_items/' + id, function(res) {
             if (res.status !== 'success') return;
             var b = res.data;
-            if (b.id_gudang) $('#rb_gudang').val(b.id_gudang);
+            if (b.id_gudang && !pendingRbLines) $('#rb_gudang').val(b.id_gudang);
             var html = '';
             (b.lines || []).forEach(function(l) {
+                var initQ = 0;
+                if (pendingRbLines && pendingRbLines[l.id]) initQ = pendingRbLines[l.id].qty_retur;
                 html += '<tr><td class="font-weight-semibold">' + esc(l.nama_item) +
                     '<input type="hidden" name="ret_id_detail[]" value="' + l.id + '">' +
                     '<input type="hidden" name="ret_id_barang[]" value="' + (l.id_barang || 0) + '">' +
@@ -147,11 +163,32 @@ document.addEventListener('DOMContentLoaded', function() {
                     '<input type="hidden" class="rb-hrg" name="ret_harga[]" value="' + l.harga_satuan_orig + '"></td>' +
                     '<td class="acc-num">' + fmtNum(l.qty) + '</td>' +
                     '<td class="acc-num">' + fmtNum(l.harga_satuan_orig) + '</td>' +
-                    '<td><input type="number" step="0.01" min="0" max="' + l.qty + '" class="form-control form-control-sm text-right rb-qty" name="ret_qty[]" value="0"></td>' +
+                    '<td><input type="number" step="0.01" min="0" max="' + l.qty + '" class="form-control form-control-sm text-right rb-qty" name="ret_qty[]" value="' + initQ + '"></td>' +
                     '<td class="acc-num font-weight-bold rb-sub">0,00</td></tr>';
             });
+            pendingRbLines = null;
             $('#tbodyRbItems').html(html);
             recalcRb();
+        });
+    });
+
+    $(document).on('click', '.btn-edit-rb', function() {
+        var id = $(this).data('id');
+        $.getJSON(baseUrl + 'acc_retur_beli/ajax_detail/' + id, function(res) {
+            if (!res || res.status !== 'success' || !res.data) { Swal.fire('Gagal', (res && res.msg) || 'Gagal memuat retur.', 'error'); return; }
+            var r = res.data;
+            $('#rb_id').val(r.id);
+            if ($('#rb_bill option[value="' + r.id_pembelian + '"]').length === 0) {
+                $('#rb_bill').append('<option value="' + r.id_pembelian + '">' + esc((r.no_bill || ('Bill #' + r.id_pembelian)) + ' | ' + (r.nama_pemasok || '')) + '</option>');
+            }
+            $('#rb_gudang').val(r.id_gudang || '');
+            $('#formRb input[name="tgl_retur"]').val(r.tgl_retur || '');
+            $('#formRb input[name="catatan"]').val(r.catatan || '');
+            $('#rbFormTitle').html('<i class="fas fa-edit text-primary"></i> Revisi: ' + esc(r.no_retur));
+            pendingRbLines = {};
+            (r.lines || []).forEach(function(l) { pendingRbLines[l.id_pembelian_detail] = l; });
+            $('#rb_bill').val(String(r.id_pembelian)).trigger('change');
+            $('#rbListWrap').addClass('d-none'); $('#rbFormWrap').removeClass('d-none');
         });
     });
 
@@ -160,7 +197,7 @@ document.addEventListener('DOMContentLoaded', function() {
     $('#formRb').on('submit', function(e) {
         e.preventDefault();
         $.post(baseUrl + 'acc_retur_beli/ajax_post', $(this).serialize(), function(res) {
-            if (res.status === 'success') { Swal.fire('Berhasil', res.msg, 'success'); $('#formRb')[0].reset(); $('#rbFormWrap').addClass('d-none'); $('#rbListWrap').removeClass('d-none'); loadList(); }
+            if (res.status === 'success') { Swal.fire('Berhasil', res.msg, 'success'); resetRbForm(); $('#rbFormWrap').addClass('d-none'); $('#rbListWrap').removeClass('d-none'); loadList(); }
             else Swal.fire('Gagal', res.msg, 'error');
         }, 'json');
     });

@@ -62,17 +62,28 @@ class Acc_hutang extends CI_Controller
         ajaxReturnDie('success', 'OK', $rows);
     }
 
+    public function ajax_detail_payment($id = 0)
+    {
+        $this->_requireAjaxAccess();
+        $row = $this->md_acc_purchase->getApPaymentById((int) $id);
+        if (!$row) {
+            ajaxReturnDie('error', 'Data pembayaran hutang tidak ditemukan.');
+        }
+        ajaxReturnDie('success', 'OK', $row);
+    }
+
     public function ajax_open_bills()
     {
         $this->_requireAjaxAccess();
         $supKey = trim((string) $this->input->get_post('supplier_key', true));
+        $includePayId = (int) $this->input->get_post('include_payment_id', true);
         $sumber = '';
         $idSup  = 0;
         if ($supKey !== '' && strpos($supKey, ':') !== false) {
             list($sumber, $idStr) = explode(':', $supKey, 2);
             $idSup = (int) $idStr;
         }
-        ajaxReturnDie('success', 'OK', $this->md_acc_purchase->getUnpaidBills($sumber, $idSup));
+        ajaxReturnDie('success', 'OK', $this->md_acc_purchase->getUnpaidBills($sumber, $idSup, $includePayId));
     }
 
     public function ajax_post_payment()
@@ -87,6 +98,7 @@ class Acc_hutang extends CI_Controller
         }
 
         $header = [
+            'id'             => (int) $this->input->post('id', true),
             'tgl_pembayaran' => trim((string) $this->input->post('tgl_pembayaran', true)),
             'sumber_pemasok' => $sumber,
             'id_pemasok'     => $idSup,
@@ -128,8 +140,9 @@ class Acc_hutang extends CI_Controller
         if (!$res['ok']) {
             ajaxReturnDie('error', $res['error']);
         }
-        addlog('Pembayaran Hutang AP', 'Posting AP Payment ' . $res['no_pembayaran']);
-        ajaxReturnDie('success', 'Pembayaran hutang ' . $res['no_pembayaran'] . ' berhasil diposting.', $res);
+        $verb = !empty($res['revised']) ? 'Revisi' : 'Posting';
+        addlog('Pembayaran Hutang AP', $verb . ' AP Payment ' . $res['no_pembayaran']);
+        ajaxReturnDie('success', 'Pembayaran hutang ' . $res['no_pembayaran'] . (!empty($res['revised']) ? ' berhasil direvisi & diposting ulang.' : ' berhasil diposting.'), $res);
     }
 
     public function ajax_void_payment($id = 0)

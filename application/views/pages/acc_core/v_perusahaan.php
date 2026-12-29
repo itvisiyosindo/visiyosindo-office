@@ -81,7 +81,7 @@ document.addEventListener('DOMContentLoaded', function() {
     var activeTab = '<?= htmlspecialchars($active_tab) ?>';
     var divisiMaster = <?= json_encode($divisi_list ?? [], JSON_UNESCAPED_UNICODE) ?>;
     var cachedRows = [];
-    function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+    function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
     function fmtNum(v) { return Number(v || 0).toLocaleString('id-ID', { minimumFractionDigits: 0, maximumFractionDigits: 2 }); }
 
     function loadTab(tab) {
@@ -145,10 +145,10 @@ document.addEventListener('DOMContentLoaded', function() {
                 tb += '<tr><td class="font-weight-semibold">' + esc(r.nama) + '<div class="small text-muted">' + esc(r.email || '') + '</div></td><td class="acc-code">' + esc(r.kode_sales || '-') + '</td><td>' + esc(r.nama_divisi || 'Pusat') + '</td><td>' + esc(r.komisi_dasar || 'OMSET') + '</td><td class="acc-num">' + fmtNum(r.komisi_persen || 0) + '%</td><td class="acc-num">Rp ' + fmtNum(r.target_bulanan_idr || 0) + '</td><td class="text-center"><button class="btn btn-sm btn-outline-primary btn-edit-prs" data-idx="' + i + '"><i class="fas fa-sliders-h"></i></button></td></tr>';
             });
         } else if (tab === 'nsfp') {
-            th = '<tr><th>Tahun</th><th>No. Surat DJP</th><th>Nomor Awal</th><th>Nomor Akhir</th><th class="text-right">Kuota</th><th class="text-right">Terpakai</th><th class="text-right">Sisa</th><th>Status</th></tr>';
-            rows.forEach(function(r) {
+            th = '<tr><th>Tahun</th><th>No. Surat DJP</th><th>Nomor Awal</th><th>Nomor Akhir</th><th class="text-right">Kuota</th><th class="text-right">Terpakai</th><th class="text-right">Sisa</th><th>Status</th><th class="text-center">Aksi</th></tr>';
+            rows.forEach(function(r, i) {
                 var sisa = Math.max(0, Number(r.jumlah_kuota || 0) - Number(r.jumlah_terpakai || 0));
-                tb += '<tr><td>' + esc(r.tahun_pajak) + '</td><td>' + esc(r.no_surat_djp || '-') + '</td><td class="acc-code">' + esc(r.nomor_awal) + '</td><td class="acc-code">' + esc(r.nomor_akhir) + '</td><td class="acc-num">' + fmtNum(r.jumlah_kuota) + '</td><td class="acc-num">' + fmtNum(r.jumlah_terpakai) + '</td><td class="acc-num font-weight-bold text-primary">' + fmtNum(sisa) + '</td><td><span class="acc-badge acc-badge-open">' + esc(r.status) + '</span></td></tr>';
+                tb += '<tr><td>' + esc(r.tahun_pajak) + '</td><td>' + esc(r.no_surat_djp || '-') + '</td><td class="acc-code">' + esc(r.nomor_awal) + '</td><td class="acc-code">' + esc(r.nomor_akhir) + '</td><td class="acc-num">' + fmtNum(r.jumlah_kuota) + '</td><td class="acc-num">' + fmtNum(r.jumlah_terpakai) + '</td><td class="acc-num font-weight-bold text-primary">' + fmtNum(sisa) + '</td><td><span class="acc-badge ' + (r.status === 'AKTIF' ? 'acc-badge-open' : 'acc-badge-locked') + '">' + esc(r.status) + '</span></td><td class="text-center"><button class="btn btn-sm btn-outline-primary btn-edit-prs" data-idx="' + i + '" title="Edit NSFP"><i class="fas fa-edit"></i></button></td></tr>';
             });
         } else if (tab === 'log') {
             th = '<tr><th style="width:155px;">Waktu</th><th style="width:150px;">Pengguna</th><th style="width:180px;">Modul / Aksi</th><th>Keterangan Audit Trail</th></tr>';
@@ -210,12 +210,15 @@ document.addEventListener('DOMContentLoaded', function() {
                 '<div class="form-group col-6"><label class="acc-form-label">Komisi (%)</label><input type="number" step="0.01" class="form-control" name="komisi_persen" value="' + esc(row.komisi_persen || 0) + '"></div></div>' +
                 '<div class="form-group"><label class="acc-form-label">Target Penjualan Bulanan (IDR)</label><input type="number" step="1000" class="form-control" name="target_bulanan_idr" value="' + esc(row.target_bulanan_idr || 0) + '"></div>';
         } else if (tab === 'nsfp') {
-            $('#modalPrsTitle').text('Tambah Jatah Nomor Seri Faktur Pajak (NSFP)');
-            h += '<div class="form-row"><div class="form-group col-4"><label class="acc-form-label">Tahun Pajak</label><input type="number" class="form-control" name="tahun_pajak" value="<?= date('Y') ?>"></div>' +
-                '<div class="form-group col-8"><label class="acc-form-label">No. Surat DJP / e-Nofa</label><input class="form-control" name="no_surat_djp" placeholder="S-..."></div></div>' +
-                '<div class="form-row"><div class="form-group col-6"><label class="acc-form-label">Nomor Awal *</label><input class="form-control" name="nomor_awal" placeholder="000-26.00000001" required></div>' +
-                '<div class="form-group col-6"><label class="acc-form-label">Nomor Akhir *</label><input class="form-control" name="nomor_akhir" placeholder="000-26.00000500" required></div></div>' +
-                '<div class="form-group"><label class="acc-form-label">Catatan</label><input class="form-control" name="catatan"></div>';
+            $('#modalPrsTitle').text(row.id ? 'Edit Jatah NSFP' : 'Tambah Jatah Nomor Seri Faktur Pajak (NSFP)');
+            var stNsfp = row.status || 'AKTIF';
+            h += '<input type="hidden" name="id" value="' + (row.id || 0) + '">' +
+                '<div class="form-row"><div class="form-group col-4"><label class="acc-form-label">Tahun Pajak</label><input type="number" class="form-control" name="tahun_pajak" value="' + esc(row.tahun_pajak || '<?= date('Y') ?>') + '"></div>' +
+                '<div class="form-group col-8"><label class="acc-form-label">No. Surat DJP / e-Nofa</label><input class="form-control" name="no_surat_djp" value="' + esc(row.no_surat_djp || '') + '" placeholder="S-..."></div></div>' +
+                '<div class="form-row"><div class="form-group col-6"><label class="acc-form-label">Nomor Awal *</label><input class="form-control" name="nomor_awal" value="' + esc(row.nomor_awal || '') + '" placeholder="000-26.00000001" required></div>' +
+                '<div class="form-group col-6"><label class="acc-form-label">Nomor Akhir *</label><input class="form-control" name="nomor_akhir" value="' + esc(row.nomor_akhir || '') + '" placeholder="000-26.00000500" required></div></div>' +
+                '<div class="form-row"><div class="form-group col-5"><label class="acc-form-label">Status</label><select class="form-control" name="status"><option value="AKTIF"' + (stNsfp === 'AKTIF' ? ' selected' : '') + '>AKTIF</option><option value="HABIS"' + (stNsfp === 'HABIS' ? ' selected' : '') + '>HABIS</option><option value="NONAKTIF"' + (stNsfp === 'NONAKTIF' ? ' selected' : '') + '>NONAKTIF</option></select></div>' +
+                '<div class="form-group col-7"><label class="acc-form-label">Catatan</label><input class="form-control" name="catatan" value="' + esc(row.catatan || '') + '"></div></div>';
         }
         $('#modalPrsBody').html(h);
         $('#modalPrs').modal('show');

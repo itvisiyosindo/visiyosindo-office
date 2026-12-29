@@ -50,8 +50,9 @@
 <!-- Modal Manual Input PM -->
 <div class="modal fade" id="modalPm" tabindex="-1">
     <div class="modal-dialog"><div class="modal-content">
-        <div class="modal-header bg-dark text-white"><h5 class="modal-title">Input Faktur Pajak Masukan / PIB</h5><button type="button" class="close text-white" data-dismiss="modal">&times;</button></div>
+        <div class="modal-header bg-dark text-white"><h5 class="modal-title" id="modalPmTitle">Input Faktur Pajak Masukan / PIB</h5><button type="button" class="close text-white" data-dismiss="modal">&times;</button></div>
         <form id="formPm">
+            <input type="hidden" name="id" id="pm_id" value="0">
             <div class="modal-body">
                 <div class="row">
                     <div class="col-6 form-group"><label class="acc-form-label">Sumber</label><select class="form-control" name="sumber_modul"><option value="MANUAL">Pembelian Lokal</option><option value="PIB_IMPOR">PIB Impor</option></select></div>
@@ -72,7 +73,7 @@
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     var baseUrl = '<?= base_url() ?>';
-    function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+    function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
     function fmtNum(v) { return Number(v || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 
     function loadList() {
@@ -89,7 +90,9 @@ document.addEventListener('DOMContentLoaded', function() {
             rows.forEach(function(r) {
                 var isCan = r.status_coretax === 'CANCELLED';
                 var krBtn = '<button type="button" class="btn btn-xs ' + (r.is_dikreditkan == 1 ? 'btn-success' : 'btn-outline-secondary') + ' btn-toggle-kr" data-id="' + r.id + '">' + (r.is_dikreditkan == 1 ? 'Dapat Dikreditkan' : 'Tidak Dikreditkan') + '</button>';
-                var delBtn = !isCan ? '<button type="button" class="btn btn-sm btn-outline-danger btn-del-pm" data-id="' + r.id + '"><i class="fas fa-trash"></i></button>' : '<span class="acc-badge acc-badge-locked">CANCELLED</span>';
+                var delBtn = !isCan
+                    ? '<button type="button" class="btn btn-sm btn-outline-primary mr-1 btn-edit-pm" data-row=\'' + esc(JSON.stringify(r)) + '\' title="Edit"><i class="fas fa-edit"></i></button><button type="button" class="btn btn-sm btn-outline-danger btn-del-pm" data-id="' + r.id + '"><i class="fas fa-trash"></i></button>'
+                    : '<span class="acc-badge acc-badge-locked">CANCELLED</span>';
                 html += '<tr class="' + (isCan ? 'text-muted' : '') + '"><td>' + esc(r.tgl_faktur) + '</td><td><span class="acc-badge acc-badge-system">' + esc(r.sumber_modul) + '</span></td><td class="acc-code">' + esc(r.no_faktur_pajak || r.no_dokumen_sumber) + '</td><td>' + esc(r.lawan_nama) + '</td><td class="acc-num">Rp ' + fmtNum(r.dpp_idr) + '</td><td class="acc-num font-weight-bold text-primary">Rp ' + fmtNum(r.ppn_idr) + '</td><td class="text-center">' + krBtn + '</td><td class="text-center">' + delBtn + '</td></tr>';
             });
             $('#tbodyPm').html(html);
@@ -102,7 +105,21 @@ document.addEventListener('DOMContentLoaded', function() {
             else Swal.fire('Gagal', res.msg, 'error');
         }, 'json');
     });
-    $('#btnAddPm').on('click', function() { $('#formPm')[0].reset(); $('#modalPm').modal('show'); });
+    $('#btnAddPm').on('click', function() { $('#formPm')[0].reset(); $('#pm_id').val('0'); $('#modalPmTitle').text('Input Faktur Pajak Masukan / PIB'); $('#modalPm').modal('show'); });
+    $(document).on('click', '.btn-edit-pm', function() {
+        var r = JSON.parse($(this).attr('data-row') || '{}');
+        $('#pm_id').val(r.id || 0);
+        $('#formPm select[name="sumber_modul"]').val(r.sumber_modul === 'PIB_IMPOR' ? 'PIB_IMPOR' : 'MANUAL');
+        $('#formPm input[name="tgl_faktur"]').val(r.tgl_faktur || '');
+        $('#formPm input[name="no_faktur_pajak"]').val(r.no_faktur_pajak || '');
+        $('#formPm input[name="no_dokumen_sumber"]').val(r.no_dokumen_sumber || '');
+        $('#formPm input[name="lawan_nama"]').val(r.lawan_nama || '');
+        $('#formPm input[name="lawan_npwp"]').val(r.lawan_npwp || '');
+        $('#formPm input[name="dpp_idr"]').val(r.dpp_idr || 0);
+        $('#formPm input[name="ppn_idr"]').val(r.ppn_idr || 0);
+        $('#modalPmTitle').text('Edit Faktur Pajak Masukan');
+        $('#modalPm').modal('show');
+    });
     $('#formPm').on('submit', function(e) {
         e.preventDefault();
         $.post(baseUrl + 'acc_pajak_masukan/ajax_save', $(this).serialize(), function(res) {

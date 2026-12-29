@@ -259,6 +259,82 @@ class Md_acc_ledger extends CI_Model
         ];
     }
 
+    /**
+     * Audit-safe revision of a POSTED manual journal:
+     * Reverses the original journal on its original date and posts a fresh replacement journal atomically.
+     */
+    public function revisePostedJournal($id, array $headerData, array $rawLines, $userId, $accEngine)
+    {
+        $existing = $this->db->where('id', (int) $id)->get('acc_jurnal_header')->row();
+        if (!$existing) {
+            return ['ok' => false, 'error' => 'Jurnal tidak ditemukan.'];
+        }
+        if ($existing->status !== 'POSTED') {
+            return ['ok' => false, 'error' => 'Hanya jurnal POSTED yang direvisi dengan metode ini.'];
+        }
+        if (!empty($existing->reversed_by_id) || !empty($existing->reversal_of_id) || strtoupper((string) $existing->sumber_modul) === 'REVERSAL') {
+            return ['ok' => false, 'error' => 'Jurnal yang sudah dibatalkan atau jurnal balik tidak dapat direvisi.'];
+        }
+        if ((int) $existing->is_auto === 1 && !in_array(strtoupper((string) $existing->sumber_modul), ['MANUAL', 'JURNAL_UMUM'], true)) {
+            return ['ok' => false, 'error' => 'Jurnal otomatis dari modul ' . $existing->sumber_modul . ' harus diedit melalui modul asalnya agar subledger tetap sinkron.'];
+        }
+        if ($accEngine->isJournalReconciled((int) $id)) {
+            return ['ok' => false, 'error' => 'Jurnal ini sudah terekonsiliasi di Rekonsiliasi Bank sehingga tidak dapat direvisi.'];
+        }
+        $oldPer = $accEngine->assertPeriodOpen($existing->tgl_jurnal);
+        if (!$oldPer['ok']) {
+            return $oldPer;
+        }
+        $newPer = $accEngine->assertPeriodOpen($headerData['tgl_jurnal']);
+        if (!$newPer['ok']) {
+            return $newPer;
+        }
+
+        $this->db->trans_begin();
+        $vRes = $accEngine->voidJournal((int) $id, 'Revisi jurnal manual ' . $existing->no_jurnal, $existing->tgl_jurnal, false);
+        if (!$vRes['ok']) {
+            $this->db->trans_rollback();
+            return $vRes;
+        }
+
+        // Keep unique no_jurnal (original number stays on the reversed audit row)
+        $reqNo = trim((string) ($headerData['no_jurnal'] ?? ''));
+        if ($reqNo === '' || $reqNo === $existing->no_jurnal) {
+            $reqNo = '';
+        }
+        if ($reqNo === '' && ($headerData['status'] ?? 'POSTED') === 'DRAFT') {
+            $reqNo = 'DRAFT-' . date('YmdHis') . '-' . rand(100, 999);
+        }
+
+        $newRes = $accEngine->postJournal([
+            'no_jurnal'     => $reqNo,
+            'tgl_jurnal'    => $headerData['tgl_jurnal'],
+            'sumber_modul'  => 'MANUAL',
+            'sumber_no'     => $headerData['sumber_no'] ?? null,
+            'deskripsi'     => $headerData['deskripsi'] ?? ('Revisi dari ' . $existing->no_jurnal),
+            'currency_code' => $headerData['currency_code'] ?? 'IDR',
+            'kurs'          => $headerData['kurs'] ?? 1.0,
+            'id_divisi'     => $headerData['id_divisi'] ?? null,
+            'id_departemen' => $headerData['id_departemen'] ?? null,
+            'id_proyek'     => $headerData['id_proyek'] ?? null,
+            'status'        => $headerData['status'] ?? 'POSTED',
+            'is_auto'       => 0,
+            'created_by'    => $userId,
+        ], $rawLines, false);
+
+        if (!$newRes['ok']) {
+            $this->db->trans_rollback();
+            return $newRes;
+        }
+        if ($this->db->trans_status() === false) {
+            $this->db->trans_rollback();
+            return ['ok' => false, 'error' => 'Gagal merevisi jurnal.'];
+        }
+        $this->db->trans_commit();
+        $newRes['revised_from'] = $existing->no_jurnal;
+        return $newRes;
+    }
+
     public function postDraftJournal($id, $accEngine, $userId = null)
     {
         $journal = $this->getJournalById($id);

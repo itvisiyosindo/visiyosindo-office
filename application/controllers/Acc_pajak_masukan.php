@@ -87,6 +87,9 @@ class Acc_pajak_masukan extends CI_Controller
     public function ajax_save()
     {
         $this->_requireAjaxAccess();
+        if (isAccountingReadOnly()) {
+            ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
+        }
         $id     = (int) $this->input->post('id', true);
         $tgl    = trim((string) $this->input->post('tgl_faktur', true)) ?: date('Y-m-d');
         $dpp    = (float) str_replace(',', '', (string) $this->input->post('dpp_idr', true));
@@ -110,6 +113,13 @@ class Acc_pajak_masukan extends CI_Controller
         ];
 
         if ($id > 0) {
+            $old = $this->db->where('id', $id)->where('arah', 'MASUKAN')->get('acc_faktur_pajak')->row();
+            if (!$old) {
+                ajaxReturnDie('error', 'Faktur Pajak Masukan tidak ditemukan.');
+            }
+            if ($old->status_coretax === 'CANCELLED') {
+                ajaxReturnDie('error', 'Faktur Pajak Masukan yang sudah dibatalkan tidak dapat diedit.');
+            }
             $this->db->where('id', $id)->where('arah', 'MASUKAN')->update('acc_faktur_pajak', $payload);
         } else {
             $payload['arah']          = 'MASUKAN';
@@ -127,6 +137,9 @@ class Acc_pajak_masukan extends CI_Controller
     public function ajax_toggle_kredit($id = 0)
     {
         $this->_requireAjaxAccess();
+        if (isAccountingReadOnly()) {
+            ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
+        }
         $row = $this->db->where('id', (int) $id)->where('arah', 'MASUKAN')->get('acc_faktur_pajak')->row();
         if (!$row) {
             ajaxReturnDie('error', 'Data tidak ditemukan.');
@@ -139,6 +152,9 @@ class Acc_pajak_masukan extends CI_Controller
     public function ajax_delete($id = 0)
     {
         $this->_requireAjaxAccess();
+        if (isAccountingReadOnly()) {
+            ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
+        }
         $this->db->where('id', (int) $id)->where('arah', 'MASUKAN')->update('acc_faktur_pajak', ['status_coretax' => 'CANCELLED', 'updated_at' => date('Y-m-d H:i:s')]);
         ajaxReturnDie('success', 'Faktur Pajak Masukan dibatalkan.', true);
     }

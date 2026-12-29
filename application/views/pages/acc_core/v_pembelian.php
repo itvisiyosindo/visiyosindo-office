@@ -510,10 +510,12 @@ document.addEventListener('DOMContentLoaded', function() {
                 var bPay = r.status_bayar === 'PAID' ? 'acc-badge-open' : (r.status_bayar === 'PARTIAL' ? 'acc-badge-closed' : 'acc-badge-locked');
                 var acts = '<a href="' + baseUrl + 'acc_pembelian/print_bill/' + r.id + '" target="_blank" class="btn btn-sm btn-outline-secondary mr-1" title="Cetak Voucher AP Bill"><i class="fas fa-print"></i></a>';
                 if (r.status_posting === 'DRAFT') {
-                    acts += '<button type="button" class="btn btn-sm btn-outline-primary btn-edit-pb mr-1" data-id="' + r.id + '" title="Edit"><i class="fas fa-edit"></i></button>';
+                    acts += '<button type="button" class="btn btn-sm btn-outline-primary btn-edit-pb mr-1" data-id="' + r.id + '" title="Edit Draft"><i class="fas fa-edit"></i></button>';
                     if ((r.jenis_faktur || 'REGULER') !== 'PROFORMA') {
                         acts += '<button type="button" class="btn btn-sm btn-outline-success btn-post-pb mr-1" data-id="' + r.id + '" data-no="' + esc(r.no_bill) + '" title="Posting"><i class="fas fa-check"></i></button>';
                     }
+                } else if (r.status_posting === 'POSTED' && Number(r.total_terbayar_orig || 0) <= 0.01 && Number(r.total_retur_orig || 0) <= 0.01) {
+                    acts += '<button type="button" class="btn btn-sm btn-outline-primary btn-edit-pb mr-1" data-id="' + r.id + '" title="Edit / Revisi Faktur"><i class="fas fa-edit"></i></button>';
                 }
                 if (r.id_jurnal) acts += '<button type="button" class="btn btn-sm btn-outline-dark btn-view-jrn mr-1" data-jid="' + r.id_jurnal + '" title="Rincian Jurnal"><i class="fas fa-book"></i></button>';
                 if (r.status_posting === 'POSTED' && r.status_bayar !== 'PAID' && Number(r.sisa_hutang_orig) > 0.01) {
@@ -696,7 +698,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     $('#pb_id').val(savedId);
                     if (savedNo) $('#pb_no').val(savedNo);
                     $('#pbFormTitle').html('<i class="fas fa-file-invoice-dollar text-success mr-1"></i>Faktur: ' + esc(savedNo) + ' <span class="badge ' + (submitPostFlag === '1' ? 'badge-success' : 'badge-warning') + ' ml-1">' + (submitPostFlag === '1' ? 'POSTED' : 'DRAFT') + '</span>');
-                    if (submitPostFlag === '1') $('#btnPbDraft, #btnPbPost').hide();
+                    $('#btnPbDraft, #btnPbPost').show();
                 }
                 Swal.fire({
                     icon: 'success',
@@ -727,9 +729,10 @@ document.addEventListener('DOMContentLoaded', function() {
         $.getJSON(baseUrl + 'acc_pembelian/ajax_detail/' + id, function(res) {
             if (res.status !== 'success') return;
             var b = res.data; showForm(false);
-            var isLocked = (b.status_posting === 'POSTED' || b.status_posting === 'VOID');
-            $('#pbFormTitle').html('<i class="fas fa-file-invoice-dollar text-danger mr-1"></i>Faktur: ' + esc(b.no_bill) + ' <span class="badge ' + (b.status_posting === 'POSTED' ? 'badge-success' : (b.status_posting === 'VOID' ? 'badge-danger' : 'badge-warning')) + ' ml-1">' + esc(b.status_posting) + '</span>');
-            $('#btnPbDraft, #btnPbPost').toggle(!isLocked);
+            var canRevise = (b.status_posting === 'DRAFT') || (b.status_posting === 'POSTED' && Number(b.total_terbayar_orig || 0) <= 0.01 && Number(b.total_retur_orig || 0) <= 0.01);
+            var revNote = (b.status_posting === 'POSTED' && canRevise) ? ' <span class="badge badge-info ml-1">Bisa Revisi</span>' : '';
+            $('#pbFormTitle').html('<i class="fas fa-file-invoice-dollar text-danger mr-1"></i>Faktur: ' + esc(b.no_bill) + ' <span class="badge ' + (b.status_posting === 'POSTED' ? 'badge-success' : (b.status_posting === 'VOID' ? 'badge-danger' : 'badge-warning')) + ' ml-1">' + esc(b.status_posting) + '</span>' + revNote);
+            $('#btnPbDraft, #btnPbPost').toggle(canRevise);
             if (b.status_posting === 'POSTED' && b.status_bayar !== 'PAID' && Number(b.sisa_hutang_orig || 0) > 0.01) {
                 var sk = encodeURIComponent((b.sumber_pemasok || 'PEMASOK_UTAMA') + ':' + (b.id_pemasok || 0));
                 $('#btnProsesBayarAp').attr('href', baseUrl + 'acc_hutang?supplier_key=' + sk + '&id_bill=' + b.id).show();
@@ -739,10 +742,13 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#pb_divisi').val(b.id_divisi || '');
             $('#pb_id').val(b.id); $('#pb_no').val(b.no_bill); $('#pb_faktur_sup').val(b.no_faktur_supplier || '');
             $('#pb_fp').val(b.no_faktur_pajak || ''); $('#pb_tgl').val(b.tgl_bill); $('#pb_jth').val(b.tgl_jatuh_tempo || '');
+            $('#pb_id_grn').val(b.id_penerimaan_barang || ''); $('#pb_id_eksp').val(b.id_tagihan_ekspedisi || ''); $('#pb_id_po_sup').val(b.id_po_supplier || '');
             $('#pb_gudang').val(b.id_gudang || ''); $('#pb_curr').val(b.currency_code); $('#pb_kurs').val(b.kurs);
             $('#pb_impor').val(b.is_impor); $('#pb_npwp').val(b.npwp_pemasok || '');
             $('#pb_supplier').val(b.sumber_pemasok + ':' + b.id_pemasok);
             $('#pb_sumber_sup').val(b.sumber_pemasok); $('#pb_id_sup').val(b.id_pemasok); $('#pb_nama_sup').val(b.nama_pemasok);
+            $('#pb_jenis_faktur').val(b.jenis_faktur || 'REGULER'); $('#pb_mode_pajak').val(b.mode_pajak || (b.is_kena_ppn == 1 ? 'PPN_EXCLUDE' : 'NON_PPN'));
+            $('#pb_dp_potong').val(b.dp_potong_orig || 0);
             $('#pb_kena_ppn').prop('checked', b.is_kena_ppn == 1); $('#pb_dpp_lain').prop('checked', b.gunakan_dpp_nilai_lain == 1);
             $('#pb_tarif_ppn').val(b.tarif_ppn); $('#pb_pph_jenis').val(b.pph_jenis); $('#pb_pph_tarif').val(b.pph_tarif);
             $('#pb_disc_hdr').val(b.diskon_orig); $('#pb_biaya_lain').val(b.biaya_lain_orig); $('#pb_catatan').val(b.catatan || '');

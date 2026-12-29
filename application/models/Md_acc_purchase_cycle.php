@@ -258,9 +258,20 @@ class Md_acc_purchase_cycle extends CI_Model
         return array_slice($out, 0, 250);
     }
 
+    public function getPrById($id)
+    {
+        $hdr = $this->db->where('id', (int) $id)->get('acc_permintaan_beli')->row();
+        if (!$hdr) return null;
+        $hdr->items = $this->db->where('id_pr', (int) $id)->order_by('id', 'ASC')->get('acc_permintaan_beli_detail')->result();
+        return $hdr;
+    }
+
     public function savePr(array $h, array $items, $userId, $accEngine)
     {
+        $idEdit = (int) ($h['id'] ?? 0);
         $tgl = !empty($h['tgl_pr']) ? $h['tgl_pr'] : date('Y-m-d');
+        $existing = $idEdit > 0 ? $this->db->where('id', $idEdit)->get('acc_permintaan_beli')->row() : null;
+        if ($idEdit > 0 && !$existing) return ['ok' => false, 'error' => 'Dokumen PR tidak ditemukan.'];
         $clean = [];
         foreach ($items as $it) {
             $nm  = trim((string) ($it['nama_item'] ?? ''));
@@ -276,22 +287,30 @@ class Md_acc_purchase_cycle extends CI_Model
             ];
         }
         if (empty($clean)) return ['ok' => false, 'error' => 'Minimal 1 item permintaan pembelian wajib diisi.'];
-        $no = $accEngine->generateNoDokumen('PR_BELI', 'PR/VYM', $tgl);
+        $no = $existing ? $existing->no_pr : $accEngine->generateNoDokumen('PR_BELI', 'PR/VYM', $tgl);
 
-        $this->db->trans_begin();
-        $this->db->insert('acc_permintaan_beli', [
+        $prPayload = [
             'no_pr'          => $no,
             'tgl_pr'         => $tgl,
             'tgl_dibutuhkan' => !empty($h['tgl_dibutuhkan']) ? $h['tgl_dibutuhkan'] : date('Y-m-d', strtotime($tgl . ' +7 days')),
             'pemohon'        => trim((string) ($h['pemohon'] ?? '')) ?: 'Gudang / Operasional',
             'id_gudang'      => !empty($h['id_gudang']) ? (int) $h['id_gudang'] : null,
             'id_divisi'      => !empty($h['id_divisi']) ? (int) $h['id_divisi'] : null,
-            'status'         => 'OPEN',
+            'status'         => !empty($h['status']) ? strtoupper(trim((string) $h['status'])) : ($existing ? $existing->status : 'OPEN'),
             'catatan'        => trim((string) ($h['catatan'] ?? '')) ?: null,
-            'created_by'     => (int) $userId,
-            'created_at'     => date('Y-m-d H:i:s'),
-        ]);
-        $idPr = (int) $this->db->insert_id();
+        ];
+
+        $this->db->trans_begin();
+        if ($existing) {
+            $idPr = (int) $existing->id;
+            $this->db->where('id', $idPr)->update('acc_permintaan_beli', $prPayload);
+            $this->db->where('id_pr', $idPr)->delete('acc_permintaan_beli_detail');
+        } else {
+            $prPayload['created_by'] = (int) $userId;
+            $prPayload['created_at'] = date('Y-m-d H:i:s');
+            $this->db->insert('acc_permintaan_beli', $prPayload);
+            $idPr = (int) $this->db->insert_id();
+        }
         foreach ($clean as &$c) $c['id_pr'] = $idPr;
         unset($c);
         $this->db->insert_batch('acc_permintaan_beli_detail', $clean);
@@ -300,7 +319,7 @@ class Md_acc_purchase_cycle extends CI_Model
             return ['ok' => false, 'error' => 'Gagal menyimpan PR.'];
         }
         $this->db->trans_commit();
-        return ['ok' => true, 'id' => $idPr, 'no_pr' => $no];
+        return ['ok' => true, 'id' => $idPr, 'no_pr' => $no, 'revised' => (bool) $existing];
     }
 
     /* ==================== PESANAN PEMBELIAN (PO) ==================== */
@@ -323,10 +342,21 @@ class Md_acc_purchase_cycle extends CI_Model
         return $out;
     }
 
+    public function getPoById($id)
+    {
+        $hdr = $this->db->where('id', (int) $id)->get('acc_pesanan_beli')->row();
+        if (!$hdr) return null;
+        $hdr->items = $this->db->where('id_po', (int) $id)->order_by('id', 'ASC')->get('acc_pesanan_beli_detail')->result();
+        return $hdr;
+    }
+
     public function savePo(array $h, array $items, $userId, $accEngine)
     {
+        $idEdit = (int) ($h['id'] ?? 0);
         $sup = trim((string) ($h['nama_pemasok'] ?? ''));
         if ($sup === '') return ['ok' => false, 'error' => 'Nama pemasok wajib diisi.'];
+        $existing = $idEdit > 0 ? $this->db->where('id', $idEdit)->get('acc_pesanan_beli')->row() : null;
+        if ($idEdit > 0 && !$existing) return ['ok' => false, 'error' => 'Dokumen PO tidak ditemukan.'];
         $tgl  = !empty($h['tgl_po']) ? $h['tgl_po'] : date('Y-m-d');
         $curr = strtoupper(trim((string) ($h['currency_code'] ?? 'IDR'))) ?: 'IDR';
         $kurs = max(0.0001, (float) ($h['kurs'] ?? 1));
@@ -352,14 +382,15 @@ class Md_acc_purchase_cycle extends CI_Model
         if (empty($clean)) return ['ok' => false, 'error' => 'Minimal 1 item PO wajib diisi.'];
         $ppn = !empty($h['kena_ppn']) ? round($sub * 0.11, 2) : 0.0;
         $gt  = round($sub + $ppn, 2);
-        $no  = trim((string) ($h['no_po'] ?? '')) ?: $accEngine->generateNoDokumen('PO_BELI', 'PO/VYM', $tgl);
+        $no  = $existing
+            ? $existing->no_po
+            : (trim((string) ($h['no_po'] ?? '')) ?: $accEngine->generateNoDokumen('PO_BELI', 'PO/VYM', $tgl));
 
-        $this->db->trans_begin();
-        $this->db->insert('acc_pesanan_beli', [
+        $poPayload = [
             'no_po'             => $no,
             'tgl_po'            => $tgl,
             'tgl_estimasi_tiba' => !empty($h['tgl_estimasi_tiba']) ? $h['tgl_estimasi_tiba'] : date('Y-m-d', strtotime($tgl . ' +14 days')),
-            'id_pr'             => !empty($h['id_pr']) ? (int) $h['id_pr'] : null,
+            'id_pr'             => !empty($h['id_pr']) ? (int) $h['id_pr'] : ($existing ? $existing->id_pr : null),
             'nama_pemasok'      => $sup,
             'id_divisi'         => !empty($h['id_divisi']) ? (int) $h['id_divisi'] : null,
             'currency_code'     => $curr,
@@ -368,12 +399,21 @@ class Md_acc_purchase_cycle extends CI_Model
             'ppn_orig'          => $ppn,
             'grand_total_orig'  => $gt,
             'grand_total_idr'   => round($gt * $kurs, 2),
-            'status'            => 'OPEN',
+            'status'            => !empty($h['status']) ? strtoupper(trim((string) $h['status'])) : ($existing ? $existing->status : 'OPEN'),
             'catatan'           => trim((string) ($h['catatan'] ?? '')) ?: null,
-            'created_by'        => (int) $userId,
-            'created_at'        => date('Y-m-d H:i:s'),
-        ]);
-        $idPo = (int) $this->db->insert_id();
+        ];
+
+        $this->db->trans_begin();
+        if ($existing) {
+            $idPo = (int) $existing->id;
+            $this->db->where('id', $idPo)->update('acc_pesanan_beli', $poPayload);
+            $this->db->where('id_po', $idPo)->delete('acc_pesanan_beli_detail');
+        } else {
+            $poPayload['created_by'] = (int) $userId;
+            $poPayload['created_at'] = date('Y-m-d H:i:s');
+            $this->db->insert('acc_pesanan_beli', $poPayload);
+            $idPo = (int) $this->db->insert_id();
+        }
         foreach ($clean as &$c) $c['id_po'] = $idPo;
         unset($c);
         $this->db->insert_batch('acc_pesanan_beli_detail', $clean);
@@ -385,7 +425,7 @@ class Md_acc_purchase_cycle extends CI_Model
             return ['ok' => false, 'error' => 'Gagal menyimpan PO Pembelian.'];
         }
         $this->db->trans_commit();
-        return ['ok' => true, 'id' => $idPo, 'no_po' => $no];
+        return ['ok' => true, 'id' => $idPo, 'no_po' => $no, 'revised' => (bool) $existing];
     }
 
     /* ==================== PENERIMAAN BARANG (GRN SYNC + AUTO-JURNAL) ==================== */
@@ -491,11 +531,12 @@ class Md_acc_purchase_cycle extends CI_Model
 
     public function saveHargaPemasok(array $d)
     {
+        $id  = (int) ($d['id'] ?? 0);
         $sup = trim((string) ($d['nama_pemasok'] ?? ''));
         $bid = (int) ($d['id_barang'] ?? 0);
         $hrg = round(max(0, (float) ($d['harga_beli'] ?? 0)), 2);
         if ($sup === '' || $bid <= 0 || $hrg <= 0) return ['ok' => false, 'error' => 'Pemasok, Barang, dan Harga Beli > 0 wajib diisi.'];
-        $this->db->insert('acc_harga_pemasok', [
+        $payload = [
             'nama_pemasok'   => $sup,
             'id_barang'      => $bid,
             'currency_code'  => strtoupper(trim((string) ($d['currency_code'] ?? 'IDR'))) ?: 'IDR',
@@ -504,8 +545,13 @@ class Md_acc_purchase_cycle extends CI_Model
             'lead_time_hari' => max(0, (int) ($d['lead_time_hari'] ?? 7)),
             'tgl_berlaku'    => !empty($d['tgl_berlaku']) ? $d['tgl_berlaku'] : date('Y-m-d'),
             'catatan'        => trim((string) ($d['catatan'] ?? '')) ?: null,
-            'created_at'     => date('Y-m-d H:i:s'),
-        ]);
+        ];
+        if ($id > 0) {
+            $this->db->where('id', $id)->update('acc_harga_pemasok', $payload);
+            return ['ok' => true, 'id' => $id];
+        }
+        $payload['created_at'] = date('Y-m-d H:i:s');
+        $this->db->insert('acc_harga_pemasok', $payload);
         return ['ok' => true, 'id' => (int) $this->db->insert_id()];
     }
 

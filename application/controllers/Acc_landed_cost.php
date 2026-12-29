@@ -96,7 +96,11 @@ class Acc_landed_cost extends CI_Controller
     public function ajax_post()
     {
         $this->_requireAjaxAccess();
+        if (isAccountingReadOnly()) {
+            ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
+        }
         $header = [
+            'id'                      => (int) $this->input->post('id', true),
             'tgl_transaksi'           => trim((string) $this->input->post('tgl_transaksi', true)),
             'id_import'               => (int) $this->input->post('id_import', true),
             'kode_import'             => trim((string) $this->input->post('kode_import', true)),
@@ -122,8 +126,9 @@ class Acc_landed_cost extends CI_Controller
         if (!$res['ok']) {
             ajaxReturnDie('error', $res['error']);
         }
-        addlog('Posting Landed Cost Impor', 'Landed Cost ' . $res['no_dokumen']);
-        ajaxReturnDie('success', 'Landed Cost ' . $res['no_dokumen'] . ' berhasil dialokasikan & diposting ke jurnal ' . $res['no_jurnal'] . '.', $res);
+        $verb = !empty($res['revised']) ? 'Revisi Landed Cost Impor' : 'Posting Landed Cost Impor';
+        addlog($verb, 'Landed Cost ' . $res['no_dokumen']);
+        ajaxReturnDie('success', 'Landed Cost ' . $res['no_dokumen'] . (!empty($res['revised']) ? ' berhasil direvisi & diposting ulang ke jurnal ' : ' berhasil dialokasikan & diposting ke jurnal ') . $res['no_jurnal'] . '.', $res);
     }
 
     public function ajax_void($id = 0)

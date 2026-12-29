@@ -255,6 +255,7 @@ class Md_acc_advance extends CI_Model
 
     public function postAdvance(array $h, $userId, $accEngine)
     {
+        $idEdit    = (int) ($h['id'] ?? 0);
         $rawTipe   = strtoupper(trim((string) ($h['tipe'] ?? 'PENJUALAN')));
         $tipe      = in_array($rawTipe, ['PENJUALAN', 'PEMBELIAN', 'KASBON'], true) ? $rawTipe : 'PENJUALAN';
         $tgl       = !empty($h['tgl_transaksi']) ? date('Y-m-d', strtotime($h['tgl_transaksi'])) : date('Y-m-d');
@@ -269,6 +270,32 @@ class Md_acc_advance extends CI_Model
         $periodCheck = $accEngine->assertPeriodOpen($tgl);
         if (!$periodCheck['ok']) {
             return $periodCheck;
+        }
+
+        $existing = null;
+        if ($idEdit > 0) {
+            $existing = $this->db->where('id', $idEdit)->get('acc_uang_muka')->row();
+            if (!$existing || $existing->status !== 'POSTED') {
+                return ['ok' => false, 'error' => 'Dokumen Uang Muka tidak ditemukan atau sudah VOID.'];
+            }
+            if ((float) $existing->terpakai_orig > 0.01) {
+                return ['ok' => false, 'error' => 'Uang Muka / Kasbon yang sudah dialokasikan atau di-LPJ tidak dapat diedit. Batalkan alokasinya terlebih dahulu.'];
+            }
+            if (!empty($existing->id_jurnal) && $accEngine->isJournalReconciled((int) $existing->id_jurnal)) {
+                return ['ok' => false, 'error' => 'Uang Muka ini sudah terekonsiliasi di Rekonsiliasi Bank dan terkunci dari edit.'];
+            }
+            $oldPer = $accEngine->assertPeriodOpen($existing->tgl_transaksi);
+            if (!$oldPer['ok']) {
+                return ['ok' => false, 'error' => 'Periode tanggal uang muka lama (' . $existing->tgl_transaksi . ') sudah ditutup.'];
+            }
+            if ($this->_tableExistsDirect('acc_faktur_pajak')) {
+                $lockedFp = $this->db->where('sumber_modul', 'UANG_MUKA')->where('sumber_id', $idEdit)
+                    ->where_in('status_coretax', ['EXPORTED', 'APPROVED'])->count_all_results('acc_faktur_pajak');
+                if ($lockedFp > 0) {
+                    return ['ok' => false, 'error' => 'Uang Muka memiliki Faktur Pajak berstatus EXPORTED/APPROVED di Coretax sehingga terkunci dari edit.'];
+                }
+            }
+            $tipe = strtoupper((string) $existing->tipe);
         }
 
         $idCoaUm = (int) ($h['id_coa_uang_muka'] ?? 0);
@@ -306,8 +333,23 @@ class Md_acc_advance extends CI_Model
 
         $this->db->trans_begin();
 
+        if ($existing) {
+            if (!empty($existing->id_jurnal)) {
+                $vOld = $accEngine->voidJournal((int) $existing->id_jurnal, 'Revisi Uang Muka ' . $existing->no_dokumen, $existing->tgl_transaksi, false);
+                if (!$vOld['ok']) {
+                    $this->db->trans_rollback();
+                    return $vOld;
+                }
+            }
+            if ($this->_tableExistsDirect('acc_faktur_pajak')) {
+                $this->db->where('sumber_modul', 'UANG_MUKA')->where('sumber_id', (int) $existing->id)
+                    ->where('status_coretax !=', 'CANCELLED')
+                    ->update('acc_faktur_pajak', ['status_coretax' => 'CANCELLED', 'updated_at' => date('Y-m-d H:i:s')]);
+            }
+        }
+
         $prefix = $tipe === 'PENJUALAN' ? 'DPJ' : ($tipe === 'KASBON' ? 'KSB' : 'DPB');
-        $noDok  = $accEngine->generateNoDokumen('UANG_MUKA_' . $tipe, $prefix, $tgl);
+        $noDok  = $existing ? $existing->no_dokumen : $accEngine->generateNoDokumen('UANG_MUKA_' . $tipe, $prefix, $tgl);
         $now    = date('Y-m-d H:i:s');
 
         $insRow = [
@@ -328,16 +370,21 @@ class Md_acc_advance extends CI_Model
             'no_referensi'     => trim((string) ($h['no_referensi'] ?? '')) ?: null,
             'catatan'          => trim((string) ($h['catatan'] ?? '')) ?: null,
             'status'           => 'POSTED',
-            'created_by'       => $userId,
-            'created_at'       => $now,
         ];
         if ($this->_colExistsDirect('acc_uang_muka', 'is_kena_ppn')) {
             $insRow['is_kena_ppn'] = $isKenaPpn;
             $insRow['dpp_idr']     = $dppIdr;
             $insRow['ppn_idr']     = $ppnIdr;
         }
-        $this->db->insert('acc_uang_muka', $insRow);
-        $idUm = (int) $this->db->insert_id();
+        if ($existing) {
+            $idUm = (int) $existing->id;
+            $this->db->where('id', $idUm)->update('acc_uang_muka', $insRow);
+        } else {
+            $insRow['created_by'] = $userId;
+            $insRow['created_at'] = $now;
+            $this->db->insert('acc_uang_muka', $insRow);
+            $idUm = (int) $this->db->insert_id();
+        }
 
         if ($tipe === 'PENJUALAN') {
             $jLines = [
@@ -385,7 +432,7 @@ class Md_acc_advance extends CI_Model
             return ['ok' => false, 'error' => 'Gagal menyimpan Uang Muka.'];
         }
         $this->db->trans_commit();
-        return ['ok' => true, 'id' => $idUm, 'no_dokumen' => $noDok, 'no_jurnal' => $jRes['no_jurnal']];
+        return ['ok' => true, 'id' => $idUm, 'no_dokumen' => $noDok, 'no_jurnal' => $jRes['no_jurnal'], 'revised' => (bool) $existing];
     }
 
     public function applyAdvanceToDocument($idDp, $idDok, $nominalPakaiOrig, $tglAlokasi, $userId, $accEngine)

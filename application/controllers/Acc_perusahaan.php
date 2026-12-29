@@ -94,6 +94,9 @@ class Acc_perusahaan extends CI_Controller
     public function ajax_save()
     {
         $this->_requireAjaxAccess();
+        if (isAccountingReadOnly()) {
+            ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
+        }
         $entity = strtolower(trim((string) $this->input->post('entity', true)));
         $post   = $this->input->post(null, true) ?: [];
 
@@ -137,6 +140,9 @@ class Acc_perusahaan extends CI_Controller
     public function ajax_delete_syarat($id = 0)
     {
         $this->_requireAjaxAccess();
+        if (isAccountingReadOnly()) {
+            ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
+        }
         $this->md_acc_company->deleteSyarat((int) $id);
         ajaxReturnDie('success', 'Syarat pembayaran dinonaktifkan.', true);
     }

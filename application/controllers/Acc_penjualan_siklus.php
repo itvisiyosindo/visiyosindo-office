@@ -97,9 +97,26 @@ class Acc_penjualan_siklus extends CI_Controller
         ajaxReturnDie('success', 'OK', $this->md_sales_cycle->getOpenInvoicesForTukar($idCust));
     }
 
+    public function ajax_detail_penawaran($id = 0)
+    {
+        $this->_requireAjaxAccess();
+        $row = $this->md_sales_cycle->getPenawaranById((int) $id);
+        if (!$row) ajaxReturnDie('error', 'Penawaran tidak ditemukan.');
+        ajaxReturnDie('success', 'OK', $row);
+    }
+
+    public function ajax_detail_tukar_faktur($id = 0)
+    {
+        $this->_requireAjaxAccess();
+        $row = $this->md_sales_cycle->getTukarFakturById((int) $id);
+        if (!$row) ajaxReturnDie('error', 'Tukar faktur tidak ditemukan.');
+        ajaxReturnDie('success', 'OK', $row);
+    }
+
     public function ajax_save_penawaran()
     {
         $this->_requireAjaxAccess();
+        if (isAccountingReadOnly()) ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
         $bIds = (array) $this->input->post('line_id_barang');
         $nms  = (array) $this->input->post('line_nama_item');
         $qtys = (array) $this->input->post('line_qty');
@@ -122,7 +139,7 @@ class Acc_penjualan_siklus extends CI_Controller
         $res = $this->md_sales_cycle->savePenawaran($post, $items, (int) sessPenggunaId(), $this->acc_engine);
         if (empty($res['ok'])) ajaxReturnDie('error', $res['error'] ?? 'Gagal menyimpan penawaran.');
         addlog('Penawaran Penjualan', 'Simpan SQ ' . ($res['no_penawaran'] ?? ''));
-        ajaxReturnDie('success', 'Penawaran ' . ($res['no_penawaran'] ?? '') . ' berhasil dibuat.', $res);
+        ajaxReturnDie('success', 'Penawaran ' . ($res['no_penawaran'] ?? '') . ' berhasil disimpan.', $res);
     }
 
     public function ajax_post_do($idPb = 0)
@@ -137,13 +154,14 @@ class Acc_penjualan_siklus extends CI_Controller
     public function ajax_save_tukar_faktur()
     {
         $this->_requireAjaxAccess();
+        if (isAccountingReadOnly()) ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
         $invIds = (array) $this->input->post('invoice_ids');
         $post = $this->input->post(null, true) ?: [];
         $post['id_customer'] = $this->md_acc_sales->resolveCustomerId($post['id_customer'] ?? 0);
         $res = $this->md_sales_cycle->saveTukarFaktur($post, $invIds, (int) sessPenggunaId(), $this->acc_engine);
         if (empty($res['ok'])) ajaxReturnDie('error', $res['error'] ?? 'Gagal menyimpan tukar faktur.');
         addlog('Tukar Faktur', 'Simpan ' . ($res['no_tukar_faktur'] ?? ''));
-        ajaxReturnDie('success', 'Tanda Terima Tukar Faktur ' . ($res['no_tukar_faktur'] ?? '') . ' berhasil dibuat.', $res);
+        ajaxReturnDie('success', 'Tanda Terima Tukar Faktur ' . ($res['no_tukar_faktur'] ?? '') . ' berhasil disimpan.', $res);
     }
 
     public function ajax_post_komisi()
@@ -158,6 +176,7 @@ class Acc_penjualan_siklus extends CI_Controller
     public function ajax_save_klaim()
     {
         $this->_requireAjaxAccess();
+        if (isAccountingReadOnly()) ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
         $post = $this->input->post(null, true) ?: [];
         $post['id_customer'] = $this->md_acc_sales->resolveCustomerId($post['id_customer'] ?? 0);
         $res = $this->md_sales_cycle->saveKlaimPelanggan($post, (int) sessPenggunaId(), $this->acc_engine);

@@ -240,6 +240,7 @@
             <div class="modal-body" id="rjBody">Memuat...</div>
             <div class="modal-footer bg-light">
                 <a href="#" target="_blank" id="rjBtnPrint" class="btn-acc-outline"><i class="fas fa-print"></i> Cetak Voucher</a>
+                <button type="button" id="rjBtnEdit" class="btn btn-primary btn-sm" style="display:none;"><i class="fas fa-edit"></i> Edit / Revisi</button>
                 <button type="button" id="rjBtnVoid" class="btn btn-danger btn-sm" style="display:none;"><i class="fas fa-ban"></i> Void / Buat Jurnal Balik</button>
                 <button type="button" class="btn-acc-navy" data-dismiss="modal">Tutup</button>
             </div>
@@ -338,13 +339,15 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#tbodyJrnLines').empty();
 
         if (journalData) {
-            $('#jrnFormTitle').html('<i class="fas fa-edit text-danger"></i> Edit Draft Jurnal: ' + esc(journalData.no_jurnal));
+            var isPostedRev = (journalData.status === 'POSTED');
+            $('#jrnFormTitle').html('<i class="fas fa-edit text-danger"></i> ' + (isPostedRev ? 'Revisi Jurnal POSTED: ' : 'Edit Draft Jurnal: ') + esc(journalData.no_jurnal));
             $('#jrn_id').val(journalData.id);
             $('#jrn_tgl').val(journalData.tgl_jurnal);
-            $('#jrn_no').val(journalData.no_jurnal);
+            $('#jrn_no').val(isPostedRev ? '' : journalData.no_jurnal);
             $('#jrn_currency').val(journalData.currency_code || 'IDR');
             $('#jrn_kurs').val(journalData.kurs || 1);
             $('#jrn_ref').val(journalData.sumber_no || '');
+            $('#jrn_divisi').val(journalData.id_divisi || '');
             $('#jrn_deskripsi').val(journalData.deskripsi || '');
             var curr = journalData.currency_code || 'IDR';
             (journalData.lines || []).forEach(function(l) {
@@ -416,6 +419,9 @@ document.addEventListener('DOMContentLoaded', function() {
                         '<button type="button" class="btn btn-outline-success btn-post-draft" data-id="' + r.id + '" title="Posting"><i class="fas fa-check"></i></button>' +
                         '<button type="button" class="btn btn-outline-danger btn-del-draft" data-id="' + r.id + '" title="Hapus Draft"><i class="fas fa-trash"></i></button>';
                 } else if (r.status === 'POSTED' && !isReversed && !isReversal) {
+                    if (Number(r.is_auto || 0) === 0 || r.sumber_modul === 'MANUAL' || r.sumber_modul === 'JURNAL_UMUM') {
+                        btns += '<button type="button" class="btn btn-outline-primary btn-edit-jrn" data-id="' + r.id + '" title="Edit / Revisi Jurnal"><i class="fas fa-edit"></i></button>';
+                    }
                     btns += '<button type="button" class="btn btn-outline-danger btn-void-jrn" data-id="' + r.id + '" data-no="' + esc(r.no_jurnal) + '" title="Void / Jurnal Balik"><i class="fas fa-ban"></i></button>';
                 }
                 btns += '</div>';
@@ -439,7 +445,7 @@ document.addEventListener('DOMContentLoaded', function() {
         activeModalJurnalId = id;
         $('#rjNo').text('...');
         $('#rjBody').html('<div class="text-center py-4"><i class="fas fa-spinner fa-spin"></i> Memuat rincian jurnal...</div>');
-        $('#rjBtnVoid').hide();
+        $('#rjBtnEdit, #rjBtnVoid').hide();
         $('#rjBtnPrint').attr('href', baseUrl + 'acc_jurnal/print_voucher/' + id);
         $('#modalRincianJurnal').modal('show');
 
@@ -454,6 +460,12 @@ document.addEventListener('DOMContentLoaded', function() {
             var isReversal = (j.sumber_modul === 'REVERSAL' && Number(j.reversal_of_id || 0) > 0);
             if (j.status === 'POSTED' && !isReversed && !isReversal) {
                 $('#rjBtnVoid').show().data('no', j.no_jurnal);
+                if (Number(j.is_auto || 0) === 0 || j.sumber_modul === 'MANUAL' || j.sumber_modul === 'JURNAL_UMUM') {
+                    $('#rjBtnEdit').show().off('click').on('click', function() {
+                        $('#modalRincianJurnal').modal('hide');
+                        showForm(j);
+                    });
+                }
             }
             var badge = isReversed ? 'acc-badge-locked' : (j.status === 'POSTED' ? 'acc-badge-open' : 'acc-badge-closed');
             var statusLbl = isReversed ? 'REVERSED' : (isReversal ? 'REVERSAL' : j.status);

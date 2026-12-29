@@ -85,7 +85,11 @@ class Acc_retur_beli extends CI_Controller
     public function ajax_post()
     {
         $this->_requireAjaxAccess();
+        if (isAccountingReadOnly()) {
+            ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
+        }
         $header = [
+            'id'           => (int) $this->input->post('id', true),
             'id_pembelian' => (int) $this->input->post('id_pembelian', true),
             'id_gudang'    => (int) $this->input->post('id_gudang', true),
             'tgl_retur'    => trim((string) $this->input->post('tgl_retur', true)),
@@ -115,8 +119,9 @@ class Acc_retur_beli extends CI_Controller
         if (!$res['ok']) {
             ajaxReturnDie('error', $res['error']);
         }
-        addlog('Retur Pembelian', 'Posting retur beli ' . $res['no_retur']);
-        ajaxReturnDie('success', 'Retur pembelian ' . $res['no_retur'] . ' berhasil diposting.', $res);
+        $verb = !empty($res['revised']) ? 'Revisi' : 'Posting';
+        addlog('Retur Pembelian', $verb . ' retur beli ' . $res['no_retur']);
+        ajaxReturnDie('success', 'Retur pembelian ' . $res['no_retur'] . (!empty($res['revised']) ? ' berhasil direvisi & diposting ulang.' : ' berhasil diposting.'), $res);
     }
 
     public function ajax_void($id = 0)

@@ -30,8 +30,8 @@
 
 <!-- Modal Aset Baru + Auto-Jurnal -->
 <div class="modal fade" id="modalFaBaru" tabindex="-1"><div class="modal-dialog modal-lg"><div class="modal-content">
-    <div class="modal-header acc-modal-header"><h5 class="modal-title">Catat Perolehan Aset Tetap Baru</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>
-    <form id="formFaBaru"><div class="modal-body">
+    <div class="modal-header acc-modal-header"><h5 class="modal-title" id="modalFaBaruTitle">Catat Perolehan Aset Tetap Baru</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>
+    <form id="formFaBaru"><input type="hidden" name="id" id="fa_id" value="0"><div class="modal-body">
         <div class="form-row">
             <div class="form-group col-md-3"><label class="acc-form-label">Kode Aset</label><input class="form-control" name="kode" placeholder="(Otomatis)"></div>
             <div class="form-group col-md-6"><label class="acc-form-label">Nama Aset Tetap *</label><input class="form-control" name="nama" required></div>
@@ -59,8 +59,8 @@
 
 <!-- Modal Kategori Aset -->
 <div class="modal fade" id="modalFaKat" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
-    <div class="modal-header acc-modal-header"><h5 class="modal-title">Kategori Aset &amp; Kategori Aset Pajak</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>
-    <form id="formFaKat"><div class="modal-body">
+    <div class="modal-header acc-modal-header"><h5 class="modal-title" id="modalFaKatTitle">Kategori Aset &amp; Kategori Aset Pajak</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>
+    <form id="formFaKat"><input type="hidden" name="id" id="fak_id" value="0"><div class="modal-body">
         <div class="form-row"><div class="form-group col-4"><label class="acc-form-label">Kode *</label><input class="form-control" name="kode_kategori" required></div><div class="form-group col-8"><label class="acc-form-label">Nama Kategori *</label><input class="form-control" name="nama_kategori" required></div></div>
         <div class="form-row"><div class="form-group col-5"><label class="acc-form-label">Kelompok Pajak</label><select class="form-control" name="kelompok_fiskal"><option value="KELOMPOK_1">Kelompok 1</option><option value="KELOMPOK_2">Kelompok 2</option><option value="KELOMPOK_3">Kelompok 3</option><option value="KELOMPOK_4">Kelompok 4</option><option value="BANGUNAN_PERMANEN">Bangunan Permanen</option><option value="NON_FISKAL">Non-Fiskal / Tanah</option></select></div>
         <div class="form-group col-4"><label class="acc-form-label">Metode</label><select class="form-control" name="metode_penyusutan"><option value="GARIS_LURUS">Garis Lurus</option><option value="SALDO_MENURUN">Saldo Menurun</option></select></div>
@@ -104,7 +104,7 @@
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     var baseUrl = '<?= base_url() ?>', activeTab = '<?= htmlspecialchars($active_tab) ?>';
-    function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+    function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
     function fmtNum(v) { return Number(v || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 
     function loadTab(tab) {
@@ -113,11 +113,14 @@ document.addEventListener('DOMContentLoaded', function() {
         $.getJSON(baseUrl + 'acc_aset_tetap/ajax_data', { tab: tab }, function(res) {
             var d = (res && res.data) ? res.data : [], th = '', tb = '';
             if (tab === 'daftar') {
-                th = '<tr><th>Kode</th><th>Nama Aset</th><th>Kategori</th><th>Lokasi</th><th>Tgl Beli</th><th>Metode / Umur</th><th class="text-right">Harga Perolehan</th><th>Status</th></tr>';
-                d.forEach(function(r){ tb += '<tr><td class="acc-code font-weight-bold">'+esc(r.kode||'-')+'</td><td class="font-weight-semibold">'+esc(r.nama)+'</td><td>'+esc(r.kategori||'-')+'</td><td>'+esc(r.lokasi_aset||'Kantor Pusat')+'</td><td>'+esc(r.tgl_pembelian||'-')+'</td><td class="small">'+esc((r.metode_penyusutan||'GARIS_LURUS')+' ('+(r.umur_bulan||48)+' bln)')+'</td><td class="acc-num font-weight-bold">Rp '+fmtNum(r.nilai_num)+'</td><td><span class="acc-badge '+(Number(r.dijual)===2?'acc-badge-locked':'acc-badge-open')+'">'+(Number(r.dijual)===2?'DISPOSISI':'AKTIF')+'</span></td></tr>'; });
+                th = '<tr><th>Kode</th><th>Nama Aset</th><th>Kategori</th><th>Lokasi</th><th>Tgl Beli</th><th>Metode / Umur</th><th class="text-right">Harga Perolehan</th><th>Status</th><th class="text-center">Aksi</th></tr>';
+                d.forEach(function(r){
+                    var act = Number(r.dijual)===2 ? '-' : '<button type="button" class="btn btn-xs btn-outline-primary btn-edit-fa" data-row=\''+esc(JSON.stringify(r))+'\' title="Edit Aset"><i class="fas fa-edit"></i></button>';
+                    tb += '<tr><td class="acc-code font-weight-bold">'+esc(r.kode||'-')+'</td><td class="font-weight-semibold">'+esc(r.nama)+'</td><td>'+esc(r.kategori||'-')+'</td><td>'+esc(r.lokasi_aset||'Kantor Pusat')+'</td><td>'+esc(r.tgl_pembelian||'-')+'</td><td class="small">'+esc((r.metode_penyusutan||'GARIS_LURUS')+' ('+(r.umur_bulan||48)+' bln)')+'</td><td class="acc-num font-weight-bold">Rp '+fmtNum(r.nilai_num)+'</td><td><span class="acc-badge '+(Number(r.dijual)===2?'acc-badge-locked':'acc-badge-open')+'">'+(Number(r.dijual)===2?'DISPOSISI':'AKTIF')+'</span></td><td class="text-center">'+act+'</td></tr>';
+                });
             } else if (tab === 'kategori') {
-                th = '<tr><th>Kode</th><th>Nama Kategori Aset</th><th>Kelompok Fiskal</th><th>Metode</th><th class="text-center">Umur (Thn)</th><th class="text-right">Tarif GL %</th><th class="text-right">Tarif SM %</th></tr>';
-                d.forEach(function(r){ tb += '<tr><td class="acc-code font-weight-bold">'+esc(r.kode_kategori)+'</td><td class="font-weight-semibold">'+esc(r.nama_kategori)+'</td><td><span class="badge badge-info">'+esc(r.kelompok_fiskal)+'</span></td><td>'+esc(r.metode_penyusutan)+'</td><td class="text-center">'+r.umur_tahun+' th</td><td class="acc-num">'+Number(r.tarif_gl_pct).toFixed(2)+'%</td><td class="acc-num">'+Number(r.tarif_sm_pct).toFixed(2)+'%</td></tr>'; });
+                th = '<tr><th>Kode</th><th>Nama Kategori Aset</th><th>Kelompok Fiskal</th><th>Metode</th><th class="text-center">Umur (Thn)</th><th class="text-right">Tarif GL %</th><th class="text-right">Tarif SM %</th><th class="text-center">Aksi</th></tr>';
+                d.forEach(function(r){ tb += '<tr><td class="acc-code font-weight-bold">'+esc(r.kode_kategori)+'</td><td class="font-weight-semibold">'+esc(r.nama_kategori)+'</td><td><span class="badge badge-info">'+esc(r.kelompok_fiskal)+'</span></td><td>'+esc(r.metode_penyusutan)+'</td><td class="text-center">'+r.umur_tahun+' th</td><td class="acc-num">'+Number(r.tarif_gl_pct).toFixed(2)+'%</td><td class="acc-num">'+Number(r.tarif_sm_pct).toFixed(2)+'%</td><td class="text-center"><button type="button" class="btn btn-xs btn-outline-primary btn-edit-fak" data-row=\''+esc(JSON.stringify(r))+'\' title="Edit Kategori"><i class="fas fa-edit"></i></button></td></tr>'; });
             } else if (tab === 'perubahan') {
                 th = '<tr><th>No. Dokumen</th><th>Tanggal</th><th>Nama Aset</th><th>Jenis</th><th class="text-right">Nilai Lama</th><th class="text-right">Selisih</th><th class="text-right">Nilai Baru</th><th>Jurnal</th></tr>';
                 d.forEach(function(r){ tb += '<tr><td class="acc-code font-weight-bold">'+esc(r.no_dokumen)+'</td><td>'+esc(r.tgl_perubahan)+'</td><td>'+esc(r.nama_aset)+'</td><td><span class="badge badge-warning">'+esc(r.jenis_perubahan)+'</span></td><td class="acc-num">Rp '+fmtNum(r.nilai_lama_idr)+'</td><td class="acc-num font-weight-bold">Rp '+fmtNum(r.selisih_nilai_idr)+'</td><td class="acc-num text-primary font-weight-bold">Rp '+fmtNum(r.nilai_baru_idr)+'</td><td class="acc-code">'+esc(r.no_jurnal||'-')+'</td></tr>'; });
@@ -132,10 +135,39 @@ document.addEventListener('DOMContentLoaded', function() {
 
     $('#faTabs').on('click', '.acc-tab-btn', function(){ loadTab($(this).data('tab')); });
     $('#btnAddFa').on('click', function(){
-        if (activeTab === 'daftar') { $('#formFaBaru')[0].reset(); $('#modalFaBaru').modal('show'); }
-        else if (activeTab === 'kategori') { $('#formFaKat')[0].reset(); $('#modalFaKat').modal('show'); }
+        if (activeTab === 'daftar') { $('#formFaBaru')[0].reset(); $('#fa_id').val('0'); $('#modalFaBaruTitle').text('Catat Perolehan Aset Tetap Baru'); $('#modalFaBaru').modal('show'); }
+        else if (activeTab === 'kategori') { $('#formFaKat')[0].reset(); $('#fak_id').val('0'); $('#modalFaKatTitle').text('Kategori Aset & Kategori Aset Pajak'); $('#modalFaKat').modal('show'); }
         else if (activeTab === 'perubahan') { $('#formFaRev')[0].reset(); $('#modalFaRev').modal('show'); }
         else if (activeTab === 'pindah') { $('#formFaMove')[0].reset(); $('#modalFaMove').modal('show'); }
+    });
+    $(document).on('click', '.btn-edit-fa', function(){
+        var r = JSON.parse($(this).attr('data-row') || '{}');
+        $('#fa_id').val(r.id || 0);
+        $('#formFaBaru input[name="kode"]').val(r.kode || '');
+        $('#formFaBaru input[name="nama"]').val(r.nama || '');
+        $('#formFaBaru input[name="tgl_pembelian"]').val(r.tgl_pembelian || '');
+        $('#formFaBaru select[name="kategori"]').val(r.kategori || '');
+        $('#formFaBaru input[name="nilai"]').val(r.nilai_num || r.nilai || 0);
+        $('#formFaBaru input[name="lokasi_aset"]').val(r.lokasi_aset || 'Kantor Pusat');
+        $('#formFaBaru select[name="kelompok_fiskal"]').val(r.kelompok_fiskal || '1');
+        $('#formFaBaru select[name="metode_penyusutan"]').val(r.metode_penyusutan || 'GARIS_LURUS');
+        $('#formFaBaru input[name="umur_bulan"]').val(r.umur_bulan || 48);
+        $('#formFaBaru input[name="nilai_residu"]').val(r.nilai_residu || 0);
+        if (r.id_coa_aset) $('#formFaBaru select[name="id_coa_aset"]').val(r.id_coa_aset);
+        $('#formFaBaru input[name="post_jurnal"]').prop('checked', false);
+        $('#modalFaBaruTitle').text('Edit Aset Tetap: ' + (r.kode || ('#' + r.id)));
+        $('#modalFaBaru').modal('show');
+    });
+    $(document).on('click', '.btn-edit-fak', function(){
+        var r = JSON.parse($(this).attr('data-row') || '{}');
+        $('#fak_id').val(r.id || 0);
+        $('#formFaKat input[name="kode_kategori"]').val(r.kode_kategori || '');
+        $('#formFaKat input[name="nama_kategori"]').val(r.nama_kategori || '');
+        $('#formFaKat select[name="kelompok_fiskal"]').val(r.kelompok_fiskal || 'KELOMPOK_1');
+        $('#formFaKat select[name="metode_penyusutan"]').val(r.metode_penyusutan || 'GARIS_LURUS');
+        $('#formFaKat input[name="umur_tahun"]').val(r.umur_tahun || 4);
+        $('#modalFaKatTitle').text('Edit Kategori Aset: ' + (r.kode_kategori || ''));
+        $('#modalFaKat').modal('show');
     });
     $('#formFaBaru').on('submit', function(e){ e.preventDefault(); $.post(baseUrl+'acc_aset_tetap/ajax_save_aset', $(this).serialize(), function(res){ if(res.status==='success'){ $('#modalFaBaru').modal('hide'); Swal.fire('Tersimpan',res.msg,'success'); loadTab('daftar'); } else Swal.fire('Gagal',res.msg,'error'); }, 'json'); });
     $('#formFaKat').on('submit', function(e){ e.preventDefault(); $.post(baseUrl+'acc_aset_tetap/ajax_save_kategori', $(this).serialize(), function(res){ if(res.status==='success'){ $('#modalFaKat').modal('hide'); Swal.fire('Tersimpan',res.msg,'success'); loadTab('kategori'); } else Swal.fire('Gagal',res.msg,'error'); }, 'json'); });

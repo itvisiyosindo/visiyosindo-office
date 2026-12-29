@@ -75,9 +75,22 @@ class Acc_pemindahan_barang extends CI_Controller
         ajaxReturnDie('success', 'OK', $res);
     }
 
+    public function ajax_detail($id = 0)
+    {
+        $this->_requireAjaxAccess();
+        $row = $this->md_acc_transfer->getById((int) $id);
+        if (!$row) {
+            ajaxReturnDie('error', 'Dokumen pemindahan barang tidak ditemukan.');
+        }
+        ajaxReturnDie('success', 'OK', $row);
+    }
+
     public function ajax_save()
     {
         $this->_requireAjaxAccess();
+        if (isAccountingReadOnly()) {
+            ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
+        }
         $bIds   = (array) $this->input->post('line_id_barang');
         $batchs = (array) $this->input->post('line_no_batch');
         $qtys   = (array) $this->input->post('line_qty');
@@ -94,6 +107,7 @@ class Acc_pemindahan_barang extends CI_Controller
         }
 
         $res = $this->md_acc_transfer->postTransfer([
+            'id'                 => (int) $this->input->post('id', true),
             'no_pemindahan'      => trim((string) $this->input->post('no_pemindahan', true)),
             'tgl_pemindahan'     => trim((string) $this->input->post('tgl_pemindahan', true)),
             'id_pengiriman_stok' => (int) $this->input->post('id_pengiriman_stok', true),
@@ -106,8 +120,9 @@ class Acc_pemindahan_barang extends CI_Controller
         if (!$res['ok']) {
             ajaxReturnDie('error', $res['error']);
         }
-        addlog('Pemindahan Barang', 'Posting pemindahan ' . $res['no_pemindahan']);
-        ajaxReturnDie('success', 'Pemindahan Barang ' . $res['no_pemindahan'] . ' berhasil diposting ke Kartu Stok & Jurnal (' . $res['no_jurnal'] . ').', $res);
+        $verb = !empty($res['revised']) ? 'Revisi' : 'Posting';
+        addlog('Pemindahan Barang', $verb . ' pemindahan ' . $res['no_pemindahan']);
+        ajaxReturnDie('success', 'Pemindahan Barang ' . $res['no_pemindahan'] . (!empty($res['revised']) ? ' berhasil direvisi & diposting ulang (' : ' berhasil diposting ke Kartu Stok & Jurnal (') . $res['no_jurnal'] . ').', $res);
     }
 
     public function ajax_void($id = 0)

@@ -464,8 +464,28 @@ class Md_acc_cashbank extends CI_Model
         return $this->db->order_by('t.tgl_transaksi', 'DESC')->order_by('t.id', 'DESC')->limit(250)->get()->result();
     }
 
+    public function getTransaksiById($id)
+    {
+        $hdr = $this->db->select('t.*, ca.kode_akun AS kode_asal, ca.nama_akun AS nama_asal, ct.kode_akun AS kode_tujuan, ct.nama_akun AS nama_tujuan, jh.no_jurnal')
+            ->from('acc_kas_bank_transaksi t')
+            ->join('acc_coa ca', 'ca.id = t.id_coa_asal', 'left')
+            ->join('acc_coa ct', 'ct.id = t.id_coa_tujuan', 'left')
+            ->join('acc_jurnal_header jh', 'jh.id = t.id_jurnal', 'left')
+            ->where('t.id', (int) $id)
+            ->get()
+            ->row();
+        if (!$hdr) {
+            return null;
+        }
+        $hdr->lines = $this->_tableExistsDirect('acc_kas_bank_detail')
+            ? $this->db->where('id_transaksi', (int) $id)->order_by('line_no', 'ASC')->get('acc_kas_bank_detail')->result()
+            : [];
+        return $hdr;
+    }
+
     public function postKasBankTrx(array $h, array $lines, $userId, $accEngine)
     {
+        $idEdit    = (int) ($h['id'] ?? 0);
         $jenis     = strtoupper(trim((string) ($h['jenis_transaksi'] ?? 'KELUAR')));
         $tgl       = !empty($h['tgl_transaksi']) ? date('Y-m-d', strtotime($h['tgl_transaksi'])) : date('Y-m-d');
         $idCoaKas  = (int) ($h['id_coa_asal'] ?? 0);
@@ -478,6 +498,41 @@ class Md_acc_cashbank extends CI_Model
         $periodCheck = $accEngine->assertPeriodOpen($tgl);
         if (!$periodCheck['ok']) {
             return $periodCheck;
+        }
+
+        $existing       = null;
+        $oldBebanRevAmt = 0.0;
+        if ($idEdit > 0) {
+            $existing = $this->getTransaksiById($idEdit);
+            if (!$existing || $existing->status !== 'POSTED') {
+                return ['ok' => false, 'error' => 'Transaksi Kas/Bank tidak ditemukan atau sudah VOID.'];
+            }
+            if (!in_array($existing->jenis_transaksi, ['MASUK', 'KELUAR'], true)) {
+                return ['ok' => false, 'error' => 'Transaksi Transfer hanya bisa diedit melalui tab Transfer Antar Bank.'];
+            }
+            if (!empty($existing->id_jurnal) && $this->isJournalReconciled((int) $existing->id_jurnal)) {
+                return ['ok' => false, 'error' => 'Transaksi Kas/Bank ini sudah terekonsiliasi di Rekonsiliasi Bank dan terkunci dari edit.'];
+            }
+            $oldPer = $accEngine->assertPeriodOpen($existing->tgl_transaksi);
+            if (!$oldPer['ok']) {
+                return ['ok' => false, 'error' => 'Periode tanggal transaksi lama (' . $existing->tgl_transaksi . ') sudah ditutup.'];
+            }
+            if (!empty($existing->id_pencatatan_beban) && $existing->jenis_transaksi === 'KELUAR') {
+                $this->load->model('Md_acc_expense', 'md_acc_expense');
+                $oldBeban = $this->md_acc_expense->getById((int) $existing->id_pencatatan_beban);
+                $oldBebanRevAmt = (float) $existing->nominal_idr;
+                if ($oldBeban && !empty($existing->lines)) {
+                    $sumB = 0.0;
+                    foreach ($existing->lines as $ol) {
+                        if ((int) $ol->id_coa === (int) $oldBeban->id_coa_hutang_beban) {
+                            $sumB = round($sumB + (float) $ol->nominal_idr, 2);
+                        }
+                    }
+                    if ($sumB > 0) {
+                        $oldBebanRevAmt = $sumB;
+                    }
+                }
+            }
         }
 
         $clean    = [];
@@ -520,11 +575,15 @@ class Md_acc_cashbank extends CI_Model
             if ($appliedBebanIdr <= 0.009) {
                 return ['ok' => false, 'error' => 'Baris akun Hutang Beban (' . ($bebanRow->kode_hutang ?? '') . ') wajib ada untuk melunasi ' . $bebanRow->no_beban . '.'];
             }
-            if ($appliedBebanIdr > ((float) $bebanRow->sisa_idr + 0.01)) {
+            $availSisa = (float) $bebanRow->sisa_idr;
+            if ($existing && !empty($existing->id_pencatatan_beban) && (int) $existing->id_pencatatan_beban === (int) $h['id_pencatatan_beban']) {
+                $availSisa = round($availSisa + $oldBebanRevAmt, 2);
+            }
+            if ($appliedBebanIdr > ($availSisa + 0.01)) {
                 return [
                     'ok'    => false,
                     'error' => 'Pembayaran Beban ' . $bebanRow->no_beban . ' (Rp ' . number_format($appliedBebanIdr, 0, ',', '.')
-                        . ') melebihi sisa terutang (Rp ' . number_format((float) $bebanRow->sisa_idr, 0, ',', '.') . ').',
+                        . ') melebihi sisa terutang (Rp ' . number_format($availSisa, 0, ',', '.') . ').',
                 ];
             }
         }
@@ -534,11 +593,15 @@ class Md_acc_cashbank extends CI_Model
             $rekPc = $this->db->where('id_coa', $idCoaKas)->get('acc_rekening_bank')->row();
             if ($rekPc && (int) ($rekPc->is_petty_cash ?? 0) === 1) {
                 $pcStatus = $this->getPettyCashImprestStatus((int) $rekPc->id);
-                if (($pcStatus['saldo_buku_idr'] - $totIdr) < -0.01) {
+                $availPc  = (float) $pcStatus['saldo_buku_idr'];
+                if ($existing && (int) $existing->id_coa_asal === $idCoaKas) {
+                    $availPc += ($existing->jenis_transaksi === 'KELUAR') ? (float) $existing->nominal_idr : -(float) $existing->nominal_idr;
+                }
+                if (($availPc - $totIdr) < -0.01) {
                     return [
                         'ok'    => false,
                         'error' => 'Saldo Kas Kecil (Petty Cash Imprest) tidak mencukupi (Sisa Rp '
-                            . number_format($pcStatus['saldo_buku_idr'], 0, ',', '.')
+                            . number_format($availPc, 0, ',', '.')
                             . ', Kebutuhan Pengisian Kembali Rp '
                             . number_format($pcStatus['replenishment_needed_idr'], 0, ',', '.')
                             . '). Lakukan pengisian kembali (replenishment) terlebih dahulu.',
@@ -549,14 +612,28 @@ class Md_acc_cashbank extends CI_Model
 
         $this->db->trans_begin();
 
+        if ($existing) {
+            if (!empty($existing->id_jurnal)) {
+                $vOld = $accEngine->voidJournal((int) $existing->id_jurnal, 'Revisi Transaksi Kas/Bank ' . $existing->no_transaksi, $existing->tgl_transaksi, false);
+                if (!$vOld['ok']) {
+                    $this->db->trans_rollback();
+                    return $vOld;
+                }
+            }
+            if (!empty($existing->id_pencatatan_beban) && $existing->jenis_transaksi === 'KELUAR' && $oldBebanRevAmt > 0) {
+                $this->load->model('Md_acc_expense', 'md_acc_expense');
+                $this->md_acc_expense->reversePayment((int) $existing->id_pencatatan_beban, $oldBebanRevAmt);
+            }
+        }
+
         $setting = $accEngine->getSetting();
         $prefix  = $jenis === 'MASUK'
             ? ($setting && !empty($setting->prefix_kas_masuk) ? $setting->prefix_kas_masuk : 'KM')
             : ($setting && !empty($setting->prefix_kas_keluar) ? $setting->prefix_kas_keluar : 'KK');
-        $noTrx   = $accEngine->generateNoDokumen('KAS_BANK_' . $jenis, $prefix, $tgl);
+        $noTrx   = $existing ? $existing->no_transaksi : $accEngine->generateNoDokumen('KAS_BANK_' . $jenis, $prefix, $tgl);
         $now     = date('Y-m-d H:i:s');
 
-        $trxInsert = [
+        $trxData = [
             'no_transaksi'    => $noTrx,
             'tgl_transaksi'   => $tgl,
             'jenis_transaksi' => $jenis,
@@ -569,17 +646,24 @@ class Md_acc_cashbank extends CI_Model
             'nominal_idr'     => $totIdr,
             'deskripsi'       => trim((string) ($h['deskripsi'] ?? '')) ?: null,
             'status'          => 'POSTED',
-            'created_by'      => $userId,
-            'created_at'      => $now,
         ];
-        if (!empty($h['id_divisi']) && $this->db->field_exists('id_divisi', 'acc_kas_bank_transaksi')) {
-            $trxInsert['id_divisi'] = (int) $h['id_divisi'];
+        if ($this->db->field_exists('id_divisi', 'acc_kas_bank_transaksi')) {
+            $trxData['id_divisi'] = !empty($h['id_divisi']) ? (int) $h['id_divisi'] : null;
         }
-        if (!empty($h['id_pencatatan_beban']) && $jenis === 'KELUAR' && $this->db->field_exists('id_pencatatan_beban', 'acc_kas_bank_transaksi')) {
-            $trxInsert['id_pencatatan_beban'] = (int) $h['id_pencatatan_beban'];
+        if ($this->db->field_exists('id_pencatatan_beban', 'acc_kas_bank_transaksi')) {
+            $trxData['id_pencatatan_beban'] = (!empty($h['id_pencatatan_beban']) && $jenis === 'KELUAR') ? (int) $h['id_pencatatan_beban'] : null;
         }
-        $this->db->insert('acc_kas_bank_transaksi', $trxInsert);
-        $idTrx = (int) $this->db->insert_id();
+
+        if ($existing) {
+            $idTrx = (int) $existing->id;
+            $this->db->where('id', $idTrx)->update('acc_kas_bank_transaksi', $trxData);
+            $this->db->where('id_transaksi', $idTrx)->delete('acc_kas_bank_detail');
+        } else {
+            $trxData['created_by'] = $userId;
+            $trxData['created_at'] = $now;
+            $this->db->insert('acc_kas_bank_transaksi', $trxData);
+            $idTrx = (int) $this->db->insert_id();
+        }
 
         foreach ($clean as &$cl) {
             $cl['id_transaksi'] = $idTrx;
@@ -631,7 +715,7 @@ class Md_acc_cashbank extends CI_Model
             return ['ok' => false, 'error' => 'Gagal menyimpan transaksi Kas/Bank.'];
         }
         $this->db->trans_commit();
-        return ['ok' => true, 'id' => $idTrx, 'no_transaksi' => $noTrx, 'id_jurnal' => (int) $jRes['id_jurnal'], 'no_jurnal' => $jRes['no_jurnal']];
+        return ['ok' => true, 'id' => $idTrx, 'no_transaksi' => $noTrx, 'id_jurnal' => (int) $jRes['id_jurnal'], 'no_jurnal' => $jRes['no_jurnal'], 'revised' => (bool) $existing];
     }
 
     /**
@@ -706,6 +790,7 @@ class Md_acc_cashbank extends CI_Model
 
     public function postTransferBank(array $h, $userId, $accEngine)
     {
+        $idEdit     = (int) ($h['id'] ?? 0);
         $tgl        = !empty($h['tgl_transaksi']) ? date('Y-m-d', strtotime($h['tgl_transaksi'])) : date('Y-m-d');
         $idAsal     = (int) ($h['id_coa_asal'] ?? 0);
         $idTuj      = (int) ($h['id_coa_tujuan'] ?? 0);
@@ -728,16 +813,39 @@ class Md_acc_cashbank extends CI_Model
             return $periodCheck;
         }
 
+        $existing = null;
+        if ($idEdit > 0) {
+            $existing = $this->db->where('id', $idEdit)->get('acc_kas_bank_transaksi')->row();
+            if (!$existing || $existing->status !== 'POSTED' || $existing->jenis_transaksi !== 'TRANSFER') {
+                return ['ok' => false, 'error' => 'Dokumen Transfer Bank tidak ditemukan atau sudah VOID.'];
+            }
+            if (!empty($existing->id_jurnal) && $this->isJournalReconciled((int) $existing->id_jurnal)) {
+                return ['ok' => false, 'error' => 'Transfer Bank ini sudah terekonsiliasi di Rekonsiliasi Bank dan terkunci dari edit.'];
+            }
+            $oldPer = $accEngine->assertPeriodOpen($existing->tgl_transaksi);
+            if (!$oldPer['ok']) {
+                return ['ok' => false, 'error' => 'Periode tanggal transfer lama (' . $existing->tgl_transaksi . ') sudah ditutup.'];
+            }
+        }
+
         $calc = self::calculateTransferJournal($nomAsal, $kursAsal, $nomTuj, $kursTuj, $biayaAdmin);
 
         $this->db->trans_begin();
 
+        if ($existing && !empty($existing->id_jurnal)) {
+            $vOld = $accEngine->voidJournal((int) $existing->id_jurnal, 'Revisi Transfer Bank ' . $existing->no_transaksi, $existing->tgl_transaksi, false);
+            if (!$vOld['ok']) {
+                $this->db->trans_rollback();
+                return $vOld;
+            }
+        }
+
         $setting = $accEngine->getSetting();
         $prefix  = ($setting && !empty($setting->prefix_transfer)) ? $setting->prefix_transfer : 'TB';
-        $noTrx   = $accEngine->generateNoDokumen('TRANSFER_BANK', $prefix, $tgl);
+        $noTrx   = $existing ? $existing->no_transaksi : $accEngine->generateNoDokumen('TRANSFER_BANK', $prefix, $tgl);
         $now     = date('Y-m-d H:i:s');
 
-        $this->db->insert('acc_kas_bank_transaksi', [
+        $trfData = [
             'no_transaksi'        => $noTrx,
             'tgl_transaksi'       => $tgl,
             'jenis_transaksi'     => 'TRANSFER',
@@ -756,10 +864,17 @@ class Md_acc_cashbank extends CI_Model
             'selisih_kurs_idr'    => $calc['fx_diff_idr'],
             'deskripsi'           => trim((string) ($h['deskripsi'] ?? '')) ?: 'Transfer Antar Rekening',
             'status'              => 'POSTED',
-            'created_by'          => $userId,
-            'created_at'          => $now,
-        ]);
-        $idTrx = (int) $this->db->insert_id();
+        ];
+
+        if ($existing) {
+            $idTrx = (int) $existing->id;
+            $this->db->where('id', $idTrx)->update('acc_kas_bank_transaksi', $trfData);
+        } else {
+            $trfData['created_by'] = $userId;
+            $trfData['created_at'] = $now;
+            $this->db->insert('acc_kas_bank_transaksi', $trfData);
+            $idTrx = (int) $this->db->insert_id();
+        }
 
         $jLines = [
             ['id_coa' => $idTuj, 'debit_idr' => $calc['debit_tujuan_idr'], 'kredit_idr' => 0, 'currency_code' => $currTuj, 'kurs' => $kursTuj, 'debit_orig' => $nomTuj, 'keterangan' => 'Masuk Transfer ' . $noTrx],
@@ -798,7 +913,7 @@ class Md_acc_cashbank extends CI_Model
             return ['ok' => false, 'error' => 'Gagal memposting transfer antar bank.'];
         }
         $this->db->trans_commit();
-        return ['ok' => true, 'id' => $idTrx, 'no_transaksi' => $noTrx, 'id_jurnal' => (int) $jRes['id_jurnal'], 'no_jurnal' => $jRes['no_jurnal']];
+        return ['ok' => true, 'id' => $idTrx, 'no_transaksi' => $noTrx, 'id_jurnal' => (int) $jRes['id_jurnal'], 'no_jurnal' => $jRes['no_jurnal'], 'revised' => (bool) $existing];
     }
 
     /**

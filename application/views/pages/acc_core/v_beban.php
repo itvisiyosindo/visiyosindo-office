@@ -60,6 +60,7 @@
     <!-- FORM PANEL (Accurate Online Form-First) -->
     <div id="panelBebanForm" class="acc-card" style="overflow:visible;">
         <form id="formBeban">
+            <input type="hidden" name="id" id="bb_id" value="0">
             <div class="aol-doc-bar">
                 <div class="aol-doc-bar-left">
                     <button type="button" class="aol-green-list-btn" id="btnBbOpenList" title="Daftar Pencatatan Beban"><i class="fas fa-bars"></i></button>
@@ -200,6 +201,7 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function resetForm() {
         $('#formBeban')[0].reset();
+        $('#bb_id').val('0');
         $('#bb_tgl').val('<?= date('Y-m-d') ?>');
         $('#bb_jth').val('<?= date('Y-m-d', strtotime('+14 days')) ?>');
         $('#bbFormTitle').html('<i class="fas fa-receipt text-danger"></i> Data Baru');
@@ -232,6 +234,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     act += '<a href="' + baseUrl + 'acc_jurnal?view_id=' + r.id_jurnal + '" class="btn btn-sm btn-outline-info mr-1" title="Rincian Jurnal"><i class="fas fa-book"></i></a>';
                 }
                 if (r.status === 'POSTED' && parseFloat(r.total_dibayar_idr || 0) <= 0.01) {
+                    act += '<button type="button" class="btn btn-sm btn-outline-primary btn-edit-bb mr-1" data-id="' + r.id + '" title="Edit / Revisi"><i class="fas fa-edit"></i></button>';
                     act += '<button type="button" class="btn btn-sm btn-outline-danger btn-void-bb" data-id="' + r.id + '" data-no="' + esc(r.no_beban) + '" title="Void"><i class="fas fa-ban"></i></button>';
                 }
                 html += '<tr>' +
@@ -256,6 +259,26 @@ document.addEventListener('DOMContentLoaded', function() {
     $('#btnToggleBebanMode').on('click', function() { if ($('#panelBebanForm').is(':visible')) showList(); else showForm(); });
     $('#btnFilterBb').on('click', loadList);
     $('#btnAddBbLine').on('click', function() { addLine(); });
+    $(document).on('click', '.btn-edit-bb', function() {
+        var id = $(this).data('id');
+        $.getJSON(baseUrl + 'acc_beban/ajax_detail/' + id, function(res) {
+            if (!res || res.status !== 'success' || !res.data) return;
+            var b = res.data;
+            $('#bb_id').val(b.id);
+            $('#bb_coa_hutang').val(b.id_coa_hutang_beban || '');
+            $('#bb_tgl').val(b.tgl_beban || '');
+            $('#bb_jth').val(b.tgl_jatuh_tempo || '');
+            $('#bb_no').val(b.no_beban || '');
+            $('#bb_divisi').val(b.id_divisi || '');
+            $('#bb_ket').val(b.keterangan || '');
+            $('#bbFormTitle').html('<i class="fas fa-edit text-primary"></i> Revisi Beban: ' + esc(b.no_beban));
+            $('#btnProsesBayarBeban').attr('href', baseUrl + 'acc_kas_bank?tab=transaksi&beban_id=' + b.id).show();
+            $('#tbodyBbLines').empty();
+            (b.lines || []).forEach(function(l) { addLine(l); });
+            if (!$('#tbodyBbLines tr').length) addLine();
+            showForm();
+        });
+    });
     $(document).on('input', '.bb-nom', recalc);
     $(document).on('click', '.btn-del-bb', function() { if ($('#tbodyBbLines tr').length > 1) { $(this).closest('tr').remove(); recalc(); } });
 

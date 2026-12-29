@@ -179,6 +179,22 @@ class Md_acc_expense extends CI_Model
 
     public function postExpense(array $h, array $lines, $userId, $accEngine)
     {
+        $idEdit   = (int) ($h['id'] ?? 0);
+        $old      = null;
+        if ($idEdit > 0) {
+            $old = $this->db->where('id', $idEdit)->get('acc_pencatatan_beban')->row();
+            if (!$old || $old->status === 'VOID') {
+                return ['ok' => false, 'error' => 'Pencatatan beban tidak ditemukan atau sudah VOID.'];
+            }
+            if ((float) $old->total_dibayar_idr > 0.01) {
+                return ['ok' => false, 'error' => 'Pencatatan beban yang sudah memiliki pelunasan Kas/Bank tidak dapat diedit. Void pembayaran Kas/Bank terlebih dahulu.'];
+            }
+            $oldPer = $accEngine->assertPeriodOpen($old->tgl_beban);
+            if (!$oldPer['ok']) {
+                return $oldPer;
+            }
+        }
+
         $tgl       = !empty($h['tgl_beban']) ? date('Y-m-d', strtotime($h['tgl_beban'])) : date('Y-m-d');
         $jth       = !empty($h['tgl_jatuh_tempo']) ? date('Y-m-d', strtotime($h['tgl_jatuh_tempo'])) : $tgl;
         $idCoaHut  = (int) ($h['id_coa_hutang_beban'] ?? 0);
@@ -227,9 +243,20 @@ class Md_acc_expense extends CI_Model
 
         $this->db->trans_begin();
 
-        $noBeban = !empty($h['no_beban'])
-            ? trim((string) $h['no_beban'])
-            : $accEngine->generateNoDokumen('BEBAN', 'EXP', $tgl);
+        if ($old) {
+            if (!empty($old->id_jurnal)) {
+                $vOld = $accEngine->voidJournal((int) $old->id_jurnal, 'Revisi Pencatatan Beban ' . $old->no_beban, $old->tgl_beban, false);
+                if (!$vOld['ok']) {
+                    $this->db->trans_rollback();
+                    return $vOld;
+                }
+            }
+            $noBeban = !empty($h['no_beban']) ? trim((string) $h['no_beban']) : $old->no_beban;
+        } else {
+            $noBeban = !empty($h['no_beban'])
+                ? trim((string) $h['no_beban'])
+                : $accEngine->generateNoDokumen('BEBAN', 'EXP', $tgl);
+        }
 
         $jLines[] = [
             'id_coa'     => $idCoaHut,
@@ -240,21 +267,38 @@ class Md_acc_expense extends CI_Model
         ];
 
         $now = date('Y-m-d H:i:s');
-        $this->db->insert('acc_pencatatan_beban', [
-            'no_beban'            => $noBeban,
-            'tgl_beban'           => $tgl,
-            'tgl_jatuh_tempo'     => $jth,
-            'id_coa_hutang_beban' => $idCoaHut,
-            'id_divisi'           => $idDivisi,
-            'keterangan'          => $ket ?: null,
-            'total_idr'           => $totalIdr,
-            'total_dibayar_idr'   => 0,
-            'sisa_idr'            => $totalIdr,
-            'status'              => 'POSTED',
-            'created_by'          => $userId,
-            'created_at'          => $now,
-        ]);
-        $idBeban = (int) $this->db->insert_id();
+        if ($old) {
+            $this->db->where('id', $idEdit)->update('acc_pencatatan_beban', [
+                'no_beban'            => $noBeban,
+                'tgl_beban'           => $tgl,
+                'tgl_jatuh_tempo'     => $jth,
+                'id_coa_hutang_beban' => $idCoaHut,
+                'id_divisi'           => $idDivisi,
+                'keterangan'          => $ket ?: null,
+                'total_idr'           => $totalIdr,
+                'total_dibayar_idr'   => 0,
+                'sisa_idr'            => $totalIdr,
+                'status'              => 'POSTED',
+            ]);
+            $this->db->where('id_beban', $idEdit)->delete('acc_pencatatan_beban_detail');
+            $idBeban = $idEdit;
+        } else {
+            $this->db->insert('acc_pencatatan_beban', [
+                'no_beban'            => $noBeban,
+                'tgl_beban'           => $tgl,
+                'tgl_jatuh_tempo'     => $jth,
+                'id_coa_hutang_beban' => $idCoaHut,
+                'id_divisi'           => $idDivisi,
+                'keterangan'          => $ket ?: null,
+                'total_idr'           => $totalIdr,
+                'total_dibayar_idr'   => 0,
+                'sisa_idr'            => $totalIdr,
+                'status'              => 'POSTED',
+                'created_by'          => $userId,
+                'created_at'          => $now,
+            ]);
+            $idBeban = (int) $this->db->insert_id();
+        }
 
         foreach ($cleanLines as &$cl) {
             $cl['id_beban'] = $idBeban;
@@ -293,6 +337,7 @@ class Md_acc_expense extends CI_Model
             'no_beban'  => $noBeban,
             'no_jurnal' => $jRes['no_jurnal'],
             'total_idr' => $totalIdr,
+            'revised'   => (bool) $old,
         ];
     }
 

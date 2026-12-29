@@ -52,7 +52,7 @@
 document.addEventListener('DOMContentLoaded', function() {
     var baseUrl = '<?= base_url() ?>';
     var coas = <?= json_encode(array_map(function($c){ return ['id'=>(int)$c->id,'text'=>$c->kode_akun.' - '.$c->nama_akun]; }, $coa_options)) ?>;
-    function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+    function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
     function fmtNum(v) { return Number(v || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
     function coaOpts() { var h = '<option value="">-- Pilih Akun --</option>'; coas.forEach(function(c){ h += '<option value="'+c.id+'">'+esc(c.text)+'</option>'; }); return h; }
     function addLine(d) {
@@ -65,13 +65,28 @@ document.addEventListener('DOMContentLoaded', function() {
         $.getJSON(baseUrl + 'acc_transaksi_berulang/ajax_list', function(res) {
             var rows = (res && res.data) ? res.data : [], h = '';
             rows.forEach(function(r) {
-                h += '<tr><td class="font-weight-semibold">' + esc(r.nama_template) + '<div class="small text-muted">' + esc(r.keterangan || '') + '</div></td><td><span class="badge badge-info">' + esc(r.frekuensi) + '</span></td><td>' + esc((r.nama_divisi || 'Pusat') + (r.nama_proyek ? ' / ' + r.nama_proyek : '')) + '</td><td class="font-weight-bold text-primary">' + esc(r.tgl_berikutnya) + '</td><td>' + esc(r.tgl_terakhir_jalan || '-') + '</td><td class="acc-num font-weight-bold">Rp ' + fmtNum(r.total_idr) + '</td><td class="text-center">' + (r.jumlah_eksekusi || 0) + 'x</td><td class="text-center"><button class="btn btn-sm btn-success btn-run-rec" data-id="' + r.id + '" data-nama="' + esc(r.nama_template) + '"><i class="fas fa-play mr-1"></i>Jalankan</button></td></tr>';
+                h += '<tr><td class="font-weight-semibold">' + esc(r.nama_template) + '<div class="small text-muted">' + esc(r.keterangan || '') + '</div></td><td><span class="badge badge-info">' + esc(r.frekuensi) + '</span></td><td>' + esc((r.nama_divisi || 'Pusat') + (r.nama_proyek ? ' / ' + r.nama_proyek : '')) + '</td><td class="font-weight-bold text-primary">' + esc(r.tgl_berikutnya) + '</td><td>' + esc(r.tgl_terakhir_jalan || '-') + '</td><td class="acc-num font-weight-bold">Rp ' + fmtNum(r.total_idr) + '</td><td class="text-center">' + (r.jumlah_eksekusi || 0) + 'x</td><td class="text-center text-nowrap"><button type="button" class="btn btn-sm btn-outline-primary mr-1 btn-edit-rec" data-rec=\'' + esc(JSON.stringify(r)) + '\' title="Edit Template"><i class="fas fa-edit"></i></button><button class="btn btn-sm btn-success btn-run-rec" data-id="' + r.id + '" data-nama="' + esc(r.nama_template) + '"><i class="fas fa-play mr-1"></i>Jalankan</button></td></tr>';
             });
             $('#tbodyRecList').html(h || '<tr><td colspan="8" class="text-center py-4 text-muted">Belum ada template transaksi berulang.</td></tr>');
         });
     }
     $('#btnNewRec').on('click', function() {
         $('#formRec')[0].reset(); $('#rec_id').val(0); $('#tbodyRecLines').empty(); addLine(); addLine(); $('#modalRec').modal('show');
+    });
+    $(document).on('click', '.btn-edit-rec', function() {
+        var r = JSON.parse($(this).attr('data-rec') || '{}');
+        $('#rec_id').val(r.id || 0);
+        $('#rec_nama').val(r.nama_template || '');
+        $('#rec_frek').val(r.frekuensi || 'BULANAN');
+        $('#rec_tgl').val(r.tgl_mulai || r.tgl_berikutnya || '');
+        $('#rec_div').val(r.id_divisi || '');
+        $('#rec_proy').val(r.id_proyek || '');
+        $('#rec_ket').val(r.keterangan || '');
+        $('#tbodyRecLines').empty();
+        var lines = [];
+        try { lines = (JSON.parse(r.payload_json || '{}').lines) || []; } catch (e) {}
+        if (lines.length) { lines.forEach(function(ln) { addLine(ln); }); } else { addLine(); addLine(); }
+        $('#modalRec').modal('show');
     });
     $('#btnAddRecLine').on('click', function(){ addLine(); });
     $(document).on('click', '.btn-rm-rl', function(){ if ($('#tbodyRecLines tr').length > 2) $(this).closest('tr').remove(); });

@@ -51,8 +51,9 @@
 <!-- Modal Input Manual PPh -->
 <div class="modal fade" id="modalPph" tabindex="-1">
     <div class="modal-dialog"><div class="modal-content">
-        <div class="modal-header bg-dark text-white"><h5 class="modal-title">Input Bukti Potong PPh Manual</h5><button type="button" class="close text-white" data-dismiss="modal">&times;</button></div>
+        <div class="modal-header bg-dark text-white"><h5 class="modal-title" id="modalPphTitle">Input Bukti Potong PPh Manual</h5><button type="button" class="close text-white" data-dismiss="modal">&times;</button></div>
         <form id="formPph">
+            <input type="hidden" name="id" id="pph_id" value="0">
             <div class="modal-body">
                 <div class="row">
                     <div class="col-4 form-group"><label class="acc-form-label">Pasal PPh</label><select class="form-control" name="jenis_pph"><option value="PPH23">PPh 23</option><option value="PPH42">PPh 4(2)</option><option value="PPH21">PPh 21</option><option value="PPH22">PPh 22</option></select></div>
@@ -75,7 +76,7 @@
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     var baseUrl = '<?= base_url() ?>';
-    function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+    function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'); }
     function fmtNum(v) { return Number(v || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 
     function loadList() {
@@ -93,7 +94,9 @@ document.addEventListener('DOMContentLoaded', function() {
             var html = '';
             rows.forEach(function(r) {
                 var b = r.status_lapor === 'REPORTED' ? 'acc-badge-open' : (r.status_lapor === 'EXPORTED' ? 'acc-badge-system' : 'acc-badge-closed');
-                var act = r.status_lapor !== 'REPORTED' ? '<button type="button" class="btn btn-xs btn-outline-success btn-lapor-pph" data-id="' + r.id + '">Tandai Lapor</button>' : esc(r.no_bukti_potong || 'OK');
+                var act = r.status_lapor !== 'REPORTED'
+                    ? '<button type="button" class="btn btn-xs btn-outline-primary mr-1 btn-edit-pph" data-row=\'' + esc(JSON.stringify(r)) + '\' title="Edit"><i class="fas fa-edit"></i></button><button type="button" class="btn btn-xs btn-outline-success btn-lapor-pph" data-id="' + r.id + '">Tandai Lapor</button>'
+                    : esc(r.no_bukti_potong || 'OK');
                 html += '<tr><td>' + esc(r.tgl_potong) + '</td><td class="acc-code font-weight-bold">' + esc(r.jenis_pph) + '</td><td><small>' + esc(r.arah) + '</small></td><td class="acc-code">' + esc(r.kode_objek_pajak) + '</td><td class="acc-code">' + esc(r.no_dokumen_ref || '-') + '</td><td>' + esc(r.nama_lawan) + '</td><td class="acc-num">Rp ' + fmtNum(r.dpp_bruto_idr) + '</td><td class="acc-num font-weight-bold text-danger">Rp ' + fmtNum(r.pph_idr) + '</td><td class="text-center"><span class="acc-badge ' + b + '">' + esc(r.status_lapor) + '</span></td><td class="text-center">' + act + '</td></tr>';
             });
             $('#tbodyPph').html(html);
@@ -106,7 +109,23 @@ document.addEventListener('DOMContentLoaded', function() {
             else Swal.fire('Gagal', res.msg, 'error');
         }, 'json');
     });
-    $('#btnAddPph').on('click', function() { $('#formPph')[0].reset(); $('#modalPph').modal('show'); });
+    $('#btnAddPph').on('click', function() { $('#formPph')[0].reset(); $('#pph_id').val('0'); $('#modalPphTitle').text('Input Bukti Potong PPh Manual'); $('#modalPph').modal('show'); });
+    $(document).on('click', '.btn-edit-pph', function() {
+        var r = JSON.parse($(this).attr('data-row') || '{}');
+        $('#pph_id').val(r.id || 0);
+        $('#formPph select[name="jenis_pph"]').val(r.jenis_pph || 'PPH23');
+        $('#formPph select[name="arah"]').val(r.arah || 'POTONG_SENDIRI');
+        $('#formPph input[name="tgl_potong"]').val(r.tgl_potong || '');
+        $('#formPph input[name="kode_objek_pajak"]').val(r.kode_objek_pajak || '');
+        $('#formPph input[name="no_dokumen_ref"]').val(r.no_dokumen_ref || '');
+        $('#formPph input[name="nama_lawan"]').val(r.nama_lawan || '');
+        $('#formPph input[name="npwp_lawan"]').val(r.npwp_lawan || '');
+        $('#formPph input[name="dpp_bruto_idr"]').val(r.dpp_bruto_idr || 0);
+        $('#formPph input[name="tarif_persen"]').val(r.tarif_persen || 0);
+        $('#formPph input[name="pph_idr"]').val(r.pph_idr || 0);
+        $('#modalPphTitle').text('Edit Bukti Potong PPh');
+        $('#modalPph').modal('show');
+    });
     $('#formPph').on('submit', function(e) {
         e.preventDefault();
         $.post(baseUrl + 'acc_pph/ajax_save', $(this).serialize(), function(res) {

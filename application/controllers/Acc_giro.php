@@ -60,10 +60,14 @@ class Acc_giro extends CI_Controller
     public function ajax_save()
     {
         $this->_requireAjaxAccess();
+        if (isAccountingReadOnly()) {
+            ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
+        }
         $res = $this->md_acc_company->saveGiro($this->input->post(null, true) ?: [], (int) sessPenggunaId(), $this->acc_engine);
         if (empty($res['ok'])) ajaxReturnDie('error', $res['error'] ?? 'Gagal mencatat giro.');
-        addlog('Giro / Cek Mundur', 'Catat giro ' . ($res['no_dokumen'] ?? '') . ' -> ' . ($res['no_jurnal'] ?? ''));
-        ajaxReturnDie('success', 'Giro ' . ($res['no_dokumen'] ?? '') . ' dicatat (' . ($res['no_jurnal'] ?? '') . ').', $res);
+        $verb = !empty($res['revised']) ? 'Revisi giro ' : 'Catat giro ';
+        addlog('Giro / Cek Mundur', $verb . ($res['no_dokumen'] ?? '') . ' -> ' . ($res['no_jurnal'] ?? ''));
+        ajaxReturnDie('success', 'Giro ' . ($res['no_dokumen'] ?? '') . (!empty($res['revised']) ? ' berhasil direvisi (' : ' dicatat (') . ($res['no_jurnal'] ?? '') . ').', $res);
     }
 
     public function ajax_settle($id = 0)

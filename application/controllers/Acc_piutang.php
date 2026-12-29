@@ -78,14 +78,19 @@ class Acc_piutang extends CI_Controller
         if (!ctype_digit((string) $idCustomer) || (int) $idCustomer <= 0) {
             ajaxReturnDie('success', 'OK', []);
         }
-        $rows = $this->md_acc_sales->getUnpaidInvoicesByCustomer((int) $idCustomer);
+        $includePayId = (int) $this->input->get('include_payment_id', true);
+        $rows = $this->md_acc_sales->getUnpaidInvoicesByCustomer((int) $idCustomer, $includePayId);
         ajaxReturnDie('success', 'OK', $rows);
     }
 
     public function ajax_save()
     {
         $this->_requireAjaxAccess();
+        if (isAccountingReadOnly()) {
+            ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
+        }
         $header = [
+            'id'                     => (int) $this->input->post('id', true),
             'tgl_pembayaran'         => trim((string) $this->input->post('tgl_pembayaran', true)),
             'id_customer'            => $this->md_acc_sales->resolveCustomerId($this->input->post('id_customer', true)),
             'id_coa_kas_bank'        => (int) $this->input->post('id_coa_kas_bank', true),
@@ -113,8 +118,9 @@ class Acc_piutang extends CI_Controller
         if (!$res['ok']) {
             ajaxReturnDie('error', $res['error']);
         }
-        addlog('Penerimaan Piutang', 'Posting pelunasan AR ' . $res['no_pembayaran']);
-        ajaxReturnDie('success', 'Penerimaan piutang ' . $res['no_pembayaran'] . ' berhasil diposting.', $res);
+        $verb = !empty($res['revised']) ? 'Revisi' : 'Posting';
+        addlog('Penerimaan Piutang', $verb . ' pelunasan AR ' . $res['no_pembayaran']);
+        ajaxReturnDie('success', 'Penerimaan piutang ' . $res['no_pembayaran'] . (!empty($res['revised']) ? ' berhasil direvisi & diposting ulang.' : ' berhasil diposting.'), $res);
     }
 
     public function ajax_void($id = 0)

@@ -1668,9 +1668,9 @@ class Md_acc_sales extends CI_Model
        PIUTANG USAHA (AR PAYMENTS & AGING)
        ========================================================================= */
 
-    public function getUnpaidInvoicesByCustomer($idCustomer)
+    public function getUnpaidInvoicesByCustomer($idCustomer, $includePaymentId = 0)
     {
-        return $this->db->select('id_invoice, no_invoice, tgl_invoice, tgl_jatuh_tempo, no_po, currency_code, kurs, piutang_tagih_dec, total_terbayar_dec, total_retur_dec, sisa_piutang_dec')
+        $rows = $this->db->select('id_invoice, no_invoice, tgl_invoice, tgl_jatuh_tempo, no_po, currency_code, kurs, piutang_tagih_dec, total_terbayar_dec, total_retur_dec, sisa_piutang_dec')
             ->from('invoice')
             ->where('status', 1)
             ->where('status_posting', 'POSTED')
@@ -1679,6 +1679,42 @@ class Md_acc_sales extends CI_Model
             ->order_by('tgl_invoice', 'ASC')
             ->get()
             ->result();
+
+        if ((int) $includePaymentId > 0) {
+            $pay = $this->getArPaymentById((int) $includePaymentId);
+            if ($pay && $pay->status === 'POSTED' && (int) $pay->id_customer === (int) $idCustomer && !empty($pay->details)) {
+                $allocMap = [];
+                foreach ($pay->details as $d) {
+                    $allocMap[(int) $d->id_invoice] = round(($allocMap[(int) $d->id_invoice] ?? 0.0) + (float) $d->jumlah_bayar_orig, 2);
+                }
+                $seen = [];
+                foreach ($rows as $r) {
+                    $iid = (int) $r->id_invoice;
+                    $seen[$iid] = true;
+                    if (isset($allocMap[$iid])) {
+                        $r->sisa_piutang_dec = round((float) $r->sisa_piutang_dec + $allocMap[$iid], 2);
+                        $r->allocated_orig   = $allocMap[$iid];
+                    }
+                }
+                $missingIds = array_values(array_diff(array_keys($allocMap), array_keys($seen)));
+                if (!empty($missingIds)) {
+                    $extra = $this->db->select('id_invoice, no_invoice, tgl_invoice, tgl_jatuh_tempo, no_po, currency_code, kurs, piutang_tagih_dec, total_terbayar_dec, total_retur_dec, sisa_piutang_dec')
+                        ->from('invoice')
+                        ->where('status', 1)
+                        ->where('status_posting', 'POSTED')
+                        ->where_in('id_invoice', $missingIds)
+                        ->order_by('tgl_invoice', 'ASC')
+                        ->get()->result();
+                    foreach ($extra as $er) {
+                        $iid = (int) $er->id_invoice;
+                        $er->sisa_piutang_dec = round((float) $er->sisa_piutang_dec + ($allocMap[$iid] ?? 0.0), 2);
+                        $er->allocated_orig   = $allocMap[$iid] ?? 0.0;
+                        $rows[] = $er;
+                    }
+                }
+            }
+        }
+        return $rows;
     }
 
     public function getArPaymentList($filters = [])
@@ -1724,6 +1760,7 @@ class Md_acc_sales extends CI_Model
 
     public function postArPayment(array $h, array $allocations, $userId, $accEngine)
     {
+        $idEdit    = (int) ($h['id'] ?? 0);
         $tgl       = !empty($h['tgl_pembayaran']) ? date('Y-m-d', strtotime($h['tgl_pembayaran'])) : date('Y-m-d');
         $idCust    = (int) ($h['id_customer'] ?? 0);
         $idCoaBank = (int) ($h['id_coa_kas_bank'] ?? 0);
@@ -1741,7 +1778,46 @@ class Md_acc_sales extends CI_Model
             return $periodCheck;
         }
 
+        $existing = null;
+        if ($idEdit > 0) {
+            $existing = $this->getArPaymentById($idEdit);
+            if (!$existing || $existing->status !== 'POSTED') {
+                return ['ok' => false, 'error' => 'Penerimaan piutang tidak ditemukan atau sudah VOID.'];
+            }
+            if (!empty($existing->id_jurnal) && $accEngine->isJournalReconciled((int) $existing->id_jurnal)) {
+                return ['ok' => false, 'error' => 'Penerimaan piutang ini sudah terekonsiliasi di Rekonsiliasi Bank dan terkunci dari edit.'];
+            }
+            $oldPer = $accEngine->assertPeriodOpen($existing->tgl_pembayaran);
+            if (!$oldPer['ok']) {
+                return ['ok' => false, 'error' => 'Periode tanggal penerimaan lama (' . $existing->tgl_pembayaran . ') sudah ditutup.'];
+            }
+        }
+
         $this->db->trans_begin();
+
+        if ($existing) {
+            if (!empty($existing->id_jurnal)) {
+                $vOld = $accEngine->voidJournal((int) $existing->id_jurnal, 'Revisi Penerimaan Piutang ' . $existing->no_pembayaran, $existing->tgl_pembayaran, false);
+                if (!$vOld['ok']) {
+                    $this->db->trans_rollback();
+                    return $vOld;
+                }
+            }
+            foreach (($existing->details ?? []) as $od) {
+                $oldInv = $this->db->query("SELECT * FROM invoice WHERE id_invoice = ? FOR UPDATE", [(int) $od->id_invoice])->row();
+                if ($oldInv) {
+                    $revTerbayar = round(max(0.0, (float) $oldInv->total_terbayar_dec - (float) $od->jumlah_bayar_orig), 2);
+                    $revSisa     = round(max(0.0, (float) $oldInv->piutang_tagih_dec - $revTerbayar - (float) $oldInv->total_retur_dec), 2);
+                    $revStatus   = $revSisa <= 0.01 ? 'PAID' : (($revTerbayar > 0.01 || (float) $oldInv->total_retur_dec > 0.01) ? 'PARTIAL' : 'UNPAID');
+                    $this->db->where('id_invoice', (int) $oldInv->id_invoice)->update('invoice', [
+                        'total_terbayar_dec' => $revTerbayar,
+                        'sisa_piutang_dec'   => $revSisa,
+                        'status_bayar'       => $revStatus,
+                    ]);
+                }
+            }
+            $this->db->where('id_pembayaran', (int) $existing->id)->delete('acc_pembayaran_piutang_detail');
+        }
 
         $totAlokasiOrig = 0.0;
         $totArCreditIdr = 0.0;
@@ -1816,10 +1892,10 @@ class Md_acc_sales extends CI_Model
 
         $setting = $accEngine->getSetting();
         $prefix  = ($setting && !empty($setting->prefix_kas_masuk)) ? $setting->prefix_kas_masuk : 'KM';
-        $noPay   = $accEngine->generateNoDokumen('AR_PAYMENT', $prefix, $tgl);
+        $noPay   = $existing ? $existing->no_pembayaran : $accEngine->generateNoDokumen('AR_PAYMENT', $prefix, $tgl);
         $now     = date('Y-m-d H:i:s');
 
-        $this->db->insert('acc_pembayaran_piutang', [
+        $payPayload = [
             'no_pembayaran'             => $noPay,
             'tgl_pembayaran'            => $tgl,
             'id_customer'               => $idCust,
@@ -1837,11 +1913,17 @@ class Md_acc_sales extends CI_Model
             'total_alokasi_piutang_idr' => $totArCreditIdr,
             'keterangan'                => $h['keterangan'] ?? null,
             'status'                    => 'POSTED',
-            'created_by'                => $userId,
-            'created_at'                => $now,
             'updated_at'                => $now,
-        ]);
-        $idPay = (int) $this->db->insert_id();
+        ];
+        if ($existing) {
+            $idPay = (int) $existing->id;
+            $this->db->where('id', $idPay)->update('acc_pembayaran_piutang', $payPayload);
+        } else {
+            $payPayload['created_by'] = $userId;
+            $payPayload['created_at'] = $now;
+            $this->db->insert('acc_pembayaran_piutang', $payPayload);
+            $idPay = (int) $this->db->insert_id();
+        }
 
         foreach ($detailInserts as &$di) {
             $di['id_pembayaran'] = $idPay;
@@ -1911,7 +1993,7 @@ class Md_acc_sales extends CI_Model
             return ['ok' => false, 'error' => 'Gagal menyimpan penerimaan piutang.'];
         }
         $this->db->trans_commit();
-        return ['ok' => true, 'id' => $idPay, 'no_pembayaran' => $noPay, 'id_jurnal' => (int) $jRes['id_jurnal']];
+        return ['ok' => true, 'id' => $idPay, 'no_pembayaran' => $noPay, 'id_jurnal' => (int) $jRes['id_jurnal'], 'revised' => (bool) $existing];
     }
 
     public function voidArPayment($idPay, $reason, $userId, $accEngine)
@@ -2105,6 +2187,7 @@ class Md_acc_sales extends CI_Model
 
     public function postSalesReturn(array $h, array $items, $userId, $accEngine, $invVal)
     {
+        $idEdit   = (int) ($h['id'] ?? 0);
         $idInv    = (int) ($h['id_invoice'] ?? 0);
         $idGudang = (int) ($h['id_gudang'] ?? 0);
         $tgl      = !empty($h['tgl_retur']) ? date('Y-m-d', strtotime($h['tgl_retur'])) : date('Y-m-d');
@@ -2119,6 +2202,18 @@ class Md_acc_sales extends CI_Model
         $periodCheck = $accEngine->assertPeriodOpen($tgl);
         if (!$periodCheck['ok']) {
             return $periodCheck;
+        }
+
+        $existing = null;
+        if ($idEdit > 0) {
+            $existing = $this->getSalesReturnById($idEdit);
+            if (!$existing || $existing->status !== 'POSTED') {
+                return ['ok' => false, 'error' => 'Retur penjualan tidak ditemukan atau sudah VOID.'];
+            }
+            $oldPer = $accEngine->assertPeriodOpen($existing->tgl_retur);
+            if (!$oldPer['ok']) {
+                return ['ok' => false, 'error' => 'Periode tanggal retur lama (' . $existing->tgl_retur . ') sudah ditutup.'];
+            }
         }
 
         $curr     = strtoupper(trim((string) ($inv->currency_code ?? 'IDR'))) ?: 'IDR';
@@ -2165,8 +2260,12 @@ class Md_acc_sales extends CI_Model
         $ppnReturOrig = ($modePajak === 'NON_PPN' || $inv->ppn_dipungut_pemungut) ? 0.0 : (float) $taxCalc['ppn'];
         $totReturOrig = round($dppReturOrig + $ppnReturOrig, $retPrec);
 
-        if ($totReturOrig > ((float) $inv->sisa_piutang_dec + 0.01)) {
-            return ['ok' => false, 'error' => 'Total retur melebihi sisa piutang invoice (' . $curr . ' ' . number_format($inv->sisa_piutang_dec, $retPrec, ',', '.') . ').'];
+        $availSisaInv = (float) $inv->sisa_piutang_dec;
+        if ($existing && (int) $existing->id_invoice === $idInv) {
+            $availSisaInv = round($availSisaInv + round((float) $existing->total_retur_idr / $kurs, 2), 2);
+        }
+        if ($totReturOrig > ($availSisaInv + 0.01)) {
+            return ['ok' => false, 'error' => 'Total retur melebihi sisa piutang invoice (' . $curr . ' ' . number_format($availSisaInv, $retPrec, ',', '.') . ').'];
         }
 
         $dppReturIdr = round($dppReturOrig * $kurs, 2);
@@ -2175,11 +2274,55 @@ class Md_acc_sales extends CI_Model
 
         $this->db->trans_begin();
 
+        if ($existing) {
+            if (!empty($existing->id_jurnal)) {
+                $vOld = $accEngine->voidJournal((int) $existing->id_jurnal, 'Revisi Retur Penjualan ' . $existing->no_retur, $existing->tgl_retur, false);
+                if (!$vOld['ok']) {
+                    $this->db->trans_rollback();
+                    return $vOld;
+                }
+            }
+            foreach (($existing->lines ?? []) as $ol) {
+                $outRes = $invVal->recordStockOut([
+                    'tgl_transaksi' => $existing->tgl_retur,
+                    'id_barang'     => (int) $ol->id_barang,
+                    'id_gudang'     => (int) $existing->id_gudang,
+                    'jenis_mutasi'  => 'OUT',
+                    'sumber_modul'  => 'REVISI_RETUR_JUAL',
+                    'sumber_id'     => (int) $existing->id,
+                    'sumber_no'     => $existing->no_retur,
+                    'qty'           => (float) $ol->qty,
+                    'allow_expired' => true,
+                    'keterangan'    => 'Revisi Retur ' . $existing->no_retur,
+                    'created_by'    => $userId,
+                ], false);
+                if (empty($outRes['ok'])) {
+                    $this->db->trans_rollback();
+                    return ['ok' => false, 'error' => $outRes['error'] ?? 'Gagal membalik stok retur lama (stok sudah terpakai).'];
+                }
+            }
+            $oldInvRow = $this->db->where('id_invoice', (int) $existing->id_invoice)->get('invoice')->row();
+            if ($oldInvRow) {
+                $kOldInv     = max(0.000001, (float) ($oldInvRow->kurs ?: 1.0));
+                $oldRetOrig  = round((float) $existing->total_retur_idr / $kOldInv, 2);
+                $revRetTot   = round(max(0.0, (float) $oldInvRow->total_retur_dec - $oldRetOrig), 2);
+                $revSisa     = round(max(0.0, (float) $oldInvRow->piutang_tagih_dec - (float) $oldInvRow->total_terbayar_dec - $revRetTot), 2);
+                $revStatus   = ((float) $oldInvRow->total_terbayar_dec <= 0.01 && $revRetTot <= 0.01) ? 'UNPAID' : ($revSisa <= 0.01 ? 'PAID' : 'PARTIAL');
+                $this->db->where('id_invoice', (int) $oldInvRow->id_invoice)->update('invoice', [
+                    'total_retur_dec'  => $revRetTot,
+                    'sisa_piutang_dec' => $revSisa,
+                    'status_bayar'     => $revStatus,
+                ]);
+            }
+            $this->db->where('id_retur', (int) $existing->id)->delete('acc_retur_penjualan_detail');
+            $inv = $this->getInvoiceFull($idInv);
+        }
+
         $prefix  = ($setting && !empty($setting->prefix_retur_jual)) ? $setting->prefix_retur_jual : 'RJ';
-        $noRetur = $accEngine->generateNoDokumen('RETUR_JUAL', $prefix, $tgl);
+        $noRetur = $existing ? $existing->no_retur : $accEngine->generateNoDokumen('RETUR_JUAL', $prefix, $tgl);
         $now     = date('Y-m-d H:i:s');
 
-        $this->db->insert('acc_retur_penjualan', [
+        $retPayload = [
             'no_retur'        => $noRetur,
             'tgl_retur'       => $tgl,
             'id_invoice'      => $idInv,
@@ -2190,11 +2333,17 @@ class Md_acc_sales extends CI_Model
             'ppn_retur_idr'   => $ppnReturIdr,
             'total_retur_idr' => $totReturIdr,
             'status'          => 'POSTED',
-            'created_by'      => $userId,
-            'created_at'      => $now,
             'updated_at'      => $now,
-        ]);
-        $idRetur = (int) $this->db->insert_id();
+        ];
+        if ($existing) {
+            $idRetur = (int) $existing->id;
+            $this->db->where('id', $idRetur)->update('acc_retur_penjualan', $retPayload);
+        } else {
+            $retPayload['created_by'] = $userId;
+            $retPayload['created_at'] = $now;
+            $this->db->insert('acc_retur_penjualan', $retPayload);
+            $idRetur = (int) $this->db->insert_id();
+        }
 
         $totHppRetur = 0.0;
         $jLines      = [];
@@ -2287,7 +2436,7 @@ class Md_acc_sales extends CI_Model
             return ['ok' => false, 'error' => 'Gagal menyimpan retur penjualan.'];
         }
         $this->db->trans_commit();
-        return ['ok' => true, 'id' => $idRetur, 'no_retur' => $noRetur];
+        return ['ok' => true, 'id' => $idRetur, 'no_retur' => $noRetur, 'revised' => (bool) $existing];
     }
 
     public function voidSalesReturn($idRetur, $reason, $userId, $accEngine, $invVal)

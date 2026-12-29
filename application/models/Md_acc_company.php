@@ -1265,6 +1265,7 @@ class Md_acc_company extends CI_Model
 
     public function saveGiro(array $d, $userId, $accEngine)
     {
+        $idEdit  = (int) ($d['id'] ?? 0);
         $jenis   = strtoupper(trim((string) ($d['jenis_giro'] ?? 'MASUK'))) === 'KELUAR' ? 'KELUAR' : 'MASUK';
         $noGiro  = trim((string) ($d['no_giro'] ?? ''));
         $pihak   = trim((string) ($d['nama_pihak'] ?? ''));
@@ -1281,9 +1282,39 @@ class Md_acc_company extends CI_Model
         if ($noGiro === '' || $pihak === '' || $nomIdr <= 0 || $coaBank <= 0 || $coaKlr <= 0 || $coaLwn <= 0) {
             return ['ok' => false, 'error' => 'Lengkapi No. Giro, Pihak Terkait, Akun Bank, Akun Kliring Giro, Akun Lawan, dan Nominal > 0.'];
         }
+        $periodCheck = $accEngine->assertPeriodOpen($tglTrx);
+        if (!$periodCheck['ok']) {
+            return $periodCheck;
+        }
+
+        $existing = null;
+        if ($idEdit > 0) {
+            $existing = $this->db->where('id', $idEdit)->get('acc_giro')->row();
+            if (!$existing) {
+                return ['ok' => false, 'error' => 'Data giro tidak ditemukan.'];
+            }
+            if ($existing->status !== 'OPEN') {
+                return ['ok' => false, 'error' => 'Giro berstatus ' . $existing->status . ' tidak dapat diedit. Hanya giro OPEN yang bisa direvisi.'];
+            }
+            if (!empty($existing->id_jurnal_awal) && $accEngine->isJournalReconciled((int) $existing->id_jurnal_awal)) {
+                return ['ok' => false, 'error' => 'Giro ini sudah terekonsiliasi di Rekonsiliasi Bank dan terkunci dari edit.'];
+            }
+            $oldPer = $accEngine->assertPeriodOpen($existing->tgl_terima);
+            if (!$oldPer['ok']) {
+                return ['ok' => false, 'error' => 'Periode tanggal giro lama (' . $existing->tgl_terima . ') sudah ditutup.'];
+            }
+        }
 
         $this->db->trans_begin();
-        $noDok = $accEngine->generateNoDokumen('GIRO_' . $jenis, $jenis === 'MASUK' ? 'GM' : 'GK', $tglTrx);
+        if ($existing && !empty($existing->id_jurnal_awal)) {
+            $vOld = $accEngine->voidJournal((int) $existing->id_jurnal_awal, 'Revisi Giro ' . $existing->no_dokumen, $existing->tgl_terima, false);
+            if (!$vOld['ok']) {
+                $this->db->trans_rollback();
+                return $vOld;
+            }
+        }
+
+        $noDok = $existing ? $existing->no_dokumen : $accEngine->generateNoDokumen('GIRO_' . $jenis, $jenis === 'MASUK' ? 'GM' : 'GK', $tglTrx);
         $effKurs = ($curr === 'IDR') ? 1.0 : $kurs;
         // Journal on issue/receipt: MASUK => Dr. Giro Masuk Belum Cair / Cr. Piutang; KELUAR => Dr. Hutang / Cr. Giro Keluar Belum Cair
         $jLines = ($jenis === 'MASUK')
@@ -1299,6 +1330,7 @@ class Md_acc_company extends CI_Model
         $jRes = $accEngine->postJournal([
             'tgl_jurnal'    => $tglTrx,
             'sumber_modul'  => 'GIRO_' . $jenis,
+            'sumber_id'     => $existing ? (int) $existing->id : null,
             'sumber_no'     => $noDok,
             'deskripsi'     => 'Pencatatan Giro ' . $jenis . ' #' . $noGiro . ' (' . $pihak . ') JT ' . $tglJt,
             'currency_code' => $curr,
@@ -1312,7 +1344,7 @@ class Md_acc_company extends CI_Model
             return $jRes;
         }
 
-        $this->db->insert('acc_giro', [
+        $giroPayload = [
             'no_dokumen'      => $noDok,
             'jenis_giro'      => $jenis,
             'no_giro'         => $noGiro,
@@ -1332,17 +1364,23 @@ class Md_acc_company extends CI_Model
             'status'          => 'OPEN',
             'id_jurnal_awal'  => (int) $jRes['id_jurnal'],
             'keterangan'      => trim((string) ($d['keterangan'] ?? '')) ?: null,
-            'created_by'      => (int) $userId,
-            'created_at'      => date('Y-m-d H:i:s'),
-        ]);
-        $idGiro = (int) $this->db->insert_id();
-        $this->db->where('id', (int) $jRes['id_jurnal'])->update('acc_jurnal_header', ['sumber_id' => $idGiro]);
+        ];
+        if ($existing) {
+            $idGiro = (int) $existing->id;
+            $this->db->where('id', $idGiro)->update('acc_giro', $giroPayload);
+        } else {
+            $giroPayload['created_by'] = (int) $userId;
+            $giroPayload['created_at'] = date('Y-m-d H:i:s');
+            $this->db->insert('acc_giro', $giroPayload);
+            $idGiro = (int) $this->db->insert_id();
+            $this->db->where('id', (int) $jRes['id_jurnal'])->update('acc_jurnal_header', ['sumber_id' => $idGiro]);
+        }
         if ($this->db->trans_status() === false) {
             $this->db->trans_rollback();
             return ['ok' => false, 'error' => 'Gagal menyimpan data giro.'];
         }
         $this->db->trans_commit();
-        return ['ok' => true, 'id' => $idGiro, 'no_dokumen' => $noDok, 'no_jurnal' => $jRes['no_jurnal']];
+        return ['ok' => true, 'id' => $idGiro, 'no_dokumen' => $noDok, 'no_jurnal' => $jRes['no_jurnal'], 'revised' => (bool) $existing];
     }
 
     public function settleGiro($idGiro, $action, $tglCair, $alasan, $userId, $accEngine)
@@ -1418,6 +1456,7 @@ class Md_acc_company extends CI_Model
 
     public function saveNsfp(array $d)
     {
+        $id    = (int) ($d['id'] ?? 0);
         $awal  = trim((string) ($d['nomor_awal'] ?? ''));
         $akhir = trim((string) ($d['nomor_akhir'] ?? ''));
         $tahun = (int) ($d['tahun_pajak'] ?? date('Y'));
@@ -1425,18 +1464,37 @@ class Md_acc_company extends CI_Model
         $n1 = (int) preg_replace('/\D/', '', $awal);
         $n2 = (int) preg_replace('/\D/', '', $akhir);
         $kuota = ($n2 >= $n1 && $n1 > 0) ? ($n2 - $n1 + 1) : max(1, (int) ($d['jumlah_kuota'] ?? 1));
-        $this->db->insert('acc_nsfp', [
-            'tahun_pajak'     => $tahun,
-            'no_surat_djp'    => trim((string) ($d['no_surat_djp'] ?? '')) ?: null,
-            'tgl_jatah'       => !empty($d['tgl_jatah']) ? $d['tgl_jatah'] : date('Y-m-d'),
-            'nomor_awal'      => $awal,
-            'nomor_akhir'     => $akhir,
-            'jumlah_kuota'    => $kuota,
-            'jumlah_terpakai' => max(0, (int) ($d['jumlah_terpakai'] ?? 0)),
-            'status'          => 'AKTIF',
-            'catatan'         => trim((string) ($d['catatan'] ?? '')) ?: null,
-            'created_at'      => date('Y-m-d H:i:s'),
-        ]);
+        $status = strtoupper(trim((string) ($d['status'] ?? 'AKTIF')));
+        if (!in_array($status, ['AKTIF', 'HABIS', 'NONAKTIF'], true)) {
+            $status = 'AKTIF';
+        }
+        $payload = [
+            'tahun_pajak'  => $tahun,
+            'no_surat_djp' => trim((string) ($d['no_surat_djp'] ?? '')) ?: null,
+            'nomor_awal'   => $awal,
+            'nomor_akhir'  => $akhir,
+            'jumlah_kuota' => $kuota,
+            'status'       => $status,
+            'catatan'      => trim((string) ($d['catatan'] ?? '')) ?: null,
+        ];
+        if (!empty($d['tgl_jatah'])) {
+            $payload['tgl_jatah'] = $d['tgl_jatah'];
+        }
+        if ($id > 0) {
+            $old = $this->db->where('id', $id)->get('acc_nsfp')->row();
+            if (!$old) {
+                return ['ok' => false, 'error' => 'Data NSFP tidak ditemukan.'];
+            }
+            if ((int) $old->jumlah_terpakai > $kuota) {
+                return ['ok' => false, 'error' => 'Kuota baru (' . $kuota . ') tidak boleh lebih kecil dari jumlah yang sudah terpakai (' . (int) $old->jumlah_terpakai . ').'];
+            }
+            $this->db->where('id', $id)->update('acc_nsfp', $payload);
+            return ['ok' => true, 'id' => $id];
+        }
+        $payload['tgl_jatah']       = !empty($d['tgl_jatah']) ? $d['tgl_jatah'] : date('Y-m-d');
+        $payload['jumlah_terpakai'] = max(0, (int) ($d['jumlah_terpakai'] ?? 0));
+        $payload['created_at']      = date('Y-m-d H:i:s');
+        $this->db->insert('acc_nsfp', $payload);
         return ['ok' => true, 'id' => (int) $this->db->insert_id()];
     }
 }

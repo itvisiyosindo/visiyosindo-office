@@ -80,6 +80,9 @@ class Acc_pph extends CI_Controller
     public function ajax_save()
     {
         $this->_requireAjaxAccess();
+        if (isAccountingReadOnly()) {
+            ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
+        }
         $id    = (int) $this->input->post('id', true);
         $tgl   = trim((string) $this->input->post('tgl_potong', true)) ?: date('Y-m-d');
         $jenis = strtoupper(trim((string) $this->input->post('jenis_pph', true)));
@@ -113,6 +116,13 @@ class Acc_pph extends CI_Controller
         ];
 
         if ($id > 0) {
+            $old = $this->db->where('id', $id)->get('acc_pph_transaksi')->row();
+            if (!$old) {
+                ajaxReturnDie('error', 'Bukti potong PPh tidak ditemukan.');
+            }
+            if ($old->status_lapor === 'REPORTED') {
+                ajaxReturnDie('error', 'Bukti potong PPh berstatus REPORTED sudah dilaporkan ke DJP dan terkunci dari edit.');
+            }
             $this->db->where('id', $id)->update('acc_pph_transaksi', $payload);
             addlog('Update Bukti Potong PPh', 'Update PPh #' . $id . ' (' . $payload['kode_objek_pajak'] . ')');
             ajaxReturnDie('success', 'Bukti potong PPh berhasil diperbarui.', true);
@@ -132,6 +142,9 @@ class Acc_pph extends CI_Controller
     public function ajax_mark_lapor($id = 0)
     {
         $this->_requireAjaxAccess();
+        if (isAccountingReadOnly()) {
+            ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
+        }
         $noBp = trim((string) $this->input->post('no_bukti_potong', true));
         $this->db->where('id', (int) $id)->update('acc_pph_transaksi', [
             'no_bukti_potong' => $noBp ?: null,

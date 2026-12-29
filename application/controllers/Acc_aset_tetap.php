@@ -61,15 +61,18 @@ class Acc_aset_tetap extends CI_Controller
     public function ajax_save_aset()
     {
         $this->_requireAjaxAccess();
+        if (isAccountingReadOnly()) ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
         $res = $this->md_assets_ext->createAsetWithJournal($this->input->post(null, true) ?: [], (int) sessPenggunaId(), $this->acc_engine);
         if (empty($res['ok'])) ajaxReturnDie('error', $res['error'] ?? 'Gagal mencatat aset.');
-        addlog('Perolehan Aset Tetap', 'Aset ' . ($res['kode'] ?? '') . (!empty($res['no_jurnal']) ? ' -> ' . $res['no_jurnal'] : ''));
-        ajaxReturnDie('success', 'Aset Tetap ' . ($res['kode'] ?? '') . ' berhasil dicatat' . (!empty($res['no_jurnal']) ? ' & dijurnal (' . $res['no_jurnal'] . ').' : '.'), $res);
+        $verb = !empty($res['revised']) ? 'diperbarui' : 'dicatat';
+        addlog(!empty($res['revised']) ? 'Edit Aset Tetap' : 'Perolehan Aset Tetap', 'Aset ' . ($res['kode'] ?? '') . (!empty($res['no_jurnal']) ? ' -> ' . $res['no_jurnal'] : ''));
+        ajaxReturnDie('success', 'Aset Tetap ' . ($res['kode'] ?? '') . ' berhasil ' . $verb . (!empty($res['no_jurnal']) ? ' & dijurnal (' . $res['no_jurnal'] . ').' : '.'), $res);
     }
 
     public function ajax_save_kategori()
     {
         $this->_requireAjaxAccess();
+        if (isAccountingReadOnly()) ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
         $res = $this->md_assets_ext->saveKategori($this->input->post(null, true) ?: []);
         if (empty($res['ok'])) ajaxReturnDie('error', $res['error'] ?? 'Gagal menyimpan kategori aset.');
         ajaxReturnDie('success', 'Kategori aset berhasil disimpan.', $res);
@@ -78,6 +81,7 @@ class Acc_aset_tetap extends CI_Controller
     public function ajax_save_perubahan()
     {
         $this->_requireAjaxAccess();
+        if (isAccountingReadOnly()) ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
         $res = $this->md_assets_ext->savePerubahan($this->input->post(null, true) ?: [], (int) sessPenggunaId(), $this->acc_engine);
         if (empty($res['ok'])) ajaxReturnDie('error', $res['error'] ?? 'Gagal menyimpan perubahan aset.');
         addlog('Perubahan Aset Tetap', 'Dokumen ' . ($res['no_dokumen'] ?? ''));
@@ -87,6 +91,7 @@ class Acc_aset_tetap extends CI_Controller
     public function ajax_save_mutasi()
     {
         $this->_requireAjaxAccess();
+        if (isAccountingReadOnly()) ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
         $res = $this->md_assets_ext->saveMutasi($this->input->post(null, true) ?: [], (int) sessPenggunaId(), $this->acc_engine);
         if (empty($res['ok'])) ajaxReturnDie('error', $res['error'] ?? 'Gagal memindahkan aset.');
         addlog('Pindah Aset Tetap', 'Mutasi ' . ($res['no_mutasi'] ?? ''));

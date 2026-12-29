@@ -40,8 +40,8 @@
 
 <!-- Modal Penawaran (SQ) -->
 <div class="modal fade" id="modalSq" tabindex="-1"><div class="modal-dialog modal-xl"><div class="modal-content">
-    <div class="modal-header acc-modal-header"><h5 class="modal-title">Penawaran Penjualan (Sales Quotation)</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>
-    <form id="formSq"><div class="modal-body">
+    <div class="modal-header acc-modal-header"><h5 class="modal-title" id="modalSqTitle">Penawaran Penjualan (Sales Quotation)</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>
+    <form id="formSq"><input type="hidden" name="id" id="sq_id" value="0"><div class="modal-body">
         <div class="form-row">
             <div class="form-group col-md-4"><label class="acc-form-label">Pelanggan *</label><select class="form-control" name="id_customer" required><option value="">-- Pilih Pelanggan --</option><?php foreach ($customers as $c): ?><option value="<?= htmlspecialchars((string) $c->id_customer) ?>"><?= htmlspecialchars((string) $c->nama_customer) ?></option><?php endforeach; ?></select></div>
             <div class="form-group col-md-2"><label class="acc-form-label">Tanggal *</label><input type="date" class="form-control" name="tgl_penawaran" value="<?= date('Y-m-d') ?>" required></div>
@@ -56,8 +56,8 @@
 
 <!-- Modal Tukar Faktur -->
 <div class="modal fade" id="modalTf" tabindex="-1"><div class="modal-dialog modal-lg"><div class="modal-content">
-    <div class="modal-header acc-modal-header"><h5 class="modal-title">Tanda Terima Tukar Faktur</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>
-    <form id="formTf"><div class="modal-body">
+    <div class="modal-header acc-modal-header"><h5 class="modal-title" id="modalTfTitle">Tanda Terima Tukar Faktur</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>
+    <form id="formTf"><input type="hidden" name="id" id="tf_id" value="0"><div class="modal-body">
         <div class="form-row">
             <div class="form-group col-md-5"><label class="acc-form-label">Pelanggan *</label><select class="form-control" name="id_customer" id="tf_cust" required><option value="">-- Pilih Pelanggan --</option><?php foreach ($customers as $c): ?><option value="<?= htmlspecialchars((string) $c->id_customer) ?>"><?= htmlspecialchars((string) $c->nama_customer) ?></option><?php endforeach; ?></select></div>
             <div class="form-group col-md-3"><label class="acc-form-label">Tgl Tukar Faktur *</label><input type="date" class="form-control" name="tgl_tukar" value="<?= date('Y-m-d') ?>" required></div>
@@ -70,8 +70,8 @@
 
 <!-- Modal Klaim Pelanggan -->
 <div class="modal fade" id="modalKlP" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
-    <div class="modal-header acc-modal-header"><h5 class="modal-title">Klaim Pelanggan (Garansi / Tukar Unit)</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>
-    <form id="formKlP"><div class="modal-body">
+    <div class="modal-header acc-modal-header"><h5 class="modal-title" id="modalKlPTitle">Klaim Pelanggan (Garansi / Tukar Unit)</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>
+    <form id="formKlP"><input type="hidden" name="id" id="klp_id" value="0"><div class="modal-body">
         <div class="form-group"><label class="acc-form-label">Pelanggan *</label><select class="form-control" name="id_customer" required><option value="">-- Pilih --</option><?php foreach ($customers as $c): ?><option value="<?= htmlspecialchars((string) $c->id_customer) ?>"><?= htmlspecialchars((string) $c->nama_customer) ?></option><?php endforeach; ?></select></div>
         <div class="form-row"><div class="form-group col-6"><label class="acc-form-label">Tgl Klaim</label><input type="date" class="form-control" name="tgl_klaim" value="<?= date('Y-m-d') ?>"></div>
         <div class="form-group col-6"><label class="acc-form-label">Tipe</label><select class="form-control" name="tipe_klaim"><option value="TERIMA_KLAIM">Terima Unit Klaim</option><option value="KIRIM_GANTI">Kirim Unit Pengganti</option></select></div></div>
@@ -89,13 +89,15 @@ document.addEventListener('DOMContentLoaded', function() {
     var activeTab = '<?= htmlspecialchars($active_tab) ?>';
     var barangs = <?= json_encode(array_map(function($b){ return ['id'=>(int)$b->id_barang,'nama'=>$b->nama_barang,'kode'=>$b->kode_barang,'sat'=>$b->nama_satuan?:'Unit']; }, $barang_list)) ?>;
     var coas = <?= json_encode(array_map(function($c){ return ['id'=>(int)$c->id,'text'=>$c->kode_akun.' - '.$c->nama_akun]; }, $coa_options)) ?>;
-    function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+    function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
     function fmtNum(v) { return Number(v || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 
-    function addSqLine() {
+    function addSqLine(it) {
+        it = it || {};
         var bOpt = '<option value="">-- Pilih Barang --</option>';
         barangs.forEach(function(b){ bOpt += '<option value="'+b.id+'" data-nama="'+esc(b.nama)+'" data-sat="'+esc(b.sat)+'">'+esc(b.kode+' - '+b.nama)+'</option>'; });
-        var $tr = $('<tr><td><select class="form-control form-control-sm sq-brg mb-1" name="line_id_barang[]">'+bOpt+'</select><input class="form-control form-control-sm sq-nm" name="line_nama_item[]" placeholder="Uraian item" required></td><td><input type="number" step="0.01" class="form-control form-control-sm text-right" name="line_qty[]" value="1"></td><td><input class="form-control form-control-sm sq-sat" name="line_satuan[]" value="Unit"></td><td><input type="number" step="0.01" class="form-control form-control-sm text-right" name="line_harga[]" value="0"></td><td><input type="number" step="0.01" class="form-control form-control-sm text-right" name="line_diskon[]" value="0"></td><td><button type="button" class="btn btn-sm btn-outline-danger btn-rm-sq">&times;</button></td></tr>');
+        var $tr = $('<tr><td><select class="form-control form-control-sm sq-brg mb-1" name="line_id_barang[]">'+bOpt+'</select><input class="form-control form-control-sm sq-nm" name="line_nama_item[]" value="'+esc(it.nama_item||'')+'" placeholder="Uraian item" required></td><td><input type="number" step="0.01" class="form-control form-control-sm text-right" name="line_qty[]" value="'+(it.qty||1)+'"></td><td><input class="form-control form-control-sm sq-sat" name="line_satuan[]" value="'+esc(it.satuan||'Unit')+'"></td><td><input type="number" step="0.01" class="form-control form-control-sm text-right" name="line_harga[]" value="'+(it.harga_satuan||0)+'"></td><td><input type="number" step="0.01" class="form-control form-control-sm text-right" name="line_diskon[]" value="'+(it.diskon_idr||0)+'"></td><td><button type="button" class="btn btn-sm btn-outline-danger btn-rm-sq">&times;</button></td></tr>');
+        if (it.id_barang) $tr.find('.sq-brg').val(it.id_barang);
         $('#tbodySqLines').append($tr);
     }
     $(document).on('change', '.sq-brg', function(){
@@ -119,7 +121,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     var srcBadge = src === 'SPH_CRO' ? '<span class="badge badge-info">SPH CRO</span>' : (src === 'SPH_VISILAB' ? '<span class="badge badge-purple" style="background:#7c3aed;color:#fff;">SPH Visilab</span>' : '<span class="badge badge-primary">ACC</span>');
                     var actBtn = (r.sph_id && r.sph_enc_id)
                         ? '<a href="' + baseUrl + 'sph/detail/' + encodeURIComponent(r.sph_enc_id) + '" target="_blank" class="btn btn-xs btn-outline-info mr-1">Buka SPH</a><a href="' + baseUrl + 'acc_penjualan" class="btn btn-xs btn-outline-success">Faktur</a>'
-                        : '<a href="' + baseUrl + 'acc_penjualan" class="btn btn-xs btn-outline-success">Buat Faktur</a>';
+                        : '<button type="button" class="btn btn-xs btn-outline-primary mr-1 btn-edit-sq" data-id="' + r.id + '" title="Edit Penawaran"><i class="fas fa-edit"></i></button><a href="' + baseUrl + 'acc_penjualan" class="btn btn-xs btn-outline-success">Buat Faktur</a>';
                     tb += '<tr><td>' + srcBadge + '</td><td class="acc-code font-weight-bold">' + esc(r.no_penawaran) + '</td><td>' + esc(r.tgl_penawaran) + '</td><td>' + esc(r.tgl_berlaku||'-') + '</td><td>' + esc(r.nama_customer) + '</td><td>' + esc(r.nama_sales||'-') + '</td><td class="acc-num font-weight-bold">Rp ' + fmtNum(r.grand_total_idr) + '</td><td><span class="acc-badge acc-badge-open">' + esc(r.status) + '</span></td><td class="text-center">' + actBtn + '</td></tr>';
                 });
             } else if (tab === 'pesanan') {
@@ -135,9 +137,9 @@ document.addEventListener('DOMContentLoaded', function() {
                     tb += '<tr><td class="acc-code font-weight-bold">' + esc(r.no_pengiriman) + '</td><td>' + esc(r.tgl_keluar||'-') + '</td><td>' + esc(r.no_po||'-') + '</td><td>' + esc(r.nama_customer||'-') + '</td><td>' + esc(r.nama_gudang||'-') + '</td><td>' + jrn + '</td><td class="text-center">' + (r.id_invoice ? '<span class="badge badge-success">Sudah Difaktur</span>' : '<a href="' + baseUrl + 'acc_penjualan" class="btn btn-xs btn-outline-success">Buat Faktur</a>') + '</td></tr>';
                 });
             } else if (tab === 'tukar_faktur') {
-                th = '<tr><th>No. Tukar Faktur</th><th>Tgl Tukar</th><th>Jatuh Tempo Baru</th><th>Pelanggan</th><th>Penerima</th><th class="text-center">Jml Faktur</th><th class="text-right">Total Nilai</th><th>Status</th></tr>';
+                th = '<tr><th>No. Tukar Faktur</th><th>Tgl Tukar</th><th>Jatuh Tempo Baru</th><th>Pelanggan</th><th>Penerima</th><th class="text-center">Jml Faktur</th><th class="text-right">Total Nilai</th><th>Status</th><th class="text-center">Aksi</th></tr>';
                 d.forEach(function(r) {
-                    tb += '<tr><td class="acc-code font-weight-bold">' + esc(r.no_tukar_faktur) + '</td><td>' + esc(r.tgl_tukar) + '</td><td class="font-weight-bold text-danger">' + esc(r.tgl_jatuh_tempo||'-') + '</td><td>' + esc(r.nama_customer) + '</td><td>' + esc(r.penerima_dokumen||'-') + '</td><td class="text-center">' + r.jumlah_faktur + '</td><td class="acc-num font-weight-bold">Rp ' + fmtNum(r.total_idr) + '</td><td><span class="acc-badge acc-badge-open">' + esc(r.status) + '</span></td></tr>';
+                    tb += '<tr><td class="acc-code font-weight-bold">' + esc(r.no_tukar_faktur) + '</td><td>' + esc(r.tgl_tukar) + '</td><td class="font-weight-bold text-danger">' + esc(r.tgl_jatuh_tempo||'-') + '</td><td>' + esc(r.nama_customer) + '</td><td>' + esc(r.penerima_dokumen||'-') + '</td><td class="text-center">' + r.jumlah_faktur + '</td><td class="acc-num font-weight-bold">Rp ' + fmtNum(r.total_idr) + '</td><td><span class="acc-badge acc-badge-open">' + esc(r.status) + '</span></td><td class="text-center"><button type="button" class="btn btn-xs btn-outline-primary btn-edit-tf" data-id="' + r.id + '" title="Edit Tukar Faktur"><i class="fas fa-edit"></i></button></td></tr>';
                 });
             } else if (tab === 'komisi') {
                 th = '<tr><th>Tenaga Penjual</th><th>Dasar Komisi</th><th class="text-center">Faktur</th><th class="text-right">Nilai Dasar</th><th class="text-right">Tarif %</th><th class="text-right">Estimasi Komisi</th><th class="text-center">Posting Jurnal</th></tr>';
@@ -149,9 +151,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 hh += '</tbody></table>';
                 $('#scExtraBox').html(hh);
             } else if (tab === 'klaim') {
-                th = '<tr><th>No. Klaim</th><th>Tanggal</th><th>Tipe</th><th>Pelanggan</th><th>Barang / SN</th><th class="text-center">Qty</th><th>Keluhan</th><th>Status</th></tr>';
+                th = '<tr><th>No. Klaim</th><th>Tanggal</th><th>Tipe</th><th>Pelanggan</th><th>Barang / SN</th><th class="text-center">Qty</th><th>Keluhan</th><th>Status</th><th class="text-center">Aksi</th></tr>';
                 d.forEach(function(r) {
-                    tb += '<tr><td class="acc-code font-weight-bold">' + esc(r.no_klaim) + '</td><td>' + esc(r.tgl_klaim) + '</td><td><span class="badge badge-info">' + esc(r.tipe_klaim) + '</span></td><td>' + esc(r.nama_customer) + '</td><td>' + esc(r.nama_barang) + (r.no_seri ? ' <small class="text-muted">SN:' + esc(r.no_seri) + '</small>' : '') + '</td><td class="text-center">' + r.qty + '</td><td>' + esc(r.keluhan||'-') + '</td><td><span class="acc-badge acc-badge-open">' + esc(r.status) + '</span></td></tr>';
+                    tb += '<tr><td class="acc-code font-weight-bold">' + esc(r.no_klaim) + '</td><td>' + esc(r.tgl_klaim) + '</td><td><span class="badge badge-info">' + esc(r.tipe_klaim) + '</span></td><td>' + esc(r.nama_customer) + '</td><td>' + esc(r.nama_barang) + (r.no_seri ? ' <small class="text-muted">SN:' + esc(r.no_seri) + '</small>' : '') + '</td><td class="text-center">' + r.qty + '</td><td>' + esc(r.keluhan||'-') + '</td><td><span class="acc-badge acc-badge-open">' + esc(r.status) + '</span></td><td class="text-center"><button type="button" class="btn btn-xs btn-outline-primary btn-edit-klp" data-row=\'' + esc(JSON.stringify(r)) + '\' title="Edit Klaim"><i class="fas fa-edit"></i></button></td></tr>';
                 });
             }
             $('#theadSc').html(th);
@@ -161,10 +163,55 @@ document.addEventListener('DOMContentLoaded', function() {
 
     $('#scTabs').on('click', '.acc-tab-btn', function(){ loadTab($(this).data('tab')); });
     $('#btnScFilter').on('click', function(){ loadTab(activeTab); });
+    var pendingTfInvIds = null;
     $('#btnAddSalesCycle').on('click', function(){
-        if (activeTab === 'penawaran') { $('#formSq')[0].reset(); $('#tbodySqLines').empty(); addSqLine(); $('#modalSq').modal('show'); }
-        else if (activeTab === 'tukar_faktur') { $('#formTf')[0].reset(); $('#tfInvBox').html('<em class="text-muted small">Pilih pelanggan...</em>'); $('#modalTf').modal('show'); }
-        else if (activeTab === 'klaim') { $('#formKlP')[0].reset(); $('#modalKlP').modal('show'); }
+        if (activeTab === 'penawaran') { $('#formSq')[0].reset(); $('#sq_id').val('0'); $('#modalSqTitle').text('Penawaran Penjualan (Sales Quotation)'); $('#tbodySqLines').empty(); addSqLine(); $('#modalSq').modal('show'); }
+        else if (activeTab === 'tukar_faktur') { $('#formTf')[0].reset(); $('#tf_id').val('0'); pendingTfInvIds = null; $('#modalTfTitle').text('Tanda Terima Tukar Faktur'); $('#tfInvBox').html('<em class="text-muted small">Pilih pelanggan...</em>'); $('#modalTf').modal('show'); }
+        else if (activeTab === 'klaim') { $('#formKlP')[0].reset(); $('#klp_id').val('0'); $('#modalKlPTitle').text('Klaim Pelanggan (Garansi / Tukar Unit)'); $('#modalKlP').modal('show'); }
+    });
+    $(document).on('click', '.btn-edit-sq', function(){
+        $.getJSON(baseUrl + 'acc_penjualan_siklus/ajax_detail_penawaran/' + $(this).data('id'), function(res){
+            if (!res || res.status !== 'success' || !res.data) return;
+            var r = res.data;
+            $('#sq_id').val(r.id);
+            $('#formSq select[name="id_customer"]').val(String(r.id_customer || ''));
+            $('#formSq input[name="tgl_penawaran"]').val(r.tgl_penawaran || '');
+            $('#formSq input[name="tgl_berlaku"]').val(r.tgl_berlaku || '');
+            $('#formSq select[name="id_marketing"]').val(r.id_marketing || '');
+            $('#formSq input[name="kena_ppn"]').prop('checked', parseFloat(r.ppn_idr || 0) > 0);
+            $('#modalSqTitle').text('Edit Penawaran: ' + (r.no_penawaran || ''));
+            $('#tbodySqLines').empty();
+            (r.items || []).forEach(function(it){ addSqLine(it); });
+            if (!(r.items || []).length) addSqLine();
+            $('#modalSq').modal('show');
+        });
+    });
+    $(document).on('click', '.btn-edit-tf', function(){
+        $.getJSON(baseUrl + 'acc_penjualan_siklus/ajax_detail_tukar_faktur/' + $(this).data('id'), function(res){
+            if (!res || res.status !== 'success' || !res.data) return;
+            var r = res.data;
+            $('#tf_id').val(r.id);
+            $('#formTf input[name="tgl_tukar"]').val(r.tgl_tukar || '');
+            $('#formTf input[name="penerima_dokumen"]').val(r.penerima_dokumen || '');
+            $('#modalTfTitle').text('Edit Tukar Faktur: ' + (r.no_tukar_faktur || ''));
+            pendingTfInvIds = (r.details || []).map(function(x){ return parseInt(x.id_invoice, 10); });
+            $('#tf_cust').val(String(r.id_customer || '')).trigger('change');
+            $('#modalTf').modal('show');
+        });
+    });
+    $(document).on('click', '.btn-edit-klp', function(){
+        var r = JSON.parse($(this).attr('data-row') || '{}');
+        $('#klp_id').val(r.id || 0);
+        $('#formKlP select[name="id_customer"]').val(String(r.id_customer || ''));
+        $('#formKlP input[name="tgl_klaim"]').val(r.tgl_klaim || '');
+        $('#formKlP select[name="tipe_klaim"]').val(r.tipe_klaim || 'TERIMA_KLAIM');
+        $('#formKlP input[name="nama_barang"]').val(r.nama_barang || '');
+        $('#formKlP input[name="qty"]').val(r.qty || 1);
+        $('#formKlP input[name="no_seri"]').val(r.no_seri || '');
+        $('#formKlP select[name="status"]').val(r.status || 'DITERIMA');
+        $('#formKlP input[name="keluhan"]').val(r.keluhan || '');
+        $('#modalKlPTitle').text('Edit Klaim: ' + (r.no_klaim || ''));
+        $('#modalKlP').modal('show');
     });
     $('#btnAddSqLine').on('click', addSqLine);
     $(document).on('click', '.btn-rm-sq', function(){ if ($('#tbodySqLines tr').length > 1) $(this).closest('tr').remove(); });
@@ -187,8 +234,10 @@ document.addEventListener('DOMContentLoaded', function() {
         $.getJSON(baseUrl + 'acc_penjualan_siklus/ajax_open_invoices', { id_customer: cid }, function(res){
             var rows = (res && res.data) ? res.data : [], h = '';
             rows.forEach(function(iv){
-                h += '<label class="d-flex justify-content-between border-bottom py-1 mb-0 small"><span><input type="checkbox" name="invoice_ids[]" value="'+iv.id_invoice+'" class="mr-1"><strong>'+esc(iv.no_invoice)+'</strong> ('+esc(iv.tgl_invoice)+')</span><strong>Rp '+fmtNum(iv.sisa_piutang_dec || iv.grand_total_dec)+'</strong></label>';
+                var chk = (pendingTfInvIds && pendingTfInvIds.indexOf(parseInt(iv.id_invoice, 10)) !== -1) ? 'checked' : '';
+                h += '<label class="d-flex justify-content-between border-bottom py-1 mb-0 small"><span><input type="checkbox" name="invoice_ids[]" value="'+iv.id_invoice+'" class="mr-1" '+chk+'><strong>'+esc(iv.no_invoice)+'</strong> ('+esc(iv.tgl_invoice)+')</span><strong>Rp '+fmtNum(iv.sisa_piutang_dec || iv.grand_total_dec)+'</strong></label>';
             });
+            pendingTfInvIds = null;
             $('#tfInvBox').html(h || '<em class="text-muted small">Tidak ada faktur belum lunas untuk pelanggan ini.</em>');
         });
     });

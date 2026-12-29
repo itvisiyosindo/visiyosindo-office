@@ -80,9 +80,26 @@ class Acc_pembelian_siklus extends CI_Controller
         }
     }
 
+    public function ajax_detail_pr($id = 0)
+    {
+        $this->_requireAjaxAccess();
+        $row = $this->md_purch_cycle->getPrById((int) $id);
+        if (!$row) ajaxReturnDie('error', 'PR tidak ditemukan.');
+        ajaxReturnDie('success', 'OK', $row);
+    }
+
+    public function ajax_detail_po($id = 0)
+    {
+        $this->_requireAjaxAccess();
+        $row = $this->md_purch_cycle->getPoById((int) $id);
+        if (!$row) ajaxReturnDie('error', 'PO tidak ditemukan.');
+        ajaxReturnDie('success', 'OK', $row);
+    }
+
     public function ajax_save_pr()
     {
         $this->_requireAjaxAccess();
+        if (isAccountingReadOnly()) ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
         $bIds = (array) $this->input->post('line_id_barang');
         $nms  = (array) $this->input->post('line_nama_item');
         $qtys = (array) $this->input->post('line_qty');
@@ -101,12 +118,13 @@ class Acc_pembelian_siklus extends CI_Controller
         $res = $this->md_purch_cycle->savePr($this->input->post(null, true) ?: [], $items, (int) sessPenggunaId(), $this->acc_engine);
         if (empty($res['ok'])) ajaxReturnDie('error', $res['error'] ?? 'Gagal menyimpan PR.');
         addlog('Permintaan Pembelian', 'Simpan PR ' . ($res['no_pr'] ?? ''));
-        ajaxReturnDie('success', 'Permintaan Pembelian ' . ($res['no_pr'] ?? '') . ' berhasil dibuat.', $res);
+        ajaxReturnDie('success', 'Permintaan Pembelian ' . ($res['no_pr'] ?? '') . ' berhasil disimpan.', $res);
     }
 
     public function ajax_save_po()
     {
         $this->_requireAjaxAccess();
+        if (isAccountingReadOnly()) ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
         $bIds = (array) $this->input->post('line_id_barang');
         $nms  = (array) $this->input->post('line_nama_item');
         $qtys = (array) $this->input->post('line_qty');
@@ -125,7 +143,7 @@ class Acc_pembelian_siklus extends CI_Controller
         $res = $this->md_purch_cycle->savePo($this->input->post(null, true) ?: [], $items, (int) sessPenggunaId(), $this->acc_engine);
         if (empty($res['ok'])) ajaxReturnDie('error', $res['error'] ?? 'Gagal menyimpan PO.');
         addlog('Pesanan Pembelian', 'Simpan PO ' . ($res['no_po'] ?? ''));
-        ajaxReturnDie('success', 'Pesanan Pembelian ' . ($res['no_po'] ?? '') . ' berhasil dibuat.', $res);
+        ajaxReturnDie('success', 'Pesanan Pembelian ' . ($res['no_po'] ?? '') . ' berhasil disimpan.', $res);
     }
 
     public function ajax_post_grn($idPb = 0)
@@ -140,6 +158,7 @@ class Acc_pembelian_siklus extends CI_Controller
     public function ajax_save_harga_pemasok()
     {
         $this->_requireAjaxAccess();
+        if (isAccountingReadOnly()) ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
         $res = $this->md_purch_cycle->saveHargaPemasok($this->input->post(null, true) ?: []);
         if (empty($res['ok'])) ajaxReturnDie('error', $res['error'] ?? 'Gagal menyimpan harga pemasok.');
         ajaxReturnDie('success', 'Harga pemasok berhasil disimpan.', $res);
@@ -148,6 +167,7 @@ class Acc_pembelian_siklus extends CI_Controller
     public function ajax_save_klaim()
     {
         $this->_requireAjaxAccess();
+        if (isAccountingReadOnly()) ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
         $res = $this->md_purch_cycle->saveKlaimPemasok($this->input->post(null, true) ?: [], (int) sessPenggunaId(), $this->acc_engine);
         if (empty($res['ok'])) ajaxReturnDie('error', $res['error'] ?? 'Gagal menyimpan klaim pemasok.');
         addlog('Klaim Pemasok', 'Simpan klaim #' . ($res['id'] ?? ''));

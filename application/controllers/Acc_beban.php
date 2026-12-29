@@ -84,6 +84,9 @@ class Acc_beban extends CI_Controller
     public function ajax_save()
     {
         $this->_requireAjaxAccess();
+        if (isAccountingReadOnly()) {
+            ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
+        }
         $coas = (array) $this->input->post('line_id_coa');
         $kets = (array) $this->input->post('line_keterangan');
         $noms = (array) $this->input->post('line_nominal');
@@ -98,6 +101,7 @@ class Acc_beban extends CI_Controller
         }
 
         $res = $this->md_acc_expense->postExpense([
+            'id'                  => (int) $this->input->post('id', true),
             'no_beban'            => trim((string) $this->input->post('no_beban', true)),
             'tgl_beban'           => trim((string) $this->input->post('tgl_beban', true)),
             'tgl_jatuh_tempo'     => trim((string) $this->input->post('tgl_jatuh_tempo', true)),
@@ -109,13 +113,17 @@ class Acc_beban extends CI_Controller
         if (!$res['ok']) {
             ajaxReturnDie('error', $res['error']);
         }
-        addlog('Pencatatan Beban', 'Posting beban ' . $res['no_beban'] . ' -> ' . $res['no_jurnal']);
-        ajaxReturnDie('success', 'Pencatatan Beban ' . $res['no_beban'] . ' berhasil diposting (' . $res['no_jurnal'] . ').', $res);
+        $verb = !empty($res['revised']) ? 'direvisi' : 'diposting';
+        addlog(!empty($res['revised']) ? 'Revisi Pencatatan Beban' : 'Pencatatan Beban', ucfirst($verb) . ' beban ' . $res['no_beban'] . ' -> ' . $res['no_jurnal']);
+        ajaxReturnDie('success', 'Pencatatan Beban ' . $res['no_beban'] . ' berhasil ' . $verb . ' (' . $res['no_jurnal'] . ').', $res);
     }
 
     public function ajax_void($id = 0)
     {
         $this->_requireAjaxAccess();
+        if (isAccountingReadOnly()) {
+            ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
+        }
         $reason = trim((string) $this->input->post('reason', true)) ?: 'Void Pencatatan Beban';
         $res    = $this->md_acc_expense->voidExpense((int) $id, $reason, (int) sessPenggunaId(), $this->acc_engine);
         if (!$res['ok']) {

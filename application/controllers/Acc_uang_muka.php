@@ -101,6 +101,9 @@ class Acc_uang_muka extends CI_Controller
     public function ajax_post()
     {
         $this->_requireAjaxAccess();
+        if (isAccountingReadOnly()) {
+            ajaxReturnDie('error', 'Role AUDITOR hanya memiliki akses baca (read-only).');
+        }
         $rawTipe   = strtoupper(trim((string) $this->input->post('tipe', true)));
         $tipe      = in_array($rawTipe, ['PENJUALAN', 'PEMBELIAN', 'KASBON'], true) ? $rawTipe : 'PENJUALAN';
         $kontakRaw = trim((string) $this->input->post('kontak_key', true));
@@ -116,6 +119,7 @@ class Acc_uang_muka extends CI_Controller
         }
 
         $res = $this->md_acc_advance->postAdvance([
+            'id'               => (int) $this->input->post('id', true),
             'tipe'             => $tipe,
             'tgl_transaksi'    => trim((string) $this->input->post('tgl_transaksi', true)),
             'sumber_kontak'    => $sumber,
@@ -134,8 +138,9 @@ class Acc_uang_muka extends CI_Controller
         if (!$res['ok']) {
             ajaxReturnDie('error', $res['error']);
         }
-        addlog('Posting Uang Muka', $res['no_dokumen'] . ' (' . $res['no_jurnal'] . ')');
-        ajaxReturnDie('success', 'Uang Muka ' . $res['no_dokumen'] . ' berhasil diposting (' . $res['no_jurnal'] . ').', $res);
+        $verb = !empty($res['revised']) ? 'Revisi Uang Muka' : 'Posting Uang Muka';
+        addlog($verb, $res['no_dokumen'] . ' (' . $res['no_jurnal'] . ')');
+        ajaxReturnDie('success', 'Uang Muka ' . $res['no_dokumen'] . (!empty($res['revised']) ? ' berhasil direvisi (' : ' berhasil diposting (') . $res['no_jurnal'] . ').', $res);
     }
 
     public function ajax_apply()

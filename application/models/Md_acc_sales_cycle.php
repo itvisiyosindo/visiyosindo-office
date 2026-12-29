@@ -627,13 +627,26 @@ class Md_acc_sales_cycle extends CI_Model
         return array_slice($out, 0, 250);
     }
 
+    public function getPenawaranById($id)
+    {
+        $hdr = $this->db->where('id', (int) $id)->get('acc_penawaran_jual')->row();
+        if (!$hdr) return null;
+        $hdr->items = $this->db->where('id_penawaran', (int) $id)->order_by('id', 'ASC')->get('acc_penawaran_jual_detail')->result();
+        return $hdr;
+    }
+
     public function savePenawaran(array $h, array $items, $userId, $accEngine)
     {
+        $idEdit = (int) ($h['id'] ?? 0);
         $idCust = (int) ($h['id_customer'] ?? 0);
         if ($idCust <= 0) return ['ok' => false, 'error' => 'Pelanggan wajib dipilih.'];
         $cust = $this->db->select('nama_customer')->where('id_customer', $idCust)->get('customer')->row();
         $tgl  = !empty($h['tgl_penawaran']) ? $h['tgl_penawaran'] : date('Y-m-d');
-        $no   = trim((string) ($h['no_penawaran'] ?? '')) ?: $accEngine->generateNoDokumen('SQ', 'SQ/VYM', $tgl);
+        $existing = $idEdit > 0 ? $this->db->where('id', $idEdit)->get('acc_penawaran_jual')->row() : null;
+        if ($idEdit > 0 && !$existing) return ['ok' => false, 'error' => 'Dokumen penawaran tidak ditemukan.'];
+        $no   = $existing
+            ? $existing->no_penawaran
+            : (trim((string) ($h['no_penawaran'] ?? '')) ?: $accEngine->generateNoDokumen('SQ', 'SQ/VYM', $tgl));
 
         $sub = 0.0; $disc = 0.0; $clean = [];
         foreach ($items as $it) {
@@ -660,8 +673,7 @@ class Md_acc_sales_cycle extends CI_Model
         $ppn = !empty($h['kena_ppn']) ? round($dpp * 0.11, 2) : 0.0;
         $gt  = round($dpp + $ppn, 2);
 
-        $this->db->trans_begin();
-        $this->db->insert('acc_penawaran_jual', [
+        $sqPayload = [
             'no_penawaran'    => $no,
             'tgl_penawaran'   => $tgl,
             'tgl_berlaku'     => !empty($h['tgl_berlaku']) ? $h['tgl_berlaku'] : date('Y-m-d', strtotime($tgl . ' +14 days')),
@@ -673,12 +685,21 @@ class Md_acc_sales_cycle extends CI_Model
             'diskon_idr'      => $disc,
             'ppn_idr'         => $ppn,
             'grand_total_idr' => $gt,
-            'status'          => 'TERKIRIM',
+            'status'          => !empty($h['status']) ? strtoupper(trim((string) $h['status'])) : ($existing ? $existing->status : 'TERKIRIM'),
             'catatan'         => trim((string) ($h['catatan'] ?? '')) ?: null,
-            'created_by'      => (int) $userId,
-            'created_at'      => date('Y-m-d H:i:s'),
-        ]);
-        $idSq = (int) $this->db->insert_id();
+        ];
+
+        $this->db->trans_begin();
+        if ($existing) {
+            $idSq = (int) $existing->id;
+            $this->db->where('id', $idSq)->update('acc_penawaran_jual', $sqPayload);
+            $this->db->where('id_penawaran', $idSq)->delete('acc_penawaran_jual_detail');
+        } else {
+            $sqPayload['created_by'] = (int) $userId;
+            $sqPayload['created_at'] = date('Y-m-d H:i:s');
+            $this->db->insert('acc_penawaran_jual', $sqPayload);
+            $idSq = (int) $this->db->insert_id();
+        }
         foreach ($clean as &$cl) $cl['id_penawaran'] = $idSq;
         unset($cl);
         $this->db->insert_batch('acc_penawaran_jual_detail', $clean);
@@ -687,7 +708,7 @@ class Md_acc_sales_cycle extends CI_Model
             return ['ok' => false, 'error' => 'Gagal menyimpan penawaran penjualan.'];
         }
         $this->db->trans_commit();
-        return ['ok' => true, 'id' => $idSq, 'no_penawaran' => $no];
+        return ['ok' => true, 'id' => $idSq, 'no_penawaran' => $no, 'revised' => (bool) $existing];
     }
 
     /* ==================== PESANAN PENJUALAN (SO - SYNC OFFICE `po_masuk`) ==================== */
@@ -806,11 +827,22 @@ class Md_acc_sales_cycle extends CI_Model
         return $this->db->order_by('i.id_invoice', 'DESC')->limit(120)->get()->result();
     }
 
+    public function getTukarFakturById($id)
+    {
+        $hdr = $this->db->where('id', (int) $id)->get('acc_tukar_faktur')->row();
+        if (!$hdr) return null;
+        $hdr->details = $this->db->where('id_tukar_faktur', (int) $id)->get('acc_tukar_faktur_detail')->result();
+        return $hdr;
+    }
+
     public function saveTukarFaktur(array $h, array $invoiceIds, $userId, $accEngine)
     {
+        $idEdit = (int) ($h['id'] ?? 0);
         $idCust = (int) ($h['id_customer'] ?? 0);
         $ids    = array_values(array_unique(array_filter(array_map('intval', $invoiceIds))));
         if ($idCust <= 0 || empty($ids)) return ['ok' => false, 'error' => 'Pilih pelanggan dan minimal 1 faktur untuk ditukar.'];
+        $existing = $idEdit > 0 ? $this->db->where('id', $idEdit)->get('acc_tukar_faktur')->row() : null;
+        if ($idEdit > 0 && !$existing) return ['ok' => false, 'error' => 'Dokumen tukar faktur tidak ditemukan.'];
         $cust = $this->db->select('nama_customer, termin_hari')->where('id_customer', $idCust)->get('customer')->row();
         $tgl  = !empty($h['tgl_tukar']) ? $h['tgl_tukar'] : date('Y-m-d');
         $term = $cust ? max(0, (int) ($cust->termin_hari ?? 30)) : 30;
@@ -819,12 +851,11 @@ class Md_acc_sales_cycle extends CI_Model
         $invs = $this->db->where_in('id_invoice', $ids)->get('invoice')->result();
         if (empty($invs)) return ['ok' => false, 'error' => 'Faktur tidak ditemukan.'];
 
-        $no  = $accEngine->generateNoDokumen('TUKAR_FAKTUR', 'TF/VYM', $tgl);
+        $no  = $existing ? $existing->no_tukar_faktur : $accEngine->generateNoDokumen('TUKAR_FAKTUR', 'TF/VYM', $tgl);
         $tot = 0.0;
         foreach ($invs as $iv) $tot = round($tot + (float) ($iv->sisa_piutang_dec ?: $iv->grand_total_dec ?: 0), 2);
 
-        $this->db->trans_begin();
-        $this->db->insert('acc_tukar_faktur', [
+        $tfPayload = [
             'no_tukar_faktur'  => $no,
             'tgl_tukar'        => $tgl,
             'tgl_jatuh_tempo'  => $jt,
@@ -833,12 +864,21 @@ class Md_acc_sales_cycle extends CI_Model
             'penerima_dokumen' => trim((string) ($h['penerima_dokumen'] ?? '')) ?: null,
             'jumlah_faktur'    => count($invs),
             'total_idr'        => $tot,
-            'status'           => 'DISERAHKAN',
+            'status'           => !empty($h['status']) ? strtoupper(trim((string) $h['status'])) : ($existing ? $existing->status : 'DISERAHKAN'),
             'catatan'          => trim((string) ($h['catatan'] ?? '')) ?: null,
-            'created_by'       => (int) $userId,
-            'created_at'       => date('Y-m-d H:i:s'),
-        ]);
-        $idTf = (int) $this->db->insert_id();
+        ];
+
+        $this->db->trans_begin();
+        if ($existing) {
+            $idTf = (int) $existing->id;
+            $this->db->where('id', $idTf)->update('acc_tukar_faktur', $tfPayload);
+            $this->db->where('id_tukar_faktur', $idTf)->delete('acc_tukar_faktur_detail');
+        } else {
+            $tfPayload['created_by'] = (int) $userId;
+            $tfPayload['created_at'] = date('Y-m-d H:i:s');
+            $this->db->insert('acc_tukar_faktur', $tfPayload);
+            $idTf = (int) $this->db->insert_id();
+        }
         $det = [];
         foreach ($invs as $iv) {
             $det[] = [
@@ -857,7 +897,7 @@ class Md_acc_sales_cycle extends CI_Model
             return ['ok' => false, 'error' => 'Gagal menyimpan tukar faktur.'];
         }
         $this->db->trans_commit();
-        return ['ok' => true, 'id' => $idTf, 'no_tukar_faktur' => $no];
+        return ['ok' => true, 'id' => $idTf, 'no_tukar_faktur' => $no, 'revised' => (bool) $existing];
     }
 
     /* ==================== KOMISI PENJUAL ==================== */

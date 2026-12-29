@@ -34,7 +34,7 @@
                 <div class="acc-card-header"><strong>Aturan Batas Persetujuan</strong></div>
                 <div class="acc-table-wrap">
                     <table class="acc-table">
-                        <thead><tr><th>Modul</th><th class="text-right">Min. Nominal</th><th>Approver</th></tr></thead>
+                        <thead><tr><th>Modul</th><th class="text-right">Min. Nominal</th><th>Approver</th><th class="text-center">Aksi</th></tr></thead>
                         <tbody id="tbodyAprRule"></tbody>
                     </table>
                 </div>
@@ -46,7 +46,7 @@
 <!-- Modal Rule -->
 <div class="modal fade" id="modalRule" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
     <div class="modal-header acc-modal-header"><h5 class="modal-title">Aturan Persetujuan</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>
-    <form id="formRule"><div class="modal-body">
+    <form id="formRule"><input type="hidden" name="id" id="rule_id" value="0"><div class="modal-body">
         <div class="form-group"><label class="acc-form-label">Nama Aturan *</label><input class="form-control" name="nama_aturan" placeholder="Approval Pembayaran > 50 Juta" required></div>
         <div class="form-group"><label class="acc-form-label">Modul Dokumen *</label><select class="form-control" name="modul_dokumen"><option value="FAKTUR_PENJUALAN">Faktur Penjualan</option><option value="FAKTUR_PEMBELIAN">Faktur Pembelian</option><option value="PESANAN_PEMBELIAN">Pesanan Pembelian (PO)</option><option value="PEMBAYARAN_KAS_BANK">Pembayaran Kas &amp; Bank</option><option value="JURNAL_UMUM">Jurnal Umum</option><option value="PENYESUAIAN_STOK">Penyesuaian Stok</option></select></div>
         <div class="form-group"><label class="acc-form-label">Minimal Nominal Wajib Approve (IDR)</label><input type="number" class="form-control" name="min_nominal_idr" value="10000000"></div>
@@ -68,7 +68,7 @@
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     var baseUrl = '<?= base_url() ?>';
-    function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+    function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
     function fmtNum(v) { return Number(v || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
     function loadAll() {
         $.getJSON(baseUrl + 'acc_persetujuan/ajax_list', { status: $('#fltAprStat').val() }, function(res) {
@@ -84,12 +84,21 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#tbodyAprReq').html(hr || '<tr><td colspan="7" class="text-center py-4 text-muted">Tidak ada pengajuan persetujuan.</td></tr>');
             var hrl = '';
             (d.rules || []).forEach(function(rl) {
-                hrl += '<tr><td><strong>' + esc(rl.nama_aturan) + '</strong><div class="small text-muted">' + esc(rl.modul_dokumen) + '</div></td><td class="acc-num">Rp ' + fmtNum(rl.min_nominal_idr) + '</td><td>' + esc(rl.approver_nama) + '</td></tr>';
+                hrl += '<tr><td><strong>' + esc(rl.nama_aturan) + '</strong><div class="small text-muted">' + esc(rl.modul_dokumen) + '</div></td><td class="acc-num">Rp ' + fmtNum(rl.min_nominal_idr) + '</td><td>' + esc(rl.approver_nama) + '</td><td class="text-center"><button type="button" class="btn btn-xs btn-outline-primary btn-edit-rule" data-rl=\'' + esc(JSON.stringify(rl)) + '\' title="Edit Aturan"><i class="fas fa-edit"></i></button></td></tr>';
             });
-            $('#tbodyAprRule').html(hrl || '<tr><td colspan="3" class="text-center py-4 text-muted">Belum ada aturan.</td></tr>');
+            $('#tbodyAprRule').html(hrl || '<tr><td colspan="4" class="text-center py-4 text-muted">Belum ada aturan.</td></tr>');
         });
     }
-    $('#btnNewRule').on('click', function(){ $('#formRule')[0].reset(); $('#modalRule').modal('show'); });
+    $('#btnNewRule').on('click', function(){ $('#formRule')[0].reset(); $('#rule_id').val('0'); $('#modalRule').modal('show'); });
+    $(document).on('click', '.btn-edit-rule', function(){
+        var rl = JSON.parse($(this).attr('data-rl') || '{}');
+        $('#rule_id').val(rl.id || 0);
+        $('#formRule input[name="nama_aturan"]').val(rl.nama_aturan || '');
+        $('#formRule select[name="modul_dokumen"]').val(rl.modul_dokumen || 'FAKTUR_PENJUALAN');
+        $('#formRule input[name="min_nominal_idr"]').val(rl.min_nominal_idr || 0);
+        $('#formRule select[name="approver_user_id"]').val(rl.approver_user_id || '');
+        $('#modalRule').modal('show');
+    });
     $('#btnNewReq').on('click', function(){ $('#formReq')[0].reset(); $('#modalReq').modal('show'); });
     $('#fltAprStat').on('change', loadAll);
     $('#formRule').on('submit', function(e){ e.preventDefault(); $.post(baseUrl + 'acc_persetujuan/ajax_save_rule', $(this).serialize(), function(res){ if (res.status==='success') { $('#modalRule').modal('hide'); loadAll(); } else Swal.fire('Gagal', res.msg, 'error'); }, 'json'); });
