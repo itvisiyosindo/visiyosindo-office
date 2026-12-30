@@ -35,7 +35,7 @@
 </div>
 
 <!-- Modal PR / PO -->
-<div class="modal fade" id="modalPrPo" tabindex="-1"><div class="modal-dialog modal-xl"><div class="modal-content">
+<div class="modal fade" id="modalPrPo"><div class="modal-dialog modal-xl"><div class="modal-content">
     <div class="modal-header acc-modal-header"><h5 class="modal-title" id="mdlPrPoTitle">Dokumen Pembelian</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>
     <form id="formPrPo"><input type="hidden" name="id" id="prpo_id" value="0"><div class="modal-body">
         <div class="form-row" id="prPoHeadFields"></div>
@@ -45,11 +45,11 @@
 </div></div></div>
 
 <!-- Modal Harga Pemasok -->
-<div class="modal fade" id="modalHpSup" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+<div class="modal fade" id="modalHpSup"><div class="modal-dialog"><div class="modal-content">
     <div class="modal-header acc-modal-header"><h5 class="modal-title" id="modalHpSupTitle">Harga Pemasok (Vendor Price List)</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>
     <form id="formHpSup"><input type="hidden" name="id" id="hps_id" value="0"><div class="modal-body">
-        <div class="form-group"><label class="acc-form-label">Nama Pemasok *</label><input class="form-control" name="nama_pemasok" list="dlSuppliers" required></div>
-        <div class="form-group"><label class="acc-form-label">Barang *</label><select class="form-control" name="id_barang" required><option value="">-- Pilih --</option><?php foreach ($barang_list as $b): ?><option value="<?= (int) $b->id_barang ?>"><?= htmlspecialchars($b->kode_barang . ' - ' . $b->nama_barang) ?></option><?php endforeach; ?></select></div>
+        <div class="form-group"><label class="acc-form-label">Nama Pemasok *</label><select class="form-control pc-sup-select" name="nama_pemasok" id="hps_pemasok" required><option value="">-- Pilih / Ketik Pemasok --</option><?php foreach ($suppliers as $sp): $spNm = (string) ($sp->nama_pemasok ?? ($sp->nama ?? '')); if ($spNm === '') continue; ?><option value="<?= htmlspecialchars($spNm) ?>"><?= htmlspecialchars((string) ($sp->label ?? $spNm)) ?></option><?php endforeach; ?></select></div>
+        <div class="form-group"><label class="acc-form-label">Barang *</label><select class="form-control" name="id_barang" id="hps_barang" required><option value="">-- Cari / Pilih Barang --</option><?php foreach ($barang_list as $b): ?><option value="<?= (int) $b->id_barang ?>"><?= htmlspecialchars($b->kode_barang . ' - ' . $b->nama_barang) ?></option><?php endforeach; ?></select></div>
         <div class="form-row"><div class="form-group col-4"><label class="acc-form-label">Mata Uang</label><select class="form-control" name="currency_code"><?php foreach ($currencies as $cu): ?><option value="<?= htmlspecialchars($cu->kode) ?>"><?= htmlspecialchars($cu->kode) ?></option><?php endforeach; ?></select></div>
         <div class="form-group col-5"><label class="acc-form-label">Harga Beli *</label><input type="number" step="0.01" class="form-control" name="harga_beli" required></div>
         <div class="form-group col-3"><label class="acc-form-label">Lead Time (hr)</label><input type="number" class="form-control" name="lead_time_hari" value="7"></div></div>
@@ -58,10 +58,10 @@
 </div></div></div>
 
 <!-- Modal Klaim Pemasok -->
-<div class="modal fade" id="modalKlV" tabindex="-1"><div class="modal-dialog"><div class="modal-content">
+<div class="modal fade" id="modalKlV"><div class="modal-dialog"><div class="modal-content">
     <div class="modal-header acc-modal-header"><h5 class="modal-title" id="modalKlVTitle">Klaim Pemasok (Vendor Claim)</h5><button type="button" class="close" data-dismiss="modal">&times;</button></div>
     <form id="formKlV"><input type="hidden" name="id" id="klv_id" value="0"><div class="modal-body">
-        <div class="form-group"><label class="acc-form-label">Nama Pemasok / Principal *</label><input class="form-control" name="nama_pemasok" list="dlSuppliers" required></div>
+        <div class="form-group"><label class="acc-form-label">Nama Pemasok / Principal *</label><select class="form-control pc-sup-select" name="nama_pemasok" id="klv_pemasok" required><option value="">-- Pilih / Ketik Pemasok --</option><?php foreach ($suppliers as $sp): $spNm = (string) ($sp->nama_pemasok ?? ($sp->nama ?? '')); if ($spNm === '') continue; ?><option value="<?= htmlspecialchars($spNm) ?>"><?= htmlspecialchars((string) ($sp->label ?? $spNm)) ?></option><?php endforeach; ?></select></div>
         <div class="form-row"><div class="form-group col-6"><label class="acc-form-label">Tgl Klaim</label><input type="date" class="form-control" name="tgl_klaim" value="<?= date('Y-m-d') ?>"></div>
         <div class="form-group col-6"><label class="acc-form-label">Status</label><select class="form-control" name="status"><option value="DIKIRIM">DIKIRIM</option><option value="DIPROSES">DIPROSES</option><option value="DIGANTI">DIGANTI</option><option value="SELESAI">SELESAI</option></select></div></div>
         <div class="form-group"><label class="acc-form-label">Nama Barang *</label><input class="form-control" name="nama_barang" required></div>
@@ -71,24 +71,51 @@
     </div><div class="modal-footer bg-light"><button type="submit" class="btn-acc-primary btn-sm">Simpan Klaim</button></div></form>
 </div></div></div>
 
-<datalist id="dlSuppliers"><?php foreach ($suppliers as $sp): ?><option value="<?= htmlspecialchars((string) ($sp->nama_pemasok ?? ($sp->nama ?? ''))) ?>"><?php endforeach; ?></datalist>
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     var baseUrl = '<?= base_url() ?>', activeTab = '<?= htmlspecialchars($active_tab) ?>', prPoMode = 'PR';
     var barangs = <?= json_encode(array_map(function($b){ return ['id'=>(int)$b->id_barang,'nama'=>$b->nama_barang,'kode'=>$b->kode_barang,'sat'=>$b->nama_satuan?:'Unit','cost'=>(float)($b->harga_beli_terakhir?:$b->avg_cost_idr?:0)]; }, $barang_list)) ?>;
     var gudangs = <?= json_encode(array_map(function($g){ return ['id'=>(int)$g->id_gudang,'nama'=>$g->nama_gudang]; }, $gudang_list)) ?>;
+    var suppliers = <?= json_encode(array_values(array_filter(array_map(function($sp){
+        $nm = trim((string) ($sp->nama_pemasok ?? ($sp->nama ?? '')));
+        if ($nm === '') return null;
+        return ['nama' => $nm, 'label' => (string) ($sp->label ?? $nm), 'curr' => (string) ($sp->default_currency ?? 'IDR')];
+    }, $suppliers)))) ?>;
     function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
     function fmtNum(v) { return Number(v || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 
+    function initSelect2InModal($el, $modal, allowTags, placeholder) {
+        if (!$.fn.select2 || !$el.length) return;
+        if ($el.hasClass('select2-hidden-accessible')) $el.select2('destroy');
+        $el.select2({
+            width: '100%',
+            dropdownParent: $modal,
+            tags: !!allowTags,
+            allowClear: true,
+            placeholder: placeholder || '-- Pilih --'
+        });
+    }
+    function setSelectVal($el, val) {
+        var v = val === null || val === undefined ? '' : String(val);
+        if (v !== '' && !$el.find('option').filter(function(){ return $(this).val() === v; }).length) {
+            $el.append($('<option>', { value: v, text: v }));
+        }
+        $el.val(v).trigger('change');
+    }
+    initSelect2InModal($('#hps_pemasok'), $('#modalHpSup'), true, '-- Pilih / Ketik Pemasok --');
+    initSelect2InModal($('#hps_barang'), $('#modalHpSup'), false, '-- Cari / Pilih Barang --');
+    initSelect2InModal($('#klv_pemasok'), $('#modalKlV'), true, '-- Pilih / Ketik Pemasok --');
+
     function addLine(it) {
         it = it || {};
-        var bOpt = '<option value="">-- Pilih Barang --</option>';
+        var bOpt = '<option value="">-- Cari / Pilih Barang --</option>';
         barangs.forEach(function(b){ bOpt += '<option value="'+b.id+'" data-nama="'+esc(b.nama)+'" data-sat="'+esc(b.sat)+'" data-cost="'+b.cost+'">'+esc(b.kode+' - '+b.nama)+'</option>'; });
         var hrg = it.harga_satuan !== undefined ? it.harga_satuan : (it.estimasi_harga !== undefined ? it.estimasi_harga : 0);
-        var $tr = $('<tr><td><select class="form-control form-control-sm pp-brg mb-1" name="line_id_barang[]">'+bOpt+'</select><input class="form-control form-control-sm pp-nm" name="line_nama_item[]" value="'+esc(it.nama_item||'')+'" placeholder="Uraian barang" required></td><td><input type="number" step="0.01" class="form-control form-control-sm text-right" name="line_qty[]" value="'+(it.qty||1)+'"></td><td><input class="form-control form-control-sm pp-sat" name="line_satuan[]" value="'+esc(it.satuan||'Unit')+'"></td><td><input type="number" step="0.01" class="form-control form-control-sm text-right pp-hrg" name="line_harga[]" value="'+hrg+'"></td><td><button type="button" class="btn btn-sm btn-outline-danger btn-rm-pp">&times;</button></td></tr>');
+        var $tr = $('<tr><td><select class="form-control form-control-sm pp-brg mb-1" name="line_id_barang[]">'+bOpt+'</select><input class="form-control form-control-sm pp-nm mt-1" name="line_nama_item[]" value="'+esc(it.nama_item||'')+'" placeholder="Uraian barang (atau ketik manual)" required></td><td><input type="number" step="0.01" class="form-control form-control-sm text-right" name="line_qty[]" value="'+(it.qty||1)+'"></td><td><input class="form-control form-control-sm pp-sat" name="line_satuan[]" value="'+esc(it.satuan||'Unit')+'"></td><td><input type="number" step="0.01" class="form-control form-control-sm text-right pp-hrg" name="line_harga[]" value="'+hrg+'"></td><td><button type="button" class="btn btn-sm btn-outline-danger btn-rm-pp">&times;</button></td></tr>');
         if (it.id_barang) $tr.find('.pp-brg').val(it.id_barang);
         $('#tbodyPrPoLines').append($tr);
+        initSelect2InModal($tr.find('.pp-brg'), $('#modalPrPo'), false, '-- Cari / Pilih Barang --');
     }
     $(document).on('change', '.pp-brg', function(){
         var op = $(this).find(':selected'), $tr = $(this).closest('tr');
@@ -149,7 +176,22 @@ document.addEventListener('DOMContentLoaded', function() {
         } else {
             var cur = d.currency_code || 'IDR';
             var ppnChk = (d.id ? (parseFloat(d.ppn_orig||0) > 0) : true) ? 'checked' : '';
-            $('#prPoHeadFields').html('<div class="form-group col-md-4"><label class="acc-form-label">Pemasok *</label><input class="form-control" name="nama_pemasok" list="dlSuppliers" value="'+esc(d.nama_pemasok||'')+'" required></div><div class="form-group col-md-2"><label class="acc-form-label">Tgl PO</label><input type="date" class="form-control" name="tgl_po" value="'+esc(d.tgl_po||'<?= date('Y-m-d') ?>')+'"></div><div class="form-group col-md-2"><label class="acc-form-label">Valuta</label><select class="form-control" name="currency_code"><option value="IDR" '+(cur==='IDR'?'selected':'')+'>IDR</option><option value="USD" '+(cur==='USD'?'selected':'')+'>USD</option><option value="EUR" '+(cur==='EUR'?'selected':'')+'>EUR</option><option value="SGD" '+(cur==='SGD'?'selected':'')+'>SGD</option></select></div><div class="form-group col-md-2"><label class="acc-form-label">Kurs</label><input type="number" step="0.01" class="form-control" name="kurs" value="'+(d.kurs||1)+'"></div><div class="form-group col-md-2 d-flex align-items-end"><label class="mb-2"><input type="checkbox" name="kena_ppn" value="1" '+ppnChk+'> PPN 11%</label></div>');
+            var sOpt = '<option value="">-- Pilih / Ketik Pemasok --</option>';
+            var hasMatch = false;
+            suppliers.forEach(function(sp){
+                var sel = (d.nama_pemasok && d.nama_pemasok === sp.nama) ? 'selected' : '';
+                if (sel) hasMatch = true;
+                sOpt += '<option value="'+esc(sp.nama)+'" data-curr="'+esc(sp.curr)+'" '+sel+'>'+esc(sp.label)+'</option>';
+            });
+            if (d.nama_pemasok && !hasMatch) {
+                sOpt += '<option value="'+esc(d.nama_pemasok)+'" selected>'+esc(d.nama_pemasok)+'</option>';
+            }
+            $('#prPoHeadFields').html('<div class="form-group col-md-4"><label class="acc-form-label">Pemasok *</label><select class="form-control" name="nama_pemasok" id="po_nama_pemasok" required>'+sOpt+'</select></div><div class="form-group col-md-2"><label class="acc-form-label">Tgl PO</label><input type="date" class="form-control" name="tgl_po" value="'+esc(d.tgl_po||'<?= date('Y-m-d') ?>')+'"></div><div class="form-group col-md-2"><label class="acc-form-label">Valuta</label><select class="form-control" name="currency_code" id="po_currency"><option value="IDR" '+(cur==='IDR'?'selected':'')+'>IDR</option><option value="USD" '+(cur==='USD'?'selected':'')+'>USD</option><option value="EUR" '+(cur==='EUR'?'selected':'')+'>EUR</option><option value="SGD" '+(cur==='SGD'?'selected':'')+'>SGD</option></select></div><div class="form-group col-md-2"><label class="acc-form-label">Kurs</label><input type="number" step="0.01" class="form-control" name="kurs" value="'+(d.kurs||1)+'"></div><div class="form-group col-md-2 d-flex align-items-end"><label class="mb-2"><input type="checkbox" name="kena_ppn" value="1" '+ppnChk+'> PPN 11%</label></div>');
+            initSelect2InModal($('#po_nama_pemasok'), $('#modalPrPo'), true, '-- Pilih / Ketik Pemasok --');
+            $('#po_nama_pemasok').on('change', function(){
+                var c = $(this).find(':selected').data('curr');
+                if (c && !d.id) $('#po_currency').val(c);
+            });
         }
     }
     $('#btnAddPurchCycle').on('click', function(){
@@ -159,8 +201,8 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#mdlPrPoTitle').text(prPoMode === 'PR' ? 'Permintaan Pembelian Baru (PR)' : 'Pesanan Pembelian Baru (PO)');
             renderPrPoHead(prPoMode, {});
             $('#tbodyPrPoLines').empty(); addLine(); $('#modalPrPo').modal('show');
-        } else if (activeTab === 'harga_pemasok') { $('#formHpSup')[0].reset(); $('#hps_id').val('0'); $('#modalHpSupTitle').text('Harga Pemasok (Vendor Price List)'); $('#modalHpSup').modal('show'); }
-        else if (activeTab === 'klaim') { $('#formKlV')[0].reset(); $('#klv_id').val('0'); $('#modalKlVTitle').text('Klaim Pemasok (Vendor Claim)'); $('#modalKlV').modal('show'); }
+        } else if (activeTab === 'harga_pemasok') { $('#formHpSup')[0].reset(); $('#hps_id').val('0'); setSelectVal($('#hps_pemasok'), ''); setSelectVal($('#hps_barang'), ''); $('#modalHpSupTitle').text('Harga Pemasok (Vendor Price List)'); $('#modalHpSup').modal('show'); }
+        else if (activeTab === 'klaim') { $('#formKlV')[0].reset(); $('#klv_id').val('0'); setSelectVal($('#klv_pemasok'), ''); $('#modalKlVTitle').text('Klaim Pemasok (Vendor Claim)'); $('#modalKlV').modal('show'); }
     });
     $(document).on('click', '.btn-edit-pr', function(){
         $.getJSON(baseUrl + 'acc_pembelian_siklus/ajax_detail_pr/' + $(this).data('id'), function(res){
@@ -193,8 +235,8 @@ document.addEventListener('DOMContentLoaded', function() {
     $(document).on('click', '.btn-edit-hps', function(){
         var r = JSON.parse($(this).attr('data-row') || '{}');
         $('#hps_id').val(r.id || 0);
-        $('#formHpSup input[name="nama_pemasok"]').val(r.nama_pemasok || '');
-        $('#formHpSup select[name="id_barang"]').val(r.id_barang || '');
+        setSelectVal($('#hps_pemasok'), r.nama_pemasok || '');
+        setSelectVal($('#hps_barang'), r.id_barang || '');
         $('#formHpSup select[name="currency_code"]').val(r.currency_code || 'IDR');
         $('#formHpSup input[name="harga_beli"]').val(r.harga_beli || 0);
         $('#formHpSup input[name="lead_time_hari"]').val(r.lead_time_hari || 7);
@@ -205,7 +247,7 @@ document.addEventListener('DOMContentLoaded', function() {
     $(document).on('click', '.btn-edit-klv', function(){
         var r = JSON.parse($(this).attr('data-row') || '{}');
         $('#klv_id').val(r.id || 0);
-        $('#formKlV input[name="nama_pemasok"]').val(r.nama_pemasok || '');
+        setSelectVal($('#klv_pemasok'), r.nama_pemasok || '');
         $('#formKlV input[name="tgl_klaim"]').val(r.tgl_klaim || '');
         $('#formKlV select[name="status"]').val(r.status || 'DIKIRIM');
         $('#formKlV input[name="nama_barang"]').val(r.nama_barang || '');
@@ -215,7 +257,7 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#modalKlVTitle').text('Edit Klaim Pemasok: ' + (r.no_klaim || ''));
         $('#modalKlV').modal('show');
     });
-    $('#btnAddPrPoLine').on('click', addLine);
+    $('#btnAddPrPoLine').on('click', function(){ addLine(); });
     $(document).on('click', '.btn-rm-pp', function(){ if ($('#tbodyPrPoLines tr').length > 1) $(this).closest('tr').remove(); });
     $('#formPrPo').on('submit', function(e){
         e.preventDefault();
