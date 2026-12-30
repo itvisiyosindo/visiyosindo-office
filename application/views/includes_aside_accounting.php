@@ -133,7 +133,6 @@
 									<li class="<?= ($seg1 === 'acc_penjualan_siklus' && $getTab === 'klaim') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_penjualan_siklus?tab=klaim') ?>">Klaim Pelanggan</a></li>
 									<li class="<?= ($seg1 === 'acc_pelanggan') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_pelanggan') ?>">Pelanggan &amp; Limit Kredit</a></li>
 									<li class="<?= ($seg1 === 'acc_harga_jual') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_harga_jual') ?>">Daftar Harga Jual</a></li>
-									<li class="<?= ($seg1 === 'acc_pos') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_pos') ?>">POS / Kasir</a></li>
 								</ul>
 							</li>
 							<li class="nav-parent <?= $isVaPembelian ? 'nav-active nav-expanded' : '' ?>">
