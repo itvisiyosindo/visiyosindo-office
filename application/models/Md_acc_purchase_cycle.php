@@ -346,7 +346,31 @@ class Md_acc_purchase_cycle extends CI_Model
     {
         $hdr = $this->db->where('id', (int) $id)->get('acc_pesanan_beli')->row();
         if (!$hdr) return null;
-        $hdr->items = $this->db->where('id_po', (int) $id)->order_by('id', 'ASC')->get('acc_pesanan_beli_detail')->result();
+        $hdr->items = $this->db->select('d.*, b.kode_barang')
+            ->from('acc_pesanan_beli_detail d')
+            ->join('barang b', 'b.id_barang = d.id_barang', 'left')
+            ->where('d.id_po', (int) $id)
+            ->order_by('d.id', 'ASC')
+            ->get()
+            ->result();
+        $hdr->supplier_alamat = '';
+        $hdr->supplier_kontak = '';
+        if (!empty($hdr->nama_pemasok)) {
+            if ($this->_tableExists('pemasok_utama')) {
+                $sp = $this->db->select('alamat_pemasok, contact')->where('nama_pemasok', $hdr->nama_pemasok)->limit(1)->get('pemasok_utama')->row();
+                if ($sp) {
+                    $hdr->supplier_alamat = (string) ($sp->alamat_pemasok ?? '');
+                    $hdr->supplier_kontak = (string) ($sp->contact ?? '');
+                }
+            }
+            if ($hdr->supplier_alamat === '' && $this->_tableExists('acc_pemasok')) {
+                $sp2 = $this->db->select('alamat, kontak')->where('nama_pemasok', $hdr->nama_pemasok)->limit(1)->get('acc_pemasok')->row();
+                if ($sp2) {
+                    $hdr->supplier_alamat = (string) ($sp2->alamat ?? '');
+                    $hdr->supplier_kontak = (string) ($sp2->kontak ?? '');
+                }
+            }
+        }
         return $hdr;
     }
 

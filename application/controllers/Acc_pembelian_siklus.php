@@ -19,6 +19,7 @@ class Acc_pembelian_siklus extends CI_Controller
         $this->load->model('Md_acc_purchase', 'md_acc_purchase');
         $this->load->model('Md_acc_purchase_cycle', 'md_purch_cycle');
         $this->load->library('Accounting_engine', null, 'acc_engine');
+        $this->load->helper('terbilang');
     }
 
     private function _requirePageAccess()
@@ -172,5 +173,26 @@ class Acc_pembelian_siklus extends CI_Controller
         if (empty($res['ok'])) ajaxReturnDie('error', $res['error'] ?? 'Gagal menyimpan klaim pemasok.');
         addlog('Klaim Pemasok', 'Simpan klaim #' . ($res['id'] ?? ''));
         ajaxReturnDie('success', 'Data klaim pemasok berhasil disimpan.', $res);
+    }
+
+    public function print_po($id = 0)
+    {
+        $this->_requirePageAccess();
+        $po = $this->md_purch_cycle->getPoById((int) $id);
+        if (!$po) {
+            show_404();
+            return;
+        }
+        $showTtd = $this->input->get('ttd', true) !== '0';
+        $showCap = $showTtd && ($this->input->get('cap', true) !== '0');
+        $showKop = $this->input->get('kop', true) !== '0';
+
+        $this->load->view('pages/acc_core/v_print_po_acc', [
+            'po'         => $po,
+            'pengaturan' => $this->md_acc_core->getPengaturan(),
+            'show_ttd'   => $showTtd,
+            'show_cap'   => $showCap,
+            'show_kop'   => $showKop,
+        ]);
     }
 }

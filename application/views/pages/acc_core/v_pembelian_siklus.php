@@ -144,7 +144,12 @@ document.addEventListener('DOMContentLoaded', function() {
             } else if (tab === 'pesanan') {
                 th = '<tr><th>Sumber</th><th>No. PO</th><th>Tanggal</th><th>Pemasok</th><th>Valuta</th><th class="text-right">Total (IDR)</th><th>Status</th><th class="text-center">Proses</th></tr>';
                 d.forEach(function(r){
-                    var poAct = (r.sumber === 'ACC' ? '<button type="button" class="btn btn-xs btn-outline-primary mr-1 btn-edit-po" data-id="'+r.id+'" title="Edit PO"><i class="fas fa-edit"></i></button>' : '') + '<a href="'+baseUrl+'acc_pembelian" class="btn btn-xs btn-success">Buat Faktur</a>';
+                    var printUrl = (r.sumber === 'ACC')
+                        ? (baseUrl + 'acc_pembelian_siklus/print_po/' + r.id)
+                        : (baseUrl + 'purchase_order/print_page/purchase_order/' + r.id);
+                    var poAct = '<a href="' + printUrl + '" target="_blank" class="btn btn-xs btn-outline-secondary mr-1" title="Cetak PO"><i class="fas fa-print"></i></a>' +
+                        (r.sumber === 'ACC' ? '<button type="button" class="btn btn-xs btn-outline-primary mr-1 btn-edit-po" data-id="'+r.id+'" title="Edit PO"><i class="fas fa-edit"></i></button>' : '') +
+                        '<a href="'+baseUrl+'acc_pembelian" class="btn btn-xs btn-success">Buat Faktur</a>';
                     tb += '<tr><td><span class="badge '+(r.sumber==='ACC'?'badge-primary':'badge-secondary')+'">'+esc(r.sumber)+'</span></td><td class="acc-code font-weight-bold">'+esc(r.no_po)+'</td><td>'+esc(r.tgl_po||'-')+'</td><td>'+esc(r.nama_pemasok||'-')+'</td><td>'+esc(r.currency_code||'IDR')+'</td><td class="acc-num font-weight-bold">Rp '+fmtNum(r.grand_total_idr)+'</td><td><span class="acc-badge acc-badge-open">'+esc(r.status)+'</span></td><td class="text-center text-nowrap">'+poAct+'</td></tr>';
                 });
             } else if (tab === 'penerimaan') {

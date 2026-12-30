@@ -146,7 +146,7 @@ $viewChecks = [
     'v_pph.php'                => ['id="pph_id"', 'btn-edit-pph'],
     'v_aset_tetap.php'         => ['id="fa_id"', 'id="fak_id"', 'btn-edit-fa', 'btn-edit-fak'],
     'v_penjualan_siklus.php'   => ['btn-edit-sq', 'btn-edit-tf', 'btn-edit-klp'],
-    'v_pembelian_siklus.php'   => ['btn-edit-pr', 'btn-edit-po', 'btn-edit-hp', 'btn-edit-klv', 'initSelect2InModal', 'po_nama_pemasok'],
+    'v_pembelian_siklus.php'   => ['btn-edit-pr', 'btn-edit-po', 'btn-edit-hp', 'btn-edit-klv', 'initSelect2InModal', 'po_nama_pemasok', 'acc_pembelian_siklus/print_po/'],
     'v_perusahaan.php'         => ['Edit Jatah NSFP', 'btn-edit-prs'],
 ];
 
