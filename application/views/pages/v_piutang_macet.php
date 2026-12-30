@@ -3,12 +3,53 @@
 </header>
 
 <style>
-    .pm-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; box-shadow: 0 1px 3px rgba(15,23,42,.05); }
-    .pm-kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 18px; }
-    .pm-kpi { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 16px; display: flex; flex-direction: column; gap: 4px; }
+    .pm-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; box-shadow: 0 1px 3px rgba(15,23,42,.05); }
+    .pm-dash-bar { background: linear-gradient(135deg, #f8fafc 0%, #eff6ff 100%); border: 1px solid #dbeafe; border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; }
+    .pm-kpi-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+    @media (max-width: 1100px) { .pm-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 640px)  { .pm-kpi-grid { grid-template-columns: 1fr; } }
+    .pm-kpi { background: #fff; border: 1px solid #e2e8f0; border-top: 3px solid #cbd5e1; border-radius: 12px; padding: 14px 16px; display: flex; flex-direction: column; gap: 6px; box-shadow: 0 1px 2px rgba(15,23,42,.04); transition: transform .15s ease, box-shadow .15s ease; }
+    .pm-kpi:hover { transform: translateY(-1px); box-shadow: 0 4px 12px rgba(15,23,42,.07); }
+    .pm-kpi-slate   { border-top-color: #475569; }
+    .pm-kpi-emerald { border-top-color: #10b981; }
+    .pm-kpi-blue    { border-top-color: #3b82f6; }
+    .pm-kpi-rose    { border-top-color: #ef4444; }
+    .pm-kpi-amber   { border-top-color: #f59e0b; }
+    .pm-kpi-violet  { border-top-color: #6366f1; }
+    .pm-kpi-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .pm-kpi-icon { width: 32px; height: 32px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; flex-shrink: 0; }
+    .pm-ic-slate   { background: #f1f5f9; color: #334155; }
+    .pm-ic-emerald { background: #d1fae5; color: #059669; }
+    .pm-ic-blue    { background: #dbeafe; color: #2563eb; }
+    .pm-ic-rose    { background: #fee2e2; color: #dc2626; }
+    .pm-ic-amber   { background: #fef3c7; color: #d97706; }
+    .pm-ic-violet  { background: #e0e7ff; color: #4f46e5; }
     .pm-kpi-label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .4px; color: #64748b; }
-    .pm-kpi-val { font-size: 20px; font-weight: 800; color: #0f172a; line-height: 1.2; }
-    .pm-kpi-sub { font-size: 12px; color: #64748b; }
+    .pm-kpi-val { font-size: 20px; font-weight: 800; color: #0f172a; line-height: 1.2; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+    .pm-kpi-sub { font-size: 12px; color: #64748b; line-height: 1.35; }
+    .pm-pill { font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 999px; display: inline-block; }
+    .pm-pill-emerald { background: #d1fae5; color: #065f46; }
+    .pm-pill-rose    { background: #fee2e2; color: #991b1b; }
+    .pm-pill-amber   { background: #fef3c7; color: #92400e; }
+    .pm-pill-blue    { background: #dbeafe; color: #1e40af; }
+    .pm-mini-bar { height: 6px; background: #f1f5f9; border-radius: 999px; overflow: hidden; display: flex; margin-top: 2px; }
+    .pm-mini-seg { height: 100%; transition: width .4s ease; }
+    .pm-viz-grid { display: grid; grid-template-columns: 1fr 1.25fr; gap: 12px; margin-bottom: 16px; }
+    @media (max-width: 992px) { .pm-viz-grid { grid-template-columns: 1fr; } }
+    .pm-viz-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 14px 16px; box-shadow: 0 1px 2px rgba(15,23,42,.04); }
+    .pm-viz-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .35px; color: #334155; margin-bottom: 12px; display: flex; justify-content: space-between; align-items: center; }
+    .pm-donut-wrap { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
+    .pm-donut-box { position: relative; width: 126px; height: 126px; flex-shrink: 0; }
+    .pm-donut-center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; pointer-events: none; }
+    .pm-donut-center strong { font-size: 20px; font-weight: 800; color: #0f172a; line-height: 1.1; }
+    .pm-donut-center span { font-size: 10px; font-weight: 600; color: #64748b; text-transform: uppercase; }
+    .pm-legend { flex: 1; min-width: 190px; display: flex; flex-direction: column; gap: 8px; }
+    .pm-legend-row { display: flex; justify-content: space-between; align-items: center; font-size: 12px; gap: 8px; }
+    .pm-dot { width: 10px; height: 10px; border-radius: 3px; display: inline-block; margin-right: 6px; flex-shrink: 0; }
+    .pm-ratio-row { margin-bottom: 11px; }
+    .pm-ratio-row:last-child { margin-bottom: 0; }
+    .pm-ratio-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; margin-bottom: 4px; gap: 8px; }
+    .pm-ratio-bar { height: 10px; background: #f1f5f9; border-radius: 999px; overflow: hidden; display: flex; }
     .pm-table th { font-size: 11px; text-transform: uppercase; letter-spacing: .3px; background: #f8fafc; color: #475569; border-bottom: 2px solid #e2e8f0; white-space: nowrap; }
     .pm-table td { vertical-align: middle !important; font-size: 13px; }
     .pm-badge-role { font-size: 10px; font-weight: 700; padding: 2px 7px; border-radius: 999px; background: #e0f2fe; color: #0369a1; }
@@ -21,10 +62,13 @@
 <div class="row">
     <div class="col-12">
         <!-- Dashboard Ringkasan Collection & Cash Flow (sesuai DASHBOARD TOTAL PIUTANG) -->
-        <div class="d-flex flex-wrap justify-content-between align-items-center mb-2" style="gap:8px;">
-            <div>
-                <strong style="font-size:13px;color:#0f172a;"><i class="fas fa-chart-pie text-primary"></i> Ringkasan Collection &amp; Cash Flow</strong>
-                <small class="text-muted ml-1" id="kpiYearLabel">(Semua Tahun)</small>
+        <div class="pm-dash-bar d-flex flex-wrap justify-content-between align-items-center" style="gap:8px;">
+            <div class="d-flex align-items-center" style="gap:8px;">
+                <span class="pm-kpi-icon pm-ic-blue"><i class="fas fa-chart-pie"></i></span>
+                <div>
+                    <strong style="font-size:14px;color:#0f172a;">Ringkasan Collection &amp; Cash Flow</strong>
+                    <span class="pm-pill pm-pill-blue ml-1" id="kpiYearLabel">Semua Tahun</span>
+                </div>
             </div>
             <div class="d-flex align-items-center" style="gap:6px;">
                 <label class="mb-0 font-weight-bold text-muted" for="fltTahun" style="font-size:12px;">Periode:</label>
@@ -38,49 +82,79 @@
         </div>
 
         <div class="pm-kpi-grid">
-            <div class="pm-kpi">
-                <span class="pm-kpi-label">Total Penjualan Belum Lunas</span>
-                <span class="pm-kpi-val" id="kpiPenjualanAktif">Rp 0</span>
-                <span class="pm-kpi-sub" id="kpiAktifCountSub">0 Invoice Aktif &bull; 0 Lunas</span>
+            <div class="pm-kpi pm-kpi-slate">
+                <div class="pm-kpi-head">
+                    <span class="pm-kpi-label">Total Penjualan Belum Lunas</span>
+                    <span class="pm-kpi-icon pm-ic-slate"><i class="fas fa-file-invoice-dollar"></i></span>
+                </div>
+                <div class="pm-kpi-val" id="kpiPenjualanAktif">Rp 0</div>
+                <div class="pm-kpi-sub" id="kpiAktifCountSub">0 Invoice Aktif &bull; 0 Lunas</div>
             </div>
-            <div class="pm-kpi">
-                <span class="pm-kpi-label">Total Pembayaran Diterima</span>
-                <span class="pm-kpi-val text-success">
+
+            <div class="pm-kpi pm-kpi-emerald">
+                <div class="pm-kpi-head">
+                    <span class="pm-kpi-label">Total Pembayaran Diterima</span>
+                    <span class="pm-kpi-icon pm-ic-emerald"><i class="fas fa-hand-holding-usd"></i></span>
+                </div>
+                <div class="pm-kpi-val text-success">
                     <span id="kpiTotalBayar">Rp 0</span>
-                    <span class="badge badge-success align-middle ml-1" id="kpiBayarPct" style="font-size:12px;">0%</span>
-                </span>
-                <span class="pm-kpi-sub" id="kpiBayarBreakdown">DP: Rp 0 &bull; Cicilan: Rp 0</span>
+                    <span class="pm-pill pm-pill-emerald" id="kpiBayarPct">0%</span>
+                </div>
+                <div class="pm-mini-bar"><div class="pm-mini-seg" id="barKpiBayar" style="width:0%;background:#10b981;"></div></div>
+                <div class="pm-kpi-sub" id="kpiBayarBreakdown">DP: Rp 0 &bull; Cicilan: Rp 0</div>
             </div>
-            <div class="pm-kpi">
-                <span class="pm-kpi-label">Sisa Piutang Belum Lunas</span>
-                <span class="pm-kpi-val text-primary" id="kpiSisaPiutang">Rp 0</span>
-                <span class="pm-kpi-sub" id="kpiSisaBreakdown">Overdue: 0% &bull; Belum JT: 0%</span>
+
+            <div class="pm-kpi pm-kpi-blue">
+                <div class="pm-kpi-head">
+                    <span class="pm-kpi-label">Sisa Piutang Belum Lunas</span>
+                    <span class="pm-kpi-icon pm-ic-blue"><i class="fas fa-wallet"></i></span>
+                </div>
+                <div class="pm-kpi-val text-primary" id="kpiSisaPiutang">Rp 0</div>
+                <div class="pm-mini-bar">
+                    <div class="pm-mini-seg" id="barKpiSisaOverdue" style="width:0%;background:#ef4444;"></div>
+                    <div class="pm-mini-seg" id="barKpiSisaBelumJt" style="width:0%;background:#3b82f6;"></div>
+                </div>
+                <div class="pm-kpi-sub" id="kpiSisaBreakdown">Overdue: 0% &bull; Belum JT: 0%</div>
             </div>
-            <div class="pm-kpi">
-                <span class="pm-kpi-label">Piutang Macet / Overdue (JT)</span>
-                <span class="pm-kpi-val text-danger">
+
+            <div class="pm-kpi pm-kpi-rose">
+                <div class="pm-kpi-head">
+                    <span class="pm-kpi-label">Piutang Macet / Overdue (JT)</span>
+                    <span class="pm-kpi-icon pm-ic-rose"><i class="fas fa-exclamation-triangle"></i></span>
+                </div>
+                <div class="pm-kpi-val text-danger">
                     <span id="kpiMacetCount">-</span>
-                    <span class="badge badge-danger align-middle ml-1" id="kpiMacetPct" style="font-size:12px;">0%</span>
-                </span>
-                <span class="pm-kpi-sub" id="kpiMacetNominal">Rp 0</span>
-                <span class="pm-kpi-sub" id="kpiMacetPctSub">0% dari 0 piutang aktif</span>
+                    <span class="pm-pill pm-pill-rose" id="kpiMacetPct">0%</span>
+                </div>
+                <div class="pm-mini-bar"><div class="pm-mini-seg" id="barKpiMacet" style="width:0%;background:#ef4444;"></div></div>
+                <div class="pm-kpi-sub" id="kpiMacetNominal">Rp 0</div>
+                <div class="pm-kpi-sub" id="kpiMacetPctSub">0% dari 0 piutang aktif</div>
             </div>
-            <div class="pm-kpi">
-                <span class="pm-kpi-label">Kritis (&gt; 90 Hari)</span>
-                <span class="pm-kpi-val text-warning">
+
+            <div class="pm-kpi pm-kpi-amber">
+                <div class="pm-kpi-head">
+                    <span class="pm-kpi-label">Kritis (&gt; 90 Hari)</span>
+                    <span class="pm-kpi-icon pm-ic-amber"><i class="fas fa-fire"></i></span>
+                </div>
+                <div class="pm-kpi-val" style="color:#d97706;">
                     <span id="kpiKritisCount">-</span>
-                    <span class="badge badge-warning align-middle ml-1" id="kpiKritisPct" style="font-size:12px;">0%</span>
-                </span>
-                <span class="pm-kpi-sub" id="kpiKritisNominal">Rp 0</span>
-                <span class="pm-kpi-sub" id="kpiKritisPctSub">0% dari 0 piutang aktif</span>
+                    <span class="pm-pill pm-pill-amber" id="kpiKritisPct">0%</span>
+                </div>
+                <div class="pm-mini-bar"><div class="pm-mini-seg" id="barKpiKritis" style="width:0%;background:#f59e0b;"></div></div>
+                <div class="pm-kpi-sub" id="kpiKritisNominal">Rp 0</div>
+                <div class="pm-kpi-sub" id="kpiKritisPctSub">0% dari 0 piutang aktif</div>
             </div>
-            <div class="pm-kpi">
-                <span class="pm-kpi-label">Bukti Menunggu ACC &amp; Akses</span>
-                <span class="pm-kpi-val text-primary">
+
+            <div class="pm-kpi pm-kpi-violet">
+                <div class="pm-kpi-head">
+                    <span class="pm-kpi-label">Bukti Menunggu ACC &amp; Akses</span>
+                    <span class="pm-kpi-icon pm-ic-violet"><i class="fas fa-clipboard-check"></i></span>
+                </div>
+                <div class="pm-kpi-val" style="color:#4f46e5;">
                     <span id="kpiPendingAcc">-</span>
-                    <span class="badge badge-info align-middle ml-1" style="font-size:11px;"><?= htmlspecialchars($user_role) ?></span>
-                </span>
-                <span class="pm-kpi-sub">
+                    <span class="pm-pill pm-pill-blue"><?= htmlspecialchars($user_role) ?></span>
+                </div>
+                <div class="pm-kpi-sub">
                     <?php
                     $perms = [];
                     if ($can_manage) $perms[] = 'Input/Edit Piutang';
@@ -89,7 +163,93 @@
                     if ($can_keterangan) $perms[] = 'Input Remarks';
                     echo htmlspecialchars(implode(' • ', $perms));
                     ?>
-                </span>
+                </div>
+            </div>
+        </div>
+
+        <!-- Visual Analytics Strip -->
+        <div class="pm-viz-grid">
+            <div class="pm-viz-card">
+                <div class="pm-viz-title">
+                    <span><i class="fas fa-chart-pie text-success mr-1"></i> Komposisi Penjualan &amp; Collection</span>
+                    <small class="text-muted font-weight-normal" id="vizTotalLabel">Total: Rp 0</small>
+                </div>
+                <div class="pm-donut-wrap">
+                    <div class="pm-donut-box">
+                        <svg viewBox="0 0 110 110" width="126" height="126" style="transform:rotate(-90deg);">
+                            <circle cx="55" cy="55" r="42" fill="none" stroke="#f1f5f9" stroke-width="14"></circle>
+                            <circle id="donutPaid" cx="55" cy="55" r="42" fill="none" stroke="#10b981" stroke-width="14" stroke-dasharray="0 264" stroke-dashoffset="0"></circle>
+                            <circle id="donutBelumJt" cx="55" cy="55" r="42" fill="none" stroke="#3b82f6" stroke-width="14" stroke-dasharray="0 264" stroke-dashoffset="0"></circle>
+                            <circle id="donutMacet" cx="55" cy="55" r="42" fill="none" stroke="#ef4444" stroke-width="14" stroke-dasharray="0 264" stroke-dashoffset="0"></circle>
+                        </svg>
+                        <div class="pm-donut-center">
+                            <strong id="donutCenterPct">0%</strong>
+                            <span>Terbayar</span>
+                        </div>
+                    </div>
+                    <div class="pm-legend">
+                        <div class="pm-legend-row">
+                            <span><span class="pm-dot" style="background:#10b981;"></span>Sudah Terbayar</span>
+                            <strong class="text-success" id="legPaid">Rp 0 (0%)</strong>
+                        </div>
+                        <div class="pm-legend-row">
+                            <span><span class="pm-dot" style="background:#3b82f6;"></span>Sisa Belum JT</span>
+                            <strong class="text-primary" id="legBelumJt">Rp 0 (0%)</strong>
+                        </div>
+                        <div class="pm-legend-row">
+                            <span><span class="pm-dot" style="background:#ef4444;"></span>Piutang Macet / JT</span>
+                            <strong class="text-danger" id="legMacet">Rp 0 (0%)</strong>
+                        </div>
+                        <div class="pt-1 border-top">
+                            <div class="d-flex justify-content-between" style="font-size:11px;color:#64748b;">
+                                <span id="legDpText">DP: 0%</span>
+                                <span id="legCicilText">Cicilan: 0%</span>
+                            </div>
+                            <div class="pm-mini-bar">
+                                <div class="pm-mini-seg" id="barDpSplit" style="width:0%;background:#059669;"></div>
+                                <div class="pm-mini-seg" id="barCicilSplit" style="width:0%;background:#34d399;"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="pm-viz-card">
+                <div class="pm-viz-title">
+                    <span><i class="fas fa-tachometer-alt text-primary mr-1"></i> Rasio Kesehatan Piutang Aktif</span>
+                    <small class="text-muted font-weight-normal" id="vizInvSummary">0 Invoice Aktif</small>
+                </div>
+                <div class="pm-ratio-row">
+                    <div class="pm-ratio-head">
+                        <span class="font-weight-bold text-dark">Pembayaran dari Total Penjualan</span>
+                        <strong class="text-success" id="ratioBayarVal">0%</strong>
+                    </div>
+                    <div class="pm-ratio-bar"><div class="pm-mini-seg" id="ratioBayarBar" style="width:0%;background:#10b981;"></div></div>
+                </div>
+                <div class="pm-ratio-row">
+                    <div class="pm-ratio-head">
+                        <span class="font-weight-bold text-dark">Invoice JT (Belum Dibayar) dari Piutang Aktif</span>
+                        <strong class="text-danger" id="ratioMacetInvVal">0% (0/0 inv)</strong>
+                    </div>
+                    <div class="pm-ratio-bar"><div class="pm-mini-seg" id="ratioMacetInvBar" style="width:0%;background:#ef4444;"></div></div>
+                </div>
+                <div class="pm-ratio-row">
+                    <div class="pm-ratio-head">
+                        <span class="font-weight-bold text-dark">Invoice JT Lewat 90 Hari (Kritis) dari Piutang Aktif</span>
+                        <strong style="color:#d97706;" id="ratioKritisInvVal">0% (0/0 inv)</strong>
+                    </div>
+                    <div class="pm-ratio-bar"><div class="pm-mini-seg" id="ratioKritisInvBar" style="width:0%;background:#f59e0b;"></div></div>
+                </div>
+                <div class="pm-ratio-row">
+                    <div class="pm-ratio-head">
+                        <span class="font-weight-bold text-dark">Nominal Overdue vs Belum JT (dari Sisa Piutang)</span>
+                        <strong class="text-muted" id="ratioSisaSplitVal">Overdue 0% &bull; Belum JT 0%</strong>
+                    </div>
+                    <div class="pm-ratio-bar">
+                        <div class="pm-mini-seg" id="ratioSisaOverdueBar" style="width:0%;background:#ef4444;"></div>
+                        <div class="pm-mini-seg" id="ratioSisaBelumJtBar" style="width:0%;background:#3b82f6;"></div>
+                    </div>
+                </div>
             </div>
         </div>
 
@@ -631,7 +791,7 @@ document.addEventListener('DOMContentLoaded', function() {
     function loadList() {
         $('#tbodyPiutang').html('<tr><td colspan="8" class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin"></i> Memuat data...</td></tr>');
         var tahunVal = $('#fltTahun').val();
-        $('#kpiYearLabel').text(tahunVal ? ('(Tahun ' + tahunVal + ')') : '(Semua Tahun)');
+        $('#kpiYearLabel').text(tahunVal ? ('Tahun ' + tahunVal) : 'Semua Tahun');
         $.getJSON(BASE + '/ajax_list', {
             mode: activeTab === 'lunas' ? 'lunas' : $('#fltMode').val(),
             tahun: tahunVal,
@@ -648,6 +808,15 @@ document.addEventListener('DOMContentLoaded', function() {
             var s = d.summary || {};
             var aktifCount = parseInt(s.total_piutang_count || 0, 10);
             var lunasCount = parseInt(s.lunas_count || 0, 10);
+            var macetCount = parseInt(s.total_macet_count || 0, 10);
+            var kritisCount = parseInt(s.kritis_90_count || 0, 10);
+            var penjAktif = parseFloat(s.total_penjualan_aktif || 0);
+            var totalBayar = parseFloat(s.total_pembayaran_diterima || 0);
+            var dpTotal = parseFloat(s.total_dp_diterima || 0);
+            var cicilTotal = parseFloat(s.total_cicilan_diterima || 0);
+            var sisaTotal = parseFloat(s.total_piutang_nominal || 0);
+            var macetNom = parseFloat(s.total_macet_nominal || 0);
+            var belumJtNom = Math.max(0, sisaTotal - macetNom);
             var bayarPct = parseFloat(s.pembayaran_pct || 0);
             var macetPenjPct = parseFloat(s.macet_penjualan_pct || 0);
             var macetPct = parseFloat(s.macet_pct || 0);
@@ -656,29 +825,70 @@ document.addEventListener('DOMContentLoaded', function() {
             var belumJtNomPct = parseFloat(s.belum_jt_nominal_pct || 0);
             var kritisNomPct = parseFloat(s.kritis_90_nominal_pct || 0);
 
-            $('#kpiPenjualanAktif').text(fmtRp(s.total_penjualan_aktif || 0));
+            $('#kpiPenjualanAktif').text(fmtRp(penjAktif));
             $('#kpiAktifCountSub').text(aktifCount + ' Invoice Aktif • ' + lunasCount + ' Lunas');
 
-            $('#kpiTotalBayar').text(fmtRp(s.total_pembayaran_diterima || 0));
+            $('#kpiTotalBayar').text(fmtRp(totalBayar));
             $('#kpiBayarPct').text(bayarPct + '%');
-            $('#kpiBayarBreakdown').text('DP: ' + fmtRp(s.total_dp_diterima || 0) + ' • Cicilan: ' + fmtRp(s.total_cicilan_diterima || 0));
+            $('#barKpiBayar').css('width', Math.min(100, bayarPct) + '%');
+            $('#kpiBayarBreakdown').text('DP: ' + fmtRp(dpTotal) + ' • Cicilan: ' + fmtRp(cicilTotal));
 
-            $('#kpiSisaPiutang').text(fmtRp(s.total_piutang_nominal || 0));
+            $('#kpiSisaPiutang').text(fmtRp(sisaTotal));
+            $('#barKpiSisaOverdue').css('width', Math.min(100, macetNomPct) + '%');
+            $('#barKpiSisaBelumJt').css('width', Math.min(100, belumJtNomPct) + '%');
             $('#kpiSisaBreakdown').text('Overdue: ' + macetNomPct + '% • Belum JT: ' + belumJtNomPct + '%');
 
-            $('#kpiMacetCount').text((s.total_macet_count || 0) + ' Invoice');
+            $('#kpiMacetCount').text(macetCount + ' Invoice');
             $('#kpiMacetPct').text(macetPct + '%');
-            $('#kpiMacetNominal').text(fmtRp(s.total_macet_nominal || 0) + ' (' + macetNomPct + '% sisa • ' + macetPenjPct + '% penjualan)');
+            $('#barKpiMacet').css('width', Math.min(100, macetPct) + '%');
+            $('#kpiMacetNominal').text(fmtRp(macetNom) + ' (' + macetNomPct + '% sisa • ' + macetPenjPct + '% penjualan)');
             $('#kpiMacetPctSub').text(macetPct + '% dari ' + aktifCount + ' piutang aktif');
 
-            $('#kpiKritisCount').text((s.kritis_90_count || 0) + ' Invoice');
+            $('#kpiKritisCount').text(kritisCount + ' Invoice');
             $('#kpiKritisPct').text(kritisPct + '%');
+            $('#barKpiKritis').css('width', Math.min(100, kritisPct) + '%');
             $('#kpiKritisNominal').text(fmtRp(s.kritis_90_nominal || 0) + ' (' + kritisNomPct + '% sisa)');
             $('#kpiKritisPctSub').text(kritisPct + '% dari ' + aktifCount + ' piutang aktif');
 
             $('#kpiPendingAcc').text((s.pending_acc_count || 0) + ' Bukti');
             $('#badgeTabAktif').text(aktifCount);
             $('#badgeTabLunas').text(lunasCount);
+
+            // Update SVG Donut & Visual Ratios
+            var C = 2 * Math.PI * 42;
+            var pPaid = penjAktif > 0 ? Math.min(1, totalBayar / penjAktif) : 0;
+            var pMacet = penjAktif > 0 ? Math.min(1 - pPaid, macetNom / penjAktif) : 0;
+            var pBelumJt = penjAktif > 0 ? Math.max(0, 1 - pPaid - pMacet) : 0;
+            var lenPaid = pPaid * C, lenBelum = pBelumJt * C, lenMacet = pMacet * C;
+
+            $('#donutPaid').attr('stroke-dasharray', lenPaid.toFixed(2) + ' ' + C.toFixed(2)).attr('stroke-dashoffset', '0');
+            $('#donutBelumJt').attr('stroke-dasharray', lenBelum.toFixed(2) + ' ' + C.toFixed(2)).attr('stroke-dashoffset', (-lenPaid).toFixed(2));
+            $('#donutMacet').attr('stroke-dasharray', lenMacet.toFixed(2) + ' ' + C.toFixed(2)).attr('stroke-dashoffset', (-(lenPaid + lenBelum)).toFixed(2));
+            $('#donutCenterPct').text(bayarPct + '%');
+            $('#vizTotalLabel').text('Total: ' + fmtRp(penjAktif));
+
+            var belumJtPenjPct = penjAktif > 0 ? Math.round((belumJtNom / penjAktif) * 1000) / 10 : 0;
+            $('#legPaid').text(fmtRp(totalBayar) + ' (' + bayarPct + '%)');
+            $('#legBelumJt').text(fmtRp(belumJtNom) + ' (' + belumJtPenjPct + '%)');
+            $('#legMacet').text(fmtRp(macetNom) + ' (' + macetPenjPct + '%)');
+
+            var dpShare = totalBayar > 0 ? Math.round((dpTotal / totalBayar) * 1000) / 10 : 0;
+            var cicilShare = totalBayar > 0 ? Math.max(0, Math.round((100 - dpShare) * 10) / 10) : 0;
+            $('#legDpText').text('DP: ' + dpShare + '%');
+            $('#legCicilText').text('Cicilan: ' + cicilShare + '%');
+            $('#barDpSplit').css('width', dpShare + '%');
+            $('#barCicilSplit').css('width', cicilShare + '%');
+
+            $('#vizInvSummary').text(aktifCount + ' Invoice Aktif • ' + lunasCount + ' Lunas');
+            $('#ratioBayarVal').text(bayarPct + '%');
+            $('#ratioBayarBar').css('width', Math.min(100, bayarPct) + '%');
+            $('#ratioMacetInvVal').text(macetPct + '% (' + macetCount + '/' + aktifCount + ' inv)');
+            $('#ratioMacetInvBar').css('width', Math.min(100, macetPct) + '%');
+            $('#ratioKritisInvVal').text(kritisPct + '% (' + kritisCount + '/' + aktifCount + ' inv)');
+            $('#ratioKritisInvBar').css('width', Math.min(100, kritisPct) + '%');
+            $('#ratioSisaSplitVal').text('Overdue ' + macetNomPct + '% • Belum JT ' + belumJtNomPct + '%');
+            $('#ratioSisaOverdueBar').css('width', Math.min(100, macetNomPct) + '%');
+            $('#ratioSisaBelumJtBar').css('width', Math.min(100, belumJtNomPct) + '%');
 
             var rows = d.rows || [];
             rowsById = {};
