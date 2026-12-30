@@ -2,6 +2,7 @@
 // Bila ada tanda tangan backup/atasan, spasi surat dirapatkan supaya tetap muat satu halaman
 $adaPendukung = !empty($data_sijk[0]->id_backup) || !empty($atasan_cuti);
 $spasi = $adaPendukung ? '' : '<br><br>';
+$tinggiTtd = $adaPendukung ? 55 : 70;
 ?>
 <!doctype html>
 <html class="modern fixed has-top-menu has-left-sidebar-half" data-style-switcher-options="{'changeLogo': false}">
@@ -206,9 +207,7 @@ $spasi = $adaPendukung ? '' : '<br><br>';
                                 <td></td>
                         		<td colspan="5"><font color="#000000">Mengajukan permohonan cuti karena : &nbsp; <?= $data_sijk[0]->alasan ?>. &nbsp;
                         		<br>Dengan ini saya memohon cuti selama &nbsp;&nbsp; <?= $data_sijk[0]->total ?> &nbsp;&nbsp; hari, mulai tanggal &nbsp;&nbsp; <?= date('d-m-Y',strtotime($data_sijk[0]->tgl_awal)) ?> &nbsp;&nbsp; hingga tanggal &nbsp;&nbsp; <?= date('d-m-Y',strtotime($data_sijk[0]->tgl_akhir)) ?>.
-                                <?php if (!empty($backup_cuti)): ?>
-                                <br>Selama cuti, pekerjaan saya di-backup oleh : &nbsp; <?= htmlspecialchars($backup_cuti->nama) ?> (<?= htmlspecialchars($backup_cuti->jabatan ?? '-') ?>).
-                                <?php endif; ?>
+                                <br>Selama cuti, pekerjaan saya di-backup oleh : &nbsp; <?= !empty($backup_cuti) ? htmlspecialchars($backup_cuti->nama) . ' (' . htmlspecialchars($backup_cuti->jabatan ?? '-') . ')' : '- (belum tercatat)' ?>.
                                 </font></td>
                                 <td></td>
                             </tr>
@@ -251,11 +250,11 @@ $spasi = $adaPendukung ? '' : '<br><br>';
 							}
 						?>
 						<td style="text-align:center; width:6%;"></td>
-						<td style="text-align:center; width:24%;"> <?php echo'<img src="'.$ttdaju.'" height="70">';?> </td>
+						<td style="text-align:center; width:24%;"> <?php echo'<img src="'.$ttdaju.'" height="'.$tinggiTtd.'">';?> </td>
 						<td style="text-align:center; width:9%;"></td>
-						<td style="text-align:center; width:24%;"><?php echo'<img src="'.$ttd1.'" height="70">';?></td>
+						<td style="text-align:center; width:24%;"><?php echo'<img src="'.$ttd1.'" height="'.$tinggiTtd.'">';?></td>
 						<td style="text-align:center; width:9%;"></td>
-						<td style="text-align:center; width:25%;"><?php echo'<img src="'.$ttd2.'" height="70">';?></td>
+						<td style="text-align:center; width:25%;"><?php echo'<img src="'.$ttd2.'" height="'.$tinggiTtd.'">';?></td>
 					</tr>
 					<tr>
                         <td style="text-align:center; "></td>
@@ -276,12 +275,12 @@ $spasi = $adaPendukung ? '' : '<br><br>';
 					<?php if ($adaPendukung): ?>
 					<?php
 						// Tanda tangan backup dan atasan; tulis "Disetujui" bila file tanda tangannya belum ada
-						$ttdPendukung = function ($id, $setuju) use ($img_path) {
+						$ttdPendukung = function ($id, $setuju) use ($img_path, $tinggiTtd) {
 							$file = $img_path . ($setuju ? 'ttd_' . (int)$id : 'ttd_notyet2') . '.png';
 							if ($setuju && !is_file(FCPATH . $file)) {
 								return '<font color="#000000"><b>Disetujui</b></font>';
 							}
-							return '<img src="' . $file . '" height="70">';
+							return '<img src="' . $file . '" height="' . $tinggiTtd . '">';
 						};
 						$adaBackup = !empty($data_sijk[0]->id_backup) && !empty($backup_cuti);
 						$adaAtasan = !empty($atasan_cuti);
@@ -313,7 +312,7 @@ $spasi = $adaPendukung ? '' : '<br><br>';
 					<?php endif; ?>
                     <tr>
                         <td></td>
-                        <td colspan="4" style="text-align:left;" ><?= $adaPendukung ? '' : '<br><br><br><br>' ?><font color="#000000"><br><br>
+                        <td colspan="4" style="text-align:left;" ><font color="#000000"><?= $spasi ?: '<br>' ?>
                         <b>PERSETUJUAN: DISETUJUI / DITOLAK</b><br>
                         Ketentuan Cuti Tahunan :<br>
                         1. Surat permohonan cuti dikirimkan paling lambat 1 minggu sebelum tanggal cuti.<br>
@@ -332,83 +331,12 @@ $spasi = $adaPendukung ? '' : '<br><br>';
 
                  </tbody>
 			</table>
-			<br>
 
     </div>
 </section>
 <!-- PENUTUP TABEL SURAT TUGAS -->
-            
-            <section role="main" class="content-body content-body-modern" style="padding-top: 0px;">
-
-                <script>
-                    window.onload = function() {
-                        window.print();
-                    }
-                </script>
-                <!-- end: page -->
-            </section>
-            <!-- end includes_js.php -->
-            <!-- Vendor -->
-            <script src="<?= base_url('assets/') ?>vendor/jquery/jquery.js"></script>
-            <script src="<?= base_url('assets/') ?>vendor/jquery-browser-mobile/jquery.browser.mobile.js"></script>
-            <script src="<?= base_url('assets/') ?>vendor/jquery-cookie/jquery.cookie.js"></script>
-            <script src="<?= base_url('assets/') ?>vendor/popper/umd/popper.min.js"></script>
-            <script src="<?= base_url('assets/') ?>vendor/bootstrap/js/bootstrap.js"></script>
-            <script src="<?= base_url('assets/') ?>vendor/bootstrap-datepicker/js/bootstrap-datepicker.js"></script>
-            <script src="<?= base_url('assets/') ?>vendor/common/common.js"></script>
-            <script src="<?= base_url('assets/') ?>vendor/nanoscroller/nanoscroller.js"></script>
-            <script src="<?= base_url('assets/') ?>vendor/magnific-popup/jquery.magnific-popup.js"></script>
-            <script src="<?= base_url('assets/') ?>vendor/jquery-placeholder/jquery.placeholder.js"></script>
-
-            <!-- Specific Page Vendor -->
-            <script src="<?= base_url('assets/') ?>vendor/jquery-ui/jquery-ui.js"></script>
-            <script src="<?= base_url('assets/') ?>vendor/jqueryui-touch-punch/jquery.ui.touch-punch.js"></script>
-            <script src="<?= base_url('assets/') ?>vendor/jquery-validation/jquery.validate.js"></script>
-            <script src="<?= base_url('assets/') ?>vendor/select2/js/select2.js"></script>
-            <script src="<?= base_url('assets/') ?>vendor/dropzone/dropzone.js"></script>
-            <script src="<?= base_url('assets/') ?>vendor/pnotify/pnotify.custom.js"></script>
-            <script src="<?= base_url('assets/') ?>vendor/datatables/media/js/jquery.dataTables.min.js"></script>
-            <script src="<?= base_url('assets/') ?>vendor/datatables/media/js/dataTables.bootstrap4.min.js"></script>
-            <script src="<?= base_url('assets/') ?>js/global.js"></script>
-            <script src="<?= base_url('assets/') ?>js/jquery.mask.min.js"></script>
-            <script src="<?= base_url('assets/') ?>js/table2excel.min.js"></script>
-            <script src="<?= base_url('assets/') ?>/js/sweetalert2/sweetalert2.min.js"></script>
-            <script src="<?= base_url('assets/') ?>/js/chart/chart.min.js"></script>
-            <script src="<?= base_url('assets/') ?>/js/ckeditor/ckeditor.js"></script>
-            <script src="<?= base_url('assets/') ?>/js/croppie/croppie.js"></script>
-
-            <!--(remove-empty-lines-end)-->
-<font color='#000000'>
-            <!-- Theme Base, Components and Settings -->
-            <script src="<?= base_url('assets/') ?>js/theme.js"></script>
-
-
-            <!-- Theme Initialization Files -->
-            <script src="<?= base_url('assets/') ?>js/theme.init.js"></script>
-
-            <input type="hidden" name="token" value="<?= $this->security->get_csrf_hash() ?>">
-
-            <script>
-                let token = $('input[name=token]').val()
-                // Maintain Scroll Position
-                if (typeof localStorage !== 'undefined') {
-                    if (localStorage.getItem('sidebar-left-position') !== null) {
-                        var initialPosition = localStorage.getItem('sidebar-left-position'),
-                            sidebarLeft = document.querySelector('#sidebar-left .nano-content');
-
-                        sidebarLeft.scrollTop = initialPosition;
-                    }
-                }
-            </script>
         </div>
-         <!-- <img src="assets/img/kop_surat_bawah.jpg" alt="Logo" style="width: 100%;" /> -->
-         <!-- <div id="footer">
-            <img src="assets/img/kop_surat_bawah.jpg" alt="Logo" style="width: 100%;" />
-        </div> -->
-        <footer>
-            <img src="assets/img/kop_surat_bawah.jpg" alt="Logo" style="width: 100%;" />
-        </footer>
-        <!-- includes_js.php -->
+         <!-- Pita bawah dipasang lewat SetHTMLFooter di _renderIzinCutiPdf supaya selalu di dasar halaman -->
     </section>
 </body>
 

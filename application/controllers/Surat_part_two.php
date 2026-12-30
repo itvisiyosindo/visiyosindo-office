@@ -5140,9 +5140,13 @@ class Surat_part_two extends CI_Controller
     }
 
     $mpdf = new Mpdf(['format' => 'A4', 'tempDir' => $tempDir]);
-    $mpdf->AddPage('P', '', '', '', '', '5', '5', '4', '1');
-
     $view = ((int)$row->id_Sijk > $cfg['threshold']) ? $cfg['view_new'] : $cfg['view_old'];
+    if ($view === 'pages/v_print/print_cuti') {
+      $mpdf->SetHTMLFooter('<img src="' . FCPATH . 'assets/img/kop_surat_bawah.jpg" style="width:100%;" />');
+      $mpdf->AddPage('P', '', '', '', '', '5', '5', '4', '15', '0', '3');
+    } else {
+      $mpdf->AddPage('P', '', '', '', '', '5', '5', '4', '1');
+    }
     $html = $this->load->view($view, $dt, true);
     $mpdf->WriteHTML($html);
 
