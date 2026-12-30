@@ -1304,7 +1304,7 @@
 			}
 		</script>
 	<?php } ?>
-	<?php if ($mode == 'form-login') { $this->load->view('includes_login_vision'); } ?>
+	<?php /* Robot 3D VISION login disembunyikan sementara agar halaman lebih ringan: if ($mode == 'form-login') { $this->load->view('includes_login_vision'); } */ ?>
 </body>
 
 </html>

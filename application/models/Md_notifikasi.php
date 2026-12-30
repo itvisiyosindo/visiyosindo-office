@@ -8,35 +8,41 @@ class Md_notifikasi extends CI_Model {
         $this->db->from('notifikasipengguna');
         $this->db->where('id_pengguna',$pengguna_id);
         $this->db->where('status',0);
-        $this->db->where('DATE_ADD(data_created, INTERVAL 7 DAY) >= CURDATE()');
+        $this->db->where('data_created >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)', NULL, FALSE);
         return $this->db->get()->result()[0]->total;
     }
      function countMasukAdmin() {
         $this->db->select('COUNT(*) as total');
         $this->db->from('notifikasipengguna');
         $this->db->where('status',0);
-        $this->db->where('DATE_ADD(data_created, INTERVAL 7 DAY) >= CURDATE()');
+        $this->db->where('data_created >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)', NULL, FALSE);
         return $this->db->get()->result()[0]->total;
     }   
-    function notifikasimasuk($pengguna_id) {
+    function notifikasimasuk($pengguna_id, $limit = 25) {
         $this->db->order_by('notifikasipengguna.id', 'desc');
         $this->db->select('notifikasipengguna.*,d.nama as dari,k.nama as kepada');
         $this->db->from('notifikasipengguna');
         $this->db->where('notifikasipengguna.id_pengguna',$pengguna_id);
         $this->db->where('notifikasipengguna.status',0);
-        $this->db->where('DATE_ADD(notifikasipengguna.data_created, INTERVAL 7 DAY) >= CURDATE()');
+        $this->db->where('notifikasipengguna.data_created >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)', NULL, FALSE);
         $this->db->join('pengguna d','d.pengguna_id=notifikasipengguna.idpenggunaakses','left');
         $this->db->join('pengguna k','k.pengguna_id=notifikasipengguna.id_pengguna');
+        if ((int)$limit > 0) {
+            $this->db->limit((int)$limit);
+        }
         return $this->db->get()->result();
     }   
-    function notifikasimasukadmin() {
+    function notifikasimasukadmin($limit = 25) {
         $this->db->order_by('notifikasipengguna.id', 'desc');
         $this->db->select('notifikasipengguna.*,d.nama as dari,k.nama as kepada');
         $this->db->from('notifikasipengguna');
         $this->db->where('notifikasipengguna.status',0);
-        $this->db->where('DATE_ADD(notifikasipengguna.data_created, INTERVAL 7 DAY) >= CURDATE()');
+        $this->db->where('notifikasipengguna.data_created >= DATE_SUB(CURDATE(), INTERVAL 7 DAY)', NULL, FALSE);
         $this->db->join('pengguna d','d.pengguna_id=notifikasipengguna.idpenggunaakses','left');
         $this->db->join('pengguna k','k.pengguna_id=notifikasipengguna.id_pengguna');
+        if ((int)$limit > 0) {
+            $this->db->limit((int)$limit);
+        }
         return $this->db->get()->result();
     }
 

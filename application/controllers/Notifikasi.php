@@ -101,9 +101,11 @@ class Notifikasi extends CI_Controller {
         $total = $isSuperAdmin
             ? (int)$this->md_notifikasi->countMasukAdmin()
             : (int)$this->md_notifikasi->countMasuk($uid);
-        $rows = $isSuperAdmin
-            ? $this->md_notifikasi->notifikasimasukadmin()
-            : $this->md_notifikasi->notifikasimasuk($uid);
+        $rows = $total > 0
+            ? ($isSuperAdmin
+                ? $this->md_notifikasi->notifikasimasukadmin(25)
+                : $this->md_notifikasi->notifikasimasuk($uid, 25))
+            : [];
 
         $items = [];
         foreach (array_slice((array)$rows, 0, 25) as $r) {
@@ -183,7 +185,7 @@ class Notifikasi extends CI_Controller {
         if($totalnotif>0){
             $notif = '
                 <div id="notif" class="notifications" data-closable>
-                <span class="num">'. totalnotifikasimasuk() .'</span>
+                <span class="num">'. $totalnotif .'</span>
                 <i class="icon fa fa-envelope"></i>
                 <ul>
                     <li><button id="btn-notif" type="button" class="closenotifikasi btn btn-light btn-sm" style="position: absolute; right: 15px; top:0;" data-dismiss="modal"><b>Tutup</b></button></li>
