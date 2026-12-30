@@ -11,7 +11,75 @@ $funnelBadges = [
     'CLOSED-WON'  => 'badge-success',
     'CLOSED-LOST' => 'badge-secondary',
 ];
+
+// Kelompokkan seluruh riwayat aktivitas per Customer / RS (1 RS = 1 blok baris, semua story tampil rapi di sampingnya)
+$groupedRs = [];
+foreach (($rows ?? []) as $a) {
+    $pid = (int)($a['prospect_id'] ?? 0);
+    $key = 'rs_' . $pid;
+    $items = !empty($a['items']) ? $a['items'] : [[
+        'opportunity_id'         => $a['opportunity_id'],
+        'opportunity_code'       => '',
+        'nama_produk'            => $a['produk_topik'] ?: '-',
+        'prev_funnel_status'     => '',
+        'funnel_status'          => $a['lead_status'] ?: '-',
+        'current_opp_status'     => $a['lead_status'] ?: '-',
+        'qty'                    => 0,
+        'uom'                    => 'unit',
+        'opportunity_value'      => 0,
+        'closing_probability'    => 0,
+        'expected_closing_month' => $a['expected_closing_month'] ?? '',
+        'lost_reason_code'       => '',
+        'lost_description'       => '',
+        'current_owner_nama'     => $a['activity_owner_nama'],
+        'current_owner_id'       => $a['activity_owner_id'],
+    ]];
+    $a['_items'] = $items;
+
+    if (!isset($groupedRs[$key])) {
+        $groupedRs[$key] = [
+            'prospect_id'   => $pid,
+            'prospect_code' => $a['prospect_code'] ?: '-',
+            'prospect_nama' => $a['prospect_nama'] ?: '-',
+            'nama_provinsi' => $a['nama_provinsi'] ?: '-',
+            'pics'          => [],
+            'activities'    => [],
+            'total_rows'    => 0,
+            'opp_statuses'  => [],
+        ];
+    }
+    $picName = trim((string)($a['pic_master_nama'] ?: ($a['actual_pic_name'] ?? '')));
+    if ($picName !== '' && !in_array($picName, $groupedRs[$key]['pics'], true)) {
+        $groupedRs[$key]['pics'][] = $picName;
+    }
+    foreach ($items as $it) {
+        $curSt = strtoupper(trim((string)($it['current_opp_status'] ?? $it['funnel_status'] ?? '')));
+        if ($curSt !== '' && $curSt !== '-') {
+            $oppKey = !empty($it['opportunity_id']) ? ('op_' . (int)$it['opportunity_id']) : ('pr_' . strtolower(trim((string)$it['nama_produk'])));
+            if (!isset($groupedRs[$key]['opp_statuses'][$oppKey])) {
+                $groupedRs[$key]['opp_statuses'][$oppKey] = $curSt;
+            }
+        }
+    }
+    $groupedRs[$key]['activities'][] = $a;
+    $groupedRs[$key]['total_rows'] += count($items);
+}
 ?>
+<style>
+.funnel-rs-sep > td {
+    border-top: 2.5px solid #94a3b8 !important;
+}
+.funnel-rs-cell {
+    background: #f8fafc !important;
+    border-right: 2px solid #cbd5e1 !important;
+    vertical-align: top !important;
+}
+.funnel-story-txt {
+    white-space: pre-line;
+    word-break: break-word;
+    line-height: 1.35;
+}
+</style>
 
 <!-- FILTER BAR -->
 <div class="card mb-3">
@@ -76,8 +144,11 @@ $funnelBadges = [
 <div class="card">
     <div class="card-header bg-white d-flex flex-wrap justify-content-between align-items-center" style="gap: 8px;">
         <div>
-            <h6 class="font-weight-bold mb-0"><i class="fas fa-database text-primary mr-1"></i> Database Riwayat Aktivitas Funnel Marketing</h6>
-            <small class="text-muted">Seluruh data masuk otomatis dari Daily Activity. GM dapat langsung melakukan <strong>Transfer Funnel</strong> ke marketing lain tanpa menghapus riwayat lama.</small>
+            <h6 class="font-weight-bold mb-0">
+                <i class="fas fa-database text-primary mr-1"></i> Database Riwayat Aktivitas Funnel Marketing
+                <span class="badge badge-light border ml-1"><?= count($groupedRs) ?> RS &bull; <?= count($rows) ?> Aktivitas</span>
+            </h6>
+            <small class="text-muted">Dikelompokkan <strong>1 baris per RS/Customer</strong> agar seluruh review story marketing tampil utuh. GM dapat langsung melakukan <strong>Transfer Funnel</strong> tanpa menghapus riwayat lama.</small>
         </div>
         <a href="<?= base_url('marketing_plan/daily') ?>" class="btn btn-sm btn-success"><i class="fas fa-plus mr-1"></i> Input via Daily Activity</a>
     </div>
@@ -88,7 +159,7 @@ $funnelBadges = [
                     <tr>
                         <th>Customer &amp; Wilayah</th>
                         <th>Marketing &amp; Tgl</th>
-                        <th>Aktivitas &amp; Realisasi</th>
+                        <th>Review Story &amp; Realisasi</th>
                         <th>Produk Opportunity &amp; Status</th>
                         <th class="text-center">Qty</th>
                         <th class="text-right">Nilai &amp; Peluang</th>
@@ -101,38 +172,45 @@ $funnelBadges = [
                     </tr>
                 </thead>
                 <tbody>
-                <?php if (empty($rows)): ?>
+                <?php if (empty($groupedRs)): ?>
                     <tr><td colspan="<?= $can_transfer ? 10 : 9 ?>" class="text-center text-muted py-4">Belum ada riwayat aktivitas funnel pada filter ini.</td></tr>
-                <?php else: foreach ($rows as $a):
-                    $items = !empty($a['items']) ? $a['items'] : [[
-                        'opportunity_id'     => $a['opportunity_id'],
-                        'nama_produk'        => $a['produk_topik'] ?: '-',
-                        'prev_funnel_status' => '',
-                        'funnel_status'      => $a['lead_status'] ?: '-',
-                        'qty'                => 0,
-                        'uom'                => 'unit',
-                        'opportunity_value'  => 0,
-                        'closing_probability'=> 0,
-                        'expected_closing_month' => $a['expected_closing_month'] ?? '',
-                        'current_owner_nama' => $a['activity_owner_nama'],
-                        'current_owner_id'   => $a['activity_owner_id'],
-                    ]];
-                    $rowSpan = count($items);
-                    foreach ($items as $idx => $it):
-                        $st = strtoupper((string)($it['funnel_status'] ?: '-'));
-                        $prev = strtoupper((string)($it['prev_funnel_status'] ?: ''));
+                <?php else:
+                    $rsIdx = 0;
+                    foreach ($groupedRs as $grp):
+                        $rsRowCounter = 0;
+                        $rsActCount   = count($grp['activities']);
+                        $rsUniqueSt   = array_values(array_unique(array_values($grp['opp_statuses'])));
+                        foreach ($grp['activities'] as $a):
+                            $items   = $a['_items'];
+                            $rowSpan = count($items);
+                            foreach ($items as $idx => $it):
+                                $st    = strtoupper((string)($it['funnel_status'] ?: '-'));
+                                $prev  = strtoupper((string)($it['prev_funnel_status'] ?: ''));
+                                $curSt = strtoupper((string)($it['current_opp_status'] ?? ''));
+                                $isFirstOfRs = ($rsRowCounter === 0);
+                                $trClass = ($isFirstOfRs && $rsIdx > 0) ? 'funnel-rs-sep' : '';
+                                $rsRowCounter++;
                 ?>
-                    <tr>
-                        <?php if ($idx === 0): ?>
-                        <td rowspan="<?= $rowSpan ?>" style="min-width: 170px;">
-                            <small class="text-muted d-block"><?= htmlspecialchars($a['prospect_code'] ?: '-') ?></small>
-                            <a href="<?= base_url('marketing_pipeline/prospect_360/' . (int)$a['prospect_id']) ?>" class="font-weight-bold text-dark"><?= htmlspecialchars($a['prospect_nama'] ?: '-') ?></a><br>
-                            <span class="badge badge-light border"><?= htmlspecialchars($a['nama_provinsi'] ?: '-') ?></span>
-                            <?php if (!empty($a['pic_master_nama']) || !empty($a['actual_pic_name'])): ?>
-                                <div class="small text-muted mt-1">PIC: <?= htmlspecialchars($a['pic_master_nama'] ?: $a['actual_pic_name']) ?></div>
+                    <tr class="<?= $trClass ?>">
+                        <?php if ($isFirstOfRs): ?>
+                        <td rowspan="<?= (int)$grp['total_rows'] ?>" class="funnel-rs-cell" style="min-width: 190px; max-width: 230px;">
+                            <small class="text-muted d-block"><?= htmlspecialchars($grp['prospect_code']) ?></small>
+                            <a href="<?= base_url('marketing_pipeline/prospect_360/' . (int)$grp['prospect_id']) ?>" class="font-weight-bold text-dark d-block" style="line-height: 1.3;"><?= htmlspecialchars($grp['prospect_nama']) ?></a>
+                            <span class="badge badge-white border mt-1"><?= htmlspecialchars($grp['nama_provinsi']) ?></span>
+                            <?php if (!empty($grp['pics'])): ?>
+                                <div class="small text-muted mt-1">PIC: <?= htmlspecialchars(implode(', ', $grp['pics'])) ?></div>
                             <?php endif; ?>
+                            <div class="mt-2 pt-1 border-top">
+                                <span class="badge badge-primary"><?= $rsActCount ?> Aktivitas</span>
+                                <?php foreach ($rsUniqueSt as $ust): ?>
+                                    <span class="badge <?= $funnelBadges[$ust] ?? 'badge-secondary' ?>"><?= htmlspecialchars($ust) ?></span>
+                                <?php endforeach; ?>
+                            </div>
                         </td>
-                        <td rowspan="<?= $rowSpan ?>" class="text-nowrap">
+                        <?php endif; ?>
+
+                        <?php if ($idx === 0): ?>
+                        <td rowspan="<?= $rowSpan ?>" class="text-nowrap align-top">
                             <strong><?= htmlspecialchars($a['activity_owner_nama'] ?: '-') ?></strong><br>
                             <small class="text-muted"><?= htmlspecialchars($a['actual_date']) ?></small>
                             <?php if (!empty($a['reschedule_date'])): ?>
@@ -140,34 +218,40 @@ $funnelBadges = [
                             <?php endif; ?>
                             <br><small><code><?= htmlspecialchars($a['activity_code']) ?></code></small>
                         </td>
-                        <td rowspan="<?= $rowSpan ?>" class="small" style="min-width: 120px;">
+                        <td rowspan="<?= $rowSpan ?>" class="small align-top" style="min-width: 170px; max-width: 260px;">
                             <span class="badge badge-primary"><?= htmlspecialchars($a['execution_category']) ?></span>
-                            <span class="badge badge-info mt-1"><?= htmlspecialchars($a['activity_type']) ?></span>
-                            <div class="text-muted mt-1"><?= htmlspecialchars(strlen((string)$a['result_summary']) > 80 ? substr((string)$a['result_summary'], 0, 77) . '...' : (string)$a['result_summary']) ?></div>
+                            <span class="badge badge-info"><?= htmlspecialchars($a['activity_type']) ?></span>
+                            <div class="text-dark mt-1 funnel-story-txt"><?= htmlspecialchars((string)$a['result_summary']) ?></div>
                         </td>
                         <?php endif; ?>
 
-                        <td style="min-width: 185px;">
+                        <td class="align-top" style="min-width: 185px;">
                             <div class="font-weight-bold"><?= htmlspecialchars($it['nama_produk']) ?></div>
                             <span class="badge <?= $funnelBadges[$st] ?? 'badge-secondary' ?>">
                                 <?= ($prev !== '' && $prev !== $st) ? (htmlspecialchars($prev) . ' &rarr; ') : '' ?><?= htmlspecialchars($st) ?>
                             </span>
+                            <?php if ($curSt !== '' && $curSt !== '-' && $curSt !== $st): ?>
+                                <span class="badge <?= $funnelBadges[$curSt] ?? 'badge-secondary' ?>" title="Status Opportunity saat ini">Kini: <?= htmlspecialchars($curSt) ?></span>
+                            <?php endif; ?>
                             <?php if (!empty($it['opportunity_id'])): ?>
                                 <a href="<?= base_url('marketing_pipeline/detail/' . (int)$it['opportunity_id']) ?>" class="small ml-1"><code><?= htmlspecialchars($it['opportunity_code'] ?: ('OP-' . $it['opportunity_id'])) ?></code></a>
+                            <?php endif; ?>
+                            <?php if ($st === 'CLOSED-LOST' && !empty($it['lost_reason_code'])): ?>
+                                <div class="small text-danger mt-1"><i class="fas fa-times-circle mr-1"></i><?= htmlspecialchars($it['lost_reason_code']) ?><?= (!empty($it['lost_description']) && $it['lost_description'] !== $it['lost_reason_code']) ? (': ' . htmlspecialchars($it['lost_description'])) : '' ?></div>
                             <?php endif; ?>
                             <?php if (!empty($it['current_owner_nama']) && $it['current_owner_nama'] !== $a['activity_owner_nama']): ?>
                                 <div class="small text-primary mt-1"><i class="fas fa-exchange-alt mr-1"></i>Owner kini: <strong><?= htmlspecialchars($it['current_owner_nama']) ?></strong></div>
                             <?php endif; ?>
                         </td>
-                        <td class="text-center text-nowrap"><?= (float)$it['qty'] > 0 ? (number_format((float)$it['qty'], 0) . ' ' . htmlspecialchars($it['uom'] ?: 'unit')) : '-' ?></td>
-                        <td class="text-right text-nowrap">
+                        <td class="text-center text-nowrap align-top"><?= (float)$it['qty'] > 0 ? (number_format((float)$it['qty'], 0) . ' ' . htmlspecialchars($it['uom'] ?: 'unit')) : '-' ?></td>
+                        <td class="text-right text-nowrap align-top">
                             <strong>Rp <?= number_format((float)$it['opportunity_value'], 0, ',', '.') ?></strong><br>
                             <small class="text-muted">Peluang: <?= number_format((float)$it['closing_probability'], 0) ?>%</small>
                         </td>
-                        <td class="text-nowrap small"><?= htmlspecialchars($it['expected_closing_month'] ?: '-') ?></td>
+                        <td class="text-nowrap small align-top"><?= htmlspecialchars($it['expected_closing_month'] ?: '-') ?></td>
 
                         <?php if ($idx === 0): ?>
-                        <td rowspan="<?= $rowSpan ?>" class="small" style="min-width: 155px;">
+                        <td rowspan="<?= $rowSpan ?>" class="small align-top" style="min-width: 155px;">
                             <?php if (!empty($a['output_tags'])): ?>
                                 <div class="mb-1"><span class="badge badge-light border"><?= htmlspecialchars($a['output_tags']) ?></span></div>
                             <?php endif; ?>
@@ -176,7 +260,7 @@ $funnelBadges = [
                                 <div class="text-muted"><?= htmlspecialchars($a['next_followup_date']) ?></div>
                             <?php endif; ?>
                         </td>
-                        <td rowspan="<?= $rowSpan ?>" class="small" style="min-width: 140px;">
+                        <td rowspan="<?= $rowSpan ?>" class="small align-top" style="min-width: 140px;">
                             <?php if (!empty($a['competitor_name'])): ?>
                                 <div><i class="fas fa-chess-knight text-warning mr-1"></i><?= htmlspecialchars($a['competitor_name']) ?><?= (float)$a['competitor_value'] > 0 ? (' (Rp ' . number_format((float)$a['competitor_value'], 0, ',', '.') . ')') : '' ?></div>
                             <?php endif; ?>
@@ -190,12 +274,12 @@ $funnelBadges = [
                         <?php endif; ?>
 
                         <?php if ($can_transfer): ?>
-                        <td class="text-center text-nowrap">
+                        <td class="text-center text-nowrap align-top">
                             <?php if (!empty($it['opportunity_id'])): ?>
                                 <button type="button" class="btn btn-xs btn-outline-primary btn-gm-transfer"
                                     data-opp-id="<?= (int)$it['opportunity_id'] ?>"
                                     data-produk="<?= htmlspecialchars($it['nama_produk']) ?>"
-                                    data-rs="<?= htmlspecialchars($a['prospect_nama'] ?: '-') ?>"
+                                    data-rs="<?= htmlspecialchars($grp['prospect_nama']) ?>"
                                     data-owner="<?= htmlspecialchars($it['current_owner_nama'] ?: '-') ?>">
                                     <i class="fas fa-exchange-alt mr-1"></i> Transfer
                                 </button>
@@ -205,7 +289,7 @@ $funnelBadges = [
                         </td>
                         <?php endif; ?>
                     </tr>
-                <?php endforeach; endforeach; endif; ?>
+                <?php endforeach; endforeach; $rsIdx++; endforeach; endif; ?>
                 </tbody>
             </table>
         </div>
