@@ -445,8 +445,9 @@ class Md_surat_part_two extends CI_Model
 	}
 
 	/**
-	 * Karyawan backup per surat cuti: [id surat => (object)[nama, jabatan, disetujui]].
-	 * Surat lama yang kolom id_backup-nya kosong dicari dari notifikasi yang dikirim ke backup saat pengajuan.
+	 * Karyawan backup per surat cuti: [id surat => [(object)[id_pengguna, nama, jabatan, disetujui, tercatat], ...]].
+	 * Sumbernya berurutan: tabel surat_cuti_backup (bisa lebih dari satu orang), kolom id_backup (surat satu backup),
+	 * lalu notifikasi yang dikirim ke backup saat pengajuan (surat lama, tercatat = 0).
 	 */
 	function getBackupCuti(array $ids)
 	{
@@ -456,22 +457,37 @@ class Md_surat_part_two extends CI_Model
 			return $hasil;
 		}
 
-		if ($this->db->field_exists('id_backup', 'surat_cuti_tahunan')) {
-			$adaTtd = $this->db->field_exists('ttd_backup', 'surat_cuti_tahunan');
-			$rows = $this->db->select('c.id, p.nama, p.jabatan, ' . ($adaTtd ? 'c.ttd_backup' : '0') . ' as disetujui', FALSE)
-				->from('surat_cuti_tahunan c')
-				->join('pengguna p', 'p.pengguna_id = c.id_backup')
-				->where_in('c.id', $ids)
+		if ($this->db->table_exists('surat_cuti_backup')) {
+			$rows = $this->db->select('b.id_cuti as id, p.pengguna_id as id_pengguna, p.nama, p.jabatan, b.ttd as disetujui, 1 as tercatat', FALSE)
+				->from('surat_cuti_backup b')
+				->join('pengguna p', 'p.pengguna_id = b.id_pengguna')
+				->where_in('b.id_cuti', $ids)
+				->order_by('b.id', 'ASC')
 				->get()
 				->result();
 			foreach ($rows as $row) {
-				$hasil[(int)$row->id] = $row;
+				$hasil[(int)$row->id][] = $row;
+			}
+		}
+
+		$sisa = array_diff($ids, array_keys($hasil));
+		if (!empty($sisa) && $this->db->field_exists('id_backup', 'surat_cuti_tahunan')) {
+			$adaTtd = $this->db->field_exists('ttd_backup', 'surat_cuti_tahunan');
+			$rows = $this->db->select('c.id, p.pengguna_id as id_pengguna, p.nama, p.jabatan, ' . ($adaTtd ? 'c.ttd_backup' : '0') . ' as disetujui, 1 as tercatat', FALSE)
+				->from('surat_cuti_tahunan c')
+				->join('pengguna p', 'p.pengguna_id = c.id_backup')
+				->where_in('c.id', $sisa)
+				->get()
+				->result();
+			foreach ($rows as $row) {
+				$hasil[(int)$row->id][] = $row;
 			}
 		}
 
 		$sisa = array_diff($ids, array_keys($hasil));
 		if (!empty($sisa)) {
-			$rows = $this->db->select('c.id, p.nama, p.jabatan, 0 as disetujui', FALSE)
+			$rows = $this->db->select('c.id, p.pengguna_id as id_pengguna, p.nama, p.jabatan, 0 as disetujui, 0 as tercatat', FALSE)
+				->distinct()
 				->from('surat_cuti_tahunan c')
 				->join('notifikasipengguna n', "n.idsurat = c.id AND n.keterangan LIKE CONCAT('Backup Pekerjaan:%(', c.kode_cuti, ')%')", 'inner', FALSE)
 				->join('pengguna p', 'p.pengguna_id = n.id_pengguna')
@@ -479,7 +495,7 @@ class Md_surat_part_two extends CI_Model
 				->get()
 				->result();
 			foreach ($rows as $row) {
-				$hasil[(int)$row->id] = $row;
+				$hasil[(int)$row->id][] = $row;
 			}
 		}
 
@@ -487,7 +503,81 @@ class Md_surat_part_two extends CI_Model
 	}
 
 	/**
-	 * Pastikan kolom backup dan atasan tersedia di tabel cuti.
+	 * Rapikan pilihan backup dari form (satu nilai atau array) menjadi daftar id unik.
+	 */
+	public static function daftarIdBackup($input)
+	{
+		return array_values(array_unique(array_filter(array_map('intval', (array)$input), function ($id) {
+			return $id > 0;
+		})));
+	}
+
+	/**
+	 * Simpan semua backup sebuah surat cuti.
+	 */
+	function simpanBackupCuti($idCuti, array $idBackup)
+	{
+		$this->db->where('id_cuti', (int)$idCuti)->delete('surat_cuti_backup');
+		foreach ($idBackup as $idPengguna) {
+			$this->db->insert('surat_cuti_backup', ['id_cuti' => (int)$idCuti, 'id_pengguna' => (int)$idPengguna, 'ttd' => 0]);
+		}
+	}
+
+	/**
+	 * Catat persetujuan satu backup. Kolom ttd_backup baru bernilai 1 setelah semua backup setuju.
+	 * @return bool FALSE bila pengguna bukan backup pada surat ini
+	 */
+	function setujuiBackupCuti($idCuti, $idPengguna)
+	{
+		$backup = $this->getBackupCuti([$idCuti])[(int)$idCuti] ?? [];
+		$ditunjuk = false;
+		$semua = true;
+		foreach ($backup as $b) {
+			if ((int)$b->id_pengguna === (int)$idPengguna && !empty($b->tercatat)) {
+				$ditunjuk = true;
+			}
+		}
+		if (!$ditunjuk) {
+			return false;
+		}
+		if ($this->db->table_exists('surat_cuti_backup')) {
+			$this->db->where(['id_cuti' => (int)$idCuti, 'id_pengguna' => (int)$idPengguna])
+				->update('surat_cuti_backup', ['ttd' => 1, 'tgl_ttd' => date('Y-m-d H:i:s')]);
+			$semua = (int)$this->db->where(['id_cuti' => (int)$idCuti, 'ttd' => 0])->count_all_results('surat_cuti_backup') === 0;
+		}
+		if ($semua && $this->db->field_exists('ttd_backup', 'surat_cuti_tahunan')) {
+			$this->db->where('id', (int)$idCuti)->update('surat_cuti_tahunan', ['ttd_backup' => 1]);
+		}
+		return true;
+	}
+
+	/**
+	 * Susun tanda tangan backup dan atasan menjadi baris berisi 3 kolom.
+	 * Atasan selalu di kanan baris pertama, backup mengisi kolom lainnya.
+	 */
+	public static function susunTtdPendukung(array $backup, $atasan, $atasanSetuju)
+	{
+		$sel = [];
+		foreach ($backup as $b) {
+			if (!empty($b->tercatat)) {
+				$sel[] = ['label' => 'Penerima Backup Pekerjaan,', 'id' => (int)$b->id_pengguna, 'nama' => $b->nama, 'jabatan' => $b->jabatan ?? '-', 'setuju' => !empty($b->disetujui)];
+			}
+		}
+		if (!empty($atasan)) {
+			$kanan = ['label' => 'Mengetahui (Atasan),', 'id' => (int)$atasan->pengguna_id, 'nama' => $atasan->nama, 'jabatan' => $atasan->jabatan ?? '-', 'setuju' => (bool)$atasanSetuju];
+			array_splice($sel, min(2, count($sel)), 0, [$kanan]);
+			if (count($sel) < 3) {
+				$sel = [$sel[0] === $kanan ? null : $sel[0], null, $kanan];
+			}
+		}
+		return array_map(function ($baris) {
+			return array_pad($baris, 3, null);
+		}, array_chunk($sel, 3));
+	}
+
+	/**
+	 * Pastikan kolom backup dan atasan serta tabel surat_cuti_backup tersedia.
+	 * @return bool TRUE bila tabel surat_cuti_backup siap dipakai
 	 */
 	function ensureCutiBackupColumns()
 	{
@@ -499,7 +589,20 @@ class Md_surat_part_two extends CI_Model
 				$this->db->query("ALTER TABLE `surat_cuti_tahunan` ADD COLUMN `{$kolom}` {$tipe}");
 			}
 		}
+		$this->db->query('CREATE TABLE IF NOT EXISTS `surat_cuti_backup` (
+			`id` INT(11) NOT NULL AUTO_INCREMENT,
+			`id_cuti` INT(11) NOT NULL,
+			`id_pengguna` INT(11) NOT NULL,
+			`ttd` TINYINT(1) NOT NULL DEFAULT 0,
+			`tgl_ttd` DATETIME DEFAULT NULL,
+			PRIMARY KEY (`id`),
+			UNIQUE KEY `cuti_pengguna` (`id_cuti`, `id_pengguna`),
+			KEY `id_pengguna` (`id_pengguna`)
+		)');
+		$cek = $this->db->query("SHOW TABLES LIKE 'surat_cuti_backup'");
+		$siap = $cek && $cek->num_rows() > 0;
 		$this->db->db_debug = $origDebug;
+		return $siap;
 	}
 
 
@@ -1148,6 +1251,14 @@ class Md_surat_part_two extends CI_Model
 	//Surat Izin Meninggalkan Pekerjaan
 	function getAllCUTIbyID($id)
 	{
+		// Surat yang menunjuk pengguna ini sebagai salah satu backup (diambil dulu, sebelum query utama disusun)
+		$sebagaiBackup = '';
+		if ($this->db->table_exists('surat_cuti_backup')) {
+			$idSurat = array_column($this->db->select('id_cuti')->where('id_pengguna', (int)$id)->get('surat_cuti_backup')->result_array(), 'id_cuti');
+			if (!empty($idSurat)) {
+				$sebagaiBackup = ' OR f.id IN (' . implode(',', array_map('intval', $idSurat)) . ')';
+			}
+		}
 		$this->db->order_by('f.id', 'DESC');
 		return $this->datatables
 			->select('
@@ -1167,7 +1278,7 @@ class Md_surat_part_two extends CI_Model
 			->where('f.status != 5')
 			->where('f.jenis = 3')
 			->where(($this->db->field_exists('id_backup', 'surat_cuti_tahunan') && $this->db->field_exists('id_atasan', 'surat_cuti_tahunan'))
-				? '(f.id_pengaju = ' . (int)$id . ' OR f.id_backup = ' . (int)$id . ' OR f.id_atasan = ' . (int)$id . ')'
+				? '(f.id_pengaju = ' . (int)$id . ' OR f.id_backup = ' . (int)$id . ' OR f.id_atasan = ' . (int)$id . $sebagaiBackup . ')'
 				: ('f.id_pengaju = ' . (int)$id))
 			->generate();
 	}

@@ -118,9 +118,8 @@
 					<td colspan="4">
 						<div class="row mt-2">
 							<div class="col-md-6 mb-2">
-								<label class="font-weight-bold small">Karyawan Backup Pekerjaan</label>
-								<select id="id_backup" class="form-control form-control-sm select2">
-									<option value="">-- Pilih Karyawan Backup --</option>
+								<label class="font-weight-bold small">Karyawan Backup Pekerjaan (bisa lebih dari 1 orang)</label>
+								<select id="id_backup" class="form-control form-control-sm" multiple>
 									<?php if (!empty($list_karyawan)): foreach ($list_karyawan as $lk): ?>
 										<option value="<?= $lk->pengguna_id ?>"><?= htmlspecialchars($lk->nama) ?> (<?= htmlspecialchars($lk->jabatan ?? '-') ?>)</option>
 									<?php endforeach; endif; ?>
@@ -206,9 +205,17 @@
     </div>	
 </div>
 
+<style>
+	#id_backup + .select2-container .select2-selection--multiple { height: auto !important; min-height: 32px; border: 1px solid #ced4da; }
+	#id_backup + .select2-container .select2-selection__rendered { white-space: normal; overflow: visible; }
+</style>
+
 <script>
 
     document.addEventListener('DOMContentLoaded', function() {
+		if ($.fn.select2) {
+			$('#id_backup').select2({ width: '100%', placeholder: 'Pilih Karyawan Backup' });
+		}
         
 		$(document).on('click', '.btn-ajukan', function() {		
 			var kota_aju	= $('#drop_kota').val();

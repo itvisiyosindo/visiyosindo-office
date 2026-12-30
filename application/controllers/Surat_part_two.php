@@ -82,7 +82,7 @@ class Surat_part_two extends CI_Controller
         $page_data['switch']        = $this->id_navbar();
         $page_data['data_sijk']      = $this->md_surat_part_two->getCutiById($param3);
         $cuti                       = $page_data['data_sijk'];
-        $page_data['backup_cuti']   = $this->md_surat_part_two->getBackupCuti([$param3])[(int)$param3] ?? null;
+        $page_data['backup_cuti']   = $this->md_surat_part_two->getBackupCuti([$param3])[(int)$param3] ?? [];
         if (empty($cuti)) {
           show_404();
           return;
@@ -513,7 +513,11 @@ class Surat_part_two extends CI_Controller
         ajaxReturnDie('error', 'Pengajuan ditolak: sisa cuti Anda tahun ' . $tahunCuti . ' tinggal ' . max(0, $sisaCuti) . ' hari (termasuk pengajuan yang masih diproses).');
       }
 
-      $this->md_surat_part_two->ensureCutiBackupColumns();
+      $idBackup    = Md_surat_part_two::daftarIdBackup($this->input->post('id_backup', TRUE));
+      $tabelBackup = $this->md_surat_part_two->ensureCutiBackupColumns();
+      if (count($idBackup) > 1 && !$tabelBackup) {
+        ajaxReturnDie('error', 'Penyimpanan untuk lebih dari satu backup belum siap di database. Pilih satu backup dulu atau hubungi IT.');
+      }
       $idFpp = $this->md_surat_part_two->getCutiKodeId();
       $ambilId = $idFpp->id;
       $ambilId = ($ambilId + 1);
@@ -545,6 +549,9 @@ class Surat_part_two extends CI_Controller
       $data['status']         = 0;
       $data['jenis']          = 3;
       $insertId = $this->md_surat_part_two->addCuti($data);
+      if ($tabelBackup && !empty($insertId)) {
+        $this->md_surat_part_two->simpanBackupCuti($insertId, $idBackup);
+      }
 
 
 
@@ -579,7 +586,7 @@ class Surat_part_two extends CI_Controller
       $this->_notifyBackupAndAtasan(
         'surat_cuti_tahunan',
         $insertId,
-        $this->input->post('id_backup', TRUE),
+        $idBackup,
         $this->input->post('id_atasan', TRUE),
         'Cuti Tahunan',
         $kodeFpp,
@@ -3230,10 +3237,10 @@ class Surat_part_two extends CI_Controller
         $th[] = $pukul;
         $th[] = $row->total;
         $th[] = $stat_surat;
-        $backup = $backupMap[(int)$row->idGc] ?? null;
-        $th[] = $backup
-          ? htmlspecialchars($backup->nama) . '<br><span class="badge badge-' . ($backup->disetujui ? 'success">Bersedia' : 'warning">Menunggu') . '</span>'
-          : '-';
+        $backup = array_map(function ($b) {
+          return '<div class="mb-1">' . htmlspecialchars($b->nama) . '<br><span class="badge badge-' . ($b->disetujui ? 'success">Bersedia' : 'warning">Menunggu') . '</span></div>';
+        }, $backupMap[(int)$row->idGc] ?? []);
+        $th[] = $backup ? implode('', $backup) : '-';
         $th[] = $li_btn;
         $data[] = $th;
       }
@@ -5130,7 +5137,7 @@ class Surat_part_two extends CI_Controller
       // Rekap ZIP memakai query tanpa kolom backup/atasan, jadi ambil ulang data lengkapnya
       $row = $this->md_surat_part_two->getCutiById($row->id_Sijk)[0] ?? $row;
       $dt['data_sijk']   = [$row];
-      $dt['backup_cuti'] = $this->md_surat_part_two->getBackupCuti([$row->id_Sijk])[(int)$row->id_Sijk] ?? null;
+      $dt['backup_cuti'] = $this->md_surat_part_two->getBackupCuti([$row->id_Sijk])[(int)$row->id_Sijk] ?? [];
       $dt['atasan_cuti'] = !empty($row->id_atasan) ? ($this->md_pengguna->getById($row->id_atasan)[0] ?? null) : null;
     }
 
@@ -5278,11 +5285,13 @@ class Surat_part_two extends CI_Controller
   }
 
   /**
-   * Simpan id_backup & id_atasan (jika kolom tersedia) dan kirim notifikasi inbox ke backup & atasan
+   * Simpan id_backup & id_atasan (jika kolom tersedia) dan kirim notifikasi inbox ke backup & atasan.
+   * $id_backup boleh satu id atau array; kolom id_backup menyimpan backup pertama.
    */
   private function _notifyBackupAndAtasan($table, $insertId, $id_backup, $id_atasan, $jenisLabel, $kodeSurat, $detailUrl, $namaPengaju)
   {
-    $id_backup = (int)$id_backup;
+    $semuaBackup = Md_surat_part_two::daftarIdBackup($id_backup);
+    $id_backup = $semuaBackup[0] ?? 0;
     $id_atasan = (int)$id_atasan;
     $currId    = (int)sessPenggunaId();
 
@@ -5297,9 +5306,12 @@ class Surat_part_two extends CI_Controller
       $this->db->where('id', (int)$insertId)->update($table, $updateData);
     }
 
-    if ($id_backup > 0 && $id_backup !== $currId) {
+    foreach ($semuaBackup as $idPenerima) {
+      if ($idPenerima === $currId) {
+        continue;
+      }
       $this->md_notifikasi->pushInboxNotif(
-        $id_backup,
+        $idPenerima,
         "Backup Pekerjaan: {$namaPengaju} mengajukan {$jenisLabel} ({$kodeSurat}) dan menunjuk Anda sebagai backup.",
         $detailUrl,
         $currId,
@@ -5308,7 +5320,7 @@ class Surat_part_two extends CI_Controller
       );
     }
 
-    if ($id_atasan > 0 && $id_atasan !== $currId && $id_atasan !== $id_backup) {
+    if ($id_atasan > 0 && $id_atasan !== $currId && !in_array($id_atasan, $semuaBackup, true)) {
       $this->md_notifikasi->pushInboxNotif(
         $id_atasan,
         "Mengetahui: {$namaPengaju} mengajukan {$jenisLabel} ({$kodeSurat}).",
@@ -5333,6 +5345,15 @@ class Surat_part_two extends CI_Controller
     }
 
     $currId = (int)sessPenggunaId();
+    if ($jenis === 'cuti') {
+      // Satu surat cuti bisa punya beberapa backup, jadi setiap orang hanya menyetujui atas namanya sendiri
+      if (!$this->md_surat_part_two->setujuiBackupCuti((int)$id, $currId)) {
+        ajaxReturnDie('error', 'Anda bukan karyawan backup yang ditunjuk pada pengajuan ini.');
+      }
+      addLog('Persetujuan Backup Pekerjaan', "Backup pekerjaan disetujui untuk {$jenis} ID {$id}");
+      ajaxReturnDie('success', 'Persetujuan Backup Pekerjaan berhasil disimpan.', TRUE);
+    }
+
     if (!isAdmin() && (!isset($row->id_backup) || (int)$row->id_backup !== $currId)) {
       ajaxReturnDie('error', 'Anda bukan karyawan backup yang ditunjuk pada pengajuan ini.');
     }

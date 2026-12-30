@@ -1,8 +1,9 @@
 <?php
 // Bila ada tanda tangan backup/atasan, spasi surat dirapatkan supaya tetap muat satu halaman
-$adaPendukung = !empty($data_sijk[0]->id_backup) || !empty($atasan_cuti);
+$barisPendukung = Md_surat_part_two::susunTtdPendukung($backup_cuti, $atasan_cuti, !empty($data_sijk[0]->ttd_atasan));
+$adaPendukung = !empty($barisPendukung);
 $spasi = $adaPendukung ? '' : '<br><br>';
-$tinggiTtd = $adaPendukung ? 55 : 70;
+$tinggiTtd = count($barisPendukung) > 1 ? 35 : ($adaPendukung ? 55 : 70);
 ?>
 <!doctype html>
 <html class="modern fixed has-top-menu has-left-sidebar-half" data-style-switcher-options="{'changeLogo': false}">
@@ -152,7 +153,7 @@ $tinggiTtd = $adaPendukung ? 55 : 70;
 <section role="main" class="body" style="padding-top:0px;">
  
     <div class="table-responsive">
-    <table id="myTable1" style="font-family:Times New Roman; font-color:black; font-size:12px" border="0" width="100%">
+    <table id="myTable1" style="font-family:Times New Roman; font-color:black; font-size:<?= count($barisPendukung) > 1 ? 11 : 12 ?>px" border="0" width="100%">
                         <tbody>
                             <tr>
                                 <td colspan="6" style="text-align:center; font-size:15px; font-weight:bold;"><br>
@@ -207,7 +208,7 @@ $tinggiTtd = $adaPendukung ? 55 : 70;
                                 <td></td>
                         		<td colspan="5"><font color="#000000">Mengajukan permohonan cuti karena : &nbsp; <?= $data_sijk[0]->alasan ?>. &nbsp;
                         		<br>Dengan ini saya memohon cuti selama &nbsp;&nbsp; <?= $data_sijk[0]->total ?> &nbsp;&nbsp; hari, mulai tanggal &nbsp;&nbsp; <?= date('d-m-Y',strtotime($data_sijk[0]->tgl_awal)) ?> &nbsp;&nbsp; hingga tanggal &nbsp;&nbsp; <?= date('d-m-Y',strtotime($data_sijk[0]->tgl_akhir)) ?>.
-                                <br>Selama cuti, pekerjaan saya di-backup oleh : &nbsp; <?= !empty($backup_cuti) ? htmlspecialchars($backup_cuti->nama) . ' (' . htmlspecialchars($backup_cuti->jabatan ?? '-') . ')' : '- (belum tercatat)' ?>.
+                                <br>Selama cuti, pekerjaan saya di-backup oleh : &nbsp; <?= !empty($backup_cuti) ? implode(', ', array_map(function ($b) { return htmlspecialchars($b->nama) . ' (' . htmlspecialchars($b->jabatan ?? '-') . ')'; }, $backup_cuti)) : '- (belum tercatat)' ?>.
                                 </font></td>
                                 <td></td>
                             </tr>
@@ -282,33 +283,33 @@ $tinggiTtd = $adaPendukung ? 55 : 70;
 							}
 							return '<img src="' . $file . '" height="' . $tinggiTtd . '">';
 						};
-						$adaBackup = !empty($data_sijk[0]->id_backup) && !empty($backup_cuti);
-						$adaAtasan = !empty($atasan_cuti);
 					?>
+					<?php foreach ($barisPendukung as $baris): ?>
 					<tr>
+						<?php foreach ($baris as $t): ?>
 						<td></td>
-						<td style="text-align:center;"><font color="#000000"><br><?= $adaBackup ? 'Penerima Backup Pekerjaan,' : '' ?></font></td>
-						<td colspan="3"></td>
-						<td style="text-align:center;"><font color="#000000"><br><?= $adaAtasan ? 'Mengetahui (Atasan),' : '' ?></font></td>
-					</tr>
-					<tr style="height:60px;">
-						<td></td>
-						<td style="text-align:center;"><?= $adaBackup ? $ttdPendukung($data_sijk[0]->id_backup, !empty($data_sijk[0]->ttd_backup)) : '' ?></td>
-						<td colspan="3"></td>
-						<td style="text-align:center;"><?= $adaAtasan ? $ttdPendukung($data_sijk[0]->id_atasan, !empty($data_sijk[0]->ttd_atasan)) : '' ?></td>
+						<td style="text-align:center;"><font color="#000000"><br><?= $t ? $t['label'] : '' ?></font></td>
+						<?php endforeach; ?>
 					</tr>
 					<tr>
+						<?php foreach ($baris as $t): ?>
 						<td></td>
-						<td style="text-align:center;"><font color="#000000"><?= $adaBackup ? htmlspecialchars($backup_cuti->nama) . '<hr></hr>' : '' ?></font></td>
-						<td colspan="3"></td>
-						<td style="text-align:center;"><font color="#000000"><?= $adaAtasan ? htmlspecialchars($atasan_cuti->nama) . '<hr></hr>' : '' ?></font></td>
+						<td style="text-align:center;"><?= $t ? $ttdPendukung($t['id'], $t['setuju']) : '' ?></td>
+						<?php endforeach; ?>
 					</tr>
 					<tr>
+						<?php foreach ($baris as $t): ?>
 						<td></td>
-						<td style="text-align:center; vertical-align:top;"><font color="#000000"><i><?= $adaBackup ? htmlspecialchars($backup_cuti->jabatan ?? '-') : '' ?></i></font></td>
-						<td colspan="3"></td>
-						<td style="text-align:center; vertical-align:top;"><font color="#000000"><i><?= $adaAtasan ? htmlspecialchars($atasan_cuti->jabatan ?? '-') : '' ?></i></font></td>
+						<td style="text-align:center; vertical-align:bottom;"><font color="#000000"><?= $t ? htmlspecialchars($t['nama']) . '<hr></hr>' : '' ?></font></td>
+						<?php endforeach; ?>
 					</tr>
+					<tr>
+						<?php foreach ($baris as $t): ?>
+						<td></td>
+						<td style="text-align:center; vertical-align:top;"><font color="#000000"><i><?= $t ? htmlspecialchars($t['jabatan']) : '' ?></i></font></td>
+						<?php endforeach; ?>
+					</tr>
+					<?php endforeach; ?>
 					<?php endif; ?>
                     <tr>
                         <td></td>
