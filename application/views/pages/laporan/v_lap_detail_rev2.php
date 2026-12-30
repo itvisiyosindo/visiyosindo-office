@@ -488,6 +488,8 @@ if (!function_exists('lap_limit_text')) {
 				<?php
 				$is_admin_user = (isAdmin() || isAdminInventory() || in_array((int)sessPenggunaId(), [1, 778], true));
 				$is_bulk_nilai_hrd_allowed = ($is_admin_user || isHrd() || in_array((int)sessPenggunaId(), [58, 69, 744, 29, 759], true));
+				// Penilai B yang ditunjuk untuk pegawai ini selalu boleh mengisi Nilai B, apa pun level akunnya
+				$can_isi_nilai_b = ($is_bulk_nilai_hrd_allowed || (!empty($data_job->penilai_b) && (int)$data_job->penilai_b === (int)sessPenggunaId()));
 				?>
 				<?php if ($is_bulk_nilai_hrd_allowed) { ?>
 				<div class="card laporan-card mb-4" style="border-left: 4px solid #0ea5e9;">
@@ -676,16 +678,16 @@ if (!function_exists('lap_limit_text')) {
                         ?>
 
                         <?php
-                        $_renderUmumNilaiB = function($idx, $val) use ($is_bulk_nilai_hrd_allowed) {
+                        $_renderUmumNilaiB = function($idx, $val) use ($can_isi_nilai_b) {
                             $safe = htmlspecialchars($val);
-                            if (!$is_bulk_nilai_hrd_allowed) {
+                            if (!$can_isi_nilai_b) {
                                 return $safe;
                             }
                             return '<input class="form-control form-control-sm text-center font-weight-bold score-input" type="number" min="60" max="100" step="any" name="nilaib' . $idx . '" value="' . $safe . '" style="border-radius: 6px; border-color: #cbd5e1; max-width: 80px; margin: 0 auto; background-color: #ffffff;">';
                         };
-                        $_renderUmumCatatanB = function($idx, $val) use ($is_bulk_nilai_hrd_allowed) {
+                        $_renderUmumCatatanB = function($idx, $val) use ($can_isi_nilai_b) {
                             $safe = htmlspecialchars($val);
-                            if (!$is_bulk_nilai_hrd_allowed) {
+                            if (!$can_isi_nilai_b) {
                                 return $safe;
                             }
                             return '<input class="form-control form-control-sm" type="text" name="catatanb' . $idx . '" value="' . $safe . '" style="border-radius: 6px; border-color: #cbd5e1; background-color: #ffffff;">';
@@ -840,7 +842,7 @@ if (!function_exists('lap_limit_text')) {
                                         <?php 
                                         if ($show_point_score) { 
                                                 $nilai_b = isset($nilai_point_map[$row->point]) ? $nilai_point_map[$row->point]->nilai_b : '';
-                                                if ($is_bulk_nilai_hrd_allowed) {
+                                                if ($can_isi_nilai_b) {
                                         ?>
                                                 <input class="form-control form-control-sm text-center font-weight-bold score-input" type="number" min="60" max="100" step="any" name="nilaib[<?= $row->point ?>]" value="<?= htmlspecialchars($nilai_b) ?>" data-point-b="<?= $row->point ?>" style="border-radius: 6px; border-color: #cbd5e1; max-width: 80px; margin: 0 auto; background-color: #ffffff;">
                                         <?php   } else { ?>
@@ -952,16 +954,16 @@ if (!function_exists('lap_limit_text')) {
                             </tr>
                         </thead>
                         <?php
-                        $_renderUmumNilaiB = function($idx, $val) use ($is_bulk_nilai_hrd_allowed) {
+                        $_renderUmumNilaiB = function($idx, $val) use ($can_isi_nilai_b) {
                             $safe = htmlspecialchars($val);
-                            if (!$is_bulk_nilai_hrd_allowed) {
+                            if (!$can_isi_nilai_b) {
                                 return $safe;
                             }
                             return '<input class="form-control form-control-sm text-center font-weight-bold score-input" type="number" min="60" max="100" step="any" name="nilaib' . $idx . '" value="' . $safe . '" style="border-radius: 6px; border-color: #cbd5e1; max-width: 80px; margin: 0 auto; background-color: #ffffff;">';
                         };
-                        $_renderUmumCatatanB = function($idx, $val) use ($is_bulk_nilai_hrd_allowed) {
+                        $_renderUmumCatatanB = function($idx, $val) use ($can_isi_nilai_b) {
                             $safe = htmlspecialchars($val);
-                            if (!$is_bulk_nilai_hrd_allowed) {
+                            if (!$can_isi_nilai_b) {
                                 return $safe;
                             }
                             return '<input class="form-control form-control-sm" type="text" name="catatanb' . $idx . '" value="' . $safe . '" style="border-radius: 6px; border-color: #cbd5e1; background-color: #ffffff;">';
@@ -1222,7 +1224,7 @@ if (!function_exists('lap_limit_text')) {
 	                                    <input class="form-control form-control-sm text-center font-weight-bold score-input" type="number" min="60" max="100" step="any" name="nilaipa[<?= $id ?>]" value="<?= $row->nilai_a ?>" style="border-radius: 6px; border-color: #cbd5e1; max-width: 80px; margin: 0 auto; background-color: #ffffff;">
 	                                </td>
 	                                <td style="text-align:center; font-weight: 700; color: #1e293b;">
-	                                    <?php if ($is_bulk_nilai_hrd_allowed): ?>
+	                                    <?php if ($can_isi_nilai_b): ?>
 	                                        <input class="form-control form-control-sm text-center font-weight-bold score-input" type="number" min="60" max="100" step="any" name="nilaipb[<?= $id ?>]" value="<?= htmlspecialchars($row->nilai_b) ?>" style="border-radius: 6px; border-color: #cbd5e1; max-width: 80px; margin: 0 auto; background-color: #ffffff;">
 	                                    <?php else: ?>
 	                                        <?= $row->nilai_b ?>
@@ -1232,7 +1234,7 @@ if (!function_exists('lap_limit_text')) {
 	                                    <input class="form-control form-control-sm" type="text" name="catatanpa[<?= $id ?>]" value="<?= htmlspecialchars($row->catatan_a) ?>" style="border-radius: 6px; border-color: #cbd5e1; background-color: #ffffff;">
 	                                </td>
 	                                <td>
-	                                    <?php if ($is_bulk_nilai_hrd_allowed): ?>
+	                                    <?php if ($can_isi_nilai_b): ?>
 	                                        <input class="form-control form-control-sm" type="text" name="catatanpb[<?= $id ?>]" value="<?= htmlspecialchars($row->catatan_b) ?>" style="border-radius: 6px; border-color: #cbd5e1; background-color: #ffffff;">
 	                                    <?php else: ?>
 	                                        <?= htmlspecialchars($row->catatan_b) ?>
@@ -1286,16 +1288,16 @@ if (!function_exists('lap_limit_text')) {
                             </tr>
                         </thead>
                         <?php
-                        $_renderUmumNilaiB = function($idx, $val) use ($is_bulk_nilai_hrd_allowed) {
+                        $_renderUmumNilaiB = function($idx, $val) use ($can_isi_nilai_b) {
                             $safe = htmlspecialchars($val);
-                            if (!$is_bulk_nilai_hrd_allowed) {
+                            if (!$can_isi_nilai_b) {
                                 return $safe;
                             }
                             return '<input class="form-control form-control-sm text-center font-weight-bold score-input" type="number" min="60" max="100" step="any" name="nilaib' . $idx . '" value="' . $safe . '" style="border-radius: 6px; border-color: #cbd5e1; max-width: 80px; margin: 0 auto; background-color: #ffffff;">';
                         };
-                        $_renderUmumCatatanB = function($idx, $val) use ($is_bulk_nilai_hrd_allowed) {
+                        $_renderUmumCatatanB = function($idx, $val) use ($can_isi_nilai_b) {
                             $safe = htmlspecialchars($val);
-                            if (!$is_bulk_nilai_hrd_allowed) {
+                            if (!$can_isi_nilai_b) {
                                 return $safe;
                             }
                             return '<input class="form-control form-control-sm" type="text" name="catatanb' . $idx . '" value="' . $safe . '" style="border-radius: 6px; border-color: #cbd5e1; background-color: #ffffff;">';
@@ -1883,10 +1885,10 @@ if (!function_exists('lap_limit_text')) {
 
 				$(document).ready(function () {
 					$('.btn-petujuk').click(function () {
-							$('.form-control').val(null);      // Kosongkan input
-							$('.btn-isactive').remove();       // Hapus elemen kalau ada
 							$('#main-modal-indikatorPenilaian').modal('show'); // Tampilkan modal
 					});
+				});
+
 				// Search filter for custom week dropdown
 				$(document).on('keyup', '.week-search-input', function(e) {
 					e.stopPropagation();
