@@ -706,7 +706,29 @@ class Md_marketing_analytics extends CI_Model
             $qtByUser[$k][$qtr['status']] = ($qtByUser[$k][$qtr['status']] ?? 0) + (int)$qtr['cnt'];
         }
 
+        // Batch-load target KPI bulanan (Standar Default marketing_id=0 + target khusus per marketing)
         $baseTarget = $this->mkt_sys->getKpiTargetForMonth($tahun, $bulan, null);
+        $customKpiTargetByUser = [];
+        $ktRows = $this->db->where(['tahun' => $tahun, 'bulan' => $bulan])
+            ->where('marketing_id >', 0)
+            ->get('mkt_kpi_targets')
+            ->result_array();
+        foreach ($ktRows as $ktr) {
+            $k = $normUid($ktr['marketing_id']);
+            $customKpiTargetByUser[$k] = [
+                'target_visit'                 => isset($ktr['target_visit']) && $ktr['target_visit'] !== null ? (float)$ktr['target_visit'] : null,
+                'target_presentation_demo'     => isset($ktr['target_presentation_demo']) && $ktr['target_presentation_demo'] !== null ? (float)$ktr['target_presentation_demo'] : null,
+                'target_consultation_followup' => isset($ktr['target_consultation_followup']) && $ktr['target_consultation_followup'] !== null ? (float)$ktr['target_consultation_followup'] : null,
+                'target_new_prospect'          => isset($ktr['target_new_prospect']) && $ktr['target_new_prospect'] !== null ? (float)$ktr['target_new_prospect'] : null,
+                'target_active_pipeline_count' => isset($ktr['target_active_pipeline_count']) && $ktr['target_active_pipeline_count'] !== null ? (float)$ktr['target_active_pipeline_count'] : null,
+                'target_active_pipeline_value' => isset($ktr['target_active_pipeline_value']) && $ktr['target_active_pipeline_value'] !== null ? (float)$ktr['target_active_pipeline_value'] : null,
+                'active_pipeline_mode'         => $ktr['active_pipeline_mode'] ?? 'count',
+                'target_closing_count'         => isset($ktr['target_closing_count']) && $ktr['target_closing_count'] !== null ? (float)$ktr['target_closing_count'] : null,
+                'target_new_customer'          => isset($ktr['target_new_customer']) && $ktr['target_new_customer'] !== null ? (float)$ktr['target_new_customer'] : null,
+                'target_omzet'                 => isset($ktr['target_omzet']) && $ktr['target_omzet'] !== null ? (float)$ktr['target_omzet'] : null,
+            ];
+        }
+
         $targetOmzetByUser = [];
         if ($this->db->table_exists('marketing_target_bulanan')) {
             $tbRows = $this->db->select('marketing_id, COALESCE(SUM(target_nominal), 0) AS nom', false)
@@ -796,8 +818,10 @@ class Md_marketing_analytics extends CI_Model
             $qtWon                = (int)($qtByUser[$uid]['Won'] ?? 0);
             $qtLost               = (int)($qtByUser[$uid]['Lost'] ?? 0);
 
-            $targets = $baseTarget;
-            if (!empty($targetOmzetByUser[$uid]) && (float)$targetOmzetByUser[$uid] > 0) {
+            $hasCustomTarget = isset($customKpiTargetByUser[$uid]);
+            $targets = $hasCustomTarget ? $customKpiTargetByUser[$uid] : $baseTarget;
+            $hasCustomOmzet = $hasCustomTarget && isset($targets['target_omzet']) && (float)$targets['target_omzet'] > 0;
+            if (!$hasCustomOmzet && !empty($targetOmzetByUser[$uid]) && (float)$targetOmzetByUser[$uid] > 0) {
                 $targets['target_omzet'] = (float)$targetOmzetByUser[$uid];
             }
             $actuals = [

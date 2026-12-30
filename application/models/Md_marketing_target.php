@@ -470,26 +470,71 @@ class Md_marketing_target extends CI_Model
         $target_tahunan = ($t_thn && $t_thn->target_nominal) ? (float)$t_thn->target_nominal : 0.0;
 
         if (($target_bulanan <= 0.0 || $target_tahunan <= 0.0) && $this->db->table_exists('mkt_kpi_targets')) {
-            $multiplier = 1;
-            if ($filter_ids === NULL) {
+            if ($filter_ids !== NULL) {
+                if ($target_bulanan <= 0.0) {
+                    $kbRow = $this->db->select_sum('target_omzet')
+                        ->where(['tahun' => $tahun, 'bulan' => $bulan])
+                        ->where_in('marketing_id', $filter_ids)
+                        ->get('mkt_kpi_targets')->row();
+                    if ($kbRow && (float)$kbRow->target_omzet > 0) {
+                        $target_bulanan = round((float)$kbRow->target_omzet, 2);
+                    } else {
+                        $kbDef = $this->db->select('target_omzet')
+                            ->where(['tahun' => $tahun, 'bulan' => $bulan, 'marketing_id' => 0])
+                            ->get('mkt_kpi_targets')->row();
+                        if ($kbDef && (float)$kbDef->target_omzet > 0) {
+                            $target_bulanan = round((float)$kbDef->target_omzet, 2);
+                        }
+                    }
+                }
+                if ($target_tahunan <= 0.0) {
+                    $ktRow = $this->db->select_sum('target_omzet')
+                        ->where('tahun', $tahun)
+                        ->where_in('marketing_id', $filter_ids)
+                        ->get('mkt_kpi_targets')->row();
+                    if ($ktRow && (float)$ktRow->target_omzet > 0) {
+                        $target_tahunan = round((float)$ktRow->target_omzet, 2);
+                    } else {
+                        $ktDef = $this->db->select_sum('target_omzet')
+                            ->where(['tahun' => $tahun, 'marketing_id' => 0])
+                            ->get('mkt_kpi_targets')->row();
+                        if ($ktDef && (float)$ktDef->target_omzet > 0) {
+                            $target_tahunan = round((float)$ktDef->target_omzet, 2);
+                        }
+                    }
+                }
+            } else {
                 $this->load->model('md_pengguna');
                 $mktUsersList = $this->md_pengguna->getPenggunaMarketing();
-                $multiplier   = max(1, count($mktUsersList));
-            }
-            if ($target_bulanan <= 0.0) {
-                $kbRow = $this->db->select('target_omzet')
-                    ->where(['tahun' => $tahun, 'bulan' => $bulan, 'marketing_id' => 0])
-                    ->get('mkt_kpi_targets')->row();
-                if ($kbRow && (float)$kbRow->target_omzet > 0) {
-                    $target_bulanan = round((float)$kbRow->target_omzet * $multiplier, 2);
+                $allKtRows = $this->db->select('bulan, marketing_id, target_omzet')
+                    ->where('tahun', $tahun)
+                    ->get('mkt_kpi_targets')->result_array();
+                $ktMap = [];
+                foreach ($allKtRows as $kr) {
+                    $ktMap[(int)$kr['marketing_id']][(int)$kr['bulan']] = (float)($kr['target_omzet'] ?? 0);
                 }
-            }
-            if ($target_tahunan <= 0.0) {
-                $ktRow = $this->db->select_sum('target_omzet')
-                    ->where(['tahun' => $tahun, 'marketing_id' => 0])
-                    ->get('mkt_kpi_targets')->row();
-                if ($ktRow && (float)$ktRow->target_omzet > 0) {
-                    $target_tahunan = round((float)$ktRow->target_omzet * $multiplier, 2);
+                if ($target_bulanan <= 0.0) {
+                    $sumB = 0.0;
+                    foreach ($mktUsersList as $mu) {
+                        $uidM = (int)($mu->pengguna_id ?? 0);
+                        $valM = $ktMap[$uidM][$bulan] ?? ($ktMap[0][$bulan] ?? 0.0);
+                        $sumB += $valM;
+                    }
+                    if ($sumB > 0) {
+                        $target_bulanan = round($sumB, 2);
+                    }
+                }
+                if ($target_tahunan <= 0.0) {
+                    $sumT = 0.0;
+                    foreach ($mktUsersList as $mu) {
+                        $uidM = (int)($mu->pengguna_id ?? 0);
+                        for ($m = 1; $m <= 12; $m++) {
+                            $sumT += $ktMap[$uidM][$m] ?? ($ktMap[0][$m] ?? 0.0);
+                        }
+                    }
+                    if ($sumT > 0) {
+                        $target_tahunan = round($sumT, 2);
+                    }
                 }
             }
         }

@@ -11,7 +11,26 @@ $namaBulan = [
     9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember',
 ];
 $isProbReady = !empty($prob_master['configured']);
+$activeTab = $active_tab ?? 'prob';
+$selectedMktId = (int)($marketing_id ?? 0);
+$configuredMktIds = $configured_mkt_ids ?? [];
+$selectedMktNama = 'Standar Default (Semua Marketing)';
+foreach (($marketing_users ?? []) as $mu) {
+    if ((int)$mu['pengguna_id'] === $selectedMktId) {
+        $selectedMktNama = (string)$mu['nama'];
+        break;
+    }
+}
+$hasCustomForSelected = $selectedMktId > 0 && !empty($kpi_targets_year);
 ?>
+<style>
+#tblKpiTargets th, #tblKpiTargets td { vertical-align: middle; }
+#tblKpiTargets .kpi-col-bulan { position: sticky; left: 0; background: #fff; z-index: 2; min-width: 96px; }
+#tblKpiTargets thead .kpi-col-bulan { background: #f8fafc; z-index: 3; }
+#tblKpiTargets .kpi-num { min-width: 88px; text-align: right; }
+#tblKpiTargets .kpi-sel { min-width: 108px; }
+#tblKpiTargets .kpi-money { min-width: 150px; text-align: right; }
+</style>
 
 <?php if (!$isProbReady): ?>
 <div class="alert alert-warning border-left" style="border-left-width: 4px;">
@@ -31,22 +50,22 @@ $isProbReady = !empty($prob_master['configured']);
     <div class="card-header bg-white pb-0">
         <ul class="nav nav-tabs card-header-tabs" role="tablist">
             <li class="nav-item">
-                <a class="nav-link active font-weight-bold" data-toggle="tab" href="#tabProb"><i class="fas fa-percentage mr-1"></i> Funnel Probability Master</a>
+                <a class="nav-link <?= $activeTab === 'prob' ? 'active' : '' ?> font-weight-bold" data-toggle="tab" href="#tabProb"><i class="fas fa-percentage mr-1"></i> Funnel Probability Master</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link font-weight-bold" data-toggle="tab" href="#tabTargets"><i class="fas fa-bullseye mr-1"></i> Target KPI Bulanan (<?= (int)$tahun ?>)</a>
+                <a class="nav-link <?= $activeTab === 'targets' ? 'active' : '' ?> font-weight-bold" data-toggle="tab" href="#tabTargets"><i class="fas fa-bullseye mr-1"></i> Target KPI Bulanan (<?= (int)$tahun ?>)</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link font-weight-bold" data-toggle="tab" href="#tabOps"><i class="fas fa-user-shield mr-1"></i> Kewenangan &amp; Aturan Operasional</a>
+                <a class="nav-link <?= $activeTab === 'ops' ? 'active' : '' ?> font-weight-bold" data-toggle="tab" href="#tabOps"><i class="fas fa-user-shield mr-1"></i> Kewenangan &amp; Aturan Operasional</a>
             </li>
             <li class="nav-item">
-                <a class="nav-link font-weight-bold" data-toggle="tab" href="#tabAudit"><i class="fas fa-history mr-1"></i> Audit Log Konfigurasi</a>
+                <a class="nav-link <?= $activeTab === 'audit' ? 'active' : '' ?> font-weight-bold" data-toggle="tab" href="#tabAudit"><i class="fas fa-history mr-1"></i> Audit Log Konfigurasi</a>
             </li>
         </ul>
     </div>
     <div class="card-body tab-content">
         <!-- TAB 1: FUNNEL PROBABILITY MASTER -->
-        <div class="tab-pane fade show active" id="tabProb">
+        <div class="tab-pane fade <?= $activeTab === 'prob' ? 'show active' : '' ?>" id="tabProb">
             <form id="formProbability">
                 <div class="row">
                     <div class="col-md-4">
@@ -83,30 +102,62 @@ $isProbReady = !empty($prob_master['configured']);
             </form>
         </div>
 
-        <!-- TAB 2: TARGET KPI MASTER -->
-        <div class="tab-pane fade" id="tabTargets">
-            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+        <!-- TAB 2: TARGET KPI MASTER PER MARKETING -->
+        <div class="tab-pane fade <?= $activeTab === 'targets' ? 'show active' : '' ?>" id="tabTargets">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3" style="gap: 10px;">
                 <div>
-                    <h5 class="mb-1 font-weight-bold">Target Standar Bulanan KPI Marketing — Tahun <?= (int)$tahun ?></h5>
-                    <small class="text-muted">Sesuai Spec A, target indikator KPI berlaku seragam untuk seluruh marketing (tanpa pembedaan wilayah/produk). Kosongkan indikator yang belum diberlakukan agar bobot KPI otomatis disesuaikan secara proporsional (Spec E5).</small>
+                    <h5 class="mb-1 font-weight-bold">
+                        Target KPI Bulanan &mdash;
+                        <span class="text-primary"><?= htmlspecialchars($selectedMktNama) ?></span>
+                        (Tahun <?= (int)$tahun ?>)
+                    </h5>
+                    <small class="text-muted">
+                        <?php if ($selectedMktId > 0): ?>
+                            Target khusus untuk <strong><?= htmlspecialchars($selectedMktNama) ?></strong> akan menggantikan Standar Default pada perhitungan KPI &amp; Omzet. Kosongkan indikator yang tidak diberlakukan agar bobot KPI otomatis disesuaikan secara proporsional.
+                        <?php else: ?>
+                            Pilih nama marketing di sebelah kanan untuk menetapkan target KPI berbeda per marketing. Nilai di <strong>Standar Default</strong> otomatis dipakai sebagai fallback bagi marketing yang belum diatur target khususnya.
+                        <?php endif; ?>
+                    </small>
                 </div>
-                <div class="d-flex align-items-center" style="gap: 8px;">
-                    <select id="selectTahunTarget" class="form-control form-control-sm" style="width: 110px;">
+                <div class="d-flex flex-wrap align-items-center" style="gap: 8px;">
+                    <select id="selectMarketingTarget" class="form-control form-control-sm" style="min-width: 240px;">
+                        <option value="0" <?= $selectedMktId === 0 ? 'selected' : '' ?>>Standar Default (Semua Marketing)</option>
+                        <?php foreach (($marketing_users ?? []) as $mu):
+                            $muId = (int)$mu['pengguna_id'];
+                            $isCfg = in_array($muId, $configuredMktIds, true);
+                        ?>
+                            <option value="<?= $muId ?>" <?= $muId === $selectedMktId ? 'selected' : '' ?>>
+                                <?= htmlspecialchars($mu['nama']) ?><?= $isCfg ? ' ★ (Target Khusus)' : '' ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                    <select id="selectTahunTarget" class="form-control form-control-sm" style="width: 95px;">
                         <?php for ($y = (int)date('Y') - 1; $y <= (int)date('Y') + 2; $y++): ?>
                             <option value="<?= $y ?>" <?= $y === (int)$tahun ? 'selected' : '' ?>><?= $y ?></option>
                         <?php endfor; ?>
                     </select>
+                    <?php if ($selectedMktId > 0 && !empty($default_targets_year)): ?>
+                        <button type="button" id="btnCopyFromDefault" class="btn btn-sm btn-outline-info" title="Tarik angka dari Standar Default ke form marketing ini"><i class="fas fa-download mr-1"></i> Salin dari Default</button>
+                    <?php endif; ?>
                     <button type="button" id="btnCopyJanToAll" class="btn btn-sm btn-outline-secondary" title="Salin nilai baris Januari ke seluruh bulan"><i class="fas fa-copy mr-1"></i> Salin Jan ke 12 Bulan</button>
                 </div>
             </div>
 
+            <?php if ($selectedMktId > 0 && !$hasCustomForSelected): ?>
+                <div class="alert alert-info py-2 px-3 small mb-3">
+                    <i class="fas fa-info-circle mr-1"></i>
+                    <strong><?= htmlspecialchars($selectedMktNama) ?></strong> belum memiliki target khusus di tahun <?= (int)$tahun ?> (saat ini mengikuti Standar Default). Isi angka di bawah lalu klik <strong>Simpan Target KPI</strong> untuk menetapkan target khusus marketing ini.
+                </div>
+            <?php endif; ?>
+
             <form id="formKpiTargets">
                 <input type="hidden" name="tahun" value="<?= (int)$tahun ?>">
+                <input type="hidden" name="marketing_id" value="<?= $selectedMktId ?>">
                 <div class="table-responsive">
-                    <table class="table table-bordered table-sm table-striped">
+                    <table class="table table-bordered table-sm table-striped" id="tblKpiTargets">
                         <thead class="thead-light">
                             <tr class="text-center">
-                                <th>Bulan</th>
+                                <th class="kpi-col-bulan">Bulan</th>
                                 <th>Visit</th>
                                 <th>Pres / Demo</th>
                                 <th>Consult / FU</th>
@@ -116,7 +167,7 @@ $isProbReady = !empty($prob_master['configured']);
                                 <th>Active Pipe (Rp)</th>
                                 <th>Closing (Jml)</th>
                                 <th>New Cust</th>
-                                <th>Target Omzet Standar (Rp)</th>
+                                <th>Target Omzet (Rp)</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -124,45 +175,49 @@ $isProbReady = !empty($prob_master['configured']);
                         $sumOmzetYear = 0.0;
                         for ($m = 1; $m <= 12; $m++):
                             $r = $kpi_targets_year[$m] ?? [];
-                            $omzVal = isset($r['target_omzet']) && $r['target_omzet'] !== null ? (float)$r['target_omzet'] : '';
-                            if (is_numeric($omzVal)) {
-                                $sumOmzetYear += (float)$omzVal;
+                            $pipeValDisp = (isset($r['target_active_pipeline_value']) && $r['target_active_pipeline_value'] !== null && $r['target_active_pipeline_value'] !== '')
+                                ? number_format((float)$r['target_active_pipeline_value'], 0, ',', '.')
+                                : '';
+                            $omzNum = (isset($r['target_omzet']) && $r['target_omzet'] !== null && $r['target_omzet'] !== '') ? (float)$r['target_omzet'] : null;
+                            $omzDisp = $omzNum !== null ? number_format($omzNum, 0, ',', '.') : '';
+                            if ($omzNum !== null) {
+                                $sumOmzetYear += $omzNum;
                             }
                         ?>
                             <tr data-month="<?= $m ?>">
-                                <td class="font-weight-bold text-nowrap"><?= $namaBulan[$m] ?></td>
-                                <td><input type="number" min="0" class="form-control form-control-sm kpi-inp" data-col="target_visit" name="months[<?= $m ?>][target_visit]" value="<?= htmlspecialchars((string)($r['target_visit'] ?? '')) ?>"></td>
-                                <td><input type="number" min="0" class="form-control form-control-sm kpi-inp" data-col="target_presentation_demo" name="months[<?= $m ?>][target_presentation_demo]" value="<?= htmlspecialchars((string)($r['target_presentation_demo'] ?? '')) ?>"></td>
-                                <td><input type="number" min="0" class="form-control form-control-sm kpi-inp" data-col="target_consultation_followup" name="months[<?= $m ?>][target_consultation_followup]" value="<?= htmlspecialchars((string)($r['target_consultation_followup'] ?? '')) ?>"></td>
-                                <td><input type="number" min="0" class="form-control form-control-sm kpi-inp" data-col="target_new_prospect" name="months[<?= $m ?>][target_new_prospect]" value="<?= htmlspecialchars((string)($r['target_new_prospect'] ?? '')) ?>"></td>
+                                <td class="font-weight-bold text-nowrap kpi-col-bulan"><?= $namaBulan[$m] ?></td>
+                                <td><input type="number" min="0" step="1" class="form-control form-control-sm kpi-inp kpi-num" data-col="target_visit" name="months[<?= $m ?>][target_visit]" value="<?= htmlspecialchars((string)($r['target_visit'] ?? '')) ?>" placeholder="0"></td>
+                                <td><input type="number" min="0" step="1" class="form-control form-control-sm kpi-inp kpi-num" data-col="target_presentation_demo" name="months[<?= $m ?>][target_presentation_demo]" value="<?= htmlspecialchars((string)($r['target_presentation_demo'] ?? '')) ?>" placeholder="0"></td>
+                                <td><input type="number" min="0" step="1" class="form-control form-control-sm kpi-inp kpi-num" data-col="target_consultation_followup" name="months[<?= $m ?>][target_consultation_followup]" value="<?= htmlspecialchars((string)($r['target_consultation_followup'] ?? '')) ?>" placeholder="0"></td>
+                                <td><input type="number" min="0" step="1" class="form-control form-control-sm kpi-inp kpi-num" data-col="target_new_prospect" name="months[<?= $m ?>][target_new_prospect]" value="<?= htmlspecialchars((string)($r['target_new_prospect'] ?? '')) ?>" placeholder="0"></td>
                                 <td>
-                                    <select class="form-control form-control-sm kpi-inp" data-col="active_pipeline_mode" name="months[<?= $m ?>][active_pipeline_mode]">
+                                    <select class="form-control form-control-sm kpi-inp kpi-sel" data-col="active_pipeline_mode" name="months[<?= $m ?>][active_pipeline_mode]">
                                         <option value="count" <?= ($r['active_pipeline_mode'] ?? 'count') === 'count' ? 'selected' : '' ?>>Jumlah</option>
                                         <option value="value" <?= ($r['active_pipeline_mode'] ?? 'count') === 'value' ? 'selected' : '' ?>>Nilai Rp</option>
                                     </select>
                                 </td>
-                                <td><input type="number" min="0" class="form-control form-control-sm kpi-inp" data-col="target_active_pipeline_count" name="months[<?= $m ?>][target_active_pipeline_count]" value="<?= htmlspecialchars((string)($r['target_active_pipeline_count'] ?? '')) ?>"></td>
-                                <td><input type="number" min="0" step="1000" class="form-control form-control-sm kpi-inp" data-col="target_active_pipeline_value" name="months[<?= $m ?>][target_active_pipeline_value]" value="<?= htmlspecialchars((string)($r['target_active_pipeline_value'] ?? '')) ?>"></td>
-                                <td><input type="number" min="0" class="form-control form-control-sm kpi-inp" data-col="target_closing_count" name="months[<?= $m ?>][target_closing_count]" value="<?= htmlspecialchars((string)($r['target_closing_count'] ?? '')) ?>"></td>
-                                <td><input type="number" min="0" class="form-control form-control-sm kpi-inp" data-col="target_new_customer" name="months[<?= $m ?>][target_new_customer]" value="<?= htmlspecialchars((string)($r['target_new_customer'] ?? '')) ?>"></td>
-                                <td><input type="number" min="0" step="1000" class="form-control form-control-sm kpi-inp omzet-month-inp" data-col="target_omzet" name="months[<?= $m ?>][target_omzet]" value="<?= htmlspecialchars((string)$omzVal) ?>"></td>
+                                <td><input type="number" min="0" step="1" class="form-control form-control-sm kpi-inp kpi-num" data-col="target_active_pipeline_count" name="months[<?= $m ?>][target_active_pipeline_count]" value="<?= htmlspecialchars((string)($r['target_active_pipeline_count'] ?? '')) ?>" placeholder="0"></td>
+                                <td><input type="text" inputmode="numeric" class="form-control form-control-sm kpi-inp kpi-money" data-col="target_active_pipeline_value" name="months[<?= $m ?>][target_active_pipeline_value]" value="<?= htmlspecialchars($pipeValDisp) ?>" placeholder="0"></td>
+                                <td><input type="number" min="0" step="1" class="form-control form-control-sm kpi-inp kpi-num" data-col="target_closing_count" name="months[<?= $m ?>][target_closing_count]" value="<?= htmlspecialchars((string)($r['target_closing_count'] ?? '')) ?>" placeholder="0"></td>
+                                <td><input type="number" min="0" step="1" class="form-control form-control-sm kpi-inp kpi-num" data-col="target_new_customer" name="months[<?= $m ?>][target_new_customer]" value="<?= htmlspecialchars((string)($r['target_new_customer'] ?? '')) ?>" placeholder="0"></td>
+                                <td><input type="text" inputmode="numeric" class="form-control form-control-sm kpi-inp kpi-money omzet-month-inp" data-col="target_omzet" name="months[<?= $m ?>][target_omzet]" value="<?= htmlspecialchars($omzDisp) ?>" placeholder="0"></td>
                             </tr>
                         <?php endfor; ?>
                         </tbody>
                         <tfoot>
                             <tr class="bg-light font-weight-bold">
-                                <td colspan="10" class="text-right">Total Target Omzet Tahunan (Konsolidasi 12 Bulan, Spec D5):</td>
+                                <td colspan="10" class="text-right">Total Target Omzet Tahunan &mdash; <?= htmlspecialchars($selectedMktNama) ?>:</td>
                                 <td id="totalOmzetTahunanLabel" class="text-right text-primary">Rp <?= rupiah($sumOmzetYear) ?: '0' ?></td>
                             </tr>
                         </tfoot>
                     </table>
                 </div>
-                <button type="submit" class="btn btn-success"><i class="fas fa-save mr-1"></i> Simpan Target KPI <?= (int)$tahun ?></button>
+                <button type="submit" class="btn btn-success"><i class="fas fa-save mr-1"></i> Simpan Target KPI <?= htmlspecialchars($selectedMktNama) ?> (<?= (int)$tahun ?>)</button>
             </form>
         </div>
 
         <!-- TAB 3: KEWENANGAN & ATURAN OPERASIONAL -->
-        <div class="tab-pane fade" id="tabOps">
+        <div class="tab-pane fade <?= $activeTab === 'ops' ? 'show active' : '' ?>" id="tabOps">
             <form id="formOperational">
                 <div class="row">
                     <div class="col-md-6">
@@ -308,19 +363,55 @@ document.addEventListener('DOMContentLoaded', function() {
         $('.select2-multi').select2({ width: '100%', placeholder: 'Pilih pejabat...' });
     }
 
-    $('#selectTahunTarget').on('change', function() {
-        window.location.href = '<?= base_url('marketing_config?tahun=') ?>' + $(this).val();
+    const defaultTargetsYear = <?= json_encode($default_targets_year ?? [], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+
+    function parseRpInput(v) {
+        const s = String(v || '').replace(/[^0-9]/g, '');
+        return s === '' ? 0 : parseInt(s, 10);
+    }
+    function fmtRpInput(v) {
+        const s = String(v || '').replace(/[^0-9]/g, '');
+        if (s === '') return '';
+        return parseInt(s, 10).toLocaleString('id-ID');
+    }
+
+    function navigateTargets() {
+        const thn = $('#selectTahunTarget').val();
+        const mkt = $('#selectMarketingTarget').val() || '0';
+        window.location.href = '<?= base_url('marketing_config') ?>?tahun=' + encodeURIComponent(thn) + '&marketing_id=' + encodeURIComponent(mkt) + '&tab=targets';
+    }
+    $('#selectTahunTarget, #selectMarketingTarget').on('change', navigateTargets);
+
+    $(document).on('input', '.kpi-money', function() {
+        const raw = $(this).val();
+        const fmt = fmtRpInput(raw);
+        if (raw !== fmt) $(this).val(fmt);
     });
 
     function recalcYearOmzet() {
         let sum = 0;
         $('.omzet-month-inp').each(function() {
-            const v = parseFloat($(this).val());
-            if (!isNaN(v)) sum += v;
+            sum += parseRpInput($(this).val());
         });
         $('#totalOmzetTahunanLabel').text('Rp ' + Math.round(sum).toLocaleString('id-ID'));
     }
     $(document).on('input', '.omzet-month-inp', recalcYearOmzet);
+
+    $('#btnCopyFromDefault').on('click', function() {
+        for (let m = 1; m <= 12; m++) {
+            const d = defaultTargetsYear[m] || {};
+            const $tr = $('tr[data-month="' + m + '"]');
+            ['target_visit', 'target_presentation_demo', 'target_consultation_followup', 'target_new_prospect', 'target_active_pipeline_count', 'target_closing_count', 'target_new_customer'].forEach(col => {
+                $tr.find('.kpi-inp[data-col="' + col + '"]').val(d[col] != null ? d[col] : '');
+            });
+            $tr.find('.kpi-inp[data-col="active_pipeline_mode"]').val(d.active_pipeline_mode || 'count');
+            ['target_active_pipeline_value', 'target_omzet'].forEach(col => {
+                const n = d[col] != null && d[col] !== '' ? Math.round(Number(d[col])) : '';
+                $tr.find('.kpi-inp[data-col="' + col + '"]').val(n !== '' ? n.toLocaleString('id-ID') : '');
+            });
+        }
+        recalcYearOmzet();
+    });
 
     $('#btnCopyJanToAll').on('click', function() {
         const janRow = $('tr[data-month="1"]');
@@ -332,12 +423,18 @@ document.addEventListener('DOMContentLoaded', function() {
         recalcYearOmzet();
     });
 
-    function bindAjaxForm(selector, url) {
+    function bindAjaxForm(selector, url, reloadUrl) {
         $(selector).on('submit', function(e) {
             e.preventDefault();
             $.post(url, $(this).serialize(), function(res) {
                 if (res && res.status === 'success') {
-                    Swal.fire('Berhasil', res.message, 'success').then(() => location.reload());
+                    Swal.fire('Berhasil', res.message, 'success').then(() => {
+                        if (reloadUrl) {
+                            window.location.href = reloadUrl();
+                        } else {
+                            location.reload();
+                        }
+                    });
                 } else {
                     Swal.fire('Gagal', (res && res.message) ? res.message : 'Terjadi kesalahan', 'error');
                 }
@@ -349,6 +446,10 @@ document.addEventListener('DOMContentLoaded', function() {
 
     bindAjaxForm('#formProbability', '<?= base_url('marketing_config/save_probability') ?>');
     bindAjaxForm('#formOperational', '<?= base_url('marketing_config/save_operational') ?>');
-    bindAjaxForm('#formKpiTargets', '<?= base_url('marketing_config/save_kpi_targets') ?>');
+    bindAjaxForm('#formKpiTargets', '<?= base_url('marketing_config/save_kpi_targets') ?>', () => {
+        const thn = $('#selectTahunTarget').val();
+        const mkt = $('#selectMarketingTarget').val() || '0';
+        return '<?= base_url('marketing_config') ?>?tahun=' + encodeURIComponent(thn) + '&marketing_id=' + encodeURIComponent(mkt) + '&tab=targets';
+    });
 });
 </script>

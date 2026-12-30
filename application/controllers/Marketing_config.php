@@ -35,22 +35,32 @@ class Marketing_config extends CI_Controller
     {
         $this->guardManager();
 
-        $tahun = (int)($this->input->get('tahun') ?: date('Y'));
-        $cfg   = $this->mkt_sys->getAllConfig();
+        $tahun       = (int)($this->input->get('tahun') ?: date('Y'));
+        $marketingId = max(0, (int)$this->input->get('marketing_id'));
+        $tabParam    = trim((string)$this->input->get('tab', true));
+        $activeTab   = ($tabParam === 'targets' || $this->input->get('tahun') !== null || $this->input->get('marketing_id') !== null)
+            ? 'targets'
+            : ($tabParam ?: 'prob');
+        $cfg         = $this->mkt_sys->getAllConfig();
 
-        $page_data['switch']             = 'marketing';
-        $page_data['page_name']          = 'marketing_v2/v_config';
-        $page_data['page_title']         = 'Master Konfigurasi Marketing';
-        $page_data['page_desc']          = 'Funnel Probability Master, Target KPI Master, dan Parameter Go-Live (Spec C & I)';
-        $page_data['tahun']              = $tahun;
-        $page_data['cfg']                = $cfg;
-        $page_data['prob_master']        = $this->mkt_sys->getProbabilityMaster();
-        $page_data['closing_doc_types']  = $this->mkt_sys->getClosingDocTypes();
-        $page_data['verifier_ids']       = array_map('intval', json_decode($cfg['verifier_user_ids'] ?: '[]', true) ?: []);
-        $page_data['validator_ids']      = array_map('intval', json_decode($cfg['closing_validator_user_ids'] ?: '[]', true) ?: []);
-        $page_data['active_users']       = $this->mkt_sys->getActiveUsers();
-        $page_data['kpi_targets_year']   = $this->mkt_sys->getKpiTargetsYear($tahun);
-        $page_data['audit_logs']         = $this->mkt_sys->getAuditHistory('config', null, null, null, 30);
+        $page_data['switch']               = 'marketing';
+        $page_data['page_name']            = 'marketing_v2/v_config';
+        $page_data['page_title']           = 'Master Konfigurasi Marketing';
+        $page_data['page_desc']            = 'Funnel Probability Master, Target KPI per Marketing, dan Parameter Go-Live';
+        $page_data['tahun']                = $tahun;
+        $page_data['marketing_id']         = $marketingId;
+        $page_data['active_tab']           = $activeTab;
+        $page_data['cfg']                  = $cfg;
+        $page_data['prob_master']          = $this->mkt_sys->getProbabilityMaster();
+        $page_data['closing_doc_types']    = $this->mkt_sys->getClosingDocTypes();
+        $page_data['verifier_ids']         = array_map('intval', json_decode($cfg['verifier_user_ids'] ?: '[]', true) ?: []);
+        $page_data['validator_ids']        = array_map('intval', json_decode($cfg['closing_validator_user_ids'] ?: '[]', true) ?: []);
+        $page_data['active_users']         = $this->mkt_sys->getActiveUsers();
+        $page_data['marketing_users']      = $this->mkt_sys->getMarketingUsers();
+        $page_data['configured_mkt_ids']   = $this->mkt_sys->getConfiguredKpiMarketingIds($tahun);
+        $page_data['kpi_targets_year']     = $this->mkt_sys->getKpiTargetsYear($tahun, $marketingId);
+        $page_data['default_targets_year'] = $marketingId > 0 ? $this->mkt_sys->getKpiTargetsYear($tahun, 0) : [];
+        $page_data['audit_logs']           = $this->mkt_sys->getAuditHistory('config', null, null, null, 30);
 
         $this->load->view('index', $page_data);
     }
@@ -145,11 +155,18 @@ class Marketing_config extends CI_Controller
     {
         $this->guardManager();
 
-        $tahun = (int)$this->input->post('tahun');
-        $months = $this->input->post('months');
+        $tahun       = (int)$this->input->post('tahun');
+        $marketingId = max(0, (int)$this->input->post('marketing_id'));
+        $months      = $this->input->post('months');
         if ($tahun < 2020 || $tahun > 2100 || !is_array($months)) {
             $this->_json(['status' => 'error', 'message' => 'Data target KPI tidak valid.']);
             return;
+        }
+
+        $scopeLabel = 'Standar Default (Semua Marketing)';
+        if ($marketingId > 0) {
+            $uRow = $this->db->select('nama')->get_where('pengguna', ['pengguna_id' => $marketingId])->row();
+            $scopeLabel = $uRow && !empty($uRow->nama) ? $uRow->nama : ("Marketing #{$marketingId}");
         }
 
         $uid = (int)sessPenggunaId();
@@ -159,12 +176,12 @@ class Marketing_config extends CI_Controller
             if ($bulan < 1 || $bulan > 12 || !is_array($row)) {
                 continue;
             }
-            $this->mkt_sys->saveKpiTargetMonth($tahun, $bulan, $row, $uid);
+            $this->mkt_sys->saveKpiTargetMonth($tahun, $bulan, $row, $uid, $marketingId);
             $saved++;
         }
 
-        addLog('Master Konfigurasi Marketing', "Memperbarui Target KPI Marketing Tahun {$tahun} ({$saved} bulan)");
-        $this->_json(['status' => 'success', 'message' => "Target KPI Marketing tahun {$tahun} berhasil disimpan ({$saved} bulan)."]);
+        addLog('Master Konfigurasi Marketing', "Memperbarui Target KPI {$scopeLabel} Tahun {$tahun} ({$saved} bulan)");
+        $this->_json(['status' => 'success', 'message' => "Target KPI untuk {$scopeLabel} tahun {$tahun} berhasil disimpan ({$saved} bulan)."]);
     }
 
     private function _json(array $payload)

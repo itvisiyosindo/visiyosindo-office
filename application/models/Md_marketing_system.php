@@ -684,10 +684,10 @@ class Md_marketing_system extends CI_Model
     // TARGET KPI MASTER (Spec A, C, E, I)
     // =========================================================================
 
-    public function getKpiTargetsYear(int $tahun): array
+    public function getKpiTargetsYear(int $tahun, int $marketingId = 0): array
     {
         $rows = $this->db->where('tahun', $tahun)
-            ->where('marketing_id', 0)
+            ->where('marketing_id', max(0, $marketingId))
             ->order_by('bulan', 'ASC')
             ->get('mkt_kpi_targets')
             ->result_array();
@@ -698,13 +698,49 @@ class Md_marketing_system extends CI_Model
         return $map;
     }
 
-    public function getKpiTargetForMonth(int $tahun, int $bulan, ?int $marketingId = null): array
+    /**
+     * Daftar marketing_id (> 0) yang sudah memiliki target KPI khusus pada tahun tertentu.
+     */
+    public function getConfiguredKpiMarketingIds(int $tahun): array
     {
-        $row = $this->db->where(['tahun' => $tahun, 'bulan' => $bulan, 'marketing_id' => 0])
+        $rows = $this->db->distinct()
+            ->select('marketing_id')
+            ->where('tahun', $tahun)
+            ->where('marketing_id >', 0)
             ->get('mkt_kpi_targets')
-            ->row_array();
+            ->result_array();
+        return array_values(array_map(function ($r) {
+            return (int)$r['marketing_id'];
+        }, $rows));
+    }
 
-        $res = [
+    private function _parseKpiNumericMoney($v): ?float
+    {
+        if ($v === '' || $v === null) {
+            return null;
+        }
+        if (is_int($v) || is_float($v)) {
+            return max(0.0, (float)$v);
+        }
+        $s = trim((string)$v);
+        $s = preg_replace('/[^0-9.,\-]/', '', $s);
+        if ($s === '' || $s === '-') {
+            return null;
+        }
+        if (preg_match('/^\d{1,3}(\.\d{3})+(,\d+)?$/', $s) || substr_count($s, '.') > 1) {
+            $s = str_replace('.', '', $s);
+            $s = str_replace(',', '.', $s);
+        } elseif (preg_match('/^\d+,\d{1,2}$/', $s)) {
+            $s = str_replace(',', '.', $s);
+        } else {
+            $s = str_replace(',', '', $s);
+        }
+        return max(0.0, (float)$s);
+    }
+
+    private function _formatKpiTargetRow(?array $row): array
+    {
+        return [
             'target_visit'                 => isset($row['target_visit']) && $row['target_visit'] !== null ? (float)$row['target_visit'] : null,
             'target_presentation_demo'     => isset($row['target_presentation_demo']) && $row['target_presentation_demo'] !== null ? (float)$row['target_presentation_demo'] : null,
             'target_consultation_followup' => isset($row['target_consultation_followup']) && $row['target_consultation_followup'] !== null ? (float)$row['target_consultation_followup'] : null,
@@ -716,10 +752,38 @@ class Md_marketing_system extends CI_Model
             'target_new_customer'          => isset($row['target_new_customer']) && $row['target_new_customer'] !== null ? (float)$row['target_new_customer'] : null,
             'target_omzet'                 => isset($row['target_omzet']) && $row['target_omzet'] !== null ? (float)$row['target_omzet'] : null,
         ];
+    }
 
-        // Sesuai persetujuan plan: utamakan marketing_target_bulanan jika terisi untuk marketing tersebut,
-        // fallback ke target_omzet standar di mkt_kpi_targets.
-        if ($marketingId !== null && $marketingId > 0 && $this->db->table_exists('marketing_target_bulanan')) {
+    public function getKpiTargetForMonth(int $tahun, int $bulan, ?int $marketingId = null): array
+    {
+        $customRow = null;
+        if ($marketingId !== null && $marketingId > 0) {
+            $ids = in_array($marketingId, [54, 72, 77], true) ? [54, 72, 77] : [$marketingId];
+            $cRows = $this->db->where(['tahun' => $tahun, 'bulan' => $bulan])
+                ->where_in('marketing_id', $ids)
+                ->get('mkt_kpi_targets')
+                ->result_array();
+            foreach ($cRows as $cr) {
+                if ((int)$cr['marketing_id'] === $marketingId) {
+                    $customRow = $cr;
+                    break;
+                }
+            }
+            if ($customRow === null && !empty($cRows)) {
+                $customRow = $cRows[0];
+            }
+        }
+
+        $defaultRow = $this->db->where(['tahun' => $tahun, 'bulan' => $bulan, 'marketing_id' => 0])
+            ->get('mkt_kpi_targets')
+            ->row_array();
+
+        $res = $this->_formatKpiTargetRow($customRow !== null ? $customRow : $defaultRow);
+        $hasCustomOmzet = ($customRow !== null && isset($customRow['target_omzet']) && (float)$customRow['target_omzet'] > 0);
+
+        // Prioritas target omzet: (1) Target khusus per marketing di Master Konfigurasi,
+        // (2) marketing_target_bulanan jika belum diisi khusus, (3) fallback standar default mkt_kpi_targets.
+        if (!$hasCustomOmzet && $marketingId !== null && $marketingId > 0 && $this->db->table_exists('marketing_target_bulanan')) {
             $ids = in_array($marketingId, [54, 72, 77], true) ? [54, 72, 77] : [$marketingId];
             $tRow = $this->db->select_sum('target_nominal')
                 ->where_in('marketing_id', $ids)
@@ -734,44 +798,57 @@ class Md_marketing_system extends CI_Model
         return $res;
     }
 
-    public function saveKpiTargetMonth(int $tahun, int $bulan, array $payload, int $userId): bool
+    public function saveKpiTargetMonth(int $tahun, int $bulan, array $payload, int $userId, int $marketingId = 0): bool
     {
+        $marketingId = max(0, $marketingId);
         $cleanNullableInt = function ($v) {
             return ($v === '' || $v === null) ? null : max(0, (int)$v);
         };
-        $cleanNullableDec = function ($v) {
-            if ($v === '' || $v === null) {
-                return null;
-            }
-            $num = is_numeric($v) ? (float)$v : (float)preg_replace('/[^0-9.\-]/', '', str_replace(',', '', (string)$v));
-            return max(0.0, $num);
-        };
 
+        $mode = (string)($payload['active_pipeline_mode'] ?? 'count');
         $data = [
             'tahun'                        => $tahun,
             'bulan'                        => $bulan,
-            'marketing_id'                 => 0,
+            'marketing_id'                 => $marketingId,
             'target_visit'                 => $cleanNullableInt($payload['target_visit'] ?? null),
             'target_presentation_demo'     => $cleanNullableInt($payload['target_presentation_demo'] ?? null),
             'target_consultation_followup' => $cleanNullableInt($payload['target_consultation_followup'] ?? null),
             'target_new_prospect'          => $cleanNullableInt($payload['target_new_prospect'] ?? null),
             'target_active_pipeline_count' => $cleanNullableInt($payload['target_active_pipeline_count'] ?? null),
-            'target_active_pipeline_value' => $cleanNullableDec($payload['target_active_pipeline_value'] ?? null),
-            'active_pipeline_mode'         => in_array(($payload['active_pipeline_mode'] ?? 'count'), ['count', 'value'], true) ? $payload['active_pipeline_mode'] : 'count',
+            'target_active_pipeline_value' => $this->_parseKpiNumericMoney($payload['target_active_pipeline_value'] ?? null),
+            'active_pipeline_mode'         => in_array($mode, ['count', 'value'], true) ? $mode : 'count',
             'target_closing_count'         => $cleanNullableInt($payload['target_closing_count'] ?? null),
             'target_new_customer'          => $cleanNullableInt($payload['target_new_customer'] ?? null),
-            'target_omzet'                 => $cleanNullableDec($payload['target_omzet'] ?? null),
+            'target_omzet'                 => $this->_parseKpiNumericMoney($payload['target_omzet'] ?? null),
             'updated_by'                   => $userId,
             'updated_at'                   => date('Y-m-d H:i:s'),
         ];
 
-        $existing = $this->db->get_where('mkt_kpi_targets', ['tahun' => $tahun, 'bulan' => $bulan, 'marketing_id' => 0])->row();
-        if ($existing) {
+        $hasAnyValue = (
+            $data['target_visit'] !== null ||
+            $data['target_presentation_demo'] !== null ||
+            $data['target_consultation_followup'] !== null ||
+            $data['target_new_prospect'] !== null ||
+            $data['target_active_pipeline_count'] !== null ||
+            $data['target_active_pipeline_value'] !== null ||
+            $data['target_closing_count'] !== null ||
+            $data['target_new_customer'] !== null ||
+            $data['target_omzet'] !== null
+        );
+
+        $existing = $this->db->get_where('mkt_kpi_targets', ['tahun' => $tahun, 'bulan' => $bulan, 'marketing_id' => $marketingId])->row();
+        if ($marketingId > 0 && !$hasAnyValue) {
+            // Jika seluruh kolom dikosongkan untuk marketing tertentu, hapus override agar kembali memakai Standar Default
+            if ($existing) {
+                $this->db->where('id', $existing->id)->delete('mkt_kpi_targets');
+            }
+        } elseif ($existing) {
             $this->db->where('id', $existing->id)->update('mkt_kpi_targets', $data);
         } else {
             $this->db->insert('mkt_kpi_targets', $data);
         }
-        $this->logHistory('config', $bulan, 'kpi_target_updated', "{$tahun}-" . sprintf('%02d', $bulan), null, json_encode($data), null, 'Update Target KPI Bulanan', $userId);
+        $scopeTag = $marketingId > 0 ? " [MKT#{$marketingId}]" : ' [DEFAULT]';
+        $this->logHistory('config', $bulan, 'kpi_target_updated', "{$tahun}-" . sprintf('%02d', $bulan) . $scopeTag, null, json_encode($data), null, 'Update Target KPI Bulanan' . $scopeTag, $userId);
         return true;
     }
 
