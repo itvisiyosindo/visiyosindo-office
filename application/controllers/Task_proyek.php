@@ -2123,13 +2123,15 @@ class Task_proyek extends CI_Controller
             ajaxReturnDie('error', 'Task tidak ditemukan.', FALSE);
             return;
         }
-        $isHrdAdmin = $this->_isHrdOrAdmin($myId) || isAdmin();
+        $isHrdAdmin   = $this->_isHrdOrAdmin($myId) || isAdmin();
+        $isSuperAdmin = isAdmin() || $myId === 1;
         if (!$this->_isSameAccount($task->id_pemberi, $myId) && !$isHrdAdmin) {
             ajaxReturnDie('error', 'Anda tidak memiliki akses untuk menghapus task ini.', FALSE);
             return;
         }
-        if ((int)$task->status_task === 4 && !$isHrdAdmin) {
-            ajaxReturnDie('error', 'Task yang sudah selesai dan dinilai tidak dapat dihapus.', FALSE);
+        // Task selesai & dinilai dilindungi agar tidak menghapus histori nilai KPI karyawan
+        if ((int)$task->status_task === 4 && !$isSuperAdmin) {
+            ajaxReturnDie('error', 'Task yang sudah selesai dan dinilai tidak dapat dihapus agar nilai KPI tetap terjaga. Gunakan filter status untuk menyembunyikan task selesai.', FALSE);
             return;
         }
 
@@ -2749,6 +2751,12 @@ class Task_proyek extends CI_Controller
         $bundle      = $this->md_kpi_leaderboard->buildLeaderboard($smtInt, $yInt, [], $bulanInt);
         $leaderboard = isset($bundle['leaderboard']) && is_array($bundle['leaderboard']) ? $bundle['leaderboard'] : [];
 
+        // Simpan peringkat global sebelum filter divisi agar kolom Rank tidak reset jadi 1..N
+        $globalRank = 1;
+        foreach ($leaderboard as $item) {
+            $item->_export_global_rank = $globalRank++;
+        }
+
         if ($divisiFilter !== '') {
             $leaderboard = array_values(array_filter($leaderboard, function ($item) use ($divisiFilter) {
                 return strcasecmp((string)($item->divisi_kpi ?? ''), $divisiFilter) === 0;
@@ -2775,12 +2783,14 @@ class Task_proyek extends CI_Controller
             'Skor Absensi',
             'Detail Absensi',
             'Evaluasi Smt',
+            'Skor SP',
             'SP',
             'SLA Approval',
+            'Komposisi Bobot',
             'Catatan',
         ];
         // Kolom berbasis angka (1-based index) agar tetap bertipe numerik di Excel
-        $numericCols = [1, 6, 9, 10, 11, 13, 15, 17, 19];
+        $numericCols = [1, 6, 9, 10, 11, 13, 15, 17, 19, 20];
 
         $safeText = function ($val) {
             $s = trim((string)$val);
@@ -2850,8 +2860,19 @@ class Task_proyek extends CI_Controller
                 $notes[] = (int)$lb->task_overdue_active . ' overdue >5 hr';
             }
 
+            $skorTaskVal = !empty($lb->is_exempt_task)
+                ? ''
+                : ($lb->skor_task !== null ? round((float)$lb->skor_task, 1) : 0.0);
+            $skorLapVal = !empty($lb->is_exempt_lap)
+                ? ''
+                : ($lb->skor_lap !== null ? round((float)$lb->skor_lap, 1) : 0.0);
+            $skorPkVal = (!empty($lb->is_exempt_pk) || (int)($lb->pk_elig_cnt ?? 0) <= 0)
+                ? ''
+                : ($lb->skor_pk !== null ? round((float)$lb->skor_pk, 1) : 0.0);
+            $skorSpVal = $lb->skor_sp !== null ? round((float)$lb->skor_sp, 1) : 100.0;
+
             $rows[] = [
-                $rank++,
+                (int)($lb->_export_global_rank ?? $rank++),
                 $rankDiv,
                 $safeText($lb->nama),
                 $safeText($lb->jabatan ?: '-'),
@@ -2861,17 +2882,19 @@ class Task_proyek extends CI_Controller
                 $safeText($lb->grade_label ?: '-'),
                 $lb->skor_formula !== null ? round((float)$lb->skor_formula, 1) : '',
                 $lb->skor_task_lap !== null ? round((float)$lb->skor_task_lap, 1) : '',
-                $lb->skor_task !== null ? round((float)$lb->skor_task, 1) : '',
+                $skorTaskVal,
                 $safeText($taskDetail),
-                $lb->skor_lap !== null ? round((float)$lb->skor_lap, 1) : '',
+                $skorLapVal,
                 $safeText($lapDetail),
-                $lb->skor_pk !== null ? round((float)$lb->skor_pk, 1) : '',
+                $skorPkVal,
                 $safeText($pkDetail),
                 $lb->skor_abs !== null ? round((float)$lb->skor_abs, 1) : '',
                 $safeText($absDetail),
                 $lb->skor_eval !== null ? round((float)$lb->skor_eval, 1) : '',
+                $skorSpVal,
                 $safeText($spText),
                 $safeText($slaText),
+                $safeText($lb->komposisi ?: '-'),
                 $safeText(implode('; ', $notes)),
             ];
         }

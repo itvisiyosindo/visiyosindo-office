@@ -2680,8 +2680,14 @@ $namaBulanList = [
                                                 </button>
                                             <?php endif; ?>
 
-                                            <?php if ((in_array((int)$row->id_pemberi, $myAliasIds, true) && (int)$row->status_task !== 4) || !empty($isHrdAdmin)): ?>
-                                                <button type="button" class="btn btn-xs btn-danger btn-hapus-task" data-id="<?= (int)$row->id_task ?>" data-kode="<?= htmlspecialchars($row->kode_task) ?>">
+                                            <?php
+                                            $isSuperAdminRow = (function_exists('isAdmin') && isAdmin()) || (int)$myId === 1;
+                                            $canDeleteRow = ((int)$row->status_task === 4)
+                                                ? $isSuperAdminRow
+                                                : (in_array((int)$row->id_pemberi, $myAliasIds, true) || !empty($isHrdAdmin));
+                                            if ($canDeleteRow):
+                                            ?>
+                                                <button type="button" class="btn btn-xs btn-danger btn-hapus-task" data-id="<?= (int)$row->id_task ?>" data-kode="<?= htmlspecialchars($row->kode_task) ?>" data-status="<?= (int)$row->status_task ?>">
                                                     <i class="fas fa-trash"></i> Hapus
                                                 </button>
                                             <?php endif; ?>
@@ -6180,7 +6186,11 @@ document.addEventListener('DOMContentLoaded', function() {
     $(document).on('click', '.btn-hapus-task', function() {
         var idTask = $(this).data('id');
         var kode = $(this).data('kode');
-        if (!confirm('Apakah Anda yakin ingin menghapus Task ' + kode + '?')) return;
+        var st = parseInt($(this).data('status'), 10);
+        var confirmMsg = (st === 4)
+            ? ('PERINGATAN: Task ' + kode + ' sudah SELESAI & DINILAI. Menghapusnya akan menghilangkan nilai KPI karyawan!\n\nApakah Anda benar-benar yakin ingin menghapus?')
+            : ('Apakah Anda yakin ingin menghapus Task ' + kode + '?');
+        if (!confirm(confirmMsg)) return;
 
         $.ajax({
             url: baseUrl + 'task_proyek/delete',
