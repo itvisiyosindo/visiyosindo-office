@@ -101,6 +101,7 @@ class Acc_piutang extends CI_Controller
             'total_potongan_pph_idr' => (float) str_replace(',', '', (string) $this->input->post('total_potongan_pph_idr', true)),
             'jenis_pph'              => trim((string) $this->input->post('jenis_pph', true)),
             'biaya_bank_idr'         => (float) str_replace(',', '', (string) $this->input->post('biaya_bank_idr', true)),
+            'potongan_penjualan_idr' => (float) str_replace(',', '', (string) $this->input->post('potongan_penjualan_idr', true)),
             'keterangan'             => trim((string) $this->input->post('keterangan', true)),
         ];
 

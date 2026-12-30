@@ -104,11 +104,12 @@
                         <div class="col-md-2 mb-3"><label class="acc-form-label">Kurs (IDR)</label><input type="number" step="0.01" class="form-control text-right" name="kurs" id="ar_kurs" value="1"></div>
                         <div class="col-md-2 mb-3">
                             <label class="acc-form-label">Potongan PPh</label>
-                            <select class="form-control" name="jenis_pph"><option value="">-- Tanpa PPh --</option><option value="PPH22">PPh 22</option><option value="PPH23">PPh 23</option></select>
+                            <select class="form-control" name="jenis_pph" id="ar_jenis_pph"><option value="">-- Tanpa PPh --</option><option value="PPH22">PPh 22</option><option value="PPH23">PPh 23</option></select>
                         </div>
-                        <div class="col-md-2 mb-3"><label class="acc-form-label">Nominal PPh (IDR)</label><input type="number" step="0.01" class="form-control text-right ar-ded" name="total_potongan_pph_idr" id="ar_pph" value="0"></div>
-                        <div class="col-md-2 mb-3"><label class="acc-form-label">Biaya Bank (IDR)</label><input type="number" step="0.01" class="form-control text-right ar-ded" name="biaya_bank_idr" id="ar_bankfee" value="0"></div>
-                        <div class="col-md-2 mb-3"><label class="acc-form-label">Keterangan</label><input type="text" class="form-control" name="keterangan" placeholder="Catatan"></div>
+                        <div class="col-md-2 mb-3"><label class="acc-form-label">Nominal PPh (IDR)</label><input type="number" step="0.01" min="0" class="form-control text-right ar-ded bg-light" name="total_potongan_pph_idr" id="ar_pph" value="0" readonly></div>
+                        <div class="col-md-2 mb-3"><label class="acc-form-label">Biaya Bank (IDR)</label><input type="number" step="0.01" min="0" class="form-control text-right ar-ded" name="biaya_bank_idr" id="ar_bankfee" value="0"></div>
+                        <div class="col-md-2 mb-3"><label class="acc-form-label">Potongan Penjualan (IDR)</label><input type="number" step="0.01" min="0" class="form-control text-right ar-ded" name="potongan_penjualan_idr" id="ar_potongan" value="0"></div>
+                        <div class="col-md-12 mb-3"><label class="acc-form-label">Keterangan</label><input type="text" class="form-control" name="keterangan" placeholder="Catatan"></div>
                     </div>
 
                     <h6 class="acc-section-title"><i class="fas fa-file-invoice"></i> Pilih Invoice yang Dilunasi</h6>
@@ -171,14 +172,25 @@ document.addEventListener('DOMContentLoaded', function() {
     function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
     function fmtNum(v) { return Number(v || 0).toLocaleString('id-ID', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 
+    function syncPphField() {
+        var hasPph = ($('#ar_jenis_pph').val() || '') !== '';
+        if (!hasPph) {
+            $('#ar_pph').val('0').prop('readonly', true).addClass('bg-light');
+        } else {
+            $('#ar_pph').prop('readonly', false).removeClass('bg-light');
+        }
+        recalcArPay();
+    }
+
     function recalcArPay() {
         var tot = 0;
         $('.ar-alloc-amt').each(function() { tot += parseFloat($(this).val() || 0); });
         var kurs = parseFloat($('#ar_kurs').val() || 1) || 1;
-        var pph = parseFloat($('#ar_pph').val() || 0);
+        var pph = ($('#ar_jenis_pph').val() || '') ? parseFloat($('#ar_pph').val() || 0) : 0;
         var fee = parseFloat($('#ar_bankfee').val() || 0);
+        var pot = parseFloat($('#ar_potongan').val() || 0);
         $('#arTotAloc').text(fmtNum(tot));
-        $('#arNetCash').text('Rp ' + fmtNum(Math.max(0, (tot * kurs) - pph - fee)));
+        $('#arNetCash').text('Rp ' + fmtNum(Math.max(0, (tot * kurs) - pph - fee - pot)));
     }
 
     function loadArList() {
@@ -258,6 +270,7 @@ document.addEventListener('DOMContentLoaded', function() {
         recalcArPay();
     });
     $(document).on('input', '.ar-alloc-amt, .ar-ded, #ar_kurs', recalcArPay);
+    $('#ar_jenis_pph').on('change', syncPphField);
     $('#ar_curr').on('change', function() {
         var c = $(this).val();
         if (c === 'IDR') { $('#ar_kurs').val('1'); recalcArPay(); return; }
@@ -271,7 +284,9 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#ar_id').val('0');
         $('#ar_tgl').val('<?= date('Y-m-d') ?>');
         $('#ar_kurs').val('1');
+        $('#ar_potongan').val('0');
         $('#arFormTabLabel').text('Data Baru');
+        syncPphField();
         $('#ar_customer').val('').trigger('change');
         recalcArPay();
     }
@@ -288,11 +303,13 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#formArPay input[name="no_referensi"]').val(r.no_referensi || '');
             $('#ar_curr').val(r.currency_code || 'IDR');
             $('#ar_kurs').val(r.kurs || 1);
-            $('#formArPay select[name="jenis_pph"]').val(r.jenis_pph || '');
+            $('#ar_jenis_pph').val(r.jenis_pph || '');
             $('#ar_pph').val(r.total_potongan_pph_idr || 0);
             $('#ar_bankfee').val(r.biaya_bank_idr || 0);
+            $('#ar_potongan').val(r.potongan_penjualan_idr || 0);
             $('#formArPay input[name="keterangan"]').val(r.keterangan || '');
             $('#arFormTabLabel').text('Revisi: ' + r.no_pembayaran);
+            syncPphField();
             $('#ar_customer').val(String(r.id_customer)).trigger('change');
             $('#arTabs .acc-tab-btn[data-tab="tab-ar-form"]').click();
         });

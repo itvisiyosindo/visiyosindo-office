@@ -63,7 +63,12 @@ assert_edit(strpos($mdKb, 'isJournalReconciled(') !== false, 'Md_acc_cashbank bl
 $mdSales = $read('application/models/Md_acc_sales.php');
 assert_edit(strpos($mdSales, 'function getUnpaidInvoicesByCustomer($idCustomer, $includePaymentId = 0)') !== false, 'Md_acc_sales::getUnpaidInvoicesByCustomer supports $includePaymentId');
 assert_edit(strpos($mdSales, 'Revisi Penerimaan Piutang ') !== false, 'Md_acc_sales::postArPayment supports revision');
+assert_edit(strpos($mdSales, 'potongan_penjualan_idr') !== false && strpos($mdSales, 'coa_diskon_penjualan') !== false, 'Md_acc_sales::postArPayment supports potongan_penjualan_idr with coa_diskon_penjualan');
+assert_edit(strpos($mdSales, "in_array(\$jenisPph, ['PPH22', 'PPH23'], true)") !== false, 'Md_acc_sales::postArPayment guards Nominal PPh when jenis_pph is empty');
 assert_edit(strpos($mdSales, 'REVISI_RETUR_JUAL') !== false, 'Md_acc_sales::postSalesReturn reverses old stock on revision');
+assert_edit(strpos($mdSales, '$inv->payment_history') !== false && strpos($mdSales, '$inv->delivery_history') !== false && strpos($mdSales, '$inv->return_history') !== false, 'Md_acc_sales::getInvoiceFull populates payment, delivery, and return history');
+$vPenj = $read('application/views/pages/acc_core/v_penjualan.php');
+assert_edit(strpos($vPenj, 'id="ftab-history"') !== false && strpos($vPenj, 'function renderInvoiceHistory(') !== false && strpos($vPenj, 'btn-inv-history') !== false, 'v_penjualan renders Accurate-style Info & Riwayat Faktur tab');
 
 $mdAdv = $read('application/models/Md_acc_advance.php');
 assert_edit(strpos($mdAdv, 'Revisi Uang Muka ') !== false, 'Md_acc_advance::postAdvance supports revision');
@@ -121,7 +126,7 @@ $viewChecks = [
     'v_jurnal.php'             => ['btn-edit-jrn', 'rjBtnEdit'],
     'v_beban.php'              => ['id="bb_id"', 'btn-edit-bb'],
     'v_kas_bank.php'           => ['id="trx_id"', 'id="trf_id"', 'btn-edit-kb', '#tab-kb-transaksi'],
-    'v_piutang.php'            => ['id="ar_id"', 'btn-edit-ar', 'include_payment_id'],
+    'v_piutang.php'            => ['id="ar_id"', 'id="ar_potongan"', 'syncPphField', 'btn-edit-ar', 'include_payment_id'],
     'v_hutang.php'             => ['id="ap_id"', 'btn-edit-ap', 'include_payment_id'],
     'v_uang_muka.php'          => ['id="um_id"', 'btn-edit-um'],
     'v_giro.php'               => ['id="gr_id"', 'btn-edit-giro'],

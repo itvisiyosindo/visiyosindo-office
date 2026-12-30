@@ -153,6 +153,7 @@ class Md_acc_sales extends CI_Model
                 `total_potongan_pph_idr` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
                 `jenis_pph` VARCHAR(15) NULL DEFAULT NULL,
                 `biaya_bank_idr` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `potongan_penjualan_idr` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
                 `selisih_kurs_idr` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
                 `total_alokasi_piutang_idr` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
                 `keterangan` TEXT NULL,
@@ -169,6 +170,9 @@ class Md_acc_sales extends CI_Model
                 KEY `idx_acc_ar_cust` (`id_customer`, `tgl_pembayaran`, `status`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;");
         }
+        $this->_addColumnsIfMissing('acc_pembayaran_piutang', [
+            'potongan_penjualan_idr' => "DECIMAL(18,2) NOT NULL DEFAULT 0.00 AFTER `biaya_bank_idr`",
+        ]);
 
         // 4. acc_pembayaran_piutang_detail
         if (!$this->_tableExistsDirect('acc_pembayaran_piutang_detail')) {
@@ -873,12 +877,13 @@ class Md_acc_sales extends CI_Model
 
     public function getInvoiceFull($idInvoice, $allowSync = true)
     {
-        $inv = $this->db->select('i.*, c.nama_customer, c.alamat_customer, c.contact, c.npwp_16, c.nik, c.nitku_22, c.kode_trx_pajak_default, c.alamat_pajak, sp.nama_syarat_pembayaran, tp.nama_pajak, tp.persentase, p.nama AS nama_marketing, jh.no_jurnal, jhp.no_jurnal AS no_jurnal_hpp')
+        $inv = $this->db->select('i.*, c.nama_customer, c.alamat_customer, c.contact, c.npwp_16, c.nik, c.nitku_22, c.kode_trx_pajak_default, c.alamat_pajak, sp.nama_syarat_pembayaran, tp.nama_pajak, tp.persentase, p.nama AS nama_marketing, pb_usr.nama AS posted_by_name, jh.no_jurnal, jhp.no_jurnal AS no_jurnal_hpp')
             ->from('invoice i')
             ->join('customer c', 'c.id_customer = i.id_customer', 'left')
             ->join('syarat_pembayaran sp', 'sp.id_syarat_pembayaran = i.id_syarat_pembayaran', 'left')
             ->join('tarif_pajak tp', 'tp.id_tarif_pajak = i.id_tarif_pajak', 'left')
             ->join('pengguna p', 'p.pengguna_id = i.id_marketing', 'left')
+            ->join('pengguna pb_usr', 'pb_usr.pengguna_id = i.posted_by', 'left')
             ->join('acc_jurnal_header jh', 'jh.id = i.id_jurnal', 'left')
             ->join('acc_jurnal_header jhp', 'jhp.id = i.id_jurnal_hpp', 'left')
             ->where('i.id_invoice', (int) $idInvoice)
@@ -920,6 +925,75 @@ class Md_acc_sales extends CI_Model
             ->group_end()
             ->get()
             ->result();
+
+        // Riwayat Pembayaran Piutang (AR)
+        $inv->payment_history = [];
+        if ($this->_tableExistsDirect('acc_pembayaran_piutang_detail') && $this->_tableExistsDirect('acc_pembayaran_piutang')) {
+            $inv->payment_history = $this->db->select('pp.id, pp.no_pembayaran, pp.tgl_pembayaran, pp.metode_bayar, pp.no_referensi, pp.currency_code, pp.id_jurnal, ppd.jumlah_bayar_orig, ppd.jumlah_bayar_idr, ca.nama_akun AS nama_kas_bank')
+                ->from('acc_pembayaran_piutang_detail ppd')
+                ->join('acc_pembayaran_piutang pp', 'pp.id = ppd.id_pembayaran')
+                ->join('acc_coa ca', 'ca.id = pp.id_coa_kas_bank', 'left')
+                ->where('ppd.id_invoice', (int) $idInvoice)
+                ->where('pp.status', 'POSTED')
+                ->order_by('pp.tgl_pembayaran', 'ASC')
+                ->order_by('pp.id', 'ASC')
+                ->get()
+                ->result();
+        }
+
+        // Riwayat Alokasi Uang Muka (DP)
+        $inv->dp_allocations = [];
+        if ($this->_tableExistsDirect('acc_uang_muka_alokasi') && $this->_tableExistsDirect('acc_uang_muka')) {
+            $inv->dp_allocations = $this->db->select('a.id, a.tgl_alokasi, a.nominal_pakai_orig, a.dp_idr, a.id_jurnal, um.no_dokumen, um.currency_code')
+                ->from('acc_uang_muka_alokasi a')
+                ->join('acc_uang_muka um', 'um.id = a.id_uang_muka')
+                ->where('a.tipe_dokumen', 'INVOICE')
+                ->where('a.id_dokumen', (int) $idInvoice)
+                ->where('a.status', 'POSTED')
+                ->order_by('a.tgl_alokasi', 'ASC')
+                ->order_by('a.id', 'ASC')
+                ->get()
+                ->result();
+        }
+
+        // Riwayat Retur Penjualan
+        $inv->return_history = [];
+        if ($this->_tableExistsDirect('acc_retur_penjualan')) {
+            $inv->return_history = $this->db->select('id, no_retur, tgl_retur, total_retur_idr, alasan, id_jurnal')
+                ->from('acc_retur_penjualan')
+                ->where('id_invoice', (int) $idInvoice)
+                ->where('status', 'POSTED')
+                ->order_by('tgl_retur', 'ASC')
+                ->order_by('id', 'ASC')
+                ->get()
+                ->result();
+        }
+
+        // Riwayat Pengiriman (Surat Jalan / Pengeluaran Barang)
+        $inv->delivery_history = [];
+        if ($this->_tableExistsDirect('pengeluaran_barang')) {
+            $linkedPbIds = [];
+            foreach (($inv->items ?? []) as $it) {
+                if (!empty($it->id_pengeluaran_barang)) {
+                    $linkedPbIds[(int) $it->id_pengeluaran_barang] = true;
+                }
+            }
+            $this->db->select('pb.id_pengeluaran_barang, pb.no_pengiriman, pb.tgl_keluar, pb.no_po, g.nama_gudang')
+                ->from('pengeluaran_barang pb')
+                ->join('gudang g', 'g.id_gudang = pb.id_gudang', 'left')
+                ->where('pb.status', 1)
+                ->group_start()
+                    ->where('pb.id_invoice', (int) $idInvoice)
+                    ->or_where('pb.from_invoice', (int) $idInvoice);
+            if (!empty($linkedPbIds)) {
+                $this->db->or_where_in('pb.id_pengeluaran_barang', array_keys($linkedPbIds));
+            }
+            $inv->delivery_history = $this->db->group_end()
+                ->order_by('pb.tgl_keluar', 'ASC')
+                ->order_by('pb.id_pengeluaran_barang', 'ASC')
+                ->get()
+                ->result();
+        }
 
         return $inv;
     }
@@ -1766,9 +1840,17 @@ class Md_acc_sales extends CI_Model
         $idCoaBank = (int) ($h['id_coa_kas_bank'] ?? 0);
         $curr      = strtoupper(trim((string) ($h['currency_code'] ?? 'IDR'))) ?: 'IDR';
         $kurs      = ($curr === 'IDR') ? 1.0 : (float) ($h['kurs'] ?? $accEngine->getKurs($curr, $tgl));
-        $pphIdr    = round(max(0, (float) ($h['total_potongan_pph_idr'] ?? 0)), 2);
-        $jenisPph  = strtoupper(trim((string) ($h['jenis_pph'] ?? '')));
-        $biayaBank = round(max(0, (float) ($h['biaya_bank_idr'] ?? 0)), 2);
+        $pphIdr            = round(max(0, (float) ($h['total_potongan_pph_idr'] ?? 0)), 2);
+        $jenisPph          = strtoupper(trim((string) ($h['jenis_pph'] ?? '')));
+        $biayaBank         = round(max(0, (float) ($h['biaya_bank_idr'] ?? 0)), 2);
+        $potonganPenjualan = round(max(0, (float) ($h['potongan_penjualan_idr'] ?? 0)), 2);
+
+        if ($pphIdr > 0 && !in_array($jenisPph, ['PPH22', 'PPH23'], true)) {
+            return ['ok' => false, 'error' => 'Pilih jenis Potongan PPh (PPh 22 / PPh 23) terlebih dahulu jika Nominal PPh > 0.'];
+        }
+        if ($pphIdr <= 0) {
+            $jenisPph = '';
+        }
 
         if ($idCust <= 0 || $idCoaBank <= 0 || empty($allocations)) {
             return ['ok' => false, 'error' => 'Customer, Rekening Kas/Bank, dan minimal 1 alokasi invoice wajib diisi.'];
@@ -1883,10 +1965,10 @@ class Md_acc_sales extends CI_Model
         }
 
         $totSettleIdr  = round($totAlokasiOrig * $kurs, 2);
-        $netCashIdr    = round($totSettleIdr - $pphIdr - $biayaBank, 2);
+        $netCashIdr    = round($totSettleIdr - $pphIdr - $biayaBank - $potonganPenjualan, 2);
         if ($netCashIdr < 0) {
             $this->db->trans_rollback();
-            return ['ok' => false, 'error' => 'Potongan PPh + Biaya Bank melebihi total pembayaran.'];
+            return ['ok' => false, 'error' => 'Potongan PPh + Biaya Bank + Potongan Penjualan melebihi total pembayaran.'];
         }
         $netCashOrig = round($netCashIdr / $kurs, 2);
 
@@ -1909,6 +1991,7 @@ class Md_acc_sales extends CI_Model
             'total_potongan_pph_idr'    => $pphIdr,
             'jenis_pph'                 => $jenisPph ?: null,
             'biaya_bank_idr'            => $biayaBank,
+            'potongan_penjualan_idr'    => $potonganPenjualan,
             'selisih_kurs_idr'          => $totFxDiff,
             'total_alokasi_piutang_idr' => $totArCreditIdr,
             'keterangan'                => $h['keterangan'] ?? null,
@@ -1934,6 +2017,7 @@ class Md_acc_sales extends CI_Model
         $coaAr       = $accEngine->getDefaultCoaId('coa_piutang_usaha');
         $coaPph      = ($jenisPph === 'PPH22') ? $accEngine->getDefaultCoaId('coa_um_pph22') : $accEngine->getDefaultCoaId('coa_um_pph23');
         $coaBankFee  = $accEngine->getDefaultCoaId('coa_biaya_bank');
+        $coaPotongan = $accEngine->getDefaultCoaId('coa_diskon_penjualan');
         $coaLabaKurs = $accEngine->getDefaultCoaId('coa_laba_kurs_real');
         $coaRugiKurs = $accEngine->getDefaultCoaId('coa_rugi_kurs_real');
 
@@ -1958,6 +2042,10 @@ class Md_acc_sales extends CI_Model
         if ($biayaBank > 0) {
             if (!$coaBankFee) { $this->db->trans_rollback(); return ['ok' => false, 'error' => 'Akun COA Biaya Bank belum diatur di Preferensi.']; }
             $jLines[] = ['id_coa' => $coaBankFee, 'debit_idr' => $biayaBank, 'kredit_idr' => 0, 'keterangan' => 'Biaya Bank ' . $noPay];
+        }
+        if ($potonganPenjualan > 0) {
+            if (!$coaPotongan) { $this->db->trans_rollback(); return ['ok' => false, 'error' => 'Akun COA Potongan / Diskon Penjualan belum diatur di Preferensi.']; }
+            $jLines[] = ['id_coa' => $coaPotongan, 'debit_idr' => $potonganPenjualan, 'kredit_idr' => 0, 'keterangan' => 'Potongan Penjualan ' . $noPay];
         }
         if ($totFxDiff < -0.009) {
             if (!$coaRugiKurs) { $this->db->trans_rollback(); return ['ok' => false, 'error' => 'Akun COA Rugi Selisih Kurs belum diatur di Preferensi.']; }

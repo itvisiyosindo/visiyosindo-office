@@ -194,6 +194,7 @@
                     <div class="acc-tabs mt-2" id="invFormTabs">
                         <button type="button" class="acc-tab-btn active" data-tab="ftab-items"><i class="fas fa-list"></i> Rincian Barang</button>
                         <button type="button" class="acc-tab-btn" data-tab="ftab-info"><i class="fas fa-info-circle"></i> Info Pajak Coretax & Lainnya</button>
+                        <button type="button" class="acc-tab-btn" data-tab="ftab-history" id="tabBtnInvHistory"><i class="fas fa-history"></i> Info &amp; Riwayat Faktur <span class="badge badge-pill badge-primary ml-1" id="badgeInvHistCnt" style="display:none;">0</span></button>
                     </div>
 
                     <div class="pt-3">
@@ -286,6 +287,41 @@
                                 <div class="col-md-5 mb-3">
                                     <label class="acc-form-label">Catatan / Keterangan Invoice</label>
                                     <input type="text" class="form-control" name="catatan" id="inv_catatan" placeholder="Catatan tambahan faktur...">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="acc-tab-pane" id="ftab-history">
+                            <div id="invHistEmptyState" class="text-center text-muted py-4 border rounded bg-light" style="font-size:13px;">
+                                <i class="fas fa-history fa-lg mb-2 d-block"></i>
+                                Simpan faktur terlebih dahulu untuk melihat <strong>Informasi Faktur</strong>, <strong>Riwayat Pembayaran</strong>, dan <strong>Riwayat Pengiriman</strong>.
+                            </div>
+                            <div id="invHistContent" class="row" style="display:none;">
+                                <div class="col-md-6 mb-3">
+                                    <div class="border rounded p-3 bg-white position-relative h-100" style="font-size:13px;">
+                                        <h6 class="font-weight-bold text-primary border-bottom pb-2 mb-2"><i class="fas fa-file-invoice-dollar mr-1"></i> Informasi Faktur</h6>
+                                        <table class="table table-sm table-borderless mb-0" style="font-size:12.5px;">
+                                            <tbody id="tbodyInvInfoSummary"></tbody>
+                                        </table>
+                                        <div id="invStatusStamp" style="position:absolute;right:18px;bottom:14px;pointer-events:none;opacity:.22;transform:rotate(-14deg);border:3px double #64748b;border-radius:50%;width:86px;height:86px;display:none;align-items:center;justify-content:center;text-align:center;font-weight:800;font-size:11px;line-height:1.15;letter-spacing:.5px;"></div>
+                                    </div>
+                                </div>
+                                <div class="col-md-6 mb-3">
+                                    <div class="border rounded p-3 bg-white mb-3" style="font-size:13px;">
+                                        <div class="d-flex justify-content-between align-items-center border-bottom pb-2 mb-2">
+                                            <h6 class="font-weight-bold text-primary mb-0"><i class="fas fa-money-check-alt mr-1"></i> Riwayat Pembayaran</h6>
+                                            <a href="#" id="btnHistReceiveAr" class="btn btn-xs btn-outline-success" style="display:none;"><i class="fas fa-plus mr-1"></i>Terima Pembayaran</a>
+                                        </div>
+                                        <div id="invPayHistoryList"></div>
+                                    </div>
+                                    <div class="border rounded p-3 bg-white mb-3" style="font-size:13px;">
+                                        <h6 class="font-weight-bold text-primary border-bottom pb-2 mb-2"><i class="fas fa-truck mr-1"></i> Riwayat Pengiriman</h6>
+                                        <div id="invDeliveryHistoryList"></div>
+                                    </div>
+                                    <div class="border rounded p-3 bg-white" id="invReturnHistoryCard" style="font-size:13px;display:none;">
+                                        <h6 class="font-weight-bold text-danger border-bottom pb-2 mb-2"><i class="fas fa-undo-alt mr-1"></i> Riwayat Retur Penjualan</h6>
+                                        <div id="invReturnHistoryList"></div>
+                                    </div>
                                 </div>
                             </div>
                         </div>
@@ -590,12 +626,142 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     }
 
+    function renderInvoiceHistory(inv) {
+        if (!inv || !inv.id_invoice) {
+            $('#invHistEmptyState').show();
+            $('#invHistContent').hide();
+            $('#badgeInvHistCnt').hide().text('0');
+            return;
+        }
+        $('#invHistEmptyState').hide();
+        $('#invHistContent').show();
+
+        var curr = esc(inv.currency_code || 'IDR');
+        var fmtDmy = function(ymd) {
+            if (!ymd || ymd === '0000-00-00') return '-';
+            var p = String(ymd).substring(0, 10).split('-');
+            return p.length === 3 ? (p[2] + '/' + p[1] + '/' + p[0]) : ymd;
+        };
+
+        var pays = inv.payment_history || [];
+        var dps  = inv.dp_allocations || [];
+        var rets = inv.return_history || [];
+        var dels = inv.delivery_history || [];
+
+        var sumDpAlloc = 0;
+        dps.forEach(function(d) { sumDpAlloc += parseFloat(d.nominal_pakai_orig || 0); });
+        var sumArPay = 0;
+        pays.forEach(function(p) { sumArPay += parseFloat(p.jumlah_bayar_orig || 0); });
+
+        var totalFaktur = parseFloat(inv.grand_total_dec || 0);
+        var uangMuka    = parseFloat(inv.dp_potong_dec || 0) + sumDpAlloc;
+        var pembayaran  = sumArPay > 0 ? sumArPay : Math.max(0, parseFloat(inv.total_terbayar_dec || 0) - sumDpAlloc);
+        var returAmt    = parseFloat(inv.total_retur_dec || 0);
+        var sisaPiutang = parseFloat(inv.sisa_piutang_dec || 0);
+
+        var stLabel = 'Draft', stClass = 'badge-secondary', stampTxt = '', stampClr = '#64748b';
+        if (inv.status_posting === 'VOID') {
+            stLabel = 'VOID'; stClass = 'badge-danger'; stampTxt = 'VOID'; stampClr = '#c62828';
+        } else if (inv.status_posting === 'POSTED') {
+            if (inv.status_bayar === 'PAID' || sisaPiutang <= 0.01) {
+                stLabel = 'Lunas'; stClass = 'badge-success'; stampTxt = 'LUNAS'; stampClr = '#2e7d32';
+            } else if (inv.status_bayar === 'PARTIAL' || pembayaran > 0.009 || uangMuka > 0.009) {
+                stLabel = 'Belum Lunas (Sebagian)'; stClass = 'badge-warning'; stampTxt = 'BELUM<br>LUNAS'; stampClr = '#d97706';
+            } else {
+                stLabel = 'Belum Lunas'; stClass = 'badge-warning'; stampTxt = 'BELUM<br>LUNAS'; stampClr = '#64748b';
+            }
+        }
+
+        var sumHtml = '' +
+            '<tr class="border-bottom"><td class="text-muted">Total</td><td class="text-right font-weight-bold acc-num">' + curr + ' ' + fmtNum(totalFaktur) + '</td></tr>' +
+            '<tr class="border-bottom"><td class="text-muted">Uang Muka</td><td class="text-right acc-num">' + curr + ' ' + fmtNum(uangMuka) + '</td></tr>' +
+            '<tr class="border-bottom"><td class="text-muted">Pembayaran</td><td class="text-right font-weight-bold text-success acc-num">' + curr + ' ' + fmtNum(pembayaran) + '</td></tr>' +
+            '<tr class="border-bottom"><td class="text-muted">Retur</td><td class="text-right text-danger acc-num">' + curr + ' ' + fmtNum(returAmt) + '</td></tr>' +
+            '<tr class="border-bottom"><td class="text-muted">Piutang (Sisa)</td><td class="text-right font-weight-bold text-danger acc-num">' + curr + ' ' + fmtNum(sisaPiutang) + '</td></tr>' +
+            '<tr class="border-bottom"><td class="text-muted">Status</td><td class="text-right"><span class="badge ' + stClass + ' px-2 py-1">' + stLabel + '</span></td></tr>';
+        if (inv.id_jurnal && inv.no_jurnal) {
+            sumHtml += '<tr class="border-bottom"><td class="text-muted">Jurnal GL</td><td class="text-right"><a href="' + baseUrl + 'acc_jurnal?view_id=' + inv.id_jurnal + '" class="font-weight-bold">' + esc(inv.no_jurnal) + '</a></td></tr>';
+        }
+        if (inv.posted_by_name) {
+            sumHtml += '<tr class="border-bottom"><td class="text-muted">Diposting oleh</td><td class="text-right">' + esc(inv.posted_by_name) + '</td></tr>';
+        }
+        if (inv.posted_at) {
+            sumHtml += '<tr><td class="text-muted">Waktu Posting</td><td class="text-right">' + esc(inv.posted_at) + '</td></tr>';
+        }
+        $('#tbodyInvInfoSummary').html(sumHtml);
+
+        if (stampTxt) {
+            $('#invStatusStamp').html(stampTxt).css({ display: 'flex', color: stampClr, borderColor: stampClr });
+        } else {
+            $('#invStatusStamp').hide();
+        }
+
+        if (inv.status_posting === 'POSTED' && inv.status_bayar !== 'PAID' && sisaPiutang > 0.01) {
+            $('#btnHistReceiveAr').attr('href', baseUrl + 'acc_piutang?id_customer=' + inv.id_customer + '&id_invoice=' + inv.id_invoice).show();
+        } else {
+            $('#btnHistReceiveAr').hide();
+        }
+
+        var payHtml = '';
+        pays.forEach(function(p) {
+            var link = p.id_jurnal ? (baseUrl + 'acc_jurnal?view_id=' + p.id_jurnal) : (baseUrl + 'acc_piutang');
+            var sub  = fmtDmy(p.tgl_pembayaran) + (p.nama_kas_bank ? (' &bull; ' + esc(p.nama_kas_bank)) : '') + (p.metode_bayar ? (' (' + esc(p.metode_bayar) + ')') : '');
+            payHtml += '<div class="d-flex justify-content-between align-items-start py-2 border-bottom">' +
+                '<div><a href="' + link + '" class="font-weight-bold text-primary acc-code">' + esc(p.no_pembayaran) + '</a><div class="small text-muted">' + sub + '</div></div>' +
+                '<div class="font-weight-bold acc-num text-right">' + esc(p.currency_code || curr) + ' ' + fmtNum(p.jumlah_bayar_orig) + '</div>' +
+                '</div>';
+        });
+        dps.forEach(function(d) {
+            var link = d.id_jurnal ? (baseUrl + 'acc_jurnal?view_id=' + d.id_jurnal) : (baseUrl + 'acc_uang_muka');
+            payHtml += '<div class="d-flex justify-content-between align-items-start py-2 border-bottom">' +
+                '<div><a href="' + link + '" class="font-weight-bold text-info acc-code">' + esc(d.no_dokumen) + '</a> <span class="badge badge-info">Uang Muka</span><div class="small text-muted">' + fmtDmy(d.tgl_alokasi) + '</div></div>' +
+                '<div class="font-weight-bold acc-num text-right">' + esc(d.currency_code || curr) + ' ' + fmtNum(d.nominal_pakai_orig) + '</div>' +
+                '</div>';
+        });
+        $('#invPayHistoryList').html(payHtml || '<div class="text-muted small py-2">Belum ada penerimaan pembayaran untuk faktur ini.</div>');
+
+        var delHtml = '';
+        dels.forEach(function(dl) {
+            delHtml += '<div class="d-flex justify-content-between align-items-start py-2 border-bottom">' +
+                '<div><span class="font-weight-bold text-primary acc-code">' + esc(dl.no_pengiriman || ('SJ #' + dl.id_pengeluaran_barang)) + '</span><div class="small text-muted">' + fmtDmy(dl.tgl_keluar) + (dl.nama_gudang ? (' &bull; ' + esc(dl.nama_gudang)) : '') + '</div></div>' +
+                '<span class="badge badge-light border">Terkirim</span>' +
+                '</div>';
+        });
+        $('#invDeliveryHistoryList').html(delHtml || '<div class="text-muted small py-2">Belum ada riwayat pengiriman (Surat Jalan) yang terhubung.</div>');
+
+        if (rets.length) {
+            var retHtml = '';
+            rets.forEach(function(rt) {
+                var rLink = rt.id_jurnal ? (baseUrl + 'acc_jurnal?view_id=' + rt.id_jurnal) : (baseUrl + 'acc_retur_jual');
+                retHtml += '<div class="d-flex justify-content-between align-items-start py-2 border-bottom">' +
+                    '<div><a href="' + rLink + '" class="font-weight-bold text-danger acc-code">' + esc(rt.no_retur) + '</a><div class="small text-muted">' + fmtDmy(rt.tgl_retur) + (rt.alasan ? (' &bull; ' + esc(rt.alasan)) : '') + '</div></div>' +
+                    '<div class="font-weight-bold text-danger acc-num text-right">' + curr + ' ' + fmtNum(rt.total_retur_idr) + '</div>' +
+                    '</div>';
+            });
+            $('#invReturnHistoryList').html(retHtml);
+            $('#invReturnHistoryCard').show();
+        } else {
+            $('#invReturnHistoryCard').hide();
+        }
+
+        var histCount = pays.length + dps.length;
+        if (histCount > 0) {
+            $('#badgeInvHistCnt').text(histCount).show();
+        } else {
+            $('#badgeInvHistCnt').hide().text('0');
+        }
+    }
+
     var currentInvCanEdit = true;
-    function showForm(inv) {
+    function showForm(inv, initialTab) {
         $('#panelInvList').hide();
         $('#panelInvForm').show();
         $('#btnToggleInvMode').html('<i class="fas fa-list"></i> Kembali ke Daftar');
         $('#tbodyInvLines').empty();
+        var targetTab = initialTab || 'ftab-items';
+        $('#invFormTabs .acc-tab-btn').removeClass('active').filter('[data-tab="' + targetTab + '"]').addClass('active');
+        $('#panelInvForm .acc-tab-pane').removeClass('active');
+        $('#' + targetTab).addClass('active');
 
         if (inv) {
             var isVoidInv   = (inv.status_posting === 'VOID');
@@ -681,6 +847,7 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#inv_customer').val('').trigger('change.select2');
             addInvRow();
         }
+        renderInvoiceHistory(inv);
         recalcInv();
     }
 
@@ -765,6 +932,7 @@ document.addEventListener('DOMContentLoaded', function() {
                     if (canReviseRow) {
                         btns += '<button type="button" class="btn btn-outline-primary btn-edit-inv" data-id="' + r.id_invoice + '" title="Edit / Revisi Faktur"><i class="fas fa-edit"></i></button>';
                     }
+                    btns += '<button type="button" class="btn btn-outline-secondary btn-inv-history" data-id="' + r.id_invoice + '" title="Info &amp; Riwayat Pembayaran"><i class="fas fa-history"></i></button>';
                     if (r.status_bayar !== 'PAID' && parseFloat(r.eff_sisa_piutang || 0) > 0.01) {
                         btns += '<a href="' + baseUrl + 'acc_piutang?id_customer=' + r.id_customer + '&id_invoice=' + r.id_invoice + '" class="btn btn-outline-success" title="Proses -> Penerimaan Pembayaran"><i class="fas fa-hand-holding-usd"></i></a>';
                     }
@@ -1001,6 +1169,9 @@ document.addEventListener('DOMContentLoaded', function() {
                         origDraft = '<i class="fas fa-save mr-1"></i>Simpan Draft';
                         $('#invReviseBanner').hide();
                     }
+                    $.getJSON(baseUrl + 'acc_penjualan/ajax_get/' + savedId, function(r2) {
+                        if (r2 && r2.status === 'success') renderInvoiceHistory(r2.data);
+                    });
                 }
                 Swal.fire({
                     icon: 'success',
@@ -1117,6 +1288,11 @@ document.addEventListener('DOMContentLoaded', function() {
     $(document).on('click', '.btn-edit-inv', function() {
         $.getJSON(baseUrl + 'acc_penjualan/ajax_get/' + $(this).data('id'), function(res) {
             if (res.status === 'success') showForm(res.data);
+        });
+    });
+    $(document).on('click', '.btn-inv-history', function() {
+        $.getJSON(baseUrl + 'acc_penjualan/ajax_get/' + $(this).data('id'), function(res) {
+            if (res.status === 'success') showForm(res.data, 'ftab-history');
         });
     });
     $(document).on('click', '.btn-post-inv', function() {
