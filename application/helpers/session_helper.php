@@ -647,15 +647,101 @@ function canAccPiutangMacet()
 		|| in_array($uid, [106, 107, 54, 79, 110, 23], true)) ? TRUE : FALSE;
 }
 
+function isHrUser()
+{
+	static $cache = [];
+	$CI = get_instance();
+	$uid = (int) sessPenggunaId();
+	if ($uid <= 0) {
+		return FALSE;
+	}
+	if (isHrd()) {
+		return TRUE;
+	}
+	if (array_key_exists($uid, $cache)) {
+		return $cache[$uid];
+	}
+	$jabatan = strtolower((string) $CI->session->userdata('jabatan'));
+	if ($jabatan !== '' && preg_match('/\b(hr|hrd|hrga|human resource|personalia)\b/', $jabatan)) {
+		$cache[$uid] = TRUE;
+		return TRUE;
+	}
+	if (isset($CI->db)) {
+		$origDebug = $CI->db->db_debug;
+		$CI->db->db_debug = FALSE;
+		$row = @$CI->db->select('p.jabatan, d.nama AS nama_divisi')
+			->from('pengguna p')
+			->join('divisi d', 'd.id_divisi = p.id_divisi', 'left')
+			->where('p.pengguna_id', $uid)
+			->limit(1)
+			->get()
+			->row();
+		$CI->db->db_debug = $origDebug;
+		if ($row) {
+			$combined = strtolower(trim((string) ($row->jabatan ?? '') . ' ' . (string) ($row->nama_divisi ?? '')));
+			if ($combined !== '' && preg_match('/\b(hr|hrd|hrga|human resource|personalia)\b/', $combined)) {
+				$cache[$uid] = TRUE;
+				return TRUE;
+			}
+		}
+	}
+	$cache[$uid] = FALSE;
+	return FALSE;
+}
+
+function isMarketingUser()
+{
+	static $cache = [];
+	$CI = get_instance();
+	$uid = (int) sessPenggunaId();
+	if ($uid <= 0) {
+		return FALSE;
+	}
+	if (isTeamMarketing() || isMarketing()) {
+		return TRUE;
+	}
+	if (array_key_exists($uid, $cache)) {
+		return $cache[$uid];
+	}
+	$jabatan = strtolower((string) $CI->session->userdata('jabatan'));
+	if ($jabatan !== '' && strpos($jabatan, 'marketing') !== false) {
+		$cache[$uid] = TRUE;
+		return TRUE;
+	}
+	if (isset($CI->db)) {
+		$origDebug = $CI->db->db_debug;
+		$CI->db->db_debug = FALSE;
+		$row = @$CI->db->select('p.jabatan, d.nama AS nama_divisi')
+			->from('pengguna p')
+			->join('divisi d', 'd.id_divisi = p.id_divisi', 'left')
+			->where('p.pengguna_id', $uid)
+			->limit(1)
+			->get()
+			->row();
+		$CI->db->db_debug = $origDebug;
+		if ($row) {
+			$combined = strtolower(trim((string) ($row->jabatan ?? '') . ' ' . (string) ($row->nama_divisi ?? '')));
+			if ($combined !== '' && strpos($combined, 'marketing') !== false) {
+				$cache[$uid] = TRUE;
+				return TRUE;
+			}
+		}
+	}
+	$cache[$uid] = FALSE;
+	return FALSE;
+}
+
 function canAccessPiutangMacet()
 {
 	$uid = (int) sessPenggunaId();
 	if ($uid <= 0) {
 		return FALSE;
 	}
-	// Khusus: Administrator, CRO, Dirangga (106, 107), Finance, Dian (744), Bob Ariyos (54, 79, 110), Meilina (23), Yola (33)
+	// Administrator, CRO, HR, semua Marketing, Finance, Dirangga (106, 107), Dian (744), Bob Ariyos (54, 79, 110), Meilina (23), Yola (33)
 	return (isAdmin()
 		|| isCRO()
+		|| isHrUser()
+		|| isMarketingUser()
 		|| isFinanceUser()
 		|| in_array($uid, [106, 107, 744, 54, 79, 110, 23, 33], true)) ? TRUE : FALSE;
 }

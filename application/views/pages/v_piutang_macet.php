@@ -391,7 +391,7 @@
                         </form>
                         <?php else: ?>
                         <div class="alert alert-light border py-2 mb-3" style="font-size:12px;">
-                            <i class="fas fa-info-circle text-info"></i> Penginputan remarks / pernyataan customer khusus untuk peran <strong>Marketing, Legal, Admin Visilab, dan CRO</strong>.
+                            <i class="fas fa-info-circle text-info"></i> Penginputan remarks / pernyataan customer khusus untuk peran <strong>CRO, HR, dan Marketing</strong>.
                         </div>
                         <?php endif; ?>
 

@@ -86,4 +86,38 @@ assertEq(Md_piutang_macet::normalizeBuktiLink('https://drive.google.com/file/d/a
 assertEq(Md_piutang_macet::normalizeBuktiLink('javascript:alert(1)'), false, 'reject javascript scheme');
 assertEq(Md_piutang_macet::normalizeBuktiLink('ftp://example.com/a.pdf'), false, 'reject non-http scheme');
 
+// 7. buildRemarkMarketingNotifMessage
+$remarkMsg = Md_piutang_macet::buildRemarkMarketingNotifMessage(
+    (object) [
+        'nama_customer'    => 'RS Medika',
+        'no_invoice'       => 'INV/2026/001',
+        'nama_marketing'   => 'Budi',
+        'jadwal_bayar'     => '2026-12-10',
+        'overdue_days'     => 20,
+        'sisa_piutang_idr' => 15000000,
+    ],
+    'Customer janji transfer minggu depan',
+    'Syarifah',
+    'CRO',
+    '2027-01-05',
+    'https://office.visiyosindo.id/piutang_macet'
+);
+assertEq(strpos($remarkMsg, '*UPDATE REMARKS TRACKING PIUTANG*') !== false, true, 'remark notif header');
+assertEq(strpos($remarkMsg, 'RS Medika') !== false, true, 'remark notif customer');
+assertEq(strpos($remarkMsg, 'INV/2026/001') !== false, true, 'remark notif invoice');
+assertEq(strpos($remarkMsg, 'Rp 15.000.000') !== false, true, 'remark notif sisa');
+assertEq(strpos($remarkMsg, 'Terlambat 20 hari') !== false, true, 'remark notif overdue');
+assertEq(strpos($remarkMsg, 'Customer janji transfer minggu depan') !== false, true, 'remark notif body');
+assertEq(strpos($remarkMsg, '05-01-2027') !== false, true, 'remark notif tgl janji');
+assertEq(strpos($remarkMsg, 'Syarifah (CRO)') !== false, true, 'remark notif author');
+
+$remarkMsgNoJanji = Md_piutang_macet::buildRemarkMarketingNotifMessage(
+    (object) ['nama_customer' => 'Klinik A', 'no_invoice' => 'INV/002', 'jadwal_bayar' => '2027-02-01', 'overdue_days' => -10, 'sisa_piutang' => 1000000],
+    'Sudah dihubungi via WA',
+    'Andi',
+    'MARKETING'
+);
+assertEq(strpos($remarkMsgNoJanji, 'Tgl Janji Bayar') === false, true, 'remark notif omits empty tgl janji');
+assertEq(strpos($remarkMsgNoJanji, 'Belum Jatuh Tempo') !== false, true, 'remark notif not yet due');
+
 echo "ALL TESTS PASSED\n";

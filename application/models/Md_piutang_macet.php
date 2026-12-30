@@ -484,6 +484,48 @@ class Md_piutang_macet extends CI_Model
         return implode("\n", $lines);
     }
 
+    /**
+     * Susun pesan WA notifikasi ke Grup Marketing setiap kali ada remarks baru.
+     */
+    public static function buildRemarkMarketingNotifMessage($piutang, $pernyataan, $authorName, $authorRole = '', $tglJanji = '', $officeUrl = 'https://office.visiyosindo.id/piutang_macet')
+    {
+        $customer  = trim((string) ($piutang->nama_customer ?? '')) ?: '-';
+        $noInvoice = trim((string) ($piutang->no_invoice ?? '')) ?: '-';
+        $marketing = trim((string) ($piutang->nama_marketing ?? '')) ?: '-';
+        $sisa      = (float) ($piutang->sisa_piutang_idr ?? ($piutang->sisa_piutang ?? 0));
+        $jadwalRaw = trim((string) ($piutang->jadwal_bayar ?? ''));
+        $jadwal    = ($jadwalRaw !== '' && $jadwalRaw !== '0000-00-00') ? date('d-m-Y', strtotime($jadwalRaw)) : '-';
+        $days      = (int) ($piutang->overdue_days ?? 0);
+        $statusJt  = ($days > 0) ? ('Terlambat ' . $days . ' hari') : (($days === 0 && $jadwal !== '-') ? 'Jatuh Tempo Hari Ini' : 'Belum Jatuh Tempo');
+        $author    = trim((string) $authorName) ?: '-';
+        $roleLabel = trim((string) $authorRole);
+        $authorStr = $roleLabel !== '' ? ($author . ' (' . $roleLabel . ')') : $author;
+
+        $lines = [
+            '*UPDATE REMARKS TRACKING PIUTANG*',
+            '',
+            '*Customer:* ' . $customer,
+            '*No. Invoice:* ' . $noInvoice,
+            '*Marketing / PIC:* ' . $marketing,
+            '*Sisa Piutang:* Rp ' . number_format($sisa, 0, ',', '.'),
+            '*Jadwal Bayar:* ' . $jadwal . ' (' . $statusJt . ')',
+            '',
+            '*Remarks:*',
+            trim((string) $pernyataan),
+        ];
+
+        $tglJanji = trim((string) $tglJanji);
+        if ($tglJanji !== '' && $tglJanji !== '0000-00-00') {
+            $lines[] = '*Tgl Janji Bayar:* ' . date('d-m-Y', strtotime($tglJanji));
+        }
+
+        $lines[] = '';
+        $lines[] = '*Diinput oleh:* ' . $authorStr;
+        $lines[] = 'Detail: ' . $officeUrl;
+
+        return implode("\n", $lines);
+    }
+
     /* =========================================================================
        DATA QUERIES (MASTER PIUTANG MANUAL)
        ========================================================================= */

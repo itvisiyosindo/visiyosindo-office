@@ -43,13 +43,16 @@ class Piutang_macet extends CI_Controller
         if (isCRO()) {
             return 'CRO';
         }
+        if (function_exists('isHrUser') ? isHrUser() : isHrd()) {
+            return 'HR';
+        }
         if (function_exists('isAdminVisilab') && isAdminVisilab()) {
             return 'ADMIN_VISILAB';
         }
         if (isLegalUser()) {
             return 'LEGAL';
         }
-        if (isTeamMarketing() || isMarketing()) {
+        if ((function_exists('isMarketingUser') && isMarketingUser()) || isTeamMarketing() || isMarketing()) {
             return 'MARKETING';
         }
         return 'USER';
@@ -77,7 +80,11 @@ class Piutang_macet extends CI_Controller
     private function _canAddKeterangan()
     {
         $uid = (int) sessPenggunaId();
-        return (isAdmin() || isCRO() || in_array($uid, [744, 54, 79, 110, 23, 33], true));
+        return (isAdmin()
+            || isCRO()
+            || (function_exists('isHrUser') ? isHrUser() : isHrd())
+            || (function_exists('isMarketingUser') ? isMarketingUser() : (isTeamMarketing() || isMarketing()))
+            || in_array($uid, [744, 54, 79, 110, 23, 33], true));
     }
 
     public function index()
@@ -421,7 +428,7 @@ class Piutang_macet extends CI_Controller
     {
         $this->_requireAjaxAccess();
         if (!$this->_canAddKeterangan()) {
-            ajaxReturnDie('error', 'Akses ditolak: Keterangan pernyataan customer hanya dapat diinput oleh Marketing, Legal, Admin Visilab, atau CRO.');
+            ajaxReturnDie('error', 'Akses ditolak: Keterangan pernyataan customer hanya dapat diinput oleh CRO, HR, Marketing, atau Administrator.');
         }
 
         $idPiutang  = (int) $this->input->post('id_piutang', true);
@@ -439,6 +446,9 @@ class Piutang_macet extends CI_Controller
             ajaxReturnDie('error', 'Format tanggal janji bayar tidak valid.');
         }
 
+        $authorName = (string) sessNama();
+        $authorRole = $this->_resolveUserRole();
+
         $newId = $this->md_piutang_macet->insertKeterangan([
             'id_piutang'          => $idPiutang,
             'id_invoice'          => (int) ($pm->id_invoice_ref ?? 0),
@@ -446,8 +456,8 @@ class Piutang_macet extends CI_Controller
             'pernyataan_customer' => $pernyataan,
             'tgl_janji_bayar'     => $tglJanji !== '' ? $tglJanji : null,
             'created_by'          => (int) sessPenggunaId(),
-            'created_by_name'     => (string) sessNama(),
-            'created_by_role'     => $this->_resolveUserRole(),
+            'created_by_name'     => $authorName,
+            'created_by_role'     => $authorRole,
             'created_at'          => date('Y-m-d H:i:s'),
         ]);
 
@@ -455,11 +465,32 @@ class Piutang_macet extends CI_Controller
             ajaxReturnDie('error', 'Gagal menyimpan keterangan pernyataan customer.');
         }
 
+        $waSent = false;
+        $this->load->helper('whatsapp_helper');
+        if (function_exists('sendWaGroup')) {
+            $pesan = Md_piutang_macet::buildRemarkMarketingNotifMessage(
+                $pm,
+                $pernyataan,
+                $authorName,
+                $authorRole,
+                $tglJanji,
+                rtrim(base_url('piutang_macet'), '/')
+            );
+            $waSent = (bool) sendWaGroup([
+                'devId'    => function_exists('hostWa') ? hostWa('2') : '',
+                'penerima' => 'MARKETING PT. VYM',
+                'pesan'    => $pesan,
+            ]);
+        }
+
         if (function_exists('addLog')) {
             addLog('Tracking Piutang', 'Menambah keterangan pernyataan customer untuk piutang ' . $pm->no_invoice);
         }
 
-        ajaxReturnDie('success', 'Keterangan pernyataan customer berhasil disimpan.', ['id' => $newId]);
+        $msg = $waSent
+            ? 'Remarks berhasil disimpan dan notifikasi otomatis dikirim ke Grup Marketing.'
+            : 'Remarks berhasil disimpan (notifikasi WA ke Grup Marketing gagal terkirim).';
+        ajaxReturnDie('success', $msg, ['id' => $newId, 'wa_marketing_sent' => $waSent]);
     }
 
     public function file($id = 0)
