@@ -299,8 +299,12 @@ class Md_kpi_leaderboard extends CI_Model
             }
         }
 
+        $hasTglMulai    = $this->db->field_exists('tgl_mulai', 'surat_peringatan');
+        $hasTglBerakhir = $this->db->field_exists('tgl_berakhir', 'surat_peringatan');
+        $extraDateSql   = ($hasTglMulai ? ', tgl_mulai' : '') . ($hasTglBerakhir ? ', tgl_berakhir' : '');
+
         $rows = $this->db->query("
-            SELECT id, kode, nama, jenis_sp, perihal, tgl_pengajuan, tgl_evaluasi, masa, ttd_3
+            SELECT id, kode, nama, jenis_sp, perihal, tgl_pengajuan, tgl_evaluasi, masa, ttd_3{$extraDateSql}
             FROM surat_peringatan
             WHERE ttd_3 IS NULL OR ttd_3 != '2'
             ORDER BY tgl_pengajuan DESC, id DESC
@@ -327,9 +331,11 @@ class Md_kpi_leaderboard extends CI_Model
                 $uid = (int)$accountMergeMap[$uid];
             }
 
-            $tglMulaiStr = (!empty($sp->tgl_pengajuan) && $sp->tgl_pengajuan !== '0000-00-00')
-                ? $sp->tgl_pengajuan
-                : ((!empty($sp->tgl_evaluasi) && $sp->tgl_evaluasi !== '0000-00-00') ? $sp->tgl_evaluasi : null);
+            $tglMulaiStr = ($hasTglMulai && !empty($sp->tgl_mulai) && $sp->tgl_mulai !== '0000-00-00')
+                ? $sp->tgl_mulai
+                : ((!empty($sp->tgl_pengajuan) && $sp->tgl_pengajuan !== '0000-00-00')
+                    ? $sp->tgl_pengajuan
+                    : ((!empty($sp->tgl_evaluasi) && $sp->tgl_evaluasi !== '0000-00-00') ? $sp->tgl_evaluasi : null));
             if (!$tglMulaiStr) {
                 continue;
             }
@@ -343,18 +349,28 @@ class Md_kpi_leaderboard extends CI_Model
             }
 
             try {
-                $dtMulai = new DateTime($tglMulaiStr);
-                $dtAkhir = clone $dtMulai;
-                $dtAkhir->modify('+' . $masaBulan . ' months');
+                $dtMulai  = new DateTime($tglMulaiStr);
                 $tglMulai = $dtMulai->format('Y-m-d');
-                $tglAkhir = $dtAkhir->format('Y-m-d');
+                $tglAkhir = null;
+                if ($hasTglBerakhir && !empty($sp->tgl_berakhir) && $sp->tgl_berakhir !== '0000-00-00') {
+                    $dtExp = new DateTime($sp->tgl_berakhir);
+                    if ($dtExp->format('Y-m-d') >= $tglMulai) {
+                        $tglAkhir = $dtExp->format('Y-m-d');
+                    }
+                }
+                if ($tglAkhir === null) {
+                    $dtAkhir = clone $dtMulai;
+                    $dtAkhir->modify('+' . $masaBulan . ' months');
+                    $tglAkhir = $dtAkhir->format('Y-m-d');
+                }
             } catch (Exception $e) {
                 continue;
             }
 
-            $issuedInSem = ($tglMulai >= $semStart && $tglMulai <= $semEnd);
-            $activeOnRef = ($tglMulai <= $refDate && $tglAkhir >= $refDate);
-            if (!$issuedInSem && !$activeOnRef) {
+            // SP berlaku pada periode jika rentang berlakunya beririsan dengan [semStart, semEnd] (termasuk SP lintas semester)
+            $overlapsPeriod = ($tglMulai <= $semEnd && $tglAkhir >= $semStart);
+            $activeOnRef    = ($tglMulai <= $refDate && $tglAkhir >= $refDate);
+            if (!$overlapsPeriod && !$activeOnRef) {
                 continue;
             }
 

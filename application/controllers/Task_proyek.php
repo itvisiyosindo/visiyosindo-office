@@ -2770,6 +2770,7 @@ class Task_proyek extends CI_Controller
             'Jabatan',
             'Divisi KPI',
             'Skor Akhir',
+            'Rating Agregat',
             'Grade',
             'Predikat',
             'Skor Dasar',
@@ -2790,7 +2791,7 @@ class Task_proyek extends CI_Controller
             'Catatan',
         ];
         // Kolom berbasis angka (1-based index) agar tetap bertipe numerik di Excel
-        $numericCols = [1, 6, 9, 10, 11, 13, 15, 17, 19, 20];
+        $numericCols = [1, 6, 7, 10, 11, 12, 14, 16, 18, 20, 21];
 
         $safeText = function ($val) {
             $s = trim((string)$val);
@@ -2878,6 +2879,7 @@ class Task_proyek extends CI_Controller
                 $safeText($lb->jabatan ?: '-'),
                 $safeText($lb->divisi_kpi ?: '-'),
                 $lb->skor_akhir !== null ? round((float)$lb->skor_akhir, 1) : '',
+                $lb->skor_akhir !== null ? round((float)$lb->rating_agregat, 2) : '',
                 $safeText($lb->grade ?: '-'),
                 $safeText($lb->grade_label ?: '-'),
                 $lb->skor_formula !== null ? round((float)$lb->skor_formula, 1) : '',
@@ -2948,7 +2950,9 @@ class Task_proyek extends CI_Controller
                     $val    = $rowData[$c - 1];
                     if (in_array($c, $numericCols, true) && $val !== '') {
                         $sheet->setCellValue($colStr . $rIdx, $val);
-                        if ($c > 1) {
+                        if ($c === 7) {
+                            $sheet->getStyle($colStr . $rIdx)->getNumberFormat()->setFormatCode('0.00');
+                        } elseif ($c > 1) {
                             $sheet->getStyle($colStr . $rIdx)->getNumberFormat()->setFormatCode('0.0');
                         }
                     } else {
