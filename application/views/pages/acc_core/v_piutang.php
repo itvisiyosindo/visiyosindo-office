@@ -202,7 +202,8 @@ document.addEventListener('DOMContentLoaded', function() {
             rows.forEach(function(r) {
                 var badge = r.status === 'POSTED' ? 'acc-badge-open' : 'acc-badge-locked';
                 var jrn = r.id_jurnal ? '<a href="' + baseUrl + 'acc_jurnal?view_id=' + r.id_jurnal + '" class="acc-code">' + esc(r.no_jurnal || 'Jurnal') + '</a>' : '-';
-                var act = '<a href="' + baseUrl + 'acc_piutang/print_voucher/' + r.id + '" target="_blank" class="btn btn-sm btn-outline-secondary mr-1" title="Cetak Kwitansi A4"><i class="fas fa-print"></i></a>';
+                var act = '<a href="' + baseUrl + 'acc_piutang/print_kwitansi/' + r.id + '" target="_blank" class="btn btn-sm btn-outline-success mr-1" title="Cetak Kwitansi Resmi"><i class="fas fa-receipt"></i></a>' +
+                    '<a href="' + baseUrl + 'acc_piutang/print_voucher/' + r.id + '" target="_blank" class="btn btn-sm btn-outline-secondary mr-1" title="Cetak Voucher Internal"><i class="fas fa-print"></i></a>';
                 if (r.status === 'POSTED') {
                     act += '<button type="button" class="btn btn-sm btn-outline-primary mr-1 btn-edit-ar" data-id="' + r.id + '" title="Edit / Revisi"><i class="fas fa-edit"></i></button>';
                     act += '<button type="button" class="btn btn-sm btn-outline-danger btn-void-ar" data-id="' + r.id + '" data-no="' + esc(r.no_pembayaran) + '"><i class="fas fa-ban"></i></button>';

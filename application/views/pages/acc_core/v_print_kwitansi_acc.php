@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <?php
-    $companyName = (string) ($pengaturan->nama_perusahaan ?? 'PT. Visi Yosindo Medika');
+    $companyName = (string) ($pengaturan->nama_perusahaan ?? 'PT. Visi Yosindo Medikal');
     $signerName  = trim((string) ($pengaturan->nama_penandatangan ?? ''));
     if ($signerName === '' || strcasecmp($signerName, 'Meilina Safitri') === 0) {
         $signerName = 'Dirangga Madali';
@@ -11,12 +11,39 @@
     $signerRole  = (string) (($pengaturan->jabatan_penandatangan ?? '') ?: 'Finance & Accounting');
     $ttdUrl      = (!empty($pengaturan->ttd_image_path) && file_exists(FCPATH . $pengaturan->ttd_image_path)) ? base_url($pengaturan->ttd_image_path) : '';
     $capUrl      = (empty($pengaturan->ttd_has_cap) && !empty($pengaturan->cap_image_path) && file_exists(FCPATH . $pengaturan->cap_image_path)) ? base_url($pengaturan->cap_image_path) : '';
-    $baseKwt     = base_url('acc_penjualan/print_kwitansi/' . (int) $inv->id_invoice);
-    $qKop        = $show_kop ? '1' : '0';
-    $currCode    = (string) ($inv->currency_code ?? 'IDR');
-    $nominal     = ((float) ($inv->dp_potong_dec ?? 0) > 0 || (int) ($inv->ppn_dipungut_pemungut ?? 0) === 1) ? (float) $inv->piutang_tagih_dec : (float) $inv->grand_total_dec;
+
+    $k = isset($kwt) && is_array($kwt) ? $kwt : null;
+    if ($k) {
+        $noKwitansi      = (string) ($k['no_kwitansi'] ?? '-');
+        $tglKwitansi     = (string) ($k['tgl_kwitansi'] ?? date('Y-m-d'));
+        $terimaDari      = (string) ($k['terima_dari'] ?? '-');
+        $currCode        = strtoupper((string) ($k['currency_code'] ?? 'IDR')) ?: 'IDR';
+        $nominal         = (float) ($k['nominal'] ?? 0);
+        $untukPembayaran = (string) ($k['untuk_pembayaran'] ?? '-');
+        $catatanKwt      = (string) ($k['catatan'] ?? '');
+        $baseKwt         = (string) ($k['base_print_url'] ?? current_url());
+        $backUrl         = (string) ($k['back_url'] ?? '');
+        $backLabel       = (string) ($k['back_label'] ?? 'Kembali');
+        $isVoidKwt       = !empty($k['is_void']);
+    } else {
+        $noKwitansi      = 'KWT/' . (string) ($inv->no_invoice ?? '-');
+        $tglKwitansi     = (string) ($inv->tgl_invoice ?: date('Y-m-d'));
+        $terimaDari      = (string) ($inv->nama_customer ?? '-');
+        $currCode        = strtoupper((string) ($inv->currency_code ?? 'IDR')) ?: 'IDR';
+        $nominal         = ((float) ($inv->dp_potong_dec ?? 0) > 0 || (int) ($inv->ppn_dipungut_pemungut ?? 0) === 1) ? (float) $inv->piutang_tagih_dec : (float) $inv->grand_total_dec;
+        $untukPembayaran = 'Pembayaran atas Faktur Penjualan No. ' . (string) ($inv->no_invoice ?? '-') . (!empty($inv->no_po) ? (' (PO No. ' . $inv->no_po . ')') : '');
+        $catatanKwt      = (string) ($inv->catatan ?? '');
+        $baseKwt         = base_url('acc_penjualan/print_kwitansi/' . (int) $inv->id_invoice);
+        $backUrl         = base_url('acc_penjualan/print_invoice/' . (int) $inv->id_invoice);
+        $backLabel       = 'Kembali ke Invoice';
+        $isVoidKwt       = (($inv->status_posting ?? '') === 'VOID');
+    }
+    $qKop = !empty($show_kop) ? '1' : '0';
+    $blnId = [1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April', 5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus', 9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember'];
+    $tsKwt = strtotime($tglKwitansi ?: date('Y-m-d')) ?: time();
+    $tglIndoLong = date('d', $tsKwt) . ' ' . $blnId[(int) date('n', $tsKwt)] . ' ' . date('Y', $tsKwt);
     ?>
-    <title>Kwitansi <?= htmlspecialchars((string) ($inv->no_invoice ?? '')) ?> | <?= htmlspecialchars($companyName) ?></title>
+    <title>Kwitansi <?= htmlspecialchars($noKwitansi) ?> | <?= htmlspecialchars($companyName) ?></title>
     <style>
         * { box-sizing: border-box; }
         body { font-family: Arial, Helvetica, sans-serif; font-size: 12.5px; color: #0f172a; margin: 16px; background: #f1f5f9; }
@@ -55,12 +82,17 @@
             <a class="btn" href="<?= $baseKwt . '?mode=' . urlencode($mode) . '&kop=' . ($show_kop ? '0' : '1') ?>"><?= $show_kop ? 'Kop: ON' : 'Kop: OFF' ?></a>
         </div>
         <div style="display:flex; gap:6px;">
-            <a class="btn" href="<?= base_url('acc_penjualan/print_invoice/' . (int) $inv->id_invoice) ?>">Kembali ke Invoice</a>
+            <?php if ($backUrl !== ''): ?>
+                <a class="btn" href="<?= htmlspecialchars($backUrl) ?>"><?= htmlspecialchars($backLabel) ?></a>
+            <?php endif; ?>
             <button class="btn btn-primary" onclick="window.print()">Cetak Kwitansi</button>
         </div>
     </div>
 
     <div class="sheet">
+        <?php if ($isVoidKwt): ?>
+            <div style="position:absolute;top:45%;left:50%;transform:translate(-50%,-50%) rotate(-24deg);font-size:64px;font-weight:900;color:#dc2626;opacity:.12;pointer-events:none;letter-spacing:6px;">BATAL / VOID</div>
+        <?php endif; ?>
         <?php if ($show_kop && file_exists(FCPATH . 'assets/img/kop_baru.jpg')): ?>
             <img src="<?= base_url('assets/img/kop_baru.jpg') ?>" class="kop" alt="Kop Surat">
         <?php elseif ($show_kop && file_exists(FCPATH . 'assets/img/kop_surat.png')): ?>
@@ -72,8 +104,8 @@
         <div class="kwt-header">
             <div class="kwt-title">KWITANSI</div>
             <div style="text-align:right;">
-                <div><strong>No. Kwitansi:</strong> KWT/<?= htmlspecialchars((string) ($inv->no_invoice ?? '-')) ?></div>
-                <div><strong>Tanggal:</strong> <?= !empty($inv->tgl_invoice) ? date('d/m/Y', strtotime($inv->tgl_invoice)) : date('d/m/Y') ?></div>
+                <div><strong>No. Kwitansi:</strong> <?= htmlspecialchars($noKwitansi) ?></div>
+                <div><strong>Tanggal:</strong> <?= date('d/m/Y', $tsKwt) ?></div>
             </div>
         </div>
 
@@ -81,7 +113,7 @@
             <tr>
                 <td class="kwt-label">Sudah Terima Dari</td>
                 <td style="width:14px;">:</td>
-                <td><strong><?= htmlspecialchars((string) ($inv->nama_customer ?? '-')) ?></strong></td>
+                <td><strong><?= htmlspecialchars($terimaDari) ?></strong></td>
             </tr>
             <tr>
                 <td class="kwt-label">Uang Sejumlah</td>
@@ -96,9 +128,8 @@
                 <td class="kwt-label">Untuk Pembayaran</td>
                 <td>:</td>
                 <td>
-                    Pembayaran atas Faktur Penjualan No. <strong><?= htmlspecialchars((string) ($inv->no_invoice ?? '-')) ?></strong>
-                    <?php if (!empty($inv->no_po)): ?> (PO No. <?= htmlspecialchars((string) $inv->no_po) ?>)<?php endif; ?>
-                    <?php if (!empty($inv->catatan)): ?><br><span style="color:#475569;"><?= htmlspecialchars((string) $inv->catatan) ?></span><?php endif; ?>
+                    <?= nl2br(htmlspecialchars($untukPembayaran)) ?>
+                    <?php if ($catatanKwt !== ''): ?><br><span style="color:#475569;"><?= nl2br(htmlspecialchars($catatanKwt)) ?></span><?php endif; ?>
                 </td>
             </tr>
         </table>
@@ -109,7 +140,7 @@
                 <div class="kwt-amount-box"><?= htmlspecialchars($currCode) ?> <?= abs($nominal - round($nominal)) < 0.005 ? number_format(round($nominal), 0, ',', '.') : number_format($nominal, 2, ',', '.') ?></div>
             </div>
             <div class="sig-box">
-                <div><?= date('d F Y', strtotime($inv->tgl_invoice ?: date('Y-m-d'))) ?></div>
+                <div><?= htmlspecialchars($tglIndoLong) ?></div>
                 <div style="font-size:11px; font-weight:600;"><?= htmlspecialchars($companyName) ?></div>
                 <div class="sig-stage">
                     <?php if ($show_cap && $capUrl): ?>

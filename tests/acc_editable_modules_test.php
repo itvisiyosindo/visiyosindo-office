@@ -107,7 +107,7 @@ assert_edit(strpos($mdPc, 'function getPrById(') !== false && strpos($mdPc, 'fun
 // ---------------------------------------------------------------------------
 $controllers = [
     'Acc_aset_tetap', 'Acc_beban', 'Acc_giro', 'Acc_hutang', 'Acc_jurnal',
-    'Acc_kas_bank', 'Acc_landed_cost', 'Acc_pajak_masukan', 'Acc_pembelian_siklus',
+    'Acc_kas_bank', 'Acc_kwitansi', 'Acc_landed_cost', 'Acc_pajak_masukan', 'Acc_pembelian_siklus',
     'Acc_pemindahan_barang', 'Acc_penjualan_siklus', 'Acc_penyesuaian_stok',
     'Acc_perusahaan', 'Acc_piutang', 'Acc_pph', 'Acc_retur_beli',
     'Acc_retur_jual', 'Acc_uang_muka',
@@ -148,6 +148,7 @@ $viewChecks = [
     'v_penjualan_siklus.php'   => ['btn-edit-sq', 'btn-edit-tf', 'btn-edit-klp'],
     'v_pembelian_siklus.php'   => ['btn-edit-pr', 'btn-edit-po', 'btn-edit-hp', 'btn-edit-klv', 'initSelect2InModal', 'po_nama_pemasok', 'acc_pembelian_siklus/print_po/'],
     'v_perusahaan.php'         => ['Edit Jatah NSFP', 'btn-edit-prs'],
+    'v_kwitansi.php'           => ['id="kwt_id"', 'btn-edit-kwt', 'acc_kwitansi/print_kwitansi/'],
 ];
 
 $endpointCount = 0;

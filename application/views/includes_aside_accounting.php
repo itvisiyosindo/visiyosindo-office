@@ -43,7 +43,7 @@
 					$vaPerusahaanSegs  = ['acc_preferensi', 'acc_proyek', 'acc_mata_uang', 'acc_transaksi_berulang', 'acc_persetujuan', 'acc_periode', 'acc_saldo_awal'];
 					$vaBukuBesarSegs   = ['acc_coa', 'acc_beban', 'acc_jurnal', 'acc_buku_besar', 'acc_anggaran', 'acc_revaluasi_kurs', 'acc_payroll_posting'];
 					$vaKasBankSegs     = ['acc_kas_bank', 'acc_giro'];
-					$vaPenjualanSegs   = ['acc_penjualan', 'acc_penjualan_siklus', 'acc_piutang', 'acc_retur_jual', 'acc_pelanggan', 'acc_harga_jual', 'acc_pos'];
+					$vaPenjualanSegs   = ['acc_penjualan', 'acc_penjualan_siklus', 'acc_piutang', 'acc_kwitansi', 'acc_retur_jual', 'acc_pelanggan', 'acc_harga_jual', 'acc_pos'];
 					$vaPembelianSegs   = ['acc_pembelian', 'acc_pembelian_siklus', 'acc_landed_cost', 'acc_hutang', 'acc_retur_beli'];
 					$vaPersediaanSegs  = ['acc_barang_jasa', 'acc_persediaan', 'acc_pemindahan_barang', 'acc_penyesuaian_stok', 'acc_pekerjaan_pesanan'];
 					$vaManufakturSegs  = ['acc_manufaktur'];
@@ -124,6 +124,7 @@
 									<li class="<?= ($seg1 === 'acc_penjualan_siklus' && $getTab === 'pengiriman') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_penjualan_siklus?tab=pengiriman') ?>">Pengiriman Pesanan (DO)</a></li>
 									<li class="<?= ($seg1 === 'acc_penjualan') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_penjualan') ?>">Faktur Penjualan (Invoice)</a></li>
 									<li class="<?= ($seg1 === 'acc_piutang') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_piutang') ?>">Penerimaan Penjualan (AR)</a></li>
+									<li class="<?= ($seg1 === 'acc_kwitansi') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_kwitansi') ?>">Kwitansi Manual (DP / Cicilan)</a></li>
 									<li class="<?= ($seg1 === 'acc_uang_muka' && $umTipe === 'PENJUALAN') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_uang_muka?tipe=PENJUALAN') ?>">Uang Muka Penjualan (DP)</a></li>
 									<li class="<?= ($seg1 === 'acc_retur_jual') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_retur_jual') ?>">Retur Penjualan</a></li>
 									<li class="<?= ($seg1 === 'acc_penjualan_siklus' && $getTab === 'tukar_faktur') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_penjualan_siklus?tab=tukar_faktur') ?>">Tukar Faktur</a></li>

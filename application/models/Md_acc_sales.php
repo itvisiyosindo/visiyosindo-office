@@ -235,6 +235,30 @@ class Md_acc_sales extends CI_Model
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;");
         }
 
+        // 7. acc_kwitansi_manual (Non-Journal Receipt Archive for DP / Cicilan / Pelunasan / Manual)
+        if (!$this->_tableExistsDirect('acc_kwitansi_manual')) {
+            $this->_runDdl("CREATE TABLE IF NOT EXISTS `acc_kwitansi_manual` (
+                `id` INT(11) UNSIGNED NOT NULL AUTO_INCREMENT,
+                `no_kwitansi` VARCHAR(60) NOT NULL,
+                `tgl_kwitansi` DATE NOT NULL,
+                `kategori` ENUM('DP','CICILAN','PELUNASAN','LAINNYA') NOT NULL DEFAULT 'DP',
+                `id_customer` INT(11) NULL DEFAULT NULL,
+                `terima_dari` VARCHAR(220) NOT NULL,
+                `no_referensi` VARCHAR(100) NULL DEFAULT NULL,
+                `currency_code` VARCHAR(10) NOT NULL DEFAULT 'IDR',
+                `nominal` DECIMAL(18,2) NOT NULL DEFAULT 0.00,
+                `untuk_pembayaran` TEXT NOT NULL,
+                `catatan` VARCHAR(255) NULL DEFAULT NULL,
+                `status` ENUM('AKTIF','BATAL') NOT NULL DEFAULT 'AKTIF',
+                `created_by` INT(11) NULL DEFAULT NULL,
+                `created_at` DATETIME NULL DEFAULT NULL,
+                `updated_at` DATETIME NULL DEFAULT NULL,
+                PRIMARY KEY (`id`),
+                UNIQUE KEY `uniq_acc_kwt_no` (`no_kwitansi`),
+                KEY `idx_acc_kwt_tgl` (`tgl_kwitansi`, `status`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;");
+        }
+
         $db->db_debug        = $origDebug;
         self::$tablesChecked = true;
         return true;
@@ -2594,5 +2618,130 @@ class Md_acc_sales extends CI_Model
         }
         $this->db->trans_commit();
         return ['ok' => true, 'no_retur' => $ret->no_retur];
+    }
+
+    /* =========================================================================
+       KWITANSI MANUAL (NON-JURNAL: DP / CICILAN / PELUNASAN / BEBAS)
+       ========================================================================= */
+
+    public function getKwitansiList($filters = [])
+    {
+        if (!$this->_tableExistsDirect('acc_kwitansi_manual')) {
+            return [];
+        }
+        $this->db->select('k.*, p.nama AS created_by_name')
+            ->from('acc_kwitansi_manual k')
+            ->join('pengguna p', 'p.pengguna_id = k.created_by', 'left');
+        if (!empty($filters['tgl_dari'])) {
+            $this->db->where('k.tgl_kwitansi >=', $filters['tgl_dari']);
+        }
+        if (!empty($filters['tgl_sampai'])) {
+            $this->db->where('k.tgl_kwitansi <=', $filters['tgl_sampai']);
+        }
+        if (!empty($filters['kategori'])) {
+            $this->db->where('k.kategori', strtoupper(trim((string) $filters['kategori'])));
+        }
+        if (!empty($filters['status'])) {
+            $this->db->where('k.status', strtoupper(trim((string) $filters['status'])));
+        }
+        if (!empty($filters['keyword'])) {
+            $kw = trim((string) $filters['keyword']);
+            $this->db->group_start()
+                ->like('k.no_kwitansi', $kw)
+                ->or_like('k.terima_dari', $kw)
+                ->or_like('k.no_referensi', $kw)
+                ->or_like('k.untuk_pembayaran', $kw)
+                ->group_end();
+        }
+        return $this->db->order_by('k.tgl_kwitansi', 'DESC')->order_by('k.id', 'DESC')->limit(250)->get()->result();
+    }
+
+    public function getKwitansiById($id)
+    {
+        if (!$this->_tableExistsDirect('acc_kwitansi_manual')) {
+            return null;
+        }
+        return $this->db->where('id', (int) $id)->get('acc_kwitansi_manual')->row();
+    }
+
+    public function saveKwitansi(array $d, $userId, $accEngine)
+    {
+        $idEdit = (int) ($d['id'] ?? 0);
+        $tgl    = !empty($d['tgl_kwitansi']) ? date('Y-m-d', strtotime($d['tgl_kwitansi'])) : date('Y-m-d');
+        $kat    = strtoupper(trim((string) ($d['kategori'] ?? 'DP')));
+        if (!in_array($kat, ['DP', 'CICILAN', 'PELUNASAN', 'LAINNYA'], true)) {
+            $kat = 'LAINNYA';
+        }
+        $terima = trim((string) ($d['terima_dari'] ?? ''));
+        $untuk  = trim((string) ($d['untuk_pembayaran'] ?? ''));
+        $curr   = strtoupper(trim((string) ($d['currency_code'] ?? 'IDR'))) ?: 'IDR';
+        $nom    = round(max(0, (float) ($d['nominal'] ?? 0)), 2);
+
+        if ($terima === '' || $untuk === '' || $nom <= 0) {
+            return ['ok' => false, 'error' => 'Sudah Terima Dari, Untuk Pembayaran, dan Nominal > 0 wajib diisi.'];
+        }
+
+        $existing = null;
+        if ($idEdit > 0) {
+            $existing = $this->getKwitansiById($idEdit);
+            if (!$existing) {
+                return ['ok' => false, 'error' => 'Kwitansi tidak ditemukan.'];
+            }
+            if ($existing->status === 'BATAL') {
+                return ['ok' => false, 'error' => 'Kwitansi yang sudah dibatalkan tidak dapat diedit.'];
+            }
+        }
+
+        $noKwt = trim((string) ($d['no_kwitansi'] ?? ''));
+        if ($noKwt === '') {
+            $noKwt = $existing ? $existing->no_kwitansi : $accEngine->generateNoDokumen('KWITANSI_MANUAL', 'KWT/VYM', $tgl);
+        }
+        $dup = $this->db->where('no_kwitansi', $noKwt)->where('id !=', $idEdit)->get('acc_kwitansi_manual')->row();
+        if ($dup) {
+            return ['ok' => false, 'error' => 'Nomor kwitansi ' . $noKwt . ' sudah digunakan.'];
+        }
+
+        $now = date('Y-m-d H:i:s');
+        $payload = [
+            'no_kwitansi'      => $noKwt,
+            'tgl_kwitansi'     => $tgl,
+            'kategori'         => $kat,
+            'id_customer'      => !empty($d['id_customer']) ? (int) $d['id_customer'] : null,
+            'terima_dari'      => $terima,
+            'no_referensi'     => trim((string) ($d['no_referensi'] ?? '')) ?: null,
+            'currency_code'    => $curr,
+            'nominal'          => $nom,
+            'untuk_pembayaran' => $untuk,
+            'catatan'          => trim((string) ($d['catatan'] ?? '')) ?: null,
+            'updated_at'       => $now,
+        ];
+
+        if ($existing) {
+            $this->db->where('id', $idEdit)->update('acc_kwitansi_manual', $payload);
+            return ['ok' => true, 'id' => $idEdit, 'no_kwitansi' => $noKwt, 'revised' => true];
+        }
+        $payload['status']     = 'AKTIF';
+        $payload['created_by'] = (int) $userId;
+        $payload['created_at'] = $now;
+        $this->db->insert('acc_kwitansi_manual', $payload);
+        return ['ok' => true, 'id' => (int) $this->db->insert_id(), 'no_kwitansi' => $noKwt, 'revised' => false];
+    }
+
+    public function voidKwitansi($id, $reason = '')
+    {
+        $row = $this->getKwitansiById((int) $id);
+        if (!$row) {
+            return ['ok' => false, 'error' => 'Kwitansi tidak ditemukan.'];
+        }
+        if ($row->status === 'BATAL') {
+            return ['ok' => false, 'error' => 'Kwitansi sudah berstatus BATAL.'];
+        }
+        $note = trim(((string) $row->catatan) . ($reason !== '' ? (' | Batal: ' . $reason) : ''));
+        $this->db->where('id', (int) $id)->update('acc_kwitansi_manual', [
+            'status'     => 'BATAL',
+            'catatan'    => $note ?: null,
+            'updated_at' => date('Y-m-d H:i:s'),
+        ]);
+        return ['ok' => true, 'no_kwitansi' => $row->no_kwitansi];
     }
 }

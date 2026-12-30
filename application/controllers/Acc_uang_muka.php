@@ -211,4 +211,39 @@ class Acc_uang_muka extends CI_Controller
         }
         ajaxReturnDie('success', 'OK', $j);
     }
+
+    public function print_kwitansi($id = 0)
+    {
+        $this->_requirePageAccess();
+        $this->load->helper('terbilang');
+        $dp = $this->md_acc_advance->getById((int) $id);
+        if (!$dp || $dp->tipe !== 'PENJUALAN') {
+            show_404();
+            return;
+        }
+        $mode = strtolower(trim((string) $this->input->get('mode', true))) ?: 'ttd_cap';
+        if (!in_array($mode, ['ttd_cap', 'ttd', 'polos'], true)) {
+            $mode = 'ttd_cap';
+        }
+        $untuk = 'Pembayaran Uang Muka (DP) Penjualan — ' . $dp->no_dokumen . (!empty($dp->no_referensi) ? (' (Ref: ' . $dp->no_referensi . ')') : '');
+        $this->load->view('pages/acc_core/v_print_kwitansi_acc', [
+            'pengaturan' => $this->md_acc_core->getPengaturan(),
+            'mode'       => $mode,
+            'show_ttd'   => ($mode !== 'polos'),
+            'show_cap'   => ($mode === 'ttd_cap'),
+            'show_kop'   => ($this->input->get('kop', true) !== '0'),
+            'kwt'        => [
+                'no_kwitansi'      => 'KWT/' . $dp->no_dokumen,
+                'tgl_kwitansi'     => $dp->tgl_transaksi,
+                'terima_dari'      => $dp->nama_kontak ?: 'Customer',
+                'currency_code'    => $dp->currency_code ?: 'IDR',
+                'nominal'          => (float) $dp->nominal_orig,
+                'untuk_pembayaran' => $untuk,
+                'catatan'          => (string) ($dp->catatan ?? ''),
+                'base_print_url'   => base_url('acc_uang_muka/print_kwitansi/' . (int) $dp->id),
+                'back_url'         => '',
+                'is_void'          => ($dp->status === 'VOID'),
+            ],
+        ]);
+    }
 }

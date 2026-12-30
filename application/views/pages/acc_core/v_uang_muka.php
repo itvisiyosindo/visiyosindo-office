@@ -310,6 +310,9 @@ document.addEventListener('DOMContentLoaded', function() {
                 var badge = r.status === 'POSTED' ? 'acc-badge-open' : 'acc-badge-locked';
                 var jrn = r.id_jurnal ? '<button type="button" class="btn btn-sm btn-link acc-code p-0 btn-jrn-um" data-jid="' + r.id_jurnal + '">' + esc(r.no_jurnal || 'Jurnal') + '</button>' : '-';
                 var act = '';
+                if (r.tipe === 'PENJUALAN') {
+                    act += '<a href="' + baseUrl + 'acc_uang_muka/print_kwitansi/' + r.id + '" target="_blank" class="btn btn-sm btn-outline-success mr-1" title="Cetak Kwitansi DP"><i class="fas fa-receipt"></i></a>';
+                }
                 if (r.status === 'POSTED') {
                     if (parseFloat(r.sisa_orig || 0) > 0.01) {
                         if (r.tipe === 'KASBON') {
