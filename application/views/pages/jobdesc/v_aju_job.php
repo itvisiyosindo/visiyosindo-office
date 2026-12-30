@@ -102,6 +102,9 @@
 
 				<hr class="mb-4">
 
+				<!-- Banner Info SOP Melekat Karyawan -->
+				<div id="employee-sop-banner" class="alert alert-info py-2 px-3 mb-3" style="display: none; font-size: 12.5px;"></div>
+
 				<!-- Tabel Input Poin Jobdesk -->
 				<div class="d-flex justify-content-between align-items-center mb-3">
 					<h5 class="font-weight-bold text-dark mb-0">
@@ -244,21 +247,120 @@
 			}).disableSelection();
 		}
 
-		function createSopItemHtml() {
+		var employeeSopPreset = { default_sops: [], unique_sops: [], by_deskripsi: {} };
+
+		function escapeHtmlAttr(str) {
+			return String(str || '')
+				.replace(/&/g, '&amp;')
+				.replace(/"/g, '&quot;')
+				.replace(/</g, '&lt;')
+				.replace(/>/g, '&gt;');
+		}
+
+		function createSopItemHtml(judul, url) {
 			return `
 				<div class="sop-link-item border rounded p-1 mb-1 bg-light">
 					<div class="d-flex align-items-center mb-1" style="gap: 4px;">
-						<input type="text" class="form-control form-control-sm input-sop-judul" placeholder="Judul SOP (opsional)">
+						<input type="text" class="form-control form-control-sm input-sop-judul" placeholder="Judul SOP (opsional)" value="${escapeHtmlAttr(judul || '')}">
 						<button type="button" class="btn btn-xs btn-outline-danger btn-remove-sop-item" title="Hapus link"><i class="fas fa-times"></i></button>
 					</div>
-					<input type="url" class="form-control form-control-sm input-sop-url" placeholder="https://...">
+					<input type="url" class="form-control form-control-sm input-sop-url" placeholder="https://..." value="${escapeHtmlAttr(url || '')}">
 				</div>
 			`;
 		}
 
+		function buildSopWrapHtml(sops) {
+			if (Array.isArray(sops) && sops.length > 0) {
+				return sops.map(function(s) { return createSopItemHtml(s.judul || '', s.url || ''); }).join('');
+			}
+			return createSopItemHtml('', '');
+		}
+
+		function rowHasAnySopUrl($row) {
+			var found = false;
+			$row.find('.input-sop-url').each(function() {
+				if (($(this).val() || '').trim() !== '') found = true;
+			});
+			return found;
+		}
+
+		function applySopsToEmptyRows(sops) {
+			if (!Array.isArray(sops) || sops.length === 0) return;
+			$('#jobdesc_tbody tr.jobdesc-row').each(function() {
+				if (!rowHasAnySopUrl($(this))) {
+					$(this).find('.sop-links-wrap').html(buildSopWrapHtml(sops));
+				}
+			});
+		}
+
+		function renderEmployeeSopBanner() {
+			var $banner = $('#employee-sop-banner');
+			var uniq = employeeSopPreset.unique_sops || [];
+			var defs = employeeSopPreset.default_sops || [];
+			if (uniq.length === 0) {
+				$banner.hide().empty();
+				return;
+			}
+			var html = '<div class="d-flex flex-wrap align-items-center" style="gap: 6px;">' +
+				'<span><i class="fas fa-link mr-1"></i><strong>SOP Melekat Karyawan:</strong></span>';
+			uniq.forEach(function(s, idx) {
+				var lbl = (s.judul && s.judul.trim() !== '') ? s.judul : ('SOP ' + (idx + 1));
+				html += '<button type="button" class="btn btn-xs btn-outline-info btn-apply-preset-sop" data-idx="' + idx + '" title="Klik untuk terapkan ke baris yang SOP-nya masih kosong">' +
+					'<i class="fas fa-plus-circle mr-1"></i>' + escapeHtmlAttr(lbl) + '</button>';
+			});
+			if (defs.length > 0) {
+				html += '<span class="text-muted small ml-1">(otomatis terisi pada setiap baris baru &amp; tetap bisa diedit)</span>';
+			} else {
+				html += '<span class="text-muted small ml-1">(otomatis terisi jika deskripsi cocok, atau klik SOP untuk terapkan ke baris kosong — tetap bisa diedit)</span>';
+			}
+			html += '</div>';
+			$banner.html(html).show();
+		}
+
+		// Ambil SOP melekat saat ganti Nama Karyawan
+		$('#id_pengguna').on('change', function() {
+			var empId = $(this).val();
+			employeeSopPreset = { default_sops: [], unique_sops: [], by_deskripsi: {} };
+			$('#employee-sop-banner').hide().empty();
+			if (!empId) return;
+
+			$.getJSON('<?= base_url("jobdesc/get_employee_sop_preset") ?>', { id_pengguna: empId }, function(res) {
+				if (res && res.status === 'success') {
+					employeeSopPreset = {
+						default_sops: Array.isArray(res.default_sops) ? res.default_sops : [],
+						unique_sops: Array.isArray(res.unique_sops) ? res.unique_sops : [],
+						by_deskripsi: res.by_deskripsi || {}
+					};
+					renderEmployeeSopBanner();
+					if (employeeSopPreset.default_sops.length > 0) {
+						applySopsToEmptyRows(employeeSopPreset.default_sops);
+					}
+				}
+			});
+		});
+
+		$(document).on('click', '.btn-apply-preset-sop', function(e) {
+			e.preventDefault();
+			var idx = parseInt($(this).data('idx'), 10);
+			var item = (employeeSopPreset.unique_sops || [])[idx];
+			if (item) {
+				applySopsToEmptyRows([item]);
+			}
+		});
+
+		// Auto-fill SOP jika deskripsi cocok dengan jobdesk sebelumnya milik karyawan yang sama
+		$(document).on('blur', '.input-deskripsi', function() {
+			var $row = $(this).closest('tr.jobdesc-row');
+			if (rowHasAnySopUrl($row)) return;
+			var key = ($(this).val() || '').trim().replace(/\s+/g, ' ').toLowerCase();
+			if (key && employeeSopPreset.by_deskripsi && employeeSopPreset.by_deskripsi[key]) {
+				$row.find('.sop-links-wrap').html(buildSopWrapHtml(employeeSopPreset.by_deskripsi[key]));
+			}
+		});
+
 		$(document).on('click', '.btn-add-sop-item', function(e) {
 			e.preventDefault();
-			$(this).closest('td').find('.sop-links-wrap').append(createSopItemHtml());
+			$(this).closest('td').find('.sop-links-wrap').append(createSopItemHtml('', ''));
 		});
 
 		$(document).on('click', '.btn-remove-sop-item', function(e) {
@@ -269,6 +371,7 @@
 		// Fungsi Template Buat Baris Baru
 		function createNewRow(rowNum, defaultPoint) {
 			var pointVal = defaultPoint || '1';
+			var initialSopHtml = buildSopWrapHtml(employeeSopPreset.default_sops || []);
 			return `
 				<tr class="jobdesc-row">
 					<td class="text-center">
@@ -287,7 +390,7 @@
 						<textarea class="form-control textarea-deskripsi input-deskripsi" rows="2" placeholder="Tulis rincian tugas / deskripsi pekerjaan..."></textarea>
 					</td>
 					<td>
-						<div class="sop-links-wrap">${createSopItemHtml()}</div>
+						<div class="sop-links-wrap">${initialSopHtml}</div>
 						<button type="button" class="btn btn-xs btn-outline-primary btn-add-sop-item mt-1">
 							<i class="fas fa-plus"></i> Link SOP
 						</button>

@@ -312,21 +312,38 @@
 			}).disableSelection();
 		}
 
-		function createSopItemHtml() {
+		var editSopPreset = <?= json_encode(isset($sop_preset) ? $sop_preset : ['default_sops' => [], 'unique_sops' => [], 'by_deskripsi' => []]) ?>;
+
+		function escapeHtmlAttr(str) {
+			return String(str || '')
+				.replace(/&/g, '&amp;')
+				.replace(/"/g, '&quot;')
+				.replace(/</g, '&lt;')
+				.replace(/>/g, '&gt;');
+		}
+
+		function createSopItemHtml(judul, url) {
 			return `
 				<div class="sop-link-item border rounded p-1 mb-1 bg-light">
 					<div class="d-flex align-items-center mb-1" style="gap: 4px;">
-						<input type="text" class="form-control form-control-sm input-sop-judul" placeholder="Judul SOP (opsional)">
+						<input type="text" class="form-control form-control-sm input-sop-judul" placeholder="Judul SOP (opsional)" value="${escapeHtmlAttr(judul || '')}">
 						<button type="button" class="btn btn-xs btn-outline-danger btn-remove-sop-item" title="Hapus link"><i class="fas fa-times"></i></button>
 					</div>
-					<input type="url" class="form-control form-control-sm input-sop-url" placeholder="https://...">
+					<input type="url" class="form-control form-control-sm input-sop-url" placeholder="https://..." value="${escapeHtmlAttr(url || '')}">
 				</div>
 			`;
 		}
 
+		function buildEditSopWrapHtml(sops) {
+			if (Array.isArray(sops) && sops.length > 0) {
+				return sops.map(function(s) { return createSopItemHtml(s.judul || '', s.url || ''); }).join('');
+			}
+			return createSopItemHtml('', '');
+		}
+
 		$(document).on('click', '.btn-add-sop-item', function(e) {
 			e.preventDefault();
-			$(this).closest('td').find('.sop-links-wrap').append(createSopItemHtml());
+			$(this).closest('td').find('.sop-links-wrap').append(createSopItemHtml('', ''));
 		});
 
 		$(document).on('click', '.btn-remove-sop-item', function(e) {
@@ -337,6 +354,7 @@
 		// Template Buat Baris Baru
 		function createNewRow(rowNum, defaultPoint) {
 			var pointVal = defaultPoint || '1';
+			var initialSopHtml = buildEditSopWrapHtml(editSopPreset.default_sops || []);
 			return `
 				<tr class="jobdesc-row">
 					<td class="text-center">
@@ -355,7 +373,7 @@
 						<textarea class="form-control textarea-deskripsi input-deskripsi" rows="2" placeholder="Tulis rincian tugas / deskripsi pekerjaan..."></textarea>
 					</td>
 					<td>
-						<div class="sop-links-wrap">${createSopItemHtml()}</div>
+						<div class="sop-links-wrap">${initialSopHtml}</div>
 						<button type="button" class="btn btn-xs btn-outline-primary btn-add-sop-item mt-1">
 							<i class="fas fa-plus"></i> Link SOP
 						</button>

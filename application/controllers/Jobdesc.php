@@ -69,6 +69,24 @@ class Jobdesc extends CI_Controller
         return $this->md_jobdesc->encodeSopLinks($this->input->post('link_sop'));
     }
 
+    /**
+     * Ambil preset Link SOP yang sudah melekat pada karyawan (untuk auto-prefill saat tambah jobdesk baru).
+     */
+    public function get_employee_sop_preset()
+    {
+        grantAccessFor('all');
+        $id_pengguna = (int)($this->input->get('id_pengguna') ?: $this->input->post('id_pengguna'));
+        $preset = $this->md_jobdesc->getEmployeeSopPreset($id_pengguna);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode([
+            'status'       => 'success',
+            'default_sops' => $preset['default_sops'],
+            'unique_sops'  => $preset['unique_sops'],
+            'by_deskripsi' => $preset['by_deskripsi'],
+        ]);
+        die;
+    }
+
     public function show($param = "", $param2 = "", $param3 = "")
     {
         grantAccessFor('all');
@@ -82,6 +100,7 @@ class Jobdesc extends CI_Controller
             // Kirim $id_jobdesc dan $idPengguna
             $page_data['data_detail'] = $this->md_jobdesc->getDetailPOById($id_jobdesc, $idPengguna);
             $page_data['next_urut']   = $this->md_jobdesc->getNextUrutByJobdesc($id_jobdesc, $idPengguna);
+            $page_data['sop_preset']  = $this->md_jobdesc->getEmployeeSopPreset($idPengguna);
             $page_data['page_name']   = 'jobdesc/v_job_detail';
             $page_data['page_title']  = 'Jobdesk';
             $page_data['page_desc']   = 'Detail Jobdesk';
@@ -120,6 +139,7 @@ class Jobdesc extends CI_Controller
             $Detail                     = $page_data['data_job'];
             $idPengguna                 = $Detail ? $Detail->id_pengguna : null;
             $page_data['data_detail']   = $this->md_jobdesc->getDetailPOById($id_jobdesc, $idPengguna);
+            $page_data['sop_preset']    = $this->md_jobdesc->getEmployeeSopPreset($idPengguna);
             $page_data['list_nama']     = $this->md_surat_part_two->getBywhereActive();
             $page_data['id_jobdesc_enc'] = $param3;
             $page_data['page_name']     = 'jobdesc/v_edit_job';

@@ -169,6 +169,77 @@ class Md_jobdesc extends CI_Model
 		return $this->parseSopLinks($rawSop);
 	}
 
+	/**
+	 * Ambil preset Link SOP yang sudah melekat pada karyawan dari jobdesk aktif/terakhirnya.
+	 * Dipakai untuk auto-prefill saat menambah jobdesk baru atau menambah poin jobdesk (tetap bisa diedit).
+	 */
+	public function getEmployeeSopPreset($idPengguna)
+	{
+		$this->ensureLinkSopColumn();
+		$idPengguna = (int)$idPengguna;
+		if ($idPengguna <= 0) {
+			return ['default_sops' => [], 'unique_sops' => [], 'by_deskripsi' => []];
+		}
+
+		$prevDebug = $this->db->db_debug;
+		$this->db->db_debug = FALSE;
+		$today = date('Y-m-d');
+
+		$rows = $this->db->select('jd.deskripsi, jd.link_sop')
+			->from('jobdesc_detail jd')
+			->join('jobdesc j', 'j.id = jd.id_jobdesc', 'left')
+			->group_start()
+				->where('jd.idPengguna', $idPengguna)
+				->or_where('j.id_pengguna', $idPengguna)
+			->group_end()
+			->where('jd.status', 1)
+			->where('jd.link_sop IS NOT NULL', null, false)
+			->where("TRIM(jd.link_sop) !=", '')
+			->order_by("CASE WHEN (jd.tgl_selesai IS NULL OR jd.tgl_selesai = '0000-00-00' OR jd.tgl_selesai = '2099-12-31' OR jd.tgl_selesai >= " . $this->db->escape($today) . ") THEN 0 ELSE 1 END", 'ASC', false)
+			->order_by('jd.id', 'DESC')
+			->get()->result();
+
+		$this->db->db_debug = $prevDebug;
+
+		$byDeskripsi = [];
+		$uniqueMap = [];
+		$setSignatures = [];
+		$firstSet = [];
+
+		foreach ($rows as $r) {
+			$links = $this->parseSopLinks($r->link_sop);
+			if (empty($links)) {
+				continue;
+			}
+			$descKey = strtolower(preg_replace('/\s+/', ' ', trim((string)$r->deskripsi)));
+			if ($descKey !== '' && !isset($byDeskripsi[$descKey])) {
+				$byDeskripsi[$descKey] = $links;
+			}
+			$urls = [];
+			foreach ($links as $l) {
+				$urls[] = $l['url'];
+				if (!isset($uniqueMap[$l['url']])) {
+					$uniqueMap[$l['url']] = $l;
+				}
+			}
+			sort($urls);
+			$sig = implode('|', $urls);
+			$setSignatures[$sig] = true;
+			if (empty($firstSet)) {
+				$firstSet = $links;
+			}
+		}
+
+		// Jika seluruh poin jobdesk karyawan memakai 1 set SOP yang sama, jadikan default otomatis
+		$defaultSops = (count($setSignatures) === 1) ? $firstSet : [];
+
+		return [
+			'default_sops' => $defaultSops,
+			'unique_sops'  => array_values($uniqueMap),
+			'by_deskripsi' => $byDeskripsi,
+		];
+	}
+
 
 	// Add
 	function addJob($data)

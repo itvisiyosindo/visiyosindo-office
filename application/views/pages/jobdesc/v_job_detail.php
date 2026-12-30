@@ -160,6 +160,7 @@
 								<i class="fas fa-plus"></i> Tambah Link SOP
 							</button>
 						</div>
+						<div id="modal-sop-quickpick" class="mb-2" style="display: none;"></div>
 						<div id="modal-sop-container"></div>
 					</div>
 					<div class="form-group">
@@ -236,13 +237,74 @@
 			$(this).closest('.modal-sop-row').remove();
 		});
 
+		var detailSopPreset = <?= json_encode(isset($sop_preset) ? $sop_preset : ['default_sops' => [], 'unique_sops' => [], 'by_deskripsi' => []]) ?>;
+
+		function renderModalSopQuickpick() {
+			var $qp = $('#modal-sop-quickpick');
+			var uniq = Array.isArray(detailSopPreset.unique_sops) ? detailSopPreset.unique_sops : [];
+			if (uniq.length === 0) {
+				$qp.hide().empty();
+				return;
+			}
+			var $wrap = $('<div class="d-flex flex-wrap align-items-center" style="gap: 4px;"><small class="text-muted mr-1">SOP melekat:</small></div>');
+			uniq.forEach(function(s, idx) {
+				var lbl = (s.judul && String(s.judul).trim() !== '') ? s.judul : ('SOP ' + (idx + 1));
+				var $btn = $('<button type="button" class="btn btn-xs btn-outline-info btn-modal-pick-sop"></button>')
+					.attr('data-idx', idx)
+					.attr('title', s.url || '')
+					.text('+ ' + lbl);
+				$wrap.append($btn);
+			});
+			$qp.empty().append($wrap).show();
+		}
+
+		$(document).on('click', '.btn-modal-pick-sop', function() {
+			var idx = parseInt($(this).attr('data-idx'), 10);
+			var item = (detailSopPreset.unique_sops || [])[idx];
+			if (!item) return;
+			// Jika ada satu baris kosong, isi baris tersebut; jika tidak, tambahkan baris baru
+			var $emptyUrl = $('#modal-sop-container input[name="sop_url[]"]').filter(function() {
+				return ($(this).val() || '').trim() === '';
+			}).first();
+			if ($emptyUrl.length) {
+				var $row = $emptyUrl.closest('.modal-sop-row');
+				$row.find('input[name="sop_judul[]"]').val(item.judul || '');
+				$row.find('input[name="sop_url[]"]').val(item.url || '');
+			} else {
+				addModalSopRow(item.judul || '', item.url || '');
+			}
+		});
+
+		$('#main-modal #deskripsi').on('blur', function() {
+			var hasAny = false;
+			$('#modal-sop-container input[name="sop_url[]"]').each(function() {
+				if (($(this).val() || '').trim() !== '') hasAny = true;
+			});
+			if (hasAny) return;
+			var key = ($(this).val() || '').trim().replace(/\s+/g, ' ').toLowerCase();
+			if (key && detailSopPreset.by_deskripsi && detailSopPreset.by_deskripsi[key]) {
+				$('#modal-sop-container').empty();
+				detailSopPreset.by_deskripsi[key].forEach(function(s) {
+					addModalSopRow(s.judul || '', s.url || '');
+				});
+			}
+		});
+
 		// Reset form saat klik Tambah Point Jobdesk
 		$('#btn-show-add-form').click(function() {
 			$('#modal-form')[0].reset();
 			$('#main-modal #id_pelanggan').val('');
 			$('#main-modal #idurut').val('<?= isset($next_urut) ? $next_urut : 1 ?>');
 			$('#modal-sop-container').empty();
-			addModalSopRow('', '');
+			var defs = Array.isArray(detailSopPreset.default_sops) ? detailSopPreset.default_sops : [];
+			if (defs.length > 0) {
+				defs.forEach(function(s) {
+					addModalSopRow(s.judul || '', s.url || '');
+				});
+			} else {
+				addModalSopRow('', '');
+			}
+			renderModalSopQuickpick();
 			$('#main-modal #modal-form').attr('action', 'jobdesc/addDetail');
 			$('#main-modal').modal('show');
 		});
@@ -270,6 +332,7 @@
 						} else {
 							addModalSopRow('', '');
 						}
+						renderModalSopQuickpick();
 						$('#main-modal').modal('show');
 					}
 				});
