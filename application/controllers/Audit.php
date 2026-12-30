@@ -735,7 +735,7 @@ class Audit extends CI_Controller
 
         $terkirim = $this->md_notifikasi->pushInboxNotif(
             (int)$pegawai_id,
-            'Audit Kinerja ' . $year . ': ada ' . $jumlah . ' temuan yang belum Anda validasi. Klik untuk mengisi validasi.',
+            'Audit Kinerja ' . $year . ': ada ' . $jumlah . ' temuan yang validasinya belum diisi atau belum lengkap. Klik untuk mengisi kolom perbaikan dan mengirimnya.',
             'audit/validasi_temuan?tahun=' . $year,
             (int)$user_id
         );

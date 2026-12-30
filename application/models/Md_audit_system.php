@@ -3221,18 +3221,24 @@ class Md_audit_system extends CI_Model
 
     /**
      * Jumlah temuan yang masih perlu divalidasi karyawan, per posisi (key huruf kecil).
-     * Temuan yang validasinya sedang menunggu auditor atau sudah diterima tidak dihitung.
+     * Dianggap sudah validasi hanya jika diterima auditor, atau sudah dikirim dengan semua kolom form terisi.
      */
     public function getJumlahTemuanBelumValidasi($year)
     {
         $sudahRespons = [];
         if ($this->hasTable('audit_temuan_validasi')) {
-            $rows = $this->db->select('item_id')
-                ->where('year', (int)$year)
-                ->where_in('status_validasi', ['Menunggu Verifikasi', 'Diterima Auditor'])
-                ->get('audit_temuan_validasi')
-                ->result_array();
-            $sudahRespons = array_column($rows, 'item_id', 'item_id');
+            $rows = $this->db->get_where('audit_temuan_validasi', ['year' => (int)$year])->result_array();
+            foreach ($rows as $v) {
+                // Data lama menyimpan tindakan koreksi di catatan_auditee
+                $v['tindakan_koreksi'] = trim((string)($v['tindakan_koreksi'] ?? '')) ?: ($v['catatan_auditee'] ?? '');
+                $lengkap = true;
+                foreach (['akar_masalah', 'tindakan_koreksi', 'tindakan_preventif', 'target_selesai', 'pic_penanggung_jawab', 'link_validasi'] as $kolom) {
+                    if (trim((string)($v[$kolom] ?? '')) === '') $lengkap = false;
+                }
+                if ($v['status_validasi'] === 'Diterima Auditor' || ($v['status_validasi'] === 'Menunggu Verifikasi' && $lengkap)) {
+                    $sudahRespons[$v['item_id']] = true;
+                }
+            }
         }
 
         $jumlah = [];
