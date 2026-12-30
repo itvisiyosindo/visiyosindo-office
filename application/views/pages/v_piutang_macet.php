@@ -20,10 +20,44 @@
 
 <div class="row">
     <div class="col-12">
-        <!-- KPI Ringkasan -->
+        <!-- Dashboard Ringkasan Collection & Cash Flow (sesuai DASHBOARD TOTAL PIUTANG) -->
+        <div class="d-flex flex-wrap justify-content-between align-items-center mb-2" style="gap:8px;">
+            <div>
+                <strong style="font-size:13px;color:#0f172a;"><i class="fas fa-chart-pie text-primary"></i> Ringkasan Collection &amp; Cash Flow</strong>
+                <small class="text-muted ml-1" id="kpiYearLabel">(Semua Tahun)</small>
+            </div>
+            <div class="d-flex align-items-center" style="gap:6px;">
+                <label class="mb-0 font-weight-bold text-muted" for="fltTahun" style="font-size:12px;">Periode:</label>
+                <select id="fltTahun" class="form-control form-control-sm" style="width:auto;min-width:140px;">
+                    <option value="">Semua Tahun</option>
+                    <?php foreach (($available_years ?? [date('Y')]) as $yr): ?>
+                        <option value="<?= (int) $yr ?>">Tahun <?= (int) $yr ?></option>
+                    <?php endforeach; ?>
+                </select>
+            </div>
+        </div>
+
         <div class="pm-kpi-grid">
             <div class="pm-kpi">
-                <span class="pm-kpi-label">Lewat Jatuh Tempo (Macet)</span>
+                <span class="pm-kpi-label">Total Penjualan Belum Lunas</span>
+                <span class="pm-kpi-val" id="kpiPenjualanAktif">Rp 0</span>
+                <span class="pm-kpi-sub" id="kpiAktifCountSub">0 Invoice Aktif &bull; 0 Lunas</span>
+            </div>
+            <div class="pm-kpi">
+                <span class="pm-kpi-label">Total Pembayaran Diterima</span>
+                <span class="pm-kpi-val text-success">
+                    <span id="kpiTotalBayar">Rp 0</span>
+                    <span class="badge badge-success align-middle ml-1" id="kpiBayarPct" style="font-size:12px;">0%</span>
+                </span>
+                <span class="pm-kpi-sub" id="kpiBayarBreakdown">DP: Rp 0 &bull; Cicilan: Rp 0</span>
+            </div>
+            <div class="pm-kpi">
+                <span class="pm-kpi-label">Sisa Piutang Belum Lunas</span>
+                <span class="pm-kpi-val text-primary" id="kpiSisaPiutang">Rp 0</span>
+                <span class="pm-kpi-sub" id="kpiSisaBreakdown">Overdue: 0% &bull; Belum JT: 0%</span>
+            </div>
+            <div class="pm-kpi">
+                <span class="pm-kpi-label">Piutang Macet / Overdue (JT)</span>
                 <span class="pm-kpi-val text-danger">
                     <span id="kpiMacetCount">-</span>
                     <span class="badge badge-danger align-middle ml-1" id="kpiMacetPct" style="font-size:12px;">0%</span>
@@ -41,20 +75,18 @@
                 <span class="pm-kpi-sub" id="kpiKritisPctSub">0% dari 0 piutang aktif</span>
             </div>
             <div class="pm-kpi">
-                <span class="pm-kpi-label">Bukti Menunggu ACC</span>
-                <span class="pm-kpi-val text-primary" id="kpiPendingAcc">-</span>
-                <span class="pm-kpi-sub">Menunggu ACC Accounting / Finance</span>
-            </div>
-            <div class="pm-kpi">
-                <span class="pm-kpi-label">Akses Anda</span>
-                <span class="pm-kpi-val"><span class="badge badge-info"><?= htmlspecialchars($user_role) ?></span></span>
+                <span class="pm-kpi-label">Bukti Menunggu ACC &amp; Akses</span>
+                <span class="pm-kpi-val text-primary">
+                    <span id="kpiPendingAcc">-</span>
+                    <span class="badge badge-info align-middle ml-1" style="font-size:11px;"><?= htmlspecialchars($user_role) ?></span>
+                </span>
                 <span class="pm-kpi-sub">
                     <?php
                     $perms = [];
                     if ($can_manage) $perms[] = 'Input/Edit Piutang';
                     if ($can_upload) $perms[] = 'Input Bukti';
                     if ($can_acc) $perms[] = 'ACC Bukti';
-                    if ($can_keterangan) $perms[] = 'Input Keterangan';
+                    if ($can_keterangan) $perms[] = 'Input Remarks';
                     echo htmlspecialchars(implode(' • ', $perms));
                     ?>
                 </span>
@@ -70,6 +102,9 @@
                 </div>
                 <div class="d-flex" style="gap:6px;">
                     <?php if ($can_manage): ?>
+                    <button type="button" id="btnImportExcel" class="btn btn-outline-primary btn-sm" title="Import data dari Excel Rekap Penjualan &amp; Piutang">
+                        <i class="fas fa-file-excel"></i> Import Excel
+                    </button>
                     <button type="button" id="btnTambahPiutang" class="btn btn-success btn-sm">
                         <i class="fas fa-plus"></i> Tambah Piutang
                     </button>
@@ -266,6 +301,34 @@
                 <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Batal</button>
                 <button type="submit" class="btn btn-success btn-sm" id="btnSavePiutang">
                     <i class="fas fa-save"></i> Simpan Piutang
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- Modal Import Excel Rekap Piutang -->
+<div class="modal fade" id="modalImportExcel" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog" role="document">
+        <form id="formImportExcel" class="modal-content" enctype="multipart/form-data">
+            <div class="modal-header bg-light">
+                <h5 class="modal-title font-weight-bold mb-0"><i class="fas fa-file-excel text-success"></i> Import Excel Rekap Piutang</h5>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Tutup"><span aria-hidden="true">&times;</span></button>
+            </div>
+            <div class="modal-body">
+                <p class="text-muted mb-2" style="font-size:12px;">
+                    Upload file <strong>VYM | REKAP PENJUALAN, PEMBAYARAN CICILAN &amp; PIUTANG.xlsx</strong> (sheet <em>Rekap Penjualan &amp; Piutang</em>). Data dengan nomor invoice yang sudah ada otomatis dilewati agar tidak duplikat.
+                </p>
+                <div class="form-group mb-2">
+                    <label class="font-weight-bold" style="font-size:12px;">File Excel (.xlsx / .xls) <span class="text-danger">*</span></label>
+                    <input type="file" name="file_excel" id="fileImportExcel" class="form-control-file" accept=".xlsx,.xls" required>
+                </div>
+                <div id="importExcelResult" class="mt-2" style="display:none;font-size:12px;"></div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-dismiss="modal">Tutup</button>
+                <button type="submit" class="btn btn-primary btn-sm" id="btnSubmitImport">
+                    <i class="fas fa-upload"></i> Mulai Import
                 </button>
             </div>
         </form>
@@ -567,8 +630,11 @@ document.addEventListener('DOMContentLoaded', function() {
 
     function loadList() {
         $('#tbodyPiutang').html('<tr><td colspan="8" class="text-center py-4 text-muted"><i class="fas fa-spinner fa-spin"></i> Memuat data...</td></tr>');
+        var tahunVal = $('#fltTahun').val();
+        $('#kpiYearLabel').text(tahunVal ? ('(Tahun ' + tahunVal + ')') : '(Semua Tahun)');
         $.getJSON(BASE + '/ajax_list', {
             mode: activeTab === 'lunas' ? 'lunas' : $('#fltMode').val(),
+            tahun: tahunVal,
             skema_bayar: $('#fltSkema').val(),
             id_marketing: $('#fltMarketing').val(),
             id_customer: $('#fltCustomer').val(),
@@ -581,24 +647,38 @@ document.addEventListener('DOMContentLoaded', function() {
             var d = res.data || {};
             var s = d.summary || {};
             var aktifCount = parseInt(s.total_piutang_count || 0, 10);
+            var lunasCount = parseInt(s.lunas_count || 0, 10);
+            var bayarPct = parseFloat(s.pembayaran_pct || 0);
+            var macetPenjPct = parseFloat(s.macet_penjualan_pct || 0);
             var macetPct = parseFloat(s.macet_pct || 0);
             var kritisPct = parseFloat(s.kritis_90_pct || 0);
             var macetNomPct = parseFloat(s.macet_nominal_pct || 0);
+            var belumJtNomPct = parseFloat(s.belum_jt_nominal_pct || 0);
             var kritisNomPct = parseFloat(s.kritis_90_nominal_pct || 0);
+
+            $('#kpiPenjualanAktif').text(fmtRp(s.total_penjualan_aktif || 0));
+            $('#kpiAktifCountSub').text(aktifCount + ' Invoice Aktif • ' + lunasCount + ' Lunas');
+
+            $('#kpiTotalBayar').text(fmtRp(s.total_pembayaran_diterima || 0));
+            $('#kpiBayarPct').text(bayarPct + '%');
+            $('#kpiBayarBreakdown').text('DP: ' + fmtRp(s.total_dp_diterima || 0) + ' • Cicilan: ' + fmtRp(s.total_cicilan_diterima || 0));
+
+            $('#kpiSisaPiutang').text(fmtRp(s.total_piutang_nominal || 0));
+            $('#kpiSisaBreakdown').text('Overdue: ' + macetNomPct + '% • Belum JT: ' + belumJtNomPct + '%');
 
             $('#kpiMacetCount').text((s.total_macet_count || 0) + ' Invoice');
             $('#kpiMacetPct').text(macetPct + '%');
-            $('#kpiMacetNominal').text(fmtRp(s.total_macet_nominal || 0) + ' (' + macetNomPct + '% nominal)');
+            $('#kpiMacetNominal').text(fmtRp(s.total_macet_nominal || 0) + ' (' + macetNomPct + '% sisa • ' + macetPenjPct + '% penjualan)');
             $('#kpiMacetPctSub').text(macetPct + '% dari ' + aktifCount + ' piutang aktif');
 
             $('#kpiKritisCount').text((s.kritis_90_count || 0) + ' Invoice');
             $('#kpiKritisPct').text(kritisPct + '%');
-            $('#kpiKritisNominal').text(fmtRp(s.kritis_90_nominal || 0) + ' (' + kritisNomPct + '% nominal)');
+            $('#kpiKritisNominal').text(fmtRp(s.kritis_90_nominal || 0) + ' (' + kritisNomPct + '% sisa)');
             $('#kpiKritisPctSub').text(kritisPct + '% dari ' + aktifCount + ' piutang aktif');
 
             $('#kpiPendingAcc').text((s.pending_acc_count || 0) + ' Bukti');
             $('#badgeTabAktif').text(aktifCount);
-            $('#badgeTabLunas').text(s.lunas_count || 0);
+            $('#badgeTabLunas').text(lunasCount);
 
             var rows = d.rows || [];
             rowsById = {};
@@ -996,6 +1076,48 @@ document.addEventListener('DOMContentLoaded', function() {
         }, 'json').fail(function() {
             btn.prop('disabled', false);
             Swal.fire('Error', 'Terjadi kesalahan jaringan.', 'error');
+        });
+    });
+
+    $('#fltTahun').on('change', function() {
+        loadList();
+    });
+
+    $('#btnImportExcel').on('click', function() {
+        $('#formImportExcel')[0].reset();
+        $('#importExcelResult').hide().empty();
+        $('#modalImportExcel').modal('show');
+    });
+
+    $('#formImportExcel').on('submit', function(e) {
+        e.preventDefault();
+        var fd = new FormData(this);
+        var btn = $('#btnSubmitImport').prop('disabled', true).html('<i class="fas fa-spinner fa-spin"></i> Mengimpor...');
+        $.ajax({
+            url: BASE + '/ajax_import_excel',
+            type: 'POST',
+            data: fd,
+            processData: false,
+            contentType: false,
+            dataType: 'json',
+            success: function(res) {
+                btn.prop('disabled', false).html('<i class="fas fa-upload"></i> Mulai Import');
+                if (res && res.status === 'success') {
+                    var info = res.data || {};
+                    var detail = '<div class="alert alert-success py-2 mb-0">' + esc(res.msg) + '</div>';
+                    if (info.errors && info.errors.length) {
+                        detail += '<div class="alert alert-warning py-2 mt-2 mb-0"><strong>Catatan:</strong><br>' + info.errors.map(esc).join('<br>') + '</div>';
+                    }
+                    $('#importExcelResult').html(detail).show();
+                    loadList();
+                } else {
+                    Swal.fire('Gagal', res ? res.msg : 'Import Excel gagal.', 'error');
+                }
+            },
+            error: function() {
+                btn.prop('disabled', false).html('<i class="fas fa-upload"></i> Mulai Import');
+                Swal.fire('Error', 'Terjadi kesalahan jaringan saat import Excel.', 'error');
+            }
         });
     });
 

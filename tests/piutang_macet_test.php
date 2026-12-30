@@ -120,29 +120,68 @@ $remarkMsgNoJanji = Md_piutang_macet::buildRemarkMarketingNotifMessage(
 assertEq(strpos($remarkMsgNoJanji, 'Tgl Janji Bayar') === false, true, 'remark notif omits empty tgl janji');
 assertEq(strpos($remarkMsgNoJanji, 'Belum Jatuh Tempo') !== false, true, 'remark notif not yet due');
 
-// 8. computeSummaryPercentages
+// 8. computeSummaryPercentages (sesuai DASHBOARD TOTAL PIUTANG)
 $sumCalc = Md_piutang_macet::computeSummaryPercentages([
-    'total_piutang_count'   => 10,
-    'total_piutang_nominal' => 100000000.0,
-    'total_macet_count'     => 4,
-    'total_macet_nominal'   => 35000000.0,
-    'kritis_90_count'       => 1,
-    'kritis_90_nominal'     => 12500000.0,
+    'total_penjualan_aktif'     => 200000000.0,
+    'total_pembayaran_diterima' => 100000000.0,
+    'total_piutang_count'       => 10,
+    'total_piutang_nominal'     => 100000000.0,
+    'total_macet_count'         => 4,
+    'total_macet_nominal'       => 35000000.0,
+    'kritis_90_count'           => 1,
+    'kritis_90_nominal'         => 12500000.0,
 ]);
+assertEq($sumCalc['pembayaran_pct'], 50.0, 'pembayaran percentage');
+assertEq($sumCalc['macet_penjualan_pct'], 17.5, 'macet from penjualan percentage');
 assertEq($sumCalc['macet_pct'], 40.0, 'macet invoice percentage');
 assertEq($sumCalc['kritis_90_pct'], 10.0, 'kritis >90d invoice percentage');
 assertEq($sumCalc['macet_nominal_pct'], 35.0, 'macet nominal percentage');
+assertEq($sumCalc['belum_jt_nominal_pct'], 65.0, 'belum JT nominal percentage');
 assertEq($sumCalc['kritis_90_nominal_pct'], 12.5, 'kritis >90d nominal percentage');
 
 $sumZero = Md_piutang_macet::computeSummaryPercentages([
-    'total_piutang_count'   => 0,
-    'total_piutang_nominal' => 0.0,
-    'total_macet_count'     => 0,
-    'total_macet_nominal'   => 0.0,
-    'kritis_90_count'       => 0,
-    'kritis_90_nominal'     => 0.0,
+    'total_penjualan_aktif'     => 0.0,
+    'total_pembayaran_diterima' => 0.0,
+    'total_piutang_count'       => 0,
+    'total_piutang_nominal'     => 0.0,
+    'total_macet_count'         => 0,
+    'total_macet_nominal'       => 0.0,
+    'kritis_90_count'           => 0,
+    'kritis_90_nominal'         => 0.0,
 ]);
+assertEq($sumZero['pembayaran_pct'], 0.0, 'zero active safe pembayaran pct');
 assertEq($sumZero['macet_pct'], 0.0, 'zero active safe macet pct');
 assertEq($sumZero['kritis_90_pct'], 0.0, 'zero active safe kritis pct');
+
+// 9. parseExcelDate & parseRekapRow
+assertEq(Md_piutang_macet::parseExcelDate(46383), '2026-12-27', 'excel serial date');
+assertEq(Md_piutang_macet::parseExcelDate('28/12/2026'), '2026-12-28', 'd/m/Y date');
+$parsedCicil = Md_piutang_macet::parseRekapRow([
+    'A'      => "\tVYM.2025.N-0032",
+    'B'      => 45895,
+    'C'      => '010 BATAM SENTRA.pdf',
+    'C_LINK' => 'https://drive.google.com/file/d/xyz/view',
+    'D'      => 'Batam Sentra Diagnostika',
+    'E'      => 'TAMRIN',
+    'F'      => 'CICILAN',
+    'G'      => 12,
+    'H'      => 420000000,
+    'I'      => 126000000,
+    'J'      => 24500000,
+    'K'      => 7,
+    'L'      => 171500000,
+    'P'      => 46078,
+    'W'      => 'Sudah FU ke customer',
+    'AA'     => 'MASIH FU CRO',
+]);
+assertEq($parsedCicil['no_invoice'], 'VYM.2025.N-0032', 'rekap trim invoice');
+assertEq($parsedCicil['skema_bayar'], 'DP_CICILAN', 'rekap skema cicilan');
+assertEq($parsedCicil['tenor_cicilan'], 12, 'rekap tenor');
+assertEq($parsedCicil['nominal_dp'], 126000000.0, 'rekap dp');
+assertEq($parsedCicil['cicilan_diterima'], 171500000.0, 'rekap cicilan diterima');
+assertEq($parsedCicil['link_dokumen'], 'https://drive.google.com/file/d/xyz/view', 'rekap hyperlink');
+assertEq(strpos($parsedCicil['remark_text'], '[FU CRO] Sudah FU ke customer') !== false, true, 'rekap remark');
+
+assertEq(Md_piutang_macet::parseRekapRow(['A' => '', 'D' => 'Test', 'H' => 1000]), null, 'rekap skip empty invoice');
 
 echo "ALL TESTS PASSED\n";

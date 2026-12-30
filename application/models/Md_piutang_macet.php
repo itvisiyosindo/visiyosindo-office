@@ -485,6 +485,133 @@ class Md_piutang_macet extends CI_Model
     }
 
     /**
+     * Konversi nilai tanggal Excel (serial number atau string tanggal) ke YYYY-MM-DD.
+     */
+    public static function parseExcelDate($raw)
+    {
+        if ($raw === null || $raw === '') {
+            return null;
+        }
+        if (is_numeric($raw)) {
+            $num = (float) $raw;
+            if ($num > 20000 && $num < 80000) {
+                return gmdate('Y-m-d', (int) round(($num - 25569) * 86400));
+            }
+            return null;
+        }
+        $str = trim((string) $raw);
+        if ($str === '' || $str === '-' || $str === '0000-00-00') {
+            return null;
+        }
+        if (preg_match('/^(\d{4})-(\d{2})-(\d{2})/', $str, $m)) {
+            return $m[1] . '-' . $m[2] . '-' . $m[3];
+        }
+        if (preg_match('/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/', $str, $m)) {
+            return sprintf('%04d-%02d-%02d', (int) $m[3], (int) $m[2], (int) $m[1]);
+        }
+        $ts = strtotime($str);
+        return $ts ? date('Y-m-d', $ts) : null;
+    }
+
+    /**
+     * Parse satu baris sheet "Rekap Penjualan & Piutang" (kolom A..AC) menjadi array terstruktur.
+     */
+    public static function parseRekapRow(array $cols)
+    {
+        $g = function ($key) use ($cols) {
+            return isset($cols[$key]) ? trim((string) $cols[$key]) : '';
+        };
+
+        $noInvoice = preg_replace('/\s+/', ' ', $g('A'));
+        if (preg_match('/^\d+\.0+$/', $noInvoice)) {
+            $noInvoice = substr($noInvoice, 0, strpos($noInvoice, '.'));
+        }
+        $customerName = preg_replace('/\s+/', ' ', $g('D'));
+        $nominal      = self::parseNominal($cols['H'] ?? 0);
+
+        if ($noInvoice === '' || $customerName === '' || $nominal <= 0) {
+            return null;
+        }
+
+        $tglInvoice      = self::parseExcelDate($cols['B'] ?? null);
+        $jadwalBayar     = self::parseExcelDate($cols['P'] ?? null);
+        $targetTglBayar  = self::parseExcelDate($cols['X'] ?? null);
+        $marketingName   = preg_replace('/\s+/', ' ', $g('E'));
+        $jenisRaw        = strtoupper($g('F'));
+        $tenorOrTempo    = (int) round(self::parseNominal($cols['G'] ?? 0));
+        $dpDiterima      = max(0.0, self::parseNominal($cols['I'] ?? 0));
+        $cicilanPerBulan = max(0.0, self::parseNominal($cols['J'] ?? 0));
+        $cicilanKali     = max(0, (int) round(self::parseNominal($cols['K'] ?? 0)));
+        $cicilanDiterima = max(0.0, self::parseNominal($cols['L'] ?? 0));
+
+        if ($dpDiterima > $nominal) {
+            $dpDiterima = $nominal;
+        }
+
+        $isCicilan = (strpos($jenisRaw, 'CICIL') !== false || $dpDiterima > 0 || $cicilanPerBulan > 0 || $cicilanDiterima > 0);
+        $skemaBayar = $isCicilan ? 'DP_CICILAN' : 'TEMPO';
+        $tenorCicilan = ($skemaBayar === 'DP_CICILAN' && $tenorOrTempo > 0 && $tenorOrTempo <= 120) ? $tenorOrTempo : 0;
+
+        if (!$jadwalBayar) {
+            $tempoDays = ($skemaBayar === 'TEMPO' && $tenorOrTempo > 0) ? $tenorOrTempo : 30;
+            $baseTs = $tglInvoice ? strtotime($tglInvoice) : time();
+            $jadwalBayar = date('Y-m-d', $baseTs + ($tempoDays * 86400));
+        }
+
+        $linkRaw = $g('C_LINK') !== '' ? $g('C_LINK') : $g('C');
+        $linkDokumen = self::normalizeBuktiLink($linkRaw);
+        if ($linkDokumen === false) {
+            $linkDokumen = null;
+        }
+
+        $catatanParts = [];
+        if ($g('C') !== '' && !$linkDokumen) {
+            $catatanParts[] = 'Dokumen PJB: ' . $g('C');
+        }
+        if ($skemaBayar === 'TEMPO' && $tenorOrTempo > 0) {
+            $catatanParts[] = 'Tempo ' . $tenorOrTempo . ' hari';
+        }
+        if ($g('AA') !== '') {
+            $catatanParts[] = 'Status Tagihan: ' . $g('AA');
+        }
+        if ($g('AB') !== '') {
+            $catatanParts[] = 'Status Legal: ' . $g('AB');
+        }
+
+        $remarkParts = [];
+        if ($g('V') !== '') {
+            $remarkParts[] = '[FU Marketing] ' . $g('V');
+        }
+        if ($g('W') !== '') {
+            $remarkParts[] = '[FU CRO] ' . $g('W');
+        }
+        if ($g('Y') !== '') {
+            $remarkParts[] = '[Catatan Customer] ' . $g('Y');
+        }
+        if ($g('AC') !== '') {
+            $remarkParts[] = '[FU Legal] ' . $g('AC');
+        }
+
+        return [
+            'no_invoice'       => substr($noInvoice, 0, 120),
+            'tgl_invoice'      => $tglInvoice,
+            'customer_name'    => $customerName,
+            'marketing_name'   => $marketingName,
+            'skema_bayar'      => $skemaBayar,
+            'jadwal_bayar'     => $jadwalBayar,
+            'nominal_piutang'  => $nominal,
+            'nominal_dp'       => $dpDiterima,
+            'tenor_cicilan'    => $tenorCicilan,
+            'cicilan_kali'     => $cicilanKali,
+            'cicilan_diterima' => $cicilanDiterima,
+            'link_dokumen'     => $linkDokumen,
+            'catatan'          => !empty($catatanParts) ? implode(' | ', $catatanParts) : null,
+            'remark_text'      => !empty($remarkParts) ? implode("\n", $remarkParts) : '',
+            'tgl_janji_bayar'  => $targetTglBayar,
+        ];
+    }
+
+    /**
      * Susun pesan WA notifikasi ke Grup Marketing setiap kali ada remarks baru.
      */
     public static function buildRemarkMarketingNotifMessage($piutang, $pernyataan, $authorName, $authorRole = '', $tglJanji = '', $officeUrl = 'https://office.visiyosindo.id/piutang_macet')
@@ -550,6 +677,9 @@ class Md_piutang_macet extends CI_Model
         if (!empty($filters['skema_bayar']) && in_array($filters['skema_bayar'], ['TEMPO', 'DP_CICILAN'], true)) {
             $this->db->where('pm.skema_bayar', $filters['skema_bayar']);
         }
+        if (!empty($filters['tahun']) && (int) $filters['tahun'] > 2000) {
+            $this->db->where('YEAR(COALESCE(pm.tgl_invoice, pm.jadwal_bayar)) =', (int) $filters['tahun'], false);
+        }
 
         $rows = $this->db->order_by('pm.jadwal_bayar', 'ASC')->get()->result();
         if (empty($rows)) {
@@ -568,7 +698,7 @@ class Md_piutang_macet extends CI_Model
         foreach ($buktiRows as $b) {
             $pid = (int) $b->id_piutang;
             if (!isset($buktiMap[$pid])) {
-                $buktiMap[$pid] = ['total' => 0, 'pending' => 0, 'approved' => 0, 'rejected' => 0, 'cicilan_paid' => 0, 'latest' => $b];
+                $buktiMap[$pid] = ['total' => 0, 'pending' => 0, 'approved' => 0, 'rejected' => 0, 'cicilan_paid' => 0, 'dp_approved' => 0.0, 'latest' => $b];
             }
             $buktiMap[$pid]['total']++;
             if ($b->status_acc === 'PENDING') {
@@ -577,6 +707,8 @@ class Md_piutang_macet extends CI_Model
                 $buktiMap[$pid]['approved']++;
                 if (($b->jenis_bayar ?? '') === 'CICILAN') {
                     $buktiMap[$pid]['cicilan_paid']++;
+                } elseif (($b->jenis_bayar ?? '') === 'DP') {
+                    $buktiMap[$pid]['dp_approved'] = round($buktiMap[$pid]['dp_approved'] + (float) ($b->nominal_bayar ?? 0), 2);
                 }
             } elseif ($b->status_acc === 'REJECTED') {
                 $buktiMap[$pid]['rejected']++;
@@ -612,14 +744,23 @@ class Md_piutang_macet extends CI_Model
                 : 0;
             $sisaIdr = round((float) $r->sisa_piutang, 2);
 
-            $bInfo = $buktiMap[$pid] ?? ['total' => 0, 'pending' => 0, 'approved' => 0, 'rejected' => 0, 'cicilan_paid' => 0, 'latest' => null];
+            $bInfo = $buktiMap[$pid] ?? ['total' => 0, 'pending' => 0, 'approved' => 0, 'rejected' => 0, 'cicilan_paid' => 0, 'dp_approved' => 0.0, 'latest' => null];
             $kInfo = $ketMap[$pid] ?? ['total' => 0, 'latest' => null];
 
             if ($isLunas) {
                 $summary['lunas_count']++;
             } else {
+                $nomVal   = round((float) $r->nominal_piutang, 2);
+                $paidSum  = round((float) $r->total_terbayar, 2);
+                $dpSum    = min($paidSum, round((float) ($r->nominal_dp ?? 0) + (float) ($bInfo['dp_approved'] ?? 0), 2));
+                $cicilSum = round(max(0.0, $paidSum - $dpSum), 2);
+
                 $summary['total_piutang_count']++;
-                $summary['total_piutang_nominal'] = round($summary['total_piutang_nominal'] + $sisaIdr, 2);
+                $summary['total_penjualan_aktif']     = round($summary['total_penjualan_aktif'] + $nomVal, 2);
+                $summary['total_dp_diterima']         = round($summary['total_dp_diterima'] + $dpSum, 2);
+                $summary['total_cicilan_diterima']    = round($summary['total_cicilan_diterima'] + $cicilSum, 2);
+                $summary['total_pembayaran_diterima'] = round($summary['total_pembayaran_diterima'] + $paidSum, 2);
+                $summary['total_piutang_nominal']     = round($summary['total_piutang_nominal'] + $sisaIdr, 2);
                 if ($overdueDays > 0) {
                     $summary['total_macet_count']++;
                     $summary['total_macet_nominal'] = round($summary['total_macet_nominal'] + $sisaIdr, 2);
@@ -958,18 +1099,98 @@ class Md_piutang_macet extends CI_Model
         return (int) $this->db->insert_id();
     }
 
+    public function getAvailableYears()
+    {
+        $rows = $this->db->query("SELECT DISTINCT YEAR(COALESCE(tgl_invoice, jadwal_bayar)) AS thn FROM piutang_macet WHERE status = 1 AND COALESCE(tgl_invoice, jadwal_bayar) IS NOT NULL ORDER BY thn DESC")->result();
+        $years = [(int) date('Y')];
+        foreach ($rows as $r) {
+            $y = (int) ($r->thn ?? 0);
+            if ($y > 2000 && !in_array($y, $years, true)) {
+                $years[] = $y;
+            }
+        }
+        rsort($years);
+        return $years;
+    }
+
+    public function findActiveByNoInvoice($noInvoice)
+    {
+        return $this->db->from('piutang_macet')
+            ->where('status', 1)
+            ->where('LOWER(TRIM(no_invoice)) =', strtolower(trim((string) $noInvoice)))
+            ->limit(1)
+            ->get()->row();
+    }
+
+    public function findOrCreateCustomerByName($name)
+    {
+        $clean = trim(preg_replace('/\s+/', ' ', (string) $name));
+        if ($clean === '') {
+            return 0;
+        }
+        $row = $this->db->select('id_customer')
+            ->from('customer')
+            ->where('status', 1)
+            ->where('LOWER(TRIM(nama_customer)) =', strtolower($clean))
+            ->limit(1)
+            ->get()->row();
+        if ($row) {
+            return (int) $row->id_customer;
+        }
+        $likeRow = $this->db->select('id_customer')
+            ->from('customer')
+            ->where('status', 1)
+            ->like('nama_customer', $clean, 'both')
+            ->limit(1)
+            ->get()->row();
+        if ($likeRow) {
+            return (int) $likeRow->id_customer;
+        }
+        $this->db->insert('customer', [
+            'nama_customer'   => $clean,
+            'alamat_customer' => '-',
+            'contact'         => '-',
+            'status'          => 1,
+        ]);
+        return (int) $this->db->insert_id();
+    }
+
+    public function findMarketingByName($name, $fallbackId)
+    {
+        $clean = trim(preg_replace('/\s+/', ' ', (string) $name));
+        if ($clean === '' || strtoupper($clean) === 'KANTOR' || strtoupper($clean) === 'OFFICE') {
+            return ['id' => (int) $fallbackId, 'matched' => false];
+        }
+        $row = $this->db->select('pengguna_id')
+            ->from('pengguna')
+            ->where('status', 1)
+            ->like('nama', $clean, 'both')
+            ->order_by('pengguna_id', 'ASC')
+            ->limit(1)
+            ->get()->row();
+        if ($row) {
+            return ['id' => (int) $row->pengguna_id, 'matched' => true];
+        }
+        return ['id' => (int) $fallbackId, 'matched' => false];
+    }
+
     public static function computeSummaryPercentages(array $summary)
     {
         $aktifCount   = (int) ($summary['total_piutang_count'] ?? 0);
         $aktifNominal = (float) ($summary['total_piutang_nominal'] ?? 0);
+        $penjAktif    = (float) ($summary['total_penjualan_aktif'] ?? 0);
+        $bayarTotal   = (float) ($summary['total_pembayaran_diterima'] ?? 0);
         $macetCount   = (int) ($summary['total_macet_count'] ?? 0);
         $macetNominal = (float) ($summary['total_macet_nominal'] ?? 0);
         $kritisCount  = (int) ($summary['kritis_90_count'] ?? 0);
         $kritisNom    = (float) ($summary['kritis_90_nominal'] ?? 0);
 
+        $summary['pembayaran_pct']        = $penjAktif > 0 ? round(($bayarTotal / $penjAktif) * 100, 1) : 0.0;
+        $summary['macet_penjualan_pct']   = $penjAktif > 0 ? round(($macetNominal / $penjAktif) * 100, 1) : 0.0;
         $summary['macet_pct']             = $aktifCount > 0 ? round(($macetCount / $aktifCount) * 100, 1) : 0.0;
         $summary['kritis_90_pct']         = $aktifCount > 0 ? round(($kritisCount / $aktifCount) * 100, 1) : 0.0;
         $summary['macet_nominal_pct']     = $aktifNominal > 0 ? round(($macetNominal / $aktifNominal) * 100, 1) : 0.0;
+        $summary['belum_jt_nominal_pct']  = $aktifNominal > 0 ? round(max(0.0, 100.0 - $summary['macet_nominal_pct']), 1) : 0.0;
         $summary['kritis_90_nominal_pct'] = $aktifNominal > 0 ? round(($kritisNom / $aktifNominal) * 100, 1) : 0.0;
         return $summary;
     }
@@ -977,18 +1198,25 @@ class Md_piutang_macet extends CI_Model
     private function _emptySummary()
     {
         return [
-            'total_macet_count'     => 0,
-            'total_macet_nominal'   => 0.0,
-            'kritis_90_count'       => 0,
-            'kritis_90_nominal'     => 0.0,
-            'pending_acc_count'     => 0,
-            'total_piutang_count'   => 0,
-            'total_piutang_nominal' => 0.0,
-            'lunas_count'           => 0,
-            'macet_pct'             => 0.0,
-            'kritis_90_pct'         => 0.0,
-            'macet_nominal_pct'     => 0.0,
-            'kritis_90_nominal_pct' => 0.0,
+            'total_penjualan_aktif'     => 0.0,
+            'total_dp_diterima'         => 0.0,
+            'total_cicilan_diterima'    => 0.0,
+            'total_pembayaran_diterima' => 0.0,
+            'total_macet_count'         => 0,
+            'total_macet_nominal'       => 0.0,
+            'kritis_90_count'           => 0,
+            'kritis_90_nominal'         => 0.0,
+            'pending_acc_count'         => 0,
+            'total_piutang_count'       => 0,
+            'total_piutang_nominal'     => 0.0,
+            'lunas_count'               => 0,
+            'pembayaran_pct'            => 0.0,
+            'macet_penjualan_pct'       => 0.0,
+            'macet_pct'                 => 0.0,
+            'kritis_90_pct'             => 0.0,
+            'macet_nominal_pct'         => 0.0,
+            'belum_jt_nominal_pct'      => 0.0,
+            'kritis_90_nominal_pct'     => 0.0,
         ];
     }
 }

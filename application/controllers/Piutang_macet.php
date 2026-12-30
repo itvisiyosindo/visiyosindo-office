@@ -99,9 +99,10 @@ class Piutang_macet extends CI_Controller
         $page_data['page_name']      = 'v_piutang_macet';
         $page_data['page_title']     = 'Tracking Piutang';
         $page_data['page_desc']      = 'Input manual data piutang, skema DP & cicilan, jadwal pembayaran, bukti bayar (ACC Accounting/Finance), dan pernyataan customer';
-        $page_data['customers']      = $this->md_piutang_macet->getCustomerFilterOptions();
-        $page_data['marketings']     = $this->md_piutang_macet->getMarketingOptions();
-        $page_data['user_role']      = $this->_resolveUserRole();
+        $page_data['customers']       = $this->md_piutang_macet->getCustomerFilterOptions();
+        $page_data['marketings']      = $this->md_piutang_macet->getMarketingOptions();
+        $page_data['available_years'] = $this->md_piutang_macet->getAvailableYears();
+        $page_data['user_role']       = $this->_resolveUserRole();
         $page_data['can_manage']     = $this->_canManagePiutang();
         $page_data['can_upload']     = $this->_canUploadBukti();
         $page_data['can_acc']        = $this->_canAccBukti();
@@ -115,6 +116,7 @@ class Piutang_macet extends CI_Controller
         $this->_requireAjaxAccess();
         $res = $this->md_piutang_macet->getPiutangList([
             'mode'         => trim((string) $this->input->get_post('mode', true)) ?: 'semua_piutang',
+            'tahun'        => (int) $this->input->get_post('tahun', true),
             'id_customer'  => (int) $this->input->get_post('id_customer', true),
             'id_marketing' => (int) $this->input->get_post('id_marketing', true),
             'skema_bayar'  => strtoupper(trim((string) $this->input->get_post('skema_bayar', true))),
@@ -282,6 +284,192 @@ class Piutang_macet extends CI_Controller
             addLog('Tracking Piutang', 'Hapus piutang manual #' . $id . ' (' . $existing->no_invoice . ')');
         }
         ajaxReturnDie('success', 'Data piutang berhasil dihapus.');
+    }
+
+    /**
+     * Import data piutang dari file Excel "Rekap Penjualan & Piutang" (.xlsx / .xls).
+     */
+    public function ajax_import_excel()
+    {
+        $this->_requireAjaxAccess();
+        if (!$this->_canManagePiutang()) {
+            ajaxReturnDie('error', 'Akses ditolak: Anda tidak memiliki izin mengimpor data piutang.');
+        }
+        if (empty($_FILES['file_excel']['tmp_name']) || !is_uploaded_file($_FILES['file_excel']['tmp_name'])) {
+            ajaxReturnDie('error', 'File Excel belum dipilih.');
+        }
+        $ext = strtolower(pathinfo((string) ($_FILES['file_excel']['name'] ?? ''), PATHINFO_EXTENSION));
+        if (!in_array($ext, ['xlsx', 'xls'], true)) {
+            ajaxReturnDie('error', 'Format file harus .xlsx atau .xls.');
+        }
+        if ((int) ($_FILES['file_excel']['size'] ?? 0) > 10 * 1024 * 1024) {
+            ajaxReturnDie('error', 'Ukuran file maksimal 10 MB.');
+        }
+        if (!class_exists('\PhpOffice\PhpSpreadsheet\IOFactory')) {
+            ajaxReturnDie('error', 'Library PhpSpreadsheet tidak tersedia di server.');
+        }
+
+        try {
+            $spreadsheet = \PhpOffice\PhpSpreadsheet\IOFactory::load($_FILES['file_excel']['tmp_name']);
+        } catch (\Throwable $e) {
+            ajaxReturnDie('error', 'Gagal membaca file Excel: ' . $e->getMessage());
+        }
+
+        $sheet = $spreadsheet->getSheetByName('Rekap Penjualan & Piutang');
+        if (!$sheet) {
+            foreach ($spreadsheet->getAllSheets() as $candidate) {
+                if (stripos($candidate->getTitle(), 'rekap') !== false) {
+                    $sheet = $candidate;
+                    break;
+                }
+            }
+        }
+        if (!$sheet) {
+            $sheet = $spreadsheet->getActiveSheet();
+        }
+
+        $highestRow = (int) $sheet->getHighestDataRow();
+        $headerRow = 4;
+        for ($r = 1; $r <= min(10, $highestRow); $r++) {
+            $aVal = strtolower(trim((string) $sheet->getCell('A' . $r)->getFormattedValue()));
+            $dVal = strtolower(trim((string) $sheet->getCell('D' . $r)->getFormattedValue()));
+            if (strpos($aVal, 'invoice') !== false && strpos($dVal, 'customer') !== false) {
+                $headerRow = $r;
+                break;
+            }
+        }
+
+        $uid   = (int) sessPenggunaId();
+        $uname = (string) sessNama();
+        $role  = $this->_resolveUserRole();
+        $now   = date('Y-m-d H:i:s');
+        $colKeys = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'J', 'K', 'L', 'P', 'V', 'W', 'X', 'Y', 'AA', 'AB', 'AC'];
+
+        $imported = 0;
+        $skipped  = 0;
+        $errors   = [];
+
+        for ($r = $headerRow + 1; $r <= $highestRow; $r++) {
+            $cols = [];
+            foreach ($colKeys as $ck) {
+                $cell = $sheet->getCell($ck . $r);
+                $val  = in_array($ck, ['B', 'P', 'X', 'H', 'I', 'J', 'K', 'L'], true)
+                    ? $cell->getCalculatedValue()
+                    : $cell->getFormattedValue();
+                $cols[$ck] = $val;
+            }
+            $linkCell = $sheet->getCell('C' . $r);
+            if ($linkCell->hasHyperlink()) {
+                $cols['C_LINK'] = (string) $linkCell->getHyperlink()->getUrl();
+            }
+
+            $parsed = Md_piutang_macet::parseRekapRow($cols);
+            if (!$parsed) {
+                continue;
+            }
+
+            if ($this->md_piutang_macet->findActiveByNoInvoice($parsed['no_invoice'])) {
+                $skipped++;
+                continue;
+            }
+
+            $idCustomer = $this->md_piutang_macet->findOrCreateCustomerByName($parsed['customer_name']);
+            if ($idCustomer <= 0) {
+                $errors[] = 'Baris ' . $r . ' (' . $parsed['no_invoice'] . '): gagal memproses customer.';
+                continue;
+            }
+
+            $mkt = $this->md_piutang_macet->findMarketingByName($parsed['marketing_name'], $uid);
+            $catatan = $parsed['catatan'];
+            if (!$mkt['matched'] && $parsed['marketing_name'] !== '') {
+                $catatan = trim(($catatan ? ($catatan . ' | ') : '') . 'Marketing Excel: ' . $parsed['marketing_name']);
+            }
+
+            $initCalc = Md_piutang_macet::computePaymentSummary($parsed['nominal_piutang'], 0.0, $parsed['nominal_dp']);
+            $newId = $this->md_piutang_macet->insertPiutang([
+                'id_invoice_ref'  => null,
+                'no_invoice'      => $parsed['no_invoice'],
+                'tgl_invoice'     => $parsed['tgl_invoice'],
+                'no_po'           => null,
+                'id_customer'     => $idCustomer,
+                'id_marketing'    => (int) $mkt['id'],
+                'skema_bayar'     => $parsed['skema_bayar'],
+                'jadwal_bayar'    => $parsed['jadwal_bayar'],
+                'nominal_piutang' => $parsed['nominal_piutang'],
+                'nominal_dp'      => $parsed['nominal_dp'],
+                'tenor_cicilan'   => $parsed['tenor_cicilan'],
+                'total_terbayar'  => $initCalc['total_terbayar'],
+                'sisa_piutang'    => $initCalc['sisa_piutang'],
+                'status_piutang'  => $initCalc['status_piutang'],
+                'link_dokumen'    => $parsed['link_dokumen'],
+                'catatan'         => $catatan ?: null,
+                'created_by'      => $uid,
+                'created_by_name' => $uname,
+                'created_by_role' => $role,
+                'created_at'      => $now,
+                'status'          => 1,
+            ]);
+
+            if ($newId <= 0) {
+                $errors[] = 'Baris ' . $r . ' (' . $parsed['no_invoice'] . '): gagal simpan ke database.';
+                continue;
+            }
+
+            // Simpan saldo cicilan yang sudah diterima sebagai bukti APPROVED agar recalculatePiutang() tetap akurat
+            if ($parsed['cicilan_diterima'] > 0) {
+                $ketCicilan = 'Import saldo cicilan diterima dari Excel' . ($parsed['cicilan_kali'] > 0 ? (' (' . $parsed['cicilan_kali'] . 'x)') : '');
+                $this->md_piutang_macet->insertBukti([
+                    'id_piutang'        => $newId,
+                    'id_invoice'        => 0,
+                    'id_customer'       => $idCustomer,
+                    'tgl_bayar'         => $parsed['tgl_invoice'] ?: date('Y-m-d'),
+                    'jenis_bayar'       => 'CICILAN',
+                    'cicilan_ke'        => $parsed['cicilan_kali'] > 0 ? $parsed['cicilan_kali'] : null,
+                    'nominal_bayar'     => $parsed['cicilan_diterima'],
+                    'jadwal_berikutnya' => null,
+                    'file_bukti'        => null,
+                    'file_nama_asli'    => null,
+                    'keterangan'        => $ketCicilan,
+                    'uploaded_by'       => $uid,
+                    'uploaded_by_name'  => $uname,
+                    'uploaded_by_role'  => $role,
+                    'status_acc'        => 'APPROVED',
+                    'acc_by'            => $uid,
+                    'acc_by_name'       => $uname,
+                    'acc_at'            => $now,
+                    'acc_note'          => 'Auto-ACC hasil import Excel',
+                    'created_at'        => $now,
+                ]);
+                $this->md_piutang_macet->recalculatePiutang($newId);
+            }
+
+            if ($parsed['remark_text'] !== '') {
+                $this->md_piutang_macet->insertKeterangan([
+                    'id_piutang'          => $newId,
+                    'id_invoice'          => 0,
+                    'id_customer'         => $idCustomer,
+                    'pernyataan_customer' => $parsed['remark_text'],
+                    'tgl_janji_bayar'     => $parsed['tgl_janji_bayar'],
+                    'created_by'          => $uid,
+                    'created_by_name'     => $uname,
+                    'created_by_role'     => $role,
+                    'created_at'          => $now,
+                ]);
+            }
+
+            $imported++;
+        }
+
+        if (function_exists('addLog')) {
+            addLog('Tracking Piutang', 'Import Excel piutang: ' . $imported . ' masuk, ' . $skipped . ' dilewati (duplikat)');
+        }
+
+        $msg = 'Import selesai: ' . $imported . ' data berhasil diimpor' . ($skipped > 0 ? (', ' . $skipped . ' dilewati (sudah ada)') : '') . (!empty($errors) ? (', ' . count($errors) . ' gagal') : '') . '.';
+        ajaxReturnDie('success', $msg, [
+            'imported' => $imported,
+            'skipped'  => $skipped,
+            'errors'   => array_slice($errors, 0, 10),
+        ]);
     }
 
     public function ajax_upload_bukti()
