@@ -45,4 +45,25 @@ foreach (['1', '4', '-3', '3 hari', ''] as $total) {
 }
 assert(Md_surat_part_two::cekTotalHariCuti('0', 0)['valid'] === false);
 
+// 7. Pilihan backup boleh satu nilai atau beberapa, tanpa duplikat dan nilai kosong
+assert(Md_surat_part_two::daftarIdBackup('') === []);
+assert(Md_surat_part_two::daftarIdBackup('201') === [201]);
+assert(Md_surat_part_two::daftarIdBackup(['201', '', '200', '201']) === [201, 200]);
+
+// 8. Tanda tangan: atasan di kanan baris pertama, backup mengisi kolom lainnya
+$backup = function ($id, $tercatat = 1) { return (object)['id_pengguna' => $id, 'nama' => 'B' . $id, 'jabatan' => 'Staf', 'disetujui' => 0, 'tercatat' => $tercatat]; };
+$atasan = (object)['pengguna_id' => 9, 'nama' => 'Atasan', 'jabatan' => 'Staf'];
+$susun = function ($daftar, $atasan) {
+	return array_map(function ($baris) {
+		return array_map(function ($t) { return $t['id'] ?? null; }, $baris);
+	}, Md_surat_part_two::susunTtdPendukung($daftar, $atasan, false));
+};
+assert($susun([], null) === []);
+assert($susun([$backup(1, 0)], null) === []);
+assert($susun([], $atasan) === [[null, null, 9]]);
+assert($susun([$backup(1)], null) === [[1, null, null]]);
+assert($susun([$backup(1)], $atasan) === [[1, null, 9]]);
+assert($susun([$backup(1), $backup(2)], $atasan) === [[1, 2, 9]]);
+assert($susun([$backup(1), $backup(2), $backup(3)], $atasan) === [[1, 2, 9], [3, null, null]]);
+
 echo "OK\n";
