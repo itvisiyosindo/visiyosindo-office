@@ -991,6 +991,9 @@ function getSuratDetailUrl($data)
 		if (strpos($kodeUpper, '/STG/') !== false || strpos($kodeUpper, '/ST/') !== false || strpos($nama, 'surat tugas') !== false) {
 			return 'https://office.visiyosindo.id/surat/show/detail_surat/st/' . $id . '/1';
 		}
+		if (strpos($kodeUpper, '/SK.DIR/HRGA/SGM/') !== false) {
+			return 'https://office.visiyosindo.id/skd_sgm/detail/' . $id;
+		}
 		if (strpos($kodeUpper, '/SK.DIR/') !== false || strpos($kodeUpper, '/SKD/') !== false || strpos($nama, 'keputusan direksi') !== false) {
 			return 'https://office.visiyosindo.id/surat/show/detail_surat/skd/' . $id . '/1';
 		}

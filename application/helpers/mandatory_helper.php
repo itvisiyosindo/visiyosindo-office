@@ -290,6 +290,12 @@ function getLogTargetUrl($jenis_aksi = '', $keterangan = '', $log_id = null, $pe
 		return 'visilab';
 	}
 
+	// Surat Keputusan Direksi SGM (dicek sebelum kode surat umum agar tidak diarahkan ke SKD VYM)
+	if (preg_match('#\d+/SK\.DIR/HRGA/SGM/[IVX]+/\d{4}#', $ket, $m)) {
+		$row = $CI->db->table_exists('skd_sgm') ? $CI->db->select('id')->from('skd_sgm')->where('kode', $m[0])->where('is_deleted', 0)->limit(1)->get()->row() : null;
+		return !empty($row) ? 'skd_sgm/detail/' . (int) $row->id : 'skd_sgm';
+	}
+
 	// 5. Extract Surat Codes
 	if (preg_match('/([0-9A-Za-z\.\-\/]+(?:VYM|PT\.VYM|PKU|S\.App|AppDir|FP|SPP|PBOK|PKK|PPPA|PPA|GC|KG|AHK|SPD|PD|SD|PB|SP|STG|ST|SKD|REKOM|BA|MR|CUTI|IJK|IZIN|STA|STFP|STP|SPI|PO|PPKK|SKORS|PRA)[0-9A-Za-z\.\-\/]*)/i', $ket, $m)) {
 		$kode = trim($m[1], ' :;.,"\'');
