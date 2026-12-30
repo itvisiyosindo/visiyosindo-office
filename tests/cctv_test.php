@@ -237,4 +237,16 @@ if (function_exists('imagecreatetruecolor') && function_exists('imagejpeg')) {
     assertEq(strlen($comp) < strlen($rawHd), true, 'GD compressed JPEG is smaller than raw HD');
 }
 
+// 12. Cctv::resolveExternalUrl validation
+if (!class_exists('CI_Controller')) {
+    class CI_Controller {}
+}
+require_once __DIR__ . '/../application/controllers/Cctv.php';
+assertEq(Cctv::resolveExternalUrl('https://cctv.visiyosindo.id'), 'https://cctv.visiyosindo.id', 'accepts valid https url');
+assertEq(Cctv::resolveExternalUrl('  http://103.1.2.3:8080/live  '), 'http://103.1.2.3:8080/live', 'trims valid http url');
+assertEq(Cctv::resolveExternalUrl('javascript:alert(1)'), '', 'rejects javascript scheme');
+assertEq(Cctv::resolveExternalUrl('/cctv'), '', 'rejects relative path to prevent redirect loop');
+assertEq(Cctv::resolveExternalUrl("https://cctv.example.com\r\nX-Injected: 1"), '', 'rejects header injection');
+assertEq(Cctv::resolveExternalUrl(''), '', 'empty returns empty');
+
 echo "ALL CCTV TESTS PASSED\n";

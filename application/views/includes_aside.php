@@ -209,10 +209,14 @@
 					</li>
 
 					<?php if (function_exists('canAccessCctv') && canAccessCctv()) { ?>
-						<li class="<?= $page_name == 'v_cctv' ? 'nav-active' : '' ?>">
-							<a class="nav-link" href="<?= base_url('cctv') ?>">
+						<?php
+						$cctvExtRaw = isset($_ENV['CCTV_EXTERNAL_URL']) ? $_ENV['CCTV_EXTERNAL_URL'] : getenv('CCTV_EXTERNAL_URL');
+						$cctvHasExt = (bool) preg_match('#^https?://#i', trim((string) $cctvExtRaw));
+						?>
+						<li class="<?= ($page_name == 'v_cctv' || $page_name == 'v_cctv_redirect') ? 'nav-active' : '' ?>">
+							<a class="nav-link" href="<?= base_url('cctv') ?>"<?= $cctvHasExt ? ' target="_blank" rel="noopener noreferrer"' : '' ?>>
 								<i class="fas fa-video text-info" aria-hidden="true"></i>
-								<span>Live CCTV <span class="badge badge-warning ml-1" style="font-size:10px;">BETA</span></span>
+								<span>Live CCTV<?= $cctvHasExt ? ' <i class="fas fa-external-link-alt ml-1" style="font-size:10px;opacity:.7;"></i>' : '' ?></span>
 							</a>
 						</li>
 					<?php } ?>
