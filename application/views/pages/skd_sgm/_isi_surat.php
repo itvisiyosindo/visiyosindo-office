@@ -13,6 +13,10 @@ $labelStatus = [
     Md_skd_sgm::STATUS_DISETUJUI => 'Disetujui secara elektronik',
     Md_skd_sgm::STATUS_DITOLAK   => 'Ditolak',
 ][$status];
+// Cap hanya di hasil cetak surat yang disetujui, sama seperti SKD VYM.
+// File cap disimpan di server (uploads/ tidak masuk git) agar tidak ikut tersebar lewat repo.
+$capImg   = $ttdDir . 'stample_sgm.png';
+$adaCap   = !empty($cetak) && $status === Md_skd_sgm::STATUS_DISETUJUI && is_file(FCPATH . $capImg);
 $links    = Md_skd_sgm::parseLinks($surat->link_lampiran);
 $tembusan = Md_skd_sgm::parseTembusan($surat->tembusan);
 $dasar    = rtrim(trim((string) $surat->isi1), ',');
@@ -25,8 +29,9 @@ $dasar    = rtrim(trim((string) $surat->isi1), ',');
     .skd-surat .isi table { border-collapse: collapse; width: 100%; }
     .skd-surat .isi table td, .skd-surat .isi table th { border: 1px solid #333; padding: 4px 8px; }
     .skd-surat .ttd { width: 250px; margin-left: auto; page-break-inside: avoid; }
-    .skd-surat .ttd-gambar { height: 80px; display: flex; align-items: center; }
-    .skd-surat .ttd-gambar img { max-height: 75px; max-width: 200px; }
+    .skd-surat .ttd-gambar { position: relative; height: 80px; display: flex; align-items: center; }
+    .skd-surat .ttd-gambar img { max-height: 75px; max-width: 200px; position: relative; z-index: 2; }
+    .skd-surat .ttd-gambar img.cap { position: absolute; left: -38px; top: -22px; width: 130px; max-width: none; max-height: none; opacity: .85; mix-blend-mode: multiply; z-index: 1; }
     .skd-surat .catatan { margin-top: 16px; font-size: 10pt; word-break: break-word; page-break-inside: avoid; }
     .skd-surat .catatan ol { margin: 2px 0 0; padding-left: 22px; }
 </style>
@@ -48,6 +53,9 @@ $dasar    = rtrim(trim((string) $surat->isi1), ',');
         Pada Tanggal : <?= date('d-m-Y', strtotime($surat->tgl_surat)) ?><br>
         <strong>PT. Sumpah Gajah Mada</strong>
         <div class="ttd-gambar">
+            <?php if ($adaCap): ?>
+                <img src="<?= base_url($capImg) ?>" alt="Cap PT. Sumpah Gajah Mada" class="cap">
+            <?php endif; ?>
             <?php if (is_file(FCPATH . $ttdImg)): ?>
                 <img src="<?= base_url($ttdImg) ?>" alt="<?= $labelStatus ?>">
             <?php else: ?>

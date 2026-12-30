@@ -26,7 +26,7 @@
     <div class="a4">
         <div>
             <img class="kop" src="<?= base_url('assets/img/spp_sgm_kop.png') ?>" alt="Kop PT. Sumpah Gajah Mada">
-            <?php include __DIR__ . '/_isi_surat.php'; ?>
+            <?php $cetak = true; include __DIR__ . '/_isi_surat.php'; ?>
         </div>
         <img class="kop" src="<?= base_url('assets/img/spp_sgm_footer.jpg') ?>" alt="Footer PT. Sumpah Gajah Mada">
     </div>
