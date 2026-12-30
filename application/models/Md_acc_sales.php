@@ -242,6 +242,7 @@ class Md_acc_sales extends CI_Model
                 `no_kwitansi` VARCHAR(60) NOT NULL,
                 `tgl_kwitansi` DATE NOT NULL,
                 `kategori` ENUM('DP','CICILAN','PELUNASAN','LAINNYA') NOT NULL DEFAULT 'DP',
+                `id_invoice` INT(11) NULL DEFAULT NULL,
                 `id_customer` INT(11) NULL DEFAULT NULL,
                 `terima_dari` VARCHAR(220) NOT NULL,
                 `no_referensi` VARCHAR(100) NULL DEFAULT NULL,
@@ -258,6 +259,9 @@ class Md_acc_sales extends CI_Model
                 KEY `idx_acc_kwt_tgl` (`tgl_kwitansi`, `status`)
             ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;");
         }
+        $this->_addColumnsIfMissing('acc_kwitansi_manual', [
+            'id_invoice' => "INT(11) NULL DEFAULT NULL AFTER `kategori`",
+        ]);
 
         $db->db_debug        = $origDebug;
         self::$tablesChecked = true;
@@ -1015,6 +1019,19 @@ class Md_acc_sales extends CI_Model
             $inv->delivery_history = $this->db->group_end()
                 ->order_by('pb.tgl_keluar', 'ASC')
                 ->order_by('pb.id_pengeluaran_barang', 'ASC')
+                ->get()
+                ->result();
+        }
+
+        // Riwayat Kwitansi Manual yang terhubung ke Invoice ini
+        $inv->kwitansi_history = [];
+        if ($this->_tableExistsDirect('acc_kwitansi_manual') && $this->_colExistsDirect('acc_kwitansi_manual', 'id_invoice')) {
+            $inv->kwitansi_history = $this->db->select('id, no_kwitansi, tgl_kwitansi, kategori, currency_code, nominal, untuk_pembayaran')
+                ->from('acc_kwitansi_manual')
+                ->where('id_invoice', (int) $idInvoice)
+                ->where('status', 'AKTIF')
+                ->order_by('tgl_kwitansi', 'ASC')
+                ->order_by('id', 'ASC')
                 ->get()
                 ->result();
         }
@@ -2624,6 +2641,23 @@ class Md_acc_sales extends CI_Model
        KWITANSI MANUAL (NON-JURNAL: DP / CICILAN / PELUNASAN / BEBAS)
        ========================================================================= */
 
+    public function getInvoiceOptionsForKwitansi()
+    {
+        if (!$this->_tableExistsDirect('invoice')) {
+            return [];
+        }
+        return $this->db->select('i.id_invoice, i.no_invoice, i.tgl_invoice, i.no_po, i.id_customer, c.nama_customer, i.currency_code, i.grand_total_dec, i.piutang_tagih_dec, i.sisa_piutang_dec, i.status_posting, i.status_bayar')
+            ->from('invoice i')
+            ->join('customer c', 'c.id_customer = i.id_customer', 'left')
+            ->where('i.status', 1)
+            ->where('i.status_posting !=', 'VOID')
+            ->order_by('i.tgl_invoice', 'DESC')
+            ->order_by('i.id_invoice', 'DESC')
+            ->limit(250)
+            ->get()
+            ->result();
+    }
+
     public function getKwitansiList($filters = [])
     {
         if (!$this->_tableExistsDirect('acc_kwitansi_manual')) {
@@ -2706,6 +2740,7 @@ class Md_acc_sales extends CI_Model
             'no_kwitansi'      => $noKwt,
             'tgl_kwitansi'     => $tgl,
             'kategori'         => $kat,
+            'id_invoice'       => !empty($d['id_invoice']) ? (int) $d['id_invoice'] : null,
             'id_customer'      => !empty($d['id_customer']) ? (int) $d['id_customer'] : null,
             'terima_dari'      => $terima,
             'no_referensi'     => trim((string) ($d['no_referensi'] ?? '')) ?: null,

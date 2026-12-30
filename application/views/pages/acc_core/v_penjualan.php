@@ -318,6 +318,10 @@
                                         <h6 class="font-weight-bold text-primary border-bottom pb-2 mb-2"><i class="fas fa-truck mr-1"></i> Riwayat Pengiriman</h6>
                                         <div id="invDeliveryHistoryList"></div>
                                     </div>
+                                    <div class="border rounded p-3 bg-white mb-3" id="invKwitansiHistoryCard" style="font-size:13px;display:none;">
+                                        <h6 class="font-weight-bold text-success border-bottom pb-2 mb-2"><i class="fas fa-receipt mr-1"></i> Riwayat Kwitansi (DP / Cicilan / Manual)</h6>
+                                        <div id="invKwitansiHistoryList"></div>
+                                    </div>
                                     <div class="border rounded p-3 bg-white" id="invReturnHistoryCard" style="font-size:13px;display:none;">
                                         <h6 class="font-weight-bold text-danger border-bottom pb-2 mb-2"><i class="fas fa-undo-alt mr-1"></i> Riwayat Retur Penjualan</h6>
                                         <div id="invReturnHistoryList"></div>
@@ -728,6 +732,21 @@ document.addEventListener('DOMContentLoaded', function() {
                 '</div>';
         });
         $('#invDeliveryHistoryList').html(delHtml || '<div class="text-muted small py-2">Belum ada riwayat pengiriman (Surat Jalan) yang terhubung.</div>');
+
+        var kwts = inv.kwitansi_history || [];
+        if (kwts.length) {
+            var kwtHtml = '';
+            kwts.forEach(function(kw) {
+                kwtHtml += '<div class="d-flex justify-content-between align-items-start py-2 border-bottom">' +
+                    '<div><a href="' + baseUrl + 'acc_kwitansi/print_kwitansi/' + kw.id + '" target="_blank" class="font-weight-bold text-success acc-code">' + esc(kw.no_kwitansi) + '</a> <span class="badge badge-light border">' + esc(kw.kategori || 'KWITANSI') + '</span><div class="small text-muted">' + fmtDmy(kw.tgl_kwitansi) + ' &bull; ' + esc(kw.untuk_pembayaran || '') + '</div></div>' +
+                    '<div class="font-weight-bold acc-num text-right text-nowrap">' + esc(kw.currency_code || curr) + ' ' + fmtNum(kw.nominal) + '</div>' +
+                    '</div>';
+            });
+            $('#invKwitansiHistoryList').html(kwtHtml);
+            $('#invKwitansiHistoryCard').show();
+        } else {
+            $('#invKwitansiHistoryCard').hide();
+        }
 
         if (rets.length) {
             var retHtml = '';

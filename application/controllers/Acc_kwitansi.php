@@ -39,6 +39,7 @@ class Acc_kwitansi extends CI_Controller
         $page_data['page_title']     = 'Kwitansi Manual (DP / Cicilan / Pelunasan)';
         $page_data['page_desc']      = 'Pembuatan & Arsip Kwitansi Bebas di Luar Invoice (Non-Jurnal)';
         $page_data['customers']      = $this->md_acc_sales->getCustomerOptions();
+        $page_data['invoices']       = $this->md_acc_sales->getInvoiceOptionsForKwitansi();
         $page_data['currencies']     = $this->md_acc_core->getMataUangList(true);
         $page_data['default_dari']   = date('Y-01-01');
         $page_data['default_sampai'] = date('Y-12-31');
@@ -76,6 +77,7 @@ class Acc_kwitansi extends CI_Controller
         }
         $post = [
             'id'               => (int) $this->input->post('id', true),
+            'id_invoice'       => (int) $this->input->post('id_invoice', true),
             'no_kwitansi'      => trim((string) $this->input->post('no_kwitansi', true)),
             'tgl_kwitansi'     => trim((string) $this->input->post('tgl_kwitansi', true)),
             'kategori'         => trim((string) $this->input->post('kategori', true)),

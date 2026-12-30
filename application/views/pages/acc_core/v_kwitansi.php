@@ -68,7 +68,28 @@
                 <input type="hidden" name="id" id="kwt_id" value="0">
                 <div class="modal-body">
                     <div class="alert alert-light border py-2 mb-3 small text-muted">
-                        <i class="fas fa-info-circle text-primary mr-1"></i> Kwitansi ini bersifat <strong>dokumen cetak &amp; arsip (Non-Jurnal)</strong> — cocok untuk DP, cicilan bertanggal beda, atau kwitansi syarat pencairan RS di luar invoice.
+                        <i class="fas fa-info-circle text-primary mr-1"></i> Kwitansi ini bersifat <strong>dokumen cetak &amp; arsip (Non-Jurnal)</strong> — bisa tarik data dari <strong>Invoice</strong> atau isi bebas di luar invoice (DP / cicilan / pelunasan).
+                    </div>
+                    <div class="form-group">
+                        <label class="acc-form-label"><i class="fas fa-file-invoice text-primary mr-1"></i>Tarik dari Faktur Penjualan / Invoice <small class="text-muted">(opsional — otomatis isi Customer, Ref, &amp; Nominal)</small></label>
+                        <select class="form-control" name="id_invoice" id="kwt_inv">
+                            <option value="">-- Tanpa Invoice (Kwitansi Bebas / Manual) --</option>
+                            <?php foreach (($invoices ?? []) as $iv):
+                                $ivTot  = (float) ($iv->piutang_tagih_dec > 0 ? $iv->piutang_tagih_dec : $iv->grand_total_dec);
+                                $ivSisa = (float) ($iv->sisa_piutang_dec > 0 ? $iv->sisa_piutang_dec : $ivTot);
+                                $ivCurr = $iv->currency_code ?: 'IDR';
+                            ?>
+                                <option value="<?= (int) $iv->id_invoice ?>"
+                                    data-no="<?= htmlspecialchars((string) $iv->no_invoice) ?>"
+                                    data-po="<?= htmlspecialchars((string) ($iv->no_po ?? '')) ?>"
+                                    data-cust="<?= htmlspecialchars((string) ($iv->nama_customer ?? '')) ?>"
+                                    data-curr="<?= htmlspecialchars((string) $ivCurr) ?>"
+                                    data-total="<?= $ivTot ?>"
+                                    data-sisa="<?= $ivSisa ?>">
+                                    <?= htmlspecialchars($iv->no_invoice . ' — ' . ($iv->nama_customer ?: 'Customer') . ' (' . $ivCurr . ' ' . number_format($ivTot, 0, ',', '.') . ' | Sisa: ' . number_format($ivSisa, 0, ',', '.') . ')') ?>
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
                     </div>
                     <div class="form-row">
                         <div class="form-group col-md-4">
@@ -146,8 +167,37 @@ document.addEventListener('DOMContentLoaded', function() {
         return n.toLocaleString('id-ID', { minimumFractionDigits: dec, maximumFractionDigits: dec });
     }
     if ($.fn.select2) {
+        $('#kwt_inv').select2({ width: '100%', dropdownParent: $('#modalKwt'), allowClear: true, placeholder: '-- Tanpa Invoice (Kwitansi Bebas / Manual) --' });
         $('#kwt_terima').select2({ width: '100%', dropdownParent: $('#modalKwt'), tags: true, allowClear: true, placeholder: '-- Pilih / Ketik Nama Customer --' });
     }
+    var isLoadingEditKwt = false;
+    function buildKwtDesc(kat, noInv, noPo) {
+        var prefix = kat === 'DP' ? 'Pembayaran Uang Muka (DP)' : (kat === 'CICILAN' ? 'Pembayaran Cicilan / Termin' : (kat === 'PELUNASAN' ? 'Pelunasan Pembayaran' : 'Pembayaran'));
+        return prefix + ' atas Faktur Penjualan No. ' + noInv + (noPo ? (' (PO No. ' + noPo + ')') : '');
+    }
+    $('#kwt_inv').on('change', function() {
+        if (isLoadingEditKwt) return;
+        var $op = $(this).find('option:selected');
+        if (!$op.val()) return;
+        var noInv = $op.attr('data-no') || '';
+        var noPo  = $op.attr('data-po') || '';
+        var cust  = $op.attr('data-cust') || '';
+        var curr  = $op.attr('data-curr') || 'IDR';
+        var sisa  = parseFloat($op.attr('data-sisa') || '0');
+        var tot   = parseFloat($op.attr('data-total') || '0');
+        if (cust) setCustomerVal(cust);
+        $('#kwt_curr').val(curr);
+        $('#kwt_ref').val(noInv + (noPo ? (' / PO ' + noPo) : ''));
+        $('#kwt_nom').val(sisa > 0 ? sisa : tot);
+        $('#kwt_untuk').val(buildKwtDesc($('#kwt_kat').val(), noInv, noPo));
+    });
+    $('#kwt_kat').on('change', function() {
+        if (isLoadingEditKwt) return;
+        var $op = $('#kwt_inv option:selected');
+        if ($op.val()) {
+            $('#kwt_untuk').val(buildKwtDesc($(this).val(), $op.attr('data-no') || '', $op.attr('data-po') || ''));
+        }
+    });
     function setCustomerVal(val) {
         var v = val ? String(val) : '';
         if (v !== '' && !$('#kwt_terima option').filter(function(){ return $(this).val() === v; }).length) {
@@ -201,7 +251,10 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#kwt_tgl').val('<?= date('Y-m-d') ?>');
         $('#kwt_kat').val('DP');
         $('#kwt_curr').val('IDR');
+        isLoadingEditKwt = true;
+        $('#kwt_inv').val('').trigger('change');
         setCustomerVal('');
+        isLoadingEditKwt = false;
         $('#mdlKwtTitle').text('Buat Kwitansi Manual Baru');
         $('#modalKwt').modal('show');
     });
@@ -210,7 +263,9 @@ document.addEventListener('DOMContentLoaded', function() {
         $.getJSON(baseUrl + 'acc_kwitansi/ajax_get/' + $(this).data('id'), function(res) {
             if (!res || res.status !== 'success' || !res.data) return;
             var r = res.data;
+            isLoadingEditKwt = true;
             $('#kwt_id').val(r.id);
+            $('#kwt_inv').val(r.id_invoice ? String(r.id_invoice) : '').trigger('change');
             $('#kwt_no').val(r.no_kwitansi || '');
             $('#kwt_tgl').val(r.tgl_kwitansi || '');
             $('#kwt_kat').val(r.kategori || 'LAINNYA');
@@ -220,6 +275,7 @@ document.addEventListener('DOMContentLoaded', function() {
             $('#kwt_ref').val(r.no_referensi || '');
             $('#kwt_cat').val(r.catatan || '');
             $('#kwt_untuk').val(r.untuk_pembayaran || '');
+            isLoadingEditKwt = false;
             $('#mdlKwtTitle').text('Edit Kwitansi: ' + (r.no_kwitansi || ''));
             $('#modalKwt').modal('show');
         });
