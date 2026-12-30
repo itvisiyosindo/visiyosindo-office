@@ -162,7 +162,9 @@ $bulanLabels = [
 			<div class="col-md-2 col-sm-4 col-6 mb-2">
 				<label class="omset-filter-label" for="fltSource">Sumber Data</label>
 				<select class="form-control form-control-sm" id="fltSource">
-					<option value="po_masuk" selected>PO Masuk (Realtime)</option>
+					<option value="auto" selected>Otomatis (2027+: Invoice)</option>
+					<option value="invoice">Invoice Accounting (Tgl Invoice)</option>
+					<option value="po_masuk">PO Masuk (Realtime)</option>
 					<option value="target_penjualan">Realisasi Target (Histori)</option>
 				</select>
 			</div>
@@ -242,7 +244,7 @@ $bulanLabels = [
 		</div>
 		<div class="col-lg-3 col-md-6 mb-3">
 			<div class="omset-card omset-kpi kpi-amber mb-0">
-				<div class="omset-kpi-label">Jumlah PO / Deal</div>
+				<div class="omset-kpi-label" id="kpiTrxLabel">Jumlah PO / Deal</div>
 				<div class="omset-kpi-value" id="kpiTotalTrx">0</div>
 				<div class="omset-kpi-sub" id="kpiAvgTrx">Rata-rata: Rp 0 / transaksi</div>
 			</div>
@@ -586,9 +588,10 @@ document.addEventListener('DOMContentLoaded', function () {
 		const s = d.summary;
 		const m = d.meta;
 
-		$('#omsetPeriodeBadge').text(m.periode_label);
+		$('#omsetPeriodeBadge').text(m.periode_label + (m.source_label ? (' • ' + m.source_label) : ''));
 		$('#omsetLastUpdate').text('Update: ' + m.server_time);
 		$('#kpiModeLabel').text(m.source === 'target_penjualan' ? 'Realisasi Target' : (m.nilai_mode === 'grand_total' ? 'Grand Total' : 'DPP'));
+		$('#kpiTrxLabel').text(m.source === 'invoice' ? 'Jumlah Invoice Final' : 'Jumlah PO / Deal');
 		$('#kpiTotalOmset').text(fmtRp(s.total_omset));
 		$('#kpiAltNominal').text(
 			m.nilai_mode === 'grand_total'

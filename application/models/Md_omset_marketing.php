@@ -38,6 +38,44 @@ class Md_omset_marketing extends CI_Model
 
     public const CRO_MEMBER_IDS         = [725, 72, 747];
     public const AFTER_SALES_MEMBER_IDS = [755, 737];
+    public const INVOICE_CUTOFF_YEAR    = 2027;
+
+    /**
+     * Mulai tahun 2027, sumber omset default otomatis mengambil dari Invoice Accounting (POSTED, non-Proforma)
+     * berdasarkan tanggal & bulan terbit invoice; tahun <= 2026 tetap memakai PO Masuk kecuali dipilih manual.
+     */
+    public static function resolveEffectiveSource($requestedSource, $tahun)
+    {
+        $req = strtolower(trim((string) $requestedSource));
+        if (in_array($req, ['invoice', 'po_masuk', 'target_penjualan'], true)) {
+            return $req;
+        }
+        return ((int) $tahun >= self::INVOICE_CUTOFF_YEAR) ? 'invoice' : 'po_masuk';
+    }
+
+    /**
+     * Hitung nilai bersih DPP & Grand Total Invoice (IDR) setelah dikurangi retur penjualan dan dikali kurs.
+     */
+    public static function computeInvoiceNetIdr($dppOrig, $grandOrig, $returOrig = 0.0, $kurs = 1.0, $legacyTotalRaw = '')
+    {
+        $k = (float) $kurs;
+        if ($k <= 0) {
+            $k = 1.0;
+        }
+        $legacyClean = str_replace(['.', ','], '', trim((string) $legacyTotalRaw));
+        $legacyVal   = ($legacyClean !== '' && ctype_digit($legacyClean)) ? (float) $legacyClean : 0.0;
+        $grossGrand  = ((float) $grandOrig > 0) ? (float) $grandOrig : $legacyVal;
+        $grossDpp    = ((float) $dppOrig > 0) ? (float) $dppOrig : $grossGrand;
+        $retur       = max(0.0, (float) $returOrig);
+        $netGrand    = max(0.0, $grossGrand - $retur);
+        $returRatio  = ($grossGrand > 0 && $retur > 0) ? min(1.0, $retur / $grossGrand) : 0.0;
+        $netDpp      = max(0.0, $grossDpp * (1.0 - $returRatio));
+
+        return [
+            'dpp_idr'         => round($netDpp * $k, 2),
+            'grand_total_idr' => round($netGrand * $k, 2),
+        ];
+    }
 
     /**
      * Grup kanonik PO / Omset / Achievement Marketing:
@@ -506,7 +544,6 @@ class Md_omset_marketing extends CI_Model
 
     public function getOmsetData(array $params)
     {
-        $source        = ($params['source'] ?? 'po_masuk') === 'target_penjualan' ? 'target_penjualan' : 'po_masuk';
         $periode       = in_array($params['periode'] ?? 'bulanan', ['harian', 'mingguan', 'bulanan', 'tahunan'], true) ? $params['periode'] : 'bulanan';
         $tahun         = (int) ($params['tahun'] ?? date('Y'));
         $bulan         = (int) ($params['bulan'] ?? date('n'));
@@ -523,15 +560,25 @@ class Md_omset_marketing extends CI_Model
 
         $range      = $this->getDateRange($periode, $tahun, $bulan, $minggu, $tanggal);
         $targetYear = ($periode === 'harian') ? (int) substr($range['start'], 0, 4) : $tahun;
+        $source     = self::resolveEffectiveSource($params['source'] ?? 'auto', $targetYear);
         $mappingMap = $this->getMappingMap();
         $targetMap  = $this->getTargetMap($targetYear, $range['target_months'], $range['target_factor']);
 
-        $rawRows = ($source === 'po_masuk')
-            ? $this->fetchPoMasukRows($range['start'], $range['end'], $statusFilter)
-            : $this->fetchTargetAchievedRows($range['start'], $range['end']);
+        if ($source === 'invoice') {
+            $rawRows = $this->fetchInvoiceRows($range['start'], $range['end']);
+        } elseif ($source === 'po_masuk') {
+            $rawRows = $this->fetchPoMasukRows($range['start'], $range['end'], $statusFilter);
+        } else {
+            $rawRows = $this->fetchTargetAchievedRows($range['start'], $range['end']);
+        }
 
         $poItemsByPo = [];
-        if ($source === 'po_masuk' && !empty($rawRows)) {
+        if ($source === 'invoice' && !empty($rawRows)) {
+            $invIds = array_map(function ($r) {
+                return (int) $r['ref_id'];
+            }, $rawRows);
+            $poItemsByPo = $this->fetchInvoiceItemsGrouped($invIds);
+        } elseif ($source === 'po_masuk' && !empty($rawRows)) {
             $poIds = array_map(function ($r) {
                 return (int) $r['ref_id'];
             }, $rawRows);
@@ -921,9 +968,14 @@ class Md_omset_marketing extends CI_Model
             $trendCounts[] = (int) $b['count'];
         }
 
+        $sourceLabel = $source === 'invoice'
+            ? 'Invoice Accounting (Final)'
+            : ($source === 'target_penjualan' ? 'Realisasi Target (Histori)' : 'PO Masuk (Realtime)');
+
         return [
             'meta' => [
                 'source'        => $source,
+                'source_label'  => $sourceLabel,
                 'periode'       => $periode,
                 'periode_label' => $range['label'],
                 'date_start'    => $range['start'],
@@ -955,6 +1007,185 @@ class Md_omset_marketing extends CI_Model
             'by_produk'    => array_slice($byProdukList, 0, 50),
             'transactions' => $transactions,
         ];
+    }
+
+    private function fetchInvoiceRows($start, $end)
+    {
+        if (!$this->db->table_exists('invoice')) {
+            return [];
+        }
+        $hasIdPoMasuk = $this->db->field_exists('id_po_masuk', 'invoice');
+        $hasPoTable   = $this->db->table_exists('po_masuk');
+
+        $poSelect = ($hasIdPoMasuk && $hasPoTable)
+            ? ', p.id_sales AS po_id_sales, p.nama_sales AS po_nama_sales, p.is_visilab AS po_is_visilab, up.nama AS po_user_nama, up.jabatan AS po_user_jabatan, up.id_divisi AS po_user_divisi, up.file_foto AS po_user_foto, up.is_active AS po_user_is_active'
+            : ', NULL AS po_id_sales, NULL AS po_nama_sales, 0 AS po_is_visilab, NULL AS po_user_nama, NULL AS po_user_jabatan, 0 AS po_user_divisi, NULL AS po_user_foto, 0 AS po_user_is_active';
+
+        $this->db->select("
+            i.id_invoice,
+            i.no_invoice,
+            i.tgl_invoice,
+            i.no_po,
+            i.id_marketing,
+            i.dpp_dec,
+            i.grand_total_dec,
+            i.total_retur_dec,
+            i.total_keseluruhan,
+            i.kurs,
+            i.status_bayar,
+            c.nama_customer,
+            u.nama AS user_nama,
+            u.jabatan AS user_jabatan,
+            u.id_divisi AS user_divisi,
+            u.file_foto AS user_foto,
+            u.is_active AS user_is_active
+            {$poSelect}
+        ", false);
+        $this->db->from('invoice i');
+        $this->db->join('customer c', 'c.id_customer = i.id_customer', 'left');
+        $this->db->join('pengguna u', 'u.pengguna_id = IF(i.id_marketing = 737, 747, i.id_marketing)', 'left', false);
+        if ($hasIdPoMasuk && $hasPoTable) {
+            $this->db->join('po_masuk p', 'p.id_po = i.id_po_masuk AND p.deleted = 0', 'left', false);
+            $this->db->join('pengguna up', 'up.pengguna_id = IF(p.id_sales = 737, 747, p.id_sales)', 'left', false);
+        }
+        $this->db->where('i.status', 1);
+        $this->db->where('i.status_posting', 'POSTED');
+        $this->db->where("(i.jenis_faktur IS NULL OR i.jenis_faktur <> 'PROFORMA')", null, false);
+        $this->db->where('i.tgl_invoice >=', $start);
+        $this->db->where('i.tgl_invoice <=', $end);
+        $this->db->order_by('i.tgl_invoice', 'DESC');
+        $this->db->order_by('i.id_invoice', 'DESC');
+        $rows = $this->db->get()->result();
+
+        // Batch fallback lookup ke po_masuk berdasarkan no_po untuk invoice yang belum punya id_po_masuk
+        $poByNoPo = [];
+        if ($hasPoTable && !empty($rows)) {
+            $needNoPo = [];
+            foreach ($rows as $r) {
+                $np = trim((string) ($r->no_po ?? ''));
+                if (empty($r->po_id_sales) && $np !== '' && $np !== '-') {
+                    $needNoPo[$np] = $np;
+                }
+            }
+            if (!empty($needNoPo)) {
+                $poRows = $this->db->select('p.id_po, p.no_po, p.id_sales, p.nama_sales, p.is_visilab, u.nama AS user_nama, u.jabatan AS user_jabatan, u.id_divisi AS user_divisi, u.file_foto AS user_foto, u.is_active AS user_is_active')
+                    ->from('po_masuk p')
+                    ->join('pengguna u', 'u.pengguna_id = IF(p.id_sales = 737, 747, p.id_sales)', 'left', false)
+                    ->where('p.deleted', 0)
+                    ->where_in('p.no_po', array_values($needNoPo))
+                    ->order_by('p.id_po', 'ASC')
+                    ->get()
+                    ->result();
+                foreach ($poRows as $pr) {
+                    $k = strtolower(trim((string) $pr->no_po));
+                    if ($k !== '') {
+                        $poByNoPo[$k] = $pr;
+                    }
+                }
+            }
+        }
+
+        $out = [];
+        foreach ($rows as $r) {
+            $poKey  = strtolower(trim((string) ($r->no_po ?? '')));
+            $fbPo   = ($poKey !== '' && isset($poByNoPo[$poKey])) ? $poByNoPo[$poKey] : null;
+            $poUid  = !empty($r->po_id_sales) ? (int) $r->po_id_sales : ($fbPo ? (int) $fbPo->id_sales : 0);
+            $poNama = !empty($r->po_user_nama) ? (string) $r->po_user_nama : (!empty($r->po_nama_sales) ? (string) $r->po_nama_sales : ($fbPo ? (string) ($fbPo->user_nama ?: $fbPo->nama_sales) : ''));
+            $poVis  = !empty($r->po_is_visilab) ? 1 : ($fbPo ? (int) $fbPo->is_visilab : 0);
+
+            $invUid  = (int) ($r->id_marketing ?? 0);
+            $invNama = trim((string) ($r->user_nama ?? ''));
+            $invNorm = $this->normalizeMarketingGroup($invUid, $invNama, $poVis);
+
+            if (!empty($invNorm['is_canonical'])) {
+                $useUid     = $invUid;
+                $useNama    = $invNama;
+                $useRaw     = $invNama;
+                $useJabatan = (string) ($r->user_jabatan ?? '');
+                $useFoto    = (string) ($r->user_foto ?? '');
+                $useDiv     = (int) ($r->user_divisi ?? 0);
+                $useAct     = (int) ($r->user_is_active ?? 0);
+                $useVis     = $poVis ?: ($invUid === self::GROUP_ID_VISILAB ? 1 : 0);
+            } elseif ($poUid > 0 && !empty($this->normalizeMarketingGroup($poUid, $poNama, $poVis)['is_canonical'])) {
+                $useUid     = $poUid;
+                $useNama    = preg_replace('/\s*\([^)]*\)\s*$/', '', $poNama);
+                $useRaw     = $poNama;
+                $useJabatan = !empty($r->po_user_jabatan) ? (string) $r->po_user_jabatan : ($fbPo ? (string) ($fbPo->user_jabatan ?? '') : '');
+                $useFoto    = !empty($r->po_user_foto) ? (string) $r->po_user_foto : ($fbPo ? (string) ($fbPo->user_foto ?? '') : '');
+                $useDiv     = !empty($r->po_user_divisi) ? (int) $r->po_user_divisi : ($fbPo ? (int) ($fbPo->user_divisi ?? 0) : 0);
+                $useAct     = !empty($r->po_user_is_active) ? (int) $r->po_user_is_active : ($fbPo ? (int) ($fbPo->user_is_active ?? 0) : 0);
+                $useVis     = $poVis;
+            } else {
+                // Invoice langsung dari Accounting tanpa sales personal masuk ke Kantor / CRO agar omset tetap terhitung utuh
+                $useUid     = self::GROUP_ID_CRO;
+                $useNama    = 'CRO (Syarifah Annisa)';
+                $useRaw     = $invNama !== '' ? $invNama : 'CRO';
+                $useJabatan = 'Customer Relationship Officer & Agata';
+                $useFoto    = '';
+                $useDiv     = 0;
+                $useAct     = 1;
+                $useVis     = $poVis;
+            }
+
+            $net = self::computeInvoiceNetIdr(
+                $r->dpp_dec ?? 0,
+                $r->grand_total_dec ?? 0,
+                $r->total_retur_dec ?? 0,
+                $r->kurs ?? 1,
+                $r->total_keseluruhan ?? ''
+            );
+
+            $out[] = [
+                'ref_id'              => (int) $r->id_invoice,
+                'kode'                => $r->no_invoice ?: ('INV-' . $r->id_invoice),
+                'no_po'               => $r->no_po ?: '-',
+                'tanggal'             => $r->tgl_invoice,
+                'nama_customer'       => $r->nama_customer ?: '-',
+                'marketing_id'        => $useUid,
+                'nama_marketing'      => trim((string) $useNama),
+                'nama_sales_raw'      => trim((string) $useRaw),
+                'jabatan'             => $useJabatan,
+                'foto_url'            => self::buildFotoUrl($useFoto),
+                'id_divisi'           => $useDiv,
+                'is_active'           => $useAct,
+                'is_visilab'          => $useVis,
+                'nominal_dpp'         => $net['dpp_idr'],
+                'nominal_grand_total' => $net['grand_total_idr'],
+                'produk_ringkas'      => '',
+                'status_label'        => strtoupper((string) ($r->status_bayar ?: 'POSTED')),
+                'detail_url'          => base_url('acc_penjualan/print_invoice/' . (int) $r->id_invoice),
+            ];
+        }
+        return $out;
+    }
+
+    private function fetchInvoiceItemsGrouped(array $invIds)
+    {
+        if (empty($invIds) || !$this->db->table_exists('detail_barang_invoice')) {
+            return [];
+        }
+        $rows = $this->db->select('dbi.id_invoice, dbi.qty, dbi.harga, dbi.discount, b.nama_barang, b.kode_barang')
+            ->from('detail_barang_invoice dbi')
+            ->join('barang b', 'b.id_barang = dbi.id_barang', 'left')
+            ->where('dbi.status', 1)
+            ->where_in('dbi.id_invoice', $invIds)
+            ->get()
+            ->result();
+
+        $grouped = [];
+        foreach ($rows as $r) {
+            $qty   = (float) ($r->qty ?? 0);
+            $harga = (float) ($r->harga ?? 0);
+            $disc  = (float) ($r->discount ?? 0);
+            $total = max(0.0, ($qty * $harga) - $disc);
+            $grouped[(int) $r->id_invoice][] = [
+                'nama_produk' => trim((string) ($r->nama_barang ?: 'Produk / Jasa')),
+                'tipe_barang' => trim((string) ($r->kode_barang ?? '')),
+                'qty'         => $qty,
+                'total_harga' => $total,
+            ];
+        }
+        return $grouped;
     }
 
     private function fetchPoMasukRows($start, $end, $statusFilter)

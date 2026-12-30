@@ -275,7 +275,7 @@ $bulanNames = [
 					<h4 class="mpac-title">Marketing Performance &amp; Achievement Center</h4>
 					<span class="mpac-live"><span class="mpac-live-dot"></span> REAL-TIME</span>
 				</div>
-				<div class="mpac-sub">Monitoring Top Sales Achievement (PO Masuk) &amp; Best Performance Activity Acquisition Tim Marketing</div>
+				<div class="mpac-sub mpac-sub-source">Monitoring Top Sales Achievement (2027+: Invoice Accounting, ≤2026: PO Masuk) &amp; Best Performance Activity Acquisition Tim Marketing</div>
 			</div>
 		</div>
 		<div class="d-flex align-items-center flex-wrap" style="gap: 7px;">
@@ -303,14 +303,14 @@ $bulanNames = [
 		<div class="mpac-kpi" style="background: #f0fdf4; border-color: #bbf7d0;">
 			<span class="mpac-kpi-ic" style="background: #dcfce7; color: #15803d;"><i class="fas fa-shopping-cart"></i></span>
 			<div style="min-width: 0;">
-				<div class="mpac-kpi-lbl">Total Nilai PO</div>
+				<div class="mpac-kpi-lbl mpac-kpi-po-val-lbl">Total Nilai PO</div>
 				<div class="mpac-kpi-val mpac-kpi-po-val" style="color: #14532d;">Rp 0</div>
 			</div>
 		</div>
 		<div class="mpac-kpi" style="background: #eff6ff; border-color: #bfdbfe;">
 			<span class="mpac-kpi-ic" style="background: #dbeafe; color: #1d4ed8;"><i class="fas fa-file-invoice"></i></span>
 			<div style="min-width: 0;">
-				<div class="mpac-kpi-lbl">Total PO</div>
+				<div class="mpac-kpi-lbl mpac-kpi-po-cnt-lbl">Total PO</div>
 				<div class="mpac-kpi-val mpac-kpi-po-cnt" style="color: #1e3a8a;">0 Transaksi</div>
 			</div>
 		</div>
@@ -501,8 +501,10 @@ $bulanNames = [
 				}
 				var rank = r.rank || (idx + 1);
 				var valTxt = mode === 'sales' ? fmtCompactRp(r.omset) : (r.total_poin + ' Poin');
+				var isInvSrc = lastSalesData && lastSalesData.meta && lastSalesData.meta.source === 'invoice';
+				var unitLbl = isInvSrc ? 'Inv' : 'PO';
 				var metaTxt = mode === 'sales'
-					? (r.transaksi + ' PO &bull; ' + (Number(r.pct_kontribusi) || 0).toFixed(1) + '%')
+					? (r.transaksi + ' ' + unitLbl + ' &bull; ' + (Number(r.pct_kontribusi) || 0).toFixed(1) + '%')
 					: ((Number(r.pct_kontribusi) || 0).toFixed(1) + '% &bull; ' + r.presentasi_demo + ' Demo');
 				var canDetail = (mode === 'sales' && r.can_view_detail !== false);
 				var clickAttr = canDetail
@@ -551,13 +553,15 @@ $bulanNames = [
 			var visTrx   = Number(row.visilab_transaksi) || 0;
 			var showSplit = (mId === 105 || mId === 745 || (regTrx > 0 && visTrx > 0));
 
+			var isInvSrc = meta.source === 'invoice';
+			var docNoun  = isInvSrc ? 'Invoice' : 'PO';
 			var html = '<div class="row mb-3" style="margin-left:-5px;margin-right:-5px;">' +
 				'<div class="col-4 px-1"><div class="mpac-split-card" style="background:#eff6ff;border-color:#bfdbfe;">' +
-					'<div style="font-size:10.5px;color:#1d4ed8;font-weight:700;">TOTAL NILAI PO</div>' +
+					'<div style="font-size:10.5px;color:#1d4ed8;font-weight:700;">TOTAL NILAI ' + docNoun.toUpperCase() + '</div>' +
 					'<div style="font-size:15px;font-weight:800;color:#1e3a8a;">' + fmtRp(row.omset) + '</div>' +
 				'</div></div>' +
 				'<div class="col-4 px-1"><div class="mpac-split-card">' +
-					'<div style="font-size:10.5px;color:#475569;font-weight:700;">JUMLAH PO</div>' +
+					'<div style="font-size:10.5px;color:#475569;font-weight:700;">JUMLAH ' + docNoun.toUpperCase() + '</div>' +
 					'<div style="font-size:15px;font-weight:800;color:#0f172a;">' + (row.transaksi || 0) + ' Transaksi</div>' +
 				'</div></div>' +
 				'<div class="col-4 px-1"><div class="mpac-split-card" style="background:#f0fdf4;border-color:#bbf7d0;">' +
@@ -573,22 +577,22 @@ $bulanNames = [
 					'<div class="mpac-split-card" style="background:#f8fafc;border-color:#cbd5e1;">' +
 						'<div style="font-size:11px;font-weight:700;color:#334155;"><i class="fas fa-briefcase mr-1 text-primary"></i>' + esc(row.nama) + ' (Reguler)</div>' +
 						'<div style="font-size:15px;font-weight:800;color:#0f172a;margin-top:3px;">' + fmtRp(regOmset) + '</div>' +
-						'<div style="font-size:11px;color:#64748b;">' + regTrx + ' PO</div>' +
+						'<div style="font-size:11px;color:#64748b;">' + regTrx + ' ' + docNoun + '</div>' +
 					'</div>' +
 					'<div class="mpac-split-card" style="background:#f5f3ff;border-color:#ddd6fe;">' +
 						'<div style="font-size:11px;font-weight:700;color:#6d28d9;"><i class="fas fa-flask mr-1"></i>' + esc(row.nama) + ' Visilab</div>' +
 						'<div style="font-size:15px;font-weight:800;color:#4c1d95;margin-top:3px;">' + fmtRp(visOmset) + '</div>' +
-						'<div style="font-size:11px;color:#6d28d9;">' + visTrx + ' PO</div>' +
+						'<div style="font-size:11px;color:#6d28d9;">' + visTrx + ' ' + docNoun + '</div>' +
 					'</div>' +
 				'</div>';
 			}
 
-			html += '<div class="font-weight-bold text-dark mb-2" style="font-size:12.5px;">Rincian PO Masuk (' + trx.length + ')</div>';
+			html += '<div class="font-weight-bold text-dark mb-2" style="font-size:12.5px;">' + (isInvSrc ? 'Rincian Invoice Final' : 'Rincian PO Masuk') + ' (' + trx.length + ')</div>';
 			if (!trx.length) {
-				html += '<div class="text-center text-muted py-3" style="font-size:12px;">Belum ada transaksi PO pada periode ini.</div>';
+				html += '<div class="text-center text-muted py-3" style="font-size:12px;">Belum ada transaksi ' + docNoun + ' pada periode ini.</div>';
 			} else {
 				html += '<div class="table-responsive"><table class="mpac-table"><thead><tr>' +
-					'<th>Tanggal</th><th>No PO / Kode</th><th>Customer</th><th>Kategori</th><th class="text-right">Nilai PO</th><th>Status</th>' +
+					'<th>Tanggal</th><th>' + (isInvSrc ? 'No Invoice / PO' : 'No PO / Kode') + '</th><th>Customer</th><th>Kategori</th><th class="text-right">Nilai ' + docNoun + '</th><th>Status</th>' +
 				'</tr></thead><tbody>';
 				trx.forEach(function (t) {
 					var isVis = parseInt(t.is_visilab, 10) === 1 || t.type_marketing === 'Visilab';
@@ -620,7 +624,10 @@ $bulanNames = [
 			var m = d.meta || {};
 			var list = d.by_marketing || [];
 			var activeList = list.filter(function (r) { return (Number(r.omset) || 0) > 0; });
-			root.querySelector('.mpac-sales-periode-lbl').textContent = m.periode_label || '-';
+			var isInvSrc = m.source === 'invoice';
+			root.querySelector('.mpac-sales-periode-lbl').textContent = (m.periode_label || '-') + (isInvSrc ? ' • Invoice' : '');
+			root.querySelector('.mpac-kpi-po-val-lbl').textContent    = isInvSrc ? 'Total Omset Invoice' : 'Total Nilai PO';
+			root.querySelector('.mpac-kpi-po-cnt-lbl').textContent    = isInvSrc ? 'Total Invoice' : 'Total PO';
 			root.querySelector('.mpac-kpi-po-val').textContent        = fmtRp(s.total_omset);
 			root.querySelector('.mpac-kpi-po-cnt').textContent        = (s.total_transaksi || 0) + ' Transaksi';
 			root.querySelector('.mpac-sync-time').textContent         = 'Update terakhir: ' + (m.server_time || '-');
@@ -653,8 +660,8 @@ $bulanNames = [
 			renderPodium(podiumWrap, activeList, 'sales');
 
 			var html = '<table class="mpac-table"><thead><tr>' +
-				'<th>Rank</th><th>Marketing</th><th class="text-right">Nilai PO</th>' +
-				'<th class="text-center">PO</th><th class="text-right">Achievement</th>' +
+				'<th>Rank</th><th>Marketing</th><th class="text-right">' + (isInvSrc ? 'Omset Invoice' : 'Nilai PO') + '</th>' +
+				'<th class="text-center">' + (isInvSrc ? 'Inv' : 'PO') + '</th><th class="text-right">Achievement</th>' +
 				'</tr></thead><tbody>';
 			activeList.slice(0, 10).forEach(function (r) {
 				var hasOmset = (Number(r.omset) || 0) > 0;
@@ -750,7 +757,7 @@ $bulanNames = [
 		}
 
 		function loadSales() {
-			var qs = 'source=po_masuk&marketing_only=1&periode=' + encodeURIComponent(state.salesPeriode) +
+			var qs = 'source=auto&marketing_only=1&periode=' + encodeURIComponent(state.salesPeriode) +
 				'&tahun=' + encodeURIComponent(state.tahun) +
 				'&bulan=' + encodeURIComponent(state.bulan) +
 				(state.salesPeriode === 'harian' && state.salesTanggal ? ('&tanggal=' + encodeURIComponent(state.salesTanggal)) : '');
