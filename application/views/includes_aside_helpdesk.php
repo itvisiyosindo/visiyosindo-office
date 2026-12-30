@@ -134,6 +134,9 @@
 													'surat/v_pengajuan_izin_cuti',
 													'surat/v_aju_izin_cuti',
 													'surat/v_lainnya',
+													'skd_sgm/v_list_skd_sgm',
+													'skd_sgm/v_form_skd_sgm',
+													'skd_sgm/v_detail_skd_sgm',
 													'surat/v_aju_berita_acara',
 													'surat/v_surat_list_berita_acara',
 													'surat/v_pengajuan_berita_acara',
@@ -703,7 +706,7 @@
 							<?php
 							// if (isAdminInventory() || isGA() || sessPenggunaId() == '33' || sessPenggunaId() == '69' || sessPenggunaId() == '23' || sessPenggunaId() == '54') { 
 							?>
-							<li class="nav-parent <?= in_array($page_name, ['surat/v_lainnya', 'surat/v_aju_berita_acara', 'surat/v_surat_list_berita_acara', 'surat/v_pengajuan_berita_acara', 'surat/v_detail_berita_acara', 'surat/v_paklaring', 'surat/v_detail_paklaring', 'surat/v_aju_paklaring']) ? 'nav-active' : '' ?>">
+							<li class="nav-parent <?= in_array($page_name, ['surat/v_lainnya', 'skd_sgm/v_list_skd_sgm', 'skd_sgm/v_form_skd_sgm', 'skd_sgm/v_detail_skd_sgm', 'surat/v_aju_berita_acara', 'surat/v_surat_list_berita_acara', 'surat/v_pengajuan_berita_acara', 'surat/v_detail_berita_acara', 'surat/v_paklaring', 'surat/v_detail_paklaring', 'surat/v_aju_paklaring']) ? 'nav-active' : '' ?>">
 								<a class="nav-link" href="<?= base_url('surat/lainnya') ?>">
 									<span>Surat Lainnya</span>
 								</a>

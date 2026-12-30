@@ -422,6 +422,32 @@
             </div>
         </div>
 
+        <!-- 8b. SURAT KEPUTUSAN DIREKSI SGM -->
+        <div class="col-xl-4 col-md-6 mb-4 surat-item" data-category="direksi" data-name="surat keputusan direksi sgm skd kebijakan sumpah gajah mada">
+            <div class="surat-card">
+                <div>
+                    <div class="surat-card-header">
+                        <div class="surat-icon-wrapper" style="background: #dcfce7; color: #15803d;">
+                            <i class="fas fa-stamp"></i>
+                        </div>
+                        <div class="surat-title-area">
+                            <span class="surat-tag" style="background: #dcfce7; color: #166534;">Legal & Direksi</span>
+                            <h3 class="surat-title">Surat Keputusan Direksi SGM</h3>
+                        </div>
+                    </div>
+                    <p class="surat-desc">Penerbitan surat ketetapan kebijakan dan keputusan direksi PT. Sumpah Gajah Mada.</p>
+                </div>
+                <div class="surat-actions">
+                    <a href="<?= base_url('skd_sgm') ?>" class="surat-btn-action surat-btn-persetujuan" title="Persetujuan SKD SGM">
+                        <i class="fas fa-check-circle"></i> Persetujuan
+                    </a>
+                    <a href="<?= base_url('skd_sgm/pengajuan') ?>" class="surat-btn-action surat-btn-pengajuan" title="Pengajuan SKD SGM">
+                        <i class="fas fa-paper-plane"></i> Pengajuan
+                    </a>
+                </div>
+            </div>
+        </div>
+
         <?php 
         // 9. SURAT KUASA
         if (isAdmin() || isGa() || sessPenggunaId() == '33') { ?>
