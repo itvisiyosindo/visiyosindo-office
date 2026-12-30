@@ -81,7 +81,11 @@ class Surat_part_two extends CI_Controller
       } else if ($param2 == 'cuti') {
         $page_data['switch']        = $this->id_navbar();
         $page_data['data_sijk']      = $this->md_surat_part_two->getCutiById($param3);
-        $cuti                       = $this->md_surat_part_two->getCutiById($param3);
+        $cuti                       = $page_data['data_sijk'];
+        if (empty($cuti)) {
+          show_404();
+          return;
+        }
         if ($cuti[0]->id_Sijk > 1) {
           $page_data['page_name']     = 'surat/v_detail_izin_cuti';
         } else {
@@ -495,8 +499,20 @@ class Surat_part_two extends CI_Controller
         ajaxReturnDie('error', $cekKuota['message']);
       }
 
-      //menambah pengajuan Surat Izin Meninggalkan Pekerjaan
-      $this->md_surat_part_two->reset_increment("surat_cuti_tahunan");
+      $totalHari = trim((string)$this->input->post('total', TRUE));
+      $cekHari   = Md_surat_part_two::cekTotalHariCuti($totalHari, $this->md_surat_part_two->hitungHariKerja($tgl_awal_db, $tgl_akhir_db));
+      if (!$cekHari['valid']) {
+        ajaxReturnDie('error', $cekHari['message']);
+      }
+
+      $this->load->model('md_dashboard');
+      $tahunCuti = (int)date('Y', strtotime($tgl_awal_db));
+      $sisaCuti  = $this->md_dashboard->getSisaCutiUntukPengajuan(sessPenggunaId(), $tahunCuti);
+      if ((int)$totalHari > $sisaCuti) {
+        ajaxReturnDie('error', 'Pengajuan ditolak: sisa cuti Anda tahun ' . $tahunCuti . ' tinggal ' . max(0, $sisaCuti) . ' hari (termasuk pengajuan yang masih diproses).');
+      }
+
+      $this->md_surat_part_two->ensureCutiBackupColumns();
       $idFpp = $this->md_surat_part_two->getCutiKodeId();
       $ambilId = $idFpp->id;
       $ambilId = ($ambilId + 1);
@@ -1032,6 +1048,10 @@ class Surat_part_two extends CI_Controller
   {
     grantAccessFor('all');
 
+    if (in_array($param1, ['cuti', 'cuti_sgm'], true)) {
+      $this->_cekGiliranCuti($param1, $param2);
+    }
+
     if ($param1 == "sijk") {
       if ($param2 == "ttd_1") {
 
@@ -1175,7 +1195,7 @@ class Surat_part_two extends CI_Controller
         // =========================================================================
         // SEND NOTIF WA GROUP (VISI YOSINDO MEDICAL) - UNTUK SEMUA CUTI VYM
         // =========================================================================
-        $this->notifWaGroupCuti($id_sp, 'Visi Yosindo Medical');
+        $this->notifWaGroupCuti($id_sp, 'Visi Yosindo Medical', 'sijk');
             // =========================================================================
 
         // Notif WA DISETUJUI ke pengaju SIJK
@@ -1360,7 +1380,7 @@ class Surat_part_two extends CI_Controller
         $id_sp = $this->input->post('id');
         $data['status'] = 1;
         $data['ttd_1'] = 1;
-        $this->md_surat_part_two->updateCuti($id_sp, $data);
+        $this->_simpanTahapCuti('cuti', $param2, $id_sp, $data);
 
         //send notif wa
         $dataWa = [
@@ -1384,7 +1404,7 @@ class Surat_part_two extends CI_Controller
         $id_sp = $this->input->post('id');
         $data['status'] = 2;
         $data['ttd_2'] = 1;
-        $this->md_surat_part_two->updateCuti($id_sp, $data);
+        $this->_simpanTahapCuti('cuti', $param2, $id_sp, $data);
 
         //send notif wa
         $dataWa = [
@@ -1409,7 +1429,7 @@ class Surat_part_two extends CI_Controller
         $id_sp = $this->input->post('id');
         $data['status'] = 3;
         $data['ttd_3'] = 1;
-        $this->md_surat_part_two->updateCuti($id_sp, $data);
+        $this->_simpanTahapCuti('cuti', $param2, $id_sp, $data);
 
 
         $ambilDataPengaju   = $this->md_surat_part_two->getCutiById($id_sp);
@@ -1425,23 +1445,7 @@ class Surat_part_two extends CI_Controller
         //=========  INPUT Ke Tabel Absen ====
         //====================================     
 
-        $dataTgl = date('H:i:s', strtotime('now'));
-
-        while (strtotime($tgl_awal) <= strtotime($tgl_akhir)) {
-          $data_in = [
-            'pengguna_id'       => $idPengaju,
-            'waktu_absen'       => $dataTgl,
-            'type_absen'        => 'izin',
-            'keterangan'        => 'Cuti Tahunan',
-            'approval'          => 'tolak',
-            'tanpa_tunjangan'   => 1,
-            'data_created'      => $tgl_awal,
-            'status_absen'      => $jenisIzin,
-            'file_pendukung'    => $link_file
-          ];
-          $this->md_absensi->add($data_in);
-          $tgl_awal = date("Y-m-d", strtotime("+1 day", strtotime($tgl_awal))); //looping tambah 1 date
-        }
+        $this->_catatAbsensiCuti($idPengaju, $tgl_awal, $tgl_akhir, 'Cuti Tahunan', $jenisIzin, $link_file);
 
 
         //====================================
@@ -2131,7 +2135,7 @@ class Surat_part_two extends CI_Controller
         $id_sp = $this->input->post('id');
         $data['status'] = 1;
         $data['ttd_1'] = 1;
-        $this->md_surat_part_two->updateSgm($id_sp, $data);
+        $this->_simpanTahapCuti('cuti_sgm', $param2, $id_sp, $data);
 
         //send notif wa
         $dataWa = [
@@ -2154,7 +2158,7 @@ class Surat_part_two extends CI_Controller
         $id_sp = $this->input->post('id');
         $data['status'] = 2;
         $data['ttd_2'] = 1;
-        $this->md_surat_part_two->updateSgm($id_sp, $data);
+        $this->_simpanTahapCuti('cuti_sgm', $param2, $id_sp, $data);
 
 
         $ambilDataPengaju   = $this->md_surat_part_two->getAllById($id_sp);
@@ -2170,23 +2174,7 @@ class Surat_part_two extends CI_Controller
         //=========  INPUT Ke Tabel Absen ====
         //====================================     
 
-        $dataTgl = date('H:i:s', strtotime('now'));
-
-        while (strtotime($tgl_awal) <= strtotime($tgl_akhir)) {
-          $data_in = [
-            'pengguna_id'       => $idPengaju,
-            'waktu_absen'       => $dataTgl,
-            'type_absen'        => 'izin',
-            'keterangan'        => $alasan,
-            'approval'          => 'tolak',
-            'tanpa_tunjangan'   => 1,
-            'data_created'      => $tgl_awal,
-            'status_absen'      => $jenisIzin,
-            'file_pendukung'    => $link_file
-          ];
-          $this->md_absensi->add($data_in);
-          $tgl_awal = date("Y-m-d", strtotime("+1 day", strtotime($tgl_awal))); //looping tambah 1 date
-        }
+        $this->_catatAbsensiCuti($idPengaju, $tgl_awal, $tgl_akhir, $alasan, $jenisIzin, $link_file);
 
 
         //====================================
@@ -2214,7 +2202,7 @@ class Surat_part_two extends CI_Controller
         // =========================================================================
         // SEND NOTIF WA GROUP (VISI YOSINDO MEDICAL)
         // =========================================================================
-        $this->notifWaGroupCuti($id_sp, 'Visi Yosindo Medical');
+        $this->notifWaGroupCuti($id_sp, 'Visi Yosindo Medical', 'cuti_sgm');
                         // =========================================================================
 
         /** LOG */
@@ -2227,6 +2215,11 @@ class Surat_part_two extends CI_Controller
 
   public function ttd_tolak($param1 = "", $param2 = "", $param3 = "")
   {
+    // Dicek sebelum grantAccessFor(), karena di sana alasan penolakan langsung dicatat
+    if (in_array($param1, ['cuti', 'cuti_sgm'], true) && (int)sessPenggunaId() > 0) {
+      $this->_cekGiliranCuti($param1, $param2);
+    }
+
     grantAccessFor('all');
 
     if ($param1 == "sijk") {
@@ -2352,6 +2345,7 @@ class Surat_part_two extends CI_Controller
 
 
         $id_sp = $this->input->post('id');
+        $this->_simpanTahapCuti('cuti', $param2, $id_sp, ['status' => 4, $param2 => 2]);
 
         //send notif wa
         $dataWa = [
@@ -2362,15 +2356,13 @@ class Surat_part_two extends CI_Controller
         ];
         $this->notifWaRejectCuti($dataWa);
 
-        // Hapus pengajuan cuti secara otomatis dari database saat ditolak
-        $this->db->where('id', $id_sp)->delete('surat_cuti_tahunan');
-
         /** LOG */
-        addLog('Pengajuan Cuti Tahunan Ditolak oleh GA', 'Permintaan Cuti Tahunan Ditolak dan Otomatis Dihapus');
-        ajaxReturnDie('success', 'Pengajuan Cuti Ditolak dan Berhasil Dihapus', TRUE);
+        addLog('Pengajuan Cuti Tahunan Ditolak oleh GA', 'Permintaan Cuti Tahunan Ditolak');
+        ajaxReturnDie('success', 'Pengajuan Cuti Berhasil Ditolak', TRUE);
       } elseif ($param2 == "ttd_2") {
 
         $id_sp = $this->input->post('id');
+        $this->_simpanTahapCuti('cuti', $param2, $id_sp, ['status' => 4, $param2 => 2]);
 
         //send notif wa
         $dataWa = [
@@ -2381,15 +2373,13 @@ class Surat_part_two extends CI_Controller
         ];
         $this->notifWaRejectCuti($dataWa);
 
-        // Hapus pengajuan cuti secara otomatis dari database saat ditolak
-        $this->db->where('id', $id_sp)->delete('surat_cuti_tahunan');
-
         /** LOG */
-        addLog('Pengajuan Cuti Tahunan oleh HR', 'Permintaan Cuti Tahunan Ditolak dan Otomatis Dihapus');
-        ajaxReturnDie('success', 'Pengajuan Cuti Ditolak dan Berhasil Dihapus', TRUE);
+        addLog('Pengajuan Cuti Tahunan Ditolak oleh HR', 'Permintaan Cuti Tahunan Ditolak');
+        ajaxReturnDie('success', 'Pengajuan Cuti Berhasil Ditolak', TRUE);
       } elseif ($param2 == "ttd_3") {
 
         $id_sp = $this->input->post('id');
+        $this->_simpanTahapCuti('cuti', $param2, $id_sp, ['status' => 4, $param2 => 2]);
 
         //send notif wa
         $dataWa = [
@@ -2400,12 +2390,9 @@ class Surat_part_two extends CI_Controller
         ];
         $this->notifWaRejectCuti($dataWa);
 
-        // Hapus pengajuan cuti secara otomatis dari database saat ditolak
-        $this->db->where('id', $id_sp)->delete('surat_cuti_tahunan');
-
         /** LOG */
-        addLog('Pengajuan Cuti Tahunan Ditolak oleh HR', 'Permintaan Cuti Tahunan Ditolak dan Otomatis Dihapus');
-        ajaxReturnDie('success', 'Pengajuan Cuti Ditolak dan Berhasil Dihapus', TRUE);
+        addLog('Pengajuan Cuti Tahunan Ditolak oleh GM', 'Permintaan Cuti Tahunan Ditolak');
+        ajaxReturnDie('success', 'Pengajuan Cuti Berhasil Ditolak', TRUE);
       }
     } else if ($param1 == "ba") {
       $id_sp = $this->input->post('id');
@@ -2633,7 +2620,7 @@ class Surat_part_two extends CI_Controller
         $id_sp = $this->input->post('id');
         $data['status'] = 6;
         $data['ttd_1'] = 2;
-        $this->md_surat_part_two->updateSgm($id_sp, $data);
+        $this->_simpanTahapCuti('cuti_sgm', $param2, $id_sp, $data);
 
         //send notif wa
         $dataWa = [
@@ -2651,7 +2638,7 @@ class Surat_part_two extends CI_Controller
         $id_sp = $this->input->post('id');
         $data['status'] = 7;
         $data['ttd_2'] = 2;
-        $this->md_surat_part_two->updateSgm($id_sp, $data);
+        $this->_simpanTahapCuti('cuti_sgm', $param2, $id_sp, $data);
 
         //send notif wa
         $dataWa = [
@@ -2669,6 +2656,65 @@ class Surat_part_two extends CI_Controller
     }
   }
 
+
+  /**
+   * Hentikan request jika user bukan penyetuju tahap ini atau belum gilirannya.
+   */
+  private function _cekGiliranCuti($jenis, $level)
+  {
+    $isSgm = ($jenis === 'cuti_sgm');
+    $id    = (int)$this->input->post('id');
+    $rows  = $isSgm ? $this->md_surat_part_two->getAllById($id) : $this->md_surat_part_two->getCutiById($id);
+    if (empty($rows)) {
+      ajaxReturnDie('error', 'Data pengajuan cuti tidak ditemukan.');
+    }
+
+    $cek = Md_surat_part_two::cekTahapCuti($rows[0]->status, $level, sessPenggunaId(), $isSgm);
+    if (!$cek['allowed']) {
+      ajaxReturnDie('error', $cek['message']);
+    }
+  }
+
+  /**
+   * Simpan hasil persetujuan. Hanya berhasil sekali per tahap, sehingga klik ganda tidak diproses dua kali.
+   */
+  private function _simpanTahapCuti($jenis, $level, $id, $data)
+  {
+    if (!$this->md_surat_part_two->simpanTahapCuti((int)$id, $level, $data, $jenis === 'cuti_sgm')) {
+      ajaxReturnDie('error', 'Pengajuan ini baru saja diproses. Muat ulang halaman untuk melihat status terbarunya.');
+    }
+  }
+
+  /**
+   * Catat cuti ke tabel absensi, satu baris per tanggal. Tanggal yang sudah tercatat dilewati.
+   */
+  private function _catatAbsensiCuti($idPengaju, $tglAwal, $tglAkhir, $keterangan, $jenisIzin, $lampiran)
+  {
+    $jam = date('H:i:s');
+    for ($tgl = $tglAwal; strtotime($tgl) <= strtotime($tglAkhir); $tgl = date('Y-m-d', strtotime('+1 day', strtotime($tgl)))) {
+      $sudahAda = $this->db->where('pengguna_id', $idPengaju)
+        ->where('type_absen', 'izin')
+        ->where('status_absen', $jenisIzin)
+        ->where('data_created >=', $tgl . ' 00:00:00')
+        ->where('data_created <=', $tgl . ' 23:59:59')
+        ->count_all_results('absensi');
+      if ($sudahAda > 0) {
+        continue;
+      }
+
+      $this->md_absensi->add([
+        'pengguna_id'     => $idPengaju,
+        'waktu_absen'     => $jam,
+        'type_absen'      => 'izin',
+        'keterangan'      => $keterangan,
+        'approval'        => 'tolak',
+        'tanpa_tunjangan' => 1,
+        'data_created'    => $tgl,
+        'status_absen'    => $jenisIzin,
+        'file_pendukung'  => $lampiran
+      ]);
+    }
+  }
 
   //DELETE
   public function delete($id)
@@ -2690,35 +2736,8 @@ class Surat_part_two extends CI_Controller
 
   public function deleteCuti($id)
   {
-    grantAccessFor('all');
-
-    if (strlen($id) > 10 && !is_numeric($id)) {
-      $decId = decrypt($id);
-      if ($decId) {
-        $id = $decId;
-      }
-    }
-
-    $cuti = $this->md_surat_part_two->getCutiById($id);
-    if (!empty($cuti)) {
-      $idPengaju = !empty($cuti[0]->idPengaju) ? $cuti[0]->idPengaju : (!empty($cuti[0]->id_pengaju) ? $cuti[0]->id_pengaju : null);
-      if (!empty($idPengaju) && !empty($cuti[0]->tgl_awal) && !empty($cuti[0]->tgl_akhir)) {
-        $this->db->where('pengguna_id', $idPengaju)
-          ->where('type_absen', 'izin')
-          ->where('data_created >=', date('Y-m-d 00:00:00', strtotime($cuti[0]->tgl_awal)))
-          ->where('data_created <=', date('Y-m-d 23:59:59', strtotime($cuti[0]->tgl_akhir)))
-          ->delete('absensi');
-      }
-    }
-
-    $data = [
-      'status' => "5",
-    ];
-
-    $this->md_surat_part_two->updateCuti($id, $data);
-
-    addLog('Menghapus Cuti', 'Menghapus Cuti Tahunan ');
-    ajaxReturnDie('success', 'Cuti berhasil dihapus', 'reload_table');
+    // Aturan hak akses dan statusnya sama dengan pembatalan
+    $this->batalCuti($id);
   }
 
   public function batalCuti($id = null)
@@ -2754,6 +2773,10 @@ class Surat_part_two extends CI_Controller
 
     if ($currentStatus == '3' && !isAdmin()) {
       ajaxReturnDie('error', 'Pengajuan cuti yang sudah disetujui final oleh General Manager tidak dapat dibatalkan');
+    }
+
+    if ($currentStatus == '4') {
+      ajaxReturnDie('error', 'Pengajuan cuti ini sudah ditolak');
     }
 
     if ($currentStatus == '5') {
@@ -4583,15 +4606,20 @@ class Surat_part_two extends CI_Controller
   //================================================================================
   // FUNGSI TAMBAHAN: NOTIFIKASI WA GROUP
   //================================================================================
-  public function notifWaGroupCuti($id_cuti, $nama_group_wa)
+  public function notifWaGroupCuti($id_cuti, $nama_group_wa, $jenis = 'cuti')
   {
-    // 1. Ambil Data Cuti menggunakan Model yang sudah di-load
-    // Pastikan model md_surat_part_two sudah diload di construct
-    $dataCuti = $this->md_surat_part_two->getCutiById($id_cuti);
+    // Notifikasi grup sedang nonaktif: waAppGroupCuti() tidak ada di whatsapp_helper
+    if (!function_exists('waAppGroupCuti')) {
+      return false;
+    }
 
-    // Jika tidak ditemukan di table utama, cek table SGM (karena logic sgm pakai getAllById)
-    if (empty($dataCuti)) {
+    // 1. Ambil data sesuai jenis surat, karena id antar tabel bisa sama
+    if ($jenis === 'sijk') {
+      $dataCuti = $this->md_surat_part_two->getSijkById($id_cuti);
+    } else if ($jenis === 'cuti_sgm') {
       $dataCuti = $this->md_surat_part_two->getAllById($id_cuti);
+    } else {
+      $dataCuti = $this->md_surat_part_two->getCutiById($id_cuti);
     }
 
     // Validasi data
@@ -4601,8 +4629,8 @@ class Surat_part_two extends CI_Controller
 
     // Ambil data detail
     $namaKaryawan = isset($dataCuti[0]->pengaju) ? $dataCuti[0]->pengaju : 'Karyawan'; // jaga-jaga jika field beda
-    $tglAwal      = $dataCuti[0]->tgl_awal;
-    $tglAkhir     = $dataCuti[0]->tgl_akhir;
+    $tglAwal      = $jenis === 'sijk' ? $dataCuti[0]->tanggal : $dataCuti[0]->tgl_awal;
+    $tglAkhir     = $jenis === 'sijk' ? $dataCuti[0]->tanggal : $dataCuti[0]->tgl_akhir;
     $keterangan   = 'Disetujui';
 
     // 2. Logic Format Tanggal (Range atau Single)
@@ -4631,7 +4659,7 @@ class Surat_part_two extends CI_Controller
 
     $dataWa = [
       'targetGroup' => $nama_group_wa,
-      'header'      => 'INFORMASI CUTI TAHUNAN',
+      'header'      => $jenis === 'sijk' ? 'INFORMASI IZIN JAM KERJA' : 'INFORMASI CUTI TAHUNAN',
       'nama'        => $namaKaryawan,
       'tanggal'     => $tglDisplay,
       'keterangan'  => $keterangan
@@ -4701,7 +4729,7 @@ class Surat_part_two extends CI_Controller
       $btns .= $extraHtml;
     }
 
-    if ($allowBatal && (string)$row->status !== '3' && (string)$row->status !== '5') {
+    if ($allowBatal && !in_array((string)$row->status, ['3', '4', '5', '6', '7'], true)) {
       $batalTitle = $isSgm ? 'Batalkan Pengajuan Cuti SGM' : 'Batalkan Pengajuan Cuti';
       $btns .= '<button type="button" class="btn btn-sm btn-danger ' . $batalClass . '" title="' . $batalTitle . '" data-id="' . $row->idGc . '" data-kode="' . htmlspecialchars($kode) . '"><i class="fas fa-ban"></i> Batal</button>';
     }

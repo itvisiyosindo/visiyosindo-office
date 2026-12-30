@@ -541,8 +541,27 @@ class Md_dashboard extends CI_Model
         $this->db->from('surat_cuti_tahunan');
         $this->db->where('id_pengaju', $id_pengaju);
         $this->db->where('ttd_3', 1);
+        $this->db->where('status !=', 5); // yang dibatalkan tidak dihitung
         $this->db->where('YEAR(tgl_awal)', date('Y')); // hanya tahun ini
         return $this->db->get()->row()->totalAll;
+    }
+
+
+    /**
+     * Sisa cuti yang masih bisa diajukan: jatah dikurangi cuti yang disetujui maupun yang masih diproses.
+     */
+    function getSisaCutiUntukPengajuan($id_pengaju, $tahun, $pemerintah = 8)
+    {
+        $jatah = $this->getJatahCutiTahunanByKategori($this->getMasaKerjaKategori($id_pengaju), max(0, 12 - (int) $pemerintah));
+        $row = $this->db->select('IFNULL(SUM(total), 0) as terpakai')
+            ->from('surat_cuti_tahunan')
+            ->where('id_pengaju', (int) $id_pengaju)
+            ->where_in('status', array(0, 1, 2, 3))
+            ->where('YEAR(tgl_awal)', (int) $tahun)
+            ->get()
+            ->row();
+
+        return $jatah - (float) $row->terpakai;
     }
 
 
@@ -596,6 +615,7 @@ class Md_dashboard extends CI_Model
         $this->db->from('surat_cuti_tahunan');
         $this->db->where('id_pengaju', $id_pengaju);
         $this->db->where('ttd_3', 1);
+        $this->db->where('status !=', 5);
         $this->db->where('YEAR(tgl_awal)', date('Y')); // hanya tahun ini
         $this->db->order_by('id', 'DESC');
 
@@ -626,6 +646,7 @@ class Md_dashboard extends CI_Model
                 LEFT JOIN surat_cuti_tahunan sct
                     ON sct.id_pengaju = p.pengguna_id
                     AND sct.ttd_3 = 1
+                    AND sct.status <> 5
                     AND YEAR(sct.tgl_awal) = ?
                 WHERE p.is_active = 1
                                     AND p.no_pegawai IS NOT NULL
@@ -659,6 +680,7 @@ class Md_dashboard extends CI_Model
             ->where('id_pengaju', (int) $pengguna_id)
             ->where('YEAR(tgl_awal)', $tahun)
             ->where('ttd_3', 1)
+            ->where('status !=', 5)
             ->order_by('tgl_awal', 'DESC')
             ->order_by('id', 'DESC')
             ->get()

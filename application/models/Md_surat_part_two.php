@@ -236,7 +236,7 @@ class Md_surat_part_two extends CI_Model
 		');
 		$this->db->from('surat_cuti_tahunan c');
 		$this->db->join('pengguna p', 'c.id_pengaju = p.pengguna_id', 'left');
-		$this->db->where('c.status !=', 5);
+		$this->db->where_in('c.status', array(0, 1, 2, 3)); // tanpa yang ditolak/dibatalkan
 		$this->db->where('c.jenis', 3);
 		$this->db->where("(c.tgl_awal <= '$endDate' AND c.tgl_akhir >= '$startDate')");
 
@@ -256,7 +256,7 @@ class Md_surat_part_two extends CI_Model
 		$this->db->select('c.tgl_awal, c.tgl_akhir, p.nama, p.id_divisi');
 		$this->db->from('surat_cuti_tahunan c');
 		$this->db->join('pengguna p', 'c.id_pengaju = p.pengguna_id', 'left');
-		$this->db->where('c.status !=', 5);
+		$this->db->where_in('c.status', array(0, 1, 2, 3)); // tanpa yang ditolak/dibatalkan
 		$this->db->where('c.jenis', 3);
 		$this->db->where('c.tgl_awal <=', $tgl_akhir);
 		$this->db->where('c.tgl_akhir >=', $tgl_awal);
@@ -343,8 +343,123 @@ class Md_surat_part_two extends CI_Model
 
 	function getCutiKodeId()
 	{
-		return $this->db->select("COUNT(*) as id")->limit(1)->order_by('id', "DESC")->get_where('surat_cuti_tahunan', array('YEAR(`tgl_pengajuan`)' => date('Y')))->row();
+		// Pakai nomor terbesar, bukan jumlah baris, supaya nomor tidak kembar jika ada surat yang terhapus
+		return $this->db->select("IFNULL(MAX(CAST(SUBSTRING_INDEX(kode_cuti, '/', 1) AS UNSIGNED)), 0) as id", FALSE)
+			->like('kode_cuti', '/' . date('Y'), 'before')
+			->get('surat_cuti_tahunan')
+			->row();
 	}
+
+	// ==========================================
+	// ===== Aturan persetujuan cuti ============
+	// ==========================================
+
+	/**
+	 * Tahap persetujuan: siapa yang berhak, dan status surat saat tahap itu mendapat giliran.
+	 * Cuti SGM hanya sampai HR.
+	 */
+	public static function tahapCuti($isSgm = false)
+	{
+		$tahap = [
+			'ttd_1' => ['nama' => 'General Affair', 'status' => 0, 'penyetuju' => [1, 58, (int)GA_USER_ID]],
+			'ttd_2' => ['nama' => 'HR & Legal Officer', 'status' => 1, 'penyetuju' => [69, 744]],
+			'ttd_3' => ['nama' => 'General Manager', 'status' => 2, 'penyetuju' => [33]],
+		];
+		if ($isSgm) {
+			unset($tahap['ttd_3']);
+		}
+		return $tahap;
+	}
+
+	/**
+	 * @return array{allowed: bool, message: string}
+	 */
+	public static function cekTahapCuti($status, $level, $userId, $isSgm = false)
+	{
+		$tahap = self::tahapCuti($isSgm);
+		if (!isset($tahap[$level]) || !in_array((int)$userId, $tahap[$level]['penyetuju'], true)) {
+			return ['allowed' => false, 'message' => 'Anda tidak berhak memproses tahap persetujuan ini.'];
+		}
+		if ((int)$status === $tahap[$level]['status']) {
+			return ['allowed' => true, 'message' => ''];
+		}
+		foreach ($tahap as $t) {
+			if ((int)$status === $t['status'] && $t['status'] < $tahap[$level]['status']) {
+				return ['allowed' => false, 'message' => 'Belum giliran Anda. Pengajuan ini masih menunggu persetujuan ' . $t['nama'] . '.'];
+			}
+		}
+		return ['allowed' => false, 'message' => 'Tahap ini sudah diproses, atau pengajuannya sudah ditolak atau dibatalkan.'];
+	}
+
+	/**
+	 * Tahap yang boleh diproses user saat ini, atau '' jika bukan gilirannya.
+	 */
+	public static function levelCutiUntukUser($status, $userId, $isSgm = false)
+	{
+		foreach (array_keys(self::tahapCuti($isSgm)) as $level) {
+			if (self::cekTahapCuti($status, $level, $userId, $isSgm)['allowed']) {
+				return $level;
+			}
+		}
+		return '';
+	}
+
+	/**
+	 * Simpan hasil satu tahap hanya jika status surat belum berubah.
+	 */
+	function simpanTahapCuti($id, $level, $data, $isSgm = false)
+	{
+		$tahap = self::tahapCuti($isSgm);
+		$this->db->where('id', (int)$id)
+			->where('status', $tahap[$level]['status'])
+			->update($isSgm ? 'surat_sgm' : 'surat_cuti_tahunan', $data);
+		return $this->db->affected_rows() > 0;
+	}
+
+	/**
+	 * Jumlah hari kerja (tanpa Sabtu, Minggu, libur nasional, cuti bersama, dan libur perusahaan).
+	 */
+	function hitungHariKerja($tglAwal, $tglAkhir)
+	{
+		$hari = 0;
+		for ($tgl = $tglAwal; strtotime($tgl) <= strtotime($tglAkhir); $tgl = date('Y-m-d', strtotime('+1 day', strtotime($tgl)))) {
+			if (!get_info_hari_libur($tgl)['is_libur']) {
+				$hari++;
+			}
+		}
+		return $hari;
+	}
+
+	/**
+	 * @return array{valid: bool, message: string}
+	 */
+	public static function cekTotalHariCuti($total, $hariKerja)
+	{
+		if ($hariKerja < 1) {
+			return ['valid' => false, 'message' => 'Tidak ada hari kerja pada tanggal yang dipilih.'];
+		}
+		if (!ctype_digit((string)$total) || (int)$total !== $hariKerja) {
+			return ['valid' => false, 'message' => 'Jumlah hari tidak sesuai. Tanggal yang dipilih berisi ' . $hariKerja . ' hari kerja, jadi isi jumlah hari dengan angka ' . $hariKerja . '.'];
+		}
+		return ['valid' => true, 'message' => ''];
+	}
+
+	/**
+	 * Pastikan kolom backup dan atasan tersedia di tabel cuti.
+	 */
+	function ensureCutiBackupColumns()
+	{
+		$origDebug = $this->db->db_debug;
+		$this->db->db_debug = FALSE;
+		foreach (['id_backup' => 'INT(11) DEFAULT NULL', 'id_atasan' => 'INT(11) DEFAULT NULL', 'ttd_backup' => 'TINYINT(1) NOT NULL DEFAULT 0', 'ttd_atasan' => 'TINYINT(1) NOT NULL DEFAULT 0'] as $kolom => $tipe) {
+			$chk = $this->db->query("SHOW COLUMNS FROM `surat_cuti_tahunan` LIKE '{$kolom}'");
+			if ($chk && $chk->num_rows() === 0) {
+				$this->db->query("ALTER TABLE `surat_cuti_tahunan` ADD COLUMN `{$kolom}` {$tipe}");
+			}
+		}
+		$this->db->db_debug = $origDebug;
+	}
+
 
 
 
@@ -1052,6 +1167,11 @@ class Md_surat_part_two extends CI_Model
 	//Cuti Tahunan
 	function getCutiById($id)
 	{
+		foreach (['id_backup', 'id_atasan', 'ttd_backup', 'ttd_atasan'] as $kolom) {
+			if ($this->db->field_exists($kolom, 'surat_cuti_tahunan')) {
+				$this->db->select('f.' . $kolom);
+			}
+		}
 		$this->db->select('
 						f.id as id_Sijk,
 						f.jenis_izin,
@@ -1506,7 +1626,7 @@ class Md_surat_part_two extends CI_Model
 			->join('pengguna p', 'f.id_pengaju=p.pengguna_id')
 			->where('f.status != 5')
 			->where('f.jenis = 3')
-			->where(($this->db->field_exists('id_backup', 'surat_cuti_tahunan') && $this->db->field_exists('id_atasan', 'surat_cuti_tahunan'))
+			->where(($this->db->field_exists('id_backup', 'surat_sgm') && $this->db->field_exists('id_atasan', 'surat_sgm'))
 				? '(f.id_pengaju = ' . (int)$id . ' OR f.id_backup = ' . (int)$id . ' OR f.id_atasan = ' . (int)$id . ')'
 				: ('f.id_pengaju = ' . (int)$id))
 			->generate();
