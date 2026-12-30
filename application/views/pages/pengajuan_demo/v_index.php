@@ -32,31 +32,51 @@ $curStatus = (string)($filter_status ?? '');
 <!-- RINGKASAN STATUS -->
 <div class="row mb-3">
     <div class="col-md-3 col-6 mb-2 mb-md-0">
-        <div class="mkt-kpi-card">
-            <div class="mkt-kpi-label">Total Pengajuan</div>
-            <div class="mkt-kpi-val text-primary"><?= (int)$sc['total'] ?></div>
-            <div class="mkt-kpi-sub">Presentasi &amp; Demo</div>
+        <div class="mkt-stat-card">
+            <div class="mkt-stat-top">
+                <div>
+                    <div class="mkt-stat-label">Total Pengajuan</div>
+                    <div class="mkt-stat-value text-primary"><?= (int)$sc['total'] ?></div>
+                </div>
+                <span class="mkt-stat-icon mkt-ic-blue"><i class="fas fa-chalkboard-teacher"></i></span>
+            </div>
+            <div class="mkt-stat-sub">Presentasi &amp; Demo</div>
         </div>
     </div>
     <div class="col-md-3 col-6 mb-2 mb-md-0">
-        <div class="mkt-kpi-card">
-            <div class="mkt-kpi-label">Menunggu Approval</div>
-            <div class="mkt-kpi-val text-warning"><?= (int)$sc['menunggu_approval'] ?></div>
-            <div class="mkt-kpi-sub">Perlu review atasan</div>
+        <div class="mkt-stat-card">
+            <div class="mkt-stat-top">
+                <div>
+                    <div class="mkt-stat-label">Menunggu Approval</div>
+                    <div class="mkt-stat-value text-warning"><?= (int)$sc['menunggu_approval'] ?></div>
+                </div>
+                <span class="mkt-stat-icon mkt-ic-amber"><i class="fas fa-hourglass-half"></i></span>
+            </div>
+            <div class="mkt-stat-sub">Perlu review atasan</div>
         </div>
     </div>
     <div class="col-md-3 col-6">
-        <div class="mkt-kpi-card">
-            <div class="mkt-kpi-label">Proses / Sedang Demo</div>
-            <div class="mkt-kpi-val text-info"><?= (int)$sc['aktif'] ?></div>
-            <div class="mkt-kpi-sub">Warehouse, serah terima &amp; demo</div>
+        <div class="mkt-stat-card">
+            <div class="mkt-stat-top">
+                <div>
+                    <div class="mkt-stat-label">Proses / Sedang Demo</div>
+                    <div class="mkt-stat-value text-info"><?= (int)$sc['aktif'] ?></div>
+                </div>
+                <span class="mkt-stat-icon mkt-ic-purple"><i class="fas fa-truck-loading"></i></span>
+            </div>
+            <div class="mkt-stat-sub">Warehouse, serah terima &amp; demo</div>
         </div>
     </div>
     <div class="col-md-3 col-6">
-        <div class="mkt-kpi-card">
-            <div class="mkt-kpi-label">Selesai (Closed)</div>
-            <div class="mkt-kpi-val text-success"><?= (int)$sc['selesai'] ?></div>
-            <div class="mkt-kpi-sub">Ditolak: <strong><?= (int)$sc['ditolak'] ?></strong></div>
+        <div class="mkt-stat-card">
+            <div class="mkt-stat-top">
+                <div>
+                    <div class="mkt-stat-label">Selesai (Closed)</div>
+                    <div class="mkt-stat-value text-success"><?= (int)$sc['selesai'] ?></div>
+                </div>
+                <span class="mkt-stat-icon mkt-ic-green"><i class="fas fa-check-circle"></i></span>
+            </div>
+            <div class="mkt-stat-sub">Ditolak: <strong><?= (int)$sc['ditolak'] ?></strong></div>
         </div>
     </div>
 </div>
