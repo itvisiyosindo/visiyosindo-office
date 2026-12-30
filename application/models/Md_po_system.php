@@ -108,6 +108,7 @@ class Md_po_system extends CI_Model
                 'finance_bayar_user_id'   => "INT(11) NULL",
                 'finance_bayar_date'      => "DATETIME NULL",
                 'finance_bayar_catatan'   => "TEXT NULL",
+                'doc_finance_bukti_mutasi' => "TEXT NULL",
                 'visilab_ops_json'        => "TEXT NULL",
                 'doc_gudang_dokumentasi'  => "TEXT NULL",
                 // Kolom Tujuan Release PO Jasa (Warehouse / Ticketing / Instalasi + Mode Perapian Arsip) & Pembatalan PO Belum DP

@@ -2929,6 +2929,7 @@ class Po_system extends CI_Controller
             'finance_bayar_user_id'   => null,
             'finance_bayar_date'      => null,
             'finance_bayar_catatan'   => null,
+            'doc_finance_bukti_mutasi' => null,
             'updated_at'              => $nowDt,
         ];
         if ($is_gm_acc && Md_po_system::isRequiresPaymentBeforeProcess($po)) {
@@ -3032,6 +3033,29 @@ class Po_system extends CI_Controller
             return;
         }
 
+        // Upload / validasi bukti screenshot mutasi bank (rekening koran) saat approval dana masuk
+        $mutasi_url = trim((string)$this->input->post('doc_finance_bukti_mutasi'));
+        if ($keputusan === 'disetujui') {
+            $upMutasi = $this->_uploadPoAttachment('file_bukti_mutasi', 'po_bukti_mutasi', 'pdf|jpg|jpeg|png|webp');
+            if (!$upMutasi['ok']) {
+                $this->session->set_flashdata('error', 'Upload Bukti Mutasi Bank Gagal: ' . $upMutasi['error']);
+                redirect('po_system/detail/' . $id_encrypted);
+                return;
+            }
+            if ($upMutasi['url'] !== '') {
+                $mutasi_url = $upMutasi['url'];
+            } elseif ($mutasi_url === '' && !empty($po->doc_finance_bukti_mutasi)) {
+                $mutasi_url = trim((string)$po->doc_finance_bukti_mutasi);
+            }
+            if ($mutasi_url === '') {
+                $this->session->set_flashdata('error', 'Bukti Screenshot Mutasi Bank / Rekening Koran wajib diupload saat melakukan approval dana masuk (Lunas / DP)!');
+                redirect('po_system/detail/' . $id_encrypted);
+                return;
+            }
+        } else {
+            $mutasi_url = !empty($po->doc_finance_bukti_mutasi) ? trim((string)$po->doc_finance_bukti_mutasi) : null;
+        }
+
         // Parse nominal masuk (opsional; jika LUNAS dan kosong otomatis diisi total PO)
         $rawNominal = trim((string)$this->input->post('finance_bayar_nominal'));
         $nominalNum = null;
@@ -3062,13 +3086,14 @@ class Po_system extends CI_Controller
         $nominalTxt      = ($nominalNum !== null && $nominalNum > 0) ? ('Rp ' . number_format($nominalNum, 0, ',', '.')) : '';
 
         $data_update = [
-            'finance_bayar_status'  => $keputusan,
-            'finance_bayar_jenis'   => $jenisBayar,
-            'finance_bayar_nominal' => $nominalNum,
-            'finance_bayar_user_id' => $myId,
-            'finance_bayar_date'    => $nowDt,
-            'finance_bayar_catatan' => $catatan !== '' ? $catatan : null,
-            'updated_at'            => $nowDt,
+            'finance_bayar_status'     => $keputusan,
+            'finance_bayar_jenis'      => $jenisBayar,
+            'finance_bayar_nominal'    => $nominalNum,
+            'finance_bayar_user_id'    => $myId,
+            'finance_bayar_date'       => $nowDt,
+            'finance_bayar_catatan'    => $catatan !== '' ? $catatan : null,
+            'doc_finance_bukti_mutasi' => $mutasi_url !== '' ? $mutasi_url : null,
+            'updated_at'               => $nowDt,
         ];
 
         $status_proses_baru = $po->status_proses;
@@ -3086,8 +3111,8 @@ class Po_system extends CI_Controller
         if ($keputusan === 'disetujui') {
             $nomPart = $nominalTxt !== '' ? " ({$nominalTxt})" : '';
             $logMsg = $is_gm_acc
-                ? "Approval Pembayaran Accounting oleh {$nama_user} ({$jenisLabel}{$nomPart}) — Status PO berubah menjadi: PO dapat di proses seluruhnya ({$status_proses_baru})"
-                : "Approval Pembayaran Accounting oleh {$nama_user} ({$jenisLabel}{$nomPart}) — Pembayaran telah diterima perusahaan";
+                ? "Approval Pembayaran Accounting oleh {$nama_user} ({$jenisLabel}{$nomPart}) dengan lampiran Bukti Mutasi Bank — Status PO berubah menjadi: PO dapat di proses seluruhnya ({$status_proses_baru})"
+                : "Approval Pembayaran Accounting oleh {$nama_user} ({$jenisLabel}{$nomPart}) dengan lampiran Bukti Mutasi Bank — Pembayaran telah diterima perusahaan";
         } else {
             $logMsg = "Verifikasi Pembayaran Accounting oleh {$nama_user} (DITOLAK / BELUM MASUK)";
         }
@@ -3140,6 +3165,7 @@ class Po_system extends CI_Controller
             'finance_bayar_nominal' => $nominalNum,
             'finance_bayar_catatan' => $catatan,
             'bukti_bayar_link'      => $po_updated->doc_cro_bukti_bayar,
+            'bukti_mutasi_link'     => $po_updated->doc_finance_bukti_mutasi ?? '',
             'sisa_inden'            => $sisa_inden,
             'indent_items'          => $indent_items,
             'link'                  => base_url('po_system/detail/' . $id_encrypted),

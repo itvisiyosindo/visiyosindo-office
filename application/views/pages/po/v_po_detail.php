@@ -511,6 +511,9 @@
                         <?php if (!empty($po->finance_bayar_catatan)): ?>
                             <span class="font-italic">"<?= htmlspecialchars($po->finance_bayar_catatan) ?>"</span>
                         <?php endif; ?>
+                        <?php if (!empty($po->doc_finance_bukti_mutasi)): ?>
+                            <a href="<?= htmlspecialchars($po->doc_finance_bukti_mutasi) ?>" target="_blank" class="ml-2 font-weight-bold text-success"><i class="fas fa-university mr-1"></i>Lihat Bukti Mutasi Bank</a>
+                        <?php endif; ?>
                     </div>
                     <?php if (!empty($can_senior_finance) && !$isRejectedPo): ?>
                         <button type="button" class="btn btn-sm <?= $isDpApproved ? 'btn-success' : 'btn-outline-success' ?> font-weight-bold shadow-sm" data-toggle="modal" data-target="#modalFinanceBayar">
@@ -1436,6 +1439,9 @@
                                     <span class="badge <?= $vPayJenis === 'dp' ? 'badge-primary' : 'badge-success' ?>">
                                         <i class="fas fa-check-double mr-1"></i><?= htmlspecialchars($payment_approval_label ?? Md_po_system::getPaymentApprovalLabel($po)) ?><?= !empty($po->finance_bayar_nominal) ? ' (' . $fmtRp($po->finance_bayar_nominal) . ')' : '' ?>
                                     </span>
+                                    <?php if (!empty($po->doc_finance_bukti_mutasi)): ?>
+                                        <a href="<?= htmlspecialchars($po->doc_finance_bukti_mutasi) ?>" target="_blank" class="d-inline-block mt-1 small font-weight-bold text-success"><i class="fas fa-university mr-1"></i>Bukti Mutasi Bank</a>
+                                    <?php endif; ?>
                                 <?php elseif (!empty($is_payment_pending_finance)): ?>
                                     <span class="badge badge-warning text-dark"><i class="fas fa-clock mr-1"></i>Menunggu Accounting</span>
                                 <?php elseif ($vFinSt === 'ditolak'): ?>
@@ -2275,8 +2281,8 @@
                                     <div><b>Status &amp; Bukti Pembayaran (Lunas / DP):</b></div>
                                     <div class="mt-1">
                                         <?php if (!empty($po->doc_cro_bukti_bayar)): ?>
-                                            <a href="<?= htmlspecialchars($po->doc_cro_bukti_bayar) ?>" target="_blank" class="btn btn-xs <?= !empty($is_payment_approved) ? 'btn-success' : 'btn-warning text-dark' ?> font-weight-bold">
-                                                <i class="fas fa-receipt mr-1"></i>Lihat Bukti Bayar
+                                            <a href="<?= htmlspecialchars($po->doc_cro_bukti_bayar) ?>" target="_blank" class="btn btn-xs <?= !empty($is_payment_approved) ? 'btn-outline-secondary' : 'btn-warning text-dark' ?> font-weight-bold">
+                                                <i class="fas fa-receipt mr-1"></i>Bukti Bayar Customer
                                             </a>
                                             <?php if (!empty($po->cro_bukti_bayar_date)): ?>
                                                 <small class="d-block text-muted mt-1">
@@ -2311,6 +2317,13 @@
                                                 <?php endif; ?>
                                                 <?php if (!empty($po->finance_bayar_catatan)): ?>
                                                     <small class="d-block text-muted font-italic">"<?= htmlspecialchars($po->finance_bayar_catatan) ?>"</small>
+                                                <?php endif; ?>
+                                                <?php if (!empty($po->doc_finance_bukti_mutasi)): ?>
+                                                    <div class="mt-1">
+                                                        <a href="<?= htmlspecialchars($po->doc_finance_bukti_mutasi) ?>" target="_blank" class="btn btn-xs btn-success font-weight-bold">
+                                                            <i class="fas fa-university mr-1"></i>Lihat Bukti Mutasi Bank
+                                                        </a>
+                                                    </div>
                                                 <?php endif; ?>
                                             <?php elseif (strtolower(trim((string)($po->finance_bayar_status ?? ''))) === 'ditolak'): ?>
                                                 <span class="badge badge-danger">✕ Ditolak Accounting: <?= htmlspecialchars($po->finance_bayar_catatan ?: '-') ?></span>
@@ -2779,7 +2792,7 @@
 <div class="modal fade" id="modalFinanceBayar" tabindex="-1" role="dialog" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered" role="document">
         <div class="modal-content">
-            <form action="<?= base_url('po_system/verifikasi_bukti_bayar_finance') ?>" method="post">
+            <form id="formFinanceBayar" action="<?= base_url('po_system/verifikasi_bukti_bayar_finance') ?>" method="post" enctype="multipart/form-data">
                 <input type="hidden" name="id_po" value="<?= $id_encrypt ?>">
                 <div class="modal-header" style="background: #f0fdf4; border-bottom: 1px solid #bbf7d0;">
                     <h5 class="modal-title font-weight-bold text-success">
@@ -2824,6 +2837,21 @@
                         </div>
                         <small class="text-muted">Otomatis terisi total PO untuk <b>LUNAS</b>. Untuk <b>DP</b>, isi nominal DP yang diterima agar sisa pelunasan terlihat di sistem.</small>
                     </div>
+                    <div class="form-group" id="groupFinanceBuktiMutasi" style="<?= $defaultOptModal === 'ditolak' ? 'display:none;' : '' ?>">
+                        <label class="font-weight-bold">Upload Bukti Screenshot Mutasi Bank / Rekening Koran <span class="text-danger">*</span></label>
+                        <?php if (!empty($po->doc_finance_bukti_mutasi)): ?>
+                            <div class="mb-2">
+                                <a href="<?= htmlspecialchars($po->doc_finance_bukti_mutasi) ?>" target="_blank" class="btn btn-xs btn-outline-success font-weight-bold">
+                                    <i class="fas fa-university mr-1"></i> Lihat Bukti Mutasi Terupload Saat Ini
+                                </a>
+                            </div>
+                        <?php endif; ?>
+                        <input type="file" name="file_bukti_mutasi" id="inputFileBuktiMutasi" class="form-control-file border rounded p-2" accept=".jpg,.jpeg,.png,.webp,.pdf">
+                        <small class="text-muted d-block mt-1">Wajib lampirkan screenshot mutasi rekening koran perusahaan (JPG / PNG / WEBP / PDF, maks 10MB), bukan bukti transfer dari customer.</small>
+                        <input type="url" name="doc_finance_bukti_mutasi" id="inputUrlBuktiMutasi" class="form-control form-control-sm mt-2"
+                               placeholder="Atau tempel link Google Drive bukti mutasi bank (opsional)..."
+                               value="<?= htmlspecialchars($po->doc_finance_bukti_mutasi ?? '') ?>">
+                    </div>
                     <div class="form-group mb-0">
                         <label class="font-weight-bold">Catatan Accounting / Finance (Wajib jika Ditolak)</label>
                         <textarea name="finance_bayar_catatan" class="form-control" rows="2" placeholder="Contoh: Masuk BCA tgl ... (Lunas / DP 50%)"><?= htmlspecialchars($po->finance_bayar_catatan ?? '') ?></textarea>
@@ -2841,15 +2869,21 @@
 </div>
 <script>
 (function(){
-    var sel = document.getElementById('selectFinanceBayarStatus');
-    var grp = document.getElementById('groupFinanceBayarNominal');
-    var inp = document.getElementById('inputFinanceBayarNominal');
+    var form = document.getElementById('formFinanceBayar');
+    var sel  = document.getElementById('selectFinanceBayarStatus');
+    var grp  = document.getElementById('groupFinanceBayarNominal');
+    var grpM = document.getElementById('groupFinanceBuktiMutasi');
+    var inp  = document.getElementById('inputFinanceBayarNominal');
+    var fMut = document.getElementById('inputFileBuktiMutasi');
+    var uMut = document.getElementById('inputUrlBuktiMutasi');
     if (!sel || !grp || !inp) return;
     sel.addEventListener('change', function(){
         if (this.value === 'ditolak') {
             grp.style.display = 'none';
+            if (grpM) grpM.style.display = 'none';
         } else {
             grp.style.display = '';
+            if (grpM) grpM.style.display = '';
             if (this.value === 'lunas' && this.dataset.totalPo) {
                 inp.value = this.dataset.totalPo;
             } else if (this.value === 'dp' && this.dataset.dpPo) {
@@ -2857,6 +2891,19 @@
             }
         }
     });
+    if (form && fMut && uMut) {
+        form.addEventListener('submit', function(e){
+            if (sel.value !== 'ditolak') {
+                var hasFile = fMut.files && fMut.files.length > 0;
+                var hasUrl  = uMut.value.trim() !== '';
+                if (!hasFile && !hasUrl) {
+                    e.preventDefault();
+                    alert('Bukti Screenshot Mutasi Bank / Rekening Koran wajib diupload sebelum menyimpan approval dana masuk.');
+                    fMut.focus();
+                }
+            }
+        });
+    }
 })();
 </script>
 

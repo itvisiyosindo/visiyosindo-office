@@ -3786,9 +3786,10 @@ function waPoProgressGroup($data)
 		$gmDot = ($gm_st === 'disetujui') ? '🟢' : '🔴';
 		$catatanList[] = $gmDot . " *Catatan " . $gmLabelShort . "* (" . $gm_by . "): \"" . $gm_catatan . "\"";
 	}
-	$buktiLink = trim((string)($data['bukti_bayar_link'] ?? ($po->doc_cro_bukti_bayar ?? '')));
-	$buktiCat  = trim((string)($data['bukti_bayar_catatan'] ?? ($po->cro_bukti_bayar_catatan ?? '')));
-	$piLink    = trim((string)($data['pi_link'] ?? ($po->doc_visilab_pi ?? '')));
+	$buktiLink  = trim((string)($data['bukti_bayar_link'] ?? ($po->doc_cro_bukti_bayar ?? '')));
+	$buktiCat   = trim((string)($data['bukti_bayar_catatan'] ?? ($po->cro_bukti_bayar_catatan ?? '')));
+	$mutasiLink = trim((string)($data['bukti_mutasi_link'] ?? ($po->doc_finance_bukti_mutasi ?? '')));
+	$piLink     = trim((string)($data['pi_link'] ?? ($po->doc_visilab_pi ?? '')));
 	$piCat     = trim((string)($data['pi_catatan'] ?? ''));
 	$finCat    = trim((string)($data['finance_bayar_catatan'] ?? ($po->finance_bayar_catatan ?? '')));
 	if ($stage === 'visilab_pi' && $piLink !== '') {
@@ -3803,6 +3804,9 @@ function waPoProgressGroup($data)
 		if ($buktiCat !== '') {
 			$catatanList[] = "📝 *Catatan Pembayaran*: \"" . $buktiCat . "\"";
 		}
+	}
+	if ($stage === 'finance_bayar' && $mutasiLink !== '') {
+		$catatanList[] = "🏦 *Bukti Mutasi Bank (Accounting)*: " . $mutasiLink;
 	}
 	if ($stage === 'finance_bayar' && $finCat !== '') {
 		$finDot = ($action_status === 'disetujui') ? '🟢' : '🔴';
@@ -4942,7 +4946,8 @@ function waPoSendApproverPersonal($data, $po = null)
 				"🔗 " . $link . "\n\n" .
 				"_Sistem Office PT Visi Yosindo Medikal_";
 		} elseif ($stage === 'finance_bayar') {
-			$finNote = trim((string)($data['finance_bayar_catatan'] ?? ($po->finance_bayar_catatan ?? '')));
+			$finNote   = trim((string)($data['finance_bayar_catatan'] ?? ($po->finance_bayar_catatan ?? '')));
+			$mutasiUrl = trim((string)($data['bukti_mutasi_link'] ?? ($po->doc_finance_bukti_mutasi ?? '')));
 			if ($action_status === 'disetujui') {
 				$isGmDone = in_array(strtolower(trim((string)($po->gm_status ?? ''))), ['disetujui', 'sesuai'], true);
 				$nextTxt  = $isGmDone
@@ -4957,6 +4962,7 @@ function waPoSendApproverPersonal($data, $po = null)
 					"📄 *No. PO*: " . $no_po . "\n" .
 					"🏢 *Customer*: " . $nama_customer . "\n" .
 					"💰 *Nilai Total*: " . $nominal . "\n" .
+					($mutasiUrl !== '' ? "🏦 *Bukti Mutasi Bank*: " . $mutasiUrl . "\n" : "") .
 					($finNote !== '' ? "📝 *Catatan Finance*: \"" . $finNote . "\"\n" : "") . "\n" .
 					$nextTxt . "\n" .
 					"🔗 " . $link . "\n\n" .
