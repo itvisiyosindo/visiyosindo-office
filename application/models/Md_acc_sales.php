@@ -1845,8 +1845,8 @@ class Md_acc_sales extends CI_Model
         $biayaBank         = round(max(0, (float) ($h['biaya_bank_idr'] ?? 0)), 2);
         $potonganPenjualan = round(max(0, (float) ($h['potongan_penjualan_idr'] ?? 0)), 2);
 
-        if ($pphIdr > 0 && !in_array($jenisPph, ['PPH22', 'PPH23'], true)) {
-            return ['ok' => false, 'error' => 'Pilih jenis Potongan PPh (PPh 22 / PPh 23) terlebih dahulu jika Nominal PPh > 0.'];
+        if ($pphIdr > 0 && !in_array($jenisPph, ['PPH22', 'PPH23', 'PPN'], true)) {
+            return ['ok' => false, 'error' => 'Pilih jenis Potongan PPh/PPN (PPh 22 / PPh 23 / PPN) terlebih dahulu jika Nominal PPh/PPN > 0.'];
         }
         if ($pphIdr <= 0) {
             $jenisPph = '';
@@ -1968,7 +1968,7 @@ class Md_acc_sales extends CI_Model
         $netCashIdr    = round($totSettleIdr - $pphIdr - $biayaBank - $potonganPenjualan, 2);
         if ($netCashIdr < 0) {
             $this->db->trans_rollback();
-            return ['ok' => false, 'error' => 'Potongan PPh + Biaya Bank + Potongan Penjualan melebihi total pembayaran.'];
+            return ['ok' => false, 'error' => 'Potongan PPh/PPN + Biaya Bank + Potongan Penjualan melebihi total pembayaran.'];
         }
         $netCashOrig = round($netCashIdr / $kurs, 2);
 
@@ -2015,7 +2015,13 @@ class Md_acc_sales extends CI_Model
 
         // Journal Lines
         $coaAr       = $accEngine->getDefaultCoaId('coa_piutang_usaha');
-        $coaPph      = ($jenisPph === 'PPH22') ? $accEngine->getDefaultCoaId('coa_um_pph22') : $accEngine->getDefaultCoaId('coa_um_pph23');
+        if ($jenisPph === 'PPN') {
+            $coaPph = $accEngine->getDefaultCoaId('coa_ppn_keluaran');
+        } elseif ($jenisPph === 'PPH22') {
+            $coaPph = $accEngine->getDefaultCoaId('coa_um_pph22');
+        } else {
+            $coaPph = $accEngine->getDefaultCoaId('coa_um_pph23');
+        }
         $coaBankFee  = $accEngine->getDefaultCoaId('coa_biaya_bank');
         $coaPotongan = $accEngine->getDefaultCoaId('coa_diskon_penjualan');
         $coaLabaKurs = $accEngine->getDefaultCoaId('coa_laba_kurs_real');
@@ -2036,7 +2042,10 @@ class Md_acc_sales extends CI_Model
             ];
         }
         if ($pphIdr > 0) {
-            if (!$coaPph) { $this->db->trans_rollback(); return ['ok' => false, 'error' => 'Akun COA Uang Muka PPh belum diatur di Preferensi.']; }
+            if (!$coaPph) {
+                $this->db->trans_rollback();
+                return ['ok' => false, 'error' => ($jenisPph === 'PPN' ? 'Akun COA PPN Keluaran belum diatur di Preferensi.' : 'Akun COA Uang Muka PPh belum diatur di Preferensi.')];
+            }
             $jLines[] = ['id_coa' => $coaPph, 'debit_idr' => $pphIdr, 'kredit_idr' => 0, 'keterangan' => 'Potongan ' . ($jenisPph ?: 'PPh') . ' ' . $noPay];
         }
         if ($biayaBank > 0) {

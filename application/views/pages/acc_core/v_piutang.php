@@ -10,7 +10,7 @@
             <div class="acc-topbar-icon"><i class="fas fa-hand-holding-usd"></i></div>
             <div>
                 <h3 class="acc-topbar-title">Penerimaan Penjualan & Aging Piutang Usaha (AR)</h3>
-                <div class="acc-topbar-sub">Penjualan &raquo; Penerimaan Penjualan &bull; Pelunasan Multi-Invoice, Potong PPh 22/23, Biaya Bank & Selisih Kurs</div>
+                <div class="acc-topbar-sub">Penjualan &raquo; Penerimaan Penjualan &bull; Pelunasan Multi-Invoice, Potong PPh 22/23 / PPN, Biaya Bank & Selisih Kurs</div>
             </div>
         </div>
         <div class="acc-topbar-actions">
@@ -104,7 +104,7 @@
                         <div class="col-md-2 mb-3"><label class="acc-form-label">Kurs (IDR)</label><input type="number" step="0.01" class="form-control text-right" name="kurs" id="ar_kurs" value="1"></div>
                         <div class="col-md-2 mb-3">
                             <label class="acc-form-label">Potongan PPh/PPN</label>
-                            <select class="form-control" name="jenis_pph" id="ar_jenis_pph"><option value="">-- Tanpa PPh/PPN --</option><option value="PPH22">PPh 22</option><option value="PPH23">PPh 23</option></select>
+                            <select class="form-control" name="jenis_pph" id="ar_jenis_pph"><option value="">-- Tanpa PPh/PPN --</option><option value="PPH22">PPh 22</option><option value="PPH23">PPh 23</option><option value="PPN">PPN</option></select>
                         </div>
                         <div class="col-md-2 mb-3"><label class="acc-form-label">Nominal PPh/PPN (IDR)</label><input type="number" step="0.01" min="0" class="form-control text-right ar-ded bg-light" name="total_potongan_pph_idr" id="ar_pph" value="0" readonly></div>
                         <div class="col-md-2 mb-3"><label class="acc-form-label">Biaya Bank (IDR)</label><input type="number" step="0.01" min="0" class="form-control text-right ar-ded" name="biaya_bank_idr" id="ar_bankfee" value="0"></div>

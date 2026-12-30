@@ -937,7 +937,7 @@ class Md_acc_reports_catalog extends CI_Model
                     ['key' => 'pelanggan', 'label' => 'Pelanggan', 'type' => 'text'],
                     ['key' => 'metode', 'label' => 'Metode / Bank', 'type' => 'text'],
                     ['key' => 'total_diterima_idr', 'label' => 'Diterima (IDR)', 'type' => 'num'],
-                    ['key' => 'total_pph_idr', 'label' => 'Pot. PPh', 'type' => 'num'],
+                    ['key' => 'total_pph_idr', 'label' => 'Pot. PPh/PPN', 'type' => 'num'],
                     ['key' => 'status', 'label' => 'Status', 'type' => 'badge'],
                 ];
                 if ($this->_tableExists('acc_pembayaran_piutang')) {

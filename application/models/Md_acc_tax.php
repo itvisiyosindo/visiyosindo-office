@@ -1000,7 +1000,11 @@ class Md_acc_tax extends CI_Model
                 ->where('YEAR(p.tgl_pembayaran)', $tahun)
                 ->get()->result();
             foreach ($pays as $py) {
-                $jp = in_array(strtoupper((string) $py->jenis_pph), ['PPH22', 'PPH23', 'PPH42'], true) ? strtoupper((string) $py->jenis_pph) : 'PPH22';
+                $rawJp = strtoupper(trim((string) $py->jenis_pph));
+                if ($rawJp === 'PPN') {
+                    continue;
+                }
+                $jp = in_array($rawJp, ['PPH22', 'PPH23', 'PPH42'], true) ? $rawJp : 'PPH22';
                 $exists = $this->db->where('jenis_pph', $jp)->where('sumber_modul', 'AR_PAYMENT')->where('sumber_id', (int) $py->id)->get('acc_pph_transaksi')->row();
                 if ($exists) {
                     continue;

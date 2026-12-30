@@ -64,11 +64,16 @@ $mdSales = $read('application/models/Md_acc_sales.php');
 assert_edit(strpos($mdSales, 'function getUnpaidInvoicesByCustomer($idCustomer, $includePaymentId = 0)') !== false, 'Md_acc_sales::getUnpaidInvoicesByCustomer supports $includePaymentId');
 assert_edit(strpos($mdSales, 'Revisi Penerimaan Piutang ') !== false, 'Md_acc_sales::postArPayment supports revision');
 assert_edit(strpos($mdSales, 'potongan_penjualan_idr') !== false && strpos($mdSales, 'coa_diskon_penjualan') !== false, 'Md_acc_sales::postArPayment supports potongan_penjualan_idr with coa_diskon_penjualan');
-assert_edit(strpos($mdSales, "in_array(\$jenisPph, ['PPH22', 'PPH23'], true)") !== false, 'Md_acc_sales::postArPayment guards Nominal PPh when jenis_pph is empty');
+assert_edit(strpos($mdSales, "in_array(\$jenisPph, ['PPH22', 'PPH23', 'PPN'], true)") !== false, 'Md_acc_sales::postArPayment guards Nominal PPh/PPN when jenis_pph is empty');
 assert_edit(strpos($mdSales, 'REVISI_RETUR_JUAL') !== false, 'Md_acc_sales::postSalesReturn reverses old stock on revision');
 assert_edit(strpos($mdSales, '$inv->payment_history') !== false && strpos($mdSales, '$inv->delivery_history') !== false && strpos($mdSales, '$inv->return_history') !== false, 'Md_acc_sales::getInvoiceFull populates payment, delivery, and return history');
 $vPenj = $read('application/views/pages/acc_core/v_penjualan.php');
 assert_edit(strpos($vPenj, 'id="ftab-history"') !== false && strpos($vPenj, 'function renderInvoiceHistory(') !== false && strpos($vPenj, 'btn-inv-history') !== false, 'v_penjualan renders Accurate-style Info & Riwayat Faktur tab');
+assert_edit(strpos($mdSales, "['PPH22', 'PPH23', 'PPN']") !== false && strpos($mdSales, "if (\$jenisPph === 'PPN')") !== false, 'Md_acc_sales::postArPayment supports PPN deduction to coa_ppn_keluaran');
+$mdTax = $read('application/models/Md_acc_tax.php');
+assert_edit(strpos($mdTax, "if (\$rawJp === 'PPN')") !== false, 'Md_acc_tax::syncPphTransactions skips PPN AR deductions');
+$vPiu = $read('application/views/pages/acc_core/v_piutang.php');
+assert_edit(strpos($vPiu, '<option value="PPN">PPN</option>') !== false, 'v_piutang includes PPN option in Potongan PPh/PPN dropdown');
 
 $mdAdv = $read('application/models/Md_acc_advance.php');
 assert_edit(strpos($mdAdv, 'Revisi Uang Muka ') !== false, 'Md_acc_advance::postAdvance supports revision');
