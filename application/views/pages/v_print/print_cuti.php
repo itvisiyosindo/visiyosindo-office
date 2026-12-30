@@ -1,3 +1,8 @@
+<?php
+// Bila ada tanda tangan backup/atasan, spasi surat dirapatkan supaya tetap muat satu halaman
+$adaPendukung = !empty($data_sijk[0]->id_backup) || !empty($atasan_cuti);
+$spasi = $adaPendukung ? '' : '<br><br>';
+?>
 <!doctype html>
 <html class="modern fixed has-top-menu has-left-sidebar-half" data-style-switcher-options="{'changeLogo': false}">
 
@@ -166,7 +171,7 @@
                         	</tr>
                         	<tr>
                                 <td></td>
-                                <td colspan="4" style="text-align:left;" ><font color="#000000"><br><br>
+                                <td colspan="4" style="text-align:left;" ><font color="#000000"><?= $spasi ?>
                                     Kepada Yth. <br> 
                                     PIMPINAN PT. VISI YOSINDO MEDIKAL<br>
                                     Jl. Inpres No. 268 D – Pekanbaru <br><br>  
@@ -176,7 +181,7 @@
 
 							<tr>
                                 <td></td>
-                                <td colspan="4"> <font color="#000000"><br><br>
+                                <td colspan="4"> <font color="#000000"><?= $spasi ?: '<br>' ?>
                                     Dengan Hormat, <br>
                                     Saya yang bertanda tangan di bawah ini :
 
@@ -200,19 +205,23 @@
                         	<tr>
                                 <td></td>
                         		<td colspan="5"><font color="#000000">Mengajukan permohonan cuti karena : &nbsp; <?= $data_sijk[0]->alasan ?>. &nbsp;
-                        		<br>Dengan ini saya memohon cuti selama &nbsp;&nbsp; <?= $data_sijk[0]->total ?> &nbsp;&nbsp; hari, mulai tanggal &nbsp;&nbsp; <?= date('d-m-Y',strtotime($data_sijk[0]->tgl_awal)) ?> &nbsp;&nbsp; hingga tanggal &nbsp;&nbsp; <?= date('d-m-Y',strtotime($data_sijk[0]->tgl_akhir)) ?>. </font></td>
+                        		<br>Dengan ini saya memohon cuti selama &nbsp;&nbsp; <?= $data_sijk[0]->total ?> &nbsp;&nbsp; hari, mulai tanggal &nbsp;&nbsp; <?= date('d-m-Y',strtotime($data_sijk[0]->tgl_awal)) ?> &nbsp;&nbsp; hingga tanggal &nbsp;&nbsp; <?= date('d-m-Y',strtotime($data_sijk[0]->tgl_akhir)) ?>.
+                                <?php if (!empty($backup_cuti)): ?>
+                                <br>Selama cuti, pekerjaan saya di-backup oleh : &nbsp; <?= htmlspecialchars($backup_cuti->nama) ?> (<?= htmlspecialchars($backup_cuti->jabatan ?? '-') ?>).
+                                <?php endif; ?>
+                                </font></td>
                                 <td></td>
                             </tr>
                         	<tr>
                                 <td></td>
                         		<td colspan="5"><font color="#000000"><br>Demikian surat permohonan cuti ini saya ajukan, atas perhatian dan cuti yang diberikan saya
-                                ucapkan terima kasih. </font><br><br><br><br> 
+                                ucapkan terima kasih. </font><?= $adaPendukung ? '' : '<br><br><br><br>' ?> 
                         		</td>
                                 <td></td>
                         	</tr>
                         	<tr>
                         		<td></td>
-                        		<td colspan="5" style="text-align:right"><br><br><font color="#000000"><?= $data_sijk[0]->kota_pengajuan ?>, <?= date('d-m-Y',strtotime($data_sijk[0]->tgl_Pengajuan)) ?></font></td>
+                        		<td colspan="5" style="text-align:right"><?= $spasi ?><font color="#000000"><?= $data_sijk[0]->kota_pengajuan ?>, <?= date('d-m-Y',strtotime($data_sijk[0]->tgl_Pengajuan)) ?></font></td>
                         	</tr>
                      <tr style="height: 18px;">
                         
@@ -264,9 +273,47 @@
 						<td style="text-align:center; "></td>
 						<td style="text-align:center; vertical-align:top;"><font color="#000000"><i>General Manager</i></font></td>
 					</tr>
+					<?php if ($adaPendukung): ?>
+					<?php
+						// Tanda tangan backup dan atasan; tulis "Disetujui" bila file tanda tangannya belum ada
+						$ttdPendukung = function ($id, $setuju) use ($img_path) {
+							$file = $img_path . ($setuju ? 'ttd_' . (int)$id : 'ttd_notyet2') . '.png';
+							if ($setuju && !is_file(FCPATH . $file)) {
+								return '<font color="#000000"><b>Disetujui</b></font>';
+							}
+							return '<img src="' . $file . '" height="70">';
+						};
+						$adaBackup = !empty($data_sijk[0]->id_backup) && !empty($backup_cuti);
+						$adaAtasan = !empty($atasan_cuti);
+					?>
+					<tr>
+						<td></td>
+						<td style="text-align:center;"><font color="#000000"><br><?= $adaBackup ? 'Penerima Backup Pekerjaan,' : '' ?></font></td>
+						<td colspan="3"></td>
+						<td style="text-align:center;"><font color="#000000"><br><?= $adaAtasan ? 'Mengetahui (Atasan),' : '' ?></font></td>
+					</tr>
+					<tr style="height:60px;">
+						<td></td>
+						<td style="text-align:center;"><?= $adaBackup ? $ttdPendukung($data_sijk[0]->id_backup, !empty($data_sijk[0]->ttd_backup)) : '' ?></td>
+						<td colspan="3"></td>
+						<td style="text-align:center;"><?= $adaAtasan ? $ttdPendukung($data_sijk[0]->id_atasan, !empty($data_sijk[0]->ttd_atasan)) : '' ?></td>
+					</tr>
+					<tr>
+						<td></td>
+						<td style="text-align:center;"><font color="#000000"><?= $adaBackup ? htmlspecialchars($backup_cuti->nama) . '<hr></hr>' : '' ?></font></td>
+						<td colspan="3"></td>
+						<td style="text-align:center;"><font color="#000000"><?= $adaAtasan ? htmlspecialchars($atasan_cuti->nama) . '<hr></hr>' : '' ?></font></td>
+					</tr>
+					<tr>
+						<td></td>
+						<td style="text-align:center; vertical-align:top;"><font color="#000000"><i><?= $adaBackup ? htmlspecialchars($backup_cuti->jabatan ?? '-') : '' ?></i></font></td>
+						<td colspan="3"></td>
+						<td style="text-align:center; vertical-align:top;"><font color="#000000"><i><?= $adaAtasan ? htmlspecialchars($atasan_cuti->jabatan ?? '-') : '' ?></i></font></td>
+					</tr>
+					<?php endif; ?>
                     <tr>
                         <td></td>
-                        <td colspan="4" style="text-align:left;" ><br><br><br><br><font color="#000000"><br><br>
+                        <td colspan="4" style="text-align:left;" ><?= $adaPendukung ? '' : '<br><br><br><br>' ?><font color="#000000"><br><br>
                         <b>PERSETUJUAN: DISETUJUI / DITOLAK</b><br>
                         Ketentuan Cuti Tahunan :<br>
                         1. Surat permohonan cuti dikirimkan paling lambat 1 minggu sebelum tanggal cuti.<br>
