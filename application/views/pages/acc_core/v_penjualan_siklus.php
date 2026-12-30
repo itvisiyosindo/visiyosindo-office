@@ -128,7 +128,22 @@ document.addEventListener('DOMContentLoaded', function() {
                 th = '<tr><th>No. PO Masuk (SO)</th><th>Tanggal</th><th>Pelanggan</th><th class="text-right">Nominal PO</th><th class="text-center">Invoice</th><th>Status Office</th><th class="text-center">Proses</th></tr>';
                 d.forEach(function(r) {
                     var nom = Number(r.nominal_total_akhir || r.nominal_po || 0);
-                    tb += '<tr><td class="acc-code font-weight-bold">' + esc(r.no_po) + '</td><td>' + esc(r.tanggal_po||'-') + '</td><td>' + esc(r.nama_customer) + '</td><td class="acc-num font-weight-bold">Rp ' + fmtNum(nom) + '</td><td class="text-center">' + (r.jml_invoice||0) + ' Inv</td><td><span class="badge badge-info">' + esc(r.status||'-') + '</span></td><td class="text-center"><a href="' + baseUrl + 'acc_penjualan" class="btn btn-xs btn-success">Proses Faktur</a></td></tr>';
+                    var invHtml = '<span class="text-muted">0 Inv</span>';
+                    if (r.inv_refs) {
+                        var parts = String(r.inv_refs).split(';;').filter(Boolean);
+                        invHtml = parts.map(function(p) {
+                            var seg = p.split('|');
+                            var iid = parseInt(seg[0] || 0, 10);
+                            var ino = seg[1] || ('INV #' + iid);
+                            var ijf = (seg[2] || 'REGULER').toUpperCase();
+                            var url = baseUrl + (ijf === 'PROFORMA' ? 'acc_penjualan/proforma?open_id=' : 'acc_penjualan?open_id=') + iid;
+                            var bCls = ijf === 'PROFORMA' ? 'badge-info' : 'badge-success';
+                            return '<a href="' + url + '" class="badge ' + bCls + ' mr-1 mb-1" title="Buka ' + esc(ino) + '">' + esc(ino) + '</a>';
+                        }).join('');
+                    } else if (Number(r.jml_invoice || 0) > 0) {
+                        invHtml = '<span class="badge badge-success">' + r.jml_invoice + ' Inv</span>';
+                    }
+                    tb += '<tr><td class="acc-code font-weight-bold">' + esc(r.no_po) + '</td><td>' + esc(r.tanggal_po||'-') + '</td><td>' + esc(r.nama_customer) + '</td><td class="acc-num font-weight-bold">Rp ' + fmtNum(nom) + '</td><td class="text-center">' + invHtml + '</td><td><span class="badge badge-info">' + esc(r.status||'-') + '</span></td><td class="text-center text-nowrap"><a href="' + baseUrl + 'acc_penjualan/proforma?from_po=' + r.id_po + '" class="btn btn-xs btn-outline-info mr-1" title="Buat Proforma Invoice dari PO ini">Proforma</a><a href="' + baseUrl + 'acc_penjualan?from_po=' + r.id_po + '" class="btn btn-xs btn-success" title="Buat Faktur Penjualan langsung dari PO ini">Proses Faktur</a></td></tr>';
                 });
             } else if (tab === 'pengiriman') {
                 th = '<tr><th>No. Surat Jalan (DO)</th><th>Tgl Keluar</th><th>No. PO</th><th>Pelanggan</th><th>Gudang</th><th>Jurnal Barang Terkirim</th><th class="text-center">Aksi</th></tr>';

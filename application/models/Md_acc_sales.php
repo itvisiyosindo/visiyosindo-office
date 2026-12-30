@@ -822,6 +822,27 @@ class Md_acc_sales extends CI_Model
        FAKTUR PENJUALAN (INVOICE)
        ========================================================================= */
 
+    public function getAvailableProforma($idCustomer = 0)
+    {
+        if (!$this->_tableExistsDirect('invoice')) {
+            return [];
+        }
+        $this->db->select("
+            i.id_invoice, i.no_invoice, i.tgl_invoice, i.no_po, i.id_customer,
+            c.nama_customer, i.currency_code, i.grand_total_dec, i.mode_pajak
+        ", false)
+            ->from('invoice i')
+            ->join('customer c', 'c.id_customer = i.id_customer', 'left')
+            ->where('i.status', 1)
+            ->where('i.jenis_faktur', 'PROFORMA')
+            ->where('i.status_posting !=', 'VOID')
+            ->where("NOT EXISTS (SELECT 1 FROM invoice fi WHERE fi.id_faktur_induk = i.id_invoice AND fi.status = 1 AND fi.status_posting != 'VOID')", null, false);
+        if ((int) $idCustomer > 0) {
+            $this->db->where('i.id_customer', (int) $idCustomer);
+        }
+        return $this->db->order_by('i.id_invoice', 'DESC')->limit(80)->get()->result();
+    }
+
     public function getInvoiceList($filters = [])
     {
         $safeLegacyTot = "CASE WHEN REPLACE(REPLACE(TRIM(COALESCE(i.total_keseluruhan, '')), '.', ''), ',', '') REGEXP '^[0-9]+$' THEN CAST(REPLACE(REPLACE(TRIM(i.total_keseluruhan), '.', ''), ',', '') AS DECIMAL(18,2)) ELSE 0 END";
@@ -832,6 +853,8 @@ class Md_acc_sales extends CI_Model
             i.jenis_faktur, i.mode_pajak, i.id_faktur_induk, i.dp_potong_dec, i.default_print_template,
             i.status_posting, i.status_bayar, i.status_barang_keluar,
             i.from_pengeluaran_barang, i.id_jurnal, jh.no_jurnal,
+            (SELECT fi.id_invoice FROM invoice fi WHERE fi.id_faktur_induk = i.id_invoice AND fi.status = 1 AND fi.status_posting != 'VOID' ORDER BY fi.id_invoice DESC LIMIT 1) AS final_invoice_id,
+            (SELECT fi.no_invoice FROM invoice fi WHERE fi.id_faktur_induk = i.id_invoice AND fi.status = 1 AND fi.status_posting != 'VOID' ORDER BY fi.id_invoice DESC LIMIT 1) AS final_no_invoice,
             CASE WHEN i.grand_total_dec > 0 THEN i.grand_total_dec
                  ELSE {$safeLegacyTot}
             END AS eff_grand_total,
@@ -864,6 +887,20 @@ class Md_acc_sales extends CI_Model
         }
         if (!empty($filters['jenis_faktur'])) {
             $this->db->where('i.jenis_faktur', strtoupper($filters['jenis_faktur']));
+        } elseif (!empty($filters['exclude_proforma'])) {
+            $this->db->where("(i.jenis_faktur IS NULL OR i.jenis_faktur != 'PROFORMA')", null, false);
+        }
+        if (!empty($filters['proforma_status'])) {
+            $pfSt = strtoupper((string) $filters['proforma_status']);
+            if ($pfSt === 'VOID') {
+                $this->db->where('i.status_posting', 'VOID');
+            } elseif ($pfSt === 'CONVERTED') {
+                $this->db->where('i.status_posting !=', 'VOID');
+                $this->db->where("EXISTS (SELECT 1 FROM invoice fi WHERE fi.id_faktur_induk = i.id_invoice AND fi.status = 1 AND fi.status_posting != 'VOID')", null, false);
+            } elseif ($pfSt === 'OPEN') {
+                $this->db->where('i.status_posting !=', 'VOID');
+                $this->db->where("NOT EXISTS (SELECT 1 FROM invoice fi WHERE fi.id_faktur_induk = i.id_invoice AND fi.status = 1 AND fi.status_posting != 'VOID')", null, false);
+            }
         }
         if (!empty($filters['mode_pajak'])) {
             $this->db->where('i.mode_pajak', strtoupper($filters['mode_pajak']));
@@ -884,19 +921,34 @@ class Md_acc_sales extends CI_Model
     {
         $rows = $this->getInvoiceList($filters);
         $st = [
-            'total_cnt'     => count($rows),
-            'posted_cnt'    => 0,
-            'unpaid_cnt'    => 0,
-            'sum_total'     => 0.0,
-            'sum_sisa'      => 0.0,
-            'sum_terbayar'  => 0.0,
+            'total_cnt'              => count($rows),
+            'posted_cnt'             => 0,
+            'unpaid_cnt'             => 0,
+            'sum_total'              => 0.0,
+            'sum_sisa'               => 0.0,
+            'sum_terbayar'           => 0.0,
+            'proforma_open_cnt'      => 0,
+            'proforma_converted_cnt' => 0,
+            'proforma_void_cnt'      => 0,
+            'proforma_sum_total'     => 0.0,
         ];
         foreach ($rows as $r) {
+            $kurs = (float) ($r->kurs ?: 1);
+            if (strtoupper((string) ($r->jenis_faktur ?? '')) === 'PROFORMA') {
+                if ($r->status_posting === 'VOID') {
+                    $st['proforma_void_cnt']++;
+                } elseif (!empty($r->final_invoice_id)) {
+                    $st['proforma_converted_cnt']++;
+                } else {
+                    $st['proforma_open_cnt']++;
+                    $st['proforma_sum_total'] = round($st['proforma_sum_total'] + ((float) $r->eff_grand_total * $kurs), 2);
+                }
+            }
             if ($r->status_posting === 'POSTED') {
                 $st['posted_cnt']++;
-                $st['sum_total']    = round($st['sum_total'] + ((float) $r->eff_grand_total * (float) ($r->kurs ?: 1)), 2);
-                $st['sum_sisa']     = round($st['sum_sisa'] + ((float) $r->eff_sisa_piutang * (float) ($r->kurs ?: 1)), 2);
-                $st['sum_terbayar'] = round($st['sum_terbayar'] + ((float) $r->total_terbayar_dec * (float) ($r->kurs ?: 1)), 2);
+                $st['sum_total']    = round($st['sum_total'] + ((float) $r->eff_grand_total * $kurs), 2);
+                $st['sum_sisa']     = round($st['sum_sisa'] + ((float) $r->eff_sisa_piutang * $kurs), 2);
+                $st['sum_terbayar'] = round($st['sum_terbayar'] + ((float) $r->total_terbayar_dec * $kurs), 2);
                 if ((float) $r->eff_sisa_piutang > 0.01) {
                     $st['unpaid_cnt']++;
                 }
@@ -1305,12 +1357,25 @@ class Md_acc_sales extends CI_Model
         $fromPb = !empty($h['id_pengeluaran_barang'])
             ? 1
             : ($old && !empty($old->from_pengeluaran_barang) ? (int) $old->from_pengeluaran_barang : 0);
+        $resolvedPoId = !empty($h['id_po_masuk']) ? (int) $h['id_po_masuk'] : 0;
+        $noPoClean    = trim((string) ($h['no_po'] ?? ''));
+        if ($resolvedPoId <= 0 && $noPoClean !== '' && $noPoClean !== '-' && $this->_tableExistsDirect('po_masuk')) {
+            $poMatch = $this->db->select('id_po')
+                ->where('deleted', 0)
+                ->where('LOWER(TRIM(no_po)) =', strtolower($noPoClean))
+                ->order_by('id_po', 'DESC')
+                ->limit(1)
+                ->get('po_masuk')->row();
+            if ($poMatch) {
+                $resolvedPoId = (int) $poMatch->id_po;
+            }
+        }
         $invPayload = [
             'id_customer'           => $idCust,
             'id_marketing'          => (int) ($h['id_marketing'] ?: $userId),
             'id_syarat_pembayaran'  => (int) ($h['id_syarat_pembayaran'] ?: 1),
             'id_tarif_pajak'        => (int) ($h['id_tarif_pajak'] ?: 1),
-            'id_po_masuk'           => !empty($h['id_po_masuk']) ? (int) $h['id_po_masuk'] : null,
+            'id_po_masuk'           => $resolvedPoId > 0 ? $resolvedPoId : null,
             'id_faktur_induk'       => !empty($h['id_faktur_induk']) ? (int) $h['id_faktur_induk'] : null,
             'jenis_faktur'          => $jenisFaktur,
             'mode_pajak'            => $modePajak,
@@ -1735,7 +1800,17 @@ class Md_acc_sales extends CI_Model
             return ['ok' => false, 'error' => 'Hanya Proforma atau Faktur di Muka yang dapat dikonversi ke Faktur Final.'];
         }
         if ($src->status_posting === 'VOID') {
-            return ['ok' => false, 'error' => 'Faktur sumber sudah berstatus VOID.'];
+            return ['ok' => false, 'error' => 'Faktur sumber sudah berstatus Batal / VOID.'];
+        }
+        if ($this->_colExistsDirect('invoice', 'id_faktur_induk')) {
+            $existingFinal = $this->db->select('id_invoice, no_invoice')
+                ->where('id_faktur_induk', (int) $idSourceInvoice)
+                ->where('status', 1)
+                ->where('status_posting !=', 'VOID')
+                ->get('invoice')->row();
+            if ($existingFinal) {
+                return ['ok' => false, 'error' => 'Faktur Penjualan ' . $existingFinal->no_invoice . ' sudah terbit dari dokumen ini.'];
+            }
         }
 
         $dpPotong = 0.0;

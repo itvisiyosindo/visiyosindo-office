@@ -716,9 +716,16 @@ class Md_acc_sales_cycle extends CI_Model
     public function getPesananJualList($dari = '', $sampai = '')
     {
         if (!$this->_tableExists('po_masuk')) return [];
-        $hasInvRef = $this->_tableExists('invoice') && $this->_colExists('invoice', 'id_po_masuk');
-        $invCnt = $hasInvRef ? "(SELECT COUNT(1) FROM invoice i WHERE i.id_po_masuk = p.id_po AND i.status_posting != 'VOID')" : "0";
-        $this->db->select("p.id_po, p.no_po, p.tanggal_po, p.id_customer, COALESCE(NULLIF(p.nama_customer,''), c.nama_customer, '-') AS nama_customer, p.nominal_total_akhir, p.nominal_po, p.status, {$invCnt} AS jml_invoice", false)
+        $hasInv    = $this->_tableExists('invoice');
+        $hasInvRef = $hasInv && $this->_colExists('invoice', 'id_po_masuk');
+        $invMatch  = $hasInvRef
+            ? "(i.id_po_masuk = p.id_po OR (TRIM(COALESCE(i.no_po, '')) != '' AND TRIM(COALESCE(p.no_po, '')) != '' AND TRIM(p.no_po) != '-' AND LOWER(TRIM(i.no_po)) = LOWER(TRIM(p.no_po))))"
+            : "(TRIM(COALESCE(i.no_po, '')) != '' AND TRIM(COALESCE(p.no_po, '')) != '' AND TRIM(p.no_po) != '-' AND LOWER(TRIM(i.no_po)) = LOWER(TRIM(p.no_po)))";
+        $invWhere  = "i.status = 1 AND i.status_posting != 'VOID' AND {$invMatch}";
+        $invCnt    = $hasInv ? "(SELECT COUNT(DISTINCT i.id_invoice) FROM invoice i WHERE {$invWhere})" : "0";
+        $invNos    = $hasInv ? "(SELECT GROUP_CONCAT(DISTINCT CONCAT(i.id_invoice, '|', i.no_invoice, '|', COALESCE(i.jenis_faktur, 'REGULER')) ORDER BY i.id_invoice DESC SEPARATOR ';;') FROM invoice i WHERE {$invWhere})" : "NULL";
+
+        $this->db->select("p.id_po, p.no_po, p.tanggal_po, p.id_customer, COALESCE(NULLIF(p.nama_customer,''), c.nama_customer, '-') AS nama_customer, p.nominal_total_akhir, p.nominal_po, p.status, {$invCnt} AS jml_invoice, {$invNos} AS inv_refs", false)
             ->from('po_masuk p')
             ->join('customer c', 'c.id_customer = p.id_customer', 'left')
             ->where('p.deleted', 0);

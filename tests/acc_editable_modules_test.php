@@ -150,6 +150,7 @@ $viewChecks = [
     'v_perusahaan.php'         => ['Edit Jatah NSFP', 'btn-edit-prs'],
     'v_kwitansi.php'           => ['id="kwt_id"', 'btn-edit-kwt', 'acc_kwitansi/print_kwitansi/', 'id="kwt_rek"'],
     'v_print_kwitansi_acc.php' => ['ttd_cap_materai', 'rek=non_ppn', 'sig-materai-box'],
+    'v_penjualan.php'          => ['fltProformaStatus', 'modalPullProforma', 'Faktur Penjualan Terbit'],
 ];
 
 $endpointCount = 0;

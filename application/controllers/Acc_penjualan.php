@@ -32,7 +32,7 @@ class Acc_penjualan extends CI_Controller
         }
     }
 
-    public function index()
+    private function _renderPage($isProforma = false)
     {
         $this->_requirePageAccess();
         if (!empty($this->md_acc_sales->lastSchemaError)) {
@@ -40,37 +40,53 @@ class Acc_penjualan extends CI_Controller
             return;
         }
 
-        $page_data['switch']          = 'accounting';
-        $page_data['page_name']       = 'acc_core/v_penjualan';
-        $page_data['page_title']      = 'Faktur Penjualan (Invoice)';
-        $page_data['page_desc']       = 'Sinkron 100% dengan Modul Invoice, PO Masuk & Pengeluaran Barang Office VYM';
-        $page_data['customers']       = $this->md_acc_sales->getCustomerOptions();
-        $page_data['marketing_list']  = $this->md_acc_sales->getMarketingOptions();
-        $page_data['syarat_list']     = $this->md_acc_sales->getSyaratPembayaranOptions();
-        $page_data['pajak_list']      = $this->md_acc_sales->getTarifPajakOptions();
-        $page_data['barang_list']     = $this->md_acc_inventory->getBarangOptions();
-        $page_data['divisi_list']     = $this->md_acc_core->getDivisiList(true);
-        $page_data['currencies']      = $this->md_acc_core->getMataUangList(true);
-        $page_data['pengaturan']      = $this->md_acc_core->getPengaturan();
-        $page_data['po_list']         = $this->md_acc_sales->getAvailablePoMasuk();
-        $page_data['sj_list']         = $this->md_acc_sales->getAvailablePengeluaran();
-        $page_data['default_dari']    = date('Y-01-01');
-        $page_data['default_sampai']  = date('Y-12-31');
+        $page_data['switch']           = 'accounting';
+        $page_data['page_name']        = 'acc_core/v_penjualan';
+        $page_data['is_proforma_menu'] = (bool) $isProforma;
+        $page_data['page_title']       = $isProforma ? 'Proforma Invoice' : 'Faktur Penjualan (Invoice)';
+        $page_data['page_desc']        = $isProforma
+            ? 'Penagihan awal (Non-Omset / Non-Jurnal) dari Pesanan Penjualan sebelum Faktur Penjualan Final terbit'
+            : 'Sinkron 100% dengan Modul Invoice, PO Masuk & Pengeluaran Barang Office VYM';
+        $page_data['customers']        = $this->md_acc_sales->getCustomerOptions();
+        $page_data['marketing_list']   = $this->md_acc_sales->getMarketingOptions();
+        $page_data['syarat_list']      = $this->md_acc_sales->getSyaratPembayaranOptions();
+        $page_data['pajak_list']       = $this->md_acc_sales->getTarifPajakOptions();
+        $page_data['barang_list']      = $this->md_acc_inventory->getBarangOptions();
+        $page_data['divisi_list']      = $this->md_acc_core->getDivisiList(true);
+        $page_data['currencies']       = $this->md_acc_core->getMataUangList(true);
+        $page_data['pengaturan']       = $this->md_acc_core->getPengaturan();
+        $page_data['po_list']          = $this->md_acc_sales->getAvailablePoMasuk();
+        $page_data['sj_list']          = $this->md_acc_sales->getAvailablePengeluaran();
+        $page_data['proforma_list']    = $this->md_acc_sales->getAvailableProforma();
+        $page_data['default_dari']     = date('Y-01-01');
+        $page_data['default_sampai']   = date('Y-12-31');
 
         $this->load->view('index', $page_data);
+    }
+
+    public function index()
+    {
+        $this->_renderPage(false);
+    }
+
+    public function proforma()
+    {
+        $this->_renderPage(true);
     }
 
     public function ajax_list()
     {
         $this->_requireAjaxAccess();
         $filters = [
-            'tgl_dari'       => $this->input->get_post('tgl_dari', true),
-            'tgl_sampai'     => $this->input->get_post('tgl_sampai', true),
-            'status_posting' => $this->input->get_post('status_posting', true),
-            'status_bayar'   => $this->input->get_post('status_bayar', true),
-            'jenis_faktur'   => $this->input->get_post('jenis_faktur', true),
-            'mode_pajak'     => $this->input->get_post('mode_pajak', true),
-            'keyword'        => $this->input->get_post('keyword', true),
+            'tgl_dari'         => $this->input->get_post('tgl_dari', true),
+            'tgl_sampai'       => $this->input->get_post('tgl_sampai', true),
+            'status_posting'   => $this->input->get_post('status_posting', true),
+            'status_bayar'     => $this->input->get_post('status_bayar', true),
+            'jenis_faktur'     => $this->input->get_post('jenis_faktur', true),
+            'proforma_status'  => $this->input->get_post('proforma_status', true),
+            'exclude_proforma' => $this->input->get_post('exclude_proforma', true) === '1',
+            'mode_pajak'       => $this->input->get_post('mode_pajak', true),
+            'keyword'          => $this->input->get_post('keyword', true),
         ];
         $rows  = $this->md_acc_sales->getInvoiceList($filters);
         $stats = $this->md_acc_sales->getInvoiceStats($filters);

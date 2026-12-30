@@ -122,7 +122,8 @@
 									<li class="<?= ($seg1 === 'acc_penjualan_siklus' && in_array($getTab, ['', 'penawaran'], true)) ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_penjualan_siklus?tab=penawaran') ?>">Penawaran Penjualan (SQ)</a></li>
 									<li class="<?= ($seg1 === 'acc_penjualan_siklus' && $getTab === 'pesanan') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_penjualan_siklus?tab=pesanan') ?>">Pesanan Penjualan (SO)</a></li>
 									<li class="<?= ($seg1 === 'acc_penjualan_siklus' && $getTab === 'pengiriman') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_penjualan_siklus?tab=pengiriman') ?>">Pengiriman Pesanan (DO)</a></li>
-									<li class="<?= ($seg1 === 'acc_penjualan') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_penjualan') ?>">Faktur Penjualan (Invoice)</a></li>
+									<li class="<?= ($seg1 === 'acc_penjualan' && $this->uri->segment(2) === 'proforma') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_penjualan/proforma') ?>">Proforma Invoice</a></li>
+									<li class="<?= ($seg1 === 'acc_penjualan' && $this->uri->segment(2) !== 'proforma') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_penjualan') ?>">Faktur Penjualan (Invoice)</a></li>
 									<li class="<?= ($seg1 === 'acc_piutang') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_piutang') ?>">Penerimaan Penjualan (AR)</a></li>
 									<li class="<?= ($seg1 === 'acc_kwitansi') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_kwitansi') ?>">Kwitansi Manual (DP / Cicilan)</a></li>
 									<li class="<?= ($seg1 === 'acc_uang_muka' && $umTipe === 'PENJUALAN') ? 'nav-active' : '' ?>"><a class="nav-link" href="<?= base_url('acc_uang_muka?tipe=PENJUALAN') ?>">Uang Muka Penjualan (DP)</a></li>
