@@ -68,28 +68,7 @@
                 <input type="hidden" name="id" id="kwt_id" value="0">
                 <div class="modal-body">
                     <div class="alert alert-light border py-2 mb-3 small text-muted">
-                        <i class="fas fa-info-circle text-primary mr-1"></i> Kwitansi ini bersifat <strong>dokumen cetak &amp; arsip (Non-Jurnal)</strong> — bisa tarik data dari <strong>Invoice</strong> atau isi bebas di luar invoice (DP / cicilan / pelunasan).
-                    </div>
-                    <div class="form-group">
-                        <label class="acc-form-label"><i class="fas fa-file-invoice text-primary mr-1"></i>Tarik dari Faktur Penjualan / Invoice <small class="text-muted">(opsional — otomatis isi Customer, Ref, &amp; Nominal)</small></label>
-                        <select class="form-control" name="id_invoice" id="kwt_inv">
-                            <option value="">-- Tanpa Invoice (Kwitansi Bebas / Manual) --</option>
-                            <?php foreach (($invoices ?? []) as $iv):
-                                $ivTot  = (float) ($iv->piutang_tagih_dec > 0 ? $iv->piutang_tagih_dec : $iv->grand_total_dec);
-                                $ivSisa = (float) ($iv->sisa_piutang_dec > 0 ? $iv->sisa_piutang_dec : $ivTot);
-                                $ivCurr = $iv->currency_code ?: 'IDR';
-                            ?>
-                                <option value="<?= (int) $iv->id_invoice ?>"
-                                    data-no="<?= htmlspecialchars((string) $iv->no_invoice) ?>"
-                                    data-po="<?= htmlspecialchars((string) ($iv->no_po ?? '')) ?>"
-                                    data-cust="<?= htmlspecialchars((string) ($iv->nama_customer ?? '')) ?>"
-                                    data-curr="<?= htmlspecialchars((string) $ivCurr) ?>"
-                                    data-total="<?= $ivTot ?>"
-                                    data-sisa="<?= $ivSisa ?>">
-                                    <?= htmlspecialchars($iv->no_invoice . ' — ' . ($iv->nama_customer ?: 'Customer') . ' (' . $ivCurr . ' ' . number_format($ivTot, 0, ',', '.') . ' | Sisa: ' . number_format($ivSisa, 0, ',', '.') . ')') ?>
-                                </option>
-                            <?php endforeach; ?>
-                        </select>
+                        <i class="fas fa-info-circle text-primary mr-1"></i> Kwitansi ini bersifat <strong>dokumen cetak &amp; arsip (Non-Jurnal)</strong> — pilih customer lalu tarik <strong>Invoice</strong> yang muncul (otomatis terfilter per customer), atau isi bebas di luar invoice.
                     </div>
                     <div class="form-row">
                         <div class="form-group col-md-4">
@@ -134,14 +113,20 @@
                         </div>
                     </div>
                     <div class="form-row">
+                        <div class="form-group col-md-7">
+                            <label class="acc-form-label"><i class="fas fa-file-invoice text-primary mr-1"></i>Tarik dari Invoice <small class="text-muted" id="kwtInvHint">(opsional — otomatis terfilter sesuai customer)</small></label>
+                            <select class="form-control" name="id_invoice" id="kwt_inv">
+                                <option value="">-- Tanpa Invoice (Kwitansi Bebas / Manual) --</option>
+                            </select>
+                        </div>
                         <div class="form-group col-md-5">
                             <label class="acc-form-label">No. Referensi Invoice / PO <small class="text-muted">(opsional)</small></label>
                             <input type="text" class="form-control" name="no_referensi" id="kwt_ref" placeholder="Contoh: VYM.2026.0300 / PO-01">
                         </div>
-                        <div class="form-group col-md-7">
-                            <label class="acc-form-label">Catatan Tambahan <small class="text-muted">(opsional)</small></label>
-                            <input type="text" class="form-control" name="catatan" id="kwt_cat" placeholder="Contoh: Transfer BCA / Termin ke-1">
-                        </div>
+                    </div>
+                    <div class="form-group">
+                        <label class="acc-form-label">Catatan Tambahan <small class="text-muted">(opsional)</small></label>
+                        <input type="text" class="form-control" name="catatan" id="kwt_cat" placeholder="Contoh: Transfer BCA / Termin ke-1">
                     </div>
                     <div class="form-group mb-0">
                         <label class="acc-form-label">Untuk Pembayaran <span class="text-danger">*</span></label>
@@ -160,21 +145,74 @@
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     var baseUrl = '<?= base_url() ?>';
+    var allInvoices = <?= json_encode(array_map(function($iv) {
+        $tot  = (float) ($iv->piutang_tagih_dec > 0 ? $iv->piutang_tagih_dec : $iv->grand_total_dec);
+        $sisa = (float) ($iv->sisa_piutang_dec > 0 ? $iv->sisa_piutang_dec : $tot);
+        return [
+            'id'    => (int) $iv->id_invoice,
+            'no'    => (string) $iv->no_invoice,
+            'po'    => (string) ($iv->no_po ?? ''),
+            'cust'  => (string) ($iv->nama_customer ?? ''),
+            'curr'  => (string) ($iv->currency_code ?: 'IDR'),
+            'total' => $tot,
+            'sisa'  => $sisa,
+        ];
+    }, $invoices ?? []), JSON_UNESCAPED_UNICODE) ?>;
     function esc(s) { return s === null || s === undefined ? '' : String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+    function normCust(s) { return String(s || '').trim().toLowerCase().replace(/\s+/g, ' '); }
     function fmtNum(v) {
         var n = Number(v || 0);
         var dec = Math.abs(n - Math.round(n)) < 0.005 ? 0 : 2;
         return n.toLocaleString('id-ID', { minimumFractionDigits: dec, maximumFractionDigits: dec });
     }
+    var isLoadingEditKwt = false;
+    function rebuildInvOptions(custFilter, keepInvId) {
+        var key = normCust(custFilter);
+        var filtered = key ? allInvoices.filter(function(iv) {
+            var ic = normCust(iv.cust);
+            return ic === key || (ic && (ic.indexOf(key) !== -1 || key.indexOf(ic) !== -1));
+        }) : allInvoices;
+        var keepIdStr = keepInvId ? String(keepInvId) : '';
+        var $sel = $('#kwt_inv');
+        if ($sel.hasClass('select2-hidden-accessible')) $sel.select2('destroy');
+        var opts = '<option value="">-- Tanpa Invoice (Kwitansi Bebas / Manual) --</option>';
+        var hasKeep = false;
+        filtered.forEach(function(iv) {
+            var idStr = String(iv.id);
+            if (keepIdStr && idStr === keepIdStr) hasKeep = true;
+            var lbl = iv.no + (key ? '' : (' — ' + (iv.cust || 'Customer'))) + ' (' + iv.curr + ' ' + fmtNum(iv.total) + ' | Sisa: ' + fmtNum(iv.sisa) + ')';
+            opts += '<option value="' + idStr + '" data-no="' + esc(iv.no) + '" data-po="' + esc(iv.po) + '" data-cust="' + esc(iv.cust) + '" data-curr="' + esc(iv.curr) + '" data-total="' + iv.total + '" data-sisa="' + iv.sisa + '">' + esc(lbl) + '</option>';
+        });
+        if (keepIdStr && !hasKeep) {
+            var found = allInvoices.find(function(iv) { return String(iv.id) === keepIdStr; });
+            if (found) {
+                var fLbl = found.no + ' — ' + (found.cust || 'Customer') + ' (' + found.curr + ' ' + fmtNum(found.total) + ')';
+                opts += '<option value="' + keepIdStr + '" data-no="' + esc(found.no) + '" data-po="' + esc(found.po) + '" data-cust="' + esc(found.cust) + '" data-curr="' + esc(found.curr) + '" data-total="' + found.total + '" data-sisa="' + found.sisa + '">' + esc(fLbl) + '</option>';
+            }
+        }
+        $sel.html(opts);
+        if (key) {
+            $('#kwtInvHint').text(filtered.length ? ('(' + filtered.length + ' invoice ditemukan untuk customer ini)') : '(belum ada invoice untuk customer ini)');
+        } else {
+            $('#kwtInvHint').text('(opsional — otomatis terfilter saat customer dipilih)');
+        }
+        if ($.fn.select2) {
+            $sel.select2({ width: '100%', dropdownParent: $('#modalKwt'), allowClear: true, placeholder: '-- Tanpa Invoice (Kwitansi Bebas / Manual) --' });
+        }
+        if (keepIdStr) $sel.val(keepIdStr).trigger('change.select2');
+    }
     if ($.fn.select2) {
-        $('#kwt_inv').select2({ width: '100%', dropdownParent: $('#modalKwt'), allowClear: true, placeholder: '-- Tanpa Invoice (Kwitansi Bebas / Manual) --' });
         $('#kwt_terima').select2({ width: '100%', dropdownParent: $('#modalKwt'), tags: true, allowClear: true, placeholder: '-- Pilih / Ketik Nama Customer --' });
     }
-    var isLoadingEditKwt = false;
+    rebuildInvOptions('', '');
     function buildKwtDesc(kat, noInv, noPo) {
         var prefix = kat === 'DP' ? 'Pembayaran Uang Muka (DP)' : (kat === 'CICILAN' ? 'Pembayaran Cicilan / Termin' : (kat === 'PELUNASAN' ? 'Pelunasan Pembayaran' : 'Pembayaran'));
         return prefix + ' atas Faktur Penjualan No. ' + noInv + (noPo ? (' (PO No. ' + noPo + ')') : '');
     }
+    $('#kwt_terima').on('change', function() {
+        if (isLoadingEditKwt) return;
+        rebuildInvOptions($(this).val() || '', '');
+    });
     $('#kwt_inv').on('change', function() {
         if (isLoadingEditKwt) return;
         var $op = $(this).find('option:selected');
@@ -185,7 +223,12 @@ document.addEventListener('DOMContentLoaded', function() {
         var curr  = $op.attr('data-curr') || 'IDR';
         var sisa  = parseFloat($op.attr('data-sisa') || '0');
         var tot   = parseFloat($op.attr('data-total') || '0');
-        if (cust) setCustomerVal(cust);
+        if (cust && normCust($('#kwt_terima').val()) !== normCust(cust)) {
+            isLoadingEditKwt = true;
+            setCustomerVal(cust);
+            rebuildInvOptions(cust, $op.val());
+            isLoadingEditKwt = false;
+        }
         $('#kwt_curr').val(curr);
         $('#kwt_ref').val(noInv + (noPo ? (' / PO ' + noPo) : ''));
         $('#kwt_nom').val(sisa > 0 ? sisa : tot);
@@ -252,8 +295,8 @@ document.addEventListener('DOMContentLoaded', function() {
         $('#kwt_kat').val('DP');
         $('#kwt_curr').val('IDR');
         isLoadingEditKwt = true;
-        $('#kwt_inv').val('').trigger('change');
         setCustomerVal('');
+        rebuildInvOptions('', '');
         isLoadingEditKwt = false;
         $('#mdlKwtTitle').text('Buat Kwitansi Manual Baru');
         $('#modalKwt').modal('show');
@@ -265,11 +308,11 @@ document.addEventListener('DOMContentLoaded', function() {
             var r = res.data;
             isLoadingEditKwt = true;
             $('#kwt_id').val(r.id);
-            $('#kwt_inv').val(r.id_invoice ? String(r.id_invoice) : '').trigger('change');
             $('#kwt_no').val(r.no_kwitansi || '');
             $('#kwt_tgl').val(r.tgl_kwitansi || '');
             $('#kwt_kat').val(r.kategori || 'LAINNYA');
             setCustomerVal(r.terima_dari || '');
+            rebuildInvOptions(r.terima_dari || '', r.id_invoice || '');
             $('#kwt_curr').val(r.currency_code || 'IDR');
             $('#kwt_nom').val(r.nominal || 0);
             $('#kwt_ref').val(r.no_referensi || '');
